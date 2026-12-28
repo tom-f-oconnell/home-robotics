@@ -97,3 +97,28 @@ Reconfiguring 25 cm above the pre-grasp pose and coming straight down cut the pu
 22 deg). So the slip comes from the script's arm motion, not the fingers or the arm.
 The modelled flat pads, on the stock arm, caught the plate edge on the approach and
 flipped it: pads for rim pinches must be thin and chamfered at the tip.
+
+### After the come-from-above fix (5db8f07)
+
+Pitch-arm big moves now unfold 30 cm above the goal, and its IK keeps the elbow bent the
+same way as the stow pose (the branch flip was what swung the arm down through the
+counter). Dishwasher loading, same 3 layouts, by item (pitch / stock):
+
+| Item | Pitch arm | Stock |
+| --- | --- | --- |
+| Fork | 2 | 2 |
+| Table knife | 1 | 3 |
+| Spoon | 1 | 2 |
+| Teaspoon | 1 | 3 |
+| Chef knife | 3 | 3 |
+| Dinner plate | 3 | 3 |
+| Side plate | 2 | 3 |
+| Bowl | 0 | 0 |
+| Mug | 0 | 3 |
+| Glass | 0 | 2 |
+| **Total** | **13 of 30** | **24 of 30** |
+
+Cutlery mostly fails at "no base pose" for the basket's pre-place pose (best IK error
+4 to 5 cm). Cups fail at the turn-over step: the push that tips a cup onto its side
+doesn't tip it with this arm, and the lying glass can't be re-picked. Plates onto the
+1.40 m shelf: still no base pose (best IK error 3 to 3.5 cm) on 2 layouts.
