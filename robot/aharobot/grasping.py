@@ -82,8 +82,12 @@ def subtree(m, body: str) -> set[int]:
     return out
 
 
-def robot_collisions(m, d, ignore=(), tol=0.003):
-    """(robot body, other body) pairs that interpenetrate more than `tol` (after mj_forward)."""
+def robot_collisions(m, d, ignore=(), tol=0.003, touch_ok=(), touch_tol=0.012):
+    """(robot body, other body) pairs that interpenetrate more than `tol` (after mj_forward).
+
+    Robot bodies named in `touch_ok` (e.g. fingers pinching something flat off a counter)
+    may press up to `touch_tol` into things."""
+    ok = {m.body(n).id for n in touch_ok}
     rb = robot_bodies(m)
     ign = set()
     for name in ignore:
@@ -95,7 +99,8 @@ def robot_collisions(m, d, ignore=(), tol=0.003):
         if r1 == r2 or c.dist > -tol:
             continue
         other = b2 if r1 else b1
-        if other in ign:
+        mine = b1 if r1 else b2
+        if other in ign or (mine in ok and c.dist > -touch_tol):
             continue
         hits.append((m.body(b1 if r1 else b2).name, m.body(other).name))
     return hits
@@ -115,14 +120,19 @@ def _set_base(m, d, x, y, yaw):
 
 
 def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0.54),
-              n_dirs=24, yaw_offsets=(0.0, 0.35, -0.35, 0.7, -0.7), keep_out=None, tol=0.006):
+              n_dirs=24, yaw_offsets=(0.0, 0.35, -0.35, 0.7, -0.7), keep_out=None, tol=0.006,
+              touch_ok=None, stats: dict | None = None):
     """Find a base pose from which `side` can reach every (pos, R) in `tcp_poses` without
     the robot overlapping anything (bodies named in `ignore`, e.g. the item, excepted).
+    Pass a dict as `stats` to count why candidates were rejected (IK error or collision).
 
     Candidates sit on rings around `near` (x, y), facing it with a few yaw offsets.
     `keep_out(x, y, yaw) -> bool` can veto base poses (e.g. over an open door).
-    Returns the plan with the smallest summed IK error, or None.
+    Returns the plan with the smallest summed IK error, or None. The fingers of `side`
+    may lightly touch things at the last pose (`touch_ok`, default: those fingers).
     """
+    if touch_ok is None:
+        touch_ok = FINGERS[side]
     d2 = mujoco.MjData(m)
     d2.qpos[:] = d.qpos
     ctrl = Controller(m, d2)
@@ -137,6 +147,8 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
             for off in yaw_offsets:
                 yaw = facing + off
                 if keep_out is not None and keep_out(bx, by, yaw):
+                    if stats is not None:
+                        stats["keep_out"] = stats.get("keep_out", 0) + 1
                     continue
                 d2.qpos[:] = d.qpos
                 _set_base(m, d2, bx, by, yaw)
@@ -144,18 +156,34 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
                 d2.qpos[ctrl.qadr[other][0]] = 1.0
                 d2.qpos[ctrl.qadr[side][0]] = 1.0
                 mujoco.mj_forward(m, d2)
-                if robot_collisions(m, d2, ignore):
+                hits = robot_collisions(m, d2, ignore)
+                if hits:
+                    if stats is not None:
+                        stats["base_collide"] = stats.get("base_collide", 0) + 1
+                        for h in hits:
+                            stats.setdefault("hits", {}).setdefault(str(h), 0)
+                            stats["hits"][str(h)] += 1
                     continue
                 qs, tot, ok = [], 0.0, True
-                for pos, R in tcp_poses:
+                for i, (pos, R) in enumerate(tcp_poses):
                     q, err = ctrl.ik_pose(side, pos, R, iters=150)
                     if err > tol:
                         ok = False
+                        if stats is not None:
+                            stats[f"ik_fail_pose{i}"] = stats.get(f"ik_fail_pose{i}", 0) + 1
+                            stats["best_err"] = min(stats.get("best_err", 9.0), float(err))
                         break
                     d2.qpos[ctrl.qadr[side]] = q
                     mujoco.mj_forward(m, d2)
-                    if robot_collisions(m, d2, ignore):
+                    last = i == len(tcp_poses) - 1
+                    hits = robot_collisions(m, d2, ignore, touch_ok=touch_ok if last else ())
+                    if hits:
                         ok = False
+                        if stats is not None:
+                            stats[f"collide_pose{i}"] = stats.get(f"collide_pose{i}", 0) + 1
+                            for h in hits if isinstance(hits, (list, tuple, set)) else []:
+                                stats.setdefault("hits", {}).setdefault(str(h), 0)
+                                stats["hits"][str(h)] += 1
                         break
                     qs.append(q)
                     tot += err
@@ -168,18 +196,68 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
     return best
 
 
-def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=0.4, settle=0.3):
-    """Drive the planar base to (x, y, yaw); via (·, clear_y) waypoints when clear_y is set."""
+def _path_clear(path, start, keep_out, step=0.02, ang_step=0.05) -> bool:
+    """Whether every sampled base pose along the waypoint legs passes keep_out (False = free)."""
+    cur = np.array(start, float)
+    for p in path:
+        nxt = np.array([p[0], p[1], cur[2] if p[2] is None else p[2]], float)
+        nxt[2] = cur[2] + (nxt[2] - cur[2] + np.pi) % (2 * np.pi) - np.pi
+        n = int(max(np.linalg.norm(nxt[:2] - cur[:2]) / step, abs(nxt[2] - cur[2]) / ang_step, 1))
+        for t in np.linspace(0, 1, n + 1):
+            if keep_out(*(cur + t * (nxt - cur))):
+                return False
+        cur = nxt
+    return True
+
+
+def base_path(start, x, y, yaw, clear_y: float | None = -1.0, keep_out=None):
+    """Waypoints (x, y, yaw-or-None) from start=(x0, y0, yaw0) to the goal.
+
+    Without keep_out: back out to clear_y, turn to face along x, drive, turn to yaw, drive in.
+    With keep_out(x, y, yaw) -> blocked, a few orderings are tried (turn before or after the
+    final approach, or a straight line) and the first whose swept poses stay clear is used.
+    """
+    x0, y0, yaw0 = start
+    if clear_y is None or (abs(x - x0) <= 0.05 and abs(y - y0) <= 0.05):
+        cands = [[(x, y, yaw)]]
+    else:
+        heading = 0.0 if x >= x0 else np.pi
+        out = [(x0, clear_y, None), (x0, clear_y, heading), (x, clear_y, heading)]
+        cands = [
+            out + [(x, clear_y, yaw), (x, y, yaw)],  # turn in the clear lane, then drive in
+            out + [(x, y, heading), (x, y, yaw)],  # drive in, then turn at the goal
+            [(x0, clear_y, None), (x, clear_y, None), (x, clear_y, yaw), (x, y, yaw)],  # no heading turn
+            [(x0, clear_y, None), (x0, clear_y, yaw), (x, clear_y, yaw), (x, y, yaw)],  # turn first
+            [(x, y, yaw)],
+        ]
+        cands = [[p for p in c if not (p[0] == x0 and p[1] == y0 and p[2] is None)] for c in cands]
+    if keep_out is None:
+        return cands[0]
+    for c in cands:
+        if _path_clear(c, start, keep_out):
+            return c
+    return None
+
+
+def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=0.4, settle=0.3,
+               accel=0.5, yaw_accel=1.5, keep_out=None):
+    """Drive the planar base to (x, y, yaw); via (·, clear_y) waypoints when clear_y is set.
+
+    keep_out(x, y, yaw) -> True for blocked base poses picks a waypoint ordering that avoids them
+    (see base_path); ctrl.path_blocked is set when none does.
+    Commanded velocity is rate limited (accel m/s^2, yaw_accel rad/s^2), as a real diff-drive
+    base would be; without it the velocity actuators jerk and shake held items loose.
+    """
     m, d = ctrl.m, ctrl.d
     q = lambda j: d.qpos[m.joint(j).qposadr[0]]  # noqa: E731
-    pts = [(x, y, yaw)]
-    if clear_y is not None:
-        x0, y0 = q("base_x"), q("base_y")
-        if abs(x - x0) > 0.05 or abs(y - y0) > 0.05:
-            heading = 0.0 if x >= x0 else np.pi
-            pts = [(x0, clear_y, None), (x0, clear_y, heading), (x, clear_y, heading), (x, clear_y, yaw), (x, y, yaw)]
-            pts = [p for p in pts if not (p[0] == x0 and p[1] == y0 and p[2] is None)]
+    start = (q("base_x"), q("base_y"), q("base_yaw"))
+    pts = base_path(start, x, y, yaw, clear_y, keep_out)
+    if pts is None:  # nothing clear: fall back to the default ordering, and say so
+        pts = base_path(start, x, y, yaw, clear_y)
+        ctrl.path_blocked = True
     aid = {j: m.actuator(j).id for j in ("base_x", "base_y", "base_yaw")}
+    dt = m.opt.timestep
+    v_prev = np.zeros(3)
     for tx, ty, tyaw in pts:
         tyaw = q("base_yaw") if tyaw is None else tyaw
         # unwrap yaw target to the nearest equivalent angle
@@ -189,10 +267,19 @@ def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=
             if np.linalg.norm(e[:2]) < 0.004 and abs(e[2]) < 0.006:
                 break
             v = 2.0 * e
+            # slow down early enough to stop within the acceleration limit
+            dist = np.linalg.norm(e[:2])
+            vmax = min(speed, np.sqrt(2 * accel * dist))
             n = np.linalg.norm(v[:2])
-            if n > speed:
-                v[:2] *= speed / n
-            v[2] = np.clip(v[2], -1.0, 1.0)
+            if n > vmax:
+                v[:2] *= vmax / n
+            v[2] = np.clip(v[2], -min(1.0, np.sqrt(2 * yaw_accel * abs(e[2]))), min(1.0, np.sqrt(2 * yaw_accel * abs(e[2]))))
+            dv = v - v_prev
+            lim = np.array([accel, accel, yaw_accel]) * dt
+            dv[:2] *= min(1.0, lim[0] / max(np.linalg.norm(dv[:2]), 1e-12))
+            dv[2] = np.clip(dv[2], -lim[2], lim[2])
+            v = v_prev + dv
+            v_prev = v
             for j, vv in zip(("base_x", "base_y", "base_yaw"), v):
                 d.ctrl[aid[j]] = vv
             ctrl.run(m.opt.timestep)
