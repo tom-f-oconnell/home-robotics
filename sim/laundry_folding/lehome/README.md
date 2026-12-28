@@ -1,0 +1,85 @@
+# LeHome on the 3090: ready-made folding benchmark
+
+Goal: while the 3090 is available, run the LeHome challenge's own folding task (two SO-101
+arms, Isaac Sim 5.1 / Isaac Lab, PhysX particle cloth) and record **peak GPU memory with
+and without camera rendering**. Nobody publishes these numbers, and they decide whether the
+3060 (12 GB) or 2070 (8 GB) can run it. Nothing here has been run yet: I have no GPU.
+
+## What uses the GPU here
+
+LeHome steps its cloth on the **CPU** (`--device cpu`; the README says GPU physics has
+"garment physics issues"). So the GPU is mostly doing Isaac Sim's RTX rendering for the
+three 640x480 cameras the policy sees, plus Isaac Sim's own baseline. That's why the
+no-camera run matters: it tells us how much memory rendering costs. Cameras are needed to
+train/evaluate image-based policies (ACT, SmolVLA), not to simulate the cloth.
+
+## 1. Install (Ubuntu 22.04/24.04, NVIDIA driver 535+; ~40 GB disk)
+
+```bash
+# system libraries (only needed on a headless/server install)
+sudo apt install -y libglu1-mesa libgl1 libegl1 libxrandr2 libxinerama1 libxcursor1 libxi6 libxext6 libx11-6
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+git clone https://github.com/lehome-official/lehome-challenge.git
+cd lehome-challenge
+uv sync                                   # Python 3.11 venv with Isaac Sim 5.1 + LeRobot
+cd third_party && git clone https://github.com/lehome-official/IsaacLab.git && cd ..
+source .venv/bin/activate
+./third_party/IsaacLab/isaaclab.sh -i none
+uv pip install -e ./source/lehome
+
+# assets (scenes, garments, robots) and example demonstrations
+hf download lehome/asset_challenge --repo-type dataset --local-dir Assets
+hf download lehome/dataset_challenge_merged --repo-type dataset --local-dir Datasets/example
+```
+
+The first Isaac Sim launch compiles shaders and can take 5 to 15 minutes. That's normal.
+
+## 2. See it work (optional, with a window)
+
+```bash
+python -m scripts.dataset_sim replay --dataset_root Datasets/example/top_long_merged \
+    --num_replays 1 --start_episode 0 --end_episode 1 --disable_depth --device cpu --enable_cameras
+```
+
+This replays a recorded human demonstration of folding a long-sleeve top.
+
+## 3. Benchmark GPU memory (headless, ~10 to 20 minutes)
+
+From the `lehome-challenge` folder, with the venv active:
+
+```bash
+bash ~/home-robotics/sim/laundry_folding/lehome/benchmark.sh Datasets/example/top_long_merged
+```
+
+It replays one demonstration three times:
+
+| Label | What |
+| --- | --- |
+| `replay_nocam` | cloth + robot only, no camera rendering |
+| `replay_cam` | challenge default, three 640x480 RGB cameras |
+| `replay_cam_lowmem` | cameras plus memory savers: `--rendering_mode performance`, texture streaming budget 25% (default 60%), DLSS performance mode |
+
+and writes `gpu_mem_results.csv` (peak MiB, baseline MiB in use before starting, seconds).
+Please send that file back. Close other GPU programs first, or at least note what's open,
+because the desktop's own memory is counted.
+
+If the `--kit_args` line errors, remove it and rerun just that case: Isaac Lab's flag
+names have moved between versions. Setting names are from NVIDIA's
+[performance handbook](https://docs.isaacsim.omniverse.nvidia.com/6.3.0/reference_material/sim_performance_optimization_handbook.html)
+(written for 6.3, LeHome is on 5.1).
+
+## 4. If there's time: the same on the 3060
+
+Same command with `GPU=1` (or whichever index `nvidia-smi` shows for the 3060):
+
+```bash
+GPU=1 CUDA_VISIBLE_DEVICES=1 bash ~/home-robotics/sim/laundry_folding/lehome/benchmark.sh
+```
+
+## Next (not done yet)
+
+Putting AhaRobot into LeHome means a USD conversion of `robot/aharobot/aharobot.urdf`
+(Isaac Lab's `convert_urdf.py`), a new articulation config and new observation/action
+spaces in `source/lehome/lehome/tasks/bedroom/`. Worth doing only after these numbers say
+which card it can run on.
