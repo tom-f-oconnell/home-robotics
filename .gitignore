@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+outputs/
+third_party/
+Assets/
+Datasets/
+*.mp4
+*.egg-info/
