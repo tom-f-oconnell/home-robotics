@@ -182,3 +182,20 @@ see above); a dish held by its rim with the gripper pointing down can't be set o
 counter top standing up, because that needs the TCP at ~1.19 m and gripper-down tops
 out around 1.15 m (laying it flat first works); and the stock ±90° wrist joint can't
 turn a cup over while holding it from the side (found by the loading work).
+
+### Emptying the cutlery basket (`AhaRobotUnloader.dump_basket`, seed 2)
+
+The basket is a free body with a handle tab (`removable_basket=True`). The right
+arm lifts it out by the tab with a real pinch every time tried. Emptying it has
+not worked yet:
+
+- **Turning the wrist to pour:** AhaRobot's curved fingers touch the flat tab along
+  a line, so the basket swings about that line and stays roughly level while the
+  wrist turns (basket tilt stayed under 25 degrees with the wrist at 90). This is
+  the finger shape, though MuJoCo's mesh contact may exaggerate it.
+- **Tipping it over its far bottom edge on the counter** (pinch moved on a circle
+  about the edge, rubber feet on the edge): the basket reaches about 45 degrees,
+  then shoulder (r2) and elbow (r4) joints sit at their force limit and lag by
+  0.5 rad, the grip slips and the basket slides. Basket 0.30 kg plus 0.47 kg of
+  cutlery. Not yet separated: true payload limit vs. the arm fighting the closed
+  chain because the path is not exactly consistent with the pivot.

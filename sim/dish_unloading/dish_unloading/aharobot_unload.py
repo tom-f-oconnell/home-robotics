@@ -49,7 +49,7 @@ class AhaRobotUnloadEnv(DishUnloadingEnv):
             self._seed = seed
         self.layout = scene.sample_layout(self._seed, self.fill)
         self._seed += 1
-        xml = scene.build_mjcf(self.layout, gripper=False)
+        xml = scene.build_mjcf(self.layout, gripper=False, removable_basket=True)
         self.model = scene_with_aharobot(xml, lift_extra=self.lift_extra)
         self.data = mujoco.MjData(self.model)
         m, d = self.model, self.data
@@ -353,6 +353,160 @@ class AhaRobotUnloader:
         e.ctrl.run(1.0)
         on = abs(d.xipos[b][2] - scene.COUNTER_Z) < 0.15 and d.xipos[b][1] > 0
         return Attempt(name, "on_counter", bool(on), f"z={d.xipos[b][2]:.3f}")
+
+    # ------------------------------------------------- cutlery via the basket
+    def dump_basket(self, tip_spots=((-0.55, 0.18), (-0.55, 0.25), (-0.60, 0.30)),
+                    tip_angles=(0, 20, 40, 60, 80, 100, 115)) -> Attempt:
+        """Lift the cutlery basket out by its handle tab, set it on the bare counter
+        and tip it over so the cutlery spills out, then stand it back up."""
+        e, s = self.env, self.side
+        m, d = e.model, e.data
+        name = "cutlery_basket"
+        g = m.geom("basket_handle").id
+        top = d.geom_xpos[g] + d.geom_xmat[g].reshape(3, 3) @ [0, 0, m.geom_size[g][2]]
+        Rb = d.xmat[m.body(name).id].reshape(3, 3)
+        Rt = G.tcp_frame([0, 0, -1.0], Rb[:, 0])
+        tcp = top - [0, 0, 0.04]
+        pre = (tcp + [0, 0, 0.12], Rt)
+        loose = [name] + [i.name for i in e.layout.to_unload]
+        plan = self._plan([pre, (tcp, Rt)], near=tcp[:2], ignore=loose)
+        if plan is None:
+            return Attempt(name, "plan_pick", False, "no base pose reaches the basket handle")
+        G.set_gripper(e.ctrl, s, 0.025, 0.3)
+        self._go(plan)
+        G.move_tcp_pose(e.ctrl, s, *pre, seconds=1.0)
+        G.move_tcp_pose(e.ctrl, s, tcp, Rt, seconds=1.0)
+        G.close_gripper(e.ctrl, s)
+        if not G.holding(m, d, s, name):
+            return Attempt(name, "grasp", False, "fingers not both on the basket handle")
+        p, Rn = G.tcp_pose(m, d, s)
+        G.move_tcp_pose(e.ctrl, s, p + [0, 0, 0.30], Rn, seconds=2.5)  # slowly: cutlery sticks up
+        if not G.holding(m, d, s, name):
+            return Attempt(name, "lift", False, "basket slipped while lifting")
+        self._travel_lift()
+        rel = G.grasp_transform(m, d, s, name)
+        bR = d.xmat[m.body(name).id].reshape(3, 3).copy()
+        # The fingers touch the flat tab along a line, so the basket swings freely
+        # about it and turning the wrist cannot pour it (tried: it stays level).
+        # Instead set it on the counter and tip it over its far bottom edge, the
+        # pinch riding on a circle about that edge, like lifting a crate by one side.
+        yaw_x = bR[:, 0] - np.array([0, 0, 1.0]) * bR[2, 0]
+        yaw_x /= np.linalg.norm(yaw_x)
+        iR = np.stack([yaw_x, np.cross([0, 0, 1.0], yaw_x), [0, 0, 1.0]], axis=1)
+        ptcp, Rdown = G.tcp_pose(m, d, s)
+        pinch = bR.T @ (ptcp - d.xpos[m.body(name).id])  # in the basket frame
+        plan = None
+        for cx, cy in tip_spots:
+            ipos = np.array([cx, cy, scene.COUNTER_Z + 0.001]) - iR @ [0.15, -0.15, 0.0]
+            edge = ipos + iR @ [0.05, 0.0, 0.004]
+            axis = iR[:, 1]
+            for top, k, nx in [(t, k, nx) for t in (len(tip_angles), len(tip_angles) - 1, len(tip_angles) - 2)
+                               for k, nx in ((0.5, -0.25), (0.75, -0.25), (1.0, -0.25), (0.5, -0.35), (0.25, -0.25))]:
+                way = []
+                for phi in tip_angles[:top]:
+                    # the pinch point is what stays fixed on the basket (it swings
+                    # about it), so move that on a circle about the far edge, and
+                    # choose how far the wrist turns with it
+                    rot = G.rot_about(axis, -np.deg2rad(phi))
+                    p_ = edge + rot @ (ipos + iR @ pinch - edge)
+                    way.append((p_, G.rot_about(axis, -k * np.deg2rad(phi)) @ Rdown))
+                above = (way[0][0] + [0, 0, 0.08], way[0][1])
+                # the base has to stay clear of the open dishwasher, so aim it left of the basket
+                plan = self._plan([above] + way, near=(cx + nx, cy), ignore=loose)
+                if plan is not None:
+                    break
+            if plan is not None:
+                break
+        if plan is None:
+            return Attempt(name, "plan_place", False, "no base pose tips the basket over on the counter")
+        self.log.append(("tip", (cx, cy), k, tip_angles[top - 1]))
+        G.drive_base(e.ctrl, *plan.base, clear_y=CLEAR_Y, speed=DRIVE_SPEED,
+                     keep_out=lambda x, y, yaw: self._footprint_blocked(x, y, yaw, margin=0.02))
+        if not G.holding(m, d, s, name):
+            return Attempt(name, "carry", False, "basket dropped while driving")
+        G.move_tcp_pose(e.ctrl, s, *above, seconds=1.5)
+        G.move_tcp_pose(e.ctrl, s, *way[0], seconds=1.5)
+        for pose in way[1:]:
+            G.move_tcp_pose(e.ctrl, s, *pose, seconds=2.0)
+        e.ctrl.run(1.5)
+        for pose in way[-2::-1]:
+            G.move_tcp_pose(e.ctrl, s, *pose, seconds=1.0)
+        G.set_gripper(e.ctrl, s, 0.04, 0.6)
+        p, Rn = G.tcp_pose(m, d, s)
+        G.move_tcp_pose(e.ctrl, s, p + [0, 0, 0.10], Rn, seconds=1.0)
+        e.ctrl.run(1.0)
+        still_in = [n for n in self._cutlery() if self._in_basket(n)]
+        on_counter = [n for n in self._cutlery() if not self._in_basket(n)
+                      and abs(e.item_center(n)[2] - scene.COUNTER_Z) < 0.05]
+        return Attempt(name, "tipped", not still_in,
+                       f"{len(on_counter)} pieces on the counter, {len(still_in)} left in the basket")
+
+    def _cutlery(self):
+        return [i.name for i in self.env.layout.to_unload if i.type in CUTLERY and i.where == "dishwasher_lower"]
+
+    def _in_basket(self, n):
+        e = self.env
+        p = e.to_frame("cutlery_basket", e.item_center(n))
+        return bool(0.04 < p[0] < 0.26 and -0.26 < p[1] < -0.04 and 0.0 < p[2] < 0.25)
+
+    def place_flat_in_drawer(self, name: str) -> Attempt:
+        """Lay a piece held flat (picked off the counter) in its slot, head the slot's way."""
+        e, s = self.env, self.side
+        m, d = e.model, e.data
+        t = e._item_type[name]
+        zone = self.storage.type_to_zone[t]
+        conv = self.storage.conventions.get(zone, "+y")
+        self._travel_lift()
+        rel = G.grasp_transform(m, d, s, name)
+        o, Rd = e.frame_pose("drawer")
+        head = Rd @ np.array([0, 1.0 if conv == "+y" else -1.0, 0])
+        b = m.body(name).id
+        up = np.array([0, 0, 1.0]) * (1 if d.xmat[b].reshape(3, 3)[2, 2] >= 0 else -1)
+        iR = np.stack([head, np.cross(up, head), up], axis=1)
+        z = e.zones[zone]
+        others = [n for n in e.items_in_zone(zone) if n != name]
+        tops = [e.to_frame("drawer", d.xpos[m.body(n).id])[2] for n in others]
+        cx = (z.lo[0] + z.hi[0]) / 2 + 0.012 * (-1) ** len(others)
+        ipos = o + Rd @ np.array([cx, 0.0, max(tops + [scene.SLOT_FLOOR]) + 0.014])
+        place = G.tcp_for_item(rel, ipos, iR)
+        above = G.tcp_for_item(rel, ipos + [0, 0, 0.10], iR)
+        plan = self._plan([above, place], near=ipos[:2], ignore=[name] + others)
+        if plan is None:
+            return Attempt(name, "plan_place", False, "no base pose lays it in its slot")
+        G.drive_base(e.ctrl, *plan.base, clear_y=CLEAR_Y, speed=DRIVE_SPEED,
+                     keep_out=lambda x, y, yaw: self._footprint_blocked(x, y, yaw, margin=0.02))
+        if not G.holding(m, d, s, name):
+            return Attempt(name, "carry", False, "dropped while driving")
+        G.move_tcp_pose(e.ctrl, s, *above, seconds=1.5)
+        G.move_tcp_pose(e.ctrl, s, *place, seconds=1.0)
+        G.set_gripper(e.ctrl, s, 0.03, 0.5)
+        pr, Rr = G.tcp_pose(m, d, s)
+        G.move_tcp_pose(e.ctrl, s, pr + [0, 0, 0.10], Rr, seconds=0.8)
+        e.ctrl.run(0.8)
+        r = {x.name: x for x in e.evaluate()}[name]
+        return Attempt(name, "placed", r.correct_zone, f"zone={r.zone} aligned={r.oriented}")
+
+    def run_cutlery(self, tries: int = 2) -> UnloadReport:
+        """Basket out, pour onto the counter, then each piece flat into its slot."""
+        rep = UnloadReport()
+        rep.attempts.append(self.dump_basket())
+        for name in self._cutlery():
+            for _ in range(tries):
+                if self.env.zone_of_point(self.env.item_center(name)) is not None:
+                    break
+                c = self.env.item_center(name)
+                if not (c[1] > 0 and abs(c[2] - scene.COUNTER_Z) < 0.1):
+                    rep.attempts.append(Attempt(name, "find", False, f"not on the counter: {np.round(c, 2)}"))
+                    break
+                a = self.pick(name)
+                rep.attempts.append(a)
+                if not a.ok:
+                    continue
+                rep.attempts.append(self.place_flat_in_drawer(name))
+        res = [r for r in self.env.evaluate() if r.type in CUTLERY]
+        rep.summary = {"items": len(res), "put_away": sum(r.success for r in res),
+                       "aligned": sum(r.success and r.oriented for r in res)}
+        return rep
 
     def run(self, types=CUTLERY) -> UnloadReport:
         rep = UnloadReport()
