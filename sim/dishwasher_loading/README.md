@@ -1,3 +1,124 @@
 # dishwasher_loading
 
-Work in progress.
+Load a dishwasher from the counter: plates on edge in the lower rack's tines, cutlery in
+the basket, bowls, mugs and glasses upside down in the upper rack, a chef knife flat on
+the upper rack.
+
+Built on the unloading task's kitchen (`sim/dish_unloading`): same dishwasher, racks,
+items, floating "assisted grasp" gripper and gymnasium API, imported rather than copied.
+Plain MuJoCo, CPU only, no downloads. (RoboCasa's LoadDishwasher would have been the
+ready-made option, but its assets are on a host this project's cloud sandbox can't reach.)
+
+```bash
+pip install mujoco numpy gymnasium pillow imageio pytest
+export MUJOCO_GL=egl
+pytest sim/dishwasher_loading/tests -q --runslow       # ~30 s
+python sim/dishwasher_loading/scripts/run_oracle.py --seeds 0 1 2 3 --gif
+```
+
+## Episodes
+
+`loading_layout(seed)` takes the unloading task's random dishwasher load for that seed
+(1 to 4 dinner and side plates, up to 12 pieces of cutlery, up to 3 each of bowls, mugs
+and glasses, maybe a chef knife) and puts it on the counter: plates stacked and cutlery
+lying flat left of the dishwasher, bowls nested and cups standing right of the drawer.
+The lower rack starts pulled out, the upper rack pushed in.
+
+## Success
+
+`env.evaluate()` per item: in the right rack, stopped moving, not held, and
+plates standing on edge in their row of tines (normal within ~30° of the rack's x),
+cutlery in the basket within 60° of upright, hollow items opening down, chef knife flat.
+
+## Scripted expert
+
+`LoadingOracle` (subclass of the unloading expert) places each item at the stable rack
+pose the unloading task starts from, loads the lower rack, pushes it in, pulls the upper
+rack out and loads it. Seeds 0 to 3: **60 of 78 items loaded (77%)**, about 50 s each on
+a 4-core CPU. Misses are expert problems, not task problems: plates dropped onto a
+neighbour, cutlery toppling in a full compartment, the last mug in a row tipping.
+
+Like the unloading expert, its grasps are welds and its gripper doesn't collide. It
+proves the scene and the checks, not that AhaRobot's gripper can do it. The unloading
+thread's reach check found AhaRobot reaches both racks from beside the open door, not
+standing over it; doing these placements with AhaRobot's own fingers is the next step.
+
+## AhaRobot with its own grippers (real finger contact)
+
+`dishwasher_loading/aharobot_loading.py` loads one item at a time with the simulated AhaRobot
+(right arm), with no welds or snapping: the fingers have to hold the item by friction while
+the robot lifts it, turns it to its rack pose, drives to the open dishwasher and lets go.
+
+```
+MUJOCO_GL=egl python sim/dishwasher_loading/scripts/aharobot_trials.py --seed 2 --gif --out /tmp/ahal
+python sim/dishwasher_loading/scripts/aharobot_trials.py --wide-wrist --types mug glass bowl
+```
+
+Each trial picks a base pose with `grasping.plan_base` (IK plus collision checks, keeping the
+chassis off the counter and the open door), drives there along a path that keeps clear of both,
+grasps, re-plans the base for the rack pose and places. `--wide-wrist` widens the last wrist
+joint (r6) from the URDF's ±90° to ±180°, to test whether that limit is what blocks an item.
+
+### Turning cups over with the stock wrist
+
+Cups, mugs and glasses go in the rack upside down, which a side grasp can't do with the
+URDF's ±90° wrist roll. The expert now turns them over without a wider wrist:
+
+1. **Push it over** (`tip_over`): the closed hand, pointing down, pushes the cup's side at
+   45% of its height toward -x (away from a mug's handle, so the handle ends up on top).
+   Pushing near the rim pressed the mug down as well, and it slid instead of tipping.
+2. **Re-pick it lying down** (`regrasp_lying`): approach along the cup's axis from its
+   base end and pinch 4 cm in. Tipping the hand to point down then leaves the cup hanging
+   opening-down, with its centre of mass under the fingers.
+3. **Place from above** like a plate or a knife, so the arm stays above the rack.
+
+Laying the cup on its side with a 90° wrist roll was tried first and dropped. The rolled
+wrist housing hits the counter unless the cup is let go from 8 cm, and from that height a
+glass lands on its heavy base.
+
+`--start-lying` stages a cup on its side to test steps 2 and 3 alone. `--no-regrasp` uses
+the old side-grasp-only plan.
+
+### Results (2026-12-28, layouts 0, 1 and 2, stock ±90° wrist)
+
+| Items | Loaded | How it's held |
+|---|---|---|
+| Dinner plate, side plate | 6 of 6 | edge pinch from the front, plate hanging 8 cm into the hand, then turned upright |
+| Fork, table knife, spoon, teaspoon | 10 of 12 | top-down pinch across the handle, dropped into the basket |
+| Chef knife | 3 of 3 | same pinch, laid flat on the upper rack |
+| Mug | 3 of 3 | pushed over, re-picked by the base end, placed opening-down from above |
+| Glass | 2 of 3 | same; the miss landed in the rack but toppled when let go |
+| Bowl | 0 of 3 | top-down rim pinch; can't be turned over (below) |
+
+In total 24 of 30.
+
+### What the real fingers and arm can't do yet, and why
+
+- **Bowls.** The 15 cm bowl is wider than the gripper's 12 cm opening, so it can only be
+  pinched by the rim with one finger inside it. The bowl hangs about 37° off level in that
+  pinch. Turning it over (`flop_bowl`, run with `regrasp=True`) fails because, once the
+  opening faces down, the inside finger can't come out without lifting the bowl, and the
+  bowl stays hooked on it. This is a limit of the gripper's opening, not the arm. A gripper
+  that opens past 15 cm could hold a bowl from outside; a second hand could also hold it
+  down while the first one comes out.
+- **Wrist roll limit.** The URDF limits the last wrist joint (joint 6) to ±90°.
+  AhaRobot's own arm controller (`astra_controller/arm_controller.py`, `JOINT_MIN/MAX`)
+  allows ±0.875π (±157.5°) for that joint, and the servo is driven in single-turn position
+  mode (4096 counts per turn, centred at 2048). So the published limit is a software
+  setting, kept short of a full turn, and the URDF value looks like a CAD-export
+  placeholder. Nothing published says whether cabling would allow more. `--controller-wrist`
+  runs the trials with ±157.5°. A full 180° roll still wouldn't help cups, because rolling
+  a side-held cup into the rack puts the horizontal arm links through the upper rack.
+- **Some cutlery basket slots.** 2 of 12 cutlery placements found no base pose: those slots
+  are out of reach from beside the open door. A real robot could park in front of the open
+  door at an angle, or the planner could allow reaching over the door.
+- **Point-contact fingers.** The curved fingertips touch thin and round items at points.
+  That was enough for plates (with a deep pinch), cutlery and re-picked cups. A glass
+  pinched from the side creeps and pivots, though, and opening the fingers next to a glass
+  knocks it over, so the expert opens the gripper above the item.
+
+Fixed along the way, in the shared `robot/aharobot/grasping.py`: base driving now picks a
+path that keeps the chassis clear of the open door (it used to clip the door, which knocked
+held items loose), and base speed changes are acceleration-limited. `plan_base(stats=...)`
+counts why candidate base poses were rejected, and `self_collide=True` also rejects arm
+poses where the robot's own links overlap (a rolled wrist hitting the forearm, say).
