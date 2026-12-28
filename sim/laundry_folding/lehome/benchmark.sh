@@ -20,9 +20,8 @@ fi
 if command -v nvidia-smi >/dev/null; then
     used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1 | tr -d ' ')
     if [ "${used:-0}" -gt 1000 ]; then
-        echo "WARNING: the GPU already has ${used} MiB in use before the benchmark starts." >&2
-        echo "Peaks below include that. Close other GPU programs (nvidia-smi lists them)" >&2
-        echo "for clean figures; the baseline column records what was in use." >&2
+        echo "NOTE: the GPU already has ${used} MiB in use. That's fine: the results subtract" >&2
+        echo "it and log every process's memory, so leave other people's jobs running." >&2
     fi
 fi
 SAVE_MEM='--/rtx-transient/resourcemanager/texturestreaming/memoryBudget=0.25 --/rtx/post/dlss/execMode=0'

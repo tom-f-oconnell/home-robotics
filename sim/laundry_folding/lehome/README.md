@@ -25,6 +25,15 @@ are), but I found nothing that blocks it. Checked:
   `sudo apt install nvidia-driver-580`). On a forum thread NVIDIA staff blamed a 595
   "new feature branch" driver for 5.1 not working, so avoid that one if 26.04 offers it.
   `nvidia-smi` shows the version.
+- **Driver 595 (Tom's 3090 machine has 595.112.07):** NVIDIA staff
+  [call 595.x a known problem with Isaac Sim 5.1](https://forums.developer.nvidia.com/t/isaac-sim-5-1-0-crashes-on-startup-with-rtx-4090-on-ubuntu-24-04-4-segfaulting-in-librtx-scenedb-plugin-so-after-iommu-was-disabled/371957)
+  and not validated for it. Reports with 595.71 on an RTX 4090 crash at renderer startup
+  with a segfault in `librtx.scenedb.plugin.so`, even with `--headless`. Disabling IOMMU,
+  clearing caches and `--/rtx/verifyDriverVersion/enabled=false` didn't help. I found no
+  report for 595.112 or a 3090, so try it as it is. If it crashes like that, I found no fix
+  that leaves the system driver alone. Docker doesn't help, because the container uses the
+  host's driver. The options are a 580 driver once nobody else's job is using the GPU, or
+  another machine.
 - The apt line below may need a package renamed on 26.04; if `apt` says a package
   doesn't exist, try `apt search` for it (e.g. `libglu1-mesa`) and install the match.
 
@@ -139,6 +148,12 @@ docs. They haven't been run.
 ## 3. Benchmark GPU memory (headless, ~10 to 20 minutes)
 
 This doesn't need step 2. It runs its own replays.
+
+It's fine if someone else's job is using the GPU. Leave it alone: the results report the
+run's own share as `peak_minus_baseline_mib`, and `own_peak_mib` is the highest total of
+the processes that started after the benchmark did. `others_min_mib` and `others_max_mib`
+show whether the other jobs' memory changed during the run. If those two are far apart,
+use `own_peak_mib`. The per-process samples are in `gpu_mem_<label>_procs.csv`.
 
 From the `lehome-challenge` folder, with the venv active:
 
