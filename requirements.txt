@@ -1,0 +1,8 @@
+# MuJoCo side (robot model, dishwasher scenes). Tested with Python 3.13.
+mujoco>=3.3
+numpy
+scipy
+pillow
+# only for robot/aharobot/build_model.py
+trimesh
+fast-simplification
