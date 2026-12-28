@@ -192,5 +192,19 @@ def build(src=HERE / "aharobot.xml", out=HERE / "aharobot_pitch.xml"):
     return out
 
 
+def build_no_yaw(out=HERE / "aharobot_pitch_noyaw.xml"):
+    """The same arm with the shoulder yaw joint locked at zero (no yaw motor): the
+    question is whether the base's own turning can stand in for it."""
+    src = build()
+    tree = ET.parse(src)
+    for j in tree.getroot().iter("joint"):
+        if j.get("name") in ("joint_r2", "joint_l2"):
+            j.set("range", "-0.001 0.001")
+    tree.getroot().set("model", "aharobot_pitch_noyaw")
+    tree.write(out)
+    return out
+
+
 if __name__ == "__main__":
     print("wrote", build())
+    print("wrote", build_no_yaw())

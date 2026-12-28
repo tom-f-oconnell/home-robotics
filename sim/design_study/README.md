@@ -61,3 +61,22 @@ For Tom's measurements:
 python sim/dish_unloading/scripts/aharobot_reach.py --variant pitch --cab-z0 <floor> --counter-z <counter>
 python sim/design_study/shelf_trials.py --variant pitch --cab-z0 <floor> --counter-z <counter>
 ```
+
+### Follow-up checks (2026-12-28, simulated)
+
+- **Cupboard, bottom and middle shelves** (`shelf_trials.py --shelf shelf_0_0` / `shelf_1_0`, layout 0):
+  the mug went onto the 1.40 m shelf upright. On the 1.62 m shelf it was placed but slid off.
+  Dinner and side plates: no base pose found (best IK error 3 cm); the dinner plate also
+  tilts 34 deg in the fingers when lifted.
+- **Basket** (`basket_pour_test.py`, a simple time-limited motion instead of the expert's
+  planner): the pitch arm holds the basket 8 to 32 cm above the counter; the stock robot
+  finds no pose for that. Tilting with the wrist stops at about 30 deg (wrist limit with
+  the gripper pointing down). Tilting with the elbow: stock fingers got 1 to 2 of 4 pieces
+  out before the basket slipped; hypothetical flat pads, roll 90 deg, got 4 of 4 out at
+  105 deg, then the basket slipped out.
+- **Dinner plates in loading** drop during the carry even when the planned move is under
+  2 deg (the script's original carry move flipped the elbow 220 deg; avoiding that didn't
+  help, nor did moving 4x slower). Cause unknown. Side plates load 3 of 3.
+- **Without the shoulder yaw motor** (`--variant pitch_noyaw`): the reach check found no
+  target reachable at all, including the dishwasher racks, which points to a problem with
+  the test rather than an answer.

@@ -61,6 +61,8 @@ KEYS = {
     "stock": [0.5, 0.236, 0.863, 1.099, 0, 0, 0.03, -0.03, 0.5, -0.236, -0.864, 2.041, 0, 0, 0.03, -0.03],
     "pitch": [0.5, 0, -1.3, 2.5, 0.4, 0, 0.03, -0.03, 0.5, 0, -1.3, 2.5, 0.4, 0, 0.03, -0.03],
 }
+KEYS["pitch_noyaw"] = KEYS["pitch"]
+IK_SEEDS["pitch_noyaw"] = IK_SEEDS["pitch"]
 VARIANT = "stock"
 AXES = {"down": np.array([0, 0, -1.0]), "forward": np.array([0, 1.0, 0]), "any": None}
 

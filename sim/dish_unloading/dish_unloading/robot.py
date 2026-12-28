@@ -12,7 +12,8 @@ REPO = Path(__file__).resolve().parents[3]
 AHAROBOT_DIR = REPO / "robot" / "aharobot"
 AHAROBOT_XML = AHAROBOT_DIR / "aharobot.xml"
 # HYPOTHETICAL variant with pitch-shoulder arms (robot/aharobot/build_pitch_arm.py)
-VARIANT_XML = {"stock": AHAROBOT_XML, "pitch": AHAROBOT_DIR / "aharobot_pitch.xml"}
+VARIANT_XML = {"stock": AHAROBOT_XML, "pitch": AHAROBOT_DIR / "aharobot_pitch.xml",
+               "pitch_noyaw": AHAROBOT_DIR / "aharobot_pitch_noyaw.xml"}
 
 # Base origin to front of chassis, from aharobot.xml (base_chassis box)
 CHASSIS_FRONT = -0.257 + 0.326

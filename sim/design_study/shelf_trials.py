@@ -112,10 +112,10 @@ def pick(ctrl, env, it, t, tr):
     return ok
 
 
-def place_on_shelf(ctrl, env, it, t, tr):
+def place_on_shelf(ctrl, env, it, t, tr, shelf=None):
     m, d = env.model, env.data
     b = m.body(it.name).id
-    zone = scene.make_zones()[env.layout.type_to_zone[t]]
+    zone = scene.make_zones()[shelf or env.layout.type_to_zone[t]]
     rel = g.grasp_transform(m, d, SIDE, it.name)
     iR = upright(d.xmat[b].reshape(3, 3).copy())
     low = item_low(m, d, b, iR)
@@ -169,7 +169,7 @@ def place_on_shelf(ctrl, env, it, t, tr):
     return tr.success
 
 
-def run(seed, t, variant, cab_z0=None, on_step=None, counter_z=None):
+def run(seed, t, variant, cab_z0=None, on_step=None, counter_z=None, shelf=None):
     al.VARIANT = variant
     if counter_z is not None:
         scene.set_counter_height(counter_z)
@@ -181,7 +181,7 @@ def run(seed, t, variant, cab_z0=None, on_step=None, counter_z=None):
     ctrl.run(1.0)
     tr.grasped = pick(ctrl, env, it, t, tr)
     if tr.grasped:
-        place_on_shelf(ctrl, env, it, t, tr)
+        place_on_shelf(ctrl, env, it, t, tr, shelf)
     return tr
 
 
@@ -192,6 +192,9 @@ def main():
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     ap.add_argument("--counter-z", type=float, default=None, help="counter top height (m), default 0.90")
     ap.add_argument("--cab-z0", type=float, default=None, help="bottom shelf floor (m), default 1.40")
+    ap.add_argument("--shelf", default=None,
+                    help="put every item on this shelf, e.g. shelf_0_0 (bottom, left bay) or shelf_1_1, "
+                         "instead of the layout's own")
     ap.add_argument("--gif", default=None, help="folder for GIFs")
     args = ap.parse_args()
     rows = []
@@ -209,7 +212,7 @@ def main():
                 frames.append(rend[0].render())
 
             t0 = time.time()
-            tr = run(seed, t, args.variant, args.cab_z0, on_step if args.gif else None, args.counter_z)
+            tr = run(seed, t, args.variant, args.cab_z0, on_step if args.gif else None, args.counter_z, args.shelf)
             row = dict(seed=seed, type=t, success=bool(tr.success), grasped=bool(tr.grasped), stage=tr.stage,
                        notes=tr.notes, wall_s=round(time.time() - t0, 1))
             print(json.dumps(row), flush=True)
