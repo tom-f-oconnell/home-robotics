@@ -76,19 +76,51 @@ the gripper welds the nearest item to it, and the gripper itself doesn't collide
 That checks the scene, the targets and the scoring, not whether a real gripper can
 pick a plate out of the tines. AhaRobot drops in with `robot.scene_with_aharobot`.
 
+## Results so far (run in the cloud sandbox, CPU only)
+
+- Scripted expert, floating gripper, vision storage map: **every item put away on all
+  10 layouts tried** (seeds 0 to 9, 16 to 25 items each), cutlery aligned in every
+  case, storage map 9/9 spots and 7/7 conventions right every time. About 1.5 to 3
+  minutes of wall time per episode on 4 cores.
+- `pytest` fast tests pass (9 tests, ~15 s).
+
+Not done yet: AhaRobot doing the unloading itself, real (physics) grasps, and an
+object detector in place of the simulator's labels.
+
 ## AhaRobot reach (kinematics only)
 
-`scripts/aharobot_reach.py` with the shared model in `robot/aharobot/`:
+`scripts/aharobot_reach.py` with the shared model in `robot/aharobot/`. It searches
+base positions in front of the counter (chassis may not overlap the counter, the open
+dishwasher door or the open drawer), both arms, and three gripper orientations
+(pointing down, pointing level toward the wall, anything), using damped
+least-squares IK from 6 starting poses, and rejects any pose where the robot overlaps
+a fixture by more than 3 mm.
 
-| Spot | Reachable |
-| --- | --- |
-| Lower and upper rack, pulled out | yes, standing beside the open door |
-| Drawer organiser, both end slots | yes |
-| Wall cupboard, all 3 shelves (bottom shelf at 1.40 m) | **no** |
-| Knife block on the counter, 42 cm deep | no with the current IK; to check |
+| Spot | Height | Reachable |
+| --- | --- | --- |
+| Lower rack pulled out, front and middle | 0.26 m | yes, gripper down, base beside the open door (x = -0.7) |
+| Lower rack, back row (10 cm from the tub) | 0.26 m | **no** from beside the door |
+| Upper rack pulled out | 0.62 m | yes |
+| Drawer organiser, both end slots | 0.77 m | yes, gripper down |
+| Knife block, 42 cm back on the counter | 1.23 m | only just, from the side with an awkward wrist (2 cm error) |
+| Wall cupboard, bottom shelf (floor 1.40 m, 34 cm deep, starts 30 cm back from the counter front) | 1.46 m | **no** |
+| Wall cupboard, middle and top shelves (floors 1.62 and 1.84 m) | | **no** |
 
-The arms work in a horizontal plane whose highest point is about 1.34 m (lift at
-1.2 m), and the gripper can't tilt up into a cupboard from below it. Standard wall
-cupboards start at about 1.37 to 1.45 m, so AhaRobot as built can put dishes in
-base cupboards, drawers and open shelving, but not wall cupboards. A taller lift
-(about 30 cm more) would fix that.
+Highest point the gripper reaches while pointing level into a cupboard, over a bare
+counter: **1.31 m** 5 to 15 cm past the counter front, **1.34 m** 25 to 35 cm past it.
+
+Why: each arm's shoulder and elbow swing in a horizontal plane that rides on the
+lift. At full lift (1.2 m) that plane is at about 1.43 m and the wrist hangs about
+9 cm below it, so a level gripper tops out around 1.34 m. Tilting the gripper up gets
+the tip to about 1.5 m, but then the wrist and forearm are below the shelf and hit
+the cupboard's bottom board. Arm reach (about 85 cm from the column) and base access
+are fine; height is the only problem.
+
+How short: about 10 cm for the bottom shelf of this cupboard (shelf floor 1.40 m,
+plus a few cm to set a dish down), about 30 cm for the middle shelf and 55 cm for the
+top. Typical wall cupboards start 1.37 to 1.45 m above the floor (54 in in the US).
+
+Fixes, cheapest first: store everyday dishes in base cupboards, drawers or a low open
+shelf (at most about 1.30 m); or a lift about 15 cm taller for the bottom shelf only
+(the real lift is a belt on a stepper, so mostly a longer extrusion and belt); or
+about 60 cm more lift for every shelf, which also raises the centre of mass.
