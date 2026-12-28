@@ -1,0 +1,100 @@
+"""Unloading-specific grasp and place poses for AhaRobot.
+
+Pure geometry: given an item's current pose, return TCP frames for grasping it, and
+given a storage spot, the item pose to put it in. Motion, base placement and gripper
+closing live in robot/aharobot/grasping.py (shared with dishwasher loading).
+
+TCP frame convention (shared with grasping.py): z = approach direction (out of the
+gripper), y = finger opening direction. Rotation matrices have these as columns.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from . import scene
+from .items import ITEM_TYPES
+
+DOWN = np.array([0, 0, -1.0])
+
+
+def _frame(z, y_hint):
+    """Rotation with columns (x, y, z): z given, y as close to y_hint as possible."""
+    z = np.asarray(z, float) / np.linalg.norm(z)
+    y = np.asarray(y_hint, float) - z * (np.asarray(y_hint, float) @ z)
+    if np.linalg.norm(y) < 1e-6:
+        y = np.cross(z, [1.0, 0, 0]) if abs(z[0]) < 0.9 else np.cross(z, [0, 1.0, 0])
+    y /= np.linalg.norm(y)
+    return np.stack([np.cross(y, z), y, z], axis=1)
+
+
+def grasp_poses(item_type: str, pos, R, finger_depth: float = 0.04, max_open: float = 0.12):
+    """Candidate TCP poses [(name, tcp_pos, tcp_R, opening)] to pick an item from
+    the dishwasher, best first. `pos`, `R`: the item body's pose. `opening` is the
+    per-finger opening (m) to pre-shape to, so neighbours aren't hit."""
+    spec = ITEM_TYPES[item_type]
+    R = np.asarray(R)
+    pos = np.asarray(pos)
+    out = []
+    if spec.kind == "cutlery":
+        # Standing in the basket: grasp the upper end from above, fingers across the
+        # flat face so they pinch its thickness.
+        axis = R[:, 0]  # handle -> head
+        up_end = axis if axis[2] > 0 else -axis
+        L, _, _, head_len = spec.dims
+        tip = pos + up_end * L / 2
+        head_up = axis[2] > 0
+        depth = finger_depth
+        if head_up and item_type in ("fork", "spoon", "teaspoon"):
+            # pinch the neck just below the bowl / tines, not the curved head itself
+            depth = head_len + 0.005
+        tcp = tip - up_end * (0.015 + depth)
+        if abs(axis[2]) > 0.4:
+            # approach along the shaft, so a piece slumped against the basket wall
+            # is pinched square-on; straight down as a fallback
+            out.append(("cutlery_top_along", tcp, _frame(-up_end, R[:, 2]), 0.02))
+            out.append(("cutlery_top", tcp, _frame(DOWN, R[:, 2]), 0.02))
+        else:  # lying flat: pinch the middle of the handle from above, across its width,
+            # fingertips just clear of the surface underneath
+            mid = pos - axis * (L - head_len) * 0.25
+            out.append(("cutlery_flat", mid + [0, 0, 0.014], _frame(DOWN, R[:, 1]), 0.025))
+    elif spec.kind == "plate":
+        # Standing on edge in the tines: pinch the top of the rim from above.
+        n = R[:, 2]
+        r = spec.dims[0]
+        top = pos + np.array([0, 0, r])
+        out.append(("plate_rim_top", top - [0, 0, finger_depth], _frame(DOWN, n), 0.02))
+    else:
+        # Hollow items upside down on the upper rack: side grasp around the body,
+        # approaching level from the robot's side (-y), fingers horizontal.
+        rb, rt, h, _ = spec.dims
+        c = pos + R[:, 2] * h * 0.5
+        if 2 * rt + 0.01 <= max_open:
+            # fits between the fingers (max_open: 120 mm stock): side grasp around the body
+            # side grasp around the body, level, from any of 8 headings (+y first)
+            for k in (2, 1, 3, 0, 4, 5, 7, 6):
+                a = np.pi / 4 * k
+                appr = [np.cos(a), np.sin(a), 0.0]
+                for sgn in (1, -1):  # both finger orders: the wrist roll limits differ
+                    out.append((f"hollow_side_{k * 45}", c, _frame(appr, [sgn * np.sin(a), -sgn * np.cos(a), 0.0]),
+                                min(max_open / 2, rt + 0.015)))
+        else:
+            # too wide for the gripper (bowls): pinch the foot ring from above
+            foot = pos + R[:, 2] * 0.004
+            out.append(("hollow_foot_pinch", foot - DOWN * 0.012, _frame(DOWN, [1.0, 0, 0]), min(0.06, rb + 0.015)))
+    return out
+
+
+def drawer_item_pose(env, zone: str, head_dir: str, slot_offset_x: float = 0.0, z_above: float = 0.012):
+    """World pose (pos, R) for a piece of cutlery lying flat in an organiser slot,
+    head pointing +y or -y in the drawer frame."""
+    z = env.zones[zone]
+    o, Rd = env.frame_pose("drawer")
+    others = [n for n in env.items_in_zone(zone)]
+    tops = [env.to_frame("drawer", env.data.xpos[env.model.body(n).id])[2] for n in others]
+    zz = max(tops + [scene.SLOT_FLOOR]) + z_above
+    cx = (z.lo[0] + z.hi[0]) / 2 + slot_offset_x
+    head = Rd @ np.array([0, 1.0 if head_dir == "+y" else -1.0, 0])
+    up = Rd @ np.array([0, 0, 1.0])
+    Ritem = np.stack([head, np.cross(up, head), up], axis=1)
+    return o + Rd @ np.array([cx, 0.0, zz]), Ritem
