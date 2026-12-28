@@ -147,11 +147,20 @@ class Controller:
     def _ik_search(self, side, pos, R, iters, tol, down=False):
         best = None
         if self.pitch_arm:
+            sols = []
             for q0 in self._pitch_seeds(side, pos, R, down):
                 q, err = self._ik_once(side, pos, down, iters, ("full", q0), R)
+                sols.append((q, err))
                 if best is None or err < best[1]:
                     best = (q, err)
-            # prefer the shoulder-near-target-height solution unless it's clearly off
+            # Prefer the elbow bent the same way as STOW (elbow joint > 0): a pose on the
+            # other branch makes every fold/unfold swing the arm straight down through
+            # the counter (it pushed a dinner plate 8 cm before the grasp).
+            good = [s_ for s_ in sols if s_[1] < max(tol, 0.005)]
+            same = [s_ for s_ in good if s_[0][3] > 0]
+            if same:
+                return min(same, key=lambda s_: s_[1])
+            # else the shoulder-near-target-height solution unless it's clearly off
             if best is not None and best[1] < max(tol, 0.005):
                 return best
         rng = np.random.default_rng(0)
@@ -228,6 +237,7 @@ class Controller:
         return d2.qpos[self.qadr[side]].copy(), err
 
     STOW = (0.0, -1.3, 2.5, 0.4)  # pitch variant: yaw, shoulder, elbow, wrist pitch, arm folded up
+    CLEAR = 0.30  # pitch variant: how far above the goal big moves unfold (m)
 
     def move_joints(self, side: str, q_target, seconds: float, transit: bool = True):
         if self.pitch_arm and transit:
@@ -255,17 +265,33 @@ class Controller:
                 return self.move_joints(side, qt, seconds / n, transit=False)
             if np.max(np.abs(qt[2:5] - q0[2:5])) > 0.8:
                 # A joint-space move of a pitch arm sweeps the hand through a big vertical
-                # arc, which knocks dishes over. For big moves: raise, fold the arm, turn,
-                # unfold above the goal, then lower onto it.
+                # arc, which knocks dishes over (it pushed a dinner plate 7 cm with 15 cm of
+                # clearance). For big moves: raise, fold the arm, turn, unfold at least
+                # CLEAR above the goal, then come straight down onto it.
                 hi = self.m.jnt_range[self.jids[side][0], 1]
-                up = min(max(q0[0], qt[0]) + 0.15, hi)
+                up = min(max(q0[0], qt[0]) + self.CLEAR, hi)
                 q1 = q0.copy(); q1[0] = up
                 q2 = q1.copy(); q2[2:5] = self.STOW[1:]
                 q3 = q2.copy(); q3[1] = qt[1]; q3[5] = qt[5]
                 q4 = qt.copy(); q4[0] = up
+                if up - qt[0] < self.CLEAR - 1e-6:
+                    # the lift can't rise far enough: unfold over the goal with another arm
+                    # pose, then follow a straight vertical line down
+                    qa, err = self._ik_once(side, p_goal + [0, 0, self.CLEAR], False, 200, ("full", q4), R_goal)
+                    if err < 0.02:
+                        q4 = qa
                 for qq, t in ((q1, 0.25), (q2, 0.25), (q3, 0.15), (q4, 0.25)):
                     self.move_joints(side, qq, max(0.4, seconds * t), transit=False)
-                return self.move_joints(side, qt, max(0.4, seconds * 0.3), transit=False)
+                if q4[0] - qt[0] >= self.CLEAR - 1e-6 or np.allclose(q4[1:], qt[1:]):
+                    return self.move_joints(side, qt, max(0.4, seconds * 0.3), transit=False)
+                p4 = self.d.site_xpos[site].copy()
+                n = int(np.clip(np.linalg.norm(p_goal - p4) / 0.03, 2, 12))
+                for k in range(1, n):
+                    qk, err = self._ik_once(side, p4 + (p_goal - p4) * k / n, False, 100, None, R_goal)
+                    if err > 0.02:
+                        break
+                    self.move_joints(side, qk, max(0.1, seconds * 0.3 / n), transit=False)
+                return self.move_joints(side, qt, max(0.2, seconds * 0.3 / n), transit=False)
         q0 = np.array([self.d.ctrl[a] for a in self.aids[side]])
         n = max(1, int(seconds / self.m.opt.timestep))
         for i in range(n):

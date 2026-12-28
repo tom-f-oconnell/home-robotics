@@ -763,3 +763,23 @@ impratio: parent has 5, child has 10, keeping parent value
 
 WARNING Mon Dec 28 22:44:38 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
 
+WARNING Mon Dec 28 22:46:31 2026: Attach conflict when attaching 'aharobot_pitch' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Mon Dec 28 22:46:31 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Mon Dec 28 22:46:47 2026: Attach conflict when attaching 'aharobot_pitch' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Mon Dec 28 22:46:47 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Mon Dec 28 22:47:26 2026: Attach conflict when attaching 'aharobot_pitch' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Mon Dec 28 22:47:26 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Mon Dec 28 22:47:33 2026: Attach conflict when attaching 'aharobot_pitch' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Mon Dec 28 22:47:33 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
