@@ -30,8 +30,15 @@ def main():
                     help="last wrist joint +-157.5 deg, as AhaRobot's own arm controller allows")
     ap.add_argument("--start-lying", action="store_true", help="stage cups on their side (tests re-picking alone)")
     ap.add_argument("--no-regrasp", action="store_true", help="don't lay cups down and re-pick them")
-    ap.add_argument("--out", default="outputs/aharobot_loading")
+    ap.add_argument("--variant", default="stock", choices=("stock", "pitch"),
+                    help="'pitch' = HYPOTHETICAL pitch-shoulder arms (robot/aharobot/build_pitch_arm.py)")
+    ap.add_argument("--out", default=None)
     args = ap.parse_args()
+    import dishwasher_loading.aharobot_loading as al
+
+    al.VARIANT = args.variant
+    if args.out is None:
+        args.out = "outputs/aharobot_loading" + ("" if args.variant == "stock" else f"_{args.variant}")
     from dishwasher_loading.aharobot_loading import WRIST_CONTROLLER
     wrist = True if args.wide_wrist else WRIST_CONTROLLER if args.controller_wrist else False
     os.makedirs(args.out, exist_ok=True)

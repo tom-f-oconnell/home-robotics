@@ -31,6 +31,9 @@ from aharobot_utils import Controller  # noqa: E402
 
 HOME = np.array([0.8, 0.236, 0.863, 1.099, 0, 0, 0.03, -0.03,
                  0.8, -0.236, -0.864, 2.041, 0, 0, 0.03, -0.03])
+# HYPOTHETICAL pitch-shoulder arms (robot/aharobot/build_pitch_arm.py): arms folded up
+HOME_PITCH = np.array([0.8, 0, -1.3, 2.5, 0.4, 0, 0.03, -0.03,
+                       0.8, 0, -1.3, 2.5, 0.4, 0, 0.03, -0.03])
 START_BASE = (-0.7, -0.95, np.pi / 2)
 CLEAR_Y = -1.15  # corridor in front of the open door and drawer
 DRIVE_SPEED = 0.15  # m/s; faster swings thin cutlery out of the fingers
@@ -40,10 +43,11 @@ TRAVEL_LIFT = 1.18  # lift while the base moves: a hanging knife clears the open
 class AhaRobotUnloadEnv(DishUnloadingEnv):
     """DishUnloadingEnv with AhaRobot instead of the floating gripper."""
 
-    def __init__(self, *args, lift_extra: float = 0.0, gripper: str = "stock", **kw):
+    def __init__(self, *args, lift_extra: float = 0.0, gripper: str = "stock", variant: str = "stock", **kw):
         super().__init__(*args, **kw)
         self.lift_extra = lift_extra
         self.gripper = gripper
+        self.variant = variant
 
     def reset(self, seed=None, options=None):
         if seed is not None:
@@ -51,7 +55,8 @@ class AhaRobotUnloadEnv(DishUnloadingEnv):
         self.layout = scene.sample_layout(self._seed, self.fill)
         self._seed += 1
         xml = scene.build_mjcf(self.layout, gripper=False, removable_basket=True)
-        self.model = scene_with_aharobot(xml, lift_extra=self.lift_extra, gripper=self.gripper)
+        self.model = scene_with_aharobot(xml, lift_extra=self.lift_extra, gripper=self.gripper,
+                                         variant=self.variant)
         self.data = mujoco.MjData(self.model)
         m, d = self.model, self.data
         upper_out = bool(options and options.get("upper_rack_out"))
@@ -65,7 +70,7 @@ class AhaRobotUnloadEnv(DishUnloadingEnv):
                     d.qpos[adr:adr + 3] += off
         d.qpos[m.joint("drawer_slide").qposadr[0]] = scene.DRAWER_OPEN_Q
         a = m.joint("joint_r1").qposadr[0]
-        d.qpos[a:a + 16] = HOME
+        d.qpos[a:a + 16] = HOME if self.variant == "stock" else HOME_PITCH
         for j, v in zip(("base_x", "base_y", "base_yaw"), START_BASE):
             d.qpos[m.joint(j).qposadr[0]] = v
         mujoco.mj_forward(m, d)

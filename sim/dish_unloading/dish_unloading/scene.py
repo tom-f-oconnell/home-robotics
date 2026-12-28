@@ -41,6 +41,25 @@ CAB_Y = (0.30, WALL_Y)
 CAB_Z = (1.40, 1.62, 1.84, 2.06)  # shelf board tops / ceiling
 BOARD = 0.012
 
+
+def set_cupboard_height(z0: float, spacing: float | None = None) -> None:
+    """Move the wall cupboard so its bottom shelf floor is at `z0` (m), keeping the
+    shelf spacing (or using `spacing`). For trying Tom's measured kitchen; call it
+    before building a scene."""
+    global CAB_Z
+    sp = spacing if spacing is not None else CAB_Z[1] - CAB_Z[0]
+    CAB_Z = tuple(round(z0 + k * sp, 4) for k in range(4))
+
+
+def set_counter_height(z: float) -> None:
+    """Move the counter top to `z` (m), with the drawer and knife block that sit in and
+    on it. Call it before building a scene; the wall cupboard is set separately."""
+    global COUNTER_Z, DRAWER_Z, BLOCK_POS
+    dz = z - COUNTER_Z
+    COUNTER_Z = round(z, 4)
+    DRAWER_Z = round(DRAWER_Z + dz, 4)
+    BLOCK_POS = BLOCK_POS + np.array([0.0, 0.0, dz])
+
 DRAWER_X = (0.45, 0.95)
 DRAWER_Z = 0.72  # floor of drawer box
 DRAWER_CLOSED_Y = 0.30

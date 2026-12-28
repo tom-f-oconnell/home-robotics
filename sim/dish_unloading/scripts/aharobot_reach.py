@@ -46,9 +46,22 @@ def targets(drawer_open=True):
     return t
 
 
-IK_SEEDS = [  # lift, shoulder, elbow (right arm; left arm mirrored)
-    (0.3, 0.6, 1.2), (0.8, 0.6, 1.2), (1.15, 0.6, 1.2), (0.8, -0.6, 1.2), (0.8, 0.0, 0.3), (1.15, 1.2, -1.0),
-]
+IK_SEEDS = {  # first joints of the right arm (lift, then arm joints 2...); left arm mirrored
+    "stock": [  # lift, shoulder yaw, elbow yaw
+        (0.3, 0.6, 1.2), (0.8, 0.6, 1.2), (1.15, 0.6, 1.2), (0.8, -0.6, 1.2), (0.8, 0.0, 0.3), (1.15, 1.2, -1.0),
+    ],
+    "pitch": [  # lift, shoulder yaw, shoulder pitch (+ = down), elbow pitch, wrist pitch
+        (1.15, 0.0, -0.3, 0.3, 0.0), (1.15, 0.0, -1.0, 1.6, -0.6), (0.9, 0.0, -0.6, 0.6, 0.0),
+        (1.15, 0.0, 0.0, -0.5, 0.5), (0.4, 0.0, -0.6, 1.8, 0.4), (0.8, 0.4, -0.8, 1.4, -0.6),
+        (1.15, 0.0, -1.4, 2.4, -1.0),
+    ],
+}
+# stowed pose for joints r1..r7l, l1..l7l, per variant
+KEYS = {
+    "stock": [0.5, 0.236, 0.863, 1.099, 0, 0, 0.03, -0.03, 0.5, -0.236, -0.864, 2.041, 0, 0, 0.03, -0.03],
+    "pitch": [0.5, 0, -1.3, 2.5, 0.4, 0, 0.03, -0.03, 0.5, 0, -1.3, 2.5, 0.4, 0, 0.03, -0.03],
+}
+VARIANT = "stock"
 AXES = {"down": np.array([0, 0, -1.0]), "forward": np.array([0, 1.0, 0]), "any": None}
 
 
@@ -91,10 +104,14 @@ def solve_ik(ctl, d, side, p, mode):
     start = d.qpos.copy()
     sign = 1 if side == "r" else -1
     adr = ctl.qadr[side]
-    for lift, sh, el in IK_SEEDS:
+    for seed in IK_SEEDS[VARIANT]:
         d.qpos[:] = start
         top = ctl.m.jnt_range[ctl.jids[side][0], 1]
-        d.qpos[adr[0]], d.qpos[adr[1]], d.qpos[adr[2]] = lift * top / 1.2, sign * sh, sign * el
+        d.qpos[adr[0]] = seed[0] * top / 1.2
+        for k, v in enumerate(seed[1:], start=1):
+            # yaw joints mirror between arms; the pitch variant's pitch joints do not
+            mirror = sign if (VARIANT == "stock" or k == 1) else 1
+            d.qpos[adr[k]] = mirror * v
         q, err, ang_ok = _ik(ctl, d, side, p, AXES[mode])
         if (ang_ok, -err) > (best[2], -best[1]):
             best = (q, err, ang_ok)
@@ -112,10 +129,21 @@ def main():
                     help="HYPOTHETICAL: lengthen the lifts by this many metres")
     ap.add_argument("--only", default="", help="comma-separated target name prefixes")
     ap.add_argument("--no-sweep", action="store_true")
+    ap.add_argument("--variant", default="stock", choices=sorted(KEYS),
+                    help="'pitch' = HYPOTHETICAL pitch-shoulder arms (robot/aharobot/build_pitch_arm.py)")
+    ap.add_argument("--counter-z", type=float, default=None, help="counter top height (m), default 0.90")
+    ap.add_argument("--cab-z0", type=float, default=None,
+                    help="bottom shelf floor height (m); default scene.CAB_Z[0]")
     args = ap.parse_args()
+    global VARIANT
+    VARIANT = args.variant
+    if args.counter_z is not None:
+        scene.set_counter_height(args.counter_z)
+    if args.cab_z0 is not None:
+        scene.set_cupboard_height(args.cab_z0)
     lay = scene.sample_layout(0)
     xml = scene.build_mjcf(lay)
-    m = scene_with_aharobot(xml, lift_extra=args.lift_extra)
+    m = scene_with_aharobot(xml, lift_extra=args.lift_extra, variant=args.variant)
     d = mujoco.MjData(m)
     au = aharobot_controller()
     robot_bodies = set()
@@ -127,7 +155,7 @@ def main():
         if p == root:
             robot_bodies.add(b)
     item_bodies = {m.body(i.name).id for i in lay.items}
-    key = np.array([0.5, 0.236, 0.863, 1.099, 0, 0, 0.03, -0.03, 0.5, -0.236, -0.864, 2.041, 0, 0, 0.03, -0.03])
+    key = np.array(KEYS[args.variant])
 
     state = {"open": True}
 
@@ -209,6 +237,9 @@ def main():
     out = os.path.join(os.path.dirname(__file__), "..", "outputs")
     os.makedirs(out, exist_ok=True)
     tag = f"_lift+{args.lift_extra:.2f}" if args.lift_extra else ""
+    tag += "" if args.variant == "stock" else f"_{args.variant}"
+    tag += "" if args.cab_z0 is None else f"_cab{args.cab_z0:.2f}"
+    tag += "" if args.counter_z is None else f"_counter{args.counter_z:.2f}"
     with open(os.path.join(out, f"aharobot_reach{tag}.json"), "w") as f:
         json.dump(results, f, indent=1)
 

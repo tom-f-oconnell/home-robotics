@@ -11,6 +11,8 @@ import numpy as np
 REPO = Path(__file__).resolve().parents[3]
 AHAROBOT_DIR = REPO / "robot" / "aharobot"
 AHAROBOT_XML = AHAROBOT_DIR / "aharobot.xml"
+# HYPOTHETICAL variant with pitch-shoulder arms (robot/aharobot/build_pitch_arm.py)
+VARIANT_XML = {"stock": AHAROBOT_XML, "pitch": AHAROBOT_DIR / "aharobot_pitch.xml"}
 
 # Base origin to front of chassis, from aharobot.xml (base_chassis box)
 CHASSIS_FRONT = -0.257 + 0.326
@@ -29,7 +31,8 @@ def aharobot_controller():
 GRIPPERS = ("stock", "flat_pads", "wide_flat_pads")
 
 
-def scene_with_aharobot(scene_xml: str, lift_extra: float = 0.0, gripper: str = "stock") -> mujoco.MjModel:
+def scene_with_aharobot(scene_xml: str, lift_extra: float = 0.0, gripper: str = "stock",
+                        variant: str = "stock") -> mujoco.MjModel:
     """Compile the kitchen scene with AhaRobot attached at the world origin.
 
     Place the robot with its base_x / base_y / base_yaw joints (yaw = pi/2 faces the
@@ -45,11 +48,14 @@ def scene_with_aharobot(scene_xml: str, lift_extra: float = 0.0, gripper: str = 
         instead of along the curved finger's line of contact.
       * "wide_flat_pads": the same pads, and fingers that open to 180 mm instead
         of 120 mm (each finger travels 90 mm instead of 60 mm).
+
+    `variant` "pitch" swaps in the HYPOTHETICAL pitch-shoulder arms built by
+    robot/aharobot/build_pitch_arm.py (same joint and actuator names).
     """
     if gripper not in GRIPPERS:
         raise ValueError(f"gripper must be one of {GRIPPERS}")
     parent = mujoco.MjSpec.from_string(scene_xml)
-    child = mujoco.MjSpec.from_file(str(AHAROBOT_XML))
+    child = mujoco.MjSpec.from_file(str(VARIANT_XML[variant]))
     if lift_extra:
         top = 1.2 + lift_extra
         for side in "rl":

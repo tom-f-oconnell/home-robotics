@@ -47,7 +47,15 @@ SIDE = "r"
 # lets joint 6 turn +-0.875*pi (+-157.5 deg); the URDF says +-90 deg.
 WRIST_CONTROLLER = 0.875 * np.pi
 REGRASP_TYPES = ("mug", "glass")  # pushed over onto their side, then re-picked
-PLATE_OVERHANG = 0.08  # how far plates are staged over the counter's front edge
+PLATE_OVERHANG = 0.08
+# "stock", or "pitch" for the HYPOTHETICAL pitch-shoulder arms (robot/aharobot/build_pitch_arm.py)
+VARIANT = "stock"
+HOME = {
+    "stock": dict(joint_r1=1.0, joint_r2=0.236, joint_r3=0.863, joint_r4=1.099, joint_r7r=0.03, joint_r7l=-0.03,
+                  joint_l1=1.0, joint_l2=-0.236, joint_l3=-0.864, joint_l4=2.041, joint_l7r=0.03, joint_l7l=-0.03),
+    "pitch": dict(joint_r1=1.0, joint_r3=-1.3, joint_r4=2.5, joint_r5=0.4, joint_r7r=0.03, joint_r7l=-0.03,
+                  joint_l1=1.0, joint_l3=-1.3, joint_l4=2.5, joint_l5=0.4, joint_l7r=0.03, joint_l7l=-0.03),
+}  # how far plates are staged over the counter's front edge
 
 # chassis footprint in the base frame (x forward), from aharobot.xml base_chassis
 CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))
@@ -98,8 +106,9 @@ def attach_robot(scene_xml: str, wide_wrist: bool = False) -> mujoco.MjModel:
     number gives that limit in radians (WRIST_CONTROLLER is what AhaRobot's own arm
     controller allows)."""
     parent = mujoco.MjSpec.from_string(scene_xml)
-    child = mujoco.MjSpec.from_file(str(REPO / "robot" / "aharobot" / "aharobot.xml"))
-    if wide_wrist:
+    xml = "aharobot.xml" if VARIANT == "stock" else f"aharobot_{VARIANT}.xml"
+    child = mujoco.MjSpec.from_file(str(REPO / "robot" / "aharobot" / xml))
+    if wide_wrist and VARIANT == "stock":  # the pitch variant's roll already turns +-157 deg
         lim = np.pi if wide_wrist is True else float(wide_wrist)
         for j in ("joint_r6", "joint_l6"):
             child.joint(j).range = [-lim, lim]
@@ -131,8 +140,7 @@ def build(seed: int, item_type: str, wide_wrist: bool | float = False, start_lyi
     d.qpos[m.joint("lower_rack_slide").qposadr[0]] = 0.0 if upper else scene.RACK_OUT_Q
     d.qpos[m.joint("upper_rack_slide").qposadr[0]] = scene.RACK_OUT_Q if upper else 0.0
     mujoco.mj_resetDataKeyframe  # noqa: B018  (keyframes are not merged; set pose by hand)
-    home = dict(joint_r1=1.0, joint_r2=0.236, joint_r3=0.863, joint_r4=1.099, joint_r7r=0.03, joint_r7l=-0.03,
-                joint_l1=1.0, joint_l2=-0.236, joint_l3=-0.864, joint_l4=2.041, joint_l7r=0.03, joint_l7l=-0.03)
+    home = HOME[VARIANT]
     for j, v in home.items():
         d.qpos[m.joint(j).qposadr[0]] = v
     for j, v in zip(("base_x", "base_y", "base_yaw"), START_BASE):
