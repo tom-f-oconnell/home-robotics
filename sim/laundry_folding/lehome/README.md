@@ -48,9 +48,15 @@ uv pip install -e ./source/lehome
 # assets (scenes, garments, robots) and example demonstrations
 hf download lehome/asset_challenge --repo-type dataset --local-dir Assets
 hf download lehome/dataset_challenge_merged --repo-type dataset --local-dir Datasets/example
+
+# this repo, for the benchmark script in step 3
+git clone https://github.com/tom-f-oconnell/home-robotics.git ~/home-robotics
 ```
 
 The first Isaac Sim launch compiles shaders and can take 5 to 15 minutes. That's normal.
+It may also ask you to accept NVIDIA's licence (EULA) and wait for an answer. To accept it
+up front, so step 3's unattended runs don't stall on the question, run
+`export OMNI_KIT_ACCEPT_EULA=YES` in the shell first.
 
 ### 1b. Docker fallback (if the native install fails)
 
@@ -112,6 +118,8 @@ These steps are taken from LeHome's source (`scripts/utils/dataset_replay.py`) a
 docs. They haven't been run.
 
 ## 3. Benchmark GPU memory (headless, ~10 to 20 minutes)
+
+This doesn't need step 2. It runs its own replays.
 
 From the `lehome-challenge` folder, with the venv active:
 
