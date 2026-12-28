@@ -54,9 +54,11 @@ git clone https://github.com/tom-f-oconnell/home-robotics.git ~/home-robotics
 ```
 
 The first Isaac Sim launch compiles shaders and can take 5 to 15 minutes. That's normal.
-It may also ask you to accept NVIDIA's licence (EULA) and wait for an answer. To accept it
-up front, so step 3's unattended runs don't stall on the question, run
-`export OMNI_KIT_ACCEPT_EULA=YES` in the shell first.
+On first launch Isaac Sim also asks you to accept NVIDIA's licence
+([Isaac Sim licence](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/common/licenses-isaac-sim.html)).
+Accepting it is your decision. Before step 3, start Isaac Sim once by hand (step 2 does
+that, or run `python -c "import isaacsim"` in the venv), read the licence and answer the
+prompt. Step 3's unattended runs would otherwise stop at the question.
 
 ### 1b. Docker fallback (if the native install fails)
 
@@ -68,7 +70,9 @@ sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart doc
 wget https://huggingface.co/datasets/lehome/docker/resolve/main/lehome-challenge.tar.gz
 docker load -i lehome-challenge.tar.gz
 git clone https://github.com/tom-f-oconnell/home-robotics.git ~/home-robotics
-# --gpus all is missing from LeHome's own docs but is needed for the GPU
+# --gpus all is missing from LeHome's own docs but is needed for the GPU.
+# -e ACCEPT_EULA=Y accepts NVIDIA's Isaac Sim licence on your behalf; read it first:
+# https://docs.isaacsim.omniverse.nvidia.com/5.1.0/common/licenses-isaac-sim.html
 docker run -it --gpus all -e ACCEPT_EULA=Y -v ~/home-robotics:/home-robotics lehome-challenge
 # inside: cd /opt/lehome-challenge && source .venv/bin/activate
 #         then download assets/datasets as in step 1 and run step 3 with
