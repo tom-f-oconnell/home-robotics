@@ -12,10 +12,11 @@
 #   peak_mib                total GPU memory at its highest during the run
 #   baseline_mib            total in use just before the run
 #   peak_minus_baseline_mib the run's own share, if the other jobs stayed steady
-#   own_peak_mib            highest total of processes that weren't on the GPU before the run
-#                           (counts a new job someone else starts meanwhile, too)
-#   others_min/max_mib      range of the processes that were there before: if min and max
-#                           differ a lot, the other jobs changed and peak_minus_baseline is off
+#   own_peak_mib            highest total of the benchmark's own processes (the command
+#                           and its children), whatever anyone else starts meanwhile
+#   others_min/max_mib      range of everyone else's processes during the run: if min and
+#                           max differ a lot, other jobs changed and peak_minus_baseline is off
+# The per-process log has a "mine" column (1 = the benchmark or one of its children).
 set -u
 label=$1; shift
 [ "${1:-}" = "--" ] && shift
@@ -24,29 +25,37 @@ log="gpu_mem_${label}.csv"
 plog="gpu_mem_${label}_procs.csv"
 q() { nvidia-smi -i "$gpu" "$@"; }
 base=$(q --query-gpu=memory.used --format=csv,noheader,nounits | tr -d ' ')
-before=$(q --query-compute-apps=pid --format=csv,noheader | tr -d ' ' | paste -sd' ')
 q --query-gpu=timestamp,memory.used,utilization.gpu --format=csv,noheader,nounits -lms 500 > "$log" &
 smi=$!
+"$@" &
+cmd=$!
+start=$(date +%s)
+# pids of the command and all its descendants, space separated
+tree() { ps -e -o pid=,ppid= | awk -v root="$cmd" '
+  { kids[$2] = kids[$2] " " $1 }
+  END { n = 1; q[1] = root; out = " " root " "
+        for (i = 1; i <= n; i++) { split(kids[q[i]], c, " ")
+          for (k in c) { q[++n] = c[k]; out = out c[k] " " } }
+        print out }'; }
 (
-  echo "t,pid,process_name,used_mib"
-  while true; do
+  echo "t,pid,process_name,used_mib,mine"
+  while kill -0 "$cmd" 2>/dev/null; do
     t=$(date +%s.%N)
+    mine=$(tree)
     q --query-compute-apps=pid,process_name,used_memory --format=csv,noheader,nounits |
-      sed "s/^/$t, /"
+      awk -F', ' -v t="$t" -v mine="$mine" '{ print t ", " $1 ", " $2 ", " $3 ", " (index(mine, " " $1 " ") ? 1 : 0) }'
     sleep 0.5
   done
 ) > "$plog" &
 sampler=$!
-start=$(date +%s)
-"$@"
+wait "$cmd"
 rc=$?
 end=$(date +%s)
 kill $smi $sampler 2>/dev/null; wait $smi $sampler 2>/dev/null
 peak=$(awk -F', ' 'BEGIN{m=0} {if ($2+0>m) m=$2+0} END{print m}' "$log")
-read -r own omin omax < <(awk -F', ' -v before=" $before " '
+read -r own omin omax < <(awk -F', ' '
   NR == 1 {next}
-  { mine = index(before, " " $2 " ") == 0
-    if (mine) own[$1] += $4; else oth[$1] += $4; seen[$1] = 1 }
+  { if ($5 == 1) own[$1] += $4; else oth[$1] += $4; seen[$1] = 1 }
   END { o = 0; mn = -1; mx = 0
         for (t in seen) { if (own[t] > o) o = own[t]
                           v = oth[t] + 0; if (mn < 0 || v < mn) mn = v; if (v > mx) mx = v }
@@ -59,4 +68,4 @@ if [ -f gpu_mem_results.csv ] && [ "$(head -1 gpu_mem_results.csv)" != "$header"
 fi
 [ -f gpu_mem_results.csv ] || echo "$header" > gpu_mem_results.csv
 echo "$label,$name,$peak,$base,$((peak-base)),$own,$omin,$omax,$((end-start)),$rc" >> gpu_mem_results.csv
-echo "== $label on $name: +$((peak-base)) MiB over baseline $base (peak $peak); new processes peaked at $own MiB; other jobs ${omin}-${omax} MiB; $((end-start)) s, exit $rc"
+echo "== $label on $name: +$((peak-base)) MiB over baseline $base (peak $peak); own processes peaked at $own MiB; other jobs ${omin}-${omax} MiB; $((end-start)) s, exit $rc"
