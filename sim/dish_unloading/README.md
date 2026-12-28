@@ -99,10 +99,10 @@ a fixture by more than 3 mm.
 | Spot | Height | Reachable |
 | --- | --- | --- |
 | Lower rack pulled out, front and middle | 0.26 m | yes, gripper down, base beside the open door (x = -0.7) |
-| Lower rack, back row (10 cm from the tub) | 0.26 m | **no** from beside the door |
+| Lower rack, back row (10 cm from the tub) | 0.26 m | yes |
 | Upper rack pulled out | 0.62 m | yes |
 | Drawer organiser, both end slots | 0.77 m | yes, gripper down |
-| Knife block, 42 cm back on the counter | 1.23 m | only just, from the side with an awkward wrist (2 cm error) |
+| Knife block, 42 cm back on the counter | 1.23 m | yes, gripper level |
 | Wall cupboard, bottom shelf (floor 1.40 m, 34 cm deep, starts 30 cm back from the counter front) | 1.46 m | **no** |
 | Wall cupboard, middle and top shelves (floors 1.62 and 1.84 m) | | **no** |
 

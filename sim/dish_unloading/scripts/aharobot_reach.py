@@ -128,7 +128,7 @@ def main():
             d.qpos[m.joint(j).qposadr[0]] = v
         d.qpos[m.joint("joint_r1").qposadr[0]: m.joint("joint_r1").qposadr[0] + 16] = key
         # both lifts up so the arms clear the counter while the base pose is checked
-        d.qpos[m.joint("joint_r1").qposadr[0]] = d.qpos[m.joint("joint_l1").qposadr[0]] = 0.8
+        d.qpos[m.joint("joint_r1").qposadr[0]] = d.qpos[m.joint("joint_l1").qposadr[0]] = 1.05
 
     def collides():
         mujoco.mj_forward(m, d)
