@@ -13,7 +13,24 @@ three 640x480 cameras the policy sees, plus Isaac Sim's own baseline. That's why
 no-camera run matters: it tells us how much memory rendering costs. Cameras are needed to
 train/evaluate image-based policies (ACT, SmolVLA), not to simulate the cloth.
 
-## 1. Install (Ubuntu 22.04/24.04, NVIDIA driver 535+; ~40 GB disk)
+## 1. Install (~40 GB disk)
+
+**Ubuntu 26.04:** not on NVIDIA's supported list for Isaac Sim 5.1 (only 22.04 and 24.04
+are), but I found nothing that blocks it. Checked:
+- The Isaac Sim 5.1 wheels LeHome pins are tagged `manylinux_2_35` (needs glibc 2.35 or
+  newer, so a newer Ubuntu is fine) and `cp311`. `uv` downloads its own Python 3.11, so
+  the system Python version doesn't matter.
+- Driver: NVIDIA lists **580.65.06** as the tested driver for 5.1. Use a 580-series
+  *production branch* driver (`sudo ubuntu-drivers list`, then e.g.
+  `sudo apt install nvidia-driver-580`). On a forum thread NVIDIA staff blamed a 595
+  "new feature branch" driver for 5.1 not working, so avoid that one if 26.04 offers it.
+  `nvidia-smi` shows the version.
+- The apt line below may need a package renamed on 26.04; if `apt` says a package
+  doesn't exist, try `apt search` for it (e.g. `libglu1-mesa`) and install the match.
+
+Not tested on 26.04 by anyone I could find. If the native install fails, the fallback is
+LeHome's Docker image (step 1b): it carries its own Ubuntu userland and Python, but it
+still uses the host's NVIDIA driver, so the driver advice above applies to it too.
 
 ```bash
 # system libraries (only needed on a headless/server install)
@@ -34,6 +51,27 @@ hf download lehome/dataset_challenge_merged --repo-type dataset --local-dir Data
 ```
 
 The first Isaac Sim launch compiles shaders and can take 5 to 15 minutes. That's normal.
+
+### 1b. Docker fallback (if the native install fails)
+
+```bash
+# NVIDIA Container Toolkit, so containers can see the GPU
+# (https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+sudo apt install -y docker.io nvidia-container-toolkit
+sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker
+wget https://huggingface.co/datasets/lehome/docker/resolve/main/lehome-challenge.tar.gz
+docker load -i lehome-challenge.tar.gz
+git clone https://github.com/tom-f-oconnell/home-robotics.git ~/home-robotics
+# --gpus all is missing from LeHome's own docs but is needed for the GPU
+docker run -it --gpus all -e ACCEPT_EULA=Y -v ~/home-robotics:/home-robotics lehome-challenge
+# inside: cd /opt/lehome-challenge && source .venv/bin/activate
+#         then download assets/datasets as in step 1 and run step 3 with
+#         bash /home-robotics/sim/laundry_folding/lehome/benchmark.sh
+```
+
+If `nvidia-container-toolkit` isn't in 26.04's archive, add NVIDIA's apt repository as
+the linked guide says. Inside the container, `nvidia-smi` must work for the
+memory logger; if it doesn't, run `tools/gpu_mem_run.sh`'s sampling on the host instead.
 
 ## 2. See it work (optional, with a window)
 
