@@ -82,21 +82,27 @@ def subtree(m, body: str) -> set[int]:
     return out
 
 
-def robot_collisions(m, d, ignore=(), tol=0.003, touch_ok=(), touch_tol=0.012):
+def robot_collisions(m, d, ignore=(), tol=0.003, touch_ok=(), touch_tol=0.012, self_collide=False):
     """(robot body, other body) pairs that interpenetrate more than `tol` (after mj_forward).
 
     Robot bodies named in `touch_ok` (e.g. fingers pinching something flat off a counter)
-    may press up to `touch_tol` into things."""
+    may press up to `touch_tol` into things. With self_collide, robot links touching each
+    other count too (e.g. a rolled wrist hitting the forearm), except finger on finger."""
     ok = {m.body(n).id for n in touch_ok}
     rb = robot_bodies(m)
     ign = set()
     for name in ignore:
         ign |= subtree(m, name)
+    fingers = {m.body(f).id for fs in FINGERS.values() for f in fs}
     hits = []
     for c in d.contact[: d.ncon]:
         b1, b2 = m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]
         r1, r2 = b1 in rb, b2 in rb
-        if r1 == r2 or c.dist > -tol:
+        if c.dist > -tol or not (r1 or r2):
+            continue
+        if r1 and r2:
+            if self_collide and not (b1 in fingers and b2 in fingers):
+                hits.append((m.body(b1).name, m.body(b2).name))
             continue
         other = b2 if r1 else b1
         mine = b1 if r1 else b2
@@ -121,10 +127,11 @@ def _set_base(m, d, x, y, yaw):
 
 def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0.54),
               n_dirs=24, yaw_offsets=(0.0, 0.35, -0.35, 0.7, -0.7), keep_out=None, tol=0.006,
-              touch_ok=None, stats: dict | None = None):
+              touch_ok=None, stats: dict | None = None, self_collide=False):
     """Find a base pose from which `side` can reach every (pos, R) in `tcp_poses` without
     the robot overlapping anything (bodies named in `ignore`, e.g. the item, excepted).
     Pass a dict as `stats` to count why candidates were rejected (IK error or collision).
+    self_collide=True also rejects arm poses where the robot's own links overlap.
 
     Candidates sit on rings around `near` (x, y), facing it with a few yaw offsets.
     `keep_out(x, y, yaw) -> bool` can veto base poses (e.g. over an open door).
@@ -176,7 +183,8 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
                     d2.qpos[ctrl.qadr[side]] = q
                     mujoco.mj_forward(m, d2)
                     last = i == len(tcp_poses) - 1
-                    hits = robot_collisions(m, d2, ignore, touch_ok=touch_ok if last else ())
+                    hits = robot_collisions(m, d2, ignore, touch_ok=touch_ok if last else (),
+                                            self_collide=self_collide)
                     if hits:
                         ok = False
                         if stats is not None:
