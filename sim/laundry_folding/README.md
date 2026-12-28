@@ -4,7 +4,7 @@ Two routes, compared on the same tasks:
 
 | Route | Robot | Cloth | GPU | Status |
 | --- | --- | --- | --- | --- |
-| `fold_newton.py` | AhaRobot | Newton VBD (self-contact) | any CUDA card, or CPU for small tests | runs; scripted towel fold works (score 0.57 on CPU; 958 MiB on a 3090) |
+| `fold_newton.py` | AhaRobot | Newton VBD (self-contact) | any CUDA card, or CPU for small tests | towel fold works (958 MiB on a 3090); LeHome's 4 garment types + its pass/fail rules in `fold_garment.py` |
 | `lehome/` | LeHome's two SO-101 arms | Isaac Sim PhysX particle cloth (on CPU) | RTX, 3090 first | setup + GPU-memory benchmark, not run yet |
 
 ## Newton route
@@ -29,11 +29,77 @@ started during the run being counted as ours; the logger now counts only the ben
 own process tree. So the towel fits easily on a 3060 (12 GB) or a 2070 (8 GB).
 
 `fold_newton.py` prints a **fold score**: the fraction of the towel's near 4 cm strip that
-ends up lifted off the table within 6 cm of the far edge. The scripted two-arm fold scores
-0.57 on CPU (13 s of sim). Things that mattered: start the grippers above the table (the
+ends up lifted off the table within 6 cm of the far edge. It also prints two flatness
+numbers, because the fold score can't see a bunched towel: the share of its flat table
+area it still covers (a neat half-fold is 0.50), and the height that 95% of the cloth lies
+under (two flat layers are about 2.4 cm).
+
+Towel results on CPU (15 s of sim):
+
+| Version | Fold score | Covers | 95% under |
+| --- | --- | --- | --- |
+| first version (the one in Tom's 3090 video) | 0.57 | | |
+| straight-line moves, wrist free | 0.81 | 0.50 | 5.5 cm |
+| straight-line moves, fingers held along the edge, open wide, lift straight up (current) | 0.64 | 0.43 | 3.2 cm |
+
+The bunching in Tom's video came from two things. The IK only asked for "pointing down", so
+the wrist turned freely between waypoints and twisted the cloth it held. Its fingers ended
+up opening across the fold, and the far finger hooked the folded layer and pulled it up as
+the hand left. Holding the fingers along the edge and lifting straight up after opening
+fixed most of it. Fingers held across the edge were worse: on the way down they shoved
+the towel 3 cm. Moves are now straight lines for the fingertips (IK on waypoints every 3
+frames), since plain joint interpolation swings these SCARA-style arms along arcs. Other things that mattered: start the grippers above the table (the
 home pose is below table height and drags the cloth), close to an ~8 mm fingertip gap
 rather than zero (the cloth's 0.8 cm contact radius pushes it out of a full pinch), and
 release a few cm short of the far edge.
 
-The shirt option only drops Newton's `unisex_shirt` onto the table for now; it has no
-folding choreography yet.
+The shirt option only drops Newton's `unisex_shirt` onto the table; the real garments are
+in `fold_garment.py` below.
+
+## LeHome's garments and pass/fail rules (`fold_garment.py`)
+
+This is our own version of the comparison LeHome's benchmark gives. Garment meshes come
+from LeHome's asset set ([lehome/asset_challenge](https://huggingface.co/datasets/lehome/asset_challenge),
+Apache-2.0). They are downloaded on first use to `~/.cache/lehome_garments`, not stored in
+this repo; set `HF_TOKEN` if Hugging Face rate-limits you. One of each type for now:
+long top, short top, long trousers, short trousers (`garments.py`, `GARMENTS`).
+
+Scoring (`garments.check`) is our own code following LeHome's rule
+(`success_checker_chanllege.py`): six key-point vertices per garment, and pass means
+every distance rule holds, e.g. for a top, sleeve ends close together, hem corners on the
+shoulders, the folded shape still wide and tall enough. Thresholds are LeHome's, scaled
+the same way. Each episode drops the garment at a random offset (±3 cm) and angle (±10°)
+from its seed, lets it settle, then runs a scripted two-arm fold planned from where the
+key points actually are at each step (known state, like a scripted expert; no camera).
+
+```bash
+# one episode on CPU with the garment simplified to ~1500 vertices
+python sim/laundry_folding/fold_garment.py --garment top_short --seed 0 --device cpu --vertices 1500
+# ten seeds on a GPU at LeHome's full resolution (10-15k vertices), memory logged
+tools/gpu_mem_run.sh newton_top_short -- python sim/laundry_folding/fold_garment.py --garment top_short --seeds 0-9 --device cuda:0
+MUJOCO_GL=egl python sim/laundry_folding/render_npz.py fold_runs/top_short_0.npz --mp4 top_short_0.mp4
+```
+
+Results go to `fold_runs/fold_results.csv`: pass/fail, each rule's distance, the two
+flatness numbers, worst IK error, and sim and wall time.
+
+## What driving the arms kinematically hides
+
+In both scripts the arm joints follow their planned path exactly, whatever the cloth
+does, and the fingers hold the cloth only through contact friction. So the sim doesn't
+show:
+
+- **Motor limits.** No torque or speed limit on any joint. Cloth is light (tens of grams
+  here), so torque is unlikely to matter for folding. Speed and acceleration could: the
+  real STS3215 servos are slower than some of these moves.
+- **Grip force.** The fingers close to a fixed 8 mm gap rather than squeezing with a set
+  force. Whether the real gripper's force holds a single thin layer, or pinches two
+  layers when it should take one, isn't tested.
+- **Position error.** The real arm sags and overshoots by millimetres. Grasps here aim
+  1 to 2 cm from an edge, so a few millimetres of error can mean missing the cloth.
+- **Cloth pulling back.** The cloth can't push the arm off its path.
+
+Checking the first and third is cheap: replay the recorded joint paths
+(`qpos` in the .npz) in MuJoCo with AhaRobot's real actuator limits and report peak
+torque, speed and tracking error. Grip force needs a force-controlled finger in the cloth
+sim, which is a bigger change.
