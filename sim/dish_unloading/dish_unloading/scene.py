@@ -1,0 +1,529 @@
+"""Kitchen scene for dishwasher unloading, built as MJCF from primitives.
+
+World frame: +y points from the robot toward the wall, +z is up. The counter front
+is at y = 0, the wall at y = 0.65, and the counter top at z = 0.90.
+
+Fixtures, left to right (x):
+  * dishwasher under the counter, x in [-0.30, 0.30], door open flat, two racks
+    on slide joints (lower rack pulled out at the start, upper rack pushed in)
+  * cutlery drawer, x in [0.45, 0.95], pulled open, with a 5-slot organiser
+  * wall cupboard above the counter, x in [0.40, 1.20], 3 shelves x 2 bays
+  * knife block on the counter at x = 1.35
+
+Each episode shuffles which shelf holds which kind of dish and which organiser
+slot holds which kind of cutlery, puts a few "exemplar" items in each of those
+spots, and fills the dishwasher at random. The robot has to work out where
+things go by looking at the exemplars.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from .items import CUPBOARD_TYPES, CUTLERY, ITEM_TYPES, item_xml
+
+# ---- layout constants -------------------------------------------------------
+COUNTER_Z = 0.90
+WALL_Y = 0.65
+
+DW_X = (-0.30, 0.30)
+DW_DOOR_TOP = 0.10
+RACK_IN_Y = 0.30  # rack body y when pushed in
+RACK_OUT_Q = -0.60  # slide qpos when pulled out
+LOWER_RACK_Z = 0.14
+UPPER_RACK_Z = 0.50
+RACK_HALF = 0.27
+
+CAB_X = (0.40, 0.80, 1.20)  # bay edges
+CAB_Y = (0.30, WALL_Y)
+CAB_Z = (1.40, 1.62, 1.84, 2.06)  # shelf board tops / ceiling
+BOARD = 0.012
+
+DRAWER_X = (0.45, 0.95)
+DRAWER_Z = 0.72  # floor of drawer box
+DRAWER_CLOSED_Y = 0.30
+DRAWER_OPEN_Q = -0.45
+N_SLOTS = 5
+SLOT_W = 0.092
+SLOT_Y = (-0.17, 0.17)  # in drawer frame
+SLOT_FLOOR = 0.012  # organiser floor top, drawer frame z
+
+BLOCK_POS = np.array([1.35, 0.42, COUNTER_Z])
+BLOCK_SLOTS_X = (-0.035, 0.0, 0.035)
+BLOCK_H = 0.21
+
+
+def _f(v) -> str:
+    return " ".join(f"{x:.5g}" for x in np.atleast_1d(v))
+
+
+def _box(name, lo, hi, cls="fixture", rgba=None):
+    lo, hi = np.asarray(lo, float), np.asarray(hi, float)
+    c, s = (lo + hi) / 2, (hi - lo) / 2
+    rgba_s = f' rgba="{rgba}"' if rgba else ""
+    nm = f' name="{name}"' if name else ""
+    return f'<geom{nm} class="{cls}" type="box" pos="{_f(c)}" size="{_f(s)}"{rgba_s}/>'
+
+
+def quat_from_axes(x=None, z=None) -> np.ndarray:
+    """Quaternion of a frame whose local x (and/or z) axes are given in world."""
+    import mujoco
+
+    if x is not None and z is not None:
+        x = np.asarray(x, float) / np.linalg.norm(x)
+        z = np.asarray(z, float)
+        z = z - x * (z @ x)
+        z /= np.linalg.norm(z)
+        y = np.cross(z, x)
+    elif z is not None:
+        z = np.asarray(z, float) / np.linalg.norm(z)
+        ref = np.array([1.0, 0, 0]) if abs(z[0]) < 0.9 else np.array([0, 1.0, 0])
+        x = ref - z * (ref @ z)
+        x /= np.linalg.norm(x)
+        y = np.cross(z, x)
+    else:
+        raise ValueError
+    R = np.stack([x, y, z], axis=1)
+    q = np.zeros(4)
+    mujoco.mju_mat2Quat(q, R.reshape(-1))
+    return q
+
+
+# ---- zones -------------------------------------------------------------------
+@dataclass
+class Zone:
+    """An axis-aligned box where items of one kind are kept.
+
+    `frame` is the body the box is fixed to ("world" or "drawer"); lo/hi are in
+    that body's frame.
+    """
+
+    name: str
+    frame: str
+    lo: np.ndarray
+    hi: np.ndarray
+    group: str  # "shelf", "organiser", "knife_block"
+
+
+def make_zones() -> dict[str, Zone]:
+    zones: dict[str, Zone] = {}
+    for lvl in range(3):
+        for bay in range(2):
+            lo = np.array([CAB_X[bay] + BOARD, CAB_Y[0], CAB_Z[lvl]])
+            hi = np.array([CAB_X[bay + 1] - BOARD, CAB_Y[1] - BOARD, CAB_Z[lvl + 1] - BOARD])
+            zones[f"shelf_{lvl}_{bay}"] = Zone(f"shelf_{lvl}_{bay}", "world", lo, hi, "shelf")
+    x0 = -N_SLOTS * SLOT_W / 2
+    for k in range(N_SLOTS):
+        lo = np.array([x0 + k * SLOT_W, SLOT_Y[0], SLOT_FLOOR - 0.005])
+        hi = np.array([x0 + (k + 1) * SLOT_W, SLOT_Y[1], 0.11])
+        zones[f"slot_{k}"] = Zone(f"slot_{k}", "drawer", lo, hi, "organiser")
+    for k, sx in enumerate(BLOCK_SLOTS_X):
+        lo = BLOCK_POS + np.array([sx - 0.012, -0.04, 0.0])
+        hi = BLOCK_POS + np.array([sx + 0.012, 0.04, BLOCK_H + 0.15])
+        zones[f"block_{k}"] = Zone(f"block_{k}", "world", lo, hi, "knife_block")
+    return zones
+
+
+def shelf_spots(zone: Zone, item_type: str) -> list[tuple[float, float]]:
+    """Grid of standing spots for mugs or glasses on a shelf, back row first."""
+    spec = ITEM_TYPES[item_type]
+    r = spec.dims[1] + (0.018 if spec.handle else 0.012)
+    xs = np.arange(zone.lo[0] + r + 0.005, zone.hi[0] - r + 1e-6, 2 * r)
+    ys = np.arange(zone.hi[1] - r - 0.005, zone.lo[1] + r, -2 * r)
+    return [(float(x), float(y)) for y in ys for x in xs]
+
+
+# ---- episode layout ---------------------------------------------------------
+@dataclass
+class PlacedItem:
+    name: str
+    type: str
+    pos: np.ndarray
+    quat: np.ndarray
+    where: str  # "dishwasher_lower", "dishwasher_upper", or a zone name
+
+
+@dataclass
+class Layout:
+    """Everything random about one episode. Ground truth, hidden from the policy."""
+
+    seed: int
+    type_to_zone: dict[str, str]  # ground truth storage map (knife block: "block")
+    # per zone, the convention its exemplars follow:
+    #   shelves: opening "up"/"down" for hollow items
+    #   organiser: head direction "+y"/"-y" in drawer frame (+y is toward the wall)
+    conventions: dict[str, str]
+    items: list[PlacedItem] = field(default_factory=list)
+
+    @property
+    def to_unload(self) -> list[PlacedItem]:
+        return [i for i in self.items if i.where.startswith("dishwasher")]
+
+    @property
+    def exemplars(self) -> list[PlacedItem]:
+        return [i for i in self.items if not i.where.startswith("dishwasher")]
+
+
+def sample_layout(seed: int, fill: float = 1.0) -> Layout:
+    """Random storage map, exemplars and dishwasher load.
+
+    `fill` scales how full the dishwasher is (0..1).
+    """
+    rng = np.random.default_rng(seed)
+    shelves = [f"shelf_{l}_{b}" for l in range(3) for b in range(2)]
+    rng.shuffle(shelves)
+    slots = [f"slot_{k}" for k in range(N_SLOTS)]
+    rng.shuffle(slots)
+    type_to_zone = dict(zip(CUPBOARD_TYPES, shelves))
+    type_to_zone.update(dict(zip(CUTLERY, slots)))
+    type_to_zone["chef_knife"] = "block"
+
+    conventions: dict[str, str] = {}
+    for t in ("bowl", "mug", "glass"):
+        # bowls are almost always stored opening up; cups and glasses vary
+        p_up = 0.9 if t == "bowl" else 0.5
+        conventions[type_to_zone[t]] = "up" if rng.random() < p_up else "down"
+    drawer_dir = "+y" if rng.random() < 0.5 else "-y"
+    for t in CUTLERY:
+        # mostly one direction for the whole drawer, sometimes a slot differs
+        d = drawer_dir if rng.random() < 0.8 else ("-y" if drawer_dir == "+y" else "+y")
+        conventions[type_to_zone[t]] = d
+
+    lay = Layout(seed, type_to_zone, conventions)
+    zones = make_zones()
+    counts: dict[str, int] = {}
+
+    def add(t, pos, quat, where):
+        k = counts.get(t, 0)
+        counts[t] = k + 1
+        lay.items.append(PlacedItem(f"{t}_{k}", t, np.asarray(pos, float), np.asarray(quat, float), where))
+
+    # exemplars on shelves (world frame)
+    for t in CUPBOARD_TYPES:
+        z = zones[type_to_zone[t]]
+        cx = (z.lo[0] + z.hi[0]) / 2
+        cy = (z.lo[1] + z.hi[1]) / 2 + 0.02
+        spec = ITEM_TYPES[t]
+        if spec.kind == "plate":
+            n = int(rng.integers(2, 4))
+            for i in range(n):
+                add(t, [cx, cy, z.lo[2] + spec.dims[1] * (i + 0.5) + 0.001 * i], [1, 0, 0, 0], z.name)
+        elif t == "bowl":
+            n = 2
+            up = conventions[z.name] == "up"
+            for i in range(n):
+                zz = z.lo[2] + 0.001 + i * 0.022 + (0 if up else spec.dims[2])
+                add(t, [cx, cy, zz], [1, 0, 0, 0] if up else [0, 1, 0, 0], z.name)
+        else:
+            up = conventions[z.name] == "up"
+            for x, y in shelf_spots(z, t)[:2]:
+                zz = z.lo[2] + 0.001 + (0 if up else spec.dims[2])
+                add(t, [x, y, zz], [1, 0, 0, 0] if up else [0, 1, 0, 0], z.name)
+
+    # exemplars in organiser (drawer frame; converted to world when building)
+    for t in CUTLERY:
+        z = zones[type_to_zone[t]]
+        cx = (z.lo[0] + z.hi[0]) / 2
+        head = np.array([0, 1.0, 0]) if conventions[z.name] == "+y" else np.array([0, -1.0, 0])
+        for i in range(2):
+            pos = [cx + (i - 0.5) * 0.018, 0.0, SLOT_FLOOR + 0.006 + 0.007 * i]
+            add(t, pos, quat_from_axes(x=head, z=[0, 0, 1]), z.name)
+
+    # one chef knife already in the block
+    add("chef_knife", BLOCK_POS + [BLOCK_SLOTS_X[0], 0, 0.035 + ITEM_TYPES["chef_knife"].dims[0] / 2 + 0.003],
+        quat_from_axes(x=[0, 0, -1], z=[1, 0, 0]), "block_0")
+
+    # ---- dishwasher load (rack frames) ----
+    def n_of(lo, hi):
+        hi = max(lo, int(round(lo + (hi - lo) * fill)))
+        return int(rng.integers(lo, hi + 1))
+
+    # lower rack: dinner plates on the left, side plates right-back, basket right-front
+    for t, xs, yc in (("dinner_plate", -0.22, 0.0), ("side_plate", 0.07, 0.13)):
+        r = ITEM_TYPES[t].dims[0]
+        free = list(range(5))
+        rng.shuffle(free)
+        for k in sorted(free[: n_of(1, 4)]):
+            add(t, [xs + 0.045 * k, yc, 0.004 + r + 0.002], quat_from_axes(z=[1, 0, 0]), "dishwasher_lower")
+    compartments = [(0.10, -0.20), (0.20, -0.20), (0.10, -0.10), (0.20, -0.10)]
+    pieces = []
+    for t in CUTLERY:
+        pieces += [t] * n_of(1, 3)
+    rng.shuffle(pieces)
+    for i, t in enumerate(pieces[:12]):
+        cx, cy = compartments[i % 4]
+        j = i // 4
+        L = ITEM_TYPES[t].dims[0]
+        up = rng.random() < 0.5  # head up or head down
+        off = np.array([(-0.022, 0.0, 0.022)[j], (0.02, -0.02, 0.0)[j]])
+        pos = [cx + off[0], cy + off[1], 0.004 + 0.006 + L / 2 + 0.002]
+        # lean ~12 degrees toward the back of the compartment, as cutlery does
+        lean = np.deg2rad(12)
+        x_axis = np.array([0, np.sin(lean), np.cos(lean)]) * (1 if up else -1)
+        x_axis[1] = abs(x_axis[1])
+        pos[2] -= L / 2 * (1 - np.cos(lean))
+        add(t, pos, quat_from_axes(x=x_axis, z=[0, np.cos(lean), -np.sin(lean)]), "dishwasher_lower")
+
+    # upper rack: hollow items upside down, chef knife lying flat
+    for t, y, xs in (("bowl", -0.17, (-0.18, 0.0, 0.18)), ("mug", 0.0, (-0.20, -0.08, 0.04)),
+                     ("glass", 0.15, (-0.20, -0.10, 0.0))):
+        h = ITEM_TYPES[t].dims[2]
+        idx = list(range(3))
+        rng.shuffle(idx)
+        for k in sorted(idx[: n_of(1, 3)]):
+            add(t, [xs[k], y, 0.004 + h + 0.002], [0, 1, 0, 0], "dishwasher_upper")
+    if rng.random() < 0.5 + 0.5 * fill:
+        add("chef_knife", [0.19, 0.05, 0.004 + 0.008],
+            quat_from_axes(x=[0, 1, 0], z=[0, 0, 1]), "dishwasher_upper")
+    return lay
+
+
+# ---- MJCF -------------------------------------------------------------------
+def _cupboard_xml() -> str:
+    g = []
+    x0, x1 = CAB_X[0], CAB_X[2]
+    y0, y1 = CAB_Y
+    z0, z1 = CAB_Z[0], CAB_Z[3]
+    wood = "0.55 0.42 0.30 1"
+    g.append(_box(None, [x0, y1 - BOARD, z0], [x1, y1, z1], rgba=wood))  # back
+    g.append(_box(None, [x0, y0, z0 - BOARD], [x1, y1, z0], rgba=wood))  # bottom
+    for zz in CAB_Z[1:]:
+        g.append(_box(None, [x0, y0, zz - BOARD], [x1, y1, zz], rgba=wood))
+    for xx in CAB_X:
+        g.append(_box(None, [xx - BOARD / 2 if xx not in (x0, x1) else (xx if xx == x0 else xx - BOARD),
+                             y0, z0], [xx + BOARD / 2 if xx not in (x0, x1) else (xx + BOARD if xx == x0 else xx),
+                                       y1, z1], rgba=wood))
+    return "".join(g)
+
+
+def _rack_xml(name: str, z: float, q0: float, lower: bool) -> str:
+    wire = "0.6 0.62 0.68 1"
+    h = RACK_HALF
+    g = [
+        f'<body name="{name}" pos="0 {RACK_IN_Y} {z}">',
+        f'<joint name="{name}_slide" type="slide" axis="0 1 0" range="{RACK_OUT_Q - 0.02} 0" '
+        f'damping="40" armature="0.5" ref="0"/>',
+        _box(f"{name}_base", [-h, -h, -0.004], [h, h, 0.004], rgba=wire),
+        _box(None, [-h, -h, 0], [-h + 0.006, h, 0.06], rgba=wire),
+        _box(None, [h - 0.006, -h, 0], [h, h, 0.06], rgba=wire),
+        _box(None, [-h, h - 0.006, 0], [h, h, 0.06], rgba=wire),
+        _box(None, [-h, -h, 0], [h, -h + 0.006, 0.04], rgba=wire),
+        # handle at the front
+        _box(f"{name}_handle", [-0.08, -h - 0.03, 0.04], [0.08, -h - 0.02, 0.05], rgba=wire),
+        _box(None, [-0.08, -h - 0.03, 0.0], [-0.07, -h, 0.05], rgba=wire),
+        _box(None, [0.07, -h - 0.03, 0.0], [0.08, -h, 0.05], rgba=wire),
+    ]
+    if lower:
+        # tines between plate slots
+        for xs, yc, ys in ((-0.22, 0.0, (-0.09, 0.0, 0.09)), (0.07, 0.13, (0.06, 0.13, 0.20))):
+            for k in range(6):
+                x = xs + 0.045 * k - 0.0225
+                for y in ys:
+                    g.append(f'<geom class="fixture" type="capsule" fromto="{x} {y} 0 {x} {y} 0.11" '
+                             f'size="0.003" rgba="{wire}"/>')
+        # cutlery basket, 2x2 compartments
+        bx, by, bh, t = (0.05, 0.25), (-0.25, -0.05), 0.11, 0.004
+        g.append(_box(None, [bx[0], by[0], 0.004], [bx[1], by[1], 0.010], rgba="0.3 0.3 0.35 1"))
+        for xx in (bx[0], 0.15, bx[1]):
+            g.append(_box(None, [xx - t, by[0], 0.004], [xx + t, by[1], bh], rgba="0.3 0.3 0.35 0.6"))
+        for yy in (by[0], -0.15, by[1]):
+            g.append(_box(None, [bx[0], yy - t, 0.004], [bx[1], yy + t, bh], rgba="0.3 0.3 0.35 0.6"))
+    g.append("</body>")
+    return "".join(g)
+
+
+def dishwasher_xml(pos=(0.0, 0.0, 0.0)) -> str:
+    """Dishwasher with open door and two racks on slide joints (lower_rack_slide,
+    upper_rack_slide; qpos RACK_OUT_Q = pulled out, 0 = pushed in), as an MJCF
+    body to drop into any <worldbody>. Front of the tub at y = 0 in its own frame,
+    door opening toward -y. Needs the "fixture" default class (see build_mjcf).
+    Rack geoms: plate tines in the lower rack, cutlery basket front-right."""
+    return f'<body name="dishwasher" pos="{_f(pos)}">' + _dishwasher_geoms() + "</body>"
+
+
+def _dishwasher_geoms() -> str:
+    steel = "0.75 0.76 0.78 1"
+    x0, x1 = DW_X
+    g = [
+        _box("dw_left", [x0 - 0.02, 0.0, 0.02], [x0, 0.62, 0.86], rgba=steel),
+        _box("dw_right", [x1, 0.0, 0.02], [x1 + 0.02, 0.62, 0.86], rgba=steel),
+        _box("dw_back", [x0, 0.60, 0.02], [x1, 0.62, 0.86], rgba=steel),
+        _box("dw_floor", [x0, 0.0, 0.02], [x1, 0.60, 0.08], rgba=steel),
+        _box("dw_top", [x0, 0.0, 0.84], [x1, 0.60, 0.86], rgba=steel),
+        _box("dw_door", [x0, -0.62, 0.06], [x1, 0.0, DW_DOOR_TOP], rgba="0.2 0.2 0.22 1"),
+        _rack_xml("lower_rack", LOWER_RACK_Z, RACK_OUT_Q, True),
+        _rack_xml("upper_rack", UPPER_RACK_Z, 0.0, False),
+    ]
+    return "".join(g)
+
+
+def _drawer_xml() -> str:
+    wood = "0.62 0.48 0.34 1"
+    org = "0.85 0.82 0.75 1"
+    w = (DRAWER_X[1] - DRAWER_X[0]) / 2
+    cx = (DRAWER_X[0] + DRAWER_X[1]) / 2
+    t = 0.012
+    g = [
+        f'<body name="drawer" pos="{cx} {DRAWER_CLOSED_Y} {DRAWER_Z}">',
+        f'<joint name="drawer_slide" type="slide" axis="0 1 0" range="{DRAWER_OPEN_Q - 0.02} 0" damping="30"/>',
+        _box("drawer_floor", [-w, -0.25, -t], [w, 0.25, 0], rgba=wood),
+        _box(None, [-w, -0.25, 0], [-w + t, 0.25, 0.12], rgba=wood),
+        _box(None, [w - t, -0.25, 0], [w, 0.25, 0.12], rgba=wood),
+        _box(None, [-w, 0.25 - t, 0], [w, 0.25, 0.12], rgba=wood),
+        _box("drawer_front", [-w - 0.01, -0.27, -0.02], [w + 0.01, -0.25, 0.135], rgba=wood),
+        _box("drawer_handle", [-0.08, -0.30, 0.07], [0.08, -0.285, 0.085], rgba="0.3 0.3 0.3 1"),
+        _box(None, [-0.08, -0.29, 0.07], [-0.07, -0.27, 0.085], rgba="0.3 0.3 0.3 1"),
+        _box(None, [0.07, -0.29, 0.07], [0.08, -0.27, 0.085], rgba="0.3 0.3 0.3 1"),
+    ]
+    # organiser tray
+    x0 = -N_SLOTS * SLOT_W / 2
+    g.append(_box("organiser_floor", [x0, SLOT_Y[0] - 0.005, 0], [-x0, SLOT_Y[1] + 0.005, SLOT_FLOOR], rgba=org))
+    for k in range(N_SLOTS + 1):
+        xx = x0 + k * SLOT_W
+        g.append(_box(None, [xx - 0.003, SLOT_Y[0] - 0.005, 0], [xx + 0.003, SLOT_Y[1] + 0.005, 0.055], rgba=org))
+    for yy in (SLOT_Y[0] - 0.005, SLOT_Y[1] + 0.005):
+        g.append(_box(None, [x0, yy - 0.003, 0], [-x0, yy + 0.003, 0.055], rgba=org))
+    g.append("</body>")
+    return "".join(g)
+
+
+def _knife_block_xml() -> str:
+    wood = "0.45 0.30 0.18 1"
+    p = BLOCK_POS
+    g = [f'<body name="knife_block" pos="{_f(p)}">']
+    g.append(_box(None, [-0.065, -0.05, 0], [0.065, 0.05, 0.035], rgba=wood))  # base
+    g.append(_box(None, [-0.065, -0.05, 0.035], [0.065, -0.03, BLOCK_H], rgba=wood))
+    g.append(_box(None, [-0.065, 0.03, 0.035], [0.065, 0.05, BLOCK_H], rgba=wood))
+    edges = [-0.065]
+    for sx in BLOCK_SLOTS_X:
+        edges += [sx - 0.008, sx + 0.008]
+    edges.append(0.065)
+    for a, b in zip(edges[0::2], edges[1::2]):
+        g.append(_box(None, [a, -0.03, 0.035], [b, 0.03, BLOCK_H], rgba=wood))
+    g.append("</body>")
+    return "".join(g)
+
+
+def _counter_xml() -> str:
+    top = "0.82 0.80 0.76 1"
+    carc = "0.93 0.93 0.90 1"
+    g = [
+        _box("counter_top", [-1.0, 0.0, COUNTER_Z - 0.04], [1.7, WALL_Y, COUNTER_Z], rgba=top),
+        _box(None, [-1.0, 0.0, 0.0], [DW_X[0] - 0.02, WALL_Y, COUNTER_Z - 0.04], rgba=carc),
+        _box(None, [DW_X[1] + 0.02, 0.0, 0.0], [DRAWER_X[0] - 0.005, WALL_Y, COUNTER_Z - 0.04], rgba=carc),
+        _box(None, [DRAWER_X[0], 0.0, 0.0], [DRAWER_X[1], WALL_Y, DRAWER_Z - 0.03], rgba=carc),
+        _box(None, [DRAWER_X[1] + 0.005, 0.0, 0.0], [1.7, WALL_Y, COUNTER_Z - 0.04], rgba=carc),
+        _box("wall", [-1.0, WALL_Y, 0.0], [1.7, WALL_Y + 0.02, 2.4], rgba="0.9 0.88 0.84 1"),
+    ]
+    return "".join(g)
+
+
+def _gripper_xml(start) -> str:
+    """A floating parallel gripper moved by a mocap body.
+
+    Its geoms do not collide: grasps are done by the "assisted grasp" weld in
+    env.py. This is a stand-in until the AhaRobot model is ready.
+    """
+    c = "0.2 0.6 0.3 1"
+    return (
+        f'<body name="gripper" mocap="true" pos="{_f(start)}">'
+        f'<geom class="ghost" type="box" size="0.04 0.012 0.02" pos="0 0 0.05" rgba="{c}"/>'
+        f'<geom class="ghost" type="box" size="0.006 0.008 0.03" pos="-0.03 0 0.005" rgba="{c}"/>'
+        f'<geom class="ghost" type="box" size="0.006 0.008 0.03" pos="0.03 0 0.005" rgba="{c}"/>'
+        f'<site name="tcp" pos="0 0 0" size="0.005"/>'
+        "</body>"
+    )
+
+
+def _cameras_xml() -> str:
+    # name, position, look-at point
+    cams = [
+        ("overview", [0.35, -2.0, 2.0], [0.35, 0.2, 1.0]),
+        ("dishwasher_cam", [0.0, -1.0, 1.25], [0.0, -0.2, 0.25]),
+        ("cupboard_cam", [0.80, -0.75, 1.78], [0.80, 0.50, 1.73]),
+        ("drawer_cam", [0.70, -0.17, 1.45], [0.70, -0.15, 0.72]),
+        ("block_cam", [1.35, 0.05, 1.35], [1.35, 0.42, 0.95]),
+    ]
+    out = []
+    for name, pos, target in cams:
+        pos, target = np.asarray(pos, float), np.asarray(target, float)
+        fwd = target - pos
+        fwd /= np.linalg.norm(fwd)
+        # camera looks along -z; keep x horizontal
+        right = np.cross(fwd, [0, 0, 1.0])
+        if np.linalg.norm(right) < 1e-6:
+            right = np.array([1.0, 0, 0])
+        right /= np.linalg.norm(right)
+        up = np.cross(right, fwd)
+        out.append(f'<camera name="{name}" pos="{_f(pos)}" xyaxes="{_f(right)} {_f(up)}" fovy="55"/>')
+    return "".join(out)
+
+
+def drawer_world_pose(drawer_q: float = DRAWER_OPEN_Q):
+    cx = (DRAWER_X[0] + DRAWER_X[1]) / 2
+    return np.array([cx, DRAWER_CLOSED_Y + drawer_q, DRAWER_Z])
+
+
+def rack_world_origin(rack: str, q: float) -> np.ndarray:
+    z = LOWER_RACK_Z if rack == "lower" else UPPER_RACK_Z
+    return np.array([0.0, RACK_IN_Y + q, z])
+
+
+def build_mjcf(layout: Layout, robot_xml: str = "", gripper: bool = True) -> str:
+    """Full MJCF for one episode. Items start in their layout poses, with the lower
+    rack and the drawer pulled out (set by `initial_qpos` in env.py)."""
+    items = []
+    drawer0 = drawer_world_pose()
+    lower0 = rack_world_origin("lower", RACK_OUT_Q)
+    upper0 = rack_world_origin("upper", 0.0)
+    for it in layout.items:
+        pos = it.pos
+        if it.where.startswith("slot_"):
+            pos = pos + drawer0
+        elif it.where == "dishwasher_lower":
+            pos = pos + lower0
+        elif it.where == "dishwasher_upper":
+            pos = pos + upper0
+        items.append(item_xml(it.name, it.type, pos, it.quat))
+    welds = "".join(
+        f'<weld name="grasp_{it.name}" body1="gripper" body2="{it.name}" active="false" '
+        f'solref="0.01 1"/>' for it in layout.items
+    ) if gripper else ""
+    welds += (
+        '<weld name="grasp_lower_rack" body1="gripper" body2="lower_rack" active="false" solref="0.01 1"/>'
+        '<weld name="grasp_upper_rack" body1="gripper" body2="upper_rack" active="false" solref="0.01 1"/>'
+        '<weld name="grasp_drawer" body1="gripper" body2="drawer" active="false" solref="0.01 1"/>'
+    ) if gripper else ""
+    return f"""<mujoco model="dish_unloading">
+  <compiler angle="radian" autolimits="true"/>
+  <option timestep="0.002" integrator="implicitfast" cone="elliptic" impratio="5" noslip_iterations="0"/>
+  <size memory="200M"/>
+  <visual><global offwidth="1280" offheight="960"/><quality shadowsize="2048"/></visual>
+  <default>
+    <default class="fixture"><geom contype="1" conaffinity="1" friction="0.8 0.01 0.001"/></default>
+    <default class="item"><geom contype="1" conaffinity="1" friction="0.9 0.01 0.001" condim="4"
+      solref="0.004 1" solimp="0.95 0.99 0.001"/></default>
+    <default class="ghost"><geom contype="0" conaffinity="0" group="1"/></default>
+  </default>
+  <asset>
+    <texture name="floor" type="2d" builtin="checker" rgb1="0.6 0.58 0.55" rgb2="0.5 0.48 0.45" width="256" height="256"/>
+    <material name="floor" texture="floor" texrepeat="8 8"/>
+  </asset>
+  <worldbody>
+    <light pos="0.4 -1.5 2.6" dir="0 0.6 -0.8" diffuse="0.7 0.7 0.7" castshadow="true"/>
+    <light pos="0.4 0.0 2.3" dir="0 0 -1" diffuse="0.4 0.4 0.4" castshadow="false"/>
+    <geom name="floor" type="plane" size="4 4 0.1" material="floor" class="fixture"/>
+    {_counter_xml()}
+    {dishwasher_xml()}
+    {_drawer_xml()}
+    {_cupboard_xml()}
+    {_knife_block_xml()}
+    {_cameras_xml()}
+    {_gripper_xml([0.0, -0.7, 1.2]) if gripper else ""}
+    {"".join(items)}
+    {robot_xml}
+  </worldbody>
+  <equality>{welds}</equality>
+</mujoco>"""
