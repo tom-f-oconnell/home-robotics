@@ -149,17 +149,18 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
     other = "l" if side == "r" else "r"
     best = None
     near = np.asarray(near, float)[:2]
-    rings = [[(near + r * np.array([np.cos(a), np.sin(a)]), np.arctan2(-np.sin(a), -np.cos(a)) + off)
-              for a in 2 * np.pi * np.arange(n_dirs) / n_dirs for off in yaw_offsets] for r in radii]
+    # rings of groups of candidate ((x, y), yaw): one group per direction around `near`, its
+    # yaw offsets inside; the search stops after a group once a good enough plan is found
+    rings = [[[(near + r * np.array([np.cos(a), np.sin(a)]), np.arctan2(-np.sin(a), -np.cos(a)) + off)
+               for off in yaw_offsets] for a in 2 * np.pi * np.arange(n_dirs) / n_dirs] for r in radii]
     if ctrl.pitch_arm:
         aligned = _pitch_aligned_bases(m, d2, ctrl, side, tcp_poses[-1])
         # Tried after the rings, not before: with aligned poses first the plate pinches
         # slipped (0 of 6 plates loaded against 6 of 6), though cutlery did better.
         rings = rings + aligned
-    n_off = len(yaw_offsets)
     for ring in rings:
-        for i, ((bx, by), yaw) in enumerate(ring):
-            if True:
+        for group in ring:
+            for (bx, by), yaw in group:
                 if keep_out is not None and keep_out(bx, by, yaw):
                     if stats is not None:
                         stats["keep_out"] = stats.get("keep_out", 0) + 1
@@ -204,7 +205,7 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
                     tot += err
                 if ok and (best is None or tot < best.err):
                     best = BasePlan((bx, by, yaw), qs, tot)
-            if (i + 1) % n_off == 0 and best is not None and best.err < 2 * tol:
+            if best is not None and best.err < 2 * tol:
                 return best
         if best is not None:
             return best
@@ -216,8 +217,8 @@ def _pitch_aligned_bases(m, d2, ctrl, side, pose, dists=(0.40, 0.35, 0.45, 0.30,
     """Base poses for the pitch arm that put its shoulder-yaw axis on the vertical plane
     through the target TCP that holds the gripper's approach axis. Its yaw, three pitch
     joints and roll can then match the full pose exactly; with only five joints, a base
-    pose off that plane can't (the old rings only matched it by luck). Returns rings of
-    ((x, y), yaw), most comfortable reach first, or [] when the approach is near vertical (then yaw and
+    pose off that plane can't (the old rings only matched it by luck). Returns rings (each one
+    group) of ((x, y), yaw), most comfortable reach first, or [] when the approach is near vertical (then yaw and
     roll overlap and any base pose works)."""
     pos, R = pose
     jy, jr = ctrl.jids[side][1], ctrl.jids[side][5]
@@ -243,7 +244,7 @@ def _pitch_aligned_bases(m, d2, ctrl, side, pose, dists=(0.40, 0.35, 0.45, 0.30,
         ring = []
         for off in yaw_offsets:
             ring.append((q - anchor[off], head + off))
-        rings.append(ring)
+        rings.append([ring])
     return rings
 
 
