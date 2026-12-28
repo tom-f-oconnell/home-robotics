@@ -57,11 +57,32 @@ class Controller:
             if self.on_step:
                 self.on_step(self.m, self.d)
 
-    def ik(self, side: str, pos, down: bool = False, iters: int = 200) -> np.ndarray:
-        """Joint targets putting `{side}_tcp` at `pos` (and pointing down if `down`)."""
+    def ik(self, side: str, pos, down: bool = False, iters: int = 200, tol: float = 2e-3) -> np.ndarray:
+        """Joint targets putting `{side}_tcp` at `pos` (and pointing down if `down`).
+
+        Starts from the current pose; if that lands in a local minimum (more than `tol`
+        metres off), retries from a few elbow-up/down seeds and keeps the best.
+        """
+        best = None
+        rng = np.random.default_rng(0)
+        seeds = [None] + [rng.uniform(-1, 1, 5) for _ in range(8)]
+        for seed in seeds:
+            q, err = self._ik_once(side, pos, down, iters, seed)
+            if best is None or err < best[1]:
+                best = (q, err)
+            if err < tol:
+                break
+        return best[0]
+
+    def _ik_once(self, side, pos, down, iters, seed):
         m = self.m
         d2 = mujoco.MjData(m)
         d2.qpos[:] = self.d.qpos
+        if seed is not None:
+            adr = self.qadr[side][1:]
+            lo = m.jnt_range[self.jids[side][1:], 0]
+            hi = m.jnt_range[self.jids[side][1:], 1]
+            d2.qpos[adr] = np.clip(d2.qpos[adr] + seed * 0.5 * (hi - lo), lo, hi)
         site = m.site(f"{side}_tcp").id
         jac_p = np.zeros((3, m.nv))
         jac_r = np.zeros((3, m.nv))
@@ -86,7 +107,11 @@ class Controller:
             dq = J.T @ np.linalg.solve(J @ J.T + 1e-3 * np.eye(J.shape[0]), e)
             q = d2.qpos[self.qadr[side]] + np.clip(dq, -0.2, 0.2)
             d2.qpos[self.qadr[side]] = np.clip(q, lo, hi)
-        return d2.qpos[self.qadr[side]].copy()
+        mujoco.mj_kinematics(m, d2)
+        err = np.linalg.norm(np.asarray(pos) - d2.site_xpos[site])
+        if down:
+            err += 0.05 * np.linalg.norm(np.cross(d2.site_xmat[site].reshape(3, 3)[:, 2], [0, 0, -1.0]))
+        return d2.qpos[self.qadr[side]].copy(), err
 
     def move_joints(self, side: str, q_target, seconds: float):
         q0 = np.array([self.d.ctrl[a] for a in self.aids[side]])

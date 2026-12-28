@@ -1,3 +1,23 @@
-# laundry_folding
+# Laundry folding
 
-Work in progress.
+Two routes, compared on the same tasks:
+
+| Route | Robot | Cloth | GPU | Status |
+| --- | --- | --- | --- | --- |
+| `fold_newton.py` | AhaRobot | Newton VBD (self-contact) | any CUDA card, or CPU for small tests | runs; grasp not holding cloth yet |
+| `lehome/` | LeHome's two SO-101 arms | Isaac Sim PhysX particle cloth (on CPU) | RTX, 3090 first | setup + GPU-memory benchmark, not run yet |
+
+## Newton route
+
+```bash
+python -m venv .venv-newton && . .venv-newton/bin/activate
+pip install "newton[examples]" mujoco pillow
+python sim/laundry_folding/fold_newton.py --garment towel --device cuda:0 --out towel.npz
+MUJOCO_GL=egl python sim/laundry_folding/render_npz.py towel.npz --mp4 towel.mp4
+```
+
+The robot is driven kinematically along joint trajectories planned with MuJoCo IK
+(`robot/aharobot/aharobot_utils.py`); the cloth is VBD, coupled the same way as Newton's own
+`cloth_franka` example. On a 4-core cloud CPU a 40x26 cm towel (2 cm cells) runs at about
+0.15 s per 1/60 s frame, i.e. a 13 s fold in ~2 minutes. GPU should be far faster;
+untested.
