@@ -45,7 +45,7 @@ All results are simulated, in the stock kitchen (counter 0.90 m, shelf floors 1.
 | --- | --- | --- |
 | Cupboard spots reached, gripper level, no collisions (`aharobot_reach.py --variant pitch`) | 10 of 12 (misses only the top shelf's backs) | 0 of 12 |
 | Static torque, arm straight out, 1 kg in the gripper (shoulder / elbow / wrist, N·m) | 14.1 / 7.1 / 2.3 against 24 / 12 / 3 rated: 1.3x margin at the wrist | wrist 2.9 of 3.4 at 1.5 kg |
-| Dishwasher loading, 3 layouts x 10 items (`aharobot_trials.py --variant pitch`) | 10 of 30 | 24 of 30 |
+| Dishwasher loading, 3 layouts x 10 items (`aharobot_trials.py --variant pitch`) | 8 of 30 | 24 of 30 (rerun after the planner fix below) |
 | Counter to cupboard, seed 2 (`shelf_trials.py`) | 0 of 4 | not reachable |
 
 The loading and shelf scores measure the scripted experts more than the hardware. They
@@ -80,3 +80,20 @@ python sim/design_study/shelf_trials.py --variant pitch --cab-z0 <floor> --count
 - **Without the shoulder yaw motor** (`--variant pitch_noyaw`): the reach check found no
   target reachable at all, including the dishwasher racks, which points to a problem with
   the test rather than an answer.
+
+### Plate slip and gripper (2026-12-28, simulated)
+
+A change of mine to `grasping.plan_base` had altered when the stock robot's base search
+stops, which broke its plate grasps; fixed in 5958c9c (stock loading back to 24 of 30,
+the pitch arm 8 of 30 after the fix).
+
+`plate_pinch_steps.py` follows one dinner plate pinch step by step. Same fingers, same
+grip force (about 17 N at the actuator once closed) on both arms. The difference: the
+pitch arm's large reconfiguring move to the pre-grasp pose (shoulder 150 deg, elbow
+-283 deg) pushes the plate 69 mm along the counter, so the fingers close 138 mm from the
+plate's centre (on the rim) instead of 60 mm (stock), and the plate tips 34 deg and slips.
+Reconfiguring 25 cm above the pre-grasp pose and coming straight down cut the push to
+21 to 42 mm; the plate then stayed held 2 s (flat pads: tilt 6 deg; stock fingers:
+22 deg). So the slip comes from the script's arm motion, not the fingers or the arm.
+The modelled flat pads, on the stock arm, caught the plate edge on the approach and
+flipped it: pads for rim pinches must be thin and chamfered at the tip.
