@@ -42,8 +42,15 @@ cd lehome-challenge
 uv sync                                   # Python 3.11 venv with Isaac Sim 5.1 + LeRobot
 cd third_party && git clone https://github.com/lehome-official/IsaacLab.git && cd ..
 source .venv/bin/activate
+# IsaacLab pins flatdict==4.0.1, whose build needs pkg_resources, which setuptools 81+
+# dropped. isaaclab.sh hides a failed install, so pin an older setuptools for builds.
+echo 'setuptools<81' > /tmp/build-constraints.txt
+export UV_BUILD_CONSTRAINT=/tmp/build-constraints.txt
 ./third_party/IsaacLab/isaaclab.sh -i none
 uv pip install -e ./source/lehome
+
+# check: this must print a path, not None
+python -c "import importlib.util as u; print(u.find_spec('isaaclab'))"
 
 # assets (scenes, garments, robots) and example demonstrations
 hf download lehome/asset_challenge --repo-type dataset --local-dir Assets
@@ -51,6 +58,14 @@ hf download lehome/dataset_challenge_merged --repo-type dataset --local-dir Data
 
 # this repo, for the benchmark script in step 3
 git clone https://github.com/tom-f-oconnell/home-robotics.git ~/home-robotics
+```
+
+If the check prints `None`, install IsaacLab's core package directly, which shows the
+real error if there is one (keep `UV_BUILD_CONSTRAINT` set):
+
+```bash
+uv pip install -e third_party/IsaacLab/source/isaaclab -e third_party/IsaacLab/source/isaaclab_assets \
+    -e third_party/IsaacLab/source/isaaclab_tasks
 ```
 
 The first Isaac Sim launch compiles shaders and can take 5 to 15 minutes. That's normal.

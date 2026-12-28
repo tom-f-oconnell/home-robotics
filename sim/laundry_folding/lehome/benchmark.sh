@@ -12,6 +12,19 @@ RUN="$HR/tools/gpu_mem_run.sh"
 DATA=${1:-Datasets/example/top_long_merged}
 COMMON=(--dataset_root "$DATA" --num_replays 1 --start_episode 0 --end_episode 1
         --disable_depth --device cpu --headless)
+if ! python -c "import importlib.util as u, sys; sys.exit(u.find_spec('isaaclab') is None)" 2>/dev/null; then
+    echo "ERROR: Python can't find isaaclab. Activate the lehome-challenge venv" >&2
+    echo "(source .venv/bin/activate) and check step 1's install; see the README." >&2
+    exit 1
+fi
+if command -v nvidia-smi >/dev/null; then
+    used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1 | tr -d ' ')
+    if [ "${used:-0}" -gt 1000 ]; then
+        echo "WARNING: the GPU already has ${used} MiB in use before the benchmark starts." >&2
+        echo "Peaks below include that. Close other GPU programs (nvidia-smi lists them)" >&2
+        echo "for clean figures; the baseline column records what was in use." >&2
+    fi
+fi
 SAVE_MEM='--/rtx-transient/resourcemanager/texturestreaming/memoryBudget=0.25 --/rtx/post/dlss/execMode=0'
 
 # 1. physics only: no camera rendering at all
