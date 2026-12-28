@@ -304,7 +304,7 @@ def _rack_xml(name: str, z: float, q0: float, lower: bool) -> str:
     g = [
         f'<body name="{name}" pos="0 {RACK_IN_Y} {z}">',
         f'<joint name="{name}_slide" type="slide" axis="0 1 0" range="{RACK_OUT_Q - 0.02} 0" '
-        f'damping="40" armature="0.5" ref="0"/>',
+        f'damping="40" armature="0.5" frictionloss="25" ref="0"/>',
         _box(f"{name}_base", [-h, -h, -0.004], [h, h, 0.004], rgba=wire),
         _box(None, [-h, -h, 0], [-h + 0.006, h, 0.06], rgba=wire),
         _box(None, [h - 0.006, -h, 0], [h, h, 0.06], rgba=wire),
@@ -367,7 +367,7 @@ def _drawer_xml() -> str:
     t = 0.012
     g = [
         f'<body name="drawer" pos="{cx} {DRAWER_CLOSED_Y} {DRAWER_Z}">',
-        f'<joint name="drawer_slide" type="slide" axis="0 1 0" range="{DRAWER_OPEN_Q - 0.02} 0" damping="30"/>',
+        f'<joint name="drawer_slide" type="slide" axis="0 1 0" range="{DRAWER_OPEN_Q - 0.02} 0" damping="30" frictionloss="40"/>',
         _box("drawer_floor", [-w, -0.25, -t], [w, 0.25, 0], rgba=wood),
         _box(None, [-w, -0.25, 0], [-w + t, 0.25, 0.12], rgba=wood),
         _box(None, [w - t, -0.25, 0], [w, 0.25, 0.12], rgba=wood),

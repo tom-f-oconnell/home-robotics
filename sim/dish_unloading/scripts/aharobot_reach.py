@@ -93,7 +93,8 @@ def solve_ik(ctl, d, side, p, mode):
     adr = ctl.qadr[side]
     for lift, sh, el in IK_SEEDS:
         d.qpos[:] = start
-        d.qpos[adr[0]], d.qpos[adr[1]], d.qpos[adr[2]] = lift, sign * sh, sign * el
+        top = ctl.m.jnt_range[ctl.jids[side][0], 1]
+        d.qpos[adr[0]], d.qpos[adr[1]], d.qpos[adr[2]] = lift * top / 1.2, sign * sh, sign * el
         q, err, ang_ok = _ik(ctl, d, side, p, AXES[mode])
         if (ang_ok, -err) > (best[2], -best[1]):
             best = (q, err, ang_ok)
@@ -104,9 +105,17 @@ def solve_ik(ctl, d, side, p, mode):
 
 
 def main():
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--lift-extra", type=float, default=0.0,
+                    help="HYPOTHETICAL: lengthen the lifts by this many metres")
+    ap.add_argument("--only", default="", help="comma-separated target name prefixes")
+    ap.add_argument("--no-sweep", action="store_true")
+    args = ap.parse_args()
     lay = scene.sample_layout(0)
     xml = scene.build_mjcf(lay)
-    m = scene_with_aharobot(xml)
+    m = scene_with_aharobot(xml, lift_extra=args.lift_extra)
     d = mujoco.MjData(m)
     au = aharobot_controller()
     robot_bodies = set()
@@ -120,15 +129,20 @@ def main():
     item_bodies = {m.body(i.name).id for i in lay.items}
     key = np.array([0.5, 0.236, 0.863, 1.099, 0, 0, 0.03, -0.03, 0.5, -0.236, -0.864, 2.041, 0, 0, 0.03, -0.03])
 
+    state = {"open": True}
+
     def set_q(bx, by):
         d.qpos[:] = m.qpos0
-        d.qpos[m.joint("lower_rack_slide").qposadr[0]] = scene.RACK_OUT_Q
-        d.qpos[m.joint("drawer_slide").qposadr[0]] = scene.DRAWER_OPEN_Q
+        # dishwasher and drawer open only for their own targets; shut for the
+        # cupboard and knife block so the base can get close to the counter
+        if state["open"]:
+            d.qpos[m.joint("lower_rack_slide").qposadr[0]] = scene.RACK_OUT_Q
+            d.qpos[m.joint("drawer_slide").qposadr[0]] = scene.DRAWER_OPEN_Q
         for j, v in (("base_x", bx), ("base_y", by), ("base_yaw", np.pi / 2)):
             d.qpos[m.joint(j).qposadr[0]] = v
         d.qpos[m.joint("joint_r1").qposadr[0]: m.joint("joint_r1").qposadr[0] + 16] = key
         # both lifts up so the arms clear the counter while the base pose is checked
-        d.qpos[m.joint("joint_r1").qposadr[0]] = d.qpos[m.joint("joint_l1").qposadr[0]] = 0.8
+        d.qpos[m.joint("joint_r1").qposadr[0]] = d.qpos[m.joint("joint_l1").qposadr[0]] = 1.05
 
     def collides():
         mujoco.mj_forward(m, d)
@@ -147,7 +161,7 @@ def main():
         orientations in the order given."""
         best = None
         for by in np.arange(-0.08, -0.70, -0.12):
-            for bx in np.arange(p[0] - 0.7, p[0] + 0.71, 0.2):
+            for bx in np.arange(p[0] - 0.7, p[0] + 0.71, 0.1):
                 set_q(bx, by)
                 if collides():  # base pose itself hits something
                     continue
@@ -172,6 +186,9 @@ def main():
 
     results = {}
     for name, p in targets().items():
+        if args.only and not any(name.startswith(o) for o in args.only.split(",")):
+            continue
+        state["open"] = not (name.startswith("shelf") or name.startswith("knife"))
         best = search(p)
         results[name] = {"target": np.round(p, 3).tolist(), "reachable": best is not None, **(best or {})}
         print(name, results[name], flush=True)
@@ -180,9 +197,10 @@ def main():
     # depth past the counter front, gripper pointing level into the cupboard (within
     # 15 degrees). A shelf has to sit a few cm below this for a dish to go onto it.
     results["max_height_by_depth"] = {}
-    for depth in (0.05, 0.15, 0.25, 0.35):
+    state["open"] = False
+    for depth in (() if args.no_sweep else (0.05, 0.15, 0.25, 0.35)):
         top = None
-        for z in np.arange(1.10, 1.56, 0.03):
+        for z in np.arange(1.10 + args.lift_extra, 2.2, 0.03):
             if search(np.array([-0.7, depth, z]), modes=("forward",)) is None:
                 break
             top = round(float(z), 2)
@@ -190,7 +208,8 @@ def main():
         print("max height at depth", depth, top, flush=True)
     out = os.path.join(os.path.dirname(__file__), "..", "outputs")
     os.makedirs(out, exist_ok=True)
-    with open(os.path.join(out, "aharobot_reach.json"), "w") as f:
+    tag = f"_lift+{args.lift_extra:.2f}" if args.lift_extra else ""
+    with open(os.path.join(out, f"aharobot_reach{tag}.json"), "w") as f:
         json.dump(results, f, indent=1)
 
 

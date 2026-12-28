@@ -99,10 +99,10 @@ a fixture by more than 3 mm.
 | Spot | Height | Reachable |
 | --- | --- | --- |
 | Lower rack pulled out, front and middle | 0.26 m | yes, gripper down, base beside the open door (x = -0.7) |
-| Lower rack, back row (10 cm from the tub) | 0.26 m | **no** from beside the door |
+| Lower rack, back row (10 cm from the tub) | 0.26 m | yes (an earlier run said no; it had the idle arm hitting the counter) |
 | Upper rack pulled out | 0.62 m | yes |
 | Drawer organiser, both end slots | 0.77 m | yes, gripper down |
-| Knife block, 42 cm back on the counter | 1.23 m | only just, from the side with an awkward wrist (2 cm error) |
+| Knife block, 42 cm back on the counter | 1.23 m | yes, gripper level, base at x = 0.75 |
 | Wall cupboard, bottom shelf (floor 1.40 m, 34 cm deep, starts 30 cm back from the counter front) | 1.46 m | **no** |
 | Wall cupboard, middle and top shelves (floors 1.62 and 1.84 m) | | **no** |
 
@@ -124,3 +124,39 @@ Fixes, cheapest first: store everyday dishes in base cupboards, drawers or a low
 shelf (at most about 1.30 m); or a lift about 15 cm taller for the bottom shelf only
 (the real lift is a belt on a stepper, so mostly a longer extrusion and belt); or
 about 60 cm more lift for every shelf, which also raises the centre of mass.
+
+## AhaRobot with real grasps (branch `aharobot-unloading`, work in progress)
+
+`dish_unloading/aharobot_unload.py` drives AhaRobot (no welds, no floating gripper)
+with the shared layer in `robot/aharobot/grasping.py`: plan a base pose, drive there
+through a corridor in front of the kitchen, pinch the piece, lift, stow it close to
+the body, drive to the drawer, and lay it down in its slot by tilting it 40 degrees
+along the slot and letting go so it falls flat facing the slot's way.
+`grasp_choices.py` has the unloading-specific grasp and place poses.
+
+First results, cutlery only (basket to organiser), 4 layouts: **2 of 26 pieces put
+away**, both in the right slot and facing the right way. The other 24 failed:
+fingers not both on the piece (9), slipped while lifting (8), slipped while driving
+(3), or no collision-free base and arm pose for the grasp (4+). Thin cutlery leaning
+in a crowded basket is a hard pinch for a parallel gripper with curved fingers;
+real robots often tip cutlery out onto a flat surface first, or use a different
+tool. That is the next thing to try here.
+
+Two things found on the way: the open drawer got shoved shut by the robot's arm and
+chassis until base poses were checked against the drawer and door footprints plus a
+margin, and the arm has to be fully raised (lift 1.18 m) before driving so a hanging
+knife clears the drawer front.
+
+Taller lift (`--lift-extra`, hypothetical, kinematics only, drawer and dishwasher shut):
+
+| Extra lift | Bottom shelf front (1.46 m) | Middle front (1.68 m) | Top front (1.90 m) | Shelf backs (25 cm in) |
+| --- | --- | --- | --- | --- |
+| +0 | no | no | no | no |
+| +15 cm | only with an awkward wrist | no | no | no |
+| +35 cm | yes, gripper level | awkward wrist | no | no |
+| +60 cm | yes, level | yes, level | awkward wrist | bottom only, awkward |
+
+So even a much taller lift only reaches the front of each shelf: the arm can't
+fold into a 38 cm wide, 21 cm tall bay. The knife block is reachable as built once
+the arms are raised clear of the counter during the base check (base at x 0.75,
+gripper level).
