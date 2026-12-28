@@ -53,7 +53,15 @@ class AhaRobotUnloadEnv(DishUnloadingEnv):
         self.model = scene_with_aharobot(xml, lift_extra=self.lift_extra)
         self.data = mujoco.MjData(self.model)
         m, d = self.model, self.data
-        d.qpos[m.joint("lower_rack_slide").qposadr[0]] = scene.RACK_OUT_Q
+        upper_out = bool(options and options.get("upper_rack_out"))
+        rack = "upper_rack_slide" if upper_out else "lower_rack_slide"
+        d.qpos[m.joint(rack).qposadr[0]] = scene.RACK_OUT_Q
+        if upper_out:  # items were laid out for the upper rack pushed in
+            off = np.array([0, scene.RACK_OUT_Q, 0])
+            for it in self.layout.items:
+                if it.where == "dishwasher_upper":
+                    adr = m.joint(f"{it.name}_free").qposadr[0]
+                    d.qpos[adr:adr + 3] += off
         d.qpos[m.joint("drawer_slide").qposadr[0]] = scene.DRAWER_OPEN_Q
         a = m.joint("joint_r1").qposadr[0]
         d.qpos[a:a + 16] = HOME
@@ -296,6 +304,39 @@ class AhaRobotUnloader:
         e.ctrl.run(0.8)
         r = {x.name: x for x in e.evaluate()}[name]
         return Attempt(name, "placed", r.correct_zone, f"zone={r.zone} aligned={r.oriented}")
+
+    def place_on_counter(self, name: str, xy=(-0.75, 0.30), drop: float = 0.01) -> Attempt:
+        """Set a held item down on the bare left counter, in whatever orientation it is
+        held, lowest point `drop` above the top, and let go. Cutlery hanging from
+        the fingers falls flat ("tipping it out")."""
+        e, s = self.env, self.side
+        m, d = e.model, e.data
+        self._stow(name)
+        rel = G.grasp_transform(m, d, s, name)
+        b = m.body(name).id
+        iR = d.xmat[b].reshape(3, 3).copy()
+        # lowest point of the item below its body origin, from its geoms' AABBs
+        low = min(d.geom_xpos[g][2] - np.abs(d.geom_xmat[g].reshape(3, 3)) @ m.geom_aabb[g, 3:] @ [0, 0, 1]
+                  for g in range(m.ngeom) if m.geom_bodyid[g] == b) - d.xpos[b][2]
+        ipos = np.array([xy[0], xy[1], scene.COUNTER_Z - low + drop])
+        place = G.tcp_for_item(rel, ipos, iR)
+        above = G.tcp_for_item(rel, ipos + [0, 0, 0.10], iR)
+        plan = self._plan([above, place], near=ipos[:2], ignore=[name])
+        if plan is None:
+            return Attempt(name, "plan_place", False, "no base pose sets it on the counter")
+        if not G.holding(m, d, s, name):
+            return Attempt(name, "carry", False, "dropped while stowing")
+        G.drive_base(e.ctrl, *plan.base, clear_y=CLEAR_Y, speed=DRIVE_SPEED)
+        if not G.holding(m, d, s, name):
+            return Attempt(name, "carry", False, "dropped while driving")
+        G.move_tcp_pose(e.ctrl, s, *above, seconds=1.5)
+        G.move_tcp_pose(e.ctrl, s, *place, seconds=1.0)
+        G.set_gripper(e.ctrl, s, 0.04, 0.6)
+        pr, Rr = G.tcp_pose(m, d, s)
+        G.move_tcp_pose(e.ctrl, s, pr - Rr[:, 2] * 0.08, Rr, seconds=0.8)
+        e.ctrl.run(1.0)
+        on = abs(d.xipos[b][2] - scene.COUNTER_Z) < 0.15 and d.xipos[b][1] > 0
+        return Attempt(name, "on_counter", bool(on), f"z={d.xipos[b][2]:.3f}")
 
     def run(self, types=CUTLERY) -> UnloadReport:
         rep = UnloadReport()

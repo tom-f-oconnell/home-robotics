@@ -54,8 +54,10 @@ def grasp_poses(item_type: str, pos, R, finger_depth: float = 0.04):
             # is pinched square-on; straight down as a fallback
             out.append(("cutlery_top_along", tcp, _frame(-up_end, R[:, 2]), 0.02))
             out.append(("cutlery_top", tcp, _frame(DOWN, R[:, 2]), 0.02))
-        else:  # lying flat (upper rack): pinch the middle from above, across its width
-            out.append(("cutlery_flat", pos + [0, 0, 0.004], _frame(DOWN, R[:, 1]), 0.03))
+        else:  # lying flat: pinch the middle of the handle from above, across its width,
+            # fingertips just clear of the surface underneath
+            mid = pos - axis * (L - head_len) * 0.25
+            out.append(("cutlery_flat", mid + [0, 0, 0.014], _frame(DOWN, R[:, 1]), 0.025))
     elif spec.kind == "plate":
         # Standing on edge in the tines: pinch the top of the rim from above.
         n = R[:, 2]
@@ -67,8 +69,14 @@ def grasp_poses(item_type: str, pos, R, finger_depth: float = 0.04):
         # approaching level from the robot's side (-y), fingers horizontal.
         rb, rt, h, _ = spec.dims
         c = pos + R[:, 2] * h * 0.5
-        out.append(("hollow_side", c, _frame([0, 1.0, 0], [1.0, 0, 0]), min(0.06, rt + 0.015)))
-        out.append(("hollow_side_x", c, _frame([1.0, 0, 0], [0, 1.0, 0]), min(0.06, rt + 0.015)))
+        if 2 * rt + 0.01 <= 0.12:
+            # fits between the fingers (120 mm max opening): side grasp around the body
+            out.append(("hollow_side", c, _frame([0, 1.0, 0], [1.0, 0, 0]), min(0.06, rt + 0.015)))
+            out.append(("hollow_side_x", c, _frame([1.0, 0, 0], [0, 1.0, 0]), min(0.06, rt + 0.015)))
+        else:
+            # too wide for the gripper (bowls): pinch the foot ring from above
+            foot = pos + R[:, 2] * 0.004
+            out.append(("hollow_foot_pinch", foot - DOWN * 0.012, _frame(DOWN, [1.0, 0, 0]), min(0.06, rb + 0.015)))
     return out
 
 
