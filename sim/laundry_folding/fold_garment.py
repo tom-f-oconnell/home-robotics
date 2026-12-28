@@ -44,14 +44,22 @@ import grasping as gr  # noqa: E402
 
 CM = fn.CM
 TT = fn.TABLE_TOP
-CENTRE = np.array([0.50, 0.0])  # garment centre on the table (robot base at the origin)
+# Where each garment is laid out (robot base at the origin). At table height AhaRobot's
+# SCARA-style arms reach only to about x = 0.55-0.6 m, and less on the far side of the
+# body (each arm's reach map is in the README), so every grab and drop point has to
+# stay inside that.
+CENTRE = {"top_long": (0.44, 0.0), "top_short": (0.44, 0.0), "pant_long": (0.36, 0.0), "pant_short": (0.48, 0.0)}
 POS_JITTER = 0.03  # m, uniform in x and y
 YAW_JITTER = np.radians(10)
-# Garment frame -> world yaw. Tops and long trousers: collar/waistband away from the
-# robot, garment left on the robot's left. Short trousers fold sideways, so they lie with
-# their left side toward the robot and the fold goes near half onto far half.
-BASE_YAW = {"top_long": -np.pi / 2, "top_short": -np.pi / 2, "pant_long": -np.pi / 2, "pant_short": 0.0}
+# Garment frame -> world yaw. Tops: collar away from the robot, garment's left on the
+# robot's left. Trousers lie sideways: long ones with the waist on the robot's left (their
+# 38 cm length doesn't fit in reach front to back), short ones with their left side toward
+# the robot, folded near half onto far half.
+BASE_YAW = {"top_long": -np.pi / 2, "top_short": -np.pi / 2, "pant_long": 0.0, "pant_short": 0.0}
 
+# Bending stiffness. fold_newton's 5.0 suits the 40 cm towel, but on these doll-sized
+# garments (21-50 cm) it is stiff enough that a folded flap springs back open once let go.
+BEND_KE = 1.0
 GRIP_OPEN = 0.02  # per finger: a 4 cm gap; these garments are only 20-50 cm across
 GRIP_CLOSED = fn.GRIP_CLOSED
 GRIP_RELEASE = 0.035  # open wide before lifting straight up (towel lesson)
@@ -64,12 +72,13 @@ def rotz(a):
 
 
 class Episode:
-    def __init__(self, kind: str, seed: int, device: str | None, vertices: int | None, substeps: int):
+    def __init__(self, kind: str, seed: int, device: str | None, vertices: int | None, substeps: int,
+                 bend: float = BEND_KE):
         self.kind = kind
         self.g = G.load(kind, target_vertices=vertices)
         rng = np.random.default_rng(seed)
         yaw = BASE_YAW[kind] + rng.uniform(-YAW_JITTER, YAW_JITTER)
-        off = CENTRE + rng.uniform(-POS_JITTER, POS_JITTER, 2)
+        off = np.array(CENTRE[kind]) + rng.uniform(-POS_JITTER, POS_JITTER, 2)
         v = self.g.vertices @ rotz(yaw).T
         v[:, :2] += off - 0.5 * (v[:, :2].min(0) + v[:, :2].max(0))
         v[:, 2] += TT + 0.012 - v[:, 2].min()
@@ -77,6 +86,7 @@ class Episode:
         self.seed, self.yaw, self.off = seed, yaw, off
 
         def add_cloth(builder, prm):
+            prm = {**prm, "edge_ke": bend}
             builder.add_cloth_mesh(
                 vertices=[wp.vec3(*(p * CM)) for p in v],
                 indices=self.g.triangles.reshape(-1).tolist(),
@@ -115,8 +125,19 @@ class Episode:
         if opening_dir is None:
             q = self.ctrl.ik(side, pos, down=True, iters=iters)
         else:
-            R = gr.tcp_frame([0, 0, -1.0], opening_dir)
-            q, _ = self.ctrl.ik_pose(side, pos, R, iters=iters)
+            # a parallel gripper is the same turned 180 degrees about its axis, and only one
+            # of the two may be inside the wrist's ±90° range: try both, keep the better
+            q0 = self.d.qpos[self.ctrl.qadr[side]].copy()
+            best = None
+            for sgn in (1.0, -1.0):
+                self.d.qpos[self.ctrl.qadr[side]] = q0
+                R = gr.tcp_frame([0, 0, -1.0], sgn * np.asarray(opening_dir, float))
+                q, err = self.ctrl.ik_pose(side, pos, R, iters=iters)
+                # mid-move, prefer staying close to the current pose (no wrist flips)
+                cost = err + (0 if final else 0.01 * float(np.abs(q - q0).sum()))
+                if best is None or cost < best[0]:
+                    best = (cost, q)
+            q = best[1]
         self.d.qpos[self.ctrl.qadr[side]] = q
         mujoco.mj_kinematics(self.m, self.d)
         if final:
@@ -183,14 +204,21 @@ class Episode:
     def keys(self):
         return self.cloth()[self.g.check_points]
 
+    def top_at(self, xy, r=0.03):
+        """Height of the highest cloth within r of xy (the table if none)."""
+        c = self.cloth()
+        near = np.linalg.norm(c[:, :2] - xy, axis=1) < r
+        return float(c[near, 2].max()) if near.any() else TT
+
     def centre(self):
         return self.cloth()[:, :2].mean(0)
 
     # --- primitives ------------------------------------------------------------------
     def pick_place(self, picks: dict, places: dict, inset=0.012, lift=0.07, short=0.012):
-        """Pick the cloth at points {side: xyz} (moved `inset` toward the garment centre so
-        the fingers close on cloth, not past the edge) and lay it down at {side: xyz},
-        `short` of the target, with whichever arms are named; the others stay put."""
+        """Fold: pick the cloth at points {side: xyz} (moved `inset` toward the garment
+        centre so the fingers close on cloth, not past the edge) and lay it down at
+        {side: xyz}, `short` of the target, with whichever arms are named; the others stay
+        put. A fold mirrors the flap, so short == inset puts the picked point on target."""
         c = self.centre()
         grab, drop, odir = {}, {}, {}
         for s, p in picks.items():
@@ -206,7 +234,10 @@ class Episode:
             back = np.r_[(gp - tgt)[:2], 0.0]
             back /= np.linalg.norm(back) + 1e-9
             drop[s] = tgt + short * back
-            drop[s][2] = TT + 0.03
+            # Let go just above the cloth already lying there. Lower, the fingertips sink
+            # into the stack of layers, cloth gets trapped around them, and lifting away
+            # pulls the fold back open.
+            drop[s][2] = self.top_at(tgt[:2]) + 0.012
         hover = {s: (grab[s] + [0, 0, 0.06], odir[s]) for s in picks}
         self.move(1.5, hover, {s: GRIP_OPEN for s in picks})
         self.move(1.0, {s: (grab[s], odir[s]) for s in picks})
@@ -231,16 +262,22 @@ class Episode:
             c = self.centre()
             p = k()
             across = (p[2] - p[3])[:2] / np.linalg.norm((p[2] - p[3])[:2])  # right -> left
-            self.pick_place({"r": p[3]}, {"r": np.r_[c + 0.02 * across, TT]}, short=0.0)
+            # grab 3 cm in from the sleeve end (the end itself is a small target and
+            # slipped out); a fold mirrors the cloth, so that point lands 3 cm short
+            self.pick_place({"r": p[3]}, {"r": np.r_[c + 0.02 * across, TT]}, inset=0.03, short=0.03)
             self.park("r")
             p = k()
-            self.pick_place({"l": p[2]}, {"l": np.r_[c - 0.02 * across, TT]}, short=0.0)
+            self.pick_place({"l": p[2]}, {"l": np.r_[c - 0.02 * across, TT]}, inset=0.03, short=0.03)
             self.park("l")
             p = k()
             self.pick_place({"l": p[4], "r": p[5]}, {"l": p[0], "r": p[1]})
         elif self.kind == "pant_long":
+            # waist on the left, cuffs on the right: only the right arm reaches both ends,
+            # so it carries one cuff at a time onto the waistband, far one first
             p = k()
-            self.pick_place({"l": p[4], "r": p[5]}, {"l": p[0], "r": p[1]})
+            self.pick_place({"r": p[5]}, {"r": p[1]})
+            p = k()
+            self.pick_place({"r": p[4]}, {"r": p[0]})
         elif self.kind == "pant_short":
             # left side lies toward the robot: lay it onto the right side
             p = k()
@@ -248,9 +285,9 @@ class Episode:
         self.park()
 
 
-def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5):
+def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND_KE):
     t0 = time.perf_counter()
-    ep = Episode(kind, seed, device, vertices, substeps)
+    ep = Episode(kind, seed, device, vertices, substeps, bend)
     ep.wait(settle)
     tris = ep.sim.model.tri_indices.numpy()
     flat_area = fn.footprint_area(ep.cloth(), tris)
@@ -305,12 +342,13 @@ def main():
                     help="simplify the garment to about this many vertices (default: LeHome's full mesh)")
     ap.add_argument("--substeps", type=int, default=10)
     ap.add_argument("--out", type=Path, default=Path("fold_runs"))
+    ap.add_argument("--bend", type=float, default=BEND_KE, help="cloth bending stiffness")
     a = ap.parse_args()
     seeds = [a.seed]
     if a.seeds:
         lo, hi = (int(x) for x in a.seeds.split("-"))
         seeds = list(range(lo, hi + 1))
-    rows = [run(a.garment, s, a.device, a.vertices, a.substeps, a.out) for s in seeds]
+    rows = [run(a.garment, s, a.device, a.vertices, a.substeps, a.out, bend=a.bend) for s in seeds]
     print(f"{sum(r['success'] for r in rows)}/{len(rows)} passed")
 
 

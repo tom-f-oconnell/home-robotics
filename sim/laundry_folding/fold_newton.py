@@ -79,9 +79,12 @@ def towel_keyframes(towel):
     gx = x0 + 0.015  # grab 1.5 cm in from the near edge
     ry, ly = y0 + 0.03, y1 - 0.03  # and 3 cm in from the sides
     hover = TABLE_TOP + 0.08
-    fx = x1 - 0.035  # release a little short of the far edge so the fold lands on cloth
+    fx = x1 - 0.015  # release just short of the far edge; the edge settles back ~2 cm as it drops
     lift_mid = TABLE_TOP + 0.14
     mid = 0.5 * (gx + fx)
+    # let go just above the two folded layers (~2.4 cm): lower, the fingertips sink into
+    # the cloth, it gets trapped around them and the lift pulls the fold back up
+    rz = TABLE_TOP + 0.035
     return [
         (2.0, (gx, ry, hover), (gx, ly, hover), GRIP_OPEN),
         (1.5, (gx, ry, z), (gx, ly, z), GRIP_OPEN),
@@ -92,8 +95,8 @@ def towel_keyframes(towel):
         # release: lay the edge down, open (fingers open along the edge, so they don't
         # push into the fold), lift straight up clear of the cloth, only then move away.
         # Sliding back or lifting at an angle dragged the fold with the fingers.
-        (1.0, (fx, ry, TABLE_TOP + 0.02), (fx, ly, TABLE_TOP + 0.02), GRIP_CLOSED),
-        (0.8, (fx, ry, TABLE_TOP + 0.02), (fx, ly, TABLE_TOP + 0.02), GRIP_RELEASE),
+        (1.0, (fx, ry, rz), (fx, ly, rz), GRIP_CLOSED),
+        (0.8, (fx, ry, rz), (fx, ly, rz), GRIP_RELEASE),
         (2.0, (fx, ry, hover), (fx, ly, hover), GRIP_RELEASE),
         (1.5, (fx - 0.05, ry, hover), (fx - 0.05, ly, hover), GRIP_OPEN),
     ]

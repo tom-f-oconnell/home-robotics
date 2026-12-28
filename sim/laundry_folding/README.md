@@ -40,7 +40,12 @@ Towel results on CPU (15 s of sim):
 | --- | --- | --- | --- |
 | first version (the one in Tom's 3090 video) | 0.57 | | |
 | straight-line moves, wrist free | 0.81 | 0.50 | 5.5 cm |
-| straight-line moves, fingers held along the edge, open wide, lift straight up (current) | 0.64 | 0.43 | 3.2 cm |
+| straight-line moves, fingers held along the edge, open wide, lift straight up | 0.64 | 0.43 | 3.2 cm |
+| same, but let go 3.5 cm up, just above the two layers (current) | 0.36 | 0.51 | 2.8 cm |
+
+The current version is flattest, but its fold score is lower: the edge settles back off
+the top layer as it drops. The fold score is strict about height (the strip has to be at
+least 1.2 cm off the table).
 
 The bunching in Tom's video came from two things. The IK only asked for "pointing down", so
 the wrist turned freely between waypoints and twisted the cloth it held. Its fingers ended
@@ -80,8 +85,33 @@ tools/gpu_mem_run.sh newton_top_short -- python sim/laundry_folding/fold_garment
 MUJOCO_GL=egl python sim/laundry_folding/render_npz.py fold_runs/top_short_0.npz --mp4 top_short_0.mp4
 ```
 
+**Reach limits garment layout.** At table height (0.75 m), AhaRobot's arms reach
+forward only to about x = 0.55-0.6 m from the base, and less on the far side of the body.
+For example, the right arm reaches (0.40, +0.20) but misses (0.45, +0.20) by 6 cm. The
+table starts at x = 0.22 m. So tops are laid out collar-away, centred at x = 0.44.
+LeHome's 38 cm long trousers don't fit front to back, so they lie sideways with the waist
+on the left, and the right arm carries one cuff at a time. This bears on the hardware
+choice: a real towel or adult shirt is 2 to 3 times the size of these doll-sized garments,
+and folding one would need the robot to shift sideways between folds, or longer arms.
+
 Results go to `fold_runs/fold_results.csv`: pass/fail, each rule's distance, the two
 flatness numbers, worst IK error, and sim and wall time.
+
+**Status (2026-12-28, work in progress): no garment passes yet.** CPU runs at about
+1000 vertices, seed 0, one at a time:
+
+- Short top: different versions each got parts right. The hem-onto-shoulders fold
+  passed once, once the release point moved above the stack of layers. Each sleeve fold
+  has failed at least once, with the cloth slipping out of the fingers or springing back.
+- Long trousers: one cuff lands on the waistband (3.6 cm, rule ≤ 11 cm). The other slips
+  out of the fingers partway through the 30 cm one-arm carry.
+- Long top and short trousers: not run yet.
+
+What fixed real failures so far: release just above the cloth already lying there (lower,
+the fingertips sink into the layers and pull the fold open on the way up). Grab sleeves
+3 cm in from the end. Lower the bending stiffness for these small garments (`--bend`,
+default 1.0, towel 5.0). Try both 180°-apart finger orientations in IK, because the wrist
+only turns ±90°.
 
 ## What driving the arms kinematically hides
 
