@@ -59,41 +59,66 @@ chassis off the counter and the open door), drives there along a path that keeps
 grasps, re-plans the base for the rack pose and places. `--wide-wrist` widens the last wrist
 joint (r6) from the URDF's ±90° to ±180°, to test whether that limit is what blocks an item.
 
-### Results (2026-12-28, layouts 0, 1 and 2, stock wrist)
+### Turning cups over with the stock wrist
+
+Cups, mugs and glasses go in the rack upside down, which a side grasp can't do with the
+URDF's ±90° wrist roll. The expert now turns them over without a wider wrist:
+
+1. **Push it over** (`tip_over`): the closed hand, pointing down, pushes the cup's side at
+   45% of its height toward -x (away from a mug's handle, so the handle ends up on top).
+   Pushing near the rim pressed the mug down as well, and it slid instead of tipping.
+2. **Re-pick it lying down** (`regrasp_lying`): approach along the cup's axis from its
+   base end and pinch 4 cm in. Tipping the hand to point down then leaves the cup hanging
+   opening-down, with its centre of mass under the fingers.
+3. **Place from above** like a plate or a knife, so the arm stays above the rack.
+
+Laying the cup on its side with a 90° wrist roll was tried first and dropped. The rolled
+wrist housing hits the counter unless the cup is let go from 8 cm, and from that height a
+glass lands on its heavy base.
+
+`--start-lying` stages a cup on its side to test steps 2 and 3 alone. `--no-regrasp` uses
+the old side-grasp-only plan.
+
+### Results (2026-12-28, layouts 0, 1 and 2, stock ±90° wrist)
 
 | Items | Loaded | How it's held |
 |---|---|---|
 | Dinner plate, side plate | 6 of 6 | edge pinch from the front, plate hanging 8 cm into the hand, then turned upright |
 | Fork, table knife, spoon, teaspoon | 10 of 12 | top-down pinch across the handle, dropped into the basket |
 | Chef knife | 3 of 3 | same pinch, laid flat on the upper rack |
-| Mug, glass | 0 of 6 | side grasp; held fine, but can't be placed upside down |
-| Bowl | 0 of 3 | top-down rim pinch; held, but it swings in the grip |
+| Mug | 3 of 3 | pushed over, re-picked by the base end, placed opening-down from above |
+| Glass | 2 of 3 | same; the miss landed in the rack but toppled when let go |
+| Bowl | 0 of 3 | top-down rim pinch; can't be turned over (below) |
+
+In total 24 of 30.
 
 ### What the real fingers and arm can't do yet, and why
 
-- **Turning a cup or glass upside down.** Held from the side, a cup has to be rolled 180°
-  about the approach axis. With the URDF's ±90° limit on the last wrist joint, IK can't reach
-  that pose. With the limit widened to ±180°, IK reaches it, but the arm then collides with the
-  upper rack: AhaRobot's two horizontal arm joints sit at the same height as the hand, so a
-  horizontal approach into a rack drags the upper arm through the rack wall. Turning the cup
-  about the pinch axis instead (approach pointing down) lets it pivot between the fingertips and
-  fall out, which is what happened in an earlier run. Likely fixes, not tried yet: put the cup
-  down upside down on the counter and re-grasp it from above (a regrasp), or a two-arm handover.
-  Worth checking on the real servos: STS3215s can turn a full circle, so the ±90° limit may come
-  from cabling rather than the servo.
-- **Bowls.** A rim pinch on one side holds the bowl, but the bowl hangs about 37° off level
-  because the pinch can't resist the torque from its far side. It then can't be placed
-  upside down for the same reasons as cups. Wider, padded fingertips or a two-handed grasp
-  would help.
+- **Bowls.** The 15 cm bowl is wider than the gripper's 12 cm opening, so it can only be
+  pinched by the rim with one finger inside it. The bowl hangs about 37° off level in that
+  pinch. Turning it over (`flop_bowl`, run with `regrasp=True`) fails because, once the
+  opening faces down, the inside finger can't come out without lifting the bowl, and the
+  bowl stays hooked on it. This is a limit of the gripper's opening, not the arm. A gripper
+  that opens past 15 cm could hold a bowl from outside; a second hand could also hold it
+  down while the first one comes out.
+- **Wrist roll limit.** The URDF limits the last wrist joint (joint 6) to ±90°.
+  AhaRobot's own arm controller (`astra_controller/arm_controller.py`, `JOINT_MIN/MAX`)
+  allows ±0.875π (±157.5°) for that joint, and the servo is driven in single-turn position
+  mode (4096 counts per turn, centred at 2048). So the published limit is a software
+  setting, kept short of a full turn, and the URDF value looks like a CAD-export
+  placeholder. Nothing published says whether cabling would allow more. `--controller-wrist`
+  runs the trials with ±157.5°. A full 180° roll still wouldn't help cups, because rolling
+  a side-held cup into the rack puts the horizontal arm links through the upper rack.
 - **Some cutlery basket slots.** 2 of 12 cutlery placements found no base pose: those slots
-  are out of reach from beside the open door. A real robot would park in front of the open
+  are out of reach from beside the open door. A real robot could park in front of the open
   door at an angle, or the planner could allow reaching over the door.
-- **Point-contact fingers.** The curved fingertips touch thin and round items at points. That
-  was enough for plates (with a deep pinch) and cutlery, but a tall glass pinched from the side
-  creeps and pivots, and opening the fingers next to a glass knocks it over (the expert now
-  opens the gripper above the item).
+- **Point-contact fingers.** The curved fingertips touch thin and round items at points.
+  That was enough for plates (with a deep pinch), cutlery and re-picked cups. A glass
+  pinched from the side creeps and pivots, though, and opening the fingers next to a glass
+  knocks it over, so the expert opens the gripper above the item.
 
 Fixed along the way, in the shared `robot/aharobot/grasping.py`: base driving now picks a
 path that keeps the chassis clear of the open door (it used to clip the door, which knocked
-held items loose), base speed changes are acceleration-limited, and `plan_base(stats=...)`
-counts why candidate base poses were rejected.
+held items loose), and base speed changes are acceleration-limited. `plan_base(stats=...)`
+counts why candidate base poses were rejected, and `self_collide=True` also rejects arm
+poses where the robot's own links overlap (a rolled wrist hitting the forearm, say).

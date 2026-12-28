@@ -26,8 +26,14 @@ def main():
     ap.add_argument("--seed", type=int, default=2)
     ap.add_argument("--gif", action="store_true")
     ap.add_argument("--wide-wrist", action="store_true", help="last wrist joint +-180 deg instead of +-90")
+    ap.add_argument("--controller-wrist", action="store_true",
+                    help="last wrist joint +-157.5 deg, as AhaRobot's own arm controller allows")
+    ap.add_argument("--start-lying", action="store_true", help="stage cups on their side (tests re-picking alone)")
+    ap.add_argument("--no-regrasp", action="store_true", help="don't lay cups down and re-pick them")
     ap.add_argument("--out", default="outputs/aharobot_loading")
     args = ap.parse_args()
+    from dishwasher_loading.aharobot_loading import WRIST_CONTROLLER
+    wrist = True if args.wide_wrist else WRIST_CONTROLLER if args.controller_wrist else False
     os.makedirs(args.out, exist_ok=True)
     rows = []
     for t in args.types:
@@ -47,11 +53,12 @@ def main():
 
         t0 = time.time()
         try:
-            tr = run_trial(args.seed, t, on_step=on_step if args.gif else None, wide_wrist=args.wide_wrist)
+            tr = run_trial(args.seed, t, on_step=on_step if args.gif else None, wide_wrist=wrist, regrasp=False if args.no_regrasp else None,
+                           start_lying=args.start_lying)
             row = dict(type=t, success=bool(tr.success), grasped=bool(tr.grasped), stage=tr.stage, notes=tr.notes)
         except ValueError as e:
             row = dict(type=t, success=None, notes=[str(e)])
-        row["wide_wrist"] = args.wide_wrist
+        row["wrist"] = "full" if args.wide_wrist else "controller" if args.controller_wrist else "urdf"
         row["wall_s"] = round(time.time() - t0, 1)
         print(json.dumps(row), flush=True)
         rows.append(row)
