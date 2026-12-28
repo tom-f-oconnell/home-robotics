@@ -1,0 +1,261 @@
+"""Shared AhaRobot manipulation layer for MuJoCo scenes: base placement, driving,
+gripper closing with real contact, grasp checks and carrying a held object to a pose.
+
+Conventions
+-----------
+* A TCP frame is a 3x3 matrix whose columns are the TCP x, y, z axes in world:
+  z = approach direction (out of the gripper), y = finger opening direction.
+  `tcp_frame(approach, opening)` builds one.
+* Grasps are physical: the fingers are position-controlled and squeeze with up to the
+  actuator's force limit (40 N per finger). Nothing is welded.
+* The base is the model's planar x/y/yaw base, driven with its velocity actuators.
+  `drive_base` goes through a waypoint `clear_y` in front of the kitchen so the
+  chassis doesn't cross an open dishwasher door; pass clear_y=None to go straight.
+
+Typical use (see sim/dishwasher_loading/dishwasher_loading/aharobot_loading.py):
+
+    ctrl = Controller(m, d)
+    plan = plan_base(m, d, "r", [pre_pose, grasp_pose], near=item_xy, ignore=[item])
+    drive_base(ctrl, *plan.base)
+    move_tcp_pose(ctrl, "r", *pre_pose); move_tcp_pose(ctrl, "r", *grasp_pose)
+    close_gripper(ctrl, "r"); assert holding(m, d, "r", item)
+    rel = grasp_transform(m, d, "r", item)
+    carry_to(ctrl, "r", rel, item_pos_target, item_R_target)
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import mujoco
+import numpy as np
+
+from aharobot_utils import GRIPPER, GRIPPER_OPEN, Controller  # noqa: F401
+
+FINGERS = {s: (f"link_{s}7l", f"link_{s}7r") for s in "rl"}
+
+
+# ---------------------------------------------------------------------------- frames
+def tcp_frame(approach, opening) -> np.ndarray:
+    z = np.asarray(approach, float)
+    z = z / np.linalg.norm(z)
+    y = np.asarray(opening, float)
+    y = y - z * (y @ z)
+    y /= np.linalg.norm(y)
+    return np.stack([np.cross(y, z), y, z], axis=1)
+
+
+def rot_about(axis, angle) -> np.ndarray:
+    axis = np.asarray(axis, float) / np.linalg.norm(axis)
+    K = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+    return np.eye(3) + np.sin(angle) * K + (1 - np.cos(angle)) * K @ K
+
+
+def quat_to_R(q) -> np.ndarray:
+    R = np.zeros(9)
+    mujoco.mju_quat2Mat(R, np.asarray(q, float))
+    return R.reshape(3, 3)
+
+
+# ------------------------------------------------------------------------ collisions
+def robot_bodies(m) -> set[int]:
+    root = m.body("base_link").id
+    out = set()
+    for b in range(m.nbody):
+        p = b
+        while p not in (0, root):
+            p = m.body_parentid[p]
+        if p == root:
+            out.add(b)
+    return out
+
+
+def subtree(m, body: str) -> set[int]:
+    root = m.body(body).id
+    out = {root}
+    for b in range(m.nbody):
+        p = b
+        while p not in (0, root):
+            p = m.body_parentid[p]
+        if p == root:
+            out.add(b)
+    return out
+
+
+def robot_collisions(m, d, ignore=(), tol=0.003):
+    """(robot body, other body) pairs that interpenetrate more than `tol` (after mj_forward)."""
+    rb = robot_bodies(m)
+    ign = set()
+    for name in ignore:
+        ign |= subtree(m, name)
+    hits = []
+    for c in d.contact[: d.ncon]:
+        b1, b2 = m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]
+        r1, r2 = b1 in rb, b2 in rb
+        if r1 == r2 or c.dist > -tol:
+            continue
+        other = b2 if r1 else b1
+        if other in ign:
+            continue
+        hits.append((m.body(b1 if r1 else b2).name, m.body(other).name))
+    return hits
+
+
+# ------------------------------------------------------------------- base placement
+@dataclass
+class BasePlan:
+    base: tuple[float, float, float]  # x, y, yaw
+    qs: list[np.ndarray]  # arm joint targets (lift + 5) for each requested TCP pose
+    err: float
+
+
+def _set_base(m, d, x, y, yaw):
+    for j, v in (("base_x", x), ("base_y", y), ("base_yaw", yaw)):
+        d.qpos[m.joint(j).qposadr[0]] = v
+
+
+def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0.54),
+              n_dirs=24, yaw_offsets=(0.0, 0.35, -0.35, 0.7, -0.7), keep_out=None, tol=0.006):
+    """Find a base pose from which `side` can reach every (pos, R) in `tcp_poses` without
+    the robot overlapping anything (bodies named in `ignore`, e.g. the item, excepted).
+
+    Candidates sit on rings around `near` (x, y), facing it with a few yaw offsets.
+    `keep_out(x, y, yaw) -> bool` can veto base poses (e.g. over an open door).
+    Returns the plan with the smallest summed IK error, or None.
+    """
+    d2 = mujoco.MjData(m)
+    d2.qpos[:] = d.qpos
+    ctrl = Controller(m, d2)
+    other = "l" if side == "r" else "r"
+    best = None
+    near = np.asarray(near, float)[:2]
+    for r in radii:
+        for k in range(n_dirs):
+            a = 2 * np.pi * k / n_dirs
+            bx, by = near + r * np.array([np.cos(a), np.sin(a)])
+            facing = np.arctan2(near[1] - by, near[0] - bx)
+            for off in yaw_offsets:
+                yaw = facing + off
+                if keep_out is not None and keep_out(bx, by, yaw):
+                    continue
+                d2.qpos[:] = d.qpos
+                _set_base(m, d2, bx, by, yaw)
+                # both lifts up (arms clear of counters) before checking the base
+                d2.qpos[ctrl.qadr[other][0]] = 1.0
+                d2.qpos[ctrl.qadr[side][0]] = 1.0
+                mujoco.mj_forward(m, d2)
+                if robot_collisions(m, d2, ignore):
+                    continue
+                qs, tot, ok = [], 0.0, True
+                for pos, R in tcp_poses:
+                    q, err = ctrl.ik_pose(side, pos, R, iters=150)
+                    if err > tol:
+                        ok = False
+                        break
+                    d2.qpos[ctrl.qadr[side]] = q
+                    mujoco.mj_forward(m, d2)
+                    if robot_collisions(m, d2, ignore):
+                        ok = False
+                        break
+                    qs.append(q)
+                    tot += err
+                if ok and (best is None or tot < best.err):
+                    best = BasePlan((bx, by, yaw), qs, tot)
+            if best is not None and best.err < 2 * tol:
+                return best
+        if best is not None:
+            return best
+    return best
+
+
+def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=0.4, settle=0.3):
+    """Drive the planar base to (x, y, yaw); via (·, clear_y) waypoints when clear_y is set."""
+    m, d = ctrl.m, ctrl.d
+    q = lambda j: d.qpos[m.joint(j).qposadr[0]]  # noqa: E731
+    pts = [(x, y, yaw)]
+    if clear_y is not None:
+        x0, y0 = q("base_x"), q("base_y")
+        if abs(x - x0) > 0.05 or abs(y - y0) > 0.05:
+            heading = 0.0 if x >= x0 else np.pi
+            pts = [(x0, clear_y, None), (x0, clear_y, heading), (x, clear_y, heading), (x, clear_y, yaw), (x, y, yaw)]
+            pts = [p for p in pts if not (p[0] == x0 and p[1] == y0 and p[2] is None)]
+    aid = {j: m.actuator(j).id for j in ("base_x", "base_y", "base_yaw")}
+    for tx, ty, tyaw in pts:
+        tyaw = q("base_yaw") if tyaw is None else tyaw
+        # unwrap yaw target to the nearest equivalent angle
+        tyaw = q("base_yaw") + (tyaw - q("base_yaw") + np.pi) % (2 * np.pi) - np.pi
+        for _ in range(int(15.0 / m.opt.timestep)):
+            e = np.array([tx - q("base_x"), ty - q("base_y"), tyaw - q("base_yaw")])
+            if np.linalg.norm(e[:2]) < 0.004 and abs(e[2]) < 0.006:
+                break
+            v = 2.0 * e
+            n = np.linalg.norm(v[:2])
+            if n > speed:
+                v[:2] *= speed / n
+            v[2] = np.clip(v[2], -1.0, 1.0)
+            for j, vv in zip(("base_x", "base_y", "base_yaw"), v):
+                d.ctrl[aid[j]] = vv
+            ctrl.run(m.opt.timestep)
+    for j in aid.values():
+        d.ctrl[j] = 0.0
+    ctrl.run(settle)
+
+
+# ------------------------------------------------------------------------- gripper
+def set_gripper(ctrl: Controller, side, opening, seconds=0.6):
+    ctrl.set(GRIPPER[side], opening)
+    ctrl.run(seconds)
+
+
+def close_gripper(ctrl: Controller, side, seconds=1.2):
+    """Command the fingers fully closed and let them stall on whatever is between them."""
+    ctrl.set(GRIPPER[side], 0.0)
+    ctrl.run(seconds)
+    return float(ctrl.d.qpos[ctrl.m.joint(f"joint_{side}7r").qposadr[0]])
+
+
+def finger_contacts(m, d, side, body) -> tuple[bool, bool]:
+    """Whether the left / right finger touches `body` (or any body in its subtree)."""
+    target = subtree(m, body)
+    fl, fr = (m.body(f).id for f in FINGERS[side])
+    touch = [False, False]
+    for c in d.contact[: d.ncon]:
+        b1, b2 = m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]
+        for i, f in enumerate((fl, fr)):
+            if (b1 == f and b2 in target) or (b2 == f and b1 in target):
+                touch[i] = True
+    return touch[0], touch[1]
+
+
+def holding(m, d, side, body) -> bool:
+    return all(finger_contacts(m, d, side, body))
+
+
+# --------------------------------------------------------------------- carrying
+def tcp_pose(m, d, side):
+    s = m.site(f"{side}_tcp").id
+    return d.site_xpos[s].copy(), d.site_xmat[s].reshape(3, 3).copy()
+
+
+def grasp_transform(m, d, side, body):
+    """Item pose in the TCP frame (pos, R), to keep while carrying."""
+    p, R = tcp_pose(m, d, side)
+    b = m.body(body).id
+    return R.T @ (d.xpos[b] - p), R.T @ d.xmat[b].reshape(3, 3)
+
+
+def tcp_for_item(rel, item_pos, item_R):
+    """TCP pose that puts a held item (grasp transform `rel`) at (item_pos, item_R)."""
+    rp, rR = rel
+    R = np.asarray(item_R) @ rR.T
+    return np.asarray(item_pos) - R @ rp, R
+
+
+def move_tcp_pose(ctrl: Controller, side, pos, R, seconds=1.5, tol=0.01):
+    q, err = ctrl.ik_pose(side, pos, R)
+    ctrl.move_joints(side, q, seconds)
+    return err
+
+
+def carry_to(ctrl: Controller, side, rel, item_pos, item_R, seconds=1.5):
+    return move_tcp_pose(ctrl, side, *tcp_for_item(rel, item_pos, item_R), seconds=seconds)
