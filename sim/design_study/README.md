@@ -33,3 +33,31 @@ Main lessons: an arm whose shoulder and elbow pitch in the vertical plane can re
 a shallow bay that a horizontal (SCARA) arm can't fold into. The shoulder's setback behind
 the bumper matters about as much as lift height. The scan reports only the highest floor
 reached, and doesn't check every lower floor.
+
+## Pitch-arm AhaRobot in the full MuJoCo sim (2026-12-28)
+
+`robot/aharobot/aharobot_pitch.xml` is the hypothetical "DIY pitch arm 30+28 cm,
+shoulder to 1.45 m" row above built into the full model (see `robot/aharobot/README.md`).
+All results are simulated, in the stock kitchen (counter 0.90 m, shelf floors 1.40 /
+1.62 / 1.84 m). Masses, gains and the DM-J4310 torques are estimates.
+
+| Check | Pitch arm | Stock AhaRobot |
+| --- | --- | --- |
+| Cupboard spots reached, gripper level, no collisions (`aharobot_reach.py --variant pitch`) | 10 of 12 (misses only the top shelf's backs) | 0 of 12 |
+| Static torque, arm straight out, 1 kg in the gripper (shoulder / elbow / wrist, N·m) | 14.1 / 7.1 / 2.3 against 24 / 12 / 3 rated: 1.3x margin at the wrist | wrist 2.9 of 3.4 at 1.5 kg |
+| Dishwasher loading, 3 layouts x 10 items (`aharobot_trials.py --variant pitch`) | 10 of 30 | 24 of 30 |
+| Counter to cupboard, seed 2 (`shelf_trials.py`) | 0 of 4 | not reachable |
+
+The loading and shelf scores measure the scripted experts more than the hardware. They
+were written for the SCARA arm: the cup-tipping push doesn't tip cups with the new arm
+(0 of 6), the plate pinch slips (dinner plates 0 of 3), cutlery fails on the basket's
+pre-place pose or the final check, and bowls still exceed the 12 cm gripper. In the shelf
+trial the mug was picked upright (with a higher pinch) but no collision-free pose fit it
+on the 1.84 m top shelf. Use the reach and torque rows for the hardware choice.
+
+For Tom's measurements:
+
+```
+python sim/dish_unloading/scripts/aharobot_reach.py --variant pitch --cab-z0 <floor> --counter-z <counter>
+python sim/design_study/shelf_trials.py --variant pitch --cab-z0 <floor> --counter-z <counter>
+```
