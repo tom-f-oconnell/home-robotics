@@ -63,18 +63,29 @@ class Controller:
         Starts from the current pose; if that lands in a local minimum (more than `tol`
         metres off), retries from a few elbow-up/down seeds and keeps the best.
         """
+        return self._ik_search(side, pos, None, iters, tol, down=down)[0]
+
+    def ik_pose(self, side: str, pos, R, iters: int = 300, tol: float = 2e-3):
+        """Joint targets putting `{side}_tcp` at `pos` with orientation `R` (3x3, columns
+        are the TCP x/y/z axes in world: z = approach, y = finger opening direction).
+
+        Returns (q, err) where err = position error (m) + 0.05 * orientation error (rad-ish).
+        """
+        return self._ik_search(side, pos, np.asarray(R, float), iters, tol)
+
+    def _ik_search(self, side, pos, R, iters, tol, down=False):
         best = None
         rng = np.random.default_rng(0)
         seeds = [None] + [rng.uniform(-1, 1, 5) for _ in range(8)]
         for seed in seeds:
-            q, err = self._ik_once(side, pos, down, iters, seed)
+            q, err = self._ik_once(side, pos, down, iters, seed, R)
             if best is None or err < best[1]:
                 best = (q, err)
             if err < tol:
                 break
-        return best[0]
+        return best
 
-    def _ik_once(self, side, pos, down, iters, seed):
+    def _ik_once(self, side, pos, down, iters, seed, R=None):
         m = self.m
         d2 = mujoco.MjData(m)
         d2.qpos[:] = self.d.qpos
@@ -96,7 +107,11 @@ class Controller:
             rows = [err]
             mujoco.mj_jacSite(m, d2, jac_p, jac_r, site)
             jacs = [jac_p[:, cols]]
-            if down:
+            if R is not None:
+                Rc = d2.site_xmat[site].reshape(3, 3)
+                rows.append(0.3 * 0.5 * sum(np.cross(Rc[:, i], R[:, i]) for i in range(3)))
+                jacs.append(0.3 * jac_r[:, cols])
+            elif down:
                 z = d2.site_xmat[site].reshape(3, 3)[:, 2]
                 rows.append(0.3 * np.cross(z, [0, 0, -1.0]))
                 jacs.append(0.3 * jac_r[:, cols])
@@ -109,7 +124,10 @@ class Controller:
             d2.qpos[self.qadr[side]] = np.clip(q, lo, hi)
         mujoco.mj_kinematics(m, d2)
         err = np.linalg.norm(np.asarray(pos) - d2.site_xpos[site])
-        if down:
+        if R is not None:
+            Rc = d2.site_xmat[site].reshape(3, 3)
+            err += 0.05 * np.linalg.norm(0.5 * sum(np.cross(Rc[:, i], R[:, i]) for i in range(3)))
+        elif down:
             err += 0.05 * np.linalg.norm(np.cross(d2.site_xmat[site].reshape(3, 3)[:, 2], [0, 0, -1.0]))
         return d2.qpos[self.qadr[side]].copy(), err
 

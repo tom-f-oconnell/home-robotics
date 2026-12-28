@@ -34,6 +34,16 @@ gripper. Actuator order is base (3), right arm (6 + gripper), left arm (6 + grip
 turned 180° at zero, so a mirrored pose needs `l4 = r4 + π` roughly (see the `home` key).
 I kept upstream joint conventions so recorded data from the real robot lines up.
 
+## Grasping layer
+
+`grasping.py` (shared by the dishwasher tasks): `Controller.ik_pose(side, pos, R)` for
+full-orientation IK; `plan_base(...)` searches base x/y/yaw near a target for IK
+feasibility with no robot-to-scene overlap; `drive_base(...)` drives the planar base
+(through a waypoint in front of the kitchen by default); `close_gripper`, `holding`
+(both fingers touching the body); `grasp_transform` and `carry_to` to move a held object
+to a target pose. Grasps are physical, nothing is welded. TCP frames: z = approach,
+y = finger opening direction (`tcp_frame(approach, opening)`).
+
 ## What I changed from upstream, and what is estimated
 
 - Visual meshes decimated (40 MB to 6 MB). Collisions simplified: boxes for the chassis and
