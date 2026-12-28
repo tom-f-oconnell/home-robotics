@@ -73,7 +73,7 @@ If `nvidia-container-toolkit` isn't in 26.04's archive, add NVIDIA's apt reposit
 the linked guide says. Inside the container, `nvidia-smi` must work for the
 memory logger; if it doesn't, run `tools/gpu_mem_run.sh`'s sampling on the host instead.
 
-## 2. See it work (optional, with a window)
+## 2. See it work (optional)
 
 ```bash
 python -m scripts.dataset_sim replay --dataset_root Datasets/example/top_long_merged \
@@ -81,6 +81,35 @@ python -m scripts.dataset_sim replay --dataset_root Datasets/example/top_long_me
 ```
 
 This replays a recorded human demonstration of folding a long-sleeve top.
+
+### Over SSH (no window)
+
+Run the same replay headless and have it record the cameras to video:
+
+```bash
+python -m scripts.dataset_sim replay --dataset_root Datasets/example/top_long_merged \
+    --num_replays 1 --start_episode 0 --end_episode 1 --disable_depth --device cpu --enable_cameras \
+    --headless --output_root outputs/replay
+find outputs/replay -name "*.mp4"
+```
+
+Then copy the videos to your own machine, for example
+`scp -r <host>:<path-to-lehome-challenge>/outputs/replay/top_long_merged/videos .`
+
+- `--output_root` must not be `Datasets/example`. The replay writes a new dataset to
+  `<output_root>/<dataset folder name>` and deletes that folder first if it exists, so
+  pointing it at the source would delete the demonstration.
+- `--enable_cameras` is needed for videos. Without it nothing is rendered.
+- The episode is saved whether or not the replay reaches the folded state, unless you add
+  `--save_successful_only`.
+
+For a live view, use `--livestream 2` instead of `--headless`, and connect with NVIDIA's
+Isaac Sim WebRTC Streaming Client. It needs UDP port 47998 and TCP port 49100 open
+between the two machines, so an SSH tunnel alone isn't enough. Use the same network or a
+VPN. X forwarding would work, but it's very slow for a 3D renderer.
+
+These steps are taken from LeHome's source (`scripts/utils/dataset_replay.py`) and NVIDIA's
+docs. They haven't been run.
 
 ## 3. Benchmark GPU memory (headless, ~10 to 20 minutes)
 
