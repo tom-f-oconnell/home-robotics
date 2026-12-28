@@ -4,7 +4,7 @@ Two routes, compared on the same tasks:
 
 | Route | Robot | Cloth | GPU | Status |
 | --- | --- | --- | --- | --- |
-| `fold_newton.py` | AhaRobot | Newton VBD (self-contact) | any CUDA card, or CPU for small tests | runs; grasp not holding cloth yet |
+| `fold_newton.py` | AhaRobot | Newton VBD (self-contact) | any CUDA card, or CPU for small tests | runs; scripted towel fold works (score 0.57 on CPU) |
 | `lehome/` | LeHome's two SO-101 arms | Isaac Sim PhysX particle cloth (on CPU) | RTX, 3090 first | setup + GPU-memory benchmark, not run yet |
 
 ## Newton route
@@ -21,3 +21,13 @@ The robot is driven kinematically along joint trajectories planned with MuJoCo I
 `cloth_franka` example. On a 4-core cloud CPU a 40x26 cm towel (2 cm cells) runs at about
 0.15 s per 1/60 s frame, i.e. a 13 s fold in ~2 minutes. GPU should be far faster;
 untested.
+
+`fold_newton.py` prints a **fold score**: the fraction of the towel's near 4 cm strip that
+ends up lifted off the table within 6 cm of the far edge. The scripted two-arm fold scores
+0.57 on CPU (13 s of sim). Things that mattered: start the grippers above the table (the
+home pose is below table height and drags the cloth), close to an ~8 mm fingertip gap
+rather than zero (the cloth's 0.8 cm contact radius pushes it out of a full pinch), and
+release a few cm short of the far edge.
+
+The shirt option only drops Newton's `unisex_shirt` onto the table for now; it has no
+folding choreography yet.

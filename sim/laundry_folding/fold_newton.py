@@ -68,7 +68,7 @@ def towel_keyframes(towel):
     gx = x0 + 0.015  # grab 1.5 cm in from the near edge
     ry, ly = y0 + 0.03, y1 - 0.03  # and 3 cm in from the sides
     hover = TABLE_TOP + 0.08
-    fx = x1 - 0.015
+    fx = x1 - 0.035  # release a little short of the far edge so the fold lands on cloth
     lift_mid = TABLE_TOP + 0.14
     mid = 0.5 * (gx + fx)
     return [
@@ -94,8 +94,13 @@ def plan_joint_trajectory(keyframes, fps):
     ctrl = au.Controller(m, d)
     names = au.ARM_JOINTS["r"] + au.ARM_JOINTS["l"]
     qadr = [m.joint(n).qposadr[0] for n in names]
+    # Start already at the first keyframe: the home pose has the grippers below table
+    # height, and sweeping up from there through the table drags the cloth.
+    d.qpos[m.joint("joint_r1").qposadr[0]] = d.qpos[m.joint("joint_l1").qposadr[0]] = 0.9
+    for side, pos in (("r", keyframes[0][1]), ("l", keyframes[0][2])):
+        d.qpos[ctrl.qadr[side]] = ctrl.ik(side, pos, down=True, iters=400)
     q_prev = d.qpos[qadr].copy()
-    g_prev = d.qpos[m.joint("joint_r7r").qposadr[0]]
+    g_prev = keyframes[0][3]
     arm_traj, grip_traj = [], []
     worst = 0.0
     for dur, rpos, lpos, grip in keyframes:
