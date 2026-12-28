@@ -160,3 +160,25 @@ So even a much taller lift only reaches the front of each shelf: the arm can't
 fold into a 38 cm wide, 21 cm tall bay. The knife block is reachable as built once
 the arms are raised clear of the counter during the base check (base at x 0.75,
 gripper level).
+
+### Gripper bench (`scripts/gripper_bench.py`): is it the gripper or the script?
+
+Real contact grasps, AhaRobot as built, dishwasher items carried to the bare left counter
+(seeds 2 and 7, 2026-12-28):
+
+| Item | Result | Limit is |
+| --- | --- | --- |
+| Cutlery lying flat on a clear counter | 8 of 9 picked (every type, chef knife too) | - (gripper is fine) |
+| Table knives standing in the basket | 2 of 2 picked, tipped out onto the counter, re-picked flat | - |
+| Spoons, forks, teaspoons standing in the basket | 0 of 6: fingers miss or the piece slips while lifting | script (grasp choice in a crowded basket); a tip-out or basket-dump strategy should avoid it |
+| Dinner plates on edge in the tines | 2 of 2 picked by the top rim (0.55 kg), 1 set down | - ; set-down failure is script (placement search) |
+| Side plates in the tines | 0 of 2: no collision-free base and arm pose | script / scene (they sit behind the dinner plates) |
+| Mugs, upside down on the upper rack | 3 of 5 picked from the side, 2 set down | partly script (handle in the way on one layout) |
+| Glasses, upside down | 1 of 2 picked and set down | script (approach search) |
+| Bowls, 15 cm, upside down | 3 of 3 picked by the foot ring, **all 3 slipped out while driving** | **gripper**: 120 mm max opening can't go around a 150 mm bowl, so only a weak pinch is possible |
+
+Other robot-design limits found so far: the wall cupboard is out of reach (lift height,
+see above); a dish held by its rim with the gripper pointing down can't be set on the
+counter top standing up, because that needs the TCP at ~1.19 m and gripper-down tops
+out around 1.15 m (laying it flat first works); and the stock ±90° wrist joint can't
+turn a cup over while holding it from the side (found by the loading work).

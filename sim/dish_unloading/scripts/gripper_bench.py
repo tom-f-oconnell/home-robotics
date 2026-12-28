@@ -30,25 +30,50 @@ def main():
     ap.add_argument("--types", nargs="+", default=None)
     ap.add_argument("--max-per-type", type=int, default=2)
     ap.add_argument("--upper", action="store_true", help="upper rack pulled out (cups, bowls, chef knife)")
+    ap.add_argument("--flat", action="store_true",
+                    help="first move the chosen cutlery out of the dishwasher to lie flat on the counter")
     args = ap.parse_args()
     env = AhaRobotUnloadEnv()
     env.reset(seed=args.seed, options={"upper_rack_out": args.upper})
     rack = "dishwasher_upper" if args.upper else "dishwasher_lower"
+    if args.flat:
+        rack = None
     names, per = [], {}
     for it in env.layout.to_unload:
-        if it.where != rack or (args.types and it.type not in args.types):
+        if (rack and it.where != rack) or (args.types and it.type not in args.types):
             continue
         if per.get(it.type, 0) < args.max_per_type:
             names.append(it.name)
             per[it.type] = per.get(it.type, 0) + 1
+    if args.flat:
+        import mujoco
+
+        from dish_unloading.scene import COUNTER_Z, quat_from_axes
+
+        m, d = env.model, env.data
+        for k, n in enumerate(names):
+            adr = m.joint(f"{n}_free").qposadr[0]
+            d.qpos[adr:adr + 3] = [-0.85 + 0.12 * (k % 4), 0.20 + 0.18 * (k // 4 % 2), COUNTER_Z + 0.01]
+            d.qpos[adr + 3:adr + 7] = quat_from_axes(x=[0, 1.0, 0], z=[0, 0, 1.0])
+            d.qvel[m.joint(f"{n}_free").dofadr[0]:][:6] = 0
+        mujoco.mj_forward(m, d)
+        env.settle(500)
     u = AhaRobotUnloader(env)
     rows = []
     for k, n in enumerate(names):
         row = {"item": n, "type": env._item_type[n]}
         a = u.pick(n)
         row["pick"] = [a.stage, a.ok, a.note]
-        if a.ok:
-            b = u.place_on_counter(n, xy=(-0.85 + 0.12 * (k % 4), 0.25 + 0.15 * (k // 4 % 2)))
+        if a.ok and args.flat:
+            b = u.place_on_counter(n, xy=(-0.85 + 0.12 * (k % 4), 0.45))
+            row["set_down"] = [b.stage, b.ok, b.note]
+        elif a.ok:
+            xy = (-0.85 + 0.12 * (k % 4), 0.25 + 0.15 * (k // 4 % 2))
+            if "plate" in env._item_type[n]:
+                xy = (-0.75, 0.32)
+            b = u.place_on_counter(n, xy=xy)
+            if not b.ok and b.stage == "plan_place" and "plate" in env._item_type[n]:
+                b = u.place_on_counter(n, xy=xy, flat=True)
             row["set_down"] = [b.stage, b.ok, b.note]
             if b.ok and env._item_type[n] in CUTLERY:
                 c = u.pick(n)  # pick it again, now lying flat

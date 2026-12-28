@@ -20,7 +20,7 @@ import numpy as np
 
 from . import scene
 from .env import DishUnloadingEnv
-from .grasp_choices import drawer_item_pose, grasp_poses
+from .grasp_choices import grasp_poses
 from .items import CUTLERY, ITEM_TYPES
 from .perception import StorageMap, infer_storage_map_vision
 from .robot import CHASSIS_FRONT, CHASSIS_HALF_WIDTH, aharobot_controller, scene_with_aharobot
@@ -208,7 +208,8 @@ class AhaRobotUnloader:
         q = np.array(plan.qs[0], float)
         q[0] = max(q[0], TRAVEL_LIFT)
         e.ctrl.move_joints(s, q, 1.0)
-        G.drive_base(e.ctrl, *plan.base, clear_y=CLEAR_Y, speed=DRIVE_SPEED)
+        G.drive_base(e.ctrl, *plan.base, clear_y=CLEAR_Y, speed=DRIVE_SPEED,
+                     keep_out=lambda x, y, yaw: self._footprint_blocked(x, y, yaw, margin=0.02))
         e.ctrl.move_joints(s, plan.qs[0], 0.8)
 
     def pick(self, name: str) -> Attempt:
@@ -293,7 +294,8 @@ class AhaRobotUnloader:
         self.log.append(("place_base", name, np.round(plan.base, 2).tolist()))
         if not G.holding(m, d, s, name):
             return Attempt(name, "carry", False, "dropped while raising the arm")
-        G.drive_base(e.ctrl, *plan.base, clear_y=CLEAR_Y, speed=DRIVE_SPEED)
+        G.drive_base(e.ctrl, *plan.base, clear_y=CLEAR_Y, speed=DRIVE_SPEED,
+                     keep_out=lambda x, y, yaw: self._footprint_blocked(x, y, yaw, margin=0.02))
         if not G.holding(m, d, s, name):
             return Attempt(name, "carry", False, "dropped while driving")
         G.move_tcp_pose(e.ctrl, s, *above, seconds=1.5)
@@ -305,7 +307,7 @@ class AhaRobotUnloader:
         r = {x.name: x for x in e.evaluate()}[name]
         return Attempt(name, "placed", r.correct_zone, f"zone={r.zone} aligned={r.oriented}")
 
-    def place_on_counter(self, name: str, xy=(-0.75, 0.30), drop: float = 0.01) -> Attempt:
+    def place_on_counter(self, name: str, xy=(-0.75, 0.30), drop: float = 0.01, flat: bool = False) -> Attempt:
         """Set a held item down on the bare left counter, in whatever orientation it is
         held, lowest point `drop` above the top, and let go. Cutlery hanging from
         the fingers falls flat ("tipping it out")."""
@@ -315,9 +317,22 @@ class AhaRobotUnloader:
         rel = G.grasp_transform(m, d, s, name)
         b = m.body(name).id
         iR = d.xmat[b].reshape(3, 3).copy()
+        if flat:  # turn it to lie flat (plates): item z up, keep its heading
+            z = np.array([0, 0, 1.0])
+            x = iR[:, 0] - z * (iR[:, 0] @ z)
+            x = x / np.linalg.norm(x) if np.linalg.norm(x) > 1e-3 else np.array([1.0, 0, 0])
+            iR = np.stack([x, np.cross(z, x), z], axis=1)
+            # same rotation applied about the item origin, so recompute `low` from it
         # lowest point of the item below its body origin, from its geoms' AABBs
-        low = min(d.geom_xpos[g][2] - np.abs(d.geom_xmat[g].reshape(3, 3)) @ m.geom_aabb[g, 3:] @ [0, 0, 1]
-                  for g in range(m.ngeom) if m.geom_bodyid[g] == b) - d.xpos[b][2]
+        Rnow = d.xmat[b].reshape(3, 3)
+        low = 0.0
+        for g in range(m.ngeom):
+            if m.geom_bodyid[g] != b:
+                continue
+            # geom centre and orientation in the item frame, then in the target frame
+            gc = Rnow.T @ (d.geom_xpos[g] - d.xpos[b])
+            gR = iR @ (Rnow.T @ d.geom_xmat[g].reshape(3, 3))
+            low = min(low, (iR @ gc)[2] - (np.abs(gR) @ m.geom_aabb[g, 3:])[2])
         ipos = np.array([xy[0], xy[1], scene.COUNTER_Z - low + drop])
         place = G.tcp_for_item(rel, ipos, iR)
         above = G.tcp_for_item(rel, ipos + [0, 0, 0.10], iR)
@@ -326,7 +341,8 @@ class AhaRobotUnloader:
             return Attempt(name, "plan_place", False, "no base pose sets it on the counter")
         if not G.holding(m, d, s, name):
             return Attempt(name, "carry", False, "dropped while stowing")
-        G.drive_base(e.ctrl, *plan.base, clear_y=CLEAR_Y, speed=DRIVE_SPEED)
+        G.drive_base(e.ctrl, *plan.base, clear_y=CLEAR_Y, speed=DRIVE_SPEED,
+                     keep_out=lambda x, y, yaw: self._footprint_blocked(x, y, yaw, margin=0.02))
         if not G.holding(m, d, s, name):
             return Attempt(name, "carry", False, "dropped while driving")
         G.move_tcp_pose(e.ctrl, s, *above, seconds=1.5)

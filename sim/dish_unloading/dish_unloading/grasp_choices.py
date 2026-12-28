@@ -71,8 +71,13 @@ def grasp_poses(item_type: str, pos, R, finger_depth: float = 0.04):
         c = pos + R[:, 2] * h * 0.5
         if 2 * rt + 0.01 <= 0.12:
             # fits between the fingers (120 mm max opening): side grasp around the body
-            out.append(("hollow_side", c, _frame([0, 1.0, 0], [1.0, 0, 0]), min(0.06, rt + 0.015)))
-            out.append(("hollow_side_x", c, _frame([1.0, 0, 0], [0, 1.0, 0]), min(0.06, rt + 0.015)))
+            # side grasp around the body, level, from any of 8 headings (+y first)
+            for k in (2, 1, 3, 0, 4, 5, 7, 6):
+                a = np.pi / 4 * k
+                appr = [np.cos(a), np.sin(a), 0.0]
+                for sgn in (1, -1):  # both finger orders: the wrist roll limits differ
+                    out.append((f"hollow_side_{k * 45}", c, _frame(appr, [sgn * np.sin(a), -sgn * np.cos(a), 0.0]),
+                                min(0.06, rt + 0.015)))
         else:
             # too wide for the gripper (bowls): pinch the foot ring from above
             foot = pos + R[:, 2] * 0.004
