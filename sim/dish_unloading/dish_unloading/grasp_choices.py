@@ -28,7 +28,7 @@ def _frame(z, y_hint):
     return np.stack([np.cross(y, z), y, z], axis=1)
 
 
-def grasp_poses(item_type: str, pos, R, finger_depth: float = 0.04):
+def grasp_poses(item_type: str, pos, R, finger_depth: float = 0.04, max_open: float = 0.12):
     """Candidate TCP poses [(name, tcp_pos, tcp_R, opening)] to pick an item from
     the dishwasher, best first. `pos`, `R`: the item body's pose. `opening` is the
     per-finger opening (m) to pre-shape to, so neighbours aren't hit."""
@@ -69,15 +69,15 @@ def grasp_poses(item_type: str, pos, R, finger_depth: float = 0.04):
         # approaching level from the robot's side (-y), fingers horizontal.
         rb, rt, h, _ = spec.dims
         c = pos + R[:, 2] * h * 0.5
-        if 2 * rt + 0.01 <= 0.12:
-            # fits between the fingers (120 mm max opening): side grasp around the body
+        if 2 * rt + 0.01 <= max_open:
+            # fits between the fingers (max_open: 120 mm stock): side grasp around the body
             # side grasp around the body, level, from any of 8 headings (+y first)
             for k in (2, 1, 3, 0, 4, 5, 7, 6):
                 a = np.pi / 4 * k
                 appr = [np.cos(a), np.sin(a), 0.0]
                 for sgn in (1, -1):  # both finger orders: the wrist roll limits differ
                     out.append((f"hollow_side_{k * 45}", c, _frame(appr, [sgn * np.sin(a), -sgn * np.cos(a), 0.0]),
-                                min(0.06, rt + 0.015)))
+                                min(max_open / 2, rt + 0.015)))
         else:
             # too wide for the gripper (bowls): pinch the foot ring from above
             foot = pos + R[:, 2] * 0.004

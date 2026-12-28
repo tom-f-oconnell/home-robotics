@@ -199,3 +199,21 @@ not worked yet:
   0.5 rad, the grip slips and the basket slides. Basket 0.30 kg plus 0.47 kg of
   cutlery. Not yet separated: true payload limit vs. the arm fighting the closed
   chain because the path is not exactly consistent with the pivot.
+
+**Correction (flat-pad test):** the first bullet was a misdiagnosis. Held in the
+air and turned 58 degrees about the tipping axis, the basket slips only 8 degrees
+in the stock grip (7 with flat pads). In the pour test the basket was resting on
+the counter: it hangs about 23 cm below the gripper, and the gripper can't get
+much above 1.15 m, so it can't hold the basket clear of a 90 cm counter to pour
+over it. The limit is height, not the fingers.
+
+### Hypothetical gripper options (`AhaRobotUnloadEnv(gripper=...)`, default "stock")
+
+- `"flat_pads"`: 3 x 5 cm flat rubber pads on the fingers. Made no real
+  difference to holding the basket (above). Tipping on the counter reached about
+  100 degrees once, but the cutlery stayed wedged in the basket and a rerun
+  stalled earlier, so it is not reliable.
+- `"wide_flat_pads"`: pads plus 180 mm opening. `scripts/gripper_bench.py
+  --gripper wide_flat_pads --upper --types bowl`, seeds 0, 1, 2, 3 and 4: 0 of 5 bowls
+  picked (2 no reachable pose, 3 side grasps where only one finger touched).
+  Not yet debugged, so this does not show that wider fingers can't work.

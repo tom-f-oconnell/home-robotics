@@ -27,13 +27,14 @@ from dish_unloading.items import CUTLERY  # noqa: E402
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=2)
+    ap.add_argument("--gripper", default="stock", help="stock, flat_pads or wide_flat_pads (hypothetical)")
     ap.add_argument("--types", nargs="+", default=None)
     ap.add_argument("--max-per-type", type=int, default=2)
     ap.add_argument("--upper", action="store_true", help="upper rack pulled out (cups, bowls, chef knife)")
     ap.add_argument("--flat", action="store_true",
                     help="first move the chosen cutlery out of the dishwasher to lie flat on the counter")
     args = ap.parse_args()
-    env = AhaRobotUnloadEnv()
+    env = AhaRobotUnloadEnv(gripper=args.gripper)
     env.reset(seed=args.seed, options={"upper_rack_out": args.upper})
     rack = "dishwasher_upper" if args.upper else "dishwasher_lower"
     if args.flat:
