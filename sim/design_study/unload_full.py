@@ -5,10 +5,13 @@ the high left arm puts it on a shelf. Here it goes on in one scene until nothing
 moved, so dishes pile up on the shelves: dinner plates and side plates stacked at 1.55 m, cups
 and bowls at 1.83 m. A dish that can't be taken now is tried again when others have gone.
 
-The robot doesn't move the racks: the simulator slides them in and out between the two. Cutlery
-is left out. Dish positions come from the simulator.
+With --cutlery it goes on with unload_cutlery.py: the chef knife from the upper rack to its block,
+then the lower rack out again, and the cutlery basket into the drawer's slots.
 
-    MUJOCO_GL=egl python sim/design_study/unload_full.py --robot tall_onepost --seeds 2 3
+The robot doesn't move the racks or the drawer: the simulator slides them in between. Without
+--cutlery, that is left out. Dish positions come from the simulator.
+
+    MUJOCO_GL=egl python sim/design_study/unload_full.py --robot tall_onepost --seeds 2 3 --cutlery
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from collections import Counter
 
 import mujoco
 import numpy as np
+import unload_cutlery as uc
 import unload_onepost as uo
 
 fs, al, g, scene = uo.fs, uo.al, uo.g, uo.scene
@@ -50,13 +54,15 @@ def on_shelf(m, d, name, shelf):
     return bool(np.all(c > z.lo - 0.01) and np.all(c < z.hi) and abs(d.xmat[m.body(name).id][8]) > 0.95)
 
 
-def run(robot, seed, on_step=None, log=print):
-    env = uo.build(robot, seed, False, both=True)
+def run(robot, seed, on_step=None, log=print, cutlery=False):
+    env = uo.build(robot, seed, False, both=True, cutlery=cutlery)
     m, d = env.model, env.data
     types = {i.name: i.type for i in env.layout.items if i.type in SHELF}
     racks = {i.name: i.where.endswith("upper") for i in env.layout.items}
     ctrl = al.Controller(m, d, on_step=on_step)
     ctrl.run(1.0)
+    if cutlery:  # shut while the robot works at the counter above it
+        log(json.dumps(dict(seed=seed, drawer=uc.slide_drawer(ctrl, False))))
     here = [None]  # the shelf in use
     fs.shelved_bodies = lambda _m: [m.body(n).id for n, t in types.items() if here[0] and n != here[1]
                                     and np.all(d.xpos[m.body(n).id] > here[0].lo - 0.02) and np.all(d.xpos[m.body(n).id] < here[0].hi)]
@@ -117,13 +123,39 @@ def run(robot, seed, on_step=None, log=print):
                                     sim_s=round(d.time), wall_s=round(time.time() - t0))))
             if not left:
                 break
+    small = {}
+    if cutlery:
+        here[0] = None
+        small = put_cutlery_away(env, ctrl, robot, seed, log)
     ctrl.run(2.0)
     good = {n: on_shelf(m, d, n, where[n]) for n in types}
     done, total = Counter(), Counter(types.values())
     for n, ok in good.items():
         done[types[n]] += ok
     return dict(robot=robot, seed=seed, total=[sum(good.values()), len(good)], by_type={t: [done[t], total[t]] for t in total},
-                missing={n: [h[2] for h in history if h[0] == n] for n, ok in good.items() if not ok}, sim_min=round(d.time / 60, 1))
+                missing={n: [h[2] for h in history if h[0] == n] for n, ok in good.items() if not ok}, sim_min=round(d.time / 60, 1)) | small
+
+
+def put_cutlery_away(env, ctrl, robot, seed, log):
+    """After the dishes: chef knife while the upper rack is still out, then the basket."""
+    m, d = ctrl.m, ctrl.d
+    sc = uc.Scene(env, ctrl, robot)
+    for i in [i for i in env.layout.to_unload if i.type == "chef_knife"]:
+        t0 = time.time()
+        uo.use_arm("r")
+        steps = uc.knife_to_block(sc, i.name)
+        for s in "rl":  # wherever it went wrong, start the next piece with empty hands
+            if g.holding(m, d, s, i.name):
+                g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.4, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
+            g.set_gripper(ctrl, s, 0.05)
+            uo.rest(ctrl, robot, s)
+        log(json.dumps(dict(robot=robot, seed=seed, item=i.name, ok=steps[-1][1], steps=steps, sim_s=round(d.time),
+                            wall_s=round(time.time() - t0))))
+    uo.use_arm("r")
+    log(json.dumps(dict(seed=seed, racks=slide_racks(ctrl, False), drawer=uc.slide_drawer(ctrl, True))))
+    sc = uc.unload_cutlery(env, ctrl, robot, log=log)
+    # [put away, and facing the way of the others there, of]
+    return dict(cutlery=uc.score(sc))
 
 
 def main():
@@ -133,12 +165,13 @@ def main():
     ap.add_argument("--dishwasher", default="simple", choices=["simple", "real"])
     ap.add_argument("--cab-z0", type=float, default=1.55)
     ap.add_argument("--spacing", type=float, default=0.28)
+    ap.add_argument("--cutlery", action="store_true", help="also the chef knife and the cutlery basket")
     args = ap.parse_args()
     scene.use_dishwasher(args.dishwasher)
     scene.set_cupboard_height(args.cab_z0, args.spacing)
     for seed in args.seeds:
         t0 = time.time()
-        r = run(args.robot, seed, log=lambda s: print(s, flush=True))
+        r = run(args.robot, seed, log=lambda s: print(s, flush=True), cutlery=args.cutlery)
         print(json.dumps(r | dict(dishwasher=args.dishwasher, wall_min=round((time.time() - t0) / 60, 1))), flush=True)
 
 

@@ -199,6 +199,11 @@ class AhaRobotUnloader:
         poses), base and arm solved together. Returns (plan, option index) or None."""
         e = self.env
         m, d = e.model, e.data
+        x, y, yaw = (d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_y", "base_yaw"))
+        if self._footprint_blocked(x, y, yaw, margin=0.02):  # closer to the door or drawer than planned
+            # (nudged there while grasping): every drive would start blocked, so back straight out first
+            self._travel_lift()
+            G.drive_base(e.ctrl, x, clear_y(), yaw, clear_y=None, speed=DRIVE_SPEED)
         start = [d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_y", "base_yaw")]
 
         def no_way(x, y, yaw):  # the drive there, as _go will do it
@@ -228,9 +233,19 @@ class AhaRobotUnloader:
         side_off = np.array([np.sin(yaw), -np.cos(yaw), 0.0]) * 0.15  # right of centre
         target = np.array([bx, by, 0.0]) + fwd * 0.30 + side_off
         target[2] = TRAVEL_LIFT + 0.227 - 0.087 - 0.19 + 0.05
-        q, err = e.ctrl.ik_pose(s, target, R)
-        if err < 0.02:
-            e.ctrl.move_joints(s, q, 2.0)
+        now = d.qpos[e.ctrl.qadr[s]].copy()
+        for out in (0.0, 0.08, 0.16, -0.06):
+            q, err = e.ctrl.ik_pose(s, target + out * fwd, R)
+            if err < 0.02:
+                break
+        else:  # at least above the counter and the open drawer: what hangs low would shove that shut
+            q = now.copy()
+            q[0] = min(now[0] + max(0.0, target[2] - p[2]), m.jnt_range[m.jnt_qposadr.tolist().index(e.ctrl.qadr[s][0])][1])
+        up = now.copy()
+        up[0] = max(now[0], q[0])
+        e.ctrl.move_joints(s, up, max(0.5, (up[0] - now[0]) / 0.25))  # clear of the basket first
+        turn = np.abs(q[1:] - now[1:]).max()
+        e.ctrl.move_joints(s, q, max(2.0, turn / 0.6))
         other = "l" if s == "r" else "r"
         qo = np.array([d.ctrl[a] for a in e.ctrl.aids[other]])
         qo[0] = max(qo[0], TRAVEL_LIFT)
@@ -262,15 +277,29 @@ class AhaRobotUnloader:
         knife_or_fork = e._item_type[name] in CUTLERY + ("chef_knife",)
         # other dishwasher items may get nudged by the fingers; that's allowed
         loose = [i.name for i in e.layout.to_unload]
-        while len(failed) < 3:
+        while len(failed) < (5 if knife_or_fork else 3):
             seen_at = d.xpos[b].copy()
             ways = [w for w in look() if w[0] not in used]
+            if knife_or_fork:
+                ways = [w for w in ways if self._nothing_between(b, *w[1:])]
             if not ways:
                 break
             groups = [ways]
             if knife_or_fork:
                 edges = [w for w in ways if w[0].startswith("cutlery_edges")]
-                groups = [g for g in (edges, [w for w in ways if not w[0].startswith("cutlery_edges")]) if g]  # squarest grip first
+                turned = [w for w in ways if w[0].startswith("cutlery_turned")]
+                firm = [w for w in turned if int(w[0].split("_")[2]) >= 30]
+                turned = [w for w in turned if int(w[0].split("_")[2]) < 30]
+                deep = [w for w in edges if int(w[0].split("_")[2]) >= 30]  # held by the very end, it slips when turned
+                shallow = [w for w in edges if int(w[0].split("_")[2]) < 30]
+                rest = [w for w in ways if not w[0].startswith(("cutlery_edges", "cutlery_turned"))]
+                # chef knife: hand leaning toward the blade first; the other way it ends up pointing
+                # back at the robot when the knife is laid down with its handle toward the robot
+                away = [w for w in rest if w[0].startswith("cutlery_flat_") and w[0].split("_")[3].startswith("-")]
+                rest = [w for w in rest if not any(w is x for x in away)]
+                # and near its balance point rather than by the end, so that it stays level
+                rest.sort(key=lambda w: int(w[0].split("_")[2]) if w[0].count("_") > 2 else 0)
+                groups = [g for g in (deep, firm, shallow, turned, rest, away) if g]  # squarest and firmest grip first
             # First without touching any other dish, and with the fingers clear of the basket: a hand
             # resting on a neighbour or on the basket's handle stops short of the item.
             for clean in ((True, False) if knife_or_fork else (False,)):
@@ -323,13 +352,32 @@ class AhaRobotUnloader:
             return Attempt(name, "grasp", False, f"no grasp held ({', '.join(failed)})")
         return Attempt(name, "plan_pick", False, "no base pose reaches a grasp")
 
-    def place_cutlery(self, name: str, tilt_deg: float = 40.0) -> Attempt:  # noqa: C901
+    def _nothing_between(self, body, tcp, Rt, opening) -> bool:
+        """No wall or other piece between the open fingers and the item: closing, a finger would stop there."""
+        m, d = self.env.model, self.env.data
+        hit = np.zeros(1, np.int32)
+        for up in (0.0, 0.008):  # at the fingertips and a little above
+            for along in (-0.006, 0.0, 0.006):  # over the width of the pads
+                for side in (1, -1):
+                    v = side * Rt[:, 1]
+                    p, left = tcp - up * Rt[:, 2] + along * Rt[:, 0], opening
+                    while left > 0:
+                        x = mujoco.mj_ray(m, d, p, v, None, 1, body, hit)
+                        if x < 0 or x > left:
+                            break
+                        other = m.body(m.geom_bodyid[hit[0]]).name
+                        if m.geom_contype[hit[0]] and not other.startswith(("link_", "base")):
+                            return False
+                        p, left = p + (x + 1e-4) * v, left - x - 1e-4
+        return True
+
+    def place_cutlery(self, name: str, tilts=(40.0, 30.0, 50.0)) -> Attempt:
         """Lay a piece of cutlery flat in its organiser slot, facing the slot's way.
 
-        The piece hangs from the gripper by its upper end. Hold it tilted by
-        `tilt_deg` from vertical, leaning along the slot, touch the far end down
-        near the end of the slot and let go: it falls back flat with the free end
-        where it touched. So the lean direction picks which way the head ends up.
+        The piece hangs from the gripper by its upper end. Hold it tilted from
+        vertical, leaning along the slot, touch the far end down near the end of
+        the slot and let go: it falls back flat with the free end where it
+        touched. So the lean direction picks which way the head ends up.
         """
         e, s = self.env, self.side
         m, d = e.model, e.data
@@ -338,50 +386,62 @@ class AhaRobotUnloader:
         zone = self.storage.type_to_zone[t]
         head = self.storage.conventions.get(zone, "+y")
         self._stow(name)
+        if not G.holding(m, d, s, name):
+            return Attempt(name, "carry", False, "dropped while raising the arm")
         rel = G.grasp_transform(m, d, s, name)
         # which end is in the fingers? item x axis = handle -> head
         b = m.body(name).id
-        held_is_head = d.xmat[b].reshape(3, 3)[2, 0] > 0  # head pointing up = head held
+        tcp = G.tcp_pose(m, d, s)[0]
+        held_is_head = (tcp - d.xpos[b]) @ d.xmat[b].reshape(3, 3)[:, 0] > 0
         o, Rd = e.frame_pose("drawer")
         h = Rd @ np.array([0, 1.0 if head == "+y" else -1.0, 0])
         lean = -h if held_is_head else h  # free end falls toward `lean`
-        th = np.deg2rad(tilt_deg)
-        free_dir = np.sin(th) * lean + np.cos(th) * np.array([0, 0, -1.0])  # from held to free end
         z = e.zones[zone]
-        n_in = len(e.items_in_zone(zone))
-        cx = (z.lo[0] + z.hi[0]) / 2 + 0.012 * (-1) ** n_in
-        # free end touches down 4 cm short of the slot end it leans toward
-        end_local = np.array([cx, 0.0, scene.SLOT_FLOOR + 0.025])
-        end_local[1] += (z.hi[1] - 0.04) * np.sign((Rd.T @ lean)[1])
-        free_end = o + Rd @ end_local
-        centre = free_end - free_dir * L / 2
-        # item x axis is handle -> head; if the head is held, the free end is the handle
-        x_item = free_dir * (-1 if held_is_head else 1)
-        best = None
-        for roll in np.deg2rad([0, 90, 180, 270, 45, 135, 225, 315]):
-            ref = G.rot_about(x_item, roll) @ np.cross(x_item, lean + [0, 0, 0.01])
-            iR = np.stack([x_item, ref / np.linalg.norm(ref), np.cross(x_item, ref / np.linalg.norm(ref))], axis=1)
-            place = G.tcp_for_item(rel, centre, iR)
-            above = G.tcp_for_item(rel, centre + [0, 0, 0.12], iR)
-            plan = self._plan([above, place], near=free_end[:2], ignore=[name])
-            if plan is not None:
-                best = (plan, above, place)
-                break
-        if best is None:
-            return Attempt(name, "plan_place", False, "no base pose lowers it into the slot")
-        plan, above, place = best
+        inside = [n for n in e.items_in_zone(zone) if n != name]
+        top = max([e.to_frame("drawer", d.xpos[m.body(n).id])[2] - scene.SLOT_FLOOR for n in inside] + [0.0])
+        ways = []
+        along = abs(G.tcp_pose(m, d, s)[1][:, 2] @ d.xmat[b].reshape(3, 3)[:, 0])  # 1: hangs from the fingers, 0: held flat
+        if along < 0.6:  # lay it down flat as it is held, whichever face is up
+            for up in (1, -1):
+                for dx in (0.0, 0.012, -0.012):
+                    iR = np.stack([h, np.cross([0, 0, up], h), [0, 0, up]], axis=1)
+                    at = o + Rd @ np.array([(z.lo[0] + z.hi[0]) / 2 + dx, 0.0, scene.SLOT_FLOOR + 0.012 + top])
+                    ways.append([G.tcp_for_item(rel, at + [0, 0, 0.12], iR), G.tcp_for_item(rel, at, iR)])
+        for tilt in tilts if along > 0.4 else ():
+            th = np.deg2rad(tilt)
+            free_dir = np.sin(th) * lean + np.cos(th) * np.array([0, 0, -1.0])  # from held to free end
+            # item x axis is handle -> head; if the head is held, the free end is the handle
+            x_item = free_dir * (-1 if held_is_head else 1)
+            for dx in (0.0, 0.012, -0.012):
+                # free end touches down 4 cm short of the slot end it leans toward
+                end_local = np.array([(z.lo[0] + z.hi[0]) / 2 + dx, 0.0, scene.SLOT_FLOOR + 0.015 + top])
+                end_local[1] += (z.hi[1] - 0.04) * np.sign((Rd.T @ lean)[1])
+                centre = o + Rd @ end_local - free_dir * L / 2
+                for roll in np.deg2rad(np.arange(0, 360, 30)):
+                    ref = G.rot_about(x_item, roll) @ np.cross(x_item, lean + [0, 0, 0.01])
+                    ref /= np.linalg.norm(ref)
+                    iR = np.stack([x_item, ref, np.cross(x_item, ref)], axis=1)
+                    ways.append([G.tcp_for_item(rel, centre + [0, 0, 0.12], iR), G.tcp_for_item(rel, centre, iR)])
+        got = self._plan_any(ways, [name, *inside], tries=2500, stats=(stats := {}), touch_ok=())
+        if not got:
+            hits = sorted(stats.pop("hits", {}).items(), key=lambda kv: -kv[1])[:3]
+            return Attempt(name, "plan_place", False, f"no base pose lowers it into the slot {stats} {hits}")
+        plan = got[0]
         self.log.append(("place_base", name, np.round(plan.base, 2).tolist()))
-        if not G.holding(m, d, s, name):
-            return Attempt(name, "carry", False, "dropped while raising the arm")
         G.drive_base(e.ctrl, *plan.base, clear_y=clear_y(), speed=DRIVE_SPEED,
                      keep_out=lambda x, y, yaw: self._footprint_blocked(x, y, yaw, margin=0.02))
         if not G.holding(m, d, s, name):
             return Attempt(name, "carry", False, "dropped while driving")
-        G.move_tcp_pose(e.ctrl, s, *above, seconds=1.5)
-        G.move_tcp_pose(e.ctrl, s, *place, seconds=1.0)
+        q = np.array(plan.qs[0], float)
+        q[0] = max(q[0], TRAVEL_LIFT)
+        turn = np.abs(q[1:] - d.qpos[e.ctrl.qadr[s]][1:]).max()
+        e.ctrl.move_joints(s, q, max(2.0, turn / 0.5))  # above the drawer first, then straight down
+        e.ctrl.move_joints(s, plan.qs[0], 1.2)
+        if not G.holding(m, d, s, name):
+            return Attempt(name, "carry", False, "dropped while turning it above the drawer")
+        e.ctrl.move_joints(s, plan.qs[1], 1.0)
         G.set_gripper(e.ctrl, s, 0.03, 0.6)
-        pr, Rr = G.tcp_pose(m, d, s)
-        G.move_tcp_pose(e.ctrl, s, pr - Rr[:, 2] * 0.06 + [0, 0, 0.10], Rr, seconds=0.8)
+        e.ctrl.move_joints(s, plan.qs[0], 1.0)
         e.ctrl.run(0.8)
         r = {x.name: x for x in e.evaluate()}[name]
         return Attempt(name, "placed", r.correct_zone, f"zone={r.zone} aligned={r.oriented}")
