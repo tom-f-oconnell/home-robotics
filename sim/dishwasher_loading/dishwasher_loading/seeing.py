@@ -42,6 +42,7 @@ class Eyes:
         self.rng = np.random.default_rng(900 + seed)
         self.drive_error = 0.0 if perfect else drive_error
         self.camera = None
+        self.fell_toward = np.pi  # direction (rad) a cup was last pushed over in; its opening faces there
         self.log: list[dict] = []  # one entry per look: what was found, and the true error
         self.keep, self.pictures = keep, []
 
@@ -55,29 +56,34 @@ class Eyes:
         self._stand(ctrl, al, VIEW_LIFT, VIEW)
         fr = self.camera.see(d)
         self._stand(ctrl, al, 1.0, al.START_BASE)
+        if getattr(ctrl, "planner", None) is not None:
+            ctrl.planner.park("l" if al.SIDE == "r" else "r")
         self.locator.measure_surface(fr, COUNTER_X, COUNTER_Y)
         z = scene.COUNTER_Z
-        c = fr.project([[x, y, zz] for x in X_SPAN for y in Y_SPAN for zz in (z, z + 0.13)])
+        xs, ys = X_SPAN, Y_SPAN
+        if moment == "tipped":  # it can't have gone far
+            xs, ys = self.pos[0] + np.array([-0.25, 0.25]), self.pos[1] + np.array([-0.25, 0.25])
+        c = fr.project([[x, y, zz] for x in xs for y in ys for zz in (z, z + 0.13)])
         t = env._item_type[item]
         # A low bar for the detector: what it names is checked against the outline of a real dish
         dets = detector.detect(fr.rgb, np.r_[c.min(0), c.max(0)], threshold=0.03)
-        dets += self.locator.standing_out(fr, X_SPAN, Y_SPAN)
+        dets += self.locator.standing_out(fr, xs, ys)
         entry = dict(moment=moment, item=t, detections=len(dets))
         self.log.append(entry)
         if self.keep:
             self.pictures.append((fr, dets))
         found = self.locator.locate_all(fr, dets)
-        if not found:
-            raise NotSeen(f"the camera didn't find the {t} ({moment})")
-        # Which find is it? The one named so, else the best one, looked at again as a `t`:
-        # the robot was told what it is loading.
-        entry["seen_as"] = found[0].type
+        entry["seen_as"] = found[0].type if found else None
+        # The robot was told what it is loading, so whatever it was named, look at each find
+        # again as a `t`. Nothing? Then try every outline in the picture.
         rest = {"tipped": ("side",)}.get(moment)
-        yaw0 = np.pi if moment == "tipped" else None  # it was pushed toward -x
-        tries = [(self.locator.locate(fr, x, types=[t], resting=rest, yaw0=yaw0), x) for x in dets]
-        best = max((q for q in tries if q[0] is not None), default=(None, None),
-                   key=lambda q: q[0].score + 0.03 * np.log(q[1].score))[0]
-        if best is None or best.fit < 0.5:
+        yaw0 = self.fell_toward if moment == "tipped" else None
+        best = self._best(fr, dets, t, rest, yaw0)
+        if best is None or best.fit < 0.6:
+            more = detector.segments(fr.rgb, np.r_[c.min(0), c.max(0)])
+            entry["outlines_tried"] = len(more)
+            best = self._best(fr, more, t, rest, yaw0)
+        if best is None or best.fit < 0.6:
             raise NotSeen(f"nothing on the counter has the outline of a {t} ({moment})")
         b = m.body(item).id
         true_R = d.xmat[b].reshape(3, 3)
@@ -89,6 +95,11 @@ class Eyes:
         self.R = best.R
         return self.pos.copy(), self.R.copy()
 
+    def _best(self, fr, dets, t, rest, yaw0):
+        tries = [(self.locator.locate(fr, x, types=[t], resting=rest, yaw0=yaw0), x) for x in dets]
+        return max((q for q in tries if q[0] is not None), default=(None, None),
+                   key=lambda q: q[0].score + 0.03 * np.log(q[1].score))[0]
+
     def _stand(self, ctrl, al, lift, base):
         """Back away from the counter, put both arms in the ready pose at `lift`, drive to `base`."""
         d, m = ctrl.d, ctrl.m
@@ -99,7 +110,7 @@ class Eyes:
         home = variants.home(al.VARIANT, lift)
         for s in "rl":
             ctrl.move_joints(s, [home.get(f"joint_{s}{k}", 0.0) for k in range(1, 7)], 1.5)
-        g.drive_base(ctrl, *base, clear_y=-1.0, keep_out=al.chassis_blocked)
+        g.drive_base(ctrl, *base, clear_y=al.clear_y(), keep_out=al.chassis_blocked)
 
     def closing(self, m, d, side, planned):
         """Call just before the fingers close. The item is still where it was seen, and the

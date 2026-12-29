@@ -18,16 +18,20 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "sim" / "dish_unloading"))
 
+from dish_unloading import scene  # noqa: E402
 from dish_unloading.aharobot_unload import AhaRobotUnloader, AhaRobotUnloadEnv  # noqa: E402
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--variant", default="pitch", choices=("stock", "pitch"))
+    ap.add_argument("--variant", "--robot", default="pitch", help="a robot from robot/aharobot/variants.py")
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1])
     ap.add_argument("--method", default="tip", choices=("tip", "pour"), help="how to empty the basket")
     ap.add_argument("--basket-only", action="store_true")
+    ap.add_argument("--dishwasher", choices=("simple", "real"), default="simple",
+                    help="simple boxes (default), or real: a traced RoboCasa model with solid wires and tines")
     args = ap.parse_args()
+    scene.use_dishwasher(args.dishwasher)
     for seed in args.seeds:
         t0 = time.time()
         env = AhaRobotUnloadEnv(variant=args.variant)

@@ -52,15 +52,19 @@ def main():
                     "reading their positions from the simulator; not for bowls yet")
     ap.add_argument("--perfect-camera", action="store_true", help="with --vision: no depth faults or position errors")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--dishwasher", choices=("simple", "real"), default="simple",
+                    help="simple boxes (default), or real: a traced RoboCasa model with solid wires and tines")
     args = ap.parse_args()
     from dishwasher_loading import aharobot_loading
 
     aharobot_loading.VARIANT = args.variant
+    aharobot_loading.scene.use_dishwasher(args.dishwasher)
     aharobot_loading.RISER = args.riser
     aharobot_loading.RISER_ARMS = args.riser_arms
     aharobot_loading.PLANNER = args.planner
     if args.out is None:
         args.out = "outputs/aharobot_loading" + ("" if args.variant == "stock" else f"_{args.variant}")
+        args.out += "" if args.dishwasher == "simple" else f"_{args.dishwasher}_dishwasher"
     from dishwasher_loading.aharobot_loading import WRIST_CONTROLLER
     from planning import Bumps  # noqa: E402  (aharobot_loading puts robot/aharobot on the path)
     aharobot_loading.WIRE_RACK = args.wire_rack
@@ -111,6 +115,7 @@ def main():
         if eyes is not None:
             row["looks"] = eyes.log
         row["seed"] = seed
+        row["dishwasher"] = args.dishwasher
         row["wire_rack"] = args.wire_rack
         row["wrist"] = "full" if args.wide_wrist else "controller" if args.controller_wrist else "urdf"
         row["wall_s"] = round(time.time() - t0, 1)
