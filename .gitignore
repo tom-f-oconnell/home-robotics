@@ -3,6 +3,7 @@ __pycache__/
 .venv/
 outputs/
 fold_runs/
+carry_runs/
 third_party/
 Assets/
 Datasets/
@@ -12,3 +13,4 @@ check_*.png
 runs/
 MUJOCO_LOG.TXT
 judge_prompt.md
+practice_data/

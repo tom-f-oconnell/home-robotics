@@ -36,7 +36,13 @@ HOME = np.array([0.8, 0.236, 0.863, 1.099, 0, 0, 0.03, -0.03,
 HOME_PITCH = np.array([0.8, 0, -1.3, 2.5, 0.4, 0, 0.03, -0.03,
                        0.8, 0, -1.3, 2.5, 0.4, 0, 0.03, -0.03])
 START_BASE = (-0.7, -0.95, np.pi / 2)
-CLEAR_Y = -1.15  # corridor in front of the open door and drawer
+
+
+def clear_y() -> float:
+    """Base y of the corridor in front of the open door and drawer."""
+    return -1.15 + scene.DOOR_FRONT_Y + 0.62
+
+
 DRIVE_SPEED = 0.15  # m/s; faster swings thin cutlery out of the fingers
 TRAVEL_LIFT = 1.18  # lift while the base moves: a hanging knife clears the open drawer (0.86 m)
 
@@ -145,7 +151,7 @@ class AhaRobotUnloader:
         if dq < -0.1:
             front = scene.DRAWER_CLOSED_Y + dq - 0.30
             keep.append((scene.DRAWER_X[0] - 0.01, scene.DRAWER_X[1] + 0.01, front, 0.0))
-        keep.append((scene.DW_X[0] - 0.02, scene.DW_X[1] + 0.02, -0.64, 0.0))  # door, always open
+        keep.append((scene.DW_X[0] - 0.02, scene.DW_X[1] + 0.02, scene.DOOR_FRONT_Y - 0.02, 0.0))  # door, always open
         xs = np.linspace(-0.583 - margin, CHASSIS_FRONT + margin, 12)
         ys = np.linspace(-CHASSIS_HALF_WIDTH - margin, CHASSIS_HALF_WIDTH + margin, 8)
         c, sn = np.cos(yaw), np.sin(yaw)
@@ -158,7 +164,7 @@ class AhaRobotUnloader:
         return False
 
     def _path_blocked(self, bx, by, yaw, ignore=()):
-        """drive_base comes in straight from (bx, CLEAR_Y) at the final yaw; veto base
+        """drive_base comes in straight from (bx, clear_y()) at the final yaw; veto base
         poses whose approach would sweep the chassis through a fixture (an open
         drawer gets shoved shut otherwise)."""
         e = self.env
@@ -168,7 +174,7 @@ class AhaRobotUnloader:
         for side in "rl":  # arms as they will be while driving
             a = e.ctrl.qadr[side][0]
             d2.qpos[a] = max(d2.qpos[a], TRAVEL_LIFT)
-        for y in np.linspace(CLEAR_Y, by, 8):
+        for y in np.linspace(clear_y(), by, 8):
             if self._footprint_blocked(bx, y, yaw):
                 return True
             G._set_base(m, d2, bx, y, yaw)
@@ -216,7 +222,7 @@ class AhaRobotUnloader:
         q = np.array(plan.qs[0], float)
         q[0] = max(q[0], TRAVEL_LIFT)
         e.ctrl.move_joints(s, q, 1.0)
-        G.drive_base(e.ctrl, *plan.base, clear_y=CLEAR_Y, speed=DRIVE_SPEED,
+        G.drive_base(e.ctrl, *plan.base, clear_y=clear_y(), speed=DRIVE_SPEED,
                      keep_out=lambda x, y, yaw: self._footprint_blocked(x, y, yaw, margin=0.02))
         e.ctrl.move_joints(s, plan.qs[0], 0.8)
 
@@ -303,7 +309,7 @@ class AhaRobotUnloader:
         self.log.append(("place_base", name, np.round(plan.base, 2).tolist()))
         if not G.holding(m, d, s, name):
             return Attempt(name, "carry", False, "dropped while raising the arm")
-        G.drive_base(e.ctrl, *plan.base, clear_y=CLEAR_Y, speed=DRIVE_SPEED,
+        G.drive_base(e.ctrl, *plan.base, clear_y=clear_y(), speed=DRIVE_SPEED,
                      keep_out=lambda x, y, yaw: self._footprint_blocked(x, y, yaw, margin=0.02))
         if not G.holding(m, d, s, name):
             return Attempt(name, "carry", False, "dropped while driving")
@@ -350,7 +356,7 @@ class AhaRobotUnloader:
             return Attempt(name, "plan_place", False, "no base pose sets it on the counter")
         if not G.holding(m, d, s, name):
             return Attempt(name, "carry", False, "dropped while stowing")
-        G.drive_base(e.ctrl, *plan.base, clear_y=CLEAR_Y, speed=DRIVE_SPEED,
+        G.drive_base(e.ctrl, *plan.base, clear_y=clear_y(), speed=DRIVE_SPEED,
                      keep_out=lambda x, y, yaw: self._footprint_blocked(x, y, yaw, margin=0.02))
         if not G.holding(m, d, s, name):
             return Attempt(name, "carry", False, "dropped while driving")
@@ -411,10 +417,11 @@ class AhaRobotUnloader:
         iR = np.stack([yaw_x, np.cross([0, 0, 1.0], yaw_x), [0, 0, 1.0]], axis=1)
         ptcp, Rdown = G.tcp_pose(m, d, s)
         pinch = bR.T @ (ptcp - d.xpos[m.body(name).id])  # in the basket frame
+        bx, by = scene.BASKET_X, scene.BASKET_Y
         plan = None
         for cx, cy in tip_spots:
-            ipos = np.array([cx, cy, scene.COUNTER_Z + 0.001]) - iR @ [0.15, -0.15, 0.0]
-            edge = ipos + iR @ [0.05, 0.0, 0.004]
+            ipos = np.array([cx, cy, scene.COUNTER_Z + 0.001]) - iR @ [(bx[0] + bx[-1]) / 2, (by[0] + by[-1]) / 2, 0.0]
+            edge = ipos + iR @ [bx[0], 0.0, 0.004]
             axis = iR[:, 1]
             for top, k, nx in [(t, k, nx) for t in range(len(tip_angles), 4, -1)
                                for k, nx in ((0.5, -0.25), (0.75, -0.25), (1.0, -0.25), (0.5, -0.35), (0.25, -0.25))]:
@@ -436,7 +443,7 @@ class AhaRobotUnloader:
         if plan is None:
             return Attempt(name, "plan_place", False, "no base pose tips the basket over on the counter")
         self.log.append(("tip", (cx, cy), k, tip_angles[top - 1]))
-        G.drive_base(e.ctrl, *plan.base, clear_y=CLEAR_Y, speed=DRIVE_SPEED,
+        G.drive_base(e.ctrl, *plan.base, clear_y=clear_y(), speed=DRIVE_SPEED,
                      keep_out=lambda x, y, yaw: self._footprint_blocked(x, y, yaw, margin=0.02))
         if not G.holding(m, d, s, name):
             return Attempt(name, "carry", False, "basket dropped while driving")
@@ -484,7 +491,7 @@ class AhaRobotUnloader:
         if plan is None:
             return Attempt(name, "plan_place", False, "no base pose pours over the counter")
         self.log.append(("pour", pxy, z, ax, sgn, angles[n - 1]))
-        G.drive_base(e.ctrl, *plan.base, clear_y=CLEAR_Y, speed=DRIVE_SPEED,
+        G.drive_base(e.ctrl, *plan.base, clear_y=clear_y(), speed=DRIVE_SPEED,
                      keep_out=lambda x, y, yaw: self._footprint_blocked(x, y, yaw, margin=0.02))
         if not G.holding(m, d, s, name):
             return Attempt(name, "carry", False, "basket dropped while driving")
@@ -507,7 +514,8 @@ class AhaRobotUnloader:
     def _in_basket(self, n):
         e = self.env
         p = e.to_frame("cutlery_basket", e.item_center(n))
-        return bool(0.04 < p[0] < 0.26 and -0.26 < p[1] < -0.04 and 0.0 < p[2] < 0.25)
+        bx, by = scene.BASKET_X, scene.BASKET_Y
+        return bool(bx[0] - 0.01 < p[0] < bx[-1] + 0.01 and by[0] - 0.01 < p[1] < by[-1] + 0.01 and 0.0 < p[2] < 0.25)
 
     def place_flat_in_drawer(self, name: str) -> Attempt:
         """Lay a piece held flat (picked off the counter) in its slot, head the slot's way."""
@@ -533,7 +541,7 @@ class AhaRobotUnloader:
         plan = self._plan([above, place], near=ipos[:2], ignore=[name] + others)
         if plan is None:
             return Attempt(name, "plan_place", False, "no base pose lays it in its slot")
-        G.drive_base(e.ctrl, *plan.base, clear_y=CLEAR_Y, speed=DRIVE_SPEED,
+        G.drive_base(e.ctrl, *plan.base, clear_y=clear_y(), speed=DRIVE_SPEED,
                      keep_out=lambda x, y, yaw: self._footprint_blocked(x, y, yaw, margin=0.02))
         if not G.holding(m, d, s, name):
             return Attempt(name, "carry", False, "dropped while driving")

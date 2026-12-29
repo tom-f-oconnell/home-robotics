@@ -5,6 +5,9 @@ scipy
 pillow
 # sim/dish_unloading (its env is a gymnasium environment)
 gymnasium
+# sim/clothes_storage (sock pairing)
+opencv-python-headless
+networkx
 # only for robot/aharobot/build_model.py
 trimesh
 fast-simplification

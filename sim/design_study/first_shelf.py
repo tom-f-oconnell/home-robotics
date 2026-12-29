@@ -22,6 +22,7 @@ import time
 import mujoco
 import numpy as np
 import shelf_trials as st
+from planning import ArmPlanner, Bumps  # shelf_trials puts robot/aharobot on the path
 
 al, g, scene = st.al, st.g, st.scene
 S, Y, Z = st.SIDE, st.Y, st.Z
@@ -30,6 +31,7 @@ ROBOTS = {"stock": ("stock", 0.0), "tall": ("stock", 0.35),
           "pitch_onepost": ("pitch_onepost", 0.0), "pitch": ("pitch", 0.0), "pitch_riser": ("pitch_riser", 0.0),
           "pitch_noyaw": ("pitch_noyaw", 0.0)}
 STRAIGHT = np.radians(20)  # the base can only drive a hand straight in when it faces the cupboard
+BACK_Y = -0.9  # the base stays at least this near the counter while planning
 RIM_IN = 0.01  # how far behind the shelf's front edge a pushed plate's front rim should end
 
 
@@ -58,7 +60,7 @@ def base_arm_ik(ctrl, d2, pos, R, rng, iters=150):
         mujoco.mj_kinematics(m, d2)
         off = pos[:2] - d2.site_xpos[m.site(f"{S}_tcp").id][:2]
         q[0] += off[0]
-        q[1] = np.clip(q[1] + off[1], -0.9, front_y(yaw))
+        q[1] = np.clip(q[1] + off[1], BACK_Y, front_y(yaw))
     site = m.site(f"{S}_tcp").id
     jp, jr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
     for _ in range(iters):
@@ -75,7 +77,7 @@ def base_arm_ik(ctrl, d2, pos, R, rng, iters=150):
         dq = J.T @ np.linalg.solve(J @ J.T + 1e-3 * np.eye(6), e)
         q = q + np.clip(dq, -0.2, 0.2)
         q[3:] = np.clip(q[3:], lo, hi)
-        q[1] = np.clip(q[1], -0.9, front_y(q[2]))
+        q[1] = np.clip(q[1], BACK_Y, front_y(q[2]))
     d2.qpos[adr] = q
     mujoco.mj_kinematics(m, d2)
     Rc = d2.site_xmat[site].reshape(3, 3)
@@ -102,11 +104,33 @@ def follow(c2, d2, q0, pose, step=0.03):
     return path
 
 
-def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=False, cost=None, far=None):
+def way_there(ctrl, base, q, item):
+    """Whether the planner finds a clear way from the arm's pose now to q, with the base backed
+    off to where raise_to is called (y = -1.1) and a held item moved along with it."""
+    m = ctrl.m
+    d2 = mujoco.MjData(m)
+    d2.qpos[:] = ctrl.d.qpos
+    adr = [m.joint(j).qposadr[0] for j in ("base_x", "base_y", "base_yaw")]
+    old, new = d2.qpos[adr].copy(), np.array([base[0], -1.1, base[2]])
+    d2.qpos[adr] = new
+    if item is not None:
+        a = m.jnt_qposadr[m.body_jntadr[item]]
+        turn = g.rot_about(Z, new[2] - old[2])
+        d2.qpos[a:a + 3] = turn @ (d2.qpos[a:a + 3] - [*old[:2], 0]) + [*new[:2], 0]
+        quat = np.zeros(4)
+        mujoco.mju_mat2Quat(quat, (turn @ ctrl.d.xmat[item].reshape(3, 3)).ravel())
+        d2.qpos[a + 3:a + 7] = quat
+    mujoco.mj_forward(m, d2)
+    return ArmPlanner(al.Controller(m, d2), timeout=0.3).plan(S, q, held=item) is not None
+
+
+def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=False, cost=None, far=None,
+         base_does=()):
     """Base pose and arm targets for all poses of one of the `options` (lists of TCP poses,
     tried in turn). Solves base + arm at poses[first], then
     follows the other poses with the arm alone from there. Returns (base, qs, option index) or None;
-    `cost` adds to an option's arm travel (rad) when picking the best one found."""
+    `cost` adds to an option's arm travel (rad) when picking the best one found. Poses listed in
+    `base_does` may stay None when the base faces the cupboard: backing away does the same."""
     m, d = ctrl.m, ctrl.d
     d2 = mujoco.MjData(m)
     c2 = al.Controller(m, d2)
@@ -147,6 +171,8 @@ def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=Fa
                 path = [q[3:]]
             else:
                 path = follow(c2, d2, prev, poses[i])
+                if path is None and i in base_does and abs(base[2] - np.pi / 2) <= STRAIGHT:
+                    continue
                 if path is None:
                     ok = False
                     bump(f"no way to pose {i}")
@@ -162,13 +188,19 @@ def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=Fa
                 break
             qs[i] = prev = qi.copy()
         if ok:
-            travel = sum(np.abs(qs[i + 1] - qs[i]).sum() for i in range(len(qs) - 1))
+            if qs[0] is None:
+                qs[0] = qs[1]  # the base brings the hand all the way in
+            seq = [q for q in qs if q is not None]
+            travel = sum(np.abs(b - a).sum() for a, b in zip(seq[:-1], seq[1:]))
             if held:  # don't swing or roll a dish around more than needed on the way there
                 dq = np.abs(qs[0][1:] - d.qpos[ctrl.qadr[S]][1:])
                 if dq[-1] > 2.0:
                     bump("dish turned over on the way")
                     continue
                 travel += 2 * dq.sum()
+            if ctrl.planner and not way_there(ctrl, base, qs[0], m.body(ignore[0]).id if held else None):
+                bump("no clear way there")
+                continue
             found.append((travel + (cost[opt] if cost else 0.0), base, qs, opt))
             if len(found) >= keep:
                 break
@@ -191,8 +223,8 @@ def go(ctrl, q, seconds):
 
 
 def raise_to(ctrl, q, seconds):
-    """Joint move, then wait for the lift: it climbs only about 0.2 m/s, and driving in early
-    puts the dish under the shelf instead of on it."""
+    """Big move through free space, planned if there is a planner; then wait for the lift: it
+    climbs only about 0.2 m/s, and driving in early puts the dish under the shelf."""
     lift = ctrl.qadr[S][0]
 
     def wait():
@@ -201,6 +233,8 @@ def raise_to(ctrl, q, seconds):
                 return
             ctrl.run(0.25)
 
+    if ctrl.planner and ctrl.planner.move(S, q):
+        return wait()
     if q[0] > ctrl.d.qpos[lift] + 0.05:  # lift first, arm still: a folding arm can catch under the head's mount
         q1 = ctrl.d.qpos[ctrl.qadr[S]].copy()
         q1[0] = q[0]
@@ -225,10 +259,15 @@ def pick(ctrl, env, it, t, tr):
     if t in st.PINCH_FRAC:
         dz = (st.PINCH_FRAC[t] - 0.55) * scene.ITEM_TYPES[t].dims[2] * Z
         pre, grasp = (pre[0] + dz, pre[1]), (grasp[0] + dz, grasp[1])
-    high = (pre[0] + 0.12 * Z, pre[1])
     stats = {}
     tr.stage = "plan pick"
-    pl = plan(ctrl, [[high, pre, grasp, (grasp[0] + 0.15 * Z, grasp[1])]], 2, [it.name], stats)
+    pl = None
+    c = d.xpos[m.body(it.name).id]
+    for turns in ((0.0,), (0.4, -0.4, 0.8, -0.8)) if t == "bowl" else ((0.0,),):
+        if pl is None:  # a bowl can be held anywhere along its rim, if the front is out of reach
+            grips = [[(c + g.rot_about(Z, a) @ (p - c), g.rot_about(Z, a) @ R) for p, R in (pre, grasp)] for a in turns]
+            pl = plan(ctrl, [[(p[0] + 0.12 * Z, p[1]), p, q, (q[0] + 0.15 * Z, q[1])] for p, q in grips], 2,
+                      [it.name], stats, tries=1200)
     if pl is None:
         tr.notes.append(f"no base pose reaches the grasp {stats}")
         return False
@@ -280,7 +319,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
     spins = (0.0, 0.35, -0.35) if push else (0.0, 0.25, -0.25, 0.5, -0.5)
     tr.stage = "plan place"
     aim = d.site_xmat[m.site(f"{S}_tcp").id].reshape(3, 3)[:, 2]
-    turn = 0.0 if push else np.arctan2(aim[0], aim[1])  # cups: hand pointing straight into the cupboard
+    turn = 0.0 if plate else np.arctan2(aim[0], aim[1])  # hand pointing straight into the cupboard
     options, cost, where, far, stats = [], [], [], [], {}
     rad = spec.dims[0] if plate else spec.dims[1]
     for xy in spots:
@@ -302,7 +341,8 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
             options.append(poses)
             where.append(100 * (xy[1] - edge))
             cost.append(0.0 if push else 0.15 * (spots[0][1] - xy[1]) * 100)  # cups: deeper is better
-    pl = plan(ctrl, options, 2, [it.name], stats, held=True, cost=cost, far=far, tries=2500)
+    pl = plan(ctrl, options, 2, [it.name], stats, held=True, cost=cost, far=far, tries=2500,
+              base_does=(0,) if t == "bowl" else (0, 3))
     if pl is None:
         top = sorted(stats.items(), key=lambda kv: -kv[1])[:5]
         tr.notes.append(f"no base pose: {dict(top)}; TCP {tcp_off.round(3).tolist()} from item centre")
@@ -325,7 +365,8 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
     go(ctrl, qs[2], 1.0)
     g.set_gripper(ctrl, S, 0.05, seconds=0.8)
     for q in qs[3:]:
-        go(ctrl, q, 1.2)
+        if q is not None:
+            go(ctrl, q, 1.2)
     if not push and abs(base[2] - np.pi / 2) > STRAIGHT:
         go(ctrl, qs[0], 1.5)  # arm out of the cupboard before the base moves
     g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.1, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
@@ -363,7 +404,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
 
 def run(seed, t, robot, shelf="shelf_0_0", cab_z0=None, counter_z=None, on_step=None, jitter=0.0,
         lift_extra=None, spacing=None, riser=None,
-        riser_arms=None):
+        riser_arms=None, planner=False):
     al.VARIANT, al.LIFT_EXTRA = ROBOTS[robot]
     if lift_extra is not None:
         al.LIFT_EXTRA = lift_extra
@@ -380,12 +421,23 @@ def run(seed, t, robot, shelf="shelf_0_0", cab_z0=None, counter_z=None, on_step=
         if scene.ITEM_TYPES[t].kind != "plate":
             env.data.qpos[a + 1] += rng.uniform(0, jitter / 2)
         mujoco.mj_forward(env.model, env.data)
-    ctrl = al.Controller(env.model, env.data, on_step=on_step)
+    bumps = Bumps(env.model, S, ignore=[it.name], fingers=False)
+
+    def step(m, d):
+        bumps(m, d)
+        if on_step:
+            on_step(m, d)
+
+    ctrl = al.Controller(env.model, env.data, on_step=step)
+    if planner:
+        ctrl.planner = ArmPlanner(ctrl)
     tr = al.Trial(it.name, t)
     ctrl.run(1.0)
     tr.grasped = pick(ctrl, env, it, t, tr)
     if tr.grasped:
         put_on_shelf(ctrl, env, it, t, tr, shelf)
+    tr.bumps, tr.sim_s = bumps.pairs, float(env.data.time)
+    tr.plans = [(p["how"], p["why"], p["seconds"]) for p in ctrl.planner.log] if planner else []
     return tr
 
 
@@ -406,6 +458,7 @@ def main():
     ap.add_argument("--counter-z", type=float, default=None, help="counter top height (m), default 0.90")
     ap.add_argument("--jitter", type=float, default=0.0,
                     help="move the dish's start by up to this many metres along the counter (differs per seed)")
+    ap.add_argument("--planner", action="store_true", help="plan the big arm moves (robot/aharobot/planning.py)")
     ap.add_argument("--gif", default=None, help="folder for GIFs")
     args = ap.parse_args()
     S = st.SIDE = args.arm or ("l" if args.robot.endswith("onepost") else "r")
@@ -425,10 +478,11 @@ def main():
             t0 = time.time()
             tr = run(seed, t, args.robot, args.shelf, args.cab_z0, args.counter_z, on_step if args.gif else None,
                      args.jitter, args.lift_extra, args.spacing, args.riser,
-                     args.riser_arms)
+                     args.riser_arms, args.planner)
             n, k = n + 1, k + bool(tr.success)
             print(json.dumps(dict(robot=args.robot, seed=seed, type=t, success=bool(tr.success), stage=tr.stage,
-                                  notes=tr.notes, wall_s=round(time.time() - t0, 1))), flush=True)
+                                  notes=tr.notes, arm_bumps=tr.bumps, sim_s=round(tr.sim_s, 1), plans=tr.plans,
+                                  wall_s=round(time.time() - t0, 1))), flush=True)
             if frames:
                 import imageio
 

@@ -55,9 +55,11 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 | `sim/dishwasher_loading/` | Dishwasher loading with AhaRobot in RoboCasa (MuJoCo, CPU is fine) |
 | `sim/dish_unloading/` | Dishwasher unloading into learned cupboard/drawer spots |
 | `sim/grasp_model/` | NVIDIA's GraspGen-X grasps on our dishes, compared with the hand-written ones (CPU is fine) |
+| `sim/clothes_storage/` | Pairing socks from a picture, learning what is kept in which drawer, and putting folded clothes there (MuJoCo, CPU is fine) |
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
 | `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor, for both robots (MuJoCo, CPU is fine) |
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
+| `homebot/practice/` | Grasp practice for the robot with laundry and dishes: self-resetting sessions, recording, learning from the recordings, 3D scans of dishes |
 | `tests/` | Fast tests for `homebot/` and the robot models (`python -m pytest tests -q`) |
 | `docs/` | Setup notes and design decisions ([how the robot learns a new task](docs/task-learning.md)) |
 
@@ -83,7 +85,7 @@ Prices and parts are in the next section.
 | Height | 1.88 m | 1.53 m, arms can go higher |
 | Deepest the empty hand gets past the front of a 1.55 m shelf (simulated) | 27 cm | 30 cm |
 | Same for a 1.83 m shelf | can't reach it: the hand stops at 1.73 m | 17 cm |
-| Same with each arm on a 30 cm post (`tall_riser`, `pitch_riser`), 1.55 m / 1.83 m | 29 / 29 cm | 33 / 32 cm |
+| Same with one arm on a 45 cm post (`tall_onepost`, `pitch_onepost`), 1.55 m / 1.83 m | 29 / 29 cm | 33 / 33 cm |
 
 For reference, **stock AhaRobot weighs 51 kg (112 lb)**, by its paper, with its battery, computer
 and power station. The two estimates start from that, and could be off by about 3 kg (7 lb):
@@ -104,10 +106,16 @@ could get it (blue) without touching anything, by driving straight in.
 
 The new arms bend up from a low shoulder, so they get onto the second shelf with a column 35 cm
 shorter. The stock arms stay level and can only work below the top of their lift. On a shelf
-both can reach, the depth is nearly the same. A post of 30 cm between each lift and its arm
-gets both robots onto the second shelf, but also raises the lowest the hands can go by 30 cm:
+both can reach, the depth is nearly the same. A 45 cm post between one lift and its arm
+gets both robots onto the second shelf:
 
-![The same, with each arm on a 30 cm post](docs/img/robot_deepest_posts.png)
+![The same, with one arm on a 45 cm post](docs/img/robot_deepest_posts.png)
+
+The arm on the post can't go as low any more, so the other arm stays without one, for the
+dishwasher. Here one hand is on the 1.83 m shelf and the other in a pulled-out lower rack
+(blue-grey: the open door and the rack):
+
+![One hand on the high shelf, the other in the dishwasher rack](docs/img/robot_both_hands.png)
 
 These are limits for an empty hand, tilted up to 30 degrees. With a dish in the hand it is
 less: see the dish trials in the next section.
