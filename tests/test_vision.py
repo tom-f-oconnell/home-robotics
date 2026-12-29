@@ -73,3 +73,20 @@ def test_finds_pose_and_type_from_outlines(view):
             assert o.R[:, 0] @ b.xmat.reshape(3, 3)[:, 0] > 0.99, t
         else:
             assert o.resting in ("up", "flat"), t
+
+
+def test_sees_the_handle_when_the_outline_stops_at_the_wall(view):
+    m, d = view
+    cam = Camera(m)
+    fr, mask = cam.see(d), outlines(m, d, cam)["mug"].copy()
+    cam.close()
+    b = d.body("mug_0")
+    v, u = np.nonzero(mask)
+    box = np.array([u.min(), v.min(), u.max(), v.max()], float)
+    rt, h = ITEM_TYPES["mug"].dims[1:3]
+    side = b.xpos + rt * b.xmat.reshape(3, 3)[:, 0] + [0, 0, h / 2]  # the handle starts here
+    mask[:, int(fr.project([side])[0, 0]):] = False
+    det = Detection("mug", 0.5, box, [mask], {w: 0.1 for w in PROMPTS} | {"mug": 0.5})
+    o = Locator(ITEM_TYPES, scene.COUNTER_Z).locate(fr, det, types=["mug"])
+    assert o.resting == "up"
+    assert o.R[:, 0] @ b.xmat.reshape(3, 3)[:, 0] > 0.98

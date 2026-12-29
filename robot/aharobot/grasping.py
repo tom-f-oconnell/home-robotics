@@ -127,11 +127,14 @@ def _set_base(m, d, x, y, yaw):
 
 def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0.54),
               n_dirs=24, yaw_offsets=(0.0, 0.35, -0.35, 0.7, -0.7), keep_out=None, tol=0.006,
-              touch_ok=None, stats: dict | None = None, self_collide=False, aligned_first=False):
+              touch_ok=None, stats: dict | None = None, self_collide=False, aligned_first=False,
+              first_ignore=None):
     """Find a base pose from which `side` can reach every (pos, R) in `tcp_poses` without
     the robot overlapping anything (bodies named in `ignore`, e.g. the item, excepted).
     Pass a dict as `stats` to count why candidates were rejected (IK error or collision).
     self_collide=True also rejects arm poses where the robot's own links overlap.
+    `first_ignore` replaces `ignore` at the first pose, e.g. () where the hand is still
+    clear of the item, so that no other part of the arm may overlap the item either.
 
     Candidates sit on rings around `near` (x, y), facing it with a few yaw offsets.
     `keep_out(x, y, yaw) -> bool` can veto base poses (e.g. over an open door).
@@ -194,7 +197,8 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
                     d2.qpos[ctrl.qadr[side]] = q
                     mujoco.mj_forward(m, d2)
                     last = i == len(tcp_poses) - 1
-                    hits = robot_collisions(m, d2, ignore, touch_ok=touch_ok if last else (),
+                    skip = ignore if i or first_ignore is None else first_ignore
+                    hits = robot_collisions(m, d2, skip, touch_ok=touch_ok if last else (),
                                             self_collide=self_collide)
                     if hits:
                         ok = False
