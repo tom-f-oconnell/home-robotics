@@ -1,0 +1,118 @@
+"""Eyes for aharobot_loading: item poses from the robot's head camera instead of the
+simulator (set aharobot_loading.EYES = Eyes(...), or --vision in aharobot_trials.py).
+
+What still comes from the simulator: where the kitchen is (counter, racks: a map the robot
+would have made beforehand), where the robot is in it, whether the fingers touch the item,
+and the final score.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+
+REPO = Path(__file__).resolve().parents[3]
+for p in (REPO / "robot", REPO / "robot" / "aharobot", REPO / "sim" / "dish_unloading"):
+    sys.path.insert(0, str(p))
+import grasping as g  # noqa: E402
+import variants  # noqa: E402
+from dish_unloading import scene  # noqa: E402
+from dish_unloading.items import ITEM_TYPES  # noqa: E402
+from vision import detector  # noqa: E402
+from vision.camera import Camera, Mounting  # noqa: E402
+from vision.locate import Locator  # noqa: E402
+
+VIEW = (-0.62, -0.55, np.pi / 2)  # where the robot stands to look at the counter
+VIEW_LIFT = 0.6  # arms below the counter top, out of the picture
+X_SPAN, Y_SPAN = (-1.0, -0.33), (-0.10, 0.55)  # part of the counter searched
+COUNTER_X, COUNTER_Y = (-1.0, -0.2), (0.03, 0.6)  # empty counter in view
+
+
+class NotSeen(RuntimeError):
+    pass
+
+
+class Eyes:
+    def __init__(self, seed=0, mounting: Mounting | None = None, drive_error=0.003, perfect=False, keep=False):
+        """drive_error: m (1 sigma) the robot is off after driving from where it looked to
+        where it picks. perfect: no camera faults and no errors, to separate causes."""
+        self.args = dict(mounting=mounting, seed=seed, perfect=perfect)
+        self.rng = np.random.default_rng(900 + seed)
+        self.drive_error = 0.0 if perfect else drive_error
+        self.camera = None
+        self.log: list[dict] = []  # one entry per look: what was found, and the true error
+        self.keep, self.pictures = keep, []
+
+    def look(self, ctrl, env, item, moment):
+        from . import aharobot_loading as al
+
+        m, d = env.model, env.data
+        if self.camera is None:
+            self.camera = Camera(m, "head_cam", **self.args)
+            self.locator = Locator(ITEM_TYPES, scene.COUNTER_Z)
+        self._stand(ctrl, al, VIEW_LIFT, VIEW)
+        fr = self.camera.see(d)
+        self._stand(ctrl, al, 1.0, al.START_BASE)
+        self.locator.measure_surface(fr, COUNTER_X, COUNTER_Y)
+        z = scene.COUNTER_Z
+        c = fr.project([[x, y, zz] for x in X_SPAN for y in Y_SPAN for zz in (z, z + 0.13)])
+        t = env._item_type[item]
+        # A low bar for the detector: what it names is checked against the outline of a real dish
+        dets = detector.detect(fr.rgb, np.r_[c.min(0), c.max(0)], threshold=0.03)
+        dets += self.locator.standing_out(fr, X_SPAN, Y_SPAN)
+        entry = dict(moment=moment, item=t, detections=len(dets))
+        self.log.append(entry)
+        if self.keep:
+            self.pictures.append((fr, dets))
+        found = self.locator.locate_all(fr, dets)
+        if not found:
+            raise NotSeen(f"the camera didn't find the {t} ({moment})")
+        # Which find is it? The one named so, else the best one, looked at again as a `t`:
+        # the robot was told what it is loading.
+        entry["seen_as"] = found[0].type
+        rest = {"tipped": ("side",)}.get(moment)
+        yaw0 = np.pi if moment == "tipped" else None  # it was pushed toward -x
+        tries = [(self.locator.locate(fr, x, types=[t], resting=rest, yaw0=yaw0), x) for x in dets]
+        best = max((q for q in tries if q[0] is not None), default=(None, None),
+                   key=lambda q: q[0].score + 0.03 * np.log(q[1].score))[0]
+        if best is None or best.fit < 0.5:
+            raise NotSeen(f"nothing on the counter has the outline of a {t} ({moment})")
+        b = m.body(item).id
+        true_R = d.xmat[b].reshape(3, 3)
+        ax = 0 if ITEM_TYPES[t].kind == "cutlery" else 2
+        entry |= dict(fit=round(best.fit, 3), resting=best.resting,
+                      error_mm=[round(1000 * float(e), 1) for e in best.pos - d.xpos[b]],
+                      axis_deg=round(float(np.degrees(np.arccos(np.clip(best.R[:, ax] @ true_R[:, ax], -1, 1)))), 1))
+        self.pos = best.pos + np.r_[self.drive_error * self.rng.standard_normal(2), 0]
+        self.R = best.R
+        return self.pos.copy(), self.R.copy()
+
+    def _stand(self, ctrl, al, lift, base):
+        """Back away from the counter, put both arms in the ready pose at `lift`, drive to `base`."""
+        d, m = ctrl.d, ctrl.m
+        x, yaw = (d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_yaw"))
+        y = d.qpos[m.joint("base_y").qposadr[0]]
+        if y > al.START_BASE[1] + 0.05:
+            g.drive_base(ctrl, x, al.START_BASE[1], yaw, clear_y=None)
+        home = variants.home(al.VARIANT, lift)
+        for s in "rl":
+            ctrl.move_joints(s, [home.get(f"joint_{s}{k}", 0.0) for k in range(1, 7)], 1.5)
+        g.drive_base(ctrl, *base, clear_y=-1.0, keep_out=al.chassis_blocked)
+
+    def closing(self, m, d, side, planned):
+        """Call just before the fingers close. The item is still where it was seen, and the
+        joint sensors say where the hand is; along the closing direction the fingers will
+        centre it, so there the plan holds."""
+        p, R = g.tcp_pose(m, d, side)
+        rp = R.T @ (self.pos - p)
+        rp[1] = (planned[1].T @ (self.pos - planned[0]))[1]
+        self.rel = rp, R.T @ self.R
+
+    def held(self, m, d, side, item):
+        true = g.grasp_transform(m, d, side, item)
+        self.log.append(dict(moment="held", error_mm=[round(1000 * float(e), 1) for e in self.rel[0] - true[0]],
+                             turn_deg=round(float(np.degrees(np.arccos(np.clip(
+                                 (np.trace(self.rel[1].T @ true[1]) - 1) / 2, -1, 1)))), 1)))
+        return self.rel

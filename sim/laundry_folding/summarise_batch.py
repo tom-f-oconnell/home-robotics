@@ -104,14 +104,14 @@ def main(folders):
         for path in sorted(folder.rglob("*_trace.json")):
             t = json.loads(path.read_text())
             group = path.parent.name if path.parent != folder else "."
-            runs.append((order(GARMENTS, t["garment"]), t["seed"], order(GROUPS, group), group, t))
-        runs.sort(key=lambda x: x[:4])
+            runs.append((order(GARMENTS, t["garment"]), t["asset"], t["seed"], order(GROUPS, group), group, t))
+        runs.sort(key=lambda x: x[:5])
         if not runs:
             print("no trace files here")
             continue
         print("\npassed / runs (LeHome's rule alone, and neat):")
         tally = {}
-        for _, _, _, group, t in runs:
+        for *_, group, t in runs:
             r = t["result"]
             a = tally.setdefault((group, t["garment"]), [0, 0, 0, 0])
             a[0] += 1
@@ -122,10 +122,10 @@ def main(folders):
                                                                                          order(GARMENTS, x[0][1]))):
             print(f"  {group:13s} {garment:11s} {ok}/{n}  (rule alone {rule}/{n}, passed and neat {neat}/{n})")
         last = None
-        for _, seed, _, group, t in runs:
-            if (t["garment"], seed) != last:
-                last = (t["garment"], seed)
-                print(f"\n--- {t['garment']} seed {seed} ({t['vertices']} vertices)")
+        for _, asset, seed, _, group, t in runs:
+            if (t["garment"], asset, seed) != last:
+                last = (t["garment"], asset, seed)
+                print(f"\n--- {t['garment']} {asset} seed {seed} ({t['vertices']} vertices)")
             print(run_line(group, t))
             print("\n".join(fold_lines(t)))
         for name in ("earlier_recordings.txt", "recordings_check.txt"):

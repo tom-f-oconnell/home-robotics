@@ -18,7 +18,8 @@ import variants  # noqa: E402
 FEET = np.array([[0, 0.217], [0, -0.217], [-0.51, -0.20], [-0.51, 0.20]])
 G = 9.81
 CASES = [("stock", {}), ("tall_stock_gripper", {}), ("tall_stock_gripper", dict(lift_extra=0.65)),
-         ("tall_riser", {}), ("tall_riser", dict(riser=0.45)), ("pitch", {}), ("pitch_riser", {}), ("pitch_riser", dict(riser=0.45))]
+         ("tall_riser", {}), ("tall_riser", dict(riser=0.45)), ("pitch", {}), ("pitch_riser", {}), ("pitch_riser", dict(riser=0.45)),
+         ("tall_onepost", {}), ("pitch_onepost", {})]
 
 
 def margins(c, side="xy"):

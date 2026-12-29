@@ -3,11 +3,13 @@
 | File | What |
 | --- | --- |
 | `pitch_arm.py`, `params.toml` | Concept CAD ([build123d](https://github.com/gumyr/build123d), [cad-build](https://github.com/tom-f-oconnell/cad-build)) of the swinging arms of modification 2. Writes `robot/aharobot/meshes/pitch/`, which the simulation shows |
+| `reach.py`, `reach.json` | Searches for the deepest each robot's hand gets onto two high shelves. Robots, lift length and shelf heights are options |
 | `render.py` | The README's robot pictures ([cad-render](https://github.com/tom-f-oconnell/cad-render)), from the simulated models. No GPU or display needed |
 
 ```bash
 pip install -r robot/cad/requirements.txt
 python -m robot.cad.pitch_arm && python robot/aharobot/build_pitch_arm.py   # after a change to the arm
+python -m robot.cad.reach                                                   # after a change to a robot or the shelves, 2.5 min
 python -m robot.cad.render                                                  # docs/img/robot_*, about 30 s
 ```
 
