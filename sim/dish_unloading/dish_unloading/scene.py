@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import real_dishwasher
+from . import real_dishwasher, working_dishwasher
 from .items import CUPBOARD_TYPES, CUTLERY, ITEM_TYPES, asset_xml, item_xml
 
 # ---- layout constants -------------------------------------------------------
@@ -50,6 +50,10 @@ UPPER_SPOTS = {"bowl": (-0.17, (-0.18, 0.0, 0.18)), "mug": (0.0, (-0.20, -0.08, 
 CHEF_KNIFE_SPOT = ((0.19, 0.05), (0, 1, 0))  # x, y and the way the blade points
 
 DISHWASHER = "simple"
+# True: the door, the detergent lid and a start button move (working_dishwasher.py), and there
+# is a bucket of pods on the counter. False: the door is a fixed open slab, as before.
+WORKING = False
+BUCKET = True  # with WORKING: the bucket of pods
 _SIMPLE = {k: v for k, v in globals().items() if k in (
     "DW_DOOR_TOP", "RACK_IN_Y", "RACK_OUT_Q", "LOWER_RACK_Z", "UPPER_RACK_Z", "DOOR_FRONT_Y", "RACK_WALL", "RACK_FLOOR",
     "PLATE_ROWS", "PLATE_PITCH", "BASKET_X", "BASKET_Y", "UPPER_SPOTS", "CHEF_KNIFE_SPOT")}
@@ -427,7 +431,7 @@ def _rack_xml(name: str, z: float, q0: float, lower: bool, basket: bool = True) 
     g = [
         f'<body name="{name}" pos="0 {RACK_IN_Y} {z}">',
         f'<joint name="{name}_slide" type="slide" axis="0 1 0" range="{RACK_OUT_Q - 0.02} 0" '
-        f'damping="40" armature="0.5" frictionloss="25" ref="0"/>',
+        f'damping="40" armature="0.5" frictionloss="{working_dishwasher.RACK_FRICTION if WORKING else 25}" ref="0"/>',
     ]
     if DISHWASHER == "real":
         g += [real_dishwasher.rack_xml(name, wire)] + (basket_geoms() if lower and basket else [])
@@ -470,7 +474,7 @@ def _dishwasher_geoms(removable_basket: bool = False) -> str:
     racks = (_rack_xml("lower_rack", LOWER_RACK_Z, RACK_OUT_Q, True, basket=not removable_basket)
              + _rack_xml("upper_rack", UPPER_RACK_Z, 0.0, False))
     if DISHWASHER == "real":
-        return real_dishwasher.shell_xml(_box) + racks
+        return real_dishwasher.shell_xml(_box, door=not WORKING) + (working_dishwasher.door_xml() if WORKING else "") + racks
     steel = "0.75 0.76 0.78 1"
     x0, x1 = DW_X
     g = [
@@ -479,6 +483,7 @@ def _dishwasher_geoms(removable_basket: bool = False) -> str:
         _box("dw_back", [x0, 0.60, 0.02], [x1, 0.62, 0.86], rgba=steel),
         _box("dw_floor", [x0, 0.0, 0.02], [x1, 0.60, 0.08], rgba=steel),
         _box("dw_top", [x0, 0.0, 0.84], [x1, 0.60, 0.86], rgba=steel),
+        working_dishwasher.door_xml() if WORKING else
         _box("dw_door", [x0, -0.62, 0.06], [x1, 0.0, DW_DOOR_TOP], rgba="0.2 0.2 0.22 1"),
         racks,
     ]
@@ -685,7 +690,7 @@ def build_mjcf(layout: Layout, robot_xml: str = "", gripper: bool = True,
   <asset>
     <texture name="floor" type="2d" builtin="checker" rgb1="0.6 0.58 0.55" rgb2="0.5 0.48 0.45" width="256" height="256"/>
     <material name="floor" texture="floor" texrepeat="8 8"/>
-    {asset_xml()}{real_dishwasher.assets_xml() if DISHWASHER == "real" else ""}
+    {asset_xml()}{real_dishwasher.assets_xml(WORKING) if DISHWASHER == "real" else ""}
   </asset>
   <worldbody>
     <light pos="0.4 -1.5 2.6" dir="0 0.6 -0.8" diffuse="0.7 0.7 0.7" castshadow="true"/>
@@ -699,6 +704,7 @@ def build_mjcf(layout: Layout, robot_xml: str = "", gripper: bool = True,
     {_cameras_xml()}
     {_gripper_xml([0.0, -0.7, 1.2]) if gripper else ""}
     {"".join(items)}
+    {working_dishwasher.bucket_xml(seed=layout.seed) if WORKING and BUCKET else ""}
     {robot_xml}
   </worldbody>
   <equality>{welds}</equality>
