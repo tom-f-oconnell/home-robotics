@@ -50,3 +50,6 @@ Faked (the same list is printed into every run report):
   AhaRobot's real base is differential drive, so real routes need turn, drive, turn.
 - Routes are checked against the room's exact shapes (the robot's collision shapes and
   whatever it carries must stay 2 cm from everything). A real robot would need a map.
+- The base does not hold its place while it is not driving. It is held by a speed
+  controller only, so a steady push moves it, about 1 mm/s for every 3 N. A real base
+  with braked or position-held wheels would not give way like that.

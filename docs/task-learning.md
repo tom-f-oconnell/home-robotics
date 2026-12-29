@@ -13,7 +13,7 @@ and the test scene [`sim/print_bed/`](../sim/print_bed/README.md).
 | RAG? | Not yet. The skill library and tool list are small enough to list and filter. It becomes useful once there are manuals and hundreds of past run reports to search. Where things are belongs in a plain database, not in embeddings. |
 | Units shared across tasks? | Skills: one function each, with a start condition, success checks and a recovery note. 15 are tested; they take tool-list ids, not scene internals, so "pick a tool", "wipe an area" or "put it back" carry over. The model proposes how to split a task; the checks decide whether a unit is kept. |
 | What tools are in the house? | `homebot/data/house_tools.yaml`: where each thing is, what it does, where to hold it, and its limits. Skills look things up there by id, and so does the model. |
-| Can the LLM help evaluate? | Yes. Every run saves per-step checks, key frames from four cameras, two videos, joint and hand traces, a record of what touched what and how hard, and the failure reason. The model reads these through MCP, writes a judgement in a fixed format, and can start more trials. Its opinion is stored apart from the measured checks, and the two are compared. Judging two runs that had passed every check found three real problems, all since fixed and now measured (see Results). |
+| Can the LLM help evaluate? | Yes. Every run saves per-step checks, key frames from four cameras, two videos, joint and hand traces, how hard each arm motor is working, a record of what touched what and how hard, and the failure reason. The model reads these through MCP, writes a judgement in a fixed format, and can start more trials. Its opinion is stored apart from the measured checks, and the two are compared. Judging runs that had passed every check found five real problems. Three are fixed and four are now measured checks. The fifth, a pad in the robot's hand striking the printer's frame, is neither yet (see Results). |
 
 ## The loop
 
@@ -91,8 +91,9 @@ added after the runs described under Results:
   AhaRobot the wrist sits 7 cm to one side of the fingers, so the roll decides whether
   the forearm has room or has to fold back over the hand.
 
-The gripper closes at 5 cm/s per finger and is not commanded shut in one step (see
-"A fault that was not the arms" under Results).
+The gripper closes at 5 cm/s per finger and is not commanded shut in one step, and both
+grasp skills measure where the hand is a second time, after the fingers have closed
+(see "A fault that was not the arms" under Results).
 
 `flex_held` is kept as a failed candidate: rolling the wrists bends the sheet only 2
 degrees, because the pinched tabs turn in the fingers. Its recovery note points to
@@ -137,20 +138,26 @@ Every check says where its value comes from:
 A run directory holds `report.md` / `report.json` (the measured result), `events.jsonl`,
 `frames/` (first and last frame of every step from four cameras), `video.mp4` (the room)
 and `video_printer_cam.mp4` (a close view of the bed), `traces.npz` and `traces.png` (per
-hand: measured, commanded and goal positions, gripper opening, contact; base pose;
-tracked objects), and `judgements/<judge>.json`. Each step in the report also lists what
-first touched what during it, with the time and the largest force between the two.
+hand: measured, commanded and goal positions, gripper opening, contact; each arm motor's
+effort as a share of its limit; base pose; tracked objects), and
+`judgements/<judge>.json`. Each step in the report also lists what first touched what
+during it, with the time and the largest force between the two, and which arm motors
+spent time at 90% of their limit or more. A motor at its limit is the usual reason a hand
+stops short of where it was told to go, and the real servos report their load.
 
-Two things are watched over the whole run, not per step: whether any part of the robot
-pressed on another part of it (every physics step, with the peak force), and how far the
-robot is from a machine's `keep_clear` box when that machine is started.
+Three things are watched over the whole run, not per step. Two are looked at on every
+physics step, with the largest force and the time in contact: whether any part of the
+robot pressed on another part of it, and whether the robot pressed on anything that is
+not its work. Its work is the things it handles (the sheet, the pad), and only its
+fingers may press on those. The third is how far the robot is from a machine's
+`keep_clear` box when that machine is started.
 
 A judgement has a fixed format: verdict, confidence, per-step assessment with the
 evidence it rests on, disagreements with measured checks, likely causes, next trials
 (as argument overrides and seeds) and missing diagnostics. `submit_judgement` compares it
 with the checks and reports where they differ, in both directions.
 
-Two examples of why step checks alone are not enough, both from this work:
+Five examples of why step checks alone are not enough, all from this work:
 
 - In the first fixed-room runs a tall print tumbled off the tilted sheet, flew past the
   bin and landed on the floor. All 17 step checks passed. Only the final check "print is
@@ -160,6 +167,12 @@ Two examples of why step checks alone are not enough, both from this work:
 - Six recorded runs passed every step check and every final check while the robot hit
   itself and started the print with its hands over the bed. Nothing measured either.
   A judge reading the pictures and traces found both (see Results).
+- A later run passed every check while the robot leaned on the table's edge with 10 N.
+  The judge read it in the record of what touched what. It is now a final check, and
+  that layout fails it.
+- With that check in place, a run passed all eight checks while the pad in the robot's
+  hand struck the printer's frame with 4.2 N. The judge read it in the same record. The
+  check watches the robot's own parts and not what they carry.
 
 A candidate skill is promoted only by a person (`python -m homebot.promote`), and only
 if it ran on at least 3 layouts, all its steps passed, those tasks succeeded, and no
@@ -203,11 +216,12 @@ the local one against a fake server. The MCP server was exercised over stdio wit
 MCP client library (list tools, start trials, read status and reports, frames, video
 frames and trace statistics, submit a judgement), not from Claude Code itself.
 
-The four judgements stored so far were written by Claude in the project thread, by
-hand, from what those MCP tools returned and nothing else, and submitted with
-`submit_judgement` under the judge name `claude-in-thread-by-hand`. No model API call
-was made. They show the interface carries enough to judge a run; they do not show how
-well a model left to itself would do it.
+The twelve judgements stored so far, one for each of twelve recorded runs, were written
+by Claude in the project thread, by hand, from what those MCP tools returned, and
+submitted with `submit_judgement` under the judge name `claude-in-thread-by-hand`. No
+model API call was made. They show the interface carries enough to judge a run; they do
+not show how well a model left to itself would do it. In one place a judgement used a
+hint from outside the tools, and says so (layout 2, below).
 
 ## Results so far
 
@@ -217,8 +231,10 @@ back on its pins, wipe it, return the pad, fold the arms, back out of the printe
 space, confirm the bed is clear by camera, start the next print through (mock)
 OctoPrint. Success means every final check passes: print in the bin, sheet seated, sheet
 clean, pad back in its place, robot clear of the printer, no part of the robot pressing
-on another, printer printing. The two checks about the robot itself were added after the
-first six-layout runs, for the reasons under "What a judge found" below.
+on another, the robot pressing on nothing but its work, printer printing. The three
+checks about the robot itself were each added after a judge found the problem in runs
+that had passed without them (see "What a judge found in runs that passed" and "What
+the judge found on layout 5").
 
 | Code | Rooms | Recorded | Result |
 | --- | --- | --- | --- |
@@ -231,16 +247,33 @@ first six-layout runs, for the reasons under "What a judge found" below.
 | Task version 3, first try at the self-contact (hands rolled wrists-out, 12 mm kept at planned poses) | layouts 0 to 3 | no | 2 of 4. No self-contact on layouts 1, 2 and 3. Layout 0 failed while moving the sheet to the bar (54 N, arm on itself), and on layout 2 the parked arm jammed against the printer's frame |
 | Task version 3, second try (moves checked, base lines the sheet up with the bar, parked arm checked, command guard, gripper speed limit) | 6 varied layouts | no | 6 of 6: 18 of 18 steps and 7 of 7 final checks on every layout. No two parts of the robot touched at all |
 | The same code | layout 3 | yes | 18 of 18 steps, 7 of 7 final checks. The record of what touched what has the fingers on the sheet's tabs and on the pad, and no other contact by the robot |
+| The same, plus motor effort in the diagnostics and the hands checked again after the fingers close | layouts 0, 1, 2 and 5 | yes | 18 of 18 steps and 7 of 7 final checks on all four. On layout 5 the left arm leans on the table's edge, which nothing measured |
+| Task version 4 (eight final checks: the robot presses on nothing but its work) | 6 varied layouts | no | 5 of 6. Layout 5 fails the new check and passes the other seven |
+| The same code | 6 varied layouts | yes, every run judged | 5 of 6 by the checks: the same result. By the judgements 4 of 6: on layout 1 the pad in the robot's hand strikes the printer's frame, which the checks do not see |
 
-So the current task meets its goals and passes its checks on all six layouts in quick
-runs, and in one recorded run. Three reservations:
+So the work itself gets done on all six layouts: print in the bin, sheet back in place
+and clean, pad on its stand, print started with the robot out of the way. All eight
+checks pass on five layouts. What is known to be wrong or thin:
 
-- Only layout 3 is recorded with the current code. The other five have no video, report
-  or judgement yet.
-- One step check passes by a hair on every layout: how far the sheet bends (see "What
-  this says about the arm").
-- On layout 5 a gripper leans on the table's edge while it takes hold of the sheet. No
-  check measures that.
+- **Layout 5 fails the eighth check.** While the robot takes hold of the sheet, the part
+  of its left hand below the fingers presses on the table's front edge with up to 10 N
+  for almost 4 s. Everything else in that run passes. See "What the judge found on
+  layout 5".
+- **On layout 1 the pad strikes the printer's frame** with 4.2 N while the hand carries
+  it back to its stand. All eight checks pass, because the eighth watches the robot's
+  own parts and not what it carries. See "All six layouts, recorded and judged".
+- **On layout 2 a finger passes 2 mm from the printer's frame** as the arms fold at the
+  end. Nothing touches, so every check passes. A robot that stops 1 cm from where it
+  meant to would hit the frame, and in a test with a stiffer base it did, with 11 N.
+  Only a parked arm's way home is checked before it folds; the arm that was working is
+  not.
+- **One step check passes by a hair on every layout:** how far the sheet bends. Both
+  wrist motors are at their limit there (see "What this says about the arm").
+- **The hand trails its commands by centimetres in fast moves:** up to 3.6 cm while
+  wiping (layout 4) and 5 cm while setting off with the pad (layout 2), with a shoulder
+  motor at its limit. Nothing reads that.
+- **The simulated base gives way slowly when pushed**, which lowers contact forces and
+  hides small errors (see "What the simulation fakes").
 
 ### What failed on varied layouts
 
@@ -366,8 +399,8 @@ These points come from the simulated AhaRobot and matter for the hardware choice
   the table's edge. On layout 5 (printer turned 7 degrees, left tab 7.7 cm in from the
   edge) the left housing pressed on the table's front edge with up to 10 N for almost
   4 s while the fingers closed. The planner allows up to 3 mm of overlap with the
-  surroundings, so it does not rule such a pose out. Nothing checks it; it is in the
-  record of what touched what.
+  surroundings, so it does not rule such a pose out. Since task version 4 a final check
+  does, and that layout fails it.
 - **An arm parked at the side needs free space there to come back.** Next to a machine
   or a wall the robot has to back off before it can fold its arms.
 - **Pressing down with the fingertips is limited by the wrist pitch servo**, at about
@@ -389,6 +422,17 @@ These points come from the simulated AhaRobot and matter for the hardware choice
   a hair because the wrist gives way, not because the fingers slip. I left its
   threshold alone. Whether 18 N per hand bows a real spring steel sheet far enough to
   free a print is not known: the sheet's stiffness and the 6 degrees are both guesses.
+  Since motor effort went into the diagnostics, every report shows it: both wrist pitch
+  motors at 100% of their limit for about 3 s in that step, on every recorded layout.
+- **The shoulder motors reach their limit too, when a hand is told to move fast.** In
+  the six recorded runs a shoulder (6.8 N m) reaches 100% and stays at 90% or more for
+  0.2 to 0.8 s while an arm wipes (layouts 2 and 5), sets off with the pad (layouts 0,
+  2 and 3) or reaches for the sheet (layout 2), and for 1.6 s while wiping on layout 4.
+  In these moves the hand trails its commands by about 2 cm on every layout, motor at
+  its limit or not, by 3.6 cm on layout 4 and by 5 cm on layout 2. It is the speed
+  asked for and not the load: pressing the pad more lightly changes nothing (see "All
+  six layouts, recorded and judged"), and none of these moves carries more than the
+  pad. A heavier tool or a longer reach needs slower moves or stronger shoulders.
 
 ### A fault that was not the arms
 
@@ -411,8 +455,14 @@ and from 1.3 kN to 13 N on layout 5.
 A real gripper would not pass through steel, but a step command on a real servo is
 also the wrong way to close on a thin part, and the lesson for the evaluation is the
 same either way: the step that failed was the peel, and the cause was in the grasp
-before it, whose own checks had passed. `two_hand_grasp` measures the hands before the
-fingers close, not after.
+before it, whose own checks had passed. `two_hand_grasp` measured the hands before the
+fingers closed, not after.
+
+Both grasp skills now measure a second time, after the fingers have closed, with the
+same 4 mm limit. In the faulty run the hands were 5.7 and 23.3 mm off at that point, so
+the grasp itself would have failed, one step before the peel. In the recorded runs the
+hands are 0.5 or 0.6 mm off after closing on the sheet on five layouts, and 2.7 and
+2.9 mm on layout 5.
 
 ### The judge on the new run
 
@@ -429,18 +479,146 @@ what held them back. The judgement asks for motor effort per joint in the traces
 for trials at other press depths. I ran those depths with a debug script that reads
 the simulator's motor forces directly (the table above), which is how the wrist servo
 was identified. A judge working only through the MCP tools could not have found that
-yet.
+then. It can now: motor effort is in the traces, in each step of the report and in
+`get_trace_stats`, and the judgements of the later runs quote it.
+
+### What the judge found on layout 5
+
+With motor effort in the diagnostics I recorded layouts 5 and 0 and judged both the same
+way. Both had passed all seven checks of task version 3. On layout 0 the verdict was
+"success", with only the bend marked unclear as before. On layout 5 it was "success"
+too, but with one step marked as a problem and one as unclear:
+
+- **Taking hold of the sheet.** The step's record of what touched what has the left arm
+  on the table top, 1.6 s before the left fingers reach the sheet's tab. After the
+  fingers closed, the hands were 2.7 and 2.9 mm from where they were meant to be. On the
+  other layouts that is 0.5 or 0.6 mm, and the limit is 4.
+- **Peeling the sheet off.** The base moved 2.3 cm during a step in which it does not
+  drive, and the sheet pressed on its left locating pin with 13.7 N.
+
+The traces filled in the rest. Through the peel the base creeps backwards at a steady
+2.5 mm/s. The simulated base is held by a speed controller, with nothing that brings it
+back to where it stood, so a steady push moves it, and 2.5 mm/s is what about 7.5 N
+does. The likely chain: the hand leans on the table's edge, the fingers close a few
+millimetres off, the sheet sits slightly skewed in them, turning it presses it onto its
+pin, and the base gives way.
+
+Three things came out of that.
+
+**The base.** A test script that holds the base in place while it is not driving (not
+part of this code) gave: all six layouts still pass the seven checks, with no
+self-contact. On layout 5 the hand then pressed on the table harder, 15 N for 4.5 s,
+the base stayed put, and the hands were 2.2 and 0.4 mm off after closing. On layout 2
+the test turned up something new: a finger hit the printer's frame with 11 N while the
+arms folded at the end. In the normal run that finger passes the frame at 2 mm, with
+the gripper open. On the other five layouts the robot keeps at least 2 cm from the
+printer while it folds its arms and fetches and returns the pad.
+
+**An eighth final check,** `no_stray_contact`. On every physics step the robot's
+contacts with anything but itself and the floor are noted, per part of the robot and
+thing touched. The check fails if any part pressed with 2 N or more on something that
+is not the robot's work, or pressed on its work with anything but the fingers. With it,
+layout 5 fails: left arm on the table top, 9.7 N at most, in contact for 3.84 s between
+11.78 and 15.63 s. (The 7.8 N in the step's record is the same contact as sampled 25
+times a second.) I judged that recorded run again. The verdict is now "partial", in
+agreement with the measured failure, and the judgement notes that the failure is
+reported for the whole run and not at the step that caused it.
+
+**The trial the judgement proposed:** press the sheet 9 mm over the bar, not 12. Run to
+that step on layout 5, the wrist motors drop to 80% of their limit and the hands stop
+1.4 mm short instead of 2.5, but the sheet bends 6.6 degrees instead of 7.65. The bend
+check passes with more room, because it asks for 60% of the commanded bend and 9 mm
+commands less. The print has less room: it lets go at 6 degrees. So 12 mm stays.
+
+![The left hand at the sheet's tab on layout 5, as drawn and with collision shapes](img/print_bed_hand_on_table_edge.png)
+
+The picture is the pose from the recorded run at 13.0 s, rebuilt from the recorded
+joint positions and seen from the side. Left: the robot as drawn. Right: the same with
+the shapes the physics uses. The fingers (red) are at the sheet's tab at the front of
+the bed, and the lower edge of the hand's box (blue) sits on the table's front edge.
+The drawn gripper's rails hang about as low as the box does, so this is not only the
+box being cruder than the hand.
+
+### All six layouts, recorded and judged
+
+Task version 4 was then recorded on every layout, one run each, and every run judged
+the same way.
+
+| Layout | Checks | Judge | What the judgement points at |
+| --- | --- | --- | --- |
+| 0 | 8 of 8 | success | nothing new |
+| 1 | 8 of 8 | partial | putting the pad back: the pad strikes the printer's left upright with 4.2 N |
+| 2 | 8 of 8 | success, less sure | four steps with little room (below) |
+| 3 | 8 of 8 | success | nothing new |
+| 4 | 8 of 8 | success | wiping: left shoulder motor at its limit for 1.6 s, hand 3.6 cm behind its command |
+| 5 | 7 of 8 | partial | agrees with the failed check: left arm on the table's edge |
+
+Every judgement also marks the bend as unclear, as before.
+
+**Layout 1 is the third run on which a judge's verdict disagrees with a pass,** and the
+first since the checks about the robot itself were added. The step's record of what
+touched what has the pad on the printer's left upright at 160.68 s with up to 4.2 N,
+and the bed camera shows the pad against the upright at that moment. The traces give
+the rest: the robot moves its base a little to reach the stand, arrives at 160.40 s
+with the pad still over the left side of the bed, and then takes the pad in a straight
+line to above its stand. On this layout that line passes the upright, and the pad's edge catches it
+0.3 s into the move. `put_back_tool` checks the hand's goal poses for room with the pad
+left out of the test, and does not check the way there for the pad at all. The new
+check did not catch it either: it watches the robot's own parts, and the pad is not
+one. By that check's own limit of 2 N this run would have failed if a thing in the
+hand counted as part of the hand. It should, and that is the next change to make.
+
+**Layout 4, wiping.** The judgement proposed a trial: press the pad more lightly (1.0 mm
+of deflection, not 1.5). Run to that step, nothing changes: the shoulder is at 90% of
+its limit or more for 1.4 s instead of 1.6, and the hand trails by 3.5 cm either way.
+In the recorded run the motor is there as each sweep starts, where the hand is told to
+go at about 20 cm/s from standing, and on the moves back, 3 cm above the sheet, at over
+30 cm/s. The 3.6 cm is on one of those moves back, so it cost no wiping. So the cause
+is the speed that is asked for, not the pad's drag. The time for a row is fixed in the
+skill and should be an argument.
+
+**Layout 2** passes everything and nothing touches, but four steps have little room:
+
+- At the end of the peel the left hand is where it should be while its commands point
+  14 mm elsewhere, with no motor near its limit. On the other layouts that distance is
+  back to 2 or 3 mm by the end of the step. The likeliest reading is that the two arms
+  are pulling against each other through the sheet. Nothing measures that, so it is a
+  reading and not a finding.
+- The bend, as everywhere.
+- Setting off with the pad, the hand is 5 cm from where its commands put it for a
+  moment, over the front of the bed, with the shoulder motor at its limit.
+- Folding the arms, the open left gripper passes right beside the printer's upright.
+  This is the 2 mm found earlier. The bed camera shows the gripper at the upright, but
+  nothing the tools return says how close it came, and I looked at that moment only
+  because I knew of the 2 mm from a probe outside the tools. The judgement says so. A
+  judge with only the tools would most likely have missed it.
+
+Not fixed, on purpose: the lean on the table, the pad against the frame, the 2 mm at the
+upright, the speed of the fast moves, and the base. Each needs a decision or a change to
+planning (see Next steps). The point of this round was to have them measured or, where
+no check exists yet, written down from the diagnostics.
 
 ### Evidence for the library
 
-From `homebot.promote` over the six recorded runs of version 2 and the judgements of
-two of them: 13 of the 15 tested skills met the promotion rule. `start_print` and
-`wipe_area` did not, because a judge flagged their steps. That evidence is now out of
-date for every skill that moves an arm: planning, hand roll, the gripper and parking
-all changed after those runs, and only one run of the current code is recorded. The
-rule needs at least three recorded layouts before it can pass anything, so nothing is
-promoted on the current evidence and `stand_clear` stays a candidate. (I labelled the
-15 "tested" by hand when I wrote them; the rule was applied to them only here.)
+The promotion rule, applied to the six recorded and judged runs of version 4:
+
+- **Over all six runs, no skill meets it.** The run on layout 5 failed as a whole, and
+  the rule counts a failed run against every skill used in it.
+- **Over the five runs that passed,** 15 of the 16 skills the task uses meet it,
+  the candidate `stand_clear` among them. `put_back_tool` does not: a judgement flags
+  its step on layout 1.
+- Two skills have a judgement against them: `two_hand_grasp` (layout 5, the lean on the
+  table) and `put_back_tool` (layout 1, the pad against the frame).
+
+So nothing is promoted, and I would not promote on this evidence yet. The rule is blunt
+in both directions. It blames all 16 skills for one hand on a table, because a failed
+final check is not tied to the step that caused it. And over the passing runs it lets
+through `press_over_edge`, whose step every judgement marks "unclear", and `wipe_area`,
+`peel_about_edge` and `tuck_arms`, each marked "unclear" on one layout: only "problem"
+counts. A final check that names the step, and a person reading the "unclear" notes
+before promoting, would fix both. (The 15 skills labelled "tested" carry that label
+because I wrote them into the library that way. None of them earned it through this
+rule.)
 
 ## What the simulation fakes
 
@@ -458,6 +636,10 @@ The ones that matter most before trusting any of this on hardware:
   closing speed (5 cm/s) is a guess.
 - Contact forces are only as good as the contact model. Thin parts and fast fingers gave
   1.3 kN that no real gripper would produce (see "A fault that was not the arms").
+- The base does not hold its place while it is not driving. A steady push moves it,
+  about 1 mm/s for every 3 N, so the robot gives way where a real one with braked or
+  position-held wheels would not. That lowers contact forces and lets small errors
+  slide (see "What the judge found on layout 5").
 - The sheet's stiffness is a guess, so how far a given push bows it is too.
 - The printer's `keep_clear` box (54 x 60 x 45 cm) is from memory of Prusa's listed size
   plus a margin. Measure the real printer with its spool and cables.
@@ -466,14 +648,29 @@ The ones that matter most before trusting any of this on hardware:
 
 1. Run it with a real model: register the MCP server with Claude Code on the LAN
    computer, ask it to judge the recorded runs, then to write a variation of the task.
-2. Record the other five layouts with the current code, judge them, and collect the
-   library's evidence again from those runs.
-3. Put motor effort per joint into the traces and the trace statistics, so a judge can
-   see which joint is at its limit. The real servos report load.
-4. Measure the real sheet: how to hold it without tabs, and how hard it has to be
+2. Decide what to do about the hand leaning on the table (layout 5). Either the planner
+   refuses a grasp pose in which anything but the fingers touches the surroundings and
+   looks for another place to stand, or bracing on a table is allowed on purpose and
+   the check is told which surfaces may be leaned on. On the real printer it also
+   depends on how the sheet is held without tabs.
+3. Count what the robot carries as part of the robot: in the eighth check, and in
+   `put_back_tool`, which should plan the pad's way to its stand with room around it
+   (layout 1).
+4. Check the working arm's way home before it folds, as is already done for a parked
+   arm, and keep a minimum distance from machines along every move (layout 2).
+5. Hold the base in place while the arms work, in simulation as on the robot, and run
+   the six layouts again.
+6. Make the speed of the fast moves an argument, and slow down when the hand trails
+   (wiping on layout 4, setting off with the pad on layout 2).
+7. Tie a failed final check to the step it happened in, so that the promotion rule can
+   count it against the skill responsible and not against all of them.
+8. Measure the real sheet: how to hold it without tabs, and how hard it has to be
    pushed to release a print. The wrist allows about 18 N per hand.
-5. Check the hands again after the fingers close, in every grasp skill, and add a
-   measured check for the robot touching furniture.
-6. Set up OctoPrint or PrusaLink and point `OctoPrintClient` at it (read-only first).
-7. Cat play with the wand, as the first task a model writes from the library.
-8. Perception for "where is the tool" and "is the bed clear", replacing `sim_state`.
+9. Set up OctoPrint or PrusaLink and point `OctoPrintClient` at it (read-only first).
+10. Cat play with the wand, as the first task a model writes from the library.
+11. Perception for "where is the tool" and "is the bed clear", replacing `sim_state`.
+12. Diagnostics the judgements asked for that are still missing: how long each contact
+    in a step lasted, the base moving while it is not driving, the closest the robot
+    and what it carries came to things it is not handling, how hard two hands pull
+    against each other through a thing they both hold, and a limit on how far a hand
+    may trail its command.
