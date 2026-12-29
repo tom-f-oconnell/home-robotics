@@ -522,6 +522,122 @@ def test_the_robot_notices_when_its_own_arms_press_on_each_other():
     assert chk.passed is True and chk.value[0]["peak_n"] == 0.4
 
 
+def test_planning_and_moving_keep_the_robots_own_parts_apart(monkeypatch):
+    import robot.aharobot.grasping as g
+    from homebot.robot import CLEARANCE, CLOSE_SPEED, SELF_GUARD, SelfContactRefused, rot_about, tcp_frame
+    from homebot.scenes import SCENES
+    from homebot.skills import manipulation as M
+
+    ctx, env, _ = SCENES["print_bed"].setup(3, None)
+    r, m, d = env.robot, env.model, env.data
+    r.wait(0.3)
+    assert r.self_room() == (2 * CLEARANCE, None)  # folded arms: no two parts of the robot within 4 cm of each other
+
+    # The wrist sits 7 cm to one side of the fingers, so which way a hand is rolled decides where the arm behind
+    # it goes. For a two-hand grasp the hands are rolled so that both wrists are on the outer side.
+    off = {h: r.wrist_offset(h) for h in r.hands}
+    assert all(v == pytest.approx([0.072, 0.0, -0.19], abs=0.002) for v in off.values())
+    pts = {"left": M.grasp_tcp(ctx, "steel_sheet", "tab_left"), "right": M.grasp_tcp(ctx, "steel_sheet", "tab_right")}
+    out = M.wrists_apart(ctx, pts)
+    gap = lambda poses: float(np.linalg.norm(poses["left"][0] + poses["left"][1] @ off["left"]  # noqa: E731
+                                             - poses["right"][0] - poses["right"][1] @ off["right"]))
+    assert np.allclose(out["left"][1], pts["left"][1]) and not np.allclose(out["right"][1], pts["right"][1])
+    assert np.allclose(out["right"][1][:, 2], pts["right"][1][:, 2])  # same approach direction, rolled half a turn
+    assert gap(out) == pytest.approx(gap(pts) + 0.144, abs=0.005)  # the wrists end up 14 cm further apart
+
+    # The last line of defence: an arm command that would fold the gripper into its own upper arm is refused.
+    r._guard({"right": r._home("right")})
+    with pytest.raises(SelfContactRefused):
+        r._guard({"right": np.array([1.0, 0.236, 1.5, -2.75, 0.0, 0.0])})
+    assert r.refused["between"] == ["link_r2", "link_r6"] and r.refused["room_mm"] < SELF_GUARD * 1000
+    asked = []
+    with monkeypatch.context() as mp:  # and every pose move_hands commands goes through that check
+        mp.setattr(r, "_guard", lambda qs: asked.append(sorted(qs)))
+        p, R = r.tcp_pose("right")
+        r.move_hands({"right": (p + [0.0, 0.0, 0.02], R)}, 0.3)
+    assert asked and asked[0] == ["right"]
+
+    # Planning: two poses can each be fine while the straight move between them is not.
+    b = r.base_pose()
+    Rb, pb = rot_about([0, 0, 1], b[2]), np.array([b[0], b[1], 0.0])
+
+    def pose(x, y, z, yaw):
+        return pb + Rb @ np.array([x, y, z]), Rb @ rot_about([0, 0, 1], yaw) @ tcp_frame([1, 0, 0], [0, 0, 1])
+
+    A, B = pose(0.44, -0.13, 0.93, 0.3), pose(0.49, 0.16, 1.20, 0.8)
+    assert r.reachable_here({"right": [A, B]}) is not None
+    real, spot = r.self_room, {"at": (A[0] + B[0]) / 2}
+
+    def crowded(dd=None):  # as if the right hand had 1 mm of room within 4 cm of one spot
+        if dd is not None and np.linalg.norm(g.tcp_pose(m, dd, "r")[0] - spot["at"]) < 0.04:
+            return 0.001, ("link_r5", "link_l6")
+        return real(dd)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(r, "self_room", crowded)
+        assert r.reachable_here({"right": [A]}) is not None and r.reachable_here({"right": [B]}) is not None
+        assert r.reachable_here({"right": [A, B]}) is None  # the spot is half way between the two
+        assert r.last_unreachable.startswith("path: self_room on the way to pose 1")
+        # How the hand gets to its first pose is the skill's business, unless it says it goes straight there.
+        spot["at"] = (r.tcp_pose("right")[0] + B[0]) / 2
+        assert r.reachable_here({"right": [B]}) is not None
+        assert r.reachable_here({"right": [B]}, straight_in=True) is None
+        assert r.last_unreachable.startswith("path: self_room on the way to pose 0")
+    far = (A[0] + Rb @ np.array([0.3, 0.0, 0.0]), A[1])  # out of reach from here: the base has to move
+    assert r.reachable_here({"right": [far]}) is None
+    plan = r.plan({"right": [far]}, near=far[0][:2], radii=(0.46,), yaw_offsets=(0,), facing=b[2])
+    assert plan is not None and plan.travel > 0.1 and r.path_to(*plan.base) is not None
+
+    # The gripper closes at a limited speed. Commanded shut in one step the fingers reach 1 m/s, which is 2 mm
+    # per physics step: enough to end up inside the sheet's 1.2 mm tab and be thrown out again with over 1 kN.
+    dof, fastest, prev = m.joint("joint_l7r").dofadr[0], [0.0], r.ctrl.on_step
+
+    def watch(mm, dd):
+        prev(mm, dd)
+        fastest[0] = max(fastest[0], abs(float(dd.qvel[dof])))
+
+    r.ctrl.on_step = watch
+    r.set_gripper("left", 0.07)
+    fastest[0] = 0.0
+    r.close_gripper("left")
+    assert 0.5 * CLOSE_SPEED < fastest[0] < 1.5 * CLOSE_SPEED and r.gripper_opening("left") < 0.001
+
+
+def test_a_parked_arm_only_folds_in_when_its_way_is_clear():
+    import mujoco
+
+    import robot.aharobot.grasping as g
+    from homebot.core import run_skill
+    from homebot.robot import rot_about
+    from homebot.scenes import SCENES
+
+    ctx, env, _ = SCENES["print_bed"].setup(2, None)
+    r, m, d = env.robot, env.model, env.data
+    r.wait(0.3)
+    assert r.park("right") and r.parked == {"right"} and r.can_unpark("right") and r.can_unpark("left")
+    # Stand in front of the printer, a little to the right of its middle: nothing is within 2 cm of the robot, but
+    # the printer's frame is in the way of the parked arm's swing back to the front (layout 2 of the task, where
+    # the arm used to be swung in regardless and jammed against the frame).
+    loc = ctx.tools.get("prusa_mk3s")["location"]
+    yaw_p = np.radians(loc["yaw_deg"])
+    spot = np.array(loc["pos"]) + rot_about([0, 0, 1], yaw_p) @ [0.1, -0.4, 0.0]
+    base = (float(spot[0]), float(spot[1]), float(yaw_p + np.pi / 2))
+    back = (base[0] - 0.1 * np.cos(base[2]), base[1] - 0.1 * np.sin(base[2]), base[2])
+    assert r.near_things(base) == {} and not r.can_unpark("right", base) and r.can_unpark("right", back)
+    g._set_base(m, d, *base)
+    mujoco.mj_forward(m, d)
+    r.wait(0.2)
+    err = r.retract()  # folds what it can and leaves the blocked arm where it is, touching nothing
+    assert r.parked == {"right"} and err["right"] > 1.0 and err["left"] < 0.05 and r.self_contact == {}
+    res = run_skill(ctx, "tuck_arms", {})  # the skill backs the base away until the arm has room, then folds it
+    assert res.ok and r.parked == set() and r.self_contact == {}
+    assert res.checks[0].name == "parked_arms_folded_in" and res.checks[0].value == pytest.approx(0.1)
+    assert np.hypot(r.base_pose()[0] - base[0], r.base_pose()[1] - base[1]) == pytest.approx(0.1, abs=0.015)
+    assert all(c.passed for c in res.checks) and {c.name for c in res.checks} >= {"left_joint_error", "right_joint_error"}
+    res = run_skill(ctx, "tuck_arms", {})  # nothing parked: no extra check, no driving
+    assert res.ok and [c.name for c in res.checks] == ["left_joint_error", "right_joint_error"]
+
+
 def test_recorder_logs_what_touched_what_and_films_two_views(tmp_path):
     from homebot.core import SkillResult
     from homebot.scenes import SCENES

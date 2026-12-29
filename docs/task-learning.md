@@ -13,7 +13,7 @@ and the test scene [`sim/print_bed/`](../sim/print_bed/README.md).
 | RAG? | Not yet. The skill library and tool list are small enough to list and filter. It becomes useful once there are manuals and hundreds of past run reports to search. Where things are belongs in a plain database, not in embeddings. |
 | Units shared across tasks? | Skills: one function each, with a start condition, success checks and a recovery note. 15 are tested; they take tool-list ids, not scene internals, so "pick a tool", "wipe an area" or "put it back" carry over. The model proposes how to split a task; the checks decide whether a unit is kept. |
 | What tools are in the house? | `homebot/data/house_tools.yaml`: where each thing is, what it does, where to hold it, and its limits. Skills look things up there by id, and so does the model. |
-| Can the LLM help evaluate? | Yes. Every run saves per-step checks, key frames from four cameras, two videos, joint and hand traces, a record of what touched what and how hard, and the failure reason. The model reads these through MCP, writes a judgement in a fixed format, and can start more trials. Its opinion is stored apart from the measured checks, and the two are compared. Judging two runs that had passed every check found three real problems (see Results). |
+| Can the LLM help evaluate? | Yes. Every run saves per-step checks, key frames from four cameras, two videos, joint and hand traces, a record of what touched what and how hard, and the failure reason. The model reads these through MCP, writes a judgement in a fixed format, and can start more trials. Its opinion is stored apart from the measured checks, and the two are compared. Judging two runs that had passed every check found three real problems, all since fixed and now measured (see Results). |
 
 ## The loop
 
@@ -72,6 +72,27 @@ chosen. A different arm needs a new `Robot` implementation, not new skills.
 | `stand_clear` (candidate) | none | before starting any machine that moves by itself: printer, dishwasher, washing machine |
 
 The one-handed skills first park the idle arm at its side, out of the working arm's way.
+`tuck_arms` folds a parked arm back in only when its way is clear, and otherwise backs
+the base away first (up to 40 cm) to where it is.
+
+Underneath the skills, the motion layer keeps the robot off itself in three ways, all
+added after the runs described under Results:
+
+- **Planning keeps 12 mm** between any two parts of the robot, at every pose a skill
+  asks for and every 5 cm along the straight moves between them. (If the arms start a
+  skill with less room than that, the plan may go at most 1 mm below what they have.) A skill
+  that goes straight to its first pose says so (`straight_in`), and then that move is
+  checked too, from where the hands are.
+- **`move_hands` refuses** any commanded pose that would leave less than 4 mm between
+  two parts of the robot, unless the command moves them apart. The step then fails with
+  the two parts named, with the hands where the last accepted command put them. A real
+  robot would run the same check on its own joint targets.
+- **Two-hand grasps roll the hands** so that both wrists are on the outer side. On
+  AhaRobot the wrist sits 7 cm to one side of the fingers, so the roll decides whether
+  the forearm has room or has to fold back over the hand.
+
+The gripper closes at 5 cm/s per finger and is not commanded shut in one step (see
+"A fault that was not the arms" under Results).
 
 `flex_held` is kept as a failed candidate: rolling the wrists bends the sheet only 2
 degrees, because the pinched tabs turn in the fingers. Its recovery note points to
@@ -182,7 +203,7 @@ the local one against a fake server. The MCP server was exercised over stdio wit
 MCP client library (list tools, start trials, read status and reports, frames, video
 frames and trace statistics, submit a judgement), not from Claude Code itself.
 
-The three judgements stored so far were written by Claude in the project thread, by
+The four judgements stored so far were written by Claude in the project thread, by
 hand, from what those MCP tools returned and nothing else, and submitted with
 `submit_judgement` under the judge name `claude-in-thread-by-hand`. No model API call
 was made. They show the interface carries enough to judge a run; they do not show how
@@ -207,11 +228,19 @@ first six-layout runs, for the reasons under "What a judge found" below.
 | Task version 2 (five final checks) | 6 varied layouts | yes, started through the MCP server | 6 of 6 by its own checks. 0 of 6 by the checks added afterwards: the robot was inside the printer's space at print start every time |
 | Task version 3 (seven final checks) | layouts 0 and 3 | no | all 18 steps pass and 6 of 7 final checks pass on both. `no_self_contact` fails on both |
 | Task version 3 | layout 3 | yes | the same: 18 of 18 steps, 6 of 7 final checks. The right gripper pressed on its own forearm with up to 7.6 N after letting go of the sheet |
+| Task version 3, first try at the self-contact (hands rolled wrists-out, 12 mm kept at planned poses) | layouts 0 to 3 | no | 2 of 4. No self-contact on layouts 1, 2 and 3. Layout 0 failed while moving the sheet to the bar (54 N, arm on itself), and on layout 2 the parked arm jammed against the printer's frame |
+| Task version 3, second try (moves checked, base lines the sheet up with the bar, parked arm checked, command guard, gripper speed limit) | 6 varied layouts | no | 6 of 6: 18 of 18 steps and 7 of 7 final checks on every layout. No two parts of the robot touched at all |
+| The same code | layout 3 | yes | 18 of 18 steps, 7 of 7 final checks. The record of what touched what has the fingers on the sheet's tabs and on the pad, and no other contact by the robot |
 
-So no run of the current task counts as a success yet. The goals of the job (print in
-the bin, sheet back within 0.2 mm, sheet wiped, pad returned, print started with the
-robot out of the way) are met in the recorded version 3 run; the one failing check is
-about the robot touching itself.
+So the current task meets its goals and passes its checks on all six layouts in quick
+runs, and in one recorded run. Three reservations:
+
+- Only layout 3 is recorded with the current code. The other five have no video, report
+  or judgement yet.
+- One step check passes by a hair on every layout: how far the sheet bends (see "What
+  this says about the arm").
+- On layout 5 a gripper leans on the table's edge while it takes hold of the sheet. No
+  check measures that.
 
 ### What failed on varied layouts
 
@@ -259,31 +288,159 @@ was "partial". Three problems, none of which any check measured at the time:
   a rerun gave 42 and 86 N. Now the idle arm is parked at its side before one-handed
   work. In unrecorded reruns on two layouts the arms no longer touch.
 - **A gripper pressed on its own forearm** after letting go of the sheet (45 N in the
-  rerun). The gripper now opens 12 mm instead of 30 mm there, which brings it down to
-  about 8 N but not to zero. **This is still open**, and the new whole-run check shows
-  more of the same kind: on layout 0 the left wrist presses on the left forearm with up
-  to 74 N somewhere between bowing the sheet and putting it back. So task version 3
-  fails its own `no_self_contact` check on both layouts tried. What is known about the
-  cause: the planner only rejects a pose when the robot's parts overlap by more than
-  3 mm, and only at the key poses of a move, so a pose that just touches is accepted and
-  the servos then push into it. Rebuilding the robot's pose from the recorded joint
-  traces shows where: while bowing the sheet over the bar the robot stood so close that
-  its hands were 22 cm in front of the base's centre, where the forearm has to fold back
-  over the hand, and while putting the sheet back the right wrist was 5 mm from its own
-  forearm. Whether AhaRobot's arm shape leaves enough room to do this work from further
-  back is not known yet.
+  rerun). Opening the gripper 12 mm instead of 30 mm there brought it down to about
+  8 N but not to zero, and the whole-run check added for it showed more of the same
+  kind: on layout 0 the left gripper's housing pressed on the left forearm with up to 74 N. So
+  task version 3 failed its own `no_self_contact` check. How that was traced and
+  stopped is the next section.
 
 The judgement of the failed run also proposed a trial (hold the sheet higher above the
 bed before it is turned and lowered). It was not run, because the skill was rewritten
 instead.
 
-Evidence for the library, from `homebot.promote` over the six recorded runs of version 2
-and the judgements of two of them: 13 of the 15 tested skills meet the promotion rule.
-`start_print` and `wipe_area` do not, because a judge flagged their steps. Those two and
-`pick_tool`, `put_back_tool` and `seat_on_fixture` were changed after those runs, so
-their evidence has to be collected again. `stand_clear` has no recorded run of a
-succeeding task yet and stays a candidate. (I labelled the 15 "tested" by hand when I
-wrote them; the rule was applied to them only here.)
+### How the robot was stopped from pressing on itself
+
+The cause came out of the recorded joint traces, by rebuilding the robot's pose at
+every sample and measuring the gaps between its own parts. No new runs were needed for
+that.
+
+- **Which way the hand was rolled.** The right hand held the sheet with its wrist on
+  the inner side, between the two hands. While it set the sheet down on the bed its
+  forearm was folded 87 degrees over its own hand, 10 mm from the gripper housing. When
+  the hands let go and drew back 6 cm the fold went to 101 degrees, and the forearm met
+  the opened finger. The left arm, wrist outward, made the same moves folded 58 to
+  64 degrees and kept 20 mm. A map of either arm's reach at that height shows the
+  difference for a hand 11 cm to the side of the robot's centre line, which is where
+  the hands are when the robot stands square to the sheet. Wrist inward, the forearm
+  and the gripper housing overlap wherever the hand is nearer than about 35 cm in front
+  of the base's centre. Wrist outward, there are 20 mm of room from 22 to 58 cm in
+  front. (The one exception found: with the hand on the robot's own centre line and
+  22 cm in front, the right arm folds onto itself.)
+- **Standing too close and off to one side.** Bowing the sheet over the bar, the robot
+  stood with its hands 22 to 24 cm in front of the base's centre and its left hand on
+  its own centre line. The left forearm was folded back 152 degrees, 3 to 10 mm from
+  that arm's gripper housing. On layout 3 that was a near miss; on layout 0 the same
+  two parts pressed on each other with 74 N. The planner accepted the spot because it
+  only rejected a pose when parts overlapped by more than 3 mm.
+- **Only the poses were checked, not the moves.** With those two fixed (the first try),
+  layout 0 got worse. The planner picked a spot from which the sheet had to turn by
+  more than half a radian on the way to the bar, and each hand moved there in its own
+  straight line, which brings the hands up to a centimetre closer together half way.
+  The sheet between them does not give. The left gripper housing was pressed onto that
+  arm's forearm (54 N) and upper arm (27 N), the right hand lost its hold, and the step
+  ended with the hands 45 cm from where they were told to be.
+- **A parked arm was swung back without looking.** On layout 2 it met the printer's
+  frame and stopped 0.3 rad short of folded. The robot then could not get the 5 cm
+  clear of the printer that the next step asks for.
+
+What changed, in two tries of the three the work was limited to:
+
+1. Hands rolled wrists-out for two-hand grasps, and 12 mm kept between the robot's own
+   parts at every planned pose.
+2. The same margin along the straight moves between poses. For bowing the sheet, the
+   robot first brings the sheet to carry height, then picks a spot at one end of the
+   bar from which the sheet already points along it (within 0.3 rad, or 0.6 if nothing
+   else works), so it is carried over as one piece and not swung. A parked arm folds in
+   only if its way is clear; otherwise the base backs off first, which happened on four
+   of the six layouts. And `move_hands` refuses commands that would bring two parts of
+   the robot within 4 mm of each other.
+
+In the six quick runs afterwards no two parts of the robot touched. The smallest gap
+seen during any of them was 9 mm (layout 0, pressing the sheet down), against the 12 mm
+planned: the hands are re-aimed under load, and the arm that carries out a pose is not
+exactly the arm that was planned.
+
+### What this says about the arm
+
+These points come from the simulated AhaRobot and matter for the hardware choice.
+
+- **The arm's shape does not rule this work out.** With the wrists on the outer side
+  there is room for two-handed work from 22 cm in front of the base outward.
+- **The room is small.** The gripper housing's collision box is 9 x 12 x 20 cm and
+  overlaps the forearm in height, so a hand cannot fold back under its own forearm.
+  Which way a hand is rolled has to be planned; it cannot be left to how a grasp point
+  happens to be defined.
+- **The same box limits low grasps from the side.** To pinch a flat sheet from the
+  front, the fingers open up and down, and then the housing reaches 10 cm below them.
+  The sheet's tabs are 7.6 cm above the table, so the hand can only come in as far as
+  the table's edge. On layout 5 (printer turned 7 degrees, left tab 7.7 cm in from the
+  edge) the left housing pressed on the table's front edge with up to 10 N for almost
+  4 s while the fingers closed. The planner allows up to 3 mm of overlap with the
+  surroundings, so it does not rule such a pose out. Nothing checks it; it is in the
+  record of what touched what.
+- **An arm parked at the side needs free space there to come back.** Next to a machine
+  or a wall the robot has to back off before it can fold its arms.
+- **Pressing down with the fingertips is limited by the wrist pitch servo**, at about
+  18 to 20 N per hand. Told to press the sheet 12 mm down over the bar, both arms sit at
+  that servo's 3.4 N m limit, the joint is 4 degrees behind its command, and the hands
+  stop 2.7 mm short. Pressing deeper does not bend the sheet more:
+
+  | Press depth asked | Wrist pitch torque | Hands short by | Sheet bends | Step |
+  | --- | --- | --- | --- | --- |
+  | 6 mm | 1.3 to 1.4 of 3.4 N m | 1.0 mm | 4.6 deg | fails: print still stuck |
+  | 9 mm | 2.8 | 1.4 mm | 6.8 deg | passes |
+  | 12 mm (the task) | 3.4, at the limit | 2.7 mm | 7.7 deg | passes, bend 1% above its threshold |
+  | 15 mm | 3.4 | 4.6 mm | 7.7 deg | fails its bend check |
+  | 18 mm | 3.4 | 6.8 mm | 7.6 deg | fails its bend check |
+
+  (Layout 3, quick runs up to that step.) The simulated print lets go past 6 degrees,
+  so 7.7 is enough here, but the arms cannot give more. The bend check asks for 60%
+  of the angle the press depth implies and gets 60 to 61% on every layout: it passes by
+  a hair because the wrist gives way, not because the fingers slip. I left its
+  threshold alone. Whether 18 N per hand bows a real spring steel sheet far enough to
+  free a print is not known: the sheet's stiffness and the 6 degrees are both guesses.
+
+### A fault that was not the arms
+
+After the second try five layouts passed and layout 5 failed while peeling the sheet off
+the bed: one hand 16.5 mm off its commanded place, limit 15. The record showed no
+self-contact, and with the old hand roll the same layout also failed at the peel, so
+it was not the change. Tracing the grasp showed a force of 1.3 kN between a finger and
+the sheet's tab at the moment the gripper closed, after which the base stood 17 mm
+from its planned spot and the right arm's shoulder and elbow sat at their torque
+limits.
+
+The gripper had been commanded shut in one step. The simulated fingers then reach
+1 m/s, which is 2 mm per physics step, and the tab is 1.2 mm thick: a finger could end
+up inside it, and the contact model threw it out again. Whether that happens depends on
+a fraction of a millimetre, so any layout could have been the one. The gripper now
+closes at 5 cm/s per finger (my guess for a hobby-servo gripper; measure the real one).
+Peak finger force while grasping went from 25 N to 9 N on the layouts that had worked,
+and from 1.3 kN to 13 N on layout 5.
+
+A real gripper would not pass through steel, but a step command on a real servo is
+also the wrong way to close on a thin part, and the lesson for the evaluation is the
+same either way: the step that failed was the peel, and the cause was in the grasp
+before it, whose own checks had passed. `two_hand_grasp` measures the hands before the
+fingers close, not after.
+
+### The judge on the new run
+
+I judged the recorded run on layout 3 the same way as before: by hand, from what the
+MCP tools returned (the report, the trace statistics, twelve video frames at chosen
+times). Verdict "success", in agreement with the measured result. The three earlier
+problems are gone: the record has no contact between parts of the robot, the idle hand
+stays within 1.7 mm of its place while the other wipes (29.5 mm before), and the bed
+camera shows no hand over the bed when the print starts.
+
+One step was marked "unclear": bowing the sheet. It worked, but the bend check passed at
+7.71 against 7.61 and the hands were 2.7 mm short, and nothing the tools return says
+what held them back. The judgement asks for motor effort per joint in the traces, and
+for trials at other press depths. I ran those depths with a debug script that reads
+the simulator's motor forces directly (the table above), which is how the wrist servo
+was identified. A judge working only through the MCP tools could not have found that
+yet.
+
+### Evidence for the library
+
+From `homebot.promote` over the six recorded runs of version 2 and the judgements of
+two of them: 13 of the 15 tested skills met the promotion rule. `start_print` and
+`wipe_area` did not, because a judge flagged their steps. That evidence is now out of
+date for every skill that moves an arm: planning, hand roll, the gripper and parking
+all changed after those runs, and only one run of the current code is recorded. The
+rule needs at least three recorded layouts before it can pass anything, so nothing is
+promoted on the current evidence and `stand_clear` stays a candidate. (I labelled the
+15 "tested" by hand when I wrote them; the rule was applied to them only here.)
 
 ## What the simulation fakes
 
@@ -297,18 +454,26 @@ The ones that matter most before trusting any of this on hardware:
 - The simulated base can move sideways. AhaRobot's real base is differential drive, so
   real routes need turn, drive, turn.
 - The route check knows the room's exact shapes. A real robot would need a map.
-- The gripper may squeeze past closed to hold a 1 mm sheet with its full force.
+- The gripper may squeeze past closed to hold a 1 mm sheet with its full force, and its
+  closing speed (5 cm/s) is a guess.
+- Contact forces are only as good as the contact model. Thin parts and fast fingers gave
+  1.3 kN that no real gripper would produce (see "A fault that was not the arms").
+- The sheet's stiffness is a guess, so how far a given push bows it is too.
 - The printer's `keep_clear` box (54 x 60 x 45 cm) is from memory of Prusa's listed size
   plus a margin. Measure the real printer with its spool and cables.
 
 ## Next steps
 
-1. Stop the robot pressing on itself: a self-clearance margin in the motion layer, for
-   every pose of a move and not only the key ones. This also says how much room
-   AhaRobot's arms really have for two-handed work close to the body.
-2. Run it with a real model: register the MCP server with Claude Code on the LAN
+1. Run it with a real model: register the MCP server with Claude Code on the LAN
    computer, ask it to judge the recorded runs, then to write a variation of the task.
-3. Measure the real sheet and decide how the robot would hold it without tabs.
-4. Set up OctoPrint or PrusaLink and point `OctoPrintClient` at it (read-only first).
-5. Cat play with the wand, as the first task a model writes from the library.
-6. Perception for "where is the tool" and "is the bed clear", replacing `sim_state`.
+2. Record the other five layouts with the current code, judge them, and collect the
+   library's evidence again from those runs.
+3. Put motor effort per joint into the traces and the trace statistics, so a judge can
+   see which joint is at its limit. The real servos report load.
+4. Measure the real sheet: how to hold it without tabs, and how hard it has to be
+   pushed to release a print. The wrist allows about 18 N per hand.
+5. Check the hands again after the fingers close, in every grasp skill, and add a
+   measured check for the robot touching furniture.
+6. Set up OctoPrint or PrusaLink and point `OctoPrintClient` at it (read-only first).
+7. Cat play with the wand, as the first task a model writes from the library.
+8. Perception for "where is the tool" and "is the bed clear", replacing `sim_state`.

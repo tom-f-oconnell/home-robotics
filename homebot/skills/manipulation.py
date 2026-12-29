@@ -6,7 +6,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..core import Check, Context, SkillResult, skill
-from ..robot import rot_about, tcp_frame
+from ..robot import rot_about, slerp, tcp_frame
 
 OTHER = {"left": "right", "right": "left"}
 
@@ -16,6 +16,25 @@ def grasp_tcp(ctx: Context, item: str, point: str):
     p, R = ctx.world.pose(item)
     gp, a, o = ctx.tools.grasp(item, point)
     return p + R @ gp, tcp_frame(R @ a, R @ o)
+
+
+def wrists_apart(ctx: Context, pts: dict) -> dict:
+    """Grasp poses for several hands, each rolled so that its wrist is on the side away from
+    the other hands. A parallel gripper holds the same way after half a turn about its
+    approach axis, but the arm behind it does not sit the same way: with the wrist on the
+    inner side the arm has to fold back over its own hand to work close to the body (on
+    AhaRobot the parts then touch). Does nothing for a hand whose wrist is in line with
+    its fingers."""
+    out = dict(pts)
+    for h, (p, R) in pts.items():
+        others = [np.asarray(q, float) for o, (q, _) in pts.items() if o != h]
+        off = np.asarray(ctx.robot.wrist_offset(h), float)
+        if not others or np.linalg.norm(off[:2]) < 0.01:
+            continue
+        away = np.asarray(p, float) - np.mean(others, axis=0)
+        if (R[:, :2] @ off[:2]) @ away < 0:
+            out[h] = (p, R @ np.diag([-1.0, -1.0, 1.0]))
+    return out
 
 
 def rotate(poses: dict, center, axis, ang) -> dict:
@@ -28,15 +47,35 @@ def shift(poses: dict, dv) -> dict:
     return {h: (np.asarray(p) + dv, R) for h, (p, R) in poses.items()}
 
 
-def move_rigid(ctx: Context, start: dict, pose_at, n: int, seconds: float):
+def move_rigid(ctx: Context, start: dict, pose_at, n: int, seconds: float, correct: int = 1, end_correct: int | None = None):
     """Move hands that hold one rigid object through pose_at(start, t) for t in (0, 1],
-    in n small steps (so the hands keep their spacing along the way)."""
+    in n small steps (so the hands keep their spacing along the way). `correct` is how
+    often each step re-aims at its pose from the measured error, `end_correct` the same
+    for the last step. Returns the largest error at the end of any step, per hand."""
     worst = {}
     for k in range(1, n + 1):
-        e = ctx.robot.move_hands(pose_at(start, k / n), seconds / n, steps=1, correct=1)
+        c = end_correct if k == n and end_correct is not None else correct
+        e = ctx.robot.move_hands(pose_at(start, k / n), seconds / n, steps=1, correct=c)
         for h, v in e.items():
             worst[h] = max(worst.get(h, 0.0), v)
     return worst
+
+
+def carry_to(ctx: Context, rel: dict, hands, p1, R1, seconds: float | None = None):
+    """Carry a two-hand-held rigid item from where the commands have it now to pose (p1, R1),
+    turning and moving it as one piece (each hand's straight line would squeeze or stretch
+    it when the item turns on the way)."""
+    r = ctx.robot
+    st = {h: r.planned[h] for h in hands}
+    R0 = st[hands[0]][1] @ rel[hands[0]][1].T
+    p0 = st[hands[0]][0] - R0 @ rel[hands[0]][0]
+    p1, R1 = np.asarray(p1, float), np.asarray(R1, float)
+    dist = float(np.linalg.norm(p1 - p0))
+    ang = float(np.arccos(np.clip((np.trace(R0.T @ R1) - 1) / 2, -1, 1)))
+    n = int(np.clip(np.ceil(max(dist / 0.05, ang / 0.15)), 3, 14))
+    seconds = 1.0 + 2.5 * dist + 1.5 * ang if seconds is None else seconds
+    return move_rigid(ctx, st, lambda s, t: hands_for_item_pose(rel, p0 + t * (p1 - p0), slerp(R0, R1, t)), n, seconds,
+                      correct=0, end_correct=2)
 
 
 def item_bodies(ctx: Context, item: str) -> tuple[str, ...]:
@@ -146,7 +185,7 @@ def two_hand_grasp(ctx: Context, item: str, left_point: str, right_point: str, p
     keep_reachable_rotation={"feature": "rear_edge", "deg": 12} the base is chosen so the
     hands can also rotate the item that far about that feature afterwards."""
     r = ctx.robot
-    pts = {"left": grasp_tcp(ctx, item, left_point), "right": grasp_tcp(ctx, item, right_point)}
+    pts = wrists_apart(ctx, {"left": grasp_tcp(ctx, item, left_point), "right": grasp_tcp(ctx, item, right_point)})
     targets = {h: [(p - R[:, 2] * pre_distance, R), (p, R)] for h, (p, R) in pts.items()}
     if keep_reachable_rotation:
         c, ax = _feature_line(ctx, item, keep_reachable_rotation["feature"])
@@ -509,7 +548,7 @@ def press_over_edge(ctx: Context, item: str, fixture: str, edge: str = "bend_bar
     half_span = bl.get("half_span", 0.1)
     phi = float(np.arctan2(depth, half_span))
     limit = ctx.tools.get(item).get("max_bend_deg")
-    best = None
+    options = []  # the sheet on the bar, seen from either end of the bar
     for sgn in (1.0, -1.0):
         y = sgn * bar_ax
         z = np.array([0, 0, 1.0])
@@ -518,32 +557,51 @@ def press_over_edge(ctx: Context, item: str, fixture: str, edge: str = "bend_bar
         above = hands_for_item_pose(rel, centre + [0, 0, clearance], R_it)
         touch = hands_for_item_pose(rel, centre, R_it)
         pressed = _bow(touch, bar_c, y, R_it[:, 2], phi)
-        targets = {h: [above[h], touch[h], pressed[h]] for h in hands}
-        plan = r.plan(targets, near=bar_c[:2], ignore=item_bodies(ctx, item) + riders(ctx),
-                      radii=(0.38, 0.46, 0.54, 0.62, 0.70), tol=0.008, nearest=True, carried=carried_bodies(ctx))
-        if plan is not None and (best is None or plan.travel < best[0].travel):
-            best = (plan, above, touch, y, R_it)
-    if best is None:
-        return SkillResult(False, [Check("base_pose_found", False, source="robot")], "no_base_pose")
-    plan, above, touch, y, R_it = best
-    ctx.note("press_over_edge base", base=plan.base)
-    # carry level and high enough to clear the fixture, then drive
+        options.append((above, touch, pressed, y, R_it, centre + [0, 0, clearance]))
+    # Carry level and high enough to clear the fixture, before choosing where to stand:
+    # the planner checks the move from this carry pose onto the bar for every spot it
+    # considers, so the hands have to be in the carry pose when it looks.
     cur = {h: r.tcp_pose(h) for h in hands}
     p_now, R_now = ctx.world.pose(item)
-    carry_z = max(above[hands[0]][0][2] + 0.05, cur[hands[0]][0][2])
+    carry_z = max(options[0][0][hands[0]][0][2] + 0.05, cur[hands[0]][0][2])
     r.move_hands(hands_for_item_pose(rel, [p_now[0], p_now[1], p_now[2] + (carry_z - cur[hands[0]][0][2])],
                                      _yaw_only(R_now)), 1.2, steps=4)
+    # Stand so that the sheet already points along the bar: then it only has to be moved
+    # over, not swung round in front of the robot (which is where the arms fold onto
+    # themselves). A wider turn is allowed only if no such spot exists.
+    yaw_seen = _yaw(R_now) - r.base_pose()[2]  # the sheet's heading as the base sees it
+    best, stats = None, {}
+    for turn in (0.3, 0.6):
+        for above, touch, pressed, y, R_it, p_above in options:
+            targets = {h: [above[h], touch[h], pressed[h]] for h in hands}
+            plan = r.plan(targets, near=bar_c[:2], ignore=item_bodies(ctx, item) + riders(ctx),
+                          radii=(0.38, 0.46, 0.54, 0.62, 0.70), tol=0.008, nearest=True, carried=carried_bodies(ctx),
+                          heading=_yaw(R_it) - yaw_seen, heading_tol=turn, straight_in=True, stats=stats)
+            if plan is not None and (best is None or plan.travel < best[0].travel):
+                best = (plan, above, touch, y, R_it, p_above, turn)
+        if best is not None:
+            break
+    if best is None:
+        ctx.note("press_over_edge: no place to stand", tried={k: v for k, v in stats.items() if k != "path_why"},
+                 moves_refused=stats.get("path_why", [])[:6])
+        return SkillResult(False, [Check("base_pose_found", False, None, None, "robot",
+                                         "no spot at either end of the bar from which the sheet can be moved onto it "
+                                         "in a straight line with room between the robot's own parts")], "no_base_pose")
+    plan, above, touch, y, R_it, p_above, turn = best
+    ctx.note("press_over_edge base", base=plan.base, sheet_turn_allowed_rad=turn)
     fail = drive(ctx, plan.base, "to the bar")
     if fail:
         return fail
     arrived = True
-    e = [r.move_hands(above, 1.5, steps=5), r.move_hands(touch, 1.0, steps=3)]
+    e = [carry_to(ctx, rel, hands, p_above, R_it), r.move_hands(touch, 1.0, steps=3)]
     max_bend, worst = 0.0, 0.0
     for _ in range(cycles):
         st = {h: r.planned[h] for h in hands}
-        ee = move_rigid(ctx, st, lambda s, t: _bow(s, bar_c, y, R_it[:, 2], phi * t), 5, 1.0)
-        worst = max(worst, max(ee.values()))
+        # the sheet pushes back harder the deeper it goes, so the last step re-aims until the
+        # hands are at the commanded depth (or three times)
+        move_rigid(ctx, st, lambda s, t: _bow(s, bar_c, y, R_it[:, 2], phi * t), 5, 1.0, end_correct=3)
         r.wait(hold_s)
+        worst = max(worst, max(float(np.linalg.norm(r.planned[h][0] - r.tcp_pose(h)[0])) for h in hands))
         if hasattr(ctx.world, "flex_deg"):
             max_bend = max(max_bend, abs(ctx.world.flex_deg()))
         r.move_hands(touch, 0.8, steps=3)
@@ -554,7 +612,8 @@ def press_over_edge(ctx: Context, item: str, fixture: str, edge: str = "bend_bar
     checks.append(Check("commanded_bend_deg", limit is None or want <= limit, round(want, 1), limit, "robot",
                         "2*atan(depth / hand-to-bend-line distance)"))
     checks.append(Check("press_tcp_error_mm", worst < 0.006, round(worst * 1000, 1), 6.0, "robot",
-                        "hands reached the pressed pose; a large error means the sheet or bar resisted"))
+                        "how far the hands were from the pressed pose while holding it there; a large error "
+                        "means the sheet or bar resisted"))
     checks.append(Check("sheet_bend_deg", max_bend >= 0.6 * want, round(max_bend, 2), round(0.6 * want, 2), "sim_state",
                         real_robot="side view from the head camera: angle between the sheet halves"))
     if hasattr(ctx.world, "bond_intact"):
@@ -570,9 +629,12 @@ def _align(bend_axis):
     return rot_about([0, 0, 1], -a)
 
 
+def _yaw(R) -> float:
+    return float(np.arctan2(R[1, 0], R[0, 0]))
+
+
 def _yaw_only(R):
-    yaw = np.arctan2(R[1, 0], R[0, 0])
-    return rot_about([0, 0, 1], yaw)
+    return rot_about([0, 0, 1], _yaw(R))
 
 
 def _bow(poses, line_point, line_axis, normal, phi):
@@ -921,10 +983,35 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left"):
 
 @skill(start="hands hold nothing that is still attached to something",
        success="both arms folded at the carry pose (joint error < 0.05 rad or m)",
-       recovery="move one arm at a time; check what the arm is touching", tags=("safety",))
-def tuck_arms(ctx: Context):
+       recovery="move one arm at a time; check what the arm is touching; if a parked arm still has no clear way "
+                "in, drive somewhere with more room first", tags=("safety",))
+def tuck_arms(ctx: Context, max_back: float = 0.4):
     """Raise both hands straight up and fold the arms to the carry pose (safe for driving).
+    An arm that was parked at its side only swings back in if its way is clear. If it is
+    not (the robot stands close to a machine or a wall), the base first backs straight
+    away, up to max_back metres, to the nearest spot where it is.
     Folded arms can still be over a machine: use stand_clear before starting one."""
-    e = ctx.robot.retract()
-    return SkillResult.from_checks([Check(f"{h}_joint_error", v < 0.05, round(v, 3), 0.05, "robot")
-                                    for h, v in e.items()], "tuck:")
+    r = ctx.robot
+    e = r.retract()
+    checks = []
+    stuck = sorted(getattr(r, "parked", ()))
+    if stuck:
+        x, y, yaw = r.base_pose()
+        backed = None
+        for dist in np.arange(0.1, max_back + 1e-6, 0.1):
+            base = (x - dist * np.cos(yaw), y - dist * np.sin(yaw), yaw)
+            if not all(r.can_unpark(h, base) for h in stuck):
+                continue
+            fail = drive(ctx, base, "straight back, to make room for the parked arm to fold in")
+            if fail is None:
+                backed = float(dist)
+                e = r.retract()
+            break
+        ctx.note("tuck: a parked arm had no clear way to fold in", hands=stuck, backed_away_m=backed)
+        left = sorted(getattr(r, "parked", ()))
+        checks.append(Check("parked_arms_folded_in", not left, backed, max_back, "robot",
+                            f"{' and '.join(stuck)} arm parked at its side had something in its way; "
+                            + (f"folded in after backing away {backed:.1f} m" if not left else
+                               f"still parked ({', '.join(left)}): no clear way within {max_back} m straight back")))
+    checks += [Check(f"{h}_joint_error", v < 0.05, round(v, 3), 0.05, "robot") for h, v in e.items()]
+    return SkillResult.from_checks(checks, "tuck:")
