@@ -45,10 +45,10 @@ def test_one_wide_hand_loads_a_bowl(robot):
 
     before = rt.al.VARIANT, rt.al.GRIPPER, rt.al.PLANNER, rt.al.NOSLIP
     try:
-        row = rt.job((robot, "simple:bowl", 1, "rule", None, None, 0, True, "roll_over", "wide_flat_pads", 0.12, 0))
+        row = rt.job((robot, "simple:bowl", 1, "rule", None, None, 0, True, "roll_over", "wide_flat_pads", 0.12, 0, "tip_over", 0.0, "simple"))
         assert row["success"], row["notes"]
         # the stock hand opens 12 cm: it says so instead of trying
-        row = rt.job((robot, "simple:bowl", 1, "rule", None, None, 0, True, "roll_over", None, 0.0, 0))
+        row = rt.job((robot, "simple:bowl", 1, "rule", None, None, 0, True, "roll_over", None, 0.0, 0, "tip_over", 0.0, "simple"))
         assert not row["success"] and "wider than this hand" in row["notes"][-1]
     finally:
         rt.al.VARIANT, rt.al.GRIPPER, rt.al.PLANNER, rt.al.NOSLIP = before
@@ -64,3 +64,18 @@ def test_cutlery_rule_clears_the_counter(gripper):
     dishes.select("simple:fork")
     row = hb.job(("simple:fork", "flat", gripper, np.zeros((0, 4, 4)), [], np.zeros((20, 3)), 0, 0))
     assert row["rule"]["held"]
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_stock_hand_rolls_a_mug_over(robot):
+    pytest.importorskip("ompl")
+    import robot_trials as rt
+
+    before = rt.al.VARIANT, rt.al.GRIPPER, rt.al.PLANNER, rt.al.NOSLIP
+    try:
+        row = rt.job((robot, "simple:mug", 1, "rule", None, None, 0, True, "held_two_hands", "stock", 0.0, 10,
+                      "roll_over", 0.06, "simple"))
+        assert row["success"], row["notes"]
+    finally:
+        rt.al.VARIANT, rt.al.GRIPPER, rt.al.PLANNER, rt.al.NOSLIP = before
+        rt.al.ITEM_JITTER = 0.0

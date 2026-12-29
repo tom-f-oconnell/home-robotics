@@ -127,7 +127,7 @@ def _set_base(m, d, x, y, yaw):
 
 def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0.54),
               n_dirs=24, yaw_offsets=(0.0, 0.35, -0.35, 0.7, -0.7), keep_out=None, tol=0.006,
-              touch_ok=None, stats: dict | None = None, self_collide=False):
+              touch_ok=None, stats: dict | None = None, self_collide=False, aligned_first=False):
     """Find a base pose from which `side` can reach every (pos, R) in `tcp_poses` without
     the robot overlapping anything (bodies named in `ignore`, e.g. the item, excepted).
     Pass a dict as `stats` to count why candidates were rejected (IK error or collision).
@@ -159,7 +159,8 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
         aligned = _pitch_aligned_bases(m, d2, ctrl, side, tcp_poses[-1])
         # Tried after the rings, not before: with aligned poses first the plate pinches
         # slipped (0 of 6 plates loaded against 6 of 6), though cutlery did better.
-        rings = rings + aligned
+        # aligned_first=True: much quicker where the hand's direction has to be exact.
+        rings = aligned + rings if aligned_first else rings + aligned
     for ring in rings:
         for group in ring:
             for (bx, by), yaw in group:
