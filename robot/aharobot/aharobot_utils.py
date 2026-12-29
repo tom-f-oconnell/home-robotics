@@ -99,6 +99,10 @@ class Controller:
         """
         return self._ik_search(side, pos, None, iters, tol, down=down)[0]
 
+    # The two fingers are interchangeable, so by default a hand turned half round counts as
+    # the pose asked for. True: it doesn't, for when what the hand holds has to turn over.
+    EXACT_ROLL = False
+
     def ik_pose(self, side: str, pos, R, iters: int = 300, tol: float = 2e-3):
         """Joint targets putting `{side}_tcp` at `pos` with orientation `R` (3x3, columns
         are the TCP x/y/z axes in world: z = approach, y = finger opening direction).
@@ -212,7 +216,7 @@ class Controller:
                 phi = np.arctan2(np.cross(Rc[:, 0], R[:, 0]) @ a, Rc[:, 0] @ R[:, 0])
                 jr = self.jids[side][5]
                 lim = m.jnt_range[jr]
-                if not lim[0] <= phi <= lim[1]:
+                if not lim[0] <= phi <= lim[1] and not Controller.EXACT_ROLL:
                     phi = phi - np.sign(phi) * np.pi  # fingers are symmetric: half a turn is the same grip
                 d2.qpos[self.qadr[side][5]] = np.clip(phi, *lim)
         elif isinstance(seed, tuple) and seed[0] == "abs":
@@ -258,6 +262,10 @@ class Controller:
         if R is not None:
             Rc = d2.site_xmat[site].reshape(3, 3)
             err += 0.05 * np.linalg.norm(_turn(Rc, R))
+            if Rc[:, 2] @ R[:, 2] < 0.5:  # _turn is also zero with the hand pointing backwards
+                err += 1.0
+            if Controller.EXACT_ROLL and np.trace(Rc.T @ R) < 1:  # over 90 degrees off
+                err += 1.0
         elif down:
             err += 0.05 * np.linalg.norm(np.cross(d2.site_xmat[site].reshape(3, 3)[:, 2], [0, 0, -1.0]))
         return d2.qpos[self.qadr[side]].copy(), err

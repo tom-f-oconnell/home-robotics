@@ -66,30 +66,56 @@ waistband), so plain garments without one can't be read.
 ## Putting a garment away
 
 ```bash
-MUJOCO_GL=egl python sim/clothes_storage/put_away.py --robot tall,pitch --homes 10-15
+MUJOCO_GL=egl python sim/clothes_storage/put_away.py --robot tall_onepost,pitch_onepost --homes 30-35
 ```
 
 A trial counts if the garment ends within 4 cm of the chosen spot, within 15 degrees of the
 others' direction (25 for standing ones), flat and below the drawer's rim, nothing else in
 the drawer moved more than 3 cm, and the robot closed the drawer.
 
-Six dressers that weren't used while writing it (homes 10 to 15), five garments each:
+The right arm lays the garment. The left hand (on its 45 cm post) pinches the top edge of the
+drawer's front so that the drawer can't slide. Six dressers that weren't used while writing it
+(homes 30 to 35), five garments each, 2026-12-29:
 
-| | `tall` | `pitch` |
+| put away | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
-| put away | **18 of 30** | **17 of 30** |
-| standing in a row | 9 of 12 | 10 of 12 |
-| lying in stacks | 9 of 18 | 7 of 18 |
+| **holding the drawer** | **22 of 30** | **21 of 30** |
+| same code with one hand (`--one-hand`) | 17 of 30 | 19 of 30 |
 
-The 25 failures:
+Nine garments made it only with the drawer held, one only without. Every standing garment that was
+tried made it (8 of 8 per robot, with or without holding); lying in stacks is the harder half.
 
-- **15 lie too near the front, by 4 to 14 cm**, facing the right way in every case. In the
-  four that were traced, the drawer had been pushed partly shut: sliding a garment back
-  drags the drawer along, and in one case it had moved before that. Next step: hold the
-  drawer open with the other hand.
-- **9 had no collision-free way to lay it down.** Mostly the wrist or base would hit the open
-  drawer, when the held edge comes close to the drawer's front.
-- **1 was laid the wrong way round and pushed others aside**: the direction was misread.
+The 17 failures with holding:
+
+- **6 had no collision-free way to lay the garment down** (3 per robot, the same garments:
+  underwear in homes 31 and 32, socks in 32).
+- **1 planned for over 590 s** and was stopped (`tall_onepost`, home 31, socks). Looking for a
+  place for the second hand is slow; most trials take well under a minute, a few take 5.
+- **5 ended 4 to 9 cm too near the front** although the drawer stayed put.
+- **1 ended 7 cm too near the front because the drawer slid**: no place was found for the second hand.
+- **4 were laid askew** (5 to 9 cm sideways, or turned by 55 to 89 degrees). Not traced yet.
+
+An earlier version scored 18 of 30 (`tall`) and 17 of 30 (`pitch`) on homes 10 to 15. Those are other
+robots and other dressers, so the difference isn't a clean measure of the changes.
+
+Between drags the simulator tells the robot where the garment lies, with an error of about 0.7 cm
+added. A camera would have to do that.
+
+### Wide flat finger pads against the stock fingers
+
+Same dressers (homes 30 to 35), same code (a6ad357), drawer held, `--gripper stock` or `--gripper wide_flat_pads`:
+
+| put away | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| stock fingers | 22 of 30 | 23 of 30 |
+| wide flat pads | 19 of 30 | 20 of 30 |
+
+Garment by garment, 8 made it only with the stock fingers and 2 only with the pads. That leans towards the
+stock fingers but could be chance (sign test p = 0.11), and the motions were tuned with them; for the
+pads only the 6 mm longer reach was corrected. Garments shifted as little when let go with either (median 0.8 to 0.9 cm).
+These garments can't unfold and don't stick like cloth; whether cloth comes along when the
+hand opens is tested with `run_sticks.sh`. On a coarse 2 cm mesh, one case each, it didn't with either.
+(`tall_onepost`, home 31, socks ran out of time at 590 s with both and counts as a failure.)
 
 What is assumed: the garment is already folded and lies with one edge over the table's
 front edge; the first look into all drawers happens with the drawers slid open by the
@@ -105,25 +131,58 @@ Things learned on the way:
 - **Lay it down along an arc, sideways first.** Going down first makes the garment belly
   out and fold up under the hand (misses of 5 to 15 cm).
 - **The hand can't go in under the drawers above.** Garments that belong at the back are laid
-  down nearer the front and slid back. Pushed too far, they push the drawer shut.
+  down nearer the front and moved back.
+- **Drag, don't push.** Pushed by its near edge, a garment buckles and its far edge stays where it is.
+  That, more than the drawer moving, was why many landed too near the front: holding the drawer alone
+  changed none of 22 matched trials (homes 20 to 22). Pressing closed fingertips on top and dragging works, but it drags
+  the drawer along too, by 4 to 9 cm in some trials, and that is where the second hand helps.
+- **One drag isn't enough**, so the robot checks and repeats, up to 6 times.
+- **Choose the edge and the hand's tilt before picking up.** Tilting the hand by 12 to 20 degrees keeps
+  the wrist off the drawer's front for garments standing near it.
 
 ## Does a real fold survive this?
 
 `put_away.py` can't tell, because its garments can't unfold. `carry_bench.py` tries it on
 cloth folded in half twice (4 layers, 20 x 22 cm), with a floating hand.
 
-Not answered yet. Three things showed up on the CPU, on meshes of 1 to 2 cm, which put only
-a few cloth vertices between the fingers (the garment folding runs have 100 or more):
+**Not reliably, with one hand.** On the 3090 with a 5 mm mesh (21 cases, 2026-12-29, code a8c2065, fingers
+of `tall` and `pitch`, hand pointing straight down while carrying):
 
-- An overhang of 4 to 5 cm doesn't stick out, it hangs straight down over the table's edge, so
-  a level hand did not get hold of it. `put_away.py` picks up exactly that way, with garments that
-  are stiffer than this cloth. Real folded clothes will be somewhere in between.
-- Pinching the folded edge from above gets hold of all four layers when the fingers reach
-  3 cm in, but the cloth slips out while it is being carried (meshes of 1 and 2 cm).
-- With the fingers 1 to 2 cm in, it was not picked up (one setting each).
+| | cases |
+| --- | --- |
+| slipped out when lifted | 7 |
+| lifted, then all four layers lost | 11 |
+| kept two of the four layers | 2 |
+| kept all four and laid them down | **1** |
 
-A fair test needs a finer mesh and so a GPU:
+- The one that held: `tall`, a level hand on the folded edge, which sticks out 3 cm over the table's
+  edge, fingers closed to 12 mm. The laid-down cloth was 3.1 cm from its folded shape on average (worst 5%: 7.4 cm).
+  With 4 cm sticking out it was lost, and `pitch` lost it both ways. So it may be luck.
+  `tall` has the wide flat finger pads; both current designs (`tall_onepost`, `pitch_onepost`) have the
+  stock gripper, like `pitch`, which never kept all four.
+- Pinching from above with the fingers leaning in by 30 degrees never kept a layer (13 cases).
+- Pointing straight down at the loose edges kept only two layers, on both robots.
+
+So the put-away scores above only hold if the garment stays folded, and one pinched edge doesn't
+ensure that. Next: check whether the grip that worked is repeatable; otherwise support the fold from
+below or carry it with both hands.
+
+The cloth doesn't push back on the hand here, so grip force isn't tested.
+
+To run it (needs a GPU):
 
 ```bash
 sim/clothes_storage/run_carry_batch.sh cuda:0     # writes carry_runs/carry_<date>.tar.gz
+```
+
+Follow-up, 24 cases round the grip that worked, wide pads against the stock gripper:
+
+```bash
+sim/clothes_storage/run_carry_front.sh cuda:0     # writes carry_runs/front_<date>/carry.csv and log.txt
+```
+
+Does cloth stick to the fingers when they open (12 short cases, pads and stock)?
+
+```bash
+sim/clothes_storage/run_sticks.sh cuda:0     # writes carry_runs/sticks_<date>/sticks.csv
 ```

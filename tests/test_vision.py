@@ -1,12 +1,14 @@
 """robot/vision without the detector (which needs a 650 MB download): the outlines come from
 the simulator here, and the depth faults and the pose fitting are what is tested."""
 
+import os
 import sys
 from pathlib import Path
 
-import mujoco
-import numpy as np
-import pytest
+os.environ.setdefault("MUJOCO_GL", "egl")  # must be set before mujoco loads
+import mujoco  # noqa: E402
+import numpy as np  # noqa: E402
+import pytest  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO / "robot"), str(REPO / "robot" / "aharobot"), str(REPO / "sim" / "dish_unloading")]
@@ -41,9 +43,10 @@ def outlines(m, d, cam):
     return {t: body == m.body(f"{t}_0").id for t in PLACES}
 
 
-def test_depth_fails_on_glass_and_shiny_metal_but_not_on_china(view):
+@pytest.mark.parametrize("depth", ["pair", "active"])
+def test_depth_fails_on_glass_and_shiny_metal_but_not_on_china(view, depth):
     m, d = view
-    cam = Camera(m)
+    cam = Camera(m, depth=depth)
     fr, seen = cam.see(d), outlines(m, d, cam)
     cam.close()
     missing = {t: np.mean(fr.depth[k] == 0) for t, k in seen.items()}

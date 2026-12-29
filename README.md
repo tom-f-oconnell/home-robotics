@@ -50,6 +50,7 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 | Path | What |
 | --- | --- |
 | `robot/aharobot/` | Simulated AhaRobot (URDF + MuJoCo MJCF), shared by every task, with an optional [motion planner](robot/aharobot/README.md#motion-planning-planningpy-optional) |
+| `robot/vision/` | [Finding dishes with the robot's head camera](robot/vision/README.md), with simulated camera faults |
 | `robot/cad/` | CAD of the new arms, and the robot pictures below |
 | `sim/laundry_folding/` | Cloth folding with AhaRobot in LeHome (Isaac Lab, needs an RTX GPU) |
 | `sim/dishwasher_loading/` | Dishwasher loading with AhaRobot in RoboCasa (MuJoCo, CPU is fine) |
@@ -140,17 +141,22 @@ an unknown future kitchen, so the target is a range: a first shelf from 1.40 m (
 [54 in cabinet bottom](https://bobvila.com/articles/upper-cabinet-height)) to 1.55 m (6 in
 higher), and a second shelf up to 1.83 m. Details: [sim/design_study/README.md](sim/design_study/README.md).
 
-| Option | Parts | Landed in the US (est.) | Column height | Dishes onto shelves at 1.40 / 1.55 / 1.68 / 1.83 m | Into the dishwasher |
-| --- | --- | --- | --- | --- | --- |
-| Stock AhaRobot | $990 | $1.5k to $1.7k | 1.53 m | none at 1.40 m | 27 of 30 |
-| 1. Lift 35 cm taller | about $1.06k | $1.6k to $1.8k | 1.88 m | 5 / 2 / 0 / 0 of 5 | not rerun |
-| **1 + a 45 cm post under one arm** (`tall_onepost`) | **about $1.08k** | **$1.7k to $1.9k** | 1.88 m | **15 / 15 / 15 / 15 of 15** | **27 of 30** |
-| 2. New arms | $2.0k to $2.5k | $2.9k to $3.2k | 1.53 m | 5 / 4 / 3 / 0 of 5 | 19 of 30 |
-| 2 + a 45 cm post under one arm (`pitch_onepost`) | $2.0k to $2.5k | $2.9k to $3.2k | 1.53 m | 14 / 14 / 14 / 14 of 15 | 15 of 30 |
+| Option | Parts | Landed in the US (est.) | Column height | Dishes onto shelves at 1.40 / 1.55 / 1.68 / 1.83 m | Into the dishwasher | Dishwasher to a 1.55 m shelf |
+| --- | --- | --- | --- | --- | --- | --- |
+| Stock AhaRobot | $990 | $1.5k to $1.7k | 1.53 m | none at 1.40 m | 29 of 30 | can't reach the shelf |
+| 1. Lift 35 cm taller | about $1.06k | $1.6k to $1.8k | 1.88 m | 5 / 2 / 0 / 0 of 5 | not rerun | not run |
+| **1 + a 45 cm post under one arm** (`tall_onepost`) | **about $1.08k** | **$1.7k to $1.9k** | 1.88 m | **15 / 15 / 15 / 15 of 15** | **29 of 30** | **25 of 25** |
+| 2. New arms | $2.0k to $2.5k | $2.9k to $3.2k | 1.53 m | 5 / 4 / 3 / 0 of 5 | 19 of 30 | not run |
+| 2 + a 45 cm post under one arm (`pitch_onepost`) | $2.0k to $2.5k | $2.9k to $3.2k | 1.53 m | 14 / 14 / 14 / 14 of 15 | 19 of 30 | 24 of 25 |
 
 All simulated: dinner plate, side plate, bowl, mug and glass, one at a time from the counter
 onto an empty shelf, and 10 item types in 3 layouts into the dishwasher. The dish positions
-come from the simulator, not a camera.
+come from the simulator, not a camera. The last column is the same five dishes in 5 layouts:
+the low arm takes one out of the rack and sets it on the counter, and the high arm puts it on
+the shelf (cups and bowls stay upside down). In the
+[realistic dishwasher](sim/dish_unloading/README.md) that worked 15 of 15 times on both one-post
+robots. Loading is harder there: in another test it fell from 30 to 21 of 30 for the taller lift
+without a post, and from 20 to 11 of 30 for the new arms.
 
 - **The post** is a piece of aluminium profile between one lift carriage and its arm. That arm
   works 45 cm higher and does the shelves. The other arm stays low for the dishwasher. With
@@ -196,8 +202,8 @@ because each lift already comes with a stepper.
 
 Keeps the stock arms. The gripper reaches the front of a shelf at 1.40 m instead of
 none, and about 1.50 m pointing down (est.) instead of 1.15 m. The fingers are optional:
-the stock gripper did every shelf test above, and a wider one has not yet picked up a bowl
-in simulation. With the lift alone the change is about +$65, and the one-arm post adds about
+the stock gripper did every shelf test above, and wider ones mostly help with loading realistic bowls
+(below). With the lift alone the change is about +$65, and the one-arm post adds about
 $20 (est.: 45 cm of 4040 profile and brackets).
 
 | Part | Qty | Unit | Subtotal | Price status |
@@ -216,6 +222,27 @@ $20 (est.: 45 cm of 4040 profile and brackets).
 | **Removed** | | | **$192** |
 
 **Net: about +$95.** Of that, about $65 is the lift and $30 the fingers.
+
+#### What the wider fingers take on the real hand
+
+Checked against AhaRobot's published hand parts (`Effector`, `Finger`, `Rack`, `Gear` and the MGN7C rail in
+Astra_Hardwares); not drawn or built. To go from 12 to 18 cm, each finger travels 9 cm instead of 6:
+
+- **Rails:** both fingers' carriages (23 mm long) share a 200 mm rail. 18 cm of opening needs about 23 cm, so a 250 mm
+  rail, and a longer mount for it on the printed hand.
+- **Gear racks:** 94 mm long now, about 125 mm for the extra travel. Printed, like the mount and the pads' backing.
+- **Servo:** the printed gear is 30 mm across, so 9 cm is about one full turn (est. 370 degrees). The servo's normal position mode
+  stops at 360, so it needs its [multi-turn mode](https://docs.waveshare.com/Memory_Map_Explanation/ST_Servo_Memory_Map_Explanation)
+  or a gear about 2 mm larger, which costs about 7% of the grip force.
+- **Cost:** about $30 a robot (rails $4 more than stock, pads $20, printing $5), included above.
+- **Weight at the wrist:** about 40 g more per hand (est.: rails 20 g, pads and backing 15 g, racks 5 g).
+- **Drawback:** opened wide, the hand is at least 5 cm wider, which matters between dishes in a rack.
+
+In simulation it lets one hand load the realistic bowls (36 of 40 on each design); the stock hand managed 1 of 3 on
+`tall_onepost` and none on `pitch_onepost`. Plates come out the same. Cups load with either hand when they're gripped
+from the side and the wrist rolls them over, so bowls are the reason to change the fingers. With at least the extra 40 g and
+at most 37 N per finger instead of 40 N, bowls and cups still load (4 bowls and 2 to 4 cups per design, one try each; see "Bowls with one
+hand" in [the loading README](sim/dishwasher_loading/README.md)).
 
 ### Modification 2: arms that swing up and down (about +$1.0k to $1.5k, robot about $2.0k to $2.5k)
 

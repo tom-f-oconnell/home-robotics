@@ -51,9 +51,12 @@ def _session(repo: str, file: str):
     so.log_severity_level = 3
     so.enable_cpu_mem_arena = False  # else a CPU run keeps several GB
     so.intra_op_num_threads = int(os.environ.get("HOMEBOT_VISION_THREADS", 0))
-    want = ("CUDAExecutionProvider", "CPUExecutionProvider")
-    return ort.InferenceSession(hf_hub_download(repo, file), so,
-                                providers=[p for p in want if p in ort.get_available_providers()])
+    providers = ["CPUExecutionProvider"]
+    if "CUDAExecutionProvider" in ort.get_available_providers():
+        ort.preload_dlls()  # CUDA and cuDNN from pip (onnxruntime-gpu[cuda,cudnn])
+        cap = int(float(os.environ.get("HOMEBOT_VISION_GPU_GB", 5)) * 2**30)  # per model
+        providers.insert(0, ("CUDAExecutionProvider", {"gpu_mem_limit": cap, "arena_extend_strategy": "kSameAsRequested"}))
+    return ort.InferenceSession(hf_hub_download(repo, file), so, providers=providers)
 
 
 @lru_cache
@@ -67,10 +70,17 @@ def _models():
             _session(SAM, "onnx/vision_encoder.onnx"), _session(SAM, "onnx/prompt_encoder_mask_decoder.onnx"))
 
 
-def _run(sess, feeds):
+def _run(sess, feeds, release=False):
+    """release: give GPU memory back afterwards (slower next time)."""
     types = {i.name: i.type for i in sess.get_inputs()}
     feeds = {k: v.astype(np.float16) if types[k] == "tensor(float16)" else v for k, v in feeds.items() if k in types}
-    return dict(zip([o.name for o in sess.get_outputs()], sess.run(None, feeds)))
+    opt = None
+    if release and sess.get_providers()[0].startswith("CUDA"):
+        import onnxruntime as ort
+
+        opt = ort.RunOptions()
+        opt.add_run_config_entry("memory.enable_memory_arena_shrinkage", "gpu:0")
+    return dict(zip([o.name for o in sess.get_outputs()], sess.run(None, feeds, opt)))
 
 
 def boxes(rgb: np.ndarray, prompts=PROMPTS):
@@ -149,9 +159,11 @@ def segments(rgb: np.ndarray, region, step: int = 28) -> list[Detection]:
     pick = lambda q, n: q if len(q) <= n else [q[i] for i in rng.choice(len(q), n, replace=False)]  # noqa: E731
     g = np.array(pick(coarse, 120) + pick(fine, 120), float)
     kept, small = [], []
-    for part in np.array_split(g, max(1, len(g) // 32)):
+    # 8 points at a time: 32 needed several blocks of 310 MB, too much for a 2 GB cap on a GPU
+    parts = [g[i:i + 8] for i in range(0, len(g), 8)]
+    for part in parts:
         r = _run(dec, dict(input_points=(part[None, :, None] * s).astype(np.float32),
-                           input_labels=np.ones((1, len(part), 1), np.int64), **emb))
+                           input_labels=np.ones((1, len(part), 1), np.int64), **emb), release=part is parts[-1])
         on = r["pred_masks"][0][:, :, :int(np.ceil(im.shape[0] / 4)), :int(np.ceil(im.shape[1] / 4))]
         for q, low in zip(r["iou_scores"][0].ravel(), on.reshape(-1, *on.shape[2:])):
             m = low > 0
@@ -260,3 +272,24 @@ def draw(rgb: np.ndarray, dets: list[Detection]) -> np.ndarray:
         cv2.rectangle(im, (x0, y0), (x1, y1), c, 2)
         cv2.putText(im, f"{d.label} {d.score:.2f}", (x0, max(12, y0 - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, c, 1, cv2.LINE_AA)
     return im
+
+
+if __name__ == "__main__":  # how fast it runs here, and on what
+    import subprocess
+    import time
+
+    pic = (np.random.default_rng(0).random((720, 720, 3)) * 255).astype(np.uint8)
+    boxes(pic), masks_in_boxes(pic, [[200, 200, 400, 400]])
+    print("runs on", _models()[0].get_providers()[0])
+    for name, f in (("find boxes in one tile", lambda: boxes(pic)),
+                    ("outline 10 boxes", lambda: masks_in_boxes(pic, [[200, 200, 400, 400]] * 10))):
+        t = time.time()
+        for _ in range(5):
+            f()
+        print(f"{name}: {(time.time() - t) / 5:.3f} s")
+    try:
+        used = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader"],
+                              capture_output=True, text=True).stdout
+        print("GPU memory:", [x for x in used.splitlines() if x.startswith(str(os.getpid()))])
+    except FileNotFoundError:
+        pass

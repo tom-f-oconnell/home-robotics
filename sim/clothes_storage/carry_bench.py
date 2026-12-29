@@ -214,6 +214,72 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
     return r
 
 
+def sticks(robot, closed, cell, opened, device, out, width=0.20, length=0.22):
+    """Does cloth come along when the hand lets go? The hand takes the folded edge of a garment
+    lying on the table, from above and without lifting it, opens, and goes straight up."""
+    t0 = time.perf_counter()
+    urdf, fingers = gb.make_hand(robot)
+    fn.au.ROBOT_URDF = urdf
+    v, tri, layer, depth = folded(width, length, cell, -0.08, "spine")
+
+    def add(builder, prm):
+        builder.add_cloth_mesh(vertices=[wp.vec3(*(p * CM)) for p in v], indices=tri.reshape(-1).tolist(),
+                               rot=wp.quat_identity(), pos=wp.vec3(0.0, 0.0, 0.0), vel=wp.vec3(0.0, 0.0, 0.0),
+                               density=0.02, scale=1.0, **{**prm, "edge_ke": gb.fg.BEND_KE})
+
+    sim = fn.FoldSim("bench", device, add_cloth=add)
+    sim.prismatic |= {"bench_x", "bench_y", "bench_z"}
+    R = gb.rot("z", np.pi / 2) @ gb.FLIP
+    low = -min(((vf + q * ax) @ R.T)[:, 2].min() for q in (0.03, closed / 2) for vf, ax in fingers.values())
+    st = dict(p=np.array([X_TABLE + 0.08 + 0.02, 0, TT + low + 0.08]), g=0.03)
+
+    def pose():
+        return dict(bench_x=st["p"][0], bench_y=st["p"][1], bench_z=st["p"][2], bench_yaw=np.pi / 2,
+                    bench_lean=0.0, joint_r7r=st["g"], joint_r7l=-st["g"])
+
+    def cloth():
+        return sim.state_0.particle_q.numpy() / CM
+
+    def go(seconds, dz=0.0, g=None):
+        k = max(1, round(seconds * sim.fps))
+        z0, g0, top = st["p"][2], st["g"], 0.0
+        for i in range(1, k + 1):
+            f = 0.5 - 0.5 * np.cos(np.pi * i / k)
+            st["p"][2] = z0 + f * dz
+            st["g"] = g0 + f * ((g if g is not None else g0) - g0)
+            sim.set_robot_target(pose())
+            sim.step()
+            top = max(top, float(cloth()[:, 2].max()))
+        return top
+
+    sim.set_robot_pose(pose())
+    go(0.4)
+    go(0.8, dz=-0.079)
+    go(0.6, g=closed / 2)
+    rel = (cloth() - st["p"]) @ R
+    pinched = int(((np.abs(rel[:, 0]) < 0.02) & (np.abs(rel[:, 1]) < st["g"] + 0.012) & (rel[:, 2] > -0.03) & (rel[:, 2] < 0.02)).sum())
+    before = cloth()
+    go(0.5, g=opened)
+    rest = cloth()[:, 2].max()
+    top = go(0.8, dz=0.12)
+    up = cloth()[:, 2] - before[:, 2]
+    go(0.6)
+    moved = np.linalg.norm(cloth() - before, axis=1) * 100
+    r = dict(robot=robot, closed_mm=round(closed * 1000, 1), opened_cm=round(200 * opened, 1), pinched=pinched,
+             came_along_cm=round(100 * float(top - rest), 1), still_up=int((up > 0.03).sum()),
+             moved_cm=round(float(moved.mean()), 1), moved_max=round(float(np.percentile(moved, 95)), 1),
+             wall_s=round(time.perf_counter() - t0))
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / "sticks.csv"
+    new = not path.exists()
+    with open(path, "a", newline="") as fh:
+        w = csv.DictWriter(fh, r.keys())
+        if new:
+            w.writeheader()
+        w.writerow(r)
+    print("  ".join(f"{k}={x}" for k, x in r.items()), flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 
@@ -235,7 +301,13 @@ def main():
     ap.add_argument("--inset", type=num(float), default=[0.02], help="m, from above: the grasp point this far inside the edge")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--out", type=Path, default=Path("runs/carry"))
+    ap.add_argument("--sticks", action="store_true", help="only test whether cloth comes along when the hand lets go")
+    ap.add_argument("--opened", type=num(float), default=[0.03], help="with --sticks: m each finger opens to let go")
     a = ap.parse_args()
+    if a.sticks:
+        for robot, closed, opened in itertools.product(a.robot, a.closed, a.opened):
+            sticks(robot, closed, a.cell, opened, a.device, a.out)
+        return
     for robot, pick, grip, over, inset, closed, tilt, speed in itertools.product(
             a.robot, a.pick, a.grip, a.over, a.inset, a.closed, a.tilt, a.speed):
         bench(robot, pick, grip, closed, tilt, a.width, a.length, a.cell, over, inset, speed, a.device, a.out)

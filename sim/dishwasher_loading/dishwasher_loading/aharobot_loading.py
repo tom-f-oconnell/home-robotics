@@ -22,6 +22,7 @@ upper rack is out and the lower one pushed in. Moving racks with the robot is no
 
 from __future__ import annotations
 
+import itertools
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -37,7 +38,7 @@ import grasping as g  # noqa: E402
 import variants  # noqa: E402
 from aharobot_utils import Controller  # noqa: E402
 
-from dish_unloading import scene  # noqa: E402
+from dish_unloading import items, scanned, scene  # noqa: E402
 from dish_unloading.items import CUTLERY, ITEM_TYPES  # noqa: E402
 
 Z = np.array([0.0, 0.0, 1.0])
@@ -62,6 +63,8 @@ PLANNER = False  # True: big arm moves are planned around obstacles (robot/aharo
 # that press on the robot itself are rejected, and the idle arm is parked at the top
 CUP_FROM_INSIDE = True  # tip cups over with the fingers inside; False: push from outside
 EYES = None  # None: item poses come from the simulator. Else a seeing.Eyes: from the head camera
+MUG_BACK = 0.015  # m, see build()
+NOSLIP = 10  # MuJoCo's extra friction passes per step; at 0 held items creep out of closed fingers
 ITEM_JITTER = 0.0  # >0: move the item's start by up to this much (m), and turn cutlery up to 25 degrees
 
 
@@ -116,6 +119,15 @@ def chassis_blocked(x, y, yaw) -> bool:
     return bool(np.any(in_door))
 
 
+def solve_base(ctrl, options, ignore, stats=None, tries=1500):
+    """For when plan_base's rings found nothing: solve base and arm together, for any of
+    `options` (lists of TCP poses). Returns (plan, option index) or None."""
+    m, d = ctrl.m, ctrl.d
+    start = [d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_y", "base_yaw")]
+    return g.solve_base(m, d, SIDE, options, ignore=ignore, keep_out=chassis_blocked, tries=tries, stats=stats,
+                        path_blocked=lambda *b: g.base_path(start, *b, clear_y(), chassis_blocked) is None)
+
+
 @dataclass
 class Trial:
     item: str
@@ -152,9 +164,10 @@ def attach_robot(scene_xml: str, wide_wrist: bool = False) -> mujoco.MjModel:
                            wrist_limit=limit).compile()
 
 
-def build(seed: int, item_type: str, wide_wrist: bool | float = False, start_lying: bool = False):
+def build(seed: int, item_type: str, wide_wrist: bool | float = False, start_lying: bool = False, others=()):
     """Scene with one item of `item_type` on the counter and AhaRobot. start_lying stages a
-    cup or glass on its side (opening toward -x), to test re-picking on its own."""
+    cup or glass on its side (opening toward -x), to test re-picking on its own. others: more
+    scene.PlacedItem to put in the scene, such as dishes that are already in the cupboard."""
     lay = loading_layout(seed)
     cands = [i for i in lay.items if i.type == item_type]
     if not cands:
@@ -166,11 +179,16 @@ def build(seed: int, item_type: str, wide_wrist: bool | float = False, start_lyi
         pos = [STAGE[0] + h / 2, 0.20, scene.COUNTER_Z + max(rb, rt) + 0.003]
         quat = scene.quat_from_axes(x=[0, 0, 1], z=[-1, 0, 0])
     it.pos, it.quat = np.array(pos, float), np.array(quat, float)
-    lay.items = [it]
+    lay.items = [it, *others]
     lay.rack_targets = {it.name: lay.rack_targets[it.name]}
     scene.WIRE_RACKS = WIRE_RACK
+    if WIRE_RACK and item_type == "mug" and scene.DISHWASHER == "simple":
+        # The wire rack's bowl tines end 3 mm from a mug standing in its spot. A firmly held mug
+        # comes down on their tips and is levered over, so aim further back.
+        lay.rack_targets[it.name].pos[1] += MUG_BACK
     scene.SINK = SINK
     m = attach_robot(scene.build_mjcf(lay, gripper=False), wide_wrist)
+    m.opt.noslip_iterations = NOSLIP
     d = mujoco.MjData(m)
     upper = lay.rack_targets[it.name].where == "dishwasher_upper"
     d.qpos[m.joint("lower_rack_slide").qposadr[0]] = 0.0 if upper else scene.RACK_OUT_Q
@@ -229,13 +247,15 @@ def grasp_poses(m, d, name: str, t: str, pose=None, other_end: bool = False):
     L = spec.dims[0]
     ax = -R[:, 0] if other_end else R[:, 0]
     pos = p - ax * ((0.20 if other_end else 0.30) * L)  # clear of a spoon's bowl
-    pos[2] = max(pos[2], scene.COUNTER_Z + 0.008)
+    # wide_flat_pads reach 2 cm past the TCP, the stock fingers 1.5 cm
+    pos[2] = max(pos[2], scene.COUNTER_Z + (0.014 if hand_open(m) > 0.08 else 0.008))
     Rt = g.tcp_frame(-Z, np.cross(Z, ax))
     return (pos + 0.10 * Z, Rt), (pos, Rt), 0.03
 
 
-def place_candidates(env, name, t, rel, regrasped: bool = False):
-    """TCP (pre-place, place) pairs for the item's rack target, spun about symmetry axes."""
+def place_candidates(env, name, t, rel, regrasped: bool = False, any_turn: bool = False):
+    """TCP (pre-place, place) pairs for the item's rack target, spun about symmetry axes.
+    any_turn: cutlery may stand in its compartment turned any way about the vertical."""
     m, d = env.model, env.data
     tgt = env.layout.rack_targets[name]
     rack = "lower_rack" if tgt.where == "dishwasher_lower" else "upper_rack"
@@ -244,9 +264,12 @@ def place_candidates(env, name, t, rel, regrasped: bool = False):
     R_t = Rr @ g.quat_to_R(tgt.quat)
     spec = ITEM_TYPES[t]
     spins = np.linspace(0, 2 * np.pi, 12, endpoint=False) if spec.kind in ("plate", "hollow") else [0.0]
+    turn = any_turn and spec.kind == "cutlery"
+    if turn:
+        spins = np.linspace(0, 2 * np.pi, 12, endpoint=False)
     out = []
     for s in spins:
-        Ri = R_t @ g.rot_about([0, 0, 1], s)
+        Ri = g.rot_about(Z, s) @ R_t if turn else R_t @ g.rot_about([0, 0, 1], s)
         tp, tR = g.tcp_for_item(rel, p_t, Ri)
         if spec.kind == "hollow" and not regrasped:
             # turn the item over by rolling about the approach axis; turning it about the pinch
@@ -343,6 +366,8 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
         tr.grasped = regrasp_under_rim(ctrl, env, it.name, tr)
         tr.stage = "done"
         return tr
+    if regrasp == "roll_over" and ITEM_TYPES[item_type].kind == "hollow":
+        return roll_over(ctrl, env, it, item_type, tr)
     if regrasp is None:
         regrasp = item_type in REGRASP_TYPES
     if flop:
@@ -362,6 +387,8 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
     tr.stage = "plan pick"
     plan = g.plan_base(m, d, SIDE, [pre, grasp], near=grasp[0], ignore=[it.name], keep_out=chassis_blocked,
                        self_collide=PLANNER)
+    if plan is None:
+        plan = (solve_base(ctrl, [[pre, grasp]], [it.name]) or (None,))[0]
     if plan is None:
         tr.notes.append("no base pose reaches the grasp")
         return tr
@@ -427,19 +454,63 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
     return place_held(ctrl, env, it, item_type, tr, rel, False)
 
 
-def place_held(ctrl, env, it, item_type, tr, rel, regrasped) -> Trial:
-    """Carry the held item to its rack pose, let go and score it."""
+def _clear_pose(ctrl, q, item) -> bool:
+    """Whether the arm at `q` touches nothing, itself included (the fingers may touch the item)."""
+    d2 = mujoco.MjData(ctrl.m)
+    d2.qpos[:] = ctrl.d.qpos
+    d2.qpos[ctrl.qadr[SIDE]] = q
+    mujoco.mj_forward(ctrl.m, d2)
+    return not g.robot_collisions(ctrl.m, d2, [item], self_collide=True)
+
+
+def _patient_move(ctrl, q, seconds, tr) -> None:
+    """move_joints, but give the motion planner more time before falling back to a blind move:
+    that swung the forearm into the robot's own wide fingers, or the hand into the bowl."""
+    if ctrl.planner is not None and ctrl.is_big_move(SIDE, q):
+        usual = ctrl.planner.timeout
+        try:
+            for ctrl.planner.timeout in (usual, 5 * usual, 15 * usual):
+                if ctrl.planner.move(SIDE, q):
+                    return
+        finally:
+            ctrl.planner.timeout = usual
+        tr.notes.append(f"no planned way there ({ctrl.planner.last['why']})")
+    ctrl.move_joints(SIDE, q, seconds)
+
+
+COARSE = dict(n_dirs=12, yaw_offsets=(0.0, 0.5, -0.5), aligned_first=True)  # plan_base options for a quick look
+
+
+def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.05,
+               cands=None) -> Trial:
+    """Carry the held item to its rack pose (or one of `cands`), let go and score it."""
     m, d = env.model, env.data
     tr.stage = "plan place"
-    plan2 = None
+    plan2 = item_goal = None
     stats: dict = {}
-    for pre_p, place_p in place_candidates(env, it.name, item_type, rel, regrasped=regrasped)[:6]:
+    given = cands is not None
+    if given:  # many: search them coarsely before searching the first few in full
+        tries = [(c, COARSE) for c in cands] + [(c, {}) for c in cands[:12]]
+    else:
+        cands = place_candidates(env, it.name, item_type, rel, regrasped=regrasped)
+        tries = [(c, {}) for c in cands[:6]]
+    for (pre_p, place_p), how in tries:
         plan2_R.R = place_p[1]
         tgt_xy = place_p[0]
         plan2 = g.plan_base(m, d, SIDE, [pre_p, place_p], near=tgt_xy, ignore=[it.name], keep_out=chassis_blocked,
-                            radii=(0.35, 0.45, 0.55), stats=stats, self_collide=PLANNER)
+                            radii=(0.35, 0.45, 0.55), stats=stats, self_collide=PLANNER, **how)
         if plan2 is not None:
             break
+    if plan2 is None and cands:
+        if not given:
+            cands = place_candidates(env, it.name, item_type, rel, regrasped=regrasped, any_turn=True)
+        got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats)
+        if got is not None:
+            plan2 = got[0]
+            plan2_R.R = cands[got[1]][1][1]
+            tr.notes.append("base and arm solved together for the rack")
+            pre_i, place_i = ((p + R @ rel[0], R @ rel[1]) for p, R in cands[got[1]])
+            item_goal = (pre_i, place_i)
     if plan2 is None:
         tr.notes.append("no base pose reaches the rack target with this grasp")
         tr.notes.append(f"rejections: {stats}")
@@ -453,7 +524,19 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped) -> Trial:
     if err > 0.02:
         q_carry = ctrl.ik_pose(SIDE, *tcp_carry(m, d))[0]
         tr.notes.append("couldn't reorient before driving")
-    ctrl.move_joints(SIDE, q_carry, 2.0)
+    elif ctrl.planner is not None and not _clear_pose(ctrl, q_carry, it.name):
+        # folded onto itself: hold it a bit further out, higher or to the side instead
+        fwd = p_now[:2] - d.xpos[m.body("base_link").id][:2]
+        fwd = np.r_[fwd / np.linalg.norm(fwd), 0]
+        for out, up, left in sorted(itertools.product((-0.1, 0, 0.1, 0.2), (0, 0.1), (0, 0.1, -0.1, 0.2, -0.2)),
+                                    key=lambda o: sum(map(abs, o))):
+            q, err = ctrl.ik_pose(SIDE, carry[0] + out * fwd + up * Z + left * np.cross(Z, fwd), carry[1])
+            if err < 0.02 and _clear_pose(ctrl, q, it.name):
+                q_carry = q
+                break
+        else:
+            tr.notes.append("arm folded onto itself while carrying")
+    _patient_move(ctrl, q_carry, 2.0, tr)
     if not g.holding(m, d, SIDE, it.name):
         tr.notes.append("dropped while reorienting")
     g.drive_base(ctrl, *plan2.base, clear_y=clear_y(), keep_out=chassis_blocked)
@@ -462,9 +545,22 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped) -> Trial:
     if not g.holding(m, d, SIDE, it.name):
         tr.notes.append("dropped while driving")
     tr.stage = "place"
-    ctrl.move_joints(SIDE, plan2.qs[0], 2.0)
-    ctrl.move_joints(SIDE, plan2.qs[1], 1.5)
-    g.set_gripper(ctrl, SIDE, 0.05, seconds=0.8)
+    _patient_move(ctrl, plan2.qs[0], 2.0, tr)
+    if item_goal is None:
+        ctrl.move_joints(SIDE, plan2.qs[1], 1.5)
+    else:
+        # Tighter spots: look at how the item sits in the hand now (it can turn while carried),
+        # line it up above its place, then go straight down.
+        now = g.grasp_transform(m, d, SIDE, it.name)
+        off = np.linalg.norm(d.xpos[m.body(it.name).id] - item_goal[0][0])
+        tr.notes.append(f"item {off * 100:.1f} cm off above its place, before lining it up")
+        above, down = (g.tcp_for_item(now, *goal) for goal in item_goal)
+        g.move_tcp_pose(ctrl, SIDE, *above, seconds=1.0)
+        for k in range(1, 5):
+            g.move_tcp_pose(ctrl, SIDE, above[0] + (down[0] - above[0]) * k / 4, down[1], seconds=0.4)
+        off = d.xpos[m.body(it.name).id] - item_goal[1][0]
+        tr.notes.append(f"let go {np.round(off * 100, 1).tolist()} cm from its place")
+    g.set_gripper(ctrl, SIDE, release, seconds=0.8)
     back = g.tcp_pose(m, d, SIDE)
     g.move_tcp_pose(ctrl, SIDE, back[0] - 0.10 * back[1][:, 2] + 0.05 * Z, back[1], seconds=1.0)
     ctrl.run(1.5)
@@ -510,6 +606,10 @@ def _reach_any(ctrl, env, cands, item, tr, what, n_plan=4, from_here=True):
         if plan is not None:
             g.drive_base(ctrl, *plan.base, clear_y=clear_y(), keep_out=chassis_blocked)
             return i, plan.qs
+    got = solve_base(ctrl, [list(c) for c in cands[:n_plan]], [item], st)
+    if got is not None:
+        g.drive_base(ctrl, *got[0].base, clear_y=clear_y(), keep_out=chassis_blocked)
+        return got[1], got[0].qs
     hits = sorted(st.get("hits", {}).items(), key=lambda kv: -kv[1])[:4]
     tr.notes.append(f"no base pose reaches the {what} (most common clashes: {hits})")
     return None
@@ -1753,6 +1853,197 @@ def regrasp_foot(ctrl, env, item, tr) -> bool:
     return True
 
 
+# ------------------------------------------- one hand that opens wider than the bowl
+ROLL_AT_Y = 0.04  # bowl centre this far in from the counter edge for the pick
+PAD = (0.030, 0.020, 0.015)  # m the finger pads reach behind and past the TCP, and to each side
+ROLL_BACK = 0.012  # m the TCP stays short of the bowl's centre: the palm is only 5.5 cm behind it
+_PROFILES: dict = {}
+
+
+def bowl_width(depth):
+    """Outside width of the current bowl at `depth` from the foot towards the rim (m)."""
+    rb, rt, h, w = ITEM_TYPES["bowl"].dims
+    mesh = items.MESHES.get("bowl")
+    if mesh is None:
+        return 2 * (rb + (rt - rb) * np.clip(np.asarray(depth) / h, 0, 1))
+    if mesh["name"] not in _PROFILES:
+        p = scanned.surface_points("bowl", 60000)
+        r, z = np.hypot(p[:, 0], p[:, 1]), np.arange(0.001, h, 0.001)
+        _PROFILES[mesh["name"]] = z, np.array([np.percentile(r[abs(p[:, 2] - a) < 0.0008], 98) for a in z])
+    z, r = _PROFILES[mesh["name"]]
+    return 2 * np.interp(depth, z, np.maximum.accumulate(r))
+
+
+def hand_open(m) -> float:
+    """How far each finger opens: 6 cm on the stock hand, 9 cm with "wide_flat_pads"."""
+    return float(m.actuator("r_gripper").ctrlrange[1])
+
+
+def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
+    """Pinch an upright bowl's or cup's near rim from above and slide it to the counter's front edge."""
+    m, d = env.model, env.data
+    tr.stage = "pull to the edge"
+    b = m.body(item).id
+    aim = to_y
+    for k in range(5):
+        c = d.xpos[b].copy()
+        if abs(c[1] - to_y) < (0.006 if t == "bowl" else 0.015):  # nudging a cup further only tips it
+            break
+        if k:  # it stops a centimetre or so short: aim past by that much
+            aim -= np.clip(c[1] - to_y, -0.02, 0.02)
+        # A shallow pinch: any deeper, a finger lands on a bowl's curved bottom. In a cup the
+        # inner finger has to fit between the walls.
+        rb, rt, h, w = ITEM_TYPES[t].dims
+        R = g.tcp_frame(-Z, Y)
+        grasp = (c + np.array([0, -rt + 0.006, h - 0.015]), R)
+        pre, opening = (grasp[0] + 0.10 * Z, R), 0.03 if t == "bowl" else 0.018
+        end = (grasp[0] + (aim - c[1]) * Y, grasp[1])
+        got = _reach_any(ctrl, env, [[pre, grasp, end]], item, tr, "near rim, here and at the edge", from_here=False)
+        if got is None:
+            return False
+        qs = got[1]
+        g.set_gripper(ctrl, SIDE, opening)
+        q_hi = np.array(qs[0], float)
+        q_hi[0] = min(q_hi[0] + 0.12, 1.15)
+        ctrl.move_joints(SIDE, q_hi, 1.5)
+        ctrl.move_joints(SIDE, qs[0], 1.0)
+        straight(ctrl, grasp, 1.2)
+        g.close_gripper(ctrl, SIDE)
+        p, R = g.tcp_pose(m, d, SIDE)
+        straight(ctrl, (p + (aim - float(d.xpos[b][1])) * Y, R), 2.5)
+        g.set_gripper(ctrl, SIDE, opening)
+        p, R = g.tcp_pose(m, d, SIDE)
+        straight(ctrl, (p + 0.14 * Z, R), 1.2)
+    y = float(d.xpos[b][1])
+    tr.notes.append(f"pulled to y {y:.3f}")
+    return abs(y - to_y) < (0.012 if t == "bowl" else 0.02) and d.xmat[b][8] > 0.95
+
+
+def straight(ctrl, pose, seconds):
+    """Move the right hand to a TCP pose in a straight line."""
+    d2 = mujoco.MjData(ctrl.m)
+    d2.qpos[:] = ctrl.d.qpos
+    mujoco.mj_forward(ctrl.m, d2)
+    qs, _ = ik_chain(Controller(ctrl.m, d2), d2, SIDE, densify([g.tcp_pose(ctrl.m, d2, SIDE), pose])[1:])
+    follow(ctrl, [{SIDE: q} for q in qs], seconds)
+
+
+def roll_over(ctrl, env, it, t, tr) -> Trial:
+    """Upright bowl or cup into the rack with one hand that opens wider than it: pull it to
+    the counter edge, take it across its width with the hand coming in from below the edge,
+    roll the wrist half a turn, and lower it into the rack with the hand now coming in from
+    above. The fingers hold it on both sides, so it can't swing, and it's never let go
+    of in between."""
+    m, d = env.model, env.data
+    rb, rt, h, w = ITEM_TYPES[t].dims
+    if 2 * hand_open(m) < (bowl_width(1.0) if t == "bowl" else 2 * rt) + 0.006:
+        tr.notes.append(f"the {t} is wider than this hand opens")
+        return tr
+    if not pull_to_edge(ctrl, env, it.name, t, tr):
+        return tr
+    tr.stage = "side pick"
+    b = m.body(it.name).id
+    c = d.xpos[b].copy()
+    opening = min(hand_open(m), rt + 0.02)
+    handle = d.xmat[b].reshape(3, 3)[:, 0] if ITEM_TYPES[t].handle else None
+    # A wrist that can't turn a full half turn starts a few degrees the other way
+    lo, hi = m.jnt_range[ctrl.jids[SIDE][5]]
+    short = max(0.0, np.pi - (hi - lo) / 2)
+    ways = [(20, 0), (16, 0), (24, 0), (20, 20), (20, -20)]
+    if handle is not None:  # come in from the side away from the handle, with the pads clear of it
+        ways = [(e, y) for y in (45, -45, 38, -38, 55, -55, 65, -65, 0) for e in (20, 14)
+                if g.rot_about(Z, np.radians(y))[:, 1] @ handle > np.sin(np.radians(34))]
+    # corners of the open pads, in the hand's frame
+    pads = np.array([[x, y, z] for x in (-PAD[2], PAD[2]) for y in (-opening - 0.004, -opening, opening, opening + 0.004)
+                     for z in np.linspace(-PAD[0], PAD[1], 6)])
+    cands = []
+    # Lean the hand by all the wrist is short of if the item is tall enough, else by less
+    # (a bowl isn't) and leave the rest to the tilt it is put down with.
+    for k, (e, yaw), sign in itertools.product((1.0, 0.6, 0.3, 0.15) if short else (0.0,), np.radians(ways),
+                                               (1, -1) if short else (1,)):
+        a = g.rot_about(Z, yaw) @ np.array([0, np.cos(e), np.sin(e)])
+        R = g.tcp_frame(a, g.rot_about(a, sign * k * short) @ g.rot_about(Z, yaw) @ X)
+        at = c - ROLL_BACK * (g.rot_about(Z, yaw) @ Y)
+        q = at + pads @ R.T
+        # Over the counter now, and over the rack floor once upside down: share the room. The
+        # hand comes in rising, so each corner is lowest where it crosses the counter's edge.
+        low = max((c[2] - q[:, 2] + q[:, 1].clip(0) * a[2] / a[1])[q[:, 1] > -0.005], default=0.0) + 0.003
+        high = c[2] + h - q[:, 2].max() - 0.003
+        if high < low:
+            continue
+        pos = at + (low + high) / 2 * Z
+        cands.append([(pos - 0.13 * a, R), (pos, R), (pos + 0.10 * Z, R)])
+    got, st = None, {}
+    # a coarse search over all of them first, then a full one for the best few
+    tries = [(p, COARSE) for p in cands] + [(p, {}) for p in cands[:6]]
+    for poses, how in tries:
+        st = {}
+        plan = g.plan_base(m, d, SIDE, poses, near=poses[1][0], ignore=[it.name], keep_out=chassis_blocked,
+                           self_collide=True, stats=st, **how)
+        if plan is None:
+            continue
+        q6 = float(plan.qs[1][5])
+        tr.notes.append(f"side pick with the wrist at {np.degrees(q6):.0f} deg")
+        # after half a turn, less what the wrist is short of (at most 20 degrees), still in range?
+        if min(q6 + np.pi - hi, lo - (q6 - np.pi)) > np.radians(22):
+            continue
+        got = plan, poses
+        break
+    if got is None:
+        tr.notes.append(f"no base pose reaches the {t}'s sides ({st})")
+        return tr
+    plan, poses = got
+    g.drive_base(ctrl, *plan.base, clear_y=clear_y(), keep_out=chassis_blocked)
+    g.set_gripper(ctrl, SIDE, 0.0)  # an open hand this wide clips the bowl as it swings past
+    _patient_move(ctrl, plan.qs[0], 2.0, tr)
+    g.set_gripper(ctrl, SIDE, opening)
+    ctrl.run(0.3)
+    straight(ctrl, poses[1], 2.0)  # the fingers pass within a centimetre of the bowl
+    g.close_gripper(ctrl, SIDE)
+    straight(ctrl, (poses[1][0] + 0.15 * Z, poses[1][1]), 1.5)
+    ctrl.run(0.3)
+    tr.grasped = g.holding(m, d, SIDE, it.name) and d.xpos[b][2] > scene.COUNTER_Z + 0.08
+    tr.notes.append(f"held across: {tr.grasped}, axis z {d.xmat[b][8]:.2f}, wrist roll {np.degrees(plan.qs[1][5]):.0f} deg")
+    if not tr.grasped:
+        return tr
+    rel = g.grasp_transform(m, d, SIDE, it.name)
+    # rack poses: upside down, any heading, and off level about the hand's axis if the wrist needs it
+    tgt = env.layout.rack_targets[it.name]
+    o, Rr = env.frame_pose("lower_rack" if tgt.where == "dishwasher_lower" else "upper_rack")
+    ang = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+    rim = np.c_[rt * np.cos(ang), rt * np.sin(ang), np.full_like(ang, h)]
+    places = []
+    q6 = float(plan.qs[1][5])
+    # turn whichever way has more room, and leave the bowl off level by what the wrist lacks
+    # (the grip may have tilted it already; joint 6 may count either way about the approach)
+    a, axis = g.tcp_pose(m, d, SIDE)[1][:, 2], d.xmat[b].reshape(3, 3)[:, 2]
+    side_z, up_z = np.cross(a, Z), Z - (Z @ a) * a
+    sgn = np.sign(a @ d.xaxis[ctrl.jids[SIDE][5]]) or 1.0
+    tilted = sgn * np.arctan2(axis @ side_z / np.linalg.norm(side_z), axis @ up_z / np.linalg.norm(up_z))
+    fwd, back = q6 + np.pi - tilted - hi, lo - (q6 - np.pi - tilted)
+    lack = max(0.0, min(fwd, back) + np.radians(1)) * (-sgn if fwd < back else sgn)
+    tr.notes.append(f"tilted {np.degrees(tilted):.0f} deg in the grip, wrist short by {np.degrees(abs(lack)):.0f} deg")
+    # a cup may also go in up to 12 degrees further off level, if that is what the arm can reach
+    more = np.copysign(np.radians(12), lack)
+    for spin, tilt in itertools.product(np.linspace(0, 2 * np.pi, 12, endpoint=False),
+                                        (lack,) if t == "bowl" else (lack, lack + more)):
+        R1 = g.rot_about(Z, spin) @ g.rot_about(Y, np.pi)
+        _, tR = g.tcp_for_item(rel, np.zeros(3), R1)
+        Ri = g.rot_about(tR[:, 2], tilt) @ R1
+        pos = o + Rr @ np.array([tgt.pos[0], tgt.pos[1], 0.0])
+        pos -= Ri @ np.array([0, 0, h]) * [1, 1, 0]  # rim centre over the slot
+        pos[2] = o[2] + rack_floor_top() + 0.004 - (rim @ Ri.T)[:, 2].min()
+        tp, tR = g.tcp_for_item(rel, pos, Ri)
+        places.append(((tp + pre_height() * Z, tR), (tp, tR), tilt != lack))
+    # Sideways into the rack first; straight in, the wrist would sit in the rack's front wall
+    places.sort(key=lambda pp: 3.0 * pp[2] + abs(pp[1][1][1, 2]) + (1.0 if pp[1][1][1, 2] > 0.3 else 0.0))
+    Controller.EXACT_ROLL = True
+    try:
+        return place_held(ctrl, env, it, t, tr, rel, True, release=opening, cands=[p[:2] for p in places])
+    finally:
+        Controller.EXACT_ROLL = False
+
+
 def regrasp_lying(ctrl, env, item, t, tr) -> bool:
     """Pick a cup lying on its side by the base end, approaching along its axis, so that
     tipping the approach down afterwards leaves the cup hanging opening-down."""
@@ -1763,7 +2054,7 @@ def regrasp_lying(ctrl, env, item, t, tr) -> bool:
     u = Ri[:, 2].copy()  # base -> opening
     u[2] = 0
     u /= np.linalg.norm(u)
-    pos = p + REGRASP_DEPTH[t] * u
+    pos = p + REGRASP_DEPTH[t] * u + REGRASP_HIGHER * Z
     cands = []
     # hand level; the pitch arm's thicker wrist may need to be a little higher than the fingers
     for tilt in (0.0, 0.2, 0.35) if ctrl.pitch_arm else (0.0,):
@@ -1793,6 +2084,9 @@ def regrasp_lying(ctrl, env, item, t, tr) -> bool:
 
 # how far past the cup's base the TCP pinches; the taller glass crept out of the fingers at 0.04
 REGRASP_DEPTH = {"mug": 0.04, "glass": 0.07}
+# aimed this far above the lying cup's axis: 1.5 mm below it dropped 6 of 6 glasses on the tall
+# robot, up to 6 mm above it none
+REGRASP_HIGHER = 0.005
 GRIPPER_OPEN_MAX = 0.06
 PUSH_HEIGHT = 0.45  # TCP height for pushing a cup over, as a fraction of its height
 

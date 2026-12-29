@@ -456,10 +456,21 @@ the rule (7.7), so the wad described under "Short top fold" is ugly but not what
 The last fold is: one hand in the middle of the hem gathers it, and the corners trail
 behind (one hem corner ends 12 to 18 cm from its shoulder). The hem is now carried with a
 hand at each corner, as on the long top (`--hem-hands 2`, the default; 1 is the old way).
-In a dry run from the three recorded positions both arms reach, but for seed 1 the arms
-touch. Where the planned gap is under 5 mm, one hand carries the middle of the hem with
-its fingers opening across the edge instead (see "The grasp on its own"). Neither way has
-run at full resolution yet: `run_short_top_hem.sh` does that on the stock robot.
+With it the short top passes 3 of 3 (`run_short_top_hem.sh`, RTX 3090, 2026-12-29, code
+from 7fcd3bd, stock robot, full resolution, whole folds from the start):
+
+| Seed | Hem corners to shoulders (rule 6.8) | Sleeve ends apart (rule 7.7) | `rect_fill` |
+| --- | --- | --- | --- |
+| 0 | 5.9, 2.9 | 6.9 | 0.79 |
+| 1 | 6.5, 4.3 | 6.3 | 0.78 |
+| 2 | 2.6, 4.3 | 6.4 | 0.82 |
+
+The result is a compact rectangle, still rumpled, and some distances are close to the
+limit. Resuming the three earlier failed runs just before the hem fold and doing only that
+fold differently also meets LeHome's rule 3 of 3, so the hem fold was what failed. In one of
+those (seed 1) the arms overlapped by 18 mm, so it doesn't count as a pass. Since then,
+where the planned gap is under 5 mm, one hand carries the middle of the hem with its fingers
+opening across the edge instead. That fallback hasn't run at full resolution yet.
 
 **The grasp on its own (`grasp_bench.py`).** The cloth never pushes back on the arm in
 this simulator, so a grasp can be studied with a floating gripper and no arm. The bench
@@ -618,10 +629,22 @@ has no licence, so none of it is copied here.
 own length puts it, then lays the hem on the shoulders. Our three-part fold was laid out for
 a 13 cm wide shirt with 3 cm sleeves; FoldNet's are about 26 cm wide with 9 cm sleeves, and
 the arms can't reach or get in each other's way. Neither routine covers every shirt.
+`tall_onepost` and `pitch_onepost` give the same 10 and 9 with `fold_top_foldnet` on FoldNet's
+short tops.
 
-On simulated cloth: FoldNet's `tshirt_sp_0` on `tall_stock_gripper` (7 mm mesh, CPU) folded its first
-sleeve to 1.1 cm from target and let go cleanly. The other two folds, `pitch` and the finer
-mesh haven't been checked yet.
+On simulated cloth (3.5 mm mesh, hal, `tall_onepost` and `pitch_onepost`), distance between
+the sleeve ends at the finish, which is the only limit that was ever broken:
+
+| | `tshirt_sp_0` (limit 18.1 cm) | `tshirt_sp_2` (limit 15.2 cm) |
+| --- | --- | --- |
+| sleeves grabbed 3 cm in | 25.9 / 30.2, fail | 25.9 / 26.1, fail |
+| 1.2 cm in (`SLEEVE_INSET`) | 17.2 / 16.3, **pass** | see the next run |
+| 1.2 cm in, laid 1.5 cm further (`SLEEVE_PAST`) | not run yet | not run yet |
+
+At 3 cm the cloth beyond the fingers trailed under the hand in all eight sleeve folds instead
+of turning over. At 1.2 cm it turns over, but the finished sleeves creep back 2 to 5 cm while
+the other folds are made, hence the extra 1.5 cm. In the plan check that takes `pitch` from
+9 to 10 of 10 FoldNet short tops and changes no other count.
 `run_foldnet_tops.sh cuda:0` does three such shirts on both designs.
 
 ## What driving the arms kinematically hides
