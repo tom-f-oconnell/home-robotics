@@ -90,6 +90,7 @@ ARM_GAP_MAX = 0.3  # m, distances beyond this aren't measured
 #           whole side of the shirt came off the table and was carried across, not folded:
 #           the sleeve arrived as a wad, the right way up, and spread back out when let go.
 SIDE_PATHS = ("arc", "over")
+HEM_HANDS = 2  # short top: hands that carry the hem to the shoulders (1 = as up to 2026-12-29)
 REPLAY_TOL = 1e-3  # --resume: arm commands may differ this much (rad or m) from the recorded ones
 JUMP_SPEED = 10.0
 ARM_OVERLAP_TOL = 0.003  # m, the arms may overlap this much before a run is thrown out
@@ -216,6 +217,7 @@ class Episode:
         self.grab_height = GRAB_HEIGHT
         self.drop_clear = DROP_CLEAR
         self.side_path = SIDE_PATHS[0]
+        self.hem_hands = HEM_HANDS
         # finger collision meshes, to measure how close the fingertips come to the table
         self.finger_meshes = finger_meshes(self.m)
         self.min_table_gap, self.min_table_gap_at = np.inf, (0.0, "")
@@ -868,9 +870,14 @@ class Episode:
             self.park()
             self.fold_side(True, a)
             self.park()
-            # hem end onto the shoulders, one hand in the middle with a wide pinch that
-            # takes in both folded strips
+            # hem end onto the shoulders
             p = k()
+            if self.hem_hands == 2:  # a hand at each hem corner, as for the long top
+                self.pick_place({"l": p[4], "r": p[5]}, {"l": p[0], "r": p[1]}, short=TOP_HEM_SHORT)
+                self.park()
+                return
+            # one hand in the middle with a wide pinch meant to take in both folded strips.
+            # It gathers the hem instead, and the corners trail (Tom's 3090, 2026-12-29)
             hem_mid, sho_mid = 0.5 * (p[4] + p[5]), 0.5 * (p[0] + p[1])
             u = np.r_[(sho_mid - hem_mid)[:2], 0.0]
             u /= np.linalg.norm(u)
@@ -946,7 +953,7 @@ def append_row(res: Path, row: dict):
 
 def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND_KE, stop_after=None,
         only_folds=None, release=RELEASE_MODES[0], retries=0, grab_height=GRAB_HEIGHT, unhooks=UNHOOKS,
-        drop_clear=DROP_CLEAR, resume=None, side_path=SIDE_PATHS[0]):
+        drop_clear=DROP_CLEAR, resume=None, side_path=SIDE_PATHS[0], hem_hands=HEM_HANDS):
     """One episode. `resume`: (recording .npz of an earlier run of the same garment and seed,
     seconds): replay that recording up to that time and simulate only from there on, to
     try a change to a later step without paying for the run up to it."""
@@ -954,6 +961,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
     ep = Episode(kind, seed, device, vertices, substeps, bend)
     ep.stop_after, ep.only_folds, ep.release_mode, ep.retries_left = stop_after, only_folds, release, retries
     ep.grab_height, ep.unhooks, ep.drop_clear, ep.side_path = grab_height, unhooks, drop_clear, side_path
+    ep.hem_hands = hem_hands
     if resume:
         rec = np.load(resume[0], allow_pickle=False)
         n = int(round(resume[1] * ep.sim.fps))
@@ -1028,7 +1036,8 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
                table_gap_mm=table_mm, grab_height_mm=round(grab_height * 1000, 1), max_joint_speed=speed,
                unhooks_allowed=unhooks, drop_clear_mm=round(drop_clear * 1000, 1),
                resumed_at_s=round(ep.frames_replayed / ep.sim.fps, 2) if resume else "",
-               side_path=side_path if kind == "top_short" else "")
+               side_path=side_path if kind == "top_short" else "",
+               hem_hands=hem_hands if kind == "top_short" else "")
     append_row(out / "fold_results.csv", row)
     # a small trace of the run (key points and both hands 6 times a second, plus an event
     # at each step of each fold), enough to see what went wrong without the video
@@ -1079,6 +1088,8 @@ def main():
                     help="how many times in a run a hand may go back for cloth that didn't stay where it was put")
     ap.add_argument("--side-path", choices=SIDE_PATHS, default=SIDE_PATHS[0],
                     help="short top: how the hands take a long side over the fold line (see SIDE_PATHS)")
+    ap.add_argument("--hem-hands", type=int, choices=(1, 2), default=HEM_HANDS,
+                    help="short top: carry the hem to the shoulders with one hand in the middle or one at each corner")
     ap.add_argument("--resume", type=Path, default=None,
                     help="recording (.npz) of an earlier run of this garment and seed to start from: it is "
                          "replayed up to --at and only the rest is simulated (the run has to be the same as "
@@ -1098,7 +1109,7 @@ def main():
     only = [int(x) for x in a.folds.split(",")] if a.folds else None
     rows = [run(a.garment, s, a.device, a.vertices, a.substeps, a.out, bend=a.bend, stop_after=a.stop_after,
                 only_folds=only, release=a.release, retries=a.retries, grab_height=a.grab_height,
-                unhooks=a.unhooks, drop_clear=a.drop_clear, side_path=a.side_path,
+                unhooks=a.unhooks, drop_clear=a.drop_clear, side_path=a.side_path, hem_hands=a.hem_hands,
                 resume=(a.resume, a.at) if a.resume is not None else None) for s in seeds]
     n = len(rows)
     print(f"{sum(r['success'] for r in rows)}/{n} passed (LeHome's rule, arms clear of each other, fingers "
