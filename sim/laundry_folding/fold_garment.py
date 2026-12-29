@@ -182,9 +182,9 @@ def fingers_lowest(d, meshes, table_top):
 
 class Episode:
     def __init__(self, kind: str, seed: int, device: str | None, vertices: int | None, substeps: int,
-                 bend: float = BEND_KE):
+                 bend: float = BEND_KE, asset: str | None = None):
         self.kind = kind
-        self.g = G.load(kind, target_vertices=vertices)
+        self.g = G.load(kind, target_vertices=vertices, rel=G.ASSETS[kind][asset] if asset else None)
         rng = np.random.default_rng(seed)
         yaw = BASE_YAW[kind] + rng.uniform(-YAW_JITTER, YAW_JITTER)
         off = np.array(CENTRE[kind]) + rng.uniform(-POS_JITTER, POS_JITTER, 2)
@@ -482,7 +482,7 @@ class Episode:
         return self.cloth()[:, :2].mean(0)
 
     # --- primitives ------------------------------------------------------------------
-    def pick_place(self, picks: dict, places: dict, inset=0.012, lift=0.07, short=0.012):
+    def pick_place(self, picks: dict, places: dict, inset=0.012, lift=0.07, short=0.012, min_gap=None):
         """Fold: pick the cloth at points {side: xyz} (moved `inset` toward the garment
         centre so the fingers close on cloth, not past the edge) and lay it down at
         {side: xyz}, `short` of the target, with whichever arms are named; the others stay
@@ -501,10 +501,10 @@ class Episode:
             back = np.r_[(gp - tgt)[:2], 0.0]
             back /= np.linalg.norm(back) + 1e-9
             drop[s] = tgt + short * back
-        self.carry(grab, drop, odir, lift)
+        return self.carry(grab, drop, odir, lift, min_gap=min_gap)
 
     def carry(self, grab: dict, drop: dict, odir: dict, lift=0.07, rise=0.03, grip_open=GRIP_OPEN, again=False,
-              arc=None):
+              arc=None, min_gap=None):
         """One fold: grab the cloth at {side: xyz} with the fingers opening along
         {side: direction}, lift it by `lift` (a number or {side: m}), carry it over
         (`rise` higher still at the half-way point), lay it down at {side: xyz} and take
@@ -515,10 +515,13 @@ class Episode:
         `arc`: {side: m}. For a flap narrower than the hand would lift it: instead of up,
         across and down, the hand goes from grab to drop along an arc that is this much
         above the straight line between them at the top, so that the flap turns over about
-        the fold line and the cloth on the other side of the line stays on the table."""
+        the fold line and the cloth on the other side of the line stays on the table.
+
+        `min_gap` (m): don't start, and return False, if the arms would come closer to each
+        other than this."""
         if not again and self.only_folds and self.folds_done + 1 not in self.only_folds:
             self.folds_done += 1
-            return
+            return True
         asked = {s: np.array(drop[s], float) for s in grab}
         sides = list(grab)
         lift = lift if isinstance(lift, dict) else {s: lift for s in sides}
@@ -545,6 +548,9 @@ class Episode:
         away = {s: drop[s] + [0, 0, 0.08] for s in sides}  # as far as release() lifts
         odir, gap, turned, q_hover = self._plan_hands(
             {s: [hover[s], grab[s], *via[s], drop[s], away[s]] for s in sides}, odir)
+        if min_gap is not None and gap < min_gap:
+            self.note("not tried", planned_arm_gap_mm=round(gap * 1000), wanted_mm=round(min_gap * 1000))
+            return False
         self.way_round = set(sides)  # from here to the end of release() each hand keeps this way round
         self.note("plan", **{f"grab_{s}": grab[s] for s in sides}, **{f"drop_{s}": drop[s] for s in sides},
                   **{f"opening_{s}": np.asarray(odir[s], float) for s in sides},
@@ -598,6 +604,7 @@ class Episode:
                        grip_open=grip_open, again=True)
         if not again:
             self.folds_done += 1
+        return True
 
     def _plan_hands(self, way: dict, odir: dict):
         """Which way should each hand face for this fold, and in which arm posture?
@@ -872,17 +879,22 @@ class Episode:
             self.park()
             # hem end onto the shoulders
             p = k()
-            if self.hem_hands == 2:  # a hand at each hem corner, as for the long top
-                self.pick_place({"l": p[4], "r": p[5]}, {"l": p[0], "r": p[1]}, short=TOP_HEM_SHORT)
+            # a hand at each hem corner, as for the long top, if the arms have room (the
+            # folded shirt is only 8 to 11 cm wide; the pitch arms' hands don't fit)
+            if self.hem_hands == 2 and self.pick_place({"l": p[4], "r": p[5]}, {"l": p[0], "r": p[1]},
+                                                       short=TOP_HEM_SHORT, min_gap=0.005):
                 self.park()
                 return
-            # one hand in the middle with a wide pinch meant to take in both folded strips.
-            # It gathers the hem instead, and the corners trail (Tom's 3090, 2026-12-29)
+            # One hand in the middle. With the fingers opening along the hem a wide pinch
+            # gathers it and the corners trail (Tom's 3090, 2026-12-29); opening across it
+            # draws in less (grasp_bench.py: worst corner 4.4 cm out against 8.0).
             hem_mid, sho_mid = 0.5 * (p[4] + p[5]), 0.5 * (p[0] + p[1])
             u = np.r_[(sho_mid - hem_mid)[:2], 0.0]
             u /= np.linalg.norm(u)
-            self.carry({"r": hem_mid + 0.02 * u}, {"r": sho_mid - 0.02 * u}, {"r": np.array([-u[1], u[0], 0.0])},
-                       grip_open=0.03)
+            along = np.array([-u[1], u[0], 0.0])
+            old = self.hem_hands == 1
+            self.carry({"r": hem_mid + (0.02 if old else 0.012) * u}, {"r": sho_mid - 0.02 * u},
+                       {"r": along if old else u}, grip_open=0.03 if old else GRIP_OPEN)
         elif self.kind.startswith("top"):
             # 1. right sleeve in to just past the middle, 2. left sleeve onto it,
             # 3. both hem corners up onto the shoulders
@@ -953,12 +965,13 @@ def append_row(res: Path, row: dict):
 
 def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND_KE, stop_after=None,
         only_folds=None, release=RELEASE_MODES[0], retries=0, grab_height=GRAB_HEIGHT, unhooks=UNHOOKS,
-        drop_clear=DROP_CLEAR, resume=None, side_path=SIDE_PATHS[0], hem_hands=HEM_HANDS):
+        drop_clear=DROP_CLEAR, resume=None, side_path=SIDE_PATHS[0], hem_hands=HEM_HANDS, asset=None):
     """One episode. `resume`: (recording .npz of an earlier run of the same garment and seed,
     seconds): replay that recording up to that time and simulate only from there on, to
     try a change to a later step without paying for the run up to it."""
     t0 = time.perf_counter()
-    ep = Episode(kind, seed, device, vertices, substeps, bend)
+    ep = Episode(kind, seed, device, vertices, substeps, bend, asset)
+    stem = f"{kind}_{asset}_{seed}" if asset else f"{kind}_{seed}"
     ep.stop_after, ep.only_folds, ep.release_mode, ep.retries_left = stop_after, only_folds, release, retries
     ep.grab_height, ep.unhooks, ep.drop_clear, ep.side_path = grab_height, unhooks, drop_clear, side_path
     ep.hem_hands = hem_hands
@@ -998,7 +1011,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
     level_end = fn.flat_share(end, tris)
     wall = time.perf_counter() - t0
     out.mkdir(parents=True, exist_ok=True)
-    npz = out / f"{kind}_{seed}.npz"
+    npz = out / f"{stem}.npz"
     np.savez_compressed(
         npz, joint_names=np.array(ep.mj_names), qpos=np.array(ep.qpos_frames, np.float32),
         cloth=np.array(ep.cloth_frames, np.float32), tris=ep.sim.model.tri_indices.numpy(), fps=ep.sim.fps,
@@ -1048,8 +1061,8 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
                  table_top_mm=round(TT * 1000),
                  key_points=G.KEY_NAMES[kind], thresholds_cm=[round(t, 1) for t in ep.g.thresholds_cm],
                  result=row, events=ep.events, samples=ep.samples)
-    (out / f"{kind}_{seed}_trace.json").write_text(json.dumps(trace, separators=(",", ":"), default=_plain))
-    print(f"== {kind} seed {seed}: {'PASS' if row['success'] else 'fail'}  "
+    (out / f"{stem}_trace.json").write_text(json.dumps(trace, separators=(",", ":"), default=_plain))
+    print(f"== {kind} {asset or ''} seed {seed}: {'PASS' if row['success'] else 'fail'}  "
           + "  ".join(f"{n} {d['cm']} ({d['rule']}){'' if d['passed'] else ' x'}" for n, d in details.items())
           + f"  arms at closest {gap_mm} mm, fingertips at lowest {table_mm} mm above the table,"
           + f" fastest joint {speed} rad/s, reach within {row['worst_ik_mm']} mm"
@@ -1089,7 +1102,11 @@ def main():
     ap.add_argument("--side-path", choices=SIDE_PATHS, default=SIDE_PATHS[0],
                     help="short top: how the hands take a long side over the fold line (see SIDE_PATHS)")
     ap.add_argument("--hem-hands", type=int, choices=(1, 2), default=HEM_HANDS,
-                    help="short top: carry the hem to the shoulders with one hand in the middle or one at each corner")
+                    help="short top: carry the hem to the shoulders with one hand in the middle or, if the arms have "
+                         "room, one at each corner")
+    ap.add_argument("--assets", default=None,
+                    help="other LeHome garments of this kind (garments.ASSETS), e.g. Seen_1,Unseen_0 or all; "
+                         "default: the one everything was tuned on")
     ap.add_argument("--resume", type=Path, default=None,
                     help="recording (.npz) of an earlier run of this garment and seed to start from: it is "
                          "replayed up to --at and only the rest is simulated (the run has to be the same as "
@@ -1100,17 +1117,21 @@ def main():
     au.use_robot(a.robot)
     if (a.resume is None) != (a.at is None):
         ap.error("--resume and --at go together")
-    if a.resume is not None and a.seeds:
-        ap.error("--resume is for one seed (--seed)")
+    if a.resume is not None and (a.seeds or a.assets):
+        ap.error("--resume is for one seed (--seed) of the default garment")
     seeds = [a.seed]
     if a.seeds:
         lo, hi = (int(x) for x in a.seeds.split("-"))
         seeds = list(range(lo, hi + 1))
     only = [int(x) for x in a.folds.split(",")] if a.folds else None
+    assets = [None]
+    if a.assets:
+        assets = list(G.ASSETS[a.garment]) if a.assets == "all" else a.assets.split(",")
     rows = [run(a.garment, s, a.device, a.vertices, a.substeps, a.out, bend=a.bend, stop_after=a.stop_after,
                 only_folds=only, release=a.release, retries=a.retries, grab_height=a.grab_height,
                 unhooks=a.unhooks, drop_clear=a.drop_clear, side_path=a.side_path, hem_hands=a.hem_hands,
-                resume=(a.resume, a.at) if a.resume is not None else None) for s in seeds]
+                resume=(a.resume, a.at) if a.resume is not None else None, asset=x)
+            for x in assets for s in seeds]
     n = len(rows)
     print(f"{sum(r['success'] for r in rows)}/{n} passed (LeHome's rule, arms clear of each other, fingers "
           f"out of the table, no jumps), {sum(r['rule_pass'] for r in rows)}/{n} passed LeHome's rule alone, "
