@@ -109,6 +109,20 @@ def points(folder, floor, radius=0.20, tall=0.35):
     return np.concatenate(out) if out else np.zeros((0, 3))
 
 
+def depth_share(folder) -> float:
+    """How much of the middle of the pictures has depth. Near 1 with a depth camera; two ordinary
+    cameras side by side can't match things as near as the wrist gets."""
+    from .record import load_frame
+
+    t = json.loads((Path(folder) / "transforms.json").read_text())
+    out = []
+    for f in t["frames"]:
+        d = load_frame(Path(folder) / "images", Path(f["file_path"]).stem).depth
+        h, w = d.shape
+        out.append((d[h // 3: 2 * h // 3, w // 3: 2 * w // 3] > 0).mean())
+    return float(np.median(out)) if out else 0.0
+
+
 def size(p, floor, voxel=0.003):
     """Height and radius of a round dish from its points: the largest connected lump of them
     (the robot's own arm or another dish may be in some pictures), and a circle through its
@@ -163,9 +177,14 @@ def main():
     az = sorted({v["azimuth"] for v in s})
     print(f"{len(s)} pictures from {len(az)} directions round the dish: {az}")
     if s:
-        p = points(folder, c.floor)
-        write_ply(folder / "points.ply", p[:: max(1, len(p) // 60000)])
-        print("measured:", size(p, c.floor), " catalogue:", ITEM_TYPES[a.item].dims)
+        share = depth_share(folder)
+        if share < 0.5:
+            print(f"not measured: only {share:.0%} of the middle of the pictures has depth (too close for two ordinary cameras). "
+                  "The pictures and camera poses are fine for photogrammetry; measure the dish by hand.")
+        else:
+            p = points(folder, c.floor)
+            write_ply(folder / "points.ply", p[:: max(1, len(p) // 60000)])
+            print("measured:", size(p, c.floor), " catalogue:", ITEM_TYPES[a.item].dims)
     print(folder)
 
 
