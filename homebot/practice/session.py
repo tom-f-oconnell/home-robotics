@@ -147,7 +147,7 @@ class Session:
             rec.keep(name, fr)
         cands = task.grasps(frame, move, self.rng)
         chance = strategy.chances([c.features for c in cands]) if cands else []
-        pick, tried, t0 = None, [], time.thread_time()  # computing time: a busy computer mustn't change the choice
+        pick, tried, t0 = None, [], time.monotonic()
         for i in strategy.order([c.features for c in cands], self.rng) if cands else []:
             c = cands[i]
             ok = self._can(c)
@@ -155,7 +155,7 @@ class Session:
             if ok:
                 pick = i
                 break
-            if len(tried) >= task.max_reach_checks or time.thread_time() - t0 > task.max_reach_s:
+            if len(tried) >= task.max_reach_checks or time.monotonic() - t0 > task.max_reach_s:
                 break
         considered = dict(considered=[dict(c.saved(), chance=None if np.isnan(p) else round(float(p), 3)) for c, p in zip(cands, chance)],
                           reach_checks=tried, chosen=None if pick is None else int(pick))
@@ -206,8 +206,8 @@ class Session:
                 return False
         for c.carry_height in self.task.carry_heights:  # up, across, down: also without a drive between
             if (r.reachable(c.hand, [self._high(c), *c.place], c.bases[1])
-                    and r.reachable(c.hand, [c.lift, *self._raised(c)], c.bases[0])
-                    and r.route(*c.bases, c.hand, self._raised(c)[-1])):
+                    and r.reachable(c.hand, up := [*c.pick, c.lift, *self._raised(c)], c.bases[0])
+                    and r.route(*c.bases, c.hand, up)):
                 return r.route(r.base(), c.bases[0])
         return False
 

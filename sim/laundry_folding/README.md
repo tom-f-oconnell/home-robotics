@@ -544,8 +544,8 @@ summary in `docs/runs/types_1229`): 23 of 33 pass on each design.
 Causes:
 
 1. *Long trousers (7 failures).* Both cuffs land on the waistband with 2.5 cm or more to
-   spare, but the leg, carried low, drags the crotch 2 to 5 cm to the waist. The rule on
-   that distance is then missed by up to 1.2 cm. Now carried along an arc (`--leg-path`).
+   spare, but the crotch ends 2 to 5 cm nearer the waist than it lay, up to 1.2 cm past the
+   rule. See "Long trousers" below.
 2. *Short tops on the pitch arms, and `Unseen_0` on the tall ones.* When both hands don't
    fit on the hem, one hand mid-hem bunched it. Now one corner at a time.
 3. *Long top `Seen_5`, tall.* The corners were pulled out to shoulder width, wider than the
@@ -554,6 +554,25 @@ Causes:
 4. *The two largest short tops, `Seen_0` and `Seen_5`*, are partly out of reach. Not fixed.
 5. *Long top `Seen_2`* can't pass: the rule wants its hem corners 16.2 cm apart, and they
    are 14.8 cm apart when it lies flat.
+
+*Second position* (seed 1, tall design, `docs/runs/types_tall_seed1_1229`): 23 of 33 again,
+with 31 of the 33 giving the same result.
+
+*Long trousers.* A first fix, carrying the leg round an arc, was wrong: 9 of 24 on the two
+designs against 17 of 24 (`docs/runs/fix_trousers_1229`). It is gone and the low carry is the
+default. `leg_bench.py` (a leg-sized strip, no arm, CPU) reproduces both: the crease is pulled
+to the waist while the hand comes down, and the crotch, 14.5 cm from the waistband, turns
+over with it. Where it ends, in cm (one run each):
+
+| carry | cuff let go 1.2 cm short | 3 cm short |
+| --- | --- | --- |
+| low (default) | 11.6 | 13.3 |
+| round arc | 10.4 | |
+| up and down at a slant | 12.8 | 13.8 |
+| `peak`: slant up, steep down | 12.6 | 14.5 (unmoved) |
+
+`--leg-path peak --leg-short 0.03` reaches everything on both designs in the check without
+cloth. It is **not the default until whole trousers have shown it helps**.
 
 *Were the fingers through the cloth?* Newton keeps the cloth's points out of the fingers, not
 the faces between them, so a finger can cut through (found on a 1 cm mesh in
@@ -564,8 +583,9 @@ giving way. Clear cuts (5 to 8 mm) are only in the pitch arms' short tops `Seen_
 `Seen_5`, which failed anyway; the tall design's `Seen_5`, also a failure, reads 3.7 mm. So no
 pass rests on this flaw. LeHome's meshes have about 4.5 mm between points.
 
-The other misses are 0.1 and 0.5 cm on long tops. The three changes pass the check without
-cloth on both designs, but **have not yet been shown to help on full-resolution cloth**.
+The other misses are 0.1 and 0.5 cm on long tops. The changes for
+tops pass the check without cloth on both designs, but **have not yet been shown to help on
+full-resolution cloth**.
 
 **CPU runs at about 1000 vertices (seed 0, one at a time), for reference:**
 
@@ -714,8 +734,21 @@ Bench, stock fingers, 5 mm mesh, 6 tries each, cm from a clean fold:
 
 Drawing back doesn't unroll the strip. The fold landed more evenly on the bench, but on whole
 shirts it was no better: 0 of 6 passed against 2 of 6 without. So it stays off, and none of
-these versions is ready to replace the three-part fold. What is left to try is turning the
-strip over (a hand that tips over with the cloth, or the other hand smoothing it out).
+these versions is ready to replace the three-part fold. 
+*Tipping the hand over with the cloth doesn't help either* (`grasp_bench.py --lean 30
+--lean-drop -60`: the fingers come in pointing 30 degrees into the cloth and leave pointing 60
+degrees back). Stock fingers, 5 mm mesh, 23 tries over nine pairs of angles and three
+depths, no finger through the cloth once it was carried:
+
+- Starting within 20 degrees of straight down: the strip stays doubled back or nearly so.
+- Starting at 30 degrees, 1.2 cm in: the strip does come out flat (`flat` 0.4 to 1.0 instead of
+  about -1.3), but the hand holds a third as much cloth, and the edge lands 2.6 to 3.0 cm off
+  against 1.1 to 3.2 without tipping (same three hand errors).
+- Starting at 45 degrees or more, or grabbing 1.8 or 2.5 cm in: the cloth slipped out in 11 of 13.
+- A first look at the arms (IK only, not followed up): `tall_onepost` managed about 15 degrees
+  where sleeves are grabbed and laid, `pitch_onepost` none that the solver found.
+
+So it wasn't tried on whole shirts. Untried: the other hand smoothing the strip out.
 
 `tshirt_sp_2`'s limit is hard to meet even so: a perfectly flat fold leaves 0.9 cm to spare
 without `SLEEVE_PAST`. The limits here are LeHome's median shares put on FoldNet's shapes,

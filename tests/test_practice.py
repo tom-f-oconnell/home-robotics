@@ -183,6 +183,26 @@ def test_putting_back_never_drops_what_is_held(tmp_path):
         assert "open" not in done
 
 
+def test_laundry_that_slides_by_itself_was_not_moved(monkeypatch):
+    from types import SimpleNamespace as N
+
+    from homebot.practice.standin import LaundryReferee
+
+    now = dict(bed=1.0, z=0.52)
+    monkeypatch.setattr(LaundryReferee, "where", lambda self: {"cloth0": ("bed" if now["bed"] > 0.5 else "bag", [now["bed"], 0, 0], dict(bed=now["bed"], bag=1 - now["bed"]))})
+    monkeypatch.setattr(LaundryReferee, "height", lambda self: {"cloth0": now["z"]})
+    for carried in (False, True):
+        now.update(bed=1.0, z=0.52)
+        ref = LaundryReferee(N(every=lambda hz, f: None), N(stations={}))
+        if carried:
+            now["z"] = 0.75
+            ref.watch()
+        now.update(bed=0.2, z=0.33)
+        ref.watch()
+        out = ref(dict(move=dict(src="bed", dst="bag")))
+        assert out["worked"] is carried and out["moved"] == ["cloth0"]
+
+
 # ---------------------------------------------------------------- with the stand-in
 @pytest.mark.skipif("PRACTICE_SLOW" not in os.environ, reason="takes minutes: set PRACTICE_SLOW=1")
 @pytest.mark.parametrize("robot", ROBOTS)
@@ -192,8 +212,7 @@ def test_session_on_the_stand_in(tmp_path, task, robot):
 
     s = main([task, "--robot", robot, "--attempts", "3", "--data", str(tmp_path), "--name", "t", "--no-video"])
     assert len(s.results) == 3
-    picked = [a for a in s.results if a["outcome"] not in ("out_of_reach", "stopped")]
-    assert picked, "nothing was ever grasped"
+    assert any("opening_lifted_mm" in a["evidence"] for a in s.results), "the hand never closed on anything"
     for a in s.results:
         assert (a["outcome"] == "moved") == a["truth"]["worked"] or "doubtful" in a["flags"]
         if a["chosen"] is not None:  # else nothing moved, and there is nothing to trace

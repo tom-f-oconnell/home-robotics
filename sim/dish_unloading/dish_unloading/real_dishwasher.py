@@ -144,18 +144,22 @@ def visual_files() -> dict[str, str]:
     return _files
 
 
-def assets_xml() -> str:
-    f = visual_files()
+def assets_xml(working: bool = False) -> str:
+    f = dict(visual_files())
     if not f:
         return ""
+    if working:
+        from .working_dishwasher import door_mesh_without_pan
+
+        f[VISUALS["door"]] = door_mesh_without_pan(f[VISUALS["door"]])
     sc = f'scale="{WIDTH_SCALE:.5f} 1 {HEIGHT_SCALE}" inertia="shell"'
     return "".join(f'<mesh name="dw_{k}_mesh" file="{f[v]}" {sc}/>' for k, v in VISUALS.items()) + (
         f'<texture name="dw_tex" type="2d" file="{f[TEXTURE]}"/>'
         '<material name="dw_mat" texture="dw_tex" specular="0.4" shininess="0.3"/>')
 
 
-def shell_xml(box) -> str:
-    """Tub, toe kick and open door. `box` is scene._box."""
+def shell_xml(box, door: bool = True) -> str:
+    """Tub, toe kick and open door (unless it is made elsewhere, to move). `box` is scene._box."""
     drawn = bool(visual_files())
     steel, dark = "0.75 0.76 0.78 1", "0.2 0.2 0.22 1"
 
@@ -171,16 +175,17 @@ def shell_xml(box) -> str:
         b("dw_back", [-0.284, 0.555, kick], [0.284, y1, 0.86], steel),
         b("dw_floor", [-0.284, 0.0, kick], [0.284, 0.555, TUB_FLOOR], steel),
         b("dw_top", [-0.284, 0.0, 0.82], [0.284, y1, 0.86], steel),
-        b("dw_door", [-0.32, DOOR_FRONT_Y, HINGE[1]], [0.32, 0.0, DOOR_TOP], dark),
         box("dw_kick", [-0.32, 0.05, 0.0], [0.32, y1, kick], rgba=dark),
     ]
+    if door:
+        g.append(b("dw_door", [-0.32, DOOR_FRONT_Y, HINGE[1]], [0.32, 0.0, DOOR_TOP], dark))
     if drawn:
         top = TOP_Z - MESH_TOP_Z * HEIGHT_SCALE
         g.append(f'<geom class="ghost" type="mesh" mesh="dw_body_mesh" material="dw_mat" pos="0 {SHIFT_Y} {top:.4f}"/>')
         # door turned a quarter about its hinge: mesh z -> -y, mesh y -> z
         py = HINGE[0] + HINGE_MESH[1] * HEIGHT_SCALE
         pz = HINGE[1] - HINGE_MESH[0]
-        for k in ("door", "button"):
+        for k in ("door", "button") if door else ():
             g.append(f'<geom class="ghost" type="mesh" mesh="dw_{k}_mesh" material="dw_mat" '
                      f'pos="0 {py:.4f} {pz:.4f}" quat="0.7071068 0.7071068 0 0"/>')
     return "".join(g)

@@ -1,0 +1,593 @@
+"""Start the dishwasher, and open it again for unloading, with real finger contact.
+
+    start(mover):   racks in, a pod from the bucket into the cup, lid shut, door shut, button twice
+    reopen(mover):  door open, racks out
+
+Each step looks at the result and is tried again if it failed. Positions come from the
+simulator, not from cameras.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+import mujoco
+import numpy as np
+from motions import TIP, TORQUE_SHARE, Mover, Option, Way, X, Y, Z, along, g, hand, scene, wd
+
+PRESS_GAP = 0.6  # s between the two presses of the start button
+POD_TRIES = 8  # a miss in the bucket costs only time: stir and try again
+POD_GRIP = 5.0  # N per finger to hold a pod with; a real one bursts when squeezed hard
+FINGER_X = -0.006  # m from the TCP to the middle of the fingers' width, along its x
+RACK_SPEED = 0.10  # m/s
+RACK_FORCE = wd.RACK_FRICTION + 40.0 * RACK_SPEED + 1.0  # N to move a rack: friction, damping, and a little
+PUSH_LOAD = 0.92  # share of the joints' torque that racks and door may take; their forces already have something to spare
+UPRIGHT = np.radians(22)  # door angle from which it is pushed shut from in front
+FLAT = 0.05  # rad short of flat that counts as open; the lower rack's weight does the rest
+TILTS = np.radians([0, 15, 30, 45])
+FLIP = np.diag([-1.0, -1.0, 1.0])  # the same grip with the hand rolled half a turn
+
+
+@dataclass
+class Step:
+    name: str
+    ok: bool
+    tries: int = 1
+    notes: list = field(default_factory=list)
+    sim_s: float = 0.0
+
+
+def let_sleep(m):
+    """Don't simulate things at rest that nobody touches (40 pods, dishes): up to 100 times quicker."""
+    m.opt.enableflags |= int(mujoco.mjtEnableBit.mjENBL_SLEEP)
+
+
+def for_robot(ctrl, variant: str, **kw) -> Cycle:
+    """A Cycle for a Controller another task already has, in a scene built with scene.WORKING = True."""
+    from planning import ArmPlanner
+
+    if ctrl.planner is None:
+        ctrl.planner = ArmPlanner(ctrl)
+    let_sleep(ctrl.m)
+    return Cycle(Mover(ctrl, wd.Machine(ctrl.m, ctrl.d).attach(ctrl), variant), **kw)
+
+
+class Cycle:
+    def __init__(self, mover: Mover, side: str = "r", tries: int = 3, plan_seconds: float = 25.0):
+        self.mv, self.side, self.tries, self.plan_seconds = mover, side, tries, plan_seconds
+        self.m, self.d, self.machine, self.ctrl = mover.m, mover.d, mover.machine, mover.ctrl
+        self.shape = wd.shape()
+        self.steps: list[Step] = []
+        self.pod_force = 0.0  # largest squeeze on a pod (N)
+        self.held = None
+
+    # ------------------------------------------------------------------------- frame work
+    def step(self, name, fn, *args) -> bool:
+        st = Step(name, False)
+        t0 = self.d.time
+        for k in range(POD_TRIES if name == "pod into cup" else self.tries):
+            st.tries = k + 1
+            w0 = time.time()
+            why = fn(*args)
+            st.ok = why is None
+            self.mv.say(f"{name}: {'done' if st.ok else why} (try {k + 1}, {time.time() - w0:.0f} s)")
+            if st.ok:
+                break
+            st.notes.append(why)
+        st.sim_s = round(self.d.time - t0, 1)
+        self.steps.append(st)
+        return st.ok
+
+    def _find(self, options, stats, **kw):
+        kw.setdefault("seconds", self.plan_seconds)
+        return self.mv.find(self.side, options, stats=stats, **kw)
+
+    @staticmethod
+    def _why(what, stats):
+        top = sorted(((k, v) for k, v in stats.items() if k != "tries"), key=lambda kv: -kv[1])[:5]
+        return f"{what} ({stats.get('tries', 0)} tries: " + ", ".join(f"{k} {v}" for k, v in top) + ")"
+
+    def fist(self):
+        g.set_gripper(self.ctrl, self.side, 0.0, 0.6)
+
+    def squeeze(self):
+        """Close on something as hard as the gripper can. Its position servo would press on a thin
+        bar with only a fraction of its force if told to go to "closed", so aim past that, as
+        a real servo with a stiff gain does."""
+        s, m = self.side, self.m
+        a = m.actuator(g.GRIPPER[s]).id
+        m.actuator_ctrlrange[a, 0] = -0.03
+        self.ctrl.set(g.GRIPPER[s], 0.0)
+        self.ctrl.run(0.6)
+        self.ctrl.set(g.GRIPPER[s], -0.02)
+        self.ctrl.run(0.3)
+
+    # ------------------------------------------------------------------------------ racks
+    def push_rack(self, rack: str):
+        """Push a pulled-out rack in with closed fingertips against its front."""
+        q0 = self.machine.rack(rack)
+        z0 = scene.LOWER_RACK_Z if rack == "lower" else scene.UPPER_RACK_Z
+        if scene.DISHWASHER == "real":  # the bar, or the front wall's wires; (x, y, z) in the rack
+            spots = [(x, -0.248, 0.131) for x in (0.0, 0.05, -0.05)] + [
+                (x, -0.235, z) for x in (0.179, 0.095, -0.09, -0.1735) for z in (0.105, 0.03)] + [
+                (-0.205, -0.239, 0.131), (-0.187, -0.239, 0.131), (-0.187, -0.240, 0.079), (0.2, -0.241, 0.079)]
+        else:
+            spots = [(x, -scene.RACK_HALF, 0.020) for x in (0.12, -0.12, 0.2, -0.2, 0.25, -0.25)]
+        opts = []
+        for x, front, z in spots:
+            for tilt in TILTS:
+                for yaw in (0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75):
+                    for roll in (0.0, np.pi / 2):
+                        R = hand(tilt, yaw, roll)
+
+                        def way(s, R=R, x=x, front=front, z=z):
+                            q = q0 * (1 - s)
+                            p = np.array([x, scene.RACK_IN_Y + q + front - 0.001, z0 + z])
+                            return Way(p - TIP * R[:, 2], R, {rack: q}, RACK_FORCE * Y)
+
+                        for moves in (True, False):
+                            opts.append(Option(along(way, 21), (f"{rack}_rack",), -0.06 * Y, -0.10 * Y, moves))
+        self.fist()
+        pl = self._find(opts, stats := {}, max_load=PUSH_LOAD)
+        if pl is None:
+            return self._why("no way to push it", stats)
+        self.mv.go_to_start(self.side, pl)
+        self.mv.run(self.side, pl, RACK_SPEED, lambda: self.machine.rack(rack) > -0.002, over=0.03)
+        self.mv.back_off(self.side, pl)
+        q = self.machine.rack(rack)
+        return None if q > -0.01 else f"stopped {-100 * q:.1f} cm short"
+
+    def pull_rack(self, rack: str):
+        """Pull a rack out by its front, driving back."""
+        z0 = scene.LOWER_RACK_Z if rack == "lower" else scene.UPPER_RACK_Z
+        up, flat = (np.pi / 2, -np.pi / 2), (0.0, np.pi)  # fingers above and below, or left and right
+        # where to pinch: x, y, z in the rack, half its thickness, the way the fingers open. The further
+        # to the side, the nearer the robot can stand: beside the open door instead of in front of it.
+        if scene.DISHWASHER == "real":  # the bar, the rim's wire, the front wall's upright wires
+            spots = [(x, -0.2425, 0.131, 0.008, up) for x in (0.0, 0.03, -0.03, 0.055, -0.055)]
+            spots += [(x, -0.237, 0.131, 0.003, up) for x in (0.12, 0.15, -0.12, -0.145, -0.2)]
+            spots += [(x, -0.233, 0.105, 0.002, flat) for x in (0.179, 0.095, -0.09, -0.1735)]
+        else:  # the bar, its end posts, the front ends of the side walls
+            spots = [(x, -0.295, 0.045, 0.005, up) for x in (0.0, 0.03, -0.03, 0.05, -0.05)]
+            spots += [(x, -0.291, 0.03, 0.005, flat) for x in (0.075, -0.075)]
+            spots += [(x, -0.258, 0.058, 0.003, flat) for x in (0.267, -0.267)]
+        q0, q1 = self.machine.rack(rack), scene.RACK_OUT_Q
+        opts, opening = [], []
+        for x, y, z, half, rolls in spots:
+            for tilt in np.radians([0, 10, 20, 30, 40]):
+                for yaw in (0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75):
+                    for roll in rolls:
+                        R = hand(tilt, yaw, roll)
+
+                        def way(s, R=R, x=x, y=y, z=z):
+                            q = q0 + (q1 - q0) * s
+                            return Way(np.array([x, scene.RACK_IN_Y + q + y, z0 + z]), R, {rack: q}, -RACK_FORCE * Y)
+
+                        opts.append(Option(along(way, 21), (f"{rack}_rack",), -0.09 * R[:, 2], -0.10 * R[:, 2], True))
+                        opening.append(half + 0.015)
+        return self._pull(opts, opening, f"{rack}_rack", RACK_SPEED, lambda: self.machine.rack(rack) < q1 + 0.006,
+                          lambda: self.machine.rack(rack) < q1 + 0.03,
+                          lambda: f"came out only {-100 * self.machine.rack(rack):.0f} cm", PUSH_LOAD)
+
+    def _pull(self, opts, opening, body, speed, until, good, bad, max_load=TORQUE_SHARE):
+        s, mv = self.side, self.mv
+        # planned with the fingers as far open as they will be
+        a = [self.m.joint(f"joint_{s}7{f}").qposadr[0] for f in "rl"]
+        g.set_gripper(self.ctrl, s, opening[0], 0.5)
+        pl = self._find(opts, stats := {}, max_load=max_load)
+        if pl is None:
+            return self._why("no way to pull it", stats)
+        g.set_gripper(self.ctrl, s, opening[pl.index], 0.4)
+        mv.go_to_start(s, pl)
+        mv.approach(s, pl, 1.2)
+        self.squeeze()
+        if not g.holding(self.m, self.d, s, body):
+            g.set_gripper(self.ctrl, s, opening[pl.index], 0.4)
+            mv.follow(s, pl.b_in[::-1], pl.q_in[::-1], 1.0)
+            return "fingers not both on it"
+        length = sum(np.linalg.norm(b.pos - c.pos) for c, b in zip(pl.option.ways[:-1], pl.option.ways[1:]))
+        mv.follow(s, pl.base, pl.qs, length / speed, until)
+        ok = good()
+        g.set_gripper(self.ctrl, s, max(opening[pl.index], self.d.qpos[a[0]] + 0.008), 0.6)
+        mv.back_off(s, pl)
+        self.ctrl.run(0.3)
+        return None if ok and good() else bad()
+
+    # -------------------------------------------------------------------------------- pod
+    def _pod_grasps(self):
+        m, d = self.m, self.d
+        out = []
+        b = m.body("pod_bucket").id
+        for p in self.machine.pods:
+            if np.linalg.norm(d.xpos[p][:2] - d.xpos[b][:2]) > wd.BUCKET_R or d.xpos[p][2] < d.xpos[b][2]:
+                continue
+            R = d.xmat[p].reshape(3, 3)
+            if abs(R[2, 2]) < 0.75:  # one lying about flat: held from above it also goes into the cup flat
+                continue
+            over = d.xpos[self.machine.pods] - d.xpos[p]
+            if ((over[:, 2] > 0.006) & (np.linalg.norm(over[:, :2], axis=1) < 0.03)).any():
+                continue  # another one lies on it
+            u = R[:, 2] * np.sign(R[2, 2])
+            for k in (0, 1):
+                for flip in (1, -1):
+                    for lean in (0.0, 0.5, 1.0):  # square to the pod, or nearer to straight down, turned about the grip
+                        a = u * (1 - lean) + Z * lean
+                        Rt = np.stack([np.cross(flip * R[:, k], w := self._square(-a, R[:, k])), flip * R[:, k], w], 1)
+                        if -w @ u < np.cos(0.22):
+                            continue  # held this crookedly, few arm poses bring it to the cup
+                        # fingertips to 3 mm above its underside
+                        pos = d.xpos[p] - w * (TIP - wd.POD[2] + 0.003) - FINGER_X * Rt[:, 0]
+                        out.append((m.body(p).name, pos, Rt, wd.POD[k]))
+        return out
+
+    @staticmethod
+    def _square(a, b):
+        """Direction a, less its part along the unit vector b."""
+        a = a - b * (a @ b)
+        return a / np.linalg.norm(a)
+
+    def stir(self):
+        """Run closed fingers through the pods in a circle, so that they come to lie differently."""
+        s, m, d = self.side, self.m, self.d
+        c = d.xpos[m.body("pod_bucket").id] + (wd.POD[2] * 2 + 0.02 + TIP) * Z
+        pods = tuple(m.body(b).name for b in self.machine.pods)
+        opts = []
+        for yaw in np.linspace(-np.pi, np.pi, 12, endpoint=False):
+            for turn in (1, -1):
+                R = hand(np.pi / 2, yaw)
+                opts.append(Option(along(lambda t, R=R, a=yaw, turn=turn: Way(
+                    c + 0.05 * (np.cos(a + turn * 2 * np.pi * t) * X + np.sin(a + turn * 2 * np.pi * t) * Y), R), 13),
+                    before=0.15 * Z, after=0.15 * Z, through=pods))
+        self.fist()
+        pl = self._find(opts, stats := {}, seconds=0.5 * self.plan_seconds, keep=1)
+        if pl is None:
+            self.mv.say("  " + self._why("no way to stir the pods", stats))
+            return
+        self.mv.go_to_start(s, pl)
+        self.mv.run(s, pl, 0.10)
+        self.mv.back_off(s, pl)
+        self.ctrl.run(0.5)
+
+    def pick_pod(self):
+        """Pinch any pod in the bucket that the fingers fit around, gently, and lift it out."""
+        s, m, d, mv = self.side, self.m, self.d, self.mv
+        opts, info = [], []
+        pods = tuple(m.body(b).name for b in self.machine.pods)
+        for name, pos, R, half in self._pod_grasps():
+            opts.append(Option([Way(pos, R), Way(pos + 0.16 * Z, R)], (name,), 0.15 * Z, None, False))
+            info.append((name, half + 0.009))
+        if not opts:
+            return "no pod lies in a way it can be grasped"
+        g.set_gripper(self.ctrl, s, 0.028, 0.4)
+        # fingers that go down beside a pod without touching anything hardly ever miss it. If there is no
+        # such place they may push a little into its neighbours, which give way; the bucket's wall doesn't.
+        pl = self._find(opts, stats := {}, seconds=0.4 * self.plan_seconds)
+        if pl is None:
+            for o in opts:
+                o.near_ok = pods
+            pl = self._find(opts, stats, seconds=0.4 * self.plan_seconds)
+        if pl is None:
+            return self._why("no way to grasp a pod", stats)
+        name, opening = info[pl.index]
+        mv.go_to_start(s, pl)
+        g.set_gripper(self.ctrl, s, opening, 0.3)
+        mv.approach(s, pl, 2.0)
+        # close slowly until both fingers touch, then hold with a small constant squeeze
+        jr = m.joint(f"joint_{s}7r").qposadr[0]
+        w = opening
+        while w > 0.004 and not all(g.finger_contacts(m, d, s, name)):
+            w -= 0.0005
+            self.ctrl.set(g.GRIPPER[s], w)
+            self.ctrl.run(0.03)
+        kp = m.actuator(g.GRIPPER[s]).gainprm[0]
+        self.ctrl.set(g.GRIPPER[s], float(d.qpos[jr]) - POD_GRIP / kp)
+        self.ctrl.run(0.4)
+        both = g.holding(m, d, s, name)
+        mv.follow(s, pl.base, pl.qs, 1.6)
+        self.ctrl.run(0.2)
+        if not g.holding(m, d, s, name):
+            g.set_gripper(self.ctrl, s, 0.028, 0.4)
+            return f"{name} {'slipped out of the fingers' if both else 'was not between both fingers'}"
+        self.held = name
+        self.pod_force = max(self.pod_force, self._squeeze(name))
+        return None
+
+    def _squeeze(self, name) -> float:
+        """Push of the harder pressing finger on it (N)."""
+        b, on = self.m.body(name).id, dict.fromkeys(self.mv.fingers[self.side], 0.0)
+        for i in range(self.d.ncon):
+            bodies = self.m.geom_bodyid[self.d.contact.geom[i]].tolist()
+            for finger in set(bodies) & set(on) if b in bodies else ():
+                f = np.zeros(6)
+                mujoco.mj_contactForce(self.m, self.d, i, f)
+                on[finger] += f[0]
+        return max(on.values())
+
+    def cup_frame(self):
+        """World position of the middle of the cup's mouth, and the door's axes there."""
+        s, q = self.shape, self.machine.angle()
+        c, n = np.cos(q), np.sin(q)
+        return wd.door_point(q, 0.0, s.inner, s.cup_z), np.array([[1, 0, 0], [0, c, -n], [0, n, c]])
+
+    def place_pod(self):
+        """Hold the pod over the cup, long side along it, and let it drop in."""
+        s, m, d, mv, name = self.side, self.m, self.d, self.mv, self.held
+        rel = g.grasp_transform(m, d, s, name)
+        mouth, D = self.cup_frame()
+        up = D[:, 1]  # out of the cup
+        opts = []
+        # the pod's long side along the cup's, or across it, which also fits (5 mm to spare each side) and
+        # which the stock arms need: they can't turn a hand that points down every way
+        for long in (X, -X, D[:, 2], -D[:, 2]):
+            for b in (1, -1):
+                iR = np.stack([long, np.cross(b * up, long), b * up], 1)
+                # level, or tipped a little: the stock wrist stops at straight down, and a pod that turned a
+                # few degrees in the fingers may need more than that to lie level. It drops in all the same.
+                for axis, tip, lift in ((X, 0.0, 0.0015), (X, 0.0, 0.004), *((ax, t, 0.002 + 0.021 * abs(t))
+                                        for ax in (X, D[:, 2]) for t in (0.1, -0.1, 0.2, -0.2))):
+                    pos, R = g.tcp_for_item(rel, mouth + up * (wd.POD[2] + lift), g.rot_about(axis, tip) @ iR)
+                    if R[2, 2] < -0.3:
+                        opts.append(Option([Way(pos, R)], ("dw_door_body",), 0.12 * up, 0.12 * up))
+        if not opts:
+            self._drop_back()
+            return "it is held in a way that can't go into the cup"
+        pl = self._find(opts, stats := {}, held=m.body(name).id)
+        if pl is None:
+            self._drop_back()
+            return self._why("no way to bring it to the cup", stats)
+        mv.go_to_start(s, pl)
+        if not g.holding(m, d, s, name):
+            self.held = None
+            return "dropped it on the way"
+        mv.approach(s, pl, 2.0)
+        self.ctrl.run(0.3)
+        g.set_gripper(self.ctrl, s, 0.034, 1.0)
+        self.held = None
+        mv.back_off(s, pl)
+        self.ctrl.run(0.4)
+        return None if self.machine.pod_in_cup() else "it isn't lying in the cup"
+
+    def _drop_back(self):
+        """Let go of the pod where it was picked, over the bucket."""
+        g.set_gripper(self.ctrl, self.side, 0.028, 0.5)
+        self.held = None
+        self.ctrl.run(0.5)
+
+    def pod_into_cup(self):
+        if self.machine.pod_in_cup():
+            return None
+        if why := self.pick_pod():
+            self.stir()
+            return why
+        return self.place_pod()
+
+    def shut_lid(self):
+        """Push the lid's ridge over the cup with a fingertip until it clicks."""
+        s, m = self.side, self.m
+        _, D = self.cup_frame()
+        up, way_shut = D[:, 1], D[:, 2]
+        lid0 = float(self.d.qpos[self.machine.q["lid_slide"]])
+        sh, q = self.shape, self.machine.angle()
+        ridge = sh.cup_z + wd.CUP_Z + 0.004 - 0.006  # hinge side of the ridge with the lid shut
+        self.fist()
+        opts = []
+        for lean in np.radians([0, 20, -20, 35, 50]):  # hand tipped toward the tub
+            for a in np.arange(8) * np.pi / 4:
+                n = np.cos(lean) * -up - np.sin(lean) * way_shut * -1
+                R = g.tcp_frame(n, np.cos(a) * X + np.sin(a) * way_shut)
+                # half the closed fingers' size along the push
+                half = 0.018 * abs(R[:, 1] @ way_shut) + 0.016 * max(R[:, 0] @ way_shut * -1, 0) + 0.004 * max(R[:, 0] @ way_shut, 0)
+
+                def way(t, R=R, half=half):
+                    z = ridge + lid0 * (1 - t) + 0.012 * t  # further than needed: the fingers are not square
+                    tip = wd.door_point(q, 0.0, sh.inner + 0.0055, z)
+                    return Way(tip - TIP * R[:, 2] - (half + 0.001) * way_shut, R, {}, 16.0 * way_shut)
+
+                opts.append(Option(along(way, 7), ("pod_lid",), 0.08 * up - 0.004 * way_shut, 0.10 * up))
+        pl = self._find(opts, stats := {})
+        if pl is None:
+            return self._why("no way to push the lid", stats)
+        self.mv.go_to_start(s, pl)
+        self.mv.run(s, pl, 0.04, lambda: self.machine.lid_latched)
+        self.mv.back_off(s, pl)
+        return None if self.machine.lid_latched else f"it didn't click, {-1000 * self.d.qpos[self.machine.q['lid_slide']]:.0f} mm short"
+
+    # ------------------------------------------------------------------------------- door
+    def lift_door(self):
+        """Lift the open door by its far edge (or the handle there) until it stands nearly upright,
+        letting go half way for a better hold if need be: its springs and friction keep it there."""
+        for k in range(5):
+            if self.machine.angle() < UPRIGHT + 0.12:
+                return None
+            if k == 4:
+                break
+            if why := self._lift_some():
+                return why
+        return f"it stands at {np.degrees(self.machine.angle()):.0f} degrees from shut"
+
+    def _lift_some(self):
+        sh, q0 = self.shape, self.machine.angle()
+        half = 0.32 if scene.DISHWASHER == "real" else 0.30
+        weight = (1 - wd.DOOR_SPRINGS) * wd.DOOR_MASS * 9.81 * sh.height / 2 * np.sin(q0)
+        force = (weight + wd.DOOR_FRICTION) / sh.lift[1] + 1.0
+        opts, goals = [], []
+
+        def add(to, x, away, moves, R_at, deep=0.0):
+            def way(s):
+                q = q0 + (to - q0) * s
+                R = R_at(s)
+                out = np.array([0, -np.cos(q), -np.sin(q)])  # away from the outer face
+                # the nearer to the palm it rests at first, the less it twists the wrist
+                p = wd.door_point(q, x, *sh.lift, sh) + 0.017 * out + deep * np.sin(q) ** 2 * R[:, 2]
+                return Way(p, R, {"door": q}, -force * out)
+
+            opts.append(Option(along(way, 22), ("dw_door_body",), away, away, moves))
+            goals.append(to)
+
+        for to in [t for t in (UPRIGHT, np.radians(50), np.radians(65)) if t < q0 - 0.15 or t == UPRIGHT]:
+            # from in front
+            for x in sh.push_x:
+                for t0 in np.radians([10, 25, 40]):
+                    for yaw in (0.0, 0.4, -0.4):
+                        for deep in (0.0, 0.03):
+                            for moves in (True, False):
+                                add(to, x, -0.07 * Y, moves, lambda s, t0=t0, yaw=yaw: hand(t0 * (1 - s), yaw), deep)
+            # from beside the door, fingers under its corner and the palm outside it
+            for side in (-1, 1):
+                for tilt in np.radians([0, 12, 25]):
+                    for inset in (0.045, 0.025):
+                        for y0 in np.radians([-90, -65, -115, -40, -140]):
+                            for y1 in np.radians([-90, -65, -115, -40, -140]):
+                                add(to, side * (half - inset), side * 0.12 * X, False,
+                                    lambda s, side=side, tilt=tilt, y0=y0, y1=y1: hand(tilt, -side * (y0 + (y1 - y0) * s)))
+                        # or driving along with it, arm out to the side
+                        for y0 in np.radians([-90, -75, -105, -60, -120]):
+                            for _ in range(5):
+                                add(to, side * (half - inset), side * 0.12 * X, True,
+                                    lambda s, side=side, tilt=tilt, y0=y0: hand(tilt, -side * y0))
+        self.fist()
+        pl = self._find(opts, stats := {}, max_load=PUSH_LOAD)
+        if pl is None:
+            return self._why("no way to lift it", stats)
+        to = goals[pl.index]
+        self.mv.go_to_start(self.side, pl)
+        self.mv.run(self.side, pl, 0.18, lambda: self.machine.angle() < to)
+        self.mv.back_off(self.side, pl)
+        self.ctrl.run(0.3)
+        q = self.machine.angle()
+        return None if q < max(q0 - 0.15, UPRIGHT + 0.12) else f"it still stands at {np.degrees(q):.0f} degrees from shut"
+
+    def push_door_shut(self):
+        """Lean on the outside of the door until the latch clicks."""
+        sh, q0 = self.shape, self.machine.angle()
+        if self.machine.door_shut:
+            return None
+        self.fist()
+        opts = []
+        for x in (0.0, 0.1, -0.1, 0.2, -0.2, 0.26, -0.26):
+            for up in (0.42, 0.48, 0.53) + ((0.60,) if sh.height > 0.7 else ()):
+                for yaw in (0.0, 0.3, -0.3):
+                    for roll in (0.0, np.pi, np.pi / 2, -np.pi / 2):
+                        R = hand(0.0, yaw, roll)
+
+                        def way(s, R=R, x=x, up=up):
+                            q = q0 * (1 - s)
+                            # where the outer face is at that height
+                            y = wd.door_point(q, 0, sh.front, (up - np.sin(q) * sh.front) / np.cos(q), sh)[1]
+                            return Way(np.array([x, y - 0.001, sh.hinge[1] + up]) - TIP * R[:, 2], R, {"door": q}, 45.0 * Y)
+
+                        for moves in (True, True, False):
+                            opts.append(Option(along(way, 12), ("dw_door_body",), -0.06 * Y, -0.10 * Y, moves))
+        pl = self._find(opts, stats := {})
+        if pl is None:
+            return self._why("no way to push it", stats)
+        self.mv.go_to_start(self.side, pl)
+        self.mv.run(self.side, pl, 0.12, lambda: self.machine.door_shut, over=0.03)
+        self.mv.back_off(self.side, pl)
+        self.ctrl.run(0.3)
+        return None if self.machine.door_shut else f"not latched, {np.degrees(self.machine.angle()):.1f} degrees open"
+
+    def shut_door(self):
+        if self.machine.angle() > UPRIGHT + 0.12 and (why := self.lift_door()):
+            return why
+        return self.push_door_shut()
+
+    def open_door(self, to=np.radians(35)):
+        """Pull the door open by its handle, let go, then press it down flat from the inside."""
+        sh, q0 = self.shape, self.machine.angle()
+        if q0 < to - 0.1:
+            hy, hz, hl, hr = sh.handle
+            opts, opening = [], []
+            for x in np.linspace(-0.8, 0.8, 9) * hl:
+                for tilt in np.radians([0, 15, 30, -15]):
+                    for yaw in (0.0, 0.3, -0.3):
+                        for R in (R0 := hand(tilt, yaw, np.pi / 2), R0 @ FLIP):
+                            def way(s, R=R, x=x):
+                                q = q0 + (to - q0) * s
+                                return Way(wd.door_point(q, x, hy, hz, sh), R, {"door": q}, -44.0 * Y if q < 0.08 else -12.0 * Y)
+
+                            for moves in (True, True, False):
+                                opts.append(Option(along(way, 16), ("dw_door_body",), -0.09 * R[:, 2], -0.10 * R[:, 2], moves))
+                                opening.append(hr + 0.018)
+            why = self._pull(opts, opening, "dw_door_body", 0.12, None, lambda: self.machine.angle() > 0.35,
+                             lambda: f"it stands {np.degrees(self.machine.angle()):.0f} degrees open")
+            if why:
+                return why
+        return self.press_door_down()
+
+    def press_door_down(self):
+        sh, q0 = self.shape, self.machine.angle()
+        flat = np.pi / 2
+        if q0 > flat - FLAT:
+            return None
+        self.fist()
+        opts = []
+        for x in (0.0, 0.15, -0.15, 0.25, -0.25):
+            for back in (0.05, 0.10, 0.15):  # from the far edge
+                for tilt in np.radians([90, 75, 60, 105, 120]):
+                    for yaw in (0.0, 0.4, -0.4, 1.2, -1.2):
+                        for roll in (0.0, np.pi / 2, np.pi, -np.pi / 2):
+                            R = hand(tilt, yaw, roll)
+
+                            def way(s, R=R, x=x, back=back):
+                                q = q0 + (flat + 0.02 - q0) * s  # a little further, to lean on it
+                                into = np.array([0, -np.cos(q), -np.sin(q)])  # toward the outside of the door
+                                p = wd.door_point(q, x, sh.inner, sh.height - back, sh)
+                                return Way(p - 0.001 * into - TIP * R[:, 2] - 0.012 * (1 - s) * into, R, {"door": min(q, flat)}, 10.0 * into)
+
+                            for moves in (True, False):
+                                opts.append(Option(along(way, 14), ("dw_door_body",), 0.10 * Z, 0.10 * Z, moves))
+        pl = self._find(opts, stats := {})
+        if pl is None:
+            return self._why("no way to press it down", stats)
+        self.mv.go_to_start(self.side, pl)
+        self.mv.run(self.side, pl, 0.15, lambda: self.machine.angle() > flat - 0.003)
+        self.mv.back_off(self.side, pl)
+        self.ctrl.run(0.3)
+        return None if self.machine.angle() > flat - FLAT else f"it stands {np.degrees(self.machine.angle()):.0f} degrees open"
+
+    # ----------------------------------------------------------------------------- button
+    def press_start(self):
+        """Press the button twice with a fingertip, PRESS_GAP apart."""
+        face = np.array(self.shape.button)
+        s, mv, t = self.side, self.mv, wd.BUTTON_TRAVEL
+        self.fist()
+        opts = []
+        for tilt in np.radians([0, 15, -15, 30]):
+            for yaw in (0.0, 0.3, -0.3, 0.6, -0.6):
+                for roll in (0.0, np.pi / 2, np.pi, -np.pi / 2):
+                    R = hand(tilt, yaw, roll)
+                    c = -FINGER_X * R[:, 0]
+                    opts.append(Option(along(lambda a, R=R, c=c: Way(face + c + (a * (t + 0.002) - 0.012 * (1 - a)) * Y - TIP * R[:, 2], R,
+                                                                     {}, 8.0 * Y), 3),
+                                       ("start_button",), -0.05 * Y, -0.08 * Y))
+        pl = self._find(opts, stats := {})
+        if pl is None:
+            return self._why("no way to reach the button", stats)
+        mv.go_to_start(s, pl)
+        n0 = len(self.machine.presses)
+        b = np.stack([pl.base[0]] * 2)
+        mv.approach(s, pl, 1.0)
+        for k in range(2):
+            mv.follow(s, b, pl.qs[[0, -1]], 0.5, lambda k=k: len(self.machine.presses) > n0 + k)
+            mv.follow(s, b, np.stack([self.d.qpos[self.ctrl.qadr[s]], pl.qs[0]]), PRESS_GAP - 0.2)
+        mv.back_off(s, pl)
+        if self.machine.state == "running":
+            return None
+        self.ctrl.run(wd.MAX_GAP + 0.5)  # let it go back to sleep before trying again
+        return f"{len(self.machine.presses) - n0} presses, machine is {self.machine.state}"
+
+    # ------------------------------------------------------------------------- whole tasks
+    def start(self) -> bool:
+        """From an open, loaded dishwasher to a running one."""
+        for r in ("upper", "lower"):
+            if self.machine.rack(r) < -0.01 and not self.step(f"push {r} rack in", self.push_rack, r):
+                return False
+        return (self.step("pod into cup", self.pod_into_cup) and self.step("shut lid", self.shut_lid)
+                and self.step("shut door", self.shut_door) and self.step("press start twice", self.press_start))
+
+    def reopen(self, racks=("lower",)) -> bool:
+        """From a finished, shut dishwasher to open with the named racks out, for unloading."""
+        return self.step("open door", self.open_door) and all(
+            self.step(f"pull {r} rack out", self.pull_rack, r) for r in racks)

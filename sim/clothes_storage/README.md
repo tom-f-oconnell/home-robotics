@@ -13,7 +13,7 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `storage_map.py` | Learns from the head camera what is kept where and which way it faces, and picks a spot |
 | `put_away.py` | The robot opens the drawer, looks in, picks up the garment, lays it down, closes the drawer |
 | `carry_bench.py` | Newton cloth: does a finished fold survive being picked up and carried by one hand? |
-| `run_carry_batch.sh` | The whole of `carry_bench.py` on a GPU, packed into one file |
+| `run_release.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
 
 ## Pairing socks
 
@@ -142,36 +142,26 @@ Things learned on the way:
 ## Does a real fold survive this?
 
 `put_away.py` can't tell, because its garments can't unfold. `carry_bench.py` tries it on
-cloth folded in half twice (4 layers, 20 x 22 cm), with a floating hand.
+cloth folded in half twice (4 layers, 20 x 22 cm), with a floating hand: level grip on the folded edge,
+which sticks out over the table, then lift, carry, lay down, let go. 24 cases on the 3090, 5 mm mesh, one run each
+(`docs/runs/release_1229`, 2026-12-29). Garments that arrived on the table:
 
-**With one hand, only with the right grip.** First comparison, on the 3090 with a 5 mm mesh (21 cases, 2026-12-29, code a8c2065, fingers
-of `tall` and `pitch`, hand pointing straight down while carrying):
-
-| | cases |
-| --- | --- |
-| slipped out when lifted | 7 |
-| lifted, then all four layers lost | 11 |
-| kept two of the four layers | 2 |
-| kept all four and laid them down | **1** |
-
-- The one that held: `tall`, a level hand on the folded edge, which sticks out 3 cm over the table's
-  edge, fingers closed to 12 mm. The laid-down cloth was 3.1 cm from its folded shape on average (worst 5%: 7.4 cm).
-  With 4 cm sticking out it was lost, and `pitch` lost it both ways, at 12 mm.
-  `tall` has the wide flat finger pads; both current designs (`tall_onepost`, `pitch_onepost`) have the
-  stock gripper, like `pitch`, which never kept all four.
-- Pinching from above with the fingers leaning in by 30 degrees never kept a layer (13 cases).
-- Pointing straight down at the loose edges kept only two layers, on both robots.
-
-**Follow-up. This result is void, see "Letting go" below: fingers were cutting through the cloth.** A level hand on the
-folded edge, 24 cases (`docs/runs/carry_front_1229`, code f2ac0fa). Cases in which all four layers were
-still held after the carry, out of one each at 2.5, 3 and 3.5 cm sticking out over the table's edge:
-
-| fingers closed to | wide flat pads (`tall`) | stock (`tall_onepost`; `pitch_onepost` has the same hand) |
+| fingers closed to | stock (`tall_onepost`; `pitch_onepost` has the same hand) | wide flat pads (`tall`) |
 | --- | --- | --- |
-| 6 mm | 3 of 3 | 3 of 3 |
-| 9 mm | 3 of 3 | 2 of 3 |
-| 12 mm | 3 of 3 | 0 of 3 |
-| 12 mm, half speed | 2 of 3 | 0 of 3 |
+| 6 mm | 5 of 6 | 6 of 6 |
+| 9 mm | 0 of 3 | 1 of 3 |
+| 12 mm | 0 of 3 | 0 of 3 |
+
+- **It stays folded while carried, if the fingers close to 6 mm.** 5 against 7 of 12 doesn't separate the two kinds of fingers.
+- **Some holds were close to failing.** With the hand pointing straight down, 4 of the 7 holds closed to 6 mm had 0 to 2 cloth
+  points of the weakest layer left between the fingers, after at least 28 at the pinch. Tilted by 45 degrees while carrying, all 4
+  kept at least 14 in every layer, but those cases skipped the sideways swing, which makes them easier.
+- **Letting go is clean** with both: cloth rose 0.3 to 0.8 cm with the leaving hand and nothing stayed up.
+- **It arrives crumpled.** It covers about half (0.44 to 0.57) of the area it had before. Held at one point in the middle, a 20 cm wide garment
+  hangs only 10 to 13 cm wide (1 cm mesh) and lands bunched up. Laying it down sideways first, as `put_away.py` does,
+  hardly changed that (0.55 to 0.67 on the 1 cm mesh, against 0.61 and 0.62). Next to try: holding it at two points, or smoothing it afterwards.
+
+So the put-away scores above are optimistic: the garment would get there, but not neatly.
 
 **Can the real gripper close to 6 mm on four layers? Probably, for T-shirt fabric (estimate, not measured).**
 The STS3215 servo is rated for 10 kg cm and stalls at 30 kg cm at 12 V ([Waveshare](https://docs.waveshare.com/ST3215_Servo)).
@@ -184,46 +174,14 @@ squeeze to 6 mm. They don't have to: what counts is that the fingers press, whic
 
 The cloth doesn't push back on the hand here, so grip force isn't tested.
 
-To run it (needs a GPU):
+**Earlier results are void** (`docs/runs/carry_1229_0953`, `carry_front_1229`, `sticks_1229`). Newton keeps cloth *points* out of the
+fingers, not the faces between them, so a finger can go through the cloth, which then hangs on it: a fake
+grip and a fake bad release. It happened when a lower fingertip closed up into the table's edge, when a finger was pushed
+through the layers onto the table, and most easily with the thin pads. Now the tips stay in front of the table, the
+pads are backed by 8 mm, and `carry_check.py` measures how deep cloth is inside a finger (a firm grip: up to about 2 mm).
+In the table above it was at most 2.2 mm while hanging (stock) and 1.0 mm (pads).
 
 ```bash
-sim/clothes_storage/run_carry_batch.sh cuda:0     # writes carry_runs/carry_<date>.tar.gz
-```
-
-The follow-up:
-
-```bash
-sim/clothes_storage/run_carry_front.sh cuda:0     # writes carry_runs/front_<date>/carry.csv and log.txt
-```
-
-### Letting go
-
-Being tested (`run_release.sh`; the hand picks the garment up level, lays it down, opens and leaves along its own axis).
-
-**Fingers can cut through the simulated cloth.** Newton keeps cloth *vertices* out of the fingers, not the
-faces between them, so a thin finger can slip through the mesh. Cloth then hangs on the finger, which looks like a good
-grip and a bad release. On a 1 cm mesh one wide pad had 13 to 39 triangles through it for the whole run and
-lifted the garment again after opening. The stock fingers cut some at the pinch, but were clear when they left, and
-the cloth stayed put (it rose 0.3 to 0.6 cm and shifted 0.2 to 0.3 cm; hand straight down or tilted by 60 degrees, one run each). So:
-
-- **The carrying table above (pads 11 of 12, stock 5 of 12) doesn't stand.** All 11 pad holds had a pad through the cloth, and
-  4 of the 5 stock holds were cut at the pinch (`docs/runs/carry_front_1229/stabbed.csv`). Cause: with 2.5 to 3.5 cm of cloth
-  over the edge, the lower fingertip reached under the table's edge and closed up *into the table*, crushing the
-  cloth. Only the stock fingers at 3.5 cm just cleared it. `carry_bench.py` now keeps the tips in front of the table. Pick-up
-  on a 1 cm mesh with 4 cm sticking out then got all four layers with either hand, with nothing cut after the lift; at 5 cm
-  the cloth hung down too far (stock lost it, pads got two layers);
-- the whole sequence with the corrected grip (1 cm mesh, 4 cm sticking out, closed to 6 mm, one run each): both the stock fingers and
-  the pads kept all four layers with nothing cut while hanging (cloth at most 1.5 mm inside), and let go cleanly: cloth
-  rose 1.0 cm with the leaving hand, and the garment shifted 0.2 to 0.3 cm. The fine mesh has to confirm it;
-- `docs/runs/sticks_1229` is void: that test also pushed a finger through all four layers down to the table.
-
-How deep matters: a firm grip presses cloth 1 to 3 mm into the soft contact. While hanging, the stock fingers above had
-cloth at most 1.0 mm inside; the pad had it 3.8 to 4.0 mm inside, which is through (it is 4 mm thick), and still after opening.
-The garment folds, with stock fingers on a 4.5 mm mesh, never had it in a run that passed (`sim/laundry_folding/stab_check.py`).
-
-`carry_check.py` gives that depth for recordings. `carry_bench.py` only counts these triangles (`stabbed_held`, `stabbed_laid`), so judge by `carry_check.py`.
-
-```bash
-python sim/clothes_storage/carry_check.py carry_runs/front_<date>   # existing recordings, no GPU
-sim/clothes_storage/run_release.sh cuda:0                           # carry_runs/release_<date>/carry.csv
+sim/clothes_storage/run_release.sh cuda:0                # about 1.5 h; carry_runs/release_<date>/carry.csv, stabbed.csv
+python sim/clothes_storage/carry_check.py carry_runs/... # the check on any recordings, no GPU
 ```

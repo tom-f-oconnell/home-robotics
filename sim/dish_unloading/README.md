@@ -45,6 +45,7 @@ rack is pulled out, the upper rack is pushed in, and the cutlery drawer is open.
 | `scripts/show_dishes.py` | Picture of all of them, as drawn and as collision pieces |
 | `dish_unloading/scene.py` | Kitchen layout, random episode layout, MJCF. `dishwasher_xml(pos)` builds the dishwasher on its own |
 | `dish_unloading/real_dishwasher.py` | The realistic dishwasher option: racks traced from a RoboCasa model, drawing downloaded on first use |
+| `dish_unloading/working_dishwasher.py` | Optional (`scene.WORKING = True`): moving door with latch, detergent cup and lid, start button, bucket of pods. Used by [dishwasher_cycle](../dishwasher_cycle/README.md), which starts and reopens it |
 | `dish_unloading/env.py` | `DishUnloadingEnv` (gymnasium): reset, step, cameras, `evaluate()` / `summary()` |
 | `dish_unloading/perception.py` | Infers the storage map (which kind of item goes where, and which way it faces) |
 | `dish_unloading/oracle.py` | Scripted expert, for smoke tests and rough demos |
