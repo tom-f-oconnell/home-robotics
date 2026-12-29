@@ -57,6 +57,7 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
 | `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor, for both robots (MuJoCo, CPU is fine) |
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
+| `homebot/practice/` | Grasp practice for the robot with laundry and dishes: self-resetting sessions, recording, learning from the recordings, 3D scans of dishes |
 | `tests/` | Fast tests for `homebot/` and the robot models (`python -m pytest tests -q`) |
 | `docs/` | Setup notes and design decisions ([how the robot learns a new task](docs/task-learning.md)) |
 

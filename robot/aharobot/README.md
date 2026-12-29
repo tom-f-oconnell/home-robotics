@@ -100,7 +100,8 @@ the open dishwasher and the first shelf (2026-12-29, simulated, base standing st
 
 Clean means that nothing was touched and the hand arrived. These are single moves straight from
 one place to the other. The task scripts add their own waypoints to avoid most of these bumps,
-so see `sim/dishwasher_loading/README.md` for what the planner changes in a whole task.
+so see `sim/dishwasher_loading/README.md` and, for cupboards, `sim/design_study/README.md` for
+what the planner changes in a whole task.
 
 Why OMPL and not cuRobo: collision checks with MuJoCo take about 0.05 ms here, so planning is
 already quick on one CPU core, on any robot in `variants.py` and any scene. cuRobo V2 is made for

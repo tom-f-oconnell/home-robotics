@@ -28,6 +28,10 @@ TYPES = ["dinner_plate", "side_plate", "bowl", "mug", "glass"]
 UPPER = ("bowl", "mug", "glass")
 LIFT_OUT = {"plate": 0.32, "hollow": 0.22}  # how far straight up a dish goes to clear rack and neighbours
 
+# With 0, the scene's setting, everything held slides about 5 mm/s through closed fingers: solver
+# creep, not friction. A real grip doesn't do that, and dishes were dropped because of it.
+NOSLIP = 10
+
 
 def use_arm(side):
     fs.S = st.SIDE = side
@@ -35,17 +39,18 @@ def use_arm(side):
 
 def build(robot, seed, upper, fill=1.0):
     lay = scene.sample_layout(seed, fill)
-    lay.items = [i for i in lay.items if not i.where.startswith("shelf")]
+    # only what's in the rack in use, without cutlery: the rest costs time and isn't touched
+    lay.items = [i for i in lay.items if i.where == ("dishwasher_upper" if upper else "dishwasher_lower")
+                 and (scene.ITEM_TYPES[i.type].kind != "cutlery" or i.type == "chef_knife")]
     al.VARIANT, al.LIFT_EXTRA, al.RISER, al.RISER_ARMS = robot, None, None, None
     m = al.attach_robot(scene.build_mjcf(lay, gripper=False, removable_basket=True))
+    m.opt.noslip_iterations = NOSLIP
     d = mujoco.MjData(m)
     d.qpos[m.joint(("upper" if upper else "lower") + "_rack_slide").qposadr[0]] = scene.RACK_OUT_Q
     for i in lay.items:  # laid out for: lower rack out, upper rack in
         a = m.joint(f"{i.name}_free").qposadr[0]
         if i.where == "dishwasher_upper" and upper:
             d.qpos[a + 1] += scene.RACK_OUT_Q
-        if i.where == "dishwasher_lower" and upper:
-            d.qpos[a + 1] -= scene.RACK_OUT_Q
     for j, v in al.variants.home(robot).items():
         d.qpos[m.joint(j).qposadr[0]] = v
     for j, v in zip(("base_x", "base_y", "base_yaw"), al.START_BASE):
@@ -77,7 +82,8 @@ def rack_grasps(m, d, name, t):
         ap = np.array([np.cos(a), np.sin(a), 0.0])
         if spec.handle and ap @ R[:, 0] < 0.6:
             continue
-        out.append((p + 0.45 * h * R[:, 2], g.tcp_frame(ap, np.cross(ap, Z))))
+        for tilt, up in ((0.0, 0.3), (0.5, 0.35), (0.9, 0.35)):  # sloping down clears the rack's wall and the neighbours
+            out.append((p + up * h * R[:, 2], g.tcp_frame(np.cos(tilt) * ap - np.sin(tilt) * Z, np.cross(ap, Z))))
     return out, min(0.06, rt + 0.015)
 
 
@@ -100,11 +106,12 @@ def from_rack(ctrl, env, name, t, notes):
         notes.append(f"{name}: no pose reaches the grasp {dict(sorted(stats.items(), key=lambda kv: -kv[1])[:5])}")
         return "plan pick"
     base, qs, _ = pl
+    clear = al.clear_y() - 0.35
     notes.append(f"{name}: base {np.round(base, 2).tolist()}" + ("" if len(ignore) == 1 else ", may nudge neighbours"))
-    g.drive_base(ctrl, base[0], -1.35, base[2], clear_y=-1.35, keep_out=al.chassis_blocked)
+    g.drive_base(ctrl, base[0], clear, base[2], clear_y=clear, keep_out=al.chassis_blocked)
     fs.raise_to(ctrl, qs[0], 3.0)
     g.set_gripper(ctrl, S, opening)
-    g.drive_base(ctrl, *base, clear_y=-1.35, keep_out=al.chassis_blocked)
+    g.drive_base(ctrl, *base, clear_y=clear, keep_out=al.chassis_blocked)
     fs.go(ctrl, qs[0], 0.5)
     fs.go(ctrl, qs[1], 1.0)
     fs.go(ctrl, qs[2], 1.2)
@@ -130,34 +137,42 @@ def to_counter(ctrl, env, name, t, notes):
     rel = g.grasp_transform(m, d, S, name)
     _, Rh = g.tcp_pose(m, d, S)
     Rrel = Rh.T @ d.xmat[b].reshape(3, 3)
-    options = []
+    options, spare = [], []
 
     def level(R):
         f = np.diag([1.0, 1.0, 1.0] if R[2, 2] > 0 else [1.0, -1.0, -1.0])
         return st.upright(R @ f) @ f
 
     plate = spec.kind == "plate"
-    for a in (0.0, 0.3, -0.3, 0.6, -0.6):
+    for a in (0.0, 0.3, -0.3, 0.6, -0.6) if plate else np.arange(16) * np.pi / 8:
         if plate:  # flat, front rim over the counter's edge with the fingers outside, for the other hand
             Rs = [level(g.tcp_frame(g.rot_about(Z, a) @ Y, s * Z) @ Rrel) for s in (1, -1)]
             xy = al.STAGE[0], spec.dims[0] - al.PLATE_OVERHANG
         else:
-            aim = Rh[:, 2] if abs(Rh[2, 2]) < 0.5 else Y
+            aim = Rh[:, 2] if abs(Rh[2, 2]) < 0.9 else Y
             Rs = [g.rot_about(Z, a + np.arctan2(aim[0], aim[1])) @ level(d.xmat[b].reshape(3, 3))]
             xy = al.STAGE[0], 0.17
         for iR in Rs:
             ip = np.array([*xy, scene.COUNTER_Z - st.item_low(m, d, b, iR) + 0.003])
             poses = [g.tcp_for_item(rel, q, iR) for q in (ip + 0.05 * Z - 0.10 * Y, ip + 0.05 * Z, ip)]
             P, R = poses[-1]
-            back = -0.10 * Y if plate else -0.10 * R[:, 2]
-            options.append([*poses, (P + back, R)])
+            back = -0.10 * Y if plate else -0.10 * R[:, 2]  # the way the hand points
+            # a handle should end up left or right, out of the other hand's way
+            good = not spec.handle or abs(iR[0, 0]) > 0.85
+            (options if good else spare).append([*poses, (P + back, R)])
     stats = {}
-    pl = fs.plan(ctrl, options, 2, [name], stats, held=True, tries=2500)
+    # a cup or bowl held from above only turns about its own axis when the last wrist joint turns
+    turn = t == "bowl" and Rh[2, 2] < -0.8
+    pl = fs.plan(ctrl, options, 2, [name], stats, held=True, tries=2500, may_turn=turn)
+    if pl is None and spare:
+        pl = fs.plan(ctrl, spare, 2, [name], stats, held=True, tries=2500)
     if pl is None:
         notes.append(f"no pose sets it down {dict(sorted(stats.items(), key=lambda kv: -kv[1])[:5])}")
         return "plan set-down"
     base, qs, _ = pl
-    g.drive_base(ctrl, base[0], -1.35, base[2], speed=0.25, clear_y=-1.35, keep_out=al.chassis_blocked)
+    clear = al.clear_y() - 0.35
+    slow = 0.10 if t == "bowl" else 0.25
+    g.drive_base(ctrl, base[0], clear, base[2], speed=slow, clear_y=clear, keep_out=al.chassis_blocked)
     if not g.holding(m, d, S, name):
         notes.append("dropped while driving")
         return "carry"
@@ -165,7 +180,7 @@ def to_counter(ctrl, env, name, t, notes):
     if not g.holding(m, d, S, name):
         notes.append("dropped while turning it to set it down")
         return "carry"
-    g.drive_base(ctrl, *base, clear_y=None, speed=0.25)
+    g.drive_base(ctrl, *base, clear_y=None, speed=slow)
     for q, s in zip(qs[:3], (0.5, 1.5, 1.2)):
         fs.go(ctrl, q, s)
     g.set_gripper(ctrl, S, 0.05, seconds=0.8)
@@ -198,7 +213,7 @@ def run(robot, seed, t, shelf="shelf_0_0", on_step=None, counter_only=False):
     if res["stage"] == "held":
         res["stage"] = to_counter(ctrl, env, it.name, t, notes)
     res["counter"] = res["stage"] == "on counter"
-    if res["counter"] and not counter_only and t != "bowl":
+    if res["counter"] and not counter_only:
         rest(ctrl, robot, "r")
         use_arm("l")
         tr = al.Trial(it.name, t)
@@ -216,9 +231,14 @@ def main():
     ap.add_argument("--shelf", default="shelf_0_0")
     ap.add_argument("--cab-z0", type=float, default=1.55)
     ap.add_argument("--spacing", type=float, default=0.28)
+    ap.add_argument("--dishwasher", default="simple", choices=["simple", "real"])
     ap.add_argument("--counter-only", action="store_true")
     ap.add_argument("--gif", default=None, help="folder for GIFs")
+    ap.add_argument("--noslip", type=int, default=10, help="solver's no-slip iterations; 0 lets held dishes creep")
     args = ap.parse_args()
+    global NOSLIP
+    NOSLIP = args.noslip
+    scene.use_dishwasher(args.dishwasher)
     scene.set_cupboard_height(args.cab_z0, args.spacing)
     for seed in args.seeds:
         for t in args.types:
