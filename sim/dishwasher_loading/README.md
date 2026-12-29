@@ -88,7 +88,7 @@ the old side-grasp-only plan.
 | Chef knife | 3 of 3 | same pinch, laid flat on the upper rack |
 | Mug | 3 of 3 | pushed over, re-picked by the base end, placed opening-down from above |
 | Glass | 2 of 3 | same; the miss landed in the rack but toppled when let go |
-| Bowl | 0 of 3 | top-down rim pinch; turns over at the counter edge, but not into the rack yet (below) |
+| Bowl | 0 of 3 | one hand fails; with two hands and the wire rack, 3 of 3 (below) |
 
 In total 24 of 30.
 
@@ -107,14 +107,19 @@ In total 24 of 30.
 
   | **Open wire rack** (`--wire-rack`, `WIRE_RACK`): base of 2.5 mm wires every 2.6 cm front to back, cross wires every 6 cm, plus a row of tines for bowls | other items: 23 of 27 on layouts 0-2, against 24 of 27 on the solid rack. The extra miss is a mug that ends up off-angle on layout 2 |
   | Turn it over straight onto the wire rack (`regrasp="wire"`) | fails: at rack height (0.5 m) no arm pose turns the bowl over, so it goes down still upright, and the arm then pushes it through the rack |
-  | Turn it over at the counter edge, then pick it from the side under the overhanging rim, lower finger inside (`regrasp="under_rim"`, `regrasp_under_rim`) | the pick **works** (layout 2): it lifts the bowl about 50° off upside down |
+  | Turn it over at the counter edge, then pick it from the side under the overhanging rim, lower finger inside (`regrasp="under_rim"`, `regrasp_under_rim`) | the pick **works**, 3 of 3 layouts (0-2): it lifts the bowl about 50° off upside down |
   | ...carry it and put it in the wire rack tilted 15-30°, front rim up, fingers sliding out under the raised rim (`place_bowl_tilted`) | fails: during the carry the bowl pivots in the pinch until it hangs on its side (axis level), so it can't be set down upside down |
 
-  So a bowl can be turned upside down with the stock gripper, using the counter edge, and
-  picked from below its rim, but getting it into the rack upside down hasn't worked yet.
-  Still to try: the second arm holding the bowl while the first lets go, and a pinch that
-  doesn't let it pivot. A wider gripper (17-18 cm)
-  that clamps the outside is the other route, but it hasn't been shown to work either: the
+  | **Two hands** (`regrasp="two_hands"`, `bowl_two_hands`): after the edge flip, the right hand takes the rim from the side as above and the left clamps the foot from above, 3 cm below its top, fingers closing front to back. Both carry it (base accel 0.2 m/s²) and set it on the wire rack tilted 25°, front rim up; the right hand slides out under the raised rim, then the left lets go | **works, 3 of 3 layouts (0-2)**: the bowl ends upside down in the rack (axis about 20° off). With the left grip only 1.2 cm down the foot, or fingers closing side to side, the foot slipped out during the drive and the bowl swung over |
+  | Upside-down bowl lying flat on the counter: slide it to the front edge first (`regrasp="slide"`, `slide_to_gap`): the closed hand, fingers down, pulls on the far side of the bowl just above the rim, in 3 cm steps, measuring and pushing again (the bowl lags the hand by about 4 cm) | slides 17 cm in 3 pushes to a 4.4 cm overhang, then the under-rim pick **works, 4 of 4 layouts** |
+  | Slide, then the two-hand carry into the wire rack (`regrasp="slide_two_hands"`) | **2 of 3 layouts**. On layout 2 the bowl ended 57° off upside down after the hands let go. All three drives were flagged as passing through a base pose the planner counts as blocked |
+
+  So with the stock 12 cm gripper a bowl gets into the rack upside down by using the
+  counter edge for a gap under the rim and both hands for the carry. The bowl starts in the
+  same spot on every layout (only the other items move), so these counts say more about
+  repeatability than about coverage. `slide_to_gap` takes a list of gaps (`GAPS`); only the
+  counter edge exists in this scene, and a sink drain or a low object would be more entries.
+  A wider gripper (17-18 cm) that clamps the outside hasn't been shown to work: the
   unloading task's 18 cm version picked 0 of 5 bowls and wasn't debugged.
 - **Wrist roll limit.** The URDF limits the last wrist joint (joint 6) to ±90°.
   AhaRobot's own arm controller (`astra_controller/arm_controller.py`, `JOINT_MIN/MAX`)
