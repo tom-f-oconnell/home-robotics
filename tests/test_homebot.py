@@ -54,12 +54,12 @@ def test_result_fails_when_any_check_fails_and_names_it():
 
 
 def test_every_skill_says_start_success_recovery():
-    assert len(SKILLS) >= 16
+    assert len(SKILLS) >= 17
     for s in SKILLS.values():
         d = s.describe()
         assert d["description"] and d["start"] and d["success"] and d["recovery"], s.name
         json.dumps(d)  # must be describable to an LLM as JSON
-    assert SKILLS["flex_held"].status == "candidate"
+    assert SKILLS["flex_held"].status == "candidate" and SKILLS["stand_clear"].status == "candidate"
     assert sum(s.status == "tested" for s in SKILLS.values()) == 15
 
 
@@ -73,6 +73,11 @@ def test_tool_database_lookups(tmp_path):
     assert abs(approach @ opening) < 1e-9
     assert db.feature("waste_bin", "bend_bar")["axis"] == [1, 0, 0]
     assert db.get("cat_wand")["location"]["known"] is False  # placeholder until Tom fills it in
+    assert db.keep_clear("waste_bin") is None and db.keep_clear("cat_wand") is None
+    db.set_location("prusa_mk3s", [1.0, 2.0, 0.75], yaw_deg=90)  # the box turns and moves with the printer
+    c, half, R = db.keep_clear("prusa_mk3s")
+    assert np.allclose(c, [1.0 - 0.055, 2.0, 0.975]) and np.allclose(R @ [0, 1, 0], [-1, 0, 0], atol=1e-9)
+    assert half.tolist() == [0.27, 0.30, 0.225]
     with pytest.raises(KeyError, match="unknown item"):
         db.get("toaster")
     db.set_location("waste_bin", [1, 2, 0], yaw_deg=30)
@@ -88,7 +93,9 @@ def test_tool_database_lookups(tmp_path):
 def test_saved_task_is_valid_and_bad_tasks_are_caught(tmp_path, monkeypatch):
     t = tasks.load_task("clear_print_bed")
     assert tasks.validate(t) == []
-    assert len(t["steps"]) == 17
+    ids = [st["id"] for st in t["steps"]]
+    assert len(ids) == 18 and ids.index("tuck2") < ids.index("stand_clear") < ids.index("print")
+    assert "robot_clear" in t["success"] and "no_self_contact" in t["success"]
     bad = {"name": "x", "scene": "print_bed", "success": ["prints_removed", "floor_is_lava"], "steps": [
         {"id": "a", "skill": "teleport", "args": {}},
         {"id": "b", "skill": "pick_tool", "args": {"itm": "wipe_pad"}},
@@ -147,7 +154,7 @@ def fake_run(root: Path, name: str, seed: int, success: bool, failed=(), skill_f
                       "failure": None if ok else "x:y", "sim_s": 1.0, "outputs": {},
                       "checks": [Check("c", ok, 1.0, 2.0, "robot").to_dict()],
                       "frames": [f"frames/000_{sid}_end_overview.png"],
-                      "contacts": [{"t": 1.2, "between": ["bin_rim", "steel_sheet"]}] if sid == "over_bin" else []})
+                      "contacts": [{"t": 1.2, "between": ["bin_rim", "steel_sheet"], "peak_n": 3.5}] if sid == "over_bin" else []})
         Image.new("RGB", (8, 6), (200, 100, 50)).save(rd / "frames" / f"000_{sid}_end_overview.png")
     report = {"task": "clear_print_bed", "task_version": 2, "author": "test", "seed": seed, "scene": "print_bed",
               "layout": {"bin_yaw_deg": 3.0}, "overrides": {}, "stopped_after": None, "aborted_at": None,
@@ -208,7 +215,7 @@ def test_report_markdown_and_summary(tmp_path):
     b = fake_run(tmp_path, "b", 1, False, failed=("over_bin",))
     md = (b / "report.md").read_text()
     assert "Measured result: FAILED" in md and "FAIL c = 1.0" in md and "bin_yaw_deg 3.0" in md
-    assert "what touched what" in md and "bin_rim + steel_sheet at 1.2 s" in md
+    assert "what touched what" in md and "bin_rim + steel_sheet at 1.2 s (up to 3.5 N)" in md
     evaluate.save_judgement(a, "tester", dict(GOOD_JUDGEMENT))
     s = evaluate.summarize([a, b, tmp_path / "missing"])
     assert s["task_runs"] == 2 and s["measured_successes"] == 1
@@ -435,9 +442,84 @@ def test_scene_builds_and_everything_rests_where_the_layout_says():
         assert np.linalg.norm(cmd[h] - env.robot.tcp_pose(h)[0]) < 0.01
     assert q[0].shape == q[1].shape == (12,)
     finals = {c.name: c.passed for c in SCENES["print_bed"].final_checks_run(
-        ctx, ["prints_removed", "sheet_seated", "sheet_clean", "tool_home", "printing"])}
+        ctx, ["prints_removed", "sheet_seated", "sheet_clean", "tool_home", "robot_clear", "no_self_contact", "printing"])}
     assert finals == {"prints_removed": False, "sheet_seated": True, "sheet_clean": False, "tool_home": True,
-                      "printing": False}  # nothing done yet: the task's success checks must not pass
+                      "robot_clear": True, "no_self_contact": True, "printing": False}  # nothing done yet: must not pass
+
+
+def test_a_print_is_refused_until_the_robot_stands_clear_of_the_printer():
+    import mujoco
+
+    import robot.aharobot.grasping as g
+    from homebot.core import run_skill
+    from homebot.robot import rot_about
+    from homebot.scenes import SCENES
+
+    ctx, env, _ = SCENES["print_bed"].setup(4, None)
+    r, job = env.robot, ctx.devices["octoprint"].job
+    x, y, yaw = r.base_pose()
+    R = rot_about([0, 0, 1], yaw)
+    # the measuring box against known geometry: the chassis front is 0.069 m ahead of the base origin
+    dist, part = r.clearance_to_box(np.array([x, y, 0.1]) + R @ [0.6, 0.0, 0.0], [0.1, 0.5, 0.1], R)
+    assert dist == pytest.approx(0.431, abs=0.002) and part == "base"
+    assert r.clearance_to_box(np.array([x, y, 0.1]), [0.1, 0.1, 0.1], R)[0] < 0  # a box the chassis is inside
+    assert run_skill(ctx, "stand_clear", {"fixture": "waste_bin"}).failure == "stand_clear:no_keep_clear_box"
+    res = run_skill(ctx, "stand_clear", {"fixture": "prusa_mk3s"})  # already clear at the start: stays put
+    assert res.ok and res.outputs["moved_m"] == 0.0 and res.checks[0].value > 0.3
+
+    # Where the robot stands when it has wiped the bed and put the pad back: square in front
+    # of the printer, arms folded. This is how version 2 of the task started the print.
+    assert run_skill(ctx, "tuck_arms", {}).ok
+    loc = ctx.tools.get("prusa_mk3s")["location"]
+    Rp = rot_about([0, 0, 1], np.radians(loc["yaw_deg"]))
+    front = np.array(loc["pos"]) + Rp @ [0.0, -0.435, 0.0]
+    g._set_base(env.model, env.data, front[0], front[1], np.radians(loc["yaw_deg"]) + np.pi / 2)
+    mujoco.mj_forward(env.model, env.data)
+    r.wait(0.2)
+    ctx.memory.setdefault("surface_clear", {})["steel_sheet"] = True  # as if inspect_surface had passed
+    res = run_skill(ctx, "start_print", {"file": "next_part.gcode"})
+    assert not res.ok and res.failure == "start:robot_in_the_way" and res.checks[0].value < -0.1
+    assert "gripper" in res.checks[0].detail or "arm" in res.checks[0].detail
+    assert job()["state"] != "Printing"  # nothing was sent to the printer
+    assert SCENES["print_bed"].final_checks_run(ctx, ["robot_clear"])[0].passed is False
+
+    res = run_skill(ctx, "stand_clear", {"fixture": "prusa_mk3s"})
+    assert res.ok and res.outputs["clearance_before_m"] < -0.1 and 0.2 < res.outputs["moved_m"] < 0.6
+    assert res.checks[0].name == "clear_of_prusa_mk3s_m" and res.checks[0].value >= 0.05 and res.checks[0].source == "robot"
+    res = run_skill(ctx, "start_print", {"file": "next_part.gcode"})
+    assert res.ok and job()["state"] == "Printing"
+    assert SCENES["print_bed"].final_checks_run(ctx, ["robot_clear"])[0].passed is True
+
+
+def test_the_robot_notices_when_its_own_arms_press_on_each_other():
+    import mujoco
+
+    from homebot.scenes import SCENES, _no_self_contact
+
+    ctx, env, _ = SCENES["print_bed"].setup(3, None)
+    r, m, d = env.robot, env.model, env.data
+    r.wait(0.3)
+    assert r.self_contact == {} and _no_self_contact(ctx).passed is True  # folded arms do not touch
+    # Arm joints from a recorded run (layout 4, 138.5 s): the left hand has just wiped the last
+    # row and starts to lift, and its arm is under the parked right wrist.
+    q = [1.0014, 0.2249, 0.8589, 1.1005, -0.0159, 0.1303, 0.8122, -1.549, -0.1761, 1.7093, -0.0055, -0.0003]
+    c = r.ctrl
+    for k, (adr, aid) in enumerate(zip(c.qadr["r"] + c.qadr["l"], c.aids["r"] + c.aids["l"])):
+        d.qpos[adr] = d.ctrl[aid] = q[k]
+    mujoco.mj_forward(m, d)
+    r.move_joint_targets({"left": np.array(q[6:]) + [0.04, 0, 0, 0, 0, 0]}, 0.6)  # lift the left arm 4 cm more
+    hit = [v for v in r.self_contact.values() if v["parts"][0] == "left arm"]
+    assert hit and {v["parts"][1] for v in hit} <= {"right arm", "right gripper"}
+    worst = max(hit, key=lambda v: v["peak_n"])
+    assert worst["peak_n"] > 5 and worst["links"][0] == "link_l3"
+    assert worst["first_s"] <= worst["peak_s"] <= worst["last_s"] and 0 < worst["contact_s"] <= 0.61
+    chk = _no_self_contact(ctx)
+    assert chk.passed is False and chk.value[0]["parts"][0] == "left arm" and chk.source == "sim_state"
+    r.self_contact.clear()
+    r.self_contact[("link_r3", "link_r7r")] = {"parts": ["right arm", "right gripper"], "links": ["link_r3", "link_r7r"],
+                                               "first_s": 1.0, "last_s": 1.1, "peak_n": 0.4, "peak_s": 1.0, "contact_s": 0.1}
+    chk = _no_self_contact(ctx)  # a brush is listed, but does not fail the run
+    assert chk.passed is True and chk.value[0]["peak_n"] == 0.4
 
 
 def test_recorder_logs_what_touched_what_and_films_two_views(tmp_path):
@@ -460,6 +542,7 @@ def test_recorder_logs_what_touched_what_and_films_two_views(tmp_path):
     rec.step_end("drop", SkillResult(True))
     hit = [c["between"] for c in rec.contacts["drop"]]
     assert hit and all("wipe_pad" in pair for pair in hit)  # only the new contacts, named readably
+    assert max(c["peak_n"] for c in rec.contacts["drop"]) > 0.1  # with the largest force seen (N)
     assert any(set(pair) & {"sheet_l", "sheet_r", "print0"} for pair in hit)
     assert all(0.3 < c["t"] <= float(env.data.time) for c in rec.contacts["drop"])
     out = rec.finish()

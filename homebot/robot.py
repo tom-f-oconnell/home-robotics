@@ -26,6 +26,8 @@ import grasping as g  # noqa: E402
 from aharobot_utils import GRIPPER_OPEN, Controller  # noqa: E402
 
 SQUEEZE = 0.02  # how far past closed the gripper may be commanded (m per finger)
+PROBE = "homebot_probe"  # name of the measuring box (see clearance_to_box)
+PARK_SWING = 1.0  # rad: shoulder angle of an arm parked at its own side (AhaRobot's folded arm then clears the front)
 CLEARANCE = 0.02  # m kept between the robot (and what it carries) and everything else while the base drives
 TURN_COST = 0.3  # a radian of turning on the spot counts like this many metres of driving
 Pose = tuple[np.ndarray, np.ndarray]  # (pos (3,), R (3, 3))
@@ -58,6 +60,9 @@ class Robot:
     hands: tuple[str, ...] = ("left", "right")
     max_opening: float  # metres between the fingers when fully open
     keep_out = None  # (x, y, yaw) -> True where the base may not stand, if the robot knows
+    # Pairs of the robot's own parts that have pressed on each other so far:
+    # {(part, part): {"links", "first_s", "last_s", "peak_n"}}. Empty if it never happened.
+    self_contact: dict = {}
     last_drive: dict = {}  # what the last drive_to did, and why it stopped short if it did
 
     def tcp_pose(self, hand: str) -> Pose: ...
@@ -67,11 +72,15 @@ class Robot:
     def reachable_here(self, targets: dict[str, list[Pose]], tol=0.006) -> dict | None: ...
     def reachable_from(self, base, targets: dict[str, list[Pose]], tol=0.006) -> dict | None: ...
     def drive_to(self, x, y, yaw, carried=()) -> bool: ...  # False = did not get there (see last_drive)
+    # smallest distance (m) from any part of the robot to a box in the world, and which part;
+    # negative = inside it. With `base`, as if the base stood there (arms as they are now).
+    def clearance_to_box(self, center, half, R, base=None) -> tuple[float, str | None]: ...
     def move_hands(self, targets: dict[str, Pose], seconds: float = 1.5) -> dict[str, float]: ...
     def set_gripper(self, hand: str, opening: float, seconds: float = 0.6) -> None: ...
     def close_gripper(self, hand: str) -> float: ...
     def touching(self, hand: str, body: str) -> tuple[bool, bool]: ...
     def retract(self, lift: float = 1.0, seconds: float = 2.5) -> dict: ...
+    def park(self, hand: str) -> bool: ...  # idle arm out of the other arm's way; False = could not
     def wait(self, seconds: float) -> None: ...
     def state(self) -> dict: ...
     def commanded_tcp(self) -> dict[str, np.ndarray]: ...  # diagnostics: where the commands put each TCP
@@ -88,10 +97,49 @@ class AhaRobotSim(Robot):
 
     def __init__(self, m: mujoco.MjModel, d: mujoco.MjData, on_step=None, keep_out=None):
         self.m, self.d = m, d
-        self.ctrl = Controller(m, d, on_step=on_step)
+        self._user_step = on_step
+        self.ctrl = Controller(m, d, on_step=self._on_step)
+        self.self_contact = {}
+        self.parked = set()  # hands whose arm is parked at its side (see park)
         self.keep_out = keep_out  # (x, y, yaw) -> True if the base may not stand there
         self.planned: dict[str, Pose] = {}  # last commanded TCP pose per hand (for planned vs actual)
         self.last_drive: dict = {}  # what the last drive_to did, and why it stopped if it did
+
+    def _on_step(self, m, d):
+        self._watch_self_contact(m, d)
+        if self._user_step:
+            self._user_step(m, d)
+
+    def _watch_self_contact(self, m, d):
+        """Every physics step: note when two of the robot's own parts touch (arm against
+        arm, a gripper against its own arm), per pair of links: when they first and last
+        touched, for how long in all, and the largest force with its time. The two fingers
+        of one gripper closing on each other do not count. The real robot gets the
+        same from a self-collision check on its joint readings, and sees the force as a
+        jump in motor current."""
+        n = d.ncon
+        if n == 0:
+            return
+        if not hasattr(self, "_rob_geom"):
+            self._rob_geom = np.isin(m.geom_bodyid, list(g.robot_bodies(m)))
+            self._f6 = np.zeros(6)
+        g1, g2 = d.contact.geom1[:n], d.contact.geom2[:n]
+        seen = set()
+        for i in np.flatnonzero(self._rob_geom[g1] & self._rob_geom[g2]):
+            b1, b2 = int(m.geom_bodyid[g1[i]]), int(m.geom_bodyid[g2[i]])
+            (pa, la), (pb, lb) = sorted(((self.describe_body(b1), m.body(b1).name), (self.describe_body(b2), m.body(b2).name)))
+            if pa == pb and "gripper" in pa:
+                continue
+            mujoco.mj_contactForce(m, d, int(i), self._f6)
+            t, f = round(float(d.time), 2), round(abs(float(self._f6[0])), 1)
+            e = self.self_contact.setdefault((la, lb), {"parts": [pa, pb], "links": [la, lb], "first_s": t, "last_s": t,
+                                                        "peak_n": 0.0, "peak_s": t, "contact_s": 0.0})
+            e["last_s"] = t
+            if f > e["peak_n"]:
+                e["peak_n"], e["peak_s"] = f, t
+            if (la, lb) not in seen:  # time in contact, counted once per physics step
+                seen.add((la, lb))
+                e["contact_s"] = round(e["contact_s"] + m.opt.timestep, 4)
 
     # ------------------------------------------------------------------ queries
     def tcp_pose(self, hand):
@@ -323,6 +371,36 @@ class AhaRobotSim(Robot):
             out[k] = min(out.get(k, 1.0), float(dist[i]))
         return out
 
+    def clearance_to_box(self, center, half, R, base=None, far=1.0):
+        """Smallest distance from any colliding part of the robot to the box (centre and
+        orientation R in the world, half sizes along its own axes), and that part's name.
+        Negative when a part is inside the box; `far` when nothing is within `far`.
+        Computed from joint positions alone (forward kinematics), so the real robot can
+        do the same from its encoders, wheel odometry and its own model."""
+        mc, dc = self._checker()
+        gid = mujoco.mj_name2id(mc, mujoco.mjtObj.mjOBJ_GEOM, PROBE)
+        if gid < 0:
+            raise RuntimeError("the model has no probe geom (build it with attach_aharobot)")
+        half = np.asarray(half, float)
+        mc.geom_size[gid] = half
+        mc.geom_rbound[gid] = float(np.linalg.norm(half))
+        mc.geom_aabb[gid] = np.r_[np.zeros(3), half]
+        dc.qpos[:] = self.d.qpos
+        if base is not None:
+            g._set_base(mc, dc, *base)
+        mujoco.mj_kinematics(mc, dc)
+        dc.geom_xpos[gid] = np.asarray(center, float)
+        dc.geom_xmat[gid] = np.asarray(R, float).reshape(9)
+        if not hasattr(self, "_solid"):
+            mask, _ = self._moving(())
+            self._solid = [int(i) for i in np.flatnonzero(mask & (self.m.geom_contype != 0))]
+        best, part = far, None
+        for i in self._solid:
+            dist = mujoco.mj_geomDistance(mc, dc, i, gid, far, None)
+            if dist < best:
+                best, part = float(dist), self.describe_body(self.m.geom_bodyid[i])
+        return best, part
+
     def _legs(self, path, step=0.03, ang_step=0.06):
         """Base poses sampled along waypoint legs from the current pose (shortest turns)."""
         cur = np.array(self.base_pose(), float)
@@ -519,19 +597,91 @@ class AhaRobotSim(Robot):
             self.planned[h] = (np.asarray(pose[0], float), np.asarray(pose[1], float))
         return {h: float(np.linalg.norm(np.asarray(targets[h][0]) - self.tcp_pose(h)[0])) for h in targets}
 
+    def _home(self, hand, lift=1.0):
+        return np.array([lift] + [HOME.get(f"joint_{SIDE[hand]}{k}", 0.0) for k in "23456"])
+
     def retract(self, lift: float = 1.0, seconds: float = 2.5) -> dict:
         """Raise both hands straight up (lift joints only), then fold the arms to the carry
-        pose. Done in joint space, so it cannot fail on IK. Returns joint error per hand."""
+        pose. Done in joint space, so it cannot fail on IK. An arm that was parked at its
+        side swings back in after the other one has folded. Returns joint error per hand."""
         c, d, m = self.ctrl, self.d, self.m
         cur = {h: np.array([d.ctrl[a] for a in c.aids[SIDE[h]]]) for h in self.hands}
         up = {h: np.r_[max(lift, q[0]) if lift is None else lift, q[1:]] for h, q in cur.items()}
         self.move_joint_targets(up, seconds * 0.4)
-        home = {h: np.array([lift] + [HOME[f"joint_{SIDE[h]}{k}"] if f"joint_{SIDE[h]}{k}" in HOME else 0.0
-                                      for k in "23456"]) for h in self.hands}
-        self.move_joint_targets(home, seconds * 0.6)
+        home = {h: self._home(h, lift) for h in self.hands}
+        parked = [h for h in self.hands if h in self.parked]
+        first = {h: q for h, q in home.items() if h not in parked}
+        if first:
+            self.move_joint_targets(first, seconds * 0.6)
+        if parked:
+            self.move_joint_targets({h: home[h] for h in parked}, seconds * 0.5)
+        self.parked.clear()
         self.ctrl.run(0.3)
         self.planned = {}
         return {h: float(np.abs(np.array([d.qpos[a] for a in c.qadr[SIDE[h]]]) - home[h]).max()) for h in self.hands}
+
+    def _arm_path_clear(self, hand, waypoints, n=8):
+        """Whether one arm can move through joint waypoints (straight lines between them,
+        base and the other arm still) without coming within CLEARANCE of anything,
+        itself and the other arm included."""
+        m = self.m
+        mc, dc = self._checker()
+        mask, _ = self._moving(())
+        adr = self.ctrl.qadr[SIDE[hand]]
+        q = np.array([self.d.ctrl[a] for a in self.ctrl.aids[SIDE[hand]]])
+
+        def near(qa):
+            dc.qpos[:] = self.d.qpos
+            dc.qpos[adr] = qa
+            mujoco.mj_kinematics(mc, dc)
+            mujoco.mj_collision(mc, dc)
+            out = {}
+            for i in range(dc.ncon):
+                con = dc.contact[i]
+                if con.dist >= CLEARANCE or not (mask[con.geom1] or mask[con.geom2]):
+                    continue
+                if self._is_plane[con.geom1] or self._is_plane[con.geom2]:
+                    continue
+                b1, b2 = m.geom_bodyid[con.geom1], m.geom_bodyid[con.geom2]
+                p1, p2 = self.describe_body(b1), self.describe_body(b2)
+                if p1 == p2 and p1 is not None and "gripper" in p1:
+                    continue  # the two fingers of one gripper
+                k = (int(con.geom1), int(con.geom2))
+                out[k] = min(out.get(k, 1.0), float(con.dist))
+            return out
+
+        start = near(q)
+        for target in waypoints:
+            for t in np.linspace(0, 1, n + 1)[1:]:
+                for k, dist in near(q + t * (np.asarray(target) - q)).items():
+                    if dist < start.get(k, 1.0) - 0.005:
+                        return False
+            q = np.asarray(target, float)
+        return True
+
+    def park(self, hand, seconds=1.5) -> bool:
+        """Fold an idle arm as for carrying and swing it out to its own side, so that its
+        hand no longer hangs in front of the robot where the other arm works (folded in
+        front, the hand sits a few cm above the other arm's links when that arm works
+        lower down, and gets hit when it comes up). Returns False, without moving, if the
+        way there is not clear. retract() brings it back."""
+        if hand in self.parked:
+            return True
+        c = self.ctrl
+        cur = np.array([self.d.ctrl[a] for a in c.aids[SIDE[hand]]])
+        lift = max(float(cur[0]), 1.0)
+        up, home = np.r_[lift, cur[1:]], self._home(hand, lift)
+        side = home.copy()
+        side[1] = -PARK_SWING if hand == "right" else PARK_SWING
+        if not self._arm_path_clear(hand, [up, home, side]):
+            return False
+        self.move_joint_targets({hand: up}, seconds * 0.3)
+        self.move_joint_targets({hand: home}, seconds * 0.4)
+        self.move_joint_targets({hand: side}, seconds * 0.6)
+        self.ctrl.run(0.2)
+        self.planned.pop(hand, None)
+        self.parked.add(hand)
+        return True
 
     def set_gripper(self, hand, opening, seconds=0.6):
         g.set_gripper(self.ctrl, SIDE[hand], opening / 2, seconds)
@@ -559,9 +709,10 @@ def _slerp(R0, R1, t):
     return R0 @ g.rot_about(ax, t * ang)
 
 
-def attach_aharobot(scene_xml: str, wrist_limit: float | None = 0.875 * np.pi) -> mujoco.MjModel:
+def attach_aharobot(scene_xml: str, wrist_limit: float | None = 0.875 * np.pi, probe: bool = True) -> mujoco.MjModel:
     """Scene + AhaRobot. wrist_limit widens joint 6 to what AhaRobot's own arm controller
-    allows (+-157.5 deg; the URDF says +-90)."""
+    allows (+-157.5 deg; the URDF says +-90). probe adds the measuring box that
+    clearance_to_box needs (it takes no part in the physics)."""
     parent = mujoco.MjSpec.from_string(scene_xml)
     child = mujoco.MjSpec.from_file(str(REPO / "robot" / "aharobot" / "aharobot.xml"))
     if wrist_limit:
@@ -575,6 +726,12 @@ def attach_aharobot(scene_xml: str, wrist_limit: float | None = 0.875 * np.pi) -
     for a in ("r_gripper", "l_gripper"):
         child.actuator(a).ctrlrange = [-SQUEEZE, 0.06]
     parent.worldbody.add_frame().attach_body(child.body("base_link"), "", "")
+    # A box that touches nothing and is not drawn, added last so that no other body or geom
+    # changes its number. clearance_to_box resizes and places it to measure distances.
+    if probe:
+        body = parent.worldbody.add_body(name=PROBE, pos=[0, 0, -5])
+        body.add_geom(name=PROBE, type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.01, 0.01, 0.01], contype=0, conaffinity=0,
+                      rgba=[0, 0, 0, 0], group=4, mass=0)
     return parent.compile()
 
 

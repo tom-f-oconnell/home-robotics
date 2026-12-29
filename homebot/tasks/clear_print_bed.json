@@ -1,6 +1,6 @@
 {
   "name": "clear_print_bed",
-  "version": 2,
+  "version": 3,
   "scene": "print_bed",
   "author": "Claude (written by hand through the same save_task interface an LLM uses; no model call)",
   "description": "Take the finished print off the Prusa MK3S, clean the steel sheet, put it back, check the bed is clear and start the next print.",
@@ -28,9 +28,11 @@
     {"id": "wipe", "skill": "wipe_area", "args": {"surface_item": "steel_sheet", "hand": "left"}, "on_fail": "continue"},
     {"id": "return_pad", "skill": "put_back_tool", "args": {"item": "wipe_pad", "hand": "left"}, "on_fail": "continue"},
     {"id": "tuck2", "skill": "tuck_arms", "args": {}, "on_fail": "continue"},
+    {"id": "stand_clear", "skill": "stand_clear", "args": {"fixture": "prusa_mk3s"}, "on_fail": "abort",
+     "why": "the bed and print head move once the print starts, and folded arms are still over the printer; added after a review of the final pictures of version 2 showed the hands inside the printer when the print was started"},
     {"id": "check_clear", "skill": "inspect_surface", "args": {"item": "steel_sheet", "expect": "clear", "on_fixture": "heatbed_seat"}, "on_fail": "abort",
      "why": "the camera must confirm an empty bed before printing"},
     {"id": "print", "skill": "start_print", "args": {"file": "next_part.gcode"}, "on_fail": "abort"}
   ],
-  "success": ["prints_removed", "sheet_seated", "sheet_clean", "tool_home", "printing"]
+  "success": ["prints_removed", "sheet_seated", "sheet_clean", "tool_home", "robot_clear", "no_self_contact", "printing"]
 }

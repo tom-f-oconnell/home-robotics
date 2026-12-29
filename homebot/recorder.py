@@ -68,6 +68,8 @@ class Recorder:
             self._watch.add(self.m.body(name).id)
         self._touching = None  # pairs in contact at the last sample (None until the first sample)
         self._step_pairs = set()  # pairs already logged in this step
+        self._step_entries = {}  # pair -> its log entry in this step (to keep its largest force)
+        self._f6 = np.zeros(6)
         self.contacts = {}  # step id -> [{"t": s, "between": [a, b]}, ...] first contacts in that step
         self._next_trace = 0.0
         self._next_frame = 0.0
@@ -135,7 +137,7 @@ class Recorder:
 
     def _log_contacts(self):
         m, d = self.m, self.d
-        now = set()
+        now = {}  # pair -> normal force (N), summed over its contact points
         for i in range(d.ncon):
             c = d.contact[i]
             b1, b2 = m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]
@@ -143,16 +145,26 @@ class Recorder:
                 continue
             if m.geom_type[c.geom1] == PLANE or m.geom_type[c.geom2] == PLANE:
                 continue  # the ground
-            a, b = sorted((self._who(c.geom1), self._who(c.geom2)))
-            if a != b:
-                now.add((a, b))
+            a, b = self._who(c.geom1), self._who(c.geom2)
+            if a == b:
+                if "arm" not in a or self._robot_part(b1) is None:
+                    continue  # the two fingers of one gripper, or two pieces of one thing
+                a, b = f"{a} ({m.body(b1).name})", f"{b} ({m.body(b2).name})"  # two links of one arm
+            a, b = sorted((a, b))
+            mujoco.mj_contactForce(m, d, i, self._f6)
+            now[(a, b)] = now.get((a, b), 0.0) + abs(float(self._f6[0]))
         if self._touching is None:  # the first look: what already rests on what is not news
-            self._touching = now
-        for pair in sorted(now - self._touching - self._step_pairs):
+            self._touching = set(now)
+        for pair in sorted(set(now) - self._touching - self._step_pairs):
             self._step_pairs.add(pair)
             if self.step_id is not None and len(self.contacts.setdefault(self.step_id, [])) < 60:
-                self.contacts[self.step_id].append({"t": round(float(d.time), 2), "between": list(pair)})
-        self._touching = now
+                entry = {"t": round(float(d.time), 2), "between": list(pair), "peak_n": 0.0}
+                self.contacts[self.step_id].append(entry)
+                self._step_entries[pair] = entry
+        for pair, entry in self._step_entries.items():  # largest force so far in this step (sampled)
+            if pair in now:
+                entry["peak_n"] = max(entry["peak_n"], round(now[pair], 1))
+        self._touching = set(now)
 
     def _sample(self) -> dict:
         m, d, r = self.m, self.d, self.robot
@@ -205,6 +217,7 @@ class Recorder:
     def step_begin(self, step_id: str, skill: str, args: dict):
         self.step_id = step_id
         self._step_pairs = set()
+        self._step_entries = {}
         self._step_t0 = float(self.d.time)
         self.event("step_begin", skill=skill, args=args)
         self.snapshot(f"{step_id}_start")

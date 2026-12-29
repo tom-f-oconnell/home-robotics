@@ -18,9 +18,16 @@ items:
     interfaces:
       octoprint: {base_url: "http://octopi.local", api_key_env: OCTOPRINT_API_KEY}
     uses: [3d printing]
+    # The space its bed and print head sweep while it runs, plus a few cm, as a box in the
+    # printer's own frame (origin at `location`: the middle of its footprint on the table,
+    # y towards its back). No part of the robot may be inside it when a print starts or
+    # runs. From Prusa's listed size of about 50 x 55 x 40 cm; measure the real printer, and
+    # make the box taller if the spool sits on top.
+    keep_clear: {center: [0.0, 0.055, 0.225], half_size: [0.27, 0.30, 0.225]}
     limits:
       - "Do not touch the nozzle or bed while hot (bed up to 100+ C, nozzle up to 300 C); read temperatures first."
       - "Move the print head out of the way (raise Z) before reaching over the bed."
+      - "Be out of its keep_clear space before a print starts: the bed and print head move without looking."
     sim_body: printer
 
   - id: steel_sheet

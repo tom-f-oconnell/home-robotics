@@ -10,10 +10,10 @@ in simulation; nothing here drives real hardware.
 | `robot.py` | The arm-independent `Robot` interface skills are written against, and its simulated AhaRobot version |
 | `skills/` | The library: `manipulation.py`, `devices.py` (OctoPrint), `perception.py`; `candidates/` for proposals, `learned/` for promoted ones |
 | `tasks.py`, `tasks/*.json` | Tasks as JSON step lists; validation; the runner |
-| `scenes.py` | Simulated scenes a task can run in, and their final checks |
-| `data/house_tools.yaml`, `tooldb.py` | The house tool list: where things are, what they do, where to hold them |
+| `scenes.py` | Simulated scenes a task can run in, and their final checks (the task's goals, robot clear of the printer, no part of the robot pressing on another) |
+| `data/house_tools.yaml`, `tooldb.py` | The house tool list: where things are, what they do, where to hold them, and the space a machine needs kept clear |
 | `devices/octoprint.py` | OctoPrint client and an in-process mock |
-| `recorder.py` | Per-run diagnostics: events, traces, key frames, video |
+| `recorder.py` | Per-run diagnostics: events, traces, key frames, two videos, what touched what and how hard |
 | `evaluate.py` | Measured reports, the judgement format, comparing a judgement with the checks, summaries over runs |
 | `llm.py`, `llm_local.py` | The swappable model connection: Claude Code sign-in, Claude API, a local model, or by hand |
 | `mcp_server.py` | The same library, tool list, trials and diagnostics as MCP tools for Claude |

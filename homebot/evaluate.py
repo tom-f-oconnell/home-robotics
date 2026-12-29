@@ -129,7 +129,8 @@ def report_markdown(r: dict) -> str:
             L.append("outputs: `" + json.dumps(extra_out, default=str)[:500] + "`")
         if s.get("contacts"):
             L.append("first contacts in this step (what touched what, at sim time): "
-                     + "; ".join(f"{c['between'][0]} + {c['between'][1]} at {c['t']} s" for c in s["contacts"][:25])
+                     + "; ".join(f"{c['between'][0]} + {c['between'][1]} at {c['t']} s"
+                                 + (f" (up to {c['peak_n']} N)" if c.get("peak_n") else "") for c in s["contacts"][:25])
                      + (" ..." if len(s["contacts"]) > 25 else ""))
         if s["frames"]:
             L.append("frames: " + ", ".join(s["frames"]))

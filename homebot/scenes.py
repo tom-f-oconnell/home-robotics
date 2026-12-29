@@ -94,6 +94,27 @@ def _tool_home(ctx):
                  real_robot="head camera finds the pad on its stand")
 
 
+def _robot_clear(ctx):
+    from .skills.manipulation import clear_of
+
+    c = clear_of(ctx, "prusa_mk3s")
+    c.name = "robot_clear"
+    return c
+
+
+SELF_CONTACT_N = 2.0  # a brush between two of the robot's own parts below this force is listed but not failed
+
+
+def _no_self_contact(ctx):
+    seen = getattr(ctx.robot, "self_contact", {}) or {}
+    rows = sorted(seen.values(), key=lambda v: v["first_s"])
+    hard = [r for r in rows if r["peak_n"] >= SELF_CONTACT_N]
+    return Check("no_self_contact", not hard, rows, f"no two parts of the robot pressing on each other with {SELF_CONTACT_N} N or more",
+                 "sim_state", "each entry: the two parts and links, when they first and last touched (s), for how long in all (s), "
+                 "and the largest force (N) with its time (s)",
+                 real_robot="self-collision check on the robot's own joint readings, and jumps in motor current")
+
+
 def _printing(ctx):
     st = ctx.devices["octoprint"].job()["state"]
     return Check("printing", st == "Printing", st, "Printing", "device")
@@ -109,6 +130,7 @@ def _print_bed_proxies():
 SCENES = {
     "print_bed": Scene("print_bed", _print_bed_setup,
                        {"prints_removed": _prints_removed, "sheet_seated": _sheet_seated, "sheet_clean": _sheet_clean,
-                        "tool_home": _tool_home, "printing": _printing},
+                        "tool_home": _tool_home, "robot_clear": _robot_clear, "no_self_contact": _no_self_contact,
+                        "printing": _printing},
                        _print_bed_proxies()),
 }

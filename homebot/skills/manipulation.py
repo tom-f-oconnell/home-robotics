@@ -64,6 +64,32 @@ def carried_bodies(ctx: Context) -> tuple[str, ...]:
     return tuple(dict.fromkeys(out))
 
 
+def park_idle(ctx: Context, hand: str) -> bool | None:
+    """Before one-handed work: move the other arm out of the way if it holds nothing.
+    Returns whether it is parked (None if that hand is busy or the robot cannot park)."""
+    other = OTHER[hand]
+    if other in ctx.memory.get("held", {}) or not hasattr(ctx.robot, "park"):
+        return None
+    done = bool(ctx.robot.park(other))
+    ctx.note("park idle arm", hand=other, parked=done)
+    return done
+
+
+def clear_of(ctx: Context, fixture: str, margin: float = 0.0, base=None) -> Check | None:
+    """Is every part of the robot at least `margin` outside the space a machine needs while
+    it runs (the fixture's keep_clear box in the house tool list)? None if the fixture has
+    no such box. With `base`, as if the base stood there. It uses only the robot's own
+    joint readings and the fixture's recorded location, so the real robot can run the
+    same check; it is only as right as that recorded location."""
+    box = ctx.tools.keep_clear(fixture)
+    if box is None:
+        return None
+    dist, part = ctx.robot.clearance_to_box(*box, base=base)
+    return Check(f"clear_of_{fixture}_m", dist >= margin, round(dist, 3), margin, "robot",
+                 (f"nearest part: {part}; " if part else "") + "distance from the robot to the fixture's keep_clear "
+                 "space, negative = inside it (joint readings against the fixture's recorded location)")
+
+
 def drive(ctx: Context, base, label: str = "base") -> SkillResult | None:
     """Drive to a base pose with whatever is held. Returns None once there. Otherwise the
     robot has stopped where it is, still holding what it held, and this returns the failed
@@ -222,6 +248,66 @@ def back_away(ctx: Context, distance: float = 0.35):
     for item in set(held.values()):
         checks += holding_checks(ctx, item, held_hands(ctx, item))
     return SkillResult.from_checks(checks, "back_away:")
+
+
+@skill(start="the hands hold nothing that is still attached to something; the fixture has a keep_clear box in the "
+             "house tool list and its location there is right",
+       success="the base arrived, and no part of the robot is within `margin` of the fixture's keep_clear space "
+               "(from the robot's own joint readings); items held at the start are still held",
+       recovery="tuck the arms and try again; if no clear spot can be reached, do not start the machine: stop and "
+                "ask a person",
+       status="candidate",  # new: quick checks on six layouts, but not yet three recorded task runs (see promote.py)
+       tags=("base", "safety"))
+def stand_clear(ctx: Context, fixture: str, margin: float = 0.05, max_travel: float = 1.0):
+    """Move the base, arms as they are, to the nearest spot where the whole robot is outside
+    the space a machine needs while it runs (its keep_clear box in the house tool list).
+    Use it before starting anything that moves by itself: a printer, a dishwasher, a
+    washing machine door. Tuck the arms first, or the robot has to go further."""
+    r = ctx.robot
+    box = ctx.tools.keep_clear(fixture)
+    if box is None:
+        return SkillResult(False, [Check("fixture_has_keep_clear_box", False, None, None, "robot",
+                                         f"{fixture} has no keep_clear box (or no known location) in the house "
+                                         "tool list")], "stand_clear:no_keep_clear_box")
+    x, y, yaw = r.base_pose()
+    before, part = r.clearance_to_box(*box)
+    out = {"clearance_before_m": round(before, 3), "nearest_part_before": part, "moved_m": 0.0}
+    if before < margin:
+        # straight back first (the robot usually faces the machine), then directly away from
+        # the box, then to either side of those; the nearest spot with a clear route wins
+        back = np.arctan2(-np.sin(yaw), -np.cos(yaw))
+        away = np.arctan2(y - box[0][1], x - box[0][0])
+        headings = list(dict.fromkeys(round(float(a), 3) for a in
+                                      (back, away, back + 0.5, back - 0.5, away + 0.5, away - 0.5, back + 1.0, back - 1.0)))
+        target, tried = None, 0
+        for dist in np.arange(0.05, max_travel + 1e-6, 0.05):
+            for a in headings:
+                cand = (float(x + dist * np.cos(a)), float(y + dist * np.sin(a)), yaw)
+                if r.keep_out is not None and r.keep_out(*cand):
+                    continue
+                if r.clearance_to_box(*box, base=cand)[0] < margin + 0.01:  # 1 cm spare for stopping short
+                    continue
+                tried += 1
+                if r.path_to(*cand, carried=carried_bodies(ctx)) is not None:
+                    target = cand
+                    break
+            if target is not None or tried >= 12:
+                break
+        if target is None:
+            return SkillResult(False, [Check("clear_spot_found", False, None, None, "robot",
+                                             f"no spot within {max_travel} m is outside {fixture}'s keep_clear space "
+                                             f"with a clear route ({tried} routes tried)")],
+                               "stand_clear:no_clear_spot", out)
+        fail = drive(ctx, target, f"stand clear of {fixture}")
+        if fail:
+            return fail
+        x2, y2, _ = r.base_pose()
+        out["moved_m"] = round(float(np.hypot(x2 - x, y2 - y)), 3)
+    checks = [clear_of(ctx, fixture, margin)]
+    held = ctx.memory.get("held", {})
+    for item in set(held.values()):
+        checks += holding_checks(ctx, item, held_hands(ctx, item))
+    return SkillResult.from_checks(checks, "stand_clear:", out)
 
 
 @skill(start="both hands hold the item level",
@@ -538,7 +624,7 @@ def _same_poses_from(poses: dict, base_from, base_to) -> dict:
                 "again. If it sits skewed: grasp it again (two_hand_grasp), peel it off and seat it again",
        hands="two", tags=("sheet", "place", "pins"))
 def seat_on_fixture(ctx: Context, item: str, fixture: str, edge: str = "rear_edge", tilt_deg: float = 12.0,
-                    above: float = 0.012, pull: float = 0.06, stage: float = 0.30):
+                    above: float = 0.012, pull: float = 0.06, stage: float = 0.30, release_opening: float = 0.012):
     """Put a held flat item back on a pinned/magnetic fixture. The robot shapes its arms
     for the approach while still away from the fixture, stops `stage` metres short of its
     standing spot (square on to the fixture when it can reach from there), drives straight
@@ -629,8 +715,8 @@ def seat_on_fixture(ctx: Context, item: str, fixture: str, edge: str = "rear_edg
     st = {h: r.planned[h] for h in hands}
     e.append(move_rigid(ctx, st, lambda s, t: rotate(s, edge_c, edge_ax, -ang * t), max(1, int(tilt_deg)), 0.4 * tilt_deg))
     r.wait(0.3)
-    for h in hands:
-        r.set_gripper(h, 0.03)
+    for h in hands:  # open just enough to let go: a wide-open finger can reach the hand's own arm
+        r.set_gripper(h, release_opening)
     out = {h: (p - R[:, 2] * 0.06, R) for h, (p, R) in {h: r.planned[h] for h in hands}.items()}
     r.move_hands(out, 1.0, steps=3)
     r.move_hands(shift(out, [0, 0, 0.05]), 0.8)
@@ -662,8 +748,10 @@ def seat_on_fixture(ctx: Context, item: str, fixture: str, edge: str = "rear_edg
        hands="one", tags=("tool", "pick"))
 def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", lift: float = 0.08,
               pre_distance: float = 0.08):
-    """Pick a tool from the tool database at one of its grasp points, and lift it."""
+    """Pick a tool from the tool database at one of its grasp points, and lift it. The
+    other arm, if it holds nothing, is parked at its side first."""
     r = ctx.robot
+    park_idle(ctx, hand)
     p, R = grasp_tcp(ctx, item, point)
     pre = (p - R[:, 2] * pre_distance, R)
     up = (p + [0, 0, lift], R)
@@ -719,6 +807,7 @@ def wipe_area(ctx: Context, surface_item: str, hand: str = "left", rows: int = 4
     in the orientation it was picked up in, and stays inside the `surface` rectangle
     (plus `margin`) across the rows."""
     r = ctx.robot
+    park_idle(ctx, hand)
     tool = ctx.memory.get("tool_in_hand", {}).get(hand)
     if tool is None:
         return SkillResult(False, [Check("start_tool_in_hand", False, source="robot")], "start:no_tool")
@@ -794,6 +883,7 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left"):
     """Put a held tool back at its home position from the tool database (same orientation
     it was picked up in) and update its last-seen entry."""
     r = ctx.robot
+    park_idle(ctx, hand)
     loc = ctx.tools.get(item)["location"]
     home = np.array(loc["pos"], float)
     home_R = rot_about([0, 0, 1], np.radians(loc.get("yaw_deg", 0.0)))
@@ -833,8 +923,8 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left"):
        success="both arms folded at the carry pose (joint error < 0.05 rad or m)",
        recovery="move one arm at a time; check what the arm is touching", tags=("safety",))
 def tuck_arms(ctx: Context):
-    """Raise both hands straight up and fold the arms to the carry pose (safe for driving
-    and for the printer to move)."""
+    """Raise both hands straight up and fold the arms to the carry pose (safe for driving).
+    Folded arms can still be over a machine: use stand_clear before starting one."""
     e = ctx.robot.retract()
     return SkillResult.from_checks([Check(f"{h}_joint_error", v < 0.05, round(v, 3), 0.05, "robot")
                                     for h, v in e.items()], "tuck:")

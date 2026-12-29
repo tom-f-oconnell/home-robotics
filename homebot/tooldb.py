@@ -40,6 +40,19 @@ class ToolDB:
     def feature(self, item_id: str, name: str) -> dict:
         return self.get(item_id)["features"][name]
 
+    def keep_clear(self, item_id: str):
+        """(centre, half sizes, R) in the world of the space to stay out of while the item
+        runs: its `keep_clear` box, placed at the item's recorded location. None if the
+        item has no such box or its location is not known."""
+        it = self.get(item_id)
+        kc, loc = it.get("keep_clear"), it.get("location", {})
+        if not kc or "pos" not in loc or not loc.get("known", True):
+            return None
+        yaw = np.radians(loc.get("yaw_deg", 0.0))
+        c, s = float(np.cos(yaw)), float(np.sin(yaw))
+        R = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+        return np.array(loc["pos"], float) + R @ np.array(kc["center"], float), np.array(kc["half_size"], float), R
+
     def set_location(self, item_id: str, pos, yaw_deg: float | None = None, place: str | None = None,
                      save: bool = False):
         """Where an item lives (its home), e.g. after someone moved the bin. In simulation
