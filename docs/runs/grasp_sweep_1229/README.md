@@ -14,3 +14,6 @@ and no cloth came up with the hand.
 - Cloth came up with the opened hand in 30 of 96 runs with the wide pads and 4 of 96 with the stock fingers.
 
 `table.txt` is the printed table, `sweep.csv` has every run.
+
+Not checked for fingers cutting through the cloth, which can drag it along: in `../carry_front_1229` the wide pads
+did that in every fold they held.
