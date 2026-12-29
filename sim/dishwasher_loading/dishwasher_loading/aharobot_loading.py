@@ -478,18 +478,61 @@ def _patient_move(ctrl, q, seconds, tr) -> None:
     ctrl.move_joints(SIDE, q, seconds)
 
 
+LEANS = (12, 18, 0, 25, 32)  # degrees a cup or bowl may lean when it goes in behind a high rack wall, best first
+def _carry_clear(ctrl, item, carry, base):
+    """Joints for carrying the held item near the pose `carry` (or turned as it is now) that
+    touch nothing, here or once the robot stands at `base`. None if there are none."""
+    m, d = ctrl.m, ctrl.d
+    p, R = carry
+    now = g.tcp_pose(m, d, SIDE)[1]
+    fwd = p[:2] - d.xpos[m.body("base_link").id][:2]
+    fwd = np.r_[fwd / np.linalg.norm(fwd), 0]
+    d2 = mujoco.MjData(m)
+    d2.qpos[:] = d.qpos
+    here = [float(d.qpos[m.joint(j).qposadr[0]]) for j in ("base_x", "base_y", "base_yaw")]
+    shifts = sorted(itertools.product((0, -0.1, -0.2, 0.1, 0.2), (0, 0.1), (0, 0.1, -0.1, 0.2, -0.2)),
+                    key=lambda o: sum(map(abs, o)))
+    for turn in (R, now):
+        for out, up, left in shifts:
+            q, err = ctrl.ik_pose(SIDE, p + out * fwd + up * Z + left * np.cross(Z, fwd), turn)
+            if err > 0.02:
+                continue
+            d2.qpos[ctrl.qadr[SIDE]] = q
+            for at in (here, base):
+                for j, v in zip(("base_x", "base_y", "base_yaw"), at):
+                    d2.qpos[m.joint(j).qposadr[0]] = v
+                mujoco.mj_forward(m, d2)
+                if g.robot_collisions(m, d2, [item], self_collide=True):
+                    break
+            else:
+                return q
+    return None
+
+
 COARSE = dict(n_dirs=12, yaw_offsets=(0.0, 0.5, -0.5), aligned_first=True)  # plan_base options for a quick look
 
 
 def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.05,
-               cands=None) -> Trial:
-    """Carry the held item to its rack pose (or one of `cands`), let go and score it."""
+               cands=None, groups=None) -> Trial:
+    """Carry the held item to its rack pose (or one of `cands`), let go and score it.
+    groups: lists of candidates to use instead, best first, for racks with high walls: base
+    and arm are solved together for one list after the other."""
     m, d = env.model, env.data
     tr.stage = "plan place"
     plan2 = item_goal = None
     stats: dict = {}
     given = cands is not None
-    if given:  # many: search them coarsely before searching the first few in full
+    for tries, (k, group) in itertools.product((400, 1500), enumerate(groups or ())):
+        got = solve_base(ctrl, [list(c) for c in group], [it.name], stats, tries=tries)
+        if got is not None:
+            plan2, cands = got[0], group
+            plan2_R.R = cands[got[1]][1][1]
+            tr.notes.append(f"base and arm solved together for the rack, choice {k + 1} of {len(groups)}")
+            item_goal = [(p + R @ rel[0], R @ rel[1]) for p, R in cands[got[1]]]
+            break
+    if groups:
+        tries = []
+    elif given:  # many: search them coarsely before searching the first few in full
         tries = [(c, COARSE) for c in cands] + [(c, {}) for c in cands[:12]]
     else:
         cands = place_candidates(env, it.name, item_type, rel, regrasped=regrasped)
@@ -501,7 +544,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
                             radii=(0.35, 0.45, 0.55), stats=stats, self_collide=PLANNER, **how)
         if plan2 is not None:
             break
-    if plan2 is None and cands:
+    if plan2 is None and cands and not groups:
         if not given:
             cands = place_candidates(env, it.name, item_type, rel, regrasped=regrasped, any_turn=True)
         got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats)
@@ -521,7 +564,10 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
     p_now = g.tcp_pose(m, d, SIDE)[0]
     carry = (np.array([p_now[0], p_now[1], max(p_now[2], 1.15)]), plan2_R(plan2, m, d))
     q_carry, err = ctrl.ik_pose(SIDE, *carry)
-    if err > 0.02:
+    clear = _carry_clear(ctrl, it.name, carry, plan2.base) if groups else None
+    if clear is not None:
+        q_carry = clear
+    elif err > 0.02:
         q_carry = ctrl.ik_pose(SIDE, *tcp_carry(m, d))[0]
         tr.notes.append("couldn't reorient before driving")
     elif ctrl.planner is not None and not _clear_pose(ctrl, q_carry, it.name):
@@ -561,6 +607,16 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
         off = d.xpos[m.body(it.name).id] - item_goal[1][0]
         tr.notes.append(f"let go {np.round(off * 100, 1).tolist()} cm from its place")
     g.set_gripper(ctrl, SIDE, release, seconds=0.8)
+    if groups:
+        # It settles as it is let go, sometimes with its rim on a finger that would then lift it
+        # out again: centre the open hand on it before leaving.
+        ctrl.run(0.3)
+        p, R = g.tcp_pose(m, d, SIDE)
+        mid = d.xpos[m.body(it.name).id] + d.xmat[m.body(it.name).id].reshape(3, 3)[:, 2] * ITEM_TYPES[item_type].dims[2] / 2
+        off = (mid - p) @ R[:, 1]
+        if 0.004 < abs(off) < 0.04:
+            tr.notes.append(f"hand moved {off * 100:.1f} cm sideways to clear it before leaving")
+            g.move_tcp_pose(ctrl, SIDE, p + off * R[:, 1], R, seconds=0.6)
     back = g.tcp_pose(m, d, SIDE)
     g.move_tcp_pose(ctrl, SIDE, back[0] - 0.10 * back[1][:, 2] + 0.05 * Z, back[1], seconds=1.0)
     ctrl.run(1.5)
@@ -1928,6 +1984,30 @@ def straight(ctrl, pose, seconds):
     follow(ctrl, [{SIDE: q} for q in qs], seconds)
 
 
+def _item_fits(m, d, item, pos, R, up, side=0.004) -> bool:
+    """Can the item go straight down to (pos, R) from `up` above without touching anything but
+    the robot? Also checked `side` to each side, for the error it is carried with."""
+    d2 = mujoco.MjData(m)
+    d2.qpos[:] = d.qpos
+    b = m.body(item).id
+    adr = m.jnt_qposadr[m.body_jntadr[b]]
+    root = m.body_rootid[m.body("base_link").id]
+    quat = np.zeros(4)
+    mujoco.mju_mat2Quat(quat, np.asarray(R, float).ravel())
+    d2.qpos[adr + 3:adr + 7] = quat
+    for z in np.arange(0.0, up + 0.01, 0.015):
+        for dx, dy in ((0, 0), (side, 0), (-side, 0), (0, side), (0, -side)):
+            d2.qpos[adr:adr + 3] = pos + np.array([dx, dy, z])
+            mujoco.mj_kinematics(m, d2)
+            mujoco.mj_comPos(m, d2)
+            mujoco.mj_collision(m, d2)
+            for c in d2.contact[:d2.ncon]:
+                b1, b2 = m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]
+                if b in (b1, b2) and c.dist < 0 and m.body_rootid[b1 + b2 - b] != root:
+                    return False
+    return True
+
+
 def roll_over(ctrl, env, it, t, tr) -> Trial:
     """Upright bowl or cup into the rack with one hand that opens wider than it: pull it to
     the counter edge, take it across its width with the hand coming in from below the edge,
@@ -1971,7 +2051,8 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
         high = c[2] + h - q[:, 2].max() - 0.003
         if high < low:
             continue
-        pos = at + (low + high) / 2 * Z
+        # Behind a high rack wall, hold it as near its base as is safe: the hand is then higher once it's flipped
+        pos = at + (min((low + high) / 2, low + 0.004) if scene.RACK_WALL > 0.1 else (low + high) / 2) * Z
         cands.append([(pos - 0.13 * a, R), (pos, R), (pos + 0.10 * Z, R)])
     got, st = None, {}
     # a coarse search over all of them first, then a full one for the best few
@@ -2025,21 +2106,35 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
     tr.notes.append(f"tilted {np.degrees(tilted):.0f} deg in the grip, wrist short by {np.degrees(abs(lack)):.0f} deg")
     # a cup may also go in up to 12 degrees further off level, if that is what the arm can reach
     more = np.copysign(np.radians(12), lack)
-    for spin, tilt in itertools.product(np.linspace(0, 2 * np.pi, 12, endpoint=False),
-                                        (lack,) if t == "bowl" else (lack, lack + more)):
+    # Behind high rack walls it goes in leaning, near edge up, so that the hand comes in more
+    # steeply and the arm stays above the wall. It settles flat once let go.
+    high_wall = scene.RACK_WALL > 0.1
+    for lean, spin, tilt in itertools.product(np.radians(LEANS) if high_wall else (0.0,),
+                                              np.linspace(0, 2 * np.pi, 12, endpoint=False),
+                                              (lack,) if t == "bowl" else (lack, lack + more)):
         R1 = g.rot_about(Z, spin) @ g.rot_about(Y, np.pi)
         _, tR = g.tcp_for_item(rel, np.zeros(3), R1)
-        Ri = g.rot_about(tR[:, 2], tilt) @ R1
+        opens = np.cross(tR[:, 2], Z)
+        Ri = g.rot_about(opens / np.linalg.norm(opens), -lean) @ g.rot_about(tR[:, 2], tilt) @ R1
         pos = o + Rr @ np.array([tgt.pos[0], tgt.pos[1], 0.0])
         pos -= Ri @ np.array([0, 0, h]) * [1, 1, 0]  # rim centre over the slot
         pos[2] = o[2] + rack_floor_top() + 0.004 - (rim @ Ri.T)[:, 2].min()
+        if high_wall and not _item_fits(m, d, it.name, pos, Ri, pre_height()):
+            continue  # such as a mug's handle over the rack's wall
         tp, tR = g.tcp_for_item(rel, pos, Ri)
-        places.append(((tp + pre_height() * Z, tR), (tp, tR), tilt != lack))
+        places.append(((tp + pre_height() * Z, tR), (tp, tR), tilt != lack, lean))
     # Sideways into the rack first; straight in, the wrist would sit in the rack's front wall
     places.sort(key=lambda pp: 3.0 * pp[2] + abs(pp[1][1][1, 2]) + (1.0 if pp[1][1][1, 2] > 0.3 else 0.0))
     Controller.EXACT_ROLL = True
     try:
-        return place_held(ctrl, env, it, t, tr, rel, True, release=opening, cands=[p[:2] for p in places])
+        groups = [[p[:2] for p in places if p[2] == off and p[3] == lean] for lean in np.radians(LEANS)
+                  for off in (False, True)[:1 if t == "bowl" else 2]] if high_wall else []
+        groups = [q for q in groups if q]
+        if high_wall and not groups:
+            tr.notes.append(f"the {t} doesn't fit at its place in the rack")
+            return tr
+        return place_held(ctrl, env, it, t, tr, rel, True, release=opening, cands=[p[:2] for p in places],
+                          groups=groups)
     finally:
         Controller.EXACT_ROLL = False
 
