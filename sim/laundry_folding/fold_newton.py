@@ -69,13 +69,23 @@ GRIP_CLOSED = 0.004
 GRIP_RELEASE = GRIP_OPEN  # open fully, then lift straight up (see towel_keyframes)
 
 
+# The fingers reach this far beyond the TCP (the grasp point between the pads). With the
+# hand pointing straight down, a TCP lower than this above the table puts the fingertips
+# inside the table top, which nothing in the cloth simulation prevents: the robot is moved
+# kinematically and collides only with the cloth.
+FINGER_REACH = 0.015
+# TCP height above the table at the pinch. 0.004 was used for every run up to 2026-12-29
+# (fingertips 1.1 cm inside the table); the default now has them 1 mm above it.
+GRASP_HEIGHT = FINGER_REACH + 0.001
+
+
 def towel_keyframes(towel):
     """Fold a towel in half, near edge onto far edge, with both arms.
 
     Each keyframe: (duration s, right tcp xyz, left tcp xyz, gripper opening 0..0.06).
     """
     (x0, x1), (y0, y1) = towel
-    z = TABLE_TOP + 0.004  # tcp a few mm above the table: fingertips touch the cloth
+    z = TABLE_TOP + GRASP_HEIGHT
     gx = x0 + 0.015  # grab 1.5 cm in from the near edge
     ry, ly = y0 + 0.03, y1 - 0.03  # and 3 cm in from the sides
     hover = TABLE_TOP + 0.08
@@ -326,7 +336,12 @@ def main():
     ap.add_argument("--settle", type=float, default=0.5, help="seconds to let the cloth settle first")
     ap.add_argument("--substeps", type=int, default=10)
     ap.add_argument("--out", type=Path, default=Path("fold.npz"))
+    ap.add_argument("--grasp-height", type=float, default=None,
+                    help="TCP height above the table at the pinch, m (see GRASP_HEIGHT)")
     args = ap.parse_args()
+    if args.grasp_height is not None:
+        global GRASP_HEIGHT
+        GRASP_HEIGHT = args.grasp_height
 
     wp.init()
     sim = FoldSim(args.garment, args.device, substeps=args.substeps)
@@ -422,6 +437,18 @@ def rect_fill(cloth, tris=None, cell=0.01):
         ext = r.max(0) - r.min(0) + cell
         best = min(best, ext[0] * ext[1])
     return len(ij) * cell * cell / best
+
+
+def flat_share(cloth, tris, max_tilt_deg=30.0):
+    """Wrinkle measure: the share of the cloth's area that lies within `max_tilt_deg` of
+    level. A garment lying flat or folded neatly is level everywhere except along its
+    fold lines; a crumpled or bunched one has much of its area standing at an angle.
+    Unlike rect_fill, it doesn't care what outline the folded garment has."""
+    t = cloth[np.asarray(tris).reshape(-1, 3)]
+    n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+    area = np.linalg.norm(n, axis=1)
+    level = np.abs(n[:, 2]) >= np.cos(np.radians(max_tilt_deg)) * np.maximum(area, 1e-12)
+    return float(area[level].sum() / max(area.sum(), 1e-12))
 
 
 def layer_height(cloth):

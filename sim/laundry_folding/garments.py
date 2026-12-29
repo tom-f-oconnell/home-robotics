@@ -49,6 +49,14 @@ GARMENTS = {
 }
 
 
+KEY_NAMES = {
+    "top_long": ["left shoulder", "right shoulder", "left sleeve end", "right sleeve end", "left hem corner", "right hem corner"],
+    "top_short": ["left shoulder", "right shoulder", "left sleeve end", "right sleeve end", "left hem corner", "right hem corner"],
+    "pant_long": ["left waistband corner", "right waistband corner", "left crotch side", "right crotch side", "left leg end", "right leg end"],
+    "pant_short": ["left waistband corner", "right waistband corner", "left crotch side", "right crotch side", "left leg end", "right leg end"],
+}
+
+
 def _fetch(rel: str) -> Path:
     dst = CACHE / rel
     if dst.exists() and (dst.suffix == ".json" or dst.stat().st_size > 1000):

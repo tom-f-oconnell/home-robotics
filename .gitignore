@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 .venv/
 outputs/
+fold_runs/
 third_party/
 Assets/
 Datasets/
