@@ -531,7 +531,32 @@ on long and short trousers, and on long tops except one large FoldNet T-shirt on
 pitch arms. FoldNet's short tops, with longer sleeves than the one the routine was laid
 out for, are out of reach on both, and so is LeHome's largest (`Seen_0`).
 
-Reaching says nothing about whether the cloth folds. That needs the GPU run.
+**Results on simulated cloth** (RTX 3090, one position each, code 2026-12-29 17:48 UTC;
+summary in `docs/runs/types_1229`): 23 of 33 pass on each design.
+
+| | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| long tops | 8/11 | 9/11 |
+| short tops | 2/5 | 0/5 |
+| long trousers | 8/12 | 9/12 |
+| short trousers | 5/5 | 5/5 |
+
+Causes:
+
+1. *Long trousers (7 failures).* Both cuffs land on the waistband with 2.5 cm or more to
+   spare, but the leg, carried low, drags the crotch 2 to 5 cm to the waist. The rule on
+   that distance is then missed by up to 1.2 cm. Now carried along an arc (`--leg-path`).
+2. *Short tops on the pitch arms, and `Unseen_0` on the tall ones.* When both hands don't
+   fit on the hem, one hand mid-hem bunched it. Now one corner at a time.
+3. *Long top `Seen_5`, tall.* The corners were pulled out to shoulder width, wider than the
+   hem, and sprang back. Now limited to 1.1 times the hem's width (`--no-hem-clamp` for
+   the old way).
+4. *The two largest short tops, `Seen_0` and `Seen_5`*, are partly out of reach. Not fixed.
+5. *Long top `Seen_2`* can't pass: the rule wants its hem corners 16.2 cm apart, and they
+   are 14.8 cm apart when it lies flat.
+
+The other misses are 0.1 and 0.5 cm on long tops. The three changes pass the check without
+cloth on both designs, but **have not yet been shown to help on full-resolution cloth**.
 
 **CPU runs at about 1000 vertices (seed 0, one at a time), for reference:**
 
