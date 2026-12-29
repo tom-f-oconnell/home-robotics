@@ -58,9 +58,10 @@ def rot(axis, a):
     return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]) if axis == "z" else np.array([[c, 0, s], [0, 1.0, 0], [-s, 0, c]])
 
 
-def make_hand(robot: str):
+def make_hand(robot: str, pieces: bool = False):
     """A URDF of the right gripper's two fingers on six floating axes, its TCP at the
-    origin, and the fingers' vertices in the TCP frame: {finger: (vertices, sign)}."""
+    origin, and the fingers' vertices in the TCP frame: {finger: (vertices, sign)}. With `pieces`, the
+    vertices come as a list with one array per convex collision shape."""
     folder = Path(tempfile.mkdtemp(prefix="bench_"))
     src = ET.parse(variants.write_urdf(robot, folder)).getroot()
     m = variants.make_spec(robot).compile()
@@ -109,7 +110,7 @@ def make_hand(robot: str):
             Rg = d.geom_xmat[g].reshape(3, 3)
             pts.append((v @ Rg.T + d.geom_xpos[g] - p) @ R)
         axis = Rb @ m.jnt_axis[m.joint(f"joint_r7{f}").id]
-        verts[f] = (np.concatenate(pts), axis if f == "r" else -axis)
+        verts[f] = (pts if pieces else np.concatenate(pts), axis if f == "r" else -axis)
     out = folder / "hand.urdf"
     ET.ElementTree(root).write(out)
     return out, verts

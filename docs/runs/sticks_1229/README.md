@@ -1,5 +1,7 @@
 # Does cloth come along when the hand lets go? `run_sticks.sh`, 2026-12-29, RTX 3090
 
+**Void:** the test pushed a finger through the four layers down to the table, so it says nothing about letting go. See sim/clothes_storage/README.md, "Letting go".
+
 Code at a6ad357. 12 cases, no crashes. The hand takes the folded edge of a garment lying on the table from
 above, opens, and goes straight up 12 cm. The cloth came along in every case.
 
