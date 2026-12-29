@@ -25,3 +25,10 @@ detector on the head camera's picture. No crashes.
 
 Speed while the graphics card was shared with other jobs (`speed.txt`): 0.225 s to find items in one tile,
 0.257 s to outline ten. `cases.csv` has one line per item.
+
+Alone on the card, `HOMEBOT_VISION_GPU_GB=3`, three runs each, within 0.005 s of each other:
+
+| Code | Tile | Ten outlines | Peak memory |
+| --- | --- | --- | --- |
+| 933ebc5 | 0.107 s | 0.125 s | 4348 MiB |
+| a82f43d, gives memory back after each use | 0.141 s | 0.183 s | 2698 to 2954 MiB |

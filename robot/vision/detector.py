@@ -71,7 +71,8 @@ def _models():
 
 
 def _run(sess, feeds, release=False):
-    """release: give GPU memory back afterwards (slower next time)."""
+    """release: give GPU memory back afterwards (slower next time). The three models each keep
+    what they needed at most otherwise, and the limit in _session is for each of them."""
     types = {i.name: i.type for i in sess.get_inputs()}
     feeds = {k: v.astype(np.float16) if types[k] == "tensor(float16)" else v for k, v in feeds.items() if k in types}
     opt = None
@@ -99,7 +100,8 @@ def boxes(rgb: np.ndarray, prompts=PROMPTS):
     ids, att = np.zeros((len(texts), 16), np.int64), np.zeros((len(texts), 16), np.int64)
     for i, e in enumerate(enc):
         ids[i, :len(e)], att[i, :len(e)] = e, 1
-    out = _run(owl, dict(input_ids=ids, attention_mask=att, pixel_values=x.transpose(2, 0, 1)[None].astype(np.float32)))
+    out = _run(owl, dict(input_ids=ids, attention_mask=att, pixel_values=x.transpose(2, 0, 1)[None].astype(np.float32)),
+               release=True)
     p = 1 / (1 + np.exp(-out["logits"][0].astype(np.float64)))
     cols, k = [], 0
     for ts in prompts.values():
@@ -130,8 +132,9 @@ def masks_in_boxes(rgb: np.ndarray, bxs) -> list[list[np.ndarray]]:
     im = (im - [123.675, 116.28, 103.53]) / [58.395, 57.12, 57.375]
     x = np.zeros((1, 3, 1024, 1024), np.float32)
     x[0, :, :im.shape[0], :im.shape[1]] = im.transpose(2, 0, 1)
-    emb = _run(enc, dict(pixel_values=x))
-    return [_decode(dec, emb, b, (x0, y0), s, (ch, cw), im.shape[:2], (h, w)) for b in bxs]
+    emb = _run(enc, dict(pixel_values=x), release=True)
+    return [_decode(dec, emb, b, (x0, y0), s, (ch, cw), im.shape[:2], (h, w), release=i == len(bxs) - 1)
+            for i, b in enumerate(bxs)]
 
 
 def segments(rgb: np.ndarray, region, step: int = 28) -> list[Detection]:
@@ -149,7 +152,7 @@ def segments(rgb: np.ndarray, region, step: int = 28) -> list[Detection]:
     im = (im - [123.675, 116.28, 103.53]) / [58.395, 57.12, 57.375]
     x = np.zeros((1, 3, 1024, 1024), np.float32)
     x[0, :, :im.shape[0], :im.shape[1]] = im.transpose(2, 0, 1)
-    emb = _run(enc, dict(pixel_values=x))
+    emb = _run(enc, dict(pixel_values=x), release=True)
     # a coarse grid everywhere, and a fine one where the picture differs from its surroundings
     gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
     odd = cv2.absdiff(gray, cv2.medianBlur(gray, 41)) > 6
@@ -183,7 +186,7 @@ def segments(rgb: np.ndarray, region, step: int = 28) -> list[Detection]:
     return kept
 
 
-def _decode(dec, emb, b, corner, s, crop_size, enlarged, size):
+def _decode(dec, emb, b, corner, s, crop_size, enlarged, size, release=False):
     import cv2
 
     (x0, y0), (ch, cw), (h, w) = corner, crop_size, size
@@ -193,7 +196,7 @@ def _decode(dec, emb, b, corner, s, crop_size, enlarged, size):
     off = np.array([[i, j] for i in (-1, 0, 1) for j in (-1, 0, 1) if (i, j) != (0, 0)])
     pts = np.clip(np.r_[[c], c + off * e] - [x0, y0], 0, [cw - 1, ch - 1]) * s
     r = _run(dec, dict(input_points=pts[None, None].astype(np.float32),
-                       input_labels=np.array([[[1] + [0] * 8]], np.int64), **emb))
+                       input_labels=np.array([[[1] + [0] * 8]], np.int64), **emb), release=release)
     box = np.zeros((ch, cw), bool)
     g = 0.05 * max(b[2:] - b[:2]) + 2
     lo, hi = np.maximum(b[:2] - g - [x0, y0], 0).astype(int), (b[2:] + g - [x0, y0]).astype(int)
