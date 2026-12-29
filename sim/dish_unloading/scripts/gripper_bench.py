@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import warnings
 
 warnings.filterwarnings("ignore")
@@ -28,6 +29,9 @@ from dish_unloading.items import CUTLERY  # noqa: E402
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=2)
+    ap.add_argument("--alone", action="store_true", help="a fresh scene per item, with only the dishes around it "
+                    "(plates, cutlery or the upper rack): faster, and one failure can't disturb the next")
+    ap.add_argument("--pick-only", action="store_true", help="stop once the item is lifted out")
     ap.add_argument("--gripper", default=None, help="overrides the robot's gripper: stock, flat_pads or wide_flat_pads (hypothetical)")
     ap.add_argument("--types", nargs="+", default=None)
     ap.add_argument("--max-per-type", type=int, default=2)
@@ -66,28 +70,35 @@ def main():
             d.qvel[m.joint(f"{n}_free").dofadr[0]:][:6] = 0
         mujoco.mj_forward(m, d)
         env.settle(500)
-    u = AhaRobotUnloader(env)
-    rows = []
+    u = AhaRobotUnloader(env, storage="not needed for the counter" if args.alone else None)
+    rows, types = [], dict(env._item_type)
     for k, n in enumerate(names):
-        row = {"item": n, "type": env._item_type[n]}
+        t = types[n]
+        row = {"item": n, "type": t}
+        t0 = time.time()
+        if args.alone:
+            only = "upper" if args.upper else "plates" if "plate" in t else "cutlery"
+            env.reset(seed=args.seed, options={"upper_rack_out": args.upper, "only": only})
+            u = AhaRobotUnloader(env, storage=u.storage)
         a = u.pick(n)
         row["pick"] = [a.stage, a.ok, a.note]
-        if a.ok and args.flat:
+        if args.pick_only:
+            pass
+        elif a.ok and args.flat:
             b = u.place_on_counter(n, xy=(-0.85 + 0.12 * (k % 4), 0.45))
             row["set_down"] = [b.stage, b.ok, b.note]
         elif a.ok:
             xy = (-0.85 + 0.12 * (k % 4), 0.25 + 0.15 * (k // 4 % 2))
             if "plate" in env._item_type[n]:
-                xy = (-0.75, 0.32)
-            b = u.place_on_counter(n, xy=xy)
-            if not b.ok and b.stage == "plan_place" and "plate" in env._item_type[n]:
-                b = u.place_on_counter(n, xy=xy, flat=True)
+                xy = (-0.70, 0.32)
+            b = u.place_on_counter(n, xy=xy, flat="plate" in t)
             row["set_down"] = [b.stage, b.ok, b.note]
             if b.ok and env._item_type[n] in CUTLERY:
                 c = u.pick(n)  # pick it again, now lying flat
                 row["repick_flat"] = [c.stage, c.ok, c.note]
                 if c.ok:
                     u.place_on_counter(n, xy=(-0.85 + 0.12 * (k % 4), 0.25 + 0.15 * (k // 4 % 2)))
+        row["wall_s"] = round(time.time() - t0, 1)
         print(json.dumps(row), flush=True)
         rows.append(row)
 

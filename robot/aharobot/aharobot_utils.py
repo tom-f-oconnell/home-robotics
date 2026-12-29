@@ -262,6 +262,8 @@ class Controller:
         if R is not None:
             Rc = d2.site_xmat[site].reshape(3, 3)
             err += 0.05 * np.linalg.norm(_turn(Rc, R))
+            if Rc[:, 2] @ R[:, 2] < 0.5:  # _turn is also zero with the hand pointing backwards
+                err += 1.0
             if Controller.EXACT_ROLL and np.trace(Rc.T @ R) < 1:  # over 90 degrees off
                 err += 1.0
         elif down:

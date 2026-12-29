@@ -93,9 +93,11 @@ PLACE, RULE = al.place_candidates, al.grasp_poses
 
 
 def job(args):
-    robot, dish, seed, how, poses, cloud, n, planner, bowl_mode, hand, jitter, noslip = args
+    robot, dish, seed, how, poses, cloud, n, planner, bowl_mode, hand, jitter, noslip, cup_mode, item_jitter, dishwasher = args
     t0 = time.time()
     t = dishes.select(dish)
+    al.ITEM_JITTER = item_jitter
+    al.scene.use_dishwasher(dishwasher)
     al.VARIANT, al.GRIPPER, al.BOWL_JITTER, al.NOSLIP = robot, hand, jitter, noslip
     # Without the planner the arm swings straight to the pre-grasp pose, and the hand often
     # knocks the plate away before it gets there.
@@ -104,8 +106,9 @@ def job(args):
     row = dict(robot=robot, dish=dish, type=t, seed=seed, how=how)
     try:
         if how == "rule":
-            tr = al.run_trial(seed, t, regrasp=bowl_mode if t == "bowl" else None,
-                              wide_wrist=t == "bowl" and bowl_mode == "roll_over" and al.WRIST_CONTROLLER)
+            roll = ITEM_TYPES[t].kind == "hollow" and (bowl_mode if t == "bowl" else cup_mode) == "roll_over"
+            tr = al.run_trial(seed, t, regrasp="roll_over" if roll else bowl_mode if t == "bowl" else None,
+                              wide_wrist=roll and al.WRIST_CONTROLLER)
         else:
             env, it = al.build(seed, t)
             al.Controller(env.model, env.data).run(1.0)
@@ -135,9 +138,13 @@ def main():
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     ap.add_argument("--how", nargs="+", default=["rule", "model"])
     ap.add_argument("--bowl-mode", default="held_two_hands", help="roll_over: one hand, needs --hand wide_flat_pads")
+    ap.add_argument("--cup-mode", default="tip_over", choices=("tip_over", "roll_over"),
+                    help="push cups over and re-pick them, or grip them across and roll the wrist")
+    ap.add_argument("--item-jitter", type=float, default=0.0, help="the same for everything but bowls")
     ap.add_argument("--hand", help="gripper option (robot/aharobot/variants.py); default: the robot's own")
     ap.add_argument("--bowl-jitter", type=float, default=0.0, help="move each bowl's start by up to this many metres")
     ap.add_argument("--noslip", type=int, default=10, help="0 as in the first results: held dishes creep out of the fingers")
+    ap.add_argument("--dishwasher", choices=("simple", "real"), default="simple")
     ap.add_argument("--tries", type=int, default=12)
     ap.add_argument("--clouds", default="outputs/clouds.npz")
     ap.add_argument("--grasps", default="outputs/grasps.npz")
@@ -156,7 +163,8 @@ def main():
             key = f"{n}|{'wide_flat_pads' if robot == 'tall' else 'stock'}|poses"
             grasps, cloud = (G[key][:1500], C[n]) if model else (None, None)
             todo += [(robot, n, s, how, grasps, cloud, args.tries, not args.no_planner, args.bowl_mode, args.hand,
-                      args.bowl_jitter, args.noslip) for s in args.seeds for how in args.how]
+                      args.bowl_jitter, args.noslip, args.cup_mode,
+                      args.item_jitter, args.dishwasher) for s in args.seeds for how in args.how]
     # carry on from an earlier, interrupted run
     rows = json.loads(Path(args.out).read_text()) if args.resume else []
     done = {(r["robot"], r["dish"], r["seed"], r["how"]) for r in rows}

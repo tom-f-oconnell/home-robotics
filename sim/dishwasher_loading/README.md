@@ -326,7 +326,7 @@ All the misses are the same start, 42 cm from the counter's front edge: the arm 
 | Cutlery | 8 of 8 | 8 of 8 | 3 of 8 | 4 of 8 |
 | Cups | 7 of 10 | **4 of 10** | 7 of 10 | 7 of 10 |
 
-Cups are what's left to fix: they are pushed over from inside before being re-picked, and with the wide hand some of them don't fall.
+The cups here were pushed over first (next section). Rolled over in the hand, they load with either hand.
 
 What it depends on:
 
@@ -343,6 +343,43 @@ What it depends on:
 cd sim/grasp_model && MUJOCO_GL=egl python robot_trials.py --robots tall_onepost pitch_onepost --how rule \
     --dishes simple:bowl bowl_white bowl_patterned bowl_turquoise --seeds 0 1 2 3 4 5 6 7 8 9 \
     --bowl-mode roll_over --hand wide_flat_pads --bowl-jitter 0.25
+```
+
+### Cups rolled over in the hand (`roll_over`)
+
+The bowl route above also takes cups, with either hand: pull the cup to the edge, grip it across its width, roll the
+wrist half a turn, lower it. There's no pushing over and no re-picking. The hand leans at the pick by the 22.5 degrees
+the ±157.5° wrist is short of a half turn, as far as the cup's height allows, so most cups go in level. It comes in from the
+side away from a mug's handle.
+
+Ten cups (`simple:mug`, `simple:glass` and the eight realistic ones), planner on, noslip 10:
+
+| Simple dishwasher | Hand | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- | --- |
+| Rolled over, starts moved by up to 6 cm (seeds 1 to 3) | wide | **30 of 30** | 28 of 30 |
+| Rolled over, seed 1 | stock | **10 of 10** | **10 of 10** |
+| Pushed over and re-picked, seed 1 | stock | 6 of 10 | 9 of 10 |
+| Pushed over and re-picked, seed 0, no jitter | wide | 4 of 10 | 7 of 10 |
+
+The 2 misses on `pitch_onepost` were a mug nudged once too often while being pulled to the edge. Both starts load since
+the nudging stops earlier; the other 28 weren't rerun.
+
+| `--dishwasher real`, seed 0 | Hand | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- | --- |
+| Rolled over | wide | 1 of 10 | 7 of 10 |
+| Rolled over | stock | 3 of 10 | 4 of 10 |
+| Pushed over and re-picked | wide | 3 of 10 | 6 of 10 |
+| Pushed over and re-picked | stock | **7 of 10** | 6 of 10 |
+
+- In the realistic dishwasher the rack walls are 13 cm high. Rolled-over cups arrive with the hand only 20 degrees from
+  level, and on `tall_onepost` the arm's links hit the wall. Pushed-over cups arrive from above, which suits it better.
+- The wide pads are bad at pushing cups over: 3 cm wide, they wedge against both walls at about 57 degrees, and
+  pulling the hand out sets the cup upright again.
+- Mugs always start with the handle to the robot's right. Other handle directions aren't tested.
+
+```
+cd sim/grasp_model && MUJOCO_GL=egl python robot_trials.py --robots tall_onepost pitch_onepost --how rule --types hollow \
+    --cup-mode roll_over --hand stock --item-jitter 0.06 --seeds 1 [--dishwasher real]
 ```
 
 ### Bowls in a sink, and why a low object under the rim doesn't help
@@ -441,8 +478,8 @@ simulated bowl is a plain cone).
   mode (4096 counts per turn, centred at 2048). So the published limit is a software
   setting, kept short of a full turn, and the URDF value looks like a CAD-export
   placeholder. Nothing published says whether cabling would allow more. `--controller-wrist`
-  runs the trials with ±157.5°. A full 180° roll still wouldn't help cups, because rolling
-  a side-held cup into the rack puts the horizontal arm links through the upper rack.
+  runs the trials with ±157.5°. Rolling over a cup held with a level hand puts the horizontal arm
+  links through the upper rack; `roll_over` avoids that by gripping it 14 to 24° from below.
 - **Some cutlery basket slots.** 2 of 12 cutlery placements found no base pose: those slots
   are out of reach from beside the open door. A real robot could park in front of the open
   door at an angle, or the planner could allow reaching over the door.

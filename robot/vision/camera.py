@@ -1,17 +1,25 @@
 """What the robot's cameras would see: a colour image and a depth image with the faults of
-a real stereo depth camera, from any MuJoCo scene.
+real depth sensing, from any MuJoCo scene.
+
+Two kinds of depth, chosen with Camera(depth=...) or $HOMEBOT_DEPTH:
+- "pair" (default): two ordinary cameras side by side. Both pictures are rendered and OpenCV's
+  stereo matcher (SGBM) works out the depth, so plain, shiny and see-through things fail by
+  themselves rather than by a rule. See CameraPair.
+- "active": a depth camera that projects its own infrared pattern (RealSense D435 style),
+  imitated by spoiling the true depth. See DepthFaults.
+To add the real camera, give Camera another way to turn a view into a depth image.
 
 This is the only file in robot/vision that reads the simulator's labels. It uses them to
-decide how each surface spoils the depth (a glass is see-through, a spoon is a mirror) and
-nothing else: a Frame carries images and the camera's believed pose, not labels.
+decide how each surface looks to the sensor (a glass is see-through, a plate has almost no
+texture) and nothing else: a Frame carries images and the camera's believed pose, not labels.
 
-The fault sizes are my estimates for an active stereo camera such as a RealSense D435, not
-measurements. Tom's camera model isn't known yet; measure a few of the real dishes with it
-and correct FAULTS.
+All fault sizes are my estimates, not measurements. Tom's cameras aren't known yet; measure a
+few of the real dishes with them and correct these numbers.
 """
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 
 import mujoco
@@ -19,7 +27,27 @@ import numpy as np
 
 
 @dataclass
+class CameraPair:
+    """Two ordinary cameras `baseline` apart, looking the same way. The left one is the camera in
+    the robot model; it also gives the colour picture."""
+    baseline: float = 0.12  # m; wide for accuracy, still fits the head
+    min_range: float = 0.45  # m; nearer things need more search and are not matched
+    turn: float = np.radians(0.02)  # rad, 1 sigma per axis: how far the pair has turned against
+    #                                 each other since it was calibrated
+    noise: float = 2.0  # grey levels of 255, 1 sigma per pixel
+    exposure: float = 0.02  # brightness difference between the two, 1 sigma
+    # Fine texture real surfaces have and the simulated ones lack: grey levels, 1 sigma. It is
+    # what a stereo matcher holds on to.
+    texture: dict = field(default_factory=lambda: {"plain": 1.5, "counter": 5.0, "shiny": 0.5, "dark": 1.0, "clear": 0.0})
+    # Reflections of the room (which the simulator doesn't draw): grey levels, 1 sigma. Each
+    # camera sees them in another place on the thing, which misleads the matcher. "plain" is glazed.
+    reflect: dict = field(default_factory=lambda: {"plain": 4.0, "counter": 1.0, "shiny": 45.0, "dark": 6.0, "clear": 25.0})
+    see_through: float = 0.7  # how much of what the matcher sees at a glass is what's behind it
+
+
+@dataclass
 class DepthFaults:
+    """For depth="active"."""
     baseline: float = 0.05  # m between the two infrared cameras
     disparity_noise: float = 0.08  # px (1 sigma), independent per 4 px patch
     disparity_drift: float = 0.08  # px, slowly varying over the image
@@ -81,16 +109,30 @@ def surface_of(body_name: str) -> str:
         return "clear"
     if t == "chef_knife":
         return "dark"
-    return "shiny" if t in ("fork", "table_knife", "spoon", "teaspoon") else "plain"
+    if t in ("fork", "table_knife", "spoon", "teaspoon"):
+        return "shiny"
+    return "plain"
+
+
+def _turn(v) -> np.ndarray:
+    """Rotation matrix of a rotation vector."""
+    q, R, a = np.zeros(4), np.zeros(9), np.linalg.norm(v)
+    mujoco.mju_axisAngle2Quat(q, np.asarray(v) / max(a, 1e-12), a)
+    mujoco.mju_quat2Mat(R, q)
+    return R.reshape(3, 3)
 
 
 class Camera:
     """One camera of the model. `see(d)` takes a picture."""
 
     def __init__(self, m, name="head_cam", size=(1080, 1920), faults: DepthFaults | None = None,
-                 mounting: Mounting | None = None, seed=0, perfect=False):
+                 mounting: Mounting | None = None, seed=0, perfect=False,
+                 depth: str | None = None, pair: CameraPair | None = None):
         self.m, self.name, self.size, self.perfect = m, name, size, perfect
-        self.faults = faults or DepthFaults()
+        self.depth = depth or os.environ.get("HOMEBOT_DEPTH", "pair")
+        if self.depth not in ("pair", "active"):
+            raise ValueError(f"depth is 'pair' or 'active', not {self.depth!r}")
+        self.faults, self.pair = faults or DepthFaults(), pair or CameraPair()
         self.rng = np.random.default_rng(seed)
         mt = mounting or Mounting()
         k = 0.0 if perfect else 1.0
@@ -101,6 +143,15 @@ class Camera:
         self.r = mujoco.Renderer(m, *size)
         kinds = [surface_of(m.body(int(b)).name) for b in m.geom_bodyid]
         self.kind = np.array(kinds + ["plain"])
+        rng = np.random.default_rng(5000 + seed)
+        self.pair_turn = self.pair.turn * rng.standard_normal(3)
+        self.pair_gain = 1 + self.pair.exposure * rng.standard_normal()
+        self.grain = rng.standard_normal((48, 48, 48)).astype(np.float32)
+        still = np.array([m.body_weldid[b] == 0 for b in m.geom_bodyid] + [False])
+        self.level = np.array([self.pair.texture["counter" if s and k == "plain" else k] for k, s in zip(self.kind, still)],
+                              np.float32)
+        self.mirror = np.array([self.pair.reflect["counter" if s and k == "plain" else k] for k, s in zip(self.kind, still)],
+                               np.float32)
         self.clear = np.flatnonzero(self.kind[:-1] == "clear")
 
     def close(self):
@@ -125,15 +176,89 @@ class Camera:
         depth = self._render(d, "depth").astype(np.float64)
         f = (h / 2) / np.tan(np.radians(m.cam_fovy[cam]) / 2)
         if not self.perfect:
-            depth = self._spoil(d, depth, f)
+            if self.depth == "pair":
+                rgb, depth = self._match(d, rgb, depth, f)
+            else:
+                depth = self._spoil(d, depth, f)
         depth[depth > self.faults.max_range] = 0
         R = d.cam_xmat[cam].reshape(3, 3) * [1, -1, -1]  # MuJoCo looks along -z, y up
-        dR = np.zeros(9)
-        q = np.zeros(4)
-        a = np.linalg.norm(self.dr)
-        mujoco.mju_axisAngle2Quat(q, self.dr / max(a, 1e-12), a)
-        mujoco.mju_quat2Mat(dR, q)
-        return Frame(rgb, depth, f, d.cam_xpos[cam] + self.dp, dR.reshape(3, 3) @ R)
+        return Frame(rgb, depth, f, d.cam_xpos[cam] + self.dp, _turn(self.dr) @ R)
+
+    # ---------------------------------------------------------- two ordinary cameras
+    def _photo(self, d, rgb, depth, f, gain):
+        """(what the matcher gets, the colour picture): a rendered picture with what the
+        simulator leaves out, the fine texture of real surfaces, reflections and a sensor's noise."""
+        import cv2
+        from scipy.ndimage import map_coordinates
+
+        def grain(q):
+            return 1.6 * map_coordinates(self.grain, q.T, order=1, mode="grid-wrap")
+
+        m, (h, w) = self.m, self.size
+        cam = m.camera(self.name).id
+        C = d.cam_xmat[cam].reshape(3, 3)
+        seg = self._render(d, "seg")
+        geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
+        v, u = np.nonzero((geom >= 0) & (depth < 4))
+        gm = geom[v, u]
+        rows = (np.arange(h) + 0.5 - h / 2) / f
+        cols = (np.arange(w) + 0.5 - w / 2) / f
+        P = np.dstack([cols[None] * depth, -rows[:, None] * depth, -depth]).astype(np.float32)
+        P0 = P[v, u] @ C.T
+        p = P0 + d.cam_xpos[cam]
+        b = m.geom_bodyid[gm]  # the texture is fixed to the body, so it moves with it
+        p = np.einsum("nji,nj->ni", d.xmat[b].reshape(-1, 3, 3), p - d.xpos[b])
+        add = self.level[gm] * (0.8 * grain(p / 0.003) + 0.6 * grain(p / 0.012))
+        # the room, by the direction a surface throws the view ray: 10 and 3 degree features
+        P = cv2.GaussianBlur(P, (0, 0), 1.0)
+        n = np.cross(cv2.Sobel(P, cv2.CV_32F, 1, 0), cv2.Sobel(P, cv2.CV_32F, 0, 1))[v, u] @ C.T
+        n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
+        ray = P0 / np.linalg.norm(P0, axis=1, keepdims=True)
+        out = ray - 2 * (ray * n).sum(1, keepdims=True) * n
+        add += self.mirror[gm] * (0.8 * grain(out / 0.17 + 7) + 0.6 * grain(out / 0.05 + 19))
+        im = rgb.astype(np.float32)
+        match = im
+        if len(self.clear) and self.pair.see_through > 0:
+            old = m.geom_group[self.clear].copy()
+            m.geom_group[self.clear] = 5  # hidden by the default view options
+            behind = self._render(d, "rgb").astype(np.float32)
+            m.geom_group[self.clear] = old
+            glass = np.isin(geom, self.clear)
+            match = im.copy()
+            match[glass] += self.pair.see_through * (behind[glass] - im[glass])
+        noise = self.pair.noise * self.rng.standard_normal(im.shape, np.float32)
+        res = []
+        for x in (match, im):
+            x = x.copy()
+            x[v, u] += add[:, None]
+            res.append(np.clip(x * gain + noise, 0, 255).astype(np.uint8))
+        return res
+
+    def _match(self, d, rgb, depth, f):
+        """The left picture, and the depth OpenCV works out from it and the right one."""
+        import cv2
+
+        c, m = self.pair, self.m
+        cam = m.camera(self.name).id
+        left, picture = self._photo(d, rgb, depth, f, 1.0)
+        pos, mat = d.cam_xpos[cam].copy(), d.cam_xmat[cam].copy()
+        try:
+            R = mat.reshape(3, 3)
+            d.cam_xpos[cam] = pos + c.baseline * R[:, 0]
+            d.cam_xmat[cam] = (R @ _turn(self.pair_turn)).ravel()
+            right, _ = self._photo(d, self._render(d, "rgb"), self._render(d, "depth").astype(np.float64), f, self.pair_gain)
+        finally:
+            d.cam_xpos[cam], d.cam_xmat[cam] = pos, mat
+        n = 16 * int(np.ceil(f * c.baseline / c.min_range / 16))
+        g = [cv2.copyMakeBorder(cv2.cvtColor(x, cv2.COLOR_RGB2GRAY), 0, 0, n, 0, cv2.BORDER_REPLICATE) for x in (left, right)]
+        k = 5
+        sgbm = cv2.StereoSGBM_create(0, n, k, P1=8 * k * k, P2=32 * k * k, disp12MaxDiff=2, preFilterCap=31,
+                                     uniquenessRatio=8, speckleWindowSize=150, speckleRange=2,
+                                     mode=cv2.STEREO_SGBM_MODE_SGBM_3WAY)
+        disp = sgbm.compute(*g)[:, n:].astype(np.float64) / 16
+        return picture, np.where(disp > 1, f * c.baseline / np.maximum(disp, 1e-3), 0.0)
+
+    # ------------------------------------------- a depth camera with its own light
 
     def _blobs(self, px):
         """Smooth random field over the image, roughly standard normal, `px` across (in a

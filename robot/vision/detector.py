@@ -70,10 +70,17 @@ def _models():
             _session(SAM, "onnx/vision_encoder.onnx"), _session(SAM, "onnx/prompt_encoder_mask_decoder.onnx"))
 
 
-def _run(sess, feeds):
+def _run(sess, feeds, release=False):
+    """release: give GPU memory back afterwards (slower next time)."""
     types = {i.name: i.type for i in sess.get_inputs()}
     feeds = {k: v.astype(np.float16) if types[k] == "tensor(float16)" else v for k, v in feeds.items() if k in types}
-    return dict(zip([o.name for o in sess.get_outputs()], sess.run(None, feeds)))
+    opt = None
+    if release and sess.get_providers()[0].startswith("CUDA"):
+        import onnxruntime as ort
+
+        opt = ort.RunOptions()
+        opt.add_run_config_entry("memory.enable_memory_arena_shrinkage", "gpu:0")
+    return dict(zip([o.name for o in sess.get_outputs()], sess.run(None, feeds, opt)))
 
 
 def boxes(rgb: np.ndarray, prompts=PROMPTS):
@@ -152,9 +159,11 @@ def segments(rgb: np.ndarray, region, step: int = 28) -> list[Detection]:
     pick = lambda q, n: q if len(q) <= n else [q[i] for i in rng.choice(len(q), n, replace=False)]  # noqa: E731
     g = np.array(pick(coarse, 120) + pick(fine, 120), float)
     kept, small = [], []
-    for part in np.array_split(g, max(1, len(g) // 32)):
+    # 8 points at a time: 32 needed several blocks of 310 MB, too much for a 2 GB cap on a GPU
+    parts = [g[i:i + 8] for i in range(0, len(g), 8)]
+    for part in parts:
         r = _run(dec, dict(input_points=(part[None, :, None] * s).astype(np.float32),
-                           input_labels=np.ones((1, len(part), 1), np.int64), **emb))
+                           input_labels=np.ones((1, len(part), 1), np.int64), **emb), release=part is parts[-1])
         on = r["pred_masks"][0][:, :, :int(np.ceil(im.shape[0] / 4)), :int(np.ceil(im.shape[1] / 4))]
         for q, low in zip(r["iou_scores"][0].ravel(), on.reshape(-1, *on.shape[2:])):
             m = low > 0
