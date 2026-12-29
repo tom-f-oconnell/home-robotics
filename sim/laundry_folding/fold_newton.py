@@ -389,6 +389,7 @@ def main():
         print(f"flatness: covers {ratio:.2f} of its flat area (a neat half-fold: 0.50); "
               f"95% of it lies within {layer_height(cl) * 100:.1f} cm of the table "
               "(two flat layers: about 2.4 cm)")
+        print(f"neatness: fills {rect_fill(cl, tris):.2f} of its bounding rectangle (neat: ~0.85 or more)")
 
 
 def footprint_area(cloth, tris=None, cell=0.01):
@@ -402,6 +403,25 @@ def footprint_area(cloth, tris=None, cell=0.01):
         pts = np.concatenate([pts, np.einsum("kj,tjd->tkd", w, t).reshape(-1, 2)])
     ij = np.unique(np.floor(pts / cell).astype(int), axis=0)
     return len(ij) * cell * cell
+
+
+def rect_fill(cloth, tris=None, cell=0.01):
+    """Neatness: how much of the smallest rectangle around the cloth's footprint (any
+    rotation) the cloth fills. A neatly folded garment or towel is close to a filled
+    rectangle (about 0.85-1.0); a crumpled bundle or a bow-tie shape fills much less."""
+    pts = cloth[:, :2]
+    if tris is not None:
+        t = cloth[np.asarray(tris).reshape(-1, 3)][:, :, :2]
+        w = np.array([[a, b, 4 - a - b] for a in range(5) for b in range(5 - a)], float) / 4
+        pts = np.concatenate([pts, np.einsum("kj,tjd->tkd", w, t).reshape(-1, 2)])
+    ij = np.unique(np.floor(pts / cell).astype(int), axis=0)
+    c = (ij + 0.5) * cell
+    best = np.inf
+    for a in np.radians(np.arange(0, 90, 2)):
+        r = c @ np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+        ext = r.max(0) - r.min(0) + cell
+        best = min(best, ext[0] * ext[1])
+    return len(ij) * cell * cell / best
 
 
 def layer_height(cloth):

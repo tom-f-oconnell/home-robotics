@@ -62,6 +62,11 @@ BASE_YAW = {"top_long": -np.pi / 2, "top_short": -np.pi / 2, "pant_long": 0.0, "
 # tests, where folds sprang back open, but stiffness doesn't carry over between mesh
 # resolutions, so tune with --bend on the full meshes.
 BEND_KE = 5.0
+# Our neatness bar (not LeHome's): the folded garment fills at least this much of its
+# bounding rectangle and 95% of it lies within this height of the table.
+NEAT_FILL = 0.8
+NEAT_PILE_CM = 4.0
+CAUGHT_MAX = 3  # more cloth vertices than this near a finger after letting go = still hanging on
 GRIP_OPEN = 0.02  # per finger: a 4 cm gap; these garments are only 20-50 cm across
 GRIP_CLOSED = fn.GRIP_CLOSED
 GRIP_RELEASE = 0.035  # open wide before lifting straight up (towel lesson)
@@ -119,6 +124,7 @@ class Episode:
         self.sim.set_robot_pose(self._pose())
         self.qpos_frames, self.cloth_frames = [], []
         self.worst_ik = 0.0  # parking poses don't count
+        self.shake_offs = 0
         self.t0 = time.perf_counter()
 
     # --- robot -----------------------------------------------------------------------
@@ -248,9 +254,49 @@ class Episode:
         mid = {s: (0.5 * (grab[s] + drop[s]) + [0, 0, lift + 0.03], odir[s]) for s in picks}
         self.move(1.5, mid)
         self.move(1.5, {s: (drop[s], odir[s]) for s in picks})
-        # release as in the towel fold: open only a little, lift straight up, then leave
-        self.move(0.8, {}, {s: GRIP_RELEASE for s in picks})
-        self.move(1.2, {s: (drop[s] + [0, 0, 0.08], odir[s]) for s in picks})
+        self.release({s: (drop[s], odir[s]) for s in picks})
+
+    def caught(self, side, r=0.012):
+        """Cloth vertices within r of either finger of `side` (each finger as a 5 cm
+        segment back from its tip)."""
+        self.d.qpos[self.ctrl.qadr[side]] = self.q[side]
+        mujoco.mj_kinematics(self.m, self.d)
+        p = self.d.site(f"{side}_tcp").xpos
+        R = self.d.site(f"{side}_tcp").xmat.reshape(3, 3)
+        c = self.cloth()
+        n = 0
+        for sgn in (1.0, -1.0):
+            a = p + sgn * self.grip[side] * R[:, 1]
+            b = a - 0.05 * R[:, 2]
+            ab = b - a
+            t = np.clip((c - a) @ ab / (ab @ ab), 0, 1)
+            n += int((np.linalg.norm(c - (a + t[:, None] * ab), axis=1) < r).sum())
+        return n
+
+    def release(self, at: dict, lift=0.08, step=0.02):
+        """Let go and leave without taking the cloth along. Open, then lift in steps; after
+        each step, if cloth is still hanging on a finger, go back down, slide the hand a
+        little each way along the finger-opening axis to shake it off, and try again.
+        (In Tom's full-resolution long-top run the sleeves stayed draped over the open
+        fingers and were carried off.)"""
+        self.move(0.8, {}, {s: GRIP_RELEASE for s in at})
+        z = 0.0
+        tries = 0
+        while z < lift - 1e-6:
+            z_next = min(lift, z + step)
+            self.move(0.4, {s: (p + [0, 0, z_next], o) for s, (p, o) in at.items()})
+            hung = [s for s in at if self.caught(s) > CAUGHT_MAX and z_next <= 0.04]
+            if hung and tries < 3:
+                tries += 1
+                self.shake_offs += 1
+                for s_ in hung:
+                    p, o = at[s_]
+                    y = self.d.site(f"{s_}_tcp").xmat.reshape(3, 3)[:, 1]
+                    self.move(0.4, {s_: (p + [0, 0, z], o)})
+                    for dy in (0.015, -0.015, 0.0):
+                        self.move(0.3, {s_: (p + [0, 0, z] + dy * y, o)})
+                continue
+            z = z_next
 
     def park(self, sides="rl"):
         self.move(1.2, {s: (PARK[s], None) for s in sides})
@@ -306,6 +352,9 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
     # and how high it piles up
     area_ratio = fn.footprint_area(end, tris) / flat_area
     pile_cm = fn.layer_height(end) * 100
+    # neatness, also not LeHome's: how well the result fills a rectangle (a crumpled
+    # bundle or a bow-tie shape can still pass LeHome's key-point distances)
+    neat = fn.rect_fill(end, tris)
     wall = time.perf_counter() - t0
     out.mkdir(parents=True, exist_ok=True)
     npz = out / f"{kind}_{seed}.npz"
@@ -318,7 +367,8 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
     row = dict(garment=kind, asset=ep.g.name, seed=seed, vertices=len(ep.g.vertices), device=device or "default",
                success=ok, frames=len(ep.qpos_frames), sim_seconds=round(len(ep.qpos_frames) / ep.sim.fps, 1),
                wall_seconds=round(wall, 1), worst_ik_mm=round(ep.worst_ik * 1000, 1),
-               footprint_ratio=round(area_ratio, 2), pile_cm=round(pile_cm, 1), error=err,
+               footprint_ratio=round(area_ratio, 2), pile_cm=round(pile_cm, 1),
+               rect_fill=round(neat, 2), shake_offs=ep.shake_offs, neat=bool(neat >= NEAT_FILL and pile_cm <= NEAT_PILE_CM), error=err,
                details=json.dumps({n: d["cm"] for n, d in details.items()}))
     res = out / "fold_results.csv"
     new = not res.exists()
@@ -329,7 +379,8 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
         w.writerow(row)
     print(f"== {kind} seed {seed}: {'PASS' if ok else 'fail'}  "
           + "  ".join(f"{n} {d['cm']} ({d['rule']}){'' if d['passed'] else ' x'}" for n, d in details.items())
-          + f"  footprint {row['footprint_ratio']}, pile {row['pile_cm']} cm"
+          + f"  footprint {row['footprint_ratio']}, pile {row['pile_cm']} cm, fills {row['rect_fill']} of its rectangle"
+          + f" ({'neat' if row['neat'] else 'not neat'})"
           + f"  [{row['sim_seconds']} s sim, {row['wall_seconds']} s wall]" + (f"  error: {err}" if err else ""))
     return row
 
@@ -351,7 +402,8 @@ def main():
         lo, hi = (int(x) for x in a.seeds.split("-"))
         seeds = list(range(lo, hi + 1))
     rows = [run(a.garment, s, a.device, a.vertices, a.substeps, a.out, bend=a.bend) for s in seeds]
-    print(f"{sum(r['success'] for r in rows)}/{len(rows)} passed")
+    print(f"{sum(r['success'] for r in rows)}/{len(rows)} passed LeHome's rule, "
+          f"{sum(r['success'] and r['neat'] for r in rows)}/{len(rows)} passed and neat")
 
 
 if __name__ == "__main__":

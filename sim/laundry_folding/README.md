@@ -97,6 +97,20 @@ and folding one would need the robot to shift sideways between folds, or longer 
 Results go to `fold_runs/fold_results.csv`: pass/fail, each rule's distance, the two
 flatness numbers, worst IK error, and sim and wall time.
 
+**Neatness (ours, beside LeHome's pass):** LeHome's rule only checks distances between six
+points, so a crumpled bundle can pass, as Tom's first short-top pass looked. Each run
+also reports `rect_fill`, the share of the smallest rectangle around the folded garment's
+footprint that it fills, and `neat`, which is true when `rect_fill` ≥ 0.8 and 95% of the
+cloth lies within 4 cm of the table. For reference, the neatly folded towel fills 0.86, and
+a short top with only its hem folded fills 0.78. These thresholds are first guesses.
+
+**Release:** after opening, the hand lifts in 2 cm steps. While it is within 4 cm of
+the table, if more than 3 cloth vertices are still within 1.2 cm of a finger, it goes back
+down and slides 1.5 cm each way along the finger-opening axis to shake the cloth off,
+up to 3 times (`shake_offs` in the results). This is for the sleeves Tom's long-top video
+showed being carried off on the open fingers. So far it is tested only on the simplified
+CPU mesh, where it runs but doesn't make the short top pass.
+
 **First full-resolution runs (Tom's RTX 3090, 2026-12-28, code from 7129722, seed 0,
 LeHome's full meshes of 10-15k vertices):**
 
