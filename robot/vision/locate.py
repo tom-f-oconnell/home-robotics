@@ -311,7 +311,17 @@ class Locator:
         the robot knows them (it has just pushed that cup over)."""
         cands = []
         top_word = max(det.scores.values())
-        for mask in [*det.masks, self._raised(frame, det.box)]:
+        # A mug that is known to be one: which way its handle points matters more than how well
+        # it fills the detector's box, and depth inside it says little (see below).
+        mug = bool(types) and len(types) == 1 and bool(self.cat[types[0]].handle)
+        masks = [(m, False) for m in (*det.masks, self._raised(frame, det.box))]
+        if mug:
+            # outlines often stop at a mug's wall and leave the handle out
+            for m, _ in list(masks):
+                more = self._grown(frame, m, det.box) if m.sum() >= 40 else m
+                if not any(g and (more & k).sum() > 0.98 * (more | k).sum() for k, g in masks):
+                    masks.append((more, True))
+        for mask, grown in masks:
             if mask.sum() < 40:
                 continue
             surface = self.surface_under(frame, mask) if z0 is None else z0
@@ -335,18 +345,21 @@ class Locator:
                         z = max(surface, top - c.dims[1]) if top - surface > 1.6 * c.dims[1] else surface
                     rolls = (0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8) if c.handle and rest == "side" and resting else (0.0,)
                     fit, pos, R = max((self.fit(frame, mask, t, rest, z, yaw0, r) for r in rolls), key=lambda q: q[0])
-                    s = fit + 0.06 * np.log(max(conf, 1e-3) / top_word)
+                    s = fit + 0.06 * np.log(max(conf, 1e-3) / top_word) + 0.03 * grown
                     # the shape should fill the box the detector drew, not an edge inside it
-                    s += 0.15 * self._box_overlap(frame, t, pos, R, det.box)
+                    s += (0.05 if mug else 0.15) * self._box_overlap(frame, t, pos, R, det.box)
                     if tall is not None and t != "glass" and z == surface:  # as tall as it should be?
                         high = c.dims[1] if c.kind == "plate" else 0.008 if c.kind == "cutlery" else \
                             2 * max(c.dims[:2]) if rest == "side" else c.dims[2]
                         s -= 3.0 * min(max(abs(tall - high) - 0.008, 0.0), 0.08)
                     if c.kind == "hollow":
-                        s += 0.10 * (1 if (t == "glass") == (clear > 0.35) else -1)
-                        if t != "glass" and rest in ("up", "down"):
+                        if not mug:
+                            s += 0.10 * (1 if (t == "glass") == (clear > 0.35) else -1)
+                        if t != "glass" and rest in ("up", "down") and not mug:
                             s += 0.05 * self._opening(frame, mask, t, rest, pos, R)
-                        s += {"up": 0.01, "side": -0.05}.get(rest, 0.0) if not resting else 0.0
+                        # Two cameras can't be relied on to see into a plain-coloured mug, and upright or
+                        # upside down has the same outline: take it to be upright.
+                        s += {"up": 0.12 if mug else 0.01, "side": -0.05}.get(rest, 0.0) if not resting else 0.0
                     cands.append((float(s), t, rest, float(fit), pos, R, self.z - surface if z0 is None and z == surface else 0.0))
         if not cands:
             return None
@@ -356,6 +369,36 @@ class Locator:
         # hand goes to heights in the map, which is closer to the truth.
         pos = pos + np.r_[0, 0, to_map]
         return Located(t, pos, R, rest, fit, s, [(round(x[0], 3), x[1], x[2]) for x in cands[:4]])
+
+    @staticmethod
+    def _grown(frame, mask, box):
+        """The outline redrawn by colour (GrabCut), starting from `mask`, so that it takes in
+        parts of the same colour beside it."""
+        import cv2
+
+        none = np.zeros_like(mask, bool)
+        v, u = np.nonzero(mask)
+        x0, y0, x1, y1 = (min(u.min(), box[0]), min(v.min(), box[1]), max(u.max(), box[2]), max(v.max(), box[3]))
+        pad = 0.25 * max(x1 - x0, y1 - y0) + 4
+        H, W = mask.shape
+        x0, y0 = int(max(x0 - pad, 0)), int(max(y0 - pad, 0))
+        x1, y1 = int(min(x1 + pad, W)), int(min(y1 + pad, H))
+        win = np.ascontiguousarray(frame.rgb[y0:y1, x0:x1, :3]).astype(np.uint8)
+        m = mask[y0:y1, x0:x1].astype(np.uint8)
+        lab = np.where(m > 0, cv2.GC_PR_FGD, cv2.GC_PR_BGD).astype(np.uint8)
+        lab[cv2.erode(m, np.ones((3, 3), np.uint8), iterations=3) > 0] = cv2.GC_FGD
+        lab[:2], lab[-2:], lab[:, :2], lab[:, -2:] = (cv2.GC_BGD,) * 4
+        if not (lab == cv2.GC_FGD).any():
+            return none
+        cv2.setRNGSeed(0)
+        cv2.grabCut(win, lab, None, np.zeros((1, 65)), np.zeros((1, 65)), 4, cv2.GC_INIT_WITH_MASK)
+        fg = ((lab == cv2.GC_FGD) | (lab == cv2.GC_PR_FGD)).astype(np.uint8)
+        n, parts_, stats, _ = cv2.connectedComponentsWithStats(fg)
+        if n < 2:
+            return none
+        out = none.copy()
+        out[y0:y1, x0:x1] = parts_ == 1 + np.argmax(stats[1:, cv2.CC_STAT_AREA])
+        return out
 
     def locate_all(self, frame, dets, min_fit=0.6) -> list[Located]:
         """Every dish in the picture, once each: overlapping finds keep the best fit, and

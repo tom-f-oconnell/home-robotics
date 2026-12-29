@@ -25,10 +25,10 @@ BARY = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)]) / 6
 DEEP = 0.002  # m
 
 
-def solid(robot, backing=0.0):
+def solid(robot, backing=0.0, apart=0.0):
     """[(half-spaces of a convex piece when closed, opening direction)]"""
     out = []
-    for ps, ax in gb.make_hand(robot, pieces=True, pad_backing=backing)[1].values():
+    for ps, ax in gb.make_hand(robot, pieces=True, pad_backing=backing, apart=apart)[1].values():
         for p in ps:
             if len(p) == 8 and np.ptp(p @ ax) < 0.005:  # a pad
                 p = np.concatenate([p, p + 0.004 * ax])
@@ -36,12 +36,12 @@ def solid(robot, backing=0.0):
     return out
 
 
-def counts(cloth, hand, tri, pieces):
+def counts(cloth, hand, tri, pieces, apart=0.0):
     out = []
     for c, h in zip(cloth.astype(float), hand):
         R = gb.rot("y", np.radians(-h[3])) @ gb.rot("z", np.pi / 2) @ gb.FLIP
         t = ((c - h[:3]) @ R)[tri]
-        t = t[np.abs(t).max((1, 2)) < 0.12]
+        t = t[np.abs(t).max((1, 2)) < 0.12 + apart / 2]
         q, best = np.einsum("bk,tkd->tbd", BARY, t), np.zeros(len(t))
         for eq, ax, lo, hi in pieces:
             u = t - h[4] * ax
@@ -63,13 +63,13 @@ def main():
     for f in sorted(folder.glob("*.npz")):
         z = np.load(f)
         r = json.loads(str(z["result"]))
-        rob = r["robot"]
-        if rob not in solids:
-            solids[rob] = solid(rob, r.get("pad_backing_mm", 0) / 1000)
-        n, g = counts(z["cloth"], z["hand"], z["tris"], solids[rob]), z["hand"][:, 4]
+        rob, apart = r["robot"], r.get("apart_cm", 0) / 100
+        if (rob, apart) not in solids:
+            solids[rob, apart] = solid(rob, r.get("pad_backing_mm", 0) / 1000, apart)
+        n, g = counts(z["cloth"], z["hand"], z["tris"], solids[rob, apart], apart), z["hand"][:, 4]
         shut = np.flatnonzero(g < g.min() + 1e-4)  # from the pinch until it lets go
         hang = shut[len(shut) // 4: 3 * len(shut) // 4]
-        rows.append(dict(robot=rob, over_cm=r["over_cm"], closed_mm=r["closed_mm"], tilt=r["tilt"], speed=r["speed"], held=r["held"],
+        rows.append(dict(robot=rob, apart_cm=round(100 * apart, 1), over_cm=r["over_cm"], closed_mm=r["closed_mm"], tilt=r["tilt"], speed=r["speed"], held=r["held"],
                          pinched=show(n[shut[0]]), hanging=show(np.median(n[hang], 0)), before_opening=show(n[shut[-1]]), end=show(n[-1]),
                          came_along_cm=r.get("came_along_cm"), tip_gap_cm=r.get("low_cm"), opened_cm=r.get("opened_cm")))
         print("  ".join(f"{k}={v}" for k, v in rows[-1].items()), flush=True)

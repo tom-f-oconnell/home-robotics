@@ -512,12 +512,13 @@ def pick(ctrl, env, it, t, tr):
         handle = d.xmat[b].reshape(3, 3)[:, 0]
         turned["mug"] = [a for a in (0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.57, -1.57)
                          if (g.rot_about(Z, a) @ grasp[1][:, 2]) @ handle > -0.5]
-    for turns in ((0.0,), turned[t]) if t in turned else ((0.0,),):
+    ways_round = ((0.0,), turned[t]) if t in turned else ((0.0,),)
+    for seed, turns in [(k, a) for k in range(2) for a in ways_round]:  # second time: a longer search
         if pl is None:  # a round dish can be held from other sides, if the front is out of reach
             ways = tilted if t == "bowl" and d.xmat[b][8] < 0 else [(pre, grasp)]
             grips = [[(c + g.rot_about(Z, a) @ (p - c), g.rot_about(Z, a) @ R) for p, R in way] for way in ways for a in turns]
             pl = plan(ctrl, [[(p[0] + 0.12 * Z, p[1]), p, q, (q[0] + 0.15 * Z, q[1])] for p, q in grips], 2,
-                      [it.name], stats, tries=1200)
+                      [it.name], stats, tries=1200 * (1 + 2 * seed), seed=seed)
     if pl is None:
         tr.notes.append(f"no base pose reaches the grasp {stats}")
         return False
