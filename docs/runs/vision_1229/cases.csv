@@ -1,0 +1,433 @@
+positions,robot,item,nth,loaded,stage,note
+exact,tall_stock_gripper,fork,0,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,table_knife,0,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,spoon,0,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,teaspoon,0,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,chef_knife,0,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,dinner_plate,0,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,side_plate,0,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,mug,0,True,done,
+exact,tall_stock_gripper,glass,0,True,done,
+exact,tall_stock_gripper,fork,1,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,table_knife,1,True,done,item axis 0 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,spoon,1,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,teaspoon,1,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,chef_knife,1,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,dinner_plate,1,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,side_plate,1,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,mug,1,True,done,
+exact,tall_stock_gripper,glass,1,True,done,
+exact,tall_stock_gripper,fork,2,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,table_knife,2,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,spoon,2,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,teaspoon,2,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,chef_knife,2,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,dinner_plate,2,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,side_plate,2,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,mug,2,True,done,
+exact,tall_stock_gripper,glass,2,True,done,
+exact,tall_stock_gripper,fork,3,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,table_knife,3,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,spoon,3,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,teaspoon,3,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,chef_knife,3,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,dinner_plate,3,True,done,item axis 2 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,side_plate,3,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,mug,3,True,done,
+exact,tall_stock_gripper,glass,3,True,done,
+exact,tall_stock_gripper,fork,4,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,table_knife,4,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,spoon,4,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,teaspoon,4,False,plan place,"rejections: {'collide_pose0': 2, 'hits': {""('link_r2', 'world')"": 36, ""('link_r2', 'dishwasher')"": 18, ""('link_r6', 'lower_rack')"": 4644, ""('link_r7r', 'lower_r"
+exact,tall_stock_gripper,chef_knife,4,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,dinner_plate,4,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,side_plate,4,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,mug,4,True,done,
+exact,tall_stock_gripper,glass,4,True,done,
+exact,tall_stock_gripper,fork,5,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,table_knife,5,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,spoon,5,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,teaspoon,5,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,chef_knife,5,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,dinner_plate,5,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,side_plate,5,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,mug,5,True,done,
+exact,tall_stock_gripper,glass,5,True,done,
+exact,tall_stock_gripper,fork,6,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,table_knife,6,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,spoon,6,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,teaspoon,6,False,plan place,"rejections: {'collide_pose1': 1098, 'hits': {""('link_r6', 'lower_rack')"": 5323, ""('link_r7r', 'lower_rack')"": 4616, ""('link_r7l', 'lower_rack')"": 3020, ""('link_"
+exact,tall_stock_gripper,chef_knife,6,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,dinner_plate,6,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,side_plate,6,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,mug,6,True,done,
+exact,tall_stock_gripper,glass,6,True,done,
+exact,tall_stock_gripper,fork,7,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,table_knife,7,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,spoon,7,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,teaspoon,7,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,chef_knife,7,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,dinner_plate,7,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,side_plate,7,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,mug,7,True,done,
+exact,tall_stock_gripper,glass,7,True,done,
+exact,tall_stock_gripper,fork,8,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,table_knife,8,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,spoon,8,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,teaspoon,8,False,plan place,"rejections: {'collide_pose1': 1101, 'hits': {""('link_r6', 'lower_rack')"": 5153, ""('link_r7r', 'lower_rack')"": 4707, ""('link_r7l', 'lower_rack')"": 2992, ""('link_"
+exact,tall_stock_gripper,chef_knife,8,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,dinner_plate,8,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,side_plate,8,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,mug,8,True,done,
+exact,tall_stock_gripper,glass,8,True,done,
+exact,tall_stock_gripper,fork,9,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,table_knife,9,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,spoon,9,True,done,no planned way there (end pose hits: spoon_2/link_r3 18 mm)
+exact,tall_stock_gripper,teaspoon,9,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,chef_knife,9,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,dinner_plate,9,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,side_plate,9,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,mug,9,True,done,
+exact,tall_stock_gripper,glass,9,True,done,
+exact,tall_stock_gripper,fork,10,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,table_knife,10,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,spoon,10,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,teaspoon,10,False,plan place,"rejections: {'collide_pose0': 2, 'hits': {""('link_r2', 'world')"": 40, ""('link_r2', 'dishwasher')"": 28, ""('link_r6', 'lower_rack')"": 5402, ""('link_r7r', 'lower_r"
+exact,tall_stock_gripper,chef_knife,10,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,dinner_plate,10,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,side_plate,10,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,mug,10,True,done,
+exact,tall_stock_gripper,glass,10,True,done,
+exact,tall_stock_gripper,fork,11,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,table_knife,11,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,spoon,11,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,teaspoon,11,False,plan place,"rejections: {'collide_pose0': 2, 'hits': {""('link_r2', 'world')"": 40, ""('link_r2', 'dishwasher')"": 24, ""('link_r6', 'lower_rack')"": 5425, ""('link_r7r', 'lower_r"
+exact,tall_stock_gripper,chef_knife,11,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,dinner_plate,11,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,side_plate,11,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,tall_stock_gripper,mug,11,True,done,
+exact,tall_stock_gripper,glass,11,True,done,
+exact,pitch,fork,0,True,done,"let go [0.1, -0.1, -0.3] cm from its place"
+exact,pitch,table_knife,0,True,done,"let go [0.5, -0.1, 2.0] cm from its place"
+exact,pitch,spoon,0,True,done,"let go [0.0, -0.1, -0.3] cm from its place"
+exact,pitch,teaspoon,0,True,done,"let go [-0.0, -0.1, -0.4] cm from its place"
+exact,pitch,chef_knife,0,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,pitch,dinner_plate,0,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,pitch,side_plate,0,True,done,item axis 0 deg from vertical in the hand after lifting
+exact,pitch,mug,0,True,done,couldn't reorient before driving
+exact,pitch,glass,0,True,done,couldn't reorient before driving
+exact,pitch,fork,1,True,done,"let go [-0.0, -0.1, -0.4] cm from its place"
+exact,pitch,table_knife,1,True,done,"let go [0.5, -0.1, 2.0] cm from its place"
+exact,pitch,spoon,1,False,done,placed but check failed: in_rack=True settled=True oriented=False
+exact,pitch,teaspoon,1,True,done,"let go [0.0, -0.1, -0.3] cm from its place"
+exact,pitch,chef_knife,1,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,pitch,dinner_plate,1,True,done,item axis 6 deg from vertical in the hand after lifting
+exact,pitch,side_plate,1,True,done,item axis 0 deg from vertical in the hand after lifting
+exact,pitch,mug,1,True,done,couldn't reorient before driving
+exact,pitch,glass,1,True,done,couldn't reorient before driving
+exact,pitch,fork,2,True,done,"let go [0.1, -0.2, -0.3] cm from its place"
+exact,pitch,table_knife,2,True,done,"let go [-0.0, -0.1, -0.4] cm from its place"
+exact,pitch,spoon,2,True,done,"let go [0.0, -0.1, -0.3] cm from its place"
+exact,pitch,teaspoon,2,True,done,"let go [-0.0, -0.1, -0.4] cm from its place"
+exact,pitch,chef_knife,2,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,pitch,dinner_plate,2,True,done,item axis 5 deg from vertical in the hand after lifting
+exact,pitch,side_plate,2,True,done,item axis 0 deg from vertical in the hand after lifting
+exact,pitch,mug,2,True,done,couldn't reorient before driving
+exact,pitch,glass,2,True,done,couldn't reorient before driving
+exact,pitch,fork,3,True,done,"let go [0.1, -0.1, -0.3] cm from its place"
+exact,pitch,table_knife,3,True,done,"let go [0.5, -0.1, 2.0] cm from its place"
+exact,pitch,spoon,3,True,done,"let go [2.5, 2.4, -2.7] cm from its place"
+exact,pitch,teaspoon,3,True,done,"let go [-0.0, -0.1, -0.4] cm from its place"
+exact,pitch,chef_knife,3,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,pitch,dinner_plate,3,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,pitch,side_plate,3,True,done,item axis 0 deg from vertical in the hand after lifting
+exact,pitch,mug,3,True,done,couldn't reorient before driving
+exact,pitch,glass,3,True,done,couldn't reorient before driving
+exact,pitch,fork,4,True,done,"let go [0.1, -0.1, 0.2] cm from its place"
+exact,pitch,table_knife,4,True,done,"let go [0.0, -0.1, -0.4] cm from its place"
+exact,pitch,spoon,4,True,done,"let go [-0.4, 0.6, -0.3] cm from its place"
+exact,pitch,teaspoon,4,False,plan place,"rejections: {'ik_fail_pose0': 318, 'best_err': 0.08071054729538155, 'keep_out': 610, 'base_collide': 2, 'hits': {""('base_link', 'dishwasher')"": 34, ""('link_r6',"
+exact,pitch,chef_knife,4,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,pitch,dinner_plate,4,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,pitch,side_plate,4,True,done,item axis 0 deg from vertical in the hand after lifting
+exact,pitch,mug,4,True,done,couldn't reorient before driving
+exact,pitch,glass,4,True,done,couldn't reorient before driving
+exact,pitch,fork,5,True,done,"let go [0.1, -0.1, -0.3] cm from its place"
+exact,pitch,table_knife,5,True,done,"let go [0.5, -0.1, 2.0] cm from its place"
+exact,pitch,spoon,5,True,done,"let go [0.0, -0.1, -0.3] cm from its place"
+exact,pitch,teaspoon,5,True,done,"let go [-0.0, -0.1, -0.4] cm from its place"
+exact,pitch,chef_knife,5,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,pitch,dinner_plate,5,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,pitch,side_plate,5,True,done,item axis 0 deg from vertical in the hand after lifting
+exact,pitch,mug,5,True,done,couldn't reorient before driving
+exact,pitch,glass,5,True,done,couldn't reorient before driving
+exact,pitch,fork,6,True,done,"let go [0.1, -0.2, -0.3] cm from its place"
+exact,pitch,table_knife,6,True,done,"let go [0.2, -0.4, -0.4] cm from its place"
+exact,pitch,spoon,6,True,done,"let go [0.0, -0.1, -0.3] cm from its place"
+exact,pitch,teaspoon,6,False,plan place,"rejections: {'ik_fail_pose0': 376, 'best_err': 0.09648013959959881, 'keep_out': 554, 'no reach': 696, 'collide_pose1': 803, 'hits': {""('link_r5', 'lower_rack')"""
+exact,pitch,chef_knife,6,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,pitch,dinner_plate,6,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,pitch,side_plate,6,True,done,item axis 0 deg from vertical in the hand after lifting
+exact,pitch,mug,6,True,done,couldn't reorient before driving
+exact,pitch,glass,6,True,done,couldn't reorient before driving
+exact,pitch,fork,7,True,done,"let go [0.1, -0.2, -0.3] cm from its place"
+exact,pitch,table_knife,7,True,done,"let go [0.2, -0.4, -0.4] cm from its place"
+exact,pitch,spoon,7,False,done,placed but check failed: in_rack=False settled=True oriented=True
+exact,pitch,teaspoon,7,True,done,"let go [-0.0, -0.1, -0.4] cm from its place"
+exact,pitch,chef_knife,7,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,pitch,dinner_plate,7,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,pitch,side_plate,7,True,done,item axis 0 deg from vertical in the hand after lifting
+exact,pitch,mug,7,True,done,couldn't reorient before driving
+exact,pitch,glass,7,True,done,couldn't reorient before driving
+exact,pitch,fork,8,True,done,"let go [0.1, -0.1, 0.3] cm from its place"
+exact,pitch,table_knife,8,True,done,"let go [0.0, 0.3, -0.3] cm from its place"
+exact,pitch,spoon,8,True,done,"let go [-0.9, 1.1, 0.9] cm from its place"
+exact,pitch,teaspoon,8,False,plan place,"rejections: {'ik_fail_pose0': 376, 'best_err': 0.07566537317531885, 'keep_out': 554, 'no reach': 696, 'collide_pose1': 803, 'hits': {""('link_r5', 'lower_rack')"""
+exact,pitch,chef_knife,8,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,pitch,dinner_plate,8,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,pitch,side_plate,8,True,done,item axis 0 deg from vertical in the hand after lifting
+exact,pitch,mug,8,True,done,couldn't reorient before driving
+exact,pitch,glass,8,False,done,placed but check failed: in_rack=False settled=True oriented=False
+exact,pitch,fork,9,True,done,"let go [0.1, -0.2, -0.2] cm from its place"
+exact,pitch,table_knife,9,True,done,"let go [0.0, -0.1, -0.4] cm from its place"
+exact,pitch,spoon,9,False,done,placed but check failed: in_rack=True settled=True oriented=False
+exact,pitch,teaspoon,9,True,done,"let go [-0.0, -0.1, -0.4] cm from its place"
+exact,pitch,chef_knife,9,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,pitch,dinner_plate,9,True,done,item axis 5 deg from vertical in the hand after lifting
+exact,pitch,side_plate,9,True,done,item axis 0 deg from vertical in the hand after lifting
+exact,pitch,mug,9,False,regrasp,lost or never held the cup when re-picking it
+exact,pitch,glass,9,True,done,
+exact,pitch,fork,10,True,done,"let go [0.0, -0.1, -0.3] cm from its place"
+exact,pitch,table_knife,10,True,done,"let go [0.1, -0.3, -0.3] cm from its place"
+exact,pitch,spoon,10,False,done,placed but check failed: in_rack=False settled=True oriented=True
+exact,pitch,teaspoon,10,False,plan place,"rejections: {'ik_fail_pose0': 288, 'best_err': 0.0819535241011348, 'keep_out': 642, 'no reach': 788, 'collide_pose1': 711, 'hits': {""('link_r6', 'lower_rack')"":"
+exact,pitch,chef_knife,10,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,pitch,dinner_plate,10,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,pitch,side_plate,10,True,done,item axis 0 deg from vertical in the hand after lifting
+exact,pitch,mug,10,True,done,couldn't reorient before driving
+exact,pitch,glass,10,True,done,couldn't reorient before driving
+exact,pitch,fork,11,True,done,"let go [0.1, -0.2, -0.3] cm from its place"
+exact,pitch,table_knife,11,True,done,"let go [0.2, -0.3, -0.3] cm from its place"
+exact,pitch,spoon,11,True,done,"let go [7.9, 2.2, -1.4] cm from its place"
+exact,pitch,teaspoon,11,False,plan place,"rejections: {'ik_fail_pose0': 288, 'best_err': 0.13352434616349898, 'keep_out': 642, 'no reach': 790, 'collide_pose1': 709, 'hits': {""('link_r6', 'lower_rack')"""
+exact,pitch,chef_knife,11,True,done,item axis 1 deg from vertical in the hand after lifting
+exact,pitch,dinner_plate,11,True,done,item axis 3 deg from vertical in the hand after lifting
+exact,pitch,side_plate,11,True,done,item axis 0 deg from vertical in the hand after lifting
+exact,pitch,mug,11,True,done,couldn't reorient before driving
+exact,pitch,glass,11,True,done,couldn't reorient before driving
+camera,tall_stock_gripper,fork,0,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,table_knife,0,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,spoon,0,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,teaspoon,0,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,chef_knife,0,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,dinner_plate,0,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,side_plate,0,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,mug,0,True,done,
+camera,tall_stock_gripper,glass,0,True,done,
+camera,tall_stock_gripper,fork,1,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,table_knife,1,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,spoon,1,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,teaspoon,1,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,chef_knife,1,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,dinner_plate,1,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,side_plate,1,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,mug,1,True,done,
+camera,tall_stock_gripper,glass,1,True,done,
+camera,tall_stock_gripper,fork,2,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,table_knife,2,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,spoon,2,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,teaspoon,2,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,chef_knife,2,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,dinner_plate,2,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,side_plate,2,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,mug,2,False,done,placed but check failed: in_rack=True settled=True oriented=False
+camera,tall_stock_gripper,glass,2,True,done,
+camera,tall_stock_gripper,fork,3,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,table_knife,3,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,spoon,3,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,teaspoon,3,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,chef_knife,3,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,dinner_plate,3,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,side_plate,3,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,mug,3,False,done,placed but check failed: in_rack=False settled=True oriented=False
+camera,tall_stock_gripper,glass,3,True,done,
+camera,tall_stock_gripper,fork,4,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,table_knife,4,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,spoon,4,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,teaspoon,4,False,plan place,"rejections: {'collide_pose0': 2, 'hits': {""('link_r2', 'world')"": 34, ""('link_r2', 'dishwasher')"": 20, ""('link_r2', 'upper_rack')"": 6, ""('base_link', 'dishwashe"
+camera,tall_stock_gripper,chef_knife,4,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,dinner_plate,4,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,side_plate,4,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,mug,4,True,done,
+camera,tall_stock_gripper,glass,4,True,done,
+camera,tall_stock_gripper,fork,5,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,table_knife,5,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,spoon,5,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,teaspoon,5,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,chef_knife,5,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,dinner_plate,5,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,side_plate,5,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,mug,5,True,done,
+camera,tall_stock_gripper,glass,5,True,done,
+camera,tall_stock_gripper,fork,6,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,table_knife,6,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,spoon,6,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,teaspoon,6,False,plan place,"rejections: {'collide_pose1': 1103, 'hits': {""('link_r6', 'lower_rack')"": 5115, ""('link_r7r', 'lower_rack')"": 2572, ""('link_r7l', 'lower_rack')"": 2852, ""('link_"
+camera,tall_stock_gripper,chef_knife,6,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,dinner_plate,6,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,side_plate,6,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,mug,6,True,done,
+camera,tall_stock_gripper,glass,6,True,done,
+camera,tall_stock_gripper,fork,7,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,table_knife,7,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,spoon,7,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,teaspoon,7,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,chef_knife,7,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,dinner_plate,7,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,side_plate,7,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,mug,7,True,done,
+camera,tall_stock_gripper,glass,7,True,done,
+camera,tall_stock_gripper,fork,8,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,table_knife,8,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,spoon,8,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,teaspoon,8,False,plan place,"rejections: {'collide_pose1': 1099, 'hits': {""('link_r6', 'lower_rack')"": 5086, ""('link_r7r', 'lower_rack')"": 5183, ""('link_r7l', 'lower_rack')"": 3303, ""('link_"
+camera,tall_stock_gripper,chef_knife,8,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,dinner_plate,8,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,side_plate,8,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,mug,8,True,done,
+camera,tall_stock_gripper,glass,8,True,done,
+camera,tall_stock_gripper,fork,9,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,table_knife,9,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,spoon,9,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,teaspoon,9,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,chef_knife,9,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,dinner_plate,9,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,side_plate,9,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,mug,9,True,done,
+camera,tall_stock_gripper,glass,9,True,done,dropped while driving
+camera,tall_stock_gripper,fork,10,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,table_knife,10,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,spoon,10,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,teaspoon,10,False,plan place,"rejections: {'collide_pose0': 2, 'hits': {""('link_r2', 'world')"": 40, ""('link_r2', 'dishwasher')"": 22, ""('link_r5', 'lower_rack')"": 468, ""('link_r6', 'lower_rac"
+camera,tall_stock_gripper,chef_knife,10,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,dinner_plate,10,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,side_plate,10,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,mug,10,True,done,
+camera,tall_stock_gripper,glass,10,True,done,
+camera,tall_stock_gripper,fork,11,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,table_knife,11,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,spoon,11,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,teaspoon,11,False,plan place,"rejections: {'collide_pose0': 2, 'hits': {""('link_r2', 'world')"": 40, ""('link_r2', 'dishwasher')"": 24, ""('link_r5', 'lower_rack')"": 471, ""('link_r6', 'lower_rac"
+camera,tall_stock_gripper,chef_knife,11,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,dinner_plate,11,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,side_plate,11,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,tall_stock_gripper,mug,11,True,done,
+camera,tall_stock_gripper,glass,11,False,regrasp,lost or never held the cup when re-picking it
+camera,pitch,fork,0,True,done,"let go [0.1, -0.3, -0.3] cm from its place"
+camera,pitch,table_knife,0,True,done,"let go [0.5, -0.1, 2.0] cm from its place"
+camera,pitch,spoon,0,True,done,"let go [0.1, -0.3, -0.4] cm from its place"
+camera,pitch,teaspoon,0,True,done,"let go [-0.0, -0.0, -0.3] cm from its place"
+camera,pitch,chef_knife,0,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,dinner_plate,0,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,side_plate,0,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,mug,0,True,done,
+camera,pitch,glass,0,True,done,couldn't reorient before driving
+camera,pitch,fork,1,True,done,"let go [-0.0, -0.0, -0.3] cm from its place"
+camera,pitch,table_knife,1,True,done,"let go [0.4, 0.0, 2.1] cm from its place"
+camera,pitch,spoon,1,True,done,"let go [-0.1, 0.1, -0.4] cm from its place"
+camera,pitch,teaspoon,1,True,done,"let go [-0.1, -0.0, -0.4] cm from its place"
+camera,pitch,chef_knife,1,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,pitch,dinner_plate,1,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,side_plate,1,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,mug,1,True,done,couldn't reorient before driving
+camera,pitch,glass,1,True,done,couldn't reorient before driving
+camera,pitch,fork,2,True,done,"let go [0.1, -0.2, -0.3] cm from its place"
+camera,pitch,table_knife,2,True,done,"let go [-0.1, 0.0, -0.4] cm from its place"
+camera,pitch,spoon,2,True,done,"let go [0.0, -0.1, -0.3] cm from its place"
+camera,pitch,teaspoon,2,True,done,"let go [-0.0, -0.1, -0.3] cm from its place"
+camera,pitch,chef_knife,2,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,dinner_plate,2,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,side_plate,2,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,mug,2,True,done,couldn't reorient before driving
+camera,pitch,glass,2,False,done,placed but check failed: in_rack=True settled=True oriented=False
+camera,pitch,fork,3,True,done,"let go [-0.0, -0.0, -0.3] cm from its place"
+camera,pitch,table_knife,3,True,done,"let go [0.5, -0.0, 2.1] cm from its place"
+camera,pitch,spoon,3,False,done,placed but check failed: in_rack=True settled=False oriented=False
+camera,pitch,teaspoon,3,True,done,"let go [0.0, -0.0, -0.0] cm from its place"
+camera,pitch,chef_knife,3,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,dinner_plate,3,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,side_plate,3,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,mug,3,True,done,
+camera,pitch,glass,3,True,done,
+camera,pitch,fork,4,True,done,"let go [0.1, -0.1, -0.1] cm from its place"
+camera,pitch,table_knife,4,True,done,"let go [-0.1, 0.0, -0.4] cm from its place"
+camera,pitch,spoon,4,False,done,placed but check failed: in_rack=False settled=True oriented=False
+camera,pitch,teaspoon,4,False,plan place,"rejections: {'ik_fail_pose0': 312, 'best_err': 0.12373959259602162, 'keep_out': 616, 'base_collide': 2, 'hits': {""('base_link', 'dishwasher')"": 24, ""('link_r6',"
+camera,pitch,chef_knife,4,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,dinner_plate,4,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,side_plate,4,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,pitch,mug,4,True,done,
+camera,pitch,glass,4,True,done,
+camera,pitch,fork,5,True,done,"let go [0.0, -0.1, -0.0] cm from its place"
+camera,pitch,table_knife,5,True,done,"let go [0.4, -0.1, 2.0] cm from its place"
+camera,pitch,spoon,5,True,done,"let go [0.0, -0.0, -0.3] cm from its place"
+camera,pitch,teaspoon,5,True,done,"let go [-0.0, -0.2, -0.3] cm from its place"
+camera,pitch,chef_knife,5,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,pitch,dinner_plate,5,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,side_plate,5,False,plan pick,no base pose reaches the grasp
+camera,pitch,mug,5,False,done,placed but check failed: in_rack=True settled=True oriented=False
+camera,pitch,glass,5,True,done,couldn't reorient before driving
+camera,pitch,fork,6,True,done,"let go [0.0, -0.1, -0.3] cm from its place"
+camera,pitch,table_knife,6,True,done,"let go [0.2, -0.4, -0.4] cm from its place"
+camera,pitch,spoon,6,False,grasp,lost or never held the item when lifting
+camera,pitch,teaspoon,6,False,plan place,"rejections: {'ik_fail_pose0': 376, 'best_err': 0.0825452348715473, 'keep_out': 554, 'no reach': 696, 'collide_pose1': 804, 'hits': {""('link_r5', 'lower_rack')"":"
+camera,pitch,chef_knife,6,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,dinner_plate,6,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,side_plate,6,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,mug,6,True,done,couldn't reorient before driving
+camera,pitch,glass,6,True,done,
+camera,pitch,fork,7,True,done,"let go [0.0, -0.1, -0.2] cm from its place"
+camera,pitch,table_knife,7,True,done,"let go [0.2, -0.5, -0.4] cm from its place"
+camera,pitch,spoon,7,True,done,"let go [-1.4, 0.9, 0.6] cm from its place"
+camera,pitch,teaspoon,7,True,done,"let go [-0.0, -0.0, -0.3] cm from its place"
+camera,pitch,chef_knife,7,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,pitch,dinner_plate,7,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,side_plate,7,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,mug,7,True,done,
+camera,pitch,glass,7,True,done,
+camera,pitch,fork,8,True,done,"let go [-0.1, 0.1, -0.3] cm from its place"
+camera,pitch,table_knife,8,True,done,"let go [0.0, 0.5, -0.3] cm from its place"
+camera,pitch,spoon,8,True,done,"let go [-0.3, 0.5, -0.4] cm from its place"
+camera,pitch,teaspoon,8,False,plan place,"rejections: {'ik_fail_pose0': 376, 'best_err': 0.08103321510698062, 'keep_out': 554, 'no reach': 696, 'collide_pose1': 803, 'hits': {""('link_r5', 'lower_rack')"""
+camera,pitch,chef_knife,8,True,done,item axis 1 deg from vertical in the hand after lifting
+camera,pitch,dinner_plate,8,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,side_plate,8,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,mug,8,True,done,
+camera,pitch,glass,8,True,done,
+camera,pitch,fork,9,True,done,"let go [0.0, -0.2, -0.2] cm from its place"
+camera,pitch,table_knife,9,True,done,"let go [-0.9, -0.1, -0.2] cm from its place"
+camera,pitch,spoon,9,True,done,"let go [-2.3, 1.8, 5.7] cm from its place"
+camera,pitch,teaspoon,9,True,done,"let go [-0.1, 0.0, -0.3] cm from its place"
+camera,pitch,chef_knife,9,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,dinner_plate,9,False,plan pick,no base pose reaches the grasp
+camera,pitch,side_plate,9,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,mug,9,True,done,
+camera,pitch,glass,9,True,done,
+camera,pitch,fork,10,True,done,"let go [0.0, -0.1, -0.2] cm from its place"
+camera,pitch,table_knife,10,True,done,"let go [0.1, -0.3, -0.3] cm from its place"
+camera,pitch,spoon,10,False,done,placed but check failed: in_rack=False settled=True oriented=False
+camera,pitch,teaspoon,10,False,plan place,"rejections: {'ik_fail_pose0': 286, 'best_err': 0.11684837127003263, 'keep_out': 643, 'base_collide': 1, 'hits': {""('base_link', 'dishwasher')"": 36, ""('link_r6',"
+camera,pitch,chef_knife,10,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,dinner_plate,10,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,side_plate,10,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,mug,10,False,tip over,didn't fall onto its side when pushed from inside (axis z 1.00)
+camera,pitch,glass,10,False,done,placed but check failed: in_rack=True settled=False oriented=False
+camera,pitch,fork,11,False,done,placed but check failed: in_rack=False settled=True oriented=True
+camera,pitch,table_knife,11,True,done,"let go [0.2, -0.4, -0.3] cm from its place"
+camera,pitch,spoon,11,True,done,"let go [-0.3, 0.5, -0.4] cm from its place"
+camera,pitch,teaspoon,11,False,plan place,"rejections: {'ik_fail_pose0': 286, 'best_err': 0.1278174849862293, 'keep_out': 643, 'base_collide': 1, 'hits': {""('base_link', 'dishwasher')"": 32, ""('link_r6', "
+camera,pitch,chef_knife,11,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,dinner_plate,11,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,side_plate,11,True,done,item axis 0 deg from vertical in the hand after lifting
+camera,pitch,mug,11,True,done,couldn't reorient before driving
+camera,pitch,glass,11,False,done,placed but check failed: in_rack=True settled=False oriented=False
