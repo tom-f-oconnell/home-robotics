@@ -129,18 +129,38 @@ Things learned on the way:
 `put_away.py` can't tell, because its garments can't unfold. `carry_bench.py` tries it on
 cloth folded in half twice (4 layers, 20 x 22 cm), with a floating hand.
 
-Not answered yet. Three things showed up on the CPU, on meshes of 1 to 2 cm, which put only
-a few cloth vertices between the fingers (the garment folding runs have 100 or more):
+**Not reliably, with one hand.** On the 3090 with a 5 mm mesh (21 cases, 2026-12-29, code a8c2065, fingers
+of `tall` and `pitch`, hand pointing straight down while carrying):
 
-- An overhang of 4 to 5 cm doesn't stick out, it hangs straight down over the table's edge, so
-  a level hand did not get hold of it. `put_away.py` picks up exactly that way, with garments that
-  are stiffer than this cloth. Real folded clothes will be somewhere in between.
-- Pinching the folded edge from above gets hold of all four layers when the fingers reach
-  3 cm in, but the cloth slips out while it is being carried (meshes of 1 and 2 cm).
-- With the fingers 1 to 2 cm in, it was not picked up (one setting each).
+| | cases |
+| --- | --- |
+| slipped out when lifted | 7 |
+| lifted, then all four layers lost | 11 |
+| kept two of the four layers | 2 |
+| kept all four and laid them down | **1** |
 
-A fair test needs a finer mesh and so a GPU:
+- The one that held: `tall`, a level hand on the folded edge, which sticks out 3 cm over the table's
+  edge, fingers closed to 12 mm. The laid-down cloth was 3.1 cm from its folded shape on average (worst 5%: 7.4 cm).
+  With 4 cm sticking out it was lost, and `pitch` lost it both ways. So it may be luck.
+  `tall` has the wide flat finger pads; both current designs (`tall_onepost`, `pitch_onepost`) have the
+  stock gripper, like `pitch`, which never kept all four.
+- Pinching from above with the fingers leaning in by 30 degrees never kept a layer (13 cases).
+- Pointing straight down at the loose edges kept only two layers, on both robots.
+
+So the put-away scores above only hold if the garment stays folded, and one pinched edge doesn't
+ensure that. Next: check whether the grip that worked is repeatable; otherwise support the fold from
+below or carry it with both hands.
+
+The cloth doesn't push back on the hand here, so grip force isn't tested.
+
+To run it (needs a GPU):
 
 ```bash
 sim/clothes_storage/run_carry_batch.sh cuda:0     # writes carry_runs/carry_<date>.tar.gz
+```
+
+Follow-up, 24 cases round the grip that worked, wide pads against the stock gripper:
+
+```bash
+sim/clothes_storage/run_carry_front.sh cuda:0     # writes carry_runs/front_<date>/carry.csv and log.txt
 ```

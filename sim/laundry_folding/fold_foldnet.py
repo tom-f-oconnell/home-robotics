@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fold_garment as fg  # noqa: E402
 import foldnet  # noqa: E402
 import garments as G  # noqa: E402
-from paper_fold import fold_top_foldnet  # noqa: E402
+import paper_fold  # noqa: E402
 
 
 def main():
@@ -33,14 +33,16 @@ def main():
     ap.add_argument("--device", default=None)
     ap.add_argument("--stop-after", type=int, default=None)
     ap.add_argument("--drop-clear", type=float, default=fg.DROP_CLEAR)
+    ap.add_argument("--sleeve-inset", type=float, default=paper_fold.SLEEVE_INSET, help="m, for --tops foldnet")
     ap.add_argument("--out", type=Path, default=Path("fold_runs/foldnet"))
     a = ap.parse_args()
     fg.au.use_robot(a.robot)
+    paper_fold.SLEEVE_INSET = a.sleeve_inset
     g = G.load(a.kind, rel=a.lehome) if a.lehome else foldnet.load(a.category, a.index, fine=a.fine)
     G.load = lambda *args, **kw: g
     if a.tops == "foldnet" and g.kind.startswith("top"):
         fg.CENTRE[g.kind], fg.BASE_YAW[g.kind] = fg.CENTRE["top_long"], fg.BASE_YAW["top_long"]
-        fg.Episode.fold = fold_top_foldnet
+        fg.Episode.fold = paper_fold.fold_top_foldnet
     row = fg.run(g.kind, a.seed, a.device, None, 10, a.out / f"{g.name}_{a.robot}_{a.tops}", stop_after=a.stop_after,
                  drop_clear=a.drop_clear)
     print({k: row[k] for k in ("asset", "success", "rule_pass", "details", "error")})
