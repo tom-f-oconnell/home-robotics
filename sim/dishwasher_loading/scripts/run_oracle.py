@@ -13,7 +13,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from dishwasher_loading.env import DishLoadingEnv  # noqa: E402
+from dishwasher_loading.env import DishLoadingEnv, scene  # noqa: E402
 from dishwasher_loading.oracle import LoadingOracle  # noqa: E402
 
 
@@ -23,7 +23,10 @@ def main():
     ap.add_argument("--fill", type=float, default=1.0)
     ap.add_argument("--out", default="outputs/loading_oracle")
     ap.add_argument("--gif", action="store_true")
+    ap.add_argument("--dishwasher", choices=("simple", "real"), default="simple",
+                    help="simple boxes (default), or real: a traced RoboCasa model with solid wires and tines")
     args = ap.parse_args()
+    scene.use_dishwasher(args.dishwasher)
     os.makedirs(args.out, exist_ok=True)
     env = DishLoadingEnv(fill=args.fill)
     for seed in args.seeds:

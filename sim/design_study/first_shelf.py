@@ -26,7 +26,8 @@ import shelf_trials as st
 al, g, scene = st.al, st.g, st.scene
 S, Y, Z = st.SIDE, st.Y, st.Z
 ROBOTS = {"stock": ("stock", 0.0), "tall": ("stock", 0.35),
-          "tall_riser": ("tall_riser", 0.35), "pitch": ("pitch", 0.0), "pitch_riser": ("pitch_riser", 0.0),
+          "tall_riser": ("tall_riser", 0.35), "tall_onepost": ("tall_onepost", 0.35),
+          "pitch_onepost": ("pitch_onepost", 0.0), "pitch": ("pitch", 0.0), "pitch_riser": ("pitch_riser", 0.0),
           "pitch_noyaw": ("pitch_noyaw", 0.0)}
 STRAIGHT = np.radians(20)  # the base can only drive a hand straight in when it faces the cupboard
 RIM_IN = 0.01  # how far behind the shelf's front edge a pushed plate's front rim should end
@@ -189,6 +190,26 @@ def go(ctrl, q, seconds):
         ctrl.move_joints(S, qk, max(seconds / len(path), 0.05), transit=False)
 
 
+def raise_to(ctrl, q, seconds):
+    """Joint move, then wait for the lift: it climbs only about 0.2 m/s, and driving in early
+    puts the dish under the shelf instead of on it."""
+    lift = ctrl.qadr[S][0]
+
+    def wait():
+        for _ in range(40):
+            if abs(ctrl.d.qpos[lift] - q[0]) < 0.006:
+                return
+            ctrl.run(0.25)
+
+    if q[0] > ctrl.d.qpos[lift] + 0.05:  # lift first, arm still: a folding arm can catch under the head's mount
+        q1 = ctrl.d.qpos[ctrl.qadr[S]].copy()
+        q1[0] = q[0]
+        ctrl.move_joints(S, q1, max(1.0, (q[0] - ctrl.d.qpos[lift]) / 0.2), transit=False)
+        wait()
+    ctrl.move_joints(S, q, seconds, transit=False)
+    wait()
+
+
 def pick(ctrl, env, it, t, tr):
     """shelf_trials.pick's grasp, with the base solved together with the arm."""
     m, d = env.model, env.data
@@ -214,13 +235,13 @@ def pick(ctrl, env, it, t, tr):
     base, qs, _ = pl
     tr.stage = "grasp"
     g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=-1.1, keep_out=al.chassis_blocked)
-    ctrl.move_joints(S, qs[0], 3.0, transit=False)  # unfold away from the counter, then drive in over the item
+    raise_to(ctrl, qs[0], 3.0)  # unfold away from the counter, then drive in over the item
     g.set_gripper(ctrl, S, opening)
     g.drive_base(ctrl, *base, clear_y=None)
     go(ctrl, qs[1], 1.0)
-    g.move_tcp_pose(ctrl, S, *grasp, seconds=1.2)
+    go(ctrl, qs[2], 1.2)  # the planned arm poses; solving again here could flip the hand over next to the dish
     g.close_gripper(ctrl, S)
-    g.move_tcp_pose(ctrl, S, grasp[0] + 0.15 * Z, grasp[1], seconds=1.2)
+    go(ctrl, qs[3], 1.2)
     ctrl.run(0.3)
     b = m.body(it.name).id
     tilt = np.degrees(np.arccos(np.clip(abs(d.xmat[b][8]), 0, 1)))
@@ -281,7 +302,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
             options.append(poses)
             where.append(100 * (xy[1] - edge))
             cost.append(0.0 if push else 0.15 * (spots[0][1] - xy[1]) * 100)  # cups: deeper is better
-    pl = plan(ctrl, options, 2, [it.name], stats, held=True, cost=cost, far=far)
+    pl = plan(ctrl, options, 2, [it.name], stats, held=True, cost=cost, far=far, tries=2500)
     if pl is None:
         top = sorted(stats.items(), key=lambda kv: -kv[1])[:5]
         tr.notes.append(f"no base pose: {dict(top)}; TCP {tcp_off.round(3).tolist()} from item centre")
@@ -293,7 +314,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
     g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.1, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
     g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
     # raise in front of the cupboard, away from the counter; no folding with a dish in hand
-    ctrl.move_joints(S, qs[0], 3.0, transit=False)
+    raise_to(ctrl, qs[0], 3.0)
     g.drive_base(ctrl, *base, clear_y=None)
     go(ctrl, qs[0], 0.5)
     if not g.holding(m, d, S, it.name):
@@ -325,7 +346,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
         tr.stage = "push in"
         g.close_gripper(ctrl, S, seconds=0.6)
         g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
-        ctrl.move_joints(S, qs[0], 2.5, transit=False)
+        raise_to(ctrl, qs[0], 2.5)
         g.drive_base(ctrl, *base, clear_y=None)
         go(ctrl, qs[1], 2.0)
         go(ctrl, qs[0], 1.0)
@@ -334,17 +355,19 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
     r = spec.dims[0] if plate else spec.dims[1]
     tr.success = bool(zone.lo[0] < c[0] < zone.hi[0] and c[1] - r > edge - 0.005 and c[1] < zone.hi[1]
                       and zone.lo[2] - 0.01 < c[2] < zone.hi[2] and Rf[2, 2] > 0.95)
-    tr.notes.append(f"rests with its front {100 * (c[1] - r - edge):+.1f} cm behind the edge, z.up {Rf[2, 2]:.2f}")
+    tr.notes.append(f"rests with its front {100 * (c[1] - r - edge):+.1f} cm behind the edge, z.up {Rf[2, 2]:.2f}"
+                    + ("" if tr.success else f", at {(c - zone.lo).round(3).tolist()} from the bay's corner, bay {(zone.hi - zone.lo).round(3).tolist()}"))
     tr.stage = "done"
     return tr.success
 
 
 def run(seed, t, robot, shelf="shelf_0_0", cab_z0=None, counter_z=None, on_step=None, jitter=0.0,
-        lift_extra=None, spacing=None, riser=None):
+        lift_extra=None, spacing=None, riser=None,
+        riser_arms=None):
     al.VARIANT, al.LIFT_EXTRA = ROBOTS[robot]
     if lift_extra is not None:
         al.LIFT_EXTRA = lift_extra
-    al.RISER = riser
+    al.RISER, al.RISER_ARMS = riser, riser_arms
     if counter_z is not None:
         scene.set_counter_height(counter_z)
     if cab_z0 is not None:
@@ -367,6 +390,7 @@ def run(seed, t, robot, shelf="shelf_0_0", cab_z0=None, counter_z=None, on_step=
 
 
 def main():
+    global S
     ap = argparse.ArgumentParser()
     ap.add_argument("--robot", default="tall", choices=sorted(ROBOTS))
     ap.add_argument("--types", nargs="+", default=st.TYPES)
@@ -376,11 +400,15 @@ def main():
     ap.add_argument("--spacing", type=float, default=None, help="shelf spacing (m), default 0.22; needs --cab-z0")
     ap.add_argument("--lift-extra", type=float, default=None, help="lift travel beyond the stock 1.2 m, for any robot")
     ap.add_argument("--riser", type=float, default=None, help="post between lift carriage and arm (m)")
+    ap.add_argument("--riser-arms", default=None, choices=["r", "l", "rl"], help="which arms have that post")
+    ap.add_argument("--arm", default=None, choices=["r", "l"],
+                    help="arm that does the work (default: right, or the one on the post)")
     ap.add_argument("--counter-z", type=float, default=None, help="counter top height (m), default 0.90")
     ap.add_argument("--jitter", type=float, default=0.0,
                     help="move the dish's start by up to this many metres along the counter (differs per seed)")
     ap.add_argument("--gif", default=None, help="folder for GIFs")
     args = ap.parse_args()
+    S = st.SIDE = args.arm or ("l" if args.robot.endswith("onepost") else "r")
     n = k = 0
     for seed in args.seeds:
         for t in args.types:
@@ -396,7 +424,8 @@ def main():
 
             t0 = time.time()
             tr = run(seed, t, args.robot, args.shelf, args.cab_z0, args.counter_z, on_step if args.gif else None,
-                     args.jitter, args.lift_extra, args.spacing, args.riser)
+                     args.jitter, args.lift_extra, args.spacing, args.riser,
+                     args.riser_arms)
             n, k = n + 1, k + bool(tr.success)
             print(json.dumps(dict(robot=args.robot, seed=seed, type=t, success=bool(tr.success), stage=tr.stage,
                                   notes=tr.notes, wall_s=round(time.time() - t0, 1))), flush=True)

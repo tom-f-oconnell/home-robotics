@@ -6,8 +6,11 @@
     tall_stock_gripper  HYPOTHETICAL: the same taller lifts, stock gripper
     tall_riser          HYPOTHETICAL: "tall_stock_gripper" with each arm on a 30 cm post on its lift carriage,
                         so it works 30 cm higher (and stops 30 cm higher at the bottom) without a taller column
+    tall_onepost        HYPOTHETICAL: "tall_stock_gripper" with only the left arm on a post, 45 cm: it does the
+                        high shelves, and the right arm still gets down to the dishwasher
     pitch               HYPOTHETICAL: stock base and lifts, new arms that swing up and down (about $2.0k to $2.5k)
     pitch_riser         HYPOTHETICAL: "pitch" on the same 30 cm posts, with the stock lifts
+    pitch_onepost       HYPOTHETICAL: "pitch" with only the left arm on a 45 cm post
     pitch_noyaw         HYPOTHETICAL: "pitch" without the two shoulder yaw motors
 
 Joint, actuator, site and camera names are the same on all of them, so scripts take any.
@@ -45,7 +48,8 @@ class Robot:
     arms: str = "scara"  # or "pitch"
     lift_extra: float = 0.0
     gripper: str = "stock"
-    riser: float = 0.0  # m, post between each lift carriage and its arm
+    riser: float = 0.0  # m, post between lift carriage and arm
+    riser_arms: str = "rl"  # which arms have one
 
 
 ROBOTS = {
@@ -53,8 +57,10 @@ ROBOTS = {
     "tall": Robot("aharobot.xml", lift_extra=0.35, gripper="wide_flat_pads"),
     "tall_stock_gripper": Robot("aharobot.xml", lift_extra=0.35),
     "tall_riser": Robot("aharobot.xml", lift_extra=0.35, riser=0.30),
+    "tall_onepost": Robot("aharobot.xml", lift_extra=0.35, riser=0.45, riser_arms="l"),
     "pitch": Robot("aharobot_pitch.xml", arms="pitch"),
     "pitch_riser": Robot("aharobot_pitch.xml", arms="pitch", riser=0.30),
+    "pitch_onepost": Robot("aharobot_pitch.xml", arms="pitch", riser=0.45, riser_arms="l"),
     "pitch_noyaw": Robot("aharobot_pitch_noyaw.xml", arms="pitch"),
 }
 
@@ -75,10 +81,12 @@ def home(robot: str, lift: float = 1.0, opening: float = 0.03) -> dict[str, floa
 
 
 def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: str | None = None,
-              wrist_limit: float | None = None, riser: float | None = None) -> mujoco.MjSpec:
-    """The robot on its own. `lift_extra`, `gripper` and `riser` override the named robot's.
+              wrist_limit: float | None = None, riser: float | None = None,
+              riser_arms: str | None = None) -> mujoco.MjSpec:
+    """The robot on its own. `lift_extra`, `gripper`, `riser` and `riser_arms` override the named robot's.
 
-    riser (m) puts each arm that far above its lift carriage on a post.
+    riser (m) puts the arms in riser_arms ("r", "l" or "rl") that far above their lift
+    carriages, on posts.
     lift_extra (m) lengthens both lifts and the column, and raises the head.
     gripper: "flat_pads" puts a flat rubber pad (3 x 5 cm, 2 mm) on the inside of each
     finger; "wide_flat_pads" also lets the fingers open to 180 mm instead of 120 mm.
@@ -96,7 +104,7 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
     if lift_extra:
         _taller(spec, lift_extra)
     if riser:
-        _riser(spec, riser)
+        _riser(spec, riser, r.riser_arms if riser_arms is None else riser_arms)
     if gripper != "stock":
         _pads(spec)
     if gripper == "wide_flat_pads":
@@ -155,8 +163,8 @@ def _taller(spec, extra: float):
     mesh.userface = f.ravel().tolist()
 
 
-def _riser(spec, h: float):
-    for s in "rl":
+def _riser(spec, h: float, arms: str):
+    for s in arms:
         b = spec.body(f"link_{s}1")
         b.pos[2] += h
         b.pos[1] += -0.03 if s == "r" else 0.03  # outwards, so the shoulder clears the head's mount
@@ -166,7 +174,8 @@ def _riser(spec, h: float):
         g.size = [0.02, 0.02, h / 2]
         g.pos = [0.015, 0, -h / 2]
         g.rgba = [0.5, 0.5, 0.55, 1]
-        g.mass = 1.5 * h  # est.: 40 mm aluminium profile and its brackets
+        b.mass += 2.0 * h  # est.: 40 mm aluminium profile and its brackets; the post itself has no
+        # mass of its own, because the arm's inertia is given explicitly
 
 
 def _pads(spec):
