@@ -17,7 +17,7 @@ warnings.filterwarnings("ignore")
 
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
-from cycle import Cycle  # noqa: E402
+from cycle import Cycle, let_sleep  # noqa: E402
 from motions import Controller, Mover, scene, variants, wd  # noqa: E402
 
 START_BASE = (-0.9, -1.45, np.pi / 2)
@@ -32,8 +32,8 @@ def build(robot, seed, fill=1.0, dishes=True, base=START_BASE, noslip=10, sleep=
     lay.items = [i for i in lay.items if i.where.startswith("dishwasher") and dishes]
     m = variants.attach(scene.build_mjcf(lay, gripper=False, removable_basket=True), robot).compile()
     m.opt.noslip_iterations = noslip
-    if sleep:  # things at rest that nobody touches aren't simulated, which is up to 100 times quicker
-        m.opt.enableflags |= int(mujoco.mjtEnableBit.mjENBL_SLEEP)
+    if sleep:
+        let_sleep(m)
     d = mujoco.MjData(m)
     d.qpos[m.joint("lower_rack_slide").qposadr[0]] = scene.RACK_OUT_Q  # as the layout has them
     d.qpos[m.joint("door_hinge").qposadr[0]] = np.pi / 2
@@ -49,9 +49,10 @@ def upset(m, d, lay, racks0):
         rack, p0, R0 = racks0[i.name]
         b = m.body(i.name).id
         p = d.xpos[b] - d.xpos[m.body(rack).id]
-        # tilt of the dish's axis: a plate rolling between its tines, or a cup turning on the spot, is fine
+        # tilt of the dish's axis: a plate rolling along between its tines, or a cup turning on the spot, is fine
         turn = np.degrees(np.arccos(np.clip(abs(d.xmat[b].reshape(3, 3)[:, 2] @ R0[:, 2]), 0, 1)))
-        if np.linalg.norm(p - p0) > 0.05 or (turn > 30 and scene.ITEM_TYPES[i.type].kind != "cutlery"):
+        moved = np.abs(p - p0) > [0.05, 0.15 if "plate" in i.type else 0.05, 0.05]
+        if moved.any() or (turn > 30 and scene.ITEM_TYPES[i.type].kind != "cutlery"):
             out.append(i.name)
     return out
 
@@ -140,7 +141,7 @@ def main():
 
             def on_step(m, d):
                 rend[1] += 1
-                if args.video and rend[1] % 100 == 0:  # 5 a second, played at 20: 4 times real speed
+                if args.video and rend[1] % 250 == 0:  # 2 a second, played at 20: 10 times real speed
                     if rend[0] is None:
                         rend[0] = mujoco.Renderer(m, 480, 640)
                     c = mujoco.MjvCamera()

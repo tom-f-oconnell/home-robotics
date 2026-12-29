@@ -23,6 +23,7 @@ RACK_SPEED = 0.10  # m/s
 RACK_FORCE = wd.RACK_FRICTION + 40.0 * RACK_SPEED + 1.0  # N to move a rack: friction, damping, and a little
 PUSH_LOAD = 0.92  # share of the joints' torque that racks and door may take; their forces already have something to spare
 UPRIGHT = np.radians(22)  # door angle from which it is pushed shut from in front
+FLAT = 0.05  # rad short of flat that counts as open; the lower rack's weight does the rest
 TILTS = np.radians([0, 15, 30, 45])
 FLIP = np.diag([-1.0, -1.0, 1.0])  # the same grip with the hand rolled half a turn
 
@@ -34,6 +35,21 @@ class Step:
     tries: int = 1
     notes: list = field(default_factory=list)
     sim_s: float = 0.0
+
+
+def let_sleep(m):
+    """Don't simulate things at rest that nobody touches (40 pods, dishes): up to 100 times quicker."""
+    m.opt.enableflags |= int(mujoco.mjtEnableBit.mjENBL_SLEEP)
+
+
+def for_robot(ctrl, variant: str, **kw) -> Cycle:
+    """A Cycle for a Controller another task already has, in a scene built with scene.WORKING = True."""
+    from planning import ArmPlanner
+
+    if ctrl.planner is None:
+        ctrl.planner = ArmPlanner(ctrl)
+    let_sleep(ctrl.m)
+    return Cycle(Mover(ctrl, wd.Machine(ctrl.m, ctrl.d).attach(ctrl), variant), **kw)
 
 
 class Cycle:
@@ -197,6 +213,8 @@ class Cycle:
                     for lean in (0.0, 0.5, 1.0):  # square to the pod, or nearer to straight down, turned about the grip
                         a = u * (1 - lean) + Z * lean
                         Rt = np.stack([np.cross(flip * R[:, k], w := self._square(-a, R[:, k])), flip * R[:, k], w], 1)
+                        if -w @ u < np.cos(0.4):
+                            continue  # held this crookedly, few arm poses bring it to the cup
                         # fingertips to 3 mm above its underside
                         pos = d.xpos[p] - w * (TIP - wd.POD[2] + 0.003) - FINGER_X * Rt[:, 0]
                         out.append((m.body(p).name, pos, Rt, wd.POD[k]))
@@ -207,6 +225,28 @@ class Cycle:
         """Direction a, less its part along the unit vector b."""
         a = a - b * (a @ b)
         return a / np.linalg.norm(a)
+
+    def stir(self):
+        """Run closed fingers through the pods in a circle, so that they come to lie differently."""
+        s, m, d = self.side, self.m, self.d
+        c = d.xpos[m.body("pod_bucket").id] + (wd.POD[2] * 2 + 0.02 + TIP) * Z
+        pods = tuple(m.body(b).name for b in self.machine.pods)
+        opts = []
+        for yaw in np.linspace(-np.pi, np.pi, 12, endpoint=False):
+            for turn in (1, -1):
+                R = hand(np.pi / 2, yaw)
+                opts.append(Option(along(lambda t, R=R, a=yaw, turn=turn: Way(
+                    c + 0.05 * (np.cos(a + turn * 2 * np.pi * t) * X + np.sin(a + turn * 2 * np.pi * t) * Y), R), 13),
+                    before=0.15 * Z, after=0.15 * Z, through=pods))
+        self.fist()
+        pl = self._find(opts, stats := {}, seconds=0.5 * self.plan_seconds, keep=1)
+        if pl is None:
+            self.mv.say("  " + self._why("no way to stir the pods", stats))
+            return
+        self.mv.go_to_start(s, pl)
+        self.mv.run(s, pl, 0.10)
+        self.mv.back_off(s, pl)
+        self.ctrl.run(0.5)
 
     def pick_pod(self):
         """Pinch any pod in the bucket that the fingers fit around, gently, and lift it out."""
@@ -312,7 +352,10 @@ class Cycle:
     def pod_into_cup(self):
         if self.machine.pod_in_cup():
             return None
-        return self.pick_pod() or self.place_pod()
+        if why := self.pick_pod():
+            self.stir()
+            return why
+        return self.place_pod()
 
     def shut_lid(self):
         """Push the lid's ridge over the cup with a fingertip until it clicks."""
@@ -377,7 +420,7 @@ class Cycle:
             opts.append(Option(along(way, 22), ("dw_door_body",), away, away, moves))
             goals.append(to)
 
-        for to in [t for t in (UPRIGHT, np.radians(50), np.radians(65)) if t < q0 - 0.15]:
+        for to in [t for t in (UPRIGHT, np.radians(50), np.radians(65)) if t < q0 - 0.15 or t == UPRIGHT]:
             # from in front
             for x in sh.push_x:
                 for t0 in np.radians([10, 25, 40]):
@@ -408,7 +451,7 @@ class Cycle:
         self.mv.back_off(self.side, pl)
         self.ctrl.run(0.3)
         q = self.machine.angle()
-        return None if q < q0 - 0.15 else f"it still stands at {np.degrees(q):.0f} degrees from shut"
+        return None if q < max(q0 - 0.15, UPRIGHT + 0.12) else f"it still stands at {np.degrees(q):.0f} degrees from shut"
 
     def push_door_shut(self):
         """Lean on the outside of the door until the latch clicks."""
@@ -471,7 +514,7 @@ class Cycle:
     def press_door_down(self):
         sh, q0 = self.shape, self.machine.angle()
         flat = np.pi / 2
-        if q0 > flat - 0.03:
+        if q0 > flat - FLAT:
             return None
         self.fist()
         opts = []
@@ -483,10 +526,10 @@ class Cycle:
                             R = hand(tilt, yaw, roll)
 
                             def way(s, R=R, x=x, back=back):
-                                q = q0 + (flat - q0) * s
+                                q = q0 + (flat + 0.02 - q0) * s  # a little further, to lean on it
                                 into = np.array([0, -np.cos(q), -np.sin(q)])  # toward the outside of the door
                                 p = wd.door_point(q, x, sh.inner, sh.height - back, sh)
-                                return Way(p - 0.001 * into - TIP * R[:, 2] - 0.012 * (1 - s) * into, R, {"door": q}, 10.0 * into)
+                                return Way(p - 0.001 * into - TIP * R[:, 2] - 0.012 * (1 - s) * into, R, {"door": min(q, flat)}, 10.0 * into)
 
                             for moves in (True, False):
                                 opts.append(Option(along(way, 14), ("dw_door_body",), 0.10 * Z, 0.10 * Z, moves))
@@ -494,10 +537,10 @@ class Cycle:
         if pl is None:
             return self._why("no way to press it down", stats)
         self.mv.go_to_start(self.side, pl)
-        self.mv.run(self.side, pl, 0.15, lambda: self.machine.angle() > flat - 0.01)
+        self.mv.run(self.side, pl, 0.15, lambda: self.machine.angle() > flat - 0.003)
         self.mv.back_off(self.side, pl)
         self.ctrl.run(0.3)
-        return None if self.machine.angle() > flat - 0.05 else f"it stands {np.degrees(self.machine.angle()):.0f} degrees open"
+        return None if self.machine.angle() > flat - FLAT else f"it stands {np.degrees(self.machine.angle()):.0f} degrees open"
 
     # ----------------------------------------------------------------------------- button
     def press_start(self):

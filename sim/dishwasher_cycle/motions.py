@@ -54,6 +54,7 @@ class Option:
     after: np.ndarray = None  # where it goes afterwards, as an offset from the last
     base_moves: bool = False
     near_ok: tuple = ()  # bodies anything of the hand may brush, such as pods in the bucket
+    through: tuple = ()  # bodies the hand may push out of its way
 
 
 @dataclass
@@ -180,7 +181,7 @@ class Mover:
             if r in parts:
                 wd.move_rack(self.m, d2, r, parts[r], self.dishes[r])
 
-    def hits(self, side, q9, parts, touch=(), near_ok=(), held=None, contact=False) -> str | None:
+    def hits(self, side, q9, parts, touch=(), near_ok=(), held=None, through=()) -> str | None:
         """What the robot would hit standing at base q9[:3] with the arm at q9[3:], or None."""
         m, pm, pd = self.m, self.pm, self.pd
         pd.qpos[:] = self.d.qpos
@@ -194,6 +195,7 @@ class Mover:
         mujoco.mj_collision(pm, pd)
         touch = {m.body(t).id for t in touch}
         near = {m.body(t).id for t in near_ok}
+        through = {m.body(t).id for t in through}
         room = LID_ROOM if any(m.body(t).name.endswith("_rack") for t in touch) else 0.0
         for (a, b), dist in zip(pm.geom_bodyid[pd.contact.geom[: pd.ncon]].tolist(), pd.contact.dist[: pd.ncon].tolist()):
             if a in self.robot and b in self.robot:
@@ -201,7 +203,7 @@ class Mover:
                     return f"{m.body(a).name} on {m.body(b).name}"
                 continue
             mine, other = (a, b) if a in self.robot else (b, a)
-            if other == held:
+            if other == held or other in through:
                 continue
             allowed = 0.0
             if mine in self.fingers[side] and other in touch:
@@ -295,7 +297,7 @@ class Mover:
                     load = max(load, self._load(side, w.force))
                     if load > max_load:
                         return no("too much torque")
-                if h := self.hits(side, out[i], w.parts, op.touch, op.near_ok, held):
+                if h := self.hits(side, out[i], w.parts, op.touch, op.near_ok, held, op.through):
                     return no(h)
         ends = []
         for off, i in ((op.before, 0), (op.after, n - 1)):
@@ -326,7 +328,7 @@ class Mover:
                 return None, "can't back off"
             if drives and self.base_blocked(*qi[:3], way.parts.get("door")):
                 return None, "base blocked backing off"
-            if h := self.hits(side, qi, way.parts, op.touch, op.near_ok, held):
+            if h := self.hits(side, qi, way.parts, op.touch, op.near_ok, held, op.through):
                 return None, "backing off: " + h
             line.append(qi)
         return line, None

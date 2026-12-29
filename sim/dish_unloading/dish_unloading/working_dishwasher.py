@@ -35,6 +35,7 @@ LATCH_CLOSE = 20.0  # N*m to push past the latch: about 33 N near the top
 LATCH_OPEN = 25.0  # N*m to pull it open again: about 40 N at the handle
 LATCH_AT, LATCH_FROM = np.radians(1.2), np.radians(3.5)  # the latch grabs below the first, resists up to the second
 
+RACK_ON_DOOR = 12.0  # N*m: a pulled-out lower rack stands with its wheels on the door and presses it flat
 RACK_FRICTION = 15.0  # N to keep a rack rolling (the fixed-door scenes use 25, so that racks stay put when bumped)
 
 CUP_X, CUP_Z, CUP_DEPTH = 0.031, 0.026, 0.026  # half width, half length, depth of the main-wash cup
@@ -110,8 +111,9 @@ def _around_hole(box, x, y, z, hx, hz, cz, name, rgba, mass):
             box(f"{name}_hi", [-hx, y[0], cz + hz], [hx, y[1], z[1]], rgba, mass)]
 
 
-def door_xml(q0: float = np.pi / 2) -> str:
-    """The door with cup, lid and (real machine) button, as a child of the dishwasher body."""
+def door_xml() -> str:
+    """The door with cup, lid and (real machine) button, as a child of the dishwasher body. Built open,
+    with the lid open, so that a scene starts that way like the ones with the fixed door."""
     from . import scene
 
     s, is_real = shape(), scene.DISHWASHER == "real"
@@ -122,8 +124,8 @@ def door_xml(q0: float = np.pi / 2) -> str:
         g = scene._box(name, lo, hi, rgba=rgba)
         return g.replace("/>", f' mass="{mass}"' + (' group="3"/>' if hide else "/>"))
 
-    g = [f'<body name="dw_door_body" pos="0 {s.hinge[0]} {s.hinge[1]}" gravcomp="{DOOR_SPRINGS}">'
-         f'<joint name="door_hinge" type="hinge" axis="1 0 0" range="0 {np.pi / 2:.5f}" damping="1.5" '
+    g = [f'<body name="dw_door_body" pos="0 {s.hinge[0]} {s.hinge[1]}" euler="{np.pi / 2} 0 0" gravcomp="{DOOR_SPRINGS}">'
+         f'<joint name="door_hinge" type="hinge" axis="1 0 0" range="0 {np.pi / 2:.5f}" ref="{np.pi / 2}" damping="1.5" '
          f'armature="0.05" frictionloss="{DOOR_FRICTION}"/>']
     m = DOOR_MASS
     hole = (CUP_X, CUP_Z, s.cup_z)
@@ -156,8 +158,8 @@ def door_xml(q0: float = np.pi / 2) -> str:
     # the lid lies on the surface and slides over the cup, away from the hinge
     y = s.inner + 0.0004
     lx, lz = CUP_X + 0.003, CUP_Z + 0.004
-    g.append(f'<body name="pod_lid" pos="0 {y} {s.cup_z}">'
-             f'<joint name="lid_slide" type="slide" axis="0 0 1" range="{-LID_TRAVEL} 0" damping="4" armature="0.05" '
+    g.append(f'<body name="pod_lid" pos="0 {y} {s.cup_z - LID_TRAVEL}">'
+             f'<joint name="lid_slide" type="slide" axis="0 0 1" range="{-LID_TRAVEL} 0" ref="{-LID_TRAVEL}" damping="4" armature="0.05" '
              f'frictionloss="0.5" solreflimit="0.004 1" solimplimit="0.98 0.999 0.0005"/>'
              + box("pod_lid_plate", [-lx, 0, -lz], [lx, 0.0025, lz], "0.25 0.45 0.75 1", 0.015)
              + box("pod_lid_ridge", [-0.022, 0.0025, lz - 0.006], [0.022, 0.0025 + RIDGE_H, lz - 0.001],
@@ -303,6 +305,10 @@ class Machine:
             tau = LATCH_CLOSE * np.sin(np.pi * (q - LATCH_AT) / (LATCH_FROM - LATCH_AT))
         else:
             tau = 0.0
+        if q > np.radians(80):  # the simulated rack hangs on its slide, so its weight is added here
+            from . import scene
+
+            tau += RACK_ON_DOOR * np.clip(self.rack("lower") / scene.RACK_OUT_Q, 0, 1)
         d.qfrc_applied[self.v["door_hinge"]] = tau
         lid = float(d.qpos[self.q["lid_slide"]])
         if not self.lid_latched and lid > -0.0006:
