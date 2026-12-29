@@ -1084,7 +1084,9 @@ def main():
                          "replayed up to --at and only the rest is simulated (the run has to be the same as "
                          "the recorded one up to there)")
     ap.add_argument("--at", type=float, default=None, help="with --resume: the time to resume at, s")
+    ap.add_argument("--robot", default="stock", help="a robot from robot/aharobot/variants.py")
     a = ap.parse_args()
+    au.use_robot(a.robot)
     if (a.resume is None) != (a.at is None):
         ap.error("--resume and --at go together")
     if a.resume is not None and a.seeds:

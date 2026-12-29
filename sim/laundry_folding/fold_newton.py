@@ -181,7 +181,7 @@ class FoldSim:
         builder = newton.ModelBuilder(gravity=(0.0, 0.0, -9.81 * CM))
         robot = newton.ModelBuilder()
         robot.add_urdf(
-            str(au.MODEL_DIR / "aharobot.urdf"),
+            str(au.ROBOT_URDF),
             xform=wp.transform((0.0, 0.0, 0.0), wp.quat_identity()),
             floating=False,
             scale=CM,
@@ -338,7 +338,9 @@ def main():
     ap.add_argument("--out", type=Path, default=Path("fold.npz"))
     ap.add_argument("--grasp-height", type=float, default=None,
                     help="TCP height above the table at the pinch, m (see GRASP_HEIGHT)")
+    ap.add_argument("--robot", default="stock", help="a robot from robot/aharobot/variants.py")
     args = ap.parse_args()
+    au.use_robot(args.robot)
     if args.grasp_height is not None:
         global GRASP_HEIGHT
         GRASP_HEIGHT = args.grasp_height

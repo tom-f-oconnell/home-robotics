@@ -14,11 +14,36 @@ python -m mujoco.viewer --mjcf robot/aharobot/scene.xml   # interactive viewer
 Include it in a scene with `<include file=".../robot/aharobot/aharobot.xml"/>`, or attach
 it with `mujoco.MjSpec`. `scene.xml` is a minimal example with a `home` keyframe.
 
+## Choosing a robot
+
+`variants.py` has the candidate robots by name, with the same joint, actuator, site and
+camera names, so any task takes any of them:
+
+| Name | Robot |
+| --- | --- |
+| `stock` | AhaRobot as published (the default everywhere) |
+| `tall` | modification 1: lifts and column 35 cm taller, wide fingers with flat pads |
+| `tall_stock_gripper` | the taller lifts with the stock gripper |
+| `pitch` | modification 2: arms that swing up and down |
+| `pitch_noyaw` | modification 2 without the shoulder yaw motors |
+
+| Task | How |
+| --- | --- |
+| Dish unloading | `AhaRobotUnloadEnv(variant="tall")`, `aharobot_reach.py --robot tall` |
+| Dishwasher loading | `aharobot_trials.py --robot tall` |
+| Print bed | `python -m homebot.run clear_print_bed --robot tall` |
+| Laundry | `fold_newton.py`, `fold_garment.py`, `render_npz.py`: `--robot tall` |
+| Your own scene | `variants.attach(scene_xml, "tall")` (the scene needs `integrator="implicitfast"`); `write_scene` and `write_urdf` make files |
+
+Every robot loads and holds its pose in each task. That doesn't mean the scripted skills
+work with it: they were written for the stock arms. For example, the towel fold (score 0.62
+with stock arms) loses its grip on the towel with `pitch` (score 0).
+
 ## What it is
 
 | Part | Joints | Actuator (MJCF name) | Notes |
 | --- | --- | --- | --- |
-| Base | `base_x`, `base_y`, `base_yaw` | `base_x/y/yaw`, velocity | Real base is differential drive (2 front BLDC wheels on an ODrive 3.6 + rear caster). Sim base is planar; drive it with `aharobot_utils.base_velocity_ctrl(forward, yaw_rate)` so policies don't learn sideways motion. |
+| Base | `base_x`, `base_y`, `base_yaw` | `base_x/y/yaw`, velocity | Real base is differential drive (2 front BLDC wheels on an ODrive 3.6 + 2 rear casters). Sim base is planar; drive it with `aharobot_utils.base_velocity_ctrl(forward, yaw_rate)` so policies don't learn sideways motion. |
 | Lift (per arm) | `joint_{r,l}1`, 0 to 1.2 m | `r1`, `l1` | Belt slide on a stepper. Each arm has its own lift. |
 | Shoulder, elbow | `joint_{r,l}2`, `3` | `r2`, `r3`, … | Rotate in the horizontal plane (SCARA-style), so gravity is carried by bearings, not servos. Two STS3215 servos per joint. |
 | Wrist | `joint_{r,l}4..6` (roll, pitch, yaw) | `r4`..`r6`, … | One STS3215 each. |
@@ -26,7 +51,7 @@ it with `mujoco.MjSpec`. `scene.xml` is a minimal example with a `home` keyframe
 | Head | `joint_head_pan`, `joint_head_tilt` | `head_pan`, `head_tilt` | |
 
 Cameras: `head_cam`, `r_wrist_cam`, `l_wrist_cam` (the real robot runs all three at
-640x360, 30 Hz). Sites `r_tcp`, `l_tcp` sit between the fingertips, z pointing out of the
+640x360, 30 Hz), and `base_cam`, which is assumed: on the front of the frame, for driving. Sites `r_tcp`, `l_tcp` sit between the fingertips, z pointing out of the
 gripper. Actuator order is base (3), right arm (6 + gripper), left arm (6 + gripper), head (2):
 19 controls.
 
@@ -46,15 +71,16 @@ y = finger opening direction (`tcp_frame(approach, opening)`).
 
 ## What I changed from upstream, and what is estimated
 
-- Visual meshes decimated (40 MB to 6 MB). Collisions simplified: boxes for the chassis and
+- Visual meshes simplified part by part, to within about 0.5 mm (35 MB to 15 MB). Collisions simplified: boxes for the chassis and
   column, convex hulls for arm links, 8 convex slices along each curved finger.
 - Effort limits: STS3215 stall torque 35 kg·cm ≈ 3.4 N·m (paper), doubled for the dual-servo
   shoulder/elbow. **Estimated:** lift force 150 N, gripper force 40 N per finger, and all
   position gains, damping and armature. Upstream has zeros for all of these.
 - Wheels are visual only. Base mass is the URDF's 17 kg; the paper's 51 kg includes the
   battery, PC and power station, which don't matter for a kinematically driven base.
-- Wrist camera placement is a guess (above the finger roots, looking at the tips). The
-  paper only says the cameras are on the wrists.
+- Head and wrist cameras sit at the lenses drawn in the upstream meshes. The head tilt's
+  zero is my choice: the camera looks 55 degrees down there, at a table or counter. To see a
+  wall cupboard, tilt it up (`head_tilt` negative). Fields of view are estimates.
 
 ## Checks (all pass, run on CPU)
 

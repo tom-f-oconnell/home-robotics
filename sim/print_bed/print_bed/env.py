@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -15,12 +16,14 @@ sys.path.insert(0, str(REPO))
 from homebot.robot import AhaRobotSim, attach_aharobot, set_home  # noqa: E402
 
 class PrintBedEnv:
-    def __init__(self, seed: int | None = 0, on_step=None, vary: bool = True):
+    def __init__(self, seed: int | None = 0, on_step=None, vary: bool = True, robot: str | None = None):
+        """robot: a name from robot/aharobot/variants.py (default: $HOMEBOT_ROBOT, else "stock")."""
+        self.robot_name = robot = robot or os.environ.get("HOMEBOT_ROBOT") or "stock"
         self.seed = seed
         self.layout = lay = scene.layout(seed, vary)
-        self.model = attach_aharobot(scene.build_mjcf(lay))
+        self.model = attach_aharobot(scene.build_mjcf(lay), robot=robot)
         self.data = mujoco.MjData(self.model)
-        set_home(self.model, self.data, lay.start_base)
+        set_home(self.model, self.data, lay.start_base, robot)
         self.data.ctrl[self.model.actuator("magnet").id] = 1.0
         self.hooks = []  # per-step callbacks (bond breaking, dirt, recorder)
         self._user_step = on_step

@@ -124,7 +124,7 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
         rec.snapshot("final")
     rec_out = rec.finish() if rec else {}
     report = {"task": task["name"], "task_version": task.get("version"), "author": task.get("author"),
-              "seed": seed, "scene": task["scene"], "layout": ctx.memory.get("layout"), "overrides": overrides or {},
+              "seed": seed, "robot": getattr(env, "robot_name", "stock"), "scene": task["scene"], "layout": ctx.memory.get("layout"), "overrides": overrides or {},
               "stopped_after": stop_after, "aborted_at": aborted, "steps": steps_out, "final_checks": final,
               "success": all(c["passed"] is True for c in final) and aborted is None and not stop_after,
               "proxies": list(scene.proxies), "files": rec_out, "sim_time_s": round(float(env.data.time), 1),

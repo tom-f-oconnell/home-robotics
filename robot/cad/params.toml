@@ -1,0 +1,24 @@
+# Drawn sizes (mm) of the swinging-arm candidate. Link lengths are NOT here: they come from
+# robot/aharobot/build_pitch_arm.py, so the drawing and the simulation can't disagree.
+
+[motors]            # published outside sizes
+j4340_d = 57.0      # DM-J4340: shoulder, elbow, wrist pitch
+j4340_h = 53.3
+j4310_d = 57.0      # DM-J4310: shoulder yaw
+j4310_h = 46.0
+servo_l = 45.0      # STS3215: wrist roll
+servo_w = 25.0
+servo_h = 35.0
+
+[belt]              # HTD 5M, 2:1
+big_teeth = 40
+small_teeth = 20
+pitch = 5.0
+width = 15.0
+centre = 85.0       # between the pulleys
+
+[arm]               # my estimates: brackets are a concept, nothing is designed for load yet
+plate = 5.0
+fork_drop = 60.0    # shoulder axis down to the fork's base
+profile_h = 40.0    # 2040 profile, upright
+profile_w = 20.0

@@ -23,7 +23,8 @@ import numpy as np
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "robot" / "aharobot"))
 import grasping as g  # noqa: E402
-from aharobot_utils import GRIPPER_OPEN, Controller  # noqa: E402
+import variants  # noqa: E402
+from aharobot_utils import Controller  # noqa: E402
 
 SQUEEZE = 0.02  # how far past closed the gripper may be commanded (m per finger)
 CLOSE_SPEED = 0.05  # m/s: how fast each finger closes (commanded; a hobby-servo gripper manages about this)
@@ -126,12 +127,11 @@ SIDE = {"right": "r", "left": "l"}
 class AhaRobotSim(Robot):
     """AhaRobot in a MuJoCo scene that already contains it (see attach_aharobot)."""
 
-    max_opening = 2 * GRIPPER_OPEN
-
     def __init__(self, m: mujoco.MjModel, d: mujoco.MjData, on_step=None, keep_out=None):
         self.m, self.d = m, d
         self._user_step = on_step
         self.ctrl = Controller(m, d, on_step=self._on_step)
+        self.max_opening = 2 * float(m.actuator("r_gripper").ctrlrange[1])  # wider on some variants
         self.self_contact = {}
         self.other_contact = {}  # robot link against anything else but the floor (see _watch_other_contact)
         self.parked = set()  # hands whose arm is parked at its side (see park)
@@ -809,7 +809,8 @@ class AhaRobotSim(Robot):
             raise SelfContactRefused(f"{who[0]} and {who[1]} would be {room * 1000:.1f} mm apart")
 
     def _home(self, hand, lift=1.0):
-        return np.array([lift] + [HOME.get(f"joint_{SIDE[hand]}{k}", 0.0) for k in "23456"])
+        q = variants.HOME["pitch" if self.ctrl.pitch_arm else "scara"]
+        return np.array([lift] + [q.get(f"{SIDE[hand]}{k}", 0.0) for k in "23456"])
 
     def retract(self, lift: float = 1.0, seconds: float = 2.5) -> dict:
         """Raise both hands straight up (lift joints only), then fold the arms to the carry
@@ -944,22 +945,19 @@ def _slerp(R0, R1, t):
     return R0 @ g.rot_about(ax, t * ang)
 
 
-def attach_aharobot(scene_xml: str, wrist_limit: float | None = 0.875 * np.pi, probe: bool = True) -> mujoco.MjModel:
-    """Scene + AhaRobot. wrist_limit widens joint 6 to what AhaRobot's own arm controller
-    allows (+-157.5 deg; the URDF says +-90). probe adds the measuring box that
-    clearance_to_box needs (it takes no part in the physics)."""
-    parent = mujoco.MjSpec.from_string(scene_xml)
-    child = mujoco.MjSpec.from_file(str(REPO / "robot" / "aharobot" / "aharobot.xml"))
-    if wrist_limit:
-        for j in ("joint_r6", "joint_l6"):
-            child.joint(j).range = [-wrist_limit, wrist_limit]
-        for a in ("r6", "l6"):
-            child.actuator(a).ctrlrange = [-wrist_limit, wrist_limit]
+def attach_aharobot(scene_xml: str, wrist_limit: float | None = 0.875 * np.pi, probe: bool = True,
+                    robot: str = "stock") -> mujoco.MjModel:
+    """Scene + robot (a name from robot/aharobot/variants.py). wrist_limit widens joint 6 of
+    the stock arms to what AhaRobot's own arm controller allows (+-157.5 deg; the URDF says
+    +-90). probe adds the measuring box that clearance_to_box needs (it takes no part in the
+    physics)."""
+    child = variants.make_spec(robot, wrist_limit=wrist_limit)
     # Let the gripper be commanded past closed, so it squeezes thin things (a 1 mm sheet)
     # with up to its force limit instead of the ~2 N a 1 mm position error gives. The real
     # servo would do the same with its target set past the contact point.
     for a in ("r_gripper", "l_gripper"):
-        child.actuator(a).ctrlrange = [-SQUEEZE, 0.06]
+        child.actuator(a).ctrlrange = [-SQUEEZE, child.actuator(a).ctrlrange[1]]
+    parent = mujoco.MjSpec.from_string(scene_xml)
     parent.worldbody.add_frame().attach_body(child.body("base_link"), "", "")
     # A box that touches nothing and is not drawn, added last so that no other body or geom
     # changes its number. clearance_to_box resizes and places it to measure distances.
@@ -970,19 +968,6 @@ def attach_aharobot(scene_xml: str, wrist_limit: float | None = 0.875 * np.pi, p
     return parent.compile()
 
 
-HOME = dict(joint_r1=1.0, joint_r2=0.236, joint_r3=0.863, joint_r4=1.099, joint_r7r=0.03, joint_r7l=-0.03,
-            joint_l1=1.0, joint_l2=-0.236, joint_l3=-0.864, joint_l4=2.041, joint_l7r=0.03, joint_l7l=-0.03)
-
-
-def set_home(m, d, base):
-    for j, v in HOME.items():
-        d.qpos[m.joint(j).qposadr[0]] = v
-    for j, v in zip(("base_x", "base_y", "base_yaw"), base):
-        d.qpos[m.joint(j).qposadr[0]] = v
-    for a in range(m.nu):
-        if m.actuator_trntype[a] != mujoco.mjtTrn.mjTRN_JOINT:
-            continue
-        jn = m.joint(m.actuator_trnid[a, 0]).name
-        if not jn.startswith("base"):
-            d.ctrl[a] = d.qpos[m.joint(jn).qposadr[0]]
-    mujoco.mj_forward(m, d)
+def set_home(m, d, base, robot: str = "stock"):
+    """Arms in the ready pose, base at (x, y, yaw)."""
+    variants.set_home(m, d, robot, base)

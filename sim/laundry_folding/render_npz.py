@@ -67,7 +67,9 @@ def main():
     ap.add_argument("--mp4", type=Path, default=None)
     ap.add_argument("--every", type=int, default=2, help="render every Nth frame for the MP4")
     ap.add_argument("--sheet", type=int, default=8, help="frames in the PNG contact sheet")
+    ap.add_argument("--robot", default="stock", help="a robot from robot/aharobot/variants.py")
     args = ap.parse_args()
+    au.use_robot(args.robot)
 
     rec = np.load(args.npz, allow_pickle=False)
     m = build_model(rec)

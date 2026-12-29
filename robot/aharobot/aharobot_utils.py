@@ -15,12 +15,23 @@ import numpy as np
 MODEL_DIR = Path(__file__).resolve().parent
 ROBOT_XML = MODEL_DIR / "aharobot.xml"
 SCENE_XML = MODEL_DIR / "scene.xml"
+ROBOT_URDF = MODEL_DIR / "aharobot.urdf"
 
 ARM_JOINTS = {s: [f"joint_{s}{k}" for k in "123456"] for s in "rl"}  # lift + 5 arm joints
 ARM_ACTUATORS = {s: [f"{s}{k}" for k in "123456"] for s in "rl"}
 GRIPPER = {s: f"{s}_gripper" for s in "rl"}
 GRIPPER_OPEN = 0.06  # metres per finger; 120 mm max opening (paper, Table II)
-CAMERAS = ("head_cam", "r_wrist_cam", "l_wrist_cam")  # real robot: 640x360 @ 30 Hz
+CAMERAS = ("head_cam", "r_wrist_cam", "l_wrist_cam")  # the model also has base_cam (assumed); real robot: 640x360 @ 30 Hz
+
+
+def use_robot(name: str):
+    """Point SCENE_XML and ROBOT_URDF at one of the robots in variants.py, for the scripts
+    that load files (sim/laundry_folding). Call it before anything reads them."""
+    global SCENE_XML, ROBOT_URDF
+    import variants
+
+    if name != "stock":
+        SCENE_XML, ROBOT_URDF = variants.write_scene(name), variants.write_urdf(name)
 
 
 def base_velocity_ctrl(d: mujoco.MjData, m: mujoco.MjModel, forward: float, yaw_rate: float) -> np.ndarray:

@@ -50,19 +50,54 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 | Path | What |
 | --- | --- |
 | `robot/aharobot/` | Simulated AhaRobot (URDF + MuJoCo MJCF), shared by every task |
+| `robot/cad/` | CAD of the new arms, and the robot pictures below |
 | `sim/laundry_folding/` | Cloth folding with AhaRobot in LeHome (Isaac Lab, needs an RTX GPU) |
 | `sim/dishwasher_loading/` | Dishwasher loading with AhaRobot in RoboCasa (MuJoCo, CPU is fine) |
 | `sim/dish_unloading/` | Dishwasher unloading into learned cupboard/drawer spots |
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
-| `tests/` | Fast tests for `homebot/` (`python -m pytest tests -q`) |
+| `tests/` | Fast tests for `homebot/` and the robot models (`python -m pytest tests -q`) |
 | `docs/` | Setup notes and design decisions ([how the robot learns a new task](docs/task-learning.md)) |
 
 ## Robot
 
 [AhaRobot](https://aha-robot.github.io/) ([paper](https://arxiv.org/abs/2503.10070)):
 wheeled base, two arms each on its own vertical lift, parallel grippers, pan/tilt head.
-Its hardware files are GPL-3.0 with a non-commercial restriction, see `robot/aharobot/LICENSE_NOTICE.md`.
+Its hardware files are GPL-3.0 with a non-commercial restriction, see [the note there](robot/aharobot/README.md#license).
+
+### What the two candidate robots look like
+
+Neither is chosen yet. Orange parts are new or changed; the rest is AhaRobot as published.
+Prices and parts are in the next section.
+
+![Both candidate robots, with sizes](docs/img/robot_candidates.png)
+
+| | Modification 1 (`tall`) | Modification 2 (`pitch`) |
+| --- | --- | --- |
+| Base on the floor | 65 x 55 cm | 65 x 55 cm |
+| Turning on the spot, base alone | 1.23 m circle | 1.23 m circle |
+| Width in the ready pose | 91 cm, elbows out | 55 cm, arms folded over the base |
+| Height | 1.88 m | 1.53 m, arms can go higher |
+| Reach between shelves at 1.40 and 1.62 m, past their front edge, hand empty (simulated) | about 17 cm | at least 32 cm |
+
+The base is the published one: two driven wheels in front (139 mm hub motors), two casters
+behind, a 3030 aluminium frame and a box for electronics. The computer and the battery or
+power station aren't drawn, and would sit on the frame.
+
+![From above, with the circle needed to turn](docs/img/robot_footprint.png)
+
+![Raising a hand and reaching between two shelves](docs/img/robot_reach.gif)
+
+**Cameras.** The head and both wrist cameras are where AhaRobot has them. The one low on the
+front of the base is my assumption, for driving. How wide each one sees is an estimate.
+
+![Where the cameras are and what they see](docs/img/robot_cameras.png)
+
+Any simulated task can use either robot: see
+[choosing a robot](robot/aharobot/README.md#choosing-a-robot). The pictures are drawn from
+the same models with [cad-render](https://github.com/tom-f-oconnell/cad-render) and
+[cad-build](https://github.com/tom-f-oconnell/cad-build): see [robot/cad](robot/cad/README.md).
+The new arms are a concept, with estimated brackets.
 
 ## Candidate modifications and their parts (BOM)
 

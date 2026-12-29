@@ -26,7 +26,10 @@ def main():
     ap.add_argument("--overrides", type=json.loads, default=None, help='{"step_id": {"arg": value}}')
     ap.add_argument("--out", help="run directory (one seed only)")
     ap.add_argument("--candidates", action="store_true", help="load candidate skills (simulation only)")
+    ap.add_argument("--robot", default=os.environ.get("HOMEBOT_ROBOT") or "stock",
+                    help="a robot from robot/aharobot/variants.py")
     a = ap.parse_args()
+    os.environ["HOMEBOT_ROBOT"] = a.robot
     from . import skills
     from .tasks import RUNS_DIR, load_task, run_task
 

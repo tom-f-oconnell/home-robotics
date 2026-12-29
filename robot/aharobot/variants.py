@@ -1,0 +1,315 @@
+"""The candidate robots by name, for every simulation task.
+
+    name                what
+    stock               AhaRobot as published
+    tall                HYPOTHETICAL: lifts and column 35 cm taller, wide fingers with flat pads (about $1.1k)
+    tall_stock_gripper  HYPOTHETICAL: the same taller lifts, stock gripper
+    pitch               HYPOTHETICAL: stock base and lifts, new arms that swing up and down (about $2.0k to $2.5k)
+    pitch_noyaw         HYPOTHETICAL: "pitch" without the two shoulder yaw motors
+
+Joint, actuator, site and camera names are the same on all of them, so scripts take any.
+
+    import variants
+    spec = variants.attach(scene_xml, "tall")      # MjSpec of the scene with the robot in it
+    m = spec.compile(); d = mujoco.MjData(m)
+    variants.set_home(m, d, "tall", base=(-0.6, -1.0, 1.57))
+
+    python robot/aharobot/variants.py              # list them, with sizes
+"""
+
+from __future__ import annotations
+
+import tempfile
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+
+import mujoco
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+GRIPPERS = ("stock", "flat_pads", "wide_flat_pads")
+LIFT = 1.2  # m, travel of the stock lifts
+COLUMN_CUT = 1.0  # m: the taller column is the stock one with everything above this moved up
+# head, then wrists, then the assumed one for driving (build_model.py)
+CAMERAS = ("head_cam", "r_wrist_cam", "l_wrist_cam", "base_cam")
+
+
+@dataclass(frozen=True)
+class Robot:
+    xml: str
+    arms: str = "scara"  # or "pitch"
+    lift_extra: float = 0.0
+    gripper: str = "stock"
+
+
+ROBOTS = {
+    "stock": Robot("aharobot.xml"),
+    "tall": Robot("aharobot.xml", lift_extra=0.35, gripper="wide_flat_pads"),
+    "tall_stock_gripper": Robot("aharobot.xml", lift_extra=0.35),
+    "pitch": Robot("aharobot_pitch.xml", arms="pitch"),
+    "pitch_noyaw": Robot("aharobot_pitch_noyaw.xml", arms="pitch"),
+}
+
+# Ready poses (lift is given separately): scara = grippers level, pointing forward;
+# pitch = arms folded up.
+HOME = {
+    "scara": dict(r2=0.236, r3=0.863, r4=1.099, l2=-0.236, l3=-0.864, l4=2.041),
+    "pitch": dict(r3=-1.3, r4=2.5, r5=0.4, l3=-1.3, l4=2.5, l5=0.4),
+}
+
+
+def home(robot: str, lift: float = 1.0, opening: float = 0.03) -> dict[str, float]:
+    """{joint name: value} of the ready pose. `opening` is per finger, m."""
+    q = {f"joint_{k}": v for k, v in HOME[ROBOTS[robot].arms].items()}
+    for s in "rl":
+        q |= {f"joint_{s}1": lift, f"joint_{s}7r": opening, f"joint_{s}7l": -opening}
+    return q
+
+
+def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: str | None = None,
+              wrist_limit: float | None = None) -> mujoco.MjSpec:
+    """The robot on its own. `lift_extra` and `gripper` override the named robot's.
+
+    lift_extra (m) lengthens both lifts and the column, and raises the head.
+    gripper: "flat_pads" puts a flat rubber pad (3 x 5 cm, 2 mm) on the inside of each
+    finger; "wide_flat_pads" also lets the fingers open to 180 mm instead of 120 mm.
+    wrist_limit (rad) widens the last joint of the stock arms from the URDF's 90 degrees.
+    """
+    if robot not in ROBOTS:
+        raise ValueError(f"robot must be one of {tuple(ROBOTS)}, not {robot!r}")
+    r = ROBOTS[robot]
+    lift_extra = r.lift_extra if lift_extra is None else lift_extra
+    gripper = r.gripper if gripper is None else gripper
+    if gripper not in GRIPPERS:
+        raise ValueError(f"gripper must be one of {GRIPPERS}")
+    spec = mujoco.MjSpec.from_file(str(HERE / r.xml))
+    if lift_extra:
+        _taller(spec, lift_extra)
+    if gripper != "stock":
+        _pads(spec)
+    if gripper == "wide_flat_pads":
+        for s in "rl":
+            spec.joint(f"joint_{s}7r").range = [0, 0.09]
+            spec.joint(f"joint_{s}7l").range = [-0.09, 0]
+            spec.actuator(f"{s}_gripper").ctrlrange = [0, 0.09]
+    if wrist_limit and r.arms == "scara":  # the pitch arm's roll already turns 157 degrees
+        for s in "rl":
+            spec.joint(f"joint_{s}6").range = [-wrist_limit, wrist_limit]
+            spec.actuator(f"{s}6").ctrlrange = [-wrist_limit, wrist_limit]
+    return spec
+
+
+def attach(scene_xml: str, robot: str = "stock", **options) -> mujoco.MjSpec:
+    """The scene (an MJCF string) with the robot at the world origin, not compiled yet.
+    Place it with its base_x, base_y and base_yaw joints. Options as for make_spec.
+
+    The scene needs <option integrator="implicitfast"/>: MuJoCo keeps the scene's own options
+    when it attaches a robot, and with the default one the base drifts away."""
+    parent = mujoco.MjSpec.from_string(scene_xml)
+    parent.worldbody.add_frame().attach_body(make_spec(robot, **options).body("base_link"), "", "")
+    return parent
+
+
+def set_home(m, d, robot: str = "stock", base=(0.0, 0.0, 0.0), lift: float = 1.0):
+    """Put the robot in its ready pose at `base` (x, y, yaw), and hold it there."""
+    q = home(robot, lift) | dict(zip(("base_x", "base_y", "base_yaw"), base))
+    for j, v in q.items():
+        d.qpos[m.joint(j).qposadr[0]] = v
+        d.qvel[m.joint(j).dofadr[0]] = 0
+    for a in range(m.nu):
+        if m.actuator_trntype[a] == mujoco.mjtTrn.mjTRN_JOINT:
+            jn = m.joint(m.actuator_trnid[a, 0]).name
+            if not jn.startswith("base"):
+                d.ctrl[a] = d.qpos[m.joint(jn).qposadr[0]]
+    mujoco.mj_forward(m, d)
+
+
+def _taller(spec, extra: float):
+    for s in "rl":
+        spec.joint(f"joint_{s}1").range = [0, LIFT + extra]
+        spec.actuator(f"{s}1").ctrlrange = [0, LIFT + extra]
+    col = spec.geom("base_column")
+    col.size[2] += extra / 2
+    col.pos[2] += extra / 2
+    spec.geom("base_head_mount").pos[2] += extra
+    spec.body("link_head_pan").pos[2] += extra
+    # the look: the same mesh with its upper part moved up, which stretches the columns
+    v, f = _read_stl(HERE / "meshes" / "visual" / "base_link.stl")
+    v = v.copy()
+    v[v[:, 2] > COLUMN_CUT, 2] += extra
+    mesh = spec.mesh("base_link_vis")
+    mesh.file = ""
+    mesh.uservert = v.ravel().tolist()
+    mesh.userface = f.ravel().tolist()
+
+
+def _pads(spec):
+    # Finger body axes, in the TCP frame: x -> TCP z, y -> TCP x, z -> TCP y (opening).
+    # The pad's inner face sits on the TCP's y = 0 plane when closed, spanning TCP x
+    # +-15 mm and z -30..+20 mm (the pinch zone).
+    for s in "rl":
+        for f, sgn in (("r", 1), ("l", -1)):
+            g = spec.body(f"link_{s}7{f}").add_geom()
+            g.name = f"{s}_pad_{f}"
+            g.type = mujoco.mjtGeom.mjGEOM_BOX
+            g.size = [0.025, 0.015, 0.002]
+            g.pos = [-0.010, 0.006, sgn * 0.002]
+            g.friction = [1.5, 0.02, 0.001]
+            g.condim = 4
+            g.priority = 1
+            g.solref = [0.004, 1]
+            g.solimp = [0.95, 0.99, 0.001, 0.5, 2]
+            g.rgba = [0.1, 0.1, 0.1, 1]
+            g.mass = 0.005
+
+
+@lru_cache
+def _read_stl(path: Path):
+    raw = path.read_bytes()
+    rec = np.frombuffer(raw, dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")], offset=84)
+    v, f = np.unique(rec["v"].reshape(-1, 3), axis=0, return_inverse=True)
+    return v.astype(float), f.reshape(-1, 3)
+
+
+# ---------------------------------------------------------------------------------------
+# Files, for tools that load a path (the laundry scripts, Newton, Isaac Lab, the viewer)
+# ---------------------------------------------------------------------------------------
+def write_scene(robot: str, folder: Path | None = None) -> Path:
+    """An MJCF file of the robot on an empty floor with a "home" key, as scene.xml is for
+    the stock robot. Written to `folder` (default: a new temporary one); it refers to this
+    folder's meshes by absolute path."""
+    folder = Path(folder or tempfile.mkdtemp(prefix=f"aharobot_{robot}_"))
+    folder.mkdir(parents=True, exist_ok=True)
+    spec = make_spec(robot)
+    spec.meshdir = str(HERE / "meshes")
+    m = spec.compile()
+    d = mujoco.MjData(m)
+    set_home(m, d, robot, lift=0.5)
+    (folder / "robot.xml").write_text(spec.to_xml())
+    root = ET.parse(HERE / "scene.xml").getroot()
+    root.find("include").set("file", "robot.xml")
+    key = root.find("keyframe/key")
+    key.set("qpos", " ".join(f"{v:.6g}" for v in d.qpos))
+    key.set("ctrl", " ".join(f"{v:.6g}" for v in d.ctrl))
+    out = folder / "scene.xml"
+    ET.ElementTree(root).write(out)
+    return out
+
+
+def write_urdf(robot: str, folder: Path | None = None) -> Path:
+    """A fixed-base URDF of the robot, for Newton and Isaac Lab. For the stock robot that is
+    the repository's aharobot.urdf. Capsules become cylinders, which URDF has instead."""
+    if robot == "stock" and folder is None:
+        return HERE / "aharobot.urdf"
+    folder = Path(folder or tempfile.mkdtemp(prefix=f"aharobot_{robot}_"))
+    (folder / "meshes").mkdir(parents=True, exist_ok=True)
+    m = make_spec(robot).compile()
+    root = ET.Element("robot", name=f"aharobot_{robot}")
+
+    def fmt(v):
+        return " ".join(f"{float(x):.7g}" for x in v)
+
+    def origin(el, pos, quat):
+        R = np.zeros(9)
+        mujoco.mju_quat2Mat(R, quat)
+        R = R.reshape(3, 3)
+        pitch = np.arctan2(-R[2, 0], np.hypot(R[0, 0], R[1, 0]))
+        if np.cos(pitch) > 1e-6:
+            rpy = (np.arctan2(R[2, 1], R[2, 2]), pitch, np.arctan2(R[1, 0], R[0, 0]))
+        else:
+            rpy = (np.arctan2(-R[1, 2], R[1, 1]), pitch, 0.0)
+        ET.SubElement(el, "origin", xyz=fmt(pos), rpy=fmt(rpy))
+
+    def shape(el, g):
+        kind, size = m.geom_type[g], m.geom_size[g]
+        geo = ET.SubElement(el, "geometry")
+        if kind == mujoco.mjtGeom.mjGEOM_MESH:
+            i = m.geom_dataid[g]
+            f = folder / "meshes" / f"{m.mesh(i).name}.stl"
+            if not f.exists():
+                _write_stl(f, m.mesh_vert[m.mesh_vertadr[i]:][: m.mesh_vertnum[i]],
+                           m.mesh_face[m.mesh_faceadr[i]:][: m.mesh_facenum[i]])
+            ET.SubElement(geo, "mesh", filename=f"meshes/{f.name}")
+        elif kind == mujoco.mjtGeom.mjGEOM_BOX:
+            ET.SubElement(geo, "box", size=fmt(2 * size))
+        else:  # cylinder, or capsule with its end caps
+            cap = size[0] if kind == mujoco.mjtGeom.mjGEOM_CAPSULE else 0.0
+            ET.SubElement(geo, "cylinder", radius=f"{size[0]:.7g}", length=f"{2 * (size[1] + cap):.7g}")
+
+    for b in range(1, m.nbody):
+        link = ET.SubElement(root, "link", name=m.body(b).name)
+        inert = ET.SubElement(link, "inertial")
+        origin(inert, m.body_ipos[b], m.body_iquat[b])
+        ET.SubElement(inert, "mass", value=f"{m.body_mass[b]:.7g}")
+        ix, iy, iz = m.body_inertia[b]
+        ET.SubElement(inert, "inertia", ixx=f"{ix:.7g}", iyy=f"{iy:.7g}", izz=f"{iz:.7g}", ixy="0", ixz="0", iyz="0")
+        for g in range(m.body_geomadr[b], m.body_geomadr[b] + m.body_geomnum[b]):
+            for tag, wanted in (("visual", m.geom_group[g] < 3), ("collision", m.geom_contype[g] > 0)):
+                if wanted:
+                    el = ET.SubElement(link, tag)
+                    origin(el, m.geom_pos[g], m.geom_quat[g])
+                    shape(el, g)
+    for b in range(2, m.nbody):
+        j = m.body_jntadr[b]
+        if j < 0:  # part of its parent
+            el = ET.SubElement(root, "joint", name=f"fixed_{m.body(b).name}", type="fixed")
+            origin(el, m.body_pos[b], m.body_quat[b])
+            ET.SubElement(el, "parent", link=m.body(m.body_parentid[b]).name)
+            ET.SubElement(el, "child", link=m.body(b).name)
+            continue
+        slide = m.jnt_type[j] == mujoco.mjtJoint.mjJNT_SLIDE
+        name = m.joint(j).name
+        el = ET.SubElement(root, "joint", name=name, type="prismatic" if slide else "revolute")
+        origin(el, m.body_pos[b], m.body_quat[b])
+        ET.SubElement(el, "parent", link=m.body(m.body_parentid[b]).name)
+        ET.SubElement(el, "child", link=m.body(b).name)
+        ET.SubElement(el, "axis", xyz=fmt(m.jnt_axis[j]))
+        lo, hi = m.jnt_range[j]
+        ET.SubElement(el, "limit", lower=f"{lo:.7g}", upper=f"{hi:.7g}",
+                      effort=f"{m.jnt_actfrcrange[j][1]:.7g}", velocity="4" if not slide else "0.5")
+        if name.endswith("7l"):
+            ET.SubElement(el, "mimic", joint=name[:-1] + "r", multiplier="-1", offset="0")
+    ET.indent(root)
+    out = folder / "aharobot.urdf"
+    ET.ElementTree(root).write(out, xml_declaration=True, encoding="utf-8")
+    return out
+
+
+def _write_stl(path, v, f):
+    rec = np.zeros(len(f), dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
+    rec["v"] = v[f]
+    path.write_bytes(b"aharobot".ljust(80) + np.uint32(len(f)).tobytes() + rec.tobytes())
+
+
+def footprint(m, d) -> dict[str, float]:
+    """Floor space of the base (m): length, width, and the circle it sweeps turning on the
+    spot about the midpoint between its driven front wheels."""
+    v = _base_points(m, d)
+    low = v[v[:, 2] < 0.35]  # frame, wheels and the box on the rear deck
+    lo, hi = low.min(0), low.max(0)
+    return dict(length=hi[0] - lo[0], width=hi[1] - lo[1],
+                turning_circle=2 * np.hypot(low[:, 0], low[:, 1]).max(), height=v[:, 2].max())
+
+
+def _base_points(m, d=None):
+    """Vertices of the drawn base (m): in the world, or in the base's own frame without d."""
+    gid = next(g for g in range(m.ngeom) if m.geom_bodyid[g] == m.body("base_link").id and m.geom_group[g] == 2)
+    i = m.geom_dataid[gid]
+    v = m.mesh_vert[m.mesh_vertadr[i]:][: m.mesh_vertnum[i]]
+    if d is not None:
+        return v @ d.geom_xmat[gid].reshape(3, 3).T + d.geom_xpos[gid]
+    R = np.zeros(9)
+    mujoco.mju_quat2Mat(R, m.geom_quat[gid])
+    return v @ R.reshape(3, 3).T + m.geom_pos[gid]
+
+
+if __name__ == "__main__":
+    for name in ROBOTS:
+        m = make_spec(name).compile()
+        d = mujoco.MjData(m)
+        mujoco.mj_forward(m, d)
+        f = footprint(m, d)
+        print(f"{name:20} {f['length'] * 1000:.0f} x {f['width'] * 1000:.0f} mm, turns in {f['turning_circle'] * 1000:.0f} mm, "
+              f"column {f['height'] * 1000:.0f} mm, lift {m.joint('joint_r1').range[1]:.2f} m")

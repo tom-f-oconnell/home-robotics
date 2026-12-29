@@ -85,6 +85,9 @@ def main():
     paths = [Path(p) for p in sys.argv[1:] if p.endswith(".npz")]
     if not paths:
         sys.exit(__doc__)
+    for a in sys.argv[1:]:
+        if a.startswith("--robot="):  # a robot from robot/aharobot/variants.py
+            fn.au.use_robot(a.split("=")[1])
     m = mujoco.MjModel.from_xml_path(str(fn.au.SCENE_XML))
     d = mujoco.MjData(m)
     pairs, fingers = fg.arm_pairs(m), fg.finger_meshes(m)

@@ -28,6 +28,7 @@ from .robot import CHASSIS_FRONT, CHASSIS_HALF_WIDTH, aharobot_controller, scene
 aharobot_controller()  # puts robot/aharobot on sys.path
 import grasping as G  # noqa: E402
 from aharobot_utils import Controller  # noqa: E402
+from variants import ROBOTS  # noqa: E402
 
 HOME = np.array([0.8, 0.236, 0.863, 1.099, 0, 0, 0.03, -0.03,
                  0.8, -0.236, -0.864, 2.041, 0, 0, 0.03, -0.03])
@@ -43,7 +44,8 @@ TRAVEL_LIFT = 1.18  # lift while the base moves: a hanging knife clears the open
 class AhaRobotUnloadEnv(DishUnloadingEnv):
     """DishUnloadingEnv with AhaRobot instead of the floating gripper."""
 
-    def __init__(self, *args, lift_extra: float = 0.0, gripper: str = "stock", variant: str = "stock", **kw):
+    def __init__(self, *args, lift_extra: float | None = None, gripper: str | None = None,
+                 variant: str = "stock", **kw):
         super().__init__(*args, **kw)
         self.lift_extra = lift_extra
         self.gripper = gripper
@@ -70,7 +72,7 @@ class AhaRobotUnloadEnv(DishUnloadingEnv):
                     d.qpos[adr:adr + 3] += off
         d.qpos[m.joint("drawer_slide").qposadr[0]] = scene.DRAWER_OPEN_Q
         a = m.joint("joint_r1").qposadr[0]
-        d.qpos[a:a + 16] = HOME if self.variant == "stock" else HOME_PITCH
+        d.qpos[a:a + 16] = HOME if ROBOTS[self.variant].arms == "scara" else HOME_PITCH
         for j, v in zip(("base_x", "base_y", "base_yaw"), START_BASE):
             d.qpos[m.joint(j).qposadr[0]] = v
         mujoco.mj_forward(m, d)

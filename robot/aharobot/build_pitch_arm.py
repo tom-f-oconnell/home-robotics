@@ -17,6 +17,9 @@ are published (openelab.io product page); DM-J4310 numbers, masses, gains and
 armatures are ESTIMATES. Joint and actuator names match aharobot.xml so
 aharobot_utils.Controller and grasping.py work unchanged.
 
+What the arm looks like comes from robot/cad/pitch_arm.py (build123d), which writes
+meshes/pitch/. It changes nothing in the physics.
+
     python robot/aharobot/build_pitch_arm.py      # reads aharobot.xml, writes aharobot_pitch.xml
 """
 
@@ -33,6 +36,7 @@ HERE = Path(__file__).resolve().parent
 L_UPPER, L_FORE = 0.30, 0.28
 ROLL_OFFSET = 0.02  # wrist pitch axis to roll body; roll body to TCP is the stock 0.19
 SHOULDER_DZ = 0.02  # shoulder axis above the lift carriage origin
+CARRIAGE_TO_YAW = 0.068  # lift carriage origin out to the shoulder yaw axis (as on the stock arm)
 
 # name: (axis, range, effort (peak), kp, damping, armature)
 JOINTS = {
@@ -90,11 +94,15 @@ def _joint(b, s, k):
                   damping=f"{damp}", armature=f"{arm}", actuatorfrcrange=_f((-eff, eff)))
 
 
-def _capsule(b, name, a, c, r, rgba="0.70 0.72 0.75 1"):
+def _look(b, link):
+    """Add the drawn parts of `link` (robot/cad/pitch_arm.py) to body b: no mass, no contact."""
+    for f in sorted((HERE / "meshes" / "pitch").glob(f"{link}_*.stl")):
+        ET.SubElement(b, "geom", mesh=f"pitch_{f.stem}", material=f.stem.split("_")[-1], **{"class": "visual"})
+
+
+def _capsule(b, name, a, c, r):
     ET.SubElement(b, "geom", name=name, type="capsule", fromto=_f(list(a) + list(c)), size=f"{r}",
                   **{"class": "collision"}, rgba="0.3 0.6 0.9 0.4")
-    ET.SubElement(b, "geom", type="capsule", fromto=_f(list(a) + list(c)), size=f"{r * 0.95}",
-                  **{"class": "visual"}, material="aluminium")
 
 
 def build(src=HERE / "aharobot.xml", out=HERE / "aharobot_pitch.xml"):
@@ -103,29 +111,39 @@ def build(src=HERE / "aharobot.xml", out=HERE / "aharobot_pitch.xml"):
     parents = {c: p for p in root.iter() for c in p}
     bodies = {b.get("name"): b for b in root.iter("body")}
 
+    asset = root.find("asset")
+    ET.SubElement(asset, "material", name="motor", rgba="0.22 0.23 0.26 1", specular="0.4")
+    ET.SubElement(asset, "material", name="rubber", rgba="0.10 0.10 0.10 1", specular="0.1")
+    for f in sorted((HERE / "meshes" / "pitch").glob("*.stl")):
+        ET.SubElement(asset, "mesh", name=f"pitch_{f.stem}", file=f"pitch/{f.name}")
+
     for s in "rl":
         lift = bodies[f"link_{s}1"]
         old2 = bodies[f"link_{s}2"]
         link6 = copy.deepcopy(bodies[f"link_{s}6"])
         lift.remove(old2)
+        for g in lift.findall("geom"):  # the stock carriage carries four servos; draw ours instead
+            if g.get("class") == "visual":
+                lift.remove(g)
+        _look(lift, "link_1")
         # yaw motor mass in the carriage
         inert = lift.find("inertial")
         inert.set("mass", f"{float(inert.get('mass')) + M_YAW_MOTOR:.5g}")
 
         # link 2: shoulder yaw; frame world-aligned (x forward) when yaw = 0
         q_lift = [float(v) for v in lift.get("quat").split()]
-        b2 = _body(lift, f"link_{s}2", (0.068, 0, SHOULDER_DZ), _quat_inv(q_lift))
+        b2 = _body(lift, f"link_{s}2", (CARRIAGE_TO_YAW, 0, SHOULDER_DZ), _quat_inv(q_lift))
         _inertial(b2, (0, 0, 0), M_SHOULDER, _cyl_inertia(M_SHOULDER, 0.05, 0.08, 1))
         _joint(b2, s, "2")
+        _look(b2, "link_2")
         ET.SubElement(b2, "geom", name=f"link_{s}2_motor", type="cylinder", size="0.05 0.04",
                       quat="0.707107 0.707107 0 0", **{"class": "collision"}, rgba="0.3 0.6 0.9 0.4")
-        ET.SubElement(b2, "geom", type="cylinder", size="0.048 0.038", quat="0.707107 0.707107 0 0",
-                      **{"class": "visual"}, material="aluminium")
 
         # link 3: shoulder pitch, upper arm along +x (positive pitch = arm down)
         b3 = _body(b2, f"link_{s}3", (0, 0, 0))
         _inertial(b3, (L_UPPER / 2, 0, 0), M_UPPER_TUBE, _cyl_inertia(M_UPPER_TUBE, 0.03, L_UPPER, 0))
         _joint(b3, s, "3")
+        _look(b3, "link_3")
         _capsule(b3, f"link_{s}3", (0.06, 0, 0), (L_UPPER - 0.04, 0, 0), 0.032)
 
         # link 4: elbow pitch, motor at the elbow, forearm along +x
@@ -134,26 +152,25 @@ def build(src=HERE / "aharobot.xml", out=HERE / "aharobot_pitch.xml"):
         com4 = (M_FORE_TUBE * L_FORE / 2) / m4
         _inertial(b4, (com4, 0, 0), m4, _cyl_inertia(m4, 0.035, L_FORE, 0))
         _joint(b4, s, "4")
+        _look(b4, "link_4")
         ET.SubElement(b4, "geom", name=f"link_{s}4_motor", type="cylinder", size="0.045 0.035",
                       quat="0.707107 0.707107 0 0", **{"class": "collision"}, rgba="0.3 0.6 0.9 0.4")
-        ET.SubElement(b4, "geom", type="cylinder", size="0.043 0.033", quat="0.707107 0.707107 0 0",
-                      **{"class": "visual"}, material="aluminium")
         _capsule(b4, f"link_{s}4", (0.05, 0, 0), (L_FORE - 0.04, 0, 0), 0.028)
 
         # link 5: wrist pitch
         b5 = _body(b4, f"link_{s}5", (L_FORE, 0, 0))
         _inertial(b5, (0, 0, 0), M_WRIST, _cyl_inertia(M_WRIST, 0.04, 0.05, 1))
         _joint(b5, s, "5")
+        _look(b5, "link_5")
         ET.SubElement(b5, "geom", name=f"link_{s}5_motor", type="cylinder", size="0.04 0.03",
                       quat="0.707107 0.707107 0 0", **{"class": "collision"}, rgba="0.3 0.6 0.9 0.4")
-        ET.SubElement(b5, "geom", type="cylinder", size="0.038 0.028", quat="0.707107 0.707107 0 0",
-                      **{"class": "visual"}, material="aluminium")
 
         # roll body: wrist roll about the approach axis (+x); the stock gripper body hangs
         # off it, turned so its approach axis (z) points along +x and the TCP is on the axis.
         b5r = _body(b5, f"link_{s}5r", (ROLL_OFFSET, 0, 0))
         _inertial(b5r, (0, 0, 0), M_ROLL, (2e-5, 2e-5, 2e-5))
         _joint(b5r, s, "6")
+        _look(b5r, "link_5r")
         old_j6 = link6.find("joint")
         link6.remove(old_j6)
         link6.set("pos", _f((0, 0, 0.072)))

@@ -51,7 +51,7 @@ JOINT_SPECS = {
 }
 HEAD_SPEC = (STS3215_NM, 4.0, 20.0, 0.3, 0.02)
 
-VISUAL_MAX_FACES = 6000
+VISUAL_TOLERANCE = 0.0005  # m, how far simplifying may move a visual mesh's surface
 FINGER_SLICES = 8
 
 # Collision boxes for base_link, from slicing the upstream mesh (min xyz, max xyz).
@@ -62,8 +62,16 @@ BASE_BOXES = {
     "head_mount": ((-0.07, -0.08, 1.45), (0.068, 0.08, 1.533)),
 }
 
-# Wheels on the real robot are two front BLDC hub motors + a rear caster (paper Sec. III).
-# The sim base is driven kinematically, so they are visual only.
+# Lens centres in the upstream meshes (link frame, just in front of the glass).
+WRIST_LENS = (0.0345, 0.0, 0.1158)  # link_*6
+HEAD_LENS = (0.007, 0.0, 0.013)  # link_head_tilt, camera level (x forward, y down)
+# The head tilt's zero is a choice (the servo can turn all the way round). Here it is the
+# camera aimed this far down, at a table or counter in front of the robot, so that every
+# task sees its work without driving the head.
+HEAD_PITCH = math.radians(55)
+
+# Wheels on the real robot are two front BLDC hub motors + two rear casters (in the
+# upstream base mesh). The sim base is driven kinematically, so they are visual only.
 
 
 def rpy_to_quat(rpy):
@@ -134,15 +142,42 @@ def joint_spec(name):
 # ---------------------------------------------------------------------------------------
 # Meshes
 # ---------------------------------------------------------------------------------------
-def decimate(mesh: trimesh.Trimesh, max_faces: int) -> trimesh.Trimesh:
-    if len(mesh.faces) <= max_faces:
-        return mesh
-    import fast_simplification
+def simplify(mesh: trimesh.Trimesh, tolerance: float = VISUAL_TOLERANCE) -> trimesh.Trimesh:
+    """Fewer triangles, with the surface moved by no more than about `tolerance` metres.
 
-    pts, faces = fast_simplification.simplify(
-        mesh.vertices, mesh.faces, target_reduction=1 - max_faces / len(mesh.faces)
-    )
-    return trimesh.Trimesh(pts, faces, process=True)
+    Each separate solid (a wheel, a profile, a servo case) is simplified on its own, to the
+    fewest triangles that keep it within the tolerance. One triangle budget for a whole link
+    drops big simple parts: it had deleted all four wheels from the base.
+    """
+    import fast_simplification
+    from scipy.spatial import cKDTree
+
+    def points(m, n, seed):
+        return np.vstack([trimesh.sample.sample_surface(m, n, seed=seed)[0], m.vertices])
+
+    def deviation(a, b):  # mm, less the spacing of the sample points
+        pa, pb = points(a, 60000, 0), points(b, 60000, 1)
+        d = max(np.percentile(cKDTree(q).query(p[:4000])[0], 99.5) for p, q in ((pa, pb), (pb, pa)))
+        return max(d - 1.2 * math.sqrt(a.area / 60000), np.abs(a.bounds - b.bounds).max())
+
+    mesh = mesh.copy()
+    mesh.merge_vertices()
+    mesh.apply_scale(1000)
+    out = []
+    for part in mesh.split(only_watertight=False, repair=False):
+        if part.extents.max() < 4:  # mm: specks inside the servos
+            continue
+        best = part
+        if len(part.faces) > 200:
+            for reduction in (0.97, 0.95, 0.9, 0.8, 0.65, 0.5):
+                v, f = fast_simplification.simplify(part.vertices, part.faces, target_reduction=reduction, agg=4)
+                if len(f) and deviation(part, small := trimesh.Trimesh(v, f, process=False)) < tolerance * 1000:
+                    best = small
+                    break
+        out.append(best)
+    result = trimesh.util.concatenate(out)
+    result.apply_scale(0.001)
+    return result
 
 
 def finger_slices(mesh: trimesh.Trimesh, n: int):
@@ -175,7 +210,7 @@ def build_meshes(upstream: Path, links):
     collision = {}
     for name in links:
         mesh = trimesh.load(src / f"{name}.STL", force="mesh")
-        decimate(mesh, VISUAL_MAX_FACES).export(vis_dir / f"{name}.stl")
+        simplify(mesh).export(vis_dir / f"{name}.stl")
         if name == "base_link":
             collision[name] = []
         elif name.endswith(("7l", "7r")):
@@ -304,6 +339,8 @@ def write_mjcf(links, joints, collision, path: Path):
             base, "geom", {"class": "collision", "name": f"base_{bname}", "type": "box",
                            "pos": fmt((lo + hi) / 2), "size": fmt((hi - lo) / 2)},
         )
+    # ASSUMED, not on the published robot: a camera on the front of the frame, for driving.
+    add_camera(base, "base_cam", (0.072, 0, 0.17), (math.cos(0.17), 0, -math.sin(0.17)), (0, 0, 1), fovy=60)
     # Head camera on the pan/tilt is added below; a fixed site marks the base centre.
     ET.SubElement(base, "site", name="base_center", pos="-0.25 0 0.02", size="0.01", group="4")
 
@@ -319,7 +356,9 @@ def write_mjcf(links, joints, collision, path: Path):
             b, "joint", name=j["name"], type=jt, axis=fmt(j["axis"]), range=fmt([j["lower"], j["upper"]]),
             damping=f"{damp}", armature=f"{arm}", actuatorfrcrange=fmt([-eff, eff]),
         )
-        ET.SubElement(b, "geom", {"class": "visual", "mesh": f"{j['child']}_vis"})
+        vis = ET.SubElement(b, "geom", {"class": "visual", "mesh": f"{j['child']}_vis"})
+        if j["child"] == "link_head_tilt":  # joint zero = camera aimed HEAD_PITCH down
+            vis.set("quat", fmt(rpy_to_quat((0, 0, HEAD_PITCH))))
         cls = "finger" if j["child"].endswith(("7l", "7r")) else "collision"
         for f in collision[j["child"]]:
             ET.SubElement(b, "geom", {"class": cls, "name": Path(f).stem, "mesh": Path(f).stem + "_col"})
@@ -327,7 +366,7 @@ def write_mjcf(links, joints, collision, path: Path):
     # TCP sites and wrist cameras, placed from the finger geometry.
     add_tcp_and_cameras(bodies)
 
-    add_head_camera(bodies, joints)
+    add_head_camera(bodies)
 
     contact = ET.SubElement(mj, "contact")
     ET.SubElement(contact, "exclude", body1="base_link", body2="link_head_tilt")
@@ -409,13 +448,10 @@ def add_tcp_and_cameras(bodies):
             b, "site", name=f"{side}_tcp", pos=fmt(tip6), size="0.008", rgba="1 0.2 0.2 1", group="4",
             xyaxes=fmt(np.concatenate([x, y])),
         )
-        # Wrist camera: above the finger roots, pitched down at the fingertips. Real
-        # placement isn't documented in the paper. In the tcp frame +x is "up" when the
-        # gripper is level (for both arms, given the home pose below).
-        up = x
-        cam_pos = back6 + up * 0.085 + fwd * 0.07
-        look = tip6 - cam_pos
-        add_camera(b, f"{side}_wrist_cam", cam_pos, look, up, fovy=75)
+        # Wrist camera: the lens drawn in the upstream mesh, 30 degrees off the approach axis
+        # toward the fingertips. In the tcp frame +x is "up" when the gripper is level (for
+        # both arms, given the home pose below).
+        add_camera(b, f"{side}_wrist_cam", WRIST_LENS, (0.5, 0, 0.866), x, fovy=75)
 
 
 def add_camera(body_el, name, pos, look, up, fovy):
@@ -428,20 +464,11 @@ def add_camera(body_el, name, pos, look, up, fovy):
     ET.SubElement(body_el, "camera", name=name, pos=fmt(pos), xyaxes=fmt(np.concatenate([cx, cy])), fovy=f"{fovy}")
 
 
-def add_head_camera(bodies, joints):
-    """Head camera: at pan = tilt = 0 it looks forward and 55 degrees down."""
-    from scipy.spatial.transform import Rotation as R
-
-    rot = R.identity()
-    for jn in ("joint_head_pan", "joint_head_tilt"):
-        j = next(j for j in joints if j["name"] == jn)
-        rot = rot * R.from_quat(np.roll(rpy_to_quat(j["rpy"]), -1))
-    pitch = math.radians(55)
-    look_w = np.array([math.cos(pitch), 0, -math.sin(pitch)])
-    up_w = np.array([math.sin(pitch), 0, math.cos(pitch)])
-    pos_w = np.array([0.04, 0, 0.03])  # just in front of / above the tilt axis
-    inv = rot.inv()
-    add_camera(bodies["link_head_tilt"], "head_cam", inv.apply(pos_w), inv.apply(look_w), inv.apply(up_w), fovy=70)
+def add_head_camera(bodies):
+    """Head camera, at the lens of the upstream mesh turned HEAD_PITCH down about the tilt axis (z)."""
+    c, si = math.cos(HEAD_PITCH), math.sin(HEAD_PITCH)
+    x, y, z = HEAD_LENS
+    add_camera(bodies["link_head_tilt"], "head_cam", (c * x - si * y, si * x + c * y, z), (c, si, 0), (si, -c, 0), fovy=70)
 
 
 def write_scene(path: Path):

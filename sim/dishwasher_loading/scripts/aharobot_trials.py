@@ -40,8 +40,8 @@ def main():
     ap.add_argument("--start-lying", action="store_true", help="stage cups on their side (tests re-picking alone)")
     ap.add_argument("--no-regrasp", action="store_true", help="don't lay cups down and re-pick them")
     ap.add_argument("--wire-rack", action="store_true", help="open wire rack bases instead of solid plates")
-    ap.add_argument("--variant", default="stock", choices=("stock", "pitch"),
-                    help="'pitch' = HYPOTHETICAL pitch-shoulder arms (robot/aharobot/build_pitch_arm.py)")
+    ap.add_argument("--variant", "--robot", default="stock", help="a robot from robot/aharobot/variants.py: "
+                    "stock, tall, tall_stock_gripper, pitch, pitch_noyaw")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
     from dishwasher_loading import aharobot_loading
