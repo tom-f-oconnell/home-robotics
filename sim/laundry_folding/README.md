@@ -690,7 +690,10 @@ the sleeve ends at the finish, the limit that every failure but one broke:
 | 1.2 cm in (`SLEEVE_INSET`) | 17.2 / 16.3, **pass** | 19.1 / 21.3, fail | 19.3 / 17.6, fail |
 | 1.2 cm in, laid 1.5 cm further (`SLEEVE_PAST`) | 9.2, **pass** / 14.9, fail | 19.2 / 21.8, fail | 15.3, **pass** / 17.6, fail |
 
-(One run each. `tshirt_sp_0` on `pitch_onepost` in the last row missed another limit, by 1 mm.)
+| the same, drawn back 3 cm (`--sleeve-drag 0.03`) | 18.3 / 14.2, fail | 16.4 / 19.3, fail | 17.3 / 19.8, fail |
+
+(One run each, so differences of a few cm may be chance. `tshirt_sp_0` on `pitch_onepost`
+missed only its left shoulder-to-hem limit, 9.4 cm, in the last two rows: 9.5 and 10.2.)
 
 *Why the sleeve ends finish short.* The hand carries the cloth over but doesn't turn over
 itself, so the strip between the fingers and the edge stays pointing back the way it came,
@@ -709,8 +712,23 @@ Bench, stock fingers, 5 mm mesh, 6 tries each, cm from a clean fold:
 | 0.6 cm in | 2.1 | 5.5 | mostly |
 | 1.2 cm in, laid 3 cm past and drawn back (`--sleeve-drag 0.03`) | 1.6 | **2.7** | yes |
 
-Drawing back doesn't unroll the strip, but the fold lands more evenly. It is off by default
-until it has been compared on whole shirts.
+Drawing back doesn't unroll the strip. The fold landed more evenly on the bench, but on whole
+shirts it was no better: 0 of 6 passed against 2 of 6 without. So it stays off, and none of
+these versions is ready to replace the three-part fold. 
+*Tipping the hand over with the cloth doesn't help either* (`grasp_bench.py --lean 30
+--lean-drop -60`: the fingers come in pointing 30 degrees into the cloth and leave pointing 60
+degrees back). Stock fingers, 5 mm mesh, 23 tries over nine pairs of angles and three
+depths, no finger through the cloth once it was carried:
+
+- Starting within 20 degrees of straight down: the strip stays doubled back or nearly so.
+- Starting at 30 degrees, 1.2 cm in: the strip does come out flat (`flat` 0.4 to 1.0 instead of
+  about -1.3), but the hand holds a third as much cloth, and the edge lands 2.6 to 3.0 cm off
+  against 1.1 to 3.2 without tipping (same three hand errors).
+- Starting at 45 degrees or more, or grabbing 1.8 or 2.5 cm in: the cloth slipped out in 11 of 13.
+- A first look at the arms (IK only, not followed up): `tall_onepost` managed about 15 degrees
+  where sleeves are grabbed and laid, `pitch_onepost` none that the solver found.
+
+So it wasn't tried on whole shirts. Untried: the other hand smoothing the strip out.
 
 `tshirt_sp_2`'s limit is hard to meet even so: a perfectly flat fold leaves 0.9 cm to spare
 without `SLEEVE_PAST`. The limits here are LeHome's median shares put on FoldNet's shapes,
