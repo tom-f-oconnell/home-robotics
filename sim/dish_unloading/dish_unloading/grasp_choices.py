@@ -78,7 +78,7 @@ def grasp_poses(item_type: str, pos, R, finger_depth: float = 0.04, max_open: fl
                 # Dishes stand close on both sides. Leaning the hand along the knife keeps the
                 # fingers square to its edges and moves the wide wrist to where there's room.
                 flat = axis * [1, 1, 0] / np.linalg.norm(axis[:2])
-                for back in (0.06, 0.09, 0.12):
+                for back in (0.055, 0.07, 0.09, 0.12):
                     for lean in (-45, -25, 0, 25, 45):
                         a = np.radians(lean)
                         up = 0.014 + 0.018 * abs(np.sin(a))  # a leaning fingertip's low corner clears the wires

@@ -235,7 +235,8 @@ class AhaRobotUnloader:
         target[2] = TRAVEL_LIFT + 0.227 - 0.087 - 0.19 + 0.05
         q, err = e.ctrl.ik_pose(s, target, R)
         if err < 0.02:
-            e.ctrl.move_joints(s, q, 2.0)
+            turn = np.abs(q[1:] - d.qpos[e.ctrl.qadr[s]][1:]).max()
+            e.ctrl.move_joints(s, q, max(2.0, turn / 0.6))
         other = "l" if s == "r" else "r"
         qo = np.array([d.ctrl[a] for a in e.ctrl.aids[other]])
         qo[0] = max(qo[0], TRAVEL_LIFT)
@@ -278,7 +279,11 @@ class AhaRobotUnloader:
                 deep = [w for w in edges if int(w[0].split("_")[2]) >= 30]  # held by the very end, it slips when turned
                 shallow = [w for w in edges if int(w[0].split("_")[2]) < 30]
                 rest = [w for w in ways if not w[0].startswith("cutlery_edges")]
-                groups = [g for g in (deep, shallow, rest) if g]  # squarest and firmest grip first
+                # chef knife: hand leaning toward the blade first; the other way it ends up pointing
+                # back at the robot when the knife is laid down with its handle toward the robot
+                away = [w for w in rest if w[0].startswith("cutlery_flat_") and w[0].split("_")[3].startswith("-")]
+                rest = [w for w in rest if not any(w is x for x in away)]
+                groups = [g for g in (deep, shallow, rest, away) if g]  # squarest and firmest grip first
             # First without touching any other dish, and with the fingers clear of the basket: a hand
             # resting on a neighbour or on the basket's handle stops short of the item.
             for clean in ((True, False) if knife_or_fork else (False,)):
