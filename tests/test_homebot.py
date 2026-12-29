@@ -95,7 +95,7 @@ def test_saved_task_is_valid_and_bad_tasks_are_caught(tmp_path, monkeypatch):
     assert tasks.validate(t) == []
     ids = [st["id"] for st in t["steps"]]
     assert len(ids) == 18 and ids.index("tuck2") < ids.index("stand_clear") < ids.index("print")
-    assert "robot_clear" in t["success"] and "no_self_contact" in t["success"]
+    assert {"robot_clear", "no_self_contact", "no_stray_contact"} <= set(t["success"])
     bad = {"name": "x", "scene": "print_bed", "success": ["prints_removed", "floor_is_lava"], "steps": [
         {"id": "a", "skill": "teleport", "args": {}},
         {"id": "b", "skill": "pick_tool", "args": {"itm": "wipe_pad"}},
@@ -449,9 +449,11 @@ def test_scene_builds_and_everything_rests_where_the_layout_says():
         assert np.linalg.norm(cmd[h] - env.robot.tcp_pose(h)[0]) < 0.01
     assert q[0].shape == q[1].shape == (12,)
     finals = {c.name: c.passed for c in SCENES["print_bed"].final_checks_run(
-        ctx, ["prints_removed", "sheet_seated", "sheet_clean", "tool_home", "robot_clear", "no_self_contact", "printing"])}
+        ctx, ["prints_removed", "sheet_seated", "sheet_clean", "tool_home", "robot_clear", "no_self_contact",
+              "no_stray_contact", "printing"])}
     assert finals == {"prints_removed": False, "sheet_seated": True, "sheet_clean": False, "tool_home": True,
-                      "robot_clear": True, "no_self_contact": True, "printing": False}  # nothing done yet: must not pass
+                      "robot_clear": True, "no_self_contact": True, "no_stray_contact": True,
+                      "printing": False}  # nothing done yet: must not pass
 
 
 def test_a_print_is_refused_until_the_robot_stands_clear_of_the_printer():
@@ -527,6 +529,47 @@ def test_the_robot_notices_when_its_own_arms_press_on_each_other():
                                                "first_s": 1.0, "last_s": 1.1, "peak_n": 0.4, "peak_s": 1.0, "contact_s": 0.1}
     chk = _no_self_contact(ctx)  # a brush is listed, but does not fail the run
     assert chk.passed is True and chk.value[0]["peak_n"] == 0.4
+
+
+def test_the_robot_notices_what_it_presses_on_besides_its_work():
+    import mujoco
+
+    from homebot.scenes import SCENES, _no_stray_contact
+
+    ctx, env, _ = SCENES["print_bed"].setup(5, None)
+    r, m, d = env.robot, env.model, env.data
+    r.wait(0.3)
+    assert r.other_contact == {} and _no_stray_contact(ctx).passed is True  # wheels on the floor do not count
+    # Base pose and arm commands from a recorded run (layout 5, 13.0 s): reaching for the sheet's tabs,
+    # with the part of the left hand below the fingers against the table's front edge.
+    for j, v in zip(("base_x", "base_y", "base_yaw"), (0.1003, -0.2701, 1.2722)):
+        d.qpos[m.joint(j).qposadr[0]] = v
+    q = [0.6876, 0.4994, 1.0464, 1.3673, -0.0001, 1.5708, 0.6898, 0.433, -1.1045, 2.2921, 0.0001, -1.5708]
+    c = r.ctrl
+    for k, (adr, aid) in enumerate(zip(c.qadr["r"] + c.qadr["l"], c.aids["r"] + c.aids["l"])):
+        d.qpos[adr] = d.ctrl[aid] = q[k]
+    mujoco.mj_forward(m, d)
+    r.wait(0.4)
+    hit = r.other_contact[("link_l6", "table")]
+    assert hit["part"] == "left arm" and hit["at"] == "table_top" and hit["peak_n"] > 2.0
+    assert hit["first_s"] <= hit["peak_s"] <= hit["last_s"] and 0 < hit["contact_s"] <= 0.41
+    chk = _no_stray_contact(ctx)
+    assert chk.passed is False and chk.value[0]["touched"] == "table" and chk.source == "sim_state"
+    # Fingers on a thing the robot handles are its work. The same thing under an arm link is not,
+    # and neither are fingers on a machine.
+    r.other_contact.clear()
+    row = {"part": "left gripper", "link": "link_l7l", "touched": "sheet_l", "at": "sheet_l", "first_s": 1.0, "last_s": 9.0,
+           "peak_n": 40.0, "peak_s": 2.0, "contact_s": 8.0}
+    r.other_contact[("link_l7l", "sheet_l")] = dict(row)
+    chk = _no_stray_contact(ctx)
+    assert chk.passed is True and chk.value == []
+    r.other_contact[("link_l6", "sheet_l")] = dict(row, part="left arm", link="link_l6")
+    assert _no_stray_contact(ctx).passed is False
+    r.other_contact[("link_l6", "sheet_l")]["peak_n"] = 0.4  # a brush is listed, but does not fail the run
+    chk = _no_stray_contact(ctx)
+    assert chk.passed is True and [v["link"] for v in chk.value] == ["link_l6"]
+    r.other_contact[("link_l7l", "printer")] = dict(row, touched="printer", at="z_left", peak_n=11.2)
+    assert _no_stray_contact(ctx).passed is False
 
 
 def test_planning_and_moving_keep_the_robots_own_parts_apart(monkeypatch):

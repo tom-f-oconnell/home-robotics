@@ -133,6 +133,7 @@ class AhaRobotSim(Robot):
         self._user_step = on_step
         self.ctrl = Controller(m, d, on_step=self._on_step)
         self.self_contact = {}
+        self.other_contact = {}  # robot link against anything else but the floor (see _watch_other_contact)
         self.parked = set()  # hands whose arm is parked at its side (see park)
         self.keep_out = keep_out  # (x, y, yaw) -> True if the base may not stand there
         self.planned: dict[str, Pose] = {}  # last commanded TCP pose per hand (for planned vs actual)
@@ -140,8 +141,44 @@ class AhaRobotSim(Robot):
 
     def _on_step(self, m, d):
         self._watch_self_contact(m, d)
+        self._watch_other_contact(m, d)
         if self._user_step:
             self._user_step(m, d)
+
+    def _watch_other_contact(self, m, d):
+        """Every physics step: note what the robot touches that is not itself and not the
+        floor, per robot link and thing touched: when they first and last touched, for how
+        long in all, and the largest force with its time. This layer does not judge it:
+        fingers on the thing being held are in here too. A scene's check decides which
+        of these the robot was meant to touch (see scenes.STRAY_CONTACT_N). The real robot
+        sees a push it did not plan as a jump in motor current while nothing is grasped."""
+        n = d.ncon
+        if n == 0:
+            return
+        if not hasattr(self, "_rob_geom2"):
+            self._rob_geom2 = np.isin(m.geom_bodyid, list(g.robot_bodies(m)))
+            self._floor_geom = (m.geom_bodyid == 0) | (m.geom_type == mujoco.mjtGeom.mjGEOM_PLANE)
+            self._body_name = [m.body(b).name for b in range(m.nbody)]
+            self._geom_name = [m.geom(i).name for i in range(m.ngeom)]
+            self._g6 = np.zeros(6)
+        g1, g2 = d.contact.geom1[:n], d.contact.geom2[:n]
+        r1, r2 = self._rob_geom2[g1], self._rob_geom2[g2]
+        seen = set()
+        for i in np.flatnonzero((r1 ^ r2) & ~(self._floor_geom[g1] | self._floor_geom[g2])):
+            gr, go = (int(g1[i]), int(g2[i])) if r1[i] else (int(g2[i]), int(g1[i]))
+            br, bo = int(m.geom_bodyid[gr]), int(m.geom_bodyid[go])
+            key = (self._body_name[br], self._body_name[bo])
+            mujoco.mj_contactForce(m, d, int(i), self._g6)
+            t, f = round(float(d.time), 2), round(abs(float(self._g6[0])), 1)
+            e = self.other_contact.setdefault(key, {"part": self.describe_body(br), "link": key[0], "touched": key[1],
+                                                    "at": self._geom_name[go] or key[1], "first_s": t, "last_s": t,
+                                                    "peak_n": 0.0, "peak_s": t, "contact_s": 0.0})
+            e["last_s"] = t
+            if f > e["peak_n"]:
+                e["peak_n"], e["peak_s"], e["at"] = f, t, self._geom_name[go] or key[1]
+            if key not in seen:  # time in contact, counted once per physics step
+                seen.add(key)
+                e["contact_s"] = round(e["contact_s"] + m.opt.timestep, 4)
 
     def _watch_self_contact(self, m, d):
         """Every physics step: note when two of the robot's own parts touch (arm against

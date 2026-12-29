@@ -115,6 +115,29 @@ def _no_self_contact(ctx):
                  real_robot="self-collision check on the robot's own joint readings, and jumps in motor current")
 
 
+STRAY_CONTACT_N = 2.0  # the same allowance for a brush against anything else
+
+
+def _no_stray_contact(ctx):
+    """The robot may press on the things it handles, and only with its fingers. Anything
+    else it pressed on (a table's edge, a machine's frame, a tool with its arm) counts."""
+    from .skills.manipulation import item_bodies
+
+    seen = getattr(ctx.robot, "other_contact", {}) or {}
+    handled = set()
+    for item_id, it in ctx.tools.items.items():
+        if it.get("grasp_points") and it.get("sim_body"):
+            handled |= set(item_bodies(ctx, item_id))
+    stray = sorted((r for r in seen.values() if not ("gripper" in (r["part"] or "") and r["touched"] in handled)),
+                   key=lambda v: v["first_s"])
+    hard = [r for r in stray if r["peak_n"] >= STRAY_CONTACT_N]
+    return Check("no_stray_contact", not hard, stray,
+                 f"the robot presses with {STRAY_CONTACT_N} N or more only on the things it handles, and only with its fingers",
+                 "sim_state", "each entry: the robot's part and link, what it touched and where, when they first and last "
+                 "touched (s), for how long in all (s), and the largest force (N) with its time (s)",
+                 real_robot="jumps in motor current while nothing is being grasped; a bumper or skin sensor on the hand")
+
+
 def _printing(ctx):
     st = ctx.devices["octoprint"].job()["state"]
     return Check("printing", st == "Printing", st, "Printing", "device")
@@ -124,13 +147,17 @@ def _print_bed_proxies():
     sys.path.insert(0, str(REPO / "sim" / "print_bed"))
     from print_bed import scene
 
-    return scene.PROXIES + ("AhaRobot gripper may be commanded past closed to squeeze thin sheets",)
+    return scene.PROXIES + (
+        "AhaRobot gripper may be commanded past closed to squeeze thin sheets",
+        "the simulated base does not hold its place while it is not driving: a steady push moves it (about 1 mm/s per 3 N)",
+    )
 
 
 SCENES = {
     "print_bed": Scene("print_bed", _print_bed_setup,
                        {"prints_removed": _prints_removed, "sheet_seated": _sheet_seated, "sheet_clean": _sheet_clean,
                         "tool_home": _tool_home, "robot_clear": _robot_clear, "no_self_contact": _no_self_contact,
+                        "no_stray_contact": _no_stray_contact,
                         "printing": _printing},
                        _print_bed_proxies()),
 }

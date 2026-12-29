@@ -1,6 +1,6 @@
 {
   "name": "clear_print_bed",
-  "version": 3,
+  "version": 4,
   "scene": "print_bed",
   "author": "Claude (written by hand through the same save_task interface an LLM uses; no model call)",
   "description": "Take the finished print off the Prusa MK3S, clean the steel sheet, put it back, check the bed is clear and start the next print.",
@@ -34,5 +34,6 @@
      "why": "the camera must confirm an empty bed before printing"},
     {"id": "print", "skill": "start_print", "args": {"file": "next_part.gcode"}, "on_fail": "abort"}
   ],
-  "success": ["prints_removed", "sheet_seated", "sheet_clean", "tool_home", "robot_clear", "no_self_contact", "printing"]
+  "success": ["prints_removed", "sheet_seated", "sheet_clean", "tool_home", "robot_clear", "no_self_contact", "no_stray_contact",
+              "printing"]
 }
