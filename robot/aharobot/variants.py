@@ -45,7 +45,8 @@ class Robot:
     arms: str = "scara"  # or "pitch"
     lift_extra: float = 0.0
     gripper: str = "stock"
-    riser: float = 0.0  # m, post between each lift carriage and its arm
+    riser: float = 0.0  # m, post between lift carriage and arm
+    riser_arms: str = "rl"  # which arms have one
 
 
 ROBOTS = {
@@ -75,10 +76,12 @@ def home(robot: str, lift: float = 1.0, opening: float = 0.03) -> dict[str, floa
 
 
 def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: str | None = None,
-              wrist_limit: float | None = None, riser: float | None = None) -> mujoco.MjSpec:
-    """The robot on its own. `lift_extra`, `gripper` and `riser` override the named robot's.
+              wrist_limit: float | None = None, riser: float | None = None,
+              riser_arms: str | None = None) -> mujoco.MjSpec:
+    """The robot on its own. `lift_extra`, `gripper`, `riser` and `riser_arms` override the named robot's.
 
-    riser (m) puts each arm that far above its lift carriage on a post.
+    riser (m) puts the arms in riser_arms ("r", "l" or "rl") that far above their lift
+    carriages, on posts.
     lift_extra (m) lengthens both lifts and the column, and raises the head.
     gripper: "flat_pads" puts a flat rubber pad (3 x 5 cm, 2 mm) on the inside of each
     finger; "wide_flat_pads" also lets the fingers open to 180 mm instead of 120 mm.
@@ -96,7 +99,7 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
     if lift_extra:
         _taller(spec, lift_extra)
     if riser:
-        _riser(spec, riser)
+        _riser(spec, riser, r.riser_arms if riser_arms is None else riser_arms)
     if gripper != "stock":
         _pads(spec)
     if gripper == "wide_flat_pads":
@@ -155,8 +158,8 @@ def _taller(spec, extra: float):
     mesh.userface = f.ravel().tolist()
 
 
-def _riser(spec, h: float):
-    for s in "rl":
+def _riser(spec, h: float, arms: str):
+    for s in arms:
         b = spec.body(f"link_{s}1")
         b.pos[2] += h
         b.pos[1] += -0.03 if s == "r" else 0.03  # outwards, so the shoulder clears the head's mount

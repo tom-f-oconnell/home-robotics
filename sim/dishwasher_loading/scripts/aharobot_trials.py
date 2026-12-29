@@ -41,12 +41,16 @@ def main():
     ap.add_argument("--no-regrasp", action="store_true", help="don't lay cups down and re-pick them")
     ap.add_argument("--wire-rack", action="store_true", help="open wire rack bases instead of solid plates")
     ap.add_argument("--variant", "--robot", default="stock", help="a robot from robot/aharobot/variants.py: "
-                    "stock, tall, tall_stock_gripper, pitch, pitch_noyaw")
+                    "stock, tall, tall_stock_gripper, tall_riser, pitch, pitch_riser, pitch_noyaw")
+    ap.add_argument("--riser", type=float, default=None, help="post between lift carriage and arm (m)")
+    ap.add_argument("--riser-arms", default=None, choices=["r", "l", "rl"], help="which arms have that post")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
     from dishwasher_loading import aharobot_loading
 
     aharobot_loading.VARIANT = args.variant
+    aharobot_loading.RISER = args.riser
+    aharobot_loading.RISER_ARMS = args.riser_arms
     if args.out is None:
         args.out = "outputs/aharobot_loading" + ("" if args.variant == "stock" else f"_{args.variant}")
     from dishwasher_loading.aharobot_loading import WRIST_CONTROLLER
