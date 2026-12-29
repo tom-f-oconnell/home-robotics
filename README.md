@@ -112,12 +112,43 @@ are converted at 7.2 RMB per USD, the rate that parts list uses. "Est." means I 
 not confirm a price for that exact part. No table includes shipping, sales tax or import
 duties, and the Taobao parts need a forwarding agent outside China.
 
+**Dishes onto a first wall shelf at 1.40 m, simulated** (`sim/design_study/first_shelf.py`;
+dinner plate, side plate, bowl, mug and glass, each from 4 start positions on the counter,
+one dish at a time onto an empty shelf):
+
+| Robot | On the shelf at 1.40 m | At 1.50 m (1 try per dish) | At 1.60 m (1 try per dish) |
+| --- | --- | --- | --- |
+| Stock AhaRobot | 0 of 5 (1 try per dish) | | |
+| Lift 35 cm taller, stock arms, **stock gripper** | 20 of 20 | 4 of 5, not the bowl | plates only |
+| New arms (modification 2) | 20 of 20 | 3 of 5, not the bowl or glass | 3 of 5, not the bowl or mug |
+| New arms without the shoulder yaw motors | 0 of 5 (1 try per dish) | | |
+
+So the taller lift alone does this job, and the wider fingers aren't needed for it. It puts
+cups about 9 to 16 cm behind the shelf's front edge; the new arms reach further back.
+
+**Rough landed cost in the US, without a computer or sales tax** (est.): about $1.6k to $1.9k
+with only the taller lift, and $2.9k to $3.2k with the new arms. This assumes 40% duty on
+Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
+the exact rate depends on each part's customs code), $200 to $400 of freight (a guess), and
+reusing an ODrive 3.6 already owned (saves $38). Reusing the 6374 motor saves almost nothing,
+because each lift already comes with a stepper.
+
+**Existing open-source arms instead of our own:**
+
+- [reBot B601-DM](https://github.com/Seeed-Projects/reBot-DevArm): 1.5 kg, 77 cm reach, with
+  published CAD. Its [structure kit](https://www.seeedstudio.com/reBot-Arm-B601-DM-Body-Structure-Kit-p-6753.html)
+  is $202.80, and 3 DM-J4340P and 4 DM-J4310 motors add about $1,025 at the seller used below,
+  so about $1.2k per arm. That is well over our own design's cost.
+- [AM-ARM200](https://github.com/liyiteng/AM-ARM): about $243 in parts per arm, 1 kg and 52 cm
+  claimed, on Feetech servos. Cheap, but it's young, and the payload leaves little margin.
+  Not simulated here.
+
 ### Modification 1: lift 35 cm taller, and wider fingers with flat pads (about +$95, robot about $1.09k)
 
 Keeps the stock arms. The gripper reaches the front of a shelf at 1.40 m instead of
-none, and about 1.50 m pointing down (est.) instead of 1.15 m. The finger change is the
-least proven part: in simulation a wider gripper has not yet picked up a bowl, and the
-stock gripper now loads bowls using both hands.
+none, and about 1.50 m pointing down (est.) instead of 1.15 m. The fingers are optional:
+the stock gripper did every shelf test above, and a wider one has not yet picked up a bowl
+in simulation. With the lift alone the change is about +$65.
 
 | Part | Qty | Unit | Subtotal | Price status |
 | --- | --- | --- | --- | --- |
@@ -173,6 +204,6 @@ In simulation it reaches 10 of 12 cupboard spots (stock: 0) and holds 1 kg at fu
   That makes the net about +$1,430 to $1,530, so the robot is about $2.4k to $2.5k.
 - Sellers disagree on the V4 DM-J4340's rated torque: 12 N·m or 14 N·m. The simulation
   assumes 12.
-- Still open: whether the shoulder yaw motors can be dropped (saves $250), and whether
-  both arms should share one lift. The wider fingers from modification 1 can be added
+- The shoulder yaw motors ($250) can't simply be dropped: without them no dish got onto the
+  shelf in simulation. Still open: whether both arms should share one lift. The wider fingers from modification 1 can be added
   to this one for about $30.

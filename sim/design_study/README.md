@@ -122,3 +122,30 @@ Cutlery mostly fails at "no base pose" for the basket's pre-place pose (best IK 
 4 to 5 cm). Cups fail at the turn-over step: the push that tips a cup onto its side
 doesn't tip it with this arm, and the lying glass can't be re-picked. Plates onto the
 1.40 m shelf: still no base pose (best IK error 3 to 3.5 cm) on 2 layouts.
+
+## First shelf: taller lift or new arms? (2026-12-29, `first_shelf.py`)
+
+Counter to the 1.40 m shelf, 5 dish types, dish moved up to 12 cm along the counter
+(`--jitter 0.12`), 4 seeds. `tall` here is the stock arms and **stock gripper** on lifts
+35 cm longer.
+
+| Shelf floor | tall | pitch |
+| --- | --- | --- |
+| 1.40 m | 20 of 20 | 20 of 20 |
+| 1.45 m (1 seed) | 4 of 5 (bowl) | not run |
+| 1.50 m (1 seed) | 4 of 5 (bowl) | 3 of 5 (bowl, glass) |
+| 1.60 m (1 seed) | 2 of 5 (bowl, mug, glass) | 3 of 5 (bowl, mug) |
+
+Missed types in brackets. At 1.40 m, stock AhaRobot and `pitch_noyaw` got 0 of 5.
+
+What changed since the "no base pose" results above:
+
+- Plates were blocked by the gripper, not by reach: the lower finger and the hand hit the
+  shelf when a plate is slid in level. Now the plate is set down with its rim over the shelf
+  edge, let go, and pushed in with closed fingertips. Bowls too, held by the front wall.
+- The base position and heading are solved together with the arm, instead of tried on rings.
+
+Limits: one dish at a time, an empty shelf, no stacking, plates staged with their rim over
+the counter's edge, the simulator's own object poses instead of cameras, and a base that
+can slide in any direction. When the base isn't facing the cupboard (within 20 degrees) the
+arm alone has to reach in, but how a two-wheeled base gets to such a spot isn't simulated.
