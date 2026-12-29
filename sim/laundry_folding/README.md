@@ -494,6 +494,10 @@ without cloth (one position each) on the taller lift and the pitch arms:
 - On all five short tops the pitch arms' hands don't both fit on the folded hem, so the
   one-hand fallback is used.
 
+Short trousers are now moved nearer the robot when their far edge would lie beyond 0.54 m.
+Before that the pitch arms reached only 4 of 10 of FoldNet's short trousers; now all 10
+(`paper_fold.py --kinds pant_short`). Runs up to ab1755e have them further out.
+
 Reaching says nothing about whether the cloth folds. That needs the GPU run.
 
 **CPU runs at about 1000 vertices (seed 0, one at a time), for reference:**

@@ -49,6 +49,10 @@ TT = fn.TABLE_TOP
 # body (each arm's reach map is in the README), so every grab and drop point has to
 # stay inside that.
 CENTRE = {"top_long": (0.44, 0.0), "top_short": (0.40, -0.04), "pant_long": (0.36, 0.0), "pant_short": (0.48, 0.0)}
+# Short trousers: waist and leg ends are laid on the far edge, and the pitch arms reach
+# only to about 0.55 m there. So larger ones are moved nearer, as far as the table allows.
+FAR_EDGE = {"pant_short": 0.54}  # m, no part of the garment beyond this
+NEAR_EDGE = 0.25  # m, but never nearer than this (the table starts at 0.22)
 POS_JITTER = 0.03  # m, uniform in x and y
 YAW_JITTER = np.radians(10)
 # Garment frame -> world yaw. Long top: collar away from the robot, garment's left on the
@@ -190,6 +194,10 @@ class Episode:
         off = np.array(CENTRE[kind]) + rng.uniform(-POS_JITTER, POS_JITTER, 2)
         v = self.g.vertices @ rotz(yaw).T
         v[:, :2] += off - 0.5 * (v[:, :2].min(0) + v[:, :2].max(0))
+        if self.kind in FAR_EDGE:
+            dx = max(min(FAR_EDGE[self.kind] - v[:, 0].max(), 0.0), min(NEAR_EDGE - v[:, 0].min(), 0.0))
+            v[:, 0] += dx
+            off[0] += dx
         v[:, 2] += TT + 0.012 - v[:, 2].min()
         self.v0 = v
         self.seed, self.yaw, self.off = seed, yaw, off
