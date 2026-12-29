@@ -17,6 +17,7 @@ import numpy as np
 from motions import TIP, TORQUE_SHARE, Mover, Option, Way, X, Y, Z, along, g, hand, scene, wd
 
 PRESS_GAP = 0.6  # s between the two presses of the start button
+POD_TRIES = 8  # a miss in the bucket costs only time: stir and try again
 POD_GRIP = 5.0  # N per finger to hold a pod with; a real one bursts when squeezed hard
 FINGER_X = -0.006  # m from the TCP to the middle of the fingers' width, along its x
 RACK_SPEED = 0.10  # m/s
@@ -65,7 +66,7 @@ class Cycle:
     def step(self, name, fn, *args) -> bool:
         st = Step(name, False)
         t0 = self.d.time
-        for k in range(self.tries + 2 * (name == "pod into cup")):
+        for k in range(POD_TRIES if name == "pod into cup" else self.tries):
             st.tries = k + 1
             w0 = time.time()
             why = fn(*args)
@@ -259,13 +260,13 @@ class Cycle:
         if not opts:
             return "no pod lies in a way it can be grasped"
         g.set_gripper(self.ctrl, s, 0.028, 0.4)
-        # fingers that go down beside a pod without touching anything hardly ever miss it; only if
-        # there is no such place may they push a little into its neighbours or the bucket
-        pl = self._find(opts, stats := {}, seconds=0.5 * self.plan_seconds)
+        # fingers that go down beside a pod without touching anything hardly ever miss it. If there is no
+        # such place they may push a little into its neighbours, which give way; the bucket's wall doesn't.
+        pl = self._find(opts, stats := {}, seconds=0.4 * self.plan_seconds)
         if pl is None:
             for o in opts:
-                o.near_ok = (*pods, "pod_bucket")
-            pl = self._find(opts, stats)
+                o.near_ok = pods
+            pl = self._find(opts, stats, seconds=0.4 * self.plan_seconds)
         if pl is None:
             return self._why("no way to grasp a pod", stats)
         name, opening = info[pl.index]
