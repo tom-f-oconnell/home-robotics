@@ -568,6 +568,12 @@ check did not catch it either: it watches the robot's own parts, and the pad is 
 one. By that check's own limit of 2 N this run would have failed if a thing in the
 hand counted as part of the hand. It should, and that is the next change to make.
 
+![Bed camera on layout 1 while the pad is carried to its stand](img/print_bed_pad_at_printer_upright.png)
+
+Four frames of the bed camera from that run. The pad (blue) is in the left gripper, and
+the printer's left upright is the dark column at the upper left. The record has the pad
+on the upright from 160.68 s.
+
 **Layout 4, wiping.** The judgement proposed a trial: press the pad more lightly (1.0 mm
 of deflection, not 1.5). Run to that step, nothing changes: the shoulder is at 90% of
 its limit or more for 1.4 s instead of 1.6, and the hand trails by 3.5 cm either way.
