@@ -61,8 +61,8 @@ _REAL = dict(
     PLATE_ROWS={"dinner_plate": (-0.1278, 0.085), "side_plate": (-0.0991, -0.125)}, PLATE_PITCH=0.0574,
     BASKET_X=(-0.246, -0.150), BASKET_Y=(-0.160, -0.0675, 0.025, 0.1175, 0.210),
     UPPER_SPOTS={"bowl": (-0.135, (-0.16, 0.0, 0.16)), "mug": (-0.01, (-0.18, -0.06, 0.06)),
-                 "glass": (0.125, (-0.18, -0.07, 0.04))},
-    CHEF_KNIFE_SPOT=((0.0, 0.205), (1, 0, 0)))
+                 "glass": (0.165, (-0.18, -0.07, 0.04))},
+    CHEF_KNIFE_SPOT=((0.0, 0.072), (1, 0, 0)))
 
 
 def use_dishwasher(kind: str) -> None:

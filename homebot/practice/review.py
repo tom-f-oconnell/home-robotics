@@ -255,7 +255,10 @@ def main():
     elif a.do == "label":
         label(a.data / a.what[0], a.what[1], a.why, a.by)
     elif a.do == "learn":
-        st, path = learn(a.data, a.what[0], a.task or ap.error("learn needs --task"), a.robot)
+        try:
+            st, path = learn(a.data, a.what[0], a.task or ap.error("learn needs --task"), a.robot)
+        except ValueError as e:
+            raise SystemExit(str(e)) from None
         print(f"{path}\nfitted on {st.data['attempts']} grasps, {st.data['worked']} of which held; on sessions left out: {st.data['left_out']}"
               "\nIt is not used until a session is run with --strategy.")
     elif a.do == "retest":
