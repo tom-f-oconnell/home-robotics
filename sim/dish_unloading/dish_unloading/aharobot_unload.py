@@ -65,6 +65,10 @@ class AhaRobotUnloadEnv(DishUnloadingEnv):
             self._seed = seed
         self.layout = scene.sample_layout(self._seed, self.fill)
         self._seed += 1
+        if options and options.get("only"):  # leave out everything else, for speed: "plates", "cutlery" or "upper"
+            def group(i):
+                return "upper" if i.where == "dishwasher_upper" else "plates" if "plate" in i.type else "cutlery"
+            self.layout.items = [i for i in self.layout.to_unload if group(i) == options["only"]]
         xml = scene.build_mjcf(self.layout, gripper=False, removable_basket=True)
         self.model = scene_with_aharobot(xml, lift_extra=self.lift_extra, gripper=self.gripper,
                                          variant=self.variant)
@@ -146,7 +150,7 @@ class AhaRobotUnloader:
             self.on_frame(self.env)
 
     # -------------------------------------------------------------- skills
-    def _footprint_blocked(self, bx, by, yaw, margin=0.06):
+    def _footprint_blocked(self, bx, by, yaw, margin=0.06, counter=False):
         """Chassis rectangle (grown by `margin`) overlapping the open drawer or the
         open dishwasher door. Contact checks alone let the base graze them."""
         e = self.env
@@ -159,13 +163,11 @@ class AhaRobotUnloader:
         xs = np.linspace(-0.583 - margin, CHASSIS_FRONT + margin, 12)
         ys = np.linspace(-CHASSIS_HALF_WIDTH - margin, CHASSIS_HALF_WIDTH + margin, 8)
         c, sn = np.cos(yaw), np.sin(yaw)
-        for lx in xs:
-            for ly in ys:
-                wx, wy = bx + c * lx - sn * ly, by + sn * lx + c * ly
-                for x0, x1, y0, y1 in keep:
-                    if x0 <= wx <= x1 and y0 <= wy <= y1:
-                        return True
-        return False
+        lx, ly = (a.ravel() for a in np.meshgrid(xs, ys))
+        wx, wy = bx + c * lx - sn * ly, by + sn * lx + c * ly
+        if counter and wy.max() > margin - 0.01:  # the cabinets, all along y = 0
+            return True
+        return any(np.any((x0 <= wx) & (wx <= x1) & (y0 <= wy) & (wy <= y1)) for x0, x1, y0, y1 in keep)
 
     def _path_blocked(self, bx, by, yaw, ignore=()):
         """drive_base comes in straight from (bx, clear_y()) at the final yaw; veto base
@@ -191,6 +193,20 @@ class AhaRobotUnloader:
         e = self.env
         return G.plan_base(e.model, e.data, self.side, poses, near=near, ignore=ignore,
                            keep_out=lambda x, y, yaw: self._path_blocked(x, y, yaw, ignore))
+
+    def _plan_any(self, options, ignore, tries=1500, stats=None):
+        """Base pose and arm targets for one of several ways to do something (each a list of TCP
+        poses), base and arm solved together. Returns (plan, option index) or None."""
+        e = self.env
+        m, d = e.model, e.data
+        start = [d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_y", "base_yaw")]
+
+        def no_way(x, y, yaw):  # the drive there, as _go will do it
+            return G.base_path(start, x, y, yaw, clear_y(),
+                               lambda *b: self._footprint_blocked(*b, margin=0.02)) is None
+
+        return G.solve_base(m, d, self.side, options, ignore=ignore, tries=tries, stats=stats, path_blocked=no_way,
+                            keep_out=lambda *b: self._footprint_blocked(*b, margin=0.03, counter=True))
 
     def _travel_lift(self):
         """Raise both lifts so nothing on the arms is below drawer/counter height."""
@@ -234,18 +250,46 @@ class AhaRobotUnloader:
         e, s = self.env, self.side
         m, d = e.model, e.data
         b = m.body(name).id
-        pos, R = d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
         failed = []
-        for gname, tcp, Rt, opening in grasp_poses(e._item_type[name], pos, R,
-                                                    max_open=0.18 if e.gripper == "wide_flat_pads" else 0.12):
-            pre = (tcp - Rt[:, 2] * 0.10, Rt)
-            # other dishwasher items may get nudged by the fingers; that's allowed
-            loose = [i.name for i in e.layout.to_unload]
-            plan = self._plan([pre, (tcp, Rt)], near=tcp[:2], ignore=loose)
-            if plan is None:
-                continue
+
+        def look():
+            w = grasp_poses(e._item_type[name], d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy(),
+                            max_open=0.18 if e.gripper == "wide_flat_pads" else 0.12)
+            # the same grasps with the hand rolled half a turn
+            return w + [(n, p, Rw @ np.diag([-1.0, -1.0, 1.0]), o) for n, p, Rw, o in w]
+
+        used, replans = set(), 0
+        # other dishwasher items may get nudged by the fingers; that's allowed
+        loose = [i.name for i in e.layout.to_unload]
+        while len(failed) < 3:
+            seen_at = d.xpos[b].copy()
+            ways = [w for w in look() if w[0] not in used]
+            if not ways:
+                break
+            got = None
+            edges = [w for w in ways if w[0].startswith("cutlery_edges")]
+            for ways in ([edges, [w for w in ways if not w[0].startswith("cutlery_edges")]] if edges else [ways]):  # squarest grip first
+                got = ways and self._plan_any([[(p - Rw[:, 2] * 0.10, Rw), (p, Rw)] for _, p, Rw, _ in ways], loose)
+                if got:
+                    break
+            if not got:
+                break
+            plan, k = got
+            gname, tcp, Rt, opening = ways[k]
             G.set_gripper(e.ctrl, s, opening, 0.3)
             self._go(plan)
+            # Look again from up close: loosely leaning cutlery slides a few cm while the robot
+            # drives. Moved a lot: plan again. A little: same grasp, nearest to the planned hand pose.
+            moved = np.linalg.norm(d.xpos[b] - seen_at)
+            if moved > 0.008 and replans < 2:
+                replans += 1
+                continue
+            used.add(gname)
+            if moved > 0.003:
+                same = [w for w in look() if w[0] == gname]
+                if same:
+                    _, tcp, Rt, opening = max(same, key=lambda w: np.trace(w[2].T @ Rt))
+            pre = (tcp - Rt[:, 2] * 0.10, Rt)
             G.move_tcp_pose(e.ctrl, s, *pre, seconds=1.0)
             G.move_tcp_pose(e.ctrl, s, tcp, Rt, seconds=1.0)
             G.close_gripper(e.ctrl, s)
@@ -257,10 +301,14 @@ class AhaRobotUnloader:
             p, Rnow = G.tcp_pose(m, d, s)
             G.move_tcp_pose(e.ctrl, s, p + [0, 0, 0.25], Rnow, seconds=2.0)
             if not G.holding(m, d, s, name):
-                return Attempt(name, "lift", False, f"{gname}: dropped while lifting")
+                failed.append(f"{gname} dropped it")
+                if e._item_type[name] not in CUTLERY:
+                    return Attempt(name, "lift", False, f"{gname}: dropped while lifting")
+                G.set_gripper(e.ctrl, s, opening, 0.3)  # it falls back into the basket: try again
+                continue
             return Attempt(name, "picked", True, gname)
         if failed:
-            return Attempt(name, "grasp", False, f"fingers not both on the item ({', '.join(failed)})")
+            return Attempt(name, "grasp", False, f"no grasp held ({', '.join(failed)})")
         return Attempt(name, "plan_pick", False, "no base pose reaches a grasp")
 
     def place_cutlery(self, name: str, tilt_deg: float = 40.0) -> Attempt:  # noqa: C901
@@ -352,10 +400,21 @@ class AhaRobotUnloader:
             gc = Rnow.T @ (d.geom_xpos[g] - d.xpos[b])
             gR = iR @ (Rnow.T @ d.geom_xmat[g].reshape(3, 3))
             low = min(low, (iR @ gc)[2] - (np.abs(gR) @ m.geom_aabb[g, 3:])[2])
-        ipos = np.array([xy[0], xy[1], scene.COUNTER_Z - low + drop])
-        place = G.tcp_for_item(rel, ipos, iR)
-        above = G.tcp_for_item(rel, ipos + [0, 0, 0.10], iR)
-        plan = self._plan([above, place], near=ipos[:2], ignore=[name])
+        # that spot, or others near it, with the item turned any way about the vertical
+        ways = []
+        shifts = ((0, 0), (0, -0.10), (0.15, 0), (0.15, -0.10), (-0.10, 0))
+        plate = ITEM_TYPES[e._item_type[name]].kind == "plate" if name in e._item_type else False
+        if flat and plate:  # rim hanging 8 cm over the counter's front edge, so the lower finger has room
+            shifts = [(dx, ITEM_TYPES[e._item_type[name]].dims[0] - 0.08 - xy[1]) for dx in (0, 0.12, 0.2, -0.08)]
+        for dx, dy in shifts:
+            ipos = np.array([xy[0] + dx, xy[1] + dy, scene.COUNTER_Z - low + drop])
+            for spin in np.arange(8) * np.pi / 4:
+                Rs = G.rot_about(np.array([0, 0, 1.0]), spin) @ iR
+                ways.append([G.tcp_for_item(rel, ipos + [0, 0, 0.10], Rs), G.tcp_for_item(rel, ipos, Rs)])
+        got = self._plan_any(ways, [name])
+        plan = got and got[0]
+        if got:
+            above, place = ways[got[1]]
         if plan is None:
             return Attempt(name, "plan_place", False, "no base pose sets it on the counter")
         if not G.holding(m, d, s, name):
@@ -371,6 +430,8 @@ class AhaRobotUnloader:
         G.move_tcp_pose(e.ctrl, s, pr - Rr[:, 2] * 0.08, Rr, seconds=0.8)
         e.ctrl.run(1.0)
         on = abs(d.xipos[b][2] - scene.COUNTER_Z) < 0.15 and d.xipos[b][1] > 0
+        if plate:  # not left standing on its edge
+            on = on and abs(d.xmat[b][8]) > 0.9
         return Attempt(name, "on_counter", bool(on), f"z={d.xipos[b][2]:.3f}")
 
     # ------------------------------------------------- cutlery via the basket

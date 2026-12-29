@@ -54,6 +54,15 @@ def grasp_poses(item_type: str, pos, R, finger_depth: float = 0.04, max_open: fl
             # is pinched square-on; straight down as a fallback
             out.append(("cutlery_top_along", tcp, _frame(-up_end, R[:, 2]), 0.02))
             out.append(("cutlery_top", tcp, _frame(DOWN, R[:, 2]), 0.02))
+            # A piece leaning over in a basket leaves no room above and below it for fingers
+            # pinching its thickness. Fingers closing on its two edges stay square to it
+            # however far it leans, coming straight down or partly along the shaft.
+            width = (spec.dims[2] if head_up else spec.dims[1]) / 2  # of the end being pinched
+            for back in (0.018, 0.03, 0.045):
+                for share in (0.0, 0.5):
+                    z = (1 - share) * DOWN - share * up_end
+                    out.append((f"cutlery_edges_{int(back * 1000)}", tip - up_end * back,
+                                _frame(z, R[:, 1]), width + 0.012))
         else:  # lying flat: pinch the middle of the handle from above, across its width,
             # fingertips just clear of the surface underneath
             mid = pos - axis * (L - head_len) * 0.25
@@ -64,6 +73,13 @@ def grasp_poses(item_type: str, pos, R, finger_depth: float = 0.04, max_open: fl
         r = spec.dims[0]
         top = pos + np.array([0, 0, r])
         out.append(("plate_rim_top", top - [0, 0, finger_depth], _frame(DOWN, n), 0.02))
+        # further round the rim toward the robot's side (-y), hand pointing at the plate's
+        # centre: closer to where the robot can stand, for plates at the back of a rack
+        front = np.cross(n, [0, 0, 1.0])
+        front *= -np.sign(front[1]) or 1.0
+        for deg in (30, 50):
+            u = np.cos(np.radians(deg)) * -DOWN + np.sin(np.radians(deg)) * front
+            out.append((f"plate_rim_{deg}", pos + u * (r - finger_depth), _frame(-u, n), 0.02))
     else:
         # Hollow items upside down on the upper rack: side grasp around the body,
         # approaching level from the robot's side (-y), fingers horizontal.
@@ -71,6 +87,15 @@ def grasp_poses(item_type: str, pos, R, finger_depth: float = 0.04, max_open: fl
         c = pos + R[:, 2] * h * 0.5
         if 2 * rt + 0.01 <= max_open:
             # fits between the fingers (max_open: 120 mm stock): side grasp around the body
+            # from above, around the closed end: the only way past high rack walls. Fingers
+            # close across the handle's direction (local x) or diagonally to it, not on it.
+            depth = 0.06 if h > 0.11 else 0.045
+            for lean in (0, 25):  # hand leaning back toward the robot's side
+                appr = np.array([0, np.sin(np.radians(lean)), -np.cos(np.radians(lean))])
+                for ang in (90, 45, 135):
+                    y = np.cos(np.radians(ang)) * R[:, 0] + np.sin(np.radians(ang)) * R[:, 1]
+                    tcp = pos + R[:, 2] * depth  # body origin is at the closed end, on top
+                    out.append((f"hollow_top_{ang}_{lean}", tcp, _frame(appr, y), min(max_open / 2, rt + 0.012)))
             # side grasp around the body, level, from any of 8 headings (+y first)
             for k in (2, 1, 3, 0, 4, 5, 7, 6):
                 a = np.pi / 4 * k
