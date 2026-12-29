@@ -250,23 +250,46 @@ class AhaRobotUnloader:
         e, s = self.env, self.side
         m, d = e.model, e.data
         b = m.body(name).id
-        pos, R = d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
         failed = []
-        ways = grasp_poses(e._item_type[name], pos, R, max_open=0.18 if e.gripper == "wide_flat_pads" else 0.12)
-        # the same grasps with the hand rolled half a turn
-        ways += [(n, p, Rw @ np.diag([-1.0, -1.0, 1.0]), o) for n, p, Rw, o in ways]
+
+        def look():
+            w = grasp_poses(e._item_type[name], d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy(),
+                            max_open=0.18 if e.gripper == "wide_flat_pads" else 0.12)
+            # the same grasps with the hand rolled half a turn
+            return w + [(n, p, Rw @ np.diag([-1.0, -1.0, 1.0]), o) for n, p, Rw, o in w]
+
+        used, replans = set(), 0
         # other dishwasher items may get nudged by the fingers; that's allowed
         loose = [i.name for i in e.layout.to_unload]
-        while ways and len(failed) < 3:
-            got = self._plan_any([[(p - Rw[:, 2] * 0.10, Rw), (p, Rw)] for _, p, Rw, _ in ways], loose)
-            if got is None:
+        while len(failed) < 3:
+            seen_at = d.xpos[b].copy()
+            ways = [w for w in look() if w[0] not in used]
+            if not ways:
+                break
+            got = None
+            edges = [w for w in ways if w[0].startswith("cutlery_edges")]
+            for ways in ([edges, [w for w in ways if not w[0].startswith("cutlery_edges")]] if edges else [ways]):  # squarest grip first
+                got = ways and self._plan_any([[(p - Rw[:, 2] * 0.10, Rw), (p, Rw)] for _, p, Rw, _ in ways], loose)
+                if got:
+                    break
+            if not got:
                 break
             plan, k = got
             gname, tcp, Rt, opening = ways[k]
-            ways = [w for w in ways if w[0] != gname]
-            pre = (tcp - Rt[:, 2] * 0.10, Rt)
             G.set_gripper(e.ctrl, s, opening, 0.3)
             self._go(plan)
+            # Look again from up close: loosely leaning cutlery slides a few cm while the robot
+            # drives. Moved a lot: plan again. A little: same grasp, nearest to the planned hand pose.
+            moved = np.linalg.norm(d.xpos[b] - seen_at)
+            if moved > 0.008 and replans < 2:
+                replans += 1
+                continue
+            used.add(gname)
+            if moved > 0.003:
+                same = [w for w in look() if w[0] == gname]
+                if same:
+                    _, tcp, Rt, opening = max(same, key=lambda w: np.trace(w[2].T @ Rt))
+            pre = (tcp - Rt[:, 2] * 0.10, Rt)
             G.move_tcp_pose(e.ctrl, s, *pre, seconds=1.0)
             G.move_tcp_pose(e.ctrl, s, tcp, Rt, seconds=1.0)
             G.close_gripper(e.ctrl, s)
@@ -278,10 +301,14 @@ class AhaRobotUnloader:
             p, Rnow = G.tcp_pose(m, d, s)
             G.move_tcp_pose(e.ctrl, s, p + [0, 0, 0.25], Rnow, seconds=2.0)
             if not G.holding(m, d, s, name):
-                return Attempt(name, "lift", False, f"{gname}: dropped while lifting")
+                failed.append(f"{gname} dropped it")
+                if e._item_type[name] not in CUTLERY:
+                    return Attempt(name, "lift", False, f"{gname}: dropped while lifting")
+                G.set_gripper(e.ctrl, s, opening, 0.3)  # it falls back into the basket: try again
+                continue
             return Attempt(name, "picked", True, gname)
         if failed:
-            return Attempt(name, "grasp", False, f"fingers not both on the item ({', '.join(failed)})")
+            return Attempt(name, "grasp", False, f"no grasp held ({', '.join(failed)})")
         return Attempt(name, "plan_pick", False, "no base pose reaches a grasp")
 
     def place_cutlery(self, name: str, tilt_deg: float = 40.0) -> Attempt:  # noqa: C901

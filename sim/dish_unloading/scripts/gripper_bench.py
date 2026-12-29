@@ -31,6 +31,7 @@ def main():
     ap.add_argument("--seed", type=int, default=2)
     ap.add_argument("--alone", action="store_true", help="a fresh scene per item, with only the dishes around it "
                     "(plates, cutlery or the upper rack): faster, and one failure can't disturb the next")
+    ap.add_argument("--pick-only", action="store_true", help="stop once the item is lifted out")
     ap.add_argument("--gripper", default=None, help="overrides the robot's gripper: stock, flat_pads or wide_flat_pads (hypothetical)")
     ap.add_argument("--types", nargs="+", default=None)
     ap.add_argument("--max-per-type", type=int, default=2)
@@ -81,7 +82,9 @@ def main():
             u = AhaRobotUnloader(env, storage=u.storage)
         a = u.pick(n)
         row["pick"] = [a.stage, a.ok, a.note]
-        if a.ok and args.flat:
+        if args.pick_only:
+            pass
+        elif a.ok and args.flat:
             b = u.place_on_counter(n, xy=(-0.85 + 0.12 * (k % 4), 0.45))
             row["set_down"] = [b.stage, b.ok, b.note]
         elif a.ok:

@@ -246,8 +246,9 @@ def grasp_poses(m, d, name: str, t: str, pose=None, other_end: bool = False):
     return (pos + 0.10 * Z, Rt), (pos, Rt), 0.03
 
 
-def place_candidates(env, name, t, rel, regrasped: bool = False):
-    """TCP (pre-place, place) pairs for the item's rack target, spun about symmetry axes."""
+def place_candidates(env, name, t, rel, regrasped: bool = False, any_turn: bool = False):
+    """TCP (pre-place, place) pairs for the item's rack target, spun about symmetry axes.
+    any_turn: cutlery may stand in its compartment turned any way about the vertical."""
     m, d = env.model, env.data
     tgt = env.layout.rack_targets[name]
     rack = "lower_rack" if tgt.where == "dishwasher_lower" else "upper_rack"
@@ -256,9 +257,12 @@ def place_candidates(env, name, t, rel, regrasped: bool = False):
     R_t = Rr @ g.quat_to_R(tgt.quat)
     spec = ITEM_TYPES[t]
     spins = np.linspace(0, 2 * np.pi, 12, endpoint=False) if spec.kind in ("plate", "hollow") else [0.0]
+    turn = any_turn and spec.kind == "cutlery"
+    if turn:
+        spins = np.linspace(0, 2 * np.pi, 12, endpoint=False)
     out = []
     for s in spins:
-        Ri = R_t @ g.rot_about([0, 0, 1], s)
+        Ri = g.rot_about(Z, s) @ R_t if turn else R_t @ g.rot_about([0, 0, 1], s)
         tp, tR = g.tcp_for_item(rel, p_t, Ri)
         if spec.kind == "hollow" and not regrasped:
             # turn the item over by rolling about the approach axis; turning it about the pinch
@@ -445,7 +449,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped) -> Trial:
     """Carry the held item to its rack pose, let go and score it."""
     m, d = env.model, env.data
     tr.stage = "plan place"
-    plan2 = None
+    plan2 = item_goal = None
     stats: dict = {}
     cands = place_candidates(env, it.name, item_type, rel, regrasped=regrasped)
     for pre_p, place_p in cands[:6]:
@@ -456,11 +460,14 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped) -> Trial:
         if plan2 is not None:
             break
     if plan2 is None and cands:
+        cands = place_candidates(env, it.name, item_type, rel, regrasped=regrasped, any_turn=True)
         got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats)
         if got is not None:
             plan2 = got[0]
             plan2_R.R = cands[got[1]][1][1]
             tr.notes.append("base and arm solved together for the rack")
+            pre_i, place_i = ((p + R @ rel[0], R @ rel[1]) for p, R in cands[got[1]])
+            item_goal = (pre_i, place_i)
     if plan2 is None:
         tr.notes.append("no base pose reaches the rack target with this grasp")
         tr.notes.append(f"rejections: {stats}")
@@ -484,7 +491,20 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped) -> Trial:
         tr.notes.append("dropped while driving")
     tr.stage = "place"
     ctrl.move_joints(SIDE, plan2.qs[0], 2.0)
-    ctrl.move_joints(SIDE, plan2.qs[1], 1.5)
+    if item_goal is None:
+        ctrl.move_joints(SIDE, plan2.qs[1], 1.5)
+    else:
+        # Tighter spots: look at how the item sits in the hand now (it can turn while carried),
+        # line it up above its place, then go straight down.
+        now = g.grasp_transform(m, d, SIDE, it.name)
+        off = np.linalg.norm(d.xpos[m.body(it.name).id] - item_goal[0][0])
+        tr.notes.append(f"item {off * 100:.1f} cm off above its place, before lining it up")
+        above, down = (g.tcp_for_item(now, *goal) for goal in item_goal)
+        g.move_tcp_pose(ctrl, SIDE, *above, seconds=1.0)
+        for k in range(1, 5):
+            g.move_tcp_pose(ctrl, SIDE, above[0] + (down[0] - above[0]) * k / 4, down[1], seconds=0.4)
+        off = d.xpos[m.body(it.name).id] - item_goal[1][0]
+        tr.notes.append(f"let go {np.round(off * 100, 1).tolist()} cm from its place")
     g.set_gripper(ctrl, SIDE, 0.05, seconds=0.8)
     back = g.tcp_pose(m, d, SIDE)
     g.move_tcp_pose(ctrl, SIDE, back[0] - 0.10 * back[1][:, 2] + 0.05 * Z, back[1], seconds=1.0)

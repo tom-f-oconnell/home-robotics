@@ -54,6 +54,15 @@ def grasp_poses(item_type: str, pos, R, finger_depth: float = 0.04, max_open: fl
             # is pinched square-on; straight down as a fallback
             out.append(("cutlery_top_along", tcp, _frame(-up_end, R[:, 2]), 0.02))
             out.append(("cutlery_top", tcp, _frame(DOWN, R[:, 2]), 0.02))
+            # A piece leaning over in a basket leaves no room above and below it for fingers
+            # pinching its thickness. Fingers closing on its two edges stay square to it
+            # however far it leans, coming straight down or partly along the shaft.
+            width = (spec.dims[2] if head_up else spec.dims[1]) / 2  # of the end being pinched
+            for back in (0.018, 0.03, 0.045):
+                for share in (0.0, 0.5):
+                    z = (1 - share) * DOWN - share * up_end
+                    out.append((f"cutlery_edges_{int(back * 1000)}", tip - up_end * back,
+                                _frame(z, R[:, 1]), width + 0.012))
         else:  # lying flat: pinch the middle of the handle from above, across its width,
             # fingertips just clear of the surface underneath
             mid = pos - axis * (L - head_len) * 0.25

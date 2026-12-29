@@ -121,7 +121,11 @@ class DishLoadingEnv(DishUnloadingEnv):
                 oriented = abs((Rr.T @ R[:, 2])[0]) > 0.85  # normal within ~30 deg of rack x
             elif it.type in CUTLERY:
                 bx, by = scene.BASKET_X, scene.BASKET_Y
-                correct = inside and bool(bx[0] <= p[0] <= bx[-1] and by[0] <= p[1] <= by[-1])
+                # Its lower end must be in the basket. (Not its centre of mass: a fork's sits near
+                # its head, which hangs over the edge of a narrow basket when it leans.)
+                low = d.xpos[b] - np.sign(R[2, 0]) * R[:, 0] * ITEM_TYPES[it.type].dims[0] / 2
+                q = Rr.T @ (low - o)
+                correct = inside and bool(bx[0] <= q[0] <= bx[-1] and by[0] <= q[1] <= by[-1])
                 oriented = abs(R[2, 0]) > 0.5  # long axis within 60 degrees of vertical
             elif it.type == "chef_knife":
                 correct = inside
