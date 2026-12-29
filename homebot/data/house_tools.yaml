@@ -1,0 +1,113 @@
+# House inventory: what is where, what it is for, and how the robot can use it.
+#
+# Poses are in the frame of `location.frame` (a room map frame on the real robot; the
+# simulator's world frame for sim entries). Grasp points are in the object's own frame:
+# `pos` is where the gripper's TCP goes, `approach` is the direction the gripper moves
+# in along its fingers, `opening` is the direction the fingers open along.
+#
+# `sim_body` links an entry to a body in a simulated scene. Entries with
+# `location.known: false` are placeholders for Tom to fill in.
+# `seen` records the last time and place the robot saw the item, so a plan can tell a
+# stale location from a fresh one. The robot updates it; people can edit it too.
+
+items:
+  - id: prusa_mk3s
+    name: Prusa i3 MK3S 3D printer
+    kind: device
+    location: {room: unknown, place: table, frame: world, pos: [0.0, 0.22, 0.75], known: true}
+    interfaces:
+      octoprint: {base_url: "http://octopi.local", api_key_env: OCTOPRINT_API_KEY}
+    uses: [3d printing]
+    # The space its bed and print head sweep while it runs, plus a few cm, as a box in the
+    # printer's own frame (origin at `location`: the middle of its footprint on the table,
+    # y towards its back). No part of the robot may be inside it when a print starts or
+    # runs. From Prusa's listed size of about 50 x 55 x 40 cm; measure the real printer, and
+    # make the box taller if the spool sits on top.
+    keep_clear: {center: [0.0, 0.055, 0.225], half_size: [0.27, 0.30, 0.225]}
+    limits:
+      - "Do not touch the nozzle or bed while hot (bed up to 100+ C, nozzle up to 300 C); read temperatures first."
+      - "Move the print head out of the way (raise Z) before reaching over the bed."
+      - "Be out of its keep_clear space before a print starts: the bed and print head move without looking."
+    sim_body: printer
+
+  - id: steel_sheet
+    name: Prusa removable spring steel sheet (PEI)
+    kind: tool
+    part_of: prusa_mk3s
+    location: {room: unknown, place: prusa_mk3s heatbed, frame: world, known: true}
+    size_m: [0.254, 0.241, 0.0011]
+    mass_kg: 0.25
+    max_bend_deg: 15
+    uses: ["print surface", "flex to release prints"]
+    held_by: "magnets in the heatbed; two rear locating pins fit notches in its back edge"
+    grasp_points:
+      # TCP 16 mm in front of the front edge pinches the front corner tabs (fingers above and below)
+      tab_left:  {pos: [-0.1080, -0.1365, 0.0], approach: [0, 1, 0], opening: [0, 0, 1]}
+      tab_right: {pos: [ 0.1080, -0.1365, 0.0], approach: [0, 1, 0], opening: [0, 0, 1]}
+    features:
+      rear_edge: {pos: [0.0, 0.1205, 0.0], axis: [1, 0, 0]}   # pivot line when peeling
+      bend_line: {pos: [0.0, 0.0, 0.0], axis: [0, 1, 0], half_span: 0.108}   # where it flexes (sim: a hinge); half_span = hand to line
+      far_edge_from_tabs: {pos: [0.0, 0.1205, 0.0]}
+      # the part a wiping tool may cover: it stops 1 cm short of the two rear locating pins,
+      # which stand 3 mm proud of the sheet and catch a pad dragged over them
+      surface: {center: [0.0, -0.003, 0.00055], half_size: [0.120, 0.106]}
+    limits:
+      - "Bend gently (< 15 deg each side) or it stays bent."
+      - "Hold by the edges or tabs; finger oil on the PEI ruins adhesion."
+    sim_body: sheet_l
+
+  - id: heatbed_seat
+    name: Heatbed seat for the steel sheet
+    kind: fixture
+    part_of: prusa_mk3s
+    location: {room: unknown, place: prusa_mk3s, frame: world, known: true}
+    # sheet frame pose when seated (sim: scene.SHEET_CENTER); filled in by the sim world
+    seat_pose_from_sim: true
+    sim_body: heatbed
+
+  - id: waste_bin
+    name: Small waste bin
+    kind: container
+    location: {room: unknown, place: floor left of the printer table, frame: world, pos: [-0.60, -0.45, 0.0], known: true}
+    opening: {center: [0.0, 0.0, 0.32], half_size: [0.15, 0.15]}
+    features:
+      # a bar across the top of the bin (would be a printed or bolted-on part): flexible
+      # sheets are bowed by pressing them down over it
+      bend_bar: {pos: [0.0, 0.0, 0.38], axis: [1, 0, 0], half_length: 0.15}
+    uses: ["finished prints wait here (sim stand-in for a parts tray)", "rubbish", "bar for flexing the steel sheet"]
+    sim_body: bin
+
+  - id: wipe_pad
+    name: Lint-free wiping pad (with IPA) on its stand
+    kind: tool
+    location: {room: unknown, place: stand on the printer table, frame: world, pos: [-0.38, 0.10, 0.83], known: true}
+    size_m: [0.06, 0.09, 0.04]
+    uses: ["wipe the print sheet with isopropyl alcohol"]
+    working_face: [0, 0, -1]     # the pad's underside does the wiping
+    grasp_points:
+      # level gripper from the front, pinching the upper part of the pad's sides, so the
+      # hand stays low enough to reach under the printer's gantry
+      side: {pos: [0.0, 0.0, 0.008], approach: [0, 1, 0], opening: [1, 0, 0]}
+    consumables: [isopropyl alcohol 90%+]
+    limits: ["Not simulated: spraying IPA. The sim only checks where the pad pressed."]
+    sim_body: wipe_pad
+
+  # ---- placeholders for Tom's other tasks (locations unknown) ----------------------
+  - id: swiffer_wetjet
+    name: Swiffer WetJet mop
+    kind: tool
+    location: {known: false}
+    uses: [mopping hard floors]
+    notes: "Plan: clamp the handle to the robot base and let the wheels push it; trigger sprays."
+  - id: cat_wand
+    name: Cat wand toy
+    kind: tool
+    location: {known: false}
+    uses: [playing with the cat]
+    limits: ["Put away after play: the string is a swallowing hazard."]
+  - id: laser_pointer
+    name: Laser pointer
+    kind: tool
+    location: {known: false}
+    uses: [playing with the cat]
+    limits: ["Never aim above floor level; keep the dot moving and away from eyes."]

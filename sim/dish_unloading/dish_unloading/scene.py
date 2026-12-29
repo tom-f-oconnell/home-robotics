@@ -343,6 +343,35 @@ def basket_geoms(mass: float = 0.0) -> list[str]:
     return [x.replace("/>", f"{m}/>", 1) for x in g]
 
 
+# Rack bases: a solid plate (default), or open wire like a real rack (set WIRE_RACKS = True
+# before building the scene): wires running front to back every WIRE_PITCH, cross wires
+# every 6 cm, and in the upper rack a row of tines for bowls to lean on. Real racks are
+# open, so a finger can go down between the wires under an upside-down bowl's rim.
+WIRE_RACKS = False
+WIRE_PITCH = 0.025
+WIRE_R = 0.0025  # thinner let a glass with a narrow foot tip into a gap
+BOWL_TINE_Y = -0.065  # upper rack, rack frame: just behind the front row of bowls
+
+
+def _rack_base_xml(name: str, h: float, wire: str) -> str:
+    if not WIRE_RACKS:
+        return _box(f"{name}_base", [-h, -h, -0.004], [h, h, 0.004], rgba=wire)
+    g = []
+    n = int(2 * h / WIRE_PITCH)
+    for i in range(n + 1):
+        x = -h + i * (2 * h / n)
+        g.append(f'<geom class="fixture" type="capsule" fromto="{x:.4f} {-h} 0 {x:.4f} {h} 0" '
+                 f'size="{WIRE_R}" rgba="{wire}"/>')
+    for y in np.arange(-h, h + 1e-9, 0.06):
+        g.append(f'<geom class="fixture" type="capsule" fromto="{-h} {y:.4f} -0.003 {h} {y:.4f} -0.003" '
+                 f'size="{WIRE_R}" rgba="{wire}"/>')
+    if name == "upper_rack":
+        for x in np.arange(-h + 0.03, h - 0.02, 0.04):
+            g.append(f'<geom class="fixture" type="capsule" fromto="{x:.4f} {BOWL_TINE_Y} 0 {x:.4f} '
+                     f'{BOWL_TINE_Y + 0.02} 0.07" size="0.002" rgba="{wire}"/>')
+    return "".join(g)
+
+
 def _rack_xml(name: str, z: float, q0: float, lower: bool, basket: bool = True) -> str:
     wire = "0.6 0.62 0.68 1"
     h = RACK_HALF
@@ -350,7 +379,7 @@ def _rack_xml(name: str, z: float, q0: float, lower: bool, basket: bool = True) 
         f'<body name="{name}" pos="0 {RACK_IN_Y} {z}">',
         f'<joint name="{name}_slide" type="slide" axis="0 1 0" range="{RACK_OUT_Q - 0.02} 0" '
         f'damping="40" armature="0.5" frictionloss="25" ref="0"/>',
-        _box(f"{name}_base", [-h, -h, -0.004], [h, h, 0.004], rgba=wire),
+        _rack_base_xml(name, h, wire),
         _box(None, [-h, -h, 0], [-h + 0.006, h, 0.06], rgba=wire),
         _box(None, [h - 0.006, -h, 0], [h, h, 0.06], rgba=wire),
         _box(None, [-h, h - 0.006, 0], [h, h, 0.06], rgba=wire),
@@ -446,11 +475,55 @@ def _knife_block_xml() -> str:
     return "".join(g)
 
 
+# Opt-in sink (off by default, so the unloading scene is unchanged): an undermount basin
+# left of the counter's usual end, with a square drain opening about the size of a 3.5 in
+# (8.9 cm) kitchen drain and a shallow recess below it standing in for the strainer basket.
+SINK = False
+SINK_X = (-1.55, -1.10)
+SINK_Y = (0.10, 0.50)
+SINK_DEPTH = 0.20
+DRAIN_HALF = 0.042
+DRAIN_DEPTH = 0.04
+SINK_FLOOR_Z = COUNTER_Z - SINK_DEPTH
+DRAIN_C = np.array([(SINK_X[0] + SINK_X[1]) / 2, (SINK_Y[0] + SINK_Y[1]) / 2, SINK_FLOOR_Z])
+
+
+def _sink_xml(top, carc) -> str:
+    x0, x1 = SINK_X
+    y0, y1 = SINK_Y
+    zt, zf, t = COUNTER_Z, SINK_FLOOR_Z, 0.01
+    cx, cy, h = DRAIN_C[0], DRAIN_C[1], DRAIN_HALF
+    steel = "0.75 0.77 0.80 1"
+    g = [
+        # counter top around the cut-out
+        _box("counter_top_sink_l", [-1.7, 0.0, zt - 0.04], [x0, WALL_Y, zt], rgba=top),
+        _box("counter_top_sink_r", [x1, 0.0, zt - 0.04], [-1.0, WALL_Y, zt], rgba=top),
+        _box("counter_top_sink_f", [x0, 0.0, zt - 0.04], [x1, y0, zt], rgba=top),
+        _box("counter_top_sink_b", [x0, y1, zt - 0.04], [x1, WALL_Y, zt], rgba=top),
+        # basin walls
+        _box("sink_wall_f", [x0, y0 - t, zf], [x1, y0, zt - 0.04], rgba=steel),
+        _box("sink_wall_b", [x0, y1, zf], [x1, y1 + t, zt - 0.04], rgba=steel),
+        _box("sink_wall_l", [x0 - t, y0, zf], [x0, y1, zt - 0.04], rgba=steel),
+        _box("sink_wall_r", [x1, y0, zf], [x1 + t, y1, zt - 0.04], rgba=steel),
+        # floor around the drain opening
+        _box("sink_floor_f", [x0, y0, zf - t], [x1, cy - h, zf], rgba=steel),
+        _box("sink_floor_b", [x0, cy + h, zf - t], [x1, y1, zf], rgba=steel),
+        _box("sink_floor_l", [x0, cy - h, zf - t], [cx - h, cy + h, zf], rgba=steel),
+        _box("sink_floor_r", [cx + h, cy - h, zf - t], [x1, cy + h, zf], rgba=steel),
+        # drain recess (strainer basket floor)
+        _box("sink_drain", [cx - h, cy - h, zf - DRAIN_DEPTH - t], [cx + h, cy + h, zf - DRAIN_DEPTH], rgba="0.4 0.4 0.42 1"),
+        _box(None, [-1.7, 0.0, 0.0], [-1.0, WALL_Y, zf - DRAIN_DEPTH - 0.05], rgba=carc),
+        _box(None, [-1.7, WALL_Y, 0.0], [-1.0, WALL_Y + 0.02, 2.4], rgba="0.9 0.88 0.84 1"),
+    ]
+    return "".join(g)
+
+
 def _counter_xml() -> str:
     top = "0.82 0.80 0.76 1"
     carc = "0.93 0.93 0.90 1"
     g = [
         _box("counter_top", [-1.0, 0.0, COUNTER_Z - 0.04], [1.7, WALL_Y, COUNTER_Z], rgba=top),
+        _sink_xml(top, carc) if SINK else "",
         _box(None, [-1.0, 0.0, 0.0], [DW_X[0] - 0.02, WALL_Y, COUNTER_Z - 0.04], rgba=carc),
         _box(None, [DW_X[1] + 0.02, 0.0, 0.0], [DRAWER_X[0] - 0.005, WALL_Y, COUNTER_Z - 0.04], rgba=carc),
         _box(None, [DRAWER_X[0], 0.0, 0.0], [DRAWER_X[1], WALL_Y, DRAWER_Z - 0.03], rgba=carc),

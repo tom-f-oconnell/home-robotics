@@ -1,0 +1,163 @@
+"""Simulated scenes a task can run in. Each provides setup(seed, run_dir) ->
+(Context, env, Recorder | None), its final checks, and the list of physics proxies
+(things the simulation fakes), which go into every report."""
+
+from __future__ import annotations
+
+import os
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+import numpy as np
+
+os.environ.setdefault("MUJOCO_GL", "egl")
+REPO = Path(__file__).resolve().parents[1]
+
+from .core import Check, Context  # noqa: E402
+from .tooldb import ToolDB  # noqa: E402
+
+
+@dataclass
+class Scene:
+    name: str
+    setup: Callable
+    final_checks: dict  # name -> fn(ctx) -> Check
+    proxies: tuple
+
+    def final_checks_run(self, ctx, names):
+        return [self.final_checks[n](ctx) for n in names]
+
+
+# ------------------------------------------------------------------------ print bed
+def _print_bed_setup(seed, run_dir):
+    sys.path.insert(0, str(REPO / "sim" / "print_bed"))
+    from print_bed import scene
+    from print_bed.env import PrintBedEnv
+    from print_bed.world import PrintBedWorld
+
+    from .devices.octoprint import MockOctoPrint, OctoPrintClient
+    from .recorder import Recorder
+
+    env = PrintBedEnv(seed)
+    # gantry starts where a finished print leaves it (print height + 30 mm); G1 Z moves it
+    env.set_gantry_z(scene.BED_TOP + max(p.size[2] for p in env.layout.prints) + 0.03 + 0.012)
+    tools = ToolDB()
+    # Where things stand in this layout. In simulation the tool database is told the truth
+    # at the start of each run (in memory only); on the real robot this is the "look
+    # around and update the database" step, which is not built yet.
+    lay = env.layout
+    tools.set_location("prusa_mk3s", lay.to_world([0.0, 0.22, scene.TABLE_Z]), np.degrees(lay.printer_yaw))
+    tools.set_location("waste_bin", [lay.bin_xy[0], lay.bin_xy[1], 0.0], np.degrees(lay.bin_yaw))
+    tools.set_location("wipe_pad", lay.pad_home(), np.degrees(lay.pad_yaw))
+    world = PrintBedWorld(env, tools)
+    mock = MockOctoPrint(on_z=lambda z_mm: env.set_gantry_z(scene.BED_TOP + z_mm / 1000 + 0.012))
+    op = OctoPrintClient("http://sim-octoprint", "sim", transport=mock)
+    rec = None
+    if run_dir is not None:
+        rec = Recorder(run_dir, env, tracked=["sheet_l", "print0", "wipe_pad"],
+                       contact_bodies={"left": ["sheet_l", "wipe_pad"], "right": ["sheet_r"]})
+    ctx = Context(env.robot, world, tools, rec, devices={"octoprint": op})
+    ctx.memory["env"] = env
+    ctx.memory["layout"] = lay.describe()
+    return ctx, env, rec
+
+
+def _prints_removed(ctx):
+    w = ctx.world
+    where = {p: ("bin" if w.inside(p, "waste_bin") else "on sheet" if p in w.resting_on("steel_sheet") else "elsewhere")
+             for p in w.prints()}
+    return Check("prints_removed", all(v == "bin" for v in where.values()), where, "all in bin", "sim_state",
+                 real_robot="printer camera shows an empty sheet; bin camera or weight optional")
+
+
+def _sheet_seated(ctx):
+    e = ctx.world.seat_error("steel_sheet", "heatbed_seat")
+    return Check("sheet_seated", ctx.world.seated("steel_sheet", "heatbed_seat"), {k: round(v, 2) for k, v in e.items()},
+                 "< 2 mm, < 1 deg turned, flat, on the bed", "sim_state",
+                 real_robot="printer camera + the MK3S's own probe before the print starts")
+
+
+def _sheet_clean(ctx):
+    left, total = ctx.world.dirt_left()
+    frac = 1 - left / total
+    return Check("sheet_clean", frac >= 0.9, round(frac, 2), 0.9, "sim_state", "fraction of virtual dirt spots wiped",
+                 real_robot="not directly measurable; first-layer adhesion over time")
+
+
+def _tool_home(ctx):
+    p, _ = ctx.world.pose("wipe_pad")
+    home = np.array(ctx.tools.get("wipe_pad")["location"]["pos"])
+    e = float(np.linalg.norm(p - home))
+    return Check("tool_home", e < 0.03, round(e, 3), 0.03, "sim_state", "distance of the pad from its stand (m)",
+                 real_robot="head camera finds the pad on its stand")
+
+
+def _robot_clear(ctx):
+    from .skills.manipulation import clear_of
+
+    c = clear_of(ctx, "prusa_mk3s")
+    c.name = "robot_clear"
+    return c
+
+
+SELF_CONTACT_N = 2.0  # a brush between two of the robot's own parts below this force is listed but not failed
+
+
+def _no_self_contact(ctx):
+    seen = getattr(ctx.robot, "self_contact", {}) or {}
+    rows = sorted(seen.values(), key=lambda v: v["first_s"])
+    hard = [r for r in rows if r["peak_n"] >= SELF_CONTACT_N]
+    return Check("no_self_contact", not hard, rows, f"no two parts of the robot pressing on each other with {SELF_CONTACT_N} N or more",
+                 "sim_state", "each entry: the two parts and links, when they first and last touched (s), for how long in all (s), "
+                 "and the largest force (N) with its time (s)",
+                 real_robot="self-collision check on the robot's own joint readings, and jumps in motor current")
+
+
+STRAY_CONTACT_N = 2.0  # the same allowance for a brush against anything else
+
+
+def _no_stray_contact(ctx):
+    """The robot may press on the things it handles, and only with its fingers. Anything
+    else it pressed on (a table's edge, a machine's frame, a tool with its arm) counts."""
+    from .skills.manipulation import item_bodies
+
+    seen = getattr(ctx.robot, "other_contact", {}) or {}
+    handled = set()
+    for item_id, it in ctx.tools.items.items():
+        if it.get("grasp_points") and it.get("sim_body"):
+            handled |= set(item_bodies(ctx, item_id))
+    stray = sorted((r for r in seen.values() if not ("gripper" in (r["part"] or "") and r["touched"] in handled)),
+                   key=lambda v: v["first_s"])
+    hard = [r for r in stray if r["peak_n"] >= STRAY_CONTACT_N]
+    return Check("no_stray_contact", not hard, stray,
+                 f"the robot presses with {STRAY_CONTACT_N} N or more only on the things it handles, and only with its fingers",
+                 "sim_state", "each entry: the robot's part and link, what it touched and where, when they first and last "
+                 "touched (s), for how long in all (s), and the largest force (N) with its time (s)",
+                 real_robot="jumps in motor current while nothing is being grasped; a bumper or skin sensor on the hand")
+
+
+def _printing(ctx):
+    st = ctx.devices["octoprint"].job()["state"]
+    return Check("printing", st == "Printing", st, "Printing", "device")
+
+
+def _print_bed_proxies():
+    sys.path.insert(0, str(REPO / "sim" / "print_bed"))
+    from print_bed import scene
+
+    return scene.PROXIES + (
+        "AhaRobot gripper may be commanded past closed to squeeze thin sheets",
+        "the simulated base does not hold its place while it is not driving: a steady push moves it (about 1 mm/s per 3 N)",
+    )
+
+
+SCENES = {
+    "print_bed": Scene("print_bed", _print_bed_setup,
+                       {"prints_removed": _prints_removed, "sheet_seated": _sheet_seated, "sheet_clean": _sheet_clean,
+                        "tool_home": _tool_home, "robot_clear": _robot_clear, "no_self_contact": _no_self_contact,
+                        "no_stray_contact": _no_stray_contact,
+                        "printing": _printing},
+                       _print_bed_proxies()),
+}

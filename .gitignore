@@ -2,9 +2,13 @@ __pycache__/
 *.pyc
 .venv/
 outputs/
+fold_runs/
 third_party/
 Assets/
 Datasets/
 *.mp4
 *.egg-info/
 check_*.png
+runs/
+MUJOCO_LOG.TXT
+judge_prompt.md

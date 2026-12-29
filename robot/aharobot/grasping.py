@@ -304,9 +304,9 @@ def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=
     q = lambda j: d.qpos[m.joint(j).qposadr[0]]  # noqa: E731
     start = (q("base_x"), q("base_y"), q("base_yaw"))
     pts = base_path(start, x, y, yaw, clear_y, keep_out)
+    ctrl.path_blocked = pts is None  # for this drive only (it used to stay set for later drives)
     if pts is None:  # nothing clear: fall back to the default ordering, and say so
         pts = base_path(start, x, y, yaw, clear_y)
-        ctrl.path_blocked = True
     aid = {j: m.actuator(j).id for j in ("base_x", "base_y", "base_yaw")}
     dt = m.opt.timestep
     v_prev = np.zeros(3)
