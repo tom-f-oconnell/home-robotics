@@ -49,9 +49,6 @@ UPPER_SPOTS = {"bowl": (-0.17, (-0.18, 0.0, 0.18)), "mug": (0.0, (-0.20, -0.08, 
                "glass": (0.15, (-0.20, -0.10, 0.0))}  # y, xs
 CHEF_KNIFE_SPOT = ((0.19, 0.05), (0, 1, 0))  # x, y and the way the blade points
 
-# MuJoCo's extra friction pass. At 0, things held in closed fingers creep slowly.
-NOSLIP_ITERATIONS = 0
-
 DISHWASHER = "simple"
 _SIMPLE = {k: v for k, v in globals().items() if k in (
     "DW_DOOR_TOP", "RACK_IN_Y", "RACK_OUT_Q", "LOWER_RACK_Z", "UPPER_RACK_Z", "DOOR_FRONT_Y", "RACK_WALL", "RACK_FLOOR",
@@ -676,7 +673,7 @@ def build_mjcf(layout: Layout, robot_xml: str = "", gripper: bool = True,
     ) if gripper else ""
     return f"""<mujoco model="dish_unloading">
   <compiler angle="radian" autolimits="true"/>
-  <option timestep="0.002" integrator="implicitfast" cone="elliptic" impratio="5" noslip_iterations="{NOSLIP_ITERATIONS}"/>
+  <option timestep="0.002" integrator="implicitfast" cone="elliptic" impratio="5" noslip_iterations="0"/>
   <size memory="200M"/>
   <visual><global offwidth="1280" offheight="960"/><quality shadowsize="2048"/></visual>
   <default>

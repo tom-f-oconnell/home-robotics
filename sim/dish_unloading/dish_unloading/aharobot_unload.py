@@ -51,11 +51,14 @@ class AhaRobotUnloadEnv(DishUnloadingEnv):
     """DishUnloadingEnv with AhaRobot instead of the floating gripper."""
 
     def __init__(self, *args, lift_extra: float | None = None, gripper: str | None = None,
-                 variant: str = "stock", **kw):
+                 variant: str = "stock", noslip: int = 10, **kw):
         super().__init__(*args, **kw)
         self.lift_extra = lift_extra
         self.gripper = gripper
         self.variant = variant
+        # MuJoCo's extra friction pass. At 0, held dishes creep out of closed fingers (a bowl held
+        # by its foot drops within 3 s); with it on they stay put, but runs are several times slower.
+        self.noslip = noslip
 
     def reset(self, seed=None, options=None):
         if seed is not None:
@@ -65,6 +68,7 @@ class AhaRobotUnloadEnv(DishUnloadingEnv):
         xml = scene.build_mjcf(self.layout, gripper=False, removable_basket=True)
         self.model = scene_with_aharobot(xml, lift_extra=self.lift_extra, gripper=self.gripper,
                                          variant=self.variant)
+        self.model.opt.noslip_iterations = self.noslip
         self.data = mujoco.MjData(self.model)
         m, d = self.model, self.data
         upper_out = bool(options and options.get("upper_rack_out"))

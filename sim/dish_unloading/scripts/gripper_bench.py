@@ -37,9 +37,11 @@ def main():
     ap.add_argument("--dishwasher", choices=("simple", "real"), default="simple",
                     help="simple boxes (default), or real: a traced RoboCasa model with solid wires and tines")
     ap.add_argument("--robot", "--variant", default="stock", help="a robot from robot/aharobot/variants.py")
+    ap.add_argument("--noslip", type=int, default=10, help="friction pass that stops held dishes creeping; "
+                    "0 is several times faster and matches results before 2026-12-29 evening")
     args = ap.parse_args()
     scene.use_dishwasher(args.dishwasher)
-    env = AhaRobotUnloadEnv(gripper=args.gripper, variant=args.robot)
+    env = AhaRobotUnloadEnv(gripper=args.gripper, variant=args.robot, noslip=args.noslip)
     env.reset(seed=args.seed, options={"upper_rack_out": args.upper})
     rack = "dishwasher_upper" if args.upper else "dishwasher_lower"
     if args.flat:
