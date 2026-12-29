@@ -99,7 +99,7 @@ class Eyes:
         home = variants.home(al.VARIANT, lift)
         for s in "rl":
             ctrl.move_joints(s, [home.get(f"joint_{s}{k}", 0.0) for k in range(1, 7)], 1.5)
-        g.drive_base(ctrl, *base, clear_y=-1.0, keep_out=al.chassis_blocked)
+        g.drive_base(ctrl, *base, clear_y=al.clear_y(), keep_out=al.chassis_blocked)
 
     def closing(self, m, d, side, planned):
         """Call just before the fingers close. The item is still where it was seen, and the

@@ -16,6 +16,9 @@ pytest sim/dishwasher_loading/tests -q --runslow       # ~30 s
 python sim/dishwasher_loading/scripts/run_oracle.py --seeds 0 1 2 3 --gif
 ```
 
+Add `--dishwasher real` to either script for a [realistic dishwasher](../dish_unloading/README.md#realistic-dishwasher---dishwasher-real)
+with narrower tine slots, higher rack walls and a longer door (it downloads about 4 MB once).
+
 ## Episodes
 
 `loading_layout(seed)` takes the unloading task's random dishwasher load for that seed

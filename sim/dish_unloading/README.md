@@ -6,8 +6,10 @@ slot of a drawer organiser, chef knives in the knife block. Cutlery should also
 face the same way as what's already in its slot.
 
 Plain MuJoCo, CPU only. By default everything is built from primitives, so there are no
-assets to download; [realistic dishes](#realistic-dishes) are optional (RoboCasa's kitchen assets are hosted on a site this project's cloud
-sandbox can't reach, and its dishwasher has no unloading task anyway).
+assets to download. [Realistic dishes](#realistic-dishes) and a
+[realistic dishwasher](#realistic-dishwasher---dishwasher-real) are optional. (RoboCasa's own
+download site can't be reached from this project's cloud sandbox, and its dishwasher has no
+unloading task anyway.)
 
 ```bash
 pip install mujoco numpy gymnasium pillow imageio pytest
@@ -42,12 +44,39 @@ rack is pulled out, the upper rack is pushed in, and the cutlery drawer is open.
 | `dish_unloading/scanned.py` | Optional [realistic dishes](#realistic-dishes), downloaded on first use |
 | `scripts/show_dishes.py` | Picture of all of them, as drawn and as collision pieces |
 | `dish_unloading/scene.py` | Kitchen layout, random episode layout, MJCF. `dishwasher_xml(pos)` builds the dishwasher on its own |
+| `dish_unloading/real_dishwasher.py` | The realistic dishwasher option: racks traced from a RoboCasa model, drawing downloaded on first use |
 | `dish_unloading/env.py` | `DishUnloadingEnv` (gymnasium): reset, step, cameras, `evaluate()` / `summary()` |
 | `dish_unloading/perception.py` | Infers the storage map (which kind of item goes where, and which way it faces) |
 | `dish_unloading/oracle.py` | Scripted expert, for smoke tests and rough demos |
 | `dish_unloading/robot.py` | Puts `robot/aharobot/aharobot.xml` into the scene |
 | `scripts/run_oracle.py` | Runs the expert over seeds, writes JSON and GIFs to `outputs/` |
+| `scripts/fit_rack.py` | Traces the drawn rack into solid wires and tines (only needed to change the fit) |
 | `scripts/aharobot_reach.py` | Which unloading spots AhaRobot can reach (IK + collision check) |
+
+## Realistic dishwasher (`--dishwasher real`)
+
+![The realistic dishwasher, lower and upper rack out](../../docs/img/real_dishwasher.jpg)
+
+The default dishwasher is made of boxes and stays the default, so earlier results still
+compare. `--dishwasher real` on the scripts here and in `sim/dishwasher_loading`, or
+`scene.use_dishwasher("real")` before building a scene, swaps in Dishwasher067 from
+RoboCasa's [Lightwheel fixtures](https://huggingface.co/datasets/IIFAN/robocasa365-lightwheel-fixtures)
+(Apache-2.0).
+
+- **Racks:** the model's own, full size, 53 x 48 cm with 13 cm walls. RoboCasa gives them a
+  solid floor and flat walls, so a plate can't stand between the tines you see. Here every
+  wire and tine is a solid capsule traced from the drawing (298 per rack, within 2 mm).
+  Tines are 2.9 cm apart, against 4.5 cm in the simple rack, so there is about 1 cm to
+  spare around a dinner plate.
+- **Door:** 16 cm longer than the simple one when open, so the robot stands further back.
+- **What I changed or made up:** the shell is squeezed from 97 to 86 cm high to fit under the
+  counter; both racks come out until their back edge clears the counter front; three of the
+  upper rack's four tine rows are folded down to make room for bowls and cups, and the
+  cup shelves are left out; the model has no cutlery basket, so a 1 x 4 one stands in the
+  strip without tines. Wheels aren't modelled, and racks slide on a joint as before.
+- **Offline:** the drawing falls back to boxes, and the physics is the same.
+
+Loading and unloading trials with both robot designs: to follow.
 
 ## Realistic dishes
 
