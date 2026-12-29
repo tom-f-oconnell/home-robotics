@@ -1,0 +1,254 @@
+"""From the outline of a dish in the picture to its pose on the counter.
+
+The robot is assumed to know its own dishes: a catalogue of sizes per type (measured once
+in a real home). For each type and way of resting (upright, upside down, on its side) the
+catalogue shape is slid and turned on the surface until its outline in the picture matches
+the detected one best. That needs the colour image, the camera's pose and the height of the
+surface, not the dish's own depth, so it works for glasses and shiny cutlery too. Depth is
+used for the height of the surface, for stacks, and to tell upright from upside down.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+# detector word for each catalogue type
+WORD = {"dinner_plate": "plate", "side_plate": "plate", "teaspoon": "spoon"}
+
+
+@dataclass
+class Located:
+    type: str
+    pos: np.ndarray  # world, body origin as in sim/dish_unloading/items.py
+    R: np.ndarray
+    resting: str  # "up", "down", "side" (hollow) or "flat"
+    fit: float  # overlap of the outlines, 0 to 1
+    score: float
+    ranking: list = field(default_factory=list)  # (score, type, resting) of the alternatives
+
+
+def _ring(r, z, n=24):
+    a = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    return np.c_[r * np.cos(a), r * np.sin(a), np.full(n, z)]
+
+
+def parts(kind, dims, handle=False, name=""):
+    """Convex pieces (point sets, item frame) whose projected hulls make the outline."""
+    if kind == "plate":
+        r, t = dims
+        return [np.r_[_ring(r, -t / 2), _ring(r, t / 2)]]
+    if kind == "hollow":
+        rb, rt, h, w = dims
+        out = [np.r_[_ring(rb, 0), _ring(rt, h)]]
+        if handle:
+            x0, x1 = rt - 0.004, rt + 0.040
+            out.append(np.array([[x, y, z] for x in (x0, x1) for y in (-0.006, 0.006)
+                                 for z in (h / 2 - 0.03, h / 2 + 0.03)]))
+        return out
+    L, wh, wd, lh = dims
+    x0, x1, xe = -L / 2, L / 2 - lh, L / 2
+    head = np.array([[x, y, 0] for x in (x1, xe) for y in (-wd / 2, wd / 2)])
+    if "spoon" in name:
+        a = np.linspace(0, 2 * np.pi, 20, endpoint=False)
+        head = np.c_[(x1 + xe) / 2 + lh / 2 * np.cos(a), wd / 2 * np.sin(a), 0 * a]
+    elif name == "fork":  # the tines count as one piece; the gaps are under a pixel wide
+        head[:, 0] = [x1, x1, x1 + 0.88 * lh, x1 + 0.88 * lh]
+    return [np.array([[x, y, 0] for x in (x0, x1) for y in (-wh / 2, wh / 2)]), head]
+
+
+def _pose(kind, dims, resting, x, y, yaw, z0):
+    """World pose of an item resting on height z0."""
+    c, s = np.cos(yaw), np.sin(yaw)
+    Rz = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
+    if kind == "plate":
+        return np.array([x, y, z0 + dims[1] / 2]), Rz
+    if kind == "hollow":
+        rb, rt, h, _ = dims
+        if resting == "up":
+            return np.array([x, y, z0]), Rz
+        if resting == "down":
+            return np.array([x, y, z0 + h]), Rz @ np.diag([1.0, -1.0, -1.0])
+        # on its side: axis along yaw; x, y is the middle of the axis
+        lean = np.arcsin(np.clip((rt - rb) / h, -1, 1))
+        ax = np.array([c * np.cos(lean), s * np.cos(lean), np.sin(lean)])
+        side = np.cross([0, 0, 1.0], ax)
+        side /= np.linalg.norm(side)
+        up = np.cross(ax, side)
+        R = np.stack([up, np.cross(ax, up), ax], 1)  # a handle, if any, points up
+        return np.array([x, y, z0 + (rb + rt) / 2]) - ax * h / 2, R
+    return np.array([x, y, z0 + 0.004]), Rz
+
+
+class Locator:
+    def __init__(self, catalogue: dict, surface_z: float):
+        """catalogue: type -> object with .kind, .dims and .handle (as dish_unloading.items
+        ITEM_TYPES). surface_z: the counter's height, known from the map of the kitchen."""
+        self.cat, self.z = catalogue, surface_z
+        self.parts = {t: parts(c.kind, c.dims, c.handle, t) for t, c in catalogue.items()}
+
+    def outline(self, frame, t, pos, R, off, scale, shape):
+        import cv2
+
+        im = np.zeros(shape, np.uint8)
+        for p in self.parts[t]:
+            uv = (frame.project(p @ R.T + pos) - off) * scale
+            hull = cv2.convexHull(uv.astype(np.float32))
+            cv2.fillConvexPoly(im, np.round(hull * 16).astype(np.int32), 1, cv2.LINE_8, 4)
+        return im.astype(bool)
+
+    def surface_under(self, frame, mask):
+        """Height of whatever the item stands on, from the depth readings beside it, if they
+        agree with the map to 3 cm; else the map's."""
+        import cv2
+
+        k = np.ones((3, 3), np.uint8)
+        near = cv2.dilate(mask.astype(np.uint8), k, iterations=12) - cv2.dilate(mask.astype(np.uint8), k, iterations=5)
+        p = frame.points(near > 0)
+        p = p[np.abs(p[:, 2] - self.z) < 0.03]
+        return self.z if len(p) < 200 else float(0.5 * self.z + 0.5 * np.median(p[:, 2]))
+
+    def fit(self, frame, mask, t, resting, z0, yaw0=None):
+        """Best (overlap, pos, R) of type t resting that way on height z0."""
+        from scipy.optimize import minimize
+
+        c = self.cat[t]
+        v, u = np.nonzero(mask)
+        lo = np.array([u.min(), v.min()], float)
+        hi = np.array([u.max(), v.max()], float)
+        pad = 0.25 * max(hi - lo) + 6
+        off = lo - pad
+        scale = min(1.5, 160 / (max(hi - lo) + 2 * pad))
+        shape = tuple(int(np.ceil(x)) for x in ((hi - lo + 2 * pad) * scale)[::-1])
+        iv, iu = np.indices(shape)
+        su = np.clip(np.round(iu / scale + off[0]).astype(int), 0, mask.shape[1] - 1)
+        sv = np.clip(np.round(iv / scale + off[1]).astype(int), 0, mask.shape[0] - 1)
+        target = mask[sv, su]
+        half = 0.004  # height of the item's middle
+        if c.kind == "plate":
+            half = c.dims[1] / 2
+        elif c.kind == "hollow":
+            half = c.dims[1] if resting == "side" else c.dims[2] / 2
+        ground = frame.on_plane(np.c_[u, v][:: max(1, len(u) // 400)], z0 + half)[:, :2]
+        mid = (ground.max(0) + ground.min(0)) / 2 if c.kind != "cutlery" else ground.mean(0)
+        if c.kind == "cutlery" or resting == "side":
+            _, _, vt = np.linalg.svd(ground - ground.mean(0), full_matrices=False)
+            a = np.arctan2(vt[0, 1], vt[0, 0])
+            yaws = [a, a + np.pi]
+            if yaw0 is not None:  # roughly known, so only the end nearer to it
+                yaws = [max(yaws, key=lambda y: np.cos(y - yaw0))]
+        elif c.handle:
+            yaws = np.linspace(0, 2 * np.pi, 8, endpoint=False)
+        else:
+            yaws = [0.0]
+
+        def loss(q):
+            o = self.outline(frame, t, *_pose(c.kind, c.dims, resting, *q[:2], q[2] / 5 if len(q) > 2 else 0.0, z0),
+                             off, scale, shape)
+            return 1 - (o & target).sum() / max((o | target).sum(), 1)
+
+        turn = c.kind == "cutlery" or resting == "side" or c.handle
+        starts = [np.r_[mid, y * 5] if turn else mid for y in yaws]  # /5: 1 cm ~ 2 mrad*5
+        starts = sorted(starts, key=loss)[:2]
+        best = None
+        for q0 in starts:
+            sx = np.vstack([q0] + [q0 + d for d in np.diag([0.012, 0.012, 0.6][:len(q0)])])
+            r = minimize(loss, q0, method="Nelder-Mead",
+                         options=dict(initial_simplex=sx, xatol=2e-4, fatol=1e-3, maxiter=120))
+            if best is None or r.fun < best.fun:
+                best = r
+        q = best.x
+        return 1 - best.fun, *_pose(c.kind, c.dims, resting, *q[:2], q[2] / 5 if turn else 0.0, z0)
+
+    def _opening(self, frame, mask, t, resting, pos, R):
+        """How well depth agrees with an open top (sees inside) or a closed one: -1 to 1,
+        0 when there are too few readings, as on a glass."""
+        c = self.cat[t]
+        rb, rt, h, _ = c.dims
+        top = pos[2] + (h if resting == "up" else 0)
+        r = rt if resting == "up" else rb
+        uv = frame.project(_ring(0.6 * r, 0, 16) + [pos[0], pos[1], top])
+        uv = np.r_[uv, frame.project([[pos[0], pos[1], top]])].round().astype(int)
+        hh, w = frame.depth.shape
+        uv = uv[(uv[:, 0] >= 0) & (uv[:, 0] < w) & (uv[:, 1] >= 0) & (uv[:, 1] < hh)]
+        m = np.zeros_like(mask)
+        m[uv[:, 1], uv[:, 0]] = True
+        p = frame.points(m)
+        if len(p) < 6:
+            return 0.0
+        inside = np.median(p[:, 2]) < top - 0.25 * h
+        return 1.0 if inside == (resting == "up") else -1.0
+
+    def _see_through(self, frame, mask, z0):
+        """Share of the outline with no depth reading, or one at or below the surface: high
+        for clear glass, which a stereo depth camera looks straight through."""
+        import cv2
+
+        m = cv2.erode(mask.astype(np.uint8), np.ones((3, 3), np.uint8), iterations=2) > 0
+        if m.sum() < 60:
+            return 0.0
+        v, u = np.nonzero(m)
+        r = frame.rays(np.c_[u, v])
+        dz = frame.depth[v, u]
+        z = frame.pos[2] + r[:, 2] * dz
+        return float(np.mean((dz == 0) | (z < z0 + 0.008)))
+
+    def locate(self, frame, det, types=None, resting=None, z0=None, yaw0=None) -> Located | None:
+        """Type and pose of a Detection. `types` and `resting` limit the possibilities when
+        the robot knows them (it has just pushed that cup over)."""
+        cands = []
+        top_word = max(det.scores.values())
+        for mask in det.masks:
+            if mask.sum() < 40:
+                continue
+            surface = self.surface_under(frame, mask) if z0 is None else z0
+            pts = frame.points(mask)
+            clear = self._see_through(frame, mask, surface)
+            for t in types or self.cat:
+                c = self.cat[t]
+                conf = det.scores.get(WORD.get(t, t), 0.0)
+                if c.kind == "hollow":  # the detector mixes cups up; depth tells glass from china
+                    conf = max(conf, 0.5 * max(det.scores.get(w, 0.0) for w in ("mug", "glass")))
+                if types is None and conf < 0.15 * top_word:
+                    continue
+                for rest in (resting if resting else ("up", "down", "side") if c.kind == "hollow" else ("flat",)):
+                    z = surface
+                    if c.kind == "plate" and len(pts) > 100 and z0 is None:
+                        # a pile: the top one lies as high as the depth readings say
+                        top = float(np.quantile(pts[:, 2], 0.8))
+                        z = max(surface, top - c.dims[1]) if top - surface > 1.6 * c.dims[1] else surface
+                    fit, pos, R = self.fit(frame, mask, t, rest, z, yaw0)
+                    s = fit + 0.06 * np.log(max(conf, 1e-3) / top_word)
+                    if c.kind == "hollow":
+                        s += 0.10 * (1 if (t == "glass") == (clear > 0.35) else -1)
+                        if t != "glass" and rest in ("up", "down"):
+                            s += 0.05 * self._opening(frame, mask, t, rest, pos, R)
+                        s += 0.01 if rest == "up" else 0
+                    cands.append((float(s), t, rest, float(fit), pos, R))
+        if not cands:
+            return None
+        cands.sort(key=lambda x: -x[0])
+        s, t, rest, fit, pos, R = cands[0]
+        return Located(t, pos, R, rest, fit, s, [(round(x[0], 3), x[1], x[2]) for x in cands[:4]])
+
+    def locate_all(self, frame, dets, min_fit=0.6) -> list[Located]:
+        """Every dish in the picture, once each: overlapping finds keep the best fit, and
+        finds that no known dish fits are dropped."""
+        found = [o for o in (self.locate(frame, d) for d in dets) if o is not None and o.fit >= min_fit]
+        out: list[Located] = []
+        for o in sorted(found, key=lambda o: -o.score):
+            if all(self._apart(o, k) for k in out):
+                out.append(o)
+        return out
+
+    def _apart(self, a, b):
+        def line(o):
+            c = self.cat[o.type]
+            L = c.dims[0] if c.kind == "cutlery" else 0.0
+            axis = o.R[:2, 0]
+            return o.pos[:2] + np.linspace(-0.45, 0.45, 9)[:, None] * L * axis, \
+                {"cutlery": 0.008, "plate": 0.6 * c.dims[0]}.get(c.kind, 0.02)
+
+        (pa, ra), (pb, rb) = line(a), line(b)
+        return np.linalg.norm(pa[:, None] - pb[None], axis=-1).min() > ra + rb
