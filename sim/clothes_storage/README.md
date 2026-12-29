@@ -113,8 +113,7 @@ Same dressers (homes 30 to 35), same code (a6ad357), drawer held, `--gripper sto
 Garment by garment, 8 made it only with the stock fingers and 2 only with the pads. That leans towards the
 stock fingers but could be chance (sign test p = 0.11), and the motions were tuned with them; for the
 pads only the 6 mm longer reach was corrected. Garments shifted as little when let go with either (median 0.8 to 0.9 cm).
-These garments can't unfold and don't stick like cloth; whether cloth comes along when the
-hand opens is tested with `run_sticks.sh`. On a coarse 2 cm mesh, one case each, it didn't with either.
+These garments can't unfold; for how real cloth lets go, see below.
 (`tall_onepost`, home 31, socks ran out of time at 590 s with both and counts as a failure.)
 
 What is assumed: the garment is already folded and lies with one edge over the table's
@@ -163,7 +162,7 @@ of `tall` and `pitch`, hand pointing straight down while carrying):
 - Pinching from above with the fingers leaning in by 30 degrees never kept a layer (13 cases).
 - Pointing straight down at the loose edges kept only two layers, on both robots.
 
-**Follow-up: it is repeatable, and the stock fingers can do it if they close further.** A level hand on the
+**Follow-up (being rechecked, see "Letting go" below): it is repeatable, and the stock fingers can do it if they close further.** A level hand on the
 folded edge, 24 cases (`docs/runs/carry_front_1229`, code f2ac0fa). Cases in which all four layers were
 still held after the carry, out of one each at 2.5, 3 and 3.5 cm sticking out over the table's edge:
 
@@ -202,8 +201,27 @@ The follow-up:
 sim/clothes_storage/run_carry_front.sh cuda:0     # writes carry_runs/front_<date>/carry.csv and log.txt
 ```
 
-Does cloth stick to the fingers when they open (12 short cases, pads and stock)?
+### Letting go
+
+Being tested (`run_release.sh`; the hand picks the garment up level, lays it down, opens and leaves along its own axis).
+
+**Fingers can cut through the simulated cloth.** Newton keeps cloth *vertices* out of the fingers, not the
+faces between them, so a thin finger can slip through the mesh. Cloth then hangs on the finger, which looks like a good
+grip and a bad release. On a 1 cm mesh one wide pad had 13 to 39 triangles through it for the whole run and
+lifted the garment again after opening. The stock fingers cut some at the pinch, but were clear when they left, and
+the cloth stayed put (it rose 0.3 to 0.6 cm and shifted 0.2 to 0.3 cm; hand straight down or tilted by 60 degrees, one run each). So:
+
+- the pads' release isn't known yet;
+- the table above (pads 11 of 12, stock 5 of 12) has to be rechecked for this before it's used;
+- `docs/runs/sticks_1229` is void: that test also pushed a finger through all four layers down to the table.
+
+How deep matters: a firm grip presses cloth 1 to 3 mm into the soft contact. While hanging, the stock fingers above had
+cloth at most 1.0 mm inside; the pad had it 3.8 to 4.0 mm inside, which is through (it is 4 mm thick), and still after opening.
+The garment folds, with stock fingers on a 4.5 mm mesh, never had it in a run that passed (`sim/laundry_folding/stab_check.py`).
+
+`carry_check.py` gives that depth for recordings. `carry_bench.py` only counts these triangles (`stabbed_held`, `stabbed_laid`), so judge by `carry_check.py`.
 
 ```bash
-sim/clothes_storage/run_sticks.sh cuda:0     # writes carry_runs/sticks_<date>/sticks.csv
+python sim/clothes_storage/carry_check.py carry_runs/front_<date>   # existing recordings, no GPU
+sim/clothes_storage/run_release.sh cuda:0                           # carry_runs/release_<date>/carry.csv
 ```

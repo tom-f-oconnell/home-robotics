@@ -78,7 +78,7 @@ def rigid_fit(a, b):
     return (b - cb) @ gb.rot("z", t).T + ca
 
 
-def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, speed, device, out):
+def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, speed, device, out, tip_gap=None, opened=0.03, sway=True):
     t0 = time.perf_counter()
     if pick != "front":
         over = -0.08  # lying on the table, away from its edge
@@ -132,6 +132,24 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
         rel = (cloth() - st["p"]) @ Rh()
         return (np.abs(rel[:, 0]) < 0.02) & (np.abs(rel[:, 1]) < st["g"] + 0.012) & (rel[:, 2] > -0.03) & (rel[:, 2] < 0.02)
 
+    solid = [(p, ax) for ps, ax in gb.make_hand(robot, pieces=True)[1].values() for p in ps]
+    bary = np.array([(i, j, 12 - i - j) for i in range(13) for j in range(13 - i)]) / 12
+
+    def stabbed():
+        """Cloth triangles with a finger through them. Newton only keeps cloth *vertices* out of the
+        fingers, so a thin finger or pad can slip between them. Cloth then hangs on the finger,
+        which looks like a good grip and a bad release, and is neither."""
+        from scipy.spatial import Delaunay
+
+        c = (cloth() - st["p"]) @ Rh()
+        t = c[tri]
+        t = t[np.abs(t).max((1, 2)) < 0.12]
+        q = np.einsum("bk,tkd->tbd", bary, t)
+        hit = np.zeros(len(t), bool)
+        for p, ax in solid:
+            hit |= (Delaunay(p + st["g"] * ax, qhull_options="QJ").find_simplex(q) >= 0).any(1)
+        return int(hit.sum())
+
     edge_mid = (depth == 0) & (np.abs(v[:, 1]) < 0.02)
 
     def edge_gap():
@@ -163,10 +181,11 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
         print(f"robot={robot}  pick={pick}  grip={grip}  inset={inset:g}  closed={closed:g}: slipped out when lifted", flush=True)
         return None
     go(st["p"] + [-0.10, 0, 0.18], 1.5, lean=tilt)
-    go(st["p"] + [0, 0.15, 0], 1.0)
-    go(st["p"] + [0, -0.15, 0], 1.0)
+    if sway:
+        go(st["p"] + [0, 0.15, 0], 1.0)
+        go(st["p"] + [0, -0.15, 0], 1.0)
     go(seconds=0.4)
-    held, gap1 = in_hand(), edge_gap()
+    held, gap1, stab0 = in_hand(), edge_gap(), stabbed()
     c = cloth()
     # neighbouring layers at the same spot: same column, same distance from the edge
     key = {}
@@ -180,13 +199,19 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
     x0 = X_TABLE + 0.12
     hang = st["p"][2] - low
     hand_end = np.array([x0 + 0.018, 0, TT + 0.045 if tilt < 80 else TT + 0.025])
+    if tip_gap is not None:  # by the height of the fingertips, open or closed
+        tips = -min(((vf + q * ax) @ Rh().T)[:, 2].min() for q in (opened, closed / 2) for vf, ax in fingers.values())
+        hand_end[2] = TT + tips + tip_gap
     go([x0 + length * 0.75, 0, TT + hang + 0.03], 1.5)
     top = st["p"].copy()
     go(None, 2.5, path=lambda f: np.array([hand_end[0] + (top[0] - hand_end[0]) * np.cos(f * np.pi / 2), 0,
                                           hand_end[2] + (top[2] - hand_end[2]) * (1 - np.sin(f * np.pi / 2))]))
-    go(seconds=0.5, g=0.03)
+    laid, stab1 = cloth(), stabbed()
+    go(seconds=0.5, g=opened)
+    dropped = cloth()
     a = np.radians(tilt)
     go(st["p"] - 0.12 * np.array([np.sin(a), 0, -np.cos(a)]), 0.8)
+    along = float((cloth()[:, 2] - dropped[:, 2]).max())
     go(seconds=0.5 * speed)
     c = cloth()
     goal = v.mean(0) + [x0 - (X_TABLE - over), 0, 0]
@@ -198,9 +223,16 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
              spread_cm=round(float(d.mean()), 1), spread_max=round(float(np.percentile(d, 95)), 1),
              cover=round(fn.footprint_area(c, tri) / fn.footprint_area(start, tri), 2),
              off_cm=round(float(np.linalg.norm((c.mean(0) - goal)[:2])) * 100, 1),
+             low_cm=None if tip_gap is None else round(100 * tip_gap, 1), opened_cm=round(200 * opened, 1),
+             # triangles stabbed by a finger while hanging and just before letting go: unless both are 0
+             # or nearly, the grip and the release can't be believed. Then how far any cloth rose with
+             # the leaving hand, how much still stands 3 cm above where it lay, and how far the garment
+             # shifted from just before the hand opened
+             stabbed_held=stab0, stabbed_laid=stab1, came_along_cm=round(100 * along, 1), still_up=int((c[:, 2] - laid[:, 2] > 0.03).sum()),
+             shifted_cm=round(100 * float(np.linalg.norm((c.mean(0) - laid.mean(0))[:2])), 1),
              on_table=bool(c[:, 2].min() > TT - 0.02), wall_s=round(time.perf_counter() - t0))
     out.mkdir(parents=True, exist_ok=True)
-    name = f"{robot}_{pick}_{grip}_o{100 * over:g}_i{1000 * inset:g}_c{closed * 1000:g}_t{tilt:g}_{r['size_cm']}_v{speed:g}"
+    name = f"{robot}_{pick}_{grip}_o{100 * over:g}_i{1000 * inset:g}_c{closed * 1000:g}_t{tilt:g}_{r['size_cm']}_v{speed:g}" + ("" if tip_gap is None else f"_l{1000 * tip_gap:g}") + f"_op{1000 * opened:g}"
     np.savez_compressed(out / f"{name}.npz", cloth=np.array(frames[::10], np.float16), hand=np.array(hands[::10]), tris=tri,
                         layer=layer, result=json.dumps(r, default=float))
     path = out / "carry.csv"
@@ -212,72 +244,6 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
         w.writerow(r)
     print("  ".join(f"{k}={x}" for k, x in r.items()), flush=True)
     return r
-
-
-def sticks(robot, closed, cell, opened, device, out, width=0.20, length=0.22):
-    """Does cloth come along when the hand lets go? The hand takes the folded edge of a garment
-    lying on the table, from above and without lifting it, opens, and goes straight up."""
-    t0 = time.perf_counter()
-    urdf, fingers = gb.make_hand(robot)
-    fn.au.ROBOT_URDF = urdf
-    v, tri, layer, depth = folded(width, length, cell, -0.08, "spine")
-
-    def add(builder, prm):
-        builder.add_cloth_mesh(vertices=[wp.vec3(*(p * CM)) for p in v], indices=tri.reshape(-1).tolist(),
-                               rot=wp.quat_identity(), pos=wp.vec3(0.0, 0.0, 0.0), vel=wp.vec3(0.0, 0.0, 0.0),
-                               density=0.02, scale=1.0, **{**prm, "edge_ke": gb.fg.BEND_KE})
-
-    sim = fn.FoldSim("bench", device, add_cloth=add)
-    sim.prismatic |= {"bench_x", "bench_y", "bench_z"}
-    R = gb.rot("z", np.pi / 2) @ gb.FLIP
-    low = -min(((vf + q * ax) @ R.T)[:, 2].min() for q in (0.03, closed / 2) for vf, ax in fingers.values())
-    st = dict(p=np.array([X_TABLE + 0.08 + 0.02, 0, TT + low + 0.08]), g=0.03)
-
-    def pose():
-        return dict(bench_x=st["p"][0], bench_y=st["p"][1], bench_z=st["p"][2], bench_yaw=np.pi / 2,
-                    bench_lean=0.0, joint_r7r=st["g"], joint_r7l=-st["g"])
-
-    def cloth():
-        return sim.state_0.particle_q.numpy() / CM
-
-    def go(seconds, dz=0.0, g=None):
-        k = max(1, round(seconds * sim.fps))
-        z0, g0, top = st["p"][2], st["g"], 0.0
-        for i in range(1, k + 1):
-            f = 0.5 - 0.5 * np.cos(np.pi * i / k)
-            st["p"][2] = z0 + f * dz
-            st["g"] = g0 + f * ((g if g is not None else g0) - g0)
-            sim.set_robot_target(pose())
-            sim.step()
-            top = max(top, float(cloth()[:, 2].max()))
-        return top
-
-    sim.set_robot_pose(pose())
-    go(0.4)
-    go(0.8, dz=-0.079)
-    go(0.6, g=closed / 2)
-    rel = (cloth() - st["p"]) @ R
-    pinched = int(((np.abs(rel[:, 0]) < 0.02) & (np.abs(rel[:, 1]) < st["g"] + 0.012) & (rel[:, 2] > -0.03) & (rel[:, 2] < 0.02)).sum())
-    before = cloth()
-    go(0.5, g=opened)
-    rest = cloth()[:, 2].max()
-    top = go(0.8, dz=0.12)
-    up = cloth()[:, 2] - before[:, 2]
-    go(0.6)
-    moved = np.linalg.norm(cloth() - before, axis=1) * 100
-    r = dict(robot=robot, closed_mm=round(closed * 1000, 1), opened_cm=round(200 * opened, 1), pinched=pinched,
-             came_along_cm=round(100 * float(top - rest), 1), still_up=int((up > 0.03).sum()),
-             moved_cm=round(float(moved.mean()), 1), moved_max=round(float(np.percentile(moved, 95)), 1),
-             wall_s=round(time.perf_counter() - t0))
-    out.mkdir(parents=True, exist_ok=True)
-    path = out / "sticks.csv"
-    new = not path.exists()
-    with open(path, "a", newline="") as fh:
-        w = csv.DictWriter(fh, r.keys())
-        if new:
-            w.writeheader()
-        w.writerow(r)
-    print("  ".join(f"{k}={x}" for k, x in r.items()), flush=True)
 
 
 def main():
@@ -301,16 +267,14 @@ def main():
     ap.add_argument("--inset", type=num(float), default=[0.02], help="m, from above: the grasp point this far inside the edge")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--out", type=Path, default=Path("runs/carry"))
-    ap.add_argument("--sticks", action="store_true", help="only test whether cloth comes along when the hand lets go")
-    ap.add_argument("--opened", type=num(float), default=[0.03], help="with --sticks: m each finger opens to let go")
+    ap.add_argument("--low", type=num(float), default=[None],
+                    help="m between the fingertips and the table when letting go (default: the grasp point 4.5 cm up)")
+    ap.add_argument("--opened", type=num(float), default=[0.03], help="m each finger opens to let go")
+    ap.add_argument("--no-sway", action="store_true", help="skip the moves sideways, to test laying down only")
     a = ap.parse_args()
-    if a.sticks:
-        for robot, closed, opened in itertools.product(a.robot, a.closed, a.opened):
-            sticks(robot, closed, a.cell, opened, a.device, a.out)
-        return
-    for robot, pick, grip, over, inset, closed, tilt, speed in itertools.product(
-            a.robot, a.pick, a.grip, a.over, a.inset, a.closed, a.tilt, a.speed):
-        bench(robot, pick, grip, closed, tilt, a.width, a.length, a.cell, over, inset, speed, a.device, a.out)
+    for robot, pick, grip, over, inset, closed, tilt, speed, low, opened in itertools.product(
+            a.robot, a.pick, a.grip, a.over, a.inset, a.closed, a.tilt, a.speed, a.low, a.opened):
+        bench(robot, pick, grip, closed, tilt, a.width, a.length, a.cell, over, inset, speed, a.device, a.out, low, opened, not a.no_sway)
 
 
 if __name__ == "__main__":

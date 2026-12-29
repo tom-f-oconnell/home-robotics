@@ -93,13 +93,13 @@ class PaperEpisode(fg.Episode):
         return PaperSim(v, self._given.triangles)
 
     def _plan_hands(self, way, odir):
-        self._way = {s: (np.array(w[1], float), np.array(w[-2], float)) for s, w in way.items()}  # grab, drop
+        self._way = {s: np.array(w[1], float) for s, w in way.items()}  # where each hand grabs
         return super()._plan_hands(way, odir)
 
     def release(self, at, floor, **kw):
         v = self.sim.v
-        grab = {s: w[0][:2] for s, w in self._way.items()}
-        drop = {s: w[1][:2] for s, w in self._way.items()}
+        grab = {s: self._way[s][:2] for s in at}
+        drop = {s: np.array(at[s][0][:2], float) for s in at}
         mids = [0.5 * (grab[s] + drop[s]) for s in grab]
         n = sum(drop[s] - grab[s] for s in grab)
         n = n / np.linalg.norm(n)
@@ -125,6 +125,7 @@ SLEEVE_INSET = 0.012
 # How much further over than its own length puts it a sleeve is laid (m). Once let go of,
 # folded sleeves creep back 2 to 5 cm while the other folds are made (same runs, 1.2 cm in).
 SLEEVE_PAST = 0.015
+SLEEVE_DRAG = 0.0  # m, Episode.drag_back for the sleeves
 
 
 def fold_top_foldnet(ep):
@@ -144,8 +145,10 @@ def fold_top_foldnet(ep):
         out = float((end - p[shoulder][:2]) @ n)
         width = np.linalg.norm((p[0] - p[1])[:2])
         into = min(out + SLEEVE_PAST, 0.5 * width + 0.02)  # at most 2 cm past the middle, as the long-top routine
+        ep.drag_back = SLEEVE_DRAG
         ep.pick_place({hand: p[sleeve]}, {hand: np.r_[end - (out + into) * n, fg.TT]},
                       inset=min(SLEEVE_INSET, 0.4 * out), short=min(SLEEVE_INSET, 0.4 * out))
+        ep.drag_back = 0.0
         ep.park(hand)
     p = ep.keys()
     ep.pick_place({"l": p[4], "r": p[5]}, {"l": p[0], "r": p[1]}, short=fg.TOP_HEM_SHORT)
@@ -208,9 +211,12 @@ def main():
     ap.add_argument("--n", type=int, default=5, help="garments of each type")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--sleeve-drag", type=float, default=0.0, help="m, with --tops foldnet")
     ap.add_argument("--out", type=Path, default=Path("fold_runs/paper.csv"))
     ap.add_argument("--picture", type=Path, default=None, help="draw each garment after each fold (first robot only)")
     a = ap.parse_args()
+    global SLEEVE_DRAG
+    SLEEVE_DRAG = a.sleeve_drag  # the workers are forked, so they get it
     robots = a.robot.split(",")
     jobs = []
     for kind in a.kinds.split(","):

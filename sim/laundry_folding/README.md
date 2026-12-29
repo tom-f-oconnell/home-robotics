@@ -555,6 +555,15 @@ Causes:
 5. *Long top `Seen_2`* can't pass: the rule wants its hem corners 16.2 cm apart, and they
    are 14.8 cm apart when it lies flat.
 
+*Were the fingers through the cloth?* Newton keeps the cloth's points out of the fingers, not
+the faces between them, so a finger can cut through (found on a 1 cm mesh in
+`sim/clothes_storage`). `stab_check.py` looks for it in recordings. A sheet put through a
+finger on purpose reads 7 to 10 mm deep. Over all 209 pinches of these 66 runs, passing runs
+stay at or under 2.6 mm while gripping and 1.6 mm after letting go, which is the soft contact
+giving way. Clear cuts (5 to 8 mm) are only in the pitch arms' short tops `Seen_0` and
+`Seen_5`, which failed anyway; the tall design's `Seen_5`, also a failure, reads 3.7 mm. So no
+pass rests on this flaw. LeHome's meshes have about 4.5 mm between points.
+
 The other misses are 0.1 and 0.5 cm on long tops. The three changes pass the check without
 cloth on both designs, but **have not yet been shown to help on full-resolution cloth**.
 
@@ -658,18 +667,40 @@ the arms can't reach or get in each other's way. Neither routine covers every sh
 short tops.
 
 On simulated cloth (3.5 mm mesh, hal, `tall_onepost` and `pitch_onepost`), distance between
-the sleeve ends at the finish, which is the only limit that was ever broken:
+the sleeve ends at the finish, the limit that every failure but one broke:
 
-| | `tshirt_sp_0` (limit 18.1 cm) | `tshirt_sp_2` (limit 15.2 cm) |
-| --- | --- | --- |
-| sleeves grabbed 3 cm in | 25.9 / 30.2, fail | 25.9 / 26.1, fail |
-| 1.2 cm in (`SLEEVE_INSET`) | 17.2 / 16.3, **pass** | see the next run |
-| 1.2 cm in, laid 1.5 cm further (`SLEEVE_PAST`) | not run yet | not run yet |
+| | `tshirt_sp_0` (limit 18.1 cm) | `tshirt_sp_2` (limit 15.2 cm) | `hooded_close_0` (limit 16.2 cm) |
+| --- | --- | --- | --- |
+| sleeves grabbed 3 cm in | 25.9 / 30.2, fail | 25.9 / 26.1, fail | not run |
+| 1.2 cm in (`SLEEVE_INSET`) | 17.2 / 16.3, **pass** | 19.1 / 21.3, fail | 19.3 / 17.6, fail |
+| 1.2 cm in, laid 1.5 cm further (`SLEEVE_PAST`) | 9.2, **pass** / 14.9, fail | 19.2 / 21.8, fail | 15.3, **pass** / 17.6, fail |
 
-At 3 cm the cloth beyond the fingers trailed under the hand in all eight sleeve folds instead
-of turning over. At 1.2 cm it turns over, but the finished sleeves creep back 2 to 5 cm while
-the other folds are made, hence the extra 1.5 cm. In the plan check that takes `pitch` from
-9 to 10 of 10 FoldNet short tops and changes no other count.
+(One run each. `tshirt_sp_0` on `pitch_onepost` in the last row missed another limit, by 1 mm.)
+
+*Why the sleeve ends finish short.* The hand carries the cloth over but doesn't turn over
+itself, so the strip between the fingers and the edge stays pointing back the way it came,
+doubled under the flap. The edge then lies one grab depth short of the fingers instead of
+one beyond them: at 1.2 cm in, 2.4 cm short. It is there at every sleeve's lay-down in the
+twelve runs' traces, and in the grasp bench (its `flat` column: 1.5 = flat, -1.5 = doubled
+back). At 3 cm in it cost 6 cm. On letting go it sometimes springs flat, sometimes not.
+Laying the sleeve further doesn't cure it: `tshirt_sp_2`'s sleeves are too short for that
+and come straight back.
+
+Bench, stock fingers, 5 mm mesh, 6 tries each, cm from a clean fold:
+
+| | middle of the edge | worst corner | doubled back? |
+| --- | --- | --- | --- |
+| 1.2 cm in | 1.7 | 5.0 | yes |
+| 0.6 cm in | 2.1 | 5.5 | mostly |
+| 1.2 cm in, laid 3 cm past and drawn back (`--sleeve-drag 0.03`) | 1.6 | **2.7** | yes |
+
+Drawing back doesn't unroll the strip, but the fold lands more evenly. It is off by default
+until it has been compared on whole shirts.
+
+`tshirt_sp_2`'s limit is hard to meet even so: a perfectly flat fold leaves 0.9 cm to spare
+without `SLEEVE_PAST`. The limits here are LeHome's median shares put on FoldNet's shapes,
+not FoldNet's own.
+
 `run_foldnet_tops.sh cuda:0` does three such shirts on both designs.
 
 ## What driving the arms kinematically hides
