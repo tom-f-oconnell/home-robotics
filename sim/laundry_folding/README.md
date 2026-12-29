@@ -639,7 +639,7 @@ finger can cut through between them. I looked for it in the 39 recordings I have
   pad through the cloth reads at most 2.0 mm there and isn't counted. `through()` in
   `grasp_bench.py` uses 1.2 mm.
 - With the fingertips 3 mm above the table instead of 1 mm (`--grab-height`), no finger was
-  through the cloth once it was carried. Stock fingers still held it every time (60 of 73
+  through the cloth once it was carried. Stock fingers still held it every time (49 to 61 of about 73
   points), but only 2 of 5 folds along the edge were within 2.5 cm (1.8 to 3.5) and 3 of 3
   across it (0.5 to 2.2). The pads all but lost it along the edge (9 of 52 points, 1 try) and
   held half as much across (1 try). So the 8 of 8 needs the fingertips pressed right down,
