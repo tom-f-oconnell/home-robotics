@@ -13,7 +13,7 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `storage_map.py` | Learns from the head camera what is kept where and which way it faces, and picks a spot |
 | `put_away.py` | The robot opens the drawer, looks in, picks up the garment, lays it down, closes the drawer |
 | `carry_bench.py` | Newton cloth: does a finished fold survive being picked up and carried by one hand? |
-| `run_carry_batch.sh` | The whole of `carry_bench.py` on a GPU, packed into one file |
+| `run_release.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
 
 ## Pairing socks
 
@@ -153,8 +153,9 @@ which sticks out over the table, then lift, carry, lay down, let go. 24 cases on
 | 12 mm | 0 of 3 | 0 of 3 |
 
 - **It stays folded while carried, if the fingers close to 6 mm.** 5 against 7 of 12 doesn't separate the two kinds of fingers.
-- **Some holds were close to failing.** With the hand pointing straight down, 3 of the 8 holds closed to 6 mm had fewer than 3 cloth
-  points of the weakest layer left between the fingers, out of 28 to 47. Tilted by 45 degrees while carrying, all 4 kept at least 14 in every layer.
+- **Some holds were close to failing.** With the hand pointing straight down, 4 of the 7 holds closed to 6 mm had 0 to 2 cloth
+  points of the weakest layer left between the fingers, after at least 28 at the pinch. Tilted by 45 degrees while carrying, all 4
+  kept at least 14 in every layer, but those cases skipped the sideways swing, which makes them easier.
 - **Letting go is clean** with both: cloth rose 0.3 to 0.8 cm with the leaving hand and nothing stayed up.
 - **It arrives crumpled.** It covers about half (0.44 to 0.57) of the area it had before. Held at one point in the middle, a 20 cm wide garment
   hangs only 10 to 13 cm wide (1 cm mesh) and lands bunched up. Laying it down sideways first, as `put_away.py` does,
