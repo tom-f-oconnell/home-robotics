@@ -531,7 +531,41 @@ on long and short trousers, and on long tops except one large FoldNet T-shirt on
 pitch arms. FoldNet's short tops, with longer sleeves than the one the routine was laid
 out for, are out of reach on both, and so is LeHome's largest (`Seen_0`).
 
-Reaching says nothing about whether the cloth folds. That needs the GPU run.
+**Results on simulated cloth** (RTX 3090, one position each, code 2026-12-29 17:48 UTC;
+summary in `docs/runs/types_1229`): 23 of 33 pass on each design.
+
+| | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| long tops | 8/11 | 9/11 |
+| short tops | 2/5 | 0/5 |
+| long trousers | 8/12 | 9/12 |
+| short trousers | 5/5 | 5/5 |
+
+Causes:
+
+1. *Long trousers (7 failures).* Both cuffs land on the waistband with 2.5 cm or more to
+   spare, but the leg, carried low, drags the crotch 2 to 5 cm to the waist. The rule on
+   that distance is then missed by up to 1.2 cm. Now carried along an arc (`--leg-path`).
+2. *Short tops on the pitch arms, and `Unseen_0` on the tall ones.* When both hands don't
+   fit on the hem, one hand mid-hem bunched it. Now one corner at a time.
+3. *Long top `Seen_5`, tall.* The corners were pulled out to shoulder width, wider than the
+   hem, and sprang back. Now limited to 1.1 times the hem's width (`--no-hem-clamp` for
+   the old way).
+4. *The two largest short tops, `Seen_0` and `Seen_5`*, are partly out of reach. Not fixed.
+5. *Long top `Seen_2`* can't pass: the rule wants its hem corners 16.2 cm apart, and they
+   are 14.8 cm apart when it lies flat.
+
+*Were the fingers through the cloth?* Newton keeps the cloth's points out of the fingers, not
+the faces between them, so a finger can cut through (found on a 1 cm mesh in
+`sim/clothes_storage`). `stab_check.py` looks for it in recordings. A sheet put through a
+finger on purpose reads 7 to 10 mm deep. Over all 209 pinches of these 66 runs, passing runs
+stay at or under 2.6 mm while gripping and 1.6 mm after letting go, which is the soft contact
+giving way. Clear cuts (5 to 8 mm) are only in the pitch arms' short tops `Seen_0` and
+`Seen_5`, which failed anyway; the tall design's `Seen_5`, also a failure, reads 3.7 mm. So no
+pass rests on this flaw. LeHome's meshes have about 4.5 mm between points.
+
+The other misses are 0.1 and 0.5 cm on long tops. The three changes pass the check without
+cloth on both designs, but **have not yet been shown to help on full-resolution cloth**.
 
 **CPU runs at about 1000 vertices (seed 0, one at a time), for reference:**
 
@@ -578,23 +612,38 @@ outline fit failed for trousers).
 
 **Do those grasps suit our fingers? No** (`grasp_sweep.py`). Each grasp is repeated with the
 hand off by up to 3 mm, 4 degrees of yaw and 3 of lean, on the bench's loose patch with a
-5 mm mesh, on CPU. Good = edge within 2.5 cm of a clean fold and no cloth left on the hand.
-Stock fingers (`tall_stock_gripper` and `pitch`):
+5 mm mesh. Good = edge within 2.5 cm of a clean fold and no cloth left on the hand.
+On hal, 8 tries each ([docs/runs/grasp_sweep_1229](../../docs/runs/grasp_sweep_1229)), stock
+fingers (`tall_onepost`, `pitch_onepost`, `tall_stock_gripper`, `pitch`):
 
-| Grasp depth | Let go above the cloth | Opening direction | Good |
-| --- | --- | --- | --- |
-| 1.2 cm (ours) | 1.2 cm (ours) | along the edge (ours) | **7 of 8** |
-| 1.2 cm | 1.2 cm | 45 degrees | 2 of 3 |
-| 1.2 cm | 1.2 cm | across | 5 of 8 |
-| 1.2 cm | 6 cm (like LeHome) | along | 1 of 4 |
-| 2.5 cm (like LeHome) | 1.2 cm | along | 0 of 4 |
-| 2.5 cm | 6 cm | along | 0 of 4 |
+| Grasp depth | Let go above the cloth | along the edge (ours) | 45 degrees | across |
+| --- | --- | --- | --- | --- |
+| 1.2 cm (ours) | 1.2 cm (ours) | **8 of 8** (6 beyond doubt, see below) | 5 | 4 |
+| 1.2 cm | 6 cm (like LeHome) | 0 | 0 | 2 |
+| 2.5 cm (like LeHome) | 1.2 cm | 0 | 0 | 1 |
+| 2.5 cm | 6 cm | 0 | 0 | 0 |
 
-So the bench gives no reason to change our depth, height or angle. The numbers of tries are
-small, so 7 of 8 against 5 of 8 is not a real ranking. The same sweep on a 1 cm mesh gave a
-different order (turned hands looked best), so don't rank grasps on that mesh. The wide flat
-pads of `tall` were only swept on the 1 cm mesh (1 of 36 good, cloth stayed on the hand in
-26), so that needs repeating at 5 mm before it counts.
+So the bench gives no reason to change our depth, height or angle. A 1 cm mesh gives a
+different order (turned hands looked best), so don't rank grasps on that mesh.
+
+*Fingers through the cloth.* Newton keeps only the cloth's points out of the fingers, so a
+finger can cut through between them. `grasp_sweep.py --check` over all 192 recordings:
+
+- The wide pads (`tall`) were through the cloth while carrying it in 93 of 96. Cloth came up
+  with the open hand in 30, and a pad was still through it in all 30. So **the pads' scores
+  and their "cloth came up" counts say nothing about real pads.**
+- Stock fingers were through it (over 1.2 mm deep) half-way through the carry in 24 of 96, and
+  never once opened or leaving. Of the 8 good folds with our grasp, 2 are among the 24. So
+  letting go is sound, and the hold is sound in 6 of 8.
+- `stab_check.py` and `carry_check.py` count depths over 2 mm. The pads are 4 mm thick, so a
+  pad through the cloth reads at most 2.0 mm there and isn't counted. `through()` in
+  `grasp_bench.py` uses 1.2 mm.
+- With the fingertips 3 mm above the table instead of 1 mm (`--grab-height`), no finger was
+  through the cloth once it was carried. Stock fingers still held it every time (49 to 61 of about 73
+  points), but only 2 of 5 folds along the edge were within 2.5 cm (1.8 to 3.5) and 3 of 3
+  across it (0.5 to 2.2). The pads all but lost it along the edge (9 of 52 points, 1 try) and
+  held half as much across (1 try). So the 8 of 8 needs the fingertips pressed right down,
+  which a real hand has to do by touch.
 
 **A camera in place of known key points.** A small network trained on LeHome's first
 pictures, to point at where each arm first grabs, is within about 1 cm on garments it was
@@ -633,18 +682,45 @@ the arms can't reach or get in each other's way. Neither routine covers every sh
 short tops.
 
 On simulated cloth (3.5 mm mesh, hal, `tall_onepost` and `pitch_onepost`), distance between
-the sleeve ends at the finish, which is the only limit that was ever broken:
+the sleeve ends at the finish, the limit that every failure but one broke:
 
-| | `tshirt_sp_0` (limit 18.1 cm) | `tshirt_sp_2` (limit 15.2 cm) |
-| --- | --- | --- |
-| sleeves grabbed 3 cm in | 25.9 / 30.2, fail | 25.9 / 26.1, fail |
-| 1.2 cm in (`SLEEVE_INSET`) | 17.2 / 16.3, **pass** | see the next run |
-| 1.2 cm in, laid 1.5 cm further (`SLEEVE_PAST`) | not run yet | not run yet |
+| | `tshirt_sp_0` (limit 18.1 cm) | `tshirt_sp_2` (limit 15.2 cm) | `hooded_close_0` (limit 16.2 cm) |
+| --- | --- | --- | --- |
+| sleeves grabbed 3 cm in | 25.9 / 30.2, fail | 25.9 / 26.1, fail | not run |
+| 1.2 cm in (`SLEEVE_INSET`) | 17.2 / 16.3, **pass** | 19.1 / 21.3, fail | 19.3 / 17.6, fail |
+| 1.2 cm in, laid 1.5 cm further (`SLEEVE_PAST`) | 9.2, **pass** / 14.9, fail | 19.2 / 21.8, fail | 15.3, **pass** / 17.6, fail |
 
-At 3 cm the cloth beyond the fingers trailed under the hand in all eight sleeve folds instead
-of turning over. At 1.2 cm it turns over, but the finished sleeves creep back 2 to 5 cm while
-the other folds are made, hence the extra 1.5 cm. In the plan check that takes `pitch` from
-9 to 10 of 10 FoldNet short tops and changes no other count.
+| the same, drawn back 3 cm (`--sleeve-drag 0.03`) | 18.3 / 14.2, fail | 16.4 / 19.3, fail | 17.3 / 19.8, fail |
+
+(One run each, so differences of a few cm may be chance. `tshirt_sp_0` on `pitch_onepost`
+missed only its left shoulder-to-hem limit, 9.4 cm, in the last two rows: 9.5 and 10.2.)
+
+*Why the sleeve ends finish short.* The hand carries the cloth over but doesn't turn over
+itself, so the strip between the fingers and the edge stays pointing back the way it came,
+doubled under the flap. The edge then lies one grab depth short of the fingers instead of
+one beyond them: at 1.2 cm in, 2.4 cm short. It is there at every sleeve's lay-down in the
+twelve runs' traces, and in the grasp bench (its `flat` column: 1.5 = flat, -1.5 = doubled
+back). At 3 cm in it cost 6 cm. On letting go it sometimes springs flat, sometimes not.
+Laying the sleeve further doesn't cure it: `tshirt_sp_2`'s sleeves are too short for that
+and come straight back.
+
+Bench, stock fingers, 5 mm mesh, 6 tries each, cm from a clean fold:
+
+| | middle of the edge | worst corner | doubled back? |
+| --- | --- | --- | --- |
+| 1.2 cm in | 1.7 | 5.0 | yes |
+| 0.6 cm in | 2.1 | 5.5 | mostly |
+| 1.2 cm in, laid 3 cm past and drawn back (`--sleeve-drag 0.03`) | 1.6 | **2.7** | yes |
+
+Drawing back doesn't unroll the strip. The fold landed more evenly on the bench, but on whole
+shirts it was no better: 0 of 6 passed against 2 of 6 without. So it stays off, and none of
+these versions is ready to replace the three-part fold. What is left to try is turning the
+strip over (a hand that tips over with the cloth, or the other hand smoothing it out).
+
+`tshirt_sp_2`'s limit is hard to meet even so: a perfectly flat fold leaves 0.9 cm to spare
+without `SLEEVE_PAST`. The limits here are LeHome's median shares put on FoldNet's shapes,
+not FoldNet's own.
+
 `run_foldnet_tops.sh cuda:0` does three such shirts on both designs.
 
 ## What driving the arms kinematically hides

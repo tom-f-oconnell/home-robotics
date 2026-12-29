@@ -565,11 +565,11 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0):
     z = floor - low + clear
     edge = zone.lo[1]
     cx = (zone.lo[0] + zone.hi[0]) / 2
-    if aside and t == "bowl":
-        cx = zone.lo[0] + spec.dims[1] + 0.012
     if others and t == "bowl":  # beside the bowls that are there
         r = spec.dims[1] + 0.012
         cx = zone.hi[0] - r if d.xpos[others[0]][0] < cx else zone.lo[0] + r
+    elif aside and t == "bowl":
+        cx = zone.lo[0] + spec.dims[1] + 0.012
     tcp_off = g.tcp_for_item(rel, np.zeros(3), iR)[0]  # TCP relative to the item's origin
     if plate:
         # front rim over the edge far enough for the fingers (tips ~2.5 cm past the TCP) to

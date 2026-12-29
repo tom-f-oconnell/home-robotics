@@ -5,8 +5,7 @@ Optional: without `--vision`, every task still reads positions from the simulato
 ![What the head camera sees, with what it found, next to the simulated depth](../../docs/img/vision_dishes.png)
 
 *Left: the tall robot's head camera with the outlines it fitted, on the simple shapes (top) and
-the scanned dishes (bottom). Right: the simulated depth; black is no reading. The glass and the
-cutlery mostly have none. In each picture one "spoon" isn't there (the mug's handle, the plate's rim).*
+the scanned dishes (bottom). Right: the depth worked out from the two cameras; black is no reading.*
 
 ## How it works
 
@@ -36,6 +35,8 @@ python sim/dishwasher_loading/scripts/vision_check.py --seeds 0 1 2 3 [--scanned
 # loading from the camera
 python sim/dishwasher_loading/scripts/aharobot_trials.py --robot tall_stock_gripper --planner \
     --item-jitter 0.06 --types fork mug glass --seeds 0 1 2 --vision
+python sim/dishwasher_loading/scripts/aharobot_trials.py --robot tall_onepost --planner --types bowl \
+    --bowl-mode roll_over --hand wide_flat_pads --controller-wrist --bowl-jitter 0.06 --seeds 0 1 2 --vision
 python -m pytest tests/test_vision.py -q      # no download needed
 bash tools/vision_gpu_run.sh                  # speed and many more starts, on an NVIDIA GPU
 ```
@@ -58,27 +59,27 @@ for a fork, or a dinner plate for a side plate.
 With a perfect camera the median error is about 3 mm, so most of the error is the robot being
 slightly wrong about where its camera is. **Calibrating the camera well matters most.**
 
-The loading results below are with the imitated depth camera, and from before the simulator stopped
-held things creeping in the fingers; they are being rerun with two cameras.
+Loading one item from a varied start, with the motion planner and two cameras:
 
-Loading one item from a varied start, with the motion planner (12 starts each for mugs and glasses, 6
-each for the rest):
+| | Tall, from the camera | Pitch, from the camera |
+| --- | --- | --- |
+| Glasses | 12 of 12 | 10 of 12 |
+| Mugs | 10 of 12 | 8 of 12 |
+| Bowls, with `wide_flat_pads` fingers, on `tall_onepost` and `pitch_onepost` | 8 of 8 | 7 of 8 |
 
-| | Tall, exact positions | Tall, from the camera | Pitch, exact positions | Pitch, from the camera |
-| --- | --- | --- | --- | --- |
-| Plates (2 kinds) | 12 of 12 | 12 of 12 | 11 of 12 | 11 of 11 |
-| Cutlery (5 kinds) | 28 of 30 | 29 of 30 | 14 of 30 | 13 of 14 |
-| Mugs | 12 of 12 | 12 of 12 | 11 of 12 | 10 of 12 |
-| Glasses | 12 of 12 | 12 of 12 | 12 of 12 | **5 of 12** |
+With exact positions, the same starts gave 24 of 24 glasses and mugs on the tall robot and 23 of 24 on pitch.
+Plates and cutlery haven't been rerun with two cameras yet. With the imitated depth camera
+they loaded 41 of 42 on the tall robot, and on pitch 24 of the 25 starts it manages with exact positions.
 
-For plates and cutlery, the pitch robot was only run from the camera on the starts it manages with
-exact positions. Those two rows are from just before the last change (heights taken from the map);
-since then the tall robot was rechecked on 3 starts of each (21 of 21).
+The pitch robot's glasses used to fall over in the rack (5 of 12), and most of that went away when
+the simulator stopped held things creeping in the fingers.
 
-**Open: the pitch robot's glasses.** Most misses fall over in the rack after it lets go. Adding
-the camera's typical errors one at a time to exact positions (how the glass sits in the hand, its
-tilt and spin, where it lies) doesn't bring the failure back, and neither does letting go 3 mm
-lower fix it, so the cause isn't known yet.
+Four of the mug misses are the same one: the mug turns about 35 degrees in the fingers as it is picked
+up lying down, and the robot, which looked before gripping, doesn't notice. A look at the
+mug in the hand, or rolling cups over like bowls (`--cup-mode roll_over`), are the next things to try.
+
+Bowls need better than the camera's centimetre, so the robot also uses touch: it pinches the
+rim from the front and from one side, and the arm's own joints then say where the bowl is.
 
 Two things learned from the tall robot's glasses: a lying glass must not be gripped below its
 middle (1.5 mm too low dropped 6 of 6, so the hand now aims 5 mm high), and it must be picked up from the spot
@@ -97,4 +98,4 @@ A look takes 25 to 40 s on a busy 4-core CPU.
 - It also has a map of the counter's height, 2 mm off (1 sigma, a guess).
 - It is told which item it is loading, so a wrong name matters less in the loading trials than it
   would in a real kitchen. One item is on the counter at a time.
-- Glasses are drawn as see-through but don't bend light. Bowls can't be loaded from the camera yet.
+- Glasses are drawn as see-through but don't bend light. 

@@ -336,8 +336,8 @@ What it depends on:
 - **The motion planner.** Without a planned way through, the forearm swung into the wide fingers.
 - **`aharobot_loading.NOSLIP = 10`.** At 0, a held bowl creeps out of the still fingers at about 2 mm/s. That is the simulator's
   soft contact and not real slipping. It cost the simple bowl 2 of 8 starts on `tall_onepost`.
-- Bowl positions still come from the simulator, and finger friction is assumed to be 1.5. Only the
-  simple dishwasher was tried, not `--dishwasher real`.
+- Bowl positions still come from the simulator, and finger friction is assumed to be 1.5. For the
+  realistic dishwasher see [below](#behind-the-realistic-racks-high-walls).
 
 ```
 cd sim/grasp_model && MUJOCO_GL=egl python robot_trials.py --robots tall_onepost pitch_onepost --how rule \
@@ -363,16 +363,6 @@ Ten cups (`simple:mug`, `simple:glass` and the eight realistic ones), planner on
 The miss (`glass_tall` with the stock hand) loaded 12 of 12 times when the same start was repeated, so it's occasional:
 the arm planner doesn't return the same path each run. Bowls on the same code: 8 of 8 on each design (seeds 1 and 2, up to 25 cm).
 
-| `--dishwasher real`, seed 0, no jitter | Hand | `tall_onepost` | `pitch_onepost` |
-| --- | --- | --- | --- |
-| Cups rolled over | wide | 1 of 10 | **7 of 10** |
-| Cups rolled over | stock | 3 of 10 | 3 of 10 |
-| Cups pushed over and re-picked (older code) | wide | 3 of 10 | 6 of 10 |
-| Cups pushed over and re-picked | stock | **7 of 10** | 6 of 10 |
-| Bowls rolled over | wide | 0 of 4 | **4 of 4** |
-
-- In the realistic dishwasher the rack walls are 13 cm high. Rolled-over cups arrive with the hand only 20 degrees from
-  level, and on `tall_onepost` the arm's links hit the wall. Pushed-over cups arrive from above, which suits it better.
 - The wide pads are bad at pushing cups over: 3 cm wide, they wedge against both walls at about 57 degrees, and
   pulling the hand out sets the cup upright again.
 - Mugs always start with the handle to the robot's right. Other handle directions aren't tested.
@@ -380,6 +370,36 @@ the arm planner doesn't return the same path each run. Bowls on the same code: 8
 ```
 cd sim/grasp_model && MUJOCO_GL=egl python robot_trials.py --robots tall_onepost pitch_onepost --how rule --types hollow \
     --cup-mode roll_over --hand stock --item-jitter 0.06 --seeds 1 [--dishwasher real]
+```
+
+### Behind the realistic rack's high walls
+
+`--dishwasher real` has rack walls 13 cm high. A cup or bowl rolled over in the hand arrives with the hand only 20 degrees
+from level, so the arm's links hit the wall (bowls on `tall_onepost`: 0 of 4). What fixed it, in `roll_over`:
+
+- **Leaning entry:** the item goes in 12 degrees off level (more only if nothing else is reachable), near edge up, and
+  settles flat when let go. The hand comes in steeper and the arm stays above the wall. Base and arm are solved together.
+- **The item is checked too:** ways in where the cup itself would hit the rack, such as a mug's handle on the wall, are dropped.
+- **Carrying:** the arm is folded so that it's clear both where it picks up and where it stops at the rack.
+- **Glasses:** the far left spot of their row is too tight for the hand, so loading uses one at the right end (`GLASS_X`).
+  Cups may stand up to 2 cm to either side of their spot. Nearer the front, a glass's rim is over a gap and it falls.
+- **Bowls:** if one leans on an open finger, the hand steps sideways before leaving, or it would lift the bowl out again.
+  The simulator says when they touch; a real hand would have to feel it.
+
+Starts moved by up to 6 cm (cups, seeds 1 and 2) or 25 cm (bowls, seeds 0 to 3), positions from the simulator:
+
+| `--dishwasher real` | Hand | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- | --- |
+| Cups (10 kinds) | stock | **20 of 20** | **20 of 20** |
+| Cups (10 kinds) | wide | **20 of 20** | 19 of 20 |
+| Bowls (4 kinds) | wide | **15 of 16** | **15 of 16** |
+
+The cup miss is `glass_tapered`, put in leaning 25 degrees because nothing flatter was found. Both bowl misses are seed 3: `bowl_turquoise` stayed caught on a finger (`tall_onepost`), and no way in was found for
+`bowl_white` (`pitch_onepost`). One item is loaded at a time into an empty rack; a rack that already holds dishes isn't tested.
+
+```
+cd sim/grasp_model && MUJOCO_GL=egl python robot_trials.py --robots tall_onepost pitch_onepost --how rule --types hollow \
+    --bowl-mode roll_over --cup-mode roll_over --hand wide_flat_pads --item-jitter 0.06 --seeds 1 2 --dishwasher real
 ```
 
 ### Bowls in a sink, and why a low object under the rim doesn't help

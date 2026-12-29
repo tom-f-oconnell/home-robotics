@@ -14,7 +14,7 @@ the verdict is right.
 ```
 python -m homebot.practice.run laundry --robot tall_stock_gripper --attempts 6
 python -m homebot.practice.run dishes --robot pitch --item mug --attempts 6
-python -m pytest tests/test_practice.py -q                   # PRACTICE_SLOW=1 adds sessions on both robots
+python -m pytest tests/test_practice.py -q                   # PRACTICE_SLOW=1 adds sessions on four robot designs (up to 6 minutes each)
 ```
 
 | File | What |
@@ -81,8 +81,8 @@ After each session, or every 50 to 100 attempts:
 2. `... review sheet DATA --problems --out sheets/`: one picture per problem. Where the robot got
    the outcome or the cause wrong, correct it:
    `... review label DATA SESSION/0007 slipped --why "caught the seam"`. Attempts marked
-   `doubtful` (cutlery and glass in the rack always are, because the depth camera doesn't see them)
-   aren't learned from until somebody labels them. Check a few successes too.
+   `doubtful` (cutlery and glass in the rack always are, because depth hardly shows them; laundry
+   is when the fingers and the camera disagree about whether something is held) aren't learned from until somebody labels them. Check a few successes too.
 3. Fix what isn't a matter of choosing the grasp first: a wrong map, a check that misjudges, an
    arm caught on something.
 4. `... review learn DATA laundry_v2 --task laundry`. This fits a new chooser and says how well it
@@ -107,6 +107,8 @@ demonstrations from LeHome).
 pictures, depth and camera poses as `transforms.json`, which Nerfstudio and similar programs
 read. It also joins the depth pictures and measures the dish. A mug came out within 3 mm on both
 robots in simulation, where camera positions are exact; expect worse from a real calibration.
+That needs a depth camera on the wrist (`HOMEBOT_DEPTH=active` in the stand-in). Two ordinary cameras can't
+measure depth at 30 cm, so the scan then saves only the pictures and poses, and says so.
 
 It is worth doing for dishes that the robot keeps failing on, if they are opaque and have some
 pattern, and for the dishwasher's own racks. Clear glass, shiny cutlery and plain white plates scan
@@ -135,5 +137,7 @@ Known limits, from sessions on `tall_stock_gripper` and `pitch` (2026-12-29):
 Everything in `PracticeRobot`. The parts that aren't in AhaRobot's own software: a map of the
 furniture for `reachable`, straight-line hand moves (`robot/aharobot/grasping.py`; and
 `planning.py` for bigger moves), motor load for `joints` and for stopping when a motor is stuck, a
-depth camera on the head and ideally on the wrists with their positions calibrated, and one clock
-for everything. A stop button must work without this program.
+depth from the head and ideally from the wrists (a depth camera, or two ordinary cameras side by
+side, which is what the stand-in imitates by default) with the cameras' positions calibrated, and one clock
+for everything. `outline` should say where the robot sees its own arm: matching two pictures
+smears the arm's depth over what is next to it, and those readings looked like cloth in an empty hand. A stop button must work without this program.

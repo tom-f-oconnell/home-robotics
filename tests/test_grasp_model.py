@@ -79,3 +79,24 @@ def test_stock_hand_rolls_a_mug_over(robot):
     finally:
         rt.al.VARIANT, rt.al.GRIPPER, rt.al.PLANNER, rt.al.NOSLIP = before
         rt.al.ITEM_JITTER = 0.0
+
+
+def test_mug_over_the_rack_wall_does_not_fit():
+    """In the realistic dishwasher, a mug can go straight down at its place, but not onto the rack's wall."""
+    import robot_trials as rt
+    from dish_unloading import scene
+
+    try:
+        scene.use_dishwasher("real")
+        env, it = rt.al.build(0, "mug")
+        m, d = env.model, env.data
+        o, Rr = env.frame_pose("upper_rack")
+        at = o + Rr @ np.array([*env.layout.rack_targets[it.name].pos[:2], 0])
+        upside_down = np.diag([1.0, -1.0, -1.0])
+        h = rt.al.ITEM_TYPES["mug"].dims[2]
+        high = at + np.array([0, 0, scene.RACK_WALL + h + 0.05])
+        assert rt.al._item_fits(m, d, it.name, high, upside_down, 0.05)
+        wall = o + Rr @ np.array([scene.RACK_HALF, 0, 0]) + np.array([0, 0, h + 0.02])
+        assert not rt.al._item_fits(m, d, it.name, wall, upside_down, 0.05)
+    finally:
+        scene.use_dishwasher("simple")

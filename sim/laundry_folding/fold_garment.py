@@ -101,6 +101,15 @@ HEM_HANDS = 2  # short top: hands that carry the hem to the shoulders (1 = as up
 # hand grabs at most 1.2 cm in from the edge, as on the bench, so that with the fingers 4 cm
 # open one of them comes down outside the edge and not on the cloth.
 OPENINGS = (0, 45, 90)
+# How a trouser leg is carried over: "low" (up 7 cm, straight across, 3 cm higher half-way) or
+# "arc", close to the circle the leg's end follows when the leg turns over about its fold.
+# Carried low, the leg lies on itself early and drags the crotch 2 to 5 cm to the waist
+# (all 24 long-trouser runs on the 3090, 2026-12-29).
+LEG_PATHS = ("arc", "low")
+LEG_ARC = 0.8  # of the full half circle, so that the cloth stays slack
+# Long top, hem to shoulders: the hands go no further apart than this times the hem's own
+# width. Pulled wider, the hem springs back when let go (Seen_5: 5 to 6 cm).
+HEM_STRETCH = 1.1
 TURNED_INSET = 0.012  # m
 REPLAY_TOL = 1e-3  # --resume: arm commands may differ this much (rad or m) from the recorded ones
 JUMP_SPEED = 10.0
@@ -191,6 +200,14 @@ def fingers_lowest(d, meshes, table_top):
     return best
 
 
+# Episode.drag_back: lay the flap this much past its target, lower the fingertips to
+# DRAG_CLEAR above the cloth, draw it back onto the target, rise to DROP_CLEAR and let go. On
+# the grasp bench (5 mm mesh, stock fingers) 3 cm brought the worst corner of the edge from
+# 5.0 to 2.7 cm of its place (6 tries each), the middle stayed about the same. On whole FoldNet
+# shirts it didn't help (0 of 6 passed, 2 of 6 without), so it is off.
+DRAG_CLEAR = 0.006
+
+
 class Episode:
     def __init__(self, kind: str, seed: int, device: str | None, vertices: int | None, substeps: int,
                  bend: float = BEND_KE, asset: str | None = None):
@@ -231,9 +248,11 @@ class Episode:
         self.unhooks = UNHOOKS
         self.grab_height = GRAB_HEIGHT
         self.drop_clear = DROP_CLEAR
+        self.drag_back = 0.0  # m, see carry(); set by a fold routine for the folds it suits
         self.side_path = SIDE_PATHS[0]
         self.hem_hands = HEM_HANDS
         self.opening = 0  # degrees, see OPENINGS
+        self.leg_path, self.hem_clamp = LEG_PATHS[0], True  # see LEG_PATHS, HEM_STRETCH
         # finger collision meshes, to measure how close the fingertips come to the table
         self.finger_meshes = finger_meshes(self.m)
         self.min_table_gap, self.min_table_gap_at = np.inf, (0.0, "")
@@ -498,7 +517,8 @@ class Episode:
         return self.cloth()[:, :2].mean(0)
 
     # --- primitives ------------------------------------------------------------------
-    def pick_place(self, picks: dict, places: dict, inset=0.012, lift=0.07, short=0.012, min_gap=None):
+    def pick_place(self, picks: dict, places: dict, inset=0.012, lift=0.07, short=0.012, min_gap=None,
+                   path="low"):
         """Fold: pick the cloth at points {side: xyz} (moved `inset` toward the garment
         centre so the fingers close on cloth, not past the edge) and lay it down at
         {side: xyz}, `short` of the target, with whichever arms are named; the others stay
@@ -521,7 +541,8 @@ class Episode:
             back = np.r_[(gp - tgt)[:2], 0.0]
             back /= np.linalg.norm(back) + 1e-9
             drop[s] = tgt + short * back
-        return self.carry(grab, drop, odir, lift, min_gap=min_gap)
+        arc = {s: LEG_ARC * 0.5 * float(np.linalg.norm((grab[s] - drop[s])[:2])) for s in grab} if path == "arc" else None
+        return self.carry(grab, drop, odir, lift, min_gap=min_gap, arc=arc)
 
     def carry(self, grab: dict, drop: dict, odir: dict, lift=0.07, rise=0.03, grip_open=GRIP_OPEN, again=False,
               arc=None, min_gap=None):
@@ -553,6 +574,9 @@ class Episode:
             # Let go with the fingertips just above the cloth already lying there (see
             # DROP_CLEAR). Lower, they sink into the stack of layers, cloth gets trapped
             # around them, and lifting away pulls the fold back open.
+            if self.drag_back:  # first this much past the target, see DRAG_CLEAR
+                on = np.r_[(drop[s] - grab[s])[:2], 0.0]
+                drop[s] += self.drag_back * on / (np.linalg.norm(on) + 1e-9)
             top[s] = self.top_at(drop[s][:2])
             drop[s][2] = max(top[s] + fn.FINGER_REACH + self.drop_clear, TT + self.grab_height)
         if arc:
@@ -593,6 +617,15 @@ class Episode:
         self.move(1.0 if arc else 1.5, {s: (drop[s], odir[s]) for s in sides})
         self.note("at drop", near_fingers={s: self.caught(s) for s in sides}, keys=self.keys(),
                   **self.cloth_by(sides))
+        if self.drag_back:
+            low = {s: drop[s] - [0, 0, self.drop_clear - DRAG_CLEAR] for s in sides}
+            back = {s: np.r_[(grab[s] - drop[s])[:2], 0.0] for s in sides}
+            back = {s: self.drag_back * b / (np.linalg.norm(b) + 1e-9) for s, b in back.items()}
+            self.move(0.4, {s: (low[s], odir[s]) for s in sides})
+            self.move(0.6, {s: (low[s] + back[s], odir[s]) for s in sides})
+            drop = {s: drop[s] + back[s] for s in sides}
+            self.move(0.4, {s: (drop[s], odir[s]) for s in sides})
+            self.note("dragged back", keys=self.keys())
         self.release({s: (drop[s], odir[s]) for s in sides}, {s: top[s] + HOOK_ABOVE for s in sides})
         self.note("let go", near_fingers={s: self.caught(s) for s in sides}, keys=self.keys(),
                   cloth_top_near_hand_mm={s: round((self.cloth_near(s)[1] - TT) * 1000) for s in sides})
@@ -905,16 +938,21 @@ class Episode:
                                                        short=TOP_HEM_SHORT, min_gap=0.005):
                 self.park()
                 return
-            # One hand in the middle. With the fingers opening along the hem a wide pinch
-            # gathers it and the corners trail (Tom's 3090, 2026-12-29); opening across it
-            # draws in less (grasp_bench.py: worst corner 4.4 cm out against 8.0).
+            if self.hem_hands == 2:
+                # One corner at a time, the far one first. (One hand in the middle, fingers
+                # across the hem, bunched it and failed 4 of 4 on the 3090, 2026-12-29.)
+                for hem, sho in sorted(((4, 0), (5, 1)), key=lambda c: -p[c[0]][0]):
+                    self.pick_place({"r": k()[hem]}, {"r": k()[sho]}, short=TOP_HEM_SHORT)
+                    self.park("r")
+                self.park()
+                return
+            # One hand in the middle, fingers opening along the hem: gathers it, and the
+            # corners trail (Tom's 3090, 2026-12-29)
             hem_mid, sho_mid = 0.5 * (p[4] + p[5]), 0.5 * (p[0] + p[1])
             u = np.r_[(sho_mid - hem_mid)[:2], 0.0]
             u /= np.linalg.norm(u)
             along = np.array([-u[1], u[0], 0.0])
-            old = self.hem_hands == 1
-            self.carry({"r": hem_mid + (0.02 if old else 0.012) * u}, {"r": sho_mid - 0.02 * u},
-                       {"r": along if old else u}, grip_open=0.03 if old else GRIP_OPEN)
+            self.carry({"r": hem_mid + 0.02 * u}, {"r": sho_mid - 0.02 * u}, {"r": along}, grip_open=0.03)
         elif self.kind.startswith("top"):
             # 1. right sleeve in to just past the middle, 2. left sleeve onto it,
             # 3. both hem corners up onto the shoulders
@@ -929,14 +967,18 @@ class Episode:
             self.pick_place({"l": p[2]}, {"l": np.r_[c - 0.02 * across, TT]}, inset=0.03, short=0.03)
             self.park("l")
             p = k()
-            self.pick_place({"l": p[4], "r": p[5]}, {"l": p[0], "r": p[1]}, short=TOP_HEM_SHORT)
+            wide = np.linalg.norm((p[0] - p[1])[:2])
+            f = min(1.0, HEM_STRETCH * np.linalg.norm((p[4] - p[5])[:2]) / wide) if self.hem_clamp else 1.0
+            mid = 0.5 * (p[0] + p[1])
+            self.pick_place({"l": p[4], "r": p[5]}, {"l": mid + f * (p[0] - mid), "r": mid + f * (p[1] - mid)},
+                            short=TOP_HEM_SHORT)
         elif self.kind == "pant_long":
             # waist on the left, cuffs on the right: only the right arm reaches both ends,
             # so it carries one cuff at a time onto the waistband, far one first
             p = k()
-            self.pick_place({"r": p[5]}, {"r": p[1]})
+            self.pick_place({"r": p[5]}, {"r": p[1]}, path=self.leg_path)
             p = k()
-            self.pick_place({"r": p[4]}, {"r": p[0]})
+            self.pick_place({"r": p[4]}, {"r": p[0]}, path=self.leg_path)
         elif self.kind == "pant_short":
             # left side lies toward the robot: lay it onto the right side
             p = k()
@@ -985,7 +1027,8 @@ def append_row(res: Path, row: dict):
 
 def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND_KE, stop_after=None,
         only_folds=None, release=RELEASE_MODES[0], retries=0, grab_height=GRAB_HEIGHT, unhooks=UNHOOKS,
-        drop_clear=DROP_CLEAR, resume=None, side_path=SIDE_PATHS[0], hem_hands=HEM_HANDS, asset=None, opening=0):
+        drop_clear=DROP_CLEAR, resume=None, side_path=SIDE_PATHS[0], hem_hands=HEM_HANDS, asset=None, opening=0,
+        leg_path=LEG_PATHS[0], hem_clamp=True):
     """One episode. `resume`: (recording .npz of an earlier run of the same garment and seed,
     seconds): replay that recording up to that time and simulate only from there on, to
     try a change to a later step without paying for the run up to it."""
@@ -994,7 +1037,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
     stem = f"{kind}_{asset}_{seed}" if asset else f"{kind}_{seed}"
     ep.stop_after, ep.only_folds, ep.release_mode, ep.retries_left = stop_after, only_folds, release, retries
     ep.grab_height, ep.unhooks, ep.drop_clear, ep.side_path = grab_height, unhooks, drop_clear, side_path
-    ep.hem_hands, ep.opening = hem_hands, opening
+    ep.hem_hands, ep.opening, ep.leg_path, ep.hem_clamp = hem_hands, opening, leg_path, hem_clamp
     if resume:
         rec = np.load(resume[0], allow_pickle=False)
         n = int(round(resume[1] * ep.sim.fps))
@@ -1070,7 +1113,8 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
                unhooks_allowed=unhooks, drop_clear_mm=round(drop_clear * 1000, 1),
                resumed_at_s=round(ep.frames_replayed / ep.sim.fps, 2) if resume else "",
                side_path=side_path if kind == "top_short" else "",
-               hem_hands=hem_hands if kind == "top_short" else "", opening_deg=opening)
+               hem_hands=hem_hands if kind == "top_short" else "", opening_deg=opening,
+               leg_path=leg_path if kind == "pant_long" else "", hem_clamp=hem_clamp if kind == "top_long" else "")
     append_row(out / "fold_results.csv", row)
     # a small trace of the run (key points and both hands 6 times a second, plus an event
     # at each step of each fold), enough to see what went wrong without the video
@@ -1127,6 +1171,10 @@ def main():
     ap.add_argument("--opening", type=int, choices=OPENINGS, default=0,
                     help="degrees between the fingers' opening direction and the cloth's edge (see OPENINGS; the "
                          "short top's side folds ignore it)")
+    ap.add_argument("--leg-path", choices=LEG_PATHS, default=LEG_PATHS[0],
+                    help="long trousers: how a leg is carried over (see LEG_PATHS)")
+    ap.add_argument("--no-hem-clamp", action="store_true",
+                    help="long top: hem corners go right to the shoulders, however wide apart (see HEM_STRETCH)")
     ap.add_argument("--assets", default=None,
                     help="other LeHome garments of this kind (garments.ASSETS), e.g. Seen_1,Unseen_0 or all; "
                          "default: the one everything was tuned on")
@@ -1153,6 +1201,7 @@ def main():
     rows = [run(a.garment, s, a.device, a.vertices, a.substeps, a.out, bend=a.bend, stop_after=a.stop_after,
                 only_folds=only, release=a.release, retries=a.retries, grab_height=a.grab_height,
                 unhooks=a.unhooks, drop_clear=a.drop_clear, side_path=a.side_path, hem_hands=a.hem_hands, opening=a.opening,
+                leg_path=a.leg_path, hem_clamp=not a.no_hem_clamp,
                 resume=(a.resume, a.at) if a.resume is not None else None, asset=x)
             for x in assets for s in seeds]
     n = len(rows)

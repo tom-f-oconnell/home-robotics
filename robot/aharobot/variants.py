@@ -231,14 +231,14 @@ def write_scene(robot: str, folder: Path | None = None) -> Path:
     return out
 
 
-def write_urdf(robot: str, folder: Path | None = None) -> Path:
+def write_urdf(robot: str, folder: Path | None = None, spec: mujoco.MjSpec | None = None) -> Path:
     """A fixed-base URDF of the robot, for Newton and Isaac Lab. For the stock robot that is
     the repository's aharobot.urdf. Capsules become cylinders, which URDF has instead."""
     if robot == "stock" and folder is None:
         return HERE / "aharobot.urdf"
     folder = Path(folder or tempfile.mkdtemp(prefix=f"aharobot_{robot}_"))
     (folder / "meshes").mkdir(parents=True, exist_ok=True)
-    m = make_spec(robot).compile()
+    m = (spec or make_spec(robot)).compile()
     root = ET.Element("robot", name=f"aharobot_{robot}")
 
     def fmt(v):
