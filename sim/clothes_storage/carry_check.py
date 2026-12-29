@@ -25,10 +25,10 @@ BARY = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)]) / 6
 DEEP = 0.002  # m
 
 
-def solid(robot):
+def solid(robot, backing=0.0):
     """[(half-spaces of a convex piece when closed, opening direction)]"""
     out = []
-    for ps, ax in gb.make_hand(robot, pieces=True)[1].values():
+    for ps, ax in gb.make_hand(robot, pieces=True, pad_backing=backing)[1].values():
         for p in ps:
             if len(p) == 8 and np.ptp(p @ ax) < 0.005:  # a pad
                 p = np.concatenate([p, p + 0.004 * ax])
@@ -65,7 +65,7 @@ def main():
         r = json.loads(str(z["result"]))
         rob = r["robot"]
         if rob not in solids:
-            solids[rob] = solid(rob)
+            solids[rob] = solid(rob, r.get("pad_backing_mm", 0) / 1000)
         n, g = counts(z["cloth"], z["hand"], z["tris"], solids[rob]), z["hand"][:, 4]
         shut = np.flatnonzero(g < g.min() + 1e-4)  # from the pinch until it lets go
         hang = shut[len(shut) // 4: 3 * len(shut) // 4]

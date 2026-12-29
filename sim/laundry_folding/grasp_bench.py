@@ -58,13 +58,22 @@ def rot(axis, a):
     return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]) if axis == "z" else np.array([[c, 0, s], [0, 1.0, 0], [-s, 0, c]])
 
 
-def make_hand(robot: str, pieces: bool = False):
+def make_hand(robot: str, pieces: bool = False, pad_backing: float = 0.0):
     """A URDF of the right gripper's two fingers on six floating axes, its TCP at the
     origin, and the fingers' vertices in the TCP frame: {finger: (vertices, sign)}. With `pieces`, the
-    vertices come as a list with one array per convex collision shape."""
+    vertices come as a list with one array per convex collision shape. `pad_backing` (m)
+    thickens the 4 mm pads into the finger behind them: cloth pushed through a thin pad comes out
+    at its back and stays there."""
     folder = Path(tempfile.mkdtemp(prefix="bench_"))
-    src = ET.parse(variants.write_urdf(robot, folder)).getroot()
-    m = variants.make_spec(robot).compile()
+    spec = variants.make_spec(robot)
+    if pad_backing:
+        for f in "rl":
+            pad = spec.geom(f"r_pad_{f}")
+            if pad is not None:
+                pad.size[2] += pad_backing / 2
+                pad.pos[2] += (1 if f == "r" else -1) * pad_backing / 2
+    src = ET.parse(variants.write_urdf(robot, folder, spec)).getroot()
+    m = spec.compile()
     d = mujoco.MjData(m)
     mujoco.mj_forward(m, d)
     R, p = d.site("r_tcp").xmat.reshape(3, 3), d.site("r_tcp").xpos

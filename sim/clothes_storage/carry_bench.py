@@ -78,11 +78,12 @@ def rigid_fit(a, b):
     return (b - cb) @ gb.rot("z", t).T + ca
 
 
-def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, speed, device, out, tip_gap=None, opened=0.03, sway=True):
+def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, speed, device, out, tip_gap=None, opened=0.03, sway=True, close_s=0.7,
+          pad_backing=0.0):
     t0 = time.perf_counter()
     if pick != "front":
         over = -0.08  # lying on the table, away from its edge
-    urdf, fingers = gb.make_hand(robot)
+    urdf, fingers = gb.make_hand(robot, pad_backing=pad_backing)
     fn.au.ROBOT_URDF = urdf
     v, tri, layer, depth = folded(width, length, cell, over, grip)
 
@@ -132,7 +133,7 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
         rel = (cloth() - st["p"]) @ Rh()
         return (np.abs(rel[:, 0]) < 0.02) & (np.abs(rel[:, 1]) < st["g"] + 0.012) & (rel[:, 2] > -0.03) & (rel[:, 2] < 0.02)
 
-    solid = [(p, ax) for ps, ax in gb.make_hand(robot, pieces=True)[1].values() for p in ps]
+    solid = [(p, ax) for ps, ax in gb.make_hand(robot, pieces=True, pad_backing=pad_backing)[1].values() for p in ps]
     bary = np.array([(i, j, 12 - i - j) for i in range(13) for j in range(13 - i)]) / 12
 
     def stabbed():
@@ -161,7 +162,10 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
     zmid = float(start[edge_mid, 2].mean())
     x_edge = X_TABLE - over
     if pick == "front":
-        st_grab = np.array([x_edge + 0.018, 0, zmid])
+        # the fingertips stay in front of the table's edge: a real lower finger would bump into it,
+        # this one would go into it and crush the cloth
+        reach = max(v[:, 2].max() for v, _ in fingers.values())
+        st_grab = np.array([min(x_edge + 0.018, X_TABLE - reach - 0.005), 0, zmid])
         go(st_grab - [0.07, 0, 0], 0.4)
         go(st_grab, 0.8)
     else:  # from above: one finger outside the edge, the other on top of the garment
@@ -170,7 +174,7 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
         low = -min(((vf + q * ax) @ R.T)[:, 2].min() for q in (0.03, closed / 2) for vf, ax in fingers.values())
         st_grab = np.array([x_edge + inset, 0, TT + low + 0.001])
         go(st_grab, 1.0)
-    go(seconds=0.7, g=closed / 2)
+    go(seconds=close_s, g=closed / 2)
     gap0, held0 = edge_gap(), in_hand()
     drop0 = float(zmid - start[:, 2].max())
     if not held0.any():  # the overhang sagged out of the fingers' way
@@ -223,7 +227,7 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
              spread_cm=round(float(d.mean()), 1), spread_max=round(float(np.percentile(d, 95)), 1),
              cover=round(fn.footprint_area(c, tri) / fn.footprint_area(start, tri), 2),
              off_cm=round(float(np.linalg.norm((c.mean(0) - goal)[:2])) * 100, 1),
-             low_cm=None if tip_gap is None else round(100 * tip_gap, 1), opened_cm=round(200 * opened, 1),
+             close_s=close_s, pad_backing_mm=round(1000 * pad_backing, 1), low_cm=None if tip_gap is None else round(100 * tip_gap, 1), opened_cm=round(200 * opened, 1),
              # triangles stabbed by a finger while hanging and just before letting go: unless both are 0
              # or nearly, the grip and the release can't be believed. Then how far any cloth rose with
              # the leaving hand, how much still stands 3 cm above where it lay, and how far the garment
@@ -269,12 +273,15 @@ def main():
     ap.add_argument("--out", type=Path, default=Path("runs/carry"))
     ap.add_argument("--low", type=num(float), default=[None],
                     help="m between the fingertips and the table when letting go (default: the grasp point 4.5 cm up)")
+    ap.add_argument("--close-s", type=float, default=2.0, help="seconds for closing; 0.7 cuts the cloth")
+    ap.add_argument("--pad-backing", type=float, default=0.008, help="m added behind the 4 mm pads, so that cloth can't get through them")
     ap.add_argument("--opened", type=num(float), default=[0.03], help="m each finger opens to let go")
     ap.add_argument("--no-sway", action="store_true", help="skip the moves sideways, to test laying down only")
     a = ap.parse_args()
     for robot, pick, grip, over, inset, closed, tilt, speed, low, opened in itertools.product(
             a.robot, a.pick, a.grip, a.over, a.inset, a.closed, a.tilt, a.speed, a.low, a.opened):
-        bench(robot, pick, grip, closed, tilt, a.width, a.length, a.cell, over, inset, speed, a.device, a.out, low, opened, not a.no_sway)
+        bench(robot, pick, grip, closed, tilt, a.width, a.length, a.cell, over, inset, speed, a.device, a.out, low, opened, not a.no_sway,
+              a.close_s, a.pad_backing)
 
 
 if __name__ == "__main__":

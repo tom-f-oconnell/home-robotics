@@ -162,7 +162,7 @@ of `tall` and `pitch`, hand pointing straight down while carrying):
 - Pinching from above with the fingers leaning in by 30 degrees never kept a layer (13 cases).
 - Pointing straight down at the loose edges kept only two layers, on both robots.
 
-**Follow-up (being rechecked, see "Letting go" below): it is repeatable, and the stock fingers can do it if they close further.** A level hand on the
+**Follow-up. This result is void, see "Letting go" below: fingers were cutting through the cloth.** A level hand on the
 folded edge, 24 cases (`docs/runs/carry_front_1229`, code f2ac0fa). Cases in which all four layers were
 still held after the carry, out of one each at 2.5, 3 and 3.5 cm sticking out over the table's edge:
 
@@ -173,7 +173,7 @@ still held after the carry, out of one each at 2.5, 3 and 3.5 cm sticking out ov
 | 12 mm | 3 of 3 | 0 of 3 |
 | 12 mm, half speed | 2 of 3 | 0 of 3 |
 
-- So the grip matters more than the fingers: level, on the folded edge, closed well. The pads forgive a looser grip.
+- So the grip matters more than the fingers: level, on the folded edge, closed well. The pads seemed to forgive a looser grip.
 - Laid down at 6 mm, the stock fingers were 0.5 to 1.0 cm off target and the pads 2.3 to 2.7 cm. The cloth was 3 to 4.5 cm
   from its folded shape on average with either, so the fold survives but isn't neat.
 - Let less stick out: the weakest holds were at 3.5 cm.
@@ -211,8 +211,13 @@ grip and a bad release. On a 1 cm mesh one wide pad had 13 to 39 triangles throu
 lifted the garment again after opening. The stock fingers cut some at the pinch, but were clear when they left, and
 the cloth stayed put (it rose 0.3 to 0.6 cm and shifted 0.2 to 0.3 cm; hand straight down or tilted by 60 degrees, one run each). So:
 
+- **The carrying table above (pads 11 of 12, stock 5 of 12) doesn't stand.** All 11 pad holds had a pad through the cloth, and
+  4 of the 5 stock holds were cut at the pinch (`docs/runs/carry_front_1229/stabbed.csv`). Cause: with 2.5 to 3.5 cm of cloth
+  over the edge, the lower fingertip reached under the table's edge and closed up *into the table*, crushing the
+  cloth. Only the stock fingers at 3.5 cm just cleared it. `carry_bench.py` now keeps the tips in front of the table. Pick-up
+  on a 1 cm mesh with 4 cm sticking out then got all four layers with either hand, with nothing cut after the lift; at 5 cm
+  the cloth hung down too far (stock lost it, pads got two layers);
 - the pads' release isn't known yet;
-- the table above (pads 11 of 12, stock 5 of 12) has to be rechecked for this before it's used;
 - `docs/runs/sticks_1229` is void: that test also pushed a finger through all four layers down to the table.
 
 How deep matters: a firm grip presses cloth 1 to 3 mm into the soft contact. While hanging, the stock fingers above had

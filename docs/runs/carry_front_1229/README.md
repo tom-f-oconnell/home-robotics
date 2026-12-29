@@ -1,5 +1,7 @@
 # Carrying a finished fold by its front edge, repeated: `run_carry_front.sh`, 2026-12-29, RTX 3090
 
+**Void as evidence of holding:** in all but one of the holds a finger was through the cloth (stabbed.csv). See sim/clothes_storage/README.md, "Letting go".
+
 **The wide pads' holds can't be trusted:** see the recheck at the bottom.
 
 Code at f2ac0fa. 24 cases, no crashes: the grip that worked in `../carry_1229_0953` (level hand, one finger under
