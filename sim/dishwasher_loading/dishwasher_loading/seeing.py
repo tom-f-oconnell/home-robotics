@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[3]
-for p in (REPO / "robot", REPO / "robot" / "aharobot"):
+for p in (REPO / "robot", REPO / "robot" / "aharobot", REPO / "sim" / "dish_unloading"):
     sys.path.insert(0, str(p))
 import grasping as g  # noqa: E402
 import variants  # noqa: E402
@@ -27,6 +27,7 @@ from vision.locate import Locator  # noqa: E402
 VIEW = (-0.62, -0.55, np.pi / 2)  # where the robot stands to look at the counter
 VIEW_LIFT = 0.6  # arms below the counter top, out of the picture
 X_SPAN, Y_SPAN = (-1.0, -0.33), (-0.10, 0.55)  # part of the counter searched
+COUNTER_X, COUNTER_Y = (-1.0, -0.2), (0.03, 0.6)  # empty counter in view
 
 
 class NotSeen(RuntimeError):
@@ -54,10 +55,13 @@ class Eyes:
         self._stand(ctrl, al, VIEW_LIFT, VIEW)
         fr = self.camera.see(d)
         self._stand(ctrl, al, 1.0, al.START_BASE)
+        self.locator.measure_surface(fr, COUNTER_X, COUNTER_Y)
         z = scene.COUNTER_Z
         c = fr.project([[x, y, zz] for x in X_SPAN for y in Y_SPAN for zz in (z, z + 0.13)])
         t = env._item_type[item]
-        dets = detector.detect(fr.rgb, np.r_[c.min(0), c.max(0)])
+        # A low bar for the detector: what it names is checked against the outline of a real dish
+        dets = detector.detect(fr.rgb, np.r_[c.min(0), c.max(0)], threshold=0.03)
+        dets += self.locator.standing_out(fr, X_SPAN, Y_SPAN)
         entry = dict(moment=moment, item=t, detections=len(dets))
         self.log.append(entry)
         if self.keep:
@@ -70,8 +74,9 @@ class Eyes:
         entry["seen_as"] = found[0].type
         rest = {"tipped": ("side",)}.get(moment)
         yaw0 = np.pi if moment == "tipped" else None  # it was pushed toward -x
-        best = max((o for o in (self.locator.locate(fr, x, types=[t], resting=rest, yaw0=yaw0) for x in dets)
-                    if o is not None), key=lambda o: o.score, default=None)
+        tries = [(self.locator.locate(fr, x, types=[t], resting=rest, yaw0=yaw0), x) for x in dets]
+        best = max((q for q in tries if q[0] is not None), default=(None, None),
+                   key=lambda q: q[0].score + 0.03 * np.log(q[1].score))[0]
         if best is None or best.fit < 0.5:
             raise NotSeen(f"nothing on the counter has the outline of a {t} ({moment})")
         b = m.body(item).id

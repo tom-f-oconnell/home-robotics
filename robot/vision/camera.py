@@ -87,7 +87,7 @@ def surface_of(body_name: str) -> str:
 class Camera:
     """One camera of the model. `see(d)` takes a picture."""
 
-    def __init__(self, m, name="head_cam", size=(720, 1280), faults: DepthFaults | None = None,
+    def __init__(self, m, name="head_cam", size=(1080, 1920), faults: DepthFaults | None = None,
                  mounting: Mounting | None = None, seed=0, perfect=False):
         self.m, self.name, self.size, self.perfect = m, name, size, perfect
         self.faults = faults or DepthFaults()
@@ -136,10 +136,12 @@ class Camera:
         return Frame(rgb, depth, f, d.cam_xpos[cam] + self.dp, dR.reshape(3, 3) @ R)
 
     def _blobs(self, px):
-        """Smooth random field over the image, roughly standard normal, `px` across."""
+        """Smooth random field over the image, roughly standard normal, `px` across (in a
+        720-row image, about the resolution of the depth sensor)."""
         import cv2
 
         h, w = self.size
+        px = max(1, round(px * h / 720))
         n = self.rng.standard_normal((h // px + 3, w // px + 3)).astype(np.float32)
         x = cv2.resize(n, (w, h), interpolation=cv2.INTER_CUBIC)
         return x / x.std()
@@ -172,6 +174,7 @@ class Camera:
             lost |= on & gone
             out[on & ~thru] += extra * self._blobs(6)[on & ~thru]
         # stereo: noise is even in disparity, so it grows with the square of the distance
+        f = f * 720 / self.size[0]  # the depth sensor's own resolution
         disp = f * fa.baseline / np.maximum(out, 1e-3)
         disp += fa.disparity_noise * patch + fa.disparity_drift * self._blobs(160)
         out = f * fa.baseline / np.maximum(disp, 1e-3)
@@ -180,7 +183,7 @@ class Camera:
         shift = np.maximum(disp - np.roll(disp, 1, axis=1), 0)
         jumps = np.argwhere(shift > 2)
         for v, u in jumps:
-            lost[v, max(0, u - int(min(shift[v, u], 60))):u] = True
+            lost[v, max(0, u - int(min(shift[v, u], 60) * self.size[0] / 720)):u] = True
         g = cv2.morphologyEx(depth.astype(np.float32), cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
         lost |= (g > 0.03) & (self._blobs(3) > -0.3)
         out[lost | (out < fa.min_range)] = 0
