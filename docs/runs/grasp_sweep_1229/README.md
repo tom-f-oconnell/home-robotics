@@ -15,5 +15,11 @@ and no cloth came up with the hand.
 
 `table.txt` is the printed table, `sweep.csv` has every run.
 
-Not checked for fingers cutting through the cloth, which can drag it along: in `../carry_front_1229` the wide pads
-did that in every fold they held.
+## Recheck: were the fingers through the cloth?
+
+`check.csv` is `grasp_sweep.py --check` at e41c74d on all 192 recordings. The wide pads were through the cloth in
+93 of their 96 runs while carrying it and in 39 while leaving, among them all 30 where cloth came up. The stock
+fingers were through it in 24 of 96 while carrying and never once they had opened.
+
+So the wide pads' rows can't be trusted: only 2 of their 15 good runs were never through the cloth. For the stock
+fingers it is 18 of 20, and 6 of 8 for their best grasp.
