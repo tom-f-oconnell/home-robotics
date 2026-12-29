@@ -173,11 +173,6 @@ still held after the carry, out of one each at 2.5, 3 and 3.5 cm sticking out ov
 | 12 mm | 3 of 3 | 0 of 3 |
 | 12 mm, half speed | 2 of 3 | 0 of 3 |
 
-- So the grip matters more than the fingers: level, on the folded edge, closed well. The pads seemed to forgive a looser grip.
-- Laid down at 6 mm, the stock fingers were 0.5 to 1.0 cm off target and the pads 2.3 to 2.7 cm. The cloth was 3 to 4.5 cm
-  from its folded shape on average with either, so the fold survives but isn't neat.
-- Let less stick out: the weakest holds were at 3.5 cm.
-
 **Can the real gripper close to 6 mm on four layers? Probably, for T-shirt fabric (estimate, not measured).**
 The STS3215 servo is rated for 10 kg cm and stalls at 30 kg cm at 12 V ([Waveshare](https://docs.waveshare.com/ST3215_Servo)).
 With a pinion of 10 to 15 mm radius (a guess; not published) shared by two fingers that is about 33 to 49 N per finger
@@ -217,7 +212,9 @@ the cloth stayed put (it rose 0.3 to 0.6 cm and shifted 0.2 to 0.3 cm; hand stra
   cloth. Only the stock fingers at 3.5 cm just cleared it. `carry_bench.py` now keeps the tips in front of the table. Pick-up
   on a 1 cm mesh with 4 cm sticking out then got all four layers with either hand, with nothing cut after the lift; at 5 cm
   the cloth hung down too far (stock lost it, pads got two layers);
-- the pads' release isn't known yet;
+- the whole sequence with the corrected grip (1 cm mesh, 4 cm sticking out, closed to 6 mm, one run each): both the stock fingers and
+  the pads kept all four layers with nothing cut while hanging (cloth at most 1.5 mm inside), and let go cleanly: cloth
+  rose 1.0 cm with the leaving hand, and the garment shifted 0.2 to 0.3 cm. The fine mesh has to confirm it;
 - `docs/runs/sticks_1229` is void: that test also pushed a finger through all four layers down to the table.
 
 How deep matters: a firm grip presses cloth 1 to 3 mm into the soft contact. While hanging, the stock fingers above had
