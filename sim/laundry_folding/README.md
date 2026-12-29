@@ -629,6 +629,8 @@ has no licence, so none of it is copied here.
 own length puts it, then lays the hem on the shoulders. Our three-part fold was laid out for
 a 13 cm wide shirt with 3 cm sleeves; FoldNet's are about 26 cm wide with 9 cm sleeves, and
 the arms can't reach or get in each other's way. Neither routine covers every shirt.
+`tall_onepost` and `pitch_onepost` give the same 10 and 9 with `fold_top_foldnet` on FoldNet's
+short tops.
 
 On simulated cloth: FoldNet's `tshirt_sp_0` on `tall_stock_gripper` (7 mm mesh, CPU) folded its first
 sleeve to 1.1 cm from target and let go cleanly. The other two folds, `pitch` and the finer

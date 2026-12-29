@@ -10,7 +10,7 @@ out="fold_runs/foldnet_$(date +%m%d_%H%M)"
 mkdir -p "$out"
 for g in "tshirt_sp 0" "tshirt_sp 2" "hooded_close 0"; do
   set -- $g
-  for robot in tall_stock_gripper pitch; do
+  for robot in tall_onepost pitch_onepost; do
     echo "== $1 $2 on $robot"
     python sim/laundry_folding/fold_foldnet.py --category "$1" --index "$2" --robot "$robot" --fine \
       --device "$dev" --out "$out" 2>&1 | tee "$out/$1_$2_$robot.log" | grep -E "simulated|==|fold result" || true
