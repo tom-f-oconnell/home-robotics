@@ -78,7 +78,9 @@ Prices and parts are in the next section.
 | Turning on the spot, base alone | 1.23 m circle | 1.23 m circle |
 | Width in the ready pose | 91 cm, elbows out | 55 cm, arms folded over the base |
 | Height | 1.88 m | 1.53 m, arms can go higher |
-| Reach between shelves at 1.40 and 1.62 m, past their front edge, hand empty (simulated) | about 17 cm | at least 32 cm |
+| Deepest the empty hand gets past the front of a 1.55 m shelf (simulated) | 27 cm | 30 cm |
+| Same for a 1.83 m shelf | can't reach it: the hand stops at 1.73 m | 17 cm |
+| Same with each arm on a 30 cm post (`tall_riser`, `pitch_riser`), 1.55 m / 1.83 m | 29 / 29 cm | 33 / 32 cm |
 
 The base is the published one: two driven wheels in front (139 mm hub motors), two casters
 behind, a 3030 aluminium frame and a box for electronics. The computer and the battery or
@@ -86,7 +88,23 @@ power station aren't drawn, and would sit on the frame.
 
 ![From above, with the circle needed to turn](docs/img/robot_footprint.png)
 
-![Raising a hand and reaching between two shelves](docs/img/robot_reach.gif)
+**Reaching into the same high cupboard.** Shelves at 1.55 and 1.83 m, 35 cm deep, in a
+cupboard set back 30 cm from the edge of a 0.90 m counter. Each hand is as deep as a search
+could get it (blue) without touching anything, by driving straight in.
+
+![Front and side views of both robots reaching into a cupboard](docs/img/robot_deepest.png)
+
+The new arms bend up from a low shoulder, so they get onto the second shelf with a column 35 cm
+shorter. The stock arms stay level and can only work below the top of their lift. On a shelf
+both can reach, the depth is nearly the same. A post of 30 cm between each lift and its arm
+gets both robots onto the second shelf, but also raises the lowest the hands can go by 30 cm:
+
+![The same, with each arm on a 30 cm post](docs/img/robot_deepest_posts.png)
+
+These are limits for an empty hand, tilted up to 30 degrees. With a dish in the hand it is
+less: see the dish trials in the next section.
+
+![Raising a hand and driving in to the 1.55 m shelf](docs/img/robot_reach.gif)
 
 **Cameras.** The head and both wrist cameras are where AhaRobot has them. The one low on the
 front of the base is my assumption, for driving. How wide each one sees is an estimate.
