@@ -62,6 +62,7 @@ PLANNER = False  # True: big arm moves are planned around obstacles (robot/aharo
 # that press on the robot itself are rejected, and the idle arm is parked at the top
 CUP_FROM_INSIDE = True  # tip cups over with the fingers inside; False: push from outside
 EYES = None  # None: item poses come from the simulator. Else a seeing.Eyes: from the head camera
+NOSLIP = 0  # MuJoCo's extra friction passes per step; at 0 held items creep out of closed fingers
 ITEM_JITTER = 0.0  # >0: move the item's start by up to this much (m), and turn cutlery up to 25 degrees
 
 
@@ -172,6 +173,7 @@ def build(seed: int, item_type: str, wide_wrist: bool | float = False, start_lyi
     scene.WIRE_RACKS = WIRE_RACK
     scene.SINK = SINK
     m = attach_robot(scene.build_mjcf(lay, gripper=False), wide_wrist)
+    m.opt.noslip_iterations = NOSLIP
     d = mujoco.MjData(m)
     upper = lay.rack_targets[it.name].where == "dishwasher_upper"
     d.qpos[m.joint("lower_rack_slide").qposadr[0]] = 0.0 if upper else scene.RACK_OUT_Q
