@@ -70,8 +70,8 @@ RoboCasa's [Lightwheel fixtures](https://huggingface.co/datasets/IIFAN/robocasa3
   spare around a dinner plate.
 - **Door:** 16 cm longer than the simple one when open, so the robot stands further back.
 - **What I changed or made up:** the shell is squeezed from 97 to 86 cm high to fit under the
-  counter; both racks come out until their back edge clears the counter front; three of the
-  upper rack's four tine rows are folded down to make room for bowls and cups, and the
+  counter; both racks come out until their back edge clears the counter front; the
+  upper rack's tine rows are folded down to make room for bowls and cups, and the
   cup shelves are left out; the model has no cutlery basket, so a 1 x 4 one stands in the
   strip without tines. Wheels aren't modelled, and racks slide on a joint as before.
 - **Offline:** the drawing falls back to boxes, and the physics is the same.
