@@ -48,6 +48,8 @@ SIDE = "r"
 WRIST_CONTROLLER = 0.875 * np.pi
 REGRASP_TYPES = ("mug", "glass")  # pushed over onto their side, then re-picked
 WIRE_RACK = False  # True: open wire rack bases and bowl tines (scene.WIRE_RACKS)
+SINK = False  # True: a sink with a drain left of the counter (scene.SINK)
+BOWL_JITTER = 0.0  # >0: move the bowl's start by up to this much in x and y (per-seed)
 PLATE_OVERHANG = 0.08  # how far plates are staged over the counter's front edge
 
 # chassis footprint in the base frame (x forward), from aharobot.xml base_chassis
@@ -127,6 +129,7 @@ def build(seed: int, item_type: str, wide_wrist: bool | float = False, start_lyi
     lay.items = [it]
     lay.rack_targets = {it.name: lay.rack_targets[it.name]}
     scene.WIRE_RACKS = WIRE_RACK
+    scene.SINK = SINK
     m = attach_robot(scene.build_mjcf(lay, gripper=False), wide_wrist)
     d = mujoco.MjData(m)
     upper = lay.rack_targets[it.name].where == "dishwasher_upper"
@@ -226,6 +229,14 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
     m, d = env.model, env.data
     ctrl = Controller(m, d, on_step=on_step)
     tr = Trial(it.name, item_type)
+    if item_type == "bowl" and BOWL_JITTER > 0:
+        j = m.body(it.name).jntadr[0]
+        a = m.jnt_qposadr[j]
+        rng = np.random.default_rng(1000 + seed)
+        d.qpos[a] += rng.uniform(-BOWL_JITTER, BOWL_JITTER)
+        d.qpos[a + 1] = np.clip(d.qpos[a + 1] + rng.uniform(-BOWL_JITTER, BOWL_JITTER), 0.12, 0.45)
+        mujoco.mj_forward(m, d)
+        tr.notes.append(f"bowl starts at x {d.qpos[a]:.2f}, y {d.qpos[a + 1]:.2f}")
     ctrl.run(1.0)  # let the item settle on the counter
     # bowls: regrasp=True turns it over in the air (flop_bowl, the bowl stays hooked on the
     # inner finger); regrasp="edge" turns it over at the counter edge (flop_bowl_edge)
@@ -235,6 +246,22 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
     wire = regrasp == "wire"
     under_rim = regrasp == "under_rim"
     two_hands = regrasp == "two_hands"
+    if item_type == "bowl" and regrasp == "sink":
+        # upside-down bowl in the sink beside the drain: slide it until its rim hangs over
+        # the drain opening, then pick it with the lower finger in the drain under the rim
+        rb, rt, h, w = ITEM_TYPES["bowl"].dims
+        dc = scene.DRAIN_C
+        target = np.array([dc[0], dc[1] + scene.DRAIN_HALF + rt - SINK_OVERHANG, dc[2]])
+        turn_upside_down_in_place(env, it.name, at=target + SINK_START,
+                                  surface_z=dc[2])
+        ctrl.run(1.0)
+        gap = ("sink drain", target)
+        if not slide_to_gap(ctrl, env, it.name, tr, gaps=[gap], surface_z=dc[2]):
+            return tr
+        tr.grasped = regrasp_under_rim_drain(ctrl, env, it.name, tr)
+        tr.success = tr.grasped
+        tr.stage = "done"
+        return tr
     if item_type == "bowl" and regrasp in ("slide", "slide_two_hands"):
         # start from an upside-down bowl lying flat on the counter, slide it to a gap
         # under its rim (the counter's front edge), and pick it there under the rim
@@ -602,55 +629,74 @@ def bowl_into_wire_rack(ctrl, env, it, rel, tr) -> Trial:
     return tr
 
 
-# Places where an upside-down bowl's rim can hang over a gap, so a finger fits under it:
-# (name, a point on the gap's edge, the horizontal direction out over the gap). Only the
-# counter's front edge exists in this scene; a sink drain or a low object would be more
-# entries here, each with its own edge point and direction.
+# Places where an upside-down bowl's rim can hang over a gap, so a finger fits under it.
+# Each is (name, edge point, direction out over the gap) for a straight edge, such as the
+# counter's front edge (nan = any x), or (name, target bowl-centre point) for a small
+# opening such as a sink drain. slide_to_gap picks the one needing the shortest slide.
 GAPS = [("counter edge", np.array([np.nan, 0.0, scene.COUNTER_Z]), np.array([0, -1.0, 0]))]
-SLIDE_OVERHANG = 0.055  # rim past the gap edge after sliding (the edge flip leaves 5.9 cm)
+SLIDE_OVERHANG = 0.055  # rim past the counter edge after sliding (the edge flip leaves 5.9 cm)
+SINK_OVERHANG = 0.035  # rim into the 8.4 cm drain opening, leaving ~5 cm open for the finger
+# Test start: the bowl covering the drain, 8 cm in front of where it needs to be. Starting
+# it beside the drain put the hand within 7 cm of a sink wall, where the 12 cm wide wrist
+# housing hits the wall at basin-floor height.
+SINK_START = np.array([0.0, -0.08, 0.0])
 SLIDE_STEP = 0.03
 
 
-def turn_upside_down_in_place(env, item):
-    """Test setup: put the bowl upside down, flat, where it lies on the counter."""
+def turn_upside_down_in_place(env, item, at=None, surface_z=None):
+    """Test setup: put the bowl upside down, flat, where it lies (or at `at`)."""
     m, d = env.model, env.data
     j = m.body(item).jntadr[0]
     a, va = m.jnt_qposadr[j], m.jnt_dofadr[j]
     rb, rt, h, w = ITEM_TYPES["bowl"].dims
-    d.qpos[a + 2] = scene.COUNTER_Z + h + 0.003
+    if at is not None:
+        d.qpos[a:a + 2] = at[:2]
+    d.qpos[a + 2] = (scene.COUNTER_Z if surface_z is None else surface_z) + h + 0.003
     d.qpos[a + 3:a + 7] = [0, 1.0, 0, 0]  # 180 deg about x
     d.qvel[va:va + 6] = 0
     mujoco.mj_forward(m, d)
 
 
-def slide_to_gap(ctrl, env, item, tr, gaps=GAPS, overhang=SLIDE_OVERHANG, tries=3) -> bool:
-    """Slide an upside-down bowl along the surface to the nearest gap until its rim hangs
-    `overhang` past the gap's edge. The closed hand, fingers down, presses on the far side
-    of the bowl just above the rim and pulls it along in short straight steps; the bowl
-    lags the hand a few cm, so it measures and pushes again."""
+def _gap_target(c, gap, rt, overhang):
+    """Bowl-centre position that puts the rim `overhang` over this gap."""
+    if len(gap) == 2:
+        return gap[1].copy()
+    name, edge, out = gap
+    e = edge.copy()
+    e[np.isnan(e)] = c[np.isnan(e)]
+    t = c + (float((e - c) @ out) - (rt - overhang)) * out
+    t[2] = c[2]
+    return t
+
+
+def slide_to_gap(ctrl, env, item, tr, gaps=GAPS, overhang=SLIDE_OVERHANG, tries=3,
+                 surface_z=None) -> bool:
+    """Slide an upside-down bowl along its surface to the nearest gap, until its rim hangs
+    over the gap. The closed hand, fingers down, presses on the far side of the bowl just
+    above the rim and pulls it along in short straight steps; the bowl lags the hand a few
+    cm, so it measures and pushes again."""
     m, d = env.model, env.data
     tr.stage = "slide to gap"
     b = m.body(item).id
     rb, rt, h, w = ITEM_TYPES["bowl"].dims
+    sz = scene.COUNTER_Z if surface_z is None else surface_z
     c0 = d.xpos[b].copy()
-
-    def need_for(c, edge, out):
-        e = edge.copy()
-        e[np.isnan(e)] = c[np.isnan(e)]
-        return float((e - c) @ out) - (rt - overhang)  # centre travel still needed along out
-
-    name, edge, out = min(gaps, key=lambda gp: need_for(c0, gp[1], gp[2]))
-    R = g.tcp_frame(-Z, np.cross(Z, out))  # fingers down, closed, side by side across the push
+    gap = min(gaps, key=lambda gp: np.linalg.norm((_gap_target(c0, gp, rt, overhang) - c0)[:2]))
+    name = gap[0]
     g.close_gripper(ctrl, SIDE)
     for k in range(tries):
         c = d.xpos[b].copy()
-        need = need_for(c, edge, out)
+        tgt = _gap_target(c, gap, rt, overhang)
+        mv = (tgt - c) * np.array([1.0, 1.0, 0])
+        need = float(np.linalg.norm(mv))
         if need <= 0.008:
             break
-        start = c - (rt + 0.02) * out
-        start[2] = scene.COUNTER_Z + 0.03
+        u = mv / need
+        R = g.tcp_frame(-Z, np.cross(Z, u))  # fingers down, closed, side by side across the push
+        start = c - (rt + 0.02) * u
+        start[2] = sz + 0.03
         n = int(np.ceil(need / SLIDE_STEP))
-        poses = [(start + 0.10 * Z, R), (start, R)] + [(start + need * (i + 1) / n * out, R) for i in range(n)]
+        poses = [(start + 0.10 * Z, R), (start, R)] + [(start + need * (i + 1) / n * u, R) for i in range(n)]
         got = _reach_any(ctrl, env, [poses], item, tr, f"far side of the bowl to slide it to the {name}")
         if got is None:
             return False
@@ -663,10 +709,48 @@ def slide_to_gap(ctrl, env, item, tr, gaps=GAPS, overhang=SLIDE_OVERHANG, tries=
         g.move_tcp_pose(ctrl, SIDE, p + 0.10 * Z, Rn, seconds=1.0)
         ctrl.run(1.0)
     c2 = d.xpos[b].copy()
-    over = overhang - need_for(c2, edge, out)
+    off = float(np.linalg.norm((_gap_target(c2, gap, rt, overhang) - c2)[:2]))
     tr.notes.append(f"slid {np.linalg.norm((c2 - c0)[:2]) * 100:.1f} cm to the {name} in {k + 1} pushes; "
-                    f"rim past it by {over * 100:.1f} cm; axis z {d.xmat[b][8]:.2f}")
-    return d.xmat[b][8] < -0.8 and over > 0.03 and c2[2] > scene.COUNTER_Z
+                    f"{off * 100:.1f} cm short of the target; axis z {d.xmat[b][8]:.2f}")
+    return d.xmat[b][8] < -0.8 and off < 0.02 and c2[2] > sz
+
+
+def regrasp_under_rim_drain(ctrl, env, item, tr) -> bool:
+    """Pick an upside-down bowl whose rim hangs over the sink drain: the hand comes from
+    the robot's side, tilted down, opening up and down, so the lower finger dips into the
+    open part of the drain and slides in under the rim."""
+    m, d = env.model, env.data
+    tr.stage = "regrasp under rim at drain"
+    b = m.body(item).id
+    rb, rt, h, w = ITEM_TYPES["bowl"].dims
+    c = d.xpos[b].copy()
+    rim_front_y = c[1] - rt
+    fz = scene.SINK_FLOOR_Z
+    cands = []
+    tilts = [60, 70, 45, 50, 30]  # steep first: flatter ones put the arm into the counter top
+    for tilt in np.radians(tilts):
+        a = np.array([0, np.cos(tilt), -np.sin(tilt)])  # approach
+        o = np.array([0, np.sin(tilt), np.cos(tilt)])  # opening (lower finger at -o)
+        R = g.tcp_frame(a, o)
+        for depth, dz in ((0.03, 0.015), (0.02, 0.01), (0.03, 0.005)):
+            pos = np.array([c[0], rim_front_y + depth, fz + dz])
+            cands.append([(pos - 0.06 * a + 0.04 * Z, R), (pos - 0.06 * a, R), (pos, R)])
+    g.set_gripper(ctrl, SIDE, 0.025)
+    got = _reach_any(ctrl, env, cands, item, tr, "rim over the drain", n_plan=len(cands))
+    if got is None:
+        return False
+    i, qs = got
+    tr.notes.append(f"drain grasp candidate {i} (tilt {tilts[i // 3]} deg)")
+    for q, sec in zip(qs, (2.0, 1.0, 1.2)):
+        ctrl.move_joints(SIDE, q, sec)
+    g.close_gripper(ctrl, SIDE)
+    p, R = g.tcp_pose(m, d, SIDE)
+    g.move_tcp_pose(ctrl, SIDE, p + 0.12 * Z - 0.04 * np.array([0, 1.0, 0]), R, seconds=1.2)
+    ctrl.run(0.5)
+    ok = g.holding(m, d, SIDE, item) and d.xpos[b][2] > fz + h + 0.06
+    tr.notes.append(("held under the rim at the drain" if ok else "lost or never held the bowl at the drain")
+                    + f"; bowl axis z {d.xmat[b][8]:.2f}")
+    return ok
 
 
 def regrasp_under_rim(ctrl, env, item, tr) -> bool:

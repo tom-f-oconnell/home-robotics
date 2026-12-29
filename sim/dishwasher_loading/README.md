@@ -88,7 +88,7 @@ the old side-grasp-only plan.
 | Chef knife | 3 of 3 | same pinch, laid flat on the upper rack |
 | Mug | 3 of 3 | pushed over, re-picked by the base end, placed opening-down from above |
 | Glass | 2 of 3 | same; the miss landed in the rack but toppled when let go |
-| Bowl | 0 of 3 | one hand fails; with two hands and the wire rack, 3 of 3 (below) |
+| Bowl | 0 of 3 | one hand fails; with two hands and the wire rack, 3 of 3 from one start spot, not yet reliable from varied starts (below) |
 
 In total 24 of 30.
 
@@ -114,11 +114,22 @@ In total 24 of 30.
   | Upside-down bowl lying flat on the counter: slide it to the front edge first (`regrasp="slide"`, `slide_to_gap`): the closed hand, fingers down, pulls on the far side of the bowl just above the rim, in 3 cm steps, measuring and pushing again (the bowl lags the hand by about 4 cm) | slides 17 cm in 3 pushes to a 4.4 cm overhang, then the under-rim pick **works, 4 of 4 layouts** |
   | Slide, then the two-hand carry into the wire rack (`regrasp="slide_two_hands"`) | **2 of 3 layouts**. On layout 2 the bowl ended 57° off upside down after the hands let go. All three drives were flagged as passing through a base pose the planner counts as blocked |
 
-  So with the stock 12 cm gripper a bowl gets into the rack upside down by using the
-  counter edge for a gap under the rim and both hands for the carry. The bowl starts in the
-  same spot on every layout (only the other items move), so these counts say more about
-  repeatability than about coverage. `slide_to_gap` takes a list of gaps (`GAPS`); only the
-  counter edge exists in this scene, and a sink drain or a low object would be more entries.
+  | **Varied bowl start** (`BOWL_JITTER = 0.12`: start moved by up to ±12 cm in x and y, layouts 0-3), turn-over at the counter edge | **fails 4 of 4**: the bowl goes down in the same place (centre about 2 cm inside the edge), but as the inside finger leaves it tips the bowl off the edge. The earlier 4 of 4 came from one start spot, so that release is marginal, not reliable |
+  | Varied bowl start, upside-down bowl: slide to the edge and pick under the rim (`regrasp="slide"`) | **works 4 of 4**, slides of 9 to 20 cm, ending within 1.1 cm of the target |
+  | Varied bowl start: slide, then the two-hand carry into the wire rack (`regrasp="slide_two_hands"`) | **1 of 4**. The two-hand pick held on 4 of 4 and the carry on 3 of 3 that drove. What fails is putting it down: no base pose for the two-hand placement (layout 0), the bowl 42° off upside down after the hands leave (layout 1), and upside down but outside the rack zone (layout 3). Not diagnosed further; the placement pose and release order are scripted for one approach |
+  | **Sink** (`SINK`, `scene.SINK`: 45 x 40 cm basin, 20 cm deep, 8.4 cm square drain opening with a 4 cm recess), upside-down bowl over the drain: slide it back until 3.5 cm of rim hangs over the drain (`regrasp="sink"`) | the slide **works** (7 cm, 3 pushes). A bowl beside the drain can't be pushed sideways if the hand would be within about 7 cm of a sink wall: the 12 cm wide wrist housing hits the wall |
+  | ...then pick it with the lower finger in the drain under the rim (`regrasp_under_rim_drain`) | **fails**: the arm's horizontal links have to stay above the counter top and the wrist-to-fingertip length is 21 cm, so in a 20 cm deep sink no hand tilt flatter than about 70° reaches the rim, and nothing reaches at 20 cm with the pre-grasp included. In a 15 cm deep sink a 70° tilt reaches but doesn't hook the rim (fingers nearly vertical) |
+
+  So with the stock 12 cm gripper a bowl can get into the rack upside down, by using the
+  counter edge for a gap under the rim and both hands for the carry, but only the pick
+  and carry are reliable so far; the one-hand turn-over and the placement are not. Sliding an
+  upside-down bowl to the edge and picking it under the rim holds up from varied starts;
+  turning an upright bowl over at the edge with one hand does not. An untested fix for
+  that: the left hand holds the foot down before the right hand lets go, since the
+  two-hand pick puts it there anyway. In the sink the limit is the arm (it can't get a
+  level hand down to the basin floor), not the gripper's width.
+  `slide_to_gap` takes a list of gaps (`GAPS`): a straight edge, or a target point for a
+  small opening such as the drain. Sliding the rim up onto a low object is untested.
   A wider gripper (17-18 cm) that clamps the outside hasn't been shown to work: the
   unloading task's 18 cm version picked 0 of 5 bowls and wasn't debugged.
 - **Wrist roll limit.** The URDF limits the last wrist joint (joint 6) to ±90°.
