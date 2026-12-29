@@ -1,0 +1,404 @@
+"""Dishes from the counter onto the first wall shelf: taller lift + stock arms vs new arms.
+
+Same pick as shelf_trials.py. Two things differ, for both robots alike:
+
+* Base placement: the base (x, y, heading) is solved together with the arm, instead of
+  tried on rings around the target, so "no base pose" means the robot really can't get there.
+* Plates are not slid in with the fingers underneath, because the lower finger and the hand
+  don't fit between plate and shelf. The plate is set down with its front rim hanging over
+  the shelf's front edge, let go, and pushed in with closed fingertips.
+
+    MUJOCO_GL=egl python sim/design_study/first_shelf.py --robot tall
+    MUJOCO_GL=egl python sim/design_study/first_shelf.py --robot pitch --types dinner_plate --gif outputs/first_shelf
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+
+import mujoco
+import numpy as np
+import shelf_trials as st
+
+al, g, scene = st.al, st.g, st.scene
+S, Y, Z = st.SIDE, st.Y, st.Z
+ROBOTS = {"stock": ("stock", 0.0), "tall": ("stock", 0.35), "pitch": ("pitch", 0.0),
+          "pitch_noyaw": ("pitch_noyaw", 0.0)}
+STRAIGHT = np.radians(20)  # the base can only drive a hand straight in when it faces the cupboard
+RIM_IN = 0.01  # how far behind the shelf's front edge a pushed plate's front rim should end
+
+
+def front_y(yaw):
+    """Largest base y at this heading that keeps the chassis 2 cm clear of the counter."""
+    c, s = np.cos(yaw), np.sin(yaw)
+    return -0.02 - max(s * a + c * b for a in al.CHASSIS[0] for b in al.CHASSIS[1])
+
+
+def base_arm_ik(ctrl, d2, pos, R, rng, iters=150):
+    """One damped-least-squares solve over base x, y, yaw and the arm, from a random start."""
+    m = ctrl.m
+    bj = [m.joint(j).id for j in ("base_x", "base_y", "base_yaw")]
+    adr = np.r_[[m.jnt_qposadr[j] for j in bj], ctrl.qadr[S]].astype(int)
+    dof = np.r_[[m.jnt_dofadr[j] for j in bj], ctrl.dadr[S]].astype(int)
+    lo, hi = m.jnt_range[ctrl.jids[S], 0], m.jnt_range[ctrl.jids[S], 1]
+    yaw = np.pi / 2 + rng.uniform(-1.3, 1.3)
+    q = np.r_[pos[0] + rng.uniform(-0.4, 0.4), front_y(yaw), yaw, rng.uniform(lo, hi)]
+    q[3] = hi[0] * rng.uniform(0.6, 1.0)
+    if ctrl.pitch_arm:  # start with the elbow bent the usual way and the hand roughly level
+        sh, el = rng.uniform(-1.4, 0.4), rng.uniform(0.3, 2.3)
+        q[4:] = rng.uniform(-1.0, 1.0), sh, el, -(sh + el) + rng.uniform(-0.3, 1.2), rng.choice([-1.57, 0.0, 1.57])
+        q[4:] = np.clip(q[4:], lo[1:], hi[1:])
+        # base where that arm pose puts the hand on the target
+        d2.qpos[adr] = q
+        mujoco.mj_kinematics(m, d2)
+        off = pos[:2] - d2.site_xpos[m.site(f"{S}_tcp").id][:2]
+        q[0] += off[0]
+        q[1] = np.clip(q[1] + off[1], -0.9, front_y(yaw))
+    site = m.site(f"{S}_tcp").id
+    jp, jr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
+    for _ in range(iters):
+        d2.qpos[adr] = q
+        mujoco.mj_kinematics(m, d2)
+        mujoco.mj_comPos(m, d2)
+        Rc = d2.site_xmat[site].reshape(3, 3)
+        w = 0.5 * sum(np.cross(Rc[:, i], R[:, i]) for i in range(3))
+        e = np.r_[pos - d2.site_xpos[site], 0.3 * w]
+        if np.linalg.norm(e) < 1e-4:
+            break
+        mujoco.mj_jacSite(m, d2, jp, jr, site)
+        J = np.vstack([jp[:, dof], 0.3 * jr[:, dof]])
+        dq = J.T @ np.linalg.solve(J @ J.T + 1e-3 * np.eye(6), e)
+        q = q + np.clip(dq, -0.2, 0.2)
+        q[3:] = np.clip(q[3:], lo, hi)
+        q[1] = np.clip(q[1], -0.9, front_y(q[2]))
+    d2.qpos[adr] = q
+    mujoco.mj_kinematics(m, d2)
+    Rc = d2.site_xmat[site].reshape(3, 3)
+    good_R = np.trace(Rc.T @ R) > 2.995  # about 4 degrees
+    return q, float(np.linalg.norm(pos - d2.site_xpos[site])), good_R
+
+
+def follow(c2, d2, q0, pose, step=0.03):
+    """Arm targets taking the hand in a straight line from arm pose q0 to `pose` (which has
+    the same heading), without jumping to another arm configuration. None if it can't."""
+    m = c2.m
+    d2.qpos[c2.qadr[S]] = q0
+    mujoco.mj_kinematics(m, d2)
+    p0 = g.tcp_pose(m, d2, S)[0].copy()
+    p1, R = pose
+    n = max(1, int(np.ceil(np.linalg.norm(p1 - p0) / step)))
+    path = []
+    for k in range(1, n + 1):
+        q, err = c2._ik_once(S, p0 + (p1 - p0) * k / n, False, 80, None, R)
+        if err > 0.006 or np.abs(q[1:] - q0[1:]).max() > 0.7:
+            return None
+        d2.qpos[c2.qadr[S]] = q0 = q
+        path.append(q)
+    return path
+
+
+def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=False, cost=None, far=None):
+    """Base pose and arm targets for all poses of one of the `options` (lists of TCP poses,
+    tried in turn). Solves base + arm at poses[first], then
+    follows the other poses with the arm alone from there. Returns (base, qs, option index) or None;
+    `cost` adds to an option's arm travel (rad) when picking the best one found."""
+    m, d = ctrl.m, ctrl.d
+    d2 = mujoco.MjData(m)
+    c2 = al.Controller(m, d2)
+    rng = np.random.default_rng(seed)
+    o = "l" if S == "r" else "r"
+    found = []
+
+    def bump(k):
+        stats[k] = stats.get(k, 0) + 1
+
+    if not held:  # same grip with the hand rolled half a turn
+        options = [o for ps in options for o in (ps, [(p, R @ np.diag([-1.0, -1.0, 1.0])) for p, R in ps])]
+    for k in range(tries):
+        opt = k % len(options)
+        poses = options[opt]
+        d2.qpos[:] = d.qpos
+        d2.qpos[c2.qadr[o][0]] = 1.0
+        q, err, good_R = base_arm_ik(c2, d2, *poses[first], rng)
+        if err > 0.004 or not good_R:
+            bump("no reach")
+            continue
+        base = q[:3].copy()
+        if al.chassis_blocked(*base):
+            bump("base blocked")
+            continue
+        if ctrl.pitch_arm and q[6] < 0:
+            bump("elbow the other way")  # unfolding to that side sweeps the arm through the item
+            continue
+        qs = [None] * len(poses)
+        order = list(range(first, len(poses))) + list(range(first - 1, -1, -1))
+        ok, prev = True, q[3:]
+        if far is not None and abs(base[2] - np.pi / 2) > STRAIGHT:
+            poses = [far[opt], *poses[1:]]  # not facing the cupboard: the arm alone has to reach in
+        for i in order:
+            if i == first - 1:
+                prev = qs[first]
+            if i == first:
+                path = [q[3:]]
+            else:
+                path = follow(c2, d2, prev, poses[i])
+                if path is None:
+                    ok = False
+                    bump(f"no way to pose {i}")
+                    break
+            hits = []
+            for qi in path:
+                d2.qpos[c2.qadr[S]] = qi
+                mujoco.mj_forward(m, d2)
+                hits += g.robot_collisions(m, d2, ignore, touch_ok=g.FINGERS[S], touch_tol=0.006, self_collide=True)
+            if hits:
+                ok = False
+                bump(f"hit at pose {i}: {hits[0][0]} on {hits[0][1]}")
+                break
+            qs[i] = prev = qi.copy()
+        if ok:
+            travel = sum(np.abs(qs[i + 1] - qs[i]).sum() for i in range(len(qs) - 1))
+            if held:  # don't swing or roll a dish around more than needed on the way there
+                dq = np.abs(qs[0][1:] - d.qpos[ctrl.qadr[S]][1:])
+                if dq[-1] > 2.0:
+                    bump("dish turned over on the way")
+                    continue
+                travel += 2 * dq.sum()
+            found.append((travel + (cost[opt] if cost else 0.0), base, qs, opt))
+            if len(found) >= keep:
+                break
+    return min(found, key=lambda f: f[0])[1:] if found else None
+
+
+def go(ctrl, q, seconds):
+    """Move to arm targets q with the hand on a straight line."""
+    m, d = ctrl.m, ctrl.d
+    d2 = mujoco.MjData(m)
+    d2.qpos[:] = d.qpos
+    d2.qpos[ctrl.qadr[S]] = q
+    mujoco.mj_kinematics(m, d2)
+    pose = [x.copy() for x in g.tcp_pose(m, d2, S)]
+    path = follow(al.Controller(m, d2), d2, d.qpos[ctrl.qadr[S]].copy(), pose, 0.02) or [q]
+    if np.abs(path[-1] - q).max() < 0.1:
+        path[-1] = q
+    for qk in path:
+        ctrl.move_joints(S, qk, max(seconds / len(path), 0.05), transit=False)
+
+
+def pick(ctrl, env, it, t, tr):
+    """shelf_trials.pick's grasp, with the base solved together with the arm."""
+    m, d = env.model, env.data
+    pre, grasp, opening = al.grasp_poses(m, d, it.name, t)
+    if t == "side_plate":  # 2.5 cm shallower, so the fingers stay outside the shelf later
+        pre, grasp = (pre[0] - 0.025 * Y, pre[1]), (grasp[0] - 0.025 * Y, grasp[1])
+    if t == "bowl":  # hand leaning along the bowl's sloping front wall instead of straight down
+        rb, rt, h, _ = scene.ITEM_TYPES[t].dims
+        a = np.array([0.0, rt - rb, -h]) / np.hypot(rt - rb, h)
+        R = g.tcp_frame(a, np.cross(a, [1.0, 0, 0]))
+        P = d.xpos[m.body(it.name).id] + np.array([0, -rt, h]) + 0.030 * a
+        pre, grasp, opening = (P - 0.10 * a, R), (P, R), 0.03
+    if t in st.PINCH_FRAC:
+        dz = (st.PINCH_FRAC[t] - 0.55) * scene.ITEM_TYPES[t].dims[2] * Z
+        pre, grasp = (pre[0] + dz, pre[1]), (grasp[0] + dz, grasp[1])
+    high = (pre[0] + 0.12 * Z, pre[1])
+    stats = {}
+    tr.stage = "plan pick"
+    pl = plan(ctrl, [[high, pre, grasp, (grasp[0] + 0.15 * Z, grasp[1])]], 2, [it.name], stats)
+    if pl is None:
+        tr.notes.append(f"no base pose reaches the grasp {stats}")
+        return False
+    base, qs, _ = pl
+    tr.stage = "grasp"
+    g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=-1.1, keep_out=al.chassis_blocked)
+    ctrl.move_joints(S, qs[0], 3.0, transit=False)  # unfold away from the counter, then drive in over the item
+    g.set_gripper(ctrl, S, opening)
+    g.drive_base(ctrl, *base, clear_y=None)
+    go(ctrl, qs[1], 1.0)
+    g.move_tcp_pose(ctrl, S, *grasp, seconds=1.2)
+    g.close_gripper(ctrl, S)
+    g.move_tcp_pose(ctrl, S, grasp[0] + 0.15 * Z, grasp[1], seconds=1.2)
+    ctrl.run(0.3)
+    b = m.body(it.name).id
+    tilt = np.degrees(np.arccos(np.clip(abs(d.xmat[b][8]), 0, 1)))
+    tr.notes.append(f"tilts {tilt:.0f} deg in the fingers after lifting")
+    if not (g.holding(m, d, S, it.name) and d.xpos[b][2] > scene.COUNTER_Z + 0.05):
+        tr.notes.append("lost or never held the item when lifting")
+        return False
+    return True
+
+
+def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
+    m, d = env.model, env.data
+    b = m.body(it.name).id
+    zone = scene.make_zones()[shelf]
+    spec = scene.ITEM_TYPES[t]
+    rel = g.grasp_transform(m, d, S, it.name)
+    iR = d.xmat[b].reshape(3, 3).copy()
+    push = plate = spec.kind == "plate"
+    if t == "bowl":
+        push = True  # set down as it hangs from the rim pinch, hand outside the bay; it rocks flat
+    else:
+        iR = st.upright(iR)
+    low = st.item_low(m, d, b, iR)
+    z = zone.lo[2] - low + clear
+    edge = zone.lo[1]
+    cx = (zone.lo[0] + zone.hi[0]) / 2
+    tcp_off = g.tcp_for_item(rel, np.zeros(3), iR)[0]  # TCP relative to the item's origin
+    if plate:
+        # front rim over the edge far enough for the fingers (tips ~2.5 cm past the TCP) to
+        # stay outside, but the plate's centre at least 2 cm in, so it doesn't tip off
+        spots = [(cx, y) for y in (edge + 0.02, edge + 0.035, edge + 0.05)]
+    elif t == "bowl":
+        spots = [(cx, y) for y in (edge + 0.05, edge + 0.035, edge + 0.02)]
+    else:
+        spots = scene.shelf_spots(zone, t)
+    spins = (0.0, 0.35, -0.35) if push else (0.0, 0.25, -0.25, 0.5, -0.5)
+    tr.stage = "plan place"
+    aim = d.site_xmat[m.site(f"{S}_tcp").id].reshape(3, 3)[:, 2]
+    turn = 0.0 if push else np.arctan2(aim[0], aim[1])  # cups: hand pointing straight into the cupboard
+    options, cost, where, far, stats = [], [], [], [], {}
+    rad = spec.dims[0] if plate else spec.dims[1]
+    for xy in spots:
+        ip = np.array([xy[0], xy[1], z])
+        # the bowl comes in and down together: the hand above it only just clears the next shelf
+        over = ip + ([0, -0.03, 0.012] if t == "bowl" else [0, 0, 0.03])
+        # start 10 cm further out; the base drives the hand straight in from there, so the
+        # arm doesn't have to fold all the way back out of the cupboard
+        out = over - 0.10 * Y
+        for a in turn + np.array(spins):  # dishes are round: any heading of the hand will do
+            poses = [g.tcp_for_item(rel, p, g.rot_about(Z, a) @ iR) for p in (out, over, ip)]
+            P, R = poses[-1]
+            if t == "bowl":
+                poses.append((P - 0.07 * R[:, 2], R))  # off the rim first, the way the hand points
+            else:
+                poses.append((P - 0.08 * Y, R))  # fingers off the dish; then the base backs away
+            far.append(g.tcp_for_item(rel, np.array([xy[0], min(over[1], edge - rad - 0.03), over[2]]),
+                                      g.rot_about(Z, a) @ iR))
+            options.append(poses)
+            where.append(100 * (xy[1] - edge))
+            cost.append(0.0 if push else 0.15 * (spots[0][1] - xy[1]) * 100)  # cups: deeper is better
+    pl = plan(ctrl, options, 2, [it.name], stats, held=True, cost=cost, far=far)
+    if pl is None:
+        top = sorted(stats.items(), key=lambda kv: -kv[1])[:5]
+        tr.notes.append(f"no base pose: {dict(top)}; TCP {tcp_off.round(3).tolist()} from item centre")
+        return False
+    base, qs, opt = pl
+    tr.notes.append(f"set down with its centre {where[opt]:.0f} cm behind the shelf edge, "
+                    f"base heading {np.degrees(base[2]) - 90:+.0f} deg off straight")
+    tr.stage = "carry"
+    g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.1, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
+    g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
+    # raise in front of the cupboard, away from the counter; no folding with a dish in hand
+    ctrl.move_joints(S, qs[0], 3.0, transit=False)
+    g.drive_base(ctrl, *base, clear_y=None)
+    go(ctrl, qs[0], 0.5)
+    if not g.holding(m, d, S, it.name):
+        tr.notes.append("dropped while carrying")
+        return False
+    tr.stage = "place"
+    go(ctrl, qs[1], 2.0)
+    go(ctrl, qs[2], 1.0)
+    g.set_gripper(ctrl, S, 0.05, seconds=0.8)
+    for q in qs[3:]:
+        go(ctrl, q, 1.2)
+    if not push and abs(base[2] - np.pi / 2) > STRAIGHT:
+        go(ctrl, qs[0], 1.5)  # arm out of the cupboard before the base moves
+    g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.1, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
+    if push:
+        tr.notes.append(f"after letting go: centre y {d.xpos[b][1] - edge:+.3f} from edge, z.up {d.xmat[b][8]:.2f}")
+        tr.stage = "plan push"
+        r, h = (spec.dims[0], 0.020) if plate else (spec.dims[1], 0.6 * spec.dims[2])
+        under = 0.0 if plate else 0.4 * (spec.dims[1] - spec.dims[0])  # the wall is this far inside the rim there
+        tip = 0.006  # fingertips past the TCP
+        Rp = g.tcp_frame(Y, [1.0, 0, 0])  # fingers side by side
+        ends = [np.array([d.xpos[b][0], y - tip, zone.lo[2] + h]) for y in (d.xpos[b][1] - r - 0.05, edge + RIM_IN + under)]
+        # a push may start from another base pose than the one the dish was set down from
+        pl = plan(ctrl, [[(e, Rp) for e in ends]], 1, [it.name], stats := {})
+        if pl is None:
+            tr.notes.append(f"no base pose for the push: {stats}")
+            return False
+        base, qs, _ = pl
+        tr.stage = "push in"
+        g.close_gripper(ctrl, S, seconds=0.6)
+        g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
+        ctrl.move_joints(S, qs[0], 2.5, transit=False)
+        g.drive_base(ctrl, *base, clear_y=None)
+        go(ctrl, qs[1], 2.0)
+        go(ctrl, qs[0], 1.0)
+    ctrl.run(1.0)
+    c, Rf = d.xpos[b], d.xmat[b].reshape(3, 3)
+    r = spec.dims[0] if plate else spec.dims[1]
+    tr.success = bool(zone.lo[0] < c[0] < zone.hi[0] and c[1] - r > edge - 0.005 and c[1] < zone.hi[1]
+                      and zone.lo[2] - 0.01 < c[2] < zone.hi[2] and Rf[2, 2] > 0.95)
+    tr.notes.append(f"rests with its front {100 * (c[1] - r - edge):+.1f} cm behind the edge, z.up {Rf[2, 2]:.2f}")
+    tr.stage = "done"
+    return tr.success
+
+
+def run(seed, t, robot, shelf="shelf_0_0", cab_z0=None, counter_z=None, on_step=None, jitter=0.0):
+    al.VARIANT, al.LIFT_EXTRA = ROBOTS[robot]
+    if counter_z is not None:
+        scene.set_counter_height(counter_z)
+    if cab_z0 is not None:
+        scene.set_cupboard_height(cab_z0)
+    env, it = al.build(0, t)  # layout 0 has every dish type; seeds move the start (--jitter)
+    if jitter:  # move the dish along the counter (cups and bowls also back)
+        rng = np.random.default_rng(100 + seed)
+        a = env.model.jnt_qposadr[env.model.body_jntadr[env.model.body(it.name).id]]
+        env.data.qpos[a] += rng.uniform(-jitter, jitter)
+        if scene.ITEM_TYPES[t].kind != "plate":
+            env.data.qpos[a + 1] += rng.uniform(0, jitter / 2)
+        mujoco.mj_forward(env.model, env.data)
+    ctrl = al.Controller(env.model, env.data, on_step=on_step)
+    tr = al.Trial(it.name, t)
+    ctrl.run(1.0)
+    tr.grasped = pick(ctrl, env, it, t, tr)
+    if tr.grasped:
+        put_on_shelf(ctrl, env, it, t, tr, shelf)
+    return tr
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--robot", default="tall", choices=sorted(ROBOTS))
+    ap.add_argument("--types", nargs="+", default=st.TYPES)
+    ap.add_argument("--seeds", type=int, nargs="+", default=[0])
+    ap.add_argument("--shelf", default="shelf_0_0")
+    ap.add_argument("--cab-z0", type=float, default=None, help="first shelf's floor (m), default 1.40")
+    ap.add_argument("--counter-z", type=float, default=None, help="counter top height (m), default 0.90")
+    ap.add_argument("--jitter", type=float, default=0.0,
+                    help="move the dish's start by up to this many metres along the counter (differs per seed)")
+    ap.add_argument("--gif", default=None, help="folder for GIFs")
+    args = ap.parse_args()
+    n = k = 0
+    for seed in args.seeds:
+        for t in args.types:
+            frames, rend = [], [None]
+
+            def on_step(m, d, c=[0]):
+                c[0] += 1
+                if c[0] % 100 == 0:
+                    if rend[0] is None:
+                        rend[0] = mujoco.Renderer(m, 360, 480)
+                    rend[0].update_scene(d, "cupboard_cam")
+                    frames.append(rend[0].render())
+
+            t0 = time.time()
+            tr = run(seed, t, args.robot, args.shelf, args.cab_z0, args.counter_z, on_step if args.gif else None,
+                     args.jitter)
+            n, k = n + 1, k + bool(tr.success)
+            print(json.dumps(dict(robot=args.robot, seed=seed, type=t, success=bool(tr.success), stage=tr.stage,
+                                  notes=tr.notes, wall_s=round(time.time() - t0, 1))), flush=True)
+            if frames:
+                import imageio
+
+                os.makedirs(args.gif, exist_ok=True)
+                imageio.mimsave(os.path.join(args.gif, f"{args.robot}_{t}_{seed}.gif"), frames, duration=0.05, loop=0)
+    print(f"{args.robot}: {k} of {n} on the shelf")
+
+
+if __name__ == "__main__":
+    main()
