@@ -5,8 +5,8 @@ plates, bowls, mugs and glasses on the right cupboard shelf, cutlery in the righ
 slot of a drawer organiser, chef knives in the knife block. Cutlery should also
 face the same way as what's already in its slot.
 
-Plain MuJoCo, CPU only. Everything is built from primitives, so there are no assets
-to download (RoboCasa's kitchen assets are hosted on a site this project's cloud
+Plain MuJoCo, CPU only. By default everything is built from primitives, so there are no
+assets to download; [realistic dishes](#realistic-dishes) are optional (RoboCasa's kitchen assets are hosted on a site this project's cloud
 sandbox can't reach, and its dishwasher has no unloading task anyway).
 
 ```bash
@@ -39,6 +39,8 @@ rack is pulled out, the upper rack is pushed in, and the cutlery drawer is open.
 | File | What |
 | --- | --- |
 | `dish_unloading/items.py` | Dishes and cutlery from primitives. Bowls, mugs and glasses are rings of thin boxes so they nest and stack. `item_xml(name, type, pos, quat)` |
+| `dish_unloading/scanned.py` | Optional [realistic dishes](#realistic-dishes), downloaded on first use |
+| `scripts/show_dishes.py` | Picture of all of them, as drawn and as collision pieces |
 | `dish_unloading/scene.py` | Kitchen layout, random episode layout, MJCF. `dishwasher_xml(pos)` builds the dishwasher on its own |
 | `dish_unloading/env.py` | `DishUnloadingEnv` (gymnasium): reset, step, cameras, `evaluate()` / `summary()` |
 | `dish_unloading/perception.py` | Infers the storage map (which kind of item goes where, and which way it faces) |
@@ -46,6 +48,29 @@ rack is pulled out, the upper rack is pushed in, and the cutlery drawer is open.
 | `dish_unloading/robot.py` | Puts `robot/aharobot/aharobot.xml` into the scene |
 | `scripts/run_oracle.py` | Runs the expert over seeds, writes JSON and GIFs to `outputs/` |
 | `scripts/aharobot_reach.py` | Which unloading spots AhaRobot can reach (IK + collision check) |
+
+## Realistic dishes
+
+![The 17 realistic dishes](../../docs/img/dishes.png)
+
+`scanned.use("mug_white", "fork_red")` swaps those item types from simple shapes to
+textured 3D models of real tableware, in any scene built afterwards; `scanned.reset()`
+undoes it. The simple shapes stay the default. Type names don't change, and sizes are
+the real ones in metres.
+
+| Source | Dishes | License |
+| --- | --- | --- |
+| Google Scanned Objects ([MuJoCo version](https://github.com/kevinzakka/mujoco_scanned_objects)) | 1 dinner plate, 1 side plate, 3 bowls, 3 mugs | CC BY 4.0 |
+| [YCB object set](https://www.ycbbenchmarks.com/) | fork, spoon, table knife, 1 mug, 1 dinner plate | CC BY 4.0 |
+| [NVIDIA kitchen objects](https://huggingface.co/datasets/nvidia/PhysicalAI-Robotics-Manipulation-Objects-Kitchen-MJCF) | 4 drinking glasses (modelled, not scanned) | CC BY 4.0 |
+
+- `python -m dish_unloading.scanned` (from this folder) fetches all 17 into
+  `~/.cache/home-robotics/dishes`. The first `use()` of a dish fetches just that one.
+- Drawn meshes and collision pieces are separate geoms (groups 2 and 3). The pieces are
+  made here, because the ones that come with these datasets make cup walls about twice
+  as thick as they are, which matters when a finger goes inside.
+- Missing: teaspoon, chef knife and wine glasses. Masses are this simulation's typical
+  values per type, not measured.
 
 ## Success
 
