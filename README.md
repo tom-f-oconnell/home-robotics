@@ -74,6 +74,7 @@ Prices and parts are in the next section.
 
 | | Modification 1 (`tall`) | Modification 2 (`pitch`) |
 | --- | --- | --- |
+| **Weight, battery and computer included (est.)** | **about 55 kg (121 lb)** | **about 53 kg (117 lb)** |
 | Base on the floor | 65 x 55 cm | 65 x 55 cm |
 | Turning on the spot, base alone | 1.23 m circle | 1.23 m circle |
 | Width in the ready pose | 91 cm, elbows out | 55 cm, arms folded over the base |
@@ -81,6 +82,11 @@ Prices and parts are in the next section.
 | Deepest the empty hand gets past the front of a 1.55 m shelf (simulated) | 27 cm | 30 cm |
 | Same for a 1.83 m shelf | can't reach it: the hand stops at 1.73 m | 17 cm |
 | Same with each arm on a 30 cm post (`tall_riser`, `pitch_riser`), 1.55 m / 1.83 m | 29 / 29 cm | 33 / 32 cm |
+
+For reference, **stock AhaRobot weighs 51 kg (112 lb)**, by its paper, with its battery, computer
+and power station. The two estimates start from that, and could be off by about 3 kg (7 lb):
+modification 1 adds longer lifts (+2 kg) and column braces (+2 kg), and modification 2's arms
+are 1.6 kg heavier as a pair. A 45 cm post under an arm adds about 1 kg (2 lb).
 
 The base is the published one: two driven wheels in front (139 mm hub motors), two casters
 behind, a 3030 aluminium frame and a box for electronics. The computer and the battery or
