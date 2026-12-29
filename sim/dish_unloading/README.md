@@ -104,7 +104,7 @@ their shares weren't measured separately:
 
 What still fails with the real dishwasher:
 
-- **Bowls, loading:** 0 of 3 on both. On the tall robot a finger hits the upper rack's wall. The
+- **Bowls, loading:** 0 of 3 on both. On the tall robot a finger hits the upper rack. The
   pitch robot fails on the counter, before the dishwasher, in both versions.
 - **Teaspoons, lifting out:** 0 of 3 on both (1 of 6 from the simple rack). They sit too deep in the
   basket. Spoons: 1 of 3 on both, with one cut off on each.
