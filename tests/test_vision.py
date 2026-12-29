@@ -43,9 +43,10 @@ def outlines(m, d, cam):
     return {t: body == m.body(f"{t}_0").id for t in PLACES}
 
 
-def test_depth_fails_on_glass_and_shiny_metal_but_not_on_china(view):
+@pytest.mark.parametrize("depth", ["pair", "active"])
+def test_depth_fails_on_glass_and_shiny_metal_but_not_on_china(view, depth):
     m, d = view
-    cam = Camera(m)
+    cam = Camera(m, depth=depth)
     fr, seen = cam.see(d), outlines(m, d, cam)
     cam.close()
     missing = {t: np.mean(fr.depth[k] == 0) for t, k in seen.items()}
