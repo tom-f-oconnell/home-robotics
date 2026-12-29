@@ -37,6 +37,8 @@ python sim/dishwasher_loading/scripts/aharobot_trials.py --robot tall_stock_grip
     --item-jitter 0.06 --types fork mug glass --seeds 0 1 2 --vision
 python sim/dishwasher_loading/scripts/aharobot_trials.py --robot tall_onepost --planner --types bowl \
     --bowl-mode roll_over --hand wide_flat_pads --controller-wrist --bowl-jitter 0.06 --seeds 0 1 2 --vision
+python sim/dishwasher_loading/scripts/aharobot_trials.py --robot pitch_onepost --planner --controller-wrist \
+    --cup-mode roll_over --types mug glass --item-jitter 0.06 --turn-mugs --seeds 0 1 2 --vision
 python -m pytest tests/test_vision.py -q      # no download needed
 bash tools/vision_gpu_run.sh                  # speed and many more starts, on an NVIDIA GPU
 ```
@@ -61,22 +63,30 @@ slightly wrong about where its camera is. **Calibrating the camera well matters 
 
 Loading one item from a varied start, with the motion planner and two cameras:
 
-| | Tall, from the camera | Pitch, from the camera |
+| Dishwasher loading, two cameras | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
-| Glasses | 12 of 12 | 10 of 12 |
-| Mugs | 10 of 12 | 8 of 12 |
-| Bowls, with `wide_flat_pads` fingers, on `tall_onepost` and `pitch_onepost` | 8 of 8 | 7 of 8 |
+| Glasses, rolled over in the hand | 12 of 12 | 11 of 12 |
+| Mugs, handle pointing anywhere, rolled over in the hand | **12 of 12** | **12 of 12** |
+| Bowls, with `wide_flat_pads` fingers | 8 of 8 | 7 of 8 |
 
-With exact positions, the same starts gave 24 of 24 glasses and mugs on the tall robot and 23 of 24 on pitch.
-Plates and cutlery haven't been rerun with two cameras yet. With the imitated depth camera
-they loaded 41 of 42 on the tall robot, and on pitch 24 of the 25 starts it manages with exact positions.
+Mugs used to be pushed over and picked up lying down (10 of 12 and 8 of 12, on `tall_stock_gripper` and
+`pitch`). They often turned about 35 degrees in the fingers as they were picked up, and the robot
+didn't notice. Now they are gripped upright and never picked up lying (`--cup-mode roll_over`, which needs the
+one-post robots). What made that work from the camera:
 
-The pitch robot's glasses used to fall over in the rack (5 of 12), and most of that went away when
-the simulator stopped held things creeping in the fingers.
+- **Seeing the handle.** Outlines often stop at the mug's wall, so the handle was seen up to 137 degrees off. The
+  outline is now also redrawn by colour (GrabCut), which takes in the handle.
+- **Turning the mug.** If the handle is where the hand has to come in, the robot pinches the rim, turns the mug on the
+  spot and looks again. The pitch arm needs the handle to the robot's right or behind.
+- **Feeling the rim.** If a finger comes down on the rim because the mug isn't quite where it was seen, the hand stops
+  high. It then tries 14 mm further out, then further in.
 
-Four of the mug misses are the same one: the mug turns about 35 degrees in the fingers as it is picked
-up lying down, and the robot, which looked before gripping, doesn't notice. A look at the
-mug in the hand, or rolling cups over like bowls (`--cup-mode roll_over`), are the next things to try.
+A plain mug's inside gives two cameras little to match, so they can't tell upright from upside down.
+A mug that the robot was told to pick up is taken to be upright.
+
+A larger run on a 3090, with the older push-over way, loaded 100 of 108 items on `tall_stock_gripper` and 91 of 108 on
+`pitch`, against 103 and 97 with exact positions ([docs/runs/vision_1229](../../docs/runs/vision_1229)). Spoons and teaspoons were
+missed as often with exact positions.
 
 Bowls need better than the camera's centimetre, so the robot also uses touch: it pinches the
 rim from the front and from one side, and the arm's own joints then say where the bowl is.
@@ -86,6 +96,9 @@ middle (1.5 mm too low dropped 6 of 6, so the hand now aims 5 mm high), and it m
 where the robot stood when it pushed the glass over.
 
 A look takes 25 to 40 s on a busy 4-core CPU.
+On a 3090 with nothing else running: 0.14 s to find items in one tile, 0.18 s to outline ten, and at most
+2.95 GB of GPU memory seen with `HOMEBOT_VISION_GPU_GB=3`. That setting limits each of the three models, not their
+sum. They give working memory back after each use. Before they did, it took 0.11 s, 0.13 s and 4.3 GB.
 
 ## What is still not real
 
@@ -93,7 +106,8 @@ A look takes 25 to 40 s on a busy 4-core CPU.
   against each other (0.02 degrees), and the strength of texture and reflections are my estimates,
   not measurements. The sizes are in `CameraPair` and `DepthFaults` in `camera.py`.
 - The robot still gets these from the simulator: where the counter and racks are, where it is in the
-  kitchen, whether its fingers touch the dish, whether a cup fell over, and what the planner avoids.
+  kitchen, whether its fingers touch the dish, whether a cup fell over, and what the planner avoids, whether it holds the cup and it still stands,
+  and how the held cup sits in the hand just before it's let go.
 - It knows the size of each kind of dish. A new dish needs its shape added.
 - It also has a map of the counter's height, 2 mm off (1 sigma, a guess).
 - It is told which item it is loading, so a wrong name matters less in the loading trials than it

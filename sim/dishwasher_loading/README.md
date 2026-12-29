@@ -365,7 +365,9 @@ the arm planner doesn't return the same path each run. Bowls on the same code: 8
 
 - The wide pads are bad at pushing cups over: 3 cm wide, they wedge against both walls at about 57 degrees, and
   pulling the hand out sets the cup upright again.
-- Mugs always start with the handle to the robot's right. Other handle directions aren't tested.
+- These mugs start with the handle to the robot's right. With `--turn-mugs` it may point anywhere, and a handle that is
+  in the way is turned aside first (`turn_handle_away`). From the camera that loaded 12 of 12 mugs on each design, see
+  [robot/vision](../../robot/vision/README.md).
 
 ```
 cd sim/grasp_model && MUJOCO_GL=egl python robot_trials.py --robots tall_onepost pitch_onepost --how rule --types hollow \

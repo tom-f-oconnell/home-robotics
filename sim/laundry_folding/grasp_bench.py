@@ -32,6 +32,7 @@ Scores, over the 6 cm of edge around the hand and over the whole edge (cm):
 from __future__ import annotations
 
 import argparse
+import copy
 import csv
 import itertools
 import json
@@ -62,12 +63,13 @@ def rot(axis, a):
     return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]) if axis == "z" else np.array([[c, 0, s], [0, 1.0, 0], [-s, 0, c]])
 
 
-def make_hand(robot: str, pieces: bool = False, pad_backing: float = 0.0):
+def make_hand(robot: str, pieces: bool = False, pad_backing: float = 0.0, apart: float = 0.0):
     """A URDF of the right gripper's two fingers on six floating axes, its TCP at the
     origin, and the fingers' vertices in the TCP frame: {finger: (vertices, sign)}. With `pieces`, the
     vertices come as a list with one array per convex collision shape. `pad_backing` (m)
     thickens the 4 mm pads into the finger behind them: cloth pushed through a thin pad comes out
-    at its back and stays there."""
+    at its back and stays there. `apart` (m): two such hands side by side, this far apart and moving as
+    one; the origin is then midway, and the second one's joints are joint_b7r and joint_b7l."""
     folder = Path(tempfile.mkdtemp(prefix="bench_"))
     spec = variants.make_spec(robot)
     if pad_backing:
@@ -107,10 +109,14 @@ def make_hand(robot: str, pieces: bool = False, pad_backing: float = 0.0):
     verts = {}
     for f in "rl":
         b = m.body(f"link_r7{f}").id
+        sides = [np.array([o, 0, 0]) for o in ((apart / 2, -apart / 2) if apart else (0.0,))]  # across the fingers
         Rb, pb = R.T @ d.xmat[b].reshape(3, 3), R.T @ (d.xpos[b] - p)
-        root.append(next(x for x in src.findall("link") if x.get("name") == f"link_r7{f}"))
         rpy = (np.arctan2(Rb[2, 1], Rb[2, 2]), -np.arcsin(np.clip(Rb[2, 0], -1, 1)), np.arctan2(Rb[1, 0], Rb[0, 0]))
-        joint(f"joint_r7{f}", "prismatic", at, f"link_r7{f}", m.jnt_axis[m.joint(f"joint_r7{f}").id], pb, rpy)
+        for hand, side in zip("rb", sides):
+            el = copy.deepcopy(next(x for x in src.findall("link") if x.get("name") == f"link_r7{f}"))
+            el.set("name", f"link_{hand}7{f}")
+            root.append(el)
+            joint(f"joint_{hand}7{f}", "prismatic", at, f"link_{hand}7{f}", m.jnt_axis[m.joint(f"joint_r7{f}").id], pb + side, rpy)
         pts = []
         for g in range(m.body_geomadr[b], m.body_geomadr[b] + m.body_geomnum[b]):
             if m.geom_contype[g] == 0:
@@ -121,7 +127,7 @@ def make_hand(robot: str, pieces: bool = False, pad_backing: float = 0.0):
             else:  # a pad: box corners
                 v = np.array(list(itertools.product((-1, 1), repeat=3))) * m.geom_size[g]
             Rg = d.geom_xmat[g].reshape(3, 3)
-            pts.append((v @ Rg.T + d.geom_xpos[g] - p) @ R)
+            pts += [(v @ Rg.T + d.geom_xpos[g] - p) @ R + side for side in sides]
         axis = Rb @ m.jnt_axis[m.joint(f"joint_r7{f}").id]
         verts[f] = (pts if pieces else np.concatenate(pts), axis if f == "r" else -axis)
     out = folder / "hand.urdf"

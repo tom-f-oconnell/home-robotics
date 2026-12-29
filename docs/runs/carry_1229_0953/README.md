@@ -1,5 +1,7 @@
 # Carrying a finished fold with one hand: `run_carry_batch.sh`, 2026-12-29, RTX 3090
 
+**Void:** fingers could go through the cloth in this version. See sim/clothes_storage/README.md.
+
 Code at a8c2065. 21 cases, no crashes, 37 minutes with other jobs on the GPU. One case kept hold of all four
 layers.
 
