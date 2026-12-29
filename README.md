@@ -281,6 +281,6 @@ The pivoting axle does keep more grip on uneven floor. Details: [sim/base_rollin
 needs about 1.4 m to turn on the spot instead of 1.23 m.
 
 Cheaper or more useful for tall thresholds: a [3/4 in rubber ramp](https://www.walmart.com/ip/3-4-Rubber-Solid-Threshold-Ramp/17460758650)
-($41.49 per side), or 6.5 in (170 mm) hub motors in front, which climbed 23 to 28 mm square edges in simulation
-instead of 18 to 21 mm at 0.3 m/s. Those motors aren't priced here.
+($41.49 per side), or 6.5 in (170 mm) hub motors in front, which climbed 27 mm square edges in simulation
+instead of 17 to 20 mm at 0.3 m/s. Those motors aren't priced here.
 
