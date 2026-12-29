@@ -120,23 +120,31 @@ def _hollow_geoms(spec: ItemSpec) -> list[str]:
     n = 14
     slant = np.hypot(rt - rb, h)
     tilt = np.arctan2(rt - rb, h)  # outward lean of the wall
-    rmid = (rb + rt) / 2
-    half_width = np.pi * rmid / n * 1.08
-    for k in range(n):
-        a = 2 * np.pi * k / n
-        radial = np.array([np.cos(a), np.sin(a), 0.0])
-        tangent = np.array([-np.sin(a), np.cos(a), 0.0])
-        up = np.array([0.0, 0.0, 1.0])
-        # wall axis leans outward by `tilt`
-        axis = np.cos(tilt) * up + np.sin(tilt) * radial
-        normal = np.cross(tangent, axis)
-        R = np.stack([normal, tangent, axis], axis=1)
-        q = _quat_from_mat(R)
-        c = rmid * radial + np.array([0, 0, h / 2])
-        out.append(
-            f'<geom type="box" size="{w / 2:.5g} {half_width:.5g} {slant / 2:.5g}" '
-            f'pos="{_fmt(c)}" quat="{_fmt(q)}"/>'
-        )
+    up = np.array([0.0, 0.0, 1.0])
+    # A wall that opens out needs wider pieces higher up. One box over the full height left gaps
+    # of 7 mm at a bowl's rim, and a finger's edge got caught in them.
+    bands = max(1, round((rt - rb) / 0.013))
+    for j in range(bands):
+        rlo, rhi = (rb + (rt - rb) * x / bands for x in (j, j + 1))
+        rmid = (rlo + rhi) / 2
+        half_width = np.pi * rmid / n * 1.08
+        if bands > 1:  # wide enough to meet at the top, with the corners no further out than before
+            rmid *= (1 + np.cos(np.pi / n)) / 2
+            half_width = rhi * np.tan(np.pi / n)
+        for k in range(n):
+            a = 2 * np.pi * k / n
+            radial = np.array([np.cos(a), np.sin(a), 0.0])
+            tangent = np.array([-np.sin(a), np.cos(a), 0.0])
+            # wall axis leans outward by `tilt`
+            axis = np.cos(tilt) * up + np.sin(tilt) * radial
+            normal = np.cross(tangent, axis)
+            R = np.stack([normal, tangent, axis], axis=1)
+            q = _quat_from_mat(R)
+            c = rmid * radial + np.array([0, 0, h * (j + 0.5) / bands])
+            out.append(
+                f'<geom type="box" size="{w / 2:.5g} {half_width:.5g} {slant / 2 / bands:.5g}" '
+                f'pos="{_fmt(c)}" quat="{_fmt(q)}"/>'
+            )
     if spec.handle:
         out.append(f'<geom type="box" size="0.022 0.006 0.030" pos="{rt + 0.018} 0 {h * 0.5}"/>')
     return out

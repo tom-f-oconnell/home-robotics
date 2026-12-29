@@ -76,32 +76,44 @@ RoboCasa's [Lightwheel fixtures](https://huggingface.co/datasets/IIFAN/robocasa3
   strip without tines. Wheels aren't modelled, and racks slide on a joint as before.
 - **Offline:** the drawing falls back to boxes, and the physics is the same.
 
-**Results (2026-12-29).** One item at a time, 10 item types in layouts 0 to 2, with each
-robot's own fingers. Loading used `aharobot_trials.py --planner --item-jitter 0.06`, and
-`--bowl-mode slide_two_hands` without the planner for bowls. Unloading used
-`gripper_bench.py --max-per-type 1 --noslip 0`, and counts items lifted 25 cm out of the rack.
+**Results (2026-12-29, code at 0af40ed).** One item at a time, 10 item types in layouts 0 to
+2, so 30 tries per cell, with each robot's own fingers and MuJoCo's no-slip pass on (10).
+Loading used `aharobot_trials.py --planner --item-jitter 0.06`, and `--bowl-mode
+slide_two_hands` without the planner for bowls. Unloading used `gripper_bench.py --alone
+--pick-only`, and counts items lifted 25 cm out of the rack, with only that rack's plates,
+cutlery or upper-rack dishes present. Tries cut off after 7 minutes count as failures.
 
 | Robot | Loading, simple | Loading, real | Lifted out, simple | Lifted out, real |
 | --- | --- | --- | --- | --- |
-| `tall_stock_gripper` | 30 of 30 | **21 of 30** | 15 of 30 | **7 of 30** |
-| `pitch` | 20 of 30 | **11 of 30** | 14 of 24 | **12 of 24** |
+| `tall_stock_gripper` | 30 of 30 | **26 of 30** | 28 of 30 | **22 of 30** |
+| `pitch` | 23 of 30 | **25 of 30** | 25 of 30 (2 cut off) | **25 of 30** (1 cut off) |
 
-The pitch robot's mugs and glasses are left out of unloading in both dishwashers (6 each):
-planning took over 5 minutes and was cut off.
+An earlier version of this table had 21 and 11 of 30 for loading the real one, and 7 of 30
+(tall) and 12 of 24 (pitch) for lifting out of it. Several things changed together, and
+their shares weren't measured separately:
 
-- **Loading, tall robot:** misses all 3 bowls, 4 of 12 cutlery, 1 dinner plate and 1 glass. The
-  cutlery has no place for the base to stand. The dinner plate ended up outside its slot and the
-  glass fell over.
-- **Loading, pitch robot:** all 12 cutlery and all 3 glasses have no place for the base to
-  stand. It loads every plate and chef knife. Bowls fail before they get to the dishwasher, in both.
-- **Unloading:** the tall robot can't get at any of the 3 dinner plates it lifts from the simple
-  rack, because its base doesn't fit close enough beside the longer door. Neither robot got the
-  chef knife off the wires (3 of 3 from the simple rack).
-- **Not a verdict on the robots:** three tries per cell, and the scripts were tuned on the simple
-  dishwasher. These ran with MuJoCo's no-slip pass off, so held items creep a little in both.
-  `AhaRobotUnloadEnv` now turns it on by default.
+- **Where the robot stands:** `solve_base` in `robot/aharobot/grasping.py` solves base and arm
+  together when the old rings of standing places around the target find nothing.
+- **Grasps:** cups from above, plates pinched further round the rim, and leaning cutlery by its
+  two edges.
+- **Looking again:** loosely leaning cutlery slides a few cm while the robot drives up, so the
+  grasp is worked out again on arrival. Loading lines cutlery up above the basket the same way.
+- **Scoring:** cutlery now counts as loaded by where its lower end is. A fork's centre of mass can
+  hang outside the narrow basket while it stands in it properly, and that used to fail.
+- **Creep:** the earlier runs had the no-slip pass off.
 
-- The floating gripper unloads everything in both dishwashers (layouts 0 to 2).
+What still fails with the real dishwasher:
+
+- **Bowls, loading:** 0 of 3 on both. On the tall robot a finger hits the upper rack. The
+  pitch robot fails on the counter, before the dishwasher, in both versions.
+- **Teaspoons, lifting out:** 0 of 3 on both (1 of 6 from the simple rack). They sit too deep in the
+  basket. Spoons: 1 of 3 on both, with one cut off on each.
+- **Chef knife, lifting out:** 0 of 3 on the tall robot, which loses its grip on the wires, 3 of 3 on
+  pitch.
+- **Not a verdict on the robots:** three tries per item type, one item at a time, and item positions
+  come from the simulator.
+
+The floating gripper unloads everything in both dishwashers (layouts 0 to 2).
 
 ## Realistic dishes
 
