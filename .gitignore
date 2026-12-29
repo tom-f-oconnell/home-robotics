@@ -11,6 +11,7 @@ Datasets/
 *.egg-info/
 check_*.png
 runs/
+!docs/runs/
 MUJOCO_LOG.TXT
 judge_prompt.md
 practice_data/
