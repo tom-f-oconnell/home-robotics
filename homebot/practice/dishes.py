@@ -273,6 +273,12 @@ class Dishes:
             return None, f"fingers {gap:.1f} mm apart, but the {self.item} isn't seen where it should be ({share:.0%} of {n} points)"
         return True, f"fingers {gap:.1f} mm apart, {share:.0%} of {n} points where expected"
 
+    def held_otherwise(self, gr, move, hand):
+        """The fingers closed short of where they were meant to: work out how the dish sits in the
+        hand from where the hand really was, or it is looked for in the wrong place later."""
+        (p, R), (pos, Rd) = hand, move.start
+        gr.info["rel"], gr.info["held_otherwise"] = [Rd.T @ (p - pos), Rd.T @ R], True
+
     def stuck(self, frame, gr, robot, ev):
         return False
 
@@ -286,6 +292,12 @@ class Dishes:
         self.now = None
         good = outcome == GOOD
         if good and move.dst == "rack":
+            if gr.info.get("held_otherwise"):  # then it also stands otherwise: where the hand let go of it
+                (p, R), (rel_p, rel_R) = gr.info["let_go_at"], gr.info["rel"]
+                rel_goal = p - R @ rel_R.T @ rel_p, R @ rel_R.T
+                ev["off_goal_mm"] = round(1000 * float(np.linalg.norm(rel_goal[0] - gr.info["goal"][0])), 1)
+                if ev["off_goal_mm"] > 30:
+                    flags.add("doubtful")
             share, n, there = rolled(fr, self.item, rel_goal)
             ev["rolled_mm"] = round(1000 * float(np.linalg.norm(there[0] - rel_goal[0])), 1)
             ev["seen_in_rack"] = [round(share, 2), n]

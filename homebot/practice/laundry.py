@@ -14,6 +14,7 @@ import numpy as np
 
 from . import see
 from .record import GOOD
+from .robot_api import Stopped
 from .session import Grasp, NeedsPerson
 from .stations import CELL
 
@@ -44,7 +45,9 @@ class Laundry:
     short_ok = 0.015
     slip_mm = 1.5
     release_opening = 0.09
-    hang_min = 60  # depth readings under the hand that count as cloth hanging from it
+    hang_min = 90  # depth readings under the hand that count as cloth hanging from it
+    shut_mm = 0.4  # fingers within this of where they stop when empty have nothing between them
+    arrived_l = 1.0  # litres more at the goal that can't be depth noise (0.7 was seen with nothing moved)
     empty_litres = 0.2  # less than this left counts as empty
     thick = 0.015  # m above the floor of a place from which a cell counts as cloth
 
@@ -53,6 +56,7 @@ class Laundry:
         self.home, self.robot, self.n = home, robot, candidates
         self.a, self.b = list(home.stations)[:2]
         self.within = within
+        self.empty_mm = {}  # opening each hand reads when it closes on nothing
         self.reset()
 
     def reset(self):
@@ -63,6 +67,9 @@ class Laundry:
     # ------------------------------------------------------------------ what next
     def next_move(self, rng):
         st = self.home.stations
+        if not self.empty_mm:  # the hands are empty before the first attempt
+            for hand in self.robot.hands:
+                self.empty_mm[hand] = 1000 * self.robot.close_hand(hand)
         head = see.steady(self.robot, "head")
         self.views = {n: [head] for n in (self.a, self.b)}
         near = self._from_above(st[self.src])
@@ -104,7 +111,11 @@ class Laundry:
                 c = np.r_[st.center, st.top + 0.30]
                 pose = (c + 0.12 * R[:, 0], R)  # the camera sits behind the fingers and looks 30 degrees ahead
                 if r.reachable(hand, [pose]):
-                    r.move(hand, pose, 1.5, straight=False)
+                    try:
+                        r.move(hand, pose, 1.5, straight=False)
+                    except Stopped:  # no clear way there: look from another side
+                        r.rest()
+                        continue
                     r.wait(0.2)
                     fr = see.steady(r, f"{hand}_wrist")
                     r.rest()
@@ -196,18 +207,17 @@ class Laundry:
         for st, h in ((self.home.stations[n], self.maps[n]) for n in self.maps):
             if st.inside(p[:2], -0.15):
                 clear = max(clear, st.top, *self._near(h, st, p[:2], r=16)) + 0.03
-        n = see.hanging(frame, p, clear)
+        n = see.hanging(frame, p, clear, own=robot.outline("head"))
         ev[f"seen_{when}"] = n
-        gap = robot.opening(g.hand) * 1000
-        if n >= self.hang_min:
-            return True, f"cloth seen under the hand ({n} readings)"
-        if n >= self.hang_min // 4 or gap > 3.0:
-            return None, f"unclear: {n} readings under the hand, fingers {gap:.1f} mm apart"
-        return False, f"nothing under the hand ({n} readings), fingers {gap:.1f} mm apart"
+        gap = robot.opening(g.hand) * 1000 - self.empty_mm[g.hand]
+        said = f"{n} readings under the hand, fingers {gap:.1f} mm further apart than when empty"
+        if (n >= self.hang_min) != (gap > self.shut_mm):  # the camera and the fingers disagree
+            return None, f"unclear: {said}"
+        return n >= self.hang_min, ("cloth held: " if n >= self.hang_min else "nothing held: ") + said
 
     def stuck(self, frame, g, robot, ev):
         p, _ = robot.hand_pose(g.hand)
-        ev["seen_released"] = see.hanging(frame, p, p[2] - 0.10, radius=0.10)
+        ev["seen_released"] = see.hanging(frame, p, p[2] - 0.10, radius=0.10, own=robot.outline("head"))
         return ev["seen_released"] >= self.hang_min
 
     def settle(self, outcome, before, after, g, move, ev, flags):
@@ -216,8 +226,15 @@ class Laundry:
         ev["left_source_l"] = round(see.volume(src, self.h_src) - see.volume(src, a_src), 2)
         ev["came_to_goal_l"] = round(see.volume(dst, a_dst) - see.volume(dst, self.h_dst), 2)
         ev["rise_at_goal_mm"] = round(1000 * see.gained(self.h_dst, a_dst, *dst.index(g.place[-1][0][:2])), 1)
-        if outcome == GOOD and src is not dst and ev["rise_at_goal_mm"] < 4 and ev["came_to_goal_l"] < 0.15:
-            return "misplaced"
+        if src is dst:
+            return outcome
+        if outcome == GOOD and ev["rise_at_goal_mm"] < 4:
+            if ev["came_to_goal_l"] < 0.15:
+                return "misplaced"
+            if ev["came_to_goal_l"] < self.arrived_l:
+                flags.add("doubtful")
+        if outcome in ("dropped", "slipped") and ev["came_to_goal_l"] > self.arrived_l:
+            flags.add("doubtful")  # lost on the way, but it seems to have landed at the goal
         return outcome
 
     def finished(self, outcome, g, move, after):
