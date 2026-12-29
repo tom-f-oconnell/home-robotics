@@ -155,7 +155,10 @@ come from the simulator, not a camera. The last column is the same five dishes i
 the low arm takes one out of the rack and sets it on the counter, and the high arm puts it on
 the shelf (cups and bowls stay upside down). In the
 [realistic dishwasher](sim/dish_unloading/README.md) that worked 15 of 15 times on both one-post
-robots. Loading is harder there: in another test it fell from 30 to 21 of 30 for the taller lift
+robots. A whole load in one go (9 to 15 dishes, plates stacked at 1.55 m, cups and bowls at 1.83 m)
+also works: over 7 layouts, 130 of 136 dishes with `tall_onepost`, which runs out of room for cups on a
+crowded shelf, and 136 of 136 with `pitch_onepost` ([details](sim/design_study/README.md)).
+Loading is harder in the realistic one: in another test it fell from 30 to 21 of 30 for the taller lift
 without a post, and from 20 to 11 of 30 for the new arms.
 
 - **The post** is a piece of aluminium profile between one lift carriage and its arm. That arm
