@@ -80,7 +80,8 @@ def rack_grasps(m, d, name, t, top=False):
     if spec.kind == "plate":  # top of the rim, from above, square to a plate that leans
         u = Z - R[:, 2] * R[2, 2]
         u /= np.linalg.norm(u)
-        return [(p + (spec.dims[0] - 0.04) * u, g.tcp_frame(-u, R[:, 2]))], 0.012  # wider pushes the next plate over
+        return [(p + (spec.dims[0] - 0.04) * u, g.tcp_frame(-u, R[:, 2]))], 0.02 if abs(R[2, 2]) > 0.05 else 0.012
+        # wider would push the next plate over; a plate that leans needs it, or a finger lands on its rim
     rb, rt, h, _ = spec.dims
     if t == "bowl":  # too wide for the gripper: pinch round the foot, from above
         return [(p + 0.004 * R[:, 2] + 0.012 * Z, g.tcp_frame(-Z, a)) for a in (X, Y, X + Y, X - Y)], rb + 0.015
@@ -116,7 +117,7 @@ def from_rack(ctrl, env, name, t, notes, seed=0):
     if pl is None:
         notes.append(f"{name}: no pose reaches the grasp {dict(sorted(stats.items(), key=lambda kv: -kv[1])[:5])}")
         return "plan pick"
-    base, qs, _ = pl
+    base, qs, opt = pl
     clear = al.clear_y() - 0.35
     notes.append(f"{name}: base {np.round(base, 2).tolist()}" + ("" if len(ignore) == 1 else ", may nudge neighbours"))
     g.drive_base(ctrl, base[0], clear, base[2], clear_y=clear, keep_out=al.chassis_blocked)
@@ -126,11 +127,14 @@ def from_rack(ctrl, env, name, t, notes, seed=0):
     fs.go(ctrl, qs[0], 0.5)
     fs.go(ctrl, qs[1], 1.0)
     fs.go(ctrl, qs[2], 1.2)
-    g.close_gripper(ctrl, S)
-    if not g.holding(m, d, S, name):
+    want = options[opt // 2][2][0]  # plan() also tries each with the hand rolled half a turn
+    short = np.linalg.norm(g.tcp_pose(m, d, S)[0] - want) > 0.02  # a finger stands on something
+    if not short:
+        g.close_gripper(ctrl, S)
+    if short or not g.holding(m, d, S, name):
         fs.go(ctrl, qs[1], 1.0)
         fs.go(ctrl, qs[0], 1.0)
-        notes.append("fingers not both on it")
+        notes.append("a finger landed on something" if short else "fingers not both on it")
         return "grasp"
     z0 = d.xpos[b][2]
     fs.go(ctrl, qs[3], 2.5)
