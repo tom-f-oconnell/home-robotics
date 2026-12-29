@@ -555,6 +555,15 @@ Causes:
 5. *Long top `Seen_2`* can't pass: the rule wants its hem corners 16.2 cm apart, and they
    are 14.8 cm apart when it lies flat.
 
+*Were the fingers through the cloth?* Newton keeps the cloth's points out of the fingers, not
+the faces between them, so a finger can cut through (found on a 1 cm mesh in
+`sim/clothes_storage`). `stab_check.py` looks for it in recordings. A sheet put through a
+finger on purpose reads 7 to 10 mm deep. Over all 209 pinches of these 66 runs, passing runs
+stay at or under 2.6 mm while gripping and 1.6 mm after letting go, which is the soft contact
+giving way. Clear cuts (5 to 8 mm) are only in the pitch arms' short tops `Seen_0` and
+`Seen_5`, which failed anyway; the tall design's `Seen_5`, also a failure, reads 3.7 mm. So no
+pass rests on this flaw. LeHome's meshes have about 4.5 mm between points.
+
 The other misses are 0.1 and 0.5 cm on long tops. The three changes pass the check without
 cloth on both designs, but **have not yet been shown to help on full-resolution cloth**.
 
