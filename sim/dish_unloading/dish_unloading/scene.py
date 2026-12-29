@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import real_dishwasher
 from .items import CUPBOARD_TYPES, CUTLERY, ITEM_TYPES, asset_xml, item_xml
 
 # ---- layout constants -------------------------------------------------------
@@ -35,6 +36,48 @@ RACK_OUT_Q = -0.60  # slide qpos when pulled out
 LOWER_RACK_Z = 0.14
 UPPER_RACK_Z = 0.50
 RACK_HALF = 0.27
+DOOR_FRONT_Y = -0.62  # far edge of the open door
+RACK_WALL = 0.06  # height of the rack walls
+RACK_FLOOR = 0.004  # top of the rack floor, rack frame z
+
+# Where things go in the racks (rack frames). Plates stand in slots along x, facing x.
+PLATE_ROWS = {"dinner_plate": (-0.22, 0.0), "side_plate": (0.07, 0.13)}  # first slot x, row y
+PLATE_PITCH = 0.045
+BASKET_X = (0.05, 0.15, 0.25)  # cutlery basket walls
+BASKET_Y = (-0.25, -0.15, -0.05)
+UPPER_SPOTS = {"bowl": (-0.17, (-0.18, 0.0, 0.18)), "mug": (0.0, (-0.20, -0.08, 0.04)),
+               "glass": (0.15, (-0.20, -0.10, 0.0))}  # y, xs
+CHEF_KNIFE_SPOT = ((0.19, 0.05), (0, 1, 0))  # x, y and the way the blade points
+
+DISHWASHER = "simple"
+_SIMPLE = {k: v for k, v in globals().items() if k in (
+    "DW_DOOR_TOP", "RACK_IN_Y", "RACK_OUT_Q", "LOWER_RACK_Z", "UPPER_RACK_Z", "DOOR_FRONT_Y", "RACK_WALL", "RACK_FLOOR",
+    "PLATE_ROWS", "PLATE_PITCH", "BASKET_X", "BASKET_Y", "UPPER_SPOTS", "CHEF_KNIFE_SPOT")}
+# Rack positions in the "real" machine: the drawing's, with the racks moved for the
+# 0.86 m height, and pulled out until their back edge clears the counter front.
+_REAL = dict(
+    DW_DOOR_TOP=real_dishwasher.DOOR_TOP, RACK_IN_Y=0.287, RACK_OUT_Q=-0.54, LOWER_RACK_Z=0.225, UPPER_RACK_Z=0.525,
+    DOOR_FRONT_Y=real_dishwasher.DOOR_FRONT_Y, RACK_WALL=0.134, RACK_FLOOR=0.002,
+    PLATE_ROWS={"dinner_plate": (-0.1278, 0.085), "side_plate": (-0.0991, -0.125)}, PLATE_PITCH=0.0574,
+    BASKET_X=(-0.246, -0.150), BASKET_Y=(-0.160, -0.0675, 0.025, 0.1175, 0.210),
+    UPPER_SPOTS={"bowl": (-0.135, (-0.16, 0.0, 0.16)), "mug": (-0.01, (-0.18, -0.06, 0.06)),
+                 "glass": (0.125, (-0.18, -0.07, 0.04))},
+    CHEF_KNIFE_SPOT=((0.0, 0.205), (1, 0, 0)))
+
+
+def use_dishwasher(kind: str) -> None:
+    """Pick the dishwasher: "simple" (boxes, the default) or "real" (a traced RoboCasa
+    model, see real_dishwasher.py). Call it before building a scene."""
+    global DISHWASHER
+    globals().update({"simple": _SIMPLE, "real": _REAL}[kind])
+    DISHWASHER = kind
+
+
+def rack_floor_top() -> float:
+    """Height of the surface dishes rest on in a rack, above the rack frame origin."""
+    if DISHWASHER == "simple" and WIRE_RACKS:
+        return WIRE_R
+    return RACK_FLOOR
 
 CAB_X = (0.40, 0.80, 1.20)  # bay edges
 CAB_Y = (0.30, WALL_Y)
@@ -260,13 +303,14 @@ def sample_layout(seed: int, fill: float = 1.0) -> Layout:
         return int(rng.integers(lo, hi + 1))
 
     # lower rack: dinner plates on the left, side plates right-back, basket right-front
-    for t, xs, yc in (("dinner_plate", -0.22, 0.0), ("side_plate", 0.07, 0.13)):
+    for t, xs, yc in ((t, *xy) for t, xy in PLATE_ROWS.items()):
         r = ITEM_TYPES[t].dims[0]
         free = list(range(5))
         rng.shuffle(free)
         for k in sorted(free[: n_of(1, 4)]):
-            add(t, [xs + 0.045 * k, yc, 0.004 + r + 0.002], quat_from_axes(z=[1, 0, 0]), "dishwasher_lower")
-    compartments = [(0.10, -0.20), (0.20, -0.20), (0.10, -0.10), (0.20, -0.10)]
+            add(t, [xs + PLATE_PITCH * k, yc, RACK_FLOOR + r + 0.002], quat_from_axes(z=[1, 0, 0]), "dishwasher_lower")
+    compartments = [((x0 + x1) / 2, (y0 + y1) / 2) for y0, y1 in zip(BASKET_Y[:-1], BASKET_Y[1:])
+                    for x0, x1 in zip(BASKET_X[:-1], BASKET_X[1:])]
     pieces = []
     for t in CUTLERY:
         pieces += [t] * n_of(1, 3)
@@ -277,7 +321,7 @@ def sample_layout(seed: int, fill: float = 1.0) -> Layout:
         L = ITEM_TYPES[t].dims[0]
         up = rng.random() < 0.5  # head up or head down
         off = np.array([(-0.022, 0.0, 0.022)[j], (0.02, -0.02, 0.0)[j]])
-        pos = [cx + off[0], cy + off[1], 0.004 + 0.006 + L / 2 + 0.002]
+        pos = [cx + off[0], cy + off[1], RACK_FLOOR + 0.006 + L / 2 + 0.002]
         # lean ~12 degrees toward the back of the compartment, as cutlery does
         lean = np.deg2rad(12)
         x_axis = np.array([0, np.sin(lean), np.cos(lean)]) * (1 if up else -1)
@@ -286,16 +330,16 @@ def sample_layout(seed: int, fill: float = 1.0) -> Layout:
         add(t, pos, quat_from_axes(x=x_axis, z=[0, np.cos(lean), -np.sin(lean)]), "dishwasher_lower")
 
     # upper rack: hollow items upside down, chef knife lying flat
-    for t, y, xs in (("bowl", -0.17, (-0.18, 0.0, 0.18)), ("mug", 0.0, (-0.20, -0.08, 0.04)),
-                     ("glass", 0.15, (-0.20, -0.10, 0.0))):
+    for t, (y, xs) in UPPER_SPOTS.items():
         h = ITEM_TYPES[t].dims[2]
         idx = list(range(3))
         rng.shuffle(idx)
         for k in sorted(idx[: n_of(1, 3)]):
-            add(t, [xs[k], y, 0.004 + h + 0.002], [0, 1, 0, 0], "dishwasher_upper")
+            add(t, [xs[k], y, RACK_FLOOR + h + 0.002], [0, 1, 0, 0], "dishwasher_upper")
     if rng.random() < 0.5 + 0.5 * fill:
-        add("chef_knife", [0.19, 0.05, 0.004 + 0.008],
-            quat_from_axes(x=[0, 1, 0], z=[0, 0, 1]), "dishwasher_upper")
+        (kx, ky), blade = CHEF_KNIFE_SPOT
+        add("chef_knife", [kx, ky, RACK_FLOOR + 0.008],
+            quat_from_axes(x=blade, z=[0, 0, 1]), "dishwasher_upper")
     return lay
 
 
@@ -318,17 +362,22 @@ def _cupboard_xml() -> str:
 
 
 def basket_geoms(mass: float = 0.0) -> list[str]:
-    """Cutlery basket, 2x2 compartments, in lower-rack coordinates. With `mass`, the
+    """Cutlery basket (2x2 compartments, or 1x4 in the real dishwasher), in lower-rack coordinates. With `mass`, the
     geoms carry it (for the removable, free-body version)."""
     g = []
-    bx, by, bh, t = (0.05, 0.25), (-0.25, -0.05), 0.11, 0.004
+    bx, by, bh, t = (BASKET_X[0], BASKET_X[-1]), (BASKET_Y[0], BASKET_Y[-1]), 0.11, 0.004
     g.append(_box("basket_floor", [bx[0], by[0], 0.004], [bx[1], by[1], 0.010], rgba="0.3 0.3 0.35 1"))
-    for xx in (bx[0], 0.15, bx[1]):
+    for xx in BASKET_X:
         nm = "basket_wall_right" if xx == bx[1] else None
         g.append(_box(nm, [xx - t, by[0], 0.004], [xx + t, by[1], bh], rgba="0.3 0.3 0.35 0.6"))
-    for yy in (by[0], -0.15, by[1]):
+    for yy in BASKET_Y:
         g.append(_box(None, [bx[0], yy - t, 0.004], [bx[1], yy + t, bh], rgba="0.3 0.3 0.35 0.6"))
-    if mass:
+    if mass and DISHWASHER == "real":
+        # no room beside this narrow basket: a tab standing on its middle divider
+        cx, cy = (bx[0] + bx[1]) / 2, (by[0] + by[1]) / 2
+        g.append(_box("basket_handle", [cx - 0.004, cy - 0.02, bh - 0.04], [cx + 0.004, cy + 0.02, bh + 0.07],
+                      rgba="0.3 0.3 0.35 1"))
+    elif mass:
         # handle tab on the outside of the right wall, rising above it, like the
         # handle of a real removable basket
         g.append(_box(None, [bx[1] + t, -0.17, bh - 0.012], [bx[1] + 0.026, -0.13, bh], rgba="0.3 0.3 0.35 1"))
@@ -379,6 +428,11 @@ def _rack_xml(name: str, z: float, q0: float, lower: bool, basket: bool = True) 
         f'<body name="{name}" pos="0 {RACK_IN_Y} {z}">',
         f'<joint name="{name}_slide" type="slide" axis="0 1 0" range="{RACK_OUT_Q - 0.02} 0" '
         f'damping="40" armature="0.5" frictionloss="25" ref="0"/>',
+    ]
+    if DISHWASHER == "real":
+        g += [real_dishwasher.rack_xml(name, wire)] + (basket_geoms() if lower and basket else [])
+        return "".join(g) + "</body>"
+    g += [
         _rack_base_xml(name, h, wire),
         _box(None, [-h, -h, 0], [-h + 0.006, h, 0.06], rgba=wire),
         _box(None, [h - 0.006, -h, 0], [h, h, 0.06], rgba=wire),
@@ -413,6 +467,10 @@ def dishwasher_xml(pos=(0.0, 0.0, 0.0), removable_basket: bool = False) -> str:
 
 
 def _dishwasher_geoms(removable_basket: bool = False) -> str:
+    racks = (_rack_xml("lower_rack", LOWER_RACK_Z, RACK_OUT_Q, True, basket=not removable_basket)
+             + _rack_xml("upper_rack", UPPER_RACK_Z, 0.0, False))
+    if DISHWASHER == "real":
+        return real_dishwasher.shell_xml(_box) + racks
     steel = "0.75 0.76 0.78 1"
     x0, x1 = DW_X
     g = [
@@ -422,8 +480,7 @@ def _dishwasher_geoms(removable_basket: bool = False) -> str:
         _box("dw_floor", [x0, 0.0, 0.02], [x1, 0.60, 0.08], rgba=steel),
         _box("dw_top", [x0, 0.0, 0.84], [x1, 0.60, 0.86], rgba=steel),
         _box("dw_door", [x0, -0.62, 0.06], [x1, 0.0, DW_DOOR_TOP], rgba="0.2 0.2 0.22 1"),
-        _rack_xml("lower_rack", LOWER_RACK_Z, RACK_OUT_Q, True, basket=not removable_basket),
-        _rack_xml("upper_rack", UPPER_RACK_Z, 0.0, False),
+        racks,
     ]
     return "".join(g)
 
@@ -628,7 +685,7 @@ def build_mjcf(layout: Layout, robot_xml: str = "", gripper: bool = True,
   <asset>
     <texture name="floor" type="2d" builtin="checker" rgb1="0.6 0.58 0.55" rgb2="0.5 0.48 0.45" width="256" height="256"/>
     <material name="floor" texture="floor" texrepeat="8 8"/>
-    {asset_xml()}
+    {asset_xml()}{real_dishwasher.assets_xml() if DISHWASHER == "real" else ""}
   </asset>
   <worldbody>
     <light pos="0.4 -1.5 2.6" dir="0 0.6 -0.8" diffuse="0.7 0.7 0.7" castshadow="true"/>

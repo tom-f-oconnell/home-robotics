@@ -14,6 +14,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from dish_unloading import scene  # noqa: E402
 from dish_unloading.env import DishUnloadingEnv  # noqa: E402
 from dish_unloading.oracle import Oracle  # noqa: E402
 from dish_unloading.perception import (  # noqa: E402
@@ -29,7 +30,10 @@ def main():
     ap.add_argument("--perception", choices=["vision", "privileged"], default="vision")
     ap.add_argument("--out", default="outputs/oracle")
     ap.add_argument("--gif", action="store_true")
+    ap.add_argument("--dishwasher", choices=("simple", "real"), default="simple",
+                    help="simple boxes (default), or real: a traced RoboCasa model with solid wires and tines")
     args = ap.parse_args()
+    scene.use_dishwasher(args.dishwasher)
     os.makedirs(args.out, exist_ok=True)
     env = DishUnloadingEnv(fill=args.fill)
     for seed in args.seeds:

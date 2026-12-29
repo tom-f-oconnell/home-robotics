@@ -102,6 +102,11 @@ MUJOCO_GL=egl python sim/laundry_folding/render_npz.py fold_runs/top_short_0.npz
 # fold_runs/batch_<date>.tar.gz (recordings stay behind). On a 3090 shared with another
 # job: about 80 minutes if every garment passes, up to 2 h 40 min if every one fails.
 sim/laundry_folding/run_garment_batch.sh cuda:0
+
+# every garment LeHome released (33), one position each, on the taller-lift robot and then
+# the pitch-arm one. Roughly 2 hours per design (estimate); ROBOTS=tall_onepost or
+# ROBOTS=pitch_onepost runs one of them
+sim/laundry_folding/run_garment_types.sh cuda:0
 ```
 
 **Reach limits garment layout.** At table height (0.75 m), AhaRobot's arms reach
@@ -451,8 +456,56 @@ the rule (7.7), so the wad described under "Short top fold" is ugly but not what
 The last fold is: one hand in the middle of the hem gathers it, and the corners trail
 behind (one hem corner ends 12 to 18 cm from its shoulder). The hem is now carried with a
 hand at each corner, as on the long top (`--hem-hands 2`, the default; 1 is the old way).
-In a dry run from the three recorded positions both arms reach; for seed 1 the arms have
-no clearance to spare. Not run at full resolution yet: `run_short_top_hem.sh` does that.
+In a dry run from the three recorded positions both arms reach, but for seed 1 the arms
+touch. Where the planned gap is under 5 mm, one hand carries the middle of the hem with
+its fingers opening across the edge instead (see "The grasp on its own"). Neither way has
+run at full resolution yet: `run_short_top_hem.sh` does that on the stock robot.
+
+**The grasp on its own (`grasp_bench.py`).** The cloth never pushes back on the arm in
+this simulator, so a grasp can be studied with a floating gripper and no arm. The bench
+folds the edge of a two-layer cloth patch and measures how much cloth is held, how much
+the pinch gathers it, and how far from its target the edge lands. One run each, stock
+fingers, 12 mm in from the edge, opened 40 mm:
+
+| Fingers open | Gathered | Worst edge point off target, 5 mm mesh | 1 cm mesh |
+| --- | --- | --- | --- |
+| along the edge (what every fold but the fallback above does) | 0.61 | 8.0 cm | 7.3 cm |
+| at 45 degrees | 0.26 | 5.6 cm | 3.4 cm |
+| across the edge | 0.37 | 4.4 cm | 3.4 cm |
+
+None of these six runs left cloth hanging on the hand (`up` is 0). Check that first: cloth
+lifted off the table with the hand can still score well on the distances, which are
+measured from above. Single runs are provisional, since small shifts of the hand can
+change the outcome.
+
+Leaning the hand 30 degrees or more loses the cloth when the fingers open across the edge.
+Not yet swept finely: distance from the edge, opening, the taller design's flat pads.
+
+**Other garments, both robot designs (`run_garment_types.sh`).** The routines are written
+by hand, one per garment type, in terms of LeHome's key points, and were tuned on one
+garment of each type. LeHome has 33 distinct meshes: 11 long tops, 5 short tops, 12 long
+and 5 short trousers (`--assets all`, or names such as `Seen_1,Unseen_0`). Dry runs
+without cloth (one position each) on the taller lift and the pitch arms:
+
+- Long tops and all trousers: every point reached, no collisions, on both.
+- Short tops: the two largest (`Seen_0`, `Seen_5`) are partly out of the pitch arms' reach
+  (missed by 4.5 and 17.8 mm; on `Seen_0` the arm also jumps and dips into the table).
+  The taller design misses `Seen_0` by 2.4 mm.
+- On all five short tops the pitch arms' hands don't both fit on the folded hem, so the
+  one-hand fallback is used.
+
+Short trousers are now moved nearer the robot when their far edge would lie beyond 0.54 m.
+Before that the pitch arms reached only 4 of 10 of FoldNet's short trousers; now all 10
+(`paper_fold.py --kinds pant_short`). Runs up to ab1755e have them further out.
+
+The designs now have the left arm on a 45 cm post (`tall_onepost`, `pitch_onepost`), and
+the script uses those. On the 0.75 m table that arm still gets down to the cloth. With
+three garments of each type from LeHome and from FoldNet, both designs reach everything
+on long and short trousers, and on long tops except one large FoldNet T-shirt on the
+pitch arms. FoldNet's short tops, with longer sleeves than the one the routine was laid
+out for, are out of reach on both, and so is LeHome's largest (`Seen_0`).
+
+Reaching says nothing about whether the cloth folds. That needs the GPU run.
 
 **CPU runs at about 1000 vertices (seed 0, one at a time), for reference:**
 

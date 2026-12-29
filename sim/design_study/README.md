@@ -149,3 +149,61 @@ Limits: one dish at a time, an empty shelf, no stacking, plates staged with thei
 the counter's edge, the simulator's own object poses instead of cameras, and a base that
 can slide in any direction. When the base isn't facing the cupboard (within 20 degrees) the
 arm alone has to reach in, but how a two-wheeled base gets to such a spot isn't simulated.
+
+## Shelves in an unknown kitchen: more lift, or a post under an arm (2026-12-29)
+
+First shelf at 1.40 and 1.55 m (bays 0.22 m apart), second shelf at 1.68 and 1.83 m (0.28 m
+apart, with the cupboard's lower shelf in place). `python sim/design_study/first_shelf.py --robot NAME
+--shelf shelf_0_0 --cab-z0 1.55`, or `--shelf shelf_1_0 --cab-z0 1.55 --spacing 0.28` for the
+second shelf. Dishes placed, of 5 types x seeds (seeds 1 and 2 with `--jitter 0.12`):
+
+| Robot | 1.40 m | 1.55 m | 1.68 m | 1.83 m |
+| --- | --- | --- | --- | --- |
+| `tall` (+35 cm lift, stock gripper) | 5 of 5 | 2 of 5 | 0 of 5 | 0 of 5 |
+| stock arms, +50 cm (`--lift-extra 0.5`) | | 5 of 5 | 2 of 5 | 0 of 5 |
+| stock arms, +65 cm | | 5 of 5 | 5 of 5 | 2 of 5 |
+| stock arms, +80 cm | | 5 of 5 | 5 of 5 | 5 of 5 |
+| +35 cm lift, 45 cm posts on both arms | 15 of 15 | 15 of 15 | 15 of 15 | 15 of 15 |
+| `tall_onepost`, working with its left arm | 15 of 15 | 15 of 15 | 15 of 15 | 15 of 15 |
+| `pitch` | 5 of 5 | 4 of 5 | 3 of 5 | 0 of 5 |
+| pitch, 45 cm posts on both arms | 15 of 15 | 15 of 15 | 15 of 15 | 15 of 15 |
+| `pitch_onepost`, left arm | 14 of 15 | 14 of 15 | 14 of 15 | 14 of 15 |
+
+**Script or reach?** The new arms' earlier misses at 1.50 m and above were both:
+
+- Script, fixed: the hand flipped over next to the dish because the grasp was solved again
+  instead of using the planned pose; the robot drove in before its lift had arrived, which
+  put a glass on the shelf below; an arm folding while it rose caught under the head's mount; and
+  600 tries were too few to find some base poses (now 2,500 for placing).
+- Reach: `pitch` without a post finds no pose for the bowl at 1.55 m, for the bowl and mug at
+  1.68 m, or for any dish at 1.83 m in 2,500 tries. That is strong evidence, not a proof.
+- `pitch_onepost` loses the bowl from one start position, before the shelf matters. The motion
+  planner fixes it, see below.
+
+**With the motion planner** (`--planner`, `robot/aharobot/planning.py`; needs `pip install ompl`).
+It plans the big arm moves in front of the counter and the cupboard. A base position also only
+counts if the planner finds a clear way for the arm to get into its starting pose there. The
+moves into the cupboard and back stay straight lines. Same 15 dishes at 1.40, 1.55 and 1.83 m:
+
+| Robot | On the shelf, without | On the shelf, with | Arm hit something harder than 20 N, without | with |
+| --- | --- | --- | --- | --- |
+| `tall_onepost` | 45 of 45 | 45 of 45 | 15 | 10 |
+| `pitch_onepost` | 42 of 45 | 45 of 45 | 3 | 0 |
+
+- The three misses are one start position of the bowl, at each height. The arm was sent to a pose it
+  can't unfold into, and jammed against its own base. With the planner that pose is rejected, and
+  the bowl is taken by another part of its rim.
+- All hits on `tall_onepost` are its hand grazing its own forearm (up to 51 N) with bowls and
+  side plates. The one I traced is in the push at the end, a straight line, which isn't planned.
+- On an empty shelf the planner changes little: 222 of 234 planned moves were clear in a straight
+  joint-space line anyway. Shelves with other dishes on them aren't tested.
+- For both ways of moving: when the base faces the cupboard, it may now back the hand out if the
+  arm has no room to fold. That matters most with posts on both arms, where the new arms
+  went from 8 of 15 to 15 of 15 at 1.40 and at 1.55 m, on code from just before the fixes above.
+
+**Dishwasher loading**, 10 types x 3 layouts, bowls with `--bowl-mode slide_two_hands --wire-rack`:
+stock 27 of 30 (misses the glasses), `tall_onepost` 27 (misses the side plates: they slip in the fingers),
+`pitch` 19, `pitch_onepost` 15. With posts on both arms, on code from a few hours earlier, 8 of 30
+(stock arms) and 6 of 28 (new arms, two runs not finished): cutlery and side plates have no pose low enough.
+
+Not tested: unloading from the racks with a post, laundry with a post, stacking, full shelves.

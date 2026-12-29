@@ -184,8 +184,8 @@ def plan(name):
 
 # Front and side: as deep as each hand gets onto the same two shelves (found by reach.py).
 DEEPEST = json.loads((Path(__file__).parent / "reach.json").read_text())
-SETUPS = {"tall": "Taller lift", "pitch": "New arms", "tall_riser": "Taller lift, arms on 30 cm posts",
-          "pitch_riser": "New arms on 30 cm posts"}
+SETUPS = {"tall": "Taller lift", "pitch": "New arms", "tall_onepost": "Taller lift + post",
+          "pitch_onepost": "New arms + post"}
 BLUE = (0.15, 0.40, 0.85)
 
 
@@ -257,6 +257,21 @@ def deepest(name, shelf, view):
     return shot.draw(r.meshes() + room, f"{SETUPS[name]}, {view}", text)
 
 
+def both_hands(name, view):
+    """One hand on the second shelf while the other is down in the dishwasher's lower rack."""
+    found = DEEPEST["low"][name]
+    r = Posed(name)
+    r.d.qpos[:] = found["q"]
+    mujoco.mj_kinematics(r.m, r.d)
+    x = found["dishwasher_x"] * 1000
+    room = cupboard(view) + [box_mesh(np.multiply(a, 1000) + (x, 0, 0), np.multiply(b, 1000) + (x, 0, 0), (0.55, 0.62, 0.70))
+                             for a, b in reach.dishwasher()]
+    ends = [box_mesh((-650, -1050, 0), (-649, -1049, 1), TYRE), box_mesh((1150, 670, 2180), (1151, 671, 2181), TYRE)]
+    shot = cr.Shot([ends], view_dir=(-1, 0, 0) if view == "side" else (0, -1, 0), size=(700, 860), top=96, side=12)
+    text = f"One hand on the {DEEPEST['second']:.2f} m shelf, the other in the lower rack"
+    return shot.draw(r.meshes() + room, f"{SETUPS[name]}, {view}", text)
+
+
 def job(a):
     f, *args = a
     return globals()[f](*args)
@@ -265,11 +280,13 @@ def job(a):
 def main():
     todo = [(f, n) for f in ("whole", "cameras", "plan") for n in NAMES]
     todo += [("reach_frame", n, k) for k in range(FRAMES) for n in NAMES]
-    pairs = {"robot_deepest": ("tall", "pitch"), "robot_deepest_posts": ("tall_riser", "pitch_riser")}
+    pairs = {"robot_deepest": ("tall", "pitch"), "robot_deepest_posts": ("tall_onepost", "pitch_onepost")}
     views = [("deepest", n, s, v) for p in pairs.values() for s in (1, 0) for n in p for v in ("side", "front")]
     with ProcessPoolExecutor() as pool:
         out = list(pool.map(job, todo))
         deep = list(pool.map(job, views))
+        both = list(pool.map(job, [("both_hands", n, v) for n in pairs["robot_deepest_posts"] for v in ("side", "front")]))
+    cr.save(cr.contact_sheet(both, columns=4), IMG / "robot_both_hands.png")
     for i, f in enumerate(pairs):
         cr.save(cr.contact_sheet(deep[8 * i:8 * i + 8], columns=4), IMG / f"{f}.png")
     for i, f in enumerate(("candidates", "cameras", "footprint")):

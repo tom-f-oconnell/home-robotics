@@ -20,6 +20,7 @@ import warnings
 warnings.filterwarnings("ignore")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from dish_unloading import scene  # noqa: E402
 from dish_unloading.aharobot_unload import AhaRobotUnloadEnv, AhaRobotUnloader  # noqa: E402
 from dish_unloading.items import CUTLERY  # noqa: E402
 
@@ -27,14 +28,18 @@ from dish_unloading.items import CUTLERY  # noqa: E402
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=2)
-    ap.add_argument("--gripper", default="stock", help="stock, flat_pads or wide_flat_pads (hypothetical)")
+    ap.add_argument("--gripper", default=None, help="overrides the robot's gripper: stock, flat_pads or wide_flat_pads (hypothetical)")
     ap.add_argument("--types", nargs="+", default=None)
     ap.add_argument("--max-per-type", type=int, default=2)
     ap.add_argument("--upper", action="store_true", help="upper rack pulled out (cups, bowls, chef knife)")
     ap.add_argument("--flat", action="store_true",
                     help="first move the chosen cutlery out of the dishwasher to lie flat on the counter")
+    ap.add_argument("--dishwasher", choices=("simple", "real"), default="simple",
+                    help="simple boxes (default), or real: a traced RoboCasa model with solid wires and tines")
+    ap.add_argument("--robot", "--variant", default="stock", help="a robot from robot/aharobot/variants.py")
     args = ap.parse_args()
-    env = AhaRobotUnloadEnv(gripper=args.gripper)
+    scene.use_dishwasher(args.dishwasher)
+    env = AhaRobotUnloadEnv(gripper=args.gripper, variant=args.robot)
     env.reset(seed=args.seed, options={"upper_rack_out": args.upper})
     rack = "dishwasher_upper" if args.upper else "dishwasher_lower"
     if args.flat:

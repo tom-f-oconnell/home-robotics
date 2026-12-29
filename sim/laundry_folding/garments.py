@@ -47,6 +47,22 @@ GARMENTS = {
     "pant_long": "Pant_Long/Pant_Long_Seen_0/PL_019_obj_exp",
     "pant_short": "Pant_Short/Pant_Short_Seen_0/PS_049_obj_exp",
 }
+# Every distinct mesh in LeHome's release, by its folder name. (Seen_5 and Seen_7 of a kind
+# are often the same mesh in another colour; those are left out. "Unseen" is LeHome's name
+# for the garments it keeps back from training.) The first of each kind is GARMENTS'.
+_NAMES = {
+    "top_long": "Seen_0/TCLC_002 Seen_1/TCLC_015 Seen_2/TCLC_028 Seen_3/TCLO_001 Seen_4/TCLO_073 Seen_5/TCLO_027 "
+                "Seen_6/TNLC_010 Seen_7/TNLC_033 Seen_8/TNLO_008 Seen_9/TNLO_034_ Unseen_0/TCLC_018",
+    "top_short": "Seen_8/TNSC_Tshirt3 Seen_0/TCSC_067 Seen_3/TCSC_Top004_1 Seen_5/TCSO_Baggy_Shirt Unseen_0/TNSC_Top231",
+    "pant_long": "Seen_0/PL_019 Seen_1/PL_022 Seen_2/PL_030 Seen_3/PL_046 Seen_4/PL_053 Seen_5/PL_079 "
+                 "Seen_6/PL_Pants095 Seen_7/PL_Pants100 Seen_8/PL_Pants106 Seen_9/PL_Pants107 Unseen_0/PL_Pants109 "
+                 "Unseen_1/PL_Pants121",
+    "pant_short": "Seen_0/PS_049 Seen_3/PS_050 Seen_6/PS_M1_089 Seen_8/PS_Short047 Unseen_0/PS_Short130",
+}
+ASSETS = {}  # kind -> {"Seen_0": "Top_Long/Top_Long_Seen_0/TCLC_002_obj_exp", ...}
+for _kind, _names in _NAMES.items():
+    _dir = "_".join(w.capitalize() for w in _kind.split("_"))
+    ASSETS[_kind] = {n.split("/")[0]: f"{_dir}/{_dir}_{n.split('/')[0]}/{n.split('/')[1]}_obj_exp" for n in _names.split()}
 
 
 KEY_NAMES = {

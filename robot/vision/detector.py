@@ -100,16 +100,19 @@ def boxes(rgb: np.ndarray, prompts=PROMPTS):
     return np.clip(b, 0, [w, h, w, h]), np.stack(cols, 1)
 
 
-def masks_in_box(rgb: np.ndarray, b: np.ndarray, margin: float = 0.35) -> list[np.ndarray]:
-    """SlimSAM's outlines of the object in box b, from a close crop around it, best first.
-    It offers three (part, object, group); locate.py keeps the one a known dish fits."""
+def masks_in_boxes(rgb: np.ndarray, bxs) -> list[list[np.ndarray]]:
+    """SlimSAM's outlines of the object in each box, best first. It offers up to three per
+    box (part, object, group); locate.py keeps the one a known dish fits. One picture, cut
+    to the boxes, is encoded for all of them, which takes most of the time."""
     import cv2
 
+    if not len(bxs):
+        return []
     _, _, enc, dec = _models()
     h, w = rgb.shape[:2]
-    pad = margin * max(b[2:] - b[:2]) + 8
-    x0, y0 = np.maximum(b[:2] - pad, 0).astype(int)
-    x1, y1 = np.minimum(b[2:] + pad, [w, h]).astype(int)
+    bxs = np.asarray(bxs, float)
+    x0, y0 = np.maximum(bxs[:, :2].min(0) - 30, 0).astype(int)
+    x1, y1 = np.minimum(bxs[:, 2:].max(0) + 30, [w, h]).astype(int)
     crop = rgb[y0:y1, x0:x1]
     ch, cw = crop.shape[:2]
     s = 1024 / max(ch, cw)
@@ -117,13 +120,68 @@ def masks_in_box(rgb: np.ndarray, b: np.ndarray, margin: float = 0.35) -> list[n
     im = (im - [123.675, 116.28, 103.53]) / [58.395, 57.12, 57.375]
     x = np.zeros((1, 3, 1024, 1024), np.float32)
     x[0, :, :im.shape[0], :im.shape[1]] = im.transpose(2, 0, 1)
+    emb = _run(enc, dict(pixel_values=x))
+    return [_decode(dec, emb, b, (x0, y0), s, (ch, cw), im.shape[:2], (h, w)) for b in bxs]
+
+
+def segments(rgb: np.ndarray, region, step: int = 28) -> list[Detection]:
+    """Everything SlimSAM can outline in `region` from a grid of points, without names. For
+    when the detector finds nothing: slower to sort out, but it needs no idea what a thing is."""
+    import cv2
+
+    _, _, enc, dec = _models()
+    h, w = rgb.shape[:2]
+    x0, y0, x1, y1 = np.clip(region, 0, [w, h, w, h]).astype(int)
+    crop = rgb[y0:y1, x0:x1]
+    ch, cw = crop.shape[:2]
+    s = 1024 / max(ch, cw)
+    im = cv2.resize(crop, (round(cw * s), round(ch * s)), interpolation=cv2.INTER_CUBIC).astype(np.float32)
+    im = (im - [123.675, 116.28, 103.53]) / [58.395, 57.12, 57.375]
+    x = np.zeros((1, 3, 1024, 1024), np.float32)
+    x[0, :, :im.shape[0], :im.shape[1]] = im.transpose(2, 0, 1)
+    emb = _run(enc, dict(pixel_values=x))
+    # a coarse grid everywhere, and a fine one where the picture differs from its surroundings
+    gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
+    odd = cv2.absdiff(gray, cv2.medianBlur(gray, 41)) > 6
+    coarse = [[u, v] for v in range(step // 2, ch, step) for u in range(step // 2, cw, step)]
+    fine = [[u, v] for v in range(3, ch, step // 4) for u in range(3, cw, step // 4) if odd[v, u]]
+    rng = np.random.default_rng(0)
+    pick = lambda q, n: q if len(q) <= n else [q[i] for i in rng.choice(len(q), n, replace=False)]  # noqa: E731
+    g = np.array(pick(coarse, 120) + pick(fine, 120), float)
+    kept, small = [], []
+    for part in np.array_split(g, max(1, len(g) // 32)):
+        r = _run(dec, dict(input_points=(part[None, :, None] * s).astype(np.float32),
+                           input_labels=np.ones((1, len(part), 1), np.int64), **emb))
+        on = r["pred_masks"][0][:, :, :int(np.ceil(im.shape[0] / 4)), :int(np.ceil(im.shape[1] / 4))]
+        for q, low in zip(r["iou_scores"][0].ravel(), on.reshape(-1, *on.shape[2:])):
+            m = low > 0
+            a = m.sum()
+            if q < 0.7 or not 25 < a < 0.2 * m.size:
+                continue
+            if any((m & k).sum() > 0.85 * (m | k).sum() for k in small):
+                continue
+            small.append(m)
+            big = cv2.resize(cv2.resize(low.astype(np.float32), None, fx=4, fy=4)[:im.shape[0], :im.shape[1]], (cw, ch)) > 0
+            full = np.zeros((h, w), bool)
+            full[y0:y0 + ch, x0:x0 + cw] = big
+            v, u = np.nonzero(full)
+            if len(v) > 40:
+                box = np.array([u.min(), v.min(), u.max(), v.max()], float)
+                kept.append(Detection("?", 0.05, box, [full], {k: 0.1 for k in PROMPTS}))
+    return kept
+
+
+def _decode(dec, emb, b, corner, s, crop_size, enlarged, size):
+    import cv2
+
+    (x0, y0), (ch, cw), (h, w) = corner, crop_size, size
     # This export takes points only, so the box is given as its middle (on the object) and
     # points just outside its corners and sides (off it).
     c, e = (b[:2] + b[2:]) / 2, (b[2:] - b[:2]) / 2 + 6
     off = np.array([[i, j] for i in (-1, 0, 1) for j in (-1, 0, 1) if (i, j) != (0, 0)])
     pts = np.clip(np.r_[[c], c + off * e] - [x0, y0], 0, [cw - 1, ch - 1]) * s
     r = _run(dec, dict(input_points=pts[None, None].astype(np.float32),
-                       input_labels=np.array([[[1] + [0] * 8]], np.int64), **_run(enc, dict(pixel_values=x))))
+                       input_labels=np.array([[[1] + [0] * 8]], np.int64), **emb))
     box = np.zeros((ch, cw), bool)
     g = 0.05 * max(b[2:] - b[:2]) + 2
     lo, hi = np.maximum(b[:2] - g - [x0, y0], 0).astype(int), (b[2:] + g - [x0, y0]).astype(int)
@@ -131,7 +189,7 @@ def masks_in_box(rgb: np.ndarray, b: np.ndarray, margin: float = 0.35) -> list[n
     out = []
     for k, q in enumerate(r["iou_scores"][0, 0]):
         low = cv2.resize(r["pred_masks"][0, 0, k].astype(np.float32), (1024, 1024), interpolation=cv2.INTER_LINEAR)
-        mk = cv2.resize(low[:im.shape[0], :im.shape[1]], (cw, ch), interpolation=cv2.INTER_LINEAR) > 0
+        mk = cv2.resize(low[:enlarged[0], :enlarged[1]], (cw, ch), interpolation=cv2.INTER_LINEAR) > 0
         n, lab, st, _ = cv2.connectedComponentsWithStats((mk & box).astype(np.uint8))
         if n < 2:
             continue
@@ -139,7 +197,7 @@ def masks_in_box(rgb: np.ndarray, b: np.ndarray, margin: float = 0.35) -> list[n
         # a mask that floods the counter around the object, or covers a scrap of it, is wrong
         fill = min(1.0, st[big, 2] * st[big, 3] / np.prod(b[2:] - b[:2]))
         full = np.zeros((h, w), bool)
-        full[y0:y1, x0:x1] = lab == big
+        full[y0:y0 + ch, x0:x0 + cw] = lab == big
         out.append((float(q) * st[big, 4] / mk.sum() * fill, full))
     out.sort(key=lambda t: -t[0])
     return [mk for score, mk in out if score > 0.15]
@@ -151,12 +209,13 @@ def _iou(a, b):
     return i / (np.prod(a[2:] - a[:2]) + np.prod(b[:, 2:] - b[:, :2], 1) - i + 1e-9)
 
 
-def detect(rgb: np.ndarray, region=None, threshold: float = 0.10, nms: float = 0.5, tile: int = 480,
+def detect(rgb: np.ndarray, region=None, threshold: float = 0.10, nms: float = 0.5, tile: int | None = None,
            prompts=PROMPTS) -> list[Detection]:
     """Objects in the image, best first. `region` (x0, y0, x1, y1) limits the search, e.g. to
     the counter top. It is searched in overlapping tiles, enlarged: a fork is only a few
     pixels wide in the whole picture and the detector then misses it."""
     h, w = rgb.shape[:2]
+    tile = tile or round(h * 2 / 3)
     x0, y0, x1, y1 = (0, 0, w, h) if region is None else np.clip(region, 0, [w, h, w, h]).astype(int)
     allb, allp = [], []
     for tx in _starts(x0, x1, tile):
@@ -177,8 +236,8 @@ def detect(rgb: np.ndarray, region=None, threshold: float = 0.10, nms: float = 0
         if not keep or _iou(b[i], b[keep]).max() < nms:
             keep.append(i)
     names = list(prompts)
-    return [Detection(names[int(p[i].argmax())], float(top[i]), b[i], masks_in_box(rgb, b[i]),
-                      dict(zip(names, p[i].round(3)))) for i in keep]
+    return [Detection(names[int(p[i].argmax())], float(top[i]), b[i], mk, dict(zip(names, p[i].round(3))))
+            for i, mk in zip(keep, masks_in_boxes(rgb, b[keep]))]
 
 
 def _starts(lo, hi, tile):

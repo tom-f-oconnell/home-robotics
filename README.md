@@ -49,14 +49,16 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 
 | Path | What |
 | --- | --- |
-| `robot/aharobot/` | Simulated AhaRobot (URDF + MuJoCo MJCF), shared by every task |
+| `robot/aharobot/` | Simulated AhaRobot (URDF + MuJoCo MJCF), shared by every task, with an optional [motion planner](robot/aharobot/README.md#motion-planning-planningpy-optional) |
 | `robot/cad/` | CAD of the new arms, and the robot pictures below |
 | `sim/laundry_folding/` | Cloth folding with AhaRobot in LeHome (Isaac Lab, needs an RTX GPU) |
 | `sim/dishwasher_loading/` | Dishwasher loading with AhaRobot in RoboCasa (MuJoCo, CPU is fine) |
 | `sim/dish_unloading/` | Dishwasher unloading into learned cupboard/drawer spots |
 | `sim/clothes_storage/` | Pairing socks from a picture, learning what is kept in which drawer, and putting folded clothes there (MuJoCo, CPU is fine) |
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
+| `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor, for both robots (MuJoCo, CPU is fine) |
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
+| `homebot/practice/` | Grasp practice for the robot with laundry and dishes: self-resetting sessions, recording, learning from the recordings, 3D scans of dishes |
 | `tests/` | Fast tests for `homebot/` and the robot models (`python -m pytest tests -q`) |
 | `docs/` | Setup notes and design decisions ([how the robot learns a new task](docs/task-learning.md)) |
 
@@ -75,13 +77,19 @@ Prices and parts are in the next section.
 
 | | Modification 1 (`tall`) | Modification 2 (`pitch`) |
 | --- | --- | --- |
+| **Weight, battery and computer included (est.)** | **about 55 kg (121 lb)** | **about 53 kg (117 lb)** |
 | Base on the floor | 65 x 55 cm | 65 x 55 cm |
 | Turning on the spot, base alone | 1.23 m circle | 1.23 m circle |
 | Width in the ready pose | 91 cm, elbows out | 55 cm, arms folded over the base |
 | Height | 1.88 m | 1.53 m, arms can go higher |
 | Deepest the empty hand gets past the front of a 1.55 m shelf (simulated) | 27 cm | 30 cm |
 | Same for a 1.83 m shelf | can't reach it: the hand stops at 1.73 m | 17 cm |
-| Same with each arm on a 30 cm post (`tall_riser`, `pitch_riser`), 1.55 m / 1.83 m | 29 / 29 cm | 33 / 32 cm |
+| Same with one arm on a 45 cm post (`tall_onepost`, `pitch_onepost`), 1.55 m / 1.83 m | 29 / 29 cm | 33 / 33 cm |
+
+For reference, **stock AhaRobot weighs 51 kg (112 lb)**, by its paper, with its battery, computer
+and power station. The two estimates start from that, and could be off by about 3 kg (7 lb):
+modification 1 adds longer lifts (+2 kg) and column braces (+2 kg), and modification 2's arms
+are 1.6 kg heavier as a pair. A 45 cm post under an arm adds about 1 kg (2 lb).
 
 The base is the published one: two driven wheels in front (139 mm hub motors), two casters
 behind, a 3030 aluminium frame and a box for electronics. The computer and the battery or
@@ -97,10 +105,16 @@ could get it (blue) without touching anything, by driving straight in.
 
 The new arms bend up from a low shoulder, so they get onto the second shelf with a column 35 cm
 shorter. The stock arms stay level and can only work below the top of their lift. On a shelf
-both can reach, the depth is nearly the same. A post of 30 cm between each lift and its arm
-gets both robots onto the second shelf, but also raises the lowest the hands can go by 30 cm:
+both can reach, the depth is nearly the same. A 45 cm post between one lift and its arm
+gets both robots onto the second shelf:
 
-![The same, with each arm on a 30 cm post](docs/img/robot_deepest_posts.png)
+![The same, with one arm on a 45 cm post](docs/img/robot_deepest_posts.png)
+
+The arm on the post can't go as low any more, so the other arm stays without one, for the
+dishwasher. Here one hand is on the 1.83 m shelf and the other in a pulled-out lower rack
+(blue-grey: the open door and the rack):
+
+![One hand on the high shelf, the other in the dishwasher rack](docs/img/robot_both_hands.png)
 
 These are limits for an empty hand, tilted up to 30 degrees. With a dish in the hand it is
 less: see the dish trials in the next section.
@@ -120,9 +134,39 @@ The new arms are a concept, with estimated brackets.
 
 ## Candidate modifications and their parts (BOM)
 
-Nothing here is decided. Kitchen measurements (shelf and counter heights, widest bowl
-and plate) choose between stock AhaRobot, modification 1 and modification 2. Background
-and simulation results: [sim/design_study/README.md](sim/design_study/README.md).
+Nothing here is decided, and both modifications stay in development. The robot has to suit
+an unknown future kitchen, so the target is a range: a first shelf from 1.40 m (the usual US
+[54 in cabinet bottom](https://bobvila.com/articles/upper-cabinet-height)) to 1.55 m (6 in
+higher), and a second shelf up to 1.83 m. Details: [sim/design_study/README.md](sim/design_study/README.md).
+
+| Option | Parts | Landed in the US (est.) | Column height | Dishes onto shelves at 1.40 / 1.55 / 1.68 / 1.83 m | Into the dishwasher |
+| --- | --- | --- | --- | --- | --- |
+| Stock AhaRobot | $990 | $1.5k to $1.7k | 1.53 m | none at 1.40 m | 27 of 30 |
+| 1. Lift 35 cm taller | about $1.06k | $1.6k to $1.8k | 1.88 m | 5 / 2 / 0 / 0 of 5 | not rerun |
+| **1 + a 45 cm post under one arm** (`tall_onepost`) | **about $1.08k** | **$1.7k to $1.9k** | 1.88 m | **15 / 15 / 15 / 15 of 15** | **27 of 30** |
+| 2. New arms | $2.0k to $2.5k | $2.9k to $3.2k | 1.53 m | 5 / 4 / 3 / 0 of 5 | 19 of 30 |
+| 2 + a 45 cm post under one arm (`pitch_onepost`) | $2.0k to $2.5k | $2.9k to $3.2k | 1.53 m | 14 / 14 / 14 / 14 of 15 | 15 of 30 |
+
+All simulated: dinner plate, side plate, bowl, mug and glass, one at a time from the counter
+onto an empty shelf, and 10 item types in 3 layouts into the dishwasher. The dish positions
+come from the simulator, not a camera.
+
+- **The post** is a piece of aluminium profile between one lift carriage and its arm. That arm
+  works 45 cm higher and does the shelves. The other arm stays low for the dishwasher. With
+  posts on both arms, neither gets low enough, and dishwasher loading fell to 8 of 30 with the
+  stock arms. The shoulder has to sit 3 cm further out to pass the head's mount. That arm can't
+  reach the floor, and nobody has designed the bracket yet.
+- **Doors:** US interior doors are usually [80 in (2.03 m) high](https://www.bobvila.com/articles/standard-size-for-doors),
+  so a rigid column can grow only about 10 cm past 1.88 m. The same reach without a post needs
+  a 2.33 m column. With the lifts down, the post adds no height.
+- **A two-stage lift** would also fit through doors. A standing-desk frame with 65 cm of travel
+  is [$359](https://desktronic.com/products/homepro-standing-desk-frame), so it costs far more
+  than a post (about $20, est.) and adds weight.
+- **Tipping** (`sim/design_study/tip_over.py`): with 30 kg of battery and computer low in the
+  base, no option tips standing still with both arms stretched out, holding 1.5 kg each. With
+  the arms up like that, braking harder than about 2.3 m/s² would tip it, so it should drive
+  slowly or lower its arms first. Without that weight in the base, it's at the point of tipping.
+- **What the new arms do better:** they put cups 16 to 28 cm deep on a shelf, against 9 to 16 cm.
 
 Stock AhaRobot costs about $990 without the computer, by its own
 [parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) (7,132.57 RMB).
@@ -131,22 +175,7 @@ are converted at 7.2 RMB per USD, the rate that parts list uses. "Est." means I 
 not confirm a price for that exact part. No table includes shipping, sales tax or import
 duties, and the Taobao parts need a forwarding agent outside China.
 
-**Dishes onto a first wall shelf at 1.40 m, simulated** (`sim/design_study/first_shelf.py`;
-dinner plate, side plate, bowl, mug and glass, each from 4 start positions on the counter,
-one dish at a time onto an empty shelf):
-
-| Robot | On the shelf at 1.40 m | At 1.50 m (1 try per dish) | At 1.60 m (1 try per dish) |
-| --- | --- | --- | --- |
-| Stock AhaRobot | 0 of 5 (1 try per dish) | | |
-| Lift 35 cm taller, stock arms, **stock gripper** | 20 of 20 | 4 of 5, not the bowl | plates only |
-| New arms (modification 2) | 20 of 20 | 3 of 5, not the bowl or glass | 3 of 5, not the bowl or mug |
-| New arms without the shoulder yaw motors | 0 of 5 (1 try per dish) | | |
-
-So the taller lift alone does this job, and the wider fingers aren't needed for it. It puts
-cups about 9 to 16 cm behind the shelf's front edge; the new arms reach further back.
-
-**Rough landed cost in the US, without a computer or sales tax** (est.): about $1.6k to $1.9k
-with only the taller lift, and $2.9k to $3.2k with the new arms. This assumes 40% duty on
+**The landed costs above** leave out a computer and sales tax. They assume 40% duty on
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
 the exact rate depends on each part's customs code), $200 to $400 of freight (a guess), and
 reusing an ODrive 3.6 already owned (saves $38). Reusing the 6374 motor saves almost nothing,
@@ -167,7 +196,8 @@ because each lift already comes with a stepper.
 Keeps the stock arms. The gripper reaches the front of a shelf at 1.40 m instead of
 none, and about 1.50 m pointing down (est.) instead of 1.15 m. The fingers are optional:
 the stock gripper did every shelf test above, and a wider one has not yet picked up a bowl
-in simulation. With the lift alone the change is about +$65.
+in simulation. With the lift alone the change is about +$65, and the one-arm post adds about
+$20 (est.: 45 cm of 4040 profile and brackets).
 
 | Part | Qty | Unit | Subtotal | Price status |
 | --- | --- | --- | --- | --- |
@@ -226,3 +256,33 @@ In simulation it reaches 10 of 12 cupboard spots (stock: 0) and holds 1 kg at fu
 - The shoulder yaw motors ($250) can't simply be dropped: without them no dish got onto the
   shelf in simulation. Still open: whether both arms should share one lift. The wider fingers from modification 1 can be added
   to this one for about $30.
+
+### Optional, for either robot: bigger casters and a pivoting rear axle (about +$60 to +$120)
+
+Not in the totals above. The two can be bought separately. In simulation **neither helps it over taller
+thresholds**, because the driven front wheels are the limit and the published casters are already 5 in.
+The pivoting axle does keep more grip on uneven floor. Details: [sim/base_rolling](sim/base_rolling/README.md).
+
+| Part | Qty | Unit | Subtotal | Casters only | Axle only | Both | Price status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [6 in swivel caster, rubber, plate mount, 260 lb](https://www.zoro.com/zoro-select-swivel-plate-caster-tpr-6-in-260-lb-p14s-rp060k-12/i/G1647651/) | 2 | $25.49 | $51 | yes | | yes | Listed |
+| Rear beam: [3030 profile, 500 mm](https://www.jlcfa.com/serial/1874267829433.html) | 1 | $3.14 | $3 | yes | yes | yes | List, 22.6 RMB |
+| Brackets holding the beam behind the frame, screws | 1 set | $10 | $10 | yes | yes | yes | Est.; not designed yet |
+| [KP002 pillow block bearings, 15 mm, pair](https://www.walmart.com/ip/2pcs-KP002-15mm-Bore-Zinc-Alloy-Inner-Ball-Mounted-Pillow-Block-Insert-Bearing/443359383) | 1 | $12.89 | $13 | | yes | yes | Listed |
+| [15 mm steel shaft, 200 mm](https://www.zoro.com/usa-industrials-linear-shaft-15-mm-d-carbon-steel-zshaft-367/i/G602689242/) | 1 | $32.69 | $33 | | yes | yes | Listed; probably cheaper elsewhere |
+| Shaft clamps (SHF15), pair, and two rubber stops | 1 set | $14 | $14 | | yes | yes | Est. |
+| **Added** | | | | **$64** | **$73** | **$124** | |
+
+| Stock part | What happens to it | Casters only | Axle only | Both |
+| --- | --- | --- | --- | --- |
+| [5 in (125 mm) swivel casters](https://detail.tmall.com/item.htm?id=770033791115), 2 used, sold as 4 for 45.9 RMB | Replaced by the 6 in ones, or moved onto the beam | -$6 | kept | -$6 |
+| Casters' mounting straight to the frame | Replaced by the beam, 7 cm further back | | | |
+| Box for electronics at the back of the frame | Kept, but has to move forward or up to clear the pivot | | | |
+
+**Net: about +$60 (casters), +$75 (axle) or +$120 (both).** The robot's tail gets 5 to 7 cm longer, and it
+needs about 1.4 m to turn on the spot instead of 1.23 m.
+
+Cheaper or more useful for tall thresholds: a [3/4 in rubber ramp](https://www.walmart.com/ip/3-4-Rubber-Solid-Threshold-Ramp/17460758650)
+($41.49 per side), or 6.5 in (170 mm) hub motors in front, which climbed 27 mm square edges in simulation
+instead of 17 to 20 mm at 0.3 m/s. Those motors aren't priced here.
+
