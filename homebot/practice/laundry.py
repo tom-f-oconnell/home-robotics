@@ -40,7 +40,7 @@ class Laundry:
     name = "laundry"
     drives = False  # both places are in reach from one parked spot, so wheel slip adds no error
     max_reach_checks = 24
-    max_reach_s = 40.0
+    max_reach_s = 600.0  # a last resort: a slow computer should choose the same grasp
     seconds = dict(reach=1.5, down=1.2, lift=2.0, carry=1.8)
     short_ok = 0.015
     slip_mm = 1.5

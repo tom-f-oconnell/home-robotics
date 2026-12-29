@@ -1,0 +1,4 @@
+runs on CUDAExecutionProvider
+find boxes in one tile: 0.225 s
+outline 10 boxes: 0.257 s
+GPU memory: ['2996696, 4348 MiB']

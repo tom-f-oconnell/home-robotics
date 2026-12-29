@@ -14,7 +14,6 @@ laundry work.
 from __future__ import annotations
 
 import os
-import time
 import warnings
 
 import numpy as np
@@ -96,7 +95,9 @@ def _between(a, b):
 
 
 class StandIn(PracticeRobot):
-    search_s = 6.0  # longest search for a place to stand, for one end of one grasp
+    # Places to stand tried for one end of one grasp. Counted, not timed, so that a slow computer finds
+    # the same ones: of 1674 found for the stock arms' mug grasps, none needed more than 22.
+    search_spots = 24
     effort_stop = (0.98, 2.0)  # stop when a motor is at this share of its limit for this long (s)
 
     def __init__(self, scene, robot="tall_stock_gripper", base=(0, 0, 0), seed=0, prepare=None, perfect_camera=False,
@@ -236,14 +237,20 @@ class StandIn(PracticeRobot):
             if not out(*b) and self.reachable(hand, poses, b):
                 return b
         pl = self._sync(hand)
-        until = time.thread_time() + self.search_s
-        # past the time limit every further spot is refused: another grasp is a better bet
-        search = dict(near=near, keep_out=lambda *b: time.thread_time() > until or out(*b))
+        left = [self.search_spots]
+
+        def refuse(*b):  # with none left every further spot is refused: another grasp is a better bet
+            if left[0] <= 0 or out(*b):
+                return True
+            left[0] -= 1
+            return False
+
+        search = dict(near=near, keep_out=refuse)
         level = abs(poses[-1][1][2, 2]) < 0.9
         plan = None
-        if pl.ctrl.pitch_arm and level:  # it reaches level poses best in the plane of its arm: few places, quickly tried
+        if pl.ctrl.pitch_arm and level:  # it reaches level poses only in the plane of its arm, but for luck
             plan = g.plan_base(pl.m, pl.d, hr.SIDE[hand], poses, radii=(), **search)
-        if plan is None:
+        else:
             plan = g.plan_base(pl.m, pl.d, hr.SIDE[hand], poses, **search)
         if plan is None:
             return None
@@ -251,13 +258,24 @@ class StandIn(PracticeRobot):
         self._stood[hand].append(_between(at, base))
         return base if self.reachable(hand, poses, base) else None  # the lines between the poses, too
 
-    def route(self, start, goal, hand=None, pose=None):
+    def route(self, start, goal, hand=None, poses=None):
         if np.hypot(goal[0] - start[0], goal[1] - start[1]) < 0.01 and abs(hr._wrap(goal[2] - start[2])) < 0.02:
             return True
         pl = self._sync(hand)
         g._set_base(pl.m, pl.d, *start)
         if hand:
-            pl.d.qpos[pl.ctrl.qadr[hr.SIDE[hand]]] = pl.ctrl.ik_pose(hr.SIDE[hand], *pose, iters=150)[0]
+            # through the same poses as the hand will go: the arm can end up bent another way
+            d2 = mujoco.MjData(pl.m)
+            d2.qpos[:] = pl.d.qpos
+            q = pl.ctrl.ik_pose(hr.SIDE[hand], *poses[0], iters=150)[0]
+            for a, b in zip([None, *poses], poses):
+                if a is not None:
+                    line = self._follow(d2, hand, b, a)
+                    if line is None:
+                        return False
+                    q = line[-1]
+                d2.qpos[pl.ctrl.qadr[hr.SIDE[hand]]] = q
+            pl.d.qpos[pl.ctrl.qadr[hr.SIDE[hand]]] = q
         mujoco.mj_forward(pl.m, pl.d)
         return pl.path_to(*goal) is not None
 
@@ -422,7 +440,16 @@ class LaundryReferee:
 
     def __init__(self, robot: StandIn, home):
         self.r, self.st = robot, home.stations
-        self.was = self.where()
+        self.was, self.low, self.lifted = self.where(), self.height(), set()
+        robot.every(5, self.watch)
+
+    def height(self):
+        m, z = self.r.m, self.r.d.flexvert_xpos[:, 2]
+        return {mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_FLEX, f): float(z[m.flex_vertadr[f]:][: m.flex_vertnum[f]].mean()) for f in range(m.nflex)}
+
+    def watch(self):
+        """Which pieces really hung from a hand: one can also slide across by itself, or be pushed."""
+        self.lifted |= {n for n, z in self.height().items() if z > self.low[n] + 0.08}
 
     def where(self):
         m, d = self.r.m, self.r.d
@@ -441,9 +468,10 @@ class LaundryReferee:
         dst = attempt["move"]["dst"]
         # a piece that hung over the edge and now lies further in counts too
         came = [n for n in now if now[n][2][dst] - self.was[n][2][dst] > 0.15]
-        ok = bool(came) if attempt["move"]["src"] != dst else bool(shifted)
-        self.was = now
-        return dict(worked=ok, moved=moved, shifted=shifted, where={n: v[0] for n, v in now.items()})
+        ok = bool(self.lifted & set(came if attempt["move"]["src"] != dst else shifted))
+        lifted = sorted(self.lifted)
+        self.was, self.low, self.lifted = now, self.height(), set()
+        return dict(worked=ok, lifted=lifted, moved=moved, shifted=shifted, where={n: v[0] for n, v in now.items()})
 
 
 def dish_stand_in(home, item, robot, seed=0, start=None):

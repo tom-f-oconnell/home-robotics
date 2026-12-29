@@ -112,7 +112,7 @@ class Dishes:
     drives = True
     carry_heights = (1.15, 1.05, 1.25, 1.35)  # m, of the hand while driving; the first that the arm can do
     clear_height = 0.25  # above the counter, for swinging an arm out over the dish
-    max_reach_checks, max_reach_s = 40, 75.0  # then give up on this move
+    max_reach_checks, max_reach_s = 48, 600.0  # then give up on this move; the time is only a last resort
     seconds = dict(reach=1.8, down=1.4, lift=1.5, carry=1.8)
     short_ok = 0.012
     slip_mm = 2.0

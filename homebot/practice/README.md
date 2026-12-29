@@ -128,7 +128,7 @@ Known limits, from sessions on `tall_stock_gripper` and `pitch` (2026-12-29):
 - Cutlery is moved around the counter, but neither robot found a clear way to hold it upright over
   the basket, so moves into the rack are skipped as `out_of_reach`.
 - Plates must stick out about 8 cm over the counter's front edge, or no finger gets under them.
-  Few positions work for the pitch arms, and finding one can take over a minute.
+  Few positions work for the pitch arms, so many grasps are passed over before one fits.
 - Plates roll along their slot in the rack; the robot looks for them there.
 - Pieces in the stand-in often come up as one bundle. Don't read anything into that.
 
