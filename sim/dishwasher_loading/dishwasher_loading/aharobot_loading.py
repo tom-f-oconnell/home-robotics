@@ -50,11 +50,21 @@ REGRASP_TYPES = ("mug", "glass")  # pushed over onto their side, then re-picked
 WIRE_RACK = False  # True: open wire rack bases and bowl tines (scene.WIRE_RACKS)
 SINK = False  # True: a sink with a drain left of the counter (scene.SINK)
 BOWL_JITTER = 0.0  # >0: move the bowl's start by up to this much in x and y (per-seed)
+BOWL_AT = None  # (x, y, z): start the bowl here instead, for example on the sink floor
 PLATE_OVERHANG = 0.08  # how far plates are staged over the counter's front edge
 
 # chassis footprint in the base frame (x forward), from aharobot.xml base_chassis
 CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))
 DOOR = ((scene.DW_X[0] - 0.03, scene.DW_X[1] + 0.03), (-0.64, 0.0))
+
+
+def set_sink_depth(depth: float):
+    """Depth of the optional sink (scene works out its floor and drain heights at import,
+    so all three are set here)."""
+    scene.SINK_DEPTH = depth
+    scene.SINK_FLOOR_Z = scene.COUNTER_Z - depth
+    scene.DRAIN_C = np.array([(scene.SINK_X[0] + scene.SINK_X[1]) / 2,
+                              (scene.SINK_Y[0] + scene.SINK_Y[1]) / 2, scene.SINK_FLOOR_Z])
 
 
 def chassis_blocked(x, y, yaw) -> bool:
@@ -237,15 +247,23 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
         d.qpos[a + 1] = np.clip(d.qpos[a + 1] + rng.uniform(-BOWL_JITTER, BOWL_JITTER), 0.12, 0.45)
         mujoco.mj_forward(m, d)
         tr.notes.append(f"bowl starts at x {d.qpos[a]:.2f}, y {d.qpos[a + 1]:.2f}")
+    if item_type == "bowl" and BOWL_AT is not None:
+        a = m.jnt_qposadr[m.body(it.name).jntadr[0]]
+        d.qpos[a:a + 3] = BOWL_AT
+        mujoco.mj_forward(m, d)
+        tr.notes.append(f"bowl starts at x {BOWL_AT[0]:.2f}, y {BOWL_AT[1]:.2f}, "
+                        f"{(BOWL_AT[2] - scene.COUNTER_Z) * 100:+.1f} cm from the counter top")
     ctrl.run(1.0)  # let the item settle on the counter
     # bowls: regrasp=True turns it over in the air (flop_bowl, the bowl stays hooked on the
     # inner finger); regrasp="edge" turns it over at the counter edge (flop_bowl_edge)
-    flop = item_type == "bowl" and regrasp in (True, "edge", "rack_edge", "wire", "under_rim", "two_hands")
+    flop = item_type == "bowl" and regrasp in (True, "edge", "rack_edge", "wire", "under_rim", "two_hands",
+                                               "held_flip", "held_two_hands")
     edge = regrasp == "edge"
     rack_edge = regrasp == "rack_edge"
     wire = regrasp == "wire"
     under_rim = regrasp == "under_rim"
     two_hands = regrasp == "two_hands"
+    regrasp_mode = regrasp
     if item_type == "bowl" and regrasp == "sink":
         # upside-down bowl in the sink beside the drain: slide it until its rim hangs over
         # the drain opening, then pick it with the lower finger in the drain under the rim
@@ -308,8 +326,11 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
     tr.stage = "grasp"
     g.move_tcp_pose(ctrl, SIDE, *grasp, seconds=1.2)
     g.close_gripper(ctrl, SIDE)
-    up = (grasp[0] + 0.15 * Z, grasp[1])
-    g.move_tcp_pose(ctrl, SIDE, *up, seconds=1.2)
+    # lift 15 cm, or for an item picked from a sink floor, until the hand is 15 cm above
+    # the counter top (never less than 15 cm, so picks from the counter are as before)
+    rise = max(0.15, scene.COUNTER_Z + 0.15 - float(grasp[0][2]))
+    up = (grasp[0] + rise * Z, grasp[1])
+    g.move_tcp_pose(ctrl, SIDE, *up, seconds=1.2 * rise / 0.15)
     ctrl.run(0.3)
     tr.grasped = g.holding(m, d, SIDE, it.name) and d.xpos[m.body(it.name).id][2] > scene.COUNTER_Z + 0.05
     if not tr.grasped:
@@ -325,6 +346,15 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
             return bowl_into_wire_rack(ctrl, env, it, rel, tr)
         if two_hands:
             if not flop_bowl_edge(ctrl, env, it.name, rel, tr):
+                return tr
+            return bowl_two_hands(ctrl, env, it, tr)
+        if regrasp_mode in ("held_flip", "held_two_hands"):
+            # turn it over at the counter edge with the left hand holding its foot while
+            # the right hand lets go; "held_flip" stops there (did it stay on the counter?)
+            ok = flop_bowl_edge_held(ctrl, env, it.name, rel, tr)
+            if regrasp_mode == "held_flip" or not ok:
+                tr.success = ok and regrasp_mode == "held_flip"
+                tr.stage = "done" if ok else tr.stage
                 return tr
             return bowl_two_hands(ctrl, env, it, tr)
         if under_rim:
@@ -1304,6 +1334,286 @@ def two_hand_place(ctrl, env, it, tr, rel) -> Trial:
     if not res.success:
         tr.notes.append(f"check failed: in_rack={res.correct_zone} settled={res.settled} oriented={res.oriented}")
     return tr
+
+
+FLIP_TURNS = np.radians([180, 165, 150])  # how far the bowl is turned over at the edge
+# where along the counter edge: "bowl" = where it was picked (STAGE if that is in front of
+# the sink), anything else = always STAGE
+HELD_FLIP_X = "bowl"
+# How far the right hand drops before backing away. The bowl settles flat once it is let
+# go, so the inside fingertip has to end well below the counter top to pass under the rim.
+HELD_FLIP_DROP = 0.10
+HELD_FLIP_CLAMP = True  # False: the same flip without the left hand (to see what it adds)
+HELD_FLIP_LAY_FLAT = True  # False: let go of the bowl as it hangs (to see what laying flat adds)
+# How far down the foot the left hand holds during the turn-over. It only has to keep the
+# bowl down while the right hand's fingers leave, and it must be able to let go again:
+# FOOT_GRIP_DEPTH (3 cm, used for carrying) puts the fingertips 4.5 cm down, where a bowl
+# lying flat is 12.5 cm wide, so the fully open 12 cm hand sits wedged on the cone and
+# takes the bowl along when it lifts. At 1.8 cm the open fingers clear it by 4 mm a side.
+HELD_FLIP_GRIP_DEPTH = 0.018
+LAY_FLAT_ENOUGH = 10.0  # degrees off level at which the bowl counts as lying flat
+LAY_FLAT_OK = 15.0  # degrees: flatter than this, the bowl is slid to its place while still held
+FINGERTIP_PAST_TCP = 0.015  # m the fingertips reach beyond the TCP
+
+
+def _flip_candidates(rel, R_now, x, edge_y, top_z, overhang):
+    """Set-down poses for turning a rim-pinched bowl over at an edge: (bowl position, bowl
+    rotation, right-hand TCP poses [above and behind, just above, down])."""
+    rb, rt, h, w = ITEM_TYPES["bowl"].dims
+    ang = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+    rim = np.c_[rt * np.cos(ang), rt * np.sin(ang), np.full_like(ang, h)]
+    up_R = g.rot_about(np.cross(R_now[:, 2], Z), np.arccos(np.clip(R_now[2, 2], -1, 1))) @ R_now  # level
+    out = []
+    for th in FLIP_TURNS:
+        for k in ([0, 1.0, 0], [0, -1.0, 0]):  # about y: the robot-side pinch stays on the robot side
+            Rn = g.rot_about(k, th) @ up_R
+            low = (rim @ Rn.T)[:, 2].min()
+            tp0, tR = g.tcp_for_item(rel, np.zeros(3), Rn)
+            pos = np.array([x, edge_y - overhang - tp0[1], top_z + 0.006 - low])
+            if pos[1] < edge_y + 0.01:  # the pinch must be on the robot's side of the bowl
+                continue
+            tp, tR = g.tcp_for_item(rel, pos, Rn)
+            out.append((pos, Rn, [(tp + 0.10 * Z - 0.06 * Y, tR), (tp + 0.03 * Z, tR), (tp, tR)]))
+    return out
+
+
+def _foot_clamp(pos, phi, depth=None):
+    """Left-hand poses (above, on) for clamping the foot of a bowl lying opening-down with
+    its foot centre at `pos`: straight down, fingers closing front to back (turned phi
+    about the vertical), `depth` down the foot. The bowl may be up to 30 degrees
+    short of fully turned over: it is turned about the front-to-back axis, which leaves
+    the foot's front and back faces where the fingers expect them. (Lining the hand up
+    with a tilted bowl's own axis is outside the left wrist's range.)"""
+    R = g.tcp_frame(-Z, g.rot_about(Z, phi) @ Y)
+    on = pos - (HELD_FLIP_GRIP_DEPTH if depth is None else depth) * Z
+    return (on + 0.10 * Z, R), (on, R)
+
+
+def _plan_flip_held(m, d, name, cands, stats):
+    """Base pose and joint targets for turning the bowl over at the edge with the right
+    hand while the left can reach its foot: (candidate index, base, right [3], left [2])."""
+    d2 = mujoco.MjData(m)
+    c2 = Controller(m, d2)
+    touch = g.FINGERS["r"] + g.FINGERS["l"]
+    for i, (pos, Rn, r_poses) in enumerate(cands):
+        for bx, by, yaw in base_candidates(pos):
+            d2.qpos[:] = d.qpos
+            g._set_base(m, d2, bx, by, yaw)
+            mujoco.mj_forward(m, d2)
+            if g.robot_collisions(m, d2, [name]):
+                _bump(stats, "base collides")
+                continue
+            q0, err = c2.ik_pose("r", *r_poses[0], iters=150)
+            if err > PATH_TOL:
+                _bump(stats, "right can't reach above the edge")
+                continue
+            d2.qpos[c2.qadr["r"]] = q0
+            qs_r, worst = ik_chain(c2, d2, "r", r_poses[1:], iters=100, stop=PATH_TOL)
+            if worst > PATH_TOL:
+                _bump(stats, "right can't reach the set-down")
+                continue
+            qs_r = [q0] + qs_r
+            clash = False
+            for q in qs_r:
+                d2.qpos[c2.qadr["r"]] = q
+                mujoco.mj_forward(m, d2)
+                if g.robot_collisions(m, d2, [name], touch_ok=touch, self_collide=True):
+                    clash = True
+                    break
+            if clash:
+                _bump(stats, "right arm collides with itself or the counter")
+                continue
+            ok = False
+            for phi in L_OPEN_YAWS:
+                l_pre, l_on = _foot_clamp(pos, phi)
+                d2.qpos[c2.qadr["l"]] = d.qpos[c2.qadr["l"]]
+                q_l, err = c2.ik_pose("l", *l_on, iters=200)
+                if err > PATH_TOL:
+                    _bump(stats, "left can't reach the foot")
+                    continue
+                d2.qpos[c2.qadr["l"]] = q_l
+                q_lp, err = c2._ik_once("l", *l_pre[:1], False, 100, None, l_pre[1])
+                if err > PATH_TOL:
+                    _bump(stats, "left can't reach above the foot")
+                    continue
+                clash = False
+                for q in (q_lp, q_l):
+                    d2.qpos[c2.qadr["l"]] = q
+                    mujoco.mj_forward(m, d2)
+                    if g.robot_collisions(m, d2, [name], touch_ok=touch, self_collide=True):
+                        clash = True
+                        break
+                if clash:
+                    _bump(stats, "arms collide")
+                    continue
+                ok = True
+                break
+            if ok:
+                return i, (bx, by, yaw), qs_r, [q_lp, q_l], phi
+    return None
+
+
+def _lay_flat(ctrl, env, b, top_z) -> tuple:
+    """Lay a bowl flat that hangs tilted in the right hand's rim pinch with its lowest rim
+    point just above the counter. The hand keeps its orientation and moves along the arc
+    about that lowest point, so the bowl turns in the pinch without being pressed into the
+    counter or slid along it. Measured and repeated up to 3 times, since the bowl doesn't
+    follow the arc exactly. Returns the tilt in degrees (before, after) and a note.
+
+    Why: set down tilted, the pinched side of the rim stays up to 5 cm above the counter.
+    When the hand then opens and drops, the bowl falls after it, the inside fingertip
+    doesn't clear the rim, and backing away drags the bowl off the edge even with the left
+    hand on its foot (1 of 32 varied starts; the bowl had hung 40 degrees)."""
+    m, d = env.model, env.data
+    rb, rt, h, w = ITEM_TYPES["bowl"].dims
+
+    def tilt_now():
+        return float(np.arccos(np.clip(-d.xmat[b][8], -1, 1)))
+
+    t0 = tilt_now()
+    ang = np.linspace(0, 2 * np.pi, 64, endpoint=False)
+    passes, why = 0, ""
+    while tilt_now() > np.radians(LAY_FLAT_ENOUGH) and passes < 3:
+        passes += 1
+        t = tilt_now()
+        Rb = d.xmat[b].reshape(3, 3).copy()
+        k = np.cross(Rb[:, 2], -Z)  # turning about k by the tilt brings the bowl's opening straight down
+        k /= np.linalg.norm(k)
+        rim = d.xpos[b] + np.c_[rt * np.cos(ang), rt * np.sin(ang), np.full_like(ang, h)] @ Rb.T
+        pivot = rim[rim[:, 2].argmin()].copy()
+        rest = np.array([pivot[0], pivot[1], top_z + 0.002])
+        tp, tR = g.tcp_pose(m, d, SIDE)
+        v = tp - pivot
+        for s_ in np.linspace(0, 1, max(2, int(np.ceil(np.degrees(t) / 10))) + 1)[1:]:
+            q, err = ctrl.ik_pose(SIDE, rest + g.rot_about(k, s_ * t) @ v, tR)
+            if err >= 0.005:
+                why = f"; out of reach {s_:.0%} of the way through pass {passes} ({err * 1000:.0f} mm)"
+                break
+            ctrl.move_joints(SIDE, q, 0.5)
+        ctrl.run(0.3)
+        if why:
+            break
+    return np.degrees(t0), np.degrees(tilt_now()), f"{passes} pass{'es' if passes != 1 else ''}{why}"
+
+
+def flop_bowl_edge_held(ctrl, env, item, rel, tr, overhang=OVERHANG, edge_y=0.0, top_z=None) -> bool:
+    """Turn a rim-pinched bowl upside down at the counter's front edge, like flop_bowl_edge,
+    but with the left hand clamping the bowl's foot before the right hand lets go. On its
+    own, the right hand's inside finger drags the bowl off the counter as it leaves
+    whenever the set-down is a little off (13 of 16 varied starts). The base pose is
+    chosen so that both hands reach.
+
+    Steps: turn the hand over above the edge; measure how the bowl now hangs in the pinch
+    (15 to 45 degrees off) and bring its lowest rim point down to the counter; lay it flat
+    (_lay_flat) and slide it to its place; left hand onto the foot; right hand opens, drops
+    and backs away; left hand opens, nudges the bowl in if needed, and lifts away."""
+    m, d = env.model, env.data
+    tr.stage = "flop at counter edge, left hand holding"
+    b = m.body(item).id
+    top_z = scene.COUNTER_Z if top_z is None else top_z
+    rb, rt, h, w = ITEM_TYPES["bowl"].dims
+    x = float(d.xpos[b][0])
+    if HELD_FLIP_X != "bowl" or (SINK and scene.SINK_X[0] - rt < x < scene.SINK_X[1] + rt):
+        x = STAGE[0]  # in front of the sink the counter is only a 10 cm strip
+    cands = _flip_candidates(rel, d.xmat[b].reshape(3, 3).copy(), x, edge_y, top_z, overhang)
+    stats: dict = {}
+    plan = _plan_flip_held(m, d, item, cands[:4], stats) if cands else None
+    if plan is None:
+        tr.notes.append(f"no base pose lets the right hand turn the bowl over at the edge with the left on its foot ({_why(stats)})")
+        return False
+    i, base, qs_r, qs_l, phi = plan
+    tr.notes.append(f"flip candidate {i} of {len(cands)} ({np.degrees(FLIP_TURNS[i // 2]):.0f} deg)")
+    g.drive_base(ctrl, *base, clear_y=-1.0, keep_out=chassis_blocked)
+    ctrl.move_joints(SIDE, qs_r[0], 2.0)
+    ctrl.run(0.4)
+    # The bowl turns in the rim pinch while the hand turns over (15 to 45 degrees in
+    # tests), so it now hangs lower and further out than the plan assumed, and the planned
+    # set-down would press it into the counter and push the arm off its path. Finish from
+    # where the bowl actually is: keep the hand's orientation, bring the bowl's centre to
+    # its place behind the edge and its lowest rim point to just above the counter.
+    Rb = d.xmat[b].reshape(3, 3)
+    ang = np.linspace(0, 2 * np.pi, 32, endpoint=False)
+    low = float((d.xpos[b] + np.c_[rt * np.cos(ang), rt * np.sin(ang), np.full_like(ang, h)] @ Rb.T)[:, 2].min())
+    tilt = float(np.degrees(np.arccos(np.clip(-Rb[2, 2], -1, 1))))
+    shift = np.array([0.0, edge_y + rt - SLIDE_OVERHANG - d.xpos[b][1], top_z + 0.006 - low])
+    tp, tR = g.tcp_pose(m, d, SIDE)
+    done = False
+    q1, e1 = ctrl.ik_pose(SIDE, tp + shift + 0.03 * Z, tR)
+    if e1 < 0.005:
+        ctrl.move_joints(SIDE, q1, 1.0)
+        q2, e2 = ctrl.ik_pose(SIDE, tp + shift, tR)
+        if e2 < 0.005:
+            ctrl.move_joints(SIDE, q2, 1.0)
+            done = True
+    if not done:  # out of reach from here: fall back on the planned set-down
+        ctrl.move_joints(SIDE, qs_r[1], 1.0)
+        ctrl.move_joints(SIDE, qs_r[2], 1.0)
+    ctrl.run(0.3)
+    tr.notes.append(f"bowl hung {tilt:.0f} deg off upside down above the edge; set-down "
+                    f"{'corrected by ' + str(np.round(shift * 100, 1)) + ' cm' if done else 'as planned (correction out of reach)'}")
+    if HELD_FLIP_LAY_FLAT:
+        was, now, how = _lay_flat(ctrl, env, b, top_z)
+        # Laying it flat moves the bowl's centre (it turns about its lowest rim point), so
+        # put it in its place now, while the right hand still has it: slide it along the
+        # counter until the rim is SLIDE_OVERHANG past the edge.
+        dy = edge_y + rt - SLIDE_OVERHANG - float(d.xpos[b][1])
+        slid = 0.0
+        if abs(dy) > 0.004 and now < LAY_FLAT_OK:
+            tp, tR = g.tcp_pose(m, d, SIDE)
+            q, err = ctrl.ik_pose(SIDE, tp + dy * Y, tR)
+            if err < 0.005:
+                y0 = float(d.xpos[b][1])
+                ctrl.move_joints(SIDE, q, 0.8)
+                ctrl.run(0.2)
+                slid = float(d.xpos[b][1]) - y0
+        tr.notes.append(f"laid flat with the right hand still holding: {was:.0f} deg off before, {now:.0f} after ({how}); "
+                        f"then slid {slid * 100:.1f} cm of the {dy * 100:.1f} cm to its place")
+    off = d.xpos[b] - np.array([cands[i][0][0], edge_y + rt - SLIDE_OVERHANG, top_z + h])
+    held = None
+    if HELD_FLIP_CLAMP:
+        # Left hand onto the foot, where the foot actually is.
+        g.set_gripper(ctrl, "l", L_RELEASE_OPEN)
+        ctrl.move_joints("l", qs_l[0], 2.0)
+        l_pre, l_on = _foot_clamp(d.xpos[b].copy(), phi)
+        q_on, err = ctrl.ik_pose("l", *l_on)
+        if err >= 0.005:
+            tr.notes.append(f"left hand can't reach the foot where it is ({err * 1000:.0f} mm off): using the planned spot")
+        ctrl.move_joints("l", q_on if err < 0.005 else qs_l[1], 1.2)
+        g.close_gripper(ctrl, "l")
+        held = g.finger_contacts(m, d, "l", item)
+    # Right hand lets go and leaves downward, past the counter's edge, then back. The
+    # left hand's squeeze on the cone-shaped bowl presses it onto the counter meanwhile.
+    g.set_gripper(ctrl, SIDE, 0.035, seconds=0.5)
+    back = g.tcp_pose(m, d, SIDE)
+    p1 = back[0] - HELD_FLIP_DROP * Z
+    g.move_tcp_pose(ctrl, SIDE, p1, back[1], seconds=1.0)
+    g.move_tcp_pose(ctrl, SIDE, p1 - 0.08 * Y, back[1], seconds=1.0)
+    ctrl.run(0.3)
+    y_left = float(d.xpos[b][1])
+    y_slid = y_left
+    if HELD_FLIP_CLAMP:
+        # Now move the bowl to where the two-hand pick wants it: rim SLIDE_OVERHANG past
+        # the edge, centre well on the counter. Squeezed, the bowl is pressed down too hard
+        # to slide, so open the hand first: its fingers stay either side of the foot, which
+        # keeps the bowl from tipping off the edge, and the finger on the robot's side
+        # pushes it in.
+        g.set_gripper(ctrl, "l", L_RELEASE_OPEN)
+        dy = edge_y + rt - SLIDE_OVERHANG - float(d.xpos[b][1])
+        if dy > 0.004:
+            tp, tR = g.tcp_pose(m, d, "l")
+            width = 2 * (rb + (rt - rb) * (HELD_FLIP_GRIP_DEPTH + FINGERTIP_PAST_TCP) / h)  # the bowl at the fingertips
+            play = max(0.0, L_RELEASE_OPEN - width / 2)
+            g.move_tcp_pose(ctrl, "l", tp + (dy + play) * Y, tR, seconds=1.0)
+            ctrl.run(0.2)
+        y_slid = float(d.xpos[b][1])
+        tp, tR = g.tcp_pose(m, d, "l")
+        g.move_tcp_pose(ctrl, "l", tp + 0.10 * Z, tR, seconds=1.2)
+    ctrl.run(1.0)
+    axis_z = d.xmat[b][8]
+    tr.notes.append(f"set-down ended {np.round(off * 100, 1)} cm from its target; left fingers on the foot (front, back): {held}; "
+                    f"centre y {y_left:.3f} after the right hand left, {y_slid:.3f} after the left pushed it in; "
+                    f"after the flip: axis z {axis_z:.2f}, centre y {d.xpos[b][1]:.3f}")
+    return axis_z < -0.8 and d.xpos[b][1] > edge_y
 
 
 def regrasp_foot(ctrl, env, item, tr) -> bool:

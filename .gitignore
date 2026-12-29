@@ -8,3 +8,4 @@ Datasets/
 *.mp4
 *.egg-info/
 check_*.png
+MUJOCO_LOG.TXT

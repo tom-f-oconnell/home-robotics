@@ -106,8 +106,8 @@ the rim, and both hands for the carry:
    far side just above the rim and pulls it toward the edge in 3 cm steps, measuring and
    pushing again, until 5.5 cm of rim overhangs. For a bowl further back than about 23 cm
    the hand leans 30 to 50 degrees over the bowl to reach its far side. An upright bowl is
-   pinched by the rim, turned over in the hand and set down at the edge (`flop_bowl_edge`);
-   that step is not reliable yet (below).
+   pinched by the rim, turned over in the hand and set down at the edge, where the left
+   hand holds its foot while the right hand lets go (`flop_bowl_edge_held`, below).
 2. **Two-hand pick** (`two_hand_pick`). The right hand comes in level from the robot's side
    with its lower finger under the overhanging rim. The left hand clamps the foot from
    above, 3 cm below its top, fingers closing about front to back, so the bowl can't swing
@@ -126,12 +126,18 @@ with no finger touching it.
 | Upside down, flat on the counter, start moved by up to 12 cm in x and y (`slide_two_hands`) | wire | **32 of 32** |
 | same | solid | **16 of 16** |
 | same, start moved by up to 25 cm | wire | 15 of 16; the miss is a bowl 42 cm back, out of reach for the slide |
-| Upright, fixed start spot, turned over at the edge with one hand first (`two_hands`) | wire, solid | 4 of 4, 4 of 4 |
-| Upright, start moved by up to 12 cm | wire | 2 of 8; the other 6 go wrong at the one-handed turn-over |
+| Upright, start moved by up to 12 cm, turned over at the edge with the left hand holding the foot (`held_two_hands`) | wire | **32 of 32** |
+| same | solid | **16 of 16** |
+| same, start moved by up to 25 cm | wire | **16 of 16** |
+| same, fixed start spot | wire | 4 of 4 |
+| Upright, fixed start spot, turned over at the edge with one hand (`two_hands`) | wire, solid | 4 of 4, 4 of 4 |
+| Upright, start moved by up to 12 cm, one-handed turn-over | wire | 2 of 8; the other 6 go wrong at the turn-over |
 
 ```
 MUJOCO_GL=egl python sim/dishwasher_loading/scripts/aharobot_trials.py --types bowl \
     --bowl-mode slide_two_hands --bowl-jitter 0.12 --seeds 0 1 2 3 4 5 6 7 [--wire-rack]
+MUJOCO_GL=egl python sim/dishwasher_loading/scripts/aharobot_trials.py --types bowl \
+    --bowl-mode held_two_hands --bowl-jitter 0.12 --seeds 0 1 2 3 4 5 6 7 [--wire-rack]
 ```
 
 The solid rack works as well as the wire one: at a 25 degree tilt the finger under the rim is
@@ -164,16 +170,52 @@ upward: it needs a finger friction coefficient above about 0.6, and the simulati
 1.5, so a wet bowl may slip where this one doesn't. The bowl's position comes from the
 simulator, not from a camera. One bowl shape was tested.
 
-**The one-handed turn-over at the counter edge** (`flop_bowl_edge`) is the weak step for
-upright bowls. The bowl is set down upside down with the pinched part of its rim 4 cm past
-the edge, so the finger inside the bowl can leave downward past the counter. From the
-fixed start spot it works 4 of 4. From varied starts it fails 6 of 8 with the base left
-where the pick put it, and 13 of 16 with the base re-planned for the set-down
-(`FLOP_FROM_HERE = False`): the bowl is pulled off the edge as the inside finger leaves.
-In those 16 runs the planner found no base pose for a full 180 degree turn (the bowl hangs
-37 degrees off level in the rim pinch), so the bowl went down 15 degrees short of upside
-down; in the 3 runs where it stayed on the counter its centre was within 1 cm of the edge.
-Next to try: the left hand holds the foot while the right hand lets go.
+**Turning an upright bowl over at the counter edge.** The bowl is pinched by the rim,
+turned over in the hand and set down upside down with the pinched part of its rim past the
+edge, so the finger inside the bowl can leave downward past the counter.
+
+With one hand (`flop_bowl_edge`) this works 4 of 4 from the fixed start spot and fails from
+varied starts: 6 of 8 with the base left where the pick put it, 13 of 16 with the base
+re-planned for the set-down (`FLOP_FROM_HERE = False`). The bowl is pulled off the edge as
+the inside finger leaves.
+
+With the left hand on the foot (`flop_bowl_edge_held`) it works. What it took, in the
+order the problems showed up (16 varied starts each, turn-over only, `held_flip`):
+
+| Version | Upside down on the counter |
+| --- | --- |
+| one hand | 3 of 16 |
+| set-down finished from where the bowl actually hangs, still one hand (`HELD_FLIP_CLAMP = False`) | 6 of 16 |
+| same, plus the left hand on the foot | 16 of 16 |
+
+- *A full half turn is out of reach.* The right wrist housing hits its own forearm at 180
+  degrees, so the hand turns 165.
+- *The bowl turns in the pinch.* While the hand turns over, the bowl swings 15 to 45
+  degrees in the rim pinch and ends up hanging lower and further out than planned. Set
+  down along the planned path it hit the counter early and pushed the arm 2 cm off. Now
+  the bowl is measured once the hand has turned over, and the set-down brings its lowest
+  rim point to the counter.
+- *The left hand points straight down.* Lining it up with the tilted bowl's axis is
+  outside the left wrist's range. It closes on the foot front to back.
+- *Lay it flat before letting go* (`_lay_flat`). Still hanging at 40 degrees, the pinched
+  side of the rim is 5 cm above the counter. When the right hand opened and dropped, the
+  bowl fell after it, the inside fingertip didn't clear the rim, and backing away dragged
+  the bowl off the edge even with the left hand on it (1 of 32 whole-route runs). Now the
+  right hand, still holding, moves along the arc about the bowl's lowest rim point until
+  the bowl is within 10 degrees of flat (it hangs 14 to 45 degrees off before; one pass in
+  64 of the 68 runs below, two in the other 4), then slides it the last 1 to 3 cm to its
+  place.
+- *Hold the foot high up.* The left hand holds 1.8 cm down the foot here, not 3 cm as for
+  carrying. At 3 cm its fingertips are where a flat bowl is 12.5 cm wide, so the fully
+  open 12 cm hand sat wedged on the cone and lifted the bowl back up when it left.
+
+Whole route for an upright bowl (rim pick, held turn-over, two-hand pick, carry, place):
+32 of 32 on the wire rack and 16 of 16 on the solid rack from starts moved by up to 12 cm,
+16 of 16 from starts moved by up to 25 cm, 4 of 4 from the fixed start (68 runs).
+
+What this doesn't show: the bowl's pose in the hand is read from the simulator. A real
+robot would need to see how the bowl hangs after turning it over (a wrist or head camera),
+or feel the rim touch down.
 
 **Other things tried, with one hand** (kept for the record, `run_trial(seed, "bowl", regrasp=...)`):
 
@@ -186,27 +228,105 @@ Next to try: the left hand holds the foot while the right hand lets go.
   no arm pose turns it over at all.
 - Pick it under the overhanging rim with one hand and carry it (`"under_rim"`): the pick
   works, but the bowl pivots in the pinch during the carry until it hangs on its side.
-- Sink (`SINK`, `scene.SINK`: 45 x 40 cm basin, 20 cm deep, 8.4 cm drain opening with a 4 cm
-  recess), `"sink"`: sliding an upside-down bowl until its rim hangs over the drain works.
-  Picking it there doesn't: the arm's horizontal links have to stay above the counter top
-  and the wrist-to-fingertip length is 21 cm, so no hand tilt flatter than about 70 degrees
-  reaches the rim. That is the arm's shape, not the gripper's width. A hand within about
-  7 cm of a sink wall also fouls it with its 12 cm wide wrist housing.
+- Slide an upside-down bowl in a sink until its rim hangs over the drain and pick it there
+  (`"sink"`): the slide works, the pick doesn't (see "Bowls in a sink" below).
 
 `slide_to_gap` takes a list of gaps (`GAPS`): a straight edge, or a target point for a small
-opening such as the drain. Sliding the rim up onto a low object is untested. The open wire
-rack is optional (`--wire-rack`, `WIRE_RACK`): 2.5 mm wires every 2.6 cm front to back, cross
-wires every 6 cm, and a row of tines for bowls. A wider gripper (17-18 cm) that clamps the
-outside hasn't been shown to work either: the unloading task's 18 cm version picked 0 of 5
-bowls and wasn't debugged.
+opening such as the drain. The open wire rack is optional (`--wire-rack`, `WIRE_RACK`): 2.5 mm
+wires every 2.6 cm front to back, cross wires every 6 cm, and a row of tines for bowls. A
+wider gripper (17-18 cm) that clamps the outside hasn't been shown to work either: the
+unloading task's 18 cm version picked 0 of 5 bowls and wasn't debugged.
+
+### Bowls in a sink, and why a low object under the rim doesn't help
+
+The optional sink (`SINK`, `scene.SINK`) is a 45 x 40 cm basin left of the counter, 20 cm
+deep, with an 8.4 cm drain opening in a 4 cm recess. `scripts/sink_checks.py` runs the
+three checks below.
+
+**An upright bowl on the sink floor goes into the rack.** The right hand pinches the rim
+from straight above and lifts until it is 15 cm above the counter top. From there it is the
+route above: turn-over at the counter edge (at the normal staging spot, because in front of
+the sink the counter is only a 10 cm strip), left hand on the foot, two-hand carry. One run
+per spot, wire rack (`sink_checks.py bowl --at X Y --depth D`):
+
+| Sink depth | Bowl centre | Result |
+| --- | --- | --- |
+| 20 cm | sink centre, and five spots 10 to 17 cm from it toward the back, left and right (four of them with the rim 1.5 cm from a wall) | in the rack, 6 of 6 |
+| 20 cm | bowl centre 9 cm and 14 cm from the front wall | no base pose reaches the pick |
+| 15 cm | sink centre | in the rack |
+| 22 cm, 25 cm | sink centre | no base pose reaches the pick |
+
+The depth limit is the arm: its horizontal links have to stay above the counter top, and
+with the hand pointing straight down the fingertips are 21 cm below them. At 20 cm the
+forearm already rests on the counter top during the pick, so 20 cm is the edge of what
+works, and many kitchen sinks are that deep or deeper. The front wall limit is the gripper: the pick
+takes the rim point nearest the robot with the fingers opening front to back, and the 20 cm
+wide rail that carries the fingers, which is below the counter top by then, hits the front
+wall unless that rim point is more than 10 cm behind it. So a bowl whose centre is closer
+than about 18 cm to the front wall isn't picked (planning fails at 9, 14 and 16 cm; 20 cm
+works). Pinching the rim on its far side, or at the left or right, wasn't tried.
+
+**An upside-down bowl on the sink floor can't be picked.** The only one-finger-under grasp
+that works on this bowl is from the side under its rim, with the fingers opening up and
+down. The bowl's wall rises at 58 degrees, so the hand has to come in within about 32
+degrees of level, or the upper finger would have to pass through the wall (that part is
+geometry, not a simulation result). The check asks for the deepest sink in which the
+fingertips get to 1.5 cm above the floor at the sink's centre without the robot touching
+anything (`sink_checks.py reach`):
+
+| Hand tilt below level | From the front | From the left or the right |
+| --- | --- | --- |
+| 0, 15, 30 degrees | not even a 6 cm sink | not even a 6 cm sink |
+| 45 degrees | 15 cm | 12 cm |
+| 60 degrees | 18 cm | 15 cm |
+| 75 degrees | 18 cm | 18 cm |
+| 90 degrees (straight down) | 20 cm | 20 cm |
+
+So the tilts that would hook the rim don't reach the floor of any sink, and the tilts that
+reach don't hook the rim (an earlier test at 15 cm deep with a 70 degree hand: it reaches
+and closes on nothing). A shallower sink doesn't change that, and neither does another
+approach side. What is in the way is the gripper itself: the rail that carries the fingers
+is 20 cm wide along the opening direction and sits 7 to 17 cm behind the fingertips, so
+with the fingers opening up and down it hangs 10 cm below the hand and meets the sink
+floor, or the counter in front of the sink.
+
+**The same rail rules out resting the rim on a low object.** On the flat counter, 25 cm
+behind its edge, the lowest point the grasp can be at, fingers opening up and down
+(`sink_checks.py low`):
+
+| Hand tilt below level | Lowest grasp point above the counter |
+| --- | --- |
+| 0 degrees | 10 cm |
+| 15 degrees | 8 cm |
+| 30 degrees | 5 cm |
+| 45 degrees | 3 cm (and at 45 degrees the hand no longer hooks the rim) |
+
+The numbers are the same from the front, from the left and from the right. A rim slid up
+onto a plate (2 cm), a utensil (under 1 cm) or the drain's 4 cm recess is therefore still far
+too low for the hand. Raising it further doesn't converge either: lifting one side of the
+15 cm rim by 4 cm tips the bowl 15 degrees, which makes the wall on that side 15 degrees
+steeper, so the hand then has to be within about 17 degrees of level, where it needs 8 cm.
+(That last step is my own geometry, not simulated.) What does work is an edge with a drop
+of about 10 cm below the rim, which is what the counter's front edge is. Sliding a rim
+onto an object was not built, because the pick that would follow can't happen.
+
+**What this means for hardware.** A different arm alone would not fix the upside-down
+bowl in a sink; the hand is the problem. Fingers about 10 cm longer, a gripper whose body
+stays within about 4 cm of the hand's axis, or a tool held in the gripper (a hook or a
+suction cup) would be the things to try. None of these were simulated. Other ideas not
+tried: tipping the bowl up against the sink wall so that a hand from above can take the
+rim, and bowls with a foot ring, which a hand from above might hold by the ring (the
+simulated bowl is a plain cone).
 
 ### What the real fingers and arm can't do yet, and why
 
-- **Upright bowls from anywhere on the counter.** Turning a rim-pinched bowl over at the
-  counter edge with one hand is the weak step (see "Bowls" above): it works from one fixed
-  start spot and fails from varied ones.
+- **Upright bowls with one hand.** Turning a rim-pinched bowl over at the counter edge
+  needs the left hand to hold it while the right lets go (see "Bowls" above), so loading a
+  bowl takes both arms and the counter's front edge.
 - **Bowls more than about 36 cm back from the counter's front edge** can't be slid forward:
   the hand can't get behind them.
+- **Upside-down bowls on a sink floor, and anything on the floor of a sink deeper than
+  20 cm** (see "Bowls in a sink").
 - **Wrist roll limit.** The URDF limits the last wrist joint (joint 6) to ±90°.
   AhaRobot's own arm controller (`astra_controller/arm_controller.py`, `JOINT_MIN/MAX`)
   allows ±0.875π (±157.5°) for that joint, and the servo is driven in single-turn position

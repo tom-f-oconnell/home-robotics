@@ -28,7 +28,9 @@ def main():
     ap.add_argument("--bowl-mode", default=None,
                     help="how bowls are handled (run_trial's regrasp= for bowls), e.g. slide_two_hands: the bowl "
                          "starts upside down, is slid to the counter edge and carried to the rack with both hands; "
-                         "two_hands: an upright bowl is turned over at the counter edge first")
+                         "held_two_hands: an upright bowl is turned over at the counter edge first, with the "
+                         "left hand holding its foot while the right lets go; two_hands: the same with a "
+                         "one-handed turn-over (unreliable); held_flip: only the held turn-over")
     ap.add_argument("--bowl-jitter", type=float, default=0.0,
                     help="move the bowl's start by up to this many metres in x and y (differs per seed)")
     ap.add_argument("--gif", action="store_true")
