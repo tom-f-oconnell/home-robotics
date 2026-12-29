@@ -47,6 +47,7 @@ SIDE = "r"
 # lets joint 6 turn +-0.875*pi (+-157.5 deg); the URDF says +-90 deg.
 WRIST_CONTROLLER = 0.875 * np.pi
 REGRASP_TYPES = ("mug", "glass")  # pushed over onto their side, then re-picked
+WIRE_RACK = False  # True: open wire rack bases and bowl tines (scene.WIRE_RACKS)
 PLATE_OVERHANG = 0.08  # how far plates are staged over the counter's front edge
 
 # chassis footprint in the base frame (x forward), from aharobot.xml base_chassis
@@ -125,6 +126,7 @@ def build(seed: int, item_type: str, wide_wrist: bool | float = False, start_lyi
     it.pos, it.quat = np.array(pos, float), np.array(quat, float)
     lay.items = [it]
     lay.rack_targets = {it.name: lay.rack_targets[it.name]}
+    scene.WIRE_RACKS = WIRE_RACK
     m = attach_robot(scene.build_mjcf(lay, gripper=False), wide_wrist)
     d = mujoco.MjData(m)
     upper = lay.rack_targets[it.name].where == "dishwasher_upper"
@@ -227,9 +229,11 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
     ctrl.run(1.0)  # let the item settle on the counter
     # bowls: regrasp=True turns it over in the air (flop_bowl, the bowl stays hooked on the
     # inner finger); regrasp="edge" turns it over at the counter edge (flop_bowl_edge)
-    flop = item_type == "bowl" and regrasp in (True, "edge", "rack_edge")
+    flop = item_type == "bowl" and regrasp in (True, "edge", "rack_edge", "wire", "under_rim")
     edge = regrasp == "edge"
     rack_edge = regrasp == "rack_edge"
+    wire = regrasp == "wire"
+    under_rim = regrasp == "under_rim"
     if regrasp is None:
         regrasp = item_type in REGRASP_TYPES
     if flop:
@@ -277,6 +281,14 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
     if flop:
         if rack_edge:
             return bowl_into_rack_at_edge(ctrl, env, it, rel, tr)
+        if wire:
+            return bowl_into_wire_rack(ctrl, env, it, rel, tr)
+        if under_rim:
+            # turn it over at the counter edge, re-pick it under the overhanging rim, and
+            # put it in the wire rack tilted, front rim up
+            if not flop_bowl_edge(ctrl, env, it.name, rel, tr) or not regrasp_under_rim(ctrl, env, it.name, tr):
+                return tr
+            return place_bowl_tilted(ctrl, env, it, tr, g.grasp_transform(m, d, SIDE, it.name))
         turn = flop_bowl_edge if edge else flop_bowl
         if not turn(ctrl, env, it.name, rel, tr) or not regrasp_foot(ctrl, env, it.name, tr):
             return tr
@@ -461,6 +473,8 @@ def flop_bowl(ctrl, env, item, rel, tr) -> bool:
 
 
 RELEASE_PULL = 0.07
+UNDER_RIM_DEPTH = 0.035  # how far the fingers reach in under the rim
+BOWL_TILTS = (25, 15, 30)  # degrees off upside down, front rim up
 RELEASE_MODE = "down"
 OVERHANG = 0.04  # TCP this far past the edge; the bowl centre stays ~2 cm in from it
 
@@ -541,6 +555,125 @@ def bowl_into_rack_at_edge(ctrl, env, it, rel, tr) -> Trial:
     res = env.evaluate()[0]
     tr.success = res.success
     tr.stage = "done"
+    if not res.success:
+        tr.notes.append(f"check failed: in_rack={res.correct_zone} settled={res.settled} oriented={res.oriented}")
+    return tr
+
+
+def bowl_into_wire_rack(ctrl, env, it, rel, tr) -> Trial:
+    """Turn a rim-pinched bowl over straight onto its spot in an open wire upper rack
+    (WIRE_RACK), then move the hand straight down: the inside finger leaves between the
+    wires, as it does past the counter edge in flop_bowl_edge. The pinch is lined up with
+    a gap between the front-to-back wires."""
+    m, d = env.model, env.data
+    o, Rr = env.frame_pose("upper_rack")
+    tgt = env.layout.rack_targets[it.name]
+    h = scene.RACK_HALF
+    n = int(2 * h / scene.WIRE_PITCH)
+    pitch = 2 * h / n
+    lx = -h + (np.floor((tgt.pos[0] + h) / pitch) + 0.5) * pitch  # nearest gap centre
+    cy = o[1] + tgt.pos[1]
+    ok = flop_bowl_edge(ctrl, env, it.name, rel, tr, overhang=0.0, x=float(o[0] + lx),
+                        edge_y=float(cy - 0.068), top_z=float(o[2] + scene.WIRE_R), what="wire rack")
+    res = env.evaluate()[0]
+    tr.success = res.success
+    tr.stage = "done"
+    if not res.success:
+        tr.notes.append(f"check failed: in_rack={res.correct_zone} settled={res.settled} oriented={res.oriented}")
+    return tr
+
+
+def regrasp_under_rim(ctrl, env, item, tr) -> bool:
+    """Pick an upside-down bowl that overhangs the counter's front edge (as flop_bowl_edge
+    leaves it) by its overhanging rim, from the side: the hand comes in level, fingers
+    opening up and down, the lower finger under the rim inside the bowl and the upper one
+    on the outside of the wall. This is the "finger under the rim" grasp; past the edge
+    there is room for the lower finger below the rim."""
+    m, d = env.model, env.data
+    tr.stage = "regrasp under rim"
+    b = m.body(item).id
+    rb, rt, h, w = ITEM_TYPES["bowl"].dims
+    c = d.xpos[b].copy()  # foot centre, on top
+    rim_front_y = c[1] - rt
+    if rim_front_y > -0.02:
+        tr.notes.append(f"the rim only overhangs the edge by {-rim_front_y * 100:.1f} cm")
+        return False
+    R = g.tcp_frame([0, 1.0, 0], Z)
+    pos = np.array([c[0], rim_front_y + UNDER_RIM_DEPTH, scene.COUNTER_Z + 0.02])
+    pos[1] = min(pos[1], -0.012)  # the lower finger must stay past the counter edge
+    got = _reach_any(ctrl, env, [[(pos - 0.10 * np.array([0, 1.0, 0]), R), (pos, R)]], item, tr,
+                     "rim of the upside-down bowl from the side")
+    if got is None:
+        return False
+    qs = got[1]
+    g.set_gripper(ctrl, SIDE, 0.025)
+    ctrl.move_joints(SIDE, qs[0], 2.0)
+    ctrl.move_joints(SIDE, qs[1], 1.2)
+    g.close_gripper(ctrl, SIDE)
+    g.move_tcp_pose(ctrl, SIDE, pos + 0.10 * Z - 0.05 * np.array([0, 1.0, 0]), R, seconds=1.2)
+    ctrl.run(0.5)
+    if not (g.holding(m, d, SIDE, item) and d.xpos[b][2] > scene.COUNTER_Z + 0.08):
+        tr.notes.append("lost or never held the bowl when picking it under the rim")
+        return False
+    tr.notes.append(f"held under the rim; bowl axis z {d.xmat[b][8]:.2f}")
+    return True
+
+
+def place_bowl_tilted(ctrl, env, it, tr, rel) -> Trial:
+    """Put an upside-down bowl held by its front rim into the wire rack tilted, front
+    rim up (opening facing down and toward the front), so the lower finger is free below
+    the raised rim and can slide straight out backwards before anything rests on it."""
+    m, d = env.model, env.data
+    tr.stage = "plan place"
+    tgt = env.layout.rack_targets[it.name]
+    o, Rr = env.frame_pose("upper_rack")
+    p_t = o + Rr @ tgt.pos
+    R_inv = Rr @ g.quat_to_R(tgt.quat)
+    rb, rt, h, w = ITEM_TYPES["bowl"].dims
+    ang = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+    rim = np.c_[rt * np.cos(ang), rt * np.sin(ang), np.full_like(ang, h)]
+    cands = []
+    for tilt in np.radians(BOWL_TILTS):
+        for spin in np.linspace(0, 2 * np.pi, 12, endpoint=False):
+            Ri = g.rot_about([1.0, 0, 0], -tilt) @ R_inv @ g.rot_about([0, 0, 1], spin)
+            low = (rim @ Ri.T)[:, 2].min()
+            pos = p_t.copy()
+            pos[2] = o[2] + scene.WIRE_R + 0.01 - low
+            tp, tR = g.tcp_for_item(rel, pos, Ri)
+            if tR[1, 2] < 0.5:  # approach has to point into the rack (+y), roughly level
+                continue
+            cands.append(((tp - 0.12 * np.array([0, 1.0, 0]) + 0.05 * Z, tR), (tp, tR), tR[1, 2]))
+    cands.sort(key=lambda c: -c[2])
+    plan2 = None
+    for pre_p, place_p, _ in cands[:8]:
+        plan2 = g.plan_base(m, d, SIDE, [pre_p, place_p], near=place_p[0], ignore=[it.name],
+                            keep_out=chassis_blocked, radii=(0.35, 0.45, 0.55))
+        if plan2 is not None:
+            break
+    if plan2 is None:
+        tr.notes.append(f"no base pose reaches a tilted rack pose ({len(cands)} candidates)")
+        return tr
+    tr.stage = "carry"
+    p_now, R_now = g.tcp_pose(m, d, SIDE)
+    q_carry, err = ctrl.ik_pose(SIDE, np.array([p_now[0], p_now[1], max(p_now[2], 1.1)]), R_now)
+    ctrl.move_joints(SIDE, q_carry, 1.5)
+    g.drive_base(ctrl, *plan2.base, clear_y=-1.0, keep_out=chassis_blocked)
+    if not g.holding(m, d, SIDE, it.name):
+        tr.notes.append("dropped while driving")
+    tr.stage = "place"
+    ctrl.move_joints(SIDE, plan2.qs[0], 2.0)
+    ctrl.move_joints(SIDE, plan2.qs[1], 1.5)
+    g.set_gripper(ctrl, SIDE, 0.02, seconds=0.6)
+    back = g.tcp_pose(m, d, SIDE)
+    # straight back out along the approach, under the raised rim, then up
+    g.move_tcp_pose(ctrl, SIDE, back[0] - 0.10 * back[1][:, 2], back[1], seconds=1.2)
+    g.move_tcp_pose(ctrl, SIDE, back[0] - 0.10 * back[1][:, 2] + 0.08 * Z, back[1], seconds=1.0)
+    ctrl.run(1.5)
+    res = env.evaluate()[0]
+    tr.success = res.success
+    tr.stage = "done"
+    b = m.body(it.name).id
+    tr.notes.append(f"in the rack: axis z {d.xmat[b][8]:.2f}")
     if not res.success:
         tr.notes.append(f"check failed: in_rack={res.correct_zone} settled={res.settled} oriented={res.oriented}")
     return tr

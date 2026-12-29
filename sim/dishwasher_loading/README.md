@@ -105,11 +105,17 @@ In total 24 of 30.
   | Pick the upside-down bowl back up from above by its foot (`regrasp_foot`) | fails 4 of 4: the outside of an upside-down bowl narrows upward, so a squeeze from above has nothing to wedge against and slides off as it lifts |
   | Same edge move straight into the upper rack, over its front lip (`regrasp="rack_edge"`) | fails: with 1.5 to 4 cm of overhang the bowl tips off or rolls back upright as the finger leaves, because the 4 cm lip props up the near rim |
 
-  So a bowl can be turned upside down with the stock gripper, using the counter edge, but
-  getting it into the rack upside down hasn't worked yet. Not tested: a wire rack with gaps
-  a finger could go through (this sim's rack base is solid), the second arm holding the
-  bowl down while the first lets go, and a hook. A gripper that opens past 15 cm avoids all
-  of this by holding the bowl from outside.
+  | **Open wire rack** (`--wire-rack`, `WIRE_RACK`): base of 2.5 mm wires every 2.6 cm front to back, cross wires every 6 cm, plus a row of tines for bowls | other items: 23 of 27 on layouts 0-2, against 24 of 27 on the solid rack. The extra miss is a mug that ends up off-angle on layout 2 |
+  | Turn it over straight onto the wire rack (`regrasp="wire"`) | fails: at rack height (0.5 m) no arm pose turns the bowl over, so it goes down still upright, and the arm then pushes it through the rack |
+  | Turn it over at the counter edge, then pick it from the side under the overhanging rim, lower finger inside (`regrasp="under_rim"`, `regrasp_under_rim`) | the pick **works** (layout 2): it lifts the bowl about 50° off upside down |
+  | ...carry it and put it in the wire rack tilted 15-30°, front rim up, fingers sliding out under the raised rim (`place_bowl_tilted`) | fails: during the carry the bowl pivots in the pinch until it hangs on its side (axis level), so it can't be set down upside down |
+
+  So a bowl can be turned upside down with the stock gripper, using the counter edge, and
+  picked from below its rim, but getting it into the rack upside down hasn't worked yet.
+  Still to try: the second arm holding the bowl while the first lets go, and a pinch that
+  doesn't let it pivot. A wider gripper (17-18 cm)
+  that clamps the outside is the other route, but it hasn't been shown to work either: the
+  unloading task's 18 cm version picked 0 of 5 bowls and wasn't debugged.
 - **Wrist roll limit.** The URDF limits the last wrist joint (joint 6) to ±90°.
   AhaRobot's own arm controller (`astra_controller/arm_controller.py`, `JOINT_MIN/MAX`)
   allows ±0.875π (±157.5°) for that joint, and the servo is driven in single-turn position

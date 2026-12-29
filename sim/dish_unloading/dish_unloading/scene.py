@@ -298,6 +298,35 @@ def _cupboard_xml() -> str:
     return "".join(g)
 
 
+# Rack bases: a solid plate (default), or open wire like a real rack (set WIRE_RACKS = True
+# before building the scene): wires running front to back every WIRE_PITCH, cross wires
+# every 6 cm, and in the upper rack a row of tines for bowls to lean on. Real racks are
+# open, so a finger can go down between the wires under an upside-down bowl's rim.
+WIRE_RACKS = False
+WIRE_PITCH = 0.025
+WIRE_R = 0.0025  # thinner let a glass with a narrow foot tip into a gap
+BOWL_TINE_Y = -0.065  # upper rack, rack frame: just behind the front row of bowls
+
+
+def _rack_base_xml(name: str, h: float, wire: str) -> str:
+    if not WIRE_RACKS:
+        return _box(f"{name}_base", [-h, -h, -0.004], [h, h, 0.004], rgba=wire)
+    g = []
+    n = int(2 * h / WIRE_PITCH)
+    for i in range(n + 1):
+        x = -h + i * (2 * h / n)
+        g.append(f'<geom class="fixture" type="capsule" fromto="{x:.4f} {-h} 0 {x:.4f} {h} 0" '
+                 f'size="{WIRE_R}" rgba="{wire}"/>')
+    for y in np.arange(-h, h + 1e-9, 0.06):
+        g.append(f'<geom class="fixture" type="capsule" fromto="{-h} {y:.4f} -0.003 {h} {y:.4f} -0.003" '
+                 f'size="{WIRE_R}" rgba="{wire}"/>')
+    if name == "upper_rack":
+        for x in np.arange(-h + 0.03, h - 0.02, 0.04):
+            g.append(f'<geom class="fixture" type="capsule" fromto="{x:.4f} {BOWL_TINE_Y} 0 {x:.4f} '
+                     f'{BOWL_TINE_Y + 0.02} 0.07" size="0.002" rgba="{wire}"/>')
+    return "".join(g)
+
+
 def _rack_xml(name: str, z: float, q0: float, lower: bool) -> str:
     wire = "0.6 0.62 0.68 1"
     h = RACK_HALF
@@ -305,7 +334,7 @@ def _rack_xml(name: str, z: float, q0: float, lower: bool) -> str:
         f'<body name="{name}" pos="0 {RACK_IN_Y} {z}">',
         f'<joint name="{name}_slide" type="slide" axis="0 1 0" range="{RACK_OUT_Q - 0.02} 0" '
         f'damping="40" armature="0.5" ref="0"/>',
-        _box(f"{name}_base", [-h, -h, -0.004], [h, h, 0.004], rgba=wire),
+        _rack_base_xml(name, h, wire),
         _box(None, [-h, -h, 0], [-h + 0.006, h, 0.06], rgba=wire),
         _box(None, [h - 0.006, -h, 0], [h, h, 0.06], rgba=wire),
         _box(None, [-h, h - 0.006, 0], [h, h, 0.06], rgba=wire),

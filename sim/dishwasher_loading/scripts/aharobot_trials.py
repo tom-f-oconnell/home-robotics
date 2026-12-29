@@ -30,9 +30,12 @@ def main():
                     help="last wrist joint +-157.5 deg, as AhaRobot's own arm controller allows")
     ap.add_argument("--start-lying", action="store_true", help="stage cups on their side (tests re-picking alone)")
     ap.add_argument("--no-regrasp", action="store_true", help="don't lay cups down and re-pick them")
+    ap.add_argument("--wire-rack", action="store_true", help="open wire rack bases instead of solid plates")
     ap.add_argument("--out", default="outputs/aharobot_loading")
     args = ap.parse_args()
+    from dishwasher_loading import aharobot_loading
     from dishwasher_loading.aharobot_loading import WRIST_CONTROLLER
+    aharobot_loading.WIRE_RACK = args.wire_rack
     wrist = True if args.wide_wrist else WRIST_CONTROLLER if args.controller_wrist else False
     os.makedirs(args.out, exist_ok=True)
     rows = []
@@ -58,6 +61,8 @@ def main():
             row = dict(type=t, success=bool(tr.success), grasped=bool(tr.grasped), stage=tr.stage, notes=tr.notes)
         except ValueError as e:
             row = dict(type=t, success=None, notes=[str(e)])
+        row["seed"] = args.seed
+        row["wire_rack"] = args.wire_rack
         row["wrist"] = "full" if args.wide_wrist else "controller" if args.controller_wrist else "urdf"
         row["wall_s"] = round(time.time() - t0, 1)
         print(json.dumps(row), flush=True)
