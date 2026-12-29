@@ -239,8 +239,10 @@ Astra_Hardwares); not drawn or built. To go from 12 to 18 cm, each finger travel
 - **Drawback:** opened wide, the hand is at least 5 cm wider, which matters between dishes in a rack.
 
 In simulation it lets one hand load the realistic bowls (36 of 40 on each design); the stock hand managed 1 of 3 on
-`tall_onepost` and none on `pitch_onepost`. Plates come out the same. Cups are worse on `tall_onepost`, 4 of 10 against 7
-(see "Bowls with one hand" in [the loading README](sim/dishwasher_loading/README.md)).
+`tall_onepost` and none on `pitch_onepost`. Plates come out the same. Cups load with either hand when they're gripped
+from the side and the wrist rolls them over, so bowls are the reason to change the fingers. With at least the extra 40 g and
+at most 37 N per finger instead of 40 N, bowls and cups still load (4 bowls and 2 to 4 cups per design, one try each; see "Bowls with one
+hand" in [the loading README](sim/dishwasher_loading/README.md)).
 
 ### Modification 2: arms that swing up and down (about +$1.0k to $1.5k, robot about $2.0k to $2.5k)
 
