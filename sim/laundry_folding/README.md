@@ -97,8 +97,22 @@ and folding one would need the robot to shift sideways between folds, or longer 
 Results go to `fold_runs/fold_results.csv`: pass/fail, each rule's distance, the two
 flatness numbers, worst IK error, and sim and wall time.
 
-**Status (2026-12-28, work in progress): no garment passes yet.** CPU runs at about
-1000 vertices, seed 0, one at a time:
+**First full-resolution runs (Tom's RTX 3090, 2026-12-28, code from 7129722, seed 0,
+LeHome's full meshes of 10-15k vertices):**
+
+| Garment | Pass | Own GPU memory peak | Wall time | Notes |
+| --- | --- | --- | --- | --- |
+| short top | **yes** | 1054 MiB | 6.1 min | covers 0.30 of its flat area, 95% within 2.8 cm |
+| long top | no | 1086 MiB | 5.8 min | sleeve ends still 44 cm apart: the sleeve folds didn't happen |
+| long trousers | no | 1054 MiB | 1.6 min | old layout, out of reach (IK missed by 66 mm); fixed in f23a9ac |
+| short trousers | no | 1054 MiB | 1.9 min | IK missed by 12 mm |
+
+So every garment fits in about 1.1 GB of GPU memory: a 3060 or 2070 has plenty of room.
+The short top passed at full resolution with the same code that failed on the CPU at
+1500 vertices, so the simplified meshes used for CPU testing don't behave like the real
+ones. Cloth stiffness doesn't carry over between mesh resolutions. Tune on full meshes.
+
+**CPU runs at about 1000 vertices (seed 0, one at a time), for reference:**
 
 - Short top: different versions each got parts right. The hem-onto-shoulders fold
   passed once, once the release point moved above the stack of layers. Each sleeve fold
