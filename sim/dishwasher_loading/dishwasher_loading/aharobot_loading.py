@@ -55,6 +55,7 @@ BOWL_AT = None  # (x, y, z): start the bowl here instead, for example on the sin
 PLATE_OVERHANG = 0.08  # how far plates are staged over the counter's front edge
 VARIANT = "stock"  # a name from robot/aharobot/variants.py: "stock", "tall", "pitch", ...
 LIFT_EXTRA = None  # m; overrides the variant's extra lift travel
+RISER = None  # m; overrides the variant's post between lift carriage and arm
 GRIPPER = None  # overrides the variant's gripper (variants.GRIPPERS)
 
 # chassis footprint in the base frame (x forward), from aharobot.xml base_chassis
@@ -115,7 +116,7 @@ def attach_robot(scene_xml: str, wide_wrist: bool = False) -> mujoco.MjModel:
     number gives that limit in radians (WRIST_CONTROLLER is what AhaRobot's own arm
     controller allows)."""
     limit = np.pi if wide_wrist is True else float(wide_wrist)
-    return variants.attach(scene_xml, VARIANT, lift_extra=LIFT_EXTRA or None, gripper=GRIPPER,
+    return variants.attach(scene_xml, VARIANT, lift_extra=LIFT_EXTRA or None, gripper=GRIPPER, riser=RISER,
                            wrist_limit=limit).compile()
 
 

@@ -25,7 +25,8 @@ import shelf_trials as st
 
 al, g, scene = st.al, st.g, st.scene
 S, Y, Z = st.SIDE, st.Y, st.Z
-ROBOTS = {"stock": ("stock", 0.0), "tall": ("stock", 0.35), "pitch": ("pitch", 0.0),
+ROBOTS = {"stock": ("stock", 0.0), "tall": ("stock", 0.35),
+          "tall_riser": ("tall_riser", 0.35), "pitch": ("pitch", 0.0), "pitch_riser": ("pitch_riser", 0.0),
           "pitch_noyaw": ("pitch_noyaw", 0.0)}
 STRAIGHT = np.radians(20)  # the base can only drive a hand straight in when it faces the cupboard
 RIM_IN = 0.01  # how far behind the shelf's front edge a pushed plate's front rim should end
@@ -338,12 +339,16 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
     return tr.success
 
 
-def run(seed, t, robot, shelf="shelf_0_0", cab_z0=None, counter_z=None, on_step=None, jitter=0.0):
+def run(seed, t, robot, shelf="shelf_0_0", cab_z0=None, counter_z=None, on_step=None, jitter=0.0,
+        lift_extra=None, spacing=None, riser=None):
     al.VARIANT, al.LIFT_EXTRA = ROBOTS[robot]
+    if lift_extra is not None:
+        al.LIFT_EXTRA = lift_extra
+    al.RISER = riser
     if counter_z is not None:
         scene.set_counter_height(counter_z)
     if cab_z0 is not None:
-        scene.set_cupboard_height(cab_z0)
+        scene.set_cupboard_height(cab_z0, spacing)
     env, it = al.build(0, t)  # layout 0 has every dish type; seeds move the start (--jitter)
     if jitter:  # move the dish along the counter (cups and bowls also back)
         rng = np.random.default_rng(100 + seed)
@@ -368,6 +373,9 @@ def main():
     ap.add_argument("--seeds", type=int, nargs="+", default=[0])
     ap.add_argument("--shelf", default="shelf_0_0")
     ap.add_argument("--cab-z0", type=float, default=None, help="first shelf's floor (m), default 1.40")
+    ap.add_argument("--spacing", type=float, default=None, help="shelf spacing (m), default 0.22; needs --cab-z0")
+    ap.add_argument("--lift-extra", type=float, default=None, help="lift travel beyond the stock 1.2 m, for any robot")
+    ap.add_argument("--riser", type=float, default=None, help="post between lift carriage and arm (m)")
     ap.add_argument("--counter-z", type=float, default=None, help="counter top height (m), default 0.90")
     ap.add_argument("--jitter", type=float, default=0.0,
                     help="move the dish's start by up to this many metres along the counter (differs per seed)")
@@ -388,7 +396,7 @@ def main():
 
             t0 = time.time()
             tr = run(seed, t, args.robot, args.shelf, args.cab_z0, args.counter_z, on_step if args.gif else None,
-                     args.jitter)
+                     args.jitter, args.lift_extra, args.spacing, args.riser)
             n, k = n + 1, k + bool(tr.success)
             print(json.dumps(dict(robot=args.robot, seed=seed, type=t, success=bool(tr.success), stage=tr.stage,
                                   notes=tr.notes, wall_s=round(time.time() - t0, 1))), flush=True)

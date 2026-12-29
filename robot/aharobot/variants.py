@@ -4,7 +4,10 @@
     stock               AhaRobot as published
     tall                HYPOTHETICAL: lifts and column 35 cm taller, wide fingers with flat pads (about $1.1k)
     tall_stock_gripper  HYPOTHETICAL: the same taller lifts, stock gripper
+    tall_riser          HYPOTHETICAL: "tall_stock_gripper" with each arm on a 30 cm post on its lift carriage,
+                        so it works 30 cm higher (and stops 30 cm higher at the bottom) without a taller column
     pitch               HYPOTHETICAL: stock base and lifts, new arms that swing up and down (about $2.0k to $2.5k)
+    pitch_riser         HYPOTHETICAL: "pitch" on the same 30 cm posts, with the stock lifts
     pitch_noyaw         HYPOTHETICAL: "pitch" without the two shoulder yaw motors
 
 Joint, actuator, site and camera names are the same on all of them, so scripts take any.
@@ -42,13 +45,16 @@ class Robot:
     arms: str = "scara"  # or "pitch"
     lift_extra: float = 0.0
     gripper: str = "stock"
+    riser: float = 0.0  # m, post between each lift carriage and its arm
 
 
 ROBOTS = {
     "stock": Robot("aharobot.xml"),
     "tall": Robot("aharobot.xml", lift_extra=0.35, gripper="wide_flat_pads"),
     "tall_stock_gripper": Robot("aharobot.xml", lift_extra=0.35),
+    "tall_riser": Robot("aharobot.xml", lift_extra=0.35, riser=0.30),
     "pitch": Robot("aharobot_pitch.xml", arms="pitch"),
+    "pitch_riser": Robot("aharobot_pitch.xml", arms="pitch", riser=0.30),
     "pitch_noyaw": Robot("aharobot_pitch_noyaw.xml", arms="pitch"),
 }
 
@@ -69,9 +75,10 @@ def home(robot: str, lift: float = 1.0, opening: float = 0.03) -> dict[str, floa
 
 
 def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: str | None = None,
-              wrist_limit: float | None = None) -> mujoco.MjSpec:
-    """The robot on its own. `lift_extra` and `gripper` override the named robot's.
+              wrist_limit: float | None = None, riser: float | None = None) -> mujoco.MjSpec:
+    """The robot on its own. `lift_extra`, `gripper` and `riser` override the named robot's.
 
+    riser (m) puts each arm that far above its lift carriage on a post.
     lift_extra (m) lengthens both lifts and the column, and raises the head.
     gripper: "flat_pads" puts a flat rubber pad (3 x 5 cm, 2 mm) on the inside of each
     finger; "wide_flat_pads" also lets the fingers open to 180 mm instead of 120 mm.
@@ -82,11 +89,14 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
     r = ROBOTS[robot]
     lift_extra = r.lift_extra if lift_extra is None else lift_extra
     gripper = r.gripper if gripper is None else gripper
+    riser = r.riser if riser is None else riser
     if gripper not in GRIPPERS:
         raise ValueError(f"gripper must be one of {GRIPPERS}")
     spec = mujoco.MjSpec.from_file(str(HERE / r.xml))
     if lift_extra:
         _taller(spec, lift_extra)
+    if riser:
+        _riser(spec, riser)
     if gripper != "stock":
         _pads(spec)
     if gripper == "wide_flat_pads":
@@ -143,6 +153,20 @@ def _taller(spec, extra: float):
     mesh.file = ""
     mesh.uservert = v.ravel().tolist()
     mesh.userface = f.ravel().tolist()
+
+
+def _riser(spec, h: float):
+    for s in "rl":
+        b = spec.body(f"link_{s}1")
+        b.pos[2] += h
+        b.pos[1] += -0.03 if s == "r" else 0.03  # outwards, so the shoulder clears the head's mount
+        g = b.add_geom()  # a 40 x 40 mm post beside the column, down to where the arm used to be
+        g.name = f"{s}_riser"
+        g.type = mujoco.mjtGeom.mjGEOM_BOX
+        g.size = [0.02, 0.02, h / 2]
+        g.pos = [0.015, 0, -h / 2]
+        g.rgba = [0.5, 0.5, 0.55, 1]
+        g.mass = 1.5 * h  # est.: 40 mm aluminium profile and its brackets
 
 
 def _pads(spec):
