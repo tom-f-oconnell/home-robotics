@@ -46,6 +46,7 @@ class Eyes:
         # how wrong the robot's map is about the counter's height (m)
         self.map_error = 0.0 if perfect else map_error * float(np.random.default_rng(700 + seed).standard_normal())
         self.camera = None
+        self.pos = self.R = None  # where the item is believed to be, once looked for
         self.fell_toward = np.pi  # direction (rad) a cup was last pushed over in; its opening faces there
         self.log: list[dict] = []  # one entry per look: what was found, and the true error
         self.keep, self.pictures = keep, []
@@ -91,6 +92,8 @@ class Eyes:
         entry |= dict(fit=round(best.fit, 3), resting=best.resting,
                       error_mm=[round(1000 * float(e), 1) for e in best.pos - d.xpos[b]],
                       axis_deg=round(float(np.degrees(np.arccos(np.clip(best.R[:, ax] @ true_R[:, ax], -1, 1)))), 1))
+        if ITEM_TYPES[t].handle and best.resting == "up":
+            entry["handle_deg"] = round(float(np.degrees(np.arccos(np.clip(best.R[:, 0] @ true_R[:, 0], -1, 1)))), 1)
         self.pos = best.pos + np.r_[self.drive_error * self.rng.standard_normal(2), 0]
         self.R = best.R
         return self.pos.copy(), self.R.copy()

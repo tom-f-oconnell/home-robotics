@@ -48,6 +48,8 @@ def main():
                     "(robot/aharobot/planning.py; needs pip install ompl)")
     ap.add_argument("--item-jitter", type=float, default=0.0,
                     help="move the item's start by up to this many metres, and turn cutlery up to 25 degrees")
+    ap.add_argument("--turn-mugs", action="store_true", help="with --item-jitter: mugs' handles may point anywhere "
+                    "(from the camera, only --cup-mode roll_over uses where the handle is)")
     ap.add_argument("--vision", action="store_true", help="find items with the head camera (robot/vision) instead of "
                     "reading their positions from the simulator; bowls only with --bowl-mode roll_over")
     ap.add_argument("--mounting-error", type=float, default=1.0, help="with --vision: scale of the error in the "
@@ -81,6 +83,7 @@ def main():
     aharobot_loading.WIRE_RACK = args.wire_rack
     aharobot_loading.BOWL_JITTER = args.bowl_jitter
     aharobot_loading.ITEM_JITTER = args.item_jitter
+    aharobot_loading.TURN_MUGS = args.turn_mugs
     wrist = True if args.wide_wrist else WRIST_CONTROLLER if args.controller_wrist else False
     os.makedirs(args.out, exist_ok=True)
     rows = []

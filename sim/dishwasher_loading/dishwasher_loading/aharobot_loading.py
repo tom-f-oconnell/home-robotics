@@ -66,6 +66,7 @@ EYES = None  # None: item poses come from the simulator. Else a seeing.Eyes: fro
 MUG_BACK = 0.015  # m, see build()
 GLASS_X = 0.15  # rack x of the glass spot used instead of the far left one, see build()
 NOSLIP = 10  # MuJoCo's extra friction passes per step; at 0 held items creep out of closed fingers
+TURN_MUGS = False  # with ITEM_JITTER: turn mugs too, so the handle may point anywhere
 ITEM_JITTER = 0.0  # >0: move the item's start by up to this much (m), and turn cutlery up to 25 degrees
 
 
@@ -118,6 +119,88 @@ def chassis_blocked(x, y, yaw) -> bool:
         return True
     in_door = (pts[:, 0] > DOOR_X[0]) & (pts[:, 0] < DOOR_X[1]) & (pts[:, 1] > scene.DOOR_FRONT_Y - 0.02)
     return bool(np.any(in_door))
+
+
+def _higher(ctrl, q, item, up=0.12):
+    """Arm pose `q` with the lift up to `up` higher, to come down from; as much as leaves the arm
+    clear of the robot itself (the pitch arm's elbow can meet the head)."""
+    m = ctrl.m
+    d2 = mujoco.MjData(m)
+    d2.qpos[:] = ctrl.d.qpos
+    for dz in (up, up / 2):
+        q_hi = np.array(q, float)
+        q_hi[0] = min(q_hi[0] + dz, 1.15)
+        d2.qpos[ctrl.qadr[SIDE]] = q_hi
+        mujoco.mj_forward(m, d2)
+        if not g.robot_collisions(m, d2, [item], self_collide=True):
+            return q_hi
+    return np.array(q, float)
+
+
+# Where roll_over can do with a mug's handle: angle from pointing at the robot, counterclockwise
+# seen from above. The pitch arm only gets round the mug from the robot's left, so the handle
+# has to be to the robot's right or behind.
+HANDLE_OK = np.radians([75, 285])
+HANDLE_OK_PITCH = np.radians([75, 183])
+
+
+def turn_handle_away(ctrl, env, item, t, tr, most=3) -> bool:
+    """If a mug's handle points to where the hand has to come in, pinch the rim from above and
+    turn the mug on the spot until it is out of the way. It slips in the fingers and turns less
+    than they do, so look again afterwards, and turn it again if need be, up to `most` times."""
+    m, d = env.model, env.data
+    c, Ri = item_pose(ctrl, env, item, "pick")
+    rb, rt, h, w = ITEM_TYPES[t].dims
+    at = np.arctan2(Ri[1, 0], Ri[0, 0])
+    off = (at + np.pi / 2) % (2 * np.pi)  # handle's angle from pointing at the robot (-y)
+    lo, hi = HANDLE_OK_PITCH if ctrl.pitch_arm else HANDLE_OK
+    if lo <= off <= hi:
+        return True
+    if not most:
+        tr.notes.append("the handle is still in the way")
+        return False
+    tr.stage = "turn the handle away"
+    cands, turns = [], []
+    spare = np.radians(25)
+    ways = [(end - off + np.pi) % (2 * np.pi) - np.pi for end in (lo + spare, hi - spare)]
+    for turn in sorted(ways, key=abs):  # the shorter way first
+        n = int(np.ceil(abs(turn) / np.radians(15)))
+        for start in np.radians([90, -90, 60, -60, 120, -120, 180]):  # pinch here, from the handle
+            poses = []
+            for k in range(n + 1):
+                a = at + start + turn * k / n
+                out = np.array([np.cos(a), np.sin(a), 0.0])
+                poses.append((c + (rt - w / 2) * out + (h - 0.015) * Z, g.tcp_frame(-Z, out)))
+            for f in (0, np.pi):  # either finger inside
+                F = g.rot_about(Z, f)
+                q = [(p, F @ R) for p, R in poses]
+                cands.append([(q[0][0] + 0.10 * Z, q[0][1]), *q])
+                turns.append(turn)
+    for i, poses in enumerate(cands):
+        plan = g.plan_base(m, d, SIDE, poses, near=c, ignore=[item], keep_out=chassis_blocked, self_collide=True,
+                           **COARSE)
+        # the wrist must turn all the way without meeting its limit and going round the other way
+        if plan is not None and np.abs(np.diff([q[5] for q in plan.qs[1:]])).max() < np.radians(40):
+            break
+    else:
+        tr.notes.append("no base pose lets the wrist turn the mug far enough")
+        return False
+    g.drive_base(ctrl, *plan.base, clear_y=clear_y(), keep_out=chassis_blocked)
+    qs = plan.qs
+    q_hi = _higher(ctrl, qs[0], item)
+    g.set_gripper(ctrl, SIDE, 0.018)
+    ctrl.move_joints(SIDE, q_hi, 1.5)
+    ctrl.move_joints(SIDE, qs[0], 1.0)
+    out = (cands[i][1][0] - c) * [1, 1, 0]
+    lower_onto_rim(ctrl, cands[i][1], -out / np.linalg.norm(out), tr)
+    g.close_gripper(ctrl, SIDE)
+    for pose in cands[i][2:]:
+        straight(ctrl, pose, 0.6)
+    g.set_gripper(ctrl, SIDE, 0.018)
+    p, R = g.tcp_pose(m, d, SIDE)
+    straight(ctrl, (p + 0.12 * Z, R), 1.0)
+    tr.notes.append(f"turned the hand {np.degrees(turns[i]):.0f} deg to get the mug's handle out of the way")
+    return turn_handle_away(ctrl, env, item, t, tr, most - 1)
 
 
 def feel_sideways(ctrl, env, item, t, tr) -> bool:
@@ -324,8 +407,8 @@ def jitter_item(env, name, t, seed):
     kind = ITEM_TYPES[t].kind
     d.qpos[a] += ITEM_JITTER * dx
     d.qpos[a + 1] += 0.01 * dy if kind == "plate" else ITEM_JITTER * dy
-    if kind == "cutlery":
-        R = g.rot_about(Z, np.radians(25) * turn) @ g.quat_to_R(d.qpos[a + 3:a + 7])
+    if kind == "cutlery" or (TURN_MUGS and ITEM_TYPES[t].handle):
+        R = g.rot_about(Z, (np.radians(25) if kind == "cutlery" else np.pi) * turn) @ g.quat_to_R(d.qpos[a + 3:a + 7])
         mujoco.mju_mat2Quat(d.qpos[a + 3:a + 7], R.ravel())
     mujoco.mj_forward(m, d)
 
@@ -486,12 +569,22 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
 
 
 def _clear_pose(ctrl, q, item) -> bool:
-    """Whether the arm at `q` touches nothing, itself included (the fingers may touch the item)."""
-    d2 = mujoco.MjData(ctrl.m)
+    """Whether the arm at `q` touches nothing, itself and the item it holds included (the
+    hand may touch the item)."""
+    m = ctrl.m
+    rel = g.grasp_transform(m, ctrl.d, SIDE, item)
+    d2 = mujoco.MjData(m)
     d2.qpos[:] = ctrl.d.qpos
     d2.qpos[ctrl.qadr[SIDE]] = q
-    mujoco.mj_forward(ctrl.m, d2)
-    return not g.robot_collisions(ctrl.m, d2, [item], self_collide=True)
+    mujoco.mj_forward(m, d2)
+    p, R = g.tcp_pose(m, d2, SIDE)
+    a = m.jnt_qposadr[m.body(item).jntadr[0]]
+    d2.qpos[a:a + 3] = p + R @ rel[0]
+    mujoco.mju_mat2Quat(d2.qpos[a + 3:a + 7], (R @ rel[1]).ravel())
+    mujoco.mj_forward(m, d2)
+    hand = {f"link_{SIDE}6", *g.FINGERS[SIDE]}
+    own = {m.body(b).name for b in g.subtree(m, item)}
+    return all(mine in hand and other in own for mine, other in g.robot_collisions(m, d2, self_collide=True))
 
 
 def _patient_move(ctrl, q, seconds, tr, exact=False) -> None:
@@ -593,28 +686,33 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
             break
     if groups:
         tries = []
-    elif given:  # many: search them coarsely before searching the first few in full
-        tries = [(c, COARSE) for c in cands] + [(c, {}) for c in cands[:12]]
+    elif given:  # many: search them coarsely, then all at once, before searching the first few in full
+        tries = [(c, COARSE) for c in cands] + [(None, None)] + [(c, {}) for c in cands[:12]]
     else:
         cands = place_candidates(env, it.name, item_type, rel, regrasped=regrasped)
         tries = [(c, {}) for c in cands[:6]]
-    for (pre_p, place_p), how in tries:
-        plan2_R.R = place_p[1]
-        tgt_xy = place_p[0]
-        plan2 = g.plan_base(m, d, SIDE, [pre_p, place_p], near=tgt_xy, ignore=[it.name], keep_out=chassis_blocked,
-                            radii=(0.35, 0.45, 0.55), stats=stats, self_collide=PLANNER, **how)
-        if plan2 is not None:
-            break
-    if plan2 is None and cands and not groups:
-        if not given:
-            cands = place_candidates(env, it.name, item_type, rel, regrasped=regrasped, any_turn=True)
+    def all_at_once():
+        nonlocal plan2, item_goal
         got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats)
         if got is not None:
             plan2 = got[0]
             plan2_R.R = cands[got[1]][1][1]
             tr.notes.append("base and arm solved together for the rack")
-            pre_i, place_i = ((p + R @ rel[0], R @ rel[1]) for p, R in cands[got[1]])
-            item_goal = (pre_i, place_i)
+            item_goal = [(p + R @ rel[0], R @ rel[1]) for p, R in cands[got[1]]]
+
+    for cand, how in tries:
+        if cand is None:
+            all_at_once()
+        else:
+            plan2_R.R = cand[1][1]
+            plan2 = g.plan_base(m, d, SIDE, list(cand), near=cand[1][0], ignore=[it.name], keep_out=chassis_blocked,
+                                radii=(0.35, 0.45, 0.55), stats=stats, self_collide=PLANNER, **how)
+        if plan2 is not None:
+            break
+    if plan2 is None and not given and not groups:
+        cands = place_candidates(env, it.name, item_type, rel, regrasped=regrasped, any_turn=True)
+        if cands:
+            all_at_once()
     if plan2 is None:
         tr.notes.append("no base pose reaches the rack target with this grasp")
         tr.notes.append(f"rejections: {stats}")
@@ -642,7 +740,15 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
                 q_carry = q
                 break
         else:
-            tr.notes.append("arm folded onto itself while carrying")
+            # or as it will be above the rack, which is known to fit, with the lift anywhere
+            for lift in (1.15, 1.05, 0.95, plan2.qs[0][0]):
+                q = np.r_[lift, plan2.qs[0][1:]]
+                if _clear_pose(ctrl, q, it.name):
+                    q_carry = q
+                    tr.notes.append("carried with the arm as above the rack")
+                    break
+            else:
+                tr.notes.append("arm folded onto itself while carrying")
     _patient_move(ctrl, q_carry, 2.0, tr, exact=clear is not None)
     if not g.holding(m, d, SIDE, it.name):
         tr.notes.append("dropped while reorienting")
@@ -1988,16 +2094,31 @@ def hand_open(m) -> float:
     return float(m.actuator("r_gripper").ctrlrange[1])
 
 
+def lower_onto_rim(ctrl, grasp, inward, tr) -> None:
+    """Lower the open fingers over a rim to the pose `grasp`. If the hand stops high, a finger
+    came down on the rim, because the item isn't quite where it was seen: try a little
+    further out, then further in (`inward`: unit vector from the rim to the item's middle)."""
+    for off in (0.0, -0.014, 0.014):
+        p, R = grasp[0] + off * inward, grasp[1]
+        if off:
+            straight(ctrl, (p + 0.05 * Z, R), 0.8)
+        straight(ctrl, (p, R), 1.2)
+        high = g.tcp_pose(ctrl.m, ctrl.d, SIDE)[0][2] - p[2]
+        if high < 0.008:
+            return
+        tr.notes.append(f"a finger stopped {1000 * high:.0f} mm high, on the rim")
+
+
 def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
     """Pinch an upright bowl's or cup's near rim from above and slide it to the counter's front edge."""
     m, d = env.model, env.data
     tr.stage = "pull to the edge"
     b = m.body(item).id
     aim = to_y
-    c = item_pose(ctrl, env, item, "pick")[0]
+    if EYES is not None and EYES.pos is None:
+        item_pose(ctrl, env, item, "pick")
     for k in range(5):
-        if k:
-            c = EYES.pos.copy() if EYES is not None else d.xpos[b].copy()
+        c = EYES.pos.copy() if EYES is not None else d.xpos[b].copy()
         if abs(c[1] - to_y) < (0.006 if t == "bowl" else 0.015):  # nudging a cup further only tips it
             break
         if k:  # it stops a centimetre or so short: aim past by that much
@@ -2014,11 +2135,10 @@ def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
             return False
         qs = got[1]
         g.set_gripper(ctrl, SIDE, opening)
-        q_hi = np.array(qs[0], float)
-        q_hi[0] = min(q_hi[0] + 0.12, 1.15)
+        q_hi = _higher(ctrl, qs[0], item)
         ctrl.move_joints(SIDE, q_hi, 1.5)
         ctrl.move_joints(SIDE, qs[0], 1.0)
-        straight(ctrl, grasp, 1.2)
+        lower_onto_rim(ctrl, grasp, Y, tr)
         g.close_gripper(ctrl, SIDE)
         p, R = g.tcp_pose(m, d, SIDE)
         if EYES is not None:
@@ -2078,6 +2198,8 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
     if 2 * hand_open(m) < (bowl_width(1.0) if t == "bowl" else 2 * rt) + 0.006:
         tr.notes.append(f"the {t} is wider than this hand opens")
         return tr
+    if ITEM_TYPES[t].handle and not turn_handle_away(ctrl, env, it.name, t, tr):
+        return tr
     if not pull_to_edge(ctrl, env, it.name, t, tr):
         return tr
     if EYES is not None and t == "bowl":
@@ -2093,7 +2215,8 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
     short = max(0.0, np.pi - (hi - lo) / 2)
     ways = [(20, 0), (16, 0), (24, 0), (20, 20), (20, -20)]
     if handle is not None:  # come in from the side away from the handle, with the pads clear of it
-        ways = [(e, y) for y in (45, -45, 38, -38, 55, -55, 65, -65, 0) for e in (20, 14)
+        ways = [(e, y) for y in ((-45, -38, -55, -65, 0, 38, 45, 55) if ctrl.pitch_arm else
+                                  (45, -45, 38, -38, 55, -55, 65, -65, 0)) for e in (20, 14)
                 if g.rot_about(Z, np.radians(y))[:, 1] @ handle > np.sin(np.radians(34))]
     # corners of the open pads, in the hand's frame
     pads = np.array([[x, y, z] for x in (-PAD[2], PAD[2]) for y in (-opening - 0.004, -opening, opening, opening + 0.004)
@@ -2122,7 +2245,7 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
     for poses, how in tries:
         st = {}
         plan = g.plan_base(m, d, SIDE, poses, near=poses[1][0], ignore=[it.name], keep_out=chassis_blocked,
-                           self_collide=True, stats=st, **how)
+                           self_collide=True, stats=st, first_ignore=(), **how)
         if plan is None:
             continue
         q6 = float(plan.qs[1][5])
