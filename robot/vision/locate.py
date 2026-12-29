@@ -296,6 +296,12 @@ class Locator:
         z = frame.pos[2] + r[:, 2] * dz
         return float(np.mean((dz == 0) | (z < z0 + 0.008)))
 
+    def _box_overlap(self, frame, t, pos, R, box):
+        uv = np.concatenate([frame.project(p @ R.T + pos) for p in self.parts[t]])
+        a = np.r_[uv.min(0), uv.max(0)]
+        i = np.prod(np.clip(np.minimum(a[2:], box[2:]) - np.maximum(a[:2], box[:2]), 0, None))
+        return i / (np.prod(a[2:] - a[:2]) + np.prod(box[2:] - box[:2]) - i + 1e-9)
+
     def locate(self, frame, det, types=None, resting=None, z0=None, yaw0=None) -> Located | None:
         """Type and pose of a Detection. `types` and `resting` limit the possibilities when
         the robot knows them (it has just pushed that cup over)."""
@@ -307,6 +313,7 @@ class Locator:
             surface = self.surface_under(frame, mask) if z0 is None else z0
             pts = frame.points(mask)
             clear = self._see_through(frame, mask, surface)
+            tall = float(np.quantile(self._above(pts), 0.95)) if len(pts) > 100 else None
             for t in types or self.cat:
                 c = self.cat[t]
                 conf = det.scores.get(WORD.get(t, t), 0.0)
@@ -324,6 +331,12 @@ class Locator:
                         z = max(surface, top - c.dims[1]) if top - surface > 1.6 * c.dims[1] else surface
                     fit, pos, R = self.fit(frame, mask, t, rest, z, yaw0)
                     s = fit + 0.06 * np.log(max(conf, 1e-3) / top_word)
+                    # the shape should fill the box the detector drew, not an edge inside it
+                    s += 0.15 * self._box_overlap(frame, t, pos, R, det.box)
+                    if tall is not None and t != "glass" and z == surface:  # as tall as it should be?
+                        high = c.dims[1] if c.kind == "plate" else 0.008 if c.kind == "cutlery" else \
+                            2 * max(c.dims[:2]) if rest == "side" else c.dims[2]
+                        s -= 3.0 * min(max(abs(tall - high) - 0.008, 0.0), 0.08)
                     if c.kind == "hollow":
                         s += 0.10 * (1 if (t == "glass") == (clear > 0.35) else -1)
                         if t != "glass" and rest in ("up", "down"):
