@@ -119,6 +119,32 @@ def chassis_blocked(x, y, yaw) -> bool:
     return bool(np.any(in_door))
 
 
+def feel_sideways(ctrl, env, item, t, tr) -> bool:
+    """Pinch the item's left or right rim from above and let go again: the arm then knows to
+    the millimetre where it is across the counter too. The camera is about a centimetre off,
+    and roll_over's fingers need better than that."""
+    m, d = env.model, env.data
+    rb, rt, h, w = ITEM_TYPES[t].dims
+    R = g.tcp_frame(-Z, X)
+    cands = []
+    for s in (1, -1):
+        at = EYES.pos + np.array([s * (rt - 0.006), 0, h - 0.015])
+        cands.append([(at + 0.12 * Z, R), (at, R)])
+    got = _reach_any(ctrl, env, cands, item, tr, "a side of the rim", from_here=False)
+    if got is None:
+        return False
+    i, qs = got
+    ctrl.move_joints(SIDE, qs[0], 1.5)
+    g.set_gripper(ctrl, SIDE, 0.03)
+    straight(ctrl, cands[i][1], 1.2)
+    g.close_gripper(ctrl, SIDE)
+    if g.holding(m, d, SIDE, item):
+        EYES.pinched(g.tcp_pose(m, d, SIDE)[0], -(1, -1)[i] * X, t)
+    g.set_gripper(ctrl, SIDE, 0.03)
+    straight(ctrl, cands[i][0], 1.0)
+    return True
+
+
 def solve_base(ctrl, options, ignore, stats=None, tries=1500):
     """For when plan_base's rings found nothing: solve base and arm together, for any of
     `options` (lists of TCP poses). Returns (plan, option index) or None."""
@@ -1885,8 +1911,10 @@ def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
     tr.stage = "pull to the edge"
     b = m.body(item).id
     aim = to_y
+    c = item_pose(ctrl, env, item, "pick")[0]
     for k in range(5):
-        c = d.xpos[b].copy()
+        if k:
+            c = EYES.pos.copy() if EYES is not None else d.xpos[b].copy()
         if abs(c[1] - to_y) < (0.006 if t == "bowl" else 0.015):  # nudging a cup further only tips it
             break
         if k:  # it stops a centimetre or so short: aim past by that much
@@ -1910,11 +1938,15 @@ def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
         straight(ctrl, grasp, 1.2)
         g.close_gripper(ctrl, SIDE)
         p, R = g.tcp_pose(m, d, SIDE)
-        straight(ctrl, (p + (aim - float(d.xpos[b][1])) * Y, R), 2.5)
+        if EYES is not None:
+            EYES.pinched(p, Y, t)
+        straight(ctrl, (p + (aim - float(d.xpos[b][1] if EYES is None else EYES.pos[1])) * Y, R), 2.5)
+        if EYES is not None:
+            EYES.pinched(g.tcp_pose(m, d, SIDE)[0], Y, t)
         g.set_gripper(ctrl, SIDE, opening)
         p, R = g.tcp_pose(m, d, SIDE)
         straight(ctrl, (p + 0.14 * Z, R), 1.2)
-    y = float(d.xpos[b][1])
+    y = float(d.xpos[b][1] if EYES is None else EYES.pos[1])
     tr.notes.append(f"pulled to y {y:.3f}")
     return abs(y - to_y) < (0.012 if t == "bowl" else 0.02) and d.xmat[b][8] > 0.95
 
@@ -1941,11 +1973,14 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
         return tr
     if not pull_to_edge(ctrl, env, it.name, t, tr):
         return tr
+    if EYES is not None and t == "bowl":
+        feel_sideways(ctrl, env, it.name, t, tr)
     tr.stage = "side pick"
     b = m.body(it.name).id
-    c = d.xpos[b].copy()
+    # from the camera: across the counter as seen at the start, to and fro as felt at the rim
+    c, R0 = (EYES.pos, EYES.R) if EYES is not None else (d.xpos[b].copy(), d.xmat[b].reshape(3, 3))
     opening = min(hand_open(m), rt + 0.02)
-    handle = d.xmat[b].reshape(3, 3)[:, 0] if ITEM_TYPES[t].handle else None
+    handle = R0[:, 0] if ITEM_TYPES[t].handle else None
     # A wrist that can't turn a full half turn starts a few degrees the other way
     lo, hi = m.jnt_range[ctrl.jids[SIDE][5]]
     short = max(0.0, np.pi - (hi - lo) / 2)
@@ -1999,6 +2034,8 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
     g.set_gripper(ctrl, SIDE, opening)
     ctrl.run(0.3)
     straight(ctrl, poses[1], 2.0)  # the fingers pass within a centimetre of the bowl
+    if EYES is not None:
+        EYES.closing(m, d, SIDE, poses[1])
     g.close_gripper(ctrl, SIDE)
     straight(ctrl, (poses[1][0] + 0.15 * Z, poses[1][1]), 1.5)
     ctrl.run(0.3)
@@ -2006,7 +2043,7 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
     tr.notes.append(f"held across: {tr.grasped}, axis z {d.xmat[b][8]:.2f}, wrist roll {np.degrees(plan.qs[1][5]):.0f} deg")
     if not tr.grasped:
         return tr
-    rel = g.grasp_transform(m, d, SIDE, it.name)
+    rel = held_pose(m, d, it.name)
     # rack poses: upside down, any heading, and off level about the hand's axis if the wrist needs it
     tgt = env.layout.rack_targets[it.name]
     o, Rr = env.frame_pose("lower_rack" if tgt.where == "dishwasher_lower" else "upper_rack")
@@ -2016,7 +2053,8 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
     q6 = float(plan.qs[1][5])
     # turn whichever way has more room, and leave the bowl off level by what the wrist lacks
     # (the grip may have tilted it already; joint 6 may count either way about the approach)
-    a, axis = g.tcp_pose(m, d, SIDE)[1][:, 2], d.xmat[b].reshape(3, 3)[:, 2]
+    R_hand = g.tcp_pose(m, d, SIDE)[1]
+    a, axis = R_hand[:, 2], (R_hand @ rel[1])[:, 2]
     side_z, up_z = np.cross(a, Z), Z - (Z @ a) * a
     sgn = np.sign(a @ d.xaxis[ctrl.jids[SIDE][5]]) or 1.0
     tilted = sgn * np.arctan2(axis @ side_z / np.linalg.norm(side_z), axis @ up_z / np.linalg.norm(up_z))

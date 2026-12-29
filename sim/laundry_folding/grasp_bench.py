@@ -130,7 +130,7 @@ def patch(width, cell):
     return np.concatenate(v), np.concatenate([tri, tri + n]), n, ny + 1
 
 
-def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear, cell, width, out):
+def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear, cell, width, out, wipe=0.0, wipe_clear=0.002):
     t0 = time.perf_counter()
     urdf, fingers = make_hand(robot)
     fn.au.ROBOT_URDF = urdf
@@ -192,7 +192,7 @@ def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear,
     held0 = between()
     # round the fold line, no further from it than the flap is wide
     c = cloth()
-    x1 = X_EDGE + 2 * LINE - inset
+    x1 = X_EDGE + 2 * LINE - inset + wipe
     under = np.hypot(c[:, 0] - x1, c[:, 1]) < 0.03
     drop = np.array([x1, 0.0, c[under, 2].max() + reach + drop_clear])
     arc = LINE - inset - 0.005
@@ -209,6 +209,12 @@ def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear,
             e = cloth()[edge]
             gather = 1 - np.mean([np.linalg.norm(e[i + np.flatnonzero(mid[:row])[-1]] - e[i + np.flatnonzero(mid[:row])[0]])
                                   for i in (0, row)]) / np.ptp(y0[mid])
+    if wipe:  # down to the cloth, back toward the fold line, up to the letting-go height
+        low = drop - [0, 0, drop_clear - wipe_clear]
+        go(0.4, line(low))
+        go(0.6, line(low - [wipe, 0, 0]))
+        go(0.4, line(drop - [wipe, 0, 0]))
+        drop = drop - [wipe, 0, 0]
     if release == "in_place":
         go(0.6, g=fg.GRIP_RELEASE)
     else:  # two_stage: loosen, rise 3 cm, open wide
@@ -219,16 +225,22 @@ def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear,
     up = int((cloth()[:, 2] > TT + 0.06).sum())
     go(0.4)
     want = np.c_[np.full(len(edge), X_EDGE + 2 * LINE), y0]
-    off = np.linalg.norm(cloth()[edge][:, :2] - want, axis=1) * 100
+    end = cloth()
+    off = np.linalg.norm(end[edge][:, :2] - want, axis=1) * 100
+    # Does the edge lie flat or doubled back? How far the edge is beyond the cloth 1.5 cm
+    # inside it: 1.5 = flat, -1.5 = folded back under or over itself
+    inner = edge + round(0.015 / cell) * row
+    flat = (end[edge][:, 0] - end[inner][:, 0])[mid].mean() * 100
     r = dict(robot=robot, yaw=yaw, lean=lean, inset_mm=round(inset * 1000, 1), opening_mm=round(opening * 1000),
              closed_mm=round(closed * 1000, 1), release=release, drop_clear_mm=round(drop_clear * 1000, 1),
              cell_mm=round(cell * 1000, 1), width_cm=round(width * 100, 1),
              closed_lo=int(held0[:n].sum()), closed_hi=int(held0[n:].sum()),
              held_lo=int(held[:n].sum()), held_hi=int(held[n:].sum()), gather=round(float(gather), 2),
              off_mid=round(float(off[mid].mean()), 1), off_all=round(float(off.mean()), 1),
-             off_worst=round(float(off.max()), 1), up=up, wall_s=round(time.perf_counter() - t0))
+             off_worst=round(float(off.max()), 1), flat=round(float(flat), 1), wipe_mm=round(wipe * 1000, 1),
+             wipe_clear_mm=round(wipe_clear * 1000, 1), up=up, wall_s=round(time.perf_counter() - t0))
     out.mkdir(parents=True, exist_ok=True)
-    name = f"{robot}_y{yaw:g}_l{lean:g}_i{r['inset_mm']:g}_o{r['opening_mm']}_c{r['closed_mm']:g}_{release}_d{r['drop_clear_mm']:g}_{r['cell_mm']:g}mm"
+    name = f"{robot}_y{yaw:g}_l{lean:g}_i{r['inset_mm']:g}_o{r['opening_mm']}_c{r['closed_mm']:g}_{release}_d{r['drop_clear_mm']:g}_{r['cell_mm']:g}mm" + (f"_w{r['wipe_mm']:g}_{r['wipe_clear_mm']:g}" if wipe else "")
     np.savez_compressed(out / f"{name}.npz", cloth=np.array(frames, np.float32)[::3], hand=np.array(hands)[::3],
                         tris=tri, result=json.dumps(r))
     path = out / "bench.csv"
