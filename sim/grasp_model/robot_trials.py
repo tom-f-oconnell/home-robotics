@@ -93,10 +93,10 @@ PLACE, RULE = al.place_candidates, al.grasp_poses
 
 
 def job(args):
-    robot, dish, seed, how, poses, cloud, n, planner = args
+    robot, dish, seed, how, poses, cloud, n, planner, bowl_mode, hand, jitter, noslip = args
     t0 = time.time()
     t = dishes.select(dish)
-    al.VARIANT = robot
+    al.VARIANT, al.GRIPPER, al.BOWL_JITTER, al.NOSLIP = robot, hand, jitter, noslip
     # Without the planner the arm swings straight to the pre-grasp pose, and the hand often
     # knocks the plate away before it gets there.
     al.PLANNER = planner
@@ -104,7 +104,8 @@ def job(args):
     row = dict(robot=robot, dish=dish, type=t, seed=seed, how=how)
     try:
         if how == "rule":
-            tr = al.run_trial(seed, t, regrasp="held_two_hands" if t == "bowl" else None)
+            tr = al.run_trial(seed, t, regrasp=bowl_mode if t == "bowl" else None,
+                              wide_wrist=t == "bowl" and bowl_mode == "roll_over" and al.WRIST_CONTROLLER)
         else:
             env, it = al.build(seed, t)
             al.Controller(env.model, env.data).run(1.0)
@@ -120,7 +121,7 @@ def job(args):
             al.grasp_poses = lambda *a: (pick[0], pick[1], opening)
             al.place_candidates = lambda env, name, t, rel, regrasped=False: PLACE(env, name, t, rel, regrasped=True)
             tr = al.run_trial(seed, t, regrasp=False)
-        row |= dict(success=bool(tr.success), grasped=bool(tr.grasped), stage=tr.stage, notes=tr.notes[-3:])
+        row |= dict(success=bool(tr.success), grasped=bool(tr.grasped), stage=tr.stage, notes=tr.notes[-8:])
     except ValueError as e:  # this layout has no such item
         row |= dict(success=None, notes=[str(e)])
     return row | dict(wall_s=round(time.time() - t0, 1))
@@ -133,6 +134,10 @@ def main():
     ap.add_argument("--types", nargs="+", default=["plate", "cutlery", "hollow"])
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     ap.add_argument("--how", nargs="+", default=["rule", "model"])
+    ap.add_argument("--bowl-mode", default="held_two_hands", help="roll_over: one hand, needs --hand wide_flat_pads")
+    ap.add_argument("--hand", help="gripper option (robot/aharobot/variants.py); default: the robot's own")
+    ap.add_argument("--bowl-jitter", type=float, default=0.0, help="move each bowl's start by up to this many metres")
+    ap.add_argument("--noslip", type=int, default=10, help="0 as in the first results: held dishes creep out of the fingers")
     ap.add_argument("--tries", type=int, default=12)
     ap.add_argument("--clouds", default="outputs/clouds.npz")
     ap.add_argument("--grasps", default="outputs/grasps.npz")
@@ -141,14 +146,17 @@ def main():
     ap.add_argument("--resume", action="store_true", help="keep the rows already in --out")
     ap.add_argument("--no-planner", action="store_true", help="swing the arm straight to each pose")
     args = ap.parse_args()
-    G, C = np.load(args.grasps), np.load(args.clouds)
+    model = "model" in args.how  # the rules need no proposals
+    G, C = (np.load(args.grasps), np.load(args.clouds)) if model else ({}, {})
     todo = []
     for n in args.dishes or dishes.ALL:
         if not args.dishes and ITEM_TYPES[dishes.select(n)].kind not in args.types:
             continue
         for robot in args.robots:
             key = f"{n}|{'wide_flat_pads' if robot == 'tall' else 'stock'}|poses"
-            todo += [(robot, n, s, how, G[key][:1500], C[n], args.tries, not args.no_planner) for s in args.seeds for how in args.how]
+            grasps, cloud = (G[key][:1500], C[n]) if model else (None, None)
+            todo += [(robot, n, s, how, grasps, cloud, args.tries, not args.no_planner, args.bowl_mode, args.hand,
+                      args.bowl_jitter, args.noslip) for s in args.seeds for how in args.how]
     # carry on from an earlier, interrupted run
     rows = json.loads(Path(args.out).read_text()) if args.resume else []
     done = {(r["robot"], r["dish"], r["seed"], r["how"]) for r in rows}

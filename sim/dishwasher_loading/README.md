@@ -126,7 +126,7 @@ In total 24 of 30 with one hand per item. Rerun 2026-12-29 with the code as it i
 
 The 15 cm bowl is wider than the gripper's 12 cm opening, so it can't be clamped around
 the outside, and every one-handed way of getting it into the rack upside down failed (list
-at the end of this section). What works is to use the counter's front edge for a gap under
+at the end of this section; a hand that opens wider is the next section). What works is to use the counter's front edge for a gap under
 the rim, and both hands for the carry:
 
 1. **Get the bowl upside down with its rim over the counter edge.** A bowl already lying
@@ -264,6 +264,48 @@ opening such as the drain. The open wire rack is optional (`--wire-rack`, `WIRE_
 wires every 2.6 cm front to back, cross wires every 6 cm, and a row of tines for bowls. A
 wider gripper (17-18 cm) that clamps the outside hasn't been shown to work either: the
 unloading task's 18 cm version picked 0 of 5 bowls and wasn't debugged.
+
+> These results are from before `--noslip`: with held items no longer creeping, the two-hand modes load fewer
+> (1 to 2 of 3 on the wire rack). They need rework at `--noslip 10`.
+
+### Bowls with one hand that opens 18 cm (`roll_over`)
+
+The two-hand method above was tuned on one straight-sided bowl. Three scanned bowls (`bowl_white`,
+`bowl_patterned` and `bowl_turquoise` in `dish_unloading/scanned.py`) are near vertical at the rim and flare
+out at the foot. The stock fingers can't hold two of them by the foot at all, so none loads that way.
+
+With the `wide_flat_pads` hand (18 cm opening, flat 3 x 5 cm pads) one hand is enough, and the bowl is never let go of on the way:
+
+1. Pinch the near rim from above and slide the bowl to 4 cm from the counter's front edge.
+2. Come in level from the front, 16 to 24 degrees from below, and grip the bowl across its width.
+   The hand arrives closed and opens there: open, it clipped the bowl on its way past.
+3. Lift, roll the wrist over, and lower it into the rack.
+
+![The six steps, with bowl_white on tall_onepost](../../docs/img/bowl_roll_over.jpg)
+
+| Robot, with that hand | Loaded, ten starts for each of four bowls, moved by up to 25 cm |
+| --- | --- |
+| `tall_onepost` | 36 of 40 |
+| `pitch_onepost` | 36 of 40 |
+
+All the misses are the same start, 42 cm from the counter's front edge: the arm can't reach the near rim there.
+
+What it depends on:
+
+- **Fingers that open 18 cm.** The stock hand says the bowl is too wide and stops.
+- **On `tall_onepost`, the ±157.5° wrist roll** AhaRobot's own controller allows. The URDF's ±90° isn't enough. The bowl
+  goes in tilted by the 20 degrees or so that's missing, and drops flat when released.
+- **The motion planner.** Without a planned way through, the forearm swung into the wide fingers.
+- **`aharobot_loading.NOSLIP = 10`.** At 0, a held bowl creeps out of the still fingers at about 2 mm/s. That is the simulator's
+  soft contact and not real slipping. It cost the simple bowl 2 of 8 starts on `tall_onepost`.
+- Bowl positions still come from the simulator, and finger friction is assumed to be 1.5. Only the
+  simple dishwasher was tried, not `--dishwasher real`.
+
+```
+cd sim/grasp_model && MUJOCO_GL=egl python robot_trials.py --robots tall_onepost pitch_onepost --how rule \
+    --dishes simple:bowl bowl_white bowl_patterned bowl_turquoise --seeds 0 1 2 3 4 5 6 7 8 9 \
+    --bowl-mode roll_over --hand wide_flat_pads --bowl-jitter 0.25
+```
 
 ### Bowls in a sink, and why a low object under the rim doesn't help
 

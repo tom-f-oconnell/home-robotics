@@ -40,7 +40,8 @@ model's highest-scored proposal that has room for the hand. Stock gripper, point
 
 `robot_trials.py`: the trial of `sim/dishwasher_loading` with the motion planner on. The model's
 proposals are tried in order until one can be reached and also put into the rack. Two layouts per
-plate and piece of cutlery, one per cup and bowl.
+plate and piece of cutlery, one per cup and bowl. These ran with `--noslip 0`; the default is now 10, which
+stops held dishes creeping out of the fingers.
 
 | Loaded | `tall_stock_gripper`, rules | model | `pitch`, rules | model |
 | --- | --- | --- | --- | --- |
@@ -60,9 +61,10 @@ plate and piece of cutlery, one per cup and bowl.
   also hit the 90 s planning limit, so more time might find a few.
 - Cups have to be turned over, and big bowls need two hands. A one-handed grasp model solves neither, so
   the model was only tried on a few simple ones, to confirm that.
-- **None of the three realistic bowls loads on either robot.** The two-hand method was tuned on the one
-  simple bowl; for these, no base position lets both arms do the turn-over at the counter's edge.
-  Realistic cups: 4 of 8 on `tall_stock_gripper` (three of the four misses are glasses it can't
+- **None of the three realistic bowls loads with the stock hand.** The two-hand method was tuned on the one
+  simple bowl. A hand that opens 18 cm loads all four with one hand (`--bowl-mode roll_over --hand wide_flat_pads`):
+  36 of 40 on `tall_onepost`, 36 of 40 on `pitch_onepost`. See "Bowls with one hand" in `sim/dishwasher_loading/README.md`.
+- Realistic cups: 4 of 8 on `tall_stock_gripper` (three of the four misses are glasses it can't
   place with the grasp it has), 6 of 8 on `pitch`.
 
 ## What the model doesn't know
