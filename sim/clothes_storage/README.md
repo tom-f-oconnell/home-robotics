@@ -215,7 +215,11 @@ the cloth stayed put (it rose 0.3 to 0.6 cm and shifted 0.2 to 0.3 cm; hand stra
 - the table above (pads 11 of 12, stock 5 of 12) has to be rechecked for this before it's used;
 - `docs/runs/sticks_1229` is void: that test also pushed a finger through all four layers down to the table.
 
-`carry_bench.py` now counts these triangles (`stabbed_held`, `stabbed_laid`), and `carry_check.py` does it for older recordings.
+How deep matters: a firm grip presses cloth 1 to 3 mm into the soft contact. While hanging, the stock fingers above had
+cloth at most 1.0 mm inside; the pad had it 3.8 to 4.0 mm inside, which is through (it is 4 mm thick), and still after opening.
+The garment folds, with stock fingers on a 4.5 mm mesh, never had it in a run that passed (`sim/laundry_folding/stab_check.py`).
+
+`carry_check.py` gives that depth for recordings. `carry_bench.py` only counts these triangles (`stabbed_held`, `stabbed_laid`), so judge by `carry_check.py`.
 
 ```bash
 python sim/clothes_storage/carry_check.py carry_runs/front_<date>   # existing recordings, no GPU
