@@ -378,8 +378,12 @@ def get_trace_stats(run_id: str, step_id: str = "") -> dict:
     get_video_frames), how far it ended from the goal of its last move (mm), the smallest
     gripper opening (mm) and the fraction of the step it held its object with both
     fingers; how far tracked objects moved and where they ended; the largest sheet bend
-    (deg)."""
+    (deg); the arm motor that worked hardest as a share of its limit, and every arm motor
+    that got to 90% of its limit, with for how long (a motor at its limit for seconds
+    explains a hand that stopped short; a fraction of a second is a quick move)."""
     import numpy as np
+
+    from .recorder import effort_near_limit
 
     rd = _run_dir(run_id)
     z = np.load(rd / "traces.npz", allow_pickle=False)
@@ -415,6 +419,12 @@ def get_trace_stats(run_id: str, step_id: str = "") -> dict:
                 e[f"{k[5:]}_end_pos"] = [round(float(v), 3) for v in p[-1]]
         if "sheet_flex_deg" in z:
             e["max_sheet_bend_deg"] = round(float(np.abs(z["sheet_flex_deg"][m]).max()), 2)
+        if "effort" in z.files and len(z["effort_names"]):
+            names, eff = [str(n) for n in z["effort_names"]], np.abs(z["effort"][m])
+            j = int(eff.max(axis=0).argmax())
+            e["highest_motor_effort"] = {"motor": names[j], "share_of_limit": round(float(eff[:, j].max()), 2),
+                                         "at_s": round(float(t[m][eff[:, j].argmax()]), 2)}
+            e["motors_near_limit"] = effort_near_limit(names, t[m], eff)
         out[name] = e
     return out
 

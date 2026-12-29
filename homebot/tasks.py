@@ -110,7 +110,8 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
                               "failure": res.failure, "checks": [c.to_dict() for c in res.checks],
                               "outputs": plain(res.outputs), "sim_s": round(env.data.time - t0, 2),
                               "frames": rec.frames.get(st["id"] + (f"_try{attempt + 1}" if attempt else ""), []) if rec else [],
-                              "contacts": rec.contacts.get(st["id"] + (f"_try{attempt + 1}" if attempt else ""), []) if rec else []})
+                              "contacts": rec.contacts.get(st["id"] + (f"_try{attempt + 1}" if attempt else ""), []) if rec else [],
+                              "effort": rec.effort.get(st["id"] + (f"_try{attempt + 1}" if attempt else ""), []) if rec else []})
             if res.ok:
                 break
         if not res.ok and st.get("on_fail", "abort") != "continue":

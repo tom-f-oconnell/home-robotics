@@ -169,13 +169,26 @@ def holding_checks(ctx: Context, item: str, hands) -> list[Check]:
     return out
 
 
+def after_closing_checks(ctx: Context, goals: dict, limit: float = 0.004):
+    """Where each hand is once its fingers have closed, against where it was told to grasp.
+    A hand that was in place before closing and is not afterwards was pushed by the
+    closing itself (or the base was), and the steps that follow start from the wrong place."""
+    out = []
+    for h, goal in goals.items():
+        err = float(np.linalg.norm(ctx.robot.tcp_pose(h)[0] - np.asarray(goal, float)))
+        out.append(Check(f"{h}_tcp_error_after_closing_mm", err < limit, round(err * 1000, 1), round(limit * 1000, 1), "robot",
+                         "the same measurement once the fingers have closed; a jump means closing pushed the hand or the base"))
+    return out
+
+
 def held_hands(ctx: Context, item: str):
     return [h for h, it in ctx.memory.get("held", {}).items() if it == item]
 
 
 # ----------------------------------------------------------------------------- skills
 @skill(start="both hands empty; the item's two grasp points are reachable from some base pose",
-       success="both hands hold the item (finger contact on both fingers of both hands); TCP within 4 mm of plan",
+       success="both hands hold the item (finger contact on both fingers of both hands); TCP within 4 mm of plan, "
+               "before the fingers close and again after",
        recovery="re-plan the base pose and retry once; if fingers touch only on one side, shift the grasp 5 mm deeper",
        hands="two", tags=("grasp", "sheet", "tray"))
 def two_hand_grasp(ctx: Context, item: str, left_point: str, right_point: str, pre_distance: float = 0.07,
@@ -208,6 +221,7 @@ def two_hand_grasp(ctx: Context, item: str, left_point: str, right_point: str, p
     for h in r.hands:
         r.close_gripper(h)
     checks = [Check(f"{h}_tcp_error_mm", e[h] < 0.004, round(e[h] * 1000, 1), 4.0, "robot") for h in e]
+    checks += after_closing_checks(ctx, {h: v[1][0] for h, v in targets.items()})
     checks += [Check(f"{h}_gripper_not_empty", r.gripper_opening(h) > 0.0003, round(r.gripper_opening(h) * 1000, 2),
                      0.3, "robot", "opening after closing (mm); ~0 means it closed on nothing") for h in r.hands]
     checks += holding_checks(ctx, item, r.hands)
@@ -831,9 +845,10 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
     reach_from_above(ctx, {hand: pre})
     r.move_hands({hand: (p, R)}, 1.0, steps=3)
     r.close_gripper(hand)
+    closed = after_closing_checks(ctx, {hand: p})
     z0 = ctx.world.pose(item)[0][2]
     r.move_hands({hand: up}, 1.0, steps=3)
-    checks = [Check("base_arrived", arrived, source="robot")] + holding_checks(ctx, item, [hand])
+    checks = [Check("base_arrived", arrived, source="robot")] + closed + holding_checks(ctx, item, [hand])
     dz = ctx.world.pose(item)[0][2] - z0
     checks.append(Check("lifted_m", dz > 0.05, round(float(dz), 3), 0.05, "sim_state",
                         real_robot="hand height plus gripper still stalled short of closed"))

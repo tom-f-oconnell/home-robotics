@@ -5,11 +5,13 @@ A run directory holds:
   events.jsonl   - step starts/ends with their checks, notes from skills, device calls,
                    and each step's first contacts (which robot part or tracked object
                    touched what, and when)
-  traces.npz     - time series at TRACE_HZ: joint positions and commands; per hand the
-                   actual TCP, the commanded TCP (forward kinematics of the joint
-                   commands) and the current move's goal; gripper opening, finger
-                   contact with the held object, tracked objects' positions and
-                   orientations (quaternions w, x, y, z), sheet bend
+  traces.npz     - time series at TRACE_HZ: joint positions and commands, and how hard
+                   each arm motor works as a share of its limit (effort, with
+                   effort_names); per hand the actual TCP, the commanded TCP (forward
+                   kinematics of the joint commands) and the current move's goal;
+                   gripper opening, finger contact with the held object, tracked
+                   objects' positions and orientations (quaternions w, x, y, z), sheet
+                   bend
   frames/        - key frames: every step's first and last frame from each camera (so
                    the last frame of a failed step shows the state it failed in), the
                    pictures inspect_surface took, and the final state
@@ -20,8 +22,8 @@ A run directory holds:
   traces.png     - plots of the traces with step boundaries
   report.json / report.md - written by homebot.evaluate
 
-Real robot: the same recorder works from joint encoders, gripper current and the
-robot's cameras; only the `sim_state` parts (object poses) are missing there.
+Real robot: the same recorder works from joint encoders, servo load, gripper current
+and the robot's cameras; only the `sim_state` parts (object poses) are missing there.
 """
 
 from __future__ import annotations
@@ -34,6 +36,24 @@ import mujoco
 import numpy as np
 
 TRACE_HZ = 25
+EFFORT_NEAR = 0.9  # share of a motor's limit from which it counts as near its limit
+
+
+def effort_near_limit(names, t, effort, period=1.0 / TRACE_HZ) -> list[dict]:
+    """The motors that got to EFFORT_NEAR of their limit in a stretch of trace samples: for
+    each, the largest share of its limit and when, and for how long in all it was that
+    high (s), longest first. Sampled at TRACE_HZ, so a spike shorter than one sample can
+    be missed; a motor that is listed for seconds is one that could not do what it was told."""
+    effort, t = np.abs(np.asarray(effort, float)), np.asarray(t, float)
+    out = []
+    if effort.size == 0:
+        return out
+    for j, name in enumerate(names):
+        col = effort[:, j]
+        if col.max() >= EFFORT_NEAR:
+            out.append({"motor": str(name), "peak_share": round(float(col.max()), 2), "peak_s": round(float(t[col.argmax()]), 2),
+                        "seconds_near_limit": round(float((col >= EFFORT_NEAR).sum() * period), 2)})
+    return sorted(out, key=lambda e: -e["seconds_near_limit"])
 VIDEO_HZ = 8
 PLANE = int(mujoco.mjtGeom.mjGEOM_PLANE)
 
@@ -71,6 +91,9 @@ class Recorder:
         self._step_entries = {}  # pair -> its log entry in this step (to keep its largest force)
         self._f6 = np.zeros(6)
         self.contacts = {}  # step id -> [{"t": s, "between": [a, b]}, ...] first contacts in that step
+        self.effort = {}  # step id -> motors that got near their limit in that step (see effort_near_limit)
+        self._effort_names = []
+        self._step_row0 = 0
         self._next_trace = 0.0
         self._next_frame = 0.0
         self.step_id = None
@@ -183,6 +206,10 @@ class Recorder:
                 row[f"{h}_contact"] = float(any(all(r.touching(h, b)) for b in bodies))
         self._log_contacts()
         row["qpos_robot"], row["ctrl_robot"] = r.joint_state()
+        eff = r.joint_effort()
+        if eff:
+            self._effort_names = list(eff)
+            row["effort"] = np.array(list(eff.values()))  # share of each arm motor's limit, signed
         row["base"] = np.array(r.base_pose())
         for b in self.tracked:
             row[f"pos:{b}"] = d.xpos[m.body(b).id].copy()
@@ -219,14 +246,18 @@ class Recorder:
         self._step_pairs = set()
         self._step_entries = {}
         self._step_t0 = float(self.d.time)
+        self._step_row0 = len(self._rows)
         self.event("step_begin", skill=skill, args=args)
         self.snapshot(f"{step_id}_start")
 
     def step_end(self, step_id: str, result):
         frames = self.snapshot(f"{step_id}_end")
         self.step_marks.append((self._step_t0, float(self.d.time), step_id, bool(result.ok)))
+        rows = [r for r in self._rows[self._step_row0:] if "effort" in r]
+        self.effort[step_id] = effort_near_limit(self._effort_names, [r["t"] for r in rows], [r["effort"] for r in rows])
         self.event("step_end", ok=result.ok, failure=result.failure, checks=[c.to_dict() for c in result.checks],
-                   outputs=result.outputs, frames=frames, contacts=self.contacts.get(step_id, []))
+                   outputs=result.outputs, frames=frames, contacts=self.contacts.get(step_id, []),
+                   effort=self.effort[step_id])
         self.step_id = None
 
     # ------------------------------------------------------------------ finish
@@ -240,7 +271,7 @@ class Recorder:
             arrs = {k: np.array([r.get(k, np.nan) if not isinstance(r.get(k), np.ndarray) else r[k]
                                  for r in self._rows]) for k in keys}
             np.savez_compressed(self.dir / "traces.npz", **{k.replace(":", "__"): v for k, v in arrs.items()},
-                                video_t=np.array(self._video_t),
+                                video_t=np.array(self._video_t), effort_names=np.array(self._effort_names),
                                 step_marks=np.array([(a, b) for a, b, _, _ in self.step_marks]),
                                 step_names=np.array([n for _, _, n, _ in self.step_marks]))
             out["traces"] = "traces.npz"

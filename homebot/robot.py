@@ -112,6 +112,13 @@ class Robot:
     def commanded_tcp(self) -> dict[str, np.ndarray]: ...  # diagnostics: where the commands put each TCP
     def joint_state(self) -> tuple[np.ndarray, np.ndarray]: ...  # diagnostics: (measured, commanded)
 
+    def joint_effort(self) -> dict[str, float]:
+        """Diagnostics: how hard each arm motor is working right now, as a share of its
+        limit (1.0 or -1.0 = at the limit), by a readable name such as "right wrist pitch".
+        A motor at its limit explains a hand that stops short of where it was told to go. A
+        real robot reads this from servo load or motor current. Empty if it cannot tell."""
+        return {}
+
 
 SIDE = {"right": "r", "left": "l"}
 
@@ -213,6 +220,16 @@ class AhaRobotSim(Robot):
         q = np.array([self.d.qpos[a] for s in "rl" for a in c.qadr[s]])
         cmd = np.array([self.d.ctrl[a] for s in "rl" for a in c.aids[s]])
         return q, cmd
+
+    ARM_MOTORS = ("lift", "shoulder", "elbow", "wrist yaw", "wrist pitch", "wrist roll")
+
+    def joint_effort(self):
+        out = {}
+        for hand in ("right", "left"):
+            for name, a in zip(self.ARM_MOTORS, self.ctrl.aids[SIDE[hand]]):
+                limit = float(self.m.actuator_forcerange[a][1])
+                out[f"{hand} {name}"] = float(self.d.actuator_force[a]) / limit if limit > 0 else 0.0
+        return out
 
     def state(self):
         out = {"base": [round(v, 4) for v in self.base_pose()]}

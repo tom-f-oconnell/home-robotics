@@ -141,8 +141,9 @@ GOOD_JUDGEMENT = {
 }
 
 
-def fake_run(root: Path, name: str, seed: int, success: bool, failed=(), skill_for=None) -> Path:
-    """A run directory with the files the tools read, without running the simulator."""
+def fake_run(root: Path, name: str, seed: int, success: bool, failed=(), skill_for=None, effort=True) -> Path:
+    """A run directory with the files the tools read, without running the simulator. With
+    `effort`, the right wrist pitch motor sits at its limit through the over_bin step."""
     from PIL import Image
 
     rd = root / name
@@ -154,7 +155,9 @@ def fake_run(root: Path, name: str, seed: int, success: bool, failed=(), skill_f
                       "failure": None if ok else "x:y", "sim_s": 1.0, "outputs": {},
                       "checks": [Check("c", ok, 1.0, 2.0, "robot").to_dict()],
                       "frames": [f"frames/000_{sid}_end_overview.png"],
-                      "contacts": [{"t": 1.2, "between": ["bin_rim", "steel_sheet"], "peak_n": 3.5}] if sid == "over_bin" else []})
+                      "contacts": [{"t": 1.2, "between": ["bin_rim", "steel_sheet"], "peak_n": 3.5}] if sid == "over_bin" else [],
+                      "effort": [{"motor": "right wrist pitch", "peak_share": 1.0, "peak_s": 1.04, "seconds_near_limit": 0.64}]
+                      if sid == "over_bin" and effort else []})
         Image.new("RGB", (8, 6), (200, 100, 50)).save(rd / "frames" / f"000_{sid}_end_overview.png")
     report = {"task": "clear_print_bed", "task_version": 2, "author": "test", "seed": seed, "scene": "print_bed",
               "layout": {"bin_yaw_deg": 3.0}, "overrides": {}, "stopped_after": None, "aborted_at": None,
@@ -173,6 +176,9 @@ def fake_run(root: Path, name: str, seed: int, success: bool, failed=(), skill_f
         z[f"{h}_opening"] = np.full(n, 0.02)
         z[f"{h}_contact"] = np.ones(n)
     z["base"] = np.c_[np.linspace(0, 0.3, n), np.zeros(n), np.zeros(n)]
+    if effort:
+        z["effort_names"] = np.array(["right wrist pitch", "left lift"])
+        z["effort"] = np.c_[np.where((z["t"] > 1.0) & (z["t"] < 2.0), -1.0, 0.2), np.full(n, 0.1)]
     try:  # a six-frame video, one frame every half second, each a different grey
         import imageio.v2 as imageio
 
@@ -216,6 +222,7 @@ def test_report_markdown_and_summary(tmp_path):
     md = (b / "report.md").read_text()
     assert "Measured result: FAILED" in md and "FAIL c = 1.0" in md and "bin_yaw_deg 3.0" in md
     assert "what touched what" in md and "bin_rim + steel_sheet at 1.2 s (up to 3.5 N)" in md
+    assert "arm motors at 90% of their limit or more in this step" in md and "right wrist pitch 100%, 0.64 s" in md
     evaluate.save_judgement(a, "tester", dict(GOOD_JUDGEMENT))
     s = evaluate.summarize([a, b, tmp_path / "missing"])
     assert s["task_runs"] == 2 and s["measured_successes"] == 1
@@ -661,15 +668,57 @@ def test_recorder_logs_what_touched_what_and_films_two_views(tmp_path):
     assert max(c["peak_n"] for c in rec.contacts["drop"]) > 0.1  # with the largest force seen (N)
     assert any(set(pair) & {"sheet_l", "sheet_r", "print0"} for pair in hit)
     assert all(0.3 < c["t"] <= float(env.data.time) for c in rec.contacts["drop"])
+    # how hard each arm motor works, as a share of its limit: nothing is near its limit at rest
+    eff = r.joint_effort()
+    assert list(eff)[:2] == ["right lift", "right shoulder"] and len(eff) == 12 and "left wrist pitch" in eff
+    assert all(abs(v) < 0.5 for v in eff.values()) and abs(eff["right lift"]) > 0.01  # the lift carries the arm
+    assert rec.effort == {"rest": [], "drop": []}
     out = rec.finish()
     z = np.load(tmp_path / "run" / "traces.npz")
     assert len(z["video_t"]) >= 3 and list(z["step_names"]) == ["rest", "drop"]
+    assert z["effort"].shape == (len(z["t"]), 12) and list(z["effort_names"]) == list(eff)
     if out.get("video") == "video.mp4":  # with ffmpeg: one file per video camera, the same number of frames
         import imageio.v2 as imageio
 
         assert out["videos"] == {"overview": "video.mp4", "printer_cam": "video_printer_cam.mp4"}
         n = [imageio.get_reader(tmp_path / "run" / f).count_frames() for f in out["videos"].values()]
         assert n[0] == n[1] == len(z["video_t"])
+
+
+def test_motors_near_their_limit_are_listed_with_how_long():
+    from homebot.recorder import TRACE_HZ, effort_near_limit
+
+    t = np.arange(50) / TRACE_HZ
+    eff = np.zeros((50, 3))
+    eff[:, 0] = 0.5  # works, never near its limit
+    eff[10:35, 1] = -1.0  # at its limit for a second, pushing the other way
+    eff[20, 2] = 0.95  # one sample: a quick move
+    out = effort_near_limit(["a", "b", "c"], t, eff)
+    assert [e["motor"] for e in out] == ["b", "c"]  # longest first; "a" is not listed
+    assert out[0] == {"motor": "b", "peak_share": 1.0, "peak_s": 0.4, "seconds_near_limit": 1.0}
+    assert out[1]["seconds_near_limit"] == 0.04 and out[1]["peak_s"] == 0.8
+    assert effort_near_limit(["a"], [], np.zeros((0, 1))) == []
+
+
+def test_a_hand_pushed_off_by_its_own_fingers_closing_fails_the_grasp():
+    from types import SimpleNamespace
+
+    from homebot.skills.manipulation import after_closing_checks
+
+    where = {"left": np.array([0.1, 0.2, 0.9]), "right": np.array([0.3, 0.2, 0.9])}
+    ctx = SimpleNamespace(robot=SimpleNamespace(tcp_pose=lambda h: (where[h], np.eye(3))))
+    goals = {"left": [0.1, 0.2, 0.9005], "right": [0.3, 0.2233, 0.9]}  # 0.5 mm and 23.3 mm away
+    left, right = after_closing_checks(ctx, goals)
+    assert (left.name, left.passed, left.value, left.threshold) == ("left_tcp_error_after_closing_mm", True, 0.5, 4.0)
+    assert right.passed is False and right.value == 23.3 and right.source == "robot"
+    # both grasp skills measure it
+    import inspect
+
+    from homebot.skills import manipulation
+
+    for fn in (manipulation.two_hand_grasp, manipulation.pick_tool):
+        src = inspect.getsource(fn)
+        assert src.index("close_gripper") < src.index("after_closing_checks")
 
 
 def test_chassis_keep_out_is_an_exact_overlap_test():
@@ -751,7 +800,7 @@ def test_mcp_tools_through_a_client(tmp_path, monkeypatch):
     monkeypatch.setattr(skill_lib, "HERE", tmp_path)
     monkeypatch.setattr(ms, "REPO", tmp_path)
     a = fake_run(runs, "20261229-000001_clear_print_bed_s0", 0, True)
-    b = fake_run(runs, "20261229-000002_clear_print_bed_s1", 1, False, failed=("over_bin",))
+    b = fake_run(runs, "20261229-000002_clear_print_bed_s1", 1, False, failed=("over_bin",), effort=False)
 
     async def go():
         async with mcp.Client(ms.server) as c:
@@ -797,6 +846,16 @@ def test_mcp_tools_through_a_client(tmp_path, monkeypatch):
             assert "left_end_distance_to_goal_mm" not in st  # no move goal recorded in the fake traces
             assert (st["from_s"], st["to_s"]) == (1.0, 2.0) and 1.0 <= st["left_tracking_error_mm"]["worst_at_s"] <= 2.0
             assert st["base_moved_m"] == pytest.approx(0.1, abs=0.02)
+            # which motor worked hardest, and which were at their limit and for how long
+            assert st["highest_motor_effort"] == {"motor": "right wrist pitch", "share_of_limit": 1.0,
+                                                  "at_s": st["highest_motor_effort"]["at_s"]}
+            assert 1.0 < st["highest_motor_effort"]["at_s"] < 2.0
+            near = st["motors_near_limit"]
+            assert [e["motor"] for e in near] == ["right wrist pitch"] and near[0]["seconds_near_limit"] > 0.5
+            st = data(await call("get_trace_stats", run_id=a.name, step_id="wipe"))["wipe"]
+            assert st["highest_motor_effort"]["share_of_limit"] == 0.2 and st["motors_near_limit"] == []
+            st = data(await call("get_trace_stats", run_id=b.name, step_id="over_bin"))["over_bin"]
+            assert "highest_motor_effort" not in st  # a run recorded before motor effort was traced
             if (a / "video.mp4").exists():  # frames from the middle of a step, by simulated time
                 r = await call("get_video_frames", run_id=a.name, times_s=[1.1, 2.4])
                 assert [x.type for x in r.content] == ["text", "image", "text", "image"]

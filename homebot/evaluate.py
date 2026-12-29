@@ -132,6 +132,11 @@ def report_markdown(r: dict) -> str:
                      + "; ".join(f"{c['between'][0]} + {c['between'][1]} at {c['t']} s"
                                  + (f" (up to {c['peak_n']} N)" if c.get("peak_n") else "") for c in s["contacts"][:25])
                      + (" ..." if len(s["contacts"]) > 25 else ""))
+        if s.get("effort"):
+            L.append("arm motors at 90% of their limit or more in this step (largest share, total time): "
+                     + "; ".join(f"{e['motor']} {round(e['peak_share'] * 100)}%, {e['seconds_near_limit']} s"
+                                 for e in s["effort"][:8])
+                     + (" ..." if len(s["effort"]) > 8 else ""))
         if s["frames"]:
             L.append("frames: " + ", ".join(s["frames"]))
         L.append("")
