@@ -46,6 +46,8 @@ plate and piece of cutlery, one per cup and bowl.
 | --- | --- | --- | --- | --- |
 | Plates (5 dishes) | 10 of 10 | 6 of 10 | 10 of 10 | 6 of 10 |
 | Cutlery (8 pieces) | 16 of 16 | 10 of 16 | 7 of 16 | 0 of 16 |
+| Cups (10, of which 8 realistic) | 6 of 10 | 0 of 2 | 8 of 10 | 0 of 1 |
+| Bowls (4, of which 3 realistic) | 1 of 4 | 0 of 1 | 0 of 4 | 0 of 1 |
 
 - **The motion planner matters more than the grasp source.** Without it the rules loaded 0 of 6 realistic
   plates with `tall_stock_gripper`, and the model looked better on plates (7 of 10 against 2 of 10).
@@ -56,7 +58,12 @@ plate and piece of cutlery, one per cup and bowl.
 - The model's cutlery failures are mostly in choosing: none of the first 12 proposals could be both reached and
   put in the basket. It doesn't know which end has to be up. On `pitch`, most of those searches
   also hit the 90 s planning limit, so more time might find a few.
-- Cups have to be turned over, and big bowls need two hands. A one-handed grasp model solves neither.
+- Cups have to be turned over, and big bowls need two hands. A one-handed grasp model solves neither, so
+  the model was only tried on a few simple ones, to confirm that.
+- **None of the three realistic bowls loads on either robot.** The two-hand method was tuned on the one
+  simple bowl; for these, no base position lets both arms do the turn-over at the counter's edge.
+  Realistic cups: 4 of 8 on `tall_stock_gripper` (three of the four misses are glasses it can't
+  place with the grasp it has), 6 of 8 on `pitch`.
 
 ## What the model doesn't know
 
