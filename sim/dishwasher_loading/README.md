@@ -109,8 +109,9 @@ and 43 of 54 with moved starts.
 
 ### Held items creep, and the bowls relied on it (2026-12-29)
 
-With MuJoCo's `noslip_iterations` at 0, the default here, a held item slowly creeps out of
-closed fingers. `--noslip 10` stops that. Both current designs, layouts 0 to 2, wire rack,
+With MuJoCo's `noslip_iterations` at 0, as in every result before this section, a held item
+slowly creeps out of closed fingers. At 10, now the default, it doesn't (`--noslip 0` brings
+the creeping back). Both current designs, layouts 0 to 2, wire rack,
 planner on for everything but bowls (`slide_two_hands`):
 
 | Robot | Items | Creeping (0) | Fixed (10) |
@@ -124,8 +125,14 @@ planner on for everything but bowls (`slide_two_hands`):
 
 So **the bowl results below hold only for the creeping simulator**. With it fixed the bowl
 is tilted further once the right hand has left the rack, and in both `tall_onepost` failures
-the left hand still touches it at the end. The default stays 0 until the bowl routine copes;
-new work should use 10.
+the left hand still touches it at the end. The two-handed bowl
+modes have not been changed; `roll_over`, with an 18 cm opening, loads bowls at 10 (see below).
+
+The pitch arms' mugs turned out to depend on it too: repeated, 18 of 18 loaded with creeping
+and 0 of 18 without, so their 3 of 3 in the table was luck. The wire rack's bowl tines end
+3 mm from a mug standing in its spot. A firmly held mug came down on a tine and was levered
+onto its side. Loading now aims 1.5 cm further back (`MUG_BACK`): 9 of 9 on each design, 3 of
+them with starts moved by up to 6 cm.
 
 ### Results (2026-12-28, layouts 0, 1 and 2, stock ±90° wrist)
 
