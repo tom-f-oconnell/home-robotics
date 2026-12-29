@@ -473,6 +473,11 @@ fingers, 12 mm in from the edge, opened 40 mm:
 | at 45 degrees | 0.26 | 5.6 cm | 3.4 cm |
 | across the edge | 0.37 | 4.4 cm | 3.4 cm |
 
+None of these six runs left cloth hanging on the hand (`up` is 0). Check that first: cloth
+lifted off the table with the hand can still score well on the distances, which are
+measured from above. Single runs are provisional, since small shifts of the hand can
+change the outcome.
+
 Leaning the hand 30 degrees or more loses the cloth when the fingers open across the edge.
 Not yet swept finely: distance from the edge, opening, the taller design's flat pads.
 
