@@ -9,7 +9,7 @@
 ```bash
 pip install -r robot/cad/requirements.txt
 python -m robot.cad.pitch_arm && python robot/aharobot/build_pitch_arm.py   # after a change to the arm
-python -m robot.cad.reach                                                   # after a change to a robot or the shelves, 2.5 min
+python -m robot.cad.reach                                                   # after a change to a robot or the shelves, 3 min
 python -m robot.cad.render                                                  # docs/img/robot_*, about 30 s
 ```
 

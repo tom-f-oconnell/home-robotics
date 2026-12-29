@@ -19,7 +19,7 @@ import numpy as np
 
 import wheeled as w
 
-ROBOTS = ("tall", "pitch")
+ROBOTS = ("tall_onepost", "pitch_onepost")
 MM = 1e-3
 IN = 25.4 * MM
 
@@ -259,9 +259,9 @@ def uneven():
 
 def tipping():
     rows = []
-    jobs = [(r, b, a, l) for r in ("tall", "tall_riser", "pitch", "pitch_riser") for l in (0.0, 1.0) for b in ("stock", "both") for a in (0, 90, 180)]
+    jobs = [(r, b, a, l) for r in ("tall", "tall_onepost", "pitch", "pitch_onepost") for l in (0.0, 1.0) for b in ("stock", "both") for a in (0, 90, 180)]
     res = dict(zip(jobs, pool([("tip_angle", j, {}) for j in jobs])))
-    for r in ("tall", "tall_riser", "pitch", "pitch_riser"):
+    for r in ("tall", "tall_onepost", "pitch", "pitch_onepost"):
         for l in (0.0, 1.0):
             rows.append([r, f"{l:.1f} m", *(f"{res[r, b, a, l]:.0f}°" for b in ("stock", "both") for a in (0, 90, 180))])
     print("\nSlope at which a wheel first lifts")

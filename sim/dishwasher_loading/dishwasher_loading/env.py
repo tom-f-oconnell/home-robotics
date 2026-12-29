@@ -35,12 +35,6 @@ from dish_unloading.env import DishUnloadingEnv, ItemResult  # noqa: E402
 from dish_unloading.items import CUTLERY, ITEM_TYPES  # noqa: E402
 
 
-# rack-frame regions (rack body origin; see scene._rack_xml and scene.sample_layout)
-PLATE_ROWS = {"dinner_plate": (-0.22, 0.0), "side_plate": (0.07, 0.13)}  # first slot x, row y (y unused)
-PLATE_PITCH = 0.045
-BASKET = (np.array([0.05, -0.25]), np.array([0.25, -0.05]))  # x/y bounds in lower rack frame
-
-
 def loading_layout(seed: int, fill: float = 1.0) -> scene.Layout:
     """Unloading layout for `seed`, with the dishwasher load moved onto the counter.
 
@@ -121,12 +115,13 @@ class DishLoadingEnv(DishUnloadingEnv):
             if kind == "plate":
                 # Standing upright inside its row of tines. Plates lean against the
                 # tines, which moves the centre a few cm, so only the row is checked.
-                x_first, _ = PLATE_ROWS[it.type]
-                in_row = x_first - PLATE_PITCH / 2 < p[0] < x_first + 4.5 * PLATE_PITCH
+                x_first, _ = scene.PLATE_ROWS[it.type]
+                in_row = x_first - scene.PLATE_PITCH / 2 < p[0] < x_first + 4.5 * scene.PLATE_PITCH
                 correct = inside and in_row
                 oriented = abs((Rr.T @ R[:, 2])[0]) > 0.85  # normal within ~30 deg of rack x
             elif it.type in CUTLERY:
-                correct = inside and bool(np.all(p[:2] >= BASKET[0]) and np.all(p[:2] <= BASKET[1]))
+                bx, by = scene.BASKET_X, scene.BASKET_Y
+                correct = inside and bool(bx[0] <= p[0] <= bx[-1] and by[0] <= p[1] <= by[-1])
                 oriented = abs(R[2, 0]) > 0.5  # long axis within 60 degrees of vertical
             elif it.type == "chef_knife":
                 correct = inside

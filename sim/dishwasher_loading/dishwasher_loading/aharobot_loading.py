@@ -80,7 +80,17 @@ def held_pose(m, d, item):
 
 # chassis footprint in the base frame (x forward), from aharobot.xml base_chassis
 CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))
-DOOR = ((scene.DW_X[0] - 0.03, scene.DW_X[1] + 0.03), (-0.64, 0.0))
+DOOR_X = (scene.DW_X[0] - 0.03, scene.DW_X[1] + 0.03)
+
+
+def clear_y() -> float:
+    """Base y of the corridor in front of the open door, where the robot drives sideways."""
+    return -1.0 + scene.DOOR_FRONT_Y + 0.62
+
+
+def pre_height() -> float:
+    """How far above its spot an item is brought in, so it clears the rack's walls."""
+    return max(0.12, scene.RACK_WALL + 0.03)
 
 
 def set_sink_depth(depth: float):
@@ -102,7 +112,7 @@ def chassis_blocked(x, y, yaw) -> bool:
     pts = np.array(pts)
     if np.any(pts[:, 1] > -0.01):
         return True
-    in_door = (pts[:, 0] > DOOR[0][0]) & (pts[:, 0] < DOOR[0][1]) & (pts[:, 1] > DOOR[1][0])
+    in_door = (pts[:, 0] > DOOR_X[0]) & (pts[:, 0] < DOOR_X[1]) & (pts[:, 1] > scene.DOOR_FRONT_Y - 0.02)
     return bool(np.any(in_door))
 
 
@@ -246,7 +256,7 @@ def place_candidates(env, name, t, rel, regrasped: bool = False):
             pref = -abs(tR[2, 2])
         else:
             pref = -tR[2, 2]  # prefer approach pointing down
-        out.append(((tp + 0.12 * Z, tR), (tp, tR), pref))
+        out.append(((tp + pre_height() * Z, tR), (tp, tR), pref))
     out.sort(key=lambda c: -c[2])
     return [(a, b) for a, b, _ in out]
 
@@ -356,7 +366,7 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
         tr.notes.append("no base pose reaches the grasp")
         return tr
     tr.stage = "drive to pick"
-    g.drive_base(ctrl, *plan.base, clear_y=-1.0, keep_out=chassis_blocked)
+    g.drive_base(ctrl, *plan.base, clear_y=clear_y(), keep_out=chassis_blocked)
     # swing the arm round above the item, then lower to the pre-grasp pose: a straight joint
     # move from the carry pose can sweep the fingers through a tall item and tip it over
     if ITEM_TYPES[item_type].kind == "hollow":
@@ -446,7 +456,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped) -> Trial:
     ctrl.move_joints(SIDE, q_carry, 2.0)
     if not g.holding(m, d, SIDE, it.name):
         tr.notes.append("dropped while reorienting")
-    g.drive_base(ctrl, *plan2.base, clear_y=-1.0, keep_out=chassis_blocked)
+    g.drive_base(ctrl, *plan2.base, clear_y=clear_y(), keep_out=chassis_blocked)
     if getattr(ctrl, "path_blocked", False):
         tr.notes.append("no collision-free drive path to the rack base pose")
     if not g.holding(m, d, SIDE, it.name):
@@ -498,7 +508,7 @@ def _reach_any(ctrl, env, cands, item, tr, what, n_plan=4, from_here=True):
         plan = g.plan_base(m, d, SIDE, poses, near=poses[-1][0], ignore=[item], keep_out=chassis_blocked,
                            self_collide=True, stats=st)
         if plan is not None:
-            g.drive_base(ctrl, *plan.base, clear_y=-1.0, keep_out=chassis_blocked)
+            g.drive_base(ctrl, *plan.base, clear_y=clear_y(), keep_out=chassis_blocked)
             return i, plan.qs
     hits = sorted(st.get("hits", {}).items(), key=lambda kv: -kv[1])[:4]
     tr.notes.append(f"no base pose reaches the {what} (most common clashes: {hits})")
@@ -562,7 +572,8 @@ def tip_over_inside(ctrl, env, item, t, tr) -> bool:
     c = h - INSIDE_DEPTH / 2  # height of the push above the edge the cup turns about
     a_end = np.radians(TIP_ANGLE)
     cands = []
-    for deg in (90, 110, 70, 130) if ctrl.pitch_arm else (180, 150, 120):
+    ways = (90, 110, 70, 130) if ctrl.pitch_arm else (180, 150, 120)
+    for deg in ways:
         v = np.array([np.cos(np.radians(deg)), np.sin(np.radians(deg)), 0.0])
         R = g.tcp_frame(-Z, v)
         arc = [top + (rt - w - 0.012) * v]
@@ -575,6 +586,8 @@ def tip_over_inside(ctrl, env, item, t, tr) -> bool:
     got = _reach_any(ctrl, env, cands, item, tr, "push from inside")
     if got is None:
         return False
+    if EYES is not None:
+        EYES.fell_toward = np.radians(ways[got[0]])
     qs = got[1]
     g.close_gripper(ctrl, SIDE, seconds=0.4)
     ctrl.move_joints(SIDE, qs[0], 2.0)
@@ -969,7 +982,7 @@ def place_bowl_tilted(ctrl, env, it, tr, rel) -> Trial:
     p_now, R_now = g.tcp_pose(m, d, SIDE)
     q_carry, err = ctrl.ik_pose(SIDE, np.array([p_now[0], p_now[1], max(p_now[2], 1.1)]), R_now)
     ctrl.move_joints(SIDE, q_carry, 1.5)
-    g.drive_base(ctrl, *plan2.base, clear_y=-1.0, keep_out=chassis_blocked)
+    g.drive_base(ctrl, *plan2.base, clear_y=clear_y(), keep_out=chassis_blocked)
     if not g.holding(m, d, SIDE, it.name):
         tr.notes.append("dropped while driving")
     tr.stage = "place"
@@ -1017,7 +1030,7 @@ Y = np.array([0.0, 1.0, 0.0])
 
 def rack_floor_top() -> float:
     """Height of a rack's floor above the rack frame origin: wire tops or the solid plate."""
-    return scene.WIRE_R if scene.WIRE_RACKS else 0.004
+    return scene.rack_floor_top()
 
 
 def rot_interp(R0, R1, s):
@@ -1256,7 +1269,7 @@ def two_hand_pick(ctrl, env, it, tr):
         tr.notes.append(f"no base pose lets both hands reach the bowl at the counter edge ({why[0]})")
         return None
     base, qs = plan
-    g.drive_base(ctrl, *base, clear_y=-1.0, keep_out=chassis_blocked)
+    g.drive_base(ctrl, *base, clear_y=clear_y(), keep_out=chassis_blocked)
     tr.stage = "two-hand pick"
     g.set_gripper(ctrl, "l", L_RELEASE_OPEN)
     g.set_gripper(ctrl, "r", 0.025)
@@ -1313,7 +1326,7 @@ def _rack_bowl_poses(env, it, slot_x, approach_yaw, tilt, p0, R0, a_now):
         return p
 
     p_final = origin(R_tilt, SETDOWN_CLEAR)
-    p_pre = p_final + 0.12 * Z
+    p_pre = p_final + pre_height() * Z
     p_above = np.array([p_pre[0], p_pre[1], max(p0[2], p_pre[2])])
     return dict(above=(p_above, R_tilt), pre=(p_pre, R_tilt), final=(p_final, R_tilt),
                 flat=(origin(R_level, 0.004), R_level))
@@ -1370,7 +1383,7 @@ def two_hand_place(ctrl, env, it, tr, rel) -> Trial:
         tr.notes.append(f"no base pose lets both hands put the bowl in the rack ({_why(stats)})")
         return tr
     tr.stage = "two-hand carry"
-    g.drive_base(ctrl, *pl["base"], clear_y=-1.0, keep_out=chassis_blocked, accel=TWO_HAND_ACCEL, yaw_accel=0.6)
+    g.drive_base(ctrl, *pl["base"], clear_y=clear_y(), keep_out=chassis_blocked, accel=TWO_HAND_ACCEL, yaw_accel=0.6)
     hold = {s_: g.holding(m, d, s_, it.name) for s_ in "rl"}
     tr.notes.append(f"after the drive: bowl axis z {d.xmat[b][8]:.2f}; holding {hold}")
     if getattr(ctrl, "path_blocked", False):
@@ -1622,7 +1635,7 @@ def flop_bowl_edge_held(ctrl, env, item, rel, tr, overhang=OVERHANG, edge_y=0.0,
         return False
     i, base, qs_r, qs_l, phi = plan
     tr.notes.append(f"flip candidate {i} of {len(cands)} ({np.degrees(FLIP_TURNS[i // 2]):.0f} deg)")
-    g.drive_base(ctrl, *base, clear_y=-1.0, keep_out=chassis_blocked)
+    g.drive_base(ctrl, *base, clear_y=clear_y(), keep_out=chassis_blocked)
     ctrl.move_joints(SIDE, qs_r[0], 2.0)
     ctrl.run(0.4)
     # The bowl turns in the rim pinch while the hand turns over (15 to 45 degrees in
