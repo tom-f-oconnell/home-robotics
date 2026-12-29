@@ -86,7 +86,8 @@ def unload_cutlery(env, ctrl, robot, log=print, tries=3, only=None):
 def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
     """The chef knife, in the pulled-out upper rack: the low arm lays it on the counter with its
     handle over the front edge, at one of the x in `spot`. The high arm takes the end of the handle,
-    turns its hand down so that the blade hangs, and lowers it into a free slot of the block.
+    turns its hand down so that the blade hangs, and lowers it into a free slot of the block,
+    or lays it back and takes it another way if it sits in the fingers so that no slot fits.
     Returns [(stage, ok, note)]."""
     ctrl, m, d = sc.ctrl, sc.model, sc.data
     b = m.body(name).id
@@ -143,7 +144,6 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
     # Ways to hold the end of the handle, and ways to hang the knife over a free slot, either way
     # round. Few grips suit the block, so find one that does before picking the knife up.
     R, c = d.xmat[b].reshape(3, 3).copy(), d.xpos[b].copy()
-    axis = R[:, 0] * [1, 1, 0]
     L = scene.ITEM_TYPES["chef_knife"].dims[0]
     taken = [sc.zone_of_point(sc.item_center(i.name)) for i in sc.layout.items if i.type == "chef_knife"]
     goals = []
@@ -153,57 +153,78 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
             iR = np.stack([x, np.cross(z, x), z], axis=1)
             at = scene.BLOCK_POS + [scene.BLOCK_SLOTS_X[k], 0, 0.035 + L / 2 + 0.006]
             goals.append(((at + 0.20 * uo.Z, iR), (at, iR)))
-    grips = []
-    for back in (0.125, 0.14, 0.11):  # from the end of the handle, along the knife
-        for lean in (0, 20, -20, 40, -40):
-            a = np.radians(lean)
-            for s in (1, -1):
-                grips.append((c - axis * back, g.tcp_frame(np.cos(a) * axis + np.sin(a) * uo.Z, s * R[:, 1])))
-    got = None
-    for _ in range(4):
-        rels = [(Rt.T @ (c - p), Rt.T @ R) for p, Rt in grips]
-        pairs = [(i, j) for i in range(len(grips)) for j in range(len(goals))]
-        ways = [[g.tcp_for_item(rels[i], *pose) for pose in goals[j]] for i, j in pairs]
-        fit = u._plan_any(ways, [name], tries=4000, touch_ok=(), stats=(st := {}))
-        if not fit:
-            hits = sorted(st.pop("hits", {}).items(), key=lambda kv: -kv[1])[:4]
-            return done("plan block", False, f"{st} {hits}")
-        i = pairs[fit[1]][0]
-        p, Rt = grips[i]
-        got = u._plan_any([[(p - 0.10 * Rt[:, 2], Rt), (p, Rt)]], [name], openings=[0.025], tries=800, stats=(st := {}))
-        if got:
-            break
-        grips.pop(i)
-    if not got:
-        return done("plan pick, high arm", False, str(st)[:200])
-    _to(ctrl, u, got[0])
-    g.set_gripper(ctrl, "l", 0.025)
-    fs.go(ctrl, got[0].qs[1], 1.2)
-    g.close_gripper(ctrl, "l")
-    p, Rt = g.tcp_pose(m, d, "l")
-    g.move_tcp_pose(ctrl, "l", p + 0.15 * uo.Z - 0.05 * uo.Y, Rt, seconds=2.0)
-    if not g.holding(m, d, "l", name):
-        return done("grasp, high arm", False)
-    done("held by the high arm", True)
-    # The knife swings in the fingers as the hand turns down, so the plan may be off when it gets
-    # there. The slot leaves 4 mm on each side: plan again with how it hangs, until it fits.
-    for again in range(4):
-        rel = g.grasp_transform(m, d, "l", name)
-        ways = [[g.tcp_for_item(rel, *pose) for pose in goal] for goal in goals]
-        got = u._plan_any(ways, [name], tries=3000, touch_ok=(), stats=(st := {}))
+    # from the end of the handle, along the knife; how the hand leans; which way round
+    grips = [(back, lean, s) for back in (0.125, 0.14, 0.11) for lean in (0, 20, -20, 40, -40) for s in (1, -1)]
+
+    def hand(back, lean, s):
+        axis, a = R[:, 0] * [1, 1, 0], np.radians(lean)
+        return c - axis * back, g.tcp_frame(np.cos(a) * axis + np.sin(a) * uo.Z, s * R[:, 1])
+
+    for grip in range(3):
+        got = None
+        for _ in range(4):
+            rels = [(Rt.T @ (c - p), Rt.T @ R) for p, Rt in (hand(*k) for k in grips)]
+            pairs = [(i, j) for i in range(len(grips)) for j in range(len(goals))]
+            ways = [[g.tcp_for_item(rels[i], *pose) for pose in goals[j]] for i, j in pairs]
+            fit = u._plan_any(ways, [name], tries=4000, touch_ok=(), stats=(st := {}))
+            if not fit:
+                return done("plan block", False, _why(st))
+            i = pairs[fit[1]][0]
+            p, Rt = hand(*grips.pop(i))
+            got = u._plan_any([[(p - 0.10 * Rt[:, 2], Rt), (p, Rt)]], [name], openings=[0.025], tries=800, stats=(st := {}))
+            if got:
+                break
         if not got:
-            hits = sorted(st.pop("hits", {}).items(), key=lambda kv: -kv[1])[:4]
-            return done("plan block", False, f"{st} {hits}")
-        _to(ctrl, u, got[0], slow=True)
+            return done("plan pick, high arm", False, _why(st))
+        lie = got[0]
+        _to(ctrl, u, lie)
+        g.set_gripper(ctrl, "l", 0.025)
+        fs.go(ctrl, lie.qs[1], 1.2)
+        g.close_gripper(ctrl, "l")
+        p, Rt = g.tcp_pose(m, d, "l")
+        g.move_tcp_pose(ctrl, "l", p + 0.15 * uo.Z - 0.05 * uo.Y, Rt, seconds=2.0)
         if not g.holding(m, d, "l", name):
-            return done("carry to the block", False)
-        goal = goals[got[1]]
-        off, tilt = _line_up(ctrl, "l", b, goal)
-        if np.abs(off).max() < 0.005 and tilt < 3:
+            return done("grasp, high arm", False)
+        done("held by the high arm", True)
+        # The knife swings in the fingers as the hand turns down, so the plan may be off when it gets
+        # there. The slot leaves 4 mm on each side: plan again with how it hangs, until it fits.
+        fits, why = False, ""
+        for again in range(4):
+            rel = g.grasp_transform(m, d, "l", name)
+            ways = [[g.tcp_for_item(rel, *pose) for pose in goal] for goal in goals]
+            got = u._plan_any(ways, [name], tries=3000, touch_ok=(), stats=(st := {}))
+            if not got:
+                why = _why(st)
+                break
+            _to(ctrl, u, got[0], slow=True)
+            if not g.holding(m, d, "l", name):
+                return done("carry to the block", False)
+            goal = goals[got[1]]
+            off, tilt = _line_up(ctrl, "l", b, goal)
+            why = f"{np.round(off * 1000).tolist()} mm, {tilt:.0f} deg off"
+            if fits := np.abs(off).max() < 0.005 and tilt < 3:
+                break
+            g.drive_base(ctrl, q("base_x"), clear, q("base_yaw"), clear_y=None, speed=0.15)
+        if fits:
             break
+        done("line up with the slot", False, why)
+        if grip == 2:
+            return steps
+        # It sits in the fingers in a way that no slot takes: lay it back where it was, grip it another way.
         g.drive_base(ctrl, q("base_x"), clear, q("base_yaw"), clear_y=None, speed=0.15)
-    else:
-        return done("line up with the slot", False, f"{np.round(off * 1000).tolist()} mm, {tilt:.0f} deg off")
+        back = u._plan_any([[g.tcp_for_item(rel, c + dz * uo.Z, R) for dz in (0.12, 0.004)]], [name], tries=2500, stats=(st := {}))
+        if not back:
+            return done("lay it back on the counter", False, _why(st))
+        _to(ctrl, u, back[0], slow=True)
+        fs.go(ctrl, back[0].qs[1], 1.5)
+        g.set_gripper(ctrl, "l", 0.03, 0.8)
+        fs.go(ctrl, back[0].qs[0], 1.2)
+        ctrl.run(0.5)
+        R, c = d.xmat[b].reshape(3, 3).copy(), d.xpos[b].copy()
+        g.drive_base(ctrl, q("base_x"), clear, q("base_yaw"), clear_y=None)
+        if abs(c[2] - scene.COUNTER_Z) > 0.03 or c[1] < -0.05:
+            return done("lay it back on the counter", False, str(c.round(3).tolist()))
+        done("laid back on the counter", True, str(c.round(3).tolist()))
     _lower(ctrl, "l", b, goal, steps=10)
     g.set_gripper(ctrl, "l", 0.03)
     p, Rt = g.tcp_pose(m, d, "l")
@@ -212,6 +233,11 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
     r = next(r for r in sc.evaluate() if r.name == name)
     return done("block", r.success, f"zone={r.zone} upright={r.oriented} settled={r.settled}, "
                                     f"was {np.round(off * 1000).tolist()} mm off above the slot, plan {again + 1}")
+
+
+def _why(stats):
+    hits = sorted(stats.pop("hits", {}).items(), key=lambda kv: -kv[1])[:4]
+    return f"{stats} {hits}"
 
 
 def _reach(ctrl, side, b, pose, seconds):

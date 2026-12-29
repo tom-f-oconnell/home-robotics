@@ -233,10 +233,19 @@ class AhaRobotUnloader:
         side_off = np.array([np.sin(yaw), -np.cos(yaw), 0.0]) * 0.15  # right of centre
         target = np.array([bx, by, 0.0]) + fwd * 0.30 + side_off
         target[2] = TRAVEL_LIFT + 0.227 - 0.087 - 0.19 + 0.05
-        q, err = e.ctrl.ik_pose(s, target, R)
-        if err < 0.02:
-            turn = np.abs(q[1:] - d.qpos[e.ctrl.qadr[s]][1:]).max()
-            e.ctrl.move_joints(s, q, max(2.0, turn / 0.6))
+        now = d.qpos[e.ctrl.qadr[s]].copy()
+        for out in (0.0, 0.08, 0.16, -0.06):
+            q, err = e.ctrl.ik_pose(s, target + out * fwd, R)
+            if err < 0.02:
+                break
+        else:  # at least above the counter and the open drawer: what hangs low would shove that shut
+            q = now.copy()
+            q[0] = min(now[0] + max(0.0, target[2] - p[2]), m.jnt_range[m.jnt_qposadr.tolist().index(e.ctrl.qadr[s][0])][1])
+        up = now.copy()
+        up[0] = max(now[0], q[0])
+        e.ctrl.move_joints(s, up, max(0.5, (up[0] - now[0]) / 0.25))  # clear of the basket first
+        turn = np.abs(q[1:] - now[1:]).max()
+        e.ctrl.move_joints(s, q, max(2.0, turn / 0.6))
         other = "l" if s == "r" else "r"
         qo = np.array([d.ctrl[a] for a in e.ctrl.aids[other]])
         qo[0] = max(qo[0], TRAVEL_LIFT)
@@ -268,24 +277,29 @@ class AhaRobotUnloader:
         knife_or_fork = e._item_type[name] in CUTLERY + ("chef_knife",)
         # other dishwasher items may get nudged by the fingers; that's allowed
         loose = [i.name for i in e.layout.to_unload]
-        while len(failed) < 3:
+        while len(failed) < (5 if knife_or_fork else 3):
             seen_at = d.xpos[b].copy()
             ways = [w for w in look() if w[0] not in used]
+            if knife_or_fork:
+                ways = [w for w in ways if self._nothing_between(b, *w[1:])]
             if not ways:
                 break
             groups = [ways]
             if knife_or_fork:
                 edges = [w for w in ways if w[0].startswith("cutlery_edges")]
+                turned = [w for w in ways if w[0].startswith("cutlery_turned")]
+                firm = [w for w in turned if int(w[0].split("_")[2]) >= 30]
+                turned = [w for w in turned if int(w[0].split("_")[2]) < 30]
                 deep = [w for w in edges if int(w[0].split("_")[2]) >= 30]  # held by the very end, it slips when turned
                 shallow = [w for w in edges if int(w[0].split("_")[2]) < 30]
-                rest = [w for w in ways if not w[0].startswith("cutlery_edges")]
+                rest = [w for w in ways if not w[0].startswith(("cutlery_edges", "cutlery_turned"))]
                 # chef knife: hand leaning toward the blade first; the other way it ends up pointing
                 # back at the robot when the knife is laid down with its handle toward the robot
                 away = [w for w in rest if w[0].startswith("cutlery_flat_") and w[0].split("_")[3].startswith("-")]
                 rest = [w for w in rest if not any(w is x for x in away)]
                 # and near its balance point rather than by the end, so that it stays level
                 rest.sort(key=lambda w: int(w[0].split("_")[2]) if w[0].count("_") > 2 else 0)
-                groups = [g for g in (deep, shallow, rest, away) if g]  # squarest and firmest grip first
+                groups = [g for g in (deep, firm, shallow, turned, rest, away) if g]  # squarest and firmest grip first
             # First without touching any other dish, and with the fingers clear of the basket: a hand
             # resting on a neighbour or on the basket's handle stops short of the item.
             for clean in ((True, False) if knife_or_fork else (False,)):
@@ -337,6 +351,25 @@ class AhaRobotUnloader:
         if failed:
             return Attempt(name, "grasp", False, f"no grasp held ({', '.join(failed)})")
         return Attempt(name, "plan_pick", False, "no base pose reaches a grasp")
+
+    def _nothing_between(self, body, tcp, Rt, opening) -> bool:
+        """No wall or other piece between the open fingers and the item: closing, a finger would stop there."""
+        m, d = self.env.model, self.env.data
+        hit = np.zeros(1, np.int32)
+        for up in (0.0, 0.008):  # at the fingertips and a little above
+            for along in (-0.006, 0.0, 0.006):  # over the width of the pads
+                for side in (1, -1):
+                    v = side * Rt[:, 1]
+                    p, left = tcp - up * Rt[:, 2] + along * Rt[:, 0], opening
+                    while left > 0:
+                        x = mujoco.mj_ray(m, d, p, v, None, 1, body, hit)
+                        if x < 0 or x > left:
+                            break
+                        other = m.body(m.geom_bodyid[hit[0]]).name
+                        if m.geom_contype[hit[0]] and not other.startswith(("link_", "base")):
+                            return False
+                        p, left = p + (x + 1e-4) * v, left - x - 1e-4
+        return True
 
     def place_cutlery(self, name: str, tilts=(40.0, 30.0, 50.0)) -> Attempt:
         """Lay a piece of cutlery flat in its organiser slot, facing the slot's way.

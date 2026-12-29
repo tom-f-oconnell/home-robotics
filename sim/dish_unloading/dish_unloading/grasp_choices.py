@@ -69,6 +69,13 @@ def grasp_poses(item_type: str, pos, R, finger_depth: float = 0.04, max_open: fl
                         for off in (-0.009, 0.009):
                             out.append((f"cutlery_edges_{int(back * 1000)}_off", tip - up_end * back + off * R[:, 1],
                                         _frame(z, R[:, 1]), width + 0.013))
+            # Against a wall or the basket's handle there's no room for a finger on one side. Turned
+            # about the shaft, both fingers find room; the piece turns to fit them as they close.
+            for back in (0.018, 0.03, 0.045):
+                for deg in (30, -30, 60, -60, 90):
+                    a = np.radians(deg)
+                    out.append((f"cutlery_turned_{int(back * 1000)}_{deg}", tip - up_end * back,
+                                _frame(DOWN, np.cos(a) * R[:, 1] + np.sin(a) * np.cross(up_end, R[:, 1])), width + 0.012))
         else:  # lying flat: pinch the middle of the handle from above, across its width,
             # fingertips just clear of the surface underneath
             mid = pos - axis * (L - head_len) * 0.25
