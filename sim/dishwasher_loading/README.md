@@ -395,11 +395,39 @@ Starts moved by up to 6 cm (cups, seeds 1 and 2) or 25 cm (bowls, seeds 0 to 3),
 | Bowls (4 kinds) | wide | **15 of 16** | **15 of 16** |
 
 The cup miss is `glass_tapered`, put in leaning 25 degrees because nothing flatter was found. Both bowl misses are seed 3: `bowl_turquoise` stayed caught on a finger (`tall_onepost`), and no way in was found for
-`bowl_white` (`pitch_onepost`). One item is loaded at a time into an empty rack; a rack that already holds dishes isn't tested.
+`bowl_white` (`pitch_onepost`). These load one item at a time into an empty rack; for racks that fill up, see [Full mixed loads](#full-mixed-loads-in-one-run).
 
 ```
 cd sim/grasp_model && MUJOCO_GL=egl python robot_trials.py --robots tall_onepost pitch_onepost --how rule --types hollow \
     --bowl-mode roll_over --cup-mode roll_over --hand wide_flat_pads --item-jitter 0.06 --seeds 1 2 --dishwasher real
+```
+
+### Full mixed loads in one run
+
+`scripts/full_load.py` loads 14 to 21 dishes one after another into one realistic dishwasher, among the ones already there.
+Order: cutlery, plates, then in the upper rack the chef knife, glasses, mugs and bowls.
+
+@@TABLE@@
+
+What a filling rack needed, on top of loading single dishes:
+
+- **Cutlery** aims its lower end at the middle of a basket compartment, turned any way, and avoids the pieces already there. If
+  the hand can't get low enough it lets go up to 5 cm higher.
+- **Free places:** a plate or a piece of cutlery whose place can't be used takes a free slot or compartment; a cup may stand up
+  to 10 cm further along its row. Plates stay out of a slot that cutlery leans into; one that landed on a spoon kept the rack from closing.
+- **Plates are lined up above their slot** before going down. Without that, 2 of 6 dinner plates on `pitch_onepost` with stock fingers missed.
+- **Chef knife before the glasses**, which would be in the hand's way.
+- **Letting go for good:** after backing off, the hand checks that closing it wouldn't touch the dish. Once it was still
+  around a plate and carried it off again.
+- **Carrying** also keeps a long held piece, such as a spoon, off the robot's own arm.
+- A dish still on the counter after a miss is tried once more. A held dish with no way in is put back on the counter.
+
+What the simulator does for the robot: it sets each dish down at the same spot on the counter when it's its turn, says
+where everything is, and slides the racks with a force on the rack. (`sim/dishwasher_cycle` has the robot push the racks
+in and start the machine; the two haven't been joined for a full load.) A full load takes 22 to 41 minutes of robot time.
+
+```
+MUJOCO_GL=egl python sim/dishwasher_loading/scripts/full_load.py --robot pitch_onepost --hand stock --seeds 0 1 2
 ```
 
 ### Bowls in a sink, and why a low object under the rim doesn't help
