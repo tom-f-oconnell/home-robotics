@@ -35,12 +35,16 @@ class NotSeen(RuntimeError):
 
 
 class Eyes:
-    def __init__(self, seed=0, mounting: Mounting | None = None, drive_error=0.003, perfect=False, keep=False):
+    def __init__(self, seed=0, mounting: Mounting | None = None, drive_error=0.003, map_error=0.002,
+                 perfect=False, keep=False):
         """drive_error: m (1 sigma) the robot is off after driving from where it looked to
-        where it picks. perfect: no camera faults and no errors, to separate causes."""
+        where it picks. map_error: m (1 sigma), the counter's height in its map.
+        perfect: no camera faults and no errors, to separate causes."""
         self.args = dict(mounting=mounting, seed=seed, perfect=perfect)
         self.rng = np.random.default_rng(900 + seed)
         self.drive_error = 0.0 if perfect else drive_error
+        # how wrong the robot's map is about the counter's height (m)
+        self.map_error = 0.0 if perfect else map_error * float(np.random.default_rng(700 + seed).standard_normal())
         self.camera = None
         self.fell_toward = np.pi  # direction (rad) a cup was last pushed over in; its opening faces there
         self.log: list[dict] = []  # one entry per look: what was found, and the true error
@@ -52,12 +56,8 @@ class Eyes:
         m, d = env.model, env.data
         if self.camera is None:
             self.camera = Camera(m, "head_cam", **self.args)
-            self.locator = Locator(ITEM_TYPES, scene.COUNTER_Z)
-        self._stand(ctrl, al, VIEW_LIFT, VIEW)
-        fr = self.camera.see(d)
-        self._stand(ctrl, al, 1.0, al.START_BASE)
-        if getattr(ctrl, "planner", None) is not None:
-            ctrl.planner.park("l" if al.SIDE == "r" else "r")
+            self.locator = Locator(ITEM_TYPES, scene.COUNTER_Z + self.map_error)
+        fr = self._go_and_see(ctrl, al, back=moment == "tipped")
         self.locator.measure_surface(fr, COUNTER_X, COUNTER_Y)
         z = scene.COUNTER_Z
         xs, ys = X_SPAN, Y_SPAN
@@ -94,6 +94,24 @@ class Eyes:
         self.pos = best.pos + np.r_[self.drive_error * self.rng.standard_normal(2), 0]
         self.R = best.R
         return self.pos.copy(), self.R.copy()
+
+    def _go_and_see(self, ctrl, al, back=False):
+        """Drive to where the counter is in view, take the picture, and return to the start
+        spot, or with `back` to where the robot was, its arm as it was: a cup just pushed over
+        is best picked from there. (Re-picking it from a new spot dropped 6 of 6 glasses even
+        with exact positions, against 0 of 6 from the old one.)"""
+        m, d = ctrl.m, ctrl.d
+        base = [float(d.qpos[m.joint(j).qposadr[0]]) for j in ("base_x", "base_y", "base_yaw")]
+        arm = d.qpos[ctrl.qadr[al.SIDE]].copy()
+        self._stand(ctrl, al, VIEW_LIFT, VIEW)
+        frame = self.camera.see(d)
+        self._stand(ctrl, al, 1.0, al.START_BASE)
+        if getattr(ctrl, "planner", None) is not None:
+            ctrl.planner.park("l" if al.SIDE == "r" else "r")
+        if back:
+            ctrl.move_joints(al.SIDE, arm, 1.5)
+            g.drive_base(ctrl, *base, clear_y=al.clear_y(), keep_out=al.chassis_blocked)
+        return frame
 
     def _best(self, fr, dets, t, rest, yaw0):
         tries = [(self.locator.locate(fr, x, types=[t], resting=rest, yaw0=yaw0), x) for x in dets]

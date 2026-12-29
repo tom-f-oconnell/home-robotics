@@ -196,14 +196,83 @@ moves into the cupboard and back stay straight lines. Same 15 dishes at 1.40, 1.
 - All hits on `tall_onepost` are its hand grazing its own forearm (up to 51 N) with bowls and
   side plates. The one I traced is in the push at the end, a straight line, which isn't planned.
 - On an empty shelf the planner changes little: 222 of 234 planned moves were clear in a straight
-  joint-space line anyway. Shelves with other dishes on them aren't tested.
+  joint-space line anyway. The next section has shelves with dishes on them.
 - For both ways of moving: when the base faces the cupboard, it may now back the hand out if the
   arm has no room to fold. That matters most with posts on both arms, where the new arms
   went from 8 of 15 to 15 of 15 at 1.40 and at 1.55 m, on code from just before the fixes above.
 
-**Dishwasher loading**, 10 types x 3 layouts, bowls with `--bowl-mode slide_two_hands --wire-rack`:
-stock 27 of 30 (misses the glasses), `tall_onepost` 27 (misses the side plates: they slip in the fingers),
-`pitch` 19, `pitch_onepost` 15. With posts on both arms, on code from a few hours earlier, 8 of 30
-(stock arms) and 6 of 28 (new arms, two runs not finished): cutlery and side plates have no pose low enough.
+### Shelves that already hold dishes (`--full`)
 
-Not tested: unloading from the racks with a post, laundry with a post, stacking, full shelves.
+`python sim/design_study/first_shelf.py --robot tall_onepost --cab-z0 1.55 --full --planner
+--scanned dinner_plate_ruby_ring mug_white` fills the shelf with the same kind of dish, differently
+for each seed: a stack of 1 to 4 plates (the new one goes on top), 1 to 3 nested bowls to one side, or
+cups three across and two deep with one gap. `--scanned` uses the
+[realistic dishes](../dish_unloading/README.md#realistic-dishes).
+
+First shelf at 1.55 m, `--jitter 0.12`, seeds 10 to 14, which weren't used while writing the script
+(one bug showed up in seed 14; it was fixed and everything run again):
+
+| Robot | Simple dishes, without / with the planner | Scanned dishes, without / with the planner |
+| --- | --- | --- |
+| `tall_onepost` | 25 / 25 of 25 | 23 / 23 of 25 |
+| `pitch_onepost` | 25 / 25 of 25 | 24 / 24 of 25 |
+
+- No dish was dropped or knocked over, and none that was there moved more than 0.5 cm.
+- The misses are the robot finding no way to fit: twice a mug whose handle needs the room the
+  hand needs, once a dinner plate onto a stack of four. It then keeps the dish in its hand.
+- **The planner made no difference here.** Every planned move was clear in a straight joint-space
+  line. Shelves are entered from the front, and the gaps are too narrow for a detour. What matters
+  is choosing the spot, the base position and the arm pose together, and checking hand and dish
+  against everything on the way in and out. Both columns do that.
+- What it took: cups that don't fit with the hand around them are set down at the front edge and
+  pushed in, low enough not to tip over. Real plates lean on the stack below, so the push aims at the
+  raised rim and is repeated if the fingers slip off (up to 4 times). `st.item_low` was up to 4 cm
+  off for scanned dishes, which dropped them from that height.
+
+Limits: exact positions from the simulator, one kind of dish per shelf, one scan per kind, and nothing
+stacked in front of the free spot.
+
+**Dishwasher loading**, 10 types x 3 layouts (2 to 4), bowls with `--bowl-mode slide_two_hands --wire-rack`.
+"Creep fixed" is `--noslip 10`: at MuJoCo's setting of 0, everything held creeps out of closed fingers.
+
+| Robot | As first published | Creep fixed | Creep fixed and `--planner` |
+| --- | --- | --- | --- |
+| stock | 27 of 30 | 28 | 29 |
+| `tall_onepost` | 27 | 26 | 29 |
+| `pitch` | 19 | not run | 19 |
+| `pitch_onepost` | 15 | 14 | 19 |
+
+- The three side plates `tall_onepost` missed were a script fault: the hand hit its own forearm on
+  the way. With the planner all three load.
+- The new arms' remaining misses are forks, spoons and teaspoons (no base position found that
+  reaches the basket, or crooked) and bowls (no base position for both hands). Not known whether that's the arm.
+- Bowls depend on the layout: with the creep fixed, layouts 0 to 2 gave `tall_onepost` only 1 of 3
+  ([loading README](../dishwasher_loading/README.md)), against 3 of 3 here.
+- With posts on both arms, on older code, 8 of 30 (stock arms) and 6 of 28 (new arms).
+
+## Unloading with one arm on a post (2026-12-29)
+
+`unload_onepost.py`: the low right arm takes a dish out of a full rack and sets it on the
+counter, then the high left arm puts it on a 1.55 m shelf. Real finger contact, creep fixed.
+
+    MUJOCO_GL=egl python sim/design_study/unload_onepost.py --robot tall_onepost --seeds 2 3 4 5 6
+    MUJOCO_GL=egl python sim/design_study/unload_onepost.py --robot pitch_onepost --dishwasher real --seeds 2 3 4
+
+| Robot | Simple dishwasher, 5 dishes x 5 layouts | Realistic dishwasher, x 3 layouts |
+| --- | --- | --- |
+| `tall_onepost` | 25 of 25 | 15 of 15 |
+| `pitch_onepost` | 24 of 25 | 15 of 15 |
+
+- **The one miss** is a mug the high arm found no way to grip on the counter. The low arm reached the
+  counter, but only with the handle in the way, so it's how the two halves are planned (separately), not height.
+- **"The gripper is the limit for bowls" was wrong**, at least here. Bowls held by their foot fell while
+  driving only because of the creep. The high arm then grips the foot at a slope, sets the bowl
+  down at the shelf's edge and pushes it in. This leans on the assumed finger friction (1.5, rubbery pads).
+- Other script faults fixed on the way: the base was picked from a few fixed spots instead of
+  solved with the arm (side plates had none), and hands came in level and hit the rack's wall.
+- **Easier than real life:** one dish per run, taken in the easiest order; the rest of its rack is full,
+  but the other rack and the cutlery are left out; the shelf is empty; neighbours may be nudged;
+  rack and door are already open; positions come from the simulator. Cups and bowls end upside down on the shelf.
+- The planner wasn't used. The layouts were also the ones used while fixing the script.
+
+Not tested: cutlery with a post, a whole load in one go, laundry with a post.

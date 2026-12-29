@@ -50,14 +50,20 @@ def main():
                     help="move the item's start by up to this many metres, and turn cutlery up to 25 degrees")
     ap.add_argument("--vision", action="store_true", help="find items with the head camera (robot/vision) instead of "
                     "reading their positions from the simulator; not for bowls yet")
+    ap.add_argument("--mounting-error", type=float, default=1.0, help="with --vision: scale of the error in the "
+                    "camera's believed place (1 = 3 mm and 0.3 degrees per axis, 1 sigma)")
     ap.add_argument("--perfect-camera", action="store_true", help="with --vision: no depth faults or position errors")
     ap.add_argument("--out", default=None)
     ap.add_argument("--dishwasher", choices=("simple", "real"), default="simple",
                     help="simple boxes (default), or real: a traced RoboCasa model with solid wires and tines")
+    ap.add_argument("--noslip", type=int, default=None, help="friction passes that stop held items creeping "
+                    "(default: aharobot_loading.NOSLIP; 0 = off)")
     args = ap.parse_args()
     from dishwasher_loading import aharobot_loading
 
     aharobot_loading.VARIANT = args.variant
+    if args.noslip is not None:
+        aharobot_loading.NOSLIP = args.noslip
     aharobot_loading.scene.use_dishwasher(args.dishwasher)
     aharobot_loading.RISER = args.riser
     aharobot_loading.RISER_ARMS = args.riser_arms
@@ -96,9 +102,10 @@ def main():
         t0 = time.time()
         eyes = None
         if args.vision:
-            from dishwasher_loading.seeing import Eyes
+            from dishwasher_loading.seeing import Eyes, Mounting
 
-            eyes = aharobot_loading.EYES = Eyes(seed=seed, perfect=args.perfect_camera)
+            eyes = aharobot_loading.EYES = Eyes(seed=seed, perfect=args.perfect_camera, mounting=Mounting(
+                0.003 * args.mounting_error, 0.3 * 3.14159 / 180 * args.mounting_error))
         try:
             regrasp = args.bowl_mode if t == "bowl" and args.bowl_mode else False if args.no_regrasp else None
             tr = run_trial(seed, t, on_step=on_step, wide_wrist=wrist, regrasp=regrasp,

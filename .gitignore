@@ -13,4 +13,5 @@ check_*.png
 runs/
 MUJOCO_LOG.TXT
 judge_prompt.md
+.venv-vision/
 practice_data/
