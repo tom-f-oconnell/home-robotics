@@ -714,8 +714,21 @@ Bench, stock fingers, 5 mm mesh, 6 tries each, cm from a clean fold:
 
 Drawing back doesn't unroll the strip. The fold landed more evenly on the bench, but on whole
 shirts it was no better: 0 of 6 passed against 2 of 6 without. So it stays off, and none of
-these versions is ready to replace the three-part fold. What is left to try is turning the
-strip over (a hand that tips over with the cloth, or the other hand smoothing it out).
+these versions is ready to replace the three-part fold. 
+*Tipping the hand over with the cloth doesn't help either* (`grasp_bench.py --lean 30
+--lean-drop -60`: the fingers come in pointing 30 degrees into the cloth and leave pointing 60
+degrees back). Stock fingers, 5 mm mesh, 23 tries over nine pairs of angles and three
+depths, no finger through the cloth once it was carried:
+
+- Starting within 20 degrees of straight down: the strip stays doubled back or nearly so.
+- Starting at 30 degrees, 1.2 cm in: the strip does come out flat (`flat` 0.4 to 1.0 instead of
+  about -1.3), but the hand holds a third as much cloth, and the edge lands 2.6 to 3.0 cm off
+  against 1.1 to 3.2 without tipping (same three hand errors).
+- Starting at 45 degrees or more, or grabbing 1.8 or 2.5 cm in: the cloth slipped out in 11 of 13.
+- A first look at the arms (IK only, not followed up): `tall_onepost` managed about 15 degrees
+  where sleeves are grabbed and laid, `pitch_onepost` none that the solver found.
+
+So it wasn't tried on whole shirts. Untried: the other hand smoothing the strip out.
 
 `tshirt_sp_2`'s limit is hard to meet even so: a perfectly flat fold leaves 0.9 cm to spare
 without `SLEEVE_PAST`. The limits here are LeHome's median shares put on FoldNet's shapes,

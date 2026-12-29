@@ -192,7 +192,7 @@ def patch(width, cell):
 
 
 def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear, cell, width, out, wipe=0.0, wipe_clear=0.002,
-          grab_height=0.001):
+          grab_height=0.001, lean_drop=None):
     t0 = time.perf_counter()
     urdf, fingers = make_hand(robot)
     fn.au.ROBOT_URDF = urdf
@@ -206,33 +206,41 @@ def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear,
     sim = fn.FoldSim("bench", device, add_cloth=add)
     sim.prismatic |= {"bench_x", "bench_y", "bench_z"}
     a, b = np.radians(yaw), np.radians(-lean)  # -: fingers point toward +x, into the cloth
-    Rh = rot("y", b) @ rot("z", a) @ FLIP  # the hand's axes, in the order of AXES
-    lowest = min(((vf + g * ax) @ Rh.T)[:, 2].min() for g in (opening / 2, closed / 2, fg.GRIP_RELEASE)
-                 for vf, ax in fingers.values())
-    reach = -lowest  # how far the lowest part of the fingers is below the TCP
-    state = dict(p=np.array([X_EDGE + inset, 0.0, TT + reach + 0.06]), g=opening / 2)
+    b1 = b if lean_drop is None else np.radians(-lean_drop)
+
+    def axes(b):
+        return rot("y", b) @ rot("z", a) @ FLIP  # the hand's axes, in the order of AXES
+
+    def below(b):  # how far the lowest part of the fingers is below the TCP
+        return -min(((vf + g * ax) @ axes(b).T)[:, 2].min() for g in (opening / 2, closed / 2, fg.GRIP_RELEASE)
+                    for vf, ax in fingers.values())
+
+    reach = below(b)
+    state = dict(p=np.array([X_EDGE + inset, 0.0, TT + reach + 0.06]), g=opening / 2, b=b)
     frames, hands = [], []
 
     def pose():
-        return dict(bench_x=state["p"][0], bench_y=state["p"][1], bench_z=state["p"][2], bench_yaw=a, bench_lean=b,
+        return dict(bench_x=state["p"][0], bench_y=state["p"][1], bench_z=state["p"][2], bench_yaw=a, bench_lean=state["b"],
                     joint_r7r=state["g"], joint_r7l=-state["g"])
 
     def cloth():
         return sim.state_0.particle_q.numpy() / CM
 
-    def go(seconds, path=None, g=None):
+    def go(seconds, path=None, g=None, lean=None):
         k = max(1, round(seconds * sim.fps))
         g0 = state["g"]
         for i in range(1, k + 1):
             f = 0.5 - 0.5 * np.cos(np.pi * i / k)
             if path:
                 state["p"] = path(f)
+            if lean:
+                state["b"] = lean(f)
             if g is not None:
                 state["g"] = g0 + f * (g - g0)
             sim.set_robot_target(pose())
             sim.step()
             frames.append(cloth())
-            hands.append([*state["p"], a, b, state["g"]])
+            hands.append([*state["p"], a, state["b"], state["g"]])
 
     def line(to):
         p0, to = state["p"].copy(), np.asarray(to, float)
@@ -243,7 +251,7 @@ def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear,
     mid = np.abs(y0) <= 0.03 + 1e-9
 
     def between():
-        rel = (cloth() - state["p"]) @ Rh
+        rel = (cloth() - state["p"]) @ axes(state["b"])
         return (np.abs(rel[:, 0]) < 0.02) & (np.abs(rel[:, 1]) < state["g"] + 0.012) & (rel[:, 2] > -0.03) & (rel[:, 2] < 0.02)
 
     sim.set_robot_pose(pose())
@@ -257,7 +265,7 @@ def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear,
     c = cloth()
     x1 = X_EDGE + 2 * LINE - inset + wipe
     under = np.hypot(c[:, 0] - x1, c[:, 1]) < 0.03
-    drop = np.array([x1, 0.0, c[under, 2].max() + reach + drop_clear])
+    drop = np.array([x1, 0.0, c[under, 2].max() + below(b1) + drop_clear])
     arc = LINE - inset - 0.005
     s0 = state["p"].copy()
 
@@ -266,7 +274,7 @@ def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear,
 
     for k in (0.5, 1.0):
         base = 0.0 if k == 0.5 else 0.5
-        go(1.0, lambda f, base=base: over(base + 0.5 * f))
+        go(1.0, lambda f, base=base: over(base + 0.5 * f), lean=lambda f, base=base: b + (base + 0.5 * f) * (b1 - b))
         if k == 0.5:
             held = between()
             marks["carried"] = len(frames) - 1
@@ -300,7 +308,7 @@ def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear,
     # inside it: 1.5 = flat, -1.5 = folded back under or over itself
     inner = edge + round(0.015 / cell) * row
     flat = (end[edge][:, 0] - end[inner][:, 0])[mid].mean() * 100
-    r = dict(robot=robot, yaw=yaw, lean=lean, inset_mm=round(inset * 1000, 1), opening_mm=round(opening * 1000),
+    r = dict(robot=robot, yaw=yaw, lean=lean, lean_drop=lean if lean_drop is None else lean_drop, inset_mm=round(inset * 1000, 1), opening_mm=round(opening * 1000),
              closed_mm=round(closed * 1000, 1), release=release, drop_clear_mm=round(drop_clear * 1000, 1),
              cell_mm=round(cell * 1000, 1), width_cm=round(width * 100, 1),
              closed_lo=int(held0[:n].sum()), closed_hi=int(held0[n:].sum()),
@@ -310,7 +318,7 @@ def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear,
              wipe_clear_mm=round(wipe_clear * 1000, 1), grab_mm=round(grab_height * 1000, 1),
              **{f"deep_{k}": x for k, x in deep.items()}, up=up, wall_s=round(time.perf_counter() - t0))
     out.mkdir(parents=True, exist_ok=True)
-    name = f"{robot}_y{yaw:g}_l{lean:g}_i{r['inset_mm']:g}_o{r['opening_mm']}_c{r['closed_mm']:g}_{release}_d{r['drop_clear_mm']:g}_{r['cell_mm']:g}mm" + (f"_w{r['wipe_mm']:g}_{r['wipe_clear_mm']:g}" if wipe else "") + (f"_g{r['grab_mm']:g}" if grab_height != 0.001 else "")
+    name = f"{robot}_y{yaw:g}_l{lean:g}_i{r['inset_mm']:g}_o{r['opening_mm']}_c{r['closed_mm']:g}_{release}_d{r['drop_clear_mm']:g}_{r['cell_mm']:g}mm" + (f"_w{r['wipe_mm']:g}_{r['wipe_clear_mm']:g}" if wipe else "") + (f"_g{r['grab_mm']:g}" if grab_height != 0.001 else "") + (f"_t{lean_drop:g}" if lean_drop is not None else "")
     np.savez_compressed(out / f"{name}.npz", cloth=np.array(frames, np.float32)[::3], hand=np.array(hands)[::3],
                         tris=tri, result=json.dumps(r))
     path = out / "bench.csv"
@@ -340,6 +348,8 @@ def main():
     ap.add_argument("--drop-clear", type=num(float), default=[fg.DROP_CLEAR], help="m, see fold_garment.py")
     ap.add_argument("--grab-height", type=num(float), default=[0.001], help="m, fingertips above the table when closing")
     ap.add_argument("--wipe", type=float, default=0.0, help="m, lay the edge this far past its place and draw it back")
+    ap.add_argument("--lean-drop", type=float, default=None, help="deg, tip the hand to this lean on the way over (default: as --lean);"
+                    " below 0 the fingers point back at the fold line, so the edge turns over with the hand")
     ap.add_argument("--cell", type=float, default=0.005, help="m, cloth mesh spacing (LeHome's garments: about 3 mm)")
     ap.add_argument("--width", type=float, default=0.12, help="m, length of the edge")
     ap.add_argument("--device", default=None)
@@ -347,7 +357,8 @@ def main():
     a = ap.parse_args()
     for case in itertools.product(a.robot, a.yaw, a.lean, a.inset, a.opening, a.closed, a.release, a.drop_clear, a.grab_height):
         robot, *rest, height = case
-        bench(robot, a.device, *rest, a.cell, a.width, a.out, wipe=a.wipe, wipe_clear=0.006, grab_height=height)
+        bench(robot, a.device, *rest, a.cell, a.width, a.out, wipe=a.wipe, wipe_clear=0.006, grab_height=height,
+              lean_drop=a.lean_drop)
 
 
 if __name__ == "__main__":
