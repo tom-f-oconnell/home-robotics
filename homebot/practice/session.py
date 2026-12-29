@@ -40,11 +40,12 @@ class Grasp:
     opening: float  # m between the fingers on the way in
     features: dict  # numbers the chooser learns from
     info: dict = field(default_factory=dict)  # anything else worth saving
+    carry_height: float = 1.15  # m, of the hand while driving
     bases: list | None = None  # where the base stands to pick up and to put down (tasks that drive)
 
     def saved(self):
         return dict(hand=self.hand, pick=self.pick, lift=self.lift, place=self.place, opening=self.opening,
-                    features=self.features, info=self.info, bases=self.bases)
+                    features=self.features, info=self.info, bases=self.bases, carry_height=self.carry_height)
 
 
 @dataclass
@@ -53,6 +54,13 @@ class Limits:
     minutes: float = 60.0
     misses_in_a_row: int = 6  # then ask a person
     stop_file: str = "STOP"  # creating this file in the session's folder ends it after the current attempt
+
+
+def ride(pose, a, b):
+    """Where a hand pose ends up when the base drives from a to b (x, y, yaw) with the arm still."""
+    c, s = np.cos(b[2] - a[2]), np.sin(b[2] - a[2])
+    R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+    return R @ (np.asarray(pose[0]) - np.r_[a[:2], 0]) + np.r_[b[:2], 0], R @ pose[1]
 
 
 class NeedsPerson(RuntimeError):
@@ -135,7 +143,7 @@ class Session:
             rec.keep(name, fr)
         cands = task.grasps(frame, move, self.rng)
         chance = strategy.chances([c.features for c in cands]) if cands else []
-        pick, tried = None, []
+        pick, tried, t0 = None, [], time.monotonic()
         for i in strategy.order([c.features for c in cands], self.rng) if cands else []:
             c = cands[i]
             ok = self._can(c)
@@ -143,7 +151,7 @@ class Session:
             if ok:
                 pick = i
                 break
-            if len(tried) >= task.max_reach_checks:
+            if len(tried) >= task.max_reach_checks or time.monotonic() - t0 > task.max_reach_s:
                 break
         considered = dict(considered=[dict(c.saved(), chance=None if np.isnan(p) else round(float(p), 3)) for c, p in zip(cands, chance)],
                           reach_checks=tried, chosen=None if pick is None else int(pick))
@@ -187,16 +195,23 @@ class Session:
             c.bases[k] = here if r.reachable(c.hand, poses, here) else r.stand_for(c.hand, poses, poses[-1][0][:2])
             if c.bases[k] is None:
                 return False
-        if self._drives_with_it(c):  # raised and turned for the drive
-            return r.reachable(c.hand, [c.lift, self._raised(c)], c.bases[0])
-        return True
+        for c.carry_height in self.task.carry_heights:  # up, across, down: also without a drive between
+            if (r.reachable(c.hand, [self._high(c), *c.place], c.bases[1])
+                    and r.reachable(c.hand, [c.lift, *self._raised(c)], c.bases[0])
+                    and r.route(*c.bases, c.hand, self._raised(c)[-1])):
+                return r.route(r.base(), c.bases[0])
+        return False
 
-    @staticmethod
-    def _drives_with_it(g):
-        return g.bases is not None and np.linalg.norm(np.subtract(g.bases[0], g.bases[1])) > 1e-3
+    def _high(self, g):
+        """Above the goal, high enough to be driven there."""
+        p, R = g.place[0]
+        return np.r_[p[:2], max(p[2], g.carry_height)], R
 
     def _raised(self, g):
-        return np.r_[g.lift[0][:2], max(g.lift[0][2], self.task.carry_height)], g.place[-1][1]
+        """Straight up from the pick, then the arm as it will be above the goal, so that it
+        only has to go down after the drive."""
+        p, R = g.lift
+        return [(np.r_[p[:2], max(p[2], g.carry_height)], R), ride(self._high(g), g.bases[1], g.bases[0])]
 
     def _go(self, rec, g, move, frame, ev, flags) -> str:
         r, task = self.robot, self.task
@@ -231,12 +246,14 @@ class Session:
             return "slipped" if between else "missed"
         self.holding = True
         rec.stage("carry")
-        if self._drives_with_it(g):
-            r.move(g.hand, self._raised(g), task.seconds["carry"])
+        if g.bases:
+            for p in self._raised(g):
+                r.move(g.hand, p, task.seconds["carry"])
             if not r.drive(g.bases[1]):
                 ev["no_route"] = "to the goal"
                 self._put_back(g)
                 return "out_of_reach"
+            r.move(g.hand, self._high(g), task.seconds["carry"])  # takes out what the drive was off by
         for p in g.place[:-1]:
             r.move(g.hand, p, task.seconds["carry"])
         r.wait(0.2)

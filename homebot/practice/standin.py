@@ -82,8 +82,20 @@ def laundry_scene(home, seed=0, pieces=3):
     return scene_xml(body), scene_xml(furniture)
 
 
+def _compose(a, rel):
+    """The place `rel` as seen from `a`, both (x, y, yaw)."""
+    c, s = np.cos(a[2]), np.sin(a[2])
+    return float(a[0] + c * rel[0] - s * rel[1]), float(a[1] + s * rel[0] + c * rel[1]), float(a[2] + rel[2])
+
+
+def _between(a, b):
+    c, s = np.cos(a[2]), np.sin(a[2])
+    x, y = b[0] - a[0], b[1] - a[1]
+    return c * x + s * y, -s * x + c * y, b[2] - a[2]
+
+
 class StandIn(PracticeRobot):
-    search_s = 12.0  # longest search for a place to stand, for one end of one grasp
+    search_s = 6.0  # longest search for a place to stand, for one end of one grasp
     effort_stop = (0.98, 2.0)  # stop when a motor is at this share of its limit for this long (s)
 
     def __init__(self, scene, robot="tall_stock_gripper", base=(0, 0, 0), seed=0, prepare=None, perfect_camera=False,
@@ -100,6 +112,7 @@ class StandIn(PracticeRobot):
         self.name = robot
         self.calls = {}  # callback -> [period, next time]
         self.at_limit, self._q_was = {}, {}
+        self._stood = {"right": [], "left": []}
         self.guard, self._n = False, 0
         self.sim = hr.AhaRobotSim(self.m, self.d, on_step=self._step, keep_out=keep_out)
         self.sim._guard = self._no_self_touch
@@ -213,12 +226,38 @@ class StandIn(PracticeRobot):
         return True
 
     def stand_for(self, hand, poses, near):
+        heading = np.arctan2(*poses[-1][1][[1, 0], 2]) if np.hypot(*poses[-1][1][:2, 2]) > 0.3 else 0.0
+        at = (*poses[-1][0][:2], heading)
+        out = self._sync(hand).keep_out or (lambda *b: False)
+        for rel in self._stood[hand][-6:][::-1]:  # what worked before, as seen from the hand
+            b = _compose(at, rel)
+            if not out(*b) and self.reachable(hand, poses, b):
+                return b
         pl = self._sync(hand)
         until = time.monotonic() + self.search_s
         # past the time limit every further spot is refused: another grasp is a better bet
-        plan = g.plan_base(pl.m, pl.d, hr.SIDE[hand], poses, near=near,
-                           keep_out=lambda *b: time.monotonic() > until or bool(pl.keep_out and pl.keep_out(*b)))
-        return None if plan is None else tuple(float(v) for v in plan.base)
+        search = dict(near=near, keep_out=lambda *b: time.monotonic() > until or out(*b))
+        level = abs(poses[-1][1][2, 2]) < 0.9
+        plan = None
+        if pl.ctrl.pitch_arm and level:  # it reaches level poses best in the plane of its arm: few places, quickly tried
+            plan = g.plan_base(pl.m, pl.d, hr.SIDE[hand], poses, radii=(), **search)
+        if plan is None:
+            plan = g.plan_base(pl.m, pl.d, hr.SIDE[hand], poses, **search)
+        if plan is None:
+            return None
+        base = tuple(float(v) for v in plan.base)
+        self._stood[hand].append(_between(at, base))
+        return base if self.reachable(hand, poses, base) else None  # the lines between the poses, too
+
+    def route(self, start, goal, hand=None, pose=None):
+        if np.hypot(goal[0] - start[0], goal[1] - start[1]) < 0.01 and abs(hr._wrap(goal[2] - start[2])) < 0.02:
+            return True
+        pl = self._sync(hand)
+        g._set_base(pl.m, pl.d, *start)
+        if hand:
+            pl.d.qpos[pl.ctrl.qadr[hr.SIDE[hand]]] = pl.ctrl.ik_pose(hr.SIDE[hand], *pose, iters=150)[0]
+        mujoco.mj_forward(pl.m, pl.d)
+        return pl.path_to(*goal) is not None
 
     def move(self, hand, pose, seconds=1.5, straight=True):
         s, side = self.sim, hr.SIDE[hand]
@@ -372,7 +411,8 @@ def dish_stand_in(home, item, robot, seed=0, start=None):
     it = next(i for i in lay.to_unload if i.type == item)
     it.name = item
     c = home.stations["counter"]
-    if start is None:
+
+    def somewhere():
         lo, hi = c.lo() + 0.1, c.hi() - 0.1
         xy = rng.uniform(lo, np.maximum(hi, lo))
         a = rng.uniform(-0.5, 0.5)
@@ -381,7 +421,9 @@ def dish_stand_in(home, item, robot, seed=0, start=None):
             xy[0], xy[1], z = rng.uniform(c.lo()[0] + 0.15, c.hi()[0] - 0.15), c.lo()[1] + spec.dims[0] - D.Dishes.overhang, z + spec.dims[1] / 2
         elif spec.kind == "cutlery":
             z += 0.007
-        start = np.r_[xy, z], g.rot_about([0, 0, 1], a)
+        return np.r_[xy, z], g.rot_about([0, 0, 1], a)
+
+    start = start or somewhere()
     it.pos, it.quat = np.asarray(start[0], float), np.zeros(4)
     mujoco.mju_mat2Quat(it.quat, np.asarray(start[1], float).ravel())
     it.where = "counter"
@@ -405,6 +447,20 @@ def dish_stand_in(home, item, robot, seed=0, start=None):
     r.d.qvel[:] = 0
     mujoco.mj_forward(r.m, r.d)
     r.wait(0.8)
+
+    def person_helps():
+        """Free the hands and set the dish on the counter again."""
+        for hand in r.hands:
+            r.open_hand(hand, r.max_opening)
+        r.rest()
+        p, R = somewhere()
+        r.d.qpos[a:a + 3] = p
+        mujoco.mju_mat2Quat(r.d.qpos[a + 3:a + 7], np.asarray(R, float).ravel())
+        r.d.qvel[:] = 0
+        mujoco.mj_forward(r.m, r.d)
+        r.wait(0.8)
+
+    r.person_helps = person_helps
     return r
 
 

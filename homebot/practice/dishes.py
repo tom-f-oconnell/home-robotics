@@ -93,15 +93,15 @@ def agrees(fr, item, pose, tol=0.015):
 class Dishes:
     name = "dishes"
     drives = True
-    carry_height = 1.15
+    carry_heights = (1.15, 1.05, 1.25, 1.35)  # m, of the hand while driving; the first that the arm can do
     clear_height = 0.25  # above the counter, for swinging an arm out over the dish
-    max_reach_checks = 8
+    max_reach_checks, max_reach_s = 40, 75.0  # then give up on this move
     seconds = dict(reach=1.8, down=1.4, lift=1.5, carry=1.8)
     short_ok = 0.012
     slip_mm = 2.0
     release_opening = 0.08
 
-    def __init__(self, home, robot, item, find=None, candidates=24):
+    def __init__(self, home, robot, item, find=None, candidates=48):
         self.home, self.robot, self.item, self.n = home, robot, item, candidates
         self.spec = ITEM_TYPES[item]
         self.kind = self.spec.kind
@@ -132,9 +132,9 @@ class Dishes:
         if self.at is None or self.at[0] == "counter":
             pose = self.find(fr, self.item)
             if pose is None:
-                raise NeedsPerson(f"the {self.item} is not on the counter as far as the camera can tell; put it there")
+                raise NeedsPerson(f"the {self.item} is not on the counter as far as the camera can tell, nor where it was meant to go; put it on the counter")
             self.at = ("counter", pose)
-        dst = str(rng.choice(self.places))
+        dst = str(rng.choice(self.places)) if not self.blocked % 2 else self.places[0]  # no way found: try the easiest place
         src, start = self.at
         return Move(src, dst, start, self._goal(dst, start, rng))
 
@@ -170,6 +170,8 @@ class Dishes:
                 continue
             rel_p, rel_R, opening, features, pre = c
             pick = (pos + R @ rel_p, R @ rel_R)
+            if move.src == "counter" and pick[1][1, 2] < -0.3:
+                continue  # pointing back at the counter's front edge: the robot would have to stand behind it
             back = lambda q, d: (q[0] - d * q[1][:, 2], q[1])  # noqa: E731
             a = rng.uniform(0, 2 * np.pi) if self.kind != "cutlery" and not self.spec.handle and move.dst == "rack" else 0.0
             gp, gR = move.goal[0], spin(move.goal[1], a)
@@ -178,7 +180,7 @@ class Dishes:
             features |= dict(to_rack=float(move.dst == "rack"), from_rack=float(move.src == "rack"))
             first = back(pick, pre) if move.src == "counter" or pick[1][2, 2] > -0.5 else (pick[0] + pre * Z, pick[1])
             way = [first, pick]
-            if move.src == "counter" and first[0][2] < self.counter.floor + self.clear_height:
+            if move.src == "counter" and self.kind != "cutlery" and first[0][2] < self.counter.floor + self.clear_height:
                 # come down beside the dish: swinging the arm out low knocks it over
                 way.insert(0, (np.r_[first[0][:2], self.counter.floor + self.clear_height], first[1]))
             out.append(Grasp("right" if rng.random() < 0.7 else "left", way, (pick[0] + 0.14 * Z, pick[1]), [over, put],
@@ -210,8 +212,10 @@ class Dishes:
             a = rng.uniform(-np.pi, np.pi)
             past = rng.uniform(-0.01, 0.02)  # how far past the middle the fingertips go
             e = np.array([np.cos(a), np.sin(a), 0])  # the way the hand points
-            handle = float(np.cos(2 * a)) if s.handle else 0.0  # 1: coming along the handle, -1: across
-            if s.handle and handle > 0.3:  # the fingers would close on the handle's side
+            # 1: along the handle, the fingers close clear of it; -1: one finger closes beside it
+            # and turns the mug a little; in between a finger lands on it and the grip is loose
+            handle = float(np.cos(2 * a)) if s.handle else 0.0
+            if s.handle and -0.7 < handle < 0.3:
                 return None
             tilt = rng.uniform(0.0, 0.35)  # hand coming slightly from above
             F = g.tcp_frame(np.cos(tilt) * e - np.sin(tilt) * Z, np.cross(e, Z))

@@ -38,6 +38,7 @@ def main(argv=None):
     ap.add_argument("--item", default="mug", help="dishes: what is on the counter")
     ap.add_argument("--detector", action="store_true", help="dishes: find the dish with the neural detector (slow without a GPU) "
                     "instead of by what changed since a picture of the empty counter")
+    ap.add_argument("--help-times", dest="help", type=int, default=3, help="stand-in, dishes: how often a person sets the dish back on the counter when the robot asks")
     ap.add_argument("--film", type=Path, help="stand-in: also save a video of the scene from outside")
     ap.add_argument("--no-video", action="store_true", help="save no video or depth clip (faster in simulation)")
     a = ap.parse_args(argv)
@@ -62,7 +63,18 @@ def main(argv=None):
     settings.video_hz, settings.depth_hz = (0, 0) if a.no_video else (5, 1)  # rendering is slow without a GPU
     if a.film:
         real.film = (standin.audience(a.task), [])
-    s = Session(robot, task, a.data, [Strategy.load(x) for x in a.strategy.split(",")], Limits(a.attempts, a.minutes), settings, a.seed, a.name)
+    asked = []
+
+    def ask(message):
+        """The stand-in's person: sets a dish back on the counter, a few times."""
+        asked.append(message)
+        print(json.dumps(dict(asked=message)), flush=True)
+        if a.task != "dishes" or len(asked) > a.help:
+            return False
+        real.person_helps()
+        return True
+
+    s = Session(robot, task, a.data, [Strategy.load(x) for x in a.strategy.split(",")], Limits(a.attempts, a.minutes), settings, a.seed, a.name, ask)
 
     def after(attempt):
         attempt["truth"] = referee(attempt)
