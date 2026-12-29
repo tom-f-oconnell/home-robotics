@@ -203,7 +203,8 @@ def fingers_lowest(d, meshes, table_top):
 # Episode.drag_back: lay the flap this much past its target, lower the fingertips to
 # DRAG_CLEAR above the cloth, draw it back onto the target, rise to DROP_CLEAR and let go. On
 # the grasp bench (5 mm mesh, stock fingers) 3 cm brought the worst corner of the edge from
-# 5.0 to 2.7 cm of its place (6 tries each), the middle stayed about the same. Off by default.
+# 5.0 to 2.7 cm of its place (6 tries each), the middle stayed about the same. On whole FoldNet
+# shirts it didn't help (0 of 6 passed, 2 of 6 without), so it is off.
 DRAG_CLEAR = 0.006
 
 

@@ -690,7 +690,10 @@ the sleeve ends at the finish, the limit that every failure but one broke:
 | 1.2 cm in (`SLEEVE_INSET`) | 17.2 / 16.3, **pass** | 19.1 / 21.3, fail | 19.3 / 17.6, fail |
 | 1.2 cm in, laid 1.5 cm further (`SLEEVE_PAST`) | 9.2, **pass** / 14.9, fail | 19.2 / 21.8, fail | 15.3, **pass** / 17.6, fail |
 
-(One run each. `tshirt_sp_0` on `pitch_onepost` in the last row missed another limit, by 1 mm.)
+| the same, drawn back 3 cm (`--sleeve-drag 0.03`) | 18.3 / 14.2, fail | 16.4 / 19.3, fail | 17.3 / 19.8, fail |
+
+(One run each, so differences of a few cm may be chance. `tshirt_sp_0` on `pitch_onepost`
+missed only its left shoulder-to-hem limit, 9.4 cm, in the last two rows: 9.5 and 10.2.)
 
 *Why the sleeve ends finish short.* The hand carries the cloth over but doesn't turn over
 itself, so the strip between the fingers and the edge stays pointing back the way it came,
@@ -709,8 +712,10 @@ Bench, stock fingers, 5 mm mesh, 6 tries each, cm from a clean fold:
 | 0.6 cm in | 2.1 | 5.5 | mostly |
 | 1.2 cm in, laid 3 cm past and drawn back (`--sleeve-drag 0.03`) | 1.6 | **2.7** | yes |
 
-Drawing back doesn't unroll the strip, but the fold lands more evenly. It is off by default
-until it has been compared on whole shirts.
+Drawing back doesn't unroll the strip. The fold landed more evenly on the bench, but on whole
+shirts it was no better: 0 of 6 passed against 2 of 6 without. So it stays off, and none of
+these versions is ready to replace the three-part fold. What is left to try is turning the
+strip over (a hand that tips over with the cloth, or the other hand smoothing it out).
 
 `tshirt_sp_2`'s limit is hard to meet even so: a perfectly flat fold leaves 0.9 cm to spare
 without `SLEEVE_PAST`. The limits here are LeHome's median shares put on FoldNet's shapes,
