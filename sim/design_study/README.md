@@ -275,4 +275,28 @@ counter, then the high left arm puts it on a 1.55 m shelf. Real finger contact, 
   rack and door are already open; positions come from the simulator. Cups and bowls end upside down on the shelf.
 - The planner wasn't used. The layouts were also the ones used while fixing the script.
 
-Not tested: cutlery with a post, a whole load in one go, laundry with a post.
+### A whole load in one go (`unload_full.py`)
+
+Every plate, bowl, mug and glass of a full dishwasher, one after the other in one scene: dinner and side
+plates stacked at 1.55 m, cups on one 38 cm wide shelf at 1.83 m and bowls on the one beside it.
+
+    MUJOCO_GL=egl python sim/design_study/unload_full.py --robot tall_onepost --dishwasher real --seeds 2 3 4 5 6
+
+| Dishes on their shelf | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| Simple dishwasher, layouts 2 to 6 | 55 of 56 | 56 of 56 |
+| Realistic dishwasher, layouts 2 to 6 | 54 of 56 | 56 of 56 |
+| Two layouts not used while fixing the script (7 simple, 8 realistic) | 21 of 24 | 24 of 24 |
+
+- **What `tall_onepost` misses is cups.** Five of its six misses found no way onto the cup shelf among the 3 or 4 cups
+  already there: the stock arm comes in level and needs room beside the cup. The order matters (glasses first left out all 3 mugs of
+  layout 3). A second cup shelf should fix it; not tried. The sixth was a mug lost while picking it up.
+- **Time:** about 2.5 simulated minutes a dish, 22 to 38 a load, at the slow speeds of these scripts and one arm at a time.
+- **Faults fixed on the way:** fingers opened too far between plates pushed the next one over; glasses at the rack's edge are now gripped
+  from above; a hand that lands on something backs out and tries again later.
+- **Speed of the simulation:** MuJoCo's sleep. In the realistic racks plates tremble and never sleep at the default
+  tolerance, so it is 5e-3 there.
+- **Still easier than real life:** the simulator slides the racks and gives the positions; the chef knife and cutlery are left
+  out or left behind; dishes that find no place are dropped on purpose; finger friction is assumed (1.5).
+
+Not tested: cutlery with a post, laundry with a post.

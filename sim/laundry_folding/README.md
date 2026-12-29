@@ -612,23 +612,38 @@ outline fit failed for trousers).
 
 **Do those grasps suit our fingers? No** (`grasp_sweep.py`). Each grasp is repeated with the
 hand off by up to 3 mm, 4 degrees of yaw and 3 of lean, on the bench's loose patch with a
-5 mm mesh, on CPU. Good = edge within 2.5 cm of a clean fold and no cloth left on the hand.
-Stock fingers (`tall_stock_gripper` and `pitch`):
+5 mm mesh. Good = edge within 2.5 cm of a clean fold and no cloth left on the hand.
+On hal, 8 tries each ([docs/runs/grasp_sweep_1229](../../docs/runs/grasp_sweep_1229)), stock
+fingers (`tall_onepost`, `pitch_onepost`, `tall_stock_gripper`, `pitch`):
 
-| Grasp depth | Let go above the cloth | Opening direction | Good |
-| --- | --- | --- | --- |
-| 1.2 cm (ours) | 1.2 cm (ours) | along the edge (ours) | **7 of 8** |
-| 1.2 cm | 1.2 cm | 45 degrees | 2 of 3 |
-| 1.2 cm | 1.2 cm | across | 5 of 8 |
-| 1.2 cm | 6 cm (like LeHome) | along | 1 of 4 |
-| 2.5 cm (like LeHome) | 1.2 cm | along | 0 of 4 |
-| 2.5 cm | 6 cm | along | 0 of 4 |
+| Grasp depth | Let go above the cloth | along the edge (ours) | 45 degrees | across |
+| --- | --- | --- | --- | --- |
+| 1.2 cm (ours) | 1.2 cm (ours) | **8 of 8** | 5 | 4 |
+| 1.2 cm | 6 cm (like LeHome) | 0 | 0 | 2 |
+| 2.5 cm (like LeHome) | 1.2 cm | 0 | 0 | 1 |
+| 2.5 cm | 6 cm | 0 | 0 | 0 |
 
-So the bench gives no reason to change our depth, height or angle. The numbers of tries are
-small, so 7 of 8 against 5 of 8 is not a real ranking. The same sweep on a 1 cm mesh gave a
-different order (turned hands looked best), so don't rank grasps on that mesh. The wide flat
-pads of `tall` were only swept on the 1 cm mesh (1 of 36 good, cloth stayed on the hand in
-26), so that needs repeating at 5 mm before it counts.
+So the bench gives no reason to change our depth, height or angle. A 1 cm mesh gives a
+different order (turned hands looked best), so don't rank grasps on that mesh.
+
+*Fingers through the cloth.* Newton keeps only the cloth's points out of the fingers, so a
+finger can cut through between them. I looked for it in the 39 recordings I have
+(`grasp_sweep.py --check`; the 192 from hal aren't checked yet):
+
+- The wide pads (`tall`) were through the cloth while carrying it in 8 of 8. Cloth came up
+  with the open hand in 5, and exactly those 5 still had a pad through it when leaving. So
+  **the pads' scores and their "cloth came up" counts say nothing about real pads.**
+- Stock fingers were clear of the cloth when opened and leaving in 31 of 31. In 3 they were
+  slightly over the limit (1.2 mm) half-way through the carry.
+- `stab_check.py` and `carry_check.py` count depths over 2 mm. The pads are 4 mm thick, so a
+  pad through the cloth reads at most 2.0 mm there and isn't counted. `through()` in
+  `grasp_bench.py` uses 1.2 mm.
+- With the fingertips 3 mm above the table instead of 1 mm (`--grab-height`), no finger was
+  through the cloth once it was carried. Stock fingers still held it every time (49 to 61 of about 73
+  points), but only 2 of 5 folds along the edge were within 2.5 cm (1.8 to 3.5) and 3 of 3
+  across it (0.5 to 2.2). The pads all but lost it along the edge (9 of 52 points, 1 try) and
+  held half as much across (1 try). So the 8 of 8 needs the fingertips pressed right down,
+  which a real hand has to do by touch.
 
 **A camera in place of known key points.** A small network trained on LeHome's first
 pictures, to point at where each arm first grabs, is within about 1 cm on garments it was

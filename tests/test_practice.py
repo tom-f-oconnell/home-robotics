@@ -1,4 +1,4 @@
-"""Practice sessions (homebot/practice). PRACTICE_SLOW=1 adds sessions with the simulated stand-in, on two robot designs."""
+"""Practice sessions (homebot/practice). PRACTICE_SLOW=1 adds sessions with the simulated stand-in, on four robot designs."""
 
 import json
 import os
@@ -9,7 +9,7 @@ import pytest
 from homebot.practice import choose, record, review
 from homebot.practice.robot_api import OnlySensors
 
-ROBOTS = ("tall_stock_gripper", "pitch")
+ROBOTS = ("tall_stock_gripper", "pitch", "tall_onepost", "pitch_onepost")
 
 
 # ---------------------------------------------------------------- without a simulator
@@ -98,6 +98,91 @@ def test_compare_needs_shared_sessions(tmp_path):
     assert "no session" in review.compare(tmp_path, "random", "new")["verdict"]
 
 
+def test_smears_beside_the_arm_are_not_cloth():
+    """Matching two pictures puts false depth next to the arm; cloth further out still counts."""
+    from homebot.practice import see
+
+    depth, own = np.full((360, 640), 1.0), np.zeros((360, 640), bool)
+    own[100:200, 300:340] = True
+    down = np.diag([1.0, -1.0, -1.0])  # looking straight down from 1.5 m
+    smear = depth.copy()
+    smear[100:200, 340:347] = 0.6
+    cloth = smear.copy()
+    cloth[120:180, 355:380] = 0.6
+    hand = np.array([0.0, 0.0, 1.0])
+    n = [see.hanging(see.Frame(np.zeros((360, 640, 3), np.uint8), d, 300.0, np.array([0, 0, 1.5]), down), hand, 0.7, own=o)
+         for d, o in ((smear, None), (smear, own), (cloth, own))]
+    assert n[0] > 100 and n[1] == 0 and n[2] > 1000
+
+
+@pytest.mark.parametrize("seen, gap_mm, held", [(500, 5.0, True), (0, 0.1, False), (500, 0.1, None), (0, 5.0, None)])
+def test_camera_and_fingers_have_to_agree(monkeypatch, seen, gap_mm, held):
+    from types import SimpleNamespace as N
+
+    from homebot.practice import see
+    from homebot.practice.laundry import Laundry
+
+    robot = N(hand_pose=lambda h: (np.array([0, 0, 1.0]), np.eye(3)), opening=lambda h: (gap_mm - 0.7) / 1000, outline=lambda c: None)
+    task = Laundry(N(stations={"bag": None, "bed": None}), robot)
+    task.maps, task.empty_mm = {}, {"right": -0.7}
+    monkeypatch.setattr(see, "hanging", lambda *a, **k: seen)
+    assert task.in_hand(None, N(hand="right"), robot, {}, "lifted")[0] is held
+
+
+def test_asking_for_help_is_not_an_attempt(tmp_path, monkeypatch):
+    from types import SimpleNamespace as N
+
+    from homebot.practice.session import Limits, NeedsPerson, Session
+
+    calls = []
+
+    def attempt(self, n):
+        calls.append(n)
+        if len(calls) == 2:
+            raise NeedsPerson("the mug fell")
+        return dict(outcome="moved")
+
+    monkeypatch.setattr(Session, "attempt", attempt)
+    robot, task = N(name="x", now=lambda: 0.0, rest=lambda: None), N(name="dishes", home=N(name="h"), reset=lambda: None)
+    s = Session(robot, task, tmp_path, [N(name="random")], Limits(attempts=3), name="t", ask=lambda m: True)
+    s.run()
+    assert len(s.results) == 3 and calls == [0, 1, 1, 2]
+
+
+def test_putting_back_never_drops_what_is_held(tmp_path):
+    """The hand opens only where it picked the dish up, and leaves the way it came."""
+    from types import SimpleNamespace as N
+
+    from homebot.practice.session import Grasp, NeedsPerson, Session
+
+    done = []
+
+    class Robot:
+        name, arrives, off = "x", True, 0.0
+
+        def drive(self, base):
+            done.append("drive")
+            return self.arrives
+
+        def move(self, hand, pose, seconds):
+            done.append(pose)
+            return self.off if pose == "pick" else 0.0
+
+        def open_hand(self, hand, opening):
+            done.append("open")
+
+    robot = Robot()
+    s = Session(robot, N(name="dishes", home=N(name="h"), seconds=dict(down=1)), tmp_path, [N(name="random")], name="t")
+    grasp = Grasp("left", ["high", "beside", "pick"], "lift", ["over", "put"], 0.1, {}, bases=[(0, 0, 0), (1, 0, 0)])
+    s._put_back(grasp)
+    assert done == ["drive", "lift", "pick", "open", "beside", "high"]
+    for robot.arrives, robot.off in ((False, 0.0), (True, 0.1)):
+        done.clear()
+        with pytest.raises(NeedsPerson):
+            s._put_back(grasp)
+        assert "open" not in done
+
+
 # ---------------------------------------------------------------- with the stand-in
 @pytest.mark.skipif("PRACTICE_SLOW" not in os.environ, reason="takes minutes: set PRACTICE_SLOW=1")
 @pytest.mark.parametrize("robot", ROBOTS)
@@ -111,4 +196,5 @@ def test_session_on_the_stand_in(tmp_path, task, robot):
     assert picked, "nothing was ever grasped"
     for a in s.results:
         assert (a["outcome"] == "moved") == a["truth"]["worked"] or "doubtful" in a["flags"]
-        assert (s.dir / a["id"].split("/")[1] / "traces.npz").exists()
+        if a["chosen"] is not None:  # else nothing moved, and there is nothing to trace
+            assert (s.dir / a["id"].split("/")[1] / "traces.npz").exists()

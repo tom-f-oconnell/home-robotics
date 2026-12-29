@@ -49,6 +49,12 @@ class PracticeRobot:
     def now(self) -> float: ...  # s, one clock for everything recorded
     def joints(self) -> dict: ...  # {"measured": [...], "commanded": [...], "effort": [...], "names": [...]}
     def look(self, camera): ...  # "head", "right_wrist" or "left_wrist" -> vision.camera.Frame (colour, depth, pose)
+    def outline(self, camera):
+        """Where the robot sees itself: an image of booleans the size of look(camera)'s, from
+        its joint angles and its own 3D model. Depth next to the arm can't be trusted, so the checks
+        leave it out. None = not available (then false readings there can count as cloth)."""
+        return None
+
     def picture(self, camera): ...  # colour only, cheap, for video
     def every(self, hz, callback) -> None: ...  # call back at this rate from now on, while moving too; hz=0 removes it
 
