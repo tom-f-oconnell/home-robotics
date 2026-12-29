@@ -3,9 +3,10 @@
     python sim/laundry_folding/pick_extra_runs.py fold_runs/batch_1229_0930/main/fold_results.csv
 
 Prints one "<name> <garment> <seeds>" line per run. For each garment with a failed main
-run, its lowest failed seed again with one thing changed:
-  old_drop     letting go as before 2026-12-29 (fingertips inside the top layer)
-  two_stage    tops: the other way of letting go
+run, its lowest failed seed again with one part of the method changed:
+  old_release  letting go as up to eb73eff: fingertips inside the top layer, loosen to
+               4 cm, lift 3 cm, open wide (--drop-clear=-0.003 --release two_stage)
+  two_stage    tops: loosen, lift 3 cm, open wide, but from the new height
   no_unhook    tops: a run in which a hand went back to free cloth, with that switched off
   retry        tops: allowed one more go at a fold that didn't stay
   old_grab     trousers: the old grab height (fingertips inside the table)
@@ -27,7 +28,7 @@ def main(path):
         if not failed:
             continue
         seed = failed[0]
-        print("old_drop", garment, f"{seed}-{seed}")
+        print("old_release", garment, f"{seed}-{seed}")
         if garment.startswith("top"):
             print("two_stage", garment, f"{seed}-{seed}")
             hooked = sorted(int(r["seed"]) for r in mine if float(r.get("shake_offs") or 0) > 0)

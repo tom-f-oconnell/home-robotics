@@ -94,8 +94,8 @@ tools/gpu_mem_run.sh newton_top_short -- python sim/laundry_folding/fold_garment
 MUJOCO_GL=egl python sim/laundry_folding/render_npz.py fold_runs/top_short_0.npz --mp4 top_short_0.mp4
 # the whole comparison in one go on a GPU: checks earlier recordings in fold_runs/, runs
 # all four garments on seeds 0-2 with the current defaults, then for each garment that
-# failed runs one seed again with one thing changed at a time (the old way of letting go,
-# the other release, no going back to unhook, one retry, the old grab height), and the
+# failed runs one seed again with something changed (the earlier way of letting go, the
+# other release, no going back to unhook, one retry, the old grab height), and the
 # long top once with the grab height and the height for letting go as they were in
 # 80e6424, so that the arm motion is the main difference from that run. Packs the results
 # tables, traces, logs, a one-page summary and four videos into
@@ -231,6 +231,15 @@ from there and stayed. The second sleeve is lost on that mesh either way, becaus
 fingers close on only 3 vertices of it (the full mesh had over 100 in the pinch), so that
 fold says nothing about the real garment. The run still fails overall.
 
+At full resolution one sleeve fold of the long top has been run with the new motion, by
+itself, on the CPU (the second fold, the left sleeve, 3 hours): no jump (fastest joint
+1.4 rad/s), the hand closes on 118 cloth vertices and still has 50 at its fingers at the
+drop, and the sleeve end is laid where it was sent and ends 1.4 cm from there once the
+hand has gone. That run still let go the earlier way (`two_stage`, fingertips inside the
+top layer). In the 3090 runs on 80e6424 the two sleeve ends finished 23 to 28 cm apart
+in all three seeds (the rule allows 8.6), so at least one sleeve was out every time; the
+table doesn't say which.
+
 **Neatness (ours, beside LeHome's pass).** LeHome's rule only checks distances between six
 points, so a crumpled bundle can pass, as Tom's first short-top pass looked. Three numbers
 are reported, none of them good enough alone:
@@ -306,8 +315,12 @@ shook the hand 1.5 cm sideways at the stack. The shake is gone: it knocked cloth
 edge of an arm's reach the hand couldn't follow it and strayed 2.6 cm.
 
 **The new way of letting go hasn't been run at full resolution yet.** The next 3090 run
-does that, and for every garment that fails it repeats one seed with the old way
-(`old_drop`). Simplified meshes can't stand in. At 1,500 vertices the settled long top's
+does that, and for every garment that fails it repeats one seed with the way used up to
+eb73eff (`old_release`: fingertips inside the top layer, `two_stage`). That older way is
+not hopeless for big flaps: at full resolution on the CPU, with the new arm motion, it
+left the long trousers' cuff 4.0 cm from the waistband corner and the long top's sleeve
+end 1.4 cm from where it was laid. It is the short top's 4 cm flap that it stands on its
+edge. Simplified meshes can't stand in. At 1,500 vertices the settled long top's
 key points are 2 to 4 cm above the table (1 to 1.8 cm on the full mesh), and its hem, laid
 on the shoulders, ended 5 to 9 cm from where the hands put it whichever way they let go.
 At 500 vertices the long top's sleeve stands 10 cm high around the hand after it is laid

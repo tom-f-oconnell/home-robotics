@@ -5,7 +5,7 @@
 Give it the folder run_garment_batch.sh made (or the unpacked .tar.gz, or any folder of
 fold_garment.py runs). It reads the <garment>_<seed>_trace.json files, so it needs
 neither the recordings nor the simulator. Runs of the same garment and seed are listed
-together, so the different ways of running it (main, old_drop, two_stage, no_unhook,
+together, so the different ways of running it (main, old_release, two_stage, no_unhook,
 retry, old_grab, old_all) can be compared line by line.
 
 Per run: pass or fail, each of LeHome's distances (x = outside the rule), the three checks
@@ -20,7 +20,8 @@ import sys
 from pathlib import Path
 
 GARMENTS = ["top_long", "top_short", "pant_long", "pant_short"]
-GROUPS = ["main", "old_drop", "two_stage", "no_unhook", "retry", "old_grab", "old_all", "release_high", "old_grab_low"]
+GROUPS = ["main", "old_release", "two_stage", "no_unhook", "retry", "old_grab", "old_all", "release_high",
+          "old_grab_low"]
 HAND = {"r": "right", "l": "left"}
 
 

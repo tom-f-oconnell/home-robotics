@@ -7,8 +7,9 @@
 #    in the table (check_recording.py, a few seconds)
 # 1. main: all four garments with the current defaults, seeds 0 to 2
 # 2. for each garment that failed a main run, to tell why, its lowest failed seed again:
-#      old_drop     letting go as before 2026-12-29, fingertips inside the top layer
-#      two_stage    (tops) the other way of letting go: loosen, lift 3 cm, then open wide
+#      old_release  letting go as up to eb73eff: fingertips inside the top layer, loosen
+#                   to 4 cm, lift 3 cm, then open wide
+#      two_stage    (tops) loosen, lift 3 cm, then open wide, from the new height
 #      no_unhook    (tops) a run in which a hand went back to free cloth, with that off
 #      retry        (tops) allowed one more go at a fold that didn't stay
 #      old_grab     (trousers) the old grab height, fingertips inside the table
@@ -64,11 +65,11 @@ done
 
 # Which extra runs the main results call for: "<name> <garment> <seeds>" per line.
 "$py" "$here/pick_extra_runs.py" "$out/main/fold_results.csv" < /dev/null > "$out/extra_runs.txt"
-for want in old_drop two_stage no_unhook retry old_grab; do
+for want in old_release two_stage no_unhook retry old_grab; do
   while read -r name garment sds; do
     [ "$name" = "$want" ] || continue
     case $name in
-      old_drop) run old_drop --garment "$garment" --seeds "$sds" --drop-clear=-0.003 ;;
+      old_release) run old_release --garment "$garment" --seeds "$sds" --drop-clear=-0.003 --release two_stage ;;
       two_stage) run two_stage --garment "$garment" --seeds "$sds" --release two_stage ;;
       no_unhook) run no_unhook --garment "$garment" --seeds "$sds" --unhooks 0 ;;
       retry) run retry --garment "$garment" --seeds "$sds" --retries 1 ;;
