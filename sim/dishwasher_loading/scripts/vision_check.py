@@ -77,10 +77,12 @@ def check(robot, seed, scanned=False, perfect=False, save=None):
     cam.close()
     t0 = time.time()
     z = scene.COUNTER_Z
+    loc = Locator(ITEM_TYPES, z)
+    loc.measure_surface(fr, seeing.COUNTER_X, seeing.COUNTER_Y)
     c = fr.project([[x, y, h] for x in seeing.X_SPAN for y in seeing.Y_SPAN for h in (z, z + 0.13)])
     dets = detector.detect(fr.rgb, np.r_[c.min(0), c.max(0)])
     t1 = time.time()
-    loc = Locator(ITEM_TYPES, z)
+    dets += loc.standing_out(fr, seeing.X_SPAN, seeing.Y_SPAN)
     found = loc.locate_all(fr, dets)
     t2 = time.time()
     rows, used = [], set()

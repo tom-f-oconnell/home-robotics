@@ -85,7 +85,7 @@ class Locator:
     def __init__(self, catalogue: dict, surface_z: float):
         """catalogue: type -> object with .kind, .dims and .handle (as dish_unloading.items
         ITEM_TYPES). surface_z: the counter's height, known from the map of the kitchen."""
-        self.cat, self.z = catalogue, surface_z
+        self.cat, self.z, self.plane = catalogue, surface_z, None
         self.parts = {t: parts(c.kind, c.dims, c.handle, t) for t, c in catalogue.items()}
 
     def outline(self, frame, t, pos, R, off, scale, shape):
@@ -191,6 +191,50 @@ class Locator:
         inside = np.median(p[:, 2]) < top - 0.2 * h
         return 1.0 if inside == (resting == "up") else -1.0
 
+    @staticmethod
+    def _heights(frame, x0, y0, x1, y1):
+        """World point of each pixel in a window, smoothed over 11 pixels, and which have one."""
+        import cv2
+
+        d = frame.depth[y0:y1, x0:x1].astype(np.float32)
+        n = cv2.blur((d > 0).astype(np.float32), (11, 11))
+        s = cv2.blur(d, (11, 11)) / np.maximum(n, 1e-6)
+        # don't smooth across the edge of something
+        s = np.where((np.abs(s - d) < 0.015) & (d > 0), s, d)
+        v, u = np.indices(d.shape)
+        p = frame.pos + frame.rays(np.c_[u.ravel() + x0, v.ravel() + y0]) * s.ravel()[:, None]
+        return p.reshape(*d.shape, 3), d > 0
+
+    def measure_surface(self, frame, x_span, y_span):
+        """Measure where the empty parts of the surface appear in the depth picture (a plane),
+        so that things standing on it are judged from there and not from the map. The camera's
+        pose is not corrected with it: over the 0.8 m of counter in view, a depth camera's own
+        slow errors tilt the plane by more (about 0.6 degrees) than the mounting is off."""
+        self.plane = None
+        c = frame.project([[x, y, self.z] for x in x_span for y in y_span])
+        m = np.zeros(frame.depth.shape, bool)
+        (u0, v0), (u1, v1) = np.maximum(c.min(0), 0).astype(int), np.maximum(c.max(0), 0).astype(int)
+        m[v0:v1:4, u0:u1:4] = True
+        p = frame.points(m)
+        p = p[(p[:, 0] > x_span[0]) & (p[:, 0] < x_span[1]) & (p[:, 1] > y_span[0]) & (p[:, 1] < y_span[1])
+              & (np.abs(p[:, 2] - self.z) < 0.04)]
+        if len(p) < 500:
+            return
+        A = np.c_[p[:, :2] - frame.pos[:2], np.ones(len(p))]
+        w = np.ones(len(p))
+        for _ in range(15):  # things on the surface rise above it: weigh those down
+            k = np.linalg.lstsq(A * w[:, None], p[:, 2] * w, rcond=None)[0]
+            e = p[:, 2] - A @ k
+            w = np.exp(-0.25 * (np.where(e > 0, e / 0.004, e / 0.008)) ** 2)
+        self.plane = k, frame.pos[:2].copy()
+
+    def _above(self, p):
+        """Height of points above the measured surface, m."""
+        if self.plane is None:
+            return p[..., 2] - self.z
+        k, o = self.plane
+        return p[..., 2] - ((p[..., 0] - o[0]) * k[0] + (p[..., 1] - o[1]) * k[1] + k[2])
+
     def _raised(self, frame, box):
         """Outline of what stands out of the surface in `box`, from depth. The colour outline
         sometimes stops at an edge inside a bowl; this one doesn't."""
@@ -198,12 +242,11 @@ class Locator:
 
         x0, y0 = np.maximum(box[:2] - 4, 0).astype(int)
         x1, y1 = (box[2:] + 5).astype(int)
-        dz = frame.depth[y0:y1, x0:x1]
-        h, w = dz.shape
-        v, u = np.indices((h, w))
-        z = frame.pos[2] + (frame.rays(np.c_[u.ravel() + x0, v.ravel() + y0])[:, 2] * dz.ravel()).reshape(h, w)
+        x1, y1 = min(x1, frame.depth.shape[1]), min(y1, frame.depth.shape[0])
+        p, ok = self._heights(frame, x0, y0, x1, y1)
+        h, w = ok.shape
         k = np.ones((5, 5), np.uint8)
-        up = cv2.medianBlur(((dz > 0) & (z > self.z + 0.009)).astype(np.uint8), 5)
+        up = cv2.medianBlur((ok & (self._above(p) > 0.009)).astype(np.uint8), 5)
         up = cv2.morphologyEx(up, cv2.MORPH_CLOSE, k, iterations=2)
         cs, _ = cv2.findContours(up, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         full = np.zeros(frame.depth.shape, np.uint8)
@@ -212,6 +255,32 @@ class Locator:
             if cv2.contourArea(big) > 0.3 * h * w:
                 cv2.drawContours(full, [big + [x0, y0]], -1, 1, cv2.FILLED)
         return full > 0
+
+    def standing_out(self, frame, x_span, y_span):
+        """Boxes around whatever is raised above that part of the surface, from depth alone,
+        as Detections without a name. For things the detector doesn't recognise, e.g. a plain
+        plate lying by itself. Misses glass, and cutlery (too flat and shiny)."""
+        import cv2
+
+        from .detector import PROMPTS, Detection
+
+        c = frame.project([[x, y, self.z + h] for x in x_span for y in y_span for h in (0, 0.13)])
+        hh, w = frame.depth.shape
+        x0, y0 = np.clip(c.min(0), 0, [w, hh]).astype(int)
+        x1, y1 = np.clip(c.max(0), 0, [w, hh]).astype(int)
+        p, ok = self._heights(frame, x0, y0, x1, y1)
+        up = self._above(p)
+        on = ok & (up > 0.009) & (up < 0.3) \
+            & (p[..., 0] > x_span[0]) & (p[..., 0] < x_span[1]) & (p[..., 1] > y_span[0]) & (p[..., 1] < y_span[1])
+        up = cv2.medianBlur(on.astype(np.uint8), 7)
+        up = cv2.morphologyEx(up, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+        n, _, st, _ = cv2.connectedComponentsWithStats(up)
+        out = []
+        for a, b, ww, h, area in st[1:]:
+            if area > 800:
+                box = np.array([a + x0, b + y0, a + x0 + ww, b + y0 + h], float)
+                out.append(Detection("?", 0.1, box, [], {k: 0.1 for k in PROMPTS}))
+        return out
 
     def _see_through(self, frame, mask, z0):
         """Share of the outline with no depth reading, or one at or below the surface: high
