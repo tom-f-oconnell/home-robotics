@@ -58,15 +58,32 @@ def grasp_poses(item_type: str, pos, R, finger_depth: float = 0.04, max_open: fl
             # pinching its thickness. Fingers closing on its two edges stay square to it
             # however far it leans, coming straight down or partly along the shaft.
             width = (spec.dims[2] if head_up else spec.dims[1]) / 2  # of the end being pinched
-            for back in (0.018, 0.03, 0.045):
-                for share in (0.0, 0.5):
+            for back in (0.010, 0.018, 0.03, 0.045):
+                for share in (0.0, 0.5, 1.0):  # along the shaft: fingers stay beyond its end, clear of what is under it
                     z = (1 - share) * DOWN - share * up_end
                     out.append((f"cutlery_edges_{int(back * 1000)}", tip - up_end * back,
                                 _frame(z, R[:, 1]), width + 0.012))
+                    if item_type == "teaspoon" and back < 0.04 and share < 1:
+                        # its end is deep in the basket, often against a wall: hand off centre, so
+                        # the finger on that side comes down close to the spoon
+                        for off in (-0.009, 0.009):
+                            out.append((f"cutlery_edges_{int(back * 1000)}_off", tip - up_end * back + off * R[:, 1],
+                                        _frame(z, R[:, 1]), width + 0.013))
         else:  # lying flat: pinch the middle of the handle from above, across its width,
             # fingertips just clear of the surface underneath
             mid = pos - axis * (L - head_len) * 0.25
-            out.append(("cutlery_flat", mid + [0, 0, 0.014], _frame(DOWN, R[:, 1]), 0.025))
+            if item_type != "chef_knife":
+                out.append(("cutlery_flat", mid + [0, 0, 0.014], _frame(DOWN, R[:, 1]), 0.025))
+            else:  # by its handle: the blade is thinner and slips out
+                # Dishes stand close on both sides. Leaning the hand along the knife keeps the
+                # fingers square to its edges and moves the wide wrist to where there's room.
+                flat = axis * [1, 1, 0] / np.linalg.norm(axis[:2])
+                for back in (0.06, 0.09, 0.12):
+                    for lean in (-45, -25, 0, 25, 45):
+                        a = np.radians(lean)
+                        up = 0.014 + 0.018 * abs(np.sin(a))  # a leaning fingertip's low corner clears the wires
+                        out.append((f"cutlery_flat_{int(back * 100)}_{lean}", pos - axis * back + [0, 0, up],
+                                    _frame(np.cos(a) * DOWN + np.sin(a) * flat, R[:, 1]), 0.03))
     elif spec.kind == "plate":
         # Standing on edge in the tines: pinch the top of the rim from above.
         n = R[:, 2]

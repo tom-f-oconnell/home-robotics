@@ -31,6 +31,8 @@ def main():
     ap.add_argument("--seed", type=int, default=2)
     ap.add_argument("--alone", action="store_true", help="a fresh scene per item, with only the dishes around it "
                     "(plates, cutlery or the upper rack): faster, and one failure can't disturb the next")
+    ap.add_argument("--gone", nargs="+", default=[], help="item types taken out before the robot starts, as if it "
+                    "had unloaded them earlier (moved by the simulator, not lifted)")
     ap.add_argument("--pick-only", action="store_true", help="stop once the item is lifted out")
     ap.add_argument("--gripper", default=None, help="overrides the robot's gripper: stock, flat_pads or wide_flat_pads (hypothetical)")
     ap.add_argument("--types", nargs="+", default=None)
@@ -80,6 +82,11 @@ def main():
             only = "upper" if args.upper else "plates" if "plate" in t else "cutlery"
             env.reset(seed=args.seed, options={"upper_rack_out": args.upper, "only": only})
             u = AhaRobotUnloader(env, storage=u.storage)
+        if args.gone:
+            for i, it in enumerate(env.layout.items):
+                if it.type in args.gone and it.name != n:
+                    env.data.qpos[env.model.joint(f"{it.name}_free").qposadr[0]:][:3] = [-4 - 0.4 * i, -4, 0.1]
+            env.settle(300)
         a = u.pick(n)
         row["pick"] = [a.stage, a.ok, a.note]
         if args.pick_only:

@@ -194,7 +194,7 @@ class AhaRobotUnloader:
         return G.plan_base(e.model, e.data, self.side, poses, near=near, ignore=ignore,
                            keep_out=lambda x, y, yaw: self._path_blocked(x, y, yaw, ignore))
 
-    def _plan_any(self, options, ignore, tries=1500, stats=None):
+    def _plan_any(self, options, ignore, tries=1500, stats=None, **kw):
         """Base pose and arm targets for one of several ways to do something (each a list of TCP
         poses), base and arm solved together. Returns (plan, option index) or None."""
         e = self.env
@@ -206,7 +206,7 @@ class AhaRobotUnloader:
                                lambda *b: self._footprint_blocked(*b, margin=0.02)) is None
 
         return G.solve_base(m, d, self.side, options, ignore=ignore, tries=tries, stats=stats, path_blocked=no_way,
-                            keep_out=lambda *b: self._footprint_blocked(*b, margin=0.03, counter=True))
+                            keep_out=lambda *b: self._footprint_blocked(*b, margin=0.03, counter=True), **kw)
 
     def _travel_lift(self):
         """Raise both lifts so nothing on the arms is below drawer/counter height."""
@@ -259,6 +259,7 @@ class AhaRobotUnloader:
             return w + [(n, p, Rw @ np.diag([-1.0, -1.0, 1.0]), o) for n, p, Rw, o in w]
 
         used, replans = set(), 0
+        knife_or_fork = e._item_type[name] in CUTLERY + ("chef_knife",)
         # other dishwasher items may get nudged by the fingers; that's allowed
         loose = [i.name for i in e.layout.to_unload]
         while len(failed) < 3:
@@ -266,10 +267,21 @@ class AhaRobotUnloader:
             ways = [w for w in look() if w[0] not in used]
             if not ways:
                 break
-            got = None
-            edges = [w for w in ways if w[0].startswith("cutlery_edges")]
-            for ways in ([edges, [w for w in ways if not w[0].startswith("cutlery_edges")]] if edges else [ways]):  # squarest grip first
-                got = ways and self._plan_any([[(p - Rw[:, 2] * 0.10, Rw), (p, Rw)] for _, p, Rw, _ in ways], loose)
+            groups = [ways]
+            if knife_or_fork:
+                edges = [w for w in ways if w[0].startswith("cutlery_edges")]
+                groups = [g for g in (edges, [w for w in ways if not w[0].startswith("cutlery_edges")]) if g]  # squarest grip first
+            # First without touching any other dish, and with the fingers clear of the basket: a hand
+            # resting on a neighbour or on the basket's handle stops short of the item.
+            for clean in ((True, False) if knife_or_fork else (False,)):
+                for ways in groups:
+                    kw = dict(openings=[w[3] for w in ways])
+                    kw.update(dict(ignore=[name], tries=max(600, 16 * len(ways))) if clean else dict(ignore=loose))
+                    if knife_or_fork and not ways[0][0].startswith("cutlery_flat"):
+                        kw["touch_ok"] = ()
+                    got = self._plan_any([[(p - Rw[:, 2] * 0.10, Rw), (p, Rw)] for _, p, Rw, _ in ways], **kw)
+                    if got:
+                        break
                 if got:
                     break
             if not got:
@@ -302,7 +314,7 @@ class AhaRobotUnloader:
             G.move_tcp_pose(e.ctrl, s, p + [0, 0, 0.25], Rnow, seconds=2.0)
             if not G.holding(m, d, s, name):
                 failed.append(f"{gname} dropped it")
-                if e._item_type[name] not in CUTLERY:
+                if not knife_or_fork:
                     return Attempt(name, "lift", False, f"{gname}: dropped while lifting")
                 G.set_gripper(e.ctrl, s, opening, 0.3)  # it falls back into the basket: try again
                 continue
