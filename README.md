@@ -4,6 +4,47 @@ Planning and simulation for a low-cost home robot that folds laundry and loads a
 unloads a dishwasher, and that can be taught further tasks (first one: clearing a 3D
 printer's bed). Nothing here targets real hardware yet.
 
+## Demos
+
+All in simulation, with the stock AhaRobot. Moments where nothing moves are cut, and the
+speed-up is relative to simulated time.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/clips/load_plate.webp" width="100%" alt="Dinner plate into the lower rack"><br><b>Dinner plate into the lower rack</b> (3x speed)<br>plates: 6 of 6</td>
+<td width="50%" valign="top"><img src="docs/clips/load_spoon.webp" width="100%" alt="Spoon into the cutlery basket"><br><b>Spoon into the cutlery basket</b> (4x speed)<br>forks, table knives and spoons: 10 of 12</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/clips/load_knife.webp" width="100%" alt="Chef knife onto the upper rack"><br><b>Chef knife onto the upper rack</b> (4x speed)<br>3 of 3</td>
+<td width="50%" valign="top"><img src="docs/clips/load_mug.webp" width="100%" alt="Mug: pushed over, picked up by its base, placed upside down"><br><b>Mug: pushed over, picked up by its base, placed upside down</b> (4x speed)<br>3 of 3</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/clips/load_glass.webp" width="100%" alt="Glass, the same way"><br><b>Glass, the same way</b> (4x speed)<br>2 of 3; the miss toppled in the rack</td>
+<td width="50%" valign="top"><img src="docs/clips/load_bowl_upright.webp" width="100%" alt="Upright bowl: turned over at the counter's edge, then carried with both hands"><br><b>Upright bowl: turned over at the counter's edge, then carried with both hands</b> (8x speed)<br>16 of 16 from varied starts</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/clips/load_bowl_upside_down.webp" width="100%" alt="Upside-down bowl: slid to the counter's edge, then carried with both hands"><br><b>Upside-down bowl: slid to the counter's edge, then carried with both hands</b> (8x speed)<br>16 of 16 from varied starts</td>
+<td width="50%" valign="top"><img src="docs/clips/clear_print_bed.webp" width="100%" alt="Clear a 3D printer's bed: sheet off, print into the bin, sheet back, wipe"><br><b>Clear a 3D printer's bed: sheet off, print into the bin, sheet back, wipe</b> (15x speed)<br>5 of 6 room layouts pass every check; this is layout 3</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/clips/fold_towel.webp" width="100%" alt="Fold a towel in half"><br><b>Fold a towel in half</b> (1x speed)<br>one simulated run; the fold comes out creased</td>
+<td width="50%" valign="top"><img src="docs/clips/fold_shorts.webp" width="100%" alt="Fold short trousers in half"><br><b>Fold short trousers in half</b> (1x speed)<br>one passing run with the current code; not neat yet</td>
+</tr>
+</table>
+
+What the clips don't show:
+
+- The motions are scripted, and object positions come from the simulator, not from cameras.
+- Dishes are loaded one at a time into an empty rack, held by finger friction alone.
+- In the two folding clips the arms follow a planned path and touch only the cloth, so
+  they say nothing about motor strength. The shorts are doll-sized (LeHome's garment).
+  Shirts don't fold reliably yet.
+- Unloading the dishwasher isn't here because it only works with a floating gripper so
+  far, not with the robot.
+
+Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md),
+[print bed](docs/task-learning.md), [laundry folding](sim/laundry_folding/README.md).
+
 ## Layout
 
 | Path | What |
