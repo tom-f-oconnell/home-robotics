@@ -93,11 +93,14 @@ python sim/laundry_folding/fold_garment.py --garment top_short --seed 0 --device
 tools/gpu_mem_run.sh newton_top_short -- python sim/laundry_folding/fold_garment.py --garment top_short --seeds 0-9 --device cuda:0
 MUJOCO_GL=egl python sim/laundry_folding/render_npz.py fold_runs/top_short_0.npz --mp4 top_short_0.mp4
 # the whole comparison in one go on a GPU: checks earlier recordings in fold_runs/, runs
-# all four garments on seeds 0-2 with the current defaults, then follow-up runs for each
-# top that failed (other release, no going back to unhook, one retry) and the old grab
-# height for comparison. Packs the results tables, traces, logs, a one-page summary and
-# four videos into fold_runs/batch_<date>.tar.gz (recordings stay behind). On a 3090
-# shared with another job: about 70 minutes for the four garments, up to 2 h 45 min in all.
+# all four garments on seeds 0-2 with the current defaults, then for each garment that
+# failed runs one seed again with one thing changed at a time (the old way of letting go,
+# the other release, no going back to unhook, one retry, the old grab height), and the
+# long top once with the grab height and the height for letting go as they were in
+# 80e6424, so that the arm motion is the main difference from that run. Packs the results
+# tables, traces, logs, a one-page summary and four videos into
+# fold_runs/batch_<date>.tar.gz (recordings stay behind). On a 3090 shared with another
+# job: about 80 minutes if every garment passes, up to 2 h 40 min if every one fails.
 sim/laundry_folding/run_garment_batch.sh cuda:0
 ```
 
@@ -130,7 +133,8 @@ Results go to `fold_runs/fold_results.csv`, one row per episode:
 | `footprint_ratio`, `pile_cm` | share of its flat table area the garment still covers; height 95% of the cloth lies under |
 | `rect_fill`, `neat` | rectangle score and the provisional neat flag (below) |
 | `level_share`, `level_share_flat` | wrinkle measure at the end, and when the garment lay flat before folding (below) |
-| `release`, `shake_offs`, `unhooks_allowed` | how the hands let go (below), how often a hand went back to unhook cloth, and how often it may (`--unhooks`) |
+| `release`, `drop_clear_mm` | how the hands let go, and how far above the cloth lying at the drop point the fingertips stop to do it (below) |
+| `shake_offs`, `unhooks_allowed` | how often a hand went back to unhook cloth, and how often it may (`--unhooks`) |
 | `fold_misses`, `retries` | folds after which the cloth a hand had held wasn't where it was put; hands sent back for it (`--retries`) |
 | `worst_ik_mm`, `error`, times | furthest a hand ended a move from where it was sent (over 5 mm also gets a `reach miss` note in the trace), anything that went wrong, sim and wall time |
 
@@ -174,10 +178,12 @@ table and the fingertips 7 to 11 mm inside it. Each run now reports the lowest t
 fingertips went (`table_gap_mm`, measured in MuJoCo from the finger meshes), grabs keep
 them 1 mm above the table by default (`--grab-height`, `grab_height_mm`), and a run where
 they go more than 1 mm into the table doesn't count. With the fingertips above the table
-the towel still folds. **No garment has been folded that way at full resolution yet**, so
-the earlier garment passes are not confirmed until the next full-resolution run. What has
-been seen at full resolution (long trousers, on the CPU) is the start of a fold: the hand
-closes on 232 cloth vertices and lifts the cuff.
+the towel still folds. At full resolution one fold has been run that way, on the CPU: the
+long trousers' first (78 minutes). The hand closes on 232 cloth vertices, 127 are still at
+the fingers when it reaches the drop point, and the cuff ends 4.0 cm from the waistband
+corner (the rule allows 8.9), with the fingertips never lower than 0.9 mm above the table.
+**No whole garment has been folded that way at full resolution yet**, so the earlier
+garment passes are not confirmed until the next full-resolution run.
 
 **The arms can't jump.** The third thing a kinematic robot does that a real one can't,
 found on 2026-12-29 and the one that mattered most. The inverse kinematics was solved
@@ -249,35 +255,62 @@ are reported, none of them good enough alone:
 to set thresholds per garment from the next full-resolution run, where the videos show
 which results are neat.
 
-**Letting go** (`--release`). In Tom's full-resolution long-top runs one sleeve is laid on
-the body and then comes back out: after the hand opens, cloth is seen on one fingertip, and
-the sleeve is pulled away as the hand goes to park (video stills, seed 0, 22 to 24.4 s).
-The hand opened to 7 cm right at the stack with its fingertips 3 mm inside the top layer,
-3 cm from the sleeve's open end, so an opening finger can plough under the cloth or into
-the cuff. The check for cloth on the fingers only looked between the finger pads and only
-up to 4 cm, and missed it. Three ways of letting go are now selectable:
+**Letting go** (`--release`, `--drop-clear`). In Tom's full-resolution long-top runs one
+sleeve is laid on the body and then comes back out: after the hand opens, cloth is seen on
+one fingertip, and the sleeve is pulled away as the hand goes to park (video stills, seed
+0, 22 to 24.4 s). A full-resolution recording of the short top's first fold made here on
+the CPU (2026-12-29, with the arm motion already fixed) shows the same kind of thing frame
+by frame, and why.
+
+*Where the hand stopped.* The height at which a hand lets go was set for the TCP: 1.2 cm
+above the cloth already lying at the drop point. The fingertips reach 1.5 cm past the TCP,
+so they stopped 3 mm inside the top layer of that cloth, and with the cloth they had
+carried lying under and around them they were about 1 cm deep in a 2 cm stack. It is the
+same oversight as the fingers in the table at the grab, at the other end of the fold.
+
+*What that did.* Opening wide there (the release up to 80e6424) pushes both fingertips
+3 cm sideways through the layers. Opening only to the 4 cm the hand came down with and
+rising 3 cm before opening wide (`two_stage`, the default for a few hours on 2026-12-29)
+doesn't free the cloth either: what was gathered between the finger pads stays wedged
+between them. In the recording the sleeve end lies 0.7 cm above the table when the hand
+arrives, 4 cm in from the fold line, where it was sent. The fingers loosen and it stays.
+The hand rises 3 cm and the sleeve end rises with it to 3 cm, which stands the 4 cm flap
+on its edge. When the fingers open wide it is left as a hump 2.6 to 3 cm high, tips
+outward, and ends 3.9 cm back out, upright on the fold line. The check for cloth that came
+up with the hand saw nothing, because nothing stayed on the fingers. The long trousers'
+cuff is lifted 0.9 cm in the same way, but a trouser leg is big enough to stay where it
+was put (4.0 cm from the waistband corner; the rule allows 8.9).
+
+*Now.* The hand stops with its fingertips 1.2 cm above the cloth already lying at the drop
+point (`--drop-clear`, in m). Cloth in this simulation stays 0.8 cm off the fingers and
+0.2 cm off other cloth, so the cloth hanging under the fingertips needs about 1 cm. There
+the hand opens wide in place, so the cloth drops the last centimetre with nothing
+touching it:
 
 | `--release` | What the hand does |
 | --- | --- |
-| `two_stage` (default) | opens only to 4 cm at the stack, which frees the pinch; rises 3 cm; opens wide there; lifts away |
+| `in_place` (default) | opens wide where it stopped, waits 0.2 s, lifts away |
+| `two_stage` | opens only to 4 cm, rises 3 cm, opens wide there, lifts away |
 | `high` | rises 3 cm with the cloth still pinched, opens wide there |
-| `low` | the old way: opens wide at the stack |
+
+`--drop-clear -0.003` puts the fingertips back inside the top layer, as in every run
+before this change. With `in_place` that is the release of 80e6424.
 
 In every mode the result is checked by what the cloth did: if more than 2 cloth vertices
-near the hand are more than 2.5 cm above where the cloth was let go, the hand goes back
-down, closes to 4 cm (which backs a finger out from under the cloth), rises and opens
+near the hand are more than 3.7 cm above the cloth the fold was laid on, the hand goes
+back down, closes to 4 cm (which backs a finger out from under the cloth), rises and opens
 again. It does that once by default (`--unhooks`; 0 switches it off), counted in
 `shake_offs`. Until 2026-12-29 it could go back three times and from the second also
 shook the hand 1.5 cm sideways at the stack. The shake is gone: it knocked cloth back
 (1.8 cm on the full-resolution short top, about 10 cm on a coarse long top), and near the
 edge of an arm's reach the hand couldn't follow it and strayed 2.6 cm.
 
-**None of this has been run through a whole garment at full resolution yet**, which is
-what the next 3090 run is for. Simplified meshes can't stand in. At 1,500 vertices the
-settled long top's key points are 2 to 4 cm above the table (1 to 1.8 cm on the full
-mesh), and its hem, laid on the shoulders, ends 5 to 9 cm from where the hands put it with
-`two_stage` and with `low` alike, and springs most of the way back open with `high`. At
-500 vertices the long top's sleeve stands 10 cm high around the hand after it is laid
+**The new way of letting go hasn't been run at full resolution yet.** The next 3090 run
+does that, and for every garment that fails it repeats one seed with the old way
+(`old_drop`). Simplified meshes can't stand in. At 1,500 vertices the settled long top's
+key points are 2 to 4 cm above the table (1 to 1.8 cm on the full mesh), and its hem, laid
+on the shoulders, ended 5 to 9 cm from where the hands put it whichever way they let go.
+At 500 vertices the long top's sleeve stands 10 cm high around the hand after it is laid
 down, and the check for cloth that came up with the hand fires on cloth that is only
 standing there.
 
@@ -300,15 +333,18 @@ lifted the whole shirt and bunched it from the first fold (Tom's videos), and th
 folds worked on a ball. The fold is now the usual T-shirt fold in thirds: each long side
 is folded in, sleeve included, about a line 5.6 cm from the centre line, with one hand at
 the hem end of the strip and the other on the sleeve; then one hand lays the hem end on
-the shoulders. At full resolution only the first of these has been run (one fold, on the
-CPU, 2.5 hours, with the old release and the old grab height): the sleeve end came down
-within 1 cm of where the hand was sent and the hem corner came in with it, and the left
-shoulder was dragged 4 cm. Then the sleeve end went 4.4 cm back out: 1.5 cm as the
-fingers opened wide at the stack, 1.8 cm at the sideways shake, and about 2 cm with no
-hand moving, in the seconds between and after. That last part is the flap unfolding
-under its own stiffness: it is 4 cm wide at the sleeve and only 1 cm at the hem, two or
-three mesh vertices. The rule leaves each sleeve end about 2 cm of room, so this fold may need
-the sleeve laid further in than the rule asks. All three folds run end to end on an
+the shoulders. At full resolution only the first of these has been run, twice, on the
+CPU (about 2 hours a fold). Both times the two hands laid the strip and the sleeve where
+they were sent (the sleeve end within 1 cm, with 280 and 510 cloth vertices in the two
+pinches the second time), and the left shoulder was dragged 3 to 4 cm. Both times the
+sleeve end then went about 4 cm back out as the hands let go: 4.4 cm with the old release
+and the old grab height, 3.9 cm with the fingertips above the table, the new arm motion
+and the `two_stage` release. The second recording shows how (see "Letting go" above): the
+hand's fingertips are buried in the stack, the rising hand lifts the sleeve end with it,
+and the flap is left standing on its edge. The flap is 4 cm wide at the sleeve and only
+1 cm at the hem, so little weight holds it down, and the rule leaves each sleeve end about
+2 cm of room. Whether it stays when it is let go of cleanly is the first thing the next
+run shows. All three folds run end to end on an
 800-vertex mesh, which says nothing about how they fold.
 
 Debugging options: `--folds 2` or `--folds 1,3` does only those folds, `--stop-after N`
@@ -356,8 +392,9 @@ way. The trousers' folds keep the arms at least 55 mm apart.
 - Long top and short trousers: run later at 500 to 4,000 vertices. They fail on these
   meshes too (see "The arms can't jump" and "Letting go" above).
 
-What fixed real failures so far: release just above the cloth already lying there (lower,
-the fingertips sink into the layers and pull the fold open on the way up). Grab sleeves
+What fixed real failures so far: release above the cloth already lying there (lower, the
+fingertips sink into the layers and pull the fold open on the way up; see "Letting go" for
+how far that had and hadn't been done). Grab sleeves
 3 cm in from the end. Lower bending stiffness (`--bend 1`) helped on the simplified
 meshes only; the default is back to 5.0, which passed at full resolution. The wrist only
 turns ±90°, so each hand can work either way round; choose which once per fold, for the

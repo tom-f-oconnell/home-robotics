@@ -20,8 +20,9 @@ import sys
 import numpy as np
 
 
-def draw_cloth(points, grip_mm, cell_y=4, cell_z=6, half_y=56, z0=-66, z1=30):
-    """Side view of the cloth around one hand (points in the hand frame, mm)."""
+def draw_cloth(points, grip_mm, cell_y=4, cell_z=6, half_y=56, z0=-66, z1=48):
+    """Side view of the cloth around one hand (points in the hand frame, mm: z = 0 at the
+    TCP, and the fingertips reach 15 mm past it)."""
     ny, nz = 2 * half_y // cell_y, (z1 - z0) // cell_z
     grid = np.zeros((nz, ny), int)
     for _, y, z in points:
@@ -32,12 +33,12 @@ def draw_cloth(points, grip_mm, cell_y=4, cell_z=6, half_y=56, z0=-66, z1=30):
     for i in range(nz):
         z = z0 + i * cell_z
         row = [" .:#"[min(3, int(np.ceil(n / 2)))] if n else " " for n in grid[i]]
-        if -54 <= z < 0:  # the fingers reach back from their tips
+        if -42 <= z <= 12:  # the fingers reach back from their tips
             for y in (-grip_mm / 2, grip_mm / 2):
                 j = int((y + half_y) // cell_y)
                 if 0 <= j < ny and row[j] == " ":
                     row[j] = "|"
-        rows.append("        " + "".join(row) + ("  tips" if z == -6 else ""))
+        rows.append("        " + "".join(row) + ("  tips" if z == 12 else ""))
     return "\n".join(rows)
 
 

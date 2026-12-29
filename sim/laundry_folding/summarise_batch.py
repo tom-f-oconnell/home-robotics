@@ -5,8 +5,8 @@
 Give it the folder run_garment_batch.sh made (or the unpacked .tar.gz, or any folder of
 fold_garment.py runs). It reads the <garment>_<seed>_trace.json files, so it needs
 neither the recordings nor the simulator. Runs of the same garment and seed are listed
-together, so the different ways of running it (main, release_high, no_unhook, retry,
-old_grab, old_grab_low) can be compared line by line.
+together, so the different ways of running it (main, old_drop, two_stage, no_unhook,
+retry, old_grab, old_all) can be compared line by line.
 
 Per run: pass or fail, each of LeHome's distances (x = outside the rule), the three checks
 on the robot (closest the arms came, lowest the fingertips went, fastest joint), and the
@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 GARMENTS = ["top_long", "top_short", "pant_long", "pant_short"]
-GROUPS = ["main", "release_high", "no_unhook", "retry", "old_grab", "old_grab_low"]
+GROUPS = ["main", "old_drop", "two_stage", "no_unhook", "retry", "old_grab", "old_all", "release_high", "old_grab_low"]
 HAND = {"r": "right", "l": "left"}
 
 
@@ -41,7 +41,8 @@ def run_line(group, t):
             f" reach within {r.get('worst_ik_mm', '?')} mm\n"
             f"{'':13s} fills {r.get('rect_fill', '?')} of its rectangle, level share {r.get('level_share', '?')}"
             f" (flat {r.get('level_share_flat', '?')}), pile {r.get('pile_cm', '?')} cm, footprint"
-            f" {r.get('footprint_ratio', '?')}; release {r.get('release', '?')}, went back to free cloth"
+            f" {r.get('footprint_ratio', '?')}; release {r.get('release', '?')} with the fingertips"
+            f" {r.get('drop_clear_mm', '?')} mm above the cloth lying there, went back to free cloth"
             f" {r.get('shake_offs', '?')}x (allowed {r.get('unhooks_allowed', '?')} per release), folds that"
             f" didn't stay {r.get('fold_misses', '?')}, retries {r.get('retries', '?')};"
             f" {r.get('sim_seconds', '?')} s simulated in {r.get('wall_seconds', '?')} s")

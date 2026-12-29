@@ -88,13 +88,21 @@ REACH_MISS = 0.005  # m: a hand ending a move further than this from where it wa
 GRIP_OPEN = 0.02  # per finger: a 4 cm gap; these garments are only 20-50 cm across
 GRIP_CLOSED = fn.GRIP_CLOSED
 GRIP_RELEASE = 0.035  # open wide before lifting away (towel lesson)
-GRIP_SLACK = GRIP_OPEN  # frees the pinch without spreading the fingers past where they came down
-RELEASE_CLEAR = 0.03  # m the hand rises before it opens wide: fingertips above the stack
-HOOK_CLEAR = 0.025  # m above the height the cloth was let go at: cloth this high came up with the hand
+GRIP_SLACK = GRIP_OPEN  # the width the hand came down with ("two_stage" release, and to back a finger out)
+RELEASE_CLEAR = 0.03  # m the hand rises before it opens wide in the "two_stage" and "high" releases
+# Where the hand stops to let go: fingertips this far above the cloth already lying at the
+# drop point. The cloth it carries hangs below the fingertips and needs that room (cloth
+# stays 0.8 cm off the fingers in this simulation, and 0.2 cm off other cloth). Up to
+# 2026-12-29 the height was set for the TCP, 1.2 cm above that cloth, and the fingertips
+# reach fn.FINGER_REACH past the TCP: they ended 3 mm inside the top layer, about 1 cm
+# deep in the stack once the carried cloth was there too. --drop-clear -0.003 gives that
+# old behaviour.
+DROP_CLEAR = 0.012
+HOOK_ABOVE = 0.037  # m above the cloth a fold was laid on: cloth this high near a hand that let go came up with it
 # More cloth vertices than this up with the hand = hooked. The number is for LeHome's full
 # meshes (10-15k vertices); Episode.hook_max scales it down for simplified ones.
 HOOK_MAX = 2
-RELEASE_MODES = ("two_stage", "high", "low")
+RELEASE_MODES = ("in_place", "two_stage", "high")
 UNHOOKS = 1  # --unhooks: times in one release a hand may go back down to free cloth that came up with it
 # How far short of the shoulders the long top's hem corners are laid down. The grab is
 # 1.2 cm in from the corner, so the corner itself ends 2.3 cm short (LeHome allows 7.2).
@@ -197,6 +205,7 @@ class Episode:
         self.release_mode = RELEASE_MODES[0]
         self.unhooks = UNHOOKS
         self.grab_height = GRAB_HEIGHT
+        self.drop_clear = DROP_CLEAR
         # finger collision meshes, to measure how close the fingertips come to the table
         self.finger_meshes = finger_meshes(self.m)
         self.min_table_gap, self.min_table_gap_at = np.inf, (0.0, "")
@@ -457,12 +466,14 @@ class Episode:
         lift = lift if isinstance(lift, dict) else {s: lift for s in sides}
         grab = {s: np.array(grab[s], float) for s in sides}
         drop = {s: np.array(drop[s], float) for s in sides}
+        top = {}
         for s in sides:
             grab[s][2] = max(TT + self.grab_height, grab[s][2] - 0.004)
-            # Let go just above the cloth already lying there. Lower, the fingertips sink
-            # into the stack of layers, cloth gets trapped around them, and lifting away
-            # pulls the fold back open.
-            drop[s][2] = max(self.top_at(drop[s][:2]) + 0.012, TT + self.grab_height)
+            # Let go with the fingertips just above the cloth already lying there (see
+            # DROP_CLEAR). Lower, they sink into the stack of layers, cloth gets trapped
+            # around them, and lifting away pulls the fold back open.
+            top[s] = self.top_at(drop[s][:2])
+            drop[s][2] = max(top[s] + fn.FINGER_REACH + self.drop_clear, TT + self.grab_height)
         up = {s: grab[s] + [0, 0, lift[s]] for s in sides}
         mid = {s: 0.5 * (grab[s] + drop[s]) + [0, 0, lift[s] + rise] for s in sides}
         self.stage = f"fold {self.folds_done + 1}" + (" again" if again else "")
@@ -473,7 +484,9 @@ class Episode:
         self.way_round = set(sides)  # from here to the end of release() each hand keeps this way round
         self.note("plan", **{f"grab_{s}": grab[s] for s in sides}, **{f"drop_{s}": drop[s] for s in sides},
                   **{f"opening_{s}": np.asarray(odir[s], float) for s in sides},
-                  planned_arm_gap_mm=round(gap * 1000), hands_turned_deg=turned)
+                  planned_arm_gap_mm=round(gap * 1000), hands_turned_deg=turned,
+                  cloth_at_drop_mm={s: round((top[s] - TT) * 1000) for s in sides},
+                  fingertips_stop_mm={s: round((drop[s][2] - fn.FINGER_REACH - TT) * 1000) for s in sides})
         self.move_joints(1.5, q_hover, {s: grip_open for s in sides})
         for s in sides:
             self.worst_ik = max(self.worst_ik, float(np.linalg.norm(self.tcp(s) - hover[s])))
@@ -488,7 +501,7 @@ class Episode:
         self.move(1.5, {s: (drop[s], odir[s]) for s in sides})
         self.note("at drop", near_fingers={s: self.caught(s) for s in sides}, keys=self.keys(),
                   **self.cloth_by(sides))
-        self.release({s: (drop[s], odir[s]) for s in sides})
+        self.release({s: (drop[s], odir[s]) for s in sides}, {s: top[s] + HOOK_ABOVE for s in sides})
         self.note("let go", near_fingers={s: self.caught(s) for s in sides}, keys=self.keys(),
                   cloth_top_near_hand_mm={s: round((self.cloth_near(s)[1] - TT) * 1000) for s in sides})
         # Did the cloth stay where it was put? Where the bit each hand held is, against
@@ -628,15 +641,16 @@ class Episode:
         """For the trace: the cloth around each hand in the hand's own frame, so that how it
         sat in and on the fingers can be read without the video. mm; x across the finger
         pads, y along the opening (the fingers are at y = -grip/2 and +grip/2), z the way
-        the fingers point (0 at the grasp point, negative up the fingers). Vertices in a
-        box 6 x 12 x 10 cm around the fingers, thinned evenly to `most`."""
+        the fingers point (0 at the TCP, negative up the fingers; the fingertips are at
+        fn.FINGER_REACH = 15 mm). Vertices in a box 6 x 12 x 11.5 cm around the fingers,
+        down to 3 cm past the fingertips, thinned evenly to `most`."""
         out = {"grip_mm": {s: round(self.grip[s] * 2000, 1) for s in sides}, "cloth_by_hand": {}}
         c = self.cloth()
         for s in sides:
             p, R = self.hand(s)
             rel = (c - p) @ R
             idx = np.flatnonzero((np.abs(rel[:, 0]) < 0.03) & (np.abs(rel[:, 1]) < 0.06)
-                                 & (rel[:, 2] > -0.07) & (rel[:, 2] < 0.03))
+                                 & (rel[:, 2] > -0.07) & (rel[:, 2] < 0.045))
             if len(idx) > most:
                 idx = idx[np.linspace(0, len(idx) - 1, most).astype(int)]
             out["cloth_by_hand"][s] = np.round(rel[idx] * 1000).astype(int).tolist()
@@ -650,27 +664,31 @@ class Episode:
         c = self.cloth()
         return int(((np.linalg.norm(c[:, :2] - p[:2], axis=1) < r) & (c[:, 2] > floor)).sum())
 
-    def release(self, at: dict, lift=0.08, step=0.02):
-        """Let go and leave without taking the cloth along.
+    def release(self, at: dict, floor: dict, lift=0.08, step=0.02):
+        """Let go and leave without taking the cloth along. `at`: {side: (where the hand
+        stopped, opening direction)}; `floor`: {side: height}, cloth near the hand above
+        which has come up with it.
 
-        What went wrong before (Tom's full-resolution long-top runs): the hand opened wide
-        right at the stack, with its fingertips just inside the top layer. Opening 7 cm on
-        a sleeve that is about that wide, 3 cm from its open end, put a fingertip at the
-        cuff's edge; it got under the cloth, and the sleeve came up on the finger like a
-        sock and was dragged back out when the hand left. The old check looked for cloth
-        between the finger pads, and only up to 4 cm, so it didn't see it.
+        What went wrong before, in Tom's full-resolution runs and in mine on the CPU: the
+        hand stopped with its fingertips inside the stack of cloth (see DROP_CLEAR), and
+        then either opened wide there, ploughing through the layers and putting a
+        fingertip under an edge, or (2026-12-29, "two_stage") opened only to the width it
+        had come down with and rose 3 cm before opening wide. That width doesn't free the
+        cloth: what was gathered between the pads stays wedged between them, so the rising
+        hand took the end of the flap up with it, stood a 4 cm flap on its edge, and it
+        tipped back out (short top, full resolution: the sleeve end went back 4 cm).
 
-        Now (self.release_mode):
-          "two_stage"  open only to the width the hand came down with, which frees the
-                       pinch without reaching any further across the cloth; lift
-                       RELEASE_CLEAR so the fingertips are above everything; open wide
-                       there; lift away.
-          "high"       lift RELEASE_CLEAR with the cloth still pinched, open wide there.
-          "low"        the old way: open wide at the stack.
+        Now the hand stops with its fingertips above the stack, and (self.release_mode):
+          "in_place"   opens wide right there, so the cloth drops the last centimetre
+                       onto the stack with nothing touching it, waits a moment, and
+                       lifts away.
+          "two_stage"  opens to the width the hand came down with, lifts RELEASE_CLEAR,
+                       opens wide there, lifts away.
+          "high"       lifts RELEASE_CLEAR with the cloth still pinched, opens wide there.
         In every mode the result is then checked by what the cloth did: if cloth has come
-        up with the hand, go back down, close to the narrow opening (which backs the
-        finger out from under the edge), lift and open again. Each such attempt is
-        counted in shake_offs, and --unhooks says how many a release may make.
+        up with the hand, go back down, close to the narrow opening (which backs a finger
+        out from under an edge), lift and open again. Each such attempt is counted in
+        shake_offs, and --unhooks says how many a release may make.
 
         (Until 2026-12-29 later attempts also shook the hand 1.5 cm sideways at the
         stack. That knocked cloth back, 1.8 cm on the full-resolution short top and 10 cm
@@ -679,7 +697,6 @@ class Episode:
         sides = list(at)
         base = {s: np.array(at[s][0], float) for s in sides}
         odir = {s: at[s][1] for s in sides}
-        floor = {s: base[s][2] + HOOK_CLEAR for s in sides}  # cloth above this came up with the hand
 
         def go(dz, seconds, only=None):
             self.move(seconds, {s: (base[s] + [0, 0, dz], odir[s]) for s in (only or sides)})
@@ -693,8 +710,10 @@ class Episode:
             return [s for s in sides if n[s] > self.hook_max]
 
         mode = self.release_mode
-        if mode == "low":
+        if mode == "in_place":
             self.move(0.8, {}, {s: GRIP_RELEASE for s in sides})
+            self.wait(0.2)
+            report("opened where it stopped", 0.0)
         else:
             if mode == "two_stage":
                 self.move(0.5, {}, {s: GRIP_SLACK for s in sides})
@@ -702,7 +721,7 @@ class Episode:
             self.move(0.5, {}, {s: GRIP_RELEASE for s in sides})
             self.wait(0.2)
             report("opened above the stack", RELEASE_CLEAR)
-        z = 0.0 if mode == "low" else RELEASE_CLEAR
+        z = 0.0 if mode == "in_place" else RELEASE_CLEAR
         tries = 0
         while z < lift - 1e-6:
             z = min(lift, z + step)
@@ -856,11 +875,12 @@ def append_row(res: Path, row: dict):
 
 
 def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND_KE, stop_after=None,
-        only_folds=None, release=RELEASE_MODES[0], retries=0, grab_height=GRAB_HEIGHT, unhooks=UNHOOKS):
+        only_folds=None, release=RELEASE_MODES[0], retries=0, grab_height=GRAB_HEIGHT, unhooks=UNHOOKS,
+        drop_clear=DROP_CLEAR):
     t0 = time.perf_counter()
     ep = Episode(kind, seed, device, vertices, substeps, bend)
     ep.stop_after, ep.only_folds, ep.release_mode, ep.retries_left = stop_after, only_folds, release, retries
-    ep.grab_height, ep.unhooks = grab_height, unhooks
+    ep.grab_height, ep.unhooks, ep.drop_clear = grab_height, unhooks, drop_clear
     ep.note("start", keys=ep.keys(), offset=np.asarray(ep.off), yaw_deg=round(float(np.degrees(ep.yaw)), 1))
     ep.wait(settle)
     tris = ep.sim.model.tri_indices.numpy()
@@ -924,7 +944,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
                rule_pass=bool(ok), arm_gap_mm=gap_mm, release=release, level_share=round(level_end, 2),
                level_share_flat=round(level_start, 2), fold_misses=ep.fold_misses, retries=ep.retries,
                table_gap_mm=table_mm, grab_height_mm=round(grab_height * 1000, 1), max_joint_speed=speed,
-               unhooks_allowed=unhooks)
+               unhooks_allowed=unhooks, drop_clear_mm=round(drop_clear * 1000, 1))
     append_row(out / "fold_results.csv", row)
     # a small trace of the run (key points and both hands 6 times a second, plus an event
     # at each step of each fold), enough to see what went wrong without the video
@@ -964,6 +984,9 @@ def main():
     ap.add_argument("--grab-height", type=float, default=GRAB_HEIGHT,
                     help="TCP height above the table when grabbing, m (default: fingertips 1 mm above the "
                          "table; 0.004 = as before 2026-12-29, fingertips 1.1 cm inside it)")
+    ap.add_argument("--drop-clear", type=float, default=DROP_CLEAR,
+                    help="how far above the cloth already lying at the drop point the fingertips stop to let "
+                         "go, m (-0.003 = as before 2026-12-29, fingertips inside the top layer)")
     ap.add_argument("--unhooks", type=int, default=UNHOOKS,
                     help="how many times in one release a hand may go back down to free cloth that came up "
                          "with it (0 = never: it just leaves)")
@@ -977,7 +1000,7 @@ def main():
     only = [int(x) for x in a.folds.split(",")] if a.folds else None
     rows = [run(a.garment, s, a.device, a.vertices, a.substeps, a.out, bend=a.bend, stop_after=a.stop_after,
                 only_folds=only, release=a.release, retries=a.retries, grab_height=a.grab_height,
-                unhooks=a.unhooks) for s in seeds]
+                unhooks=a.unhooks, drop_clear=a.drop_clear) for s in seeds]
     n = len(rows)
     print(f"{sum(r['success'] for r in rows)}/{n} passed (LeHome's rule, arms clear of each other, fingers "
           f"out of the table, no jumps), {sum(r['rule_pass'] for r in rows)}/{n} passed LeHome's rule alone, "
