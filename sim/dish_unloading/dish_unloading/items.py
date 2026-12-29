@@ -46,6 +46,34 @@ ITEM_TYPES: dict[str, ItemSpec] = {
 CUTLERY = ("fork", "table_knife", "spoon", "teaspoon")
 CUPBOARD_TYPES = ("dinner_plate", "side_plate", "bowl", "mug", "glass")
 
+# Item types drawn from a mesh instead of primitives: {type: metadata}. Empty by default;
+# scanned.use(...) fills it with scans of real dishes.
+MESHES: dict[str, dict] = {}
+
+
+def asset_xml() -> str:
+    """Meshes and materials for the types in MESHES, for the scene's <asset>."""
+    out = []
+    for t, meta in MESHES.items():
+        f = meta["folder"]
+        out.append(f'<mesh name="dish_{t}" file="{f}/visual.obj"/>')
+        if meta["texture"]:
+            out.append(f'<texture name="dish_{t}" type="2d" file="{f}/texture.png"/>'
+                       f'<material name="dish_{t}" texture="dish_{t}" specular="0.5" shininess="0.5"/>')
+        else:
+            out.append(f'<material name="dish_{t}" rgba="{ITEM_TYPES[t].rgba}" specular="0.8" shininess="0.9"/>')
+        out += [f'<mesh name="dish_{t}_{i}" file="{f}/col_{i}.obj"/>' for i in range(len(meta["share"]))]
+    return "".join(out)
+
+
+def _mesh_geoms(item_type: str) -> list[str]:
+    """One drawn mesh and its hidden collision pieces, weighted by their volume."""
+    mass = ITEM_TYPES[item_type].mass
+    return [f'<geom type="mesh" mesh="dish_{item_type}" material="dish_{item_type}" contype="0" conaffinity="0" '
+            'group="2" mass="0"/>'] + [
+        f'<geom class="item" type="mesh" mesh="dish_{item_type}_{i}" group="3" mass="{mass * s:.5g}"/>'
+        for i, s in enumerate(MESHES[item_type]["share"])]
+
 
 def _quat_from_mat(R: np.ndarray) -> np.ndarray:
     import mujoco
@@ -60,8 +88,11 @@ def _fmt(v) -> str:
 
 
 def item_xml(name: str, item_type: str, pos, quat) -> str:
-    """MJCF for one item as a free body. Every geom gets class "item"."""
+    """MJCF for one item as a free body. Every geom that collides gets class "item"."""
     spec = ITEM_TYPES[item_type]
+    if item_type in MESHES:
+        return (f'<body name="{name}" pos="{_fmt(pos)}" quat="{_fmt(quat)}"><freejoint name="{name}_free"/>'
+                + "".join(_mesh_geoms(item_type)) + "</body>")
     geoms: list[str] = []
     if spec.kind == "plate":
         r, t = spec.dims

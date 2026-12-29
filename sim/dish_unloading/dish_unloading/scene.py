@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .items import CUPBOARD_TYPES, CUTLERY, ITEM_TYPES, item_xml
+from .items import CUPBOARD_TYPES, CUTLERY, ITEM_TYPES, asset_xml, item_xml
 
 # ---- layout constants -------------------------------------------------------
 COUNTER_Z = 0.90
@@ -628,6 +628,7 @@ def build_mjcf(layout: Layout, robot_xml: str = "", gripper: bool = True,
   <asset>
     <texture name="floor" type="2d" builtin="checker" rgb1="0.6 0.58 0.55" rgb2="0.5 0.48 0.45" width="256" height="256"/>
     <material name="floor" texture="floor" texrepeat="8 8"/>
+    {asset_xml()}
   </asset>
   <worldbody>
     <light pos="0.4 -1.5 2.6" dir="0 0.6 -0.8" diffuse="0.7 0.7 0.7" castshadow="true"/>
