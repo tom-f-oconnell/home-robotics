@@ -95,9 +95,9 @@ MUJOCO_GL=egl python sim/laundry_folding/render_npz.py fold_runs/top_short_0.npz
 # the whole comparison in one go on a GPU: checks earlier recordings in fold_runs/, runs
 # all four garments on seeds 0-2 with the current defaults, then follow-up runs for each
 # top that failed (other release, no going back to unhook, one retry) and the old grab
-# height for comparison. Packs the results tables, traces, logs and four videos into
-# fold_runs/batch_<date>.tar.gz (recordings stay behind). On a 3090 shared with another
-# job: about 70 minutes for the four garments, up to 2 h 45 min in all.
+# height for comparison. Packs the results tables, traces, logs, a one-page summary and
+# four videos into fold_runs/batch_<date>.tar.gz (recordings stay behind). On a 3090
+# shared with another job: about 70 minutes for the four garments, up to 2 h 45 min in all.
 sim/laundry_folding/run_garment_batch.sh cuda:0
 ```
 
@@ -146,6 +146,10 @@ closed, lifted, at drop, each step of letting go, fold result, parked). It is sm
 
 ```bash
 python sim/laundry_folding/show_trace.py fold_runs/top_long_0_trace.json
+# a whole folder of runs on one page: each run's result, and per fold and hand how much
+# cloth was grabbed, how much was still held at the drop, how much came up with the open
+# hand, and how far from its target the cloth lay before and after the hand left
+python sim/laundry_folding/summarise_batch.py fold_runs/batch_1229_0930
 ```
 
 **The arms can't pass through each other.** Newton drives the robot kinematically and

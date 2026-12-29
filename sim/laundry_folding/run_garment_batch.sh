@@ -19,7 +19,8 @@
 # script is interrupted (Ctrl-C) whatever finished is still packed.
 #
 # Recordings (.npz) stay on this machine. The packed file holds the results tables, the
-# per-run trace files, the logs and four videos.
+# per-run trace files, the logs, a one-page summary (summary.txt, from summarise_batch.py)
+# and four videos.
 #
 # For a quick check of the script itself on a machine without a GPU (not a fold test):
 #   SEEDS=0-0 ALT_SEEDS=0-0 EXTRA="--vertices 500 --stop-after 1" sim/laundry_folding/run_garment_batch.sh cpu
@@ -34,6 +35,10 @@ mkdir -p "$out"
 git -C "$here" rev-parse --short HEAD > "$out/commit.txt" 2>/dev/null
 
 pack() {
+  # one page on every run and fold, from the trace files; its tally is shown here
+  "$py" "$here/summarise_batch.py" "$out" < /dev/null > "$out/summary.txt" 2>&1
+  echo
+  sed -n '/^passed/,/^$/p' "$out/summary.txt"
   tar czf "$out.tar.gz" --exclude='*.npz' -C "$(dirname "$out")" "$(basename "$out")"
   echo
   echo "Please send back: $out.tar.gz"
