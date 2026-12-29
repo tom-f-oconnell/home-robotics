@@ -426,6 +426,34 @@ In these runs the tops' hem fold had the two wrists overlapping (see "The arms c
 through each other"), so the tops' numbers would not count under the current check either
 way. The trousers' folds keep the arms at least 55 mm apart.
 
+**Third full-resolution run (Tom's RTX 3090, 2026-12-29, code from d270b40, seeds 0 to
+2), the first with every fix (no arm jumps, arms apart, fingers out of the table, letting
+go above the stack).** Every main run clears the three robot checks.
+
+| Garment | Passed | Notes |
+| --- | --- | --- |
+| long top | 3/3 | was 0/3; sleeve ends 5.8 to 8.0 cm apart (rule 8.6), so not much to spare |
+| long trousers | 3/3 | flat and rectangular |
+| short trousers | 3/3 | folded in half, but one end of the waistband sticks out: not neat |
+| short top | 0/3 | the last fold fails, see below |
+
+The long top run again with only the old grab and letting-go heights (`old_all`) fails:
+both hands drag the hem back out (2 cm from target before they left, 16 and 20 cm after).
+The recordings of the run on 80e6424 all have the fingers in the table, all but one have
+arm jumps, and all the tops' have the arms overlapping, so its passes don't count.
+
+`neat` is true for the long top (fills 0.81 to 0.82 of its rectangle), which looks
+rumpled in the video, with a dip where the hem was laid. So 0.8 is too low a bar: the long
+trousers, which do look neat, fill 0.90 to 0.94. Something near 0.9 fits these runs.
+
+*Short top.* With both long sides folded in, the sleeve ends are 4 to 7 cm apart, inside
+the rule (7.7), so the wad described under "Short top fold" is ugly but not what fails.
+The last fold is: one hand in the middle of the hem gathers it, and the corners trail
+behind (one hem corner ends 12 to 18 cm from its shoulder). The hem is now carried with a
+hand at each corner, as on the long top (`--hem-hands 2`, the default; 1 is the old way).
+In a dry run from the three recorded positions both arms reach; for seed 1 the arms have
+no clearance to spare. Not run at full resolution yet: `run_short_top_hem.sh` does that.
+
 **CPU runs at about 1000 vertices (seed 0, one at a time), for reference:**
 
 - Short top: different versions each got parts right. The hem-onto-shoulders fold
