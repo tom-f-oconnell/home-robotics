@@ -317,6 +317,16 @@ With the `wide_flat_pads` hand (18 cm opening, flat 3 x 5 cm pads) one hand is e
 
 All the misses are the same start, 42 cm from the counter's front edge: the arm can't reach the near rim there.
 
+**The same hand on the other dishes** (simple and realistic ones, one layout each, planner on, noslip 10):
+
+| Loaded | `tall_onepost`, stock hand | wide hand | `pitch_onepost`, stock hand | wide hand |
+| --- | --- | --- | --- | --- |
+| Plates | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 |
+| Cutlery | 8 of 8 | 8 of 8 | 3 of 8 | 4 of 8 |
+| Cups | 7 of 10 | **4 of 10** | 7 of 10 | 7 of 10 |
+
+Cups are what's left to fix: they are pushed over from inside before being re-picked, and with the wide hand some of them don't fall.
+
 What it depends on:
 
 - **Fingers that open 18 cm.** The stock hand says the bowl is too wide and stops.

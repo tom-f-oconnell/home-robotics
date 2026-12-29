@@ -237,7 +237,8 @@ def grasp_poses(m, d, name: str, t: str, pose=None, other_end: bool = False):
     L = spec.dims[0]
     ax = -R[:, 0] if other_end else R[:, 0]
     pos = p - ax * ((0.20 if other_end else 0.30) * L)  # clear of a spoon's bowl
-    pos[2] = max(pos[2], scene.COUNTER_Z + 0.008)
+    # wide_flat_pads reach 2 cm past the TCP, the stock fingers 1.5 cm
+    pos[2] = max(pos[2], scene.COUNTER_Z + (0.014 if hand_open(m) > 0.08 else 0.008))
     Rt = g.tcp_frame(-Z, np.cross(Z, ax))
     return (pos + 0.10 * Z, Rt), (pos, Rt), 0.03
 

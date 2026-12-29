@@ -53,3 +53,14 @@ def test_one_wide_hand_loads_a_bowl(robot):
     finally:
         rt.al.VARIANT, rt.al.GRIPPER, rt.al.PLANNER, rt.al.NOSLIP = before
         rt.al.BOWL_JITTER = 0.0
+
+
+@pytest.mark.parametrize("gripper", ["stock", "wide_flat_pads"])
+def test_cutlery_rule_clears_the_counter(gripper):
+    """The wide pads reach further past the TCP, so the rule has to stay higher with them."""
+    import dishes
+    import hand_bench as hb
+
+    dishes.select("simple:fork")
+    row = hb.job(("simple:fork", "flat", gripper, np.zeros((0, 4, 4)), [], np.zeros((20, 3)), 0, 0))
+    assert row["rule"]["held"]
