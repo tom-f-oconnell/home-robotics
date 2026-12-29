@@ -5,7 +5,7 @@ scipy
 pillow
 # sim/dish_unloading (its env is a gymnasium environment)
 gymnasium
-# sim/clothes_storage (sock pairing)
+# sim/clothes_storage (sock pairing); opencv also for robot/vision and homebot/practice
 opencv-python-headless
 networkx
 # only for robot/aharobot/build_model.py
@@ -20,8 +20,6 @@ imageio-ffmpeg
 matplotlib
 mcp>=1.2
 pytest
-# homebot/practice and robot/vision: finding dishes in pictures
-opencv-python-headless
 # optional: robot/vision's neural detector
 onnxruntime
 huggingface_hub
