@@ -215,6 +215,127 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
     return best
 
 
+def _solve_base_arm(ctrl, d2, side, pos, R, base, rng, keep_out=None, iters=80):
+    """Move base and arm together from `base` and a random arm pose until the TCP is at (pos, R).
+    The base stops at the edge of keep_out, and the arm does the rest.
+    Returns (base + arm joints, position error, orientation error in rad)."""
+    m = ctrl.m
+    jb = [m.joint(j).id for j in ("base_x", "base_y", "base_yaw")]
+    adr = np.r_[m.jnt_qposadr[jb], ctrl.qadr[side]].astype(int)
+    dof = np.r_[m.jnt_dofadr[jb], ctrl.dadr[side]].astype(int)
+    lo, hi = m.jnt_range[ctrl.jids[side], 0], m.jnt_range[ctrl.jids[side], 1]
+    arm = rng.uniform(lo, hi)
+    if ctrl.pitch_arm:  # elbow bent the usual way, hand pitched like the target
+        sh, el = rng.uniform(-1.4, 0.8), rng.uniform(0.3, 2.3)
+        arm[1:5] = rng.uniform(-1.0, 1.0), sh, el, np.arcsin(np.clip(-R[2, 2], -1, 1)) - sh - el
+        arm = np.clip(arm, lo, hi)
+    q = np.r_[base, arm]
+    w = np.r_[0.5, 0.5, 0.5, np.ones(len(arm))]  # the arm does more of the moving than the base
+    site = m.site(f"{side}_tcp").id
+    jp, jr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
+    for k in range(iters + 1):
+        d2.qpos[adr] = q
+        mujoco.mj_kinematics(m, d2)
+        Rc = d2.site_xmat[site].reshape(3, 3)
+        ep = np.asarray(pos) - d2.site_xpos[site]
+        er = 0.5 * sum(np.cross(Rc[:, i], R[:, i]) for i in range(3))
+        ang = np.arccos(np.clip((np.trace(Rc.T @ R) - 1) / 2, -1, 1))
+        if k == iters or (np.linalg.norm(ep) < 5e-4 and ang < 0.005):
+            return q, float(np.linalg.norm(ep)), float(ang)
+        mujoco.mj_comPos(m, d2)
+        mujoco.mj_jacSite(m, d2, jp, jr, site)
+        J = np.vstack([jp[:, dof], 0.3 * jr[:, dof]]) * w
+        dq = w * (J.T @ np.linalg.solve(J @ J.T + 1e-3 * np.eye(6), np.r_[ep, 0.3 * er]))
+        dq = np.clip(dq, -0.2, 0.2)
+        if keep_out is not None and keep_out(*(q[:3] + dq[:3])):
+            # slide along the obstacle's edge if one direction alone is free, else stand still
+            for keep in ((1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 0, 0)):
+                if not any(keep) or not keep_out(*(q[:3] + dq[:3] * keep)):
+                    dq[:3] *= keep
+                    break
+        q = q + dq
+        q[3:] = np.clip(q[3:], lo, hi)
+
+
+def solve_base(m, d, side, options, ignore=(), keep_out=None, path_blocked=None, tries=400, keep=4, seed=0,
+               reach=(0.25, 1.05), touch_ok=None, stats: dict | None = None, self_collide=True):
+    """Like plan_base, but solves the base and the arm together instead of trying the base on
+    rings around the target, so it also finds the few spots left beside a long dishwasher door.
+
+    `options` is a list of TCP pose lists (ways to do the same thing), tried in turn. The last
+    pose is solved first and the others are reached from it along straight lines without
+    changing the arm's configuration. keep_out(x, y, yaw) should be cheap; path_blocked is
+    a slower check made only on otherwise good poses. Returns (BasePlan, option index) or None."""
+    d2 = mujoco.MjData(m)
+    d2.qpos[:] = d.qpos
+    ctrl = Controller(m, d2)
+    rng = np.random.default_rng(seed)
+    touch_ok = FINGERS[side] if touch_ok is None else touch_ok
+    other = "l" if side == "r" else "r"
+    other_lift = max(float(d.qpos[ctrl.qadr[other][0]]), 1.0)
+    stats = {} if stats is None else stats
+    found = []
+
+    def bump(k, hits=()):
+        stats[k] = stats.get(k, 0) + 1
+        for h in hits:
+            stats.setdefault("hits", {})[str(h)] = stats.setdefault("hits", {}).get(str(h), 0) + 1
+
+    def solve(k):
+        opt = k % len(options)
+        poses = [(np.asarray(p, float), np.asarray(R, float)) for p, R in options[opt]]
+        pos, R = poses[-1]
+        for _ in range(200):  # a free spot to start from
+            a, r = rng.uniform(-np.pi, np.pi), rng.uniform(*reach)
+            b = np.array([pos[0] + r * np.cos(a), pos[1] + r * np.sin(a), a + np.pi + rng.uniform(-1.6, 1.6)])
+            if keep_out is None or not keep_out(*b):
+                break
+        else:
+            return bump("nowhere to stand")
+        d2.qpos[:] = d.qpos
+        d2.qpos[ctrl.qadr[other][0]] = other_lift
+        q, err, ang = _solve_base_arm(ctrl, d2, side, pos, R, b, rng, keep_out)
+        if err > 0.003 or ang > 0.05:
+            return bump("no reach")
+        base = q[:3]
+        if keep_out is not None and keep_out(*base):
+            return bump("keep_out")
+        if ctrl.pitch_arm and q[6] < 0:
+            return bump("elbow the other way")
+        qs, prev = [None] * len(poses), q[3:]
+        for i in range(len(poses) - 1, -1, -1):
+            path = [prev]
+            if i < len(poses) - 1:
+                p0, R0 = poses[i + 1]
+                n = max(1, int(np.ceil(np.linalg.norm(poses[i][0] - p0) / 0.04)))
+                path = []
+                for j in range(1, n + 1):
+                    d2.qpos[ctrl.qadr[side]] = prev
+                    qj, e = ctrl._ik_once(side, p0 + (poses[i][0] - p0) * j / n, False, 80, None, poses[i][1])
+                    if e > 0.006 or np.abs(qj[1:] - prev[1:]).max() > 0.7:
+                        return bump(f"no straight way to pose {i}")
+                    path.append(qj)
+                    prev = qj
+            for qj in path:
+                d2.qpos[ctrl.qadr[side]] = qj
+                mujoco.mj_forward(m, d2)
+                hits = robot_collisions(m, d2, ignore, touch_ok=touch_ok if i == len(poses) - 1 else (),
+                                        self_collide=self_collide)
+                if hits:
+                    return bump(f"collide_pose{i}", hits)
+            qs[i] = path[-1]
+        if path_blocked is not None and path_blocked(*base):
+            return bump("path_blocked")
+        travel = np.abs(qs[0][1:] - d.qpos[ctrl.qadr[side]][1:]).sum()
+        found.append((travel, BasePlan(tuple(float(v) for v in base), qs, err), opt))
+
+    for k in range(tries):
+        solve(k)
+        if len(found) >= keep:
+            break
+    return min(found, key=lambda f: f[0])[1:] if found else None
+
+
 def _pitch_aligned_bases(m, d2, ctrl, side, pose, dists=(0.40, 0.35, 0.45, 0.30, 0.50, 0.55, 0.25, 0.60, 0.20, 0.65),
                          yaw_offsets=(0.0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4)):
     """Base poses for the pitch arm that put its shoulder-yaw axis on the vertical plane

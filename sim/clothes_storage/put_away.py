@@ -47,6 +47,7 @@ X, Y, Z = np.eye(3)
 CLEAR_Y = -1.25  # the robot drives sideways at this distance
 PRESS = 0.006  # how far the fingertips aim below the garment's top when dragging it
 TIP = 0.02  # from the grasp point to the fingertips
+PADS_LOWER = 0.006  # m that the flat pads reach further than the stock fingertips
 UNDER = 0.13  # how far in front of the drawers above a hand low in a drawer has to stay
 NUDGE = 0.02  # how far the hand's grasp point goes in past the garment's edge
 
@@ -227,6 +228,7 @@ def lay_paths(w, spot, size, held):
     o, _ = w.drawer_pose(spot.drawer)
     mid = o + [*spot.pos, spot.z]
     wd, ln, t = size
+    longer = PADS_LOWER if w.gripper != "stock" else 0.0
     over = o[2] + dr.WALL_H / 2 - 0.008 + (dr.WALL_H + 0.045) / 2 + 0.02  # to clear the drawer's front going in
     out = []
     if spot.style == "filed":  # lower it, folded edge up, a finger on either side
@@ -246,7 +248,7 @@ def lay_paths(w, spot, size, held):
         n = np.cross(np.cross(a, Z if tilt else away), a)
         n = away if not tilt else np.cos(tilt) * away - np.sin(tilt) * Z
         for low in (0.022, 0.045, 0.08):
-            end = mid + away * (ln / 2 - NUDGE - 0.015) + [0, 0, t / 2 + low]
+            end = mid + away * (ln / 2 - NUDGE - 0.015) + [0, 0, t / 2 + low + longer]
             # The hand goes round the far edge, where the garment touches down first: sideways
             # at first, then down. (Down first makes the cloth belly out ahead of the hand and
             # fold up under it.)
@@ -262,7 +264,7 @@ def lay_paths(w, spot, size, held):
             arc = [q - short * Y for q in arc]
             drag = []
             if short > 0.02:
-                press = np.r_[mid[0], min(mid[1] + 0.3 * (ln if abs(away[1]) else wd), -UNDER), mid[2] + t + TIP - PRESS]
+                press = np.r_[mid[0], min(mid[1] + 0.3 * (ln if abs(away[1]) else wd), -UNDER), mid[2] + t + TIP + longer - PRESS]
                 drag = [press - short * Y + 0.07 * Z, press - short * Y, press - short / 2 * Y, press, press + 0.10 * Z - 0.10 * Y]
             for s in (1, -1):
                 R = g.tcp_frame(a, s * n)
@@ -348,8 +350,10 @@ def place(w, ctrl, spot, tr, plan):
     ctrl.run(0.4)
     if not held(w):
         tr.notes.append("lost it while laying it down")
+    lies = body_points(w).mean(0)
     g.set_gripper(ctrl, S, size[2] / 2 + 0.012 if spot.style == "filed" else 0.035, seconds=0.6)
     fs.go(ctrl, qs[at + 1], 1.2)
+    tr.result["letting_go_moved_cm"] = round(100 * float(np.linalg.norm(body_points(w).mean(0) - lies)), 1)
     if len(qs) > at + 2:
         g.close_gripper(ctrl, S, seconds=0.5)
         above, start, half, end, off = qs[at + 2:]
@@ -408,11 +412,11 @@ def judge(w, spot, before, tr):
     return bool(inside and off < 0.04 and turn < (15 if w.style == "flat" else 25) and flat and top < dr.WALL_H + 0.01 and moved < 0.03)
 
 
-def run(robot, seed, kind, on_step=None, hold=True):
+def run(robot, seed, kind, on_step=None, hold=True, gripper=None):
     warnings.filterwarnings("ignore")
     tr = Trial(robot, seed, kind)
     home = dr.random_home(seed)
-    look = dr.World(seed, robot, home=home)
+    look = dr.World(seed, robot, home=home, gripper=gripper)
     look.reset(base=sm.LOOK_BASE)
     sm.arms_aside(look)
     smap = sm.learn(look)
@@ -428,7 +432,7 @@ def run(robot, seed, kind, on_step=None, hold=True):
     if spot.style == "filed":
         edges = ("spine",)
     tr.stage = "plan place"
-    w = dr.World(seed, robot, kind, home, held=edges[0])
+    w = dr.World(seed, robot, kind, home, held=edges[0], gripper=gripper)
     if w.style != spot.style:
         tr.stage, tr.notes = "choose spot", ["took flat for filed or the reverse"]
         return tr
@@ -441,7 +445,7 @@ def run(robot, seed, kind, on_step=None, hold=True):
         tr.notes.append(f"no way to lay it there: {dict(sorted(st.items(), key=lambda kv: -kv[1])[:4])}")
         return tr
     edge = plan[0]
-    w = dr.World(seed, robot, kind, home, held=edge)
+    w = dr.World(seed, robot, kind, home, held=edge, gripper=gripper)
     w.reset(base=(0.0, CLEAR_Y, np.pi / 2))
     ctrl = al.Controller(w.m, w.d, on_step=on_step)
     ctrl.run(0.5)
@@ -463,7 +467,7 @@ def run(robot, seed, kind, on_step=None, hold=True):
 
 
 def job(a):
-    robot, seed, kind, mp4, hold = a
+    robot, seed, kind, mp4, hold, gripper = a
     t0 = time.time()
     frames, rend, on_step = [], [None], None
     if mp4:
@@ -475,7 +479,7 @@ def job(a):
                 rend[0].update_scene(d, "view")
                 frames.append(rend[0].render().copy())
     try:
-        tr = run(robot, seed, kind, on_step, hold)
+        tr = run(robot, seed, kind, on_step, hold, gripper)
     except Exception as e:  # a crash is a failed trial, not the end of the batch
         import traceback
 
@@ -485,7 +489,7 @@ def job(a):
 
         Path(mp4).mkdir(parents=True, exist_ok=True)
         imageio.mimsave(str(Path(mp4) / f"{robot}_{seed}_{kind}.mp4"), frames, fps=20)
-    return dict(robot=robot, home=seed, type=kind, success=bool(tr.success), stage=tr.stage, **tr.result, notes=tr.notes, wall_s=round(time.time() - t0))
+    return dict(robot=robot, gripper=gripper, home=seed, type=kind, success=bool(tr.success), stage=tr.stage, **tr.result, notes=tr.notes, wall_s=round(time.time() - t0))
 
 
 def main():
@@ -493,13 +497,14 @@ def main():
     ap.add_argument("--robot", default="tall_onepost,pitch_onepost", help="names from robot/aharobot/variants.py, comma separated")
     ap.add_argument("--homes", default="0-1", help="seeds, e.g. 0-3 or 1,5")
     ap.add_argument("--types", nargs="+", default=list(dr.TYPES))
+    ap.add_argument("--gripper", choices=("stock", "flat_pads", "wide_flat_pads"), help="overrides the robot's own")
     ap.add_argument("--one-hand", action="store_true", help="don't hold the drawer with the other hand")
     ap.add_argument("--mp4", default=None, help="folder for videos")
     ap.add_argument("--out", default=None, help="add one JSON line per trial to this file")
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
     seeds = [s for part in a.homes.split(",") for s in (range(int(part.split("-")[0]), int(part.split("-")[-1]) + 1))]
-    jobs = [(r, s, t, a.mp4, not a.one_hand) for r in a.robot.split(",") for s in seeds for t in a.types]
+    jobs = [(r, s, t, a.mp4, not a.one_hand, a.gripper) for r in a.robot.split(",") for s in seeds for t in a.types]
     done = []
     with ProcessPoolExecutor(a.workers) as ex:
         for r in (f.result() for f in as_completed([ex.submit(job, j) for j in jobs])):
