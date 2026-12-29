@@ -258,14 +258,15 @@ def _solve_base_arm(ctrl, d2, side, pos, R, base, rng, keep_out=None, iters=80):
 
 
 def solve_base(m, d, side, options, ignore=(), keep_out=None, path_blocked=None, tries=400, keep=4, seed=0,
-               reach=(0.25, 1.05), touch_ok=None, stats: dict | None = None, self_collide=True):
+               reach=(0.25, 1.05), touch_ok=None, stats: dict | None = None, self_collide=True, openings=None):
     """Like plan_base, but solves the base and the arm together instead of trying the base on
     rings around the target, so it also finds the few spots left beside a long dishwasher door.
 
     `options` is a list of TCP pose lists (ways to do the same thing), tried in turn. The last
     pose is solved first and the others are reached from it along straight lines without
     changing the arm's configuration. keep_out(x, y, yaw) should be cheap; path_blocked is
-    a slower check made only on otherwise good poses. Returns (BasePlan, option index) or None."""
+    a slower check made only on otherwise good poses. `openings`: how far each finger is open (m)
+    for each option; by default as they are now. Returns (BasePlan, option index) or None."""
     d2 = mujoco.MjData(m)
     d2.qpos[:] = d.qpos
     ctrl = Controller(m, d2)
@@ -294,6 +295,9 @@ def solve_base(m, d, side, options, ignore=(), keep_out=None, path_blocked=None,
             return bump("nowhere to stand")
         d2.qpos[:] = d.qpos
         d2.qpos[ctrl.qadr[other][0]] = other_lift
+        if openings is not None:
+            for f in "lr":
+                d2.qpos[m.joint(f"joint_{side}7{f}").qposadr[0]] = openings[opt]
         q, err, ang = _solve_base_arm(ctrl, d2, side, pos, R, b, rng, keep_out)
         if err > 0.003 or ang > 0.05:
             return bump("no reach")
