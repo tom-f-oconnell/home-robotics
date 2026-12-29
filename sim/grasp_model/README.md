@@ -61,7 +61,7 @@ stops held dishes creeping out of the fingers.
   also hit the 90 s planning limit, so more time might find a few.
 - Cups have to be turned over, and big bowls need two hands. A one-handed grasp model solves neither, so
   the model was only tried on a few simple ones, to confirm that.
-- **None of the three realistic bowls loads with the stock hand.** The two-hand method was tuned on the one
+- **None of the three realistic bowls loaded here with the stock hand** (1 of 3 on `tall_onepost` later, at noslip 10). The two-hand method was tuned on the one
   simple bowl. A hand that opens 18 cm loads all four with one hand (`--bowl-mode roll_over --hand wide_flat_pads`):
   36 of 40 on `tall_onepost`, 36 of 40 on `pitch_onepost`. See "Bowls with one hand" in `sim/dishwasher_loading/README.md`.
 - Realistic cups: 4 of 8 on `tall_stock_gripper` (three of the four misses are glasses it can't

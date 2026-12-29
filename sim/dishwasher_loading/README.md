@@ -299,7 +299,8 @@ unloading task's 18 cm version picked 0 of 5 bowls and wasn't debugged.
 
 The two-hand method above was tuned on one straight-sided bowl. Three scanned bowls (`bowl_white`,
 `bowl_patterned` and `bowl_turquoise` in `dish_unloading/scanned.py`) are near vertical at the rim and flare
-out at the foot. The stock fingers can't hold two of them by the foot at all, so none loads that way.
+out at the foot. The stock fingers barely hold two of them by the foot: with
+the stock hand 1 of the 3 loaded on `tall_onepost` and none on `pitch_onepost` (one layout each).
 
 With the `wide_flat_pads` hand (18 cm opening, flat 3 x 5 cm pads) one hand is enough, and the bowl is never let go of on the way:
 
