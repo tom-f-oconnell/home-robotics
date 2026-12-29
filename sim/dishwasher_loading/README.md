@@ -354,22 +354,22 @@ side away from a mug's handle.
 
 Ten cups (`simple:mug`, `simple:glass` and the eight realistic ones), planner on, noslip 10:
 
-| Simple dishwasher | Hand | `tall_onepost` | `pitch_onepost` |
+| Simple dishwasher, starts moved by up to 6 cm | Hand | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- | --- |
-| Rolled over, starts moved by up to 6 cm (seeds 1 to 3) | wide | **30 of 30** | 28 of 30 |
-| Rolled over, seed 1 | stock | **10 of 10** | **10 of 10** |
-| Pushed over and re-picked, seed 1 | stock | 6 of 10 | 9 of 10 |
-| Pushed over and re-picked, seed 0, no jitter | wide | 4 of 10 | 7 of 10 |
+| Rolled over, seeds 1 and 2 | wide | **20 of 20** | **20 of 20** |
+| Rolled over, seed 1 | stock | **10 of 10** | 9 of 10 |
+| Pushed over and re-picked, seed 1 (older code) | stock | 6 of 10 | 9 of 10 |
 
-The 2 misses on `pitch_onepost` were a mug nudged once too often while being pulled to the edge. Both starts load since
-the nudging stops earlier; the other 28 weren't rerun.
+The miss (`glass_tall` with the stock hand) loaded 12 of 12 times when the same start was repeated, so it's occasional:
+the arm planner doesn't return the same path each run. Bowls on the same code: 8 of 8 on each design (seeds 1 and 2, up to 25 cm).
 
-| `--dishwasher real`, seed 0 | Hand | `tall_onepost` | `pitch_onepost` |
+| `--dishwasher real`, seed 0, no jitter | Hand | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- | --- |
-| Rolled over | wide | 1 of 10 | 7 of 10 |
-| Rolled over | stock | 3 of 10 | 4 of 10 |
-| Pushed over and re-picked | wide | 3 of 10 | 6 of 10 |
-| Pushed over and re-picked | stock | **7 of 10** | 6 of 10 |
+| Cups rolled over | wide | 1 of 10 | **7 of 10** |
+| Cups rolled over | stock | 3 of 10 | 3 of 10 |
+| Cups pushed over and re-picked (older code) | wide | 3 of 10 | 6 of 10 |
+| Cups pushed over and re-picked | stock | **7 of 10** | 6 of 10 |
+| Bowls rolled over | wide | 0 of 4 | **4 of 4** |
 
 - In the realistic dishwasher the rack walls are 13 cm high. Rolled-over cups arrive with the hand only 20 degrees from
   level, and on `tall_onepost` the arm's links hit the wall. Pushed-over cups arrive from above, which suits it better.

@@ -145,7 +145,7 @@ Things learned on the way:
 `put_away.py` can't tell, because its garments can't unfold. `carry_bench.py` tries it on
 cloth folded in half twice (4 layers, 20 x 22 cm), with a floating hand.
 
-**Not reliably, with one hand.** On the 3090 with a 5 mm mesh (21 cases, 2026-12-29, code a8c2065, fingers
+**With one hand, only with the right grip.** First comparison, on the 3090 with a 5 mm mesh (21 cases, 2026-12-29, code a8c2065, fingers
 of `tall` and `pitch`, hand pointing straight down while carrying):
 
 | | cases |
@@ -157,15 +157,36 @@ of `tall` and `pitch`, hand pointing straight down while carrying):
 
 - The one that held: `tall`, a level hand on the folded edge, which sticks out 3 cm over the table's
   edge, fingers closed to 12 mm. The laid-down cloth was 3.1 cm from its folded shape on average (worst 5%: 7.4 cm).
-  With 4 cm sticking out it was lost, and `pitch` lost it both ways. So it may be luck.
+  With 4 cm sticking out it was lost, and `pitch` lost it both ways, at 12 mm.
   `tall` has the wide flat finger pads; both current designs (`tall_onepost`, `pitch_onepost`) have the
   stock gripper, like `pitch`, which never kept all four.
 - Pinching from above with the fingers leaning in by 30 degrees never kept a layer (13 cases).
 - Pointing straight down at the loose edges kept only two layers, on both robots.
 
-So the put-away scores above only hold if the garment stays folded, and one pinched edge doesn't
-ensure that. Next: check whether the grip that worked is repeatable; otherwise support the fold from
-below or carry it with both hands.
+**Follow-up: it is repeatable, and the stock fingers can do it if they close further.** A level hand on the
+folded edge, 24 cases (`docs/runs/carry_front_1229`, code f2ac0fa). Cases in which all four layers were
+still held after the carry, out of one each at 2.5, 3 and 3.5 cm sticking out over the table's edge:
+
+| fingers closed to | wide flat pads (`tall`) | stock (`tall_onepost`; `pitch_onepost` has the same hand) |
+| --- | --- | --- |
+| 6 mm | 3 of 3 | 3 of 3 |
+| 9 mm | 3 of 3 | 2 of 3 |
+| 12 mm | 3 of 3 | 0 of 3 |
+| 12 mm, half speed | 2 of 3 | 0 of 3 |
+
+- So the grip matters more than the fingers: level, on the folded edge, closed well. The pads forgive a looser grip.
+- Laid down at 6 mm, the stock fingers were 0.5 to 1.0 cm off target and the pads 2.3 to 2.7 cm. The cloth was 3 to 4.5 cm
+  from its folded shape on average with either, so the fold survives but isn't neat.
+- Let less stick out: the weakest holds were at 3.5 cm.
+
+**Can the real gripper close to 6 mm on four layers? Probably, for T-shirt fabric (estimate, not measured).**
+The STS3215 servo is rated for 10 kg cm and stalls at 30 kg cm at 12 V ([Waveshare](https://docs.waveshare.com/ST3215_Servo)).
+With a pinion of 10 to 15 mm radius (a guess; not published) shared by two fingers that is about 33 to 49 N per finger
+continuously, in line with the 40 N assumed in the model. Over 3 to 5 cm2 of fingertip (also a guess) that presses with about 70 to 160 kPa.
+At 100 kPa a 163 g/m2 cotton jersey was reported 0.19 mm thick
+([Assefa 2020](https://journals.sagepub.com/doi/10.1177/1558925020928532)); allowing 0.7 mm a layer, four layers are at most 3 mm
+and the eight of a T-shirt folded twice (front and back) at most 6 mm. A folded sweatshirt or jeans won't
+squeeze to 6 mm. They don't have to: what counts is that the fingers press, which this bench doesn't model.
 
 The cloth doesn't push back on the hand here, so grip force isn't tested.
 
@@ -175,7 +196,7 @@ To run it (needs a GPU):
 sim/clothes_storage/run_carry_batch.sh cuda:0     # writes carry_runs/carry_<date>.tar.gz
 ```
 
-Follow-up, 24 cases round the grip that worked, wide pads against the stock gripper:
+The follow-up:
 
 ```bash
 sim/clothes_storage/run_carry_front.sh cuda:0     # writes carry_runs/front_<date>/carry.csv and log.txt
