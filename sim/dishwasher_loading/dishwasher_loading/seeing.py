@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[3]
-for p in (REPO / "robot", REPO / "robot" / "aharobot"):
+for p in (REPO / "robot", REPO / "robot" / "aharobot", REPO / "sim" / "dish_unloading"):
     sys.path.insert(0, str(p))
 import grasping as g  # noqa: E402
 import variants  # noqa: E402

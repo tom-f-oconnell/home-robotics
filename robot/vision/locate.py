@@ -149,7 +149,14 @@ class Locator:
             return 1 - (o & target).sum() / max((o | target).sum(), 1)
 
         turn = c.kind == "cutlery" or resting == "side" or c.handle
-        starts = [np.r_[mid, y * 5] if turn else mid for y in yaws]  # /5: 1 cm ~ 2 mrad*5
+        # the third number is 5 x the angle, so that a step of 0.6 is about 7 degrees
+        starts = [np.r_[mid, y * 5] if turn else mid for y in yaws]
+        if c.handle and resting != "side":  # the handle is part of the outline: the cup is beside its middle
+            starts = [np.r_[mid - 0.02 * np.array([np.cos(y), np.sin(y)]), y * 5] for y in yaws]
+        if len(starts) > 2:  # a few steps from each, then finish the best two
+            step = [0.01, 0.01, 1.0]
+            starts = [minimize(loss, q0, method="Nelder-Mead", options=dict(
+                initial_simplex=np.vstack([q0] + [q0 + e for e in np.diag(step)]), maxiter=18)).x for q0 in starts]
         starts = sorted(starts, key=loss)[:2]
         best = None
         for q0 in starts:
@@ -168,8 +175,12 @@ class Locator:
         rb, rt, h, _ = c.dims
         top = pos[2] + (h if resting == "up" else 0)
         r = rt if resting == "up" else rb
-        uv = frame.project(_ring(0.6 * r, 0, 16) + [pos[0], pos[1], top])
-        uv = np.r_[uv, frame.project([[pos[0], pos[1], top]])].round().astype(int)
+        # look in over the near side: there the view goes deepest into an open cup
+        near = frame.pos[:2] - pos[:2]
+        near = 0.4 * r * near / np.linalg.norm(near)
+        g = r * np.linspace(-0.35, 0.35, 7)
+        q = np.array([[pos[0] + near[0] + a, pos[1] + near[1] + b, top] for a in g for b in g])
+        uv = frame.project(q).round().astype(int)
         hh, w = frame.depth.shape
         uv = uv[(uv[:, 0] >= 0) & (uv[:, 0] < w) & (uv[:, 1] >= 0) & (uv[:, 1] < hh)]
         m = np.zeros_like(mask)
@@ -177,8 +188,30 @@ class Locator:
         p = frame.points(m)
         if len(p) < 6:
             return 0.0
-        inside = np.median(p[:, 2]) < top - 0.25 * h
+        inside = np.median(p[:, 2]) < top - 0.2 * h
         return 1.0 if inside == (resting == "up") else -1.0
+
+    def _raised(self, frame, box):
+        """Outline of what stands out of the surface in `box`, from depth. The colour outline
+        sometimes stops at an edge inside a bowl; this one doesn't."""
+        import cv2
+
+        x0, y0 = np.maximum(box[:2] - 4, 0).astype(int)
+        x1, y1 = (box[2:] + 5).astype(int)
+        dz = frame.depth[y0:y1, x0:x1]
+        h, w = dz.shape
+        v, u = np.indices((h, w))
+        z = frame.pos[2] + (frame.rays(np.c_[u.ravel() + x0, v.ravel() + y0])[:, 2] * dz.ravel()).reshape(h, w)
+        k = np.ones((5, 5), np.uint8)
+        up = cv2.medianBlur(((dz > 0) & (z > self.z + 0.009)).astype(np.uint8), 5)
+        up = cv2.morphologyEx(up, cv2.MORPH_CLOSE, k, iterations=2)
+        cs, _ = cv2.findContours(up, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        full = np.zeros(frame.depth.shape, np.uint8)
+        if cs:
+            big = max(cs, key=cv2.contourArea)
+            if cv2.contourArea(big) > 0.3 * h * w:
+                cv2.drawContours(full, [big + [x0, y0]], -1, 1, cv2.FILLED)
+        return full > 0
 
     def _see_through(self, frame, mask, z0):
         """Share of the outline with no depth reading, or one at or below the surface: high
@@ -199,7 +232,7 @@ class Locator:
         the robot knows them (it has just pushed that cup over)."""
         cands = []
         top_word = max(det.scores.values())
-        for mask in det.masks:
+        for mask in [*det.masks, self._raised(frame, det.box)]:
             if mask.sum() < 40:
                 continue
             surface = self.surface_under(frame, mask) if z0 is None else z0
@@ -208,8 +241,10 @@ class Locator:
             for t in types or self.cat:
                 c = self.cat[t]
                 conf = det.scores.get(WORD.get(t, t), 0.0)
-                if c.kind == "hollow":  # the detector mixes cups up; depth tells glass from china
-                    conf = max(conf, 0.5 * max(det.scores.get(w, 0.0) for w in ("mug", "glass")))
+                # The detector mixes up round things (a plate seen at a low angle is a "bowl").
+                # Their outlines and depth differ clearly, so all of them stay in the running.
+                if c.kind != "cutlery":
+                    conf = max(conf, 0.4 * max(det.scores.get(w, 0.0) for w in ("plate", "bowl", "mug", "glass")))
                 if types is None and conf < 0.15 * top_word:
                     continue
                 for rest in (resting if resting else ("up", "down", "side") if c.kind == "hollow" else ("flat",)):
@@ -224,7 +259,7 @@ class Locator:
                         s += 0.10 * (1 if (t == "glass") == (clear > 0.35) else -1)
                         if t != "glass" and rest in ("up", "down"):
                             s += 0.05 * self._opening(frame, mask, t, rest, pos, R)
-                        s += 0.01 if rest == "up" else 0
+                        s += {"up": 0.01, "side": -0.05}.get(rest, 0.0) if not resting else 0.0
                     cands.append((float(s), t, rest, float(fit), pos, R))
         if not cands:
             return None
