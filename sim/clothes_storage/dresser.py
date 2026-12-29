@@ -234,13 +234,14 @@ class World:
     """The scene with the robot in it. `kind` is the garment staged on the table (or None)."""
 
     def __init__(self, seed=0, robot: str | None = "tall", kind: str | None = None, home: Home | None = None,
-                 held: str = "spine"):
+                 held: str = "spine", gripper: str | None = None):
         self.home = home or random_home(seed)
         self.kind, self.robot, self.held = kind, robot, held
+        self.gripper = gripper or (variants.ROBOTS[robot].gripper if robot else None)
         self.truth = next((r for r in self.home.regions if r.type == kind), None)
         self.style = self.truth.style if self.truth else "flat"
         xml = scene_xml(self.home, kind, self.style, held)
-        spec = variants.attach(xml, robot) if robot else mujoco.MjSpec.from_string(xml)
+        spec = variants.attach(xml, robot, gripper=self.gripper) if robot else mujoco.MjSpec.from_string(xml)
         self.m = spec.compile()
         self.d = mujoco.MjData(self.m)
         self.reset()
