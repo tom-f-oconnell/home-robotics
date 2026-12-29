@@ -90,6 +90,23 @@ def agrees(fr, item, pose, tol=0.015):
     return (float((np.abs(got - want)[seen] < tol).mean()) if seen.any() else 0.0), int(seen.sum())
 
 
+def rolled(fr, item, pose, tol=0.03):
+    """A plate can roll along its slot. Looks for it up to 18 cm either way: (share, points,
+    pose there); other dishes are only checked where they should be."""
+    share, n = agrees(fr, item, pose, tol)
+    if ITEM_TYPES[item].kind != "plate" or abs(pose[1][2, 2]) > 0.7:
+        return share, n, pose
+    along = np.cross(pose[1][:, 2], Z)
+    along /= np.linalg.norm(along)
+    best = (share, n, pose)
+    for d in sorted(np.arange(-0.18, 0.181, 0.015), key=abs):
+        q = pose[0] + d * along, pose[1]
+        s, k = agrees(fr, item, q, tol)
+        if k >= 8 and s > best[0] + 0.05:
+            best = (s, k, q)
+    return best
+
+
 class Dishes:
     name = "dishes"
     drives = True
@@ -118,13 +135,14 @@ class Dishes:
         self.at = None  # (place, pose) where the robot believes the dish is
         self.blocked = 0
         self.trouble = None
+        self.way_back = None
 
     # ------------------------------------------------------------------ where is it, where to
     def next_move(self, rng):
         r = self.robot
         if self.trouble:
             raise NeedsPerson(self.trouble)
-        if not r.drive(self.look_from):
+        if not self._go_look():
             raise NeedsPerson("the robot can't get to where it looks at the counter from")
         fr = r.look("head")
         if self.blocked >= 4:
@@ -137,6 +155,11 @@ class Dishes:
         dst = str(rng.choice(self.places)) if not self.blocked % 2 else self.places[0]  # no way found: try the easiest place
         src, start = self.at
         return Move(src, dst, start, self._goal(dst, start, rng))
+
+    def _go_look(self):
+        r = self.robot
+        # if there is no direct way back, go the way it came
+        return r.drive(self.look_from) or (self.way_back is not None and r.drive(self.way_back) and r.drive(self.look_from))
 
     def gave_up(self, move):
         self.blocked += 1
@@ -199,7 +222,7 @@ class Dishes:
             e[2] = 0
             a = np.arctan2(e[1], e[0]) + rng.uniform(-0.25, 0.25)
             e = np.array([np.cos(a), np.sin(a), 0])
-            tilt = rng.uniform(-0.12, 0.12)
+            tilt = rng.uniform(-0.06, 0.06)  # wider than this, the plate turns in the fingers and misses its slot
             F = g.rot_about(np.cross(e, Z), tilt) @ g.tcp_frame(-e, Z)
             return e * (rad - deep), F, 0.05, dict(deep=deep, tilt=abs(tilt), off_centre=abs(float(a - np.arctan2(*(R.T @ want)[[1, 0]])))), 0.10
         if self.kind == "hollow":
@@ -256,13 +279,15 @@ class Dishes:
     def settle(self, outcome, before, after, gr, move, ev, flags):
         """Look at where it should be now (the robot is back where it looks from)."""
         r = self.robot
-        r.drive(self.look_from)
+        self.way_back = gr.bases[0]
+        self._go_look()
         fr = r.look("head")
         rel_goal = gr.info["goal"]
         self.now = None
         good = outcome == GOOD
         if good and move.dst == "rack":
-            share, n = agrees(fr, self.item, rel_goal, tol=0.03)
+            share, n, there = rolled(fr, self.item, rel_goal)
+            ev["rolled_mm"] = round(1000 * float(np.linalg.norm(there[0] - rel_goal[0])), 1)
             ev["seen_in_rack"] = [round(share, 2), n]
             if n < 8 or self.item == "glass" or self.kind == "cutlery":
                 flags.add("doubtful")
@@ -270,7 +295,7 @@ class Dishes:
                 return "misplaced"
             elif share < 0.7:  # leaning, or in the next slot
                 flags.add("doubtful")
-            self.now = ("rack", rel_goal)
+            self.now = ("rack", there)
             return outcome
         if move.src == "rack" and outcome in ("missed", "out_of_reach", "stopped"):
             share, n = agrees(fr, self.item, move.start, tol=0.03)

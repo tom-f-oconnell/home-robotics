@@ -16,7 +16,7 @@ Outcomes, the first group good, the rest problems:
     crashed          the program failed or was interrupted
 Flags on any outcome mark near misses: "doubtful" (sensors disagree), "stopped_short" (the hand
 was held up on its way down), "losing_grip" (the opening changed while carrying),
-"off_target".
+"off_target", "pushed_base" (the arm shoved the robot itself along while putting something down).
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ import numpy as np
 
 from .record import GOOD, Attempt, Settings, code_version, write_json
 from .robot_api import Stopped
+from .scan import mounted, view_pose
 
 
 @dataclass
@@ -253,6 +254,7 @@ class Session:
                 ev["no_route"] = "to the goal"
                 self._put_back(g)
                 return "out_of_reach"
+            stood = r.base()
             r.move(g.hand, self._high(g), task.seconds["carry"])  # takes out what the drive was off by
         for p in g.place[:-1]:
             r.move(g.hand, p, task.seconds["carry"])
@@ -274,6 +276,10 @@ class Session:
         r.open_hand(g.hand, min(r.max_opening, max(g.opening, task.release_opening)))
         r.wait(0.3)
         r.move(g.hand, g.place[-2] if len(g.place) > 1 else g.lift, task.seconds["lift"])
+        if g.bases:
+            ev["base_pushed_mm"] = round(1000 * float(np.hypot(*np.subtract(r.base(), stood)[:2])), 1)
+            if ev["base_pushed_mm"] > 20:
+                flags.add("pushed_base")
         if task.stuck(rec.still("released"), g, r, ev):
             return "stuck_to_hand"
         return GOOD  # so far; task.settle looks where it ended up
@@ -306,18 +312,25 @@ class Session:
             raise NeedsPerson("the arm is caught on something and could not back out") from None
 
     def _extra_looks(self, rec, g):
-        """After a problem: photograph the place from around with the wrist camera, so that
-        there is enough to see what went wrong and to rebuild the situation."""
+        """After a problem: photograph the place where it happened from around with the wrist
+        camera, so that there is enough to see what went wrong and to rebuild the situation."""
         r = self.robot
         rec.stage("extra looks")
-        p0, R0 = g.pick[-1]
-        top = g.lift[0][2]
-        for k, (dx, dy) in enumerate(((0, 0), (-0.08, 0), (0.06, 0.06), (0.06, -0.06))):
-            pose = (np.array([p0[0] + dx, p0[1] + dy, top]), R0)
-            if r.reachable(g.hand, [pose]):
-                try:
-                    r.move(g.hand, pose, 1.0, straight=False)
-                    rec.still(f"extra{k}", f"{g.hand}_wrist")
-                except Stopped:
-                    break
+        end = int(any(name == "put down" for _, name in rec.data["stages"]))
+        spot = (g.place if end else g.pick)[-1][0]
+        if g.bases and not r.drive(g.bases[end]):
+            return
+        mount, taken = mounted(r, g.hand), 0
+        for el, az in ((75, 180), (50, 200), (50, 290), (50, 110), (50, 20), (50, 250), (30, 200)):
+            pose = view_pose(r, g.hand, mount, spot, az, el, 0.32)
+            if pose is None:
+                continue
+            try:
+                if r.move(g.hand, pose, 1.2, straight=False) < 0.03:
+                    rec.still(f"extra{taken}", f"{g.hand}_wrist")
+                    taken += 1
+            except Stopped:
+                break
+            if taken == 4:
+                break
         r.rest()

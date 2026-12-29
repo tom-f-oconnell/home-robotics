@@ -178,7 +178,8 @@ class Laundry:
         return near[~np.isnan(near)]
 
     def _drop_spot(self, src, dst, xy, rng):
-        m = np.minimum(0.10, np.asarray(dst.size) / 2 - 0.01)
+        # well away from the edges, or the next grasp pulls things onto the floor
+        m = np.minimum(0.15, np.asarray(dst.size) / 2 - 0.02)
         if src is dst:  # towards the other station
             other = self.home.stations[self.b if src.name == self.a else self.a]
             to = np.asarray(other.center) - np.asarray(src.center) if not self.within else rng.normal(size=2)

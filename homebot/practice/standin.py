@@ -41,7 +41,8 @@ def box(name, lo, hi, rgba=".8 .78 .74 1"):
 
 def station_xml(s) -> str:
     (x0, y0), (x1, y1) = s.lo(), s.hi()
-    out = box(s.name, (x0, y0, 0), (x1, y1, s.floor))
+    more = np.array(s.options.get("goes_on", [0, 0]))  # a bed is bigger than the part in reach
+    out = box(s.name, (x0, y0, 0), (x1 + more[0], y1 + more[1], s.floor))
     if s.rim is not None:
         t = 0.006
         for k, (lo, hi) in enumerate((((x0 - t, y0 - t), (x1 + t, y0)), ((x0 - t, y1), (x1 + t, y1 + t)),
@@ -315,17 +316,25 @@ class StandIn(PracticeRobot):
                 s.park(h)
 
     def drive(self, base):
-        now = self.base()
-        if np.hypot(base[0] - now[0], base[1] - now[1]) < 0.01 and abs(hr._wrap(base[2] - now[2])) < 0.02:
-            return True
-        path = self._sync().path_to(*base)
-        if path is None:
-            return False
-        for leg in path:
-            if self.sim._drive_leg(*leg):
+        for _ in range(3):  # plan again if a leg ends early
+            now = self.base()
+            if np.hypot(base[0] - now[0], base[1] - now[1]) < 0.01 and abs(hr._wrap(base[2] - now[2])) < 0.02:
+                return True
+            pl = self._sync()
+            path = pl.path_to(*base)
+            if path is None and pl.keep_out and pl.keep_out(*now):  # was pushed to where it shouldn't stand: let it out again
+                strict = pl.keep_out
+                pl.keep_out = lambda x, y, yaw: np.hypot(x - now[0], y - now[1]) > 0.15 and strict(x, y, yaw)
+                try:
+                    path = pl.path_to(*base)
+                finally:
+                    pl.keep_out = strict
+            if path is None:
                 return False
-        self.sim.planned = {}
-        return True
+            self.sim.planned = {}
+            if not any(self.sim._drive_leg(*leg) for leg in path):  # a leg returns why it stopped, or None
+                return True
+        return False
 
     def wait(self, seconds):
         self.sim.wait(seconds)
@@ -335,6 +344,24 @@ class StandIn(PracticeRobot):
             for a, q in zip(self.sim.ctrl.aids[s], self.sim.ctrl.qadr[s]):
                 self.d.ctrl[a] = self.d.qpos[q]
         self.sim.planned = {}
+
+    def remember_laundry(self):
+        """From now on person_helps() puts the laundry back as it lies now."""
+        m, d = self.m, self.d
+        j = [k for k in range(m.njnt) if m.body(m.jnt_bodyid[k]).name.startswith("cloth")]
+        q = m.jnt_qposadr[j]
+        was = d.qpos[q].copy()
+
+        def person_helps():
+            for hand in self.hands:
+                self.open_hand(hand, self.max_opening)
+            self.rest()
+            d.qpos[q] = was
+            d.qvel[:] = 0
+            mujoco.mj_forward(m, d)
+            self.wait(0.5)
+
+        self.person_helps = person_helps
 
     # ------------------------------------------------------------ sensing
     def hand_pose(self, hand):
@@ -496,5 +523,9 @@ class DishReferee:
         tip = float(np.degrees(np.arccos(np.clip(R[:, k] @ gR[:, k], -1, 1))))
         if self.item.endswith("plate"):
             tip = min(tip, 180 - tip)
-        room = 0.06 if attempt["move"]["dst"] == "rack" else 0.08
+        if self.item.endswith("plate") and abs(gR[2, 2]) < 0.7:  # rolling along its slot is fine
+            off = float(np.hypot((p - gp) @ gR[:, 2], p[2] - gp[2]))
+            room = 0.025  # half way to the next slot
+        else:
+            room = 0.06 if attempt["move"]["dst"] == "rack" else 0.08
         return dict(worked=bool(off < room and tip < 40), off_mm=round(1000 * off, 1), tipped_deg=round(tip, 1), pos=p.round(4).tolist())

@@ -38,7 +38,7 @@ def main(argv=None):
     ap.add_argument("--item", default="mug", help="dishes: what is on the counter")
     ap.add_argument("--detector", action="store_true", help="dishes: find the dish with the neural detector (slow without a GPU) "
                     "instead of by what changed since a picture of the empty counter")
-    ap.add_argument("--help-times", dest="help", type=int, default=3, help="stand-in, dishes: how often a person sets the dish back on the counter when the robot asks")
+    ap.add_argument("--help-times", dest="help", type=int, default=3, help="stand-in: how often a person puts the dish or the laundry back when the robot asks")
     ap.add_argument("--film", type=Path, help="stand-in: also save a video of the scene from outside")
     ap.add_argument("--no-video", action="store_true", help="save no video or depth clip (faster in simulation)")
     a = ap.parse_args(argv)
@@ -50,6 +50,7 @@ def main(argv=None):
 
         real = standin.StandIn(standin.laundry_scene(home, a.seed, a.pieces), a.robot, home.base, a.seed)
         real.wait(2.0)  # the pieces fall into the bag
+        real.remember_laundry()
         robot = OnlySensors(real)
         task, referee = Laundry(home, robot, within=a.within), standin.LaundryReferee(real, home)
     else:
@@ -66,10 +67,10 @@ def main(argv=None):
     asked = []
 
     def ask(message):
-        """The stand-in's person: sets a dish back on the counter, a few times."""
+        """The stand-in's person: puts the dish or the laundry back, a few times."""
         asked.append(message)
         print(json.dumps(dict(asked=message)), flush=True)
-        if a.task != "dishes" or len(asked) > a.help:
+        if len(asked) > a.help:
             return False
         real.person_helps()
         return True
