@@ -55,6 +55,9 @@ def unload_cutlery(env, ctrl, robot, log=print, tries=3, only=None):
     sc = Scene(env, ctrl, robot)
     u = AhaRobotUnloader(sc, storage=infer_storage_map_vision(sc))
     m, d = ctrl.m, ctrl.d
+    true = env.layout.type_to_zone
+    log(json.dumps(dict(slots_read_wrong={t: [u.storage.type_to_zone.get(t), true[t]] for t in CUTLERY
+                                          if u.storage.type_to_zone.get(t) != true[t]})))
     todo = sorted((i.name for i in env.layout.to_unload if i.type in (only or CUTLERY)),
                   key=lambda n: ORDER.index(env._item_type[n]))
     left = list(todo)

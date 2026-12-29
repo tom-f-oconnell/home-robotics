@@ -199,6 +199,11 @@ class AhaRobotUnloader:
         poses), base and arm solved together. Returns (plan, option index) or None."""
         e = self.env
         m, d = e.model, e.data
+        x, y, yaw = (d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_y", "base_yaw"))
+        if self._footprint_blocked(x, y, yaw, margin=0.02):  # closer to the door or drawer than planned
+            # (nudged there while grasping): every drive would start blocked, so back straight out first
+            self._travel_lift()
+            G.drive_base(e.ctrl, x, clear_y(), yaw, clear_y=None, speed=DRIVE_SPEED)
         start = [d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_y", "base_yaw")]
 
         def no_way(x, y, yaw):  # the drive there, as _go will do it
@@ -270,7 +275,10 @@ class AhaRobotUnloader:
             groups = [ways]
             if knife_or_fork:
                 edges = [w for w in ways if w[0].startswith("cutlery_edges")]
-                groups = [g for g in (edges, [w for w in ways if not w[0].startswith("cutlery_edges")]) if g]  # squarest grip first
+                deep = [w for w in edges if int(w[0].split("_")[2]) >= 30]  # held by the very end, it slips when turned
+                shallow = [w for w in edges if int(w[0].split("_")[2]) < 30]
+                rest = [w for w in ways if not w[0].startswith("cutlery_edges")]
+                groups = [g for g in (deep, shallow, rest) if g]  # squarest and firmest grip first
             # First without touching any other dish, and with the fingers clear of the basket: a hand
             # resting on a neighbour or on the basket's handle stops short of the item.
             for clean in ((True, False) if knife_or_fork else (False,)):
@@ -352,7 +360,14 @@ class AhaRobotUnloader:
         inside = [n for n in e.items_in_zone(zone) if n != name]
         top = max([e.to_frame("drawer", d.xpos[m.body(n).id])[2] - scene.SLOT_FLOOR for n in inside] + [0.0])
         ways = []
-        for tilt in tilts:
+        along = abs(G.tcp_pose(m, d, s)[1][:, 2] @ d.xmat[b].reshape(3, 3)[:, 0])  # 1: hangs from the fingers, 0: held flat
+        if along < 0.6:  # lay it down flat as it is held, whichever face is up
+            for up in (1, -1):
+                for dx in (0.0, 0.012, -0.012):
+                    iR = np.stack([h, np.cross([0, 0, up], h), [0, 0, up]], axis=1)
+                    at = o + Rd @ np.array([(z.lo[0] + z.hi[0]) / 2 + dx, 0.0, scene.SLOT_FLOOR + 0.012 + top])
+                    ways.append([G.tcp_for_item(rel, at + [0, 0, 0.12], iR), G.tcp_for_item(rel, at, iR)])
+        for tilt in tilts if along > 0.4 else ():
             th = np.deg2rad(tilt)
             free_dir = np.sin(th) * lean + np.cos(th) * np.array([0, 0, -1.0])  # from held to free end
             # item x axis is handle -> head; if the head is held, the free end is the handle
@@ -380,7 +395,7 @@ class AhaRobotUnloader:
         q = np.array(plan.qs[0], float)
         q[0] = max(q[0], TRAVEL_LIFT)
         turn = np.abs(q[1:] - d.qpos[e.ctrl.qadr[s]][1:]).max()
-        e.ctrl.move_joints(s, q, max(1.5, turn / 0.8))  # above the drawer first, then straight down
+        e.ctrl.move_joints(s, q, max(2.0, turn / 0.5))  # above the drawer first, then straight down
         e.ctrl.move_joints(s, plan.qs[0], 1.2)
         if not G.holding(m, d, s, name):
             return Attempt(name, "carry", False, "dropped while turning it above the drawer")
