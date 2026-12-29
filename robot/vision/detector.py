@@ -143,9 +143,11 @@ def segments(rgb: np.ndarray, region, step: int = 28) -> list[Detection]:
     # a coarse grid everywhere, and a fine one where the picture differs from its surroundings
     gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
     odd = cv2.absdiff(gray, cv2.medianBlur(gray, 41)) > 6
-    g = np.array([[u, v] for v in range(3, ch, step // 4) for u in range(3, cw, step // 4)
-                  if (u // (step // 4) % 4 == 2 and v // (step // 4) % 4 == 2)
-                  or (odd[v, u] and (u // (step // 4) + v // (step // 4)) % 2 == 0)], float)
+    coarse = [[u, v] for v in range(step // 2, ch, step) for u in range(step // 2, cw, step)]
+    fine = [[u, v] for v in range(3, ch, step // 4) for u in range(3, cw, step // 4) if odd[v, u]]
+    rng = np.random.default_rng(0)
+    pick = lambda q, n: q if len(q) <= n else [q[i] for i in rng.choice(len(q), n, replace=False)]  # noqa: E731
+    g = np.array(pick(coarse, 120) + pick(fine, 120), float)
     kept, small = [], []
     for part in np.array_split(g, max(1, len(g) // 32)):
         r = _run(dec, dict(input_points=(part[None, :, None] * s).astype(np.float32),

@@ -560,7 +560,8 @@ def tip_over_inside(ctrl, env, item, t, tr) -> bool:
     c = h - INSIDE_DEPTH / 2  # height of the push above the edge the cup turns about
     a_end = np.radians(TIP_ANGLE)
     cands = []
-    for deg in (90, 110, 70, 130) if ctrl.pitch_arm else (180, 150, 120):
+    ways = (90, 110, 70, 130) if ctrl.pitch_arm else (180, 150, 120)
+    for deg in ways:
         v = np.array([np.cos(np.radians(deg)), np.sin(np.radians(deg)), 0.0])
         R = g.tcp_frame(-Z, v)
         arc = [top + (rt - w - 0.012) * v]
@@ -573,6 +574,8 @@ def tip_over_inside(ctrl, env, item, t, tr) -> bool:
     got = _reach_any(ctrl, env, cands, item, tr, "push from inside")
     if got is None:
         return False
+    if EYES is not None:
+        EYES.fell_toward = np.radians(ways[got[0]])
     qs = got[1]
     g.close_gripper(ctrl, SIDE, seconds=0.4)
     ctrl.move_joints(SIDE, qs[0], 2.0)

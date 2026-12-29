@@ -42,6 +42,7 @@ class Eyes:
         self.rng = np.random.default_rng(900 + seed)
         self.drive_error = 0.0 if perfect else drive_error
         self.camera = None
+        self.fell_toward = np.pi  # direction (rad) a cup was last pushed over in; its opening faces there
         self.log: list[dict] = []  # one entry per look: what was found, and the true error
         self.keep, self.pictures = keep, []
 
@@ -59,11 +60,14 @@ class Eyes:
             ctrl.planner.park("l" if al.SIDE == "r" else "r")
         self.locator.measure_surface(fr, COUNTER_X, COUNTER_Y)
         z = scene.COUNTER_Z
-        c = fr.project([[x, y, zz] for x in X_SPAN for y in Y_SPAN for zz in (z, z + 0.13)])
+        xs, ys = X_SPAN, Y_SPAN
+        if moment == "tipped":  # it can't have gone far
+            xs, ys = self.pos[0] + np.array([-0.25, 0.25]), self.pos[1] + np.array([-0.25, 0.25])
+        c = fr.project([[x, y, zz] for x in xs for y in ys for zz in (z, z + 0.13)])
         t = env._item_type[item]
         # A low bar for the detector: what it names is checked against the outline of a real dish
         dets = detector.detect(fr.rgb, np.r_[c.min(0), c.max(0)], threshold=0.03)
-        dets += self.locator.standing_out(fr, X_SPAN, Y_SPAN)
+        dets += self.locator.standing_out(fr, xs, ys)
         entry = dict(moment=moment, item=t, detections=len(dets))
         self.log.append(entry)
         if self.keep:
@@ -73,7 +77,7 @@ class Eyes:
         # The robot was told what it is loading, so whatever it was named, look at each find
         # again as a `t`. Nothing? Then try every outline in the picture.
         rest = {"tipped": ("side",)}.get(moment)
-        yaw0 = np.pi if moment == "tipped" else None  # it was pushed toward -x
+        yaw0 = self.fell_toward if moment == "tipped" else None
         best = self._best(fr, dets, t, rest, yaw0)
         if best is None or best.fit < 0.6:
             more = detector.segments(fr.rgb, np.r_[c.min(0), c.max(0)])

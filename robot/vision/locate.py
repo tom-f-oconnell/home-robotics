@@ -58,8 +58,9 @@ def parts(kind, dims, handle=False, name=""):
     return [np.array([[x, y, 0] for x in (x0, x1) for y in (-wh / 2, wh / 2)]), head]
 
 
-def _pose(kind, dims, resting, x, y, yaw, z0):
-    """World pose of an item resting on height z0."""
+def _pose(kind, dims, resting, x, y, yaw, z0, roll=0.0):
+    """World pose of an item resting on height z0. roll: of a cup on its side, about its
+    axis; 0 is handle up."""
     c, s = np.cos(yaw), np.sin(yaw)
     Rz = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
     if kind == "plate":
@@ -76,7 +77,8 @@ def _pose(kind, dims, resting, x, y, yaw, z0):
         side = np.cross([0, 0, 1.0], ax)
         side /= np.linalg.norm(side)
         up = np.cross(ax, side)
-        R = np.stack([up, np.cross(ax, up), ax], 1)  # a handle, if any, points up
+        up = np.cos(roll) * up + np.sin(roll) * side
+        R = np.stack([up, np.cross(ax, up), ax], 1)
         return np.array([x, y, z0 + (rb + rt) / 2]) - ax * h / 2, R
     return np.array([x, y, z0 + 0.004]), Rz
 
@@ -109,7 +111,7 @@ class Locator:
         p = p[np.abs(p[:, 2] - self.z) < 0.03]
         return self.z if len(p) < 200 else float(0.5 * self.z + 0.5 * np.median(p[:, 2]))
 
-    def fit(self, frame, mask, t, resting, z0, yaw0=None):
+    def fit(self, frame, mask, t, resting, z0, yaw0=None, roll=0.0):
         """Best (overlap, pos, R) of type t resting that way on height z0."""
         from scipy.optimize import minimize
 
@@ -132,7 +134,9 @@ class Locator:
             half = c.dims[1] if resting == "side" else c.dims[2] / 2
         ground = frame.on_plane(np.c_[u, v][:: max(1, len(u) // 400)], z0 + half)[:, :2]
         mid = (ground.max(0) + ground.min(0)) / 2 if c.kind != "cutlery" else ground.mean(0)
-        if c.kind == "cutlery" or resting == "side":
+        if resting == "side":  # nearly as wide as long, so its long axis says little: try all round
+            yaws = np.linspace(0, 2 * np.pi, 12, endpoint=False) if yaw0 is None else yaw0 + np.radians([-70, -35, 0, 35, 70])
+        elif c.kind == "cutlery":
             _, _, vt = np.linalg.svd(ground - ground.mean(0), full_matrices=False)
             a = np.arctan2(vt[0, 1], vt[0, 0])
             yaws = [a, a + np.pi]
@@ -144,7 +148,7 @@ class Locator:
             yaws = [0.0]
 
         def loss(q):
-            o = self.outline(frame, t, *_pose(c.kind, c.dims, resting, *q[:2], q[2] / 5 if len(q) > 2 else 0.0, z0),
+            o = self.outline(frame, t, *_pose(c.kind, c.dims, resting, *q[:2], q[2] / 5 if len(q) > 2 else 0.0, z0, roll),
                              off, scale, shape)
             return 1 - (o & target).sum() / max((o | target).sum(), 1)
 
@@ -166,7 +170,7 @@ class Locator:
             if best is None or r.fun < best.fun:
                 best = r
         q = best.x
-        return 1 - best.fun, *_pose(c.kind, c.dims, resting, *q[:2], q[2] / 5 if turn else 0.0, z0)
+        return 1 - best.fun, *_pose(c.kind, c.dims, resting, *q[:2], q[2] / 5 if turn else 0.0, z0, roll)
 
     def _opening(self, frame, mask, t, resting, pos, R):
         """How well depth agrees with an open top (sees inside) or a closed one: -1 to 1,
@@ -329,7 +333,8 @@ class Locator:
                         # a pile: the top one lies as high as the depth readings say
                         top = float(np.quantile(pts[:, 2], 0.8))
                         z = max(surface, top - c.dims[1]) if top - surface > 1.6 * c.dims[1] else surface
-                    fit, pos, R = self.fit(frame, mask, t, rest, z, yaw0)
+                    rolls = (0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8) if c.handle and rest == "side" and resting else (0.0,)
+                    fit, pos, R = max((self.fit(frame, mask, t, rest, z, yaw0, r) for r in rolls), key=lambda q: q[0])
                     s = fit + 0.06 * np.log(max(conf, 1e-3) / top_word)
                     # the shape should fill the box the detector drew, not an edge inside it
                     s += 0.15 * self._box_overlap(frame, t, pos, R, det.box)
