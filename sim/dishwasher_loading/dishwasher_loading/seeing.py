@@ -139,6 +139,17 @@ class Eyes:
         rp[1] = (planned[1].T @ (self.pos - planned[0]))[1]
         self.rel = rp, R.T @ self.R
 
+    def pinched(self, tcp, inward, t):
+        """The fingers hold the wall of an upright `t` at `tcp`, so the arm's own joints say
+        where its centre is along `inward` (unit, from the wall to the centre)."""
+        rb, rt, h, w = ITEM_TYPES[t].dims
+        up = np.clip((tcp[2] - self.pos[2]) / h, 0, 1)
+        radius = rb + (rt - rb) * up - w / 2  # the wall leans outwards
+        off = self.pos - tcp
+        beside = np.linalg.norm(off[:2] - (off @ inward) * inward[:2])
+        reach = np.sqrt(max(radius**2 - beside**2, 0.0))
+        self.pos = self.pos + (reach - off @ inward) * inward
+
     def held(self, m, d, side, item):
         true = g.grasp_transform(m, d, side, item)
         self.log.append(dict(moment="held", error_mm=[round(1000 * float(e), 1) for e in self.rel[0] - true[0]],

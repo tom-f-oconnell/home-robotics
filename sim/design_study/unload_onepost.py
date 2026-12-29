@@ -37,14 +37,19 @@ def use_arm(side):
     fs.S = st.SIDE = side
 
 
-def build(robot, seed, upper, fill=1.0):
+def build(robot, seed, upper, fill=1.0, both=False):
     lay = scene.sample_layout(seed, fill)
     # only what's in the rack in use, without cutlery: the rest costs time and isn't touched
     lay.items = [i for i in lay.items if i.where == ("dishwasher_upper" if upper else "dishwasher_lower")
+                 or both and i.where == "dishwasher_upper"]
+    lay.items = [i for i in lay.items if i.where.startswith("dishwasher")
                  and (scene.ITEM_TYPES[i.type].kind != "cutlery" or i.type == "chef_knife")]
     al.VARIANT, al.LIFT_EXTRA, al.RISER, al.RISER_ARMS = robot, None, None, None
     m = al.attach_robot(scene.build_mjcf(lay, gripper=False, removable_basket=True))
     m.opt.noslip_iterations = NOSLIP
+    m.opt.enableflags |= int(mujoco.mjtEnableBit.mjENBL_SLEEP)  # dishes at rest cost nothing: many times faster
+    if scene.DISHWASHER == "real":  # plates tremble in its wire racks (0.02 rad/s) and would never sleep
+        m.opt.sleep_tolerance = 5e-3
     d = mujoco.MjData(m)
     d.qpos[m.joint(("upper" if upper else "lower") + "_rack_slide").qposadr[0]] = scene.RACK_OUT_Q
     for i in lay.items:  # laid out for: lower rack out, upper rack in
@@ -67,16 +72,21 @@ def build(robot, seed, upper, fill=1.0):
     return env
 
 
-def rack_grasps(m, d, name, t):
+def rack_grasps(m, d, name, t, top=False):
     """[(TCP position, rotation)] and finger opening for a dish standing in its rack."""
     spec = scene.ITEM_TYPES[t]
     b = m.body(name).id
     p, R = d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
-    if spec.kind == "plate":  # top of the rim, from above
-        return [(p + (spec.dims[0] - 0.04) * Z, g.tcp_frame(-Z, R[:, 2]))], 0.02
+    if spec.kind == "plate":  # top of the rim, from above, square to a plate that leans
+        u = Z - R[:, 2] * R[2, 2]
+        u /= np.linalg.norm(u)
+        return [(p + (spec.dims[0] - 0.04) * u, g.tcp_frame(-u, R[:, 2]))], 0.02 if abs(R[2, 2]) > 0.05 else 0.012
+        # wider would push the next plate over; a plate that leans needs it, or a finger lands on its rim
     rb, rt, h, _ = spec.dims
     if t == "bowl":  # too wide for the gripper: pinch round the foot, from above
         return [(p + 0.004 * R[:, 2] + 0.012 * Z, g.tcp_frame(-Z, a)) for a in (X, Y, X + Y, X - Y)], rb + 0.015
+    if top:  # round the base, which is uppermost, from above: at the rack's edge the hand has no room beside it
+        return [(p + 0.2 * h * R[:, 2], g.tcp_frame(-Z, a)) for a in (X, Y, X + Y, X - Y)], min(0.06, rb + 0.015)
     out = []
     for a in np.arange(8) * np.pi / 4:  # level, round the body, from any side the handle isn't on
         ap = np.array([np.cos(a), np.sin(a), 0.0])
@@ -87,25 +97,27 @@ def rack_grasps(m, d, name, t):
     return out, min(0.06, rt + 0.015)
 
 
-def from_rack(ctrl, env, name, t, notes):
+def from_rack(ctrl, env, name, t, notes, seed=0):
     m, d = env.model, env.data
     S, b = fs.S, m.body(name).id
-    grasps, opening = rack_grasps(m, d, name, t)
     up = LIFT_OUT[scene.ITEM_TYPES[t].kind]
-    down = grasps[0][1][2, 2] < -0.9
-    options = []
-    for p, R in grasps:
-        pre = p + 0.10 * Z if down else p - 0.10 * R[:, 2]
-        options.append([(pre + 0.15 * Z, R), (pre, R), (p, R), (p + up * Z, R)])
     others = [i.name for i in env.layout.to_unload if i.name != name]
-    for ignore in ([name], [name, *others]):  # second try: nudging neighbours is allowed
-        pl = fs.plan(ctrl, options, 2, ignore, stats := {}, tries=1500, anywhere=True)
+    ways = [(top, ignore) for top in ((False, True) if t == "glass" else (False,))
+            for ignore in ([name], [name, *others])]  # second try: nudging neighbours is allowed
+    for top, ignore in ways[2:] + ways[:2] if seed else ways:
+        grasps, opening = rack_grasps(m, d, name, t, top)
+        down = grasps[0][1][2, 2] < -0.9
+        options = []
+        for p, R in grasps:
+            pre = p + 0.10 * Z if down else p - 0.10 * R[:, 2]
+            options.append([(pre + 0.15 * Z, R), (pre, R), (p, R), (p + up * Z, R)])
+        pl = fs.plan(ctrl, options, 2, ignore, stats := {}, tries=1500 * (1 + 2 * seed), anywhere=True, seed=seed)
         if pl:
             break
     if pl is None:
         notes.append(f"{name}: no pose reaches the grasp {dict(sorted(stats.items(), key=lambda kv: -kv[1])[:5])}")
         return "plan pick"
-    base, qs, _ = pl
+    base, qs, opt = pl
     clear = al.clear_y() - 0.35
     notes.append(f"{name}: base {np.round(base, 2).tolist()}" + ("" if len(ignore) == 1 else ", may nudge neighbours"))
     g.drive_base(ctrl, base[0], clear, base[2], clear_y=clear, keep_out=al.chassis_blocked)
@@ -115,11 +127,14 @@ def from_rack(ctrl, env, name, t, notes):
     fs.go(ctrl, qs[0], 0.5)
     fs.go(ctrl, qs[1], 1.0)
     fs.go(ctrl, qs[2], 1.2)
-    g.close_gripper(ctrl, S)
-    if not g.holding(m, d, S, name):
+    want = options[opt // 2][2][0]  # plan() also tries each with the hand rolled half a turn
+    short = np.linalg.norm(g.tcp_pose(m, d, S)[0] - want) > 0.02  # a finger stands on something
+    if not short:
+        g.close_gripper(ctrl, S)
+    if short or not g.holding(m, d, S, name):
         fs.go(ctrl, qs[1], 1.0)
         fs.go(ctrl, qs[0], 1.0)
-        notes.append("fingers not both on it")
+        notes.append("a finger landed on something" if short else "fingers not both on it")
         return "grasp"
     z0 = d.xpos[b][2]
     fs.go(ctrl, qs[3], 2.5)
@@ -130,7 +145,7 @@ def from_rack(ctrl, env, name, t, notes):
     return "held"
 
 
-def to_counter(ctrl, env, name, t, notes):
+def to_counter(ctrl, env, name, t, notes, x=None):
     m, d = env.model, env.data
     S, b = fs.S, m.body(name).id
     spec = scene.ITEM_TYPES[t]
@@ -138,6 +153,7 @@ def to_counter(ctrl, env, name, t, notes):
     _, Rh = g.tcp_pose(m, d, S)
     Rrel = Rh.T @ d.xmat[b].reshape(3, 3)
     options, spare = [], []
+    x = al.STAGE[0] if x is None else x
 
     def level(R):
         f = np.diag([1.0, 1.0, 1.0] if R[2, 2] > 0 else [1.0, -1.0, -1.0])
@@ -147,11 +163,11 @@ def to_counter(ctrl, env, name, t, notes):
     for a in (0.0, 0.3, -0.3, 0.6, -0.6) if plate else np.arange(16) * np.pi / 8:
         if plate:  # flat, front rim over the counter's edge with the fingers outside, for the other hand
             Rs = [level(g.tcp_frame(g.rot_about(Z, a) @ Y, s * Z) @ Rrel) for s in (1, -1)]
-            xy = al.STAGE[0], spec.dims[0] - al.PLATE_OVERHANG
+            xy = x, spec.dims[0] - al.PLATE_OVERHANG
         else:
             aim = Rh[:, 2] if abs(Rh[2, 2]) < 0.9 else Y
             Rs = [g.rot_about(Z, a + np.arctan2(aim[0], aim[1])) @ level(d.xmat[b].reshape(3, 3))]
-            xy = al.STAGE[0], 0.17
+            xy = x, 0.17
         for iR in Rs:
             ip = np.array([*xy, scene.COUNTER_Z - st.item_low(m, d, b, iR) + 0.003])
             poses = [g.tcp_for_item(rel, q, iR) for q in (ip + 0.05 * Z - 0.10 * Y, ip + 0.05 * Z, ip)]
@@ -162,7 +178,7 @@ def to_counter(ctrl, env, name, t, notes):
             (options if good else spare).append([*poses, (P + back, R)])
     stats = {}
     # a cup or bowl held from above only turns about its own axis when the last wrist joint turns
-    turn = t == "bowl" and Rh[2, 2] < -0.8
+    turn = t in ("bowl", "glass") and Rh[2, 2] < -0.8
     pl = fs.plan(ctrl, options, 2, [name], stats, held=True, tries=2500, may_turn=turn)
     if pl is None and spare:
         pl = fs.plan(ctrl, spare, 2, [name], stats, held=True, tries=2500)
@@ -176,7 +192,8 @@ def to_counter(ctrl, env, name, t, notes):
     if not g.holding(m, d, S, name):
         notes.append("dropped while driving")
         return "carry"
-    fs.raise_to(ctrl, qs[0], 3.0)
+    turn = np.abs(qs[0][1:] - d.qpos[ctrl.qadr[S]][1:]).max()
+    fs.raise_to(ctrl, qs[0], max(3.0, turn / 0.5))  # a fast swing pulls plates out of the fingers
     if not g.holding(m, d, S, name):
         notes.append("dropped while turning it to set it down")
         return "carry"

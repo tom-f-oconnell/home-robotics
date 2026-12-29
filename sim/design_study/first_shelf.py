@@ -87,11 +87,13 @@ def shelved_bodies(m):
 def free_spots(m, d, zone, t, n=12):
     """(x, y) where a dish of type t still fits between the ones on the shelf, deepest first."""
     r = scene.ITEM_TYPES[t].dims[1]
-    taken = [d.xpos[b][:2] for b in shelved_bodies(m)]
-    lim = 2 * r + (0.02 if scene.ITEM_TYPES[t].handle else 0.01)
+    taken = []  # x, y and the distance to keep; another kind of cup is told by its body's name
+    for b in shelved_bodies(m):
+        o = scene.ITEM_TYPES.get(m.body(b).name.rsplit("_", 1)[0], scene.ITEM_TYPES[t])
+        taken.append((*d.xpos[b][:2], r + o.dims[1] + (0.02 if o.handle or scene.ITEM_TYPES[t].handle else 0.01)))
     out = [(float(x), float(y)) for y in [*np.arange(zone.hi[1] - r - 0.015, zone.lo[1] + r + 0.03, -0.03), zone.lo[1] + r + 0.015]
            for x in np.arange(zone.lo[0] + r + 0.012, zone.hi[0] - r - 0.01, 0.015)
-           if all(np.hypot(x - p[0], y - p[1]) > lim for p in taken)]
+           if all(np.hypot(x - p[0], y - p[1]) > p[2] for p in taken)]
     # the middle of each gap: fingers need room on both sides
     room = {s: min([abs(s[0] - p[0]) for p in taken if abs(s[1] - p[1]) < 2 * r] + [s[0] - zone.lo[0] + r, zone.hi[0] - s[0] + r])
             for s in out}
@@ -505,7 +507,12 @@ def pick(ctrl, env, it, t, tr):
     tr.stage = "plan pick"
     pl = None
     c = d.xpos[m.body(it.name).id]
-    for turns in ((0.0,), (0.4, -0.4, 0.8, -0.8)) if t in ("bowl", "glass", "mug") else ((0.0,),):
+    turned = {"bowl": (0.4, -0.4, 0.8, -0.8), "glass": (0.4, -0.4, 0.8, -0.8)}
+    if t == "mug":  # its handle may point anywhere but at the palm
+        handle = d.xmat[b].reshape(3, 3)[:, 0]
+        turned["mug"] = [a for a in (0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.57, -1.57)
+                         if (g.rot_about(Z, a) @ grasp[1][:, 2]) @ handle > -0.5]
+    for turns in ((0.0,), turned[t]) if t in turned else ((0.0,),):
         if pl is None:  # a round dish can be held from other sides, if the front is out of reach
             ways = tilted if t == "bowl" and d.xmat[b][8] < 0 else [(pre, grasp)]
             grips = [[(c + g.rot_about(Z, a) @ (p - c), g.rot_about(Z, a) @ R) for p, R in way] for way in ways for a in turns]
@@ -533,7 +540,8 @@ def pick(ctrl, env, it, t, tr):
     return True
 
 
-def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
+def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0):
+    # aside: a bowl goes to one side of the bay, so that a second one fits
     m, d = env.model, env.data
     b = m.body(it.name).id
     zone = scene.make_zones()[shelf]
@@ -560,6 +568,8 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
     if others and t == "bowl":  # beside the bowls that are there
         r = spec.dims[1] + 0.012
         cx = zone.hi[0] - r if d.xpos[others[0]][0] < cx else zone.lo[0] + r
+    elif aside and t == "bowl":
+        cx = zone.lo[0] + spec.dims[1] + 0.012
     tcp_off = g.tcp_for_item(rel, np.zeros(3), iR)[0]  # TCP relative to the item's origin
     if plate:
         # front rim over the edge far enough for the fingers (tips ~2.5 cm past the TCP) to
@@ -607,8 +617,8 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
             where.append(100 * (xy[1] - edge))
             cost.append(0.0 if push else 6.0 if xy in in_front else 0.15 * (spots[0][1] - xy[1]) * 100)  # cups: deeper is better
     bay = Shelf(ctrl, it.name, rel)
-    pl = plan(ctrl, options, 2, [it.name], stats, held=True, cost=cost, far=far, tries=2500,
-              base_does=(0,) if t == "bowl" else (0, 3), shelf=bay)
+    pl = plan(ctrl, options, 2, [it.name], stats, held=True, cost=cost, far=far, tries=2500 * (1 + 2 * seed),
+              base_does=(0,) if t == "bowl" else (0, 3), shelf=bay, seed=seed)
     if pl is None:
         top = sorted(stats.items(), key=lambda kv: -kv[1])[:5]
         tr.notes.append(f"no base pose: {dict(top)}; TCP {tcp_off.round(3).tolist()} from item centre")

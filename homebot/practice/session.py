@@ -89,7 +89,8 @@ class Session:
         """after(attempt dict): called once an attempt is saved (the stand-in's referee)."""
         t0, bad = self.robot.now(), 0
         why = "done: number of attempts reached"
-        for n in range(self.limits.attempts):
+        n = 0  # folder number; an attempt that only asked for help doesn't count
+        while len(self.results) < self.limits.attempts:
             if (self.dir / self.limits.stop_file).exists():
                 why = "stopped by the STOP file"
                 break
@@ -98,7 +99,9 @@ class Session:
                 break
             try:
                 r = self.attempt(n)
+                n += 1
             except NeedsPerson as e:
+                n += (self.dir / f"{n:04d}").exists()
                 if self.ask(str(e)):
                     self.task.reset()
                     continue
@@ -144,7 +147,7 @@ class Session:
             rec.keep(name, fr)
         cands = task.grasps(frame, move, self.rng)
         chance = strategy.chances([c.features for c in cands]) if cands else []
-        pick, tried, t0 = None, [], time.monotonic()
+        pick, tried, t0 = None, [], time.thread_time()  # computing time: a busy computer mustn't change the choice
         for i in strategy.order([c.features for c in cands], self.rng) if cands else []:
             c = cands[i]
             ok = self._can(c)
@@ -152,7 +155,7 @@ class Session:
             if ok:
                 pick = i
                 break
-            if len(tried) >= task.max_reach_checks or time.monotonic() - t0 > task.max_reach_s:
+            if len(tried) >= task.max_reach_checks or time.thread_time() - t0 > task.max_reach_s:
                 break
         considered = dict(considered=[dict(c.saved(), chance=None if np.isnan(p) else round(float(p), 3)) for c, p in zip(cands, chance)],
                           reach_checks=tried, chosen=None if pick is None else int(pick))
@@ -173,9 +176,14 @@ class Session:
                 self.stuck = str(e)
                 rec.still("caught")
                 return rec.finish(outcome, flags, evidence=ev, **considered)
+        except NeedsPerson as e:  # something is in the hand and can't be put back
+            self.stuck, outcome = str(e), "out_of_reach"
+            rec.still("caught")
+            return rec.finish(outcome, flags, evidence=ev, **considered)
         except BaseException as e:  # a fault in the program, or Ctrl-C: keep what was recorded
             rec.finish("crashed", flags, evidence=dict(ev, crashed=repr(e)), **considered)
             raise
+        self._step_back(g)
         r.rest()
         rec.stage("look after")
         after = rec.still("after")
@@ -232,6 +240,8 @@ class Session:
             flags.add("stopped_short")
         ev["opening_closed_mm"] = round(1000 * r.close_hand(g.hand), 2)
         ev["effort_before"] = self._effort(g.hand)
+        if "stopped_short" in flags and hasattr(task, "held_otherwise"):
+            task.held_otherwise(g, move, r.hand_pose(g.hand))
         rec.stage("lift")
         r.move(g.hand, g.lift, task.seconds["lift"])
         r.wait(0.4)
@@ -252,6 +262,7 @@ class Session:
                 r.move(g.hand, p, task.seconds["carry"])
             if not r.drive(g.bases[1]):
                 ev["no_route"] = "to the goal"
+                ev["drive_ended_short_mm"] = round(1000 * float(np.hypot(*np.subtract(g.bases[1], r.base())[:2])))
                 self._put_back(g)
                 return "out_of_reach"
             stood = r.base()
@@ -272,6 +283,7 @@ class Session:
             flags.add("doubtful")
         rec.stage("put down")
         r.move(g.hand, g.place[-1], task.seconds["down"])
+        g.info["let_go_at"] = r.hand_pose(g.hand)
         self.holding = False
         r.open_hand(g.hand, min(r.max_opening, max(g.opening, task.release_opening)))
         r.wait(0.3)
@@ -289,13 +301,30 @@ class Session:
         return {n: round(float(e), 3) for n, e in zip(j["names"], j["effort"]) if n.startswith(hand)}
 
     def _put_back(self, g):
-        """Return what is in the hand to where it was picked up (the base still stands there)."""
+        """Return what is in the hand to where it was picked up. Never opens the hand elsewhere."""
         r = self.robot
+        if g.bases and not r.drive(g.bases[0]):
+            raise NeedsPerson("the robot can't get back to where it picked up what is in its hand; take it out")
         r.move(g.hand, g.lift, 1.5)
-        r.move(g.hand, g.pick[-1], self.task.seconds["down"])
+        if r.move(g.hand, g.pick[-1], self.task.seconds["down"]) > 0.03:
+            raise NeedsPerson("the hand can't get back down to where it picked up what it holds; take it out")
         self.holding = False
         r.open_hand(g.hand, g.opening)
-        r.move(g.hand, g.pick[-2] if len(g.pick) > 1 else g.lift, 1.5)
+        for p in g.pick[-2::-1] or [g.lift]:  # out the way it came in, or the arm knocks it over
+            r.move(g.hand, p, 1.5)
+
+    def _step_back(self, g, by=0.30):
+        """Away from the dish before the arm folds: the driver's map doesn't hold the dish, and a
+        folding arm swept one off the counter."""
+        if not g.bases:
+            return
+        r = self.robot
+        now = r.base()
+        ends = (g.pick[-1][0], g.place[-1][0])
+        away = np.subtract(now[:2], min((e[:2] for e in ends), key=lambda e: np.hypot(*np.subtract(e, now[:2]))))
+        to = (*(now[:2] + by * away / max(np.linalg.norm(away), 1e-6)), now[2])
+        if r.route(now, to):
+            r.drive(to)
 
     def _back_off(self, g):
         r = self.robot

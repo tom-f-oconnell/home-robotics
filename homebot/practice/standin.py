@@ -26,7 +26,7 @@ from .. import robot as hr  # noqa: E402
 from ..robot import Controller, g  # noqa: E402
 from .robot_api import PracticeRobot, Stopped  # noqa: E402
 from .see import Frame  # noqa: E402,F401
-from vision.camera import Camera  # noqa: E402  (see puts robot/ on the path)
+from vision.camera import Camera, _turn  # noqa: E402  (see puts robot/ on the path)
 
 CAMS = {"head": "head_cam", "right_wrist": "r_wrist_cam", "left_wrist": "l_wrist_cam"}
 SIZE = (360, 640)  # as AhaRobot's cameras
@@ -120,6 +120,7 @@ class StandIn(PracticeRobot):
         self.max_opening = self.sim.max_opening
         self.cams = {c: Camera(self.m, n, size, seed=seed + k, perfect=perfect_camera) for k, (c, n) in enumerate(CAMS.items())}
         self._pic = mujoco.Renderer(self.m, *size)
+        self.size, self._self = size, None  # the second: made when first needed
         self.film = None  # (camera, list) to collect pictures for a video of the scene
         self._film_t = 0.0
 
@@ -235,9 +236,9 @@ class StandIn(PracticeRobot):
             if not out(*b) and self.reachable(hand, poses, b):
                 return b
         pl = self._sync(hand)
-        until = time.monotonic() + self.search_s
+        until = time.thread_time() + self.search_s
         # past the time limit every further spot is refused: another grasp is a better bet
-        search = dict(near=near, keep_out=lambda *b: time.monotonic() > until or out(*b))
+        search = dict(near=near, keep_out=lambda *b: time.thread_time() > until or out(*b))
         level = abs(poses[-1][1][2, 2]) < 0.9
         plan = None
         if pl.ctrl.pitch_arm and level:  # it reaches level poses best in the plane of its arm: few places, quickly tried
@@ -384,6 +385,24 @@ class StandIn(PracticeRobot):
 
     def look(self, camera):
         return self.cams[camera].see(self.d)
+
+    def outline(self, camera):
+        """From the planner's model, which knows the joint angles but not the laundry, seen from
+        where the robot believes its camera is."""
+        pl = self._sync()
+        m, d = pl.m, pl.d
+        mujoco.mj_kinematics(m, d)
+        mujoco.mj_camlight(m, d)
+        if self._self is None:
+            self._self = mujoco.Renderer(m, *self.size)
+            self._self.enable_segmentation_rendering()
+        k, c = m.camera(CAMS[camera]).id, self.cams[camera]
+        d.cam_xpos[k] += c.dp
+        d.cam_xmat[k] = (_turn(c.dr) @ d.cam_xmat[k].reshape(3, 3)).ravel()
+        self._self.update_scene(d, CAMS[camera])
+        seg = self._self.render()
+        own = m.body_rootid[m.geom_bodyid] == m.body_rootid[m.site_bodyid[m.site("r_tcp").id]]
+        return (seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM) & np.append(own, False)[seg[..., 0]]
 
     def picture(self, camera):
         self._pic.update_scene(self.d, CAMS[camera])

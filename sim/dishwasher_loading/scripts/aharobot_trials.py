@@ -49,19 +49,24 @@ def main():
     ap.add_argument("--item-jitter", type=float, default=0.0,
                     help="move the item's start by up to this many metres, and turn cutlery up to 25 degrees")
     ap.add_argument("--vision", action="store_true", help="find items with the head camera (robot/vision) instead of "
-                    "reading their positions from the simulator; not for bowls yet")
+                    "reading their positions from the simulator; bowls only with --bowl-mode roll_over")
     ap.add_argument("--mounting-error", type=float, default=1.0, help="with --vision: scale of the error in the "
                     "camera's believed place (1 = 3 mm and 0.3 degrees per axis, 1 sigma)")
     ap.add_argument("--perfect-camera", action="store_true", help="with --vision: no depth faults or position errors")
+    ap.add_argument("--hand", help="other fingers (variants.GRIPPERS), e.g. wide_flat_pads, which --bowl-mode roll_over needs")
+    ap.add_argument("--cup-mode", default="tip_over", choices=("tip_over", "roll_over"),
+                    help="push cups over and re-pick them, or grip them across and roll the wrist (use --controller-wrist)")
     ap.add_argument("--out", default=None)
     ap.add_argument("--dishwasher", choices=("simple", "real"), default="simple",
                     help="simple boxes (default), or real: a traced RoboCasa model with solid wires and tines")
     ap.add_argument("--noslip", type=int, default=None, help="friction passes that stop held items creeping "
                     "(default: aharobot_loading.NOSLIP; 0 = off)")
     args = ap.parse_args()
+    if args.vision and "bowl" in args.types and args.bowl_mode != "roll_over":
+        ap.error("with --vision, bowls need --bowl-mode roll_over --hand wide_flat_pads --controller-wrist")
     from dishwasher_loading import aharobot_loading
 
-    aharobot_loading.VARIANT = args.variant
+    aharobot_loading.VARIANT, aharobot_loading.GRIPPER = args.variant, args.hand
     if args.noslip is not None:
         aharobot_loading.NOSLIP = args.noslip
     aharobot_loading.scene.use_dishwasher(args.dishwasher)
@@ -108,6 +113,8 @@ def main():
                 0.003 * args.mounting_error, 0.3 * 3.14159 / 180 * args.mounting_error))
         try:
             regrasp = args.bowl_mode if t == "bowl" and args.bowl_mode else False if args.no_regrasp else None
+            if t in ("mug", "glass") and args.cup_mode == "roll_over":
+                regrasp = "roll_over"
             tr = run_trial(seed, t, on_step=on_step, wide_wrist=wrist, regrasp=regrasp,
                            start_lying=args.start_lying)
             row = dict(type=t, success=bool(tr.success), grasped=bool(tr.grasped), stage=tr.stage, notes=tr.notes)

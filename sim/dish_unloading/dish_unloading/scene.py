@@ -47,7 +47,7 @@ BASKET_X = (0.05, 0.15, 0.25)  # cutlery basket walls
 BASKET_Y = (-0.25, -0.15, -0.05)
 UPPER_SPOTS = {"bowl": (-0.17, (-0.18, 0.0, 0.18)), "mug": (0.0, (-0.20, -0.08, 0.04)),
                "glass": (0.15, (-0.20, -0.10, 0.0))}  # y, xs
-CHEF_KNIFE_SPOT = ((0.19, 0.05), (0, 1, 0))  # x, y and the way the blade points
+CHEF_KNIFE_SPOT = ((0.19, 0.07), (0, 1, 0))  # x, y and the way the blade points
 
 DISHWASHER = "simple"
 # True: the door, the detergent lid and a start button move (working_dishwasher.py), and there
