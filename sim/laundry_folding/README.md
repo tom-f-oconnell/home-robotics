@@ -481,6 +481,13 @@ change the outcome.
 Leaning the hand 30 degrees or more loses the cloth when the fingers open across the edge.
 Not yet swept finely: distance from the edge, opening, the taller design's flat pads.
 
+With the hand off by a few millimetres and degrees each time (`grasp_sweep.py`, 1 cm mesh,
+stock fingers, 3 tries each), along the edge folds well 1 time in 3, 45 degrees and across
+3 in 3. `--opening 45` or `90` uses those in the garment folds (not in the short top's side
+folds); 0 is still the default. Both designs reach in dry runs of three garments each of
+long tops, long trousers and short trousers. `run_grasp_angles.sh` compares the three on
+whole garments, which decides whether the default changes.
+
 **Other garments, both robot designs (`run_garment_types.sh`).** The routines are written
 by hand, one per garment type, in terms of LeHome's key points, and were tuned on one
 garment of each type. LeHome has 33 distinct meshes: 11 long tops, 5 short tops, 12 long
