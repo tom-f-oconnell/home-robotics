@@ -27,6 +27,10 @@ class PracticeRobot:
 
     def stand_for(self, hand, poses, near): ...  # a base (x, y, yaw) from which the hand reaches the poses, or None
 
+    def route(self, start, goal, hand=None, pose=None) -> bool:
+        """Whether the base has a clear way from one place to another, with `hand` held at
+        `pose` (given for the base at `start`) or the arms as they are."""
+
     def move(self, hand, pose, seconds=1.5, straight=True) -> float:
         """Go there; returns how far off the hand ended up, measured by the joint encoders (m).
         Raises Stopped if a motor stays at its limit (see effort_stop)."""

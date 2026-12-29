@@ -70,13 +70,38 @@ RoboCasa's [Lightwheel fixtures](https://huggingface.co/datasets/IIFAN/robocasa3
   spare around a dinner plate.
 - **Door:** 16 cm longer than the simple one when open, so the robot stands further back.
 - **What I changed or made up:** the shell is squeezed from 97 to 86 cm high to fit under the
-  counter; both racks come out until their back edge clears the counter front; three of the
-  upper rack's four tine rows are folded down to make room for bowls and cups, and the
+  counter; both racks come out until their back edge clears the counter front; the
+  upper rack's tine rows are folded down to make room for bowls and cups, and the
   cup shelves are left out; the model has no cutlery basket, so a 1 x 4 one stands in the
   strip without tines. Wheels aren't modelled, and racks slide on a joint as before.
 - **Offline:** the drawing falls back to boxes, and the physics is the same.
 
-Loading and unloading trials with both robot designs: to follow.
+**Results (2026-12-29).** One item at a time, 10 item types in layouts 0 to 2, with each
+robot's own fingers. Loading used `aharobot_trials.py --planner --item-jitter 0.06`, and
+`--bowl-mode slide_two_hands` without the planner for bowls. Unloading used
+`gripper_bench.py --max-per-type 1 --noslip 0`, and counts items lifted 25 cm out of the rack.
+
+| Robot | Loading, simple | Loading, real | Lifted out, simple | Lifted out, real |
+| --- | --- | --- | --- | --- |
+| `tall_stock_gripper` | 30 of 30 | **21 of 30** | 15 of 30 | **7 of 30** |
+| `pitch` | 20 of 30 | **11 of 30** | 14 of 24 | **12 of 24** |
+
+The pitch robot's mugs and glasses are left out of unloading in both dishwashers (6 each):
+planning took over 5 minutes and was cut off.
+
+- **Loading, tall robot:** misses all 3 bowls, 4 of 12 cutlery, 1 dinner plate and 1 glass. The
+  cutlery has no place for the base to stand. The dinner plate ended up outside its slot and the
+  glass fell over.
+- **Loading, pitch robot:** all 12 cutlery and all 3 glasses have no place for the base to
+  stand. It loads every plate and chef knife. Bowls fail before they get to the dishwasher, in both.
+- **Unloading:** the tall robot can't get at any of the 3 dinner plates it lifts from the simple
+  rack, because its base doesn't fit close enough beside the longer door. Neither robot got the
+  chef knife off the wires (3 of 3 from the simple rack).
+- **Not a verdict on the robots:** three tries per cell, and the scripts were tuned on the simple
+  dishwasher. These ran with MuJoCo's no-slip pass off, so held items creep a little in both.
+  `AhaRobotUnloadEnv` now turns it on by default.
+
+- The floating gripper unloads everything in both dishwashers (layouts 0 to 2).
 
 ## Realistic dishes
 

@@ -48,7 +48,12 @@ def item_low(m, d, b, iR):
             continue
         gc = Rnow.T @ (d.geom_xpos[k] - d.xpos[b])
         gR = iR @ (Rnow.T @ d.geom_xmat[k].reshape(3, 3))
-        low = min(low, (iR @ gc)[2] - (np.abs(gR) @ m.geom_aabb[k, 3:])[2])
+        if m.geom_type[k] == mujoco.mjtGeom.mjGEOM_MESH:  # its box can stick out centimetres
+            i = m.geom_dataid[k]
+            v = m.mesh_vert[m.mesh_vertadr[i]:m.mesh_vertadr[i] + m.mesh_vertnum[i]]
+            low = min(low, float((iR @ gc)[2] + (v @ gR[2]).min()))
+        else:
+            low = min(low, (iR @ gc)[2] - (np.abs(gR) @ m.geom_aabb[k, 3:])[2])
     return low
 
 

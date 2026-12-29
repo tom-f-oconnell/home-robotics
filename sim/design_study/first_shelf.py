@@ -15,6 +15,7 @@ Same pick as shelf_trials.py. Two things differ, for both robots alike:
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import time
@@ -25,13 +26,136 @@ import shelf_trials as st
 from planning import ArmPlanner, Bumps  # shelf_trials puts robot/aharobot on the path
 
 al, g, scene = st.al, st.g, st.scene
+from dish_unloading.items import MESHES  # noqa: E402
 S, Y, Z = st.SIDE, st.Y, st.Z
 ROBOTS = {"stock": ("stock", 0.0), "tall": ("stock", 0.35),
           "tall_riser": ("tall_riser", 0.35), "tall_onepost": ("tall_onepost", 0.35),
           "pitch_onepost": ("pitch_onepost", 0.0), "pitch": ("pitch", 0.0), "pitch_riser": ("pitch_riser", 0.0),
           "pitch_noyaw": ("pitch_noyaw", 0.0)}
 STRAIGHT = np.radians(20)  # the base can only drive a hand straight in when it faces the cupboard
+BACK_Y = -0.9  # the base stays at least this near the counter while planning
 RIM_IN = 0.01  # how far behind the shelf's front edge a pushed plate's front rim should end
+
+
+SHELVED = "shelved_"  # name prefix of the dishes that are already on the shelf
+NEAR = 0.004  # m to keep from them
+
+
+def stack_step(t):
+    """Height one more plate adds to a stack."""
+    return scene.ITEM_TYPES[t].dims[1] + 0.0005
+
+
+def shelved(t, zone, rng):
+    """Dishes already on the shelf, with room for one more of the same type: a stack of 1 to 4
+    plates (the new one goes on top), 1 to 3 nested bowls to one side, or cups three across and
+    two deep with a gap at the front of one column (and at its back, half the time)."""
+    spec = scene.ITEM_TYPES[t]
+    lo, hi = zone.lo, zone.hi
+    up = np.array([1.0, 0, 0, 0])
+    spots = []
+    if spec.kind == "plate":
+        y = lo[1] + spec.dims[0] + RIM_IN
+        spots = [((lo[0] + hi[0]) / 2 + rng.uniform(-0.004, 0.004), y + rng.uniform(0, 0.008),
+                  lo[2] + 0.001 + spec.dims[1] / 2 + k * stack_step(t), 0.0) for k in range(rng.integers(1, 5))]
+    elif t == "bowl":
+        r = spec.dims[1] + 0.008
+        x = lo[0] + r if rng.random() < 0.5 else hi[0] - r
+        y = rng.uniform(lo[1] + r + 0.01, hi[1] - r)
+        spots = [(x, y, lo[2] + 0.001 + (0.04 if t in MESHES else 0.024) * k, 0.0) for k in range(rng.integers(1, 4))]
+    else:
+        r = spec.dims[1] + (0.018 if spec.handle else 0.012)
+        gap, back = rng.integers(3), rng.random() < 0.5
+        for col, x in enumerate(np.linspace(lo[0] + r, hi[0] - r, 3)):
+            for row, y in enumerate((hi[1] - r - 0.005, lo[1] + r + 0.02)):
+                if (col == gap and (row == 1 or back)) or (col != gap and rng.random() < 0.15):
+                    continue
+                # mug handles point to the front, give or take
+                a = -np.pi / 2 + rng.uniform(-0.4, 0.4)
+                spots.append((x + rng.uniform(-0.005, 0.005), y + rng.uniform(-0.005, 0.005), lo[2] + 0.001, a))
+    out = []
+    for i, (x, y, z, a) in enumerate(spots):
+        quat = up if a == 0 else np.array([np.cos(a / 2), 0, 0, np.sin(a / 2)])
+        out.append(scene.PlacedItem(f"{SHELVED}{i}", t, np.array([x, y, z]), quat, zone.name))
+    return out
+
+
+def shelved_bodies(m):
+    return [b for b in range(m.nbody) if m.body(b).name.startswith(SHELVED)]
+
+
+def free_spots(m, d, zone, t, n=12):
+    """(x, y) where a dish of type t still fits between the ones on the shelf, deepest first."""
+    r = scene.ITEM_TYPES[t].dims[1]
+    taken = [d.xpos[b][:2] for b in shelved_bodies(m)]
+    lim = 2 * r + (0.02 if scene.ITEM_TYPES[t].handle else 0.01)
+    out = [(float(x), float(y)) for y in [*np.arange(zone.hi[1] - r - 0.015, zone.lo[1] + r + 0.03, -0.03), zone.lo[1] + r + 0.015]
+           for x in np.arange(zone.lo[0] + r + 0.012, zone.hi[0] - r - 0.01, 0.015)
+           if all(np.hypot(x - p[0], y - p[1]) > lim for p in taken)]
+    # the middle of each gap: fingers need room on both sides
+    room = {s: min([abs(s[0] - p[0]) for p in taken if abs(s[1] - p[1]) < 2 * r] + [s[0] - zone.lo[0] + r, zone.hi[0] - s[0] + r])
+            for s in out}
+    rows = sorted({s[1] for s in out}, reverse=True)
+    per = max(1, n // max(len(rows), 1))
+    return [s for y in rows for s in sorted((s for s in out if s[1] == y), key=lambda s: -room[s])[:5 if y == rows[-1] else per]]
+
+
+class Shelf:
+    """Checks a planned arm pose, with the dish in the hand, against the dishes on the shelf."""
+
+    def __init__(self, ctrl, item, rel):
+        m = ctrl.m
+        self.planned = False
+        self.ctrl, self.rel, self.others = ctrl, rel, set(shelved_bodies(m))
+        self.item = m.body(item).id
+        self.adr = m.jnt_qposadr[m.body_jntadr[self.item]]
+        self.base = [m.joint(j).qposadr[0] for j in ("base_x", "base_y", "base_yaw")]
+        self.robot = g.robot_bodies(m)
+        self.pm = copy.copy(m)
+        self.pm.geom_margin[:] = np.where(np.isin(m.geom_bodyid, list(self.others)), NEAR, 0.0)
+
+    def carry(self, d2):
+        """Put the item where the hand holds it."""
+        mujoco.mj_kinematics(self.pm, d2)
+        p, R = g.tcp_pose(self.pm, d2, S)
+        quat = np.zeros(4)
+        mujoco.mju_mat2Quat(quat, (R @ self.rel[1]).ravel())
+        d2.qpos[self.adr:self.adr + 7] = [*(p + R @ self.rel[0]), *quat]
+
+    def hit(self, d2, held=True):
+        """Name of the robot's part or held item that comes too near a dish on the shelf (or, for
+        the item, hits anything else), or None."""
+        if not self.others:
+            return None
+        held = held and self.rel is not None
+        if held:
+            self.carry(d2)
+        moving = self.robot | ({self.item} if held else set())
+        pm = self.pm
+        mujoco.mj_kinematics(pm, d2)
+        mujoco.mj_comPos(pm, d2)
+        mujoco.mj_collision(pm, d2)
+        for a, b in pm.geom_bodyid[d2.contact.geom[: d2.ncon]].tolist():
+            if (a in self.others and b in moving) or (b in self.others and a in moving):
+                return pm.body(a if b in self.others else b).name
+            if held and self.item in (a, b) and not (a in self.robot or b in self.robot):
+                return pm.body(self.item).name  # into the cupboard itself, for example by its handle
+        return None
+
+    def drive_hits(self, d2, q, held, back=0.45, step=0.02):
+        """The same for the base driving straight in to where it stands in d2, arm at q."""
+        if not self.others:
+            return None
+        y = d2.qpos[self.base[1]]
+        d2.qpos[self.ctrl.qadr[S]] = q
+        try:
+            for k in range(1, int(back / step) + 1):
+                d2.qpos[self.base[1]] = y - k * step
+                if h := self.hit(d2, held):
+                    return h
+        finally:
+            d2.qpos[self.base[1]] = y
+        return None
 
 
 def front_y(yaw):
@@ -49,7 +173,7 @@ def base_arm_ik(ctrl, d2, pos, R, rng, iters=150, anywhere=False):
     dof = np.r_[[m.jnt_dofadr[j] for j in bj], ctrl.dadr[S]].astype(int)
     lo, hi = m.jnt_range[ctrl.jids[S], 0], m.jnt_range[ctrl.jids[S], 1]
     yaw = rng.uniform(-np.pi, np.pi) if anywhere else np.pi / 2 + rng.uniform(-1.3, 1.3)
-    back = -1.5 if anywhere else -0.9
+    back = -1.5 if anywhere else BACK_Y
     q = np.r_[pos[0] + rng.uniform(-0.4, 0.4), front_y(yaw), yaw, rng.uniform(lo, hi)]
     q[3] = hi[0] * rng.uniform(0.6, 1.0)
     if anywhere:
@@ -136,13 +260,52 @@ def way_there(ctrl, base, q, item):
     return ArmPlanner(al.Controller(m, d2), timeout=0.3).plan(S, q, held=item) is not None
 
 
+def g_pose(c2, d2, q):
+    """TCP pose with the arm at q."""
+    d2.qpos[c2.qadr[S]] = q
+    mujoco.mj_kinematics(c2.m, d2)
+    return tuple(x.copy() for x in g.tcp_pose(c2.m, d2, S))
+
+
+def way_in(c2, d2, q_in, outside, q_out, shelf, ignore):
+    """An arm pose in front of the cupboard from which the planner finds a way to q_in with the
+    dish, and back there from q_out without it. None if there is none among the few tried."""
+    m = c2.m
+    P, R = outside
+    for off in ([0, 0, 0], [0, -0.08, 0], [0.08, 0, 0], [-0.08, 0, 0], [0, 0, 0.06]):
+        d2.qpos[c2.qadr[S]] = q_in
+        q0, err = c2._ik_once(S, P + off, False, 100, ("full", q_in), R)
+        if err > 0.006:
+            continue
+        d2.qpos[c2.qadr[S]] = q0
+        if shelf.hit(d2, True):
+            continue
+        mujoco.mj_forward(m, d2)
+        if g.robot_collisions(m, d2, ignore, self_collide=True):
+            continue
+        ways = ArmPlanner(c2, timeout=0.3)
+        if ways.plan(S, q_in, q_start=q0, held=shelf.item) is None:
+            continue
+        d2.qpos[c2.qadr[S]] = q_in  # the dish stays about there
+        shelf.hit(d2, True)
+        d2.qpos[c2.qadr[S]] = q_out
+        mujoco.mj_forward(m, d2)
+        if ways.plan(S, q0, q_start=q_out, held=None) is not None:
+            return q0
+    return None
+
+
 def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=False, cost=None, far=None,
-         base_does=(), anywhere=False, may_turn=False):
+         base_does=(), shelf=None, push=0.0, accept=None, anywhere=False, may_turn=False):
     """Base pose and arm targets for all poses of one of the `options` (lists of TCP poses,
     tried in turn). Solves base + arm at poses[first], then
     follows the other poses with the arm alone from there. Returns (base, qs, option index) or None;
     `cost` adds to an option's arm travel (rad) when picking the best one found. Poses listed in
-    `base_does` may stay None when the base faces the cupboard: backing away does the same."""
+    `base_does` may stay None when the base faces the cupboard: backing away does the same.
+    `shelf` (a Shelf) also keeps every move clear of the dishes on it; shelf.planned then says whether
+    the arm needs planned moves into and out of the cupboard, because the straight ones hit.
+    `push` > 0: prefer arm poses in which this force (N) into the cupboard loads the joints least.
+    accept(base, qs, option index) can veto a plan by returning False."""
     m, d = ctrl.m, ctrl.d
     d2 = mujoco.MjData(m)
     c2 = al.Controller(m, d2)
@@ -173,7 +336,14 @@ def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=Fa
             continue
         qs = [None] * len(poses)
         order = list(range(first, len(poses))) + list(range(first - 1, -1, -1))
-        ok, prev = True, q[3:]
+        ok, prev, planned = True, q[3:], False
+
+        def near_shelf(qi, held_now):
+            if shelf is None:
+                return None
+            d2.qpos[c2.qadr[S]] = qi
+            return shelf.hit(d2, held_now)
+
         if far is not None and abs(base[2] - np.pi / 2) > STRAIGHT:
             poses = [far[opt], *poses[1:]]  # not facing the cupboard: the arm alone has to reach in
         for i in order:
@@ -184,6 +354,15 @@ def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=Fa
             else:
                 path = follow(c2, d2, prev, poses[i])
                 if path is None and i in base_does and abs(base[2] - np.pi / 2) <= STRAIGHT:
+                    continue
+                if i == 0 and ctrl.planner and shelf and shelf.others and (
+                        path is None or any(near_shelf(q, True) for q in path)):
+                    qs[0] = way_in(c2, d2, prev, poses[0], qs[-1], shelf, ignore)
+                    if qs[0] is None:
+                        ok = False
+                        bump("no way in, even planned")
+                        break
+                    planned = True
                     continue
                 if path is None:
                     ok = False
@@ -198,7 +377,25 @@ def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=Fa
                 ok = False
                 bump(f"hit at pose {i}: {hits[0][0]} on {hits[0][1]}")
                 break
-            qs[i] = prev = qi.copy()
+            touched = [h for h in (near_shelf(qi, i <= first) for qi in path) if h]
+            if touched:
+                ok = False
+                bump(f"dish on the shelf in the way at pose {i}: {touched[0]}")
+                break
+            qs[i] = prev = path[-1].copy()
+        if ok and shelf is not None and shelf.others:
+            out = next(q for q in reversed(qs) if q is not None)
+            if qs[0] is not None and abs(base[2] - np.pi / 2) > STRAIGHT and not planned and shelf.rel is not None:
+                back = follow(c2, d2, out, g_pose(c2, d2, qs[0]))
+                if back is None or any(near_shelf(q, False) for q in back):
+                    ok = False
+                    bump("no way back out")
+                out = qs[0]
+            elif planned:
+                out = qs[0]
+            if ok and (shelf.drive_hits(d2, qs[0] if qs[0] is not None else qs[1], True) or shelf.drive_hits(d2, out, False)):
+                ok = False
+                bump("dish on the shelf in the way of driving in or out")
         if ok:
             if qs[0] is None:
                 qs[0] = qs[1]  # the base brings the hand all the way in
@@ -213,10 +410,28 @@ def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=Fa
             if ctrl.planner and not way_there(ctrl, base, qs[0], m.body(ignore[0]).id if held else None):
                 bump("no clear way there")
                 continue
-            found.append((travel + (cost[opt] if cost else 0.0), base, qs, opt))
+            if accept is not None and not accept(base, qs, opt):
+                bump("vetoed")
+                continue
+            if push:
+                worst = 0.0
+                for q in qs:
+                    d2.qpos[c2.qadr[S]] = q
+                    mujoco.mj_kinematics(m, d2)
+                    mujoco.mj_comPos(m, d2)
+                    jp = np.zeros((3, m.nv))
+                    mujoco.mj_jacSite(m, d2, jp, None, m.site(f"{S}_tcp").id)
+                    worst = max(worst, push * np.abs(jp[1, c2.dadr[S][1:]]).max())
+                travel += 3 * worst  # N*m; the stock arms' shoulder gives up at about 7
+            found.append((travel + (cost[opt] if cost else 0.0), base, qs, opt, planned))
             if len(found) >= keep:
                 break
-    return min(found, key=lambda f: f[0])[1:] if found else None
+    if not found:
+        return None
+    best = min(found, key=lambda f: f[0])
+    if shelf is not None:
+        shelf.planned = best[4]
+    return best[1:4]
 
 
 def go(ctrl, q, seconds):
@@ -322,6 +537,8 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
     m, d = env.model, env.data
     b = m.body(it.name).id
     zone = scene.make_zones()[shelf]
+    others = shelved_bodies(m)
+    floor = zone.lo[2]
     spec = scene.ITEM_TYPES[t]
     rel = g.grasp_transform(m, d, S, it.name)
     iR = d.xmat[b].reshape(3, 3).copy()
@@ -335,19 +552,36 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
     else:
         iR = st.upright(iR @ np.diag([1.0, up, up])) @ np.diag([1.0, up, up])
     low = st.item_low(m, d, b, iR)
-    z = zone.lo[2] - low + clear
+    if others and plate:  # on top of the stack
+        floor = max(d.xpos[o][2] for o in others) + spec.dims[1] / 2
+    z = floor - low + clear
     edge = zone.lo[1]
     cx = (zone.lo[0] + zone.hi[0]) / 2
+    if others and t == "bowl":  # beside the bowls that are there
+        r = spec.dims[1] + 0.012
+        cx = zone.hi[0] - r if d.xpos[others[0]][0] < cx else zone.lo[0] + r
     tcp_off = g.tcp_for_item(rel, np.zeros(3), iR)[0]  # TCP relative to the item's origin
     if plate:
         # front rim over the edge far enough for the fingers (tips ~2.5 cm past the TCP) to
         # stay outside, but the plate's centre at least 2 cm in, so it doesn't tip off
         spots = [(cx, y) for y in (edge + 0.02, edge + 0.035, edge + 0.05)]
+        if others:  # further in: the stack below only holds it up from its own rim on
+            ys = edge + np.array([0.035, 0.05, 0.065])
+            if t in MESHES:  # real plates tip forward if they rest on the front of the stack's rim only
+                ys = d.xpos[others[0]][1] - spec.dims[0] * np.array([0.6, 0.5, 0.4])
+            spots = [(cx, y) for y in ys]
     elif t == "bowl":
         spots = [(cx, y) for y in (edge + 0.05, edge + 0.035, edge + 0.02)]
     else:
-        spots = scene.shelf_spots(zone, t)
+        spots = free_spots(m, d, zone, t) if others else scene.shelf_spots(zone, t)
+        if not spots:
+            tr.notes.append("no free spot")
+            return False
     spins = (0.0, 0.35, -0.35) if push else (0.0, 0.25, -0.25, 0.5, -0.5)
+    in_front = set()  # cups: also at the front of each gap, where the hand stays outside, to push in after
+    if others and not push:
+        in_front = {(x, edge + 0.035) for x, y in spots if y == min(y for _, y in spots)}
+        spots = spots[:8] + sorted(in_front)
     tr.stage = "plan place"
     aim = d.site_xmat[m.site(f"{S}_tcp").id].reshape(3, 3)[:, 2]
     turn = 0.0 if plate else np.arctan2(aim[0], aim[1])  # hand pointing straight into the cupboard
@@ -363,7 +597,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
         for a in turn + np.array(spins):  # dishes are round: any heading of the hand will do
             poses = [g.tcp_for_item(rel, p, g.rot_about(Z, a) @ iR) for p in (out, over, ip)]
             P, R = poses[-1]
-            if t == "bowl":
+            if t == "bowl" or others and not push:
                 poses.append((P - 0.07 * R[:, 2], R))  # off the rim first, the way the hand points
             else:
                 poses.append((P - 0.08 * Y, R))  # fingers off the dish; then the base backs away
@@ -371,14 +605,17 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
                                       g.rot_about(Z, a) @ iR))
             options.append(poses)
             where.append(100 * (xy[1] - edge))
-            cost.append(0.0 if push else 0.15 * (spots[0][1] - xy[1]) * 100)  # cups: deeper is better
+            cost.append(0.0 if push else 6.0 if xy in in_front else 0.15 * (spots[0][1] - xy[1]) * 100)  # cups: deeper is better
+    bay = Shelf(ctrl, it.name, rel)
     pl = plan(ctrl, options, 2, [it.name], stats, held=True, cost=cost, far=far, tries=2500,
-              base_does=(0,) if t == "bowl" else (0, 3))
+              base_does=(0,) if t == "bowl" else (0, 3), shelf=bay)
     if pl is None:
         top = sorted(stats.items(), key=lambda kv: -kv[1])[:5]
         tr.notes.append(f"no base pose: {dict(top)}; TCP {tcp_off.round(3).tolist()} from item centre")
         return False
     base, qs, opt = pl
+    planned = bay.planned
+    nudge = opt // len(spins) >= len(spots) - len(in_front)
     tr.notes.append(f"set down with its centre {where[opt]:.0f} cm behind the shelf edge, "
                     f"base heading {np.degrees(base[2]) - 90:+.0f} deg off straight")
     tr.stage = "carry"
@@ -392,43 +629,68 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
         tr.notes.append("dropped while carrying")
         return False
     tr.stage = "place"
-    go(ctrl, qs[1], 2.0)
+    if not (planned and ctrl.planner.move(S, qs[1])):
+        go(ctrl, qs[1], 2.0)
     go(ctrl, qs[2], 1.0)
     g.set_gripper(ctrl, S, 0.05, seconds=0.8)
     for q in qs[3:]:
         if q is not None:
             go(ctrl, q, 1.2)
-    if not push and abs(base[2] - np.pi / 2) > STRAIGHT:
+    if planned and ctrl.planner.move(S, qs[0]):
+        pass
+    elif planned or (not push and abs(base[2] - np.pi / 2) > STRAIGHT):
         go(ctrl, qs[0], 1.5)  # arm out of the cupboard before the base moves
     g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.1, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
-    if push:
+    if push or nudge:
         tr.notes.append(f"after letting go: centre y {d.xpos[b][1] - edge:+.3f} from edge, z.up {d.xmat[b][8]:.2f}")
-        tr.stage = "plan push"
-        r, h = (spec.dims[0], 0.020) if plate else (spec.dims[1], 0.6 * spec.dims[2])
-        under = 0.0 if plate else 0.4 * (spec.dims[1] - spec.dims[0])  # the wall is this far inside the rim there
-        if t == "bowl" and up < 0:  # rim down: push there
-            h, under = 0.020, 0.0
+        r = spec.dims[0] if plate else spec.dims[1]
+        inv = t == "bowl" and up < 0  # rim down: push there
+        # low on cups, or they tip over instead of sliding
+        h = 0.020 if plate or inv else (0.6 if t == "bowl" else 0.3) * spec.dims[2]
+        under = 0.0 if plate or inv else (1 - h / spec.dims[2]) * (spec.dims[1] - spec.dims[0])  # wall inside the rim there
         tip = 0.006  # fingertips past the TCP
         Rp = g.tcp_frame(Y, [1.0, 0, 0])  # fingers side by side
-        ends = [np.array([d.xpos[b][0], y - tip, zone.lo[2] + h]) for y in (d.xpos[b][1] - r - 0.05, edge + RIM_IN + under)]
-        # a push may start from another base pose than the one the dish was set down from
-        pl = plan(ctrl, [[(e, Rp) for e in ends]], 1, [it.name], stats := {})
-        if pl is None:
-            tr.notes.append(f"no base pose for the push: {stats}")
-            return False
-        base, qs, _ = pl
-        tr.stage = "push in"
         g.close_gripper(ctrl, S, seconds=0.6)
-        g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
-        raise_to(ctrl, qs[0], 2.5)
-        g.drive_base(ctrl, *base, clear_y=None)
-        go(ctrl, qs[1], 2.0)
-        go(ctrl, qs[0], 1.0)
+        pushes = 0
+        for dz in (0.0, 0.006, -0.006, 0.0):  # again if the fingers slip over or under the rim
+            if plate:
+                floor = d.xpos[b][2] - spec.dims[1] / 2  # real plates sink into the one below
+            if plate and t in MESHES:  # and have a thin rim at the top, front up while they lean on the stack
+                n = d.xmat[b].reshape(3, 3)[:, 2]
+                h = spec.dims[1] - 0.003 + r * n[1] / n[2]
+            ends = [np.array([d.xpos[b][0], y - tip, floor + h + dz])
+                    for y in (d.xpos[b][1] - r - 0.05, edge + RIM_IN + under)]
+            # a push may start from another base pose than the one the dish was set down from
+            tr.stage = "plan push"
+            pl = plan(ctrl, [[(e, Rp) for e in ends]], 1, [it.name], stats := {},
+                      shelf=Shelf(ctrl, it.name, None),
+                      **(dict(push=20.0, keep=15) if others else {}))  # a plate drags its stack along
+            if pl is None:
+                if not pushes:
+                    tr.notes.append(f"no base pose for the push: {stats}")
+                continue
+            pushes += 1
+            base, qs, _ = pl
+            tr.stage = "push in"
+            g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
+            raise_to(ctrl, qs[0], 2.5)
+            g.drive_base(ctrl, *base, clear_y=None)
+            go(ctrl, qs[1], 2.0)
+            go(ctrl, qs[0], 1.0)
+            ctrl.run(0.5)
+            if d.xpos[b][1] - r > edge - 0.005 or d.xpos[b][2] < zone.lo[2]:
+                break
+        if not pushes:
+            return False
+        if pushes > 1:
+            tr.notes.append(f"pushed {pushes} times")
     ctrl.run(1.0)
     c, Rf = d.xpos[b], d.xmat[b].reshape(3, 3)
     r = spec.dims[0] if plate else spec.dims[1]
     tr.success = bool(zone.lo[0] < c[0] < zone.hi[0] and c[1] - r > edge - 0.005 and c[1] < zone.hi[1]
                       and zone.lo[2] - 0.01 < c[2] < zone.hi[2] and up * Rf[2, 2] > 0.95)
+    if others and plate:
+        tr.success &= bool(c[2] > max(d.xpos[o][2] for o in others) + 0.004)
     tr.notes.append(f"rests with its front {100 * (c[1] - r - edge):+.1f} cm behind the edge, z.up {Rf[2, 2]:.2f}"
                     + ("" if tr.success else f", at {(c - zone.lo).round(3).tolist()} from the bay's corner, bay {(zone.hi - zone.lo).round(3).tolist()}"))
     tr.stage = "done"
@@ -437,7 +699,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
 
 def run(seed, t, robot, shelf="shelf_0_0", cab_z0=None, counter_z=None, on_step=None, jitter=0.0,
         lift_extra=None, spacing=None, riser=None,
-        riser_arms=None, planner=False):
+        riser_arms=None, planner=False, full=False):
     al.VARIANT, al.LIFT_EXTRA = ROBOTS[robot]
     if lift_extra is not None:
         al.LIFT_EXTRA = lift_extra
@@ -446,7 +708,8 @@ def run(seed, t, robot, shelf="shelf_0_0", cab_z0=None, counter_z=None, on_step=
         scene.set_counter_height(counter_z)
     if cab_z0 is not None:
         scene.set_cupboard_height(cab_z0, spacing)
-    env, it = al.build(0, t)  # layout 0 has every dish type; seeds move the start (--jitter)
+    others = shelved(t, scene.make_zones()[shelf], np.random.default_rng(500 + seed)) if full else ()
+    env, it = al.build(0, t, others=others)  # layout 0 has every dish type; seeds move the start (--jitter)
     if jitter:  # move the dish along the counter (cups and bowls also back)
         rng = np.random.default_rng(100 + seed)
         a = env.model.jnt_qposadr[env.model.body_jntadr[env.model.body(it.name).id]]
@@ -466,9 +729,16 @@ def run(seed, t, robot, shelf="shelf_0_0", cab_z0=None, counter_z=None, on_step=
         ctrl.planner = ArmPlanner(ctrl)
     tr = al.Trial(it.name, t)
     ctrl.run(1.0)
+    before = {b: env.data.xpos[b].copy() for b in shelved_bodies(env.model)}
     tr.grasped = pick(ctrl, env, it, t, tr)
     if tr.grasped:
         put_on_shelf(ctrl, env, it, t, tr, shelf)
+    if before:  # dishes that were there: none may tip over or leave the shelf
+        d, z = env.data, scene.make_zones()[shelf]
+        tr.moved = max(float(np.linalg.norm(d.xpos[b] - p)) for b, p in before.items())
+        fine = all(d.xmat[b][8] > 0.95 and np.all(d.xpos[b] > z.lo - 0.02) and np.all(d.xpos[b] < z.hi) for b in before)
+        tr.success = bool(tr.success and fine)
+        tr.notes.append(f"{len(before)} dishes were there, moved by up to {100 * tr.moved:.1f} cm" + ("" if fine else ", KNOCKED OVER OR OFF"))
     tr.bumps, tr.sim_s = bumps.pairs, float(env.data.time)
     tr.plans = [(p["how"], p["why"], p["seconds"]) for p in ctrl.planner.log] if planner else []
     return tr
@@ -492,9 +762,15 @@ def main():
     ap.add_argument("--jitter", type=float, default=0.0,
                     help="move the dish's start by up to this many metres along the counter (differs per seed)")
     ap.add_argument("--planner", action="store_true", help="plan the big arm moves (robot/aharobot/planning.py)")
+    ap.add_argument("--full", action="store_true", help="shelf that already holds dishes of the same type (differs per seed)")
+    ap.add_argument("--scanned", nargs="*", default=[], help="realistic dishes to use, e.g. mug_white (dish_unloading/scanned.py)")
     ap.add_argument("--gif", default=None, help="folder for GIFs")
     args = ap.parse_args()
     S = st.SIDE = args.arm or ("l" if args.robot.endswith("onepost") else "r")
+    if args.scanned:
+        from dish_unloading import scanned
+
+        scanned.use(*args.scanned)
     n = k = 0
     for seed in args.seeds:
         for t in args.types:
@@ -511,10 +787,10 @@ def main():
             t0 = time.time()
             tr = run(seed, t, args.robot, args.shelf, args.cab_z0, args.counter_z, on_step if args.gif else None,
                      args.jitter, args.lift_extra, args.spacing, args.riser,
-                     args.riser_arms, args.planner)
+                     args.riser_arms, args.planner, args.full)
             n, k = n + 1, k + bool(tr.success)
             print(json.dumps(dict(robot=args.robot, seed=seed, type=t, success=bool(tr.success), stage=tr.stage,
-                                  notes=tr.notes, arm_bumps=tr.bumps, sim_s=round(tr.sim_s, 1), plans=tr.plans,
+                                  notes=tr.notes, arm_bumps=tr.bumps, moved_cm=round(100 * getattr(tr, "moved", 0), 1), sim_s=round(tr.sim_s, 1), plans=tr.plans,
                                   wall_s=round(time.time() - t0, 1))), flush=True)
             if frames:
                 import imageio

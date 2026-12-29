@@ -1,4 +1,4 @@
-"""Render a fold_newton.py recording with MuJoCo (robot) + triangles (cloth).
+"""Render a fold_newton.py recording with MuJoCo (robot and cloth).
 
     python sim/laundry_folding/render_npz.py towel.npz              # contact sheet PNG
     python sim/laundry_folding/render_npz.py towel.npz --mp4 out.mp4  # needs ffmpeg
@@ -34,30 +34,50 @@ def build_model(rec):
     )
     spec.visual.global_.offwidth = 1280
     spec.visual.global_.offheight = 960
-    return spec.compile()
+    mesh = ClothMesh(spec, rec["cloth"][0], rec["tris"].reshape(-1, 3))
+    m = spec.compile()
+    mesh.bind(m)
+    return m, mesh
 
 
-def add_cloth(scn, verts, tris, rgba=(0.25, 0.55, 0.85, 1.0)):
-    """Append cloth triangles (both faces) to the scene as mjGEOM_TRIANGLE decor."""
-    a, b, c = verts[tris[:, 0]], verts[tris[:, 1]], verts[tris[:, 2]]
-    e1, e2 = b - a, c - a
-    n = np.cross(e1, e2)
-    n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
-    for flip in (False, True):
-        for k in range(len(tris)):
-            if scn.ngeom >= scn.maxgeom:
-                return
-            g = scn.geoms[scn.ngeom]
-            if flip:  # back face, nudged 0.5 mm so the two faces don't z-fight
-                mat = np.stack([e2[k], e1[k], -n[k]], axis=1)
-                pos = a[k] - 0.0005 * n[k]
-                col = np.array([0.8 * x for x in rgba[:3]] + [rgba[3]], np.float32)
-            else:
-                mat = np.stack([e1[k], e2[k], n[k]], axis=1)
-                pos = a[k]
-                col = np.array(rgba, np.float32)
-            mujoco.mjv_initGeom(g, mujoco.mjtGeom.mjGEOM_TRIANGLE, np.ones(3), pos, mat.flatten(), col)
-            scn.ngeom += 1
+class ClothMesh:
+    """The cloth as one mesh whose vertices are rewritten every frame. (One decor geom per
+    triangle, as before 2026-12-29, took about a second a frame at 20k triangles.) The mesh
+    holds the cloth twice, the second time facing the other way and nudged down 0.5 mm,
+    because MuJoCo doesn't draw the back of a triangle."""
+
+    def __init__(self, spec, verts, tris):
+        self.tris, self.n = tris, len(verts)
+        both = np.concatenate([tris, tris[:, ::-1] + self.n])
+        spec.add_mesh(name="cloth", uservert=np.concatenate([verts, verts - [0, 0, 0.0005]]).ravel(),
+                      userface=both.ravel(), inertia=mujoco.mjtMeshInertia.mjMESH_INERTIA_SHELL)
+        spec.worldbody.add_geom(name="cloth", type=mujoco.mjtGeom.mjGEOM_MESH, meshname="cloth",
+                                rgba=[0.25, 0.55, 0.85, 1], contype=0, conaffinity=0)
+        self.faces = both
+
+    def bind(self, m):
+        """After compiling: the mesh was moved to its own centre and axes; undo that."""
+        self.id = m.mesh("cloth").id
+        va, vn = m.mesh_vertadr[self.id], m.mesh_vertnum[self.id]
+        fa, fn = m.mesh_faceadr[self.id], m.mesh_facenum[self.id]
+        na, nn = m.mesh_normaladr[self.id], m.mesh_normalnum[self.id]
+        if vn != 2 * self.n or nn != vn or not np.array_equal(m.mesh_face[fa:fa + fn], self.faces):
+            raise RuntimeError("MuJoCo reordered the cloth mesh")
+        m.mesh_facenormal[fa:fa + fn] = self.faces
+        self.vert, self.normal = m.mesh_vert[va:va + vn], m.mesh_normal[na:na + nn]
+        g = m.geom("cloth").id
+        m.geom_pos[g], m.geom_quat[g] = 0, [1, 0, 0, 0]
+        m.geom_sameframe[g] = 0  # else kinematics takes the frame from the body's inertia
+
+    def update(self, m, renderer, v):
+        a, b, c = (v[self.tris[:, k]] for k in range(3))
+        fn = np.cross(b - a, c - a)
+        n = np.stack([np.bincount(self.tris.ravel(), np.repeat(fn[:, k], 3), self.n) for k in range(3)], 1)
+        n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
+        self.vert[:] = np.concatenate([v, v - 0.0005 * n])
+        self.normal[:] = np.concatenate([n, -n])
+        renderer._gl_context.make_current()
+        mujoco.mjr_uploadMesh(m, renderer._mjr_context, self.id)
 
 
 def main():
@@ -72,13 +92,12 @@ def main():
     au.use_robot(args.robot)
 
     rec = np.load(args.npz, allow_pickle=False)
-    m = build_model(rec)
+    m, mesh = build_model(rec)
     d = mujoco.MjData(m)
     names = list(rec["joint_names"])
     adr = [m.joint(n).qposadr[0] for n in names]
-    tris = rec["tris"].reshape(-1, 3)
     qpos, cloth = rec["qpos"], rec["cloth"]
-    r = mujoco.Renderer(m, 480, 640, max_geom=10000 + 2 * len(tris))
+    r = mujoco.Renderer(m, 480, 640)
     cam = mujoco.MjvCamera()
     cam.lookat[:] = [0.35, 0.0, 0.78]
     cam.distance = 1.3
@@ -88,8 +107,8 @@ def main():
     def frame(i):
         d.qpos[adr] = qpos[i]
         mujoco.mj_kinematics(m, d)
+        mesh.update(m, r, cloth[i])
         r.update_scene(d, args.camera if args.camera else cam)
-        add_cloth(r.scene, cloth[i], tris)
         return r.render()
 
     n = len(qpos)
