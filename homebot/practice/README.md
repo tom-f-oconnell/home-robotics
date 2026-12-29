@@ -107,6 +107,8 @@ demonstrations from LeHome).
 pictures, depth and camera poses as `transforms.json`, which Nerfstudio and similar programs
 read. It also joins the depth pictures and measures the dish. A mug came out within 3 mm on both
 robots in simulation, where camera positions are exact; expect worse from a real calibration.
+That needs a depth camera on the wrist (`HOMEBOT_DEPTH=active` in the stand-in). Two ordinary cameras can't
+measure depth at 30 cm, so the scan then saves only the pictures and poses, and says so.
 
 It is worth doing for dishes that the robot keeps failing on, if they are opaque and have some
 pattern, and for the dishwasher's own racks. Clear glass, shiny cutlery and plain white plates scan

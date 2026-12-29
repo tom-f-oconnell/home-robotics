@@ -618,7 +618,7 @@ fingers (`tall_onepost`, `pitch_onepost`, `tall_stock_gripper`, `pitch`):
 
 | Grasp depth | Let go above the cloth | along the edge (ours) | 45 degrees | across |
 | --- | --- | --- | --- | --- |
-| 1.2 cm (ours) | 1.2 cm (ours) | **8 of 8** | 5 | 4 |
+| 1.2 cm (ours) | 1.2 cm (ours) | **8 of 8** (6 beyond doubt, see below) | 5 | 4 |
 | 1.2 cm | 6 cm (like LeHome) | 0 | 0 | 2 |
 | 2.5 cm (like LeHome) | 1.2 cm | 0 | 0 | 1 |
 | 2.5 cm | 6 cm | 0 | 0 | 0 |
@@ -627,14 +627,14 @@ So the bench gives no reason to change our depth, height or angle. A 1 cm mesh g
 different order (turned hands looked best), so don't rank grasps on that mesh.
 
 *Fingers through the cloth.* Newton keeps only the cloth's points out of the fingers, so a
-finger can cut through between them. I looked for it in the 39 recordings I have
-(`grasp_sweep.py --check`; the 192 from hal aren't checked yet):
+finger can cut through between them. `grasp_sweep.py --check` over all 192 recordings:
 
-- The wide pads (`tall`) were through the cloth while carrying it in 8 of 8. Cloth came up
-  with the open hand in 5, and exactly those 5 still had a pad through it when leaving. So
-  **the pads' scores and their "cloth came up" counts say nothing about real pads.**
-- Stock fingers were clear of the cloth when opened and leaving in 31 of 31. In 3 they were
-  slightly over the limit (1.2 mm) half-way through the carry.
+- The wide pads (`tall`) were through the cloth while carrying it in 93 of 96. Cloth came up
+  with the open hand in 30, and a pad was still through it in all 30. So **the pads' scores
+  and their "cloth came up" counts say nothing about real pads.**
+- Stock fingers were through it (over 1.2 mm deep) half-way through the carry in 24 of 96, and
+  never once opened or leaving. Of the 8 good folds with our grasp, 2 are among the 24. So
+  letting go is sound, and the hold is sound in 6 of 8.
 - `stab_check.py` and `carry_check.py` count depths over 2 mm. The pads are 4 mm thick, so a
   pad through the cloth reads at most 2.0 mm there and isn't counted. `through()` in
   `grasp_bench.py` uses 1.2 mm.
