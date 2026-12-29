@@ -191,7 +191,14 @@ def main():
         orientations in the order given."""
         best = None
         for by in np.arange(-0.08, -0.70, -0.12):
-            for bx in np.arange(p[0] - 0.7, p[0] + 0.71, 0.1):
+            bxs = list(np.arange(p[0] - 0.7, p[0] + 0.71, 0.1))
+            if args.variant == "pitch_noyaw":
+                # no shoulder yaw: the arm only moves in its own vertical plane, so the
+                # base has to line that plane up with the target
+                set_q(p[0], by)
+                mujoco.mj_kinematics(m, d)
+                bxs = [p[0] - (d.site(f"{s_}_tcp").xpos[0] - p[0]) + dx for s_ in "rl" for dx in (0.0, -0.01, 0.01)]
+            for bx in bxs:
                 set_q(bx, by)
                 if collides():  # base pose itself hits something
                     continue

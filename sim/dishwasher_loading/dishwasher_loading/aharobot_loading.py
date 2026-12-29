@@ -54,6 +54,7 @@ BOWL_AT = None  # (x, y, z): start the bowl here instead, for example on the sin
 PLATE_OVERHANG = 0.08  # how far plates are staged over the counter's front edge
 # "stock", or "pitch" for the HYPOTHETICAL pitch-shoulder arms (robot/aharobot/build_pitch_arm.py)
 VARIANT = "stock"
+LIFT_EXTRA = 0.0  # m; HYPOTHETICAL taller lifts (see dish_unloading.robot.scene_with_aharobot)
 HOME = {
     "stock": dict(joint_r1=1.0, joint_r2=0.236, joint_r3=0.863, joint_r4=1.099, joint_r7r=0.03, joint_r7l=-0.03,
                   joint_l1=1.0, joint_l2=-0.236, joint_l3=-0.864, joint_l4=2.041, joint_l7r=0.03, joint_l7l=-0.03),
@@ -127,6 +128,16 @@ def attach_robot(scene_xml: str, wide_wrist: bool = False) -> mujoco.MjModel:
             child.joint(j).range = [-lim, lim]
         for a in ("r6", "l6"):
             child.actuator(a).ctrlrange = [-lim, lim]
+    if LIFT_EXTRA:
+        top = 1.2 + LIFT_EXTRA
+        for side in "rl":
+            child.joint(f"joint_{side}1").range = [0, top]
+            child.actuator(f"{side}1").ctrlrange = [0, top]
+        col = child.geom("base_column")
+        col.size[2] += LIFT_EXTRA / 2
+        col.pos[2] += LIFT_EXTRA / 2
+        child.geom("base_head_mount").pos[2] += LIFT_EXTRA
+        child.body("link_head_pan").pos[2] += LIFT_EXTRA
     parent.worldbody.add_frame().attach_body(child.body("base_link"), "", "")
     return parent.compile()
 

@@ -63,7 +63,7 @@ def shelf_targets(zone, t):
     """Item origin xy spots on the shelf, deepest first."""
     spec = ITEM_TYPES[t]
     if spec.kind == "hollow" and t != "bowl":
-        return scene.shelf_spots(zone, t)[:6]
+        return scene.shelf_spots(zone, t)
     cx = (zone.lo[0] + zone.hi[0]) / 2
     r = spec.dims[0] if spec.kind == "plate" else spec.dims[1]
     ys = [zone.hi[1] - r - 0.01, (zone.lo[1] + zone.hi[1]) / 2, zone.lo[1] + r + 0.01]
@@ -169,8 +169,9 @@ def place_on_shelf(ctrl, env, it, t, tr, shelf=None):
     return tr.success
 
 
-def run(seed, t, variant, cab_z0=None, on_step=None, counter_z=None, shelf=None):
+def run(seed, t, variant, cab_z0=None, on_step=None, counter_z=None, shelf=None, lift_extra=0.0):
     al.VARIANT = variant
+    al.LIFT_EXTRA = lift_extra
     if counter_z is not None:
         scene.set_counter_height(counter_z)
     if cab_z0 is not None:
@@ -195,6 +196,7 @@ def main():
     ap.add_argument("--shelf", default=None,
                     help="put every item on this shelf, e.g. shelf_0_0 (bottom, left bay) or shelf_1_1, "
                          "instead of the layout's own")
+    ap.add_argument("--lift-extra", type=float, default=0.0, help="HYPOTHETICAL taller lifts, metres")
     ap.add_argument("--gif", default=None, help="folder for GIFs")
     args = ap.parse_args()
     rows = []
@@ -212,7 +214,9 @@ def main():
                 frames.append(rend[0].render())
 
             t0 = time.time()
-            tr = run(seed, t, args.variant, args.cab_z0, on_step if args.gif else None, args.counter_z, args.shelf)
+            if not any(i.type == t for i in al.loading_layout(seed).items):
+                continue  # this layout has none
+            tr = run(seed, t, args.variant, args.cab_z0, on_step if args.gif else None, args.counter_z, args.shelf, args.lift_extra)
             row = dict(seed=seed, type=t, success=bool(tr.success), grasped=bool(tr.grasped), stage=tr.stage,
                        notes=tr.notes, wall_s=round(time.time() - t0, 1))
             print(json.dumps(row), flush=True)
@@ -221,7 +225,7 @@ def main():
                 import imageio
 
                 os.makedirs(args.gif, exist_ok=True)
-                imageio.mimsave(os.path.join(args.gif, f"shelf_{args.variant}_{t}_seed{seed}.gif"), frames,
+                imageio.mimsave(os.path.join(args.gif, f"shelf_{args.variant}{'_lift' if args.lift_extra else ''}_{t}_seed{seed}.gif"), frames,
                                 duration=0.05, loop=0)
     n = sum(r["success"] for r in rows)
     print(f"put away {n} of {len(rows)}")
