@@ -1,7 +1,7 @@
 """Do our folding routines fit garments they weren't written for? A check without cloth.
 
     python sim/laundry_folding/paper_fold.py --robot tall_stock_gripper,pitch --n 10
-    python sim/laundry_folding/paper_fold.py --source lehome        # LeHome's 40 garments
+    python sim/laundry_folding/paper_fold.py --source lehome        # LeHome's garments
     python sim/laundry_folding/paper_fold.py --picture paper.png    # and draw the results
 
 It runs the routines of fold_garment.py unchanged, arm motion included, but the garment is
@@ -35,7 +35,6 @@ import foldnet  # noqa: E402
 import garments as G  # noqa: E402
 
 LAYER = 0.004  # m added per paper layer, so that hands stop above the stack as they would on cloth
-LEHOME = {"top_long": "Top_Long", "top_short": "Top_Short", "pant_long": "Pant_Long", "pant_short": "Pant_Short"}
 
 
 class PaperSim:
@@ -159,11 +158,12 @@ def one(job):
         except Exception as e:
             err = f"{type(e).__name__}: {e}"
     ok, det = G.check(kind, ep.keys(), g.thresholds_cm)
+    misses = " ".join(f"{e['stage']} {e['side']} {e['mm']}mm at {e['wanted'][:2]}" for e in ep.events if e["event"] == "reach miss")
     reach, gap = ep.worst_ik * 1000, ep.min_arm_gap * 1000
     row = dict(robot=robot, garment=g.name if source == "foldnet" else ref.split("/")[1], kind=kind, seed=seed,
                shape_ok=bool(ok and not err), reach_ok=bool(reach <= fg.REACH_MISS * 1000),
                arms_clear=bool(gap >= -fg.ARM_OVERLAP_TOL * 1000), no_jump=bool(ep.max_joint_speed <= fg.JUMP_SPEED),
-               worst_ik_mm=round(reach, 1), arm_gap_mm=round(gap), max_joint_speed=round(ep.max_joint_speed, 1),
+               worst_ik_mm=round(reach, 1), misses=misses, size_cm="%.0f x %.0f" % tuple(np.ptp(g.vertices, axis=0)[:2] * 100), arm_gap_mm=round(gap), max_joint_speed=round(ep.max_joint_speed, 1),
                broken_rules=" ".join(f"{n}={d['cm']}({d['rule']})" for n, d in det.items() if not d["passed"]), error=err)
     return row, (ep.states, g.triangles, ep.g.check_points)
 
@@ -207,7 +207,7 @@ def main():
         if a.source == "foldnet":
             refs = foldnet.pick(kind, a.n)
         else:
-            refs = lehome_assets(kind)[: a.n]
+            refs = list(G.ASSETS[kind].values())[: a.n]  # distinct meshes only
         jobs += [(r, a.source, kind, ref, a.seed, a.tops) for r in robots for ref in refs]
     with Pool(a.jobs, maxtasksperchild=1) as p:  # a fresh process each: use_robot() is global
         res = p.map(one, jobs, chunksize=1)
@@ -227,23 +227,6 @@ def main():
                 print(f"{r:20s} {k:11s} " + " ".join(f"{f'{i}/{len(s)}':>10s}" for i in n))
     if a.picture:
         draw([x for x in res if x[0]["robot"] == robots[0]], a.picture)
-
-
-def lehome_assets(kind):
-    """LeHome's ten "Seen" garments of a type, as garments.load(rel=...) wants them."""
-    import json
-    import urllib.request
-
-    cache = G.CACHE / "assets.json"
-    if not cache.exists():
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        req = urllib.request.Request("https://huggingface.co/api/datasets/lehome/asset_challenge",
-                                     headers={"User-Agent": "home-robotics-sim"})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            cache.write_text(json.dumps([s["rfilename"] for s in json.load(r)["siblings"]]))
-    pre = "objects/Challenge_Garment/Release/"
-    return sorted(f[len(pre):-5] for f in json.loads(cache.read_text())
-                  if f.startswith(pre + LEHOME[kind] + "/") and "_Seen_" in f and f.endswith(".json"))
 
 
 if __name__ == "__main__":

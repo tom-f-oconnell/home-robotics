@@ -92,7 +92,11 @@ bowls, starts moved by up to 6 cm (`--item-jitter 0.06`):
 | Robot | Loaded, usual motion | Loaded, planner | Trials where the arm pressed on something, usual / planner |
 | --- | --- | --- | --- |
 | `tall_stock_gripper` | 42 of 54 | **52 of 54** | 17 / 3 |
-| `pitch` | being run | **being run** | being run |
+| `pitch` | 11 of 27 | **20 of 27** | 19 / 5 |
+
+The pitch arms load all plates, cups and chef knives with the planner. Their 7 misses are all
+cutlery: 5 have no base pose for the basket slot, 2 fell wrong. The tall robot misses 2 pieces of
+cutlery, for the same two reasons.
 
 Both columns use the new cup handling above, and hold cutlery by the end that will point up
 in the basket. Some pieces go in handle down; held by the handle, no base pose reached their slot.
