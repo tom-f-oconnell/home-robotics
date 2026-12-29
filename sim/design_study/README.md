@@ -177,7 +177,29 @@ second shelf. Dishes placed, of 5 types x seeds (seeds 1 and 2 with `--jitter 0.
   600 tries were too few to find some base poses (now 2,500 for placing).
 - Reach: `pitch` without a post finds no pose for the bowl at 1.55 m, for the bowl and mug at
   1.68 m, or for any dish at 1.83 m in 2,500 tries. That is strong evidence, not a proof.
-- `pitch_onepost` loses the bowl from one start position, before the shelf matters. Not looked into.
+- `pitch_onepost` loses the bowl from one start position, before the shelf matters. The motion
+  planner fixes it, see below.
+
+**With the motion planner** (`--planner`, `robot/aharobot/planning.py`; needs `pip install ompl`).
+It plans the big arm moves in front of the counter and the cupboard. A base position also only
+counts if the planner finds a clear way for the arm to get into its starting pose there. The
+moves into the cupboard and back stay straight lines. Same 15 dishes at 1.40, 1.55 and 1.83 m:
+
+| Robot | On the shelf, without | On the shelf, with | Arm hit something harder than 20 N, without | with |
+| --- | --- | --- | --- | --- |
+| `tall_onepost` | 45 of 45 | 45 of 45 | 15 | 10 |
+| `pitch_onepost` | 42 of 45 | 45 of 45 | 3 | 0 |
+
+- The three misses are one start position of the bowl, at each height. The arm was sent to a pose it
+  can't unfold into, and jammed against its own base. With the planner that pose is rejected, and
+  the bowl is taken by another part of its rim.
+- All hits on `tall_onepost` are its hand grazing its own forearm (up to 51 N) with bowls and
+  side plates. The one I traced is in the push at the end, a straight line, which isn't planned.
+- On an empty shelf the planner changes little: 222 of 234 planned moves were clear in a straight
+  joint-space line anyway. Shelves with other dishes on them aren't tested.
+- For both ways of moving: when the base faces the cupboard, it may now back the hand out if the
+  arm has no room to fold. That matters most with posts on both arms, where the new arms
+  went from 8 of 15 to 15 of 15 at 1.40 and at 1.55 m, on code from just before the fixes above.
 
 **Dishwasher loading**, 10 types x 3 layouts, bowls with `--bowl-mode slide_two_hands --wire-rack`:
 stock 27 of 30 (misses the glasses), `tall_onepost` 27 (misses the side plates: they slip in the fingers),
