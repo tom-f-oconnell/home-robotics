@@ -2,6 +2,7 @@
 
     python sim/laundry_folding/grasp_sweep.py --cell 0.01 --jobs 4 --device cpu    # coarse, CPU
     python sim/laundry_folding/grasp_sweep.py --device cuda:0 --jobs 1             # LeHome-like mesh
+    python sim/laundry_folding/grasp_sweep.py --check --out fold_runs/sweep5 --jobs 4   # fingers through the cloth?
 
 One run of the bench says little: moving the hand 2 mm can change a neat fold into a missed
 one. This tries every combination of the options below several times, each time with the
@@ -48,6 +49,26 @@ def one(job):
     return {**c, **{k: r[k] for k in ("held_lo", "held_hi", "gather", "off_mid", "off_all", "off_worst", "up", "wall_s")}}
 
 
+def check(path):
+    """Was a finger through the cloth in this recording? See grasp_bench.through()."""
+    import json
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import grasp_bench as gb
+
+    z = np.load(path)
+    r = json.loads(str(z["result"]))
+    c, h, tri = z["cloth"], z["hand"], z["tris"]
+    grip = h[:, 5]
+    shut = np.flatnonzero(grip <= grip.min() + 1e-4)
+    opened = shut[-1] + 1 + int(np.argmax(grip[shut[-1] + 1:] >= grip[shut[-1]:].max() - 1e-4))
+    at = dict(carried=(shut[0] + shut[-1]) // 2, opened=opened, leaving=min(opened + 7, len(c) - 1))
+    shapes = gb.solids(r["robot"])
+    return {"run": f"{path.parent.name}/{path.stem}", **{k: r[k] for k in ("robot", "yaw", "inset_mm", "drop_clear_mm", "off_mid", "up")},
+            **{f"deep_{k}": gb.through(shapes, c[i].astype(float), tri, h[i]) for k, i in at.items()}}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 
@@ -67,7 +88,21 @@ def main():
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--device", default=None)
     ap.add_argument("--out", type=Path, default=Path("fold_runs/sweep"))
+    ap.add_argument("--check", action="store_true", help="no new runs: look at the recordings in --out, into check.csv")
     a = ap.parse_args()
+    if a.check:
+        with get_context("spawn").Pool(a.jobs) as p:
+            rows = p.map(check, sorted(a.out.glob("rep*/*.npz")), chunksize=1)
+        with (a.out / "check.csv").open("w", newline="") as f:
+            w = csv.DictWriter(f, rows[0].keys())
+            w.writeheader()
+            w.writerows(rows)
+        for robot in sorted({r["robot"] for r in rows}):
+            s = [r for r in rows if r["robot"] == robot]
+            for name, part in (("cloth came up", [r for r in s if r["up"]]), ("cloth stayed", [r for r in s if not r["up"]])):
+                n = {k: sum(r[k] > 0 for r in part) for k in ("deep_carried", "deep_opened", "deep_leaving")}
+                print(f"{robot:6s} {name:14s} {len(part):3d} runs; finger through the cloth: " + ", ".join(f"{k[5:]} {v}" for k, v in n.items()))
+        return
     a.out.mkdir(parents=True, exist_ok=True)
     path = a.out / "sweep.csv"
     done = {}
