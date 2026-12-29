@@ -57,6 +57,22 @@ VARIANT = "stock"  # a name from robot/aharobot/variants.py: "stock", "tall", "p
 LIFT_EXTRA = None  # m; overrides the variant's extra lift travel
 RISER = None  # m; overrides the variant's post between lift carriage and arm
 GRIPPER = None  # overrides the variant's gripper (variants.GRIPPERS)
+EYES = None  # None: item poses come from the simulator. Else a seeing.Eyes: from the head camera
+ITEM_JITTER = 0.0  # >0: move the item's start by up to this much (m), and turn cutlery up to 25 degrees
+
+
+def item_pose(ctrl, env, item, moment: str):
+    """(position, rotation) of an item standing on the counter: from the simulator, or from
+    the head camera when EYES is set. moment: "pick", or "tipped" (just pushed over)."""
+    if EYES is not None:
+        return EYES.look(ctrl, env, item, moment)
+    b = env.model.body(item).id
+    return env.data.xpos[b].copy(), env.data.xmat[b].reshape(3, 3).copy()
+
+
+def held_pose(m, d, item):
+    """The item in the hand's frame, after a pick."""
+    return EYES.held(m, d, SIDE, item) if EYES is not None else g.grasp_transform(m, d, SIDE, item)
 
 # chassis footprint in the base frame (x forward), from aharobot.xml base_chassis
 CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))
@@ -161,12 +177,11 @@ def build(seed: int, item_type: str, wide_wrist: bool | float = False, start_lyi
     return env, it
 
 
-def grasp_poses(m, d, name: str, t: str):
-    """(pre-grasp, grasp, opening) TCP poses for the item as it lies now."""
+def grasp_poses(m, d, name: str, t: str, pose=None):
+    """(pre-grasp, grasp, opening) TCP poses for the item as it lies now, or at `pose` (p, R)."""
     spec = ITEM_TYPES[t]
     b = m.body(name).id
-    p = d.xpos[b].copy()
-    R = d.xmat[b].reshape(3, 3)
+    p, R = (d.xpos[b].copy(), d.xmat[b].reshape(3, 3)) if pose is None else pose
     if spec.kind == "plate":
         r, th = spec.dims
         approach = np.array([0.0, 1.0, 0.0])
@@ -229,6 +244,21 @@ def place_candidates(env, name, t, rel, regrasped: bool = False):
     return [(a, b) for a, b, _ in out]
 
 
+def jitter_item(env, name, t, seed):
+    """Move the staged item, so that its place has to be found. Plates keep their overhang."""
+    m, d = env.model, env.data
+    a = m.jnt_qposadr[m.body(name).jntadr[0]]
+    rng = np.random.default_rng(5000 + seed)
+    dx, dy, turn = rng.uniform(-1, 1, 3)
+    kind = ITEM_TYPES[t].kind
+    d.qpos[a] += ITEM_JITTER * dx
+    d.qpos[a + 1] += 0.01 * dy if kind == "plate" else ITEM_JITTER * dy
+    if kind == "cutlery":
+        R = g.rot_about(Z, np.radians(25) * turn) @ g.quat_to_R(d.qpos[a + 3:a + 7])
+        mujoco.mju_mat2Quat(d.qpos[a + 3:a + 7], R.ravel())
+    mujoco.mj_forward(m, d)
+
+
 def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float = False,
               regrasp: bool | None = None, start_lying: bool = False) -> Trial:
     env, it = build(seed, item_type, wide_wrist, start_lying)
@@ -249,6 +279,8 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
         mujoco.mj_forward(m, d)
         tr.notes.append(f"bowl starts at x {BOWL_AT[0]:.2f}, y {BOWL_AT[1]:.2f}, "
                         f"{(BOWL_AT[2] - scene.COUNTER_Z) * 100:+.1f} cm from the counter top")
+    if ITEM_JITTER > 0:
+        jitter_item(env, it.name, item_type, seed)
     ctrl.run(1.0)  # let the item settle on the counter
     # bowls: regrasp=True turns it over in the air (flop_bowl, the bowl stays hooked on the
     # inner finger); regrasp="edge" turns it over at the counter edge (flop_bowl_edge)
@@ -298,9 +330,9 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
         tr.grasped = regrasp_lying(ctrl, env, it.name, item_type, tr)
         if not tr.grasped:
             return tr
-        return place_held(ctrl, env, it, item_type, tr, g.grasp_transform(m, d, SIDE, it.name), True)
+        return place_held(ctrl, env, it, item_type, tr, held_pose(m, d, it.name), True)
 
-    pre, grasp, opening = grasp_poses(m, d, it.name, item_type)
+    pre, grasp, opening = grasp_poses(m, d, it.name, item_type, item_pose(ctrl, env, it.name, "pick"))
     tr.stage = "plan pick"
     plan = g.plan_base(m, d, SIDE, [pre, grasp], near=grasp[0], ignore=[it.name], keep_out=chassis_blocked)
     if plan is None:
@@ -321,6 +353,8 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
         ctrl.move_joints(SIDE, plan.qs[0], 1.5)
     tr.stage = "grasp"
     g.move_tcp_pose(ctrl, SIDE, *grasp, seconds=1.2)
+    if EYES is not None:
+        EYES.closing(m, d, SIDE, grasp)
     g.close_gripper(ctrl, SIDE)
     # lift 15 cm, or for an item picked from a sink floor, until the hand is 15 cm above
     # the counter top (never less than 15 cm, so picks from the counter are as before)
@@ -332,7 +366,7 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
     if not tr.grasped:
         tr.notes.append("lost or never held the item when lifting")
         return tr
-    rel = g.grasp_transform(m, d, SIDE, it.name)
+    rel = held_pose(m, d, it.name)
     tilt = np.degrees(np.arccos(np.clip(abs(rel[1][:, 2] @ g.tcp_pose(m, d, SIDE)[1].T @ Z), 0, 1)))
     tr.notes.append(f"item axis {tilt:.0f} deg from vertical in the hand after lifting")
     if flop:
@@ -464,7 +498,7 @@ def tip_over(ctrl, env, item, t, tr) -> bool:
     tr.stage = "tip over"
     b = m.body(item).id
     rb, rt, h, w = ITEM_TYPES[t].dims
-    p = d.xpos[b].copy()
+    p = item_pose(ctrl, env, item, "pick")[0]
     v = np.array([-1.0, 0.0, 0.0])
     R = g.tcp_frame(-Z, v)  # fingers close along the push direction: a narrow paddle
     # Come down outside a mug's handle. Push well below the rim: pushing at the rim's top
@@ -1643,8 +1677,8 @@ def regrasp_lying(ctrl, env, item, t, tr) -> bool:
     m, d = env.model, env.data
     tr.stage = "regrasp"
     b = m.body(item).id
-    p = d.xpos[b].copy()
-    u = d.xmat[b].reshape(3, 3)[:, 2].copy()  # base -> opening
+    p, Ri = item_pose(ctrl, env, item, "tipped")
+    u = Ri[:, 2].copy()  # base -> opening
     u[2] = 0
     u /= np.linalg.norm(u)
     R = g.tcp_frame(u, np.cross(u, Z))
@@ -1658,6 +1692,8 @@ def regrasp_lying(ctrl, env, item, t, tr) -> bool:
     g.set_gripper(ctrl, SIDE, 0.055)
     ctrl.move_joints(SIDE, qs[1], 1.0)
     ctrl.move_joints(SIDE, qs[2], 1.2)
+    if EYES is not None:
+        EYES.closing(m, d, SIDE, (pos, R))
     g.close_gripper(ctrl, SIDE)
     g.move_tcp_pose(ctrl, SIDE, pos + 0.15 * Z, R, seconds=1.2)
     ctrl.run(0.3)

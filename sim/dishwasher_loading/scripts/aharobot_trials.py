@@ -42,6 +42,11 @@ def main():
     ap.add_argument("--wire-rack", action="store_true", help="open wire rack bases instead of solid plates")
     ap.add_argument("--variant", "--robot", default="stock", help="a robot from robot/aharobot/variants.py: "
                     "stock, tall, tall_stock_gripper, pitch, pitch_noyaw")
+    ap.add_argument("--item-jitter", type=float, default=0.0,
+                    help="move the item's start by up to this many metres, and turn cutlery up to 25 degrees")
+    ap.add_argument("--vision", action="store_true", help="find items with the head camera (robot/vision) instead of "
+                    "reading their positions from the simulator; not for bowls yet")
+    ap.add_argument("--perfect-camera", action="store_true", help="with --vision: no depth faults or position errors")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
     from dishwasher_loading import aharobot_loading
@@ -52,6 +57,7 @@ def main():
     from dishwasher_loading.aharobot_loading import WRIST_CONTROLLER
     aharobot_loading.WIRE_RACK = args.wire_rack
     aharobot_loading.BOWL_JITTER = args.bowl_jitter
+    aharobot_loading.ITEM_JITTER = args.item_jitter
     wrist = True if args.wide_wrist else WRIST_CONTROLLER if args.controller_wrist else False
     os.makedirs(args.out, exist_ok=True)
     rows = []
@@ -71,6 +77,11 @@ def main():
             frames.append(renderer[0].render())
 
         t0 = time.time()
+        eyes = None
+        if args.vision:
+            from dishwasher_loading.seeing import Eyes
+
+            eyes = aharobot_loading.EYES = Eyes(seed=seed, perfect=args.perfect_camera)
         try:
             regrasp = args.bowl_mode if t == "bowl" and args.bowl_mode else False if args.no_regrasp else None
             tr = run_trial(seed, t, on_step=on_step if args.gif else None, wide_wrist=wrist, regrasp=regrasp,
@@ -78,6 +89,10 @@ def main():
             row = dict(type=t, success=bool(tr.success), grasped=bool(tr.grasped), stage=tr.stage, notes=tr.notes)
         except ValueError as e:
             row = dict(type=t, success=None, notes=[str(e)])
+        except RuntimeError as e:  # seeing.NotSeen
+            row = dict(type=t, success=False, grasped=False, stage="look", notes=[str(e)])
+        if eyes is not None:
+            row["looks"] = eyes.log
         row["seed"] = seed
         row["wire_rack"] = args.wire_rack
         row["wrist"] = "full" if args.wide_wrist else "controller" if args.controller_wrist else "urdf"
