@@ -43,10 +43,20 @@ def biggest_patch(on) -> np.ndarray:
     return np.isin(lab, [k for k in range(1, n) if stats[k, cv2.CC_STAT_AREA] >= 25])
 
 
-def hanging(fr, hand_pos, clear_of: float, radius=0.15, below=(0.025, 0.30)) -> int:
+def beside(own, share=1 / 80) -> np.ndarray:
+    """The robot's own outline, widened by a share of the picture's width. Matching two pictures
+    smears the arm's depth over what is next to it: up to 150 false readings under an empty hand
+    in a 640 x 360 picture, of which up to 64 were left with 1/80 (8 pixels)."""
+    import cv2
+
+    k = 2 * int(np.ceil(own.shape[1] * share)) + 1
+    return cv2.dilate(own.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
+
+
+def hanging(fr, hand_pos, clear_of: float, radius=0.15, below=(0.025, 0.30), own=None) -> int:
     """Depth readings on something hanging from a hand that points down: under the fingertips,
-    and higher than `clear_of` (whatever lies below)."""
-    p = fr.points(np.ones(fr.depth.shape, bool))
+    and higher than `clear_of` (whatever lies below). own: where the robot sees itself."""
+    p = fr.points(np.ones(fr.depth.shape, bool) if own is None else ~beside(own))
     near = np.hypot(*(p[:, :2] - hand_pos[:2]).T) < radius
     z = p[:, 2]
     return int((near & (z < hand_pos[2] - below[0]) & (z > max(hand_pos[2] - below[1], clear_of))).sum())
