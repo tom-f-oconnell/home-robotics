@@ -88,19 +88,28 @@ the old side-grasp-only plan.
 | Chef knife | 3 of 3 | same pinch, laid flat on the upper rack |
 | Mug | 3 of 3 | pushed over, re-picked by the base end, placed opening-down from above |
 | Glass | 2 of 3 | same; the miss landed in the rack but toppled when let go |
-| Bowl | 0 of 3 | top-down rim pinch; can't be turned over (below) |
+| Bowl | 0 of 3 | top-down rim pinch; turns over at the counter edge, but not into the rack yet (below) |
 
 In total 24 of 30.
 
 ### What the real fingers and arm can't do yet, and why
 
-- **Bowls.** The 15 cm bowl is wider than the gripper's 12 cm opening, so it can only be
-  pinched by the rim with one finger inside it. The bowl hangs about 37° off level in that
-  pinch. Turning it over (`flop_bowl`, run with `regrasp=True`) fails because, once the
-  opening faces down, the inside finger can't come out without lifting the bowl, and the
-  bowl stays hooked on it. This is a limit of the gripper's opening, not the arm. A gripper
-  that opens past 15 cm could hold a bowl from outside; a second hand could also hold it
-  down while the first one comes out.
+- **Bowls.** The 15 cm bowl is wider than the gripper's 12 cm opening. With the stock
+  gripper, the steps tested so far (`run_trial(seed, "bowl", regrasp=...)`, 2026-12-29):
+
+  | Step | Result |
+  | --- | --- |
+  | Pinch the rim of an upright bowl from above, one finger inside, and carry it | works; it hangs about 37° off level |
+  | Turn it over in the air and let go above the counter (`regrasp=True`) | fails: once the opening faces down, the inside finger can't leave without lifting the bowl, and it ends up leaning on the finger (axis 50° off upside down) |
+  | Set it down upside down with the pinched rim 4 cm past the counter's front edge, then move the hand straight down so the inside finger leaves past the edge (`regrasp="edge"`, `flop_bowl_edge`) | **works, 4 of 4 layouts**. Pulling the fingers out sideways or along their length dragged the bowl off instead; 5.5 cm of overhang tipped it off |
+  | Pick the upside-down bowl back up from above by its foot (`regrasp_foot`) | fails 4 of 4: the outside of an upside-down bowl narrows upward, so a squeeze from above has nothing to wedge against and slides off as it lifts |
+  | Same edge move straight into the upper rack, over its front lip (`regrasp="rack_edge"`) | fails: with 1.5 to 4 cm of overhang the bowl tips off or rolls back upright as the finger leaves, because the 4 cm lip props up the near rim |
+
+  So a bowl can be turned upside down with the stock gripper, using the counter edge, but
+  getting it into the rack upside down hasn't worked yet. Not tested: a wire rack with gaps
+  a finger could go through (this sim's rack base is solid), the second arm holding the
+  bowl down while the first lets go, and a hook. A gripper that opens past 15 cm avoids all
+  of this by holding the bowl from outside.
 - **Wrist roll limit.** The URDF limits the last wrist joint (joint 6) to ±90°.
   AhaRobot's own arm controller (`astra_controller/arm_controller.py`, `JOINT_MIN/MAX`)
   allows ±0.875π (±157.5°) for that joint, and the servo is driven in single-turn position

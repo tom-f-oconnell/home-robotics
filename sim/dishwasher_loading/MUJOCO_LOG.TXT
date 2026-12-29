@@ -1,0 +1,110 @@
+WARNING Tue Dec 29 01:15:20 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:15:20 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:15:21 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:15:21 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:15:30 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:15:30 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:15:30 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:15:30 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:20:25 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:20:25 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:20:44 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:20:44 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:21:24 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:21:24 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:21:56 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:21:56 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:22:17 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:22:17 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:22:19 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:22:19 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:22:37 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:22:37 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:22:58 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:22:58 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:22:58 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:22:58 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:22:58 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:22:58 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:28:48 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:28:48 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:28:48 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:28:48 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:28:48 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:28:48 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:30:06 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:30:06 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:30:06 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:30:06 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:34:52 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:34:52 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:34:52 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:34:52 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Tue Dec 29 01:34:52 2026: Attach conflict when attaching 'aharobot' to 'dish_unloading', policy is 'warning'
+impratio: parent has 5, child has 10, keeping parent value
+
+WARNING Tue Dec 29 01:34:52 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+

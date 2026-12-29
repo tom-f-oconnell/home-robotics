@@ -225,9 +225,15 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
     ctrl = Controller(m, d, on_step=on_step)
     tr = Trial(it.name, item_type)
     ctrl.run(1.0)  # let the item settle on the counter
-    flop = item_type == "bowl" and regrasp is True  # experimental: the bowl stays hooked on the inner finger
+    # bowls: regrasp=True turns it over in the air (flop_bowl, the bowl stays hooked on the
+    # inner finger); regrasp="edge" turns it over at the counter edge (flop_bowl_edge)
+    flop = item_type == "bowl" and regrasp in (True, "edge", "rack_edge")
+    edge = regrasp == "edge"
+    rack_edge = regrasp == "rack_edge"
     if regrasp is None:
         regrasp = item_type in REGRASP_TYPES
+    if flop:
+        regrasp = False  # bowls are turned over in the hand (flop_bowl), not pushed over
     if regrasp and not start_lying and not tip_over(ctrl, env, it.name, item_type, tr):
         return tr
     if regrasp or start_lying:
@@ -269,7 +275,10 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
     tilt = np.degrees(np.arccos(np.clip(abs(rel[1][:, 2] @ g.tcp_pose(m, d, SIDE)[1].T @ Z), 0, 1)))
     tr.notes.append(f"item axis {tilt:.0f} deg from vertical in the hand after lifting")
     if flop:
-        if not flop_bowl(ctrl, env, it.name, rel, tr) or not regrasp_foot(ctrl, env, it.name, tr):
+        if rack_edge:
+            return bowl_into_rack_at_edge(ctrl, env, it, rel, tr)
+        turn = flop_bowl_edge if edge else flop_bowl
+        if not turn(ctrl, env, it.name, rel, tr) or not regrasp_foot(ctrl, env, it.name, tr):
             return tr
         return place_held(ctrl, env, it, item_type, tr, g.grasp_transform(m, d, SIDE, it.name), True)
     return place_held(ctrl, env, it, item_type, tr, rel, False)
@@ -449,6 +458,92 @@ def flop_bowl(ctrl, env, item, rel, tr) -> bool:
         tr.notes.append(f"bowl didn't land upside down (axis z {d.xmat[b][8]:.2f})")
         return False
     return True
+
+
+RELEASE_PULL = 0.07
+RELEASE_MODE = "down"
+OVERHANG = 0.04  # TCP this far past the edge; the bowl centre stays ~2 cm in from it
+
+
+def flop_bowl_edge(ctrl, env, item, rel, tr, overhang=OVERHANG, x=None, edge_y=0.0, top_z=None,
+                   what="counter") -> bool:
+    """Turn a rim-pinched bowl upside down at the counter's front edge.
+
+    Set it down opening-down with the pinched part of the rim hanging past the edge, so
+    the finger inside the bowl can drop straight down past the counter and out, instead of
+    having to lift the bowl off it (what hooks it in flop_bowl). The bowl's centre of mass
+    stays well on the counter. Turning the bowl over is a wrist pitch, so the stock +-90 deg
+    roll limit doesn't come into it."""
+    m, d = env.model, env.data
+    tr.stage = f"flop at {what} edge"
+    b = m.body(item).id
+    x = STAGE[0] if x is None else x
+    top_z = scene.COUNTER_Z if top_z is None else top_z
+    rb, rt, h, w = ITEM_TYPES["bowl"].dims
+    R_now = d.xmat[b].reshape(3, 3).copy()
+    ang = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+    rim = np.c_[rt * np.cos(ang), rt * np.sin(ang), np.full_like(ang, h)]
+    up_R = g.rot_about(np.cross(R_now[:, 2], Z), np.arccos(np.clip(R_now[2, 2], -1, 1))) @ R_now  # level
+    cands = []
+    for th in np.radians([180, 165, 150, 140, 130, 120]):
+        for k in ([0, 1.0, 0], [0, -1.0, 0]):  # about y: the robot-side pinch stays on the robot side
+            Rn = g.rot_about(k, th) @ up_R
+            low = (rim @ Rn.T)[:, 2].min()
+            tp0, tR = g.tcp_for_item(rel, np.zeros(3), Rn)
+            # bowl centre so the TCP (on the rim) is `overhang` past the counter's edge
+            pos = np.array([x, edge_y - overhang - tp0[1], top_z + 0.006 - low])
+            if pos[1] < edge_y + 0.01:  # the pinch must be on the robot's side of the bowl
+                continue
+            tp, tR = g.tcp_for_item(rel, pos, Rn)
+            cands.append([(tp + 0.10 * Z - 0.06 * np.array([0, 1.0, 0]), tR), (tp + 0.03 * Z, tR), (tp, tR)])
+    if not cands:
+        tr.notes.append("the pinch isn't on the robot's side of the bowl for any flip")
+        return False
+    got = _reach_any(ctrl, env, cands, item, tr, f"upside-down bowl at the {what} edge")
+    if got is None:
+        return False
+    qs = got[1]
+    ctrl.move_joints(SIDE, qs[0], 2.0)
+    ctrl.move_joints(SIDE, qs[1], 1.0)
+    ctrl.move_joints(SIDE, qs[2], 1.0)
+    g.set_gripper(ctrl, SIDE, 0.035, seconds=0.5)
+    # pull the fingers back out along their length, the way they went in: the inside
+    # finger leaves past the rim, below the counter top beyond its edge. (Moving straight
+    # down instead pulled the bowl off the counter with the inside finger.)
+    back = g.tcp_pose(m, d, SIDE)
+    a = back[1][:, 2]
+    if RELEASE_MODE == "down":
+        p1 = back[0] - 0.06 * Z
+    else:
+        p1 = back[0] - RELEASE_PULL * a
+    g.move_tcp_pose(ctrl, SIDE, p1, back[1], seconds=1.0)
+    g.move_tcp_pose(ctrl, SIDE, p1 - 0.08 * np.array([0, 1.0, 0]), back[1], seconds=1.0)
+    ctrl.run(1.5)
+    axis_z = d.xmat[b][8]
+    tr.notes.append(f"after the flip at the {what} edge: axis z {axis_z:.2f}, centre y {d.xpos[b][1]:.3f}")
+    return axis_z < -0.8 and d.xpos[b][1] > edge_y
+
+
+def bowl_into_rack_at_edge(ctrl, env, it, rel, tr) -> Trial:
+    """Turn a rim-pinched bowl over straight into the upper rack, at the rack's front edge:
+    the same move as flop_bowl_edge, with the pinched rim over the front of the pulled-out
+    rack so the inside finger can drop out past it. Real racks are wire, with gaps a
+    finger could also go through; this sim's rack base is solid."""
+    m, d = env.model, env.data
+    o, Rr = env.frame_pose("upper_rack")
+    h = scene.RACK_HALF
+    ok = False
+    for lx in (0.18, -0.18):  # beside the front handle
+        ok = flop_bowl_edge(ctrl, env, it.name, rel, tr, x=float(o[0] + lx), edge_y=float(o[1] - h),
+                            top_z=float(o[2] + 0.04), what="rack")
+        if ok or tr.notes[-1].startswith("after the flip"):
+            break
+    res = env.evaluate()[0]
+    tr.success = res.success
+    tr.stage = "done"
+    if not res.success:
+        tr.notes.append(f"check failed: in_rack={res.correct_zone} settled={res.settled} oriented={res.oriented}")
+    return tr
 
 
 def regrasp_foot(ctrl, env, item, tr) -> bool:
