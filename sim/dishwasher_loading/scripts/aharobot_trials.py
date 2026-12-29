@@ -54,10 +54,14 @@ def main():
     ap.add_argument("--out", default=None)
     ap.add_argument("--dishwasher", choices=("simple", "real"), default="simple",
                     help="simple boxes (default), or real: a traced RoboCasa model with solid wires and tines")
+    ap.add_argument("--noslip", type=int, default=None, help="friction passes that stop held items creeping "
+                    "(default: aharobot_loading.NOSLIP; 0 = off)")
     args = ap.parse_args()
     from dishwasher_loading import aharobot_loading
 
     aharobot_loading.VARIANT = args.variant
+    if args.noslip is not None:
+        aharobot_loading.NOSLIP = args.noslip
     aharobot_loading.scene.use_dishwasher(args.dishwasher)
     aharobot_loading.RISER = args.riser
     aharobot_loading.RISER_ARMS = args.riser_arms
