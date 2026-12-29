@@ -56,6 +56,7 @@ class Option:
     base_moves: bool = False
     near_ok: tuple = ()  # bodies anything of the hand may brush, such as pods in the bucket
     through: tuple = ()  # bodies the hand may push out of its way
+    grip: float | None = None  # finger position during the motion, if not as now
 
 
 @dataclass
@@ -107,11 +108,13 @@ class Mover:
         pm.geom_contype[:] = np.where(solid & mine, 1, 0)
         pm.geom_conaffinity[:] = np.where(solid, 1, 0)
         # the open lid is easily dragged shut in passing: racks are moved with some room to it
+        self.fixed = {m.body("pod_bucket").id} if scene.BUCKET else set()
         self.lid = m.body("pod_lid").id
         pm.geom_margin[m.geom_bodyid == self.lid] = LID_ROOM
         self.pd = mujoco.MjData(pm)
         self.hand = {s: g.subtree(m, f"link_{s}6") for s in "rl"}
         self.fingers = {s: {m.body(f).id for f in g.FINGERS[s]} for s in "rl"}
+        self.finger_adr = {s: [m.joint(f"joint_{s}7{f}").qposadr[0] for f in "rl"] for s in "rl"}
         self.all_fingers = self.fingers["r"] | self.fingers["l"]
         self.home = {s: np.array([variants.home(variant).get(f"joint_{s}{k}", 0.0) for k in range(1, 7)]) for s in "rl"}
         # arms folded and high enough to pass over the counter and the open door
@@ -182,7 +185,7 @@ class Mover:
             if r in parts:
                 wd.move_rack(self.m, d2, r, parts[r], self.dishes[r])
 
-    def hits(self, side, q9, parts, touch=(), near_ok=(), held=None, through=()) -> str | None:
+    def hits(self, side, q9, parts, touch=(), near_ok=(), held=None, through=(), grip=None) -> str | None:
         """What the robot would hit standing at base q9[:3] with the arm at q9[3:], or None."""
         m, pm, pd = self.m, self.pm, self.pd
         pd.qpos[:] = self.d.qpos
@@ -190,6 +193,8 @@ class Mover:
         pd.qpos[self.ctrl.qadr[o]] = self.home[o]
         pd.qpos[self.badr] = q9[:3]
         pd.qpos[self.ctrl.qadr[side]] = q9[3:]
+        if grip is not None:
+            pd.qpos[self.finger_adr[side]] = grip, -grip
         self.place_parts(pd, parts)
         mujoco.mj_kinematics(pm, pd)
         mujoco.mj_comPos(pm, pd)
@@ -216,6 +221,28 @@ class Mover:
             if dist < -allowed:
                 return f"{m.body(mine).name} on {m.body(other).name}"
         return None
+
+    def hand_room(self, side, op: Option, grips, tries=6) -> float | None:
+        """How deep the hand alone would be in something at the option's first way (m, 0 = clear), wherever the
+        robot stands, at the worst of the given finger positions; None if it can't be held that way at all.
+        Sorts out hopeless options quickly."""
+        w, m, pm, pd = op.ways[0], self.m, self.pm, self.pd
+        self.dishes = {r: [] for r in ("lower", "upper")}
+        for _ in range(tries):
+            q, ok = self._ik(side, self._random_start(side, w, False), w.pos, w.R, np.ones(9, bool), 100)
+            if ok:
+                break
+        else:
+            return None
+        touch, depth = {m.body(t).id for t in op.touch}, 0.0
+        for grip in grips:
+            self.hits(side, q, w.parts, grip=grip)
+            for (a, b), dist in zip(pm.geom_bodyid[pd.contact.geom[: pd.ncon]].tolist(), pd.contact.dist[: pd.ncon].tolist()):
+                mine, other = (a, b) if a in self.hand[side] else (b, a)
+                if mine in self.hand[side] and other not in self.robot and not (mine in self.fingers[side] and other in touch):
+                    # only loose things give way
+                    depth = max(depth, -dist if m.body_dofnum[other] == 6 and other not in self.fixed else 1.0 if dist < 0 else 0.0)
+        return depth
 
     # -------------------------------------------------------------------------- planning
     def find(self, side, options, seconds=20.0, keep=3, held=None, max_load=TORQUE_SHARE, stats=None) -> Plan | None:
@@ -300,7 +327,7 @@ class Mover:
                     load = max(load, self._load(side, w.force))
                     if load > max_load:
                         return no("too much torque")
-                if h := self.hits(side, out[i], w.parts, op.touch, op.near_ok, held, op.through):
+                if h := self.hits(side, out[i], w.parts, op.touch, op.near_ok, held, op.through, op.grip):
                     return no(h)
         ends = []
         for off, i in ((op.before, 0), (op.after, n - 1)):
@@ -331,7 +358,7 @@ class Mover:
                 return None, "can't back off"
             if drives and self.base_blocked(*qi[:3], way.parts.get("door")):
                 return None, "base blocked backing off"
-            if h := self.hits(side, qi, way.parts, op.touch, op.near_ok, held, op.through):
+            if h := self.hits(side, qi, way.parts, op.touch, op.near_ok, held, op.through, op.grip):
                 return None, "backing off: " + h
             line.append(qi)
         return line, None
@@ -497,6 +524,18 @@ class Mover:
             if not done:
                 done = self.follow(side, np.stack([b, b]) + [0, over, 0], np.stack([q, q]), 0.8, until)
         return done
+
+    def nudge(self, side, by):
+        """Shift the commanded hand position by a few tenths of a millimetre."""
+        q0 = np.r_[self.base(), self.d.qpos[self.ctrl.qadr[side]]]
+        self._ik(side, q0, np.zeros(3), np.eye(3), np.ones(9, bool), 0)
+        m, d = self.rm, self.rd
+        mujoco.mj_comPos(m, d)
+        jp, jr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
+        mujoco.mj_jacSite(m, d, jp, jr, m.site(f"{side}_tcp").id)
+        J = np.vstack([jp, 0.3 * jr])[:, self.rdof[side][3:]]
+        dq = J.T @ np.linalg.solve(J @ J.T + 1e-4 * np.eye(6), np.r_[by, 0, 0, 0])
+        self.d.ctrl[self.ctrl.aids[side]] += np.clip(dq, -0.01, 0.01)
 
     def approach(self, side, pl: Plan, seconds):
         """From before the first contact straight to it."""

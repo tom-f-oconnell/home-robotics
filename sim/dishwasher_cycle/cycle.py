@@ -17,8 +17,10 @@ import numpy as np
 from motions import TIP, TORQUE_SHARE, Mover, Option, Way, X, Y, Z, along, g, hand, scene, wd
 
 PRESS_GAP = 0.6  # s between the two presses of the start button
+NO_POD = "no pod lies in a way it can be grasped"
 POD_TRIES = 8  # a miss in the bucket costs only time: stir and try again
-POD_GRIP = 5.0  # N per finger to hold a pod with; a real one bursts when squeezed hard
+POD_GRIP = 5.0  # N, shared by the two fingers, to hold a pod with; a real one bursts when squeezed hard
+CLOSE_FORCE = 20.0  # N the gripper may use until both fingers touch it, to shove neighbours aside
 FINGER_X = -0.006  # m from the TCP to the middle of the fingers' width, along its x
 RACK_SPEED = 0.10  # m/s
 RACK_FORCE = wd.RACK_FRICTION + 40.0 * RACK_SPEED + 1.0  # N to move a rack: friction, damping, and a little
@@ -60,6 +62,7 @@ class Cycle:
         self.shape = wd.shape()
         self.steps: list[Step] = []
         self.pod_force = 0.0  # largest squeeze on a pod (N)
+        self.pod_peak = 0.0  # and while closing on one
         self.held = None
 
     # ------------------------------------------------------------------------- frame work
@@ -195,30 +198,44 @@ class Cycle:
         return None if ok and good() else bad()
 
     # -------------------------------------------------------------------------------- pod
-    def _pod_grasps(self):
+    def strays(self) -> list[int]:
+        """Pods lying on the open door (or sticking out of the cup), where the lid, a finger or a rack may catch on them."""
+        d, sh, held = self.d, self.shape, self.held
+        b, inside = self.m.body("dw_door_body").id, self.machine.pod_in_cup()
+        out = []
+        for p in self.machine.pods:
+            x, y, z = d.xmat[b].reshape(3, 3).T @ (d.xpos[p] - d.xpos[b])
+            if abs(x) < 0.33 and -0.05 < z < sh.height + 0.03 and -0.04 < y - sh.inner < 0.10 and self.m.body(p).name not in (inside, held):
+                out.append(p)
+        return out
+
+    def _pod_grasps(self, among=None):
+        """Ways to hold a pod: of those in the bucket that lie flat, or of the given ones, lying anyhow."""
         m, d = self.m, self.d
         out = []
-        b = m.body("pod_bucket").id
-        for p in self.machine.pods:
-            if np.linalg.norm(d.xpos[p][:2] - d.xpos[b][:2]) > wd.BUCKET_R or d.xpos[p][2] < d.xpos[b][2]:
+        b = m.body("pod_bucket").id if among is None else None
+        for p in self.machine.pods if among is None else among:
+            if among is None and (np.linalg.norm(d.xpos[p][:2] - d.xpos[b][:2]) > wd.BUCKET_R or d.xpos[p][2] < d.xpos[b][2]):
                 continue
             R = d.xmat[p].reshape(3, 3)
-            if abs(R[2, 2]) < 0.75:  # one lying about flat: held from above it also goes into the cup flat
+            v = 2 if among is None else int(np.abs(R[2]).argmax())  # its axis that points up
+            if abs(R[2, v]) < 0.75:  # one lying about flat: held from above it also goes into the cup flat
                 continue
             over = d.xpos[self.machine.pods] - d.xpos[p]
             if ((over[:, 2] > 0.006) & (np.linalg.norm(over[:, :2], axis=1) < 0.03)).any():
                 continue  # another one lies on it
-            u = R[:, 2] * np.sign(R[2, 2])
-            for k in (0, 1):
+            u = R[:, v] * np.sign(R[2, v])
+            for k in (i for i in range(3) if i != v):
                 for flip in (1, -1):
                     for lean in (0.0, 0.5, 1.0):  # square to the pod, or nearer to straight down, turned about the grip
                         a = u * (1 - lean) + Z * lean
                         Rt = np.stack([np.cross(flip * R[:, k], w := self._square(-a, R[:, k])), flip * R[:, k], w], 1)
                         if -w @ u < np.cos(0.22):
                             continue  # held this crookedly, few arm poses bring it to the cup
-                        # fingertips to 3 mm above its underside
-                        pos = d.xpos[p] - w * (TIP - wd.POD[2] + 0.003) - FINGER_X * Rt[:, 0]
-                        out.append((m.body(p).name, pos, Rt, wd.POD[k]))
+                        # fingertips to 3 mm above its underside, in the middle of its side; or higher, or off centre
+                        for raised, aside in ((0, 0), (0.005, 0), (0, 0.007), (0, -0.007), (0.005, 0.007), (0.005, -0.007)):
+                            pos = d.xpos[p] - w * (TIP - wd.POD[v] + 0.003 + raised) + (aside - FINGER_X) * Rt[:, 0]
+                            out.append((m.body(p).name, pos, Rt, wd.POD[k], (p, k, flip, lean)))
         return out
 
     @staticmethod
@@ -249,49 +266,82 @@ class Cycle:
         self.mv.back_off(s, pl)
         self.ctrl.run(0.5)
 
-    def pick_pod(self):
-        """Pinch any pod in the bucket that the fingers fit around, gently, and lift it out."""
+    def pick_pod(self, among=None):
+        """Pinch any pod in the bucket (or one of the given ones) that the fingers fit around, gently, and lift it."""
         s, m, d, mv = self.side, self.m, self.d, self.mv
-        opts, info = [], []
         pods = tuple(m.body(b).name for b in self.machine.pods)
-        for name, pos, R, half in self._pod_grasps():
-            opts.append(Option([Way(pos, R), Way(pos + 0.16 * Z, R)], (name,), 0.15 * Z, None, False))
-            info.append((name, half + 0.009))
-        if not opts:
-            return "no pod lies in a way it can be grasped"
-        g.set_gripper(self.ctrl, s, 0.028, 0.4)
+        clear, tight = [], []
+        done = set()
+        for name, pos, R, half, which in self._pod_grasps(among):
+            if which in done:
+                continue
+            for gap in (0.009, 0.005):
+                o = Option([Way(pos, R), Way(pos + 0.16 * Z, R)], (name,), 0.15 * Z, None, False, grip=half + gap)
+                room = mv.hand_room(s, o, (o.grip, half + 0.003))  # open, and just before touching it
+                if room is None or room > 0.003:
+                    continue
+                if room > 0:
+                    o.near_ok = pods
+                (tight if room else clear).append(o)
+                if not room:
+                    done.add(which)  # no need for a worse place on the same side
+                break
+        if not clear and not tight:
+            return NO_POD
         # fingers that go down beside a pod without touching anything hardly ever miss it. If there is no
         # such place they may push a little into its neighbours, which give way; the bucket's wall doesn't.
-        pl = self._find(opts, stats := {}, seconds=0.4 * self.plan_seconds)
+        pl, stats = None, {}
+        for opts in (clear, tight):
+            if opts and pl is None:
+                pl = self._find(opts, stats, seconds=0.6 * self.plan_seconds)
         if pl is None:
-            for o in opts:
-                o.near_ok = pods
-            pl = self._find(opts, stats, seconds=0.4 * self.plan_seconds)
-        if pl is None:
-            return self._why("no way to grasp a pod", stats)
-        name, opening = info[pl.index]
+            return self._why(f"no way to grasp a pod, {len(clear)} clear, {len(tight)} tight", stats)
+        name = pl.option.touch[0]
         mv.go_to_start(s, pl)
-        g.set_gripper(self.ctrl, s, opening, 0.3)
+        g.set_gripper(self.ctrl, s, pl.option.grip, 0.3)
         mv.approach(s, pl, 2.0)
-        # close slowly until both fingers touch, then hold with a small constant squeeze
-        jr = m.joint(f"joint_{s}7r").qposadr[0]
-        w = opening
-        while w > 0.004 and not all(g.finger_contacts(m, d, s, name)):
-            w -= 0.0005
-            self.ctrl.set(g.GRIPPER[s], w)
-            self.ctrl.run(0.03)
-        kp = m.actuator(g.GRIPPER[s]).gainprm[0]
-        self.ctrl.set(g.GRIPPER[s], float(d.qpos[jr]) - POD_GRIP / kp)
-        self.ctrl.run(0.4)
+        if np.linalg.norm(g.tcp_pose(m, d, s)[0] - pl.option.ways[0].pos) > 0.004:
+            mv.follow(s, pl.b_in[::-1], pl.q_in[::-1], 1.0)
+            return f"something was in the way of the fingers beside {name}"
+        self.pinch(name)
         both = g.holding(m, d, s, name)
         mv.follow(s, pl.base, pl.qs, 1.6)
         self.ctrl.run(0.2)
         if not g.holding(m, d, s, name):
-            g.set_gripper(self.ctrl, s, 0.028, 0.4)
+            self.let_go(0.028)
             return f"{name} {'slipped out of the fingers' if both else 'was not between both fingers'}"
         self.held = name
         self.pod_force = max(self.pod_force, self._squeeze(name))
         return None
+
+    def pinch(self, name):
+        """Close until both fingers touch it, pushing past loose neighbours if need be, then hold with little
+        force, as a gripper with a current limit does."""
+        s, m, d = self.side, self.m, self.d
+        a, adr = m.actuator(g.GRIPPER[s]).id, self.mv.finger_adr[s][0]
+        self._full = getattr(self, "_full", m.actuator_forcerange[a].copy())
+        m.actuator_forcerange[a] = -CLOSE_FORCE, CLOSE_FORCE
+        w, t0, shift = float(d.qpos[adr]), d.time, 0.0
+        while not all(g.finger_contacts(m, d, s, name)) and d.time < t0 + 3.0 and d.qpos[adr] > 0.004:
+            w = max(w - 0.0002, float(d.qpos[adr]) - 0.012, 0.0)
+            self.ctrl.set(g.GRIPPER[s], w)
+            touching = g.finger_contacts(m, d, s, name)
+            if touching[0] != touching[1] and shift < 0.006:  # it is stuck: move the hand, not the pod
+                shift += 0.0002
+                R = g.tcp_pose(m, d, s)[1]
+                finger, pod = m.body(g.FINGERS[s][touching.index(True)]).id, m.body(name).id
+                at = [d.contact.pos[i] for i in range(d.ncon) if set(m.geom_bodyid[d.contact.geom[i]]) == {finger, pod}]
+                self.mv.nudge(s, 0.0002 * R[:, 1] * np.sign(R[:, 1] @ (np.mean(at, 0) - d.xpos[pod])))
+            self.ctrl.run(0.01)
+            self.pod_peak = max(self.pod_peak, self._squeeze(name))
+        m.actuator_forcerange[a] = -POD_GRIP, POD_GRIP
+        self.ctrl.set(g.GRIPPER[s], 0.0)
+        self.ctrl.run(0.4)
+
+    def let_go(self, opening, seconds=0.5):
+        a = self.m.actuator(g.GRIPPER[self.side]).id
+        self.m.actuator_forcerange[a] = getattr(self, "_full", self.m.actuator_forcerange[a])
+        g.set_gripper(self.ctrl, self.side, opening, seconds)
 
     def _squeeze(self, name) -> float:
         """Push of the harder pressing finger on it (N)."""
@@ -338,11 +388,12 @@ class Cycle:
             return self._why("no way to bring it to the cup", stats)
         mv.go_to_start(s, pl)
         if not g.holding(m, d, s, name):
+            self.let_go(0.028)
             self.held = None
             return "dropped it on the way"
         mv.approach(s, pl, 2.0)
         self.ctrl.run(0.3)
-        g.set_gripper(self.ctrl, s, 0.034, 1.0)
+        self.let_go(0.034, 1.0)
         self.held = None
         mv.back_off(s, pl)
         self.ctrl.run(0.4)
@@ -350,17 +401,47 @@ class Cycle:
 
     def _drop_back(self):
         """Let go of the pod where it was picked, over the bucket."""
-        g.set_gripper(self.ctrl, self.side, 0.028, 0.5)
+        self.let_go(0.028)
         self.held = None
         self.ctrl.run(0.5)
 
     def pod_into_cup(self):
         if self.machine.pod_in_cup():
             return None
-        if why := self.pick_pod():
+        if (stray := self.strays()) and self.pick_pod(stray) is None:
+            return self.place_pod()  # one that fell beside the cup before
+        for _ in range(4):
+            if (why := self.pick_pod()) is None:
+                return self.place_pod()
             self.stir()
-            return why
-        return self.place_pod()
+            if why != NO_POD:
+                break
+        return why
+
+    def clear_door(self):
+        """Put pods that were dropped on the door back into the bucket."""
+        s, m, d, mv = self.side, self.m, self.d, self.mv
+        for _ in range(4):
+            if not (stray := self.strays()):
+                return None
+            if why := self.pick_pod(stray):
+                return why
+            rel, name = g.grasp_transform(m, d, s, self.held), self.held
+            over = d.xpos[m.body("pod_bucket").id] + (wd.BUCKET_H + 0.05) * Z
+            opts = []
+            for yaw in np.linspace(-np.pi, np.pi, 16, endpoint=False):
+                for tilt in np.radians([90, 75, 60]):
+                    R = hand(tilt, yaw)
+                    opts.append(Option([Way(over - R @ rel[0], R)], (), 0.05 * Z, 0.08 * Z))
+            pl = self._find(opts, stats := {}, held=m.body(name).id)
+            if pl is None:
+                self._drop_back()
+                return self._why("no way to bring it to the bucket", stats)
+            mv.go_to_start(s, pl)
+            mv.approach(s, pl, 1.0)
+            self._drop_back()
+            mv.back_off(s, pl)
+        return "more pods on the door than it could clear" if self.strays() else None
 
     def shut_lid(self):
         """Push the lid's ridge over the cup with a fingertip until it clicks."""
@@ -584,7 +665,8 @@ class Cycle:
         for r in ("upper", "lower"):
             if self.machine.rack(r) < -0.01 and not self.step(f"push {r} rack in", self.push_rack, r):
                 return False
-        return (self.step("pod into cup", self.pod_into_cup) and self.step("shut lid", self.shut_lid)
+        return (self.step("pod into cup", self.pod_into_cup)
+                and (not self.strays() or self.step("clear stray pods", self.clear_door)) and self.step("shut lid", self.shut_lid)
                 and self.step("shut door", self.shut_door) and self.step("press start twice", self.press_start))
 
     def reopen(self, racks=("lower",)) -> bool:
