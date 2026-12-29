@@ -6,4 +6,4 @@
 base: [0, 0, 0]
 stations:
   bag: {kind: bag, center: [0.44, -0.21], size: [0.44, 0.34], floor: 0.34, rim: 0.48}
-  bed: {kind: open, center: [0.44, 0.16], size: [0.40, 0.36], floor: 0.48}
+  bed: {kind: open, center: [0.44, 0.16], size: [0.40, 0.36], floor: 0.48, goes_on: [0.6, 0.6]}  # size: the part in reach; it goes on 0.6 m further back and to the left

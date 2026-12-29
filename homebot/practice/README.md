@@ -45,7 +45,7 @@ python -m pytest tests/test_practice.py -q                   # PRACTICE_SLOW=1 a
 
 Outcomes: `moved`, or a problem: `missed`, `slipped`, `dropped`, `misplaced`, `stuck_to_hand`,
 `stopped`, `out_of_reach`, `crashed`. A `moved` can still carry a warning (`doubtful`,
-`stopped_short`, `losing_grip`, `off_target`); those near misses are treated like problems.
+`stopped_short`, `losing_grip`, `off_target`, `pushed_base`); those near misses are treated like problems.
 
 ## What is saved
 
@@ -57,9 +57,13 @@ One folder per attempt in `practice_data/` (or `--data`), never committed:
 - video from the head and the working hand (10 a second), depth from the head (5 a second);
 - colour and depth stills with the camera's pose at every step that matters.
 
-After a problem or near miss the wrist camera also photographs the place from up to four more
-spots.
+After a problem or near miss the wrist camera also goes round the spot where it went wrong and
+takes up to four more pictures with depth.
 
+Depth takes the most space. Raw, the head camera's depth clip is at most 8 GB per hour of practice at
+640 x 360 and 33 GB at 1280 x 720; compressed it should be less, but noisy depth compresses badly
+and this hasn't been measured on a real camera. Everything else came to 3 to 9 MB per attempt in
+the stand-in.
 
 `python -m homebot.practice.record usage DATA` shows what takes the space.
 `... record trim DATA --gb 20` says what it would drop to free 20 GB, and drops it only with
@@ -117,6 +121,14 @@ stretch or tangle. Dishes are closer to the truth, but dry, rigid and of exactly
 finder compares with a picture of the empty counter; `--detector` uses the neural one in
 `robot/vision` instead, which wants a GPU.
 
+Known limits, from sessions on `tall_stock_gripper` and `pitch` (2026-12-29):
+
+- Cutlery is moved around the counter, but neither robot found a clear way to hold it upright over
+  the basket, so moves into the rack are skipped as `out_of_reach`.
+- Plates must stick out about 8 cm over the counter's front edge, or no finger gets under them.
+  Few positions work for the pitch arms, and finding one can take over a minute.
+- Plates roll along their slot in the rack; the robot looks for them there.
+- Pieces in the stand-in often come up as one bundle. Don't read anything into that.
 
 ## What a driver has to provide
 

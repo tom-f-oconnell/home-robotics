@@ -33,6 +33,7 @@ ROBOTS = {"stock": ("stock", 0.0), "tall": ("stock", 0.35),
           "pitch_onepost": ("pitch_onepost", 0.0), "pitch": ("pitch", 0.0), "pitch_riser": ("pitch_riser", 0.0),
           "pitch_noyaw": ("pitch_noyaw", 0.0)}
 STRAIGHT = np.radians(20)  # the base can only drive a hand straight in when it faces the cupboard
+BACK_Y = -0.9  # the base stays at least this near the counter while planning
 RIM_IN = 0.01  # how far behind the shelf's front edge a pushed plate's front rim should end
 
 
@@ -104,6 +105,7 @@ class Shelf:
 
     def __init__(self, ctrl, item, rel):
         m = ctrl.m
+        self.planned = False
         self.ctrl, self.rel, self.others = ctrl, rel, set(shelved_bodies(m))
         self.item = m.body(item).id
         self.adr = m.jnt_qposadr[m.body_jntadr[self.item]]
@@ -181,7 +183,7 @@ def base_arm_ik(ctrl, d2, pos, R, rng, iters=150):
         mujoco.mj_kinematics(m, d2)
         off = pos[:2] - d2.site_xpos[m.site(f"{S}_tcp").id][:2]
         q[0] += off[0]
-        q[1] = np.clip(q[1] + off[1], -0.9, front_y(yaw))
+        q[1] = np.clip(q[1] + off[1], BACK_Y, front_y(yaw))
     site = m.site(f"{S}_tcp").id
     jp, jr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
     for _ in range(iters):
@@ -198,7 +200,7 @@ def base_arm_ik(ctrl, d2, pos, R, rng, iters=150):
         dq = J.T @ np.linalg.solve(J @ J.T + 1e-3 * np.eye(6), e)
         q = q + np.clip(dq, -0.2, 0.2)
         q[3:] = np.clip(q[3:], lo, hi)
-        q[1] = np.clip(q[1], -0.9, front_y(q[2]))
+        q[1] = np.clip(q[1], BACK_Y, front_y(q[2]))
     d2.qpos[adr] = q
     mujoco.mj_kinematics(m, d2)
     Rc = d2.site_xmat[site].reshape(3, 3)
@@ -281,15 +283,16 @@ def way_in(c2, d2, q_in, outside, q_out, shelf, ignore):
 
 
 def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=False, cost=None, far=None,
-         base_does=(), shelf=None, push=0.0):
+         base_does=(), shelf=None, push=0.0, accept=None):
     """Base pose and arm targets for all poses of one of the `options` (lists of TCP poses,
     tried in turn). Solves base + arm at poses[first], then
     follows the other poses with the arm alone from there. Returns (base, qs, option index) or None;
     `cost` adds to an option's arm travel (rad) when picking the best one found. Poses listed in
     `base_does` may stay None when the base faces the cupboard: backing away does the same.
-    `shelf` (a Shelf) also keeps every move clear of the dishes on it.
+    `shelf` (a Shelf) also keeps every move clear of the dishes on it; shelf.planned then says whether
+    the arm needs planned moves into and out of the cupboard, because the straight ones hit.
     `push` > 0: prefer arm poses in which this force (N) into the cupboard loads the joints least.
-    The last thing returned is whether the arm needs planned moves into and out of the cupboard, because the straight ones hit."""
+    accept(base, qs, option index) can veto a plan by returning False."""
     m, d = ctrl.m, ctrl.d
     d2 = mujoco.MjData(m)
     c2 = al.Controller(m, d2)
@@ -394,6 +397,9 @@ def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=Fa
             if ctrl.planner and not way_there(ctrl, base, qs[0], m.body(ignore[0]).id if held else None):
                 bump("no clear way there")
                 continue
+            if accept is not None and not accept(base, qs, opt):
+                bump("vetoed")
+                continue
             if push:
                 worst = 0.0
                 for q in qs:
@@ -407,7 +413,12 @@ def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=Fa
             found.append((travel + (cost[opt] if cost else 0.0), base, qs, opt, planned))
             if len(found) >= keep:
                 break
-    return min(found, key=lambda f: f[0])[1:] if found else None
+    if not found:
+        return None
+    best = min(found, key=lambda f: f[0])
+    if shelf is not None:
+        shelf.planned = best[4]
+    return best[1:4]
 
 
 def go(ctrl, q, seconds):
@@ -474,7 +485,7 @@ def pick(ctrl, env, it, t, tr):
     if pl is None:
         tr.notes.append(f"no base pose reaches the grasp {stats}")
         return False
-    base, qs, *_ = pl
+    base, qs, _ = pl
     tr.stage = "grasp"
     g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=-1.1, keep_out=al.chassis_blocked)
     raise_to(ctrl, qs[0], 3.0)  # unfold away from the counter, then drive in over the item
@@ -563,13 +574,15 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
             options.append(poses)
             where.append(100 * (xy[1] - edge))
             cost.append(0.0 if push else 6.0 if xy in in_front else 0.15 * (spots[0][1] - xy[1]) * 100)  # cups: deeper is better
+    bay = Shelf(ctrl, it.name, rel)
     pl = plan(ctrl, options, 2, [it.name], stats, held=True, cost=cost, far=far, tries=2500,
-              base_does=(0,) if t == "bowl" else (0, 3), shelf=Shelf(ctrl, it.name, rel))
+              base_does=(0,) if t == "bowl" else (0, 3), shelf=bay)
     if pl is None:
         top = sorted(stats.items(), key=lambda kv: -kv[1])[:5]
         tr.notes.append(f"no base pose: {dict(top)}; TCP {tcp_off.round(3).tolist()} from item centre")
         return False
-    base, qs, opt, planned = pl
+    base, qs, opt = pl
+    planned = bay.planned
     nudge = opt // len(spins) >= len(spots) - len(in_front)
     tr.notes.append(f"set down with its centre {where[opt]:.0f} cm behind the shelf edge, "
                     f"base heading {np.degrees(base[2]) - 90:+.0f} deg off straight")
@@ -624,7 +637,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
                     tr.notes.append(f"no base pose for the push: {stats}")
                 continue
             pushes += 1
-            base, qs, *_ = pl
+            base, qs, _ = pl
             tr.stage = "push in"
             g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
             raise_to(ctrl, qs[0], 2.5)
