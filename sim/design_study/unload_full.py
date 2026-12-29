@@ -1,0 +1,146 @@
+"""Unload all plates, bowls, mugs and glasses of a full dishwasher in one go, with one arm on a post.
+
+The method is unload_onepost.py's: the low right arm takes a dish from the rack to the counter,
+the high left arm puts it on a shelf. Here it goes on in one scene until nothing more can be
+moved, so dishes pile up on the shelves: dinner plates and side plates stacked at 1.55 m, cups
+and bowls at 1.83 m. A dish that can't be taken now is tried again when others have gone.
+
+The robot doesn't move the racks: the simulator slides them in and out between the two. Cutlery
+is left out. Dish positions come from the simulator.
+
+    MUJOCO_GL=egl python sim/design_study/unload_full.py --robot tall_onepost --seeds 2 3
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from collections import Counter
+
+import mujoco
+import numpy as np
+import unload_onepost as uo
+
+fs, al, g, scene = uo.fs, uo.al, uo.g, uo.scene
+SHELF = {"dinner_plate": "shelf_0_0", "side_plate": "shelf_0_1", "mug": "shelf_1_0", "glass": "shelf_1_0", "bowl": "shelf_1_1"}
+SPOTS = (-0.62, -0.95)  # where on the counter dishes change hands; the second if the first is taken
+
+
+def slide_racks(ctrl, upper, seconds=5.0):
+    """Pull one rack out and push the other one in, slowly, with a force on the rack itself."""
+    m, d = ctrl.m, ctrl.d
+    js = {k: m.joint(f"{k}_rack_slide") for k in ("lower", "upper")}
+    goal = {"lower": 0.0 if upper else scene.RACK_OUT_Q, "upper": scene.RACK_OUT_Q if upper else 0.0}
+    for k in ("lower", "upper") if upper else ("upper", "lower"):  # never both out
+        j = js[k]
+        q0 = d.qpos[j.qposadr[0]]
+        n = int(seconds / 0.02)
+        for i in range(n + 25):
+            want = q0 + (goal[k] - q0) * min(1.0, i / n)
+            d.qfrc_applied[j.dofadr[0]] = np.clip(4000 * (want - d.qpos[j.qposadr[0]]) - 200 * d.qvel[j.dofadr[0]], -150, 150)
+            ctrl.run(0.02)
+        d.qfrc_applied[j.dofadr[0]] = 0.0
+    return {k: round(float(d.qpos[j.qposadr[0]]), 3) for k, j in js.items()}
+
+
+def on_shelf(m, d, name, shelf):
+    z = scene.make_zones()[shelf]
+    c = d.xpos[m.body(name).id]
+    return bool(np.all(c > z.lo - 0.01) and np.all(c < z.hi) and abs(d.xmat[m.body(name).id][8]) > 0.95)
+
+
+def run(robot, seed, on_step=None, log=print):
+    env = uo.build(robot, seed, False, both=True)
+    m, d = env.model, env.data
+    types = {i.name: i.type for i in env.layout.items if i.type in SHELF}
+    racks = {i.name: i.where.endswith("upper") for i in env.layout.items}
+    ctrl = al.Controller(m, d, on_step=on_step)
+    ctrl.run(1.0)
+    here = [None]  # the shelf in use
+    fs.shelved_bodies = lambda _m: [m.body(n).id for n, t in types.items() if here[0] and n != here[1]
+                                    and np.all(d.xpos[m.body(n).id] > here[0].lo - 0.02) and np.all(d.xpos[m.body(n).id] < here[0].hi)]
+    here.append(None)
+    where = {n: SHELF[t] for n, t in types.items()}
+    history = []
+    for upper in (False, True):
+        if upper:
+            log(json.dumps(dict(seed=seed, racks=slide_racks(ctrl, True))))
+        # Glasses and mugs share a shelf. The new arms fill it glasses first; the stock arms, which come in
+        # level, then find no room for the mugs, so they do it the other way round.
+        last = "mug" if ctrl.pitch_arm else "glass"
+        left = sorted((n for n in types if racks[n] == upper), key=lambda n: types[n] == last)
+        for again in range(3):
+            for n in list(left):
+                t, t0, notes = types[n], time.time(), []
+                here[0] = None
+                taken = [d.xpos[m.body(k).id][0] for k in types if abs(d.xpos[m.body(k).id][2] - scene.COUNTER_Z) < 0.2
+                         and d.xpos[m.body(k).id][1] > -0.1]
+                spot = next((x for x in SPOTS if all(abs(x - o) > 0.28 for o in taken)), None)
+                if spot is None:
+                    log(json.dumps(dict(seed=seed, stop="no room left on the counter")))
+                    left = []
+                    break
+                uo.use_arm("r")
+                stage = uo.from_rack(ctrl, env, n, t, notes, seed=again)
+                if stage in ("plan pick", "grasp"):  # still in the rack
+                    ok = False
+                else:
+                    left.remove(n)
+                    if stage == "held":
+                        stage = uo.to_counter(ctrl, env, n, t, notes, x=spot)
+                    ok = stage == "on counter"
+                    g.set_gripper(ctrl, "r", 0.05)
+                uo.rest(ctrl, robot, "r")
+                if ok:
+                    uo.use_arm("l")
+                    here[0], here[1] = scene.make_zones()[SHELF[t]], n
+                    tr = al.Trial(n, t)
+                    it = next(i for i in env.layout.items if i.name == n)
+                    ok = False
+                    if fs.pick(ctrl, env, it, t, tr):
+                        # no place found among the others: look again, cups also beside the bowls
+                        for k, s in enumerate([SHELF[t]] * 2 + ([SHELF["bowl"]] if t in ("mug", "glass") else [])):
+                            here[0], where[n] = scene.make_zones()[s], s
+                            ok = bool(fs.put_on_shelf(ctrl, env, it, t, tr, s, aside=True, seed=k))
+                            if ok or not g.holding(m, d, "l", n):
+                                break
+                    stage = "shelf: " + tr.stage
+                    notes += tr.notes
+                    if g.holding(m, d, "l", n):  # found no way onto the shelf: give up on it, let go over the floor
+                        notes.append("still in the hand, dropped on purpose")
+                        g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.4, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
+                    g.set_gripper(ctrl, "l", 0.05)
+                    uo.rest(ctrl, robot, "l")
+                history.append((n, ok, stage))
+                log(json.dumps(dict(robot=robot, seed=seed, item=n, attempt=again, ok=ok, stage=stage, notes=notes,
+                                    sim_s=round(d.time), wall_s=round(time.time() - t0))))
+            if not left:
+                break
+    ctrl.run(2.0)
+    good = {n: on_shelf(m, d, n, where[n]) for n in types}
+    done, total = Counter(), Counter(types.values())
+    for n, ok in good.items():
+        done[types[n]] += ok
+    return dict(robot=robot, seed=seed, total=[sum(good.values()), len(good)], by_type={t: [done[t], total[t]] for t in total},
+                missing={n: [h[2] for h in history if h[0] == n] for n, ok in good.items() if not ok}, sim_min=round(d.time / 60, 1))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--robot", default="tall_onepost")
+    ap.add_argument("--seeds", type=int, nargs="+", default=[2])
+    ap.add_argument("--dishwasher", default="simple", choices=["simple", "real"])
+    ap.add_argument("--cab-z0", type=float, default=1.55)
+    ap.add_argument("--spacing", type=float, default=0.28)
+    args = ap.parse_args()
+    scene.use_dishwasher(args.dishwasher)
+    scene.set_cupboard_height(args.cab_z0, args.spacing)
+    for seed in args.seeds:
+        t0 = time.time()
+        r = run(args.robot, seed, log=lambda s: print(s, flush=True))
+        print(json.dumps(r | dict(dishwasher=args.dishwasher, wall_min=round((time.time() - t0) / 60, 1))), flush=True)
+
+
+if __name__ == "__main__":
+    main()
