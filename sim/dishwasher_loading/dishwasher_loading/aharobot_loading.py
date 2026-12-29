@@ -116,6 +116,15 @@ def chassis_blocked(x, y, yaw) -> bool:
     return bool(np.any(in_door))
 
 
+def solve_base(ctrl, options, ignore, stats=None, tries=1500):
+    """For when plan_base's rings found nothing: solve base and arm together, for any of
+    `options` (lists of TCP poses). Returns (plan, option index) or None."""
+    m, d = ctrl.m, ctrl.d
+    start = [d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_y", "base_yaw")]
+    return g.solve_base(m, d, SIDE, options, ignore=ignore, keep_out=chassis_blocked, tries=tries, stats=stats,
+                        path_blocked=lambda *b: g.base_path(start, *b, clear_y(), chassis_blocked) is None)
+
+
 @dataclass
 class Trial:
     item: str
@@ -363,6 +372,8 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
     plan = g.plan_base(m, d, SIDE, [pre, grasp], near=grasp[0], ignore=[it.name], keep_out=chassis_blocked,
                        self_collide=PLANNER)
     if plan is None:
+        plan = (solve_base(ctrl, [[pre, grasp]], [it.name]) or (None,))[0]
+    if plan is None:
         tr.notes.append("no base pose reaches the grasp")
         return tr
     tr.stage = "drive to pick"
@@ -433,13 +444,20 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped) -> Trial:
     tr.stage = "plan place"
     plan2 = None
     stats: dict = {}
-    for pre_p, place_p in place_candidates(env, it.name, item_type, rel, regrasped=regrasped)[:6]:
+    cands = place_candidates(env, it.name, item_type, rel, regrasped=regrasped)
+    for pre_p, place_p in cands[:6]:
         plan2_R.R = place_p[1]
         tgt_xy = place_p[0]
         plan2 = g.plan_base(m, d, SIDE, [pre_p, place_p], near=tgt_xy, ignore=[it.name], keep_out=chassis_blocked,
                             radii=(0.35, 0.45, 0.55), stats=stats, self_collide=PLANNER)
         if plan2 is not None:
             break
+    if plan2 is None and cands:
+        got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats)
+        if got is not None:
+            plan2 = got[0]
+            plan2_R.R = cands[got[1]][1][1]
+            tr.notes.append("base and arm solved together for the rack")
     if plan2 is None:
         tr.notes.append("no base pose reaches the rack target with this grasp")
         tr.notes.append(f"rejections: {stats}")
@@ -510,6 +528,10 @@ def _reach_any(ctrl, env, cands, item, tr, what, n_plan=4, from_here=True):
         if plan is not None:
             g.drive_base(ctrl, *plan.base, clear_y=clear_y(), keep_out=chassis_blocked)
             return i, plan.qs
+    got = solve_base(ctrl, [list(c) for c in cands[:n_plan]], [item], st)
+    if got is not None:
+        g.drive_base(ctrl, *got[0].base, clear_y=clear_y(), keep_out=chassis_blocked)
+        return got[1], got[0].qs
     hits = sorted(st.get("hits", {}).items(), key=lambda kv: -kv[1])[:4]
     tr.notes.append(f"no base pose reaches the {what} (most common clashes: {hits})")
     return None
