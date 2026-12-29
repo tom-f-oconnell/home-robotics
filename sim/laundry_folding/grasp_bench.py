@@ -1,0 +1,269 @@
+"""Gripper against cloth, without the arm: one floating hand folds the edge of a cloth patch.
+
+    python sim/laundry_folding/grasp_bench.py                          # one grab, defaults
+    python sim/laundry_folding/grasp_bench.py --yaw 0,90 --lean 0,45 --device cuda:0
+    python sim/laundry_folding/grasp_bench.py --robot tall --yaw 90    # that design's fingers
+
+Options that take a list are combined, one run each, into <out>/bench.csv (rows are added).
+
+Why this is a fair test of the grasp: in these simulations the robot is moved
+kinematically and the cloth never pushes back on it, so the cloth feels only where the
+fingers are and how far they are open. Which arm holds them makes no difference. What an
+arm adds is which of these hand poses it can reach, and that is checked separately.
+
+The patch is two loose layers (as a shirt's hem or a sleeve's end), lying flat, with its
+near edge along y. The hand comes down over the edge, closes, carries the edge round a fold
+line in an arc, opens and leaves. Angles: yaw 0 = fingers open along the edge, 90 = across
+it; lean = the hand tipped so that the fingers point in under/over the cloth from outside
+the edge (0 = straight down).
+
+Scores, over the 6 cm of edge around the hand and over the whole edge (cm):
+  held_lo, held_hi   vertices of the lower and upper layer between the fingers once lifted
+  gather             how much of the 6 cm is drawn in while held: 0 = flat, 1 = to a point
+  off_mid, off_all   how far the edge ends from where a clean fold would put it (mean)
+  off_worst          the same for the worst point of the edge (trailing corners)
+  up                 vertices that came up with the open hand
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import itertools
+import json
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import mujoco
+import numpy as np
+import warp as wp
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fold_garment as fg  # noqa: E402
+import fold_newton as fn  # noqa: E402
+import variants  # noqa: E402
+
+CM, TT = fn.CM, fn.TABLE_TOP
+FLIP = np.diag([1.0, -1.0, -1.0])  # hand frame at zero angles: pointing down, opening along y
+X_EDGE, LINE, DEPTH = 0.40, 0.05, 0.14  # m: the edge, the fold line inside it, the patch's depth
+AXES = [("bench_x", "prismatic", (1, 0, 0)), ("bench_y", "prismatic", (0, 1, 0)), ("bench_z", "prismatic", (0, 0, 1)),
+        ("bench_lean", "revolute", (0, 1, 0)), ("bench_yaw", "revolute", (0, 0, 1)), ("bench_hand", "fixed", None)]
+
+
+def rot(axis, a):
+    c, s = np.cos(a), np.sin(a)
+    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]) if axis == "z" else np.array([[c, 0, s], [0, 1.0, 0], [-s, 0, c]])
+
+
+def make_hand(robot: str):
+    """A URDF of the right gripper's two fingers on six floating axes, its TCP at the
+    origin, and the fingers' vertices in the TCP frame: {finger: (vertices, sign)}."""
+    folder = Path(tempfile.mkdtemp(prefix="bench_"))
+    src = ET.parse(variants.write_urdf(robot, folder)).getroot()
+    m = variants.make_spec(robot).compile()
+    d = mujoco.MjData(m)
+    mujoco.mj_forward(m, d)
+    R, p = d.site("r_tcp").xmat.reshape(3, 3), d.site("r_tcp").xpos
+    root = ET.Element("robot", name="bench_hand")
+
+    def link(name):
+        el = ET.SubElement(root, "link", name=name)
+        i = ET.SubElement(el, "inertial")
+        ET.SubElement(i, "mass", value="0.1")
+        ET.SubElement(i, "inertia", ixx="1e-4", iyy="1e-4", izz="1e-4", ixy="0", ixz="0", iyz="0")
+
+    def joint(name, kind, parent, child, axis, xyz=(0, 0, 0), rpy=(0, 0, 0)):
+        el = ET.SubElement(root, "joint", name=name, type=kind)
+        ET.SubElement(el, "origin", xyz=" ".join(map(str, xyz)), rpy=" ".join(map(str, rpy)))
+        ET.SubElement(el, "parent", link=parent)
+        ET.SubElement(el, "child", link=child)
+        if axis is not None:
+            ET.SubElement(el, "axis", xyz=" ".join(map(str, axis)))
+            ET.SubElement(el, "limit", lower="-10", upper="10", effort="100", velocity="10")
+
+    link("bench")
+    at = "bench"
+    for name, kind, axis in AXES:
+        link(name + "_link")
+        joint(name, kind, at, name + "_link", axis, rpy=(np.pi, 0, 0) if kind == "fixed" else (0, 0, 0))
+        at = name + "_link"
+    verts = {}
+    for f in "rl":
+        b = m.body(f"link_r7{f}").id
+        Rb, pb = R.T @ d.xmat[b].reshape(3, 3), R.T @ (d.xpos[b] - p)
+        root.append(next(x for x in src.findall("link") if x.get("name") == f"link_r7{f}"))
+        rpy = (np.arctan2(Rb[2, 1], Rb[2, 2]), -np.arcsin(np.clip(Rb[2, 0], -1, 1)), np.arctan2(Rb[1, 0], Rb[0, 0]))
+        joint(f"joint_r7{f}", "prismatic", at, f"link_r7{f}", m.jnt_axis[m.joint(f"joint_r7{f}").id], pb, rpy)
+        pts = []
+        for g in range(m.body_geomadr[b], m.body_geomadr[b] + m.body_geomnum[b]):
+            if m.geom_contype[g] == 0:
+                continue
+            if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
+                i = m.geom_dataid[g]
+                v = m.mesh_vert[m.mesh_vertadr[i]:][: m.mesh_vertnum[i]]
+            else:  # a pad: box corners
+                v = np.array(list(itertools.product((-1, 1), repeat=3))) * m.geom_size[g]
+            Rg = d.geom_xmat[g].reshape(3, 3)
+            pts.append((v @ Rg.T + d.geom_xpos[g] - p) @ R)
+        axis = Rb @ m.jnt_axis[m.joint(f"joint_r7{f}").id]
+        verts[f] = (np.concatenate(pts), axis if f == "r" else -axis)
+    out = folder / "hand.urdf"
+    ET.ElementTree(root).write(out)
+    return out, verts
+
+
+def patch(width, cell):
+    """Two layers of cloth (vertices, triangles, number of vertices per layer, rows)."""
+    nx, ny = round(DEPTH / cell), round(width / cell)
+    gx, gy = np.meshgrid(np.arange(nx + 1) * cell, np.linspace(-width / 2, width / 2, ny + 1), indexing="ij")
+    n = gx.size
+    v = [np.c_[X_EDGE + gx.ravel(), gy.ravel(), np.full(n, TT + z)] for z in (0.009, 0.0115)]
+    tri = []
+    for i, j in itertools.product(range(nx), range(ny)):
+        a, b, c, e = (i * (ny + 1) + j, (i + 1) * (ny + 1) + j, (i + 1) * (ny + 1) + j + 1, i * (ny + 1) + j + 1)
+        tri += [(a, b, c), (a, c, e)] if (i + j) % 2 else [(a, b, e), (b, c, e)]
+    tri = np.array(tri)
+    return np.concatenate(v), np.concatenate([tri, tri + n]), n, ny + 1
+
+
+def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear, cell, width, out):
+    t0 = time.perf_counter()
+    urdf, fingers = make_hand(robot)
+    fn.au.ROBOT_URDF = urdf
+    v, tri, n, row = patch(width, cell)
+
+    def add(builder, prm):
+        builder.add_cloth_mesh(vertices=[wp.vec3(*(p * CM)) for p in v], indices=tri.reshape(-1).tolist(),
+                               rot=wp.quat_identity(), pos=wp.vec3(0.0, 0.0, 0.0), vel=wp.vec3(0.0, 0.0, 0.0),
+                               density=0.02, scale=1.0, **{**prm, "edge_ke": fg.BEND_KE})
+
+    sim = fn.FoldSim("bench", device, add_cloth=add)
+    sim.prismatic |= {"bench_x", "bench_y", "bench_z"}
+    a, b = np.radians(yaw), np.radians(-lean)  # -: fingers point toward +x, into the cloth
+    Rh = rot("y", b) @ rot("z", a) @ FLIP  # the hand's axes, in the order of AXES
+    lowest = min(((vf + g * ax) @ Rh.T)[:, 2].min() for g in (opening / 2, closed / 2, fg.GRIP_RELEASE)
+                 for vf, ax in fingers.values())
+    reach = -lowest  # how far the lowest part of the fingers is below the TCP
+    state = dict(p=np.array([X_EDGE + inset, 0.0, TT + reach + 0.06]), g=opening / 2)
+    frames, hands = [], []
+
+    def pose():
+        return dict(bench_x=state["p"][0], bench_y=state["p"][1], bench_z=state["p"][2], bench_yaw=a, bench_lean=b,
+                    joint_r7r=state["g"], joint_r7l=-state["g"])
+
+    def cloth():
+        return sim.state_0.particle_q.numpy() / CM
+
+    def go(seconds, path=None, g=None):
+        k = max(1, round(seconds * sim.fps))
+        g0 = state["g"]
+        for i in range(1, k + 1):
+            f = 0.5 - 0.5 * np.cos(np.pi * i / k)
+            if path:
+                state["p"] = path(f)
+            if g is not None:
+                state["g"] = g0 + f * (g - g0)
+            sim.set_robot_target(pose())
+            sim.step()
+            frames.append(cloth())
+            hands.append([*state["p"], a, b, state["g"]])
+
+    def line(to):
+        p0, to = state["p"].copy(), np.asarray(to, float)
+        return lambda f: p0 + f * (to - p0)
+
+    edge = np.r_[np.arange(row), n + np.arange(row)]  # both layers' near edge
+    y0 = v[edge, 1]
+    mid = np.abs(y0) <= 0.03 + 1e-9
+
+    def between():
+        rel = (cloth() - state["p"]) @ Rh
+        return (np.abs(rel[:, 0]) < 0.02) & (np.abs(rel[:, 1]) < state["g"] + 0.012) & (rel[:, 2] > -0.03) & (rel[:, 2] < 0.02)
+
+    sim.set_robot_pose(pose())
+    go(0.3)
+    grab = np.array([X_EDGE + inset, 0.0, TT + reach + 0.001])
+    go(0.7, line(grab))
+    go(0.6, g=closed / 2)
+    held0 = between()
+    # round the fold line, no further from it than the flap is wide
+    c = cloth()
+    x1 = X_EDGE + 2 * LINE - inset
+    under = np.hypot(c[:, 0] - x1, c[:, 1]) < 0.03
+    drop = np.array([x1, 0.0, c[under, 2].max() + reach + drop_clear])
+    arc = LINE - inset - 0.005
+    s0 = state["p"].copy()
+
+    def over(f):
+        return s0 + f * (drop - s0) + [0, 0, arc * np.sin(np.arccos(1 - 2 * f))]
+
+    for k in (0.5, 1.0):
+        base = 0.0 if k == 0.5 else 0.5
+        go(1.0, lambda f, base=base: over(base + 0.5 * f))
+        if k == 0.5:
+            held = between()
+            e = cloth()[edge]
+            gather = 1 - np.mean([np.linalg.norm(e[i + np.flatnonzero(mid[:row])[-1]] - e[i + np.flatnonzero(mid[:row])[0]])
+                                  for i in (0, row)]) / np.ptp(y0[mid])
+    if release == "in_place":
+        go(0.6, g=fg.GRIP_RELEASE)
+    else:  # two_stage: loosen, rise 3 cm, open wide
+        go(0.4, g=fg.GRIP_SLACK)
+        go(0.4, line(drop + [0, 0, 0.03]))
+        go(0.4, g=fg.GRIP_RELEASE)
+    go(0.7, line(drop + [0, 0, 0.08]))
+    up = int((cloth()[:, 2] > TT + 0.06).sum())
+    go(0.4)
+    want = np.c_[np.full(len(edge), X_EDGE + 2 * LINE), y0]
+    off = np.linalg.norm(cloth()[edge][:, :2] - want, axis=1) * 100
+    r = dict(robot=robot, yaw=yaw, lean=lean, inset_mm=round(inset * 1000, 1), opening_mm=round(opening * 1000),
+             closed_mm=round(closed * 1000, 1), release=release, drop_clear_mm=round(drop_clear * 1000, 1),
+             cell_mm=round(cell * 1000, 1), width_cm=round(width * 100, 1),
+             closed_lo=int(held0[:n].sum()), closed_hi=int(held0[n:].sum()),
+             held_lo=int(held[:n].sum()), held_hi=int(held[n:].sum()), gather=round(float(gather), 2),
+             off_mid=round(float(off[mid].mean()), 1), off_all=round(float(off.mean()), 1),
+             off_worst=round(float(off.max()), 1), up=up, wall_s=round(time.perf_counter() - t0))
+    out.mkdir(parents=True, exist_ok=True)
+    name = f"{robot}_y{yaw:g}_l{lean:g}_i{r['inset_mm']:g}_o{r['opening_mm']}_c{r['closed_mm']:g}_{release}_d{r['drop_clear_mm']:g}_{r['cell_mm']:g}mm"
+    np.savez_compressed(out / f"{name}.npz", cloth=np.array(frames, np.float32)[::3], hand=np.array(hands)[::3],
+                        tris=tri, result=json.dumps(r))
+    path = out / "bench.csv"
+    new = not path.exists()
+    with open(path, "a", newline="") as fh:
+        w = csv.DictWriter(fh, r.keys())
+        if new:
+            w.writeheader()
+        w.writerow(r)
+    print("  ".join(f"{k}={x}" for k, x in r.items()), flush=True)
+    return r
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+
+    def num(t):
+        return lambda s: [t(x) for x in s.split(",")]
+
+    ap.add_argument("--robot", type=num(str), default=["stock"], help="whose fingers (robot/aharobot/variants.py)")
+    ap.add_argument("--yaw", type=num(float), default=[0.0], help="deg: 0 = opening along the edge, 90 = across")
+    ap.add_argument("--lean", type=num(float), default=[0.0], help="deg from straight down, fingers toward the cloth")
+    ap.add_argument("--inset", type=num(float), default=[0.012], help="m, grasp point inside the edge")
+    ap.add_argument("--opening", type=num(float), default=[2 * fg.GRIP_OPEN], help="m between the fingers coming down")
+    ap.add_argument("--closed", type=num(float), default=[2 * fg.GRIP_CLOSED], help="m between the fingers, closed")
+    ap.add_argument("--release", type=num(str), default=["in_place"], help="in_place or two_stage")
+    ap.add_argument("--drop-clear", type=num(float), default=[fg.DROP_CLEAR], help="m, see fold_garment.py")
+    ap.add_argument("--cell", type=float, default=0.005, help="m, cloth mesh spacing (LeHome's garments: about 3 mm)")
+    ap.add_argument("--width", type=float, default=0.12, help="m, length of the edge")
+    ap.add_argument("--device", default=None)
+    ap.add_argument("--out", type=Path, default=Path("fold_runs/bench"))
+    a = ap.parse_args()
+    for case in itertools.product(a.robot, a.yaw, a.lean, a.inset, a.opening, a.closed, a.release, a.drop_clear):
+        robot, *rest = case
+        bench(robot, a.device, *rest, a.cell, a.width, a.out)
+
+
+if __name__ == "__main__":
+    main()
