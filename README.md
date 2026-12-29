@@ -55,6 +55,7 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 | `sim/dishwasher_loading/` | Dishwasher loading with AhaRobot in RoboCasa (MuJoCo, CPU is fine) |
 | `sim/dish_unloading/` | Dishwasher unloading into learned cupboard/drawer spots |
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
+| `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor, for both robots (MuJoCo, CPU is fine) |
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
 | `tests/` | Fast tests for `homebot/` and the robot models (`python -m pytest tests -q`) |
 | `docs/` | Setup notes and design decisions ([how the robot learns a new task](docs/task-learning.md)) |
@@ -231,3 +232,33 @@ In simulation it reaches 10 of 12 cupboard spots (stock: 0) and holds 1 kg at fu
 - The shoulder yaw motors ($250) can't simply be dropped: without them no dish got onto the
   shelf in simulation. Still open: whether both arms should share one lift. The wider fingers from modification 1 can be added
   to this one for about $30.
+
+### Optional, for either robot: bigger casters and a pivoting rear axle (about +$60 to +$120)
+
+Not in the totals above. The two can be bought separately. In simulation **neither helps it over taller
+thresholds**, because the driven front wheels are the limit and the published casters are already 5 in.
+The pivoting axle does keep more grip on uneven floor. Details: [sim/base_rolling](sim/base_rolling/README.md).
+
+| Part | Qty | Unit | Subtotal | Casters only | Axle only | Both | Price status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [6 in swivel caster, rubber, plate mount, 260 lb](https://www.zoro.com/zoro-select-swivel-plate-caster-tpr-6-in-260-lb-p14s-rp060k-12/i/G1647651/) | 2 | $25.49 | $51 | yes | | yes | Listed |
+| Rear beam: [3030 profile, 500 mm](https://www.jlcfa.com/serial/1874267829433.html) | 1 | $3.14 | $3 | yes | yes | yes | List, 22.6 RMB |
+| Brackets holding the beam behind the frame, screws | 1 set | $10 | $10 | yes | yes | yes | Est.; not designed yet |
+| [KP002 pillow block bearings, 15 mm, pair](https://www.walmart.com/ip/2pcs-KP002-15mm-Bore-Zinc-Alloy-Inner-Ball-Mounted-Pillow-Block-Insert-Bearing/443359383) | 1 | $12.89 | $13 | | yes | yes | Listed |
+| [15 mm steel shaft, 200 mm](https://www.zoro.com/usa-industrials-linear-shaft-15-mm-d-carbon-steel-zshaft-367/i/G602689242/) | 1 | $32.69 | $33 | | yes | yes | Listed; probably cheaper elsewhere |
+| Shaft clamps (SHF15), pair, and two rubber stops | 1 set | $14 | $14 | | yes | yes | Est. |
+| **Added** | | | | **$64** | **$73** | **$124** | |
+
+| Stock part | What happens to it | Casters only | Axle only | Both |
+| --- | --- | --- | --- | --- |
+| [5 in (125 mm) swivel casters](https://detail.tmall.com/item.htm?id=770033791115), 2 used, sold as 4 for 45.9 RMB | Replaced by the 6 in ones, or moved onto the beam | -$6 | kept | -$6 |
+| Casters' mounting straight to the frame | Replaced by the beam, 7 cm further back | | | |
+| Box for electronics at the back of the frame | Kept, but has to move forward or up to clear the pivot | | | |
+
+**Net: about +$60 (casters), +$75 (axle) or +$120 (both).** The robot's tail gets 5 to 7 cm longer, and it
+needs about 1.4 m to turn on the spot instead of 1.23 m.
+
+Cheaper or more useful for tall thresholds: a [3/4 in rubber ramp](https://www.walmart.com/ip/3-4-Rubber-Solid-Threshold-Ramp/17460758650)
+($41.49 per side), or 6.5 in (170 mm) hub motors in front, which climbed 23 to 28 mm square edges in simulation
+instead of 18 to 21 mm at 0.3 m/s. Those motors aren't priced here.
+
