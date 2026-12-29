@@ -64,11 +64,15 @@ joint (r6) from the URDF's ±90° to ±180°, to test whether that limit is what
 Cups, mugs and glasses go in the rack upside down, which a side grasp can't do with the
 URDF's ±90° wrist roll. The expert now turns them over without a wider wrist:
 
-1. **Push it over** (`tip_over`): the closed hand, pointing down, pushes the cup's side at
-   45% of its height toward -x (away from a mug's handle, so the handle ends up on top).
-   Pushing near the rim pressed the mug down as well, and it slid instead of tipping.
+1. **Tip it over from inside** (`tip_over_inside`): the closed fingers go 3 cm into the cup and
+   push its far wall. The stock arms tip it along the counter, away from a mug's handle. The
+   pitch arms can only reach away from their shoulder, so they tip it towards the wall.
+   Pushing the near wall from outside (`tip_over`, `CUP_FROM_INSIDE = False`) slides a mug along
+   at any height. It passed the trials below only because the arm had bumped the mug 1.5 cm to the
+   side on its way there. With the start moved by up to 6 cm it loaded 1 of 6 mugs and 1 of 6
+   glasses on the stock robot; from inside, 5 of 6 and 4 of 6.
 2. **Re-pick it lying down** (`regrasp_lying`): approach along the cup's axis from its
-   base end and pinch 4 cm in. Tipping the hand to point down then leaves the cup hanging
+   base end and pinch 4 cm in (7 cm for a glass, which crept out of the fingers at 4 cm). Tipping the hand to point down then leaves the cup hanging
    opening-down, with its centre of mass under the fingers.
 3. **Place from above** like a plate or a knife, so the arm stays above the rack.
 
@@ -78,6 +82,23 @@ glass lands on its heavy base.
 
 `--start-lying` stages a cup on its side to test steps 2 and 3 alone. `--no-regrasp` uses
 the old side-grasp-only plan.
+
+### With and without the motion planner (2026-12-29)
+
+`--planner` plans the big arm moves (`robot/aharobot/planning.py`), rejects arm poses that press
+on the robot itself, and parks the idle arm at the top of its lift. Every kind of dish except
+bowls, starts moved by up to 6 cm (`--item-jitter 0.06`):
+
+| Robot | Loaded, usual motion | Loaded, planner | Trials where the arm pressed on something, usual / planner |
+| --- | --- | --- | --- |
+| `tall_stock_gripper` | 42 of 54 | **52 of 54** | 17 / 3 |
+| `pitch` | being run | **being run** | being run |
+
+Both columns use the new cup handling above, and hold cutlery by the end that will point up
+in the basket. Some pieces go in handle down; held by the handle, no base pose reached their slot.
+That was the cause of the cutlery misses in the older results below. The stock robot without the
+planner loads 24 of 27 at the usual start spots, as before (now all the cutlery, but no glass),
+and 43 of 54 with moved starts.
 
 ### Results (2026-12-28, layouts 0, 1 and 2, stock ±90° wrist)
 

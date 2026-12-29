@@ -44,12 +44,27 @@ def base_velocity_ctrl(d: mujoco.MjData, m: mujoco.MjModel, forward: float, yaw_
     return np.array([forward * np.cos(yaw), forward * np.sin(yaw), yaw_rate])
 
 
+def cross(a, b):
+    """np.cross for two 3-vectors, about 20 times faster (IK spends most of its time here)."""
+    return np.array([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]])
+
+
+def _turn(Rc, R):
+    """0.5 * the sum of Rc[:, i] x R[:, i]: the rotation error from Rc to R (rad for small angles)."""
+    (a, b, c), (d, e, f), (g, h, i) = Rc.tolist()
+    (p, q, r), (s, t, u), (v, w, x) = R.tolist()
+    return 0.5 * np.array([(0 + (d * v - g * s)) + (e * w - h * t) + (f * x - i * u),
+                           (0 + (g * p - a * v)) + (h * q - b * w) + (i * r - c * x),
+                           (0 + (a * s - d * p)) + (b * t - e * q) + (c * u - f * r)])
+
+
 class Controller:
     """Scripted joint-space interpolation with IK targets for the TCP sites."""
 
     def __init__(self, m: mujoco.MjModel, d: mujoco.MjData, on_step=None):
         self.m, self.d = m, d
         self.on_step = on_step
+        self.planner = None  # set to a planning.ArmPlanner to plan big moves around obstacles
         self.jids = {s: [m.joint(j).id for j in ARM_JOINTS[s]] for s in "rl"}
         self.qadr = {s: [m.jnt_qposadr[j] for j in self.jids[s]] for s in "rl"}
         self.dadr = {s: [m.jnt_dofadr[j] for j in self.jids[s]] for s in "rl"}
@@ -225,11 +240,11 @@ class Controller:
             jacs = [jac_p[:, cols]]
             if R is not None:
                 Rc = d2.site_xmat[site].reshape(3, 3)
-                rows.append(0.3 * 0.5 * sum(np.cross(Rc[:, i], R[:, i]) for i in range(3)))
+                rows.append(0.3 * _turn(Rc, R))
                 jacs.append(0.3 * jac_r[:, cols])
             elif down:
                 z = d2.site_xmat[site].reshape(3, 3)[:, 2]
-                rows.append(0.3 * np.cross(z, [0, 0, -1.0]))
+                rows.append(0.3 * cross(z, [0, 0, -1.0]))
                 jacs.append(0.3 * jac_r[:, cols])
             e = np.concatenate(rows)
             if np.linalg.norm(e) < 1e-4:
@@ -242,7 +257,7 @@ class Controller:
         err = np.linalg.norm(np.asarray(pos) - d2.site_xpos[site])
         if R is not None:
             Rc = d2.site_xmat[site].reshape(3, 3)
-            err += 0.05 * np.linalg.norm(0.5 * sum(np.cross(Rc[:, i], R[:, i]) for i in range(3)))
+            err += 0.05 * np.linalg.norm(_turn(Rc, R))
         elif down:
             err += 0.05 * np.linalg.norm(np.cross(d2.site_xmat[site].reshape(3, 3)[:, 2], [0, 0, -1.0]))
         return d2.qpos[self.qadr[side]].copy(), err
@@ -250,7 +265,26 @@ class Controller:
     STOW = (0.0, -1.3, 2.5, 0.4)  # pitch variant: yaw, shoulder, elbow, wrist pitch, arm folded up
     CLEAR = 0.30  # pitch variant: how far above the goal big moves unfold (m)
 
+    def is_big_move(self, side: str, q_target) -> bool:
+        """Whether a move goes through free space, as against the short straight ones that
+        end in contact: the hand travels NEAR or further, or turns by more than 20 degrees."""
+        m, site = self.m, self.m.site(f"{side}_tcp").id
+        dg = mujoco.MjData(m)
+        dg.qpos[:] = self.d.qpos
+        dg.qpos[self.qadr[side]] = q_target
+        mujoco.mj_kinematics(m, dg)
+        turn = np.trace(dg.site_xmat[site].reshape(3, 3).T @ self.d.site_xmat[site].reshape(3, 3))
+        far = np.linalg.norm(dg.site_xpos[site] - self.d.site_xpos[site]) >= self.NEAR
+        return bool(far or turn < 1 + 2 * np.cos(0.35))
+
+    NEAR = 0.35  # m
+
     def move_joints(self, side: str, q_target, seconds: float, transit: bool = True):
+        if self.planner is not None and transit:
+            q_target = np.asarray(q_target, float)
+            if (self.planner.move(side, q_target) if self.is_big_move(side, q_target)
+                    else self.planner.line(side, q_target, seconds)):
+                return
         if self.pitch_arm and transit:
             q0 = np.array([self.d.ctrl[a] for a in self.aids[side]])
             qt = np.asarray(q_target, float)

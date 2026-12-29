@@ -147,6 +147,8 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
         # The pitch arm is ~0.8 m long and folds badly up close: stand further back.
         radii = tuple(dict.fromkeys(round(r + dr, 3) for dr in (0.15, 0.25, 0.0) for r in radii))
     other = "l" if side == "r" else "r"
+    other_lift = float(d.qpos[ctrl.qadr[other][0]])
+    other_lift = other_lift if other_lift > 1.05 else 1.0  # parked higher up (planning.py), or as usual
     best = None
     near = np.asarray(near, float)[:2]
     # rings of groups of candidate ((x, y), yaw): one group per direction around `near`, its
@@ -168,7 +170,7 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
                 d2.qpos[:] = d.qpos
                 _set_base(m, d2, bx, by, yaw)
                 # both lifts up (arms clear of counters) before checking the base
-                d2.qpos[ctrl.qadr[other][0]] = 1.0
+                d2.qpos[ctrl.qadr[other][0]] = other_lift
                 d2.qpos[ctrl.qadr[side][0]] = 1.0
                 mujoco.mj_forward(m, d2)
                 hits = robot_collisions(m, d2, ignore)
