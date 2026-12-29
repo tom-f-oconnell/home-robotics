@@ -5,6 +5,9 @@ scipy
 pillow
 # sim/dish_unloading (its env is a gymnasium environment)
 gymnasium
+# sim/clothes_storage (sock pairing); opencv also for robot/vision and homebot/practice
+opencv-python-headless
+networkx
 # only for robot/aharobot/build_model.py
 trimesh
 fast-simplification
@@ -17,4 +20,8 @@ imageio-ffmpeg
 matplotlib
 mcp>=1.2
 pytest
+# optional: robot/vision's neural detector
+onnxruntime
+huggingface_hub
+tokenizers
 # optional, only for `--judge anthropic` (Claude API): pip install anthropic

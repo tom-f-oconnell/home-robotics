@@ -62,6 +62,7 @@ PLANNER = False  # True: big arm moves are planned around obstacles (robot/aharo
 # that press on the robot itself are rejected, and the idle arm is parked at the top
 CUP_FROM_INSIDE = True  # tip cups over with the fingers inside; False: push from outside
 EYES = None  # None: item poses come from the simulator. Else a seeing.Eyes: from the head camera
+NOSLIP = 0  # MuJoCo's extra friction passes per step; at 0 held items creep out of closed fingers
 ITEM_JITTER = 0.0  # >0: move the item's start by up to this much (m), and turn cutlery up to 25 degrees
 
 
@@ -152,9 +153,10 @@ def attach_robot(scene_xml: str, wide_wrist: bool = False) -> mujoco.MjModel:
                            wrist_limit=limit).compile()
 
 
-def build(seed: int, item_type: str, wide_wrist: bool | float = False, start_lying: bool = False):
+def build(seed: int, item_type: str, wide_wrist: bool | float = False, start_lying: bool = False, others=()):
     """Scene with one item of `item_type` on the counter and AhaRobot. start_lying stages a
-    cup or glass on its side (opening toward -x), to test re-picking on its own."""
+    cup or glass on its side (opening toward -x), to test re-picking on its own. others: more
+    scene.PlacedItem to put in the scene, such as dishes that are already in the cupboard."""
     lay = loading_layout(seed)
     cands = [i for i in lay.items if i.type == item_type]
     if not cands:
@@ -166,11 +168,12 @@ def build(seed: int, item_type: str, wide_wrist: bool | float = False, start_lyi
         pos = [STAGE[0] + h / 2, 0.20, scene.COUNTER_Z + max(rb, rt) + 0.003]
         quat = scene.quat_from_axes(x=[0, 0, 1], z=[-1, 0, 0])
     it.pos, it.quat = np.array(pos, float), np.array(quat, float)
-    lay.items = [it]
+    lay.items = [it, *others]
     lay.rack_targets = {it.name: lay.rack_targets[it.name]}
     scene.WIRE_RACKS = WIRE_RACK
     scene.SINK = SINK
     m = attach_robot(scene.build_mjcf(lay, gripper=False), wide_wrist)
+    m.opt.noslip_iterations = NOSLIP
     d = mujoco.MjData(m)
     upper = lay.rack_targets[it.name].where == "dishwasher_upper"
     d.qpos[m.joint("lower_rack_slide").qposadr[0]] = 0.0 if upper else scene.RACK_OUT_Q

@@ -6,7 +6,7 @@ in the scripts). It is Dishwasher067 from RoboCasa's Lightwheel fixtures (Apache
 * The racks are the model's own, at full size, with every wire and tine a solid capsule
   (assets/rack_067.json, made by scripts/fit_rack.py), so plates really stand between
   tines and fingers can go between wires. RoboCasa itself gives this rack a solid floor
-  and flat walls. In the upper rack three of the four tine rows are folded down (left out)
+  and flat walls. In the upper rack the tine rows are folded down (left out)
   to make room for bowls and cups, and the cup shelves are folded away.
 * The shell and door are the model's drawing, squeezed to 0.86 m high to fit under the
   counter. What the robot can bump into there is plain boxes in the same places.
@@ -39,7 +39,6 @@ VISUALS = {"body": "visuals/Body001.obj", "door": "visuals/door.obj", "button": 
 TEXTURE = "visuals/T_BC001.png"
 
 RACK_DENSITY = 7850  # steel wire
-UPPER_TINE_Y = 0.046  # the only tine row left standing in the upper rack
 
 # Drawing (mesh frame: y toward the back, z up, front of the body at y = -0.26) to scene
 HEIGHT_SCALE, WIDTH_SCALE = 0.82, 0.64 / 0.643
@@ -190,9 +189,7 @@ def shell_xml(box) -> str:
 def rack_xml(name: str, rgba: str) -> str:
     """Wires and tines of one rack in the rack frame, and a grip bar at the front rim."""
     data = json.loads(RACK_JSON.read_text())
-    tines = data["tines"]
-    if name == "upper_rack":
-        tines = [t for t in tines if abs(t["pts"][0][1] - UPPER_TINE_Y) < 0.03 or abs(t["pts"][-1][1] - UPPER_TINE_Y) < 0.01]
+    tines = data["tines"] if name == "lower_rack" else []  # folded down, see above
     g = []
     for o in data["wires"] + tines:
         for a, b in zip(o["pts"][:-1], o["pts"][1:]):

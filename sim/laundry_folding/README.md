@@ -456,10 +456,21 @@ the rule (7.7), so the wad described under "Short top fold" is ugly but not what
 The last fold is: one hand in the middle of the hem gathers it, and the corners trail
 behind (one hem corner ends 12 to 18 cm from its shoulder). The hem is now carried with a
 hand at each corner, as on the long top (`--hem-hands 2`, the default; 1 is the old way).
-In a dry run from the three recorded positions both arms reach, but for seed 1 the arms
-touch. Where the planned gap is under 5 mm, one hand carries the middle of the hem with
-its fingers opening across the edge instead (see "The grasp on its own"). Neither way has
-run at full resolution yet: `run_short_top_hem.sh` does that on the stock robot.
+With it the short top passes 3 of 3 (`run_short_top_hem.sh`, RTX 3090, 2026-12-29, code
+from 7fcd3bd, stock robot, full resolution, whole folds from the start):
+
+| Seed | Hem corners to shoulders (rule 6.8) | Sleeve ends apart (rule 7.7) | `rect_fill` |
+| --- | --- | --- | --- |
+| 0 | 5.9, 2.9 | 6.9 | 0.79 |
+| 1 | 6.5, 4.3 | 6.3 | 0.78 |
+| 2 | 2.6, 4.3 | 6.4 | 0.82 |
+
+The result is a compact rectangle, still rumpled, and some distances are close to the
+limit. Resuming the three earlier failed runs just before the hem fold and doing only that
+fold differently also meets LeHome's rule 3 of 3, so the hem fold was what failed. In one of
+those (seed 1) the arms overlapped by 18 mm, so it doesn't count as a pass. Since then,
+where the planned gap is under 5 mm, one hand carries the middle of the hem with its fingers
+opening across the edge instead. That fallback hasn't run at full resolution yet.
 
 **The grasp on its own (`grasp_bench.py`).** The cloth never pushes back on the arm in
 this simulator, so a grasp can be studied with a floating gripper and no arm. The bench
@@ -480,6 +491,21 @@ change the outcome.
 
 Leaning the hand 30 degrees or more loses the cloth when the fingers open across the edge.
 Not yet swept finely: distance from the edge, opening, the taller design's flat pads.
+
+**The single runs above don't hold up.** With the hand off by a few millimetres and degrees
+each time (`grasp_sweep.py`, stock fingers), counting good folds:
+
+| Fingers open | 5 mm mesh | 1 cm mesh |
+| --- | --- | --- |
+| along the edge | 7 of 8 | 1 of 3 |
+| at 45 degrees | 2 of 3 | 3 of 3 |
+| across the edge | 5 of 8 | 3 of 3 |
+
+So the advantage of turning the hand came from the coarse mesh, which can't be used to rank
+grasps. Across the edge does gather less cloth (0.28 against 0.54), but the fold ends no
+better. The folds keep opening along the edge. `--opening 45` or `90` turns the hand in the
+garment folds (not in the short top's side folds), and `run_grasp_angles.sh` compares the
+three on whole garments; there is no longer a strong reason to run it.
 
 **Other garments, both robot designs (`run_garment_types.sh`).** The routines are written
 by hand, one per garment type, in terms of LeHome's key points, and were tuned on one
@@ -525,6 +551,93 @@ how far that had and hadn't been done). Grab sleeves
 meshes only; the default is back to 5.0, which passed at full resolution. The wrist only
 turns ±90°, so each hand can work either way round; choose which once per fold, for the
 whole path (choosing again at each point is what made the arms jump).
+
+## What LeHome's data and FoldNet add (2026-12-29)
+
+The question was whether *where to grab* and *how to grab* can be taken from other
+people's work, leaving the arm motion to our planner.
+
+**LeHome's demonstrations** (`lehome_grasps.py`). Its data and the winning policy
+([lehome_solution](https://github.com/IliaLarchenko/lehome_solution)) work in the joint
+angles of two SO-101 arms, so there is no grasp model to lift out. Forward kinematics turns
+the 1,000 released episodes into 3,250 grasps with a hand position, checked against their
+top-camera video. Median, and the middle half:
+
+| | LeHome | Ours |
+| --- | --- | --- |
+| fingertips above the table | 1.2 mm (0.8 to 1.6) | 1 mm |
+| gripper opening coming down | 5.8 cm (5.3 to 6.7) | 4 cm |
+| lean from straight down | 9 degrees (3 to 14) | 0 |
+| opening direction, 0 = across the carry | 22 degrees (10 to 37) | 0 where it can |
+| closing to letting go | 0.9 s (0.7 to 1.1) | 3 s or more |
+| height above the table when letting go | 7.5 cm (4.6 to 9.7) | about 1 cm above the stack |
+
+For tops, the grasp is about 2.5 cm inside the garment's edge (first grasp of each arm,
+from the outline in the first picture, about 200 episodes, one-off script not kept; the
+outline fit failed for trousers).
+
+**Do those grasps suit our fingers? No** (`grasp_sweep.py`). Each grasp is repeated with the
+hand off by up to 3 mm, 4 degrees of yaw and 3 of lean, on the bench's loose patch with a
+5 mm mesh, on CPU. Good = edge within 2.5 cm of a clean fold and no cloth left on the hand.
+Stock fingers (`tall_stock_gripper` and `pitch`):
+
+| Grasp depth | Let go above the cloth | Opening direction | Good |
+| --- | --- | --- | --- |
+| 1.2 cm (ours) | 1.2 cm (ours) | along the edge (ours) | **7 of 8** |
+| 1.2 cm | 1.2 cm | 45 degrees | 2 of 3 |
+| 1.2 cm | 1.2 cm | across | 5 of 8 |
+| 1.2 cm | 6 cm (like LeHome) | along | 1 of 4 |
+| 2.5 cm (like LeHome) | 1.2 cm | along | 0 of 4 |
+| 2.5 cm | 6 cm | along | 0 of 4 |
+
+So the bench gives no reason to change our depth, height or angle. The numbers of tries are
+small, so 7 of 8 against 5 of 8 is not a real ranking. The same sweep on a 1 cm mesh gave a
+different order (turned hands looked best), so don't rank grasps on that mesh. The wide flat
+pads of `tall` were only swept on the 1 cm mesh (1 of 36 good, cloth stayed on the hand in
+26), so that needs repeating at 5 mm before it counts.
+
+**A camera in place of known key points.** A small network trained on LeHome's first
+pictures, to point at where each arm first grabs, is within about 1 cm on garments it was
+trained on (32) and 2 to 7 cm on the 8 it wasn't. Always guessing the same spot gives 3 to
+7 cm. Too few different garments. FoldNet's thousands of shapes are the better source for
+this, but they need rendering first. Not kept in the repository.
+
+**FoldNet** ([code](https://github.com/chen01yx/FoldNet_code),
+[garments](https://huggingface.co/datasets/Bowie375/FoldNet), CC BY 4.0). Its simulated
+gripper has no fingers: it fixes every cloth point near the hand to the hand. So it says
+nothing about *how* to grab. Its garments and its folding order are useful. The code
+has no licence, so none of it is copied here.
+
+- `foldnet.py` loads its garments as ours. The file's panels aren't joined at the seams;
+  the loader joins them.
+- `paper_fold.py` runs our routines and arms on any garment with ideal cloth (each flap
+  mirrored over its fold line). It tests the plan, not the cloth. Passing everything (shape,
+  reach, arms apart, no jumps), 10 garments of each type except where noted:
+
+| | tall_stock_gripper | pitch |
+| --- | --- | --- |
+| FoldNet long tops | 10 | 9 |
+| FoldNet short tops, our three-part fold | 0 | 1 |
+| FoldNet short tops, `fold_top_foldnet` | **10** | **9** |
+| FoldNet long trousers | 10 | 9 |
+| FoldNet short trousers (pitch: 4 before the layout fix in fe0d5cf) | 10 | 10 |
+| LeHome long tops | 9 | 9 |
+| LeHome short tops (5 meshes), our three-part fold | 4 of 5 | 3 of 5 |
+| LeHome short tops, `fold_top_foldnet` | 3 of 5 | 3 of 5 |
+
+`fold_top_foldnet` turns each sleeve over about the shirt's side, so that it lands where its
+own length puts it, then lays the hem on the shoulders. Our three-part fold was laid out for
+a 13 cm wide shirt with 3 cm sleeves; FoldNet's are about 26 cm wide with 9 cm sleeves, and
+the arms can't reach or get in each other's way. Neither routine covers every shirt.
+`tall_onepost` and `pitch_onepost` give the same 10 and 9 with `fold_top_foldnet` on FoldNet's
+short tops.
+
+On simulated cloth: `tshirt_sp_0` on `tall_onepost` (3.5 mm mesh, hal) failed. The sleeves
+were grabbed 3 cm in, and the cloth beyond the fingers hung back under the hand instead of
+turning over: the sleeve ends finished 25.9 cm apart (limit 18.1, plan 10.2). The other four
+limits passed. Sleeves are now grabbed 1.2 cm in (`SLEEVE_INSET`), which leaves the plan
+checks' counts as they were; not yet tried on cloth.
+`run_foldnet_tops.sh cuda:0` does three such shirts on both designs.
 
 ## What driving the arms kinematically hides
 

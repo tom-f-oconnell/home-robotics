@@ -107,6 +107,26 @@ That was the cause of the cutlery misses in the older results below. The stock r
 planner loads 24 of 27 at the usual start spots, as before (now all the cutlery, but no glass),
 and 43 of 54 with moved starts.
 
+### Held items creep, and the bowls relied on it (2026-12-29)
+
+With MuJoCo's `noslip_iterations` at 0, the default here, a held item slowly creeps out of
+closed fingers. `--noslip 10` stops that. Both current designs, layouts 0 to 2, wire rack,
+planner on for everything but bowls (`slide_two_hands`):
+
+| Robot | Items | Creeping (0) | Fixed (10) |
+| --- | --- | --- | --- |
+| `tall_onepost` | all but bowls | 27 of 27 | 27 of 27 |
+| `tall_onepost` | bowls | 3 of 3 | **1 of 3** |
+| `pitch_onepost` | all but bowls | 20 of 27 | 20 of 27 |
+| `pitch_onepost` | bowls | 0 of 3 | 0 of 3 |
+| stock | bowls, `slide_two_hands` | see below | 2 of 3 |
+| stock | bowls, `held_two_hands` | see below | 2 of 3 |
+
+So **the bowl results below hold only for the creeping simulator**. With it fixed the bowl
+is tilted further once the right hand has left the rack, and in both `tall_onepost` failures
+the left hand still touches it at the end. The default stays 0 until the bowl routine copes;
+new work should use 10.
+
 ### Results (2026-12-28, layouts 0, 1 and 2, stock ±90° wrist)
 
 | Items | Loaded | How it's held |
