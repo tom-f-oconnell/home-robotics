@@ -314,8 +314,15 @@ shook the hand 1.5 cm sideways at the stack. The shake is gone: it knocked cloth
 (1.8 cm on the full-resolution short top, about 10 cm on a coarse long top), and near the
 edge of an arm's reach the hand couldn't follow it and strayed 2.6 cm.
 
-**The new way of letting go hasn't been run at full resolution yet.** The next 3090 run
-does that, and for every garment that fails it repeats one seed with the way used up to
+**The new way of letting go at full resolution (CPU, 2026-12-29, seed 0).** Long
+trousers' first fold: the cuff ends 3.3 cm from the waistband corner (4.0 cm the earlier
+way) and isn't lifted at all as the hand leaves. Short trousers, the whole fold: passes
+(waistband corners 3.6 cm apart, leg ends 1.0 cm; the rule allows 8.6), the first whole
+garment to pass at full resolution with every fix; cloth came up with the left hand once
+(71 vertices), the hand went back and freed it, and that side ended 4 cm from where it
+was laid. So opening in place can still hook cloth. Long top's first sleeve fold: the
+sleeve stays 1.2 cm from where it was laid. Short top: no better, see "Short top fold".
+The 3090 run repeats, for every garment that fails, one seed with the way used up to
 eb73eff (`old_release`: fingertips inside the top layer, `two_stage`). That older way is
 not hopeless for big flaps: at full resolution on the CPU, with the new arm motion, it
 left the long trousers' cuff 4.0 cm from the waistband corner and the long top's sleeve
@@ -356,12 +363,37 @@ and the `two_stage` release. The second recording shows how (see "Letting go" ab
 hand's fingertips are buried in the stack, the rising hand lifts the sleeve end with it,
 and the flap is left standing on its edge. The flap is 4 cm wide at the sleeve and only
 1 cm at the hem, so little weight holds it down, and the rule leaves each sleeve end about
-2 cm of room. Whether it stays when it is let go of cleanly is the first thing the next
-run shows. All three folds run end to end on an
-800-vertex mesh, which says nothing about how they fold.
+2 cm of room. All three folds run end to end on an 800-vertex mesh, which says nothing
+about how they fold.
+
+Letting go cleanly doesn't fix it (full resolution, CPU, 2026-12-29): with the hand
+opening in place above the stack the sleeve ends finish 16.0 cm apart after the first
+side fold (15.1 before; a clean fold of one side gives about 11.4). Drawn layer by layer,
+the recording shows that the sleeve is never turned over. Two things were wrong, and
+only the first is dealt with:
+
+- The hands went up by the strip's width plus 0.8 cm and across 1 cm higher still, and
+  the drop is 2.5 cm higher than the grab, so over the fold line the sleeve hand was 7 cm
+  above the table with a 4 cm strip in it. The whole side of the shirt came off the table
+  and was carried across (the shoulder was dragged 4 cm along the side). Now each hand
+  goes round the fold line on an arc no wider than the strip (`--side-path arc`, the
+  default; `over` is the old path). Result: 15.4 cm, a little better.
+- The fingers close along the sleeve's edge and gather it into a wad. The wad is set
+  down where the sleeve end belongs (4.5 cm inside the fold line), layers the same way up
+  as before, and when the fingers open it spreads out again with the sleeve end on the
+  outside: 2 cm back at the moment of opening, before the hand has moved, and at the fold
+  line 4 s later. Not solved. Things to try: fingers closing across the edge, so that
+  the cloth is bent and not gathered; a cloth-to-finger distance nearer the mesh spacing
+  (it is 0.8 cm, on a 3 mm mesh and a 4 cm flap).
 
 Debugging options: `--folds 2` or `--folds 1,3` does only those folds, `--stop-after N`
 ends the run after N folds (the recording, trace and scores are still written).
+`--resume fold_runs/top_short_0.npz --at 4.8` starts from a recording: up to that time
+the recorded cloth is put back frame by frame and nothing is simulated, the arm commands
+are worked out again and have to match the recorded ones (the run stops if they don't),
+then the simulation takes over. It is for trying a change to a later step without paying
+for the run up to it. A long trousers fold resumed at the drop ended with the cuff
+3.2 cm from the waistband corner; the original run gave 3.3.
 `--release`, `--grab-height` and `--retries` are described above.
 
 **First full-resolution runs (Tom's RTX 3090, 2026-12-28, code from 7129722, seed 0,

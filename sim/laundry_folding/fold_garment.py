@@ -82,6 +82,15 @@ ARM_GAP_MAX = 0.3  # m, distances beyond this aren't measured
 # turned 180 degrees the other way round, and the wrist then spun half a turn in 3 frames
 # (40 to 70 rad/s, the hand moving at 3 to 4 m/s) and threw the cloth out of the fingers.
 # Planned moves here stay under about 4 rad/s. A run with a jump doesn't count.
+# Short top, folding a long side in: the path each hand takes from grab to drop.
+#   "arc"   round the fold line, no further from it than the strip is wide there
+#   "over"  as up to 2026-12-29: straight up by the strip's width plus 0.8 cm, across 1 cm
+#           higher still, and down. With the drop 2.5 cm higher than the grab that put the
+#           hand 7 cm above the table over the fold line with a 4 cm strip in it, so the
+#           whole side of the shirt came off the table and was carried across, not folded:
+#           the sleeve arrived as a wad, the right way up, and spread back out when let go.
+SIDE_PATHS = ("arc", "over")
+REPLAY_TOL = 1e-3  # --resume: arm commands may differ this much (rad or m) from the recorded ones
 JUMP_SPEED = 10.0
 ARM_OVERLAP_TOL = 0.003  # m, the arms may overlap this much before a run is thrown out
 REACH_MISS = 0.005  # m: a hand ending a move further than this from where it was sent gets a note in the trace
@@ -206,6 +215,7 @@ class Episode:
         self.unhooks = UNHOOKS
         self.grab_height = GRAB_HEIGHT
         self.drop_clear = DROP_CLEAR
+        self.side_path = SIDE_PATHS[0]
         # finger collision meshes, to measure how close the fingertips come to the table
         self.finger_meshes = finger_meshes(self.m)
         self.min_table_gap, self.min_table_gap_at = np.inf, (0.0, "")
@@ -228,6 +238,9 @@ class Episode:
         self.stop_after = None  # debugging: stop after this many folds
         self.only_folds = None  # debugging: do only these folds (numbered from 1)
         self.folds_done = 0
+        # --resume: (cloth frames, arm commands) of an earlier recording, replayed up to
+        # frame replay_until instead of being simulated (see frame())
+        self.replay, self.replay_until, self.replay_off, self.frames_replayed = None, 0, 0.0, 0
         self.t0 = time.perf_counter()
 
     def _make_sim(self, v, device, substeps, bend):
@@ -274,11 +287,18 @@ class Episode:
 
     def frame(self):
         p = self._pose()
-        self.sim.set_robot_target(p)
-        self.sim.step()
-        self.qpos_frames.append([p.get(n, 0.0) for n in self.mj_names])
-        self.cloth_frames.append(self.sim.state_0.particle_q.numpy() / CM)
+        row = [p.get(n, 0.0) for n in self.mj_names]
+        i = len(self.qpos_frames)
+        if i < self.replay_until:
+            self._replay_frame(i, row)
+        else:
+            self.sim.set_robot_target(p)
+            self.sim.step()
+            self.cloth_frames.append(self.sim.state_0.particle_q.numpy() / CM)
+        self.qpos_frames.append(row)
         n = len(self.qpos_frames)
+        if n == self.replay_until:
+            self._take_over(p)
         if self.q_last is not None:
             for s in "rl":  # the five turning joints (the first is the lift)
                 v = float(np.abs(self.q[s][1:] - self.q_last[s][1:]).max()) * self.sim.fps
@@ -295,9 +315,39 @@ class Episode:
                 self.min_table_gap, self.min_table_gap_at = low, (self.now(), bn)
         if n % TRACE_EVERY == 0:
             self.samples.append(self._sample())
-        if n % 120 == 0:
+        if n % 120 == 0 and n > self.replay_until:
             el = time.perf_counter() - self.t0
-            print(f"  {n / self.sim.fps:.0f} s simulated, {el / n:.2f} s/frame", flush=True)
+            print(f"  {n / self.sim.fps:.0f} s simulated, {el / (n - self.frames_replayed):.2f} s/frame", flush=True)
+
+    def _replay_frame(self, i, row):
+        """One frame of --resume's replay: nothing is simulated, the cloth is put where the
+        recording has it after this frame. Everything that decides what the arms do reads
+        the cloth from the simulator's state, so the run makes the same decisions again;
+        the arm commands that come out are compared with the recorded ones, and the run
+        stops if they differ (other settings, or other code, before the resume point)."""
+        cloth, qpos = self.replay
+        off = float(np.abs(np.asarray(row) - qpos[i]).max())
+        if off > REPLAY_TOL:
+            raise SystemExit(
+                f"--resume: at {i / self.sim.fps:.2f} s the arms are asked for something else than in the "
+                f"recording (a joint differs by {off:.4f} rad or m). Before the resume point the run has to "
+                "be the same as the recorded one: same garment, seed and settings, and a resume time before "
+                "the first step that the changed setting touches.")
+        self.replay_off = max(self.replay_off, off)
+        self.sim.state_0.particle_q.assign(cloth[i] * CM)
+        self.cloth_frames.append(cloth[i].copy())
+
+    def _take_over(self, p):
+        """End of --resume's replay: give the cloth the speed it had between the last two
+        recorded frames, put the simulator's robot where the arms are, and simulate from
+        the next frame on."""
+        cloth, _ = self.replay
+        self.sim.state_0.particle_qd.assign((cloth[-1] - cloth[-2]) * (self.sim.fps * CM))
+        self.sim.set_robot_pose(p)
+        self.frames_replayed = len(cloth)
+        self.note("resumed", frames_replayed=len(cloth), arm_commands_off_by=round(self.replay_off, 6))
+        self.replay = None
+        self.t0 = time.perf_counter()  # s/frame from here on is for simulated frames
 
     # --- trace -----------------------------------------------------------------------
     def now(self):
@@ -451,13 +501,19 @@ class Episode:
             drop[s] = tgt + short * back
         self.carry(grab, drop, odir, lift)
 
-    def carry(self, grab: dict, drop: dict, odir: dict, lift=0.07, rise=0.03, grip_open=GRIP_OPEN, again=False):
+    def carry(self, grab: dict, drop: dict, odir: dict, lift=0.07, rise=0.03, grip_open=GRIP_OPEN, again=False,
+              arc=None):
         """One fold: grab the cloth at {side: xyz} with the fingers opening along
         {side: direction}, lift it by `lift` (a number or {side: m}), carry it over
         (`rise` higher still at the half-way point), lay it down at {side: xyz} and take
         the hands back to their parking places. Then it checks where the cloth it had hold
         of ended up; with --retries, a hand whose cloth ended far from where it was put
-        goes back for it once."""
+        goes back for it once.
+
+        `arc`: {side: m}. For a flap narrower than the hand would lift it: instead of up,
+        across and down, the hand goes from grab to drop along an arc that is this much
+        above the straight line between them at the top, so that the flap turns over about
+        the fold line and the cloth on the other side of the line stays on the table."""
         if not again and self.only_folds and self.folds_done + 1 not in self.only_folds:
             self.folds_done += 1
             return
@@ -474,17 +530,24 @@ class Episode:
             # around them, and lifting away pulls the fold back open.
             top[s] = self.top_at(drop[s][:2])
             drop[s][2] = max(top[s] + fn.FINGER_REACH + self.drop_clear, TT + self.grab_height)
-        up = {s: grab[s] + [0, 0, lift[s]] for s in sides}
-        mid = {s: 0.5 * (grab[s] + drop[s]) + [0, 0, lift[s] + rise] for s in sides}
+        if arc:
+            # points on the arc a quarter, half and three quarters of the way round
+            f = [0.5 - 0.5 * np.cos(a) for a in (np.pi / 4, np.pi / 2, 3 * np.pi / 4)]
+            h = [np.sin(a) for a in (np.pi / 4, np.pi / 2, 3 * np.pi / 4)]
+            via = {s: [grab[s] + f_ * (drop[s] - grab[s]) + [0, 0, arc[s] * h_] for f_, h_ in zip(f, h)]
+                   for s in sides}
+        else:
+            via = {s: [grab[s] + [0, 0, lift[s]], 0.5 * (grab[s] + drop[s]) + [0, 0, lift[s] + rise]] for s in sides}
         self.stage = f"fold {self.folds_done + 1}" + (" again" if again else "")
         hover = {s: grab[s] + [0, 0, 0.06] for s in sides}
         away = {s: drop[s] + [0, 0, 0.08] for s in sides}  # as far as release() lifts
         odir, gap, turned, q_hover = self._plan_hands(
-            {s: [hover[s], grab[s], up[s], mid[s], drop[s], away[s]] for s in sides}, odir)
+            {s: [hover[s], grab[s], *via[s], drop[s], away[s]] for s in sides}, odir)
         self.way_round = set(sides)  # from here to the end of release() each hand keeps this way round
         self.note("plan", **{f"grab_{s}": grab[s] for s in sides}, **{f"drop_{s}": drop[s] for s in sides},
                   **{f"opening_{s}": np.asarray(odir[s], float) for s in sides},
                   planned_arm_gap_mm=round(gap * 1000), hands_turned_deg=turned,
+                  **({"arc_top_mm": {s: round(arc[s] * 1000) for s in sides}} if arc else {}),
                   cloth_at_drop_mm={s: round((top[s] - TT) * 1000) for s in sides},
                   fingertips_stop_mm={s: round((drop[s][2] - fn.FINGER_REACH - TT) * 1000) for s in sides})
         self.move_joints(1.5, q_hover, {s: grip_open for s in sides})
@@ -495,10 +558,11 @@ class Episode:
         held = {s: self.held_ids(s) for s in sides}
         self.note("closed", near_fingers={s: self.caught(s) for s in sides}, held={s: len(held[s]) for s in sides},
                   **self.cloth_by(sides))
-        self.move(1.0, {s: (up[s], odir[s]) for s in sides})
+        self.move(1.0, {s: (via[s][0], odir[s]) for s in sides})
         self.note("lifted", near_fingers={s: self.caught(s) for s in sides}, keys=self.keys())
-        self.move(1.5, {s: (mid[s], odir[s]) for s in sides})
-        self.move(1.5, {s: (drop[s], odir[s]) for s in sides})
+        for i in range(1, len(via[sides[0]])):
+            self.move(1.0 if arc else 1.5, {s: (via[s][i], odir[s]) for s in sides})
+        self.move(1.0 if arc else 1.5, {s: (drop[s], odir[s]) for s in sides})
         self.note("at drop", near_fingers={s: self.caught(s) for s in sides}, keys=self.keys(),
                   **self.cloth_by(sides))
         self.release({s: (drop[s], odir[s]) for s in sides}, {s: top[s] + HOOK_ABOVE for s in sides})
@@ -770,14 +834,20 @@ class Episode:
         line = hem + (half - a) * n  # a point on the fold line (which runs along u)
         grab = {"r": hem - 0.004 * n + 0.015 * u,  # on the strip, 1.5 cm up from the hem
                 "l": slv + 0.002 * n + 0.018 * u}  # on the sleeve, clear of its edges
-        drop, lift = {}, {}
+        drop, lift, arc = {}, {}, {}
         for s_, g in grab.items():
             out = float((line - g) @ n)  # how far outside the fold line the hand grabs
             drop[s_] = g + 2 * out * n
             lift[s_] = out + 0.008
+            # The strip is `out` wide where this hand holds it, so the hand may not go
+            # further than that from the fold line or it takes the cloth beyond the line
+            # along (SIDE_PATHS). The arc's top is a little under `out` above the line from
+            # grab to drop: that line itself rises, by as much as the drop is higher.
+            arc[s_] = max(out - 0.005, 0.004)
         self.note("side fold", right=right, fold_line_from_centre_mm=round(a * 1000),
                   outside_line_mm={s_: round(float((line - g) @ n) * 1000) for s_, g in grab.items()})
-        self.carry(grab, drop, {s_: u for s_ in grab}, lift=lift, rise=0.01)
+        self.carry(grab, drop, {s_: u for s_ in grab}, lift=lift, rise=0.01,
+                   arc=arc if self.side_path == "arc" else None)
 
     def fold(self):
         k = self.keys
@@ -876,11 +946,23 @@ def append_row(res: Path, row: dict):
 
 def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND_KE, stop_after=None,
         only_folds=None, release=RELEASE_MODES[0], retries=0, grab_height=GRAB_HEIGHT, unhooks=UNHOOKS,
-        drop_clear=DROP_CLEAR):
+        drop_clear=DROP_CLEAR, resume=None, side_path=SIDE_PATHS[0]):
+    """One episode. `resume`: (recording .npz of an earlier run of the same garment and seed,
+    seconds): replay that recording up to that time and simulate only from there on, to
+    try a change to a later step without paying for the run up to it."""
     t0 = time.perf_counter()
     ep = Episode(kind, seed, device, vertices, substeps, bend)
     ep.stop_after, ep.only_folds, ep.release_mode, ep.retries_left = stop_after, only_folds, release, retries
-    ep.grab_height, ep.unhooks, ep.drop_clear = grab_height, unhooks, drop_clear
+    ep.grab_height, ep.unhooks, ep.drop_clear, ep.side_path = grab_height, unhooks, drop_clear, side_path
+    if resume:
+        rec = np.load(resume[0], allow_pickle=False)
+        n = int(round(resume[1] * ep.sim.fps))
+        if str(rec["garment"]) != kind or rec["cloth"].shape[1] != len(ep.g.vertices):
+            raise SystemExit(f"--resume: {resume[0]} is not a recording of this garment at this resolution")
+        if list(rec["joint_names"]) != ep.mj_names or not 2 <= n <= len(rec["cloth"]):
+            raise SystemExit(f"--resume: {resume[0]} has {len(rec['cloth']) / ep.sim.fps:.1f} s of this robot's "
+                             f"motion; --at has to lie within it")
+        ep.replay, ep.replay_until = (rec["cloth"][:n], rec["qpos"][:n]), n
     ep.note("start", keys=ep.keys(), offset=np.asarray(ep.off), yaw_deg=round(float(np.degrees(ep.yaw)), 1))
     ep.wait(settle)
     tris = ep.sim.model.tri_indices.numpy()
@@ -944,7 +1026,9 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
                rule_pass=bool(ok), arm_gap_mm=gap_mm, release=release, level_share=round(level_end, 2),
                level_share_flat=round(level_start, 2), fold_misses=ep.fold_misses, retries=ep.retries,
                table_gap_mm=table_mm, grab_height_mm=round(grab_height * 1000, 1), max_joint_speed=speed,
-               unhooks_allowed=unhooks, drop_clear_mm=round(drop_clear * 1000, 1))
+               unhooks_allowed=unhooks, drop_clear_mm=round(drop_clear * 1000, 1),
+               resumed_at_s=round(ep.frames_replayed / ep.sim.fps, 2) if resume else "",
+               side_path=side_path if kind == "top_short" else "")
     append_row(out / "fold_results.csv", row)
     # a small trace of the run (key points and both hands 6 times a second, plus an event
     # at each step of each fold), enough to see what went wrong without the video
@@ -962,7 +1046,8 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
           + f" fastest joint {speed} rad/s, reach within {row['worst_ik_mm']} mm"
           + f"  footprint {row['footprint_ratio']}, pile {row['pile_cm']} cm, fills {row['rect_fill']} of its rectangle"
           + f" ({'neat' if row['neat'] else 'not neat'})"
-          + f"  [{row['sim_seconds']} s sim, {row['wall_seconds']} s wall]" + (f"  error: {err}" if err else ""))
+          + f"  [{row['sim_seconds']} s sim" + (f", the first {row['resumed_at_s']} s replayed" if resume else "")
+          + f", {row['wall_seconds']} s wall]" + (f"  error: {err}" if err else ""))
     return row
 
 
@@ -992,7 +1077,18 @@ def main():
                          "with it (0 = never: it just leaves)")
     ap.add_argument("--retries", type=int, default=0,
                     help="how many times in a run a hand may go back for cloth that didn't stay where it was put")
+    ap.add_argument("--side-path", choices=SIDE_PATHS, default=SIDE_PATHS[0],
+                    help="short top: how the hands take a long side over the fold line (see SIDE_PATHS)")
+    ap.add_argument("--resume", type=Path, default=None,
+                    help="recording (.npz) of an earlier run of this garment and seed to start from: it is "
+                         "replayed up to --at and only the rest is simulated (the run has to be the same as "
+                         "the recorded one up to there)")
+    ap.add_argument("--at", type=float, default=None, help="with --resume: the time to resume at, s")
     a = ap.parse_args()
+    if (a.resume is None) != (a.at is None):
+        ap.error("--resume and --at go together")
+    if a.resume is not None and a.seeds:
+        ap.error("--resume is for one seed (--seed)")
     seeds = [a.seed]
     if a.seeds:
         lo, hi = (int(x) for x in a.seeds.split("-"))
@@ -1000,7 +1096,8 @@ def main():
     only = [int(x) for x in a.folds.split(",")] if a.folds else None
     rows = [run(a.garment, s, a.device, a.vertices, a.substeps, a.out, bend=a.bend, stop_after=a.stop_after,
                 only_folds=only, release=a.release, retries=a.retries, grab_height=a.grab_height,
-                unhooks=a.unhooks, drop_clear=a.drop_clear) for s in seeds]
+                unhooks=a.unhooks, drop_clear=a.drop_clear, side_path=a.side_path,
+                resume=(a.resume, a.at) if a.resume is not None else None) for s in seeds]
     n = len(rows)
     print(f"{sum(r['success'] for r in rows)}/{n} passed (LeHome's rule, arms clear of each other, fingers "
           f"out of the table, no jumps), {sum(r['rule_pass'] for r in rows)}/{n} passed LeHome's rule alone, "
