@@ -24,6 +24,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--types", nargs="+", default=TYPES)
     ap.add_argument("--seed", type=int, default=2)
+    ap.add_argument("--seeds", type=int, nargs="+", help="several layouts in one run (overrides --seed)")
+    ap.add_argument("--bowl-mode", default=None,
+                    help="how bowls are handled (run_trial's regrasp= for bowls), e.g. slide_two_hands: the bowl "
+                         "starts upside down, is slid to the counter edge and carried to the rack with both hands; "
+                         "two_hands: an upright bowl is turned over at the counter edge first")
+    ap.add_argument("--bowl-jitter", type=float, default=0.0,
+                    help="move the bowl's start by up to this many metres in x and y (differs per seed)")
     ap.add_argument("--gif", action="store_true")
     ap.add_argument("--wide-wrist", action="store_true", help="last wrist joint +-180 deg instead of +-90")
     ap.add_argument("--controller-wrist", action="store_true",
@@ -36,10 +43,11 @@ def main():
     from dishwasher_loading import aharobot_loading
     from dishwasher_loading.aharobot_loading import WRIST_CONTROLLER
     aharobot_loading.WIRE_RACK = args.wire_rack
+    aharobot_loading.BOWL_JITTER = args.bowl_jitter
     wrist = True if args.wide_wrist else WRIST_CONTROLLER if args.controller_wrist else False
     os.makedirs(args.out, exist_ok=True)
     rows = []
-    for t in args.types:
+    for seed, t in [(sd, t) for sd in (args.seeds or [args.seed]) for t in args.types]:
         frames, renderer = [], [None]
         k = [0]
 
@@ -56,12 +64,13 @@ def main():
 
         t0 = time.time()
         try:
-            tr = run_trial(args.seed, t, on_step=on_step if args.gif else None, wide_wrist=wrist, regrasp=False if args.no_regrasp else None,
+            regrasp = args.bowl_mode if t == "bowl" and args.bowl_mode else False if args.no_regrasp else None
+            tr = run_trial(seed, t, on_step=on_step if args.gif else None, wide_wrist=wrist, regrasp=regrasp,
                            start_lying=args.start_lying)
             row = dict(type=t, success=bool(tr.success), grasped=bool(tr.grasped), stage=tr.stage, notes=tr.notes)
         except ValueError as e:
             row = dict(type=t, success=None, notes=[str(e)])
-        row["seed"] = args.seed
+        row["seed"] = seed
         row["wire_rack"] = args.wire_rack
         row["wrist"] = "full" if args.wide_wrist else "controller" if args.controller_wrist else "urdf"
         row["wall_s"] = round(time.time() - t0, 1)
@@ -70,9 +79,12 @@ def main():
         if frames:
             import imageio
 
-            imageio.mimsave(os.path.join(args.out, f"{t}.gif"), frames, duration=0.05, loop=0)
+            name = f"{t}_{seed}.gif" if args.seeds else f"{t}.gif"
+            imageio.mimsave(os.path.join(args.out, name), frames, duration=0.05, loop=0)
     with open(os.path.join(args.out, "results.json"), "w") as f:
         json.dump(rows, f, indent=1)
+    done = [r for r in rows if r["success"] is not None]
+    print(f"loaded {sum(r['success'] for r in done)} of {len(done)}")
 
 
 if __name__ == "__main__":
