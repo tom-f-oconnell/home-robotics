@@ -1,0 +1,280 @@
+"""A dresser with folded clothes in its drawers, a side table with one folded garment to put
+away, and optionally the robot.
+
+World frame: the dresser's closed front is the plane y = 0, the robot stands at y < 0, and
+drawers slide towards it. A drawer's own frame has its origin at the middle of its floor
+when closed, x to the right, y to the back.
+
+Each episode (`random_home(seed)`) decides what lives where. A Region is one column of a
+drawer: a garment type, how it is kept, and which way it faces:
+
+  flat    lying in stacks; `facing` is where the neat folded edge points: front, back,
+          left or right (front = towards the person at the dresser)
+  filed   standing in a row, folded edge up, one behind the other from the back of the drawer
+
+Garments already in the drawers are single soft-contact blocks. The one the robot carries is
+a chain of thin plates with loose hinges, so it hangs and drapes, but can't come unfolded
+(carry_bench.py looks at that separately). A light band across the top marks the end
+opposite the folded edge, as a collar or waistband does on a real garment.
+"""
+
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import mujoco
+import numpy as np
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "robot" / "aharobot"))
+import variants  # noqa: E402
+
+# m
+IN_W, IN_D, WALL_H, T = 0.74, 0.40, 0.15, 0.012  # drawer inside: width, depth, wall height; board thickness
+FLOORS = (0.80, 0.58, 0.36, 0.14)  # height of each drawer's floor, top drawer first
+OPEN = 0.40  # how far a drawer slides out (full-extension slides)
+Y_IN = 0.02  # closed: the inside starts this far behind the front
+TABLE_X, TABLE_W, TABLE_D, TABLE_Z = -0.95, 0.70, 0.50, 0.75  # the side table
+OVERHANG = 0.06  # how far the folded edge sticks out over the table's front edge (less for short ones)
+TABLE_Y = 0.10  # the table's front edge
+HANDLE_OUT = 0.045  # handle bar in front of the drawer
+HANDLE_X = 0.18  # handles are this far left and right of the middle
+FACING = {"front": 0.0, "right": np.pi / 2, "back": np.pi, "left": -np.pi / 2}  # turn about z
+
+# type: flat form (width along the folded edge, length away from it, thickness), filed form
+# (width, height standing, thickness), mass, colours
+TYPES = {
+    "tshirt": ((0.20, 0.22, 0.020), (0.20, 0.110, 0.040), 0.16),
+    "trousers": ((0.18, 0.26, 0.026), (0.18, 0.120, 0.045), 0.40),
+    "sweater": ((0.25, 0.25, 0.036), (0.24, 0.125, 0.060), 0.45),
+    "underwear": ((0.12, 0.12, 0.014), (0.12, 0.080, 0.025), 0.05),
+    "socks": ((0.09, 0.13, 0.022), (0.09, 0.090, 0.030), 0.06),
+}
+COLORS = [(0.15, 0.25, 0.5), (0.6, 0.15, 0.15), (0.2, 0.2, 0.22), (0.25, 0.45, 0.3), (0.45, 0.35, 0.55), (0.75, 0.45, 0.2), (0.35, 0.5, 0.6)]
+BAND = (0.93, 0.92, 0.88)
+
+
+@dataclass
+class Region:
+    drawer: int
+    x: tuple  # the column, in the drawer's frame
+    type: str
+    style: str  # flat or filed
+    facing: str  # flat only; filed is always folded edge up
+
+
+@dataclass
+class Item:
+    name: str
+    type: str
+    style: str
+    size: tuple  # width, length or height, thickness
+    pos: np.ndarray  # drawer frame, middle of the block
+    yaw: float
+    region: int
+    rgb: tuple
+
+
+@dataclass
+class Home:
+    regions: list
+    items: list = field(default_factory=list)
+
+
+def turned_size(size, facing):
+    """Footprint (x, y) of a flat garment."""
+    w, l, _ = size
+    return (w, l) if facing in ("front", "back") else (l, w)
+
+
+def random_home(seed: int) -> Home:
+    rng = np.random.default_rng(seed)
+    home = Home([])
+    types = [str(t) for t in rng.permutation(list(TYPES))]
+    drawers = list(rng.permutation(len(FLOORS)))
+    # 5 types over 4 drawers: one shared drawer at least; some drawers stay empty
+    share = [types[:2], types[2:3], types[3:]] if rng.random() < 0.5 else [types[:1], types[1:3], types[3:4], types[4:]]
+    for dr, ts in zip(drawers, share):
+        x = -IN_W / 2
+        spare = IN_W
+        cols = []
+        for t in ts:
+            flat, filed, _ = TYPES[t]
+            style = "filed" if rng.random() < 0.35 else "flat"
+            facing = str(rng.choice(["front", "back", "left", "right"])) if style == "flat" else "up"
+            w = filed[0] if style == "filed" else turned_size(flat, facing)[0]
+            cols.append((t, style, facing, w))
+            spare -= w + 0.05
+        for t, style, facing, w in cols:
+            x += rng.uniform(0.2, 0.8) * spare / len(cols) * 0.5
+            home.regions.append(Region(int(dr), (x, x + w + 0.05), t, style, facing))
+            x += w + 0.05 + 0.2 * spare / len(cols)
+    n = 0
+    for k, r in enumerate(home.regions):
+        flat, filed, _ = TYPES[r.type]
+        cx = (r.x[0] + r.x[1]) / 2
+        if r.style == "filed":
+            w, h, t = filed
+            room = int((IN_D - 0.02) / (t + 0.006))
+            for i in range(int(rng.integers(2, max(3, room - 1)))):
+                y = IN_D / 2 - 0.008 - t / 2 - i * (t + 0.006)
+                home.items.append(Item(f"c{n}", r.type, "filed", filed, np.array([cx + rng.normal(0, 0.004), y, h / 2 + 0.001]),
+                                       rng.normal(0, 0.02), k, COLORS[rng.integers(len(COLORS))]))
+                n += 1
+        else:
+            fx, fy = turned_size(flat, r.facing)
+            piles = int((IN_D - 0.02) // (fy + 0.01))
+            high = max(1, int(0.105 // flat[2]))  # leaves room for one more under the rim
+            for p in range(piles):
+                lo = 1 if p == 0 else 0
+                for i in range(int(rng.integers(lo, min(high, 4)))):
+                    y = IN_D / 2 - 0.01 - fy / 2 - p * (fy + 0.012)
+                    home.items.append(Item(f"c{n}", r.type, "flat", flat,
+                                           np.array([cx + rng.normal(0, 0.005), y + rng.normal(0, 0.003), (i + 0.5) * flat[2] + 0.001 * (i + 1)]),
+                                           FACING[r.facing] + rng.normal(0, 0.04), k, COLORS[rng.integers(len(COLORS))]))
+                    n += 1
+    return home
+
+
+# ----------------------------------------------------------------------------------- MJCF
+def _box(name, size, pos, rgba, extra=""):
+    s, p = " ".join(f"{v / 2:.5f}" for v in size), " ".join(f"{v:.5f}" for v in pos)
+    return f'<geom {f"name={chr(34)}{name}{chr(34)}" if name else ""} type="box" size="{s}" pos="{p}" rgba="{" ".join(map(str, rgba))}" {extra}/>'
+
+
+SOFT = 'condim="4" friction="0.6 0.005 0.001" solref="0.012 1" solimp="0.8 0.95 0.004"'  # cloth: gives a little
+WOOD, FRONT = (0.62, 0.47, 0.32, 1), (0.80, 0.77, 0.70, 1)
+
+
+def block_xml(it: Item, mass: float) -> str:
+    """A garment already in a drawer (positions are filled in by World.reset)."""
+    w, l, t = it.size
+    rgba = (*it.rgb, 1)
+    if it.style == "flat":  # folded edge at -y of the block
+        look = _box(None, (w * 0.96, 0.025, 0.002), (0, l / 2 - 0.022, t / 2), (*BAND, 1), 'contype="0" conaffinity="0" mass="0"')
+        body = _box(f"{it.name}_g", (w, l, t), (0, 0, 0), rgba, f'mass="{mass}" {SOFT}')
+    else:  # standing: width x, thickness y, height z
+        look = ""
+        body = _box(f"{it.name}_g", (w, t, l), (0, 0, 0), rgba, f'mass="{mass}" {SOFT}')
+    return f'<body name="{it.name}" pos="0 0 5"><freejoint name="{it.name}_free"/>{body}{look}</body>'
+
+
+SEGMENTS = 7
+
+
+def carried_xml(kind: str, style: str, held: str = "spine", rgb=(0.1, 0.45, 0.45)) -> str:
+    """The garment to put away, body "garment": plates along its length, the held edge first.
+    The body frame sits at the middle of the first plate; -y is towards the held edge.
+    held: which edge sticks out over the table for the hand, "spine" (the folded edge) or
+    "open" (the end with the band, opposite it)."""
+    size = TYPES[kind][0 if style == "flat" else 1]
+    w, l, t = size
+    mass = TYPES[kind][2]
+    s = l / SEGMENTS
+    stiff = 0.02 if style == "flat" else 0.10  # N*m/rad per hinge; est., a filed bundle is thicker
+
+    def seg(i):
+        name = "garment" if i == 0 else f"garment_{i}"
+        out = f'<body name="{name}" pos="0 {0 if i == 0 else s:.5f} {5 if i == 0 else 0}">'
+        out += '<freejoint name="garment_free"/>' if i == 0 else (
+            f'<joint name="garment_h{i}" type="hinge" axis="1 0 0" pos="0 {-s / 2:.5f} 0" stiffness="{stiff}" damping="0.004" range="-1.6 1.6" limited="true"/>')
+        out += _box(f"garment_g{i}", (w, s * 0.98, t), (0, 0, 0), (*rgb, 1), f'mass="{mass / SEGMENTS:.5f}" {SOFT}')
+        if i == (SEGMENTS - 1 if held == "spine" else 0):
+            out += _box(None, (w * 0.96, 0.6 * s, 0.002), (0, 0, t / 2), (*BAND, 1), 'contype="0" conaffinity="0" mass="0"')
+        if i < SEGMENTS - 1:
+            out += seg(i + 1)
+        return out + "</body>"
+
+    return seg(0)
+
+
+def scene_xml(home: Home, kind: str | None, style: str = "flat", held: str = "spine") -> str:
+    b = []
+    d_out = IN_D + 2 * T
+    x_out = IN_W / 2 + 2 * T + 0.004
+    back = Y_IN + IN_D + 2 * T + 0.01
+    top = FLOORS[0] + WALL_H + 0.03
+    for sx in (-1, 1):
+        b.append(_box(f"side{sx}", (T, back - 0.022, top - 0.05), (sx * (x_out + T / 2), (back + 0.022) / 2, (top + 0.05) / 2), WOOD))
+    b.append(_box("back", (2 * x_out, T, top - 0.05), (0, back + T / 2, (top + 0.05) / 2), WOOD))
+    b.append(_box("top", (2 * x_out + 2 * T, back, T), (0, back / 2, top + T / 2), WOOD))
+    for i, z in enumerate(FLOORS):
+        g = [_box(f"d{i}_floor", (IN_W + 2 * T, d_out, T), (0, 0, -T / 2), WOOD, 'mass="1.5" friction="0.4 0.01 0.001"')]
+        for sx in (-1, 1):
+            g.append(_box(f"d{i}_wall{sx}", (T, d_out, WALL_H), (sx * (IN_W + T) / 2, 0, WALL_H / 2), WOOD, 'mass="0.3"'))
+        g.append(_box(f"d{i}_back", (IN_W, T, WALL_H), (0, (IN_D + T) / 2, WALL_H / 2), WOOD, 'mass="0.3"'))
+        yf = -(IN_D + T) / 2
+        g.append(_box(f"d{i}_front", (2 * x_out, T, WALL_H + 0.045), (0, yf - 0.004, WALL_H / 2 - 0.008), FRONT, 'mass="0.8"'))
+        for h, hx in (("r", HANDLE_X), ("l", -HANDLE_X)):
+            yh = yf - 0.004 - T / 2
+            g.append(_box(f"d{i}_handle_{h}", (0.10, 0.010, 0.012), (hx, yh - HANDLE_OUT, 0.09), (0.25, 0.25, 0.27, 1), 'mass="0.05" friction="1 0.01 0.001"'))
+            for e in (-0.045, 0.045):
+                g.append(_box(None, (0.008, HANDLE_OUT, 0.008), (hx + e, yh - HANDLE_OUT / 2, 0.09), (0.25, 0.25, 0.27, 1), 'mass="0.01"'))
+        b.append(f'<body name="drawer{i}" pos="0 {Y_IN + IN_D / 2:.4f} {z}"><joint name="drawer{i}" type="slide" axis="0 -1 0" '
+                 f'range="0 {OPEN}" limited="true" damping="6" frictionloss="4"/>{"".join(g)}</body>')
+    b.append(_box("table", (TABLE_W, TABLE_D, 0.03), (TABLE_X, TABLE_Y + TABLE_D / 2, TABLE_Z - 0.015), (0.70, 0.60, 0.48, 1), SOFT))
+    for sx in (-1, 1):
+        b.append(_box(None, (0.03, TABLE_D - 0.1, TABLE_Z - 0.03), (TABLE_X + sx * (TABLE_W / 2 - 0.02), TABLE_Y + TABLE_D / 2, (TABLE_Z - 0.03) / 2), (0.6, 0.5, 0.4, 1)))
+    b += [block_xml(it, TYPES[it.type][2]) for it in home.items]
+    if kind:
+        b.append(carried_xml(kind, style, held))
+    return f'''<mujoco><option integrator="implicitfast" timestep="0.002" cone="elliptic" impratio="10"/>
+<visual><global offwidth="1280" offheight="960"/><headlight ambient="0.35 0.35 0.35" diffuse="0.45 0.45 0.45" specular="0 0 0"/></visual>
+<worldbody><light pos="-0.5 -2 2.6" dir="0.2 0.7 -0.7" diffuse="0.45 0.45 0.45" specular="0 0 0"/>
+<geom name="floor" type="plane" size="4 4 0.1" rgba="0.78 0.76 0.73 1"/>
+<geom name="wall" type="box" size="2.5 0.01 1.3" pos="0 0.62 1.3" rgba="0.88 0.88 0.85 1"/>
+<camera name="view" pos="-1.75 -2.0 1.95" xyaxes="0.80 -0.60 0 0.30 0.40 0.866"/>
+<camera name="drawer_view" pos="0 -0.95 1.75" xyaxes="1 0 0 0 0.80 0.60"/>
+{"".join(b)}</worldbody></mujoco>'''
+
+
+class World:
+    """The scene with the robot in it. `kind` is the garment staged on the table (or None)."""
+
+    def __init__(self, seed=0, robot: str | None = "tall", kind: str | None = None, home: Home | None = None,
+                 held: str = "spine"):
+        self.home = home or random_home(seed)
+        self.kind, self.robot, self.held = kind, robot, held
+        self.truth = next((r for r in self.home.regions if r.type == kind), None)
+        self.style = self.truth.style if self.truth else "flat"
+        xml = scene_xml(self.home, kind, self.style, held)
+        spec = variants.attach(xml, robot) if robot else mujoco.MjSpec.from_string(xml)
+        self.m = spec.compile()
+        self.d = mujoco.MjData(self.m)
+        self.reset()
+
+    def reset(self, base=(-0.2, -1.3, np.pi / 2)):
+        m, d = self.m, self.d
+        mujoco.mj_resetData(m, d)
+        if self.robot:
+            variants.set_home(m, d, self.robot, base=base)
+        for it in self.home.items:
+            p, R = self.drawer_pose(self.home.regions[it.region].drawer)
+            self._put(f"{it.name}_free", p + it.pos, it.yaw)
+        if self.kind:
+            w, l, t = TYPES[self.kind][0 if self.style == "flat" else 1]
+            y = TABLE_Y - min(OVERHANG, 0.4 * l) + l / SEGMENTS / 2
+            self._put("garment_free", [TABLE_X, y, TABLE_Z + t / 2 + 0.002], 0.0)
+        mujoco.mj_forward(m, d)
+
+    def _put(self, joint, pos, yaw):
+        a = self.m.joint(joint).qposadr[0]
+        self.d.qpos[a: a + 7] = [*pos, np.cos(yaw / 2), 0, 0, np.sin(yaw / 2)]
+
+    def drawer_pose(self, i):
+        """Where the drawer's frame is now (position, 3x3 axes)."""
+        q = self.d.qpos[self.m.joint(f"drawer{i}").qposadr[0]]
+        return np.array([0, Y_IN + IN_D / 2 - q, FLOORS[i]]), np.eye(3)
+
+    def open_now(self, i, amount=OPEN):
+        """Slide a drawer to `amount` with what's in it, without the robot (for looking)."""
+        m, d = self.m, self.d
+        a = m.joint(f"drawer{i}").qposadr[0]
+        dy = d.qpos[a] - amount
+        d.qpos[a] = amount
+        for it in self.home.items:
+            if self.home.regions[it.region].drawer == i:
+                d.qpos[m.joint(f"{it.name}_free").qposadr[0] + 1] += dy
+        mujoco.mj_forward(m, d)
