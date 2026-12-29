@@ -316,12 +316,16 @@ class Cycle:
         mouth, D = self.cup_frame()
         up = D[:, 1]  # out of the cup
         opts = []
-        # pod axis 0 (long) along the cup's length x, axis 2 (thin) along the depth
-        for a in (1, -1):
+        # the pod's long side along the cup's, or across it, which also fits (5 mm to spare each side) and
+        # which the stock arms need: they can't turn a hand that points down every way
+        for long in (X, -X, D[:, 2], -D[:, 2]):
             for b in (1, -1):
-                iR = np.stack([a * X, np.cross(b * up, a * X), b * up], 1)
-                for lift in (0.0015, 0.004):
-                    pos, R = g.tcp_for_item(rel, mouth + up * (wd.POD[2] + lift), iR)
+                iR = np.stack([long, np.cross(b * up, long), b * up], 1)
+                # level, or tipped a little: the stock wrist stops at straight down, and a pod that turned a
+                # few degrees in the fingers may need more than that to lie level. It drops in all the same.
+                for axis, tip, lift in ((X, 0.0, 0.0015), (X, 0.0, 0.004), *((ax, t, 0.002 + 0.021 * abs(t))
+                                        for ax in (X, D[:, 2]) for t in (0.1, -0.1, 0.2, -0.2))):
+                    pos, R = g.tcp_for_item(rel, mouth + up * (wd.POD[2] + lift), g.rot_about(axis, tip) @ iR)
                     if R[2, 2] < -0.3:
                         opts.append(Option([Way(pos, R)], ("dw_door_body",), 0.12 * up, 0.12 * up))
         if not opts:
