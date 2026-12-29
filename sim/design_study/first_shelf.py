@@ -39,16 +39,26 @@ def front_y(yaw):
     return -0.02 - max(s * a + c * b for a in al.CHASSIS[0] for b in al.CHASSIS[1])
 
 
-def base_arm_ik(ctrl, d2, pos, R, rng, iters=150):
-    """One damped-least-squares solve over base x, y, yaw and the arm, from a random start."""
+def base_arm_ik(ctrl, d2, pos, R, rng, iters=150, anywhere=False):
+    """One damped-least-squares solve over base x, y, yaw and the arm, from a random start:
+    facing the counter, or with `anywhere` around the target at any heading (dishwasher racks)."""
     m = ctrl.m
     bj = [m.joint(j).id for j in ("base_x", "base_y", "base_yaw")]
     adr = np.r_[[m.jnt_qposadr[j] for j in bj], ctrl.qadr[S]].astype(int)
     dof = np.r_[[m.jnt_dofadr[j] for j in bj], ctrl.dadr[S]].astype(int)
     lo, hi = m.jnt_range[ctrl.jids[S], 0], m.jnt_range[ctrl.jids[S], 1]
-    yaw = np.pi / 2 + rng.uniform(-1.3, 1.3)
+    yaw = rng.uniform(-np.pi, np.pi) if anywhere else np.pi / 2 + rng.uniform(-1.3, 1.3)
+    back = -1.5 if anywhere else -0.9
     q = np.r_[pos[0] + rng.uniform(-0.4, 0.4), front_y(yaw), yaw, rng.uniform(lo, hi)]
     q[3] = hi[0] * rng.uniform(0.6, 1.0)
+    if anywhere:
+        for _ in range(100):  # a clear spot next to the open door
+            a, dist = rng.uniform(-np.pi, np.pi), rng.uniform(0.25, 0.80)
+            q[:3] = pos[0] + dist * np.cos(a), pos[1] + dist * np.sin(a), yaw
+            if not al.chassis_blocked(*q[:3]):
+                break
+            yaw = rng.uniform(-np.pi, np.pi)
+        q[3] = np.clip(pos[2] - rng.uniform(0.0, 0.5), 0, hi[0])
     if ctrl.pitch_arm:  # start with the elbow bent the usual way and the hand roughly level
         sh, el = rng.uniform(-1.4, 0.4), rng.uniform(0.3, 2.3)
         q[4:] = rng.uniform(-1.0, 1.0), sh, el, -(sh + el) + rng.uniform(-0.3, 1.2), rng.choice([-1.57, 0.0, 1.57])
@@ -58,7 +68,7 @@ def base_arm_ik(ctrl, d2, pos, R, rng, iters=150):
         mujoco.mj_kinematics(m, d2)
         off = pos[:2] - d2.site_xpos[m.site(f"{S}_tcp").id][:2]
         q[0] += off[0]
-        q[1] = np.clip(q[1] + off[1], -0.9, front_y(yaw))
+        q[1] = np.clip(q[1] + off[1], back, front_y(yaw))
     site = m.site(f"{S}_tcp").id
     jp, jr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
     for _ in range(iters):
@@ -75,7 +85,7 @@ def base_arm_ik(ctrl, d2, pos, R, rng, iters=150):
         dq = J.T @ np.linalg.solve(J @ J.T + 1e-3 * np.eye(6), e)
         q = q + np.clip(dq, -0.2, 0.2)
         q[3:] = np.clip(q[3:], lo, hi)
-        q[1] = np.clip(q[1], -0.9, front_y(q[2]))
+        q[1] = np.clip(q[1], back, front_y(q[2]))
     d2.qpos[adr] = q
     mujoco.mj_kinematics(m, d2)
     Rc = d2.site_xmat[site].reshape(3, 3)
@@ -102,7 +112,8 @@ def follow(c2, d2, q0, pose, step=0.03):
     return path
 
 
-def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=False, cost=None, far=None):
+def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=False, cost=None, far=None,
+         anywhere=False):
     """Base pose and arm targets for all poses of one of the `options` (lists of TCP poses,
     tried in turn). Solves base + arm at poses[first], then
     follows the other poses with the arm alone from there. Returns (base, qs, option index) or None;
@@ -124,7 +135,7 @@ def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=Fa
         poses = options[opt]
         d2.qpos[:] = d.qpos
         d2.qpos[c2.qadr[o][0]] = 1.0
-        q, err, good_R = base_arm_ik(c2, d2, *poses[first], rng)
+        q, err, good_R = base_arm_ik(c2, d2, *poses[first], rng, anywhere=anywhere)
         if err > 0.004 or not good_R:
             bump("no reach")
             continue
@@ -213,7 +224,12 @@ def raise_to(ctrl, q, seconds):
 def pick(ctrl, env, it, t, tr):
     """shelf_trials.pick's grasp, with the base solved together with the arm."""
     m, d = env.model, env.data
-    pre, grasp, opening = al.grasp_poses(m, d, it.name, t)
+    b = m.body(it.name).id
+    z0, pose = d.xpos[b][2], None
+    if t in ("mug", "glass") and d.xmat[b][8] < 0:  # upside down: grasp it like an upright one standing there
+        R = d.xmat[b].reshape(3, 3)
+        pose = d.xpos[b] + R[:, 2] * scene.ITEM_TYPES[t].dims[2], R @ np.diag([1.0, -1.0, -1.0])
+    pre, grasp, opening = al.grasp_poses(m, d, it.name, t, pose)
     if t == "side_plate":  # 2.5 cm shallower, so the fingers stay outside the shelf later
         pre, grasp = (pre[0] - 0.025 * Y, pre[1]), (grasp[0] - 0.025 * Y, grasp[1])
     if t == "bowl":  # hand leaning along the bowl's sloping front wall instead of straight down
@@ -243,10 +259,9 @@ def pick(ctrl, env, it, t, tr):
     g.close_gripper(ctrl, S)
     go(ctrl, qs[3], 1.2)
     ctrl.run(0.3)
-    b = m.body(it.name).id
     tilt = np.degrees(np.arccos(np.clip(abs(d.xmat[b][8]), 0, 1)))
     tr.notes.append(f"tilts {tilt:.0f} deg in the fingers after lifting")
-    if not (g.holding(m, d, S, it.name) and d.xpos[b][2] > scene.COUNTER_Z + 0.05):
+    if not (g.holding(m, d, S, it.name) and d.xpos[b][2] > z0 + 0.05):
         tr.notes.append("lost or never held the item when lifting")
         return False
     return True
@@ -260,10 +275,11 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
     rel = g.grasp_transform(m, d, S, it.name)
     iR = d.xmat[b].reshape(3, 3).copy()
     push = plate = spec.kind == "plate"
+    up = 1.0 if t == "bowl" or iR[2, 2] > 0 else -1.0  # stays the way up it was picked
     if t == "bowl":
         push = True  # set down as it hangs from the rim pinch, hand outside the bay; it rocks flat
     else:
-        iR = st.upright(iR)
+        iR = st.upright(iR @ np.diag([1.0, up, up])) @ np.diag([1.0, up, up])
     low = st.item_low(m, d, b, iR)
     z = zone.lo[2] - low + clear
     edge = zone.lo[1]
@@ -354,7 +370,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
     c, Rf = d.xpos[b], d.xmat[b].reshape(3, 3)
     r = spec.dims[0] if plate else spec.dims[1]
     tr.success = bool(zone.lo[0] < c[0] < zone.hi[0] and c[1] - r > edge - 0.005 and c[1] < zone.hi[1]
-                      and zone.lo[2] - 0.01 < c[2] < zone.hi[2] and Rf[2, 2] > 0.95)
+                      and zone.lo[2] - 0.01 < c[2] < zone.hi[2] and up * Rf[2, 2] > 0.95)
     tr.notes.append(f"rests with its front {100 * (c[1] - r - edge):+.1f} cm behind the edge, z.up {Rf[2, 2]:.2f}"
                     + ("" if tr.success else f", at {(c - zone.lo).round(3).tolist()} from the bay's corner, bay {(zone.hi - zone.lo).round(3).tolist()}"))
     tr.stage = "done"
