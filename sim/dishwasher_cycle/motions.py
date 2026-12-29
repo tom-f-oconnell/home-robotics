@@ -33,6 +33,7 @@ X, Y, Z = np.eye(3)
 CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))
 TIP = 0.015  # m the fingertips reach beyond the TCP
 LID_ROOM = 0.012  # m
+FIXED_BASE = 0.8  # share of tries that stay on the base position picked at random
 STEP = 0.03  # m of hand travel between checked poses
 TORQUE_SHARE = 0.8  # of a joint's limit that a planned push may use
 BASE = ("base_x", "base_y", "base_yaw")
@@ -259,6 +260,8 @@ class Mover:
         free[2] = not op.base_moves  # facing the counter, so that driving straight is a push or a pull
         if op.base_moves:  # stay on the spot picked, which is a possible one, or move from it along y, or anywhere
             free[:2] = [(False, False), (False, True), (False, True), (True, True)][rng.integers(4)]
+        elif rng.random() < FIXED_BASE:  # the same: solving for the base too tends to end inside the counter
+            free[:2] = False
         q, ok = self._ik(side, q, w.pos, w.R, free, 150)
         if not ok:
             return no("no reach")

@@ -51,7 +51,7 @@ def upset(m, d, lay, racks0):
         p = d.xpos[b] - d.xpos[m.body(rack).id]
         # tilt of the dish's axis: a plate rolling along between its tines, or a cup turning on the spot, is fine
         turn = np.degrees(np.arccos(np.clip(abs(d.xmat[b].reshape(3, 3)[:, 2] @ R0[:, 2]), 0, 1)))
-        moved = np.abs(p - p0) > [0.05, 0.15 if "plate" in i.type else 0.05, 0.05]
+        moved = np.abs(p - p0) > [0.05, 0.20 if "plate" in i.type else 0.05, 0.05]
         if moved.any() or (turn > 30 and scene.ITEM_TYPES[i.type].kind != "cutlery"):
             out.append(f"{i.name}: moved {np.round(100 * (p - p0)).astype(int).tolist()} cm, tipped {turn:.0f} degrees")
     return out

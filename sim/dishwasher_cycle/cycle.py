@@ -213,7 +213,7 @@ class Cycle:
                     for lean in (0.0, 0.5, 1.0):  # square to the pod, or nearer to straight down, turned about the grip
                         a = u * (1 - lean) + Z * lean
                         Rt = np.stack([np.cross(flip * R[:, k], w := self._square(-a, R[:, k])), flip * R[:, k], w], 1)
-                        if -w @ u < np.cos(0.4):
+                        if -w @ u < np.cos(0.22):
                             continue  # held this crookedly, few arm poses bring it to the cup
                         # fingertips to 3 mm above its underside
                         pos = d.xpos[p] - w * (TIP - wd.POD[2] + 0.003) - FINGER_X * Rt[:, 0]
@@ -390,7 +390,7 @@ class Cycle:
         self.mv.go_to_start(s, pl)
         self.mv.run(s, pl, 0.04, lambda: self.machine.lid_latched)
         self.mv.back_off(s, pl)
-        return None if self.machine.lid_latched else "it didn't click"
+        return None if self.machine.lid_latched else f"it didn't click, {-1000 * self.d.qpos[self.machine.q['lid_slide']]:.0f} mm short"
 
     # ------------------------------------------------------------------------------- door
     def lift_door(self):
