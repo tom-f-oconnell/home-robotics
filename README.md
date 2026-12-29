@@ -22,3 +22,81 @@ printer's bed). Nothing here targets real hardware yet.
 [AhaRobot](https://aha-robot.github.io/) ([paper](https://arxiv.org/abs/2503.10070)):
 wheeled base, two arms each on its own vertical lift, parallel grippers, pan/tilt head.
 Its hardware files are GPL-3.0 with a non-commercial restriction, see `robot/aharobot/LICENSE_NOTICE.md`.
+
+## Candidate modifications and their parts (BOM)
+
+Nothing here is decided. Kitchen measurements (shelf and counter heights, widest bowl
+and plate) choose between stock AhaRobot, modification 1 and modification 2. Background
+and simulation results: [sim/design_study/README.md](sim/design_study/README.md).
+
+Stock AhaRobot costs about $990 without the computer, by its own
+[parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) (7,132.57 RMB).
+The tables below list only what changes. Prices were checked on 2026-12-29. RMB prices
+are converted at 7.2 RMB per USD, the rate that parts list uses. "Est." means I could
+not confirm a price for that exact part. No table includes shipping, sales tax or import
+duties, and the Taobao parts need a forwarding agent outside China.
+
+### Modification 1: lift 35 cm taller, and wider fingers with flat pads (about +$95, robot about $1.09k)
+
+Keeps the stock arms. The gripper reaches the front of a shelf at 1.40 m instead of
+none, and about 1.50 m pointing down (est.) instead of 1.15 m. The finger change is the
+least proven part: in simulation a wider gripper has not yet picked up a bowl, and the
+stock gripper now loads bowls using both hands.
+
+| Part | Qty | Unit | Subtotal | Price status |
+| --- | --- | --- | --- | --- |
+| [GT45 belt slide module, 1,550 mm travel, with 57115 stepper and photoelectric switch](https://item.taobao.com/item.htm?id=802774996256) (same listing as stock, longer) | 2 | $106 | $212 | Est.: the 1,200 mm one is 615 RMB; I scaled the slide's 510 RMB by length |
+| Brace for the taller columns: [3030 profile](https://www.jlcfa.com/serial/1874267829433.html), about 1.2 m, with brackets | 2 | $12 | $24 | Est.; may not be needed |
+| [MGN7C rail, 250 mm, 2 carriages](https://detail.tmall.com/item.htm?id=692620394964) (stock listing, longer rail), for at least 17 cm of opening | 4 | $6.30 | $25 | Est.: the 200 mm one is 37.8 RMB |
+| [Silicone sheet, 40A, 1/8 in, adhesive back, 6 x 6 in](https://www.zoro.com/zoro-select-silicone-rubber-sheet-w-adhesive-40a-18t-x-6w-x-6l-bulk-rs-s40-227/i/G2416208/), for finger pads | 1 | $19.99 | $20 | Listed price, from a copy of the page saved in October |
+| Printed fingers and a longer gear rack: part of a [PETG-CF spool](https://item.taobao.com/item.htm?id=711223264671) | 1 | $5 | $5 | Est. |
+| **Added** | | | **$286** | |
+
+| Stock part no longer needed | Qty | Unit | Subtotal |
+| --- | --- | --- | --- |
+| GT45-1200 slide module with stepper and switch (615 RMB) | 2 | $85.42 | $171 |
+| MGN7C2R200 rail slider (37.8 RMB) | 4 | $5.25 | $21 |
+| **Removed** | | | **$192** |
+
+**Net: about +$95.** Of that, about $65 is the lift and $30 the fingers.
+
+### Modification 2: arms that swing up and down (about +$1.0k to $1.5k, robot about $2.0k to $2.5k)
+
+Keeps the stock base, both lifts and the stock grippers, and replaces each arm's
+sideways-swinging shoulder and elbow. This is the arm in `robot/aharobot/aharobot_pitch.xml`.
+In simulation it reaches 10 of 12 cupboard spots (stock: 0) and holds 1 kg at full reach.
+
+| Part | Qty | Unit | Subtotal | Price status |
+| --- | --- | --- | --- | --- |
+| [Damiao DM-J4340-2EC, V4, 24 V](https://aifitlab.com/collections/damiao/products/damiao-dm-j4340-2ec-servo-motor): shoulder, elbow and wrist pitch on each arm | 6 | $155 | $930 | Listed "from" price; the page doesn't show whether V4 costs more |
+| [Damiao DM-J4310-2EC, 24 V](https://aifitlab.com/collections/damiao/products/damiao-dm-j4310-2ec-v1-1-servo-motor): shoulder yaw | 2 | $125 | $250 | Listed "from" price |
+| [Damiao USB to CAN module](https://aifitlab.com/collections/damiao/products/damiao-usb-to-can-canfd-module) | 1 | $15 | $15 | Listed |
+| [Damiao power adapter board](https://aifitlab.com/collections/damiao/products/damiao-power-adapter-board) | 2 | $5 | $10 | Listed |
+| [Damiao motor connection cable](https://aifitlab.com/collections/damiao/products/damiao-motor-connection-cable) | 8 | $1.50 | $12 | Listed |
+| [HTD 5M pulleys, 20 and 40 teeth](https://www.ebay.com/itm/166856313778), for the 2:1 belt at each shoulder | 4 | $8.36 | $33 | Listed, from a copy of the page saved in November |
+| [HTD 5M closed belt, 15 mm wide](https://www.mcmaster.com/product/7939K15/) | 2 | $10 | $20 | Est.; length depends on the bracket design |
+| [2040 profile, 280 mm](https://www.jlcfa.com/serial/2021388190883.htm), forearm | 2 | $0.90 | $2 | Est.: the 300 mm one is 6.87 RMB |
+| Shoulder shafts, bearings and screws | 1 set | $30 | $30 | Est.; not designed or sourced yet |
+| [PETG-CF spool](https://item.taobao.com/item.htm?id=711223264671) for the new brackets | 1 | $9.44 | $9 | Stock list price, 68 RMB |
+| **Added** | | | **$1,312** | |
+
+| Stock part no longer needed | Qty | Unit | Subtotal |
+| --- | --- | --- | --- |
+| Feetech STS3215 servo (110 RMB). Stock uses 26; this arm keeps 6: roll and gripper on each arm, and 2 in the head | 20 | $15.28 | $306 |
+| 2040 profile, 200 mm, stock forearm (4.62 RMB) | 2 | $0.64 | $1 |
+| AXK2035 thrust bearing (1.6 RMB), probably; they sit in the sideways-swinging joints | 8 | $0.22 | $2 |
+| Printed shoulder and elbow motor mounts and wrist yaw part | | | not priced |
+| **Removed** | | | **$309** |
+
+**Net: about +$1,000**, which puts the robot at about $2.0k.
+
+- From a US storefront that says duties are included, the same motors cost more:
+  [DM-J4340](https://openelab.com/products/damiao-brushless-servo-dm-j4340) $209.99 to $222.99,
+  [DM-J4310](https://openelab.com/products/damiao-brushless-servo-dm-j4310) $162.99 to $174.99
+  and the [USB to CAN FD module](https://openelab.com/products/damiao-brushless-servo-usb-fdcan) $31.99.
+  That makes the net about +$1,430 to $1,530, so the robot is about $2.4k to $2.5k.
+- Sellers disagree on the V4 DM-J4340's rated torque: 12 N·m or 14 N·m. The simulation
+  assumes 12.
+- Still open: whether the shoulder yaw motors can be dropped (saves $250), and whether
+  both arms should share one lift. The wider fingers from modification 1 can be added
+  to this one for about $30.
