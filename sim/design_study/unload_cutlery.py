@@ -106,13 +106,14 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
         u._stow(name)
         rel = g.grasp_transform(m, d, "r", name)
         up = 1.0 if d.xmat[b][8] > 0 else -1.0
-        ways = []
+        ways, spots = [], []
         for x0 in spot:
             for yaw in np.radians((0, 15, -15, 30, -30, 45, -45)):
                 blade = np.array([np.sin(yaw), np.cos(yaw), 0.0])
                 iR = np.stack([blade, np.cross([0, 0, up], blade), [0, 0, up]], axis=1)
                 at = np.array([x0, 0.0, scene.COUNTER_Z + 0.010]) + 0.075 * blade
-                ways.append([g.tcp_for_item(rel, at + 0.10 * uo.Z, iR), g.tcp_for_item(rel, at, iR)])
+                spots.append(((at + 0.10 * uo.Z, iR), (at, iR)))
+                ways.append([g.tcp_for_item(rel, *pose) for pose in spots[-1]])
         got = u._plan_any(ways, [name], tries=2500, stats=(st := {}))
         if not got:
             return done("plan set-down", False, str(st)[:300])
@@ -121,7 +122,8 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
         _to(ctrl, u, got[0], slow=True)
         if not g.holding(m, d, "r", name):
             return done("carry", False, "dropped on the way to the counter")
-        ctrl.move_joints("r", got[0].qs[1], 1.5)
+        _line_up(ctrl, "r", b, spots[got[1]])
+        _lower(ctrl, "r", b, spots[got[1]], steps=4)
         g.set_gripper(ctrl, "r", 0.03, 0.8)
         ctrl.move_joints("r", got[0].qs[0], 1.0)
         ctrl.run(0.5)
@@ -134,6 +136,7 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
     clear = al.clear_y() - 0.35
     q = lambda j: d.qpos[m.joint(j).qposadr[0]]  # noqa: E731
     g.drive_base(ctrl, q("base_x"), clear, q("base_yaw"), clear_y=None)
+    u._travel_lift()  # or the folding arm catches on its own base
     uo.rest(ctrl, sc.variant, "r")
     uo.use_arm("l")
     u.side = "l"
@@ -182,33 +185,58 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
     if not g.holding(m, d, "l", name):
         return done("grasp, high arm", False)
     done("held by the high arm", True)
-    rel = g.grasp_transform(m, d, "l", name)
-    ways = [[g.tcp_for_item(rel, *pose) for pose in goal] for goal in goals]
-    got = u._plan_any(ways, [name], tries=3000, touch_ok=(), stats=(st := {}))
-    if not got:
-        hits = sorted(st.pop("hits", {}).items(), key=lambda kv: -kv[1])[:4]
-        return done("plan block", False, f"{st} {hits}")
-    _to(ctrl, u, got[0], slow=True)
-    if not g.holding(m, d, "l", name):
-        return done("carry to the block", False)
-    # look at how it hangs now, and line it up before lowering it: 4 mm to spare on each side
-    for _ in range(2):
+    # The knife swings in the fingers as the hand turns down, so the plan may be off when it gets
+    # there. The slot leaves 4 mm on each side: plan again with how it hangs, until it fits.
+    for again in range(4):
         rel = g.grasp_transform(m, d, "l", name)
-        above, down = (g.tcp_for_item(rel, *pose) for pose in goals[got[1]])
-        qa, err = ctrl._ik_once("l", above[0], False, 100, None, above[1])
-        ctrl.move_joints("l", qa, 1.0, transit=False)
-        ctrl.run(0.3)
-    off = d.xpos[b] - goals[got[1]][0][0]
-    for k in range(1, 11):
-        qk, err = ctrl._ik_once("l", above[0] + (down[0] - above[0]) * k / 10, False, 100, None, down[1])
-        ctrl.move_joints("l", qk, 0.4, transit=False)
+        ways = [[g.tcp_for_item(rel, *pose) for pose in goal] for goal in goals]
+        got = u._plan_any(ways, [name], tries=3000, touch_ok=(), stats=(st := {}))
+        if not got:
+            hits = sorted(st.pop("hits", {}).items(), key=lambda kv: -kv[1])[:4]
+            return done("plan block", False, f"{st} {hits}")
+        _to(ctrl, u, got[0], slow=True)
+        if not g.holding(m, d, "l", name):
+            return done("carry to the block", False)
+        goal = goals[got[1]]
+        off, tilt = _line_up(ctrl, "l", b, goal)
+        if np.abs(off).max() < 0.005 and tilt < 3:
+            break
+        g.drive_base(ctrl, q("base_x"), clear, q("base_yaw"), clear_y=None, speed=0.15)
+    else:
+        return done("line up with the slot", False, f"{np.round(off * 1000).tolist()} mm, {tilt:.0f} deg off")
+    _lower(ctrl, "l", b, goal, steps=10)
     g.set_gripper(ctrl, "l", 0.03)
     p, Rt = g.tcp_pose(m, d, "l")
     g.move_tcp_pose(ctrl, "l", p - 0.12 * Rt[:, 2], Rt, seconds=1.2)
     ctrl.run(1.0)
     r = next(r for r in sc.evaluate() if r.name == name)
     return done("block", r.success, f"zone={r.zone} upright={r.oriented} settled={r.settled}, "
-                                    f"was {np.round(off * 1000).tolist()} mm off above the slot")
+                                    f"was {np.round(off * 1000).tolist()} mm off above the slot, plan {again + 1}")
+
+
+def _reach(ctrl, side, b, pose, seconds):
+    """Hand to where the held item `b`, as it sits in the fingers now, comes to `pose`."""
+    p, R = g.tcp_for_item(g.grasp_transform(ctrl.m, ctrl.d, side, ctrl.m.body(b).name), *pose)
+    ctrl.move_joints(side, ctrl._ik_once(side, p, False, 100, None, R)[0], seconds, transit=False)
+
+
+def _line_up(ctrl, side, b, goal):
+    """Correct the held item above its place, twice. Returns how far off it is (m) and its tilt (deg)."""
+    for _ in range(2):
+        _reach(ctrl, side, b, goal[0], 1.0)
+        ctrl.run(0.3)
+    R = ctrl.d.xmat[b].reshape(3, 3)
+    turn = np.degrees(np.arccos(np.clip((np.trace(R.T @ goal[0][1]) - 1) / 2, -1, 1)))
+    return ctrl.d.xpos[b] - goal[0][0], turn
+
+
+def _lower(ctrl, side, b, goal, steps):
+    """Straight down from above the place."""
+    m, d = ctrl.m, ctrl.d
+    rel = g.grasp_transform(m, d, side, m.body(b).name)
+    (p0, R), (p1, _) = (g.tcp_for_item(rel, *pose) for pose in goal)
+    for k in range(1, steps + 1):
+        ctrl.move_joints(side, ctrl._ik_once(side, p0 + (p1 - p0) * k / steps, False, 100, None, R)[0], 0.4, transit=False)
 
 
 def _to(ctrl, u, plan, slow=False):

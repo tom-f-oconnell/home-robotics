@@ -283,6 +283,8 @@ class AhaRobotUnloader:
                 # back at the robot when the knife is laid down with its handle toward the robot
                 away = [w for w in rest if w[0].startswith("cutlery_flat_") and w[0].split("_")[3].startswith("-")]
                 rest = [w for w in rest if not any(w is x for x in away)]
+                # and near its balance point rather than by the end, so that it stays level
+                rest.sort(key=lambda w: int(w[0].split("_")[2]) if w[0].count("_") > 2 else 0)
                 groups = [g for g in (deep, shallow, rest, away) if g]  # squarest and firmest grip first
             # First without touching any other dish, and with the fingers clear of the basket: a hand
             # resting on a neighbour or on the basket's handle stops short of the item.
