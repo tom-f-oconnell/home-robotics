@@ -55,6 +55,7 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 | `sim/laundry_folding/` | Cloth folding with AhaRobot in LeHome (Isaac Lab, needs an RTX GPU) |
 | `sim/dishwasher_loading/` | Dishwasher loading with AhaRobot in RoboCasa (MuJoCo, CPU is fine) |
 | `sim/dish_unloading/` | Dishwasher unloading into learned cupboard/drawer spots |
+| `sim/dishwasher_cycle/` | Starting the dishwasher (racks in, detergent pod, door, start button) and opening it again |
 | `sim/grasp_model/` | NVIDIA's GraspGen-X grasps on our dishes, compared with the hand-written ones (CPU is fine) |
 | `sim/clothes_storage/` | Pairing socks from a picture, learning what is kept in which drawer, and putting folded clothes there (MuJoCo, CPU is fine) |
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |

@@ -19,7 +19,24 @@ python -m pytest sim/dishwasher_cycle/tests
 
 ## Results
 
-RESULTS_HERE
+Whole routine (start, then reopen and pull out both racks in turn), racks loaded with 18 to 21 dishes and
+pieces of cutlery, final code, layouts 4 to 6:
+
+| | simple dishwasher | realistic dishwasher |
+| --- | --- | --- |
+| `tall_onepost` | 2 of 3 | 3 of 3 |
+| `pitch_onepost` | 2 of 3 | 3 of 3 |
+
+- The two misses: no pod picked in 8 tries, and the detergent lid blocked by a stray pod lying in
+  the fingers' way, which the robot doesn't clear up yet.
+- Racks, door and button worked in all runs, sometimes on the second or third try.
+- **Picking the pod is the weak step.** It took 1 to 7 tries. A finger that lands on a neighbouring pod or on the
+  bucket's wall is what spoils it; grasps that go down without touching anything nearly always work.
+- No dish fell over. In one layout a spoon shifted in the basket. In earlier runs plates rolled up to 17 cm
+  along their slot in the simple rack, still upright.
+- A whole routine takes 7 to 11 minutes of simulated time.
+- After the loading task (one dinner plate), both robots started the machine in the same simulation (one run each,
+  with slightly earlier code).
 
 ## Using it from another task
 
@@ -62,6 +79,7 @@ Positions come from the simulator, not cameras. None of these were measured on a
 
 ## Later
 
+- Picking up a pod that was dropped on the door.
 - Real pods: soft, slippery when wet, and they burst. The fingers here press with about 2.5 N; what a real pod
   takes isn't known yet.
 - Snapping open the lid of the pods' container (probably one hand holding, one opening).
