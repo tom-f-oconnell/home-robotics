@@ -13,7 +13,8 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `storage_map.py` | Learns from the head camera what is kept where and which way it faces, and picks a spot |
 | `put_away.py` | The robot opens the drawer, looks in, picks up the garment, lays it down, closes the drawer |
 | `carry_bench.py` | Newton cloth: does a finished fold survive being picked up and carried by one hand? |
-| `run_release.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
+| `two_hands_reach.py` | Which drawers both hands can reach while holding a garment together |
+| `run_release.sh`, `run_two_hands.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
 
 ## Pairing socks
 
@@ -159,9 +160,31 @@ which sticks out over the table, then lift, carry, lay down, let go. 24 cases on
 - **Letting go is clean** with both: cloth rose 0.3 to 0.8 cm with the leaving hand and nothing stayed up.
 - **It arrives crumpled.** It covers about half (0.44 to 0.57) of the area it had before. Held at one point in the middle, a 20 cm wide garment
   hangs only 10 to 13 cm wide (1 cm mesh) and lands bunched up. Laying it down sideways first, as `put_away.py` does,
-  hardly changed that (0.55 to 0.67 on the 1 cm mesh, against 0.61 and 0.62). Next to try: holding it at two points, or smoothing it afterwards.
+  hardly changed that (0.55 to 0.67 on the 1 cm mesh, against 0.61 and 0.62). Holding it at two points helps, see below.
 
 So the put-away scores above are optimistic: the garment would get there, but not neatly.
+
+**Two hands, 10 to 16 cm apart on the same edge, fix the crumpling, on a rough 1 cm mesh** (stock fingers, one run each;
+the fine mesh is `run_two_hands.sh`, not back yet):
+
+| | from its folded shape, average | area covered, against before |
+| --- | --- | --- |
+| one hand (2 runs) | 3.4 and 3.5 cm | 0.55 and 0.56 |
+| two hands (4 runs) | 0.4 to 1.0 cm | 0.97 to 1.08 |
+
+In one of the four (14 cm apart, tilted by 45 degrees) cloth was 4.5 mm inside a finger while hanging, so that one doesn't count yet.
+
+**Can the robots do that?** `two_hands_reach.py` looks for arm positions only: no physics, a 20 x 22 cm garment into an otherwise
+empty drawer, hands 14 cm apart, up to 900 tries each. Both designs can take the garment off the side table with both hands. Drawers,
+from the top (1) down, by the way the garment's folded edge has to face:
+
+| | front | back | left | right |
+| --- | --- | --- | --- | --- |
+| `tall_onepost` | 1, 2, 3 | 1, 2 | 1, 2 | 1, 2, 3 |
+| `pitch_onepost` | 1, 2, 3, 4 | 1, 2, 3, 4 | none | none |
+
+"None" means none found. The pitch arm has no joint that turns the hand sideways, which is probably why. With both hands on the
+garment, neither can hold the drawer. `put_away.py` doesn't use two hands yet.
 
 **Can the real gripper close to 6 mm on four layers? Probably, for T-shirt fabric (estimate, not measured).**
 The STS3215 servo is rated for 10 kg cm and stalls at 30 kg cm at 12 V ([Waveshare](https://docs.waveshare.com/ST3215_Servo)).

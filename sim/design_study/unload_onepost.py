@@ -133,7 +133,11 @@ def from_rack(ctrl, env, name, t, notes, seed=0):
     short = np.linalg.norm(g.tcp_pose(m, d, S)[0] - want) > 0.02  # a finger stands on something
     if not short:
         g.close_gripper(ctrl, S)
+        if not g.holding(m, d, S, name):  # fingertips caught between rack wires can't close: free them first
+            fs.go(ctrl, qs[2] + 0.12 * (qs[3] - qs[2]), 0.5)
+            ctrl.run(0.5)
     if short or not g.holding(m, d, S, name):
+        g.set_gripper(ctrl, S, opening, seconds=0.5)  # don't carry it off by an edge
         fs.go(ctrl, qs[1], 1.0)
         fs.go(ctrl, qs[0], 1.0)
         notes.append("a finger landed on something" if short else "fingers not both on it")
