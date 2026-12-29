@@ -1,0 +1,11 @@
+# Dish practice, in the kitchen of sim/dish_unloading. For a real kitchen, measure these from one
+# marked corner (here: the counter's front edge is y = 0, x runs along it, z is up) and drive the
+# robot to look_from at the start of a session.
+base: [-0.62, -0.55, 1.5708]
+stations:
+  # the free stretch of counter left of the dishwasher
+  counter: {kind: open, center: [-0.66, 0.17], size: [0.62, 0.34], floor: 0.90}
+options:
+  look_from: [-0.62, -0.55, 1.5708]
+  places: [counter, rack]   # leave out rack to stay on the counter
+  # rack_poses: {mug: [[[x, y, z], [w, x, y, z]], ...]}   # taught places in your own dishwasher
