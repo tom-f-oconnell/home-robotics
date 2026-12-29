@@ -126,9 +126,39 @@ The new arms are a concept, with estimated brackets.
 
 ## Candidate modifications and their parts (BOM)
 
-Nothing here is decided. Kitchen measurements (shelf and counter heights, widest bowl
-and plate) choose between stock AhaRobot, modification 1 and modification 2. Background
-and simulation results: [sim/design_study/README.md](sim/design_study/README.md).
+Nothing here is decided, and both modifications stay in development. The robot has to suit
+an unknown future kitchen, so the target is a range: a first shelf from 1.40 m (the usual US
+[54 in cabinet bottom](https://bobvila.com/articles/upper-cabinet-height)) to 1.55 m (6 in
+higher), and a second shelf up to 1.83 m. Details: [sim/design_study/README.md](sim/design_study/README.md).
+
+| Option | Parts | Landed in the US (est.) | Column height | Dishes onto shelves at 1.40 / 1.55 / 1.68 / 1.83 m | Into the dishwasher |
+| --- | --- | --- | --- | --- | --- |
+| Stock AhaRobot | $990 | $1.5k to $1.7k | 1.53 m | none at 1.40 m | 27 of 30 |
+| 1. Lift 35 cm taller | about $1.06k | $1.6k to $1.8k | 1.88 m | 5 / 2 / 0 / 0 of 5 | not rerun |
+| **1 + a 45 cm post under one arm** (`tall_onepost`) | **about $1.08k** | **$1.7k to $1.9k** | 1.88 m | **15 / 15 / 15 / 15 of 15** | **27 of 30** |
+| 2. New arms | $2.0k to $2.5k | $2.9k to $3.2k | 1.53 m | 5 / 4 / 3 / 0 of 5 | 19 of 30 |
+| 2 + a 45 cm post under one arm (`pitch_onepost`) | $2.0k to $2.5k | $2.9k to $3.2k | 1.53 m | 14 / 14 / 14 / 14 of 15 | 15 of 30 |
+
+All simulated: dinner plate, side plate, bowl, mug and glass, one at a time from the counter
+onto an empty shelf, and 10 item types in 3 layouts into the dishwasher. The dish positions
+come from the simulator, not a camera.
+
+- **The post** is a piece of aluminium profile between one lift carriage and its arm. That arm
+  works 45 cm higher and does the shelves. The other arm stays low for the dishwasher. With
+  posts on both arms, neither gets low enough, and dishwasher loading fell to 8 of 30 with the
+  stock arms. The shoulder has to sit 3 cm further out to pass the head's mount. That arm can't
+  reach the floor, and nobody has designed the bracket yet.
+- **Doors:** US interior doors are usually [80 in (2.03 m) high](https://www.bobvila.com/articles/standard-size-for-doors),
+  so a rigid column can grow only about 10 cm past 1.88 m. The same reach without a post needs
+  a 2.33 m column. With the lifts down, the post adds no height.
+- **A two-stage lift** would also fit through doors. A standing-desk frame with 65 cm of travel
+  is [$359](https://desktronic.com/products/homepro-standing-desk-frame), so it costs far more
+  than a post (about $20, est.) and adds weight.
+- **Tipping** (`sim/design_study/tip_over.py`): with 30 kg of battery and computer low in the
+  base, no option tips standing still with both arms stretched out, holding 1.5 kg each. With
+  the arms up like that, braking harder than about 2.3 m/s² would tip it, so it should drive
+  slowly or lower its arms first. Without that weight in the base, it's at the point of tipping.
+- **What the new arms do better:** they put cups 16 to 28 cm deep on a shelf, against 9 to 16 cm.
 
 Stock AhaRobot costs about $990 without the computer, by its own
 [parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) (7,132.57 RMB).
@@ -137,22 +167,7 @@ are converted at 7.2 RMB per USD, the rate that parts list uses. "Est." means I 
 not confirm a price for that exact part. No table includes shipping, sales tax or import
 duties, and the Taobao parts need a forwarding agent outside China.
 
-**Dishes onto a first wall shelf at 1.40 m, simulated** (`sim/design_study/first_shelf.py`;
-dinner plate, side plate, bowl, mug and glass, each from 4 start positions on the counter,
-one dish at a time onto an empty shelf):
-
-| Robot | On the shelf at 1.40 m | At 1.50 m (1 try per dish) | At 1.60 m (1 try per dish) |
-| --- | --- | --- | --- |
-| Stock AhaRobot | 0 of 5 (1 try per dish) | | |
-| Lift 35 cm taller, stock arms, **stock gripper** | 20 of 20 | 4 of 5, not the bowl | plates only |
-| New arms (modification 2) | 20 of 20 | 3 of 5, not the bowl or glass | 3 of 5, not the bowl or mug |
-| New arms without the shoulder yaw motors | 0 of 5 (1 try per dish) | | |
-
-So the taller lift alone does this job, and the wider fingers aren't needed for it. It puts
-cups about 9 to 16 cm behind the shelf's front edge; the new arms reach further back.
-
-**Rough landed cost in the US, without a computer or sales tax** (est.): about $1.6k to $1.9k
-with only the taller lift, and $2.9k to $3.2k with the new arms. This assumes 40% duty on
+**The landed costs above** leave out a computer and sales tax. They assume 40% duty on
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
 the exact rate depends on each part's customs code), $200 to $400 of freight (a guess), and
 reusing an ODrive 3.6 already owned (saves $38). Reusing the 6374 motor saves almost nothing,
@@ -173,7 +188,8 @@ because each lift already comes with a stepper.
 Keeps the stock arms. The gripper reaches the front of a shelf at 1.40 m instead of
 none, and about 1.50 m pointing down (est.) instead of 1.15 m. The fingers are optional:
 the stock gripper did every shelf test above, and a wider one has not yet picked up a bowl
-in simulation. With the lift alone the change is about +$65.
+in simulation. With the lift alone the change is about +$65, and the one-arm post adds about
+$20 (est.: 45 cm of 4040 profile and brackets).
 
 | Part | Qty | Unit | Subtotal | Price status |
 | --- | --- | --- | --- | --- |
