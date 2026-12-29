@@ -1,0 +1,31 @@
+# homebot
+
+How the robot is taught a new task, and how each attempt is measured. The design and the
+results so far are in [docs/task-learning.md](../docs/task-learning.md). Everything runs
+in simulation; nothing here drives real hardware.
+
+| File | What |
+| --- | --- |
+| `core.py` | `Skill`, `Check`, `SkillResult`, the registry, and the `Context` a skill runs in |
+| `robot.py` | The arm-independent `Robot` interface skills are written against, and its simulated AhaRobot version |
+| `skills/` | The library: `manipulation.py`, `devices.py` (OctoPrint), `perception.py`; `candidates/` for proposals, `learned/` for promoted ones |
+| `tasks.py`, `tasks/*.json` | Tasks as JSON step lists; validation; the runner |
+| `scenes.py` | Simulated scenes a task can run in, and their final checks (the task's goals, robot clear of the printer, no part of the robot pressing on another, and the robot pressing on nothing but its work) |
+| `data/house_tools.yaml`, `tooldb.py` | The house tool list: where things are, what they do, where to hold them, and the space a machine needs kept clear |
+| `devices/octoprint.py` | OctoPrint client and an in-process mock |
+| `recorder.py` | Per-run diagnostics: events, traces (with each arm motor's effort), key frames, two videos, what touched what and how hard |
+| `evaluate.py` | Measured reports, the judgement format, comparing a judgement with the checks, summaries over runs |
+| `llm.py`, `llm_local.py` | The swappable model connection: Claude Code sign-in, Claude API, a local model, or by hand |
+| `mcp_server.py` | The same library, tool list, trials and diagnostics as MCP tools for Claude |
+| `promote.py` | Checks the evidence for a candidate skill and moves it into the library (a person runs this) |
+
+```
+python -m homebot.run clear_print_bed --seeds 0 1 2            # run trials; writes runs/<id>/
+python -m homebot.evaluate --summary runs/*                    # pass counts over runs
+python -m homebot.evaluate runs/<id> --judge claude-code       # ask a model to judge one run
+python -m homebot.mcp_server                                   # MCP server (stdio)
+claude mcp add homebot -- python -m homebot.mcp_server         # register it with Claude Code
+python -m pytest tests -q                                      # fast tests (no full run)
+```
+
+`runs/` is not committed. Set `HOMEBOT_RUNS` to keep runs somewhere else.
