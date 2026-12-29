@@ -117,6 +117,13 @@ class PaperEpisode(fg.Episode):
         super().release(at, floor, **kw)
 
 
+# How far in from its end a sleeve is grabbed (m). It was 3 cm, as in the long-top routine. On
+# simulated cloth (hal, 2026-12-29) the 3 cm of sleeve beyond the fingers then hung back
+# under the hand instead of turning over, and the sleeve ends finished 26 cm apart where the
+# plan says 10. The bench agrees: 2.5 cm in was good 0 of 4 times, 1.2 cm 7 of 8.
+SLEEVE_INSET = 0.012
+
+
 def fold_top_foldnet(ep):
     """One routine for tops of any sleeve length, after FoldNet's T-shirt policy (written
     here from its description; no code taken). Each sleeve is grabbed at its end and turned
@@ -135,7 +142,7 @@ def fold_top_foldnet(ep):
         width = np.linalg.norm((p[0] - p[1])[:2])
         into = min(out, 0.5 * width + 0.02)  # at most 2 cm past the middle, as the long-top routine
         ep.pick_place({hand: p[sleeve]}, {hand: np.r_[end - (out + into) * n, fg.TT]},
-                      inset=min(0.03, 0.4 * out), short=min(0.03, 0.4 * out))
+                      inset=min(SLEEVE_INSET, 0.4 * out), short=min(SLEEVE_INSET, 0.4 * out))
         ep.park(hand)
     p = ep.keys()
     ep.pick_place({"l": p[4], "r": p[5]}, {"l": p[0], "r": p[1]}, short=fg.TOP_HEM_SHORT)
