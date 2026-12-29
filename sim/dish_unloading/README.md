@@ -106,12 +106,30 @@ What still fails with the real dishwasher:
 
 - **Bowls, loading:** 0 of 3 on both. On the tall robot a finger hits the upper rack. The
   pitch robot fails on the counter, before the dishwasher, in both versions.
-- **Teaspoons, lifting out:** 0 of 3 on both (1 of 6 from the simple rack). They sit too deep in the
-  basket. Spoons: 1 of 3 on both, with one cut off on each.
-- **Chef knife, lifting out:** 0 of 3 on the tall robot, which loses its grip on the wires, 3 of 3 on
-  pitch.
 - **Not a verdict on the robots:** three tries per item type, one item at a time, and item positions
   come from the simulator.
+
+**Spoons, teaspoons and the chef knife, later the same day.** The table above is from before this.
+Lifted out, 3 layouts per cell, same settings:
+
+| Item | tall, simple | tall, real | pitch, simple | pitch, real |
+| --- | --- | --- | --- | --- |
+| Chef knife | 3 of 3 | **3 of 3** (was 0) | 3 of 3 | 3 of 3 |
+| Spoon | 3 of 3 | **3 of 3** (was 1) | 2 of 3 (was 3) | **3 of 3** (was 1) |
+| Teaspoon, other cutlery still there | 2 of 3 (was 1) | 0 of 3 (1 cut off) | 2 of 3 (was 0) | 0 of 3 (1 cut off) |
+| Teaspoon, longer cutlery gone (`--gone fork spoon table_knife`) | 2 of 3 | **2 of 3** | 0 of 3 | **2 of 3** |
+
+- **What was wrong:** the plan was checked with the fingers as open as they happened to be, not
+  as open as the grasp needs, and it allowed the hand to rest on other dishes. So a finger
+  landed on the basket's handle, or the wrist on a glass, and the hand stopped short.
+- **Chef knife:** pinched by its handle, with the hand leaning along the knife if glasses are close.
+  The thinner blade slipped out.
+- **Spoons:** the hand also comes in along the handle, so the fingers stay clear of what's under it.
+- **Teaspoons:** only about 2 cm sticks out of the 11 cm basket, and longer pieces lean over them, so
+  take them out last. In layout 2 a finger still catches on the basket. `--gone` moves the
+  other cutlery away in the simulator; the robot didn't lift it out itself.
+- **Recheck in the real one:** forks and table knives 3 of 3 on both robots. One dinner plate, side
+  plate, mug, glass and bowl each still came out on both (layout 0 only).
 
 The floating gripper unloads everything in both dishwashers (layouts 0 to 2).
 
