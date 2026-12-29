@@ -42,6 +42,8 @@ def main():
     ap.add_argument("--wire-rack", action="store_true", help="open wire rack bases instead of solid plates")
     ap.add_argument("--variant", "--robot", default="stock", help="a robot from robot/aharobot/variants.py: "
                     "stock, tall, tall_stock_gripper, pitch, pitch_noyaw")
+    ap.add_argument("--planner", action="store_true", help="plan big arm moves around obstacles "
+                    "(robot/aharobot/planning.py; needs pip install ompl)")
     ap.add_argument("--item-jitter", type=float, default=0.0,
                     help="move the item's start by up to this many metres, and turn cutlery up to 25 degrees")
     ap.add_argument("--vision", action="store_true", help="find items with the head camera (robot/vision) instead of "
@@ -52,9 +54,11 @@ def main():
     from dishwasher_loading import aharobot_loading
 
     aharobot_loading.VARIANT = args.variant
+    aharobot_loading.PLANNER = args.planner
     if args.out is None:
         args.out = "outputs/aharobot_loading" + ("" if args.variant == "stock" else f"_{args.variant}")
     from dishwasher_loading.aharobot_loading import WRIST_CONTROLLER
+    from planning import Bumps  # noqa: E402  (aharobot_loading puts robot/aharobot on the path)
     aharobot_loading.WIRE_RACK = args.wire_rack
     aharobot_loading.BOWL_JITTER = args.bowl_jitter
     aharobot_loading.ITEM_JITTER = args.item_jitter
@@ -64,10 +68,15 @@ def main():
     for seed, t in [(sd, t) for sd in (args.seeds or [args.seed]) for t in args.types]:
         frames, renderer = [], [None]
         k = [0]
+        bumps = [None]
 
         def on_step(m, d):
+            if bumps[0] is None:
+                item = [m.body(b).name for b in range(m.nbody) if m.body_jntnum[b] and m.jnt_type[m.body_jntadr[b]] == 0]
+                bumps[0] = Bumps(m, aharobot_loading.SIDE, ignore=item, fingers=False)
+            bumps[0](m, d)
             k[0] += 1
-            if k[0] % 100:
+            if k[0] % 100 or not args.gif:
                 return
             import mujoco
 
@@ -84,9 +93,13 @@ def main():
             eyes = aharobot_loading.EYES = Eyes(seed=seed, perfect=args.perfect_camera)
         try:
             regrasp = args.bowl_mode if t == "bowl" and args.bowl_mode else False if args.no_regrasp else None
-            tr = run_trial(seed, t, on_step=on_step if args.gif else None, wide_wrist=wrist, regrasp=regrasp,
+            tr = run_trial(seed, t, on_step=on_step, wide_wrist=wrist, regrasp=regrasp,
                            start_lying=args.start_lying)
             row = dict(type=t, success=bool(tr.success), grasped=bool(tr.grasped), stage=tr.stage, notes=tr.notes)
+            row["arm_bumps"] = bumps[0].pairs  # what the arm (not its fingers) pressed on, and the peak force in N
+            row["sim_s"] = round(k[0] * 0.002, 1)
+            if tr.planner:
+                row["plans"] = [{x: p[x] for x in ("how", "why", "held", "seconds")} for p in tr.planner.log]
         except ValueError as e:
             row = dict(type=t, success=None, notes=[str(e)])
         except RuntimeError as e:  # seeing.NotSeen

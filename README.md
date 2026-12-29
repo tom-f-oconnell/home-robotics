@@ -49,7 +49,7 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 
 | Path | What |
 | --- | --- |
-| `robot/aharobot/` | Simulated AhaRobot (URDF + MuJoCo MJCF), shared by every task |
+| `robot/aharobot/` | Simulated AhaRobot (URDF + MuJoCo MJCF), shared by every task, with an optional [motion planner](robot/aharobot/README.md#motion-planning-planningpy-optional) |
 | `robot/cad/` | CAD of the new arms, and the robot pictures below |
 | `sim/laundry_folding/` | Cloth folding with AhaRobot in LeHome (Isaac Lab, needs an RTX GPU) |
 | `sim/dishwasher_loading/` | Dishwasher loading with AhaRobot in RoboCasa (MuJoCo, CPU is fine) |

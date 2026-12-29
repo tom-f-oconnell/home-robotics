@@ -8,6 +8,8 @@ gymnasium
 # only for robot/aharobot/build_model.py
 trimesh
 fast-simplification
+# optional: motion planning (robot/aharobot/planning.py), CPU only
+ompl>=2.0
 # homebot (task learning: skills, run recorder, MCP server) and sim/print_bed
 pyyaml
 imageio

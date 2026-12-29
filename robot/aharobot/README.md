@@ -69,6 +69,47 @@ feasibility with no robot-to-scene overlap; `drive_base(...)` drives the planar 
 to a target pose. Grasps are physical, nothing is welded. TCP frames: z = approach,
 y = finger opening direction (`tcp_frame(approach, opening)`).
 
+## Motion planning (`planning.py`, optional)
+
+```python
+from planning import ArmPlanner
+ctrl.planner = ArmPlanner(ctrl)   # needs `pip install ompl`; without this line nothing changes
+```
+
+From then on `Controller.move_joints` (and everything built on it) uses two kinds of motion:
+
+* **Big moves** (the hand goes 35 cm or more, or turns more than 20 degrees) are planned around
+  the scene, the robot itself and the other arm, with whatever the hand holds. It tries the
+  direct move, then up, across and down with the lift, then a search (RRT-Connect, from OMPL).
+  They keep 1 cm clear, 3 cm with something held where there's room, and stay inside speed and
+  acceleration limits.
+* **Short moves** (closing on a plate, pushing a cup) follow a straight line of the hand, with
+  no collision checks because they are meant to touch things. The arm stays in the pose family
+  it is in, so the elbow doesn't flip halfway.
+
+If no path is found the move falls back to the old motion and says so in `ctrl.planner.log`.
+`ctrl.planner.park(side)` raises an idle arm out of the way.
+
+`python sim/design_study/planner_bench.py` compares both on random moves between the counter,
+the open dishwasher and the first shelf (2026-12-29, simulated, base standing still):
+
+| Robot | Moves | Clean with the usual motion | Clean with the planner | Planning time, median / longest |
+| --- | --- | --- | --- | --- |
+| `tall_stock_gripper` | 50 | 0 | 50 | 0.01 / 0.33 s |
+| `pitch` | 40 | 4 | 40 | 0.01 / 0.57 s |
+
+Clean means that nothing was touched and the hand arrived. These are single moves straight from
+one place to the other. The task scripts add their own waypoints to avoid most of these bumps,
+so see `sim/dishwasher_loading/README.md` for what the planner changes in a whole task.
+
+Why OMPL and not cuRobo: collision checks with MuJoCo take about 0.05 ms here, so planning is
+already quick on one CPU core, on any robot in `variants.py` and any scene. cuRobo V2 is made for
+NVIDIA GPUs newer than Turing with at least 4 GB (so a 3060 or 3090, but not a 2070). It becomes
+interesting on the real robot, for replanning many times a second against a depth camera.
+
+Not covered: the base and both arms moving together, and planning for two hands on one object.
+The base still drives with `drive_base`, which checks the chassis but not the arms.
+
 ## What I changed from upstream, and what is estimated
 
 - Visual meshes simplified part by part, to within about 0.5 mm (35 MB to 15 MB). Collisions simplified: boxes for the chassis and
