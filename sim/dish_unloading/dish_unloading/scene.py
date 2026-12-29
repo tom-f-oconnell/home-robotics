@@ -54,6 +54,7 @@ DISHWASHER = "simple"
 # is a bucket of pods on the counter. False: the door is a fixed open slab, as before.
 WORKING = False
 BUCKET = True  # with WORKING: the bucket of pods
+BUTTON = "front"  # with WORKING: where the start button is, "front" or "top" (the door's top edge)
 _SIMPLE = {k: v for k, v in globals().items() if k in (
     "DW_DOOR_TOP", "RACK_IN_Y", "RACK_OUT_Q", "LOWER_RACK_Z", "UPPER_RACK_Z", "DOOR_FRONT_Y", "RACK_WALL", "RACK_FLOOR",
     "PLATE_ROWS", "PLATE_PITCH", "BASKET_X", "BASKET_Y", "UPPER_SPOTS", "CHEF_KNIFE_SPOT")}

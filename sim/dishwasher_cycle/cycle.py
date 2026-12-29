@@ -16,6 +16,7 @@ import mujoco
 import numpy as np
 from motions import TIP, TORQUE_SHARE, Mover, Option, Way, X, Y, Z, along, g, hand, scene, wd
 
+SHUT_TIME = 3.0  # s from the second press on a top-edge button to the door being shut
 PRESS_GAP = 0.6  # s between the two presses of the start button
 NO_POD = "no pod lies in a way it can be grasped"
 POD_TRIES = 8  # a miss in the bucket costs only time: stir and try again
@@ -574,8 +575,12 @@ class Cycle:
             return why
         return self.push_door_shut()
 
-    def open_door(self, to=np.radians(35)):
+    def open_door(self):
         """Pull the door open by its handle, let go, then press it down flat from the inside."""
+        return self.crack_door() or self.press_door_down()
+
+    def crack_door(self, to=np.radians(35)):
+        """Pull the door ajar by its handle and let go."""
         sh, q0 = self.shape, self.machine.angle()
         if q0 < to - 0.1:
             hy, hz, hl, hr = sh.handle
@@ -593,9 +598,8 @@ class Cycle:
                                 opening.append(hr + 0.018)
             why = self._pull(opts, opening, "dw_door_body", 0.12, None, lambda: self.machine.angle() > 0.35,
                              lambda: f"it stands {np.degrees(self.machine.angle()):.0f} degrees open")
-            if why:
-                return why
-        return self.press_door_down()
+            return why
+        return None
 
     def press_door_down(self):
         sh, q0 = self.shape, self.machine.angle()
@@ -659,6 +663,51 @@ class Cycle:
         self.ctrl.run(wd.MAX_GAP + 0.5)  # let it go back to sleep before trying again
         return f"{len(self.machine.presses) - n0} presses, machine is {self.machine.state}"
 
+    def press_top_and_shut(self):
+        """Press the button on the door's top edge twice with the door ajar, and shut the door with the same
+        hand in the same motion: the machine allows only a few seconds."""
+        s, mv, mc, sh = self.side, self.mv, self.machine, self.shape
+        if mc.door_shut and (why := self.crack_door()):
+            return why
+        if mc.angle() > UPRIGHT + 0.12 and (why := self.lift_door()):
+            return why
+        q0 = mc.angle()
+        face, up = wd.top_button(q0)
+        back = np.array([0.0, -np.cos(q0), -np.sin(q0)])  # out of the door's outer face
+        edge = wd.door_point(q0, wd.BUTTON_X, sh.front, sh.height)
+        self.fist()
+        opts = []
+        for tilt in np.radians([35, 45, 55, 65, 75]):
+            for yaw in (0.0, 0.3, -0.3, 0.6, -0.6):
+                for roll in (0.0, np.pi / 2, np.pi, -np.pi / 2):
+                    R = hand(tilt, yaw, roll)
+                    c = -FINGER_X * R[:, 0]
+                    for low in (0.04, 0.07, 0.10, 0.14):  # where to push, below the top edge
+                        tips = [(face + c + 0.012 * up, q0), (face + c - 0.008 * up, q0)]
+                        for goal in (face + c + 0.012 * up, edge + 0.035 * back + 0.02 * up, edge + 0.035 * back - low * up):
+                            a, n = tips[-1][0], 3
+                            tips += [(a + (goal - a) * k / n, q0) for k in range(1, n + 1)]
+                        for q in np.linspace(q0, 0, 12):
+                            tips.append((wd.door_point(q, wd.BUTTON_X, sh.front - 0.001, sh.height - low), q))
+                        ways = [Way(p - TIP * R[:, 2], R, {"door": q}, -8.0 * up if k == 1 else (32.0 if q < 0.08 else 15.0) * Y if k > 10 else None)
+                                for k, (p, q) in enumerate(tips)]
+                        opts.append(Option(ways, ("start_button", "dw_door_body"), 0.05 * up, -0.10 * Y, True))
+        pl = self._find(opts, stats := {}, max_load=PUSH_LOAD)
+        if pl is None:
+            return self._why("no way to press it and shut the door", stats)
+        mv.go_to_start(s, pl)
+        n0 = len(mc.presses)
+        mv.approach(s, pl, 1.0)
+        for k in range(2):
+            mv.follow(s, pl.base[:2], pl.qs[:2], 0.5, lambda k=k: len(mc.presses) > n0 + k)
+            if k == 0:
+                mv.follow(s, pl.base[[1, 0]], np.stack([self.d.qpos[self.ctrl.qadr[s]], pl.qs[0]]), PRESS_GAP - 0.2)
+        if mc.state == "shut me" and not mv.follow(s, pl.base[1:], pl.qs[1:], SHUT_TIME, lambda: mc.door_shut):
+            mv.follow(s, np.stack([pl.base[-1]] * 2) + [[0, 0, 0], [0, 0.03, 0]], np.stack([pl.qs[-1]] * 2), 0.6, lambda: mc.door_shut)
+        mv.back_off(s, pl)
+        self.ctrl.run(wd.CLOSE_WITHIN if mc.state != "running" else 0.3)
+        return None if mc.state == "running" else f"{len(mc.presses) - n0} presses, machine is {mc.state}, door {np.degrees(mc.angle()):.0f} degrees open"
+
     # ------------------------------------------------------------------------- whole tasks
     def start(self) -> bool:
         """From an open, loaded dishwasher to a running one."""
@@ -667,7 +716,12 @@ class Cycle:
                 return False
         return (self.step("pod into cup", self.pod_into_cup)
                 and (not self.strays() or self.step("clear stray pods", self.clear_door)) and self.step("shut lid", self.shut_lid)
-                and self.step("shut door", self.shut_door) and self.step("press start twice", self.press_start))
+                and self.shut_and_start())
+
+    def shut_and_start(self) -> bool:
+        if wd.button_on_top():
+            return self.step("lift door", self.lift_door) and self.step("press start twice and shut door", self.press_top_and_shut)
+        return self.step("shut door", self.shut_door) and self.step("press start twice", self.press_start)
 
     def reopen(self, racks=("lower",)) -> bool:
         """From a finished, shut dishwasher to open with the named racks out, for unloading."""
