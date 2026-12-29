@@ -61,6 +61,7 @@ HOME = {
     "pitch": dict(joint_r1=1.0, joint_r3=-1.3, joint_r4=2.5, joint_r5=0.4, joint_r7r=0.03, joint_r7l=-0.03,
                   joint_l1=1.0, joint_l3=-1.3, joint_l4=2.5, joint_l5=0.4, joint_l7r=0.03, joint_l7l=-0.03),
 }
+HOME["pitch_noyaw"] = HOME["pitch"]
 
 # chassis footprint in the base frame (x forward), from aharobot.xml base_chassis
 CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))
