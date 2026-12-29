@@ -79,7 +79,7 @@ def rigid_fit(a, b):
 
 
 def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, speed, device, out, tip_gap=None, opened=0.03, sway=True, close_s=0.7,
-          pad_backing=0.0):
+          pad_backing=0.0, lay_s=2.5):
     t0 = time.perf_counter()
     if pick != "front":
         over = -0.08  # lying on the table, away from its edge
@@ -206,10 +206,13 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
     if tip_gap is not None:  # by the height of the fingertips, open or closed
         tips = -min(((vf + q * ax) @ Rh().T)[:, 2].min() for q in (opened, closed / 2) for vf, ax in fingers.values())
         hand_end[2] = TT + tips + tip_gap
-    go([x0 + length * 0.75, 0, TT + hang + 0.03], 1.5)
+    # The far edge touches down where it is to lie, and the hand goes round it, sideways first and then
+    # down, so that the cloth stays stretched. (Down first piles it up under the hand.)
+    go([x0 + length * 0.97, 0, TT + hang + 0.03], 1.5)
+    go([x0 + length * 0.97, 0, TT + hang - 0.005], 0.5)
     top = st["p"].copy()
-    go(None, 2.5, path=lambda f: np.array([hand_end[0] + (top[0] - hand_end[0]) * np.cos(f * np.pi / 2), 0,
-                                          hand_end[2] + (top[2] - hand_end[2]) * (1 - np.sin(f * np.pi / 2))]))
+    go(None, lay_s, path=lambda f: np.array([hand_end[0] + (top[0] - hand_end[0]) * (1 - np.sin(f * np.pi / 2)), 0,
+                                             hand_end[2] + (top[2] - hand_end[2]) * np.cos(f * np.pi / 2)]))
     laid, stab1 = cloth(), stabbed()
     go(seconds=0.5, g=opened)
     dropped = cloth()
@@ -227,7 +230,7 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
              spread_cm=round(float(d.mean()), 1), spread_max=round(float(np.percentile(d, 95)), 1),
              cover=round(fn.footprint_area(c, tri) / fn.footprint_area(start, tri), 2),
              off_cm=round(float(np.linalg.norm((c.mean(0) - goal)[:2])) * 100, 1),
-             close_s=close_s, pad_backing_mm=round(1000 * pad_backing, 1), low_cm=None if tip_gap is None else round(100 * tip_gap, 1), opened_cm=round(200 * opened, 1),
+             height_cm=round(100 * float(c[:, 2].max() - TT), 1), lay_s=lay_s, close_s=close_s, pad_backing_mm=round(1000 * pad_backing, 1), low_cm=None if tip_gap is None else round(100 * tip_gap, 1), opened_cm=round(200 * opened, 1),
              # triangles stabbed by a finger while hanging and just before letting go: unless both are 0
              # or nearly, the grip and the release can't be believed. Then how far any cloth rose with
              # the leaving hand, how much still stands 3 cm above where it lay, and how far the garment
@@ -273,6 +276,7 @@ def main():
     ap.add_argument("--out", type=Path, default=Path("runs/carry"))
     ap.add_argument("--low", type=num(float), default=[None],
                     help="m between the fingertips and the table when letting go (default: the grasp point 4.5 cm up)")
+    ap.add_argument("--lay-s", type=float, default=2.5, help="seconds for the arc that lays the garment down")
     ap.add_argument("--close-s", type=float, default=2.0, help="seconds for closing; 0.7 cuts the cloth")
     ap.add_argument("--pad-backing", type=float, default=0.008, help="m added behind the 4 mm pads, so that cloth can't get through them")
     ap.add_argument("--opened", type=num(float), default=[0.03], help="m each finger opens to let go")
@@ -281,7 +285,7 @@ def main():
     for robot, pick, grip, over, inset, closed, tilt, speed, low, opened in itertools.product(
             a.robot, a.pick, a.grip, a.over, a.inset, a.closed, a.tilt, a.speed, a.low, a.opened):
         bench(robot, pick, grip, closed, tilt, a.width, a.length, a.cell, over, inset, speed, a.device, a.out, low, opened, not a.no_sway,
-              a.close_s, a.pad_backing)
+              a.close_s, a.pad_backing, a.lay_s)
 
 
 if __name__ == "__main__":
