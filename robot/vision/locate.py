@@ -347,11 +347,14 @@ class Locator:
                         if t != "glass" and rest in ("up", "down"):
                             s += 0.05 * self._opening(frame, mask, t, rest, pos, R)
                         s += {"up": 0.01, "side": -0.05}.get(rest, 0.0) if not resting else 0.0
-                    cands.append((float(s), t, rest, float(fit), pos, R))
+                    cands.append((float(s), t, rest, float(fit), pos, R, self.z - surface if z0 is None and z == surface else 0.0))
         if not cands:
             return None
         cands.sort(key=lambda x: -x[0])
-        s, t, rest, fit, pos, R = cands[0]
+        s, t, rest, fit, pos, R, to_map = cands[0]
+        # The depth's height fits this picture best (it shares the camera's error), but the
+        # hand goes to heights in the map, which is closer to the truth.
+        pos = pos + np.r_[0, 0, to_map]
         return Located(t, pos, R, rest, fit, s, [(round(x[0], 3), x[1], x[2]) for x in cands[:4]])
 
     def locate_all(self, frame, dets, min_fit=0.6) -> list[Located]:

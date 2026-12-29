@@ -232,9 +232,47 @@ First shelf at 1.55 m, `--jitter 0.12`, seeds 10 to 14, which weren't used while
 Limits: exact positions from the simulator, one kind of dish per shelf, one scan per kind, and nothing
 stacked in front of the free spot.
 
-**Dishwasher loading**, 10 types x 3 layouts, bowls with `--bowl-mode slide_two_hands --wire-rack`:
-stock 27 of 30 (misses the glasses), `tall_onepost` 27 (misses the side plates: they slip in the fingers),
-`pitch` 19, `pitch_onepost` 15. With posts on both arms, on code from a few hours earlier, 8 of 30
-(stock arms) and 6 of 28 (new arms, two runs not finished): cutlery and side plates have no pose low enough.
+**Dishwasher loading**, 10 types x 3 layouts (2 to 4), bowls with `--bowl-mode slide_two_hands --wire-rack`.
+"Creep fixed" is `--noslip 10`: at MuJoCo's setting of 0, everything held creeps out of closed fingers.
 
-Not tested: unloading from the racks with a post, laundry with a post, stacking, full shelves.
+| Robot | As first published | Creep fixed | Creep fixed and `--planner` |
+| --- | --- | --- | --- |
+| stock | 27 of 30 | 28 | 29 |
+| `tall_onepost` | 27 | 26 | 29 |
+| `pitch` | 19 | not run | 19 |
+| `pitch_onepost` | 15 | 14 | 19 |
+
+- The three side plates `tall_onepost` missed were a script fault: the hand hit its own forearm on
+  the way. With the planner all three load.
+- The new arms' remaining misses are forks, spoons and teaspoons (no base position found that
+  reaches the basket, or crooked) and bowls (no base position for both hands). Not known whether that's the arm.
+- Bowls depend on the layout: with the creep fixed, layouts 0 to 2 gave `tall_onepost` only 1 of 3
+  ([loading README](../dishwasher_loading/README.md)), against 3 of 3 here.
+- With posts on both arms, on older code, 8 of 30 (stock arms) and 6 of 28 (new arms).
+
+## Unloading with one arm on a post (2026-12-29)
+
+`unload_onepost.py`: the low right arm takes a dish out of a full rack and sets it on the
+counter, then the high left arm puts it on a 1.55 m shelf. Real finger contact, creep fixed.
+
+    MUJOCO_GL=egl python sim/design_study/unload_onepost.py --robot tall_onepost --seeds 2 3 4 5 6
+    MUJOCO_GL=egl python sim/design_study/unload_onepost.py --robot pitch_onepost --dishwasher real --seeds 2 3 4
+
+| Robot | Simple dishwasher, 5 dishes x 5 layouts | Realistic dishwasher, x 3 layouts |
+| --- | --- | --- |
+| `tall_onepost` | 25 of 25 | 15 of 15 |
+| `pitch_onepost` | 24 of 25 | 15 of 15 |
+
+- **The one miss** is a mug the high arm found no way to grip on the counter. The low arm reached the
+  counter, but only with the handle in the way, so it's how the two halves are planned (separately), not height.
+- **"The gripper is the limit for bowls" was wrong**, at least here. Bowls held by their foot fell while
+  driving only because of the creep. The high arm then grips the foot at a slope, sets the bowl
+  down at the shelf's edge and pushes it in. This leans on the assumed finger friction (1.5, rubbery pads).
+- Other script faults fixed on the way: the base was picked from a few fixed spots instead of
+  solved with the arm (side plates had none), and hands came in level and hit the rack's wall.
+- **Easier than real life:** one dish per run, taken in the easiest order; the rest of its rack is full,
+  but the other rack and the cutlery are left out; the shelf is empty; neighbours may be nudged;
+  rack and door are already open; positions come from the simulator. Cups and bowls end upside down on the shelf.
+- The planner wasn't used. The layouts were also the ones used while fixing the script.
+
+Not tested: cutlery with a post, a whole load in one go, laundry with a post.

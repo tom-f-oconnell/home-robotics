@@ -164,26 +164,39 @@ def front_y(yaw):
     return -0.02 - max(s * a + c * b for a in al.CHASSIS[0] for b in al.CHASSIS[1])
 
 
-def base_arm_ik(ctrl, d2, pos, R, rng, iters=150):
-    """One damped-least-squares solve over base x, y, yaw and the arm, from a random start."""
+def base_arm_ik(ctrl, d2, pos, R, rng, iters=150, anywhere=False):
+    """One damped-least-squares solve over base x, y, yaw and the arm, from a random start:
+    facing the counter, or with `anywhere` around the target at any heading (dishwasher racks)."""
     m = ctrl.m
     bj = [m.joint(j).id for j in ("base_x", "base_y", "base_yaw")]
     adr = np.r_[[m.jnt_qposadr[j] for j in bj], ctrl.qadr[S]].astype(int)
     dof = np.r_[[m.jnt_dofadr[j] for j in bj], ctrl.dadr[S]].astype(int)
     lo, hi = m.jnt_range[ctrl.jids[S], 0], m.jnt_range[ctrl.jids[S], 1]
-    yaw = np.pi / 2 + rng.uniform(-1.3, 1.3)
+    yaw = rng.uniform(-np.pi, np.pi) if anywhere else np.pi / 2 + rng.uniform(-1.3, 1.3)
+    back = -1.5 if anywhere else BACK_Y
     q = np.r_[pos[0] + rng.uniform(-0.4, 0.4), front_y(yaw), yaw, rng.uniform(lo, hi)]
     q[3] = hi[0] * rng.uniform(0.6, 1.0)
+    if anywhere:
+        for _ in range(100):  # a clear spot next to the open door
+            a, dist = rng.uniform(-np.pi, np.pi), rng.uniform(0.25, 0.80)
+            q[:3] = pos[0] + dist * np.cos(a), pos[1] + dist * np.sin(a), yaw
+            if not al.chassis_blocked(*q[:3]):
+                break
+            yaw = rng.uniform(-np.pi, np.pi)
+        q[3] = np.clip(pos[2] - rng.uniform(0.0, 0.5), 0, hi[0])
     if ctrl.pitch_arm:  # start with the elbow bent the usual way and the hand roughly level
         sh, el = rng.uniform(-1.4, 0.4), rng.uniform(0.3, 2.3)
-        q[4:] = rng.uniform(-1.0, 1.0), sh, el, -(sh + el) + rng.uniform(-0.3, 1.2), rng.choice([-1.57, 0.0, 1.57])
+        tilt = (1.2, 1.9) if R[2, 2] < -0.8 else (-0.3, 1.2)  # hand pointing down
+        q[4:] = rng.uniform(-1.0, 1.0), sh, el, -(sh + el) + rng.uniform(*tilt), rng.choice([-1.57, 0.0, 1.57])
         q[4:] = np.clip(q[4:], lo[1:], hi[1:])
+        if R[2, 2] < -0.8 and not anywhere:
+            q[3] = rng.uniform(lo[0], hi[0])
         # base where that arm pose puts the hand on the target
         d2.qpos[adr] = q
         mujoco.mj_kinematics(m, d2)
         off = pos[:2] - d2.site_xpos[m.site(f"{S}_tcp").id][:2]
         q[0] += off[0]
-        q[1] = np.clip(q[1] + off[1], BACK_Y, front_y(yaw))
+        q[1] = np.clip(q[1] + off[1], back, front_y(yaw))
     site = m.site(f"{S}_tcp").id
     jp, jr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
     for _ in range(iters):
@@ -200,7 +213,7 @@ def base_arm_ik(ctrl, d2, pos, R, rng, iters=150):
         dq = J.T @ np.linalg.solve(J @ J.T + 1e-3 * np.eye(6), e)
         q = q + np.clip(dq, -0.2, 0.2)
         q[3:] = np.clip(q[3:], lo, hi)
-        q[1] = np.clip(q[1], BACK_Y, front_y(q[2]))
+        q[1] = np.clip(q[1], back, front_y(q[2]))
     d2.qpos[adr] = q
     mujoco.mj_kinematics(m, d2)
     Rc = d2.site_xmat[site].reshape(3, 3)
@@ -283,7 +296,7 @@ def way_in(c2, d2, q_in, outside, q_out, shelf, ignore):
 
 
 def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=False, cost=None, far=None,
-         base_does=(), shelf=None, push=0.0, accept=None):
+         base_does=(), shelf=None, push=0.0, accept=None, anywhere=False, may_turn=False):
     """Base pose and arm targets for all poses of one of the `options` (lists of TCP poses,
     tried in turn). Solves base + arm at poses[first], then
     follows the other poses with the arm alone from there. Returns (base, qs, option index) or None;
@@ -310,7 +323,7 @@ def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=Fa
         poses = options[opt]
         d2.qpos[:] = d.qpos
         d2.qpos[c2.qadr[o][0]] = 1.0
-        q, err, good_R = base_arm_ik(c2, d2, *poses[first], rng)
+        q, err, good_R = base_arm_ik(c2, d2, *poses[first], rng, anywhere=anywhere)
         if err > 0.004 or not good_R:
             bump("no reach")
             continue
@@ -390,7 +403,7 @@ def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=Fa
             travel = sum(np.abs(b - a).sum() for a, b in zip(seq[:-1], seq[1:]))
             if held:  # don't swing or roll a dish around more than needed on the way there
                 dq = np.abs(qs[0][1:] - d.qpos[ctrl.qadr[S]][1:])
-                if dq[-1] > 2.0:
+                if dq[-1] > 2.0 and not may_turn:
                     bump("dish turned over on the way")
                     continue
                 travel += 2 * dq.sum()
@@ -461,7 +474,14 @@ def raise_to(ctrl, q, seconds):
 def pick(ctrl, env, it, t, tr):
     """shelf_trials.pick's grasp, with the base solved together with the arm."""
     m, d = env.model, env.data
-    pre, grasp, opening = al.grasp_poses(m, d, it.name, t)
+    b = m.body(it.name).id
+    z0, pose = d.xpos[b][2], None
+    if t in ("mug", "glass") and d.xmat[b][8] < 0:  # upside down: grasp it like an upright one standing there
+        R = d.xmat[b].reshape(3, 3)
+        pose = d.xpos[b] + R[:, 2] * scene.ITEM_TYPES[t].dims[2], R @ np.diag([1.0, -1.0, -1.0])
+    if t == "glass":  # round: no side to prefer, so start from the front
+        pose = (d.xpos[b].copy() if pose is None else pose[0]), np.eye(3)
+    pre, grasp, opening = al.grasp_poses(m, d, it.name, t, pose)
     if t == "side_plate":  # 2.5 cm shallower, so the fingers stay outside the shelf later
         pre, grasp = (pre[0] - 0.025 * Y, pre[1]), (grasp[0] - 0.025 * Y, grasp[1])
     if t == "bowl":  # hand leaning along the bowl's sloping front wall instead of straight down
@@ -470,6 +490,14 @@ def pick(ctrl, env, it, t, tr):
         R = g.tcp_frame(a, np.cross(a, [1.0, 0, 0]))
         P = d.xpos[m.body(it.name).id] + np.array([0, -rt, h]) + 0.030 * a
         pre, grasp, opening = (P - 0.10 * a, R), (P, R), 0.03
+    if t == "bowl" and d.xmat[b][8] < 0:  # upside down: pinch round the foot, hand sloping so it can stay out of the shelf
+        tilted = []
+        for tilt in (0.6, 0.9, 1.2):  # rad from straight down
+            a = np.sin(tilt) * Y - np.cos(tilt) * Z
+            R = g.tcp_frame(a, [1.0, 0, 0])
+            P = d.xpos[b] + 0.004 * d.xmat[b].reshape(3, 3)[:, 2] + 0.012 * -a
+            tilted.append(((P - 0.10 * a, R), (P, R)))
+        opening = 0.05
     if t in st.PINCH_FRAC:
         dz = (st.PINCH_FRAC[t] - 0.55) * scene.ITEM_TYPES[t].dims[2] * Z
         pre, grasp = (pre[0] + dz, pre[1]), (grasp[0] + dz, grasp[1])
@@ -477,9 +505,10 @@ def pick(ctrl, env, it, t, tr):
     tr.stage = "plan pick"
     pl = None
     c = d.xpos[m.body(it.name).id]
-    for turns in ((0.0,), (0.4, -0.4, 0.8, -0.8)) if t == "bowl" else ((0.0,),):
-        if pl is None:  # a bowl can be held anywhere along its rim, if the front is out of reach
-            grips = [[(c + g.rot_about(Z, a) @ (p - c), g.rot_about(Z, a) @ R) for p, R in (pre, grasp)] for a in turns]
+    for turns in ((0.0,), (0.4, -0.4, 0.8, -0.8)) if t in ("bowl", "glass", "mug") else ((0.0,),):
+        if pl is None:  # a round dish can be held from other sides, if the front is out of reach
+            ways = tilted if t == "bowl" and d.xmat[b][8] < 0 else [(pre, grasp)]
+            grips = [[(c + g.rot_about(Z, a) @ (p - c), g.rot_about(Z, a) @ R) for p, R in way] for way in ways for a in turns]
             pl = plan(ctrl, [[(p[0] + 0.12 * Z, p[1]), p, q, (q[0] + 0.15 * Z, q[1])] for p, q in grips], 2,
                       [it.name], stats, tries=1200)
     if pl is None:
@@ -496,10 +525,9 @@ def pick(ctrl, env, it, t, tr):
     g.close_gripper(ctrl, S)
     go(ctrl, qs[3], 1.2)
     ctrl.run(0.3)
-    b = m.body(it.name).id
     tilt = np.degrees(np.arccos(np.clip(abs(d.xmat[b][8]), 0, 1)))
     tr.notes.append(f"tilts {tilt:.0f} deg in the fingers after lifting")
-    if not (g.holding(m, d, S, it.name) and d.xpos[b][2] > scene.COUNTER_Z + 0.05):
+    if not (g.holding(m, d, S, it.name) and d.xpos[b][2] > z0 + 0.05):
         tr.notes.append("lost or never held the item when lifting")
         return False
     return True
@@ -515,10 +543,14 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
     rel = g.grasp_transform(m, d, S, it.name)
     iR = d.xmat[b].reshape(3, 3).copy()
     push = plate = spec.kind == "plate"
-    if t == "bowl":
+    up = 1.0 if iR[2, 2] > 0 else -1.0  # stays the way up it was picked
+    if t == "bowl" and up < 0:  # held by its foot, out near the shelf's edge
+        push = True
+        iR = st.upright(iR @ np.diag([1.0, -1.0, -1.0])) @ np.diag([1.0, -1.0, -1.0])
+    elif t == "bowl":
         push = True  # set down as it hangs from the rim pinch, hand outside the bay; it rocks flat
     else:
-        iR = st.upright(iR)
+        iR = st.upright(iR @ np.diag([1.0, up, up])) @ np.diag([1.0, up, up])
     low = st.item_low(m, d, b, iR)
     if others and plate:  # on top of the stack
         floor = max(d.xpos[o][2] for o in others) + spec.dims[1] / 2
@@ -612,9 +644,10 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
     if push or nudge:
         tr.notes.append(f"after letting go: centre y {d.xpos[b][1] - edge:+.3f} from edge, z.up {d.xmat[b][8]:.2f}")
         r = spec.dims[0] if plate else spec.dims[1]
+        inv = t == "bowl" and up < 0  # rim down: push there
         # low on cups, or they tip over instead of sliding
-        h = 0.020 if plate else (0.6 if t == "bowl" else 0.3) * spec.dims[2]
-        under = 0.0 if plate else (1 - h / spec.dims[2]) * (spec.dims[1] - spec.dims[0])  # wall inside the rim there
+        h = 0.020 if plate or inv else (0.6 if t == "bowl" else 0.3) * spec.dims[2]
+        under = 0.0 if plate or inv else (1 - h / spec.dims[2]) * (spec.dims[1] - spec.dims[0])  # wall inside the rim there
         tip = 0.006  # fingertips past the TCP
         Rp = g.tcp_frame(Y, [1.0, 0, 0])  # fingers side by side
         g.close_gripper(ctrl, S, seconds=0.6)
@@ -655,7 +688,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008):
     c, Rf = d.xpos[b], d.xmat[b].reshape(3, 3)
     r = spec.dims[0] if plate else spec.dims[1]
     tr.success = bool(zone.lo[0] < c[0] < zone.hi[0] and c[1] - r > edge - 0.005 and c[1] < zone.hi[1]
-                      and zone.lo[2] - 0.01 < c[2] < zone.hi[2] and Rf[2, 2] > 0.95)
+                      and zone.lo[2] - 0.01 < c[2] < zone.hi[2] and up * Rf[2, 2] > 0.95)
     if others and plate:
         tr.success &= bool(c[2] > max(d.xpos[o][2] for o in others) + 0.004)
     tr.notes.append(f"rests with its front {100 * (c[1] - r - edge):+.1f} cm behind the edge, z.up {Rf[2, 2]:.2f}"

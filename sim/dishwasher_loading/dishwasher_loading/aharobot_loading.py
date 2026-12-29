@@ -1972,7 +1972,7 @@ def regrasp_lying(ctrl, env, item, t, tr) -> bool:
     u = Ri[:, 2].copy()  # base -> opening
     u[2] = 0
     u /= np.linalg.norm(u)
-    pos = p + REGRASP_DEPTH[t] * u
+    pos = p + REGRASP_DEPTH[t] * u + REGRASP_HIGHER * Z
     cands = []
     # hand level; the pitch arm's thicker wrist may need to be a little higher than the fingers
     for tilt in (0.0, 0.2, 0.35) if ctrl.pitch_arm else (0.0,):
@@ -2002,6 +2002,9 @@ def regrasp_lying(ctrl, env, item, t, tr) -> bool:
 
 # how far past the cup's base the TCP pinches; the taller glass crept out of the fingers at 0.04
 REGRASP_DEPTH = {"mug": 0.04, "glass": 0.07}
+# aimed this far above the lying cup's axis: 1.5 mm below it dropped 6 of 6 glasses on the tall
+# robot, up to 6 mm above it none
+REGRASP_HIGHER = 0.005
 GRIPPER_OPEN_MAX = 0.06
 PUSH_HEIGHT = 0.45  # TCP height for pushing a cup over, as a fraction of its height
 

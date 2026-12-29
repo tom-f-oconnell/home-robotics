@@ -130,7 +130,7 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     tag = ("scanned" if a.scanned else "simple") + ("_perfect" if a.perfect_camera else "")
-    rows = []
+    rows, extra = [], {}
     for r in a.robots:
         for s in a.seeds:
             rs, info = check(r, s, a.scanned, a.perfect_camera, os.path.join(a.out, f"{tag}_{r}_{s}.png"))
@@ -138,13 +138,14 @@ def main():
             for x in rs:
                 print("  ", json.dumps(x), flush=True)
             rows += rs
+            extra[r] = extra.get(r, 0) + len(info["extra"])
             with open(os.path.join(a.out, f"{tag}.json"), "w") as f:
                 json.dump(rows, f, indent=1)
     for r in a.robots:
         q = [x for x in rows if x["robot"] == r]
         hit = [x for x in q if x["seen_as"]]
         ok = [x for x in hit if x["seen_as"] == x["item"]]
-        print(f"{r}: found {len(hit)} of {len(q)}, named right {len(ok)}, position error median "
+        print(f"{r}: found {len(hit)} of {len(q)}, named right {len(ok)}, {extra[r]} found that aren't there, position error median "
               f"{np.median([x['mm'] for x in hit]):.1f} mm, worst {max(x['mm'] for x in hit):.1f} mm")
 
 

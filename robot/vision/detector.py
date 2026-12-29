@@ -51,9 +51,12 @@ def _session(repo: str, file: str):
     so.log_severity_level = 3
     so.enable_cpu_mem_arena = False  # else a CPU run keeps several GB
     so.intra_op_num_threads = int(os.environ.get("HOMEBOT_VISION_THREADS", 0))
-    want = ("CUDAExecutionProvider", "CPUExecutionProvider")
-    return ort.InferenceSession(hf_hub_download(repo, file), so,
-                                providers=[p for p in want if p in ort.get_available_providers()])
+    providers = ["CPUExecutionProvider"]
+    if "CUDAExecutionProvider" in ort.get_available_providers():
+        ort.preload_dlls()  # CUDA and cuDNN from pip (onnxruntime-gpu[cuda,cudnn])
+        cap = int(float(os.environ.get("HOMEBOT_VISION_GPU_GB", 5)) * 2**30)  # per model
+        providers.insert(0, ("CUDAExecutionProvider", {"gpu_mem_limit": cap, "arena_extend_strategy": "kSameAsRequested"}))
+    return ort.InferenceSession(hf_hub_download(repo, file), so, providers=providers)
 
 
 @lru_cache
@@ -260,3 +263,24 @@ def draw(rgb: np.ndarray, dets: list[Detection]) -> np.ndarray:
         cv2.rectangle(im, (x0, y0), (x1, y1), c, 2)
         cv2.putText(im, f"{d.label} {d.score:.2f}", (x0, max(12, y0 - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, c, 1, cv2.LINE_AA)
     return im
+
+
+if __name__ == "__main__":  # how fast it runs here, and on what
+    import subprocess
+    import time
+
+    pic = (np.random.default_rng(0).random((720, 720, 3)) * 255).astype(np.uint8)
+    boxes(pic), masks_in_boxes(pic, [[200, 200, 400, 400]])
+    print("runs on", _models()[0].get_providers()[0])
+    for name, f in (("find boxes in one tile", lambda: boxes(pic)),
+                    ("outline 10 boxes", lambda: masks_in_boxes(pic, [[200, 200, 400, 400]] * 10))):
+        t = time.time()
+        for _ in range(5):
+            f()
+        print(f"{name}: {(time.time() - t) / 5:.3f} s")
+    try:
+        used = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader"],
+                              capture_output=True, text=True).stdout
+        print("GPU memory:", [x for x in used.splitlines() if x.startswith(str(os.getpid()))])
+    except FileNotFoundError:
+        pass
