@@ -51,15 +51,28 @@ One look at 8 or 9 scattered dishes per picture:
 With a perfect camera the median error is about 3 mm, so most of the error is the robot being
 slightly wrong about where its camera is. **Calibrating the camera well matters most.**
 
-Loading one item from a varied start, 6 starts of each item, with the motion planner:
+Loading one item from a varied start, with the motion planner (12 starts each for mugs and glasses, 6
+each for the rest):
 
 | | Tall, exact positions | Tall, from the camera | Pitch, exact positions | Pitch, from the camera |
 | --- | --- | --- | --- | --- |
 | Plates (2 kinds) | 12 of 12 | 12 of 12 | 11 of 12 | 11 of 11 |
 | Cutlery (5 kinds) | 28 of 30 | 29 of 30 | 14 of 30 | 13 of 14 |
-| Mugs and glasses | being rerun | being rerun | being rerun | being rerun |
+| Mugs | 12 of 12 | 12 of 12 | 11 of 12 | 10 of 12 |
+| Glasses | 12 of 12 | 12 of 12 | 12 of 12 | **5 of 12** |
 
-The pitch robot was only run from the camera on the starts it manages with exact positions.
+For plates and cutlery, the pitch robot was only run from the camera on the starts it manages with
+exact positions. Those two rows are from just before the last change (heights taken from the map);
+since then the tall robot was rechecked on 3 starts of each (21 of 21).
+
+**Open: the pitch robot's glasses.** Most misses fall over in the rack after it lets go. Adding
+the camera's typical errors one at a time to exact positions (how the glass sits in the hand, its
+tilt and spin, where it lies) doesn't bring the failure back, and neither does letting go 3 mm
+lower fix it, so the cause isn't known yet.
+
+Two things learned from the tall robot's glasses: a lying glass must not be gripped below its
+middle (1.5 mm too low dropped 6 of 6, so the hand now aims 5 mm high), and it must be picked up from the spot
+where the robot stood when it pushed the glass over.
 
 A look takes 25 to 40 s on a busy 4-core CPU.
 
@@ -70,6 +83,7 @@ A look takes 25 to 40 s on a busy 4-core CPU.
 - The robot still gets these from the simulator: where the counter and racks are, where it is in the
   kitchen, whether its fingers touch the dish, whether a cup fell over, and what the planner avoids.
 - It knows the size of each kind of dish. A new dish needs its shape added.
+- It also has a map of the counter's height, 2 mm off (1 sigma, a guess).
 - It is told which item it is loading, so a wrong name matters less in the loading trials than it
   would in a real kitchen. One item is on the counter at a time.
 - Glasses are drawn as see-through but don't bend light. Bowls can't be loaded from the camera yet.
