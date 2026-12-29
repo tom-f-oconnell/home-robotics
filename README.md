@@ -1,7 +1,8 @@
 # home-robotics
 
 Planning and simulation for a low-cost home robot that folds laundry and loads and
-unloads a dishwasher. Nothing here targets real hardware yet.
+unloads a dishwasher, and that can be taught further tasks (first one: clearing a 3D
+printer's bed). Nothing here targets real hardware yet.
 
 ## Layout
 
@@ -11,7 +12,10 @@ unloads a dishwasher. Nothing here targets real hardware yet.
 | `sim/laundry_folding/` | Cloth folding with AhaRobot in LeHome (Isaac Lab, needs an RTX GPU) |
 | `sim/dishwasher_loading/` | Dishwasher loading with AhaRobot in RoboCasa (MuJoCo, CPU is fine) |
 | `sim/dish_unloading/` | Dishwasher unloading into learned cupboard/drawer spots |
-| `docs/` | Setup notes and design decisions |
+| `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
+| `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
+| `tests/` | Fast tests for `homebot/` (`python -m pytest tests -q`) |
+| `docs/` | Setup notes and design decisions ([how the robot learns a new task](docs/task-learning.md)) |
 
 ## Robot
 

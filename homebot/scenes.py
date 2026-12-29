@@ -1,0 +1,114 @@
+"""Simulated scenes a task can run in. Each provides setup(seed, run_dir) ->
+(Context, env, Recorder | None), its final checks, and the list of physics proxies
+(things the simulation fakes), which go into every report."""
+
+from __future__ import annotations
+
+import os
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+import numpy as np
+
+os.environ.setdefault("MUJOCO_GL", "egl")
+REPO = Path(__file__).resolve().parents[1]
+
+from .core import Check, Context  # noqa: E402
+from .tooldb import ToolDB  # noqa: E402
+
+
+@dataclass
+class Scene:
+    name: str
+    setup: Callable
+    final_checks: dict  # name -> fn(ctx) -> Check
+    proxies: tuple
+
+    def final_checks_run(self, ctx, names):
+        return [self.final_checks[n](ctx) for n in names]
+
+
+# ------------------------------------------------------------------------ print bed
+def _print_bed_setup(seed, run_dir):
+    sys.path.insert(0, str(REPO / "sim" / "print_bed"))
+    from print_bed import scene
+    from print_bed.env import PrintBedEnv
+    from print_bed.world import PrintBedWorld
+
+    from .devices.octoprint import MockOctoPrint, OctoPrintClient
+    from .recorder import Recorder
+
+    env = PrintBedEnv(seed)
+    # gantry starts where a finished print leaves it (print height + 30 mm); G1 Z moves it
+    env.set_gantry_z(scene.BED_TOP + max(p.size[2] for p in env.layout.prints) + 0.03 + 0.012)
+    tools = ToolDB()
+    # Where things stand in this layout. In simulation the tool database is told the truth
+    # at the start of each run (in memory only); on the real robot this is the "look
+    # around and update the database" step, which is not built yet.
+    lay = env.layout
+    tools.set_location("prusa_mk3s", lay.to_world([0.0, 0.22, scene.TABLE_Z]), np.degrees(lay.printer_yaw))
+    tools.set_location("waste_bin", [lay.bin_xy[0], lay.bin_xy[1], 0.0], np.degrees(lay.bin_yaw))
+    tools.set_location("wipe_pad", lay.pad_home(), np.degrees(lay.pad_yaw))
+    world = PrintBedWorld(env, tools)
+    mock = MockOctoPrint(on_z=lambda z_mm: env.set_gantry_z(scene.BED_TOP + z_mm / 1000 + 0.012))
+    op = OctoPrintClient("http://sim-octoprint", "sim", transport=mock)
+    rec = None
+    if run_dir is not None:
+        rec = Recorder(run_dir, env, tracked=["sheet_l", "print0", "wipe_pad"],
+                       contact_bodies={"left": ["sheet_l", "wipe_pad"], "right": ["sheet_r"]})
+    ctx = Context(env.robot, world, tools, rec, devices={"octoprint": op})
+    ctx.memory["env"] = env
+    ctx.memory["layout"] = lay.describe()
+    return ctx, env, rec
+
+
+def _prints_removed(ctx):
+    w = ctx.world
+    where = {p: ("bin" if w.inside(p, "waste_bin") else "on sheet" if p in w.resting_on("steel_sheet") else "elsewhere")
+             for p in w.prints()}
+    return Check("prints_removed", all(v == "bin" for v in where.values()), where, "all in bin", "sim_state",
+                 real_robot="printer camera shows an empty sheet; bin camera or weight optional")
+
+
+def _sheet_seated(ctx):
+    e = ctx.world.seat_error("steel_sheet", "heatbed_seat")
+    return Check("sheet_seated", ctx.world.seated("steel_sheet", "heatbed_seat"), {k: round(v, 2) for k, v in e.items()},
+                 "< 2 mm, < 1 deg turned, flat, on the bed", "sim_state",
+                 real_robot="printer camera + the MK3S's own probe before the print starts")
+
+
+def _sheet_clean(ctx):
+    left, total = ctx.world.dirt_left()
+    frac = 1 - left / total
+    return Check("sheet_clean", frac >= 0.9, round(frac, 2), 0.9, "sim_state", "fraction of virtual dirt spots wiped",
+                 real_robot="not directly measurable; first-layer adhesion over time")
+
+
+def _tool_home(ctx):
+    p, _ = ctx.world.pose("wipe_pad")
+    home = np.array(ctx.tools.get("wipe_pad")["location"]["pos"])
+    e = float(np.linalg.norm(p - home))
+    return Check("tool_home", e < 0.03, round(e, 3), 0.03, "sim_state", "distance of the pad from its stand (m)",
+                 real_robot="head camera finds the pad on its stand")
+
+
+def _printing(ctx):
+    st = ctx.devices["octoprint"].job()["state"]
+    return Check("printing", st == "Printing", st, "Printing", "device")
+
+
+def _print_bed_proxies():
+    sys.path.insert(0, str(REPO / "sim" / "print_bed"))
+    from print_bed import scene
+
+    return scene.PROXIES + ("AhaRobot gripper may be commanded past closed to squeeze thin sheets",)
+
+
+SCENES = {
+    "print_bed": Scene("print_bed", _print_bed_setup,
+                       {"prints_removed": _prints_removed, "sheet_seated": _sheet_seated, "sheet_clean": _sheet_clean,
+                        "tool_home": _tool_home, "printing": _printing},
+                       _print_bed_proxies()),
+}

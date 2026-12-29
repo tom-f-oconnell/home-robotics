@@ -8,3 +8,6 @@ Datasets/
 *.mp4
 *.egg-info/
 check_*.png
+runs/
+MUJOCO_LOG.TXT
+judge_prompt.md

@@ -6,3 +6,11 @@ pillow
 # only for robot/aharobot/build_model.py
 trimesh
 fast-simplification
+# homebot (task learning: skills, run recorder, MCP server) and sim/print_bed
+pyyaml
+imageio
+imageio-ffmpeg
+matplotlib
+mcp>=1.2
+pytest
+# optional, only for `--judge anthropic` (Claude API): pip install anthropic
