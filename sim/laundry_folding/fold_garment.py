@@ -200,6 +200,13 @@ def fingers_lowest(d, meshes, table_top):
     return best
 
 
+# Episode.drag_back: lay the flap this much past its target, lower the fingertips to
+# DRAG_CLEAR above the cloth, draw it back onto the target, rise to DROP_CLEAR and let go. On
+# the grasp bench (5 mm mesh, stock fingers) 3 cm brought the worst corner of the edge from
+# 5.0 to 2.7 cm of its place (6 tries each), the middle stayed about the same. Off by default.
+DRAG_CLEAR = 0.006
+
+
 class Episode:
     def __init__(self, kind: str, seed: int, device: str | None, vertices: int | None, substeps: int,
                  bend: float = BEND_KE, asset: str | None = None):
@@ -240,6 +247,7 @@ class Episode:
         self.unhooks = UNHOOKS
         self.grab_height = GRAB_HEIGHT
         self.drop_clear = DROP_CLEAR
+        self.drag_back = 0.0  # m, see carry(); set by a fold routine for the folds it suits
         self.side_path = SIDE_PATHS[0]
         self.hem_hands = HEM_HANDS
         self.opening = 0  # degrees, see OPENINGS
@@ -565,6 +573,9 @@ class Episode:
             # Let go with the fingertips just above the cloth already lying there (see
             # DROP_CLEAR). Lower, they sink into the stack of layers, cloth gets trapped
             # around them, and lifting away pulls the fold back open.
+            if self.drag_back:  # first this much past the target, see DRAG_CLEAR
+                on = np.r_[(drop[s] - grab[s])[:2], 0.0]
+                drop[s] += self.drag_back * on / (np.linalg.norm(on) + 1e-9)
             top[s] = self.top_at(drop[s][:2])
             drop[s][2] = max(top[s] + fn.FINGER_REACH + self.drop_clear, TT + self.grab_height)
         if arc:
@@ -605,6 +616,15 @@ class Episode:
         self.move(1.0 if arc else 1.5, {s: (drop[s], odir[s]) for s in sides})
         self.note("at drop", near_fingers={s: self.caught(s) for s in sides}, keys=self.keys(),
                   **self.cloth_by(sides))
+        if self.drag_back:
+            low = {s: drop[s] - [0, 0, self.drop_clear - DRAG_CLEAR] for s in sides}
+            back = {s: np.r_[(grab[s] - drop[s])[:2], 0.0] for s in sides}
+            back = {s: self.drag_back * b / (np.linalg.norm(b) + 1e-9) for s, b in back.items()}
+            self.move(0.4, {s: (low[s], odir[s]) for s in sides})
+            self.move(0.6, {s: (low[s] + back[s], odir[s]) for s in sides})
+            drop = {s: drop[s] + back[s] for s in sides}
+            self.move(0.4, {s: (drop[s], odir[s]) for s in sides})
+            self.note("dragged back", keys=self.keys())
         self.release({s: (drop[s], odir[s]) for s in sides}, {s: top[s] + HOOK_ABOVE for s in sides})
         self.note("let go", near_fingers={s: self.caught(s) for s in sides}, keys=self.keys(),
                   cloth_top_near_hand_mm={s: round((self.cloth_near(s)[1] - TT) * 1000) for s in sides})
