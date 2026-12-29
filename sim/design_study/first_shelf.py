@@ -29,6 +29,7 @@ ROBOTS = {"stock": ("stock", 0.0), "tall": ("stock", 0.35),
           "tall_riser": ("tall_riser", 0.35), "pitch": ("pitch", 0.0), "pitch_riser": ("pitch_riser", 0.0),
           "pitch_noyaw": ("pitch_noyaw", 0.0)}
 STRAIGHT = np.radians(20)  # the base can only drive a hand straight in when it faces the cupboard
+BACK_Y = -0.9  # the base stays at least this near the counter while planning
 RIM_IN = 0.01  # how far behind the shelf's front edge a pushed plate's front rim should end
 
 
@@ -57,7 +58,7 @@ def base_arm_ik(ctrl, d2, pos, R, rng, iters=150):
         mujoco.mj_kinematics(m, d2)
         off = pos[:2] - d2.site_xpos[m.site(f"{S}_tcp").id][:2]
         q[0] += off[0]
-        q[1] = np.clip(q[1] + off[1], -0.9, front_y(yaw))
+        q[1] = np.clip(q[1] + off[1], BACK_Y, front_y(yaw))
     site = m.site(f"{S}_tcp").id
     jp, jr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
     for _ in range(iters):
@@ -74,7 +75,7 @@ def base_arm_ik(ctrl, d2, pos, R, rng, iters=150):
         dq = J.T @ np.linalg.solve(J @ J.T + 1e-3 * np.eye(6), e)
         q = q + np.clip(dq, -0.2, 0.2)
         q[3:] = np.clip(q[3:], lo, hi)
-        q[1] = np.clip(q[1], -0.9, front_y(q[2]))
+        q[1] = np.clip(q[1], BACK_Y, front_y(q[2]))
     d2.qpos[adr] = q
     mujoco.mj_kinematics(m, d2)
     Rc = d2.site_xmat[site].reshape(3, 3)
