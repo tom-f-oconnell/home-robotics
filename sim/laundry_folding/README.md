@@ -481,12 +481,20 @@ change the outcome.
 Leaning the hand 30 degrees or more loses the cloth when the fingers open across the edge.
 Not yet swept finely: distance from the edge, opening, the taller design's flat pads.
 
-With the hand off by a few millimetres and degrees each time (`grasp_sweep.py`, 1 cm mesh,
-stock fingers, 3 tries each), along the edge folds well 1 time in 3, 45 degrees and across
-3 in 3. `--opening 45` or `90` uses those in the garment folds (not in the short top's side
-folds); 0 is still the default. Both designs reach in dry runs of three garments each of
-long tops, long trousers and short trousers. `run_grasp_angles.sh` compares the three on
-whole garments, which decides whether the default changes.
+**The single runs above don't hold up.** With the hand off by a few millimetres and degrees
+each time (`grasp_sweep.py`, stock fingers), counting good folds:
+
+| Fingers open | 5 mm mesh | 1 cm mesh |
+| --- | --- | --- |
+| along the edge | 7 of 8 | 1 of 3 |
+| at 45 degrees | 2 of 3 | 3 of 3 |
+| across the edge | 5 of 8 | 3 of 3 |
+
+So the advantage of turning the hand came from the coarse mesh, which can't be used to rank
+grasps. Across the edge does gather less cloth (0.28 against 0.54), but the fold ends no
+better. The folds keep opening along the edge. `--opening 45` or `90` turns the hand in the
+garment folds (not in the short top's side folds), and `run_grasp_angles.sh` compares the
+three on whole garments; there is no longer a strong reason to run it.
 
 **Other garments, both robot designs (`run_garment_types.sh`).** The routines are written
 by hand, one per garment type, in terms of LeHome's key points, and were tuned on one
