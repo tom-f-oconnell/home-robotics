@@ -38,6 +38,23 @@ def looking_at(target, azimuth, elevation, distance):
     return target + distance * d, np.stack([right, np.cross(f, right), f], axis=1)
 
 
+def mounted(robot, hand):
+    """Where the camera sits on the hand (position and axes in the hand's frame)."""
+    fr, (p, R) = robot.look(f"{hand}_wrist"), robot.hand_pose(hand)
+    return R.T @ (fr.pos - p), R.T @ fr.R
+
+
+def view_pose(robot, hand, mount, target, azimuth, elevation, distance):
+    """A reachable hand pose from which its camera looks at target, or None. In degrees."""
+    pos, Rc = looking_at(np.asarray(target, float), np.radians(azimuth), np.radians(elevation), distance)
+    for flip in (1, -1):  # the camera may be upside down
+        R = Rc @ np.diag([flip, flip, 1]) @ mount[1].T
+        pose = (pos - R @ mount[0], R)
+        if robot.reachable(hand, [pose]):
+            return pose
+    return None
+
+
 def scan(robot, target, folder, hands=("right", "left"), distance=0.30, elevations=(25, 40, 55, 75), step=20, meta=None):
     """Take every view of the grid that a hand can reach from here. Returns the list saved."""
     folder = Path(folder)
@@ -45,25 +62,15 @@ def scan(robot, target, folder, hands=("right", "left"), distance=0.30, elevatio
     target = np.asarray(target, float)
     saved = []
     robot.rest()
-    mount = {}
-    for h in hands:  # where the camera sits on the hand (from its calibration)
-        fr, (p, R) = robot.look(f"{h}_wrist"), robot.hand_pose(h)
-        mount[h] = R.T @ (fr.pos - p), R.T @ fr.R
+    mount = {h: mounted(robot, h) for h in hands}
     for h in hands:
-        cp, cR = mount[h]
         for k, el in enumerate(elevations):
             az = np.arange(0, 360, step)
             for a in az if k % 2 == 0 else az[::-1]:
                 if any(s["elevation"] == el and s["azimuth"] == int(a) for s in saved):
                     continue
-                pos, Rc = looking_at(target, np.radians(a), np.radians(el), distance)
-                for flip in (0, np.pi):  # the camera may be upside down
-                    c, s = np.cos(flip), np.sin(flip)
-                    R = Rc @ np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]) @ cR.T
-                    pose = (pos - R @ cp, R)
-                    if robot.reachable(h, [pose]):
-                        break
-                else:
+                pose = view_pose(robot, h, mount[h], target, a, el, distance)
+                if pose is None:
                     continue
                 try:
                     if robot.move(h, pose, 1.0, straight=False) > 0.02 and robot.move(h, pose, 1.0, straight=False) > 0.02:

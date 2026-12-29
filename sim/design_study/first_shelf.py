@@ -125,12 +125,13 @@ def way_there(ctrl, base, q, item):
 
 
 def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=False, cost=None, far=None,
-         base_does=()):
+         base_does=(), accept=None):
     """Base pose and arm targets for all poses of one of the `options` (lists of TCP poses,
     tried in turn). Solves base + arm at poses[first], then
     follows the other poses with the arm alone from there. Returns (base, qs, option index) or None;
     `cost` adds to an option's arm travel (rad) when picking the best one found. Poses listed in
-    `base_does` may stay None when the base faces the cupboard: backing away does the same."""
+    `base_does` may stay None when the base faces the cupboard: backing away does the same.
+    accept(base, qs, option index) can veto a plan by returning False."""
     m, d = ctrl.m, ctrl.d
     d2 = mujoco.MjData(m)
     c2 = al.Controller(m, d2)
@@ -200,6 +201,9 @@ def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=Fa
                 travel += 2 * dq.sum()
             if ctrl.planner and not way_there(ctrl, base, qs[0], m.body(ignore[0]).id if held else None):
                 bump("no clear way there")
+                continue
+            if accept is not None and not accept(base, qs, opt):
+                bump("vetoed")
                 continue
             found.append((travel + (cost[opt] if cost else 0.0), base, qs, opt))
             if len(found) >= keep:

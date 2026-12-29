@@ -97,7 +97,7 @@ SIDE_PATHS = ("arc", "over")
 HEM_HANDS = 2  # short top: hands that carry the hem to the shoulders (1 = as up to 2026-12-29)
 # How far the fingers' opening direction is turned from along the cloth's edge, degrees, in
 # the folds that go through pick_place. 0 is what every 3090 run so far used. On the grasp
-# bench 45 and 90 (across the edge) gather the cloth less. Turned, the
+# bench 45 and 90 (across the edge) gather the cloth less but fold no better (README). Turned, the
 # hand grabs at most 1.2 cm in from the edge, as on the bench, so that with the fingers 4 cm
 # open one of them comes down outside the edge and not on the cloth.
 OPENINGS = (0, 45, 90)

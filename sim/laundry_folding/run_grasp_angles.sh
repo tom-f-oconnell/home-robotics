@@ -1,7 +1,7 @@
 #!/bin/bash
 # Which way should the fingers open: along the cloth's edge (0, what every fold does now), at
-# 45 degrees, or across it (90)? The grasp bench prefers 45 and 90 on a cloth patch; this
-# folds whole garments each way.
+# 45 degrees, or across it (90)? The grasp bench preferred 45 and 90 on a 1 cm mesh
+# but not on a 5 mm one (README); this folds whole garments each way.
 #
 #   sim/laundry_folding/run_grasp_angles.sh [device]        (default cuda:0)
 #

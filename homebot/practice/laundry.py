@@ -39,6 +39,7 @@ class Laundry:
     name = "laundry"
     drives = False  # both places are in reach from one parked spot, so wheel slip adds no error
     max_reach_checks = 24
+    max_reach_s = 40.0
     seconds = dict(reach=1.5, down=1.2, lift=2.0, carry=1.8)
     short_ok = 0.015
     slip_mm = 1.5
@@ -177,7 +178,8 @@ class Laundry:
         return near[~np.isnan(near)]
 
     def _drop_spot(self, src, dst, xy, rng):
-        m = np.minimum(0.10, np.asarray(dst.size) / 2 - 0.01)
+        # well away from the edges, or the next grasp pulls things onto the floor
+        m = np.minimum(0.15, np.asarray(dst.size) / 2 - 0.02)
         if src is dst:  # towards the other station
             other = self.home.stations[self.b if src.name == self.a else self.a]
             to = np.asarray(other.center) - np.asarray(src.center) if not self.within else rng.normal(size=2)
