@@ -8,6 +8,7 @@ No GPU or display needed: cad-render draws with numpy alone.
 
 from __future__ import annotations
 
+import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -21,12 +22,13 @@ sys.path.insert(0, str(REPO / "robot" / "aharobot"))
 import aharobot_utils as au  # noqa: E402
 import variants  # noqa: E402
 
+from . import reach  # noqa: E402
+
 IMG = REPO / "docs" / "img"
 ISO = (-1.0, 0.75, -0.42)
 LEVEL = np.array([[0, 0, 1.0], [0, -1.0, 0], [1.0, 0, 0]])  # hand level (columns: up, opening, approach)
 NAMES = {"tall": "Modification 1: taller lift, wide fingers", "pitch": "Modification 2: arms that swing up and down"}
 PRICE = {"tall": "about $1.1k", "pitch": "about $2.0k to $2.5k"}
-SHELF = 1.40  # m, first shelf of the simulated wall cupboard
 COUNTER = 0.90
 CONE = {"head_cam": (0.20, 0.45, 0.85), "r_wrist_cam": (0.90, 0.45, 0.10), "l_wrist_cam": (0.90, 0.45, 0.10),
         "base_cam": (0.20, 0.60, 0.30)}
@@ -62,6 +64,8 @@ class Posed:
             if new_fingers or (name.startswith("pitch_") and mat >= 0 and m.mat(mat).name == "printed"):
                 colour = NEW
             return cr.Mesh(v * 1000.0, f, colour)
+        if m.geom(g).name.endswith("_riser"):
+            colour = NEW
         return box_mesh(-m.geom_size[g] * 1000, m.geom_size[g] * 1000, colour)
 
     def pose(self, tcp=None, opening=0.03, base=(0, 0, 0)):
@@ -133,13 +137,6 @@ def cone(robot, name):
     return [wire(p, q, k) for q in c] + [wire(c[i], c[(i + 1) % 4], k) for i in range(4)]
 
 
-def kitchen(x0, y0=-420, y1=420):
-    """Counter (0.90 m) and the wall cupboard's first two shelves (1.40 and 1.62 m)."""
-    grey, pale = (0.80, 0.78, 0.74), (0.88, 0.86, 0.82)
-    return [box_mesh((x0, y0, COUNTER * 1000 - 40), (x0 + 650, y1, COUNTER * 1000), grey),
-            *(box_mesh((x0 + 300, y0, z - 20), (x0 + 650, y1, z), pale) for z in (SHELF * 1000, SHELF * 1000 + 220))]
-
-
 def footprint_of(r, height=True):
     """The base's length and width and the robot's height, as something to dimension."""
     v = variants._base_points(r.m, r.d) * 1000
@@ -185,32 +182,79 @@ def plan(name):
                      dimensions=footprint_of(r, height=False))
 
 
-# Side view: raise a hand, drive up to the counter, and reach in between two shelves. How far
-# in it can go without touching either (hand empty, base 2 cm off the counter) was searched
-# with MuJoCo contacts: 17 cm for the taller lift, 32 cm or more for the swinging arms.
-INTO_SHELF = {"tall": 0.17, "pitch": 0.32}  # m past the shelf's front edge
-HAND_Z = {"tall": 1.45, "pitch": 1.48}
-START_X = 0.45  # m, hand ahead of the base while it rises
-GAP = 0.40  # the robot starts this far back
+# Front and side: as deep as each hand gets onto the same two shelves (found by reach.py).
+DEEPEST = json.loads((Path(__file__).parent / "reach.json").read_text())
+SETUPS = {"tall": "Taller lift", "pitch": "New arms", "tall_riser": "Taller lift, arms on 30 cm posts",
+          "pitch_riser": "New arms on 30 cm posts"}
+BLUE = (0.15, 0.40, 0.85)
+
+
+def cupboard(view):
+    """Counter and one bay of the wall cupboard."""
+    levels = [DEEPEST["first"], DEEPEST["second"]]
+    grey, pale = (0.80, 0.78, 0.74), (0.88, 0.86, 0.82)
+    w, y0, y1, t = reach.BAY / 2 * 1000, reach.CAB_FRONT * 1000, reach.CAB_BACK * 1000, reach.BOARD * 1000
+    top = 2 * levels[1] - levels[0]
+    room = [box_mesh((-600, 0, COUNTER * 1000 - 40), (600, y1, COUNTER * 1000), grey)]
+    room += [box_mesh((-w, y0, z * 1000 - t), (w, y1, z * 1000), pale) for z in (*levels, top)]
+    if view == "side":  # its back; from the side its walls are left out, to see in
+        room.append(box_mesh((-w, y1, levels[0] * 1000 - t), (w, y1 + t, top * 1000), pale))
+    else:
+        room += [box_mesh((x - t / 2, y0, levels[0] * 1000), (x + t / 2, y1, top * 1000), pale) for x in (-w, w)]
+    return room
+
+
+# Animation: raise the hand, then drive straight in to the deepest pose on the first shelf.
 FRAMES = 30
+AWAY = 0.75  # m, how far back the robot starts
+RISE = 0.70  # m
 
 
 def smooth(t):
     return 0.5 - 0.5 * np.cos(np.pi * np.clip(t, 0, 1))
 
 
-def reach_frame(name, k):
+def on_the_way(found, k, m, d):
+    """Set the robot's joints for frame k of the animation; returns how far back it still is (m)."""
     t = k / (FRAMES - 1)
-    counter = 0.069 + 0.02 + GAP  # m from the start to the counter's front
-    end = 0.069 + 0.02 + 0.30 + INTO_SHELF[name]
-    z = 0.55 + (HAND_Z[name] - 0.55) * smooth(t / 0.5)
-    x = START_X + min(0, end - START_X) * smooth((t - 0.4) / 0.2) + max(0, end - START_X) * smooth((t - 0.75) / 0.25)
-    r = Posed(name).pose({"r": (x, -0.133, z)}, base=(GAP * smooth((t - 0.5) / 0.25), 0, 0))
-    ends = [box_mesh((-600, -1, 0), (-599, 1, 1), (1, 1, 1)), box_mesh((1160, -1, 1880), (1161, 1, 1881), (1, 1, 1))]
-    shot = cr.Shot([ends], view_dir=(0, 1, 0), size=(620, 740), top=90, side=12)
-    deep = (r.tcp("r")[0] - (counter + 0.30)) * 100
-    text = f"Hand at {z * 100:.0f} cm" + (f", {deep:.0f} cm past the shelf's front" if deep > 0.5 else "")
-    return shot.draw(r.meshes() + kitchen(counter * 1000), NAMES[name].split(":")[0], text)
+    d.qpos[:] = found["q"]
+    back = AWAY * (1 - smooth((t - 0.5) / 0.5))
+    yaw = d.qpos[m.joint("base_yaw").qposadr[0]]
+    d.qpos[m.joint("base_x").qposadr[0]] -= back * np.cos(yaw)
+    d.qpos[m.joint("base_y").qposadr[0]] -= back * np.sin(yaw)
+    d.qpos[m.joint("joint_r1").qposadr[0]] -= RISE * (1 - smooth(t / 0.5))
+    mujoco.mj_kinematics(m, d)
+    return back
+
+
+def reach_frame(name, k):
+    r = Posed(name)
+    on_the_way(DEEPEST["reach"][f"{name}_0"], k, r.m, r.d)
+    p = r.tcp("r")
+    deep = (p[1] - reach.CAB_FRONT) * 100
+    ends = [box_mesh((0, -1800, 0), (1, -1799, 1), TYRE), box_mesh((0, 670, 2180), (1, 671, 2181), TYRE)]
+    shot = cr.Shot([ends], view_dir=(-1, 0, 0), size=(700, 740), top=90, side=12)
+    text = f"Hand at {p[2] * 100:.0f} cm" + (f", {deep:.0f} cm past the shelf's front" if deep > 0.5 else "")
+    return shot.draw(r.meshes() + cupboard("side"), NAMES[name].split(":")[0], text)
+
+
+def deepest(name, shelf, view):
+    found = DEEPEST["reach"][f"{name}_{shelf}"]
+    r = Posed(name)
+    r.d.qpos[:] = found["q"]
+    mujoco.mj_kinematics(r.m, r.d)
+    room = cupboard(view)
+    levels = [DEEPEST["first"], DEEPEST["second"]]
+    z = levels[shelf] * 1000
+    w, y0, t = reach.BAY / 2 * 1000, reach.CAB_FRONT * 1000, reach.BOARD * 1000
+    if found["arrives"]:  # how deep, as a strip on the shelf's edge
+        x = w if view == "side" else -w
+        room.append(box_mesh((min(x, 0) - 3, y0, z - t - 4), (max(x, 0) + 3, y0 + found["depth"] * 1000, z + 4), BLUE))
+    ends = [box_mesh((-620, -1050, 0), (-619, -1049, 1), TYRE), box_mesh((620, 670, 2180), (621, 671, 2181), TYRE)]
+    shot = cr.Shot([ends], view_dir=(-1, 0, 0) if view == "side" else (0, -1, 0), size=(620, 860), top=96, side=12)
+    text = (f"{found['depth'] * 100:.0f} cm past the front of the {levels[shelf]:.2f} m shelf" if found["arrives"]
+            else f"Can't reach the {levels[shelf]:.2f} m shelf: hand stops at {found['depth']:.2f} m")
+    return shot.draw(r.meshes() + room, f"{SETUPS[name]}, {view}", text)
 
 
 def job(a):
@@ -221,8 +265,13 @@ def job(a):
 def main():
     todo = [(f, n) for f in ("whole", "cameras", "plan") for n in NAMES]
     todo += [("reach_frame", n, k) for k in range(FRAMES) for n in NAMES]
+    pairs = {"robot_deepest": ("tall", "pitch"), "robot_deepest_posts": ("tall_riser", "pitch_riser")}
+    views = [("deepest", n, s, v) for p in pairs.values() for s in (1, 0) for n in p for v in ("side", "front")]
     with ProcessPoolExecutor() as pool:
         out = list(pool.map(job, todo))
+        deep = list(pool.map(job, views))
+    for i, f in enumerate(pairs):
+        cr.save(cr.contact_sheet(deep[8 * i:8 * i + 8], columns=4), IMG / f"{f}.png")
     for i, f in enumerate(("candidates", "cameras", "footprint")):
         cr.save(cr.contact_sheet(out[2 * i:2 * i + 2]), IMG / f"robot_{f}.png")
     frames = [cr.contact_sheet(out[i:i + 2]) for i in range(6, len(out), 2)]
