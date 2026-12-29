@@ -35,6 +35,16 @@ from newton.solvers import SolverFeatherstone, SolverVBD
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "robot" / "aharobot"))
 import aharobot_utils as au  # noqa: E402
+import grasping as gr  # noqa: E402
+
+# Fingers point down and open along world y (parallel to the towel's edges) for the whole
+# fold. With only "pointing down" asked of IK, the wrist yaw drifted between keyframes,
+# twisting the held cloth and opening the fingers into the fold at release.
+HAND_R = gr.tcp_frame([0, 0, -1.0], [0, 1.0, 0])
+
+
+def ik_hand(ctrl, side, pos, iters):
+    return ctrl.ik_pose(side, np.asarray(pos, float), HAND_R, iters=iters)[0]
 
 CM = 100.0  # metres -> centimetres
 
@@ -56,6 +66,7 @@ GRIP_OPEN = 0.05
 # contact radius; squeezing to zero gap pushes the cloth out of the pinch instead of
 # holding it (Newton's Franka example closes to a similar gap).
 GRIP_CLOSED = 0.004
+GRIP_RELEASE = GRIP_OPEN  # open fully, then lift straight up (see towel_keyframes)
 
 
 def towel_keyframes(towel):
@@ -68,9 +79,12 @@ def towel_keyframes(towel):
     gx = x0 + 0.015  # grab 1.5 cm in from the near edge
     ry, ly = y0 + 0.03, y1 - 0.03  # and 3 cm in from the sides
     hover = TABLE_TOP + 0.08
-    fx = x1 - 0.035  # release a little short of the far edge so the fold lands on cloth
+    fx = x1 - 0.015  # release just short of the far edge; the edge settles back ~2 cm as it drops
     lift_mid = TABLE_TOP + 0.14
     mid = 0.5 * (gx + fx)
+    # let go just above the two folded layers (~2.4 cm): lower, the fingertips sink into
+    # the cloth, it gets trapped around them and the lift pulls the fold back up
+    rz = TABLE_TOP + 0.035
     return [
         (2.0, (gx, ry, hover), (gx, ly, hover), GRIP_OPEN),
         (1.5, (gx, ry, z), (gx, ly, z), GRIP_OPEN),
@@ -78,7 +92,12 @@ def towel_keyframes(towel):
         (1.5, (gx, ry, TABLE_TOP + 0.10), (gx, ly, TABLE_TOP + 0.10), GRIP_CLOSED),
         (2.0, (mid, ry, lift_mid), (mid, ly, lift_mid), GRIP_CLOSED),
         (2.0, (fx, ry, TABLE_TOP + 0.04), (fx, ly, TABLE_TOP + 0.04), GRIP_CLOSED),
-        (1.0, (fx, ry, TABLE_TOP + 0.02), (fx, ly, TABLE_TOP + 0.02), GRIP_OPEN),  # release
+        # release: lay the edge down, open (fingers open along the edge, so they don't
+        # push into the fold), lift straight up clear of the cloth, only then move away.
+        # Sliding back or lifting at an angle dragged the fold with the fingers.
+        (1.0, (fx, ry, rz), (fx, ly, rz), GRIP_CLOSED),
+        (0.8, (fx, ry, rz), (fx, ly, rz), GRIP_RELEASE),
+        (2.0, (fx, ry, hover), (fx, ly, hover), GRIP_RELEASE),
         (1.5, (fx - 0.05, ry, hover), (fx - 0.05, ly, hover), GRIP_OPEN),
     ]
 
@@ -98,27 +117,41 @@ def plan_joint_trajectory(keyframes, fps):
     # height, and sweeping up from there through the table drags the cloth.
     d.qpos[m.joint("joint_r1").qposadr[0]] = d.qpos[m.joint("joint_l1").qposadr[0]] = 0.9
     for side, pos in (("r", keyframes[0][1]), ("l", keyframes[0][2])):
-        d.qpos[ctrl.qadr[side]] = ctrl.ik(side, pos, down=True, iters=400)
+        d.qpos[ctrl.qadr[side]] = ik_hand(ctrl, side, pos, 400)
     q_prev = d.qpos[qadr].copy()
     g_prev = keyframes[0][3]
+    p_prev = {"r": np.asarray(keyframes[0][1], float), "l": np.asarray(keyframes[0][2], float)}
     arm_traj, grip_traj = [], []
     worst = 0.0
     for dur, rpos, lpos, grip in keyframes:
-        q_target = []
-        for side, pos in (("r", rpos), ("l", lpos)):
-            q = ctrl.ik(side, pos, down=True, iters=400)
-            d.qpos[ctrl.qadr[side]] = q
-            q_target.append(q)
-        mujoco.mj_kinematics(m, d)
-        for side, pos in (("r", rpos), ("l", lpos)):
-            worst = max(worst, float(np.linalg.norm(d.site(f"{side}_tcp").xpos - pos)))
-        q_target = np.concatenate(q_target)
+        # Straight-line TCP paths: IK on waypoints every few frames (warm-started from the
+        # previous one), joint interpolation in between. Plain joint interpolation between
+        # keyframes swings these SCARA-style arms along arcs that sweep through the cloth.
+        goal = {"r": np.asarray(rpos, float), "l": np.asarray(lpos, float)}
         n = max(1, int(round(dur * fps)))
-        for i in range(n):
-            a = 0.5 - 0.5 * np.cos(np.pi * (i + 1) / n)
-            arm_traj.append(q_prev + a * (q_target - q_prev))
-            grip_traj.append(g_prev + a * (grip - g_prev))
-        q_prev, g_prev = q_target, grip
+        step = 3
+        knots = sorted(set(list(range(step, n, step)) + [n]))
+        f_prev, qk_prev = 0, q_prev
+        for k in knots:
+            a = 0.5 - 0.5 * np.cos(np.pi * k / n)
+            q_k = []
+            for side in "rl":
+                pos = p_prev[side] + a * (goal[side] - p_prev[side])
+                q = ik_hand(ctrl, side, pos, 60 if k < n else 400)
+                d.qpos[ctrl.qadr[side]] = q
+                q_k.append(q)
+            mujoco.mj_kinematics(m, d)
+            if k == n:
+                for side in "rl":
+                    worst = max(worst, float(np.linalg.norm(d.site(f"{side}_tcp").xpos - goal[side])))
+            q_k = np.concatenate(q_k)
+            for f in range(f_prev + 1, k + 1):
+                b = (f - f_prev) / (k - f_prev)
+                arm_traj.append(qk_prev + b * (q_k - qk_prev))
+                ag = 0.5 - 0.5 * np.cos(np.pi * f / n)
+                grip_traj.append(g_prev + ag * (grip - g_prev))
+            f_prev, qk_prev = k, q_k
+        q_prev, g_prev, p_prev = qk_prev, grip, goal
     print(f"planned {len(arm_traj)} frames; worst IK position error {worst * 1000:.1f} mm")
     return names, np.array(arm_traj), np.array(grip_traj), m
 
@@ -127,7 +160,9 @@ def plan_joint_trajectory(keyframes, fps):
 # Newton scene
 # ---------------------------------------------------------------------------------------
 class FoldSim:
-    def __init__(self, garment: str, device: str, substeps: int = 10, iterations: int = 5):
+    def __init__(self, garment: str, device: str, substeps: int = 10, iterations: int = 5, add_cloth=None):
+        """garment: "towel", "shirt", or anything else with add_cloth(builder, cloth_params)
+        adding the cloth itself (see fold_garment.py)."""
         self.fps = 60
         self.frame_dt = 1.0 / self.fps
         self.substeps = substeps
@@ -203,6 +238,11 @@ class FoldSim:
             )
             self.towel = None
             self.keyframes = None  # shirt choreography: settle only for now
+        elif add_cloth is not None:
+            add_cloth(builder, dict(tri_ke=tri_ke, tri_ka=tri_ka, tri_kd=tri_kd, edge_ke=bend_ke,
+                                    edge_kd=bend_kd, particle_radius=radius))
+            self.towel = None
+            self.keyframes = None
         else:
             raise ValueError(garment)
         builder.color()
@@ -345,6 +385,48 @@ def main():
     if sim.towel:
         print(f"fold score: {fold_score(cloth_frames[0], cl, sim.towel):.2f} "
               "(fraction of the near-edge strip that ended on top, near the far edge)")
+        ratio = footprint_area(cl, tris) / footprint_area(cloth_frames[0], tris)
+        print(f"flatness: covers {ratio:.2f} of its flat area (a neat half-fold: 0.50); "
+              f"95% of it lies within {layer_height(cl) * 100:.1f} cm of the table "
+              "(two flat layers: about 2.4 cm)")
+        print(f"neatness: fills {rect_fill(cl, tris):.2f} of its bounding rectangle (neat: ~0.85 or more)")
+
+
+def footprint_area(cloth, tris=None, cell=0.01):
+    """Table area (m^2) the cloth covers, on a 1 cm grid. With `tris`, each triangle is
+    sampled densely so a coarse mesh doesn't leave holes. A neat fold covers about the
+    folded shape's area; a bunched one covers much less."""
+    pts = cloth[:, :2]
+    if tris is not None:
+        t = cloth[np.asarray(tris).reshape(-1, 3)][:, :, :2]
+        w = np.array([[a, b, 4 - a - b] for a in range(5) for b in range(5 - a)], float) / 4
+        pts = np.concatenate([pts, np.einsum("kj,tjd->tkd", w, t).reshape(-1, 2)])
+    ij = np.unique(np.floor(pts / cell).astype(int), axis=0)
+    return len(ij) * cell * cell
+
+
+def rect_fill(cloth, tris=None, cell=0.01):
+    """Neatness: how much of the smallest rectangle around the cloth's footprint (any
+    rotation) the cloth fills. A neatly folded garment or towel is close to a filled
+    rectangle (about 0.85-1.0); a crumpled bundle or a bow-tie shape fills much less."""
+    pts = cloth[:, :2]
+    if tris is not None:
+        t = cloth[np.asarray(tris).reshape(-1, 3)][:, :, :2]
+        w = np.array([[a, b, 4 - a - b] for a in range(5) for b in range(5 - a)], float) / 4
+        pts = np.concatenate([pts, np.einsum("kj,tjd->tkd", w, t).reshape(-1, 2)])
+    ij = np.unique(np.floor(pts / cell).astype(int), axis=0)
+    c = (ij + 0.5) * cell
+    best = np.inf
+    for a in np.radians(np.arange(0, 90, 2)):
+        r = c @ np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+        ext = r.max(0) - r.min(0) + cell
+        best = min(best, ext[0] * ext[1])
+    return len(ij) * cell * cell / best
+
+
+def layer_height(cloth):
+    """95th-percentile height of the cloth above the table (m): bunching piles it up."""
+    return float(np.percentile(cloth[:, 2] - TABLE_TOP, 95))
 
 
 def fold_score(start, end, towel):
