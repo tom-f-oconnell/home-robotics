@@ -99,10 +99,10 @@ a fixture by more than 3 mm.
 | Spot | Height | Reachable |
 | --- | --- | --- |
 | Lower rack pulled out, front and middle | 0.26 m | yes, gripper down, base beside the open door (x = -0.7) |
-| Lower rack, back row (10 cm from the tub) | 0.26 m | yes |
+| Lower rack, back row (10 cm from the tub) | 0.26 m | yes (an earlier run said no; it had the idle arm hitting the counter) |
 | Upper rack pulled out | 0.62 m | yes |
 | Drawer organiser, both end slots | 0.77 m | yes, gripper down |
-| Knife block, 42 cm back on the counter | 1.23 m | yes, gripper level |
+| Knife block, 42 cm back on the counter | 1.23 m | yes, gripper level, base at x = 0.75 |
 | Wall cupboard, bottom shelf (floor 1.40 m, 34 cm deep, starts 30 cm back from the counter front) | 1.46 m | **no** |
 | Wall cupboard, middle and top shelves (floors 1.62 and 1.84 m) | | **no** |
 
@@ -124,3 +124,96 @@ Fixes, cheapest first: store everyday dishes in base cupboards, drawers or a low
 shelf (at most about 1.30 m); or a lift about 15 cm taller for the bottom shelf only
 (the real lift is a belt on a stepper, so mostly a longer extrusion and belt); or
 about 60 cm more lift for every shelf, which also raises the centre of mass.
+
+## AhaRobot with real grasps (branch `aharobot-unloading`, work in progress)
+
+`dish_unloading/aharobot_unload.py` drives AhaRobot (no welds, no floating gripper)
+with the shared layer in `robot/aharobot/grasping.py`: plan a base pose, drive there
+through a corridor in front of the kitchen, pinch the piece, lift, stow it close to
+the body, drive to the drawer, and lay it down in its slot by tilting it 40 degrees
+along the slot and letting go so it falls flat facing the slot's way.
+`grasp_choices.py` has the unloading-specific grasp and place poses.
+
+First results, cutlery only (basket to organiser), 4 layouts: **2 of 26 pieces put
+away**, both in the right slot and facing the right way. The other 24 failed:
+fingers not both on the piece (9), slipped while lifting (8), slipped while driving
+(3), or no collision-free base and arm pose for the grasp (4+). Thin cutlery leaning
+in a crowded basket is a hard pinch for a parallel gripper with curved fingers;
+real robots often tip cutlery out onto a flat surface first, or use a different
+tool. That is the next thing to try here.
+
+Two things found on the way: the open drawer got shoved shut by the robot's arm and
+chassis until base poses were checked against the drawer and door footprints plus a
+margin, and the arm has to be fully raised (lift 1.18 m) before driving so a hanging
+knife clears the drawer front.
+
+Taller lift (`--lift-extra`, hypothetical, kinematics only, drawer and dishwasher shut):
+
+| Extra lift | Bottom shelf front (1.46 m) | Middle front (1.68 m) | Top front (1.90 m) | Shelf backs (25 cm in) |
+| --- | --- | --- | --- | --- |
+| +0 | no | no | no | no |
+| +15 cm | only with an awkward wrist | no | no | no |
+| +35 cm | yes, gripper level | awkward wrist | no | no |
+| +60 cm | yes, level | yes, level | awkward wrist | bottom only, awkward |
+
+So even a much taller lift only reaches the front of each shelf: the arm can't
+fold into a 38 cm wide, 21 cm tall bay. The knife block is reachable as built once
+the arms are raised clear of the counter during the base check (base at x 0.75,
+gripper level).
+
+### Gripper bench (`scripts/gripper_bench.py`): is it the gripper or the script?
+
+Real contact grasps, AhaRobot as built, dishwasher items carried to the bare left counter
+(seeds 2 and 7, 2026-12-28):
+
+| Item | Result | Limit is |
+| --- | --- | --- |
+| Cutlery lying flat on a clear counter | 8 of 9 picked (every type, chef knife too) | - (gripper is fine) |
+| Table knives standing in the basket | 2 of 2 picked, tipped out onto the counter, re-picked flat | - |
+| Spoons, forks, teaspoons standing in the basket | 0 of 6: fingers miss or the piece slips while lifting | script (grasp choice in a crowded basket); a tip-out or basket-dump strategy should avoid it |
+| Dinner plates on edge in the tines | 2 of 2 picked by the top rim (0.55 kg), 1 set down | - ; set-down failure is script (placement search) |
+| Side plates in the tines | 0 of 2: no collision-free base and arm pose | script / scene (they sit behind the dinner plates) |
+| Mugs, upside down on the upper rack | 3 of 5 picked from the side, 2 set down | partly script (handle in the way on one layout) |
+| Glasses, upside down | 1 of 2 picked and set down | script (approach search) |
+| Bowls, 15 cm, upside down | 3 of 3 picked by the foot ring, **all 3 slipped out while driving** | **gripper**: 120 mm max opening can't go around a 150 mm bowl, so only a weak pinch is possible |
+
+Other robot-design limits found so far: the wall cupboard is out of reach (lift height,
+see above); a dish held by its rim with the gripper pointing down can't be set on the
+counter top standing up, because that needs the TCP at ~1.19 m and gripper-down tops
+out around 1.15 m (laying it flat first works); and the stock ±90° wrist joint can't
+turn a cup over while holding it from the side (found by the loading work).
+
+### Emptying the cutlery basket (`AhaRobotUnloader.dump_basket`, seed 2)
+
+The basket is a free body with a handle tab (`removable_basket=True`). The right
+arm lifts it out by the tab with a real pinch every time tried. Emptying it has
+not worked yet:
+
+- **Turning the wrist to pour:** AhaRobot's curved fingers touch the flat tab along
+  a line, so the basket swings about that line and stays roughly level while the
+  wrist turns (basket tilt stayed under 25 degrees with the wrist at 90). This is
+  the finger shape, though MuJoCo's mesh contact may exaggerate it.
+- **Tipping it over its far bottom edge on the counter** (pinch moved on a circle
+  about the edge, rubber feet on the edge): the basket reaches about 45 degrees,
+  then shoulder (r2) and elbow (r4) joints sit at their force limit and lag by
+  0.5 rad, the grip slips and the basket slides. Basket 0.30 kg plus 0.47 kg of
+  cutlery. Not yet separated: true payload limit vs. the arm fighting the closed
+  chain because the path is not exactly consistent with the pivot.
+
+**Correction (flat-pad test):** the first bullet was a misdiagnosis. Held in the
+air and turned 58 degrees about the tipping axis, the basket slips only 8 degrees
+in the stock grip (7 with flat pads). In the pour test the basket was resting on
+the counter: it hangs about 23 cm below the gripper, and the gripper can't get
+much above 1.15 m, so it can't hold the basket clear of a 90 cm counter to pour
+over it. The limit is height, not the fingers.
+
+### Hypothetical gripper options (`AhaRobotUnloadEnv(gripper=...)`, default "stock")
+
+- `"flat_pads"`: 3 x 5 cm flat rubber pads on the fingers. Made no real
+  difference to holding the basket (above). Tipping on the counter reached about
+  100 degrees once, but the cutlery stayed wedged in the basket and a rerun
+  stalled earlier, so it is not reliable.
+- `"wide_flat_pads"`: pads plus 180 mm opening. `scripts/gripper_bench.py
+  --gripper wide_flat_pads --upper --types bowl`, seeds 0, 1, 2, 3 and 4: 0 of 5 bowls
+  picked (2 no reachable pose, 3 side grasps where only one finger touched).
+  Not yet debugged, so this does not show that wider fingers can't work.

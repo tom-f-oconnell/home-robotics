@@ -66,6 +66,32 @@ full reach**; a 300 g box is grasped from a 75 cm table and lifted 20 cm by the 
 IK controller in `aharobot_utils.py`. The robot alone simulates at about 90x real time on
 a 4-core cloud CPU.
 
+## Hypothetical variant: pitch-shoulder arms (`aharobot_pitch.xml`)
+
+**Not a published robot.** `build_pitch_arm.py` keeps AhaRobot's base, column, lifts,
+gripper and cameras and swaps each SCARA arm for one that swings up and down: shoulder
+yaw, shoulder / elbow / wrist pitch, wrist roll (30 cm upper arm, 28 cm forearm, 21 cm
+from wrist pitch to TCP, shoulder axis up to about 1.45 m). Motors are Damiao DM-J4340
+(shoulder through a 2:1 belt, elbow) and DM-J4310 (yaw, wrist pitch); masses, gains and
+the DM-J4310 torques are estimates (see the script's docstring). Joint and actuator names
+match the stock model, so the controller, `grasping.py` and the task scripts take it with
+a `variant="pitch"` / `--variant pitch` switch.
+
+```bash
+python robot/aharobot/build_pitch_arm.py      # writes aharobot_pitch.xml from aharobot.xml
+```
+
+Pitch-only changes in the shared code (the stock path is unchanged): closed-form IK seeds,
+large joint moves go up, fold, turn and unfold instead of sweeping through the scene, short
+moves follow a straight line, and `plan_base` falls back to base poses that put the arm's
+vertical plane through the target's approach axis. A five-joint arm can only match a
+tilted gripper pose exactly from such a base pose. In a bench test (4 tilted poses, no
+obstacles) the ring search alone took about 40 s per pose and the aligned poses well under
+a second, both ending exact. Aligned poses are tried after the rings, because trying them
+first made the plate pinches slip.
+
+Results are in `sim/design_study/README.md`.
+
 ## Rebuilding
 
 ```bash

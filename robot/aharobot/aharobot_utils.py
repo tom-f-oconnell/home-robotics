@@ -43,6 +43,14 @@ class Controller:
         self.qadr = {s: [m.jnt_qposadr[j] for j in self.jids[s]] for s in "rl"}
         self.dadr = {s: [m.jnt_dofadr[j] for j in self.jids[s]] for s in "rl"}
         self.aids = {s: [m.actuator(a).id for a in ARM_ACTUATORS[s]] for s in "rl"}
+        # The pitch-arm variant (build_pitch_arm.py) has more elbow-up/down local minima, so
+        # IK also tries a few whole-arm starting poses (joints 2-6, absolute; yaw mirrored).
+        self.pitch_arm = bool(np.allclose(m.jnt_axis[m.joint("joint_r3").id], [0, 1, 0]))
+        self.seed_poses = [] if not self.pitch_arm else [
+            (0.0, 0.3, 0.9, 0.4, 0.0), (0.0, -0.4, 1.4, 0.6, 0.0), (0.0, 0.0, 0.4, 1.2, 0.0),
+            (0.0, -0.8, 1.6, -0.8, 0.0), (0.0, -0.2, 0.3, -0.1, 0.0), (0.0, 0.6, 1.4, -0.4, 0.0),
+            (0.5, -0.3, 1.2, 0.6, 0.0), (-0.5, -0.3, 1.2, 0.6, 0.0), (0.0, -1.2, 2.2, 0.6, 0.0),
+        ]
         # hold whatever pose we start in
         for s in "rl":
             for a, q in zip(self.aids[s], self.qadr[s]):
@@ -73,10 +81,90 @@ class Controller:
         """
         return self._ik_search(side, pos, np.asarray(R, float), iters, tol)
 
+    def _pitch_seeds(self, side, pos, R, down):
+        """Closed-form starting poses for the pitch-arm variant: lift + yaw + planar
+        2-link arm + wrist pitch + roll, shoulder kept near the target height. DLS then
+        polishes them (the arm has 5 joints after the lift, so not every 6D pose is
+        exactly reachable from a given base pose)."""
+        m = self.m
+        d2 = mujoco.MjData(m)
+        d2.qpos[:] = self.d.qpos
+        adr = self.qadr[side]
+        lo = m.jnt_range[self.jids[side], 0]
+        hi = m.jnt_range[self.jids[side], 1]
+        d2.qpos[adr] = 0.0
+        mujoco.mj_kinematics(m, d2)
+        S0 = d2.xpos[m.body(f"link_{side}2").id].copy()  # shoulder at lift 0
+        Rb = d2.xmat[m.body(f"link_{side}2").id].reshape(3, 3).copy()  # base heading frame
+        pos = np.asarray(pos, float)
+        L1 = m.body_pos[m.body(f"link_{side}4").id][0]
+        L2 = m.body_pos[m.body(f"link_{side}5").id][0]
+        Lg = m.body_pos[m.body(f"link_{side}5r").id][0] + 0.19
+        if R is not None:
+            approaches = [R[:, 2]]
+        elif down:
+            approaches = [np.array([0, 0, -1.0])]
+        else:
+            approaches = None
+        seeds = []
+        h_pref = pos[2] + 0.10 - S0[2]
+        hs = sorted(np.linspace(lo[0], hi[0], 13), key=lambda h: abs(h - h_pref))
+        for h in hs:
+            S = S0 + np.array([0, 0, h])
+            for a in (approaches if approaches is not None else
+                      [np.array([*(pos - S)[:2] / max(np.linalg.norm((pos - S)[:2]), 1e-6), 0.0]) * np.cos(t)
+                       + np.array([0, 0, -np.sin(t)]) for t in (0.0, 0.6, 1.2, 1.57)]):
+                W = pos - Lg * a
+                v = Rb.T @ (W - S)  # in the base heading frame
+                ab = Rb.T @ a
+                yaw_opts = [np.arctan2(v[1], v[0])]
+                if np.hypot(ab[0], ab[1]) > 0.2:
+                    yaw_opts.append(np.arctan2(ab[1], ab[0]))
+                for yaw in yaw_opts:
+                    c, s_ = np.cos(yaw), np.sin(yaw)
+                    rr = c * v[0] + s_ * v[1]
+                    zz = v[2]
+                    dist = np.hypot(rr, zz)
+                    if dist > L1 + L2 - 1e-4 or dist < abs(L1 - L2) + 1e-4:
+                        continue
+                    ar = c * ab[0] + s_ * ab[1]
+                    pitch_a = np.arctan2(ab[2], ar)  # approach elevation in the arm plane
+                    base_ang = np.arctan2(zz, rr)
+                    k = np.arccos(np.clip((L1 ** 2 + dist ** 2 - L2 ** 2) / (2 * L1 * dist), -1, 1))
+                    for sgn in (1, -1):  # elbow up / down
+                        e1 = base_ang + sgn * k  # upper arm elevation
+                        e2 = np.arctan2(zz - L1 * np.sin(e1), rr - L1 * np.cos(e1))  # forearm elevation
+                        q3, q4, q5 = -e1, -(e2 - e1), -(pitch_a - e2)
+                        q5 = (q5 + np.pi) % (2 * np.pi) - np.pi
+                        q = np.array([h, yaw, q3, q4, q5, 0.0])
+                        if np.any(q[:5] < lo[:5]) or np.any(q[:5] > hi[:5]):
+                            continue
+                        seeds.append(q)
+                if len(seeds) >= 6:
+                    return seeds
+        return seeds
+
     def _ik_search(self, side, pos, R, iters, tol, down=False):
         best = None
+        if self.pitch_arm:
+            sols = []
+            for q0 in self._pitch_seeds(side, pos, R, down):
+                q, err = self._ik_once(side, pos, down, iters, ("full", q0), R)
+                sols.append((q, err))
+                if best is None or err < best[1]:
+                    best = (q, err)
+            # Prefer the elbow bent the same way as STOW (elbow joint > 0): a pose on the
+            # other branch makes every fold/unfold swing the arm straight down through
+            # the counter (it pushed a dinner plate 8 cm before the grasp).
+            good = [s_ for s_ in sols if s_[1] < max(tol, 0.005)]
+            same = [s_ for s_ in good if s_[0][3] > 0]
+            if same:
+                return min(same, key=lambda s_: s_[1])
+            # else the shoulder-near-target-height solution unless it's clearly off
+            if best is not None and best[1] < max(tol, 0.005):
+                return best
         rng = np.random.default_rng(0)
-        seeds = [None] + [rng.uniform(-1, 1, 5) for _ in range(8)]
+        seeds = [None] + [("abs", p) for p in self.seed_poses] + [rng.uniform(-1, 1, 5) for _ in range(8)]
         for seed in seeds:
             q, err = self._ik_once(side, pos, down, iters, seed, R)
             if best is None or err < best[1]:
@@ -89,7 +177,24 @@ class Controller:
         m = self.m
         d2 = mujoco.MjData(m)
         d2.qpos[:] = self.d.qpos
-        if seed is not None:
+        if isinstance(seed, tuple) and seed[0] == "full":
+            d2.qpos[self.qadr[side]] = seed[1]
+            if R is not None:  # roll: turn the TCP x axis onto the target's about the approach
+                mujoco.mj_kinematics(m, d2)
+                Rc = d2.site_xmat[m.site(f"{side}_tcp").id].reshape(3, 3)
+                a = Rc[:, 2]
+                phi = np.arctan2(np.cross(Rc[:, 0], R[:, 0]) @ a, Rc[:, 0] @ R[:, 0])
+                jr = self.jids[side][5]
+                lim = m.jnt_range[jr]
+                if not lim[0] <= phi <= lim[1]:
+                    phi = phi - np.sign(phi) * np.pi  # fingers are symmetric: half a turn is the same grip
+                d2.qpos[self.qadr[side][5]] = np.clip(phi, *lim)
+        elif isinstance(seed, tuple) and seed[0] == "abs":
+            v = np.array(seed[1], float)
+            if side == "l":
+                v[0] = -v[0]
+            d2.qpos[self.qadr[side][1:]] = v
+        elif seed is not None:
             adr = self.qadr[side][1:]
             lo = m.jnt_range[self.jids[side][1:], 0]
             hi = m.jnt_range[self.jids[side][1:], 1]
@@ -131,7 +236,62 @@ class Controller:
             err += 0.05 * np.linalg.norm(np.cross(d2.site_xmat[site].reshape(3, 3)[:, 2], [0, 0, -1.0]))
         return d2.qpos[self.qadr[side]].copy(), err
 
-    def move_joints(self, side: str, q_target, seconds: float):
+    STOW = (0.0, -1.3, 2.5, 0.4)  # pitch variant: yaw, shoulder, elbow, wrist pitch, arm folded up
+    CLEAR = 0.30  # pitch variant: how far above the goal big moves unfold (m)
+
+    def move_joints(self, side: str, q_target, seconds: float, transit: bool = True):
+        if self.pitch_arm and transit:
+            q0 = np.array([self.d.ctrl[a] for a in self.aids[side]])
+            qt = np.asarray(q_target, float)
+            # where the goal pose is near, go along a straight line in Cartesian space
+            # (approaches, pushes); scripts written for the SCARA arm expect that
+            m, site = self.m, self.m.site(f"{side}_tcp").id
+            dg = mujoco.MjData(m)
+            dg.qpos[:] = self.d.qpos
+            dg.qpos[self.qadr[side]] = qt
+            mujoco.mj_kinematics(m, dg)
+            p_goal, R_goal = dg.site_xpos[site].copy(), dg.site_xmat[site].reshape(3, 3).copy()
+            p_now = self.d.site_xpos[site].copy()
+            R_now = self.d.site_xmat[site].reshape(3, 3)
+            dist = np.linalg.norm(p_goal - p_now)
+            same_R = np.trace(R_goal.T @ R_now) > 1 + 2 * np.cos(0.35)
+            if 0.01 < dist < 0.35 and same_R and np.max(np.abs(qt[2:5] - q0[2:5])) > 0.15:
+                n = int(np.clip(dist / 0.03, 2, 12))
+                for k in range(1, n):
+                    qk, err = self._ik_once(side, p_now + (p_goal - p_now) * k / n, False, 100, None, R_goal)
+                    if err > 0.02:
+                        break
+                    self.move_joints(side, qk, seconds / n, transit=False)
+                return self.move_joints(side, qt, seconds / n, transit=False)
+            if np.max(np.abs(qt[2:5] - q0[2:5])) > 0.8:
+                # A joint-space move of a pitch arm sweeps the hand through a big vertical
+                # arc, which knocks dishes over (it pushed a dinner plate 7 cm with 15 cm of
+                # clearance). For big moves: raise, fold the arm, turn, unfold at least
+                # CLEAR above the goal, then come straight down onto it.
+                hi = self.m.jnt_range[self.jids[side][0], 1]
+                up = min(max(q0[0], qt[0]) + self.CLEAR, hi)
+                q1 = q0.copy(); q1[0] = up
+                q2 = q1.copy(); q2[2:5] = self.STOW[1:]
+                q3 = q2.copy(); q3[1] = qt[1]; q3[5] = qt[5]
+                q4 = qt.copy(); q4[0] = up
+                if up - qt[0] < self.CLEAR - 1e-6:
+                    # the lift can't rise far enough: unfold over the goal with another arm
+                    # pose, then follow a straight vertical line down
+                    qa, err = self._ik_once(side, p_goal + [0, 0, self.CLEAR], False, 200, ("full", q4), R_goal)
+                    if err < 0.02:
+                        q4 = qa
+                for qq, t in ((q1, 0.25), (q2, 0.25), (q3, 0.15), (q4, 0.25)):
+                    self.move_joints(side, qq, max(0.4, seconds * t), transit=False)
+                if q4[0] - qt[0] >= self.CLEAR - 1e-6 or np.allclose(q4[1:], qt[1:]):
+                    return self.move_joints(side, qt, max(0.4, seconds * 0.3), transit=False)
+                p4 = self.d.site_xpos[site].copy()
+                n = int(np.clip(np.linalg.norm(p_goal - p4) / 0.03, 2, 12))
+                for k in range(1, n):
+                    qk, err = self._ik_once(side, p4 + (p_goal - p4) * k / n, False, 100, None, R_goal)
+                    if err > 0.02:
+                        break
+                    self.move_joints(side, qk, max(0.1, seconds * 0.3 / n), transit=False)
+                return self.move_joints(side, qt, max(0.2, seconds * 0.3 / n), transit=False)
         q0 = np.array([self.d.ctrl[a] for a in self.aids[side]])
         n = max(1, int(seconds / self.m.opt.timestep))
         for i in range(n):
@@ -141,6 +301,15 @@ class Controller:
             mujoco.mj_step(self.m, self.d)
             if self.on_step:
                 self.on_step(self.m, self.d)
+        if self.pitch_arm:
+            # the belt lift tops out near 0.4 m/s in the sim; wait for it (up to 2 s)
+            # rather than starting the next move from a pose the arm hasn't reached
+            for _ in range(int(2.0 / self.m.opt.timestep)):
+                if np.max(np.abs(self.d.qpos[self.qadr[side]] - np.asarray(q_target))) < 0.01:
+                    break
+                mujoco.mj_step(self.m, self.d)
+                if self.on_step:
+                    self.on_step(self.m, self.d)
 
     def move_tcp(self, side: str, pos, down: bool = False, seconds: float = 1.5):
         self.move_joints(side, self.ik(side, pos, down=down), seconds)

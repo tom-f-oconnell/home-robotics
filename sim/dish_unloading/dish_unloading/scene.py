@@ -41,6 +41,25 @@ CAB_Y = (0.30, WALL_Y)
 CAB_Z = (1.40, 1.62, 1.84, 2.06)  # shelf board tops / ceiling
 BOARD = 0.012
 
+
+def set_cupboard_height(z0: float, spacing: float | None = None) -> None:
+    """Move the wall cupboard so its bottom shelf floor is at `z0` (m), keeping the
+    shelf spacing (or using `spacing`). For trying Tom's measured kitchen; call it
+    before building a scene."""
+    global CAB_Z
+    sp = spacing if spacing is not None else CAB_Z[1] - CAB_Z[0]
+    CAB_Z = tuple(round(z0 + k * sp, 4) for k in range(4))
+
+
+def set_counter_height(z: float) -> None:
+    """Move the counter top to `z` (m), with the drawer and knife block that sit in and
+    on it. Call it before building a scene; the wall cupboard is set separately."""
+    global COUNTER_Z, DRAWER_Z, BLOCK_POS
+    dz = z - COUNTER_Z
+    COUNTER_Z = round(z, 4)
+    DRAWER_Z = round(DRAWER_Z + dz, 4)
+    BLOCK_POS = BLOCK_POS + np.array([0.0, 0.0, dz])
+
 DRAWER_X = (0.45, 0.95)
 DRAWER_Z = 0.72  # floor of drawer box
 DRAWER_CLOSED_Y = 0.30
@@ -298,6 +317,32 @@ def _cupboard_xml() -> str:
     return "".join(g)
 
 
+def basket_geoms(mass: float = 0.0) -> list[str]:
+    """Cutlery basket, 2x2 compartments, in lower-rack coordinates. With `mass`, the
+    geoms carry it (for the removable, free-body version)."""
+    g = []
+    bx, by, bh, t = (0.05, 0.25), (-0.25, -0.05), 0.11, 0.004
+    g.append(_box("basket_floor", [bx[0], by[0], 0.004], [bx[1], by[1], 0.010], rgba="0.3 0.3 0.35 1"))
+    for xx in (bx[0], 0.15, bx[1]):
+        nm = "basket_wall_right" if xx == bx[1] else None
+        g.append(_box(nm, [xx - t, by[0], 0.004], [xx + t, by[1], bh], rgba="0.3 0.3 0.35 0.6"))
+    for yy in (by[0], -0.15, by[1]):
+        g.append(_box(None, [bx[0], yy - t, 0.004], [bx[1], yy + t, bh], rgba="0.3 0.3 0.35 0.6"))
+    if mass:
+        # handle tab on the outside of the right wall, rising above it, like the
+        # handle of a real removable basket
+        g.append(_box(None, [bx[1] + t, -0.17, bh - 0.012], [bx[1] + 0.026, -0.13, bh], rgba="0.3 0.3 0.35 1"))
+        g.append(_box("basket_handle", [bx[1] + 0.020, -0.17, bh - 0.04], [bx[1] + 0.028, -0.13, bh + 0.07],
+                      rgba="0.3 0.3 0.35 1"))
+    if mass:
+        # rubber feet along the two bottom edges it tips over (x sides)
+        for xx in (bx[0], bx[1] - 0.012):
+            g.append(_box(None, [xx, by[0], 0.0], [xx + 0.012, by[1], 0.004], rgba="0.1 0.1 0.1 1")
+                     .replace("/>", ' friction="1.5 0.01 0.001"/>', 1))
+    m = f' mass="{mass / len(g):.4g}"' if mass else ""
+    return [x.replace("/>", f"{m}/>", 1) for x in g]
+
+
 # Rack bases: a solid plate (default), or open wire like a real rack (set WIRE_RACKS = True
 # before building the scene): wires running front to back every WIRE_PITCH, cross wires
 # every 6 cm, and in the upper rack a row of tines for bowls to lean on. Real racks are
@@ -327,13 +372,13 @@ def _rack_base_xml(name: str, h: float, wire: str) -> str:
     return "".join(g)
 
 
-def _rack_xml(name: str, z: float, q0: float, lower: bool) -> str:
+def _rack_xml(name: str, z: float, q0: float, lower: bool, basket: bool = True) -> str:
     wire = "0.6 0.62 0.68 1"
     h = RACK_HALF
     g = [
         f'<body name="{name}" pos="0 {RACK_IN_Y} {z}">',
         f'<joint name="{name}_slide" type="slide" axis="0 1 0" range="{RACK_OUT_Q - 0.02} 0" '
-        f'damping="40" armature="0.5" ref="0"/>',
+        f'damping="40" armature="0.5" frictionloss="25" ref="0"/>',
         _rack_base_xml(name, h, wire),
         _box(None, [-h, -h, 0], [-h + 0.006, h, 0.06], rgba=wire),
         _box(None, [h - 0.006, -h, 0], [h, h, 0.06], rgba=wire),
@@ -352,27 +397,22 @@ def _rack_xml(name: str, z: float, q0: float, lower: bool) -> str:
                 for y in ys:
                     g.append(f'<geom class="fixture" type="capsule" fromto="{x} {y} 0 {x} {y} 0.11" '
                              f'size="0.003" rgba="{wire}"/>')
-        # cutlery basket, 2x2 compartments
-        bx, by, bh, t = (0.05, 0.25), (-0.25, -0.05), 0.11, 0.004
-        g.append(_box(None, [bx[0], by[0], 0.004], [bx[1], by[1], 0.010], rgba="0.3 0.3 0.35 1"))
-        for xx in (bx[0], 0.15, bx[1]):
-            g.append(_box(None, [xx - t, by[0], 0.004], [xx + t, by[1], bh], rgba="0.3 0.3 0.35 0.6"))
-        for yy in (by[0], -0.15, by[1]):
-            g.append(_box(None, [bx[0], yy - t, 0.004], [bx[1], yy + t, bh], rgba="0.3 0.3 0.35 0.6"))
+        if basket:
+            g += basket_geoms()
     g.append("</body>")
     return "".join(g)
 
 
-def dishwasher_xml(pos=(0.0, 0.0, 0.0)) -> str:
+def dishwasher_xml(pos=(0.0, 0.0, 0.0), removable_basket: bool = False) -> str:
     """Dishwasher with open door and two racks on slide joints (lower_rack_slide,
     upper_rack_slide; qpos RACK_OUT_Q = pulled out, 0 = pushed in), as an MJCF
     body to drop into any <worldbody>. Front of the tub at y = 0 in its own frame,
     door opening toward -y. Needs the "fixture" default class (see build_mjcf).
     Rack geoms: plate tines in the lower rack, cutlery basket front-right."""
-    return f'<body name="dishwasher" pos="{_f(pos)}">' + _dishwasher_geoms() + "</body>"
+    return f'<body name="dishwasher" pos="{_f(pos)}">' + _dishwasher_geoms(removable_basket) + "</body>"
 
 
-def _dishwasher_geoms() -> str:
+def _dishwasher_geoms(removable_basket: bool = False) -> str:
     steel = "0.75 0.76 0.78 1"
     x0, x1 = DW_X
     g = [
@@ -382,7 +422,7 @@ def _dishwasher_geoms() -> str:
         _box("dw_floor", [x0, 0.0, 0.02], [x1, 0.60, 0.08], rgba=steel),
         _box("dw_top", [x0, 0.0, 0.84], [x1, 0.60, 0.86], rgba=steel),
         _box("dw_door", [x0, -0.62, 0.06], [x1, 0.0, DW_DOOR_TOP], rgba="0.2 0.2 0.22 1"),
-        _rack_xml("lower_rack", LOWER_RACK_Z, RACK_OUT_Q, True),
+        _rack_xml("lower_rack", LOWER_RACK_Z, RACK_OUT_Q, True, basket=not removable_basket),
         _rack_xml("upper_rack", UPPER_RACK_Z, 0.0, False),
     ]
     return "".join(g)
@@ -396,7 +436,7 @@ def _drawer_xml() -> str:
     t = 0.012
     g = [
         f'<body name="drawer" pos="{cx} {DRAWER_CLOSED_Y} {DRAWER_Z}">',
-        f'<joint name="drawer_slide" type="slide" axis="0 1 0" range="{DRAWER_OPEN_Q - 0.02} 0" damping="30"/>',
+        f'<joint name="drawer_slide" type="slide" axis="0 1 0" range="{DRAWER_OPEN_Q - 0.02} 0" damping="30" frictionloss="40"/>',
         _box("drawer_floor", [-w, -0.25, -t], [w, 0.25, 0], rgba=wood),
         _box(None, [-w, -0.25, 0], [-w + t, 0.25, 0.12], rgba=wood),
         _box(None, [w - t, -0.25, 0], [w, 0.25, 0.12], rgba=wood),
@@ -544,7 +584,8 @@ def rack_world_origin(rack: str, q: float) -> np.ndarray:
     return np.array([0.0, RACK_IN_Y + q, z])
 
 
-def build_mjcf(layout: Layout, robot_xml: str = "", gripper: bool = True) -> str:
+def build_mjcf(layout: Layout, robot_xml: str = "", gripper: bool = True,
+               removable_basket: bool = False) -> str:
     """Full MJCF for one episode. Items start in their layout poses, with the lower
     rack and the drawer pulled out (set by `initial_qpos` in env.py)."""
     items = []
@@ -560,6 +601,10 @@ def build_mjcf(layout: Layout, robot_xml: str = "", gripper: bool = True) -> str
         elif it.where == "dishwasher_upper":
             pos = pos + upper0
         items.append(item_xml(it.name, it.type, pos, it.quat))
+    if removable_basket:
+        # a real basket lifts out; here a free body resting in the pulled-out lower rack
+        items.append(f'<body name="cutlery_basket" pos="{_f(lower0 + [0, 0, 0.001])}">'
+                     '<freejoint name="cutlery_basket_free"/>' + "".join(basket_geoms(0.3)) + "</body>")
     welds = "".join(
         f'<weld name="grasp_{it.name}" body1="gripper" body2="{it.name}" active="false" '
         f'solref="0.01 1"/>' for it in layout.items
@@ -589,7 +634,7 @@ def build_mjcf(layout: Layout, robot_xml: str = "", gripper: bool = True) -> str
     <light pos="0.4 0.0 2.3" dir="0 0 -1" diffuse="0.4 0.4 0.4" castshadow="false"/>
     <geom name="floor" type="plane" size="4 4 0.1" material="floor" class="fixture"/>
     {_counter_xml()}
-    {dishwasher_xml()}
+    {dishwasher_xml(removable_basket=removable_basket)}
     {_drawer_xml()}
     {_cupboard_xml()}
     {_knife_block_xml()}

@@ -46,9 +46,24 @@ def targets(drawer_open=True):
     return t
 
 
-IK_SEEDS = [  # lift, shoulder, elbow (right arm; left arm mirrored)
-    (0.3, 0.6, 1.2), (0.8, 0.6, 1.2), (1.15, 0.6, 1.2), (0.8, -0.6, 1.2), (0.8, 0.0, 0.3), (1.15, 1.2, -1.0),
-]
+IK_SEEDS = {  # first joints of the right arm (lift, then arm joints 2...); left arm mirrored
+    "stock": [  # lift, shoulder yaw, elbow yaw
+        (0.3, 0.6, 1.2), (0.8, 0.6, 1.2), (1.15, 0.6, 1.2), (0.8, -0.6, 1.2), (0.8, 0.0, 0.3), (1.15, 1.2, -1.0),
+    ],
+    "pitch": [  # lift, shoulder yaw, shoulder pitch (+ = down), elbow pitch, wrist pitch
+        (1.15, 0.0, -0.3, 0.3, 0.0), (1.15, 0.0, -1.0, 1.6, -0.6), (0.9, 0.0, -0.6, 0.6, 0.0),
+        (1.15, 0.0, 0.0, -0.5, 0.5), (0.4, 0.0, -0.6, 1.8, 0.4), (0.8, 0.4, -0.8, 1.4, -0.6),
+        (1.15, 0.0, -1.4, 2.4, -1.0),
+    ],
+}
+# stowed pose for joints r1..r7l, l1..l7l, per variant
+KEYS = {
+    "stock": [0.5, 0.236, 0.863, 1.099, 0, 0, 0.03, -0.03, 0.5, -0.236, -0.864, 2.041, 0, 0, 0.03, -0.03],
+    "pitch": [0.5, 0, -1.3, 2.5, 0.4, 0, 0.03, -0.03, 0.5, 0, -1.3, 2.5, 0.4, 0, 0.03, -0.03],
+}
+KEYS["pitch_noyaw"] = KEYS["pitch"]
+IK_SEEDS["pitch_noyaw"] = IK_SEEDS["pitch"]
+VARIANT = "stock"
 AXES = {"down": np.array([0, 0, -1.0]), "forward": np.array([0, 1.0, 0]), "any": None}
 
 
@@ -91,9 +106,14 @@ def solve_ik(ctl, d, side, p, mode):
     start = d.qpos.copy()
     sign = 1 if side == "r" else -1
     adr = ctl.qadr[side]
-    for lift, sh, el in IK_SEEDS:
+    for seed in IK_SEEDS[VARIANT]:
         d.qpos[:] = start
-        d.qpos[adr[0]], d.qpos[adr[1]], d.qpos[adr[2]] = lift, sign * sh, sign * el
+        top = ctl.m.jnt_range[ctl.jids[side][0], 1]
+        d.qpos[adr[0]] = seed[0] * top / 1.2
+        for k, v in enumerate(seed[1:], start=1):
+            # yaw joints mirror between arms; the pitch variant's pitch joints do not
+            mirror = sign if (VARIANT == "stock" or k == 1) else 1
+            d.qpos[adr[k]] = mirror * v
         q, err, ang_ok = _ik(ctl, d, side, p, AXES[mode])
         if (ang_ok, -err) > (best[2], -best[1]):
             best = (q, err, ang_ok)
@@ -104,9 +124,28 @@ def solve_ik(ctl, d, side, p, mode):
 
 
 def main():
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--lift-extra", type=float, default=0.0,
+                    help="HYPOTHETICAL: lengthen the lifts by this many metres")
+    ap.add_argument("--only", default="", help="comma-separated target name prefixes")
+    ap.add_argument("--no-sweep", action="store_true")
+    ap.add_argument("--variant", default="stock", choices=sorted(KEYS),
+                    help="'pitch' = HYPOTHETICAL pitch-shoulder arms (robot/aharobot/build_pitch_arm.py)")
+    ap.add_argument("--counter-z", type=float, default=None, help="counter top height (m), default 0.90")
+    ap.add_argument("--cab-z0", type=float, default=None,
+                    help="bottom shelf floor height (m); default scene.CAB_Z[0]")
+    args = ap.parse_args()
+    global VARIANT
+    VARIANT = args.variant
+    if args.counter_z is not None:
+        scene.set_counter_height(args.counter_z)
+    if args.cab_z0 is not None:
+        scene.set_cupboard_height(args.cab_z0)
     lay = scene.sample_layout(0)
     xml = scene.build_mjcf(lay)
-    m = scene_with_aharobot(xml)
+    m = scene_with_aharobot(xml, lift_extra=args.lift_extra, variant=args.variant)
     d = mujoco.MjData(m)
     au = aharobot_controller()
     robot_bodies = set()
@@ -118,12 +157,17 @@ def main():
         if p == root:
             robot_bodies.add(b)
     item_bodies = {m.body(i.name).id for i in lay.items}
-    key = np.array([0.5, 0.236, 0.863, 1.099, 0, 0, 0.03, -0.03, 0.5, -0.236, -0.864, 2.041, 0, 0, 0.03, -0.03])
+    key = np.array(KEYS[args.variant])
+
+    state = {"open": True}
 
     def set_q(bx, by):
         d.qpos[:] = m.qpos0
-        d.qpos[m.joint("lower_rack_slide").qposadr[0]] = scene.RACK_OUT_Q
-        d.qpos[m.joint("drawer_slide").qposadr[0]] = scene.DRAWER_OPEN_Q
+        # dishwasher and drawer open only for their own targets; shut for the
+        # cupboard and knife block so the base can get close to the counter
+        if state["open"]:
+            d.qpos[m.joint("lower_rack_slide").qposadr[0]] = scene.RACK_OUT_Q
+            d.qpos[m.joint("drawer_slide").qposadr[0]] = scene.DRAWER_OPEN_Q
         for j, v in (("base_x", bx), ("base_y", by), ("base_yaw", np.pi / 2)):
             d.qpos[m.joint(j).qposadr[0]] = v
         d.qpos[m.joint("joint_r1").qposadr[0]: m.joint("joint_r1").qposadr[0] + 16] = key
@@ -147,7 +191,7 @@ def main():
         orientations in the order given."""
         best = None
         for by in np.arange(-0.08, -0.70, -0.12):
-            for bx in np.arange(p[0] - 0.7, p[0] + 0.71, 0.2):
+            for bx in np.arange(p[0] - 0.7, p[0] + 0.71, 0.1):
                 set_q(bx, by)
                 if collides():  # base pose itself hits something
                     continue
@@ -172,6 +216,9 @@ def main():
 
     results = {}
     for name, p in targets().items():
+        if args.only and not any(name.startswith(o) for o in args.only.split(",")):
+            continue
+        state["open"] = not (name.startswith("shelf") or name.startswith("knife"))
         best = search(p)
         results[name] = {"target": np.round(p, 3).tolist(), "reachable": best is not None, **(best or {})}
         print(name, results[name], flush=True)
@@ -180,9 +227,10 @@ def main():
     # depth past the counter front, gripper pointing level into the cupboard (within
     # 15 degrees). A shelf has to sit a few cm below this for a dish to go onto it.
     results["max_height_by_depth"] = {}
-    for depth in (0.05, 0.15, 0.25, 0.35):
+    state["open"] = False
+    for depth in (() if args.no_sweep else (0.05, 0.15, 0.25, 0.35)):
         top = None
-        for z in np.arange(1.10, 1.56, 0.03):
+        for z in np.arange(1.10 + args.lift_extra, 2.2, 0.03):
             if search(np.array([-0.7, depth, z]), modes=("forward",)) is None:
                 break
             top = round(float(z), 2)
@@ -190,7 +238,11 @@ def main():
         print("max height at depth", depth, top, flush=True)
     out = os.path.join(os.path.dirname(__file__), "..", "outputs")
     os.makedirs(out, exist_ok=True)
-    with open(os.path.join(out, "aharobot_reach.json"), "w") as f:
+    tag = f"_lift+{args.lift_extra:.2f}" if args.lift_extra else ""
+    tag += "" if args.variant == "stock" else f"_{args.variant}"
+    tag += "" if args.cab_z0 is None else f"_cab{args.cab_z0:.2f}"
+    tag += "" if args.counter_z is None else f"_counter{args.counter_z:.2f}"
+    with open(os.path.join(out, f"aharobot_reach{tag}.json"), "w") as f:
         json.dump(results, f, indent=1)
 
 

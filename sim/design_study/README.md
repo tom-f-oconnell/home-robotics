@@ -1,0 +1,124 @@
+# Robot design study: how high a cupboard can each design use?
+
+`reach_2d.py` is a quick side-view check, not a full simulation. Each design is a
+planar arm facing the wall, its links are capsules and the fixtures are rectangles.
+The kitchen is the `dish_unloading` scene: counter 0.90 m, cupboard front 30 cm behind
+the counter front and 35 cm deep, bays 20.8 cm clear. The gripper must be level within
+15 degrees, and the bumper stays 2 cm from the counter. Link lengths and shoulder heights
+for products are estimates from their published reach and lift range. The DIY rows are
+hypothetical designs.
+
+```
+python sim/design_study/reach_2d.py
+```
+
+Result (2026-12-28): the highest bottom-shelf floor whose front (8 cm in) / back (25 cm in)
+the gripper reaches, by how far the shoulder sits behind the bumper.
+
+| Design | Setback 5 cm | Setback 12 cm | Setback 20 cm | Gripper-down top, 40 cm out |
+| --- | --- | --- | --- | --- |
+| Nori A3 (est. shoulder 0.59-1.35 m, 55 cm arm) | 1.58 / none | 1.46 / none | none / none | 1.35 |
+| Piper arms on YOR lift (shoulder 0.60-1.24 m) | 1.64 / 1.38 | 1.58 / none | 1.48 / none | 1.44 |
+| Piper arms, shoulder to 1.60 m | 2.00 / 1.74 | 1.94 / none | 1.84 / none | 1.80 |
+| DIY pitch arm 30+28 cm, shoulder to 1.45 m | 1.92 / 1.66 | 1.86 / 1.56 | 1.78 / none | 1.71 |
+| DIY pitch arm 30+28 cm, shoulder to 1.60 m | 2.00 / 1.82 | 2.00 / 1.72 | 1.92 / none | 1.86 |
+| DIY pitch arm 33+30 cm, shoulder to 1.45 m | 1.96 / 1.74 | 1.92 / 1.66 | 1.86 / 1.42 | 1.78 |
+| Telescoping arm, 0.20-1.60 m | 1.58 / 1.54 | 1.58 / 1.54 | 1.58 / 1.54 | 1.45 |
+
+For comparison, the full MuJoCo model of the stock AhaRobot (SCARA arms) reaches no shelf
+with a 1.40 m floor, and its gripper-down top is about 1.15 m. With 60 cm more lift it
+reaches only the shelf fronts (`sim/dish_unloading/README.md`).
+
+Main lessons: an arm whose shoulder and elbow pitch in the vertical plane can reach into
+a shallow bay that a horizontal (SCARA) arm can't fold into. The shoulder's setback behind
+the bumper matters about as much as lift height. The scan reports only the highest floor
+reached, and doesn't check every lower floor.
+
+## Pitch-arm AhaRobot in the full MuJoCo sim (2026-12-28)
+
+`robot/aharobot/aharobot_pitch.xml` is the hypothetical "DIY pitch arm 30+28 cm,
+shoulder to 1.45 m" row above built into the full model (see `robot/aharobot/README.md`).
+All results are simulated, in the stock kitchen (counter 0.90 m, shelf floors 1.40 /
+1.62 / 1.84 m). Masses, gains and the DM-J4310 torques are estimates.
+
+| Check | Pitch arm | Stock AhaRobot |
+| --- | --- | --- |
+| Cupboard spots reached, gripper level, no collisions (`aharobot_reach.py --variant pitch`) | 10 of 12 (misses only the top shelf's backs) | 0 of 12 |
+| Static torque, arm straight out, 1 kg in the gripper (shoulder / elbow / wrist, N·m) | 14.1 / 7.1 / 2.3 against 24 / 12 / 3 rated: 1.3x margin at the wrist | wrist 2.9 of 3.4 at 1.5 kg |
+| Dishwasher loading, 3 layouts x 10 items (`aharobot_trials.py --variant pitch`) | 8 of 30 | 24 of 30 (rerun after the planner fix below) |
+| Counter to cupboard, seed 2 (`shelf_trials.py`) | 0 of 4 | not reachable |
+
+The loading and shelf scores measure the scripted experts more than the hardware. They
+were written for the SCARA arm: the cup-tipping push doesn't tip cups with the new arm
+(0 of 6), the plate pinch slips (dinner plates 0 of 3), cutlery fails on the basket's
+pre-place pose or the final check, and bowls still exceed the 12 cm gripper. In the shelf
+trial the mug was picked upright (with a higher pinch) but no collision-free pose fit it
+on the 1.84 m top shelf. Use the reach and torque rows for the hardware choice.
+
+For Tom's measurements:
+
+```
+python sim/dish_unloading/scripts/aharobot_reach.py --variant pitch --cab-z0 <floor> --counter-z <counter>
+python sim/design_study/shelf_trials.py --variant pitch --cab-z0 <floor> --counter-z <counter>
+```
+
+### Follow-up checks (2026-12-28, simulated)
+
+- **Cupboard, bottom and middle shelves** (`shelf_trials.py --shelf shelf_0_0` / `shelf_1_0`, layout 0):
+  the mug went onto the 1.40 m shelf upright. On the 1.62 m shelf it was placed but slid off.
+  Dinner and side plates: no base pose found (best IK error 3 cm); the dinner plate also
+  tilts 34 deg in the fingers when lifted.
+- **Basket** (`basket_pour_test.py`, a simple time-limited motion instead of the expert's
+  planner): the pitch arm holds the basket 8 to 32 cm above the counter; the stock robot
+  finds no pose for that. Tilting with the wrist stops at about 30 deg (wrist limit with
+  the gripper pointing down). Tilting with the elbow: stock fingers got 1 to 2 of 4 pieces
+  out before the basket slipped; hypothetical flat pads, roll 90 deg, got 4 of 4 out at
+  105 deg, then the basket slipped out.
+- **Dinner plates in loading** drop during the carry even when the planned move is under
+  2 deg (the script's original carry move flipped the elbow 220 deg; avoiding that didn't
+  help, nor did moving 4x slower). Cause unknown. Side plates load 3 of 3.
+- **Without the shoulder yaw motor** (`--variant pitch_noyaw`): the reach check found no
+  target reachable at all, including the dishwasher racks, which points to a problem with
+  the test rather than an answer.
+
+### Plate slip and gripper (2026-12-28, simulated)
+
+A change of mine to `grasping.plan_base` had altered when the stock robot's base search
+stops, which broke its plate grasps; fixed in 5958c9c (stock loading back to 24 of 30,
+the pitch arm 8 of 30 after the fix).
+
+`plate_pinch_steps.py` follows one dinner plate pinch step by step. Same fingers, same
+grip force (about 17 N at the actuator once closed) on both arms. The difference: the
+pitch arm's large reconfiguring move to the pre-grasp pose (shoulder 150 deg, elbow
+-283 deg) pushes the plate 69 mm along the counter, so the fingers close 138 mm from the
+plate's centre (on the rim) instead of 60 mm (stock), and the plate tips 34 deg and slips.
+Reconfiguring 25 cm above the pre-grasp pose and coming straight down cut the push to
+21 to 42 mm; the plate then stayed held 2 s (flat pads: tilt 6 deg; stock fingers:
+22 deg). So the slip comes from the script's arm motion, not the fingers or the arm.
+The modelled flat pads, on the stock arm, caught the plate edge on the approach and
+flipped it: pads for rim pinches must be thin and chamfered at the tip.
+
+### After the come-from-above fix (5db8f07)
+
+Pitch-arm big moves now unfold 30 cm above the goal, and its IK keeps the elbow bent the
+same way as the stow pose (the branch flip was what swung the arm down through the
+counter). Dishwasher loading, same 3 layouts, by item (pitch / stock):
+
+| Item | Pitch arm | Stock |
+| --- | --- | --- |
+| Fork | 2 | 2 |
+| Table knife | 1 | 3 |
+| Spoon | 1 | 2 |
+| Teaspoon | 1 | 3 |
+| Chef knife | 3 | 3 |
+| Dinner plate | 3 | 3 |
+| Side plate | 2 | 3 |
+| Bowl | 0 | 0 |
+| Mug | 0 | 3 |
+| Glass | 0 | 2 |
+| **Total** | **13 of 30** | **24 of 30** |
+
+Cutlery mostly fails at "no base pose" for the basket's pre-place pose (best IK error
+4 to 5 cm). Cups fail at the turn-over step: the push that tips a cup onto its side
+doesn't tip it with this arm, and the lying glass can't be re-picked. Plates onto the
+1.40 m shelf: still no base pose (best IK error 3 to 3.5 cm) on 2 layouts.
