@@ -123,8 +123,8 @@ ones. Cloth stiffness doesn't carry over between mesh resolutions. Tune on full 
 
 What fixed real failures so far: release just above the cloth already lying there (lower,
 the fingertips sink into the layers and pull the fold open on the way up). Grab sleeves
-3 cm in from the end. Lower the bending stiffness for these small garments (`--bend`,
-default 1.0, towel 5.0). Try both 180°-apart finger orientations in IK, because the wrist
+3 cm in from the end. Lower bending stiffness (`--bend 1`) helped on the simplified
+meshes only; the default is back to 5.0, which passed at full resolution. Try both 180°-apart finger orientations in IK, because the wrist
 only turns ±90°.
 
 ## What driving the arms kinematically hides

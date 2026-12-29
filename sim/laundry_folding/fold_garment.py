@@ -57,9 +57,11 @@ YAW_JITTER = np.radians(10)
 # the robot, folded near half onto far half.
 BASE_YAW = {"top_long": -np.pi / 2, "top_short": -np.pi / 2, "pant_long": 0.0, "pant_short": 0.0}
 
-# Bending stiffness. fold_newton's 5.0 suits the 40 cm towel, but on these doll-sized
-# garments (21-50 cm) it is stiff enough that a folded flap springs back open once let go.
-BEND_KE = 1.0
+# Bending stiffness. 5.0 (as for the towel) is what the short top passed with at full
+# resolution on Tom's 3090. 1.0 helped on the simplified ~1000-vertex meshes used for CPU
+# tests, where folds sprang back open, but stiffness doesn't carry over between mesh
+# resolutions, so tune with --bend on the full meshes.
+BEND_KE = 5.0
 GRIP_OPEN = 0.02  # per finger: a 4 cm gap; these garments are only 20-50 cm across
 GRIP_CLOSED = fn.GRIP_CLOSED
 GRIP_RELEASE = 0.035  # open wide before lifting straight up (towel lesson)
