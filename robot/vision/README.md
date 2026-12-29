@@ -96,8 +96,9 @@ middle (1.5 mm too low dropped 6 of 6, so the hand now aims 5 mm high), and it m
 where the robot stood when it pushed the glass over.
 
 A look takes 25 to 40 s on a busy 4-core CPU.
-On a GPU, `HOMEBOT_VISION_GPU_GB` limits each of the three models, not their sum: with 3 GB each the
-3090 run used 4.3 GB. The models now give their working memory back after use. That hasn't been measured on a GPU yet.
+On a 3090 with nothing else running: 0.14 s to find items in one tile, 0.18 s to outline ten, and at most
+2.95 GB of GPU memory seen with `HOMEBOT_VISION_GPU_GB=3`. That setting limits each of the three models, not their
+sum. They give working memory back after each use. Before they did, it took 0.11 s, 0.13 s and 4.3 GB.
 
 ## What is still not real
 
