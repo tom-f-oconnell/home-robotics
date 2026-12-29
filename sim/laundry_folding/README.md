@@ -104,8 +104,8 @@ MUJOCO_GL=egl python sim/laundry_folding/render_npz.py fold_runs/top_short_0.npz
 sim/laundry_folding/run_garment_batch.sh cuda:0
 
 # every garment LeHome released (33), one position each, on the taller-lift robot and then
-# the pitch-arm one. Roughly 2 hours per design (estimate); ROBOTS=tall or ROBOTS=pitch
-# runs one of them
+# the pitch-arm one. Roughly 2 hours per design (estimate); ROBOTS=tall_onepost or
+# ROBOTS=pitch_onepost runs one of them
 sim/laundry_folding/run_garment_types.sh cuda:0
 ```
 
@@ -497,6 +497,13 @@ without cloth (one position each) on the taller lift and the pitch arms:
 Short trousers are now moved nearer the robot when their far edge would lie beyond 0.54 m.
 Before that the pitch arms reached only 4 of 10 of FoldNet's short trousers; now all 10
 (`paper_fold.py --kinds pant_short`). Runs up to ab1755e have them further out.
+
+The designs now have the left arm on a 45 cm post (`tall_onepost`, `pitch_onepost`), and
+the script uses those. On the 0.75 m table that arm still gets down to the cloth. With
+three garments of each type from LeHome and from FoldNet, both designs reach everything
+on long and short trousers, and on long tops except one large FoldNet T-shirt on the
+pitch arms. FoldNet's short tops, with longer sleeves than the one the routine was laid
+out for, are out of reach on both, and so is LeHome's largest (`Seen_0`).
 
 Reaching says nothing about whether the cloth folds. That needs the GPU run.
 
