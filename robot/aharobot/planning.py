@@ -100,6 +100,8 @@ class ArmPlanner:
         self.group[list(item)] = 2
         self.fingers = {m.body(f).id for f in g.FINGERS[side]}
         self.hand = self.fingers | {m.body(f"link_{side}6").id}
+        self.upper = {m.body(f"link_{side}{i}").id for i in (1, 2, 3)}
+        self.outer = self.hand | item
         if self.held is not None:
             self.rel = g.grasp_transform(m, self.d, side, m.body(self.held).name)
             self.item_adr = m.jnt_qposadr[m.body_jntadr[self.held]]
@@ -133,8 +135,11 @@ class ArmPlanner:
                     continue  # the grip itself
                 if self.group[a] == 2 and self.group[b] == 2 or {a, b} == self.fingers:
                     continue
-                if dist > -0.002:
-                    continue  # neighbouring links and the item sit close; only real overlap counts
+                # Neighbouring links and the item sit close, so only real overlap counts. The hand
+                # against the upper arm is another matter: brushing past jams the fingers on it.
+                if dist > (0.008 if (a in self.upper) != (b in self.upper) and
+                           (a in self.outer or b in self.outer) else -0.002):
+                    continue
             k = (a, b) if a < b else (b, a)
             out[k] = min(dist, out.get(k, 9.0))
         return out

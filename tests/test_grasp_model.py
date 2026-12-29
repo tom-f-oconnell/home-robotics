@@ -35,3 +35,32 @@ def test_hand_bench_tells_good_from_bad(gripper):
     row = hb.job(("simple:mug", "upright", gripper, up[None], [1.0], cloud, 1, 1))
     assert row["rule"]["held"]
     assert row["blocked"] == 1 and not row["tries"]  # nothing between the fingers: not tried
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_one_wide_hand_loads_a_bowl(robot):
+    """Pull to the counter edge, grip across the width, roll the wrist over, into the rack."""
+    pytest.importorskip("ompl")
+    import robot_trials as rt
+
+    before = rt.al.VARIANT, rt.al.GRIPPER, rt.al.PLANNER, rt.al.NOSLIP
+    try:
+        row = rt.job((robot, "simple:bowl", 1, "rule", None, None, 0, True, "roll_over", "wide_flat_pads", 0.12, 0))
+        assert row["success"], row["notes"]
+        # the stock hand opens 12 cm: it says so instead of trying
+        row = rt.job((robot, "simple:bowl", 1, "rule", None, None, 0, True, "roll_over", None, 0.0, 0))
+        assert not row["success"] and "wider than this hand" in row["notes"][-1]
+    finally:
+        rt.al.VARIANT, rt.al.GRIPPER, rt.al.PLANNER, rt.al.NOSLIP = before
+        rt.al.BOWL_JITTER = 0.0
+
+
+@pytest.mark.parametrize("gripper", ["stock", "wide_flat_pads"])
+def test_cutlery_rule_clears_the_counter(gripper):
+    """The wide pads reach further past the TCP, so the rule has to stay higher with them."""
+    import dishes
+    import hand_bench as hb
+
+    dishes.select("simple:fork")
+    row = hb.job(("simple:fork", "flat", gripper, np.zeros((0, 4, 4)), [], np.zeros((20, 3)), 0, 0))
+    assert row["rule"]["held"]

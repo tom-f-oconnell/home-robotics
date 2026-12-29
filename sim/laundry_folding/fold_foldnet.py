@@ -34,10 +34,11 @@ def main():
     ap.add_argument("--stop-after", type=int, default=None)
     ap.add_argument("--drop-clear", type=float, default=fg.DROP_CLEAR)
     ap.add_argument("--sleeve-inset", type=float, default=paper_fold.SLEEVE_INSET, help="m, for --tops foldnet")
+    ap.add_argument("--sleeve-past", type=float, default=paper_fold.SLEEVE_PAST, help="m, for --tops foldnet")
     ap.add_argument("--out", type=Path, default=Path("fold_runs/foldnet"))
     a = ap.parse_args()
     fg.au.use_robot(a.robot)
-    paper_fold.SLEEVE_INSET = a.sleeve_inset
+    paper_fold.SLEEVE_INSET, paper_fold.SLEEVE_PAST = a.sleeve_inset, a.sleeve_past
     g = G.load(a.kind, rel=a.lehome) if a.lehome else foldnet.load(a.category, a.index, fine=a.fine)
     G.load = lambda *args, **kw: g
     if a.tops == "foldnet" and g.kind.startswith("top"):

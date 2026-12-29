@@ -632,11 +632,19 @@ the arms can't reach or get in each other's way. Neither routine covers every sh
 `tall_onepost` and `pitch_onepost` give the same 10 and 9 with `fold_top_foldnet` on FoldNet's
 short tops.
 
-On simulated cloth: `tshirt_sp_0` on `tall_onepost` (3.5 mm mesh, hal) failed. The sleeves
-were grabbed 3 cm in, and the cloth beyond the fingers hung back under the hand instead of
-turning over: the sleeve ends finished 25.9 cm apart (limit 18.1, plan 10.2). The other four
-limits passed. Sleeves are now grabbed 1.2 cm in (`SLEEVE_INSET`), which leaves the plan
-checks' counts as they were; not yet tried on cloth.
+On simulated cloth (3.5 mm mesh, hal, `tall_onepost` and `pitch_onepost`), distance between
+the sleeve ends at the finish, which is the only limit that was ever broken:
+
+| | `tshirt_sp_0` (limit 18.1 cm) | `tshirt_sp_2` (limit 15.2 cm) |
+| --- | --- | --- |
+| sleeves grabbed 3 cm in | 25.9 / 30.2, fail | 25.9 / 26.1, fail |
+| 1.2 cm in (`SLEEVE_INSET`) | 17.2 / 16.3, **pass** | see the next run |
+| 1.2 cm in, laid 1.5 cm further (`SLEEVE_PAST`) | not run yet | not run yet |
+
+At 3 cm the cloth beyond the fingers trailed under the hand in all eight sleeve folds instead
+of turning over. At 1.2 cm it turns over, but the finished sleeves creep back 2 to 5 cm while
+the other folds are made, hence the extra 1.5 cm. In the plan check that takes `pitch` from
+9 to 10 of 10 FoldNet short tops and changes no other count.
 `run_foldnet_tops.sh cuda:0` does three such shirts on both designs.
 
 ## What driving the arms kinematically hides

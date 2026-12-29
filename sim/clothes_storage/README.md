@@ -101,6 +101,22 @@ robots and other dressers, so the difference isn't a clean measure of the change
 Between drags the simulator tells the robot where the garment lies, with an error of about 0.7 cm
 added. A camera would have to do that.
 
+### Wide flat finger pads against the stock fingers
+
+Same dressers (homes 30 to 35), same code (a6ad357), drawer held, `--gripper stock` or `--gripper wide_flat_pads`:
+
+| put away | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| stock fingers | 22 of 30 | 23 of 30 |
+| wide flat pads | 19 of 30 | 20 of 30 |
+
+Garment by garment, 8 made it only with the stock fingers and 2 only with the pads. That leans towards the
+stock fingers but could be chance (sign test p = 0.11), and the motions were tuned with them; for the
+pads only the 6 mm longer reach was corrected. Garments shifted as little when let go with either (median 0.8 to 0.9 cm).
+These garments can't unfold and don't stick like cloth; whether cloth comes along when the
+hand opens is tested with `run_sticks.sh`. On a coarse 2 cm mesh, one case each, it didn't with either.
+(`tall_onepost`, home 31, socks ran out of time at 590 s with both and counts as a failure.)
+
 What is assumed: the garment is already folded and lies with one edge over the table's
 front edge; the first look into all drawers happens with the drawers slid open by the
 simulator (the robot opens the one it needs itself); garments are chains of thin plates
@@ -163,4 +179,10 @@ Follow-up, 24 cases round the grip that worked, wide pads against the stock grip
 
 ```bash
 sim/clothes_storage/run_carry_front.sh cuda:0     # writes carry_runs/front_<date>/carry.csv and log.txt
+```
+
+Does cloth stick to the fingers when they open (12 short cases, pads and stock)?
+
+```bash
+sim/clothes_storage/run_sticks.sh cuda:0     # writes carry_runs/sticks_<date>/sticks.csv
 ```
