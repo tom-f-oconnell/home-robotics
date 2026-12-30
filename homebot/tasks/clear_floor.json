@@ -1,6 +1,6 @@
 {
   "name": "clear_floor",
-  "version": 1,
+  "version": 2,
   "author": "claude (project thread)",
   "scene": "clear_floor",
   "description": "Pick up what lies on the floor, put away what has a home, set the rest on the cabinet or a table, let the robot vacuum run, then put the rest back where it was.",
@@ -62,9 +62,15 @@
       "on_fail": "continue"
     },
     {
+      "id": "order",
+      "skill": "plan_put_back",
+      "args": {},
+      "why": "things with a home first, then from the far end towards the door, so that nothing put down blocks the next"
+    },
+    {
       "id": "restore",
-      "for_each": "waiting",
-      "order": "nearest",
+      "for_each": "to_put_back",
+      "order": "given",
       "passes": 3,
       "on_fail": "continue",
       "why": "things without a place of their own go back; one whose home was blocked gets a second try",

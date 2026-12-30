@@ -1384,6 +1384,20 @@ class AhaRobotSim(Robot):
         self.parked.discard(hand)
         return True
 
+    def raise_hand(self, hand, by: float) -> bool:
+        """Straight up on the lift alone, arm shape kept. False, without moving, if there is
+        no travel left or something is in the way."""
+        c, s = self.ctrl, SIDE[hand]
+        q = np.array([self.d.ctrl[a] for a in c.aids[s]])
+        top = float(self.m.jnt_range[c.jids[s][0]][1]) - 0.005
+        if q[0] + by > top + 1e-6 or not self._arm_path_clear(hand, [np.r_[q[0] + by, q[1:]]]):
+            return False
+        q[0] += by
+        self.move_joint_targets({hand: q}, by / 0.2)
+        self.ctrl.run(0.15)
+        self.planned.pop(hand, None)
+        return True
+
     def highest(self, hand, plan, z, base_z=None):
         """The greatest TCP height up to z that the arm in the planned shape can rise to on its
         lift from where it is, within the lift's travel and SELF_ROOM off the robot's own parts."""

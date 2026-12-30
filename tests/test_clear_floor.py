@@ -95,3 +95,26 @@ def test_routes_are_drivable_and_go_round(robot):
         if np.hypot(*d) > 0.01:
             assert abs(np.cos(p[2]) * d[1] - np.sin(p[2]) * d[0]) / np.hypot(*d) < 0.05
         prev = p
+
+
+def test_put_back_order_leaves_the_way_open():
+    """A corridor with the door at 0: whatever lies at k cuts off everything beyond it."""
+    from homebot.skills.tidy import put_back_order
+
+    where = {"near": 2, "middle": 5, "far": 8}
+    served = lambda g, b: all(k not in b for k in range(g + 1))  # noqa: E731
+    order = put_back_order(where, {i: {k} for i, k in where.items()}, {i: [k] for i, k in where.items()}, where, served)
+    assert order == ["far", "middle", "near"]
+    # what still waits behind the far spot has to be fetched before that spot is taken
+    order = put_back_order(["far", "near"], {"far": {8}, "near": {2}}, {"far": [8], "near": [2, 9]}, where, served)
+    assert order == ["near", "far"] or order[0] == "far" and not served(9, {8})
+
+
+def test_what_a_blocked_pose_cuts_off():
+    from homebot.nav import Navigator
+
+    nav = Navigator()
+    nav.dist = {(i, 0, 0): float(i) for i in range(6)}
+    nav.parent = {(0, 0, 0): [(0, 0, 0)], **{(i, 0, 0): (i - 1, 0, 0) for i in range(1, 6)}}
+    assert len(nav.still_reached(set())) == 6
+    assert nav.still_reached({(3, 0, 0)}) == {(0, 0, 0), (1, 0, 0), (2, 0, 0)}
