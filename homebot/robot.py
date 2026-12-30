@@ -146,6 +146,8 @@ class AhaRobotSim(Robot):
     def _on_step(self, m, d):
         self._watch_self_contact(m, d)
         self._watch_other_contact(m, d)
+        if self.guard is not None:
+            self.guard.watch.update()  # it keeps looking while the robot stands still
         if self._user_step:
             self._user_step(m, d)
 
