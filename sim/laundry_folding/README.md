@@ -654,7 +654,21 @@ friction of the fingers everywhere but on their inner faces, as with silicone pa
 
 (5 mm mesh, one try each. Both designs have the same fingers and give the same numbers. While carrying with grippy insides, 2 to 8 triangles of cloth were
 more than 1.2 mm inside a finger, so the hold may be a little flattered.) So: silicone on the inner faces only, with
-nothing sticky on the outsides or tips. Not yet run on whole garments at full detail.
+nothing sticky on the outsides or tips.
+
+Whole garments, one position (`docs/runs/pads_1230`; passes on the tall / pitch design, sides first for short tops):
+
+| | 0.5, 0.4, inside 1.0, outside 0.4 | 0.5, 0.4, 1.0 all over | usual values |
+| --- | --- | --- | --- |
+| long tops, of 11 | 7 / 7 | 5 / 4 | 10 / 9 |
+| short tops, of 5 | 3 / 1 | 1 / 2 | 4 / 1 |
+| short trousers, of 5 | 4 / 5 | 5 / 4 | 5 / 5 |
+| open hand left with cloth on it | 0 of 42 runs | 25 of 42 | |
+
+Long trousers haven't been run with pads. The long tops that still fail do so in the last fold. The hands spread the hem as they carry it, to take out
+wrinkles, but they hold it 1 to 2 cm in from its corners, so on most shirts it ends up 1 to 3 cm wider than when it lay flat. Once let go it
+springs back to between 65 and 110% of its flat width, and the rule wants its corners well apart. `--hem-width flat` spreads the hands only as far as the hem's flat width. Without cloth,
+both designs do it for 10 of 11 long tops from two positions, the same number as can meet the rule at all (`Seen_2` can't). Not yet run on finely simulated cloth, so it's off by default.
 
 *Hem first* (`--hem-first`, short tops). On the pitch arms the hem is the
 problem: once the sides are folded in it is 8 to 11 cm wide, both hands don't fit, and taking its corners one
@@ -665,7 +679,9 @@ start 13.2 cm apart.
 First run on simulated cloth, one position: 2 of 5 on each design (pitch arms before: 0, tall design: 4). On two shirts the
 second sleeve ended too far out, because its fold line was drawn from shoulders that the first side had pulled askew. Both
 lines are now fixed beforehand. That version passed 0 of 7, because it also took the sleeves 3 cm in from the end
-and the rest doubled back, as the grasp bench had already shown. They are now taken 1.2 cm in (not yet run on simulated cloth).
+and the rest doubled back, as the grasp bench had already shown. They are now taken 1.2 cm in. With that, and with
+grippy insides and stickier cloth as above, 7 of 10 pass from one position: 4 of 5 on the tall design and 3 of 5 on the pitch arms
+(`docs/runs/hemfirst_pads_1230`), against 3 and 1 with the sides first. `Seen_5` fails on both, `Unseen_0` on the pitch arms.
 
 *Ending at the table's edge* (`--edge-out 0.05`), so that the hand that puts the garment away can grip an
 edge without first pulling the fold there (72 s a piece in `sim/clothes_storage`). Only the open

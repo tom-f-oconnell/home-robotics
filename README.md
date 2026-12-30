@@ -356,6 +356,20 @@ In simulation it reaches 10 of 12 cupboard spots (stock: 0) and holds 1 kg at fu
   shelf in simulation. Still open: whether both arms should share one lift. The wider fingers from modification 1 can be added
   to this one for about $30.
 
+### For folding clothes, on either robot: silicone on the fingers' inner faces (about +$16)
+
+Not in the totals above. The same part fits both designs, because both can keep the stock fingers.
+
+| Part | Qty | Unit | Subtotal | Price status |
+| --- | --- | --- | --- | --- |
+| [Silicone sheet, 40A, 1/16 in, adhesive back, 6 x 6 in](https://www.zoro.com/zoro-select-silicone-rubber-sheet-w-adhesive-40a-116t-x-6w-x-6l-bulk-rs-s40-226/i/G2416183/), enough for all four fingers with spares | 1 | $15.69 | $16 | Listed price, from a copy of the page saved in October |
+
+- **Not needed with the wider fingers of modification 1:** the sheet listed there leaves enough over.
+- **Why:** how much cloth sticks to cloth is a guess in the simulation. If it sticks more than assumed, plain fingers lose long tops and long
+  trousers as they lift them; grippier ones hold on.
+- **Only on the inner faces.** With grippy fingers all over, the opening hand dragged cloth away in 25 of 42 folding runs; with only the inside grippy, in none.
+- Two layers of 1/16 in take about 3 mm off the 12 cm opening. Details: [sim/laundry_folding](sim/laundry_folding/README.md).
+
 ### Optional, for either robot: bigger casters and a pivoting rear axle (about +$60 to +$120)
 
 Not in the totals above. The two can be bought separately. In simulation **neither helps it over taller
