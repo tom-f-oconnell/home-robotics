@@ -96,18 +96,40 @@ def spoil(m, rng):
     return m
 
 
+def table_edges(m, p, rng):
+    """A garment wider than the table: what lies beyond its long edges hangs down and isn't seen. Cuts the
+    outline `m` along two lines about parallel to the garment, further out than its hem or waist is wide.
+    Returns which points are still on the table."""
+    a, b = 0.5 * (p[0] + p[1]), 0.5 * (p[4] + p[5])
+    e = np.arctan2(*(b - a)[::-1]) + rng.normal(0, 0.06)
+    n = np.array([-np.sin(e), np.cos(e)])
+    d = (p - b) @ n
+    half = max(np.ptp(d[4:]), np.ptp(d[:2])) / 2 * rng.uniform(1.0, 1.7)
+    mid = 0.5 * (d[4] + d[5]) + rng.normal(0, 0.08) * half
+    v, u = np.mgrid[: m.shape[0], : m.shape[1]]
+    off = np.abs((u - b[0]) * n[0] + (v - b[1]) * n[1] - mid) > half
+    m[off] = 0
+    return np.abs(d - mid) < half + 4
+
+
 def sample(D, i, rng, clean=False):
     m = np.unpackbits(D["ims"][i]).reshape(256, 256) * 255
     e, k = rng.uniform(0, 360), rng.uniform(0.62, 0.7) * rng.choice([0.7, 1, 1])
     A = cv2.getRotationMatrix2D((127.5, 127.5), e, k)
     m = cv2.warpAffine(m, A, (256, 256))
     p = D["pts"][i] @ A[:, :2].T + A[:, 2]
+    ok = D["ok"][i].copy()
+    if not clean and rng.random() < 0.35:
+        t = m.copy()
+        on = table_edges(t, p, rng)
+        if (t > 0).sum() > 0.4 * (m > 0).sum():
+            m, ok = t, ok & on
     if not clean:
         t = spoil(m.copy(), rng)
         if t.any():
             m = t
     m, B = fit_picture(m)
-    return m, p @ B[:, :2].T + B[:, 2]
+    return m, p @ B[:, :2].T + B[:, 2], ok
 
 
 def net():
@@ -145,8 +167,8 @@ def _batches(q, D, idx, seed, n):
     rng = np.random.default_rng(seed)
     while True:
         j = rng.choice(idx, n)
-        ims, pts = zip(*(sample(D, i, rng) for i in j))
-        q.put((np.array(ims), np.array(pts, np.float32), D["ok"][j], D["group"][j]))
+        ims, pts, ok = zip(*(sample(D, i, rng) for i in j))
+        q.put((np.array(ims), np.array(pts, np.float32), np.array(ok), D["group"][j]))
 
 
 def loss_of(out, pts, ok, group):
