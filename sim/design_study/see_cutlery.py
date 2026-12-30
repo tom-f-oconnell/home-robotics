@@ -22,7 +22,7 @@ from dish_unloading.items import CUTLERY, ITEM_TYPES  # noqa: E402
 from dish_unloading.perception import StorageMap  # noqa: E402
 from vision import detector  # noqa: E402
 from vision.camera import Camera, Frame, Mounting, _turn  # noqa: E402
-from vision.leaning import LeaningFinder, assign  # noqa: E402
+from vision.leaning import Leaning, LeaningFinder, assign  # noqa: E402
 
 g, scene = uo.g, uo.scene
 CAM = "r_wrist_cam"
@@ -32,6 +32,7 @@ WALL = 0.11  # height of the basket's walls
 class CutleryEyes:
     def __init__(self, sc, u, robot, seed=0, log=print):
         self.sc, self.u, self.robot, self.log = sc, u, robot, log
+        self.looks = []  # what each closer look gave, for the log: how sure, kind, mm moved
         self.m, self.d, self.ctrl = sc.model, sc.data, sc.ctrl
         self.finder = LeaningFinder({t: ITEM_TYPES[t].dims for t in CUTLERY})
         self.camera = Camera(self.m, CAM, seed=seed)
@@ -133,6 +134,14 @@ class CutleryEyes:
         return np.stack([(p[:, 0] > a - room) & (p[:, 0] < b + room) & (p[:, 1] > c - room) & (p[:, 1] < e + room)
                          for a, b, c, e in self._cells()], 1)
 
+    def stands(self, low, up):
+        """Can a piece have its lower end here and point there: on the basket's floor, and through
+        the top of the same compartment?"""
+        o, R = self.sc.frame_pose("cutlery_basket")
+        a, b = (low - o) @ R, up @ R
+        top = a + b * ((WALL - a[:, 2]) / np.maximum(b[:, 2], 0.05))[:, None]
+        return (self._in(a) & self._in(top)).any(1) & (a[:, 2] > -0.002) & (a[:, 2] < 0.045)
+
     def cell(self, find) -> int:
         """Which compartment its lower end is in."""
         o, R = self.sc.frame_pose("cutlery_basket")
@@ -140,20 +149,28 @@ class CutleryEyes:
         low = (find.pos - up * ITEM_TYPES[find.type].dims[0] / 2 - o) @ R
         return int(np.argmin([np.hypot(low[0] - (a + b) / 2, low[1] - (c + e) / 2) for a, b, c, e in self._cells()]))
 
+    def closer(self, pos, R, seen, enough=1.1):
+        """A second look from where the hand waits, 10 cm before the grip: three pictures a few cm
+        apart, with the piece twice as near as in basket(). (type, position, rotation), or None."""
+        frames = []
+        for dx, dz in ((0.03, -0.03), (-0.03, -0.03), (0.0, 0.0)):
+            g.move_tcp_pose(self.ctrl, "r", pos + R[:, 0] * dx + R[:, 2] * dz, R, seconds=0.6)
+            self.ctrl.run(0.2)
+            frames.append(self._snap())
+        f = self.finder.again(frames, Leaning(*seen, 1.0, {}), stands=self.stands)
+        ok = f is not None and f.sure > enough
+        self.looks.append((round(float(f.sure), 2) if f else 0.0, f.type if f else "", round(1000 * np.linalg.norm(f.pos - seen[1])) if f else None))
+        return (f.type, f.pos, f.R) if ok else None
+
     def basket(self) -> list:
         """The pieces it can make out in the basket, surest first."""
         o, R = self.sc.frame_pose("cutlery_basket")
         bx, by = scene.BASKET_X, scene.BASKET_Y
 
-        def stands(low, up):  # on the basket's floor, and through the top of the same compartment
-            a, b = (low - o) @ R, up @ R
-            top = a + b * ((WALL - a[:, 2]) / np.maximum(b[:, 2], 0.05))[:, None]
-            return (self._in(a) & self._in(top)).any(1) & (a[:, 2] > -0.002) & (a[:, 2] < 0.045)
-
         frames = self.pictures(o + R @ np.array([(bx[0] + bx[-1]) / 2, (by[0] + by[-1]) / 2, 0.14]), 0.36)
         if len(frames) < 2:
             return []
         c = o + np.array([[x, y, z] for x in (bx[0], bx[-1]) for y in (by[0], by[-1]) for z in (0, 0.12)]) @ R.T
-        found = self.finder.find(frames, c.min(0) - [0.1, 0.1, 0], c.max(0) + [0.1, 0.1, 0.12], stands=stands)
+        found = self.finder.find(frames, c.min(0) - [0.1, 0.1, 0], c.max(0) + [0.1, 0.1, 0.12], stands=self.stands)
         # Nearly every piece reaches the floor. One that seems to end above it is probably a longer kind.
         return self.finder.confirm(found, n=8, doubt=lambda low: float(np.clip(20 * (((low - o) @ R)[2] - 0.016), 0, 0.3)))
