@@ -1,0 +1,90 @@
+"""The stand-in cat and the cat guard: the robot stands still by the time the cat gets to it."""
+
+import os
+import sys
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(REPO), str(REPO / "sim" / "household")]
+warnings.filterwarnings("ignore")
+os.environ.setdefault("MUJOCO_GL", "egl")  # before mujoco is imported, for tests that render later in the same run
+
+from cat import Cat  # noqa: E402
+
+from homebot.animals import CatGuard, CatInTheWay, CatWatch  # noqa: E402
+from homebot.simple_env import OPTION, SimpleEnv  # noqa: E402
+
+FLOOR = '<geom name="floor" type="plane" size="6 6 0.1" friction="0.8 0.005 0.0001"/>'
+ROBOTS = ("tall_onepost", "pitch_onepost")
+
+
+def make(robot, xy, mood="still", guard=True, seed=0):
+    env = SimpleEnv(f"<mujoco>{OPTION}<worldbody>{FLOOR}{Cat.mjcf(xy)}</worldbody></mujoco>", robot=robot)
+    m, d = env.model, env.data
+    cat = Cat(m, d, seed=seed, mood=mood)
+    env.hooks.append(cat.step)
+    if guard:
+        env.robot.guard = CatGuard(CatWatch(lambda: cat.pos[:2], lambda: float(d.time), seed=seed), env.robot, patience=3.0)
+    env.robot.wait(0.4)
+    return env, cat
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_base_drives_when_far_and_not_when_near(robot):
+    env, _ = make(robot, (-3.5, 2.0))
+    assert env.robot.drive_to(0.6, 0.0, 0.0)
+    env, _ = make(robot, (0.75, 0.0))
+    assert not env.robot.drive_to(0.4, 0.0, 0.0)
+    assert env.robot.last_drive["stopped"] in ("cat in the way", "no clear route") and abs(env.robot.base_pose()[0]) < 0.02
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_base_is_still_when_a_running_cat_arrives(robot):
+    """The cat bolts at the driving robot at 3 m/s from the worst moment on."""
+    for start in (2.2, 2.8, 3.6):
+        env, cat = make(robot, (start + 0.4, 0.0))
+        m, d, dof = env.model, env.data, env.model.joint("base_x").dofadr[0]
+        hit = []
+
+        def bolt(m, d):
+            d.qvel[cat.v[0]] = -3.0 if not hit else 0.0
+            if not hit and env.robot.base_gap(cat.pos[:2]) < 0.45:  # nose 20 cm from the base, before it bumps into anything
+                hit.append(abs(d.qvel[dof]))
+
+        go = [False]
+        env.hooks.append(lambda m, d: bolt(m, d) if go[0] else go.__setitem__(0, d.qvel[dof] > 0.2 or d.time > 6))
+        env.robot.drive_to(1.0, 0.0, 0.0)
+        assert hit and hit[0] < 0.05, (start, hit)
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_arm_holds_while_the_cat_is_at_it(robot):
+    env, cat = make(robot, (-3.0, 0.0))
+    r = env.robot
+    p, R = r.tcp_pose("right")
+    q = np.array([env.data.ctrl[a] for a in r.ctrl.aids["r"]])
+    r.move_joint_targets({"right": q + [0.1, 0, 0, 0, 0, 0]}, 0.8)  # cat far away: moves
+    assert r.tcp_pose("right")[0][2] - p[2] > 0.07
+    cat.d.qpos[cat.q[0]] = p[0] - cat.origin[0]
+    cat.d.qpos[cat.q[1]] = p[1] - cat.origin[1]
+    cat.d.qpos[cat.q[3]] = np.pi / 2  # side on, or its tail is in the base
+    r.wait(0.6)
+    with pytest.raises(CatInTheWay):
+        r.move_joint_targets({"right": q}, 0.8)
+    assert r.guard.log["arms_held_s"] > 2.5
+
+
+def test_an_unseen_cat_stops_the_robot():
+    env, _ = make("tall_onepost", (-3.0, 0.0))
+    env.robot.guard.watch.miss = 1.1
+    env.robot.wait(1.5)
+    assert env.robot.guard.base_speed() == 0.0  # nothing seen for a while
+
+
+def test_guard_is_off_by_default():
+    env, _ = make("tall_onepost", (-3.0, 0.0), guard=False)
+    assert env.robot.guard is None
