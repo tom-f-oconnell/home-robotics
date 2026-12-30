@@ -1,0 +1,375 @@
+"""Fold clothes of a grown person's size (garments.load(size="adult")), on both robot designs.
+
+    python sim/laundry_folding/adult_fold.py --robot tall_onepost --garment top_short --paper     # no cloth, seconds
+    python sim/laundry_folding/adult_fold.py --robot pitch_onepost --garment pant_long --device cuda:0
+
+The hands reach only about 55 cm forward at table height, less than a T-shirt is wide or
+long. So the robot stands as near the table as it can (its body's front is 7 cm ahead of the arms' origin,
+the table starts at 10 cm), the table is narrow enough (60 cm) to be worked from both long sides, and the robot
+drives between folds: round to the other side, or along the table. Folds that go further than an arm reaches are
+laid down half-way and taken on from the other side.
+
+  T-shirt:   both sides in (28 cm wide), then in thirds from the ends
+  trousers:  one leg onto the other, then both ends to the middle, then in half
+  shorts:    one leg onto the other, then in half
+
+Driving isn't simulated: hands parked, the cloth is put where the robot would see it from its new place.
+The table's length isn't either: it is as long as needed, 1.2 m is enough for trousers.
+
+Passed means: it fits the drawer (at most MAX_SIZE), and is stacked properly (no part further out, FILL of its
+rectangle covered). LeHome's rule doesn't fit, because these folds end smaller than LeHome's.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import fold_garment as fg  # noqa: E402
+import fold_newton as fn  # noqa: E402
+import garments as G  # noqa: E402
+import paper_fold  # noqa: E402
+
+TABLE = {"x": (0.10, 0.70), "y": (-1.2, 1.2)}
+MIDDLE = 0.5 * sum(TABLE["x"])
+STRIP = 0.28  # m, width of a top with its sides in (fits a drawer 40 cm deep two abreast)
+MAX_SIZE = (0.32, 0.36)  # m, a little over the 30 x 32 cm the drawers were planned for: the trousers are 30 x 32 at best
+FILL = 0.8
+FAR = 0.52  # m, no hand lays anything down further away than this
+SIDE_Y = 0.36  # m, nor grabs a long side further to the left or right than this
+HAND_Y = 0.20  # m, a hand working alone covers y from -0.15 to 0.55 on its own side: the middle of that
+INSET = 0.012
+SHORT = 0.03  # m, a long flap is let go this much before its mark, like the long trousers' legs
+SPREAD = 0.10  # m, two hands on a strip's end hold it this far from its middle
+
+
+class Adult:
+    """The routines; mixed into the episode with simulated cloth and the one with paper."""
+
+    SIZE = "adult"
+
+    def drive(self, turn=False, along=0.0):
+        """To the other side of the table (`turn`), or `along` metres to the robot's left."""
+        self.park()
+
+        def how(xy):
+            return np.asarray(xy, float) * (-1 if turn else 1) + [2 * MIDDLE if turn else 0, -along]
+
+        c = self.cloth().copy()
+        c[:, :2] = how(c[:, :2])
+        self.put_cloth(c)
+        self.laid = [how(p) for p in self.laid]
+        if self.eyes is not None:
+            self.eyes.moved(how)
+        self.drives += 1
+        self.note("drove", to_other_side=turn, along_mm=round(along * 1000), keys=self.keys())
+        self.wait(0.3)
+
+    drives = 0
+    laid = ()  # where the hands left the edge of the leg on top, seen from where the robot is now
+
+    def put_cloth(self, c):
+        if len(self.qpos_frames) < self.replay_until:
+            return  # --resume: the recording knows where the cloth is
+        for st in (self.sim.state_0, self.sim.state_1):
+            st.particle_q.assign(c * fg.CM)
+            st.particle_qd.zero_()
+
+    def edge(self, y, low=True, r=0.02):
+        """The cloth's edge nearest to the robot (or furthest) at this y."""
+        x = self.plan_cloth()
+        x = x[np.abs(x[:, 1] - y) < r, 0]
+        return float(np.quantile(x, 0.01 if low else 0.99)) if len(x) else None
+
+    def across(self, ys, line, grab_x=None):
+        """Turn the near side over the line x = `line`, with the hands at the two `ys`."""
+        ys = sorted(ys)
+        grab, drop, odir = {}, {}, {}
+        for s, y in zip("rl", ys):
+            x = self.edge(y) if grab_x is None else grab_x
+            grab[s] = np.array([max(x + INSET, TABLE["x"][0] + 0.015), y, fg.TT])
+            to = 2 * line - grab[s][0]
+            drop[s] = np.array([min(to, FAR), y, fg.TT])
+            odir[s] = np.array([0.0, 1.0, 0.0])
+        self.carry(grab, drop, odir, peak=drop["r"][0] - grab["r"][0] > 0.2)
+        self.laid = [*self.laid, *(drop[s][:2] + [INSET, 0] for s in drop)]
+
+    def pull_on(self, ys):
+        """From the other side: the edge that was laid down short of its place is taken on to the edge under it."""
+        grab, drop, odir = {}, {}, {}
+        for s, y in zip("rl", sorted(ys)):
+            x = self.flap_edge(y)
+            to = self.under_edge(y)
+            if x is None or to is None or x - to < 0.015:
+                continue
+            grab[s], drop[s] = np.array([x + INSET, y, fg.TT]), np.array([to + INSET, y, fg.TT])
+            grab[s][2] = self.top_at(grab[s][:2])
+            odir[s] = np.array([0.0, 1.0, 0.0])
+        if grab:
+            self.pulling = True
+            self.carry(grab, drop, odir, lift=0.03, rise=0.0)
+            self.pulling = False
+
+    pulling = False
+
+    def flap_edge(self, y):
+        """x of the edge that was in the hands last, at this y. A camera can't tell it from the leg below,
+        so with --eyes it is taken to be where the hands left it."""
+        if self.eyes is not None:
+            p = sorted(self.laid, key=lambda q: q[1])
+            return float(np.interp(y, [q[1] for q in p], [q[0] for q in p])) if p else None
+        c = self.cloth()[self.flap]
+        c = c[np.abs(c[:, 1] - y) < 0.03]
+        return float(np.median(c[:, 0])) if len(c) else None
+
+    def under_edge(self, y):
+        """x of the lower leg's edge on the robot's side; with --eyes, the outline's."""
+        if self.eyes is not None:
+            return self.edge(y, r=0.03)
+        c = self.cloth()[~self.top_layer]
+        c = c[np.abs(c[:, 1] - y) < 0.03, 0]
+        return float(np.quantile(c, 0.01)) if len(c) else None
+
+    def end_over(self, sign, line, short=SHORT):
+        """Turn the strip's end on the left (sign 1) or right (-1) over the line y = `line`: with a hand
+        at each corner if the arms can do that, else with one in the middle."""
+        c = self.plan_cloth()
+        end = float(np.quantile(c[:, 1] * sign, 0.995)) * sign
+        near, far = (float(np.quantile(c[np.abs(c[:, 1] - end) < 0.06, 0], q)) for q in (0.02, 0.98))
+        mid = 0.5 * (near + far)
+        y0 = end - sign * INSET
+        y1 = 2 * line - y0 + sign * short
+        half = 0.5 * (y0 + y1)
+        spread = min(SPREAD, 0.5 * (far - near) - 0.03)
+
+        def go(xs, along):
+            """xs: {hand: x}. From a place `along` further to the left."""
+            z = {s: np.array([x, 0, fg.TT]) for s, x in xs.items()}
+            try:
+                return self.carry({s: p + [0, y0 - along, 0] for s, p in z.items()}, {s: p + [0, y1 - along, 0] for s, p in z.items()},
+                                  {s: np.array([1.0, 0, 0]) for s in xs}, peak=True, soft=True,
+                                  min_gap=fg.HANDS_CLEAR if len(xs) == 2 else None)
+            except fg.Refused:  # on the way to the cloth, which the plan doesn't look at
+                if min(self.grip[s] for s in xs) < 0.5 * fg.GRIP_OPEN:
+                    raise  # it has hold of the cloth already
+                return False
+
+        ways = []
+        if self.two_hands and abs(y1 - y0) < 0.62:
+            ways += [({a: mid - spread, b: mid + spread}, half) for a, b in ("lr", "rl")]
+        ways += [({s: mid}, half - (HAND_Y if s == "l" else -HAND_Y)) for s in ("lr" if sign > 0 else "rl")]
+        where = 0.0
+        for xs, along in ways:
+            self.drive(along=along - where)
+            where = along
+            if go(xs, along):
+                self.park()
+                return where
+        raise fg.Refused(f"no way to turn the end at y = {y0:.2f} over")
+
+    def fold(self):
+        if self.kind == "top_short":
+            self.fold_top()
+        elif self.kind == "pant_long":
+            self.fold_legs(quarters=True)
+        elif self.kind == "pant_short":
+            self.fold_legs(quarters=False)
+        else:
+            raise fg.Refused(f"no adult routine for {self.kind} yet")
+
+    def fold_top(self):
+        for side in range(2):
+            k = self.plan_keys()
+            i = (0, 4) if k[0][0] + k[4][0] < k[1][0] + k[5][0] else (1, 5)
+            if side == 0:
+                line = k[[0, 1, 4, 5], 0].mean() - STRIP / 2
+            else:  # as far from the first crease as the strip is wide
+                c = self.plan_cloth()
+                body = c[np.abs(c[:, 1] - k[list(i), 1].mean()) < 0.15, 0]
+                line = float(np.quantile(body, 0.995)) - STRIP
+            ys = [float(np.clip(k[j][1], -SIDE_Y, SIDE_Y)) for j in i]
+            ys = [y - 0.02 * np.sign(y - np.mean(ys)) for y in ys]
+            self.across(ys, line, grab_x=float(k[list(i), 0].min()))
+            self.drive(turn=True)
+        clean = 0
+        for _ in range(6):  # sleeves and whatever else sticks out of the strip, from both sides
+            c, k = self.plan_cloth(), self.plan_keys()
+            at = k[4:6, 1].mean()  # beside the hem, where no sleeve lies
+            line = np.quantile(c[np.abs(c[:, 1] - at) < 0.08, 0], 0.01)
+            tip = c[c[:, 0].argmin()]
+            clean = 0 if tip[0] < line - 0.03 else clean + 1
+            if clean == 2:
+                break
+            if not clean:
+                g = np.array([max(tip[0] + INSET, TABLE["x"][0] + 0.015), tip[1], fg.TT])
+                hand = "l" if g[1] > 0 else "r"
+                self.carry({hand: g}, {hand: np.array([min(2 * line - g[0], FAR), g[1], fg.TT])}, {hand: np.array([0, 1.0, 0])}, soft=True)
+            self.drive(turn=True)
+        c = self.plan_cloth()
+        lo, hi = np.quantile(c[:, 1], [0.005, 0.995])
+        third = (hi - lo) / 3
+        hem = 1 if self.plan_keys()[4:6, 1].mean() > self.plan_keys()[:2, 1].mean() else -1
+        at = self.end_over(hem, (hi if hem > 0 else lo) - hem * third)
+        end = (lo if hem > 0 else hi) - at
+        self.end_over(-hem, end + hem * third)
+        self.park()
+
+    def fold_legs(self, quarters):
+        self.laid = []
+        k = self.plan_keys()
+        near = (0, 4) if k[0][0] + k[4][0] < k[1][0] + k[5][0] else (1, 5)
+        far = (1, 5) if near == (0, 4) else (0, 4)
+        line = float(np.mean([self.edge(k[j][1] * 0.8) for j in near] + [self.edge(k[j][1] * 0.8, low=False) for j in far])) 
+        y = sorted(k[list(near), 1])
+        parts = [(y[0] + 0.03, 0.0), (0.0, y[1] - 0.03)] if quarters else [(max(y[0] + 0.03, -SIDE_Y), min(y[1] - 0.03, SIDE_Y))]
+        c = self.cloth()  # which points are which leg's: only used without --eyes, and by the paper cloth
+        out = np.array([self.edge(v) for v in np.linspace(y[0] + 0.02, y[1] - 0.02, 30)], float)
+        at = np.interp(c[:, 1], np.linspace(y[0] + 0.02, y[1] - 0.02, 30), out)
+        self.flap = np.flatnonzero(np.abs(c[:, 0] - at) < 0.012)  # the outer seam of the leg on top
+        self.top_layer = c[:, 0] < line
+        where = 0.0
+        for a, b in parts:
+            m = 0.5 * (a + b) if quarters else 0.0
+            self.drive(along=m - where)
+            where = m
+            self.across([a - m, b - m], line)
+        self.drive(along=-where)
+        self.drive(turn=True)
+        where = 0.0
+        for a, b in parts:
+            a, b = -b, -a
+            m = 0.5 * (a + b) if quarters else 0.0
+            self.drive(along=m - where)
+            where = m
+            self.pull_on([a - m, b - m])
+        self.drive(along=-where)
+        if quarters:
+            for sign in (1, -1):
+                c = self.plan_cloth()
+                lo, hi = np.quantile(c[:, 1], [0.005, 0.995])
+                if sign > 0:
+                    mid = 0.5 * (lo + hi)
+                    first = hi - mid
+                line = mid + sign * first / 2
+                at = self.end_over(sign, line)
+                mid -= at
+        c = self.plan_cloth()
+        lo, hi = np.quantile(c[:, 1], [0.005, 0.995])
+        self.end_over(-1, 0.5 * (lo + hi))
+        self.park()
+
+    def size(self):
+        """(shorter, longer side) in m of the smallest rectangle round the cloth."""
+        c = self.cloth()[:, :2]
+        best = None
+        for a in np.radians(np.arange(0, 90, 1.0)):
+            e = np.sort(np.ptp(c @ np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]), axis=0))
+            if best is None or e[0] * e[1] < best[0] * best[1]:
+                best = e
+        return best
+
+    def check(self):
+        a, b = self.size() * 100
+        fill = fn.rect_fill(self.cloth(), self.sim.model.tri_indices.numpy()) * 100
+        d = {}
+        for name, v, op, t in (("short side", a, "<=", MAX_SIZE[0] * 100), ("long side", b, "<=", MAX_SIZE[1] * 100), ("filled %", fill, ">=", FILL * 100)):
+            d[name] = {"cm": round(float(v), 1), "rule": f"{op} {t:.0f}", "passed": bool(v <= t if op == "<=" else v >= t)}
+        return all(x["passed"] for x in d.values()), d
+
+
+class AdultEpisode(Adult, fg.Episode):
+    pass
+
+
+class PaperAdult(Adult, paper_fold.PaperEpisode):
+    def __init__(self, *a):
+        super().__init__(*a)
+        self.cloth_frames = collections.deque(maxlen=1)  # nobody replays paper, and a minute of it is 5 GB
+
+    def release(self, at, floor, **kw):
+        if not self.pulling:
+            return super().release(at, floor, **kw)
+        # an edge taken on: the crease follows half as far, so what lies between moves in proportion
+        v = self.sim.v
+        order = sorted(at, key=lambda s: at[s][0][1])
+        by = np.interp(v[:, 1], [at[s][0][1] for s in order], [at[s][0][0] - self._way[s][0] for s in order])
+        v[self.top_layer, 0] += by[self.top_layer]
+        self.states.append(v.copy())
+        fg.Episode.release(self, at, floor, **kw)
+
+    def put_cloth(self, c):
+        self.sim.v = c
+        self.states.append(c.copy())
+
+
+def lay_out():
+    """Garment and table as this file wants them; changes fold_garment's settings for the whole process."""
+    fg.TABLE.clear()
+    fg.TABLE.update(TABLE)
+    for k in fg.CENTRE:
+        fg.CENTRE[k], fg.BASE_YAW[k] = (MIDDLE, 0.0), 0.0
+    fg.FAR_EDGE.clear()
+    fg.LAYOUTS.clear()
+    fg.POS_JITTER, fg.YAW_JITTER = 0.015, np.radians(4)  # the robot looks and lines itself up first
+
+
+def paper(kind, asset, seed, two_hands=True, eyes=False):
+    ep = PaperAdult(G.load(kind, rel=G.ASSETS[kind][asset], size="adult"), seed)
+    ep.two_hands = two_hands
+    if eyes:
+        import fold_eyes
+
+        ep.eyes = fold_eyes.Eyes(ep, seed)
+    ep.wait(0.1)
+    try:
+        ep.fold()
+        err = ""
+    except fg.Refused as e:
+        err = f"refused: {e}"
+    ok, d = ep.check()
+    gap, low = round(ep.min_arm_gap * 1000), round(ep.min_table_gap * 1000)
+    good = ok and not err and gap >= 0 and low >= -1 and ep.max_joint_speed <= fg.JUMP_SPEED
+    return ep, good, d, err
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--robot", default="tall_onepost")
+    ap.add_argument("--garment", choices=("top_short", "pant_long", "pant_short"), default="top_short")
+    ap.add_argument("--assets", default="Seen_0", help="comma-separated names from garments.ASSETS, or all")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--paper", action="store_true", help="check the plan and the arms' motion without cloth")
+    ap.add_argument("--one-hand", action="store_true", help="turn the ends over with one hand even where two could")
+    ap.add_argument("--eyes", action="store_true", help="plan from the head camera's pictures (fold_eyes.py)")
+    ap.add_argument("--device", default=None)
+    ap.add_argument("--vertices", type=int, default=None, help="simplify the mesh (crash tests only)")
+    ap.add_argument("--substeps", type=int, default=10)
+    ap.add_argument("--friction", type=float, nargs="+", default=None, help="see fold_garment.py")
+    ap.add_argument("--out", type=Path, default=Path("fold_runs/adult"))
+    a = ap.parse_args()
+    fg.au.use_robot(a.robot)
+    lay_out()
+    fn.MU = tuple(a.friction) if a.friction else None
+    names = [n for n in G.ASSETS[a.garment] if n not in G.NOT_ADULT.get(a.garment, ())] if a.assets == "all" else a.assets.split(",")
+    Adult.two_hands = not a.one_hand
+    good = 0
+    for n in names:
+        if a.paper:
+            ep, ok, d, err = paper(a.garment, n, a.seed, not a.one_hand, a.eyes)
+            print(f"== {a.robot} {a.garment} {n} seed {a.seed}: {'ok' if ok else 'NO'}  " + "  ".join(f"{k} {v['cm']} ({v['rule']})" for k, v in d.items())
+                  + f"  arms {ep.min_arm_gap * 1000:.0f} mm apart, fingers {ep.min_table_gap * 1000:.0f} mm above the table, {ep.folds_done} folds, "
+                  + f"{ep.drives} drives, {len(ep.qpos_frames) / ep.sim.fps:.0f} s  {err}", flush=True)
+        else:
+            ok = fg.run(a.garment, a.seed, a.device, a.vertices, a.substeps, a.out / a.robot, asset=n, episode=AdultEpisode, eyes=a.eyes)["success"]
+        good += ok
+    print(f"{good}/{len(names)} passed")
+
+
+if __name__ == "__main__":
+    main()

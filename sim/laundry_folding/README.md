@@ -70,6 +70,25 @@ release a few cm short of the far edge.
 The shirt option only drops Newton's `unisex_shirt` onto the table; the real garments are
 in `fold_garment.py` below.
 
+## Clothes in Tom's sizes (`adult_fold.py`), the main test from now on
+
+LeHome's garments are doll-sized. `garments.load(..., size="adult")` scales the same meshes to a men's L
+(chest 56 cm flat, 72 cm long) and to trousers 32 x 34 (waist 43 cm flat, 113 cm long), with a finer mesh
+(about 40,000 points). The doll sizes stay as a quick check.
+
+    python sim/laundry_folding/adult_fold.py --robot tall_onepost --garment top_short --assets all --paper   # no cloth
+    SCRIPT=adult_fold.py KINDS="top_short pant_long pant_short" ASSETS=Seen_8 sim/laundry_folding/run_garment_types.sh cuda:0
+
+The hands reach only about 55 cm forward at table height, so the robot stands right against a table 60 cm deep
+that is free on both long sides, and drives between folds: round to the other side, or along it. T-shirts: sides in,
+then thirds. Trousers and shorts: one leg onto the other (laid down half-way, finished from the other side), then
+both ends to the middle for long ones, then in half. Finished sizes are about 28 x 29 cm to 32 x 34 cm.
+
+State on 2026-12-30: without cloth, both robots (`tall_onepost`, `pitch_onepost`) manage all 21 garments (4 T-shirts,
+5 shorts, 12 trousers, one starting position). That shows the arms can make the moves, not that cloth folds;
+runs with simulated cloth are still to come. The garment's place after each drive is taken as known exactly.
+Long-sleeved tops have no routine yet.
+
 ## LeHome's garments and pass/fail rules (`fold_garment.py`)
 
 This is our own version of the comparison LeHome's benchmark gives. Garment meshes come

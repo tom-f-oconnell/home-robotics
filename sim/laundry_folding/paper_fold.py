@@ -142,7 +142,7 @@ def fold_top_foldnet(ep):
     Then both hem corners go up to the shoulders. FoldNet folds both sleeves at once; here
     it is one after the other, to keep the wrists apart."""
     for sleeve, shoulder, hem, hand in ((3, 1, 5, "r"), (2, 0, 4, "l")):
-        p = ep.keys()
+        p = ep.plan_keys()
         u = (p[hem] - p[shoulder])[:2] / np.linalg.norm((p[hem] - p[shoulder])[:2])
         n = np.array([-u[1], u[0]])
         if n @ (p[sleeve] - p[shoulder])[:2] < 0:
@@ -156,7 +156,7 @@ def fold_top_foldnet(ep):
                       inset=min(SLEEVE_INSET, 0.4 * out), short=min(SLEEVE_INSET, 0.4 * out))
         ep.drag_back = 0.0
         ep.park(hand)
-    p = ep.keys()
+    p = ep.plan_keys()
     ep.pick_place({"l": p[4], "r": p[5]}, {"l": p[0], "r": p[1]}, short=fg.TOP_HEM_SHORT)
     ep.park()
 
@@ -184,7 +184,7 @@ def try_layout(robot, kind, asset, seed, layout):
 
 
 def one(job):
-    robot, source, kind, ref, seed, tops = job
+    robot, source, kind, ref, seed, tops, eyes = job
     fg.au.use_robot(robot)
     foldnet_way = tops == "foldnet" and kind.startswith("top")
     if foldnet_way:  # laid out like the long top, collar away from the robot
@@ -194,6 +194,10 @@ def one(job):
     with contextlib.redirect_stdout(io.StringIO()):
         ep = PaperEpisode(g, seed)
         try:
+            if eyes:
+                import fold_eyes
+
+                ep.eyes = fold_eyes.Eyes(ep, seed)
             ep.wait(0.1)
             fold_top_foldnet(ep) if foldnet_way else ep.fold()
         except Exception as e:
@@ -205,6 +209,7 @@ def one(job):
                shape_ok=bool(ok and not err), reach_ok=bool(reach <= fg.REACH_MISS * 1000),
                arms_clear=bool(gap >= -fg.ARM_OVERLAP_TOL * 1000), no_jump=bool(ep.max_joint_speed <= fg.JUMP_SPEED),
                worst_ik_mm=round(reach, 1), misses=misses, size_cm="%.0f x %.0f" % tuple(np.ptp(g.vertices, axis=0)[:2] * 100), arm_gap_mm=round(gap), max_joint_speed=round(ep.max_joint_speed, 1),
+               looked_off_mm=" | ".join(" ".join(str(int(x)) for x in e["off_mm"]) for e in ep.events if e["event"] == "looked"),
                broken_rules=" ".join(f"{n}={d['cm']}({d['rule']})" for n, d in det.items() if not d["passed"]), error=err)
     return row, (ep.states, g.triangles, ep.g.check_points)
 
@@ -241,6 +246,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--sleeve-drag", type=float, default=0.0, help="m, with --tops foldnet")
     ap.add_argument("--out", type=Path, default=Path("fold_runs/paper.csv"))
+    ap.add_argument("--eyes", action="store_true", help="plan from the head camera's pictures (fold_eyes.py)")
     ap.add_argument("--picture", type=Path, default=None, help="draw each garment after each fold (first robot only)")
     a = ap.parse_args()
     global SLEEVE_DRAG
@@ -252,7 +258,7 @@ def main():
             refs = foldnet.pick(kind, a.n)
         else:
             refs = list(G.ASSETS[kind].values())[: a.n]  # distinct meshes only
-        jobs += [(r, a.source, kind, ref, a.seed, a.tops) for r in robots for ref in refs]
+        jobs += [(r, a.source, kind, ref, a.seed, a.tops, a.eyes) for r in robots for ref in refs]
     with Pool(a.jobs, maxtasksperchild=1) as p:  # a fresh process each: use_robot() is global
         res = p.map(one, jobs, chunksize=1)
     rows = [r for r, _ in res]
