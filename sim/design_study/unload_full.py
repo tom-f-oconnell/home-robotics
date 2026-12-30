@@ -141,12 +141,16 @@ def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=
                                     sim_s=round(d.time), wall_s=round(time.time() - t0))))
             if not left:
                 break
-    small = {}
     if cutlery:
         here[0] = None
-        small = put_cutlery_away(env, ctrl, robot, seed, log, door, vision)
+        sc = put_cutlery_away(env, ctrl, robot, seed, log, door, vision)
     ctrl.run(2.0)
+    first = {n: on_shelf(m, d, n, where[n]) for n in types}, uc.score(sc) if cutlery else {}
+    fs.run_awake(ctrl, 2.0)
     good = {n: on_shelf(m, d, n, where[n]) for n in types}
+    small = dict(cutlery=uc.score(sc)) if cutlery else {}
+    # did anything only look put away because it was asleep?
+    small["changed_awake"] = [n for n in types if good[n] != first[0][n]] + [t for t, v in small.get("cutlery", {}).items() if v != first[1][t]]
     done, total = Counter(), Counter(types.values())
     for n, ok in good.items():
         done[types[n]] += ok
@@ -176,8 +180,7 @@ def put_cutlery_away(env, ctrl, robot, seed, log, door=None, vision=False):
     else:
         log(json.dumps(dict(seed=seed, racks=move_racks(ctrl, door, False), drawer=uc.slide_drawer(ctrl, True))))
         sc = uc.unload_cutlery(env, ctrl, robot, log=log)
-    # [put away, and facing the way of the others there, of]
-    return dict(cutlery=uc.score(sc))
+    return sc
 
 
 def main():

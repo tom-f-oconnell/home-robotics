@@ -411,7 +411,7 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
     g.set_gripper(ctrl, "l", 0.03)
     p, Rt = g.tcp_pose(m, d, "l")
     g.move_tcp_pose(ctrl, "l", p - 0.12 * Rt[:, 2], Rt, seconds=1.2)
-    ctrl.run(1.0)
+    fs.run_awake(ctrl, 1.0)
     r = next(r for r in sc.evaluate() if r.name == name)
     return done("block", r.success, f"zone={r.zone} upright={r.oriented} settled={r.settled}, "
                                     f"was {np.round(off * 1000).tolist()} mm off above the slot, plan {again + 1}")
