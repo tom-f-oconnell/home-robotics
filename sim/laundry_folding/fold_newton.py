@@ -50,6 +50,7 @@ CM = 100.0  # metres -> centimetres
 
 TABLE_TOP = 0.75  # m
 TABLE = dict(x=(0.22, 0.82), y=(-0.40, 0.40))
+MU = None  # or (friction of cloth on cloth, of cloth on the table); default 0.25 and 0.61
 
 
 @wp.kernel
@@ -198,7 +199,7 @@ class FoldSim:
 
         # table
         tx, ty = TABLE["x"], TABLE["y"]
-        builder.add_shape_box(
+        self.table_shape = builder.add_shape_box(
             -1,
             xform=wp.transform(
                 (CM * 0.5 * (tx[0] + tx[1]), CM * 0.5 * (ty[0] + ty[1]), CM * TABLE_TOP / 2), wp.quat_identity()
@@ -267,6 +268,13 @@ class FoldSim:
         self.model.shape_material_ke = wp.array(np.full(n_shapes, 5e4, np.float32), dtype=float, device=dev)
         self.model.shape_material_kd = wp.array(np.full(n_shapes, 5e1, np.float32), dtype=float, device=dev)
         self.model.shape_material_mu = wp.array(np.full(n_shapes, 1.5, np.float32), dtype=float, device=dev)
+
+        if MU is not None:  # (cloth on cloth, cloth on table); fingers as above
+            cloth, table = MU
+            self.model.soft_contact_mu = cloth  # against a shape: sqrt(this * the shape's)
+            mu = np.full(n_shapes, 0.375 / cloth, np.float32)
+            mu[self.table_shape] = table**2 / cloth
+            self.model.shape_material_mu = wp.array(mu, dtype=float, device=dev)
 
         self.state_0 = self.model.state()
         self.state_1 = self.model.state()
