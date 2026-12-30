@@ -35,7 +35,7 @@ import mujoco
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-GRIPPERS = ("stock", "flat_pads", "wide_flat_pads")
+GRIPPERS = ("stock", "flat_pads", "wide_flat_pads", "clothes_jaws")
 LIFT = 1.2  # m, travel of the stock lifts
 COLUMN_CUT = 1.0  # m: the taller column is the stock one with everything above this moved up
 # head, then wrists, then the assumed one for driving (build_model.py)
@@ -90,6 +90,8 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
     lift_extra (m) lengthens both lifts and the column, and raises the head.
     gripper: "flat_pads" puts a flat rubber pad (3 x 5 cm, 2 mm) on the inside of each
     finger; "wide_flat_pads" also lets the fingers open to 180 mm instead of 120 mm.
+    "clothes_jaws" (HYPOTHETICAL) puts a 12 cm wide, 2.5 cm deep, 8 mm thick bar on each finger of the
+    right hand, to hold a folded garment along its edge; the left hand stays stock.
     wrist_limit (rad) widens the last joint of the stock arms from the URDF's 90 degrees.
     """
     if robot not in ROBOTS:
@@ -105,7 +107,9 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
         _taller(spec, lift_extra)
     if riser:
         _riser(spec, riser, r.riser_arms if riser_arms is None else riser_arms)
-    if gripper != "stock":
+    if gripper == "clothes_jaws":
+        _pads(spec, "r", size=(0.0125, 0.06, 0.004), tip=0.015, mass=0.02)
+    elif gripper != "stock":
         _pads(spec)
     if gripper == "wide_flat_pads":
         for s in "rl":
@@ -178,24 +182,24 @@ def _riser(spec, h: float, arms: str):
         # mass of its own, because the arm's inertia is given explicitly
 
 
-def _pads(spec):
+def _pads(spec, hands="rl", size=(0.025, 0.015, 0.002), tip=0.015, mass=0.005):
     # Finger body axes, in the TCP frame: x -> TCP z, y -> TCP x, z -> TCP y (opening).
     # The pad's inner face sits on the TCP's y = 0 plane when closed, spanning TCP x
     # +-15 mm and z -30..+20 mm (the pinch zone).
-    for s in "rl":
+    for s in hands:
         for f, sgn in (("r", 1), ("l", -1)):
             g = spec.body(f"link_{s}7{f}").add_geom()
             g.name = f"{s}_pad_{f}"
             g.type = mujoco.mjtGeom.mjGEOM_BOX
-            g.size = [0.025, 0.015, 0.002]
-            g.pos = [-0.010, 0.006, sgn * 0.002]
+            g.size = list(size)
+            g.pos = [tip - size[0], 0.006, sgn * size[2]]
             g.friction = [1.5, 0.02, 0.001]
             g.condim = 4
             g.priority = 1
             g.solref = [0.004, 1]
             g.solimp = [0.95, 0.99, 0.001, 0.5, 2]
             g.rgba = [0.1, 0.1, 0.1, 1]
-            g.mass = 0.005
+            g.mass = mass
 
 
 @lru_cache

@@ -50,8 +50,9 @@ def toed(R, off, toe):
     return np.stack([np.cross(R[:, 1], z), R[:, 1], z], 1)
 
 
-def both_ik(c, d2, q, targets, iters=120):
-    """Base and both arms together, from q = (base, right arm, left arm). Returns (q, error as in Controller.ik_pose)."""
+def both_ik(c, d2, q, targets, iters=120, stay=False):
+    """Base and both arms together, from q = (base, right arm, left arm). Returns (q, error as in Controller.ik_pose).
+    stay: leave the base where it is."""
     m = c.m
     base = [m.joint(j).id for j in ("base_x", "base_y", "base_yaw")]
     adr = np.r_[m.jnt_qposadr[base], c.qadr[R_], c.qadr[L_]].astype(int)
@@ -78,6 +79,8 @@ def both_ik(c, d2, q, targets, iters=120):
         if err < 0.002 or it == iters:
             return q, err
         e, J = np.concatenate(e), np.vstack(J)
+        if stay:
+            J[:, :3] = 0
         step = J.T @ np.linalg.solve(J @ J.T + 1e-4 * np.eye(len(e)), e)
         q = np.clip(q + np.clip(step, -0.15, 0.15), lo, hi)
 
