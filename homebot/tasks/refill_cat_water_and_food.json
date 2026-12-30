@@ -1,0 +1,19 @@
+{
+  "name": "refill_cat_water_and_food",
+  "version": 1,
+  "scene": "cat_feeding",
+  "author": "Claude (written by hand in the project thread; no model call)",
+  "description": "Top up the cat's water bowl on the floor with a decanter filled at the kitchen tap, and give a 2 oz portion of dry food from a counter-top dispenser.",
+  "steps": [
+    {"id": "get_decanter", "skill": "slide_out", "args": {"item": "decanter", "hand": "right"}, "on_fail": {"retry": 1}},
+    {"id": "fill", "skill": "fill_at_tap", "args": {"item": "decanter", "tap": "tap", "ml": 600, "hand": "right"}, "on_fail": "abort", "why": "60% full: it can lean 75 degrees before any runs out"},
+    {"id": "pour_water", "skill": "pour_into", "args": {"item": "decanter", "target": "water_bowl", "hand": "right", "fill_to": 0.8}, "on_fail": "continue"},
+    {"id": "decanter_back", "skill": "slide_back", "args": {"item": "decanter", "hand": "right"}, "on_fail": "abort"},
+    {"id": "dispense", "skill": "turn_knob", "args": {"control": "dispenser_knob", "deg": 360, "hand": "right"}, "on_fail": "continue", "why": "two half-turn twists, about 2 oz (57 g), a day's dry food for one cat"},
+    {"id": "get_cup", "skill": "slide_out", "args": {"item": "food_cup", "hand": "right"}, "on_fail": {"retry": 1}},
+    {"id": "pour_food", "skill": "pour_into", "args": {"item": "food_cup", "target": "food_bowl", "hand": "right", "max_deg": 130}, "on_fail": "continue"},
+    {"id": "cup_back", "skill": "slide_back", "args": {"item": "food_cup", "hand": "right"}, "on_fail": "continue"},
+    {"id": "tuck", "skill": "tuck_arms", "args": {}, "on_fail": "continue"}
+  ],
+  "success": ["water_bowl_full", "food_portion_in_bowl", "nothing_spilled", "tap_off", "bowls_not_moved", "decanter_home", "cup_home", "no_self_contact", "no_stray_contact"]
+}

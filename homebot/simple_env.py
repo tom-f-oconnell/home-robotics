@@ -5,7 +5,8 @@ it added to the house tool list (`extra_items`, same fields as data/house_tools.
 
     env = SimpleEnv(xml, start=(0, -1, 1.57), footprints=[Rect((x, y), (hx, hy), yaw)])
     ctx = make_context(env, items, run_dir, cameras=("overview",), tracked=("pitcher",))
-    SCENES["my_scene"] = Scene("my_scene", setup, COMMON_CHECKS | {...}, proxies)
+    # in the scene's file: setup(seed, run_dir) -> (ctx, env, ctx.rec), CHECKS (common_checks() and
+    # your own) and PROXIES; then add the file to SCENE_FILES in homebot/scenes.py
 
 The scene XML should hold OPTION (below) and should not put anything at the robot's start.
 """
