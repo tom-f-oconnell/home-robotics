@@ -12,7 +12,7 @@
 
 - The layout is chosen without cloth, by whether the arms fit. That did keep the fingertips out of the table
   on pitch_onepost, where they went in by up to 5.3 cm before.
-- The folds got worse instead. 15 of the 17 failures miss one of LeHome's distances. 13 of the 20 runs lay the
+- The folds got worse instead. 15 of the 17 failures miss one of LeHome's distances. 12 of the 20 runs lay the
   shirt turned by 70 degrees and centred within 3 cm of the same place.
 - The other two failures fold well enough, but the arms overlap: Seen_3 on tall_onepost seed 0 (5 mm) and
   Seen_0 on pitch_onepost seed 1 (14 mm). The check without cloth didn't foresee it.

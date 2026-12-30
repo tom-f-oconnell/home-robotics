@@ -21,8 +21,8 @@ For comparison on 20x22 cm: one stock hand 3.0 to 4.4 cm and 0.46 to 0.62, two s
 - The 12x12 cm garment with the jaws doesn't count: they were 7.9 mm into the cloth while hanging, and it was
   still stuck to the hand at the end. The garment is as wide as the jaws. In the other cases the cloth was at
   most 1.1 mm inside a finger once lifted.
-- Closing to 9 mm held with the jaws. The stock fingers dropped the garment at 9 mm (`../release_1229`, coarser
-  mesh).
+- Closing to 9 mm held with the jaws. The stock fingers dropped the garment at 9 mm in all
+  three tries (`../release_1229`).
 - The jaws held the 25x25 cm garment, which one stock hand dropped, but it landed rumpled.
 
 There is no arm in this test. The recordings (.npz) are on hal in `carry_runs/jaws_1229_1631`.
