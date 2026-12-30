@@ -108,11 +108,12 @@ def tool_entry(name="trash_can") -> dict:
     return {
         "id": name, "name": "Small open trash can with a drawstring bag", "kind": "container",
         "location": {"room": "unknown", "place": "floor", "frame": "world", "pos": [0, 0, 0], "known": True},
-        "size_m": [2 * R, 2 * R, H], "footprint": [LOOP_R, LOOP_R], "uses": ["rubbish", "used litter"],
+        "size_m": [2 * R, 2 * R, H], "footprint": round(R + 0.01, 3), "uses": ["rubbish", "used litter"],
         "opening": {"center": [0.0, 0.0, H], "half_size": [0.085, 0.085]},
-        # the rim, pinched from above halfway between the tape loops: one finger inside, one outside
-        "grasp_points": {f"rim_{n}": {"pos": [x * (R - T / 2), 0.0, H - 0.022], "approach": [0, 0, -1], "opening": [x, 0, 0]}
-                         for n, x in (("front", -1), ("back", 1))},
+        # the rim, pinched from above away from the tape loops: one finger inside, one outside
+        "grasp_points": {f"rim_{a}": {"pos": [math.cos(math.radians(a)) * (R - T / 2), math.sin(math.radians(a)) * (R - T / 2), H - 0.012],
+                                      "approach": [0, 0, -1], "opening": [math.cos(math.radians(a)), math.sin(math.radians(a)), 0]}
+                         for a in (0, 180, 45, 135, 225, 315)},
         "limits": ["Drag it, do not lift it by the rim when it is full: the rim is thin and the load hangs off to one side."],
         "sim_body": name,
     }

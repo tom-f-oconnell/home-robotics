@@ -11,7 +11,8 @@ Litter is millions of grains, too many to simulate one by one. What stands in fo
     slow plough in dry grains: force = K * density * g * depth * frontal area, against the motion.
   * A scoop that comes up through the bed lifts the litter above it, up to its own depth. That
     litter is a weight on the scoop that drains through the slots, faster while it is shaken.
-    The two drain rates are guesses.
+    The two drain rates are guesses. While it is there it also holds a clump lying in it back
+    from sliding, with up to half its weight.
   * 160 loose grains, 8 mm across (bigger than real ones), lie on the bed. They are real bodies,
     so they show whether grains fall through the slots, and what gets spilled.
 """
@@ -32,6 +33,7 @@ LID_H = 0.25  # of the lid's walls, above the rim
 HANDLE_Z = LID_H + 0.055  # middle of the lid's handle bar above the lid's lower edge
 RHO, G = 950.0, 9.81  # litter, kg/m3
 K_PLOUGH = 5.0  # passive pressure coefficient of loose dry grains pushed sideways (about 3 to 8)
+K_LUMP = 10.0  # the same for a clump: a narrow thing drags a wedge of grains wider than itself along (about 2 times)
 GRAIN_R = 0.004
 N_GRAINS = 160
 
@@ -112,9 +114,9 @@ def _scoop_geoms():
         g.append(_box(f"scoop_side{s}", (SCOOP_LEN / 2, 0.0015, SCOOP_WALL / 2), (mid, s * SCOOP_W / 2, SCOOP_Z + SCOOP_WALL / 2), grey, 0.008))
     for k, y in enumerate(np.linspace(-SCOOP_W / 2, SCOOP_W / 2, TINES + 2)[1:-1]):
         g.append(f'<geom name="scoop_tine{k}" type="capsule" size="{TINE_R}" fromto="{SCOOP_BACK} {y:.4f} {SCOOP_Z} {SCOOP_TIP} {y:.4f} {SCOOP_Z}" '
-                 f'rgba="{grey}" mass="0.003" friction="0.4 0.005 0.0001"/>')
+                 f'rgba="{grey}" mass="0.003" friction="0.35 0.005 0.0001"/>')
     g.append(f'<geom name="scoop_lip" type="capsule" size="{TINE_R}" fromto="{SCOOP_TIP} {-SCOOP_W / 2} {SCOOP_Z} {SCOOP_TIP} {SCOOP_W / 2} {SCOOP_Z}" '
-             f'rgba="{grey}" mass="0.003" friction="0.4 0.005 0.0001"/>')
+             f'rgba="{grey}" mass="0.003" friction="0.35 0.005 0.0001"/>')
     return g
 
 
@@ -159,7 +161,7 @@ def mjcf(lay: Layout, rng, grains=N_GRAINS) -> str:
     for i, (x, y, z, half, cy) in enumerate(lay.clumps):
         wx, wy = world(x, y)
         out.append(f'<body name="clump{i}" {_pose(wx, wy, z, byaw + cy)}><freejoint name="clump{i}"/><geom name="clump{i}" type="ellipsoid" '
-                   f'size="{half[0]:.4f} {half[1]:.4f} {half[2]:.4f}" density="1300" friction="0.5 0.01 0.002" condim="6" rgba="0.36 0.27 0.18 1"/></body>')
+                   f'size="{half[0]:.4f} {half[1]:.4f} {half[2]:.4f}" density="1300" friction="0.35 0.01 0.002" condim="6" rgba="0.36 0.27 0.18 1"/></body>')
     placed = []
     while len(placed) < grains:
         x, y = rng.uniform(-PAN[0] / 2 + 0.02, PAN[0] / 2 - 0.02), rng.uniform(-PAN[1] / 2 + 0.02, PAN[1] / 2 - 0.02)
@@ -236,7 +238,7 @@ class LitterBed:
             d.xfrc_applied[b, 2] = w * min(1.0, 2 * sub)
             if sub > 0:
                 area = 4 * h * float(m.geom_size[g][0])
-                yield_n = K_PLOUGH * RHO * G * max(SURFACE - loc[2] + h, 0.0) * area * 0.5 * sub
+                yield_n = K_LUMP * RHO * G * max(SURFACE - loc[2] + h, 0.0) * area * 0.5
                 speed = float(np.linalg.norm(d.qvel[a:a + 3]))
                 m.dof_damping[a:a + 3] = yield_n / (speed + 0.01)
                 m.dof_damping[a + 3:a + 6] = yield_n * h / (float(np.linalg.norm(d.qvel[a + 3:a + 6])) + 0.3)
@@ -263,16 +265,22 @@ class LitterBed:
         c = p + Rs @ self.mid
         c_loc = R.T @ (c - P)
         over = float(SURFACE - c_loc[2]) if inside(c_loc) else -1.0
-        a_now = (vel[3:] - self.v_prev) / dt
-        self.v_prev = vel[3:].copy()
+        a_now = (vel[3:] - self.v_prev) / 0.03  # acceleration, from a velocity smoothed over 30 ms (raw contact jitter is not shaking)
+        self.v_prev += a_now * dt
         self.shake += (min(float(np.linalg.norm(a_now)), 20.0) - self.shake) * dt / 0.15
         cap = RHO * SCOOP_LEN * SCOOP_W * SCOOP_WALL * max(0.0, float(n[2])) ** 2
-        if over > 0:
-            self.load = min(cap, RHO * SCOOP_LEN * SCOOP_W * over)
-        else:
-            tau = 0.25 if self.shake > 1.5 else 0.9
-            self.load = min(cap, self.load * math.exp(-dt / tau))
+        tau = 0.25 if self.shake > 1.5 else 0.9
+        self.load = min(cap, max(RHO * SCOOP_LEN * SCOOP_W * over, self.load * math.exp(-dt / tau)))
         self.peak_load = max(self.peak_load, self.load)
+        # a clump lying in that litter is carried along with it
+        for b, a in zip(self.clumps, self.c_dof):
+            q = Rs.T @ (d.xpos[b] - p)
+            if self.load > 0.01 and over <= 0 and SCOOP_BACK < q[0] < SCOOP_TIP + 0.005 and abs(q[1]) < SCOOP_W / 2 and 0 < q[2] - SCOOP_Z < SCOOP_WALL:
+                f = -(d.qvel[a:a + 3] - vel[3:] - np.cross(vel[:3], d.xpos[b] - p)) * m.body_mass[b] / 0.02
+                cap = 0.5 * self.load * G
+                f *= min(1.0, cap / (float(np.linalg.norm(f)) + 1e-9))
+                m.dof_damping[a:a + 6] = 0.0
+                d.xfrc_applied[b, :3] = f + [0, 0, d.xfrc_applied[b, 2]]
         # weight of that litter counts once it is lifted clear of the bed
         up = np.array([0, 0, -self.load * G * (1.0 if over <= 0 else 0.0)])
         total = F.sum(0) + up

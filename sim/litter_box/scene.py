@@ -1,6 +1,7 @@
 """The litter corner for homebot: litter box, scoop on its stand, small trash can, robot.
 
-Everything stands along one wall. Positions, clump sizes and depths vary with the seed.
+Everything stands along one wall, with the floor right of the box free: with things on both sides
+of it the new arms could not get at clumps near its front corners. Positions, clump sizes and depths vary with the seed.
 The things themselves are in sim/household/ and know nothing about this scene.
 """
 
@@ -21,15 +22,15 @@ from homebot.core import Check  # noqa: E402
 from homebot.simple_env import OPTION, Rect, SimpleEnv, common_checks, make_context  # noqa: E402
 
 WALL_Y = 0.30  # the wall behind the box
-CAN_SPOT = (0.48, 0.0)  # where the can goes for the job, seen from the box: just right of it
+CAN_SPOT = (-0.48, 0.0)  # where the can goes for the job, seen from the box: just left of it
 
 
 def layout(seed):
     rng = np.random.default_rng(1000 + (seed or 0))
     j = lambda s: float(rng.uniform(-s, s))  # noqa: E731
-    lay = lb.Layout(box=(j(0.03), j(0.02), j(0.05)), lid_spot=(-0.78 + j(0.03), -0.05 + j(0.03), 0.0),
-                    stand=(1.02 + j(0.04), 0.02 + j(0.02), math.pi / 2 + j(0.06)), clumps=lb.make_clumps(rng))
-    can = (1.55 + j(0.08), -0.35 + j(0.10), j(0.25))
+    lay = lb.Layout(box=(j(0.03), j(0.02), j(0.05)), lid_spot=(1.35 + j(0.03), -0.02 + j(0.03), 0.0),
+                    stand=(-0.95 + j(0.02), 0.02 + j(0.02), math.pi / 2 + j(0.06)), clumps=lb.make_clumps(rng))
+    can = (-0.72 + j(0.08), -0.50 + j(0.08), j(0.25))
     return lay, can, (j(0.1), -1.45 + j(0.05), math.pi / 2 + j(0.1)), rng
 
 
@@ -45,7 +46,7 @@ def build(seed, grains=lb.N_GRAINS):
     <light pos="0 -1.5 2.8" dir="0 0.3 -1" diffuse="0.5 0.5 0.5"/>
     <geom name="floor" type="plane" size="4 4 0.1" material="floor" friction="0.5 0.005 0.0001"/>
     <geom name="wall" type="box" size="2.5 0.02 0.6" pos="0.3 {WALL_Y + 0.02} 0.6" rgba="0.86 0.88 0.9 1"/>
-    <camera name="overview" pos="1.9 -2.5 2.0" xyaxes="0.80 0.60 0 -0.33 0.44 0.835" fovy="48"/>
+    <camera name="overview" pos="1.3 -2.5 2.0" xyaxes="0.80 0.60 0 -0.33 0.44 0.835" fovy="48"/>
     <camera name="box_cam" pos="0.15 -0.75 1.25" xyaxes="1 0 0 0 0.86 0.51" fovy="50"/>
     {lb.mjcf(lay, rng, grains)}
     {body}

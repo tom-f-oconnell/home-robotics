@@ -153,7 +153,7 @@ def room_for(ctx: Context, item: str, pos, yaw: float, hand: str, rel):
     """While this is open, plans keep the robot off a big item that `hand` holds or is about to
     (reach planning otherwise leaves out the held item): the base may not stand where the item
     is, and no other part of the robot may run into it as it moves with the hand. Only for items
-    with a `footprint` (half sizes in x and y, m) in the tool list, standing at pos and yaw.
+    with a `footprint` (half sizes in x and y, or a radius, in m) in the tool list, standing at pos and yaw.
     `rel` is the hand's pose in the item's frame."""
     r, half = ctx.robot, ctx.tools.get(item).get("footprint")
     if not half:
@@ -161,8 +161,16 @@ def room_for(ctx: Context, item: str, pos, yaw: float, hand: str, rel):
         return
     from ..simple_env import Rect, chassis_rect, rects_overlap
 
-    old, rect = r.keep_out, Rect((float(pos[0]), float(pos[1])), tuple(half), yaw)
-    r.keep_out = lambda x, y, a: rects_overlap(chassis_rect(x, y, a), rect, 0.10) or bool(old and old(x, y, a))
+    old = r.keep_out
+    if np.isscalar(half):  # round
+        def near(x, y, a):
+            c = chassis_rect(x, y, a)
+            v = rot_about([0, 0, 1], -c.yaw) @ [pos[0] - c.xy[0], pos[1] - c.xy[1], 0.0]
+            return np.hypot(*np.maximum(np.abs(v[:2]) - c.half, 0.0)) < half + 0.05
+    else:
+        rect = Rect((float(pos[0]), float(pos[1])), tuple(half), yaw)
+        near = lambda x, y, a: rects_overlap(chassis_rect(x, y, a), rect, 0.10)  # noqa: E731
+    r.keep_out = lambda x, y, a: near(x, y, a) or bool(old and old(x, y, a))
     r.big_item = (hand, ctx.world.body(item), rel)
     try:
         yield
@@ -177,7 +185,9 @@ def reach_from_above(ctx: Context, poses: dict, rise: float = 0.15) -> dict:
     r = ctx.robot
     above = {}
     for h, (p, R) in poses.items():
-        z = max(float(r.tcp_pose(h)[0][2]), float(p[2]) + rise)
+        z = float(p[2]) + rise
+        if not getattr(r, "folding_arms", False):  # those unfold above the point by themselves
+            z = max(float(r.tcp_pose(h)[0][2]), z)
         above[h] = (np.array([p[0], p[1], z]), R)
     r.move_hands(above, 1.2, steps=3)
     return r.move_hands(poses, 1.0, steps=3)
@@ -857,7 +867,9 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
     up = (p + [0, 0, lift], R)
     pi, Ri = ctx.world.pose(item)
     with room_for(ctx, item, pi, _yaw(Ri), hand, (Ri.T @ (p - pi), Ri.T @ R)):
-        plan = r.plan({hand: [pre, (p, R), up]}, near=p[:2], ignore=item_bodies(ctx, item), carried=carried_bodies(ctx))
+        # arms that fold come down onto `pre` from 15 cm above it (reach_from_above): that must work too
+        first = [(pre[0] + [0, 0, 0.15], R)] if getattr(r, "folding_arms", False) else []
+        plan = r.plan({hand: first + [pre, (p, R), up]}, near=p[:2], ignore=item_bodies(ctx, item), carried=carried_bodies(ctx))
     if plan is None:
         return SkillResult(False, [Check("base_pose_found", False, source="robot")], "no_base_pose")
     fail = drive(ctx, plan.base, "to the tool")
@@ -1003,7 +1015,8 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", spot: str = ""):
     if r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008) is None:
         r.move_hands({hand: (hp + [0, 0, max(0.0, above[0][2] - hp[2])], hR)}, 1.0, steps=3)
         with room_for(ctx, item, home, float(np.radians(loc.get("yaw_deg", 0.0))), hand, tool["rel"]):
-            plan = r.plan(targets, near=home[:2], ignore=item_bodies(ctx, item), carried=carried_bodies(ctx))
+            plan = r.plan(targets, near=home[:2], ignore=item_bodies(ctx, item), carried=carried_bodies(ctx),
+                          straight_in=bool(ctx.tools.get(item).get("footprint")))
         if plan is None:
             return SkillResult(False, [Check("base_pose_found", False, source="robot")], "no_base_pose")
         fail = drive(ctx, plan.base, "to the tool's home")

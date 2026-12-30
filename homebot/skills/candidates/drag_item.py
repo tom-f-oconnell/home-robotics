@@ -17,6 +17,19 @@ def _base_from_item(p, yaw, rel):
     return float(p[0] + d[0]), float(p[1] + d[1]), float(yaw + rel[2])
 
 
+def _ways(ctx, base, ends):
+    """Clear ways to bring the held item to the spot: straight there, or back from the wall, along, and in again."""
+    r, held = ctx.robot, carried_bodies(ctx)
+    back = lambda b, d: (b[0] - d * np.cos(b[2]), b[1] - d * np.sin(b[2]), b[2])  # noqa: E731
+    for d in (0.0, 0.5, 0.7, 0.9, 0.3):
+        for e in ends:
+            way = [back(base, d), back(e, d), e] if d else [e]
+            if r.keep_out and any(r.keep_out(*w) for w in way):
+                continue
+            if r.route_clear(way, held)[0]:
+                yield way
+
+
 @skill(start="the hand is empty; the item stands on a hard floor and has a rim or edge to pinch",
        success="the item stands within `tolerance` of the spot, upright, and the hand is empty",
        recovery="try the other grasp point; if the hand slipped off, grip and drag again from where it stands now",
@@ -25,6 +38,18 @@ def drag_item(ctx, item: str, spot: str, hand: str = "right", tolerance: float =
     """Slide a thing that stands on the floor to one of its `spots` in the tool list: pinch its
     rim, ease it up by a few mm to take some weight off the floor, and drive it there. Which way
     it faces at the end is left open, unless the spot has a yaw_deg."""
+    res = None
+    for grip in range(3):  # a soft arm lags behind the drag, so let go, look, and take it again if it is not there yet
+        res = _drag_once(ctx, item, spot, hand, tolerance, unload)
+        res.outputs["grips"] = grip + 1
+        if res.ok or res.failure != "drag:item_at_spot_m":
+            break
+        if any(c.name == "item_upright" and c.passed is False for c in res.checks):
+            break
+    return res
+
+
+def _drag_once(ctx, item, spot, hand, tolerance, unload):
     r = ctx.robot
     park_idle(ctx, hand)
     goal = ctx.tools.get(item)["spots"][spot]
@@ -33,21 +58,37 @@ def drag_item(ctx, item: str, spot: str, hand: str = "right", tolerance: float =
     yaw0 = float(np.arctan2(R0[1, 0], R0[0, 0]))
     ignore = item_bodies(ctx, item)
     why = []
-    for point in ctx.tools.get(item)["grasp_points"]:
+    # Pull, don't push: the hand takes the rim on the side the item is going to, so that the item
+    # trails behind the hand. Pushed from behind it swings round in the fingers, into the base.
+    way_there = np.arctan2(*(g - p0)[1::-1])
+    ahead = lambda q: float(np.dot(grasp_tcp(ctx, item, q)[0][:2] - p0[:2], [np.cos(way_there), np.sin(way_there)]))  # noqa: E731
+    for point in sorted(ctx.tools.get(item)["grasp_points"], key=ahead, reverse=True):
+        if ahead(point) < 0:
+            break
         p, R = grasp_tcp(ctx, item, point)
         up = (p + [0, 0, 0.12], R)
-        with room_for(ctx, item, p0, yaw0, hand, (R0.T @ (p - p0), R0.T @ R)):
-            plan = r.plan({hand: [up, (p, R)]}, near=p[:2], ignore=ignore, carried=carried_bodies(ctx))
+        rel = (R0.T @ (p - p0), R0.T @ R)
+        # leave room for where it stands now, and for where it swings to once it trails behind the hand
+        trail = p0 + ((p - p0) * [1, 1, 0] - np.linalg.norm((p - p0)[:2]) * np.array([np.cos(way_there), np.sin(way_there), 0]))
+        with room_for(ctx, item, trail, yaw0, hand, rel), room_for(ctx, item, p0, yaw0, hand, rel):
+            for off in (0.35, 0.72):  # rad: face the way it is going, more or less
+                plan = r.plan({hand: [up, (p, R)]}, near=p[:2], ignore=ignore, carried=carried_bodies(ctx), heading=way_there, heading_tol=off)
+                if plan is not None:
+                    break
         if plan is None:
             why.append(f"{point}: no base pose to grasp from")
             continue
-        rel = _base_in_item(p0, yaw0, plan.base)
-        # where the base must stand at the end: the same place seen from the item, for any turn of the item
-        turns = [np.radians(goal["yaw_deg"])] if "yaw_deg" in goal else [yaw0 + a for a in np.radians(np.arange(-180, 180, 15))]
-        ends = [_base_from_item(g, y, rel) for y in turns]
-        ends = [e for e in ends if not (r.keep_out and r.keep_out(*e))]
-        ends.sort(key=lambda e: abs((e[2] - plan.base[2] + np.pi) % (2 * np.pi) - np.pi))
-        if not ends:
+
+        def ends(base):
+            """Where the base must stand at the end: the same place seen from the item, for any turn of the item."""
+            q, Rq = ctx.world.pose(item)
+            yaw = float(np.arctan2(Rq[1, 0], Rq[0, 0]))
+            rel = _base_in_item(q, yaw, base)
+            turns = [np.radians(goal["yaw_deg"])] if "yaw_deg" in goal else [yaw + a for a in np.radians(np.arange(-180, 180, 15))]
+            out = [e for e in (_base_from_item(g, y, rel) for y in turns) if not (r.keep_out and r.keep_out(*e))]
+            return sorted(out, key=lambda e: abs((e[2] - base[2] + np.pi) % (2 * np.pi) - np.pi))
+
+        if not ends(plan.base):
             why.append(f"{point}: nowhere to stand at the spot")
             continue
         fail = drive(ctx, plan.base, "to the item")
@@ -61,11 +102,19 @@ def drag_item(ctx, item: str, spot: str, hand: str = "right", tolerance: float =
             return SkillResult.from_checks(checks, "drag:")
         ctx.memory.setdefault("held", {})[hand] = item
         r.move_hands({hand: (r.tcp_pose(hand)[0] + [0, 0, unload], R)}, 0.6, correct=0)
-        arrived = None
-        for e in ends[:6]:
-            arrived = drive(ctx, e, "dragging it to the spot")
-            if arrived is None:
+        arrived = Check("route", False)
+        r.pace = 0.4
+        slipped = False
+        for _ in range(2):  # the item turns a little in the fingers on the way: look again and correct
+            way = next(_ways(ctx, r.base_pose(), ends(r.base_pose())), None)
+            for leg in way or []:
+                arrived = drive(ctx, leg, "dragging it to the spot")
+                slipped = not holding_checks(ctx, item, [hand])[0].passed or ctx.world.pose(item)[1][2, 2] < 0.97
+                if arrived is not None or slipped:
+                    break
+            if way is None or slipped or (arrived is None and np.hypot(*(ctx.world.pose(item)[0] - g)[:2]) < tolerance):
                 break
+        r.pace = 1.0
         checks += holding_checks(ctx, item, [hand])
         ctx.memory["held"].pop(hand, None)
         hp, hR = r.tcp_pose(hand)
