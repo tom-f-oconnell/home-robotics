@@ -1,0 +1,14 @@
+{
+  "name": "mop_room",
+  "version": 1,
+  "author": "claude-in-thread-by-hand",
+  "scene": "mop_room",
+  "steps": [
+    {"id": "pick", "skill": "pick_tool", "args": {"item": "swiffer_wetjet", "hand": "right", "point": "grip", "lift": 0.06, "from_above": false, "square": true}, "why": "Take the mop by its grip, below the spray button."},
+    {"id": "clear_holder", "skill": "back_away", "args": {"distance": 0.35}, "why": "Pull it out of the open side of the holder."},
+    {"id": "mop", "skill": "mop_floor", "args": {"item": "swiffer_wetjet", "hand": "right", "rounds": 1}, "why": "From the far end back to the doorway, so the wheels stay on dry floor."},
+    {"id": "hang_up", "skill": "hang_up_tool", "args": {"item": "swiffer_wetjet", "hand": "right"}, "why": "Back in its holder."},
+    {"id": "tuck", "skill": "tuck_arms", "args": {}, "why": "Safe to drive."}
+  ],
+  "success": ["floor_mopped", "no_wheel_on_wet_floor", "mop_back_in_holder", "no_self_contact", "no_stray_contact"]
+}

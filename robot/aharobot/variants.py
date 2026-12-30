@@ -12,6 +12,8 @@
     pitch_riser         HYPOTHETICAL: "pitch" on the same 30 cm posts, with the stock lifts
     pitch_onepost       HYPOTHETICAL: "pitch" with only the left arm on a 45 cm post
     pitch_noyaw         HYPOTHETICAL: "pitch" without the two shoulder yaw motors
+    tall_onepost_tray   HYPOTHETICAL: the same robots with a tray over the base, behind the column and forward
+    pitch_onepost_tray  along its left side (sim/carrying_tray)
 
 Joint, actuator, site and camera names are the same on all of them, so scripts take any.
 
@@ -50,6 +52,7 @@ class Robot:
     gripper: str = "stock"
     riser: float = 0.0  # m, post between lift carriage and arm
     riser_arms: str = "rl"  # which arms have one
+    tray: str = ""  # "left": behind the column and along its left side; "both": along both sides
 
 
 ROBOTS = {
@@ -61,6 +64,8 @@ ROBOTS = {
     "pitch": Robot("aharobot_pitch.xml", arms="pitch"),
     "pitch_riser": Robot("aharobot_pitch.xml", arms="pitch", riser=0.30),
     "pitch_onepost": Robot("aharobot_pitch.xml", arms="pitch", riser=0.45, riser_arms="l"),
+    "tall_onepost_tray": Robot("aharobot.xml", lift_extra=0.35, riser=0.45, riser_arms="l", tray="left"),
+    "pitch_onepost_tray": Robot("aharobot_pitch.xml", arms="pitch", riser=0.45, riser_arms="l", tray="left"),
     "pitch_noyaw": Robot("aharobot_pitch_noyaw.xml", arms="pitch"),
 }
 
@@ -82,8 +87,8 @@ def home(robot: str, lift: float = 1.0, opening: float = 0.03) -> dict[str, floa
 
 def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: str | None = None,
               wrist_limit: float | None = None, riser: float | None = None,
-              riser_arms: str | None = None) -> mujoco.MjSpec:
-    """The robot on its own. `lift_extra`, `gripper`, `riser` and `riser_arms` override the named robot's.
+              riser_arms: str | None = None, tray: str | None = None) -> mujoco.MjSpec:
+    """The robot on its own. `lift_extra`, `gripper`, `riser`, `riser_arms` and `tray` override the named robot's.
 
     riser (m) puts the arms in riser_arms ("r", "l" or "rl") that far above their lift
     carriages, on posts.
@@ -107,6 +112,8 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
         _taller(spec, lift_extra)
     if riser:
         _riser(spec, riser, r.riser_arms if riser_arms is None else riser_arms)
+    if r.tray if tray is None else tray:
+        _tray(spec, r.tray if tray is None else tray)
     if gripper == "clothes_jaws":
         _pads(spec, "r", size=(0.0125, 0.06, 0.004), tip=0.015, mass=0.02)
     elif gripper != "stock":
@@ -180,6 +187,58 @@ def _riser(spec, h: float, arms: str):
         g.rgba = [0.5, 0.5, 0.55, 1]
         b.mass += 2.0 * h  # est.: 40 mm aluminium profile and its brackets; the post itself has no
         # mass of its own, because the arm's inertia is given explicitly
+
+
+# The tray (m, base frame: x forward, y left, from the point between the driven wheels). Its top is 3 cm above
+# the box at the back of the frame. A wing passes the lift carriage with about 1.5 cm to spare, and sticks out
+# 6 cm past the frame's side so that a jug 15.5 cm wide fits; not at the back, so the robot still turns
+# in the same circle.
+TRAY_Z = 0.33
+TRAY_BACK, TRAY_FRONT, TRAY_COLUMN = -0.583, 0.069, -0.11  # the deck goes across the robot behind TRAY_COLUMN
+TRAY_SIDE, TRAY_IN, TRAY_OUT, TRAY_WING = 0.276, 0.145, 0.335, -0.30  # wings: from TRAY_WING to TRAY_FRONT
+TRAY_RIM = 0.04  # height of the edge
+TRAY_KG = 3.0  # est.: 9 mm plywood, four legs of 3030 profile, rim
+
+
+def _tray(spec, wings: str):
+    """A deck over the base, with an edge all round, and a wing forward along the left side, or along both."""
+    base = spec.body("base_link")
+    t, e = 0.009, 0.006
+    z, up = (TRAY_Z - t, TRAY_Z), (TRAY_Z, TRAY_Z + TRAY_RIM)
+    boxes = [("deck", (TRAY_BACK, TRAY_COLUMN), (-TRAY_SIDE, TRAY_SIDE), z),
+             ("rim_back", (TRAY_BACK, TRAY_BACK + e), (-TRAY_SIDE, TRAY_SIDE), up)]
+    ends = {}
+    for sgn, s in ((1, "l"), (-1, "r")):
+        wing = s == "l" or wings == "both"
+        ends[s] = sgn * (TRAY_IN if wing else TRAY_SIDE)
+        boxes.append((f"rim_side_{s}", (TRAY_BACK, TRAY_WING if wing else TRAY_COLUMN), (sgn * (TRAY_SIDE - e), sgn * TRAY_SIDE), up))
+        if wing:
+            y_in, y_out, y_side = sgn * TRAY_IN, sgn * TRAY_OUT, sgn * TRAY_SIDE
+            boxes += [(f"wing_{s}", (TRAY_COLUMN, TRAY_FRONT), (y_in, y_out), z),
+                      (f"wing_edge_{s}", (TRAY_WING, TRAY_COLUMN), (y_side, y_out), z),
+                      (f"rim_out_{s}", (TRAY_WING, TRAY_FRONT), (y_out - sgn * e, y_out), up),
+                      (f"rim_step_{s}", (TRAY_WING, TRAY_WING + e), (y_side, y_out), up),
+                      (f"rim_in_{s}", (TRAY_COLUMN, TRAY_FRONT), (y_in, y_in + sgn * e), up),
+                      (f"rim_front_{s}", (TRAY_FRONT - e, TRAY_FRONT), (y_in, y_out), up)]
+    boxes.append(("rim_column", (TRAY_COLUMN - e, TRAY_COLUMN), (ends["r"], ends["l"]), up))
+    for name, *spans in boxes:
+        a, b = np.sort(np.array(spans), axis=1).T
+        g = base.add_geom()
+        g.name = f"tray_{name}"
+        g.type = mujoco.mjtGeom.mjGEOM_BOX
+        g.size = (b - a) / 2
+        g.pos = (a + b) / 2
+        g.rgba = [0.85, 0.55, 0.2, 1]
+        g.friction = [0.5, 0.005, 0.0001]
+    for x, y in ((-0.55, 0.245), (-0.55, -0.245), (-0.13, -0.245), (0.03, 0.245)):  # legs on the frame, only drawn
+        g = base.add_geom()
+        g.type = mujoco.mjtGeom.mjGEOM_BOX
+        g.size = [0.015, 0.015, (TRAY_Z - t - 0.17) / 2]
+        g.pos = [x, y, (TRAY_Z - t + 0.17) / 2]
+        g.contype = g.conaffinity = 0
+        g.group = 2
+        g.rgba = [0.6, 0.6, 0.63, 1]
+    base.mass += TRAY_KG  # the base's inertia is given explicitly, so the boxes add none
 
 
 def _pads(spec, hands="rl", size=(0.025, 0.015, 0.002), tip=0.015, mass=0.005):

@@ -40,16 +40,24 @@ for p in (HERE, HERE.parent / "design_study", HERE.parent / "dish_unloading", HE
 import dresser as dr  # noqa: E402
 import first_shelf as fs  # noqa: E402  (its base + arm planner)
 import storage_map as sm  # noqa: E402
+from planning import ArmPlanner  # noqa: E402
 
 g, al = fs.g, fs.al
 S = fs.S  # the right arm
 X, Y, Z = np.eye(3)
 CLEAR_Y = -1.25  # the robot drives sideways at this distance
+PRESS_N = (5.0, 15.0)  # N, how hard the fingertips press on a garment while dragging it
+MAX_DOWN = 0.03  # m the hand may go below the planned height to get there
 PRESS = 0.006  # how far the fingertips aim below the garment's top when dragging it
 TIP = 0.02  # from the grasp point to the fingertips
 PADS_LOWER = 0.006  # m that the flat pads reach further than the stock fingertips
 UNDER = 0.13  # how far in front of the drawers above a hand low in a drawer has to stay
 NUDGE = 0.02  # how far the hand's grasp point goes in past the garment's edge
+
+
+def nudge(size):
+    """The same, but no further than the garment sticks out: the fingertips would hit the table."""
+    return min(NUDGE, min(dr.OVERHANG, 0.4 * size[1]) - TIP - 0.002)
 
 
 @dataclass
@@ -154,6 +162,7 @@ class Holder:
         self.d2.qpos[:] = ctrl.d.qpos
         self.c2 = al.Controller(w.m, self.d2)
         self.found = {}  # base pose -> (arm targets above, arm targets at the edge)
+        self.hanging = Hanging(w)
 
     def __call__(self, base, qs, opt):
         m, d2, c2, s = self.w.m, self.d2, self.c2, self.side
@@ -173,7 +182,7 @@ class Holder:
                     q0, e0 = c2._ik_once(s, edge + [x, 0, self.UP], False, 120, None, R)
                     if e0 > 0.008 or np.abs(q0[1:] - q1[1:]).max() > 0.7:
                         continue
-                    if self._clear(q0, qs[:1]) and self._clear(q1, qs):
+                    if self._clear(q0, qs[:1]) and self._clear(q1, qs) and self._off_garment((q0, q1), qs):
                         self.found[tuple(base)] = (q0, q1)
                         return True
         return False
@@ -191,17 +200,133 @@ class Holder:
                 return False
         return True
 
+    def _off_garment(self, mine, qs):
+        """This hand doesn't touch the garment that hangs from the other one."""
+        d2, c2 = self.d2, self.c2
+        for q in mine:
+            d2.qpos[c2.qadr[self.side]] = q
+            high = qs[0] + 0.10 * np.eye(len(qs[0]))[0]  # where it hangs while this hand moves in
+            for r in (high, qs[0], qs[1]):
+                d2.qpos[c2.qadr[S]] = r
+                if self.hanging.touched(d2):
+                    return False
+        return True
+
+
+class Hanging:
+    """Where the garment is while it hangs from the hand, for any arm pose, to keep the other arm off it."""
+
+    def __init__(self, w):
+        self.w = w
+        m = w.m
+        self.across = g.tcp_frame(Y, Z).T @ X  # its width, as seen from the hand that picks it up (pick)
+        self.seg = np.linalg.norm(body_points(w)[1] - body_points(w)[0])
+        self.free = m.joint("garment_free").qposadr[0]
+        self.hinges = [m.joint(f"garment_h{i}").qposadr[0] for i in range(1, dr.SEGMENTS)]
+        self.cloth = {m.body("garment").id, *(m.body(f"garment_{i}").id for i in range(1, dr.SEGMENTS))}
+        mine = (f"link_{Holder.side}",)
+        self.arm = {b for b in range(m.nbody) if m.body(b).name.startswith(mine)}
+
+    def touched(self, d2):
+        m = self.w.m
+        mujoco.mj_kinematics(m, d2)
+        p, R = g.tcp_pose(m, d2, S)
+        x = R @ self.across * [1, 1, 0]
+        x /= np.linalg.norm(x)
+        quat = np.zeros(4)
+        mujoco.mju_mat2Quat(quat, np.column_stack([x, -Z, np.cross(x, -Z)]).ravel())
+        d2.qpos[self.free:self.free + 7] = [*(p - Z * (self.seg / 2 - NUDGE)), *quat]
+        d2.qpos[self.hinges] = 0
+        mujoco.mj_forward(m, d2)
+        for i in range(d2.ncon):
+            a, b = (m.geom_bodyid[k] for k in (d2.contact[i].geom1, d2.contact[i].geom2))
+            if (a in self.cloth and b in self.arm) or (b in self.cloth and a in self.arm):
+                return True
+        return False
+
 
 # --------------------------------------------------------------------------------- garment
+def pull_out(w, ctrl, tr):
+    """The garment lies flat on the table, as folding left it, and there is no edge to grip. The closed
+    right hand pulls it towards the robot until its near edge sticks out over the table's: a flat garment
+    by pressing on top, a small thick one (folded to stand in a drawer) from behind its far edge."""
+    hook = w.style == "filed"
+    size = dr.TYPES[w.kind][0 if w.style == "flat" else 1]
+    want = min(dr.OVERHANG, 0.4 * size[1])  # more, and it tips over the edge
+    longer = PADS_LOWER if w.gripper != "stock" else 0.0
+    rng = np.random.default_rng(1)
+    tr.stage = "pull out"
+    g.close_gripper(ctrl, S, seconds=0.5)
+    press = Press(w, ctrl)
+    came = 1.0  # how much of the last pull the garment followed; the fingers slip a little
+    for n in range(6):
+        b = body_points(w)
+        near = b[0] - (b[1] - b[0]) / 2  # the middle of its near edge; a camera would tell to about 0.5 cm
+        left = near[1] - (dr.TABLE_Y - want) + rng.normal(0, 0.005)
+        if left < 0.012:
+            break
+        # press where the fingers are still over the table at the end
+        along = (b[1] - b[0]) / np.linalg.norm(b[1] - b[0])
+        at = near + along * min(max(want + 0.025, size[1] / 2), size[1] - 0.015)
+        at[2] = dr.TABLE_Z + size[2] + TIP + longer - PRESS
+        pull = min(left / came, at[1] - dr.TABLE_Y - 0.018)
+        up = 0.08
+        if hook:
+            gap = 0.03  # fingertips come down this far behind it
+            at = near + along * (size[1] + gap)
+            at[2] = dr.TABLE_Z + 0.012 + TIP + longer
+            pull, up = left + gap - 0.018, 0.05 + size[2]  # the finger is about 2 cm deep
+        paths = []
+        for lean in np.radians((0, 15, 30, 45)):
+            a = -np.cos(lean) * Z + np.sin(lean) * Y
+            for s in (1, -1):
+                R = g.tcp_frame(a, s * (np.cos(lean) * Y + np.sin(lean) * Z))
+                end = at - pull * Y
+                paths.append([(at + up * Z, R), (at, R), (end, R), (end + (up + 0.02) * Z + (0.02 * Y if hook else 0), R)])
+        for pair in (paths[k:k + 2] for k in range(0, len(paths), 2)):
+            if pl := fs.plan(ctrl, pair, 1, ["garment"], st := {}, tries=200):
+                break
+        if pl is None:
+            tr.notes.append(f"can't reach the fold to pull it out {st}")
+            return False
+        here, qs, _ = pl
+        g.drive_base(ctrl, here[0], CLEAR_Y, here[2], clear_y=CLEAR_Y)
+        ctrl.move_joints(S, qs[0], 2.5, transit=False)
+        g.drive_base(ctrl, *here, clear_y=None)
+        fs.go(ctrl, qs[0], 0.5)
+        if hook:
+            fs.go(ctrl, qs[1], 0.8)
+            fs.go(ctrl, qs[2], max(1.0, pull / 0.06))
+        else:
+            press.lower(qs[1])
+            press.drag(qs[1], qs[2], max(1.0, pull / 0.06))
+        fs.go(ctrl, qs[3], 0.8)
+        g.drive_base(ctrl, here[0], CLEAR_Y, here[2], clear_y=None)
+        tr.result["pulls"] = n + 1
+        if body_points(w)[:, 2].min() < dr.TABLE_Z - 0.10:
+            tr.notes.append("it fell off the table")
+            return False
+        came = np.clip((b[0] - body_points(w)[0])[1] / pull, 0.4, 1.0)
+    b = body_points(w)
+    near = b[0] - (b[1] - b[0]) / 2
+    tr.result["sticks_out_cm"] = round(100 * float(dr.TABLE_Y - near[1]), 1)
+    if dr.TABLE_Y - near[1] < 0.5 * want:
+        tr.notes.append("couldn't pull the fold out over the table's edge")
+        return False
+    return True
+
+
 def pick(w, ctrl, tr):
     m, d = w.m, w.d
     size = dr.TYPES[w.kind][0 if w.style == "flat" else 1]
     p0 = d.body("garment").xpos.copy()
-    edge = p0 - [0, size[1] / dr.SEGMENTS / 2, 0]
-    R = g.tcp_frame(Y, Z)
-    grasp = edge + NUDGE * Y
+    into = body_points(w)[1] - p0  # square to its edge, however it lies
+    into = into * [1, 1, 0] / np.linalg.norm(into[:2])
+    edge = p0 - into * size[1] / dr.SEGMENTS / 2
+    R = g.tcp_frame(into, Z)
+    grasp = edge + nudge(size) * into
     tr.stage = "pick"
-    pl = fs.plan(ctrl, [[(grasp - 0.10 * Y, R), (grasp, R), (grasp + 0.10 * Z, R)]], 1, ["garment"], st := {})
+    pl = fs.plan(ctrl, [[(grasp - 0.10 * into, R), (grasp, R), (grasp + 0.10 * Z, R)]], 1, ["garment"], st := {})
     if pl is None:
         tr.notes.append(f"can't reach the garment {st}")
         return False
@@ -232,13 +357,13 @@ def lay_paths(w, spot, size, held):
     over = o[2] + dr.WALL_H / 2 - 0.008 + (dr.WALL_H + 0.045) / 2 + 0.02  # to clear the drawer's front going in
     out = []
     if spot.style == "filed":  # lower it, folded edge up, a finger on either side
-        end = mid + [0, 0, ln - NUDGE + 0.006]
+        end = mid + [0, 0, ln - nudge(size) + 0.006]
         for lean in np.radians((0, 12, -12, 20, -20)):  # leaning keeps the wrist off the drawer's front
             a = -np.cos(lean) * Z + np.sin(lean) * Y
             for s in (1, -1):
                 R = g.tcp_frame(a, s * (np.cos(lean) * Y + np.sin(lean) * Z))
-                end = mid + [0, -0.35 * ln * np.sin(lean), ln - NUDGE + 0.006]  # its lower edge swings out
-                out.append(([(np.r_[end[:2], over + ln - NUDGE], R), (end + [0, 0, 0.08], R), (end, R), (end + [0, 0, 0.16], R)], 2))
+                end = mid + [0, -0.35 * ln * np.sin(lean), ln - nudge(size) + 0.006]  # its lower edge swings out
+                out.append(([(np.r_[end[:2], over + ln - nudge(size)], R), (end + [0, 0, 0.08], R), (end, R), (end + [0, 0, 0.16], R)], 2))
         return out
     away = {"front": -Y, "back": Y, "left": -X, "right": X}[spot.facing]
     if held == "open":
@@ -248,12 +373,12 @@ def lay_paths(w, spot, size, held):
         n = np.cross(np.cross(a, Z if tilt else away), a)
         n = away if not tilt else np.cos(tilt) * away - np.sin(tilt) * Z
         for low in (0.022, 0.045, 0.08):
-            end = mid + away * (ln / 2 - NUDGE - 0.015) + [0, 0, t / 2 + low + longer]
+            end = mid + away * (ln / 2 - nudge(size) - 0.015) + [0, 0, t / 2 + low + longer]
             # The hand goes round the far edge, where the garment touches down first: sideways
             # at first, then down. (Down first makes the cloth belly out ahead of the hand and
             # fold up under it.)
             tail = mid - away * ln / 2
-            r = ln - NUDGE
+            r = ln - nudge(size)
             high = r - 0.012 - (end[2] - mid[2])  # from where the hanging far edge just touches
             arc = [end + (tail + 0.04 * ln * away - end) * (1 - np.sin(f)) * [1, 1, 0] + [0, 0, high * np.cos(f)]
                    for f in np.linspace(0, np.pi / 2, 9)]
@@ -306,8 +431,64 @@ def hand_y(w, ctrl, q):
     return g.tcp_pose(w.m, d2, S)[0][1]
 
 
+def pressing(w):
+    """N with which the closed fingers press on the garment being put away. On the robot, the
+    lift's and the arm's motor currents would have to tell; here it is the simulator's contact force."""
+    m, d, total, f = w.m, w.d, 0.0, np.zeros(6)
+    parts = {"garment", *(f"garment_{i}" for i in range(1, dr.SEGMENTS))}
+    for i in range(d.ncon):
+        names = [m.body(m.geom_bodyid[x]).name for x in (d.contact[i].geom1, d.contact[i].geom2)]
+        if any(n in g.FINGERS[S] for n in names) and any(n in parts for n in names):
+            mujoco.mj_contactForce(m, d, i, f)
+            total += abs(f[0] * d.contact[i].frame[2])  # the vertical part
+    return total
+
+
+class Press:
+    """Moves the hand while the lift goes down until the fingers press on the garment, and
+    keeps them pressing as the garment's top rises and falls under them."""
+
+    def __init__(self, w, ctrl):
+        self.w, self.ctrl, self.down = w, ctrl, 0.0  # m below the planned height
+
+    def at(self, q):
+        q = q.copy()
+        q[0] -= self.down
+        return q
+
+    def feel(self):
+        n = pressing(self.w)
+        # small steps: the arm and the pile of clothes are stiff, about 10 N per mm
+        if n < 0.5:
+            self.down = min(self.down + 0.0015, MAX_DOWN)
+        elif n < PRESS_N[0]:
+            self.down = min(self.down + 0.0005, MAX_DOWN)
+        elif n > PRESS_N[1]:
+            self.down = max(self.down - min(0.0015, (n - PRESS_N[1]) * 1e-4), -0.01)
+        return n
+
+    def lower(self, q):
+        self.down = 0.0
+        fs.go(self.ctrl, q, 0.6)
+        while self.feel() < PRESS_N[0] and self.down < MAX_DOWN:
+            self.ctrl.move_joints(S, self.at(q), 0.12, transit=False)
+
+    def drag(self, a, b, seconds):
+        """From arm targets a to b on a straight line."""
+        m, d2 = self.ctrl.m, mujoco.MjData(self.ctrl.m)
+        d2.qpos[:] = self.w.d.qpos
+        d2.qpos[self.ctrl.qadr[S]] = b
+        mujoco.mj_kinematics(m, d2)
+        pose = [x.copy() for x in g.tcp_pose(m, d2, S)]
+        path = fs.follow(al.Controller(m, d2), d2, a.copy(), pose, 0.005) or [b]
+        for q in path:
+            self.ctrl.move_joints(S, self.at(q), max(seconds / len(path), 0.05), transit=False)
+            self.feel()
+
+
 def drag_back(w, ctrl, spot, tr, qs):
     """The closed right hand drags the garment to the back, again and again until it is there."""
+    press = Press(w, ctrl)
     above, start, half, end, off = qs
     rng = np.random.default_rng(0)
     o, _ = w.drawer_pose(spot.drawer)
@@ -321,10 +502,10 @@ def drag_back(w, ctrl, spot, tr, qs):
         part = min(1.0, (left + 0.01) / full)  # the last part of the same stroke
         q0 = half + (start - half) * (2 * part - 1) if part > 0.5 else end + (half - end) * 2 * part
         fs.go(ctrl, q0 + above - start, 0.8)
-        fs.go(ctrl, q0, 0.6)
+        press.lower(q0)
         if part > 0.5:
-            fs.go(ctrl, half, 1.0 * (2 * part - 1))
-        fs.go(ctrl, end, 1.0)
+            press.drag(q0, half, 1.0 * (2 * part - 1))
+        press.drag(half if part > 0.5 else q0, end, 1.0)
         fs.go(ctrl, off, 0.8)
         tr.result["drags"] = n + 1
 
@@ -348,7 +529,11 @@ def place(w, ctrl, spot, tr, plan):
     if grip:
         rest = d.qpos[ctrl.qadr[other]].copy()
         g.set_gripper(ctrl, other, 0.025, seconds=0.2)
-        ctrl.move_joints(other, grip[0], 2.5, transit=False)
+        # around the hanging garment, which it would turn in the fingers or knock out of them
+        planner = ArmPlanner(ctrl, timeout=20.0)
+        if not planner.move(other, grip[0]):
+            tr.notes.append("no planned way for the second arm around the garment")
+            ctrl.move_joints(other, grip[0], 2.5, transit=False)
     if not held(w):
         tr.notes.append("dropped while carrying")
         return False
@@ -386,8 +571,13 @@ def place(w, ctrl, spot, tr, plan):
         g.set_gripper(ctrl, other, 0.025, seconds=0.5)
         ctrl.move_joints(other, grip[0], 1.0, transit=False)
     g.drive_base(ctrl, base[0], CLEAR_Y, base[2], clear_y=None)
+    if grip and not planner.move(other, rest):
+        far = abs(rest[0] - d.qpos[ctrl.qadr[other]][0])
+        ctrl.move_joints(other, rest, max(2.0, far / 0.15), transit=False)  # the lift is slow
     if grip:
-        ctrl.move_joints(other, rest, 2.0, transit=False)
+        off = np.abs(d.qpos[ctrl.qadr[other]] - rest).max()
+        if off > 0.05:
+            tr.notes.append(f"second arm not back in its place ({off:.2f})")
     return True
 
 
@@ -417,7 +607,7 @@ def judge(w, spot, before, tr):
     return bool(inside and off < 0.04 and turn < (15 if w.style == "flat" else 25) and flat and top < dr.WALL_H + 0.01 and moved < 0.03)
 
 
-def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False):
+def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, from_fold=False):
     warnings.filterwarnings("ignore")
     tr = Trial(robot, seed, kind)
     home = dr.random_home(seed)
@@ -460,13 +650,22 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False):
         tr.notes.append(f"no way to lay it there: {dict(sorted(st.items(), key=lambda kv: -kv[1])[:4])}")
         return tr
     edge = both.edge if both else plan[0]
-    w = dr.World(seed, robot, kind, home, held=edge, gripper=gripper)
+    lies = None
+    if from_fold:  # where a finished fold may lie: up to 18 cm in from the table's edge, a little turned
+        r = np.random.default_rng([seed, list(dr.TYPES).index(kind)])
+        lies = (r.uniform(-0.05, 0.05), r.uniform(0.06, 0.18), np.radians(r.uniform(-6, 6)))
+    w = dr.World(seed, robot, kind, home, held=edge, gripper=gripper, lies=lies)
     w.reset(base=(0.0, CLEAR_Y, np.pi / 2))
     ctrl = al.Controller(w.m, w.d, on_step=on_step)
     ctrl.run(0.5)
     if not open_drawer(w, ctrl, spot.drawer, tr):
         return tr
     before = (others(w), w.d.qpos[w.m.joint(f"drawer{spot.drawer}").qposadr[0]])
+    t0 = w.d.time
+    if from_fold and not pull_out(w, ctrl, tr):
+        return tr
+    if from_fold:
+        tr.result["pull_out_s"] = round(w.d.time - t0)
     if not (th.pick(w, ctrl, tr, both) if both else pick(w, ctrl, tr)):
         return tr
     tr.result.update(edge=edge, spot=[round(float(v), 3) for v in (*spot.pos, spot.z)], style=spot.style, facing=spot.facing, on=spot.on)
@@ -476,13 +675,15 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False):
     ok = judge(w, spot, before, tr)
     closed = close_drawer(w, ctrl, spot.drawer, tr)
     tr.result["closed"] = bool(closed)
+    tr.result["seconds"] = round(w.d.time)  # simulated, the whole job
     tr.stage = "done"
     tr.success = ok and closed
     return tr
 
 
 def job(a):
-    robot, seed, kind, mp4, hold, gripper, two = a
+    robot, seed, kind, mp4, hold, gripper, two, *more = a
+    from_fold = bool(more and more[0])
     t0 = time.time()
     frames, rend, on_step = [], [None], None
     if mp4:
@@ -494,7 +695,7 @@ def job(a):
                 rend[0].update_scene(d, "view")
                 frames.append(rend[0].render().copy())
     try:
-        tr = run(robot, seed, kind, on_step, hold, gripper, two)
+        tr = run(robot, seed, kind, on_step, hold, gripper, two, from_fold)
     except Exception as e:  # a crash is a failed trial, not the end of the batch
         import traceback
 
@@ -515,12 +716,13 @@ def main():
     ap.add_argument("--gripper", choices=("stock", "flat_pads", "wide_flat_pads", "clothes_jaws"), help="overrides the robot's own")
     ap.add_argument("--one-hand", action="store_true", help="don't hold the drawer with the other hand")
     ap.add_argument("--two-hands", action="store_true", help="carry with both hands where they can (two_hands.py), else with one")
+    ap.add_argument("--from-fold", action="store_true", help="start with the fold lying flat on the table, no edge sticking out")
     ap.add_argument("--mp4", default=None, help="folder for videos")
     ap.add_argument("--out", default=None, help="add one JSON line per trial to this file")
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
     seeds = [s for part in a.homes.split(",") for s in (range(int(part.split("-")[0]), int(part.split("-")[-1]) + 1))]
-    jobs = [(r, s, t, a.mp4, not a.one_hand, a.gripper, a.two_hands) for r in a.robot.split(",") for s in seeds for t in a.types]
+    jobs = [(r, s, t, a.mp4, not a.one_hand, a.gripper, a.two_hands, a.from_fold) for r in a.robot.split(",") for s in seeds for t in a.types]
     done = []
     with ProcessPoolExecutor(a.workers) as ex:
         for r in (f.result() for f in as_completed([ex.submit(job, j) for j in jobs])):
