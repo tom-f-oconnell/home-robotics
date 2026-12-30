@@ -16,6 +16,16 @@ from homebot import core, skills  # noqa: E402
 from household import food_can, pedal_can  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _roll_setting_back():
+    """The kitchen scene asks for exact hand rolls, a setting that all simulated robots share."""
+    from homebot.robot import Controller
+
+    before = Controller.EXACT_ROLL
+    yield
+    Controller.EXACT_ROLL = before
+
+
 def _can_alone(size="3oz"):
     c = food_can.can("can", size)
     xml = (f'<mujoco><compiler angle="degree"/><option timestep="0.002" cone="elliptic" impratio="10" noslip_iterations="10"/><asset>{c.assets}</asset>'

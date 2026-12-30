@@ -49,11 +49,12 @@ def _goto(ctx, hand, way, ignore, label, facing=None):
     return drive(ctx, plan.base, label)
 
 
-def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), room=0.008):
+def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), room=0.008, stiff=False):
     """Like _goto and then on to way[0], for a tool from which something hangs or will hang: stand where the hand does
     the whole way without any joint turning fast (close to the shoulder, or at a joint's end, the hand
     swerves by a centimetre, enough to hit the stand and lose what hangs). `front`: the side
-    to stand on (None: any). `turns`: limits on the joints' turning to try (rad per 2 cm)."""
+    to stand on (None: any). `turns`: limits on the joints' turning to try (rad per 2 cm). `stiff`: prefer to
+    stand where the hand is close under its shoulder, for a hard pull: a stretched arm winds up and springs."""
     r = ctx.robot
     busy = hand in ctx.memory.get("held", {})
     p, R = r.tcp_pose(hand)
@@ -70,7 +71,7 @@ def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), 
     fails = 0
     here = (x0, y0, yaw0)
     loose = busy and not ctx.memory.get("hanging", {}).get(ctx.memory["held"][hand])
-    looks = [(c, b, False) for c in turns for b in (here, *(b for _, b in spots))]
+    looks = [(c, b, False) for c in turns for b in ((here,) if not stiff else ()) + tuple(b for _, b in spots)]
     if loose:  # nothing hangs from it: the hand may tilt on its way there, so any arm shape will do
         looks += [(c, b, True) for c in turns for b in (here, *(b for _, b in spots))]
     for turn, b, anew in looks:
@@ -110,7 +111,8 @@ def _rise_to(ctx, hand, pose, seconds=1.2):
     r = ctx.robot
     z = max(float(r.tcp_pose(hand)[0][2]), float(pose[0][2]))
     above = (np.array([*pose[0][:2], z]), pose[1])
-    if r.folding_arms and hand not in ctx.memory.get("held", {}):  # unfolding along a line can dip to the counter
+    far = float(np.linalg.norm(r.tcp_pose(hand)[0] - above[0])) > 0.05  # else it is there, in the shape its way was checked for
+    if r.folding_arms and far and hand not in ctx.memory.get("held", {}):  # unfolding along a line can dip to the counter
         for start in ([above, pose], [pose]):
             qs = r.reachable_here({hand: start}, tol=0.01)
             if qs is not None and r.swing_to_pose(hand, start[0], joints=qs[hand][0]):
@@ -453,7 +455,8 @@ def slide_from_holder(ctx, item, holder, hand="right", point="top"):
     _rise_to(ctx, hand, way[0])
     r.move_hands({hand: way[1]}, 0.8, steps=3)
     r.close_gripper(hand)
-    r.move_hands({hand: way[2]}, 1.2, steps=5)
+    # slowly and a millimetre up: a hand that trails its commands tilts, and then presses the can onto the rail
+    r.move_hands({hand: (way[2][0] + UP * 0.001, way[2][1])}, 3.5, steps=14)
     r.set_gripper(hand, min(r.max_opening, r.gripper_opening(hand) + 0.03))
     r.move_hands({hand: way[3]}, 0.8, steps=3)
     r.wait(0.2)
@@ -497,7 +500,7 @@ def pull_tab_lid(ctx, item, tool, hand="left", speed=0.03):
 
     way = [at(-0.0145, 0.10), at(-0.0145, 0.0), at(-0.0045, 0.0), at(-0.0045 - L, L), at(-0.0045 - L + 1.6 * inner + 0.04, L + 2 * inner + 0.05)]
     ign = item_bodies(ctx, item) + item_bodies(ctx, tool)
-    fail = _goto_calmly(ctx, hand, way, ign, "to the can") and _goto(ctx, hand, way, ign, "to the can")
+    fail = _goto_calmly(ctx, hand, way, ign, "to the can", stiff=r.folding_arms) and _goto(ctx, hand, way, ign, "to the can")
     if fail:
         return fail
     _rise_to(ctx, hand, way[0], 1.5)
@@ -546,13 +549,18 @@ def pull_tab_lid(ctx, item, tool, hand="left", speed=0.03):
     ctx.note("toe under the tab", aim_mm=[round(1000 * v, 1) for v in aim], down_mm=[round(1000 * v, 1) for v in down], hooked_mm=[round(1000 * v, 1) for v in hooked])
     z_under = hooked[1]
     # round the tab's nose: follow the ring from how high the toe has really come
-    cmd = state["h"]
+    cmd, eased = state["h"], False
     for _ in range(int(8.0 / dt)):
         h = toe_now()[1] - z_under
         ang = np.arcsin(np.clip(h / L, 0, 1))
         cmd += speed * 0.5 * dt
-        state["a"], state["h"] = -0.0045 - L * (1 - np.cos(ang)) - 0.0007, cmd
+        a = -0.0045 - L * (1 - np.cos(ang)) - 0.0007
+        state["a"], state["h"] = state["a"] + float(np.clip(a - state["a"], -0.0015, 0.0015)), cmd
         r.stream_hand(hand, at(state["a"], state["h"], fix), dt)
+        if not eased and ctx.world.lid(item)["popped"]:  # the pull is gone all at once: take back what the arm had wound up
+            eased, cmd = True, toe_now()[1] - 0.010  # and brake, or the jerk tears the lid and throws it off the hook
+            for _ in range(10):
+                r.stream_hand(hand, at(state["a"], cmd, fix), dt)
         if h > 0.93 * L:
             break
     lid = ctx.world.lid(item)
