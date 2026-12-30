@@ -60,11 +60,11 @@ arm motors can draw [16 A each](https://aifitlab.com/products/damiao-dm-j4340-2e
 | --- | --- | --- |
 | [Power Queen 24 V 50 Ah LiFePO4](https://ipowerqueen.com/products/power-queen-24v-50ah-smart-lifepo4-battery), 1,280 Wh, 50 A continuous, 9.6 kg | $268 | Replaces the stock battery and any power station. Its weight counts towards the 30 kg wanted low in the base |
 | [Victron IP22 24 V, 8 A charger](https://nvnmarine.com/products/110881-victron-blue-smart-ip22-24vdc-8a-1), in the dock | $146 | 28.8 V and then a lower float voltage, for a robot that stays docked. A plain [10 A one](https://us.sokbattery.com/product-page/sk24v10a-sok-battery-charger-for-24v-lifepo4-battery) is $89, but its 29.2 V is this battery's upper limit |
-| [ODrive 3.6 copy, 56 V version](https://www.newegg.com/p/2TP-005J-00J22) | $66 | See below |
-| 40 A main fuse, a smaller fuse per branch, switch, battery current and voltage sensor | $30 est. | None are in AhaRobot's list |
+| A smaller fuse per branch, switch, battery current and voltage sensor | $15 est. | None are in AhaRobot's list |
 | Dock contacts (sprung, 10 A or more), relay, printed frame, printed AprilTag | $30 est. | |
 
-About $540, or about $490 more than the landed estimates in the main README, which include the stock battery and an ODrive already owned. Keep the 12 V converter if its input range goes to 29 V (not stated; many go to 32 or 36 V).
+About $460, or about $405 more than the totals in the main README, which include the stock battery. The 56 V ODrive copy and main fuse this battery
+needs are already in those totals, under [base drive](../../README.md#base-drive-for-either-robot-about-66). Keep the 12 V converter if its input range goes to 29 V (not stated; many go to 32 or 36 V).
 
 - **A 24 V ODrive can't be used with this battery.** Its firmware [trips at 1.07 x 24 = 25.7 V](https://github.com/odriverobotics/ODrive/blob/fw-v0.5.6/Firmware/MotorControl/odrive_main.h), and its
   capacitors are [said to be 25 V parts](https://discourse.odriverobotics.com/t/overvoltage-error-with-24v-lithium-ion-batteries/5969). This battery rests near 26.5 V and charges at 28.8 V. A 7-cell lithium-ion pack (29.4 V full) has the same problem.
