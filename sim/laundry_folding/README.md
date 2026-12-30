@@ -613,7 +613,8 @@ one included. The fifth (Seen_5) can't meet the rule this way: its hem corners m
 start 13.2 cm apart.
 First run on simulated cloth, one position: 2 of 5 on each design (pitch arms before: 0, tall design: 4). On two shirts the
 second sleeve ended too far out, because its fold line was drawn from shoulders that the first side had pulled askew. Both
-lines are now fixed beforehand (not yet run on simulated cloth).
+lines are now fixed beforehand. That version passed 0 of 7, because it also took the sleeves 3 cm in from the end
+and the rest doubled back, as the grasp bench had already shown. They are now taken 1.2 cm in (not yet run on simulated cloth).
 
 *Ending at the table's edge* (`--edge-out 0.05`), so that the hand that puts the garment away can grip an
 edge without first pulling the fold there (72 s a piece in `sim/clothes_storage`). Only the open
@@ -624,7 +625,8 @@ can't pass anyway) and 5 of 5 short trousers. Long trousers and short tops are f
 motions as before, and stick out over the table's left edge, so the robot has to drive round to it.
 **On simulated cloth 5 cm is too much for long tops:** 5 of 10 passed on each design, against 8 and 10 of 11 without. The
 shoulders and collar already hang down when folding starts; they pull the shirt askew, and two shirts slid off
-the table in part or whole. What sticks out droops, so it reaches only 2 to 3 cm beyond the edge. 3 cm is being tried.
+the table in part or whole. What sticks out droops, so it reaches only 2 to 3 cm beyond the edge. Long trousers over
+the left edge did worse still, 1 of 6 on each design (`docs/runs/edge_out_1229`). So don't use `--edge-out` for these two.
 For the folded edge there is `--pull OUT PRESS`: straight after folding, one hand presses on the pile
 and pulls it over the front edge, about 8 to 10 s. The arms of both designs can do it for long tops
 and both kinds of trousers (4 of each tried, without cloth). On simulated cloth
