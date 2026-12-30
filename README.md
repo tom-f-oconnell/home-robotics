@@ -159,6 +159,10 @@ the shelf (cups and bowls stay upside down). In the
 robots. A whole load in one go (9 to 15 dishes, plates stacked at 1.55 m, cups and bowls at 1.83 m)
 also works: over 7 layouts, 130 of 136 dishes with `tall_onepost`, which runs out of room for cups on a
 crowded shelf, and 136 of 136 with `pitch_onepost` ([details](sim/design_study/README.md)).
+Starting from a shut dishwasher, the robot can also open the door, move the racks, and put the cutlery and
+chef knife away in the same run: in 8 runs (4 per robot)
+it put away all 112 dishes, 45 of 52 pieces of cutlery and 7 of 8 chef knives, in 45 to 57 simulated minutes a run.
+The simulator still opens the cutlery drawer.
 Loading is harder in the realistic one: in another test it fell from 30 to 21 of 30 for the taller lift
 without a post, and from 20 to 11 of 30 for the new arms.
 

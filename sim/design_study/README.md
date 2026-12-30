@@ -290,13 +290,39 @@ plates stacked at 1.55 m, cups on one 38 cm wide shelf at 1.83 m and bowls on th
 
 - **What `tall_onepost` misses is cups.** Five of its six misses found no way onto the cup shelf among the 3 or 4 cups
   already there: the stock arm comes in level and needs room beside the cup. The order matters (glasses first left out all 3 mugs of
-  layout 3). A second cup shelf should fix it; not tried. The sixth was a mug lost while picking it up.
+  layout 3). A second cup shelf fixed it, see below. The sixth was a mug lost while picking it up.
 - **Time:** about 2.5 simulated minutes a dish, 22 to 38 a load, at the slow speeds of these scripts and one arm at a time.
 - **Faults fixed on the way:** fingers opened too far between plates pushed the next one over; glasses at the rack's edge are now gripped
   from above; a hand that lands on something backs out and tries again later.
 - **Speed of the simulation:** MuJoCo's sleep. In the realistic racks plates tremble and never sleep at the default
   tolerance, so it is 5e-3 there.
-- **Still easier than real life:** the simulator slides the racks and gives the positions; the chef knife and cutlery are left
+- **Still easier than real life:** in this table the simulator slides the racks, and it gives the positions; the chef knife and cutlery are left
   out or left behind; dishes that find no place are dropped on purpose; finger friction is assumed (1.5).
 
-Not tested: cutlery with a post, laundry with a post.
+### From a shut dishwasher, with the cutlery (`--door --cutlery`)
+
+The dishwasher starts shut. The robot opens the door, pulls the lower rack out, swaps the racks for the cups and the
+chef knife, and swaps them back for the cutlery basket (`unload_cycle.py`, built on `sim/dishwasher_cycle`).
+Side plates now go on top of the dinner plates, and glasses on the shelf that frees at 1.55 m.
+
+    MUJOCO_GL=egl python sim/design_study/unload_full.py --robot tall_onepost --dishwasher real --seeds 3 6 --door --cutlery
+
+| Layouts 3 and 6 | Dishes | Door and rack steps | Cutlery in its slot | Chef knife in its block |
+| --- | --- | --- | --- | --- |
+| `tall_onepost`, simple | 28 of 28 | 12 of 12 | 12 of 13 | 1 of 2 |
+| `tall_onepost`, realistic | 28 of 28 | 12 of 12 | 11 of 13 | 2 of 2 |
+| `pitch_onepost`, simple | 28 of 28 | 12 of 12 | 10 of 13 | 2 of 2 |
+| `pitch_onepost`, realistic | 28 of 28 | 12 of 12 | 12 of 13 | 2 of 2 |
+
+- **What still fails is cutlery:** pieces that slip from the fingers over the drawer or find no way into their slot, and
+  pieces that end up where no grasp is found afterwards. One chef knife found no way into the block.
+- **Time:** 45 to 57 simulated minutes a run.
+- **Plates in the simple dishwasher** rolled up to 15 cm along their flat rack when it moved. The simple racks now have
+  rolling friction (1 cm) with `--door`; the realistic racks' wires hold plates without it.
+- **Fingertips between rack wires** couldn't close on a mug; they are lifted 2 cm and tried again.
+- **Planning limits are in wall-clock time.** On a busy computer they ran out and the robot took an unplanned way
+  into the door. `unload_cycle.py` sets them longer; 10 of 10 repeats with 10 at once on 4 cores then worked.
+- **Still easier than real life:** the simulator opens and shuts the cutlery drawer and gives the positions. Finger
+  friction is assumed (1.5). Both layouts were also used while fixing the dish steps.
+
+Not tested: laundry with a post.
