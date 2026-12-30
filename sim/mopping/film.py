@@ -3,7 +3,7 @@ than the recorder (python -m homebot.run mop_room) where there is no graphics ca
 
     python sim/mopping/film.py tall_onepost 0 out_dir [max_spots] [chairs]
 
-Writes <robot>_<seed>.mp4 (30x speed) and <robot>_<seed>.json (every check)."""
+Writes <robot>_<seed>.mp4 (60x speed) and <robot>_<seed>.json (every check)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ os.environ.setdefault("MUJOCO_GL", "egl")
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 
-def main(robot, seed, out, max_spots=80, every=1.0):
+def main(robot, seed, out, max_spots=80, every=2.0):
     os.environ["HOMEBOT_ROBOT"] = robot
     import imageio
     import mujoco
