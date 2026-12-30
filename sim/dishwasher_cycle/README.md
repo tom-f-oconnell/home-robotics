@@ -30,11 +30,15 @@ while working on it:
 | button on the door's top edge, layout 10, `pitch_onepost` | 1 of 1 | 1 of 1 |
 
 - **Pod into the cup:** on its own, 19 of 20 on the first try and 1 on the second (10 layouts, both robots). In the
-  16 whole runs, 11 needed one try and the others 2 to 5. An earlier version needed up to 7 and sometimes gave up.
+  16 whole runs, 10 needed one try and the others 2. An earlier version needed up to 7 and sometimes gave up.
 - **Stray pods:** a pod dropped on the door is noticed and put back in the bucket before the lid is shut (8 of 8).
 - **Top-edge button:** the door latched 2.7 to 2.9 s after the second press; the machine allows 4 s.
-- No dish fell over; in one layout a table knife shifted in the basket.
-- A whole routine takes 6.5 to 11.5 minutes of simulated time.
+- No dish fell over; in two runs a piece of cutlery shifted in the basket.
+- A whole routine takes 7 to 10 minutes of simulated time.
+- **Sleeping objects:** for speed, MuJoCo doesn't simulate things that are nearly still, which can also freeze a dish that
+  has only just begun to tip. So everything runs freely for half a second after each step and 2 s before scoring
+  (`cycle.run_awake`). The 16 runs above were scored that way, and layout 7 also passed 4 of 4 with everything simulated
+  throughout (`--no-sleep`, up to 13 times slower). The separate pod tests were done before this change.
 - After the loading task (one dinner plate), both robots started the machine in the same simulation (one run each,
   with earlier code).
 

@@ -17,7 +17,7 @@ warnings.filterwarnings("ignore")
 
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
-from cycle import Cycle, let_sleep  # noqa: E402
+from cycle import Cycle, let_sleep, run_awake  # noqa: E402
 from motions import Controller, Mover, scene, variants, wd  # noqa: E402
 
 START_BASE = (-0.9, -1.45, np.pi / 2)
@@ -66,10 +66,10 @@ def standing(m, d, lay):
     return out
 
 
-def run(robot, seed, on_step=None, dishes=True, only=None, say=print, tries=3, plan_seconds=25.0, racks=("upper", "lower")):
+def run(robot, seed, on_step=None, dishes=True, only=None, say=print, tries=3, plan_seconds=25.0, sleep=True, racks=("upper", "lower")):
     from planning import ArmPlanner
 
-    m, d, lay = build(robot, seed, dishes=dishes)
+    m, d, lay = build(robot, seed, dishes=dishes, sleep=sleep)
     ctrl = Controller(m, d, on_step=on_step)
     ctrl.planner = ArmPlanner(ctrl, seed=seed)
     machine = wd.Machine(m, d)
@@ -115,6 +115,9 @@ def run(robot, seed, on_step=None, dishes=True, only=None, say=print, tries=3, p
                 reopened = cy.step("push lower rack back in", cy.push_rack, "lower") and cy.step(
                     "pull upper rack out", cy.pull_rack, "upper")
         ok = reopened
+    run_awake(ctrl, 2.0)
+    if only is None:  # still as it should be once everything has come to rest
+        ok = ok and machine.rack("upper") < scene.RACK_OUT_Q + 0.03
     fallen = upset(m, d, lay, before) if dishes else []
     return dict(robot=robot, seed=seed, dishwasher=scene.DISHWASHER, ok=bool(ok), started=bool(started), reopened=reopened,
                 steps=[dict(name=s.name, ok=s.ok, tries=s.tries, sim_s=s.sim_s, notes=s.notes) for s in cy.steps],
@@ -133,6 +136,7 @@ def main():
     ap.add_argument("--plan-seconds", type=float, default=25.0)
     ap.add_argument("--video", default=None, help="folder for MP4s")
     ap.add_argument("--out", default=None, help="JSON lines file to add results to")
+    ap.add_argument("--no-sleep", action="store_true", help="simulate things at rest too (much slower)")
     ap.add_argument("--button", choices=("front", "top"), default="front", help="on the front, or on the door's top edge")
     args = ap.parse_args()
     scene.use_dishwasher(args.dishwasher)
@@ -152,7 +156,7 @@ def main():
                     frames.append(rend[0].render())
 
             t0 = time.time()
-            r = run(robot, seed, on_step, not args.empty, args.only, tries=args.tries, plan_seconds=args.plan_seconds)
+            r = run(robot, seed, on_step, not args.empty, args.only, tries=args.tries, plan_seconds=args.plan_seconds, sleep=not args.no_sleep)
             r["wall_s"] = round(time.time() - t0)
             print(json.dumps(r), flush=True)
             if args.out:
