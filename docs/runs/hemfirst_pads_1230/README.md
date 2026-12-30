@@ -30,7 +30,8 @@ The same command with `SEED=1`, 10 runs, no crashes, no refusals.
 - Seen_0 is the only garment that passes in all four runs. Seen_5 fails in all four.
 - Of the 6 failures, 5 miss the distance between the sleeve ends (p2-p3) and 2 the hem's width (p4-p5). Five miss by 0.6
   to 2.7 cm, and one by 7.2 cm (Seen_5 on pitch_onepost).
-- Sides first with pads hasn't been run from this start, so whether hem first is the better order rests on seed 0.
+- Sides first with pads also passes 4 of 10 from this start, so 8 of 20 over both ([pads_1230](../pads_1230/README.md)).
+  Hem first is only slightly ahead on passes, but none are refused (6 of 20 are with sides first).
 - No hand left with cloth on it. No fingers in the table, no arms overlapping. Cloth deep in a finger while held in 3
   of 40 grips, never after opening.
 

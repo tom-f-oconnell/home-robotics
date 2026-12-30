@@ -304,17 +304,17 @@ So the tray needs a friction of about 0.6 with cloth. With one that lies flat in
 The misses with the long handle are trousers in the lowest drawer on both designs, and on `pitch_onepost` also the third drawer, where the left hand doesn't get down to the
 fold: its arm sits on the post.
 
-**Whole garments** (`run_tray.sh` on the 3090, docs/runs/tray_1230: the last frame of eight folding recordings, one run each; aim: cover 0.8 or more,
+**Whole garments** (`run_tray.sh` on the 3090, docs/runs/tray_all_1230: the last frame of eight folding recordings, one run each; aim: cover 0.8 or more,
 points under 2 cm out of place on average):
 
 | friction (cloth, floor, tray) | arrived neat | cover |
 | --- | --- | --- |
-| 0.25, 0.61, 0.6 | 8 of 8 | 0.91 to 1.03 |
-| 0.5, 0.4, 0.6 | 4 of 8: the 4 trousers; none of the 4 long tops | trousers 0.82 to 0.92, long tops 0.71 to 0.77 |
+| 0.25, 0.61, 0.6 | 8 of 8 | 0.98 to 1.09 |
+| 0.5, 0.4, 0.6 | 8 of 8 | long tops 0.86 to 0.91, trousers 0.97 to 1.02 |
 
-No fold shifted while carried. In that run 3.5 cm of the cloth hung past the tray's far end. For the long tops that was too much. With 1.5 cm all four arrive neat at 0.5, 0.4, 0.6
-(cover 0.85 to 0.90, `run_tray_tops.sh`, docs/runs/tray_tops_1230), so that is now the default here and for the robots. Drawing the overhanging part flat while setting down (`--sweep`)
-didn't help. Trousers, and the usual cloth friction, haven't been tried with 1.5 cm yet.
+They end within 1.8 cm of where the tray had them, short trousers up to 3.1. This is with 1.5 cm of the fold hanging past the tray's far end. With 3.5 cm, the 4 long tops failed at the
+second friction (docs/runs/tray_1230). Drawing the overhanging part flat while setting down (`--sweep`) didn't help (docs/runs/tray_tops_1230).
+The tray starts in the right place under the fold here. A fold that lands a few cm off, as real ones do, hasn't been tried.
 
 **The robots doing it, in physics** (`tray_put.py`, or `put_away.py --tray`): the right hand takes the loaded tray off the table by an upright grip at the end of
 its handle, lowers it into the open drawer, the left fingertips press, the right hand draws the tray out and puts it back on the table, and the robot shuts the drawer. T-shirts, trousers
