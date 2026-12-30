@@ -573,20 +573,27 @@ design and 8 of 10 on the pitch arms. **Not yet run on full-resolution cloth**, 
 still `fixed`. On a real robot it means standing elsewhere at the table.
 
 *Long trousers.* A first fix, carrying the leg round an arc, was wrong: 9 of 24 on the two
-designs against 17 of 24 (`docs/runs/fix_trousers_1229`). It is gone and the low carry is the
-default. `leg_bench.py` (a leg-sized strip, no arm, CPU) reproduces both: the crease is pulled
+designs against 17 of 24 (`docs/runs/fix_trousers_1229`). It is gone. `leg_bench.py` (a leg-sized strip, no arm, CPU) reproduces both: the crease is pulled
 to the waist while the hand comes down, and the crotch, 14.5 cm from the waistband, turns
 over with it. Where it ends, in cm (one run each):
 
 | carry | cuff let go 1.2 cm short | 3 cm short |
 | --- | --- | --- |
-| low (default) | 11.6 | 13.3 |
+| low | 11.6 | 13.3 |
 | round arc | 10.4 | |
 | up and down at a slant | 12.8 | 13.8 |
 | `peak`: slant up, steep down | 12.6 | 14.5 (unmoved) |
 
-`--leg-path peak --leg-short 0.03` reaches everything on both designs in the check without
-cloth. It is **not the default until whole trousers have shown it helps**.
+On whole trousers (`docs/runs/trousers_short_1229`, 12 pairs, both designs, one position):
+
+| carry | 1.2 cm short | 3 cm short | smallest room to a rule, 3 cm |
+| --- | --- | --- | --- |
+| low | 17/24 | 23/24 | -0.9 cm |
+| `peak` | | 24/24 | 0.6 cm |
+
+So letting go 3 cm short is what helps; the two carries are too close to tell apart. The
+default is now `peak` at 3 cm. Much more than 3 cm would start to break the rule on how
+near the cuffs must be to the waistband.
 
 *Were the fingers through the cloth?* Newton keeps the cloth's points out of the fingers, not
 the faces between them, so a finger can cut through (found on a 1 cm mesh in
