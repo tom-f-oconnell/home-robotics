@@ -208,7 +208,7 @@ def unload_seen(env, ctrl, robot, log=print, looks=30, seed=0):
                             sim_s=round(d.time - t0), wall_s=round(time.time() - w0))))
         if not good:
             idle += 1
-            if idle > 2:
+            if idle > 3:
                 break
             continue
         used, got_one = set(), False
@@ -236,7 +236,7 @@ def unload_seen(env, ctrl, robot, log=print, looks=30, seed=0):
                                 ok=bool(r.correct_zone), aligned=bool(r.oriented and r.correct_zone), notes=notes,
                                 sim_s=round(d.time), wall_s=round(time.time() - t1))))
         idle = 0 if got_one else idle + 1
-        if idle > 2:
+        if idle > 3:
             break
     eyes.close()
     return sc
