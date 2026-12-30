@@ -34,7 +34,7 @@ def path(w, spot, lean):
     o, _ = w.drawer_pose(spot.drawer)
     size = dr.TYPES[w.kind][0]
     depth = dr.turned_size(size, spot.facing)[1]
-    floor = o[2] + spot.z - size[2] / 2
+    floor = o[2] + spot.z
     front = o[1] - dr.IN_D / 2
     far = min(o[1] + spot.pos[1] + depth / 2, o[1] + dr.IN_D / 2 - 0.005)
     L = depth - BEYOND + SPARE
@@ -70,7 +70,7 @@ def slope_path(w, spot, handle):
     o, _ = w.drawer_pose(spot.drawer)
     size = dr.TYPES[w.kind][0]
     depth = dr.turned_size(size, spot.facing)[1]
-    floor = o[2] + spot.z - size[2] / 2
+    floor = o[2] + spot.z
     front = o[1] - dr.IN_D / 2
     far = min(o[1] + spot.pos[1] + depth / 2, o[1] + dr.IN_D / 2 - 0.005)
     x = o[0] + spot.pos[0]

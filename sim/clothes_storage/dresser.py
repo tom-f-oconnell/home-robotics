@@ -208,7 +208,39 @@ def shelf_xml():
             f'limited="true" damping="6" frictionloss="{SHELF_N}"/>{"".join(g)}</body>')
 
 
-def scene_xml(home: Home, kind: str | None, style: str = "flat", held: str = "spine", shelf: bool = False) -> str:
+# The tray a garment is folded on: a light 4 mm board, a flat bar as handle, and at its end an upright fin between two
+# posts that the hand takes from above. The posts bear on the edges of the fingers, so the grip needn't hold the load's lever by friction.
+TRAY_T, TRAY_LONG, TRAY_MU = 0.004, 0.46, 0.6  # thickness; far end to the middle of the fin; friction with cloth
+TRAY_PAST, TRAY_BEYOND = 0.03, 0.035  # it reaches this far past the fold's near edge, and stops this short of the far one
+FIN_H, FIN_GRIP, FIN_ROOM, FIN_T = 0.092, 0.048, 0.060, 0.04  # height; where it's gripped; between the posts (the fingers are 5.5 cm wide); thickness: the gripper's motor presses harder the further it is from closed
+
+
+FIN_OUT = 0.09  # m the fin is in front of the table; any further and the empty tray tips off it
+FIN_LEAN = {False: np.radians(28), True: np.radians(20)}  # its top leans towards the drawer, so that the hand needn't lean back when
+# the loaded tray sags: more for the stock arm, whose wrist can't lean back at all, than for the pitch arm (True)
+
+
+def tray_xml(size, lean):
+    """Origin: middle of its far edge, underside; the handle points to -y. size: footprint of the garment as it lies in the drawer."""
+    depth = size[1] - TRAY_BEYOND + TRAY_PAST
+    grey, dark = (0.86, 0.86, 0.82, 1), (0.25, 0.25, 0.27, 1)
+    cloth = f'condim="4" priority="1" friction="{TRAY_MU} 0.005 0.001"'
+    hard = 'condim="4" friction="1 0.01 0.001"'
+    bar = TRAY_LONG + 0.05 - depth + 0.02
+    g = [_box("tray_g", (size[0] - 0.01, depth, TRAY_T), (0, -depth / 2, TRAY_T / 2), grey, f'mass="{1.5 * size[0] * depth:.3f}" {cloth}'),
+         _box("tray_bar", (0.04, bar, 0.008), (0, -depth + 0.02 - bar / 2, 0.004), dark, f'mass="{0.35 * bar:.3f}" friction="0.4 0.005 0.001"')]
+    # the fin and its posts, turned about where the hand grips
+    q = f'quat="{np.cos(lean / 2):.6f} {-np.sin(lean / 2):.6f} 0 0"'
+    turn = np.array([[np.cos(lean), np.sin(lean)], [-np.sin(lean), np.cos(lean)]])
+    parts = [("tray_fin", (FIN_T, FIN_ROOM + 0.03, FIN_H), 0.0, f'mass="0.03" {hard} {q}')]
+    parts += [(None, (FIN_T + 0.05, 0.012, FIN_H), e * (FIN_ROOM + 0.012) / 2, f'mass="0.01" condim="4" friction="0.4 0.005 0.001" {q}') for e in (-1, 1)]
+    for name, dims, y, more in parts:
+        dy, dz = turn @ [y, 0.004 + FIN_H / 2 - FIN_GRIP]
+        g.append(_box(name, dims, (0, -TRAY_LONG + dy, TRAY_T + FIN_GRIP + dz), dark, more))
+    return f'<body name="tray" pos="0 0 6"><freejoint name="tray_free"/>{"".join(g)}</body>'
+
+
+def scene_xml(home: Home, kind: str | None, style: str = "flat", held: str = "spine", shelf: bool = False, tray=None) -> str:
     b = []
     d_out = IN_D + 2 * T
     x_out = IN_W / 2 + 2 * T + 0.004
@@ -237,6 +269,8 @@ def scene_xml(home: Home, kind: str | None, style: str = "flat", held: str = "sp
         b.append(_box(None, (0.03, TABLE_D - 0.1, TABLE_Z - 0.03), (TABLE_X + sx * (TABLE_W / 2 - 0.02), TABLE_Y + TABLE_D / 2, (TABLE_Z - 0.03) / 2), (0.6, 0.5, 0.4, 1)))
     if shelf:
         b.append(shelf_xml())
+    if tray:
+        b.append(tray_xml(turned_size(TYPES[kind][0], tray[0]), tray[1]))
     b += [block_xml(it, TYPES[it.type][2]) for it in home.items]
     if kind:
         b.append(carried_xml(kind, style, held))
@@ -254,16 +288,17 @@ class World:
     """The scene with the robot in it. `kind` is the garment staged on the table (or None)."""
 
     def __init__(self, seed=0, robot: str | None = "tall", kind: str | None = None, home: Home | None = None,
-                 held: str = "spine", gripper: str | None = None, lies: tuple | None = None, shelf: bool = False):
+                 held: str = "spine", gripper: str | None = None, lies: tuple | None = None, shelf: bool = False, tray: str | None = None):
         """`lies` (x, y, yaw): the garment lies on the table as folding left it, its near edge y inside the
         table's front edge, instead of sticking out over that edge ready to be gripped. `shelf`: the table has a pull-out shelf, out at first; y < 0 is then on it."""
-        self.lies, self.shelf = lies, shelf
+        self.lies, self.shelf, self.tray = lies, shelf, tray  # tray: the way the garment has to face in the drawer; it lies on the tray like that
         self.home = home or random_home(seed)
         self.kind, self.robot, self.held = kind, robot, held
         self.gripper = gripper or (variants.ROBOTS[robot].gripper if robot else None)
         self.truth = next((r for r in self.home.regions if r.type == kind), None)
         self.style = self.truth.style if self.truth else "flat"
-        xml = scene_xml(self.home, kind, self.style, held, shelf)
+        self.fin_lean = FIN_LEAN[bool(robot) and robot.startswith("pitch")]
+        xml = scene_xml(self.home, kind, self.style, held, shelf, (tray, self.fin_lean) if tray else None)
         spec = variants.attach(xml, robot, gripper=self.gripper) if robot else mujoco.MjSpec.from_string(xml)
         self.m = spec.compile()
         self.d = mujoco.MjData(self.m)
@@ -280,6 +315,10 @@ class World:
         if self.kind:
             w, l, t = TYPES[self.kind][0 if self.style == "flat" else 1]
             y = TABLE_Y - min(OVERHANG, 0.4 * l) + l / SEGMENTS / 2
+            if self.tray:
+                self._stage_on_tray(w, l, t)
+                mujoco.mj_forward(m, d)
+                return
             x, yaw = TABLE_X, 0.0
             if self.lies:
                 x, yaw = x + self.lies[0], self.lies[2]
@@ -287,6 +326,17 @@ class World:
                 x, y = mid + (l / 2 - l / SEGMENTS / 2) * np.array([np.sin(yaw), -np.cos(yaw)])
             self._put("garment_free", [x, y, TABLE_Z + t / 2 + 0.002], yaw)
         mujoco.mj_forward(m, d)
+
+    def _stage_on_tray(self, w, l, t):
+        """The tray on the table with its fin over the front edge's near side, the fold on it (lies: how far off its place)."""
+        ox, oy, turn = self.lies or (0.0, 0.0, 0.0)
+        depth = turned_size((w, l, t), self.tray)[1]
+        end = np.array([TABLE_X, TABLE_Y + TRAY_LONG - FIN_OUT])
+        self._put("tray_free", [*end, TABLE_Z + 0.001], 0.0)
+        yaw = FACING[self.tray] + turn
+        mid = end + [ox, TRAY_BEYOND - depth / 2 + oy]
+        x, y = mid + (l / 2 - l / SEGMENTS / 2) * np.array([np.sin(yaw), -np.cos(yaw)])
+        self._put("garment_free", [x, y, TABLE_Z + TRAY_T + t / 2 + 0.003], yaw)
 
     def _put(self, joint, pos, yaw):
         a = self.m.joint(joint).qposadr[0]

@@ -1,0 +1,468 @@
+"""The robot puts a garment away on the tray it was folded on (tray_bench.py has the same with real cloth, without a robot):
+right hand on the tray's fin, tray into the open drawer sloping over its front, the left hand's closed fingertips on the
+garment's far edge, tray drawn out with its far end sliding along the floor, tray back on the table. Used by put_away.py --tray.
+
+As in put_away.py the garment is a chain of plates that can't unfold, and it lies on the tray the way it has to face in the drawer.
+"""
+
+from __future__ import annotations
+
+import time
+from collections import Counter
+from dataclasses import dataclass
+
+import mujoco
+import numpy as np
+
+import put_away as pa
+
+dr, fs, g, al = pa.dr, pa.fs, pa.g, pa.al
+X, Y, Z = np.eye(3)
+S, P = pa.S, pa.Holder.side  # the arm with the tray, the one that presses
+WALL = 0.178  # the front's top above the drawer's floor, and the tray's bar
+SAG = np.radians(10)  # how much the loaded tray sags in the hand until the posts bear on the fingers; planned with
+DEEPER = 0.025  # m the pressing hand can go below where the garment's top should be
+OFF, LOW = 0.07, 0.05  # m
+ABOVE = 0.28  # the level tray comes in this far above where it will lie
+
+
+@dataclass
+class Plan:
+    base: np.ndarray
+    qs: list  # right arm: level above the drawer, sloping, down (index `down`), then drawing out
+    way: list  # the tray's poses for qs
+    down: int
+    left: tuple  # left arm: above the garment's far edge, on it, and further down
+    pick_base: np.ndarray
+    q_above: np.ndarray  # above the fin, along it
+    q_pick: np.ndarray  # right arm, hand at the fin on the table: like qs[0], but without the sag
+    raised: float  # how far it can lift the tray off the table
+
+
+def rx(a):
+    """Turns -y up by a."""
+    return np.array([[1, 0, 0], [0, np.cos(a), np.sin(a)], [0, -np.sin(a), np.cos(a)]])
+
+
+def tray_path(w, spot):
+    """[(position of the tray's far end, slope)], and the index where it lies in the drawer."""
+    o, _ = w.drawer_pose(spot.drawer)
+    size = dr.TYPES[w.kind][0]
+    depth = dr.turned_size(size, spot.facing)[1]
+    floor = o[2] + spot.z + 0.001  # what it will lie on
+    front = o[1] - dr.IN_D / 2 - dr.T - 0.004
+    far = min(o[1] + spot.pos[1] + depth / 2, o[1] + dr.IN_D / 2 - 0.004)
+    x, y0 = o[0] + spot.pos[0], far - dr.TRAY_BEYOND
+    # what the tray has to clear in front: the drawer's front, and clothes between it and the garment
+    near = far - depth
+    over = [(front, o[2] + WALL)]
+    for it in w.home.items:
+        if w.home.regions[it.region].drawer != spot.drawer:
+            continue
+        i = w.m.geom(f"{it.name}_g").id
+        half = np.abs(w.d.geom_xmat[i].reshape(3, 3)) @ w.m.geom_size[i]
+        c = w.d.geom_xpos[i]
+        if c[1] + half[1] < near + 0.03 and abs(c[0] - o[0] - spot.pos[0]) < half[0] + dr.turned_size(size, spot.facing)[0] / 2:
+            over.append((c[1] + half[1], c[2] + half[2] + 0.006))
+    slope = lambda y: max(np.arctan2(z - floor, y - at) for at, z in over)  # noqa: E731
+    back = y0 - OFF  # it comes down in front of the closed drawers above, and then goes in under them
+    out = [(np.array([x, back, floor + ABOVE]), a) for a in np.linspace(0, slope(back), 5)]
+    out += [(np.array([x, back, floor + h]), slope(back)) for h in np.linspace(ABOVE, LOW, 8)[1:]]
+    out += [(np.array([x, y, floor + LOW]), slope(y)) for y in np.linspace(back, y0, 4)[1:]]
+    out += [(np.array([x, y0, floor + h]), slope(y0)) for h in np.linspace(LOW, 0, 3)[1:]]
+    down = len(out) - 1
+    pull = min(depth - dr.TRAY_BEYOND + 0.05, y0 - front - 0.06, *(y0 - at - 0.03 for at, _ in over[1:]))  # any further and the tray stands upright
+    n = int(np.ceil(pull / 0.02))
+    out += [(np.array([x, y0 - pull * k / n, floor]), None) for k in range(1, n + 1)]
+    out = [(p, slope(p[1]) if a is None else a) for p, a in out]
+    p, a = out[-1]
+    out += [(p + 0.04 * k * Z, a) for k in (1, 2)]
+    return out, down, np.array([x, far - 0.016, floor + size[2] + pa.TIP - 0.004])
+
+
+def grip_in_tray(w, flip):
+    """The hand in the tray's frame: at the fin, pointing down along it, the fingers on either side."""
+    return np.array([0, -dr.TRAY_LONG, dr.TRAY_T + dr.FIN_GRIP]), rx(w.fin_lean) @ g.tcp_frame(-Z, flip * X)
+
+
+def set_free(w, d2, name, p, R):
+    a = w.m.joint(name).qposadr[0]
+    quat = np.zeros(4)
+    mujoco.mju_mat2Quat(quat, np.asarray(R, float).ravel())
+    d2.qpos[a: a + 7] = [*p, *quat]
+
+
+def hits(w, d2, tray_ok=(), cloth_ok=None):
+    """What the robot touches, and what of the robot, dresser or other clothes the tray does (index-free, after mj_forward)."""
+    m = w.m
+    h = g.robot_collisions(m, d2, ["garment", "tray"], tol=0.001, self_collide=True)
+    if h:
+        return " on ".join(h[0])
+    cloth = g.subtree(m, "garment")
+    tray, fingers = m.body("tray").id, {m.body(f).id for f in g.FINGERS[S]}
+    skip = g.subtree(m, "garment") | fingers | {tray} | {m.body(b).id for b in tray_ok}
+    for c in d2.contact[: d2.ncon]:
+        a, b = m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]
+        if tray in (a, b):
+            other = b if a == tray else a
+            if other not in skip and c.dist < -0.004:
+                return f"tray on {m.body(other).name or 'world'}"
+        if cloth_ok is not None and (a in cloth) != (b in cloth):
+            other = b if a in cloth else a
+            if other != tray and other not in cloth_ok and c.dist < -0.004:
+                return f"garment on {m.body(other).name or 'world'}"
+    return None
+
+
+def plan(w, ctrl, spot, tries=2500, seed=0):
+    m = w.m
+    way, down, press = tray_path(w, spot)
+    why = Counter()
+    d2 = mujoco.MjData(m)
+    d2.qpos[:] = w.d.qpos
+    start = d2.qpos.copy()
+    b, T = m.body("garment").id, w.d.xmat[m.body("tray").id].reshape(3, 3)
+    lies = T.T @ (w.d.xpos[b] - w.d.xpos[m.body("tray").id]), T.T @ w.d.xmat[b].reshape(3, 3)
+    inside = {m.body(f"drawer{spot.drawer}").id} | {m.body(it.name).id for it in w.home.items if w.home.regions[it.region].drawer == spot.drawer}
+    start[m.joint("garment_free").qposadr[0] + 2] = 9.0  # out of the way
+    c2 = al.Controller(m, d2)
+    rng = np.random.default_rng(seed)
+    lift = m.jnt_range[ctrl.jids[S][0]]
+    fin, _ = grip_in_tray(w, 1)
+    table_tray = w.d.xpos[m.body("tray").id].copy()
+    mid = (down + len(way)) // 2
+
+    def put(q, k):
+        d2.qpos[c2.qadr[S]] = q
+        p, a = way[k]
+        set_free(w, d2, "tray_free", p, rx(a))
+        cloth_ok = None
+        if k <= down:  # the garment rides on it
+            set_free(w, d2, "garment_free", p + rx(a) @ lies[0], rx(a) @ lies[1])
+            cloth_ok = inside
+        else:
+            d2.qpos[m.joint("garment_free").qposadr[0] + 2] = 9.0
+        mujoco.mj_forward(m, d2)
+        return hits(w, d2, (f"drawer{spot.drawer}",) if k >= down else (), cloth_ok)
+
+    for t in range(tries):
+        flip = (1, -1)[t % 2]
+        hand = [(p + rx(a) @ fin, rx(a - SAG) @ grip_in_tray(w, flip)[1]) for p, a in way]
+        d2.qpos[:] = start
+        q, e, good = fs.base_arm_ik(ctrl, d2, *hand[mid], rng)
+        if e > 0.006 or not good:
+            why["out of reach"] += 1
+            continue
+        g._set_base(m, d2, *q[:3])
+        arm = {mid: q[3:]}
+        for order in (range(mid - 1, -1, -1), range(mid + 1, len(way))):
+            last = q[3:]
+            for k in order:
+                d2.qpos[c2.qadr[S]] = last
+                new, e = c2._ik_once(S, hand[k][0], False, 60, None, hand[k][1])
+                if e > 0.006 or np.abs(new[1:] - last[1:]).max() > 0.6:
+                    break
+                arm[k] = last = new
+        if len(arm) < len(way):
+            why["the tray's path"] += 1
+            continue
+        qs = [arm[k] for k in range(len(way))]
+        if h := next((h for k, v in enumerate(qs) if (h := put(v, k))), None):
+            why[f"right: {h}"] += 1
+            continue
+        # Nearly the same arm pose at the table: the lift and the base differ, and the tray doesn't sag yet
+        d2.qpos[c2.qadr[S]] = qs[0]
+        q_pick, e = c2._ik_once(S, hand[0][0], False, 80, None, grip_in_tray(w, flip)[1])
+        if e > 0.006 or np.abs(q_pick[1:] - qs[0][1:]).max() > 0.7:
+            why["hand level at the table"] += 1
+            continue
+        d2.qpos[c2.qadr[S]] = q_pick
+        mujoco.mj_kinematics(m, d2)
+        p, _ = g.tcp_pose(m, d2, S)
+        q_pick[0] += table_tray[2] + fin[2] - p[2]
+        raised = min(lift[1] - q_pick[0], 0.12)
+        if q_pick[0] < lift[0] or raised < 0.03:
+            why["lift too short at the table"] += 1
+            continue
+        up = rx(w.fin_lean) @ Z
+        d2.qpos[c2.qadr[S]] = q_pick
+        q_above, e = c2._ik_once(S, p + (table_tray[2] + fin[2] - p[2]) * Z + 0.10 * up, False, 80, None, grip_in_tray(w, flip)[1])
+        if e > 0.01 or np.abs(q_above[1:] - q_pick[1:]).max() > 0.7:
+            why["above the fin"] += 1
+            continue
+        pick_base = np.r_[q[:2] + (table_tray + fin - p)[:2], q[2]]
+        g._set_base(m, d2, *pick_base)
+        d2.qpos[c2.qadr[S]] = q_pick
+        set_free(w, d2, "tray_free", table_tray, np.eye(3))
+        d2.qpos[m.joint("garment_free").qposadr[0] + 2] = 9.0
+        mujoco.mj_forward(m, d2)
+        if h := hits(w, d2, ("world",)):
+            why[f"at the table: {h}"] += 1
+            continue
+        left = press_with(w, d2, c2, q[:3], qs, press, put, down, why)
+        if left:
+            return Plan(q[:3], qs, way, down, left, pick_base, q_above, q_pick, raised), dict(tries=t + 1)
+    return None, dict(why.most_common(6))
+
+
+def press_with(w, d2, c2, base, qs, press, put, down, why):
+    m = w.m
+    g._set_base(m, d2, *base)
+    d2.qpos[c2.qadr[S]] = qs[down]
+    rough = g.tcp_frame(np.array([0, 0.34, -0.94]), X), g.tcp_frame(np.array([0, 0.34, -0.94]), Y)
+    if min(c2._ik_once(P, press, False, 60, s, R)[1] for R in rough for s in (None, *(("abs", p) for p in c2.seed_poses[:2]))) > 0.06:
+        why["left far from it"] += 1
+        return None
+    for tip in np.radians((0, 20, 40, 55)):
+        z = np.array([0, np.sin(tip), -np.cos(tip)])
+        for turn in (0.0, np.pi / 2, np.pi / 4, -np.pi / 4):
+            R = g.tcp_frame(z, np.cos(turn) * X + np.sin(turn) * Y)
+            for dx, dy in ((0, 0), (0.03, 0), (-0.03, 0), (0.06, 0), (-0.06, 0), (0, -0.03), (0.03, -0.03), (-0.03, -0.03), (0, -0.06)):
+                at = press + np.array([dx, dy, 0])  # nearer than the far edge only when it can't be reached
+                g._set_base(m, d2, *base)
+                d2.qpos[c2.qadr[S]] = qs[down]
+                q1, e1 = c2._ik_search(P, at, R, 100, 0.004)
+                if e1 > 0.008:
+                    why["left out of reach"] += 1
+                    continue
+                d2.qpos[c2.qadr[P]] = q1
+                q0, e0 = c2._ik_once(P, at + 0.10 * Z, False, 100, None, R)
+                if e0 > 0.008 or np.abs(q0[1:] - q1[1:]).max() > 0.7:
+                    why["left can't lift"] += 1
+                    continue
+                d2.qpos[c2.qadr[P]] = q1
+                q2, e2 = c2._ik_once(P, at - DEEPER * Z, False, 100, None, R)
+                if e2 > 0.008 or np.abs(q2[1:] - q1[1:]).max() > 0.4:
+                    why["left can't press"] += 1
+                    continue
+                for ql, ks in (*((q0 + (q1 - q0) * f, [down]) for f in (0, 0.25, 0.5, 0.75)), (q1, range(down, len(qs)))):
+                    d2.qpos[c2.qadr[P]] = ql
+                    if any(put(qs[k], k) for k in ks):
+                        why["left arm hits"] += 1
+                        break
+                else:
+                    return q0, q1, q2
+    return None
+
+
+def tray_lean(w):
+    """Degrees the tray is away from level."""
+    return float(np.degrees(np.arccos(np.clip(w.d.xmat[w.m.body("tray").id].reshape(3, 3)[2, 2], -1, 1))))
+
+
+def on_tray(w):
+    """The garment's middle in the tray's frame."""
+    b = w.m.body("tray").id
+    return (pa.body_points(w).mean(0) - w.d.xpos[b]) @ w.d.xmat[b].reshape(3, 3)
+
+
+def feel(w):
+    m, d, total, f = w.m, w.d, 0.0, np.zeros(6)
+    cloth, fingers = g.subtree(m, "garment"), {m.body(b).id for b in g.FINGERS[P]}
+    for i in range(d.ncon):
+        a, b = m.geom_bodyid[d.contact[i].geom1], m.geom_bodyid[d.contact[i].geom2]
+        if (a in fingers and b in cloth) or (b in fingers and a in cloth):
+            mujoco.mj_contactForce(m, d, i, f)
+            total += abs(f[0] * d.contact[i].frame[2])
+    return total
+
+
+def in_hand(w):
+    """Where the hand is in the tray's frame now (the camera could tell, from marks on the tray)."""
+    b = w.m.body("tray").id
+    T = w.d.xmat[b].reshape(3, 3)
+    pos, R = g.tcp_pose(w.m, w.d, S)
+    return T.T @ (pos - w.d.xpos[b]), T.T @ R
+
+
+def holding_level(w, ctrl, base, at, near):
+    """Right arm targets, close to `near`, with the tray level at `at` as it hangs in the hand now; None if out of reach."""
+    rel, Rr = in_hand(w)
+    d2 = mujoco.MjData(w.m)
+    d2.qpos[:] = w.d.qpos
+    c2 = al.Controller(w.m, d2)
+    g._set_base(w.m, d2, *base)
+    d2.qpos[c2.qadr[S]] = near
+    q, e = c2._ik_once(S, at + rel, False, 100, None, Rr)
+    return q if e < 0.01 and np.abs(q[1:] - near[1:]).max() < 0.9 else None
+
+
+def refit(w, ctrl, p, tr, ks):
+    """The loaded tray sags a few degrees in the hand. Looks how it hangs and
+    corrects the arm targets p.qs[k] so that the tray is where it was planned."""
+    m, d = w.m, w.d
+    rel, Rr = in_hand(w)
+    d2 = mujoco.MjData(m)
+    d2.qpos[:] = d.qpos
+    c2 = al.Controller(m, d2)
+    g._set_base(m, d2, *p.base)
+    qs = list(p.qs)
+    for k in ks:
+        at, a = p.way[k]
+        d2.qpos[c2.qadr[S]] = p.qs[k]
+        q, e = c2._ik_once(S, at + rx(a) @ rel, False, 80, None, rx(a) @ Rr)
+        if e > 0.01 or np.abs(q[1:] - p.qs[k][1:]).max() > 0.6:
+            tr.notes.append(f"can't correct the sagging tray at step {k} of {len(qs)} ({1000 * e:.0f} mm)")
+            return p.qs
+        qs[k] = q
+    sag = np.degrees(np.arccos(np.clip(-Rr[2, 2], -1, 1)))
+    if len(ks) == len(qs):
+        tr.result["corrected_deg"] = [*tr.result.get("corrected_deg", []), round(float(sag), 1)]
+    return qs
+
+
+def carry(w, ctrl, tr, p, spot):
+    """From the table to the garment lying in the drawer."""
+    m, d = w.m, w.d
+    lifted = lambda q, dz: q + dz * np.eye(len(q))[0]  # noqa: E731
+    move = lambda q, s: ctrl.move_joints(S, q, s, transit=False)  # noqa: E731
+    tr.stage = "take the tray"
+    t0 = d.time
+    g.set_gripper(ctrl, S, dr.FIN_T / 2 + 0.015)
+    move(p.q_above, 2.5)
+    g.drive_base(ctrl, *p.pick_base, clear_y=pa.CLEAR_Y)
+    before = on_tray(w)
+    fs.go(ctrl, p.q_pick, 1.0)
+    g.close_gripper(ctrl, S)
+    at = d.xpos[m.body("tray").id].copy()
+    up = lifted(p.q_pick, p.raised)
+    move(up, 1.0)
+    ctrl.run(0.3)
+    for _ in range(3):  # the far end may still be on the table: turn the hand until the tray is level
+        if tray_lean(w) < 1.5 or (q := holding_level(w, ctrl, p.pick_base, at + p.raised * Z, up)) is None:
+            break
+        move(q, 0.8)
+        ctrl.run(0.2)
+    if g.tcp_pose(m, d, S)[0][2] < dr.TABLE_Z + dr.FIN_GRIP + 0.5 * p.raised or not g.holding(m, d, S, "tray"):
+        tr.notes.append("didn't lift the tray")
+        return False
+    tr.result["tray_sags_deg"] = round(tray_lean(w), 1)
+    g.drive_base(ctrl, p.pick_base[0], pa.CLEAR_Y, p.pick_base[2], clear_y=None, speed=0.25)
+    move(p.qs[0], max(1.0, abs(p.q_pick[0] + p.raised - p.qs[0][0]) / 0.15))
+    ctrl.run(0.3)
+    p.qs = refit(w, ctrl, p, tr, range(len(p.qs)))
+    move(p.qs[0], 1.0)
+    g.drive_base(ctrl, p.base[0], pa.CLEAR_Y, p.base[2], clear_y=None, speed=0.3)
+    g.drive_base(ctrl, *p.base, clear_y=None, speed=0.2)
+    tr.result["slid_on_tray_cm"] = round(100 * float(np.linalg.norm((on_tray(w) - before)[:2])), 1)
+    tr.stage = "set it in the drawer"
+    p.qs = refit(w, ctrl, p, tr, range(len(p.qs)))
+    for q in p.qs[1:p.down + 1]:
+        move(q, 0.35)
+    ctrl.run(0.3)
+    def off(k):  # m between the tray's far end and where it should be
+        return float(np.linalg.norm(d.xpos[m.body("tray").id] - p.way[k][0]))
+
+    for _ in range(3):  # resting on the drawer's front it hangs differently in the hand: look again
+        if off(p.down) < 0.008:
+            break
+        p.qs = refit(w, ctrl, p, tr, range(p.down, len(p.qs)))
+        move(p.qs[p.down], 0.5)
+        ctrl.run(0.2)
+    tr.result["tray_off_cm"] = round(100 * off(p.down), 1)
+    rest = d.qpos[ctrl.qadr[P]].copy()
+    g.close_gripper(ctrl, P, seconds=0.3)
+    planner = pa.ArmPlanner(ctrl, timeout=20.0)
+    if not planner.move(P, p.left[0]):
+        tr.notes.append("no planned way for the left arm")
+        ctrl.move_joints(P, p.left[0], 3.0, transit=False)
+    tr.stage = "press and draw the tray out"
+    ctrl.move_joints(P, p.left[1], 1.0, transit=False)
+    deep = 0.0  # 0 to 1
+    press = lambda: p.left[1] + deep * (p.left[2] - p.left[1])  # noqa: E731
+    while (n := feel(w)) < pa.PRESS_N[0] and deep < 1:  # down until it presses
+        deep = min(deep + 0.06, 1)
+        ctrl.move_joints(P, press(), 0.12, transit=False)
+    tr.result["press_N"] = round(n)
+    lay = pa.body_points(w).mean(0)
+    for k in range(p.down + 1, len(p.qs)):
+        if off(k - 1) > 0.012:
+            p.qs = refit(w, ctrl, p, tr, range(k, len(p.qs)))
+        move(p.qs[k], 0.25)
+        n = feel(w)
+        deep = np.clip(deep + (0.06 if n < pa.PRESS_N[0] else -0.02 if n > pa.PRESS_N[1] else 0.0), 0, 1)
+        ctrl.move_joints(P, press(), 0.05, transit=False)
+    tr.result["drawing_out_moved_cm"] = round(100 * float(np.linalg.norm((pa.body_points(w).mean(0) - lay)[:2])), 1)
+    ctrl.move_joints(P, p.left[0], 0.8, transit=False)
+    move(lifted(p.qs[-1], min(0.08, m.jnt_range[ctrl.jids[S][0], 1] - p.qs[-1][0])), 0.6)
+    g.drive_base(ctrl, p.base[0], pa.CLEAR_Y, p.base[2], clear_y=None)
+    if not planner.move(P, rest):
+        ctrl.move_joints(P, rest, 3.0, transit=False)
+    tr.result["laid_s"] = round(d.time - t0)
+    return True
+
+
+def put_back(w, ctrl, tr, p):
+    """The empty tray back on the table."""
+    m, d = w.m, w.d
+    t0 = d.time
+    tr.stage = "put the tray back"
+    home = np.array([dr.TABLE_X, dr.TABLE_Y + dr.TRAY_LONG - dr.FIN_OUT, dr.TABLE_Z])
+    b = m.body("tray").id
+    down = holding_level(w, ctrl, p.pick_base, home + 0.002 * Z, p.q_pick)
+    if down is None:
+        tr.notes.append("can't hold the empty tray level")
+        down = p.q_pick + 0.003 * np.eye(len(p.q_pick))[0]
+    high = down.copy()
+    high[0] = min(high[0] + 0.12, m.jnt_range[ctrl.jids[S][0], 1])
+    ctrl.move_joints(S, high, 2.5, transit=False)
+    g.drive_base(ctrl, *p.pick_base, clear_y=pa.CLEAR_Y, speed=0.3)
+    ctrl.move_joints(S, down, 1.2, transit=False)
+    g.set_gripper(ctrl, S, dr.FIN_T / 2 + 0.015)
+    d2 = mujoco.MjData(m)  # out along the fin, without turning the hand between the posts
+    d2.qpos[:] = d.qpos
+    pos, R = g.tcp_pose(m, d, S)
+    out, e = al.Controller(m, d2)._ik_once(S, pos + 0.09 * rx(w.fin_lean) @ Z, False, 100, None, R)
+    fs.go(ctrl, out if e < 0.01 else p.q_above, 1.2)
+    g.drive_base(ctrl, p.pick_base[0], pa.CLEAR_Y, p.pick_base[2], clear_y=None)
+    off = d.xpos[b] - home
+    tr.result["tray_back_off_cm"] = round(100 * float(np.linalg.norm(off)), 1)
+    tr.result["tray_back_s"] = round(d.time - t0)
+    if np.linalg.norm(off) > 0.05:
+        tr.notes.append("the tray isn't back in its place")
+        return False
+    return True
+
+
+def run(robot, seed, kind, on_step=None):
+    tr = pa.Trial(robot, seed, kind)
+    home = dr.random_home(seed)
+    look = dr.World(seed, robot, home=home)
+    look.reset(base=pa.sm.LOOK_BASE)
+    pa.sm.arms_aside(look)
+    spot, why = pa.sm.choose_spot(pa.sm.learn(look), kind)
+    if spot is None:
+        tr.stage, tr.notes = "choose spot", [why]
+        return tr
+    if spot.style != "flat":
+        tr.stage, tr.notes = "choose spot", ["stands on its edge: not with a tray"]
+        return tr
+    r = np.random.default_rng([seed, list(dr.TYPES).index(kind)])  # folds land up to 2 cm off on the tray, a little turned
+    w = dr.World(seed, robot, kind, home, tray=spot.facing, lies=(r.uniform(-0.01, 0.01), r.uniform(-0.02, 0.01), np.radians(r.uniform(-4, 4))))
+    w.reset(base=(0.0, pa.CLEAR_Y, np.pi / 2))
+    tr.stage = "plan"
+    t0 = time.time()
+    ctrl = al.Controller(w.m, w.d)
+    g.close_gripper(ctrl, P)
+    w.open_now(spot.drawer)
+    p, st = plan(w, ctrl, spot)
+    tr.result["plan_wall_s"] = round(time.time() - t0)
+    if p is None:
+        tr.notes.append(f"no way found: {st}")
+        return tr
+    tr.result |= dict(plan_tries=st["tries"], spot=[round(float(v), 3) for v in (*spot.pos, spot.z)], facing=spot.facing, on=spot.on, drawer=spot.drawer)
+    w.reset(base=(0.0, pa.CLEAR_Y, np.pi / 2))
+    ctrl = al.Controller(w.m, w.d, on_step=on_step)
+    ctrl.run(0.5)
+    if not pa.open_drawer(w, ctrl, spot.drawer, tr):
+        return tr
+    before = (pa.others(w), w.d.qpos[w.m.joint(f"drawer{spot.drawer}").qposadr[0]])
+    if not carry(w, ctrl, tr, p, spot):
+        return tr
+    back = put_back(w, ctrl, tr, p)
+    ok = pa.judge(w, spot, before, tr)
+    closed = pa.close_drawer(w, ctrl, spot.drawer, tr)
+    tr.result |= dict(closed=bool(closed), seconds=round(w.d.time))
+    tr.stage = "done"
+    tr.success = ok and closed and back
+    return tr
