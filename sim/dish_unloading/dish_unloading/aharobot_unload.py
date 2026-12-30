@@ -284,7 +284,8 @@ class AhaRobotUnloader:
         knife_or_fork = kind in CUTLERY + ("chef_knife",)
         # other dishwasher items may get nudged by the fingers; that's allowed
         loose = [i.name for i in e.layout.to_unload]
-        while len(failed) < (5 if knife_or_fork else 3):
+        # a missed grasp moves the piece: by camera, look again soon
+        while len(failed) < (2 if seen else 5 if knife_or_fork else 3):
             seen_at = d.xpos[b].copy()
             ways = [w for w in look() if w[0] not in used]
             if knife_or_fork:

@@ -150,4 +150,4 @@ class CutleryEyes:
         c = o + np.array([[x, y, z] for x in (bx[0], bx[-1]) for y in (by[0], by[-1]) for z in (0, 0.12)]) @ R.T
         found = self.finder.find(frames, c.min(0) - [0.1, 0.1, 0], c.max(0) + [0.1, 0.1, 0.12], stands=stands)
         # Nearly every piece reaches the floor. One that seems to end above it is probably a longer kind.
-        return self.finder.confirm(found, n=8, doubt=lambda low: float(np.clip(12 * (((low - o) @ R)[2] - 0.017), 0, 0.25)))
+        return self.finder.confirm(found, n=8, doubt=lambda low: float(np.clip(20 * (((low - o) @ R)[2] - 0.016), 0, 0.3)))

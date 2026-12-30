@@ -176,7 +176,7 @@ def unload_cutlery(env, ctrl, robot, log=print, tries=3, only=None):
     return sc
 
 
-def unload_seen(env, ctrl, robot, log=print, looks=16, seed=0):
+def unload_seen(env, ctrl, robot, log=print, looks=30, seed=0):
     """unload_cutlery, but the robot finds the pieces and learns the slots with the camera on its
     wrist (see_cutlery.py). It takes the surest pieces, one per compartment, and looks again."""
     from see_cutlery import CutleryEyes
@@ -198,7 +198,7 @@ def unload_seen(env, ctrl, robot, log=print, looks=16, seed=0):
     for look in range(looks):
         t0, w0 = d.time, time.time()
         found = eyes.basket()
-        again = lambda f: sum(np.linalg.norm(f.pos - p) < 0.015 for p in failed)  # noqa: E731
+        again = lambda f: sum(np.linalg.norm(f.pos - p) < 0.008 for p in failed) // 2  # noqa: E731
         enough = 1.3 if not idle else 1.1
         # and sure of the type too, unless nothing better is left
         good = [f for f in found if f.sure > enough and again(f) <= idle and (f.margin > 0.08 or idle)]
