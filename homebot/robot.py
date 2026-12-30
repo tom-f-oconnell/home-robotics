@@ -80,7 +80,7 @@ class Robot:
     def base_pose(self) -> tuple[float, float, float]: ...
     def plan(self, targets: dict[str, list[Pose]], near, ignore=(), carried=()) -> Plan | None: ...
     def path_to(self, x, y, yaw, carried=()) -> list | None: ...  # a clear route, or None
-    def reachable_here(self, targets: dict[str, list[Pose]], tol=0.006, straight_in=False) -> dict | None: ...
+    def reachable_here(self, targets: dict[str, list[Pose]], tol=0.006, straight_in=False, start=None) -> dict | None: ...
     def reachable_from(self, base, targets: dict[str, list[Pose]], tol=0.006, straight_in=False) -> dict | None: ...
     def drive_to(self, x, y, yaw, carried=()) -> bool: ...  # False = did not get there (see last_drive)
     def push_ahead(self, distance, speed=0.06, force=60.0, done=None) -> dict: ...  # into something, on purpose
@@ -99,7 +99,8 @@ class Robot:
     def base_gap(self, xy) -> float: ...  # level distance (m) from a point to the base's outline, 0 inside it
     def shoulder(self, hand) -> np.ndarray: ...  # where the arm turns from, in the base's own frame (level position)
     def arm_points(self) -> list: ...  # world positions of hands and elbows
-    def swing_to(self, hand, pose, seconds=2.5, carried=(), joints=None, look_only=False) -> bool: ...  # joint by joint, tilts what it holds; False = way not clear, did not move
+    def swing_to_pose(self, hand, pose, seconds=2.5, carried=(), joints=None, look_only=False) -> bool: ...  # joint by joint, tilts what it holds; False = way not clear, did not move
+    def arm_shapes(self, hand, n=8) -> list: ...  # other arm shapes to start looking from (reachable_here's start)
     def raise_arm(self, hand, by, speed=0.2) -> float: ...  # straight up with the lift alone, as far as is clear; returns how far (m)
     def stream_hand(self, hand, pose, dt, max_rate=1.5) -> float: ...  # one tick of a continuous motion
 
@@ -364,7 +365,7 @@ class AhaRobotSim(Robot):
         return q, err, turn(q) if c.pitch_arm else 0.0
 
     # A scene may set this: single straight moves then keep the arm in the shape it has (_ik_near) and
-    # never fold it over on the way; skills use swing_to for that instead.
+    # never fold it over on the way; skills use swing_to_pose for that instead.
     keep_shape = False
 
     pace = 1.0  # a skill may slow driving down (0.4 = 40% of the usual speed)
@@ -492,23 +493,37 @@ class AhaRobotSim(Robot):
                 prev = {h: (np.asarray(goal[h][0], float), np.asarray(goal[h][1], float)) for h in targets}
         return (qs, tot), None
 
-    def reachable_here(self, targets, ignore=(), tol=0.006, straight_in=False):
-        return self.reachable_from(self.base_pose(), targets, ignore, tol, straight_in)
+    def reachable_here(self, targets, ignore=(), tol=0.006, straight_in=False, start=None):
+        return self.reachable_from(self.base_pose(), targets, ignore, tol, straight_in, start=start)
 
-    def reachable_from(self, base, targets, ignore=(), tol=0.006, straight_in=False, room=None, smooth=False):
+    def arm_shapes(self, hand, n=8) -> list:
+        """Joint values of the folded pose and `n` other shapes spread over the arm's range, to look
+        from (see reachable_from's `start`) when the shape the arm has now leads nowhere."""
+        lim = self.m.jnt_range[self.ctrl.jids[SIDE[hand]]]
+        rng = np.random.default_rng(0)
+        return [self.home_joints(hand)] + [rng.uniform(lim[:, 0], lim[:, 1])[:6] for _ in range(n)]
+
+    def reachable_from(self, base, targets, ignore=(), tol=0.006, straight_in=False, room=None, smooth=False, start=None):
         """Joint solutions for every hand's pose list with the base at `base` (the arms
         starting as they are now), or None if a pose is out of reach or in collision, or a
         straight move between two of the poses is (see _ik_all for straight_in). `room` asks for
         another margin between the robot's own parts than SELF_ROOM: AhaRobot's wrist rolled
-        past 95 degrees passes its forearm with 9 mm to spare, however the arm stands."""
+        past 95 degrees passes its forearm with 9 mm to spare, however the arm stands.
+        `start` ({hand: joints}): look for arm shapes near these instead of near the present one."""
         d2 = mujoco.MjData(self.m)
-        d2.qpos[:] = self.d.qpos
+
+        def as_now():
+            d2.qpos[:] = self.d.qpos
+            for h, q in (start or {}).items():
+                d2.qpos[self.ctrl.qadr[SIDE[h]]] = q
+
+        as_now()
         g._set_base(self.m, d2, *base)
         c = Controller(self.m, d2)
         need = self._room_needed() if room is None else min(room, self._room_needed())
         res, why = self._ik_all(d2, c, targets, ignore, tol, need=need)
         if res is not None:  # the poses are fine: now the moves between them, from where the hands are
-            d2.qpos[:] = self.d.qpos
+            as_now()
             g._set_base(self.m, d2, *base)
             res, why = self._ik_all(d2, c, targets, ignore, tol, fine=True, straight_in=straight_in, need=need, smooth=smooth)
         self.last_unreachable = why  # e.g. "ik pose 2 left err 0.031" or "collision pose 1: [...]"
@@ -1316,7 +1331,7 @@ class AhaRobotSim(Robot):
             self.parked.discard(h)  # it works again, so it is not at its side any more
         return {h: float(np.linalg.norm(np.asarray(targets[h][0]) - self.tcp_pose(h)[0])) for h in targets}
 
-    def swing_to(self, hand, pose, seconds=2.5, carried=(), joints=None, look_only=False) -> bool:
+    def swing_to_pose(self, hand, pose, seconds=2.5, carried=(), joints=None, look_only=False) -> bool:
         """Bring a hand that is empty (or holds bodies `carried` that may tilt) to a pose joint by joint instead of in a straight line: lift up, turn the
         arm into the shape it needs, lift down. For when the straight line leads through the robot
         itself. `joints`: the arm shape for that pose, if known (from reachable_here); then `pose` may be None. look_only: say whether it could, do not move. Returns False,
@@ -1700,7 +1715,7 @@ class AhaRobotSim(Robot):
         side = home.copy()
         side[1] = -PARK_SWING if hand == "right" else PARK_SWING
         if not self._arm_path_clear(hand, [up, home, side]):
-            if not self.swing_to(hand, None, seconds * 1.5, joints=side):  # another way there, over some other arm shape
+            if not self.swing_to_pose(hand, None, seconds * 1.5, joints=side):  # another way there, over some other arm shape
                 return False
             self.parked.add(hand)
             return True

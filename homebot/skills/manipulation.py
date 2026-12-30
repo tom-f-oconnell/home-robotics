@@ -215,7 +215,7 @@ def reach_from_above(ctx: Context, poses: dict, rise: float = 0.15) -> dict:
     except SelfContactRefused:  # the straight way there leads through the robot itself
         ctx.note("reach_from_above: joint by joint instead", refused=getattr(r, "refused", None))
         for h, (p, R) in poses.items():
-            if not r.swing_to(h, (np.array([p[0], p[1], float(p[2]) + rise]), R)):
+            if not r.swing_to_pose(h, (np.array([p[0], p[1], float(p[2]) + rise]), R)):
                 raise
     return r.move_hands(poses, 1.0, steps=3)
 

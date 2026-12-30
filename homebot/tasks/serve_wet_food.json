@@ -15,7 +15,7 @@
     {"id": "hang_spoon", "skill": "hang_tool", "args": {"item": "cat_spoon", "hand": "left"}, "on_fail": "abort"},
     {"id": "can_out", "skill": "slide_from_holder", "args": {"item": "cat_food", "holder": "can_holder", "hand": "right"}, "on_fail": "abort"},
     {"id": "grip_can", "skill": "slide_out", "args": {"item": "cat_food", "hand": "right"}, "on_fail": {"retry": 1}},
-    {"id": "turn_out", "skill": "pour_into", "args": {"item": "cat_food", "target": "cat_dish", "hand": "right", "max_deg": 155}, "on_fail": "continue"},
+    {"id": "turn_out", "skill": "pour_into", "args": {"item": "cat_food", "target": "cat_dish", "max_deg": 155}, "on_fail": "continue"},
     {"id": "get_lid", "skill": "take_tool", "args": {"item": "can_opener", "hand": "left"}, "on_fail": "abort"},
     {"id": "throw_away", "skill": "throw_away", "args": {"container": "trash_can", "drop": ["right"], "tip": ["left"], "things": ["cat_food", "cat_food_lid0"]}, "on_fail": "continue", "why": "straight after turning the food out: the hand still holds the empty can, and the sharp lid is gone before the cat gets its food"},
     {"id": "opener_home", "skill": "hang_tool", "args": {"item": "can_opener", "hand": "left"}, "on_fail": "continue"},

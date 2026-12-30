@@ -77,7 +77,7 @@ def pedal_can(name="trash_can", pos=(0.0, 0.0), yaw=0.0, pedal_n=35.0, riser=Tru
     item = dict(id=name, name="Kitchen trash can with a foot pedal", kind="container",
                 location={"room": "kitchen", "place": "against the wall", "frame": "world", "pos": [pos[0], pos[1], 0.0],
                           "yaw_deg": math.degrees(yaw), "known": True},
-                uses=["throw things away"], sim_body=name, opening={"center": [0.0, 0.0, H], "half_size": [HX - .01, HY - .01]},
+                uses=["throw things away"], sim_body=name, size_m=[2 * HX, 2 * HY, H], opening={"center": [0.0, 0.0, H], "half_size": [HX - .01, HY - .01]},
                 pedal={"end": [0.0, -(HY + PEDAL_OUT), PEDAL_Z + (RISER if riser else 0)], "out": [0, -1, 0], "travel_m": TRAVEL,
                        "force_n": pedal_n},
                 limits=["The lid swings up through the space above the can's back half: come over the opening only when it is open.",

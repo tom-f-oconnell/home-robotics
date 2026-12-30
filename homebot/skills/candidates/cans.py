@@ -69,14 +69,18 @@ def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), 
     spots.sort()
     fails = 0
     here = (x0, y0, yaw0)
-    for turn, b in [(c, b) for c in turns for b in (here, *(b for _, b in spots))]:
+    loose = busy and not ctx.memory.get("hanging", {}).get(ctx.memory["held"][hand])
+    looks = [(c, b, False) for c in turns for b in (here, *(b for _, b in spots))]
+    if loose:  # nothing hangs from it: the hand may tilt on its way there, so any arm shape will do
+        looks += [(c, b, True) for c in turns for b in (here, *(b for _, b in spots))]
+    for turn, b, anew in looks:
         if b != here and r.keep_out is not None and r.keep_out(*b):
             continue
         T = rot_about(UP, b[2] - yaw0)
-        poses = [(T @ (p - [x0, y0, 0]) + [b[0], b[1], 0], T @ R)] if busy else []
+        poses = [(T @ (p - [x0, y0, 0]) + [b[0], b[1], 0], T @ R)] if busy and not anew else []
         z = max(float(p[2]), float(way[0][0][2]))
-        poses += [(np.array([*way[0][0][:2], z]), way[0][1]), *way] if busy else list(way)
-        seed = r.arm_joints(hand) if busy else None
+        poses += [(np.array([*way[0][0][:2], z]), way[0][1]), *way] if busy and not anew else list(way)
+        seed = r.arm_joints(hand) if busy and not anew else None
         line = r.arm_line(hand, poses, base=b, seed=seed, ignore=ignore, tol=0.005, tries=6, joint_step=turn, self_gap=room)
         if line is None:
             continue
@@ -87,10 +91,10 @@ def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), 
                 if fails > 5:
                     return fail
                 continue
-        if busy:
+        if busy and not anew:
             for pose in poses[1:len(poses) - len(way) + 1]:
                 _glide_to(ctx, hand, pose) if ctx.memory.get("hanging", {}).get(ctx.memory["held"][hand]) else r.move_hands({hand: pose}, 1.5, steps=6)
-        elif not r.swing_to(hand, way[0], joints=line[0][0]):
+        elif not r.swing_to_pose(hand, way[0], carried=item_bodies(ctx, ctx.memory["held"][hand]) if busy else (), joints=line[0][0]):
             continue
         return None
     ctx.note(f"{label}: no calm way", why=r.last_unreachable)
@@ -111,7 +115,7 @@ def _rise_to(ctx, hand, pose, seconds=1.2):
             raise
         for start in ([above, pose], [pose]):
             qs = r.reachable_here({hand: start}, ignore=parts, tol=0.01)
-            if qs is not None and r.swing_to(hand, start[0], carried=parts, joints=qs[hand][0]):
+            if qs is not None and r.swing_to_pose(hand, start[0], carried=parts, joints=qs[hand][0]):
                 break
         else:
             raise
@@ -644,8 +648,10 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
         ign = item_bodies(ctx, ctx.memory["held"][h]) + item_bodies(ctx, container)
         _, R = r.tcp_pose(h)
         way, shape = None, None
-        for along in (0.0, -0.03, 0.03, -0.06):
-            for side in (0.0, 0.04, -0.04):
+        # the arm shape it has now first; the empty can may tilt on its way, so that hand may take any other
+        looks = [(None, a) for a in (0.0, -0.03, 0.03, -0.06)] + ([({h: s}, a) for s in r.arm_shapes(h) for a in (0.0, -0.05)] if h in drop else [])
+        for start, along in looks:
+            for side in (0.0, 0.04, -0.04) if start is None else (0.0,):
                 for z in (over, over + 0.05, over + 0.10, over + 0.20):
                     spot = c + right * side + fwd * along + UP * z
                     if h in tip:
@@ -673,8 +679,8 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
                     for w in ways:
                         if way is not None:
                             break
-                        qs = r.reachable_here({h: w}, ignore=ign, tol=0.01)
-                        if qs is None or (h in drop and not r.swing_to(h, w[0], carried=item_bodies(ctx, ctx.memory["held"][h]), joints=qs[h][0], look_only=True)):
+                        qs = r.reachable_here({h: w}, ignore=ign, tol=0.01, start=start)
+                        if qs is None or (h in drop and not r.swing_to_pose(h, w[0], carried=item_bodies(ctx, ctx.memory["held"][h]), joints=qs[h][0], look_only=True)):
                             continue  # the empty can may tilt on its way there, so that hand goes joint by joint
                         way, shape = w, qs[h][0]
                 if way:
@@ -697,7 +703,7 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
             r.wait(0.5)
             ctx.memory.get("hanging", {}).pop(ctx.memory["held"][h], None)
         else:
-            r.swing_to(h, way[0], carried=item_bodies(ctx, ctx.memory["held"][h]), joints=shape)
+            r.swing_to_pose(h, way[0], carried=item_bodies(ctx, ctx.memory["held"][h]), joints=shape)
             _move(ctx, h, way[0], 1.0, 3)
             _move(ctx, h, way[1], 1.0, 3)
             r.set_gripper(h, r.max_opening)

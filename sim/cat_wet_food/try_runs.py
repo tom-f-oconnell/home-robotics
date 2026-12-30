@@ -1,4 +1,5 @@
 """Run the whole task without filming, one process per run, and print which step failed.
+Each step is reported on stderr as it ends; one JSON line per run goes to stdout.
 
 python sim/cat_wet_food/try_runs.py --robots tall_onepost pitch_onepost --seeds 0 1 --jobs 4
 """
@@ -35,7 +36,7 @@ def one(seed):
         again = st["on_fail"].get("retry", 0) if isinstance(st["on_fail"], dict) else 0
         for k in range(again + 1):
             res = run_skill(ctx, st["skill"], st["args"])
-            print(st["id"], "ok" if res.ok else res.failure, file=sys.stderr, flush=True)
+            print(f"{os.environ['HOMEBOT_ROBOT']} {seed} {st['id']}: {'ok' if res.ok else res.failure}", file=sys.stderr, flush=True)
             if res.ok:
                 break
             tried[st["id"]] = str(res.failure)[:160]
@@ -62,9 +63,9 @@ if __name__ == "__main__":
 
     def go(job):
         robot, seed = job
-        p = subprocess.run([sys.executable, __file__, "--one", str(seed)], env={**os.environ, "HOMEBOT_ROBOT": robot, "PYTHONPATH": str(REPO)}, capture_output=True, text=True)
+        p = subprocess.run([sys.executable, __file__, "--one", str(seed)], env={**os.environ, "HOMEBOT_ROBOT": robot, "PYTHONPATH": str(REPO)}, stdout=subprocess.PIPE, text=True)
         out = [line for line in p.stdout.splitlines() if line.startswith("RESULT ")]
-        print(out[0][7:] if out else f"{robot} seed {seed} crashed: {p.stderr[-600:]}", flush=True)
+        print(out[0][7:] if out else f"{robot} seed {seed} crashed (see above)", flush=True)
 
     with ThreadPoolExecutor(a.jobs) as pool:
         list(pool.map(go, [(r, s) for s in a.seeds for r in a.robots]))
