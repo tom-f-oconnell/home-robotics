@@ -131,6 +131,10 @@ LEG_SHORT = 0.03
 # Long top, hem to shoulders: the hands go no further apart than this times the hem's own
 # width. Pulled wider, the hem springs back when let go (Seen_5: 5 to 6 cm).
 HEM_STRETCH = 1.1
+# --hem-width: "stretch" is that. It still pulls the hem up to 3 cm wider than it is when flat, because the fingers hold it
+# 1 to 2 cm in from its corners; let go, it springs back to 65 to 110% of its width with stickier cloth (hal, 2026-12-30, pads_seed0).
+# "flat": the hands go only as far apart as takes out the wrinkles, to the hem's width when the garment was spread out.
+HEM_WIDTHS = ("stretch", "flat")
 TURNED_INSET = 0.012  # m
 # --square: the folded edge of the last fold of long tops and short trousers parallel to the table's front, for a table
 # with a pull-out shelf (sim/clothes_storage), whose front is straight.
@@ -303,6 +307,7 @@ class Episode:
         self.hem_hands = HEM_HANDS
         self.hem_first = False
         self.square = SQUARES[0]  # see SQUARES
+        self.hem_width = HEM_WIDTHS[0]
         self.opening = 0  # degrees, see OPENINGS
         self.leg_path, self.leg_short, self.hem_clamp = LEG_PATHS[0], LEG_SHORT, True  # see LEG_PATHS, HEM_STRETCH
         # finger collision meshes, to measure how close the fingertips come to the table
@@ -1197,6 +1202,12 @@ class Episode:
             p = k()
             wide = np.linalg.norm((p[0] - p[1])[:2])
             f = min(1.0, HEM_STRETCH * np.linalg.norm((p[4] - p[5])[:2]) / wide) if self.hem_clamp else 1.0
+            if self.hem_width == "flat":
+                spread = np.linalg.norm((self.v0[self.g.check_points[4]] - self.v0[self.g.check_points[5]])[:2])
+                now = np.linalg.norm((p[4] - p[5])[:2])
+                c = self.centre()
+                hold = [p[i][:2] + 0.012 * (c - p[i][:2]) / np.linalg.norm(c - p[i][:2]) for i in (4, 5)]  # as pick_place takes it
+                f = min(1.0, np.linalg.norm(hold[0] - hold[1]) * min(spread / now, HEM_STRETCH) / wide)
             mid = 0.5 * (p[0] + p[1])
             self.pick_place({l: p[4], r: p[5]}, {l: mid + f * (p[0] - mid), r: mid + f * (p[1] - mid)},
                             short=TOP_HEM_SHORT)
@@ -1335,7 +1346,7 @@ def choose_layout(kind, seed, asset, robot):
 def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND_KE, stop_after=None,
         only_folds=None, release=RELEASE_MODES[0], retries=0, grab_height=GRAB_HEIGHT, unhooks=UNHOOKS,
         drop_clear=DROP_CLEAR, resume=None, side_path=SIDE_PATHS[0], hem_hands=HEM_HANDS, asset=None, opening=0,
-        leg_path=LEG_PATHS[0], leg_short=LEG_SHORT, hem_clamp=True, edge_out=0.0, pull=None, hem_first=False, square=SQUARES[0]):
+        leg_path=LEG_PATHS[0], leg_short=LEG_SHORT, hem_clamp=True, edge_out=0.0, pull=None, hem_first=False, square=SQUARES[0], hem_width=HEM_WIDTHS[0]):
     """One episode. `resume`: (recording .npz of an earlier run of the same garment and seed,
     seconds): replay that recording up to that time and simulate only from there on, to
     try a change to a later step without paying for the run up to it."""
@@ -1346,6 +1357,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
     ep.grab_height, ep.unhooks, ep.drop_clear, ep.side_path = grab_height, unhooks, drop_clear, side_path
     ep.hem_first = hem_first
     ep.square = square
+    ep.hem_width = hem_width
     ep.hem_hands, ep.opening, ep.leg_path, ep.leg_short, ep.hem_clamp = hem_hands, opening, leg_path, leg_short, hem_clamp
     if resume:
         rec = np.load(resume[0], allow_pickle=False)
@@ -1435,7 +1447,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
                side_path=side_path if kind == "top_short" else "",
                hem_hands=hem_hands if kind == "top_short" else "", opening_deg=opening, layout=[*np.round(CENTRE[kind], 3).tolist(), round(float(np.degrees(BASE_YAW[kind])))],
                leg_path=leg_path if kind == "pant_long" else "", leg_short_mm=round(leg_short * 1000) if kind == "pant_long" else "", hem_clamp=hem_clamp if kind == "top_long" else "",
-               hem_first=hem_first if kind == "top_short" else "", square=square, edge_out_mm=round(edge_out * 1000), pull_mm=[round(x * 1000) for x in pull] if pull else "",
+               hem_first=hem_first if kind == "top_short" else "", square=square, hem_width=hem_width if kind == "top_long" else "", edge_out_mm=round(edge_out * 1000), pull_mm=[round(x * 1000) for x in pull] if pull else "",
                friction=list(fn.MU) if fn.MU else "", rule_before_pull=ok_before, fill_before_pull=fill_before,
                **dict(zip(("out_front_mm", "out_left_mm", "hangs_mm"), (round(x * 1000) for x in ep.sticks_out()))))
     append_row(out / "fold_results.csv", row)
@@ -1504,6 +1516,7 @@ def main():
                     help="long top: hem corners go right to the shoulders, however wide apart (see HEM_STRETCH)")
     ap.add_argument("--hem-first", action="store_true",
                     help="short top: fold the hem up before the sides, collar away from the robot (see fold_hem_first)")
+    ap.add_argument("--hem-width", choices=HEM_WIDTHS, default=HEM_WIDTHS[0], help="long tops, last fold: see HEM_WIDTHS")
     ap.add_argument("--square", choices=SQUARES, default=SQUARES[0],
                     help="long tops and short trousers: folded edge parallel to the table's front, see SQUARES")
     ap.add_argument("--edge-out", type=float, default=0.0,
@@ -1566,7 +1579,7 @@ def main():
                 only_folds=only, release=a.release, retries=a.retries, grab_height=a.grab_height,
                 unhooks=a.unhooks, drop_clear=a.drop_clear, side_path=a.side_path, hem_hands=a.hem_hands, opening=a.opening,
                 leg_path=a.leg_path, leg_short=a.leg_short, hem_clamp=not a.no_hem_clamp,
-                edge_out=a.edge_out, pull=a.pull, hem_first=a.hem_first, square=a.square,
+                edge_out=a.edge_out, pull=a.pull, hem_first=a.hem_first, square=a.square, hem_width=a.hem_width,
                 resume=(a.resume, a.at) if a.resume is not None else None, asset=x)
             for x in assets for s in seeds if lay(x, s)]
     n = len(rows)

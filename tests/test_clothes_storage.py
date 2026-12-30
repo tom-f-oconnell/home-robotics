@@ -140,3 +140,11 @@ def test_finds_arm_motions_for_the_tray(robot):
 
     r = tray_reach.job((robot, 50, "tshirt", 300, True, "r"))
     assert r["found"], r
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_puts_a_fold_away_on_the_tray(robot):
+    import tray_put
+
+    tr = tray_put.run(robot, 54, "tshirt")
+    assert tr.success, (tr.stage, tr.notes)

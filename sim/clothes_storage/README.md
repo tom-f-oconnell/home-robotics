@@ -231,6 +231,9 @@ sim/clothes_storage/run_release.sh cuda:0                # about 1.5 h; carry_ru
 python sim/clothes_storage/carry_check.py carry_runs/... # the check on any recordings, no GPU
 ```
 
+**With grippier cloth** (0.5 between layers, 0.4 on the table; docs/runs/carry_friction_1230, 16 cases): the garment stays in the hand in 15 of 16. One stock hand still lays it down crumpled
+(cover 0.44 to 0.57). The 12 cm jaws lay it down well in 6 of 8 (0.88 to 1.00); in the other 2 it stayed hooked on a finger. Fingers at 1.0 slip less than at 0.61.
+
 ## From a finished fold to the closed drawer
 
 `put_away.py --from-fold` starts where folding ends: the garment lies flat on the table, 6 to 18 cm in from its edge and turned by up
@@ -275,7 +278,7 @@ folding has to know it (assumed here). Where the garment lies comes from the sim
 
 ## Putting a finished fold in the drawer without gripping it: a tray with a long handle
 
-**Current best idea, tested on a neat pile only.** Clothes are folded on top of a thin tray. One hand carries the tray by its handle and lowers it into the drawer, sloping
+**Current best way.** Clothes are folded on top of a thin tray. One hand carries the tray by its handle and lowers it into the drawer, sloping
 over the drawer's front. The other hand's closed fingertips press the fold's far edge onto the floor. Then the tray is drawn out from under the fold: its far end slides along the
 floor, and the tray gets steeper as it comes over the front. Nothing grips the fold or drags it, and it may land a few cm off on the tray.
 
@@ -301,8 +304,38 @@ So the tray needs a friction of about 0.6 with cloth. With one that lies flat in
 The misses with the long handle are trousers in the lowest drawer on both designs, and on `pitch_onepost` also the third drawer, where the left hand doesn't get down to the
 fold: its arm sits on the post.
 
-**Not shown yet:** whole garments (`run_tray.sh`, sent to the 3090), the robots doing it in physics, lifting the tray off the table with the handle clear of the robot,
-folding on a tray. A shirt laid out is much bigger than the tray, so the tray should lie in a recess of the table. Garments that stand on their edge in the drawer can't be put away this way.
+**Whole garments** (`run_tray.sh` on the 3090, docs/runs/tray_1230: the last frame of eight folding recordings, one run each; aim: cover 0.8 or more,
+points under 2 cm out of place on average):
+
+| friction (cloth, floor, tray) | arrived neat | cover |
+| --- | --- | --- |
+| 0.25, 0.61, 0.6 | 8 of 8 | 0.91 to 1.03 |
+| 0.5, 0.4, 0.6 | 4 of 8: the 4 trousers; none of the 4 long tops | trousers 0.82 to 0.92, long tops 0.71 to 0.77 |
+
+No fold shifted while carried. The long tops probably fold under where the cloth hangs past the tray and touches the floor first (not confirmed).
+`run_tray_tops.sh` tries two remedies: going in 3 cm further while setting down and drawing back, so that this part lies flat (now the default in `tray_bench.py`,
+off with `--no-sweep`), and letting only 1.5 cm hang over. The robots below don't do either yet.
+
+**The robots doing it, in physics** (`tray_put.py`, or `put_away.py --tray`): the right hand takes the loaded tray off the table by an upright grip at the end of
+its handle, lowers it into the open drawer, the left fingertips press, the right hand draws the tray out and puts it back on the table, and the robot shuts the drawer. T-shirts, trousers
+and sweaters that lie flat; counted as a success only if the garment is in place, the others haven't moved and the tray is back.
+
+| homes | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| 50 to 52, used for tuning | 6 of 7 | 3 of 7 |
+| 53 to 55, not used before | 3 of 6 | 2 of 5 |
+
+- On the new homes the garment landed within 2 cm in every case where a motion was found (4 and 2). Once the tray then ended 5.5 cm from its place on the table, which counts as a miss.
+- All other misses are "no way found" in 2,500 tries: mostly trousers, and sweaters and one T-shirt on `pitch_onepost`. The planning takes 0.5 to 4 minutes on one core and stops at the first motion that works.
+- One piece takes about 140 to 170 s from table to shut drawer, simulated, not tuned for speed.
+- The handle's grip leans toward the drawer, 28 degrees for the stock arm and 20 for the pitch arm, because the loaded tray sags about 10 degrees in the fingers.
+
+These garments can't unfold, the robot knows where the tray and garment are from the simulator, and the garment starts on the tray facing the way it must face in the drawer.
+
+**Still to do:** folding on the tray. A shirt laid out is much bigger than the tray, so the tray should lie in a recess, level with the table; with friction 0.6 that is the same as the
+table in the folding simulation. Folded edges land up to 3.5 cm nearer than planned (long tops -1.1 to +3.5 cm, short trousers +1.3 to +3.6, long trousers -2.5 to -0.9), so the tray here reaches 3 cm past
+the near edge, and should be placed for the steady part of the miss. Folds differ by up to 11 cm in width within a type, so either a few tray sizes or one for the largest. Garments that stand
+on their edge in the drawer can't be put away this way.
 
 ## Tried before: a table with a pull-out shelf, to get an edge to grip
 

@@ -778,7 +778,7 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
 def job(a):
     robot, seed, kind, mp4, hold, gripper, two, *more = a
     from_fold = bool(more and more[0])
-    shelf = bool(len(more) > 2 and more[2])
+    shelf, tray = bool(len(more) > 2 and more[2]), bool(len(more) > 3 and more[3])
     PRESS_FRICTION[0] = more[1] if len(more) > 1 else None
     t0 = time.time()
     frames, rend, on_step = [], [None], None
@@ -791,7 +791,12 @@ def job(a):
                 rend[0].update_scene(d, "view")
                 frames.append(rend[0].render().copy())
     try:
-        tr = run(robot, seed, kind, on_step, hold, gripper, two, from_fold, shelf)
+        if tray:
+            import tray_put
+
+            tr = tray_put.run(robot, seed, kind, on_step)
+        else:
+            tr = run(robot, seed, kind, on_step, hold, gripper, two, from_fold, shelf)
     except Exception as e:  # a crash is a failed trial, not the end of the batch
         import traceback
 
@@ -813,6 +818,7 @@ def main():
     ap.add_argument("--one-hand", action="store_true", help="don't hold the drawer with the other hand")
     ap.add_argument("--two-hands", action="store_true", help="carry with both hands where they can (two_hands.py), else with one")
     ap.add_argument("--from-fold", action="store_true", help="start with the fold lying flat on the table, no edge sticking out")
+    ap.add_argument("--tray", action="store_true", help="the garment was folded on a tray with a long handle: see tray_put.py")
     ap.add_argument("--shelf", action="store_true", help="like --from-fold, but on a table with a pull-out shelf: the robot pushes it in under the fold's edge instead of pulling the fold")
     ap.add_argument("--press-friction", type=float, help="fingertip friction while dragging a garment by pressing on it (default 1.5; cloth on wood here has 0.6)")
     ap.add_argument("--mp4", default=None, help="folder for videos")
@@ -820,7 +826,7 @@ def main():
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
     seeds = [s for part in a.homes.split(",") for s in (range(int(part.split("-")[0]), int(part.split("-")[-1]) + 1))]
-    jobs = [(r, s, t, a.mp4, not a.one_hand, a.gripper, a.two_hands, a.from_fold or a.shelf, a.press_friction, a.shelf) for r in a.robot.split(",") for s in seeds for t in a.types]
+    jobs = [(r, s, t, a.mp4, not a.one_hand, a.gripper, a.two_hands, a.from_fold or a.shelf, a.press_friction, a.shelf, a.tray) for r in a.robot.split(",") for s in seeds for t in a.types]
     done = []
     with ProcessPoolExecutor(a.workers) as ex:
         for r in (f.result() for f in as_completed([ex.submit(job, j) for j in jobs])):
