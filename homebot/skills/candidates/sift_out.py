@@ -48,7 +48,7 @@ def _stroke(s, c, size, heading, end, surface, floor, steep=38):
     leaves the bed, or the lump slides off the front."""
     u = np.array([np.cos(heading), np.sin(heading), 0.0])
     at = lambda along, z: np.array([c[0], c[1], 0.0]) + u * along + [0, 0, z]  # noqa: E731
-    r, low = float(size[0]), floor + 0.007
+    r, low = float(size[0]), floor + 0.011
     # In along the scoop's own axis, which takes the least force, as deep as still passes under the
     # lump's near edge; then the rest of the way along the floor.
     t = np.tan(np.radians(steep))
@@ -109,10 +109,33 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
     return SkillResult.from_checks(checks, "sift:", {"scoops": log})
 
 
+def _tuck_scoop(ctx, s, hand, ignore):
+    """Hold the scoop close in front of the robot, pointing forward, while it drives: sideways
+    it sticks out past the base and catches on walls."""
+    r = ctx.robot
+    x, y, yaw = r.base_pose()
+    R0 = rot_about([0, 0, 1], yaw)
+    side, tries = -1 if hand == "right" else 1, 0
+    for turn in (0.0, 0.4, -0.4):
+        for ahead in (0.30, 0.36, 0.24):
+            for out in (0.16, 0.08, 0.24):
+                R = _tilt(yaw + turn, -5)
+                pose = _tool_hand_pose(s.rel, np.array([x, y, 0.60]) + R0 @ [ahead, side * out, 0.0], R)
+                q = r.reachable_here({hand: [pose]}, ignore=ignore, tol=0.01)
+                if q is not None and r.arm_to(hand, q[hand][0]):
+                    return True
+                tries += q is not None
+                if tries >= 3:
+                    return False
+    return False
+
+
 def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
     r = ctx.robot
     s.look(ctx)
     ignore = item_bodies(ctx, scoop) + tuple(ctx.world.loose_objects())
+    entry["tucked"] = _tuck_scoop(ctx, s, hand, ignore)
+    s.look(ctx)
     c, _ = ctx.world.pose(lump)
     size = np.array(ctx.tools.get(lump)["size_m"], float) / 2
     half = float(max(size[:2]))
@@ -127,7 +150,7 @@ def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
         u = np.array([np.cos(h), np.sin(h), 0.0])
         for along, deg in ((-half - 0.022, steep), (0.0, steep - 6), (end / 2, steep - 7), (end, steep - 8)):
             T = _tilt(h, deg)
-            q = np.array([c[0], c[1], floor + 0.007]) + u * along + (s.corners - s.tip) @ T.T
+            q = np.array([c[0], c[1], floor + 0.011]) + u * along + (s.corners - s.tip) @ T.T
             low = q[:, 2] < mid[2] + 0.008
             if np.any(np.abs(((q - mid) @ Rt)[low][:, :2]) > hs - 0.006):
                 return False

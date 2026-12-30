@@ -10,7 +10,7 @@ from homebot.skills.manipulation import carried_bodies, drive, grasp_tcp, holdin
        success="each loop was pulled up until it held the hand back; the bag's mouth is less than 9 cm across after letting go",
        recovery="pull the loop that slipped again; if the mouth springs open, hold both loops with two hands, or put a clip on them",
        hands="one", status="candidate", tags=("bag", "trash"))
-def pull_loops_shut(ctx, loops: list, can: str, hand: str = "right", height: float = 0.36, max_pull: float = 0.006):
+def pull_loops_shut(ctx, loops: list, can: str, hand: str = "right", height: float = 0.38, max_pull: float = 0.006):
     """Cinch a drawstring bag in its can: take each tape loop in turn and pull it up and in over
     the middle of the can, until it is `height` above the rim or holds the hand back by
     `max_pull` metres (a rise in servo load on the real robot), then let go."""
