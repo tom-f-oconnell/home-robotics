@@ -6,7 +6,7 @@
 Each garment is laid flat on a table at a random place, angle and colour, looked at once with
 the camera faults of robot/vision/camera.py, and its points found by robot/vision/garment.py. The network was
 trained on FoldNet's garments only, so every LeHome garment is new to it. Errors are
-horizontal, in cm, against the points on the outline (garment_shapes.on_outline).
+horizontal, in cm, against LeHome's own points after lehome_points.shift.
 """
 
 from __future__ import annotations
@@ -30,6 +30,8 @@ import garments as G  # noqa: E402
 TABLES = {"adult": (0.22, 1.12, -0.80, 0.80), "doll": (0.22, 0.82, -0.40, 0.40)}
 # Laid down like this (degrees; 0 is collar or waistband to the robot's left): adult tops with the collar away
 YAWS = {"top_long": -90, "top_short": -90, "pant_long": 0, "pant_short": -90}
+# The points a fold is planned from; the trousers' crotch sides aren't
+USED = {k: [0, 1, 2, 3, 4, 5] if k.startswith("top") else [0, 1, 4, 5] for k in G.ASSETS}
 # Joint angles that keep both arms out of the head camera's view of the table (found by trying random ones)
 LOOK_POSE = {
     "tall": dict(r=(0.99, -0.72, -1.44, -3.04, 0.98, 1.30), l=(1.30, -0.98, -0.56, 3.00, -1.34, -0.51)),
@@ -71,6 +73,7 @@ def one(job):
     import garment
     import garment_scene
     import garment_shapes as S
+    import lehome_points
 
     rng = np.random.default_rng([seed, list(G.ASSETS).index(kind), list(G.ASSETS[kind]).index(asset)])
     g = G.load(kind, rel=G.ASSETS[kind][asset], size=size)
@@ -91,8 +94,9 @@ def one(job):
         sc.close()
     row = dict(robot=robot, kind=kind, asset=asset, size=size, seed=seed, found=r is not None)
     if r is not None:
-        e = np.linalg.norm(r.p - true, axis=1) * 100
-        row.update({f"p{i}_cm": round(float(x), 1) for i, x in enumerate(e)}, worst_cm=round(float(e.max()), 1), least_sure=round(float(r.sure.min()), 2))
+        # as the folding code gets them, against the points it otherwise reads from the simulator
+        e = np.linalg.norm(lehome_points.shift(r.p, kind) - v[g.check_points][:, :2], axis=1) * 100
+        row.update({f"p{i}_cm": round(float(x), 1) for i, x in enumerate(e)}, worst_cm=round(float(e[USED[kind]].max()), 1), least_sure=round(float(r.sure.min()), 2))
     pic = None
     if keep and r is not None:
         import cv2
@@ -133,7 +137,7 @@ def main():
         w = csv.DictWriter(f, names, restval="")
         w.writeheader()
         w.writerows(rows)
-    print(f"{'robot':14s} {'kind':11s} found   median error per point p0..p5 (cm)      worst point of each garment: median, max")
+    print(f"{'robot':14s} {'kind':11s} found   median error per point p0..p5 (cm)      worst point used in each garment: median, max")
     for r in a.robot.split(","):
         for k in a.kinds.split(","):
             s = [x for x in rows if x["robot"] == r and x["kind"] == k]

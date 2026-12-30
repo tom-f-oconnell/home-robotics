@@ -207,6 +207,28 @@ def train(minutes, batch=64, resume=False, device="cpu", workers=1):
     print("wrote", OUT, OUT.stat().st_size // 1024, "KB")
 
 
+def test(n=600):
+    """Held-back FoldNet garments, spoiled as in training. Errors as a share of the outline's longer side."""
+    import garment
+
+    D = dict(np.load(CACHE / "outlines.npz"))
+    rng = np.random.default_rng(1)
+    err = {0: [], 6: []}
+    for i in rng.choice(np.flatnonzero(D["held"]), n):
+        m = np.unpackbits(D["ims"][i]).reshape(256, 256) * 255
+        A = cv2.getRotationMatrix2D((127.5, 127.5), rng.uniform(0, 360), 0.68)
+        m = spoil(cv2.warpAffine(m, A, (256, 256)), rng)
+        if not m.any():
+            continue
+        p, _ = garment.points_in(m, D["group"][i] == 6)
+        e = np.linalg.norm(p - (D["pts"][i] @ A[:, :2].T + A[:, 2]), axis=1) / (0.68 * 244)
+        err[int(D["group"][i])].append(np.where(D["ok"][i], e, np.nan))
+    for g, name in ((0, "tops"), (6, "trousers")):
+        e = np.array(err[g]) * 100
+        print(f"{name:9s} {len(e)} outlines, % of the longer side, p0..p5: median {np.nanmedian(e, 0).round(1)}, "
+              f"90th percentile {np.nanpercentile(e, 90, axis=0).round(1)}, over 5%: {np.nanmean(np.where(np.isnan(e), np.nan, e > 5), 0).round(3)}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", choices=("fetch", "bake", "train", "test"))
@@ -224,6 +246,8 @@ def main():
         bake(a.n, a.variants)
     elif a.what == "train":
         train(a.minutes, a.batch, a.resume, a.device, a.workers)
+    else:
+        test()
 
 
 if __name__ == "__main__":
