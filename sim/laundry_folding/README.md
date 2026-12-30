@@ -687,7 +687,7 @@ stick out, aiming at 4 cm, with the hinge moved by the steady part of the miss:
 | short trousers | +8 to +54 mm | +20 mm | 2.8 to 7.4 cm |
 
 Long trousers miss by nearly the same every time, so the hinge can allow for it. The edge isn't straight, though: single strips of it are
-up to 5 cm off in garments that were in one piece. The 14 garments of these 28 that were in loose pieces have to be measured again.
+up to 6 cm off in garments that were in one piece. The 14 garments of these 28 that were in loose pieces have to be measured again.
 Not known yet: whether a whole garment's fold stays together when the leaf goes down.
 
 *Long trousers.* A first fix, carrying the leg round an arc, was wrong: 9 of 24 on the two
