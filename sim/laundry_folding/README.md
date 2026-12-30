@@ -549,8 +549,21 @@ farther away than it started, the figures are:**
 | short tops and long tops | | unchanged |
 
 They are all long trousers `Seen_4` (a small piece, in every run) and short trousers `Seen_0` (one of its two
-panels, in every run). Passes of the other 15 garments in pieces kept them together, but
-joined cloth may behave differently, so all 17 have to be run again. The other 16 garments aren't affected.
+panels, in every run).
+
+**Folded again as one piece, the 17 pass at least as often** (`docs/runs/sewn_1230`, usual friction, no refusals, nothing came apart).
+Together with the 16 garments that were always one piece, with the current folds:
+
+| | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| long tops, seed 0 | 10/11 | 9/11 |
+| short tops, seed 0 | 4/5 | 1/5 |
+| long trousers, seeds 0 and 1 | 24/24 | 24/24 |
+| short trousers, seed 0 | 5/5 | 5/5 |
+| all 33 at seed 0 | 31/33 | 27/33 |
+
+So the 48 of 48 for long trousers holds after all, now with whole garments. The long tops that fail (`Seen_2` on both, `Seen_9` on the pitch arms) end with
+their hem corners too close together; the rule can't be met for `Seen_2`. Four of the five short tops still fail on the pitch arms.
 `--resume` can't continue older recordings of the 17, because joining removes the doubled points.
 
 **Results on simulated cloth** (RTX 3090, one position each, code 2026-12-29 17:48 UTC;
@@ -626,7 +639,7 @@ So the fingers must grip cloth clearly better than cloth grips cloth. Silicone w
 for a silicone gripper on five cotton fabrics ([CDATP](https://cdatp.journals.qucosa.de/cdatp/article/download/140/123/1267), table 2).
 `--friction CLOTH TABLE FINGERS` sets all three.
 
-*Grippy all over is wrong, though.* With 0.5, 0.4 and 1.0, 42 of 66 whole garments passed, against 57 with the usual values
+*Grippy all over is wrong, though.* With 0.5, 0.4 and 1.0, 42 of 66 whole garments passed, against 58 with the usual values
 (`docs/runs/grippy2_1230`): long trousers 21 of 24, tops 12 of 32. The cloth is held all the way to where it is let go, but then it
 sticks to the outsides of the opening fingers, and the hem comes back 2 to 7 cm. The grasp bench shows it too. A fourth number is the
 friction of the fingers everywhere but on their inner faces, as with silicone pads on plain plastic fingers
@@ -739,7 +752,7 @@ On whole trousers (`docs/runs/trousers_short_1229`, 12 pairs, both designs, one 
 
 So letting go 3 cm short is what helps; the two carries are too close to tell apart. The
 default is now `peak` at 3 cm. A second position (seed 1, `docs/runs/trousers_default_seed1_1229`)
-passed 24 of 24 too, so 48 of 48 over both designs (44 of 48 once `Seen_4`, which lost a piece each time, is taken out). Much more than 3 cm would start to break the rule on how
+passed 24 of 24 too, so 48 of 48 over both designs (in 4 of them `Seen_4` lost a piece; run again as one piece, it passed all 4). Much more than 3 cm would start to break the rule on how
 near the cuffs must be to the waistband.
 
 *Were the fingers through the cloth?* Newton keeps the cloth's points out of the fingers, not
