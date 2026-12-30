@@ -38,21 +38,29 @@ class Mop:
 
     shoulder: tuple = (-0.04, -0.133)  # in the base frame
     pad: tuple = (0.14, 0.064)  # half sizes: across the stroke, along it
-    length: float = 0.95  # floor joint to the hand, along the handle
+    length: float = 0.90  # floor joint to the hand, along the handle
+    joint_h: float = 0.045  # that joint's height
     top: float = 1.17  # floor joint to the top end of the handle
-    tilt: float = math.radians(33)  # handle's lean from upright while mopping
+    tilt: float = math.radians(36)  # handle's lean from upright while pushing. A pushed mop jams when
+    # tan(lean) is less than the pad's friction (0.45 here, so 24 degrees); see set_down
     hand_near: float = 0.36  # hand's distance from the shoulder: nearest and farthest
-    hand_far: float = 0.72
-    fan: tuple = tuple(np.radians([-50, -37.5, -25, -12.5, 0, 12.5, 25, 37.5]))
+    hand_far: float = 0.70
+    fan: tuple = tuple(np.radians([-50, -37.5, -25, -12.5, 0, 12.5, 25]))
+    set_down: float = 0.88  # where the head is put on the floor, straight below the hand...
+    step_in: float = 0.18  # ...while the base stands this much further forward; it then backs up, which tips the handle
+    set_down_angles: float = math.radians(13)  # the hand can only reach that far out within this much of straight ahead
+    near: float = 0.62  # the last sweeps pull the head in to about here (pulling cannot jam)
+    carry: tuple = (0.07, 0.42, -0.30, 0.28)  # what is in front of the base while driving (x0, x1, y0, y1)
     clear: float = 0.04  # m kept between the tool or hand and furniture
     head_h: float = 0.10  # the head with its bottle is about this tall and stays this low
 
-    @property
-    def lead(self) -> float:
-        return self.length * math.sin(self.tilt)
-
     def head_range(self):
-        return self.hand_near + self.lead, self.hand_far + self.lead
+        return self.near, self.hand_far + self.length * math.sin(self.tilt)
+
+    def lean_at(self, head: float) -> float:
+        """The handle's lean with the head this far out: the hand stays near while the
+        handle leans over, then goes out with the lean kept."""
+        return min(self.tilt, math.asin(np.clip((head - self.hand_near) / self.length, 0, 1)))
 
 
 @dataclass
@@ -108,6 +116,8 @@ class FloorPlanner:
         self.room, self.mop, self.size = room, mop or Mop(), size
         self.margin, self.wet_margin = margin, wet_margin
         self.boxes = room.boxes()
+        c = self.mop.carry
+        self._carry = ((c[0], c[1]), (c[2], c[3]))
         x0, x1 = -room.length / 2 - hall, room.length / 2
         y0, y1 = -room.width / 2, room.width / 2
         # floor cells also cover the hall, so that wheels there have something to be on
@@ -122,6 +132,10 @@ class FloorPlanner:
         self._stations()
 
     # ---------------------------------------------------------------- base motion
+    def _base_blocked(self, p, margin) -> bool:
+        """The chassis, or the mop and arms carried in front of it, too close to something."""
+        return self.room.keep_out(*p, margin=margin) or self.room.keep_out(*p, margin=margin - 0.02, outline=self._carry)
+
     def _touched(self, bases) -> list[np.ndarray]:
         """Indices of the floor cells under the wheels, for poses sampled along one move."""
         out = []
@@ -142,7 +156,7 @@ class FloorPlanner:
         ok = np.zeros(n, bool)
         self.poses = np.array([(x, y, h) for x in xs for y in ys for h in HEADINGS])
         for i, p in enumerate(self.poses):
-            ok[i] = not self.room.keep_out(*p, margin=self.margin)
+            ok[i] = not self._base_blocked(p, self.margin)
         self.ok = ok
 
         def idx(i, j, k):
@@ -163,7 +177,7 @@ class FloorPlanner:
                         p, q = self.poses[s], self.poses[t]
                         turn = (q[2] - p[2] + math.pi) % (2 * math.pi) - math.pi
                         steps = [(p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1]), p[2] + f * turn) for f in (0, 1 / 3, 2 / 3, 1)]
-                        if t != idx(i + di, j + dj, k) and self.room.keep_out(*steps[1], margin=self.margin - 0.01):
+                        if t != idx(i + di, j + dj, k) and self._base_blocked(steps[1], self.margin - 0.01):
                             continue  # a turn; straight moves are 10 to 22 cm, with both ends clear
                         e = len(a)
                         a.append(s), b.append(t), cost.append(c)
@@ -194,10 +208,9 @@ class FloorPlanner:
         sx, sy = x + c * m.shoulder[0] - s * m.shoulder[1], y + s * m.shoulder[0] + c * m.shoulder[1]
         th = yaw + angle
         u, v = np.array([math.cos(th), math.sin(th)]), np.array([-math.sin(th), math.cos(th)])
-        P, r = self._tool_pts, self._tool_rad
-        along = np.asarray(rs)[:, None] + P[None, :, 0]
-        w = np.stack([sx + along * u[0] + P[:, 1] * v[0], sy + along * u[1] + P[:, 1] * v[1],
-                      np.broadcast_to(P[:, 2], along.shape)], -1).reshape(-1, 3)
+        P, r = self._tool_points(rs)
+        along = P[:, :, 0]
+        w = np.stack([sx + along * u[0] + P[:, :, 1] * v[0], sy + along * u[1] + P[:, :, 1] * v[1], P[:, :, 2]], -1).reshape(-1, 3)
         # only boxes near the stroke matter
         mid = (rs[0] + rs[-1]) / 2 - 0.3
         near = np.hypot(self._bc[:, 0] - sx - mid * u[0], self._bc[:, 1] - sy - mid * u[1]) < self._brad + 1.1
@@ -207,23 +220,28 @@ class FloorPlanner:
         gap2 = (np.maximum(d, 0) ** 2).sum(-1).min(0).reshape(len(rs), -1)
         return np.all(gap2 > r ** 2, axis=1)
 
-    def _tool_points(self):
+    def _tool_points(self, rs):
         """Points with a radius that stand for the head, the leaning handle, and the hand and
-        forearm, relative to the head's floor joint: (along the stroke, across it, height)."""
-        m = self.mop
-        pts, rad = [], []
-        for a in (-0.115, -0.07, 0.0, 0.07, 0.115):
-            for h in (0.02, m.head_h):
-                pts.append((0.0, a, h)), rad.append(0.055 if h < 0.05 else 0.045)
-        head = len(pts)
-        for t in np.arange(0.12, m.top + 0.01, 0.06):
-            pts.append((-t * math.sin(m.tilt), 0.0, t * math.cos(m.tilt) + 0.04)), rad.append(0.02)
-        hand = (-m.lead, 0.0, m.length * math.cos(m.tilt) + 0.04)
-        for k in (0.0, 0.08, 0.16, 0.24):  # the hand comes from behind and a little below
-            pts.append((hand[0] - k * math.cos(m.tilt), 0.0, hand[2] - k * math.sin(m.tilt))), rad.append(0.07)
-        rad = np.array(rad)
-        rad[head:] += m.clear  # the head itself may go right up to a table leg or skirting board
-        self._tool_pts, self._tool_rad = np.array(pts), rad
+        forearm, for each head distance in rs: (distance from the shoulder, across, height)."""
+        key = tuple(np.round(rs, 4))
+        if getattr(self, "_tool_key", None) == key:
+            return self._tool
+        m, all_pts = self.mop, []
+        for rr in rs:
+            t0 = m.lean_at(rr)
+            pts, rad = [], []
+            for a in (-0.115, -0.07, 0.0, 0.07, 0.115):
+                for h in (0.02, m.head_h):
+                    pts.append((rr, a, h)), rad.append(0.055 if h < 0.05 else 0.045)
+            for t in np.arange(0.12, m.top + 0.01, 0.06):
+                pts.append((rr - t * math.sin(t0), 0.0, t * math.cos(t0) + m.joint_h))
+                rad.append(m.clear + (0.045 if t < 0.32 else 0.02))  # the bottle, then the bare handle
+            hand = (rr - m.length * math.sin(t0), m.length * math.cos(t0) + m.joint_h)
+            for k in (0.0, 0.08, 0.16, 0.24):  # the hand comes from behind and a little below
+                pts.append((hand[0] - k * math.cos(t0), 0.0, hand[1] - k * math.sin(t0))), rad.append(0.07 + m.clear)
+            all_pts.append(pts)
+        self._tool_key, self._tool = key, (np.array(all_pts), np.array(rad))
+        return self._tool
 
     def _stations(self):
         bs = self.boxes
@@ -231,31 +249,33 @@ class FloorPlanner:
         self._bh = np.array([b.half for b in bs])
         self._bR = np.array([[[math.cos(b.yaw), math.sin(b.yaw), 0], [-math.sin(b.yaw), math.cos(b.yaw), 0], [0, 0, 1]] for b in bs])
         self._brad = np.hypot(self._bh[:, 0], self._bh[:, 1])
-        self._tool_points()
         m = self.mop
         lo, hi = m.head_range()
-        rs = np.linspace(lo, hi, 8)
+        rs = np.linspace(lo, hi, 11)
         self.st_node, self.st_strokes = [], []
         rows, cols = [], []
         n_st = 0
+        exc_r, exc_c = [], []
         for i in np.flatnonzero(self.ok):
             base = self.poses[i]
-            strokes = []
+            fwd = lambda f: (base[0] + f * math.cos(base[2]), base[1] + f * math.sin(base[2]), base[2])  # noqa: E731
+            if self._base_blocked(fwd(m.step_in), self.margin):
+                continue
+            runs = [[]]  # strokes next to each other: the head slides from one to the next
             for ang in m.fan:
                 ok = self._tool_clear(base, ang, rs)
-                if ok.sum() < 4:
-                    continue
-                # the longest clear run that a set-down can start from
-                best, cur = None, None
-                for k, o in enumerate(ok):
-                    cur = (cur[0], k) if o and cur else (k, k) if o else None
-                    if cur and (best is None or cur[1] - cur[0] > best[1] - best[0]):
-                        best = cur
-                if best[1] - best[0] < 3:
-                    continue
-                strokes.append(Stroke(float(ang), float(rs[best[0]]), float(rs[best[1]])))
-            if len(strokes) < 2:
+                n = len(rs) if ok.all() else int(np.argmin(ok))  # clear from the nearest point out to here
+                if n and rs[n - 1] >= m.set_down + 0.05:
+                    runs[-1].append(Stroke(float(ang), float(rs[0]), float(rs[n - 1])))
+                elif runs[-1]:
+                    runs.append([])
+            runs = [r for r in runs if len(r) >= 2 and min(abs(q.angle) for q in r) <= m.set_down_angles]
+            if not runs:
                 continue
+            strokes = max(runs, key=len)
+            c = set(self._touched([fwd(f) for f in np.linspace(0, m.step_in, 5)]))
+            exc_r += [n_st] * len(c)
+            exc_c += c
             for q in strokes:
                 c = self.stroke_cells(base, q)
                 rows += [n_st] * len(c)
@@ -265,6 +285,7 @@ class FloorPlanner:
         S = sp.csr_matrix((np.ones(len(rows), np.float32), (rows, cols)), shape=(n_st, len(self.cells)))
         S.data[:] = 1.0
         S.data = np.minimum(S.data, 1.0)
+        self.X = sp.csr_matrix((np.ones(len(exc_r), np.float32), (exc_r, exc_c)), shape=(n_st, len(self.cells)))  # under the wheels while stepping in
         self.S = S @ sp.diags(self.want.astype(np.float32))
         self.st_node = np.array(self.st_node)
 
@@ -288,6 +309,17 @@ class FloorPlanner:
         return idx[(np.abs(across) < m.pad[0] - shrink) & (along > q.near - m.pad[1] + shrink) & (along < q.far + m.pad[1] - shrink)]
 
     # ---------------------------------------------------------------- the plan
+    def _trim(self, strokes, useful):
+        """Leave out strokes at either end that do nothing new, but keep one that the head can
+        be set down at."""
+        a, b = 0, len(strokes)
+        ok = lambda a, b: min(abs(q.angle) for q in strokes[a:b]) <= self.mop.set_down_angles  # noqa: E731
+        while b - a > 1 and not useful[a] and ok(a + 1, b):
+            a += 1
+        while b - a > 1 and not useful[b - 1] and ok(a, b - 1):
+            b -= 1
+        return strokes[a:b]
+
     def _route(self, graph, a, b, wet):
         if a == b:
             return [tuple(self.poses[a])]
@@ -338,7 +370,7 @@ class FloorPlanner:
         while len(spots) < max_spots:
             G = self._graph(wet)
             D = dijkstra(G, directed=False, indices=cur)
-            reach = np.isfinite(D[self.st_node])
+            reach = np.isfinite(D[self.st_node]) & ((self.X @ wet.astype(np.float32)) == 0)
             left = doable & ~wet & ~already
             if left.sum() < (1 - stop_share) * can.sum():
                 break
@@ -353,9 +385,7 @@ class FloorPlanner:
             for i in pick:
                 if tried >= top and best is not None:
                     break
-                strokes = [q for q in self.st_strokes[i] if left[self.stroke_cells(self.poses[self.st_node[i]], q)].sum() >= 3]
-                if not strokes:
-                    continue
+                strokes = self._trim(self.st_strokes[i], [left[self.stroke_cells(self.poses[self.st_node[i]], q)].sum() >= 3 for q in self.st_strokes[i]])
                 w2 = wet.copy()
                 for q in strokes:
                     w2[self.stroke_cells(self.poses[self.st_node[i]], q, shrink=-0.02)] = True
@@ -387,10 +417,10 @@ class FloorPlanner:
 
 
 def plan_rounds(planner: FloorPlanner, start, exit_pose, rounds: int = 2, tries=((3.0, 12.0), (3.0, 4.0), (1.5, 12.0), (6.0, 8.0)),
-                **kw) -> list[FloorPlan]:
+                done=None, **kw) -> list[FloorPlan]:
     """One plan per round. The floor dries between rounds, so a later round can reach what
     an earlier one had to leave. Each round keeps the best of a few greedy settings."""
-    out, done = [], np.zeros(len(planner.cells), bool)
+    out, done = [], np.zeros(len(planner.cells), bool) if done is None else done
     for _ in range(rounds):
         best = max((planner.plan(start, exit_pose, look=lk, travel=tr, skip=done, **kw) for lk, tr in tries),
                    key=lambda p: (p.done & planner.want & ~done).sum() - 4 * len(p.spots))

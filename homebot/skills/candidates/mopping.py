@@ -1,0 +1,543 @@
+"""Working a floor with a long-handled tool that is pushed along by hand while the base
+stands still: mop_floor, and hang_up_tool to lean the tool back in its holder.
+
+Written for a spray mop (Swiffer WetJet), by Claude in the project thread, 2026-12-30.
+Picking the mop up needs nothing new: pick_tool and back_away do it."""
+
+import numpy as np
+
+from homebot import coverage
+from homebot.core import Check, SkillResult, skill
+from homebot.robot import tcp_frame
+from homebot.skills.manipulation import OTHER, holding_checks, item_bodies
+
+SWEEP = 0.28  # m/s of the hand along a stroke
+RAISE = 0.05  # m the pad hangs above the floor while driving
+TICK = 0.04  # s between hand targets
+
+
+def _wrap(a):
+    return float((a + np.pi) % (2 * np.pi) - np.pi)
+
+
+class _Pole:
+    """The hand poses that put a long tool's far end somewhere, in the base's own terms:
+    angle about the shoulder (rad), the hand's distance from the shoulder, its height, and
+    the handle's lean. Everything a real robot needs is its base and joint readings."""
+
+    def __init__(self, ctx, hand, mop, item="swiffer_wetjet"):
+        self.ctx, self.r, self.hand, self.mop, self.item = ctx, ctx.robot, hand, mop, item
+        self.at = None  # (angle, rho, z, lean) last commanded
+        self.dz = 0.0  # how much higher than planned the hand was when the head touched the floor
+
+    def pose(self, ang, rho, z, lean):
+        x, y, yaw = self.r.base_pose()
+        c, s = np.cos(yaw), np.sin(yaw)
+        sx, sy = self.mop.shoulder
+        th = yaw + ang
+        u = np.array([np.cos(th), np.sin(th), 0.0])
+        p = np.array([x + c * sx - s * sy, y + s * sx + c * sy, 0.0]) + u * rho + [0, 0, z]
+        return p, tcp_frame(u * np.cos(lean) + np.array([0, 0, np.sin(lean)]), [np.sin(th), -np.cos(th), 0.0])
+
+    def z(self, lean, raised=0.0):
+        return self.mop.length * np.cos(lean) + self.mop.joint_h + self.dz + raised
+
+    def go(self, ang, rho, z, lean, speed=SWEEP, least=0.0, head=None):
+        """Move there smoothly. head: keep the tool's far end at this distance on the way (the
+        height and lean then follow from the hand's distance)."""
+        a = np.array(self.at if self.at is not None else self._measure(), float)
+        b = np.array([ang, rho, z, lean], float)
+        dist = max(abs(b[1] - a[1]), abs(b[2] - a[2]), abs(b[0] - a[0]) * max(a[1] + self.mop.length * np.sin(a[3]), 0.5), 0.35 * abs(b[3] - a[3]))
+        t = max(1.5 * dist / speed, least, 2 * TICK)
+        n = max(2, int(round(t / TICK)))
+        for i in range(1, n + 1):
+            f = i / n
+            q = a + (3 * f ** 2 - 2 * f ** 3) * (b - a)
+            if head is not None:
+                q[3] = np.arcsin(np.clip((head - q[1]) / self.mop.length, 0, 1))
+                q[2] = self.z(q[3])
+            self.r.stream_hand(self.hand, self.pose(*q), TICK, max_rate=2.0)
+        self.at = tuple(b)
+
+    def _measure(self):
+        p, R = self.r.tcp_pose(self.hand)
+        x, y, yaw = self.r.base_pose()
+        c, s = np.cos(yaw), np.sin(yaw)
+        sx, sy = self.mop.shoulder
+        d = p[:2] - [x + c * sx - s * sy, y + s * sx + c * sy]
+        return _wrap(np.arctan2(d[1], d[0]) - yaw), float(np.hypot(*d)), float(p[2]), float(np.arcsin(np.clip(R[2, 2], -1, 1)))
+
+    def error(self):
+        return float(np.linalg.norm(self.r.tcp_pose(self.hand)[0] - self.pose(*self.at)[0]))
+
+    def head_angle(self):
+        """Where the tool's far end is, as an angle about the shoulder. Real robot: the head
+        camera sees the mop head."""
+        p, _ = self.ctx.world.pose(self.item)
+        x, y, yaw = self.r.base_pose()
+        c, s = np.cos(yaw), np.sin(yaw)
+        sx, sy = self.mop.shoulder
+        return _wrap(np.arctan2(p[1] - (y + s * sx + c * sy), p[0] - (x + c * sx - s * sy)) - yaw)
+
+    def swing(self, ang, speed=SWEEP):
+        """Take the head sideways to `ang`, then the hand. The handle twists in the fingers
+        while the pad drags, so the head trails the hand by 15 to 25 degrees: the hand goes
+        past until the head has arrived, and comes back (the head then stays)."""
+        a0, rho, z, lean = self.at
+        side = np.sign(ang - self.head_angle())
+        a, lim = a0, (np.radians(-74), np.radians(41))
+        step = side * speed * TICK / 0.8
+        end = np.clip(ang + side * 0.5, *lim)
+        n = 0
+        while side * (ang - self.head_angle()) > 0.02 and side * (end - a) > 0:
+            n += 1
+            a += step * min(1.0, n / 8)
+            self.r.stream_hand(self.hand, self.pose(a, rho, z, lean), TICK, max_rate=2.0)
+        self.at = (float(a), rho, z, lean)
+        self.go(ang, rho, z, lean)
+
+    # the moves mopping is made of
+    def carry(self):
+        self.go(0.0, self.mop.hand_near, self.z(0, RAISE), 0.0, speed=0.35)
+
+    def set_down(self, ang, spot):
+        """Step in, lower the head straight down onto the place `ang` and m.set_down from the
+        spot, then back up to the spot with the hand kept near: the head stays and the handle
+        tips over towards the robot. (Without the step the lean would be too small to push:
+        the pad would jam.) Returns why the base stopped, or None."""
+        r, m = self.r, self.mop
+        x, y, yaw = spot
+        c, s = np.cos(yaw), np.sin(yaw)
+        why = r._drive_leg(x + m.step_in * c, y + m.step_in * s, yaw, speed=0.25, accel=0.3)
+        px, py = m.set_down * np.cos(ang) - m.step_in, m.set_down * np.sin(ang)
+        a, rho = float(np.arctan2(py, px)), float(np.hypot(px, py))
+        self.go(a, self.at[1], self.at[2], 0.0, speed=0.35)
+        self.go(a, rho, self.z(0, RAISE), 0.0, speed=0.35)
+        self.touch_floor()
+        # the head's place on the floor, and where the shoulder will be
+        n = int(4.0 / TICK)
+        q0 = np.array(self.at)
+        target = np.array([ang, m.hand_near, 0.0, m.lean_at(m.set_down)])
+        start_hand = self.pose(*q0)[0]
+        head = start_hand[:2].copy()
+        end_sh = np.array([x + c * m.shoulder[0] - s * m.shoulder[1], y + s * m.shoulder[0] + c * m.shoulder[1]])
+        u = np.array([np.cos(yaw + ang), np.sin(yaw + ang)])
+        end_hand = end_sh + u * m.hand_near
+        aids = [r.m.actuator(j).id for j in ("base_x", "base_y")]
+        for i in range(1, n + 1):  # the base and the hand move together
+            f = i / n
+            f = 3 * f ** 2 - 2 * f ** 3
+            v = 6 * (i / n) * (1 - i / n) / (n * TICK) * m.step_in
+            r.d.ctrl[aids[0]], r.d.ctrl[aids[1]] = -v * c, -v * s
+            h = (1 - f) * head + f * end_hand
+            d = head - h
+            dist = float(np.hypot(*d))
+            lean = float(np.arcsin(np.clip(dist / m.length, 0, 0.95)))
+            bx, by, byaw = r.base_pose()
+            sh = np.array([bx + np.cos(byaw) * m.shoulder[0] - np.sin(byaw) * m.shoulder[1], by + np.sin(byaw) * m.shoulder[0] + np.cos(byaw) * m.shoulder[1]])
+            th = float(np.arctan2(*(h - sh)[::-1]))
+            self.at = (_wrap(th - byaw), float(np.hypot(*(h - sh))), self.z(lean), lean)
+            r.stream_hand(self.hand, self.pose(*self.at), TICK, max_rate=2.0)
+        r.d.ctrl[aids[0]] = r.d.ctrl[aids[1]] = 0.0
+        why = why or r._drive_leg(x, y, yaw, speed=0.1, accel=0.3)
+        self.go(ang, m.hand_near, self.z(target[3]), target[3], least=0.3)
+        return why
+
+    def touch_floor(self, most=0.03):
+        """Down until the floor holds the hand up a little, so that errors in how high the
+        tool is held do not turn into pressing. Feels the hand's lag behind its command,
+        as servo load would show it."""
+        ang, rho, z, lean = self.at
+        z0 = self.mop.length + self.mop.joint_h
+        self.go(ang, rho, z0 + 0.02, 0.0, speed=0.15)
+        self.r.wait(0.3)
+        lag = lambda: float(self.r.tcp_pose(self.hand)[0][2] - self.r.commanded_tcp()[self.hand][2])  # noqa: E731
+        free, z = lag(), z0 + 0.02
+        while z > z0 - most:
+            z -= 0.0015
+            self.r.stream_hand(self.hand, self.pose(ang, rho, z, 0.0), 0.06)
+            if lag() - free > 0.0015:
+                break
+        self.dz = z - z0
+        self.at = (ang, rho, z, 0.0)
+
+    def arm_shapes(self, tries=60):
+        """Ways to hold the carry pose (elbow up, down, ...), best first: (room left between
+        the robot's own parts over a whole fan of strokes, joint values). Worked out from
+        the robot's own model, before anything moves."""
+        import mujoco
+
+        r, m, c = self.r, self.r.m, self.r.ctrl
+        side, mop = {"right": "r", "left": "l"}[self.hand], self.mop
+        d2 = mujoco.MjData(m)
+        d2.qpos[:] = r.d.qpos
+        adr = c.qadr[side]
+        lo, hi = m.jnt_range[c.jids[side]].T
+        now = np.array([r.d.ctrl[a] for a in c.aids[side]])
+        first = self.pose(0.0, mop.hand_near, self.z(0, RAISE), 0.0)
+        rng = np.random.default_rng(0)
+        found = []
+        for k in range(tries):
+            q0 = now if k == 0 else np.r_[now[0], rng.uniform(lo[1:], hi[1:])]
+            q, e = c._ik_once(side, first[0], False, 200, ("cmd", q0), first[1])
+            if e < 0.003 and not any(np.abs(q - f).max() < 0.1 for f in found):
+                found.append(q)
+        out = []
+        for i, q0 in enumerate(found):
+            room = 1.0
+            far = 0.71  # the longest reach: setting the head down a little to one side
+            for ang in (mop.fan[0], mop.fan[-1], 0.28):
+                path = [(f * ang, mop.hand_near, self.z(0, RAISE), 0.0) for f in np.linspace(0, 1, 5)]
+                if abs(ang) < 0.3:
+                    path += [(ang, rho, self.z(0, RAISE), 0.0) for rho in np.linspace(mop.hand_near, far, 6)]
+                    path += [(ang, rho, self.z(t), t) for rho, t in zip(np.linspace(far, mop.hand_near, 9), np.linspace(0, mop.tilt, 9))]
+                else:
+                    path += [(ang, mop.hand_near, self.z(t), t) for t in np.linspace(0, mop.tilt, 6)]
+                if abs(ang) > 0.3:
+                    path += [(ang, rho, self.z(mop.tilt), mop.tilt) for rho in np.linspace(mop.hand_near, mop.hand_far, 8)]
+                q = q0
+                for a in path:
+                    q1, e = c._ik_once(side, *self._split(a, q))
+                    if e > 0.008 or np.abs(q1[1:] - q[1:]).max() > 0.8:
+                        room = -1.0
+                        break
+                    q = q1
+                    d2.qpos[adr] = q
+                    room = min(room, r.self_room(d2)[0])
+                if room < 0:
+                    break
+            out.append((room, i == 0, q0))
+        return sorted(out, key=lambda t: -t[0] - 0.02 * t[1])
+
+    def _split(self, at, q):
+        p, R = self.pose(*at)
+        return p, False, 60, ("cmd", q), R
+
+    def take_shape(self, planner):
+        """Carry pose in an arm shape that a whole fan of strokes can be done in."""
+        shapes = self.arm_shapes()
+        room, _, q = shapes[0]
+        side = {"right": "r", "left": "l"}[self.hand]
+        now = np.array([self.r.d.ctrl[a] for a in self.r.ctrl.aids[side]])
+        if np.abs(q[1:] - now[1:]).max() > 0.8:
+            if not planner.move(side, q):
+                return room, "no path to the arm shape"
+        self.carry()
+        return room, None
+
+    def pull_in(self, head):
+        """Draw the head in to this distance from the shoulder, the hand staying near."""
+        m = self.mop
+        self.go(self.at[0], m.hand_near, self.z(m.lean_at(head)), m.lean_at(head), speed=0.12)
+
+    def lift_off(self):
+        m, ang = self.mop, self.at[0]
+        self.go(ang, m.hand_near, self.z(0, RAISE), 0.0, speed=0.25)
+
+    def stroke(self, far):
+        """Out to `far` and back to the set-down distance."""
+        m, ang = self.mop, self.at[0]
+        lean = m.lean_at(far)
+        near = (m.hand_near, self.z(m.lean_at(m.set_down)), m.lean_at(m.set_down))
+        out = far - m.length * np.sin(lean)
+        self.go(ang, out, self.z(lean), lean)
+        self.go(ang, *near)
+
+
+def _drive(ctx, route):
+    """Follow a planned route with moves a differential drive can make. Returns why it
+    stopped, or None."""
+    r = ctx.robot
+    for x, y, yaw in route:
+        why = r._drive_leg(x, y, yaw, speed=0.35, accel=0.4)
+        if why:
+            return why
+    return None
+
+
+def _turn_go_turn(base, goal):
+    """Waypoints from one base pose to another as turn, straight, turn (forwards or backwards,
+    whichever turns less)."""
+    d = np.subtract(goal[:2], base[:2])
+    if np.hypot(*d) < 0.01:
+        return [tuple(goal)]
+    h = np.arctan2(d[1], d[0])
+    cost = [abs(_wrap(k - base[2])) + abs(_wrap(goal[2] - k)) for k in (h, h + np.pi)]
+    h = _wrap(h + np.pi * int(np.argmin(cost)))
+    return [(base[0], base[1], h), (goal[0], goal[1], h), tuple(goal)]
+
+
+class _Button:
+    """Pressing a button on the held tool with a fingertip of the other hand."""
+
+    # (how steeply the finger comes in: 90 = straight down, more = back towards the robot;
+    #  its turn from the line between this arm's shoulder and the button; roll)
+    ANGLES = [(e, a, k) for e in (140, 120, 100, 80) for a in (0, 15, -15, 40, -40, 75, -75) for k in (0, 1)]
+    # or as a slant from square onto the button, and which way it slants
+    ANGLES += [(tilt, turn, k, "slant") for tilt in (25, 45, 65) for turn in (270, 225, 180, 315) for k in (0, 1)]
+
+    def __init__(self, ctx, hand, item):
+        import planning  # robot/aharobot (OMPL); the arm has to find its way round the other one
+
+        self.ctx, self.r, self.hand, self.item = ctx, ctx.robot, hand, item
+        f = ctx.tools.feature(item, "spray_button")
+        self.pos, self.push, self.travel = np.array(f["pos"], float), np.array(f["press"], float), f["travel_m"]
+        self.planner = planning.ArmPlanner(self.r.ctrl, timeout=2.0)
+        self.side = {"left": "l", "right": "r"}[hand]
+        self.known = {}  # angle of the pole -> the approach that worked there
+        self.failed = 0
+        self.button_body = "wetjet_button"
+        self.last = None
+        self.home = None
+
+    def _poses(self, choice, back):
+        p, R = self.ctx.world.pose(self.item)
+        push = R @ self.push
+        sh = self.r.d.xpos[self.r.m.body(f"link_{self.side}2").id]
+        to = p + R @ self.pos - sh
+        e, y = np.radians(choice[0]), np.arctan2(to[1], to[0]) + np.radians(choice[1])
+        ap = np.array([np.cos(y) * np.cos(e), np.sin(y) * np.cos(e), -np.sin(e)])
+        la = np.array([np.sin(y), -np.cos(y), 0.0])
+        if len(choice) > 3:
+            along, (tilt, turn) = R[:, 2], np.radians(choice[:2])
+            ap = np.cos(tilt) * push + np.sin(tilt) * (np.cos(turn) * along + np.sin(turn) * np.cross(push, along))
+            la = np.cross(ap, along) / np.linalg.norm(np.cross(ap, along))
+        if choice[2]:
+            la = np.cross(ap, la)
+        return p + R @ self.pos - push * back, tcp_frame(ap, la)
+
+    def press(self, seconds, key):
+        """Returns (pressed for how long, note)."""
+        self.why = {}
+        r, c = self.r, self.r.ctrl
+        r.close_gripper(self.hand, squeeze=False)
+        if self.home is None:
+            self.home = np.array([r.d.ctrl[a] for a in c.aids[self.side]])
+        order = ([self.known[key]] if key in self.known else []) + self.ANGLES
+        for choice in order:
+            pre, push = self._poses(choice, 0.05), self._poses(choice, 0.0)
+            goal, self.why[choice] = self._joints(pre, push)
+            if goal is None:
+                continue
+            if not self.planner.move(self.side, goal):
+                self.why[choice] = "no path"
+                continue
+            self.known[key] = choice
+            got = self._push(choice, seconds)
+            self.away()
+            if got > 0:
+                return got, choice
+            self.why[choice] = "pushed, but the button did not go down"
+        self.failed += 1
+        return 0.0, None
+
+    def _joints(self, pre, push, tries=8):
+        """Joint values for the pose in front of the button from which it can also be pushed,
+        or (None, why). Tries several starting shapes: from the folded arm alone the solver
+        often ends in a shape that cannot get there."""
+        import grasping as g
+        import mujoco
+
+        r, m, c, side = self.r, self.r.m, self.r.ctrl, self.side
+        d2 = mujoco.MjData(m)
+        lo, hi = m.jnt_range[c.jids[side]].T
+        rng = np.random.default_rng(1)
+        seeds = ([self.last] if self.last is not None else []) + [self.home] + [np.r_[self.home[0], rng.uniform(lo[1:], hi[1:])] for _ in range(tries)]
+        skip = (self.button_body,)
+        why = "out of reach"
+        for q in seeds:
+            for i, (p, R) in enumerate((pre, push)):
+                q, e = c._ik_once(side, p, False, 80, ("cmd", q), R)
+                if e > 0.006:
+                    break
+                d2.qpos[:] = r.d.qpos
+                d2.qpos[c.qadr[side]] = q
+                mujoco.mj_forward(m, d2)
+                hits = g.robot_collisions(m, d2, skip, touch_ok=g.FINGERS[side], self_collide=True)
+                if hits or r.self_room(d2)[0] < 0.004:
+                    why = f"in the way: {hits[:1]}"
+                    break
+                first = q if i == 0 else first
+            else:
+                self.last = first
+                return first, None
+        return None, why
+
+    def _push(self, choice, seconds):
+        """Forward in 1.5 mm steps until the button is down, hold, and back."""
+        r = self.r
+        t = 0.0
+        for back in np.arange(0.035, -0.035, -0.0015):
+            r.stream_hand(self.hand, self._poses(choice, back), 0.05)
+            if self._down():
+                while t < seconds:
+                    r.stream_hand(self.hand, self._poses(choice, back - 0.001), 0.05)
+                    t += 0.05 * self._down()
+                    if not self._down():
+                        back -= 0.001
+                    if back < -0.05:
+                        break
+                break
+        for b in np.linspace(back, 0.06, 6):
+            r.stream_hand(self.hand, self._poses(choice, b), 0.08)
+        return t
+
+    def _down(self):
+        """Whether the pump runs. Real robot: a microphone, or watching the spray."""
+        w = self.ctx.world
+        return bool(w.d.qpos[w.m.joint("wetjet_button").qposadr[0]] > 0.8 * self.travel)
+
+    def away(self):
+        if not self.planner.move(self.side, self.home):
+            self.r.move_joint_targets({self.hand: self.home}, 1.5)
+
+
+@skill(start="the hand holds the mop, hanging clear of the floor, and the robot stands near the way out",
+       success="the pad went over the planned floor and the base stands at the way out; no wheel rolled over wet floor",
+       recovery="if a spot is out of reach it is skipped and listed; move chairs away for more floor, or run another round "
+                "once it is dry", hands="two", status="candidate", tags=("floor", "mop", "clean"))
+def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: int = 1, dry_minutes: float = 10.0,
+              spray_seconds: float = 0.5, max_spots: int = 80):
+    """Mop a room with a spray mop held in one hand, pressing its button with the other. The
+    robot starts at the far end and works back to the way out: at each spot it stands still,
+    sprays, and pushes the mop out and back in a fan of strokes, so its wheels never cross wet
+    floor. With rounds > 1 it leaves, waits dry_minutes, and does what it had to leave."""
+    r = ctx.robot
+    if ctx.memory.get("held", {}).get(hand) != item:
+        return SkillResult(False, [Check("start_tool_in_hand", False, source="robot")], "start:no_tool")
+    env = ctx.memory["env"]
+    room, exit_pose = env.props["room"], env.props["exit_pose"]
+    mop = coverage.Mop()
+    if hand == "left":
+        mop.shoulder = (mop.shoulder[0], 0.163)
+    pole, button = _Pole(ctx, hand, mop, item), _Button(ctx, OTHER[hand], item)
+    planner = coverage.FloorPlanner(room, mop, hall=env.props["hall"])
+    other = OTHER[hand]
+    if other in getattr(r, "parked", ()):  # folded in front, it takes less room than out at the side
+        r.move_joint_targets({other: r._home(other, 1.0)}, 1.5)
+        r.parked.discard(other)
+    room_left, why = pole.take_shape(button.planner)
+    ctx.note("arm shape for mopping", self_room_mm=round(room_left * 1000), trouble=why)
+    if room_left < 0 or why:
+        return SkillResult(False, [Check("arm_can_do_the_strokes", False, round(room_left, 3), 0, "robot", why or "")], "mop:arm_shape")
+    plans, skipped, worst, sprays, dropped = [], [], 0.0, 0, None
+    done = np.zeros(len(planner.cells), bool)
+    for k in range(rounds):
+        # plans are made from the room map before anything moves
+        plan = coverage.plan_rounds(planner, r.base_pose(), exit_pose, rounds=1, done=done, min_new=20, max_spots=max_spots)
+        if not plan:
+            break
+        plan = plan[0]
+        plans.append(plan)
+        ctx.memory["mop_plans"] = plans
+        done = done | plan.done
+        ctx.note("mop plan", round=k + 1, **plan.summary())
+        why = _drive(ctx, _turn_go_turn(r.base_pose(), plan.spots[0].route[0]))
+        for i, spot in enumerate(plan.spots):
+            why = why or _drive(ctx, spot.route[1:])
+            if why:
+                break
+            n, bad = _work_spot(ctx, pole, button, spot, spray_seconds)
+            sprays += n
+            worst = max(worst, pole.error())
+            if bad:
+                skipped.append({"round": k + 1, "spot": i + 1, "why": bad})
+            if not all(r.touching(hand, "wetjet")):
+                dropped = f"round {k + 1}, spot {i + 1}"
+                break
+        if why or dropped:
+            break
+        why = _drive(ctx, plan.exit_route[1:])
+        if why:
+            break
+        if k + 1 < rounds:
+            ctx.memory["floor"].dry(dry_minutes)
+            ctx.note("waited for the floor to dry", minutes=dry_minutes)
+    fl = ctx.memory["floor"]
+    planned = np.any([p.done for p in plans], axis=0) & planner.want
+    share = float((fl.mopped & planned).sum() / max(planned.sum(), 1))
+    checks = [Check("drove_all_routes", why is None, why, None, "robot"),
+              Check("mop_kept_in_hand", dropped is None, dropped, None, "robot"),
+              Check("spots_worked", not skipped, {"spots": sum(len(p.spots) for p in plans), "trouble": skipped}, None, "robot"),
+              Check("sprays_fired", button.failed <= 0.1 * max(sprays + button.failed, 1), {"fired": sprays, "missed": button.failed}, "at most 1 in 10 missed", "sim_state",
+                    real_robot="listen for the pump"),
+              Check("planned_floor_mopped", share >= 0.9, round(share, 3), 0.9, "sim_state", real_robot="wet sheen in the head camera")]
+    checks += holding_checks(ctx, item, [hand])
+    return SkillResult.from_checks(checks, "mop:", {"plans": [p.summary() for p in plans], "worst_hand_error_mm": round(worst * 1000)})
+
+
+def _work_spot(ctx, pole, button, spot, spray_seconds):
+    """Spray and mop from where the base stands. Returns (sprays fired, trouble)."""
+    m = pole.mop
+    todo = sorted(spot.strokes, key=lambda q: -q.angle)
+    first = min(todo, key=lambda q: abs(q.angle - 0.1))  # where the head can be set down
+    why = pole.set_down(first.angle, spot.base)
+    fired, trouble, off = 0, why, 0.0
+    if spray_seconds > 0:  # two sprays wet the whole fan ahead
+        at = [q.angle for q in todo if q.angle > -0.45]
+        for a in ([] if not at else [at[0]] if at[0] - at[-1] < 0.4 else [at[0], at[-1]]):
+            pole.swing(a)
+            got, _ = button.press(spray_seconds, round(a, 2))
+            fired += got > 0
+    pole.swing(todo[0].angle)
+    for q in todo:
+        pole.swing(q.angle)
+        pole.stroke(q.far)
+        off = max(off, pole.error())
+    for head, a in ((0.82, todo[0].angle), (0.70, todo[-1].angle)):  # sweep the near part sideways
+        pole.pull_in(head)
+        pole.swing(a)
+    if off > 0.06:
+        trouble = trouble or f"hand {off * 100:.0f} cm off"
+    pole.lift_off()
+    pole.carry()
+    return fired, trouble
+
+
+@skill(start="the hand holds the tool, hanging clear of the floor; the way to its holder is dry",
+       success="the tool stands on its own foot, leaning in its holder, and the hand is empty",
+       recovery="pick it up again and retry; check that the holder is where the tool list says", hands="one",
+       status="candidate", tags=("tool", "place"))
+def hang_up_tool(ctx, item: str = "swiffer_wetjet", hand: str = "right", run_in: float = 0.40, rho: float = 0.45):
+    """Put a long-handled tool back in an open holder on the wall: come in square to the wall
+    with the tool hanging, lower its foot to the floor, tip the handle into the holder, let go
+    and back away."""
+    r = ctx.robot
+    loc = ctx.tools.get(item)["location"]
+    home, yaw, lean = np.array(loc["pos"], float), np.radians(loc["yaw_deg"]), np.radians(loc.get("lean_deg", 0.0))
+    mop = coverage.Mop()
+    if hand == "left":
+        mop.shoulder = (mop.shoulder[0], 0.163)
+    pole = _Pole(ctx, hand, mop)
+    c, s = np.cos(yaw), np.sin(yaw)
+
+    def base_for(back):  # the base pose that puts a hand `rho` out over the tool's foot, `back` metres short of it
+        lx, ly = mop.shoulder[0] + rho + back, mop.shoulder[1]
+        return home[0] - c * lx + s * ly, home[1] - s * lx - c * ly, yaw
+
+    pole.carry()
+    why = _drive(ctx, _turn_go_turn(r.base_pose(), base_for(run_in)))
+    pole.go(0.0, rho, pole.z(0, 0.03), 0.0, speed=0.2)
+    why = why or _drive(ctx, [base_for(0.0)])
+    if why:
+        return SkillResult(False, [Check("base_arrived", False, why, None, "robot")], "base_not_arrived")
+    pole.go(0.0, rho, pole.z(0, 0.0) - 0.003, 0.0, speed=0.06)
+    # tip it: the grip goes towards the wall, the foot stays
+    tip = rho + mop.length * np.sin(lean) + 0.004
+    pole.go(0.0, tip, pole.z(lean) - 0.003, 0.0, speed=0.06)
+    r.wait(0.3)
+    w = r.gripper_opening(hand)
+    r.set_gripper(hand, min(r.max_opening, w + 0.05), 0.8)
+    pole.go(0.0, tip - 0.16, pole.z(lean) - 0.003, 0.0, speed=0.12)
+    ctx.memory.get("held", {}).pop(hand, None)
+    ctx.memory.get("tool_in_hand", {}).pop(hand, None)
+    why = _drive(ctx, [base_for(run_in)])
+    r.wait(0.5)
+    p, R = ctx.world.pose(item)
+    off, up = float(np.linalg.norm(p[:2] - home[:2])), float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1))))
+    ctx.tools.mark_seen(item, p, place="home")
+    return SkillResult.from_checks([
+        Check("stands_in_holder", off < 0.05 and up < 12, {"off_m": round(off, 3), "lean_deg": round(up, 1)}, "5 cm, 12 deg", "sim_state",
+              real_robot="head camera"),
+        Check("hand_empty", not any(r.touching(hand, "wetjet")), None, None, "robot"),
+        Check("backed_away", why is None, why, None, "robot")], "hang_up:")

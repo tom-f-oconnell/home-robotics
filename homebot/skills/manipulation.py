@@ -823,15 +823,19 @@ def seat_on_fixture(ctx: Context, item: str, fixture: str, edge: str = "rear_edg
        recovery="re-plan with another base pose; if the tool slid, look again and re-grasp",
        hands="one", tags=("tool", "pick"))
 def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", lift: float = 0.08,
-              pre_distance: float = 0.08):
+              pre_distance: float = 0.08, from_above: bool = True, square: bool = False):
     """Pick a tool from the tool database at one of its grasp points, and lift it. The
-    other arm, if it holds nothing, is parked at its side first."""
+    other arm, if it holds nothing, is parked at its side first. from_above=False goes
+    straight to the approach point, for tall things that are taken from the side. square=True stands facing the
+    way the hand goes in, so that back_away then draws the tool out of a holder that is
+    open to the front."""
     r = ctx.robot
     park_idle(ctx, hand)
     p, R = grasp_tcp(ctx, item, point)
     pre = (p - R[:, 2] * pre_distance, R)
     up = (p + [0, 0, lift], R)
-    plan = r.plan({hand: [pre, (p, R), up]}, near=p[:2], ignore=item_bodies(ctx, item), carried=carried_bodies(ctx))
+    plan = r.plan({hand: [pre, (p, R), up]}, near=p[:2], ignore=item_bodies(ctx, item), carried=carried_bodies(ctx),
+                  straight_in=not from_above, heading=float(np.arctan2(R[1, 2], R[0, 2])) if square else None, heading_tol=0.05)
     if plan is None:
         return SkillResult(False, [Check("base_pose_found", False, source="robot")], "no_base_pose")
     fail = drive(ctx, plan.base, "to the tool")
@@ -842,7 +846,10 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
     r.set_gripper(hand, min(r.max_opening, width + 0.03))
     # down onto the approach point from above: a straight line from the carry pose can
     # sweep the tool off its stand (it did, on one layout)
-    reach_from_above(ctx, {hand: pre})
+    if from_above:
+        reach_from_above(ctx, {hand: pre})
+    else:
+        r.move_hands({hand: pre}, 2.0, steps=6)
     r.move_hands({hand: (p, R)}, 1.0, steps=3)
     r.close_gripper(hand)
     closed = after_closing_checks(ctx, {hand: p})
