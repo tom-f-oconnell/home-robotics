@@ -176,10 +176,11 @@ def _tools_home(ctx):
 
 
 def _no_sharp(ctx):
-    """The lid never comes near the floor where the cat eats, and never falls."""
-    z = float(ctx.world.pose(ctx.world.lid_body("cat_food"))[0][2])
-    inside = ctx.world.inside(ctx.world.lid_body("cat_food"), "trash_can")
-    return Check("lid_not_lying_about", inside or z > 0.85, round(z, 2), "in the trash can, or still up at the counter", "sim_state", real_robot="head camera")
+    """The torn-off lid is in the trash can, or at least still hanging on the opener; nowhere a person or the cat finds it."""
+    w = ctx.world
+    where = ("on the can" if not w.lid("cat_food")["off"] else "in the trash can" if w.inside(w.lid_body("cat_food"), "trash_can")
+             else "on the opener" if w.touching("can_opener", "cat_food_tab") else "lying about")
+    return Check("lid_not_lying_about", where != "lying about", where, "on the can, on the opener or in the trash can", "sim_state", real_robot="head camera")
 
 
 def _stray(ctx):
