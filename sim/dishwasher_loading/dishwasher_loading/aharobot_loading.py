@@ -232,12 +232,12 @@ def feel_sideways(ctrl, env, item, t, tr) -> bool:
     return True
 
 
-def solve_base(ctrl, options, ignore, stats=None, tries=1500):
+def solve_base(ctrl, options, ignore, stats=None, tries=1500, open_to=None):
     """For when plan_base's rings found nothing: solve base and arm together, for any of
     `options` (lists of TCP poses). Returns (plan, option index) or None."""
     m, d = ctrl.m, ctrl.d
     start = [d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_y", "base_yaw")]
-    return g.solve_base(m, d, SIDE, options, ignore=ignore, keep_out=chassis_blocked, tries=tries, stats=stats,
+    return g.solve_base(m, d, SIDE, options, ignore=ignore, keep_out=chassis_blocked, tries=tries, stats=stats, open_to=open_to,
                         path_blocked=lambda *b: g.base_path(start, *b, clear_y(), chassis_blocked) is None)
 
 
@@ -250,6 +250,7 @@ class Trial:
     success: bool = False
     notes: list = field(default_factory=list)
     picked: list = field(default_factory=list)  # hand poses above and at the pick, to put it back
+    put_at: object = None  # where the robot thinks it put the item back, when it finds items by camera
     planner: object = None  # the ArmPlanner used, if any; its .log lists every planned move
 
 
@@ -383,17 +384,25 @@ def put_back(ctrl, item, tr) -> bool:
     if not tr.picked or not g.holding(m, d, SIDE, item):
         return False
     pre, at = [(p + 0.004 * Z, R) for p, R in tr.picked]
-    plan = g.plan_base(m, d, SIDE, [pre, at], near=at[0], ignore=[item], keep_out=chassis_blocked, self_collide=PLANNER)
+    room = ROOM_TO_LET_GO if ITEM_TYPES[tr.type].kind == "plate" else None
+    plan = g.plan_base(m, d, SIDE, [pre, at], near=at[0], ignore=[item], keep_out=chassis_blocked, self_collide=PLANNER, open_to=room)
     if plan is None:
-        plan = (solve_base(ctrl, [[pre, at]], [item]) or (None,))[0]
+        plan = (solve_base(ctrl, [[pre, at]], [item], open_to=room) or (None,))[0]
     if plan is None:
         return False
     g.drive_base(ctrl, *plan.base, clear_y=clear_y(), keep_out=chassis_blocked)
     _patient_move(ctrl, plan.qs[0], 2.0, tr)
     straight(ctrl, at, 1.5)
     g.set_gripper(ctrl, SIDE, 0.05 if ITEM_TYPES[tr.type].kind != "hollow" else hand_open(m), seconds=0.8)
-    straight(ctrl, pre, 1.0)
+    if ITEM_TYPES[tr.type].kind == "plate":  # level, out from under it: going up, the lower finger flips it off the counter
+        clear = g.tcp_pose(m, d, SIDE)[0] - 0.12 * Y
+        straight(ctrl, (clear, at[1]), 1.5)
+        straight(ctrl, (clear + 0.10 * Z, at[1]), 1.0)
+    else:
+        straight(ctrl, pre, 1.0)
     _let_be(ctrl, item, tr)
+    if EYES is not None:
+        tr.put_at = at[0] + at[1] @ EYES.rel[0]
     return True
 
 
@@ -837,6 +846,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
     plan2 = item_goal = None
     stats: dict = {}
     given = cands is not None
+    room = ROOM_TO_LET_GO if ITEM_TYPES[item_type].kind == "plate" else None
     for tries, (k, group) in itertools.product((400, 1500), enumerate(groups or ())):
         got = solve_base(ctrl, [list(c) for c in group], [it.name], stats, tries=tries)
         if got is not None:
@@ -854,7 +864,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
         tries = [(c, {}) for c in cands[:6]]
     def all_at_once():
         nonlocal plan2, item_goal
-        got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats)
+        got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats, open_to=room)
         if got is not None:
             plan2 = got[0]
             plan2_R.R = cands[got[1]][1][1]
@@ -867,7 +877,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
         else:
             plan2_R.R = cand[1][1]
             plan2 = g.plan_base(m, d, SIDE, list(cand), near=cand[1][0], ignore=[it.name], keep_out=chassis_blocked,
-                                radii=(0.35, 0.45, 0.55), stats=stats, self_collide=PLANNER, **how)
+                                radii=(0.35, 0.45, 0.55), stats=stats, self_collide=PLANNER, open_to=room, **how)
             if plan2 is not None and scene.DISHWASHER == "real" and ITEM_TYPES[item_type].kind == "plate":
                 item_goal = [(p + R @ rel[0], R @ rel[1]) for p, R in cand]  # narrow slots: line it up first
         if plan2 is not None:
@@ -951,7 +961,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
             # it has turned in the hand since the base was placed: go back and stand where this can be reached
             held = now
             cands = place_candidates(env, it.name, item_type, held, regrasped=regrasped, any_turn=True)
-            got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats) if cands else None
+            got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats, open_to=room) if cands else None
             if got is not None:
                 _patient_move(ctrl, q_carry, 2.0, tr)
                 g.drive_base(ctrl, *got[0].base, clear_y=clear_y(), keep_out=chassis_blocked)
@@ -977,7 +987,14 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
                         item_type, d.xpos[m.body(it.name).id], d.xmat[m.body(it.name).id].reshape(3, 3))
                     g.move_tcp_pose(ctrl, SIDE, above[0] + aside * X, above[1], seconds=0.4)
             for k in range(1, 5):
-                g.move_tcp_pose(ctrl, SIDE, above[0] + (down[0] - above[0]) * k / 4 + aside * X, down[1], seconds=0.4)
+                to = above[0] + (down[0] - above[0]) * k / 4 + aside * X
+                g.move_tcp_pose(ctrl, SIDE, to, down[1], seconds=0.4)
+                if np.linalg.norm(g.tcp_pose(m, d, SIDE)[0] - to) > 0.012 and off < 0.02:
+                    tr.notes.append("a joint reached its limit on the way down, back up and down as planned instead")
+                    g.move_tcp_pose(ctrl, SIDE, *above, seconds=0.8)
+                    ctrl.move_joints(SIDE, plan2.qs[0], 1.0)
+                    ctrl.move_joints(SIDE, plan2.qs[1], 2.0)
+                    break
         off = d.xpos[m.body(it.name).id] - item_goal[1][0]
         tr.notes.append(f"let go {np.round(off * 100, 1).tolist()} cm from its place")
     g.set_gripper(ctrl, SIDE, release, seconds=0.8)
@@ -2368,6 +2385,7 @@ def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
     return abs(y - to_y) < (0.016 if t == "bowl" else 0.02) and d.xmat[b][8] > 0.95
 
 
+ROOM_TO_LET_GO = 0.03  # m each finger must be able to open where a plate is let go
 PRESS = 12.0  # N the closed fingertips press on a plate to slide it
 
 
