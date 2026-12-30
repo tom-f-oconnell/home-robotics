@@ -81,6 +81,11 @@ class Adult:
             st.particle_q.assign(c * fg.CM)
             st.particle_qd.zero_()
 
+    @property
+    def inset(self):
+        """How far in from an edge a hand grabs. The camera places edges to within about a centimetre, so a little further with --eyes."""
+        return INSET + (0.008 if self.eyes is not None else 0.0)
+
     def edge(self, y, low=True, r=0.02):
         """The cloth's edge nearest to the robot (or furthest) at this y."""
         x = self.plan_cloth()
@@ -93,14 +98,14 @@ class Adult:
         grab, drop, odir = {}, {}, {}
         for s, y in zip("rl", ys):
             x = self.edge(y) if grab_x is None else grab_x
-            grab[s] = np.array([max(x + INSET, TABLE["x"][0] + 0.015), y, fg.TT])
+            grab[s] = np.array([max(x + self.inset, TABLE["x"][0] + 0.015), y, fg.TT])
             to = 2 * line - grab[s][0]
             drop[s] = np.array([min(to, FAR), y, fg.TT])
             odir[s] = np.array([0.0, 1.0, 0.0])
         if all(line - g[0] < 0.05 for g in grab.values()):
             return  # it went over with the part before (paper always does): what would be grabbed is the crease
         self.carry(grab, drop, odir, peak=drop["r"][0] - grab["r"][0] > 0.2)
-        self.laid = [*self.laid, *(drop[s][:2] + [INSET, 0] for s in drop)]
+        self.laid = [*self.laid, *(drop[s][:2] + [self.inset, 0] for s in drop)]
 
     def pull_on(self, ys):
         """From the other side: the edge that was laid down short of its place is taken on to the edge under it."""
@@ -110,14 +115,14 @@ class Adult:
             to = self.under_edge(y)
             if x is None or to is None or x - to < 0.015:
                 continue
-            grab[s], drop[s] = np.array([x + INSET, y, fg.TT]), np.array([to + INSET, y, fg.TT])
+            grab[s], drop[s] = np.array([x + self.inset, y, fg.TT]), np.array([to + self.inset, y, fg.TT])
             grab[s][2] = self.top_at(grab[s][:2])
             odir[s] = np.array([0.0, 1.0, 0.0])
         if grab:
             self.pulling = True
             self.carry(grab, drop, odir, lift=0.03, rise=0.0)
             self.pulling = False
-            now = [drop[s][:2] - [INSET, 0] for s in drop]  # that is where the edge is from here on
+            now = [drop[s][:2] - [self.inset, 0] for s in drop]  # that is where the edge is from here on
             self.laid = [p for p in self.laid if min(abs(p[1] - q[1]) for q in now) > 0.1] + now
 
     pulling = False
@@ -147,7 +152,7 @@ class Adult:
         end = float(np.quantile(c[:, 1] * sign, 0.995)) * sign
         near, far = (float(np.quantile(c[np.abs(c[:, 1] - end) < 0.06, 0], q)) for q in (0.02, 0.98))
         mid = 0.5 * (near + far)
-        y0 = end - sign * INSET
+        y0 = end - sign * self.inset
         y1 = 2 * line - y0 + sign * short
         half = 0.5 * (y0 + y1)
         spread = min(SPREAD, 0.5 * (far - near) - 0.03)
@@ -211,7 +216,7 @@ class Adult:
             if clean == 2:
                 break
             if not clean:
-                g = np.array([max(tip[0] + INSET, TABLE["x"][0] + 0.015), tip[1], fg.TT])
+                g = np.array([max(tip[0] + self.inset, TABLE["x"][0] + 0.015), tip[1], fg.TT])
                 hand = "l" if g[1] > 0 else "r"
                 self.carry({hand: g}, {hand: np.array([min(2 * line - g[0], FAR), g[1], fg.TT])}, {hand: np.array([0, 1.0, 0])}, soft=True)
             self.drive(turn=True)
