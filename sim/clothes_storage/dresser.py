@@ -234,7 +234,10 @@ class World:
     """The scene with the robot in it. `kind` is the garment staged on the table (or None)."""
 
     def __init__(self, seed=0, robot: str | None = "tall", kind: str | None = None, home: Home | None = None,
-                 held: str = "spine", gripper: str | None = None):
+                 held: str = "spine", gripper: str | None = None, lies: tuple | None = None):
+        """`lies` (x, y, yaw): the garment lies on the table as folding left it, its near edge y inside the
+        table's front edge, instead of sticking out over that edge ready to be gripped."""
+        self.lies = lies
         self.home = home or random_home(seed)
         self.kind, self.robot, self.held = kind, robot, held
         self.gripper = gripper or (variants.ROBOTS[robot].gripper if robot else None)
@@ -257,7 +260,12 @@ class World:
         if self.kind:
             w, l, t = TYPES[self.kind][0 if self.style == "flat" else 1]
             y = TABLE_Y - min(OVERHANG, 0.4 * l) + l / SEGMENTS / 2
-            self._put("garment_free", [TABLE_X, y, TABLE_Z + t / 2 + 0.002], 0.0)
+            x, yaw = TABLE_X, 0.0
+            if self.lies:
+                x, yaw = x + self.lies[0], self.lies[2]
+                mid = np.array([x, TABLE_Y + self.lies[1] + l / 2])  # turned about the middle of the garment
+                x, y = mid + (l / 2 - l / SEGMENTS / 2) * np.array([np.sin(yaw), -np.cos(yaw)])
+            self._put("garment_free", [x, y, TABLE_Z + t / 2 + 0.002], yaw)
         mujoco.mj_forward(m, d)
 
     def _put(self, joint, pos, yaw):

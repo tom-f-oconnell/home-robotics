@@ -7,8 +7,9 @@ by the time a cat that set off right now, straight at them, could arrive:
 
     allowed speed = brake * (distance / cat speed - reaction time)
 
-The nearer the cat, the slower; from some distance down, not at all. That holds for the cat's
-walk up to the robot too, so the robot is always standing still when it is touched. It says
+The nearer the cat, the slower. Below that there is only a creep (10 cm/s), and close to the cat
+nothing at all. So a cat that walks up finds the robot standing still, and one that comes at a
+run finds it standing still or stopping from a creep. It says
 nothing about light things the robot swings, like a toy on a string: skills that use those
 have their own limits.
 
@@ -25,7 +26,8 @@ import numpy as np
 
 CAT_SPEED = 3.0  # m/s: a house cat's burst across a room (it can run faster in the open)
 NEAR_ARM = 0.35  # m, level distance from the cat's middle to a hand: arms stand still inside it
-CREEP = 0.10  # m/s
+CREEP = 0.10  # m/s: at this speed an arm of a kilogram or two can't hurt, and the base stops within 3 cm
+BASE_NEAR = 0.70  # m, from the cat's middle to the edge of the base
 HIGH, HIGH_SPEED = 0.75, 0.5  # m, m/s
 
 
@@ -79,9 +81,11 @@ class CatWatch:
 
 class CatGuard:
     def __init__(self, watch: CatWatch, robot, base_brake=1.5, arm_brake=3.0, cat_speed=CAT_SPEED, body=0.25,
-                 stale=0.6, patience=30.0):
+                 stale=0.6, patience=30.0, bodies=("cat",)):
         """body: from the cat's middle to its nose (m). stale: with no sighting for this long the
-        robot does not move at all, because the cat could be anywhere."""
+        robot does not move at all, because the cat could be anywhere. bodies: what route and arm
+        planning leave out (names in the simulator)."""
+        self.bodies = tuple(bodies)
         self.watch, self.robot = watch, robot
         self.base_brake, self.arm_brake, self.cat_speed, self.body = base_brake, arm_brake, cat_speed, body
         self.stale, self.patience = stale, patience
@@ -91,14 +95,25 @@ class CatGuard:
     def _speed(self, gap, brake, age):
         return max(0.0, brake * (max(0.0, gap - self.body - 0.08) / self.cat_speed - self.react - max(0.0, age - 1 / self.watch.rate)))
 
-    def base_speed(self) -> float:
-        """Metres per second the base (its edge) may do now."""
+    def base_speed(self, v=None) -> float:
+        """Metres per second the base (its edge) may do now. v: the level velocity it wants. Never less
+        than a creep while the cat is further than BASE_NEAR from it, or while it is backing off
+        from a cat that is not right up against it: slow enough to stop within about 3 cm, and
+        without it a cat that sits down in the same room would keep the robot where it is."""
         self.watch.update()
         if self.watch.age > self.stale:
             return 0.0
         gap = self.robot.base_gap(self.watch.xy)
         self.log["nearest_m"] = round(min(self.log["nearest_m"], gap), 3)
-        return self._speed(gap, self.base_brake, self.watch.age)
+        fast = self._speed(gap, self.base_brake, self.watch.age)
+        if gap > BASE_NEAR:
+            return max(fast, CREEP)
+        if v is not None and gap > 0.45 and np.hypot(*v) > 1e-3:
+            x, y, yaw = self.robot.base_pose()
+            to_cat = self.watch.xy - [x - 0.257 * np.cos(yaw), y - 0.257 * np.sin(yaw)]  # from the middle of the base
+            if np.dot(v, to_cat) < -0.2 * np.hypot(*v) * np.hypot(*to_cat):
+                return CREEP
+        return fast
 
     def arm_speed(self) -> float:
         """Metres per second a hand may do now, by the level distance from the cat to the nearest hand

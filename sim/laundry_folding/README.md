@@ -583,7 +583,28 @@ arms would touch or an arm would jump. A refused run counts as failed. When a sl
 of reach it first tries up to 5 cm further in. Without cloth, on both designs: none of the 28
 other garments is refused; with `--layout auto`, a layout fits in all 10 short-top cases on the
 tall design and 5 of 10 on the pitch arms, which refuse 3 of the 4 cases of the two largest shirts.
-**Simulated cloth has not been run with this yet.**
+On simulated cloth (`docs/runs/refuse_shorttops_1229`, two positions) the fingers never went into the table and the arms
+never touched. Short tops passed 9 of 10 on the tall design, none refused, and 1 of 10 on the
+pitch arms, which refused 3. So `--layout auto` is now the default for short tops.
+
+*Hem first* (`--hem-first`, short tops; not yet run on simulated cloth at full resolution). On the pitch arms the hem is the
+problem: once the sides are folded in it is 8 to 11 cm wide, both hands don't fit, and taking its corners one
+after the other gathers it. Folding it up first, at full width, leaves room for both hands; each side then
+follows with one hand. Without cloth, both designs do this for 4 of 5 shirts from two positions, the largest
+one included. The fifth (Seen_5) can't meet the rule this way: its hem corners must stay 13.5 cm apart and
+start 13.2 cm apart.
+
+*Ending at the table's edge* (`--edge-out 0.05`), so that the hand that puts the garment away can grip an
+edge without first pulling the fold there (72 s a piece in `sim/clothes_storage`). Only the open
+edge can stick out, the one the last fold is laid onto. The folded edge can't, because the cloth beyond it
+has to lie on the table to be picked up. Long tops and short trousers are folded toward the robot and
+stick out over the front edge; without cloth this works on both designs for 10 of 11 long tops (Seen_2
+can't pass anyway) and 5 of 5 short trousers. Long trousers and short tops are folded sideways, with the same
+motions as before, and stick out over the table's left edge, so the robot has to drive round to it.
+For the folded edge there is `--pull OUT PRESS`: straight after folding, one hand presses on the pile
+and pulls it over the front edge, about 8 to 10 s. The arms of both designs can do it for long tops
+and both kinds of trousers (4 of each tried, without cloth). Whether the cloth survives either is
+**not tested yet**; how it slides depends on friction (`--friction`), which is a guess.
 
 *Long trousers.* A first fix, carrying the leg round an arc, was wrong: 9 of 24 on the two
 designs against 17 of 24 (`docs/runs/fix_trousers_1229`). It is gone. `leg_bench.py` (a leg-sized strip, no arm, CPU) reproduces both: the crease is pulled

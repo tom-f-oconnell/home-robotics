@@ -5,6 +5,17 @@ write one and the runner can check it before anything moves.
      "success": [names of the scene's final checks]}
 
 on_fail: "abort" (default), "continue", or {"retry": n}.
+
+A step can also be a loop over a list an earlier step made (ctx.memory[for_each]), for
+work whose amount isn't known when the task is written:
+
+    {"id": "tidy", "for_each": "to_pick", "order": "nearest", "passes": 2, "on_fail": "continue",
+     "steps": [{"id": "pick", "skill": "pick_up", "args": {"item": "$item"}}, ...]}
+
+"$item" stands for the list entry. If one of the inner steps fails, the rest of that round is
+skipped and the item is tried again in the next pass. What is still left at the end is
+put in ctx.memory["failed_<id>"] and the step fails. In the report the inner steps are named
+tidy.<item>.pick (with .2 after the item on a second pass).
 """
 
 from __future__ import annotations
@@ -30,15 +41,34 @@ def load_task(name_or_path) -> dict:
     return json.loads(p.read_text())
 
 
+def _flat_steps(steps):
+    """Every step that runs a skill, those inside loops included, and the loops' problems."""
+    out, errs = [], []
+    for i, st in enumerate(steps):
+        if "for_each" not in st:
+            out.append(st)
+            continue
+        sid = st.get("id", f"#{i}")
+        inner = st.get("steps") or []
+        if not inner or any("for_each" in x for x in inner):
+            errs.append(f"{sid}: a for_each step needs a list of plain steps")
+        if st.get("order", "given") not in ("given", "nearest"):
+            errs.append(f"{sid}: unknown order {st.get('order')!r}")
+        if st.get("on_fail", "abort") not in ("abort", "continue"):
+            errs.append(f"{sid}: a loop's on_fail is abort or continue")
+        out += [{**x, "id": f"{sid}.{x.get('id', k)}"} for k, x in enumerate(inner) if "for_each" not in x]
+    return out, errs
+
+
 def validate(task: dict) -> list[str]:
     """Problems that would stop the task before it runs (unknown skills, bad arguments)."""
     from .scenes import SCENES
 
-    errs = []
+    steps, errs = _flat_steps(task.get("steps", []))
     if task.get("scene") not in SCENES:
         errs.append(f"unknown scene {task.get('scene')!r}; known: {sorted(SCENES)}")
     ids = set()
-    for i, st in enumerate(task.get("steps", [])):
+    for i, st in enumerate(steps):
         sid = st.get("id", f"#{i}")
         if sid in ids:
             errs.append(f"duplicate step id {sid}")
@@ -95,26 +125,50 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
     ctx, env, rec = scene.setup(seed, run_dir if record else None)
     steps_out = []
     aborted = None
-    for st in task["steps"]:
+    def run_step(st, sid, item=None):
+        """One plain step, with its retries. Returns whether it passed."""
         args = dict(st.get("args", {}))
         args.update((overrides or {}).get(st["id"], {}))
+        args = {k: item if v == "$item" else v for k, v in args.items()}
         tries = 1 + (st.get("on_fail", {}).get("retry", 0) if isinstance(st.get("on_fail"), dict) else 0)
         for attempt in range(tries):
+            name = sid + (f"_try{attempt + 1}" if attempt else "")
             if rec:
-                rec.step_begin(st["id"] + (f"_try{attempt + 1}" if attempt else ""), st["skill"], args)
+                rec.step_begin(name, st["skill"], args)
             t0 = env.data.time
             res = run_skill(ctx, st["skill"], args)
             if rec:
-                rec.step_end(st["id"] + (f"_try{attempt + 1}" if attempt else ""), res)
-            steps_out.append({"id": st["id"], "skill": st["skill"], "args": args, "attempt": attempt + 1, "ok": res.ok,
+                rec.step_end(name, res)
+            steps_out.append({"id": sid, "skill": st["skill"], "args": args, "attempt": attempt + 1, "ok": res.ok,
                               "failure": res.failure, "checks": [c.to_dict() for c in res.checks],
                               "outputs": plain(res.outputs), "sim_s": round(env.data.time - t0, 2),
-                              "frames": rec.frames.get(st["id"] + (f"_try{attempt + 1}" if attempt else ""), []) if rec else [],
-                              "contacts": rec.contacts.get(st["id"] + (f"_try{attempt + 1}" if attempt else ""), []) if rec else [],
-                              "effort": rec.effort.get(st["id"] + (f"_try{attempt + 1}" if attempt else ""), []) if rec else []})
+                              "frames": rec.frames.get(name, []) if rec else [],
+                              "contacts": rec.contacts.get(name, []) if rec else [],
+                              "effort": rec.effort.get(name, []) if rec else []})
             if res.ok:
                 break
-        if not res.ok and st.get("on_fail", "abort") != "continue":
+        return res.ok
+
+    def run_loop(st):
+        left = list(ctx.memory.get(st["for_each"], []))
+        for k in range(st.get("passes", 1)):
+            todo, left = left, []
+            while todo:
+                if st.get("order") == "nearest":
+                    b = ctx.robot.base_pose()
+                    todo.sort(key=lambda i: float(((ctx.world.pose(i)[0][:2] - b[:2]) ** 2).sum()))
+                item = todo.pop(0)
+                for x in st["steps"]:
+                    sid = f"{st['id']}.{item}{f'.{k + 1}' if k else ''}.{x['id']}"
+                    if not run_step({**x, "id": f"{st['id']}.{x['id']}"}, sid, item) and x.get("on_fail") != "continue":
+                        left.append(item)
+                        break
+        ctx.memory[f"failed_{st['id']}"] = left
+        return not left
+
+    for st in task["steps"]:
+        ok = run_loop(st) if "for_each" in st else run_step(st, st["id"])
+        if not ok and st.get("on_fail", "abort") != "continue":
             aborted = st["id"]
             break
         if stop_after and st["id"] == stop_after:

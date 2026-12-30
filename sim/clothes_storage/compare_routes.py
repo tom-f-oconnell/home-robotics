@@ -18,6 +18,7 @@ ROBOTS = {
     "tall_onepost": dict(open=20.4, close=22.6, pick=27.4, place=42.4),
     "pitch_onepost": dict(open=19.1, close=30.2, pick=27.8, place=44.2),
 }
+PULL = 72.0  # pulling the finished fold to the table's edge, put_away.py --from-fold; 0 if the last fold ends there
 FOLD = 30.0  # 16 (shorts) to 39 (short tops)
 SPREAD = 60.0  # guess
 SET_ASIDE = 35.0  # guess: setting a folded piece down in a bag or on a tray, like the simplest placings in a drawer
@@ -50,12 +51,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pieces", type=int, default=20)
     ap.add_argument("--drawers", type=int, default=4)
+    ap.add_argument("--fold-at-edge", action="store_true", help="the last fold ends with an edge over the table's, so nothing has to be pulled out")
     a = ap.parse_args()
     n, rng = a.pieces, np.random.default_rng(0)
     trips = int(np.ceil(n / BAG_ROW))
     for name, t in ROBOTS.items():
         drawer, away = t["open"] + t["close"], t["pick"] + t["place"]
-        each = SPREAD + FOLD + away
+        each = SPREAD + FOLD + (0 if a.fold_at_edge else PULL) + away
         print(f"\n{name}: {n} pieces, {a.drawers} drawers; one more handling of a folded piece {t['pick'] + SET_ASIDE:.0f} s, opening and closing a drawer {drawer:.0f} s")
         rows = [(f"fold at the dresser, {txt}", 1, o, n * each + o * drawer + MOVE_BAG)
                 for txt, o in (("in the order they come", openings(n, a.drawers, 1, rng)),

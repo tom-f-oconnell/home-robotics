@@ -200,6 +200,8 @@ def turn_handle_away(ctrl, env, item, t, tr, most=3) -> bool:
     g.set_gripper(ctrl, SIDE, 0.018)
     p, R = g.tcp_pose(m, d, SIDE)
     straight(ctrl, (p + 0.12 * Z, R), 1.0)
+    if EYES is not None:
+        EYES.fresh = None  # it isn't where it was
     tr.notes.append(f"turned the hand {np.degrees(turns[i]):.0f} deg to get the mug's handle out of the way")
     return turn_handle_away(ctrl, env, item, t, tr, most - 1)
 
@@ -315,12 +317,21 @@ def adjust_targets(lay) -> None:
             tgt.pos[0] = GLASS_X
 
 
-def make_env(lay, upper: bool, wide_wrist: bool | float = False, sleep: bool = False):
+GLAZE = 0.4  # friction of plates on each other and on the counter (a guess); else 0.8 to 0.9
+
+
+def make_env(lay, upper: bool, wide_wrist: bool | float = False, sleep: bool = False,
+             glaze: bool = False):
     """Simulate `lay` with AhaRobot at its start, and the upper or lower rack pulled out. sleep:
-    dishes at rest cost nothing, for scenes with many."""
+    dishes at rest cost nothing, for scenes with many. glaze: plates slide on each other as easily
+    as glazed ones (GLAZE)."""
     scene.SINK = SINK
     m = attach_robot(scene.build_mjcf(lay, gripper=False), wide_wrist)
     m.opt.noslip_iterations = NOSLIP
+    if glaze:  # MuJoCo takes the larger one of two surfaces, so racks and fingers hold plates as before
+        for i in range(m.ngeom):
+            if m.geom(i).name == "counter_top" or m.body(m.geom_bodyid[i]).name.startswith(tuple(scene.PLATE_ROWS)):
+                m.geom_friction[i, 0] = GLAZE
     if sleep:
         m.opt.enableflags |= int(mujoco.mjtEnableBit.mjENBL_SLEEP)
         m.opt.sleep_tolerance = 5e-3  # plates tremble a little in wire racks
@@ -404,6 +415,7 @@ def grasp_poses(m, d, name: str, t: str, pose=None, other_end: bool = False):
         # pinch as deep as the overhang allows: a longer contact line along the fingers
         # resists the plate's weight torque far better than the fingertips alone
         pos = p + np.array([0, -r + PLATE_OVERHANG - 0.015, 0])
+        pos[1] = min(pos[1], -finger_reach(m) - 0.002)  # not into the counter's edge or a pile under it
         return (pos - 0.10 * approach, Rt), (pos, Rt), 0.035
     if spec.kind == "hollow":
         rb, rt, h, w = spec.dims
@@ -427,7 +439,6 @@ def grasp_poses(m, d, name: str, t: str, pose=None, other_end: bool = False):
     L = spec.dims[0]
     ax = -R[:, 0] if other_end else R[:, 0]
     pos = p - ax * ((0.20 if other_end else 0.30) * L)  # clear of a spoon's bowl
-    # wide_flat_pads reach 2 cm past the TCP, the stock fingers 1.5 cm
     pos[2] = max(pos[2], scene.COUNTER_Z + (0.014 if hand_open(m) > 0.08 else 0.008))
     Rt = g.tcp_frame(-Z, np.cross(Z, ax))
     return (pos + 0.10 * Z, Rt), (pos, Rt), 0.03
@@ -595,11 +606,19 @@ def load_item(ctrl, env, it, tr, regrasp: bool | str | None = None, start_lying:
             return tr
         return place_held(ctrl, env, it, item_type, tr, held_pose(m, d, it.name), True)
 
+    slid = False
+    if ITEM_TYPES[item_type].kind == "plate":
+        y = item_pose(ctrl, env, it.name, "pick")[0][1]
+        slid = y > ITEM_TYPES[item_type].dims[0] - PLATE_OVERHANG + 0.012
+        if slid and not slide_plate_out(ctrl, env, it.name, item_type, tr):
+            return tr
     # Cutlery is held by the end that will point up: some pieces go in the basket handle down,
     # and held by the handle they would need the hand upside down inside the basket.
     head_up = item_type in CUTLERY and g.quat_to_R(env.layout.rack_targets[it.name].quat)[2, 0] > 0
     pre, grasp, opening = grasp_poses(m, d, it.name, item_type, item_pose(ctrl, env, it.name, "pick"), head_up)
     tr.stage = "plan pick"
+    if slid:  # open now, so that the plan has room for the fingers beside the forearm
+        g.set_gripper(ctrl, SIDE, opening)
     plan = g.plan_base(m, d, SIDE, [pre, grasp], near=grasp[0], ignore=[it.name], keep_out=chassis_blocked,
                        self_collide=PLANNER)
     if plan is None:
@@ -608,7 +627,11 @@ def load_item(ctrl, env, it, tr, regrasp: bool | str | None = None, start_lying:
         tr.notes.append("no base pose reaches the grasp")
         return tr
     tr.stage = "drive to pick"
-    g.drive_base(ctrl, *plan.base, clear_y=clear_y(), keep_out=chassis_blocked)
+    if slid:  # get the hand ready further back: a finger swinging past the plate can lift its rim
+        x, y, yaw = plan.base
+        g.drive_base(ctrl, x, y - 0.30, yaw, clear_y=clear_y(), keep_out=chassis_blocked)
+        _patient_move(ctrl, plan.qs[0], 1.5, tr)
+    g.drive_base(ctrl, *plan.base, clear_y=None if slid else clear_y(), keep_out=chassis_blocked)
     # swing the arm round above the item, then lower to the pre-grasp pose: a straight joint
     # move from the carry pose can sweep the fingers through a tall item and tip it over
     if ITEM_TYPES[item_type].kind == "hollow":
@@ -619,12 +642,17 @@ def load_item(ctrl, env, it, tr, regrasp: bool | str | None = None, start_lying:
         ctrl.move_joints(SIDE, plan.qs[0], 1.0)
     else:
         g.set_gripper(ctrl, SIDE, opening)
-        ctrl.move_joints(SIDE, plan.qs[0], 1.5)
+        if not slid:
+            ctrl.move_joints(SIDE, plan.qs[0], 1.5)
     tr.stage = "grasp"
     g.move_tcp_pose(ctrl, SIDE, *grasp, seconds=1.2)
     if EYES is not None:
         EYES.closing(m, d, SIDE, grasp)
+    p, R = g.tcp_pose(m, d, SIDE)
+    off = f"hand {np.round(1000 * (p - grasp[0])).tolist()} mm and {np.degrees(np.arccos(np.clip((np.sum(R * grasp[1]) - 1) / 2, -1, 1))):.0f} deg off"
+    at = d.xpos[m.body(it.name).id].copy()
     g.close_gripper(ctrl, SIDE)
+    off += f", item moved {np.round(1000 * (d.xpos[m.body(it.name).id] - at)).tolist()} mm on closing"
     # lift 15 cm, or for an item picked from a sink floor, until the hand is 15 cm above
     # the counter top (never less than 15 cm, so picks from the counter are as before)
     rise = max(0.15, scene.COUNTER_Z + 0.15 - float(grasp[0][2]))
@@ -633,7 +661,7 @@ def load_item(ctrl, env, it, tr, regrasp: bool | str | None = None, start_lying:
     ctrl.run(0.3)
     tr.grasped = g.holding(m, d, SIDE, it.name) and d.xpos[m.body(it.name).id][2] > scene.COUNTER_Z + 0.05
     if not tr.grasped:
-        tr.notes.append("lost or never held the item when lifting")
+        tr.notes.append(f"lost or never held the item when lifting ({off})")
         return tr
     rel = held_pose(m, d, it.name)
     tr.picked = [up, grasp]
@@ -792,6 +820,13 @@ def _carry_clear(ctrl, item, carry, base):
 COARSE = dict(n_dirs=12, yaw_offsets=(0.0, 0.5, -0.5), aligned_first=True)  # plan_base options for a quick look
 
 
+def lowest_x(t, p, R) -> float:
+    """x of the lowest point of a plate's middle plane."""
+    n = R[:, 2]
+    v = -Z + n[2] * n
+    return float(p[0] + ITEM_TYPES[t].dims[0] * v[0] / np.linalg.norm(v))
+
+
 def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.05,
                cands=None, groups=None) -> Trial:
     """Carry the held item to its rack pose (or one of `cands`), let go and score it.
@@ -854,6 +889,13 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
         tr.notes.append(f"rejections: {stats}")
         return tr
     tr.stage = "carry"
+    if ITEM_TYPES[item_type].kind == "plate":
+        c = d.xpos[m.body(it.name).id]
+        if any(abs(o - c)[:2].max() < 0.35 and o[2] > scene.COUNTER_Z - 0.02
+               for o in (d.xpos[m.body(n).id] for n in env._item_names if n != it.name)):
+            # turned on edge here, it would knock into the dishes on the counter
+            x, y, yaw = (float(d.qpos[m.joint(j).qposadr[0]]) for j in ("base_x", "base_y", "base_yaw"))
+            g.drive_base(ctrl, x, y - 0.30, yaw, clear_y=None)
     # Carry in the place orientation (plates then hang on edge below the fingers, which
     # loads the pinch far less than holding them flat by the rim).
     p_now = g.tcp_pose(m, d, SIDE)[0]
@@ -904,13 +946,38 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
         off = np.linalg.norm(d.xpos[m.body(it.name).id] - item_goal[0][0])
         tr.notes.append(f"item {off * 100:.1f} cm off above its place, before lining it up")
         above, down = (g.tcp_for_item(now, *goal) for goal in item_goal)
-        if off < 0.02 and max(ctrl.ik_pose(SIDE, *goal)[1] for goal in (above, down)) > 0.01:
+        short = max(ctrl.ik_pose(SIDE, *goal)[1] for goal in (above, down)) > 0.01
+        if short and FREE_SPOTS and not given and not groups:
+            # it has turned in the hand since the base was placed: go back and stand where this can be reached
+            held = now
+            cands = place_candidates(env, it.name, item_type, held, regrasped=regrasped, any_turn=True)
+            got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats) if cands else None
+            if got is not None:
+                _patient_move(ctrl, q_carry, 2.0, tr)
+                g.drive_base(ctrl, *got[0].base, clear_y=clear_y(), keep_out=chassis_blocked)
+                _patient_move(ctrl, got[0].qs[0], 2.0, tr)
+                plan2 = got[0]
+                now = g.grasp_transform(m, d, SIDE, it.name)
+                item_goal = [(p + R @ held[0], R @ held[1]) for p, R in cands[got[1]]]
+                off = np.linalg.norm(d.xpos[m.body(it.name).id] - item_goal[0][0])
+                tr.notes.append(f"stood elsewhere for how it hangs now: {off * 100:.1f} cm off")
+                above, down = (g.tcp_for_item(now, *goal) for goal in item_goal)
+                short = max(ctrl.ik_pose(SIDE, *goal)[1] for goal in (above, down)) > 0.01
+        if off < 0.02 and short:
             tr.notes.append("a joint is at its limit there, going down as planned instead")
             ctrl.move_joints(SIDE, plan2.qs[1], 2.0)
         else:
             g.move_tcp_pose(ctrl, SIDE, *above, seconds=1.0)
+            aside = 0.0
+            if ITEM_TYPES[item_type].kind == "plate":
+                # Its lowest point has 3 mm of room on each side between the tines, and a plate held
+                # 2 degrees off upright has it 5 mm to one side: line up that point, not the middle.
+                for _ in range(2):
+                    aside = aside + lowest_x(item_type, *item_goal[0]) - lowest_x(
+                        item_type, d.xpos[m.body(it.name).id], d.xmat[m.body(it.name).id].reshape(3, 3))
+                    g.move_tcp_pose(ctrl, SIDE, above[0] + aside * X, above[1], seconds=0.4)
             for k in range(1, 5):
-                g.move_tcp_pose(ctrl, SIDE, above[0] + (down[0] - above[0]) * k / 4, down[1], seconds=0.4)
+                g.move_tcp_pose(ctrl, SIDE, above[0] + (down[0] - above[0]) * k / 4 + aside * X, down[1], seconds=0.4)
         off = d.xpos[m.body(it.name).id] - item_goal[1][0]
         tr.notes.append(f"let go {np.round(off * 100, 1).tolist()} cm from its place")
     g.set_gripper(ctrl, SIDE, release, seconds=0.8)
@@ -2236,6 +2303,11 @@ def hand_open(m) -> float:
     return float(m.actuator("r_gripper").ctrlrange[1])
 
 
+def finger_reach(m) -> float:
+    """How far the fingertips are past the TCP: 2 cm with "wide_flat_pads", else 1.5 cm."""
+    return 0.020 if hand_open(m) > 0.08 else 0.015
+
+
 def lower_onto_rim(ctrl, grasp, inward, tr) -> None:
     """Lower the open fingers over a rim to the pose `grasp`. If the hand stops high, a finger
     came down on the rim, because the item isn't quite where it was seen: try a little
@@ -2294,6 +2366,90 @@ def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
     y = float(d.xpos[b][1] if EYES is None else EYES.pos[1])
     tr.notes.append(f"pulled to y {y:.3f}")
     return abs(y - to_y) < (0.016 if t == "bowl" else 0.02) and d.xmat[b][8] > 0.95
+
+
+PRESS = 12.0  # N the closed fingertips press on a plate to slide it
+
+
+def slide_plate_out(ctrl, env, item, t, tr) -> bool:
+    """Press the closed fingertips on a plate and slide it towards the robot until it sticks out
+    PLATE_OVERHANG over the counter's edge, where its rim can be pinched. Only the top plate of a
+    pile comes along: the rubber fingers hold better than plates hold each other."""
+    m, d = env.model, env.data
+    tr.stage = "slide the plate out"
+    r, th = ITEM_TYPES[t].dims
+    # far enough for the usual depth of grip with the fingertips clear of the edge, middle still behind it
+    to_y = max(r - (PLATE_OVERHANG - 0.015 + 0.004 + finger_reach(m)), 0.02 if EYES is None else 0.03)
+    lift = ctrl.aids[SIDE][0]
+    reach = finger_reach(m)
+    c = item_pose(ctrl, env, item, "pick")[0].copy()
+    for k in range(4):
+        go = to_y - c[1]
+        if go > (-0.012 if EYES is None else -0.018):
+            break
+        # press a little behind the middle, so that the plate can't tip over the edge
+        at = c + np.array([0.0, 0.02, th / 2 + reach + (0.004 if EYES is None else 0.012)])
+        cands = [[(at + 0.10 * Z, R), (at, R), (at + go * Y, R)]
+                 for R in (g.tcp_frame(-Z, g.rot_about(Z, a) @ X) for a in np.radians([0, 90, 45, -45]))]
+        got = _reach_any(ctrl, env, cands, item, tr, "plate's top, here and at the edge", from_here=k > 0)
+        if got is None:
+            return False
+        i, qs = got
+        R = cands[i][0][1]
+        g.set_gripper(ctrl, SIDE, 0.0)
+        ctrl.move_joints(SIDE, _higher(ctrl, qs[0], item), 1.5)
+        ctrl.move_joints(SIDE, qs[0], 1.0)
+        straight(ctrl, (at, R), 1.0)
+        ctrl.run(0.2)
+        dof = m.joint(f"joint_{SIDE}1").dofadr[0]
+
+        def carried():
+            """What the lift's motor holds up, without what it takes to move the lift."""
+            v = d.qvel[dof]
+            return float(d.actuator_force[lift] - m.dof_damping[dof] * v - m.dof_frictionloss[dof] * np.tanh(v / 1e-3))
+
+        idle = carried()
+
+        def pressing(path, seconds):
+            """Follow joint positions with the lift giving way or pushing so that the press stays the same."""
+            path = np.array([d.qpos[ctrl.qadr[SIDE]], *path])
+            off = d.ctrl[ctrl.aids[SIDE]] - path[0]
+            n, give = int(seconds / m.opt.timestep), 0.0
+            for i in range(n):
+                f = (i + 1) / n * (len(path) - 1)
+                j = min(int(f), len(path) - 2)
+                over = idle - carried() - PRESS
+                give += np.clip(2.5e-6 * over, -4e-5, 4e-5)  # at most 2 cm/s
+                d.ctrl[ctrl.aids[SIDE]] = path[j] + (f - j) * (path[j + 1] - path[j]) + off
+                d.ctrl[lift] += give
+                ctrl.run(m.opt.timestep)
+
+        for _ in range(12):  # down until it presses: how high the plate lies is only roughly known
+            pressing([d.qpos[ctrl.qadr[SIDE]].copy()], 0.4)
+            if idle - carried() > 0.8 * PRESS:
+                break
+        d2 = mujoco.MjData(m)
+        d2.qpos[:] = d.qpos
+        mujoco.mj_forward(m, d2)
+        if EYES is not None:
+            c = EYES.touched(item, float(g.tcp_pose(m, d, SIDE)[0][2]) - reach, th)
+            go = min(to_y - c[1], 0.0)
+        p, now = g.tcp_pose(m, d2, SIDE)  # as the hand is, a little bent by the pressing
+        start = float(p[1])
+        pressing(ik_chain(Controller(m, d2), d2, SIDE, densify([(p, now), (p + go * Y, now)])[1:])[0], 3.0)
+        p = g.tcp_pose(m, d, SIDE)[0]
+        straight(ctrl, (p + 0.10 * Z, R), 1.0)
+        felt = c[1] + (p[1] - start)  # if it came along without slipping
+        if EYES is not None:  # look for it there, not where the plate below it is
+            EYES.fresh = None
+            EYES.expected[item] = np.array([c[0], felt, c[2]])
+        c = item_pose(ctrl, env, item, "pick")[0].copy()
+        if EYES is not None:
+            # The camera is about a centimetre off to and fro. When it's further off than that it has
+            # taken the plate below for this one: plates pressed like this don't slip in the hand.
+            c[1] = EYES.pos[1] = (c[1] + felt) / 2 if abs(c[1] - felt) < 0.02 else felt
+    tr.notes.append(f"slid out to {100 * (r - c[1]):.1f} cm over the edge in {k} goes")
+    return abs(c[1] - to_y) < 0.02
 
 
 def straight(ctrl, pose, seconds):
