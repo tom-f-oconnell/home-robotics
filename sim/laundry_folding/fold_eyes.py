@@ -8,6 +8,7 @@ trousers, and how high the pile is where it lets go (Episode.top_at)."""
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -52,7 +53,27 @@ class Eyes:
         self.last = garment.find(f, self.table, self.kind.startswith("pant"), self.scene.own())
         if self.last is not None:
             self._remember(self.last)
+        if (to := os.environ.get("HOMEBOT_EYES_SAVE")) and self.last is not None:
+            self._draw(ep, f, Path(to))
         return self.last
+
+    def _draw(self, ep, frame, to):
+        """The picture from above with the outline (red), the points found (red) and the simulator's (green)."""
+        import cv2
+
+        pic = garment.from_above(frame, frame.rgb, self.scene.z + garment.CLOTH)[..., ::-1].copy()
+        cs, _ = cv2.findContours(self.last.seen, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+        cv2.drawContours(pic, cs, -1, (0, 0, 255), 1)
+        px = lambda q: (int(round((garment.SPAN[3] - q[1]) / garment.RES)), int(round((garment.SPAN[1] - q[0]) / garment.RES)))  # noqa: E731
+        for j, (a, b) in enumerate(zip(lehome_points.shift(self.last.p, self.kind), ep.keys())):
+            cv2.circle(pic, px(b), 6, (0, 255, 0), 1)
+            cv2.circle(pic, px(a), 3, (0, 0, 255), -1)
+            cv2.putText(pic, str(j), px(a), 0, 0.5, (0, 0, 0), 1)
+        to.mkdir(parents=True, exist_ok=True)
+        self.shots += 1
+        cv2.imwrite(str(to / f"look{self.shots:02d}_{ep.stage.replace(' ', '_')}.png"), pic[px((1.0, 0))[1]:, 60:-60])
+
+    shots = 0
 
     def moved(self, how):
         """The robot drove: `how` turns x, y (n, 2) seen from the old place into the new one's."""

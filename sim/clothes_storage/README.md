@@ -19,6 +19,36 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `shelf_bench.py`, `run_shelf.sh`, `plate_bench.py` | Newton cloth: a pull-out shelf, a table leaf or a slippery plate that leaves the fold's edge sticking out |
 | `run_release.sh`, `run_two_hands.sh`, `run_jaws.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
 
+## Sizes: large men's clothes
+
+Since 2026-12-30 the clothes are the sizes of a man who wears large tops, 32 x 34 trousers and low-cut ankle socks for shoe sizes 8 to 12 (`dresser.TYPES`, `sock_scene.py`).
+Folded sizes in cm, along the folded edge x away from it x thickness. They are estimates from typical flat sizes (T-shirt 56 x 73 cm, trousers 113 cm long), not measurements:
+
+| | lying flat | standing on its edge (width x height x thickness) | mass | before |
+| --- | --- | --- | --- | --- |
+| T-shirt | 28 x 25 x 2.5 | 28 x 12.5 x 5 | 0.19 kg | 20 x 22 x 2 |
+| trousers | 28 x 29 x 4 | 28 x 14.5 x 6.5 | 0.55 kg | 18 x 26 x 2.6 |
+| sweater | 30 x 28 x 5 | 30 x 14 x 8.5 | 0.50 kg | 25 x 25 x 3.6 |
+| underwear | 15 x 13 x 1.6 | 15 x 8 x 2.8 | 0.08 kg | 12 x 12 x 1.4 |
+| pair of socks | 9 x 12 x 2 | 9 x 9 x 2.8 | 0.045 kg | 9 x 13 x 2.2 |
+
+The drawers stay 74 x 40 cm inside and 15 cm high; IKEA's 80 cm wide MALM chest is 43 cm deep inside.
+
+Results in these sizes, on homes 60 to 63, which weren't used before:
+
+| put away | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| `--tray`: T-shirts, trousers and sweaters that lie flat | 6 of 8 | 5 of 8 |
+| `--gripper clothes_jaws`: all five kinds, flat or standing, homes 60 to 62 | 12 of 15 | 11 of 15 |
+
+- Tray: all misses but one had no way found. The other T-shirt was laid facing the wrong way, because the robot misread how the others lie (since fixed, see "Where clothes go"; not rerun).
+- Jaws: of the 7 misses, 3 were socks with no collision-free way, 2 sweaters pushed off others or themselves, 1 pair of trousers was dropped and 1 pair of socks pushed others.
+- Four trials with thick standing clothes counted as misses at first, because the scoring added half their thickness to their height. Three were run again and passed. The fourth
+  (`tall_onepost`, trousers) is counted as passed from its recorded numbers.
+- These garments can't unfold. Whether real cloth of this size stays neat is being tested (`run_adult.sh`).
+
+**All scores further down, except for socks and "Where clothes go", are for the smaller sizes.**
+
 ## Pairing socks
 
 ```bash
@@ -33,13 +63,15 @@ colour and pattern. A pair is confirmed only if it scores high and no clearly di
 sock fits about as well. The rest is listed as unsure, for a person to decide.
 
 Scores on simulated piles of 12 socks (25 of each kind, not used for fitting; each sock has
-its own fading, wear and stretch, up to 3%, and the light is uneven):
+its own fading, wear and stretch, up to 3%, and the light is uneven). Nine in ten are low-cut ankle socks, the rest crew socks:
 
 | Pile | Pairs in it | Paired right | Paired wrong | Unsure | Missed |
 | --- | --- | --- | --- | --- | --- |
-| mixed: any designs, one dark pair, two singles | 125 | 97 | 0 | 24 | 4 |
-| similar: each design has a near copy (size, leg, stripe or accent colour changed) | 150 | 98 | 2 | 47 | 5 |
-| dark: six pairs of plain black, charcoal and navy | 150 | 120 | 0 | 29 | 1 |
+| mixed: any designs, one dark pair, two singles | 125 | 102 | 0 | 22 | 1 |
+| similar: each design has a near copy (size, cuff, stripe or accent colour changed) | 150 | 105 | 9 | 35 | 10 |
+| dark: six pairs of plain black, charcoal and navy | 150 | 113 | 2 | 35 | 2 |
+
+Low-cut socks say less by their shape: most wrong pairs are between near copies. With crew socks 2 of 425 were wrong.
 
 "Unsure" counts pairs proposed for a person to check, right or not.
 
@@ -58,14 +90,17 @@ in for a trained detector. Everything else comes from the colour and depth pictu
 way a garment faces is read from a light band at one end (standing in for a collar or
 waistband), so plain garments without one can't be read.
 
-30 new dressers, 150 kinds of garment, no robot motion:
+Homes 200 to 229, not used before, 150 kinds of garment, no robot motion:
 
-| | `tall` | `pitch` |
+| | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
 | right drawer and column | 150 of 150 | 150 of 150 |
 | stacked or filed | 150 of 150 | 150 of 150 |
-| which way they face (stacked ones) | 98 of 99 | 97 of 99 |
-| chosen spot really free | 150 of 150 | 149 of 149 (once: no room) |
+| which way they face (stacked ones) | 97 of 98 | 98 of 98 |
+| chosen spot really free | 150 of 150 | 150 of 150 |
+
+Since 2026-12-30 the garment's shape also counts for which way it faces: folds aren't square, so their sides show which way the folded edge can point. That needs folds that come out
+within about 1 cm of the usual size.
 
 ## Putting a garment away
 

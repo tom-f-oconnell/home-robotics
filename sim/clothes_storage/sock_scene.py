@@ -4,7 +4,8 @@ wear, and a camera picture with uneven light, blur and noise.
 Each sock is a flat L-shaped outline with its own drawn texture, rendered by MuJoCo from
 straight above. Two socks of a pair share a design and differ as real ones do: separate
 wear and fading, slightly different stretch, any turn, and either side up. A sock lying the
-other way over shows the mirrored outline.
+other way over shows the mirrored outline. Nine in ten are low-cut ankle socks, the rest crew socks, for men's shoe sizes 8 to 12
+(foot 22.5 to 26 cm lying flat, an estimate).
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ def random_design(rng, dark_plain=False) -> Design:
     base = str(rng.choice(["black", "charcoal", "navy"] if dark_plain else names))
     accent = str(rng.choice([n for n in names if np.abs(np.subtract(COLORS[n], COLORS[base])).max() > 0.2]))
     return Design("plain" if dark_plain else str(rng.choice(KINDS)), COLORS[base], COLORS[accent],
-                  foot=rng.uniform(0.19, 0.24), leg=rng.uniform(0.07, 0.20), width=rng.uniform(0.078, 0.095),
+                  foot=rng.uniform(0.225, 0.26), leg=rng.uniform(0.015, 0.045) if rng.random() < 0.9 else rng.uniform(0.10, 0.18), width=rng.uniform(0.078, 0.095),
                   period=rng.uniform(0.012, 0.035), phase=rng.uniform(0, 1), seed=int(rng.integers(1 << 30)))
 
 

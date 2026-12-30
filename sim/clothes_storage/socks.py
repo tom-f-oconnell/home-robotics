@@ -31,7 +31,7 @@ P = 128  # pixels of the square patch each sock is put in
 FEATURES = ("outline", "size", "colour", "histogram", "pattern")
 # bias, then one weight per feature
 WEIGHTS = np.array([9.51, -107, 0, -0.199, 0, -0.293])
-SURE, MARGIN = 0.90, 0.35
+SURE, MARGIN = 0.90, 0.20
 
 
 @dataclass

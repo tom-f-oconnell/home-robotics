@@ -292,6 +292,8 @@ plates stacked at 1.55 m, cups on one 38 cm wide shelf at 1.83 m and bowls on th
 | Realistic dishwasher, layouts 2 to 6 | 54 of 56 | 56 of 56 |
 | Two layouts not used while fixing the script (7 simple, 8 realistic) | 21 of 24 | 24 of 24 |
 
+- **Rerun on 2026-12-30** with today's code and nothing frozen before scoring: layouts 2 to 6 gave 112 of 112 on each robot (56 per dishwasher).
+  The bullets below are about the older runs in the table.
 - **What `tall_onepost` misses is cups.** Five of its six misses found no way onto the cup shelf among the 3 or 4 cups
   already there: the stock arm comes in level and needs room beside the cup. The order matters (glasses first left out all 3 mugs of
   layout 3). A second cup shelf fixed it, see below. The sixth was a mug lost while picking it up.
@@ -337,6 +339,9 @@ Side plates now go on top of the dinner plates, and glasses on the shelf that fr
 | `tall_onepost`, realistic | 24 of 24 | 12 of 12 | 14 of 15 | 14 | 2 of 2 |
 | `pitch_onepost`, simple | 24 of 24 | 12 of 12 | 14 of 15 | 12 | 2 of 2 |
 | `pitch_onepost`, realistic | 24 of 24 | 12 of 12 | 13 of 15 | 11 | 1 of 2 |
+
+**Rerun on 2026-12-30** with today's code and nothing frozen before scoring: again all 96 dishes and 56 of 60 pieces of cutlery (28 on
+each robot), now with 55 facing the slot's way, and 8 of 8 chef knives. No dish or piece moved while settling. 39 to 61 simulated minutes.
 
 Before those knife fixes, and with the simulator moving the racks, 16 runs (layouts 2 to 5) gave 170 of 172 dishes,
 117 of 132 pieces of cutlery (teaspoons 17 of 24, the rest 100 of 108) and 11 of 16 chef knives.
@@ -400,6 +405,20 @@ One run each; pieces in their own slot after 2 s with nothing frozen (four old a
 
 - **By kind:** teaspoons 6 to 15 of 20, spoons 20 to 17 of 20, forks 10 to 9 of 16, table knives 9 to 10 of 12. The
   gain is all in teaspoons. With one run each, the small drops may be chance.
+
+Whole loads from a shut dishwasher (`--door --vision`) on layouts 7 and 8 again, with nothing frozen before scoring. These are the
+layouts of the table above, whose misses led to these fixes:
+
+| Layouts 7 and 8 | Dishes | Cutlery in its slot | of which facing the slot's way | Before | Chef knife |
+| --- | --- | --- | --- | --- | --- |
+| `tall_onepost`, simple | 24 of 24 | 13 of 15 | 12 | 11 | 2 of 2 |
+| `tall_onepost`, realistic | 24 of 24 | 12 of 15 | 12 | 11 | 2 of 2 |
+| `pitch_onepost`, simple | 24 of 24 | 13 of 15 | 13 | 12 | 2 of 2 |
+| `pitch_onepost`, realistic | 24 of 24 | 12 of 15 | 10 | 10 | 2 of 2 |
+
+That is 50 of 60 against 44: teaspoons 8 of 12, forks 8 of 12, spoons 19 of 20, table knives 15 of 16. No dish or piece moved while
+settling. A run takes 47 to 72 simulated minutes.
+
 - **How much is the second look and how much the other fixes** was not measured separately.
 - **What still fails** is mostly the name: a piece taken for another kind goes in the wrong slot. The second look rarely corrects that.
   When it finds nothing like the piece, the name was wrong in 8 of 8 cases, so a second opinion on the name is the next thing to try.
