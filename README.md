@@ -1,12 +1,13 @@
 # home-robotics
 
 Planning and simulation for a low-cost home robot that folds laundry and loads and
-unloads a dishwasher, and that can be taught further tasks (first one: clearing a 3D
-printer's bed). Nothing here targets real hardware yet.
+unloads a dishwasher, and that can be taught further tasks, such as clearing a 3D printer's
+bed, mopping, or feeding a cat. Nothing here targets real hardware yet.
 
 ## Demos
 
-All in simulation, with the stock AhaRobot. Moments where nothing moves are cut, and the
+All in simulation, with the stock AhaRobot unless noted, and with exact positions from the simulator
+([what that means](#what-the-results-show-and-what-they-dont)). Moments where nothing moves are cut, and the
 speed-up is relative to simulated time.
 
 <table>
@@ -20,10 +21,10 @@ speed-up is relative to simulated time.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/load_glass.webp" width="100%" alt="Glass, the same way"><br><b>Glass, the same way</b> (4x speed)<br>2 of 3; the miss toppled in the rack</td>
-<td width="50%" valign="top"><img src="docs/clips/load_bowl_upright.webp" width="100%" alt="Upright bowl: turned over at the counter's edge, then carried with both hands"><br><b>Upright bowl: turned over at the counter's edge, then carried with both hands</b> (8x speed)<br>16 of 16 from varied starts</td>
+<td width="50%" valign="top"><img src="docs/clips/load_bowl_upright.webp" width="100%" alt="Upright bowl: turned over at the counter's edge, then carried with both hands"><br><b>Upright bowl: turned over at the counter's edge, then carried with both hands</b> (8x speed)<br>2 of 3; the earlier 16 of 16 relied on a simulator fault, since fixed</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/clips/load_bowl_upside_down.webp" width="100%" alt="Upside-down bowl: slid to the counter's edge, then carried with both hands"><br><b>Upside-down bowl: slid to the counter's edge, then carried with both hands</b> (8x speed)<br>16 of 16 from varied starts</td>
+<td width="50%" valign="top"><img src="docs/clips/load_bowl_upside_down.webp" width="100%" alt="Upside-down bowl: slid to the counter's edge, then carried with both hands"><br><b>Upside-down bowl: slid to the counter's edge, then carried with both hands</b> (8x speed)<br>2 of 3; the earlier 16 of 16 relied on a simulator fault, since fixed</td>
 <td width="50%" valign="top"><img src="docs/clips/clear_print_bed.webp" width="100%" alt="Clear a 3D printer's bed: sheet off, print into the bin, sheet back, wipe"><br><b>Clear a 3D printer's bed: sheet off, print into the bin, sheet back, wipe</b> (15x speed)<br>5 of 6 room layouts pass every check; this is layout 3</td>
 </tr>
 <tr>
@@ -32,18 +33,52 @@ speed-up is relative to simulated time.
 </tr>
 </table>
 
-What the clips don't show:
+The motions are scripted, not learned. In the two folding clips the arms follow their
+planned path exactly and the simulator doesn't check motor strength or grip force. The shorts are doll-sized (LeHome's garment).
 
-- The motions are scripted, and object positions come from the simulator, not from cameras.
-- Dishes are loaded one at a time into an empty rack, held by finger friction alone.
-- In the two folding clips the arms follow a planned path and touch only the cloth, so
-  they say nothing about motor strength. The shorts are doll-sized (LeHome's garment).
-  Shirts don't fold reliably yet.
-- Unloading the dishwasher isn't here because it only works with a floating gripper so
-  far, not with the robot.
+## What the results show, and what they don't
 
-Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md),
-[print bed](docs/task-learning.md), [laundry folding](sim/laundry_folding/README.md).
+Two separate questions decide how much a result here says about a real robot:
+
+- **Does the robot do the grasping?** Yes, in every result below. It drives up, closes its fingers and holds
+  the thing by friction. Nothing is attached to the hand. (An early floating gripper that did attach things is only used to test
+  the scenes.) Finger friction is assumed: mostly 1.5, as for rubbery pads, and 0.61 for folding.
+- **Does it find things by itself?** Mostly not yet. With **exact positions** the simulator tells the robot where things
+  are. **Found by camera** means it works that out from its own simulated cameras, with their errors.
+
+So a result with exact positions shows that the arms, hands and motions can do the job, not that the robot could do it unaided.
+Loading dishes and putting cutlery away are the two that have been tried both ways. Counts are for both one-post robots together
+(`tall_onepost` and `pitch_onepost`, [below](#candidate-modifications-and-their-parts-bom)) unless noted:
+
+| Task | Exact positions | Found by camera |
+| --- | --- | --- |
+| [Load a full counter of dishes](sim/dishwasher_loading/README.md#from-a-full-counter-with-the-robot-sliding-the-racks-itself) into the realistic dishwasher | 152 of 170 dishes (older code) | **151 of 164**, and 38 of 40 on a layout not used for fixes |
+| [Unload dishes](sim/design_study/README.md#from-a-shut-dishwasher-with-the-cutlery---door---cutlery) from a shut dishwasher onto high shelves | 96 of 96 | not tried |
+| [Put cutlery away](sim/design_study/README.md#the-robot-opens-the-drawer-and-finds-the-cutlery-itself---vision) in the right drawer slots | 56 of 60 | **44 of 60**; a later version put away 51 of 68 on two other layouts, against 45 without its changes |
+| [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md) | 16 of 16 runs | not tried |
+| [Fold doll-sized garments](sim/laundry_folding/README.md) | 58 of 66: all shorts and long trousers, 19 of 22 long tops, 5 of 10 short tops | not tried |
+| [Put folded clothes in drawers](sim/clothes_storage/README.md) | 53 of 60 by pulling the fold to the table's edge, with 12 cm wide jaws; 6 of 10 with a tray (new dressers) | partly: it looks for the right drawer and a free spot, but the simulator names the clothes and says where the garment is |
+| [Clear a 3D printer's bed](docs/task-learning.md) (stock robot) | 5 of 6 layouts | not tried |
+| [Mop a room](docs/new_tasks/wetjet_mopping.md) | 8 of 8 runs, covering 52 to 69% of the open floor | not tried |
+| [Refill the cat's water and dry food](docs/new_tasks/water_and_dry_food.md) | 12 of 12 runs | not tried |
+| [Serve wet cat food](docs/new_tasks/wet_food.md) | 10 of 11 runs; the miss passed after a fix | not tried |
+| [Clean the litter box](docs/new_tasks/litter_box.md) | 6 of 8 runs | not tried |
+| [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | 7 of 12 runs pass every check; 68 of 72 things with a home got there (new rooms) | not tried |
+| [Play with the cat](docs/new_tasks/cat_play.md) | 6 of 12 runs | not tried; the cat's position is made noisy and late |
+
+- **The two columns aren't a clean comparison.** For loading, the exact runs came before some cup and bowl fixes, and used partly
+  other layouts. For cutlery, the camera runs also moved the arm differently.
+- **The simulator still helps the camera runs.** Loading: it gives the positions of the robot, counter and racks, the obstacles to plan
+  around, and drops false sightings. Cutlery: whether a piece is held and how it sits in the hand. The dishes and
+  the chef knife in those unloading runs had exact positions. In both, the robot knows the shapes of the things beforehand, and for loading what is in the load.
+- **Folding:** the fingers hold the cloth only by friction, but how much cloth sticks to cloth is a guess. With stickier
+  cloth and silicone inside the fingers, 49 of 66 pass.
+- **Putting clothes away:** those garments can't unfold or crumple. On simulated cloth, pulling a finished fold along the table didn't work, which is
+  why there is a tray.
+- **Water, litter, wet food and the cat are simplified.** Each write-up lists what is faked.
+- Most counts are one run per layout, and some layouts were also used while fixing the code.
+
+How the camera part works: [robot/vision](robot/vision/README.md).
 
 ## Layout
 
@@ -52,9 +87,10 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 | `robot/aharobot/` | Simulated AhaRobot (URDF + MuJoCo MJCF), shared by every task, with an optional [motion planner](robot/aharobot/README.md#motion-planning-planningpy-optional) |
 | `robot/vision/` | [Finding dishes with the robot's head camera](robot/vision/README.md), with simulated camera faults |
 | `robot/cad/` | CAD of the new arms, and the robot pictures below |
-| `sim/laundry_folding/` | Cloth folding with AhaRobot in LeHome (Isaac Lab, needs an RTX GPU) |
-| `sim/dishwasher_loading/` | Dishwasher loading with AhaRobot in RoboCasa (MuJoCo, CPU is fine) |
-| `sim/dish_unloading/` | Dishwasher unloading into learned cupboard/drawer spots |
+| `sim/laundry_folding/` | Cloth folding with AhaRobot in Newton (NVIDIA GPU, or CPU for small tests). A second route with LeHome (Isaac Sim, RTX GPU) is set up but not run |
+| `sim/dishwasher_loading/` | Dishwasher loading, single dishes and whole loads, with exact positions or cameras (MuJoCo, CPU is fine) |
+| `sim/dish_unloading/` | The kitchen, dishes and dishwashers the dish tasks share, and learning which cupboard or drawer spot is for what |
+| `sim/design_study/` | Comparing robot designs, and unloading the dishwasher with the robot: dishes to high shelves, cutlery to its drawer (MuJoCo, CPU is fine) |
 | `sim/dishwasher_cycle/` | Starting the dishwasher (racks in, detergent pod, door, start button) and opening it again |
 | `sim/grasp_model/` | NVIDIA's GraspGen-X grasps on our dishes, compared with the hand-written ones (CPU is fine) |
 | `sim/clothes_storage/` | Pairing socks from a picture, learning what is kept in which drawer, and putting folded clothes there (MuJoCo, CPU is fine) |
@@ -63,6 +99,8 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 | `sim/cat_play/` | A living room with a wand toy and a made-up cat, for [playing with the cat](docs/new_tasks/cat_play.md); the cat and the rules that keep the robot safe around it (`homebot/animals.py`) can be added to any scene |
 | `sim/litter_box/` | A litter corner with a covered box, scoop and small trash can with a drawstring bag, for [cleaning the litter box](docs/new_tasks/litter_box.md) |
 | `sim/cat_feeding/` | A sink, tap, pitcher, dry food dispenser and bowls on the floor, for [refilling the cat's water and dry food](docs/new_tasks/water_and_dry_food.md) on both robots (MuJoCo, CPU is fine) |
+| `sim/cat_wet_food/` | Opening a can and [serving wet food](docs/new_tasks/wet_food.md), on both robots (MuJoCo, CPU is fine) |
+| `sim/mopping/` | [Mopping a room with a Swiffer WetJet](docs/new_tasks/wetjet_mopping.md), on both robots (MuJoCo, CPU is fine) |
 | `sim/power/` | Battery energy and peak power of the dishwasher chores, for both robots, with a suggested battery and charging dock |
 | `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor, for both robots (MuJoCo, CPU is fine) |
 | `sim/carrying_tray/` | A carrying tray on the base, lifting a detergent jug onto it, and the storage heights that work, for both robots (MuJoCo, CPU is fine) |
@@ -155,29 +193,30 @@ an unknown future kitchen, so the target is a range: a first shelf from 1.40 m (
 [54 in cabinet bottom](https://bobvila.com/articles/upper-cabinet-height)) to 1.55 m (6 in
 higher), and a second shelf up to 1.83 m. Details: [sim/design_study/README.md](sim/design_study/README.md).
 
-| Option | Parts | Landed in the US (est.) | Column height | Dishes onto shelves at 1.40 / 1.55 / 1.68 / 1.83 m | Into the dishwasher | Dishwasher to a 1.55 m shelf |
+| Option | Parts | Landed in the US (est.) | Column height | Dishes onto shelves at 1.40 / 1.55 / 1.68 / 1.83 m | Into the simple dishwasher, one at a time | Dishwasher to a 1.55 m shelf |
 | --- | --- | --- | --- | --- | --- | --- |
 | Stock AhaRobot | $990 | $1.5k to $1.7k | 1.53 m | none at 1.40 m | 29 of 30 | can't reach the shelf |
 | 1. Lift 35 cm taller | about $1.12k | $1.7k to $1.9k | 1.88 m | 5 / 2 / 0 / 0 of 5 | not rerun | not run |
 | **1 + a 45 cm post under one arm** (`tall_onepost`) | **about $1.14k** | **$1.8k to $2.0k** | 1.88 m | **15 / 15 / 15 / 15 of 15** | **29 of 30** | **25 of 25** |
 | 2. New arms | $2.1k to $2.6k | $3.0k to $3.3k | 1.53 m | 5 / 4 / 3 / 0 of 5 | 19 of 30 | not run |
-| 2 + a 45 cm post under one arm (`pitch_onepost`) | $2.1k to $2.6k | $3.0k to $3.3k | 1.53 m | 14 / 14 / 14 / 14 of 15 | 19 of 30 | 24 of 25 |
+| 2 + a 45 cm post under one arm (`pitch_onepost`) | $2.1k to $2.6k | $3.0k to $3.3k | 1.53 m | 14 / 14 / 14 / 14 of 15 | 19 of 30 | 25 of 25 |
 
 All simulated: dinner plate, side plate, bowl, mug and glass, one at a time from the counter
-onto an empty shelf, and 10 item types in 3 layouts into the dishwasher. The dish positions
-come from the simulator, not a camera. The last column is the same five dishes in 5 layouts:
+onto an empty shelf, and 10 item types in 3 layouts into the dishwasher. The robot grasps everything
+itself, but everything in this table used exact positions from the simulator, not a camera. The last column is the same five dishes in 5 layouts:
 the low arm takes one out of the rack and sets it on the counter, and the high arm puts it on
 the shelf (cups and bowls stay upside down). In the
-[realistic dishwasher](sim/dish_unloading/README.md) that worked 15 of 15 times on both one-post
-robots. A whole load in one go (9 to 15 dishes, plates stacked at 1.55 m, cups and bowls at 1.83 m)
-also works: over 7 layouts, 130 of 136 dishes with `tall_onepost`, which runs out of room for cups on a
-crowded shelf, and 136 of 136 with `pitch_onepost` ([details](sim/design_study/README.md)).
-Starting from a shut dishwasher, the robot can also open the door, move the racks, and put the cutlery and
-chef knife away in the same run: in 8 runs (4 per robot)
-it put away all 112 dishes, 45 of 52 pieces of cutlery and 7 of 8 chef knives, in 45 to 57 simulated minutes a run.
-The simulator still opens the cutlery drawer.
-Loading is harder in the realistic one: in another test it fell from 30 to 21 of 30 for the taller lift
-without a post, and from 20 to 11 of 30 for the new arms.
+[realistic dishwasher](sim/dish_unloading/README.md) that worked 14 of 15 times on `tall_onepost` and 13 of 15 on `pitch_onepost`.
+
+**Unloading a whole load**, starting from a shut dishwasher (exact positions, two layouts not used while fixing the code, simple and realistic dishwasher):
+the robot opens the door, moves the racks, and puts the cutlery and chef knife away in the same run. In 8 runs, 4 per robot, it put away
+all 96 dishes, 56 of 60 pieces of cutlery and 7 of 8 chef knives, in 38 to 60 simulated minutes a run. The simulator opened the cutlery drawer there.
+In 8 more runs the robot opened and shut that drawer itself and found the cutlery with its wrist camera, with 44 of 60 pieces put away
+([details](sim/design_study/README.md)).
+
+**Loading a whole load** from a full counter into the realistic dishwasher, finding the dishes with its two cameras: 75 of 82 dishes with `tall_onepost`
+and 76 of 82 with `pitch_onepost`, so the new arms' 19 of 30 above, from older code, no longer sets them apart. Three of the four loads used 18 cm fingers.
+Most misses are plates with no free place left ([details](sim/dishwasher_loading/README.md#full-mixed-loads-in-one-run)).
 
 - **The post** is a piece of aluminium profile between one lift carriage and its arm. That arm
   works 45 cm higher and does the shelves. The other arm stays low for the dishwasher. With
