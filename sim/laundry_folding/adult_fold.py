@@ -129,9 +129,15 @@ class Adult:
         # Up as high as the flap is wide, over the crease, and down: carried lower (7 to 10 cm, hal's adult1), the
         # side of a T-shirt was dragged over itself instead of turning, and pulled out of the fingers.
         turns = (odir[shoulder], np.array([1.0, 0, 0]), np.array([0, 1.0, 0])) if shoulder else ()
-        # the shoulder's hand turned to another angle if the arm can't take the edge squarely
-        if not any(self.carry(grab, drop, {**odir, shoulder: u}, peak=True, soft=True) for u in turns):
-            self.carry(grab, drop, odir, peak=True)
+        # the shoulder's hand turned to another angle if the arm can't take the edge squarely, and laid down up to
+        # 6 cm nearer if it can't reach that far
+        for nearer in (0.0, 0.03, 0.06):
+            to = {s: drop[s] - [nearer, 0, 0] if drop[s][0] > FAR - 0.03 else drop[s] for s in drop}
+            if any(self.carry(grab, to, {**odir, shoulder: u} if shoulder else odir, peak=True, soft=True) for u in turns or (None,)):
+                drop = to
+                break
+        else:
+            raise fg.Refused(self.plan_problem)
         self.laid = [*self.laid, *(drop[s][:2] + [self.inset, 0] for s in drop)]
 
     def pull_on(self, ys):
