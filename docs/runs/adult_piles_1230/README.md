@@ -22,8 +22,8 @@ Gripped by the folded edge with one hand, 4 cm in, closed to 6 mm, usual frictio
 | Sweater folded once more, 30 x 14 cm | 0.71, 3.1 cm | not run |
 | Sweater, 30 x 28 cm | 0.55, 4.3 cm | not run |
 
-- The jaws held every pile, but the two outer layers slip most: only 3 to 7 of about 45 points stay pinched there in
-  three of the four, against 26 to 32 in the inner ones.
+- The jaws held every pile, but the layers slip apart: in three of the four, two layers keep only 3 to 7 of about 45
+  pinched points until the hand opens, and the other two 26 to 32.
 - With the 20 x 22 cm fold the same jaws laid down 0.88 to 1.00 with 1.1 to 1.7 cm in 6 of 8 cases
   ([carry_friction_1230](../carry_friction_1230/README.md)). Folding once more helps, but not enough.
 - Cloth more than 2 mm into a finger only at the moment of pinching, in 2 of 6 cases; none while hanging or after.
