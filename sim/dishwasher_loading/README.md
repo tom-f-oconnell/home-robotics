@@ -459,6 +459,8 @@ The robot pushes the full lower rack in, pulls the upper one out, and pushes tha
 | Layout 7, stock (21) | 19 | 16 |
 | **All** | **77 of 85** | **75 of 85** |
 
+(Measured before the cup and bowl fixes below, with the simulator freezing dishes that were nearly still, and not repeated since.)
+
 One run each. The planner makes random choices, so the same load comes out a dish or three different each time (an earlier version got 80 and 75).
 Of the 18 misses, **11 are plates with no free place left**, 6 are glasses (4 on `pitch_onepost`) that found no way in or
 ended up leaning over, and one is a table knife. The code was last changed after looking at these layouts.
@@ -488,17 +490,37 @@ What the simulator still does here: it says where the dishes and racks are, and 
 **With `--vision` the robot finds the dishes with its two cameras.** It drives along the counter and looks from three spots, then looks
 again closer by before picking each dish. Every dish was found and rightly named, apart from one bowl and one chef knife that took another look.
 
-| Dishes in place at the end, found by camera | `tall_onepost` | `pitch_onepost` |
-| --- | --- | --- |
-| Layout 6, seven plates, wide (21) | 18 | 18 |
-| Layout 7, eight plates, wide (23) | 20 | 16 |
-| Layout 6, stock fingers, no bowls (20) | 19 | 18 |
-| Layout 8, three plates, wide (18), not used for any fix | 17 | 15 |
-| **All** | **74 of 82** | **67 of 82** |
+| Dishes in place at the end, found by camera | `tall_onepost`: before | now | `pitch_onepost`: before | now |
+| --- | --- | --- | --- | --- |
+| Layout 6, seven plates, wide (21) | 18 | 20 | 18 | 20 |
+| Layout 7, eight plates, wide (23) | 20 | 20 | 16 | 20 |
+| Layout 6, stock fingers, no bowls (20) | 19 | 19 | 18 | 19 |
+| Layout 8, three plates, wide (18) | 17 | 16 | 15 | 17 |
+| **These four** | **74 of 82** | **75 of 82** | **67 of 82** | **76 of 82** |
+| of which mugs and glasses | 17 of 19 | 19 of 19 | 13 of 19 | 19 of 19 |
+| of which bowls | 5 of 5 | 5 of 5 | 3 of 5 | 3 of 5 |
+| Layout 11, five plates, wide (20), not used for any fix | | 20 | | 18 |
 
-One run each. Loads that let a cup go in the wrong place were repeated after the fix for that. Of the 23 misses, 11 are plates with no free
-place left. The rest are mostly cups and bowls: they lean over, find no way in, or on `pitch_onepost` probably slip out of the hand above the rack
-(twice the dish was 20 to 39 cm from where it should have been). That is the next thing to fix.
+One run each, so a difference of a dish or two means little. "Now" is after the fixes below, which were made while looking at layouts 6 to 9.
+Of the 13 misses in the first four loads, 9 are plates with no free place left, 2 are bowls on `pitch_onepost`, and 2 are a teaspoon and a chef knife
+on `tall_onepost`. On layout 11 `pitch_onepost` missed a bowl, and knocked over a glass while setting down a mug beside it.
+
+What was wrong with cups and bowls:
+
+- **The simulator froze falling glasses.** MuJoCo's sleep stops anything that is nearly still, and a tilted glass just starting to fall is. One stood at
+  23 degrees with nothing touching it. The dish being handled is now kept awake, and everything is woken before scoring (`keep_awake`).
+  Results from before this could be off either way.
+- **Some set-downs could never stand.** A cup is now only let go where it stays up in a quick simulated drop, at the planned spot and 7 mm to either side
+  (`stands`). A real robot would need the same check with its own model of the rack and dishes.
+- **A dish pulled by its rim trails behind the fingers**: a cup by about 8 mm, a bowl by about 15. The robot allows for that (`DRAG_LAG`), and pinches a bowl's rim
+  again at the front and one side to feel where it is.
+- **A half-hidden glass was seen up to 4 cm off**, or taken for lying down. The robot assumes cups stand as they were left, and looks from a second or third spot when the
+  outline fits badly.
+- **A finger landing on a rim three times** no longer carries on and knocks the cup over; the robot looks again.
+- **The last cup's place can't always be reached** past the others. It then goes to another place in the rack, preferably not one that a dish still to come needs, where
+  the opening fingers clear the neighbours.
+
+Still open: the last bowl on `pitch_onepost`. It needs 15 cm of room, goes in last because it stands at the back of the counter, and by then the arm can't get in past the cups.
 
 - **A plate's height is felt, not seen.** The camera is up to 9 mm off in height for a plate in a pile, so the robot presses down until it touches, then corrects
   where the plate is along the line of sight. Without that, side plates slid off the counter.

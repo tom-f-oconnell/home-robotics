@@ -216,7 +216,9 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
         if not handed and (np.linalg.norm((d.xpos[b] - it.pos)[:2]) > 0.05 or d.xmat[b][8] < 0.9):
             notes.append(f"already moved to {np.round(d.xpos[b], 2).tolist()} from {np.round(it.pos, 2).tolist()}, "
                          f"up {d.xmat[b][8]:.2f}")
+        al.keep_awake(m, d, [it.name])
         for attempt in (1, 2):
+            al.PATIENT = attempt == 2
             ctrl.run(1.0)
             if eyes:
                 eyes.next_item(it.name, it.pos)
@@ -241,9 +243,12 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
             on_counter = p[2] > scene.COUNTER_Z - 0.05 and p[1] > -0.12
             if tr.success or not on_counter or (tr.stage == "plan place" and al.ITEM_TYPES[it.type].kind == "plate"):
                 break  # (all free slots were tried for a plate)
+        al.keep_awake(m, d, env._item_names)  # let anything that was knocked finish falling
+        ctrl.run(1.0)
+        al.keep_awake(m, d, env._item_names, False)
         if not tr.success and not al.result(env, it.name).correct_zone:
             put(m, d, it.name, wait[it.name], [1, 0, 0, 0])  # given up on: taken away, from the counter or the floor
-        rows[it.name] = dict(item=it.name, ok=bool(tr.success), stage=tr.stage, tries=attempt)
+        rows[it.name] = dict(item=it.name, ok=bool(tr.success and al.result(env, it.name).success), stage=tr.stage, tries=attempt)
         spoilt = sorted(n for n in good if not al.result(env, n).success)
         tell = not tr.success or notes[0].startswith("already")
         log(json.dumps(dict(robot=robot, hand=hand, seed=seed) | rows[it.name] | dict(
@@ -287,6 +292,7 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
                     put_away(it)
     if door and "dishwasher_upper" in where.values():
         move_racks("shut")
+    al.keep_awake(m, d, env._item_names)
     ctrl.run(2.0)
     done, total = Counter(), Counter(i.type for i in lay.items)
     fails = {}
