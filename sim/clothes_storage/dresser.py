@@ -48,13 +48,15 @@ HANDLE_X = 0.18  # handles are this far left and right of the middle
 FACING = {"front": 0.0, "right": np.pi / 2, "back": np.pi, "left": -np.pi / 2}  # turn about z
 
 # type: flat form (width along the folded edge, length away from it, thickness), filed form
-# (width, height standing, thickness), mass, colours
+# (width, height standing, thickness), mass. For Tom's sizes: men's large tops, 32 x 34 trousers, low-cut ankle socks for shoe sizes 8 to 12.
+# Estimated from typical flat sizes, not measured: T-shirt 56 x 73 cm, sides in and then in thirds; trousers 113 cm long,
+# one leg on the other and then in quarters; a pair of 24 cm socks folded over once.
 TYPES = {
-    "tshirt": ((0.20, 0.22, 0.020), (0.20, 0.110, 0.040), 0.16),
-    "trousers": ((0.18, 0.26, 0.026), (0.18, 0.120, 0.045), 0.40),
-    "sweater": ((0.25, 0.25, 0.036), (0.24, 0.125, 0.060), 0.45),
-    "underwear": ((0.12, 0.12, 0.014), (0.12, 0.080, 0.025), 0.05),
-    "socks": ((0.09, 0.13, 0.022), (0.09, 0.090, 0.030), 0.06),
+    "tshirt": ((0.28, 0.25, 0.025), (0.28, 0.125, 0.050), 0.19),
+    "trousers": ((0.28, 0.29, 0.040), (0.28, 0.145, 0.065), 0.55),
+    "sweater": ((0.30, 0.28, 0.050), (0.30, 0.140, 0.085), 0.50),
+    "underwear": ((0.15, 0.13, 0.016), (0.15, 0.080, 0.028), 0.08),
+    "socks": ((0.09, 0.12, 0.020), (0.09, 0.090, 0.028), 0.045),
 }
 COLORS = [(0.15, 0.25, 0.5), (0.6, 0.15, 0.15), (0.2, 0.2, 0.22), (0.25, 0.45, 0.3), (0.45, 0.35, 0.55), (0.75, 0.45, 0.2), (0.35, 0.5, 0.6)]
 BAND = (0.93, 0.92, 0.88)
