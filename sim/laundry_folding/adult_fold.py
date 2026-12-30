@@ -57,16 +57,22 @@ class Adult:
     def drive(self, turn=False, along=0.0):
         """To the other side of the table (`turn`), or `along` metres to the robot's left."""
         self.park()
+
+        def how(xy):
+            return np.asarray(xy, float) * (-1 if turn else 1) + [2 * MIDDLE if turn else 0, -along]
+
         c = self.cloth().copy()
-        if turn:
-            c[:, 0], c[:, 1] = 2 * MIDDLE - c[:, 0], -c[:, 1]
-        c[:, 1] -= along
+        c[:, :2] = how(c[:, :2])
         self.put_cloth(c)
+        self.laid = [how(p) for p in self.laid]
+        if self.eyes is not None:
+            self.eyes.moved(how)
         self.drives += 1
         self.note("drove", to_other_side=turn, along_mm=round(along * 1000), keys=self.keys())
         self.wait(0.3)
 
     drives = 0
+    laid = ()  # where the hands left the edge of the leg on top, seen from where the robot is now
 
     def put_cloth(self, c):
         if len(self.qpos_frames) < self.replay_until:
@@ -77,7 +83,7 @@ class Adult:
 
     def edge(self, y, low=True, r=0.02):
         """The cloth's edge nearest to the robot (or furthest) at this y."""
-        x = self.cloth()
+        x = self.plan_cloth()
         x = x[np.abs(x[:, 1] - y) < r, 0]
         return float(np.quantile(x, 0.01 if low else 0.99)) if len(x) else None
 
@@ -91,19 +97,16 @@ class Adult:
             to = 2 * line - grab[s][0]
             drop[s] = np.array([min(to, FAR), y, fg.TT])
             odir[s] = np.array([0.0, 1.0, 0.0])
-        return self.carry(grab, drop, odir, peak=drop["r"][0] - grab["r"][0] > 0.2)
+        self.carry(grab, drop, odir, peak=drop["r"][0] - grab["r"][0] > 0.2)
+        self.laid = [*self.laid, *(drop[s][:2] + [INSET, 0] for s in drop)]
 
     def pull_on(self, ys):
         """From the other side: the edge that was laid down short of its place is taken on to the edge under it."""
-        c = self.cloth()[~self.top_layer]
         grab, drop, odir = {}, {}, {}
         for s, y in zip("rl", sorted(ys)):
             x = self.flap_edge(y)
-            under = c[np.abs(c[:, 1] - y) < 0.03, 0]
-            if x is None or not len(under):
-                continue
-            to = float(np.quantile(under, 0.01))
-            if x - to < 0.015:
+            to = self.under_edge(y)
+            if x is None or to is None or x - to < 0.015:
                 continue
             grab[s], drop[s] = np.array([x + INSET, y, fg.TT]), np.array([to + INSET, y, fg.TT])
             grab[s][2] = self.top_at(grab[s][:2])
@@ -116,15 +119,27 @@ class Adult:
     pulling = False
 
     def flap_edge(self, y):
-        """x of the edge that was in the hands last, at this y."""
+        """x of the edge that was in the hands last, at this y. A camera can't tell it from the leg below,
+        so with --eyes it is taken to be where the hands left it."""
+        if self.eyes is not None:
+            p = sorted(self.laid, key=lambda q: q[1])
+            return float(np.interp(y, [q[1] for q in p], [q[0] for q in p])) if p else None
         c = self.cloth()[self.flap]
         c = c[np.abs(c[:, 1] - y) < 0.03]
         return float(np.median(c[:, 0])) if len(c) else None
 
+    def under_edge(self, y):
+        """x of the lower leg's edge on the robot's side; with --eyes, the outline's."""
+        if self.eyes is not None:
+            return self.edge(y, r=0.03)
+        c = self.cloth()[~self.top_layer]
+        c = c[np.abs(c[:, 1] - y) < 0.03, 0]
+        return float(np.quantile(c, 0.01)) if len(c) else None
+
     def end_over(self, sign, line, short=SHORT):
         """Turn the strip's end on the left (sign 1) or right (-1) over the line y = `line`: with a hand
         at each corner if the arms can do that, else with one in the middle."""
-        c = self.cloth()
+        c = self.plan_cloth()
         end = float(np.quantile(c[:, 1] * sign, 0.995)) * sign
         near, far = (float(np.quantile(c[np.abs(c[:, 1] - end) < 0.06, 0], q)) for q in (0.02, 0.98))
         mid = 0.5 * (near + far)
@@ -170,12 +185,12 @@ class Adult:
 
     def fold_top(self):
         for side in range(2):
-            k = self.keys()
+            k = self.plan_keys()
             i = (0, 4) if k[0][0] + k[4][0] < k[1][0] + k[5][0] else (1, 5)
             if side == 0:
                 line = k[[0, 1, 4, 5], 0].mean() - STRIP / 2
             else:  # as far from the first crease as the strip is wide
-                c = self.cloth()
+                c = self.plan_cloth()
                 body = c[np.abs(c[:, 1] - k[list(i), 1].mean()) < 0.15, 0]
                 line = float(np.quantile(body, 0.995)) - STRIP
             ys = [float(np.clip(k[j][1], -SIDE_Y, SIDE_Y)) for j in i]
@@ -184,7 +199,7 @@ class Adult:
             self.drive(turn=True)
         clean = 0
         for _ in range(6):  # sleeves and whatever else sticks out of the strip, from both sides
-            c, k = self.cloth(), self.keys()
+            c, k = self.plan_cloth(), self.plan_keys()
             at = k[4:6, 1].mean()  # beside the hem, where no sleeve lies
             line = np.quantile(c[np.abs(c[:, 1] - at) < 0.08, 0], 0.01)
             tip = c[c[:, 0].argmin()]
@@ -196,25 +211,25 @@ class Adult:
                 hand = "l" if g[1] > 0 else "r"
                 self.carry({hand: g}, {hand: np.array([min(2 * line - g[0], FAR), g[1], fg.TT])}, {hand: np.array([0, 1.0, 0])}, soft=True)
             self.drive(turn=True)
-        c = self.cloth()
+        c = self.plan_cloth()
         lo, hi = np.quantile(c[:, 1], [0.005, 0.995])
         third = (hi - lo) / 3
-        hem = 1 if self.keys()[4:6, 1].mean() > self.keys()[:2, 1].mean() else -1
+        hem = 1 if self.plan_keys()[4:6, 1].mean() > self.plan_keys()[:2, 1].mean() else -1
         at = self.end_over(hem, (hi if hem > 0 else lo) - hem * third)
         end = (lo if hem > 0 else hi) - at
         self.end_over(-hem, end + hem * third)
         self.park()
 
     def fold_legs(self, quarters):
-        k = self.keys()
+        self.laid = []
+        k = self.plan_keys()
         near = (0, 4) if k[0][0] + k[4][0] < k[1][0] + k[5][0] else (1, 5)
         far = (1, 5) if near == (0, 4) else (0, 4)
         line = float(np.mean([self.edge(k[j][1] * 0.8) for j in near] + [self.edge(k[j][1] * 0.8, low=False) for j in far])) 
         y = sorted(k[list(near), 1])
         parts = [(y[0] + 0.03, 0.0), (0.0, y[1] - 0.03)] if quarters else [(max(y[0] + 0.03, -SIDE_Y), min(y[1] - 0.03, SIDE_Y))]
-        c = self.cloth()
-        body = np.abs(c[:, 1]) < 10
-        out = np.array([self.edge(v) if body.any() else 0 for v in np.linspace(y[0] + 0.02, y[1] - 0.02, 30)])
+        c = self.cloth()  # which points are which leg's: only used without --eyes, and by the paper cloth
+        out = np.array([self.edge(v) for v in np.linspace(y[0] + 0.02, y[1] - 0.02, 30)], float)
         at = np.interp(c[:, 1], np.linspace(y[0] + 0.02, y[1] - 0.02, 30), out)
         self.flap = np.flatnonzero(np.abs(c[:, 0] - at) < 0.012)  # the outer seam of the leg on top
         self.top_layer = c[:, 0] < line
@@ -236,7 +251,7 @@ class Adult:
         self.drive(along=-where)
         if quarters:
             for sign in (1, -1):
-                c = self.cloth()
+                c = self.plan_cloth()
                 lo, hi = np.quantile(c[:, 1], [0.005, 0.995])
                 if sign > 0:
                     mid = 0.5 * (lo + hi)
@@ -244,7 +259,7 @@ class Adult:
                 line = mid + sign * first / 2
                 at = self.end_over(sign, line)
                 mid -= at
-        c = self.cloth()
+        c = self.plan_cloth()
         lo, hi = np.quantile(c[:, 1], [0.005, 0.995])
         self.end_over(-1, 0.5 * (lo + hi))
         self.park()
@@ -304,9 +319,13 @@ def lay_out():
     fg.POS_JITTER, fg.YAW_JITTER = 0.015, np.radians(4)  # the robot looks and lines itself up first
 
 
-def paper(kind, asset, seed, two_hands=True):
+def paper(kind, asset, seed, two_hands=True, eyes=False):
     ep = PaperAdult(G.load(kind, rel=G.ASSETS[kind][asset], size="adult"), seed)
     ep.two_hands = two_hands
+    if eyes:
+        import fold_eyes
+
+        ep.eyes = fold_eyes.Eyes(ep, seed)
     ep.wait(0.1)
     try:
         ep.fold()
@@ -327,6 +346,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--paper", action="store_true", help="check the plan and the arms' motion without cloth")
     ap.add_argument("--one-hand", action="store_true", help="turn the ends over with one hand even where two could")
+    ap.add_argument("--eyes", action="store_true", help="plan from the head camera's pictures (fold_eyes.py)")
     ap.add_argument("--device", default=None)
     ap.add_argument("--vertices", type=int, default=None, help="simplify the mesh (crash tests only)")
     ap.add_argument("--substeps", type=int, default=10)
@@ -341,12 +361,12 @@ def main():
     good = 0
     for n in names:
         if a.paper:
-            ep, ok, d, err = paper(a.garment, n, a.seed, not a.one_hand)
+            ep, ok, d, err = paper(a.garment, n, a.seed, not a.one_hand, a.eyes)
             print(f"== {a.robot} {a.garment} {n} seed {a.seed}: {'ok' if ok else 'NO'}  " + "  ".join(f"{k} {v['cm']} ({v['rule']})" for k, v in d.items())
                   + f"  arms {ep.min_arm_gap * 1000:.0f} mm apart, fingers {ep.min_table_gap * 1000:.0f} mm above the table, {ep.folds_done} folds, "
                   + f"{ep.drives} drives, {len(ep.qpos_frames) / ep.sim.fps:.0f} s  {err}", flush=True)
         else:
-            ok = fg.run(a.garment, a.seed, a.device, a.vertices, a.substeps, a.out / a.robot, asset=n, episode=AdultEpisode)["success"]
+            ok = fg.run(a.garment, a.seed, a.device, a.vertices, a.substeps, a.out / a.robot, asset=n, episode=AdultEpisode, eyes=a.eyes)["success"]
         good += ok
     print(f"{good}/{len(names)} passed")
 
