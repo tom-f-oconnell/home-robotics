@@ -52,7 +52,8 @@ MAX_DOWN = 0.03  # m the hand may go below the planned height to get there
 PRESS = 0.006  # how far the fingertips aim below the garment's top when dragging it
 TIP = 0.02  # from the grasp point to the fingertips
 PADS_LOWER = 0.006  # m that the flat pads reach further than the stock fingertips
-STICKS = 0.035  # how much of a fold's edge the robot leaves sticking out over the table's shelf
+STICKS = 0.032  # how much of a fold's edge the robot leaves sticking out over the table's shelf
+SHELF_MORE = 0.012  # m the hand may go further to get the shelf where it should be
 UNDER = 0.13  # how far in front of the drawers above a hand low in a drawer has to stay
 NUDGE = 0.02  # how far the hand's grasp point goes in past the garment's edge
 
@@ -336,7 +337,8 @@ def slide_shelf(w, ctrl, tr, front):
     for x in (dr.SHELF_BAR_X, -dr.SHELF_BAR_X):
         bar = np.array([dr.TABLE_X + x, now - dr.SHELF_BAR + 0.010, dr.TABLE_Z - dr.SHELF_STEP - dr.SHELF_T / 2])
         end = bar + (front - now) * Y
-        options.append([(bar - 0.10 * Y, R), (bar, R), ((bar + end) / 2, R), (end, R), (end - 0.10 * Y, R)])
+        more = end + np.sign(front - now) * SHELF_MORE * Y  # in case the bar gave way between the fingers
+        options.append([(bar - 0.10 * Y, R), (bar, R), ((bar + end) / 2, R), (end, R), (more, R), (end - 0.10 * Y, R)])
     # the plan has the shelf where it is now, so contact with it doesn't count
     pl = fs.plan(ctrl, options, 1, ["shelf"], st := {}, tries=600, keep=3)
     if pl is None:
@@ -352,8 +354,12 @@ def slide_shelf(w, ctrl, tr, front):
     for q in qs[2:4]:
         fs.go(ctrl, q, max(0.5, abs(front - now) / 2 / 0.12))
     ctrl.run(0.2)
+    short = np.clip(abs(front - now) - abs(shelf_front(w) - now), 0, SHELF_MORE)
+    if short > 0.002:
+        fs.go(ctrl, qs[3] + short / SHELF_MORE * (qs[4] - qs[3]), 0.5)
+        ctrl.run(0.2)
     g.set_gripper(ctrl, S, 0.018)
-    fs.go(ctrl, qs[4], 0.8)
+    fs.go(ctrl, qs[5], 0.8)
     g.drive_base(ctrl, base[0], CLEAR_Y, base[2], clear_y=None)
     off = shelf_front(w) - front
     tr.result["shelf_in_off_mm" if into else "shelf_out_off_mm"] = round(1000 * float(off), 1)
@@ -364,13 +370,21 @@ def slide_shelf(w, ctrl, tr, front):
 
 
 def free_edge(w, ctrl, tr):
-    """Push the shelf in until the fold's near edge, wherever it landed, sticks out over the shelf's front."""
+    """Push the shelf in until the fold's near edge, wherever it landed, sticks out over the shelf's front. The edge
+    can ride in with the shelf, so the robot looks again."""
     b = body_points(w)
     size = dr.TYPES[w.kind][0 if w.style == "flat" else 1]
-    near = b[0] - (b[1] - b[0]) / 2  # the middle of the edge; a camera would tell to about 0.5 cm
-    seen = near[1] + np.random.default_rng(2).normal(0, 0.005)
-    if not slide_shelf(w, ctrl, tr, min(seen + min(STICKS, 0.4 * size[1]), dr.TABLE_Y)):
-        return False
+    want = min(STICKS, 0.35 * size[1])  # more, and a short one tips over
+    rng = np.random.default_rng(2)
+    for n in range(3):
+        b2 = body_points(w)
+        near = (b2[0] - (b2[1] - b2[0]) / 2)[1]  # the middle of the edge; a camera would tell to about 0.5 cm
+        lacks = near + rng.normal(0, 0.005) + want - shelf_front(w)
+        if n and lacks < 0.010:
+            break
+        if not slide_shelf(w, ctrl, tr, min(shelf_front(w) + lacks, dr.TABLE_Y)):
+            return False
+        tr.result["shelf_pushes"] = n + 1
     b2 = body_points(w)
     tr.result["sticks_out_cm"] = round(100 * float(shelf_front(w) - (b2[0] - (b2[1] - b2[0]) / 2)[1]), 1)
     tr.result["fold_moved_cm"] = round(100 * float(np.linalg.norm(b2 - b, axis=1).max()), 1)

@@ -41,7 +41,7 @@ OVERHANG = 0.06  # how far the folded edge sticks out over the table's front edg
 TABLE_Y = 0.10  # the table's front edge
 # A table with a pull-out shelf instead (World(shelf=True)): right under a thin top, pulled out while clothes are folded, so
 # that they lie across both. Then it's pushed in until the fold's edge sticks out over it. A bar on each front corner to hold it by.
-SHELF_D, SHELF_T, SHELF_STEP, SHELF_KG, SHELF_N, SHELF_MU = 0.26, 0.005, 0.003, 1.0, 4.0, 0.3  # how far out, thickness, step down, mass, sliding friction, cloth on it
+SHELF_D, SHELF_T, SHELF_STEP, SHELF_KG, SHELF_N, SHELF_MU = 0.26, 0.005, 0.003, 1.0, 4.0, 0.4  # how far out, thickness, step down, mass, sliding friction, cloth on it
 SHELF_BAR, SHELF_BAR_X = 0.035, 0.28  # the bars are this far in front of it, and left and right of the middle
 HANDLE_OUT = 0.045  # handle bar in front of the drawer
 HANDLE_X = 0.18  # handles are this far left and right of the middle
