@@ -305,7 +305,7 @@ class AhaRobotUnloader:
                 away = [w for w in rest if w[0].startswith("cutlery_flat_") and w[0].split("_")[3].startswith("-")]
                 rest = [w for w in rest if not any(w is x for x in away)]
                 # and near its balance point rather than by the end, so that it stays level
-                rest.sort(key=lambda w: int(w[0].split("_")[2]) if w[0].count("_") > 2 else 0)
+                rest.sort(key=lambda w: int(w[0].split("_")[2]) if w[0].startswith("cutlery_flat_") else 0)
                 groups = [g for g in (deep, firm, shallow, turned, rest, away) if g]  # squarest and firmest grip first
                 if seen:
                     groups = [[w for w in g if w[0].endswith("_wide") == wide] for g in groups for wide in (True, False)]
