@@ -49,7 +49,8 @@ class Floor:
         self.floor = m.geom("floor").id
         self.nozzle = m.site("wetjet_nozzle").id
         self.button = m.joint("wetjet_button").qposadr[0]
-        self._next, self._f6, self._pressed, self._last = 0.0, np.zeros(6), False, None
+        self._on_t = -9.0
+        self._next, self._f6, self._last = 0.0, np.zeros(6), None
 
     def _box(self, x, y, r):
         i0, i1 = int((x - r - self.origin[0]) / self.size), int((x + r - self.origin[0]) / self.size) + 1
@@ -89,7 +90,8 @@ class Floor:
         on = d.qpos[self.button] > 0.75 * wetjet.BUTTON_TRAVEL
         if on:
             self.spray_s += self.EVERY
-            self.presses += not self._pressed
+            self.presses += d.time - self._on_t > 0.5  # a bounce is not another press
+            self._on_t = d.time
             n, N = d.site_xpos[self.nozzle], d.site_xmat[self.nozzle].reshape(3, 3)
             idx = self._box(n[0], n[1], wetjet.SPRAY_LEN + 0.05)
             loc = (self.cells[idx] - n[:2]) @ N[:2, :2]
@@ -97,7 +99,6 @@ class Floor:
             hit = (loc[:, 0] > 0.02) & (loc[:, 0] < wetjet.SPRAY_LEN) & (np.abs(loc[:, 1]) < w0 + (w1 - w0) * loc[:, 0] / wetjet.SPRAY_LEN)
             self.sprayed[idx[hit]] = True
             self.wet[idx[hit]] = True
-        self._pressed = on
         base = self.robot.base_pose()
         now_on = set()
         for k, (q, r) in enumerate(zip(coverage.wheel_points(base), coverage.WHEEL_R)):
@@ -190,8 +191,22 @@ def _mop_home(ctx):
                  "sim_state", real_robot="head camera sees it in the holder")
 
 
-CHECKS = {"floor_mopped": _mopped, "no_wheel_on_wet_floor": _dry_wheels, "mop_back_in_holder": _mop_home, **common_checks()}
+def _stray(ctx):
+    """The usual check, except that the held handle may rest against the palm (link 6)."""
+    seen = ctx.robot.other_contact
+    palm = {k: v for k, v in seen.items() if k[0] in ("link_r6", "link_l6") and k[1] == "wetjet"}
+    try:
+        for k in palm:
+            seen.pop(k)
+        c = common_checks()["no_stray_contact"](ctx)
+    finally:
+        seen.update(palm)
+    return c
+
+
+CHECKS = {"floor_mopped": _mopped, "no_wheel_on_wet_floor": _dry_wheels, "mop_back_in_holder": _mop_home, **common_checks(), "no_stray_contact": _stray}
 PROXIES = (
+    "the held handle resting against the palm does not count as stray contact",
     "water is a mark on 5 cm floor cells: sprayed where the nozzle points while the button is down, mopped where the pad lies flat and presses; no puddles, streaks or dirt",
     "floor dries when the task says it waited; the minutes are skipped, not simulated",
     "the mop's weights, joint, button and spray shape are guesses from shop listings, not measured",

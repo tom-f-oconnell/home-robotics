@@ -60,9 +60,11 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 | `sim/clothes_storage/` | Pairing socks from a picture, learning what is kept in which drawer, and putting folded clothes there (MuJoCo, CPU is fine) |
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
 | `sim/cat_play/` | A living room with a wand toy and a made-up cat, for [playing with the cat](docs/new_tasks/cat_play.md); the cat and the rules that keep the robot safe around it (`homebot/animals.py`) can be added to any scene |
+| `sim/cat_feeding/` | A sink, tap, pitcher, dry food dispenser and bowls on the floor, for [refilling the cat's water and dry food](docs/new_tasks/water_and_dry_food.md) on both robots (MuJoCo, CPU is fine) |
 | `sim/power/` | Battery energy and peak power of the dishwasher chores, for both robots, with a suggested battery and charging dock |
 | `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor, for both robots (MuJoCo, CPU is fine) |
 | `sim/carrying_tray/` | A carrying tray on the base, lifting a detergent jug onto it, and the storage heights that work, for both robots (MuJoCo, CPU is fine) |
+| `sim/detergent/` | One dose of detergent: press the jug's tap, carry the cup, pour it into the washer, for both robots (MuJoCo, CPU is fine) |
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
 | `homebot/practice/` | Grasp practice for the robot with laundry and dishes: self-resetting sessions, recording, learning from the recordings, 3D scans of dishes |
 | `tests/` | Fast tests for `homebot/` and the robot models (`python -m pytest tests -q`) |
@@ -132,9 +134,9 @@ front of the base is my assumption, for driving. How wide each one sees is an es
 
 ![Where the cameras are and what they see](docs/img/robot_cameras.png)
 
-**Optional carrying tray, for either robot.** A deck behind the lifts that wraps forward along the left side, where the
-left arm can load it; about $35 (est.), not in the parts lists. Shown with a full 5.1 kg detergent jug. What it carries, whether the
-arms can lift that jug, and where it can be stored: [sim/carrying_tray](sim/carrying_tray/README.md).
+**Optional carrying tray, for either robot.** A deck behind the lifts with a wing on each side of them, no wider than the robot; about $75 and 3 kg (est.),
+not in the parts lists. Shown with two measuring cups of detergent, which the robot fills at a jug with a push-button tap: [sim/detergent](sim/detergent/README.md).
+Drawing, cut list, and what else it carries: [sim/carrying_tray](sim/carrying_tray/README.md).
 
 ![Both robots with the tray](docs/img/robot_tray.png)
 
