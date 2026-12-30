@@ -46,6 +46,16 @@ def let_sleep(m):
     m.opt.enableflags |= int(mujoco.mjtEnableBit.mjENBL_SLEEP)
 
 
+def run_awake(ctrl, seconds):
+    """Go on with everything simulated. Sleep freezes what is nearly still, which a dish that has only just
+    begun to tip is too, so look at the result only after this."""
+    opt, bit = ctrl.m.opt, int(mujoco.mjtEnableBit.mjENBL_SLEEP)
+    before = opt.enableflags
+    opt.enableflags = before & ~bit
+    ctrl.run(seconds)
+    opt.enableflags = before
+
+
 def for_robot(ctrl, variant: str, **kw) -> Cycle:
     """A Cycle for a Controller another task already has, in a scene built with scene.WORKING = True."""
     from planning import ArmPlanner
@@ -79,6 +89,7 @@ class Cycle:
             if st.ok:
                 break
             st.notes.append(why)
+        run_awake(self.ctrl, 0.5)
         st.sim_s = round(self.d.time - t0, 1)
         self.steps.append(st)
         return st.ok
