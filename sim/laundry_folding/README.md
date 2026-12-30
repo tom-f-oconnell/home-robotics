@@ -566,11 +566,15 @@ hem's corners one after the other drags the second one along, and the two larges
 reach.
 
 *Short tops laid differently* (`--layout auto`). As laid so far, the pitch arms' hands don't
-both fit on any short top's hem. `LAYOUTS` holds eight other ways for the garment to lie, most
-turned about 70 degrees; the first one both arms can fold without cloth is used. That
-finds one with both hands on the hem in 10 of 10 cases (5 shirts, 2 positions) on the tall
-design and 8 of 10 on the pitch arms. **Not yet run on full-resolution cloth**, so the default is
-still `fixed`. On a real robot it means standing elsewhere at the table.
+both fit on any short top's hem. `LAYOUTS` holds other ways for the garment to lie; the first
+one both arms can fold without cloth is used, and if none fits it stays as it was. The first
+set of layouts passed only 3 of 20 on simulated cloth (`docs/runs/shorttops_auto_1229`): they
+were turned 45 to 80 degrees and left the shirt hanging up to 10 cm over the table's near edge,
+which the check without cloth doesn't know about, and one shirt slid off. The layouts are now turned
+20 to 40 degrees and kept wholly on the table. With them something fits in 4 of 10 cases on the
+pitch arms and 8 of 10 on the tall design (whose `Seen_0` misses a point in both). `Seen_0` is out
+of the pitch arms' reach in all 16 positions tried, by 12 cm or more. **The new layouts have not
+been run on simulated cloth**, so the default is still `fixed`.
 
 *Long trousers.* A first fix, carrying the leg round an arc, was wrong: 9 of 24 on the two
 designs against 17 of 24 (`docs/runs/fix_trousers_1229`). It is gone. `leg_bench.py` (a leg-sized strip, no arm, CPU) reproduces both: the crease is pulled
