@@ -71,7 +71,7 @@ Some cheap J-Link copies are rejected by SEGGER's current software. OpenOCD may 
     P="-f interface/jlink.cfg -c 'transport select swd'"           # J-Link
     eval openocd $P -f target/stm32f4x.cfg -c init -c "'reset halt'" -c "'mdb 0x1FFF7800 16'" \
         -c "'dump_image odrive-original.bin 0x08000000 0x100000'" -c exit
-    eval openocd $P -f target/stm32f4x.cfg -c init -c "'reset halt'" -c "'stm32f4x mass_erase 0'" \
+    eval openocd $P -f target/stm32f4x.cfg -c init -c "'reset halt'" -c "'stm32f2x mass_erase 0'" \
         -c "'program ODriveFirmware_v3.6-56V.elf verify reset exit'"
 
 The first `openocd` line backs up and shows the 16 bytes, to be read as above. Run the second only after checking the backup.
