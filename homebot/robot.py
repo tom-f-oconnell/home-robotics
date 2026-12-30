@@ -91,6 +91,10 @@ class Robot:
     def retract(self, lift: float = 1.0, seconds: float = 2.5) -> dict: ...
     def park(self, hand: str) -> bool: ...  # idle arm out of the other arm's way; False = could not
     parked: set = set()  # hands whose arm is parked at its side right now
+    guard = None  # an animals.CatGuard, asked for the allowed speed during every drive and arm move
+    def base_gap(self, xy) -> float: ...  # level distance (m) from a point to the base's outline, 0 inside it
+    def arm_points(self) -> list: ...  # world positions of hands and elbows
+    def stream_hand(self, hand, pose, dt, max_rate=1.5) -> float: ...  # one tick of a continuous motion
 
     def can_unpark(self, hand: str, base=None) -> bool:
         """Whether a parked arm could fold back in without hitting anything, from where the
@@ -672,7 +676,10 @@ class AhaRobotSim(Robot):
         dt = m.opt.timestep
         v_prev = np.zeros(3)
         stalled, why = 0.0, "timeout"
-        for _ in range(int(timeout / dt)):
+        steps, held, allowed = int(timeout / dt), 0.0, None
+        if self.guard is not None:
+            steps *= 6  # slowed down for the cat, and held up by it
+        for i in range(steps):
             b = self.base_pose()
             e = np.array([x - b[0], y - b[1], _wrap(yaw - b[2])])
             dist = float(np.hypot(e[0], e[1]))
@@ -686,9 +693,23 @@ class AhaRobotSim(Robot):
                 v[:2] *= vmax / n
             wmax = min(1.0, np.sqrt(2 * yaw_accel * abs(e[2])))
             v[2] = np.clip(v[2], -wmax, wmax)
+            acc, yacc = accel, yaw_accel
+            if self.guard is not None:
+                if i % 25 == 0:
+                    allowed = self.guard.base_speed()
+                fast = float(np.hypot(v[0], v[1]) + 0.62 * abs(v[2]))  # its rear corner is 0.62 m from the turning point
+                if fast > allowed:
+                    v *= allowed / fast
+                    acc, yacc = max(accel, self.guard.base_brake), max(yaw_accel, self.guard.base_brake / 0.62)
+                if allowed < 0.02:
+                    held += dt
+                    self.guard.log["base_held_s"] += dt
+                    if held > self.guard.patience:
+                        why = "cat in the way"
+                        break
             dv = v - v_prev
-            dv[:2] *= min(1.0, accel * dt / max(float(np.hypot(dv[0], dv[1])), 1e-12))
-            dv[2] = np.clip(dv[2], -yaw_accel * dt, yaw_accel * dt)
+            dv[:2] *= min(1.0, acc * dt / max(float(np.hypot(dv[0], dv[1])), 1e-12))
+            dv[2] = np.clip(dv[2], -yacc * dt, yacc * dt)
             v_prev = v = v_prev + dv
             for a, vv in zip(aid, v):
                 d.ctrl[a] = vv
@@ -739,6 +760,8 @@ class AhaRobotSim(Robot):
         m, d, c = self.m, self.d, self.ctrl
         q0 = {h: np.array([d.ctrl[a] for a in c.aids[SIDE[h]]]) for h in qs}
         n = max(1, int(seconds / m.opt.timestep))
+        if self.guard is not None:
+            return self._move_guarded(qs, q0, n)
         for i in range(n):
             a = 0.5 - 0.5 * np.cos(np.pi * (i + 1) / n)
             for h, q in qs.items():
@@ -747,6 +770,74 @@ class AhaRobotSim(Robot):
             mujoco.mj_step(m, d)
             if c.on_step:
                 c.on_step(m, d)
+
+    def _move_guarded(self, qs, q0, n):
+        """The same move, with its clock slowed or stopped as the guard says. The fastest a hand
+        goes on the way is taken from its joint path (forward kinematics), at the move's middle."""
+        m, d, c, G = self.m, self.d, self.ctrl, self.guard
+        d2 = mujoco.MjData(m)
+        d2.qpos[:] = d.qpos
+        top = 0.0  # m/s of the fastest hand at full speed
+        pts = {}
+        for a in np.linspace(0, 1, 9):
+            for h, q in qs.items():
+                d2.qpos[c.qadr[SIDE[h]]] = q0[h] + a * (np.asarray(q) - q0[h])
+            mujoco.mj_kinematics(m, d2)
+            for h in qs:
+                p = g.tcp_pose(m, d2, SIDE[h])[0].copy()
+                if h in pts:
+                    top = max(top, float(np.linalg.norm(p - pts[h])) * 8 * (np.pi / 2) / (n * m.opt.timestep))
+                pts[h] = p
+        i, k, held, rate, want = 0.0, 0, 0.0, 0.0, 0.0
+        dt = m.opt.timestep
+        while i < n:
+            if k % 25 == 0:
+                want = min(1.0, G.arm_speed() / max(top, 1e-3))
+            k += 1
+            rate += np.clip(want - rate, -dt / 0.1, dt / 0.1)  # full stop and full start within 0.1 s
+            held = held + dt if want < 0.02 else 0.0
+            if want < 0.02:
+                G.log["arms_held_s"] += dt
+            if held > G.patience:
+                from .animals import CatInTheWay
+                raise CatInTheWay(f"the cat has been at the arms for {G.patience:.0f} s")
+            i = min(n, i + rate)
+            a = 0.5 - 0.5 * np.cos(np.pi * i / n)
+            for h, q in qs.items():
+                for aid, v in zip(c.aids[SIDE[h]], q0[h] + a * (np.asarray(q) - q0[h])):
+                    d.ctrl[aid] = v
+            mujoco.mj_step(m, d)
+            if c.on_step:
+                c.on_step(m, d)
+
+    def base_gap(self, xy):
+        x, y, yaw = self.base_pose()
+        c, s = np.cos(yaw), np.sin(yaw)
+        dx, dy = float(xy[0]) - x, float(xy[1]) - y
+        lx, ly = c * dx + s * dy, -s * dx + c * dy
+        return float(np.hypot(max(-0.583 - lx, 0.0, lx - 0.069), max(abs(ly) - 0.276, 0.0)))
+
+    def arm_points(self):
+        return [p for s in "rl" for p in (g.tcp_pose(self.m, self.d, s)[0], self.d.xpos[self.m.body(f"link_{s}4").id].copy())]
+
+    def stream_hand(self, hand, pose, dt, max_rate=1.5):
+        """One tick of a continuous motion: IK for `pose` from where the arm is commanded now (no
+        jump to another arm shape), no joint faster than max_rate (rad/s; the lift 0.25 m/s),
+        then `dt` seconds of time. Returns how far the commanded hand is from the pose (m) after it."""
+        c, d, side = self.ctrl, self.d, SIDE[hand]
+        now = np.array([d.ctrl[a] for a in c.aids[side]])
+        q, err = c._ik_once(side, np.asarray(pose[0], float), False, 25, ("cmd", now), np.asarray(pose[1], float))
+        step = np.clip(q - now, -max_rate * dt, max_rate * dt)
+        step[0] = np.clip(q[0] - now[0], -0.25 * dt, 0.25 * dt)
+        n = max(1, int(round(dt / self.m.opt.timestep)))
+        for i in range(n):
+            for aid, v in zip(c.aids[side], now + step * (i + 1) / n):
+                d.ctrl[aid] = v
+            mujoco.mj_step(self.m, d)
+            if c.on_step:
+                c.on_step(self.m, d)
+        self.planned[hand] = (np.asarray(pose[0], float), np.asarray(pose[1], float))
+        return float(err)
 
     def move_hands(self, targets, seconds=1.5, steps=1, correct=2):
         """Move hands to TCP poses together. steps > 1 interpolates in Cartesian space
