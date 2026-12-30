@@ -97,6 +97,8 @@ class Adult:
             to = 2 * line - grab[s][0]
             drop[s] = np.array([min(to, FAR), y, fg.TT])
             odir[s] = np.array([0.0, 1.0, 0.0])
+        if all(line - g[0] < 0.05 for g in grab.values()):
+            return  # it went over with the part before (paper always does): what would be grabbed is the crease
         self.carry(grab, drop, odir, peak=drop["r"][0] - grab["r"][0] > 0.2)
         self.laid = [*self.laid, *(drop[s][:2] + [INSET, 0] for s in drop)]
 
@@ -115,6 +117,8 @@ class Adult:
             self.pulling = True
             self.carry(grab, drop, odir, lift=0.03, rise=0.0)
             self.pulling = False
+            now = [drop[s][:2] - [INSET, 0] for s in drop]  # that is where the edge is from here on
+            self.laid = [p for p in self.laid if min(abs(p[1] - q[1]) for q in now) > 0.1] + now
 
     pulling = False
 
