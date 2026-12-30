@@ -41,6 +41,16 @@ class Door:
         tolerance, before = m.opt.sleep_tolerance, ctrl.planner
         self.cycle = cycle.for_robot(ctrl, robot)
         self.planner, ctrl.planner = ctrl.planner, before
+        # The planner's limits are in wall-clock time. On a busy computer they ran out, and the robot then took
+        # an unplanned way into the door. Solving stops at the first way found, so long limits cost little.
+        self.planner.timeout, self.cycle.plan_seconds = 10.0, 120.0
+        short = self.cycle.mv._planner
+
+        def patient(d2):
+            p = short(d2)
+            p.timeout = 2.0
+            return p
+        self.cycle.mv._planner = patient
         m.opt.sleep_tolerance = tolerance
         self.cycle.mv.say = lambda s: None
         if shut:

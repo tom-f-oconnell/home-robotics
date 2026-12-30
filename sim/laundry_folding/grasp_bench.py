@@ -71,7 +71,8 @@ def make_hand(robot: str, pieces: bool = False, pad_backing: float = 0.0, apart:
     at its back and stays there. `apart` (m): two such hands side by side, this far apart and moving as
     one; the origin is then midway, and the second one's joints are joint_b7r and joint_b7l."""
     folder = Path(tempfile.mkdtemp(prefix="bench_"))
-    spec = variants.make_spec(robot)
+    robot, _, gripper = robot.partition("+")  # e.g. tall_onepost+clothes_jaws
+    spec = variants.make_spec(robot, gripper=gripper or None)
     if pad_backing:
         for f in "rl":
             pad = spec.geom(f"r_pad_{f}")

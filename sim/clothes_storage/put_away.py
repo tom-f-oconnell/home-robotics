@@ -306,6 +306,29 @@ def hand_y(w, ctrl, q):
     return g.tcp_pose(w.m, d2, S)[0][1]
 
 
+def drag_back(w, ctrl, spot, tr, qs):
+    """The closed right hand drags the garment to the back, again and again until it is there."""
+    above, start, half, end, off = qs
+    rng = np.random.default_rng(0)
+    o, _ = w.drawer_pose(spot.drawer)
+    full = hand_y(w, ctrl, end) - hand_y(w, ctrl, start)
+    for n in range(6):
+        # How far it still has to go. A camera would tell; here it's the simulator, with
+        # an error of about 0.7 cm.
+        left = o[1] + spot.pos[1] - body_points(w)[:, 1].mean() + rng.normal(0, 0.007)
+        if left < 0.01:
+            break
+        part = min(1.0, (left + 0.01) / full)  # the last part of the same stroke
+        q0 = half + (start - half) * (2 * part - 1) if part > 0.5 else end + (half - end) * 2 * part
+        fs.go(ctrl, q0 + above - start, 0.8)
+        fs.go(ctrl, q0, 0.6)
+        if part > 0.5:
+            fs.go(ctrl, half, 1.0 * (2 * part - 1))
+        fs.go(ctrl, end, 1.0)
+        fs.go(ctrl, off, 0.8)
+        tr.result["drags"] = n + 1
+
+
 def place(w, ctrl, spot, tr, plan):
     m, d = w.m, w.d
     size = dr.TYPES[w.kind][0 if spot.style == "flat" else 1]
@@ -356,25 +379,7 @@ def place(w, ctrl, spot, tr, plan):
     tr.result["letting_go_moved_cm"] = round(100 * float(np.linalg.norm(body_points(w).mean(0) - lies)), 1)
     if len(qs) > at + 2:
         g.close_gripper(ctrl, S, seconds=0.5)
-        above, start, half, end, off = qs[at + 2:]
-        rng = np.random.default_rng(0)
-        o, _ = w.drawer_pose(spot.drawer)
-        full = hand_y(w, ctrl, end) - hand_y(w, ctrl, start)
-        for n in range(6):
-            # How far it still has to go. A camera would tell; here it's the simulator, with
-            # an error of about 0.7 cm.
-            left = o[1] + spot.pos[1] - body_points(w)[:, 1].mean() + rng.normal(0, 0.007)
-            if left < 0.01:
-                break
-            part = min(1.0, (left + 0.01) / full)  # the last part of the same stroke
-            q0 = half + (start - half) * (2 * part - 1) if part > 0.5 else end + (half - end) * 2 * part
-            fs.go(ctrl, q0 + above - start, 0.8)
-            fs.go(ctrl, q0, 0.6)
-            if part > 0.5:
-                fs.go(ctrl, half, 1.0 * (2 * part - 1))
-            fs.go(ctrl, end, 1.0)
-            fs.go(ctrl, off, 0.8)
-            tr.result["drags"] = n + 1
+        drag_back(w, ctrl, spot, tr, qs[at + 2:])
     ctrl.move_joints(S, high, 1.0, transit=False)
     tr.result["drawer_slid_cm"] = round(100 * float(was - q_drawer()), 1)
     if grip:
@@ -412,7 +417,7 @@ def judge(w, spot, before, tr):
     return bool(inside and off < 0.04 and turn < (15 if w.style == "flat" else 25) and flat and top < dr.WALL_H + 0.01 and moved < 0.03)
 
 
-def run(robot, seed, kind, on_step=None, hold=True, gripper=None):
+def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False):
     warnings.filterwarnings("ignore")
     tr = Trial(robot, seed, kind)
     home = dr.random_home(seed)
@@ -440,11 +445,21 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None):
     ctrl = al.Controller(w.m, w.d)
     g.close_gripper(ctrl, S)  # as it will be with the garment in it
     w.open_now(spot.drawer)
-    plan, st = plan_place(w, ctrl, spot, hold, edges)
-    if plan is None:
+    both = plan = None
+    if two:
+        import two_hands as th
+
+        both, st = th.plan(w, ctrl, spot, edges)
+        if both is None:
+            tr.notes.append(f"one hand, because with two: {st}")
+        else:
+            tr.result["plan_tries"] = st["tries"]
+    if both is None:
+        plan, st = plan_place(w, ctrl, spot, hold, edges)
+    if both is None and plan is None:
         tr.notes.append(f"no way to lay it there: {dict(sorted(st.items(), key=lambda kv: -kv[1])[:4])}")
         return tr
-    edge = plan[0]
+    edge = both.edge if both else plan[0]
     w = dr.World(seed, robot, kind, home, held=edge, gripper=gripper)
     w.reset(base=(0.0, CLEAR_Y, np.pi / 2))
     ctrl = al.Controller(w.m, w.d, on_step=on_step)
@@ -452,10 +467,10 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None):
     if not open_drawer(w, ctrl, spot.drawer, tr):
         return tr
     before = (others(w), w.d.qpos[w.m.joint(f"drawer{spot.drawer}").qposadr[0]])
-    if not pick(w, ctrl, tr):
+    if not (th.pick(w, ctrl, tr, both) if both else pick(w, ctrl, tr)):
         return tr
     tr.result.update(edge=edge, spot=[round(float(v), 3) for v in (*spot.pos, spot.z)], style=spot.style, facing=spot.facing, on=spot.on)
-    if not place(w, ctrl, spot, tr, plan):
+    if not (th.place(w, ctrl, spot, tr, both) if both else place(w, ctrl, spot, tr, plan)):
         return tr
     ctrl.run(0.5)
     ok = judge(w, spot, before, tr)
@@ -467,7 +482,7 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None):
 
 
 def job(a):
-    robot, seed, kind, mp4, hold, gripper = a
+    robot, seed, kind, mp4, hold, gripper, two = a
     t0 = time.time()
     frames, rend, on_step = [], [None], None
     if mp4:
@@ -479,7 +494,7 @@ def job(a):
                 rend[0].update_scene(d, "view")
                 frames.append(rend[0].render().copy())
     try:
-        tr = run(robot, seed, kind, on_step, hold, gripper)
+        tr = run(robot, seed, kind, on_step, hold, gripper, two)
     except Exception as e:  # a crash is a failed trial, not the end of the batch
         import traceback
 
@@ -497,14 +512,15 @@ def main():
     ap.add_argument("--robot", default="tall_onepost,pitch_onepost", help="names from robot/aharobot/variants.py, comma separated")
     ap.add_argument("--homes", default="0-1", help="seeds, e.g. 0-3 or 1,5")
     ap.add_argument("--types", nargs="+", default=list(dr.TYPES))
-    ap.add_argument("--gripper", choices=("stock", "flat_pads", "wide_flat_pads"), help="overrides the robot's own")
+    ap.add_argument("--gripper", choices=("stock", "flat_pads", "wide_flat_pads", "clothes_jaws"), help="overrides the robot's own")
     ap.add_argument("--one-hand", action="store_true", help="don't hold the drawer with the other hand")
+    ap.add_argument("--two-hands", action="store_true", help="carry with both hands where they can (two_hands.py), else with one")
     ap.add_argument("--mp4", default=None, help="folder for videos")
     ap.add_argument("--out", default=None, help="add one JSON line per trial to this file")
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
     seeds = [s for part in a.homes.split(",") for s in (range(int(part.split("-")[0]), int(part.split("-")[-1]) + 1))]
-    jobs = [(r, s, t, a.mp4, not a.one_hand, a.gripper) for r in a.robot.split(",") for s in seeds for t in a.types]
+    jobs = [(r, s, t, a.mp4, not a.one_hand, a.gripper, a.two_hands) for r in a.robot.split(",") for s in seeds for t in a.types]
     done = []
     with ProcessPoolExecutor(a.workers) as ex:
         for r in (f.result() for f in as_completed([ex.submit(job, j) for j in jobs])):

@@ -14,7 +14,9 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `put_away.py` | The robot opens the drawer, looks in, picks up the garment, lays it down, closes the drawer |
 | `carry_bench.py` | Newton cloth: does a finished fold survive being picked up and carried by one hand? |
 | `two_hands_reach.py` | Which drawers both hands can reach while holding a garment together |
-| `run_release.sh`, `run_two_hands.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
+| `two_hands.py` | Both arms carry and lay the garment together (`put_away.py --two-hands`) |
+| `bag.py`, `compare_routes.py`, `base_top_reach.py` | Carrying laundry in the IKEA bag, where to fold, and what the arms reach over the robot's own base |
+| `run_release.sh`, `run_two_hands.sh`, `run_jaws.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
 
 ## Pairing socks
 
@@ -164,27 +166,42 @@ which sticks out over the table, then lift, carry, lay down, let go. 24 cases on
 
 So the put-away scores above are optimistic: the garment would get there, but not neatly.
 
-**Two hands, 10 to 16 cm apart on the same edge, fix the crumpling, on a rough 1 cm mesh** (stock fingers, one run each;
-the fine mesh is `run_two_hands.sh`, not back yet):
+**Two hands, 10 or 14 cm apart on the same edge, land it flat** (3090, 5 mm mesh, stock fingers, one run each, no arms;
+`docs/runs/two_hands_1229`). A 20 x 22 cm garment covers 0.93 to 0.99 of its former area, against 0.46 to 0.62 with one hand,
+and lies 1.1 to 1.4 cm from its folded shape on average, against 3.0 to 4.4. A 25 x 25 cm one was dropped by one hand; two got it
+there, rumpled (0.74).
 
-| | from its folded shape, average | area covered, against before |
+**But the robots' two arms rarely manage it together.** `two_hands.py` looks for a whole motion (take it off the table, turn it,
+lay it down) in drawers with clothes in them. It found one in 2 of 18 cases, after up to 1000 or 2500 tries each: one on each design. The hands
+hit the drawer's front, the arms hit each other, or there's no room at the table. More tries might find more. Nobody would be
+holding the drawer either. `put_away.py --two-hands` uses it where it finds one, but no such trial has been run through
+in physics yet. (`two_hands_reach.py`, laying down only and into an empty drawer, is more hopeful: the top two or three drawers for
+`tall_onepost`, all four for `pitch_onepost` if the edge faces front or back.)
+
+**Wide jaws on one hand look like the better answer** (gripper `clothes_jaws`, hypothetical: a 12 cm bar on each finger of the right
+hand). The left hand can still hold the drawer. 3090, 5 mm mesh, one run each, no arm (`docs/runs/jaws_1229`):
+
+| garment | area covered, against before | from its folded shape, average |
 | --- | --- | --- |
-| one hand (2 runs) | 3.4 and 3.5 cm | 0.55 and 0.56 |
-| two hands (4 runs) | 0.4 to 1.0 cm | 0.97 to 1.08 |
+| 20 x 22 cm, jaws closed to 6 or 9 mm (5 runs) | 0.86 to 0.94 | 1.2 to 1.5 cm |
+| 25 x 25 cm, jaws | 0.65 | 3.1 cm |
+| 12 x 12 cm, jaws | void: a jaw went through the cloth | |
+| 12 x 12 cm, one stock hand | 0.89 | 1.6 cm |
 
-In one of the four (14 cm apart, tilted by 45 degrees) cloth was 4.5 mm inside a finger while hanging, so that one doesn't count yet.
+So: jaws for T-shirts and trousers, stock fingers for underwear and socks, and larger garments folded smaller or held by
+something wider. Slip-on jaws would fit that better than fixed ones, and keep the hand free for dishes (a judgement, not tested).
+At 9 mm the jaws still held, where the stock fingers dropped the garment in 3 of 3; one inner layer had slipped out of them in one case.
 
-**Can the robots do that?** `two_hands_reach.py` looks for arm positions only: no physics, a 20 x 22 cm garment into an otherwise
-empty drawer, hands 14 cm apart, up to 900 tries each. Both designs can take the garment off the side table with both hands. Drawers,
-from the top (1) down, by the way the garment's folded edge has to face:
+In `put_away.py`, homes 30 to 35, where garments can't crumple, they do about as well as the stock fingers:
 
-| | front | back | left | right |
-| --- | --- | --- | --- | --- |
-| `tall_onepost` | 1, 2, 3 | 1, 2 | 1, 2 | 1, 2, 3 |
-| `pitch_onepost` | 1, 2, 3, 4 | 1, 2, 3, 4 | none | none |
+| | stock fingers | 12 cm jaws |
+| --- | --- | --- |
+| `tall_onepost` | 22 of 30 | 21 of 30 |
+| `pitch_onepost` | 23 of 30 | 21 of 30 |
 
-"None" means none found. The pitch arm has no joint that turns the hand sideways, which is probably why. With both hands on the
-garment, neither can hold the drawer. `put_away.py` doesn't use two hands yet.
+9 of the 18 misses with jaws ended 4 to 24 cm too far forward, all after the six drags allowed. 7 had no
+way to pick it up or lay it down without hitting something, mostly underwear. Not tested: whether the jaws get in the way of dishes, or how
+they'd be put on and taken off.
 
 **Can the real gripper close to 6 mm on four layers? Probably, for T-shirt fabric (estimate, not measured).**
 The STS3215 servo is rated for 10 kg cm and stalls at 30 kg cm at 12 V ([Waveshare](https://docs.waveshare.com/ST3215_Servo)).
@@ -208,3 +225,36 @@ In the table above it was at most 2.2 mm while hanging (stock) and 1.0 mm (pads)
 sim/clothes_storage/run_release.sh cuda:0                # about 1.5 h; carry_runs/release_<date>/carry.csv, stabbed.csv
 python sim/clothes_storage/carry_check.py carry_runs/... # the check on any recordings, no GPU
 ```
+
+## From the laundry bag to the drawers: where to fold?
+
+Two ways, both with the big blue IKEA bag (55 x 37 x 35 cm): (A) fold somewhere, carry the folded clothes in the bag, put them away;
+(B) carry the unfolded laundry to the dresser, fold each piece there and put it away at once. `compare_routes.py`, 20 pieces,
+4 drawers, minutes for `tall_onepost` / `pitch_onepost`:
+
+| | drawer openings | total |
+| --- | --- | --- |
+| B, pieces in the order they come | 15 | 65 / 68 |
+| B, choosing among the 5 on top for the drawer that's open | 7 | 59 / 61 |
+| B, perfectly sorted | 4 | 57 / 58 |
+| A, in the bag (two trips, 10 standing pieces each) | 8 | 82 / 84 |
+| A, on a tray that holds all 20 | 4 | 78 / 79 |
+
+B is quicker even unsorted: handling a folded piece once more costs about 62 s, opening and closing a drawer 43 to 49 s. **This is
+rough.** Drawer, pick-up and placing times are simulated (homes 20 to 23) and folding takes 16 to 39 s there, for small garments.
+Taking a piece out of the heap and spreading it out (60 s), setting one down in the bag (35 s) and moving the bag (60 s) are guesses. The first
+is the same in every row. Choosing by drawer needs the robot to recognise crumpled clothes, which it can't yet.
+
+**The bag** (`bag.py`): both designs lift the bag of loose laundry off the floor, a handle in each hand, carry it 1.2 m sideways and set it
+down with 2 and 5 kg in it, in about 48 s. With 8 kg both drop it, because the handles slip out of the fingers. One run each. At 5 kg the taller
+design's wrists work at 59% of their stall torque, more than a servo should hold for long. Assumed: handles that stand up, friction of 1.5,
+known positions, and balls instead of cloth.
+
+**On top of the robot's own base** (`base_top_reach.py`): the lift column stands at the front, so an enclosure would have about 52 x 56 cm of clear top *behind*
+it, where the arms hardly get. Of 54 spots there at heights of 35 to 95 cm, `tall_onepost` reaches 6 to 9 with either hand, all at the edges, and
+`pitch_onepost` 35 to 37, with gaps. So it can't be a folding surface, and not a tray that the taller design could load or unload.
+
+**In front of the robot** both designs reach about 50 cm deep and 70 cm wide with one hand or the other, at any height from 55 to 95 cm. That is
+the working area on any surface, a fold-out board included, and it's smaller than an adult T-shirt laid flat with its sleeves. Such a
+garment has to be shifted while folding, whatever it lies on. A board on the robot would also sit between it and the drawers. That leaves a bed or
+a folding table next to the dresser; the dresser's top is deep enough only for small pieces.

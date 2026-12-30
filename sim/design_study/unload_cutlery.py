@@ -109,14 +109,14 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
         up = 1.0 if d.xmat[b][8] > 0 else -1.0
         ways, spots = [], []
         for x0 in spot:
-            for yaw in np.radians((0, 15, -15, 30, -30, 45, -45)):
+            for yaw in np.radians((0, 15, -15, 30, -30)):
                 blade = np.array([np.sin(yaw), np.cos(yaw), 0.0])
                 iR = np.stack([blade, np.cross([0, 0, up], blade), [0, 0, up]], axis=1)
                 at = np.array([x0, 0.0, scene.COUNTER_Z + 0.010]) + 0.075 * blade
                 spots.append(((at + 0.10 * uo.Z, iR), (at, iR)))
                 ways.append([g.tcp_for_item(rel, *pose) for pose in spots[-1]])
-        got = u._plan_any(ways, [name], tries=2500, stats=(st := {}))
-        if not got:
+        got = u._plan_any(ways, [name], tries=4000, stats=(st := {}))
+        if not got:  # 45 degrees isn't offered: the high arm then misses the handle or can't reach the block
             return done("plan set-down", False, str(st)[:300])
         if not g.holding(m, d, "r", name):
             return done("carry", False, "dropped while stowing")
@@ -147,7 +147,8 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
     L = scene.ITEM_TYPES["chef_knife"].dims[0]
     taken = [sc.zone_of_point(sc.item_center(i.name)) for i in sc.layout.items if i.type == "chef_knife"]
     goals = []
-    for k in (2, 1, 0):
+    full = [int(z[-1]) for z in taken if z]
+    for k in sorted((2, 1, 0), key=lambda k: -min([abs(k - f) for f in full] + [9])):
         for s in (1, -1) if f"block_{k}" not in taken else ():
             x, z = -uo.Z, s * uo.X
             iR = np.stack([x, np.cross(z, x), z], axis=1)
@@ -164,9 +165,14 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
         got = None
         for _ in range(4):
             rels = [(Rt.T @ (c - p), Rt.T @ R) for p, Rt in (hand(*k) for k in grips)]
-            pairs = [(i, j) for i in range(len(grips)) for j in range(len(goals))]
-            ways = [[g.tcp_for_item(rels[i], *pose) for pose in goals[j]] for i, j in pairs]
-            fit = u._plan_any(ways, [name], tries=4000, touch_ok=(), stats=(st := {}))
+            # the slot farthest from the knives already there first: beside one, a few degrees
+            # of swing in the fingers are enough to hit its handle
+            for some in (range(2), range(len(goals))):
+                pairs = [(i, j) for i in range(len(grips)) for j in some if j < len(goals)]
+                ways = [[g.tcp_for_item(rels[i], *pose) for pose in goals[j]] for i, j in pairs]
+                fit = u._plan_any(ways, [name], tries=4000, touch_ok=(), stats=(st := {}))
+                if fit:
+                    break
             if not fit:
                 return done("plan block", False, _why(st))
             i = pairs[fit[1]][0]
@@ -196,7 +202,7 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
             if not got:
                 why = _why(st)
                 break
-            _to(ctrl, u, got[0], slow=True)
+            _to(ctrl, u, got[0], slow=True, turn_first=again == 0)
             if not g.holding(m, d, "l", name):
                 return done("carry to the block", False)
             goal = goals[got[1]]
@@ -265,21 +271,52 @@ def _lower(ctrl, side, b, goal, steps):
         ctrl.move_joints(side, ctrl._ik_once(side, p0 + (p1 - p0) * k / steps, False, 100, None, R)[0], 0.4, transit=False)
 
 
-def _to(ctrl, u, plan, slow=False):
+def _to(ctrl, u, plan, slow=False, turn_first=False):
     """Bring the arm to a plan's first pose in the clear lane, facing the plan's way, and then
     drive in with it: unfolding next to the counter would sweep the knife into it."""
     d, s = ctrl.d, u.side
     clear = al.clear_y() - 0.35
     x, y, yaw = plan.base
     speed = 0.15 if slow else 0.3
-    u._travel_lift()
-    g.drive_base(ctrl, x, clear, yaw, clear_y=clear, speed=speed, keep_out=lambda *b: u._footprint_blocked(*b, margin=0.02))
-    _say(u, "drove")
     q = np.array(plan.qs[0], float)
-    fs.raise_to(ctrl, q, max(2.0, np.abs(q[1:] - d.qpos[ctrl.qadr[s]][1:]).max() / (0.5 if slow else 1.0)))
+
+    def drive():
+        g.drive_base(ctrl, x, clear, yaw, clear_y=clear, speed=speed, keep_out=lambda *b: u._footprint_blocked(*b, margin=0.02))
+        _say(u, "drove")
+
+    def raise_():
+        fs.raise_to(ctrl, q, max(2.0, np.abs(q[1:] - d.qpos[ctrl.qadr[s]][1:]).max() / (0.5 if slow else 1.0)))
+
+    if turn_first:  # a knife held level by its end sags in the fingers on the way: hang it first
+        bx, byaw = (d.qpos[ctrl.m.joint(j).qposadr[0]] for j in ("base_x", "base_yaw"))
+        g.drive_base(ctrl, bx, clear, byaw, clear_y=None, speed=speed)
+        raise_()
+        _let_hang(u)
+        drive()
+    else:
+        u._travel_lift()
+        drive()
+        raise_()
     _say(u, "raised")
     g.drive_base(ctrl, x, y, yaw, clear_y=None, speed=speed)
     _say(u, "drove in")
+
+
+def _let_hang(u):
+    """The knife turns in the fingers while the arm moves, and friction then keeps it askew. Ease the
+    grip until it pivots under its own weight to hang straight down, and close again."""
+    ctrl, d, s = u.env.ctrl, u.env.data, u.side
+    n = next(i.name for i in u.env.layout.to_unload if i.type == "chef_knife" and g.holding(ctrl.m, d, u.side, i.name))
+    b = ctrl.m.body(n).id
+    at = d.qpos[ctrl.m.joint(f"joint_{s}7r").qposadr[0]]
+    z0 = d.xpos[b][2]
+    for ease in (0.6, 0.68, 0.75, 0.8, 0.85):  # at 0.9 it fell
+        if abs(d.xmat[b][6]) > 0.965 or not g.holding(ctrl.m, d, s, n):
+            break
+        g.set_gripper(ctrl, s, at * ease, 0.8)
+        _say(u, f"eased to {ease}, z {(d.xpos[b][2] - z0) * 1000:.0f} mm")
+    g.close_gripper(ctrl, s)
+    _say(u, "closed")
 
 
 def _say(u, what):
