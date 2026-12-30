@@ -298,6 +298,7 @@ class Episode:
         self.pose = {n: float(home[self.m.jnt_qposadr[i]]) for i, n in enumerate(self.mj_names)
                      if n in self.sim.joint_index}
         self.grip = {"r": GRIP_OPEN, "l": GRIP_OPEN}
+        self.eyes = None  # fold_eyes.Eyes, with --eyes
         self.worst_ik = 0.0
         self.way_round = set()  # hands whose opening direction is fixed, sign included
         self.release_mode = RELEASE_MODES[0]
@@ -615,6 +616,24 @@ class Episode:
     def keys(self):
         return self.cloth()[self.g.check_points]
 
+    def plan_keys(self):
+        """The key points a fold is planned from: the simulator's or, with --eyes, the head camera's."""
+        if self.eyes is None:
+            return self.keys()
+        p = self.eyes.keys(self)
+        if p is None:
+            raise Refused("the camera sees no garment on the table")
+        return p
+
+    def plan_cloth(self):
+        """The cloth's points a fold is planned from. With --eyes only x and y are known."""
+        if self.eyes is None:
+            return self.cloth()
+        if self.eyes.last is None and self.eyes.look(self) is None:
+            raise Refused("the camera sees no garment on the table")
+        xy = self.eyes.cloth()
+        return np.c_[xy, np.full(len(xy), TT)]
+
     def top_at(self, xy, r=0.03):
         """Height of the highest cloth within r of xy (the table if none)."""
         c = self.cloth()
@@ -622,7 +641,7 @@ class Episode:
         return float(c[near, 2].max()) if near.any() else TT
 
     def centre(self):
-        return self.cloth()[:, :2].mean(0)
+        return self.plan_cloth()[:, :2].mean(0)
 
     # --- primitives ------------------------------------------------------------------
     def pick_place(self, picks: dict, places: dict, inset=0.012, lift=0.07, short=0.012, min_gap=None,
@@ -1068,7 +1087,7 @@ class Episode:
         """Short top: fold one long side in, sleeve and all, about a line `a` from the
         centre line. One hand holds the hem end of the strip and the other the sleeve near
         its tip; both turn it over about the fold line together."""
-        p = self.keys()
+        p = self.plan_keys()
         hem, slv, sho = (p[5], p[3], p[1]) if right else (p[4], p[2], p[0])
         other_hem = p[4] if right else p[5]
         u = np.r_[(sho - hem)[:2], 0.0]
@@ -1104,7 +1123,7 @@ class Episode:
         """Short top the other way round: the hem onto the shoulders while the shirt is
         still at its full width, so that both hands fit on it even on the pitch arms, then
         each side in with one hand."""
-        p = self.keys()
+        p = self.plan_keys()
         t = [x / 100 for x in self.g.thresholds_cm]
         a = (np.linalg.norm((p[4] - p[5])[:2]) + t[4] + np.linalg.norm((p[2] - p[3])[:2]) + t[1]) / 8  # as in fold()
         near = {"l": 4, "r": 5} if p[4][1] > p[5][1] else {"l": 5, "r": 4}
@@ -1113,12 +1132,12 @@ class Episode:
         # Both sides are folded about lines fixed now: the first one takes its shoulder along, and
         # lines drawn afterwards from the shoulders were up to 25 degrees askew (hal, 2026-12-30:
         # the second sleeve ended 4 to 7 cm too far out on two shirts).
-        p = self.keys()
+        p = self.plan_keys()
         mid, across = 0.5 * (p[0] + p[1]), np.r_[(p[0] - p[1])[:2], 0.0]
         wide = np.linalg.norm(across)
         across /= wide
         for right in (False, True):
-            p, c = self.keys(), self.cloth()
+            p, c = self.plan_keys(), self.plan_cloth()
             slv, n = (p[3], across) if right else (p[2], -across)  # n: toward the middle
             u = np.array([-n[1], n[0], 0.0])
             if (c.mean(0) - mid) @ u < 0:
@@ -1143,7 +1162,7 @@ class Episode:
             self.park()
 
     def fold(self):
-        k = self.keys
+        k = self.plan_keys
         if self.kind == "top_short" and self.hem_first:
             self.fold_hem_first()
         elif self.kind == "top_short":
@@ -1341,7 +1360,8 @@ def choose_layout(kind, seed, asset, robot):
 def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND_KE, stop_after=None,
         only_folds=None, release=RELEASE_MODES[0], retries=0, grab_height=GRAB_HEIGHT, unhooks=UNHOOKS,
         drop_clear=DROP_CLEAR, resume=None, side_path=SIDE_PATHS[0], hem_hands=HEM_HANDS, asset=None, opening=0,
-        leg_path=LEG_PATHS[0], leg_short=LEG_SHORT, hem_clamp=True, edge_out=0.0, pull=None, hem_first=False, square=SQUARES[0]):
+        leg_path=LEG_PATHS[0], leg_short=LEG_SHORT, hem_clamp=True, edge_out=0.0, pull=None, hem_first=False, square=SQUARES[0],
+        eyes=False):
     """One episode. `resume`: (recording .npz of an earlier run of the same garment and seed,
     seconds): replay that recording up to that time and simulate only from there on, to
     try a change to a later step without paying for the run up to it."""
@@ -1362,6 +1382,10 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
             raise SystemExit(f"--resume: {resume[0]} has {len(rec['cloth']) / ep.sim.fps:.1f} s of this robot's "
                              f"motion; --at has to lie within it")
         ep.replay, ep.replay_until = (rec["cloth"][:n], rec["qpos"][:n]), n
+    if eyes:
+        import fold_eyes
+
+        ep.eyes = fold_eyes.Eyes(ep, seed)
     ep.note("start", keys=ep.keys(), offset=np.asarray(ep.off), yaw_deg=round(float(np.degrees(ep.yaw)), 1))
     ep.wait(settle)
     tris = ep.sim.model.tri_indices.numpy()
@@ -1532,6 +1556,8 @@ def main():
                          "replayed up to --at and only the rest is simulated (the run has to be the same as "
                          "the recorded one up to there)")
     ap.add_argument("--at", type=float, default=None, help="with --resume: the time to resume at, s")
+    ap.add_argument("--eyes", action="store_true",
+                    help="plan the folds from the head camera's pictures instead of the simulator's key points (fold_eyes.py)")
     ap.add_argument("--robot", default="stock", help="a robot from robot/aharobot/variants.py")
     a = ap.parse_args()
     au.use_robot(a.robot)
@@ -1576,7 +1602,7 @@ def main():
                 only_folds=only, release=a.release, retries=a.retries, grab_height=a.grab_height,
                 unhooks=a.unhooks, drop_clear=a.drop_clear, side_path=a.side_path, hem_hands=a.hem_hands, opening=a.opening,
                 leg_path=a.leg_path, leg_short=a.leg_short, hem_clamp=not a.no_hem_clamp,
-                edge_out=a.edge_out, pull=a.pull, hem_first=a.hem_first, square=a.square,
+                edge_out=a.edge_out, pull=a.pull, hem_first=a.hem_first, square=a.square, eyes=a.eyes,
                 resume=(a.resume, a.at) if a.resume is not None else None, asset=x)
             for x in assets for s in seeds if lay(x, s)]
     n = len(rows)

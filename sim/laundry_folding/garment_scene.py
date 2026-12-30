@@ -16,12 +16,14 @@ import camera  # noqa: E402
 import fold_newton as fn  # noqa: E402
 import render_npz  # noqa: E402
 
-TILT = 0.35  # rad the head looks further down than at rest, to see the table's near edge
+def tilt_for(above):
+    """rad the head looks further down than at rest to have the whole table in view, by how far the camera is above it."""
+    return 0.35 if above > 0.85 else 0.05
 
 
 class GarmentScene:
     def __init__(self, verts, tris, table=None, z=fn.TABLE_TOP, seed=0, cloth=None, wood=None, size=(1080, 1920), perfect=False,
-                 mounting=None):
+                 mounting=None, tilt=None):
         table = table or (*fn.TABLE["x"], *fn.TABLE["y"])
         self.table, self.z = table, z
         self.m, self.mesh = render_npz.build_model(dict(table_x=np.array(table[:2]), table_y=np.array(table[2:]), table_top=z,
@@ -33,7 +35,8 @@ class GarmentScene:
             m.geom_rgba[m.geom("cloth").id - 1][:3] = wood  # the table is added just before the cloth
         self.d = mujoco.MjData(m)
         mujoco.mj_resetDataKeyframe(m, self.d, m.key("home").id)
-        self.d.joint("joint_head_tilt").qpos[0] = TILT
+        mujoco.mj_forward(m, self.d)
+        self.d.joint("joint_head_tilt").qpos[0] = tilt_for(self.d.cam("head_cam").xpos[2] - z) if tilt is None else tilt
         for s in "rl":
             self.d.joint(f"joint_{s}1").qpos[0] = 0.9
         self.cam = camera.Camera(m, "head_cam", size=size, seed=seed, perfect=perfect, mounting=mounting,
@@ -51,7 +54,7 @@ class GarmentScene:
         """Where the robot sees itself: its model at its joint angles."""
         seg = self.cam._render(self.d, "seg")
         geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
-        return (np.append(self.m.geom_bodyid, 0) > 0)[geom]  # -1, nothing, is the last one
+        return (geom >= 0) & (self.m.geom_bodyid[geom] > 0)
 
     def look(self, verts=None):
         """A picture of the table with the cloth on it (verts None: without)."""

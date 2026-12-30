@@ -1,0 +1,79 @@
+"""The fold routines' key points from the robot's head camera instead of the simulator.
+
+fold_garment.py --eyes makes one of these for the run. It takes a picture of the empty table
+before the garment is laid down, and one more whenever a routine asks where the points are
+(between folds, with the hands parked). Only the points a plan is made from come from here; the score
+still uses the simulator's. What the robot still gets told: where the table is, whether this is a top or
+trousers, and how high the pile is where it lets go (Episode.top_at)."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parents[1] / "robot" / "vision"), str(HERE.parents[1] / "robot" / "aharobot")]
+import aharobot_utils as au  # noqa: E402
+import fold_newton as fn  # noqa: E402
+import garment  # noqa: E402
+import garment_scene  # noqa: E402
+import lehome_points  # noqa: E402
+
+STAYS = 0.04  # m
+
+
+class Eyes:
+    def __init__(self, ep, seed=0):
+        rng = np.random.default_rng(900 + seed)
+        while True:  # any colour of cloth that isn't nearly the table's
+            c = rng.uniform(0.05, 0.95, 3)
+            if np.linalg.norm(c - [0.55, 0.42, 0.30]) > 0.25:
+                break
+        self.kind = ep.kind
+        self.scene = garment_scene.GarmentScene(ep.cloth(), ep.g.triangles, seed=seed, cloth=c)
+        self._arms(ep)
+        self.table = garment.Table(self.scene.look(), self.scene.table, self.scene.z, self.scene.own())
+        self.last = None
+        self.before = None  # the points at the look before, on the outline
+
+    def _arms(self, ep):
+        self.scene.pose({n: x for s in "rl" for n, x in zip(au.ARM_JOINTS[s], ep.q[s])})
+
+    def look(self, ep):
+        self._arms(ep)
+        f = self.scene.look(ep.cloth())
+        self.last = garment.find(f, self.table, self.kind.startswith("pant"), self.scene.own())
+        if self.last is not None:
+            self._remember(self.last)
+        return self.last
+
+    def _remember(self, r):
+        """Shoulders and waistband corners stay about where they were while sleeves, sides and legs are folded.
+        If one now seems to be somewhere else, and the place it had is still on the outline, trust that."""
+        if self.before is not None:
+            m = r.seen > 0
+            for j in (0, 1):
+                if np.linalg.norm(r.p[j] - self.before[j]) > STAYS:
+                    v, u = int((garment.SPAN[1] - self.before[j][0]) / garment.RES), int((garment.SPAN[3] - self.before[j][1]) / garment.RES)
+                    k = int(0.015 / garment.RES)
+                    win = m[max(v - k, 0):v + k + 1, max(u - k, 0):u + k + 1]
+                    if win.any() and not win.all():
+                        r.p[j] = self.before[j]
+        self.before = r.p.copy()
+
+    def keys(self, ep):
+        """(6, 3) like Episode.keys(), at the height of the table; None if no garment is seen."""
+        r = self.look(ep)
+        if r is None:
+            return None
+        p = np.c_[lehome_points.shift(r.p, self.kind), np.full(6, fn.TABLE_TOP)]
+        off = np.linalg.norm(p[:, :2] - ep.keys()[:, :2], axis=1)
+        ep.note("looked", seen=p, off_mm=np.round(off * 1000).tolist(), sure=np.round(r.sure, 2).tolist())
+        return p
+
+    def cloth(self):
+        """World x, y of the outline's inside, one point per 4 mm, as last seen."""
+        v, u = np.nonzero(self.last.seen)
+        return np.c_[garment.SPAN[1] - v * garment.RES, garment.SPAN[3] - u * garment.RES]
