@@ -130,10 +130,9 @@ LEG_PATHS = ("peak", "low")
 LEG_SHORT = 0.03
 # Long top, hem to shoulders: the hands go no further apart than this times the hem's own
 # width. Pulled wider, the hem springs back when let go (Seen_5: 5 to 6 cm).
-# --hem-first: how far past its mirrored place the hand carries a sleeve end. Of 40 sleeves (hal, 2026-12-30, hemfirst3_pads
-# seeds 0 and 1, at 1.5 cm) the end lay a median 4.6 cm short of the hand's target once all was let go: 1.5 cm while still
-# held, the rest from springing back. That was the miss on 7 of 20 shirts.
-# Folded like paper, this makes Seen_8 and Seen_0 too narrow by about 1 to 2 cm; as simulated cloth both stay 6 cm wider than that.
+# --hem-first: how far past its mirrored place the hand carries a sleeve end. The ends spring back once let go, but this isn't
+# the lever: with pads 3 cm passed 9 of 20 and 1.5 cm 11 of 20, and the sleeve ends finished no closer on average (docs/runs/hemfirst4_1230).
+# On the pitch arms, the only ones that fold this way by default, both passed 6 of 10; 3 cm is kept as the one also run at the usual friction.
 HEM_FIRST_PAST = 0.03
 HEM_STRETCH = 1.1
 # Spreading the hands less, only to the hem's flat width, was tried and removed: 12 of 22 against 14 (hal, 2026-12-30,
