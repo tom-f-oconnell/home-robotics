@@ -43,7 +43,7 @@ except ImportError:  # mcp 1.x
 from . import skills as skill_lib
 from .core import SKILLS
 from .evaluate import JUDGEMENT_SCHEMA, save_judgement, summarize
-from .tasks import RUNS_DIR, TASK_DIR, load_task, save_task, validate
+from .tasks import RUNS_DIR, TASK_DIR, _flat_steps, load_task, save_task, validate
 from .tooldb import ToolDB
 
 REPO = Path(__file__).resolve().parents[1]
@@ -252,7 +252,7 @@ def start_runs(task: str, seeds: list[int] | None = None, overrides: dict | None
         raise ValueError(f"{len(running)} trial(s) already running ({', '.join(running) or 'none'}) and you asked for "
                          f"{len(seeds)} more; at most {MAX_PARALLEL} run at once on this computer. Wait for "
                          f"run_status to say finished, or start fewer.")
-    known = {st["id"] for st in t["steps"]}
+    known = {st["id"] for st in _flat_steps(t["steps"])[0]}
     bad = sorted(set(overrides or {}) - known) + ([stop_after] if stop_after and stop_after not in known else [])
     if bad:
         raise ValueError(f"no such step id(s) {bad}; the task's steps are {sorted(known)}")

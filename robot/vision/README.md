@@ -84,6 +84,8 @@ one-post robots). What made that work from the camera:
 A plain mug's inside gives two cameras little to match, so they can't tell upright from upside down.
 A mug that the robot was told to pick up is taken to be upright.
 
+Whole loads found on a full counter are in [the loading README](../../sim/dishwasher_loading/README.md#from-a-full-counter-with-the-robot-sliding-the-racks-itself).
+
 A larger run on a 3090, with the older push-over way, loaded 100 of 108 items on `tall_stock_gripper` and 91 of 108 on
 `pitch`, against 103 and 97 with exact positions ([docs/runs/vision_1229](../../docs/runs/vision_1229)). Spoons and teaspoons were
 missed as often with exact positions.
@@ -111,5 +113,5 @@ sum. They give working memory back after each use. Before they did, it took 0.11
 - It knows the size of each kind of dish. A new dish needs its shape added.
 - It also has a map of the counter's height, 2 mm off (1 sigma, a guess).
 - It is told which item it is loading, so a wrong name matters less in the loading trials than it
-  would in a real kitchen. One item is on the counter at a time.
+  would in a real kitchen. One item is on the counter at a time, except in full loads.
 - Glasses are drawn as see-through but don't bend light. 

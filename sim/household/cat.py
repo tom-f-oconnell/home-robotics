@@ -26,6 +26,7 @@ import mujoco
 import numpy as np
 
 MASS = 4.5
+SOFT = 'priority="1" solref="0.08 1" solimp="0.1 0.95 0.06"'  # fur and flesh give a few cm (a guess); rigid, a walking cat "hit" the base with 180 N
 RUN, TROT, STALK = 3.0, 1.0, 0.25  # m/s: burst, walk to somewhere, creep
 REACH = 0.7  # m: it takes no notice of a toy higher than this (a real one would climb after it)
 PUSH = 35.0  # N: the most its feet push with (0.8 of its weight)
@@ -53,9 +54,9 @@ class Cat:
         return f'''<body name="cat" pos="{xy[0]} {xy[1]} 0" gravcomp="1">
   <joint name="cat_x" type="slide" axis="1 0 0"/><joint name="cat_y" type="slide" axis="0 1 0"/>
   <joint name="cat_z" type="slide" axis="0 0 1"/><joint name="cat_yaw" type="hinge" axis="0 0 1" damping="0.05"/>
-  <geom name="cat_torso" type="capsule" size="0.075" fromto="-0.12 0 0.17 0.13 0 0.17" mass="{MASS - 0.5}" rgba="{rgba}" friction="0.3 0.005 0.0001"/>
-  <geom name="cat_head" type="sphere" size="0.05" pos="0.24 0 0.23" mass="0.4" rgba="{rgba}" friction="0.3 0.005 0.0001"/>
-  <geom name="cat_tail" type="capsule" size="0.012" fromto="-0.19 0 0.18 -0.42 0 0.10" mass="0.1" rgba="{rgba}" friction="0.3 0.005 0.0001"/>
+  <geom name="cat_torso" type="capsule" size="0.075" fromto="-0.12 0 0.17 0.13 0 0.17" mass="{MASS - 0.5}" rgba="{rgba}" friction="0.3 0.005 0.0001" {SOFT}/>
+  <geom name="cat_head" type="sphere" size="0.05" pos="0.24 0 0.23" mass="0.4" rgba="{rgba}" friction="0.3 0.005 0.0001" {SOFT}/>
+  <geom name="cat_tail" type="capsule" size="0.012" fromto="-0.19 0 0.18 -0.42 0 0.10" mass="0.1" rgba="{rgba}" friction="0.3 0.005 0.0001" {SOFT}/>
   <geom type="sphere" size="0.012" pos="0.225 0.03 0.28" {vis}/><geom type="sphere" size="0.012" pos="0.225 -0.03 0.28" {vis}/>
   <geom type="sphere" size="0.007" pos="0.285 0.018 0.24" contype="0" conaffinity="0" mass="0" rgba="0.1 0.3 0.1 1"/>
   <geom type="sphere" size="0.007" pos="0.285 -0.018 0.24" contype="0" conaffinity="0" mass="0" rgba="0.1 0.3 0.1 1"/>
@@ -79,6 +80,8 @@ class Cat:
         self.q = [int(x.qposadr[0]) for x in j]
         self.v = [int(x.dofadr[0]) for x in j]
         self.eq = m.equality("cat_hold").id if toy else None
+        if toy:  # hold the toy's own middle at the paws (not the point it had at the start of the run)
+            m.eq_data[self.eq, 0:3], m.eq_data[self.eq, 3:6] = PAW, 0.0
         self.origin = m.body_pos[self.bid][:2].copy()
         self.roam = roam or (lambda x, y: True)
         self.state, self.until = "watch", 1.0
@@ -247,6 +250,15 @@ class Cat:
                 away = me[:2] - d.xpos[self.base][:2]
                 a += math.atan2(away[1], away[0])
                 self.pull_dir = np.array([math.cos(a), math.sin(a)])
+        if self.state != "visit":  # goes round the robot, unless it means to get at it
+            b, w = self.d.xpos[self.base], self.d.xquat[self.base]
+            h = 2 * math.atan2(w[3], w[0])
+            away = me[:2] - (b[:2] - 0.257 * np.array([math.cos(h), math.sin(h)]))
+            n = float(np.linalg.norm(away))
+            if n < 0.75 and v @ away < 0:
+                u = away / max(n, 1e-6)
+                side = np.array([-u[1], u[0]])
+                v = side * float(np.linalg.norm(v)) * (1.0 if side @ v >= 0 else -1.0) + u * 0.3
         f = np.clip(40.0 * (v - d.qvel[self.v[:2]]), -PUSH, PUSH)
         if self.state == "hold" and self.p["pull"] > 0:  # tugs in pulses, away from the robot
             f = f * 0.3 + self.pull_dir * self.p["pull"] * (1.0 if math.sin(2 * math.pi * 0.8 * t) > -0.3 else 0.0)

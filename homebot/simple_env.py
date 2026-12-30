@@ -58,10 +58,10 @@ class SimpleEnv:
     place for things that simulate themselves (water, a cat) so checks can find them."""
 
     def __init__(self, scene_xml: str, start=(0.0, 0.0, 0.0), footprints=(), robot: str | None = None, seed=0,
-                 margin: float = 0.03, keep_out=None):
+                 margin: float = 0.03, keep_out=None, robot_parts=()):
         self.robot_name = robot = robot or os.environ.get("HOMEBOT_ROBOT") or "stock"
         self.seed, self.footprints = seed, list(footprints)
-        self.model = attach_aharobot(scene_xml, robot=robot)
+        self.model = attach_aharobot(scene_xml, robot=robot, robot_parts=robot_parts)
         self.data = mujoco.MjData(self.model)
         set_home(self.model, self.data, start, robot)
         self.hooks, self.props = [], {}
@@ -79,6 +79,36 @@ class SimpleEnv:
     def body_pose(self, name):
         b = self.model.body(name).id
         return self.data.xpos[b].copy(), self.data.xmat[b].reshape(3, 3).copy()
+
+
+def _geom_points(m, i, n, rng) -> np.ndarray:
+    """n points on the surface of geom i, in its own frame (meshes: their vertices)."""
+    T, t, s = mujoco.mjtGeom, m.geom_type[i], m.geom_size[i]
+    u = rng.normal(size=(n, 3))
+    u /= np.linalg.norm(u, axis=1, keepdims=True)
+    if t == T.mjGEOM_SPHERE:
+        return u * s[0]
+    if t == T.mjGEOM_ELLIPSOID:
+        return u * s
+    if t == T.mjGEOM_CAPSULE:
+        return u * s[0] + np.c_[np.zeros((n, 2)), rng.uniform(-s[1], s[1], n)]
+    if t == T.mjGEOM_CYLINDER:
+        a, z = rng.uniform(0, 2 * np.pi, n), rng.uniform(-1, 1, n)
+        r = np.where(np.arange(n) % 3 == 0, np.sqrt(rng.uniform(0, 1, n)), 1.0)
+        z = np.where(r < 1, np.sign(z), z)
+        return np.c_[s[0] * r * np.cos(a), s[0] * r * np.sin(a), s[1] * z]
+    if t == T.mjGEOM_BOX:
+        n *= 4  # flat faces, whose edges matter for where to grip
+        p = rng.uniform(-1, 1, (n, 3))
+        area = np.sqrt([s[1] * s[2], s[0] * s[2], s[0] * s[1]])  # more than their share on narrow faces
+        k = rng.choice(3, n, p=area / area.sum())
+        p[np.arange(n), k] = np.sign(p[np.arange(n), k])
+        corners = np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], float)
+        return np.r_[p, corners] * s
+    if t == T.mjGEOM_MESH:
+        k = m.geom_dataid[i]
+        return m.mesh_vert[m.mesh_vertadr[k]: m.mesh_vertadr[k] + m.mesh_vertnum[k]].astype(float)
+    return np.zeros((0, 3))
 
 
 class SimpleWorld:
@@ -112,6 +142,21 @@ class SimpleWorld:
     def pose(self, item: str):
         return self.env.body_pose(self.body(item))
 
+    def surface_points(self, item: str, per_geom: int = 160) -> np.ndarray:
+        """Points (n, 3) all over the item's surface, in the world, as it lies now. Stands in
+        for a depth camera's view of it (which would only see the near side)."""
+        if not hasattr(self, "_shape"):
+            self._shape = {}
+        rng = np.random.default_rng(0)
+        out = []
+        for name in self.bodies(item):
+            b = self.m.body(name)
+            for i in range(b.geomadr[0], b.geomadr[0] + b.geomnum[0]) if b.geomnum[0] else ():
+                if i not in self._shape:
+                    self._shape[i] = _geom_points(self.m, i, per_geom, rng)
+                out.append(self._shape[i] @ self.d.geom_xmat[i].reshape(3, 3).T + self.d.geom_xpos[i])
+        return np.concatenate(out)
+
     def container_opening(self, item: str):
         p, R = self.pose(item)
         o = self.tools.get(item)["opening"]
@@ -128,6 +173,8 @@ class SimpleWorld:
         c, hs, R = self.container_opening(container)
         loc = R.T @ (p - c)
         depth = float((R.T @ (c - self.pose(container)[0]))[2])
+        if self.tools.get(container)["opening"].get("round"):
+            loc[:2] = [np.hypot(*loc[:2]), 0.0]
         return bool(np.all(np.abs(loc[:2]) < hs) and -depth - 0.005 < loc[2] < 0.02)
 
     def _ids(self, item):
