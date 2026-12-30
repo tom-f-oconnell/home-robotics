@@ -34,6 +34,10 @@ flat surface, and OWLv2 finds none of it. `leaning.py` works from three pictures
 3. The pose is adjusted until the shape's edges fall on edges in all three pictures. SlimSAM then outlines the
    same spot, and the agreement of the two gives how sure the find is. The robot takes the surest piece and looks again.
 
+**Second look.** Pieces slide 1 to 3 cm when a neighbour is taken out or a grip misses. So the hand stops 10 cm short,
+takes three more pictures and fits the same piece again nearby (`LeaningFinder.again`). In recorded pictures, pieces that
+slid 7 to 24 mm were found within about 4 mm. It corrects where the piece is, rarely what it is called.
+
 The same fit reads the drawer: which kind of cutlery lies in each slot, and which way it faces.
 `sim/design_study/see_cutlery.py` takes the pictures. Set `HOMEBOT_LOOKS` to a folder to keep them.
 

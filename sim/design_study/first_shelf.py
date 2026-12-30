@@ -18,7 +18,9 @@ import argparse
 import copy
 import json
 import os
+import sys
 import time
+from pathlib import Path
 
 import mujoco
 import numpy as np
@@ -541,6 +543,16 @@ def pick(ctrl, env, it, t, tr):
     return True
 
 
+def run_awake(ctrl, seconds):
+    """Let things settle with nothing asleep: MuJoCo's sleep also freezes a dish that has only just begun to tip."""
+    p = str(Path(__file__).resolve().parents[1] / "dishwasher_cycle")
+    if p not in sys.path:
+        sys.path.append(p)
+    import cycle
+
+    cycle.run_awake(ctrl, seconds)
+
+
 def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0):
     # aside: a bowl goes to one side of the bay, so that a second one fits
     m, d = env.model, env.data
@@ -695,7 +707,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0):
             return False
         if pushes > 1:
             tr.notes.append(f"pushed {pushes} times")
-    ctrl.run(1.0)
+    run_awake(ctrl, 1.0)
     c, Rf = d.xpos[b], d.xmat[b].reshape(3, 3)
     r = spec.dims[0] if plate else spec.dims[1]
     tr.success = bool(zone.lo[0] < c[0] < zone.hi[0] and c[1] - r > edge - 0.005 and c[1] < zone.hi[1]

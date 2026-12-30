@@ -274,6 +274,10 @@ counter, then the high left arm puts it on a 1.55 m shelf. Real finger contact, 
   but the other rack and the cutlery are left out; the shelf is empty; neighbours may be nudged;
   rack and door are already open; positions come from the simulator. Cups and bowls end upside down on the shelf.
 - The planner wasn't used. The layouts were also the ones used while fixing the script.
+- **Rerun on 2026-12-30 with nothing frozen.** MuJoCo's sleep can freeze a dish that has only just begun to tip. The scripts
+  now wake everything after each placement and for 2 s before scoring: 77 of 80 against the 79 above (`tall_onepost` 25 of 25 and
+  14 of 15, `pitch_onepost` 25 of 25 and 13 of 15). The three misses are glasses a finger landed on. The one on `tall_onepost`
+  fails the same way without the waking, so freezing wasn't hiding it.
 
 ### A whole load in one go (`unload_full.py`)
 
@@ -376,5 +380,30 @@ moved the arm without the motion planner, so the difference is not only the came
 - **Known beforehand:** the shapes of the cutlery, where the basket stands in the rack, and where the slots are in the drawer.
 - **Still from the simulator:** how a piece sits in the hand once gripped, whether it is held, the drawer handle's place,
   how high a slot is filled, obstacles for the planner, and everything about the dishes and the chef knife.
+
+#### A second look before each grip (2026-12-30)
+
+The hand now stops 10 cm short of the piece, looks again and corrects its aim, also after every miss. On the way a planning
+mistake turned up: the left finger had been checked on the wrong side of the hand, so fingers landed on the basket's
+wall unnoticed. That is fixed, the fingers' path while closing is checked too, and there are more ways to grip teaspoons.
+
+The old and new versions on layouts 9 and 10, not used while building this. Cutlery only, with the dishes already put away.
+One run each; pieces in their own slot after 2 s with nothing frozen (four old and two new runs were scored just before that):
+
+| Layouts 9 and 10 | Without (669d4b8) | With the second look and the fixes |
+| --- | --- | --- |
+| `tall_onepost`, simple | 11 of 17 | 12 of 17 |
+| `tall_onepost`, realistic | 11 of 17 | 13 of 17 |
+| `pitch_onepost`, simple | 12 of 17 | 11 of 17 |
+| `pitch_onepost`, realistic | 11 of 17 | 15 of 17 |
+| **All** | **45 of 68** | **51 of 68** |
+
+- **By kind:** teaspoons 6 to 15 of 20, spoons 20 to 17 of 20, forks 10 to 9 of 16, table knives 9 to 10 of 12. The
+  gain is all in teaspoons. With one run each, the small drops may be chance.
+- **How much is the second look and how much the other fixes** was not measured separately.
+- **What still fails** is mostly the name: a piece taken for another kind goes in the wrong slot. The second look rarely corrects that.
+  When it finds nothing like the piece, the name was wrong in 8 of 8 cases, so a second opinion on the name is the next thing to try.
+- Five runs were repeated from the start: one crashed (a piece outside the picture, fixed since) and four hit a time limit.
+- **Slower to compute:** 31 to 53 minutes a run with four at once, against 14 to 33.
 
 Not tested: laundry with a post.

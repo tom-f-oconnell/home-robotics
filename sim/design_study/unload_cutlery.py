@@ -220,20 +220,22 @@ def unload_seen(env, ctrl, robot, log=print, looks=30, seed=0):
             near = min(names, key=lambda n: np.linalg.norm(d.xpos[m.body(n).id] - f.pos))  # for the log and the planner
             off = np.linalg.norm(d.xpos[m.body(near).id] - f.pos)
             before = set().union(*[t for p, t in failed if np.linalg.norm(p - f.pos) < 0.015])
-            a = u.pick(near, seen=(f.type, f.pos, f.R), skip=before if len(before) < 12 else ())
+            eyes.looks = []
+            a = u.pick(near, seen=(f.type, f.pos, f.R), skip=before if len(before) < 12 else (), closer=eyes.closer)
+            kind = u.seen[0]
             notes, n = [f"{a.stage}: {a.note}"], a.item
             if a.ok:
                 got_one = True
-                a = u.place_cutlery(n, kind=f.type)
+                a = u.place_cutlery(n, kind=kind)
                 notes.append(f"{a.stage}: {a.note}")
                 if g.holding(m, d, "r", n):
                     b = u.place_on_counter(n)
                     notes.append(f"{b.stage}: {b.note}")
             else:
-                failed.append((f.pos, set(u.tried)))
+                failed.append((u.seen[1], set(u.tried)))
             g.set_gripper(ctrl, "r", 0.05)
             r = next(r for r in sc.evaluate() if r.name == n)
-            log(json.dumps(dict(robot=robot, item=n, taken_for=f.type, sure=round(float(f.sure), 2), off_mm=round(1000 * off),
+            log(json.dumps(dict(robot=robot, item=n, taken_for=kind, closer=eyes.looks, sure=round(float(f.sure), 2), off_mm=round(1000 * off),
                                 ok=bool(r.correct_zone), aligned=bool(r.oriented and r.correct_zone), notes=notes,
                                 sim_s=round(d.time), wall_s=round(time.time() - t1))))
         idle = 0 if got_one else idle + 1
@@ -409,7 +411,7 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
     g.set_gripper(ctrl, "l", 0.03)
     p, Rt = g.tcp_pose(m, d, "l")
     g.move_tcp_pose(ctrl, "l", p - 0.12 * Rt[:, 2], Rt, seconds=1.2)
-    ctrl.run(1.0)
+    fs.run_awake(ctrl, 1.0)
     r = next(r for r in sc.evaluate() if r.name == name)
     return done("block", r.success, f"zone={r.zone} upright={r.oriented} settled={r.settled}, "
                                     f"was {np.round(off * 1000).tolist()} mm off above the slot, plan {again + 1}")

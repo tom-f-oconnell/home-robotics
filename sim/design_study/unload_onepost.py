@@ -209,7 +209,7 @@ def to_counter(ctrl, env, name, t, notes, x=None):
     g.set_gripper(ctrl, S, 0.05, seconds=0.8)
     fs.go(ctrl, qs[3], 1.0)
     g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
-    ctrl.run(0.5)
+    fs.run_awake(ctrl, 0.5)
     p, zup = d.xpos[b], d.xmat[b][8]
     notes.append(f"on the counter at {p.round(3).tolist()}, z.up {zup:+.2f}")
     low = p[2] + st.item_low(m, d, b, d.xmat[b].reshape(3, 3))

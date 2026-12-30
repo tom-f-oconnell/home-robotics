@@ -357,6 +357,67 @@ class LeaningFinder:
             out.append(Leaning(t, pos, R, s, {t: s}))
         return out
 
+    def again(self, frames, seen, stands=None, reach=0.03, types=None) -> Leaning | None:
+        """A closer look at a piece already found (`seen`), which may have slid: its lower end by up
+        to half of `reach`, its upper end by `reach`. The best pose of its kind near there, checked
+        against the other kinds: it only becomes another kind if that fits much better. None if nothing there looks like a piece."""
+        L = self.cat[seen.type][0]
+        up = np.sign(seen.R[2, 0]) * seen.R[:, 0]
+        low, top = seen.pos - up * L / 2, seen.pos + up * L / 2
+        box = np.array([e + [i, j, k] for e in (low, top) for i in (-0.05, 0.05) for j in (-0.05, 0.05) for k in (-0.01, 0.03)])
+        self.views = views = []
+        for f in frames:
+            q, (h, w) = f.project(box), f.rgb.shape[:2]
+            (x0, y0), (x1, y1) = np.maximum(q.min(0), 0), np.minimum(q.max(0), (w, h))
+            if x1 - x0 > 40 and y1 - y0 > 40:  # some of it is in the picture
+                views.append(_View(f, (x0, y0, x1, y1)))
+        if len(views) < 2:
+            return None
+        st = 0.0075
+        a, b = np.arange(-reach / 2, reach / 2 + 1e-6, st), np.arange(-reach, reach + 1e-6, st)
+        g = np.array([q for q in np.stack(np.meshgrid(a, a, b, b, indexing="ij"), -1).reshape(-1, 4)
+                      if np.hypot(*q[:2]) <= reach / 2 + 1e-6 and np.hypot(*q[2:]) <= reach + 1e-6])
+        lo = low + np.c_[g[:, :2], 0 * g[:, 0]]
+        ax = top + np.c_[g[:, 2:], 0 * g[:, 0]] - lo
+        ax /= np.linalg.norm(ax, axis=1, keepdims=True)
+        if stands is not None:
+            ok = stands(lo, ax)
+            g, lo, ax = g[ok], lo[ok], ax[ok]
+        if not len(g):
+            return None
+        end = np.sign(seen.R[2, 0])
+        x = ax * end
+        y0 = seen.R[:, 1] - (x @ seen.R[:, 1])[:, None] * x  # turned as little as possible
+        y0 /= np.linalg.norm(y0, axis=1, keepdims=True)
+        z0 = np.cross(x, y0)
+        best = []
+        far = np.hypot(np.hypot(g[:, 0], g[:, 1]), np.hypot(g[:, 2], g[:, 3])) / reach
+        for roll in np.radians((-50, -25, 0, 25, 50)):
+            y, z = np.cos(roll) * y0 + np.sin(roll) * z0, -np.sin(roll) * y0 + np.cos(roll) * z0
+            R, pos = np.stack([x, y, z], 2), lo + ax * L / 2
+            s = self.score(views, seen.type, pos, R, thin=4, s=8.0) - 0.05 * far - 0.02 * abs(roll)
+            best += [(s[i], pos[i], R[i]) for i in np.argsort(-s)[:12]]
+        best.sort(key=lambda q: -q[0])
+        found, tried = [], []
+        for _, pos, R in [(0, seen.pos, seen.R)] + best:
+            if len(tried) >= 16:
+                break
+            if any(np.linalg.norm(pos - p) < 0.005 and np.trace(R.T @ Q) > 2.95 for p, Q in tried):
+                continue
+            tried.append((pos, R))
+            p, Q = self._polish(views, seen.type, pos, R, rounds=2, thin=2)
+            u = np.sign(Q[2, 0]) * Q[:, 0]
+            if stands is not None and not stands((p - u * L / 2)[None], u[None])[0]:
+                continue
+            found.append(Leaning(seen.type, p, Q, float(self.score(views, seen.type, p[None], Q[None])[0]), {}))
+        found.sort(key=lambda o: -o.score)
+        if not found:
+            return None
+        o = self.confirm(found[:4], n=3)[0]
+        if o.type != seen.type and o.margin < 0.3:  # not sure enough to call it something else
+            o = found[0]
+        return o
+
     def confirm(self, found, n=10, doubt=None) -> list[Leaning]:
         """The likeliest finds with their outlines checked and every other type tried in the
         same place, surest first. Uses the pictures of the last find(). doubt(lower end) is taken off

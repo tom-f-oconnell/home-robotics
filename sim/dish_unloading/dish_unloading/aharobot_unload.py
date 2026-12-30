@@ -20,7 +20,7 @@ import numpy as np
 
 from . import scene
 from .env import DishUnloadingEnv
-from .grasp_choices import grasp_poses
+from .grasp_choices import grasp_poses, tight_grasp_poses
 from .items import CUTLERY, ITEM_TYPES
 from .perception import StorageMap, infer_storage_map_vision
 from .robot import CHASSIS_FRONT, CHASSIS_HALF_WIDTH, aharobot_controller, scene_with_aharobot
@@ -261,19 +261,25 @@ class AhaRobotUnloader:
                      keep_out=lambda x, y, yaw: self._footprint_blocked(x, y, yaw, margin=0.02))
         e.ctrl.move_joints(s, plan.qs[0], 0.8)
 
-    def pick(self, name: str, seen=None, skip=()) -> Attempt:
+    def pick(self, name: str, seen=None, skip=(), closer=None) -> Attempt:
         """seen: (type, position, rotation) as found by the robot's own camera. Without it the
         pose comes from the simulator. `name` is then only the piece nearest to it, and the
         Attempt names the piece that is really in the fingers. skip: grasps not to try again; those
-        tried are in self.tried afterwards."""
+        tried are in self.tried afterwards. closer(hand position, rotation, seen): a second look from
+        where the hand waits before the grip, giving the corrected `seen`, or None if unsure; the last
+        one is in self.seen afterwards."""
         e, s = self.env, self.side
+        self.seen = seen
         kind = seen[0] if seen else e._item_type[name]
         m, d = e.model, e.data
         b = m.body(name).id
         failed = []
 
-        def look():
+        def look(tight=False):
             pose = seen[1:] if seen else (d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy())
+            if tight:
+                w = tight_grasp_poses(kind, *pose)
+                return w + [(n, p, Rw @ np.diag([-1.0, -1.0, 1.0]), o) for n, p, Rw, o in w]
             w = grasp_poses(kind, *pose,
                             max_open=0.18 if e.gripper == "wide_flat_pads" else 0.12)
             if seen:  # the camera is up to 1 cm off: also with the fingers further apart
@@ -281,17 +287,25 @@ class AhaRobotUnloader:
             # the same grasps with the hand rolled half a turn
             return w + [(n, p, Rw @ np.diag([-1.0, -1.0, 1.0]), o) for n, p, Rw, o in w]
 
-        used, replans = set(skip), 0
+        used, blocked, replans = set(skip), set(), 0
         self.tried = used
         knife_or_fork = kind in CUTLERY + ("chef_knife",)
         # other dishwasher items may get nudged by the fingers; that's allowed
         loose = [i.name for i in e.layout.to_unload]
-        # a missed grasp moves the piece: by camera, look again soon
-        while len(failed) < (2 if seen else 5 if knife_or_fork else 3):
+        # a missed grasp moves the piece: by camera, go back for a full look soon
+        while len(failed) < ((4 if closer else 2) if seen else 5 if knife_or_fork else 3):
             seen_at = d.xpos[b].copy()
-            ways = [w for w in look() if w[0] not in used]
+            ways = [w for w in look() if w[0] not in used and w[0] not in blocked]
             if knife_or_fork:
                 ways = [w for w in ways if self._nothing_between(b, *w[1:])]
+                if kind in CUTLERY:  # where the hand has room, or else would only nudge other pieces
+                    standing = abs((seen[2] if seen else d.xmat[b].reshape(3, 3))[2, 0]) > 0.4
+                    tight = [w for w in look(tight=True) if w[0] not in used and w[0] not in blocked
+                             and self._nothing_between(b, *w[1:])] if standing else []
+                    # last, with a finger sliding down a wall that the piece leans on, or, by camera, up to
+                    # 6 mm into it: that far off can be the camera, and the second look comes before the grip
+                    ways = next((r for spare in (0.001, -0.002, -0.006)[:3 if closer else 2] for some in (ways, tight)
+                                 if (r := self._room_for_hand(some, name, kind, loose, spare))), [])
             if not ways:
                 break
             groups = [ways]
@@ -338,14 +352,47 @@ class AhaRobotUnloader:
             if moved > 0.008 and replans < 2:
                 replans += 1
                 continue
+            if closer:
+                new = closer(tcp - Rt[:, 2] * 0.10, Rt, seen)
+                if new is None and failed:
+                    break  # it has moved, and can't be made out from here
+                if new is not None:
+                    c0, c1 = (q[1] + q[2][:, 0] * ((tcp - q[1]) @ q[2][:, 0]) for q in (seen, new))
+                    moved, changed = np.linalg.norm(c1 - c0), new[0] != kind
+                    seen, kind = new, new[0]
+                    self.seen = seen
+                    if (moved > 0.015 or changed) and replans < 2:
+                        replans += 1
+                        continue
+                # A few mm further, a finger may land on the basket's wall and never close
+                near = sorted((w for w in look() + (look(tight=True) if "tight" in gname else []) if w[0] not in used and w[0] not in blocked),
+                              key=lambda w: (w[0] != gname, -np.trace(w[2].T @ Rt)))
+                way = self._fits_here(near, name, loose)
+                if way is None and kind in CUTLERY and abs(seen[2][2, 0]) > 0.4:
+                    more = [w for w in look(tight=True) if w[0] not in used and w[0] not in blocked]
+                    more = self._room_for_hand(more, name, kind, loose, 0.0)
+                    # near the way the hand points now, which the arm can surely do
+                    way = self._fits_here(sorted(more, key=lambda w: -np.trace(w[2].T @ Rt)), name, loose)
+                if way is None:
+                    blocked.add(gname)
+                    if replans < 4:
+                        replans += 1
+                        continue
+                    break
+                (gname, tcp, Rt, opening), checked = way
+                G.set_gripper(e.ctrl, s, opening, 0.3)
             used.add(gname)
-            if moved > 0.003:
+            if moved > 0.003 and not closer:
                 same = [w for w in look() if w[0] == gname]
                 if same:
                     _, tcp, Rt, opening = max(same, key=lambda w: np.trace(w[2].T @ Rt))
             pre = (tcp - Rt[:, 2] * 0.10, Rt)
-            G.move_tcp_pose(e.ctrl, s, *pre, seconds=1.0)
-            G.move_tcp_pose(e.ctrl, s, tcp, Rt, seconds=1.0)
+            if closer:  # just as it was checked
+                for q, t in zip(checked, (1.0, 0.5, 0.4, 0.4)):
+                    e.ctrl.move_joints(s, q, t, transit=False)
+            else:
+                G.move_tcp_pose(e.ctrl, s, *pre, seconds=1.0)
+                G.move_tcp_pose(e.ctrl, s, tcp, Rt, seconds=1.0)
             G.close_gripper(e.ctrl, s)
             if seen and not G.holding(m, d, s, name):  # it may be the piece next to it
                 name = next((n for n in loose if G.holding(m, d, s, n)), name)
@@ -353,6 +400,12 @@ class AhaRobotUnloader:
                 G.set_gripper(e.ctrl, s, opening, 0.3)
                 G.move_tcp_pose(e.ctrl, s, *pre, seconds=0.8)
                 failed.append(gname)
+                if closer:  # where is it now?
+                    new = closer(*pre, seen)
+                    if new is None:
+                        break
+                    seen, kind = new, new[0]
+                    self.seen = seen
                 continue
             p, Rnow = G.tcp_pose(m, d, s)
             G.move_tcp_pose(e.ctrl, s, p + [0, 0, 0.25], Rnow, seconds=2.0)
@@ -361,11 +414,100 @@ class AhaRobotUnloader:
                 if not knife_or_fork:
                     return Attempt(name, "lift", False, f"{gname}: dropped while lifting")
                 G.set_gripper(e.ctrl, s, opening, 0.3)  # it falls back into the basket: try again
+                if closer:
+                    break  # anywhere in the basket: a full look
                 continue
             return Attempt(name, "picked", True, gname)
         if failed:
             return Attempt(name, "grasp", False, f"no grasp held ({', '.join(failed)})")
         return Attempt(name, "plan_pick", False, "no base pose reaches a grasp")
+
+    def _room_for_hand(self, ways, name, kind, loose, spare=0.001):
+        """Those of these grasps where the hand, open and while it closes, stays `spare` (m) clear of everything
+        but the piece, wherever the arm comes from; if there are none, those that only touch pieces in `loose`."""
+        m, d, s = self.env.model, self.env.data, self.side
+        d2 = mujoco.MjData(m)
+        d2.qpos[:] = d.qpos
+        half = ITEM_TYPES[kind].dims[1] / 2
+        hand = {m.body(f"link_{s}6").id, *(m.body(f).id for f in G.FINGERS[s])}
+        solid = [k for k in range(m.ngeom) if m.geom_contype[k] or m.geom_conaffinity[k]]
+        mine = [k for k in solid if m.geom_bodyid[k] in hand]
+        robot, own = G.robot_bodies(m), G.subtree(m, name)
+        if not ways:
+            return []
+        near = ways[0][1]
+        mujoco.mj_forward(m, d2)
+        others = [k for k in solid if m.geom_bodyid[k] not in robot and m.geom_bodyid[k] not in own
+                  and (m.geom_rbound[k] == 0 or np.linalg.norm(d2.geom_xpos[k] - near) < m.geom_rbound[k] + 0.25)]
+        shapes = {}  # finger opening -> the hand's geoms, seen from the TCP
+
+        def shape(gap):
+            if gap not in shapes:
+                G.open_fingers(m, d2, s, gap)
+                mujoco.mj_kinematics(m, d2)
+                p, R = G.tcp_pose(m, d2, s)
+                shapes[gap] = [(k, R.T @ (d2.geom_xpos[k] - p), R.T @ d2.geom_xmat[k].reshape(3, 3)) for k in mine]
+            return shapes[gap]
+
+        line = np.zeros(6)
+        clean, nudge = [], []
+        for way in ways:
+            _, tcp, Rt, opening = way
+            hit = set()
+            for gap in (opening, *np.arange(opening - 0.004, half + 0.002, -0.004)):
+                for k, p, R in shape(round(float(gap), 4)):
+                    d2.geom_xpos[k], d2.geom_xmat[k] = tcp + Rt @ p, (Rt @ R).ravel()
+                    for o in others:
+                        if m.geom_rbound[o] and np.linalg.norm(d2.geom_xpos[k] - d2.geom_xpos[o]) > m.geom_rbound[k] + m.geom_rbound[o] + spare:
+                            continue
+                        if mujoco.mj_geomDistance(m, d2, k, o, 0.002, line) < spare:
+                            hit.add(m.body(m.geom_bodyid[o]).name)
+                if hit - set(loose):
+                    break
+            if not hit:
+                clean.append(way)
+            elif hit <= set(loose):
+                nudge.append(way)
+        return clean or nudge
+
+    def _fits_here(self, ways, name, loose):
+        """The first of these grasps that the arm reaches from where the base stands, with the open
+        fingers clear of everything on the last 5 cm, or if there is none, only of what can't be nudged.
+        Returns (grasp, arm joints on the way in), or None."""
+        e, s = self.env, self.side
+        m, d = e.model, e.data
+        d2 = mujoco.MjData(m)
+        ctrl = type(e.ctrl)(m, d2)
+        half = ITEM_TYPES[self.seen[0]].dims[1] / 2  # of its handle
+        good = []
+        for way in ways[:60]:
+            _, tcp, Rt, opening = way
+            if not self._nothing_between(m.body(name).id, *way[1:]):
+                continue
+            d2.qpos[:] = d.qpos
+            G.open_fingers(m, d2, s, opening)
+            hits, qs = [], []
+            for back in (0.10, 0.05, 0.02, 0.0):
+                p = tcp - Rt[:, 2] * back
+                q, _ = ctrl._ik_once(s, p, False, 150, None, Rt)
+                d2.qpos[ctrl.qadr[s]] = q
+                mujoco.mj_forward(m, d2)
+                pq, Rq = G.tcp_pose(m, d2, s)
+                if np.linalg.norm(pq - p) > 0.004 or np.trace(Rq.T @ Rt) < 1 + 2 * np.cos(0.1):
+                    hits = ["no reach"]
+                    break
+                hits += [b for _, b in G.robot_collisions(m, d2, [name], tol=0.002) if back < 0.06 or b not in loose]
+                qs.append(q)
+            if not hits or set(hits) <= set(loose):  # and nothing in the way of the fingers while they close
+                for gap in np.arange(opening - 0.004, half + 0.002, -0.004):
+                    G.open_fingers(m, d2, s, gap)
+                    mujoco.mj_forward(m, d2)
+                    hits += [b for _, b in G.robot_collisions(m, d2, [name], tol=0.002)]
+            if not hits:
+                return way, qs
+            if set(hits) <= set(loose):
+                good.append((way, qs))
+        return good[0] if good else None
 
     def _nothing_between(self, body, tcp, Rt, opening) -> bool:
         """No wall or other piece between the open fingers and the item: closing, a finger would stop there."""
