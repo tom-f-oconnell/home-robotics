@@ -31,16 +31,21 @@ def pull_loops_shut(ctx, loops: list, can: str, hand: str = "right", height: flo
         if fail:
             return fail
         r.set_gripper(hand, 0.06)
-        reach_from_above(ctx, {hand: (p, R)}, rise=0.12)
+        js = plan.joint_targets[hand]
+        if r.arm_to(hand, js[0]):  # planned round the robot's own column and head
+            r.move_hands({hand: (p, R)}, 1.0, steps=3, joints={hand: js[1]})
+        else:
+            reach_from_above(ctx, {hand: (p, R)}, rise=0.12)
         r.close_gripper(hand)
         checks += holding_checks(ctx, loop, [hand])
         if not checks[-1].passed:
             return SkillResult.from_checks(checks, "cinch:")
         drop = lambda: float(r.commanded_tcp()[hand][2] - r.tcp_pose(hand)[0][2])  # noqa: E731
         free, pull, reached = drop(), 0.0, 0.0
-        steps = [p + t * (rim - p) for t in np.linspace(0.2, 1, 5)] + [rim + t * (way[1] - rim) for t in np.linspace(0.1, 1, 10)]
-        for q in steps:
-            r.move_hands({hand: (q, R)}, 0.35, correct=0)
+        steps = [(p + t * (rim - p), js[1] + t * (js[2] - js[1])) for t in np.linspace(0.2, 1, 5)]
+        steps += [(rim + t * (way[1] - rim), js[2] + t * (js[3] - js[2])) for t in np.linspace(0.1, 1, 10)]
+        for q, j in steps:  # in the arm shapes the plan checked: folding over here would hit the head
+            r.move_hands({hand: (q, R)}, 0.35, correct=0, joints={hand: j})
             pull, reached = drop() - free, float(r.tcp_pose(hand)[0][2] - c[2])
             if pull > max_pull:
                 break
@@ -49,6 +54,6 @@ def pull_loops_shut(ctx, loops: list, can: str, hand: str = "right", height: flo
         out[loop] = {"height_over_rim_m": round(reached, 3), "held_back_mm": round(1000 * pull, 1)}
         r.set_gripper(hand, 0.05)
         hp, hR = r.tcp_pose(hand)
-        r.move_hands({hand: (hp + [0, 0, 0.12], hR)}, 1.0, steps=2)
+        r.move_hands({hand: (hp + [0, 0, 0.12], hR)}, 1.0, steps=2, fold=False)
         r.wait(0.3)
     return SkillResult.from_checks(checks, "cinch:", out)

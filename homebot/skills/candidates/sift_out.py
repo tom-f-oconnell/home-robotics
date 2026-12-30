@@ -146,8 +146,9 @@ def _tuck_level(ctx, s, hand, ignore):
     return False
 
 
-def _way_to_tip(ctx, s, cc, h, hand, ignore):
-    """(hand poses over the container: level, nose down, tipped; base plan or None if no driving is needed)."""
+def _way_to_tip(ctx, s, cc, h, hand, ignore, swing=False):
+    """(hand poses over the container: level, nose down, tipped; the arm's joints for each; base plan or None if no driving is needed).
+    The hand gets there in a straight line, or with swing in one turn of the joints that keeps the scoop level."""
     r = ctx.robot
     b0 = r.base_pose()
     for hd in sorted(np.radians(np.arange(0, 360, 45)) + h, key=lambda a: -np.cos(a - np.arctan2(cc[1] - b0[1], cc[0] - b0[0]))):
@@ -155,12 +156,13 @@ def _way_to_tip(ctx, s, cc, h, hand, ignore):
         tip = cc - 0.05 * np.array([np.cos(hd), np.sin(hd), 0.0])
         over = [s.hand(tip + [0, 0, 0.12], hd, -8), s.hand(tip + [0, 0, 0.03], hd, 20), s.hand(tip - [0, 0, 0.03], hd, 57)]
         # straight_in: an arm that folds over on the way would throw the lump off
-        if r.reachable_here({hand: over}, ignore=ignore, tol=0.012, straight_in=True) is not None:
-            return over, None
+        q = None if swing else r.reachable_here({hand: over}, ignore=ignore, tol=0.012, straight_in=True)
+        if q is not None:
+            return over, q[hand], None
         plan = r.plan({hand: over}, near=over[0][0][:2], ignore=ignore, tol=0.012, carried=carried_bodies(ctx),
-                      radii=(0.38, 0.46, 0.54), straight_in=True)
-        if plan is not None:
-            return over, plan
+                      radii=(0.38, 0.46, 0.54), straight_in=not swing)
+        if plan is not None and (not swing or r.level_swing(hand, plan.joint_targets[hand][0], s.rel[1], plan.base)):
+            return over, plan.joint_targets[hand], plan
     return None
 
 
@@ -256,20 +258,25 @@ def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
     if best is None and _tuck_level(ctx, s, hand, ignore):  # from closer in, the arm has more ways to go
         entry["tucked_lump"] = True
         best = _way_to_tip(ctx, s, cc, h, hand, ignore)
-    if best is None:
+    swing = best is None
+    if swing:
+        best = _way_to_tip(ctx, s, cc, h, hand, ignore, swing=True)
+        entry["swing"] = best is not None
+    if best is None:  # put the lump back in the litter rather than drop it somewhere
+        for q, j in zip([top, *rise[::-1]], [js[-1], *js[len(dig):-1][::-1]]):
+            r.move_hands({hand: q}, 1.5, steps=4, joints={hand: j})
+        r.wait(0.5)
+        r.move_hands({hand: dig[0]}, 1.5, steps=4)
         return "no way to the container"
-    over, plan = best
+    over, js, plan = best
     if plan is not None:
         r.pace = 0.6  # the lump only lies on the scoop
         stopped = drive(ctx, plan.base, "to the container, with the lump on the scoop")
         r.pace = 1.0
         if stopped:
             return "base stopped"
-    js = r.reachable_here({hand: over}, ignore=ignore, tol=0.012, straight_in=True)
-    if js is None:
-        entry["blocked"] = r.last_unreachable
-        return "no clear way to the container from here"
-    js = js[hand]
+    if swing:
+        r.move_joint_targets({hand: js[0]}, 5.0)
     r.move_hands({hand: over[0]}, 1.5 + 3.0 * float(np.linalg.norm(over[0][0] - r.tcp_pose(hand)[0])), steps=10, correct=1, joints={hand: js[0]})
     entry["still_on"] = bool(ctx.world.touching(lump, scoop))
     r.move_hands({hand: over[1]}, 1.5, steps=4, correct=1, joints={hand: js[1]})

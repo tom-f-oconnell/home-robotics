@@ -3,7 +3,7 @@ frame as it goes: only joint positions are kept during the run and the film is d
 
     python sim/litter_box/film.py tall_onepost 0 --out /tmp/litter        # robot, layout
 
-Writes <robot>_<seed>.json (every step and final check), .npz (positions) and .mp4 (4x speed)."""
+Writes <robot>_<seed>.json (every step and final check), .npz (positions) and .mp4 (8x speed)."""
 
 import argparse
 import json
@@ -17,7 +17,7 @@ import numpy as np
 os.environ.setdefault("MUJOCO_GL", "egl")
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
-HZ, SPEED = 5, 4  # pictures per simulated second, playback speed
+HZ, SPEED, EVERY = 5, 8, 2  # pictures kept per simulated second, playback speed, draw every n-th
 
 
 def run(robot, seed, out):
@@ -70,8 +70,8 @@ def draw(robot, seed, out, size=(640, 480)):
     _, env, _ = SCENES["litter_box"].setup(seed, None, robot=robot)
     m, d = env.model, env.data
     ren = mujoco.Renderer(m, size[1], size[0])
-    with imageio.get_writer(out / f"{robot}_{seed}.mp4", fps=HZ * SPEED, quality=6, macro_block_size=8) as vid:
-        for q in np.load(out / f"{robot}_{seed}.npz")["qpos"]:
+    with imageio.get_writer(out / f"{robot}_{seed}.mp4", fps=HZ * SPEED / EVERY, quality=6, macro_block_size=8) as vid:
+        for q in np.load(out / f"{robot}_{seed}.npz")["qpos"][::EVERY]:
             d.qpos[:] = q
             mujoco.mj_forward(m, d)
             both = []

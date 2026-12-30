@@ -1,10 +1,12 @@
 """The litter corner's own parts: the drawstring bag, the litter stand-in, the task file. The whole
 chore takes about ten minutes: python -m homebot.run clean_litter_box --candidates --robot tall_onepost"""
 
+import os
 import sys
 from pathlib import Path
 
-import mujoco
+os.environ.setdefault("MUJOCO_GL", "egl")
+import mujoco  # noqa: E402
 import numpy as np
 import pytest
 

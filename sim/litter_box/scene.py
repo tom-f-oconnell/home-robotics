@@ -140,6 +140,17 @@ def _clean_hands(ctx):
                  "robot parts that touched the litter, a clump or the pan. Dust is not simulated.", real_robot="motor current jumps; look at the gripper with a camera")
 
 
+def _no_stray(ctx):
+    """As everywhere, except that the palm may touch the loop of soft tape its own fingers are pulling."""
+    r, seen = ctx.robot, ctx.robot.other_contact
+    r.other_contact = {k: v for k, v in seen.items() if not (k[0] in ("link_r6", "link_l6") and k[1].startswith("loop_"))}
+    try:
+        return common_checks()["no_stray_contact"](ctx)
+    finally:
+        r.other_contact = seen
+
+
 CHECKS = {"clumps_in_trash": _clumps_out, "clean_litter_kept": _litter_kept, "lid_on": _lid_on, "bag_cinched": _bag, "scoop_home": _scoop_home,
-          "hands_off_litter": _clean_hands, **common_checks()}
+          "hands_off_litter": _clean_hands, **common_checks(),
+          "no_stray_contact": _no_stray}
 PROXIES = lb.PROXIES + tc.PROXIES + ("positions of the box, lid, scoop, can, tape loops and clumps come from the simulator, not from cameras",)

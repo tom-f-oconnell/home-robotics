@@ -123,7 +123,7 @@ def loop_entries(name="trash_can") -> list[dict]:
     """The two tape loops as things to hold (they move with the can)."""
     return [{"id": f"bag_loop_{side}", "name": f"Trash bag's {side} drawstring loop", "kind": "tool", "part_of": name,
              "location": {"known": True}, "size_m": [0.014, 0.036, 0.032], "uses": ["pull up to close the bag"],
-             "grasp_points": {"top": {"pos": [0, 0, 0], "approach": [0, 0, -1], "opening": [1, 0, 0]}}, "sim_body": f"loop_{side}"}
+             "grasp_points": {"top": {"pos": [0, 0, 0.008], "approach": [0, 0, -1], "opening": [1, 0, 0]}}, "sim_body": f"loop_{side}"}
             for side in ("left", "right")]
 
 
