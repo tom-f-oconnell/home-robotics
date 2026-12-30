@@ -50,6 +50,99 @@ def slide_drawer(ctrl, open_, seconds=3.0):
     return round(float(d.qpos[j.qposadr[0]]), 3)
 
 
+def _drawer_q(ctrl):
+    return float(ctrl.d.qpos[ctrl.m.joint("drawer_slide").qposadr[0]])
+
+
+def _lane(ctrl, u, robot):
+    """Back straight out of whatever the hand was at, and fold the arm."""
+    q = lambda j: ctrl.d.qpos[ctrl.m.joint(j).qposadr[0]]  # noqa: E731
+    g.drive_base(ctrl, q("base_x"), min(q("base_y") - 0.12, al.clear_y()), q("base_yaw"), clear_y=None)
+    u._travel_lift()
+    uo.rest(ctrl, robot, u.side)
+
+
+def _squeeze(ctrl, side, seconds=1.2):
+    """Close with the motor's full force. close_gripper() stops pushing harder at a target of 0, which on
+    a 15 mm handle leaves 18 N a finger of the assumed 40 N, too little to pull a 40 N drawer."""
+    m = ctrl.m
+    a = m.actuator(g.GRIPPER[side]).id
+    low = m.actuator_ctrlrange[a, 0]
+    m.actuator_ctrlrange[a, 0] = -0.02
+    ctrl.d.ctrl[a] = -0.02
+    ctrl.run(seconds)
+    return a, low
+
+
+def open_drawer(ctrl, u, robot, tries=3, log=None):
+    """Pinch the drawer's handle from above and below and pull it open by driving straight back."""
+    m, d, s = ctrl.m, ctrl.d, u.side
+    notes = []
+    for again in range(tries):
+        at = d.geom_xpos[m.geom("drawer_handle").id].copy()  # where the robot's map has it
+        ways = []
+        for dx in (0.0, 0.03, -0.03):
+            for lean in np.radians((0, 15, -15, 30)):  # hand level, or its wrist raised or lowered
+                for up in (1, -1):
+                    fwd = np.cos(lean) * uo.Y - np.sin(lean) * uo.Z
+                    p = at + [dx, 0.004, 0]
+                    R = g.tcp_frame(fwd, up * uo.Z)
+                    ways.append([(p - 0.10 * fwd, R), (p, R)])
+        got = u._plan_any(ways, ["drawer"], openings=[0.03] * len(ways), tries=4000, stats=(st := {}))
+        if not got:
+            notes.append("no way to the handle " + _why(st))
+            break
+        plan = got[0]
+        _to(ctrl, u, plan)
+        g.set_gripper(ctrl, s, 0.03)
+        fs.go(ctrl, plan.qs[1], 1.5)
+        a, low = _squeeze(ctrl, s)
+        x, y, yaw = plan.base
+        g.drive_base(ctrl, x, y + scene.DRAWER_OPEN_Q - _drawer_q(ctrl), yaw, clear_y=None, speed=0.12)
+        m.actuator_ctrlrange[a, 0] = low
+        g.set_gripper(ctrl, s, 0.03)
+        # back the way it came in, before the base moves sideways
+        p, R = g.tcp_pose(m, d, s)
+        g.move_tcp_pose(ctrl, s, p - 0.08 * R[:, 2], R, seconds=1.0)
+        _lane(ctrl, u, robot)
+        notes.append(f"pulled to {-100 * _drawer_q(ctrl):.0f} cm")
+        if _drawer_q(ctrl) < scene.DRAWER_OPEN_Q + 0.03:
+            return True, notes
+    return False, notes
+
+
+def close_drawer(ctrl, u, robot, tries=2):
+    """Push the drawer shut with closed fingers on its front, driving forward."""
+    m, d, s = ctrl.m, ctrl.d, u.side
+    notes = []
+    for again in range(tries):
+        f = m.geom("drawer_front").id
+        at = d.geom_xpos[f] + [0, -m.geom_size[f][1], 0]
+        ways = []
+        for dx in (0.12, -0.12, 0.17, -0.17):  # beside the handle
+            for lean in np.radians((0, 15, -15, 30)):
+                for roll in (uo.X, -uo.X, uo.Z, -uo.Z):
+                    fwd = np.cos(lean) * uo.Y - np.sin(lean) * uo.Z
+                    p, R = at + [dx, -0.03, 0.02], g.tcp_frame(fwd, roll)
+                    ways.append([(p - 0.08 * fwd, R), (p, R)])
+        got = u._plan_any(ways, [], openings=[0.0] * len(ways), tries=4000, stats=(st := {}))
+        if not got:
+            notes.append("no way to the front " + _why(st))
+            break
+        plan = got[0]
+        g.close_gripper(ctrl, s, seconds=0.5)
+        _to(ctrl, u, plan)
+        fs.go(ctrl, plan.qs[1], 1.0)
+        x, y, yaw = plan.base
+        g.drive_base(ctrl, x, y - _drawer_q(ctrl) + 0.03, yaw, clear_y=None, speed=0.12)
+        _lane(ctrl, u, robot)
+        g.set_gripper(ctrl, s, 0.05)
+        notes.append(f"{-100 * _drawer_q(ctrl):.1f} cm left open")
+        if _drawer_q(ctrl) > -0.03:
+            return True, notes
+    return False, notes
+
+
 def unload_cutlery(env, ctrl, robot, log=print, tries=3, only=None):
     """Every piece in the basket, into the open drawer. Lower rack out, drawer open."""
     sc = Scene(env, ctrl, robot)
