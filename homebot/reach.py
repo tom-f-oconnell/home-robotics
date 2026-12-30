@@ -121,7 +121,8 @@ def _wrap(a):
 def plan_down(robot, hand, options, ignore=(), carried=(), max_checks=600, max_routes=8, stats=None, floor_points=None, avoid=()):
     """The cheapest way found to do one of `options`: a list of dicts with xy, yaw (the way the
     fingers open), z_low, z_high, an optional cost (m of driving it is worth avoiding) and
-    either_way (default True: the hand may as well arrive turned half round).
+    either_way (default True: the hand may as well arrive turned half round) and clear
+    (x, y, radius: a disc of floor that must be free of the base, for what is set down there).
     Returns {"base", "q" (arm joints 2 to 6), "z0" (TCP height at lift 0), "option"} or None.
     `ignore`: bodies the hand may touch (the thing itself). `floor_points` (n, 2 or 3): points on
     loose things the base must not stand on, to rule out most places at once. `avoid`: base poses that didn't work, not to go near again."""
@@ -140,6 +141,14 @@ def plan_down(robot, hand, options, ignore=(), carried=(), max_checks=600, max_r
             head = np.where(dist > 0.05, np.arctan2(y - b0[1], x - b0[0]), yaw)
             t1 = np.minimum(np.abs(_wrap(head - b0[2])) + np.abs(_wrap(yaw - head)), np.abs(_wrap(head + np.pi - b0[2])) + np.abs(_wrap(yaw - head - np.pi)))
             low = dist + 0.3 * t1 + o.get("cost", 0.0)
+            if o.get("clear") is not None:  # what is set down there must end up clear of the base
+                from .simple_env import CHASSIS
+
+                (x0, x1), (y0, y1) = CHASSIS
+                px, py, rad = o["clear"]
+                u, v = cs * (px - x) + sn * (py - y), -sn * (px - x) + cs * (py - y)
+                gap = np.hypot(np.maximum(np.maximum(x0 - u, u - x1), 0), np.maximum(np.maximum(y0 - v, v - y1), 0))
+                fits &= gap > rad + 0.04
             k = np.flatnonzero(fits)
             rows.append(np.c_[low[k], x[k], y[k], yaw[k], k, np.full(len(k), i)])
     rows = np.concatenate(rows) if rows else np.zeros((0, 6))

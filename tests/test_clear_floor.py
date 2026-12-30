@@ -33,6 +33,13 @@ def test_an_open_box_is_held_by_a_wall():
     assert any(g["width"] < 0.03 for g in q)
 
 
+def test_a_square_is_not_held_by_its_corners():
+    a = np.pi / 4
+    P = box(0.03, 0.03, 0.015) @ np.array([[np.cos(a), np.sin(a), 0], [-np.sin(a), np.cos(a), 0], [0, 0, 1]])
+    q = grasps_from_above(P, 0.12, 0.0)
+    assert q and all(g["width"] < 0.075 for g in q)
+
+
 def test_other_things_block_the_fingers():
     thing = box(0.02, 0.02, 0.02)
     wall = box(0.2, 0.01, 0.03, 20) + [0, 0.055, 0]

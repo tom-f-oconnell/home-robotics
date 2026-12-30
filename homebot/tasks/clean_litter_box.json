@@ -1,0 +1,25 @@
+{
+  "name": "clean_litter_box",
+  "version": 1,
+  "scene": "litter_box",
+  "author": "Claude (written by hand in the project thread; no model call)",
+  "description": "Take the lid off the litter box, bring the small trash can next to it, sift the clumps into the trash, put scoop and lid back, and pull the trash bag shut.",
+  "steps": [
+    {"id": "take_lid", "skill": "pick_tool", "args": {"item": "litter_lid", "hand": "right", "point": "handle", "lift": 0.10}, "on_fail": {"retry": 1}},
+    {"id": "lid_down", "skill": "put_back_tool", "args": {"item": "litter_lid", "hand": "right", "spot": "floor"}},
+    {"id": "tuck1", "skill": "tuck_arms", "args": {}},
+    {"id": "move_can", "skill": "drag_item", "args": {"item": "trash_can", "spot": "by_litter_box", "hand": "right"}},
+    {"id": "tuck2", "skill": "tuck_arms", "args": {}},
+    {"id": "take_scoop", "skill": "pick_tool", "args": {"item": "litter_scoop", "hand": "right", "point": "handle", "lift": 0.10}, "on_fail": {"retry": 1}},
+    {"id": "sift", "skill": "sift_out", "args": {"tray": "litter_box", "scoop": "litter_scoop", "container": "trash_can", "hand": "right"}, "on_fail": "continue",
+     "why": "a clump that is left behind should not leave the box without its lid"},
+    {"id": "scoop_back", "skill": "put_back_tool", "args": {"item": "litter_scoop", "hand": "right"}},
+    {"id": "tuck3", "skill": "tuck_arms", "args": {}},
+    {"id": "take_lid2", "skill": "pick_tool", "args": {"item": "litter_lid", "hand": "right", "point": "handle", "lift": 0.10}, "on_fail": {"retry": 1}},
+    {"id": "lid_on", "skill": "put_back_tool", "args": {"item": "litter_lid", "hand": "right"}},
+    {"id": "tuck4", "skill": "tuck_arms", "args": {}},
+    {"id": "cinch", "skill": "pull_loops_shut", "args": {"loops": ["bag_loop_left", "bag_loop_right"], "can": "trash_can", "hand": "right"}},
+    {"id": "tuck5", "skill": "tuck_arms", "args": {}}
+  ],
+  "success": ["clumps_in_trash", "clean_litter_kept", "lid_on", "scoop_home", "bag_cinched", "hands_off_litter", "no_self_contact", "no_stray_contact"]
+}

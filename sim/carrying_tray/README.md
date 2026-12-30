@@ -1,46 +1,48 @@
-# A carrying tray on the base, and detergent to the laundry room
+# A carrying tray on the base, and detergent for the laundry
 
-Can the robot carry things on its base, and can it lift a big full detergent jug onto it? Simulated on both
-candidate designs, 2026-12-30.
+A tray for either candidate design, and what the arms can put on it. Simulated 2026-12-30, second version.
 
-![Both designs with the tray and a 5.1 kg jug](../../docs/img/robot_tray.png)
+![Both designs with the tray and two cups of detergent](../../docs/img/robot_tray.png)
+
+**Recommended for detergent: don't carry the jug.** Leave a jug with a push-button tap on a shelf and carry one measuring cup:
+[sim/detergent](../detergent/README.md). The jug results are further down.
 
 ## The tray
 
-`tall_onepost_tray` and `pitch_onepost_tray` in `variants.py` are the two designs with it. It's an idea, not a
-drawing for building: the size is worked out, the mounting isn't.
+`tall_onepost_tray` and `pitch_onepost_tray` in `variants.py`; parts and drawing in `robot/cad/tray.py`.
 
-- **Shape:** a deck behind the lift column (54 x 46 cm inside, about the size of an IKEA bag's bottom) that wraps
-  forward along the column's left side as a wing, 18 cm wide inside. The edge is 4 cm high.
-- **The column's brace** (a diagonal strut) goes through the front middle of the deck, so the deck needs a slot there and has 30 cm of
-  clear depth behind it. A soft bag can straddle it, a rigid basket can't be deeper than that. The model leaves this out.
-- **Height:** 33 cm above the floor, just over the electronics box, so battery and computer fit underneath.
-- **Why the wing:** `reach_map.py` puts a jug at spots all round the robot. Behind the column `tall_onepost` can reach
-  only the edges. Beside the column both designs reach easily, with the jug 15 cm from the lift, which is also where it
-  pulls least on the arm.
-- **Why on the left:** the left arm is the one on the post, and its shoulder never comes down that far. The right arm does, for the dishwasher.
-- **Why not in front:** it would keep the robot away from counters, drawers and the dishwasher.
-- **Size of the robot:** the wing sticks out 6 cm past the frame on one side (61 cm wide instead of 55), but not at the back, so the
-  circle for turning on the spot stays 1.23 m.
-- **Cost (est.):** about $35 and 3 kg: 9 mm plywood, four legs of 3030 profile and brackets. Not in the parts lists.
+![Drawing of the tray](../../docs/img/tray_drawing.png)
 
-**In the way of other work?** Hardly, tested with the tray empty (a jug left in the wing wasn't tried):
+- **Shape:** a U-shaped deck. Behind the lift column it's 55 cm wide with 29 cm of clear depth (47 cm beside the column's brace). A wing goes forward on each side of the column,
+  because that's where the arms reach (`reach_map.py`); behind the column `tall_onepost` reaches only the edges.
+- **Right wing:** a block with two 70 mm holes for measuring cups. **Left wing:** open at the side, so a jug fits too.
+- **No wider or longer than the robot** (55 x 65 cm). The first version stuck out 6 cm on the left, which made `pitch_onepost` stand elsewhere at the
+  counter and pull bowls off the shelf. That's gone.
+- **Height:** 33 cm above the floor, with 2.4 cm of air over the electronics box.
+- **Mounting:** four posts of the frame's own 30 x 30 mm profile stand on the frame, each with two corner brackets. The deck slides in from behind around
+  the brace and is held by four M6 screws, so four screws take it off. Not built or load-tested.
+
+| Part | Size (mm) | Price |
+| --- | --- | --- |
+| Deck, cup block | 652 x 552 x 9, 219 x 117 x 12 (two or three layers of offcut) | [$34](https://www.zoro.com/prowood-38x24x48-birch-plywood-316409/i/G621878955/), 2 x 4 ft of 3/8 in birch plywood |
+| Edges | 40 x 6 strip, 2.9 m in all; `python -m robot.cad.tray` lists the lengths | about $10 (est.) |
+| Posts | 4 x 144 of 3030 profile, one end tapped M6 | about $12 (est.), 600 mm |
+| Corner brackets | 8, with M6 screws and nuts | [$13](https://www.harfington.com/products/p-1363452), check the nuts fit the frame's slot |
+| Screws, glue | 4 countersunk M6 x 25 | about $5 (est.) |
+| **Total** | **3.0 kg (6.6 lb)** | **about $75 before shipping and tax** (the first version's $35 was too low) |
+
+**In the way of other work?** No, tested with the tray empty:
 
 | | `tall_onepost`, without / with tray | `pitch_onepost`, without / with tray |
 | --- | --- | --- |
 | Into the simple dishwasher, 10 kinds of dishes, 3 layouts, planner on | 27 / 27 of 30 | 26 / 26 of 30 |
-| Out of it onto a 1.55 m shelf, one layout, 5 kinds of dishes | not rerun / 5 of 5 | not rerun / 4 of 5 |
-
-The miss is the bowl, and it repeats: with `pitch_onepost_tray` it fell off the shelf in all 6 layouts that finished, and without the tray in
-none of 8. The tray never touches anything. But the wing sticks out 6 cm, so the robot can't stand in the same place at the
-counter; it picks the bowl up from another spot, and when it lets go the bowl catches on a finger and is pulled off.
-That's for the unloading script to fix (its grip, or how it lets go). A second wing on the right makes no difference to loading
-(27 and 26 of 30).
+| Out of it onto a 1.55 m shelf, one layout, 5 kinds of dishes | not rerun / 5 of 5 | not rerun / 5 of 5 |
+| The bowl alone, 4 more layouts | not rerun / 4 of 4 | 8 of 8 (other layouts too) / 4 of 4 |
 
 **Tipping** (`tipping.py`, static, 30 kg of battery and computer low in the base): a full jug in the wing hardly changes
 anything: braking up to 4.4 m/s² instead of 4.6 to 5.0. Even 20 kg there leaves 15 cm to spare sideways. With only 10 kg in
 the base it's still 3.0 m/s². Holding the full jug far out ahead is what brings it close: 2.1 to 2.4 m/s² with 30 kg in the
-base, 0.5 to 0.7 with 10 kg. So the jug belongs on the tray, not in the hand, while driving.
+base, 0.5 to 0.7 with 10 kg. So a jug belongs on the tray, not in the hand, while driving.
 
 ## Lifting the jug
 
@@ -53,15 +55,13 @@ again, onto a 90 cm high surface (about a washer).
 
 | Handle | Jug | `tall_onepost_tray` | `pitch_onepost_tray` |
 | --- | --- | --- | --- |
-| Centred over the jug | 5.1 kg, full | 6 of 6 storage heights (0.15 to 1.55 m) | 8 of 10 (0 to 1.70 m) |
-| | 2.5 kg | 6 of 6 | 9 of 10 |
-| 3 cm to one side | 5.1 kg | 3 of 3 (0.45, 0.75, 1.10 m) | 3 of 3 |
-| | 2.5 kg | 3 of 3 | 3 of 3 |
-| 5 cm to one side | 5.1 kg | 0 of 3 | 1 of 3 |
-| | 2.5 kg | 3 of 3 | 3 of 3 |
+| Centred over the jug, from 0.15, 0.45, 0.75, 1.10, 1.55 m | 5.1 kg, full | 5 of 5 | 5 of 5 |
+| | 2.5 kg | 5 of 5 | 5 of 5 |
+| 3 cm to one side, from 0.45, 0.75, 1.10 m | 5.1 kg | 0 of 3 | 3 of 3 |
+| | 2.5 kg | 3 of 3 | 1 of 3 |
 
-One run each. The two centred misses at 1.40 m dropped the jug at the goal, from a grip with the arm stretched far out; the other, at 1.70 m, never got the full jug off.
-With the weight 5 cm off to the side the full jug hangs about 20 degrees tilted, and then doesn't come to stand in the tray.
+One run each. With an off-centre handle the jug hangs tilted (about 10 degrees in the misses looked at) and doesn't come to stand in the wing, which is narrower than in the
+first version (13 cm instead of 18; that one took 3 cm off-centre every time). Use a jug with a centred handle, or put it on by hand.
 
 **So is a full jug too optimistic? On paper no, on the real robot perhaps.** The simulation has bearings, brackets and
 printed parts that can't bend or break. Compare the bending moment at the shoulder with the one the published payload makes
@@ -70,7 +70,7 @@ with the arm stretched out, 11 N·m (if that is how it was rated):
 | | Full jug, 5.1 kg | Half full, 2.5 kg |
 | --- | --- | --- |
 | Taking it from a surface up to about 75 cm high (hand 28 to 31 cm from the lift) | 14 to 16 N·m | 7 to 8 N·m |
-| From higher up, or with a worse grip (up to 51 cm) | 20 to 26 N·m | 10 to 13 N·m |
+| From higher up, or with a worse grip (up to 51 cm, first version's runs) | 18 to 26 N·m | 9 to 13 N·m |
 | Over the tray (about 15 cm) | 8 N·m | 4 N·m |
 | Force on the lift, the arm's own weight included | 82 to 90 N | 56 to 64 N |
 
@@ -92,15 +92,14 @@ the one that loads the tray:
   something does, or the front edge of a shelf with nothing over it.
 - The lowest shelf for the taller design is set by the post under the left arm. Its right hand reaches the floor, but can't
   set the jug in the wing. A 15 cm high crate solves it.
-- `pitch_onepost` found a pose at 170 cm too, but dropped the full jug there.
+- `pitch_onepost` found poses up to 175 cm too, but dropped the full jug at 170 cm in the first version's runs.
 
 ## Easier ways
 
 - **Tom puts the jug on the tray**, and it can stay there between washes: nothing to lift, any weight up to about 20 kg.
 - **A smaller bottle.** 46 fl oz is about 1.5 kg (est.), the published payload.
 - **A carrier with a handle over the middle** (a small tool caddy) for jugs with a handle to one side.
-- **Dosing** isn't looked at: tipping a 5 kg jug to pour is far beyond the wrist (3.4 N·m). Pods, or a jug with a tap that
-  stays on the tray, would avoid it.
+- **One cup at a time** from a jug with a tap: [sim/detergent](../detergent/README.md). Tipping a 5 kg jug to pour is far beyond the wrist (3.4 N·m).
 
 ## Left out
 
@@ -110,7 +109,8 @@ aren't tested, and neither are doors or lifts on the way to a laundry room.
 ```bash
 python sim/carrying_tray/reach_map.py              # 2 to 3 min
 python sim/carrying_tray/carry_jug.py --heights    # 1 min
-python sim/carrying_tray/carry_jug.py --kg 5.14,2.5 --from-h 0.45,0.75 --offset 0.03
+python sim/carrying_tray/carry_jug.py --kg 5.14,2.5 --from-h 0.45,0.75,1.1 --offset 0.03
 python sim/carrying_tray/tipping.py
 MUJOCO_GL=egl python sim/carrying_tray/picture.py    # the picture above
+python -m robot.cad.tray                              # cut list and drawing; needs robot/cad/requirements.txt
 ```
