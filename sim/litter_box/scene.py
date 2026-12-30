@@ -21,7 +21,7 @@ import trash_can as tc  # noqa: E402
 from homebot.core import Check  # noqa: E402
 from homebot.simple_env import OPTION, Rect, SimpleEnv, common_checks, make_context  # noqa: E402
 
-WALL_Y = 0.30  # the wall behind the box
+WALL_Y = 0.40  # the wall behind the box, 20 cm from it: closer, the base cannot stand beside the box with its low (right) arm in line with the front of it
 CAN_SPOT = (-0.48, -0.44)  # where the can goes for the job, seen from the box: off its front left corner
 
 
@@ -29,7 +29,7 @@ def layout(seed):
     rng = np.random.default_rng(1000 + (seed or 0))
     j = lambda s: float(rng.uniform(-s, s))  # noqa: E731
     lay = lb.Layout(box=(j(0.03), j(0.02), j(0.05)), lid_spot=(1.55 + j(0.03), -0.02 + j(0.03), 0.0),
-                    stand=(-1.45 + j(0.02), 0.02 + j(0.02), math.pi / 2 + j(0.06)), clumps=lb.make_clumps(rng))
+                    stand=(-1.75 + j(0.02), 0.02 + j(0.02), math.pi / 2 + j(0.06)), clumps=lb.make_clumps(rng))
     can = (-0.95 + j(0.08), -0.85 + j(0.08), j(0.25))
     return lay, can, (j(0.1), -1.45 + j(0.05), math.pi / 2 + j(0.1)), rng
 
@@ -45,7 +45,7 @@ def build(seed, grains=lb.N_GRAINS):
   <worldbody>
     <light pos="0 -1.5 2.8" dir="0 0.3 -1" diffuse="0.5 0.5 0.5"/>
     <geom name="floor" type="plane" size="4 4 0.1" material="floor" friction="0.5 0.005 0.0001"/>
-    <geom name="wall" type="box" size="2.5 0.02 0.6" pos="0.3 {WALL_Y + 0.02} 0.6" rgba="0.86 0.88 0.9 1"/>
+    <geom name="wall" type="box" size="2.6 0.02 0.6" pos="0.0 {WALL_Y + 0.02} 0.6" rgba="0.86 0.88 0.9 1"/>
     <camera name="overview" pos="1.3 -2.5 2.0" xyaxes="0.80 0.60 0 -0.33 0.44 0.835" fovy="48"/>
     <camera name="box_cam" pos="0.15 -0.75 1.25" xyaxes="1 0 0 0 0.86 0.51" fovy="50"/>
     {lb.mjcf(lay, rng, grains)}
@@ -62,7 +62,7 @@ def setup(seed, run_dir=None, robot=None, grains=lb.N_GRAINS):
     c, s = math.cos(byaw), math.sin(byaw)
     spot = (bx + c * CAN_SPOT[0] - s * CAN_SPOT[1], by + s * CAN_SPOT[0] + c * CAN_SPOT[1])
     feet = [Rect((bx, by), (lb.PAN[0] / 2, lb.PAN[1] / 2), byaw), Rect(lay.stand[:2], (0.13, 0.085), lay.stand[2]),
-            Rect((0.3, WALL_Y + 0.02), (2.5, 0.02))]
+            Rect((0.0, WALL_Y + 0.02), (2.6, 0.02))]
     env = SimpleEnv(xml, start=start, footprints=feet, robot=robot, seed=seed)
     n = len(lay.clumps)
     env.props["bed"] = bed = lb.LitterBed(env.model, env.data, n)

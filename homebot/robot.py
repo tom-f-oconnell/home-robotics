@@ -720,7 +720,7 @@ class AhaRobotSim(Robot):
         pts = [np.array(p, float) for p in path_with_start]
         return float(sum(np.hypot(*(b[:2] - a[:2])) + TURN_COST * abs(_wrap(b[2] - a[2])) for a, b in zip(pts, pts[1:])))
 
-    def path_to(self, x, y, yaw, carried=(), grid=0.25, reach=1.6, max_checks=24):
+    def path_to(self, x, y, yaw, carried=(), grid=0.25, reach=1.6, max_checks=60):
         """Waypoints [(x, y, yaw), ...] to a base pose, each leg either a turn on the spot
         or a straight move with the heading fixed (the simulated base can move sideways;
         AhaRobot's real base is differential drive, see docs). Candidates: turn then go,

@@ -147,6 +147,8 @@ def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
     entry["ways"] = len(ways)
     k = attempt * 3 % max(1, len(ways))
     ways = ways[k:] + ways[:k]
+    if getattr(r, "folding_arms", False):  # these hardly ever reach the steeper ones, and it takes long to find that out
+        ways = [w for w in ways if w[1] == 38] + [w for w in ways if w[1] != 38][:4]
     plan = None
     for h, steep, end in ways[:36]:
         dig, rise, top = _stroke(s, c, size, h, end, surface, floor, steep)
