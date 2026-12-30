@@ -59,6 +59,7 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 | `sim/grasp_model/` | NVIDIA's GraspGen-X grasps on our dishes, compared with the hand-written ones (CPU is fine) |
 | `sim/clothes_storage/` | Pairing socks from a picture, learning what is kept in which drawer, and putting folded clothes there (MuJoCo, CPU is fine) |
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
+| `sim/power/` | Battery energy and peak power of the dishwasher chores, for both robots, with a suggested battery and charging dock |
 | `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor, for both robots (MuJoCo, CPU is fine) |
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
 | `homebot/practice/` | Grasp practice for the robot with laundry and dishes: self-resetting sessions, recording, learning from the recordings, 3D scans of dishes |
@@ -193,7 +194,8 @@ duties, and the Taobao parts need a forwarding agent outside China.
 **The landed costs above** leave out a computer and sales tax. They assume 40% duty on
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
 the exact rate depends on each part's customs code), $200 to $400 of freight (a guess), and
-reusing an ODrive 3.6 already owned (saves $38). Reusing the 6374 motor saves almost nothing,
+reusing an ODrive 3.6 already owned (saves $38; a 24 V one won't work with the
+[suggested battery](sim/power/README.md), which with its charger, dock and fuses adds about $490). Reusing the 6374 motor saves almost nothing,
 because each lift already comes with a stepper.
 
 **Existing open-source arms instead of our own:**
