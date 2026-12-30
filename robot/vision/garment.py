@@ -161,8 +161,20 @@ def read_maps(maps, first):
     return 2 * (np.array(pts) + 0.5) - 0.5, np.array(sure)
 
 
-def points_in(m, trousers: bool, turns=4):
-    """The six points in pixels of the outline `m` (uint8), and how sure. The outline is shown to the
+def _keep_ends(maps, first, up):
+    """Shoulders or waistband only in the half toward `up` (x, y in the picture), hem or leg ends only in the other."""
+    h, w = maps.shape[1:]
+    v, u = np.mgrid[:h, :w]
+    d = (u - (w - 1) / 2) * up[0] + (v - (h - 1) / 2) * up[1]
+    out = maps.copy()
+    out[first:first + 2, d < 0] = -1e3
+    out[first + 4:first + 6, d > 0] = -1e3
+    return out
+
+
+def points_in(m, trousers: bool, turns=4, up=None):
+    """The six points in pixels of the outline `m` (uint8), and how sure. up: the direction (x, y in pixels) the collar or
+    waistband points, if known roughly; a skirt or a folded strip looks much the same the other way up. The outline is shown to the
     network at several angles, and each point is the middle one of the answers."""
     h, w = m.shape
     ps, ss = [], []
@@ -178,6 +190,8 @@ def points_in(m, trousers: bool, turns=4):
         back.append(np.linalg.inv(np.vstack([B, [0, 0, 1]]) @ np.vstack([A, [0, 0, 1]])))
     out = _net().run(None, {"outline": np.array(ims, np.float32)[:, None] / 255})[0]
     for maps, C in zip(out, back):
+        if up is not None:
+            maps = _keep_ends(maps, 6 if trousers else 0, np.linalg.solve(C[:2, :2], up))
         p, s = read_maps(maps, 6 if trousers else 0)
         ps.append(p @ C[:2, :2].T + C[:2, 2])
         ss.append(s)
@@ -192,10 +206,11 @@ def points_in(m, trousers: bool, turns=4):
     return p, votes.max(0) / turns
 
 
-def find(views, table: Table, trousers: bool) -> Points | None:
-    """The garment on the table and its six points, or None if there is none to be seen."""
+def find(views, table: Table, trousers: bool, up=None) -> Points | None:
+    """The garment on the table and its six points, or None if there is none to be seen. up: which way its collar or
+    waistband points (world x, y), if known roughly."""
     m = table.outline(views)
     if m is None:
         return None
-    p, s = points_in(m, trousers)
+    p, s = points_in(m, trousers, up=None if up is None else (-up[1], -up[0]))
     return Points(np.c_[SPAN[1] - p[:, 1] * RES, SPAN[3] - p[:, 0] * RES], s, m)

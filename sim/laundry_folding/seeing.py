@@ -83,7 +83,7 @@ def one(job):
             sc.pose({f"joint_{s}{i + 1}": x for i, x in enumerate(q)})
         t = garment.Table(sc.look(), sc.table, sc.z)
         f = sc.look(v)
-        r = garment.find(f, t, kind.startswith("pant"))
+        r = garment.find(f, t, kind.startswith("pant"), up=(-np.sin(np.radians(YAWS[kind])), np.cos(np.radians(YAWS[kind]))))
     finally:
         sc.close()
     row = dict(robot=robot, kind=kind, asset=asset, size=size, seed=seed, found=r is not None)
