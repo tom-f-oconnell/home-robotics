@@ -15,6 +15,7 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `carry_bench.py` | Newton cloth: does a finished fold survive being picked up and carried by one hand? |
 | `two_hands_reach.py` | Which drawers both hands can reach while holding a garment together |
 | `two_hands.py` | Both arms carry and lay the garment together (`put_away.py --two-hands`) |
+| `bag.py`, `compare_routes.py`, `base_top_reach.py` | Carrying laundry in the IKEA bag, where to fold, and what the arms reach over the robot's own base |
 | `run_release.sh`, `run_two_hands.sh`, `run_jaws.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
 
 ## Pairing socks
@@ -224,3 +225,36 @@ In the table above it was at most 2.2 mm while hanging (stock) and 1.0 mm (pads)
 sim/clothes_storage/run_release.sh cuda:0                # about 1.5 h; carry_runs/release_<date>/carry.csv, stabbed.csv
 python sim/clothes_storage/carry_check.py carry_runs/... # the check on any recordings, no GPU
 ```
+
+## From the laundry bag to the drawers: where to fold?
+
+Two ways, both with the big blue IKEA bag (55 x 37 x 35 cm): (A) fold somewhere, carry the folded clothes in the bag, put them away;
+(B) carry the unfolded laundry to the dresser, fold each piece there and put it away at once. `compare_routes.py`, 20 pieces,
+4 drawers, minutes for `tall_onepost` / `pitch_onepost`:
+
+| | drawer openings | total |
+| --- | --- | --- |
+| B, pieces in the order they come | 15 | 65 / 68 |
+| B, choosing among the 5 on top for the drawer that's open | 7 | 59 / 61 |
+| B, perfectly sorted | 4 | 57 / 58 |
+| A, in the bag (two trips, 10 standing pieces each) | 8 | 82 / 84 |
+| A, on a tray that holds all 20 | 4 | 78 / 79 |
+
+B is quicker even unsorted: handling a folded piece once more costs about 62 s, opening and closing a drawer 43 to 49 s. **This is
+rough.** Drawer, pick-up and placing times are simulated (homes 20 to 23) and folding takes 16 to 39 s there, for small garments.
+Taking a piece out of the heap and spreading it out (60 s), setting one down in the bag (35 s) and moving the bag (60 s) are guesses. The first
+is the same in every row. Choosing by drawer needs the robot to recognise crumpled clothes, which it can't yet.
+
+**The bag** (`bag.py`): both designs lift the bag of loose laundry off the floor, a handle in each hand, carry it 1.2 m sideways and set it
+down with 2 and 5 kg in it, in about 48 s. With 8 kg both drop it, because the handles slip out of the fingers. One run each. At 5 kg the taller
+design's wrists work at 59% of their stall torque, more than a servo should hold for long. Assumed: handles that stand up, friction of 1.5,
+known positions, and balls instead of cloth.
+
+**On top of the robot's own base** (`base_top_reach.py`): the lift column stands at the front, so an enclosure would have about 52 x 56 cm of clear top *behind*
+it, where the arms hardly get. Of 54 spots there at heights of 35 to 95 cm, `tall_onepost` reaches 6 to 9 with either hand, all at the edges, and
+`pitch_onepost` 35 to 37, with gaps. So it can't be a folding surface, and not a tray that the taller design could load or unload.
+
+**In front of the robot** both designs reach about 50 cm deep and 70 cm wide with one hand or the other, at any height from 55 to 95 cm. That is
+the working area on any surface, a fold-out board included, and it's smaller than an adult T-shirt laid flat with its sleeves. Such a
+garment has to be shifted while folding, whatever it lies on. A board on the robot would also sit between it and the drawers. That leaves a bed or
+a folding table next to the dresser; the dresser's top is deep enough only for small pieces.
