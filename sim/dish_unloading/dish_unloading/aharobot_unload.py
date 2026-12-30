@@ -261,20 +261,25 @@ class AhaRobotUnloader:
                      keep_out=lambda x, y, yaw: self._footprint_blocked(x, y, yaw, margin=0.02))
         e.ctrl.move_joints(s, plan.qs[0], 0.8)
 
-    def pick(self, name: str) -> Attempt:
+    def pick(self, name: str, seen=None) -> Attempt:
+        """seen: (type, position, rotation) as found by the robot's own camera. Without it the
+        pose comes from the simulator. `name` is then only the piece nearest to it, and the
+        Attempt names the piece that is really in the fingers."""
         e, s = self.env, self.side
+        kind = seen[0] if seen else e._item_type[name]
         m, d = e.model, e.data
         b = m.body(name).id
         failed = []
 
         def look():
-            w = grasp_poses(e._item_type[name], d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy(),
+            pose = seen[1:] if seen else (d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy())
+            w = grasp_poses(kind, *pose,
                             max_open=0.18 if e.gripper == "wide_flat_pads" else 0.12)
             # the same grasps with the hand rolled half a turn
             return w + [(n, p, Rw @ np.diag([-1.0, -1.0, 1.0]), o) for n, p, Rw, o in w]
 
         used, replans = set(), 0
-        knife_or_fork = e._item_type[name] in CUTLERY + ("chef_knife",)
+        knife_or_fork = kind in CUTLERY + ("chef_knife",)
         # other dishwasher items may get nudged by the fingers; that's allowed
         loose = [i.name for i in e.layout.to_unload]
         while len(failed) < (5 if knife_or_fork else 3):
@@ -321,7 +326,7 @@ class AhaRobotUnloader:
             self._go(plan)
             # Look again from up close: loosely leaning cutlery slides a few cm while the robot
             # drives. Moved a lot: plan again. A little: same grasp, nearest to the planned hand pose.
-            moved = np.linalg.norm(d.xpos[b] - seen_at)
+            moved = 0.0 if seen else np.linalg.norm(d.xpos[b] - seen_at)
             if moved > 0.008 and replans < 2:
                 replans += 1
                 continue
@@ -334,6 +339,8 @@ class AhaRobotUnloader:
             G.move_tcp_pose(e.ctrl, s, *pre, seconds=1.0)
             G.move_tcp_pose(e.ctrl, s, tcp, Rt, seconds=1.0)
             G.close_gripper(e.ctrl, s)
+            if seen and not G.holding(m, d, s, name):  # it may be the piece next to it
+                name = next((n for n in loose if G.holding(m, d, s, n)), name)
             if not G.holding(m, d, s, name):
                 G.set_gripper(e.ctrl, s, opening, 0.3)
                 G.move_tcp_pose(e.ctrl, s, *pre, seconds=0.8)
@@ -371,7 +378,7 @@ class AhaRobotUnloader:
                         p, left = p + (x + 1e-4) * v, left - x - 1e-4
         return True
 
-    def place_cutlery(self, name: str, tilts=(40.0, 30.0, 50.0)) -> Attempt:
+    def place_cutlery(self, name: str, tilts=(40.0, 30.0, 50.0), kind=None) -> Attempt:
         """Lay a piece of cutlery flat in its organiser slot, facing the slot's way.
 
         The piece hangs from the gripper by its upper end. Hold it tilted from
@@ -381,9 +388,11 @@ class AhaRobotUnloader:
         """
         e, s = self.env, self.side
         m, d = e.model, e.data
-        t = e._item_type[name]
+        t = kind or e._item_type[name]  # kind: what the robot takes it for
         L = ITEM_TYPES[t].dims[0]
-        zone = self.storage.type_to_zone[t]
+        zone = self.storage.type_to_zone.get(t)
+        if zone is None:
+            return Attempt(name, "plan_place", False, f"no slot known for a {t}")
         head = self.storage.conventions.get(zone, "+y")
         self._stow(name)
         if not G.holding(m, d, s, name):

@@ -30,6 +30,13 @@ class Leaning:
     R: np.ndarray  # x handle to head, z normal of the flat face
     score: float  # 0 to 1: share of its edges seen, averaged over the pictures
     scores: dict  # best score of every type at this place
+    outline: float = 0.0  # how well the outline SlimSAM draws there agrees, 0 to 1
+    named: float = 0.0  # the detector's score for this name here
+    margin: float = 0.0  # how much surer than the next best type
+
+    @property
+    def sure(self):
+        return self.score + self.outline + 0.5 * min(self.margin, 0.2) + self.named
 
 
 def wire(t, dims):
@@ -170,7 +177,7 @@ class LeaningFinder:
                 im = cv2.resize(v.f.rgb[y0:y0 + h, x0:x0 + w], (round(w * v.s), round(h * v.s)), interpolation=cv2.INTER_CUBIC)
                 x = np.zeros((1, 3, 1024, 1024), np.float32)
                 x[0, :, :im.shape[0], :im.shape[1]] = ((im - [123.675, 116.28, 103.53]) / [58.395, 57.12, 57.375]).transpose(2, 0, 1)
-                v.emb = detector._run(detector._models()[2], dict(pixel_values=x))
+                v.emb = detector._run(detector._sam()[0], dict(pixel_values=x))
             mine = self.silhouette(v.f, t, pos, R)[v.o[1]:v.o[1] + v.dt.shape[1], v.o[0]:v.o[0] + v.dt.shape[2]]
             # on it: along the handle; off it: beside the handle and past its upper end
             at = lambda x, y: pos + R @ np.array([x, y, 0.0])  # noqa: E731
@@ -180,7 +187,7 @@ class LeaningFinder:
             on = [at(x, 0) for x in xs]
             offp = [pos + R @ (np.array([x, 0, 0]) + q * side) for x in xs[::2] for q in (-1, 1)] + [at(up * (L / 2 + 0.01), 0)]
             uv = (v.f.project(np.array(on + offp)) - v.o) * v.s
-            r = detector._run(detector._models()[3], dict(input_points=uv[None, None].astype(np.float32),
+            r = detector._run(detector._sam()[1], dict(input_points=uv[None, None].astype(np.float32),
                               input_labels=np.array([[[1] * len(on) + [0] * len(offp)]], np.int64), **v.emb))
             best = 0.0
             small = cv2.resize(mine.astype(np.float32), None, fx=v.s / 4, fy=v.s / 4, interpolation=cv2.INTER_AREA) > 0.5
@@ -275,6 +282,7 @@ class LeaningFinder:
         for f in frames:
             c = f.project(corners)
             views.append(_View(f, (*c.min(0), *c.max(0))))
+        self.views = views
         ln = self._lines(views, lo, hi)
         ln = ln[ln[:, 5] < -0.3]  # steeper than 17 degrees
         ln, keep = ln[np.argsort(-ln[:, 6])], []
@@ -317,7 +325,7 @@ class LeaningFinder:
                     and abs(q[3] @ R[:, 2]) > 0.92]
             end = pos + np.sign(ax[2]) * ax * self.cat[t][0] / 2
             crowd = sum(np.linalg.norm(q[4] - end) < 0.02 and abs(q[2] @ ax) > 0.97 for q in tried)
-            if near or crowd >= 6 or len(tried) >= 5 * n:
+            if near or crowd >= 6 or len(tried) >= 3 * n:
                 continue
             tried.append((t, pos, ax, R[:, 2], end))
             p2, R2 = self._polish(views, t, pos, R, rounds=1, thin=3)
@@ -342,6 +350,43 @@ class LeaningFinder:
             out.append(Leaning(t, pos, R, s, {t: s}))
         return out
 
+    def confirm(self, found, n=10, doubt=None) -> list[Leaning]:
+        """The likeliest finds with their outlines checked and every other type tried in the
+        same place, surest first. Uses the pictures of the last find(). doubt(lower end) is taken off
+        a find's score, e.g. for a piece too short to reach the floor it should stand on."""
+        views, out = self.views, []
+        both = lambda t, p, R: float(np.sort(self.outlined(views, t, p, R))[-2:].mean())  # noqa: E731
+        low = lambda t, p, R: p - np.sign(R[2, 0]) * R[:, 0] * self.cat[t][0] / 2  # noqa: E731
+        off = lambda t, p, R: doubt(low(t, p, R)) if doubt else 0.0  # noqa: E731
+        for o in found[:3 * n]:
+            o.outline = both(o.type, o.pos, o.R)
+            o.score -= off(o.type, o.pos, o.R)
+        for o in sorted(found[:3 * n], key=lambda o: -o.score - o.outline)[:n]:
+            up = np.sign(o.R[2, 0]) * o.R[:, 0]
+            tip = o.pos + up * self.cat[o.type][0] / 2
+            tries = [o]
+            for t in self.cat:
+                for end in (1, -1):  # the same end up, or the other
+                    if (t, end) == (o.type, 1):
+                        continue
+                    R = o.R @ np.diag([end, end, 1.0])
+                    p, R = self._polish(views, t, tip - up * self.cat[t][0] / 2, R, rounds=1)
+                    s = float(self.score(views, t, p[None], R[None])[0]) - off(t, p, R)
+                    if s > o.score - 0.2 and np.linalg.norm(p + np.sign(R[2, 0]) * R[:, 0] * self.cat[t][0] / 2 - tip) < 0.03:
+                        tries.append(Leaning(t, p, R, s, {}, both(t, p, R)))
+            tries.sort(key=lambda q: -q.score - q.outline)
+            b = tries[0]
+            rest = [q.score + q.outline for q in tries if q.type != b.type]
+            b.margin = b.score + b.outline - max(rest, default=0.0)
+            b.scores = {q.type: (round(q.score, 2), round(q.outline, 2)) for q in reversed(tries)}
+            out.append(b)
+        out.sort(key=lambda o: -o.sure)
+        keep = []
+        for o in out:
+            if not any(self._overlap(k, o.type, o.pos, o.R) for k in keep):
+                keep.append(o)
+        return keep
+
     def _overlap(self, o, t, pos, R):
         """Two bars in the same place: less than 7 mm apart over a good part of their length."""
         a = np.linspace(-0.5, 0.5, 20)[:, None]
@@ -349,3 +394,84 @@ class LeaningFinder:
         q = pos + a * self.cat[t][0] * R[:, 0]
         d = np.linalg.norm(p[:, None] - q[None], axis=2)
         return (d.min(1) < 0.007).mean() > 0.4 or (d.min(0) < 0.007).mean() > 0.4
+
+    def lying(self, frames, slots, min_sure=0.8) -> list[dict]:
+        """For each slot of a drawer, the best find of every type: {type: Leaning}. A slot is
+        (middle of its floor, direction along it, half width, half length); pieces lie along it."""
+        box = []
+        for c, along, hw, hl in slots:
+            across = np.array([-along[1], along[0], 0.0])
+            box += [c + a * hl * along + b * hw * across + [0, 0, z] for a in (-1, 1) for b in (-1, 1) for z in (0, 0.03)]
+        views = []
+        for f in frames:
+            q = f.project(np.array(box))
+            views.append(_View(f, (*(q.min(0) - 25), *(q.max(0) + 25))))
+        named = self._named(views, slots)
+        out = []
+        for k, (c, along, hw, hl) in enumerate(slots):
+            c, along = np.asarray(c, float), np.asarray(along, float)
+            across = np.array([-along[1], along[0], 0.0])
+            best = {}
+            for t, (L, _, wd, _) in self.cat.items():
+                X, Y, W, Z, S = (g.ravel() for g in np.meshgrid(
+                    np.arange(-hw + wd / 2, hw - wd / 2 + 1e-6, 0.004), np.arange(-hl + L / 2, hl - L / 2 + 1e-6, 0.006),
+                    np.radians((-9, -4.5, 0, 4.5, 9)), (0.010,), (1, -1), indexing="ij"))
+                x = S[:, None] * (np.cos(W)[:, None] * along + np.sin(W)[:, None] * across)
+                z = np.tile([0, 0, 1.0], (len(x), 1))
+                R = np.stack([x, np.cross(z, x), z], 2)
+                pos = c + X[:, None] * across + Y[:, None] * along + Z[:, None] * [0, 0, 1.0]
+                s = self.score(views, t, pos, R, thin=5, s=6.0)
+                tried, found = [], []
+                for i in np.argsort(-s):
+                    if len(tried) >= 10:
+                        break
+                    if any(np.linalg.norm(pos[i] - q[0]) < 0.007 and R[i][:, 0] @ q[1] > 0 for q in tried):
+                        continue
+                    if sum(R[i][:, 0] @ q[1] > 0 for q in tried) >= 6:
+                        continue
+                    tried.append((pos[i], R[i][:, 0]))
+                    p, Rp = self._polish(views, t, pos[i], R[i], rounds=1, thin=3)
+                    if abs(Rp[2, 0]) > 0.25 or abs(Rp[:, 0] @ along) < 0.8 or np.any(np.abs((p - c) @ np.c_[across, along]) > [hw, hl]):
+                        continue
+                    p, Rp = self._polish(views, t, p, Rp, rounds=1)
+                    found.append(Leaning(t, p, Rp, float(self.score(views, t, p[None], Rp[None])[0]), {}))
+                found.sort(key=lambda o: -o.score)
+                for o in found[:3]:
+                    o.outline = float(np.sort(self.outlined(views, t, o.pos, o.R))[-2:].mean())
+                    if o.sure > min_sure and (t not in best or o.sure > best[t].sure):
+                        best[t] = o
+            for t, o in best.items():
+                o.named = named[k].get("spoon" if t == "teaspoon" else t, 0.0)
+            out.append(best)
+        return out
+
+    def _named(self, views, slots):
+        """What the detector (OWLv2) calls the things in each slot: {name: score}, averaged over the
+        pictures. It knows lying cutlery well, but not which end is where nor a teaspoon from a spoon."""
+        from . import detector
+
+        names = {k: detector.PROMPTS[k] for k in ("fork", "table_knife", "spoon")}
+        out = [dict.fromkeys(names, 0.0) for _ in slots]
+        for v in views:
+            h, w = v.dt.shape[1:]
+            b, p = detector.boxes(v.f.rgb[v.o[1]:v.o[1] + h, v.o[0]:v.o[0] + w], names)
+            mid = (b[:, :2] + b[:, 2:]) / 2 + v.o
+            for (c, along, hw, hl), o in zip(slots, out):
+                q = v.f.on_plane(mid, c[2] + 0.008) - c
+                inside = (np.abs(q @ [-along[1], along[0], 0]) < hw) & (np.abs(q @ along) < hl)
+                size = np.linalg.norm(b[:, 2:] - b[:, :2], axis=1) * np.linalg.norm(c - v.f.pos) / v.f.f
+                for i, n in enumerate(names):  # as big as a piece, not a shadow or the whole drawer
+                    q = p[inside & (size > 0.10) & (size < 0.28), i]
+                    o[n] += (q.max() if len(q) else 0.0) / len(views)
+        return out
+
+
+def assign(finds: list[dict]) -> dict:
+    """One slot per type, so that the finds are surest together: {type: (slot number, find)}."""
+    from scipy.optimize import linear_sum_assignment
+
+    types = sorted({t for f in finds for t in f})
+    if not types:
+        return {}
+    v = np.array([[f[t].sure if t in f else 0.0 for f in finds] for t in types])
+    return {types[i]: (int(j), finds[j][types[i]]) for i, j in zip(*linear_sum_assignment(-v)) if v[i, j] > 0}
