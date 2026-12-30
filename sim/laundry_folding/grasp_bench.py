@@ -359,10 +359,13 @@ def main():
                     " below 0 the fingers point back at the fold line, so the edge turns over with the hand")
     ap.add_argument("--cell", type=float, default=0.005, help="m, cloth mesh spacing (LeHome's garments: about 3 mm)")
     ap.add_argument("--width", type=float, default=0.12, help="m, length of the edge")
+    ap.add_argument("--depth", type=float, default=DEPTH, help="m, how far the patch goes back from its edge: more = heavier")
+    ap.add_argument("--line", type=float, default=LINE, help="m, the fold line's distance from the edge")
     ap.add_argument("--device", default=None)
     ap.add_argument("--out", type=Path, default=Path("fold_runs/bench"))
     ap.add_argument("--friction", type=num(float), default=None, help="as in fold_garment.py, with commas")
     a = ap.parse_args()
+    globals().update(DEPTH=a.depth, LINE=a.line, X_EDGE=min(X_EDGE, 0.75 - a.depth))
     fn.MU = tuple(a.friction) if a.friction else None
     for case in itertools.product(a.robot, a.yaw, a.lean, a.inset, a.opening, a.closed, a.release, a.drop_clear, a.grab_height):
         robot, *rest, height = case

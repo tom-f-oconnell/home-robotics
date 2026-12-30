@@ -347,6 +347,7 @@ def main():
     ap.add_argument("--paper", action="store_true", help="check the plan and the arms' motion without cloth")
     ap.add_argument("--one-hand", action="store_true", help="turn the ends over with one hand even where two could")
     ap.add_argument("--eyes", action="store_true", help="plan from the head camera's pictures (fold_eyes.py)")
+    ap.add_argument("--grip", type=float, default=2 * fg.GRIP_CLOSED, help="m between the closed fingers")
     ap.add_argument("--device", default=None)
     ap.add_argument("--vertices", type=int, default=None, help="simplify the mesh (crash tests only)")
     ap.add_argument("--substeps", type=int, default=10)
@@ -355,6 +356,7 @@ def main():
     a = ap.parse_args()
     fg.au.use_robot(a.robot)
     lay_out()
+    fg.GRIP_CLOSED = a.grip / 2
     fn.MU = tuple(a.friction) if a.friction else None
     names = [n for n in G.ASSETS[a.garment] if n not in G.NOT_ADULT.get(a.garment, ())] if a.assets == "all" else a.assets.split(",")
     Adult.two_hands = not a.one_hand
