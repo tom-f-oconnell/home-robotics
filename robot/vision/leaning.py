@@ -198,16 +198,18 @@ class LeaningFinder:
             out.append(best)
         return out
 
-    def _residual(self, views, t, pos, R, thin=1):
+    def _residual(self, views, t, pos, R, thin=1, see=True):
         """(px off per edge point, does it face the camera), one row per view. pos (n, 3), R (n, 3, 3)."""
         P, D, N = (a[::thin] for a in self.wires[t])
         p = pos[:, None] + np.einsum("nij,kj->nki", R, P)
         e = np.einsum("nij,kj->nki", R, D)
+        if not see:
+            return [v.off(p, e) for v in views]
         nn = np.einsum("nij,kfj->nkfi", R, N)
         out = []
         for v in views:
-            see = (np.einsum("nkfi,nki->nkf", nn, v.f.pos - p) > 0).any(2)
-            out.append((v.off(p, e), see))
+            faces = (np.einsum("nkfi,nki->nkf", nn, v.f.pos - p) > 0).any(2)
+            out.append((v.off(p, e), faces))
         return out
 
     def score(self, views, t, pos, R, thin=1, s=2.0):
@@ -221,13 +223,18 @@ class LeaningFinder:
         for _ in range(rounds):
             see = [q[1][0] for q in self._residual(views, t, pos[None], R[None], thin)]
 
-            def f(q):
-                Rq = R @ _rot(q[3:] * 10)  # 1 mm counts like 0.6 degrees
-                rs = self._residual(views, t, (pos + q[:3])[None], Rq[None], thin)
-                return np.concatenate([(1 - np.exp(-(o[0] / 3.0) ** 2)) ** 0.5 * s for (o, _), s in zip(rs, see)])
+            def f(qs):
+                Rq = np.stack([R @ _rot(q[3:] * 10) for q in qs])  # 1 mm counts like 0.6 degrees
+                rs = self._residual(views, t, pos + qs[:, :3], Rq, thin, see=False)
+                return np.concatenate([np.sqrt(1 - np.exp(-(o / 3.0) ** 2))[:, s] for o, s in zip(rs, see)], 1)
 
-            q = least_squares(f, np.zeros(6), diff_step=None, x_scale=1e-3, method="trf", max_nfev=15,
-                              jac=lambda q: np.stack([(f(q + h) - f(q - h)) / 1e-3 for h in np.eye(6) * 5e-4], 1)).x
+            step = np.concatenate([np.eye(6), -np.eye(6)]) * 5e-4
+
+            def jac(q):
+                r = f(q + step)
+                return (r[:6] - r[6:]).T / 1e-3
+
+            q = least_squares(lambda q: f(q[None])[0], np.zeros(6), jac=jac, x_scale=1e-3, max_nfev=15).x
             pos, R = pos + q[:3], R @ _rot(q[3:] * 10)
         return pos, R
 

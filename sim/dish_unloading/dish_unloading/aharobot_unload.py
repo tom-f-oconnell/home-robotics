@@ -275,6 +275,8 @@ class AhaRobotUnloader:
             pose = seen[1:] if seen else (d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy())
             w = grasp_poses(kind, *pose,
                             max_open=0.18 if e.gripper == "wide_flat_pads" else 0.12)
+            if seen:  # the camera is up to 1 cm off: also with the fingers further apart
+                w = [(n + "_wide", p, Rw, o + 0.014) for n, p, Rw, o in w] + w
             # the same grasps with the hand rolled half a turn
             return w + [(n, p, Rw @ np.diag([-1.0, -1.0, 1.0]), o) for n, p, Rw, o in w]
 
@@ -305,6 +307,9 @@ class AhaRobotUnloader:
                 # and near its balance point rather than by the end, so that it stays level
                 rest.sort(key=lambda w: int(w[0].split("_")[2]) if w[0].count("_") > 2 else 0)
                 groups = [g for g in (deep, firm, shallow, turned, rest, away) if g]  # squarest and firmest grip first
+                if seen:
+                    groups = [[w for w in g if w[0].endswith("_wide") == wide] for g in groups for wide in (True, False)]
+                    groups = [g for g in groups if g]
             # First without touching any other dish, and with the fingers clear of the basket: a hand
             # resting on a neighbour or on the basket's handle stops short of the item.
             for clean in ((True, False) if knife_or_fork else (False,)):
