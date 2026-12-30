@@ -8,11 +8,12 @@ in simulation; nothing here drives real hardware.
 | --- | --- |
 | `core.py` | `Skill`, `Check`, `SkillResult`, the registry, and the `Context` a skill runs in |
 | `robot.py` | The arm-independent `Robot` interface skills are written against, and its simulated AhaRobot version |
-| `skills/` | The library: `manipulation.py`, `devices.py` (OctoPrint), `perception.py`; `candidates/` for proposals, `learned/` for promoted ones |
-| `tasks.py`, `tasks/*.json` | Tasks as JSON step lists; validation; the runner |
+| `reach.py`, `nav.py` | Where to stand to reach straight down, and routes the base can drive; for tasks all over a room |
+| `skills/` | The library: `manipulation.py`, `tidy.py` (loose things: pick up, put away, put back), `devices.py` (OctoPrint), `perception.py`; `candidates/` for proposals, `learned/` for promoted ones |
+| `tasks.py`, `tasks/*.json` | Tasks as JSON step lists, with loops over what a skill found (`for_each`); validation; the runner |
 | `scenes.py` | Simulated scenes a task can run in, and their final checks (the task's goals, robot clear of the printer, no part of the robot pressing on another, and the robot pressing on nothing but its work) |
 | `data/house_tools.yaml`, `tooldb.py` | The house tool list: where things are, what they do, where to hold them, and the space a machine needs kept clear |
-| `devices/octoprint.py` | OctoPrint client and an in-process mock |
+| `devices/` | OctoPrint client with an in-process mock; a stand-in robot vacuum |
 | `recorder.py` | Per-run diagnostics: events, traces (with each arm motor's effort), key frames, two videos, what touched what and how hard |
 | `evaluate.py` | Measured reports, the judgement format, comparing a judgement with the checks, summaries over runs |
 | `llm.py`, `llm_local.py` | The swappable model connection: Claude Code sign-in, Claude API, a local model, or by hand |
