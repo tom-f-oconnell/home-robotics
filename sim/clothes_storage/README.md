@@ -226,19 +226,48 @@ sim/clothes_storage/run_release.sh cuda:0                # about 1.5 h; carry_ru
 python sim/clothes_storage/carry_check.py carry_runs/... # the check on any recordings, no GPU
 ```
 
+## From a finished fold to the closed drawer
+
+`put_away.py --from-fold` starts where folding ends: the garment lies flat on the table, 6 to 18 cm in from its edge and turned by up
+to 6 degrees, so there is nothing to grip. The robot pulls it out until an edge sticks out over the table's, grips that edge, puts the
+garment in its place in the drawer and closes the drawer. With the 12 cm jaws, on dressers not used for tuning:
+
+| put away | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| before the two fixes below, homes 40 to 45, edge already sticking out | 18 of 30 | 17 of 30 |
+| after them, same homes | 26 of 30 | 25 of 30 |
+| from a finished fold, homes 50 to 55 | 26 of 30 | 27 of 30 |
+
+From a finished fold, T-shirts, trousers and sweaters made it in 35 of 36 trials, underwear and socks in 18 of 24. 5 of the 7 misses
+are places in a drawer where no collision-free way was found.
+
+- **Fingertips have to feel for the garment.** They used to drag at a fixed height and often skimmed over it. Now the hand goes down
+  until it presses with 5 to 15 N. The simulator's contact force stands in for motor current.
+- **The second arm knocked the hanging garment askew** on its way to hold the drawer. Its way is now planned around the garment
+  (`robot/aharobot/planning.py`), and places where it would touch it are ruled out.
+- **Pulling a fold to the edge:** press on top of a flat one, hook a small thick one from behind. More than 40% of its length over the edge
+  and it falls off.
+- **It takes about 72 s per piece** (4 runs), of about 190 s from opening to closing the drawer. A last fold that ends with an edge over the table's would save it.
+
+Still not joined: the folding itself runs in another simulator with real cloth (sim/laundry_folding), and here garments can't unfold or crumple.
+Whether a real fold survives being pulled along a table is untested. The edge that must face the robot depends on the drawer, so the
+folding has to know it (assumed here). Where the garment lies comes from the simulator, with 0.5 to 0.7 cm of error added.
+
 ## From the laundry bag to the drawers: where to fold?
 
 Two ways, both with the big blue IKEA bag (55 x 37 x 35 cm): (A) fold somewhere, carry the folded clothes in the bag, put them away;
 (B) carry the unfolded laundry to the dresser, fold each piece there and put it away at once. `compare_routes.py`, 20 pieces,
 4 drawers, minutes for `tall_onepost` / `pitch_onepost`:
 
+Each piece includes 72 s for pulling the fold to the table's edge; `--fold-at-edge` leaves that out (65 / 68 minutes for the first row).
+
 | | drawer openings | total |
 | --- | --- | --- |
-| B, pieces in the order they come | 15 | 65 / 68 |
-| B, choosing among the 5 on top for the drawer that's open | 7 | 59 / 61 |
-| B, perfectly sorted | 4 | 57 / 58 |
-| A, in the bag (two trips, 10 standing pieces each) | 8 | 82 / 84 |
-| A, on a tray that holds all 20 | 4 | 78 / 79 |
+| B, pieces in the order they come | 15 | 89 / 92 |
+| B, choosing among the 5 on top for the drawer that's open | 7 | 83 / 85 |
+| B, perfectly sorted | 4 | 81 / 82 |
+| A, in the bag (two trips, 10 standing pieces each) | 8 | 106 / 108 |
+| A, on a tray that holds all 20 | 4 | 102 / 103 |
 
 B is quicker even unsorted: handling a folded piece once more costs about 62 s, opening and closing a drawer 43 to 49 s. **This is
 rough.** Drawer, pick-up and placing times are simulated (homes 20 to 23) and folding takes 16 to 39 s there, for small garments.
