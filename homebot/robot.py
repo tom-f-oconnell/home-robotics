@@ -1034,9 +1034,17 @@ class AhaRobotSim(Robot):
         poses = [last["from"], *last["route"]]
         if np.hypot(*(np.array(self.base_pose()[:2]) - poses[-1][:2])) > 0.03:
             return False
+        way, here = poses[-2::-1][:legs], tuple(self.base_pose())
+        start, prev = self.near_things(here), here
+        for q in way:  # something may have been set down in it since
+            for t in np.linspace(0, 1, 9)[1:]:
+                p = (prev[0] + t * (q[0] - prev[0]), prev[1] + t * (q[1] - prev[1]), prev[2] + t * _wrap(q[2] - prev[2]))
+                if any(dist < min(0.003, start.get(k, 1.0) - 0.002) for k, dist in self.near_things(p).items()):
+                    return False
+            prev = q
         self.last_drive = None
         self.planned = {}
-        return all(self._drive_leg(*q) is None for q in poses[-2::-1][:legs])
+        return all(self._drive_leg(*q) is None for q in way)
 
     def arm_way(self, hand, plan, z, base=None, held=(), room=CLEARANCE):
         """Joint waypoints to the planned shape with the TCP at height z: up first, then across,

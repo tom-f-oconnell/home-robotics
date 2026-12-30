@@ -176,6 +176,8 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
     held = ctx.memory.get("held", {})
     if hand in held and held[hand] != item:  # left over from a step that went wrong
         put_down_nearby(ctx, held[hand])
+    if held.get(hand) == item:  # an earlier try to put it down failed
+        return SkillResult.from_checks(holding_checks(ctx, item, [hand]), "pick:", {"already": "in the hand"})
     if hand in held:
         return SkillResult(False, [Check("start_hand_empty", False, held[hand], source="robot")], "start:hand_full")
     park_idle(ctx, hand)
@@ -277,14 +279,15 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
         hang = 0.04
     yaw0 = float(np.arctan2(R[1, 1], R[0, 1]))
     P = ctx.world.surface_points(item)
-    wide = float(np.max(np.hypot(*(P[:, :2] - p[:2]).T)))  # as far as it reaches from the hand
+    wide = float(np.max(np.hypot(*(P[:, :2] - P.mean(0)[:2]).T)))  # half its size
     options = []
     for x, y, z, turn in goals:
         o = rot_about([0, 0, 1], turn) @ [off[0], off[1], 0.0]
+        mid = rot_about([0, 0, 1], turn) @ [*(P.mean(0) - aim)[:2], 0.0]
         low = z + hang + low_gap
         if tcp_min is not None:
             low = max(low, tcp_min)
-        options.append({"xy": (x - o[0], y - o[1]), "yaw": yaw0 + turn, "either_way": False, "radius": wide if z < 0.05 else None, "z_low": low, "z_high": max(z + rise + min(full, 0.55 if limp else 0.25), low + 0.03)})
+        options.append({"xy": (x - o[0], y - o[1]), "yaw": yaw0 + turn, "either_way": False, "clear": (x + mid[0], y + mid[1], wide) if z < 0.05 else None, "z_low": low, "z_high": max(z + rise + min(full, 0.55 if limp else 0.25), low + 0.03)})
 
     def lost():
         ctx.memory["held"].pop(hand, None)
