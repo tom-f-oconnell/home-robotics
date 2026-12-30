@@ -144,6 +144,10 @@ Things learned on the way:
 
 ## Does a real fold survive this?
 
+*All results in this section use one guess for friction: 0.25 between layers of cloth, 0.61 on the table and the fingers.* In the folding
+simulation, garments slip out of the fingers with 0.5 between layers unless the fingers are grippier, so the carrying results may not hold either.
+`run_carry_friction.sh` repeats them with 0.5 between layers, with fingers at 0.61 and at 1.0; not run yet.
+
 `put_away.py` can't tell, because its garments can't unfold. `carry_bench.py` tries it on
 cloth folded in half twice (4 layers, 20 x 22 cm), with a floating hand: level grip on the folded edge,
 which sticks out over the table, then lift, carry, lay down, let go. 24 cases on the 3090, 5 mm mesh, one run each
@@ -249,6 +253,21 @@ are places in a drawer where no collision-free way was found.
   and it falls off.
 - **It takes about 72 s per piece** (4 runs), of about 190 s from opening to closing the drawer. A last fold that ends with an edge over the table's would save it.
 
+**These scores need fingertips that grip cloth better than the table does.** The robot's fingers have a friction of 1.5 here (assumed),
+cloth on wood and on cloth 0.6. With other values while the fingers press on a garment to drag it (`--press-friction`), same homes, 60 trials each:
+
+| fingertip friction while dragging | from a finished fold | edge already sticking out | of the latter, garments that had to be dragged in the drawer |
+| --- | --- | --- | --- |
+| 1.5 (table above) | 53 | 51 | |
+| 0.9 | 53 | 51 | 18 of 20 |
+| 0.6, no better than the table | 23 | 39 | 6 of 20 |
+
+Silicone on cotton was measured at 0.95 to 1.28 (source in ../laundry_folding/README.md), so silicone-covered fingertips should do for this
+part. **But the garments here can't slide layer over layer, and real folds can.** On simulated cloth, with fingers no grippier than the table,
+pressing on a finished fold and pulling moved it in 0 of 18 runs: the fingertips slid over it (docs/runs/pull_1229). Nobody has tried it on cloth with
+grippy fingertips yet. So pulling a fold to the table's edge, and dragging one to the back of a drawer, are unproven for real clothes,
+and so are the 72 s for it. Holding the fold's near edge at both ends and drawing it out is the alternative being tried in ../laundry_folding.
+
 Still not joined: the folding itself runs in another simulator with real cloth (sim/laundry_folding), and here garments can't unfold or crumple.
 Whether a real fold survives being pulled along a table is untested. The edge that must face the robot depends on the drawer, so the
 folding has to know it (assumed here). Where the garment lies comes from the simulator, with 0.5 to 0.7 cm of error added.
@@ -259,7 +278,7 @@ Two ways, both with the big blue IKEA bag (55 x 37 x 35 cm): (A) fold somewhere,
 (B) carry the unfolded laundry to the dresser, fold each piece there and put it away at once. `compare_routes.py`, 20 pieces,
 4 drawers, minutes for `tall_onepost` / `pitch_onepost`:
 
-Each piece includes 72 s for pulling the fold to the table's edge; `--fold-at-edge` leaves that out (65 / 68 minutes for the first row).
+Each piece includes 72 s for pulling the fold to the table's edge, which is unproven for real cloth (see the section above); `--fold-at-edge` leaves that out (65 / 68 minutes for the first row).
 
 | | drawer openings | total |
 | --- | --- | --- |
