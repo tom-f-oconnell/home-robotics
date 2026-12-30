@@ -338,6 +338,17 @@ def _drive(ctx, route):
     return None
 
 
+def _dry_route(ctx, planner, route):
+    """The planned route, or another one if the floor on it got wet: the pad does not land
+    exactly where the plan says. Real robot: it knows where its pad and its spray went."""
+    wet = ctx.memory["floor"].wet
+    if not planner.crosses(route, wet):
+        return route
+    other = planner.route(route[0], route[-1], wet)
+    ctx.note("the planned way is wet", another_way=bool(other))
+    return other or route
+
+
 def _turn_go_turn(base, goal):
     """Waypoints from one base pose to another as turn, straight, turn (forwards or backwards,
     whichever turns less)."""
@@ -526,7 +537,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
         ctx.note("mop plan", round=k + 1, **plan.summary())
         why = _drive(ctx, _turn_go_turn(r.base_pose(), plan.spots[0].route[0]))
         for i, spot in enumerate(plan.spots):
-            why = why or _drive(ctx, spot.route[1:])
+            why = why or _drive(ctx, _dry_route(ctx, planner, spot.route)[1:])
             if why:
                 break
             n, bad = _work_spot(ctx, pole, button, spot, spray_seconds)
@@ -543,7 +554,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
                 break
         if why or dropped:
             break
-        why = _drive(ctx, plan.exit_route[1:])
+        why = _drive(ctx, _dry_route(ctx, planner, plan.exit_route)[1:])
         if why:
             break
         if k + 1 < rounds:
