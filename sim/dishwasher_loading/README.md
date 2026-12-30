@@ -451,7 +451,16 @@ Now the default of `full_load.py`. The whole load stands on the counter from the
 of the dishwasher; right of it a pile of each kind of plate, cups in front and bowls behind, with mug handles pointing anywhere.
 The robot pushes the full lower rack in, pulls the upper one out, and pushes that in too, with the code in `sim/dishwasher_cycle`.
 
-@@TABLE@@
+| Dishes in place at the end, exact positions | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| Layout 6, seven plates, wide fingers (21 dishes) | 20 | 19 |
+| Layout 7, eight plates, wide (23) | 22 | 19 |
+| Layout 6, stock fingers, no bowls (20) | 19 | 19 |
+| Layout 7, stock (21) | 19 | 18 |
+| **All** | **80 of 85** | **75 of 85** |
+
+One run each, on layouts not used while fixing the code. **10 of the 15 misses are side plates with no free place left.** The others
+are glasses, all on `pitch_onepost`: three found no way in, and two ended up leaning over in the rack.
 
 - **Racks:** no dish was moved out of place, in these runs or in 20 more swaps (both designs, both kinds of fingers, layouts 0 to
   4, racks filled by the simulator). The wide fingers hold the rack's handle as well as the stock ones.
@@ -463,10 +472,23 @@ The robot pushes the full lower rack in, pulls the upper one out, and pushes tha
 - **Plates are carried clear of the counter** before being turned on edge, or they hit the next pile.
 - **Cups in front go first.** Pulling a glass from the back row knocked over the one in front of it.
 - A plate that has turned in the hand and can't be lowered from where the robot stands: it goes back and picks another spot.
+- **The hand gets ready 30 cm away from the pile, fingers open.** Closer by, a finger swinging down could lift the plate's rim.
+- **Plates go in by their lowest point, not their middle.** There is 3 mm of room on each side between the tines, and a plate held 2
+  degrees off upright has its lowest point 5 mm to one side, where it can land on a tine's tip.
 
 What the simulator still does here: it says where the dishes and racks are, and takes away a dish that was given up on.
 
+**With `--vision` the robot finds the dishes with its two cameras.** It drives along the counter and looks from three spots, then looks
+again closer by before picking each dish.
+
 @@VISION@@
+
+- **A plate's height is felt, not seen.** The camera is up to 9 mm off in height for a plate in a pile, so the robot presses down until it touches, then corrects
+  where the plate is along the line of sight. Without that, side plates slid off the counter.
+- The robot is told what is in the load, so it knows that a pile holds more plates than the one on top.
+- Still from the simulator: where the robot, counter and racks are, what the planner avoids, and whether something seen is really a dish. Shapes
+  that match weakly (under 0.72) are ignored; the simulator's truth is used to drop any others with no dish within 5 cm.
+
 
 ```
 MUJOCO_GL=egl python sim/dishwasher_loading/scripts/full_load.py --robot pitch_onepost --hand stock --seeds 0 1 2 [--vision]

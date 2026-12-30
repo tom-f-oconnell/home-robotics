@@ -2439,12 +2439,15 @@ def slide_plate_out(ctrl, env, item, t, tr) -> bool:
         pressing(ik_chain(Controller(m, d2), d2, SIDE, densify([(p, now), (p + go * Y, now)])[1:])[0], 3.0)
         p = g.tcp_pose(m, d, SIDE)[0]
         straight(ctrl, (p + 0.10 * Z, R), 1.0)
-        if EYES is not None:
-            EYES.fresh = None
         felt = c[1] + (p[1] - start)  # if it came along without slipping
+        if EYES is not None:  # look for it there, not where the plate below it is
+            EYES.fresh = None
+            EYES.expected[item] = np.array([c[0], felt, c[2]])
         c = item_pose(ctrl, env, item, "pick")[0].copy()
-        if EYES is not None and c[1] - felt < 0.02:
-            c[1] = EYES.pos[1] = (c[1] + felt) / 2  # the camera is about a centimetre off to and fro
+        if EYES is not None:
+            # The camera is about a centimetre off to and fro. When it's further off than that it has
+            # taken the plate below for this one: plates pressed like this don't slip in the hand.
+            c[1] = EYES.pos[1] = (c[1] + felt) / 2 if abs(c[1] - felt) < 0.02 else felt
     tr.notes.append(f"slid out to {100 * (r - c[1]):.1f} cm over the edge in {k} goes")
     return abs(c[1] - to_y) < 0.02
 
