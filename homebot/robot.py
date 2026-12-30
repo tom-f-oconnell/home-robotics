@@ -319,6 +319,36 @@ class AhaRobotSim(Robot):
             best, who = float(con.dist), (m.body(b1).name, m.body(b2).name)
         return best, who
 
+    # A big thing in one hand while reach is planned: (hand, name of its loose body, hand pose in the
+    # item's frame). Set by skills.manipulation.room_for. The item then moves with the hand in every
+    # pose checked, and the robot's other parts (anything but that hand) may not run into it.
+    big_item = None
+
+    def _item_with_hand(self, d2, goal):
+        if self.big_item is None or self.big_item[0] not in goal:
+            return
+        hand, body, (rp, rR) = self.big_item
+        pos, R = goal[hand]
+        Ri = np.asarray(R, float) @ np.asarray(rR, float).T
+        a = int(self.m.jnt_qposadr[self.m.body_jntadr[self.m.body(body).id]])
+        d2.qpos[a:a + 3] = np.asarray(pos, float) - Ri @ np.asarray(rp, float)
+        mujoco.mju_mat2Quat(d2.qpos[a + 3:a + 7], Ri.flatten())
+
+    def _item_hit(self, d2):
+        """The first robot part, other than the hand holding it, that runs into the big item."""
+        if self.big_item is None:
+            return None
+        m, (hand, body, _) = self.m, self.big_item
+        s = SIDE[hand]
+        ok = {m.body(f"link_{s}{k}").id for k in ("5", "6", "7l", "7r")}
+        item, rob = g.subtree(m, body), g.robot_bodies(m)
+        for c in d2.contact[: d2.ncon]:
+            b1, b2 = int(m.geom_bodyid[c.geom1]), int(m.geom_bodyid[c.geom2])
+            for a, b in ((b1, b2), (b2, b1)):
+                if a in rob and a not in ok and b in item and c.dist < 0:
+                    return m.body(a).name
+        return None
+
     @staticmethod
     def _substeps(a, b, step=0.05, turn=0.3, most=12) -> int:
         """How many pieces to cut the straight move from pose a to pose b into."""
@@ -362,7 +392,13 @@ class AhaRobotSim(Robot):
                         if err > max(0.01, 2 * tol):
                             return None, f"path: {h} hand cannot follow the line to pose {i} (ik err {err:.3f})"
                         d2.qpos[c.qadr[SIDE[h]]] = q
+                    if self.big_item:
+                        t = {h: (prev[h][0] + j / k * (np.asarray(goal[h][0], float) - prev[h][0]),
+                                 _slerp(prev[h][1], np.asarray(goal[h][1], float), j / k)) for h in targets}
+                        self._item_with_hand(d2, t)
                     mujoco.mj_forward(self.m, d2)
+                    if self._item_hit(d2):
+                        return None, f"path: {self._item_hit(d2)} runs into the held item on the way to pose {i}"
                     hits = g.robot_collisions(self.m, d2, ignore, touch_ok=touch, touch_tol=0.012, self_collide=both)
                     if hits:
                         return None, f"path: collision on the way to pose {i}: {hits[:2]}"
@@ -377,7 +413,10 @@ class AhaRobotSim(Robot):
                 d2.qpos[c.qadr[SIDE[h]]] = q
                 qs[h].append(q)
                 tot += err
+            self._item_with_hand(d2, goal)
             mujoco.mj_forward(self.m, d2)
+            if self._item_hit(d2):
+                return None, f"held item: pose {i}: {self._item_hit(d2)} runs into it"
             hits = g.robot_collisions(self.m, d2, ignore, touch_ok=touch if i == n - 1 else touch,
                                       touch_tol=0.012, self_collide=both)
             if hits:
