@@ -63,3 +63,19 @@ def test_a_dish_taken_for_another_kind_gets_a_place_of_its_own():
     fl.assign(todo, lay.rack_targets)
     assert {tuple(np.round(t.pos, 4)) for t in lay.rack_targets.values()} == places
     assert set(lay.rack_targets) == {i.name for i in todo}
+
+
+def test_a_cup_is_only_set_down_where_it_will_stand():
+    lay = fl.al.loading_layout(6)
+    env = fl.al.make_env(lay, False, fl.al.WRIST_CONTROLLER, sleep=True)
+    glass = next(i.name for i in lay.items if i.type == "glass")
+    h = fl.al.ITEM_TYPES["glass"].dims[2]
+    o, R = env.frame_pose("upper_rack")
+    for i in lay.items:  # out of the way
+        if i.name != glass:
+            fl.put(env.model, env.data, i.name, [4.0 + 0.3 * lay.items.index(i), -4.0, 0.02], [1, 0, 0, 0])
+    at = o + R @ lay.rack_targets[glass].pos
+    at[2] = o[2] + fl.al.rack_floor_top() + h + 0.004
+    turn = lambda deg: fl.g.rot_about(np.array([1.0, 0, 0]), np.pi + np.radians(deg))  # noqa: E731
+    assert fl.al.stands(env, glass, at, turn(0))
+    assert not fl.al.stands(env, glass, at + [0, 0, 0.03], turn(40))

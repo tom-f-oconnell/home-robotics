@@ -11,6 +11,8 @@ tops and short trousers), right (folded edge of long trousers), left (their open
   before_cm       how much the cloth moved by itself while settling, before the shelf or leaf moved (95th percentile)
   moved_cm, moved_max   how far the cloth that lies on the table moved meanwhile (median, 95th percentile)
   hangs_cm        how far the edge hangs below the table's top, in 8 strips along it: lowest cloth, least to most
+  pushes          how often the shelf was pushed in: again when the edge had ridden in with it
+  strips_to_grip  longest row of neighbouring strips (of 8) that stick out 2 to 5 cm, measured along the hanging cloth
   stays           nothing slid off, and moved_max is under 1 cm
 """
 
@@ -94,9 +96,21 @@ def bench(rec, edge, over, leaf, mu, device, out, sticks=None, furthest=0.045):
     end = -np.pi / 2 if sticks is None else 1.0
     go(1.5, 0.0, end)
     go(0.8, end, end)
+    pushes = 1
+    if sticks is not None:  # the edge may have ridden in with the shelf: look again and push further
+        for _ in range(3):
+            lip, c = fn.TABLE["x"][0] - leaf + end * (leaf - over + sticks), cloth()
+            out_by = np.median([lip - c[s, 0].min() + 0.6 * max(0.0, TT - c[s, 2].min()) for s in strips if s.any()])  # roughly, along the hanging cloth
+            lacks = min(sticks - out_by, fn.TABLE["x"][0] - lip)
+            if lacks < 0.008:
+                break
+            to = end + lacks / (leaf - over + sticks)
+            go(0.6, end, to)
+            go(0.6, to, to)
+            end, pushes = to, pushes + 1
     c = cloth()
     front = fn.TABLE["x"][0]
-    lip = front if sticks is None else front - over + sticks  # what the cloth hangs over
+    lip = front if sticks is None else front - leaf + end * (leaf - over + sticks)  # what the cloth hangs over
     on = start[:, 0] > lip + 0.01
     moved = 100 * np.linalg.norm((c - start)[on], axis=1)
     hangs = sorted(100 * (TT - c[s & ~on, 2].min()) for s in strips if (s & ~on).any())
@@ -104,9 +118,12 @@ def bench(rec, edge, over, leaf, mu, device, out, sticks=None, furthest=0.045):
              before_cm=round(100 * float(np.percentile(np.linalg.norm((start - v)[:, :2], axis=1), 95)), 1),
              moved_cm=round(float(np.median(moved)), 2), moved_max=round(float(np.percentile(moved, 95)), 2),
              sticks_out_cm="/".join(f"{100 * (lip - c[s, 0].min()):.1f}" for s in strips if s.any()),
-             hangs_cm="/".join(f"{h:.1f}" for h in hangs), strips_hanging=len(hangs),
+             hangs_cm="/".join(f"{h:.1f}" for h in hangs), strips_hanging=len(hangs), pushes=pushes,
              height_cm=round(100 * float(c[:, 2].max() - TT), 1), lowest_cm=round(100 * float(TT - c[:, 2].min()), 1),
              wall_s=round(time.perf_counter() - t0))
+    # enough of the edge for the jaws, along 12 cm of it (4 strips next to each other or more), and none of it far down
+    ok = [2.0 <= 100 * (lip - c[s, 0].min()) + 60 * max(0.0, TT - c[s, 2].min()) <= 5.0 if s.any() else False for s in strips]
+    r["strips_to_grip"] = max(len(k) for k in "".join("x" if o else " " for o in ok).split(" "))
     r["stays"] = bool(r["moved_max"] < 1.0 and r["lowest_cm"] < 100 * (over if sticks is None else sticks) + 6)
     out.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out / f"{Path(rec).parent.name}_{r['recording']}_{edge}_{'leaf' if sticks is None else 'shelf'}_o{100 * over:g}_{mu[0]}_{mu[1]}_{mu[2]}.npz", cloth=np.array(frames[::6], np.float16), angle=np.array(angles[::6]), tris=tri, result=json.dumps(r))

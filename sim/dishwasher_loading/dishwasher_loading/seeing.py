@@ -30,6 +30,8 @@ X_SPAN, Y_SPAN = np.array([-1.0, -0.33]), np.array([-0.10, 0.55])  # part of the
 COUNTER_X, COUNTER_Y = np.array([-1.0, -0.2]), np.array([0.03, 0.6])  # empty counter in view
 SURVEY = ((-1.0, -0.36), (0.42, 1.06), (1.02, 1.70))  # stretches of counter to look over, m
 
+GOOD_FIT = 0.88  # overlap with a cup's outline above which one look is enough
+
 
 class NotSeen(RuntimeError):
     pass
@@ -48,6 +50,7 @@ class Eyes:
         self.map_error = 0.0 if perfect else map_error * float(np.random.default_rng(700 + seed).standard_normal())
         self.camera = None
         self.pos = self.R = None  # where the item is believed to be, once looked for
+        self.fit = 0.0  # overlap of its outline with the picture, 0 to 1
         self.fresh = None  # (item, moment) of the last look, until the item is touched
         self.fell_toward = np.pi  # direction (rad) a cup was last pushed over in; its opening faces there
         self.stands_on = {}  # item -> height of what it lies on, felt by pressing on it
@@ -57,10 +60,37 @@ class Eyes:
         self.keep, self.pictures = keep, []
 
     def look(self, ctrl, env, item, moment):
-        from . import aharobot_loading as al
-
+        """Where the item is (position, rotation), looking for it unless it was just looked at."""
         if self.fresh == (item, moment):
             return self.pos.copy(), self.R.copy()
+        near = self.expected.get(item)
+        if near is None or moment != "pick" or ITEM_TYPES[env._item_type[item]].kind != "hollow":
+            return self._look(ctrl, env, item, moment)[:2]
+        # A cup among others may be half hidden, or a glass hard to tell from what's behind it:
+        # when the outline fits badly, look from further along the counter too, and keep the best.
+        shift, best = self.shift, None
+        for aside in (0.0, 0.25, -0.25):
+            self.shift, self.expected[item] = shift + aside, near
+            try:
+                self._look(ctrl, env, item, moment)
+            except NotSeen:
+                continue
+            if best is None or self.fit > best[0]:
+                best = self.fit, self.pos, self.R, self.seen_from
+            if self.fit > GOOD_FIT:
+                break
+        self.shift, self.expected[item] = shift, near
+        if best is None:
+            raise NotSeen(f"nothing on the counter has the outline of a {env._item_type[item]} ({moment}), from three spots")
+        self.fit, self.pos, self.R, self.seen_from = best
+        self.expected[item] = self.pos.copy()
+        self.fresh = (item, moment)
+        return self.pos.copy(), self.R.copy()
+
+    def _look(self, ctrl, env, item, moment):
+        """One picture. Sets where the item is and how well its outline fits (0 to 1)."""
+        from . import aharobot_loading as al
+
         m, d = env.model, env.data
         self._open_eyes(m)
         fr = self._go_and_see(ctrl, al, back=moment == "tipped")
@@ -105,7 +135,7 @@ class Eyes:
             entry["handle_deg"] = round(float(np.degrees(np.arccos(np.clip(best.R[:, 0] @ true_R[:, 0], -1, 1)))), 1)
         self.pos = best.pos + np.r_[self.drive_error * self.rng.standard_normal(2), 0]
         self.R, self.seen_from = best.R, fr.pos.copy()
-        self.fresh = (item, moment)
+        self.fresh, self.fit = (item, moment), best.fit
         if near is not None:
             self.expected[item] = self.pos.copy()
         return self.pos.copy(), self.R.copy()
@@ -172,7 +202,12 @@ class Eyes:
         return frame
 
     def _best(self, fr, dets, t, rest, yaw0, near=None, z0=None):
-        tries = [(self.locator.locate(fr, x, types=[t], resting=rest, yaw0=yaw0, z0=z0), x) for x in dets]
+        def find(x):
+            r = rest
+            if r is None and ITEM_TYPES[t].kind == "hollow" and near is not None:
+                r = ("up",)  # as it was left on the counter: half hidden, one can look as if it's lying down
+            return self.locator.locate(fr, x, types=[t], resting=r, yaw0=yaw0, z0=z0)
+        tries = [(find(x), x) for x in dets]
         # a plate lower in a pile may have been pushed along a little
         off = lambda q: 0.0 if near is None else float(np.linalg.norm(q.pos[:2] - near[:2]))  # noqa: E731
         return max((q for q in tries if q[0] is not None and off(q[0]) < (0.10 if ITEM_TYPES[t].kind == "plate" else 0.06)), default=(None, None),

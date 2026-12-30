@@ -18,7 +18,7 @@ ROBOTS = {
     "tall_onepost": dict(open=20.4, close=22.6, pick=27.4, place=42.4),
     "pitch_onepost": dict(open=19.1, close=30.2, pick=27.8, place=44.2),
 }
-PULL = {"shelf": 57.0, "pull": 72.0, "none": 0.0}  # getting an edge of the fold to stick out, put_away.py --shelf (in and out) or --from-fold
+PULL = {"shelf": 59.0, "pull": 72.0, "none": 0.0}  # getting an edge of the fold to stick out, put_away.py --shelf (in and out) or --from-fold
 FOLD = 30.0  # 16 (shorts) to 39 (short tops)
 SPREAD = 60.0  # guess
 SET_ASIDE = 35.0  # guess: setting a folded piece down in a bag or on a tray, like the simplest placings in a drawer

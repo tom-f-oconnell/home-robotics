@@ -57,6 +57,7 @@ class Mop:
     swing: tuple = (math.radians(-74), math.radians(41))  # ...but never beyond these angles
     lift: float = 0.60  # the hand's distance when it lifts the head off, handle upright
     elbow: tuple = (0.0, 0.70)  # an elbow that swings out level: how far from the shoulder, and its lowest height
+    wrist: float = 0.10  # the gripper's housing reaches this far to the side of the handle's plane
     clear: float = 0.04  # m kept between the tool or hand and furniture
     head_h: float = 0.10  # the head with its bottle is about this tall and stays this low
 
@@ -292,7 +293,7 @@ class FloorPlanner:
             for t in np.arange(0.12, m.top + 0.01, 0.06):
                 pts.append((rho * u[0], rho * u[1], t + m.joint_h)), rad.append(m.clear + (0.045 if t < 0.32 else 0.02))
             for k in (0.0, 0.08, 0.16, 0.24):
-                pts.append(((rho - k) * u[0], (rho - k) * u[1], m.length + m.joint_h)), rad.append(0.07 + m.clear)
+                pts.append(((rho - k) * u[0], (rho - k) * u[1], m.length + m.joint_h)), rad.append(m.wrist + m.clear)
         return self._gap(base, np.array(pts), np.array(rad))
 
     def _tool_points(self, rs):
@@ -313,7 +314,7 @@ class FloorPlanner:
                 rad.append(m.clear + (0.045 if t < 0.32 else 0.02))  # the bottle, then the bare handle
             hand = (rr - m.length * math.sin(t0), m.length * math.cos(t0) + m.joint_h)
             for k in (0.0, 0.08, 0.16, 0.24):  # the hand comes from behind and a little below
-                pts.append((hand[0] - k * math.cos(t0), 0.0, hand[1] - k * math.sin(t0))), rad.append(0.07 + m.clear)
+                pts.append((hand[0] - k * math.cos(t0), 0.0, hand[1] - k * math.sin(t0))), rad.append(m.wrist + m.clear)
             all_pts.append(pts)
         self._tool_key, self._tool = key, (np.array(all_pts), np.array(rad))
         return self._tool

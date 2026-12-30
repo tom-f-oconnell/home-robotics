@@ -7,7 +7,7 @@ How it works and how to run it: [sim/mopping/README.md](../../sim/mopping/README
 
 | Time (UTC) | Question | Answer |
 | --- | --- | --- |
-| | None asked | |
+| 06:18 | May the robot move the chairs first? (asked with the first results) | None yet. The project's coordinator chose to try it, as an option that can be left out |
 
 ## Time
 
@@ -53,7 +53,7 @@ Videos (60x speed) are in the project files under `home-robotics-sim/mopping/`.
   Length (46 in), head (11 x 5 in), and spray reach (about 48 cm) come from shop listings and reviews.
 - One round, from the far end to the doorway. A second round after the floor dries is possible
   (`rounds=2`); on paper it adds about 4% of the open floor. Not run yet.
-- Chairs stay where they are. Under the dining table and between its chairs is most of what is missed.
+- In the plain task `mop_room` the chairs stay where they are.
 - The floor map, furniture and walls are known beforehand.
 - The handle may rest against the palm of the hand that holds it; that does not count as a stray contact.
 - The right hand holds the mop and the left presses the button.
@@ -70,4 +70,61 @@ Videos (60x speed) are in the project files under `home-robotics-sim/mopping/`.
 ## Useful to know from Tom, when convenient
 
 1. A photo of the grip with its button, and of how the mop is stored.
-2. Whether chairs may be moved out of the way first.
+2. Whether chairs may be moved out of the way first, and where they may wait.
+
+## Add-on: moving a chair out first (started 06:19 UTC)
+
+Use the task `mop_room_chairs` instead of `mop_room`. The robot drags one dining chair into the hall
+with both hands on its back, mops, lets the floor dry, and puts the chair back. If it cannot get to
+the chair, it mops around it.
+
+### Results
+
+All eight runs with the same code, finished at 10:26 UTC. Every check passed in all of them.
+
+| Robot | Layout | Open floor mopped, chair left | Chair moved | Robot time, chair left | Chair moved |
+| --- | --- | --- | --- | --- | --- |
+| `tall_onepost` | 0 | 53.9% | 61.6% | 42 min | 56 min |
+| `tall_onepost` | 1 | 53.5% | 55.1% | 55 min | 50 min |
+| `pitch_onepost` | 0 | 56.1% | 66.0% | 46 min | 53 min |
+| `pitch_onepost` | 1 | 52.0% | 69.1% | 45 min | 63 min |
+
+- **Moving the chair adds 8 to 17 points of the open floor in three of the four rooms, and 2 in the
+  fourth.** The tall robot gains less, because its elbow swings out and needs more room by the table.
+- The chair is not the main limit. On paper, taking the dining table away as well would give about 74%
+  (pitch robot, layout 0). The rest is lost to other furniture, and to keeping a dry way to the door.
+- Moving the chair takes 66 to 93 s each way. It ended 2 to 3 cm from where it had been.
+
+The figures under "Results" above are from 06:18, before the fixes below. The new figures for the
+chair left in place are the current ones.
+
+### Time
+
+| Time (UTC) | After 06:19 | What |
+| --- | --- | --- |
+| 06:27 | 0:08 | First working chair move, `pitch_onepost` |
+| 06:33 | 0:14 | Chair out and back, both robots, layouts 0 and 1: 4 of 4, 65 to 95 s each way |
+| 07:01 | 0:42 | Layout 1 runs bumped the dining table: with the chair gone the robot works right beside it, and the plan had not kept room for the upright handle and the hand's full swing. Fixed in the plan |
+| 07:19 | 1:00 | **First whole room with the chair moved and every check passed** (`pitch_onepost`, layout 0, before that fix) |
+| 08:14 | 1:55 | One rear wheel crossed wet floor (`tall_onepost`, layout 0). The robot now checks each drive against the floor it really wetted, and goes round |
+| 08:56 to 09:58 | 3:39 | The runs without the chair move showed four more faults: a wrist brushed the wall, pushing the mop had pushed the base back into a wall (up to 9 cm), the still dry mop counted as wetting the hall, and the robot kept pushing when the mop caught on the sofa. All fixed; it now feels a caught mop by how far its joints trail, and stops that stroke |
+| 10:26 | 4:07 | **All 8 runs, same code, every check passed** |
+
+No answer from Tom was needed to do this.
+
+### Choices made without asking
+
+- Only the chair on the room side of the table moves. The other one stands between the table and the
+  wall, where the robot cannot get to it, and on paper moving it adds nothing.
+- The chair waits in the hall. The floor gets 10 minutes to dry before it comes back.
+- The robot lifts the chair's back by 1.5 cm while dragging, so that only the front legs slide.
+- The chair is back in place when it is within 5 cm and 5 degrees.
+
+### Still faked
+
+- The chair weighs 4.5 kg on felt pads (friction 0.3), and its back is a flat board 2.4 cm thick
+  with a clear top edge. A heavy chair, bare feet on a rough floor, or a rounded back is untested.
+- The simulator says where the chair is. The hall is empty and wide.
+- Drying is a skipped wait.
+- In layout 2 there is no room for either robot to get to the chair, so it would mop around it.
+  That layout was only tried for the chair move, not as a whole run.

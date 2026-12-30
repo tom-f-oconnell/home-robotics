@@ -132,3 +132,11 @@ def test_slides_the_table_shelf_in_and_out(robot):
     w.d.qpos[w.m.joint("garment_free").qposadr[0]] += 5  # taken away
     mujoco.mj_forward(w.m, w.d)
     assert pa.slide_shelf(w, ctrl, tr, dr.TABLE_Y - dr.SHELF_D), tr.notes
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_finds_arm_motions_for_the_tray(robot):
+    import tray_reach
+
+    r = tray_reach.job((robot, 50, "tshirt", 300, True, "r"))
+    assert r["found"], r

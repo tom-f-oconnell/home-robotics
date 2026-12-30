@@ -9,6 +9,8 @@ The robot is the folder's name. Planned = the same folds on a sheet of paper (pa
   off_mm   how much further onto the leaf (toward the robot, or to its right) the edge's middle ended than planned
   worst_mm the same for the strip of the edge that is furthest off, over the middle 70% of its length
   tilt_deg how far the edge is turned from the planned one
+  askew_deg, spread_mm  how far it is turned from the table's edge, and between its nearest and furthest strip. These
+           two hold for --square too; the ones above compare with a plan without it
 """
 
 from __future__ import annotations
@@ -58,6 +60,8 @@ def one(path):
         _, want, span = edge(ep.states[-1], SIDE[kind])
         at, got, _ = edge(last, SIDE[kind], span)
         off = got - want
+        there = np.isfinite(got)
+        row |= dict(askew_deg=round(float(np.degrees(np.arctan(np.polyfit(at[there], got[there], 1)[0]))), 1), spread_mm=round(1000 * float(np.ptp(got[there]))))
         ok = np.isfinite(off)
         row |= dict(off_mm=round(1000 * float(np.median(off[ok]))), worst_mm=round(1000 * float(off[ok][np.abs(off[ok]).argmax()])),
                     tilt_deg=round(float(np.degrees(np.arctan(np.polyfit(at[ok], off[ok], 1)[0]))), 1), error="")
@@ -67,7 +71,7 @@ def one(path):
 
 
 if __name__ == "__main__":
-    names = ["robot", "garment", "asset", "seed", "edge", "start_off_mm", "off_mm", "worst_mm", "tilt_deg", "error"]
+    names = ["robot", "garment", "asset", "seed", "edge", "start_off_mm", "off_mm", "worst_mm", "tilt_deg", "askew_deg", "spread_mm", "error"]
     w = csv.DictWriter(sys.stdout, names)
     w.writeheader()
     with ProcessPoolExecutor(4) as ex:
