@@ -2,6 +2,7 @@
 
     xml, extra = trash_can.mjcf(pos=(1.0, -0.4), yaw=0.3)     # body text, and text outside the worldbody
     entry = trash_can.tool_entry()                            # for the house tool list
+    env.hooks.append(trash_can.LimpTape(m, d))                # lets a loop fall once it has been pulled
     trash_can.mouth(m, d)                                     # how wide the bag's mouth is (m)
 
 The bag: its hem is folded over the rim, as a loop of 12 small nodes that hang outside the
@@ -125,6 +126,21 @@ def loop_entries(name="trash_can") -> list[dict]:
              "location": {"known": True}, "size_m": [0.014, 0.036, 0.032], "uses": ["pull up to close the bag"],
              "grasp_points": {"top": {"pos": [0, 0, 0.008], "approach": [0, 0, -1], "opening": [1, 0, 0]}}, "sim_body": f"loop_{side}"}
             for side in ("left", "right")]
+
+
+class LimpTape:
+    """Step hook: a loop sticks out from the hem or lies over the rim, until it is lifted more than 3 cm.
+    From then on it is limp tape, which falls when it is let go (its own friction would hold it up in the air)."""
+
+    def __init__(self, m, d):
+        self.left = {side: [m.joint(f"loop_{side}_{ax}") for ax in "zxy"] for side in ("left", "right")}
+
+    def __call__(self, m, d):
+        for side, joints in list(self.left.items()):
+            if d.qpos[joints[0].qposadr[0]] > 0.03:
+                for j in joints:
+                    m.dof_frictionloss[j.dofadr[0]], m.dof_damping[j.dofadr[0]] = 0.005, 0.1
+                del self.left[side]
 
 
 def mouth(m, d) -> float:

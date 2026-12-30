@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from homebot.robot import SIDE
 from homebot.core import Check, SkillResult, skill
 from homebot.skills.manipulation import carried_bodies, drive, grasp_tcp, holding_checks, item_bodies, park_idle, reach_from_above
 
@@ -20,7 +21,7 @@ def pull_loops_shut(ctx, loops: list, can: str, hand: str = "right", height: flo
     for loop in loops:
         p, R = grasp_tcp(ctx, loop, "top")
         c, _, _ = ctx.world.container_opening(can)
-        way = [p + t * (c + [0, 0, height] - p) for t in (0.0, 1.0)]
+        way = [p, c + [0, 0, height]]
         rim = p + [0, 0, 0.10]  # straight up first, so the hem comes over the rim
         ignore = item_bodies(ctx, can)
         plan = r.plan({hand: [(p + [0, 0, 0.12], R), (p, R), (rim, R), (way[1], R)]}, near=c[:2], ignore=ignore, tol=0.01,
@@ -53,7 +54,8 @@ def pull_loops_shut(ctx, loops: list, can: str, hand: str = "right", height: flo
         checks += holding_checks(ctx, loop, [hand])
         out[loop] = {"height_over_rim_m": round(reached, 3), "held_back_mm": round(1000 * pull, 1)}
         r.set_gripper(hand, 0.05)
-        hp, hR = r.tcp_pose(hand)
-        r.move_hands({hand: (hp + [0, 0, 0.12], hR)}, 1.0, steps=2, fold=False)
+        up = np.array(j, float)  # off the loop with the lift alone, the arm holds its shape
+        up[0] = min(up[0] + 0.12, r.m.jnt_range[r.ctrl.jids[SIDE[hand]][0], 1])
+        r.move_joint_targets({hand: up}, 1.2)
         r.wait(0.3)
     return SkillResult.from_checks(checks, "cinch:", out)

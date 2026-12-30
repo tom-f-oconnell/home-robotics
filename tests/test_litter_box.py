@@ -55,6 +55,20 @@ def test_bag_stays_open_until_both_loops_are_pulled():
     assert tc.mouth(m, d) < 0.10 < one
 
 
+def test_a_loop_that_is_let_go_falls():
+    m, d = _can()
+    limp = tc.LimpTape(m, d)
+    limp(m, d)
+    assert set(limp.left) == {"left", "right"}
+    _pull(m, d, "left", 0.38)
+    top = d.body("loop_left").xpos[2]
+    limp(m, d)
+    assert set(limp.left) == {"right"}
+    for _ in range(3000):
+        mujoco.mj_step(m, d)
+    assert d.body("loop_left").xpos[2] < top - 0.15
+
+
 def test_clumps_rest_in_the_bed_and_grains_fall_through_the_scoop():
     rng = np.random.default_rng(3)
     lay = lb.Layout(box=(0, 0, 0), lid_spot=(1.5, 0, 0), stand=(-1.5, 0, 1.57), clumps=lb.make_clumps(rng))
