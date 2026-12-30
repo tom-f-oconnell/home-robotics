@@ -93,6 +93,9 @@ def setup(seed, run_dir):
     env = SimpleEnv(build(lay, n), start=lay["start"], seed=seed,
                     footprints=[Rect((0, 1.0), (1.2, 1.0)), Rect((-0.5, 1.63), (2.0, 1.0))]
                     + [Rect(lay[b], (0.08, 0.08)) for b in ("water_bowl", "food_bowl")])
+    # MuJoCo's solver stops when the whole scene's error is small, which next to a 50 kg robot
+    # leaves 0.8 g pieces of kibble stuck in an overturned cup
+    env.model.opt.tolerance = env.model.opt.noslip_tolerance = 1e-13
     env.robot.ctrl.EXACT_ROLL = True  # a container held upside down is not the same grip
     r = cat_bowls.R_OUT - cat_bowls.WALL
     pts, cap = pitcher.inside_points()

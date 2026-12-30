@@ -5,15 +5,123 @@
   "author": "Claude (written by hand in the project thread; no model call)",
   "description": "Top up the cat's water bowl on the floor with a decanter filled at the kitchen tap, and give a 2 oz portion of dry food from a counter-top dispenser.",
   "steps": [
-    {"id": "get_decanter", "skill": "slide_out", "args": {"item": "decanter", "hand": "right"}, "on_fail": {"retry": 1}},
-    {"id": "fill", "skill": "fill_at_tap", "args": {"item": "decanter", "tap": "tap", "ml": 600, "hand": "right"}, "on_fail": "abort", "why": "60% full: it can lean 75 degrees before any runs out"},
-    {"id": "pour_water", "skill": "pour_into", "args": {"item": "decanter", "target": "water_bowl", "hand": "right", "fill_to": 0.8}, "on_fail": "continue"},
-    {"id": "decanter_back", "skill": "slide_back", "args": {"item": "decanter", "hand": "right"}, "on_fail": "abort"},
-    {"id": "dispense", "skill": "turn_knob", "args": {"control": "dispenser_knob", "deg": 360, "hand": "right"}, "on_fail": "continue", "why": "two half-turn twists, about 2 oz (57 g), a day's dry food for one cat"},
-    {"id": "get_cup", "skill": "slide_out", "args": {"item": "food_cup", "hand": "right"}, "on_fail": {"retry": 1}},
-    {"id": "pour_food", "skill": "pour_into", "args": {"item": "food_cup", "target": "food_bowl", "hand": "right", "max_deg": 130}, "on_fail": "continue"},
-    {"id": "cup_back", "skill": "slide_back", "args": {"item": "food_cup", "hand": "right"}, "on_fail": "continue"},
-    {"id": "tuck", "skill": "tuck_arms", "args": {}, "on_fail": "continue"}
+    {
+      "id": "get_decanter",
+      "skill": "slide_out",
+      "args": {
+        "item": "decanter",
+        "for_tap": "tap"
+      },
+      "on_fail": {
+        "retry": 1
+      },
+      "why": "the hand away from the lever holds it, the other works the lever"
+    },
+    {
+      "id": "fill",
+      "skill": "fill_at_tap",
+      "args": {
+        "item": "decanter",
+        "tap": "tap",
+        "ml": 600
+      },
+      "on_fail": "abort",
+      "why": "60% full: it can lean about 70 degrees before any runs out"
+    },
+    {
+      "id": "set_down",
+      "skill": "slide_back",
+      "args": {
+        "item": "decanter",
+        "unless_in": "right"
+      },
+      "on_fail": "abort",
+      "why": "only the right hand gets down to the floor; does nothing if the right hand has it"
+    },
+    {
+      "id": "take_over",
+      "skill": "slide_out",
+      "args": {
+        "item": "decanter",
+        "hand": "right"
+      },
+      "on_fail": {
+        "retry": 1
+      }
+    },
+    {
+      "id": "pour_water",
+      "skill": "pour_into",
+      "args": {
+        "item": "decanter",
+        "target": "water_bowl",
+        "fill_to": 0.8
+      },
+      "on_fail": "continue"
+    },
+    {
+      "id": "decanter_back",
+      "skill": "slide_back",
+      "args": {
+        "item": "decanter"
+      },
+      "on_fail": "abort"
+    },
+    {
+      "id": "dispense",
+      "skill": "turn_knob",
+      "args": {
+        "control": "dispenser_knob",
+        "deg": 360
+      },
+      "on_fail": "continue",
+      "why": "two half-turn twists, about 2 oz (57 g), a day's dry food for one cat"
+    },
+    {
+      "id": "get_cup",
+      "skill": "slide_out",
+      "args": {
+        "item": "food_cup"
+      },
+      "on_fail": {
+        "retry": 1
+      }
+    },
+    {
+      "id": "pour_food",
+      "skill": "pour_into",
+      "args": {
+        "item": "food_cup",
+        "target": "food_bowl",
+        "max_deg": 120
+      },
+      "on_fail": "continue",
+      "why": "past level, or real kibble stays in the cup"
+    },
+    {
+      "id": "cup_back",
+      "skill": "slide_back",
+      "args": {
+        "item": "food_cup"
+      },
+      "on_fail": "continue"
+    },
+    {
+      "id": "tuck",
+      "skill": "tuck_arms",
+      "args": {},
+      "on_fail": "continue"
+    }
   ],
-  "success": ["water_bowl_full", "food_portion_in_bowl", "nothing_spilled", "tap_off", "bowls_not_moved", "decanter_home", "cup_home", "no_self_contact", "no_stray_contact"]
+  "success": [
+    "water_bowl_full",
+    "food_portion_in_bowl",
+    "nothing_spilled",
+    "tap_off",
+    "bowls_not_moved",
+    "decanter_home",
+    "cup_home",
+    "no_self_contact",
+    "no_stray_contact"
+  ]
 }

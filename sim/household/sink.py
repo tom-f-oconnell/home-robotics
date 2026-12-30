@@ -1,4 +1,5 @@
-"""A kitchen counter with a sink and a single-lever tap, as MJCF text.
+"""A kitchen counter with a sink and a single-lever tap, as MJCF text (angles in degrees,
+MuJoCo's default).
 
 Counter frame: x along the counter, the front edge at y = 0, the wall behind at y = DEPTH.
 The lever stands beside the tap and tips forward (towards the robot) to open. Sizes are
@@ -46,7 +47,7 @@ def counter(x0: float = -1.2, x1: float = 1.2, lever_side: int = 1) -> str:
     # fixed to the world, but a body of its own so that contacts name it
     return f"""<body name="counter">{chr(10).join(parts)}</body>
 <body name="tap_lever" pos="{lever_side * LEVER_X} {LEVER_Y} {LEVER_BASE_Z}">
-  <joint name="tap_lever" type="hinge" axis="1 0 0" range="0 {LEVER_MAX:.4f}" limited="true" frictionloss="{LEVER_FRICTION}" damping="0.05" armature="0.0005"/>
+  <joint name="tap_lever" type="hinge" axis="1 0 0" range="0 {np.degrees(LEVER_MAX):.4f}" limited="true" frictionloss="{LEVER_FRICTION}" damping="0.05" armature="0.0005"/>
   <geom name="tap_lever" type="capsule" size="0.007" fromto="0 0 0.02 0 0 {LEVER_LEN}" mass="0.08" rgba="0.6 0.62 0.65 1" friction="1 0.01 0.001"/>
 </body>"""
 
