@@ -59,6 +59,7 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 | `sim/grasp_model/` | NVIDIA's GraspGen-X grasps on our dishes, compared with the hand-written ones (CPU is fine) |
 | `sim/clothes_storage/` | Pairing socks from a picture, learning what is kept in which drawer, and putting folded clothes there (MuJoCo, CPU is fine) |
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
+| `sim/power/` | Battery energy and peak power of the dishwasher chores, for both robots, with a suggested battery and charging dock |
 | `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor, for both robots (MuJoCo, CPU is fine) |
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
 | `homebot/practice/` | Grasp practice for the robot with laundry and dishes: self-resetting sessions, recording, learning from the recordings, 3D scans of dishes |
@@ -159,6 +160,10 @@ the shelf (cups and bowls stay upside down). In the
 robots. A whole load in one go (9 to 15 dishes, plates stacked at 1.55 m, cups and bowls at 1.83 m)
 also works: over 7 layouts, 130 of 136 dishes with `tall_onepost`, which runs out of room for cups on a
 crowded shelf, and 136 of 136 with `pitch_onepost` ([details](sim/design_study/README.md)).
+Starting from a shut dishwasher, the robot can also open the door, move the racks, and put the cutlery and
+chef knife away in the same run: in 8 runs (4 per robot)
+it put away all 112 dishes, 45 of 52 pieces of cutlery and 7 of 8 chef knives, in 45 to 57 simulated minutes a run.
+The simulator still opens the cutlery drawer.
 Loading is harder in the realistic one: in another test it fell from 30 to 21 of 30 for the taller lift
 without a post, and from 20 to 11 of 30 for the new arms.
 
@@ -189,7 +194,8 @@ duties, and the Taobao parts need a forwarding agent outside China.
 **The landed costs above** leave out a computer and sales tax. They assume 40% duty on
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
 the exact rate depends on each part's customs code), $200 to $400 of freight (a guess), and
-reusing an ODrive 3.6 already owned (saves $38). Reusing the 6374 motor saves almost nothing,
+reusing an ODrive 3.6 already owned (saves $38; a 24 V one won't work with the
+[suggested battery](sim/power/README.md), which with its charger, dock and fuses adds about $490). Reusing the 6374 motor saves almost nothing,
 because each lift already comes with a stepper.
 
 **Existing open-source arms instead of our own:**
