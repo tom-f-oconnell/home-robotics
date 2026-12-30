@@ -1462,8 +1462,9 @@ def main():
     ap.add_argument("--pull", type=float, nargs=2, default=None, metavar=("OUT", "PRESS"),
                     help="after folding, pull the fold out until it sticks out OUT m over the table's front edge, "
                          "fingertips pressed PRESS m into the pile; PRESS 0: by holding its near edge")
-    ap.add_argument("--friction", type=float, nargs=2, default=None, metavar=("CLOTH", "TABLE"),
-                    help="friction of cloth on cloth and of cloth on the table (default 0.25 and 0.61)")
+    ap.add_argument("--friction", type=float, nargs="+", default=None, metavar="MU",
+                    help="friction of cloth on cloth, of cloth on the table and, if given, of cloth on the fingers "
+                         "(default 0.25 0.61 0.61)")
     ap.add_argument("--assets", default=None,
                     help="other LeHome garments of this kind (garments.ASSETS), e.g. Seen_1,Unseen_0 or all; "
                          "default: the one everything was tuned on")
@@ -1488,6 +1489,8 @@ def main():
         ap.error("--resume is for one seed (--seed) of the default garment")
     if a.edge_out and (a.pull or a.layout != "fixed"):
         ap.error("--edge-out goes with neither --pull nor --layout auto")
+    if a.friction and len(a.friction) not in (2, 3):
+        ap.error("--friction takes two or three numbers")
     fn.MU = tuple(a.friction) if a.friction else None
     seeds = [a.seed]
     if a.seeds:
