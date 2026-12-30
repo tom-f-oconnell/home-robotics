@@ -261,10 +261,11 @@ class AhaRobotUnloader:
                      keep_out=lambda x, y, yaw: self._footprint_blocked(x, y, yaw, margin=0.02))
         e.ctrl.move_joints(s, plan.qs[0], 0.8)
 
-    def pick(self, name: str, seen=None) -> Attempt:
+    def pick(self, name: str, seen=None, skip=()) -> Attempt:
         """seen: (type, position, rotation) as found by the robot's own camera. Without it the
         pose comes from the simulator. `name` is then only the piece nearest to it, and the
-        Attempt names the piece that is really in the fingers."""
+        Attempt names the piece that is really in the fingers. skip: grasps not to try again; those
+        tried are in self.tried afterwards."""
         e, s = self.env, self.side
         kind = seen[0] if seen else e._item_type[name]
         m, d = e.model, e.data
@@ -280,7 +281,8 @@ class AhaRobotUnloader:
             # the same grasps with the hand rolled half a turn
             return w + [(n, p, Rw @ np.diag([-1.0, -1.0, 1.0]), o) for n, p, Rw, o in w]
 
-        used, replans = set(), 0
+        used, replans = set(skip), 0
+        self.tried = used
         knife_or_fork = kind in CUTLERY + ("chef_knife",)
         # other dishwasher items may get nudged by the fingers; that's allowed
         loose = [i.name for i in e.layout.to_unload]

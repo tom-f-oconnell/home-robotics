@@ -198,7 +198,7 @@ def unload_seen(env, ctrl, robot, log=print, looks=30, seed=0):
     for look in range(looks):
         t0, w0 = d.time, time.time()
         found = eyes.basket()
-        again = lambda f: sum(np.linalg.norm(f.pos - p) < 0.008 for p in failed) // 2  # noqa: E731
+        again = lambda f: sum(np.linalg.norm(f.pos - p) < 0.008 for p, _ in failed) // 2  # noqa: E731
         enough = 1.3 if not idle else 1.1
         # and sure of the type too, unless nothing better is left
         good = [f for f in found if f.sure > enough and again(f) <= idle and (f.margin > 0.08 or idle)]
@@ -219,7 +219,8 @@ def unload_seen(env, ctrl, robot, log=print, looks=30, seed=0):
             t1 = time.time()
             near = min(names, key=lambda n: np.linalg.norm(d.xpos[m.body(n).id] - f.pos))  # for the log and the planner
             off = np.linalg.norm(d.xpos[m.body(near).id] - f.pos)
-            a = u.pick(near, seen=(f.type, f.pos, f.R))
+            before = set().union(*[t for p, t in failed if np.linalg.norm(p - f.pos) < 0.015])
+            a = u.pick(near, seen=(f.type, f.pos, f.R), skip=before if len(before) < 12 else ())
             notes, n = [f"{a.stage}: {a.note}"], a.item
             if a.ok:
                 got_one = True
@@ -229,7 +230,7 @@ def unload_seen(env, ctrl, robot, log=print, looks=30, seed=0):
                     b = u.place_on_counter(n)
                     notes.append(f"{b.stage}: {b.note}")
             else:
-                failed.append(f.pos)
+                failed.append((f.pos, set(u.tried)))
             g.set_gripper(ctrl, "r", 0.05)
             r = next(r for r in sc.evaluate() if r.name == n)
             log(json.dumps(dict(robot=robot, item=n, taken_for=f.type, sure=round(float(f.sure), 2), off_mm=round(1000 * off),
