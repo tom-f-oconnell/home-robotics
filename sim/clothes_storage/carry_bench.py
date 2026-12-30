@@ -284,8 +284,11 @@ def main():
     ap.add_argument("--pad-backing", type=float, default=0.008, help="m added behind the 4 mm pads, so that cloth can't get through them")
     ap.add_argument("--opened", type=num(float), default=[0.03], help="m each finger opens to let go")
     ap.add_argument("--apart", type=num(float), default=[0.0], help="m between two hands side by side; 0 = one hand")
+    ap.add_argument("--friction", type=num(float), default=None,
+                    help="cloth on cloth, on the table, on the fingers, with commas; default 0.25,0.61,0.61 (a guess)")
     ap.add_argument("--no-sway", action="store_true", help="skip the moves sideways, to test laying down only")
     a = ap.parse_args()
+    fn.MU = tuple(a.friction) if a.friction else None
     for robot, pick, grip, over, inset, closed, tilt, speed, low, opened, apart in itertools.product(
             a.robot, a.pick, a.grip, a.over, a.inset, a.closed, a.tilt, a.speed, a.low, a.opened, a.apart):
         bench(robot, pick, grip, closed, tilt, a.width, a.length, a.cell, over, inset, speed, a.device, a.out, low, opened, not a.no_sway,

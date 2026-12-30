@@ -28,6 +28,7 @@ import numpy as np
 CHASSIS = ((-0.585, 0.070), (-0.277, 0.277))
 WALL_H = 1.0  # m: low, so that cameras see in; taller than anything here needs
 WALL_T = 0.05
+FELT = 0.3  # friction of felt pads under chair legs on a hard floor (a guess, not measured)
 
 
 @dataclass
@@ -145,6 +146,15 @@ class Room:
         """Something a task put on the floor that the base must not run into."""
         self.extra[name] = (tuple(xy), tuple(half), float(yaw))
 
+    def move(self, name: str, xy, yaw: float):
+        """A piece of furniture now stands somewhere else (see mjcf(movable=...))."""
+        f = next(f for f in self.furniture if f.name == name)
+        f.xy, f.yaw, self._fp = (float(xy[0]), float(xy[1])), float(yaw), None
+
+    def without(self, *names) -> "Room":
+        """The same room with some pieces of furniture taken away."""
+        return Room(self.seed, self.length, self.width, self.door, [f for f in self.furniture if f.name not in names], dict(self.extra))
+
     def footprints(self, legs: bool = False) -> dict:
         """{name: [(xy, (hx, hy), yaw), ...]}: what stands on the floor. By default the
         whole outline of each piece (the robot cannot go under a table). legs=True: only
@@ -169,7 +179,7 @@ class Room:
         lx, ly = (x0 + x1) / 2, (y0 + y1) / 2
         ctr = (x + c * lx - s * ly, y + s * lx + c * ly)
         half = ((x1 - x0) / 2 + margin, (y1 - y0) / 2 + margin)
-        if not hasattr(self, "_fp") or self._fp_n != len(self.extra):
+        if getattr(self, "_fp", None) is None or self._fp_n != len(self.extra):
             self._fp = [r for rs in self.footprints().values() for r in rs]
             self._fp += [(tuple(b.center[:2]), tuple(b.half[:2]), 0.0) for b in self.walls()]
             self._fp_n = len(self.extra)
@@ -202,9 +212,10 @@ class Room:
 
     # ---------------------------------------------------------------- MuJoCo
     def mjcf(self, extra_worldbody: str = "", extra_top: str = "", timestep: float = 0.002, noslip: int = 10,
-             cone: str = "elliptic", floor_friction: float = 0.8, offscreen=(1280, 960)) -> str:
+             cone: str = "elliptic", floor_friction: float = 0.8, offscreen=(1280, 960), movable: dict | None = None) -> str:
         """The room as MuJoCo XML, without a robot. extra_worldbody goes inside <worldbody>,
-        extra_top beside it (assets, equalities, actuators, sensors)."""
+        extra_top beside it (assets, equalities, actuators, sensors). movable: {name: kg} of
+        furniture that can be moved, sliding over the floor on felt pads (friction FELT)."""
         def v(p):
             return " ".join(f"{float(x):.4f}" for x in p)
 
@@ -213,6 +224,14 @@ class Room:
 
         out = []
         for f in self.furniture:
+            kg = (movable or {}).get(f.name)
+            if kg:
+                vol = sum(h[0] * h[1] * h[2] for _, h, _ in f.parts)
+                extra = [f' mass="{kg * h[0] * h[1] * h[2] / vol:.4f}"' + (f' friction="{FELT} 0.005 0.0001" priority="1"' if c[2] - h[2] < 0.01 else "")
+                         for c, h, _ in f.parts]
+                geoms = "".join(f'<geom type="box" pos="{v(c)}" size="{v(h)}" rgba="{rgba}"{e}/>' for (c, h, rgba), e in zip(f.parts, extra))
+                out.append(f'<body name="{f.name}" pos="{f.xy[0]:.4f} {f.xy[1]:.4f} 0.0005" quat="{q(f.yaw)}"><freejoint/>{geoms}</body>')
+                continue
             geoms = "".join(f'<geom type="box" pos="{v(c)}" size="{v(h)}" rgba="{rgba}"/>' for c, h, rgba in f.parts)
             out.append(f'<body name="{f.name}" pos="{f.xy[0]:.4f} {f.xy[1]:.4f} 0" quat="{q(f.yaw)}">{geoms}</body>')
         for b in self.walls():

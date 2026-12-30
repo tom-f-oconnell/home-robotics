@@ -120,9 +120,10 @@ def wheel_points(base) -> np.ndarray:
 
 class FloorPlanner:
     def __init__(self, room, mop: Mop | None = None, size: float = 0.05, hall: float = 1.6, margin: float = 0.05,
-                 zone=None, wet_margin: float = 0.02):
+                 zone=None, wet_margin: float = 0.02, strokes: bool = True):
         """zone: optional fn(points (n, 2)) -> mask of the floor to do (default: the whole
-        room). hall: how far out through the doorway (metres past the wall) the base may go."""
+        room). hall: how far out through the doorway (metres past the wall) the base may go.
+        strokes=False: only for route(), which is much quicker to set up."""
         self.room, self.mop, self.size = room, mop or Mop(), size
         self.margin, self.wet_margin = margin, wet_margin
         self.boxes = room.boxes()
@@ -139,7 +140,8 @@ class FloorPlanner:
         if zone is not None:
             self.want &= zone(self.cells)
         self._lattice(x0, x1, y0, y1)
-        self._stations()
+        if strokes:
+            self._stations()
 
     # ---------------------------------------------------------------- base motion
     def _base_blocked(self, p, margin) -> bool:
@@ -222,6 +224,11 @@ class FloorPlanner:
         d = np.hypot(self.poses[:, 0] - pose[0], self.poses[:, 1] - pose[1])
         d = d + 0.3 * np.abs((self.poses[:, 2] - pose[2] + np.pi) % (2 * np.pi) - np.pi) + 1e3 * ~self.ok
         return int(d.argmin())
+
+    def route(self, start, goal):
+        """Waypoints from start to goal with moves a differential drive can make, or None."""
+        dry = np.zeros(len(self.cells), bool)
+        return self._route(self._graph(dry), self.node(start), self.node(goal), dry)
 
     # ---------------------------------------------------------------- strokes
     def _tool_clear(self, base, angle, rs, above=0.0) -> np.ndarray:

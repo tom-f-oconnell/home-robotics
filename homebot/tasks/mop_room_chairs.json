@@ -1,0 +1,19 @@
+{
+  "name": "mop_room_chairs",
+  "version": 1,
+  "author": "claude-in-thread-by-hand",
+  "scene": "mop_room_chairs",
+  "steps": [
+    {"id": "chair_out", "skill": "move_furniture", "args": {"item": "chair_1", "spot": "hall"}, "on_fail": "continue", "why": "The mop then gets at the floor the chair stood on and the floor it kept the robot from. If the robot can't get to it, it mops around it."},
+    {"id": "tuck_1", "skill": "tuck_arms", "args": {}, "why": "Safe to drive."},
+    {"id": "pick", "skill": "pick_tool", "args": {"item": "swiffer_wetjet", "hand": "right", "point": "grip", "lift": 0.06, "from_above": false, "square": true}, "why": "Take the mop by its grip, below the spray button."},
+    {"id": "clear_holder", "skill": "back_away", "args": {"distance": 0.35}, "why": "Pull it out of the open side of the holder."},
+    {"id": "mop", "skill": "mop_floor", "args": {"item": "swiffer_wetjet", "hand": "right", "rounds": 1}, "why": "From the far end back to the doorway, so the wheels stay on dry floor."},
+    {"id": "hang_up", "skill": "hang_up_tool", "args": {"item": "swiffer_wetjet", "hand": "right"}, "why": "Back in its holder."},
+    {"id": "tuck", "skill": "tuck_arms", "args": {}, "why": "Safe to drive."},
+    {"id": "dry", "skill": "let_floor_dry", "args": {"minutes": 10}, "why": "The chair goes back over the mopped floor."},
+    {"id": "chair_back", "skill": "move_furniture", "args": {"item": "chair_1", "spot": "home"}, "why": "Back to the table."},
+    {"id": "tuck_2", "skill": "tuck_arms", "args": {}, "why": "Safe to drive."}
+  ],
+  "success": ["floor_mopped", "no_wheel_on_wet_floor", "mop_back_in_holder", "no_self_contact", "no_stray_contact", "chair_back_in_place"]
+}
