@@ -8,8 +8,8 @@ No robot. plate_bench.py does the same with a neat four-layer pile.
 --edge says which side of the fold is to stick out, as seen by the robot that folded it: near (folded edge of long
 tops and short trousers), right (folded edge of long trousers), left (their open edge).
 
-  before_cm       how much the cloth moved by itself while settling, before the leaf moved (95th percentile)
-  moved_cm, moved_max   how far the cloth that lies on the table moved while the leaf went down (median, 95th percentile)
+  before_cm       how much the cloth moved by itself while settling, before the shelf or leaf moved (95th percentile)
+  moved_cm, moved_max   how far the cloth that lies on the table moved meanwhile (median, 95th percentile)
   hangs_cm        how far the edge hangs below the table's top, in 8 strips along it: lowest cloth, least to most
   stays           nothing slid off, and moved_max is under 1 cm
 """
@@ -37,8 +37,9 @@ STEP = 0.003  # m, thickness of the table top above the shelf
 TURN = {"near": 0.0, "right": -np.pi / 2, "left": np.pi / 2}  # brings that side to face -x
 
 
-def bench(rec, edge, over, leaf, mu, device, out, sticks=None):
-    """sticks: a pull-out shelf instead of the leaf, pushed in until this much of the edge sticks out (m)."""
+def bench(rec, edge, over, leaf, mu, device, out, sticks=None, furthest=0.045):
+    """sticks: a pull-out shelf instead of the leaf, pushed in until this much of the edge sticks out (m), at its middle; less if the
+    edge lies askew or is wavy and more than `furthest` would stick out somewhere, from where it slides off."""
     t0 = time.perf_counter()
     if rec == "pile":
         v, tri, _, _ = cb.folded(0.20, 0.22, 0.01, 0.0, "spine")
@@ -54,6 +55,9 @@ def bench(rec, edge, over, leaf, mu, device, out, sticks=None):
     strips = [(v[:, 1] >= p) & (v[:, 1] <= q) for p, q in zip(cuts, cuts[1:])]
     v[:, 0] += fn.TABLE["x"][0] - over - np.median([v[s, 0].min() for s in strips if s.any()])
     v[:, 2] += TT - top + 0.002
+    if sticks is not None:
+        past = max(fn.TABLE["x"][0] - over - v[s, 0].min() for s in strips if s.any())  # the edge's furthest strip, past its middle
+        sticks = max(0.01, min(sticks, furthest - past))
     fn.MU = mu
     fn.au.ROBOT_URDF = pb.plate_urdf(leaf if sticks is None else 0.5, 0.7)
 
@@ -127,6 +131,7 @@ def main():
     ap.add_argument("--over", type=num, default=(0.04,), help="m past the hinge; several with commas")
     ap.add_argument("--leaf", type=float, default=0.26, help="m, its depth")
     ap.add_argument("--shelf", type=float, default=None, metavar="M", help="a pull-out shelf instead of the leaf, pushed in until M metres of the edge stick out")
+    ap.add_argument("--furthest", type=float, default=0.045, help="m that no part of the edge may stick out further than")
     ap.add_argument("--friction", type=num, nargs="+", default=[(0.25, 0.61, 0.61)], help="cloth on cloth, on the table, on the leaf; several sets, with spaces between")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--out", type=Path, default=Path("runs/shelf_bench"))
@@ -134,7 +139,7 @@ def main():
     for rec in a.recording:
         for over in a.over:
             for mu in a.friction:
-                bench(rec, a.edge, over, a.leaf, mu, a.device, a.out, a.shelf)
+                bench(rec, a.edge, over, a.leaf, mu, a.device, a.out, a.shelf, a.furthest)
 
 
 if __name__ == "__main__":
