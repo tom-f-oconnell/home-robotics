@@ -667,8 +667,9 @@ Whole garments, one position (`docs/runs/pads_1230`; passes on the tall / pitch 
 
 Long trousers haven't been run with pads. The long tops that still fail do so in the last fold. The hands spread the hem as they carry it, to take out
 wrinkles, but they hold it 1 to 2 cm in from its corners, so on most shirts it ends up 1 to 3 cm wider than when it lay flat. Once let go it
-springs back to between 65 and 110% of its flat width, and the rule wants its corners well apart. `--hem-width flat` spreads the hands only as far as the hem's flat width. Without cloth,
-both designs do it for 10 of 11 long tops from two positions, the same number as can meet the rule at all (`Seen_2` can't). Not yet run on finely simulated cloth, so it's off by default.
+springs back to between 65 and 110% of its flat width, and the rule wants its corners well apart. Spreading the hands only as far as the hem's flat
+width didn't help: 12 of 22 against 14 (`docs/runs/hemflat_pads_1230`), so that option is gone. In both runs the corners come in by about 4 cm in all
+while the hands open, so the cause is in letting go, not in the spreading. Not solved.
 
 *Hem first* (`--hem-first`, short tops). On the pitch arms the hem is the
 problem: once the sides are folded in it is 8 to 11 cm wide, both hands don't fit, and taking its corners one
@@ -682,7 +683,7 @@ lines are now fixed beforehand. That version passed 0 of 7, because it also took
 and the rest doubled back, as the grasp bench had already shown. They are now taken 1.2 cm in. With that, and with
 grippy insides and stickier cloth as above, 7 of 10 pass from one position: 4 of 5 on the tall design and 3 of 5 on the pitch arms
 (`docs/runs/hemfirst_pads_1230`), against 3 and 1 with the sides first. From a second position it is only 4 of 10 (1 and 3), so 11 of 20 in all; sides first with pads
-hasn't been run there. `Seen_5` fails every time and `Seen_0` never does. In 7 of the 9 failures the sleeve ends lie too far apart: over all 40 sleeves the end
+also passes 4 of 10 there (2 and 2), so 8 of 20 in all, 6 of the other 12 being refusals (hem first: none; `docs/runs/pads_1230`). `Seen_5` fails every time and `Seen_0` never does. In 7 of the 9 failures the sleeve ends lie too far apart: over all 40 sleeves the end
 came to rest a median 4.6 cm short of the hand's target, 1.5 cm of it while still held and the rest from springing back once let go. The hands now carry each sleeve
 1.5 cm further (`HEM_FIRST_PAST`). By moving the recorded sleeve ends that much, 13 to 16 of the 20 would pass; not yet run on simulated cloth.
 
