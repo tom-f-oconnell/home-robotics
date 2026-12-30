@@ -9,7 +9,7 @@ from contextlib import contextmanager
 import numpy as np
 
 from ..core import Check, Context, SkillResult, skill
-from ..robot import rot_about, slerp, tcp_frame
+from ..robot import SelfContactRefused, rot_about, slerp, tcp_frame
 
 OTHER = {"left": "right", "right": "left"}
 
@@ -210,7 +210,13 @@ def reach_from_above(ctx: Context, poses: dict, rise: float = 0.15) -> dict:
         if not getattr(r, "folding_arms", False):  # those unfold above the point by themselves
             z = max(float(r.tcp_pose(h)[0][2]), z)
         above[h] = (np.array([p[0], p[1], z]), R)
-    r.move_hands(above, 1.2, steps=3)
+    try:
+        r.move_hands(above, 1.2, steps=3)
+    except SelfContactRefused:  # the straight way there leads through the robot itself
+        ctx.note("reach_from_above: joint by joint instead", refused=getattr(r, "refused", None))
+        for h, (p, R) in poses.items():
+            if not r.swing_to_pose(h, (np.array([p[0], p[1], float(p[2]) + rise]), R)):
+                raise
     return r.move_hands(poses, 1.0, steps=3)
 
 
