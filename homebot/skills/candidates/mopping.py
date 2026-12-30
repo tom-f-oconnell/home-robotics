@@ -13,6 +13,7 @@ from homebot.skills.manipulation import OTHER, holding_checks, item_bodies
 
 SWEEP = 0.28  # m/s of the hand along a stroke
 RAISE = 0.05  # m the pad hangs above the floor while driving
+CAUGHT = 0.2  # rad a joint trails its command when the mop is stuck; at most 0.11 in a free stroke
 SWING_LIMITS = coverage.Mop.swing  # how far round the hand may go when it leads the head
 TICK = 0.04  # s between hand targets
 
@@ -45,9 +46,10 @@ class _Pole:
     def z(self, lean, raised=0.0):
         return self.mop.length * np.cos(lean) + self.mop.joint_h + self.dz + raised
 
-    def go(self, ang, rho, z, lean, speed=SWEEP, least=0.0, head=None):
+    def go(self, ang, rho, z, lean, speed=SWEEP, least=0.0, head=None, feel=False):
         """Move there smoothly. head: keep the tool's far end at this distance on the way (the
-        height and lean then follow from the hand's distance)."""
+        height and lean then follow from the hand's distance). feel: stop where the arm cannot
+        follow (the tool is caught on something). Returns whether it got there."""
         a = np.array(self.at if self.at is not None else self._measure(), float)
         b = np.array([ang, rho, z, lean], float)
         dist = max(abs(b[1] - a[1]), abs(b[2] - a[2]), abs(b[0] - a[0]) * max(a[1] + self.mop.length * np.sin(a[3]), 0.5), 0.35 * abs(b[3] - a[3]))
@@ -60,7 +62,16 @@ class _Pole:
                 q[3] = np.arcsin(np.clip((head - q[1]) / self.mop.length, 0, 1))
                 q[2] = self.z(q[3])
             self.r.stream_hand(self.hand, self.pose(*q), TICK, max_rate=2.0)
+            if feel and self.lag() > CAUGHT:
+                self.at = tuple(q)
+                return False
         self.at = tuple(b)
+        return True
+
+    def lag(self):
+        """How far the worst arm joint is behind its command (rad), as the servos report it."""
+        c, side = self.r.ctrl, {"right": "r", "left": "l"}[self.hand]
+        return float(np.abs(self.r.d.qpos[c.qadr[side]] - [self.r.d.ctrl[a] for a in c.aids[side]])[1:].max())
 
     def _measure(self):
         p, R = self.r.tcp_pose(self.hand)
@@ -307,13 +318,15 @@ class _Pole:
         self.go(0.0, m.lift, self.z(0, RAISE), 0.0, speed=0.35)
 
     def stroke(self, far):
-        """Out to `far` and back to the set-down distance."""
+        """Out to `far` and back to the set-down distance. Turns back early, and returns False,
+        when the mop gets caught."""
         m, ang = self.mop, self.at[0]
         lean = m.lean_at(far)
         near = (m.hand_near, self.z(m.lean_at(m.set_down)), m.lean_at(m.set_down))
         out = far - m.length * np.sin(lean)
-        self.go(ang, out, self.z(lean), lean)
+        free = self.go(ang, out, self.z(lean), lean, feel=True)
         self.go(ang, *near)
+        return free
 
 
 def _elbow(r, hand):
@@ -600,7 +613,8 @@ def _work_spot(ctx, pole, button, spot, spray_seconds):
     for q in todo:
         _hold_spot(ctx, spot.base)
         pole.swing(q.angle)
-        pole.stroke(q.far)
+        if not pole.stroke(q.far):
+            ctx.note("the mop got caught, stroke cut short", angle=round(q.angle, 2))
         off = max(off, pole.error())
     _hold_spot(ctx, spot.base)
     for head, a in ((0.84, todo[0].angle), (0.77, todo[-1].angle)):  # sweep the near part sideways

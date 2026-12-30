@@ -31,7 +31,7 @@ class Floor:
     """What has happened to each floor cell. Runs after every physics step.
 
     sprayed: some solution landed there; mopped: the pad went over it, flat and pressed down;
-    wet: either of the two, until dry() is called. `rolled` lists wheels on wet floor."""
+    wet: either of the two (the pad only once something was sprayed), until dry() is called. `rolled` lists wheels on wet floor."""
 
     EVERY = 0.01  # s between looks
 
@@ -80,7 +80,8 @@ class Floor:
             now[idx] = True
             self.passes[now & ~self.under] += 1
             self.mopped |= now
-            self.wet |= now
+            if self.spray_s > 0:  # until the first spray the pad is dry: taking the mop out of its holder wets nothing
+                self.wet |= now
             if self._last is not None:
                 self.pad_moved_m += float(np.linalg.norm(p[:2] - self._last))
             self._last = p[:2].copy()
