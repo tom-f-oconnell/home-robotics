@@ -175,6 +175,9 @@ def _drawn(view, lines, rack):
     return np.concatenate(out)
 
 
+LEANS = (-0.25, -0.12, 0.12, 0.25)  # how far a plate leans on another tine than its own, rad
+
+
 class RackFinder:
     def __init__(self, catalogue: dict, floor=0.003):
         """catalogue: type -> object with .kind, .dims and .handle. floor: height of what dishes stand on
@@ -288,7 +291,7 @@ class RackFinder:
         return (np.mean(d < -tol), np.mean(np.abs(d) <= tol), np.mean(d > tol), len(d)) if len(d) else (0.0, 0.0, 0.0, 0)
 
     # ---------------------------------------------------------------- searching
-    def _slide(self, views, t, o, Ro, xs, ys, turns, s):
+    def _slide(self, views, t, o, Ro, xs, ys, turns, s, lean=0.0):
         """Scores on a grid: the outline is drawn once every few cm and shifted in between."""
         best = []
         for turn in turns:
@@ -298,7 +301,7 @@ class RackFinder:
                     for j0 in range(0, len(ys), 5):
                         ix, jy = range(i0, min(i0 + 5, len(xs))), range(j0, min(j0 + 5, len(ys)))
                         xm, ym = np.mean(xs[ix[0]:ix[-1] + 1]), np.mean(ys[jy[0]:jy[-1] + 1])
-                        p, R = self.stand(t, xm, ym, turn=turn)
+                        p, R = self.stand(t, xm, ym, lean, turn)
                         P = o + Ro @ p
                         c = self.outline(v.f, t, P, Ro @ R)
                         mid = v.f.project(P[None])[0]
@@ -316,6 +319,7 @@ class RackFinder:
         from scipy.optimize import minimize
 
         c = self.cat[t]
+        lean = min((0.0, *LEANS), key=lambda a: abs(a / 10 - q0[2])) / 10 if c.kind == "plate" else 0.0
         free = [0, 1, 2, 3, 5] if c.kind == "plate" else [0, 1, 2, 4, 5] + ([3] if c.handle or c.kind == "cutlery" else [])
 
         def full(z):
@@ -329,8 +333,8 @@ class RackFinder:
 
         def loss(z, s):
             q = full(z)
-            # dishes hardly lean, and stand on the rack's floor
-            prior = (q[2] / 0.008) ** 2 + (q[4] / 0.008) ** 2 + (q[5] / 0.004) ** 2 + (0 if c.handle or c.kind == "cutlery" else (q[3] / 0.008) ** 2)
+            # dishes hardly lean (a tipped plate: more than expected), and stand on the rack's floor
+            prior = ((q[2] - lean) / 0.008) ** 2 + (q[4] / 0.008) ** 2 + (q[5] / 0.004) ** 2 + (0 if c.handle or c.kind == "cutlery" else (q[3] / 0.008) ** 2)
             return -self.score(views, t, *pose(q), s=s, px=6.0 if rough else 3.0) + 0.01 * prior
         z = np.zeros(len(free))
         for s, step, n in ((5.0, 0.004, 60),) if rough else ((2.0, 0.0015, 120),):
@@ -369,7 +373,7 @@ class RackFinder:
             k, i, j = np.unravel_index(S.argmax(), S.shape)
             p, R = self.stand(t, xs[i], ys[j], turn=turns[k])
             p, R = o + Ro @ p, Ro @ R
-            got.append((self.score(views, t, p, R, s=6.0) * self.plain(views, t, p, R), t, xs[i], ys[j], float(turns[k])))
+            got.append((self.score(views, t, p, R, s=6.0) * self.plain(views, t, p, R), t, xs[i], ys[j], float(turns[k]), 0.0))
             for q in (k - 1, k, (k + 1) % len(turns)):
                 S[q][(np.abs(xs - xs[i]) < 0.02)[:, None] & (np.abs(ys - ys[j]) < 0.02)[None]] = -1
         return sorted(got, reverse=True)[:keep]
@@ -414,10 +418,11 @@ class RackFinder:
         d = np.array([self.depths(v.f, t, pos, R) for v in views])
         return d[:, 3].sum() > 40 and (d[:, 2] * d[:, 3]).sum() < 0.5 * d[:, 3].sum()
 
-    def find(self, frames, rack, half, types=None, lines=None, start=0.35, step=0.006, known=None):
+    def find(self, frames, rack, half, types=None, lines=None, start=0.35, step=0.006, known=None, tipped=False):
         """Dishes in a rack at `rack` = (position, rotation) whose floor reaches `half` = (x, y) from its middle.
         lines: rack_lines, to line the pictures up and to tell dishes from
-        wires. known: dishes found before; then only those are looked at again."""
+        wires. known: dishes found before; then only those are looked at again.
+        tipped: also look for plates that a touch has tipped over to another tine. Takes longer."""
         o, Ro = rack
         box = np.array([[a * half[0], b * half[1], z] for a in (-1, 1) for b in (-1, 1) for z in (0.0, 0.28)])
         views = []
@@ -430,7 +435,9 @@ class RackFinder:
         for f in known or ():
             p, R = Ro.T @ (f.pos - o), Ro.T @ f.R
             turned = self.cat[f.type].handle or f.type == "chef_knife"
-            got.append((f.score, f.type, p[0], p[1], float(np.arctan2(R[1, 0], R[0, 0])) if turned else 0.0))
+            lean = float(np.arcsin(np.clip(R[2, 2] * np.sign(R[0, 2]), -1, 1))) if self.cat[f.type].kind == "plate" else 0.0
+            foot = p - self.cat[f.type].dims[0] * np.array([-np.sin(lean), 0.0, np.cos(lean)]) if lean else p
+            got.append((f.score, f.type, foot[0], p[1], float(np.arctan2(R[1, 0], R[0, 0])) if turned else 0.0, lean))
         for t in () if known is not None else types or self.cat:
             c = self.cat[t]
             if c.kind == "cutlery":
@@ -441,32 +448,33 @@ class RackFinder:
             ys = np.arange(-half[1] + r, half[1] - r + 1e-6, step)
             if not len(xs) or not len(ys):
                 continue
-            top = self._slide(views, t, o, Ro, xs, ys, (0.0,), 5.0)[0]
-            looked = 0
-            while top.max() > start:
-                i, j = np.unravel_index(top.argmax(), top.shape)
-                looked += 1
-                tries = []
-                p, R = self.stand(t, xs[i], ys[j])
-                worth = c.kind == "plate" or top[i, j] > 0.6 or self.solid(views, t, o + Ro @ p, Ro @ R)
-                for turn in () if not worth else np.arange(8) * np.pi / 4 if c.handle else (0.0,):
-                    p, R = self.stand(t, xs[i], ys[j], turn=turn)
-                    tries.append((self.score(views, t, o + Ro @ p, Ro @ R, s=5.0), turn))
-                if worth:
-                    best = sorted(tries, reverse=True)
-                    got += [(float(top[i, j]), t, xs[i], ys[j], float(b[1])) for b in best[:3]]  # which way a handle points shows only once the rest fits
-                near = (np.abs(xs - xs[i]) < (0.009 if c.kind == "plate" else 0.03))[:, None] & (np.abs(ys - ys[j]) < 0.03)[None]
-                top[near] = -1
-                if sum(g[1] == t for g in got) >= (36 if c.handle else 16) or looked >= 60:
-                    break
+            for lean in (0.0, *LEANS) if tipped and c.kind == "plate" else (0.0,):
+                top = self._slide(views, t, o, Ro, xs, ys, (0.0,), 5.0, lean)[0]
+                looked = 0
+                while top.max() > start:
+                    i, j = np.unravel_index(top.argmax(), top.shape)
+                    looked += 1
+                    tries = []
+                    p, R = self.stand(t, xs[i], ys[j], lean)
+                    worth = c.kind == "plate" or top[i, j] > 0.6 or self.solid(views, t, o + Ro @ p, Ro @ R)
+                    for turn in () if not worth else np.arange(8) * np.pi / 4 if c.handle else (0.0,):
+                        p, R = self.stand(t, xs[i], ys[j], lean, turn)
+                        tries.append((self.score(views, t, o + Ro @ p, Ro @ R, s=5.0), turn))
+                    if worth:
+                        best = sorted(tries, reverse=True)
+                        got += [(float(top[i, j]), t, xs[i], ys[j], float(b[1]), lean) for b in best[:3]]  # which way a handle points shows only once the rest fits
+                    near = (np.abs(xs - xs[i]) < (0.009 if c.kind == "plate" else 0.03))[:, None] & (np.abs(ys - ys[j]) < 0.03)[None]
+                    top[near] = -1
+                    if sum(g[1] == t and g[5] == lean for g in got) >= (36 if c.handle else 16) or looked >= 60:
+                        break
         near = []
-        for s0, t, x, y, turn in got:
-            q, P, R = self._polish(views, t, o, Ro, (x, y, 0.0, turn / 10, 0.0, 0.0), True)
+        for s0, t, x, y, turn, lean in got:
+            q, P, R = self._polish(views, t, o, Ro, (x, y, lean / 10, turn / 10, 0.0, 0.0), True)
             near.append((self.score(views, t, P, R), t, q, P, R))
         near.sort(key=lambda k: -k[0])
         some = []
         for k in near:  # most start points end up at the same few places; many fit nowhere
-            if k[0] > 0.3 and sum(o[1] == k[1] for o in some) < 14 and not any(
+            if k[0] > 0.3 and sum(o[1] == k[1] for o in some) < (28 if tipped else 14) and not any(
                     o[1] == k[1] and np.linalg.norm(o[3] - k[3]) < 0.006 and o[4][:, 0] @ k[4][:, 0] > 0.9 for o in some):
                 some.append(k)
         out = []

@@ -115,7 +115,7 @@ def from_rack(ctrl, env, name, t, notes, seed=0, seen=None):
         for p, R in grasps:
             pre = p + 0.10 * Z if down else p - 0.10 * R[:, 2]
             options.append([(pre + 0.15 * Z, R), (pre, R), (p, R), (p + up * Z, R)])
-        pl = fs.plan(ctrl, options, 2, ignore, stats := {}, tries=1500 * (1 + 2 * seed), anywhere=True, seed=seed)
+        pl = fs.plan(ctrl, options, 2, ignore, stats := {}, tries=1500 * (1 + 2 * (0 if seen else seed)), anywhere=True, seed=seed)
         if pl:
             break
     if pl is None:
@@ -132,7 +132,7 @@ def from_rack(ctrl, env, name, t, notes, seed=0, seen=None):
     fs.go(ctrl, qs[1], 1.0)
     want = options[opt // 2][2][0]  # plan() also tries each with the hand rolled half a turn
     if seen and scene.ITEM_TYPES[t].kind == "plate":
-        ease_down(ctrl, qs[2])
+        ease_down(ctrl, qs[2], notes=notes)
     else:
         fs.go(ctrl, qs[2], 1.2)
     short = np.linalg.norm(g.tcp_pose(m, d, S)[0] - want) > 0.02  # a finger stands on something
@@ -158,7 +158,18 @@ def from_rack(ctrl, env, name, t, notes, seed=0, seen=None):
     return "held"
 
 
-def ease_down(ctrl, q1, seconds=1.2):
+def touching(m, d, S):
+    """What the arm or hand touches, for the log."""
+    out = set()
+    for c in d.contact[:d.ncon]:
+        a, b = (m.body(m.geom_bodyid[x]).name for x in c.geom)
+        for x, y in ((a, b), (b, a)):
+            if x.startswith(f"link_{S}") and not y.startswith("link_"):
+                out.add(f"{x} on {y}")
+    return sorted(out)
+
+
+def ease_down(ctrl, q1, seconds=1.2, notes=None):
     """fs.go down to a grip, stopping as soon as the hand lags behind: a finger stands on something.
     Pressing on would push the dish over. Returns whether it got there."""
     m, d, S = ctrl.m, ctrl.d, fs.S
@@ -179,6 +190,9 @@ def ease_down(ctrl, q1, seconds=1.2):
         if np.linalg.norm(g.tcp_pose(m, d, S)[0] - hand(q)[0]) > 0.010:
             ctrl.run(0.15)  # or was it only slow to follow?
             if np.linalg.norm(g.tcp_pose(m, d, S)[0] - hand(q)[0]) > 0.007:
+                if notes is not None:
+                    left = 1000 * np.linalg.norm(g.tcp_pose(m, d, S)[0] - pose[0])
+                    notes.append(f"stopped {left:.0f} mm before the grip: {', '.join(touching(m, d, S)) or 'nothing touched'}")
                 return False
     return True
 
@@ -194,7 +208,7 @@ def feel_for_plate(ctrl, name, base, qs, across, opening, notes):
         g.set_gripper(ctrl, S, opening, seconds=0.4)
         fs.go(ctrl, qs[1], 0.8)
         g.drive_base(ctrl, base[0] + off * across[0], base[1] + off * across[1], base[2], clear_y=None)
-        if not ease_down(ctrl, qs[2]):
+        if not ease_down(ctrl, qs[2], notes=notes):
             continue
         g.close_gripper(ctrl, S)
         if g.holding(m, d, S, name):

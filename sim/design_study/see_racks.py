@@ -38,8 +38,9 @@ class RackEyes:
     def _off(self):
         return np.r_[self.rng.normal(0, DRIVE_ERROR, 2), 0.0]
 
-    def look(self, upper, known=None, types=None):
-        """Dishes in the pulled-out rack, surest first. known: only check on these again."""
+    def look(self, upper, known=None, types=None, tipped=False):
+        """Dishes in the pulled-out rack, surest first. known: only check on these again.
+        tipped: also look for plates leaning on another tine, as after a missed grip."""
         m, d = self.m, self.d
         clear = al.clear_y()
         frames = []
@@ -52,7 +53,7 @@ class RackEyes:
         b = m.body(f"{k}_rack").id
         types = types or (("bowl", "mug", "glass") if upper else ("dinner_plate", "side_plate"))
         self.frames = frames
-        return self.finder.find(frames, (d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()), HALF, types, self.lines[k], known=known)
+        return self.finder.find(frames, (d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()), HALF, types, self.lines[k], known=known, tipped=tipped)
 
     def pose(self, f):
         """Where the dish is, as the robot knows it once it has driven over to take it."""

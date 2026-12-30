@@ -182,12 +182,14 @@ def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=
 def by_sight(eyes, upper, last, fetch, types, m, d, history, log):
     """Empty a rack by camera: look at all of it, take a dish, check on the others, and so on. When none are
     left that it can take, look at the whole rack again for any it missed or nudged."""
-    tried = Counter()
+    tried, missed = Counter(), False
     for round_ in range(4):
         t0 = time.time()
-        found = eyes.look(upper)
+        found = eyes.look(upper, tipped=round_ > 0)
         real = [n for n in types if in_rack(m, d, n, upper)]
-        log(look=round_, upper=upper, found=[[f.type, round(float(f.score), 2)] for f in found], there=len(real), wall_s=round(time.time() - t0))
+        log(look=round_, upper=upper, found=[[f.type, round(float(f.score), 2)] for f in found], there=len(real), wall_s=round(time.time() - t0),
+            unseen=[[n, *(1000 * d.xpos[m.body(n).id]).round().tolist(), *d.xmat[m.body(n).id].reshape(3, 3)[:, 2].round(2).tolist()]
+                    for n in real if not any(np.linalg.norm(d.xpos[m.body(n).id] - f.pos) < 0.03 for f in found)])
         took = 0
         while found:
             f = min(found, key=lambda f: (f.type == last, tried[spot_of(f)], -f.score))
@@ -207,13 +209,14 @@ def by_sight(eyes, upper, last, fetch, types, m, d, history, log):
             if out is None:
                 return
             took += out
+            missed = missed or not out
             found = [o for o in found if o is not f] if out else found
             if found:
                 before = {spot_of(o): o.score for o in found}
                 again = eyes.look(upper, known=found)
                 # one has moved, by a nudge or a missed grip: look at the whole rack
                 found = again if len(again) == len(found) and all(
-                    o.score > before.get(spot_of(o), 1.0) - 0.08 for o in again) else eyes.look(upper)
+                    o.score > before.get(spot_of(o), 1.0) - 0.08 for o in again) else eyes.look(upper, tipped=missed)
         if not took:
             break
 
