@@ -484,10 +484,8 @@ def _work_spot(ctx, pole, button, spot, spray_seconds):
         at = [q.angle for q in todo if q.angle > -0.6 and q.far >= m.head_range()[1] - 0.05]
         for a in ([at[i] for i in sorted({0, len(at) // 2, len(at) - 1})] if at else []):
             pole.swing(a)
-            pole.pull_in(0.79)  # so that the spray lands where the strokes go
             got, _ = button.press(spray_seconds, round(a, 2))
             fired += got > 0
-            pole.pull_in(m.set_down)
     pole.swing(todo[0].angle)
     for q in todo:
         pole.swing(q.angle)
