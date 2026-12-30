@@ -8,6 +8,7 @@ import numpy as np
 
 from ..core import Check, Context, SkillResult, skill
 from ..robot import rot_about, tcp_frame
+from ..simple_env import CHASSIS
 from .manipulation import carried_bodies, drive, holding_checks, item_bodies, park_idle
 
 DOWN = np.array([0.0, 0.0, -1.0])
@@ -120,6 +121,20 @@ def arm_for_driving(ctx: Context, hand: str, enough: int = 300):
     if nav.count(r) < enough:
         r.back_out()
     ctx.note("boxed in", places_folded=first, places_now=nav.count(r))
+
+
+def raise_until_free(ctx: Context, hand: str, enough: int = 300):
+    """If what the hand holds boxes the robot in (a cable hanging among chairs), lift it higher."""
+    r = ctx.robot
+    nav = getattr(r, "navigator", None)
+    if nav is None:
+        return
+    first = now = nav.count(r, carried_bodies(ctx))
+    start = z = r.tcp_pose(hand)[0][2]
+    while now < enough and r.raise_hand(hand, 0.1):
+        now, z = nav.count(r, carried_bodies(ctx)), r.tcp_pose(hand)[0][2]
+    if first < enough:
+        ctx.note("held thing boxed in", places=first, places_now=now, raised_m=round(float(z - start), 2))
 
 
 # ----------------------------------------------------------------------------- looking
@@ -236,6 +251,7 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
             shape = r.carry_shape(hand, float(np.max(np.hypot(*(P[:, :2] - r.tcp_pose(hand)[0][:2]).T))) if len(P) else 0.12)
             if shape is not None:  # draw it in for the drive; if there's no clear way, drive as it is
                 r.shape_arm(hand, shape, carry_height, seconds=2.5, held=item_bodies(ctx, item))
+            raise_until_free(ctx, hand)
             break
         r.set_gripper(hand, r.max_opening)
         r.move_down_up(hand, plan, pos[2] + 0.35, 1.0)
@@ -401,8 +417,9 @@ def free_spots(ctx: Context, item: str, surface: str, step=0.04, margin=0.02, ga
 def put_on(ctx: Context, item: str, surface: str):
     """Set a held thing down on a flat top (table, cabinet, mat), in a free spot, the way up it was found."""
     fail = SkillResult(False, [Check("room_on_surface", False, surface, source="sim_state")], "put_on:no_room")
-    for part in (1.0, 0.6):  # all of it on the top, or else with its ends over the edge
-        spots, z = free_spots(ctx, item, surface, part=part)
+    # with room for the open fingers beside it, or else closer to its neighbours, or else with its ends over the edge
+    for part, gap in ((1.0, 0.10), (1.0, 0.05), (0.6, 0.05)):
+        spots, z = free_spots(ctx, item, surface, part=part, gap=gap)
         if spots:
             fail = _put(ctx, item, [(x, y, z, t) for x, y, t in spots[:40]], 0.08, 0.006, surface)
         if not fail or _held(ctx, item) is None:
@@ -445,6 +462,80 @@ def restore(ctx: Context, item: str):
         if res.ok or _held(ctx, item) is None:
             return res
     return put_back_where_found(ctx, item)
+
+
+def put_back_order(items, blocks, goals, far, served):
+    """An order in which nothing set down cuts off what is still to be done: next is the
+    farthest thing whose place, once taken, leaves all goals of the others within reach (or
+    costs the fewest). blocks[i]: base poses lost once i lies in its place; goals[i]: places
+    the hand must still get to for i; far[i]: how far its place is to drive; served(goal,
+    blocked) -> bool."""
+    left, order, blocked = sorted(items, key=lambda i: -far[i]), [], set()
+    could = {(i, k): served(g, blocked) for i in left for k, g in enumerate(goals[i])}
+    while left:
+        def lost(i):
+            b = blocked | blocks[i]
+            return sum(could[j, k] and not served(g, b) for j in left if j != i for k, g in enumerate(goals[j]))
+
+        nxt = min(left, key=lost)  # the first, so the farthest, of equals
+        left.remove(nxt)
+        order.append(nxt)
+        blocked |= blocks[nxt]
+    return order
+
+
+@skill(start="the robot stands outside the doorway, arms folded, and the floor is clear", success="the things to put back are listed in a workable order",
+       recovery="go to the doorway and plan again", status="candidate", tags=("plan", "tidy"))
+def plan_put_back(ctx: Context, items_from: str = "waiting", save_as: str = "to_put_back"):
+    """Order the things that wait to be put back. Those with a home come first, while the
+    floor is clear (nearest first); then the ones that go back on the floor, from the far end
+    towards the door, so that none of them ends up in the way to the next."""
+    items = list(ctx.memory.get(items_from, []))
+    home = [i for i in items if ctx.tools.get(i).get("home")]
+    rest = [i for i in items if i not in home]
+    nav, r = getattr(ctx.robot, "navigator", None), ctx.robot
+    here = np.array(r.base_pose()[:2])
+    if nav is None:  # as the crow flies
+        order = sorted(rest, key=lambda i: -np.hypot(*(np.array(ctx.memory["found_at"][i]["pos"][:2]) - here)))
+    else:
+        nav.survey(r)
+        keys, poses, dist = nav.nodes()
+        c, s = np.cos(poses[:, 2]), np.sin(poses[:, 2])
+
+        def seen_from_base(xy):  # (ahead, to the left) of every base pose
+            dx, dy = xy[0] - poses[:, 0], xy[1] - poses[:, 1]
+            return c * dx + s * dy, c * dy - s * dx
+
+        def serving(xy):  # where the right hand comes down in front of the base
+            u, v = seen_from_base(xy)
+            return (u > 0.42) & (u < 0.62) & (np.abs(v) < 0.15)
+
+        known = {}
+
+        def reached(blocked):
+            k = frozenset(blocked)
+            if k not in known:
+                known[k] = nav.still_reached(k)
+            return known[k]
+
+        blocks, goals, far = {}, {}, {}
+        for i in rest:
+            f = ctx.memory["found_at"][i]
+            p, R = ctx.world.pose(i)
+            P = (ctx.world.surface_points(i) - p) @ R @ np.array(f["R"]).T + f["pos"]  # as it will lie
+            hit = np.zeros(len(poses), bool)
+            for q in P[::8]:
+                u, v = seen_from_base(q)
+                hit |= (u > CHASSIS[0][0] - 0.05) & (u < CHASSIS[0][1] + 0.05) & (v > CHASSIS[1][0] - 0.05) & (v < CHASSIS[1][1] + 0.05)
+            blocks[i] = {keys[k] for k in np.flatnonzero(hit)}
+            goals[i] = [{keys[k] for k in np.flatnonzero(serving(xy))} for xy in (P.mean(0), ctx.world.surface_points(i).mean(0))]
+            at = serving(P.mean(0))
+            far[i] = float(dist[at].min()) if at.any() else float(np.hypot(*(P.mean(0)[:2] - here)))
+        order = put_back_order(rest, blocks, goals, far, lambda g, b: bool(g & reached(b)))
+    home.sort(key=lambda i: np.hypot(*(ctx.world.pose(i)[0][:2] - here)))
+    ctx.memory[save_as] = home + order
+    return SkillResult.from_checks([Check("all_listed", len(home + order) == len(items), home + order, len(items), "sim_state")], "plan:",
+                                   {"with_a_home": home, "back_on_the_floor": order})
 
 
 def home_place(home):
