@@ -25,9 +25,18 @@ A large part of the time went on simulator faults (see below), not on the task i
 
 ## Result
 
-@@RESULT@@
+Six layouts per robot from start to finish, with everything moved about, the lever on the left or right, and up to 250 ml already in the bowl:
 
-One refill takes about 5 to 5.5 minutes of robot time, and the water takes about 60% of it.
+| | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| Layouts 0, 3, 4, 5, 6, 7 | 6 of 6 | 6 of 6 |
+
+Every run passed all nine checks: bowl 68 to 95% full, 50 to 65 g of dry food in the bowl, under 10 ml and at most 2 pieces
+spilled, tap shut, bowls not moved, decanter and cup back in place, and the robot touched neither itself nor the furniture.
+Layouts 0 to 4 were used while fixing the skills; 5, 6 and 7 were new. Layouts 1 and 2 passed too, but water and dry food were run separately. Layouts 0 and 7 ran again
+(7 for the first time) after merging the other tasks' changes to the shared robot code; 3 to 6 are from just before.
+
+One refill takes about 4.5 to 5.5 minutes of robot time, and the water takes about 60% of it.
 
 ## Which containers
 
@@ -71,7 +80,7 @@ Spilling when tipped starts at about 72 degrees with 600 ml.
 - Water and kibble land about 4 cm past the rim from 10 to 15 cm up, so the rim stops 4 cm short of the bowl's middle.
 - Simulator faults that looked like robot faults: changing a body's weight without its `body_subtreemass` made a held decanter spin out
   of the hand; kibble sank through thin floors until its contacts were made stiffer; and MuJoCo's default stopping rule left 0.8 g pieces stuck in an upside-down cup.
-- New robot calls open to other tasks: `roll_steadily`, `roll_axis`, `swing_to`, `way_in_clear`, and `reachable_from(smooth=True)`, which refuses spots where the arm would flip.
+- New robot calls open to other tasks: `roll_steadily`, `roll_axis`, `swing_to`, `way_in_clear`, and `reachable_from(smooth=True)`, which refuses poses at a joint's end.
 
 ## What is faked
 

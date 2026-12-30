@@ -38,7 +38,7 @@ from jug import HANDLE_Z, SHAPES  # noqa: E402
 X, Y, Z = np.eye(3)
 IN = 0.03  # m, from the storage's front edge to the jug
 ROBOTS = "tall_onepost_tray,pitch_onepost_tray"
-WING = {"l": np.array([-0.09, 0.24]), "r": np.array([-0.09, -0.24])}  # where the jug stands in the tray
+WING = {"l": np.array([-0.085, 0.234])}  # where the jug stands in the tray
 GO = np.array([1.5, 0.0])  # from the first surface to the second
 
 
@@ -66,15 +66,19 @@ def scene(robot, size, kg, h, h2, along_edge=True, offset=0.0, headroom=None, tr
 </worldbody></mujoco>'''
     m = variants.attach(xml, robot, **({} if tray is None else dict(tray=tray))).compile()
     m.opt.noslip_iterations = 10
+    stiff_fingers(m)
+    d = mujoco.MjData(m)
+    variants.set_home(m, d, robot, base=(0, -1.2, np.pi / 2), lift=1.0)
+    return m, d
+
+
+def stiff_fingers(m):
     for s in "rl":  # as in clothes_storage/bag.py: the fingers push until the motor stalls, at 40 N each
         i = m.actuator(g.GRIPPER[s]).id
         k = 20000.0 / m.actuator_gainprm[i, 0]
         m.actuator_gainprm[i, 0] *= k
         m.actuator_biasprm[i, 1] *= k
         m.actuator_biasprm[i, 2] *= np.sqrt(k)
-    d = mujoco.MjData(m)
-    variants.set_home(m, d, robot, base=(0, -1.2, np.pi / 2), lift=1.0)
-    return m, d
 
 
 def bar_pose(m, d):
@@ -95,7 +99,7 @@ def shoulder(m, d, side):
 def keep_out(x, y, yaw):
     """Frame and tray stay 2 cm off the front edge at y = 0."""
     c, s = np.cos(yaw), np.sin(yaw)
-    return max(s * a + c * b for a in (-0.583, 0.075) for b in (-0.28, 0.34)) + y > -0.02
+    return max(s * a + c * b for a in (-0.583, 0.075) for b in (-0.28, 0.31)) + y > -0.02
 
 
 def plan_pick(m, d, side, tries, seed=0, keep=6, stats=None):
@@ -327,7 +331,7 @@ def main():
     ap.add_argument("--from-h", default="0.75")
     ap.add_argument("--to-h", type=float, default=0.90, help="about a top-loading washer's height")
     ap.add_argument("--offset", type=float, default=0.0, help="m, how far the weight is to one side of the handle")
-    ap.add_argument("--hand", default="l")
+    ap.add_argument("--hand", default="l", choices=["l"])
     ap.add_argument("--mp4")
     ap.add_argument("--out")
     a = ap.parse_args()

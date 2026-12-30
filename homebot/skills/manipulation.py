@@ -4,6 +4,7 @@ internals, and move the robot only through homebot.robot.Robot."""
 from __future__ import annotations
 
 import functools
+from contextlib import contextmanager
 
 import numpy as np
 
@@ -168,6 +169,36 @@ def drive(ctx: Context, base, label: str = "base") -> SkillResult | None:
                        "base_not_arrived", {"drive": info})
 
 
+@contextmanager
+def room_for(ctx: Context, item: str, pos, yaw: float, hand: str, rel):
+    """While this is open, plans keep the robot off a big item that `hand` holds or is about to
+    (reach planning otherwise leaves out the held item): the base may not stand where the item
+    is, and no other part of the robot may run into it as it moves with the hand. Only for items
+    with a `footprint` (half sizes in x and y, or a radius, in m) in the tool list, standing at pos and yaw.
+    `rel` is the hand's pose in the item's frame."""
+    r, half = ctx.robot, ctx.tools.get(item).get("footprint")
+    if not half:
+        yield
+        return
+    from ..simple_env import Rect, chassis_rect, rects_overlap
+
+    old = r.keep_out
+    if np.isscalar(half):  # round
+        def near(x, y, a):
+            c = chassis_rect(x, y, a)
+            v = rot_about([0, 0, 1], -c.yaw) @ [pos[0] - c.xy[0], pos[1] - c.xy[1], 0.0]
+            return np.hypot(*np.maximum(np.abs(v[:2]) - c.half, 0.0)) < half + 0.05
+    else:
+        rect = Rect((float(pos[0]), float(pos[1])), tuple(half), yaw)
+        near = lambda x, y, a: rects_overlap(chassis_rect(x, y, a), rect, 0.10)  # noqa: E731
+    r.keep_out = lambda x, y, a: near(x, y, a) or bool(old and old(x, y, a))
+    r.big_item = (hand, ctx.world.body(item), rel)
+    try:
+        yield
+    finally:
+        r.keep_out, r.big_item = old, None
+
+
 def reach_from_above(ctx: Context, poses: dict, rise: float = 0.15) -> dict:
     """Bring hands to poses without sweeping through what stands next to them: first to a
     point straight above each pose (at the hand's present height if that is higher), then
@@ -175,7 +206,9 @@ def reach_from_above(ctx: Context, poses: dict, rise: float = 0.15) -> dict:
     r = ctx.robot
     above = {}
     for h, (p, R) in poses.items():
-        z = max(float(r.tcp_pose(h)[0][2]), float(p[2]) + rise)
+        z = float(p[2]) + rise
+        if not getattr(r, "folding_arms", False):  # those unfold above the point by themselves
+            z = max(float(r.tcp_pose(h)[0][2]), z)
         above[h] = (np.array([p[0], p[1], z]), R)
     r.move_hands(above, 1.2, steps=3)
     return r.move_hands(poses, 1.0, steps=3)
@@ -924,8 +957,12 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
     pre = (p - R[:, 2] * pre_distance, R)
     up = (p + [0, 0, lift], R)
     from_above = from_above and not back
-    plan = r.plan({hand: [pre, (p, R), up]}, near=p[:2], ignore=() if back else item_bodies(ctx, item), carried=carried_bodies(ctx),
-                  straight_in=not from_above and not back, heading=float(np.arctan2(R[1, 2], R[0, 2])) if square else None, heading_tol=0.05)
+    pi, Ri = ctx.world.pose(item)
+    with room_for(ctx, item, pi, _yaw(Ri), hand, (Ri.T @ (p - pi), Ri.T @ R)):
+        # arms that fold come down onto `pre` from 15 cm above it (reach_from_above): that must work too
+        first = [(pre[0] + [0, 0, 0.15], R)] if getattr(r, "folding_arms", False) and from_above else []
+        plan = r.plan({hand: first + [pre, (p, R), up]}, near=p[:2], ignore=() if back else item_bodies(ctx, item), carried=carried_bodies(ctx),
+                      straight_in=not from_above and not back, heading=float(np.arctan2(R[1, 2], R[0, 2])) if square else None, heading_tol=0.05)
     if plan is None:
         return SkillResult(False, [Check("base_pose_found", False, source="robot")], "no_base_pose")
     width = float(abs(np.array(ctx.tools.get(item)["size_m"]) @ np.abs(ctx.world.pose(item)[1].T @ R[:, 1])))
@@ -1066,15 +1103,17 @@ def wipe_area(ctx: Context, surface_item: str, hand: str = "left", rows: int = 4
        recovery="if it fell, pick it up again (pick_tool) and retry", hands="one", tags=("tool", "place"))
 @keeps_roll
 def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.06, park_other: bool = True,
-                  out_distance: float = 0.08, back: float = 0.0):
+                  out_distance: float = 0.08, back: float = 0.0, spot: str = ""):
     """Put a held tool back at its home position from the tool database (same orientation
     it was picked up in) and update its last-seen entry. It comes down from `rise` metres above
     (more than the depth of a cup it stands in). back > 0: the arm takes its shape that far short
-    of the place and the base drives in (for a tall tool, or things standing round its place)."""
+    of the place and the base drives in (for a tall tool, or things standing round its place).
+    With `spot`, put it at that one of the item's `spots` instead (say, a lid on the floor for
+    now); its home stays the same."""
     r = ctx.robot
     if park_other:
         park_idle(ctx, hand)
-    loc = ctx.tools.get(item)["location"]
+    loc = ctx.tools.get(item)["spots"][spot] if spot else ctx.tools.get(item)["location"]
     home = np.array(loc["pos"], float)
     home_R = rot_about([0, 0, 1], np.radians(loc.get("yaw_deg", 0.0)))
     tool = ctx.memory.get("tool_in_hand", {}).get(hand)
@@ -1088,7 +1127,9 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
     arrived, legs = True, None
     if back or r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008) is None:
         r.move_hands({hand: (hp + [0, 0, max(0.0, above[0][2] - hp[2])], hR)}, 1.0, steps=3)
-        plan = r.plan(targets, near=home[:2], ignore=item_bodies(ctx, item), carried=carried_bodies(ctx))
+        with room_for(ctx, item, home, float(np.radians(loc.get("yaw_deg", 0.0))), hand, tool["rel"]):
+            plan = r.plan(targets, near=home[:2], ignore=item_bodies(ctx, item), carried=carried_bodies(ctx),
+                          straight_in=bool(ctx.tools.get(item).get("footprint")))
         if plan is None:
             return SkillResult(False, [Check("base_pose_found", False, source="robot")], "no_base_pose")
         if back:
@@ -1112,7 +1153,7 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
     ctx.memory.get("tool_in_hand", {}).pop(hand, None)
     r.wait(0.3)
     p, _ = ctx.world.pose(item)
-    ctx.tools.mark_seen(item, p, place="home")
+    ctx.tools.mark_seen(item, p, place=spot or "home")
     err = float(np.linalg.norm(p - home))
     return SkillResult.from_checks([Check("base_arrived", arrived, source="robot"),
                                     Check("tool_home_error_m", err < 0.03, round(err, 3), 0.03, "sim_state",

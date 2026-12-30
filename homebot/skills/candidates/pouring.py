@@ -107,7 +107,7 @@ def _go(ctx, base, arms, label, level=False):
                              slow=_care(ctx, held[h]) if h in held else 1.0) for h, (q, _) in arms.items()])
         fail = drive(ctx, base, label + ", straight in") if ok else None
         if not ok:
-            ctx.note("no place to swing the arm here", spot=spot, blocked_by=getattr(r, "last_arm_block", None))
+            ctx.note("no place to swing the arm here", spot=spot, blocked_by=getattr(r, "arm_block", None))
             fail = SkillResult(False, [Check("arm_swung_out", False, None, None, "robot")], "no_clear_swing")
             continue
         if fail is None:
