@@ -73,6 +73,13 @@ KEY_NAMES = {
 }
 
 
+# LeHome's garments are about 40% of the size of a grown person's. `load(size="adult")` enlarges each one, in proportion, until the mean
+# distance from waistband corner or shoulder to leg end or hem corner on its side is this (m). Typical sizes for a tall adult, a
+# guess until somebody measures real clothes: a T-shirt 72 cm from shoulder to hem, trousers with a 1.05 m side seam, shorts of 50 cm.
+SIZES = ("doll", "adult")
+ADULT_LENGTH = {"top_long": 0.72, "top_short": 0.72, "pant_long": 1.05, "pant_short": 0.50}
+
+
 def _fetch(rel: str) -> Path:
     dst = CACHE / rel
     if dst.exists() and (dst.suffix == ".json" or dst.stat().st_size > 1000):
@@ -114,9 +121,20 @@ def sew(pts, tris):
     return pts[first[order]], rank[same.reshape(-1)][tris]
 
 
-def load(kind: str, target_vertices: int | None = None, rel: str | None = None) -> Garment:
+def split(pts, tris):
+    """Cut every triangle into four at the middles of its edges, so that an enlarged garment keeps a fine mesh.
+    The points it had come first, unmoved."""
+    e = np.sort(np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]), axis=1)
+    edges, where = np.unique(e, axis=0, return_inverse=True)
+    ab, bc, ca = (len(pts) + where.reshape(-1).reshape(3, -1))
+    a, b, c = tris.T
+    new = np.concatenate([np.c_[a, ab, ca], np.c_[ab, b, bc], np.c_[ca, bc, c], np.c_[ab, bc, ca]])
+    return np.concatenate([pts, pts[edges].mean(1)]), new
+
+
+def load(kind: str, target_vertices: int | None = None, rel: str | None = None, size: str = "doll") -> Garment:
     """Load a LeHome garment, optionally simplified to about `target_vertices` vertices
-    (the key points are then moved to the nearest remaining vertex)."""
+    (the key points are then moved to the nearest remaining vertex). size: see ADULT_LENGTH."""
     from pxr import Usd, UsdGeom
 
     rel = rel or GARMENTS[kind]
@@ -130,9 +148,16 @@ def load(kind: str, target_vertices: int | None = None, rel: str | None = None) 
         raise ValueError("expected a triangle mesh")
     tris = idx.reshape(-1, 3)
     scale = float(cfg["scale"][0])
+    if size == "adult":  # before anything else, so that the thresholds grow with the garment
+        k = pts[cfg["check_point"]] * scale
+        scale *= ADULT_LENGTH[kind] / (0.5 * (np.linalg.norm(k[0] - k[4]) + np.linalg.norm(k[1] - k[5])))
+    elif size != "doll":
+        raise ValueError(f"size {size!r}, not one of {SIZES}")
     pts = pts * scale
     keys = pts[cfg["check_point"]]
     pts, tris = sew(pts, tris)
+    if size == "adult" and (target_vertices or 40000) > len(pts):
+        pts, tris = split(pts, tris)
     if target_vertices and target_vertices < len(pts):
         import fast_simplification
 
