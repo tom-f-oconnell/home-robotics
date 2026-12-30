@@ -312,9 +312,9 @@ points under 2 cm out of place on average):
 | 0.25, 0.61, 0.6 | 8 of 8 | 0.91 to 1.03 |
 | 0.5, 0.4, 0.6 | 4 of 8: the 4 trousers; none of the 4 long tops | trousers 0.82 to 0.92, long tops 0.71 to 0.77 |
 
-No fold shifted while carried. The long tops probably fold under where the cloth hangs past the tray and touches the floor first (not confirmed).
-`run_tray_tops.sh` tries two remedies: going in 3 cm further while setting down and drawing back, so that this part lies flat (now the default in `tray_bench.py`,
-off with `--no-sweep`), and letting only 1.5 cm hang over. The robots below don't do either yet.
+No fold shifted while carried. In that run 3.5 cm of the cloth hung past the tray's far end. For the long tops that was too much. With 1.5 cm all four arrive neat at 0.5, 0.4, 0.6
+(cover 0.85 to 0.90, `run_tray_tops.sh`, docs/runs/tray_tops_1230), so that is now the default here and for the robots. Drawing the overhanging part flat while setting down (`--sweep`)
+didn't help. Trousers, and the usual cloth friction, haven't been tried with 1.5 cm yet.
 
 **The robots doing it, in physics** (`tray_put.py`, or `put_away.py --tray`): the right hand takes the loaded tray off the table by an upright grip at the end of
 its handle, lowers it into the open drawer, the left fingertips press, the right hand draws the tray out and puts it back on the table, and the robot shuts the drawer. T-shirts, trousers
@@ -322,12 +322,16 @@ and sweaters that lie flat; counted as a success only if the garment is in place
 
 | homes | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
-| 50 to 52, used for tuning | 6 of 7 | 3 of 7 |
-| 53 to 55, not used before | 3 of 6 | 2 of 5 |
+| 56 to 59, not used before | 3 of 5 | 3 of 5 |
+| 50 to 55, used for tuning | 10 of 13 | 10 of 13 |
 
-- On the new homes the garment landed within 2 cm in every case where a motion was found (4 and 2). Once the tray then ended 5.5 cm from its place on the table, which counts as a miss.
-- All other misses are "no way found" in 2,500 tries: mostly trousers, and sweaters and one T-shirt on `pitch_onepost`. The planning takes 0.5 to 4 minutes on one core and stops at the first motion that works.
-- One piece takes about 140 to 170 s from table to shut drawer, simulated, not tuned for speed.
+- Only 5 of the 12 garments on the new homes lie flat in their drawer. The other 7 stand on their edge, and the tray can't do those.
+- Whenever a motion was found, the garment ended in place: within 3.3 cm on the new homes, 3.7 cm on the others.
+- All misses are "no way found" in 2,500 tries, mostly for the lowest drawer, where the base runs into the open drawer. The planning mostly takes 0.5 to 5 minutes on one core and stops at the first motion that works.
+- Sweaters are the weak spot: drawing the tray out drags them 3 to 4 cm on `tall_onepost`. On `pitch_onepost`, 3 of 4 were set down about 6 cm off, because the arm couldn't correct for the sagging tray,
+  and drawing the tray out happened to drag them back. These stiff boxes stay on the tray's edge longer than cloth would.
+- The left fingertips press with 12 to 25 N. At 6 N sweaters came along by up to 4.6 cm.
+- One piece takes about 140 to 160 s from table to shut drawer, simulated, not tuned for speed.
 - The handle's grip leans toward the drawer, 28 degrees for the stock arm and 20 for the pitch arm, because the loaded tray sags about 10 degrees in the fingers.
 
 These garments can't unfold, the robot knows where the tray and garment are from the simulator, and the garment starts on the tray facing the way it must face in the drawer.
