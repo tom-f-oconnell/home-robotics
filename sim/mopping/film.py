@@ -1,7 +1,9 @@
 """Run the whole mopping task and film it, with the floor's state drawn on top. Much faster
 than the recorder (python -m homebot.run mop_room) where there is no graphics card.
 
-    python sim/mopping/film.py tall_onepost 0 out_dir [max_spots] [chairs]
+    python sim/mopping/film.py tall_onepost 0 out_dir [max_spots] [task]
+
+task: mop_room (default), or mop_room_chairs, which first moves a chair out of the way and puts it back after.
 
 Writes <robot>_<seed>.mp4 (60x speed) and <robot>_<seed>.json (every check)."""
 
@@ -17,7 +19,7 @@ os.environ.setdefault("MUJOCO_GL", "egl")
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 
-def main(robot, seed, out, max_spots=80, every=2.0):
+def main(robot, seed, out, max_spots=80, job="mop_room", every=2.0):
     os.environ["HOMEBOT_ROBOT"] = robot
     import imageio
     import mujoco
@@ -29,12 +31,12 @@ def main(robot, seed, out, max_spots=80, every=2.0):
     from homebot.tasks import load_task
 
     skills.load_candidates()
-    spec = SCENES["mop_room"]
+    spec = SCENES[job]
     ctx, env, _ = spec.setup(seed, None)
     m, d, fl = env.model, env.data, env.props["floor"]
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    name = f"{robot}_seed{seed}"
+    name = f"{robot}_seed{seed}" + ("" if job == "mop_room" else "_" + job.removeprefix("mop_room_"))
     ren = mujoco.Renderer(m, 480, 560, max_geom=20000)
     film = imageio.get_writer(out / f"{name}.mp4", fps=30, quality=6, macro_block_size=8)
     nxt = [0.0]
@@ -66,7 +68,7 @@ def main(robot, seed, out, max_spots=80, every=2.0):
 
     env.hooks.append(shoot)
     ctx.note = lambda msg, **k: print(f"  {d.time:7.1f}", msg, str(k)[:300], flush=True)
-    task, rows = load_task("mop_room"), []
+    task, rows = load_task(job), []
     for st in task["steps"]:
         a = dict(st["args"])
         if st["id"] == "mop":
@@ -78,7 +80,7 @@ def main(robot, seed, out, max_spots=80, every=2.0):
         print(st["id"], r.ok, r.failure, round(d.time - t0, 1), "s simulated,", round(time.time() - t), "s to run", flush=True)
         if "traceback" in r.outputs:
             print(r.outputs["traceback"])
-        if not r.ok and st["id"] != "mop":
+        if not r.ok and st["id"] != "mop" and st.get("on_fail") != "continue":
             break
     film.close()
     final = {n: spec.final_checks[n](ctx) for n in task["success"]}
@@ -89,4 +91,4 @@ def main(robot, seed, out, max_spots=80, every=2.0):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], int(sys.argv[2]), sys.argv[3], *(int(v) for v in sys.argv[4:5]))
+    main(sys.argv[1], int(sys.argv[2]), sys.argv[3], *(int(v) for v in sys.argv[4:5]), *sys.argv[5:6])
