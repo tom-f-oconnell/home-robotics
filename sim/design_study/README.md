@@ -325,4 +325,29 @@ Side plates now go on top of the dinner plates, and glasses on the shelf that fr
 - **Still easier than real life:** the simulator opens and shuts the cutlery drawer and gives the positions. Finger
   friction is assumed (1.5). Both layouts were also used while fixing the dish steps.
 
+**Two layouts not used while fixing anything (7 and 8), after more cutlery and knife fixes (2026-12-30).** Same command.
+
+| Layouts 7 and 8 | Dishes | Door and rack steps | Cutlery in its slot | of which facing the slot's way | Chef knife |
+| --- | --- | --- | --- | --- | --- |
+| `tall_onepost`, simple | 24 of 24 | 12 of 12 | 15 of 15 | 15 | 2 of 2 |
+| `tall_onepost`, realistic | 24 of 24 | 12 of 12 | 14 of 15 | 14 | 2 of 2 |
+| `pitch_onepost`, simple | 24 of 24 | 12 of 12 | 14 of 15 | 12 | 2 of 2 |
+| `pitch_onepost`, realistic | 24 of 24 | 12 of 12 | 13 of 15 | 11 | 1 of 2 |
+
+Before those knife fixes, and with the simulator moving the racks, 16 runs (layouts 2 to 5) gave 170 of 172 dishes,
+117 of 132 pieces of cutlery (teaspoons 17 of 24, the rest 100 of 108) and 11 of 16 chef knives.
+
+How the cutlery and knife steps work (`unload_cutlery.py`), and what they needed:
+
+- **Order:** table knives, forks, spoons, teaspoons. The longer pieces lean over the teaspoons.
+- **Slots** come from cameras above the drawer, with item labels from the simulator.
+- **Against a basket wall or handle** a finger has no room, and closing on the wall lost the piece. Such grips are now
+  ruled out beforehand, and the hand may turn about the shaft instead.
+- **A piece hanging low pushed the open drawer shut** while the robot drove. It is lifted clear first.
+- **The chef knife takes both arms.** The low arm lays it on the counter with its handle over the edge, and the high arm
+  takes the end of the handle, hangs it blade down and lowers it into the block. It sagged askew in the fingers, so the
+  grip is eased until it hangs straight, then closed. That relies on simulated friction, and would need trying on a real gripper.
+- **Still fails:** pieces dropped above the drawer or put in the wrong slot, then not gripped again; teaspoons against a
+  wall; one knife the high arm of `pitch_onepost` found no way to reach.
+
 Not tested: laundry with a post.

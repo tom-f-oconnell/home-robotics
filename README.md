@@ -61,6 +61,7 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
 | `sim/power/` | Battery energy and peak power of the dishwasher chores, for both robots, with a suggested battery and charging dock |
 | `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor, for both robots (MuJoCo, CPU is fine) |
+| `sim/carrying_tray/` | A carrying tray on the base, lifting a detergent jug onto it, and the storage heights that work, for both robots (MuJoCo, CPU is fine) |
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
 | `homebot/practice/` | Grasp practice for the robot with laundry and dishes: self-resetting sessions, recording, learning from the recordings, 3D scans of dishes |
 | `tests/` | Fast tests for `homebot/` and the robot models (`python -m pytest tests -q`) |
@@ -130,6 +131,12 @@ front of the base is my assumption, for driving. How wide each one sees is an es
 
 ![Where the cameras are and what they see](docs/img/robot_cameras.png)
 
+**Optional carrying tray, for either robot.** A deck behind the lifts that wraps forward along the left side, where the
+left arm can load it; about $35 (est.), not in the parts lists. Shown with a full 5.1 kg detergent jug. What it carries, whether the
+arms can lift that jug, and where it can be stored: [sim/carrying_tray](sim/carrying_tray/README.md).
+
+![Both robots with the tray](docs/img/robot_tray.png)
+
 Any simulated task can use either robot: see
 [choosing a robot](robot/aharobot/README.md#choosing-a-robot). The pictures are drawn from
 the same models with [cad-render](https://github.com/tom-f-oconnell/cad-render) and
@@ -146,10 +153,10 @@ higher), and a second shelf up to 1.83 m. Details: [sim/design_study/README.md](
 | Option | Parts | Landed in the US (est.) | Column height | Dishes onto shelves at 1.40 / 1.55 / 1.68 / 1.83 m | Into the dishwasher | Dishwasher to a 1.55 m shelf |
 | --- | --- | --- | --- | --- | --- | --- |
 | Stock AhaRobot | $990 | $1.5k to $1.7k | 1.53 m | none at 1.40 m | 29 of 30 | can't reach the shelf |
-| 1. Lift 35 cm taller | about $1.06k | $1.6k to $1.8k | 1.88 m | 5 / 2 / 0 / 0 of 5 | not rerun | not run |
-| **1 + a 45 cm post under one arm** (`tall_onepost`) | **about $1.08k** | **$1.7k to $1.9k** | 1.88 m | **15 / 15 / 15 / 15 of 15** | **29 of 30** | **25 of 25** |
-| 2. New arms | $2.0k to $2.5k | $2.9k to $3.2k | 1.53 m | 5 / 4 / 3 / 0 of 5 | 19 of 30 | not run |
-| 2 + a 45 cm post under one arm (`pitch_onepost`) | $2.0k to $2.5k | $2.9k to $3.2k | 1.53 m | 14 / 14 / 14 / 14 of 15 | 19 of 30 | 24 of 25 |
+| 1. Lift 35 cm taller | about $1.12k | $1.7k to $1.9k | 1.88 m | 5 / 2 / 0 / 0 of 5 | not rerun | not run |
+| **1 + a 45 cm post under one arm** (`tall_onepost`) | **about $1.14k** | **$1.8k to $2.0k** | 1.88 m | **15 / 15 / 15 / 15 of 15** | **29 of 30** | **25 of 25** |
+| 2. New arms | $2.1k to $2.6k | $3.0k to $3.3k | 1.53 m | 5 / 4 / 3 / 0 of 5 | 19 of 30 | not run |
+| 2 + a 45 cm post under one arm (`pitch_onepost`) | $2.1k to $2.6k | $3.0k to $3.3k | 1.53 m | 14 / 14 / 14 / 14 of 15 | 19 of 30 | 24 of 25 |
 
 All simulated: dinner plate, side plate, bowl, mug and glass, one at a time from the counter
 onto an empty shelf, and 10 item types in 3 layouts into the dishwasher. The dish positions
@@ -193,9 +200,9 @@ duties, and the Taobao parts need a forwarding agent outside China.
 
 **The landed costs above** leave out a computer and sales tax. They assume 40% duty on
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
-the exact rate depends on each part's customs code), $200 to $400 of freight (a guess), and
-reusing an ODrive 3.6 already owned (saves $38; a 24 V one won't work with the
-[suggested battery](sim/power/README.md), which with its charger, dock and fuses adds about $490). Reusing the 6374 motor saves almost nothing,
+the exact rate depends on each part's customs code) and $200 to $400 of freight (a guess).
+Both modifications include the [base drive parts](#base-drive-for-either-robot-about-66) below, in parts and landed costs.
+The [suggested bigger battery, charger and dock](sim/power/README.md) are not included and add about $405. Reusing the 6374 motor saves almost nothing,
 because each lift already comes with a stepper.
 
 **Existing open-source arms instead of our own:**
@@ -208,7 +215,54 @@ because each lift already comes with a stepper.
   claimed, on Feetech servos. Cheap, but it's young, and the payload leaves little margin.
   Not simulated here.
 
-### Modification 1: lift 35 cm taller, and wider fingers with flat pads (about +$95, robot about $1.09k)
+<a id="base-drive-for-either-robot-about-80"></a>
+
+### Base drive, for either robot (about +$66)
+
+One ODrive board drives both front wheels: it has two motor channels, one per hub motor. The rear casters turn
+freely. AhaRobot's list has the two HB-139 hub motors, their forks, an ODrive 3.6 (voltage version not stated), jumper wires for the
+hall sensors, power wire, XT30 plugs and an emergency stop. These parts are added or swapped, and are in the totals above.
+Prices were checked on 2026-12-30.
+
+| Part | Qty | Unit | Subtotal | Price status |
+| --- | --- | --- | --- | --- |
+| [Makerbase XDrive 3.6, 56 V](https://www.newegg.com/p/2TP-005J-00J22), a copy of the ODrive 3.6 | 1 | $65.73 | $66 | Listed, from a saved copy of the page; ships from China |
+| [CANable USB to CAN adapter](https://www.walmart.com/ip/CANable-USB-to-CAN-Module-CAN-Debug-Adapter-CAN-Bus-Analyzer-Debugging-Assistant-Non-Isolated-Version/10381457312) | 1 | $12.49 | $12 | Listed; the page doesn't say it supports SocketCAN, which the software needs, so check first |
+| [Fuse holder](https://powerwerx.com/maxi-inline-fuse-holder-8-gauge-red) and [40 A fuse](https://powerwerx.com/40-amp-maxi-fuse), at the battery | 1 | $14.48 | $14 | Listed |
+| 22 nF capacitors, one from each hall wire to ground (6 used) | 1 pack | $3 | $3 | Est. |
+| USB cable for the CAN adapter | 1 | $4 | $4 | Est. |
+| Wire ferrules and heat shrink, for the motor wires | 1 set | $5 | $5 | Est. |
+| **Added** | | | **$105** | |
+| Optional: [ST-Link V2 programmer](https://www.adafruit.com/products/2548), to put firmware 0.5.6 on the board | 1 | $14.95 | not added | Listed. Not needed with a J-Link, which Tom has |
+
+| Stock part no longer needed | Qty | Unit | Subtotal |
+| --- | --- | --- | --- |
+| ODrive 3.6 (275.99 RMB) | 1 | $38.33 | $38 |
+
+**Net: about +$66.**
+
+- **Why 56 V:** a 24 V board [shuts off above 25.7 V](https://github.com/odriverobotics/ODrive/blob/fw-v0.5.6/Firmware/MotorControl/odrive_main.h),
+  and 24 V lithium batteries are mostly above that. Skip this part if the ODrive already owned turns out to be a 56 V one.
+- **CAN adapter:** AhaRobot's [driver for the base](https://github.com/hilookas/astra_controller/blob/main/astra_controller/base_controller.py)
+  talks to the ODrive over CAN (`can0`), and its device rules name a CANable, but the parts list has no adapter. USB is only used for setup.
+- **Capacitors:** ODrive's [hub motor guide](https://docs.odriverobotics.com/v/0.5.5/hoverboard.html) recommends them; AhaRobot doesn't mention them.
+- **Brake resistor:** not a separate line. The copy's [manual](https://manuals.plus/ae/1005007495795042) shows a resistor and a USB cable in the kit, though the seller's page doesn't list the contents.
+  AhaRobot doesn't switch one on: it lets up to 5 A flow back into the battery when braking. The battery must accept that, also when full.
+- **Firmware: put the open-source ODrive 0.5.6 on the copy**, which ships with 0.5.1. Not tested by us.
+  - *Has it been done?* Yes, on this Makerbase 56 V model, [with an ST-Link](https://github.com/odriverobotics/ODrive/issues/758). Updating over USB
+    with a recent `odrivetool` [stops with "Could not determine hardware version"](https://discourse.odriverobotics.com/t/unable-to-upgrade-odrive-3-6-56v-from-0-5-1-to-0-5-6-with-odrivetool/13756).
+  - *How:* [step by step, with a J-Link or an ST-Link](docs/odrive-firmware.md), including wiring, a backup of the original firmware, a check
+    that shows beforehand if the official file will start, and how to go back.
+  - *What AhaRobot uses from it:* setting the wheel position to zero and the control gains over CAN, and wheel positions sent without asking. It can work on 0.5.1
+    (`use_legacy_v0_5_1`), but then the position isn't zeroed when the software starts, while its first target is zero.
+    From reading the code, restarting only the software could make the base drive back towards where the board was switched on. So 0.5.6 is worth having.
+  - *Buy the two-motor "XDrive 3.6", not the "S" or "Mini"*, which drive one motor. Flipsky and Sequre sell an "ODESC 3.6" for $60, but one
+    [stopped responding after an ODrive update](https://discourse.odriverobotics.com/t/flipsky-odesc-3-6-firmware-lost/7560), and I found no report of 0.5.6 on it.
+  - *Building our own* isn't worth it: ODrive's [open board files](https://github.com/odriverobotics/ODriveHardware) go up to v3.5, with about 180 parts, 28 of them power
+    transistors on 4 layers. A few assembled boards would cost an estimated $150 to $300, plus testing.
+- **Emergency stop:** the stock switch's current rating isn't given. If it's below about 20 A it should switch a relay (about $15, est., not included) instead of the motor current.
+
+### Modification 1: lift 35 cm taller, and wider fingers with flat pads (about +$95, robot about $1.15k)
 
 Keeps the stock arms. The gripper reaches the front of a shelf at 1.40 m instead of
 none, and about 1.50 m pointing down (est.) instead of 1.15 m. The fingers are optional:
@@ -254,7 +308,7 @@ from the side and the wrist rolls them over, so bowls are the reason to change t
 at most 37 N per finger instead of 40 N, bowls and cups still load (4 bowls and 2 to 4 cups per design, one try each; see "Bowls with one
 hand" in [the loading README](sim/dishwasher_loading/README.md)).
 
-### Modification 2: arms that swing up and down (about +$1.0k to $1.5k, robot about $2.0k to $2.5k)
+### Modification 2: arms that swing up and down (about +$1.0k to $1.5k, robot about $2.1k to $2.6k)
 
 Keeps the stock base, both lifts and the stock grippers, and replaces each arm's
 sideways-swinging shoulder and elbow. This is the arm in `robot/aharobot/aharobot_pitch.xml`.
@@ -282,13 +336,13 @@ In simulation it reaches 10 of 12 cupboard spots (stock: 0) and holds 1 kg at fu
 | Printed shoulder and elbow motor mounts and wrist yaw part | | | not priced |
 | **Removed** | | | **$309** |
 
-**Net: about +$1,000**, which puts the robot at about $2.0k.
+**Net: about +$1,000**, which with the base drive parts puts the robot at about $2.1k.
 
 - From a US storefront that says duties are included, the same motors cost more:
   [DM-J4340](https://openelab.com/products/damiao-brushless-servo-dm-j4340) $209.99 to $222.99,
   [DM-J4310](https://openelab.com/products/damiao-brushless-servo-dm-j4310) $162.99 to $174.99
   and the [USB to CAN FD module](https://openelab.com/products/damiao-brushless-servo-usb-fdcan) $31.99.
-  That makes the net about +$1,430 to $1,530, so the robot is about $2.4k to $2.5k.
+  That makes the net about +$1,430 to $1,530, so the robot is about $2.5k to $2.6k.
 - Sellers disagree on the V4 DM-J4340's rated torque: 12 N·m or 14 N·m. The simulation
   assumes 12.
 - The shoulder yaw motors ($250) can't simply be dropped: without them no dish got onto the
