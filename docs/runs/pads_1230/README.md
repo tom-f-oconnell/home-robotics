@@ -19,11 +19,32 @@ and with the usual friction (0.25 / 0.61 / 0.61, [sewn_1230](../sewn_1230/README
 - It still passes fewer than the usual friction. Cloth on cloth is 0.5 here instead of 0.25, and cloth on table 0.4
   instead of 0.61, so the cloth's own friction is probably what costs the rest.
 - Short tops: hem first with the same pads passes 7 of 10 ([hemfirst_pads_1230](../hemfirst_pads_1230/README.md)), sides
-  first here 4 of 10. So with these numbers, hem first is the better order.
+  first here 4 of 10. From a second start they pass 4 of 10 each (below).
 - Two refusals, both short tops on pitch_onepost: Seen_8 (the arms would overlap by 7 mm) and Seen_0 (out of reach by
   18 mm). They count as failures above.
 - Neat by our own check as well: 5 on tall_onepost, 4 on pitch_onepost.
 - No fingers in the table and no arms overlapping. `stab_check.py`: cloth deep in a finger while held in 3 of 162
   grips, all short tops on tall_onepost, and never after opening.
 
-The recordings (.npz) and videos are on hal in `fold_runs/pads_seed0`.
+## Short tops from a second starting position: 4 of 10
+
+`KINDS=top_short SEED=1` with the same friction, at acc6455, 10 runs, no crashes.
+
+| Folding order, with pads | Start | tall_onepost | pitch_onepost | Pass and neat | Refused |
+| --- | --- | --- | --- | --- | --- |
+| Sides first | seed 0 | 3 of 5 | 1 of 5 | 0 | 2 |
+| Sides first | seed 1 | 2 of 5 | 2 of 5 | 0 | 4 |
+| Hem first | seed 0 | 4 of 5 | 3 of 5 | 3 | 0 |
+| Hem first | seed 1 | 1 of 5 | 3 of 5 | 3 | 0 |
+
+- Over both starts, sides first passes 8 of 20 and hem first 11 of 20. That is too close to call on passes alone, but
+  only sides first gets refused (6 of 20) and only hem first gives ones that pass and are neat (6 of 20).
+- Passing here: Seen_8 and Unseen_0 on tall_onepost, Seen_3 and Unseen_0 on pitch_onepost.
+- Refused, counted as failures: Seen_0 and Seen_3 on tall_onepost (the arms would overlap by 6 and 7 mm), Seen_0 and
+  Seen_5 on pitch_onepost (out of reach by 26 and 17 mm).
+- The other two miss by little: Seen_5 on tall_onepost is 1.6 cm too narrow at the hem (p4-p5), and Seen_8 on
+  pitch_onepost has its sleeve ends 0.5 cm too far apart (p2-p3).
+- No hand left with cloth on it, no fingers in the table, no arms overlapping. Cloth deep in a finger while held in 5 of
+  48 grips, never after opening.
+
+The recordings (.npz) and videos are on hal in `fold_runs/pads_seed0` and `fold_runs/pads_shorttops_seed1`.
