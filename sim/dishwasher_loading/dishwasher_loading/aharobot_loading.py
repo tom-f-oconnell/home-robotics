@@ -195,7 +195,8 @@ def turn_handle_away(ctrl, env, item, t, tr, most=3) -> bool:
     ctrl.move_joints(SIDE, q_hi, 1.5)
     ctrl.move_joints(SIDE, qs[0], 1.0)
     out = (cands[i][1][0] - c) * [1, 1, 0]
-    lower_onto_rim(ctrl, cands[i][1], -out / np.linalg.norm(out), tr)
+    if not lower_onto_rim(ctrl, cands[i][1], -out / np.linalg.norm(out), tr):
+        return turn_handle_away(ctrl, env, item, t, tr, most - 1)
     g.close_gripper(ctrl, SIDE)
     for pose in cands[i][2:]:
         straight(ctrl, pose, 0.6)
@@ -860,7 +861,8 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
 
     for tries, (k, group) in itertools.product(passes, enumerate(groups or ())):
         if FREE_SPOTS:  # among other dishes: only where it will stay as it's put
-            group = [c for c in group if will_stand(*c[1])]
+            # and where the opening fingers won't push a neighbour over
+            group = [c for c in group if fingers_clear(env, it.name, *c[1], release) and will_stand(*c[1])]
             if not group:
                 continue
         got = solve_base(ctrl, [list(c) for c in group], [it.name], stats, tries=tries)
@@ -2357,10 +2359,11 @@ def finger_reach(m) -> float:
     return 0.020 if hand_open(m) > 0.08 else 0.015
 
 
-def lower_onto_rim(ctrl, grasp, inward, tr) -> None:
+def lower_onto_rim(ctrl, grasp, inward, tr) -> bool:
     """Lower the open fingers over a rim to the pose `grasp`. If the hand stops high, a finger
     came down on the rim, because the item isn't quite where it was seen: try a little
-    further out, then further in (`inward`: unit vector from the rim to the item's middle)."""
+    further out, then further in (`inward`: unit vector from the rim to the item's middle).
+    False, with the hand back above it, if none of that helped: pinching there would knock it over."""
     for off in (0.0, -0.014, 0.014):
         p, R = grasp[0] + off * inward, grasp[1]
         if off:
@@ -2368,8 +2371,12 @@ def lower_onto_rim(ctrl, grasp, inward, tr) -> None:
         straight(ctrl, (p, R), 1.2)
         high = g.tcp_pose(ctrl.m, ctrl.d, SIDE)[0][2] - p[2]
         if high < 0.008:
-            return
+            return True
         tr.notes.append(f"a finger stopped {1000 * high:.0f} mm high, on the rim")
+    straight(ctrl, (grasp[0] + 0.12 * Z, grasp[1]), 1.0)
+    if EYES is not None:
+        EYES.fresh = None  # it isn't where it was seen
+    return False
 
 
 def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
@@ -2401,7 +2408,8 @@ def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
         q_hi = _higher(ctrl, qs[0], item)
         ctrl.move_joints(SIDE, q_hi, 1.5)
         ctrl.move_joints(SIDE, qs[0], 1.0)
-        lower_onto_rim(ctrl, grasp, Y, tr)
+        if not lower_onto_rim(ctrl, grasp, Y, tr):
+            return False
         g.close_gripper(ctrl, SIDE)
         p, R = g.tcp_pose(m, d, SIDE)
         if EYES is not None:
@@ -2572,6 +2580,25 @@ def stands(env, item, pos, R, seconds=1.0) -> bool:
     return True
 
 
+def fingers_clear(env, item, p, R, opening, spare=0.004) -> bool:
+    """Whether the fingers, open this far with the hand at (p, R), stay clear of the other cups and bowls."""
+    m, d = env.model, env.data
+    pads = np.array([[x, s * y, z] for x in np.linspace(-PAD[2], PAD[2], 3) for s in (-1, 1)
+                     for y in (opening, opening + 0.004) for z in np.linspace(-PAD[0], PAD[1], 6)])
+    at = p + pads @ R.T
+    for n in env._item_names:
+        t = env._item_type[n]
+        if n == item or ITEM_TYPES[t].kind != "hollow":
+            continue
+        rb, rt, h, _ = ITEM_TYPES[t].dims
+        b = m.body(n).id
+        q = (at - d.xpos[b]) @ d.xmat[b].reshape(3, 3)
+        r = np.interp(q[:, 2], [0, h], [rb, rt])
+        if np.any((q[:, 2] > -spare) & (q[:, 2] < h + spare) & (np.hypot(q[:, 0], q[:, 1]) < r + spare)):
+            return False
+    return True
+
+
 def roll_over(ctrl, env, it, t, tr) -> Trial:
     """Upright bowl or cup into the rack with one hand that opens wider than it: pull it to
     the counter edge, take it across its width with the hand coming in from below the edge,
@@ -2735,7 +2762,11 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
             # The arm can't get in there past the other dishes: anywhere else in the rack where it
             # would stand, nearest first
             grid = [(dx, dy) for dx in np.arange(-0.28, 0.29, 0.04) for dy in np.arange(-0.16, 0.17, 0.04) if dx or dy]
-            grid.sort(key=lambda q: np.hypot(*q))
+            # places the dishes still to come were meant to have, last
+            to_come = [(v.pos[:2], ITEM_TYPES[v.type].dims[1]) for n, v in env.layout.rack_targets.items()
+                       if n != it.name and v.where == tgt.where and abs(Rr.T @ (d.xpos[m.body(n).id] - o)).max() > 0.4]
+            taken = lambda q: any(np.linalg.norm(tgt.pos[:2] + q - c) < rt + r for c, r in to_come)  # noqa: E731
+            grid.sort(key=lambda q: (taken(q), np.hypot(*q)))
             there = [Rr.T @ (d.xpos[m.body(n).id] - o) for n in env._item_names if n != it.name]
             there = np.array([p[:2] for p in there if abs(p).max() < 0.4] or [[9.0, 9.0]])
             grid = [q for q in grid if np.linalg.norm(there - tgt.pos[:2] - q, axis=1).min() > 1.5 * rt]  # not on top of another
