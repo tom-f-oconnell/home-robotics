@@ -28,7 +28,7 @@ speed-up is relative to simulated time.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/fold_towel.webp" width="100%" alt="Fold a towel in half"><br><b>Fold a towel in half</b> (1x speed)<br>one simulated run; the fold comes out creased</td>
-<td width="50%" valign="top"><img src="docs/clips/fold_shorts.webp" width="100%" alt="Fold short trousers in half"><br><b>Fold short trousers in half</b> (1x speed)<br>one passing run with the current code; not neat yet</td>
+<td width="50%" valign="top"><img src="docs/clips/fold_shorts.webp" width="100%" alt="Fold short trousers in half"><br><b>Fold short trousers in half</b> (1x speed)<br>one run that met the folding rule; not neat, and filmed before the garment's two panels were joined, so to be redone</td>
 </tr>
 </table>
 

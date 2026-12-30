@@ -103,6 +103,17 @@ class Garment:
     scale: float
 
 
+def sew(pts, tris):
+    """Join points that lie in the same place. 17 of the 33 garments come as several pieces (a
+    waistband, pockets, a back panel) that meet in doubled points along their seams; left like that,
+    a piece could be pulled off the garment (found on hal, 2026-12-30: 21 of 373 runs)."""
+    _, first, same = np.unique(np.round(pts / 1e-5).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+    order = np.argsort(first)  # keep the points in the order they had
+    rank = np.empty_like(order)
+    rank[order] = np.arange(len(order))
+    return pts[first[order]], rank[same.reshape(-1)][tris]
+
+
 def load(kind: str, target_vertices: int | None = None, rel: str | None = None) -> Garment:
     """Load a LeHome garment, optionally simplified to about `target_vertices` vertices
     (the key points are then moved to the nearest remaining vertex)."""
@@ -121,6 +132,7 @@ def load(kind: str, target_vertices: int | None = None, rel: str | None = None) 
     scale = float(cfg["scale"][0])
     pts = pts * scale
     keys = pts[cfg["check_point"]]
+    pts, tris = sew(pts, tris)
     if target_vertices and target_vertices < len(pts):
         import fast_simplification
 

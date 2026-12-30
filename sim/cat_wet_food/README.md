@@ -7,8 +7,10 @@ questions and what is faked: [docs/new_tasks/wet_food.md](../../docs/new_tasks/w
 
 ```bash
 export HOMEBOT_ROBOT=tall_onepost     # or pitch_onepost
-python -m homebot.run serve_wet_food --candidates --robot $HOMEBOT_ROBOT --seeds 0   # films it, slow
+python -m homebot.run serve_wet_food --candidates --robot $HOMEBOT_ROBOT --seeds 0   # with report and four cameras, about an hour
 python sim/cat_wet_food/try_runs.py --seeds 0 1                                       # no film, about 7 min a run
+python sim/cat_wet_food/try_runs.py --seeds 0 --track /tmp/track                      # saves the motion, for a film:
+python sim/cat_wet_food/film.py /tmp/track/tall_onepost_0.npz film.mp4                # 8x speed, a few minutes
 CAN_SIZE=5.5oz python sim/cat_wet_food/try_runs.py --seeds 0                          # the larger can
 ```
 

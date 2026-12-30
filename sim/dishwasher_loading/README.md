@@ -453,17 +453,19 @@ The robot pushes the full lower rack in, pulls the upper one out, and pushes tha
 
 | Dishes in place at the end, exact positions | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
-| Layout 6, seven plates, wide fingers (21 dishes) | 20 | 19 |
-| Layout 7, eight plates, wide (23) | 22 | 19 |
-| Layout 6, stock fingers, no bowls (20) | 19 | 19 |
-| Layout 7, stock (21) | 19 | 18 |
-| **All** | **80 of 85** | **75 of 85** |
+| Layout 6, seven plates, wide fingers (21 dishes) | 20 | 20 |
+| Layout 7, eight plates, wide (23) | 20 | 20 |
+| Layout 6, stock fingers, no bowls (20) | 18 | 19 |
+| Layout 7, stock (21) | 19 | 16 |
+| **All** | **77 of 85** | **75 of 85** |
 
-One run each, on layouts not used while fixing the code. **10 of the 15 misses are side plates with no free place left.** The others
-are glasses, all on `pitch_onepost`: three found no way in, and two ended up leaning over in the rack.
+One run each. The planner makes random choices, so the same load comes out a dish or three different each time (an earlier version got 80 and 75).
+Of the 18 misses, **11 are plates with no free place left**, 6 are glasses (4 on `pitch_onepost`) that found no way in or
+ended up leaning over, and one is a table knife. The code was last changed after looking at these layouts.
 
-- **Racks:** no dish was moved out of place, in these runs or in 20 more swaps (both designs, both kinds of fingers, layouts 0 to
-  4, racks filled by the simulator). The wide fingers hold the rack's handle as well as the stock ones.
+- **Racks:** in these eight loads and the eight found by camera below, one table knife was shifted, and every rack went all the way in. Another 20 swaps
+  shifted nothing (both designs, both kinds of fingers, layouts 0 to 4, racks filled by the simulator).
+  The wide fingers hold the rack's handle as well as the stock ones.
 - **Plates in a pile** have no rim to get a finger under. The robot presses its closed fingertips on the top plate with about 12 N and
   slides it 7 to 8 cm over the counter's edge, where it can pinch the rim. The plates under it stay where they are.
   It feels the press as extra load on the lift's motor, which assumes that load can be measured; the real lift may need a sensor.
@@ -476,20 +478,35 @@ are glasses, all on `pitch_onepost`: three found no way in, and two ended up lea
 - **Plates go in by their lowest point, not their middle.** There is 3 mm of room on each side between the tines, and a plate held 2
   degrees off upright has its lowest point 5 mm to one side, where it can land on a tine's tip.
 
+- **A plate that doesn't fit goes back on the counter.** The hand has to back out level: going straight up, its lower finger flipped the plate
+  onto the floor, which is what happened to every such plate at first. The arm is also only placed where the fingers have room to open.
+- **The arm can reach a joint limit on the way down** into the rack. The robot then goes back up and follows the planned way. A cup or bowl
+  that is still 4 cm or more from its place isn't let go.
+
 What the simulator still does here: it says where the dishes and racks are, and takes away a dish that was given up on.
 
 **With `--vision` the robot finds the dishes with its two cameras.** It drives along the counter and looks from three spots, then looks
-again closer by before picking each dish.
+again closer by before picking each dish. Every dish was found and rightly named, apart from one bowl and one chef knife that took another look.
 
-First runs loaded 18 of 21 (layout 6) and 20 of 23 (layout 7) on `tall_onepost` with wide fingers, and 18 of 21 (layout 6) on `pitch_onepost`.
-Results after a fix for side plates are still being collected.
+| Dishes in place at the end, found by camera | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| Layout 6, seven plates, wide (21) | 18 | 18 |
+| Layout 7, eight plates, wide (23) | 20 | 16 |
+| Layout 6, stock fingers, no bowls (20) | 19 | 18 |
+| Layout 8, three plates, wide (18), not used for any fix | 17 | 15 |
+| **All** | **74 of 82** | **67 of 82** |
+
+One run each. Loads that let a cup go in the wrong place were repeated after the fix for that. Of the 23 misses, 11 are plates with no free
+place left. The rest are mostly cups and bowls: they lean over, find no way in, or on `pitch_onepost` probably slip out of the hand above the rack
+(twice the dish was 20 to 39 cm from where it should have been). That is the next thing to fix.
 
 - **A plate's height is felt, not seen.** The camera is up to 9 mm off in height for a plate in a pile, so the robot presses down until it touches, then corrects
   where the plate is along the line of sight. Without that, side plates slid off the counter.
+- **After sliding a plate, the hand's travel counts more than the camera**, which can take the plate below for the one that was slid. The robot
+  then kept pushing the top plate until it fell.
 - The robot is told what is in the load, so it knows that a pile holds more plates than the one on top.
 - Still from the simulator: where the robot, counter and racks are, what the planner avoids, and whether something seen is really a dish. Shapes
   that match weakly (under 0.72) are ignored; the simulator's truth is used to drop any others with no dish within 5 cm.
-
 
 ```
 MUJOCO_GL=egl python sim/dishwasher_loading/scripts/full_load.py --robot pitch_onepost --hand stock --seeds 0 1 2 [--vision]
