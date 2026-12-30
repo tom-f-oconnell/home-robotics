@@ -92,8 +92,24 @@ class Adult:
         x = x[np.abs(x[:, 1] - y) < r, 0]
         return float(np.quantile(x, 0.01 if low else 0.99)) if len(x) else None
 
-    def across(self, ys, line, grab_x=None):
-        """Turn the near side over the line x = `line`, with the hands at the two `ys`."""
+    def end_edge(self, x, sign, r=0.01):
+        """The cloth's edge to the robot's left (sign 1) or right (-1) at this x."""
+        c = self.plan_cloth()
+        y = c[np.abs(c[:, 0] - x) < r, 1]
+        return sign * float(np.quantile(sign * y, 0.995)) if len(y) else None
+
+    def at_end_edge(self, x, sign):
+        """(where to grab the edge on the left or right at this x, the edge's direction there). A pinch only holds
+        near an edge: 5 cm inside the shoulder the fingers slid off and it stayed where it was (hal, adult1)."""
+        a, b = self.end_edge(x - 0.015, sign), self.end_edge(x + 0.015, sign)
+        u = np.array([0.03, b - a, 0.0]) if a is not None and b is not None else np.array([1.0, 0, 0])
+        u /= np.linalg.norm(u)
+        inward = np.array([-u[1], u[0], 0.0]) * -sign
+        return np.array([x, self.end_edge(x, sign), fg.TT]) + self.inset * inward, u
+
+    def across(self, ys, line, grab_x=None, shoulder=None):
+        """Turn the near side over the line x = `line`, with the hands at the two `ys`. `shoulder`: the hand
+        that takes the edge at the shoulder, on its own side, instead of the side edge."""
         ys = sorted(ys)
         grab, drop, odir = {}, {}, {}
         for s, y in zip("rl", ys):
@@ -104,6 +120,10 @@ class Adult:
             odir[s] = np.array([0.0, 1.0, 0.0])
         if all(line - g[0] < 0.05 for g in grab.values()):
             return  # it went over with the part before (paper always does): what would be grabbed is the crease
+        if shoulder:
+            g, odir[shoulder] = self.at_end_edge(grab[shoulder][0], 1 if shoulder == "l" else -1)
+            grab[shoulder] = g
+            drop[shoulder] = np.array([min(2 * line - g[0], FAR), g[1], fg.TT])
         self.carry(grab, drop, odir, peak=drop["r"][0] - grab["r"][0] > 0.2)
         self.laid = [*self.laid, *(drop[s][:2] + [self.inset, 0] for s in drop)]
 
@@ -204,7 +224,7 @@ class Adult:
                 line = float(np.quantile(body, 0.995)) - STRIP
             ys = [float(np.clip(k[j][1], -SIDE_Y, SIDE_Y)) for j in i]
             ys = [y - 0.02 * np.sign(y - np.mean(ys)) for y in ys]
-            self.across(ys, line, grab_x=float(k[list(i), 0].min()))
+            self.across(ys, line, grab_x=float(k[list(i), 0].min()), shoulder="l" if k[i[0]][1] > 0 else "r")
             self.drive(turn=True)
         clean = 0
         for _ in range(6):  # sleeves and whatever else sticks out of the strip, from both sides
@@ -218,7 +238,10 @@ class Adult:
             if not clean:
                 g = np.array([max(tip[0] + self.inset, TABLE["x"][0] + 0.015), tip[1], fg.TT])
                 hand = "l" if g[1] > 0 else "r"
-                self.carry({hand: g}, {hand: np.array([min(2 * line - g[0], FAR), g[1], fg.TT])}, {hand: np.array([0, 1.0, 0])}, soft=True)
+                u = np.array([0, 1.0, 0])
+                if g[0] > tip[0] + self.inset + 0.005:  # the tip hangs over the table's edge: take the side of it instead
+                    g, u = self.at_end_edge(g[0], 1 if hand == "l" else -1)
+                self.carry({hand: g}, {hand: np.array([min(2 * line - g[0], FAR), g[1], fg.TT])}, {hand: u}, soft=True)
             self.drive(turn=True)
         c = self.plan_cloth()
         lo, hi = np.quantile(c[:, 1], [0.005, 0.995])
@@ -357,6 +380,7 @@ def main():
     ap.add_argument("--one-hand", action="store_true", help="turn the ends over with one hand even where two could")
     ap.add_argument("--eyes", action="store_true", help="plan from the head camera's pictures (fold_eyes.py)")
     ap.add_argument("--grip", type=float, default=2 * fg.GRIP_CLOSED, help="m between the closed fingers")
+    ap.add_argument("--folds", type=int, default=None, help="stop after this many (debugging)")
     ap.add_argument("--device", default=None)
     ap.add_argument("--vertices", type=int, default=None, help="simplify the mesh (crash tests only)")
     ap.add_argument("--substeps", type=int, default=10)
@@ -377,7 +401,7 @@ def main():
                   + f"  arms {ep.min_arm_gap * 1000:.0f} mm apart, fingers {ep.min_table_gap * 1000:.0f} mm above the table, {ep.folds_done} folds, "
                   + f"{ep.drives} drives, {len(ep.qpos_frames) / ep.sim.fps:.0f} s  {err}", flush=True)
         else:
-            ok = fg.run(a.garment, a.seed, a.device, a.vertices, a.substeps, a.out / a.robot, asset=n, episode=AdultEpisode, eyes=a.eyes)["success"]
+            ok = fg.run(a.garment, a.seed, a.device, a.vertices, a.substeps, a.out / a.robot, asset=n, episode=AdultEpisode, eyes=a.eyes, stop_after=a.folds)["success"]
         good += ok
     print(f"{good}/{len(names)} passed")
 
