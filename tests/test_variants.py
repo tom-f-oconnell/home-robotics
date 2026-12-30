@@ -60,3 +60,14 @@ def test_files_match_the_model(robot, tmp_path):
     for b in ("link_r7r", "link_l7l", "link_head_tilt"):
         assert np.allclose(d.body(b).xpos, du.body(b).xpos, atol=1e-5)
         assert np.allclose(d.body(b).xmat, du.body(b).xmat, atol=1e-5)
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost_tray", "pitch_onepost_tray"])
+def test_tray_clears_the_arms_at_every_lift_height(robot):
+    m = variants.attach(SCENE, robot).compile()
+    d = mujoco.MjData(m)
+    tray = {i for i in range(m.ngeom) if m.geom(i).name.startswith("tray_")}
+    assert tray
+    for lift in np.linspace(0.45, m.joint("joint_l1").range[1], 8):  # below that the stock ready pose is in the base anyway
+        variants.set_home(m, d, robot, lift=lift)
+        assert not [c for c in d.contact[: d.ncon] if (c.geom1 in tray) != (c.geom2 in tray)]

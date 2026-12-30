@@ -1,0 +1,104 @@
+{
+  "name": "clear_floor",
+  "version": 1,
+  "author": "claude (project thread)",
+  "scene": "clear_floor",
+  "description": "Pick up what lies on the floor, put away what has a home, set the rest on the cabinet or a table, let the robot vacuum run, then put the rest back where it was.",
+  "steps": [
+    {
+      "id": "look",
+      "skill": "survey_loose",
+      "args": {},
+      "why": "list what is on the floor and remember where each thing was"
+    },
+    {
+      "id": "tidy",
+      "for_each": "to_pick",
+      "order": "nearest",
+      "passes": 3,
+      "on_fail": "continue",
+      "why": "nearest first, so that things in the way of others go first",
+      "steps": [
+        {
+          "id": "pick",
+          "skill": "pick_up",
+          "args": {
+            "item": "$item"
+          }
+        },
+        {
+          "id": "put",
+          "skill": "put_away",
+          "args": {
+            "item": "$item",
+            "no_home": ["cabinet", "dining_table", "coffee_table"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "check",
+      "skill": "survey_loose",
+      "args": {
+        "save_as": "left_over",
+        "expect_clear": true
+      },
+      "on_fail": "continue",
+      "why": "the vacuum would run into anything left"
+    },
+    {
+      "id": "leave",
+      "skill": "go_to",
+      "args": {
+        "place": "doorway"
+      },
+      "on_fail": "continue",
+      "why": "out of the vacuum's way"
+    },
+    {
+      "id": "vacuum",
+      "skill": "run_vacuum",
+      "args": {},
+      "on_fail": "continue"
+    },
+    {
+      "id": "restore",
+      "for_each": "waiting",
+      "order": "nearest",
+      "passes": 3,
+      "on_fail": "continue",
+      "why": "things without a place of their own go back; one whose home was blocked gets a second try",
+      "steps": [
+        {
+          "id": "pick",
+          "skill": "pick_up",
+          "args": {
+            "item": "$item"
+          }
+        },
+        {
+          "id": "put",
+          "skill": "restore",
+          "args": {
+            "item": "$item"
+          }
+        }
+      ]
+    },
+    {
+      "id": "done",
+      "skill": "go_to",
+      "args": {
+        "place": "doorway"
+      },
+      "on_fail": "continue"
+    }
+  ],
+  "success": [
+    "floor_vacuumed",
+    "things_home",
+    "rest_put_back",
+    "no_self_contact",
+    "no_stray_contact"
+  ]
+}

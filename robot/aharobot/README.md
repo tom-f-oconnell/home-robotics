@@ -26,6 +26,7 @@ camera names, so any task takes any of them:
 | `tall_stock_gripper` | the taller lifts with the stock gripper |
 | `pitch` | modification 2: arms that swing up and down |
 | `pitch_noyaw` | modification 2 without the shoulder yaw motors |
+| `tall_onepost_tray`, `pitch_onepost_tray` | the one-post robots with a [carrying tray](../../sim/carrying_tray/README.md) on the base |
 
 | Task | How |
 | --- | --- |

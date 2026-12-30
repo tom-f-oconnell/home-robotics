@@ -24,10 +24,11 @@ from vision import detector  # noqa: E402
 from vision.camera import Camera, Mounting  # noqa: E402
 from vision.locate import Locator  # noqa: E402
 
-VIEW = (-0.62, -0.55, np.pi / 2)  # where the robot stands to look at the counter
+VIEW = np.array([-0.62, -0.55, np.pi / 2])  # where the robot stands to look at the counter
 VIEW_LIFT = 0.6  # arms below the counter top, out of the picture
-X_SPAN, Y_SPAN = (-1.0, -0.33), (-0.10, 0.55)  # part of the counter searched
-COUNTER_X, COUNTER_Y = (-1.0, -0.2), (0.03, 0.6)  # empty counter in view
+X_SPAN, Y_SPAN = np.array([-1.0, -0.33]), np.array([-0.10, 0.55])  # part of the counter searched
+COUNTER_X, COUNTER_Y = np.array([-1.0, -0.2]), np.array([0.03, 0.6])  # empty counter in view
+SURVEY = ((-1.0, -0.36), (0.42, 1.06), (1.02, 1.70))  # stretches of counter to look over, m
 
 
 class NotSeen(RuntimeError):
@@ -47,21 +48,29 @@ class Eyes:
         self.map_error = 0.0 if perfect else map_error * float(np.random.default_rng(700 + seed).standard_normal())
         self.camera = None
         self.pos = self.R = None  # where the item is believed to be, once looked for
+        self.fresh = None  # (item, moment) of the last look, until the item is touched
         self.fell_toward = np.pi  # direction (rad) a cup was last pushed over in; its opening faces there
+        self.stands_on = {}  # item -> height of what it lies on, felt by pressing on it
+        self.shift = 0.0  # how far right of VIEW it looks from
+        self.expected = {}  # item -> where it was seen in the survey of a full counter
         self.log: list[dict] = []  # one entry per look: what was found, and the true error
         self.keep, self.pictures = keep, []
 
     def look(self, ctrl, env, item, moment):
         from . import aharobot_loading as al
 
+        if self.fresh == (item, moment):
+            return self.pos.copy(), self.R.copy()
         m, d = env.model, env.data
-        if self.camera is None:
-            self.camera = Camera(m, "head_cam", **self.args)
-            self.locator = Locator(ITEM_TYPES, scene.COUNTER_Z + self.map_error)
+        self._open_eyes(m)
         fr = self._go_and_see(ctrl, al, back=moment == "tipped")
-        self.locator.measure_surface(fr, COUNTER_X, COUNTER_Y)
+        self.locator.measure_surface(fr, COUNTER_X + self.shift, COUNTER_Y)
         z = scene.COUNTER_Z
-        xs, ys = X_SPAN, Y_SPAN
+        xs, ys = X_SPAN + self.shift, Y_SPAN
+        near = self.expected.get(item)
+        if near is not None:  # seen before, among others
+            room = 0.03 + ITEM_TYPES[env._item_type[item]].dims[0] * (0.6 if ITEM_TYPES[env._item_type[item]].kind == "cutlery" else 1.2)
+            xs, ys = near[0] + np.array([-room, room]), near[1] + np.array([-room, room])
         if moment == "tipped":  # it can't have gone far
             xs, ys = self.pos[0] + np.array([-0.25, 0.25]), self.pos[1] + np.array([-0.25, 0.25])
         c = fr.project([[x, y, zz] for x in xs for y in ys for zz in (z, z + 0.13)])
@@ -79,11 +88,11 @@ class Eyes:
         # again as a `t`. Nothing? Then try every outline in the picture.
         rest = {"tipped": ("side",)}.get(moment)
         yaw0 = self.fell_toward if moment == "tipped" else None
-        best = self._best(fr, dets, t, rest, yaw0)
+        best = self._best(fr, dets, t, rest, yaw0, near, self.stands_on.get(item))
         if best is None or best.fit < 0.6:
             more = detector.segments(fr.rgb, np.r_[c.min(0), c.max(0)])
             entry["outlines_tried"] = len(more)
-            best = self._best(fr, more, t, rest, yaw0)
+            best = self._best(fr, more, t, rest, yaw0, near, self.stands_on.get(item))
         if best is None or best.fit < 0.6:
             raise NotSeen(f"nothing on the counter has the outline of a {t} ({moment})")
         b = m.body(item).id
@@ -95,8 +104,53 @@ class Eyes:
         if ITEM_TYPES[t].handle and best.resting == "up":
             entry["handle_deg"] = round(float(np.degrees(np.arccos(np.clip(best.R[:, 0] @ true_R[:, 0], -1, 1)))), 1)
         self.pos = best.pos + np.r_[self.drive_error * self.rng.standard_normal(2), 0]
-        self.R = best.R
+        self.R, self.seen_from = best.R, fr.pos.copy()
+        self.fresh = (item, moment)
+        if near is not None:
+            self.expected[item] = self.pos.copy()
         return self.pos.copy(), self.R.copy()
+
+    def _open_eyes(self, m):
+        if self.camera is None:
+            self.camera = Camera(m, "head_cam", **self.args)
+            self.locator = Locator(ITEM_TYPES, scene.COUNTER_Z + self.map_error)
+
+    def survey(self, ctrl, spans=SURVEY) -> list:
+        """Drive along the counter and list every dish seen on it (vision.locate.Located)."""
+        from . import aharobot_loading as al
+
+        self._open_eyes(ctrl.m)
+        out = []
+        for x0, x1 in spans:
+            self.shift = 0.5 * (x0 + x1) - np.mean(X_SPAN)
+            fr = self._go_and_see(ctrl, al)
+            self.locator.measure_surface(fr, COUNTER_X + self.shift, COUNTER_Y)
+            z = scene.COUNTER_Z
+            c = fr.project([[x, y, zz] for x in (x0, x1) for y in Y_SPAN for zz in (z, z + 0.13)])
+            dets = detector.detect(fr.rgb, np.r_[c.min(0), c.max(0)], threshold=0.03)
+            dets += self.locator.standing_out(fr, (x0, x1), Y_SPAN)
+            if self.keep:
+                self.pictures.append((fr, dets))
+            for o in self.locator.locate_all(fr, dets):
+                if x0 <= o.pos[0] <= x1 and Y_SPAN[0] <= o.pos[1] <= Y_SPAN[1] \
+                        and all(self.locator._apart(o, k) for k in out):
+                    out.append(o)
+        return out
+
+    def next_item(self, item, seen):
+        """Turn to another item, last seen at `seen`."""
+        self.pos = self.R = self.fresh = None
+        self.expected[item] = np.array(seen, float)
+        span = min(SURVEY, key=lambda s: abs(seen[0] - np.mean(s)))
+        self.shift = np.mean(span) - np.mean(X_SPAN)
+
+    def touched(self, item, top, thick):
+        """The hand has felt that a plate's top is at height `top`: where the plate is, then, is
+        further along, or less far along, the line of sight it was seen on."""
+        self.stands_on[item] = top - thick
+        z = top - thick / 2
+        self.pos = self.seen_from + (self.pos - self.seen_from) * (z - self.seen_from[2]) / (self.pos[2] - self.seen_from[2])
+        return self.pos.copy()
 
     def _go_and_see(self, ctrl, al, back=False):
         """Drive to where the counter is in view, take the picture, and return to the start
@@ -106,9 +160,10 @@ class Eyes:
         m, d = ctrl.m, ctrl.d
         base = [float(d.qpos[m.joint(j).qposadr[0]]) for j in ("base_x", "base_y", "base_yaw")]
         arm = d.qpos[ctrl.qadr[al.SIDE]].copy()
-        self._stand(ctrl, al, VIEW_LIFT, VIEW)
+        aside = np.array([self.shift, 0.0, 0.0])
+        self._stand(ctrl, al, VIEW_LIFT, VIEW + aside)
         frame = self.camera.see(d)
-        self._stand(ctrl, al, 1.0, al.START_BASE)
+        self._stand(ctrl, al, 1.0, al.START_BASE + aside)
         if getattr(ctrl, "planner", None) is not None:
             ctrl.planner.park("l" if al.SIDE == "r" else "r")
         if back:
@@ -116,10 +171,12 @@ class Eyes:
             g.drive_base(ctrl, *base, clear_y=al.clear_y(), keep_out=al.chassis_blocked)
         return frame
 
-    def _best(self, fr, dets, t, rest, yaw0):
-        tries = [(self.locator.locate(fr, x, types=[t], resting=rest, yaw0=yaw0), x) for x in dets]
-        return max((q for q in tries if q[0] is not None), default=(None, None),
-                   key=lambda q: q[0].score + 0.03 * np.log(q[1].score))[0]
+    def _best(self, fr, dets, t, rest, yaw0, near=None, z0=None):
+        tries = [(self.locator.locate(fr, x, types=[t], resting=rest, yaw0=yaw0, z0=z0), x) for x in dets]
+        # a plate lower in a pile may have been pushed along a little
+        off = lambda q: 0.0 if near is None else float(np.linalg.norm(q.pos[:2] - near[:2]))  # noqa: E731
+        return max((q for q in tries if q[0] is not None and off(q[0]) < (0.10 if ITEM_TYPES[t].kind == "plate" else 0.06)), default=(None, None),
+                   key=lambda q: q[0].score + 0.03 * np.log(q[1].score) - 4.0 * off(q[0]))[0]
 
     def _stand(self, ctrl, al, lift, base):
         """Back away from the counter, put both arms in the ready pose at `lift`, drive to `base`."""
