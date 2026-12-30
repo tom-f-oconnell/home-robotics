@@ -119,8 +119,8 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print):
             on_counter = p[2] > scene.COUNTER_Z - 0.05 and p[1] > -0.12
             if tr.success or not on_counter:
                 break
-        if on_counter and not tr.success:
-            put(m, d, it.name, wait[it.name], [1, 0, 0, 0])  # given up on: taken away again
+        if not tr.success and not al.result(env, it.name).correct_zone:
+            put(m, d, it.name, wait[it.name], [1, 0, 0, 0])  # given up on: taken away, from the counter or the floor
         rows[it.name] = dict(item=it.name, ok=bool(tr.success), stage=tr.stage, tries=attempt)
         spoilt = sorted(n for n in good if not al.result(env, n).success)
         log(json.dumps(dict(robot=robot, hand=hand, seed=seed) | rows[it.name] | dict(

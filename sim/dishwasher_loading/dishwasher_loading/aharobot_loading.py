@@ -380,8 +380,9 @@ def put_back(ctrl, item, tr) -> bool:
     g.drive_base(ctrl, *plan.base, clear_y=clear_y(), keep_out=chassis_blocked)
     _patient_move(ctrl, plan.qs[0], 2.0, tr)
     straight(ctrl, at, 1.5)
-    g.set_gripper(ctrl, SIDE, 0.03 if ITEM_TYPES[tr.type].kind != "hollow" else hand_open(m), seconds=0.8)
+    g.set_gripper(ctrl, SIDE, 0.05 if ITEM_TYPES[tr.type].kind != "hollow" else hand_open(m), seconds=0.8)
     straight(ctrl, pre, 1.0)
+    _let_be(ctrl, item, tr)
     return True
 
 
@@ -452,6 +453,14 @@ def place_candidates(env, name, t, rel, regrasped: bool = False, any_turn: bool 
     for s in spins:
         Ri = g.rot_about(Z, s) @ R_t if turn else R_t @ g.rot_about([0, 0, 1], s)
         ats = [p_t]
+        if turn and t == "chef_knife":
+            # held a few degrees off level, it needs the hand tipped past straight down, which the
+            # wrist can't do: put it down as it hangs under an upright hand instead
+            z = g.tcp_for_item(rel, p_t, Ri)[1][:, 2]
+            off = np.arccos(np.clip(-z[2], -1, 1))
+            if 1e-3 < off < np.radians(8):
+                axis = np.cross(z, -Z)
+                Ri = g.rot_about(axis / np.linalg.norm(axis), off) @ Ri
         if turn and t in CUTLERY:
             # Its lower end has to stay in its compartment: aim that at the middle, or a bit
             # beside it if other pieces are there already.
@@ -464,6 +473,8 @@ def place_candidates(env, name, t, rel, regrasped: bool = False, any_turn: bool 
             for up, (dx, dy) in itertools.product((0.0, 0.025, 0.05), ((0, 0), (0.018, 0), (-0.018, 0), (0, 0.02), (0, -0.02))):
                 e = o + Rr @ np.array([mid[0] + dx, mid[1] + dy, 0])
                 ats.append(np.array([*e[:2], p_t[2] + up]) - low * Ri[:, 0] * [1, 1, 0])
+        elif turn:  # chef knife: a little to the side or nearer, or let go up to 2 cm higher
+            ats = [p_t + Rr @ np.array([dx, dy, dz]) for dz in (0.0, 0.01, 0.02) for dy in (0.0, -0.01) for dx in (0.0, 0.04, -0.04)]
         if spec.kind == "cutlery" and scene.DISHWASHER == "real":  # not onto the basket's edge or another dish
             ats = [at for at in ats if _item_fits(m, d, name, at, Ri, pre_height(), side=0.003)]
         for at in ats:
@@ -828,7 +839,8 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
             break
     if not given and not groups:
         own = env.layout.rack_targets[it.name].pos
-        for spot in [own] + (free_spots(env, it.name) if FREE_SPOTS else []):
+        spots = [own] + (free_spots(env, it.name) if FREE_SPOTS else [])
+        for spot in spots:
             if plan2 is not None:
                 break
             env.layout.rack_targets[it.name].pos = spot
@@ -2281,7 +2293,7 @@ def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
         straight(ctrl, (p + 0.14 * Z, R), 1.2)
     y = float(d.xpos[b][1] if EYES is None else EYES.pos[1])
     tr.notes.append(f"pulled to y {y:.3f}")
-    return abs(y - to_y) < (0.012 if t == "bowl" else 0.02) and d.xmat[b][8] > 0.95
+    return abs(y - to_y) < (0.016 if t == "bowl" else 0.02) and d.xmat[b][8] > 0.95
 
 
 def straight(ctrl, pose, seconds):
@@ -2313,8 +2325,10 @@ def _item_fits(m, d, item, pos, R, up, side=0.004, dishes_only=False) -> bool:
             mujoco.mj_collision(m, d2)
             for c in d2.contact[:d2.ncon]:
                 b1, b2 = m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]
+                if b not in (b1, b2):
+                    continue
                 other = b1 + b2 - b
-                if b in (b1, b2) and c.dist < 0 and m.body_rootid[other] != root and (
+                if c.dist < 0 and m.body_rootid[other] != root and (
                         not dishes_only or m.body_jntnum[other] and m.jnt_type[m.body_jntadr[other]] == mujoco.mjtJoint.mjJNT_FREE):
                     return False
     return True

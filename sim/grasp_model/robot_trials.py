@@ -122,7 +122,7 @@ def job(args):
                 row |= dict(success=False, grasped=False, stage="choose", notes=[])
                 return row | dict(wall_s=round(time.time() - t0, 1))
             al.grasp_poses = lambda *a: (pick[0], pick[1], opening)
-            al.place_candidates = lambda env, name, t, rel, regrasped=False: PLACE(env, name, t, rel, regrasped=True)
+            al.place_candidates = lambda env, name, t, rel, regrasped=False, **k: PLACE(env, name, t, rel, regrasped=True, **k)
             tr = al.run_trial(seed, t, regrasp=False)
         row |= dict(success=bool(tr.success), grasped=bool(tr.grasped), stage=tr.stage, notes=tr.notes[-8:])
     except ValueError as e:  # this layout has no such item

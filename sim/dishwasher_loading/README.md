@@ -409,7 +409,14 @@ cd sim/grasp_model && MUJOCO_GL=egl python robot_trials.py --robots tall_onepost
 `scripts/full_load.py` loads 14 to 21 dishes one after another into one realistic dishwasher, among the ones already there.
 Order: cutlery, plates, then in the upper rack the chef knife, glasses, mugs and bowls.
 
-@@TABLE@@
+| Layouts 0, 1 and 2 together | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| Wide fingers, everything (16, 19 and 21 dishes) | **56 of 56** | **56 of 56** |
+| Stock fingers, everything but bowls (14, 17 and 20) | **51 of 51** | **51 of 51** |
+
+Dishes are scored at the end of the run, after the lower rack has slid back in, which it did every time. Two bowls on
+`pitch_onepost` needed a second try. These are the simple dish shapes, always started from the same spot, and the fixes below
+were made on these same layouts, so expect fewer on new ones. A first version got 13 of 16 on layout 0.
 
 What a filling rack needed, on top of loading single dishes:
 
@@ -417,7 +424,7 @@ What a filling rack needed, on top of loading single dishes:
   the hand can't get low enough it lets go up to 5 cm higher.
 - **Free places:** a plate or a piece of cutlery whose place can't be used takes a free slot or compartment; a cup may stand up
   to 10 cm further along its row. Plates stay out of a slot that cutlery leans into; one that landed on a spoon kept the rack from closing.
-- **Plates are lined up above their slot** before going down. Without that, 2 of 6 dinner plates on `pitch_onepost` with stock fingers missed.
+- **Plates are lined up above their slot** before going down. Without that, a dinner plate on `pitch_onepost` with stock fingers landed beside its slot.
 - **Chef knife before the glasses**, which would be in the hand's way.
 - **Letting go for good:** after backing off, the hand checks that closing it wouldn't touch the dish. Once it was still
   around a plate and carried it off again.
