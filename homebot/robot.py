@@ -1494,9 +1494,17 @@ class AhaRobotSim(Robot):
         poses = [last["from"], *last["route"]]
         if np.hypot(*(np.array(self.base_pose()[:2]) - poses[-1][:2])) > 0.03:
             return False
+        way, here = poses[-2::-1][:legs], tuple(self.base_pose())
+        start, prev = self.near_things(here), here
+        for q in way:  # something may have been set down in it since
+            for t in np.linspace(0, 1, 9)[1:]:
+                p = (prev[0] + t * (q[0] - prev[0]), prev[1] + t * (q[1] - prev[1]), prev[2] + t * _wrap(q[2] - prev[2]))
+                if any(dist < min(0.003, start.get(k, 1.0) - 0.002) for k, dist in self.near_things(p).items()):
+                    return False
+            prev = q
         self.last_drive = None
         self.planned = {}
-        return all(self._drive_leg(*q) is None for q in poses[-2::-1][:legs])
+        return all(self._drive_leg(*q) is None for q in way)
 
     def arm_way(self, hand, plan, z, base=None, held=(), room=CLEARANCE):
         """Joint waypoints to the planned shape with the TCP at height z: up first, then across,
@@ -1531,6 +1539,20 @@ class AhaRobotSim(Robot):
         self.ctrl.run(0.15)
         self.planned.pop(hand, None)
         self.parked.discard(hand)
+        return True
+
+    def raise_hand(self, hand, by: float) -> bool:
+        """Straight up on the lift alone, arm shape kept. False, without moving, if there is
+        no travel left or something is in the way."""
+        c, s = self.ctrl, SIDE[hand]
+        q = np.array([self.d.ctrl[a] for a in c.aids[s]])
+        top = float(self.m.jnt_range[c.jids[s][0]][1]) - 0.005
+        if q[0] + by > top + 1e-6 or not self._arm_path_clear(hand, [np.r_[q[0] + by, q[1:]]]):
+            return False
+        q[0] += by
+        self.move_joint_targets({hand: q}, by / 0.2)
+        self.ctrl.run(0.15)
+        self.planned.pop(hand, None)
         return True
 
     def highest(self, hand, plan, z, base_z=None):
@@ -1706,13 +1728,31 @@ class AhaRobotSim(Robot):
 
         start = near(q)
         for i, target in enumerate(waypoints):
-            for t in np.linspace(0, 1, n + 1)[1:]:
+            # close enough together that nothing slips through between two of them
+            steps = max(n, int(np.ceil(np.abs(np.asarray(target) - q)[1:].max() / 0.07)))
+            for t in np.linspace(0, 1, steps + 1)[1:]:
                 for k, dist in near(q + t * (np.asarray(target) - q)).items():
-                    if dist < start.get(k, 1.0) - 0.005:
+                    own = mask[k[0]] and mask[k[1]]  # the arm lags its commands: no closer to the robot itself
+                    if dist < start.get(k, 1.0) - (0.001 if own else 0.005):
                         self.arm_block = [m.geom(i).name or m.body(m.geom_bodyid[i]).name for i in k] + [round(dist, 3)]
                         return False
             q = np.asarray(target, float)
         return True
+
+    def level_swing(self, hand, q, rel_R, base, most=25.0) -> bool:
+        """Whether turning all joints at once to q keeps what the hand holds within `most` degrees of
+        level (rel_R: the hand's turn in the held thing's frame) and clear of everything, with the base at `base`."""
+        d2, side = mujoco.MjData(self.m), SIDE[hand]
+        d2.qpos[:] = self.d.qpos
+        g._set_base(self.m, d2, *base)
+        q0 = np.array([self.d.ctrl[a] for a in self.ctrl.aids[side]])
+        for t in np.linspace(0, 1, 13):
+            d2.qpos[self.ctrl.qadr[side]] = q0 + t * (np.asarray(q) - q0)
+            mujoco.mj_kinematics(self.m, d2)
+            up = (g.tcp_pose(self.m, d2, side)[1] @ np.asarray(rel_R).T)[2, 2]
+            if up < np.cos(np.radians(most)):
+                return False
+        return self._arm_path_clear(hand, [np.asarray(q, float)], n=16, base=base)
 
     def can_unpark(self, hand, base=None) -> bool:
         if hand not in self.parked:

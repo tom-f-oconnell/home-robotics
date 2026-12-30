@@ -110,6 +110,12 @@ def _rise_to(ctx, hand, pose, seconds=1.2):
     r = ctx.robot
     z = max(float(r.tcp_pose(hand)[0][2]), float(pose[0][2]))
     above = (np.array([*pose[0][:2], z]), pose[1])
+    if r.folding_arms and hand not in ctx.memory.get("held", {}):  # unfolding along a line can dip to the counter
+        for start in ([above, pose], [pose]):
+            qs = r.reachable_here({hand: start}, tol=0.01)
+            if qs is not None and r.swing_to_pose(hand, start[0], joints=qs[hand][0]):
+                _move(ctx, hand, pose, 0.8, 3)
+                return
     try:
         _move(ctx, hand, above, seconds, 4)
     except SelfContactRefused:  # joint by joint then, which tilts what is held (tools and a shut can don't mind)
@@ -661,17 +667,25 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
         _, R = r.tcp_pose(h)
         way, shape, second = None, None, None
         # the arm shape it has now first; the empty can may tilt on its way, so that hand may take any other
-        looks = [(None, a) for a in (0.0, -0.03, 0.03, -0.06)] + ([({h: s}, a) for s in r.arm_shapes(h) for a in (0.0, -0.05)] if h in drop else [])
+        looks = [(None, a) for a in (0.0, 0.05, -0.03, 0.08)] + ([({h: s}, a) for s in r.arm_shapes(h) for a in (0.0, -0.05)] if h in drop else [])
+        if r.folding_arms and h in drop:
+            looks = looks[:1] + looks[4:] + looks[1:4]
         for start, along in looks:
             for side in (0.0, 0.04, -0.04) if start is None else (0.0,):
-                for z in (over, over + 0.05, over + 0.10, over + 0.20):
+                for z in (over, over + 0.10, over + 0.20, over + 0.30):
                     spot = c + right * side + fwd * along + UP * z
                     if h in tip:
                         toe = np.array(ctx.tools.get(ctx.memory["held"][h])["toe"]["points"], float)
                         toe = R @ ctx.memory["tool_in_hand"][h]["rel"][1].T @ toe  # level while the hand points down
                         ways = []
                         m = -1.0 if h == "left" else 1.0
-                        for turn in (0.0, 0.45 * m, 0.35 * m, 0.55 * m):  # the pitch arm only tilts in its own upright plane, which points outwards
+                        turns = (0.0, 0.45 * m, 0.35 * m, 0.55 * m)
+                        if r.folding_arms:  # such an arm only tilts the hand in the upright plane through its shoulder
+                            bx, by, w0 = r.base_pose()
+                            to_shoulder = (rot_about(UP, w0) @ np.array([*r.shoulder(h)[:2], 0.0]) + [bx, by, 0] - spot) * [1, 1, 0]
+                            to_shoulder /= np.linalg.norm(to_shoulder)
+                            turns = (float(np.arctan2(np.cross(-fwd, to_shoulder)[2], -fwd @ to_shoulder)),)
+                        for turn in turns:
                             for deg in (90, 60):
                                 t = rot_about(UP, turn) @ -fwd
                                 steep = rot_about(UP, np.arctan2(t[1], t[0]) - np.arctan2(toe[1], toe[0])) @ R
@@ -687,6 +701,8 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
                             flats += [rot_about(UP, t) @ R for t in (0.6, -0.6, 1.2, -1.2)]
                         else:  # an empty can may as well be tipped in with the hand pointing down
                             flats += [rot_about(right, -t) @ f for t in (0.6, 1.1, 1.57) for f in flats[:2]]
+                        if r.folding_arms and len(flats) == 8:  # pointing down, its elbow stays 4 cm clear of the base; level, it does not
+                            flats = flats[-2:]
                         ways = [[(spot + UP * 0.12, f), (spot, f), (spot + UP * 0.32, f)] for f in flats]
                     for w in ways:
                         if way is not None:
@@ -694,12 +710,17 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
                         qs = r.reachable_here({h: w}, ignore=ign, tol=0.01, start=start)
                         if qs is None or (h in drop and not r.swing_to_pose(h, w[0], carried=item_bodies(ctx, ctx.memory["held"][h]), joints=qs[h][0], look_only=True)):
                             continue  # the empty can may tilt on its way there, so that hand goes joint by joint
-                        if h in tip:  # it goes in straight lines from here: check the arm against the base all along them
+                        if not r.folding_arms:
+                            pass
+                        elif h in tip:  # it goes in straight lines from here: check the arm against the base all along them
                             p0, R0 = r.tcp_pose(h)
                             line = [(p0, R0), (np.array([*w[0][0][:2], max(float(p0[2]), float(w[0][0][2]))]), w[0][1]), *w]
                             if r.arm_line(h, line, seed=r.arm_joints(h), ignore=ign, tol=0.012, joint_step=0.7, self_gap=0.006) is None:
                                 second = second or (w, qs[h][0])
                                 continue
+                        elif r.arm_line(h, w[:2], seed=qs[h][0], ignore=ign, tol=0.012, joint_step=0.7, self_gap=0.006) is None:
+                            second = second or (w, qs[h][0])
+                            continue
                         way, shape = w, qs[h][0]
                 if way:
                     break
