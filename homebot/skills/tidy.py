@@ -19,12 +19,13 @@ FLOOR_GAP = 0.003  # m kept under the fingertips
 
 
 # ----------------------------------------------------------------------------- grasps
-def grasps_from_above(points, max_opening: float, support_z: float, n_dirs: int = 12, obstacles=None) -> list[dict]:
+def grasps_from_above(points, max_opening: float, support_z: float, n_dirs: int = 24, obstacles=None, stiff: bool = True) -> list[dict]:
     """Ways to pinch a thing straight from above, best first, from points on its surface.
 
     For each direction the fingers can open along, the strip of the thing under the fingers
     is split where there are gaps, so a box too wide to span is held by one wall. A grasp
-    must leave room for both fingers and for the wrist housing above. Best: close to the
+    must leave room for both fingers and for the wrist housing above, and a stiff thing is
+    held by faces that lie along the fingers. Best: close to the
     thing's middle, thin, and with the fingers well down its sides."""
     P = np.asarray(points, float)
     # its middle, going by where it is thick: a charger is held by its brick, not its cable
@@ -34,7 +35,7 @@ def grasps_from_above(points, max_opening: float, support_z: float, n_dirs: int 
         o, a = np.array([np.cos(th), np.sin(th)]), np.array([-np.sin(th), np.cos(th)])
         u, v = (P[:, :2] - mid[:2]) @ o, (P[:, :2] - mid[:2]) @ a
         Q = None if obstacles is None or not len(obstacles) else np.c_[(obstacles[:, :2] - mid[:2]) @ o, (obstacles[:, :2] - mid[:2]) @ a, obstacles[:, 2]]
-        for off in np.arange(np.floor(v.min() / 0.02) * 0.02, v.max() + 1e-6, 0.02):
+        for off in np.arange(np.floor(v.min() / 0.01) * 0.01, v.max() + 1e-6, 0.01):
             s = np.abs(v - off) < FINGER_W
             if s.sum() < 6:
                 continue
@@ -54,6 +55,10 @@ def grasps_from_above(points, max_opening: float, support_z: float, n_dirs: int 
                 sides = [us[grp][(v[s][grp] - off) * q > 0] for q in (-1, 1)]
                 if min(map(len, sides)) < 3 or max(abs(sides[0].min() - sides[1].min()), abs(sides[0].max() - sides[1].max())) > 0.012 + 0.15 * w:
                     continue
+                # nor does a corner that points straight at a finger hold
+                ends = [us[grp][(v[s][grp] - off) * q > 0.012] for q in (-1, 1)]
+                if stiff and min(map(len, ends)) and max(hi - min(e.max() for e in ends), max(e.min() for e in ends) - lo) > 0.013:
+                    continue
                 z = max(support_z + TIP + FLOOR_GAP, top - 0.030)
                 if top < z - TIP + 0.008:  # the fingertips would pass over it
                     continue
@@ -70,7 +75,10 @@ def grasps_from_above(points, max_opening: float, support_z: float, n_dirs: int 
                     continue
                 deep = min(top - (z - TIP), 0.05)
                 xy = mid[:2] + c * o + off * a
-                cost = float(np.hypot(c, off)) + 0.15 * w - 0.5 * deep + (0.05 if top - support_z < 0.6 * (P[:, 2].max() - support_z) else 0.0)
+                # a finger that would meet something much lower than the rest has a cable beside a plug, not the plug
+                edge = min(zs[grp][us[grp] < lo + 0.006].max(), zs[grp][us[grp] > hi - 0.006].max())
+                loose = 0.06 if edge - support_z < 0.35 * (top - support_z) else 0.0
+                cost = loose + float(np.hypot(c, off)) + 0.15 * w - 0.5 * deep + (0.05 if top - support_z < 0.6 * (P[:, 2].max() - support_z) else 0.0)
                 out.append({"pos": np.array([*xy, z]), "R": tcp_frame(DOWN, [*o, 0.0]), "width": float(w), "opening": float(open_to), "cost": cost})
     out.sort(key=lambda q: q["cost"])
     picked = []  # different ones first: skip near copies of a better grasp
@@ -148,11 +156,12 @@ def is_home(ctx: Context, item: str) -> bool:
 
 
 def on_top(ctx: Context, item: str, surface: str) -> bool:
-    """Lying on a flat top: its middle over it and its lowest point within 3 cm of it."""
+    """Lying on a flat top: its middle over it, and most of it on it (the end of a cable may hang down)."""
     t = ctx.tools.get(surface)["top"]
     P = ctx.world.surface_points(item)
     loc = rot_about([0, 0, 1], -t["yaw"]) @ (P.mean(0) - t["center"])
-    return bool(np.all(np.abs(loc[:2]) < t["half_size"]) and abs(P[:, 2].min() - t["center"][2]) < 0.03)
+    up = P[:, 2] - t["center"][2]
+    return bool(np.all(np.abs(loc[:2]) < t["half_size"]) and np.mean(up > -0.01) > 0.6 and up.max() > 0 and up[up > -0.01].min() < 0.03)
 
 
 # ----------------------------------------------------------------------------- picking
@@ -173,7 +182,9 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
     log, last = [], None
     for attempt in range(tries):
         P = ctx.world.surface_points(item)
-        cands = grasps_from_above(P, r.max_opening, float(P[:, 2].min()), obstacles=_others(ctx, item, P.mean(0)))
+        tops = [t["top"]["center"][2] for k, t in ctx.tools.items.items() if "top" in t and on_top(ctx, item, k)]
+        support = max([float(P[:, 2].min()), *tops])  # the end of a cable can hang below what it lies on
+        cands = grasps_from_above(P, r.max_opening, support, obstacles=_others(ctx, item, P.mean(0)))
         used = [q["at"] for q in log if q.get("at") is not None]
         cands = [c for c in cands if all(np.linalg.norm(c["pos"] - P.mean(0) - np.array(q)) > 0.015 for q in used)]
         if not cands:
@@ -182,7 +193,7 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
         near = [c for c in cands if c["cost"] < cands[0]["cost"] + 0.08][:10]
         stats = {}
         options = [{"xy": c["pos"][:2], "yaw": float(np.arctan2(c["R"][1, 1], c["R"][0, 1])), "z_low": c["pos"][2], "z_high": c["pos"][2] + 0.25,
-                    "cost": 4 * (c["cost"] - near[0]["cost"])} for c in near]
+                    "cost": 12 * (c["cost"] - near[0]["cost"])} for c in near]
         plan = r.plan_down(hand, options, ignore=item_bodies(ctx, item), carried=carried_bodies(ctx), stats=stats, floor_points=_floor_points(ctx, item))
         if plan is None:
             ctx.note("no place to stand", item=item, **{k: str(v) for k, v in stats.items()})
@@ -341,10 +352,11 @@ def _outline(points):
     return best[1:]
 
 
-def free_spots(ctx: Context, item: str, surface: str, step=0.04, margin=0.02, gap=0.05):
+def free_spots(ctx: Context, item: str, surface: str, step=0.04, margin=0.02, gap=0.05, part=1.0):
     """Places [(x, y, turn)] on a flat top where the thing fits beside what is there, square to
     the edges, those nearest the robot first; and the height of the top. (x, y) is where the
-    point that _hangs aims with goes."""
+    point that _hangs aims with goes. With part < 1 only that much of its half size has to be on
+    the top: its ends may stick out over the edge."""
     t = ctx.tools.get(surface)["top"]
     P = ctx.world.surface_points(item)
     th, ext, mid = _outline(P)
@@ -358,21 +370,18 @@ def free_spots(ctx: Context, item: str, surface: str, step=0.04, margin=0.02, ga
     others = [(o[:, :2] - c[:2]) @ Rz[:2, :2] for o in others if o[:, 2].min() < c[2] + 0.05 and o[:, 2].max() > c[2]]
     bx, by, _ = ctx.robot.base_pose()
     out = []
-    for part in (1.0, 0.6):  # if nothing holds it whole, let its ends stick out over the edge
-        for k in range(4):
-            turn = t["yaw"] + k * np.pi / 2 - th
-            e = part * (ext if k % 2 == 0 else ext[::-1])
-            room = np.array(t["half_size"]) - e - margin
-            if (room < 0).any():
-                continue
-            back = rot_about([0, 0, 1], turn)[:2, :2] @ (aim[:2] - mid)
-            for x in np.unique(np.r_[np.arange(-room[0], room[0], step), room[0]]):
-                for y in np.unique(np.r_[np.arange(-room[1], room[1], step), room[1]]):
-                    if all((np.maximum(np.abs(o - [x, y]) - e, 0) ** 2).sum(1).min() > gap**2 for o in others):
-                        w = c[:2] + Rz[:2, :2] @ [x, y] + back
-                        out.append((float(w[0]), float(w[1]), float(turn)))
-        if out:
-            break
+    for k in range(4):
+        turn = t["yaw"] + k * np.pi / 2 - th
+        e = ext if k % 2 == 0 else ext[::-1]
+        room = np.array(t["half_size"]) - part * e - margin
+        if (room < 0).any():
+            continue
+        back = rot_about([0, 0, 1], turn)[:2, :2] @ (aim[:2] - mid)
+        for x in np.unique(np.r_[np.arange(-room[0], room[0], step), room[0]]):
+            for y in np.unique(np.r_[np.arange(-room[1], room[1], step), room[1]]):
+                if all((np.maximum(np.abs(o - [x, y]) - e, 0) ** 2).sum(1).min() > gap**2 for o in others):
+                    w = c[:2] + Rz[:2, :2] @ [x, y] + back
+                    out.append((float(w[0]), float(w[1]), float(turn)))
     out.sort(key=lambda q: np.hypot(q[0] - bx, q[1] - by))
     spread = []  # a few that are not next to each other
     for q in out:
@@ -386,11 +395,13 @@ def free_spots(ctx: Context, item: str, surface: str, step=0.04, margin=0.02, ga
        tags=("place", "surface", "tidy"))
 def put_on(ctx: Context, item: str, surface: str):
     """Set a held thing down on a flat top (table, cabinet, mat), in a free spot, the way up it was found."""
-    spots, z = free_spots(ctx, item, surface)
-    if not spots:
-        return SkillResult(False, [Check("room_on_surface", False, surface, source="sim_state")], "put_on:no_room")
-    goals = [(x, y, z, t) for x, y, t in spots[:40]]
-    fail = _put(ctx, item, goals, 0.08, 0.006, surface)
+    fail = SkillResult(False, [Check("room_on_surface", False, surface, source="sim_state")], "put_on:no_room")
+    for part in (1.0, 0.6):  # all of it on the top, or else with its ends over the edge
+        spots, z = free_spots(ctx, item, surface, part=part)
+        if spots:
+            fail = _put(ctx, item, [(x, y, z, t) for x, y, t in spots[:40]], 0.08, 0.006, surface)
+        if not fail or _held(ctx, item) is None:
+            break
     if fail:
         return fail
     return SkillResult.from_checks([Check("on_surface", on_top(ctx, item, surface), surface, None, "sim_state", real_robot="head camera")], "put_on:")
@@ -421,6 +432,8 @@ def put_back_where_found(ctx: Context, item: str, limit: float = 0.10):
 def restore(ctx: Context, item: str):
     """For things set aside for a while. One with a home that could not be reached before
     goes there now that the floor is clear; the rest go back to where they were found."""
+    if _held(ctx, item) is None:
+        return SkillResult(False, [Check("start_holds_item", False, source="robot")], "start:not_held")
     home = ctx.tools.get(item).get("home")
     if home:
         res = put_in(ctx, item, home["in"]) if home.get("in") else put_on(ctx, item, home["on"])

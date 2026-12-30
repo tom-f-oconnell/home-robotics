@@ -1240,7 +1240,8 @@ class AhaRobotSim(Robot):
         for target in waypoints:
             for t in np.linspace(0, 1, n + 1)[1:]:
                 for k, dist in near(q + t * (np.asarray(target) - q)).items():
-                    if dist < start.get(k, 1.0) - 0.005:
+                    own = mask[k[0]] and mask[k[1]]  # the arm lags its commands: no closer to the robot itself
+                    if dist < start.get(k, 1.0) - (0.001 if own else 0.005):
                         self.arm_block = [m.geom(i).name or m.body(m.geom_bodyid[i]).name for i in k] + [round(dist, 3)]
                         return False
             q = np.asarray(target, float)
