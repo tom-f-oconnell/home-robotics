@@ -1374,7 +1374,8 @@ class AhaRobotSim(Robot):
                     return True
                 far = [float(np.abs(b - a).max()) + 0.2 for a, b in zip([q0] + way, way)]
                 for q, share in zip(way, far):
-                    self.move_joint_targets({hand: q}, seconds * share / sum(far) * max(1.0, sum(far) / 3.0))
+                    # no joint faster than about 1.2 rad/s: a quick arm trails off the way that was checked
+                    self.move_joint_targets({hand: q}, max(seconds * share / sum(far) * max(1.0, sum(far) / 3.0), (share - 0.2) / 1.2))
                 self.planned.pop(hand, None)
                 if pose is not None:
                     self.planned[hand] = (np.asarray(pose[0], float), np.asarray(pose[1], float))

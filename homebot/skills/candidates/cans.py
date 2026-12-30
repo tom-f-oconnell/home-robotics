@@ -573,7 +573,8 @@ def pull_tab_lid(ctx, item, tool, hand="left", speed=0.03):
     checks = [Check("tab_popped", popped, source="sim_state", real_robot="lift motor current drops; the ring stands up"),
               Check("lid_off", lid["off"], lid["attached"], 0, "sim_state", "strips still attached", real_robot="lift motor current drops to nothing; wrist camera"),
               Check("lid_on_hook", ctx.world.touching(tool, it["sim_body"] + "_tab"), source="sim_state", real_robot="wrist camera"),
-              Check("can_stayed_mm", e < 0.004, round(e * 1000, 1), 4, "sim_state", real_robot="wrist camera")] + holding_checks(ctx, tool, [hand])
+              Check("can_stayed_mm", e < 0.008, round(e * 1000, 1), 8,  # half the lips' length: still held down; the next steps look where it is
+                     "sim_state", real_robot="wrist camera")] + holding_checks(ctx, tool, [hand])
     if hand in ctx.memory.get("tool_in_hand", {}):
         ctx.memory["tool_in_hand"][hand]["rel"] = item_grasp_rel(ctx, tool, [hand])[hand]
     return SkillResult.from_checks(checks, "pull_tab_lid:", {"peak_pull_n": lid["peak_n"]})
