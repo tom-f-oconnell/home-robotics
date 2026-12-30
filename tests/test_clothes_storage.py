@@ -15,6 +15,19 @@ import storage_map as sm  # noqa: E402
 
 
 @pytest.fixture(scope="module", autouse=True)
+def base_limits_put_back():
+    """Importing put_away.py changes where the base may stand in two shared modules; undo that for later test files."""
+    root = Path(__file__).resolve().parents[1]
+    sys.path[:0] = [str(root / p) for p in ("robot", "robot/aharobot", "sim/dish_unloading", "sim/dishwasher_loading", "sim/design_study")]
+    import first_shelf as fs
+    from dishwasher_loading import aharobot_loading as al
+
+    before = al.chassis_blocked, fs.front_y, fs.BACK_Y
+    yield
+    al.chassis_blocked, fs.front_y, fs.BACK_Y = before
+
+
+@pytest.fixture(scope="module", autouse=True)
 def can_render():
     import mujoco
 
