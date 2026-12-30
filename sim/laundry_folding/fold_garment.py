@@ -1078,7 +1078,8 @@ class Episode:
             past = 0.0
             body = max(-0.5 * wide, float((rel[np.abs(rel @ u - long + 0.03) < 0.015] @ n).min()))  # the body's edge
             if tip < body - 0.02:  # the sleeve would stay behind if the body were pulled: take the sleeve
-                g = slv + np.clip(-a - 0.015 - tip, 0.012, 0.03) * n
+                # close to its end: 3 cm in, the rest of the sleeve doubled back (0 of 7 on hal, 2026-12-30)
+                g = slv + 0.012 * n
                 past = 0.015  # sleeves creep back once let go of
             else:  # half-way between sleeve and crease
                 g = mid + 0.5 * (float((slv - mid) @ u) + long) * u + (body + 0.012) * n

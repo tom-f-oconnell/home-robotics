@@ -58,10 +58,10 @@ class SimpleEnv:
     place for things that simulate themselves (water, a cat) so checks can find them."""
 
     def __init__(self, scene_xml: str, start=(0.0, 0.0, 0.0), footprints=(), robot: str | None = None, seed=0,
-                 margin: float = 0.03, keep_out=None):
+                 margin: float = 0.03, keep_out=None, robot_parts=()):
         self.robot_name = robot = robot or os.environ.get("HOMEBOT_ROBOT") or "stock"
         self.seed, self.footprints = seed, list(footprints)
-        self.model = attach_aharobot(scene_xml, robot=robot)
+        self.model = attach_aharobot(scene_xml, robot=robot, robot_parts=robot_parts)
         self.data = mujoco.MjData(self.model)
         set_home(self.model, self.data, start, robot)
         self.hooks, self.props = [], {}

@@ -1,0 +1,67 @@
+# Serving the cat wet food
+
+Simulation only, December 2026. Task: `homebot/tasks/serve_wet_food.json`, 16 steps. The robot puts a
+clean dish out, slides the can into a holder, pulls the lid off with a hook, runs a spoon round the food,
+turns the can over above the dish, throws the can and the lid away in a trash can that it opens with its base, and
+then puts the dish on the floor. No language model was called: Claude wrote the task and the skills by hand.
+How to run it, and which parts other scenes can use: [sim/cat_wet_food/README.md](../../sim/cat_wet_food/README.md).
+
+## Time and input
+
+| | |
+| --- | --- |
+| Asked | 2026-12-30 02:01 UTC |
+| Questions put to Tom | none |
+| Input from Tom | the request, with its hints about the tab, the spoon and the pedal |
+| Every step works, tested piece by piece | about 03:18 UTC (77 min) `tall_onepost`; 03:43 UTC (102 min) `pitch_onepost` |
+| (being filled in) | |
+
+## Tom's two questions
+
+**A separate tool to get under the tab? Yes.** The gap under a tab is about 2 mm (assumed), too thin for these
+fingertips. The simulated tool is a handle with a thin steel toe, held by the hand pointing down. The toe slides under
+the tab's ring and the arm's lift pulls straight up. The lid stays hanging on the toe, so neither the robot nor a person
+touches its sharp edge, and the robot tips it off over the trash.
+
+- A can also needs something to hold it down. Here that is a holder on the counter with two lips over the rim.
+- Raising the ring took up to 49.5 ± 10.3 N on an 8.5 cm can
+  ([Wenk et al. 2016](https://srv-clst-301-data66.zhaw.ch/bitstream/11475/2073/2/2016_Wenk_Evaluation%20of%20the%20Accessibility%20of%20Selected%20Packaging.pdf)).
+  A patent gives about 18 N to pop and 44 N to pull for ordinary ends
+  ([WO2009002715A2](https://patents.google.com/patent/WO2009002715A2/en)). The simulation uses 50 N and 45 N.
+- The lift can pull 150 N, so the arm is strong enough. The grip is the weak spot: a 40 N squeeze with friction 1.5
+  (assumed) holds 60 N, and on one of the first four layouts the opener was pulled out of the hand at 59 N. The handle should have
+  a ridge that sits in a groove across the finger pads. The simulation stands in for that with a higher friction on that handle.
+- A level hand resists only about 17 to 20 N up or down, because the small wrist and elbow motors carry it. So the hand has to point down for this pull.
+
+**The pedal: let the base press it.** A small wedge on the robot's front and a 3 cm block taped to the pedal are enough. Both hands
+stay free: one holds the can, the other the hook with the lid. In the simulation the base pushes with 75 to 120 N to press a 35 N pedal (assumed), because the wedge is steep.
+A longer wedge or a roller should cut that to about 35 to 45 N (estimate, not simulated). The trash can has to stand against a wall.
+An arm could press it too, by estimate, with the hand pointing down, but the robot would then have to put down either the can or the sharp lid. That was not simulated.
+
+## Results
+
+Runs with the final code are under way.
+
+## Choices Claude made without asking
+
+- The food is turned out by tipping the can over the dish after the spoon has gone round once, as Tom does with a spoon.
+- The spoon has the same handle as the opener, and both hang in a stand next to the can holder.
+- The dish is 17 cm across. On a 14 cm one the food lay where the inner finger has to go.
+- 3 oz can (85 g of food, 6.4 cm across). `CAN_SIZE=5.5oz` builds the larger one.
+- Dish on the mat in front of the water and food bowls.
+- The can and the lid go in the trash before the dish goes to the floor, so the sharp lid is gone before the cat comes to eat.
+  This also saves two steps, because the hand never has to put the empty can down.
+
+## What is still faked
+
+- The lid is six strips that come off one by one above a set pull, and the food is eight rigid pieces. There is no gravy, no smearing, and nothing sticks to the spoon.
+- Holder, opener, spoon handle, stand, wedge and pedal block are designs. None of them is made.
+- The can type, the tab's direction and every position come from the simulator, not from cameras. Finding the can in a cupboard is not done: it stands on the counter.
+- The clean dish is already on the counter. Washing the spoon, and rinsing the can, are left out.
+- No cat is about. A real one will be at the robot's wheels when a can opens; `homebot/animals.py` can slow the robot down but is not switched on here.
+- The trash can's size, weight and pedal force are assumed.
+
+## Before a real robot does this
+
+- Watch the lid. If it falls off the hook the task stops, and a person has to pick it up. Keep the cat out until the lid is in the trash.
+- Measure the pull on Tom's own cans with a luggage scale through the tab, and the pedal with a kitchen scale.
