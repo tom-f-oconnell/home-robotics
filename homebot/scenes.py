@@ -126,7 +126,7 @@ def _no_stray_contact(ctx):
     seen = getattr(ctx.robot, "other_contact", {}) or {}
     handled = set()
     for item_id, it in ctx.tools.items.items():
-        if it.get("grasp_points") and it.get("sim_body"):
+        if (it.get("grasp_points") or it.get("kind") == "loose") and it.get("sim_body"):
             handled |= set(item_bodies(ctx, item_id))
     stray = sorted((r for r in seen.values() if not ("gripper" in (r["part"] or "") and r["touched"] in handled)),
                    key=lambda v: v["first_s"])
@@ -153,7 +153,77 @@ def _print_bed_proxies():
     )
 
 
+# ---------------------------------------------------------------- clearing the floor
+def _clear_floor_setup(seed, run_dir):
+    sys.path.insert(0, str(REPO / "sim" / "clear_floor"))
+    import scene
+
+    from .devices.vacuum import MockVacuum
+    from .nav import Navigator
+    from .simple_env import SimpleEnv, make_context
+
+    lay = scene.make_layout(seed)
+    env = SimpleEnv(lay.xml, start=lay.start, keep_out=lay.room.keep_out, seed=seed)
+    L, W = lay.room.length / 2, lay.room.width / 2
+    env.robot.navigator = Navigator(bounds=(-L - 0.75, L, -W, W))
+    x, y, yaw = lay.start
+    places = [{"id": "doorway", "name": "outside the room's doorway", "kind": "place", "uses": ["wait out of the way"],
+               "location": {"frame": "world", "pos": [x, y, 0.0], "yaw_deg": np.degrees(yaw), "known": True}}]
+    ctx = make_context(env, lay.entries + places, run_dir, cameras=("top", "overview"), video_cams=("overview", "top"), tracked=lay.items,
+                       loose=lay.items, layout=lay.describe(), contact_bodies={"left": lay.items, "right": lay.items})
+
+    def look():
+        lo = ctx.world.surface_points
+        on_floor = {i: lo(i) for i in lay.items if not scene_home(ctx, i)}
+        p = env.model.geom_bodyid  # the robot itself is in the way too, if it stands in the room
+        rob = [g for g in range(env.model.ngeom) if env.robot.describe_body(p[g]) is not None and env.model.geom_contype[g]]
+        on_floor["the robot"] = env.data.geom_xpos[rob]
+        return scene.vacuum_reach(lay.room, lay.dock, on_floor)
+
+    ctx.devices["vacuum"] = MockVacuum(look)
+    env.robot.wait(1.0)
+    return ctx, env, ctx.rec
+
+
+def scene_home(ctx, item):
+    from .skills.tidy import is_home
+
+    return is_home(ctx, item)
+
+
+def _floor_vacuumed(ctx):
+    runs = ctx.devices["vacuum"].runs
+    ok = bool(runs) and not runs[-1]["ran_into"] and runs[-1]["covered"] >= 0.95
+    return Check("floor_vacuumed", ok, runs, "one run that hits nothing and covers 95%", "sim_state", real_robot="the vacuum's own report and map")
+
+
+def _things_home(ctx):
+    where = {i: bool(scene_home(ctx, i)) for i in ctx.world.loose_objects() if ctx.tools.get(i).get("home")}
+    return Check("things_home", all(where.values()), where, "every thing with a home is in it", "sim_state", real_robot="head camera")
+
+
+def _rest_put_back(ctx):
+    out = {}
+    for i in ctx.world.loose_objects():
+        if ctx.tools.get(i).get("home"):
+            continue
+        f, (p, _) = ctx.memory.get("found_at", {}).get(i), ctx.world.pose(i)
+        out[i] = None if f is None else round(float(np.linalg.norm(p - np.array(f["pos"]))), 3)
+    return Check("rest_put_back", all(v is not None and v < 0.10 for v in out.values()), out, 0.10, "sim_state",
+                 "distance (m) of each thing without a home from where it was found", real_robot="head camera")
+
+
+def _clear_floor_proxies():
+    sys.path.insert(0, str(REPO / "sim" / "clear_floor"))
+    import scene
+
+    return scene.PROXIES
+
+
 SCENES = {
+    "clear_floor": Scene("clear_floor", _clear_floor_setup,
+                         {"floor_vacuumed": _floor_vacuumed, "things_home": _things_home, "rest_put_back": _rest_put_back,
+                          "no_self_contact": _no_self_contact, "no_stray_contact": _no_stray_contact}, _clear_floor_proxies()),
     "print_bed": Scene("print_bed", _print_bed_setup,
                        {"prints_removed": _prints_removed, "sheet_seated": _sheet_seated, "sheet_clean": _sheet_clean,
                         "tool_home": _tool_home, "robot_clear": _robot_clear, "no_self_contact": _no_self_contact,
@@ -167,6 +237,7 @@ SCENES = {
 # loaded when first asked for. Add a line here to register one.
 SCENE_FILES = {
     "cat_feeding": "sim/cat_feeding/scene.py",
+    "litter_box": "sim/litter_box/scene.py",
     "mop_room": "sim/mopping/scene.py",
 }
 

@@ -98,7 +98,7 @@ items:
     kind: tool
     location: {known: false}
     uses: [mopping hard floors]
-    notes: "Plan: clamp the handle to the robot base and let the wheels push it; trigger sprays."
+    notes: "Held in the right hand, button pressed by the left (sim/mopping/). Not measured yet: where the button is, how the mop is stored."
   - id: cat_wand
     name: Cat wand toy
     kind: tool

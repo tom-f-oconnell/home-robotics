@@ -29,7 +29,8 @@ def prepare():
 
 
 class Door:
-    def __init__(self, ctrl, robot):
+    def __init__(self, ctrl, robot, shut=True):
+        """shut: start washed and shut with the racks in; else as the scene is, door open."""
         self.ctrl, self.robot, m = ctrl, robot, ctrl.m
         if scene.DISHWASHER == "simple":
             # Its racks are flat trays: plates rolled up to 15 cm when a rack moved. Real racks' wires stop that.
@@ -52,9 +53,10 @@ class Door:
         self.cycle.mv._planner = patient
         m.opt.sleep_tolerance = tolerance
         self.cycle.mv.say = lambda s: None
-        self.cycle.machine.set(door=0.0, lower=0.0, upper=0.0)
-        self.cycle.machine.finish_wash()
-        ctrl.run(1.0)
+        if shut:
+            self.cycle.machine.set(door=0.0, lower=0.0, upper=0.0)
+            self.cycle.machine.finish_wash()
+            ctrl.run(1.0)
 
     @property
     def steps(self):
@@ -76,6 +78,9 @@ class Door:
 
     def open(self, rack="lower") -> bool:
         return self._do(("open door", self.cycle.open_door), (f"pull {rack} rack out", self.cycle.pull_rack, rack))
+
+    def push_in(self, rack) -> bool:
+        return self._do((f"push {rack} rack in", self.cycle.push_rack, rack))
 
     def swap(self, out) -> bool:
         """Push the other rack in and pull this one ("lower" or "upper") out."""

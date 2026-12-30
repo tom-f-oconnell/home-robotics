@@ -305,7 +305,9 @@ Astra_Hardwares); not drawn or built. To go from 12 to 18 cm, each finger travel
 
 In simulation it lets one hand load the realistic bowls (36 of 40 on each design); the stock hand managed 1 of 3 on
 `tall_onepost` and none on `pitch_onepost`. Plates come out the same. Cups load with either hand when they're gripped
-from the side and the wrist rolls them over, so bowls are the reason to change the fingers. With at least the extra 40 g and
+from the side and the wrist rolls them over, so bowls are the reason to change the fingers. Clothes give no clear reason either way: on hal the wide pads carried
+7 of 12 folded towels and the stock fingers 5 of 12 ([run](docs/runs/release_1229/README.md)), and in the simpler drawer simulation the stock
+fingers put away 45 of 60 garments and the pads 39 of 60; both gaps could be chance. With at least the extra 40 g and
 at most 37 N per finger instead of 40 N, bowls and cups still load (4 bowls and 2 to 4 cups per design, one try each; see "Bowls with one
 hand" in [the loading README](sim/dishwasher_loading/README.md)).
 
