@@ -35,19 +35,29 @@ class Eyes:
         self.scene = garment_scene.GarmentScene(ep.cloth(), ep.g.triangles, seed=seed, cloth=c)
         self._arms(ep)
         self.table = garment.Table(self.scene.look(), self.scene.table, self.scene.z, self.scene.own())
-        self.last = None
+        self.last, self.at = None, None
         self.before = None  # the points at the look before, on the outline
 
     def _arms(self, ep):
         self.scene.pose({n: x for s in "rl" for n, x in zip(au.ARM_JOINTS[s], ep.q[s])})
 
     def look(self, ep):
+        """What a picture taken now shows (garment.Points or None); one picture for as long as nothing has moved."""
+        now = len(ep.qpos_frames), getattr(ep, "drives", 0)
+        if now == self.at:
+            return self.last
+        self.at = now
         self._arms(ep)
         f = self.scene.look(ep.cloth())
         self.last = garment.find(f, self.table, self.kind.startswith("pant"), self.scene.own())
         if self.last is not None:
             self._remember(self.last)
         return self.last
+
+    def moved(self, how):
+        """The robot drove: `how` turns x, y (n, 2) seen from the old place into the new one's."""
+        if self.before is not None:
+            self.before = how(self.before)
 
     def _remember(self, r):
         """Shoulders and waistband corners stay about where they were while sleeves, sides and legs are folded.
@@ -65,10 +75,14 @@ class Eyes:
 
     def keys(self, ep):
         """(6, 3) like Episode.keys(), at the height of the table; None if no garment is seen."""
+        new = self.at
         r = self.look(ep)
         if r is None:
             return None
+        new = new != self.at
         p = np.c_[lehome_points.shift(r.p, self.kind), np.full(6, fn.TABLE_TOP)]
+        if not new:
+            return p
         off = np.linalg.norm(p[:, :2] - ep.keys()[:, :2], axis=1)
         ep.note("looked", seen=p, off_mm=np.round(off * 1000).tolist(), sure=np.round(r.sure, 2).tolist())
         return p

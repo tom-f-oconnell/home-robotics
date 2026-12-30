@@ -10,6 +10,7 @@
 # (Ctrl-C) whatever finished is still packed.
 #
 # ROBOTS="tall_onepost pitch_onepost" SEED=0 KINDS="..." ASSETS=all EXTRA="..." change what is run.
+# SCRIPT=adult_fold.py KINDS="top_short pant_long pant_short" for clothes of a grown person's size.
 set -u
 dev=${1:-cuda:0}
 py=${PYTHON:-python}
@@ -35,7 +36,7 @@ trap 'pack; exit 1' INT TERM
 for r in ${ROBOTS:-tall_onepost pitch_onepost}; do
   for k in ${KINDS:-top_long pant_long pant_short top_short}; do
     # shellcheck disable=SC2086
-    "$py" "$here/fold_garment.py" --robot "$r" --garment "$k" --assets "${ASSETS:-all}" --seed "${SEED:-0}" \
+    "$py" "$here/${SCRIPT:-fold_garment.py}" --robot "$r" --garment "$k" --assets "${ASSETS:-all}" --seed "${SEED:-0}" \
       --device "$dev" --out "$out/$r" ${EXTRA:-} < /dev/null 2>&1 | tee -a "$out/$r.log"
   done
 done
