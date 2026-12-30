@@ -160,10 +160,11 @@ class Room:
             out[n] = [v]
         return out
 
-    def keep_out(self, x, y, yaw, margin: float = 0.03) -> bool:
+    def keep_out(self, x, y, yaw, margin: float = 0.03, outline=CHASSIS) -> bool:
         """True if the robot's chassis at base pose (x, y, yaw) comes within `margin` of
-        furniture, a wall or an extra footprint. Being out in the doorway is allowed."""
-        (x0, x1), (y0, y1) = CHASSIS
+        furniture, a wall or an extra footprint. Being out in the doorway is allowed.
+        outline: another rectangle in the base's frame, e.g. something it carries."""
+        (x0, x1), (y0, y1) = outline
         c, s = math.cos(yaw), math.sin(yaw)
         lx, ly = (x0 + x1) / 2, (y0 + y1) / 2
         ctr = (x + c * lx - s * ly, y + s * lx + c * ly)
