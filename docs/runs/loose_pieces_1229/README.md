@@ -31,3 +31,7 @@ The 21 are all from four garments:
 
 `pieces_apart.txt` has one line for each of the 449 runs. Its `<<APART` mark is looser than the count above: it ignores
 how far the piece was at the start.
+
+**Update, 2026-12-30:** the seams are now joined when a garment is loaded (`garments.sew`; doubled points at the same
+place become one), and all 33 garments are one piece. Counting pieces of any size, 17 were in pieces, not 15. The
+corrected pass counts are in `sim/laundry_folding/README.md`, under "Correction".
