@@ -14,9 +14,9 @@ Names (both dishwashers): joints door_hinge (0 closed, pi/2 open flat), lid_slid
 start_button; geoms dw_handle. The door body's frame sits on the hinge, z up along the closed door.
 
 ASSUMED, not measured on a real machine: every force and mass below, the lid being the sliding
-kind (some machines have a flap instead), and the button being on the front (the machine the
-realistic drawing comes from has its controls hidden on the door's top edge, out of reach when
-it is shut under a counter).
+kind (some machines have a flap instead). The start button is on the front, or with
+scene.BUTTON = "top" hidden on the door's top edge (as on the machine the realistic drawing comes
+from): then it is pressed with the door ajar, which has to be shut within CLOSE_WITHIN seconds.
 """
 
 from __future__ import annotations
@@ -47,6 +47,8 @@ RIDGE_H = 0.008  # height of the ridge a finger pushes
 
 BUTTON_TRAVEL = 0.004
 BUTTON_ON, BUTTON_OFF = 0.0025, 0.0015  # pressed past the first, released below the second
+CLOSE_WITHIN = 4.0  # s to shut the door after pressing a top-edge button (as Bosch's and Whirlpool's manuals say)
+TOP_OUT = 0.0045  # m such a button stands out of the edge
 MIN_GAP, MAX_GAP = 0.15, 5.0  # s between letting go and the second press for it to count as two
 
 POD = (0.021, 0.019, 0.0095)  # half sizes: 42 x 38 x 19 mm
@@ -87,6 +89,23 @@ def _real_shape() -> Shape:
 
 
 REAL = _real_shape()
+BUTTON_X = 0.20
+
+
+def button_on_top() -> bool:
+    from . import scene
+
+    return scene.BUTTON == "top"
+
+
+def top_button(q: float) -> tuple[np.ndarray, np.ndarray]:
+    """World position of the top-edge button's face with the door at angle q, and the way it faces."""
+    s = shape()
+    return door_point(q, *_top_button_at(s)), np.array([0.0, -np.sin(q), np.cos(q)])
+
+
+def _top_button_at(s) -> tuple:
+    return BUTTON_X, (s.front + min(s.inner, s.front + 0.04)) / 2, s.height + TOP_OUT
 
 
 def shape() -> Shape:
@@ -164,22 +183,26 @@ def door_xml() -> str:
              + box("pod_lid_plate", [-lx, 0, -lz], [lx, 0.0025, lz], "0.25 0.45 0.75 1", 0.015)
              + box("pod_lid_ridge", [-0.022, 0.0025, lz - 0.006], [0.022, 0.0025 + RIDGE_H, lz - 0.001],
                    "0.15 0.3 0.6 1", 0.005) + "</body>")
-    if is_real:
+    if button_on_top():
+        g.append(_button_xml(_top_button_at(s), "0 0 -1"))
+    elif is_real:
         g.append(_button_xml(np.array(s.button) - [0, *s.hinge]))
     g.append("</body>")
     if not is_real:  # its control panel is a fixed strip above the door
         g.append(scene._box("dw_panel", [-0.30, s.front, 0.727], [0.30, -0.002, 0.86], rgba=steel))
-        g.append(_button_xml(s.button))
+        if not button_on_top():
+            g.append(_button_xml(s.button))
     return "".join(g)
 
 
-def _button_xml(face) -> str:
+def _button_xml(face, axis="0 1 0") -> str:
     x, y, z = face
+    end = " ".join(str(0.007 * float(a)) for a in axis.split())
     k = 600.0
     return (f'<body name="start_button" pos="{x} {y} {z}">'
-            f'<joint name="start_button" type="slide" axis="0 1 0" range="0 {BUTTON_TRAVEL}" stiffness="{k}" '
+            f'<joint name="start_button" type="slide" axis="{axis}" range="0 {BUTTON_TRAVEL}" stiffness="{k}" '
             f'springref="-0.003" damping="3" armature="0.02"/>'
-            f'<geom name="start_button" class="fixture" type="cylinder" fromto="0 0 0 0 0.007 0" size="0.013" '
+            f'<geom name="start_button" class="fixture" type="cylinder" fromto="0 0 0 {end}" size="0.013" '
             f'mass="0.01" rgba="0.1 0.6 0.25 1"/></body>')
 
 
@@ -243,7 +266,7 @@ class Machine:
 
     m: mujoco.MjModel
     d: mujoco.MjData
-    state: str = "off"  # "off", "awake" (one press), "running", "finished"
+    state: str = "off"  # "off", "awake" (one press), "shut me" (top button: started, door still open), "running", "finished"
     lid_latched: bool = False
     presses: list = field(default_factory=list)  # times of the presses
     log: list = field(default_factory=list)  # (time, what happened)
@@ -334,15 +357,25 @@ class Machine:
                 return
             self.presses.append(t)
             if self.state == "awake" and gap <= MAX_GAP:
-                if self.door_shut:
+                if button_on_top():
+                    self.state = "shut me"
+                    self._note(f"second press after {gap:.2f} s: waiting for the door")
+                elif self.door_shut:
                     self.state = "running"
                     self._note(f"second press after {gap:.2f} s: running")
                 else:
                     self.state = "off"
                     self._note("second press with the door open: not started")
-            elif self.state != "running":
+            elif self.state not in ("running", "shut me"):
                 self.state = "awake"
                 self._note("first press")
+        if self.state == "shut me":
+            if self.door_shut:
+                self.state = "running"
+                self._note(f"door shut {t - self.presses[-1]:.1f} s after the second press: running")
+            elif t - self.presses[-1] > CLOSE_WITHIN:
+                self.state = "off"
+                self._note("door not shut in time: not started")
         if self.state == "awake" and not self._down and t - self._released > MAX_GAP:
             self.state = "off"
             self._note("no second press in time: off again")

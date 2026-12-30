@@ -34,3 +34,29 @@ def test_oracle_loads_most_items():
     env.reset(seed=0)
     s = LoadingOracle(env).run()
     assert s["success_rate"] >= 0.7, s
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_plate_avoids_a_slot_another_dish_is_in(robot, monkeypatch):
+    import mujoco
+
+    from dishwasher_loading import aharobot_loading as al
+
+    monkeypatch.setattr(al, "VARIANT", robot)
+    monkeypatch.setattr(al, "FREE_SPOTS", True)
+    lay = loading_layout(0)
+    a, b = [i.name for i in lay.items if i.type == "dinner_plate"][:2]
+    lay.items = [i for i in lay.items if i.name in (a, b)]
+    env = al.make_env(lay, upper=False)
+    m, d = env.model, env.data
+    held = al.g.grasp_transform(m, d, al.SIDE, a)
+    assert al.place_candidates(env, a, "dinner_plate", held)
+    o, R = env.frame_pose("lower_rack")
+    slot = lay.rack_targets[a]
+    adr = m.jnt_qposadr[m.body_jntadr[m.body(b).id]]
+    d.qpos[adr:adr + 3] = o + R @ slot.pos + [0.005, 0, 0]
+    d.qpos[adr + 3:adr + 7] = slot.quat
+    mujoco.mj_forward(m, d)
+    assert not al.place_candidates(env, a, "dinner_plate", held)
+    free = al.free_spots(env, a)
+    assert free and all(abs(p[0] - slot.pos[0]) > 0.04 for p in free)

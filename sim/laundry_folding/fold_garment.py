@@ -62,6 +62,13 @@ YAW_JITTER = np.radians(10)
 # robot's left (their 38 cm length doesn't fit in reach front to back), short ones with
 # their left side toward the robot, folded near half onto far half.
 BASE_YAW = {"top_long": -np.pi / 2, "top_short": 0.0, "pant_long": 0.0, "pant_short": 0.0}
+# Other ways the garment may lie in front of the robot (centre x, y in m; turned by, degrees), for
+# --layout auto: the first of [as above, *these] that both arms can fold without cloth. On a real
+# robot this is where it stands and which way it faces the table. As above, the pitch arms'
+# hands don't both fit on any short top's hem and can't reach all of the two largest.
+LAYOUTS = {"top_short": [(0.34, 0.03, -70), (0.34, 0.06, -80), (0.34, 0.0, -70), (0.37, 0.03, -80), (0.37, 0.0, -70),
+                         (0.34, 0.03, -60), (0.42, 0.03, -70), (0.38, 0.03, -45)]}
+LAYOUT_GAP = 0.010  # m the arms must stay apart in that check
 
 # Bending stiffness. 5.0 (as for the towel) is what the short top passed with at full
 # resolution on Tom's 3090. 1.0 helped on the simplified ~1000-vertex meshes used for CPU
@@ -261,6 +268,7 @@ class Episode:
         for s in "rl":
             self.d.qpos[self.ctrl.qadr[s]] = self.ctrl.ik(s, PARK[s], down=True, iters=400)
         self.q = {s: self.d.qpos[self.ctrl.qadr[s]].copy() for s in "rl"}
+        self.q_park = {s: q.copy() for s, q in self.q.items()}
         self.q_last = None
         self.max_joint_speed, self.max_joint_speed_at = 0.0, (0.0, "")
         self.sim.set_robot_pose(self._pose())
@@ -877,11 +885,27 @@ class Episode:
             z = RELEASE_CLEAR
         self.way_round = set()
 
+    def _can_park(self, s):
+        """Can the arm follow the straight line to its parking place from the posture it is in?"""
+        q0, p0, q = self.d.qpos[self.ctrl.qadr[s]].copy(), self.tcp(s), self.q[s]
+        ok = True
+        for f in np.linspace(0, 1, 13)[1:]:
+            self.d.qpos[self.ctrl.qadr[s]] = q
+            q1, err = self.ctrl._ik_once(s, p0 + f * (PARK[s] - p0), True, 80, None, None)
+            ok &= bool(err < 0.004 and np.abs(q1[1:] - q[1:]).max() < 0.6)
+            q = q1
+        self.d.qpos[self.ctrl.qadr[s]] = q0
+        return ok
+
     def park(self, sides="rl"):
         """Send the named hands back to their parking places (those not there already)."""
         away = "".join(s for s in sides if np.linalg.norm(self.tcp(s) - PARK[s]) > 1e-3)
         if away:
-            self.move(1.2, {s: (PARK[s], None) for s in away})
+            straight = [s for s in away if self._can_park(s)]
+            if straight:
+                self.move(1.2, {s: (PARK[s], None) for s in straight})
+            if len(straight) < len(away):  # the straight line ends in a posture the arm can't take
+                self.move_joints(1.2, {s: self.q_park[s] for s in away if s not in straight})
             self.note("parked", sides=away, keys=self.keys(),
                       level_share=round(fn.flat_share(self.cloth(), self.sim.model.tri_indices.numpy()), 3))
         if self.stop_after and self.folds_done >= self.stop_after:
@@ -1033,6 +1057,22 @@ def append_row(res: Path, row: dict):
         w.writerow(row)
 
 
+def choose_layout(kind, seed, asset, robot):
+    """(centre x, y, turn in degrees) for --layout auto, found without cloth (a few seconds each)."""
+    import paper_fold
+
+    first = (*CENTRE[kind], float(np.degrees(BASE_YAW[kind])))
+    seen = []
+    for lay in [first, *LAYOUTS.get(kind, [])]:
+        worst, gap, ok = paper_fold.try_layout(robot, kind, asset, seed, lay)
+        seen.append((min(gap, LAYOUT_GAP) - 10 * max(worst - 0.004, 0) - (0 if ok else 1), lay))
+        if ok and worst <= 0.004 and gap >= LAYOUT_GAP:
+            break
+    score, lay = max(seen, key=lambda c: c[0])
+    print(f"layout {lay}, {len(seen)} tried" + ("" if score >= LAYOUT_GAP else ", none fits well"))
+    return lay
+
+
 def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND_KE, stop_after=None,
         only_folds=None, release=RELEASE_MODES[0], retries=0, grab_height=GRAB_HEIGHT, unhooks=UNHOOKS,
         drop_clear=DROP_CLEAR, resume=None, side_path=SIDE_PATHS[0], hem_hands=HEM_HANDS, asset=None, opening=0,
@@ -1121,7 +1161,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
                unhooks_allowed=unhooks, drop_clear_mm=round(drop_clear * 1000, 1),
                resumed_at_s=round(ep.frames_replayed / ep.sim.fps, 2) if resume else "",
                side_path=side_path if kind == "top_short" else "",
-               hem_hands=hem_hands if kind == "top_short" else "", opening_deg=opening,
+               hem_hands=hem_hands if kind == "top_short" else "", opening_deg=opening, layout=[*np.round(CENTRE[kind], 3).tolist(), round(float(np.degrees(BASE_YAW[kind])))],
                leg_path=leg_path if kind == "pant_long" else "", leg_short_mm=round(leg_short * 1000) if kind == "pant_long" else "", hem_clamp=hem_clamp if kind == "top_long" else "")
     append_row(out / "fold_results.csv", row)
     # a small trace of the run (key points and both hands 6 times a second, plus an event
@@ -1187,6 +1227,9 @@ def main():
     ap.add_argument("--assets", default=None,
                     help="other LeHome garments of this kind (garments.ASSETS), e.g. Seen_1,Unseen_0 or all; "
                          "default: the one everything was tuned on")
+    ap.add_argument("--layout", choices=("fixed", "auto"), default="fixed",
+                    help="short top: auto = choose where and how it lies by trying the arm motion without cloth "
+                         "first (see LAYOUTS)")
     ap.add_argument("--resume", type=Path, default=None,
                     help="recording (.npz) of an earlier run of this garment and seed to start from: it is "
                          "replayed up to --at and only the rest is simulated (the run has to be the same as "
@@ -1197,6 +1240,8 @@ def main():
     au.use_robot(a.robot)
     if (a.resume is None) != (a.at is None):
         ap.error("--resume and --at go together")
+    if a.resume is not None and a.layout != "fixed":
+        ap.error("--resume needs the layout of the recording (--layout fixed)")
     if a.resume is not None and (a.seeds or a.assets):
         ap.error("--resume is for one seed (--seed) of the default garment")
     seeds = [a.seed]
@@ -1207,12 +1252,21 @@ def main():
     assets = [None]
     if a.assets:
         assets = list(G.ASSETS[a.garment]) if a.assets == "all" else a.assets.split(",")
+    home = (CENTRE[a.garment], BASE_YAW[a.garment])
+
+    def lay(asset, seed):  # where this garment lies; always true
+        CENTRE[a.garment], BASE_YAW[a.garment] = home
+        if a.layout == "auto":
+            x, y, turn = choose_layout(a.garment, seed, asset, a.robot)
+            CENTRE[a.garment], BASE_YAW[a.garment] = (x, y), np.radians(turn)
+        return True
+
     rows = [run(a.garment, s, a.device, a.vertices, a.substeps, a.out, bend=a.bend, stop_after=a.stop_after,
                 only_folds=only, release=a.release, retries=a.retries, grab_height=a.grab_height,
                 unhooks=a.unhooks, drop_clear=a.drop_clear, side_path=a.side_path, hem_hands=a.hem_hands, opening=a.opening,
                 leg_path=a.leg_path, leg_short=a.leg_short, hem_clamp=not a.no_hem_clamp,
                 resume=(a.resume, a.at) if a.resume is not None else None, asset=x)
-            for x in assets for s in seeds]
+            for x in assets for s in seeds if lay(x, s)]
     n = len(rows)
     print(f"{sum(r['success'] for r in rows)}/{n} passed (LeHome's rule, arms clear of each other, fingers "
           f"out of the table, no jumps), {sum(r['rule_pass'] for r in rows)}/{n} passed LeHome's rule alone, "

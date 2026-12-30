@@ -558,6 +558,20 @@ Causes:
 *Second position* (seed 1, tall design, `docs/runs/types_tall_seed1_1229`): 23 of 33 again,
 with 31 of the 33 giving the same result.
 
+*Tops with the two changes* (seed 0, `docs/runs/fix_tops_1229`): 22 of 32 against 19 of 32,
+none worse. Short tops went from 2 to 4 of 5 on the tall design (the fifth met the rule, but
+an arm jumped on its way to park; `park()` now takes another way when the straight one
+ends in a posture the arm can't take). They stayed at 0 of 5 on the pitch arms: carrying the
+hem's corners one after the other drags the second one along, and the two largest are out of
+reach.
+
+*Short tops laid differently* (`--layout auto`). As laid so far, the pitch arms' hands don't
+both fit on any short top's hem. `LAYOUTS` holds eight other ways for the garment to lie, most
+turned about 70 degrees; the first one both arms can fold without cloth is used. That
+finds one with both hands on the hem in 10 of 10 cases (5 shirts, 2 positions) on the tall
+design and 8 of 10 on the pitch arms. **Not yet run on full-resolution cloth**, so the default is
+still `fixed`. On a real robot it means standing elsewhere at the table.
+
 *Long trousers.* A first fix, carrying the leg round an arc, was wrong: 9 of 24 on the two
 designs against 17 of 24 (`docs/runs/fix_trousers_1229`). It is gone and the low carry is the
 default. `leg_bench.py` (a leg-sized strip, no arm, CPU) reproduces both: the crease is pulled
@@ -583,9 +597,7 @@ giving way. Clear cuts (5 to 8 mm) are only in the pitch arms' short tops `Seen_
 `Seen_5`, which failed anyway; the tall design's `Seen_5`, also a failure, reads 3.7 mm. So no
 pass rests on this flaw. LeHome's meshes have about 4.5 mm between points.
 
-The other misses are 0.1 and 0.5 cm on long tops. The changes for
-tops pass the check without cloth on both designs, but **have not yet been shown to help on
-full-resolution cloth**.
+The other misses are 0.1 and 0.5 cm on long tops. 
 
 **CPU runs at about 1000 vertices (seed 0, one at a time), for reference:**
 

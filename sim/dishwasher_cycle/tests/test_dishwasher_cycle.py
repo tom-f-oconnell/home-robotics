@@ -17,6 +17,7 @@ from motions import Controller, scene, wd  # noqa: E402
 def defaults():
     yield
     scene.WORKING = False
+    scene.BUTTON = "front"
     scene.use_dishwasher("simple")
 
 
@@ -102,3 +103,38 @@ def test_robot_starts_a_shut_dishwasher(robot):
     pytest.importorskip("ompl")
     r = run_cycle.run(robot, 0, dishes=False, only="press")
     assert r["ok"] and r["machine"][-1][1].endswith("running")
+
+
+def test_top_button_needs_the_door_shut_in_time():
+    scene.BUTTON = "top"
+    _, d, ctrl, mc = machine()
+    a = mc.q["start_button"]
+    for wait, state in ((wd.CLOSE_WITHIN + 1, "off"), (1.0, "running")):
+        mc.set(door=0.4)
+        for _ in range(2):
+            for q in (wd.BUTTON_TRAVEL, 0.0):
+                d.qpos[a] = q
+                mc._button()
+                d.time += 0.3
+        assert mc.state == "shut me"
+        d.time += wait
+        mc._button()  # time passes with the door open
+        mc.set(door=0.0)
+        assert mc.state == state
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_robot_puts_a_stray_pod_back(robot):
+    pytest.importorskip("ompl")
+    from cycle import for_robot
+
+    m, d, ctrl, mc = machine(robot)
+    ctrl.run(0.5)
+    c = for_robot(ctrl, robot)
+    mouth, up = c.cup_frame()[0], c.cup_frame()[1][:, 1]
+    a = m.joint("pod_0_free").qposadr[0]
+    d.qpos[a:a + 7] = [*(mouth + [0.09, 0, 0] + 0.02 * up), 1, 0, 0, 0]
+    ctrl.run(0.5)
+    assert len(c.strays()) == 1
+    assert c.step("clear stray pods", c.clear_door)
+    assert not c.strays()

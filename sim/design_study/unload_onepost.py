@@ -37,12 +37,12 @@ def use_arm(side):
     fs.S = st.SIDE = side
 
 
-def build(robot, seed, upper, fill=1.0, both=False):
+def build(robot, seed, upper, fill=1.0, both=False, cutlery=False):
     lay = scene.sample_layout(seed, fill)
     # only what's in the rack in use, without cutlery: the rest costs time and isn't touched
     lay.items = [i for i in lay.items if i.where == ("dishwasher_upper" if upper else "dishwasher_lower")
-                 or both and i.where == "dishwasher_upper"]
-    lay.items = [i for i in lay.items if i.where.startswith("dishwasher")
+                 or both and i.where == "dishwasher_upper" or cutlery and i.where.startswith(("slot", "block"))]
+    lay.items = [i for i in lay.items if cutlery or i.where.startswith("dishwasher")
                  and (scene.ITEM_TYPES[i.type].kind != "cutlery" or i.type == "chef_knife")]
     al.VARIANT, al.LIFT_EXTRA, al.RISER, al.RISER_ARMS = robot, None, None, None
     m = al.attach_robot(scene.build_mjcf(lay, gripper=False, removable_basket=True))
@@ -56,6 +56,8 @@ def build(robot, seed, upper, fill=1.0, both=False):
         a = m.joint(f"{i.name}_free").qposadr[0]
         if i.where == "dishwasher_upper" and upper:
             d.qpos[a + 1] += scene.RACK_OUT_Q
+    if cutlery:  # the pieces already in the drawer are laid out for it open
+        d.qpos[m.joint("drawer_slide").qposadr[0]] = scene.DRAWER_OPEN_Q
     for j, v in al.variants.home(robot).items():
         d.qpos[m.joint(j).qposadr[0]] = v
     for j, v in zip(("base_x", "base_y", "base_yaw"), al.START_BASE):
@@ -131,7 +133,11 @@ def from_rack(ctrl, env, name, t, notes, seed=0):
     short = np.linalg.norm(g.tcp_pose(m, d, S)[0] - want) > 0.02  # a finger stands on something
     if not short:
         g.close_gripper(ctrl, S)
+        if not g.holding(m, d, S, name):  # fingertips caught between rack wires can't close: free them first
+            fs.go(ctrl, qs[2] + 0.12 * (qs[3] - qs[2]), 0.5)
+            ctrl.run(0.5)
     if short or not g.holding(m, d, S, name):
+        g.set_gripper(ctrl, S, opening, seconds=0.5)  # don't carry it off by an edge
         fs.go(ctrl, qs[1], 1.0)
         fs.go(ctrl, qs[0], 1.0)
         notes.append("a finger landed on something" if short else "fingers not both on it")

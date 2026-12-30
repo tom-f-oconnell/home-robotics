@@ -155,6 +155,26 @@ def fold_top_foldnet(ep):
     ep.park()
 
 
+def try_layout(robot, kind, asset, seed, layout):
+    """For fold_garment --layout auto: (worst reach miss in m, least arm gap in m, all folds
+    done as wanted and no arm jumped) with the garment lying at `layout`."""
+    fg.au.use_robot(robot)
+    old = fg.CENTRE[kind], fg.BASE_YAW[kind]
+    fg.CENTRE[kind], fg.BASE_YAW[kind] = layout[:2], np.radians(layout[2])
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            ep = PaperEpisode(G.load(kind, rel=G.ASSETS[kind][asset]) if asset else G.load(kind), seed)
+            ep.wait(0.1)
+            ep.fold()
+        ok = ep.max_joint_speed <= fg.JUMP_SPEED and not any(e["event"] == "not tried" for e in ep.events)
+        return ep.worst_ik, ep.min_arm_gap, ok
+    except Exception as e:
+        print(f"layout {layout}: {type(e).__name__}: {e}")
+        return 1.0, -1.0, False
+    finally:
+        fg.CENTRE[kind], fg.BASE_YAW[kind] = old
+
+
 def one(job):
     robot, source, kind, ref, seed, tops = job
     fg.au.use_robot(robot)
