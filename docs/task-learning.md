@@ -101,8 +101,8 @@ degrees, because the pinched tabs turn in the fingers. Its recovery note points 
 
 For the two other tasks: cat play needs one new skill (move a held tool's tip along a
 path under a speed limit) and a way to see the cat; mopping with the WetJet needs
-"push a held tool along a floor path". Both tools already have placeholder entries with
-their safety limits in the tool list.
+"push a held tool along a floor path", which is now the candidate skills `mop_floor` and
+`hang_up_tool` (see [new_tasks/wetjet_mopping.md](new_tasks/wetjet_mopping.md)).
 
 ## Tasks
 
