@@ -596,7 +596,8 @@ On whole trousers (`docs/runs/trousers_short_1229`, 12 pairs, both designs, one 
 | `peak` | | 24/24 | 0.6 cm |
 
 So letting go 3 cm short is what helps; the two carries are too close to tell apart. The
-default is now `peak` at 3 cm. Much more than 3 cm would start to break the rule on how
+default is now `peak` at 3 cm. A second position (seed 1, `docs/runs/trousers_default_seed1_1229`)
+passed 24 of 24 too, so 48 of 48 over both designs. Much more than 3 cm would start to break the rule on how
 near the cuffs must be to the waistband.
 
 *Were the fingers through the cloth?* Newton keeps the cloth's points out of the fingers, not

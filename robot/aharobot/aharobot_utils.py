@@ -219,6 +219,8 @@ class Controller:
                 if not lim[0] <= phi <= lim[1] and not Controller.EXACT_ROLL:
                     phi = phi - np.sign(phi) * np.pi  # fingers are symmetric: half a turn is the same grip
                 d2.qpos[self.qadr[side][5]] = np.clip(phi, *lim)
+        elif isinstance(seed, tuple) and seed[0] == "cmd":  # from these joint values, as they are
+            d2.qpos[self.qadr[side]] = seed[1]
         elif isinstance(seed, tuple) and seed[0] == "abs":
             v = np.array(seed[1], float)
             if side == "l":
