@@ -719,6 +719,20 @@ Long trousers miss by nearly the same every time, so the hinge can allow for it.
 up to 6 cm off in garments that were in one piece. The 14 garments of these 28 that were in loose pieces have to be measured again.
 Not known yet: whether a whole garment's fold stays together when the leaf goes down.
 
+*Folding on a tray.* The leaf and the shelf have been dropped for a thin tray in a recess of the table, its top level with the table and with friction 0.6,
+on which the last fold ends (`sim/clothes_storage`). For the cloth that is the table simulated here (friction 0.61), so the results with the
+usual friction hold for it as they are; the tray isn't modelled separately. What matters is where the folds end. Planned, seed 0, cm from the robot's middle:
+
+| | nearest to furthest edge | right to left edge | folded edge |
+| --- | --- | --- | --- |
+| long tops | 39-41 to 57-59 | 14-17 right to 9-12 left | near |
+| short trousers | 39-44 to 51-53 | 13-18 right to 7-14 left | near |
+| long trousers | 25-26 to 41-43 | 2-4 right to 11-17 left | right |
+| short tops, tall design | 29-32 to 45-52 | 3-9 right to 4-20 left | right |
+
+On simulated cloth the folded edge ends elsewhere by -11 to +35 mm (long tops), +13 to +36 (short trousers) and -25 to -9 (long trousers), + = toward the
+robot or to its right (the 28 joined garments' folds in `docs/runs/sewn_1230`).
+
 *A straight, parallel folded edge* (`--square aim` or `even`, long tops and short trousers; off by default). The storage task now
 prefers a shelf that is pushed in under the table top, whose front is straight. Long top `Seen_8` slid off it: its folded
 edge ran 8 degrees askew to the table, of which about 5 came from how the shirt lay and the rest from one half of the crease
