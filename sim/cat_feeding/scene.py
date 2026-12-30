@@ -53,7 +53,7 @@ def build(lay: dict, n_kibble: int) -> str:
 <body name="view" pos="-0.6 0.1 0.6"/>
 <camera name="overview" pos="-1.5 -2.7 1.9" mode="targetbody" target="view" fovy="55"/>
 <camera name="sink_cam" pos="-0.75 -0.35 1.55" mode="targetbody" target="sink_view" fovy="50"/>
-<camera name="bowl_cam" pos="{lay['mat'][0] + 0.75} {lay['mat'][1] - 0.75} 0.65" mode="targetbody" target="mat_view" fovy="48"/>
+<camera name="bowl_cam" pos="{lay['mat'][0] - 0.95} {lay['mat'][1] - 0.45} 0.55" mode="targetbody" target="mat_view" fovy="48"/>
 <camera name="food_cam" pos="{dx - 0.55} {dy - 0.75} 1.45" mode="targetbody" target="dispenser" fovy="45"/>
 <body name="sink_view" pos="0 0.3 1.05"/><body name="mat_view" pos="{lay['mat'][0]} {lay['mat'][1]} 0.1"/>
 {sink.counter(lever_side=lay['lever_side'])}
