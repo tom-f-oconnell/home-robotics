@@ -80,9 +80,10 @@ class Robot:
     def base_pose(self) -> tuple[float, float, float]: ...
     def plan(self, targets: dict[str, list[Pose]], near, ignore=(), carried=()) -> Plan | None: ...
     def path_to(self, x, y, yaw, carried=()) -> list | None: ...  # a clear route, or None
-    def reachable_here(self, targets: dict[str, list[Pose]], tol=0.006, straight_in=False) -> dict | None: ...
+    def reachable_here(self, targets: dict[str, list[Pose]], tol=0.006, straight_in=False, start=None) -> dict | None: ...
     def reachable_from(self, base, targets: dict[str, list[Pose]], tol=0.006, straight_in=False) -> dict | None: ...
     def drive_to(self, x, y, yaw, carried=()) -> bool: ...  # False = did not get there (see last_drive)
+    def push_ahead(self, distance, speed=0.06, force=60.0, done=None) -> dict: ...  # into something, on purpose
     # smallest distance (m) from any part of the robot to a box in the world, and which part;
     # negative = inside it. With `base`, as if the base stood there (arms as they are now).
     def clearance_to_box(self, center, half, R, base=None) -> tuple[float, str | None]: ...
@@ -90,7 +91,7 @@ class Robot:
     def set_gripper(self, hand: str, opening: float, seconds: float = 0.6) -> None: ...
     def close_gripper(self, hand: str) -> float: ...
     def touching(self, hand: str, body: str) -> tuple[bool, bool]: ...
-    def retract(self, lift: float = 1.0, seconds: float = 2.5) -> dict: ...
+    def retract(self, lift: float = 1.0, seconds: float = 2.5, keep=()) -> dict: ...  # keep: hands that stay as they are
     def park(self, hand: str) -> bool: ...  # idle arm out of the other arm's way; False = could not
     parked: set = set()  # hands whose arm is parked at its side right now
     exact_roll = False  # True: a hand turned half round is not the same grip (what it holds would be upside down)
@@ -98,6 +99,9 @@ class Robot:
     def base_gap(self, xy) -> float: ...  # level distance (m) from a point to the base's outline, 0 inside it
     def shoulder(self, hand) -> np.ndarray: ...  # where the arm turns from, in the base's own frame (level position)
     def arm_points(self) -> list: ...  # world positions of hands and elbows
+    def swing_to_pose(self, hand, pose, seconds=2.5, carried=(), joints=None, look_only=False) -> bool: ...  # joint by joint, tilts what it holds; False = way not clear, did not move
+    def arm_shapes(self, hand, n=8) -> list: ...  # other arm shapes to start looking from (reachable_here's start)
+    def raise_arm(self, hand, by, speed=0.2) -> float: ...  # straight up with the lift alone, as far as is clear; returns how far (m)
     def stream_hand(self, hand, pose, dt, max_rate=1.5) -> float: ...  # one tick of a continuous motion
 
     def can_unpark(self, hand: str, base=None) -> bool:
@@ -119,6 +123,7 @@ class Robot:
     def wait(self, seconds: float) -> None: ...
     def state(self) -> dict: ...
     def commanded_tcp(self) -> dict[str, np.ndarray]: ...  # diagnostics: where the commands put each TCP
+    def arm_joints(self, hand) -> np.ndarray: ...  # where one arm's joints are commanded to be now
     def joint_state(self) -> tuple[np.ndarray, np.ndarray]: ...  # diagnostics: (measured, commanded)
 
     def joint_effort(self) -> dict[str, float]:
@@ -278,6 +283,9 @@ class AhaRobotSim(Robot):
                                   else "head" if "head" in n else "base")
         return self._parts.get(int(body_id))
 
+    def arm_joints(self, hand):
+        return np.array([self.d.ctrl[a] for a in self.ctrl.aids[SIDE[hand]]])
+
     def joint_state(self):
         c = self.ctrl
         q = np.array([self.d.qpos[a] for s in "rl" for a in c.qadr[s]])
@@ -355,6 +363,10 @@ class AhaRobotSim(Robot):
                 return q, err, turn(q)
         q, err = c.ik_pose(side, pos, R, iters=iters)
         return q, err, turn(q) if c.pitch_arm else 0.0
+
+    # A scene may set this: single straight moves then keep the arm in the shape it has (_ik_near) and
+    # never fold it over on the way; skills use swing_to_pose for that instead.
+    keep_shape = False
 
     pace = 1.0  # a skill may slow driving down (0.4 = 40% of the usual speed)
 
@@ -481,23 +493,37 @@ class AhaRobotSim(Robot):
                 prev = {h: (np.asarray(goal[h][0], float), np.asarray(goal[h][1], float)) for h in targets}
         return (qs, tot), None
 
-    def reachable_here(self, targets, ignore=(), tol=0.006, straight_in=False):
-        return self.reachable_from(self.base_pose(), targets, ignore, tol, straight_in)
+    def reachable_here(self, targets, ignore=(), tol=0.006, straight_in=False, start=None):
+        return self.reachable_from(self.base_pose(), targets, ignore, tol, straight_in, start=start)
 
-    def reachable_from(self, base, targets, ignore=(), tol=0.006, straight_in=False, room=None, smooth=False):
+    def arm_shapes(self, hand, n=8) -> list:
+        """Joint values of the folded pose and `n` other shapes spread over the arm's range, to look
+        from (see reachable_from's `start`) when the shape the arm has now leads nowhere."""
+        lim = self.m.jnt_range[self.ctrl.jids[SIDE[hand]]]
+        rng = np.random.default_rng(0)
+        return [self.home_joints(hand)] + [rng.uniform(lim[:, 0], lim[:, 1])[:6] for _ in range(n)]
+
+    def reachable_from(self, base, targets, ignore=(), tol=0.006, straight_in=False, room=None, smooth=False, start=None):
         """Joint solutions for every hand's pose list with the base at `base` (the arms
         starting as they are now), or None if a pose is out of reach or in collision, or a
         straight move between two of the poses is (see _ik_all for straight_in). `room` asks for
         another margin between the robot's own parts than SELF_ROOM: AhaRobot's wrist rolled
-        past 95 degrees passes its forearm with 9 mm to spare, however the arm stands."""
+        past 95 degrees passes its forearm with 9 mm to spare, however the arm stands.
+        `start` ({hand: joints}): look for arm shapes near these instead of near the present one."""
         d2 = mujoco.MjData(self.m)
-        d2.qpos[:] = self.d.qpos
+
+        def as_now():
+            d2.qpos[:] = self.d.qpos
+            for h, q in (start or {}).items():
+                d2.qpos[self.ctrl.qadr[SIDE[h]]] = q
+
+        as_now()
         g._set_base(self.m, d2, *base)
         c = Controller(self.m, d2)
         need = self._room_needed() if room is None else min(room, self._room_needed())
         res, why = self._ik_all(d2, c, targets, ignore, tol, need=need)
         if res is not None:  # the poses are fine: now the moves between them, from where the hands are
-            d2.qpos[:] = self.d.qpos
+            as_now()
             g._set_base(self.m, d2, *base)
             res, why = self._ik_all(d2, c, targets, ignore, tol, fine=True, straight_in=straight_in, need=need, smooth=smooth)
         self.last_unreachable = why  # e.g. "ik pose 2 left err 0.031" or "collision pose 1: [...]"
@@ -528,7 +554,7 @@ class AhaRobotSim(Robot):
 
     def plan(self, targets, near, ignore=(), radii=(0.30, 0.38, 0.46, 0.54, 0.62),
              yaw_offsets=(0, 0.3, -0.3, 0.6, -0.6), tol=0.006, facing=None, stats=None, nearest=True,
-             carried=(), heading=None, heading_tol=0.3, straight_in=False):
+             carried=(), heading=None, heading_tol=0.3, straight_in=False, room=None):
         """Base pose from which every hand reaches its pose list without collisions.
         `facing` (rad) restricts candidates to those standing within 0.8 rad of that side
         of `near`; `heading` to those whose own heading is within heading_tol of it.
@@ -536,7 +562,9 @@ class AhaRobotSim(Robot):
         (checked with what the robot carries, see path_to) instead of the smallest IK error.
         Such a pose is only taken if the straight moves between the poses are clear as well,
         and with straight_in the move to the first pose from where the hands are now, as
-        seen from the base (see _ik_all)."""
+        seen from the base (see _ik_all). `room` (m) accepts less space than SELF_ROOM between
+        the robot's own parts, for poses that never have more: on the tall robot a level hand
+        rolled over by more than 90 degrees passes its own upper arm at 8 mm everywhere."""
         m, d = self.m, self.d
         ignore = tuple(ignore) + self._animals()
         d2 = mujoco.MjData(m)
@@ -547,7 +575,7 @@ class AhaRobotSim(Robot):
         pending = []  # feasible candidates whose route is not checked yet: (lower bound, base, qs, err)
         routes_checked, max_routes = 0, 16  # route checks are the slow part; the nearest spots go first
         moves_checked, max_moves = 0, 48
-        need = self._room_needed()
+        need = min(self._room_needed(), SELF_ROOM if room is None else room)
         for group in self._base_groups(targets, near, radii, yaw_offsets, d2, c):
             for spot in group:
                 for bx, by, yaw, face in spot:
@@ -983,6 +1011,50 @@ class AhaRobotSim(Robot):
         self.ctrl.run(0.3)
         return why
 
+    def push_ahead(self, distance, speed=0.06, force=60.0, done=None) -> dict:
+        """Drive straight ahead into something on purpose (a pedal, a door), without looking for a
+        clear route: until `distance` is covered, `done()` says so, or the push takes more than `force`
+        (N) for 0.3 s. The base then keeps leaning on it with that much force at most, until
+        push_ahead(0) or the next drive. On hardware the force comes from the wheel motors' current."""
+        m, d = self.m, self.d
+        aid = [m.actuator(j).id for j in ("base_x", "base_y", "base_yaw")]
+        gain = float(m.actuator_gainprm[aid[0]][0])
+        x0, y0, yaw = self.base_pose()
+        u = np.array([np.cos(yaw), np.sin(yaw)])
+        why, over, peak = "distance", 0.0, 0.0
+        v = 0.0
+        dt = 0.01
+        for _ in range(int(abs(distance) / speed / dt * 4) + (1 if distance else 0)):
+            x, y, w = self.base_pose()
+            gone = (np.array([x - x0, y - y0]) @ u) * np.sign(distance)
+            if gone >= abs(distance):
+                break
+            if done is not None and done():
+                why = "done"
+                break
+            f = abs(float(d.actuator_force[aid[0]] * u[0] + d.actuator_force[aid[1]] * u[1]))
+            peak = max(peak, f)
+            over = over + dt if f > force else 0.0
+            if over > 0.3:
+                why = "force"
+                break
+            v = min(speed, v + 0.3 * dt) if f < force else v * 0.9
+            d.ctrl[aid[0]], d.ctrl[aid[1]] = v * np.sign(distance) * u
+            d.ctrl[aid[2]] = 2.0 * _wrap(yaw - w)
+            self.ctrl.run(dt)
+        lean = 0.7 * force / gain if distance > 0 else 0.0
+        d.ctrl[aid[0]], d.ctrl[aid[1]], d.ctrl[aid[2]] = lean * u[0], lean * u[1], 0.0
+        self.ctrl.run(0.2)
+        x, y, w = self.base_pose()
+        self._carry_plans((x0, y0, yaw), (x, y, w))
+        return {"moved_m": round(float(np.array([x - x0, y - y0]) @ u), 3), "stopped": why, "peak_n": round(peak, 1)}
+
+    def _carry_plans(self, b0, b1):
+        """The base went from b0 to b1: planned hand poses (kept in the world frame) go with it."""
+        T = g.rot_about([0, 0, 1], b1[2] - b0[2])
+        for h, (p, R) in list(self.planned.items()):
+            self.planned[h] = (T @ (p - [b0[0], b0[1], 0]) + [b1[0], b1[1], 0], T @ R)
+
     def drive_to(self, x, y, yaw, carried=()) -> bool:
         """Drive the base along a route that keeps the robot and what it carries clear of
         things (path_to); planned hand poses move with it (they are kept in the world
@@ -1002,11 +1074,7 @@ class AhaRobotSim(Robot):
                 self.last_drive.update(stopped=why, at=[round(v, 3) for v in self.base_pose()])
                 break
         b1 = self.base_pose()
-        R0, R1 = g.rot_about([0, 0, 1], b0[2]), g.rot_about([0, 0, 1], b1[2])
-        T = R1 @ R0.T
-        for h, (p, R) in list(self.planned.items()):
-            local = p - [b0[0], b0[1], 0]
-            self.planned[h] = (T @ local + [b1[0], b1[1], 0], T @ R)
+        self._carry_plans(b0, b1)
         arrived = bool(np.hypot(b1[0] - x, b1[1] - y) < 0.01 and abs(_wrap(b1[2] - yaw)) < 0.02)
         self.last_drive["arrived"] = arrived
         return arrived
@@ -1103,16 +1171,35 @@ class AhaRobotSim(Robot):
             if c.on_step:
                 c.on_step(self.m, d)
         self.planned[hand] = (np.asarray(pose[0], float), np.asarray(pose[1], float))
+        self.parked.discard(hand)
         return float(err)
 
-    def arm_line(self, hand, poses, base=None, seed=None, ignore=(), step=0.02, tol=0.004, tries=24):
+    def _finger_room(self, d2, side, far) -> tuple:
+        """Smallest distance (m, at most `far`) from a hand's fingers, as open as they are in d2, to its own forearm."""
+        m = self.m
+        near, who = far, None
+        solid = lambda b: [i for i in range(m.ngeom) if m.geom_bodyid[i] == m.body(b).id and (m.geom_contype[i] or m.geom_conaffinity[i])]  # noqa: E731
+        if not hasattr(self, "_fingers"):
+            self._fingers = {s: (solid(f"link_{s}4"), {f: solid(f) for f in (f"link_{s}7l", f"link_{s}7r")}) for s in "rl"}
+        arm, fingers = self._fingers[side]
+        for f, geoms in fingers.items():
+            for a in arm:
+                for b in geoms:
+                    x = mujoco.mj_geomDistance(m, d2, a, b, far, None)
+                    if x < near:
+                        near, who = x, (f"link_{side}4", f)
+        return near, who
+
+    def arm_line(self, hand, poses, base=None, seed=None, ignore=(), step=0.02, tol=0.004, tries=24, joint_step=0.35, self_gap=None):
         """Joint waypoints that take the hand in straight lines through `poses` without the arm
         ever changing its shape on the way: each step's IK starts from the step before. (Solving
         each pose by itself can jump to another arm shape, and the sweep between the two goes
         through whatever stands nearby.) base: work it out for the base there instead of here.
         seed: start from these joint values only; otherwise several shapes are tried. The whole
         line is checked for collisions (fingertips may touch). Returns a list of joint arrays per
-        pose, or None."""
+        pose, or None. self_gap (m): the least room between the robot's own
+        parts on the way. joint_step (rad per `step`): lower keeps away from shapes where a small move of the
+        hand takes a big turn of a joint, and where a real arm trails off the line."""
         d2 = mujoco.MjData(self.m)
         d2.qpos[:] = self.d.qpos
         c = Controller(self.m, d2)
@@ -1127,16 +1214,24 @@ class AhaRobotSim(Robot):
             mujoco.mj_forward(self.m, d2)
             hits = g.robot_collisions(self.m, d2, ignore, touch_ok=touch, touch_tol=0.012)
             self.last_unreachable = f"arm line: {hits[:2]}" if hits else None
+            if not hits and self_gap is not None:
+                room, who = self.self_room(d2)
+                if room >= self_gap:  # self_room leaves out a hand against its own forearm: an open finger can reach it
+                    room, who = self._finger_room(d2, side, self_gap)
+                if room < self_gap:
+                    self.last_unreachable = f"arm line: {who} {room * 1000:.0f} mm"
+                    return False
             return not hits
 
         def follow(q):
             out = [[q]]
             for (p0, R0), (p1, R1) in zip(poses, poses[1:]):
-                n = max(2, int(np.ceil(np.linalg.norm(p1 - p0) / step)))
+                turn = np.arccos(np.clip((np.trace(R0.T @ R1) - 1) / 2, -1, 1))
+                n = max(2, int(np.ceil(np.linalg.norm(p1 - p0) / step)), int(np.ceil(turn / 0.15)))
                 leg = []
                 for j in range(1, n + 1):
                     q2, err = c._ik_once(side, p0 + j / n * (p1 - p0), False, 60, ("cmd", q), _slerp(R0, R1, j / n))
-                    if err > tol or np.abs(q2 - q)[1:].max() > 0.35:
+                    if err > tol or np.abs(q2 - q)[1:].max() > joint_step:
                         self.last_unreachable = f"arm line: ik err {err:.3f}, joint step {np.abs(q2 - q)[1:].max():.2f}"
                         return None
                     if not fits(q2):
@@ -1198,7 +1293,7 @@ class AhaRobotSim(Robot):
         surroundings. Returns the final measured position error per hand (m)."""
         errs, first = {}, {}
         starts = {h: self.planned.get(h) or self.tcp_pose(h) for h in targets}
-        if fold and joints is None and self.ctrl.pitch_arm and len(targets) == 1:
+        if fold and not self.keep_shape and joints is None and self.ctrl.pitch_arm and len(targets) == 1:
             (h, (pos, R)), = targets.items()
             if not self._line_ok(h, starts[h], (np.asarray(pos, float), np.asarray(R, float)), steps):
                 # it has to fold over on the way: up, fold, turn, unfold above the goal, down
@@ -1214,7 +1309,7 @@ class AhaRobotSim(Robot):
                 p = p0 + t * (np.asarray(pos) - p0)
                 Rk = _slerp(R0, np.asarray(R), t)
                 if joints is None:
-                    q, err, jump = self._ik(self.ctrl, SIDE[h], p, Rk)
+                    q, err = self._ik_near(h, p, Rk) if self.keep_shape else self._ik(self.ctrl, SIDE[h], p, Rk)[:2]
                 else:
                     if k == 1:
                         first[h] = np.array([self.d.ctrl[a] for a in self.ctrl.aids[SIDE[h]]])
@@ -1245,14 +1340,77 @@ class AhaRobotSim(Robot):
                 if np.linalg.norm(e) < 0.0015:
                     continue
                 aim[h] = aim[h] + np.clip(e, -0.03, 0.03)
-                qs[h] = self._ik(self.ctrl, SIDE[h], aim[h], np.asarray(R))[0]
+                qs[h] = (self._ik_near(h, aim[h], np.asarray(R)) if self.keep_shape else self._ik(self.ctrl, SIDE[h], aim[h], np.asarray(R)))[0]
             if not qs:
                 break
             self._guard(qs)
             self.move_joint_targets(qs, 0.3)
         for h, pose in targets.items():
             self.planned[h] = (np.asarray(pose[0], float), np.asarray(pose[1], float))
+            self.parked.discard(h)  # it works again, so it is not at its side any more
         return {h: float(np.linalg.norm(np.asarray(targets[h][0]) - self.tcp_pose(h)[0])) for h in targets}
+
+    def swing_to_pose(self, hand, pose, seconds=2.5, carried=(), joints=None, look_only=False) -> bool:
+        """Bring a hand that is empty (or holds bodies `carried` that may tilt) to a pose joint by joint instead of in a straight line: lift up, turn the
+        arm into the shape it needs, lift down. For when the straight line leads through the robot
+        itself. `joints`: the arm shape for that pose, if known (from reachable_here); then `pose` may be None. look_only: say whether it could, do not move. Returns False,
+        without moving, if that way is not clear either."""
+        c = self.ctrl
+        q0 = np.array([self.d.ctrl[a] for a in c.aids[SIDE[hand]]])
+        q1, err = (np.asarray(joints, float), 0.0) if joints is not None else c.ik_pose(SIDE[hand], pose[0], np.asarray(pose[1], float), iters=150)
+        if err > 0.01:
+            return False
+        top = float(self.m.jnt_range[c.jids[SIDE[hand]][0]][1])
+        ways = [[np.r_[high, q0[1:]], np.r_[high, q1[1:]], q1]
+                for high in dict.fromkeys((max(q0[0], q1[0]), min(top, max(q0[0], q1[0]) + 0.15), min(top, max(q0[0], q1[0]) + 0.3)))]
+        rng = np.random.default_rng(0)  # then by way of some arm shape in between
+        lo, hi = np.minimum(q0, q1), np.maximum(q0, q1)
+        spread = np.array([0.35, 0.7, 0.9, 0.9, 0.9, 0.6])
+        rng_lo, rng_hi = (np.array([self.m.jnt_range[j][k] for j in c.jids[SIDE[hand]][:6]]) for k in (0, 1))
+        ways += [[np.clip(rng.uniform(lo - spread, hi + spread), rng_lo, rng_hi), q1] for _ in range(100)]
+        for way in ways:
+            if self._arm_path_clear(hand, way, n=12, held=carried, self_gap=SELF_ROOM):
+                if look_only:
+                    return True
+                far = [float(np.abs(b - a).max()) + 0.2 for a, b in zip([q0] + way, way)]
+                for q, share in zip(way, far):
+                    # no joint faster than about 1.2 rad/s: a quick arm trails off the way that was checked
+                    self.move_joint_targets({hand: q}, max(seconds * share / sum(far) * max(1.0, sum(far) / 3.0), (share - 0.2) / 1.2))
+                self.planned.pop(hand, None)
+                if pose is not None:
+                    self.planned[hand] = (np.asarray(pose[0], float), np.asarray(pose[1], float))
+                self.parked.discard(hand)
+                return True
+        return False
+
+    def raise_arm(self, hand, by, speed=0.2) -> float:
+        """Straight up with the arm's own lift and nothing else, so its shape stays as it is. Goes as far
+        as is clear, at most `by`. Returns how far (m)."""
+        q = self.arm_joints(hand)
+        top = float(self.m.jnt_range[self.ctrl.jids[SIDE[hand]][0]][1])
+        for share in (1.0, 0.8, 0.6, 0.4, 0.2):
+            up = min(by * share, top - q[0])
+            to = np.r_[q[0] + up, q[1:]]
+            if up > 0 and self._arm_path_clear(hand, [to], n=10, self_gap=SELF_ROOM):
+                self.move_joint_targets({hand: to}, max(0.4, 1.5 * up / speed))
+                if hand in self.planned:
+                    p, R = self.planned[hand]
+                    self.planned[hand] = (p + [0, 0, up], R)
+                return float(up)
+        return 0.0
+
+    def _ik_near(self, hand, p, R):
+        """IK that keeps the arm in the shape it has now if it can. Both arms reach many poses
+        with the elbow either way, and going from one to the other between two points of a
+        straight line swings the hand away from it by up to half a metre."""
+        c, side = self.ctrl, SIDE[hand]
+        now = np.array([self.d.ctrl[a] for a in c.aids[side]])
+        q, err = c._ik_once(side, np.asarray(p, float), False, 150, ("cmd", now), np.asarray(R, float))
+        if err < 0.008:
+            return q, err
+        q2, err2 = c.ik_pose(side, p, R, iters=150)
+        # another shape has to be clearly better: a jump costs far more than a few millimetres
+        return (q, err) if err < 0.02 and err2 > 0.5 * err else (q2, err2)
 
     def _fold_over(self, hand, goal, seconds, above=0.3):
         """Take a folding arm from one pose to another far away: up, fold, turn, unfold `above` the
@@ -1462,17 +1620,19 @@ class AhaRobotSim(Robot):
         q = variants.HOME["pitch" if self.ctrl.pitch_arm else "scara"]
         return np.array([lift] + [q.get(f"{SIDE[hand]}{k}", 0.0) for k in "23456"])
 
-    def retract(self, lift: float = 1.0, seconds: float = 2.5) -> dict:
+    def retract(self, lift: float = 1.0, seconds: float = 2.5, keep=()) -> dict:
         """Raise both hands straight up (lift joints only), then fold the arms to the carry
         pose. Done in joint space, so it cannot fail on IK. An arm that was parked at its
         side swings back in after the other one has folded, unless something is in its way:
-        then it stays parked. Returns joint error per hand."""
+        then it stays parked. Hands in `keep` stay as they
+        are. Returns joint error per hand."""
+        hands = [h for h in self.hands if h not in keep]
         c, d, m = self.ctrl, self.d, self.m
-        cur = {h: np.array([d.ctrl[a] for a in c.aids[SIDE[h]]]) for h in self.hands}
+        cur = {h: np.array([d.ctrl[a] for a in c.aids[SIDE[h]]]) for h in hands}
         up = {h: np.r_[max(lift, q[0]) if lift is None else lift, q[1:]] for h, q in cur.items()}
         self.move_joint_targets(up, seconds * 0.4)
-        home = {h: self._home(h, lift) for h in self.hands}
-        parked = [h for h in self.hands if h in self.parked]
+        home = {h: self._home(h, lift) for h in hands}
+        parked = [h for h in hands if h in self.parked]
         first = {h: q for h, q in home.items() if h not in parked}
         if first and self.folding_arms:
             for h, q in first.items():
@@ -1484,8 +1644,8 @@ class AhaRobotSim(Robot):
             self.move_joint_targets(back, seconds * 0.5)
         self.parked -= set(back)  # an arm with something in its way stays parked (see can_unpark)
         self.ctrl.run(0.3)
-        self.planned = {}
-        return {h: float(np.abs(np.array([d.qpos[a] for a in c.qadr[SIDE[h]]]) - home[h]).max()) for h in self.hands}
+        self.planned = {h: p for h, p in self.planned.items() if h in keep}
+        return {h: float(np.abs(np.array([d.qpos[a] for a in c.qadr[SIDE[h]]]) - home[h]).max()) for h in hands}
 
     def arm_to(self, hand, q, slow=1.0, timeout=4.0) -> bool:
         """A big arm move to joint values q that keeps clear of the robot itself, of what stands
@@ -1512,7 +1672,7 @@ class AhaRobotSim(Robot):
         self.planned.pop(hand, None)
         return True
 
-    def _arm_path_clear(self, hand, waypoints, n=8, base=None, held=(), room=CLEARANCE):
+    def _arm_path_clear(self, hand, waypoints, n=8, base=None, held=(), room=CLEARANCE, self_gap=None):
         """Whether one arm can move through joint waypoints (straight lines between them,
         base and the other arm still) without coming within CLEARANCE of anything,
         itself and the other arm included. With `base`, as if the base stood there. `held`:
@@ -1551,7 +1711,8 @@ class AhaRobotSim(Robot):
             out = {}
             for i in range(dc.ncon):
                 con = dc.contact[i]
-                if con.dist >= room or not (mine[con.geom1] or mine[con.geom2]):
+                own = mask[con.geom1] and mask[con.geom2] and self_gap is not None
+                if con.dist >= (self_gap if own else room) or not (mine[con.geom1] or mine[con.geom2]):
                     continue
                 h1, h2 = held_geom[con.geom1], held_geom[con.geom2]
                 if (h1 and h2) or (h1 and m.geom_bodyid[con.geom2] in hand_bodies) or (h2 and m.geom_bodyid[con.geom1] in hand_bodies):
@@ -1567,7 +1728,7 @@ class AhaRobotSim(Robot):
             return out
 
         start = near(q)
-        for target in waypoints:
+        for i, target in enumerate(waypoints):
             # close enough together that nothing slips through between two of them
             steps = max(n, int(np.ceil(np.abs(np.asarray(target) - q)[1:].max() / 0.07)))
             for t in np.linspace(0, 1, steps + 1)[1:]:
@@ -1614,7 +1775,10 @@ class AhaRobotSim(Robot):
         side = home.copy()
         side[1] = -PARK_SWING if hand == "right" else PARK_SWING
         if not self._arm_path_clear(hand, [up, home, side]):
-            return False
+            if not self.swing_to_pose(hand, None, seconds * 1.5, joints=side):  # another way there, over some other arm shape
+                return False
+            self.parked.add(hand)
+            return True
         self.move_joint_targets({hand: up}, seconds * 0.3)
         self.move_joint_targets({hand: home}, seconds * 0.4)
         self.move_joint_targets({hand: side}, seconds * 0.6)
@@ -1665,12 +1829,14 @@ def _slerp(R0, R1, t):
 
 
 def attach_aharobot(scene_xml: str, wrist_limit: float | None = 0.875 * np.pi, probe: bool = True,
-                    robot: str = "stock") -> mujoco.MjModel:
+                    robot: str = "stock", robot_parts=()) -> mujoco.MjModel:
     """Scene + robot (a name from robot/aharobot/variants.py). wrist_limit widens joint 6 of
     the stock arms to what AhaRobot's own arm controller allows (+-157.5 deg; the URDF says
     +-90). probe adds the measuring box that clearance_to_box needs (it takes no part in the
-    physics)."""
+    physics). robot_parts: functions that take the robot's MjSpec and bolt something onto it."""
     child = variants.make_spec(robot, wrist_limit=wrist_limit)
+    for add in robot_parts:
+        add(child)
     # Let the gripper be commanded past closed, so it squeezes thin things (a 1 mm sheet)
     # with up to its force limit instead of the ~2 N a 1 mm position error gives. The real
     # servo would do the same with its target set past the contact point.

@@ -312,7 +312,10 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
         return SkillResult(False, [Check("still_held", False, source="robot")], "put:lost_on_the_way")
 
     avoid = []
-    for _ in range(3):
+    bodies = item_bodies(ctx, item)
+    for k in range(4 if limp else 3):
+        if limp and k >= 2:
+            bodies = []  # a cable end that brushes over the table does no harm; don't let it rule out every place
         stats = {}
         plan = r.plan_down(hand, options, ignore=item_bodies(ctx, item), carried=carried_bodies(ctx), stats=stats, floor_points=_floor_points(ctx, item), avoid=avoid)
         if plan is None and not avoid and r.back_out():  # boxed in where the last step ended
@@ -326,7 +329,7 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
             return fail
         if not all(c.passed for c in holding_checks(ctx, item, [hand])):
             return lost()
-        if r.shape_arm(hand, plan, o["z_high"], seconds=2.5, held=item_bodies(ctx, item)):
+        if r.shape_arm(hand, plan, o["z_high"], seconds=2.5, held=bodies):
             break
         ctx.note("arm blocked", by=getattr(r, "arm_block", None), at=[round(v, 3) for v in plan["base"]], where=label)
         avoid.append(plan["base"])
@@ -490,7 +493,10 @@ def plan_put_back(ctx: Context, items_from: str = "waiting", save_as: str = "to_
     """Order the things that wait to be put back. Those with a home come first, while the
     floor is clear (nearest first); then the ones that go back on the floor, from the far end
     towards the door, so that none of them ends up in the way to the next."""
-    items = list(ctx.memory.get(items_from, []))
+    items = list(dict.fromkeys(ctx.memory.get(items_from, [])))
+    for i, f in ctx.memory.get("found_at", {}).items():  # and whatever ended up somewhere else on the way
+        if i not in items and not is_home(ctx, i) and np.hypot(*(ctx.world.pose(i)[0][:2] - np.array(f["pos"][:2]))) > 0.10:
+            items.append(i)
     home = [i for i in items if ctx.tools.get(i).get("home")]
     rest = [i for i in items if i not in home]
     nav, r = getattr(ctx.robot, "navigator", None), ctx.robot
@@ -546,15 +552,19 @@ def home_place(home):
        recovery="move somewhere with more room", hands="one", status="candidate", tags=("place", "floor", "tidy"))
 def put_down_nearby(ctx: Context, item: str, within: float = 1.5):
     """Set a held thing down on the nearest free piece of floor, to have the hand back."""
-    x, y, _ = ctx.robot.base_pose()
-    others = _floor_points(ctx, item)
-    goals = []
-    for d in np.arange(0.4, within, 0.2):
-        for a in np.arange(0, 2 * np.pi, 0.5):
-            p = np.array([x + d * np.cos(a), y + d * np.sin(a)])
-            if others is None or np.min(np.hypot(*(others[:, :2] - p).T)) > 0.3:
-                goals += [(p[0], p[1], 0.0, t) for t in (0.0, 1.0, -1.0)]
-    fail = _put(ctx, item, goals, 0.15, 0.004, "free floor")
+    others, fail = _floor_points(ctx, item), None
+    for reach, step in ((within, 0.2), (within + 2.5, 0.35)):
+        raise_until_free(ctx, _held(ctx, item))  # what the hand holds may be what keeps it here
+        x, y, _ = ctx.robot.base_pose()
+        goals = []
+        for d in np.arange(0.4, reach, step):
+            for a in np.arange(0, 2 * np.pi, 0.5):
+                p = np.array([x + d * np.cos(a), y + d * np.sin(a)])
+                if others is None or np.min(np.hypot(*(others[:, :2] - p).T)) > 0.3:
+                    goals += [(p[0], p[1], 0.0, t) for t in (0.0, 1.0, -1.0)]
+        fail = _put(ctx, item, goals, 0.15, 0.004, "free floor")
+        if not fail or _held(ctx, item) is None:
+            break
     return fail or SkillResult.from_checks([Check("hand_empty", True, source="robot")])
 
 
