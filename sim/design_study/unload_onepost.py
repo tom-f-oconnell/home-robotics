@@ -83,8 +83,9 @@ def rack_grasps(m, d, name, t, top=False, seen=None):
     if spec.kind == "plate":  # top of the rim, from above, square to a plate that leans
         u = Z - R[:, 2] * R[2, 2]
         u /= np.linalg.norm(u)
-        return [(p + (spec.dims[0] - 0.04) * u, g.tcp_frame(-u, R[:, 2]))], 0.02 if abs(R[2, 2]) > 0.05 else 0.012
-        # wider would push the next plate over; a plate that leans needs it, or a finger lands on its rim
+        return [(p + (spec.dims[0] - 0.04) * u, g.tcp_frame(-u, R[:, 2]))], 0.02 if abs(R[2, 2]) > 0.05 else 0.018 if seen else 0.012
+        # wider would push the next plate over; a plate that leans needs it, or a finger lands on its rim, and so
+        # does one found by camera: at 0.012 the aim may be only 3 mm off
     rb, rt, h, _ = spec.dims
     if t == "bowl":  # too wide for the gripper: pinch round the foot, from above
         return [(p + 0.004 * R[:, 2] + 0.012 * Z, g.tcp_frame(-Z, a)) for a in (X, Y, X + Y, X - Y)], rb + 0.015
@@ -183,13 +184,13 @@ def ease_down(ctrl, q1, seconds=1.2):
 
 
 def feel_for_plate(ctrl, name, base, qs, across, opening, notes):
-    """The fingers clear a plate by only 3 mm on each side, less than the camera and the drive can be off.
+    """The camera and the drive together can be off by more than the fingers' room beside a plate.
     When a finger lands on the rim, or they close beside it, try again with the fingers further apart, there
-    and a little to either side: the touch may have tipped the plate over to its other tine, 13 mm away.
+    and to either side: the touch may have tipped the plate over to its other tine, its rim 27 mm away.
     The base moves, the arm does the same as before."""
     m, d, S = ctrl.m, ctrl.d, fs.S
     opening = max(opening, 0.02)
-    for off in (0.0, 0.010, -0.010):
+    for off in (0.0, 0.010, -0.010, 0.020, -0.020):
         g.set_gripper(ctrl, S, opening, seconds=0.4)
         fs.go(ctrl, qs[1], 0.8)
         g.drive_base(ctrl, base[0] + off * across[0], base[1] + off * across[1], base[2], clear_y=None)
