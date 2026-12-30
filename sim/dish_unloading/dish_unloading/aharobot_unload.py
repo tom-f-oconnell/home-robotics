@@ -363,7 +363,7 @@ class AhaRobotUnloader:
                         replans += 1
                         continue
                     break
-                gname, tcp, Rt, opening = way
+                (gname, tcp, Rt, opening), checked = way
                 G.set_gripper(e.ctrl, s, opening, 0.3)
             used.add(gname)
             if moved > 0.003 and not closer:
@@ -371,8 +371,12 @@ class AhaRobotUnloader:
                 if same:
                     _, tcp, Rt, opening = max(same, key=lambda w: np.trace(w[2].T @ Rt))
             pre = (tcp - Rt[:, 2] * 0.10, Rt)
-            G.move_tcp_pose(e.ctrl, s, *pre, seconds=1.0)
-            G.move_tcp_pose(e.ctrl, s, tcp, Rt, seconds=1.0)
+            if closer:  # just as it was checked
+                for q, t in zip(checked, (1.0, 0.5, 0.4, 0.4)):
+                    e.ctrl.move_joints(s, q, t, transit=False)
+            else:
+                G.move_tcp_pose(e.ctrl, s, *pre, seconds=1.0)
+                G.move_tcp_pose(e.ctrl, s, tcp, Rt, seconds=1.0)
             G.close_gripper(e.ctrl, s)
             if seen and not G.holding(m, d, s, name):  # it may be the piece next to it
                 name = next((n for n in loose if G.holding(m, d, s, n)), name)
@@ -404,20 +408,20 @@ class AhaRobotUnloader:
 
     def _fits_here(self, ways, name, loose):
         """The first of these grasps that the arm reaches from where the base stands, with the open
-        fingers clear of everything on the last 5 cm, or if there is none, only of what can't be nudged."""
+        fingers clear of everything on the last 5 cm, or if there is none, only of what can't be nudged.
+        Returns (grasp, arm joints on the way in), or None."""
         e, s = self.env, self.side
         m, d = e.model, e.data
         d2 = mujoco.MjData(m)
         ctrl = type(e.ctrl)(m, d2)
-        fingers = [m.joint(f"joint_{s}7{f}").qposadr[0] for f in "lr"]
         good = []
         for way in ways[:60]:
             _, tcp, Rt, opening = way
             if not self._nothing_between(m.body(name).id, *way[1:]):
                 continue
             d2.qpos[:] = d.qpos
-            d2.qpos[fingers] = opening
-            hits = []
+            G.open_fingers(m, d2, s, opening)
+            hits, qs = [], []
             for back in (0.10, 0.05, 0.02, 0.0):
                 p = tcp - Rt[:, 2] * back
                 q, _ = ctrl._ik_once(s, p, False, 150, None, Rt)
@@ -427,12 +431,12 @@ class AhaRobotUnloader:
                 if np.linalg.norm(pq - p) > 0.004 or np.trace(Rq.T @ Rt) < 1 + 2 * np.cos(0.1):
                     hits = ["no reach"]
                     break
-                if back < 0.06:
-                    hits += [b for _, b in G.robot_collisions(m, d2, [name], tol=0.0005)]
+                hits += [b for _, b in G.robot_collisions(m, d2, [name], tol=0.0005) if back < 0.06 or b not in loose]
+                qs.append(q)
             if not hits:
-                return way
+                return way, qs
             if set(hits) <= set(loose):
-                good.append(way)
+                good.append((way, qs))
         return good[0] if good else None
 
     def _nothing_between(self, body, tcp, Rt, opening) -> bool:
