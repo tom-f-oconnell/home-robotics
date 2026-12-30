@@ -690,6 +690,18 @@ Long trousers miss by nearly the same every time, so the hinge can allow for it.
 up to 6 cm off in garments that were in one piece. The 14 garments of these 28 that were in loose pieces have to be measured again.
 Not known yet: whether a whole garment's fold stays together when the leaf goes down.
 
+*A straight, parallel folded edge* (`--square aim` or `even`, long tops and short trousers; off by default). The storage task now
+prefers a shelf that is pushed in under the table top, whose front is straight. Long top `Seen_8` slid off it: its folded
+edge ran 8 degrees askew to the table, of which about 5 came from how the shirt lay and the rest from one half of the crease
+being pulled less far than the other. `aim` moves the two hands' drops so that both halves of the crease come equally near the robot. Without
+cloth that leaves most long tops within 1 degree of the table's edge (1.6 to 5.5 before), and up to 6 when the shirt lies 8 to 9 degrees askew.
+`even` also looks at the crease before letting go and lets the hand on the lagging side go up to 3 cm further. Both designs do this on a coarse
+cloth without errors; whether the edge gets straighter on a fine one isn't known yet. `fold_edge.py` reports `askew_deg` and `spread_mm`.
+
+*Long tops from other positions.* Up to 2026-12-30 the pitch arms had folded long tops from one position only. From a second one, 4 cm
+further away, they refuse the last fold of 8 of the 11 (checked without cloth). Long tops now lie as near as in the first position (`FAR_EDGE`): all 11 are in
+reach from five positions (seeds 0 to 4). The tall design had no such trouble. Not yet run on simulated cloth.
+
 *Long trousers.* A first fix, carrying the leg round an arc, was wrong: 9 of 24 on the two
 designs against 17 of 24 (`docs/runs/fix_trousers_1229`). It is gone. `leg_bench.py` (a leg-sized strip, no arm, CPU) reproduces both: the crease is pulled
 to the waist while the hand comes down, and the crotch, 14.5 cm from the waistband, turns
