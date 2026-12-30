@@ -442,12 +442,57 @@ What a filling rack needed, on top of loading single dishes:
 - **Carrying** also keeps a long held piece, such as a spoon, off the robot's own arm.
 - A dish still on the counter after a miss is tried once more. A held dish with no way in is put back on the counter.
 
-What the simulator does for the robot: it sets each dish down at the same spot on the counter when it's its turn, says
-where everything is, and slides the racks with a force on the rack. (`sim/dishwasher_cycle` has the robot push the racks
-in and start the machine; the two haven't been joined for a full load.) A full load takes 22 to 45 minutes of robot time.
+The results above had more help from the simulator: it set each dish down at the same spot on the counter when it was its
+turn, and slid the racks with a force on the rack (`--handed --slide-racks`). A full load takes 28 to 51 minutes of robot time.
+
+#### From a full counter, with the robot sliding the racks itself
+
+Now the default of `full_load.py`. The whole load stands on the counter from the start, as someone might leave it: cutlery in rows left
+of the dishwasher; right of it a pile of each kind of plate, cups in front and bowls behind, with mug handles pointing anywhere.
+The robot pushes the full lower rack in, pulls the upper one out, and pushes that in too, with the code in `sim/dishwasher_cycle`.
+
+| Dishes in place at the end, exact positions | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| Layout 6, seven plates, wide fingers (21 dishes) | 20 | 19 |
+| Layout 7, eight plates, wide (23) | 22 | 19 |
+| Layout 6, stock fingers, no bowls (20) | 19 | 19 |
+| Layout 7, stock (21) | 19 | 18 |
+| **All** | **80 of 85** | **75 of 85** |
+
+One run each, on layouts not used while fixing the code. **10 of the 15 misses are side plates with no free place left.** The others
+are glasses, all on `pitch_onepost`: three found no way in, and two ended up leaning over in the rack.
+
+- **Racks:** no dish was moved out of place, in these runs or in 20 more swaps (both designs, both kinds of fingers, layouts 0 to
+  4, racks filled by the simulator). The wide fingers hold the rack's handle as well as the stock ones.
+- **Plates in a pile** have no rim to get a finger under. The robot presses its closed fingertips on the top plate with about 12 N and
+  slides it 7 to 8 cm over the counter's edge, where it can pinch the rim. The plates under it stay where they are.
+  It feels the press as extra load on the lift's motor, which assumes that load can be measured; the real lift may need a sensor.
+- **This depends on plates sliding on each other.** I assume a friction of 0.4 between glazed plates, and between plates and the counter (`GLAZE`,
+  a guess). At the 0.9 used for dishes elsewhere, the stock arms of `tall_onepost` can't pull hard enough.
+- **Plates are carried clear of the counter** before being turned on edge, or they hit the next pile.
+- **Cups in front go first.** Pulling a glass from the back row knocked over the one in front of it.
+- A plate that has turned in the hand and can't be lowered from where the robot stands: it goes back and picks another spot.
+- **The hand gets ready 30 cm away from the pile, fingers open.** Closer by, a finger swinging down could lift the plate's rim.
+- **Plates go in by their lowest point, not their middle.** There is 3 mm of room on each side between the tines, and a plate held 2
+  degrees off upright has its lowest point 5 mm to one side, where it can land on a tine's tip.
+
+What the simulator still does here: it says where the dishes and racks are, and takes away a dish that was given up on.
+
+**With `--vision` the robot finds the dishes with its two cameras.** It drives along the counter and looks from three spots, then looks
+again closer by before picking each dish.
+
+First runs loaded 18 of 21 (layout 6) and 20 of 23 (layout 7) on `tall_onepost` with wide fingers, and 18 of 21 (layout 6) on `pitch_onepost`.
+Results after a fix for side plates are still being collected.
+
+- **A plate's height is felt, not seen.** The camera is up to 9 mm off in height for a plate in a pile, so the robot presses down until it touches, then corrects
+  where the plate is along the line of sight. Without that, side plates slid off the counter.
+- The robot is told what is in the load, so it knows that a pile holds more plates than the one on top.
+- Still from the simulator: where the robot, counter and racks are, what the planner avoids, and whether something seen is really a dish. Shapes
+  that match weakly (under 0.72) are ignored; the simulator's truth is used to drop any others with no dish within 5 cm.
+
 
 ```
-MUJOCO_GL=egl python sim/dishwasher_loading/scripts/full_load.py --robot pitch_onepost --hand stock --seeds 0 1 2
+MUJOCO_GL=egl python sim/dishwasher_loading/scripts/full_load.py --robot pitch_onepost --hand stock --seeds 0 1 2 [--vision]
 ```
 
 ### Bowls in a sink, and why a low object under the rim doesn't help

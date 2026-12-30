@@ -59,6 +59,7 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 | `sim/grasp_model/` | NVIDIA's GraspGen-X grasps on our dishes, compared with the hand-written ones (CPU is fine) |
 | `sim/clothes_storage/` | Pairing socks from a picture, learning what is kept in which drawer, and putting folded clothes there (MuJoCo, CPU is fine) |
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
+| `sim/cat_play/` | A living room with a wand toy and a made-up cat, for [playing with the cat](docs/new_tasks/cat_play.md); the cat and the rules that keep the robot safe around it (`homebot/animals.py`) can be added to any scene |
 | `sim/power/` | Battery energy and peak power of the dishwasher chores, for both robots, with a suggested battery and charging dock |
 | `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor, for both robots (MuJoCo, CPU is fine) |
 | `sim/carrying_tray/` | A carrying tray on the base, lifting a detergent jug onto it, and the storage heights that work, for both robots (MuJoCo, CPU is fine) |
@@ -304,7 +305,9 @@ Astra_Hardwares); not drawn or built. To go from 12 to 18 cm, each finger travel
 
 In simulation it lets one hand load the realistic bowls (36 of 40 on each design); the stock hand managed 1 of 3 on
 `tall_onepost` and none on `pitch_onepost`. Plates come out the same. Cups load with either hand when they're gripped
-from the side and the wrist rolls them over, so bowls are the reason to change the fingers. With at least the extra 40 g and
+from the side and the wrist rolls them over, so bowls are the reason to change the fingers. Clothes give no clear reason either way: on hal the wide pads carried
+7 of 12 folded towels and the stock fingers 5 of 12 ([run](docs/runs/release_1229/README.md)), and in the simpler drawer simulation the stock
+fingers put away 45 of 60 garments and the pads 39 of 60; both gaps could be chance. With at least the extra 40 g and
 at most 37 N per finger instead of 40 N, bowls and cups still load (4 bowls and 2 to 4 cups per design, one try each; see "Bowls with one
 hand" in [the loading README](sim/dishwasher_loading/README.md)).
 

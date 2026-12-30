@@ -105,6 +105,7 @@ items:
     location: {known: false}
     uses: [playing with the cat]
     limits: ["Put away after play: the string is a swallowing hazard."]
+    notes: "Two fingers can't stop a bare round handle turning when the cat tugs: put the printed clip on it (sim/household/cat_wand.py)."
   - id: laser_pointer
     name: Laser pointer
     kind: tool
