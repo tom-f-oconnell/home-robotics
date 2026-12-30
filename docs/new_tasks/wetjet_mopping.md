@@ -39,7 +39,7 @@ the robot does not touch itself, and it touches nothing it should not.
 - **Coverage is the weak point.** About 65% of the open floor (14.8 and 16.3 m2) can be reached at
   all, and one round from the far end to the doorway plans 50 to 53% of it.
 - **It is slow:** 39 to 60 minutes for 8 to 9 m2.
-- Spray lands directly on less than half of the mopped floor, and a few spots beside furniture get none:
+- Spray lands directly on 41 to 53% of the mopped floor, and a few spots beside furniture get none:
   there the pad only wipes with the liquid it already holds.
 
 Videos (60x speed) are in the project files under `home-robotics-sim/mopping/`.
