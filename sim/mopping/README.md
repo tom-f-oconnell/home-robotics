@@ -28,6 +28,9 @@ is dry. If the robot cannot get to the chair, it mops around it.
 
 What made it work:
 
+- **Noticing trouble.** Before each drive the way is checked against the floor that really got wet.
+  Between strokes the base goes back to its spot, since pushing the mop pushes it back. A stroke stops
+  when the arm's joints trail their commands by more than 0.2 rad: the mop is caught on something.
 - **Lean.** A pushed mop jams if the handle leans less than the friction angle of the pad (24
   degrees at the assumed 0.45). The robot steps in 23 cm, sets the head down, and backs up so
   that the handle tips to 36 degrees before the first push.
