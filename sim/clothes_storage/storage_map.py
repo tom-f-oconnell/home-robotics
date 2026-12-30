@@ -151,7 +151,7 @@ def _seen(kind, pts, rgb):
     mid = (lo + hi) / 2
     R = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
     size = hi - lo
-    style = "filed" if size.min() < 0.075 and top > size.min() * 1.4 and size.max() / size.min() > 1.7 else "flat"
+    style = "filed" if size.min() < 0.10 and top > size.min() * 1.4 and size.max() / size.min() > 1.7 else "flat"
     facing = None
     if style == "flat":
         # the band (collar, waistband) lies along one end, the folded edge is at the other.
@@ -159,7 +159,13 @@ def _seen(kind, pts, rgb):
         # that a shadow across part of the garment doesn't count as a band.
         u = (q - mid) / size  # -0.5..0.5 along each side
         best = (0.0, None)
+        # the length away from the folded edge differs from the width along it, so when a whole garment
+        # shows, its shape can rule out one of the two directions (k = 0: it faces left or right)
+        w, l, _ = dr.TYPES[kind][0]
+        miss = [abs(size[0] - x) + abs(size[1] - y) for x, y in ((l, w), (w, l))]
         for k in (0, 1):
+            if miss[1 - k] < 0.025 and miss[k] - miss[1 - k] > 0.012:
+                continue
             for end in (-1, 1):
                 out, piece = 0.5 - end * u[:, k], np.clip(((u[:, 1 - k] + 0.5) * 10).astype(int), 0, 9)
                 diff = []

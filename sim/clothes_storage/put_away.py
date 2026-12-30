@@ -684,7 +684,8 @@ def judge(w, spot, before, tr):
     else:
         turn = np.degrees(np.arccos(np.clip((pts[0] - pts[-1])[2] / np.linalg.norm(pts[0] - pts[-1]), -1, 1)))
         flat = turn < 25
-    top = max(w.d.geom(f"garment_g{i}").xpos[2] for i in range(dr.SEGMENTS)) - o[2] + size[2] / 2
+    top = max(w.d.geom(f"garment_g{i}").xpos[2] for i in range(dr.SEGMENTS)) - o[2]
+    top += size[2] / 2 if w.style == "flat" else size[1] / dr.SEGMENTS / 2  # a standing one's thickness is sideways
     now = others(w)
     slid = w.d.qpos[w.m.joint(f"drawer{spot.drawer}").qposadr[0]] - before[1]
     moved = max([np.linalg.norm(now[n] - p + [0, slid * (w.home.regions[it.region].drawer == spot.drawer), 0])

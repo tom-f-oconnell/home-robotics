@@ -36,7 +36,7 @@ def near_copy(d, rng):
     if what == "size":
         return dataclasses.replace(d, foot=d.foot * 1.12, width=d.width * 1.06)
     if what == "leg":
-        return dataclasses.replace(d, leg=d.leg + (0.04 if d.leg < 0.13 else -0.04))
+        return dataclasses.replace(d, leg=d.leg + (0.02 if d.leg < 0.09 else -0.04))
     if what == "accent":
         names = [c for c in ss.COLORS.values() if np.abs(np.subtract(c, d.accent)).max() > 0.2 and c != d.base]
         return dataclasses.replace(d, accent=names[rng.integers(len(names))])

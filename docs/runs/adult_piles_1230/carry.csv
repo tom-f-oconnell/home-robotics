@@ -1,0 +1,7 @@
+robot,pick,grip,over_cm,inset_cm,sag_cm,closed_mm,tilt,size_cm,speed,held0,held,slip_cm,open_cm,spread_cm,spread_max,cover,off_cm,height_cm,hang_wide_cm,apart_cm,lay_s,close_s,pad_backing_mm,low_cm,opened_cm,stabbed_held,stabbed_laid,came_along_cm,still_up,shifted_cm,on_table,wall_s
+tall_onepost+clothes_jaws,front,spine,4.0,2.0,4.3,6.0,0.0,28x25,1.0,44/48/41/41,7/3/26/30,0.5,3.9,3.6,6.8,0.58,5.7,4.0,19.8,0.0,2.5,2.0,8.0,2.0,6.0,0,0,1.9,0,0.2,True,240
+tall_onepost,front,spine,4.0,2.0,4.3,6.0,0.0,28x25,1.0,47/46/45/46,0/0/0/0,93.6,8.3,8.7,15.8,0.33,39.7,-70.6,17.4,0.0,2.5,2.0,8.0,2.0,6.0,0,0,0.4,0,0.0,False,266
+tall_onepost+clothes_jaws,front,spine,4.0,2.0,4.3,6.0,0.0,28x12,1.0,39/39/40/40,16/12/25/25,0.4,4.3,2.5,5.4,0.75,1.4,3.1,19.9,0.0,2.5,2.0,8.0,2.0,6.0,4,10,1.4,0,0.5,True,198
+tall_onepost,front,spine,4.0,2.0,4.3,6.0,0.0,28x12,1.0,50/49/49/49,0/0/18/20,1.0,5.3,5.1,11.1,0.54,2.5,3.8,9.1,0.0,2.5,2.0,8.0,2.0,6.0,2,0,0.7,0,0.0,True,206
+tall_onepost+clothes_jaws,front,spine,4.0,2.0,4.3,6.0,0.0,30x14,1.0,45/42/41/46,7/5/26/32,0.5,4.9,3.1,6.8,0.71,2.7,3.3,19.0,0.0,2.5,2.0,8.0,2.0,6.0,4,4,1.8,0,0.3,True,210
+tall_onepost+clothes_jaws,front,spine,4.0,2.0,4.3,6.0,0.0,30x28,1.0,43/45/40/41,7/3/26/30,0.5,2.8,4.3,7.7,0.55,6.6,3.6,20.0,0.0,2.5,2.0,8.0,2.0,6.0,0,0,2.0,0,0.1,True,246

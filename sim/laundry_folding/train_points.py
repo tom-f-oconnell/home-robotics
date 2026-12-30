@@ -96,18 +96,40 @@ def spoil(m, rng):
     return m
 
 
+def table_edges(m, p, rng):
+    """A garment wider than the table: what lies beyond its long edges hangs down and isn't seen. Cuts the
+    outline `m` along two lines about parallel to the garment, further out than its hem or waist is wide.
+    Returns which points are still on the table."""
+    a, b = 0.5 * (p[0] + p[1]), 0.5 * (p[4] + p[5])
+    e = np.arctan2(*(b - a)[::-1]) + rng.normal(0, 0.06)
+    n = np.array([-np.sin(e), np.cos(e)])
+    d = (p - b) @ n
+    half = max(np.ptp(d[4:]), np.ptp(d[:2])) / 2 * rng.uniform(1.0, 1.7)
+    mid = 0.5 * (d[4] + d[5]) + rng.normal(0, 0.08) * half
+    v, u = np.mgrid[: m.shape[0], : m.shape[1]]
+    off = np.abs((u - b[0]) * n[0] + (v - b[1]) * n[1] - mid) > half
+    m[off] = 0
+    return np.abs(d - mid) < half + 4
+
+
 def sample(D, i, rng, clean=False):
     m = np.unpackbits(D["ims"][i]).reshape(256, 256) * 255
     e, k = rng.uniform(0, 360), rng.uniform(0.62, 0.7) * rng.choice([0.7, 1, 1])
     A = cv2.getRotationMatrix2D((127.5, 127.5), e, k)
     m = cv2.warpAffine(m, A, (256, 256))
     p = D["pts"][i] @ A[:, :2].T + A[:, 2]
+    ok = D["ok"][i].copy()
+    if not clean and rng.random() < 0.35:
+        t = m.copy()
+        on = table_edges(t, p, rng)
+        if (t > 0).sum() > 0.4 * (m > 0).sum():
+            m, ok = t, ok & on
     if not clean:
         t = spoil(m.copy(), rng)
         if t.any():
             m = t
     m, B = fit_picture(m)
-    return m, p @ B[:, :2].T + B[:, 2]
+    return m, p @ B[:, :2].T + B[:, 2], ok
 
 
 def net():
@@ -145,8 +167,8 @@ def _batches(q, D, idx, seed, n):
     rng = np.random.default_rng(seed)
     while True:
         j = rng.choice(idx, n)
-        ims, pts = zip(*(sample(D, i, rng) for i in j))
-        q.put((np.array(ims), np.array(pts, np.float32), D["ok"][j], D["group"][j]))
+        ims, pts, ok = zip(*(sample(D, i, rng) for i in j))
+        q.put((np.array(ims), np.array(pts, np.float32), np.array(ok), D["group"][j]))
 
 
 def loss_of(out, pts, ok, group):
@@ -207,6 +229,28 @@ def train(minutes, batch=64, resume=False, device="cpu", workers=1):
     print("wrote", OUT, OUT.stat().st_size // 1024, "KB")
 
 
+def test(n=600):
+    """Held-back FoldNet garments, spoiled as in training. Errors as a share of the outline's longer side."""
+    import garment
+
+    D = dict(np.load(CACHE / "outlines.npz"))
+    rng = np.random.default_rng(1)
+    err = {0: [], 6: []}
+    for i in rng.choice(np.flatnonzero(D["held"]), n):
+        m = np.unpackbits(D["ims"][i]).reshape(256, 256) * 255
+        A = cv2.getRotationMatrix2D((127.5, 127.5), rng.uniform(0, 360), 0.68)
+        m = spoil(cv2.warpAffine(m, A, (256, 256)), rng)
+        if not m.any():
+            continue
+        p, _ = garment.points_in(m, D["group"][i] == 6)
+        e = np.linalg.norm(p - (D["pts"][i] @ A[:, :2].T + A[:, 2]), axis=1) / (0.68 * 244)
+        err[int(D["group"][i])].append(np.where(D["ok"][i], e, np.nan))
+    for g, name in ((0, "tops"), (6, "trousers")):
+        e = np.array(err[g]) * 100
+        print(f"{name:9s} {len(e)} outlines, % of the longer side, p0..p5: median {np.nanmedian(e, 0).round(1)}, "
+              f"90th percentile {np.nanpercentile(e, 90, axis=0).round(1)}, over 5%: {np.nanmean(np.where(np.isnan(e), np.nan, e > 5), 0).round(3)}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", choices=("fetch", "bake", "train", "test"))
@@ -224,6 +268,8 @@ def main():
         bake(a.n, a.variants)
     elif a.what == "train":
         train(a.minutes, a.batch, a.resume, a.device, a.workers)
+    else:
+        test()
 
 
 if __name__ == "__main__":
