@@ -53,7 +53,9 @@ class Mop:
     spray: tuple = (1.50, 0.24)  # how far from the shoulder a spray lands, and half its width there
     short: float = 0.07  # the head ends up this much short of where a stroke aims (the handle gives in the fingers)
     carry: tuple = (0.07, 0.42, -0.30, 0.28)  # what is in front of the base while driving (x0, x1, y0, y1)
-    lead: float = 0.38  # how far the hand goes past a stroke's angle to bring the head round to it (rad)
+    lead: float = 0.50  # how far the hand may go past a stroke's angle to bring the head round to it (rad)...
+    swing: tuple = (math.radians(-74), math.radians(41))  # ...but never beyond these angles
+    lift: float = 0.60  # the hand's distance when it lifts the head off, handle upright
     elbow: tuple = (0.0, 0.70)  # an elbow that swings out level: how far from the shoulder, and its lowest height
     clear: float = 0.04  # m kept between the tool or hand and furniture
     head_h: float = 0.10  # the head with its bottle is about this tall and stays this low
@@ -78,6 +80,7 @@ class Stroke:
     angle: float  # in the base frame, about the shoulder
     near: float  # head's distance from the shoulder at either end
     far: float
+    down: bool = True  # there is room to set the head down here, with the handle upright
 
 
 @dataclass
@@ -254,6 +257,34 @@ class FloorPlanner:
         gap2 = (np.maximum(d, 0) ** 2).sum(-1).min(0).reshape(len(rs), -1)
         return np.all(gap2 > r ** 2, axis=1)
 
+    def _gap(self, base, pts, rad) -> bool:
+        """Whether points (along, across, height) about the shoulder, with radii, are clear of
+        the furniture. along and across are in the base's own directions."""
+        m = self.mop
+        c, s = math.cos(base[2]), math.sin(base[2])
+        x, y = m.shoulder[0] + pts[:, 0], m.shoulder[1] + pts[:, 1]
+        w = np.c_[base[0] + c * x - s * y, base[1] + s * x + c * y, pts[:, 2]]
+        near = np.hypot(self._bc[:, 0] - base[0], self._bc[:, 1] - base[1]) < self._brad + 1.6
+        if not near.any():
+            return True
+        d = np.abs(np.einsum("bij,bpj->bpi", self._bR[near], w[None] - self._bc[near][:, None])) - self._bh[near][:, None]
+        return bool(np.all((np.maximum(d, 0) ** 2).sum(-1).min(0) > rad ** 2))
+
+    def _upright_clear(self, base, at) -> bool:
+        """Whether the tool, held upright at each (angle, distance) in `at`, and the hand and
+        forearm behind it are clear: a table top that a leaning handle passes over can be in
+        the way of an upright one."""
+        m, pts, rad = self.mop, [], []
+        for a, rho in at:
+            u, v = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
+            for e in (-0.115, 0.0, 0.115):
+                pts.append((rho * u[0] + e * v[0], rho * u[1] + e * v[1], m.head_h)), rad.append(0.045)
+            for t in np.arange(0.12, m.top + 0.01, 0.06):
+                pts.append((rho * u[0], rho * u[1], t + m.joint_h)), rad.append(m.clear + (0.045 if t < 0.32 else 0.02))
+            for k in (0.0, 0.08, 0.16, 0.24):
+                pts.append(((rho - k) * u[0], (rho - k) * u[1], m.length + m.joint_h)), rad.append(0.07 + m.clear)
+        return self._gap(base, np.array(pts), np.array(rad))
+
     def _tool_points(self, rs):
         """Points with a radius that stand for the head, the leaning handle, and the hand and
         forearm, for each head distance in rs: (distance from the shoulder, across, height)."""
@@ -300,20 +331,30 @@ class FloorPlanner:
                 ok = self._tool_clear(base, ang, rs)
                 n = len(rs) if ok.all() else int(np.argmin(ok))  # clear from the nearest point out to here
                 if n and rs[n - 1] >= m.set_down + 0.05:
-                    runs[-1].append(Stroke(float(ang), float(rs[0]), float(rs[n - 1])))
+                    down = abs(ang) <= m.set_down_angles and self._upright_clear(base, [(ang, f) for f in np.arange(m.set_down, m.hand_near + m.step_in, -0.1)])
+                    runs[-1].append(Stroke(float(ang), float(rs[0]), float(rs[n - 1]), down))
                 elif runs[-1]:
                     runs.append([])
-            runs = [r for r in runs if len(r) >= 2 and min(abs(q.angle) for q in r) <= m.set_down_angles]
+            runs = [r for r in runs if len(r) >= 2 and any(q.down for q in r)]
             if not runs:
                 continue
             strokes = max(runs, key=len)
             # the hand leads the head round, past the outer strokes: it needs room there too
-            lead = lambda a: self._tool_clear(base, a, np.array([m.set_down]), above=0.5)[0]  # noqa: E731
-            while strokes and not lead(strokes[0].angle - m.lead):
+            # (all the way: a table's corner can be in between), and at the end the handle is
+            # upright on the way back to straight ahead
+            def room(a, side):
+                end = np.clip(a + side * m.lead, *m.swing)
+                swing = np.linspace(a, end, max(2, int(abs(end - a) / 0.09) + 1))
+                return all(self._tool_clear(base, t, np.array([m.set_down]), above=0.5)[0] for t in swing)
+
+            def lifts(a):
+                return self._upright_clear(base, [(t, m.lift) for t in np.linspace(a, 0, max(2, int(abs(a) / 0.09) + 1))])
+
+            while strokes and not (room(strokes[0].angle, -1) and lifts(strokes[0].angle)):
                 strokes = strokes[1:]
-            while strokes and not lead(strokes[-1].angle + m.lead):
+            while strokes and not room(strokes[-1].angle, 1):
                 strokes = strokes[:-1]
-            if len(strokes) < 2 or min(abs(q.angle) for q in strokes) > m.set_down_angles:
+            if len(strokes) < 2 or not any(q.down for q in strokes):
                 continue
             c = set(self._touched([fwd(f) for f in np.linspace(0, m.step_in, 5)]))
             exc_r += [n_st] * len(c)
@@ -365,7 +406,7 @@ class FloorPlanner:
         """Leave out strokes at either end that do nothing new, but keep one that the head can
         be set down at."""
         a, b = 0, len(strokes)
-        ok = lambda a, b: min(abs(q.angle) for q in strokes[a:b]) <= self.mop.set_down_angles  # noqa: E731
+        ok = lambda a, b: any(q.down for q in strokes[a:b])  # noqa: E731
         while b - a > 1 and not useful[a] and ok(a + 1, b):
             a += 1
         while b - a > 1 and not useful[b - 1] and ok(a, b - 1):

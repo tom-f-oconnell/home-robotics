@@ -12,13 +12,19 @@ At the end it leans the mop back in the fork.
 | Scene, what the floor remembers, final checks | `scene.py` here |
 | Where to stand and in which order | `homebot/coverage.py` |
 | `mop_floor`, `hang_up_tool` (candidate skills) | `homebot/skills/candidates/mopping.py` |
+| `move_furniture` (candidate skill): drags a chair by its back with both hands | `homebot/skills/candidates/move_furniture.py` |
 | The task | `homebot/tasks/mop_room.json` |
 
 ```
 python sim/mopping/film.py tall_onepost 0 /tmp/film       # whole room, video and checks
 python sim/mopping/film.py pitch_onepost 0 /tmp/film 1    # one spot, about a minute
+python sim/mopping/film.py tall_onepost 0 /tmp/film 80 mop_room_chairs   # with the chair moved out first
 python -m pytest tests/test_mopping.py
 ```
+
+**Moving a chair first is optional.** The task `mop_room` mops around the chairs. `mop_room_chairs`
+(scene in `scene_chairs.py`) first drags one chair into the hall, and puts it back once the floor
+is dry. If the robot cannot get to the chair, it mops around it.
 
 What made it work:
 
@@ -33,6 +39,9 @@ What made it work:
   spots the robot stands the mop on the floor, loosens its fingers and moves the hand back.
 - **Wet floor counts for the wheels** wherever the spray lands and where the last strokes may
   overshoot, not only where the plan wants the pad.
+- **Dragging a chair.** The robot looks for a place to stand from which it can also pull the
+  chair out past the furniture and slide it in at the other end. It lifts the chair's back by
+  1.5 cm, which takes weight off the floor: without that the arms gave way sideways in turns.
 - **Hanging up.** The handle slips a little in the fingers, so the robot looks where the foot
   of the mop is, brings it over its place and puts weight on it before tipping the handle.
 
