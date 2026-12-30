@@ -172,6 +172,8 @@ class SimpleWorld:
         c, hs, R = self.container_opening(container)
         loc = R.T @ (p - c)
         depth = float((R.T @ (c - self.pose(container)[0]))[2])
+        if self.tools.get(container)["opening"].get("round"):
+            loc[:2] = [np.hypot(*loc[:2]), 0.0]
         return bool(np.all(np.abs(loc[:2]) < hs) and -depth - 0.005 < loc[2] < 0.02)
 
     def _ids(self, item):

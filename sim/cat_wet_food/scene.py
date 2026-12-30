@@ -104,6 +104,7 @@ def setup(seed, run_dir):
                     footprints=[Rect(((X0 + X1) / 2, sink.DEPTH / 2 + 0.5), ((X1 - X0) / 2, sink.DEPTH / 2 + 0.5)), Rect((0.6, 1.63), (2.6, 1.0)),
                                 Rect((tx, ty), (pedal_can.HX, pedal_can.HY)), Rect((mx, my), (0.20, 0.08))])
     env.robot.exact_roll = True  # a can held upside down is not the same grip
+    env.robot.keep_shape = True
     phys = {c.name: food_can.CanPhysics(env.model, c, spoon="cat_spoon_tip") for c in cans}
     env.hooks += list(phys.values())
     env.props.update(cans=phys, can_parts={c.name: c for c in cans}, bin=bin_)

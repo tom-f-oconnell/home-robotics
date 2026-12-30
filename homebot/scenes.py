@@ -238,6 +238,7 @@ SCENES = {
 SCENE_FILES = {
     "cat_feeding": "sim/cat_feeding/scene.py",
     "cat_wet_food": "sim/cat_wet_food/scene.py",
+    "litter_box": "sim/litter_box/scene.py",
     "mop_room": "sim/mopping/scene.py",
 }
 

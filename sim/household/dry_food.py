@@ -16,6 +16,7 @@ SPOUT_Z, KNOB_Z, KNOB_Y, HALF = 0.165, 0.235, -0.105, 0.0825
 G_PER_TWIST, TWIST = 28.35, np.pi
 CUP_R, CUP_H, CUP_MASS = 0.0375, 0.115, 0.08
 KIBBLE_R, KIBBLE_G = 0.0065, 0.8  # a sphere of 1.15 ml; with the gaps about 0.42 g/ml in the cup
+# ASSUMED: friction 0.45 between pieces and with cup and bowl (0.6 to 0.8 let seven pieces wedge across the cup)
 
 
 def dispenser(name: str, pos) -> str:
@@ -35,7 +36,7 @@ def dispenser(name: str, pos) -> str:
 
 
 def food_cup(name: str, pos) -> str:
-    return f'<body name="{name}" pos="{v(pos)}"><freejoint/>\n{cup_geoms(name, CUP_R, CUP_H, 0.0025, 0.003, mass=CUP_MASS, rgba="0.9 0.75 0.4 0.7", friction="0.8 0.01 0.001")}\n</body>'
+    return f'<body name="{name}" pos="{v(pos)}"><freejoint/>\n{cup_geoms(name, CUP_R, CUP_H, 0.0025, 0.010, mass=CUP_MASS, rgba="0.9 0.75 0.4 0.7", friction="0.8 0.01 0.001")}\n</body>'
 
 
 def kibble(n: int, pos) -> str:
@@ -47,7 +48,7 @@ def kibble(n: int, pos) -> str:
         a, r, h = rng.uniform(0, 2 * np.pi), 0.048 * np.sqrt(rng.uniform()), rng.uniform(0.26, 0.38)
         out.append(f'<body name="kibble{i}" pos="{v(x + r * np.cos(a), y + r * np.sin(a), z + h)}" gravcomp="1"><freejoint/>'
                    f'<geom name="kibble{i}" type="sphere" size="{KIBBLE_R}" mass="{KIBBLE_G / 1000}" rgba="0.55 0.33 0.15 1" contype="0" conaffinity="0" '
-                   f'condim="6" friction="0.6 0.005 0.002"/></body>')
+                   f'condim="6" priority="1" solref="0.005 1" friction="0.45 0.005 0.002"/></body>')
     return "\n".join(out)
 
 
@@ -56,7 +57,7 @@ class Dispenser:
 
     def __init__(self, env, name: str, pos, n: int):
         m = env.model
-        self.m, self.d, self.n, self.out = m, env.data, n, 0
+        self.m, self.d, self.n, self.out, self.next = m, env.data, n, 0, 0.0
         self.adr = int(m.joint(f"{name}_knob").qposadr[0])
         self.last, self.turned = float(env.data.qpos[self.adr]), 0.0
         self.spout = np.array(pos, float) + [0, 0, SPOUT_Z]
@@ -66,16 +67,20 @@ class Dispenser:
 
     def step(self, m, d):
         q = float(d.qpos[self.adr])
-        self.turned += abs(q - self.last)
-        self.last = q
+        play = np.radians(8)  # the first 8 degrees after a change of direction let nothing out
+        if abs(q - self.last) > play:
+            self.turned += abs(q - self.last) - play
+            self.last = q - play * np.sign(q - self.last)
         due = min(self.n, int(self.turned / TWIST * G_PER_TWIST / KIBBLE_G))
-        if self.out < due:
+        if self.out < due and d.time > self.next:  # one at a time, or they appear inside each other
+            self.next = d.time + 0.03
             i = self.out
             b, g = m.body(f"kibble{i}").id, m.geom(f"kibble{i}").id
             a, v_ = m.jnt_qposadr[self.jnt[i]], m.jnt_dofadr[self.jnt[i]]
             d.qpos[a:a + 3] = self.spout + np.r_[self.rng.uniform(-0.012, 0.012, 2), -0.01]
-            d.qvel[v_:v_ + 6] = [0, 0, -0.3, 0, 0, 0]
+            d.qvel[v_:v_ + 6] = [0, 0, -0.6, 0, 0, 0]
             m.geom_contype[g] = m.geom_conaffinity[g] = 1
+            m.body_contype[b] = m.body_conaffinity[b] = 1  # MuJoCo filters by body first
             m.body_gravcomp[b] = 0
             self.out += 1
 

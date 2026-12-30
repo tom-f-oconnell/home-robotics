@@ -16,6 +16,7 @@ import mujoco
 import numpy as np
 
 G = 9.81
+SLOSH_MAX = 0.35  # steepest surface slope a wave reaches (about 20 deg). ASSUMED
 EVERY = 5  # physics steps between updates
 
 
@@ -69,12 +70,16 @@ class Water:
         p = d.xpos[self.body]
         v6 = np.zeros(6)
         mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, self.body, v6, 0)
-        v = v6[3:]
+        v = v6[3:] + np.cross(v6[:3], R[:, 2] * 0.35 * self.ml / 1e6 / (np.pi * 0.037 ** 2))  # near the middle of the water
         a = (v - self.vel) / dt
         self.vel = v.copy()
         self.acc += 0.4 * (a - self.acc)
         self.ds += dt * (-2 * self.zeta * self.w * self.ds - self.w ** 2 * (self.s - self.acc[:2] / G))
         self.s += dt * self.ds
+        n = np.linalg.norm(self.s)
+        if n > SLOSH_MAX:  # a real wave breaks instead of growing
+            self.s *= SLOSH_MAX / n
+            self.ds *= 0.5
         self._fill(m, d, p, R, dt)
         self.stream = []
         if self.ml > 0.5:
@@ -91,10 +96,10 @@ class Water:
                 n = np.linalg.norm(low)
                 low = low / n if n > 1e-6 else np.array([1.0, 0, 0])
                 lip_w = p + R @ (self.mouth + self.mouth_r * low)
-                out = R @ low
+                out = R[:, 2].copy()  # along the container, away from its bottom, also past horizontal
                 out[2] = 0
                 out /= max(np.linalg.norm(out), 1e-6)
-                self._fall(lip_w, out * 0.6 * np.sqrt(2 * G * head) + v, q)
+                self._fall(lip_w, out * 0.6 * np.sqrt(2 * G * head) + v6[3:] + np.cross(v6[:3], lip_w - p), q)
         self._look(m, d)
 
     def tap_flow(self) -> float:
@@ -159,6 +164,7 @@ class Water:
         w = ml / 1000
         M = M0 + w
         zc = (M0 * c0[2] + w * (z0 + h / 2)) / M
+        self.m.body_subtreemass[[0, b]] += M - self.m.body_mass[b]  # MuJoCo keeps this sum itself only when the model is built
         self.m.body_mass[b] = M
         self.m.body_ipos[b][2] = zc
         side = M0 * (zc - c0[2]) ** 2 + w * ((z0 + h / 2 - zc) ** 2 + h * h / 12 + r * r / 4)
