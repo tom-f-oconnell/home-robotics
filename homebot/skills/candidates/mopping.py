@@ -402,8 +402,8 @@ class _Button:
         for choice in order:
             if blocked >= 8:  # plenty of ways to stand in front of the button, none to get there
                 break
-            pre, push = self._poses(choice, 0.05), self._poses(choice, 0.0)
-            goal, self.why[choice] = self._joints(pre, push)
+            line = [self._poses(choice, b) for b in (0.05, 0.03, 0.015, 0.0, -0.01)]
+            goal, self.why[choice] = self._joints(line)
             if goal is None:
                 continue
             path = self.planner.plan(self.side, goal)
@@ -421,9 +421,9 @@ class _Button:
         self.failed += 1
         return 0.0, None
 
-    def _joints(self, pre, push, tries=8):
-        """Joint values for the pose in front of the button from which it can also be pushed,
-        or (None, why). Tries several starting shapes: from the folded arm alone the solver
+    def _joints(self, line, tries=8):
+        """Joint values for the first pose of `line` (in front of the button) from which the
+        others can be reached too, all with room round the robot, or (None, why). Tries several starting shapes: from the folded arm alone the solver
         often ends in a shape that cannot get there."""
         import grasping as g
         import mujoco
@@ -436,7 +436,7 @@ class _Button:
         skip = (self.button_body,)
         why = "out of reach"
         for q in seeds:
-            for i, (p, R) in enumerate((pre, push)):
+            for i, (p, R) in enumerate(line):
                 q, e = c._ik_once(side, p, False, 80, ("cmd", q), R)
                 if e > 0.006:
                     break
@@ -459,6 +459,8 @@ class _Button:
         t = 0.0
         for back in np.arange(0.035, -0.035, -0.0015):
             r.stream_hand(self.hand, self._poses(choice, back), 0.05)
+            if r.self_room()[0] < 0.005:  # the arm is closing in on the robot: another way in
+                break
             if self._down():
                 while t < seconds:
                     r.stream_hand(self.hand, self._poses(choice, back - 0.001), 0.05)
