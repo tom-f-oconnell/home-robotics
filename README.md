@@ -62,6 +62,7 @@ Details and full results: [dishwasher loading](sim/dishwasher_loading/README.md)
 | `sim/power/` | Battery energy and peak power of the dishwasher chores, for both robots, with a suggested battery and charging dock |
 | `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor, for both robots (MuJoCo, CPU is fine) |
 | `sim/carrying_tray/` | A carrying tray on the base, lifting a detergent jug onto it, and the storage heights that work, for both robots (MuJoCo, CPU is fine) |
+| `sim/detergent/` | One dose of detergent: press the jug's tap, carry the cup, pour it into the washer, for both robots (MuJoCo, CPU is fine) |
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
 | `homebot/practice/` | Grasp practice for the robot with laundry and dishes: self-resetting sessions, recording, learning from the recordings, 3D scans of dishes |
 | `tests/` | Fast tests for `homebot/` and the robot models (`python -m pytest tests -q`) |
@@ -131,9 +132,9 @@ front of the base is my assumption, for driving. How wide each one sees is an es
 
 ![Where the cameras are and what they see](docs/img/robot_cameras.png)
 
-**Optional carrying tray, for either robot.** A deck behind the lifts that wraps forward along the left side, where the
-left arm can load it; about $35 (est.), not in the parts lists. Shown with a full 5.1 kg detergent jug. What it carries, whether the
-arms can lift that jug, and where it can be stored: [sim/carrying_tray](sim/carrying_tray/README.md).
+**Optional carrying tray, for either robot.** A deck behind the lifts with a wing on each side of them, no wider than the robot; about $75 and 3 kg (est.),
+not in the parts lists. Shown with two measuring cups of detergent, which the robot fills at a jug with a push-button tap: [sim/detergent](sim/detergent/README.md).
+Drawing, cut list, and what else it carries: [sim/carrying_tray](sim/carrying_tray/README.md).
 
 ![Both robots with the tray](docs/img/robot_tray.png)
 
