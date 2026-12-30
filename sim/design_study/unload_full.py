@@ -10,7 +10,8 @@ then the lower rack out again, and the cutlery basket into the drawer's slots.
 
 With --door the dishwasher starts shut and the robot opens it and moves the racks (unload_cycle.py).
 Without it, the door starts open and the simulator slides the racks. The simulator always moves the
-cutlery drawer. Dish positions come from the simulator.
+cutlery drawer. Dish positions come from the simulator, or with --vision from the robot's cameras (see_racks.py,
+see_cutlery.py) as long as a dish is in the rack; then from the simulator again.
 
     MUJOCO_GL=egl python sim/design_study/unload_full.py --robot tall_onepost --seeds 2 3 --door --cutlery
 """
@@ -87,55 +88,73 @@ def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=
     here.append(None)
     where = {n: SHELF[t] for n, t in types.items()}
     history = []
+    eyes = None
+    if vision:
+        from see_racks import RackEyes
+
+        eyes = RackEyes(ctrl, seed)
+
+    def fetch(n, t, again, seen, notes):
+        """One dish from the rack over the counter to its shelf. n: its name in the simulator; t: what the robot
+        takes it for; seen: where it saw it, or None for its exact place. Returns (out of the rack, on the shelf, stage)."""
+        here[0] = None
+        taken = [d.xpos[m.body(k).id][0] for k in types if abs(d.xpos[m.body(k).id][2] - scene.COUNTER_Z) < 0.2
+                 and d.xpos[m.body(k).id][1] > -0.1]
+        spot = next((x for x in SPOTS if all(abs(x - o) > 0.28 for o in taken)), None)
+        if spot is None:
+            return None, False, "no room left on the counter"
+        uo.use_arm("r")
+        stage = uo.from_rack(ctrl, env, n, t, notes, seed=again, seen=seen)
+        out = stage not in ("plan pick", "grasp")
+        ok = False
+        if out:
+            if stage == "held":
+                stage = uo.to_counter(ctrl, env, n, t, notes, x=spot)
+            ok = stage == "on counter"
+            g.set_gripper(ctrl, "r", 0.05)
+        uo.rest(ctrl, robot, "r")
+        if ok:
+            uo.use_arm("l")
+            here[0], here[1] = scene.make_zones()[SHELF[t]], n
+            tr = al.Trial(n, t)
+            it = next(i for i in env.layout.items if i.name == n)
+            ok = False
+            if fs.pick(ctrl, env, it, t, tr):
+                # no place found among the others: look again, cups also beside the bowls
+                for k, s in enumerate([SHELF[t]] * 2 + ([SHELF["bowl"]] if t in ("mug", "glass") else [])):
+                    here[0], where[n] = scene.make_zones()[s], s
+                    ok = bool(fs.put_on_shelf(ctrl, env, it, t, tr, s, aside=True, seed=k))
+                    if ok or not g.holding(m, d, "l", n):
+                        break
+            stage = "shelf: " + tr.stage
+            notes += tr.notes
+            if g.holding(m, d, "l", n):  # found no way onto the shelf: give up on it, let go over the floor
+                notes.append("still in the hand, dropped on purpose")
+                g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.4, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
+            g.set_gripper(ctrl, "l", 0.05)
+            uo.rest(ctrl, robot, "l")
+        return out, ok, stage
+
     for upper in (False, True):
         if upper:
             log(json.dumps(dict(seed=seed, racks=move_racks(ctrl, door, True))))
         # When cups run out of room they go beside others: the new arms do best with glasses first, the stock
         # arms, which come in level, with mugs first.
         last = "mug" if ctrl.pitch_arm else "glass"
+        if eyes:
+            by_sight(eyes, upper, last, fetch, types, m, d, history, lambda **k: log(json.dumps(dict(robot=robot, seed=seed) | k)))
+            continue
         left = sorted((n for n in types if racks[n] == upper), key=lambda n: types[n] == last)
         for again in range(3):
             for n in list(left):
                 t, t0, notes = types[n], time.time(), []
-                here[0] = None
-                taken = [d.xpos[m.body(k).id][0] for k in types if abs(d.xpos[m.body(k).id][2] - scene.COUNTER_Z) < 0.2
-                         and d.xpos[m.body(k).id][1] > -0.1]
-                spot = next((x for x in SPOTS if all(abs(x - o) > 0.28 for o in taken)), None)
-                if spot is None:
-                    log(json.dumps(dict(seed=seed, stop="no room left on the counter")))
+                out, ok, stage = fetch(n, t, again, None, notes)
+                if out is None:
+                    log(json.dumps(dict(seed=seed, stop=stage)))
                     left = []
                     break
-                uo.use_arm("r")
-                stage = uo.from_rack(ctrl, env, n, t, notes, seed=again)
-                if stage in ("plan pick", "grasp"):  # still in the rack
-                    ok = False
-                else:
+                if out:
                     left.remove(n)
-                    if stage == "held":
-                        stage = uo.to_counter(ctrl, env, n, t, notes, x=spot)
-                    ok = stage == "on counter"
-                    g.set_gripper(ctrl, "r", 0.05)
-                uo.rest(ctrl, robot, "r")
-                if ok:
-                    uo.use_arm("l")
-                    here[0], here[1] = scene.make_zones()[SHELF[t]], n
-                    tr = al.Trial(n, t)
-                    it = next(i for i in env.layout.items if i.name == n)
-                    ok = False
-                    if fs.pick(ctrl, env, it, t, tr):
-                        # no place found among the others: look again, cups also beside the bowls
-                        for k, s in enumerate([SHELF[t]] * 2 + ([SHELF["bowl"]] if t in ("mug", "glass") else [])):
-                            here[0], where[n] = scene.make_zones()[s], s
-                            ok = bool(fs.put_on_shelf(ctrl, env, it, t, tr, s, aside=True, seed=k))
-                            if ok or not g.holding(m, d, "l", n):
-                                break
-                    stage = "shelf: " + tr.stage
-                    notes += tr.notes
-                    if g.holding(m, d, "l", n):  # found no way onto the shelf: give up on it, let go over the floor
-                        notes.append("still in the hand, dropped on purpose")
-                        g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.4, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
-                    g.set_gripper(ctrl, "l", 0.05)
-                    uo.rest(ctrl, robot, "l")
                 history.append((n, ok, stage))
                 log(json.dumps(dict(robot=robot, seed=seed, item=n, attempt=again, ok=ok, stage=stage, notes=notes,
                                     sim_s=round(d.time), wall_s=round(time.time() - t0))))
@@ -143,7 +162,9 @@ def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=
                 break
     if cutlery:
         here[0] = None
-        sc = put_cutlery_away(env, ctrl, robot, seed, log, door, vision)
+        sc = put_cutlery_away(env, ctrl, robot, seed, log, door, vision, eyes)
+    if eyes:
+        eyes.close()
     ctrl.run(2.0)
     first = {n: on_shelf(m, d, n, where[n]) for n in types}, uc.score(sc) if cutlery else {}
     fs.run_awake(ctrl, 2.0)
@@ -158,14 +179,69 @@ def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=
                 missing={n: [h[2] for h in history if h[0] == n] for n, ok in good.items() if not ok}, sim_min=round(d.time / 60, 1)) | small | (dict(door=[sum(s["ok"] for s in door.steps), len(door.steps)]) if door else {})
 
 
-def put_cutlery_away(env, ctrl, robot, seed, log, door=None, vision=False):
+def by_sight(eyes, upper, last, fetch, types, m, d, history, log):
+    """Empty a rack by camera: look at all of it, take a dish, check on the others, and so on. When none are
+    left that it can take, look at the whole rack again for any it missed or nudged."""
+    tried = Counter()
+    for round_ in range(4):
+        t0 = time.time()
+        found = eyes.look(upper)
+        real = [n for n in types if in_rack(m, d, n, upper)]
+        log(look=round_, upper=upper, found=[[f.type, round(float(f.score), 2)] for f in found], there=len(real), wall_s=round(time.time() - t0))
+        took = 0
+        while found:
+            f = min(found, key=lambda f: (f.type == last, tried[spot_of(f)], -f.score))
+            if tried[spot_of(f)] >= 3:  # nothing to be had there
+                found = [o for o in found if o is not f]
+                continue
+            t0, notes = time.time(), []
+            # only to follow it in the simulator: which dish it really is
+            n = min(types, key=lambda n: np.linalg.norm(d.xpos[m.body(n).id] - f.pos))
+            off = d.xpos[m.body(n).id] - f.pos
+            seen = eyes.pose(f)
+            out, ok, stage = fetch(n, f.type, tried[spot_of(f)], seen, notes)
+            tried[spot_of(f)] += 1
+            history.append((n, ok, stage))
+            log(item=n, taken_for=f.type, sure=round(float(f.score), 2), off_mm=(off * 1000).round(1).tolist(), ok=ok, stage=stage, notes=notes,
+                sim_s=round(d.time), wall_s=round(time.time() - t0))
+            if out is None:
+                return
+            took += out
+            found = [o for o in found if o is not f] if out else found
+            if found:
+                before = {spot_of(o): o.score for o in found}
+                again = eyes.look(upper, known=found)
+                # one has moved, by a nudge or a missed grip: look at the whole rack
+                found = again if len(again) == len(found) and all(
+                    o.score > before.get(spot_of(o), 1.0) - 0.08 for o in again) else eyes.look(upper)
+        if not took:
+            break
+
+
+def spot_of(f):
+    return f.type, *np.round(f.pos[:2] / 0.03).astype(int).tolist()
+
+
+def in_rack(m, d, name, upper):
+    p, r = d.xpos[m.body(name).id], d.xpos[m.body(f"{'upper' if upper else 'lower'}_rack").id]
+    return bool(np.all(np.abs(p - r)[:2] < 0.3) and -0.02 < p[2] - r[2] < 0.25)
+
+
+def put_cutlery_away(env, ctrl, robot, seed, log, door=None, vision=False, eyes=None):
     """After the dishes: chef knife while the upper rack is still out, then the basket."""
     m, d = ctrl.m, ctrl.d
     sc = uc.Scene(env, ctrl, robot)
     for i in [i for i in env.layout.to_unload if i.type == "chef_knife"]:
         t0 = time.time()
         uo.use_arm("r")
-        steps = uc.knife_to_block(sc, i.name)
+        f = None
+        if eyes:
+            f = next(iter(eyes.look(True, types=("chef_knife",))), None)
+            log(json.dumps(dict(robot=robot, seed=seed, item=i.name, seen=f and [round(float(f.score), 2),
+                (1000 * (f.pos - d.xpos[m.body(i.name).id])).round(1).tolist()])))
+            if f is None:
+                continue
+        steps = uc.knife_to_block(sc, i.name, seen=f and (f.type, *eyes.pose(f)))
         for s in "rl":  # wherever it went wrong, start the next piece with empty hands
             if g.holding(m, d, s, i.name):
                 g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.4, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
@@ -192,14 +268,15 @@ def main():
     ap.add_argument("--spacing", type=float, default=0.28)
     ap.add_argument("--cutlery", action="store_true", help="also the chef knife and the cutlery basket")
     ap.add_argument("--vision", action="store_true",
-                    help="cutlery: the robot opens the drawer and finds pieces and slots with its wrist camera")
+                    help="the robot finds the dishes in the racks with its head camera, opens the cutlery drawer, "
+                         "and finds cutlery and slots with its wrist camera")
     ap.add_argument("--door", action="store_true", help="start shut: the robot opens the door and moves the racks")
     args = ap.parse_args()
     scene.use_dishwasher(args.dishwasher)
     scene.set_cupboard_height(args.cab_z0, args.spacing)
     for seed in args.seeds:
         t0 = time.time()
-        r = run(args.robot, seed, log=lambda s: print(s, flush=True), cutlery=args.cutlery or args.vision, door=args.door, vision=args.vision)
+        r = run(args.robot, seed, log=lambda s: print(s, flush=True), cutlery=args.cutlery, door=args.door, vision=args.vision)
         print(json.dumps(r | dict(dishwasher=args.dishwasher, wall_min=round((time.time() - t0) / 60, 1))), flush=True)
 
 
