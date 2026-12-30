@@ -110,6 +110,9 @@ What still fails with the real dishwasher:
 - **Not a verdict on the robots:** three tries per item type, one item at a time, and item positions
   come from the simulator.
 
+**Since then:** cutlery into its drawer slots and the chef knife into its block, as part of a full unload, are in
+[`sim/design_study`](../design_study/README.md) (`unload_full.py --door --cutlery`).
+
 **Spoons, teaspoons and the chef knife, later the same day.** The table above is from before this.
 Lifted out, 3 layouts per cell, same settings:
 

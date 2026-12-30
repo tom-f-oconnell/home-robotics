@@ -11,7 +11,7 @@ import ast
 import importlib
 from pathlib import Path
 
-from . import devices, manipulation, perception  # noqa: F401
+from . import devices, manipulation, perception, play  # noqa: F401
 
 HERE = Path(__file__).resolve().parent
 ALLOWED_IMPORTS = ("numpy", "math", "homebot.core", "homebot.robot", "homebot.skills.manipulation")
