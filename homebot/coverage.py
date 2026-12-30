@@ -45,11 +45,12 @@ class Mop:
     # tan(lean) is less than the pad's friction (0.45 here, so 24 degrees); see set_down
     hand_near: float = 0.36  # hand's distance from the shoulder: nearest and farthest
     hand_far: float = 0.70
-    fan: tuple = tuple(np.radians([-50, -37.5, -25, -12.5, 0, 12.5, 25]))
+    fan: tuple = tuple(np.radians([-50, -40, -30, -20, -10, 0, 10, 20]))
     set_down: float = 0.88  # where the head is put on the floor, straight below the hand...
     step_in: float = 0.18  # ...while the base stands this much further forward; it then backs up, which tips the handle
     set_down_angles: float = math.radians(13)  # the hand can only reach that far out within this much of straight ahead
     near: float = 0.62  # the last sweeps pull the head in to about here (pulling cannot jam)
+    short: float = 0.07  # the head ends up this much short of where a stroke aims (the handle gives in the fingers)
     carry: tuple = (0.07, 0.42, -0.30, 0.28)  # what is in front of the base while driving (x0, x1, y0, y1)
     clear: float = 0.04  # m kept between the tool or hand and furniture
     head_h: float = 0.10  # the head with its bottle is about this tall and stays this low
@@ -306,7 +307,7 @@ class FloorPlanner:
         idx = (np.arange(i0, i1)[:, None] * self.ny + np.arange(j0, j1)).ravel()
         d = self.cells[idx] - (sx, sy)
         along, across = d @ (math.cos(th), math.sin(th)), d @ (-math.sin(th), math.cos(th))
-        return idx[(np.abs(across) < m.pad[0] - shrink) & (along > q.near - m.pad[1] + shrink) & (along < q.far + m.pad[1] - shrink)]
+        return idx[(np.abs(across) < m.pad[0] - shrink) & (along > q.near - m.pad[1] + shrink) & (along < q.far - m.short + m.pad[1] - shrink)]
 
     # ---------------------------------------------------------------- the plan
     def _trim(self, strokes, useful):

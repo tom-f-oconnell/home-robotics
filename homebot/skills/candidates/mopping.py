@@ -28,6 +28,7 @@ class _Pole:
     def __init__(self, ctx, hand, mop, item="swiffer_wetjet"):
         self.ctx, self.r, self.hand, self.mop, self.item = ctx, ctx.robot, hand, mop, item
         self.at = None  # (angle, rho, z, lean) last commanded
+        self.shift = np.zeros(2)  # level correction of the hand, seen from where the tool really is
         self.dz = 0.0  # how much higher than planned the hand was when the head touched the floor
 
     def pose(self, ang, rho, z, lean):
@@ -36,7 +37,7 @@ class _Pole:
         sx, sy = self.mop.shoulder
         th = yaw + ang
         u = np.array([np.cos(th), np.sin(th), 0.0])
-        p = np.array([x + c * sx - s * sy, y + s * sx + c * sy, 0.0]) + u * rho + [0, 0, z]
+        p = np.array([x + c * sx - s * sy, y + s * sx + c * sy, 0.0]) + u * rho + [*self.shift, z]
         return p, tcp_frame(u * np.cos(lean) + np.array([0, 0, np.sin(lean)]), [np.sin(th), -np.cos(th), 0.0])
 
     def z(self, lean, raised=0.0):
@@ -231,8 +232,12 @@ class _Pole:
         self.go(self.at[0], m.hand_near, self.z(m.lean_at(head)), m.lean_at(head), speed=0.12)
 
     def lift_off(self):
-        m, ang = self.mop, self.at[0]
-        self.go(ang, m.hand_near, self.z(0, RAISE), 0.0, speed=0.25)
+        """Bring the hand over the head first, so that the head does not swing in under the
+        robot when it comes off the floor."""
+        m, ang = self.mop, self.head_angle()
+        self.go(ang, 0.60, self.z(0.0), 0.0, speed=0.25)
+        self.go(ang, 0.60, self.z(0, RAISE), 0.0, speed=0.15)
+        self.go(0.0, 0.60, self.z(0, RAISE), 0.0, speed=0.35)
 
     def stroke(self, far):
         """Out to `far` and back to the set-down distance."""
@@ -473,12 +478,16 @@ def _work_spot(ctx, pole, button, spot, spray_seconds):
     first = min(todo, key=lambda q: abs(q.angle - 0.1))  # where the head can be set down
     why = pole.set_down(first.angle, spot.base)
     fired, trouble, off = 0, why, 0.0
-    if spray_seconds > 0:  # two sprays wet the whole fan ahead
-        at = [q.angle for q in todo if q.angle > -0.45]
-        for a in ([] if not at else [at[0]] if at[0] - at[-1] < 0.4 else [at[0], at[-1]]):
+    if spray_seconds > 0:
+        # three sprays wet most of the fan ahead; not where a stroke stops short of furniture,
+        # and not further round than the other hand can follow
+        at = [q.angle for q in todo if q.angle > -0.6 and q.far >= m.head_range()[1] - 0.05]
+        for a in ([at[i] for i in sorted({0, len(at) // 2, len(at) - 1})] if at else []):
             pole.swing(a)
+            pole.pull_in(0.79)  # so that the spray lands where the strokes go
             got, _ = button.press(spray_seconds, round(a, 2))
             fired += got > 0
+            pole.pull_in(m.set_down)
     pole.swing(todo[0].angle)
     for q in todo:
         pole.swing(q.angle)
@@ -508,7 +517,7 @@ def hang_up_tool(ctx, item: str = "swiffer_wetjet", hand: str = "right", run_in:
     mop = coverage.Mop()
     if hand == "left":
         mop.shoulder = (mop.shoulder[0], 0.163)
-    pole = _Pole(ctx, hand, mop)
+    pole = _Pole(ctx, hand, mop, item)
     c, s = np.cos(yaw), np.sin(yaw)
 
     def base_for(back):  # the base pose that puts a hand `rho` out over the tool's foot, `back` metres short of it
@@ -517,14 +526,30 @@ def hang_up_tool(ctx, item: str = "swiffer_wetjet", hand: str = "right", run_in:
 
     pole.carry()
     why = _drive(ctx, _turn_go_turn(r.base_pose(), base_for(run_in)))
-    pole.go(0.0, rho, pole.z(0, 0.03), 0.0, speed=0.2)
+    pole.go(0.0, rho, pole.z(0, RAISE), 0.0, speed=0.2)
     why = why or _drive(ctx, [base_for(0.0)])
     if why:
         return SkillResult(False, [Check("base_arrived", False, why, None, "robot")], "base_not_arrived")
-    pole.go(0.0, rho, pole.z(0, 0.0) - 0.003, 0.0, speed=0.06)
+    # the handle has slipped and turned a little in the fingers while mopping: look where the
+    # foot really is, and bring it over its place (real robot: head camera)
+    for _ in range(4):
+        r.wait(0.4)
+        foot = ctx.world.pose(item)[0][:2]
+        pole.shift = pole.shift + 0.6 * (home[:2] - foot)  # it swings a little, so not all at once
+        pole.go(0.0, rho, pole.at[2] + 1e-4, 0.0, least=0.6)
+    r.wait(0.3)
+    p, R = ctx.world.pose(item)
+    held_at = float((r.tcp_pose(hand)[0] - p) @ R[:, 2])  # along the handle
+    pole.dz = held_at - mop.length
+    pole.go(0.0, rho, pole.z(0, 0.0) - 0.010, 0.0, speed=0.06)  # weight on the foot, so that it stays
     # tip it: the grip goes towards the wall, the foot stays
-    tip = rho + mop.length * np.sin(lean) + 0.004
-    pole.go(0.0, tip, pole.z(lean) - 0.003, 0.0, speed=0.06)
+    r.wait(0.2)
+    p, R = ctx.world.pose(item)
+    now = r.tcp_pose(hand)[0]
+    goal = p[:2] + np.array([c, s]) * held_at * np.sin(lean + 0.01)
+    pole.shift = pole.shift + (goal - now[:2]) @ np.array([-s, c]) * np.array([-s, c])
+    tip = rho + float((goal - now[:2]) @ np.array([c, s]))
+    pole.go(0.0, tip, pole.z(lean) - 0.010, 0.0, speed=0.06)
     r.wait(0.3)
     w = r.gripper_opening(hand)
     r.set_gripper(hand, min(r.max_opening, w + 0.05), 0.8)
