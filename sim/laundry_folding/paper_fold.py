@@ -166,8 +166,10 @@ def try_layout(robot, kind, asset, seed, layout):
             ep = PaperEpisode(G.load(kind, rel=G.ASSETS[kind][asset]) if asset else G.load(kind), seed)
             ep.wait(0.1)
             ep.fold()
-        ok = ep.max_joint_speed <= fg.JUMP_SPEED and not any(e["event"] == "not tried" for e in ep.events)
+        ok = ep.max_joint_speed <= fg.JUMP_SPEED and not any(e["event"] == "not tried" and "planned_arm_gap_mm" in e for e in ep.events)
         return ep.worst_ik, ep.min_arm_gap, ok
+    except fg.Refused:
+        return 1.0, -1.0, False
     except Exception as e:
         print(f"layout {layout}: {type(e).__name__}: {e}")
         return 1.0, -1.0, False

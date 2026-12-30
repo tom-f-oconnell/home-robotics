@@ -157,6 +157,11 @@ TOP_HEM_SHORT = 0.035
 # behaviour. Each run reports the lowest the fingertips went (table_gap_mm), and a run
 # where they went into the table doesn't count.
 GRAB_HEIGHT = fn.FINGER_REACH + 0.001
+# The robot refuses a motion that would miss by more than this, put its fingers into the table,
+# bring its arms together or make one jump. A fold is checked before a hand touches the cloth
+# (carry()), and every single move again before it starts (_safe()).
+REFUSE_MISS = 0.010  # m
+SIDE_INSETS = (0.0, 0.01, 0.02, 0.03, 0.04, 0.05)  # m further in to take a short top's sleeve if it is out of reach
 TABLE_TOL = 0.001  # m the fingertips may dip below the table top before a run stops counting
 FOLD_MISS = 0.04  # m: cloth that ends further than this from where the hand let go of it didn't stay
 PARK = {"r": np.array([0.30, -0.32, TT + 0.15]), "l": np.array([0.30, 0.32, TT + 0.15])}
@@ -169,6 +174,10 @@ def rotz(a):
 
 # --- what a kinematically driven robot can do and a real one can't, measured in MuJoCo ----
 # (also used by check_recording.py on recordings made before these checks existed)
+class Refused(RuntimeError):
+    """The robot won't do this motion (see REFUSE_MISS)."""
+
+
 def finger_meshes(m):
     """[(geom, body name, mesh vertices in the geom's frame)] for the fingers' collision meshes."""
     out = []
@@ -413,6 +422,16 @@ class Episode:
         st = self.d.site(f"{side}_tcp")
         return st.xpos.copy(), st.xmat.reshape(3, 3).copy()
 
+    def widest_and_shut(self, sides, q):
+        """arm_gap() for `q` with these hands' fingers wide open and closed, the smaller one: a
+        finger can touch the other arm either way."""
+        now, out = self.grip, []
+        for g in (max(GRIP_OPEN, GRIP_RELEASE), GRIP_CLOSED):
+            self.grip = {**now, **{s: g for s in sides}}
+            out.append(self.arm_gap(q)[0])
+        self.grip = now
+        return min(out)
+
     def arm_gap(self, q=None):
         """Smallest distance between the two arms' collision shapes (negative = they overlap
         by that much) and the two links involved, for joint values {side: q} (default: now)."""
@@ -478,7 +497,7 @@ class Episode:
         g0, g1 = dict(self.grip), {**self.grip, **(grips or {})}
         n = max(1, int(round(seconds * self.sim.fps)))
         knots = sorted(set(list(range(step, n, step)) + [n]))
-        f_prev, q_prev = 0, dict(self.q)
+        q_prev, plan = dict(self.q), []
         for k in knots:
             a = 0.5 - 0.5 * np.cos(np.pi * k / n)
             q_k = dict(q_prev)
@@ -488,6 +507,11 @@ class Episode:
                     ang = yaw0[s] + a * turn[s]
                     odir = np.array([np.cos(ang), np.sin(ang), 0.0])
                 q_k[s] = self._track(s, p0[s] + a * (np.asarray(pos, float) - p0[s]), odir, final=(k == n))
+            plan.append(q_k)
+            q_prev = q_k
+        self._safe(plan, knots, {s: pos for s, (pos, _) in targets.items()}, g1)
+        f_prev, q_prev = 0, dict(self.q)
+        for k, q_k in zip(knots, plan):
             for f in range(f_prev + 1, k + 1):
                 b = (f - f_prev) / (k - f_prev)
                 ag = 0.5 - 0.5 * np.cos(np.pi * f / n)
@@ -496,6 +520,37 @@ class Episode:
                     self.grip[s] = g0[s] + ag * (g1[s] - g0[s])
                 self.frame()
             f_prev, q_prev = k, q_k
+
+    def _safe(self, plan, knots, ends, grips):
+        """Raise Refused if the arms would come together, the fingers go into the table, an arm
+        jump, or a hand end far from {side: position}, along `plan` ({side: joints} at frames `knots`), the fingers
+        going to `grips` meanwhile, as move() does it."""
+        why, q_prev, k_prev, grip_now = "", self.q, 0, self.grip
+        for q, k in zip(plan, knots):
+            f = 0.5 - 0.5 * np.cos(np.pi * k / knots[-1])
+            self.grip = {s: grip_now[s] + f * (grips[s] - grip_now[s]) for s in "rl"}
+            gap, a, b = self.arm_gap(q)
+            low, finger = fingers_lowest(self.d, self.finger_meshes, TT)
+            fast = max(float(np.abs(q[s][1:] - q_prev[s][1:]).max()) for s in "rl") * self.sim.fps / (k - k_prev)
+            q_prev, k_prev = q, k
+            if gap < -ARM_OVERLAP_TOL:
+                why = f"arms would overlap by {-gap * 1000:.0f} mm ({a} and {b})"
+            elif low < -TABLE_TOL:
+                why = f"{finger} would go {-low * 1000:.0f} mm into the table"
+            elif fast > JUMP_SPEED:
+                why = f"an arm would jump ({fast:.0f} rad/s)"
+            if why:
+                break
+        if not why:
+            for s, pos in ends.items():
+                miss = float(np.linalg.norm(self.d.site(f"{s}_tcp").xpos - np.asarray(pos, float)))
+                if miss > REFUSE_MISS:
+                    why = f"{'right' if s == 'r' else 'left'} hand would stop {miss * 1000:.0f} mm short"
+        self.grip = grip_now
+        self.arm_gap()  # puts the arms in self.d back as they are
+        if why:
+            self.note("refused", why=why)
+            raise Refused(why)
 
     def move_joints(self, seconds, targets: dict, grips: dict | None = None):
         """Move the named arms to joint values {side: q} by interpolating the joints, with a
@@ -508,6 +563,9 @@ class Episode:
         g0, g1 = dict(self.grip), {**self.grip, **(grips or {})}
         far = max(float(np.abs(q1[s][1:] - q0[s][1:]).max()) for s in targets)
         n = max(1, int(round(max(seconds, far / 2.0) * self.sim.fps)))
+        knots = sorted({*range(3, n, 3), n})
+        self._safe([{**self.q, **{s: q0[s] + (0.5 - 0.5 * np.cos(np.pi * k / n)) * (q1[s] - q0[s]) for s in targets}}
+                    for k in knots], knots, {}, g1)
         for f in range(1, n + 1):
             a = 0.5 - 0.5 * np.cos(np.pi * f / n)
             for s in targets:
@@ -560,7 +618,7 @@ class Episode:
         return self.carry(grab, drop, odir, lift, min_gap=min_gap, peak=path == "peak")
 
     def carry(self, grab: dict, drop: dict, odir: dict, lift=0.07, rise=0.03, grip_open=GRIP_OPEN, again=False,
-              arc=None, min_gap=None, peak=False):
+              arc=None, min_gap=None, peak=False, soft=False):
         """One fold: grab the cloth at {side: xyz} with the fingers opening along
         {side: direction}, lift it by `lift` (a number or {side: m}), carry it over
         (`rise` higher still at the half-way point), lay it down at {side: xyz} and take
@@ -574,6 +632,9 @@ class Episode:
         the fold line and the cloth on the other side of the line stays on the table.
 
         `peak`: the way for a long flap, see LEG_PATHS.
+
+        A fold the arms can't do safely is refused before the cloth is touched: Refused is
+        raised or, with `soft`, False returned.
 
         `min_gap` (m): don't start, and return False, if the arms would come closer to each
         other than this."""
@@ -618,6 +679,11 @@ class Episode:
         if min_gap is not None and gap < min_gap:
             self.note("not tried", planned_arm_gap_mm=round(gap * 1000), wanted_mm=round(min_gap * 1000))
             return False
+        if self.plan_problem:
+            self.note("refused" if not soft else "not tried", why=self.plan_problem)
+            if soft:
+                return False
+            raise Refused(self.plan_problem)
         self.way_round = set(sides)  # from here to the end of release() each hand keeps this way round
         self.note("plan", **{f"grab_{s}": grab[s] for s in sides}, **{f"drop_{s}": drop[s] for s in sides},
                   **{f"opening_{s}": np.asarray(odir[s], float) for s in sides},
@@ -736,11 +802,11 @@ class Episode:
                 break  # a less turned choice already keeps the arms clear
             ca = cands[a][i]
             if b is None:
-                gap = min(self.arm_gap({**q_now, a: q})[0] for q in ca[2])
+                gap = min(self.widest_and_shut(sides, {**q_now, a: q}) for q in ca[2])
                 key = (-ca[4], gap)  # least swinging round to get there, then the wider gap
             else:
                 cb = cands[b][j]
-                gap = min(self.arm_gap({**q_now, a: qa, b: qb})[0] for qa, qb in zip(ca[2], cb[2]))
+                gap = min(self.widest_and_shut(sides, {**q_now, a: qa, b: qb}) for qa, qb in zip(ca[2], cb[2]))
                 key = (gap, -(ca[4] + cb[4]))
             if widest is None or gap > widest[0]:
                 widest = (gap, i, j)
@@ -748,6 +814,17 @@ class Episode:
                 best, level = (key, gap, i, j), turned
         gap, i, j = best[1:] if best else widest
         chosen = {a: cands[a][i]} if b is None else {a: cands[a][i], b: cands[b][j]}
+        self.plan_problem = ""
+        miss, low = max(c[3] for c in chosen.values()), np.inf
+        for k in range(len(chosen[a][2])):
+            self.arm_gap({**q_now, **{s: c[2][k] for s, c in chosen.items()}})
+            low = min(low, fingers_lowest(self.d, self.finger_meshes, TT)[0])
+        if miss > REFUSE_MISS:
+            self.plan_problem = f"out of reach by {miss * 1000:.0f} mm"
+        elif low < -TABLE_TOL:
+            self.plan_problem = f"fingers would go {-low * 1000:.0f} mm into the table"
+        elif gap < -ARM_OVERLAP_TOL:
+            self.plan_problem = f"arms would overlap by {-gap * 1000:.0f} mm"
         for s in "rl":
             self.d.qpos[self.ctrl.qadr[s]] = q_now[s]
         return ({s: c[1] for s, c in chosen.items()}, gap, {s: round(np.degrees(c[0])) for s, c in chosen.items()},
@@ -933,8 +1010,13 @@ class Episode:
             n = -n
         half = 0.25 * (np.linalg.norm((p[4] - p[5])[:2]) + np.linalg.norm((p[0] - p[1])[:2]))
         line = hem + (half - a) * n  # a point on the fold line (which runs along u)
-        grab = {"r": hem - 0.004 * n + 0.015 * u,  # on the strip, 1.5 cm up from the hem
-                "l": slv + 0.002 * n + 0.018 * u}  # on the sleeve, clear of its edges
+        for further in SIDE_INSETS:
+            if self._side(right, a, line, {"r": hem - 0.004 * n + 0.015 * u,  # on the strip, 1.5 cm up from the hem
+                                           "l": slv + (0.002 + further) * n + 0.018 * u},  # on the sleeve, clear of its edges
+                          u, n, soft=further != SIDE_INSETS[-1]):
+                return
+
+    def _side(self, right, a, line, grab, u, n, soft):
         drop, lift, arc = {}, {}, {}
         for s_, g in grab.items():
             out = float((line - g) @ n)  # how far outside the fold line the hand grabs
@@ -947,8 +1029,8 @@ class Episode:
             arc[s_] = max(out - 0.005, 0.004)
         self.note("side fold", right=right, fold_line_from_centre_mm=round(a * 1000),
                   outside_line_mm={s_: round(float((line - g) @ n) * 1000) for s_, g in grab.items()})
-        self.carry(grab, drop, {s_: u for s_ in grab}, lift=lift, rise=0.01,
-                   arc=arc if self.side_path == "arc" else None)
+        return self.carry(grab, drop, {s_: u for s_ in grab}, lift=lift, rise=0.01,
+                          arc=arc if self.side_path == "arc" else None, soft=soft)
 
     def fold(self):
         k = self.keys
@@ -1108,9 +1190,12 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
     flat_area = fn.footprint_area(ep.cloth(), tris)
     level_start = fn.flat_share(ep.cloth(), tris)
     ep.note("settled", keys=ep.keys(), level_share=round(level_start, 3))
+    refused = ""
     try:
         ep.fold()
         err = ""
+    except Refused as e:
+        refused, err = str(e), f"refused {ep.stage}: {e}"
     except Exception as e:  # keep the recording and score what happened
         err = f"{type(e).__name__}: {e}"
     ep.wait(1.0)
@@ -1156,7 +1241,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
         t_, s_ = ep.max_joint_speed_at
         err = (err + "; " if err else "") + f"{'right' if s_ == 'r' else 'left'} arm jumped ({speed} rad/s at {t_} s)"
     row = dict(garment=kind, asset=ep.g.name, seed=seed, vertices=len(ep.g.vertices), device=device or "default",
-               success=bool(ok and arms_clear and fingers_clear and hands_steady), frames=len(ep.qpos_frames),
+               success=bool(ok and arms_clear and fingers_clear and hands_steady and not refused), refused=refused, frames=len(ep.qpos_frames),
                sim_seconds=round(len(ep.qpos_frames) / ep.sim.fps, 1),
                wall_seconds=round(wall, 1), worst_ik_mm=round(ep.worst_ik * 1000, 1),
                footprint_ratio=round(area_ratio, 2), pile_cm=round(pile_cm, 1),
