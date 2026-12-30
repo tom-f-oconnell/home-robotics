@@ -549,8 +549,21 @@ farther away than it started, the figures are:**
 | short tops and long tops | | unchanged |
 
 They are all long trousers `Seen_4` (a small piece, in every run) and short trousers `Seen_0` (one of its two
-panels, in every run). Passes of the other 15 garments in pieces kept them together, but
-joined cloth may behave differently, so all 17 have to be run again. The other 16 garments aren't affected.
+panels, in every run).
+
+**Folded again as one piece, the 17 pass at least as often** (`docs/runs/sewn_1230`, usual friction, no refusals, nothing came apart).
+Together with the 16 garments that were always one piece, with the current folds:
+
+| | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| long tops, seed 0 | 10/11 | 9/11 |
+| short tops, seed 0 | 4/5 | 1/5 |
+| long trousers, seeds 0 and 1 | 24/24 | 24/24 |
+| short trousers, seed 0 | 5/5 | 5/5 |
+| all 33 at seed 0 | 31/33 | 27/33 |
+
+So the 48 of 48 for long trousers holds after all, now with whole garments. The long tops that fail (`Seen_2` on both, `Seen_9` on the pitch arms) end with
+their hem corners too close together; the rule can't be met for `Seen_2`. Four of the five short tops still fail on the pitch arms.
 `--resume` can't continue older recordings of the 17, because joining removes the doubled points.
 
 **Results on simulated cloth** (RTX 3090, one position each, code 2026-12-29 17:48 UTC;
@@ -626,7 +639,7 @@ So the fingers must grip cloth clearly better than cloth grips cloth. Silicone w
 for a silicone gripper on five cotton fabrics ([CDATP](https://cdatp.journals.qucosa.de/cdatp/article/download/140/123/1267), table 2).
 `--friction CLOTH TABLE FINGERS` sets all three.
 
-*Grippy all over is wrong, though.* With 0.5, 0.4 and 1.0, 42 of 66 whole garments passed, against 57 with the usual values
+*Grippy all over is wrong, though.* With 0.5, 0.4 and 1.0, 42 of 66 whole garments passed, against 58 with the usual values
 (`docs/runs/grippy2_1230`): long trousers 21 of 24, tops 12 of 32. The cloth is held all the way to where it is let go, but then it
 sticks to the outsides of the opening fingers, and the hem comes back 2 to 7 cm. The grasp bench shows it too. A fourth number is the
 friction of the fingers everywhere but on their inner faces, as with silicone pads on plain plastic fingers
@@ -706,6 +719,20 @@ Long trousers miss by nearly the same every time, so the hinge can allow for it.
 up to 6 cm off in garments that were in one piece. The 14 garments of these 28 that were in loose pieces have to be measured again.
 Not known yet: whether a whole garment's fold stays together when the leaf goes down.
 
+*Folding on a tray.* The leaf and the shelf have been dropped for a thin tray in a recess of the table, its top level with the table and with friction 0.6,
+on which the last fold ends (`sim/clothes_storage`). For the cloth that is the table simulated here (friction 0.61), so the results with the
+usual friction hold for it as they are; the tray isn't modelled separately. What matters is where the folds end. Planned, seed 0, cm from the robot's middle:
+
+| | nearest to furthest edge | right to left edge | folded edge |
+| --- | --- | --- | --- |
+| long tops | 39-41 to 57-59 | 14-17 right to 9-12 left | near |
+| short trousers | 39-44 to 51-53 | 13-18 right to 7-14 left | near |
+| long trousers | 25-26 to 41-43 | 2-4 right to 11-17 left | right |
+| short tops, tall design | 29-32 to 45-52 | 3-9 right to 4-20 left | right |
+
+On simulated cloth the folded edge ends elsewhere by -11 to +35 mm (long tops), +13 to +36 (short trousers) and -25 to -9 (long trousers), + = toward the
+robot or to its right (the 28 joined garments' folds in `docs/runs/sewn_1230`).
+
 *A straight, parallel folded edge* (`--square aim` or `even`, long tops and short trousers; off by default). The storage task now
 prefers a shelf that is pushed in under the table top, whose front is straight. Long top `Seen_8` slid off it: its folded
 edge ran 8 degrees askew to the table, of which about 5 came from how the shirt lay and the rest from one half of the crease
@@ -739,7 +766,7 @@ On whole trousers (`docs/runs/trousers_short_1229`, 12 pairs, both designs, one 
 
 So letting go 3 cm short is what helps; the two carries are too close to tell apart. The
 default is now `peak` at 3 cm. A second position (seed 1, `docs/runs/trousers_default_seed1_1229`)
-passed 24 of 24 too, so 48 of 48 over both designs (44 of 48 once `Seen_4`, which lost a piece each time, is taken out). Much more than 3 cm would start to break the rule on how
+passed 24 of 24 too, so 48 of 48 over both designs (in 4 of them `Seen_4` lost a piece; run again as one piece, it passed all 4). Much more than 3 cm would start to break the rule on how
 near the cuffs must be to the waistband.
 
 *Were the fingers through the cloth?* Newton keeps the cloth's points out of the fingers, not
