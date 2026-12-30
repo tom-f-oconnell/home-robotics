@@ -94,8 +94,8 @@ def test_goes_round_floor_that_got_wet():
     way = p.route(a, b)
     wet = np.zeros(len(p.cells), bool)
     assert not p.crosses(way, wet)
-    wheel = coverage.wheel_points(way[-1])[1]  # beside the end of the way, under a wheel's track
-    wet[np.hypot(*(p.cells - (wheel - [0.3, 0.0])).T) < 0.06] = True
+    wheel = coverage.wheel_points(b)[1]  # a spill on the track of the right front wheel
+    wet[np.hypot(*(p.cells - (wheel - [0.9, 0.0])).T) < 0.06] = True
     assert p.crosses(way, wet)
     other = p.route(a, b, wet)
     assert other and not p.crosses(other, wet)
