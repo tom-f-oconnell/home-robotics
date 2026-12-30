@@ -114,3 +114,22 @@ def test_the_second_arm_notices_the_hanging_garment(robot):
             hits += 1
             assert hang.touched(d2)
     assert hits
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_lowers_and_raises_the_table_leaf(robot):
+    import dresser as dr
+    import mujoco
+    import put_away as pa
+
+    w = dr.World(50, robot, "tshirt", gripper="clothes_jaws", lies=(0.0, -0.04, 0.0), leaf=True)
+    w.reset(base=(0.0, pa.CLEAR_Y, np.pi / 2))
+    ctrl = pa.al.Controller(w.m, w.d)
+    tr = pa.Trial(robot, 50, "tshirt")
+    ctrl.run(0.3)
+    before = pa.body_points(w)
+    assert pa.swing_leaf(w, ctrl, tr, True), tr.notes
+    assert np.linalg.norm(pa.body_points(w)[2:] - before[2:], axis=1).max() < 0.01  # the garment stays where it was
+    w.d.qpos[w.m.joint("garment_free").qposadr[0]] += 5  # taken away
+    mujoco.mj_forward(w.m, w.d)
+    assert pa.swing_leaf(w, ctrl, tr, False), tr.notes

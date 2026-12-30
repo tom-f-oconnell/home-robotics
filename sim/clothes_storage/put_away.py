@@ -320,6 +320,49 @@ def pull_out(w, ctrl, tr):
     return True
 
 
+def swing_leaf(w, ctrl, tr, down):
+    """The right hand takes the bar along the table leaf's outer edge and swings the leaf down or up."""
+    m, d = w.m, w.d
+    j = m.joint("leaf").qposadr[0]
+    tr.stage = "lower the leaf" if down else "raise the leaf"
+    r = dr.LEAF_D + 0.002 + dr.LEAF_BAR
+    R = g.tcp_frame(Y, Z)
+
+    def bar(a):
+        c, s_ = np.cos(a), np.sin(a)
+        return np.array([0, dr.TABLE_Y - r * c + dr.LEAF_T / 2 * -s_, dr.TABLE_Z - dr.LEAF_T - r * s_ + dr.LEAF_T / 2 * c])
+
+    angles = np.linspace(d.qpos[j], dr.LEAF_DOWN if down else 0.0, 9)
+    options = []
+    for x in (0.12, 0.2, 0.16, -0.12, -0.2, -0.16):  # clear of the bar's stems
+        arc = [bar(a) + [dr.TABLE_X + x, 0.010 if down else 0.022, 0] for a in angles]  # going up, the bar has to sit deep between the fingers
+        options.append([(arc[0] - 0.10 * Y, R), *((p, R) for p in arc), (arc[-1] - 0.10 * Y, R)])
+    # the drawing up of the plan has the leaf where it is now, so contact with it doesn't count
+    pl = fs.plan(ctrl, options, 1, ["leaf"], st := {}, tries=600, keep=3)
+    if pl is None:
+        tr.notes.append(f"can't swing the leaf {dict(sorted(st.items(), key=lambda kv: -kv[1])[:4])}")
+        return False
+    base, qs, _ = pl
+    g.drive_base(ctrl, base[0], CLEAR_Y, base[2], clear_y=CLEAR_Y)
+    g.set_gripper(ctrl, S, 0.018)
+    ctrl.move_joints(S, qs[0], 2.5, transit=False)
+    g.drive_base(ctrl, *base, clear_y=None)
+    fs.go(ctrl, qs[1], 1.0)
+    g.close_gripper(ctrl, S)
+    for q in qs[2:-1]:
+        fs.go(ctrl, q, 0.35)
+    ctrl.run(0.2)
+    g.set_gripper(ctrl, S, 0.03)
+    fs.go(ctrl, qs[-1], 0.8)
+    g.drive_base(ctrl, base[0], CLEAR_Y, base[2], clear_y=None)
+    off = abs(np.degrees(d.qpos[j] - angles[-1]))
+    tr.result["leaf_down_off_deg" if down else "leaf_up_off_deg"] = round(float(off), 1)
+    if off > (12 if down else 3):
+        tr.notes.append(f"the leaf stopped {off:.0f} degrees short")
+        return False
+    return True
+
+
 def pick(w, ctrl, tr):
     m, d = w.m, w.d
     size = dr.TYPES[w.kind][0 if w.style == "flat" else 1]
@@ -328,7 +371,10 @@ def pick(w, ctrl, tr):
     into = into * [1, 1, 0] / np.linalg.norm(into[:2])
     edge = p0 - into * size[1] / dr.SEGMENTS / 2
     R = g.tcp_frame(into, Z)
-    grasp = edge + nudge(size) * into
+    into_by = nudge(size)
+    if w.leaf:  # no further than the garment sticks out now, past the hanging leaf
+        into_by = min(into_by, (dr.TABLE_Y - dr.LEAF_T - 0.003 - edge[1]) - TIP)
+    grasp = edge + into_by * into
     tr.stage = "pick"
     pl = fs.plan(ctrl, [[(grasp - 0.10 * into, R), (grasp, R), (grasp + 0.10 * Z, R)]], 1, ["garment"], st := {})
     if pl is None:
@@ -621,7 +667,7 @@ def judge(w, spot, before, tr):
     return bool(inside and off < 0.04 and turn < (15 if w.style == "flat" else 25) and flat and top < dr.WALL_H + 0.01 and moved < 0.03)
 
 
-def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, from_fold=False):
+def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, from_fold=False, leaf=False):
     warnings.filterwarnings("ignore")
     tr = Trial(robot, seed, kind)
     home = dr.random_home(seed)
@@ -668,7 +714,9 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
     if from_fold:  # where a finished fold may lie: up to 18 cm in from the table's edge, a little turned
         r = np.random.default_rng([seed, list(dr.TYPES).index(kind)])
         lies = (r.uniform(-0.05, 0.05), r.uniform(0.06, 0.18), np.radians(r.uniform(-6, 6)))
-    w = dr.World(seed, robot, kind, home, held=edge, gripper=gripper, lies=lies)
+    if leaf:  # the fold ends with its edge on the leaf, 3.5 to 4.5 cm past the hinge
+        lies = (lies[0], -min(r.uniform(0.035, 0.045), 0.4 * dr.TYPES[kind][0 if spot.style == "flat" else 1][1]), lies[2])
+    w = dr.World(seed, robot, kind, home, held=edge, gripper=gripper, lies=lies, leaf=leaf)
     w.reset(base=(0.0, CLEAR_Y, np.pi / 2))
     ctrl = al.Controller(w.m, w.d, on_step=on_step)
     ctrl.run(0.5)
@@ -676,7 +724,7 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
         return tr
     before = (others(w), w.d.qpos[w.m.joint(f"drawer{spot.drawer}").qposadr[0]])
     t0 = w.d.time
-    if from_fold and not pull_out(w, ctrl, tr):
+    if from_fold and not (swing_leaf(w, ctrl, tr, True) if leaf else pull_out(w, ctrl, tr)):
         return tr
     if from_fold:
         tr.result["pull_out_s"] = round(w.d.time - t0)
@@ -689,6 +737,10 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
     ok = judge(w, spot, before, tr)
     closed = close_drawer(w, ctrl, spot.drawer, tr)
     tr.result["closed"] = bool(closed)
+    if leaf:
+        t0, tr.stage = w.d.time, "raise the leaf"
+        closed &= swing_leaf(w, ctrl, tr, False)  # ready for the next piece
+        tr.result["raise_s"] = round(w.d.time - t0)
     tr.result["seconds"] = round(w.d.time)  # simulated, the whole job
     tr.stage = "done"
     tr.success = ok and closed
@@ -698,6 +750,7 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
 def job(a):
     robot, seed, kind, mp4, hold, gripper, two, *more = a
     from_fold = bool(more and more[0])
+    leaf = bool(len(more) > 2 and more[2])
     PRESS_FRICTION[0] = more[1] if len(more) > 1 else None
     t0 = time.time()
     frames, rend, on_step = [], [None], None
@@ -710,7 +763,7 @@ def job(a):
                 rend[0].update_scene(d, "view")
                 frames.append(rend[0].render().copy())
     try:
-        tr = run(robot, seed, kind, on_step, hold, gripper, two, from_fold)
+        tr = run(robot, seed, kind, on_step, hold, gripper, two, from_fold, leaf)
     except Exception as e:  # a crash is a failed trial, not the end of the batch
         import traceback
 
@@ -732,13 +785,14 @@ def main():
     ap.add_argument("--one-hand", action="store_true", help="don't hold the drawer with the other hand")
     ap.add_argument("--two-hands", action="store_true", help="carry with both hands where they can (two_hands.py), else with one")
     ap.add_argument("--from-fold", action="store_true", help="start with the fold lying flat on the table, no edge sticking out")
+    ap.add_argument("--leaf", action="store_true", help="like --from-fold, but on a drop-leaf table: the robot lowers the leaf under the fold's edge instead of pulling the fold")
     ap.add_argument("--press-friction", type=float, help="fingertip friction while dragging a garment by pressing on it (default 1.5; cloth on wood here has 0.6)")
     ap.add_argument("--mp4", default=None, help="folder for videos")
     ap.add_argument("--out", default=None, help="add one JSON line per trial to this file")
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
     seeds = [s for part in a.homes.split(",") for s in (range(int(part.split("-")[0]), int(part.split("-")[-1]) + 1))]
-    jobs = [(r, s, t, a.mp4, not a.one_hand, a.gripper, a.two_hands, a.from_fold, a.press_friction) for r in a.robot.split(",") for s in seeds for t in a.types]
+    jobs = [(r, s, t, a.mp4, not a.one_hand, a.gripper, a.two_hands, a.from_fold or a.leaf, a.press_friction, a.leaf) for r in a.robot.split(",") for s in seeds for t in a.types]
     done = []
     with ProcessPoolExecutor(a.workers) as ex:
         for r in (f.result() for f in as_completed([ex.submit(job, j) for j in jobs])):
