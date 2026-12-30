@@ -328,7 +328,7 @@ class AhaRobotSim(Robot):
         a straight move, which throws the arm about on the way."""
         if c.pitch_arm:
             q, err = c._ik_once(side, pos, False, iters, None, np.asarray(R, float))
-            if err < 0.002:
+            if err < 0.005:  # a few mm off beats another arm shape; move_hands corrects at the end
                 return q, err
         return c.ik_pose(side, pos, R, iters=iters)
 
@@ -345,7 +345,7 @@ class AhaRobotSim(Robot):
         not refused; they just may not close in further)."""
         return min(SELF_ROOM, self.self_room()[0] - 0.001)
 
-    def _ik_all(self, d2, c, targets, ignore, tol, fine=False, straight_in=False, need=SELF_ROOM):
+    def _ik_all(self, d2, c, targets, ignore, tol, fine=False, straight_in=False, need=SELF_ROOM, smooth=False):
         """IK for every hand's pose list from the base pose already in d2. Each pose must be
         reachable, free of collisions, and leave `need` metres between the robot's own parts
         (see _room_needed).
@@ -355,7 +355,18 @@ class AhaRobotSim(Robot):
         way, and an arm can fold onto itself or onto the furniture between two good poses).
         The move to the first pose is checked only with straight_in, which says that the
         hands will go there in a straight line from where they are now, as seen from the
-        base: most skills get to their first pose another way (up, over and down)."""
+        base: most skills get to their first pose another way (up, over and down). With
+        smooth, a line on which the arm would have to flip to another shape is refused, and so
+        is a pose within 0.15 rad of a joint's end, from which a base standing 3 mm off can
+        only flip."""
+        lim = {h: self.m.jnt_range[c.jids[SIDE[h]][1:5]] for h in targets}
+
+        def at_end(h, q):
+            return smooth and bool(np.any(q[1:5] < lim[h][:, 0] + 0.15) or np.any(q[1:5] > lim[h][:, 1] - 0.15))
+
+        def flips(h, q):
+            return smooth and float(np.abs(q[1:] - d2.qpos[c.qadr[SIDE[h]]][1:]).max()) > 0.7
+
         qs, tot = {h: [] for h in targets}, 0.0
         n = max(len(v) for v in targets.values())
         touch = g.FINGERS["r"] + g.FINGERS["l"]
@@ -374,6 +385,8 @@ class AhaRobotSim(Robot):
                         q, err = self._ik_near(c, SIDE[h], pos, _slerp(prev[h][1], np.asarray(goal[h][1], float), j / k), iters=100)
                         if err > max(0.01, 2 * tol):
                             return None, f"path: {h} hand cannot follow the line to pose {i} (ik err {err:.3f})"
+                        if flips(h, q):
+                            return None, f"path: {h} arm would flip on the way to pose {i}"
                         d2.qpos[c.qadr[SIDE[h]]] = q
                     mujoco.mj_forward(self.m, d2)
                     hits = g.robot_collisions(self.m, d2, ignore, touch_ok=touch, touch_tol=0.012, self_collide=both)
@@ -387,6 +400,10 @@ class AhaRobotSim(Robot):
                 q, err = (self._ik_near if i > 0 else lambda c_, *a, **k: c_.ik_pose(*a, **k))(c, SIDE[h], pos, R, iters=150)
                 if err > tol:
                     return None, f"ik pose {i} {h} err {err:.3f}"
+                if at_end(h, q):
+                    return None, f"ik pose {i} {h} near a joint's end"
+                if i > 0 and flips(h, q):
+                    return None, f"path: {h} arm would flip at pose {i}"
                 d2.qpos[c.qadr[SIDE[h]]] = q
                 qs[h].append(q)
                 tot += err
@@ -405,7 +422,7 @@ class AhaRobotSim(Robot):
     def reachable_here(self, targets, ignore=(), tol=0.006, straight_in=False):
         return self.reachable_from(self.base_pose(), targets, ignore, tol, straight_in)
 
-    def reachable_from(self, base, targets, ignore=(), tol=0.006, straight_in=False, room=None):
+    def reachable_from(self, base, targets, ignore=(), tol=0.006, straight_in=False, room=None, smooth=False):
         """Joint solutions for every hand's pose list with the base at `base` (the arms
         starting as they are now), or None if a pose is out of reach or in collision, or a
         straight move between two of the poses is (see _ik_all for straight_in). `room` asks for
@@ -420,7 +437,7 @@ class AhaRobotSim(Robot):
         if res is not None:  # the poses are fine: now the moves between them, from where the hands are
             d2.qpos[:] = self.d.qpos
             g._set_base(self.m, d2, *base)
-            res, why = self._ik_all(d2, c, targets, ignore, tol, fine=True, straight_in=straight_in, need=need)
+            res, why = self._ik_all(d2, c, targets, ignore, tol, fine=True, straight_in=straight_in, need=need, smooth=smooth)
         self.last_unreachable = why  # e.g. "ik pose 2 left err 0.031" or "collision pose 1: [...]"
         return None if res is None else res[0]
 

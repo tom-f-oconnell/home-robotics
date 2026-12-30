@@ -62,7 +62,7 @@ def _stand(ctx, options, ignore=(), tol=0.006, room=None, limit=14, turns=(0, 15
         t = t(b) if callable(t) else t
         if t is None:
             continue
-        q = r.reachable_from(b, t, ignore=ignore, tol=tol, room=room)
+        q = r.reachable_from(b, t, ignore=ignore, tol=tol, room=room, smooth=True)
         if q is None:
             w = str(getattr(r, "last_unreachable", ""))
             key = w.split(" err")[0] if w.startswith("ik") else w[:90]
@@ -133,14 +133,18 @@ def _fold(ctx):
         todo = [h for h in todo if not r.swing_to(h, r.home_joints(h))]
 
 
-def _clear_of_others(ctx, item, target, p, grip):
-    """Whether the upright container held at p keeps off the other things standing there."""
+def _clear_of_others(ctx, item, target, p, grip, a):
+    """Whether the upright container held at p, and the wrist behind it (the hand heads along a),
+    keep off the other things standing there."""
     rad, low = max(ctx.tools.get(item)["size_m"][:2]) / 2 + 0.01, p[2] - grip
     for it in ctx.tools.items.values():
         if it["id"] in (item, target) or it.get("kind") not in ("tool", "bowl", "container") or it["id"] in ctx.memory.get("held", {}).values() or not ctx.world.bodies(it["id"]):
             continue
         q = ctx.world.pose(it["id"])[0]
         if low < q[2] + it["size_m"][2] + 0.02 and np.hypot(*(q[:2] - p[:2])) < rad + max(it["size_m"][:2]) / 2 + 0.01:
+            return False
+        behind = float(np.clip((p - q)[:2] @ a[:2], 0.0, 0.30))  # nearest point of the wrist and forearm
+        if p[2] - 0.08 < q[2] + it["size_m"][2] + 0.02 and np.hypot(*((p - behind * a - q)[:2])) < 0.07 + max(it["size_m"][:2]) / 2:
             return False
     return True
 
@@ -518,7 +522,7 @@ def pour_into(ctx, item, target, fill_to=None, max_deg=95.0, clearance=0.05, slo
                     if np.hypot(*(xy + foot[:2] - goal[:2])) < wide + wide_t + 0.01:
                         z = max(z, goal[2] + 0.012 - foot[2] + wide * np.sin(t))
                 p = np.r_[xy, z + high]
-                if not _clear_of_others(ctx, item, target, p, grip):
+                if not _clear_of_others(ctx, item, target, p, grip, _dir(yaw)):
                     continue
                 way = [(p + UP * 0.12, _hand(yaw))] + [(p + swung(yaw, sgn * t), _hand(yaw, sgn * t)) for t in rolled]
                 opts.append((hand, p, float(yaw), {hand: way}, sgn))
