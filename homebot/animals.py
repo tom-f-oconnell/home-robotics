@@ -79,7 +79,7 @@ class CatWatch:
 
 class CatGuard:
     def __init__(self, watch: CatWatch, robot, base_brake=1.5, arm_brake=3.0, cat_speed=CAT_SPEED, body=0.25,
-                 stale=1.0, patience=30.0):
+                 stale=0.6, patience=30.0):
         """body: from the cat's middle to its nose (m). stale: with no sighting for this long the
         robot does not move at all, because the cat could be anywhere."""
         self.watch, self.robot = watch, robot

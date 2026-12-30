@@ -1,5 +1,6 @@
 """The stand-in cat and the cat guard: the robot stands still by the time the cat gets to it."""
 
+import os
 import sys
 import warnings
 from pathlib import Path
@@ -10,6 +11,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO / "sim" / "household")]
 warnings.filterwarnings("ignore")
+os.environ.setdefault("MUJOCO_GL", "egl")  # before mujoco is imported, for tests that render later in the same run
 
 from cat import Cat  # noqa: E402
 
@@ -69,6 +71,7 @@ def test_arm_holds_while_the_cat_is_at_it(robot):
     assert r.tcp_pose("right")[0][2] - p[2] > 0.07
     cat.d.qpos[cat.q[0]] = p[0] - cat.origin[0]
     cat.d.qpos[cat.q[1]] = p[1] - cat.origin[1]
+    cat.d.qpos[cat.q[3]] = np.pi / 2  # side on, or its tail is in the base
     r.wait(0.6)
     with pytest.raises(CatInTheWay):
         r.move_joint_targets({"right": q}, 0.8)
@@ -79,7 +82,7 @@ def test_an_unseen_cat_stops_the_robot():
     env, _ = make("tall_onepost", (-3.0, 0.0))
     env.robot.guard.watch.miss = 1.1
     env.robot.wait(1.5)
-    assert env.robot.guard.base_speed() == 0.0  # nothing seen for over a second
+    assert env.robot.guard.base_speed() == 0.0  # nothing seen for a while
 
 
 def test_guard_is_off_by_default():
