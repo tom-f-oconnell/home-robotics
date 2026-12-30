@@ -130,8 +130,8 @@ class Camera:
                  depth: str | None = None, pair: CameraPair | None = None):
         self.m, self.name, self.size, self.perfect = m, name, size, perfect
         self.depth = depth or os.environ.get("HOMEBOT_DEPTH", "pair")
-        if self.depth not in ("pair", "active"):
-            raise ValueError(f"depth is 'pair' or 'active', not {self.depth!r}")
+        if self.depth not in ("pair", "active", "none"):
+            raise ValueError(f"depth is 'pair', 'active' or 'none', not {self.depth!r}")
         self.faults, self.pair = faults or DepthFaults(), pair or CameraPair()
         self.rng = np.random.default_rng(seed)
         mt = mounting or Mounting()
@@ -178,6 +178,8 @@ class Camera:
         if not self.perfect:
             if self.depth == "pair":
                 rgb, depth = self._match(d, rgb, depth, f)
+            elif self.depth == "none":  # one ordinary camera
+                rgb, depth = self._photo(d, rgb, depth, f, 1.0)[1], np.zeros_like(depth)
             else:
                 depth = self._spoil(d, depth, f)
         depth[depth > self.faults.max_range] = 0
