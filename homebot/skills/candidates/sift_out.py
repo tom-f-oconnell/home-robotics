@@ -42,9 +42,9 @@ class _Scoop:
         return _tool_hand_pose(self.rel, np.asarray(at, float) - R @ getattr(self, point), R)
 
 
-def _stroke(s, c, size, heading, end, surface, floor, steep=38):
+def _stroke(s, c, size, heading, end, surface, floor, steep=38, sink=0.0):
     """Hand poses for one scoop: nose down in behind the lump, forward along the tray's floor
-    under it, then turn the nose up through the bed while the hand sinks a little: level before it
+    under it, then turn the nose up through the bed while the hand sinks by `sink` (as far as the arm gets down): level before it
     leaves the bed, or the lump slides off the front."""
     u = np.array([np.cos(heading), np.sin(heading), 0.0])
     at = lambda along, z: np.array([c[0], c[1], 0.0]) + u * along + [0, 0, z]  # noqa: E731
@@ -59,12 +59,13 @@ def _stroke(s, c, size, heading, end, surface, floor, steep=38):
     pivot = dig[-1][0] - _tilt(heading, steep - 8) @ (s.rel[0] - s.tip)  # tip position at the end of the push
     grip = pivot - _tilt(heading, steep - 8) @ s.tip  # scoop's own origin: stays about where it is while the nose comes up
     rise = []
-    for deg, up in ((0.6 * steep - 5, 0.012), (0.3 * steep - 6, 0.005), (-8, 0.012)):
+    for deg, up in ((0.6 * steep - 5, 0.012 - sink), (0.3 * steep - 6, 0.005 - sink), (-8, 0.012 - sink)):
         R = _tilt(heading, deg)
         # draw the hand back as the nose comes up, or the tip swings forward into the tray's wall
         ahead = float((grip + R @ s.tip - pivot) @ u)
         rise.append(_tool_hand_pose(s.rel, grip + [0, 0, up] - u * max(0.0, ahead), R))
-    top = (rise[-1][0] + [0, 0, 0.05], rise[-1][1])
+    # nose up while it is shaken, so that the lump works its way back into the basket
+    top = _tool_hand_pose(s.rel, grip + [0, 0, 0.06 - sink] - u * max(0.0, ahead), _tilt(heading, -18))
     return dig, rise, top
 
 
@@ -109,25 +110,58 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
     return SkillResult.from_checks(checks, "sift:", {"scoops": log})
 
 
-def _tuck_scoop(ctx, s, hand, ignore):
-    """Hold the scoop close in front of the robot, pointing forward, while it drives: sideways
-    it sticks out past the base and catches on walls."""
-    r = ctx.robot
-    x, y, yaw = r.base_pose()
+def _tucked(ctx, s, hand):
+    """Hand poses that hold the scoop level and close in front of the robot, pointing about forward."""
+    x, y, yaw = ctx.robot.base_pose()
     R0 = rot_about([0, 0, 1], yaw)
-    side, tries = -1 if hand == "right" else 1, 0
-    for turn in (0.0, 0.4, -0.4):
+    side = -1 if hand == "right" else 1
+    for turn in (0.0, 0.4, -0.4, 0.8, -0.8):
         for ahead in (0.30, 0.36, 0.24):
             for out in (0.16, 0.08, 0.24):
-                R = _tilt(yaw + turn, -5)
-                pose = _tool_hand_pose(s.rel, np.array([x, y, 0.60]) + R0 @ [ahead, side * out, 0.0], R)
-                q = r.reachable_here({hand: [pose]}, ignore=ignore, tol=0.01)
-                if q is not None and r.arm_to(hand, q[hand][0]):
-                    return True
-                tries += q is not None
-                if tries >= 3:
-                    return False
+                yield _tool_hand_pose(s.rel, np.array([x, y, 0.60]) + R0 @ [ahead, side * out, 0.0], _tilt(yaw + turn, -8))
+
+
+def _tuck_scoop(ctx, s, hand, ignore):
+    """Hold the empty scoop close while the robot drives: sideways it sticks out past the base and
+    catches on walls."""
+    r, tries = ctx.robot, 0
+    for pose in _tucked(ctx, s, hand):
+        q = r.reachable_here({hand: [pose]}, ignore=ignore, tol=0.01)
+        if q is not None and r.arm_to(hand, q[hand][0]):
+            return True
+        tries += q is not None
+        if tries >= 3:
+            break
     return False
+
+
+def _tuck_level(ctx, s, hand, ignore):
+    """The same with a lump on the scoop, so in a straight line and level all the way."""
+    r = ctx.robot
+    for pose in _tucked(ctx, s, hand):
+        q = r.reachable_here({hand: [pose]}, ignore=ignore, tol=0.012, straight_in=True)
+        if q is not None:
+            r.move_hands({hand: pose}, 1.5 + 3.0 * float(np.linalg.norm(pose[0] - r.tcp_pose(hand)[0])), steps=10, joints={hand: q[hand][0]})
+            return True
+    return False
+
+
+def _way_to_tip(ctx, s, cc, h, hand, ignore):
+    """(hand poses over the container: level, nose down, tipped; base plan or None if no driving is needed)."""
+    r = ctx.robot
+    b0 = r.base_pose()
+    for hd in sorted(np.radians(np.arange(0, 360, 45)) + h, key=lambda a: -np.cos(a - np.arctan2(cc[1] - b0[1], cc[0] - b0[0]))):
+        # the tip a little short of the middle: the lump leaves it moving forward
+        tip = cc - 0.05 * np.array([np.cos(hd), np.sin(hd), 0.0])
+        over = [s.hand(tip + [0, 0, 0.12], hd, -8), s.hand(tip + [0, 0, 0.03], hd, 20), s.hand(tip - [0, 0, 0.03], hd, 57)]
+        # straight_in: an arm that folds over on the way would throw the lump off
+        if r.reachable_here({hand: over}, ignore=ignore, tol=0.012, straight_in=True) is not None:
+            return over, None
+        plan = r.plan({hand: over}, near=over[0][0][:2], ignore=ignore, tol=0.012, carried=carried_bodies(ctx),
+                      radii=(0.38, 0.46, 0.54), straight_in=True)
+        if plan is not None:
+            return over, plan
+    return None
 
 
 def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
@@ -168,13 +202,14 @@ def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
     # get the whole lump into the basket if there is room; against a wall, the wall holds it in
     ways.sort(key=lambda w: (w[2] < half + 0.01, w[1], -np.cos(w[0] - toward)))
     entry["ways"] = len(ways)
+    sink = 0.0 if getattr(r, "folding_arms", False) else 0.024
     k = attempt * 3 % max(1, len(ways))
     ways = ways[k:] + ways[:k]
     if getattr(r, "folding_arms", False):  # these hardly ever reach the steeper ones, and it takes long to find that out
         ways = [w for w in ways if w[1] == 38] + [w for w in ways if w[1] != 38][:4]
     plan = None
     for h, steep, end in ways[:36]:
-        dig, rise, top = _stroke(s, c, size, h, end, surface, floor, steep)
+        dig, rise, top = _stroke(s, c, size, h, end, surface, floor, steep, sink)
         plan = r.plan({hand: dig + rise + [top]}, near=dig[2][0][:2], ignore=ignore, tol=0.01, carried=carried_bodies(ctx),
                       radii=(0.38, 0.46, 0.54))
         if plan is not None:
@@ -184,14 +219,18 @@ def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
     entry["heading_deg"], entry["steep_deg"] = round(float(np.degrees(h))), steep
     if drive(ctx, plan.base, "to the tray"):
         return "base stopped"
-    level = (np.array([dig[0][0][0], dig[0][0][1], max(dig[0][0][2] + 0.10, float(r.tcp_pose(hand)[0][2]))]), dig[0][1])
-    r.move_hands({hand: level}, 1.5, steps=3)
-    r.move_hands({hand: dig[0]}, 1.0, steps=3)
+    js = plan.joint_targets[hand]  # the arm's own way of reaching each pose, checked against what stands around
+    if r.arm_to(hand, js[0]):
+        r.move_hands({hand: dig[0]}, 0.5, joints={hand: js[0]})
+    else:
+        entry["unplanned_approach"] = r.last_unreachable
+        level = (np.array([dig[0][0][0], dig[0][0][1], max(dig[0][0][2] + 0.10, float(r.tcp_pose(hand)[0][2]))]), dig[0][1])
+        r.move_hands({hand: level}, 1.5, steps=3)
+        r.move_hands({hand: dig[0]}, 1.0, steps=3)
     if s.look(ctx) > 0.003:  # it turned in the fingers on the way here: aim with how it is held now
-        dig, rise, top = _stroke(s, c, size, h, end, surface, floor, steep)
+        dig, rise, top = _stroke(s, c, size, h, end, surface, floor, steep, sink)
         r.move_hands({hand: dig[0]}, 0.6, steps=2)
         entry["regrasp"] = True
-    js = plan.joint_targets[hand]  # the arm's own way of reaching each pose, checked against what stands around
     lag = 0.0
     for q, j in zip(dig[1:], js[1:]):  # slowly, and let the hand catch up: the litter can hold a weak wrist back
         lag = max(lag, r.move_hands({hand: q}, 1.5, steps=3, correct=1, joints={hand: j})[hand])
@@ -213,24 +252,13 @@ def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
     cc, _, _ = ctx.world.container_opening(container)
     high = (top[0] + [0, 0, 0.30], top[1])
     r.move_hands({hand: high}, 1.2, steps=4)
-    best = None
-    b0 = r.base_pose()
-    for hd in sorted(np.radians(np.arange(0, 360, 45)) + h, key=lambda a: -np.cos(a - np.arctan2(cc[1] - b0[1], cc[0] - b0[0]))):
-        # the tip a little short of the middle: the lump leaves it moving forward
-        tip = cc - 0.05 * np.array([np.cos(hd), np.sin(hd), 0.0])
-        over = [s.hand(tip + [0, 0, 0.12], hd, -8), s.hand(tip + [0, 0, 0.03], hd, 20), s.hand(tip - [0, 0, 0.03], hd, 57)]
-        qs = r.reachable_here({hand: over}, ignore=ignore, tol=0.012, straight_in=True)
-        if qs is not None:
-            best = (0.0, over, None)
-            break
-        plan = r.plan({hand: over}, near=over[0][0][:2], ignore=ignore, tol=0.012, carried=carried_bodies(ctx),
-                      radii=(0.38, 0.46, 0.54), straight_in=True)  # an arm that folds over on the way would throw the lump off
-        if plan is not None:
-            best = (plan.travel, over, plan)
-            break
+    best = _way_to_tip(ctx, s, cc, h, hand, ignore)
+    if best is None and _tuck_level(ctx, s, hand, ignore):  # from closer in, the arm has more ways to go
+        entry["tucked_lump"] = True
+        best = _way_to_tip(ctx, s, cc, h, hand, ignore)
     if best is None:
         return "no way to the container"
-    _, over, plan = best
+    over, plan = best
     if plan is not None:
         r.pace = 0.6  # the lump only lies on the scoop
         stopped = drive(ctx, plan.base, "to the container, with the lump on the scoop")
