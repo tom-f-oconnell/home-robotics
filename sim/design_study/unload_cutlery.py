@@ -259,12 +259,12 @@ def by_itself(env, ctrl, robot, log=print, seed=0):
     return sc
 
 
-def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
+def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0), seen=None):
     """The chef knife, in the pulled-out upper rack: the low arm lays it on the counter with its
     handle over the front edge, at one of the x in `spot`. The high arm takes the end of the handle,
     turns its hand down so that the blade hangs, and lowers it into a free slot of the block,
     or lays it back and takes it another way if it sits in the fingers so that no slot fits.
-    Returns [(stage, ok, note)]."""
+    seen: (type, position, rotation) in the rack as found by camera. Returns [(stage, ok, note)]."""
     ctrl, m, d = sc.ctrl, sc.model, sc.data
     b = m.body(name).id
     u = AhaRobotUnloader(sc, storage="not needed")
@@ -276,7 +276,7 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
 
     on_counter = d.xpos[b][1] > 0 and abs(d.xpos[b][2] - scene.COUNTER_Z) < 0.05
     if not on_counter:
-        a = u.pick(name)
+        a = u.pick(name, seen=seen)
         done(a.stage, a.ok, a.note)
         if not a.ok:
             return steps

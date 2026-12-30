@@ -365,7 +365,7 @@ With `--vision` the low arm pulls the cutlery drawer open by its handle and shut
 reads which cutlery lies in each slot and which way it faces, then looks for the pieces in the basket, again after each
 one it takes (`see_cutlery.py`; how the finding works is in `robot/vision/README.md`).
 
-    MUJOCO_GL=egl python sim/design_study/unload_full.py --robot tall_onepost --dishwasher real --seeds 7 8 --door --vision
+    MUJOCO_GL=egl python sim/design_study/unload_full.py --robot tall_onepost --dishwasher real --seeds 7 8 --door --cutlery --vision
 
 | Layouts 7 and 8 | Dishes | Door and rack steps | Cutlery in its slot | of which facing the slot's way | Same, exact positions (above) | Chef knife |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -406,7 +406,7 @@ One run each; pieces in their own slot after 2 s with nothing frozen (four old a
 - **By kind:** teaspoons 6 to 15 of 20, spoons 20 to 17 of 20, forks 10 to 9 of 16, table knives 9 to 10 of 12. The
   gain is all in teaspoons. With one run each, the small drops may be chance.
 
-Whole loads from a shut dishwasher (`--door --vision`) on layouts 7 and 8 again, with nothing frozen before scoring. These are the
+Whole loads from a shut dishwasher (`--door --cutlery --vision`) on layouts 7 and 8 again, with nothing frozen before scoring. These are the
 layouts of the table above, whose misses led to these fixes:
 
 | Layouts 7 and 8 | Dishes | Cutlery in its slot | of which facing the slot's way | Before | Chef knife |

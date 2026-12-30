@@ -1,0 +1,7 @@
+recording,vertices,size_cm,edge,slope,sweep,beyond_cm,cloth,table,tray,press_mm,carry_cm,level_cm,steep_deg,spread_cm,spread_max,cover,off_cm,height0_cm,height_cm,wall_s
+pile,2929,28x25,near,True,False,1.5,0.25,0.61,0.6,11.3,0.0,0.0,56,1.6,1.9,1.01,0.7,1.1,2.2,81
+pile,2929,28x25,near,True,False,1.5,0.5,0.4,0.6,10.6,0.1,0.0,56,1.0,1.8,0.92,0.4,1.0,2.1,72
+pile,3393,28x29,near,True,False,1.5,0.25,0.61,0.6,11.3,0.0,0.0,66,1.5,2.0,0.96,1.0,1.1,2.2,82
+pile,3393,28x29,near,True,False,1.5,0.5,0.4,0.6,10.6,0.0,0.0,66,1.1,2.1,0.92,0.6,1.0,2.0,81
+pile,3503,30x28,near,True,False,1.5,0.25,0.61,0.6,11.2,0.0,0.0,63,1.5,1.8,0.98,1.1,1.1,2.2,82
+pile,3503,30x28,near,True,False,1.5,0.5,0.4,0.6,10.5,0.0,0.0,63,1.1,2.1,0.93,0.5,1.0,1.9,83

@@ -74,11 +74,12 @@ def build(robot, seed, upper, fill=1.0, both=False, cutlery=False):
     return env
 
 
-def rack_grasps(m, d, name, t, top=False):
-    """[(TCP position, rotation)] and finger opening for a dish standing in its rack."""
+def rack_grasps(m, d, name, t, top=False, seen=None):
+    """[(TCP position, rotation)] and finger opening for a dish standing in its rack.
+    seen: its position and rotation as found by camera, instead of the simulator's."""
     spec = scene.ITEM_TYPES[t]
     b = m.body(name).id
-    p, R = d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
+    p, R = seen or (d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy())
     if spec.kind == "plate":  # top of the rim, from above, square to a plate that leans
         u = Z - R[:, 2] * R[2, 2]
         u /= np.linalg.norm(u)
@@ -99,7 +100,7 @@ def rack_grasps(m, d, name, t, top=False):
     return out, min(0.06, rt + 0.015)
 
 
-def from_rack(ctrl, env, name, t, notes, seed=0):
+def from_rack(ctrl, env, name, t, notes, seed=0, seen=None):
     m, d = env.model, env.data
     S, b = fs.S, m.body(name).id
     up = LIFT_OUT[scene.ITEM_TYPES[t].kind]
@@ -107,7 +108,7 @@ def from_rack(ctrl, env, name, t, notes, seed=0):
     ways = [(top, ignore) for top in ((False, True) if t == "glass" else (False,))
             for ignore in ([name], [name, *others])]  # second try: nudging neighbours is allowed
     for top, ignore in ways[2:] + ways[:2] if seed else ways:
-        grasps, opening = rack_grasps(m, d, name, t, top)
+        grasps, opening = rack_grasps(m, d, name, t, top, seen)
         down = grasps[0][1][2, 2] < -0.9
         options = []
         for p, R in grasps:
@@ -128,14 +129,19 @@ def from_rack(ctrl, env, name, t, notes, seed=0):
     g.drive_base(ctrl, *base, clear_y=clear, keep_out=al.chassis_blocked)
     fs.go(ctrl, qs[0], 0.5)
     fs.go(ctrl, qs[1], 1.0)
-    fs.go(ctrl, qs[2], 1.2)
     want = options[opt // 2][2][0]  # plan() also tries each with the hand rolled half a turn
+    if seen and scene.ITEM_TYPES[t].kind == "plate":
+        ease_down(ctrl, qs[2])
+    else:
+        fs.go(ctrl, qs[2], 1.2)
     short = np.linalg.norm(g.tcp_pose(m, d, S)[0] - want) > 0.02  # a finger stands on something
     if not short:
         g.close_gripper(ctrl, S)
         if not g.holding(m, d, S, name):  # fingertips caught between rack wires can't close: free them first
             fs.go(ctrl, qs[2] + 0.12 * (qs[3] - qs[2]), 0.5)
             ctrl.run(0.5)
+    if seen and scene.ITEM_TYPES[t].kind == "plate" and (short or not g.holding(m, d, S, name)):
+        short = not feel_for_plate(ctrl, name, base, qs, seen[1][:, 2], opening, notes)
     if short or not g.holding(m, d, S, name):
         g.set_gripper(ctrl, S, opening, seconds=0.5)  # don't carry it off by an edge
         fs.go(ctrl, qs[1], 1.0)
@@ -149,6 +155,51 @@ def from_rack(ctrl, env, name, t, notes, seed=0):
         notes.append("slipped while lifting")
         return "lift"
     return "held"
+
+
+def ease_down(ctrl, q1, seconds=1.2):
+    """fs.go down to a grip, stopping as soon as the hand lags behind: a finger stands on something.
+    Pressing on would push the dish over. Returns whether it got there."""
+    m, d, S = ctrl.m, ctrl.d, fs.S
+    d2 = mujoco.MjData(m)
+
+    def hand(q):
+        d2.qpos[:] = d.qpos
+        d2.qpos[ctrl.qadr[S]] = q
+        mujoco.mj_kinematics(m, d2)
+        return [x.copy() for x in g.tcp_pose(m, d2, S)]
+
+    pose = hand(q1)
+    path = fs.follow(al.Controller(m, d2), d2, d.qpos[ctrl.qadr[S]].copy(), pose, 0.01) or [q1]
+    if np.abs(path[-1] - q1).max() < 0.1:
+        path[-1] = q1
+    for q in path:
+        ctrl.move_joints(S, q, max(seconds / len(path), 0.08), transit=False)
+        if np.linalg.norm(g.tcp_pose(m, d, S)[0] - hand(q)[0]) > 0.010:
+            ctrl.run(0.15)  # or was it only slow to follow?
+            if np.linalg.norm(g.tcp_pose(m, d, S)[0] - hand(q)[0]) > 0.007:
+                return False
+    return True
+
+
+def feel_for_plate(ctrl, name, base, qs, across, opening, notes):
+    """The fingers clear a plate by only 3 mm on each side, less than the camera and the drive can be off.
+    When a finger lands on the rim, or they close beside it, try again with the fingers further apart, there
+    and a little to either side: the touch may have tipped the plate over to its other tine, 13 mm away.
+    The base moves, the arm does the same as before."""
+    m, d, S = ctrl.m, ctrl.d, fs.S
+    opening = max(opening, 0.02)
+    for off in (0.0, 0.010, -0.010):
+        g.set_gripper(ctrl, S, opening, seconds=0.4)
+        fs.go(ctrl, qs[1], 0.8)
+        g.drive_base(ctrl, base[0] + off * across[0], base[1] + off * across[1], base[2], clear_y=None)
+        if not ease_down(ctrl, qs[2]):
+            continue
+        g.close_gripper(ctrl, S)
+        if g.holding(m, d, S, name):
+            notes.append(f"felt for it, {off * 1000:+.0f} mm")
+            return True
+    return False
 
 
 def to_counter(ctrl, env, name, t, notes, x=None):
