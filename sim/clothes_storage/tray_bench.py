@@ -41,7 +41,7 @@ TURN = {"near": 0.0, "right": -np.pi / 2, "left": np.pi / 2}  # brings that side
 DRAWER, WALL = 0.40, 0.17  # m, depth inside, and height to clear at the front
 
 
-def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, sweep=True):
+def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, sweep=False):
     """beyond: m of the fold past the tray's far edge."""
     t0 = time.perf_counter()
     if rec == "pile":
@@ -107,7 +107,7 @@ def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, swe
     level, steep = 0.0, np.arctan2(WALL, DRAWER - 0.01 - beyond)
     if slope:
         go([0, 0, -0.05], 0.5, tilt=steep)
-        flap = min(beyond, 0.03)  # the part hanging past the tray touches the floor first: draw it flat, or it folds under
+        flap = min(beyond, 0.03)  # the part hanging past the tray touches the floor first: draw it flat
         if sweep:
             go([flap, 0, 0.002 - 0.07 + flap], 0.5)
             go([-flap, 0, -flap], 0.5)
@@ -145,7 +145,7 @@ def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, swe
              off_cm=round(100 * float(before[:, 0].mean() - c[:, 0].mean()), 1),
              height0_cm=round(100 * float(start[:, 2].max() - TT - lift), 1), height_cm=round(100 * float(c[:, 2].max() - TT), 1), wall_s=round(time.perf_counter() - t0))
     out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / f"{Path(rec).parent.name}_{r['recording']}_{edge}{'_slope' * slope}{'_straight' * (not sweep)}_b{100 * beyond:g}_{mu[0]}_{mu[1]}_{mu[2]}.npz", cloth=np.array(frames[::6], np.float16),
+    np.savez_compressed(out / f"{Path(rec).parent.name}_{r['recording']}_{edge}{'_slope' * slope}{'_sweep' * sweep}_b{100 * beyond:g}_{mu[0]}_{mu[1]}_{mu[2]}.npz", cloth=np.array(frames[::6], np.float16),
                         path=np.array(path[::6]), tris=tri, tray=[L, width + 0.02], grip_x=grip_x, result=json.dumps(r))
     f = out / "tray_bench.csv"
     new = not f.exists()
@@ -165,11 +165,11 @@ def main():
 
     ap.add_argument("recording", nargs="+", help='or "pile": a neat four-layer pile, 20 x 22 cm')
     ap.add_argument("--edge", choices=list(TURN), default="near")
-    ap.add_argument("--beyond", type=num, default=(0.035,), help="m of the fold past the tray's far edge; several with commas")
+    ap.add_argument("--beyond", type=num, default=(0.015,), help="m of the fold past the tray's far edge; several with commas")
     ap.add_argument("--press", type=float, default=0.03, help="m, width of the pressing fingertips")
     ap.add_argument("--friction", type=num, nargs="+", default=[(0.25, 0.61, 0.4)], help="cloth on cloth, on the drawer's floor, on tray and fingertips; several sets, with spaces between")
     ap.add_argument("--slope", action="store_true", help="the tray (with a long handle) slopes over the drawer's front all the time; its far end slides along the floor as it's drawn out")
-    ap.add_argument("--no-sweep", action="store_true", help="with --slope: lower the tray straight down, without drawing the overhanging part of the fold flat")
+    ap.add_argument("--sweep", action="store_true", help="with --slope: draw the overhanging part of the fold flat while setting the tray down (doesn't help)")
     ap.add_argument("--no-sway", action="store_true")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--out", type=Path, default=Path("runs/tray"))
@@ -177,7 +177,7 @@ def main():
     for rec in a.recording:
         for beyond in a.beyond:
             for mu in a.friction:
-                bench(rec, a.edge, beyond, a.press, mu, a.device, a.out, not a.no_sway, a.slope, not a.no_sweep)
+                bench(rec, a.edge, beyond, a.press, mu, a.device, a.out, not a.no_sway, a.slope, a.sweep)
 
 
 if __name__ == "__main__":
