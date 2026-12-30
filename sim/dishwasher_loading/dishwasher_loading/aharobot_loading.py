@@ -22,6 +22,7 @@ upper rack is out and the lower one pushed in. Moving racks with the robot is no
 
 from __future__ import annotations
 
+import functools
 import itertools
 import sys
 from dataclasses import dataclass, field
@@ -111,15 +112,16 @@ def set_sink_depth(depth: float):
 def chassis_blocked(x, y, yaw) -> bool:
     """True if the chassis footprint overlaps the counter (y > 0) or the open door."""
     c, s = np.cos(yaw), np.sin(yaw)
-    pts = []
-    for a in np.linspace(*CHASSIS[0], 6):
-        for b in np.linspace(*CHASSIS[1], 5):
-            pts.append((x + c * a - s * b, y + s * a + c * b))
-    pts = np.array(pts)
-    if np.any(pts[:, 1] > -0.01):
+    a, b = _footprint(*CHASSIS)
+    px, py = x + c * a - s * b, y + s * a + c * b
+    if py.max() > -0.01:
         return True
-    in_door = (pts[:, 0] > DOOR_X[0]) & (pts[:, 0] < DOOR_X[1]) & (pts[:, 1] > scene.DOOR_FRONT_Y - 0.02)
-    return bool(np.any(in_door))
+    return bool(np.any((px > DOOR_X[0]) & (px < DOOR_X[1]) & (py > scene.DOOR_FRONT_Y - 0.02)))
+
+
+@functools.lru_cache
+def _footprint(along, across):
+    return tuple(q.ravel() for q in np.meshgrid(np.linspace(*along, 6), np.linspace(*across, 5), indexing="ij"))
 
 
 def _higher(ctrl, q, item, up=0.12):
@@ -193,7 +195,8 @@ def turn_handle_away(ctrl, env, item, t, tr, most=3) -> bool:
     ctrl.move_joints(SIDE, q_hi, 1.5)
     ctrl.move_joints(SIDE, qs[0], 1.0)
     out = (cands[i][1][0] - c) * [1, 1, 0]
-    lower_onto_rim(ctrl, cands[i][1], -out / np.linalg.norm(out), tr)
+    if not lower_onto_rim(ctrl, cands[i][1], -out / np.linalg.norm(out), tr):
+        return turn_handle_away(ctrl, env, item, t, tr, most - 1)
     g.close_gripper(ctrl, SIDE)
     for pose in cands[i][2:]:
         straight(ctrl, pose, 0.6)
@@ -206,18 +209,17 @@ def turn_handle_away(ctrl, env, item, t, tr, most=3) -> bool:
     return turn_handle_away(ctrl, env, item, t, tr, most - 1)
 
 
-def feel_sideways(ctrl, env, item, t, tr) -> bool:
-    """Pinch the item's left or right rim from above and let go again: the arm then knows to
-    the millimetre where it is across the counter too. The camera is about a centimetre off,
-    and roll_over's fingers need better than that."""
+def feel_rim(ctrl, env, item, t, tr, ways) -> bool:
+    """Pinch the item's rim from above and let go again, on one of the sides `ways` (unit vectors
+    from its middle): the arm then knows to the millimetre where it is along that way too. The
+    camera is about a centimetre off, and roll_over's fingers need better than that."""
     m, d = env.model, env.data
     rb, rt, h, w = ITEM_TYPES[t].dims
-    R = g.tcp_frame(-Z, X)
     cands = []
-    for s in (1, -1):
-        at = EYES.pos + np.array([s * (rt - 0.006), 0, h - 0.015])
+    for u in ways:
+        at, R = EYES.pos + (rt - 0.006) * u + (h - 0.015) * Z, g.tcp_frame(-Z, abs(u))
         cands.append([(at + 0.12 * Z, R), (at, R)])
-    got = _reach_any(ctrl, env, cands, item, tr, "a side of the rim", from_here=False)
+    got = _reach_any(ctrl, env, cands, item, tr, "the rim to feel it", from_here=False)
     if got is None:
         return False
     i, qs = got
@@ -226,7 +228,7 @@ def feel_sideways(ctrl, env, item, t, tr) -> bool:
     straight(ctrl, cands[i][1], 1.2)
     g.close_gripper(ctrl, SIDE)
     if g.holding(m, d, SIDE, item):
-        EYES.pinched(g.tcp_pose(m, d, SIDE)[0], -(1, -1)[i] * X, t)
+        EYES.pinched(g.tcp_pose(m, d, SIDE)[0], -ways[i], t)
     g.set_gripper(ctrl, SIDE, 0.03)
     straight(ctrl, cands[i][0], 1.0)
     return True
@@ -837,22 +839,39 @@ def lowest_x(t, p, R) -> float:
 
 
 def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.05,
-               cands=None, groups=None) -> Trial:
+               cands=None, groups=None, passes=(400, 1500)) -> Trial:
     """Carry the held item to its rack pose (or one of `cands`), let go and score it.
     groups: lists of candidates to use instead, best first, for racks with high walls: base
-    and arm are solved together for one list after the other."""
+    and arm are solved together for one list after the other, with as many random starts as
+    each of `passes`."""
     m, d = env.model, env.data
     tr.stage = "plan place"
     plan2 = item_goal = None
     stats: dict = {}
     given = cands is not None
     room = ROOM_TO_LET_GO if ITEM_TYPES[item_type].kind == "plate" else None
-    for tries, (k, group) in itertools.product((400, 1500), enumerate(groups or ())):
+    tried = {}
+
+    def will_stand(p, R):
+        pos, Ri = p + R @ rel[0], R @ rel[1]
+        key = tuple(np.round(np.r_[pos, Ri[:, 2], Ri[:, 0] if ITEM_TYPES[item_type].handle else 0], 3))  # a glass looks the same all round
+        if key not in tried:
+            tried[key] = stands(env, it.name, pos, Ri)
+        return tried[key]
+
+    for tries, (k, group) in itertools.product(passes, enumerate(groups or ())):
+        if FREE_SPOTS:  # among other dishes: only where it will stay as it's put
+            # and where the opening fingers won't push a neighbour over
+            group = [c for c in group if fingers_clear(env, it.name, *c[1], release) and will_stand(*c[1])]
+            if not group:
+                continue
         got = solve_base(ctrl, [list(c) for c in group], [it.name], stats, tries=tries)
         if got is not None:
             plan2, cands = got[0], group
             plan2_R.R = cands[got[1]][1][1]
             tr.notes.append(f"base and arm solved together for the rack, choice {k + 1} of {len(groups)}")
+            if tried:
+                tr.notes.append(f"{sum(tried.values())} of {len(tried)} ways to set it down would stand")
             item_goal = [(p + R @ rel[0], R @ rel[1]) for p, R in cands[got[1]]]
             break
     if groups:
@@ -895,6 +914,8 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
             if plan2 is not None and spot is not own:
                 tr.notes.append(f"its own place can't be reached, taking the free one at {np.round(spot[:2], 2).tolist()}")
     if plan2 is None:
+        if tried:
+            tr.notes.append(f"{sum(tried.values())} of {len(tried)} ways to set it down would stand")
         tr.notes.append("no base pose reaches the rack target with this grasp")
         tr.notes.append(f"rejections: {stats}")
         return tr
@@ -2308,6 +2329,7 @@ def regrasp_foot(ctrl, env, item, tr) -> bool:
 
 # ------------------------------------------- one hand that opens wider than the bowl
 ROLL_AT_Y = 0.04  # bowl centre this far in from the counter edge for the pick
+DRAG_LAG = {"cup": 0.008, "bowl": 0.015}  # m: pulled along by its rim it tips, and its foot trails this far behind (6 to 22 seen)
 PAD = (0.030, 0.020, 0.015)  # m the finger pads reach behind and past the TCP, and to each side
 ROLL_BACK = 0.012  # m the TCP stays short of the bowl's centre: the palm is only 5.5 cm behind it
 _PROFILES: dict = {}
@@ -2337,10 +2359,11 @@ def finger_reach(m) -> float:
     return 0.020 if hand_open(m) > 0.08 else 0.015
 
 
-def lower_onto_rim(ctrl, grasp, inward, tr) -> None:
+def lower_onto_rim(ctrl, grasp, inward, tr) -> bool:
     """Lower the open fingers over a rim to the pose `grasp`. If the hand stops high, a finger
     came down on the rim, because the item isn't quite where it was seen: try a little
-    further out, then further in (`inward`: unit vector from the rim to the item's middle)."""
+    further out, then further in (`inward`: unit vector from the rim to the item's middle).
+    False, with the hand back above it, if none of that helped: pinching there would knock it over."""
     for off in (0.0, -0.014, 0.014):
         p, R = grasp[0] + off * inward, grasp[1]
         if off:
@@ -2348,8 +2371,12 @@ def lower_onto_rim(ctrl, grasp, inward, tr) -> None:
         straight(ctrl, (p, R), 1.2)
         high = g.tcp_pose(ctrl.m, ctrl.d, SIDE)[0][2] - p[2]
         if high < 0.008:
-            return
+            return True
         tr.notes.append(f"a finger stopped {1000 * high:.0f} mm high, on the rim")
+    straight(ctrl, (grasp[0] + 0.12 * Z, grasp[1]), 1.0)
+    if EYES is not None:
+        EYES.fresh = None  # it isn't where it was seen
+    return False
 
 
 def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
@@ -2362,7 +2389,7 @@ def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
         item_pose(ctrl, env, item, "pick")
     for k in range(5):
         c = EYES.pos.copy() if EYES is not None else d.xpos[b].copy()
-        if abs(c[1] - to_y) < (0.006 if t == "bowl" else 0.015):  # nudging a cup further only tips it
+        if abs(c[1] - to_y) < (0.006 if t == "bowl" and EYES is None else 0.015):  # nudging a cup further only tips it
             break
         if k:  # it stops a centimetre or so short: aim past by that much
             aim -= np.clip(c[1] - to_y, -0.02, 0.02)
@@ -2381,14 +2408,17 @@ def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
         q_hi = _higher(ctrl, qs[0], item)
         ctrl.move_joints(SIDE, q_hi, 1.5)
         ctrl.move_joints(SIDE, qs[0], 1.0)
-        lower_onto_rim(ctrl, grasp, Y, tr)
+        if not lower_onto_rim(ctrl, grasp, Y, tr):
+            return False
         g.close_gripper(ctrl, SIDE)
         p, R = g.tcp_pose(m, d, SIDE)
         if EYES is not None:
             EYES.pinched(p, Y, t)
-        straight(ctrl, (p + (aim - float(d.xpos[b][1] if EYES is None else EYES.pos[1])) * Y, R), 2.5)
+        lag = 0.0 if EYES is None or abs(aim - c[1]) < 0.02 else DRAG_LAG["bowl" if t == "bowl" else "cup"]
+        straight(ctrl, (p + (aim - lag - float(d.xpos[b][1] if EYES is None else EYES.pos[1])) * Y, R), 2.5)
         if EYES is not None:
             EYES.pinched(g.tcp_pose(m, d, SIDE)[0], Y, t)
+            EYES.pos = EYES.pos + lag * Y
         g.set_gripper(ctrl, SIDE, opening)
         p, R = g.tcp_pose(m, d, SIDE)
         straight(ctrl, (p + 0.14 * Z, R), 1.2)
@@ -2397,6 +2427,7 @@ def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
     return abs(y - to_y) < (0.016 if t == "bowl" else 0.02) and d.xmat[b][8] > 0.95
 
 
+PATIENT = False  # search longer for a way into the rack (the second try at a dish)
 ROOM_TO_LET_GO = 0.03  # m each finger must be able to open where a plate is let go
 MISSED = 0.04  # m from its place at which a cup or bowl is not let go
 PRESS = 12.0  # N the closed fingertips press on a plate to slide it
@@ -2510,14 +2541,69 @@ def _item_fits(m, d, item, pos, R, up, side=0.004, dishes_only=False) -> bool:
             mujoco.mj_kinematics(m, d2)
             mujoco.mj_comPos(m, d2)
             mujoco.mj_collision(m, d2)
-            for c in d2.contact[:d2.ncon]:
-                b1, b2 = m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]
-                if b not in (b1, b2):
-                    continue
-                other = b1 + b2 - b
-                if c.dist < 0 and m.body_rootid[other] != root and (
+            pair = m.geom_bodyid[d2.contact.geom]
+            pair = pair[(pair == b).any(1) & (d2.contact.dist < 0)]
+            for other in pair.sum(1) - b:
+                if m.body_rootid[other] != root and (
                         not dishes_only or m.body_jntnum[other] and m.jnt_type[m.body_jntadr[other]] == mujoco.mjtJoint.mjJNT_FREE):
                     return False
+    return True
+
+
+def keep_awake(m, d, names, on=True) -> None:
+    """With `sleep`, MuJoCo stops simulating whatever has hardly moved for 10 steps, also a glass that
+    stands tilted and is only just starting to fall: it then hangs there. A force too small to matter
+    keeps an object awake."""
+    for n in names:
+        d.xfrc_applied[m.body(n).id, 2] = 1e-9 if on else 0.0
+
+
+def stands(env, item, pos, R, seconds=1.0) -> bool:
+    """Would the item stay upside down if it's let go at (pos, R), and leave the others as they are?
+    Tried in a copy of the simulation, also 7 mm off to and fro, since it won't be let go exactly there."""
+    m, d = env.model, env.data
+    b, others = m.body(item).id, [m.body(n).id for n in env._item_names if n != item]
+    adr, dof = m.jnt_qposadr[m.body_jntadr[b]], m.jnt_dofadr[m.body_jntadr[b]]
+    quat = np.zeros(4)
+    mujoco.mju_mat2Quat(quat, np.asarray(R, float).ravel())
+    d2 = mujoco.MjData(m)
+    for dy in (0.0, 0.007, -0.007):
+        mujoco.mj_copyData(d2, m, d)
+        d2.qpos[adr:adr + 7] = np.r_[pos + dy * Y, quat]
+        d2.qvel[dof:dof + 6] = 0
+        keep_awake(m, d2, [item])
+        for _ in range(int(seconds / m.opt.timestep)):
+            mujoco.mj_step(m, d2)
+        if d2.xmat[b][8] > -0.9 or np.linalg.norm(d2.xpos[b] - pos) > 0.05:
+            return False
+        if any(d2.xmat[o][8] - d.xmat[o][8] > 0.1 or np.linalg.norm(d2.xpos[o] - d.xpos[o]) > 0.03 for o in others):
+            return False
+    return True
+
+
+def _rack_span(m, rack):
+    """The rack's outline in its own frame: smallest and largest (x, y) of its wires' middles."""
+    ids = [i for i in range(m.ngeom) if m.geom_bodyid[i] == m.body(rack).id and m.geom_contype[i]]
+    p = m.geom_pos[ids][:, :2]
+    return p.min(0), p.max(0)
+
+
+def fingers_clear(env, item, p, R, opening, spare=0.004) -> bool:
+    """Whether the fingers, open this far with the hand at (p, R), stay clear of the other cups and bowls."""
+    m, d = env.model, env.data
+    pads = np.array([[x, s * y, z] for x in np.linspace(-PAD[2], PAD[2], 3) for s in (-1, 1)
+                     for y in (opening, opening + 0.004) for z in np.linspace(-PAD[0], PAD[1], 6)])
+    at = p + pads @ R.T
+    for n in env._item_names:
+        t = env._item_type[n]
+        if n == item or ITEM_TYPES[t].kind != "hollow":
+            continue
+        rb, rt, h, _ = ITEM_TYPES[t].dims
+        b = m.body(n).id
+        q = (at - d.xpos[b]) @ d.xmat[b].reshape(3, 3)
+        r = np.interp(q[:, 2], [0, h], [rb, rt])
+        if np.any((q[:, 2] > -spare) & (q[:, 2] < h + spare) & (np.hypot(q[:, 0], q[:, 1]) < r + spare)):
+            return False
     return True
 
 
@@ -2537,7 +2623,8 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
     if not pull_to_edge(ctrl, env, it.name, t, tr):
         return tr
     if EYES is not None and t == "bowl":
-        feel_sideways(ctrl, env, it.name, t, tr)
+        feel_rim(ctrl, env, it.name, t, tr, (-Y,))  # it tips while it's pulled, and lands a bit further back
+        feel_rim(ctrl, env, it.name, t, tr, (X, -X))
     tr.stage = "side pick"
     b = m.body(it.name).id
     # from the camera: across the counter as seen at the start, to and fro as felt at the rim
@@ -2615,7 +2702,6 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
     o, Rr = env.frame_pose("lower_rack" if tgt.where == "dishwasher_lower" else "upper_rack")
     ang = np.linspace(0, 2 * np.pi, 24, endpoint=False)
     rim = np.c_[rt * np.cos(ang), rt * np.sin(ang), np.full_like(ang, h)]
-    places = []
     q6 = float(plan.qs[1][5])
     # turn whichever way has more room, and leave the bowl off level by what the wrist lacks
     # (the grip may have tilted it already; joint 6 may count either way about the approach)
@@ -2637,14 +2723,13 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
     near = ((0.0, 0.0), (0.02, 0.0), (-0.02, 0.0)) if high_wall and t != "bowl" else ((0.0, 0.0),)
     # Among other dishes: if its place is too tight, further along the row
     further = [(dx * s, 0.0) for dx in (0.04, 0.06, 0.08, 0.10) for s in (1, -1)] if FREE_SPOTS and t != "bowl" else []
-    for shifts in [near] + [(f,) for f in further]:
-        if places:
-            break
-        if shifts is not near:
-            tr.notes.append(f"trying {100 * shifts[0][0]:.0f} cm along the row")
-        for lean, spin, tilt in itertools.product(np.radians(LEANS) if high_wall else (0.0,),
+
+    def fitting(shifts, any_tilt=True, leans=LEANS):
+        """Ways to hold it over its place, moved by each of `shifts`, that fit between what's there."""
+        places = []
+        for lean, spin, tilt in itertools.product(np.radians(leans) if high_wall else (0.0,),
                                                   np.linspace(0, 2 * np.pi, 12, endpoint=False),
-                                                  (lack,) if t == "bowl" else (lack, lack + more)):
+                                                  (lack,) if t == "bowl" or not any_tilt else (lack, lack + more)):
             R1 = g.rot_about(Z, spin) @ g.rot_about(Y, np.pi)
             _, tR = g.tcp_for_item(rel, np.zeros(3), R1)
             opens = np.cross(tR[:, 2], Z)
@@ -2657,6 +2742,14 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
                     continue  # such as a mug's handle over the rack's wall
                 tp, tR = g.tcp_for_item(rel, pos, Ri)
                 places.append(((tp + pre_height() * Z, tR), (tp, tR), tilt != lack, lean))
+        return places
+
+    for shifts in [near] + [(f,) for f in further]:
+        if shifts is not near:
+            tr.notes.append(f"trying {100 * shifts[0][0]:.0f} cm along the row")
+        places = fitting(shifts)
+        if places:
+            break
     # Sideways into the rack first; straight in, the wrist would sit in the rack's front wall
     places.sort(key=lambda pp: 3.0 * pp[2] + abs(pp[1][1][1, 2]) + (1.0 if pp[1][1][1, 2] > 0.3 else 0.0))
     Controller.EXACT_ROLL = True
@@ -2668,10 +2761,32 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
                   for off, lean in order] if high_wall else []
         groups = [q for q in groups if q]
         if high_wall and not groups:
+            tr.stage = "plan place"
             tr.notes.append(f"the {t} doesn't fit at its place in the rack")
-            return tr
-        return place_held(ctrl, env, it, t, tr, rel, True, release=opening, cands=[p[:2] for p in places],
-                          groups=groups)
+        else:
+            place_held(ctrl, env, it, t, tr, rel, True, release=opening, cands=[p[:2] for p in places], groups=groups,
+                       passes=(400,) if FREE_SPOTS and not PATIENT else (400, 1500))
+        if FREE_SPOTS and high_wall and tr.stage == "plan place":
+            # The arm can't get in there past the other dishes: anywhere else in the rack where it
+            # would stand, nearest first
+            (x0, y0), (x1, y1) = _rack_span(m, "upper_rack")
+            grid = [(x - tgt.pos[0], y - tgt.pos[1]) for x in np.arange(x0 + rt, x1 - rt + 0.001, 0.03)
+                    for y in np.arange(y0 + rt, y1 - rt + 0.001, 0.03)]
+            # places the dishes still to come were meant to have, last
+            to_come = [(v.pos[:2], ITEM_TYPES[v.type].dims[1]) for n, v in env.layout.rack_targets.items()
+                       if n != it.name and v.where == tgt.where and abs(Rr.T @ (d.xpos[m.body(n).id] - o)).max() > 0.4]
+            taken = lambda q: any(np.linalg.norm(tgt.pos[:2] + q - c) < rt + r for c, r in to_come)  # noqa: E731
+            grid.sort(key=lambda q: (taken(q), np.hypot(*q)))
+            there = [Rr.T @ (d.xpos[m.body(n).id] - o) for n in env._item_names if n != it.name]
+            there = np.array([p[:2] for p in there if abs(p).max() < 0.4] or [[9.0, 9.0]])
+            grid = [q for q in grid if np.linalg.norm(there - tgt.pos[:2] - q, axis=1).min() > 1.5 * rt]  # not on top of another
+            groups = [[p[:2] for p in fitting((q,), False, LEANS[:1])] for q in grid]
+            groups = [q for q in groups if q]
+            tr.notes.append(f"looking further away in the rack: it fits at {len(groups)} other places")
+            if groups:  # half a dozen places at a time
+                groups = [sum(groups[k:k + 6], []) for k in range(0, len(groups), 6)]
+                place_held(ctrl, env, it, t, tr, rel, True, release=opening, cands=groups[0], groups=groups, passes=(800,))
+        return tr
     finally:
         Controller.EXACT_ROLL = False
 
