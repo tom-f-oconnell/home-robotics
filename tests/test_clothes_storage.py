@@ -66,3 +66,38 @@ def test_garments_stay_put_when_the_simulation_runs():
     before = {it.name: w.d.body(it.name).xpos.copy() for it in w.home.items} | {"garment": w.d.body("garment").xpos.copy()}
     mujoco.mj_step(w.m, w.d, 500)
     assert max(np.linalg.norm(w.d.body(n).xpos - p) for n, p in before.items()) < 0.03
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+@pytest.mark.parametrize("home,kind", [(22, "tshirt"), (20, "tshirt")])  # lying flat, and folded small and thick
+def test_pulls_a_finished_fold_to_the_edge_of_the_table(robot, home, kind, monkeypatch):
+    import put_away as pa
+
+    monkeypatch.setattr(pa, "pick", lambda *a: False)  # stop there
+    r = pa.job((robot, home, kind, None, True, "clothes_jaws", False, True))
+    assert r["stage"] == "pull out", r["notes"]
+    assert 2.0 < r["sticks_out_cm"] < 7.5
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_the_second_arm_notices_the_hanging_garment(robot):
+    import dresser as dr
+    import mujoco
+    import put_away as pa
+
+    w = dr.World(22, robot, "tshirt", gripper="clothes_jaws")
+    hang = pa.Hanging(w)
+    d2 = mujoco.MjData(w.m)
+    d2.qpos[:] = w.d.qpos
+    assert not hang.touched(d2)
+    # bring the other hand to where the garment hangs
+    ctrl = pa.al.Controller(w.m, d2)
+    p, _ = pa.g.tcp_pose(w.m, d2, pa.S)
+    hits = 0
+    for n in (pa.Y, -pa.Y, pa.X, -pa.X):
+        q, err = ctrl._ik_search(pa.Holder.side, p - [0, 0, 0.12], pa.g.tcp_frame(-pa.Z, n), 200, 0.01)
+        if err < 0.03:
+            d2.qpos[ctrl.qadr[pa.Holder.side]] = q
+            hits += 1
+            assert hang.touched(d2)
+    assert hits
