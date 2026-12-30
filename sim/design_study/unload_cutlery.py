@@ -200,10 +200,11 @@ def unload_seen(env, ctrl, robot, log=print, looks=16, seed=0):
         found = eyes.basket()
         again = lambda f: sum(np.linalg.norm(f.pos - p) < 0.015 for p in failed)  # noqa: E731
         enough = 1.3 if not idle else 1.1
-        good = [f for f in found if f.sure > enough and again(f) <= idle]
+        # and sure of the type too, unless nothing better is left
+        good = [f for f in found if f.sure > enough and again(f) <= idle and (f.margin > 0.08 or idle)]
         # long pieces first, as they lie across the teaspoons
         good.sort(key=lambda f: -f.sure + (0.3 if f.type == "teaspoon" else 0.0) + 0.3 * again(f))
-        log(json.dumps(dict(look=look, found=[(f.type, round(float(f.sure), 2)) for f in found], worth_trying=len(good),
+        log(json.dumps(dict(look=look, found=[(f.type, round(float(f.sure), 2), round(float(f.margin), 2)) for f in found], worth_trying=len(good),
                             sim_s=round(d.time - t0), wall_s=round(time.time() - w0))))
         if not good:
             idle += 1
