@@ -659,6 +659,37 @@ the table) didn't move it either, 0 to 1.5 cm in 6 runs (`docs/runs/grippy_pull_
 1 to 4 cm, but the layer on top slides and the fold opens: 11 of 12 met the rule before, 4 of 12 after
 (`docs/runs/draw_out_1229`).
 
+*Folding on a drop-leaf table* (`sim/clothes_storage`: the last fold ends with its edge about 4 cm past the hinge, on the raised
+leaf, which then swings down). With the leaf up this is the same flat table, so the folds don't change; only where the hinge
+runs under them matters. Worked out without cloth for all 33 garments (seed 0; the pitch arms refuse one short top), the same on both designs.
+Distances from the robot's middle, with a leaf 26 cm deep and its bar 3.5 cm in front of that:
+
+| | folded edge ends | hinge | leaf's front edge | cloth starts |
+| --- | --- | --- | --- | --- |
+| long tops | 39 to 41 cm, facing the robot | 43 to 45 cm | 17 to 19 cm | 25 to 28 cm |
+| short trousers | 39 to 44 cm, facing the robot | 43 to 48 cm | 17 to 22 cm | 25 to 35 cm |
+| long trousers | 2 to 4 cm to the robot's right | 0 to 2 cm to its left | 24 to 26 cm to its right | 16 to 23 cm to its right |
+
+So the garments stay where they are in front of the robot, and it stands up to 5 cm closer to the table than the 22 cm used so far
+(8.5 cm with the bar). There is room: the base's front is at 7 cm, and in the folds tried (5 garments per design) no arm part other than
+the fingers came nearer than 5.9 cm to a table starting at 13 cm. For long trousers the robot stands with the leaf on its right, so one leaf
+is enough: it stands at another side of the table. The *open* edge can't face the robot over this leaf, since that edge ends
+at 23 cm; it can be had by standing with the leaf on the left (long trousers). Short tops lie turned by 20 to 40
+degrees on the pitch arms, so their edge isn't parallel to the hinge; not worked out.
+*How accurately the edge lands* (`fold_edge.py` on the 56 folds of `refuse_others_1229`, simulated cloth, one position; table in
+`docs/runs/fold_edges_1230`). Middle of the edge against the plan, + = further onto the leaf; the last column is how far it would
+stick out, aiming at 4 cm, with the hinge moved by the steady part of the miss:
+
+| | miss | steady part | sticks out |
+| --- | --- | --- | --- |
+| long tops | -18 to +30 mm | none | 2.2 to 7.0 cm |
+| long trousers | -23 to -9 mm | -17 mm | 3.4 to 4.8 cm |
+| short trousers | +8 to +54 mm | +20 mm | 2.8 to 7.4 cm |
+
+Long trousers miss by nearly the same every time, so the hinge can allow for it. The edge isn't straight, though: single strips of it are
+up to 6 cm off in garments that were in one piece. The 14 garments of these 28 that were in loose pieces have to be measured again.
+Not known yet: whether a whole garment's fold stays together when the leaf goes down.
+
 *Long trousers.* A first fix, carrying the leg round an arc, was wrong: 9 of 24 on the two
 designs against 17 of 24 (`docs/runs/fix_trousers_1229`). It is gone. `leg_bench.py` (a leg-sized strip, no arm, CPU) reproduces both: the crease is pulled
 to the waist while the hand comes down, and the crotch, 14.5 cm from the waistband, turns

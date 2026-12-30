@@ -39,6 +39,10 @@ Y_IN = 0.02  # closed: the inside starts this far behind the front
 TABLE_X, TABLE_W, TABLE_D, TABLE_Z = -0.95, 0.70, 0.50, 0.75  # the side table
 OVERHANG = 0.06  # how far the folded edge sticks out over the table's front edge (less for short ones)
 TABLE_Y = 0.10  # the table's front edge
+# A table with a pull-out shelf instead (World(shelf=True)): right under a thin top, pulled out while clothes are folded, so
+# that they lie across both. Then it's pushed in until the fold's edge sticks out over it. A bar on each front corner to hold it by.
+SHELF_D, SHELF_T, SHELF_STEP, SHELF_KG, SHELF_N, SHELF_MU = 0.26, 0.005, 0.003, 1.0, 4.0, 0.3  # how far out, thickness, step down, mass, sliding friction, cloth on it
+SHELF_BAR, SHELF_BAR_X = 0.035, 0.28  # the bars are this far in front of it, and left and right of the middle
 HANDLE_OUT = 0.045  # handle bar in front of the drawer
 HANDLE_X = 0.18  # handles are this far left and right of the middle
 FACING = {"front": 0.0, "right": np.pi / 2, "back": np.pi, "left": -np.pi / 2}  # turn about z
@@ -190,7 +194,21 @@ def carried_xml(kind: str, style: str, held: str = "spine", rgb=(0.1, 0.45, 0.45
     return seg(0)
 
 
-def scene_xml(home: Home, kind: str | None, style: str = "flat", held: str = "spine") -> str:
+def shelf_xml():
+    """Origin: middle of its front edge, top side, pulled out."""
+    w = TABLE_W - 0.02
+    g = [_box("shelf_g", (w, SHELF_D + 0.15, SHELF_T), (0, (SHELF_D + 0.15) / 2, -SHELF_T / 2), (0.75, 0.66, 0.54, 1),
+              f'mass="{SHELF_KG}" condim="4" priority="1" friction="{SHELF_MU} 0.005 0.001"')]
+    for h, sx in (("r", 1), ("l", -1)):
+        x = sx * SHELF_BAR_X
+        g.append(_box(f"shelf_bar_{h}", (0.12, 0.010, 0.012), (x, -SHELF_BAR, -SHELF_T / 2), (0.25, 0.25, 0.27, 1), 'mass="0.04" friction="1 0.01 0.001"'))
+        for e in (-0.056, 0.056):
+            g.append(_box(None, (0.008, SHELF_BAR, 0.004), (x + e, -SHELF_BAR / 2, -SHELF_T / 2), (0.25, 0.25, 0.27, 1), 'mass="0.01"'))
+    return (f'<body name="shelf" pos="{TABLE_X} {TABLE_Y - SHELF_D} {TABLE_Z - SHELF_STEP}"><joint name="shelf" type="slide" axis="0 1 0" range="0 {SHELF_D}" '
+            f'limited="true" damping="6" frictionloss="{SHELF_N}"/>{"".join(g)}</body>')
+
+
+def scene_xml(home: Home, kind: str | None, style: str = "flat", held: str = "spine", shelf: bool = False) -> str:
     b = []
     d_out = IN_D + 2 * T
     x_out = IN_W / 2 + 2 * T + 0.004
@@ -217,6 +235,8 @@ def scene_xml(home: Home, kind: str | None, style: str = "flat", held: str = "sp
     b.append(_box("table", (TABLE_W, TABLE_D, 0.03), (TABLE_X, TABLE_Y + TABLE_D / 2, TABLE_Z - 0.015), (0.70, 0.60, 0.48, 1), SOFT))
     for sx in (-1, 1):
         b.append(_box(None, (0.03, TABLE_D - 0.1, TABLE_Z - 0.03), (TABLE_X + sx * (TABLE_W / 2 - 0.02), TABLE_Y + TABLE_D / 2, (TABLE_Z - 0.03) / 2), (0.6, 0.5, 0.4, 1)))
+    if shelf:
+        b.append(shelf_xml())
     b += [block_xml(it, TYPES[it.type][2]) for it in home.items]
     if kind:
         b.append(carried_xml(kind, style, held))
@@ -227,23 +247,23 @@ def scene_xml(home: Home, kind: str | None, style: str = "flat", held: str = "sp
 <geom name="wall" type="box" size="2.5 0.01 1.3" pos="0 0.62 1.3" rgba="0.88 0.88 0.85 1"/>
 <camera name="view" pos="-1.75 -2.0 1.95" xyaxes="0.80 -0.60 0 0.30 0.40 0.866"/>
 <camera name="drawer_view" pos="0 -0.95 1.75" xyaxes="1 0 0 0 0.80 0.60"/>
-{"".join(b)}</worldbody></mujoco>'''
+{"".join(b)}</worldbody>{'<contact><exclude body1="world" body2="shelf"/></contact>' if shelf else ''}</mujoco>'''
 
 
 class World:
     """The scene with the robot in it. `kind` is the garment staged on the table (or None)."""
 
     def __init__(self, seed=0, robot: str | None = "tall", kind: str | None = None, home: Home | None = None,
-                 held: str = "spine", gripper: str | None = None, lies: tuple | None = None):
+                 held: str = "spine", gripper: str | None = None, lies: tuple | None = None, shelf: bool = False):
         """`lies` (x, y, yaw): the garment lies on the table as folding left it, its near edge y inside the
-        table's front edge, instead of sticking out over that edge ready to be gripped."""
-        self.lies = lies
+        table's front edge, instead of sticking out over that edge ready to be gripped. `shelf`: the table has a pull-out shelf, out at first; y < 0 is then on it."""
+        self.lies, self.shelf = lies, shelf
         self.home = home or random_home(seed)
         self.kind, self.robot, self.held = kind, robot, held
         self.gripper = gripper or (variants.ROBOTS[robot].gripper if robot else None)
         self.truth = next((r for r in self.home.regions if r.type == kind), None)
         self.style = self.truth.style if self.truth else "flat"
-        xml = scene_xml(self.home, kind, self.style, held)
+        xml = scene_xml(self.home, kind, self.style, held, shelf)
         spec = variants.attach(xml, robot, gripper=self.gripper) if robot else mujoco.MjSpec.from_string(xml)
         self.m = spec.compile()
         self.d = mujoco.MjData(self.m)

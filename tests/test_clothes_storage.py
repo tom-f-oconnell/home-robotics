@@ -114,3 +114,21 @@ def test_the_second_arm_notices_the_hanging_garment(robot):
             hits += 1
             assert hang.touched(d2)
     assert hits
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_slides_the_table_shelf_in_and_out(robot):
+    import dresser as dr
+    import mujoco
+    import put_away as pa
+
+    w = dr.World(50, robot, "tshirt", gripper="clothes_jaws", lies=(0.0, -0.08, 0.0), shelf=True)
+    w.reset(base=(0.0, pa.CLEAR_Y, np.pi / 2))
+    ctrl = pa.al.Controller(w.m, w.d)
+    tr = pa.Trial(robot, 50, "tshirt")
+    ctrl.run(0.3)
+    assert pa.free_edge(w, ctrl, tr), tr.notes
+    assert 2.0 < tr.result["sticks_out_cm"] < 5.0 and tr.result["fold_moved_cm"] < 1.0
+    w.d.qpos[w.m.joint("garment_free").qposadr[0]] += 5  # taken away
+    mujoco.mj_forward(w.m, w.d)
+    assert pa.slide_shelf(w, ctrl, tr, dr.TABLE_Y - dr.SHELF_D), tr.notes
