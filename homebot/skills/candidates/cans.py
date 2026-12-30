@@ -681,7 +681,8 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
             looks = looks[:1] + looks[4:] + looks[1:4]
         if h in tip:
             looks = [(None, a) for a in (0.0, 0.03, -0.03, 0.05)]
-        for start, along in looks:
+        looks = [(st, a, deg) for deg in ((90, 60) if h in tip else (0,)) for st, a in looks]  # the hook holds a lid until about 70 degrees
+        for start, along, deg in looks:
             out = -0.08 if h == "left" else 0.08  # towards the hand's own side
             for side in (0.0, 0.04, -0.04, out) if start is None else (0.0,):
                 for z in (over, over + 0.10, over + 0.20, over + 0.30):
@@ -698,12 +699,11 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
                             to_shoulder /= np.linalg.norm(to_shoulder)
                             turns = (float(np.arctan2(np.cross(-fwd, to_shoulder)[2], -fwd @ to_shoulder)),)
                         for turn in turns:
-                            for deg in (90, 60):
-                                t = rot_about(UP, turn) @ -fwd
-                                steep = rot_about(UP, np.arctan2(t[1], t[0]) - np.arctan2(toe[1], toe[0])) @ R
-                                tilt = lambda a, steep=steep, t=t: rot_about(np.cross(t, -UP), np.radians(a)) @ steep  # noqa: E731
-                                s1 = spot + UP * 0.06 + t * 0.05  # the lid slides off half way through the tilt: then it drops within 5 cm of `spot`
-                                ways.append([(s1 + UP * 0.12, steep), (s1, tilt(deg / 3)), (s1, tilt(deg)), (s1 + UP * 0.32, tilt(deg))])
+                            t = rot_about(UP, turn) @ -fwd
+                            steep = rot_about(UP, np.arctan2(t[1], t[0]) - np.arctan2(toe[1], toe[0])) @ R
+                            tilt = lambda a, steep=steep, t=t: rot_about(np.cross(t, -UP), np.radians(a)) @ steep  # noqa: E731
+                            s1 = spot + UP * 0.06 + t * 0.05  # the lid slides off half way through the tilt: then it drops within 5 cm of `spot`
+                            ways.append([(s1 + UP * 0.12, steep), (s1, tilt(deg / 3)), (s1, tilt(deg)), (s1 + UP * 0.32, tilt(deg))])
                     else:
                         flats = [tcp_frame(fwd, right)]
                         flats.append(flats[0] @ np.diag([-1.0, -1.0, 1.0]))
@@ -755,8 +755,15 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
             for dz in (0.02, 0, 0.02, 0):  # a small shake
                 r.move_hands({h: (way[2][0] + UP * dz, way[2][1])}, 0.15, correct=0)
             r.wait(0.5)
+            on = lambda h=h: ctx.world.touching(ctx.memory["held"][h], ctx.memory.get("hanging", {}).get(ctx.memory["held"][h], ""))  # noqa: E731
+            for dz in (0.05, 0, 0.05, 0, 0.05, 0):
+                if not on():
+                    break
+                r.move_hands({h: (way[2][0] + UP * dz, way[2][1])}, 0.15, correct=0)
+                r.wait(0.1)
             ctx.note("the toe over the opening", off_middle_mm=[round(1000 * float((ctx.world.pose(ctx.memory["held"][h])[0] + ctx.world.pose(ctx.memory["held"][h])[1] @ np.array(ctx.tools.get(ctx.memory["held"][h])["toe"]["pos"]) - c) @ v)) for v in (fwd, right)])
-            ctx.memory.get("hanging", {}).pop(ctx.memory["held"][h], None)
+            if not on():
+                ctx.memory.get("hanging", {}).pop(ctx.memory["held"][h], None)
         else:
             r.swing_to_pose(h, way[0], carried=item_bodies(ctx, ctx.memory["held"][h]), joints=shape)
             _move(ctx, h, way[0], 1.0, 3)

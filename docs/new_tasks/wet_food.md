@@ -14,7 +14,12 @@ How to run it, and which parts other scenes can use: [sim/cat_wet_food/README.md
 | Questions put to Tom | none |
 | Input from Tom | the request, with its hints about the tab, the spoon and the pedal |
 | Every step works, tested piece by piece | about 03:18 UTC (77 min) `tall_onepost`; 03:43 UTC (102 min) `pitch_onepost` |
-| (being filled in) | |
+| First run without a break that served the food and put can and lid in the trash | about 05:00 UTC (3 h), both robots |
+| First run without a break passing every step and every check | about 05:15 UTC (3 h 15 min) `tall_onepost`; about 05:55 UTC (3 h 55 min) `pitch_onepost` |
+| End of the last round of runs | @@END@@ |
+
+A plausible solution, in pieces, took 1 h 20 min. Making it run in one go on several layouts took more than twice as long again. Part of that was merging:
+four other threads changed the same arm code at the same time.
 
 ## Tom's two questions
 
@@ -24,6 +29,7 @@ the tab's ring and the arm's lift pulls straight up. The lid stays hanging on th
 touches its sharp edge, and the robot tips it off over the trash.
 
 - A can also needs something to hold it down. Here that is a holder on the counter with two lips over the rim.
+  The can may shift up to 8 mm in it while the lid comes off. The next steps look for it again.
 - Raising the ring took up to 49.5 ± 10.3 N on an 8.5 cm can
   ([Wenk et al. 2016](https://srv-clst-301-data66.zhaw.ch/bitstream/11475/2073/2/2016_Wenk_Evaluation%20of%20the%20Accessibility%20of%20Selected%20Packaging.pdf)).
   A patent gives about 18 N to pop and 44 N to pull for ordinary ends
@@ -40,7 +46,15 @@ An arm could press it too, by estimate, with the hand pointing down, but the rob
 
 ## Results
 
-Runs with the final code are under way.
+@@RESULTS@@
+
+### What went wrong on the way, and what fixed it
+
+- **The hook landed on the tab instead of in its ring.** It had 0.9 mm of clearance on one side and 2.9 mm on the other. It is now centred, checks that it reached the lid, and tries again if not.
+- **The arm sprang up when the tab popped**, tore the lid and threw it off the hook. Under a 50 N pull the pitch arm gives about 14 mm. The arm now brakes as soon as the pull is gone. A real arm will do this too, so test it with a cheap can and no cat.
+- **The can jammed in its holder** when the hand moved fast, trailed its commands and tilted by 2 degrees. It now slides slowly.
+- **The pitch arm hit its own base at the trash can.** It can only tilt a hand in the upright plane through its shoulder, so the skill now works that angle out, and lets go of the can with the hand pointing down.
+- **Once the lid missed the trash can**, and the task went on to serve the dish. A missed lid now stops the task. The cause of that one miss was not found: the lid drops within 5 cm of the middle in the four drops measured since.
 
 ## Choices Claude made without asking
 
@@ -63,5 +77,5 @@ Runs with the final code are under way.
 
 ## Before a real robot does this
 
-- Watch the lid. If it falls off the hook the task stops, and a person has to pick it up. Keep the cat out until the lid is in the trash.
+- Watch the lid. If it falls off the hook or misses the trash can the task stops, and a person has to pick it up. Keep the cat out until the lid is in the trash.
 - Measure the pull on Tom's own cans with a luggage scale through the tab, and the pedal with a kitchen scale.
