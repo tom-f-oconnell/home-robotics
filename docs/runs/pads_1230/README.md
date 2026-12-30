@@ -47,4 +47,20 @@ and with the usual friction (0.25 / 0.61 / 0.61, [sewn_1230](../sewn_1230/README
 - No hand left with cloth on it, no fingers in the table, no arms overlapping. Cloth deep in a finger while held in 5 of
   48 grips, never after opening.
 
-The recordings (.npz) and videos are on hal in `fold_runs/pads_seed0` and `fold_runs/pads_shorttops_seed1`.
+## Long trousers: 22 of 24
+
+`KINDS=pant_long SEED=0` with the same friction, at acc6455, 24 runs, no crashes, no refusals.
+
+| Long trousers | tall_onepost | pitch_onepost |
+| --- | --- | --- |
+| Pads | 11 of 12 | 11 of 12 |
+| Whole finger grippy | 11 of 12 | 10 of 12 |
+| Usual friction | 12 of 12 | 12 of 12 |
+
+- With these, all 33 garments on both designs from seed 0: 49 of 66 pass with pads, 42 with the whole finger grippy and
+  58 with the usual friction.
+- Failing: Seen_7 on tall_onepost (p0-p4 18.8 cm, at most 8.9) and Seen_4 on pitch_onepost (p1-p5 11.5 cm, at most 8.5).
+- 10 on each design pass and are neat.
+- No hand left with cloth on it, no fingers in the table, no arms overlapping, and no cloth deep in a finger in 48 grips.
+
+The recordings (.npz) and videos are on hal in `fold_runs/pads_seed0`, `pads_shorttops_seed1` and `pads_trousers_seed0`.
