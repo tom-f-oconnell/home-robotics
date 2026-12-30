@@ -21,7 +21,7 @@ from cycle import Cycle, let_sleep  # noqa: E402
 from motions import Controller, Mover, scene, variants, wd  # noqa: E402
 
 START_BASE = (-0.9, -1.45, np.pi / 2)
-ONLY = ("racks", "pod", "lid", "door", "press", "open", "pull")
+ONLY = ("racks", "pod", "lid", "door", "press", "open", "pull", "start")
 
 
 def build(robot, seed, fill=1.0, dishes=True, base=START_BASE, noslip=10, sleep=True):
@@ -82,8 +82,8 @@ def run(robot, seed, on_step=None, dishes=True, only=None, say=print, tries=3, p
     cy = Cycle(mv, tries=tries, plan_seconds=plan_seconds)
     before = standing(m, d, lay)
     ok = True
-    if only is None or only in ONLY[:5]:
-        if only in ("door", "press", "lid"):  # a pod is already in the cup
+    if only is None or only in (*ONLY[:5], "start"):
+        if only in ("door", "press", "lid", "start"):  # a pod is already in the cup
             mouth, D = cy.cup_frame()
             a = m.joint("pod_0_free").qposadr[0]
             d.qpos[a:a + 7] = [*(mouth - D[:, 1] * (wd.CUP_DEPTH - wd.POD[2] - 0.001)), 1, 0, 0, 0]
@@ -96,7 +96,7 @@ def run(robot, seed, on_step=None, dishes=True, only=None, say=print, tries=3, p
         else:
             ok = {"pod": lambda: cy.step("pod into cup", cy.pod_into_cup), "lid": lambda: cy.step("shut lid", cy.shut_lid),
                   "door": lambda: cy.step("shut door", cy.shut_door),
-                  "press": lambda: cy.step("press start twice", cy.press_start)}[only]()
+                  "start": cy.shut_and_start, "press": lambda: cy.step("press start twice", cy.press_start)}[only]()
     started = ok and machine.state == "running"
     reopened = None
     if (only is None and started) or only in ("open", "pull"):
@@ -133,8 +133,10 @@ def main():
     ap.add_argument("--plan-seconds", type=float, default=25.0)
     ap.add_argument("--video", default=None, help="folder for MP4s")
     ap.add_argument("--out", default=None, help="JSON lines file to add results to")
+    ap.add_argument("--button", choices=("front", "top"), default="front", help="on the front, or on the door's top edge")
     args = ap.parse_args()
     scene.use_dishwasher(args.dishwasher)
+    scene.BUTTON = args.button
     for seed in args.seeds:
         for robot in args.robot:
             frames, rend = [], [None, 0]

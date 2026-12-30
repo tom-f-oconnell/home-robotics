@@ -19,24 +19,24 @@ python -m pytest sim/dishwasher_cycle/tests
 
 ## Results
 
-Whole routine (start, then reopen and pull out both racks in turn), racks loaded with 18 to 21 dishes and
-pieces of cutlery, final code, layouts 4 to 6:
+Whole routine (start, then reopen and pull out both racks in turn) with loaded racks, on layouts not used
+while working on it:
 
 | | simple dishwasher | realistic dishwasher |
 | --- | --- | --- |
-| `tall_onepost` | 2 of 3 | 3 of 3 |
-| `pitch_onepost` | 2 of 3 | 3 of 3 |
+| button on the front, layouts 7 to 9, `tall_onepost` | 3 of 3 | 3 of 3 |
+| button on the front, layouts 7 to 9, `pitch_onepost` | 3 of 3 | 3 of 3 |
+| button on the door's top edge, layout 10, `tall_onepost` | 1 of 1 | 1 of 1 |
+| button on the door's top edge, layout 10, `pitch_onepost` | 1 of 1 | 1 of 1 |
 
-- The two misses: no pod picked in 8 tries, and the detergent lid blocked by a stray pod lying in
-  the fingers' way, which the robot doesn't clear up yet.
-- Racks, door and button worked in all runs, sometimes on the second or third try.
-- **Picking the pod is the weak step.** It took 1 to 7 tries. A finger that lands on a neighbouring pod or on the
-  bucket's wall is what spoils it; grasps that go down without touching anything nearly always work.
-- No dish fell over. In one layout a spoon shifted in the basket. In earlier runs plates rolled up to 17 cm
-  along their slot in the simple rack, still upright.
-- A whole routine takes 7 to 11 minutes of simulated time.
+- **Pod into the cup:** on its own, 19 of 20 on the first try and 1 on the second (10 layouts, both robots). In the
+  16 whole runs, 11 needed one try and the others 2 to 5. An earlier version needed up to 7 and sometimes gave up.
+- **Stray pods:** a pod dropped on the door is noticed and put back in the bucket before the lid is shut (8 of 8).
+- **Top-edge button:** the door latched 2.7 to 2.9 s after the second press; the machine allows 4 s.
+- No dish fell over; in one layout a table knife shifted in the basket.
+- A whole routine takes 6.5 to 11.5 minutes of simulated time.
 - After the loading task (one dinner plate), both robots started the machine in the same simulation (one run each,
-  with slightly earlier code).
+  with earlier code).
 
 ## Using it from another task
 
@@ -61,7 +61,9 @@ With `scene.WORKING` the racks roll at 15 N instead of 25 N. `scene.BUCKET = Fal
   and the **base** pushes or pulls, facing the counter and driving straight.
 - The realistic door is too long to reach over. There the robot stands **beside** the open door, uses the
   rack's side end, and lifts the door by its corner, in stages: the door's springs hold it in between.
-- After a miss in the bucket it stirs the pods with closed fingers, then tries another.
+- A pod is only picked where the fingers have room to go down *and* to close: a neighbour in the way of one finger
+  was the main cause of misses. If no pod lies like that, it stirs the bucket with closed fingers and looks again.
+  If the fingers meet something on the way down, it backs off instead of squeezing.
 
 ## What is assumed
 
@@ -71,17 +73,18 @@ Positions come from the simulator, not cameras. None of these were measured on a
 - racks 15 N to roll; door 6 kg, springs carry 75% of it, friction holds the rest
 - latch: a 22 to 26 N push near the top closes it, 44 to 50 N at the handle opens it
 - detergent lid of the sliding kind (many machines have a flap), 15 N to click
-- start button on the **front**. The machine the realistic model is drawn from has hidden controls on the
-  door's top edge, which can't be reached with the door shut; such a machine would need the button pressed
-  first and the door shut within a few seconds.
+- where the start button is: `scene.BUTTON = "front"` (default) or `"top"` (`--button top`). Machines with hidden
+  controls on the door's top edge are started with the door ajar, and the door then has to be shut within 4 s
+  ([Bosch](https://www.manualslib.fr/manual/35140/Bosch-Shx89Pw75N.html?page=36),
+  [Whirlpool](https://www.whirlpool.com/content/dam/global/documents/202609/cycle-guide-w11800027-reva.pdf)), so the robot
+  presses twice and shuts the door in one motion
 - pods are rigid blocks of 42 x 38 x 19 mm, 18 g
 - the gripper can be commanded past closed, so that it presses with its full 40 N on thin wires and handles
 
 ## Later
 
-- Picking up a pod that was dropped on the door.
 - Real pods: soft, slippery when wet, and they burst. The fingers here press with about 2.5 N; what a real pod
   takes isn't known yet.
 - Snapping open the lid of the pods' container (probably one hand holding, one opening).
 - A detergent lid that is still stuck shut after a run.
-- Other machines: flap lids, controls on the top edge, third racks.
+- Other machines: flap lids, third racks.

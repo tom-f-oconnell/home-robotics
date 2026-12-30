@@ -1,0 +1,337 @@
+"""Cutlery into its drawer slots and the chef knife into its block, for the one-post robots.
+
+The low right arm takes each piece from the basket and lays it straight into its slot,
+turned the way the pieces already there point. Forks, knives and spoons go first, teaspoons
+last, because the longer pieces lean over them. Where each kind belongs is read from
+cameras above the drawer (sim/dish_unloading's perception.py, item labels from the simulator).
+
+    MUJOCO_GL=egl python sim/design_study/unload_cutlery.py --robot tall_onepost --seeds 0 1 2
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+
+import numpy as np
+import unload_onepost as uo
+
+al, g, scene, fs = uo.al, uo.g, uo.scene, uo.fs
+from dish_unloading.aharobot_unload import AhaRobotUnloadEnv, AhaRobotUnloader  # noqa: E402
+from dish_unloading.items import CUTLERY  # noqa: E402
+from dish_unloading.perception import infer_storage_map_vision  # noqa: E402
+
+ORDER = ("table_knife", "fork", "spoon", "teaspoon")  # longest first: they lean over the short ones
+
+
+class Scene(AhaRobotUnloadEnv):
+    """unload_onepost.build()'s scene, seen through the interface the cutlery skills use."""
+
+    def __init__(self, env, ctrl, robot):
+        super().__init__(variant=robot, noslip=uo.NOSLIP)
+        self.model, self.data, self.layout, self.ctrl = env.model, env.data, env.layout, ctrl
+        self.grasped = None
+        self._item_names, self._item_type = env._item_names, env._item_type
+        self._grasp_bodies = list(self._item_names)
+
+
+def slide_drawer(ctrl, open_, seconds=3.0):
+    """Open or shut the cutlery drawer with a force on the drawer itself: the simulator does this."""
+    m, d = ctrl.m, ctrl.d
+    j = m.joint("drawer_slide")
+    q0, goal = d.qpos[j.qposadr[0]], scene.DRAWER_OPEN_Q if open_ else 0.0
+    n = int(seconds / 0.02)
+    for i in range(n + 25):
+        want = q0 + (goal - q0) * min(1.0, i / n)
+        d.qfrc_applied[j.dofadr[0]] = np.clip(3000 * (want - d.qpos[j.qposadr[0]]) - 150 * d.qvel[j.dofadr[0]], -120, 120)
+        ctrl.run(0.02)
+    d.qfrc_applied[j.dofadr[0]] = 0.0
+    return round(float(d.qpos[j.qposadr[0]]), 3)
+
+
+def unload_cutlery(env, ctrl, robot, log=print, tries=3, only=None):
+    """Every piece in the basket, into the open drawer. Lower rack out, drawer open."""
+    sc = Scene(env, ctrl, robot)
+    u = AhaRobotUnloader(sc, storage=infer_storage_map_vision(sc))
+    m, d = ctrl.m, ctrl.d
+    true = env.layout.type_to_zone
+    log(json.dumps(dict(slots_read_wrong={t: [u.storage.type_to_zone.get(t), true[t]] for t in CUTLERY
+                                          if u.storage.type_to_zone.get(t) != true[t]})))
+    todo = sorted((i.name for i in env.layout.to_unload if i.type in (only or CUTLERY)),
+                  key=lambda n: ORDER.index(env._item_type[n]))
+    left = list(todo)
+    for again in range(tries):
+        for n in list(left):
+            t0, notes = time.time(), []
+            a = u.pick(n)
+            notes.append(f"{a.stage}: {a.note}")
+            if a.ok:
+                a = u.place_cutlery(n)
+                notes.append(f"{a.stage}: {a.note}")
+                if g.holding(m, d, "r", n):  # no way into the drawer: back into the basket is not scripted
+                    b = u.place_on_counter(n)
+                    notes.append(f"{b.stage}: {b.note}")
+                g.set_gripper(ctrl, "r", 0.05)
+            r = next(r for r in sc.evaluate() if r.name == n)
+            if r.correct_zone:
+                left.remove(n)
+            log(json.dumps(dict(robot=robot, item=n, attempt=again, ok=bool(r.correct_zone), aligned=bool(r.oriented and r.correct_zone),
+                                notes=notes, sim_s=round(d.time), wall_s=round(time.time() - t0))))
+        if not left:
+            break
+    return sc
+
+
+def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0)):
+    """The chef knife, in the pulled-out upper rack: the low arm lays it on the counter with its
+    handle over the front edge, at one of the x in `spot`. The high arm takes the end of the handle,
+    turns its hand down so that the blade hangs, and lowers it into a free slot of the block,
+    or lays it back and takes it another way if it sits in the fingers so that no slot fits.
+    Returns [(stage, ok, note)]."""
+    ctrl, m, d = sc.ctrl, sc.model, sc.data
+    b = m.body(name).id
+    u = AhaRobotUnloader(sc, storage="not needed")
+    steps = []
+
+    def done(stage, ok, note=""):
+        steps.append((stage, bool(ok), note))
+        return steps
+
+    on_counter = d.xpos[b][1] > 0 and abs(d.xpos[b][2] - scene.COUNTER_Z) < 0.05
+    if not on_counter:
+        a = u.pick(name)
+        done(a.stage, a.ok, a.note)
+        if not a.ok:
+            return steps
+        u._stow(name)
+        rel = g.grasp_transform(m, d, "r", name)
+        up = 1.0 if d.xmat[b][8] > 0 else -1.0
+        ways, spots = [], []
+        for x0 in spot:
+            for yaw in np.radians((0, 15, -15, 30, -30, 45, -45)):
+                blade = np.array([np.sin(yaw), np.cos(yaw), 0.0])
+                iR = np.stack([blade, np.cross([0, 0, up], blade), [0, 0, up]], axis=1)
+                at = np.array([x0, 0.0, scene.COUNTER_Z + 0.010]) + 0.075 * blade
+                spots.append(((at + 0.10 * uo.Z, iR), (at, iR)))
+                ways.append([g.tcp_for_item(rel, *pose) for pose in spots[-1]])
+        got = u._plan_any(ways, [name], tries=2500, stats=(st := {}))
+        if not got:
+            return done("plan set-down", False, str(st)[:300])
+        if not g.holding(m, d, "r", name):
+            return done("carry", False, "dropped while stowing")
+        _to(ctrl, u, got[0], slow=True)
+        if not g.holding(m, d, "r", name):
+            return done("carry", False, "dropped on the way to the counter")
+        _line_up(ctrl, "r", b, spots[got[1]])
+        _lower(ctrl, "r", b, spots[got[1]], steps=4)
+        g.set_gripper(ctrl, "r", 0.03, 0.8)
+        ctrl.move_joints("r", got[0].qs[0], 1.0)
+        ctrl.run(0.5)
+        ok = abs(d.xpos[b][2] - scene.COUNTER_Z) < 0.03 and abs(d.xmat[b][8]) > 0.98
+        done("on the counter's edge", ok, str(d.xpos[b].round(3).tolist()))
+        a = type(a)(name, "", bool(ok))
+        g.set_gripper(ctrl, "r", 0.05)
+        if not a.ok:
+            return steps
+    clear = al.clear_y() - 0.35
+    q = lambda j: d.qpos[m.joint(j).qposadr[0]]  # noqa: E731
+    g.drive_base(ctrl, q("base_x"), clear, q("base_yaw"), clear_y=None)
+    u._travel_lift()  # or the folding arm catches on its own base
+    uo.rest(ctrl, sc.variant, "r")
+    uo.use_arm("l")
+    u.side = "l"
+    # Ways to hold the end of the handle, and ways to hang the knife over a free slot, either way
+    # round. Few grips suit the block, so find one that does before picking the knife up.
+    R, c = d.xmat[b].reshape(3, 3).copy(), d.xpos[b].copy()
+    L = scene.ITEM_TYPES["chef_knife"].dims[0]
+    taken = [sc.zone_of_point(sc.item_center(i.name)) for i in sc.layout.items if i.type == "chef_knife"]
+    goals = []
+    for k in (2, 1, 0):
+        for s in (1, -1) if f"block_{k}" not in taken else ():
+            x, z = -uo.Z, s * uo.X
+            iR = np.stack([x, np.cross(z, x), z], axis=1)
+            at = scene.BLOCK_POS + [scene.BLOCK_SLOTS_X[k], 0, 0.035 + L / 2 + 0.006]
+            goals.append(((at + 0.20 * uo.Z, iR), (at, iR)))
+    # from the end of the handle, along the knife; how the hand leans; which way round
+    grips = [(back, lean, s) for back in (0.125, 0.14, 0.11) for lean in (0, 20, -20, 40, -40) for s in (1, -1)]
+
+    def hand(back, lean, s):
+        axis, a = R[:, 0] * [1, 1, 0], np.radians(lean)
+        return c - axis * back, g.tcp_frame(np.cos(a) * axis + np.sin(a) * uo.Z, s * R[:, 1])
+
+    for grip in range(3):
+        got = None
+        for _ in range(4):
+            rels = [(Rt.T @ (c - p), Rt.T @ R) for p, Rt in (hand(*k) for k in grips)]
+            pairs = [(i, j) for i in range(len(grips)) for j in range(len(goals))]
+            ways = [[g.tcp_for_item(rels[i], *pose) for pose in goals[j]] for i, j in pairs]
+            fit = u._plan_any(ways, [name], tries=4000, touch_ok=(), stats=(st := {}))
+            if not fit:
+                return done("plan block", False, _why(st))
+            i = pairs[fit[1]][0]
+            p, Rt = hand(*grips.pop(i))
+            got = u._plan_any([[(p - 0.10 * Rt[:, 2], Rt), (p, Rt)]], [name], openings=[0.025], tries=800, stats=(st := {}))
+            if got:
+                break
+        if not got:
+            return done("plan pick, high arm", False, _why(st))
+        lie = got[0]
+        _to(ctrl, u, lie)
+        g.set_gripper(ctrl, "l", 0.025)
+        fs.go(ctrl, lie.qs[1], 1.2)
+        g.close_gripper(ctrl, "l")
+        p, Rt = g.tcp_pose(m, d, "l")
+        g.move_tcp_pose(ctrl, "l", p + 0.15 * uo.Z - 0.05 * uo.Y, Rt, seconds=2.0)
+        if not g.holding(m, d, "l", name):
+            return done("grasp, high arm", False)
+        done("held by the high arm", True)
+        # The knife swings in the fingers as the hand turns down, so the plan may be off when it gets
+        # there. The slot leaves 4 mm on each side: plan again with how it hangs, until it fits.
+        fits, why = False, ""
+        for again in range(4):
+            rel = g.grasp_transform(m, d, "l", name)
+            ways = [[g.tcp_for_item(rel, *pose) for pose in goal] for goal in goals]
+            got = u._plan_any(ways, [name], tries=3000, touch_ok=(), stats=(st := {}))
+            if not got:
+                why = _why(st)
+                break
+            _to(ctrl, u, got[0], slow=True)
+            if not g.holding(m, d, "l", name):
+                return done("carry to the block", False)
+            goal = goals[got[1]]
+            off, tilt = _line_up(ctrl, "l", b, goal)
+            why = f"{np.round(off * 1000).tolist()} mm, {tilt:.0f} deg off"
+            if fits := np.abs(off).max() < 0.005 and tilt < 3:
+                break
+            g.drive_base(ctrl, q("base_x"), clear, q("base_yaw"), clear_y=None, speed=0.15)
+        if fits:
+            break
+        done("line up with the slot", False, why)
+        if grip == 2:
+            return steps
+        # It sits in the fingers in a way that no slot takes: lay it back where it was, grip it another way.
+        g.drive_base(ctrl, q("base_x"), clear, q("base_yaw"), clear_y=None, speed=0.15)
+        back = u._plan_any([[g.tcp_for_item(rel, c + dz * uo.Z, R) for dz in (0.12, 0.004)]], [name], tries=2500, stats=(st := {}))
+        if not back:
+            return done("lay it back on the counter", False, _why(st))
+        _to(ctrl, u, back[0], slow=True)
+        fs.go(ctrl, back[0].qs[1], 1.5)
+        g.set_gripper(ctrl, "l", 0.03, 0.8)
+        fs.go(ctrl, back[0].qs[0], 1.2)
+        ctrl.run(0.5)
+        R, c = d.xmat[b].reshape(3, 3).copy(), d.xpos[b].copy()
+        g.drive_base(ctrl, q("base_x"), clear, q("base_yaw"), clear_y=None)
+        if abs(c[2] - scene.COUNTER_Z) > 0.03 or c[1] < -0.05:
+            return done("lay it back on the counter", False, str(c.round(3).tolist()))
+        done("laid back on the counter", True, str(c.round(3).tolist()))
+    _lower(ctrl, "l", b, goal, steps=10)
+    g.set_gripper(ctrl, "l", 0.03)
+    p, Rt = g.tcp_pose(m, d, "l")
+    g.move_tcp_pose(ctrl, "l", p - 0.12 * Rt[:, 2], Rt, seconds=1.2)
+    ctrl.run(1.0)
+    r = next(r for r in sc.evaluate() if r.name == name)
+    return done("block", r.success, f"zone={r.zone} upright={r.oriented} settled={r.settled}, "
+                                    f"was {np.round(off * 1000).tolist()} mm off above the slot, plan {again + 1}")
+
+
+def _why(stats):
+    hits = sorted(stats.pop("hits", {}).items(), key=lambda kv: -kv[1])[:4]
+    return f"{stats} {hits}"
+
+
+def _reach(ctrl, side, b, pose, seconds):
+    """Hand to where the held item `b`, as it sits in the fingers now, comes to `pose`."""
+    p, R = g.tcp_for_item(g.grasp_transform(ctrl.m, ctrl.d, side, ctrl.m.body(b).name), *pose)
+    ctrl.move_joints(side, ctrl._ik_once(side, p, False, 100, None, R)[0], seconds, transit=False)
+
+
+def _line_up(ctrl, side, b, goal):
+    """Correct the held item above its place, twice. Returns how far off it is (m) and its tilt (deg)."""
+    for _ in range(2):
+        _reach(ctrl, side, b, goal[0], 1.0)
+        ctrl.run(0.3)
+    R = ctrl.d.xmat[b].reshape(3, 3)
+    turn = np.degrees(np.arccos(np.clip((np.trace(R.T @ goal[0][1]) - 1) / 2, -1, 1)))
+    return ctrl.d.xpos[b] - goal[0][0], turn
+
+
+def _lower(ctrl, side, b, goal, steps):
+    """Straight down from above the place."""
+    m, d = ctrl.m, ctrl.d
+    rel = g.grasp_transform(m, d, side, m.body(b).name)
+    (p0, R), (p1, _) = (g.tcp_for_item(rel, *pose) for pose in goal)
+    for k in range(1, steps + 1):
+        ctrl.move_joints(side, ctrl._ik_once(side, p0 + (p1 - p0) * k / steps, False, 100, None, R)[0], 0.4, transit=False)
+
+
+def _to(ctrl, u, plan, slow=False):
+    """Bring the arm to a plan's first pose in the clear lane, facing the plan's way, and then
+    drive in with it: unfolding next to the counter would sweep the knife into it."""
+    d, s = ctrl.d, u.side
+    clear = al.clear_y() - 0.35
+    x, y, yaw = plan.base
+    speed = 0.15 if slow else 0.3
+    u._travel_lift()
+    g.drive_base(ctrl, x, clear, yaw, clear_y=clear, speed=speed, keep_out=lambda *b: u._footprint_blocked(*b, margin=0.02))
+    _say(u, "drove")
+    q = np.array(plan.qs[0], float)
+    fs.raise_to(ctrl, q, max(2.0, np.abs(q[1:] - d.qpos[ctrl.qadr[s]][1:]).max() / (0.5 if slow else 1.0)))
+    _say(u, "raised")
+    g.drive_base(ctrl, x, y, yaw, clear_y=None, speed=speed)
+    _say(u, "drove in")
+
+
+def _say(u, what):
+    import os
+    if os.environ.get("KNIFE_DEBUG"):
+        m, d = u.env.model, u.env.data
+        n = next(i.name for i in u.env.layout.to_unload if i.type == "chef_knife")
+        print("   ", what, u.side, g.holding(m, d, u.side, n), "knife", d.xpos[m.body(n).id].round(2), "axis",
+              d.xmat[m.body(n).id].reshape(3, 3)[:, 0].round(2), "tcp", g.tcp_pose(m, d, u.side)[0].round(2),
+              "hand", g.tcp_pose(m, d, u.side)[1][:, 2].round(2), flush=True)
+
+
+def score(sc):
+    """{type: [put away, facing its slot's way, of]}"""
+    out = {}
+    for r in sc.evaluate():
+        if r.type in CUTLERY + ("chef_knife",):
+            v = out.setdefault(r.type, [0, 0, 0])
+            v[0] += r.success
+            v[1] += r.success and r.oriented
+            v[2] += 1
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--robot", default="tall_onepost")
+    ap.add_argument("--seeds", type=int, nargs="+", default=[0])
+    ap.add_argument("--dishwasher", default="simple", choices=["simple", "real"])
+    ap.add_argument("--only", nargs="+", help="these kinds only")
+    ap.add_argument("--tries", type=int, default=3)
+    ap.add_argument("--knife", action="store_true", help="only the chef knife, from the upper rack to the block")
+    args = ap.parse_args()
+    scene.use_dishwasher(args.dishwasher)
+    scene.set_cupboard_height(1.55, 0.28)
+    for seed in args.seeds:
+        t0 = time.time()
+        env = uo.build(args.robot, seed, args.knife, cutlery=True)
+        ctrl = al.Controller(env.model, env.data)
+        ctrl.run(1.0)
+        if args.knife:
+            slide_drawer(ctrl, False)
+            for i in env.layout.to_unload:
+                if i.type == "chef_knife":
+                    steps = knife_to_block(Scene(env, ctrl, args.robot), i.name)
+                    print(json.dumps(dict(robot=args.robot, seed=seed, dishwasher=args.dishwasher, knife=steps[-1][1],
+                                          steps=steps, wall_s=round(time.time() - t0))), flush=True)
+            continue
+        sc = unload_cutlery(env, ctrl, args.robot, log=lambda s: print(s, flush=True), tries=args.tries, only=args.only)
+        print(json.dumps(dict(robot=args.robot, seed=seed, dishwasher=args.dishwasher, score=score(sc),
+                              wall_min=round((time.time() - t0) / 60, 1))), flush=True)
+
+
+if __name__ == "__main__":
+    main()
