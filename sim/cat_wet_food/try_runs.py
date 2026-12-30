@@ -16,7 +16,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 
 
-def one(seed):
+def one(seed, track=None):
     sys.path[:0] = [str(REPO)]
     from homebot import skills
     from homebot.core import run_skill
@@ -31,8 +31,19 @@ def one(seed):
     scene = SCENES[task["scene"]]
     ctx, env, _ = scene.setup(seed, None)
     ctx.rec = Quiet()
+    frames, names = [], []  # the motion, to be filmed afterwards: drawing while it runs takes ten times as long
+    if track:
+        def keep(m, d):
+            if d.time >= 0.1 * len(frames):
+                frames.append(d.qpos.copy().astype("f4"))
+                names.append(now[0])
+
+        now = [""]
+        env.hooks.append(keep)
     t0, failed, tried = time.time(), [], {}
     for st in task["steps"]:
+        if track:
+            now[0] = st["id"]
         again = st["on_fail"].get("retry", 0) if isinstance(st["on_fail"], dict) else 0
         for k in range(again + 1):
             res = run_skill(ctx, st["skill"], st["args"])
@@ -46,6 +57,10 @@ def one(seed):
                 break
     found = {n: scene.final_checks[n](ctx) for n in task["success"]}
     checks = {n: bool(c.passed) for n, c in found.items()}
+    if track:
+        import numpy as np
+
+        np.savez_compressed(track, qpos=np.array(frames), step=np.array(names), seed=seed, robot=os.environ["HOMEBOT_ROBOT"])
     print("RESULT " + json.dumps(dict(robot=os.environ["HOMEBOT_ROBOT"], seed=seed, can=os.environ.get("CAN_SIZE", "3oz"), ok=not failed and all(checks.values()),
                                       failed_steps=failed, why=tried, failed_checks={n: str(found[n].value)[:700] for n, v in checks.items() if not v},
                                       peak_pull_n=env.props["cans"]["cat_food"].peak_tab_n, sim_min=round(env.data.time / 60, 1), wall_min=round((time.time() - t0) / 60, 1))), flush=True)
@@ -56,15 +71,16 @@ if __name__ == "__main__":
     ap.add_argument("--robots", nargs="+", default=["tall_onepost", "pitch_onepost"])
     ap.add_argument("--seeds", nargs="+", type=int, default=[0])
     ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--track", help="folder to save each run's motion in, for film.py")
     ap.add_argument("--one", type=int, help=argparse.SUPPRESS)
     a = ap.parse_args()
     if a.one is not None:
-        one(a.one)
+        one(a.one, a.track and str(Path(a.track) / f"{os.environ['HOMEBOT_ROBOT']}_{a.one}.npz"))
         sys.exit()
 
     def go(job):
         robot, seed = job
-        p = subprocess.run([sys.executable, __file__, "--one", str(seed)], env={**os.environ, "HOMEBOT_ROBOT": robot, "PYTHONPATH": str(REPO)}, stdout=subprocess.PIPE, text=True)
+        p = subprocess.run([sys.executable, __file__, "--one", str(seed), *(["--track", a.track] if a.track else [])], env={**os.environ, "HOMEBOT_ROBOT": robot, "PYTHONPATH": str(REPO)}, stdout=subprocess.PIPE, text=True)
         out = [line for line in p.stdout.splitlines() if line.startswith("RESULT ")]
         print(out[0][7:] if out else f"{robot} seed {seed} crashed (see above)", flush=True)
 
