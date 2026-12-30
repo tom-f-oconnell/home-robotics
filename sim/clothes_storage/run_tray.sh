@@ -13,7 +13,7 @@ mkdir -p "$top"
 git rev-parse HEAD > "$top/commit.txt"
 for f in "$@"; do
   case "$(basename "$f")" in *pant_long*) edge=right ;; *top_short*) continue ;; *) edge=near ;; esac
-  python sim/clothes_storage/tray_bench.py "$f" --edge $edge --friction 0.25,0.61,0.4 0.5,0.4,0.4 \
+  python sim/clothes_storage/tray_bench.py "$f" --edge $edge --slope --friction 0.25,0.61,0.6 0.5,0.4,0.6 \
     --device "$dev" --out "$top" 2>&1 | tee -a "$top/log.txt" | grep -E --line-buffered '^recording|Error'
 done
 echo "done: $(pwd)/$top (tray_bench.csv, log.txt)"
