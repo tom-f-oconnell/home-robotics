@@ -245,6 +245,9 @@ def unload_seen(env, ctrl, robot, log=print, looks=30, seed=0):
 def by_itself(env, ctrl, robot, log=print, seed=0):
     """From a shut drawer to a shut drawer, with nothing but the robot moving things or finding them."""
     uo.use_arm("r")
+    from planning import ArmPlanner
+
+    ctrl.planner = ArmPlanner(ctrl)  # else the pitch arm can hook behind the head's post, and stay there
     ok, notes = open_drawer(ctrl, AhaRobotUnloader(Scene(env, ctrl, robot), storage="not needed"), robot)
     log(json.dumps(dict(drawer_opened=bool(ok), notes=notes, sim_s=round(ctrl.d.time))))
     sc = unload_seen(env, ctrl, robot, log=log, seed=seed)

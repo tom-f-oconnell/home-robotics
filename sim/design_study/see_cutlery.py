@@ -8,6 +8,7 @@ drawer it opened. Not known: which pieces there are, where, which end is up, and
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -62,6 +63,11 @@ class CutleryEyes:
 
     def _snap(self):
         f = self.camera.see(self.d)
+        if os.environ.get("HOMEBOT_LOOKS"):  # a folder to keep every picture in
+            import imageio.v2 as imageio
+
+            Path(os.environ["HOMEBOT_LOOKS"]).mkdir(parents=True, exist_ok=True)
+            imageio.imwrite(Path(os.environ["HOMEBOT_LOOKS"]) / f"{self.robot}_{round(self.d.time):05d}s.jpg", f.rgb)
         return Frame(f.rgb, f.depth * 0, f.f, f.pos + f.R @ self.dp, f.R @ self.dR)
 
     def pictures(self, target, height) -> list[Frame]:
