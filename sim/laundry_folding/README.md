@@ -531,6 +531,28 @@ on long and short trousers, and on long tops except one large FoldNet T-shirt on
 pitch arms. FoldNet's short tops, with longer sleeves than the one the routine was laid
 out for, are out of reach on both, and so is LeHome's largest (`Seen_0`).
 
+**Correction, 2026-12-30: garments in loose pieces.** 17 of the 33 garments come as 2 to 7 pieces
+(back panel, waistband, pockets) that touch along their seams but aren't joined, so a piece could be pulled
+away while LeHome's rule, which looks at six points, still passed the fold
+(`docs/runs/loose_pieces_1229`). `garments.load` now joins them (`sew`): all 33 are one piece. **Every result
+from before that is counted as published below; without the passes in which a piece ended over 5 cm
+farther away than it started, the figures are:**
+
+| runs | published | without those passes |
+| --- | --- | --- |
+| all 33, seed 0, first version (`types_1229`), each design | 23/33 | 21/33 |
+| all 33, seed 1, tall design (`types_tall_seed1_1229`) | 23/33 | 21/33 |
+| long trousers, `peak` carry, seeds 0 and 1, both designs | 48/48 | 44/48 |
+| the same, low carry, seed 0 | 23/24 | 21/24 |
+| long tops and trousers with the refusals (`refuse_others_1229`) | 51/56 | 47/56 |
+| of those, short trousers | 10/10 | 8/10 |
+| short tops and long tops | | unchanged |
+
+They are all long trousers `Seen_4` (a small piece, in every run) and short trousers `Seen_0` (one of its two
+panels, in every run). Passes of the other 15 garments in pieces kept them together, but
+joined cloth may behave differently, so all 17 have to be run again. The other 16 garments aren't affected.
+`--resume` can't continue older recordings of the 17, because joining removes the doubled points.
+
 **Results on simulated cloth** (RTX 3090, one position each, code 2026-12-29 17:48 UTC;
 summary in `docs/runs/types_1229`): 23 of 33 pass on each design.
 
@@ -631,9 +653,11 @@ For the folded edge there is `--pull OUT PRESS`: straight after folding, one han
 and pulls it over the front edge, about 8 to 10 s. The arms of both designs can do it for long tops
 and both kinds of trousers (4 of each tried, without cloth). On simulated cloth
 pressing does **not** move the fold (`docs/runs/pull_1229`, 24 runs): the fingertips slid over it. It can only work if
-they grip the cloth better than the table does.
-`--pull OUT 0` takes hold of the two ends of the near edge instead and draws the fold out; both designs reach that, not yet
-run on simulated cloth.
+they grip the cloth better than the table does. Grippier fingertips (friction 1.0, with 0.5 between layers and 0.4 on
+the table) didn't move it either, 0 to 1.5 cm in 6 runs (`docs/runs/grippy_pull_1229`).
+`--pull OUT 0` takes hold of the two ends of the near edge instead and draws the fold out. That moves it
+1 to 4 cm, but the layer on top slides and the fold opens: 11 of 12 met the rule before, 4 of 12 after
+(`docs/runs/draw_out_1229`).
 
 *Long trousers.* A first fix, carrying the leg round an arc, was wrong: 9 of 24 on the two
 designs against 17 of 24 (`docs/runs/fix_trousers_1229`). It is gone. `leg_bench.py` (a leg-sized strip, no arm, CPU) reproduces both: the crease is pulled
@@ -656,7 +680,7 @@ On whole trousers (`docs/runs/trousers_short_1229`, 12 pairs, both designs, one 
 
 So letting go 3 cm short is what helps; the two carries are too close to tell apart. The
 default is now `peak` at 3 cm. A second position (seed 1, `docs/runs/trousers_default_seed1_1229`)
-passed 24 of 24 too, so 48 of 48 over both designs. Much more than 3 cm would start to break the rule on how
+passed 24 of 24 too, so 48 of 48 over both designs (44 of 48 once `Seen_4`, which lost a piece each time, is taken out). Much more than 3 cm would start to break the rule on how
 near the cuffs must be to the waistband.
 
 *Were the fingers through the cloth?* Newton keeps the cloth's points out of the fingers, not
