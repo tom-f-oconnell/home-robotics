@@ -31,25 +31,33 @@ These are clock times for one Claude thread, most of it spent waiting for simula
 
 ## Results
 
-Final code, all eight checks. Layouts differ in where the box, clumps, can and scoop are.
+Corrected on 2026-12-30 at about 10:00 UTC. The first version of this table was made with MuJoCo's sleep on, which can freeze a thing
+that is nearly still, even one just starting to tip. Now nothing sleeps in this scene. The three middle columns count the
+checks passed, of eight: as first published, the same code with nothing asleep, and the code as it is now.
+The last four columns are for the code as it is now. Layouts differ in where the box, clumps, can and scoop are.
 
-| Robot | Layout | Checks passed | Clumps in the can | Scoops tried | Bag's mouth after | Simulated time |
-| --- | --- | --- | --- | --- | --- | --- |
-| `tall_onepost` | 0 | 8 of 8 | 4 of 4 | 4 | 8.3 cm | 6 min 13 s |
-| `tall_onepost` | 1 | 8 of 8 | 4 of 4 | 4 | 8.2 cm | 6 min 13 s |
-| `pitch_onepost` | 0 | 8 of 8 | 4 of 4 | 4 | 8.2 cm | 7 min 19 s |
-| `pitch_onepost` | 1 | 8 of 8 | 4 of 4 | 5 | 8.1 cm | 7 min 36 s |
-| `tall_onepost` | 2 | 8 of 8 | 4 of 4 | 4 | 8.2 cm | 6 min 9 s |
-| `pitch_onepost` | 2 | **5 of 8** | 3 of 4 | 3 | 8.3 cm | 6 min 28 s |
+| Robot | Layout | First published | Same, no sleep | Now | Clumps in the can | Scoops tried | Bag's mouth after | Simulated time |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `tall_onepost` | 0 | 8 | 8 | 8 of 8 | 4 of 4 | 4 | 8.1 cm | 6 min 29 s |
+| `tall_onepost` | 1 | 8 | 8 | 8 of 8 | 4 of 4 | 4 | 8.1 cm | 6 min 28 s |
+| `tall_onepost` | 2 | 8 | 8 | 8 of 8 | 4 of 4 | 4 | 8.3 cm | 6 min 24 s |
+| `tall_onepost` | 3 | not run | 1 | **1 of 8** | 2 of 4 | 4 | 27.0 cm | 4 min 11 s |
+| `pitch_onepost` | 0 | 8 | 5 | 8 of 8 | 4 of 4 | 4 | 8.2 cm | 7 min 34 s |
+| `pitch_onepost` | 1 | 8 | 8 | 8 of 8 | 4 of 4 | 4 | 8.3 cm | 7 min 28 s |
+| `pitch_onepost` | 2 | 5 | 7 | **7 of 8** | 3 of 4 | 3 | 8.3 cm | 6 min 45 s |
+| `pitch_onepost` | 3 | not run | not run | 8 of 8 | 4 of 4 | 4 | 8.2 cm | 7 min 16 s |
 
-The bag's limit is 9 cm, so it passes by less than 1 cm. All 160 loose grains stayed in the box in every run. In the runs that passed, the lid ended within 3 mm and the scoop
-met at most 3.1 N in the litter. Sifting takes about half the time.
-
-Layouts 0 and 1 were used while building; layout 2 was not, so it is the better guide to a new room. There `tall_onepost` passes and
-`pitch_onepost` fails three checks: it finds no way to reach one clump, it hits its own base (253 N) and head (79 N)
-while folding the arm after putting the scoop back (and its own gripper, 31 N, while closing the bag), and the lid ends 16 mm off
-and 7 mm too high. Not fixed.
-So the chore works on `tall_onepost` in three layouts, and is not yet dependable on `pitch_onepost`.
+- Layouts 0 and 1 were used while building. Layout 3 was run only for this correction, so it is the best guide to a new room.
+  Each robot passes three of the four, so neither is dependable yet.
+- `tall_onepost`, layout 3: while it carried the third clump to the can, the scoop hit the robot's own base (86 N), the clump fell on the base, and
+  the scoop came out of the hand on the next try, so the chore stopped there. Not fixed.
+- `pitch_onepost`, layout 2: it finds no way to reach one clump. Not fixed.
+- `pitch_onepost`, layout 0, went from 8 to 5 without sleep. The cause was not a frozen thing but a move of the arm that was not planned:
+  small differences brought it to another spot, and there the straight way to the scoop's stand led through its own base.
+  `put_back_tool` and the arm folding now plan these moves, which also ended the self-hits on layout 2.
+- The bag's limit is 9 cm, so it passes by less than 1 cm. All 160 loose grains stayed in the box in every run. In the runs that passed, the lid ended
+  within 3 mm and the scoop met at most 3.2 N in the litter. Sifting takes about half the time.
+- One run per layout. As layout 0 shows, tiny differences can change the outcome.
 
 ## Tying the bag
 
@@ -105,6 +113,7 @@ The same hands handle dishes. CDC says to change litter daily, because *Toxoplas
 - Look at what a check is complaining about before loosening it. In the first version a loop that was let go stayed up in the air
   and caught on the palm during the second pull. The contact check caught it, and for one round it was
   wrongly excused as harmless. Now the loop falls, the arm rises with the lift alone, and the check is as strict as before.
+- Passing on the layouts used while building says little: each new layout so far broke one of the robots.
 - After a long way down the lift trailed behind and the hand overshot by 6 cm. `move_hands` now waits for it (all tasks).
 
 ## If this goes further
