@@ -49,7 +49,7 @@ class Mop:
     set_down: float = 0.93  # where the head is put on the floor, straight below the hand...
     step_in: float = 0.23  # ...while the base stands this much further forward; it then backs up, which tips the handle
     set_down_angles: float = math.radians(13)  # the hand can only reach that far out within this much of straight ahead
-    near: float = 0.62  # the last sweeps pull the head in to about here (pulling cannot jam)
+    near: float = 0.66  # the last sweeps pull the head in to about here (pulling cannot jam)
     spray: tuple = (1.50, 0.24)  # how far from the shoulder a spray lands, and half its width there
     short: float = 0.07  # the head ends up this much short of where a stroke aims (the handle gives in the fingers)
     carry: tuple = (0.07, 0.42, -0.30, 0.28)  # what is in front of the base while driving (x0, x1, y0, y1)
@@ -329,7 +329,7 @@ class FloorPlanner:
         error, what the last sweeps drag in, and the spray, which lands beyond the strokes."""
         m, wet = self.mop, np.zeros(len(self.cells), bool)
         for q in strokes:
-            wet[self.stroke_cells(base, Stroke(q.angle, 0.52, q.far + m.short), shrink=-0.03)] = True
+            wet[self.stroke_cells(base, Stroke(q.angle, 0.50, q.far + m.short), shrink=-0.08)] = True
         for a in m.spray_angles(strokes):
             wet[self.stroke_cells(base, Stroke(a, 0.9, m.spray[0]), shrink=0.0, half=m.spray[1])] = True
         return wet

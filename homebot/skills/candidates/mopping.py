@@ -169,18 +169,18 @@ class _Pole:
         return False
 
     def held_at(self):
-        """How far up the handle the hand is. It slides down by about a centimetre per spot.
+        """How far up the handle the hand is. It slides by a few centimetres per spot.
         Real robot: the head camera sees the grip and the hand."""
         p, R = self.ctx.world.pose(self.item)
         return float((self.r.tcp_pose(self.hand)[0] - p) @ R[:, 2])
 
     def regrip(self):
-        """Stand the mop on the floor and, if the hand has slid down the handle, let the handle
+        """Stand the mop on the floor and, if the hand has slid along the handle, let the handle
         slide back through loosened fingers. It then rests against the palm."""
         r = self.r
         self.touch_floor()
         miss = self.mop.length - self.held_at()
-        if miss < 0.012:
+        if abs(miss) < 0.012:
             return
         w = r.gripper_opening(self.hand)
         r.set_gripper(self.hand, w + 0.010, 0.4)
@@ -511,7 +511,8 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
             sprays += n
             worst = max(worst, pole.error())
             ctx.note("spot done", spot=f"{i + 1}/{len(plan.spots)}", sprays=n, trouble=bad, held_at=round(pole.held_at(), 3),
-                     wheels_on_wet=len(ctx.memory["floor"].rolled), self_contact=len(r.self_contact),
+                     wheels_on_wet=len(ctx.memory["floor"].rolled), self_contact=[(*v["links"], v["peak_n"]) for v in r.self_contact.values()],
+                     touched=[(v["link"], v["touched"], v["peak_n"]) for v in r.other_contact.values() if "wetjet" not in v["touched"]],
                      last_wet=(ctx.memory["floor"].rolled or [None])[-1])
             if bad:
                 skipped.append({"round": k + 1, "spot": i + 1, "why": bad})
@@ -556,7 +557,7 @@ def _work_spot(ctx, pole, button, spot, spray_seconds):
         pole.swing(q.angle)
         pole.stroke(q.far)
         off = max(off, pole.error())
-    for head, a in ((0.82, todo[0].angle), (0.70, todo[-1].angle)):  # sweep the near part sideways
+    for head, a in ((0.84, todo[0].angle), (0.77, todo[-1].angle)):  # sweep the near part sideways
         pole.pull_in(head)
         pole.swing(a)
     if off > 0.06:
