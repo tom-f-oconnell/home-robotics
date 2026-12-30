@@ -112,6 +112,12 @@ def robot_collisions(m, d, ignore=(), tol=0.003, touch_ok=(), touch_tol=0.012, s
     return hits
 
 
+def open_fingers(m, d, side, opening):
+    """Put both fingers this far (m each) from the middle, in scratch data. The left one's joint counts downwards."""
+    d.qpos[m.joint(f"joint_{side}7l").qposadr[0]] = -opening
+    d.qpos[m.joint(f"joint_{side}7r").qposadr[0]] = opening
+
+
 def can_open(m, d2, side, opening) -> bool:
     """Whether the fingers can open this far (m each) without hitting the robot itself: an arm folded
     tightly can trap one against the upper arm, and then neither lets go. d2 is scratch data."""
@@ -321,8 +327,7 @@ def solve_base(m, d, side, options, ignore=(), keep_out=None, path_blocked=None,
         d2.qpos[:] = d.qpos
         d2.qpos[ctrl.qadr[other][0]] = other_lift
         if openings is not None:
-            for f in "lr":
-                d2.qpos[m.joint(f"joint_{side}7{f}").qposadr[0]] = openings[opt]
+            open_fingers(m, d2, side, openings[opt])
         q, err, ang = _solve_base_arm(ctrl, d2, side, pos, R, b, rng, keep_out)
         if err > 0.003 or ang > 0.05:
             return bump("no reach")
