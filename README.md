@@ -54,7 +54,7 @@ Loading dishes and putting cutlery away are the two that have been tried both wa
 | --- | --- | --- |
 | [Load a full counter of dishes](sim/dishwasher_loading/README.md#from-a-full-counter-with-the-robot-sliding-the-racks-itself) into the realistic dishwasher | 152 of 170 dishes (older code) | **151 of 164**, and 38 of 40 on a layout not used for fixes |
 | [Unload dishes](sim/design_study/README.md#from-a-shut-dishwasher-with-the-cutlery---door---cutlery) from a shut dishwasher onto high shelves | 96 of 96 | not tried |
-| [Put cutlery away](sim/design_study/README.md#the-robot-opens-the-drawer-and-finds-the-cutlery-itself---vision) in the right drawer slots | 56 of 60 | **44 of 60**; a later version put away 51 of 68 on two other layouts, against 45 without its changes |
+| [Put cutlery away](sim/design_study/README.md#the-robot-opens-the-drawer-and-finds-the-cutlery-itself---vision) in the right drawer slots | 56 of 60 | **50 of 60** on the same two layouts, whose misses led to the last fixes; 51 of 68 on two layouts not used for that |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md) | 16 of 16 runs | not tried |
 | [Fold doll-sized garments](sim/laundry_folding/README.md) | 58 of 66: all shorts and long trousers, 19 of 22 long tops, 5 of 10 short tops | not tried |
 | [Put folded clothes in drawers](sim/clothes_storage/README.md) | 53 of 60 by pulling the fold to the table's edge, with 12 cm wide jaws; 6 of 10 with a tray (new dressers) | partly: it looks for the right drawer and a free spot, but the simulator names the clothes and says where the garment is |
@@ -210,8 +210,8 @@ the shelf (cups and bowls stay upside down). In the
 
 **Unloading a whole load**, starting from a shut dishwasher (exact positions, two layouts not used while fixing the code, simple and realistic dishwasher):
 the robot opens the door, moves the racks, and puts the cutlery and chef knife away in the same run. In 8 runs, 4 per robot, it put away
-all 96 dishes, 56 of 60 pieces of cutlery and 7 of 8 chef knives, in 38 to 60 simulated minutes a run. The simulator opened the cutlery drawer there.
-In 8 more runs the robot opened and shut that drawer itself and found the cutlery with its wrist camera, with 44 of 60 pieces put away
+all 96 dishes, 56 of 60 pieces of cutlery and 8 of 8 chef knives, in 39 to 61 simulated minutes a run. The simulator opened the cutlery drawer there.
+In 8 more runs the robot opened and shut that drawer itself and found the cutlery with its wrist camera, with 50 of 60 pieces put away
 ([details](sim/design_study/README.md)).
 
 **Loading a whole load** from a full counter into the realistic dishwasher, finding the dishes with its two cameras: 75 of 82 dishes with `tall_onepost`
