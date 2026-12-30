@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from .shapes import cup_geoms, v
 
-R_OUT, HEIGHT, WALL, FLOOR, MASS = 0.076, 0.050, 0.003, 0.004, 0.25
+R_OUT, HEIGHT, WALL, FLOOR, MASS = 0.076, 0.050, 0.003, 0.008, 0.25
 
 
 def bowl(name: str, xy, z: float = 0.0, rgba="0.75 0.77 0.8 1") -> str:

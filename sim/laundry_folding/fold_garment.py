@@ -75,6 +75,7 @@ BASE_YAW = {"top_long": -np.pi / 2, "top_short": 0.0, "pant_long": 0.0, "pant_sh
 # hands don't both fit on any short top's hem and can't reach all of the two largest.
 LAYOUTS = {"top_short": [(0.34, y, turn) for y, turn in (
     (0.06, -30), (0.03, -30), (0.06, -20), (0.03, -40), (0.12, -20), (0.09, -30), (0.09, -20), (0.03, -20), (0.045, -30))]}
+HEM_FIRST_LAYOUT = (0.34, 0.0, -90)  # x, y, degrees; as near as LAYOUT_NEAR allows (x 0.34 is what asks for that)
 LAYOUT_GAP = 0.008  # m the arms must stay apart in that check
 LAYOUT_NEAR = 0.23  # m, x of the garment's near side in LAYOUTS (the table starts at 0.22)
 
@@ -290,6 +291,7 @@ class Episode:
         self.drag_back = 0.0  # m, see carry(); set by a fold routine for the folds it suits
         self.side_path = SIDE_PATHS[0]
         self.hem_hands = HEM_HANDS
+        self.hem_first = False
         self.opening = 0  # degrees, see OPENINGS
         self.leg_path, self.leg_short, self.hem_clamp = LEG_PATHS[0], LEG_SHORT, True  # see LEG_PATHS, HEM_STRETCH
         # finger collision meshes, to measure how close the fingertips come to the table
@@ -1047,9 +1049,52 @@ class Episode:
         return self.carry(grab, drop, {s_: u for s_ in grab}, lift=lift, rise=0.01,
                           arc=arc if self.side_path == "arc" else None, soft=soft)
 
+    def fold_hem_first(self):
+        """Short top the other way round: the hem onto the shoulders while the shirt is
+        still at its full width, so that both hands fit on it even on the pitch arms, then
+        each side in with one hand."""
+        p = self.keys()
+        t = [x / 100 for x in self.g.thresholds_cm]
+        a = (np.linalg.norm((p[4] - p[5])[:2]) + t[4] + np.linalg.norm((p[2] - p[3])[:2]) + t[1]) / 8  # as in fold()
+        near = {"l": 4, "r": 5} if p[4][1] > p[5][1] else {"l": 5, "r": 4}
+        self.pick_place({s: p[i] for s, i in near.items()}, {s: p[i - 4] for s, i in near.items()}, short=TOP_HEM_SHORT)
+        self.park()
+        # Both sides are folded about lines fixed now: the first one takes its shoulder along, and
+        # lines drawn afterwards from the shoulders were up to 25 degrees askew (hal, 2026-12-30:
+        # the second sleeve ended 4 to 7 cm too far out on two shirts).
+        p = self.keys()
+        mid, across = 0.5 * (p[0] + p[1]), np.r_[(p[0] - p[1])[:2], 0.0]
+        wide = np.linalg.norm(across)
+        across /= wide
+        for right in (False, True):
+            p, c = self.keys(), self.cloth()
+            slv, n = (p[3], across) if right else (p[2], -across)  # n: toward the middle
+            u = np.array([-n[1], n[0], 0.0])
+            if (c.mean(0) - mid) @ u < 0:
+                u = -u  # from the shoulders toward the crease
+            rel = c - mid
+            long = float((rel @ u).max())
+            tip = float((slv - mid) @ n)
+            past = 0.0
+            body = max(-0.5 * wide, float((rel[np.abs(rel @ u - long + 0.03) < 0.015] @ n).min()))  # the body's edge
+            if tip < body - 0.02:  # the sleeve would stay behind if the body were pulled: take the sleeve
+                g = slv + np.clip(-a - 0.015 - tip, 0.012, 0.03) * n
+                past = 0.015  # sleeves creep back once let go of
+            else:  # half-way between sleeve and crease
+                g = mid + 0.5 * (float((slv - mid) @ u) + long) * u + (body + 0.012) * n
+            g[2] = TT
+            d = g + (2 * float((mid - a * n - g) @ n) + past) * n
+            first = "l" if g[1] > 0 else "r"
+            for s, soft in ((first, True), ("r" if first == "l" else "l", False)):
+                if self.carry({s: g}, {s: d}, {s: u}, soft=soft):
+                    break
+            self.park()
+
     def fold(self):
         k = self.keys
-        if self.kind == "top_short":
+        if self.kind == "top_short" and self.hem_first:
+            self.fold_hem_first()
+        elif self.kind == "top_short":
             # LeHome's rule wants the sleeve ends within t[1] of each other while the
             # shoulders and the hem corners stay t[3] and t[4] apart. The sleeves are 3 cm
             # stubs whose ends sit 1.5 cm outside the body, so pulling a sleeve end to the
@@ -1156,6 +1201,29 @@ class Episode:
         came = (before - self.keys())[:, 0]
         self.note("pulled", keys=self.keys(), key_points_came_mm=np.round(came * 1000).tolist())
 
+    def draw_out(self, out: float):
+        """As pull_out(), but the hands take hold of the two ends of the near edge, lift it a
+        little and draw the fold toward the robot. (Pressing doesn't move it: on hal,
+        2026-12-30, the fingertips slid over the cloth.)"""
+        c = self.cloth()
+        near = c[:, 0].min()
+        far = near - (fn.TABLE["x"][0] - out)
+        rim = c[c[:, 0] < near + 0.03]
+        lo, hi = rim[:, 1].min(), rim[:, 1].max()
+        before = self.keys()
+        x = near + 0.015
+        if hi - lo > 0.12:
+            grab = {"l": [x, hi - 0.025, TT], "r": [x, lo + 0.025, TT]}
+        else:
+            grab = {"l" if hi + lo > 0 else "r": [x, 0.5 * (lo + hi), TT]}
+        self.note("pull", keys=before, hand="".join(grab), pull_mm=round(far * 1000), rim_mm=round((hi - lo) * 1000))
+        if far > 0:
+            grab = {s: np.array(g) for s, g in grab.items()}
+            self.carry(grab, {s: g - [far, 0, 0] for s, g in grab.items()}, {s: np.array([0.0, 1.0, 0.0]) for s in grab},
+                       lift=0.02, rise=0.0)
+        came = (before - self.keys())[:, 0]
+        self.note("pulled", keys=self.keys(), key_points_came_mm=np.round(came * 1000).tolist())
+
     def sticks_out(self):
         """How far the cloth reaches beyond the table's front and left edges, and how far below its top (m)."""
         c = self.cloth()
@@ -1221,7 +1289,7 @@ def choose_layout(kind, seed, asset, robot):
 def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND_KE, stop_after=None,
         only_folds=None, release=RELEASE_MODES[0], retries=0, grab_height=GRAB_HEIGHT, unhooks=UNHOOKS,
         drop_clear=DROP_CLEAR, resume=None, side_path=SIDE_PATHS[0], hem_hands=HEM_HANDS, asset=None, opening=0,
-        leg_path=LEG_PATHS[0], leg_short=LEG_SHORT, hem_clamp=True, edge_out=0.0, pull=None):
+        leg_path=LEG_PATHS[0], leg_short=LEG_SHORT, hem_clamp=True, edge_out=0.0, pull=None, hem_first=False):
     """One episode. `resume`: (recording .npz of an earlier run of the same garment and seed,
     seconds): replay that recording up to that time and simulate only from there on, to
     try a change to a later step without paying for the run up to it."""
@@ -1230,6 +1298,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
     stem = f"{kind}_{asset}_{seed}" if asset else f"{kind}_{seed}"
     ep.stop_after, ep.only_folds, ep.release_mode, ep.retries_left = stop_after, only_folds, release, retries
     ep.grab_height, ep.unhooks, ep.drop_clear, ep.side_path = grab_height, unhooks, drop_clear, side_path
+    ep.hem_first = hem_first
     ep.hem_hands, ep.opening, ep.leg_path, ep.leg_short, ep.hem_clamp = hem_hands, opening, leg_path, leg_short, hem_clamp
     if resume:
         rec = np.load(resume[0], allow_pickle=False)
@@ -1253,7 +1322,10 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
             ep.wait(1.0)
             ok_before = G.check(kind, ep.keys(), ep.g.thresholds_cm)[0]
             fill_before = round(fn.rect_fill(ep.cloth(), tris), 2)
-            ep.pull_out(*pull)
+            if pull[1] > 0:
+                ep.pull_out(*pull)
+            else:
+                ep.draw_out(pull[0])
         err = ""
     except Refused as e:
         refused, err = str(e), f"refused {ep.stage}: {e}"
@@ -1316,7 +1388,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
                side_path=side_path if kind == "top_short" else "",
                hem_hands=hem_hands if kind == "top_short" else "", opening_deg=opening, layout=[*np.round(CENTRE[kind], 3).tolist(), round(float(np.degrees(BASE_YAW[kind])))],
                leg_path=leg_path if kind == "pant_long" else "", leg_short_mm=round(leg_short * 1000) if kind == "pant_long" else "", hem_clamp=hem_clamp if kind == "top_long" else "",
-               edge_out_mm=round(edge_out * 1000), pull_mm=[round(x * 1000) for x in pull] if pull else "",
+               hem_first=hem_first if kind == "top_short" else "", edge_out_mm=round(edge_out * 1000), pull_mm=[round(x * 1000) for x in pull] if pull else "",
                friction=list(fn.MU) if fn.MU else "", rule_before_pull=ok_before, fill_before_pull=fill_before,
                **dict(zip(("out_front_mm", "out_left_mm", "hangs_mm"), (round(x * 1000) for x in ep.sticks_out()))))
     append_row(out / "fold_results.csv", row)
@@ -1383,18 +1455,21 @@ def main():
     ap.add_argument("--leg-short", type=float, default=LEG_SHORT, help="long trousers: m short of the waistband that a cuff is let go")
     ap.add_argument("--no-hem-clamp", action="store_true",
                     help="long top: hem corners go right to the shoulders, however wide apart (see HEM_STRETCH)")
+    ap.add_argument("--hem-first", action="store_true",
+                    help="short top: fold the hem up before the sides, collar away from the robot (see fold_hem_first)")
     ap.add_argument("--edge-out", type=float, default=0.0,
                     help="m of the finished fold's open edge to leave sticking out over the table's edge (0 = none)")
     ap.add_argument("--pull", type=float, nargs=2, default=None, metavar=("OUT", "PRESS"),
                     help="after folding, pull the fold out until it sticks out OUT m over the table's front edge, "
-                         "fingertips pressed PRESS m into the pile")
-    ap.add_argument("--friction", type=float, nargs=2, default=None, metavar=("CLOTH", "TABLE"),
-                    help="friction of cloth on cloth and of cloth on the table (default 0.25 and 0.61)")
+                         "fingertips pressed PRESS m into the pile; PRESS 0: by holding its near edge")
+    ap.add_argument("--friction", type=float, nargs="+", default=None, metavar="MU",
+                    help="friction of cloth on cloth, of cloth on the table and, if given, of cloth on the fingers "
+                         "(default 0.25 0.61 0.61)")
     ap.add_argument("--assets", default=None,
                     help="other LeHome garments of this kind (garments.ASSETS), e.g. Seen_1,Unseen_0 or all; "
                          "default: the one everything was tuned on")
-    ap.add_argument("--layout", choices=("fixed", "auto"), default="fixed",
-                    help="short top: auto = choose where and how it lies by trying the arm motion without cloth "
+    ap.add_argument("--layout", choices=("fixed", "auto"), default=None,
+                    help="short top: auto (its default, except with --resume, --edge-out and --hem-first) = choose where and how it lies by trying the arm motion without cloth "
                          "first (see LAYOUTS)")
     ap.add_argument("--resume", type=Path, default=None,
                     help="recording (.npz) of an earlier run of this garment and seed to start from: it is "
@@ -1404,6 +1479,8 @@ def main():
     ap.add_argument("--robot", default="stock", help="a robot from robot/aharobot/variants.py")
     a = ap.parse_args()
     au.use_robot(a.robot)
+    if a.layout is None:
+        a.layout = "auto" if a.garment == "top_short" and not (a.resume or a.edge_out or a.hem_first) else "fixed"
     if (a.resume is None) != (a.at is None):
         ap.error("--resume and --at go together")
     if a.resume is not None and a.layout != "fixed":
@@ -1412,6 +1489,8 @@ def main():
         ap.error("--resume is for one seed (--seed) of the default garment")
     if a.edge_out and (a.pull or a.layout != "fixed"):
         ap.error("--edge-out goes with neither --pull nor --layout auto")
+    if a.friction and len(a.friction) not in (2, 3):
+        ap.error("--friction takes two or three numbers")
     fn.MU = tuple(a.friction) if a.friction else None
     seeds = [a.seed]
     if a.seeds:
@@ -1421,6 +1500,10 @@ def main():
     assets = [None]
     if a.assets:
         assets = list(G.ASSETS[a.garment]) if a.assets == "all" else a.assets.split(",")
+    if a.hem_first and a.garment == "top_short":
+        if a.layout == "auto" or a.edge_out:
+            ap.error("--hem-first goes with neither --layout auto nor --edge-out")
+        CENTRE["top_short"], BASE_YAW["top_short"] = HEM_FIRST_LAYOUT[:2], np.radians(HEM_FIRST_LAYOUT[2])
     home = (CENTRE[a.garment], BASE_YAW[a.garment])
 
     def lay(asset, seed):  # where this garment lies; always true
@@ -1434,7 +1517,7 @@ def main():
                 only_folds=only, release=a.release, retries=a.retries, grab_height=a.grab_height,
                 unhooks=a.unhooks, drop_clear=a.drop_clear, side_path=a.side_path, hem_hands=a.hem_hands, opening=a.opening,
                 leg_path=a.leg_path, leg_short=a.leg_short, hem_clamp=not a.no_hem_clamp,
-                edge_out=a.edge_out, pull=a.pull,
+                edge_out=a.edge_out, pull=a.pull, hem_first=a.hem_first,
                 resume=(a.resume, a.at) if a.resume is not None else None, asset=x)
             for x in assets for s in seeds if lay(x, s)]
     n = len(rows)

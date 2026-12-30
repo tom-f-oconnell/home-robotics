@@ -13,6 +13,7 @@ from homebot.skills.manipulation import OTHER, holding_checks, item_bodies
 
 SWEEP = 0.28  # m/s of the hand along a stroke
 RAISE = 0.05  # m the pad hangs above the floor while driving
+SWING_LIMITS = (np.radians(-74), np.radians(41))  # how far round the hand may go when it leads the head
 TICK = 0.04  # s between hand targets
 
 
@@ -28,6 +29,7 @@ class _Pole:
     def __init__(self, ctx, hand, mop, item="swiffer_wetjet"):
         self.ctx, self.r, self.hand, self.mop, self.item = ctx, ctx.robot, hand, mop, item
         self.at = None  # (angle, rho, z, lean) last commanded
+        self.shape = None  # joint values of the carry pose, once chosen
         self.shift = np.zeros(2)  # level correction of the hand, seen from where the tool really is
         self.dz = 0.0  # how much higher than planned the hand was when the head touched the floor
 
@@ -86,7 +88,7 @@ class _Pole:
         past until the head has arrived, and comes back (the head then stays)."""
         a0, rho, z, lean = self.at
         side = np.sign(ang - self.head_angle())
-        a, lim = a0, (np.radians(-74), np.radians(41))
+        a, lim = a0, SWING_LIMITS
         step = side * speed * TICK / 0.8
         end = np.clip(ang + side * 0.5, *lim)
         n = 0
@@ -100,6 +102,16 @@ class _Pole:
     # the moves mopping is made of
     def carry(self):
         self.go(0.0, self.mop.hand_near, self.z(0, RAISE), 0.0, speed=0.35)
+        if self.shape is None:
+            return
+        # the lift and the arm can share a hand pose in many ways, and drift from one to the
+        # next over a long job: go back to the shape that was found to have room
+        c, side = self.r.ctrl, {"right": "r", "left": "l"}[self.hand]
+        p, R = self.pose(*self.at)
+        q, e = c._ik_once(side, p, False, 80, ("cmd", self.shape), R)
+        now = np.array([self.r.d.ctrl[a] for a in c.aids[side]])
+        if e < 0.005 and np.abs(q - now).max() > 0.02:
+            self.r.move_joint_targets({self.hand: q}, max(0.8, float(np.abs(q - now).max()) / 0.5))
 
     def set_down(self, ang, spot):
         """Step in, lower the head straight down onto the place `ang` and m.set_down from the
@@ -114,7 +126,7 @@ class _Pole:
         a, rho = float(np.arctan2(py, px)), float(np.hypot(px, py))
         self.go(a, self.at[1], self.at[2], 0.0, speed=0.35)
         self.go(a, rho, self.z(0, RAISE), 0.0, speed=0.35)
-        self.touch_floor()
+        self.regrip()
         # the head's place on the floor, and where the shoulder will be
         n = int(4.0 / TICK)
         q0 = np.array(self.at)
@@ -140,16 +152,50 @@ class _Pole:
             self.at = (_wrap(th - byaw), float(np.hypot(*(h - sh))), self.z(lean), lean)
             r.stream_hand(self.hand, self.pose(*self.at), TICK, max_rate=2.0)
         r.d.ctrl[aids[0]] = r.d.ctrl[aids[1]] = 0.0
-        why = why or r._drive_leg(x, y, yaw, speed=0.1, accel=0.3)
+        late = r._drive_leg(x, y, yaw, speed=0.1, accel=0.3, timeout=3.0)
+        b = r.base_pose()
+        if np.hypot(b[0] - x, b[1] - y) > 0.02:  # the pushing arm can hold it a few millimetres off
+            why = why or late
         self.go(ang, m.hand_near, self.z(target[3]), target[3], least=0.3)
         return why
+
+    def holds(self):
+        """Both fingers on the handle at some moment within half a second (while it swings, one
+        of them can be free for an instant)."""
+        for _ in range(10):
+            if all(self.r.touching(self.hand, self.ctx.world.body(self.item))):
+                return True
+            self.r.wait(0.05)
+        return False
+
+    def held_at(self):
+        """How far up the handle the hand is. It slides by a few centimetres per spot.
+        Real robot: the head camera sees the grip and the hand."""
+        p, R = self.ctx.world.pose(self.item)
+        return float((self.r.tcp_pose(self.hand)[0] - p) @ R[:, 2])
+
+    def regrip(self):
+        """Stand the mop on the floor and, if the hand has slid along the handle, let the handle
+        slide back through loosened fingers. It then rests against the palm."""
+        r = self.r
+        self.touch_floor()
+        miss = self.mop.length - self.held_at()
+        if abs(miss) < 0.012:
+            return
+        w = r.gripper_opening(self.hand)
+        r.set_gripper(self.hand, w + 0.010, 0.4)
+        a, rho, z, lean = self.at
+        self.go(a, rho, z + miss, lean, speed=0.12)
+        r.close_gripper(self.hand)
+        self.ctx.note("moved the grip back up the handle", by_mm=round(miss * 1000), held_at_m=round(self.held_at(), 3))
+        self.touch_floor()
 
     def touch_floor(self, most=0.03):
         """Down until the floor holds the hand up a little, so that errors in how high the
         tool is held do not turn into pressing. Feels the hand's lag behind its command,
         as servo load would show it."""
         ang, rho, z, lean = self.at
-        z0 = self.mop.length + self.mop.joint_h
+        z0 = self.held_at() + self.mop.joint_h
         self.go(ang, rho, z0 + 0.02, 0.0, speed=0.15)
         self.r.wait(0.3)
         lag = lambda: float(self.r.tcp_pose(self.hand)[0][2] - self.r.commanded_tcp()[self.hand][2])  # noqa: E731
@@ -159,12 +205,12 @@ class _Pole:
             self.r.stream_hand(self.hand, self.pose(ang, rho, z, 0.0), 0.06)
             if lag() - free > 0.0015:
                 break
-        self.dz = z - z0
+        self.dz = z - self.mop.length - self.mop.joint_h
         self.at = (ang, rho, z, 0.0)
 
     def arm_shapes(self, tries=60):
         """Ways to hold the carry pose (elbow up, down, ...), best first: (room left between
-        the robot's own parts over a whole fan of strokes, joint values). Worked out from
+        the robot's own parts, and to the handle, over a whole fan of strokes, joint values). Worked out from
         the robot's own model, before anything moves."""
         import mujoco
 
@@ -187,14 +233,14 @@ class _Pole:
         for i, q0 in enumerate(found):
             room = 1.0
             far = 0.71  # the longest reach: setting the head down a little to one side
-            for ang in (mop.fan[0], mop.fan[-1], 0.28):
+            for ang in (mop.fan[0], mop.fan[-1], 0.28, *SWING_LIMITS):
                 path = [(f * ang, mop.hand_near, self.z(0, RAISE), 0.0) for f in np.linspace(0, 1, 5)]
                 if abs(ang) < 0.3:
                     path += [(ang, rho, self.z(0, RAISE), 0.0) for rho in np.linspace(mop.hand_near, far, 6)]
                     path += [(ang, rho, self.z(t), t) for rho, t in zip(np.linspace(far, mop.hand_near, 9), np.linspace(0, mop.tilt, 9))]
                 else:
                     path += [(ang, mop.hand_near, self.z(t), t) for t in np.linspace(0, mop.tilt, 6)]
-                if abs(ang) > 0.3:
+                if ang in mop.fan:
                     path += [(ang, rho, self.z(mop.tilt), mop.tilt) for rho in np.linspace(mop.hand_near, mop.hand_far, 8)]
                 q = q0
                 for a in path:
@@ -204,11 +250,31 @@ class _Pole:
                         break
                     q = q1
                     d2.qpos[adr] = q
-                    room = min(room, r.self_room(d2)[0])
+                    room = min(room, r.self_room(d2)[0], self.handle_room(d2, a))
                 if room < 0:
                     break
             out.append((room, i == 0, q0))
-        return sorted(out, key=lambda t: -t[0] - 0.02 * t[1])
+        return sorted(out, key=lambda t: -t[0] - 0.02 * t[1] - 0.005 * t[2][0])  # of equals, the arm held higher
+
+    def handle_room(self, d2, at):
+        """Smallest distance (m, at most 0.04) between the handle, held as in the pose `at`, and
+        the arm that holds it, posed as in d2. The fingers and the palm do not count."""
+        import mujoco
+
+        m = self.r.m
+        if not hasattr(self, "_near"):
+            side, tool = {"right": "r", "left": "l"}[self.hand], m.body("wetjet").id
+            self._tool_q = m.jnt_qposadr[m.body_jntadr[tool]]
+            solid = lambda b: [g for g in range(m.ngeom) if m.geom_bodyid[g] == b and (m.geom_contype[g] or m.geom_conaffinity[g])]  # noqa: E731
+            self._near = [(a, b) for a in solid(tool) for k in (2, 3, 4) for b in solid(m.body(f"link_{side}{k}").id)]
+        p, R = self.pose(*at)
+        z, x = R[:, 0], R[:, 2]
+        quat = np.zeros(4)
+        mujoco.mju_mat2Quat(quat, np.column_stack([x, np.cross(z, x), z]).ravel())
+        d2.qpos[self._tool_q:self._tool_q + 3] = p - z * self.mop.length
+        d2.qpos[self._tool_q + 3:self._tool_q + 7] = quat
+        mujoco.mj_kinematics(m, d2)
+        return min(mujoco.mj_geomDistance(m, d2, a, b, 0.04, None) for a, b in self._near)
 
     def _split(self, at, q):
         p, R = self.pose(*at)
@@ -223,6 +289,7 @@ class _Pole:
         if np.abs(q[1:] - now[1:]).max() > 0.8:
             if not planner.move(side, q):
                 return room, "no path to the arm shape"
+        self.shape = q
         self.carry()
         return room, None
 
@@ -247,6 +314,17 @@ class _Pole:
         out = far - m.length * np.sin(lean)
         self.go(ang, out, self.z(lean), lean)
         self.go(ang, *near)
+
+
+def _elbow(r, hand):
+    """How far the elbow swings out to the side, for coverage.Mop.elbow: nothing for an arm that
+    bends in an upright plane, the upper arm's length and thickness for one that bends level."""
+    side = {"right": "r", "left": "l"}[hand]
+    m, b = r.m, r.m.body(f"link_{side}3")
+    axis = r.d.xaxis[b.jntadr[0]]
+    if abs(axis[2]) < 0.7:
+        return 0.0, 0.70
+    return float(np.linalg.norm(r.d.xanchor[b.jntadr[0]][:2] - r.d.xanchor[m.body(f"link_{side}2").jntadr[0]][:2])) + 0.06, 0.70
 
 
 def _drive(ctx, route):
@@ -287,7 +365,7 @@ class _Button:
         self.ctx, self.r, self.hand, self.item = ctx, ctx.robot, hand, item
         f = ctx.tools.feature(item, "spray_button")
         self.pos, self.push, self.travel = np.array(f["pos"], float), np.array(f["press"], float), f["travel_m"]
-        self.planner = planning.ArmPlanner(self.r.ctrl, timeout=2.0)
+        self.planner = planning.ArmPlanner(self.r.ctrl, timeout=0.5)
         self.side = {"left": "l", "right": "r"}[hand]
         self.known = {}  # angle of the pole -> the approach that worked there
         self.failed = 0
@@ -318,27 +396,34 @@ class _Button:
         r.close_gripper(self.hand, squeeze=False)
         if self.home is None:
             self.home = np.array([r.d.ctrl[a] for a in c.aids[self.side]])
-        order = ([self.known[key]] if key in self.known else []) + self.ANGLES
+        # what worked before comes first, at this angle and then at others
+        order = list(dict.fromkeys(([self.known[key]] if key in self.known else []) + list(self.known.values()) + self.ANGLES))
+        blocked = 0
         for choice in order:
-            pre, push = self._poses(choice, 0.05), self._poses(choice, 0.0)
-            goal, self.why[choice] = self._joints(pre, push)
+            if blocked >= 8:  # plenty of ways to stand in front of the button, none to get there
+                break
+            line = [self._poses(choice, b) for b in (0.05, 0.03, 0.015, 0.0, -0.01)]
+            goal, self.why[choice] = self._joints(line)
             if goal is None:
                 continue
-            if not self.planner.move(self.side, goal):
+            path = self.planner.plan(self.side, goal)
+            if path is None:
                 self.why[choice] = "no path"
+                blocked += 1
                 continue
             self.known[key] = choice
+            self._play(path)
             got = self._push(choice, seconds)
-            self.away()
+            self._play(path[::-1])  # back the way it came: the mop has not moved, so it is still clear
             if got > 0:
                 return got, choice
             self.why[choice] = "pushed, but the button did not go down"
         self.failed += 1
         return 0.0, None
 
-    def _joints(self, pre, push, tries=8):
-        """Joint values for the pose in front of the button from which it can also be pushed,
-        or (None, why). Tries several starting shapes: from the folded arm alone the solver
+    def _joints(self, line, tries=8):
+        """Joint values for the first pose of `line` (in front of the button) from which the
+        others can be reached too, all with room round the robot, or (None, why). Tries several starting shapes: from the folded arm alone the solver
         often ends in a shape that cannot get there."""
         import grasping as g
         import mujoco
@@ -351,7 +436,7 @@ class _Button:
         skip = (self.button_body,)
         why = "out of reach"
         for q in seeds:
-            for i, (p, R) in enumerate((pre, push)):
+            for i, (p, R) in enumerate(line):
                 q, e = c._ik_once(side, p, False, 80, ("cmd", q), R)
                 if e > 0.006:
                     break
@@ -359,7 +444,7 @@ class _Button:
                 d2.qpos[c.qadr[side]] = q
                 mujoco.mj_forward(m, d2)
                 hits = g.robot_collisions(m, d2, skip, touch_ok=g.FINGERS[side], self_collide=True)
-                if hits or r.self_room(d2)[0] < 0.004:
+                if hits or r.self_room(d2)[0] < 0.015:
                     why = f"in the way: {hits[:1]}"
                     break
                 first = q if i == 0 else first
@@ -374,6 +459,8 @@ class _Button:
         t = 0.0
         for back in np.arange(0.035, -0.035, -0.0015):
             r.stream_hand(self.hand, self._poses(choice, back), 0.05)
+            if r.self_room()[0] < 0.005:  # the arm is closing in on the robot: another way in
+                break
             if self._down():
                 while t < seconds:
                     r.stream_hand(self.hand, self._poses(choice, back - 0.001), 0.05)
@@ -392,9 +479,8 @@ class _Button:
         w = self.ctx.world
         return bool(w.d.qpos[w.m.joint("wetjet_button").qposadr[0]] > 0.8 * self.travel)
 
-    def away(self):
-        if not self.planner.move(self.side, self.home):
-            self.r.move_joint_targets({self.hand: self.home}, 1.5)
+    def _play(self, path):
+        self.planner._play(self.side, self.planner.timed(path), path[0], path[-1])
 
 
 @skill(start="the hand holds the mop, hanging clear of the floor, and the robot stands near the way out",
@@ -415,6 +501,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
     mop = coverage.Mop()
     if hand == "left":
         mop.shoulder = (mop.shoulder[0], 0.163)
+    mop.elbow = _elbow(r, hand)
     pole, button = _Pole(ctx, hand, mop, item), _Button(ctx, OTHER[hand], item)
     planner = coverage.FloorPlanner(room, mop, hall=env.props["hall"])
     other = OTHER[hand]
@@ -429,7 +516,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
     done = np.zeros(len(planner.cells), bool)
     for k in range(rounds):
         # plans are made from the room map before anything moves
-        plan = coverage.plan_rounds(planner, r.base_pose(), exit_pose, rounds=1, done=done, min_new=20, max_spots=max_spots)
+        plan = coverage.plan_rounds(planner, r.base_pose(), exit_pose, rounds=1, done=done, min_new=40, max_spots=max_spots)
         if not plan:
             break
         plan = plan[0]
@@ -445,9 +532,13 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
             n, bad = _work_spot(ctx, pole, button, spot, spray_seconds)
             sprays += n
             worst = max(worst, pole.error())
+            ctx.note("spot done", spot=f"{i + 1}/{len(plan.spots)}", sprays=n, trouble=bad, held_at=round(pole.held_at(), 3),
+                     wheels_on_wet=len(ctx.memory["floor"].rolled), self_contact=[(*v["links"], v["peak_n"]) for v in r.self_contact.values()],
+                     touched=[(v["link"], v["touched"], v["peak_n"]) for v in r.other_contact.values() if "wetjet" not in v["touched"]],
+                     last_wet=(ctx.memory["floor"].rolled or [None])[-1])
             if bad:
                 skipped.append({"round": k + 1, "spot": i + 1, "why": bad})
-            if not all(r.touching(hand, "wetjet")):
+            if not pole.holds():
                 dropped = f"round {k + 1}, spot {i + 1}"
                 break
         if why or dropped:
@@ -479,10 +570,7 @@ def _work_spot(ctx, pole, button, spot, spray_seconds):
     why = pole.set_down(first.angle, spot.base)
     fired, trouble, off = 0, why, 0.0
     if spray_seconds > 0:
-        # three sprays wet most of the fan ahead; not where a stroke stops short of furniture,
-        # and not further round than the other hand can follow
-        at = [q.angle for q in todo if q.angle > -0.6 and q.far >= m.head_range()[1] - 0.05]
-        for a in ([at[i] for i in sorted({0, len(at) // 2, len(at) - 1})] if at else []):
+        for a in m.spray_angles(todo):
             pole.swing(a)
             got, _ = button.press(spray_seconds, round(a, 2))
             fired += got > 0
@@ -491,7 +579,7 @@ def _work_spot(ctx, pole, button, spot, spray_seconds):
         pole.swing(q.angle)
         pole.stroke(q.far)
         off = max(off, pole.error())
-    for head, a in ((0.82, todo[0].angle), (0.70, todo[-1].angle)):  # sweep the near part sideways
+    for head, a in ((0.84, todo[0].angle), (0.77, todo[-1].angle)):  # sweep the near part sideways
         pole.pull_in(head)
         pole.swing(a)
     if off > 0.06:

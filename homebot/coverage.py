@@ -43,20 +43,29 @@ class Mop:
     top: float = 1.17  # floor joint to the top end of the handle
     tilt: float = math.radians(36)  # handle's lean from upright while pushing. A pushed mop jams when
     # tan(lean) is less than the pad's friction (0.45 here, so 24 degrees); see set_down
-    hand_near: float = 0.36  # hand's distance from the shoulder: nearest and farthest
+    hand_near: float = 0.40  # hand's distance from the shoulder: nearest and farthest
     hand_far: float = 0.70
     fan: tuple = tuple(np.radians([-50, -40, -30, -20, -10, 0, 10, 20]))
-    set_down: float = 0.88  # where the head is put on the floor, straight below the hand...
-    step_in: float = 0.18  # ...while the base stands this much further forward; it then backs up, which tips the handle
+    set_down: float = 0.93  # where the head is put on the floor, straight below the hand...
+    step_in: float = 0.23  # ...while the base stands this much further forward; it then backs up, which tips the handle
     set_down_angles: float = math.radians(13)  # the hand can only reach that far out within this much of straight ahead
-    near: float = 0.62  # the last sweeps pull the head in to about here (pulling cannot jam)
+    near: float = 0.66  # the last sweeps pull the head in to about here (pulling cannot jam)
+    spray: tuple = (1.50, 0.24)  # how far from the shoulder a spray lands, and half its width there
     short: float = 0.07  # the head ends up this much short of where a stroke aims (the handle gives in the fingers)
     carry: tuple = (0.07, 0.42, -0.30, 0.28)  # what is in front of the base while driving (x0, x1, y0, y1)
+    lead: float = 0.38  # how far the hand goes past a stroke's angle to bring the head round to it (rad)
+    elbow: tuple = (0.0, 0.70)  # an elbow that swings out level: how far from the shoulder, and its lowest height
     clear: float = 0.04  # m kept between the tool or hand and furniture
     head_h: float = 0.10  # the head with its bottle is about this tall and stays this low
 
     def head_range(self):
         return self.near, self.hand_far + self.length * math.sin(self.tilt)
+
+    def spray_angles(self, strokes) -> list:
+        """Where to spray from a spot: up to three sprays wet most of the fan ahead. Not where a
+        stroke stops short of furniture, and not further round than the other hand can follow."""
+        at = sorted((q.angle for q in strokes if q.angle > -0.6 and q.far >= self.head_range()[1] - 0.05), reverse=True)
+        return [at[i] for i in sorted({0, len(at) // 2, len(at) - 1})] if at else []
 
     def lean_at(self, head: float) -> float:
         """The handle's lean with the head this far out: the hand stays near while the
@@ -135,7 +144,22 @@ class FloorPlanner:
     # ---------------------------------------------------------------- base motion
     def _base_blocked(self, p, margin) -> bool:
         """The chassis, or the mop and arms carried in front of it, too close to something."""
-        return self.room.keep_out(*p, margin=margin) or self.room.keep_out(*p, margin=margin - 0.02, outline=self._carry)
+        return self._elbow_blocked(p) or self.room.keep_out(*p, margin=margin) or self.room.keep_out(*p, margin=margin - 0.02, outline=self._carry)
+
+    def _elbow_blocked(self, p) -> bool:
+        reach, low = self.mop.elbow
+        if not reach:
+            return False
+        c, s = math.cos(p[2]), math.sin(p[2])
+        sx, sy = self.mop.shoulder
+        q = np.array([p[0] + c * sx - s * sy, p[1] + s * sx + c * sy])
+        for b in self.boxes:
+            if b.center[2] + b.half[2] > low:
+                d, cb, sb = q - np.asarray(b.center[:2]), math.cos(b.yaw), math.sin(b.yaw)
+                e = np.abs([cb * d[0] + sb * d[1], -sb * d[0] + cb * d[1]]) - np.asarray(b.half[:2])
+                if np.hypot(*np.maximum(e, 0)) < reach:
+                    return True
+        return False
 
     def _touched(self, bases) -> list[np.ndarray]:
         """Indices of the floor cells under the wheels, for poses sampled along one move."""
@@ -200,9 +224,9 @@ class FloorPlanner:
         return int(d.argmin())
 
     # ---------------------------------------------------------------- strokes
-    def _tool_clear(self, base, angle, rs) -> np.ndarray:
+    def _tool_clear(self, base, angle, rs, above=0.0) -> np.ndarray:
         """For head distances rs along one stroke: whether the head, the leaning handle and
-        the hand stay out of the furniture."""
+        the hand stay out of the furniture. above: only look at what is higher than this."""
         m = self.mop
         x, y, yaw = base
         c, s = math.cos(yaw), math.sin(yaw)
@@ -210,6 +234,8 @@ class FloorPlanner:
         th = yaw + angle
         u, v = np.array([math.cos(th), math.sin(th)]), np.array([-math.sin(th), math.cos(th)])
         P, r = self._tool_points(rs)
+        keep = P[0, :, 2] > above
+        P, r = P[:, keep], r[keep]
         along = P[:, :, 0]
         w = np.stack([sx + along * u[0] + P[:, :, 1] * v[0], sy + along * u[1] + P[:, :, 1] * v[1], P[:, :, 2]], -1).reshape(-1, 3)
         # only boxes near the stroke matter
@@ -274,6 +300,14 @@ class FloorPlanner:
             if not runs:
                 continue
             strokes = max(runs, key=len)
+            # the hand leads the head round, past the outer strokes: it needs room there too
+            lead = lambda a: self._tool_clear(base, a, np.array([m.set_down]), above=0.5)[0]  # noqa: E731
+            while strokes and not lead(strokes[0].angle - m.lead):
+                strokes = strokes[1:]
+            while strokes and not lead(strokes[-1].angle + m.lead):
+                strokes = strokes[:-1]
+            if len(strokes) < 2 or min(abs(q.angle) for q in strokes) > m.set_down_angles:
+                continue
             c = set(self._touched([fwd(f) for f in np.linspace(0, m.step_in, 5)]))
             exc_r += [n_st] * len(c)
             exc_c += c
@@ -290,7 +324,17 @@ class FloorPlanner:
         self.S = S @ sp.diags(self.want.astype(np.float32))
         self.st_node = np.array(self.st_node)
 
-    def stroke_cells(self, base, q: Stroke, shrink: float = 0.01) -> np.ndarray:
+    def wet_cells(self, base, strokes) -> np.ndarray:
+        """Mask of the floor that may be wet after working a spot: the strokes with some room for
+        error, what the last sweeps drag in, and the spray, which lands beyond the strokes."""
+        m, wet = self.mop, np.zeros(len(self.cells), bool)
+        for q in strokes:
+            wet[self.stroke_cells(base, Stroke(q.angle, 0.50, q.far + m.short), shrink=-0.08)] = True
+        for a in m.spray_angles(strokes):
+            wet[self.stroke_cells(base, Stroke(a, 0.9, m.spray[0]), shrink=0.0, half=m.spray[1])] = True
+        return wet
+
+    def stroke_cells(self, base, q: Stroke, shrink: float = 0.01, half: float | None = None) -> np.ndarray:
         """Cells whose centres the pad passes over."""
         m = self.mop
         x, y, yaw = base
@@ -299,7 +343,7 @@ class FloorPlanner:
         th = yaw + q.angle
         mid = (q.near + q.far) / 2
         cx, cy = sx + mid * math.cos(th), sy + mid * math.sin(th)
-        R = 0.5
+        R = max(0.5, (q.far - q.near) / 2 + 0.3)
         i0, i1 = max(int((cx - R - self.x0) / self.size), 0), min(int((cx + R - self.x0) / self.size) + 1, self.nx)
         j0, j1 = max(int((cy - R - self.y0) / self.size), 0), min(int((cy + R - self.y0) / self.size) + 1, self.ny)
         if i0 >= i1 or j0 >= j1:
@@ -307,7 +351,7 @@ class FloorPlanner:
         idx = (np.arange(i0, i1)[:, None] * self.ny + np.arange(j0, j1)).ravel()
         d = self.cells[idx] - (sx, sy)
         along, across = d @ (math.cos(th), math.sin(th)), d @ (-math.sin(th), math.cos(th))
-        return idx[(np.abs(across) < m.pad[0] - shrink) & (along > q.near - m.pad[1] + shrink) & (along < q.far - m.short + m.pad[1] - shrink)]
+        return idx[(np.abs(across) < (half or m.pad[0]) - shrink) & (along > q.near - m.pad[1] + shrink) & (along < q.far - m.short + m.pad[1] - shrink)]
 
     # ---------------------------------------------------------------- the plan
     def _trim(self, strokes, useful):
@@ -352,7 +396,8 @@ class FloorPlanner:
         is how many cells a metre of driving is worth. skip: cells done in an earlier round."""
         S = self.S
         already = np.zeros(len(self.cells), bool) if skip is None else np.asarray(skip, bool)
-        wet = np.zeros(len(self.cells), bool)
+        wet = np.zeros(len(self.cells), bool)  # wheels keep off
+        mopped = wet.copy()  # sprayed floor is wet too, but still has to be mopped
         cur, ex = self.node(start), self.node(exit_pose)
         can = np.asarray(S.sum(0)).ravel() > 0
         # how far each cell is from the exit: far floor goes first
@@ -372,7 +417,7 @@ class FloorPlanner:
             G = self._graph(wet)
             D = dijkstra(G, directed=False, indices=cur)
             reach = np.isfinite(D[self.st_node]) & ((self.X @ wet.astype(np.float32)) == 0)
-            left = doable & ~wet & ~already
+            left = doable & ~mopped & ~already
             if left.sum() < (1 - stop_share) * can.sum():
                 break
             gain = np.asarray(S @ (left * weight)).ravel()
@@ -387,9 +432,10 @@ class FloorPlanner:
                 if tried >= top and best is not None:
                     break
                 strokes = self._trim(self.st_strokes[i], [left[self.stroke_cells(self.poses[self.st_node[i]], q)].sum() >= 3 for q in self.st_strokes[i]])
-                w2 = wet.copy()
+                base = self.poses[self.st_node[i]]
+                w2, m2 = wet | self.wet_cells(base, strokes), mopped.copy()
                 for q in strokes:
-                    w2[self.stroke_cells(self.poses[self.st_node[i]], q, shrink=-0.02)] = True
+                    m2[self.stroke_cells(base, q)] = True
                 G2 = self._graph(w2)
                 seen = np.zeros(len(self.poses), bool)
                 seen[breadth_first_order(G2, self.st_node[i], directed=False, return_predecessors=False)] = True
@@ -397,17 +443,17 @@ class FloorPlanner:
                     continue
                 tried += 1
                 still = np.asarray(S[seen[self.st_node]].sum(0)).ravel() > 0
-                lost = float((left & ~w2 & ~still).sum())
+                lost = float((left & ~m2 & ~still).sum())
                 val = score[i] - look * lost
                 if best is None or val > best[0]:
-                    best = (val, i, strokes, w2, still, new[i])
+                    best = (val, i, strokes, w2, m2, still, new[i])
             if best is None:
                 break
-            _, i, strokes, w2, still, nw = best
+            _, i, strokes, w2, m2, still, nw = best
             route = self._route(G, cur, self.st_node[i], wet)
             spots.append(Spot(tuple(float(v) for v in self.poses[self.st_node[i]]), strokes, route, int(nw)))
-            wet = w2
-            doable = still | wet
+            wet, mopped = w2, m2
+            doable = still | mopped
             cur = self.st_node[i]
         done = np.zeros(len(self.cells), bool)
         for s in spots:

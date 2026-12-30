@@ -1,0 +1,128 @@
+# Clearing the floor for a robot vacuum
+
+Simulation only, December 2026. Task: `homebot/tasks/clear_floor.json`, scene and code map:
+[sim/clear_floor](../../sim/clear_floor/README.md). The robot lists what lies on the floor, puts away
+what has a home, sets the rest on a cabinet or table, waits outside while the vacuum runs, then puts
+the rest back where it lay. No language model was called: Claude wrote the task and the skills by hand.
+
+## Time and input
+
+| | |
+| --- | --- |
+| Asked | 2026-12-30 02:01 UTC |
+| Questions put to Tom | none |
+| Input from Tom | the one-line request |
+| First run that left the floor clear for the vacuum | 02:55 UTC (54 min), `tall_onepost`, room 0; two things were not put back right |
+| First run passing every final check | 03:31 UTC (90 min), `tall_onepost`, room 1 |
+| End of the last round of runs | 05:10 UTC (3 h 9 min) |
+
+Most of the time went into three things that other tasks can now reuse: finding where to stand
+quickly (`homebot/reach.py`), routes between furniture for a base that can't move sideways
+(`homebot/nav.py`), and grasps worked out from a thing's shape (`homebot/skills/tidy.py`).
+
+## Result
+
+Six rooms per robot, nine loose things in each (six with a home, three without), one run each, same code.
+
+| Room | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| 0 | ball back on the floor, its basket was blocked | ball left on the cabinet, way blocked |
+| 1 | pass | pass |
+| 2 | pass | pass |
+| 3 | one sock out of reach, left on the floor | same sock; the base also bumped the bottle |
+| 4 | cat's box not put back, one shoe not on its mat | cat's box not put back |
+| 5 | upper arm leaned on the coffee table (61 N) | charger not put back |
+
+| Over all 12 runs | |
+| --- | --- |
+| Pass every check | 4 (2 per robot) |
+| Floor clear for the vacuum | 10 (5 per robot) |
+| Things that ended up in their home | 67 of 72 |
+| Things without a home back within 10 cm | 32 of 36 |
+| Simulated time until the vacuum can start | 9 to 13 minutes |
+| Whole task, without the vacuum's own time | 12 to 18 minutes |
+
+The rooms were also used while fixing problems, so they are not a fresh test. The runs are of the code
+at the commit "Clear the floor: keep what is set down clear of the base, don't back out over it".
+
+## Follow-up: the order of putting back
+
+Separate from the times above. The coordinator asked for it (not Tom), 05:14 UTC; no questions to Tom. Ended 06:13 UTC.
+
+What changed:
+
+- `plan_put_back` orders the things before the first is fetched: those with a home first, while the floor is
+  clear, then the ones that go back on the floor, from the far end towards the door. Before each choice it checks
+  that a thing lying in its place would not cut off what is still to be fetched or put down.
+- The final route is checked every 2 cm. The search checks every 12 cm, and the base brushed the cat's box (16 N) in between.
+- A hanging cable that boxes the robot in is lifted higher; if it still can't be set down anywhere, its loose end may brush the table.
+- Things on a surface get 10 cm between them if there is room. One shoe had pushed the other off its mat.
+- What ended up somewhere unplanned is put back too.
+
+Rooms 0, 4 and 5, second half replayed from the state the earlier runs had when the vacuum was done: all six passed
+every check that the second half decides by the end of the fixing (before, five of the six left something not put back or not in its home).
+
+Six rooms not used before (6 to 11), full runs, nine things each, before the last two changes in the list:
+
+| Room | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| 6 | pass | cat's mouse left on the cabinet: three slips pushed it to the back |
+| 7 | pass | pass |
+| 8 | pass | couldn't set the charger down, so two things stayed on the floor |
+| 9 | pass | forearm leaned on the coffee table (11 N) |
+| 10 | pass | pass |
+| 11 | ball not in its basket, charger left on the cabinet | ball not in its basket |
+
+| Over these 12 runs | |
+| --- | --- |
+| Pass every check | 7 (5 `tall_onepost`, 2 `pitch_onepost`) |
+| Floor clear for the vacuum | 11 |
+| Things that ended up in their home | 68 of 72 |
+| Things without a home back within 10 cm | 33 of 36 |
+
+The five runs that failed were repeated with the last two changes. `pitch_onepost` in room 8 then passed, floor clear included; the
+other four missed the same things again. The seven that had passed were not repeated with those changes.
+
+In room 11 the toy basket stands in the corner beside the door wall, where neither robot's arm fits. That is
+for the room to fix, not the robot. The rooms differ from 0 to 5, so the two tables don't compare like for like.
+
+## Choices made instead of asking
+
+| Choice | Why |
+| --- | --- |
+| "Non organized" things are those without a home in the house tool list; they go back within 10 cm of where they lay | the likeliest reading of the request |
+| Homes: hamper (socks, T-shirt), shoe mat, toy basket, coffee table (book, remote). No home: cat's toy mouse, cat's box, charger, bottle | ordinary guesses; Tom's real list goes in the house tool list |
+| Things without a home wait on the side cabinet, or a table when it is full | no carrying tray needed |
+| One thing at a time, nearest first | simplest; see next steps |
+| The robot waits outside the doorway while the vacuum runs | it is in the vacuum's way too |
+| A thing whose home can't be reached waits with the others and gets a second try once the floor is clear | things in the way of each other |
+
+## What was learned
+
+- Only the right hand gets to the floor on either robot (the left arm sits on its 45 cm post), so everything is done one-handed.
+- A wrongly placed object looked like an arm fault: things held off-centre landed half a turn round,
+  up to 20 cm from the aim. Checks after each step found it.
+- A grasp that closes much further than the thing is wide has caught an edge or a cable. Rejecting
+  those stopped the charger being dropped.
+- The base needs a gap of about 70 cm. In tight rooms part of the floor is out of its reach: over the
+  twelve rooms tried, it could serve 59% to 96% of the floor the vacuum covers. Things are only placed where it can reach.
+
+## What is faked
+
+- Where things are and their shapes come from the simulator. A real robot needs to spot and tell apart
+  small things on the floor with its cameras, which is the main untested part.
+- Socks and the T-shirt are chains of soft blocks, not cloth.
+- The vacuum doesn't drive. The floor its body could cover is worked out on a grid, and "start" goes to a stand-in.
+- Furniture, hamper and basket can't be pushed over.
+- Nobody walks through, and there is no cat (its guard, `homebot/animals.py`, is not switched on here).
+
+## Still open
+
+1. A thing can end up on the cabinet where the hand no longer fits (against the wall, or behind other things). It should
+   be set down nearer the front edge.
+2. The rest of the misses are single slips and touches: a soft toy slipping from the fingers, an arm leaning on a table.
+3. Slow, over a minute per thing. Carrying several at once on the tray (`sim/carrying_tray`) would help, but only the
+   right hand reaches the floor and the tray is loaded by the left, so it needs a hand-over.
+4. Things wider than 12 cm and flat (a large book, a magazine) can't be pinched from above. They would have to be slid or picked by an edge.
+5. Round things on the cabinet can be knocked and roll off: a full bottle once rolled onto the base.
+6. What it can't reach or grasp should be reported to a person before the vacuum starts. Now it is only listed in the run's report and the vacuum starts anyway.

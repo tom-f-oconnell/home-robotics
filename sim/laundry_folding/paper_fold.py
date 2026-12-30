@@ -108,7 +108,10 @@ class PaperEpisode(fg.Episode):
             m = np.array([-u[1], u[0]]) / np.linalg.norm(u)
             n = m if m @ n > 0 else -m
         far = (v[:, :2] - mids[0]) @ n
-        start = [int(np.argmin(np.linalg.norm(v[:, :2] - g, axis=1))) for g in grab.values()]
+        start = []  # every layer between the fingers (some meshes' front and back aren't joined)
+        for g in grab.values():
+            away = np.linalg.norm(v[:, :2] - g, axis=1)
+            start += [int(away.argmin()), *np.flatnonzero(away < 0.012)]
         move = flap(v, self._edges, far < 0, start)
         top = v[:, 2].max()
         v[move, :2] -= 2 * far[move, None] * n
