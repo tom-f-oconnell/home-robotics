@@ -995,6 +995,18 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
                     ctrl.move_joints(SIDE, plan2.qs[0], 1.0)
                     ctrl.move_joints(SIDE, plan2.qs[1], 2.0)
                     break
+        missed = lambda: float(np.linalg.norm(d.xpos[m.body(it.name).id] - item_goal[1][0]))  # noqa: E731
+        if ITEM_TYPES[item_type].kind == "hollow" and missed() > MISSED:
+            tr.notes.append(f"{100 * missed():.0f} cm from its place, back up and down as planned instead")
+            g.move_tcp_pose(ctrl, SIDE, *above, seconds=1.0)
+            ctrl.move_joints(SIDE, plan2.qs[0], 1.5)
+            ctrl.move_joints(SIDE, plan2.qs[1], 2.0)
+            if missed() > MISSED:
+                tr.notes.append(f"still {100 * missed():.0f} cm from its place, not let go")
+                ctrl.move_joints(SIDE, plan2.qs[0], 2.0)
+                _patient_move(ctrl, q_carry, 2.0, tr)
+                tr.stage = "plan place"
+                return tr
         off = d.xpos[m.body(it.name).id] - item_goal[1][0]
         tr.notes.append(f"let go {np.round(off * 100, 1).tolist()} cm from its place")
     g.set_gripper(ctrl, SIDE, release, seconds=0.8)
@@ -2386,6 +2398,7 @@ def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
 
 
 ROOM_TO_LET_GO = 0.03  # m each finger must be able to open where a plate is let go
+MISSED = 0.04  # m from its place at which a cup or bowl is not let go
 PRESS = 12.0  # N the closed fingertips press on a plate to slide it
 
 
