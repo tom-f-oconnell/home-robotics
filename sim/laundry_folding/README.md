@@ -676,8 +676,19 @@ the fingers came nearer than 5.9 cm to a table starting at 13 cm. For long trous
 is enough: it stands at another side of the table. The *open* edge can't face the robot over this leaf, since that edge ends
 at 23 cm; it can be had by standing with the leaf on the left (long trousers). Short tops lie turned by 20 to 40
 degrees on the pitch arms, so their edge isn't parallel to the hinge; not worked out.
-Not known yet: how accurately the edge lands on simulated cloth (`fold_edge.py` reads that from recordings) and whether a whole
-garment's fold stays together when the leaf goes down.
+*How accurately the edge lands* (`fold_edge.py` on the 56 folds of `refuse_others_1229`, simulated cloth, one position; table in
+`docs/runs/fold_edges_1230`). Middle of the edge against the plan, + = further onto the leaf; the last column is how far it would
+stick out, aiming at 4 cm, with the hinge moved by the steady part of the miss:
+
+| | miss | steady part | sticks out |
+| --- | --- | --- | --- |
+| long tops | -18 to +30 mm | none | 2.2 to 7.0 cm |
+| long trousers | -23 to -9 mm | -17 mm | 3.4 to 4.8 cm |
+| short trousers | +8 to +54 mm | +20 mm | 2.8 to 7.4 cm |
+
+Long trousers miss by nearly the same every time, so the hinge can allow for it. The edge isn't straight, though: single strips of it are
+up to 6 cm off in garments that were in one piece. The 14 garments of these 28 that were in loose pieces have to be measured again.
+Not known yet: whether a whole garment's fold stays together when the leaf goes down.
 
 *Long trousers.* A first fix, carrying the leg round an arc, was wrong: 9 of 24 on the two
 designs against 17 of 24 (`docs/runs/fix_trousers_1229`). It is gone. `leg_bench.py` (a leg-sized strip, no arm, CPU) reproduces both: the crease is pulled
