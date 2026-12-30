@@ -46,6 +46,7 @@ FAR = 0.52  # m, no hand lays anything down further away than this
 SIDE_Y = 0.36  # m, nor grabs a long side further to the left or right than this
 HAND_Y = 0.20  # m, a hand working alone covers y from -0.15 to 0.55 on its own side: the middle of that
 INSET = 0.012
+PADS = (0.25, 0.61, 1.0, 0.61)  # friction: cloth on cloth, table, the fingers' inner faces, the rest of them. Guesses but the third
 SHORT = 0.03  # m, a long flap is let go this much before its mark, like the long trousers' legs
 SPREAD = 0.10  # m, two hands on a strip's end hold it this far from its middle
 
@@ -125,12 +126,12 @@ class Adult:
             g, odir[shoulder] = self.at_end_edge(grab[shoulder][0], 1 if shoulder == "l" else -1)
             grab[shoulder] = g
             drop[shoulder] = np.array([min(2 * line - g[0], FAR), g[1], fg.TT])
-        peak = drop["r"][0] - grab["r"][0] > 0.2
-        lift = {s: min(0.07, 0.8 * (line - grab[s][0])) for s in grab}  # no higher than the flap is wide
+        # Up as high as the flap is wide, over the crease, and down: carried lower (7 to 10 cm, hal's adult1), the
+        # side of a T-shirt was dragged over itself instead of turning, and pulled out of the fingers.
         turns = (odir[shoulder], np.array([1.0, 0, 0]), np.array([0, 1.0, 0])) if shoulder else ()
         # the shoulder's hand turned to another angle if the arm can't take the edge squarely
-        if not any(self.carry(grab, drop, {**odir, shoulder: u}, lift=lift, peak=peak, soft=True) for u in turns):
-            self.carry(grab, drop, odir, lift=lift, peak=peak)
+        if not any(self.carry(grab, drop, {**odir, shoulder: u}, peak=True, soft=True) for u in turns):
+            self.carry(grab, drop, odir, peak=True)
         self.laid = [*self.laid, *(drop[s][:2] + [self.inset, 0] for s in drop)]
 
     def pull_on(self, ys):
@@ -392,7 +393,8 @@ def main():
     ap.add_argument("--device", default=None)
     ap.add_argument("--vertices", type=int, default=None, help="simplify the mesh (crash tests only)")
     ap.add_argument("--substeps", type=int, default=10)
-    ap.add_argument("--friction", type=float, nargs="+", default=None, help="see fold_garment.py")
+    ap.add_argument("--friction", type=float, nargs="+", default=PADS, help="see fold_garment.py; the default has"
+                    " the silicone pads of the parts list on the fingers' inner faces")
     ap.add_argument("--out", type=Path, default=Path("fold_runs/adult"))
     a = ap.parse_args()
     fg.au.use_robot(a.robot)
@@ -409,7 +411,7 @@ def main():
                   + f"  arms {ep.min_arm_gap * 1000:.0f} mm apart, fingers {ep.min_table_gap * 1000:.0f} mm above the table, {ep.folds_done} folds, "
                   + f"{ep.drives} drives, {len(ep.qpos_frames) / ep.sim.fps:.0f} s  {err}", flush=True)
         else:
-            ok = fg.run(a.garment, a.seed, a.device, a.vertices, a.substeps, a.out / a.robot, asset=n, episode=AdultEpisode, eyes=a.eyes, stop_after=a.folds)["success"]
+            ok = fg.run(a.garment, a.seed, a.device, a.vertices, a.substeps, a.out if a.out.name == a.robot else a.out / a.robot, asset=n, episode=AdultEpisode, eyes=a.eyes, stop_after=a.folds)["success"]
         good += ok
     print(f"{good}/{len(names)} passed")
 
