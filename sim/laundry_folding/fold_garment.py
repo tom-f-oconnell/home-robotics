@@ -1059,25 +1059,31 @@ class Episode:
         near = {"l": 4, "r": 5} if p[4][1] > p[5][1] else {"l": 5, "r": 4}
         self.pick_place({s: p[i] for s, i in near.items()}, {s: p[i - 4] for s, i in near.items()}, short=TOP_HEM_SHORT)
         self.park()
+        # Both sides are folded about lines fixed now: the first one takes its shoulder along, and
+        # lines drawn afterwards from the shoulders were up to 25 degrees askew (hal, 2026-12-30:
+        # the second sleeve ended 4 to 7 cm too far out on two shirts).
+        p = self.keys()
+        mid, across = 0.5 * (p[0] + p[1]), np.r_[(p[0] - p[1])[:2], 0.0]
+        wide = np.linalg.norm(across)
+        across /= wide
         for right in (False, True):
             p, c = self.keys(), self.cloth()
-            sho, slv, other = (p[1], p[3], p[0]) if right else (p[0], p[2], p[1])
-            mid = 0.5 * (p[0] + p[1])
-            n = np.r_[(other - sho)[:2], 0.0]
-            n /= np.linalg.norm(n)  # across, toward the middle
+            slv, n = (p[3], across) if right else (p[2], -across)  # n: toward the middle
             u = np.array([-n[1], n[0], 0.0])
             if (c.mean(0) - mid) @ u < 0:
                 u = -u  # from the shoulders toward the crease
             rel = c - mid
             long = float((rel @ u).max())
             tip = float((slv - mid) @ n)
-            body = float((rel[np.abs(rel @ u - long + 0.03) < 0.015] @ n).min())  # the body's edge, by the crease
+            past = 0.0
+            body = max(-0.5 * wide, float((rel[np.abs(rel @ u - long + 0.03) < 0.015] @ n).min()))  # the body's edge
             if tip < body - 0.02:  # the sleeve would stay behind if the body were pulled: take the sleeve
                 g = slv + np.clip(-a - 0.015 - tip, 0.012, 0.03) * n
+                past = 0.015  # sleeves creep back once let go of
             else:  # half-way between sleeve and crease
                 g = mid + 0.5 * (float((slv - mid) @ u) + long) * u + (body + 0.012) * n
             g[2] = TT
-            d = g + 2 * float((mid - a * n - g) @ n) * n
+            d = g + (2 * float((mid - a * n - g) @ n) + past) * n
             first = "l" if g[1] > 0 else "r"
             for s, soft in ((first, True), ("r" if first == "l" else "l", False)):
                 if self.carry({s: g}, {s: d}, {s: u}, soft=soft):

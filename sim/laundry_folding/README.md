@@ -587,12 +587,15 @@ On simulated cloth (`docs/runs/refuse_shorttops_1229`, two positions) the finger
 never touched. Short tops passed 9 of 10 on the tall design, none refused, and 1 of 10 on the
 pitch arms, which refused 3. So `--layout auto` is now the default for short tops.
 
-*Hem first* (`--hem-first`, short tops; not yet run on simulated cloth at full resolution). On the pitch arms the hem is the
+*Hem first* (`--hem-first`, short tops). On the pitch arms the hem is the
 problem: once the sides are folded in it is 8 to 11 cm wide, both hands don't fit, and taking its corners one
 after the other gathers it. Folding it up first, at full width, leaves room for both hands; each side then
 follows with one hand. Without cloth, both designs do this for 4 of 5 shirts from two positions, the largest
 one included. The fifth (Seen_5) can't meet the rule this way: its hem corners must stay 13.5 cm apart and
 start 13.2 cm apart.
+First run on simulated cloth, one position: 2 of 5 on each design (pitch arms before: 0, tall design: 4). On two shirts the
+second sleeve ended too far out, because its fold line was drawn from shoulders that the first side had pulled askew. Both
+lines are now fixed beforehand (not yet run on simulated cloth).
 
 *Ending at the table's edge* (`--edge-out 0.05`), so that the hand that puts the garment away can grip an
 edge without first pulling the fold there (72 s a piece in `sim/clothes_storage`). Only the open
@@ -601,6 +604,9 @@ has to lie on the table to be picked up. Long tops and short trousers are folded
 stick out over the front edge; without cloth this works on both designs for 10 of 11 long tops (Seen_2
 can't pass anyway) and 5 of 5 short trousers. Long trousers and short tops are folded sideways, with the same
 motions as before, and stick out over the table's left edge, so the robot has to drive round to it.
+**On simulated cloth 5 cm is too much for long tops:** 5 of 10 passed on each design, against 8 and 10 of 11 without. The
+shoulders and collar already hang down when folding starts; they pull the shirt askew, and two shirts slid off
+the table in part or whole. What sticks out droops, so it reaches only 2 to 3 cm beyond the edge. 3 cm is being tried.
 For the folded edge there is `--pull OUT PRESS`: straight after folding, one hand presses on the pile
 and pulls it over the front edge, about 8 to 10 s. The arms of both designs can do it for long tops
 and both kinds of trousers (4 of each tried, without cloth). On simulated cloth
