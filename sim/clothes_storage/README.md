@@ -14,7 +14,8 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `put_away.py` | The robot opens the drawer, looks in, picks up the garment, lays it down, closes the drawer |
 | `carry_bench.py` | Newton cloth: does a finished fold survive being picked up and carried by one hand? |
 | `two_hands_reach.py` | Which drawers both hands can reach while holding a garment together |
-| `run_release.sh`, `run_two_hands.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
+| `two_hands.py` | Both arms carry and lay the garment together (`put_away.py --two-hands`) |
+| `run_release.sh`, `run_two_hands.sh`, `run_jaws.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
 
 ## Pairing socks
 
@@ -164,27 +165,31 @@ which sticks out over the table, then lift, carry, lay down, let go. 24 cases on
 
 So the put-away scores above are optimistic: the garment would get there, but not neatly.
 
-**Two hands, 10 to 16 cm apart on the same edge, fix the crumpling, on a rough 1 cm mesh** (stock fingers, one run each;
-the fine mesh is `run_two_hands.sh`, not back yet):
+**Two hands, 10 or 14 cm apart on the same edge, land it flat** (3090, 5 mm mesh, stock fingers, one run each, no arms;
+`docs/runs/two_hands_1229`). A 20 x 22 cm garment covers 0.93 to 0.99 of its former area, against 0.46 to 0.62 with one hand,
+and lies 1.1 to 1.4 cm from its folded shape on average, against 3.0 to 4.4. A 25 x 25 cm one was dropped by one hand; two got it
+there, rumpled (0.74).
 
-| | from its folded shape, average | area covered, against before |
+**But the robots' two arms rarely manage it together.** `two_hands.py` looks for a whole motion (take it off the table, turn it,
+lay it down) in drawers with clothes in them. It found one in 2 of 18 cases, after up to 1000 or 2500 tries each: one on each design. The hands
+hit the drawer's front, the arms hit each other, or there's no room at the table. More tries might find more. Nobody would be
+holding the drawer either. `put_away.py --two-hands` uses it where it finds one, but no such trial has been run through
+in physics yet. (`two_hands_reach.py`, laying down only and into an empty drawer, is more hopeful: the top two or three drawers for
+`tall_onepost`, all four for `pitch_onepost` if the edge faces front or back.)
+
+**Wide jaws on one hand look like the better answer** (gripper `clothes_jaws`, hypothetical: a 12 cm bar on each finger of the right
+hand). The left hand can still hold the drawer. On the rough 1 cm mesh, two runs: 0.90 and 1.08 of the area covered, 0.9 and
+1.0 cm from the folded shape (one stock hand there: 0.55 and 3.5 cm). The fine mesh is `run_jaws.sh`, not back yet.
+In `put_away.py`, homes 30 to 35, where garments can't crumple, they do about as well as the stock fingers:
+
+| | stock fingers | 12 cm jaws |
 | --- | --- | --- |
-| one hand (2 runs) | 3.4 and 3.5 cm | 0.55 and 0.56 |
-| two hands (4 runs) | 0.4 to 1.0 cm | 0.97 to 1.08 |
+| `tall_onepost` | 22 of 30 | 21 of 30 |
+| `pitch_onepost` | 23 of 30 | 21 of 30 |
 
-In one of the four (14 cm apart, tilted by 45 degrees) cloth was 4.5 mm inside a finger while hanging, so that one doesn't count yet.
-
-**Can the robots do that?** `two_hands_reach.py` looks for arm positions only: no physics, a 20 x 22 cm garment into an otherwise
-empty drawer, hands 14 cm apart, up to 900 tries each. Both designs can take the garment off the side table with both hands. Drawers,
-from the top (1) down, by the way the garment's folded edge has to face:
-
-| | front | back | left | right |
-| --- | --- | --- | --- | --- |
-| `tall_onepost` | 1, 2, 3 | 1, 2 | 1, 2 | 1, 2, 3 |
-| `pitch_onepost` | 1, 2, 3, 4 | 1, 2, 3, 4 | none | none |
-
-"None" means none found. The pitch arm has no joint that turns the hand sideways, which is probably why. With both hands on the
-garment, neither can hold the drawer. `put_away.py` doesn't use two hands yet.
+9 of the 18 misses with jaws ended 4 to 24 cm too far forward, all after the six drags allowed. 7 had no
+way to pick it up or lay it down without hitting something, mostly underwear. Not tested: whether the jaws get in the way of dishes, or how
+they'd be put on and taken off.
 
 **Can the real gripper close to 6 mm on four layers? Probably, for T-shirt fabric (estimate, not measured).**
 The STS3215 servo is rated for 10 kg cm and stalls at 30 kg cm at 12 V ([Waveshare](https://docs.waveshare.com/ST3215_Servo)).
