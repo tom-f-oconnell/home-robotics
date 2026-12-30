@@ -66,9 +66,10 @@ BASE_YAW = {"top_long": -np.pi / 2, "top_short": 0.0, "pant_long": 0.0, "pant_sh
 # --layout auto: the first of [as above, *these] that both arms can fold without cloth. On a real
 # robot this is where it stands and which way it faces the table. As above, the pitch arms'
 # hands don't both fit on any short top's hem and can't reach all of the two largest.
-LAYOUTS = {"top_short": [(0.34, 0.03, -70), (0.34, 0.06, -80), (0.34, 0.0, -70), (0.37, 0.03, -80), (0.37, 0.0, -70),
-                         (0.34, 0.03, -60), (0.42, 0.03, -70), (0.38, 0.03, -45)]}
-LAYOUT_GAP = 0.010  # m the arms must stay apart in that check
+LAYOUTS = {"top_short": [(0.34, y, turn) for y, turn in (
+    (0.06, -30), (0.03, -30), (0.06, -20), (0.03, -40), (0.12, -20), (0.09, -30), (0.09, -20), (0.03, -20), (0.045, -30))]}
+LAYOUT_GAP = 0.008  # m the arms must stay apart in that check
+LAYOUT_NEAR = 0.23  # m, x of the garment's near side in LAYOUTS (the table starts at 0.22)
 
 # Bending stiffness. 5.0 (as for the towel) is what the short top passed with at full
 # resolution on Tom's 3090. 1.0 helped on the simplified ~1000-vertex meshes used for CPU
@@ -231,6 +232,10 @@ class Episode:
         if self.kind in FAR_EDGE:
             dx = max(min(FAR_EDGE[self.kind] - v[:, 0].max(), 0.0), min(NEAR_EDGE - v[:, 0].min(), 0.0))
             v[:, 0] += dx
+            off[0] += dx
+        dx = LAYOUT_NEAR - v[:, 0].min()
+        if self.kind in LAYOUTS and CENTRE[kind][0] == LAYOUTS[self.kind][0][0] and dx > 0:
+            v[:, 0] += dx  # one of LAYOUTS: as near the robot as the table's edge allows
             off[0] += dx
         v[:, 2] += TT + 0.012 - v[:, 2].min()
         self.v0 = v
@@ -1064,15 +1069,15 @@ def choose_layout(kind, seed, asset, robot):
     import paper_fold
 
     first = (*CENTRE[kind], float(np.degrees(BASE_YAW[kind])))
-    seen = []
+    seen, fits = [], False
     for lay in [first, *LAYOUTS.get(kind, [])]:
         worst, gap, ok = paper_fold.try_layout(robot, kind, asset, seed, lay)
-        seen.append((min(gap, LAYOUT_GAP) - 10 * max(worst - 0.004, 0) - (0 if ok else 1), lay))
-        if ok and worst <= 0.004 and gap >= LAYOUT_GAP:
+        seen.append(lay)
+        fits = ok and worst <= 0.004 and gap >= LAYOUT_GAP
+        if fits:
             break
-    score, lay = max(seen, key=lambda c: c[0])
-    print(f"layout {lay}, {len(seen)} tried" + ("" if score >= LAYOUT_GAP else ", none fits well"))
-    return lay
+    print(f"layout {lay if fits else first}, {len(seen)} tried" + ("" if fits else ", none fits: left as it was"))
+    return lay if fits else first
 
 
 def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND_KE, stop_after=None,
