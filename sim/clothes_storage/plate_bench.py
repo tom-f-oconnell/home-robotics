@@ -170,7 +170,8 @@ def bench(width, length, cell, tilt, pull, speed, mu, device, out, carry=True, o
         r |= dict(stop_cm=100 * stop, press_cm=100 * press, leaf_cm=100 * leaf, sticks_out_cm="/".join(f"{x:.1f}" for x in out_by), sag_cm=round(100 * (TT - float(c[:, 2].min())), 1))
         r["on_table"] = bool(c[:, 2].min() > TT - 0.06)
     out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / f"plate_{r['size_cm']}_{mu[0]}_{mu[1]}_{mu[2]}_t{tilt:g}{"" if over is None else f"_o{100 * over:g}_s{100 * stop:g}_p{100 * press:g}_l{100 * leaf:g}"}.npz", cloth=np.array(frames[::6], np.float16), plate=np.array(path[::6]),
+    tag = "" if over is None else f"_o{100 * over:g}_s{100 * stop:g}_p{100 * press:g}_l{100 * leaf:g}"
+    np.savez_compressed(out / f"plate_{r['size_cm']}_{mu[0]}_{mu[1]}_{mu[2]}_t{tilt:g}{tag}.npz", cloth=np.array(frames[::6], np.float16), plate=np.array(path[::6]),
                         tris=tri, layer=layer, size=[L, W], result=json.dumps(r))
     f = out / ("plate.csv" if over is None else "plate_over.csv")
     new = not f.exists()

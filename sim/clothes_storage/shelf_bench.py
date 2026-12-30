@@ -109,7 +109,7 @@ def bench(rec, edge, over, leaf, mu, device, out, sticks=None, furthest=0.045):
              wall_s=round(time.perf_counter() - t0))
     r["stays"] = bool(r["moved_max"] < 1.0 and r["lowest_cm"] < 100 * (over if sticks is None else sticks) + 6)
     out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / f"{Path(rec).parent.name}_{r['recording']}_{edge}_{"leaf" if sticks is None else "shelf"}_o{100 * over:g}_{mu[0]}_{mu[1]}_{mu[2]}.npz", cloth=np.array(frames[::6], np.float16), angle=np.array(angles[::6]), tris=tri, result=json.dumps(r))
+    np.savez_compressed(out / f"{Path(rec).parent.name}_{r['recording']}_{edge}_{'leaf' if sticks is None else 'shelf'}_o{100 * over:g}_{mu[0]}_{mu[1]}_{mu[2]}.npz", cloth=np.array(frames[::6], np.float16), angle=np.array(angles[::6]), tris=tri, result=json.dumps(r))
     f = out / "shelf_bench.csv"
     new = not f.exists()
     with open(f, "a", newline="") as fh:
