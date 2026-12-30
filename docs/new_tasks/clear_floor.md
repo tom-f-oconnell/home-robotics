@@ -45,6 +45,47 @@ Six rooms per robot, nine loose things in each (six with a home, three without),
 The rooms were also used while fixing problems, so they are not a fresh test. The runs are of the code
 at the commit "Clear the floor: keep what is set down clear of the base, don't back out over it".
 
+## Follow-up: the order of putting back
+
+Separate from the times above. The coordinator asked for it (not Tom), 05:14 UTC; no questions to Tom. Ended 06:13 UTC.
+
+What changed:
+
+- `plan_put_back` orders the things before the first is fetched: those with a home first, while the floor is
+  clear, then the ones that go back on the floor, from the far end towards the door. Before each choice it checks
+  that a thing lying in its place would not cut off what is still to be fetched or put down.
+- The final route is checked every 2 cm. The search checks every 12 cm, and the base brushed the cat's box (16 N) in between.
+- A hanging cable that boxes the robot in is lifted higher; if it still can't be set down anywhere, its loose end may brush the table.
+- Things on a surface get 10 cm between them if there is room. One shoe had pushed the other off its mat.
+- What ended up somewhere unplanned is put back too.
+
+Rooms 0, 4 and 5, second half replayed from the state the earlier runs had when the vacuum was done: all six passed
+every check that the second half decides by the end of the fixing (before, five of the six left something not put back or not in its home).
+
+Six rooms not used before (6 to 11), full runs, nine things each, before the last two changes in the list:
+
+| Room | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| 6 | pass | cat's mouse left on the cabinet: three slips pushed it to the back |
+| 7 | pass | pass |
+| 8 | pass | couldn't set the charger down, so two things stayed on the floor |
+| 9 | pass | forearm leaned on the coffee table (11 N) |
+| 10 | pass | pass |
+| 11 | ball not in its basket, charger left on the cabinet | ball not in its basket |
+
+| Over these 12 runs | |
+| --- | --- |
+| Pass every check | 7 (5 `tall_onepost`, 2 `pitch_onepost`) |
+| Floor clear for the vacuum | 11 |
+| Things that ended up in their home | 68 of 72 |
+| Things without a home back within 10 cm | 33 of 36 |
+
+The five runs that failed were repeated with the last two changes. `pitch_onepost` in room 8 then passed, floor clear included; the
+other four missed the same things again. The seven that had passed were not repeated with those changes.
+
+In room 11 the toy basket stands in the corner beside the door wall, where neither robot's arm fits. That is
+for the room to fix, not the robot. The rooms differ from 0 to 5, so the two tables don't compare like for like.
+
 ## Choices made instead of asking
 
 | Choice | Why |
@@ -77,10 +118,11 @@ at the commit "Clear the floor: keep what is set down clear of the base, don't b
 
 ## Still open
 
-1. Putting back is the weak half: things already put back block the way to the next spot or basket, which is behind most of the misses.
-   Next: finish the things with a home first, then put back the farthest from the door first.
-2. Slow, over a minute per thing. Carrying several at once on the tray (`sim/carrying_tray`) would help, but only the
+1. A thing can end up on the cabinet where the hand no longer fits (against the wall, or behind other things). It should
+   be set down nearer the front edge.
+2. The rest of the misses are single slips and touches: a soft toy slipping from the fingers, an arm leaning on a table.
+3. Slow, over a minute per thing. Carrying several at once on the tray (`sim/carrying_tray`) would help, but only the
    right hand reaches the floor and the tray is loaded by the left, so it needs a hand-over.
-3. Things wider than 12 cm and flat (a large book, a magazine) can't be pinched from above. They would have to be slid or picked by an edge.
-4. Round things on the cabinet can be knocked and roll off: a full bottle once rolled onto the base.
-5. What it can't reach or grasp should be reported to a person before the vacuum starts. Now it is only listed in the run's report and the vacuum starts anyway.
+4. Things wider than 12 cm and flat (a large book, a magazine) can't be pinched from above. They would have to be slid or picked by an edge.
+5. Round things on the cabinet can be knocked and roll off: a full bottle once rolled onto the base.
+6. What it can't reach or grasp should be reported to a person before the vacuum starts. Now it is only listed in the run's report and the vacuum starts anyway.
