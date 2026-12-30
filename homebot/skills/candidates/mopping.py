@@ -210,7 +210,7 @@ class _Pole:
 
     def arm_shapes(self, tries=60):
         """Ways to hold the carry pose (elbow up, down, ...), best first: (room left between
-        the robot's own parts over a whole fan of strokes, joint values). Worked out from
+        the robot's own parts, and to the handle, over a whole fan of strokes, joint values). Worked out from
         the robot's own model, before anything moves."""
         import mujoco
 
@@ -250,11 +250,31 @@ class _Pole:
                         break
                     q = q1
                     d2.qpos[adr] = q
-                    room = min(room, r.self_room(d2)[0])
+                    room = min(room, r.self_room(d2)[0], self.handle_room(d2, a))
                 if room < 0:
                     break
             out.append((room, i == 0, q0))
         return sorted(out, key=lambda t: -t[0] - 0.02 * t[1] - 0.005 * t[2][0])  # of equals, the arm held higher
+
+    def handle_room(self, d2, at):
+        """Smallest distance (m, at most 0.04) between the handle, held as in the pose `at`, and
+        the arm that holds it, posed as in d2. The fingers and the palm do not count."""
+        import mujoco
+
+        m = self.r.m
+        if not hasattr(self, "_near"):
+            side, tool = {"right": "r", "left": "l"}[self.hand], m.body("wetjet").id
+            self._tool_q = m.jnt_qposadr[m.body_jntadr[tool]]
+            solid = lambda b: [g for g in range(m.ngeom) if m.geom_bodyid[g] == b and (m.geom_contype[g] or m.geom_conaffinity[g])]  # noqa: E731
+            self._near = [(a, b) for a in solid(tool) for k in (2, 3, 4) for b in solid(m.body(f"link_{side}{k}").id)]
+        p, R = self.pose(*at)
+        z, x = R[:, 0], R[:, 2]
+        quat = np.zeros(4)
+        mujoco.mju_mat2Quat(quat, np.column_stack([x, np.cross(z, x), z]).ravel())
+        d2.qpos[self._tool_q:self._tool_q + 3] = p - z * self.mop.length
+        d2.qpos[self._tool_q + 3:self._tool_q + 7] = quat
+        mujoco.mj_kinematics(m, d2)
+        return min(mujoco.mj_geomDistance(m, d2, a, b, 0.04, None) for a, b in self._near)
 
     def _split(self, at, q):
         p, R = self.pose(*at)
@@ -424,7 +444,7 @@ class _Button:
                 d2.qpos[c.qadr[side]] = q
                 mujoco.mj_forward(m, d2)
                 hits = g.robot_collisions(m, d2, skip, touch_ok=g.FINGERS[side], self_collide=True)
-                if hits or r.self_room(d2)[0] < 0.004:
+                if hits or r.self_room(d2)[0] < 0.015:
                     why = f"in the way: {hits[:1]}"
                     break
                 first = q if i == 0 else first
