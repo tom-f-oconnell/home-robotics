@@ -113,8 +113,10 @@ OPENINGS = (0, 45, 90)
 # down, a hand that is further forward than the loose cloth under it allows pulls the crease 2 to
 # 4 cm to the waist, and the crotch turns over with it (leg_bench.py). A round arc did that more
 # than "low" (3090, 2026-12-29: 9 of 24 against 17 of 24) and is gone.
-LEG_PATHS = ("low", "peak")
-LEG_SHORT = 0.012  # m short of the waistband that the cuff is let go; --leg-short
+LEG_PATHS = ("peak", "low")
+# m short of the waistband that the cuff is let go; --leg-short. This matters most: with 0.012
+# "low" passed 17 of 24, with 0.03 23 of 24 and "peak" 24 of 24 (3090, both designs, seed 0).
+LEG_SHORT = 0.03
 # Long top, hem to shoulders: the hands go no further apart than this times the hem's own
 # width. Pulled wider, the hem springs back when let go (Seen_5: 5 to 6 cm).
 HEM_STRETCH = 1.1
