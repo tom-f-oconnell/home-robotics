@@ -81,6 +81,7 @@ class Robot:
     def reachable_here(self, targets: dict[str, list[Pose]], tol=0.006, straight_in=False) -> dict | None: ...
     def reachable_from(self, base, targets: dict[str, list[Pose]], tol=0.006, straight_in=False) -> dict | None: ...
     def drive_to(self, x, y, yaw, carried=()) -> bool: ...  # False = did not get there (see last_drive)
+    def push_ahead(self, distance, speed=0.06, force=60.0, done=None) -> dict: ...  # into something, on purpose
     # smallest distance (m) from any part of the robot to a box in the world, and which part;
     # negative = inside it. With `base`, as if the base stood there (arms as they are now).
     def clearance_to_box(self, center, half, R, base=None) -> tuple[float, str | None]: ...
@@ -413,7 +414,7 @@ class AhaRobotSim(Robot):
 
     def plan(self, targets, near, ignore=(), radii=(0.30, 0.38, 0.46, 0.54, 0.62),
              yaw_offsets=(0, 0.3, -0.3, 0.6, -0.6), tol=0.006, facing=None, stats=None, nearest=True,
-             carried=(), heading=None, heading_tol=0.3, straight_in=False):
+             carried=(), heading=None, heading_tol=0.3, straight_in=False, room=None):
         """Base pose from which every hand reaches its pose list without collisions.
         `facing` (rad) restricts candidates to those standing within 0.8 rad of that side
         of `near`; `heading` to those whose own heading is within heading_tol of it.
@@ -421,7 +422,9 @@ class AhaRobotSim(Robot):
         (checked with what the robot carries, see path_to) instead of the smallest IK error.
         Such a pose is only taken if the straight moves between the poses are clear as well,
         and with straight_in the move to the first pose from where the hands are now, as
-        seen from the base (see _ik_all)."""
+        seen from the base (see _ik_all). `room` (m) accepts less space than SELF_ROOM between
+        the robot's own parts, for poses that never have more: on the tall robot a level hand
+        rolled over by more than 90 degrees passes its own upper arm at 8 mm everywhere."""
         m, d = self.m, self.d
         d2 = mujoco.MjData(m)
         c = Controller(m, d2)
@@ -431,7 +434,7 @@ class AhaRobotSim(Robot):
         pending = []  # feasible candidates whose route is not checked yet: (lower bound, base, qs, err)
         routes_checked, max_routes = 0, 16  # route checks are the slow part; the nearest spots go first
         moves_checked, max_moves = 0, 48
-        need = self._room_needed()
+        need = min(self._room_needed(), SELF_ROOM if room is None else room)
         for r in radii:
             for k in range(24):
                 a = 2 * np.pi * k / 24
@@ -730,6 +733,43 @@ class AhaRobotSim(Robot):
         self.ctrl.run(0.3)
         return why
 
+    def push_ahead(self, distance, speed=0.06, force=60.0, done=None) -> dict:
+        """Drive straight ahead into something on purpose (a pedal, a door), without looking for a
+        clear route: until `distance` is covered, `done()` says so, or the push takes more than `force`
+        (N) for 0.3 s. The base then keeps leaning on it with that much force at most, until
+        push_ahead(0) or the next drive. On hardware the force comes from the wheel motors' current."""
+        m, d = self.m, self.d
+        aid = [m.actuator(j).id for j in ("base_x", "base_y", "base_yaw")]
+        gain = float(m.actuator_gainprm[aid[0]][0])
+        x0, y0, yaw = self.base_pose()
+        u = np.array([np.cos(yaw), np.sin(yaw)])
+        why, over, peak = "distance", 0.0, 0.0
+        v = 0.0
+        dt = 0.01
+        for _ in range(int(abs(distance) / speed / dt * 4) + (1 if distance else 0)):
+            x, y, w = self.base_pose()
+            gone = (np.array([x - x0, y - y0]) @ u) * np.sign(distance)
+            if gone >= abs(distance):
+                break
+            if done is not None and done():
+                why = "done"
+                break
+            f = abs(float(d.actuator_force[aid[0]] * u[0] + d.actuator_force[aid[1]] * u[1]))
+            peak = max(peak, f)
+            over = over + dt if f > force else 0.0
+            if over > 0.3:
+                why = "force"
+                break
+            v = min(speed, v + 0.3 * dt) if f < force else v * 0.9
+            d.ctrl[aid[0]], d.ctrl[aid[1]] = v * np.sign(distance) * u
+            d.ctrl[aid[2]] = 2.0 * _wrap(yaw - w)
+            self.ctrl.run(dt)
+        lean = 0.7 * force / gain if distance > 0 else 0.0
+        d.ctrl[aid[0]], d.ctrl[aid[1]], d.ctrl[aid[2]] = lean * u[0], lean * u[1], 0.0
+        self.ctrl.run(0.2)
+        x, y, _ = self.base_pose()
+        return {"moved_m": round(float(np.array([x - x0, y - y0]) @ u), 3), "stopped": why, "peak_n": round(peak, 1)}
+
     def drive_to(self, x, y, yaw, carried=()) -> bool:
         """Drive the base along a route that keeps the robot and what it carries clear of
         things (path_to); planned hand poses move with it (they are kept in the world
@@ -857,7 +897,7 @@ class AhaRobotSim(Robot):
                 p0, R0 = starts[h]
                 p = p0 + t * (np.asarray(pos) - p0)
                 Rk = _slerp(R0, np.asarray(R), t)
-                q, err = self.ctrl.ik_pose(SIDE[h], p, Rk, iters=150)
+                q, err = self._ik_near(h, p, Rk)
                 qs[h] = q
                 errs[h] = max(errs.get(h, 0.0), float(err))
             self._guard(qs)
@@ -871,7 +911,7 @@ class AhaRobotSim(Robot):
                 if np.linalg.norm(e) < 0.0015:
                     continue
                 aim[h] = aim[h] + np.clip(e, -0.03, 0.03)
-                qs[h], _ = self.ctrl.ik_pose(SIDE[h], aim[h], np.asarray(R), iters=150)
+                qs[h], _ = self._ik_near(h, aim[h], np.asarray(R))
             if not qs:
                 break
             self._guard(qs)
@@ -879,6 +919,18 @@ class AhaRobotSim(Robot):
         for h, pose in targets.items():
             self.planned[h] = (np.asarray(pose[0], float), np.asarray(pose[1], float))
         return {h: float(np.linalg.norm(np.asarray(targets[h][0]) - self.tcp_pose(h)[0])) for h in targets}
+
+    def _ik_near(self, hand, p, R):
+        """IK that keeps the arm in the shape it has now if it can. The pitch arm reaches most poses
+        with its elbow either way, and going from one to the other between two points of a
+        straight line swings the hand away from it by up to half a metre."""
+        c, side = self.ctrl, SIDE[hand]
+        if c.pitch_arm:
+            now = np.array([self.d.ctrl[a] for a in c.aids[side]])
+            q, err = c._ik_once(side, np.asarray(p, float), False, 150, ("cmd", now), np.asarray(R, float))
+            if err < 0.003:
+                return q, err
+        return c.ik_pose(side, p, R, iters=150)
 
     def _guard(self, qs):
         """The last line of defence against the robot pressing on itself: refuse arm joint
@@ -1039,12 +1091,14 @@ def _slerp(R0, R1, t):
 
 
 def attach_aharobot(scene_xml: str, wrist_limit: float | None = 0.875 * np.pi, probe: bool = True,
-                    robot: str = "stock") -> mujoco.MjModel:
+                    robot: str = "stock", robot_parts=()) -> mujoco.MjModel:
     """Scene + robot (a name from robot/aharobot/variants.py). wrist_limit widens joint 6 of
     the stock arms to what AhaRobot's own arm controller allows (+-157.5 deg; the URDF says
     +-90). probe adds the measuring box that clearance_to_box needs (it takes no part in the
-    physics)."""
+    physics). robot_parts: functions that take the robot's MjSpec and bolt something onto it."""
     child = variants.make_spec(robot, wrist_limit=wrist_limit)
+    for add in robot_parts:
+        add(child)
     # Let the gripper be commanded past closed, so it squeezes thin things (a 1 mm sheet)
     # with up to its force limit instead of the ~2 N a 1 mm position error gives. The real
     # servo would do the same with its target set past the contact point.

@@ -167,6 +167,7 @@ SCENES = {
 # loaded when first asked for. Add a line here to register one.
 SCENE_FILES = {
     "cat_feeding": "sim/cat_feeding/scene.py",
+    "cat_wet_food": "sim/cat_wet_food/scene.py",
 }
 
 

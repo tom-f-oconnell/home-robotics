@@ -82,13 +82,16 @@ def slide_out(ctx, item, hand="right", point="side", out=0.12, lift=0.012, up=0.
 @skill(start="the hand holds the container upright; its place is free",
        success="the container stands upright within 3 cm of its place and the hand is empty",
        recovery="if it fell over, pick it up and retry", hands="one", status="candidate", tags=("tool", "place", "container"))
-def slide_back(ctx, item, hand="right", out=0.12, lift=0.012):
-    """Put a held round container back in its place in the tool list, moving it in level from
-    the front (the place may be under a spout or shelf), then draw the hand back."""
+def slide_back(ctx, item, hand="right", out=0.12, lift=0.012, place=None):
+    """Put a held round container back in its place in the tool list (or at `place`: [x, y, z], or
+    "last_seen" for where it was last set down), moving
+    it in level from the front (the place may be under a spout or shelf), then draw the hand back."""
     r = ctx.robot
     if ctx.memory.get("held", {}).get(hand) != item:
         return SkillResult(False, [Check("start_tool_in_hand", False, source="robot")], "start:no_tool")
-    home = np.array(ctx.tools.get(item)["location"]["pos"], float)
+    if place == "last_seen":
+        place = ctx.tools.get(item)["seen"]["pos"]
+    home = np.array(place if place is not None else ctx.tools.get(item)["location"]["pos"], float)
     rp, rR = item_grasp_rel(ctx, item, [hand])[hand]
     a_item = rR[:, 2]
     _, a, _ = ctx.tools.grasp(item, next(iter(ctx.tools.get(item)["grasp_points"])))
@@ -359,7 +362,7 @@ def pour_into(ctx, item, target, hand="right", fill_to=None, max_deg=115.0, clea
                 pose = path(yaw, sgn, high)
                 start = (pose(0)[0] + UP * 0.10, pose(0)[1])
                 plan = r.plan({hand: [start] + [pose(x) for x in degs]}, near=pose(60)[0][:2], ignore=item_bodies(ctx, item), tol=0.01,
-                              radii=(0.38, 0.46, 0.54, 0.62), yaw_offsets=(0, 0.3, -0.3), carried=carried_bodies(ctx), facing=yaw, stats=stats)
+                              radii=(0.38, 0.46, 0.54, 0.62), yaw_offsets=(0, 0.3, -0.3), carried=carried_bodies(ctx), facing=yaw, stats=stats, room=0.007 if max_deg > 90 else None)
                 if plan is not None:
                     break
             if plan is not None:
