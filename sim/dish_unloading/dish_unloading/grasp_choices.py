@@ -134,6 +134,34 @@ def grasp_poses(item_type: str, pos, R, finger_depth: float = 0.04, max_open: fl
     return out
 
 
+def tight_grasp_poses(item_type, pos, R):
+    """More ways to hold cutlery by the end that sticks up out of a basket, for when grasp_poses() has
+    none with room for the hand: every turn about the shaft, the hand leaning any way, the fingers
+    less far open, off centre or nearer the very end. Firmest first."""
+    L, wh, wd, _ = ITEM_TYPES[item_type].dims
+    axis = np.asarray(R)[:, 0]
+    up_end = axis if axis[2] > 0 else -axis
+    tip = np.asarray(pos) + up_end * L / 2
+    half = (wd if axis[2] > 0 else wh) / 2  # of the end being held
+    side, face = np.asarray(R)[:, 1], np.cross(up_end, np.asarray(R)[:, 1])
+    out = []
+    for back in (0.030, 0.022, 0.016, 0.011):
+        for deg in (0, 20, -20, 40, -40, 65, -65, 90):
+            a = np.radians(deg)
+            y = np.cos(a) * side + np.sin(a) * face
+            x = np.cross(y, -up_end)
+            for lean in (0, 20, -20, 40, -40, 60):  # from along the shaft, in the plane the fingers don't close in
+                b = np.radians(lean)
+                z = np.cos(b) * -up_end + np.sin(b) * x
+                if z[2] > -0.5:  # from above
+                    continue
+                for more in (0.012, 0.007):
+                    for off in (0.0, more - 0.004, 0.004 - more):
+                        out.append((f"cutlery_tight_{round(back * 1000)}_{deg}_{lean}_{round(off * 1000)}_{round(more * 1000)}",
+                                    tip - up_end * back + off * y, _frame(z, y), half + more))
+    return out
+
+
 def drawer_item_pose(env, zone: str, head_dir: str, slot_offset_x: float = 0.0, z_above: float = 0.012):
     """World pose (pos, R) for a piece of cutlery lying flat in an organiser slot,
     head pointing +y or -y in the drawer frame."""
