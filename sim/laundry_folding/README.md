@@ -665,7 +665,13 @@ Whole garments, one position (`docs/runs/pads_1230`; passes on the tall / pitch 
 | short trousers, of 5 | 4 / 5 | 5 / 4 | 5 / 5 |
 | open hand left with cloth on it | 0 of 42 runs | 25 of 42 | |
 
-Long trousers haven't been run with pads. The long tops that still fail do so in the last fold. The hands spread the hem as they carry it, to take out
+Long trousers pass 11 of 12 on each design with pads (11 / 10 all over, 12 / 12 usual), so all 33 garments on both designs give 49 of 66 with pads, 42 grippy all over and
+58 at the usual values.
+
+*The friction between layers of cloth is still a guess, and it decides much of this.* It can be measured at home: lay one garment flat on a board, taped down, put a
+folded one on top, and tilt the board until the top one slides. The friction is the height of the raised end divided by the horizontal distance it spans.
+
+The long tops that still fail do so in the last fold. The hands spread the hem as they carry it, to take out
 wrinkles, but they hold it 1 to 2 cm in from its corners, so on most shirts it ends up 1 to 3 cm wider than when it lay flat. Once let go it
 springs back to between 65 and 110% of its flat width, and the rule wants its corners well apart. Spreading the hands only as far as the hem's flat
 width didn't help: 12 of 22 against 14 (`docs/runs/hemflat_pads_1230`), so that option is gone. In both runs the corners come in by about 4 cm in all
