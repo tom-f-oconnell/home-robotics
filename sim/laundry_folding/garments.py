@@ -73,11 +73,63 @@ KEY_NAMES = {
 }
 
 
-# LeHome's garments are about 40% of the size of a grown person's. `load(size="adult")` enlarges each one, in proportion, until the mean
-# distance from waistband corner or shoulder to leg end or hem corner on its side is this (m). Typical sizes for a tall adult, a
-# guess until somebody measures real clothes: a T-shirt 72 cm from shoulder to hem, trousers with a 1.05 m side seam, shorts of 50 cm.
+# LeHome's garments are about 40% of the size of a grown person's. `load(size="adult")` gives each one the size of Tom's clothes
+# (men's L, trousers 32 x 34; 2026-12-30). Length: shoulder to hem or waistband to leg end along the side. Width: chest or
+# waistband laid flat, that is half its girth. Sources: T-shirts of size L are 22 in across and 30 in from the collar
+# (customink.com, Gildan Ultra Cotton), so about 72 cm from the tip of the shoulder. Trousers: 34 in of inseam plus an estimated 10 to 11 in of
+# rise; a 32 in waist usually measures an inch or two more. Shorts: a guess.
 SIZES = ("doll", "adult")
-ADULT_LENGTH = {"top_long": 0.72, "top_short": 0.72, "pant_long": 1.05, "pant_short": 0.50}
+ADULT_LENGTH = {"top_long": 0.72, "top_short": 0.72, "pant_long": 1.13, "pant_short": 0.52}
+ADULT_WIDTH = {"top_long": 0.56, "top_short": 0.56, "pant_long": 0.43, "pant_short": 0.43}
+# Garments whose cut makes no sense at that size: a cropped top
+NOT_ADULT = {"top_short": ("Seen_3",)}
+
+
+def _girth(pts, tris, y, within):
+    """Half the girth of the garment at height y (the hull's, as if it were pressed flat); `within`: lowest and
+    highest x that count, to leave out sleeves."""
+    from scipy.spatial import ConvexHull
+
+    cut = []
+    for i, j in ((0, 1), (1, 2), (2, 0)):
+        p, q = pts[tris[:, i]], pts[tris[:, j]]
+        k = (p[:, 1] - y) * (q[:, 1] - y) < 0
+        f = ((y - p[k, 1]) / (q[k, 1] - p[k, 1]))[:, None]
+        cut.append((p[k] + f * (q[k] - p[k]))[:, [0, 2]])
+    cut = np.concatenate(cut)
+    cut = cut[(cut[:, 0] > within[0]) & (cut[:, 0] < within[1])]
+    return ConvexHull(cut).area / 2
+
+
+def adult_scale(kind, pts, tris, k):
+    """(x, y, z) factors for the mesh `pts` with key points `k`: y for the length; for the width
+    first the depth z (the meshes are as worn, up to 0.6 of their length deep), which keeps the sleeves
+    long, then x too."""
+    length = 0.5 * (np.linalg.norm(k[0] - k[4]) + np.linalg.norm(k[1] - k[5]))
+    f = ADULT_LENGTH[kind] / length
+    if kind.startswith("top"):  # low enough to miss the sleeves, wherever they hang
+        ys = [k[4:6, 1].mean() + h * length for h in (0.04, 0.08, 0.12, 0.3)]
+    else:
+        ys = [k[:2, 1].mean() - 0.03 * length]
+
+    mid, half = 0.5 * (k[4, 0] + k[5, 0]), 0.75 * abs(k[4, 0] - k[5, 0])
+    within = (mid - half, mid + half) if kind.startswith("top") else (-np.inf, np.inf)
+
+    def width(x, z):
+        return min(_girth(pts * [x, 1, z], tris, y, (x * within[0], x * within[1])) for y in ys)
+
+    want = ADULT_WIDTH[kind] / f
+    if width(1, 1) <= want:
+        x = want / width(1, 1)
+        return np.array([x, 1, x]) * f
+    if width(1, 0.25) >= want:
+        x = want / width(1, 0.25)
+        return np.array([x, 1, 0.25 * x]) * f
+    lo, hi = 0.25, 1.0
+    for _ in range(25):
+        z = 0.5 * (lo + hi)
+        lo, hi = (z, hi) if width(1, z) < want else (lo, z)
+    return np.array([1, 1, lo]) * f
 
 
 def _fetch(rel: str) -> Path:
@@ -148,12 +200,18 @@ def load(kind: str, target_vertices: int | None = None, rel: str | None = None, 
         raise ValueError("expected a triangle mesh")
     tris = idx.reshape(-1, 3)
     scale = float(cfg["scale"][0])
-    if size == "adult":  # before anything else, so that the thresholds grow with the garment
-        k = pts[cfg["check_point"]] * scale
-        scale *= ADULT_LENGTH[kind] / (0.5 * (np.linalg.norm(k[0] - k[4]) + np.linalg.norm(k[1] - k[5])))
+    pts = pts * scale
+    thresholds = np.array([float(t) for t in cfg["success_distance"]]) * scale
+    if size == "adult":  # LeHome's distances grow with the garment, those across it with its width
+        k = pts[cfg["check_point"]]
+        by = adult_scale(kind, pts, tris, k)
+        wide = by[0] * (0.5 + 0.5 * by[2] / by[0])
+        across = {"top": (1, 3, 4), "pant_short": (0, 1)}.get("top" if kind.startswith("top") else kind, ())
+        thresholds *= [wide if i in across else by[1] for i in range(len(thresholds))]
+        scale *= by[1]
+        pts = pts * by
     elif size != "doll":
         raise ValueError(f"size {size!r}, not one of {SIZES}")
-    pts = pts * scale
     keys = pts[cfg["check_point"]]
     pts, tris = sew(pts, tris)
     if size == "adult" and (target_vertices or 40000) > len(pts):
@@ -169,8 +227,7 @@ def load(kind: str, target_vertices: int | None = None, rel: str | None = None, 
         remap[used] = np.arange(len(used))
         pts, tris = pts[used], remap[tris]
     check = [int(np.argmin(np.linalg.norm(pts - k, axis=1))) for k in keys]
-    thresholds = [float(t) * scale for t in cfg["success_distance"]]
-    return Garment(kind, Path(rel).name, pts, tris, check, thresholds, scale)
+    return Garment(kind, Path(rel).name, pts, tris, check, [float(t) for t in thresholds], scale)
 
 
 def _d(a, b) -> float:
