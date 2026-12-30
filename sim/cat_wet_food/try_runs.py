@@ -35,6 +35,7 @@ def one(seed):
         again = st["on_fail"].get("retry", 0) if isinstance(st["on_fail"], dict) else 0
         for k in range(again + 1):
             res = run_skill(ctx, st["skill"], st["args"])
+            print(st["id"], "ok" if res.ok else res.failure, file=sys.stderr, flush=True)
             if res.ok:
                 break
             tried[st["id"]] = str(res.failure)[:160]

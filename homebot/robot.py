@@ -928,14 +928,15 @@ class AhaRobotSim(Robot):
         self.parked.discard(hand)
         return float(err)
 
-    def arm_line(self, hand, poses, base=None, seed=None, ignore=(), step=0.02, tol=0.004, tries=24, joint_step=0.35):
+    def arm_line(self, hand, poses, base=None, seed=None, ignore=(), step=0.02, tol=0.004, tries=24, joint_step=0.35, self_gap=None):
         """Joint waypoints that take the hand in straight lines through `poses` without the arm
         ever changing its shape on the way: each step's IK starts from the step before. (Solving
         each pose by itself can jump to another arm shape, and the sweep between the two goes
         through whatever stands nearby.) base: work it out for the base there instead of here.
         seed: start from these joint values only; otherwise several shapes are tried. The whole
         line is checked for collisions (fingertips may touch). Returns a list of joint arrays per
-        pose, or None. joint_step (rad per `step`): lower keeps away from shapes where a small move of the
+        pose, or None. self_gap (m): the least room between the robot's own
+        parts on the way. joint_step (rad per `step`): lower keeps away from shapes where a small move of the
         hand takes a big turn of a joint, and where a real arm trails off the line."""
         d2 = mujoco.MjData(self.m)
         d2.qpos[:] = self.d.qpos
@@ -951,6 +952,11 @@ class AhaRobotSim(Robot):
             mujoco.mj_forward(self.m, d2)
             hits = g.robot_collisions(self.m, d2, ignore, touch_ok=touch, touch_tol=0.012)
             self.last_unreachable = f"arm line: {hits[:2]}" if hits else None
+            if not hits and self_gap is not None:
+                room, who = self.self_room(d2)
+                if room < self_gap:
+                    self.last_unreachable = f"arm line: {who} {room * 1000:.0f} mm"
+                    return False
             return not hits
 
         def follow(q):
@@ -1052,7 +1058,7 @@ class AhaRobotSim(Robot):
     def swing_to(self, hand, pose, seconds=2.5, carried=(), joints=None, look_only=False) -> bool:
         """Bring a hand that is empty (or holds bodies `carried` that may tilt) to a pose joint by joint instead of in a straight line: lift up, turn the
         arm into the shape it needs, lift down. For when the straight line leads through the robot
-        itself. `joints`: the arm shape for that pose, if known (from reachable_here). look_only: say whether it could, do not move. Returns False,
+        itself. `joints`: the arm shape for that pose, if known (from reachable_here); then `pose` may be None. look_only: say whether it could, do not move. Returns False,
         without moving, if that way is not clear either."""
         c = self.ctrl
         q0 = np.array([self.d.ctrl[a] for a in c.aids[SIDE[hand]]])
@@ -1074,7 +1080,9 @@ class AhaRobotSim(Robot):
                 far = [float(np.abs(b - a).max()) + 0.2 for a, b in zip([q0] + way, way)]
                 for q, share in zip(way, far):
                     self.move_joint_targets({hand: q}, seconds * share / sum(far) * max(1.0, sum(far) / 3.0))
-                self.planned[hand] = (np.asarray(pose[0], float), np.asarray(pose[1], float))
+                self.planned.pop(hand, None)
+                if pose is not None:
+                    self.planned[hand] = (np.asarray(pose[0], float), np.asarray(pose[1], float))
                 self.parked.discard(hand)
                 return True
         return False
@@ -1380,7 +1388,10 @@ class AhaRobotSim(Robot):
         side = home.copy()
         side[1] = -PARK_SWING if hand == "right" else PARK_SWING
         if not self._arm_path_clear(hand, [up, home, side]):
-            return False
+            if not self.swing_to(hand, None, seconds * 1.5, joints=side):  # another way there, over some other arm shape
+                return False
+            self.parked.add(hand)
+            return True
         self.move_joint_targets({hand: up}, seconds * 0.3)
         self.move_joint_targets({hand: home}, seconds * 0.4)
         self.move_joint_targets({hand: side}, seconds * 0.6)

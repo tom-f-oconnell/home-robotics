@@ -20,7 +20,7 @@
     {"id": "throw_away", "skill": "throw_away", "args": {"container": "trash_can", "drop": ["right"], "tip": ["left"], "things": ["cat_food", "cat_food_lid0"]}, "on_fail": "continue", "why": "straight after turning the food out: the hand still holds the empty can, and the sharp lid is gone before the cat gets its food"},
     {"id": "opener_home", "skill": "hang_tool", "args": {"item": "can_opener", "hand": "left"}, "on_fail": "continue"},
     {"id": "serve", "skill": "carry_dish", "args": {"item": "cat_dish", "to": "feeding_spot", "hand": "right"}, "on_fail": "abort"},
-    {"id": "tuck", "skill": "tuck_arms", "args": {}, "on_fail": "continue"}
+    {"id": "tuck", "skill": "tuck_arms", "args": {}, "on_fail": {"retry": 1}}
   ],
   "success": ["food_served", "can_and_lid_in_trash", "trash_can_shut", "tools_hung_up", "lid_not_lying_about", "no_self_contact", "no_stray_contact"]
 }
