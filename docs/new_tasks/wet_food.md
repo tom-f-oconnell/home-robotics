@@ -16,7 +16,7 @@ How to run it, and which parts other scenes can use: [sim/cat_wet_food/README.md
 | Every step works, tested piece by piece | about 03:18 UTC (77 min) `tall_onepost`; 03:43 UTC (102 min) `pitch_onepost` |
 | First run without a break that served the food and put can and lid in the trash | about 05:00 UTC (3 h), both robots |
 | First run without a break passing every step and every check | about 05:15 UTC (3 h 15 min) `tall_onepost`; about 05:55 UTC (3 h 55 min) `pitch_onepost` |
-| End of the last round of runs | @@END@@ |
+| End of the last round of runs | 07:07 UTC (5 h) |
 
 A plausible solution, in pieces, took 1 h 20 min. Making it run in one go on several layouts took more than twice as long again. Part of that was merging:
 four other threads changed the same arm code at the same time.
@@ -46,7 +46,18 @@ An arm could press it too, by estimate, with the hand pointing down, but the rob
 
 ## Results
 
-@@RESULTS@@
+Full runs without a break, about 6 simulated minutes each, 3 oz can. "Pass" means every step and every final check:
+the food on the mat, can and lid in the trash, the trash can shut, the tools hung up, no part of the robot hitting itself or the furniture.
+
+| Layout | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| 0 to 3 (used while writing the skills) | 4 of 4 | 3 of 4, then the fourth after a last fix |
+| New ones, never tried before | 2 of 2 (layouts 4, 5) | 1 of 1 (layout 4) |
+
+The last fix, for `pitch_onepost` layout 2, tilts the hook to 90 degrees where it can, and shakes again if the lid still hangs. After it, that layout and the three new
+ones were run in full. The other layouts were not run in full again; the throwing-away step alone was repeated on four cases and passed.
+
+The strongest pull on the tab was 50 to 55 N. The larger can (`CAN_SIZE=5.5oz`) has not been run.
 
 ### What went wrong on the way, and what fixed it
 
@@ -54,7 +65,7 @@ An arm could press it too, by estimate, with the hand pointing down, but the rob
 - **The arm sprang up when the tab popped**, tore the lid and threw it off the hook. Under a 50 N pull the pitch arm gives about 14 mm. The arm now brakes as soon as the pull is gone. A real arm will do this too, so test it with a cheap can and no cat.
 - **The can jammed in its holder** when the hand moved fast, trailed its commands and tilted by 2 degrees. It now slides slowly.
 - **The pitch arm hit its own base at the trash can.** It can only tilt a hand in the upright plane through its shoulder, so the skill now works that angle out, and lets go of the can with the hand pointing down.
-- **Once the lid missed the trash can**, and the task went on to serve the dish. A missed lid now stops the task. The cause of that one miss was not found: the lid drops within 5 cm of the middle in the four drops measured since.
+- **On one layout the lid stayed on the hook**, tilted by only 60 degrees, and the task went on to serve the dish. The hook now tilts further, and the task stops if the lid is not in the trash can.
 
 ## Choices Claude made without asking
 
@@ -77,5 +88,5 @@ An arm could press it too, by estimate, with the hand pointing down, but the rob
 
 ## Before a real robot does this
 
-- Watch the lid. If it falls off the hook or misses the trash can the task stops, and a person has to pick it up. Keep the cat out until the lid is in the trash.
+- Watch the lid. If it falls off the hook or does not end up in the trash can the task stops, and a person has to pick it up. Keep the cat out until the lid is in the trash.
 - Measure the pull on Tom's own cans with a luggage scale through the tab, and the pedal with a kitchen scale.
