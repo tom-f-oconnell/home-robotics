@@ -197,3 +197,18 @@ class _Scenes(dict):
 
 
 SCENES = _Scenes(SCENES)
+
+
+# ------------------------------------------------------------------------ cat play
+def _cat_play(name, attr=None):
+    """From sim/cat_play/cat_play.py, imported only when it is used."""
+    sys.path.insert(0, str(REPO / "sim" / "cat_play"))
+    import cat_play
+
+    return getattr(cat_play, name) if attr is None else getattr(cat_play, name)[attr]
+
+
+SCENES["cat_play"] = Scene("cat_play", lambda seed, run_dir: _cat_play("setup")(seed, run_dir),
+                           {n: (lambda ctx, n=n: _cat_play("FINAL_CHECKS", n)(ctx)) for n in
+                            ("cat_not_hit", "string_gentle", "cat_played", "toy_put_away", "wand_home", "no_self_contact", "no_stray_contact")},
+                           ("a made-up cat; see PROXIES in sim/cat_play/cat_play.py",))
