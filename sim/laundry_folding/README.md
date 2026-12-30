@@ -624,8 +624,24 @@ bench (5 mm mesh, one try each; vertices per layer held once lifted, of about 75
 
 So the fingers must grip cloth clearly better than cloth grips cloth. Silicone would: static friction of 0.95 to 1.28 was measured
 for a silicone gripper on five cotton fabrics ([CDATP](https://cdatp.journals.qucosa.de/cdatp/article/download/140/123/1267), table 2).
-Real fingertips for laundry should be covered with it. `--friction CLOTH TABLE FINGERS` sets all three; whole garments
-have not been run with grippy fingers yet.
+`--friction CLOTH TABLE FINGERS` sets all three.
+
+*Grippy all over is wrong, though.* With 0.5, 0.4 and 1.0, 42 of 66 whole garments passed, against 57 with the usual values
+(`docs/runs/grippy2_1230`): long trousers 21 of 24, tops 12 of 32. The cloth is held all the way to where it is let go, but then it
+sticks to the outsides of the opening fingers, and the hem comes back 2 to 7 cm. The grasp bench shows it too. A fourth number is the
+friction of the fingers everywhere but on their inner faces, as with silicone pads on plain plastic fingers
+(the simulation has one friction per finger, so it switches to that value when the hand starts to open):
+
+| fingers, 0.5 between layers, 0.4 on the table | held at 1.2 / 1.5 cm in | came up with the open hand | edge off, over the middle 6 cm |
+| --- | --- | --- | --- |
+| 1.0 all over | 75 / 78 | 396 / 366 vertices | 4.0 / 4.8 cm |
+| 1.0 inside, 0.6 outside | 74 / 76 | none | 2.4 / 2.6 cm |
+| 1.0 inside, 0.4 outside | 69 / 72 | none | 2.2 / 1.5 cm |
+| usual: 0.25 and 0.61, fingers 0.61 | 79 / 80 | none | 3.3 / 2.4 cm |
+
+(5 mm mesh, one try each. Both designs have the same fingers and give the same numbers. While carrying with grippy insides, 2 to 8 triangles of cloth were
+more than 1.2 mm inside a finger, so the hold may be a little flattered.) So: silicone on the inner faces only, with
+nothing sticky on the outsides or tips. Not yet run on whole garments at full detail.
 
 *Hem first* (`--hem-first`, short tops). On the pitch arms the hem is the
 problem: once the sides are folded in it is 8 to 11 cm wide, both hands don't fit, and taking its corners one

@@ -51,6 +51,9 @@ CM = 100.0  # metres -> centimetres
 TABLE_TOP = 0.75  # m
 TABLE = dict(x=(0.22, 0.82), y=(-0.40, 0.40))
 MU = None  # or (friction of cloth on cloth, of cloth on the table, of cloth on the fingers); default 0.25, 0.61, 0.61
+# A fourth number: the fingers are grippy on their inner faces only (silicone pads), and everywhere else this. The
+# simulation has one friction per finger, so it stands for the pads while the hand closes and is shut, and for the rest of
+# the finger from the moment it opens: by then the cloth lies against the fingers' outsides and tips.
 
 
 @wp.kernel
@@ -275,6 +278,14 @@ class FoldSim:
             mu = np.full(n_shapes, finger**2 / cloth, np.float32)
             mu[self.table_shape] = table**2 / cloth
             self.model.shape_material_mu = wp.array(mu, dtype=float, device=dev)
+        self.finger_shapes = {}  # hand ("r", "l") -> its fingers' shapes, if their friction changes with the opening
+        if MU is not None and len(MU) > 3:
+            for i, b in enumerate(self.model.shape_body.numpy()):
+                link = self.model.body_label[b].split("/")[-1] if b >= 0 else ""
+                if link.startswith("link_") and link.endswith(("7r", "7l")):
+                    self.finger_shapes.setdefault(link[5], []).append(i)
+            assert self.finger_shapes, "no fingers found"
+            self.pads, self.gap = {}, {}  # per hand: do the pads count now; how far a finger was from the middle
 
         self.state_0 = self.model.state()
         self.state_1 = self.model.state()
@@ -305,6 +316,18 @@ class FoldSim:
         for name, v in joint_values.items():
             q[self.joint_index[name]] = v * (CM if name in self.prismatic else 1.0)
         self.target_q.assign(q)
+        for h, shapes in self.finger_shapes.items():
+            if f"joint_{h}7r" not in joint_values:
+                continue
+            gap = abs(joint_values[f"joint_{h}7r"])
+            was = self.gap.get(h, gap)
+            self.gap[h] = gap
+            pads = True if gap < was - 1e-6 else False if gap > was + 1e-6 else self.pads.get(h, False)
+            if pads != self.pads.get(h):
+                self.pads[h] = pads
+                mu = self.model.shape_material_mu.numpy()
+                mu[shapes] = MU[2 if pads else 3] ** 2 / MU[0]
+                self.model.shape_material_mu.assign(mu)
 
     def set_robot_pose(self, joint_values: dict[str, float]):
         self.set_robot_target(joint_values)
