@@ -228,10 +228,20 @@ class FloorPlanner:
         d = d + 0.3 * np.abs((self.poses[:, 2] - pose[2] + np.pi) % (2 * np.pi) - np.pi) + 1e3 * ~self.ok
         return int(d.argmin())
 
-    def route(self, start, goal):
-        """Waypoints from start to goal with moves a differential drive can make, or None."""
-        dry = np.zeros(len(self.cells), bool)
-        return self._route(self._graph(dry), self.node(start), self.node(goal), dry)
+    def route(self, start, goal, wet=None):
+        """Waypoints from start to goal with moves a differential drive can make, or None.
+        wet: cells to keep the wheels off."""
+        wet = np.zeros(len(self.cells), bool) if wet is None else wet
+        return self._route(self._graph(wet), self.node(start), self.node(goal), wet)
+
+    def crosses(self, route, wet) -> bool:
+        """Whether a wheel comes within the margin of a wet cell on this route."""
+        poses = []
+        for a, b in zip(route, route[1:]):
+            turn = (b[2] - a[2] + math.pi) % (2 * math.pi) - math.pi
+            n = max(2, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 0.03), int(abs(turn) / 0.06))
+            poses += [(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), a[2] + f * turn) for f in np.linspace(0, 1, n)]
+        return bool(poses) and bool(np.asarray(wet)[self._touched(poses)].any())
 
     # ---------------------------------------------------------------- strokes
     def _tool_clear(self, base, angle, rs, above=0.0) -> np.ndarray:
