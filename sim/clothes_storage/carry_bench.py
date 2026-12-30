@@ -182,7 +182,10 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
     if not held0.any():  # the overhang sagged out of the fingers' way
         print(f"robot={robot}  pick={pick}  grip={grip}  over_cm={100 * over:g}  not picked up: the edge hangs {-100 * drop0:.1f} cm below the top layer", flush=True)
         return None
+    per_layer = lambda h: "/".join(str(int(h[layer == k].sum())) for k in range(4))  # noqa: E731
+    print(f"  pinched, per layer: {per_layer(held0)}", flush=True)
     go(st["p"] + [-0.02, 0, 0.12], 1.0)
+    print(f"  after lifting 12 cm: {per_layer(in_hand())}", flush=True)
     if in_hand().sum() < 4:
         print(f"robot={robot}  pick={pick}  grip={grip}  inset={inset:g}  closed={closed:g}: slipped out when lifted", flush=True)
         return None
