@@ -253,10 +253,12 @@ DRAG_CLEAR = 0.006
 
 
 class Episode:
+    SIZE = "doll"  # see garments.SIZES
+
     def __init__(self, kind: str, seed: int, device: str | None, vertices: int | None, substeps: int,
                  bend: float = BEND_KE, asset: str | None = None, edge_out: float = 0.0):
         self.kind = kind
-        self.g = G.load(kind, target_vertices=vertices, rel=G.ASSETS[kind][asset] if asset else None)
+        self.g = G.load(kind, target_vertices=vertices, rel=G.ASSETS[kind][asset] if asset else None, size=self.SIZE)
         rng = np.random.default_rng(seed)
         yaw = BASE_YAW[kind] + (np.pi if edge_out and kind == "top_long" else 0.0) + rng.uniform(-YAW_JITTER, YAW_JITTER)
         off = np.array(CENTRE[kind]) + rng.uniform(-POS_JITTER, POS_JITTER, 2)
@@ -614,6 +616,10 @@ class Episode:
 
     def keys(self):
         return self.cloth()[self.g.check_points]
+
+    def check(self):
+        """(is it folded, {what was measured: value, limit, passed}): LeHome's rule."""
+        return G.check(self.kind, self.keys(), self.g.thresholds_cm)
 
     def top_at(self, xy, r=0.03):
         """Height of the highest cloth within r of xy (the table if none)."""
@@ -1341,12 +1347,12 @@ def choose_layout(kind, seed, asset, robot):
 def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND_KE, stop_after=None,
         only_folds=None, release=RELEASE_MODES[0], retries=0, grab_height=GRAB_HEIGHT, unhooks=UNHOOKS,
         drop_clear=DROP_CLEAR, resume=None, side_path=SIDE_PATHS[0], hem_hands=HEM_HANDS, asset=None, opening=0,
-        leg_path=LEG_PATHS[0], leg_short=LEG_SHORT, hem_clamp=True, edge_out=0.0, pull=None, hem_first=False, square=SQUARES[0]):
+        leg_path=LEG_PATHS[0], leg_short=LEG_SHORT, hem_clamp=True, edge_out=0.0, pull=None, hem_first=False, square=SQUARES[0], episode=None):
     """One episode. `resume`: (recording .npz of an earlier run of the same garment and seed,
     seconds): replay that recording up to that time and simulate only from there on, to
     try a change to a later step without paying for the run up to it."""
     t0 = time.perf_counter()
-    ep = Episode(kind, seed, device, vertices, substeps, bend, asset, edge_out)
+    ep = (episode or Episode)(kind, seed, device, vertices, substeps, bend, asset, edge_out)
     stem = f"{kind}_{asset}_{seed}" if asset else f"{kind}_{seed}"
     ep.stop_after, ep.only_folds, ep.release_mode, ep.retries_left = stop_after, only_folds, release, retries
     ep.grab_height, ep.unhooks, ep.drop_clear, ep.side_path = grab_height, unhooks, drop_clear, side_path
@@ -1373,7 +1379,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
         ep.fold()
         if pull:
             ep.wait(1.0)
-            ok_before = G.check(kind, ep.keys(), ep.g.thresholds_cm)[0]
+            ok_before = ep.check()[0]
             fill_before = round(fn.rect_fill(ep.cloth(), tris), 2)
             if pull[1] > 0:
                 ep.pull_out(*pull)
@@ -1385,7 +1391,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
     except Exception as e:  # keep the recording and score what happened
         err = f"{type(e).__name__}: {e}"
     ep.wait(1.0)
-    ok, details = G.check(kind, ep.keys(), ep.g.thresholds_cm)
+    ok, details = ep.check()
     end = ep.cloth()
     # not part of LeHome's rule: how much of the settled garment's table footprint is
     # left (a neat fold of a top covers roughly a third to a half; bunching covers less),
