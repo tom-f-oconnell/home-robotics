@@ -63,6 +63,8 @@ def main():
     for f in sorted(folder.glob("*.npz")):
         z = np.load(f)
         r = json.loads(str(z["result"]))
+        if "robot" not in r:  # a tray case in the same folder
+            continue
         rob, apart = r["robot"], r.get("apart_cm", 0) / 100
         if (rob, apart) not in solids:
             solids[rob, apart] = solid(rob, r.get("pad_backing_mm", 0) / 1000, apart)
