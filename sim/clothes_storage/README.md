@@ -278,7 +278,7 @@ folding has to know it (assumed here). Where the garment lies comes from the sim
 On real (simulated) cloth, no way of pulling a finished fold to the table's edge has worked (docs/runs/pull_1229, draw_out_1229): the
 layers slide over each other. So the support should leave, not the fold. **Best so far: a pull-out shelf right under a thin table top.**
 The shelf is out while clothes are folded, and they lie across both. The last fold ends with its edge on the shelf. The robot looks where
-the edge landed and pushes the shelf in until 3.5 cm of the edge stick out over the shelf's front.
+the edge landed and pushes the shelf in until about 3 cm of the edge stick out over the shelf's front.
 
 Looking matters because folds of whole garments land up to 2.5 cm nearer or further than planned, and a gripper only takes an edge that sticks
 out about 2.5 to 4.5 cm. Further out, cloth hangs straight down: with the 12 cm jaws, 5.5 cm lost two of the four layers and 7.5 cm couldn't be gripped at all.
@@ -296,10 +296,27 @@ Neat 20 x 22 cm fold, four layers, 1 cm mesh, one run per case (`shelf_bench.py`
 | the plate tilted by 5 or 10 degrees, nothing holds the fold | two sets | 0 of 4: it rides along or slides off too soon |
 | slots in the table's edge for a fork-shaped jaw | two sets | with 0.5, 0.4 the cloth creeps into the slots (code not kept) |
 
+**Whole garments** (`run_shelf.sh`, last frames of recorded folds, about 10,000 points each, edge 7 cm in front of the table top, docs/runs/shelf_1230, 24 cases, shelf pushed
+in once until 3.5 cm should stick out): long trousers come out well in 5 of 6. The others show two opposite faults:
+
+- **The shelf is too slippery (0.3):** four long tops, only 16 to 20 cm deep, slid off by 4 to 18 cm. At 0.4 none went that far; one hung 6.7 cm down.
+- **The edge rides in with the shelf:** short trousers in 3 of 6, so almost nothing sticks out.
+
+So the shelf now has a friction of 0.4, 3.2 cm is the aim, and the robot looks again and pushes further if the edge rode in. On the neat pile this rescued the case that
+failed above (friction 0.6). **The rerun with whole garments isn't back yet.**
+
 **With the robots** (`put_away.py --shelf`, 12 cm jaws, homes 50 to 55): the right hand takes a bar on a front corner of the shelf, pushes the shelf in, grips
 the fold, puts it away, and pulls the shelf out again. The edge starts 4 to 9 cm in front of the table top.
 
-**Assumed, not tested:** a 3 mm table top, a 5 mm shelf that comes out 26 cm, slides with 4 N and has a friction of 0.3 with cloth, and 0.5 cm of error in seeing
+| put away | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| shelf | 27 of 30 | 26 of 30 |
+| pulling the fold (earlier section) | 26 of 30 | 27 of 30 |
+
+The shelf never failed. Five of the 7 misses are places where no collision-free way was found. Pushing it in takes about 30 s and pulling it out 29 s, driving included,
+against 72 s for pulling the fold. One push was always enough here.
+
+**Assumed, not tested:** a 3 mm table top, a 5 mm shelf that comes out 26 cm, slides with 4 N and has a friction of 0.4 with cloth, and 0.5 cm of error in seeing
 the edge. The folding simulation doesn't have such a table yet: a garment might shift on a slippery shelf while it's being folded. The shelf's front is straight, so a wavy
 edge sticks out by different amounts. In the robot simulation garments can't unfold.
 
@@ -309,7 +326,7 @@ Two ways, both with the big blue IKEA bag (55 x 37 x 35 cm): (A) fold somewhere,
 (B) carry the unfolded laundry to the dresser, fold each piece there and put it away at once. `compare_routes.py`, 20 pieces,
 4 drawers, minutes for `tall_onepost` / `pitch_onepost`:
 
-Each piece includes 57 s for pushing the table's shelf in under the fold's edge and pulling it out again (see the section above). `--edge pull` counts 72 s for pulling the fold instead, which
+Each piece includes 59 s for pushing the table's shelf in under the fold's edge and pulling it out again (see the section above). `--edge pull` counts 72 s for pulling the fold instead, which
 hasn't worked on cloth; `--edge none` leaves the step out (65 / 68 minutes for the first row).
 
 | | drawer openings | total |
