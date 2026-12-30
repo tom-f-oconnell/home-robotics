@@ -126,11 +126,31 @@ def holder_place(room):
     return (-room.length / 2 - 0.05, y), 0.0
 
 
-def build(seed: int | None = 0, robot: str | None = None, chairs: int = 2):
+CHAIR_KG = 4.5  # a plain wooden dining chair, a guess
+
+
+def chair_item(room, name) -> dict:
+    """A chair's entry in the house tool list: held by the top edge of its back with both hands,
+    and where it waits while the floor is mopped: beside the doorway, on the side without the mop."""
+    f = next(f for f in room.furniture if f.name == name)
+    side = -1 if holder_place(room)[0][1] > room.door[0] else 1
+    at = (-room.length / 2 - 0.05 - 0.50, room.door[0] + side * (room.door[1] / 2 + 0.42))
+    return {
+        "id": name, "name": "dining chair", "kind": "furniture", "sim_body": name,
+        "location": {"room": "dining", "place": "at the table", "frame": "world", "pos": [*map(float, f.xy), 0.0], "yaw_deg": math.degrees(f.yaw), "known": True},
+        "spots": {"hall": {"pos": [*at, 0.0], "tolerance_m": 0.12}, "home": {"pos": [*map(float, f.xy), 0.0], "yaw_deg": math.degrees(f.yaw)}},
+        "uses": ["sitting"], "half_size_m": [0.212, 0.21],
+        "grasp_points": {"back_left": {"pos": [-0.20, 0.13, 0.870], "approach": [0, 0, -1], "opening": [1, 0, 0]},
+                         "back_right": {"pos": [-0.20, -0.13, 0.870], "approach": [0, 0, -1], "opening": [1, 0, 0]}},
+        "limits": ["Look that nobody and nothing (a cat) is on it or under it before moving it."],
+    }
+
+
+def build(seed: int | None = 0, robot: str | None = None, chairs: int = 2, movable=()):
     room = make_room(seed, chairs=chairs)
     wall, yaw = holder_place(room)
     start = (-room.length / 2 - 0.95, room.door[0], 0.0)
-    env = SimpleEnv(room.mjcf(extra_worldbody=wetjet.mjcf(wall, yaw), extra_top=wetjet.CONTACT), start=start, robot=robot, seed=seed,
+    env = SimpleEnv(room.mjcf(extra_worldbody=wetjet.mjcf(wall, yaw), extra_top=wetjet.CONTACT, movable={n: CHAIR_KG for n in movable}), start=start, robot=robot, seed=seed,
                     keep_out=room.keep_out)
     size = 0.05
     x0, x1 = -room.length / 2 - HALL, room.length / 2
@@ -138,15 +158,16 @@ def build(seed: int | None = 0, robot: str | None = None, chairs: int = 2):
     gx, gy = np.meshgrid(x0 + (np.arange(nx) + 0.5) * size, -room.width / 2 + (np.arange(ny) + 0.5) * size, indexing="ij")
     floor = Floor(env.model, np.c_[gx.ravel(), gy.ravel()], size, nx, ny, (x0, -room.width / 2), env.robot)
     env.hooks.append(floor.step)
-    env.props.update(room=room, floor=floor, exit_pose=start, hall=HALL)
+    env.props.update(room=room, floor=floor, exit_pose=start, hall=HALL, standing={"wetjet": ((wall[0] - 0.13, wall[1]), (0.16, 0.16), 0.0)})
     env.robot.wait(0.3)
     return env, room, wetjet.item(wall, yaw)
 
 
-def setup(seed, run_dir):
-    env, room, item = build(seed)
+def setup(seed, run_dir, movable=()):
+    """movable: names of chairs that can be moved out of the way (see scene_chairs.py)."""
+    env, room, item = build(seed, movable=movable)
     env.model.vis.global_.offwidth = 1280
-    ctx = make_context(env, [item], run_dir, cameras=("overview", "top"), video_cams=("overview", "top"), tracked=("wetjet",),
+    ctx = make_context(env, [item, *(chair_item(room, n) for n in movable)], run_dir, cameras=("overview", "top"), video_cams=("overview", "top"), tracked=("wetjet",),
                        contact_bodies={"right": ["wetjet"], "left": ["wetjet_button"]},
                        layout={"length": room.length, "width": room.width, "door": list(room.door),
                                "furniture": {f.name: [*map(float, f.xy), float(f.yaw)] for f in room.furniture}})
@@ -192,9 +213,9 @@ def _mop_home(ctx):
 
 
 def _stray(ctx):
-    """The usual check, except that the held handle may rest against the palm (link 6)."""
+    """The usual check, except that what the hands hold may rest against the palm (link 6)."""
     seen = ctx.robot.other_contact
-    palm = {k: v for k, v in seen.items() if k[0] in ("link_r6", "link_l6") and k[1] == "wetjet"}
+    palm = {k: v for k, v in seen.items() if k[0] in ("link_r6", "link_l6") and (k[1] == "wetjet" or k[1].startswith("chair_"))}
     try:
         for k in palm:
             seen.pop(k)
@@ -206,7 +227,7 @@ def _stray(ctx):
 
 CHECKS = {"floor_mopped": _mopped, "no_wheel_on_wet_floor": _dry_wheels, "mop_back_in_holder": _mop_home, **common_checks(), "no_stray_contact": _stray}
 PROXIES = (
-    "the held handle resting against the palm does not count as stray contact",
+    "what a hand holds resting against its palm does not count as stray contact",
     "water is a mark on 5 cm floor cells: sprayed where the nozzle points while the button is down, mopped where the pad lies flat and presses; no puddles, streaks or dirt",
     "floor dries when the task says it waited; the minutes are skipped, not simulated",
     "the mop's weights, joint, button and spray shape are guesses from shop listings, not measured",

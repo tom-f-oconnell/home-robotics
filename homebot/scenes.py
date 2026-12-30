@@ -239,6 +239,7 @@ SCENE_FILES = {
     "cat_feeding": "sim/cat_feeding/scene.py",
     "litter_box": "sim/litter_box/scene.py",
     "mop_room": "sim/mopping/scene.py",
+    "mop_room_chairs": "sim/mopping/scene_chairs.py",
 }
 
 

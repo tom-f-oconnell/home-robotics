@@ -589,6 +589,17 @@ def _work_spot(ctx, pole, button, spot, spray_seconds):
     return fired, trouble
 
 
+@skill(start="the robot stands off the wet floor", success="the floor has had time to dry", hands="none",
+       recovery="wait longer; open a window", status="candidate", tags=("floor", "wait"))
+def let_floor_dry(ctx, minutes: float = 10.0):
+    """Stay off the floor until it is dry, for a job that goes back in after mopping. In
+    simulation the minutes are skipped."""
+    fl = ctx.memory["floor"]
+    fl.dry(minutes)
+    ctx.note("waited for the floor to dry", minutes=minutes)
+    return SkillResult.from_checks([Check("floor_dry", not fl.wet.any(), None, None, "sim_state", real_robot="wait, and look for the wet sheen")], "dry:")
+
+
 @skill(start="the hand holds the tool, hanging clear of the floor; the way to its holder is dry",
        success="the tool stands on its own foot, leaning in its holder, and the hand is empty",
        recovery="pick it up again and retry; check that the holder is where the tool list says", hands="one",

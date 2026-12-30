@@ -57,3 +57,29 @@ def test_mop_stands_in_its_holder(robot, monkeypatch):
     p, R = env.body_pose("wetjet")
     assert np.linalg.norm(p[:2] - np.array(item["location"]["pos"])[:2]) < 0.02
     assert 5 < np.degrees(np.arccos(R[2, 2])) < 14
+
+
+def test_chair_can_be_moved_and_the_room_knows():
+    room = make_room(0)
+    c = next(f for f in room.furniture if f.name == "chair_1")
+    x, y, yaw = *c.xy, c.yaw
+    at = (x - 0.3, y, 0.0)
+    assert room.keep_out(*at)
+    room.move("chair_1", (-3.5, -1.4), 0.0)
+    assert not room.keep_out(*at, margin=0.0, outline=((-0.05, 0.05), (-0.05, 0.05)))
+    assert len(room.without("chair_1").furniture) == len(room.furniture) - 1
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_robot_takes_the_chair_out(robot, monkeypatch):
+    monkeypatch.setenv("HOMEBOT_ROBOT", robot)
+    pytest.importorskip("ompl")
+    from homebot import skills
+    from homebot.core import run_skill
+    from homebot.scenes import SCENES
+
+    skills.load_candidates()
+    ctx, env, _ = SCENES["mop_room_chairs"].setup(1, None)
+    res = run_skill(ctx, "move_furniture", {"item": "chair_1", "spot": "hall"})
+    assert res.ok, res.failure
+    assert not env.robot.self_contact
