@@ -603,8 +603,11 @@ can't pass anyway) and 5 of 5 short trousers. Long trousers and short tops are f
 motions as before, and stick out over the table's left edge, so the robot has to drive round to it.
 For the folded edge there is `--pull OUT PRESS`: straight after folding, one hand presses on the pile
 and pulls it over the front edge, about 8 to 10 s. The arms of both designs can do it for long tops
-and both kinds of trousers (4 of each tried, without cloth). Whether the cloth survives either is
-**not tested yet**; how it slides depends on friction (`--friction`), which is a guess.
+and both kinds of trousers (4 of each tried, without cloth). On simulated cloth
+pressing does **not** move the fold: in the first 18 runs the fingertips slid over it, whichever press depth
+(friction is a guess, `--friction`, and pressing can only work if the fingertips grip the cloth better than the table does).
+`--pull OUT 0` takes hold of the two ends of the near edge instead and draws the fold out; both designs reach that, not yet
+run on simulated cloth.
 
 *Long trousers.* A first fix, carrying the leg round an arc, was wrong: 9 of 24 on the two
 designs against 17 of 24 (`docs/runs/fix_trousers_1229`). It is gone. `leg_bench.py` (a leg-sized strip, no arm, CPU) reproduces both: the crease is pulled

@@ -1195,6 +1195,29 @@ class Episode:
         came = (before - self.keys())[:, 0]
         self.note("pulled", keys=self.keys(), key_points_came_mm=np.round(came * 1000).tolist())
 
+    def draw_out(self, out: float):
+        """As pull_out(), but the hands take hold of the two ends of the near edge, lift it a
+        little and draw the fold toward the robot. (Pressing doesn't move it: on hal,
+        2026-12-30, the fingertips slid over the cloth.)"""
+        c = self.cloth()
+        near = c[:, 0].min()
+        far = near - (fn.TABLE["x"][0] - out)
+        rim = c[c[:, 0] < near + 0.03]
+        lo, hi = rim[:, 1].min(), rim[:, 1].max()
+        before = self.keys()
+        x = near + 0.015
+        if hi - lo > 0.12:
+            grab = {"l": [x, hi - 0.025, TT], "r": [x, lo + 0.025, TT]}
+        else:
+            grab = {"l" if hi + lo > 0 else "r": [x, 0.5 * (lo + hi), TT]}
+        self.note("pull", keys=before, hand="".join(grab), pull_mm=round(far * 1000), rim_mm=round((hi - lo) * 1000))
+        if far > 0:
+            grab = {s: np.array(g) for s, g in grab.items()}
+            self.carry(grab, {s: g - [far, 0, 0] for s, g in grab.items()}, {s: np.array([0.0, 1.0, 0.0]) for s in grab},
+                       lift=0.02, rise=0.0)
+        came = (before - self.keys())[:, 0]
+        self.note("pulled", keys=self.keys(), key_points_came_mm=np.round(came * 1000).tolist())
+
     def sticks_out(self):
         """How far the cloth reaches beyond the table's front and left edges, and how far below its top (m)."""
         c = self.cloth()
@@ -1293,7 +1316,10 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
             ep.wait(1.0)
             ok_before = G.check(kind, ep.keys(), ep.g.thresholds_cm)[0]
             fill_before = round(fn.rect_fill(ep.cloth(), tris), 2)
-            ep.pull_out(*pull)
+            if pull[1] > 0:
+                ep.pull_out(*pull)
+            else:
+                ep.draw_out(pull[0])
         err = ""
     except Refused as e:
         refused, err = str(e), f"refused {ep.stage}: {e}"
@@ -1429,7 +1455,7 @@ def main():
                     help="m of the finished fold's open edge to leave sticking out over the table's edge (0 = none)")
     ap.add_argument("--pull", type=float, nargs=2, default=None, metavar=("OUT", "PRESS"),
                     help="after folding, pull the fold out until it sticks out OUT m over the table's front edge, "
-                         "fingertips pressed PRESS m into the pile")
+                         "fingertips pressed PRESS m into the pile; PRESS 0: by holding its near edge")
     ap.add_argument("--friction", type=float, nargs=2, default=None, metavar=("CLOTH", "TABLE"),
                     help="friction of cloth on cloth and of cloth on the table (default 0.25 and 0.61)")
     ap.add_argument("--assets", default=None,
