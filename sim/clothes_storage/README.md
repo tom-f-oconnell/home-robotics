@@ -273,10 +273,41 @@ Still not joined: the folding itself runs in another simulator with real cloth (
 Whether a real fold survives being pulled along a table is untested. The edge that must face the robot depends on the drawer, so the
 folding has to know it (assumed here). Where the garment lies comes from the simulator, with 0.5 to 0.7 cm of error added.
 
-## Getting an edge to grip without pulling: a table with a pull-out shelf
+## Putting a finished fold in the drawer without gripping it: a tray with a long handle
+
+**Current best idea, tested on a neat pile only.** Clothes are folded on top of a thin tray. One hand carries the tray by its handle and lowers it into the drawer, sloping
+over the drawer's front. The other hand's closed fingertips press the fold's far edge onto the floor. Then the tray is drawn out from under the fold: its far end slides along the
+floor, and the tray gets steeper as it comes over the front. Nothing grips the fold or drags it, and it may land a few cm off on the tray.
+
+Neat 20 x 22 cm fold, four layers, 1 cm mesh, one run per case, no sideways carrying (`tray_bench.py`). Cover is the area at the end as a share of before.
+
+| tray | friction (cloth, floor, tray and fingertips) | cover | moved |
+| --- | --- | --- | --- |
+| **long handle, far end stays on the floor** (`--slope`) | 0.25, 0.61, 0.6 and 0.5, 0.4, 0.6 | 0.92 and 0.90 | 0.6 and 0.3 cm |
+| drawn out along a fixed slope | 0.25, 0.61, 0.6 and 0.5, 0.4, 0.6 | 0.71 and 0.69: the cloth drops off the rising end and gathers | -0.5 and -1.2 cm |
+| the same | 0.5, 0.4, 0.4 | 0.31: slides down the slope | -5.3 cm |
+| short, lies flat in the drawer, then tilted out | 0.25, 0.61, 0.4 and 0.5, 0.4, 0.4 (also with 6 cm of fold past its far end) | 0.85, 0.90 (0.91) | 0.2, 0.0 (2.2) cm |
+| the same | 0.5, 0.4, 0.2 | 0.19: slides off while carried | -4.9 cm |
+
+So the tray needs a friction of about 0.6 with cloth. With one that lies flat in the drawer, 0.4 is enough, but then the hand has to reach into the drawer.
+
+**Can the arms do it?** (`tray_reach.py`, T-shirts, trousers and sweaters that lie flat, homes 50 to 55; a search for motions that touch nothing, not physics)
+
+| | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| long handle, right hand on it, left fingertips press (`--slope`) | 11 of 13 | 9 of 13 |
+| short tray with a lip | 3 of 13 | 0 of 13 |
+
+The misses with the long handle are trousers in the lowest drawer on both designs, and on `pitch_onepost` also the third drawer, where the left hand doesn't get down to the
+fold: its arm sits on the post.
+
+**Not shown yet:** whole garments (`run_tray.sh`, sent to the 3090), the robots doing it in physics, lifting the tray off the table with the handle clear of the robot,
+folding on a tray. A shirt laid out is much bigger than the tray, so the tray should lie in a recess of the table. Garments that stand on their edge in the drawer can't be put away this way.
+
+## Tried before: a table with a pull-out shelf, to get an edge to grip
 
 On real (simulated) cloth, no way of pulling a finished fold to the table's edge has worked (docs/runs/pull_1229, draw_out_1229): the
-layers slide over each other. So the support should leave, not the fold. **Best so far: a pull-out shelf right under a thin table top.**
+layers slide over each other. So the support should leave, not the fold. This one was a pull-out shelf right under a thin table top.
 The shelf is out while clothes are folded, and they lie across both. The last fold ends with its edge on the shelf. The robot looks where
 the edge landed and pushes the shelf in until about 3 cm of the edge stick out over the shelf's front.
 
@@ -303,7 +334,9 @@ in once until 3.5 cm should stick out): long trousers come out well in 5 of 6. T
 - **The edge rides in with the shelf:** short trousers in 3 of 6, so almost nothing sticks out.
 
 So the shelf now has a friction of 0.4, 3.2 cm is the aim, and the robot looks again and pushes further if the edge rode in. On the neat pile this rescued the case that
-failed above (friction 0.6). **The rerun with whole garments isn't back yet.**
+failed above (friction 0.6). 
+**The rerun with whole garments failed too often** (docs/runs/shelf2_1230, 16 cases): 8 left enough edge to grip. All 8 garments that needed one push stayed in place, none of the 8 that
+needed a second one did, and short trousers never left an edge. Pushing the shelf in squeezes limp cloth together at the table's edge, and when that lets go, too much hangs over at once.
 
 **With the robots** (`put_away.py --shelf`, 12 cm jaws, homes 50 to 55): the right hand takes a bar on a front corner of the shelf, pushes the shelf in, grips
 the fold, puts it away, and pulls the shelf out again. The edge starts 4 to 9 cm in front of the table top.
