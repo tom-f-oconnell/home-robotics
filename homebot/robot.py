@@ -1238,7 +1238,9 @@ class AhaRobotSim(Robot):
 
         start = near(q)
         for target in waypoints:
-            for t in np.linspace(0, 1, n + 1)[1:]:
+            # close enough together that nothing slips through between two of them
+            steps = max(n, int(np.ceil(np.abs(np.asarray(target) - q)[1:].max() / 0.07)))
+            for t in np.linspace(0, 1, steps + 1)[1:]:
                 for k, dist in near(q + t * (np.asarray(target) - q)).items():
                     own = mask[k[0]] and mask[k[1]]  # the arm lags its commands: no closer to the robot itself
                     if dist < start.get(k, 1.0) - (0.001 if own else 0.005):

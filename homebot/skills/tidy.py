@@ -262,7 +262,7 @@ def _hangs(ctx: Context, item: str):
     return (p if limp else P.mean(0)), hang, limp
 
 
-def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str, open_extra: float = 0.05, tcp_min: float | None = None):
+def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str, open_extra: float = 0.03, tcp_min: float | None = None):
     """Let go of a held thing at the easiest of `goals`: [(x, y, support height, turn)], where
     the thing's middle goes to (x, y), turned by `turn` from how it hangs now. `rise`: how far
     above that its lowest point comes in and leaves. Returns None, or the failed result."""
@@ -276,13 +276,15 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
     if limp:  # the end that dangles touches down first: go on until the held part is nearly there
         hang = 0.04
     yaw0 = float(np.arctan2(R[1, 1], R[0, 1]))
+    P = ctx.world.surface_points(item)
+    wide = float(np.max(np.hypot(*(P[:, :2] - p[:2]).T)))  # as far as it reaches from the hand
     options = []
     for x, y, z, turn in goals:
         o = rot_about([0, 0, 1], turn) @ [off[0], off[1], 0.0]
         low = z + hang + low_gap
         if tcp_min is not None:
             low = max(low, tcp_min)
-        options.append({"xy": (x - o[0], y - o[1]), "yaw": yaw0 + turn, "either_way": False, "z_low": low, "z_high": max(z + rise + min(full, 0.55 if limp else 0.25), low + 0.03)})
+        options.append({"xy": (x - o[0], y - o[1]), "yaw": yaw0 + turn, "either_way": False, "radius": wide if z < 0.05 else None, "z_low": low, "z_high": max(z + rise + min(full, 0.55 if limp else 0.25), low + 0.03)})
 
     def lost():
         ctx.memory["held"].pop(hand, None)
