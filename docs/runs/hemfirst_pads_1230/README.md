@@ -11,8 +11,8 @@ no crashes, no refusals.
 | Sides first, usual friction ([sewn_1230](../sewn_1230/README.md) and `refuse_shorttops`) | 4 of 5 | 1 of 5 |
 
 - No hand left with cloth on it in any run. With the whole finger grippy it did in 28 of 66 runs, over all garments.
-- Two things changed at once here, the folding order and the pads. The runs of `pads_seed0` (sides first, with pads)
-  will separate them.
+- Two things changed at once here, the folding order and the pads. Sides first with the same pads passes 4 of 10
+  ([pads_1230](../pads_1230/README.md)), so the order helps too.
 - Failing: Seen_5 on both designs, Unseen_0 on pitch_onepost.
 - Neat by our own check as well: 2 on tall_onepost, 1 on pitch_onepost.
 - No fingers in the table, no arms overlapping, and `stab_check.py` finds no cloth deep in a finger.

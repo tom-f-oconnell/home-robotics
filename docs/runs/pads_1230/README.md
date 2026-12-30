@@ -1,0 +1,29 @@
+# Silicone-like pads on the fingers' inner faces only: 27 of 42 pass, 2026-12-30, RTX 3090
+
+`KINDS="top_long top_short pant_short" EXTRA="--friction 0.5 0.4 1.0 0.4"` at 51c716c: friction of cloth on cloth, on the
+table, on the fingers' inner faces, and on the rest of the fingers (all guesses). One start (seed 0), both designs, 42
+runs, no crashes. Compared, for the same garments, with the whole finger grippy ([grippy2_1230](../grippy2_1230/README.md))
+and with the usual friction (0.25 / 0.61 / 0.61, [sewn_1230](../sewn_1230/README.md) and the `refuse_*` runs).
+
+| Garment | Design | Pads | Whole finger grippy | Usual friction |
+| --- | --- | --- | --- | --- |
+| Long tops | tall_onepost | 7 of 11 | 5 of 11 | 10 of 11 |
+| Long tops | pitch_onepost | 7 of 11 | 4 of 11 | 9 of 11 |
+| Short tops | tall_onepost | 3 of 5 | 1 of 5 | 4 of 5 |
+| Short tops | pitch_onepost | 1 of 5 | 2 of 5 | 1 of 5 |
+| Short trousers | tall_onepost | 4 of 5 | 5 of 5 | 5 of 5 |
+| Short trousers | pitch_onepost | 5 of 5 | 4 of 5 | 5 of 5 |
+| All | both | 27 of 42 | 21 of 42 | 34 of 42 |
+
+- The open hand never left with cloth on it. With the whole finger grippy it did in 25 of 42 runs of these garments.
+- It still passes fewer than the usual friction. Cloth on cloth is 0.5 here instead of 0.25, and cloth on table 0.4
+  instead of 0.61, so the cloth's own friction is probably what costs the rest.
+- Short tops: hem first with the same pads passes 7 of 10 ([hemfirst_pads_1230](../hemfirst_pads_1230/README.md)), sides
+  first here 4 of 10. So with these numbers, hem first is the better order.
+- Two refusals, both short tops on pitch_onepost: Seen_8 (the arms would overlap by 7 mm) and Seen_0 (out of reach by
+  18 mm). They count as failures above.
+- Neat by our own check as well: 5 on tall_onepost, 4 on pitch_onepost.
+- No fingers in the table and no arms overlapping. `stab_check.py`: cloth deep in a finger while held in 3 of 162
+  grips, all short tops on tall_onepost, and never after opening.
+
+The recordings (.npz) and videos are on hal in `fold_runs/pads_seed0`.
