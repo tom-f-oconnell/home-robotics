@@ -667,8 +667,9 @@ Whole garments, one position (`docs/runs/pads_1230`; passes on the tall / pitch 
 
 Long trousers haven't been run with pads. The long tops that still fail do so in the last fold. The hands spread the hem as they carry it, to take out
 wrinkles, but they hold it 1 to 2 cm in from its corners, so on most shirts it ends up 1 to 3 cm wider than when it lay flat. Once let go it
-springs back to between 65 and 110% of its flat width, and the rule wants its corners well apart. `--hem-width flat` spreads the hands only as far as the hem's flat width. Without cloth,
-both designs do it for 10 of 11 long tops from two positions, the same number as can meet the rule at all (`Seen_2` can't). Not yet run on finely simulated cloth, so it's off by default.
+springs back to between 65 and 110% of its flat width, and the rule wants its corners well apart. Spreading the hands only as far as the hem's flat
+width didn't help: 12 of 22 against 14 (`docs/runs/hemflat_pads_1230`), so that option is gone. In both runs the corners come in by about 4 cm in all
+while the hands open, so the cause is in letting go, not in the spreading. Not solved.
 
 *Hem first* (`--hem-first`, short tops). On the pitch arms the hem is the
 problem: once the sides are folded in it is 8 to 11 cm wide, both hands don't fit, and taking its corners one
