@@ -1174,6 +1174,22 @@ class AhaRobotSim(Robot):
         self.parked.discard(hand)
         return float(err)
 
+    def _finger_room(self, d2, side, far) -> tuple:
+        """Smallest distance (m, at most `far`) from a hand's fingers, as open as they are in d2, to its own forearm."""
+        m = self.m
+        near, who = far, None
+        solid = lambda b: [i for i in range(m.ngeom) if m.geom_bodyid[i] == m.body(b).id and (m.geom_contype[i] or m.geom_conaffinity[i])]  # noqa: E731
+        if not hasattr(self, "_fingers"):
+            self._fingers = {s: (solid(f"link_{s}4"), {f: solid(f) for f in (f"link_{s}7l", f"link_{s}7r")}) for s in "rl"}
+        arm, fingers = self._fingers[side]
+        for f, geoms in fingers.items():
+            for a in arm:
+                for b in geoms:
+                    x = mujoco.mj_geomDistance(m, d2, a, b, far, None)
+                    if x < near:
+                        near, who = x, (f"link_{side}4", f)
+        return near, who
+
     def arm_line(self, hand, poses, base=None, seed=None, ignore=(), step=0.02, tol=0.004, tries=24, joint_step=0.35, self_gap=None):
         """Joint waypoints that take the hand in straight lines through `poses` without the arm
         ever changing its shape on the way: each step's IK starts from the step before. (Solving
@@ -1200,6 +1216,8 @@ class AhaRobotSim(Robot):
             self.last_unreachable = f"arm line: {hits[:2]}" if hits else None
             if not hits and self_gap is not None:
                 room, who = self.self_room(d2)
+                if room >= self_gap:  # self_room leaves out a hand against its own forearm: an open finger can reach it
+                    room, who = self._finger_room(d2, side, self_gap)
                 if room < self_gap:
                     self.last_unreachable = f"arm line: {who} {room * 1000:.0f} mm"
                     return False
@@ -1208,7 +1226,8 @@ class AhaRobotSim(Robot):
         def follow(q):
             out = [[q]]
             for (p0, R0), (p1, R1) in zip(poses, poses[1:]):
-                n = max(2, int(np.ceil(np.linalg.norm(p1 - p0) / step)))
+                turn = np.arccos(np.clip((np.trace(R0.T @ R1) - 1) / 2, -1, 1))
+                n = max(2, int(np.ceil(np.linalg.norm(p1 - p0) / step)), int(np.ceil(turn / 0.15)))
                 leg = []
                 for j in range(1, n + 1):
                     q2, err = c._ik_once(side, p0 + j / n * (p1 - p0), False, 60, ("cmd", q), _slerp(R0, R1, j / n))

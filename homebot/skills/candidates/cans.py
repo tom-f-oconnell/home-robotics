@@ -659,7 +659,7 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
     for h in (*drop, *tip):  # one hand at a time over the middle of the opening, the other stays folded
         ign = item_bodies(ctx, ctx.memory["held"][h]) + item_bodies(ctx, container)
         _, R = r.tcp_pose(h)
-        way, shape = None, None
+        way, shape, second = None, None, None
         # the arm shape it has now first; the empty can may tilt on its way, so that hand may take any other
         looks = [(None, a) for a in (0.0, -0.03, 0.03, -0.06)] + ([({h: s}, a) for s in r.arm_shapes(h) for a in (0.0, -0.05)] if h in drop else [])
         for start, along in looks:
@@ -694,11 +694,20 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
                         qs = r.reachable_here({h: w}, ignore=ign, tol=0.01, start=start)
                         if qs is None or (h in drop and not r.swing_to_pose(h, w[0], carried=item_bodies(ctx, ctx.memory["held"][h]), joints=qs[h][0], look_only=True)):
                             continue  # the empty can may tilt on its way there, so that hand goes joint by joint
+                        if h in tip:  # it goes in straight lines from here: check the arm against the base all along them
+                            p0, R0 = r.tcp_pose(h)
+                            line = [(p0, R0), (np.array([*w[0][0][:2], max(float(p0[2]), float(w[0][0][2]))]), w[0][1]), *w]
+                            if r.arm_line(h, line, seed=r.arm_joints(h), ignore=ign, tol=0.012, joint_step=0.7, self_gap=0.006) is None:
+                                second = second or (w, qs[h][0])
+                                continue
                         way, shape = w, qs[h][0]
                 if way:
                     break
             if way:
                 break
+        if way is None and second:
+            way, shape = second
+            ctx.note("no way for the hand with room all along it", hand=h, why=getattr(r, "last_unreachable", None))
         if way is None:
             checks.append(Check("hand_reaches_over", False, [h, getattr(r, "last_unreachable", None)], source="robot"))
             break
