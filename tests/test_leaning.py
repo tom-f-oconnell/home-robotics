@@ -65,6 +65,20 @@ def test_finds_a_leaning_piece(kind, up):
     assert best.R[:, 0] @ R[:, 0] > 0.998  # the right end up
 
 
+@pytest.mark.parametrize("kind, up, slid", [("fork", -1, (0.012, 0.008)), ("teaspoon", -1, (-0.01, 0.012))])
+def test_second_look_follows_a_piece_that_slid(kind, up, slid):
+    frames, pos, R = look(kind, 30, 40, up)
+    on_floor = lambda low, axis: (low[:, 2] > 0) & (low[:, 2] < 0.03)  # noqa: E731
+    finder = LeaningFinder(DIMS)
+    first = finder.find(frames, (-0.2, -0.2, 0), (0.2, 0.2, 0.25), n=20, min_score=0.4, stands=on_floor)[0]
+    first.pos = pos + [*slid, 0]  # where it was before it slid
+    first.R = R.copy()
+    again = finder.again(frames, first, stands=on_floor)
+    assert again is not None and again.type == kind
+    assert np.linalg.norm(again.pos - pos) < 0.005
+    assert again.R[:, 0] @ R[:, 0] > 0.998
+
+
 def test_each_kind_gets_one_slot():
     class F:
         def __init__(self, s):
