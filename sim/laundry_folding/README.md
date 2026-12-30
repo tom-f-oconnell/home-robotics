@@ -759,7 +759,8 @@ cloth without errors; whether the edge gets straighter on a fine one isn't known
 
 *Long tops from other positions.* Up to 2026-12-30 the pitch arms had folded long tops from one position only. From a second one, 4 cm
 further away, they refuse the last fold of 8 of the 11 (checked without cloth). Long tops now lie as near as in the first position (`FAR_EDGE`): all 11 are in
-reach from five positions (seeds 0 to 4). The tall design had no such trouble. Not yet run on simulated cloth.
+reach from five positions (seeds 0 to 4). The tall design had no such trouble. On simulated cloth from the second position nothing is refused, and
+10 of 11 pass on each design (`docs/runs/toplong_seed1_1230`); from the first it was 10 and 9. `Seen_2`, which can't meet the rule, fails every time.
 
 *Long trousers.* A first fix, carrying the leg round an arc, was wrong: 9 of 24 on the two
 designs against 17 of 24 (`docs/runs/fix_trousers_1229`). It is gone. `leg_bench.py` (a leg-sized strip, no arm, CPU) reproduces both: the crease is pulled
