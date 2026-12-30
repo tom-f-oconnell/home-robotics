@@ -406,17 +406,28 @@ cd sim/grasp_model && MUJOCO_GL=egl python robot_trials.py --robots tall_onepost
 
 ### Full mixed loads in one run
 
-`scripts/full_load.py` loads 14 to 21 dishes one after another into one realistic dishwasher, among the ones already there.
+`scripts/full_load.py` loads 14 to 22 dishes one after another into one realistic dishwasher, among the ones already there.
 Order: cutlery, plates, then in the upper rack the chef knife, glasses, mugs and bowls.
 
-| Layouts 0, 1 and 2 together | `tall_onepost` | `pitch_onepost` |
+| Dishes in place at the end | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
-| Wide fingers, everything (16, 19 and 21 dishes) | **56 of 56** | **56 of 56** |
-| Stock fingers, everything but bowls (14, 17 and 20) | **51 of 51** | **51 of 51** |
+| Layouts 0 to 2, wide fingers, everything (16, 19 and 21 dishes) | 56 of 56 | 56 of 56 |
+| Layouts 0 to 2, stock fingers, everything but bowls (14, 17 and 20) | 51 of 51 | 51 of 51 |
+| New layout 4, wide (19) | 18 of 19 | 19 of 19 |
+| New layout 4, stock (18) | 18 of 18 | 18 of 18 |
+| New layout 3, eight plates, wide (22) | 20 of 22 | 18 of 22 |
+| New layout 3, eight plates, stock (20) | 18 of 20 | 18 of 20 |
 
-Dishes are scored at the end of the run, after the lower rack has slid back in, which it did every time. Two bowls on
-`pitch_onepost` needed a second try. These are the simple dish shapes, always started from the same spot, and the fixes below
-were made on these same layouts, so expect fewer on new ones. A first version got 13 of 16 on layout 0.
+The code was fixed while looking at layouts 0 to 2, so **the new layouts are the fairer test**. (Layout 3 also led to two small
+fixes, for a chef knife held off level and for putting a dish back; `tall_onepost` with wide fingers got 19 of 22 there before
+them.) The lower rack slid back in every time. These are the simple dish shapes, always started from the same spot.
+
+- **Eight plates don't all fit:** on layout 3 both robots leave out two side plates with either fingers. The two rows of plates
+  interlock with about 1 cm between them, and plates that lean a few degrees close the gaps. Letting a plate push its
+  leaning neighbours aside got more in, but once left the rack unable to close, so that isn't done.
+- `tall_onepost` with wide fingers laid one table knife too flat in the basket on layout 4.
+- `pitch_onepost` with wide fingers on layout 3 also found no way in for one bowl, and a fork that went in fine was lying too flat in the basket at the end.
+- After the last fixes only layout 3 was run in full again. Layouts 0 and 1 were run once more per robot after merging other work, all complete.
 
 What a filling rack needed, on top of loading single dishes:
 
@@ -433,7 +444,7 @@ What a filling rack needed, on top of loading single dishes:
 
 What the simulator does for the robot: it sets each dish down at the same spot on the counter when it's its turn, says
 where everything is, and slides the racks with a force on the rack. (`sim/dishwasher_cycle` has the robot push the racks
-in and start the machine; the two haven't been joined for a full load.) A full load takes 22 to 41 minutes of robot time.
+in and start the machine; the two haven't been joined for a full load.) A full load takes 22 to 45 minutes of robot time.
 
 ```
 MUJOCO_GL=egl python sim/dishwasher_loading/scripts/full_load.py --robot pitch_onepost --hand stock --seeds 0 1 2
