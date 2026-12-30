@@ -98,8 +98,9 @@ def _geom_points(m, i, n, rng) -> np.ndarray:
         z = np.where(r < 1, np.sign(z), z)
         return np.c_[s[0] * r * np.cos(a), s[0] * r * np.sin(a), s[1] * z]
     if t == T.mjGEOM_BOX:
+        n *= 4  # flat faces, whose edges matter for where to grip
         p = rng.uniform(-1, 1, (n, 3))
-        area = np.array([s[1] * s[2], s[0] * s[2], s[0] * s[1]])
+        area = np.sqrt([s[1] * s[2], s[0] * s[2], s[0] * s[1]])  # more than their share on narrow faces
         k = rng.choice(3, n, p=area / area.sum())
         p[np.arange(n), k] = np.sign(p[np.arange(n), k])
         corners = np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], float)
