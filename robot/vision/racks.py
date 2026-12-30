@@ -393,7 +393,7 @@ class RackFinder:
     def there(self, views, f, wires):
         """Is it a dish, or do the rack's wires only look like one? By how much of its outline shows, how much
         of that the wires can't account for, and whether depth sees something there. The limits are
-        from 20 pictured racks (robot/vision/README.md)."""
+        from pictured racks on layouts 0 to 4 (robot/vision/README.md)."""
         kind = self.cat[f.type].kind
         d = np.array([self.depths(v.f, f.type, f.pos, f.R) for v in views])
         n = d[:, 3].sum()
@@ -405,7 +405,8 @@ class RackFinder:
             return f.score >= 0.45 and beyond >= 0.3
         if kind == "plate":
             return f.score >= 0.68 and (solid or beyond >= 0.36) or f.score >= 0.6 and n >= 60 and past < 0.3 and on > 0.35
-        return f.score >= 0.5 and solid or f.score >= 0.55 and beyond >= 0.48
+        # depth goes past most of a clear glass, but past all of one that isn't there
+        return f.score >= 0.5 and solid or f.score >= 0.55 and beyond >= 0.42 and past < 0.9
 
     def solid(self, views, t, pos, R):
         """Is there something where the dish would be, rather than a view straight past it? Clear glass and
