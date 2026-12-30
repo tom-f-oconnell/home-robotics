@@ -45,7 +45,19 @@ Results in these sizes, on homes 60 to 63, which weren't used before:
 - Jaws: of the 7 misses, 3 were socks with no collision-free way, 2 sweaters pushed off others or themselves, 1 pair of trousers was dropped and 1 pair of socks pushed others.
 - Four trials with thick standing clothes counted as misses at first, because the scoring added half their thickness to their height. Three were run again and passed. The fourth
   (`tall_onepost`, trousers) is counted as passed from its recorded numbers.
-- These garments can't unfold. Whether real cloth of this size stays neat is being tested (`run_adult.sh`).
+- These garments can't unfold, and for the jaws that matters, see below.
+
+**Cloth of this size** (`run_adult.sh` on the 3090, docs/runs/adult_piles_1230: neat four-layer piles, no robot arm, one run each; aim: cover 0.8 or more and spread under 2 cm):
+
+| | cover | spread | meets the aim |
+| --- | --- | --- | --- |
+| tray: 28 x 25, 28 x 29 and 30 x 28 cm, two frictions each | 0.92 to 1.01 | 1.0 to 1.6 cm | 6 of 6 |
+| 12 cm jaws: 28 x 25, 30 x 28 cm | 0.58, 0.55 | 3.6, 4.3 cm | 0 of 2 |
+| 12 cm jaws: 28 x 12.5, 30 x 14 cm (folded once more, to stand) | 0.75, 0.71 | 2.5, 3.1 cm | 0 of 2 |
+| stock fingers: 28 x 25, 28 x 12.5 cm | dropped, 0.54 | -, 5.1 cm | 0 of 2 |
+
+So the jaws that worked for a 20 x 22 cm fold are too narrow for these. Their drawer scores above only say that the arms can reach, not that the clothes arrive neat. For T-shirts, trousers and
+sweaters the tray is the only way here that keeps them folded, and it needs drawers where they lie flat.
 
 **All scores further down, except for socks and "Where clothes go", are for the smaller sizes.**
 
