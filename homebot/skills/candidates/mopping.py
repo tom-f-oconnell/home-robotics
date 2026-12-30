@@ -29,6 +29,7 @@ class _Pole:
     def __init__(self, ctx, hand, mop, item="swiffer_wetjet"):
         self.ctx, self.r, self.hand, self.mop, self.item = ctx, ctx.robot, hand, mop, item
         self.at = None  # (angle, rho, z, lean) last commanded
+        self.shape = None  # joint values of the carry pose, once chosen
         self.shift = np.zeros(2)  # level correction of the hand, seen from where the tool really is
         self.dz = 0.0  # how much higher than planned the hand was when the head touched the floor
 
@@ -101,6 +102,16 @@ class _Pole:
     # the moves mopping is made of
     def carry(self):
         self.go(0.0, self.mop.hand_near, self.z(0, RAISE), 0.0, speed=0.35)
+        if self.shape is None:
+            return
+        # the lift and the arm can share a hand pose in many ways, and drift from one to the
+        # next over a long job: go back to the shape that was found to have room
+        c, side = self.r.ctrl, {"right": "r", "left": "l"}[self.hand]
+        p, R = self.pose(*self.at)
+        q, e = c._ik_once(side, p, False, 80, ("cmd", self.shape), R)
+        now = np.array([self.r.d.ctrl[a] for a in c.aids[side]])
+        if e < 0.005 and np.abs(q - now).max() > 0.02:
+            self.r.move_joint_targets({self.hand: q}, max(0.8, float(np.abs(q - now).max()) / 0.5))
 
     def set_down(self, ang, spot):
         """Step in, lower the head straight down onto the place `ang` and m.set_down from the
@@ -147,6 +158,15 @@ class _Pole:
             why = why or late
         self.go(ang, m.hand_near, self.z(target[3]), target[3], least=0.3)
         return why
+
+    def holds(self):
+        """Both fingers on the handle at some moment within half a second (while it swings, one
+        of them can be free for an instant)."""
+        for _ in range(10):
+            if all(self.r.touching(self.hand, self.ctx.world.body(self.item))):
+                return True
+            self.r.wait(0.05)
+        return False
 
     def held_at(self):
         """How far up the handle the hand is. It slides down by about a centimetre per spot.
@@ -249,6 +269,7 @@ class _Pole:
         if np.abs(q[1:] - now[1:]).max() > 0.8:
             if not planner.move(side, q):
                 return room, "no path to the arm shape"
+        self.shape = q
         self.carry()
         return room, None
 
@@ -273,6 +294,17 @@ class _Pole:
         out = far - m.length * np.sin(lean)
         self.go(ang, out, self.z(lean), lean)
         self.go(ang, *near)
+
+
+def _elbow(r, hand):
+    """How far the elbow swings out to the side, for coverage.Mop.elbow: nothing for an arm that
+    bends in an upright plane, the upper arm's length and thickness for one that bends level."""
+    side = {"right": "r", "left": "l"}[hand]
+    m, b = r.m, r.m.body(f"link_{side}3")
+    axis = r.d.xaxis[b.jntadr[0]]
+    if abs(axis[2]) < 0.7:
+        return 0.0, 0.70
+    return float(np.linalg.norm(r.d.xanchor[b.jntadr[0]][:2] - r.d.xanchor[m.body(f"link_{side}2").jntadr[0]][:2])) + 0.06, 0.70
 
 
 def _drive(ctx, route):
@@ -447,6 +479,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
     mop = coverage.Mop()
     if hand == "left":
         mop.shoulder = (mop.shoulder[0], 0.163)
+    mop.elbow = _elbow(r, hand)
     pole, button = _Pole(ctx, hand, mop, item), _Button(ctx, OTHER[hand], item)
     planner = coverage.FloorPlanner(room, mop, hall=env.props["hall"])
     other = OTHER[hand]
@@ -478,10 +511,11 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
             sprays += n
             worst = max(worst, pole.error())
             ctx.note("spot done", spot=f"{i + 1}/{len(plan.spots)}", sprays=n, trouble=bad, held_at=round(pole.held_at(), 3),
-                     wheels_on_wet=len(ctx.memory["floor"].rolled), self_contact=len(r.self_contact))
+                     wheels_on_wet=len(ctx.memory["floor"].rolled), self_contact=len(r.self_contact),
+                     last_wet=(ctx.memory["floor"].rolled or [None])[-1])
             if bad:
                 skipped.append({"round": k + 1, "spot": i + 1, "why": bad})
-            if not all(r.touching(hand, "wetjet")):
+            if not pole.holds():
                 dropped = f"round {k + 1}, spot {i + 1}"
                 break
         if why or dropped:
