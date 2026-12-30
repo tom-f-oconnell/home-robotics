@@ -299,6 +299,9 @@ down, grips the fold, puts it away, and swings the leaf up again. The leaf worke
 | --- | --- | --- |
 | leaf | 25 of 30 | 27 of 30 |
 | pulling the fold (earlier section) | 26 of 30 | 27 of 30 |
+| leaf, fingertips no grippier than the table (0.6) | 17 of 30 | 18 of 30 |
+
+With such fingertips pulling managed 23 of 60, the leaf 35 of 60. The rest is lost inside the drawer, where garments still have to be dragged to the back.
 Lowering takes about 30 s and raising 29 / 39 s, driving included, against 72 s for pulling.
 
 **Assumed, not tested:** a leaf 26 cm deep, 5 mm thick, 0.4 kg, on hinges stiff enough to hold any position (2 N*m), with the bar 3.5 cm in front of it. The fold
