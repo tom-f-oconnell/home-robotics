@@ -571,10 +571,19 @@ one both arms can fold without cloth is used, and if none fits it stays as it wa
 set of layouts passed only 3 of 20 on simulated cloth (`docs/runs/shorttops_auto_1229`): they
 were turned 45 to 80 degrees and left the shirt hanging up to 10 cm over the table's near edge,
 which the check without cloth doesn't know about, and one shirt slid off. The layouts are now turned
-20 to 40 degrees and kept wholly on the table. With them something fits in 4 of 10 cases on the
-pitch arms and 8 of 10 on the tall design (whose `Seen_0` misses a point in both). `Seen_0` is out
-of the pitch arms' reach in all 16 positions tried, by 12 cm or more. **The new layouts have not
-been run on simulated cloth**, so the default is still `fixed`.
+20 to 40 degrees and kept wholly on the table. On simulated cloth
+(`docs/runs/shorttops_auto2_1229`, two positions) that passed 8 of 10 on the tall design against
+5 of 10 as before, and 1 of 10 on the pitch arms, the same as before.
+
+*Refusing what can't be done.* In those runs the pitch arms still pushed their fingers into the
+table and their arms into each other on the largest shirts, where the arm couldn't reach. The
+robot now checks a fold before it touches the cloth, and every move before it starts, and stops
+(`Refused`) if a hand would miss by more than 1 cm, the fingers would go into the table, the
+arms would touch or an arm would jump. A refused run counts as failed. When a sleeve is just out
+of reach it first tries up to 5 cm further in. Without cloth, on both designs: none of the 28
+other garments is refused; with `--layout auto`, a layout fits in all 10 short-top cases on the
+tall design and 5 of 10 on the pitch arms, which refuse 3 of the 4 cases of the two largest shirts.
+**Simulated cloth has not been run with this yet.**
 
 *Long trousers.* A first fix, carrying the leg round an arc, was wrong: 9 of 24 on the two
 designs against 17 of 24 (`docs/runs/fix_trousers_1229`). It is gone. `leg_bench.py` (a leg-sized strip, no arm, CPU) reproduces both: the crease is pulled
@@ -596,7 +605,8 @@ On whole trousers (`docs/runs/trousers_short_1229`, 12 pairs, both designs, one 
 | `peak` | | 24/24 | 0.6 cm |
 
 So letting go 3 cm short is what helps; the two carries are too close to tell apart. The
-default is now `peak` at 3 cm. Much more than 3 cm would start to break the rule on how
+default is now `peak` at 3 cm. A second position (seed 1, `docs/runs/trousers_default_seed1_1229`)
+passed 24 of 24 too, so 48 of 48 over both designs. Much more than 3 cm would start to break the rule on how
 near the cuffs must be to the waistband.
 
 *Were the fingers through the cloth?* Newton keeps the cloth's points out of the fingers, not

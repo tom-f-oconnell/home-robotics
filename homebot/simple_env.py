@@ -1,0 +1,187 @@
+"""Run a homebot task in any MuJoCo scene XML, with either robot.
+
+A scene is: some XML, a list of floor outlines the base must stay off, and the things in
+it added to the house tool list (`extra_items`, same fields as data/house_tools.yaml).
+
+    env = SimpleEnv(xml, start=(0, -1, 1.57), footprints=[Rect((x, y), (hx, hy), yaw)])
+    ctx = make_context(env, items, run_dir, cameras=("overview",), tracked=("pitcher",))
+    # in the scene's file: setup(seed, run_dir) -> (ctx, env, ctx.rec), CHECKS (common_checks() and
+    # your own) and PROXIES; then add the file to SCENE_FILES in homebot/scenes.py
+
+The scene XML should hold OPTION (below) and should not put anything at the robot's start.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from dataclasses import dataclass
+
+import mujoco
+import numpy as np
+
+from .core import Check, Context
+from .robot import AhaRobotSim, attach_aharobot, set_home
+from .tooldb import ToolDB
+
+# implicitfast: or the base drifts. noslip 10: or held things creep out of closed fingers.
+OPTION = '<option timestep="0.002" integrator="implicitfast" cone="elliptic" impratio="10" noslip_iterations="10"/>'
+CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))  # base outline in its own frame (aharobot.xml base_chassis)
+
+
+@dataclass
+class Rect:
+    """A rectangle on the floor: centre, half sizes, turn about the vertical (rad)."""
+
+    xy: tuple
+    half: tuple
+    yaw: float = 0.0
+
+
+def rects_overlap(a: Rect, b: Rect, margin: float = 0.0) -> bool:
+    dx, dy = b.xy[0] - a.xy[0], b.xy[1] - a.xy[1]
+    ua, va, ub, vb = math.cos(a.yaw), math.sin(a.yaw), math.cos(b.yaw), math.sin(b.yaw)
+    c, s = abs(ua * ub + va * vb), abs(ua * vb - va * ub)
+    (ax, ay), (bx, by) = a.half, (b.half[0] + margin, b.half[1] + margin)
+    return not (abs(dx * ua + dy * va) > ax + bx * c + by * s or abs(-dx * va + dy * ua) > ay + bx * s + by * c
+                or abs(dx * ub + dy * vb) > bx + ax * c + ay * s or abs(-dx * vb + dy * ub) > by + ax * s + ay * c)
+
+
+def chassis_rect(x, y, yaw) -> Rect:
+    (x0, x1), (y0, y1) = CHASSIS
+    cx, cy, c, s = (x0 + x1) / 2, (y0 + y1) / 2, math.cos(yaw), math.sin(yaw)
+    return Rect((x + c * cx - s * cy, y + s * cx + c * cy), ((x1 - x0) / 2, (y1 - y0) / 2), yaw)
+
+
+class SimpleEnv:
+    """The scene with the robot in it. `hooks` run after every physics step; `props` is a
+    place for things that simulate themselves (water, a cat) so checks can find them."""
+
+    def __init__(self, scene_xml: str, start=(0.0, 0.0, 0.0), footprints=(), robot: str | None = None, seed=0,
+                 margin: float = 0.03, keep_out=None):
+        self.robot_name = robot = robot or os.environ.get("HOMEBOT_ROBOT") or "stock"
+        self.seed, self.footprints = seed, list(footprints)
+        self.model = attach_aharobot(scene_xml, robot=robot)
+        self.data = mujoco.MjData(self.model)
+        set_home(self.model, self.data, start, robot)
+        self.hooks, self.props = [], {}
+
+        def blocked(x, y, yaw):
+            me = chassis_rect(x, y, yaw)
+            return any(rects_overlap(me, f, margin) for f in self.footprints) or bool(keep_out and keep_out(x, y, yaw))
+
+        self.robot = AhaRobotSim(self.model, self.data, on_step=self._on_step, keep_out=blocked)
+
+    def _on_step(self, m, d):
+        for h in self.hooks:
+            h(m, d)
+
+    def body_pose(self, name):
+        b = self.model.body(name).id
+        return self.data.xpos[b].copy(), self.data.xmat[b].reshape(3, 3).copy()
+
+
+class SimpleWorld:
+    """Where things are, by house tool id (its `sim_body`) or by body name. Simulator truth;
+    on the real robot these answers come from cameras."""
+
+    def __init__(self, env: SimpleEnv, tools: ToolDB, loose=()):
+        self.env, self.m, self.d, self.tools, self._loose = env, env.model, env.data, tools, tuple(loose)
+
+    def body(self, item: str) -> str:
+        it = self.tools.items.get(item)
+        return it.get("sim_body", item) if it else item
+
+    def bodies(self, item: str) -> list[str]:
+        """The item's body and everything attached below it (nothing if this scene hasn't got it)."""
+        root = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_BODY, self.body(item))
+        if root < 0:
+            return []
+        out = []
+        for b in range(self.m.nbody):
+            p = b
+            while p not in (0, root):
+                p = self.m.body_parentid[p]
+            if p == root:
+                out.append(self.m.body(b).name)
+        return [n for n in out if n]
+
+    def loose_objects(self) -> list[str]:
+        return list(self._loose)
+
+    def pose(self, item: str):
+        return self.env.body_pose(self.body(item))
+
+    def container_opening(self, item: str):
+        p, R = self.pose(item)
+        o = self.tools.get(item)["opening"]
+        return p + R @ np.array(o["center"], float), np.array(o["half_size"], float), R
+
+    def over_opening(self, point, container: str):
+        c, hs, R = self.container_opening(container)
+        loc = (R.T @ (np.asarray(point, float) - c))[:2]
+        return bool(np.all(np.abs(loc) < hs)), loc
+
+    def inside(self, body: str, container: str) -> bool:
+        """In the space between the container's floor and its opening (2 cm of heap allowed)."""
+        p = self.d.xpos[self.m.body(self.body(body)).id]
+        c, hs, R = self.container_opening(container)
+        loc = R.T @ (p - c)
+        depth = float((R.T @ (c - self.pose(container)[0]))[2])
+        return bool(np.all(np.abs(loc[:2]) < hs) and -depth - 0.005 < loc[2] < 0.02)
+
+    def _ids(self, item):
+        return {self.m.body(n).id for n in self.bodies(item)}
+
+    def touching(self, a: str, b: str) -> bool:
+        A, B = self._ids(a), self._ids(b)
+        for c in self.d.contact[: self.d.ncon]:
+            x, y = self.m.geom_bodyid[c.geom1], self.m.geom_bodyid[c.geom2]
+            if c.dist < 0.001 and ((x in A and y in B) or (y in A and x in B)):
+                return True
+        return False
+
+    def resting_on(self, item: str) -> list[str]:
+        """Loose objects in or on an item."""
+        if not self._loose:
+            return []
+        if self.tools.items.get(item, {}).get("opening"):
+            return [n for n in self._loose if self.inside(n, item)]
+        return [n for n in self._loose if self.touching(n, item)]
+
+
+def make_context(env: SimpleEnv, items=(), run_dir=None, cameras=("overview",), video_cams=("overview",), tracked=(),
+                 contact_bodies=None, loose=(), layout=None, devices=None) -> Context:
+    """Context for a run. `items` are house tool entries for this scene (they replace
+    entries with the same id for this run only). ctx.rec is None without a run_dir."""
+    from .recorder import Recorder
+
+    tools = ToolDB()
+    for it in items:
+        tools.items[it["id"]] = it
+    world = SimpleWorld(env, tools, loose)
+    rec = None
+    if run_dir is not None:
+        rec = Recorder(run_dir, env, cameras=cameras, video_cams=video_cams, tracked=tracked, contact_bodies=contact_bodies)
+    ctx = Context(env.robot, world, tools, rec, devices=devices or {})
+    ctx.memory["env"], ctx.memory["layout"] = env, layout
+    return ctx
+
+
+def at_home_check(name: str, item: str, limit: float = 0.05):
+    """A final check that an item is standing within `limit` of its place in the tool list."""
+
+    def fn(ctx):
+        p, R = ctx.world.pose(item)
+        e = float(np.linalg.norm(p - np.array(ctx.tools.get(item)["location"]["pos"], float)))
+        return Check(name, e < limit and R[2, 2] > 0.98, {"distance_m": round(e, 3), "upright": round(float(R[2, 2]), 3)},
+                     limit, "sim_state", f"{item} standing upright in its place", real_robot="head camera finds it there")
+
+    return fn
+
+
+def common_checks() -> dict:
+    """The final checks about the robot itself, for any scene."""
+    from .scenes import _no_self_contact, _no_stray_contact
+
+    return {"no_self_contact": _no_self_contact, "no_stray_contact": _no_stray_contact}

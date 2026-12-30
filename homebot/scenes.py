@@ -161,3 +161,39 @@ SCENES = {
                         "printing": _printing},
                        _print_bed_proxies()),
 }
+
+
+# Scenes kept with their simulation: a file with setup(seed, run_dir), CHECKS and PROXIES,
+# loaded when first asked for. Add a line here to register one.
+SCENE_FILES = {
+    "cat_feeding": "sim/cat_feeding/scene.py",
+}
+
+
+class _Scenes(dict):
+    def __missing__(self, name):
+        import importlib.util
+
+        if name not in SCENE_FILES:
+            raise KeyError(name)
+        spec = importlib.util.spec_from_file_location(f"homebot_scene_{name}", REPO / SCENE_FILES[name])
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod  # dataclasses in the file need to find their module
+        spec.loader.exec_module(mod)
+        self[name] = Scene(name, mod.setup, mod.CHECKS, mod.PROXIES)
+        return self[name]
+
+    def get(self, name, default=None):
+        return self[name] if name in self else default
+
+    def __contains__(self, name):
+        return dict.__contains__(self, name) or name in SCENE_FILES
+
+    def items(self):
+        return [(n, self[n]) for n in self]
+
+    def __iter__(self):
+        return iter(dict.fromkeys([*dict.keys(self), *SCENE_FILES]))
+
+
+SCENES = _Scenes(SCENES)
