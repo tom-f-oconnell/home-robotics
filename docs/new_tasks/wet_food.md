@@ -14,7 +14,7 @@ How to run it, and which parts other scenes can use: [sim/cat_wet_food/README.md
 | Questions put to Tom | none |
 | Input from Tom | the request, with its hints about the tab, the spoon and the pedal |
 | Every step works, tested piece by piece | about 03:18 UTC (77 min) `tall_onepost`; 03:43 UTC (102 min) `pitch_onepost` |
-@@TIMES@@
+| (being filled in) | |
 
 ## Tom's two questions
 
@@ -40,7 +40,7 @@ An arm could press it too, by estimate, with the hand pointing down, but the rob
 
 ## Results
 
-@@RESULTS@@
+Runs with the final code are under way.
 
 ## Choices Claude made without asking
 
