@@ -146,8 +146,8 @@ higher), and a second shelf up to 1.83 m. Details: [sim/design_study/README.md](
 | Option | Parts | Landed in the US (est.) | Column height | Dishes onto shelves at 1.40 / 1.55 / 1.68 / 1.83 m | Into the dishwasher | Dishwasher to a 1.55 m shelf |
 | --- | --- | --- | --- | --- | --- | --- |
 | Stock AhaRobot | $990 | $1.5k to $1.7k | 1.53 m | none at 1.40 m | 29 of 30 | can't reach the shelf |
-| 1. Lift 35 cm taller | about $1.12k | $1.7k to $1.9k | 1.88 m | 5 / 2 / 0 / 0 of 5 | not rerun | not run |
-| **1 + a 45 cm post under one arm** (`tall_onepost`) | **about $1.14k** | **$1.8k to $2.0k** | 1.88 m | **15 / 15 / 15 / 15 of 15** | **29 of 30** | **25 of 25** |
+| 1. Lift 35 cm taller | about $1.14k | $1.7k to $1.9k | 1.88 m | 5 / 2 / 0 / 0 of 5 | not rerun | not run |
+| **1 + a 45 cm post under one arm** (`tall_onepost`) | **about $1.16k** | **$1.8k to $2.0k** | 1.88 m | **15 / 15 / 15 / 15 of 15** | **29 of 30** | **25 of 25** |
 | 2. New arms | $2.1k to $2.6k | $3.0k to $3.3k | 1.53 m | 5 / 4 / 3 / 0 of 5 | 19 of 30 | not run |
 | 2 + a 45 cm post under one arm (`pitch_onepost`) | $2.1k to $2.6k | $3.0k to $3.3k | 1.53 m | 14 / 14 / 14 / 14 of 15 | 19 of 30 | 24 of 25 |
 
@@ -194,7 +194,7 @@ duties, and the Taobao parts need a forwarding agent outside China.
 **The landed costs above** leave out a computer and sales tax. They assume 40% duty on
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
 the exact rate depends on each part's customs code) and $200 to $400 of freight (a guess).
-Both modifications include the [base drive parts](#base-drive-for-either-robot-about-66) below, in parts and landed costs.
+Both modifications include the [base drive parts](#base-drive-for-either-robot-about-80) below, in parts and landed costs.
 The [suggested bigger battery, charger and dock](sim/power/README.md) are not included and add about $405. Reusing the 6374 motor saves almost nothing,
 because each lift already comes with a stepper.
 
@@ -208,7 +208,9 @@ because each lift already comes with a stepper.
   claimed, on Feetech servos. Cheap, but it's young, and the payload leaves little margin.
   Not simulated here.
 
-### Base drive, for either robot (about +$66)
+<a id="base-drive-for-either-robot-about-66"></a>
+
+### Base drive, for either robot (about +$80)
 
 One ODrive board drives both front wheels: it has two motor channels, one per hub motor. The rear casters turn
 freely. AhaRobot's list has the two HB-139 hub motors, their forks, an ODrive 3.6 (voltage version not stated), jumper wires for the
@@ -220,16 +222,17 @@ Prices were checked on 2026-12-30.
 | [Makerbase XDrive 3.6, 56 V](https://www.newegg.com/p/2TP-005J-00J22), a copy of the ODrive 3.6 | 1 | $65.73 | $66 | Listed, from a saved copy of the page; ships from China |
 | [CANable USB to CAN adapter](https://www.walmart.com/ip/CANable-USB-to-CAN-Module-CAN-Debug-Adapter-CAN-Bus-Analyzer-Debugging-Assistant-Non-Isolated-Version/10381457312) | 1 | $12.49 | $12 | Listed; the page doesn't say it supports SocketCAN, which the software needs, so check first |
 | [Fuse holder](https://powerwerx.com/maxi-inline-fuse-holder-8-gauge-red) and [40 A fuse](https://powerwerx.com/40-amp-maxi-fuse), at the battery | 1 | $14.48 | $14 | Listed |
+| [ST-Link V2 programmer](https://www.adafruit.com/products/2548), to put firmware 0.5.6 on the board | 1 | $14.95 | $15 | Listed |
 | 22 nF capacitors, one from each hall wire to ground (6 used) | 1 pack | $3 | $3 | Est. |
 | USB cable for the CAN adapter | 1 | $4 | $4 | Est. |
 | Wire ferrules and heat shrink, for the motor wires | 1 set | $5 | $5 | Est. |
-| **Added** | | | **$105** | |
+| **Added** | | | **$120** | |
 
 | Stock part no longer needed | Qty | Unit | Subtotal |
 | --- | --- | --- | --- |
 | ODrive 3.6 (275.99 RMB) | 1 | $38.33 | $38 |
 
-**Net: about +$66.**
+**Net: about +$80.**
 
 - **Why 56 V:** a 24 V board [shuts off above 25.7 V](https://github.com/odriverobotics/ODrive/blob/fw-v0.5.6/Firmware/MotorControl/odrive_main.h),
   and 24 V lithium batteries are mostly above that. Skip this part if the ODrive already owned turns out to be a 56 V one.
@@ -238,11 +241,24 @@ Prices were checked on 2026-12-30.
 - **Capacitors:** ODrive's [hub motor guide](https://docs.odriverobotics.com/v/0.5.5/hoverboard.html) recommends them; AhaRobot doesn't mention them.
 - **Brake resistor:** not a separate line. The copy's [manual](https://manuals.plus/ae/1005007495795042) shows a resistor and a USB cable in the kit, though the seller's page doesn't list the contents.
   AhaRobot doesn't switch one on: it lets up to 5 A flow back into the battery when braking. The battery must accept that, also when full.
-- **Firmware:** AhaRobot uses ODrive 0.5.6. The copy's manual only promises the features of 0.5.1. AhaRobot's driver has a setting for 0.5.1,
-  but then its gains and position reset have to be handled by hand. Not tested.
+- **Firmware: put the open-source ODrive 0.5.6 on the copy**, which ships with 0.5.1. Not tested by us.
+  - *Has it been done?* Yes, on this Makerbase 56 V model, [with an ST-Link](https://github.com/odriverobotics/ODrive/issues/758). Updating over USB
+    with a recent `odrivetool` [stops with "Could not determine hardware version"](https://discourse.odriverobotics.com/t/unable-to-upgrade-odrive-3-6-56v-from-0-5-1-to-0-5-6-with-odrivetool/13756).
+  - *How:* power the board with the motors unplugged, save its original flash if it can be read, then write `ODriveFirmware_v3.6-56V.elf` from the
+    [0.5.6 release](https://github.com/odriverobotics/ODrive/releases/tag/fw-v0.5.6) with OpenOCD or STM32CubeProgrammer.
+  - *If it doesn't start:* 0.5.6 stops on purpose if the board's factory memory names another board version.
+    [This MIT-licensed version](https://github.com/artapo/ODrive-0.5.6_MKS) removes that check for Makerbase boards (build `v3.6-56V`, not `MKS-S`, which has one motor).
+  - *Undo:* Makerbase [publishes the original firmware and the v3.6 schematic](https://github.com/makerbase-motor/MKS-ODrive).
+  - *What AhaRobot uses from it:* setting the wheel position to zero and the control gains over CAN, and wheel positions sent without asking. It can work on 0.5.1
+    (`use_legacy_v0_5_1`), but then the position isn't zeroed when the software starts, while its first target is zero.
+    From reading the code, restarting only the software could make the base drive back towards where the board was switched on. So 0.5.6 is worth having.
+  - *Buy the two-motor "XDrive 3.6", not the "S" or "Mini"*, which drive one motor. Flipsky and Sequre sell an "ODESC 3.6" for $60, but one
+    [stopped responding after an ODrive update](https://discourse.odriverobotics.com/t/flipsky-odesc-3-6-firmware-lost/7560), and I found no report of 0.5.6 on it.
+  - *Building our own* isn't worth it: ODrive's [open board files](https://github.com/odriverobotics/ODriveHardware) go up to v3.5, with about 180 parts, 28 of them power
+    transistors on 4 layers. A few assembled boards would cost an estimated $150 to $300, plus testing.
 - **Emergency stop:** the stock switch's current rating isn't given. If it's below about 20 A it should switch a relay (about $15, est., not included) instead of the motor current.
 
-### Modification 1: lift 35 cm taller, and wider fingers with flat pads (about +$95, robot about $1.15k)
+### Modification 1: lift 35 cm taller, and wider fingers with flat pads (about +$95, robot about $1.17k)
 
 Keeps the stock arms. The gripper reaches the front of a shelf at 1.40 m instead of
 none, and about 1.50 m pointing down (est.) instead of 1.15 m. The fingers are optional:
