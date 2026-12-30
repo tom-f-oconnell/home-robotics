@@ -92,8 +92,12 @@ def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), 
                     return fail
                 continue
         if busy and not anew:
-            for pose in poses[1:len(poses) - len(way) + 1]:
-                _glide_to(ctx, hand, pose) if ctx.memory.get("hanging", {}).get(ctx.memory["held"][hand]) else r.move_hands({hand: pose}, 1.5, steps=6)
+            for i in range(1, len(poses) - len(way) + 1):
+                if ctx.memory.get("hanging", {}).get(ctx.memory["held"][hand]):
+                    _glide_to(ctx, hand, poses[i])
+                    continue
+                leg = np.array([line[i - 1][-1], *line[i]])[:, 1:]  # a quick arm trails off the line that was checked
+                r.move_hands({hand: poses[i]}, max(1.5, float(np.abs(np.diff(leg, axis=0)).sum(0).max()) / 0.6), steps=max(6, len(line[i])))
         elif not r.swing_to_pose(hand, way[0], carried=item_bodies(ctx, ctx.memory["held"][hand]) if busy else (), joints=line[0][0]):
             continue
         return None
@@ -396,7 +400,7 @@ def put_in_holder(ctx, item, holder, hand="right", point="top", lift=0.08):
     rel = item_grasp_rel(ctx, item, [hand])[hand]
     at = lambda c: _tool_hand_pose(rel, c, H)  # noqa: E731
     way = [at(entry + UP * lift), at(entry + UP * 0.004), at(entry + UP * 0.0013), at(seat + UP * 0.0013), at(seat + UP * lift)]
-    fail = _goto(ctx, hand, way, ign, "to the holder")
+    fail = _goto_calmly(ctx, hand, way, ign, "to the holder") and _goto(ctx, hand, way, ign, "to the holder")
     if fail:
         return fail
     _rise_to(ctx, hand, way[0], 1.5)
@@ -433,7 +437,7 @@ def slide_from_holder(ctx, item, holder, hand="right", point="top"):
         G1 = G @ flip
         g = g0 + G1[:, 0] * FINGER_MIDDLE
         way = [(g + UP * 0.08, G1), (g, G1), (g + move, G1), (g + move + UP * 0.08, G1)]
-        fail = _goto(ctx, hand, way, item_bodies(ctx, item), "to the holder")
+        fail = _goto_calmly(ctx, hand, way, item_bodies(ctx, item), "to the holder")
         if fail is None:
             break
     if fail:

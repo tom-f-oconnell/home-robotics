@@ -186,9 +186,10 @@ def _no_sharp(ctx):
 
 
 def _stray(ctx):
-    """The shared check, with the base's wedge on the pedal counted as work."""
+    """The shared check, with the base's wedge on the pedal, and the base leaning on the trash can's
+    front (which stands against a wall) while it holds the pedal down, counted as work."""
     seen = ctx.robot.other_contact
-    kept = {k: v for k, v in seen.items() if not (v["part"] == "base" and v["touched"] == "trash_can_pedal")}
+    kept = {k: v for k, v in seen.items() if not (v["part"] == "base" and v["touched"] in ("trash_can_pedal", "trash_can") and v["peak_n"] < 150)}
     ctx.robot.other_contact = kept
     try:
         return _no_stray_contact(ctx)

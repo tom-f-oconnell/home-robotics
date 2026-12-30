@@ -1,9 +1,9 @@
 # Serving the cat wet food
 
-Simulation only, December 2026. Task: `homebot/tasks/serve_wet_food.json`, 18 steps. The robot puts a
+Simulation only, December 2026. Task: `homebot/tasks/serve_wet_food.json`, 16 steps. The robot puts a
 clean dish out, slides the can into a holder, pulls the lid off with a hook, runs a spoon round the food,
-turns the can over above the dish, puts the dish on the floor, and throws the can and the lid away in a trash can
-that it opens with its base. No language model was called: Claude wrote the task and the skills by hand.
+turns the can over above the dish, throws the can and the lid away in a trash can that it opens with its base, and
+then puts the dish on the floor. No language model was called: Claude wrote the task and the skills by hand.
 How to run it, and which parts other scenes can use: [sim/cat_wet_food/README.md](../../sim/cat_wet_food/README.md).
 
 ## Time and input
@@ -49,7 +49,8 @@ An arm could press it too, by estimate, with the hand pointing down, but the rob
 - The dish is 17 cm across. On a 14 cm one the food lay where the inner finger has to go.
 - 3 oz can (85 g of food, 6.4 cm across). `CAN_SIZE=5.5oz` builds the larger one.
 - Dish on the mat in front of the water and food bowls.
-- The lid stays on the hook in the stand while the food is served, and goes in the trash last.
+- The can and the lid go in the trash before the dish goes to the floor, so the sharp lid is gone before the cat comes to eat.
+  This also saves two steps, because the hand never has to put the empty can down.
 
 ## What is still faked
 

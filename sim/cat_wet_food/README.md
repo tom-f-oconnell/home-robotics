@@ -1,7 +1,7 @@
 # Serving wet cat food
 
 One corner of a kitchen: cans, a dish, a can holder, an opener and a spoon in a stand, a feeding mat
-on the floor, and a pedal trash can. The task is `homebot/tasks/serve_wet_food.json` (18 steps), its
+on the floor, and a pedal trash can. The task is `homebot/tasks/serve_wet_food.json` (16 steps), its
 skills are in `homebot/skills/candidates/cans.py` and `pouring.py`. Results, answers to Tom's
 questions and what is faked: [docs/new_tasks/wet_food.md](../../docs/new_tasks/wet_food.md).
 

@@ -44,9 +44,10 @@ def one(seed):
             failed.append(st["id"])
             if st["on_fail"] == "abort" or again:
                 break
-    checks = {n: bool(scene.final_checks[n](ctx).passed) for n in task["success"]}
+    found = {n: scene.final_checks[n](ctx) for n in task["success"]}
+    checks = {n: bool(c.passed) for n, c in found.items()}
     print("RESULT " + json.dumps(dict(robot=os.environ["HOMEBOT_ROBOT"], seed=seed, can=os.environ.get("CAN_SIZE", "3oz"), ok=not failed and all(checks.values()),
-                                      failed_steps=failed, why=tried, failed_checks=[n for n, v in checks.items() if not v],
+                                      failed_steps=failed, why=tried, failed_checks={n: str(found[n].value)[:700] for n, v in checks.items() if not v},
                                       peak_pull_n=env.props["cans"]["cat_food"].peak_tab_n, sim_min=round(env.data.time / 60, 1), wall_min=round((time.time() - t0) / 60, 1))), flush=True)
 
 
