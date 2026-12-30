@@ -433,6 +433,8 @@ def slide_from_holder(ctx, item, holder, hand="right", point="top"):
     gp = np.array(ctx.tools.grasp(item, point)[0], float)
     g0, G = ctx.world.pose(item)[0] + UP * gp[2], tcp_frame(-UP, move / np.linalg.norm(move))  # square to the holder: a can is round
     fail = None
+    # open before choosing where to stand: an open finger may come up against the hand's own forearm
+    r.set_gripper(hand, min(r.max_opening, ctx.tools.get(item)["size_m"][0] + 0.03))
     for flip in (np.eye(3), np.diag([-1.0, -1.0, 1.0])):
         G1 = G @ flip
         g = g0 + G1[:, 0] * FINGER_MIDDLE
@@ -442,7 +444,6 @@ def slide_from_holder(ctx, item, holder, hand="right", point="top"):
             break
     if fail:
         return fail
-    r.set_gripper(hand, min(r.max_opening, ctx.tools.get(item)["size_m"][0] + 0.03))
     _rise_to(ctx, hand, way[0])
     r.move_hands({hand: way[1]}, 0.8, steps=3)
     r.close_gripper(hand)
@@ -488,14 +489,15 @@ def pull_tab_lid(ctx, item, tool, hand="left", speed=0.03):
         d = ctx.world.pose(tool)[0] - ring
         return float(d @ x), float(d[2] - tip), float(d @ side)
 
-    way = [at(-0.0135, 0.10), at(-0.0135, 0.0), at(-0.0045, 0.0), at(-0.0045 - L, L), at(-0.0045 - L + 1.6 * inner + 0.04, L + 2 * inner + 0.05)]
-    fail = _goto(ctx, hand, way, item_bodies(ctx, item) + item_bodies(ctx, tool), "to the can")
+    way = [at(-0.0145, 0.10), at(-0.0145, 0.0), at(-0.0045, 0.0), at(-0.0045 - L, L), at(-0.0045 - L + 1.6 * inner + 0.04, L + 2 * inner + 0.05)]
+    ign = item_bodies(ctx, item) + item_bodies(ctx, tool)
+    fail = _goto_calmly(ctx, hand, way, ign, "to the can") and _goto(ctx, hand, way, ign, "to the can")
     if fail:
         return fail
     _rise_to(ctx, hand, way[0], 1.5)
     dt = 0.02
     fix = np.zeros(3)
-    state = {"a": -0.0135, "h": 0.10}
+    state = {"a": -0.0145, "h": 0.10}
 
     def glide(a, h, v, until=None, correct=False):
         """In a straight line to (a, h) at v m/s; `correct` keeps nulling the measured error in the free air."""
@@ -512,15 +514,21 @@ def pull_tab_lid(ctx, item, tool, hand="left", speed=0.03):
                 return True
         return False
 
-    glide(-0.0135, 0.02, 0.08, correct=True)
-    for _ in range(25):  # stand still and take out what is left of the error
-        glide(-0.0135, 0.02, 0.08, correct=True)
-        r.stream_hand(hand, at(state["a"], state["h"], fix), dt)
-        e = toe_now()
-        fix = fix + 0.3 * (x * (state["a"] - e[0]) + UP * (state["h"] - e[1]) - side * e[2])
-    aim = toe_now()
-    glide(-0.0135, -0.0008, 0.015)  # onto the lid, lightly
-    down = toe_now()  # this is where the lid is; now float just above it, or the toe sticks to it
+    for a_in, s_in in ((-0.0145, 0.0), (-0.0155, 0.0), (-0.0138, 0.0), (-0.0145, 0.001), (-0.0145, -0.001)):
+        glide(a_in, 0.02, 0.08, correct=True)
+        for _ in range(25):  # stand still and take out what is left of the error
+            r.stream_hand(hand, at(state["a"], state["h"], fix), dt)
+            e = toe_now()
+            fix = fix + 0.3 * (x * (state["a"] - e[0]) + UP * (state["h"] - e[1]) - side * (e[2] - s_in))
+        aim = toe_now()
+        glide(a_in, -0.0008, 0.015)  # onto the lid, lightly
+        down = toe_now()  # this is where the lid is; now float just above it, or the toe sticks to it
+        if down[1] < 0.0015:
+            break
+        ctx.note("the toe stands on the tab, not in its ring", down_mm=[round(1000 * v, 1) for v in down])
+        glide(state["a"], 0.02, 0.05)
+        c, C = ctx.world.pose(item)  # it may have moved a little in its holder
+        ring = c + C @ np.array(it["tab"]["ring"], float)
     floor = down[1]
     state["h"] = floor + 0.0004
     for k in range(60):  # hand encoders are enough for this: it is all relative to the touch
