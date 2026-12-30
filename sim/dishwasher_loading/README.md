@@ -481,7 +481,8 @@ What the simulator still does here: it says where the dishes and racks are, and 
 **With `--vision` the robot finds the dishes with its two cameras.** It drives along the counter and looks from three spots, then looks
 again closer by before picking each dish.
 
-@@VISION@@
+First runs loaded 18 of 21 (layout 6) and 20 of 23 (layout 7) on `tall_onepost` with wide fingers, and 18 of 21 (layout 6) on `pitch_onepost`.
+Results after a fix for side plates are still being collected.
 
 - **A plate's height is felt, not seen.** The camera is up to 9 mm off in height for a plate in a pile, so the robot presses down until it touches, then corrects
   where the plate is along the line of sight. Without that, side plates slid off the counter.
