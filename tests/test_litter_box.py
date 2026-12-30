@@ -1,0 +1,98 @@
+"""The litter corner's own parts: the drawstring bag, the litter stand-in, the task file. The whole
+chore takes about ten minutes: python -m homebot.run clean_litter_box --candidates --robot tall_onepost"""
+
+import os
+import sys
+from pathlib import Path
+
+os.environ.setdefault("MUJOCO_GL", "egl")
+import mujoco  # noqa: E402
+import numpy as np
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(REPO), str(REPO / "sim" / "household")]
+
+import litter_box as lb  # noqa: E402
+import trash_can as tc  # noqa: E402
+
+from homebot import skills  # noqa: E402
+from homebot.scenes import SCENES  # noqa: E402
+from homebot.simple_env import OPTION  # noqa: E402
+from homebot.tasks import load_task, validate  # noqa: E402
+
+
+def _can():
+    body, extra = tc.mjcf()
+    m = mujoco.MjModel.from_xml_string(f'<mujoco>{OPTION}<worldbody><geom name="floor" type="plane" size="3 3 .1"/>{body}</worldbody>{extra}</mujoco>')
+    return m, mujoco.MjData(m)
+
+
+def _pull(m, d, side, height):
+    """Lift one loop up and in over the can's middle, as the hand does, and let go."""
+    b = m.body(f"loop_{side}").id
+    adr = [m.jnt_dofadr[m.joint(f"loop_{side}_{a}").id] for a in "xyz"]
+    start = d.xpos[b].copy()
+    for t in np.linspace(0, 1, 3000):  # 10 cm straight up, then up and in
+        rise, reach = min(3 * t, 1) * 0.10, max(0.0, 1.5 * t - 0.5)
+        goal = np.array([*(start[:2] * (1 - reach)), start[2] + rise + reach * (height - 0.10)])
+        for i, a in enumerate(adr):
+            d.qfrc_applied[a] = np.clip(300 * (goal[i] - d.xpos[b][i]) - 5 * d.qvel[a], -20, 20)
+        mujoco.mj_step(m, d)
+    d.qfrc_applied[:] = 0
+    for _ in range(300):
+        mujoco.mj_step(m, d)
+
+
+def test_bag_stays_open_until_both_loops_are_pulled():
+    m, d = _can()
+    for _ in range(500):
+        mujoco.mj_step(m, d)
+    assert tc.mouth(m, d) > 0.25
+    _pull(m, d, "left", 0.38)
+    one = tc.mouth(m, d)
+    _pull(m, d, "right", 0.38)
+    assert tc.mouth(m, d) < 0.10 < one
+
+
+def test_a_loop_that_is_let_go_falls():
+    m, d = _can()
+    limp = tc.LimpTape(m, d)
+    limp(m, d)
+    assert set(limp.left) == {"left", "right"}
+    _pull(m, d, "left", 0.38)
+    top = d.body("loop_left").xpos[2]
+    limp(m, d)
+    assert set(limp.left) == {"right"}
+    for _ in range(3000):
+        mujoco.mj_step(m, d)
+    assert d.body("loop_left").xpos[2] < top - 0.15
+
+
+def test_clumps_rest_in_the_bed_and_grains_fall_through_the_scoop():
+    rng = np.random.default_rng(3)
+    lay = lb.Layout(box=(0, 0, 0), lid_spot=(1.5, 0, 0), stand=(-1.5, 0, 1.57), clumps=lb.make_clumps(rng))
+    m = mujoco.MjModel.from_xml_string(f'<mujoco>{OPTION}<worldbody><geom name="floor" type="plane" size="4 4 .1"/>{lb.mjcf(lay, rng, 60)}</worldbody></mujoco>')
+    d = mujoco.MjData(m)
+    bed = lb.LitterBed(m, d, len(lay.clumps))
+    mujoco.mj_forward(m, d)
+    z0 = [d.xpos[m.body(f"clump{i}").id][2] for i in range(len(lay.clumps))]
+    for _ in range(1000):
+        mujoco.mj_step(m, d)
+        bed(m, d)
+    z1 = [d.xpos[m.body(f"clump{i}").id][2] for i in range(len(lay.clumps))]
+    assert np.abs(np.subtract(z0, z1)).max() < 0.01  # buried clumps neither sink nor pop up
+    grain = 2 * float(m.geom_size[m.body_geomadr[m.body("grain0").id]][0])
+    slot = lb.SCOOP_W / (lb.TINES - 1) - 2 * lb.TINE_R
+    assert grain < slot < 2 * min(min(c[3]) for c in lay.clumps)
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_scene_and_task(robot):
+    skills.load_candidates()
+    task = load_task("clean_litter_box")
+    assert validate(task) == []
+    ctx, env, _ = SCENES["litter_box"].setup(0, None, robot=robot)
+    done = {c.name: c.passed for c in SCENES["litter_box"].final_checks_run(ctx, task["success"])}
+    assert not done["clumps_in_trash"] and not done["bag_cinched"]
+    assert done["lid_on"] and done["scoop_home"] and done["hands_off_litter"] and done["clean_litter_kept"]

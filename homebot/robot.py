@@ -1384,6 +1384,20 @@ class AhaRobotSim(Robot):
         self.parked.discard(hand)
         return True
 
+    def raise_hand(self, hand, by: float) -> bool:
+        """Straight up on the lift alone, arm shape kept. False, without moving, if there is
+        no travel left or something is in the way."""
+        c, s = self.ctrl, SIDE[hand]
+        q = np.array([self.d.ctrl[a] for a in c.aids[s]])
+        top = float(self.m.jnt_range[c.jids[s][0]][1]) - 0.005
+        if q[0] + by > top + 1e-6 or not self._arm_path_clear(hand, [np.r_[q[0] + by, q[1:]]]):
+            return False
+        q[0] += by
+        self.move_joint_targets({hand: q}, by / 0.2)
+        self.ctrl.run(0.15)
+        self.planned.pop(hand, None)
+        return True
+
     def highest(self, hand, plan, z, base_z=None):
         """The greatest TCP height up to z that the arm in the planned shape can rise to on its
         lift from where it is, within the lift's travel and SELF_ROOM off the robot's own parts."""
@@ -1564,6 +1578,21 @@ class AhaRobotSim(Robot):
                         return False
             q = np.asarray(target, float)
         return True
+
+    def level_swing(self, hand, q, rel_R, base, most=25.0) -> bool:
+        """Whether turning all joints at once to q keeps what the hand holds within `most` degrees of
+        level (rel_R: the hand's turn in the held thing's frame) and clear of everything, with the base at `base`."""
+        d2, side = mujoco.MjData(self.m), SIDE[hand]
+        d2.qpos[:] = self.d.qpos
+        g._set_base(self.m, d2, *base)
+        q0 = np.array([self.d.ctrl[a] for a in self.ctrl.aids[side]])
+        for t in np.linspace(0, 1, 13):
+            d2.qpos[self.ctrl.qadr[side]] = q0 + t * (np.asarray(q) - q0)
+            mujoco.mj_kinematics(self.m, d2)
+            up = (g.tcp_pose(self.m, d2, side)[1] @ np.asarray(rel_R).T)[2, 2]
+            if up < np.cos(np.radians(most)):
+                return False
+        return self._arm_path_clear(hand, [np.asarray(q, float)], n=16, base=base)
 
     def can_unpark(self, hand, base=None) -> bool:
         if hand not in self.parked:
