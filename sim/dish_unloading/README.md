@@ -197,8 +197,10 @@ pick a plate out of the tines. AhaRobot drops in with `robot.scene_with_aharobot
   minutes of wall time per episode on 4 cores.
 - `pytest` fast tests pass (9 tests, ~15 s).
 
-Not done yet: AhaRobot doing the unloading itself, real (physics) grasps, and an
-object detector in place of the simulator's labels.
+Since then the robot itself unloads whole dishwashers with real (physics) grasps, on both
+one-post designs: dishes to their shelves, cutlery to its drawer slots and the chef knife to
+its block. The scripts, scores and what still comes from the simulator are in
+[sim/design_study](../design_study/README.md#from-a-shut-dishwasher-with-the-cutlery---door---cutlery).
 
 ## AhaRobot reach (kinematics only)
 
