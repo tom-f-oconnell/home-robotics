@@ -573,6 +573,17 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
     return SkillResult.from_checks(checks, "mop:", {"plans": [p.summary() for p in plans], "worst_hand_error_mm": round(worst * 1000)})
 
 
+def _hold_spot(ctx, spot, most=0.015):
+    """Pushing the mop pushes the base back, 1 cm a stroke: drive back up to the spot before it
+    adds up. Real robot: wheel encoders."""
+    r = ctx.robot
+    x, y, yaw = r.base_pose()
+    c, s = np.cos(yaw), np.sin(yaw)
+    along = c * (spot[0] - x) + s * (spot[1] - y)
+    if abs(along) > most or abs(_wrap(spot[2] - yaw)) > 0.03:
+        r._drive_leg(x + along * c, y + along * s, spot[2], speed=0.06, accel=0.2, yaw_accel=0.2, timeout=2.5)
+
+
 def _work_spot(ctx, pole, button, spot, spray_seconds):
     """Spray and mop from where the base stands. Returns (sprays fired, trouble)."""
     m = pole.mop
@@ -587,9 +598,11 @@ def _work_spot(ctx, pole, button, spot, spray_seconds):
             fired += got > 0
     pole.swing(todo[0].angle)
     for q in todo:
+        _hold_spot(ctx, spot.base)
         pole.swing(q.angle)
         pole.stroke(q.far)
         off = max(off, pole.error())
+    _hold_spot(ctx, spot.base)
     for head, a in ((0.84, todo[0].angle), (0.77, todo[-1].angle)):  # sweep the near part sideways
         pole.pull_in(head)
         pole.swing(a)
