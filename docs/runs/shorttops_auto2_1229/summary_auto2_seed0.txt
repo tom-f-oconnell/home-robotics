@@ -1,0 +1,108 @@
+=== fold_runs/shorttops_auto2_seed0
+commit.txt: 663d613
+
+passed / runs (LeHome's rule alone, and neat):
+  pitch_onepost top_short   1/5  (rule alone 1/5, passed and neat 0/5)
+  tall_onepost  top_short   4/5  (rule alone 4/5, passed and neat 0/5)
+
+--- top_short TCSC_067_obj_exp seed 0 (9774 vertices)
+pitch_onepost fail  p0-p4 10.1 x  p2-p3 33.4 x  p1-p5 9.8 x  p0-p1 17.0  p4-p5 14.0
+              arms -86 mm apart at closest, fingertips -53.3 mm above the table at lowest, fastest joint 5.7 rad/s, reach within 7.4 mm
+              fills 0.59 of its rectangle, level share 0.26 (flat 0.68), pile 14.8 cm, footprint 0.37; release in_place with the fingertips 12.0 mm above the cloth lying there, went back to free cloth 2x (allowed 1 per release), folds that didn't stay 4, retries 0; 41.5 s simulated in 657.3 s
+              error: arms overlap by 86 mm (link_r6 and link_l6 at 27.73 s); fingertips 53.3 mm inside the table (link_l7r at 16.6 s)
+               fold 1, right hand: closed on 134; 88 at the fingers once lifted; 59 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 5 mm from its target (5 mm before the hand left)
+               fold 1, left hand: closed on 76; 8 at the fingers once lifted; 0 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 80 mm from its target (79 mm before the hand left), counted as not stayed
+               fold 2, right hand: closed on 146; 85 at the fingers once lifted; 58 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 353 mm from its target (14 mm before the hand left), counted as not stayed
+               fold 2, left hand: closed on 134; 110 at the fingers once lifted; 120 at the drop; up with the open hand 1065 at most, 1065 at the last step; went back down 1x to free cloth; left with cloth still up; hand missed its target by up to 7.4 mm; cloth 362 mm from its target (17 mm before the hand left), counted as not stayed
+               fold 3, left hand: closed on 491; 307 at the fingers once lifted; 272 at the drop; up with the open hand 1109 at most, 1109 at the last step; went back down 1x to free cloth; left with cloth still up; cloth 153 mm from its target (14 mm before the hand left), counted as not stayed
+               fold 3, right hand: closed on 134; 58 at the fingers once lifted; 26 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 35 mm from its target (37 mm before the hand left)
+tall_onepost  PASS  p0-p4 5.1  p2-p3 8.5  p1-p5 6.1  p0-p1 13.3  p4-p5 19.0
+              arms 18 mm apart at closest, fingertips -0.1 mm above the table at lowest, fastest joint 3.1 rad/s, reach within 34.6 mm
+              fills 0.78 of its rectangle, level share 0.59 (flat 0.68), pile 3.0 cm, footprint 0.44; release in_place with the fingertips 12.0 mm above the cloth lying there, went back to free cloth 0x (allowed 1 per release), folds that didn't stay 0, retries 0; 36.9 s simulated in 573.1 s
+               fold 1, right hand: closed on 137; 89 at the fingers once lifted; 69 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 3 mm from its target (3 mm before the hand left)
+               fold 1, left hand: closed on 70; 14 at the fingers once lifted; 9 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 5 mm from its target (6 mm before the hand left)
+               fold 2, right hand: closed on 147; 78 at the fingers once lifted; 48 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 9 mm from its target (9 mm before the hand left)
+               fold 2, left hand: closed on 137; 98 at the fingers once lifted; 69 at the drop; up with the open hand 0 at most, 0 at the last step; hand missed its target by up to 33.8 mm; cloth 12 mm from its target (11 mm before the hand left)
+               fold 3, left hand: closed on 172; 108 at the fingers once lifted; 68 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 17 mm from its target (16 mm before the hand left)
+               fold 3, right hand: closed on 131; 70 at the fingers once lifted; 55 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 16 mm from its target (14 mm before the hand left)
+
+--- top_short TCSC_Top004_1_obj_exp seed 0 (11381 vertices)
+pitch_onepost PASS  p0-p4 2.7  p2-p3 8.7  p1-p5 1.7  p0-p1 8.2  p4-p5 6.5
+              arms 16 mm apart at closest, fingertips 1.0 mm above the table at lowest, fastest joint 2.4 rad/s, reach within 0.1 mm
+              fills 0.63 of its rectangle, level share 0.4 (flat 0.54), pile 2.3 cm, footprint 0.75; release in_place with the fingertips 12.0 mm above the cloth lying there, went back to free cloth 2x (allowed 1 per release), folds that didn't stay 0, retries 0; 52.9 s simulated in 896.7 s
+               fold 1, right hand: closed on 92; 45 at the fingers once lifted; 7 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 3 mm from its target (3 mm before the hand left)
+               fold 1, left hand: closed on 732; 372 at the fingers once lifted; 228 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 12 mm from its target (12 mm before the hand left)
+               fold 2, right hand: closed on 79; 57 at the fingers once lifted; 40 at the drop; up with the open hand 25 at most, 0 at the last step; went back down 1x to free cloth; cloth 6 mm from its target (6 mm before the hand left)
+               fold 2, left hand: closed on 689; 381 at the fingers once lifted; 296 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 26 mm from its target (26 mm before the hand left)
+               fold 3, right hand: closed on 61; 68 at the fingers once lifted; 62 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 23 mm from its target (23 mm before the hand left)
+               fold 4, right hand: closed on 106; 46 at the fingers once lifted; 26 at the drop; up with the open hand 31 at most, 0 at the last step; went back down 1x to free cloth; left with cloth still up; cloth 21 mm from its target (22 mm before the hand left)
+tall_onepost  PASS  p0-p4 5.4  p2-p3 9.0  p1-p5 9.4  p0-p1 10.3  p4-p5 12.8
+              arms 15 mm apart at closest, fingertips 0.9 mm above the table at lowest, fastest joint 2.5 rad/s, reach within 0.4 mm
+              fills 0.62 of its rectangle, level share 0.38 (flat 0.54), pile 2.3 cm, footprint 0.68; release in_place with the fingertips 12.0 mm above the cloth lying there, went back to free cloth 3x (allowed 1 per release), folds that didn't stay 0, retries 0; 45.1 s simulated in 847.7 s
+               fold 1, right hand: closed on 104; 46 at the fingers once lifted; 20 at the drop; up with the open hand 28 at most, 0 at the last step; went back down 1x to free cloth; cloth 3 mm from its target (3 mm before the hand left)
+               fold 1, left hand: closed on 742; 316 at the fingers once lifted; 189 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 18 mm from its target (18 mm before the hand left)
+               fold 2, right hand: closed on 67; 41 at the fingers once lifted; 31 at the drop; up with the open hand 41 at most, 0 at the last step; went back down 1x to free cloth; cloth 8 mm from its target (8 mm before the hand left)
+               fold 2, left hand: closed on 641; 361 at the fingers once lifted; 297 at the drop; up with the open hand 117 at most, 0 at the last step; went back down 1x to free cloth; cloth 25 mm from its target (25 mm before the hand left)
+               fold 3, left hand: closed on 55; 35 at the fingers once lifted; 22 at the drop; up with the open hand 20 at most, 0 at the last step; went back down 1x to free cloth; cloth 14 mm from its target (12 mm before the hand left)
+               fold 3, right hand: closed on 67; 47 at the fingers once lifted; 39 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 17 mm from its target (18 mm before the hand left)
+
+--- top_short TCSO_Baggy_Shirt_obj_exp seed 0 (10237 vertices)
+pitch_onepost fail  p0-p4 6.7  p2-p3 23.0 x  p1-p5 14.0 x  p0-p1 14.0  p4-p5 3.6 x
+              arms -21 mm apart at closest, fingertips -22.2 mm above the table at lowest, fastest joint 3.7 rad/s, reach within 1.6 mm
+              fills 0.63 of its rectangle, level share 0.37 (flat 0.71), pile 11.8 cm, footprint 0.38; release in_place with the fingertips 12.0 mm above the cloth lying there, went back to free cloth 1x (allowed 1 per release), folds that didn't stay 3, retries 0; 50.5 s simulated in 494.5 s
+              error: arms overlap by 21 mm (link_r5 and link_l5 at 35.03 s); fingertips 22.2 mm inside the table (link_l7l at 16.27 s)
+               fold 1, right hand: closed on 162; 94 at the fingers once lifted; 66 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 11 mm from its target (11 mm before the hand left)
+               fold 1, left hand: closed on 132; 71 at the fingers once lifted; 46 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 23 mm from its target (23 mm before the hand left)
+               fold 2, right hand: closed on 170; 98 at the fingers once lifted; 75 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 285 mm from its target (23 mm before the hand left), counted as not stayed
+               fold 2, left hand: closed on 125; 80 at the fingers once lifted; 78 at the drop; up with the open hand 796 at most, 796 at the last step; went back down 1x to free cloth; left with cloth still up; cloth 297 mm from its target (12 mm before the hand left), counted as not stayed
+               fold 3, right hand: closed on 368; 67 at the fingers once lifted; 43 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 116 mm from its target (116 mm before the hand left), counted as not stayed
+               fold 4, right hand: closed on 202; 30 at the fingers once lifted; 14 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 28 mm from its target (28 mm before the hand left)
+tall_onepost  PASS  p0-p4 4.5  p2-p3 3.7  p1-p5 4.3  p0-p1 14.1  p4-p5 13.7
+              arms 33 mm apart at closest, fingertips 0.9 mm above the table at lowest, fastest joint 2.3 rad/s, reach within 0.2 mm
+              fills 0.75 of its rectangle, level share 0.63 (flat 0.71), pile 2.9 cm, footprint 0.5; release in_place with the fingertips 12.0 mm above the cloth lying there, went back to free cloth 0x (allowed 1 per release), folds that didn't stay 0, retries 0; 36.7 s simulated in 420.0 s
+               fold 1, right hand: closed on 175; 88 at the fingers once lifted; 66 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 13 mm from its target (12 mm before the hand left)
+               fold 1, left hand: closed on 137; 78 at the fingers once lifted; 61 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 19 mm from its target (17 mm before the hand left)
+               fold 2, right hand: closed on 158; 102 at the fingers once lifted; 72 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 9 mm from its target (9 mm before the hand left)
+               fold 2, left hand: closed on 126; 72 at the fingers once lifted; 52 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 19 mm from its target (18 mm before the hand left)
+               fold 3, left hand: closed on 128; 72 at the fingers once lifted; 44 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 2 mm from its target (3 mm before the hand left)
+               fold 3, right hand: closed on 168; 98 at the fingers once lifted; 59 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 3 mm from its target (4 mm before the hand left)
+
+--- top_short TNSC_Top231_obj_exp seed 0 (10532 vertices)
+pitch_onepost fail  p0-p4 6.9  p2-p3 6.2  p1-p5 6.7  p0-p1 10.8  p4-p5 5.1 x
+              arms 16 mm apart at closest, fingertips 1.0 mm above the table at lowest, fastest joint 2.5 rad/s, reach within 0.1 mm
+              fills 0.81 of its rectangle, level share 0.47 (flat 0.74), pile 2.7 cm, footprint 0.41; release in_place with the fingertips 12.0 mm above the cloth lying there, went back to free cloth 1x (allowed 1 per release), folds that didn't stay 1, retries 0; 50.5 s simulated in 350.3 s
+               fold 1, right hand: closed on 190; 98 at the fingers once lifted; 46 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 8 mm from its target (8 mm before the hand left)
+               fold 1, left hand: closed on 268; 147 at the fingers once lifted; 107 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 31 mm from its target (32 mm before the hand left)
+               fold 2, right hand: closed on 190; 119 at the fingers once lifted; 73 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 15 mm from its target (15 mm before the hand left)
+               fold 2, left hand: closed on 247; 157 at the fingers once lifted; 118 at the drop; up with the open hand 129 at most, 0 at the last step; went back down 1x to free cloth; cloth 25 mm from its target (25 mm before the hand left)
+               fold 3, right hand: closed on 207; 107 at the fingers once lifted; 55 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 22 mm from its target (20 mm before the hand left)
+               fold 4, right hand: closed on 433; 81 at the fingers once lifted; 62 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 58 mm from its target (58 mm before the hand left), counted as not stayed
+tall_onepost  fail  p0-p4 10.6 x  p2-p3 9.7  p1-p5 4.1  p0-p1 10.3  p4-p5 5.8
+              arms 16 mm apart at closest, fingertips 0.9 mm above the table at lowest, fastest joint 3.1 rad/s, reach within 1.4 mm
+              fills 0.78 of its rectangle, level share 0.44 (flat 0.74), pile 2.8 cm, footprint 0.4; release in_place with the fingertips 12.0 mm above the cloth lying there, went back to free cloth 1x (allowed 1 per release), folds that didn't stay 1, retries 0; 50.5 s simulated in 529.2 s
+               fold 1, right hand: closed on 181; 122 at the fingers once lifted; 70 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 2 mm from its target (2 mm before the hand left)
+               fold 1, left hand: closed on 259; 120 at the fingers once lifted; 94 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 9 mm from its target (10 mm before the hand left)
+               fold 2, right hand: closed on 190; 97 at the fingers once lifted; 47 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 11 mm from its target (11 mm before the hand left)
+               fold 2, left hand: closed on 270; 142 at the fingers once lifted; 101 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 15 mm from its target (14 mm before the hand left)
+               fold 3, right hand: closed on 176; 98 at the fingers once lifted; 57 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 12 mm from its target (11 mm before the hand left)
+               fold 4, right hand: closed on 487; 202 at the fingers once lifted; 122 at the drop; up with the open hand 29 at most, 0 at the last step; went back down 1x to free cloth; cloth 45 mm from its target (42 mm before the hand left), counted as not stayed
+
+--- top_short TNSC_Tshirt3_obj_exp seed 0 (10099 vertices)
+pitch_onepost fail  p0-p4 6.7  p2-p3 9.5 x  p1-p5 5.9  p0-p1 12.3  p4-p5 4.9 x
+              arms 44 mm apart at closest, fingertips 1.0 mm above the table at lowest, fastest joint 2.5 rad/s, reach within 0.1 mm
+              fills 0.8 of its rectangle, level share 0.56 (flat 0.82), pile 2.4 cm, footprint 0.47; release in_place with the fingertips 12.0 mm above the cloth lying there, went back to free cloth 1x (allowed 1 per release), folds that didn't stay 0, retries 0; 50.5 s simulated in 1050.5 s
+               fold 1, right hand: closed on 263; 159 at the fingers once lifted; 111 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 3 mm from its target (3 mm before the hand left)
+               fold 1, left hand: closed on 391; 178 at the fingers once lifted; 95 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 13 mm from its target (11 mm before the hand left)
+               fold 2, right hand: closed on 285; 183 at the fingers once lifted; 142 at the drop; up with the open hand 239 at most, 0 at the last step; went back down 1x to free cloth; cloth 19 mm from its target (19 mm before the hand left)
+               fold 2, left hand: closed on 606; 245 at the fingers once lifted; 152 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 8 mm from its target (7 mm before the hand left)
+               fold 3, right hand: closed on 534; 296 at the fingers once lifted; 208 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 4 mm from its target (4 mm before the hand left)
+               fold 4, right hand: closed on 206; 100 at the fingers once lifted; 49 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 18 mm from its target (15 mm before the hand left)
+tall_onepost  PASS  p0-p4 3.2  p2-p3 5.8  p1-p5 6.1  p0-p1 11.6  p4-p5 10.6
+              arms 13 mm apart at closest, fingertips 0.9 mm above the table at lowest, fastest joint 1.9 rad/s, reach within 0.2 mm
+              fills 0.78 of its rectangle, level share 0.62 (flat 0.83), pile 2.3 cm, footprint 0.48; release in_place with the fingertips 12.0 mm above the cloth lying there, went back to free cloth 0x (allowed 1 per release), folds that didn't stay 0, retries 0; 36.7 s simulated in 772.6 s
+               fold 1, right hand: closed on 264; 168 at the fingers once lifted; 125 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 3 mm from its target (3 mm before the hand left)
+               fold 1, left hand: closed on 387; 189 at the fingers once lifted; 92 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 9 mm from its target (8 mm before the hand left)
+               fold 2, right hand: closed on 325; 255 at the fingers once lifted; 203 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 8 mm from its target (8 mm before the hand left)
+               fold 2, left hand: closed on 572; 269 at the fingers once lifted; 141 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 9 mm from its target (8 mm before the hand left)
+               fold 3, left hand: closed on 328; 157 at the fingers once lifted; 62 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 12 mm from its target (12 mm before the hand left)
+               fold 3, right hand: closed on 372; 244 at the fingers once lifted; 175 at the drop; up with the open hand 0 at most, 0 at the last step; cloth 29 mm from its target (26 mm before the hand left)
