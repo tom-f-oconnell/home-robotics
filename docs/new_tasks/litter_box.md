@@ -1,0 +1,112 @@
+# Cleaning the litter box: input needed and time taken
+
+Asked for by Tom on 2026-12-30 at 02:01 UTC, as one of six new tasks. Simulation only. Task:
+`homebot/tasks/clean_litter_box.json`. No language model was called by the robot: Claude wrote the task and skills.
+
+The robot takes the lid off, puts it on the floor, drags a small open trash can to the box, scoops
+and sifts out four clumps one by one, tips them into the can, puts scoop and lid back, and
+pulls the drawstring bag shut by its two tape loops.
+
+```bash
+python sim/litter_box/film.py tall_onepost 1 --out /tmp/litter     # or pitch_onepost; about 10 min, then the film
+python -m homebot.run clean_litter_box --candidates --robot tall_onepost --seeds 1   # full record, much slower
+```
+
+## Input needed from Tom
+
+| Time (UTC) | Question | Answer |
+| --- | --- | --- |
+| | None asked | |
+
+## Time
+
+| Time (UTC) | After | What |
+| --- | --- | --- |
+| 02:01 | 0:00 | Asked |
+| about 03:57 | 1:56 | Whole chore runs from start to end on both robots, 3 of 4 clumps in the can |
+| about 04:19 | 2:18 | **First plausible solution: `tall_onepost`, layout 1, all eight final checks pass** |
+| about 05:29 | 3:28 | Same on `pitch_onepost`, layout 0, and again on `tall_onepost` with a corrected bag model (see "What was learned") |
+
+These are clock times for one Claude thread, most of it spent waiting for simulations.
+
+## Results
+
+Final code, all eight checks. Layouts differ in where the box, clumps, can and scoop are.
+
+| Robot | Layout | Checks passed | Clumps in the can | Scoops tried | Bag's mouth after | Simulated time |
+| --- | --- | --- | --- | --- | --- | --- |
+| `tall_onepost` | 0 | 8 of 8 | 4 of 4 | 4 | 8.3 cm | 6 min 13 s |
+| `tall_onepost` | 1 | 8 of 8 | 4 of 4 | 4 | 8.2 cm | 6 min 13 s |
+| `pitch_onepost` | 0 | 8 of 8 | 4 of 4 | 4 | 8.2 cm | 7 min 19 s |
+| `pitch_onepost` | 1 | 8 of 8 | 4 of 4 | 5 | 8.1 cm | 7 min 36 s |
+| `tall_onepost` | 2 | 8 of 8 | 4 of 4 | 4 | 8.2 cm | 6 min 9 s |
+| `pitch_onepost` | 2 | **5 of 8** | 3 of 4 | 3 | 8.3 cm | 6 min 28 s |
+
+The bag's limit is 9 cm, so it passes by less than 1 cm. All 160 loose grains stayed in the box in every run. In the runs that passed, the lid ended within 3 mm and the scoop
+met at most 3.1 N in the litter. Sifting takes about half the time.
+
+Layouts 0 and 1 were used while building; layout 2 was not, so it is the better guide to a new room. There `tall_onepost` passes and
+`pitch_onepost` fails three checks: it finds no way to reach one clump, it hits its own base (253 N) and head (79 N)
+while folding the arm after putting the scoop back, and the lid ends 16 mm off and 7 mm high on one side. Not fixed.
+So the chore works on `tall_onepost` in three layouts, and is not yet dependable on `pitch_onepost`.
+
+## Tying the bag
+
+Agreed: leave tying out. A knot takes two hands that each hold thin, slippery film and pass it
+round each other by feel. These hands have two flat fingers and no touch sensing, and only the low arm reaches the can.
+Pulling the loops up closed the mouth from 27 cm to about 8 cm across, and one
+hand can do that, one loop after the other. The pull has to go straight up first and then in: the same height
+reached by another path left the mouth 13 cm open.
+
+## Keeping the hands clean
+
+The same hands handle dishes. CDC says to change litter daily, because *Toxoplasma* only becomes infectious
+[1 to 5 days after the cat sheds it](https://www.cdc.gov/toxoplasmosis/prevention/).
+
+- The hands only touch the lid's handle, the scoop's handle, the can's rim and the bag's loops. The final check
+  `hands_off_litter` fails a run in which any part of the robot touches litter, a clump or the pan. It can't see dust.
+- Suggested: slip-on silicone finger covers kept on a peg by the box, used only for litter and trash, and
+  washed by a person. Not designed or simulated. They must grip as well as the bare pads.
+- Do litter after the day's dish work, never between. Before dishes, a person wipes the fingers
+  and the underside of the gripper, until covers exist.
+- The can's rim and the loops are dirty too, so taking the trash out needs the same covers.
+
+## Choices made without asking
+
+- The box has a lift-off hood with a handle on top and no side clips. Clips would need another step.
+- The scoop lies on a stand, handle out. A scoop hanging on the box would need another grasp.
+- The can is small, light (1 kg with rubbish) and has no lid. It is dragged by its rim, not lifted.
+- The can goes to the box's front corner, and the box stands 20 cm from the wall. A clump near one wall of the
+  box can only be scooped from the far side, so the robot needs to stand on both sides and in front.
+  The corner takes about 3.6 m of wall as laid out here, which is a lot.
+- The bag's loops already stick out 4 cm. Someone pulls them out when putting the bag in.
+- The right (low) arm does everything. The left arm on its post can't reach the floor.
+
+## Still faked
+
+- **Litter.** The bed is a formula for how sand resists a plough, with 160 loose 8 mm grains on top and four solid
+  clumps. This leaves unproven: whether clumps break or stick to the pan, how well real litter
+  falls through the slots, how much clean litter is thrown away, dust, and scraping the bottom. "No clean litter lost"
+  mostly shows that nothing was flung out.
+- **Finding things.** All positions, the clumps' too, come from the simulator. Buried clumps would have to be found by raking.
+- **The bag.** The hem is 12 points on two tapes. It can't tear, stick or slip under the rim, and the fingers pass through the film.
+  It stays shut because of an assumed friction, so whether a real bag springs open again is unproven.
+- The base can move sideways here. AhaRobot's real base can't.
+- The cat is not there. `homebot/animals.py` has a guard for that, not switched on in these runs.
+
+## What was learned
+
+- Pull a thing that is dragged, don't push it: pushed, the can swung round in the fingers into the base and tipped.
+- Go into litter along the scoop's own axis. Pushed in any other way, it needed more than the wrist motor's 3.4 N m.
+- Shake with the nose 18 degrees up. At 8 degrees, one clump walked off the front and out of the box.
+- The new arms reach most poses in several shapes. The one that was checked has to be the one that is used, or an elbow
+  lands on the can: `move_hands(joints=...)`.
+- Look at what a check is complaining about before loosening it. In the first version a loop that was let go stayed up in the air
+  and caught on the palm during the second pull. The contact check caught it, and for one round it was
+  wrongly excused as harmless. Now the loop falls, the arm rises with the lift alone, and the check is as strict as before.
+- After a long way down the lift trailed behind and the hand overshot by 6 cm. `move_hands` now waits for it (all tasks).
+
+## If this goes further
+
+A box the robot can reach from one side would save most of the space and driving: a shallow
+pan without a hood, or a sifting box where lifting an inner tray does the sieving in one move.
