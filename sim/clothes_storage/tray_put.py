@@ -21,7 +21,8 @@ X, Y, Z = np.eye(3)
 S, P = pa.S, pa.Holder.side  # the arm with the tray, the one that presses
 WALL = 0.178  # the front's top above the drawer's floor, and the tray's bar
 SAG = np.radians(10)  # how much the loaded tray sags in the hand until the posts bear on the fingers; planned with
-DEEPER = 0.025  # m the pressing hand can go below where the garment's top should be
+PRESS_N = 12, 25  # N, the force it presses with while the tray is drawn out: at 6 N sweaters came along by 4 cm
+DEEPER = 0.037  # m the pressing hand can go below where the garment's top should be
 OFF, LOW = 0.07, 0.05  # m
 ABOVE = 0.28  # the level tray comes in this far above where it will lie
 
@@ -77,7 +78,7 @@ def tray_path(w, spot):
     out = [(p, slope(p[1]) if a is None else a) for p, a in out]
     p, a = out[-1]
     out += [(p + 0.04 * k * Z, a) for k in (1, 2)]
-    return out, down, np.array([x, far - 0.016, floor + size[2] + pa.TIP - 0.004])
+    return out, down, np.array([x, far - 0.016, floor + size[2] + pa.TIP + 0.008])
 
 
 def grip_in_tray(w, flip):
@@ -202,7 +203,7 @@ def plan(w, ctrl, spot, tries=2500, seed=0):
         left = press_with(w, d2, c2, q[:3], qs, press, put, down, why)
         if left:
             return Plan(q[:3], qs, way, down, left, pick_base, q_above, q_pick, raised), dict(tries=t + 1)
-    return None, dict(why.most_common(6))
+    return None, dict(why.most_common(8))
 
 
 def press_with(w, d2, c2, base, qs, press, put, down, why):
@@ -237,8 +238,8 @@ def press_with(w, d2, c2, base, qs, press, put, down, why):
                     continue
                 for ql, ks in (*((q0 + (q1 - q0) * f, [down]) for f in (0, 0.25, 0.5, 0.75)), (q1, range(down, len(qs)))):
                     d2.qpos[c2.qadr[P]] = ql
-                    if any(put(qs[k], k) for k in ks):
-                        why["left arm hits"] += 1
+                    if h := next((h for k in ks if (h := put(qs[k], k))), None):
+                        why[f"left: {h}"] += 1
                         break
                 else:
                     return q0, q1, q2
@@ -370,7 +371,7 @@ def carry(w, ctrl, tr, p, spot):
     ctrl.move_joints(P, p.left[1], 1.0, transit=False)
     deep = 0.0  # 0 to 1
     press = lambda: p.left[1] + deep * (p.left[2] - p.left[1])  # noqa: E731
-    while (n := feel(w)) < pa.PRESS_N[0] and deep < 1:  # down until it presses
+    while (n := feel(w)) < PRESS_N[0] and deep < 1:  # down until it presses
         deep = min(deep + 0.06, 1)
         ctrl.move_joints(P, press(), 0.12, transit=False)
     tr.result["press_N"] = round(n)
@@ -380,7 +381,7 @@ def carry(w, ctrl, tr, p, spot):
             p.qs = refit(w, ctrl, p, tr, range(k, len(p.qs)))
         move(p.qs[k], 0.25)
         n = feel(w)
-        deep = np.clip(deep + (0.06 if n < pa.PRESS_N[0] else -0.02 if n > pa.PRESS_N[1] else 0.0), 0, 1)
+        deep = np.clip(deep + (0.06 if n < PRESS_N[0] else -0.02 if n > PRESS_N[1] else 0.0), 0, 1)
         ctrl.move_joints(P, press(), 0.05, transit=False)
     tr.result["drawing_out_moved_cm"] = round(100 * float(np.linalg.norm((pa.body_points(w).mean(0) - lay)[:2])), 1)
     ctrl.move_joints(P, p.left[0], 0.8, transit=False)
@@ -399,14 +400,28 @@ def put_back(w, ctrl, tr, p):
     tr.stage = "put the tray back"
     home = np.array([dr.TABLE_X, dr.TABLE_Y + dr.TRAY_LONG - dr.FIN_OUT, dr.TABLE_Z])
     b = m.body("tray").id
-    down = holding_level(w, ctrl, p.pick_base, home + 0.002 * Z, p.q_pick)
+    base = np.array(p.pick_base, float)
+    down = holding_level(w, ctrl, base, home + 0.002 * Z, p.q_pick)
     if down is None:
+        # as it was picked up, then: move the base and the lift by what that puts the tray's middle off
         tr.notes.append("can't hold the empty tray level")
-        down = p.q_pick + 0.003 * np.eye(len(p.q_pick))[0]
+        rel, Rr = in_hand(w)
+        d2 = mujoco.MjData(m)
+        d2.qpos[:] = d.qpos
+        g._set_base(m, d2, *base)
+        d2.qpos[ctrl.qadr[S]] = p.q_pick
+        mujoco.mj_kinematics(m, d2)
+        pos, R = g.tcp_pose(m, d2, S)
+        T = R @ Rr.T
+        miss = home - (pos + T @ (np.array([0, -dr.TRAY_LONG / 2, 0]) - rel) + np.array([0, dr.TRAY_LONG / 2, 0]))
+        tr.notes.append(f"{np.degrees(np.arccos(np.clip(T[2, 2], -1, 1))):.0f} deg off level")
+        base[:2] += miss[:2]
+        down = p.q_pick.copy()
+        down[0] = np.clip(down[0] + miss[2] + 0.01, *m.jnt_range[ctrl.jids[S][0]])
     high = down.copy()
     high[0] = min(high[0] + 0.12, m.jnt_range[ctrl.jids[S][0], 1])
     ctrl.move_joints(S, high, 2.5, transit=False)
-    g.drive_base(ctrl, *p.pick_base, clear_y=pa.CLEAR_Y, speed=0.3)
+    g.drive_base(ctrl, *base, clear_y=pa.CLEAR_Y, speed=0.3)
     ctrl.move_joints(S, down, 1.2, transit=False)
     g.set_gripper(ctrl, S, dr.FIN_T / 2 + 0.015)
     d2 = mujoco.MjData(m)  # out along the fin, without turning the hand between the posts

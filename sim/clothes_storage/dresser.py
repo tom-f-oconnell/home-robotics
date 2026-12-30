@@ -210,8 +210,8 @@ def shelf_xml():
 
 # The tray a garment is folded on: a light 4 mm board, a flat bar as handle, and at its end an upright fin between two
 # posts that the hand takes from above. The posts bear on the edges of the fingers, so the grip needn't hold the load's lever by friction.
-TRAY_T, TRAY_LONG, TRAY_MU = 0.004, 0.46, 0.6  # thickness; far end to the middle of the fin; friction with cloth
-TRAY_PAST, TRAY_BEYOND = 0.03, 0.035  # it reaches this far past the fold's near edge, and stops this short of the far one
+TRAY_T, TRAY_LONG, TRAY_MU = 0.004, 0.48, 0.6  # thickness; far end to the middle of the fin; friction with cloth
+TRAY_PAST, TRAY_BEYOND = 0.03, 0.015  # it reaches this far past the fold's near edge, and stops this short of the far one (more than that folds under)
 FIN_H, FIN_GRIP, FIN_ROOM, FIN_T = 0.092, 0.048, 0.060, 0.04  # height; where it's gripped; between the posts (the fingers are 5.5 cm wide); thickness: the gripper's motor presses harder the further it is from closed
 
 
