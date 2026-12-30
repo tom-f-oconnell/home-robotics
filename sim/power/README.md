@@ -64,7 +64,7 @@ arm motors can draw [16 A each](https://aifitlab.com/products/damiao-dm-j4340-2e
 | Dock contacts (sprung, 10 A or more), relay, printed frame, printed AprilTag | $30 est. | |
 
 About $460, or about $405 more than the totals in the main README, which include the stock battery. The 56 V ODrive copy and main fuse this battery
-needs are already in those totals, under [base drive](../../README.md#base-drive-for-either-robot-about-80). Keep the 12 V converter if its input range goes to 29 V (not stated; many go to 32 or 36 V).
+needs are already in those totals, under [base drive](../../README.md#base-drive-for-either-robot-about-66). Keep the 12 V converter if its input range goes to 29 V (not stated; many go to 32 or 36 V).
 
 - **A 24 V ODrive can't be used with this battery.** Its firmware [trips at 1.07 x 24 = 25.7 V](https://github.com/odriverobotics/ODrive/blob/fw-v0.5.6/Firmware/MotorControl/odrive_main.h), and its
   capacitors are [said to be 25 V parts](https://discourse.odriverobotics.com/t/overvoltage-error-with-24v-lithium-ion-batteries/5969). This battery rests near 26.5 V and charges at 28.8 V. A 7-cell lithium-ion pack (29.4 V full) has the same problem.
