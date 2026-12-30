@@ -17,6 +17,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1] / "robot" / "vision"), str(HERE.parents[1] / "robot" / "aharobot")]
 import aharobot_utils as au  # noqa: E402
+import fold_garment as fg  # noqa: E402
 import fold_newton as fn  # noqa: E402
 import garment  # noqa: E402
 import garment_scene  # noqa: E402
@@ -41,6 +42,9 @@ class Eyes:
         self.scene.pose({n: x for s in "rl" for n, x in zip(au.ARM_JOINTS[s], self.pose[s])})
         self.table = garment.Table(self.scene.look(), self.scene.table, self.scene.z)
         self.last, self.at = None, None
+        # The robot laid the garment down itself, so it knows roughly which way the collar or waistband points
+        a = fg.BASE_YAW[ep.kind] + (np.pi if ep.edge_out and ep.kind == "top_long" else 0.0)
+        self.up = np.array([-np.sin(a), np.cos(a)])
         self.before = None  # the points at the look before, on the outline
 
     def _arms(self, ep):
@@ -57,7 +61,7 @@ class Eyes:
         f = self.scene.look(ep.cloth())
         ep.move_joints(LOOK_TIME, back)
         self.at = len(ep.qpos_frames), getattr(ep, "drives", 0)
-        self.last = garment.find(f, self.table, self.kind.startswith("pant"))
+        self.last = garment.find(f, self.table, self.kind.startswith("pant"), up=self.up)
         if self.last is not None:
             self._remember(self.last)
         if (to := os.environ.get("HOMEBOT_EYES_SAVE")) and self.last is not None:
@@ -86,6 +90,7 @@ class Eyes:
         """The robot drove: `how` turns x, y (n, 2) seen from the old place into the new one's."""
         if self.before is not None:
             self.before = how(self.before)
+        self.up = how(self.up[None])[0] - how(np.zeros((1, 2)))[0]
 
     def _remember(self, r):
         """Shoulders and waistband corners stay about where they were while sleeves, sides and legs are folded.
