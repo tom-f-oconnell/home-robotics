@@ -41,6 +41,7 @@ MIDDLE = 0.5 * sum(TABLE["x"])
 STRIP = 0.28  # m, width of a top with its sides in (fits a drawer 40 cm deep two abreast)
 MAX_SIZE = (0.32, 0.36)  # m, a little over the 30 x 32 cm the drawers were planned for: the trousers are 30 x 32 at best
 FILL = 0.8
+MIN_FLAP = 0.06  # m, a top's side narrower than this can't be turned over: narrow tops get a narrower strip
 FAR = 0.52  # m, no hand lays anything down further away than this
 SIDE_Y = 0.36  # m, nor grabs a long side further to the left or right than this
 HAND_Y = 0.20  # m, a hand working alone covers y from -0.15 to 0.55 on its own side: the middle of that
@@ -118,13 +119,18 @@ class Adult:
             to = 2 * line - grab[s][0]
             drop[s] = np.array([min(to, FAR), y, fg.TT])
             odir[s] = np.array([0.0, 1.0, 0.0])
-        if all(line - g[0] < 0.05 for g in grab.values()):
+        if grab_x is None and all(line - g[0] < 0.05 for g in grab.values()):
             return  # it went over with the part before (paper always does): what would be grabbed is the crease
         if shoulder:
             g, odir[shoulder] = self.at_end_edge(grab[shoulder][0], 1 if shoulder == "l" else -1)
             grab[shoulder] = g
             drop[shoulder] = np.array([min(2 * line - g[0], FAR), g[1], fg.TT])
-        self.carry(grab, drop, odir, peak=drop["r"][0] - grab["r"][0] > 0.2)
+        peak = drop["r"][0] - grab["r"][0] > 0.2
+        lift = {s: min(0.07, 0.8 * (line - grab[s][0])) for s in grab}  # no higher than the flap is wide
+        turns = (odir[shoulder], np.array([1.0, 0, 0]), np.array([0, 1.0, 0])) if shoulder else ()
+        # the shoulder's hand turned to another angle if the arm can't take the edge squarely
+        if not any(self.carry(grab, drop, {**odir, shoulder: u}, lift=lift, peak=peak, soft=True) for u in turns):
+            self.carry(grab, drop, odir, lift=lift, peak=peak)
         self.laid = [*self.laid, *(drop[s][:2] + [self.inset, 0] for s in drop)]
 
     def pull_on(self, ys):
@@ -213,15 +219,17 @@ class Adult:
             raise fg.Refused(f"no adult routine for {self.kind} yet")
 
     def fold_top(self):
+        k = self.plan_keys()
+        strip = min(STRIP, float(np.ptp(k[[0, 1, 4, 5], 0].reshape(2, 2).mean(0))) - 2 * MIN_FLAP)
         for side in range(2):
             k = self.plan_keys()
             i = (0, 4) if k[0][0] + k[4][0] < k[1][0] + k[5][0] else (1, 5)
             if side == 0:
-                line = k[[0, 1, 4, 5], 0].mean() - STRIP / 2
+                line = k[[0, 1, 4, 5], 0].mean() - strip / 2
             else:  # as far from the first crease as the strip is wide
                 c = self.plan_cloth()
                 body = c[np.abs(c[:, 1] - k[list(i), 1].mean()) < 0.15, 0]
-                line = float(np.quantile(body, 0.995)) - STRIP
+                line = float(np.quantile(body, 0.995)) - strip
             ys = [float(np.clip(k[j][1], -SIDE_Y, SIDE_Y)) for j in i]
             ys = [y - 0.02 * np.sign(y - np.mean(ys)) for y in ys]
             self.across(ys, line, grab_x=float(k[list(i), 0].min()), shoulder="l" if k[i[0]][1] > 0 else "r")
