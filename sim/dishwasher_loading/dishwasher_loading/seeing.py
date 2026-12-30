@@ -172,7 +172,15 @@ class Eyes:
         return frame
 
     def _best(self, fr, dets, t, rest, yaw0, near=None, z0=None):
-        tries = [(self.locator.locate(fr, x, types=[t], resting=rest, yaw0=yaw0, z0=z0), x) for x in dets]
+        def find(x):
+            q = self.locator.locate(fr, x, types=[t], resting=rest, yaw0=yaw0, z0=z0)
+            if q is not None and q.resting != "up" and rest is None and ITEM_TYPES[t].kind == "hollow":
+                # cups were left standing: half hidden behind another, one can look as if it's lying down
+                up = self.locator.locate(fr, x, types=[t], resting=("up",), yaw0=yaw0, z0=z0)
+                if up is not None and up.fit > 0.7:
+                    return up
+            return q
+        tries = [(find(x), x) for x in dets]
         # a plate lower in a pile may have been pushed along a little
         off = lambda q: 0.0 if near is None else float(np.linalg.norm(q.pos[:2] - near[:2]))  # noqa: E731
         return max((q for q in tries if q[0] is not None and off(q[0]) < (0.10 if ITEM_TYPES[t].kind == "plate" else 0.06)), default=(None, None),
