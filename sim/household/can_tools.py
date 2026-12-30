@@ -23,7 +23,7 @@ FLANGE = 0.013  # half size
 TOOL_Z = -HANDLE_H / 2 - 0.003  # flange middle in the tool's frame
 TIP_Z = TOOL_Z - 0.002 - SHANK  # end of the shank
 STAND_H = 0.200  # m from the counter to the top of the prongs
-PRONG_GAP = 0.0065  # half the gap between the prongs
+PRONG_GAP = 0.0085  # half the gap between the prongs
 
 
 def _handle(rgba):

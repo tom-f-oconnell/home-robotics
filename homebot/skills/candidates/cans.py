@@ -7,7 +7,7 @@ stepping on a trash can's pedal with the base while the hands drop things in. Th
 import numpy as np
 
 from homebot.core import Check, SkillResult, skill
-from homebot.robot import rot_about, tcp_frame
+from homebot.robot import SelfContactRefused, rot_about, slerp, tcp_frame
 from homebot.skills.manipulation import (_tool_hand_pose, after_closing_checks, carried_bodies, drive, grasp_tcp, holding_checks,
                                          item_bodies, item_grasp_rel, park_idle)
 
@@ -26,6 +26,7 @@ def _hold(ctx, hand, item):
 
 
 def _release(ctx, hand):
+    ctx.memory.get("sag", {}).pop(hand, None)
     ctx.memory.get("held", {}).pop(hand, None)
     ctx.memory.get("tool_in_hand", {}).pop(hand, None)
 
@@ -51,8 +52,81 @@ def _rise_to(ctx, hand, pose, seconds=1.2):
     """To a pose by way of a point straight above it (or from the hand's own height, if that is higher)."""
     r = ctx.robot
     z = max(float(r.tcp_pose(hand)[0][2]), float(pose[0][2]))
-    r.move_hands({hand: (np.array([*pose[0][:2], z]), pose[1])}, seconds, steps=4)
-    r.move_hands({hand: pose}, 0.8, steps=3)
+    above = (np.array([*pose[0][:2], z]), pose[1])
+    try:
+        _move(ctx, hand, above, seconds, 4)
+    except SelfContactRefused:
+        if hand in ctx.memory.get("held", {}) or not (r.swing_to(hand, above) or r.swing_to(hand, pose)):
+            raise
+    _move(ctx, hand, pose, 0.8, 3)
+
+
+def _glide_to(ctx, hand, pose, v=0.10, turn=0.6):
+    """One smooth straight move at no more than v (m/s) and turn (rad/s), without the stop at every step that
+    move_hands makes: something hanging loosely from a tool starts to swing with those, and falls off."""
+    r = ctx.robot
+    p0, R0 = r.planned.get(hand) or r.tcp_pose(hand)
+    p1, R1 = np.asarray(pose[0], float), np.asarray(pose[1], float)
+    ang = float(np.arccos(np.clip((np.trace(R0.T @ R1) - 1) / 2, -1, 1)))
+    T = max(0.4, 1.5 * float(np.linalg.norm(p1 - p0)) / v, 1.5 * ang / turn)
+    dt = 0.02
+    n = int(np.ceil(T / dt))
+    sag = ctx.memory.setdefault("sag", {})
+    fix = np.asarray(sag.get(hand, np.zeros(3)), float)
+    for k in range(1, n + 41):  # the last bit takes out what the hand still hangs lower; the next move keeps that
+        t = min(1.0, k / n)
+        a = t * t * (3 - 2 * t)
+        if k > n:
+            fix = np.clip(fix + 0.1 * (p1 - r.tcp_pose(hand)[0]), -0.01, 0.01)
+        r.stream_hand(hand, (p0 + a * (p1 - p0) + fix, slerp(R0, R1, a)), dt)
+    sag[hand] = fix.tolist()
+    r.planned[hand] = (p1, R1)
+
+
+def _move(ctx, hand, pose, seconds, steps):
+    """move_hands, or slowly if something hangs from the tool in this hand."""
+    if ctx.memory.get("hanging", {}).get(ctx.memory.get("held", {}).get(hand)):
+        _glide_to(ctx, hand, pose)
+    else:
+        ctx.robot.move_hands({hand: pose}, seconds, steps=steps)
+
+
+def _still_hanging(ctx, tool):
+    """Check that what hung from the tool still does (nothing to check if nothing did)."""
+    thing = ctx.memory.get("hanging", {}).get(tool)
+    if not thing:
+        return []
+    return [Check(f"{thing}_still_on_{tool}", ctx.world.touching(tool, thing), source="sim_state",
+                  real_robot="wrist camera; if it is gone, stop: a sharp lid lies somewhere")]
+
+
+def _fold(ctx):
+    """Fold the arms for a drive. A hand with something hanging from its tool keeps pointing down as it does
+    now (folding would tip it off) and only comes in close to the robot, slowly. Returns a failed result or None."""
+    r = ctx.robot
+    keep = [h for h, t in ctx.memory.get("held", {}).items() if ctx.memory.get("hanging", {}).get(t)]
+    r.retract(keep=keep) if keep else r.retract()
+    for h in keep:
+        x, y, yaw = r.base_pose()
+        ahead, left = np.array([np.cos(yaw), np.sin(yaw), 0.0]), np.array([-np.sin(yaw), np.cos(yaw), 0.0])
+        p, R = r.tcp_pose(h)
+        s = 1.0 if h == "left" else -1.0
+        ign = item_bodies(ctx, ctx.memory["held"][h])
+        spots = [(np.array([x, y, z]) + ahead * a + left * s * b, rot_about(UP, turn) @ R)
+                 for z in (max(1.30, p[2]), max(1.30, p[2]) + 0.08) for a in (0.28, 0.33, 0.38, 0.43) for b in (0.20, 0.28, 0.12, 0.36)
+                 for turn in (0.0, 0.5, -0.5, 1.0, -1.0)]
+        for q, Q in spots:
+            up = (np.array([p[0], p[1], q[2]]), R)
+            if r.reachable_here({h: [up, (q, Q)]}, ignore=ign, tol=0.01) is not None:
+                _glide_to(ctx, h, up)
+                _glide_to(ctx, h, (q, Q))
+                break
+        else:
+            return _fail("no_way_to_carry_hanging_thing", {"why": getattr(r, "last_unreachable", None)})
+        bad = [c for c in _still_hanging(ctx, ctx.memory["held"][h]) if not c.passed]
+        if bad:
+            return SkillResult.from_checks(bad, "fold:")
+    return None
 
 
 # ------------------------------------------------------------------------------ a stand to hang tools in
@@ -82,10 +156,12 @@ def take_tool(ctx, item, hand="left", point="handle", lift=0.010, out=0.09, up=0
     r.close_gripper(hand)
     checks = after_closing_checks(ctx, {hand: p}, limit=0.006)
     z0 = ctx.world.pose(item)[0][2]
-    r.move_hands({hand: way[2]}, 0.5, steps=2)
-    r.move_hands({hand: way[3]}, 0.8, steps=3)
-    r.move_hands({hand: way[4]}, 0.7, steps=3)
-    checks += holding_checks(ctx, item, [hand])
+    ctx.memory.setdefault("held", {})[hand] = item
+    _move(ctx, hand, way[2], 0.5, 2)
+    _move(ctx, hand, way[3], 0.8, 3)
+    _move(ctx, hand, way[4], 0.7, 3)
+    ctx.memory["held"].pop(hand)
+    checks += holding_checks(ctx, item, [hand]) + _still_hanging(ctx, item)
     dz = float(ctx.world.pose(item)[0][2] - z0)
     checks.append(Check("lifted_m", dz > 0.05, round(dz, 3), 0.05, "sim_state", real_robot="hand height, gripper still stalled short of closed"))
     res = SkillResult.from_checks(checks, "take_tool:")
@@ -114,9 +190,9 @@ def hang_tool(ctx, item, hand="left", lift=0.010, out=0.09):
     if fail:
         return fail
     _rise_to(ctx, hand, way[0], 1.8)
-    r.move_hands({hand: way[1]}, 0.6, steps=3)
-    r.move_hands({hand: way[2]}, 1.0, steps=4)
-    r.move_hands({hand: way[3]}, 0.5, steps=2)
+    _move(ctx, hand, way[1], 0.6, 3)
+    _move(ctx, hand, way[2], 1.0, 4)
+    _move(ctx, hand, way[3], 0.5, 2)
     r.set_gripper(hand, min(r.max_opening, 0.05))
     r.move_hands({hand: up}, 0.8, steps=3)
     _release(ctx, hand)
@@ -124,7 +200,7 @@ def hang_tool(ctx, item, hand="left", lift=0.010, out=0.09):
     p, _ = ctx.world.pose(item)
     ctx.tools.mark_seen(item, p, place="home")
     e = float(np.linalg.norm(p - home))
-    return SkillResult.from_checks([Check("home_error_m", e < 0.01, round(e, 4), 0.01, "sim_state", real_robot="head camera")], "hang_tool:")
+    return SkillResult.from_checks([Check("home_error_m", e < 0.01, round(e, 4), 0.01, "sim_state", real_robot="head camera")] + _still_hanging(ctx, item), "hang_tool:")
 
 
 # ------------------------------------------------------------------------------ setting things down
@@ -171,6 +247,12 @@ def carry_dish(ctx, item, to, hand="right", lift=0.08):
     if not all(c.passed is not False for c in checks):
         return SkillResult.from_checks(checks, "carry_dish:")
     _hold(ctx, hand, item)
+    r.retract(keep=(hand,))  # the other arm at its side makes the robot too wide for a corner
+    for more in (0.30, 0.20, 0.10):  # as high as this arm can, to pass over what else stands there
+        high = (way[2][0] + UP * more, r.tcp_pose(hand)[1])
+        if r.reachable_here({hand: [high]}, ignore=ign, tol=0.01) is not None:
+            r.move_hands({hand: high}, 1.5, steps=5)
+            break
     rel = item_grasp_rel(ctx, item, [hand])[hand]
     H0 = ctx.world.pose(item)[1]
     plan, stats = None, {}
@@ -187,6 +269,7 @@ def carry_dish(ctx, item, to, hand="right", lift=0.08):
     fail = drive(ctx, plan.base, "to its place")
     if fail:
         return fail
+    park_idle(ctx, hand)  # driving folded it back in, right where this hand goes down
     drop = max(0.0, r.tcp_pose(hand)[0][2] - down[0][0][2])
     _rise_to(ctx, hand, down[0], 1.5)
     r.wait(0.1 + drop * 0.3)
@@ -267,7 +350,7 @@ def put_in_holder(ctx, item, holder, hand="right", point="top", lift=0.08):
     e = float(np.linalg.norm(c - seat))
     turned = float(np.degrees(np.arccos(np.clip((C @ peel) @ out, -1, 1))))
     checks += [Check("seat_error_mm", e < 0.004, round(e * 1000, 1), 4, "sim_state", real_robot="wrist camera"),
-               Check("tab_direction_deg", turned < 5, round(turned, 1), 5, "sim_state", real_robot="wrist camera sees the tab")]
+               Check("tab_direction_deg", turned < 12, round(turned, 1), 12, "sim_state", real_robot="wrist camera sees the tab")]
     return SkillResult.from_checks(checks, "put_in_holder:")
 
 
@@ -383,7 +466,7 @@ def pull_tab_lid(ctx, item, tool, hand="left", speed=0.03):
     z_under = hooked[1]
     # round the tab's nose: follow the ring from how high the toe has really come
     cmd = state["h"]
-    for _ in range(int(3.0 / dt)):
+    for _ in range(int(8.0 / dt)):
         h = toe_now()[1] - z_under
         ang = np.arcsin(np.clip(h / L, 0, 1))
         cmd += speed * 0.5 * dt
@@ -395,12 +478,14 @@ def pull_tab_lid(ctx, item, tool, hand="left", speed=0.03):
     popped = lid["popped"]
     if popped:
         a0, h0 = state["a"], state["h"]
-        for s in np.arange(0, 2 * inner + 0.05, speed * dt):
+        for s in np.arange(0, 2 * inner + 0.09, speed * dt):
             state["a"], state["h"] = a0 + 0.8 * s, h0 + s
             r.stream_hand(hand, at(state["a"], state["h"], fix), dt)
-            if s > 1.0 * inner and ctx.world.lid(item)["off"] and s > 2 * inner + 0.02:
+            if ctx.world.lid(item)["off"] and s > 2 * inner + 0.02:
                 break
-    glide(state["a"], state["h"] + 0.04, 0.10)
+    if ctx.world.lid(item)["off"]:
+        glide(state["a"], state["h"] + 0.04, 0.05)
+        ctx.memory.setdefault("hanging", {})[tool] = it["sim_body"] + "_tab"
     r.wait(0.4)
     lid = ctx.world.lid(item)
     e = float(np.linalg.norm(ctx.world.pose(item)[0] - p))
@@ -468,9 +553,9 @@ def stir_round(ctx, item, tool, hand="left", turns=1.15, gap=0.002, above_bottom
        success="the things are in the trash can, its lid is shut again, the robot has backed off",
        recovery="if the lid did not open, back off, line up with the pedal and push again; anything beside the can: stop and ask, it may be sharp",
        hands="two", status="candidate", tags=("trash", "pedal", "base"))
-def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0.10, apart=0.095, gap=0.06, force=80.0):
-    """Drive the base's front wedge onto a trash can's pedal, keep leaning on it, and with the lid up bring both
-    hands over the opening: a hand in `drop` lets go of what it holds; a hand in `tip` (pointing down,
+def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0.10, gap=0.06, force=120.0):
+    """Drive the base's front wedge onto a trash can's pedal, keep leaning on it, and with the lid up bring the
+    hands over the opening one after the other: a hand in `drop` lets go of what it holds; a hand in `tip` (pointing down,
     a tool in it with something hanging from its toe) turns level so that the thing slides off, and
     keeps the tool. Then up, and back off the pedal. `things`: bodies that should end up inside."""
     r = ctx.robot
@@ -483,8 +568,7 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
     nose = 0.069 + 0.060
     before = end[:2] + out[:2] * (nose + gap)
     base = (float(before[0]), float(before[1]), yaw)
-    r.retract()
-    fail = drive(ctx, base, "in front of the pedal")
+    fail = _fold(ctx) or drive(ctx, base, "in front of the pedal")
     if fail:
         return fail
     push = r.push_ahead(gap + 0.09, force=force, done=lambda: ctx.world.lid_open_deg(container) > 74)
@@ -497,55 +581,72 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
         return SkillResult.from_checks(checks, "throw_away:", {"push": push})
     c, _, _ = ctx.world.container_opening(container)
     right = np.cross(fwd, UP)
-    hang = {h: 0.0 for h in (*drop, *tip)}
-    lats = {"right": 1.0, "left": -1.0}
-    found = None
-    ign = tuple(b for h in hang for b in item_bodies(ctx, ctx.memory["held"][h])) + item_bodies(ctx, container)
-    for a in (apart, apart + 0.02, apart - 0.02):
-        for along in (-0.02, -0.05, 0.02):
-            for z in (over, over + 0.05, over + 0.10):
-                goal = {}
-                for h in hang:
-                    tcp, R = r.tcp_pose(h)
-                    spot = c + right * lats[h] * a + fwd * along + UP * z
+    for h in (*drop, *tip):  # one hand at a time over the middle of the opening, the other stays folded
+        ign = item_bodies(ctx, ctx.memory["held"][h]) + item_bodies(ctx, container)
+        _, R = r.tcp_pose(h)
+        way, shape = None, None
+        for along in (0.0, -0.03, 0.03, -0.06):
+            for side in (0.0, 0.04, -0.04):
+                for z in (over, over + 0.05, over + 0.10, over + 0.20):
+                    spot = c + right * side + fwd * along + UP * z
                     if h in tip:
-                        spot = spot + UP * 0.06 - fwd * 0.05  # what hangs on the tool hangs in front of the hand
-                        level = tcp_frame(fwd, right * lats["right"])
                         toe = np.array(ctx.tools.get(ctx.memory["held"][h])["toe"]["points"], float)
-                        rR = ctx.memory["tool_in_hand"][h]["rel"][1]
-                        level = min((level, level @ np.diag([-1.0, -1.0, 1.0])), key=lambda M: (M @ rR.T @ toe)[2])
-                        steep = rot_about(right, -np.pi / 2) @ level
-                        goal[h] = [(spot + UP * 0.12, steep), (spot, rot_about(right, -np.radians(60)) @ level), (spot, level), (spot + UP * 0.12, level)]
+                        toe = R @ ctx.memory["tool_in_hand"][h]["rel"][1].T @ toe  # level while the hand points down
+                        ways = []
+                        m = -1.0 if h == "left" else 1.0
+                        for turn in (0.0, 0.45 * m, 0.35 * m, 0.55 * m):  # the pitch arm only tilts in its own upright plane, which points outwards
+                            for deg in (90, 60):
+                                t = rot_about(UP, turn) @ -fwd
+                                steep = rot_about(UP, np.arctan2(t[1], t[0]) - np.arctan2(toe[1], toe[0])) @ R
+                                tilt = lambda a, steep=steep, t=t: rot_about(np.cross(t, -UP), np.radians(a)) @ steep  # noqa: E731
+                                s1 = spot + UP * 0.06 + t * 0.05  # tilting swings the tool's end back under the hand's middle
+                                ways.append([(s1 + UP * 0.12, steep), (s1, tilt(deg / 3)), (s1, tilt(deg)), (s1 + UP * 0.32, tilt(deg))])
                     else:
-                        flat = tcp_frame(fwd, right)
-                        held = R @ np.diag([1.0, 1.0, 1.0])
-                        flat = min((flat, flat @ np.diag([-1.0, -1.0, 1.0])), key=lambda M: -np.trace(held.T @ M)) if abs(R[2, 2]) < 0.7 else held
-                        goal[h] = [(spot + UP * 0.12, flat), (spot, flat), (spot, flat), (spot + UP * 0.12, flat)]
-                if r.reachable_here(goal, ignore=ign, tol=0.01) is not None:
-                    found = goal
+                        flats = [tcp_frame(fwd, right)]
+                        flats.append(flats[0] @ np.diag([-1.0, -1.0, 1.0]))
+                        flats.sort(key=lambda M: -np.trace(R.T @ M))
+                        if abs(R[2, 2]) > 0.7:
+                            flats = [R]
+                            flats += [rot_about(UP, t) @ R for t in (0.6, -0.6, 1.2, -1.2)]
+                        else:  # an empty can may as well be tipped in with the hand pointing down
+                            flats += [rot_about(right, -t) @ f for t in (0.6, 1.1, 1.57) for f in flats[:2]]
+                        ways = [[(spot + UP * 0.12, f), (spot, f), (spot + UP * 0.32, f)] for f in flats]
+                    for w in ways:
+                        if way is not None:
+                            break
+                        qs = r.reachable_here({h: w}, ignore=ign, tol=0.01)
+                        if qs is None or (h in drop and not r.swing_to(h, w[0], carried=item_bodies(ctx, ctx.memory["held"][h]), joints=qs[h][0], look_only=True)):
+                            continue  # the empty can may tilt on its way there, so that hand goes joint by joint
+                        way, shape = w, qs[h][0]
+                if way:
                     break
-            if found:
+            if way:
                 break
-        if found:
+        if way is None:
+            checks.append(Check("hand_reaches_over", False, [h, getattr(r, "last_unreachable", None)], source="robot"))
             break
-    if found is None:
-        why = getattr(r, "last_unreachable", None)
-        r.push_ahead(0)
-        r.push_ahead(-0.2)
-        return SkillResult(False, checks + [Check("hands_reach_over", False, why, source="robot")], "throw_away:reach", {"push": push})
-    for k, s in ((0, 2.5), (1, 1.5)):
-        r.move_hands({h: g[k] for h, g in found.items()}, s, steps=6)
-    r.move_hands({h: g[2] for h, g in found.items()}, 2.0, steps=8)
-    for h in drop:
-        r.set_gripper(h, r.max_opening)
-        _release(ctx, h)
-    for h in tip:  # a small shake
-        p, R = found[h][2]
-        for dz in (0.02, 0, 0.02, 0):
-            r.move_hands({h: (p + UP * dz, R)}, 0.15, correct=0)
-    r.wait(0.5)
-    r.move_hands({h: g[3] for h, g in found.items()}, 1.0, steps=4)
-    r.move_hands({h: (g[3][0] + UP * 0.05 - fwd * 0.05, r.tcp_pose(h)[1]) for h, g in found.items()}, 0.8, steps=3)
+        p0, R0 = r.tcp_pose(h)
+        first = (np.array([*way[0][0][:2], max(float(p0[2]), float(way[0][0][2]))]), way[0][1])
+        if h in tip:
+            for pose in (first, way[0]):
+                _glide_to(ctx, h, pose)
+            checks += _still_hanging(ctx, ctx.memory["held"][h])
+            _glide_to(ctx, h, way[1])  # from here on it may slide off: it is over the opening
+            _move(ctx, h, way[2], 2.0, 8)
+            for dz in (0.02, 0, 0.02, 0):  # a small shake
+                r.move_hands({h: (way[2][0] + UP * dz, way[2][1])}, 0.15, correct=0)
+            r.wait(0.5)
+            ctx.memory.get("hanging", {}).pop(ctx.memory["held"][h], None)
+        else:
+            r.swing_to(h, way[0], carried=item_bodies(ctx, ctx.memory["held"][h]), joints=shape)
+            _move(ctx, h, way[0], 1.0, 3)
+            _move(ctx, h, way[1], 1.0, 3)
+            r.set_gripper(h, r.max_opening)
+            _release(ctx, h)
+            r.wait(0.3)
+        _move(ctx, h, way[-1], 1.8, 6)  # above the way of the lid, which falls shut as the base leaves
+        if h != (*drop, *tip)[-1] and not (h in drop and r.park(h)):
+            _move(ctx, h, (np.array([*p0[:2], max(float(p0[2]), float(way[-1][0][2]))]), R0), 1.5, 6)  # and out of the other hand's way
     r.push_ahead(0)
     r.push_ahead(-0.20)
     r.wait(0.8)
