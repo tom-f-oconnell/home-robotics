@@ -47,7 +47,8 @@ met at most 3.1 N in the litter. Sifting takes about half the time.
 
 Layouts 0 and 1 were used while building; layout 2 was not, so it is the better guide to a new room. There `tall_onepost` passes and
 `pitch_onepost` fails three checks: it finds no way to reach one clump, it hits its own base (253 N) and head (79 N)
-while folding the arm after putting the scoop back, and the lid ends 16 mm off and 7 mm high on one side. Not fixed.
+while folding the arm after putting the scoop back (and its own gripper, 31 N, while closing the bag), and the lid ends 16 mm off
+and 7 mm too high. Not fixed.
 So the chore works on `tall_onepost` in three layouts, and is not yet dependable on `pitch_onepost`.
 
 ## Tying the bag
