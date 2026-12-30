@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import math
 
-R, WALL_H, T = 0.070, 0.026, 0.003
+R, WALL_H, T = 0.085, 0.026, 0.003  # 17 cm across: on a 14 cm one the food lay in the inner finger's way
 
 
-def cat_dish(name="cat_dish", pos=(0, 0, 0), yaw=0.0, mass=0.22, facets=24, rgba="0.95 0.93 0.86 1") -> str:
+def cat_dish(name="cat_dish", pos=(0, 0, 0), yaw=0.0, mass=0.26, facets=24, rgba="0.95 0.93 0.86 1") -> str:
     """Body with a free joint; origin at the middle of its underside."""
     f = f'friction="0.7 0.01 0.0005" solref="0.004 1" rgba="{rgba}"'
     q = f"{math.cos(yaw / 2):.6f} 0 0 {math.sin(yaw / 2):.6f}"

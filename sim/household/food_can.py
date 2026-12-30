@@ -270,7 +270,7 @@ def item(c: Can, pos, yaw, label="can of wet cat food") -> dict:
     # `side`: the can is round, so slide_out reads its approach as a direction in the room
     return dict(id=c.name, name=label, kind="container", sim_body=c.name, size_m=[2 * d["r"], 2 * d["r"], d["h"]], mass_kg=d["food"] + 0.03,
                 location=dict(place="counter", pos=list(pos), yaw_deg=math.degrees(yaw), known=True),
-                grasp_points=dict(top=dict(pos=[0, 0, 0.021], **grip), side=dict(pos=[0, 0, d["h"] / 2], approach=[0, 1, 0], opening=[1, 0, 0])),
+                grasp_points=dict(top=dict(pos=[0, 0, 0.025], **grip), side=dict(pos=[0, 0, d["h"] / 2], approach=[0, 1, 0], opening=[1, 0, 0])),
                 mouth=dict(pos=[0, 0, d["h"]], radius=d["r"]), opening=dict(center=[0, 0, d["h"]], half_size=[c.inner_r, c.inner_r]), inner_radius=c.inner_r,
                 tab=dict(ring=[c.ring_x, 0, c.panel_z], length=d["tab"], gap=TAB_GAP, peels_towards=[1, 0, 0]),
                 uses=["feed the cat"], limits=["The lid's edge is sharp once it is off."])

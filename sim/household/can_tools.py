@@ -3,8 +3,9 @@ the can down, an opener with a thin toe that goes under the tab, a spoon, and a 
 HYPOTHETICAL parts, sized to be 3D printed (toe: a steel strip). Each function returns MJCF text.
 
 Both tools have the same handle, so the same grasp works for both: hand pointing down, fingers across y or
-x. The pull on the opener (45 to 60 N) is held by friction alone, and that is about all a 40 N squeeze gives with
-rubber on rubber (1.5): on a real robot, put a ridge on the handle and a matching groove in the finger pads.
+x. Friction alone does not hold the opener: a 40 N squeeze with rubber on rubber (1.5) gives 60 N, and the tab
+needs 50 to 60 N; on one of the first four layouts tried it was pulled out of the hand. So the opener's handle has a ridge
+that sits in a groove across the finger pads. The groove leaves other grips alone. Here it is only a higher friction (RIDGE).
 Tool frame: origin at the middle of the handle, z up, the opener's toe points to +x.
 """
 
@@ -17,18 +18,19 @@ import food_can
 HANDLE_H = 0.056  # m
 HANDLE_W = 0.018  # m across at its middle
 TAPER = 0.0  # rad; the fingers' pads are flat and parallel, so a taper would leave only a line of contact
+RIDGE = 3.0  # friction that stands in for the ridge in its groove, opener only
 SHANK = 0.075  # m below the handle's flange
 TOE_L, TOE_T, TOE_W = 0.0095, 0.0012, 0.008
-FLANGE = 0.013  # half size
+FLANGE = 0.015  # half size
 TOOL_Z = -HANDLE_H / 2 - 0.003  # flange middle in the tool's frame
 TIP_Z = TOOL_Z - 0.002 - SHANK  # end of the shank
 STAND_H = 0.200  # m from the counter to the top of the prongs
-PRONG_GAP = 0.0085  # half the gap between the prongs
+PRONG_GAP = 0.0105  # half the gap between the prongs
 
 
-def _handle(rgba):
+def _handle(rgba, grip=0.8):
     c, s = math.cos(TAPER / 2), math.sin(TAPER / 2)
-    g = 'friction="0.8 0.01 0.001" solref="0.004 1"'  # a rubber sleeve: the robot's fingers grip it like everything else (1.5)
+    g = f'friction="{grip} 0.01 0.001" solref="0.004 1"' + (' priority="2"' if grip > 1.5 else '')  # priority: over the fingers' own 1.5; a rubber sleeve: the robot's fingers grip it like everything else (1.5)
     w = HANDLE_W / 2 - 0.003
     out = [f'<geom type="box" size="{w - .001:.4f} {w - .001:.4f} {HANDLE_H / 2}" mass="0.02" contype="0" conaffinity="0" rgba="{rgba}"/>']
     for sx, sy in ((1, 0), (-1, 0), (0, 1), (0, -1)):  # four faces leaning outwards towards the top
@@ -42,7 +44,7 @@ def opener(name="can_opener", pos=(0, 0, 0), yaw=0.0):
     z0 = TOOL_Z - 0.002
     steel = 'friction="0.5 0.005 0.0001" solref="0.004 1" solimp="0.99 0.999 0.0005" rgba="0.55 0.57 0.6 1"'
     q = f"{math.cos(yaw / 2):.6f} 0 0 {math.sin(yaw / 2):.6f}"
-    return (f'<body name="{name}" pos="{pos[0]:.5f} {pos[1]:.5f} {pos[2]:.5f}" quat="{q}"><freejoint/>{_handle("0.2 0.45 0.7 1")}'
+    return (f'<body name="{name}" pos="{pos[0]:.5f} {pos[1]:.5f} {pos[2]:.5f}" quat="{q}"><freejoint/>{_handle("0.2 0.45 0.7 1", RIDGE)}'
             f'<geom type="box" size="0.0015 0.004 {SHANK / 2}" pos="0 0 {z0 - SHANK / 2:.5f}" mass="0.010" {steel}/>'
             f'<geom name="{name}_toe" type="box" size="{TOE_L / 2} {TOE_W / 2} {TOE_T / 2}" pos="{TOE_L / 2 + .0015:.5f} 0 {TIP_Z + TOE_T / 2:.5f}" mass="0.002" {steel}/>'
             # not a real part: it only touches a can's ring, and keeps the simulator from pulling the ring through the thin toe
@@ -95,7 +97,7 @@ def holder(name="can_holder", size="3oz", pos=(0, 0, 0), yaw=0.0):
     SLIDE further out on the rail it stands clear of everything, high enough for a level hand."""
     R, h = food_can.SIZES[size]["r"], food_can.SIZES[size]["h"]
     y = R + SIDE_PLAY
-    ztop = PLATE_H + h + 0.0012  # play above the rim
+    ztop = PLATE_H + h + 0.0026  # play above the rim, so that the can slides in without rubbing on the rail
     w = 'friction="0.8 0.005 0.0001" solref="0.004 1" rgba="0.25 0.27 0.3 1"'
     smooth = w.replace("0.8 0.005", "0.2 0.005") + ' priority="1"'  # polished or taped: what leads the rim in
     g = [f'<geom type="box" size="{(R + SLIDE + .02) / 2:.4f} {R * .45:.4f} {PLATE_H / 2}" pos="{(SLIDE + .02 - R) / 2 + .002:.4f} 0 {PLATE_H / 2}" {w}/>',

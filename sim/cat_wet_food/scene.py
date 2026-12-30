@@ -28,7 +28,8 @@ PROXIES = (
     "can holder, opener, spoon handle and tool stand are designs, not made yet; the holder is fixed to the counter",
     "positions of everything, the tab's direction included, come from the simulator, not from cameras; the right kind of can is known, not read from its label",
     "the dish is already clean and out on the counter",
-    "fingers grip dishes, cans and the tools' rubber sleeves with friction 1.5",
+    "fingers grip dishes, cans and the spoon's rubber sleeve with friction 1.5",
+    "the opener's handle has a ridge that sits in a groove in the finger pads, modelled as friction 3; with 1.5 it can be pulled out of the hand",
     "no cat is about",
 )
 X0, X1 = 0.30, 1.75  # the counter used here (the sink is to its left, not simulated)
@@ -42,7 +43,7 @@ def layout(seed: int) -> dict:
     size = os.environ.get("CAN_SIZE") or "3oz"
     return dict(can_size=size, holder=[0.78 + j(0.03), 0.17 + j(0.015), T], stand=[0.45 + j(0.03), 0.25 + j(0.02), T],
                 cans=[[1.30 + j(0.03), 0.16 + j(0.03), T, -math.pi / 2 + j(math.pi)], [1.42 + j(0.02), 0.34 + j(0.03), T, j(math.pi)]],
-                fill_spot=[1.05 + j(0.02), 0.20 + j(0.02), T], dish=[1.58 + j(0.03), 0.18 + j(0.03), T],
+                fill_spot=[1.10 + j(0.02), 0.20 + j(0.02), T], dish=[1.58 + j(0.03), 0.18 + j(0.03), T],
                 mat=[-0.55 + j(0.10), 0.36 + j(0.05)], trash=[2.12 + j(0.05), 0.46, 0.0], start=[0.5 + j(0.4), -1.2 + j(0.2), math.pi / 2 + j(0.4)])
 
 
@@ -74,7 +75,7 @@ def build(lay: dict):
 <body name="can_view" pos="{lay['holder'][0] + .06} {lay['holder'][1] - .04} {T + .07}"/><camera name="can_cam" pos="{lay['holder'][0] + 0.42} {lay['holder'][1] - 0.36} {T + 0.36}" mode="targetbody" target="can_view" fovy="40"/>
 <body name="bin_view" pos="{lay['trash'][0]} {lay['trash'][1] - .2} 0.45"/><camera name="bin_cam" pos="{lay['trash'][0] - 1.1} {lay['trash'][1] - 1.5} 1.25" mode="targetbody" target="bin_view" fovy="50"/>
 <body name="mat_view" pos="{mx} {my - .1} 0.08"/><camera name="mat_cam" pos="{mx - .7} {my - 1.0} 0.75" mode="targetbody" target="mat_view" fovy="45"/>
-{cat_bowls.mat("mat", (mx, my - 0.03), half=(0.24, 0.20))}
+{cat_bowls.mat("mat", (mx, my - 0.05), half=(0.24, 0.23))}
 {cat_bowls.bowl("water_bowl", (mx - 0.12, my))}
 {cat_bowls.bowl("food_bowl", (mx + 0.12, my), rgba="0.8 0.6 0.55 1")}
 {can_tools.holder("can_holder", size, lay["holder"], hy)}
@@ -90,7 +91,7 @@ def build(lay: dict):
     items += [can_tools.holder_item("can_holder", lay["holder"], hy), can_tools.opener_item("can_opener", tools["can_opener"], hy),
               can_tools.spoon_item("cat_spoon", tools["cat_spoon"], hy), cat_dish.item("cat_dish", lay["dish"]), bin_.item,
               place("fill_spot", "clear counter next to the can holder", lay["fill_spot"]),
-              place("feeding_spot", "feeding mat, in front of the bowls", [mx, my - 0.15, 0.0])]
+              place("feeding_spot", "feeding mat, in front of the bowls", [mx, my - 0.18, 0.0])]
     return xml, cans, bin_, items
 
 

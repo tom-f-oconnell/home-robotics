@@ -31,21 +31,69 @@ def _release(ctx, hand):
     ctx.memory.get("tool_in_hand", {}).pop(hand, None)
 
 
-def _goto(ctx, hand, way, ignore, label, facing=None, also=None):
+def _goto(ctx, hand, way, ignore, label, facing=None):
     """Stand where the hand can do the whole way. Drives only if it can't from here. Returns a failed result or None."""
     r = ctx.robot
-    targets = {hand: way}
-    if r.reachable_here(targets, ignore=ignore, tol=0.008) is not None:
-        return None
     p, R = r.tcp_pose(hand)
+    over = lambda z: {hand: [(np.array([*way[0][0][:2], max(float(z), float(way[0][0][2]))]), way[0][1]), *way]}  # noqa: E731  the way _rise_to goes: over it first, then down
+    if r.reachable_here(over(p[2]), ignore=ignore, tol=0.008, straight_in=True) is not None:
+        return None
     if hand in ctx.memory.get("held", {}) and way[0][0][2] > p[2]:  # up first, so that what it holds clears the counter
         r.move_hands({hand: (np.array([p[0], p[1], way[0][0][2]]), R)}, 1.2, steps=4)
     stats = {}
-    plan = r.plan(targets, near=way[-1][0][:2], ignore=ignore, carried=carried_bodies(ctx), radii=RADII, tol=0.008, stats=stats, facing=facing)
+    kw = dict(near=way[-1][0][:2], ignore=ignore, carried=carried_bodies(ctx), radii=RADII, tol=0.008, facing=facing)
+    plan = r.plan(over(r.tcp_pose(hand)[0][2]), stats=stats, straight_in=True, **kw) or r.plan({hand: way}, stats=stats, **kw)
     if plan is None:
         ctx.note(f"{label}: no place to stand", tried={k: v for k, v in stats.items() if k != "path_why"}, why=stats.get("path_why", [])[:5])
         return _fail("no_base_pose", {k: v for k, v in stats.items() if k != "path_why"})
     return drive(ctx, plan.base, label)
+
+
+def _goto_calmly(ctx, hand, way, ignore, label, front):
+    """Like _goto and then on to way[0], for a tool from which something hangs or will hang: stand where the hand does
+    the whole way without any joint turning fast (close to the shoulder, or at a joint's end, the hand
+    swerves by a centimetre, enough to hit the stand and lose what hangs). `front`: the side to stand on."""
+    r = ctx.robot
+    busy = hand in ctx.memory.get("held", {})
+    p, R = r.tcp_pose(hand)
+    x0, y0, yaw0 = r.base_pose()
+    at = way[-1][0]
+    a0 = np.arctan2(front[1], front[0])
+    spots = []
+    for d in (0.35, 0.42, 0.50, 0.58):
+        for a in np.radians([0, 12, -12, 24, -24, 36, -36, 48, -48]):
+            for t in (0.0, 0.3, -0.3):
+                b = (float(at[0] + d * np.cos(a0 + a)), float(at[1] + d * np.sin(a0 + a)), float(np.angle(np.exp(1j * (a0 + a + np.pi + t)))))
+                spots.append((float(np.hypot(b[0] - x0, b[1] - y0) + 0.3 * abs(np.angle(np.exp(1j * (b[2] - yaw0))))), b))
+    spots.sort()
+    fails = 0
+    here = (x0, y0, yaw0)
+    for turn, b in [(c, b) for c in (0.16, 0.30) for b in (here, *(b for _, b in spots))]:
+        if b != here and r.keep_out is not None and r.keep_out(*b):
+            continue
+        T = rot_about(UP, b[2] - yaw0)
+        poses = [(T @ (p - [x0, y0, 0]) + [b[0], b[1], 0], T @ R)] if busy else []
+        z = max(float(p[2]), float(way[0][0][2]))
+        poses += [(np.array([*way[0][0][:2], z]), way[0][1]), *way] if busy else list(way)
+        seed = r.arm_joints(hand) if busy else None
+        line = r.arm_line(hand, poses, base=b, seed=seed, ignore=ignore, tol=0.005, tries=6, joint_step=turn)
+        if line is None:
+            continue
+        if b != here:
+            fail = drive(ctx, b, label)
+            if fail:
+                fails += 1
+                if fails > 5:
+                    return fail
+                continue
+        if busy:
+            for pose in poses[1:len(poses) - len(way) + 1]:
+                _glide_to(ctx, hand, pose) if ctx.memory.get("hanging", {}).get(ctx.memory["held"][hand]) else r.move_hands({hand: pose}, 1.5, steps=6)
+        elif not r.swing_to(hand, way[0], joints=line[0][0]):
+            continue
+        return None
+    ctx.note(f"{label}: no calm way", why=r.last_unreachable)
+    return _fail("no_calm_way")
 
 
 def _rise_to(ctx, hand, pose, seconds=1.2):
@@ -55,8 +103,16 @@ def _rise_to(ctx, hand, pose, seconds=1.2):
     above = (np.array([*pose[0][:2], z]), pose[1])
     try:
         _move(ctx, hand, above, seconds, 4)
-    except SelfContactRefused:
-        if hand in ctx.memory.get("held", {}) or not (r.swing_to(hand, above) or r.swing_to(hand, pose)):
+    except SelfContactRefused:  # joint by joint then, which tilts what is held (tools and a shut can don't mind)
+        held = ctx.memory.get("held", {}).get(hand)
+        parts = item_bodies(ctx, held) if held else ()
+        if ctx.memory.get("hanging", {}).get(held):
+            raise
+        for start in ([above, pose], [pose]):
+            qs = r.reachable_here({hand: start}, ignore=parts, tol=0.01)
+            if qs is not None and r.swing_to(hand, start[0], carried=parts, joints=qs[hand][0]):
+                break
+        else:
             raise
     _move(ctx, hand, pose, 0.8, 3)
 
@@ -147,11 +203,10 @@ def take_tool(ctx, item, hand="left", point="handle", lift=0.010, out=0.09, up=0
     p, R = grasp_tcp(ctx, item, point)
     f = _front(ctx, item)
     way = [(p + UP * 0.08, R), (p, R), (p + UP * lift, R), (p + UP * lift + f * out, R), (p + UP * (lift + up) + f * out, R)]
-    fail = _goto(ctx, hand, way, item_bodies(ctx, item), "to the tool", facing=np.arctan2(-f[1], -f[0]))
+    fail = _goto_calmly(ctx, hand, way, item_bodies(ctx, item), "to the tool", f)
     if fail:
         return fail
     r.set_gripper(hand, min(r.max_opening, 0.05))
-    _rise_to(ctx, hand, way[0])
     r.move_hands({hand: way[1]}, 0.8, steps=3)
     r.close_gripper(hand)
     checks = after_closing_checks(ctx, {hand: p}, limit=0.006)
@@ -186,10 +241,9 @@ def hang_tool(ctx, item, hand="left", lift=0.010, out=0.09):
     at = lambda q: _tool_hand_pose(rel, q, H)  # noqa: E731
     way = [at(home + f * out + UP * 0.07), at(home + f * out + UP * lift), at(home + UP * lift), at(home + UP * 0.001)]
     up = (way[3][0] + UP * 0.09, way[3][1])
-    fail = _goto(ctx, hand, way + [up], item_bodies(ctx, item), "to the tool stand", facing=np.arctan2(-f[1], -f[0]))
+    fail = _goto_calmly(ctx, hand, way, item_bodies(ctx, item), "to the tool stand", f)
     if fail:
         return fail
-    _rise_to(ctx, hand, way[0], 1.8)
     _move(ctx, hand, way[1], 0.6, 3)
     _move(ctx, hand, way[2], 1.0, 4)
     _move(ctx, hand, way[3], 0.5, 2)
@@ -218,9 +272,16 @@ def carry_dish(ctx, item, to, hand="right", lift=0.08):
     b = r.base_pose()
     to_dish = np.arctan2(p[1] - b[1], p[0] - b[0])
     picked = None
-    # the near side first: the hand's back then points at the robot
+    middle = lambda b: ctx.world.pose(b)[0]  # noqa: E731
+    contents = [middle(b) for b in ign if b != ctx.tools.get(item).get("sim_body", item)]
+
+    def crowded(n):  # what lies in the dish near that side would be in the inner finger's way
+        g = R @ np.array(ctx.tools.grasp(item, n)[0]) + p
+        return sum(float(np.linalg.norm((c - g)[:2])) < 0.045 for c in contents)
+
+    # the freest side first, then the near side: the hand's back then points at the robot
     side = lambda n: abs(np.angle(np.exp(1j * (np.arctan2(*(R @ np.array(ctx.tools.grasp(item, n)[0]))[[1, 0]]) - to_dish - np.pi))))  # noqa: E731
-    for n in sorted(points, key=side):
+    for n in sorted(points, key=lambda n: (crowded(n), side(n))):
         g, G = grasp_tcp(ctx, item, n)
         for G1 in (G, G @ np.diag([-1.0, -1.0, 1.0])):
             way = [(g + UP * lift, G1), (g, G1), (g + UP * lift, G1)]
@@ -233,6 +294,7 @@ def carry_dish(ctx, item, to, hand="right", lift=0.08):
     if picked is None:
         return _fail("no_base_pose:pick")
     n, way, plan = picked
+    ctx.note("carry_dish: side", side=n, things_near_each_side={k: crowded(k) for k in points})
     fail = drive(ctx, plan.base, "to the dish")
     if fail:
         return fail
@@ -259,7 +321,8 @@ def carry_dish(ctx, item, to, hand="right", lift=0.08):
     for turn in np.radians([0, 45, -45, 90, -90, 135, -135, 180]):
         H = rot_about(UP, turn) @ H0
         at = lambda q, H=H: _tool_hand_pose(rel, q, H)  # noqa: E731
-        down = [at(goal + UP * lift), at(goal + UP * 0.002), at(goal + UP * lift)]
+        high = max(lift, float(ctx.world.pose(item)[0][2] - goal[2]))  # over its place first, as high as it is now
+        down = [at(goal + UP * high), at(goal + UP * lift), at(goal + UP * 0.002), at(goal + UP * lift)]
         plan = r.plan({hand: down}, near=goal[:2], ignore=ign, carried=carried_bodies(ctx), radii=RADII, tol=0.008, stats=stats, straight_in=True)
         if plan is not None:
             break
@@ -270,12 +333,11 @@ def carry_dish(ctx, item, to, hand="right", lift=0.08):
     if fail:
         return fail
     park_idle(ctx, hand)  # driving folded it back in, right where this hand goes down
-    drop = max(0.0, r.tcp_pose(hand)[0][2] - down[0][0][2])
-    _rise_to(ctx, hand, down[0], 1.5)
-    r.wait(0.1 + drop * 0.3)
-    r.move_hands({hand: down[1]}, 1.2, steps=4)
+    r.move_hands({hand: down[0]}, 1.5, steps=6)
+    r.move_hands({hand: down[1]}, max(0.6, float(down[0][0][2] - down[1][0][2]) / 0.25), steps=6)
+    r.move_hands({hand: down[2]}, 1.2, steps=4)
     r.set_gripper(hand, 0.03)
-    r.move_hands({hand: down[2]}, 0.8, steps=3)
+    r.move_hands({hand: down[3]}, 0.8, steps=3)
     _release(ctx, hand)
     r.wait(0.3)
     q, Q = ctx.world.pose(item)
@@ -332,7 +394,7 @@ def put_in_holder(ctx, item, holder, hand="right", point="top", lift=0.08):
     _hold(ctx, hand, item)
     rel = item_grasp_rel(ctx, item, [hand])[hand]
     at = lambda c: _tool_hand_pose(rel, c, H)  # noqa: E731
-    way = [at(entry + UP * lift), at(entry + UP * 0.003), at(entry + UP * 0.0005), at(seat + UP * 0.0005), at(seat + UP * lift)]
+    way = [at(entry + UP * lift), at(entry + UP * 0.004), at(entry + UP * 0.0013), at(seat + UP * 0.0013), at(seat + UP * lift)]
     fail = _goto(ctx, hand, way, ign, "to the holder")
     if fail:
         return fail
@@ -644,9 +706,9 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
             r.set_gripper(h, r.max_opening)
             _release(ctx, h)
             r.wait(0.3)
-        _move(ctx, h, way[-1], 1.8, 6)  # above the way of the lid, which falls shut as the base leaves
+        r.raise_arm(h, 0.32)  # above the way of the lid, which falls shut as the base leaves
         if h != (*drop, *tip)[-1] and not (h in drop and r.park(h)):
-            _move(ctx, h, (np.array([*p0[:2], max(float(p0[2]), float(way[-1][0][2]))]), R0), 1.5, 6)  # and out of the other hand's way
+            _move(ctx, h, (np.array([*p0[:2], max(float(p0[2]), float(way[-1][0][2]))]), R0), 1.5, 6)  # out of the other hand's way
     r.push_ahead(0)
     r.push_ahead(-0.20)
     r.wait(0.8)
