@@ -681,7 +681,10 @@ second sleeve ended too far out, because its fold line was drawn from shoulders 
 lines are now fixed beforehand. That version passed 0 of 7, because it also took the sleeves 3 cm in from the end
 and the rest doubled back, as the grasp bench had already shown. They are now taken 1.2 cm in. With that, and with
 grippy insides and stickier cloth as above, 7 of 10 pass from one position: 4 of 5 on the tall design and 3 of 5 on the pitch arms
-(`docs/runs/hemfirst_pads_1230`), against 3 and 1 with the sides first. `Seen_5` fails on both, `Unseen_0` on the pitch arms.
+(`docs/runs/hemfirst_pads_1230`), against 3 and 1 with the sides first. From a second position it is only 4 of 10 (1 and 3), so 11 of 20 in all; sides first with pads
+hasn't been run there. `Seen_5` fails every time and `Seen_0` never does. In 7 of the 9 failures the sleeve ends lie too far apart: over all 40 sleeves the end
+came to rest a median 4.6 cm short of the hand's target, 1.5 cm of it while still held and the rest from springing back once let go. The hands now carry each sleeve
+1.5 cm further (`HEM_FIRST_PAST`). By moving the recorded sleeve ends that much, 13 to 16 of the 20 would pass; not yet run on simulated cloth.
 
 *Ending at the table's edge* (`--edge-out 0.05`), so that the hand that puts the garment away can grip an
 edge without first pulling the fold there (72 s a piece in `sim/clothes_storage`). Only the open

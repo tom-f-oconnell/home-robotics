@@ -130,6 +130,11 @@ LEG_PATHS = ("peak", "low")
 LEG_SHORT = 0.03
 # Long top, hem to shoulders: the hands go no further apart than this times the hem's own
 # width. Pulled wider, the hem springs back when let go (Seen_5: 5 to 6 cm).
+# --hem-first: how far past its mirrored place the hand carries a sleeve end. Of 40 sleeves (hal, 2026-12-30, hemfirst3_pads
+# seeds 0 and 1, at 1.5 cm) the end lay a median 4.6 cm short of the hand's target once all was let go: 1.5 cm while still
+# held, the rest from springing back. That was the miss on 7 of 20 shirts.
+# Folded like paper, this makes Seen_8 and Seen_0 too narrow by about 1 to 2 cm; as simulated cloth both stay 6 cm wider than that.
+HEM_FIRST_PAST = 0.03
 HEM_STRETCH = 1.1
 # --hem-width: "stretch" is that. It still pulls the hem up to 3 cm wider than it is when flat, because the fingers hold it
 # 1 to 2 cm in from its corners; let go, it springs back to 65 to 110% of its width with stickier cloth (hal, 2026-12-30, pads_seed0).
@@ -1130,7 +1135,7 @@ class Episode:
             if tip < body - 0.02:  # the sleeve would stay behind if the body were pulled: take the sleeve
                 # close to its end: 3 cm in, the rest of the sleeve doubled back (0 of 7 on hal, 2026-12-30)
                 g = slv + 0.012 * n
-                past = 0.015  # sleeves creep back once let go of
+                past = HEM_FIRST_PAST
             else:  # half-way between sleeve and crease
                 g = mid + 0.5 * (float((slv - mid) @ u) + long) * u + (body + 0.012) * n
             g[2] = TT
