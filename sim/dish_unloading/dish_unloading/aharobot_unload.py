@@ -302,8 +302,9 @@ class AhaRobotUnloader:
                     standing = abs((seen[2] if seen else d.xmat[b].reshape(3, 3))[2, 0]) > 0.4
                     tight = [w for w in look(tight=True) if w[0] not in used and w[0] not in blocked
                              and self._nothing_between(b, *w[1:])] if standing else []
-                    # last, with a finger sliding down a wall that the piece leans on
-                    ways = next((r for spare in (0.001, -0.002) for some in (ways, tight)
+                    # last, with a finger sliding down a wall that the piece leans on, or, by camera, up to
+                    # 6 mm into it: that far off can be the camera, and the second look comes before the grip
+                    ways = next((r for spare in (0.001, -0.002, -0.006)[:3 if closer else 2] for some in (ways, tight)
                                  if (r := self._room_for_hand(some, name, kind, loose, spare))), [])
             if not ways:
                 break
@@ -367,6 +368,11 @@ class AhaRobotUnloader:
                 near = sorted((w for w in look() + (look(tight=True) if "tight" in gname else []) if w[0] not in used and w[0] not in blocked),
                               key=lambda w: (w[0] != gname, -np.trace(w[2].T @ Rt)))
                 way = self._fits_here(near, name, loose)
+                if way is None and kind in CUTLERY and abs(seen[2][2, 0]) > 0.4:
+                    more = [w for w in look(tight=True) if w[0] not in used and w[0] not in blocked]
+                    more = self._room_for_hand(more, name, kind, loose, 0.0)
+                    # near the way the hand points now, which the arm can surely do
+                    way = self._fits_here(sorted(more, key=lambda w: -np.trace(w[2].T @ Rt)), name, loose)
                 if way is None:
                     blocked.add(gname)
                     if replans < 4:
