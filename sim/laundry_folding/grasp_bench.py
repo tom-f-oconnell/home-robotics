@@ -361,7 +361,9 @@ def main():
     ap.add_argument("--width", type=float, default=0.12, help="m, length of the edge")
     ap.add_argument("--device", default=None)
     ap.add_argument("--out", type=Path, default=Path("fold_runs/bench"))
+    ap.add_argument("--friction", type=num(float), default=None, help="as in fold_garment.py, with commas")
     a = ap.parse_args()
+    fn.MU = tuple(a.friction) if a.friction else None
     for case in itertools.product(a.robot, a.yaw, a.lean, a.inset, a.opening, a.closed, a.release, a.drop_clear, a.grab_height):
         robot, *rest, height = case
         bench(robot, a.device, *rest, a.cell, a.width, a.out, wipe=a.wipe, wipe_clear=0.006, grab_height=height,

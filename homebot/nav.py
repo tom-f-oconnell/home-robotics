@@ -18,6 +18,7 @@ import math
 import numpy as np
 
 CELL = 0.10  # m
+TOUCH = 0.008  # m the final route keeps from everything, all along it
 # 16 headings whose straight moves end exactly on the lattice
 MOVES = [(1, 0), (2, 1), (1, 1), (1, 2), (0, 1), (-1, 2), (-1, 1), (-2, 1), (-1, 0), (-2, -1), (-1, -1), (-1, -2), (0, -1), (1, -2), (1, -1), (2, -1)]
 HEAD = [math.atan2(b, a) for a, b in MOVES]
@@ -94,6 +95,11 @@ class Navigator:
         self._now, self._r, self._carried, self._seen, self.last = now, robot, carried, {}, {}
         s = self._s = tuple(map(float, robot.base_pose()))
         self._start_near = robot.near_things(s, carried)
+        self._cut = set()  # moves that a closer look ruled out
+        self._search()
+
+    def _search(self):
+        s = self._s
         self.dist, self.parent, heap = {}, {}, []
         # onto the lattice: from here, or first straight back or forward out of a tight place
         outs, c_, s_ = [()], math.cos(s[2]), math.sin(s[2])
@@ -114,6 +120,8 @@ class Navigator:
                         p = self._pose((i, j, h))
                         for way in self._legs(o, p):
                             if self._clear(o, way):
+                                if (None, (i, j, h)) in self._cut:
+                                    continue
                                 way = [*out, *way]
                                 heapq.heappush(heap, (self._way_cost(s, way), len(heap), (i, j, h), way))
                                 break
@@ -128,7 +136,7 @@ class Navigator:
             i, j, h = n
             a, b = MOVES[h]
             for m in ((i + a, j + b, h), (i - a, j - b, h), (i, j, (h + 1) % 16), (i, j, (h - 1) % 16)):
-                if m in self.dist:
+                if m in self.dist or (n, m) in self._cut:
                     continue
                 q = self._pose(m)
                 if x0 <= q[0] <= x1 and y0 <= q[1] <= y1 and self._leg(p, q, step=0.12):
@@ -144,6 +152,25 @@ class Navigator:
         self.survey(robot, carried)
         return len(self.dist)
 
+    def nodes(self):
+        """The lattice poses the last survey reached: (keys, poses (n, 3), how far each is to drive)."""
+        keys = list(self.dist)
+        return keys, np.array([self._pose(n) for n in keys]).reshape(-1, 3), np.array([self.dist[n] for n in keys])
+
+    def still_reached(self, blocked) -> set:
+        """Which of the lattice poses the base could still get to if it could not stand in
+        `blocked` (a set of keys): for asking what would be cut off before putting something down."""
+        todo = [n for n, frm in self.parent.items() if isinstance(frm, list) and n not in blocked]
+        got = set(todo)
+        while todo:
+            i, j, h = todo.pop()
+            a, b = MOVES[h]
+            for n in ((i + a, j + b, h), (i - a, j - b, h), (i, j, (h + 1) % 16), (i, j, (h - 1) % 16)):
+                if n in self.dist and n not in got and n not in blocked:
+                    got.add(n)
+                    todo.append(n)
+        return got
+
     def lower_bound(self, x, y, yaw):
         """About how far it is to drive to a place; infinite if no lattice pose near it was reached."""
         i, j, best = math.floor(x / CELL), math.floor(y / CELL), math.inf
@@ -155,10 +182,41 @@ class Navigator:
                         best = min(best, c + 0.3 * dh)
         return best
 
+    def _brushes(self, p, way) -> bool:
+        """A closer look at a stretch of the way: whether anything comes nearer than TOUCH
+        between the poses the search checked (a corner swings 8 cm from one to the next)."""
+        for q in way:
+            dyaw = _wrap(q[2] - p[2])
+            n = int(max(math.hypot(q[0] - p[0], q[1] - p[1]) / 0.02, abs(dyaw) / 0.03, 1))
+            for t in np.linspace(0, 1, n + 1)[1:]:
+                k = (p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1]), p[2] + t * dyaw)
+                if k not in self._fine:
+                    near = self._r.near_things(k, self._carried)
+                    self._fine[k] = any(d < min(TOUCH, self._start_near.get(g, 1.0) - 0.004) for g, d in near.items())
+                if self._fine[k]:
+                    return True
+            p = q
+        return False
+
     def __call__(self, robot, goal, carried=()):
         """Waypoints [(x, y, yaw), ...], each leg a turn on the spot or a straight drive along
         the heading; None if there is no way (self.last says why)."""
         self.survey(robot, carried)
+        self._fine, bad = {}, set()
+        for _ in range(12):
+            cut = len(self._cut) + len(bad)
+            way = self._route(goal, bad)
+            if way is not None or len(self._cut) + len(bad) == cut:
+                return way
+            if self._cut:
+                self._search()
+        self.last["why"] = "every way found passes too close to something"
+        return None
+
+    def _route(self, goal, bad):
+        """The cheapest way to the goal; None if there is none, or if a closer look ruled this
+        one out: then what was wrong with it is added to self._cut or `bad` and it is worth
+        asking again."""
         goal, s = tuple(map(float, goal)), self._s
         if math.hypot(goal[0] - s[0], goal[1] - s[1]) < 1e-4 and abs(_wrap(goal[2] - s[2])) < 1e-4:
             return []
@@ -167,7 +225,7 @@ class Navigator:
             return None
         best = None
         for way in self._legs(s, goal):
-            if self._clear(s, way):
+            if self._clear(s, way) and not self._brushes(s, way):
                 best = (self._way_cost(s, way), None, way)
                 break
         i0, j0, cands = round(goal[0] / CELL), round(goal[1] / CELL), []
@@ -181,7 +239,10 @@ class Navigator:
         for c, n, way in cands[:400]:
             if best is not None and c >= best[0]:
                 break
-            if self._clear(self._pose(n), way):
+            if n not in bad and self._clear(self._pose(n), way):
+                if self._brushes(self._pose(n), way):
+                    bad.add(n)
+                    continue
                 best = (c, n, way)
                 break
         if best is None:
@@ -192,6 +253,13 @@ class Navigator:
         while n is not None:
             frm = self.parent[n]
             pts.insert(0, self._pose(n))
+            if isinstance(frm, list):
+                if self._brushes(s, frm):
+                    self._cut.add((None, n))
+                    return None
+            elif self._brushes(self._pose(frm), [self._pose(n)]):
+                self._cut |= {(frm, n), (n, frm)}
+                return None
             if isinstance(frm, list):
                 pts = [tuple(q) for q in frm] + pts
                 break

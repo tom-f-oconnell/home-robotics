@@ -66,7 +66,7 @@ def setup(seed, run_dir=None, robot=None, grains=lb.N_GRAINS):
     env = SimpleEnv(xml, start=start, footprints=feet, robot=robot, seed=seed)
     n = len(lay.clumps)
     env.props["bed"] = bed = lb.LitterBed(env.model, env.data, n)
-    env.hooks.append(bed)
+    env.hooks += [bed, tc.LimpTape(env.model, env.data)]
     items = lb.tool_entries(lay) + tc.loop_entries()
     can_item = tc.tool_entry()
     can_item["location"].update(pos=[can[0], can[1], 0.0], yaw_deg=math.degrees(can[2]))
