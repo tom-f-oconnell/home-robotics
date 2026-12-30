@@ -2427,6 +2427,7 @@ def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
     return abs(y - to_y) < (0.016 if t == "bowl" else 0.02) and d.xmat[b][8] > 0.95
 
 
+PATIENT = False  # search longer for a way into the rack (the second try at a dish)
 ROOM_TO_LET_GO = 0.03  # m each finger must be able to open where a plate is let go
 MISSED = 0.04  # m from its place at which a cup or bowl is not let go
 PRESS = 12.0  # N the closed fingertips press on a plate to slide it
@@ -2578,6 +2579,13 @@ def stands(env, item, pos, R, seconds=1.0) -> bool:
         if any(d2.xmat[o][8] - d.xmat[o][8] > 0.1 or np.linalg.norm(d2.xpos[o] - d.xpos[o]) > 0.03 for o in others):
             return False
     return True
+
+
+def _rack_span(m, rack):
+    """The rack's outline in its own frame: smallest and largest (x, y) of its wires' middles."""
+    ids = [i for i in range(m.ngeom) if m.geom_bodyid[i] == m.body(rack).id and m.geom_contype[i]]
+    p = m.geom_pos[ids][:, :2]
+    return p.min(0), p.max(0)
 
 
 def fingers_clear(env, item, p, R, opening, spare=0.004) -> bool:
@@ -2757,11 +2765,13 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
             tr.notes.append(f"the {t} doesn't fit at its place in the rack")
         else:
             place_held(ctrl, env, it, t, tr, rel, True, release=opening, cands=[p[:2] for p in places], groups=groups,
-                       passes=(400,) if FREE_SPOTS else (400, 1500))
+                       passes=(400,) if FREE_SPOTS and not PATIENT else (400, 1500))
         if FREE_SPOTS and high_wall and tr.stage == "plan place":
             # The arm can't get in there past the other dishes: anywhere else in the rack where it
             # would stand, nearest first
-            grid = [(dx, dy) for dx in np.arange(-0.28, 0.29, 0.04) for dy in np.arange(-0.16, 0.17, 0.04) if dx or dy]
+            (x0, y0), (x1, y1) = _rack_span(m, "upper_rack")
+            grid = [(x - tgt.pos[0], y - tgt.pos[1]) for x in np.arange(x0 + rt, x1 - rt + 0.001, 0.03)
+                    for y in np.arange(y0 + rt, y1 - rt + 0.001, 0.03)]
             # places the dishes still to come were meant to have, last
             to_come = [(v.pos[:2], ITEM_TYPES[v.type].dims[1]) for n, v in env.layout.rack_targets.items()
                        if n != it.name and v.where == tgt.where and abs(Rr.T @ (d.xpos[m.body(n).id] - o)).max() > 0.4]
@@ -2771,7 +2781,7 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
             there = np.array([p[:2] for p in there if abs(p).max() < 0.4] or [[9.0, 9.0]])
             grid = [q for q in grid if np.linalg.norm(there - tgt.pos[:2] - q, axis=1).min() > 1.5 * rt]  # not on top of another
             groups = [[p[:2] for p in fitting((q,), False, LEANS[:1])] for q in grid]
-            groups = [q for q in groups if q][:30]
+            groups = [q for q in groups if q]
             tr.notes.append(f"looking further away in the rack: it fits at {len(groups)} other places")
             if groups:  # half a dozen places at a time
                 groups = [sum(groups[k:k + 6], []) for k in range(0, len(groups), 6)]

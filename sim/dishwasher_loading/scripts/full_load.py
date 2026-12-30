@@ -218,6 +218,7 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
                          f"up {d.xmat[b][8]:.2f}")
         al.keep_awake(m, d, [it.name])
         for attempt in (1, 2):
+            al.PATIENT = attempt == 2
             ctrl.run(1.0)
             if eyes:
                 eyes.next_item(it.name, it.pos)
