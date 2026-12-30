@@ -1509,8 +1509,9 @@ def main():
     ap.add_argument("--leg-short", type=float, default=LEG_SHORT, help="long trousers: m short of the waistband that a cuff is let go")
     ap.add_argument("--no-hem-clamp", action="store_true",
                     help="long top: hem corners go right to the shoulders, however wide apart (see HEM_STRETCH)")
-    ap.add_argument("--hem-first", action="store_true",
-                    help="short top: fold the hem up before the sides, collar away from the robot (see fold_hem_first)")
+    ap.add_argument("--hem-first", action=argparse.BooleanOptionalAction, default=None,
+                    help="short top: fold the hem up before the sides, collar away from the robot (see fold_hem_first). Default: on for "
+                         "the pitch arms, off for the others and with --resume, --edge-out or --layout; --no-hem-first folds the sides first")
     ap.add_argument("--square", choices=SQUARES, default=SQUARES[0],
                     help="long tops and short trousers: folded edge parallel to the table's front, see SQUARES")
     ap.add_argument("--edge-out", type=float, default=0.0,
@@ -1535,6 +1536,9 @@ def main():
     ap.add_argument("--robot", default="stock", help="a robot from robot/aharobot/variants.py")
     a = ap.parse_args()
     au.use_robot(a.robot)
+    if a.hem_first is None:
+        a.hem_first = (a.garment == "top_short" and a.robot.startswith("pitch")
+                       and not (a.resume or a.edge_out or a.layout))
     if a.layout is None:
         a.layout = "auto" if a.garment == "top_short" and not (a.resume or a.edge_out or a.hem_first) else "fixed"
     if (a.resume is None) != (a.at is None):
