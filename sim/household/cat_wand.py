@@ -10,27 +10,47 @@ Wand frame: origin at the bottom of the handle, z along the rod.
 """
 
 HANDLE_L, HANDLE_R = 0.20, 0.015  # foam; the hand holds it GRASP_Z up
-GRASP_Z = 0.12
+GRASP_Z = 0.14
 LENGTH = 1.02  # bottom of the handle to the tip
-STRING = 0.85
-CUP_H, CUP_IN = 0.05, 0.021  # the cup it stands in: height, half width inside
+STRING = 0.60  # tied off short: hanging free it then ends above the hand, and a short string is harder to get wrapped up in
+CUP_H, CUP_IN = 0.07, 0.019  # the cup it stands in: height, half width inside
 TOY_R = 0.02
+BLOCK_H = 0.10  # the cup stands on a block, so that the hand can come from a little below without meeting the furniture
+# A printed clip round the handle: two ribs either side of where the fingers go, and a square foot
+# that keeps the wand from turning in its cup. Two fingers pinching a round handle can't stop it
+# turning about the line between them; ribs can. They lie along the hand's approach, 25 degrees
+# from below, so the clip also sets the angle. AhaRobot's fingers are 2 cm wide and sit from
+# 16 mm below the grasp point to 4 mm above it, across the approach.
+APPROACH = (0.0, -0.906, 0.423)
+ACROSS = (0.0, 0.423, 0.906)
+RIB_GAP, RIB_T = 0.0025, 0.003
+FOOT = 0.0165  # half side
 
 
-def mjcf(pos, toy_offset=(0.0, 0.14)) -> str:
-    """The wand at `pos` (bottom of its handle), its cup, and the toy hanging from its tip, over
+def mjcf(pos, toy_offset=(0.0, 0.10), clip=True) -> str:
+    """The wand at `pos` (bottom of its handle), its cup on a block, and the toy hanging from its tip, over
     the side at toy_offset."""
     x, y, z = pos
     w = 0.004
     c = CUP_IN + w
     cup = "".join(f'<geom type="box" size="{sx} {sy} {CUP_H / 2}" pos="{px} {py} {CUP_H / 2}" rgba="0.3 0.3 0.35 1"/>'
                   for sx, sy, px, py in ((w, c + w, c, 0), (w, c + w, -c, 0), (c + w, w, 0, c), (c + w, w, 0, -c)))
+    cup += f'<geom type="box" size="{c + w} {c + w} {BLOCK_H / 2}" pos="0 0 {-BLOCK_H / 2}" rgba="0.3 0.3 0.35 1"/>'
+    ribs = ""
+    if clip:
+        for k, off in enumerate((-0.016 - RIB_GAP - RIB_T / 2, 0.004 + RIB_GAP + RIB_T / 2)):
+            px = [GRASP_Z * (i == 2) + off * ACROSS[i] - 0.004 * APPROACH[i] for i in range(3)]
+            ribs += (f'<geom name="wand_rib{k}" type="box" size="0.026 0.026 {RIB_T / 2}" pos="{px[0]} {px[1]} {px[2]}" '
+                     f'xyaxes="1 0 0 0 {-APPROACH[1]} {-APPROACH[2]}" mass="0.004" rgba="0.95 0.8 0.1 1" friction="0.3 0.005 0.0001" solref="0.008 1"/>')
+        ribs += (f'<geom name="wand_foot" type="box" size="{FOOT} {FOOT} 0.02" pos="0 0 0.0195" mass="0.006" rgba="0.95 0.8 0.1 1" '
+                 'friction="0.3 0.005 0.0001" solref="0.01 1"/>')
     a, b = 0.42, 0.72  # where it bends
     rod = 'type="capsule" rgba="0.15 0.35 0.75 1" friction="0.4 0.005 0.0001" solref="0.02 1"'
     return f'''<body name="wand_cup" pos="{x} {y} {z - 0.001}">{cup}</body>
 <body name="cat_wand" pos="{x} {y} {z + 0.001}"><freejoint name="cat_wand_free"/>
   <geom name="wand_handle" type="cylinder" size="{HANDLE_R} {HANDLE_L / 2}" pos="0 0 {HANDLE_L / 2}" mass="0.040" rgba="0.12 0.12 0.12 1"
         friction="1.0 0.02 0.0002" condim="4" solref="0.01 1" solimp="0.9 0.97 0.003"/>
+  {ribs}
   <geom {rod} size="0.004" fromto="0 0 {HANDLE_L} 0 0 {a}" mass="0.022"/>
   <body name="wand_mid" pos="0 0 {a}"><joint name="wand_bend1" type="ball" stiffness="9" damping="0.12" armature="0.0005"/>
     <geom {rod} size="0.003" fromto="0 0 0 0 0 {b - a}" mass="0.014"/>

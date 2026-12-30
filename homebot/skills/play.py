@@ -1,0 +1,367 @@
+"""Playing with a cat with a wand toy. Uses the motion streaming of homebot.robot.Robot, the cat
+guard (homebot/animals.py) and the house tool list; the wand can be any stick with a string."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ..core import Check, Context, SkillResult, skill
+from ..robot import rot_about
+from .manipulation import carried_bodies, drive, keeps_roll
+
+DT = 0.05  # s between commands
+ORBIT = 0.35  # m from the shoulder to the hand; the hand swings round the shoulder so that every robot design can follow
+HAND_Z = 0.84  # m: above what a standing cat reaches
+MAX_AZ = np.radians(50)
+LOW, DRAG, HOP = np.radians(-24), np.radians(-17), np.radians(-7)  # rod down for slack, for dragging, up to lift the toy
+TUG = 0.45  # share of a wrist motor's limit beyond its resting load that counts as the cat pulling
+
+
+def _wrap(a):
+    return float((a + np.pi) % (2 * np.pi) - np.pi)
+
+
+def _aim(base_yaw, az, el):
+    a = base_yaw + az
+    return np.array([np.cos(el) * np.cos(a), np.cos(el) * np.sin(a), np.sin(el)])
+
+
+class _Wand:
+    """The held wand, steered by where it points: azimuth from straight ahead (left positive), elevation."""
+
+    def __init__(self, ctx, item, hand):
+        self.ctx, self.r, self.item, self.hand = ctx, ctx.robot, item, hand
+        it = ctx.tools.get(item)
+        self.tip_len = float(it["features"]["tip"]["pos"][2])
+        self.toy = it["features"]["toy"]
+        self.string = float(it["features"]["string_m"])
+        self.shoulder = np.asarray(self.r.shoulder(hand), float)  # in the base's frame
+        self.axis_h = None
+        self.look()
+        self.first_axis = self.axis_h.copy()
+
+    def look(self):
+        """Which way the rod points in the hand now (it turns between the fingers when the cat pulls).
+        On the real robot: the wrist camera sees the rod."""
+        _, R = self.ctx.world.pose(self.item)
+        _, H = self.r.tcp_pose(self.hand)
+        a = H.T @ R[:, 2]
+        self.axis_h = a if self.axis_h is None else 0.7 * self.axis_h + 0.3 * a
+        self.axis_h = self.axis_h / np.linalg.norm(self.axis_h)
+
+    def turned_deg(self):
+        return float(np.degrees(np.arccos(np.clip(self.axis_h @ self.first_axis, -1, 1))))
+
+    def tip(self):
+        p, R = self.ctx.world.pose(self.item)
+        return p + R[:, 2] * self.tip_len
+
+    def hand_pose(self, az, el, z, orbit=ORBIT):
+        """Hand pose that makes the rod point at (az, el), the hand turned about the rod so that its
+        fingers stay in the upright plane through it. Continuous from the rod straight up
+        (el = 90 degrees) to pointing at the floor, which is how both robot designs get there
+        without their wrists having to flip."""
+        x, y, yaw = self.r.base_pose()
+        a = yaw + az
+        s = np.array([x, y, 0]) + rot_about([0, 0, 1], yaw) @ np.array([self.shoulder[0], self.shoulder[1], 0])
+        p = s + orbit * np.array([np.cos(a), np.sin(a), 0]) + [0, 0, z]
+        w, n = _aim(yaw, az, el), np.array([-np.sin(a), np.cos(a), 0.0])  # n: level, to the left
+        wh = self.axis_h
+        nh = np.cross(wh, [0, 0, 1.0])
+        nh /= np.linalg.norm(nh)
+        return p, np.c_[w, n, np.cross(w, n)] @ np.c_[wh, nh, np.cross(wh, nh)].T
+
+
+def _spot(ctx, W, need=0.9):
+    """Where to stand: a base pose with clear floor in the fan the toy moves in, and room round it.
+    Tries a grid over the room; the nearest good one wins."""
+    r, room = ctx.robot, ctx.memory.get("room")
+    x0, y0, yaw0 = r.base_pose()
+    if room is None:
+        return (x0, y0, yaw0), None
+    az = np.linspace(-MAX_AZ, MAX_AZ, 9)
+    fan = np.array([(ra * np.cos(a), ra * np.sin(a)) for ra in (0.9, 1.15, 1.4, 1.65) for a in az]) + W.shoulder[:2]
+    out = []
+    for x in np.arange(-room.length / 2 + 0.4, room.length / 2 - 0.3, 0.15):
+        for y in np.arange(-room.width / 2 + 0.4, room.width / 2 - 0.3, 0.15):
+            for yaw in np.arange(-np.pi, np.pi, np.pi / 8):
+                c, s = np.cos(yaw), np.sin(yaw)
+                pts = np.c_[x + c * fan[:, 0] - s * fan[:, 1], y + s * fan[:, 0] + c * fan[:, 1]]
+                share = float(room.free_cells(pts, 0.08, legs=False).mean())
+                if share < 0.6 or r.keep_out(x, y, yaw):
+                    continue
+                cost = np.hypot(x - x0, y - y0) + 0.3 * abs(_wrap(yaw - yaw0)) + 8.0 * max(0.0, need - share)
+                out.append((cost, share, (float(x), float(y), float(yaw))))
+    out.sort(key=lambda o: o[0])
+    return out, None
+
+
+@skill(start="the hand holds the wand by its handle; robot.guard is a CatGuard",
+       success="the robot kept its limits (base still, rod and toy speeds), ended on a catch or on the cat leaving, "
+               "and holds the wand with the toy free",
+       recovery="cat_took_the_toy: a person gets the wand back (never pull); cat_not_seen: look for the cat first; "
+                "no_room: clear some floor or name another room",
+       hands="one", status="candidate", tags=("animal", "tool", "wand"))
+@keeps_roll
+def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float = 90.0, max_tip_speed: float = 1.1,
+                   catches_every: int = 3, bored_after: float = 40.0, seed: int = 0):
+    """Play with a cat with a wand toy held in one hand: stand still in open floor, make the toy dart away
+    from the cat, twitch, hop and pause, let the cat catch it regularly, go slack when it holds on, and
+    finish on a catch.
+
+    The base does not move during play. The hand stays above 90 cm, the rod's tip above 50 cm and
+    under max_tip_speed. The toy never moves towards the cat. A pull felt in the wrist is answered with slack;
+    a pull that goes on for 6 s at the end of the slack makes the hand let go. While the cat is at the
+    robot the rod is up and the hanging toy only sways, to draw it off."""
+    r = ctx.robot
+    if getattr(r, "guard", None) is None:
+        return SkillResult(False, [Check("start_cat_guard", False, source="robot")], "start:no_cat_guard")
+    if ctx.memory.get("held", {}).get(hand) != item:
+        return SkillResult(False, [Check("start_holds_wand", False, source="robot")], "start:not_holding")
+    rng = np.random.default_rng(seed)
+    G, watch = r.guard, r.guard.watch
+    W = _Wand(ctx, item, hand)
+
+    # ---- to a spot with open floor, the rod upright and the arm in
+    p, R = r.tcp_pose(hand)
+    r.move_hands({hand: (p + [0, 0, max(0.0, 1.05 - p[2])], R)}, 1.0, steps=2)
+    spots, _ = _spot(ctx, W)
+    if isinstance(spots, list):
+        if not spots:
+            return SkillResult(False, [Check("open_floor", False, source="robot")], "no_room")
+        fail = None
+        for _, share, b in spots[:6]:
+            fail = drive(ctx, b, "to the open floor")
+            if fail is None:
+                break
+            if "clear route" not in str(fail.outputs):
+                return fail
+        if fail is not None:
+            return fail
+        ctx.note("play spot", base=b, clear_share=round(share, 2))
+
+    def stream(az, el, z, rate=1.2):
+        return r.stream_hand(hand, W.hand_pose(az, el, z), DT, max_rate=rate)
+
+    # ---- rod down in front, slowly: straight up first, the hand in close, then down
+    up_z = r.tcp_pose(hand)[0][2]
+    q_goal = r.reachable_here({hand: [W.hand_pose(0.0, np.pi / 2, up_z)]}, ignore=carried_bodies(ctx), tol=0.012)
+    if q_goal is None:
+        return SkillResult(False, [Check("play_pose_reachable", False, getattr(r, "last_unreachable", None), source="robot")], "play_pose_unreachable")
+    if not r.arm_to(hand, q_goal[hand][0]):
+        return SkillResult(False, [Check("arm_path_found", False, r.last_unreachable, source="robot")], "no_arm_path")
+    worst = 0.0
+    for k in range(int(3.5 / DT)):
+        f = 0.5 - 0.5 * np.cos(np.pi * min(1.0, (k + 1) / (3.0 / DT)))
+        W.look()
+        worst = max(worst, stream(0.0, np.pi / 2 + f * (DRAG - np.pi / 2), up_z + f * (HAND_Z - up_z)))
+    ctx.note("rod lowered", worst_ik_error=round(worst, 3), rod_in_hand=W.axis_h)
+
+    def wrist():
+        return {k: v for k, v in r.joint_effort().items() if k.startswith(hand) and "wrist" in k}
+
+    # what the wrist carries with nobody pulling depends on how far down the rod points: weigh it at three angles
+    levels, resting = (LOW, DRAG, HOP), []
+    e = DRAG
+    for lv in levels:
+        got = []
+        for k in range(int(1.2 / DT)):
+            e += float(np.clip(lv - e, -0.6 * DT, 0.6 * DT))
+            stream(0.0, e, HAND_Z)
+            if k * DT > 0.8:
+                got.append(wrist())
+        resting.append({k: float(np.mean([g[k] for g in got])) for k in got[0]})
+
+    def pull():
+        """How much harder a wrist motor works than the rod alone asks for, as a share of its limit."""
+        return max(abs(v - float(np.interp(el, levels, [q[k] for q in resting]))) for k, v in wrist().items())
+
+    # ---- the game
+    t0 = t = 0.0
+    az, el, z = 0.0, e, HAND_Z
+    plan, until, darts, caught, slack_t, pull_t = "pause", 1.0, 0, 0, 0.0, 0.0
+    az_goal, last_seen_near, end = 0.0, 0.0, None
+    winding, held_t, held, confirmed, felt, visits = False, 0.0, False, False, False, 0.0
+    tease_from = np.zeros(2)
+    peak = {"tip_speed": 0.0, "tip_min_z": 9.0, "wrist_load": 0.0}
+    tip_v, tip_prev, toy_hist = 0.0, W.tip(), []
+    base0 = np.array(r.base_pose())
+    log, load, slack_load = [], 0.0, 0.0
+
+    def go(name, secs):
+        nonlocal plan, until
+        plan, until = name, t + secs
+        log.append((round(t, 1), name))
+
+    hard_stop = seconds + 60.0
+    while True:
+        t += DT
+        W.look()
+        x, y, yaw = r.base_pose()
+        s = np.array([x, y]) + (rot_about([0, 0, 1], yaw) @ [*W.shoulder[:2], 0])[:2]
+        toy = ctx.world.pose(W.toy)[0]
+        toy_hist = (toy_hist + [toy.copy()])[-int(0.6 / DT):]
+        toy_still = float(np.linalg.norm(toy_hist[-1] - toy_hist[0])) < 0.05
+        cat = watch.xy if watch.age < 3.0 else None
+        toy_az = _wrap(np.arctan2(*(toy[:2] - s)[::-1]) - yaw)
+        load = 0.6 * load + 0.4 * pull()
+        if plan == "dead" and until - t < 0.5:
+            slack_load = load  # with the string slack there is nothing to feel: whatever is left is the scale's error
+        peak["wrist_load"] = max(peak["wrist_load"], load)
+        near = cat is not None and float(np.linalg.norm(cat - toy[:2])) < 0.36
+        if cat is not None and float(np.linalg.norm(cat - toy[:2])) < 1.5:
+            last_seen_near = t
+        # has the cat got the toy? it is at the cat and has stopped following the rod
+        if near and (toy_still or load > TUG) and plan not in ("dart",):
+            held_t += DT
+        elif near and load > TUG:
+            held_t += DT
+        else:
+            held_t = 0.0
+        if not held and held_t > 0.4:
+            held, confirmed, darts, felt = True, False, 0, False
+            go("dead", rng.uniform(2.0, 4.0))
+        if held and not felt and load > 0.6 * TUG:  # something pulls on the string: a catch, not just a cat beside the toy
+            felt, caught = True, caught + 1
+        if held and plan == "tease":
+            toy_moved = float(np.linalg.norm(toy[:2] - tease_from))
+            if toy_moved > 0.10 and load - slack_load < 0.5 * TUG:  # it came along: the cat has let go
+                held, held_t = False, 0.0
+                go("pause", 0.2)
+            elif t > until - 0.1 and load - slack_load < 0.4 * TUG:  # nothing pulls back: it is not held, the string was only slack
+                held, held_t = False, 0.0
+                go("pause", 0.2)
+            elif t > until - 0.1 and not confirmed:
+                confirmed = True
+                if not felt:
+                    felt, caught = True, caught + 1
+        if held and not near:
+            held = False
+        # ending
+        if end is None and t > hard_stop:
+            end = "time_up"
+        if t > seconds and not winding and end is None:
+            winding = True  # slower and slower until it is caught once more
+        if winding and held and (confirmed or felt) and plan == "dead" and end is None:
+            end = "ended_on_a_catch"
+        if end is None and t - last_seen_near > bored_after:
+            end = "cat_lost_interest" if cat is not None else "cat_not_seen"
+        # the cat pulls: give slack; if it goes on, let go
+        if load > TUG:
+            pull_t += DT
+        else:
+            pull_t = max(0.0, pull_t - 2 * DT)
+        if pull_t > 6.0:
+            r.set_gripper(hand, 0.06, 0.4)
+            ctx.memory.get("held", {}).pop(hand, None)
+            ctx.memory.get("tool_in_hand", {}).pop(hand, None)
+            end = "cat_took_the_toy"
+            break
+        if end is not None and not held:
+            break
+        if end is not None and t > hard_stop + 60:
+            break
+        visiting = cat is not None and r.base_gap(cat) < 0.45 and not held
+        if visiting:
+            visits += DT
+        # what the toy does next
+        if t > until and (end is None or held):
+            if held:
+                if plan == "dead":
+                    go("tease", 2.0)
+                    tease_from = toy[:2].copy()
+                    az_goal = toy_az + (0.8 if toy_az < 0 else -0.8)
+                else:
+                    go("dead", rng.uniform(0.8, 1.6))
+            elif plan == "dart" or plan == "hop":
+                # after enough chases the toy "gets tired" where the cat can have it
+                go("tired", rng.uniform(2.5, 4.0)) if darts % catches_every == 0 or winding else go("pause", rng.uniform(0.4, 1.2))
+            else:
+                cat_az = None if cat is None else _wrap(np.arctan2(*(cat - s)[::-1]) - yaw)
+                side = 1.0 if cat_az is None else np.sign(toy_az - cat_az) or 1.0  # the way that leads off from the cat
+                room_left = MAX_AZ - side * az
+                far = rng.uniform(0.45, 0.95) * (0.6 if winding else 1.0)
+                if room_left < 0.3:
+                    # at the end of the fan with the cat behind it: lift the toy over, high, rather than drag it at the cat
+                    go("hop", 1.6)
+                    az_goal = float(np.clip(az - side * rng.uniform(0.7, 1.1), -MAX_AZ, MAX_AZ))
+                    darts += 1
+                elif rng.random() < 0.3 and cat is not None and not near:
+                    go("twitch", rng.uniform(1.0, 2.5))
+                    az_goal = az
+                else:
+                    go("dart", 0.9)
+                    az_goal = float(np.clip(az + side * min(far, room_left), -MAX_AZ, MAX_AZ))
+                    darts += 1
+        # commands for this tick
+        reach = ORBIT + np.cos(el) * (W.tip_len - 0.12)
+        top = max_tip_speed / reach * (0.6 if winding else 1.0)
+        w_az, w_el, w_z, tease_el = az, DRAG, HAND_Z, None
+        if load > TUG or plan == "dead" or held:
+            w_az = float(np.clip(toy_az, -MAX_AZ, MAX_AZ))  # rod over the toy, tip low: as much slack as there is
+            w_el, top = LOW, 0.5
+            if plan == "tease" and load < TUG:  # a small pull sideways: does it come along? Gently, or the wrist feels its own starts and stops
+                w_az, w_el, top, tease_el = float(np.clip(az_goal, -MAX_AZ, MAX_AZ)), DRAG, 0.4, 0.2
+        elif plan == "dart":
+            w_az = az_goal
+        elif plan == "twitch":
+            w_az = az_goal + 0.12 * np.sin(2 * np.pi * 1.0 * t)
+        elif plan == "hop":
+            w_el, w_z = HOP, HAND_Z + 0.08  # the toy leaves the floor, then crosses
+            if el > HOP - 0.05:
+                w_az = az_goal
+            top *= 0.8
+        elif plan == "tired":
+            w_az, top = az_goal + 0.08 * np.sin(2 * np.pi * 0.6 * t), 0.4
+        el_top = 0.9 if tease_el is None else tease_el
+        if visiting:  # at the robot, so it can be under the rod in no time: no darting over its head.
+            # Rod up slowly, unless the cat is right there, and the hanging toy sways to draw it off
+            along = tip_prev[:2] - s
+            f = float(np.clip((cat - s) @ along / max(along @ along, 1e-6), 0, 1))
+            beside = float(np.linalg.norm(cat - s - f * along))
+            if plan != "visited":
+                go("visited", 0.0)
+                az_goal = az
+            until, top = t + 0.3, 0.6
+            w_az = az_goal + (0.15 if beside > 0.35 else 0.06) * np.sin(2 * np.pi * 0.6 * t)
+            w_el, w_z, el_top = (el if beside < 0.15 else HOP), z, 0.25
+        az += float(np.clip(w_az - az, -top * DT, top * DT))
+        el += float(np.clip(w_el - el, -el_top * DT, el_top * DT))
+        z += float(np.clip(w_z - z, -0.25 * DT, 0.25 * DT))
+        stream(az, el, z, rate=max(1.4, 1.3 * top))
+        tip = W.tip()
+        tip_v = 0.5 * tip_v + 0.5 * float(np.linalg.norm(tip - tip_prev)) / DT
+        tip_prev = tip
+        peak["tip_speed"] = max(peak["tip_speed"], tip_v)
+        peak["tip_min_z"] = min(peak["tip_min_z"], float(tip[2]))
+    base_moved = float(np.linalg.norm(np.array(r.base_pose())[:2] - base0[:2]))
+    out = {"ended": end, "played_s": round(t, 1), "catches_counted": caught, "wand_turned_in_hand_deg": round(W.turned_deg(), 1),
+           "cat_at_the_robot_s": round(visits, 1), "log": log, "guard": dict(G.log)}
+    if end == "cat_took_the_toy":
+        return SkillResult(False, [Check("wand_still_held", False, source="robot", detail="a person has to get the wand and its string back from the cat now")],
+                           "cat_took_the_toy", out)
+
+    # ---- rod up again, slowly, so that the toy is off the floor and out of reach
+    az0, el0, z0 = az, el, z
+    k = waited = 0
+    while k < 4.5 / DT and waited < 90.0 / DT:  # only while the cat leaves the arm room to move
+        W.look()
+        if G.arm_speed() > 0.05:
+            k += 1
+        else:
+            waited += 1
+        f = 0.5 - 0.5 * np.cos(np.pi * min(1.0, k / (4.0 / DT)))
+        stream(az0 * (1 - f), el0 + f * (np.pi / 2 - el0), z0 + f * (HAND_Z + 0.1 - z0))
+    tool = ctx.memory["tool_in_hand"][hand]
+    from .manipulation import item_grasp_rel
+    tool["rel"] = item_grasp_rel(ctx, item, [hand])[hand]  # it may have turned in the fingers
+    ctx.memory["wand_ready"] = True
+    checks = [Check("base_stood_still_m", base_moved < 0.05, round(base_moved, 3), 0.05, "robot"),
+              Check("tip_speed_max", peak["tip_speed"] < 1.7 * max_tip_speed, round(peak["tip_speed"], 2), round(1.7 * max_tip_speed, 2), "robot",
+                    "fastest the rod's tip moved (m/s), its own swinging included"),
+              Check("tip_min_height", peak["tip_min_z"] > 0.45, round(peak["tip_min_z"], 2), 0.45, "robot", "a lower tip could poke a face"),
+              Check("wrist_pull_share", None, round(peak["wrist_load"], 2), TUG, "robot", "largest load on a wrist motor above its resting load"),
+              Check("wand_still_held", all(r.touching(hand, ctx.world.body(item))), source="robot"),
+              Check("rod_up", k >= 4.5 / DT, source="robot", detail="the toy is off the floor, out of the cat's reach"),
+              Check("cat_let_go", end != "cat_not_seen" and not held, end, source="perception")]
+    return SkillResult.from_checks(checks, "play:", out)
