@@ -1,0 +1,9 @@
+run,passed,hand,closed_s,opened_s,held,held_deep,held_mm,open,open_deep,leave,leave_deep,leave_mm,end
+tall_onepost/pant_long_Seen_3_0,True,r,4.4,9.8,27,0,1.3,18,0,18,0,1.1,4
+tall_onepost/pant_long_Seen_3_0,True,r,18.9,24.2,33,0,1.1,27,0,27,0,0.9,0
+tall_onepost/pant_short_Seen_3_0,True,l,4.5,9.0,41,0,1.3,30,0,30,0,0.9,28
+tall_onepost/pant_short_Seen_3_0,True,r,4.4,9.0,26,0,1.3,13,0,13,0,0.8,8
+tall_onepost/top_long_Seen_3_0,False,l,15.9,20.4,12,0,1.1,0,0,0,0,0.0,0
+tall_onepost/top_long_Seen_3_0,False,l,27.3,31.8,34,0,1.3,11,0,11,0,1.2,9
+tall_onepost/top_long_Seen_3_0,False,r,4.4,9.0,28,0,1.2,20,0,20,0,1.0,0
+tall_onepost/top_long_Seen_3_0,False,r,27.2,31.8,30,0,1.5,10,0,10,0,1.2,9

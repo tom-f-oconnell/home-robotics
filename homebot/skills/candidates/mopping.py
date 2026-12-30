@@ -13,7 +13,7 @@ from homebot.skills.manipulation import OTHER, holding_checks, item_bodies
 
 SWEEP = 0.28  # m/s of the hand along a stroke
 RAISE = 0.05  # m the pad hangs above the floor while driving
-SWING_LIMITS = (np.radians(-74), np.radians(41))  # how far round the hand may go when it leads the head
+SWING_LIMITS = coverage.Mop.swing  # how far round the hand may go when it leads the head
 TICK = 0.04  # s between hand targets
 
 
@@ -90,7 +90,7 @@ class _Pole:
         side = np.sign(ang - self.head_angle())
         a, lim = a0, SWING_LIMITS
         step = side * speed * TICK / 0.8
-        end = np.clip(ang + side * 0.5, *lim)
+        end = np.clip(ang + side * self.mop.lead, *lim)
         n = 0
         while side * (ang - self.head_angle()) > 0.02 and side * (end - a) > 0:
             n += 1
@@ -302,9 +302,9 @@ class _Pole:
         """Bring the hand over the head first, so that the head does not swing in under the
         robot when it comes off the floor."""
         m, ang = self.mop, self.head_angle()
-        self.go(ang, 0.60, self.z(0.0), 0.0, speed=0.25)
-        self.go(ang, 0.60, self.z(0, RAISE), 0.0, speed=0.15)
-        self.go(0.0, 0.60, self.z(0, RAISE), 0.0, speed=0.35)
+        self.go(ang, m.lift, self.z(0.0), 0.0, speed=0.25)
+        self.go(ang, m.lift, self.z(0, RAISE), 0.0, speed=0.15)
+        self.go(0.0, m.lift, self.z(0, RAISE), 0.0, speed=0.35)
 
     def stroke(self, far):
         """Out to `far` and back to the set-down distance."""
@@ -336,6 +336,17 @@ def _drive(ctx, route):
         if why:
             return why
     return None
+
+
+def _dry_route(ctx, planner, route):
+    """The planned route, or another one if the floor on it got wet: the pad does not land
+    exactly where the plan says. Real robot: it knows where its pad and its spray went."""
+    wet = ctx.memory["floor"].wet
+    if not planner.crosses(route, wet):
+        return route
+    other = planner.route(route[0], route[-1], wet)
+    ctx.note("the planned way is wet", another_way=bool(other))
+    return other or route
 
 
 def _turn_go_turn(base, goal):
@@ -526,7 +537,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
         ctx.note("mop plan", round=k + 1, **plan.summary())
         why = _drive(ctx, _turn_go_turn(r.base_pose(), plan.spots[0].route[0]))
         for i, spot in enumerate(plan.spots):
-            why = why or _drive(ctx, spot.route[1:])
+            why = why or _drive(ctx, _dry_route(ctx, planner, spot.route)[1:])
             if why:
                 break
             n, bad = _work_spot(ctx, pole, button, spot, spray_seconds)
@@ -543,7 +554,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
                 break
         if why or dropped:
             break
-        why = _drive(ctx, plan.exit_route[1:])
+        why = _drive(ctx, _dry_route(ctx, planner, plan.exit_route)[1:])
         if why:
             break
         if k + 1 < rounds:
@@ -566,7 +577,7 @@ def _work_spot(ctx, pole, button, spot, spray_seconds):
     """Spray and mop from where the base stands. Returns (sprays fired, trouble)."""
     m = pole.mop
     todo = sorted(spot.strokes, key=lambda q: -q.angle)
-    first = min(todo, key=lambda q: abs(q.angle - 0.1))  # where the head can be set down
+    first = min((q for q in todo if q.down), key=lambda q: abs(q.angle - 0.1))  # where the head can be set down
     why = pole.set_down(first.angle, spot.base)
     fired, trouble, off = 0, why, 0.0
     if spray_seconds > 0:

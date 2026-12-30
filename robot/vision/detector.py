@@ -60,14 +60,27 @@ def _session(repo: str, file: str):
 
 
 @lru_cache
-def _models():
+def _owl():
     from huggingface_hub import hf_hub_download
     from tokenizers import Tokenizer
 
     tok = Tokenizer.from_file(hf_hub_download(OWL, "tokenizer.json"))
     tok = tok.compile() if hasattr(tok, "compile") else tok  # tokenizers 1.0 split encoding off
-    return (_session(OWL, OWL_FILE), tok,
-            _session(SAM, "onnx/vision_encoder.onnx"), _session(SAM, "onnx/prompt_encoder_mask_decoder.onnx"))
+    return _session(OWL, OWL_FILE), tok
+
+
+@lru_cache
+def _sam():
+    return _session(SAM, "onnx/vision_encoder.onnx"), _session(SAM, "onnx/prompt_encoder_mask_decoder.onnx")
+
+
+def _models():
+    return (*_owl(), *_sam())
+
+
+def forget_boxes():
+    """Free the box detector's memory. boxes() loads it again."""
+    _owl.cache_clear()
 
 
 def _run(sess, feeds, release=False):
@@ -88,7 +101,7 @@ def boxes(rgb: np.ndarray, prompts=PROMPTS):
     """Every OWLv2 box as (n, 4) pixels, and (n, labels) scores."""
     import cv2
 
-    owl, tok, _, _ = _models()
+    owl, tok = _owl()
     h, w = rgb.shape[:2]
     s = max(h, w)
     sq = np.full((s, s, 3), 0.5, np.float32)
@@ -120,7 +133,7 @@ def masks_in_boxes(rgb: np.ndarray, bxs) -> list[list[np.ndarray]]:
 
     if not len(bxs):
         return []
-    _, _, enc, dec = _models()
+    enc, dec = _sam()
     h, w = rgb.shape[:2]
     bxs = np.asarray(bxs, float)
     x0, y0 = np.maximum(bxs[:, :2].min(0) - 30, 0).astype(int)
@@ -142,7 +155,7 @@ def segments(rgb: np.ndarray, region, step: int = 28) -> list[Detection]:
     when the detector finds nothing: slower to sort out, but it needs no idea what a thing is."""
     import cv2
 
-    _, _, enc, dec = _models()
+    enc, dec = _sam()
     h, w = rgb.shape[:2]
     x0, y0, x1, y1 = np.clip(region, 0, [w, h, w, h]).astype(int)
     crop = rgb[y0:y1, x0:x1]

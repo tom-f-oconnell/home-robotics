@@ -1,0 +1,449 @@
+draw_out_seed0/pitch_onepost/pant_long_Seen_3_0.npz pieces 5 end 13 start 4 mm (1469) 
+draw_out_seed0/pitch_onepost/pant_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+draw_out_seed0/pitch_onepost/pant_short_Seen_3_0.npz pieces 2 end 190 start 25 mm (3842) <<APART
+draw_out_seed0/pitch_onepost/pant_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+draw_out_seed0/pitch_onepost/top_long_Seen_3_0.npz pieces 2 end 50 start 15 mm (5290) <<APART
+draw_out_seed0/pitch_onepost/top_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+draw_out_seed0/tall_onepost/pant_long_Seen_3_0.npz pieces 5 end 752 start 4 mm (1475) <<APART
+draw_out_seed0/tall_onepost/pant_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+draw_out_seed0/tall_onepost/pant_short_Seen_3_0.npz pieces 2 end 173 start 25 mm (3842) <<APART
+draw_out_seed0/tall_onepost/pant_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+draw_out_seed0/tall_onepost/top_long_Seen_3_0.npz pieces 2 end 46 start 15 mm (5290) 
+draw_out_seed0/tall_onepost/top_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/pitch_onepost/pant_long_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/pitch_onepost/pant_long_Seen_1_0.npz pieces 2 end 29 start 34 mm (433) 
+edge_out_seed0/pitch_onepost/pant_long_Seen_2_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/pitch_onepost/pant_long_Seen_3_0.npz pieces 5 end 531 start 4 mm (1505) <<APART
+edge_out_seed0/pitch_onepost/pant_long_Seen_4_0.npz pieces 5 end 762 start 4 mm (175) <<APART
+edge_out_seed0/pitch_onepost/pant_long_Seen_5_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/pitch_onepost/top_long_Seen_0_0.npz pieces 2 end 26 start 17 mm (5289) 
+edge_out_seed0/pitch_onepost/top_long_Seen_1_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/pitch_onepost/top_long_Seen_2_0.npz pieces 4 end 65 start 26 mm (222) <<APART
+edge_out_seed0/pitch_onepost/top_long_Seen_3_0.npz pieces 2 end 472 start 15 mm (5290) <<APART
+edge_out_seed0/pitch_onepost/top_long_Seen_4_0.npz pieces 2 end 200 start 8 mm (307) <<APART
+edge_out_seed0/pitch_onepost/top_long_Seen_5_0.npz pieces 4 end 138 start 26 mm (222) <<APART
+edge_out_seed0/pitch_onepost/top_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/pitch_onepost/top_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/pitch_onepost/top_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/pitch_onepost/top_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/pitch_onepost/top_long_Unseen_0_0.npz pieces 2 end 653 start 8 mm (97) <<APART
+edge_out_seed0/tall_onepost/pant_long_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/tall_onepost/pant_long_Seen_1_0.npz pieces 2 end 626 start 34 mm (433) <<APART
+edge_out_seed0/tall_onepost/pant_long_Seen_2_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/tall_onepost/pant_long_Seen_3_0.npz pieces 5 end 796 start 4 mm (1505) <<APART
+edge_out_seed0/tall_onepost/pant_long_Seen_4_0.npz pieces 5 end 138 start 4 mm (175) <<APART
+edge_out_seed0/tall_onepost/pant_long_Seen_5_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/tall_onepost/top_long_Seen_0_0.npz pieces 2 end 11 start 17 mm (5289) 
+edge_out_seed0/tall_onepost/top_long_Seen_1_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/tall_onepost/top_long_Seen_2_0.npz pieces 4 end 66 start 26 mm (222) <<APART
+edge_out_seed0/tall_onepost/top_long_Seen_3_0.npz pieces 2 end 705 start 15 mm (5290) <<APART
+edge_out_seed0/tall_onepost/top_long_Seen_4_0.npz pieces 2 end 200 start 8 mm (307) <<APART
+edge_out_seed0/tall_onepost/top_long_Seen_5_0.npz pieces 4 end 147 start 26 mm (222) <<APART
+edge_out_seed0/tall_onepost/top_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/tall_onepost/top_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/tall_onepost/top_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/tall_onepost/top_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+edge_out_seed0/tall_onepost/top_long_Unseen_0_0.npz pieces 2 end 655 start 8 mm (97) <<APART
+fix_tops_seed0/pitch_onepost/top_long_Seen_0_0.npz pieces 2 end 17 start 17 mm (5289) 
+fix_tops_seed0/pitch_onepost/top_long_Seen_1_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_tops_seed0/pitch_onepost/top_long_Seen_2_0.npz pieces 4 end 18 start 26 mm (222) 
+fix_tops_seed0/pitch_onepost/top_long_Seen_3_0.npz pieces 2 end 13 start 15 mm (5290) 
+fix_tops_seed0/pitch_onepost/top_long_Seen_4_0.npz pieces 2 end 15 start 8 mm (307) 
+fix_tops_seed0/pitch_onepost/top_long_Seen_5_0.npz pieces 4 end 19 start 26 mm (222) 
+fix_tops_seed0/pitch_onepost/top_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_tops_seed0/pitch_onepost/top_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_tops_seed0/pitch_onepost/top_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_tops_seed0/pitch_onepost/top_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_tops_seed0/pitch_onepost/top_long_Unseen_0_0.npz pieces 2 end 6 start 8 mm (97) 
+fix_tops_seed0/pitch_onepost/top_short_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_tops_seed0/pitch_onepost/top_short_Seen_3_0.npz pieces 7 end 182 start 234 mm (146) <<APART
+fix_tops_seed0/pitch_onepost/top_short_Seen_5_0.npz pieces 2 end 84 start 54 mm (1251) <<APART
+fix_tops_seed0/pitch_onepost/top_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_tops_seed0/pitch_onepost/top_short_Unseen_0_0.npz pieces 2 end 25 start 75 mm (3130) 
+fix_tops_seed0/tall_onepost/top_long_Seen_0_0.npz pieces 2 end 16 start 17 mm (5289) 
+fix_tops_seed0/tall_onepost/top_long_Seen_1_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_tops_seed0/tall_onepost/top_long_Seen_2_0.npz pieces 4 end 18 start 26 mm (222) 
+fix_tops_seed0/tall_onepost/top_long_Seen_3_0.npz pieces 2 end 14 start 15 mm (5290) 
+fix_tops_seed0/tall_onepost/top_long_Seen_4_0.npz pieces 2 end 14 start 8 mm (307) 
+fix_tops_seed0/tall_onepost/top_long_Seen_5_0.npz pieces 4 end 19 start 26 mm (222) 
+fix_tops_seed0/tall_onepost/top_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_tops_seed0/tall_onepost/top_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_tops_seed0/tall_onepost/top_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_tops_seed0/tall_onepost/top_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_tops_seed0/tall_onepost/top_long_Unseen_0_0.npz pieces 2 end 5 start 8 mm (97) 
+fix_tops_seed0/tall_onepost/top_short_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_tops_seed0/tall_onepost/top_short_Seen_3_0.npz pieces 7 end 154 start 234 mm (146) <<APART
+fix_tops_seed0/tall_onepost/top_short_Seen_5_0.npz pieces 2 end 59 start 54 mm (1251) <<APART
+fix_tops_seed0/tall_onepost/top_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_tops_seed0/tall_onepost/top_short_Unseen_0_0.npz pieces 2 end 18 start 75 mm (3130) 
+fix_trousers_seed0/pitch_onepost/pant_long_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/pitch_onepost/pant_long_Seen_1_0.npz pieces 2 end 30 start 34 mm (433) 
+fix_trousers_seed0/pitch_onepost/pant_long_Seen_2_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/pitch_onepost/pant_long_Seen_3_0.npz pieces 5 end 11 start 4 mm (1469) 
+fix_trousers_seed0/pitch_onepost/pant_long_Seen_4_0.npz pieces 5 end 147 start 5 mm (172) <<APART
+fix_trousers_seed0/pitch_onepost/pant_long_Seen_5_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/pitch_onepost/pant_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/pitch_onepost/pant_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/pitch_onepost/pant_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/pitch_onepost/pant_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/pitch_onepost/pant_long_Unseen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/pitch_onepost/pant_long_Unseen_1_0.npz pieces 5 end 107 start 138 mm (5372) <<APART
+fix_trousers_seed0/tall_onepost/pant_long_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/tall_onepost/pant_long_Seen_1_0.npz pieces 2 end 26 start 34 mm (433) 
+fix_trousers_seed0/tall_onepost/pant_long_Seen_2_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/tall_onepost/pant_long_Seen_3_0.npz pieces 5 end 13 start 4 mm (1469) 
+fix_trousers_seed0/tall_onepost/pant_long_Seen_4_0.npz pieces 5 end 148 start 4 mm (175) <<APART
+fix_trousers_seed0/tall_onepost/pant_long_Seen_5_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/tall_onepost/pant_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/tall_onepost/pant_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/tall_onepost/pant_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/tall_onepost/pant_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/tall_onepost/pant_long_Unseen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+fix_trousers_seed0/tall_onepost/pant_long_Unseen_1_0.npz pieces 5 end 109 start 138 mm (5372) <<APART
+hemfirst2_seed0/pitch_onepost/top_short_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+hemfirst2_seed0/pitch_onepost/top_short_Seen_3_0.npz pieces 7 end 187 start 234 mm (146) <<APART
+hemfirst2_seed0/pitch_onepost/top_short_Seen_5_0.npz pieces 2 end 54 start 54 mm (1251) <<APART
+hemfirst2_seed0/pitch_onepost/top_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+hemfirst2_seed0/tall_onepost/top_short_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+hemfirst2_seed0/tall_onepost/top_short_Seen_3_0.npz pieces 7 end 199 start 234 mm (146) <<APART
+hemfirst2_seed0/tall_onepost/top_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+hemfirst_seed0/pitch_onepost/top_short_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+hemfirst_seed0/pitch_onepost/top_short_Seen_3_0.npz pieces 7 end 152 start 234 mm (146) <<APART
+hemfirst_seed0/pitch_onepost/top_short_Seen_5_0.npz pieces 2 end 54 start 54 mm (1251) <<APART
+hemfirst_seed0/pitch_onepost/top_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+hemfirst_seed0/pitch_onepost/top_short_Unseen_0_0.npz pieces 2 end 32 start 75 mm (3130) 
+hemfirst_seed0/tall_onepost/top_short_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+hemfirst_seed0/tall_onepost/top_short_Seen_3_0.npz pieces 7 end 121 start 199 mm (214) <<APART
+hemfirst_seed0/tall_onepost/top_short_Seen_5_0.npz pieces 2 end 62 start 54 mm (1251) <<APART
+hemfirst_seed0/tall_onepost/top_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+hemfirst_seed0/tall_onepost/top_short_Unseen_0_0.npz pieces 2 end 32 start 75 mm (3130) 
+hemfirst_seed1/pitch_onepost/top_short_Seen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+hemfirst_seed1/pitch_onepost/top_short_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+hemfirst_seed1/tall_onepost/top_short_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+pull_0.25_0.61_0.004/pitch_onepost/pant_long_Seen_3_0.npz pieces 5 end 10 start 4 mm (1469) 
+pull_0.25_0.61_0.004/pitch_onepost/pant_short_Seen_3_0.npz pieces 2 end 50 start 25 mm (3842) 
+pull_0.25_0.61_0.004/pitch_onepost/top_long_Seen_3_0.npz pieces 2 end 15 start 15 mm (5290) 
+pull_0.25_0.61_0.004/tall_onepost/pant_long_Seen_3_0.npz pieces 5 end 12 start 4 mm (1469) 
+pull_0.25_0.61_0.004/tall_onepost/pant_short_Seen_3_0.npz pieces 2 end 49 start 25 mm (3842) 
+pull_0.25_0.61_0.004/tall_onepost/top_long_Seen_3_0.npz pieces 2 end 15 start 15 mm (5290) 
+pull_0.25_0.61_0.010/pitch_onepost/pant_long_Seen_3_0.npz pieces 5 end 11 start 4 mm (1469) 
+pull_0.25_0.61_0.010/pitch_onepost/pant_short_Seen_3_0.npz pieces 2 end 53 start 25 mm (3842) <<APART
+pull_0.25_0.61_0.010/pitch_onepost/top_long_Seen_3_0.npz pieces 2 end 15 start 15 mm (5290) 
+pull_0.25_0.61_0.010/tall_onepost/pant_long_Seen_3_0.npz pieces 5 end 12 start 4 mm (1496) 
+pull_0.25_0.61_0.010/tall_onepost/pant_short_Seen_3_0.npz pieces 2 end 52 start 25 mm (3842) <<APART
+pull_0.25_0.61_0.010/tall_onepost/top_long_Seen_3_0.npz pieces 2 end 14 start 15 mm (5290) 
+pull_0.5_0.4_0.004/pitch_onepost/pant_long_Seen_3_0.npz pieces 5 end 14 start 4 mm (1469) 
+pull_0.5_0.4_0.004/pitch_onepost/pant_short_Seen_3_0.npz pieces 2 end 36 start 25 mm (3842) 
+pull_0.5_0.4_0.004/pitch_onepost/top_long_Seen_3_0.npz pieces 2 end 17 start 15 mm (5290) 
+pull_0.5_0.4_0.004/tall_onepost/pant_long_Seen_3_0.npz pieces 5 end 19 start 4 mm (1496) 
+pull_0.5_0.4_0.004/tall_onepost/pant_short_Seen_3_0.npz pieces 2 end 41 start 25 mm (3842) 
+pull_0.5_0.4_0.004/tall_onepost/top_long_Seen_3_0.npz pieces 2 end 16 start 15 mm (5290) 
+pull_0.5_0.4_0.010/pitch_onepost/pant_long_Seen_3_0.npz pieces 5 end 14 start 4 mm (1469) 
+pull_0.5_0.4_0.010/pitch_onepost/pant_short_Seen_3_0.npz pieces 2 end 38 start 25 mm (3842) 
+pull_0.5_0.4_0.010/pitch_onepost/top_long_Seen_3_0.npz pieces 2 end 17 start 15 mm (5290) 
+pull_0.5_0.4_0.010/tall_onepost/pant_long_Seen_3_0.npz pieces 5 end 18 start 4 mm (1496) 
+pull_0.5_0.4_0.010/tall_onepost/pant_short_Seen_3_0.npz pieces 2 end 30 start 25 mm (3842) 
+pull_0.5_0.4_0.010/tall_onepost/top_long_Seen_3_0.npz pieces 2 end 16 start 15 mm (5290) 
+refuse_others_seed0/pitch_onepost/pant_long_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/pant_long_Seen_1_0.npz pieces 2 end 38 start 34 mm (433) 
+refuse_others_seed0/pitch_onepost/pant_long_Seen_2_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/pant_long_Seen_3_0.npz pieces 5 end 11 start 4 mm (1469) 
+refuse_others_seed0/pitch_onepost/pant_long_Seen_4_0.npz pieces 5 end 125 start 4 mm (175) <<APART
+refuse_others_seed0/pitch_onepost/pant_long_Seen_5_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/pant_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/pant_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/pant_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/pant_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/pant_long_Unseen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/pant_long_Unseen_1_0.npz pieces 5 end 111 start 138 mm (5372) <<APART
+refuse_others_seed0/pitch_onepost/pant_short_Seen_0_0.npz pieces 2 end 106 start 24 mm (3842) <<APART
+refuse_others_seed0/pitch_onepost/pant_short_Seen_3_0.npz pieces 2 end 56 start 25 mm (3842) <<APART
+refuse_others_seed0/pitch_onepost/pant_short_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/pant_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/pant_short_Unseen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/top_long_Seen_0_0.npz pieces 2 end 16 start 17 mm (5289) 
+refuse_others_seed0/pitch_onepost/top_long_Seen_1_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/top_long_Seen_2_0.npz pieces 4 end 18 start 26 mm (222) 
+refuse_others_seed0/pitch_onepost/top_long_Seen_3_0.npz pieces 2 end 14 start 15 mm (5290) 
+refuse_others_seed0/pitch_onepost/top_long_Seen_4_0.npz pieces 2 end 14 start 8 mm (307) 
+refuse_others_seed0/pitch_onepost/top_long_Seen_5_0.npz pieces 4 end 18 start 26 mm (222) 
+refuse_others_seed0/pitch_onepost/top_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/top_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/top_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/top_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/pitch_onepost/top_long_Unseen_0_0.npz pieces 2 end 6 start 8 mm (97) 
+refuse_others_seed0/tall_onepost/pant_long_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/pant_long_Seen_1_0.npz pieces 2 end 33 start 34 mm (433) 
+refuse_others_seed0/tall_onepost/pant_long_Seen_2_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/pant_long_Seen_3_0.npz pieces 5 end 15 start 4 mm (1496) 
+refuse_others_seed0/tall_onepost/pant_long_Seen_4_0.npz pieces 5 end 128 start 4 mm (175) <<APART
+refuse_others_seed0/tall_onepost/pant_long_Seen_5_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/pant_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/pant_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/pant_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/pant_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/pant_long_Unseen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/pant_long_Unseen_1_0.npz pieces 5 end 108 start 138 mm (5372) <<APART
+refuse_others_seed0/tall_onepost/pant_short_Seen_0_0.npz pieces 2 end 105 start 24 mm (3842) <<APART
+refuse_others_seed0/tall_onepost/pant_short_Seen_3_0.npz pieces 2 end 50 start 25 mm (3842) <<APART
+refuse_others_seed0/tall_onepost/pant_short_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/pant_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/pant_short_Unseen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/top_long_Seen_0_0.npz pieces 2 end 16 start 17 mm (5289) 
+refuse_others_seed0/tall_onepost/top_long_Seen_1_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/top_long_Seen_2_0.npz pieces 4 end 18 start 26 mm (222) 
+refuse_others_seed0/tall_onepost/top_long_Seen_3_0.npz pieces 2 end 14 start 15 mm (5290) 
+refuse_others_seed0/tall_onepost/top_long_Seen_4_0.npz pieces 2 end 14 start 8 mm (307) 
+refuse_others_seed0/tall_onepost/top_long_Seen_5_0.npz pieces 4 end 18 start 26 mm (222) 
+refuse_others_seed0/tall_onepost/top_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/top_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/top_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/top_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_others_seed0/tall_onepost/top_long_Unseen_0_0.npz pieces 2 end 5 start 8 mm (97) 
+refuse_shorttops_seed0/pitch_onepost/top_short_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_shorttops_seed0/pitch_onepost/top_short_Seen_3_0.npz pieces 7 end 154 start 234 mm (146) <<APART
+refuse_shorttops_seed0/pitch_onepost/top_short_Seen_5_0.npz pieces 2 end 58 start 54 mm (1251) <<APART
+refuse_shorttops_seed0/pitch_onepost/top_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_shorttops_seed0/pitch_onepost/top_short_Unseen_0_0.npz pieces 2 end 27 start 75 mm (3130) 
+refuse_shorttops_seed0/tall_onepost/top_short_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_shorttops_seed0/tall_onepost/top_short_Seen_3_0.npz pieces 7 end 157 start 234 mm (146) <<APART
+refuse_shorttops_seed0/tall_onepost/top_short_Seen_5_0.npz pieces 2 end 59 start 54 mm (1251) <<APART
+refuse_shorttops_seed0/tall_onepost/top_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+refuse_shorttops_seed0/tall_onepost/top_short_Unseen_0_0.npz pieces 2 end 23 start 75 mm (3130) 
+refuse_shorttops_seed1/pitch_onepost/top_short_Seen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+refuse_shorttops_seed1/pitch_onepost/top_short_Seen_3_1.npz pieces 7 end 179 start 234 mm (146) <<APART
+refuse_shorttops_seed1/pitch_onepost/top_short_Seen_5_1.npz pieces 2 end 55 start 54 mm (1251) <<APART
+refuse_shorttops_seed1/pitch_onepost/top_short_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+refuse_shorttops_seed1/pitch_onepost/top_short_Unseen_0_1.npz pieces 2 end 35 start 75 mm (3130) 
+refuse_shorttops_seed1/tall_onepost/top_short_Seen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+refuse_shorttops_seed1/tall_onepost/top_short_Seen_3_1.npz pieces 7 end 146 start 234 mm (146) <<APART
+refuse_shorttops_seed1/tall_onepost/top_short_Seen_5_1.npz pieces 2 end 60 start 54 mm (1251) <<APART
+refuse_shorttops_seed1/tall_onepost/top_short_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+refuse_shorttops_seed1/tall_onepost/top_short_Unseen_0_1.npz pieces 2 end 31 start 75 mm (3130) 
+shorttops_auto2_seed0/pitch_onepost/top_short_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto2_seed0/pitch_onepost/top_short_Seen_3_0.npz pieces 7 end 156 start 234 mm (146) <<APART
+shorttops_auto2_seed0/pitch_onepost/top_short_Seen_5_0.npz pieces 2 end 43 start 54 mm (1251) 
+shorttops_auto2_seed0/pitch_onepost/top_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto2_seed0/pitch_onepost/top_short_Unseen_0_0.npz pieces 2 end 25 start 75 mm (3130) 
+shorttops_auto2_seed0/tall_onepost/top_short_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto2_seed0/tall_onepost/top_short_Seen_3_0.npz pieces 7 end 155 start 234 mm (146) <<APART
+shorttops_auto2_seed0/tall_onepost/top_short_Seen_5_0.npz pieces 2 end 59 start 54 mm (1251) <<APART
+shorttops_auto2_seed0/tall_onepost/top_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto2_seed0/tall_onepost/top_short_Unseen_0_0.npz pieces 2 end 33 start 75 mm (3130) 
+shorttops_auto2_seed1/pitch_onepost/top_short_Seen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto2_seed1/pitch_onepost/top_short_Seen_3_1.npz pieces 7 end 177 start 234 mm (146) <<APART
+shorttops_auto2_seed1/pitch_onepost/top_short_Seen_5_1.npz pieces 2 end 118 start 54 mm (1251) <<APART
+shorttops_auto2_seed1/pitch_onepost/top_short_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto2_seed1/pitch_onepost/top_short_Unseen_0_1.npz pieces 2 end 35 start 75 mm (3130) 
+shorttops_auto2_seed1/tall_onepost/top_short_Seen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto2_seed1/tall_onepost/top_short_Seen_3_1.npz pieces 7 end 155 start 234 mm (146) <<APART
+shorttops_auto2_seed1/tall_onepost/top_short_Seen_5_1.npz pieces 2 end 59 start 54 mm (1251) <<APART
+shorttops_auto2_seed1/tall_onepost/top_short_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto2_seed1/tall_onepost/top_short_Unseen_0_1.npz pieces 2 end 33 start 75 mm (3130) 
+shorttops_auto_seed0/pitch_onepost/top_short_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto_seed0/pitch_onepost/top_short_Seen_3_0.npz pieces 7 end 782 start 199 mm (214) <<APART
+shorttops_auto_seed0/pitch_onepost/top_short_Seen_5_0.npz pieces 2 end 62 start 54 mm (1251) <<APART
+shorttops_auto_seed0/pitch_onepost/top_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto_seed0/pitch_onepost/top_short_Unseen_0_0.npz pieces 2 end 25 start 75 mm (3130) 
+shorttops_auto_seed0/tall_onepost/top_short_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto_seed0/tall_onepost/top_short_Seen_3_0.npz pieces 7 end 158 start 234 mm (146) <<APART
+shorttops_auto_seed0/tall_onepost/top_short_Seen_5_0.npz pieces 2 end 61 start 54 mm (1251) <<APART
+shorttops_auto_seed0/tall_onepost/top_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto_seed0/tall_onepost/top_short_Unseen_0_0.npz pieces 2 end 18 start 75 mm (3130) 
+shorttops_auto_seed1/pitch_onepost/top_short_Seen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto_seed1/pitch_onepost/top_short_Seen_3_1.npz pieces 7 end 183 start 234 mm (146) <<APART
+shorttops_auto_seed1/pitch_onepost/top_short_Seen_5_1.npz pieces 2 end 75 start 54 mm (1251) <<APART
+shorttops_auto_seed1/pitch_onepost/top_short_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto_seed1/pitch_onepost/top_short_Unseen_0_1.npz pieces 2 end 31 start 75 mm (3130) 
+shorttops_auto_seed1/tall_onepost/top_short_Seen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto_seed1/tall_onepost/top_short_Seen_3_1.npz pieces 7 end 151 start 234 mm (146) <<APART
+shorttops_auto_seed1/tall_onepost/top_short_Seen_5_1.npz pieces 2 end 58 start 54 mm (1251) <<APART
+shorttops_auto_seed1/tall_onepost/top_short_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_auto_seed1/tall_onepost/top_short_Unseen_0_1.npz pieces 2 end 23 start 75 mm (3130) 
+shorttops_fixed_seed1/pitch_onepost/top_short_Seen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_fixed_seed1/pitch_onepost/top_short_Seen_3_1.npz pieces 7 end 179 start 234 mm (146) <<APART
+shorttops_fixed_seed1/pitch_onepost/top_short_Seen_5_1.npz pieces 2 end 174 start 54 mm (1251) <<APART
+shorttops_fixed_seed1/pitch_onepost/top_short_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_fixed_seed1/pitch_onepost/top_short_Unseen_0_1.npz pieces 2 end 73 start 75 mm (3130) <<APART
+shorttops_fixed_seed1/tall_onepost/top_short_Seen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_fixed_seed1/tall_onepost/top_short_Seen_3_1.npz pieces 7 end 167 start 234 mm (146) <<APART
+shorttops_fixed_seed1/tall_onepost/top_short_Seen_5_1.npz pieces 2 end 60 start 54 mm (1251) <<APART
+shorttops_fixed_seed1/tall_onepost/top_short_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+shorttops_fixed_seed1/tall_onepost/top_short_Unseen_0_1.npz pieces 2 end 32 start 75 mm (3130) 
+trousers_default_seed1/pitch_onepost/pant_long_Seen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/pitch_onepost/pant_long_Seen_1_1.npz pieces 2 end 33 start 34 mm (433) 
+trousers_default_seed1/pitch_onepost/pant_long_Seen_2_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/pitch_onepost/pant_long_Seen_3_1.npz pieces 5 end 12 start 4 mm (1469) 
+trousers_default_seed1/pitch_onepost/pant_long_Seen_4_1.npz pieces 5 end 128 start 5 mm (172) <<APART
+trousers_default_seed1/pitch_onepost/pant_long_Seen_5_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/pitch_onepost/pant_long_Seen_6_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/pitch_onepost/pant_long_Seen_7_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/pitch_onepost/pant_long_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/pitch_onepost/pant_long_Seen_9_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/pitch_onepost/pant_long_Unseen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/pitch_onepost/pant_long_Unseen_1_1.npz pieces 5 end 104 start 138 mm (5372) <<APART
+trousers_default_seed1/tall_onepost/pant_long_Seen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/tall_onepost/pant_long_Seen_1_1.npz pieces 2 end 33 start 34 mm (433) 
+trousers_default_seed1/tall_onepost/pant_long_Seen_2_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/tall_onepost/pant_long_Seen_3_1.npz pieces 5 end 11 start 4 mm (1469) 
+trousers_default_seed1/tall_onepost/pant_long_Seen_4_1.npz pieces 5 end 137 start 4 mm (175) <<APART
+trousers_default_seed1/tall_onepost/pant_long_Seen_5_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/tall_onepost/pant_long_Seen_6_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/tall_onepost/pant_long_Seen_7_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/tall_onepost/pant_long_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/tall_onepost/pant_long_Seen_9_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/tall_onepost/pant_long_Unseen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+trousers_default_seed1/tall_onepost/pant_long_Unseen_1_1.npz pieces 5 end 102 start 138 mm (5372) <<APART
+trousers_lowshort_seed0/pitch_onepost/pant_long_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/pitch_onepost/pant_long_Seen_1_0.npz pieces 2 end 32 start 34 mm (433) 
+trousers_lowshort_seed0/pitch_onepost/pant_long_Seen_2_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/pitch_onepost/pant_long_Seen_3_0.npz pieces 5 end 11 start 4 mm (1469) 
+trousers_lowshort_seed0/pitch_onepost/pant_long_Seen_4_0.npz pieces 5 end 146 start 4 mm (175) <<APART
+trousers_lowshort_seed0/pitch_onepost/pant_long_Seen_5_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/pitch_onepost/pant_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/pitch_onepost/pant_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/pitch_onepost/pant_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/pitch_onepost/pant_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/pitch_onepost/pant_long_Unseen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/pitch_onepost/pant_long_Unseen_1_0.npz pieces 5 end 111 start 138 mm (5372) <<APART
+trousers_lowshort_seed0/tall_onepost/pant_long_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/tall_onepost/pant_long_Seen_1_0.npz pieces 2 end 34 start 34 mm (433) 
+trousers_lowshort_seed0/tall_onepost/pant_long_Seen_2_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/tall_onepost/pant_long_Seen_3_0.npz pieces 5 end 12 start 4 mm (1469) 
+trousers_lowshort_seed0/tall_onepost/pant_long_Seen_4_0.npz pieces 5 end 142 start 4 mm (175) <<APART
+trousers_lowshort_seed0/tall_onepost/pant_long_Seen_5_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/tall_onepost/pant_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/tall_onepost/pant_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/tall_onepost/pant_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/tall_onepost/pant_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/tall_onepost/pant_long_Unseen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_lowshort_seed0/tall_onepost/pant_long_Unseen_1_0.npz pieces 5 end 112 start 138 mm (5372) <<APART
+trousers_peak_seed0/pitch_onepost/pant_long_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/pitch_onepost/pant_long_Seen_1_0.npz pieces 2 end 34 start 34 mm (433) 
+trousers_peak_seed0/pitch_onepost/pant_long_Seen_2_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/pitch_onepost/pant_long_Seen_3_0.npz pieces 5 end 11 start 4 mm (1469) 
+trousers_peak_seed0/pitch_onepost/pant_long_Seen_4_0.npz pieces 5 end 138 start 4 mm (175) <<APART
+trousers_peak_seed0/pitch_onepost/pant_long_Seen_5_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/pitch_onepost/pant_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/pitch_onepost/pant_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/pitch_onepost/pant_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/pitch_onepost/pant_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/pitch_onepost/pant_long_Unseen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/pitch_onepost/pant_long_Unseen_1_0.npz pieces 5 end 113 start 138 mm (5372) <<APART
+trousers_peak_seed0/tall_onepost/pant_long_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/tall_onepost/pant_long_Seen_1_0.npz pieces 2 end 33 start 34 mm (433) 
+trousers_peak_seed0/tall_onepost/pant_long_Seen_2_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/tall_onepost/pant_long_Seen_3_0.npz pieces 5 end 14 start 4 mm (1496) 
+trousers_peak_seed0/tall_onepost/pant_long_Seen_4_0.npz pieces 5 end 132 start 4 mm (175) <<APART
+trousers_peak_seed0/tall_onepost/pant_long_Seen_5_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/tall_onepost/pant_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/tall_onepost/pant_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/tall_onepost/pant_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/tall_onepost/pant_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/tall_onepost/pant_long_Unseen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+trousers_peak_seed0/tall_onepost/pant_long_Unseen_1_0.npz pieces 5 end 106 start 138 mm (5372) <<APART
+types_1229_hal_c/tall_onepost/pant_long_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_c/tall_onepost/pant_long_Seen_1_0.npz pieces 2 end 32 start 34 mm (433) 
+types_1229_hal_c/tall_onepost/pant_long_Seen_2_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_c/tall_onepost/pant_long_Seen_3_0.npz pieces 5 end 11 start 4 mm (1469) 
+types_1229_hal_c/tall_onepost/pant_long_Seen_4_0.npz pieces 5 end 311 start 5 mm (172) <<APART
+types_1229_hal_c/tall_onepost/pant_long_Seen_5_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_c/tall_onepost/pant_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_c/tall_onepost/pant_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_c/tall_onepost/pant_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_c/tall_onepost/pant_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_c/tall_onepost/pant_long_Unseen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_c/tall_onepost/pant_long_Unseen_1_0.npz pieces 5 end 115 start 138 mm (5372) <<APART
+types_1229_hal_d/tall_onepost/pant_short_Seen_0_0.npz pieces 2 end 102 start 24 mm (3842) <<APART
+types_1229_hal_d/tall_onepost/pant_short_Seen_3_0.npz pieces 2 end 58 start 25 mm (3842) <<APART
+types_1229_hal_d/tall_onepost/pant_short_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_d/tall_onepost/pant_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_d/tall_onepost/pant_short_Unseen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_d/tall_onepost/top_short_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_d/tall_onepost/top_short_Seen_3_0.npz pieces 7 end 155 start 234 mm (146) <<APART
+types_1229_hal_d/tall_onepost/top_short_Seen_5_0.npz pieces 2 end 59 start 54 mm (1251) <<APART
+types_1229_hal_d/tall_onepost/top_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_d/tall_onepost/top_short_Unseen_0_0.npz pieces 2 end 22 start 75 mm (3130) 
+types_1229_hal_e/tall_onepost/top_long_Seen_4_0.npz pieces 2 end 15 start 8 mm (307) 
+types_1229_hal_e/tall_onepost/top_long_Seen_5_0.npz pieces 4 end 18 start 26 mm (222) 
+types_1229_hal_e/tall_onepost/top_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_e/tall_onepost/top_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_f/tall_onepost/top_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_f/tall_onepost/top_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal_f/tall_onepost/top_long_Unseen_0_0.npz pieces 2 end 6 start 8 mm (97) 
+types_1229_hal/tall_onepost/top_long_Seen_0_0.npz pieces 2 end 16 start 17 mm (5289) 
+types_1229_hal/tall_onepost/top_long_Seen_1_0.npz pieces 1 end 0 start 0 mm (0) 
+types_1229_hal/tall_onepost/top_long_Seen_2_0.npz pieces 4 end 18 start 26 mm (222) 
+types_1229_hal/tall_onepost/top_long_Seen_3_0.npz pieces 2 end 14 start 15 mm (5290) 
+types_pitch_seed0_b/pitch_onepost/pant_long_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_b/pitch_onepost/pant_long_Seen_1_0.npz pieces 2 end 32 start 34 mm (433) 
+types_pitch_seed0_b/pitch_onepost/pant_long_Seen_2_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_b/pitch_onepost/pant_long_Seen_3_0.npz pieces 5 end 12 start 4 mm (1469) 
+types_pitch_seed0_b/pitch_onepost/pant_long_Seen_4_0.npz pieces 5 end 151 start 4 mm (175) <<APART
+types_pitch_seed0_b/pitch_onepost/pant_long_Seen_5_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_b/pitch_onepost/pant_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_b/pitch_onepost/pant_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_b/pitch_onepost/pant_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_b/pitch_onepost/pant_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_b/pitch_onepost/pant_long_Unseen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_b/pitch_onepost/pant_long_Unseen_1_0.npz pieces 5 end 110 start 138 mm (5372) <<APART
+types_pitch_seed0_c/pitch_onepost/top_long_Seen_3_0.npz pieces 2 end 14 start 15 mm (5290) 
+types_pitch_seed0_c/pitch_onepost/top_long_Seen_4_0.npz pieces 2 end 14 start 8 mm (307) 
+types_pitch_seed0_c/pitch_onepost/top_long_Seen_5_0.npz pieces 4 end 19 start 26 mm (222) 
+types_pitch_seed0_c/pitch_onepost/top_long_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_c/pitch_onepost/top_long_Seen_7_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_c/pitch_onepost/top_long_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_c/pitch_onepost/top_long_Seen_9_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_c/pitch_onepost/top_long_Unseen_0_0.npz pieces 2 end 6 start 8 mm (97) 
+types_pitch_seed0_d/pitch_onepost/pant_short_Seen_0_0.npz pieces 2 end 104 start 24 mm (3842) <<APART
+types_pitch_seed0_d/pitch_onepost/pant_short_Seen_3_0.npz pieces 2 end 55 start 25 mm (3842) <<APART
+types_pitch_seed0_d/pitch_onepost/pant_short_Seen_6_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_d/pitch_onepost/pant_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_d/pitch_onepost/pant_short_Unseen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_d/pitch_onepost/top_short_Seen_0_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_d/pitch_onepost/top_short_Seen_3_0.npz pieces 7 end 176 start 234 mm (146) <<APART
+types_pitch_seed0_d/pitch_onepost/top_short_Seen_5_0.npz pieces 2 end 97 start 54 mm (1251) <<APART
+types_pitch_seed0_d/pitch_onepost/top_short_Seen_8_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0_d/pitch_onepost/top_short_Unseen_0_0.npz pieces 2 end 22 start 75 mm (3130) 
+types_pitch_seed0/pitch_onepost/top_long_Seen_0_0.npz pieces 2 end 16 start 17 mm (5289) 
+types_pitch_seed0/pitch_onepost/top_long_Seen_1_0.npz pieces 1 end 0 start 0 mm (0) 
+types_pitch_seed0/pitch_onepost/top_long_Seen_2_0.npz pieces 4 end 18 start 26 mm (222) 
+types_tall_seed1_b/tall_onepost/pant_long_Seen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1_b/tall_onepost/pant_long_Seen_1_1.npz pieces 2 end 36 start 34 mm (433) 
+types_tall_seed1_b/tall_onepost/pant_long_Seen_2_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1_b/tall_onepost/pant_long_Seen_3_1.npz pieces 5 end 11 start 4 mm (1469) 
+types_tall_seed1_b/tall_onepost/pant_long_Seen_4_1.npz pieces 5 end 147 start 4 mm (175) <<APART
+types_tall_seed1_b/tall_onepost/pant_long_Seen_5_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1_b/tall_onepost/pant_long_Seen_6_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1_b/tall_onepost/pant_long_Seen_7_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1_b/tall_onepost/pant_long_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1_b/tall_onepost/pant_long_Seen_9_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1_b/tall_onepost/pant_long_Unseen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1_b/tall_onepost/pant_long_Unseen_1_1.npz pieces 5 end 106 start 138 mm (5372) <<APART
+types_tall_seed1_c/tall_onepost/pant_short_Seen_0_1.npz pieces 2 end 104 start 24 mm (3842) <<APART
+types_tall_seed1_c/tall_onepost/pant_short_Seen_3_1.npz pieces 2 end 55 start 25 mm (3842) <<APART
+types_tall_seed1_c/tall_onepost/pant_short_Seen_6_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1_c/tall_onepost/pant_short_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1_c/tall_onepost/pant_short_Unseen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1_c/tall_onepost/top_short_Seen_0_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1_c/tall_onepost/top_short_Seen_3_1.npz pieces 7 end 150 start 234 mm (146) <<APART
+types_tall_seed1_c/tall_onepost/top_short_Seen_5_1.npz pieces 2 end 58 start 54 mm (1251) <<APART
+types_tall_seed1_c/tall_onepost/top_short_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1_c/tall_onepost/top_short_Unseen_0_1.npz pieces 2 end 22 start 75 mm (3130) 
+types_tall_seed1/tall_onepost/top_long_Seen_0_1.npz pieces 2 end 17 start 17 mm (5289) 
+types_tall_seed1/tall_onepost/top_long_Seen_1_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1/tall_onepost/top_long_Seen_2_1.npz pieces 4 end 18 start 26 mm (222) 
+types_tall_seed1/tall_onepost/top_long_Seen_3_1.npz pieces 2 end 14 start 15 mm (5290) 
+types_tall_seed1/tall_onepost/top_long_Seen_4_1.npz pieces 2 end 14 start 8 mm (307) 
+types_tall_seed1/tall_onepost/top_long_Seen_5_1.npz pieces 4 end 18 start 26 mm (222) 
+types_tall_seed1/tall_onepost/top_long_Seen_6_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1/tall_onepost/top_long_Seen_7_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1/tall_onepost/top_long_Seen_8_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1/tall_onepost/top_long_Seen_9_1.npz pieces 1 end 0 start 0 mm (0) 
+types_tall_seed1/tall_onepost/top_long_Unseen_0_1.npz pieces 2 end 6 start 8 mm (97) 
+grippy_pull/pitch_onepost/pant_long_Seen_3_0.npz pieces 5 end 20 start 4 mm (1496) 
+grippy_pull/pitch_onepost/pant_short_Seen_3_0.npz pieces 2 end 242 start 25 mm (3842) <<APART
+grippy_pull/pitch_onepost/top_long_Seen_3_0.npz pieces 2 end 18 start 15 mm (5290) 
+grippy_pull/tall_onepost/pant_long_Seen_3_0.npz pieces 5 end 18 start 4 mm (1469) 
+grippy_pull/tall_onepost/pant_short_Seen_3_0.npz pieces 2 end 285 start 25 mm (3842) <<APART
+grippy_pull/tall_onepost/top_long_Seen_3_0.npz pieces 2 end 17 start 15 mm (5290) 

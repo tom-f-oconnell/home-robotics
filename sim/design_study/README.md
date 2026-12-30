@@ -350,4 +350,31 @@ How the cutlery and knife steps work (`unload_cutlery.py`), and what they needed
 - **Still fails:** pieces dropped above the drawer or put in the wrong slot, then not gripped again; teaspoons against a
   wall; one knife the high arm of `pitch_onepost` found no way to reach.
 
+### The robot opens the drawer and finds the cutlery itself (`--vision`)
+
+With `--vision` the low arm pulls the cutlery drawer open by its handle and shuts it at the end. The camera on its wrist
+reads which cutlery lies in each slot and which way it faces, then looks for the pieces in the basket, again after each
+one it takes (`see_cutlery.py`; how the finding works is in `robot/vision/README.md`).
+
+    MUJOCO_GL=egl python sim/design_study/unload_full.py --robot tall_onepost --dishwasher real --seeds 7 8 --door --vision
+
+| Layouts 7 and 8 | Dishes | Door and rack steps | Cutlery in its slot | of which facing the slot's way | Same, exact positions (above) | Chef knife |
+| --- | --- | --- | --- | --- | --- | --- |
+| `tall_onepost`, simple | 24 of 24 | 12 of 12 | 11 of 15 | 10 | 15 of 15 | 2 of 2 |
+| `tall_onepost`, realistic | 24 of 24 | 12 of 12 | 11 of 15 | 11 | 14 of 15 | 2 of 2 |
+| `pitch_onepost`, simple | 24 of 24 | 12 of 12 | 12 of 15 | 12 | 14 of 15 | 2 of 2 |
+| `pitch_onepost`, realistic | 24 of 24 | 12 of 12 | 10 of 15 | 10 | 13 of 15 | 1 of 2 |
+
+One run each, from commit cbd41ef, on layouts not used while building this. The exact-position runs are older and
+moved the arm without the motion planner, so the difference is not only the camera's.
+
+- **By kind:** spoons 18 of 20, table knives 13 of 16, forks 7 of 12, teaspoons 6 of 12.
+- **The drawer** opened and shut in all 8 runs. Every slot was read as the right kind, and one slot of 32 as facing the wrong way.
+- **The 16 misses:** 7 were never gripped firmly, 5 were taken for another kind and put in its slot, 3 were dropped on the way,
+  and 1 was never tried. In 74 of 91 tries the kind was right.
+- **Time:** 54 to 78 simulated minutes a run, against 38 to 60. Each look takes about 25 s (`tall_onepost`) or 75 s (`pitch_onepost`).
+- **Known beforehand:** the shapes of the cutlery, where the basket stands in the rack, and where the slots are in the drawer.
+- **Still from the simulator:** how a piece sits in the hand once gripped, whether it is held, the drawer handle's place,
+  how high a slot is filled, obstacles for the planner, and everything about the dishes and the chef knife.
+
 Not tested: laundry with a post.

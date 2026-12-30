@@ -64,7 +64,7 @@ def on_shelf(m, d, name, shelf):
     return bool(np.all(c > z.lo - 0.01) and np.all(c < z.hi) and abs(d.xmat[m.body(name).id][8]) > 0.95)
 
 
-def run(robot, seed, on_step=None, log=print, cutlery=False, door=False):
+def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=False):
     if door:
         unload_cycle.prepare()
     env = uo.build(robot, seed, False, both=True, cutlery=cutlery)
@@ -144,7 +144,7 @@ def run(robot, seed, on_step=None, log=print, cutlery=False, door=False):
     small = {}
     if cutlery:
         here[0] = None
-        small = put_cutlery_away(env, ctrl, robot, seed, log, door)
+        small = put_cutlery_away(env, ctrl, robot, seed, log, door, vision)
     ctrl.run(2.0)
     good = {n: on_shelf(m, d, n, where[n]) for n in types}
     done, total = Counter(), Counter(types.values())
@@ -154,7 +154,7 @@ def run(robot, seed, on_step=None, log=print, cutlery=False, door=False):
                 missing={n: [h[2] for h in history if h[0] == n] for n, ok in good.items() if not ok}, sim_min=round(d.time / 60, 1)) | small | (dict(door=[sum(s["ok"] for s in door.steps), len(door.steps)]) if door else {})
 
 
-def put_cutlery_away(env, ctrl, robot, seed, log, door=None):
+def put_cutlery_away(env, ctrl, robot, seed, log, door=None, vision=False):
     """After the dishes: chef knife while the upper rack is still out, then the basket."""
     m, d = ctrl.m, ctrl.d
     sc = uc.Scene(env, ctrl, robot)
@@ -170,8 +170,12 @@ def put_cutlery_away(env, ctrl, robot, seed, log, door=None):
         log(json.dumps(dict(robot=robot, seed=seed, item=i.name, ok=steps[-1][1], steps=steps, sim_s=round(d.time),
                             wall_s=round(time.time() - t0))))
     uo.use_arm("r")
-    log(json.dumps(dict(seed=seed, racks=move_racks(ctrl, door, False), drawer=uc.slide_drawer(ctrl, True))))
-    sc = uc.unload_cutlery(env, ctrl, robot, log=log)
+    if vision:
+        log(json.dumps(dict(seed=seed, racks=move_racks(ctrl, door, False))))
+        sc = uc.by_itself(env, ctrl, robot, log=log, seed=seed)
+    else:
+        log(json.dumps(dict(seed=seed, racks=move_racks(ctrl, door, False), drawer=uc.slide_drawer(ctrl, True))))
+        sc = uc.unload_cutlery(env, ctrl, robot, log=log)
     # [put away, and facing the way of the others there, of]
     return dict(cutlery=uc.score(sc))
 
@@ -184,13 +188,15 @@ def main():
     ap.add_argument("--cab-z0", type=float, default=1.55)
     ap.add_argument("--spacing", type=float, default=0.28)
     ap.add_argument("--cutlery", action="store_true", help="also the chef knife and the cutlery basket")
+    ap.add_argument("--vision", action="store_true",
+                    help="cutlery: the robot opens the drawer and finds pieces and slots with its wrist camera")
     ap.add_argument("--door", action="store_true", help="start shut: the robot opens the door and moves the racks")
     args = ap.parse_args()
     scene.use_dishwasher(args.dishwasher)
     scene.set_cupboard_height(args.cab_z0, args.spacing)
     for seed in args.seeds:
         t0 = time.time()
-        r = run(args.robot, seed, log=lambda s: print(s, flush=True), cutlery=args.cutlery, door=args.door)
+        r = run(args.robot, seed, log=lambda s: print(s, flush=True), cutlery=args.cutlery or args.vision, door=args.door, vision=args.vision)
         print(json.dumps(r | dict(dishwasher=args.dishwasher, wall_min=round((time.time() - t0) / 60, 1))), flush=True)
 
 
