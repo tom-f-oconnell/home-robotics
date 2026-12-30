@@ -12,8 +12,13 @@ def _tilt(heading, deg):
     return rot_about([0, 0, 1], heading) @ rot_about([0, 1, 0], np.radians(deg))
 
 
+def _tip_in_hand(rel, tip):
+    return rel[1].T @ (tip - rel[0])
+
+
 class _Scoop:
     def __init__(self, ctx, item, hand):
+        self.item, self.at = item, hand
         self.rel = ctx.memory["tool_in_hand"][hand]["rel"]
         b = ctx.tools.feature(item, "basket")
         self.tip = np.array([b["tip_x"], 0.0, b["floor_z"]])
@@ -22,6 +27,14 @@ class _Scoop:
                                 + [[x, y, -0.018] for x in (0.06, 0.03, -0.03, -0.07) for y in (-0.03, 0.03)]
                                 + [[x, y, -0.037] for x in (0.11, 0.09, 0.07) for y in (-0.012, 0.012)])  # basket; handle and fingers; neck
         self.mid = np.array([(b["tip_x"] + b["back_x"]) / 2, 0.0, b["floor_z"]])
+
+    def look(self, ctx):
+        """Measure again how the hand holds the scoop; returns how far its tip has moved (m)."""
+        (hp, hR), (p, R) = ctx.robot.tcp_pose(self.at), ctx.world.pose(self.item)
+        new = (R.T @ (hp - p), R.T @ hR)
+        d = float(np.linalg.norm(_tip_in_hand(new, self.tip) - _tip_in_hand(self.rel, self.tip)))
+        self.rel = new
+        return d
 
     def hand(self, at, heading, deg, point="tip"):
         """Hand pose that puts the scoop's tip (or the middle of its basket) at `at`."""
@@ -46,7 +59,7 @@ def _stroke(s, c, size, heading, end, surface, floor, steep=38):
     pivot = dig[-1][0] - _tilt(heading, steep - 8) @ (s.rel[0] - s.tip)  # tip position at the end of the push
     grip = pivot - _tilt(heading, steep - 8) @ s.tip  # scoop's own origin: stays about where it is while the nose comes up
     rise = []
-    for deg, up in ((0.6 * steep - 5, -0.012), (0.3 * steep - 6, -0.022), (-8, -0.012)):
+    for deg, up in ((0.6 * steep - 5, 0.012), (0.3 * steep - 6, 0.005), (-8, 0.012)):
         R = _tilt(heading, deg)
         # draw the hand back as the nose comes up, or the tip swings forward into the tray's wall
         ahead = float((grip + R @ s.tip - pivot) @ u)
@@ -78,7 +91,12 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
         left.sort(key=lambda i: (tries.get(i, 0), float(np.hypot(*(ctx.world.pose(i)[0][:2] - here)))))
         entry = {"lump": left[0], "at_s": r.d.time if hasattr(r, "d") else None}
         log.append(entry)
-        entry["result"] = _one(ctx, s, left[0], tray, scoop, container, hand, shakes, tries.get(left[0], 0), entry)
+        s.look(ctx)
+        r.big_item = (hand, ctx.world.body(scoop), s.rel)  # plans keep the scoop off the robot, and folding keeps it off the room
+        try:
+            entry["result"] = _one(ctx, s, left[0], tray, scoop, container, hand, shakes, tries.get(left[0], 0), entry)
+        finally:
+            r.big_item = None
         tries[left[0]] = tries.get(left[0], 0) + 1
         ctx.note("scoop", **entry)
         if entry["result"] in ("dropped the scoop", "base stopped"):
@@ -93,6 +111,7 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
 
 def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
     r = ctx.robot
+    s.look(ctx)
     ignore = item_bodies(ctx, scoop) + tuple(ctx.world.loose_objects())
     c, _ = ctx.world.pose(lump)
     size = np.array(ctx.tools.get(lump)["size_m"], float) / 2
@@ -129,7 +148,7 @@ def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
     k = attempt * 3 % max(1, len(ways))
     ways = ways[k:] + ways[:k]
     plan = None
-    for h, steep, end in ways[:16]:
+    for h, steep, end in ways[:36]:
         dig, rise, top = _stroke(s, c, size, h, end, surface, floor, steep)
         plan = r.plan({hand: dig + rise + [top]}, near=dig[2][0][:2], ignore=ignore, tol=0.01, carried=carried_bodies(ctx),
                       radii=(0.38, 0.46, 0.54))
@@ -143,14 +162,19 @@ def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
     level = (np.array([dig[0][0][0], dig[0][0][1], max(dig[0][0][2] + 0.10, float(r.tcp_pose(hand)[0][2]))]), dig[0][1])
     r.move_hands({hand: level}, 1.5, steps=3)
     r.move_hands({hand: dig[0]}, 1.0, steps=3)
+    if s.look(ctx) > 0.003:  # it turned in the fingers on the way here: aim with how it is held now
+        dig, rise, top = _stroke(s, c, size, h, end, surface, floor, steep)
+        r.move_hands({hand: dig[0]}, 0.6, steps=2)
+        entry["regrasp"] = True
+    js = plan.joint_targets[hand]  # the arm's own way of reaching each pose, checked against what stands around
     lag = 0.0
-    for q in dig[1:]:  # slowly, and let the hand catch up: the litter can hold a weak wrist back
-        lag = max(lag, r.move_hands({hand: q}, 1.5, steps=3, correct=1)[hand])
+    for q, j in zip(dig[1:], js[1:]):  # slowly, and let the hand catch up: the litter can hold a weak wrist back
+        lag = max(lag, r.move_hands({hand: q}, 1.5, steps=3, correct=1, joints={hand: j})[hand])
         r.wait(0.3)
     entry["lag_mm"] = round(1000 * lag, 1)
-    for q in rise:
-        r.move_hands({hand: q}, 1.2, steps=2, correct=0)
-    r.move_hands({hand: top}, 0.8, steps=2, correct=1)
+    for q, j in zip(rise, js[len(dig):]):
+        r.move_hands({hand: q}, 1.2, steps=2, correct=0, joints={hand: j})
+    r.move_hands({hand: top}, 0.8, steps=2, correct=1, joints={hand: js[-1]})
     u = np.array([np.cos(h), np.sin(h), 0.0])
     for _ in range(shakes):  # small, quick strokes fore and aft, still over the tray
         r.move_hands({hand: (top[0] + 0.012 * u, top[1])}, 0.15, correct=0)
@@ -169,7 +193,7 @@ def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
     for hd in sorted(np.radians(np.arange(0, 360, 45)) + h, key=lambda a: -np.cos(a - np.arctan2(cc[1] - b0[1], cc[0] - b0[0]))):
         # the tip a little short of the middle: the lump leaves it moving forward
         tip = cc - 0.05 * np.array([np.cos(hd), np.sin(hd), 0.0])
-        over = [s.hand(tip + [0, 0, 0.14], hd, -8), s.hand(tip + [0, 0, 0.08], hd, 22), s.hand(tip + [0, 0, 0.03], hd, 57)]
+        over = [s.hand(tip + [0, 0, 0.12], hd, -8), s.hand(tip + [0, 0, 0.03], hd, 20), s.hand(tip - [0, 0, 0.03], hd, 57)]
         qs = r.reachable_here({hand: over}, ignore=ignore, tol=0.012, straight_in=True)
         if qs is not None:
             best = (0.0, over, None)
@@ -182,19 +206,28 @@ def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
     if best is None:
         return "no way to the container"
     _, over, plan = best
-    if plan is not None and drive(ctx, plan.base, "to the container, with the lump on the scoop"):
-        return "base stopped"
-    ctx.memory["last_tip"] = over
-    r.move_hands({hand: over[0]}, 1.5 + 3.0 * float(np.linalg.norm(over[0][0] - r.tcp_pose(hand)[0])), steps=10, correct=1)
+    if plan is not None:
+        r.pace = 0.6  # the lump only lies on the scoop
+        stopped = drive(ctx, plan.base, "to the container, with the lump on the scoop")
+        r.pace = 1.0
+        if stopped:
+            return "base stopped"
+    js = r.reachable_here({hand: over}, ignore=ignore, tol=0.012, straight_in=True)
+    if js is None:
+        entry["blocked"] = r.last_unreachable
+        return "no clear way to the container from here"
+    js = js[hand]
+    r.move_hands({hand: over[0]}, 1.5 + 3.0 * float(np.linalg.norm(over[0][0] - r.tcp_pose(hand)[0])), steps=10, correct=1, joints={hand: js[0]})
     entry["still_on"] = bool(ctx.world.touching(lump, scoop))
-    r.move_hands({hand: over[1]}, 0.8, steps=2, correct=0)
-    r.move_hands({hand: over[2]}, 0.8, steps=2, correct=0)
+    r.move_hands({hand: over[1]}, 1.5, steps=4, correct=1, joints={hand: js[1]})
+    r.move_hands({hand: over[2]}, 2.0, steps=6, correct=0, joints={hand: js[2]})  # slowly: it should slide, not fly
     d = over[2][0]
     for _ in range(4):  # tap it off
         r.move_hands({hand: (d + [0, 0, 0.012], over[2][1])}, 0.12, correct=0)
         r.move_hands({hand: (d, over[2][1])}, 0.12, correct=0)
     r.wait(0.4)
     ok = ctx.world.inside(lump, container)
-    r.move_hands({hand: over[1]}, 0.6, steps=2, correct=0)
-    r.move_hands({hand: over[0]}, 0.6, steps=2, correct=0)
+    entry["landed_m"] = [round(float(v), 3) for v in ctx.world.pose(lump)[0] - cc]  # from the middle of the opening
+    r.move_hands({hand: over[1]}, 1.5, steps=4, correct=0)
+    r.move_hands({hand: over[0]}, 0.8, steps=2, correct=0)
     return "in the container" if ok else "missed the container" if not ctx.world.touching(lump, scoop) else "stuck to the scoop"

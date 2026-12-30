@@ -1,7 +1,7 @@
 """The litter corner for homebot: litter box, scoop on its stand, small trash can, robot.
 
-Everything stands along one wall, with the floor right of the box free: with things on both sides
-of it the new arms could not get at clumps near its front corners. Positions, clump sizes and depths vary with the seed.
+Everything stands along one wall, with the floor to the left, right and front of the box free: a clump
+near a wall of the box can only be scooped from the far side, and the arms have to stand there for it. Positions, clump sizes and depths vary with the seed.
 The things themselves are in sim/household/ and know nothing about this scene.
 """
 
@@ -22,15 +22,15 @@ from homebot.core import Check  # noqa: E402
 from homebot.simple_env import OPTION, Rect, SimpleEnv, common_checks, make_context  # noqa: E402
 
 WALL_Y = 0.30  # the wall behind the box
-CAN_SPOT = (-0.48, 0.0)  # where the can goes for the job, seen from the box: just left of it
+CAN_SPOT = (-0.48, -0.44)  # where the can goes for the job, seen from the box: off its front left corner
 
 
 def layout(seed):
     rng = np.random.default_rng(1000 + (seed or 0))
     j = lambda s: float(rng.uniform(-s, s))  # noqa: E731
-    lay = lb.Layout(box=(j(0.03), j(0.02), j(0.05)), lid_spot=(1.35 + j(0.03), -0.02 + j(0.03), 0.0),
-                    stand=(-0.95 + j(0.02), 0.02 + j(0.02), math.pi / 2 + j(0.06)), clumps=lb.make_clumps(rng))
-    can = (-0.72 + j(0.08), -0.50 + j(0.08), j(0.25))
+    lay = lb.Layout(box=(j(0.03), j(0.02), j(0.05)), lid_spot=(1.55 + j(0.03), -0.02 + j(0.03), 0.0),
+                    stand=(-1.45 + j(0.02), 0.02 + j(0.02), math.pi / 2 + j(0.06)), clumps=lb.make_clumps(rng))
+    can = (-0.95 + j(0.08), -0.85 + j(0.08), j(0.25))
     return lay, can, (j(0.1), -1.45 + j(0.05), math.pi / 2 + j(0.1)), rng
 
 

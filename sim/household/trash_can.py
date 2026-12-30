@@ -109,7 +109,7 @@ def tool_entry(name="trash_can") -> dict:
         "id": name, "name": "Small open trash can with a drawstring bag", "kind": "container",
         "location": {"room": "unknown", "place": "floor", "frame": "world", "pos": [0, 0, 0], "known": True},
         "size_m": [2 * R, 2 * R, H], "footprint": round(R + 0.01, 3), "uses": ["rubbish", "used litter"],
-        "opening": {"center": [0.0, 0.0, H], "half_size": [0.085, 0.085]},
+        "opening": {"center": [0.0, 0.0, H], "half_size": [R - T, R - T], "round": True},
         # the rim, pinched from above away from the tape loops: one finger inside, one outside
         "grasp_points": {f"rim_{a}": {"pos": [math.cos(math.radians(a)) * (R - T / 2), math.sin(math.radians(a)) * (R - T / 2), H - 0.012],
                                       "approach": [0, 0, -1], "opening": [math.cos(math.radians(a)), math.sin(math.radians(a)), 0]}
