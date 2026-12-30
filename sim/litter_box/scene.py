@@ -38,7 +38,7 @@ def build(seed, grains=lb.N_GRAINS):
     lay, can, start, rng = layout(seed)
     body, extra = tc.mjcf(can[:2], can[2])
     xml = f"""<mujoco model="litter corner">
-  {OPTION.replace('/>', '><flag sleep="enable"/></option>')}
+  {OPTION}
   <visual><global offwidth="1280" offheight="960"/><headlight ambient="0.45 0.45 0.45" diffuse="0.45 0.45 0.45"/><quality shadowsize="2048"/></visual>
   <asset><texture name="floor" type="2d" builtin="checker" rgb1="0.72 0.66 0.58" rgb2="0.68 0.62 0.54" width="256" height="256"/>
     <material name="floor" texture="floor" texrepeat="10 10"/></asset>

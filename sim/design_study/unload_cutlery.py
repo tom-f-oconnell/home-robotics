@@ -50,6 +50,99 @@ def slide_drawer(ctrl, open_, seconds=3.0):
     return round(float(d.qpos[j.qposadr[0]]), 3)
 
 
+def _drawer_q(ctrl):
+    return float(ctrl.d.qpos[ctrl.m.joint("drawer_slide").qposadr[0]])
+
+
+def _lane(ctrl, u, robot):
+    """Back straight out of whatever the hand was at, and fold the arm."""
+    q = lambda j: ctrl.d.qpos[ctrl.m.joint(j).qposadr[0]]  # noqa: E731
+    g.drive_base(ctrl, q("base_x"), min(q("base_y") - 0.12, al.clear_y()), q("base_yaw"), clear_y=None)
+    u._travel_lift()
+    uo.rest(ctrl, robot, u.side)
+
+
+def _squeeze(ctrl, side, seconds=1.2):
+    """Close with the motor's full force. close_gripper() stops pushing harder at a target of 0, which on
+    a 15 mm handle leaves 18 N a finger of the assumed 40 N, too little to pull a 40 N drawer."""
+    m = ctrl.m
+    a = m.actuator(g.GRIPPER[side]).id
+    low = m.actuator_ctrlrange[a, 0]
+    m.actuator_ctrlrange[a, 0] = -0.02
+    ctrl.d.ctrl[a] = -0.02
+    ctrl.run(seconds)
+    return a, low
+
+
+def open_drawer(ctrl, u, robot, tries=3, log=None):
+    """Pinch the drawer's handle from above and below and pull it open by driving straight back."""
+    m, d, s = ctrl.m, ctrl.d, u.side
+    notes = []
+    for again in range(tries):
+        at = d.geom_xpos[m.geom("drawer_handle").id].copy()  # where the robot's map has it
+        ways = []
+        for dx in (0.0, 0.03, -0.03):
+            for lean in np.radians((0, 15, -15, 30)):  # hand level, or its wrist raised or lowered
+                for up in (1, -1):
+                    fwd = np.cos(lean) * uo.Y - np.sin(lean) * uo.Z
+                    p = at + [dx, 0.004, 0]
+                    R = g.tcp_frame(fwd, up * uo.Z)
+                    ways.append([(p - 0.10 * fwd, R), (p, R)])
+        got = u._plan_any(ways, ["drawer"], openings=[0.03] * len(ways), tries=4000, stats=(st := {}))
+        if not got:
+            notes.append("no way to the handle " + _why(st))
+            break
+        plan = got[0]
+        _to(ctrl, u, plan)
+        g.set_gripper(ctrl, s, 0.03)
+        fs.go(ctrl, plan.qs[1], 1.5)
+        a, low = _squeeze(ctrl, s)
+        x, y, yaw = plan.base
+        g.drive_base(ctrl, x, y + scene.DRAWER_OPEN_Q - _drawer_q(ctrl), yaw, clear_y=None, speed=0.12)
+        m.actuator_ctrlrange[a, 0] = low
+        g.set_gripper(ctrl, s, 0.03)
+        # back the way it came in, before the base moves sideways
+        p, R = g.tcp_pose(m, d, s)
+        g.move_tcp_pose(ctrl, s, p - 0.08 * R[:, 2], R, seconds=1.0)
+        _lane(ctrl, u, robot)
+        notes.append(f"pulled to {-100 * _drawer_q(ctrl):.0f} cm")
+        if _drawer_q(ctrl) < scene.DRAWER_OPEN_Q + 0.03:
+            return True, notes
+    return False, notes
+
+
+def close_drawer(ctrl, u, robot, tries=2):
+    """Push the drawer shut with closed fingers on its front, driving forward."""
+    m, d, s = ctrl.m, ctrl.d, u.side
+    notes = []
+    for again in range(tries):
+        f = m.geom("drawer_front").id
+        at = d.geom_xpos[f] + [0, -m.geom_size[f][1], 0]
+        ways = []
+        for dx in (0.12, -0.12, 0.17, -0.17):  # beside the handle
+            for lean in np.radians((0, 15, -15, 30)):
+                for roll in (uo.X, -uo.X, uo.Z, -uo.Z):
+                    fwd = np.cos(lean) * uo.Y - np.sin(lean) * uo.Z
+                    p, R = at + [dx, -0.03, 0.02], g.tcp_frame(fwd, roll)
+                    ways.append([(p - 0.08 * fwd, R), (p, R)])
+        got = u._plan_any(ways, [], openings=[0.0] * len(ways), tries=4000, stats=(st := {}))
+        if not got:
+            notes.append("no way to the front " + _why(st))
+            break
+        plan = got[0]
+        g.close_gripper(ctrl, s, seconds=0.5)
+        _to(ctrl, u, plan)
+        fs.go(ctrl, plan.qs[1], 1.0)
+        x, y, yaw = plan.base
+        g.drive_base(ctrl, x, y - _drawer_q(ctrl) + 0.03, yaw, clear_y=None, speed=0.12)
+        _lane(ctrl, u, robot)
+        g.set_gripper(ctrl, s, 0.05)
+        notes.append(f"{-100 * _drawer_q(ctrl):.1f} cm left open")
+        if _drawer_q(ctrl) > -0.03:
+            return True, notes
+    return False, notes
+
+
 def unload_cutlery(env, ctrl, robot, log=print, tries=3, only=None):
     """Every piece in the basket, into the open drawer. Lower rack out, drawer open."""
     sc = Scene(env, ctrl, robot)
@@ -80,6 +173,87 @@ def unload_cutlery(env, ctrl, robot, log=print, tries=3, only=None):
                                 notes=notes, sim_s=round(d.time), wall_s=round(time.time() - t0))))
         if not left:
             break
+    return sc
+
+
+def unload_seen(env, ctrl, robot, log=print, looks=30, seed=0):
+    """unload_cutlery, but the robot finds the pieces and learns the slots with the camera on its
+    wrist (see_cutlery.py). It takes the surest pieces, one per compartment, and looks again."""
+    from see_cutlery import CutleryEyes
+
+    sc = Scene(env, ctrl, robot)
+    m, d = ctrl.m, ctrl.d
+    u = AhaRobotUnloader(sc, storage="not known yet")
+    eyes = CutleryEyes(sc, u, robot, seed=seed)
+    t0, w0 = d.time, time.time()
+    u.storage = eyes.storage()
+    true, face = env.layout.type_to_zone, env.layout.conventions
+    log(json.dumps(dict(slots_seen=u.storage.type_to_zone,
+                        slots_read_wrong={t: [u.storage.type_to_zone.get(t), true[t]] for t in CUTLERY
+                                          if u.storage.type_to_zone.get(t) != true[t]},
+                        facing_read_wrong=[t for t in CUTLERY if u.storage.conventions.get(true[t]) != face[true[t]]],
+                        sim_s=round(d.time - t0), wall_s=round(time.time() - w0))))
+    names = [i.name for i in env.layout.to_unload if i.type in CUTLERY]
+    failed, idle = [], 0  # places where a grasp failed
+    for look in range(looks):
+        t0, w0 = d.time, time.time()
+        found = eyes.basket()
+        again = lambda f: sum(np.linalg.norm(f.pos - p) < 0.008 for p, _ in failed) // 2  # noqa: E731
+        enough = 1.3 if not idle else 1.1
+        # and sure of the type too, unless nothing better is left
+        good = [f for f in found if f.sure > enough and again(f) <= idle and (f.margin > 0.08 or idle)]
+        # long pieces first, as they lie across the teaspoons
+        good.sort(key=lambda f: -f.sure + (0.3 if f.type == "teaspoon" else 0.0) + 0.3 * again(f))
+        log(json.dumps(dict(look=look, found=[(f.type, round(float(f.sure), 2), round(float(f.margin), 2)) for f in found], worth_trying=len(good),
+                            sim_s=round(d.time - t0), wall_s=round(time.time() - w0))))
+        if not good:
+            idle += 1
+            if idle > 3:
+                break
+            continue
+        used, got_one = set(), False
+        for f in good:
+            if eyes.cell(f) in used:
+                continue  # the pieces beside one that was taken have moved
+            used.add(eyes.cell(f))
+            t1 = time.time()
+            near = min(names, key=lambda n: np.linalg.norm(d.xpos[m.body(n).id] - f.pos))  # for the log and the planner
+            off = np.linalg.norm(d.xpos[m.body(near).id] - f.pos)
+            before = set().union(*[t for p, t in failed if np.linalg.norm(p - f.pos) < 0.015])
+            a = u.pick(near, seen=(f.type, f.pos, f.R), skip=before if len(before) < 12 else ())
+            notes, n = [f"{a.stage}: {a.note}"], a.item
+            if a.ok:
+                got_one = True
+                a = u.place_cutlery(n, kind=f.type)
+                notes.append(f"{a.stage}: {a.note}")
+                if g.holding(m, d, "r", n):
+                    b = u.place_on_counter(n)
+                    notes.append(f"{b.stage}: {b.note}")
+            else:
+                failed.append((f.pos, set(u.tried)))
+            g.set_gripper(ctrl, "r", 0.05)
+            r = next(r for r in sc.evaluate() if r.name == n)
+            log(json.dumps(dict(robot=robot, item=n, taken_for=f.type, sure=round(float(f.sure), 2), off_mm=round(1000 * off),
+                                ok=bool(r.correct_zone), aligned=bool(r.oriented and r.correct_zone), notes=notes,
+                                sim_s=round(d.time), wall_s=round(time.time() - t1))))
+        idle = 0 if got_one else idle + 1
+        if idle > 3:
+            break
+    eyes.close()
+    return sc
+
+
+def by_itself(env, ctrl, robot, log=print, seed=0):
+    """From a shut drawer to a shut drawer, with nothing but the robot moving things or finding them."""
+    uo.use_arm("r")
+    from planning import ArmPlanner
+
+    ctrl.planner = ArmPlanner(ctrl)  # else the pitch arm can hook behind the head's post, and stay there
+    ok, notes = open_drawer(ctrl, AhaRobotUnloader(Scene(env, ctrl, robot), storage="not needed"), robot)
+    log(json.dumps(dict(drawer_opened=bool(ok), notes=notes, sim_s=round(ctrl.d.time))))
+    sc = unload_seen(env, ctrl, robot, log=log, seed=seed)
+    ok, notes = close_drawer(ctrl, AhaRobotUnloader(sc, storage="not needed"), robot)
+    log(json.dumps(dict(drawer_shut=bool(ok), notes=notes, sim_s=round(ctrl.d.time))))
     return sc
 
 
@@ -348,6 +522,8 @@ def main():
     ap.add_argument("--dishwasher", default="simple", choices=["simple", "real"])
     ap.add_argument("--only", nargs="+", help="these kinds only")
     ap.add_argument("--tries", type=int, default=3)
+    ap.add_argument("--vision", action="store_true",
+                    help="the robot opens and shuts the drawer and finds the cutlery and the slots with its wrist camera")
     ap.add_argument("--knife", action="store_true", help="only the chef knife, from the upper rack to the block")
     args = ap.parse_args()
     scene.use_dishwasher(args.dishwasher)
@@ -365,7 +541,12 @@ def main():
                     print(json.dumps(dict(robot=args.robot, seed=seed, dishwasher=args.dishwasher, knife=steps[-1][1],
                                           steps=steps, wall_s=round(time.time() - t0))), flush=True)
             continue
-        sc = unload_cutlery(env, ctrl, args.robot, log=lambda s: print(s, flush=True), tries=args.tries, only=args.only)
+        say = lambda s: print(s, flush=True)  # noqa: E731
+        if args.vision:
+            slide_drawer(ctrl, False)
+            sc = by_itself(env, ctrl, args.robot, log=say, seed=seed)
+        else:
+            sc = unload_cutlery(env, ctrl, args.robot, log=say, tries=args.tries, only=args.only)
         print(json.dumps(dict(robot=args.robot, seed=seed, dishwasher=args.dishwasher, score=score(sc),
                               wall_min=round((time.time() - t0) / 60, 1))), flush=True)
 

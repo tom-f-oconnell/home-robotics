@@ -16,6 +16,7 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `two_hands_reach.py` | Which drawers both hands can reach while holding a garment together |
 | `two_hands.py` | Both arms carry and lay the garment together (`put_away.py --two-hands`) |
 | `bag.py`, `compare_routes.py`, `base_top_reach.py` | Carrying laundry in the IKEA bag, where to fold, and what the arms reach over the robot's own base |
+| `shelf_bench.py`, `run_shelf.sh`, `plate_bench.py` | Newton cloth: a pull-out shelf, a table leaf or a slippery plate that leaves the fold's edge sticking out |
 | `run_release.sh`, `run_two_hands.sh`, `run_jaws.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
 
 ## Pairing socks
@@ -266,11 +267,41 @@ Silicone on cotton was measured at 0.95 to 1.28 (source in ../laundry_folding/RE
 part. **But the garments here can't slide layer over layer, and real folds can.** On simulated cloth, with fingers no grippier than the table,
 pressing on a finished fold and pulling moved it in 0 of 18 runs: the fingertips slid over it (docs/runs/pull_1229). Nobody has tried it on cloth with
 grippy fingertips yet. So pulling a fold to the table's edge, and dragging one to the back of a drawer, are unproven for real clothes,
-and so are the 72 s for it. Holding the fold's near edge at both ends and drawing it out is the alternative being tried in ../laundry_folding.
+and so are the 72 s for it. Drawing it out by its near edge spoils it (docs/runs/draw_out_1229). The next section avoids pulling.
 
 Still not joined: the folding itself runs in another simulator with real cloth (sim/laundry_folding), and here garments can't unfold or crumple.
 Whether a real fold survives being pulled along a table is untested. The edge that must face the robot depends on the drawer, so the
 folding has to know it (assumed here). Where the garment lies comes from the simulator, with 0.5 to 0.7 cm of error added.
+
+## Getting an edge to grip without pulling: a table with a pull-out shelf
+
+On real (simulated) cloth, no way of pulling a finished fold to the table's edge has worked (docs/runs/pull_1229, draw_out_1229): the
+layers slide over each other. So the support should leave, not the fold. **Best so far: a pull-out shelf right under a thin table top.**
+The shelf is out while clothes are folded, and they lie across both. The last fold ends with its edge on the shelf. The robot looks where
+the edge landed and pushes the shelf in until 3.5 cm of the edge stick out over the shelf's front.
+
+Looking matters because folds of whole garments land up to 2.5 cm nearer or further than planned, and a gripper only takes an edge that sticks
+out about 2.5 to 4.5 cm. Further out, cloth hangs straight down: with the 12 cm jaws, 5.5 cm lost two of the four layers and 7.5 cm couldn't be gripped at all.
+
+Neat 20 x 22 cm fold, four layers, 1 cm mesh, one run per case (`shelf_bench.py`, `plate_bench.py`):
+
+| | friction (cloth, table, support) | result |
+| --- | --- | --- |
+| **shelf pushed in**, edge 7.5 cm in front of the table top | 0.25, 0.61, 0.2 and 0.5, 0.4, 0.4 | 2 of 2: the edge sticks out, the rest moved 0.3 cm at most |
+| the same with a shelf no slipperier than wood | 0.25, 0.61, 0.6 | fails: the edge rides in with the shelf |
+| shelf, edge 4 cm out | 0.5, 0.4, 0.6 | works |
+| a leaf that swings down, edge 4 cm past the hinge | 0.25, 0.61, 0.61 and 0.5, 0.4, 0.6; also 25 x 25 cm | 3 of 3, but only for edges that land 2.5 to 4.5 cm out |
+| a slippery plate drawn out while fingertips press the fold's far edge onto the table | 0.25, 0.61 or 0.5, 0.4, each with 0.2 and 0.4 | 4 of 4, but the plate then lies where the hand has to grip |
+| the plate drawn out, a bar holds the near edge back | the same four | 1 of 4: the fold buckles against the bar |
+| the plate tilted by 5 or 10 degrees, nothing holds the fold | two sets | 0 of 4: it rides along or slides off too soon |
+| slots in the table's edge for a fork-shaped jaw | two sets | with 0.5, 0.4 the cloth creeps into the slots (code not kept) |
+
+**With the robots** (`put_away.py --shelf`, 12 cm jaws, homes 50 to 55): the right hand takes a bar on a front corner of the shelf, pushes the shelf in, grips
+the fold, puts it away, and pulls the shelf out again. The edge starts 4 to 9 cm in front of the table top.
+
+**Assumed, not tested:** a 3 mm table top, a 5 mm shelf that comes out 26 cm, slides with 4 N and has a friction of 0.3 with cloth, and 0.5 cm of error in seeing
+the edge. The folding simulation doesn't have such a table yet: a garment might shift on a slippery shelf while it's being folded. The shelf's front is straight, so a wavy
+edge sticks out by different amounts. In the robot simulation garments can't unfold.
 
 ## From the laundry bag to the drawers: where to fold?
 
@@ -278,15 +309,16 @@ Two ways, both with the big blue IKEA bag (55 x 37 x 35 cm): (A) fold somewhere,
 (B) carry the unfolded laundry to the dresser, fold each piece there and put it away at once. `compare_routes.py`, 20 pieces,
 4 drawers, minutes for `tall_onepost` / `pitch_onepost`:
 
-Each piece includes 72 s for pulling the fold to the table's edge, which is unproven for real cloth (see the section above); `--fold-at-edge` leaves that out (65 / 68 minutes for the first row).
+Each piece includes 57 s for pushing the table's shelf in under the fold's edge and pulling it out again (see the section above). `--edge pull` counts 72 s for pulling the fold instead, which
+hasn't worked on cloth; `--edge none` leaves the step out (65 / 68 minutes for the first row).
 
 | | drawer openings | total |
 | --- | --- | --- |
-| B, pieces in the order they come | 15 | 89 / 92 |
-| B, choosing among the 5 on top for the drawer that's open | 7 | 83 / 85 |
-| B, perfectly sorted | 4 | 81 / 82 |
-| A, in the bag (two trips, 10 standing pieces each) | 8 | 106 / 108 |
-| A, on a tray that holds all 20 | 4 | 102 / 103 |
+| B, pieces in the order they come | 15 | 85 / 87 |
+| B, choosing among the 5 on top for the drawer that's open | 7 | 79 / 80 |
+| B, perfectly sorted | 4 | 77 / 78 |
+| A, in the bag (two trips, 10 standing pieces each) | 8 | 101 / 103 |
+| A, on a tray that holds all 20 | 4 | 98 / 99 |
 
 B is quicker even unsorted: handling a folded piece once more costs about 62 s, opening and closing a drawer 43 to 49 s. **This is
 rough.** Drawer, pick-up and placing times are simulated (homes 20 to 23) and folding takes 16 to 39 s there, for small garments.

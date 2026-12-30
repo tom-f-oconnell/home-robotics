@@ -96,6 +96,9 @@ class PaperEpisode(fg.Episode):
         self._way = {s: np.array(w[1], float) for s, w in way.items()}  # where each hand grabs
         return super()._plan_hands(way, odir)
 
+    def even_out(self, drop, odir):
+        return drop  # paper folds when it is let go, so there is no crease to look at yet
+
     def release(self, at, floor, **kw):
         v = self.sim.v
         grab = {s: self._way[s][:2] for s in at}

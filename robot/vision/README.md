@@ -25,6 +25,18 @@ the scanned dishes (bottom). Right: the depth worked out from the two cameras; b
 `sim/dishwasher_loading/dishwasher_loading/seeing.py` uses this to load the dishwasher: the robot
 backs off, looks, drives back and grasps. It looks again after pushing a cup over.
 
+**Cutlery leaning in the dishwasher's basket** is the one case `locate.py` can't do, because nothing there lies on a
+flat surface, and OWLv2 finds none of it. `leaning.py` works from three pictures by the camera on the wrist instead:
+
+1. Straight edges matched between pictures give straight lines in space. Each may be the edge of a handle.
+2. Every kind of piece is tried there, either end up. The basket limits this: a piece stands on its floor and
+   comes out through the top of the same compartment.
+3. The pose is adjusted until the shape's edges fall on edges in all three pictures. SlimSAM then outlines the
+   same spot, and the agreement of the two gives how sure the find is. The robot takes the surest piece and looks again.
+
+The same fit reads the drawer: which kind of cutlery lies in each slot, and which way it faces.
+`sim/design_study/see_cutlery.py` takes the pictures. Set `HOMEBOT_LOOKS` to a folder to keep them.
+
 ## Commands
 
 ```

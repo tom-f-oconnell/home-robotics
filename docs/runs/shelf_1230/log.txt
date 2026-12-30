@@ -1,0 +1,237 @@
+Warp 1.20.1 initialized:
+   CUDA Toolkit 13.4, Driver 13.2
+   Devices:
+     "cpu"      : "CPU"
+     "cuda:0"   : "NVIDIA GeForce RTX 3090" (24 GiB, sm_86, mempool enabled)
+   Kernel cache:
+     /home/tom/.cache/warp/1.20.1
+Module warp._src.coloring b5f4c6a load on device 'cpu' took 1.22 ms  (cached)
+Module newton._src.utils.mesh 78ab044 load on device 'cpu' took 0.40 ms  (cached)
+Module validate_and_correct_inertia_kernel_2b7d4fc4 2b7d4fc load on device 'cuda:0' took 0.82 ms  (cached)
+Module compute_body_inverses_kernel_965d2aff 965d2af load on device 'cuda:0' took 2.24 ms  (cached)
+Module newton._src.geometry.bvh 941259d load on device 'cuda:0' took 0.76 ms  (cached)
+Module newton._src.solvers.featherstone.kernels a3bfbcf load on device 'cuda:0' took 3.98 ms  (cached)
+Module newton._src.geometry.kernels 15df4b6 load on device 'cuda:0' took 1.69 ms  (cached)
+Module newton._src.solvers.solver 41ceb72 load on device 'cuda:0' took 2.22 ms  (cached)
+Module newton._src.sim.articulation 77cc978 load on device 'cuda:0' took 11.43 ms  (cached)
+Module fold_newton a21923c load on device 'cuda:0' took 0.50 ms  (cached)
+Module compute_shape_aabbs_False 37056a2 load on device 'cuda:0' took 0.86 ms  (cached)
+Module newton._src.geometry.broad_phase_nxn e8c76db load on device 'cuda:0' took 0.48 ms  (cached)
+Module narrow_phase_primitive_write_contact_False_False_False 9eef1a5 load on device 'cuda:0' took 0.80 ms  (cached)
+Module narrow_phase_gjk_mpr_True_False_write_contact_support_map_lean_post_process_minkowski_only f86d7cb load on device 'cuda:0' took 3.00 ms  (cached)
+Module newton._src.geometry.narrow_phase 0851050 load on device 'cuda:0' took 0.77 ms  (cached)
+Module newton._src.solvers.vbd.particle_vbd_kernels 2e1019e load on device 'cuda:0' took 1.33 ms  (cached)
+Module newton._src.geometry.kernels 84ef2df load on device 'cuda:0' took 1.94 ms  (cached)
+Module newton._src.geometry.kernels 915a077 load on device 'cuda:0' took 3.57 ms  (cached)
+Module newton._src.solvers.vbd.rigid_vbd_kernels adba808 load on device 'cuda:0' took 2.60 ms  (cached)
+Module make_solve_elasticity_tile__locals__solve_elasticity_tile_kernel_49068884 27f17ea load on device 'cuda:0' took 1.33 ms  (cached)
+recording=top_long_Seen_5_0  vertices=10235  size_cm=29x25  edge=near  over_cm=7.0  sticks_cm=3.5  cloth=0.25  table=0.61  leaf=0.3  before_cm=0.2  moved_cm=0.01  moved_max=0.39  sticks_out_cm=1.6/2.5/2.5/2.6/2.8/2.5/1.7/1.7  hangs_cm=1.1/1.5/2.3/2.5/3.8/3.8/4.1/4.3  strips_hanging=8  height_cm=2.4  lowest_cm=4.3  wall_s=40  stays=True
+recording=top_long_Seen_5_0  vertices=10235  size_cm=29x25  edge=near  over_cm=7.0  sticks_cm=3.5  cloth=0.5  table=0.4  leaf=0.3  before_cm=0.2  moved_cm=0.04  moved_max=0.46  sticks_out_cm=1.7/2.4/2.5/2.6/2.8/2.5/1.6/1.6  hangs_cm=1.4/1.8/2.6/2.8/4.1/4.1/4.4/4.6  strips_hanging=8  height_cm=2.2  lowest_cm=4.6  wall_s=31  stays=True
+recording=top_long_Seen_5_0  vertices=10235  size_cm=29x25  edge=near  over_cm=7.0  sticks_cm=3.5  cloth=0.5  table=0.4  leaf=0.4  before_cm=0.2  moved_cm=0.05  moved_max=0.39  sticks_out_cm=1.5/2.2/2.4/2.7/2.9/2.5/1.7/1.7  hangs_cm=0.7/1.5/2.2/2.5/3.7/3.8/3.9/4.2  strips_hanging=8  height_cm=2.3  lowest_cm=4.2  wall_s=40  stays=True
+Warp 1.20.1 initialized:
+   CUDA Toolkit 13.4, Driver 13.2
+   Devices:
+     "cpu"      : "CPU"
+     "cuda:0"   : "NVIDIA GeForce RTX 3090" (24 GiB, sm_86, mempool enabled)
+   Kernel cache:
+     /home/tom/.cache/warp/1.20.1
+Module warp._src.coloring b5f4c6a load on device 'cpu' took 1.20 ms  (cached)
+Module newton._src.utils.mesh 78ab044 load on device 'cpu' took 0.39 ms  (cached)
+Module validate_and_correct_inertia_kernel_2b7d4fc4 2b7d4fc load on device 'cuda:0' took 0.78 ms  (cached)
+Module compute_body_inverses_kernel_965d2aff 965d2af load on device 'cuda:0' took 0.45 ms  (cached)
+Module newton._src.geometry.bvh 941259d load on device 'cuda:0' took 0.75 ms  (cached)
+Module newton._src.solvers.featherstone.kernels a3bfbcf load on device 'cuda:0' took 2.95 ms  (cached)
+Module newton._src.geometry.kernels 15df4b6 load on device 'cuda:0' took 2.84 ms  (cached)
+Module newton._src.solvers.solver 41ceb72 load on device 'cuda:0' took 0.55 ms  (cached)
+Module newton._src.sim.articulation 77cc978 load on device 'cuda:0' took 3.81 ms  (cached)
+Module fold_newton a21923c load on device 'cuda:0' took 0.55 ms  (cached)
+Module compute_shape_aabbs_False 37056a2 load on device 'cuda:0' took 0.61 ms  (cached)
+Module newton._src.geometry.broad_phase_nxn e8c76db load on device 'cuda:0' took 0.47 ms  (cached)
+Module narrow_phase_primitive_write_contact_False_False_False 9eef1a5 load on device 'cuda:0' took 0.56 ms  (cached)
+Module narrow_phase_gjk_mpr_True_False_write_contact_support_map_lean_post_process_minkowski_only f86d7cb load on device 'cuda:0' took 2.54 ms  (cached)
+Module newton._src.geometry.narrow_phase 0851050 load on device 'cuda:0' took 0.65 ms  (cached)
+Module newton._src.solvers.vbd.particle_vbd_kernels 2e1019e load on device 'cuda:0' took 1.38 ms  (cached)
+Module newton._src.geometry.kernels 84ef2df load on device 'cuda:0' took 2.25 ms  (cached)
+Module newton._src.geometry.kernels 915a077 load on device 'cuda:0' took 3.07 ms  (cached)
+Module newton._src.solvers.vbd.rigid_vbd_kernels adba808 load on device 'cuda:0' took 2.03 ms  (cached)
+Module make_solve_elasticity_tile__locals__solve_elasticity_tile_kernel_49068884 27f17ea load on device 'cuda:0' took 0.59 ms  (cached)
+recording=top_long_Seen_8_0  vertices=10106  size_cm=28x20  edge=near  over_cm=7.0  sticks_cm=3.5  cloth=0.25  table=0.61  leaf=0.3  before_cm=0.2  moved_cm=0.22  moved_max=1.95  sticks_out_cm=1.8/2.0/1.8/2.1/2.3/2.4/2.3/2.2  hangs_cm=0.7/1.4/2.4/3.2/4.2/4.3/4.3/4.5  strips_hanging=8  height_cm=2.8  lowest_cm=4.6  wall_s=38  stays=False
+recording=top_long_Seen_8_0  vertices=10106  size_cm=28x20  edge=near  over_cm=7.0  sticks_cm=3.5  cloth=0.5  table=0.4  leaf=0.3  before_cm=0.2  moved_cm=4.27  moved_max=11.77  sticks_out_cm=2.3/2.2/2.0/2.6/3.0/4.0/4.2/4.5  hangs_cm=3.3/4.7/6.1/8.0/10.2/11.7/12.4/13.3  strips_hanging=8  height_cm=2.8  lowest_cm=14.0  wall_s=36  stays=False
+recording=top_long_Seen_8_0  vertices=10106  size_cm=28x20  edge=near  over_cm=7.0  sticks_cm=3.5  cloth=0.5  table=0.4  leaf=0.4  before_cm=0.2  moved_cm=0.17  moved_max=0.43  sticks_out_cm=1.4/1.9/1.8/2.0/2.2/2.3/2.2/2.0  hangs_cm=0.2/0.6/1.5/2.1/2.7/2.8/2.8/3.0  strips_hanging=8  height_cm=2.6  lowest_cm=3.0  wall_s=39  stays=True
+Warp 1.20.1 initialized:
+   CUDA Toolkit 13.4, Driver 13.2
+   Devices:
+     "cpu"      : "CPU"
+     "cuda:0"   : "NVIDIA GeForce RTX 3090" (24 GiB, sm_86, mempool enabled)
+   Kernel cache:
+     /home/tom/.cache/warp/1.20.1
+Module warp._src.coloring b5f4c6a load on device 'cpu' took 1.42 ms  (cached)
+Module newton._src.utils.mesh 78ab044 load on device 'cpu' took 0.39 ms  (cached)
+Module validate_and_correct_inertia_kernel_2b7d4fc4 2b7d4fc load on device 'cuda:0' took 0.77 ms  (cached)
+Module compute_body_inverses_kernel_965d2aff 965d2af load on device 'cuda:0' took 0.45 ms  (cached)
+Module newton._src.geometry.bvh 941259d load on device 'cuda:0' took 0.64 ms  (cached)
+Module newton._src.solvers.featherstone.kernels a3bfbcf load on device 'cuda:0' took 3.35 ms  (cached)
+Module newton._src.geometry.kernels 15df4b6 load on device 'cuda:0' took 1.93 ms  (cached)
+Module newton._src.solvers.solver 41ceb72 load on device 'cuda:0' took 2.74 ms  (cached)
+Module newton._src.sim.articulation 77cc978 load on device 'cuda:0' took 3.57 ms  (cached)
+Module fold_newton a21923c load on device 'cuda:0' took 0.45 ms  (cached)
+Module compute_shape_aabbs_False 37056a2 load on device 'cuda:0' took 2.15 ms  (cached)
+Module newton._src.geometry.broad_phase_nxn e8c76db load on device 'cuda:0' took 0.45 ms  (cached)
+Module narrow_phase_primitive_write_contact_False_False_False 9eef1a5 load on device 'cuda:0' took 0.61 ms  (cached)
+Module narrow_phase_gjk_mpr_True_False_write_contact_support_map_lean_post_process_minkowski_only f86d7cb load on device 'cuda:0' took 2.29 ms  (cached)
+Module newton._src.geometry.narrow_phase 0851050 load on device 'cuda:0' took 0.57 ms  (cached)
+Module newton._src.solvers.vbd.particle_vbd_kernels 2e1019e load on device 'cuda:0' took 1.05 ms  (cached)
+Module newton._src.geometry.kernels 84ef2df load on device 'cuda:0' took 1.46 ms  (cached)
+Module newton._src.geometry.kernels 915a077 load on device 'cuda:0' took 1.45 ms  (cached)
+Module newton._src.solvers.vbd.rigid_vbd_kernels adba808 load on device 'cuda:0' took 4.30 ms  (cached)
+Module make_solve_elasticity_tile__locals__solve_elasticity_tile_kernel_49068884 27f17ea load on device 'cuda:0' took 2.25 ms  (cached)
+recording=pant_short_Seen_6_0  vertices=13985  size_cm=32x20  edge=near  over_cm=7.0  sticks_cm=3.4  cloth=0.25  table=0.61  leaf=0.3  before_cm=0.2  moved_cm=0.06  moved_max=2.51  sticks_out_cm=2.0/2.1/2.5/2.6/2.4/2.5/2.4/2.5  hangs_cm=3.5/4.5/6.0/7.2/8.0/8.2/8.4/8.5  strips_hanging=8  height_cm=2.4  lowest_cm=8.5  wall_s=45  stays=False
+recording=pant_short_Seen_6_0  vertices=13985  size_cm=32x20  edge=near  over_cm=7.0  sticks_cm=3.4  cloth=0.5  table=0.4  leaf=0.3  before_cm=0.2  moved_cm=0.09  moved_max=1.31  sticks_out_cm=1.1/1.2/1.1/0.8/0.9/1.2/1.3/1.1  hangs_cm=-0.4/-0.0/0.1/0.3/0.4/0.4/0.4/0.4  strips_hanging=8  height_cm=2.4  lowest_cm=0.4  wall_s=51  stays=False
+recording=pant_short_Seen_6_0  vertices=13985  size_cm=32x20  edge=near  over_cm=7.0  sticks_cm=3.4  cloth=0.5  table=0.4  leaf=0.4  before_cm=0.2  moved_cm=0.11  moved_max=1.39  sticks_out_cm=1.1/1.2/1.1/0.9/0.8/0.8/1.0/0.8  hangs_cm=-0.3/-0.3/-0.2/-0.2/-0.1/0.1/0.3/0.3  strips_hanging=8  height_cm=2.6  lowest_cm=0.3  wall_s=49  stays=False
+Warp 1.20.1 initialized:
+   CUDA Toolkit 13.4, Driver 13.2
+   Devices:
+     "cpu"      : "CPU"
+     "cuda:0"   : "NVIDIA GeForce RTX 3090" (24 GiB, sm_86, mempool enabled)
+   Kernel cache:
+     /home/tom/.cache/warp/1.20.1
+Module warp._src.coloring b5f4c6a load on device 'cpu' took 1.20 ms  (cached)
+Module newton._src.utils.mesh 78ab044 load on device 'cpu' took 0.40 ms  (cached)
+Module validate_and_correct_inertia_kernel_2b7d4fc4 2b7d4fc load on device 'cuda:0' took 3.01 ms  (cached)
+Module compute_body_inverses_kernel_965d2aff 965d2af load on device 'cuda:0' took 0.46 ms  (cached)
+Module newton._src.geometry.bvh 941259d load on device 'cuda:0' took 2.35 ms  (cached)
+Module newton._src.solvers.featherstone.kernels a3bfbcf load on device 'cuda:0' took 2.79 ms  (cached)
+Module newton._src.geometry.kernels 15df4b6 load on device 'cuda:0' took 0.90 ms  (cached)
+Module newton._src.solvers.solver 41ceb72 load on device 'cuda:0' took 0.54 ms  (cached)
+Module newton._src.sim.articulation 77cc978 load on device 'cuda:0' took 1.83 ms  (cached)
+Module fold_newton a21923c load on device 'cuda:0' took 0.46 ms  (cached)
+Module compute_shape_aabbs_False 37056a2 load on device 'cuda:0' took 0.71 ms  (cached)
+Module newton._src.geometry.broad_phase_nxn e8c76db load on device 'cuda:0' took 0.48 ms  (cached)
+Module narrow_phase_primitive_write_contact_False_False_False 9eef1a5 load on device 'cuda:0' took 0.60 ms  (cached)
+Module narrow_phase_gjk_mpr_True_False_write_contact_support_map_lean_post_process_minkowski_only f86d7cb load on device 'cuda:0' took 4.57 ms  (cached)
+Module newton._src.geometry.narrow_phase 0851050 load on device 'cuda:0' took 0.65 ms  (cached)
+Module newton._src.solvers.vbd.particle_vbd_kernels 2e1019e load on device 'cuda:0' took 1.13 ms  (cached)
+Module newton._src.geometry.kernels 84ef2df load on device 'cuda:0' took 1.49 ms  (cached)
+Module newton._src.solvers.vbd.rigid_vbd_kernels adba808 load on device 'cuda:0' took 2.19 ms  (cached)
+Module make_solve_elasticity_tile__locals__solve_elasticity_tile_kernel_49068884 27f17ea load on device 'cuda:0' took 0.79 ms  (cached)
+recording=pant_long_Seen_0_0  vertices=9904  size_cm=23x20  edge=right  over_cm=7.0  sticks_cm=3.5  cloth=0.25  table=0.61  leaf=0.3  before_cm=0.1  moved_cm=0.05  moved_max=0.39  sticks_out_cm=1.5/1.6/1.8/1.8/1.9/1.7/1.6/1.5  hangs_cm=2.6/2.7/2.7/2.7/2.8/3.0/3.1/3.2  strips_hanging=8  height_cm=2.0  lowest_cm=3.2  wall_s=37  stays=True
+recording=pant_long_Seen_0_0  vertices=9904  size_cm=23x20  edge=right  over_cm=7.0  sticks_cm=3.5  cloth=0.5  table=0.4  leaf=0.3  before_cm=0.1  moved_cm=0.29  moved_max=1.16  sticks_out_cm=1.4/1.5/1.7/1.8/1.9/1.7/1.6/1.7  hangs_cm=3.5/3.7/3.8/3.8/3.9/4.0/4.0/4.0  strips_hanging=8  height_cm=2.0  lowest_cm=4.0  wall_s=37  stays=False
+recording=pant_long_Seen_0_0  vertices=9904  size_cm=23x20  edge=right  over_cm=7.0  sticks_cm=3.5  cloth=0.5  table=0.4  leaf=0.4  before_cm=0.1  moved_cm=0.04  moved_max=0.28  sticks_out_cm=1.4/1.5/1.7/1.7/1.9/1.7/1.4/1.4  hangs_cm=2.4/2.5/2.5/2.6/2.6/2.6/2.8/2.8  strips_hanging=8  height_cm=2.0  lowest_cm=2.8  wall_s=37  stays=True
+Warp 1.20.1 initialized:
+   CUDA Toolkit 13.4, Driver 13.2
+   Devices:
+     "cpu"      : "CPU"
+     "cuda:0"   : "NVIDIA GeForce RTX 3090" (24 GiB, sm_86, mempool enabled)
+   Kernel cache:
+     /home/tom/.cache/warp/1.20.1
+Module warp._src.coloring b5f4c6a load on device 'cpu' took 1.20 ms  (cached)
+Module newton._src.utils.mesh 78ab044 load on device 'cpu' took 0.47 ms  (cached)
+Module validate_and_correct_inertia_kernel_2b7d4fc4 2b7d4fc load on device 'cuda:0' took 0.93 ms  (cached)
+Module compute_body_inverses_kernel_965d2aff 965d2af load on device 'cuda:0' took 0.50 ms  (cached)
+Module newton._src.geometry.bvh 941259d load on device 'cuda:0' took 1.00 ms  (cached)
+Module newton._src.solvers.featherstone.kernels a3bfbcf load on device 'cuda:0' took 5.43 ms  (cached)
+Module newton._src.geometry.kernels 15df4b6 load on device 'cuda:0' took 1.86 ms  (cached)
+Module newton._src.solvers.solver 41ceb72 load on device 'cuda:0' took 0.55 ms  (cached)
+Module newton._src.sim.articulation 77cc978 load on device 'cuda:0' took 1.86 ms  (cached)
+Module fold_newton a21923c load on device 'cuda:0' took 0.46 ms  (cached)
+Module compute_shape_aabbs_False 37056a2 load on device 'cuda:0' took 0.57 ms  (cached)
+Module newton._src.geometry.broad_phase_nxn e8c76db load on device 'cuda:0' took 0.45 ms  (cached)
+Module narrow_phase_primitive_write_contact_False_False_False 9eef1a5 load on device 'cuda:0' took 0.61 ms  (cached)
+Module narrow_phase_gjk_mpr_True_False_write_contact_support_map_lean_post_process_minkowski_only f86d7cb load on device 'cuda:0' took 2.27 ms  (cached)
+Module newton._src.geometry.narrow_phase 0851050 load on device 'cuda:0' took 0.66 ms  (cached)
+Module newton._src.solvers.vbd.particle_vbd_kernels 2e1019e load on device 'cuda:0' took 1.04 ms  (cached)
+Module newton._src.geometry.kernels 84ef2df load on device 'cuda:0' took 1.44 ms  (cached)
+Module newton._src.solvers.vbd.rigid_vbd_kernels adba808 load on device 'cuda:0' took 2.01 ms  (cached)
+Module make_solve_elasticity_tile__locals__solve_elasticity_tile_kernel_49068884 27f17ea load on device 'cuda:0' took 1.08 ms  (cached)
+recording=top_long_Seen_6_0  vertices=8613  size_cm=28x16  edge=near  over_cm=7.0  sticks_cm=3.5  cloth=0.25  table=0.61  leaf=0.3  before_cm=0.3  moved_cm=17.68  moved_max=21.63  sticks_out_cm=5.9/5.4/4.8/4.7/3.7/3.9/4.5/5.1  hangs_cm=21.5/22.2/22.9/23.4/24.1/24.5/25.0/25.5  strips_hanging=8  height_cm=-5.8  lowest_cm=25.8  wall_s=34  stays=False
+recording=top_long_Seen_6_0  vertices=8613  size_cm=28x16  edge=near  over_cm=7.0  sticks_cm=3.5  cloth=0.5  table=0.4  leaf=0.3  before_cm=0.2  moved_cm=9.15  moved_max=10.89  sticks_out_cm=4.5/4.1/4.5/4.2/3.2/3.6/3.9/4.2  hangs_cm=12.4/12.7/13.2/13.6/14.0/14.2/14.3/14.5  strips_hanging=8  height_cm=1.5  lowest_cm=14.7  wall_s=36  stays=False
+recording=top_long_Seen_6_0  vertices=8613  size_cm=28x16  edge=near  over_cm=7.0  sticks_cm=3.5  cloth=0.5  table=0.4  leaf=0.4  before_cm=0.2  moved_cm=1.34  moved_max=1.72  sticks_out_cm=1.8/1.7/1.7/1.6/1.6/1.7/1.7/1.7  hangs_cm=0.3/0.3/0.3/0.4/0.4/0.4/0.5/0.7  strips_hanging=8  height_cm=2.8  lowest_cm=0.9  wall_s=34  stays=False
+Warp 1.20.1 initialized:
+   CUDA Toolkit 13.4, Driver 13.2
+   Devices:
+     "cpu"      : "CPU"
+     "cuda:0"   : "NVIDIA GeForce RTX 3090" (24 GiB, sm_86, mempool enabled)
+   Kernel cache:
+     /home/tom/.cache/warp/1.20.1
+Module warp._src.coloring b5f4c6a load on device 'cpu' took 1.21 ms  (cached)
+Module newton._src.utils.mesh 78ab044 load on device 'cpu' took 0.38 ms  (cached)
+Module validate_and_correct_inertia_kernel_2b7d4fc4 2b7d4fc load on device 'cuda:0' took 0.78 ms  (cached)
+Module compute_body_inverses_kernel_965d2aff 965d2af load on device 'cuda:0' took 0.45 ms  (cached)
+Module newton._src.geometry.bvh 941259d load on device 'cuda:0' took 0.76 ms  (cached)
+Module newton._src.solvers.featherstone.kernels a3bfbcf load on device 'cuda:0' took 2.84 ms  (cached)
+Module newton._src.geometry.kernels 15df4b6 load on device 'cuda:0' took 1.11 ms  (cached)
+Module newton._src.solvers.solver 41ceb72 load on device 'cuda:0' took 0.54 ms  (cached)
+Module newton._src.sim.articulation 77cc978 load on device 'cuda:0' took 2.48 ms  (cached)
+Module fold_newton a21923c load on device 'cuda:0' took 0.57 ms  (cached)
+Module compute_shape_aabbs_False 37056a2 load on device 'cuda:0' took 1.87 ms  (cached)
+Module newton._src.geometry.broad_phase_nxn e8c76db load on device 'cuda:0' took 0.47 ms  (cached)
+Module narrow_phase_primitive_write_contact_False_False_False 9eef1a5 load on device 'cuda:0' took 0.56 ms  (cached)
+Module narrow_phase_gjk_mpr_True_False_write_contact_support_map_lean_post_process_minkowski_only f86d7cb load on device 'cuda:0' took 2.27 ms  (cached)
+Module newton._src.geometry.narrow_phase 0851050 load on device 'cuda:0' took 0.67 ms  (cached)
+Module newton._src.solvers.vbd.particle_vbd_kernels 2e1019e load on device 'cuda:0' took 1.98 ms  (cached)
+Module newton._src.geometry.kernels 84ef2df load on device 'cuda:0' took 2.41 ms  (cached)
+Module newton._src.geometry.kernels 915a077 load on device 'cuda:0' took 1.89 ms  (cached)
+Module newton._src.solvers.vbd.rigid_vbd_kernels adba808 load on device 'cuda:0' took 2.13 ms  (cached)
+Module make_solve_elasticity_tile__locals__solve_elasticity_tile_kernel_49068884 27f17ea load on device 'cuda:0' took 1.95 ms  (cached)
+recording=top_long_Seen_8_0  vertices=10106  size_cm=28x19  edge=near  over_cm=7.0  sticks_cm=3.5  cloth=0.25  table=0.61  leaf=0.3  before_cm=0.2  moved_cm=0.31  moved_max=1.44  sticks_out_cm=2.2/2.2/2.3/2.2/2.4/2.3/2.1/2.1  hangs_cm=1.8/2.3/2.8/3.2/3.5/3.7/4.0/4.0  strips_hanging=8  height_cm=2.4  lowest_cm=4.0  wall_s=32  stays=False
+recording=top_long_Seen_8_0  vertices=10106  size_cm=28x19  edge=near  over_cm=7.0  sticks_cm=3.5  cloth=0.5  table=0.4  leaf=0.3  before_cm=0.2  moved_cm=15.16  moved_max=21.43  sticks_out_cm=4.6/5.1/4.4/3.6/3.5/4.2/4.3/3.9  hangs_cm=17.5/18.6/19.6/21.1/22.2/23.4/24.3/25.2  strips_hanging=8  height_cm=-0.2  lowest_cm=26.1  wall_s=33  stays=False
+recording=top_long_Seen_8_0  vertices=10106  size_cm=28x19  edge=near  over_cm=7.0  sticks_cm=3.5  cloth=0.5  table=0.4  leaf=0.4  before_cm=0.2  moved_cm=1.45  moved_max=4.02  sticks_out_cm=2.3/2.4/2.4/2.3/2.6/2.6/2.4/2.1  hangs_cm=2.3/3.0/3.8/4.7/5.3/5.8/6.4/6.6  strips_hanging=8  height_cm=2.4  lowest_cm=6.7  wall_s=34  stays=False
+Warp 1.20.1 initialized:
+   CUDA Toolkit 13.4, Driver 13.2
+   Devices:
+     "cpu"      : "CPU"
+     "cuda:0"   : "NVIDIA GeForce RTX 3090" (24 GiB, sm_86, mempool enabled)
+   Kernel cache:
+     /home/tom/.cache/warp/1.20.1
+Module warp._src.coloring b5f4c6a load on device 'cpu' took 1.29 ms  (cached)
+Module newton._src.utils.mesh 78ab044 load on device 'cpu' took 0.42 ms  (cached)
+Module validate_and_correct_inertia_kernel_2b7d4fc4 2b7d4fc load on device 'cuda:0' took 0.89 ms  (cached)
+Module compute_body_inverses_kernel_965d2aff 965d2af load on device 'cuda:0' took 0.48 ms  (cached)
+Module newton._src.geometry.bvh 941259d load on device 'cuda:0' took 0.84 ms  (cached)
+Module newton._src.solvers.featherstone.kernels a3bfbcf load on device 'cuda:0' took 3.68 ms  (cached)
+Module newton._src.geometry.kernels 15df4b6 load on device 'cuda:0' took 1.42 ms  (cached)
+Module newton._src.solvers.solver 41ceb72 load on device 'cuda:0' took 2.69 ms  (cached)
+Module newton._src.sim.articulation 77cc978 load on device 'cuda:0' took 4.08 ms  (cached)
+Module fold_newton a21923c load on device 'cuda:0' took 0.66 ms  (cached)
+Module compute_shape_aabbs_False 37056a2 load on device 'cuda:0' took 0.73 ms  (cached)
+Module newton._src.geometry.broad_phase_nxn e8c76db load on device 'cuda:0' took 0.50 ms  (cached)
+Module narrow_phase_primitive_write_contact_False_False_False 9eef1a5 load on device 'cuda:0' took 2.45 ms  (cached)
+Module narrow_phase_gjk_mpr_True_False_write_contact_support_map_lean_post_process_minkowski_only f86d7cb load on device 'cuda:0' took 3.10 ms  (cached)
+Module newton._src.geometry.narrow_phase 0851050 load on device 'cuda:0' took 2.04 ms  (cached)
+Module newton._src.solvers.vbd.particle_vbd_kernels 2e1019e load on device 'cuda:0' took 1.94 ms  (cached)
+Module newton._src.geometry.kernels 84ef2df load on device 'cuda:0' took 2.31 ms  (cached)
+Module newton._src.geometry.kernels 915a077 load on device 'cuda:0' took 2.12 ms  (cached)
+Module newton._src.solvers.vbd.rigid_vbd_kernels adba808 load on device 'cuda:0' took 2.72 ms  (cached)
+Module make_solve_elasticity_tile__locals__solve_elasticity_tile_kernel_49068884 27f17ea load on device 'cuda:0' took 1.73 ms  (cached)
+recording=pant_short_Seen_6_0  vertices=13985  size_cm=33x19  edge=near  over_cm=7.0  sticks_cm=3.5  cloth=0.25  table=0.61  leaf=0.3  before_cm=0.2  moved_cm=0.03  moved_max=0.46  sticks_out_cm=1.0/1.4/1.7/1.9/2.0/2.1/2.5/2.6  hangs_cm=0.1/0.7/2.4/3.9/5.4/6.0/6.2/6.2  strips_hanging=8  height_cm=2.3  lowest_cm=6.2  wall_s=42  stays=True
+recording=pant_short_Seen_6_0  vertices=13985  size_cm=33x19  edge=near  over_cm=7.0  sticks_cm=3.5  cloth=0.5  table=0.4  leaf=0.3  before_cm=0.2  moved_cm=0.06  moved_max=0.69  sticks_out_cm=0.5/0.5/1.0/1.5/2.1/2.4/2.6/2.7  hangs_cm=-0.4/-0.3/0.2/1.9/3.1/4.3/4.8/4.8  strips_hanging=8  height_cm=2.3  lowest_cm=4.8  wall_s=49  stays=True
+recording=pant_short_Seen_6_0  vertices=13985  size_cm=33x19  edge=near  over_cm=7.0  sticks_cm=3.5  cloth=0.5  table=0.4  leaf=0.4  before_cm=0.2  moved_cm=0.1  moved_max=1.35  sticks_out_cm=0.3/0.2/-0.0/0.2/0.6/0.7/0.7/0.5  hangs_cm=-0.5/-0.4/-0.4/-0.4/-0.3/-0.3/-0.3/-0.3  strips_hanging=8  height_cm=2.4  lowest_cm=-0.1  wall_s=53  stays=False
+Warp 1.20.1 initialized:
+   CUDA Toolkit 13.4, Driver 13.2
+   Devices:
+     "cpu"      : "CPU"
+     "cuda:0"   : "NVIDIA GeForce RTX 3090" (24 GiB, sm_86, mempool enabled)
+   Kernel cache:
+     /home/tom/.cache/warp/1.20.1
+Module warp._src.coloring b5f4c6a load on device 'cpu' took 1.21 ms  (cached)
+Module newton._src.utils.mesh 78ab044 load on device 'cpu' took 0.39 ms  (cached)
+Module validate_and_correct_inertia_kernel_2b7d4fc4 2b7d4fc load on device 'cuda:0' took 0.78 ms  (cached)
+Module compute_body_inverses_kernel_965d2aff 965d2af load on device 'cuda:0' took 0.45 ms  (cached)
+Module newton._src.geometry.bvh 941259d load on device 'cuda:0' took 0.93 ms  (cached)
+Module newton._src.solvers.featherstone.kernels a3bfbcf load on device 'cuda:0' took 2.82 ms  (cached)
+Module newton._src.geometry.kernels 15df4b6 load on device 'cuda:0' took 1.80 ms  (cached)
+Module newton._src.solvers.solver 41ceb72 load on device 'cuda:0' took 2.39 ms  (cached)
+Module newton._src.sim.articulation 77cc978 load on device 'cuda:0' took 1.79 ms  (cached)
+Module fold_newton a21923c load on device 'cuda:0' took 2.33 ms  (cached)
+Module compute_shape_aabbs_False 37056a2 load on device 'cuda:0' took 0.57 ms  (cached)
+Module newton._src.geometry.broad_phase_nxn e8c76db load on device 'cuda:0' took 2.70 ms  (cached)
+Module narrow_phase_primitive_write_contact_False_False_False 9eef1a5 load on device 'cuda:0' took 0.56 ms  (cached)
+Module narrow_phase_gjk_mpr_True_False_write_contact_support_map_lean_post_process_minkowski_only f86d7cb load on device 'cuda:0' took 2.24 ms  (cached)
+Module newton._src.geometry.narrow_phase 0851050 load on device 'cuda:0' took 0.81 ms  (cached)
+Module newton._src.solvers.vbd.particle_vbd_kernels 2e1019e load on device 'cuda:0' took 1.29 ms  (cached)
+Module newton._src.geometry.kernels 84ef2df load on device 'cuda:0' took 1.42 ms  (cached)
+Module newton._src.solvers.vbd.rigid_vbd_kernels adba808 load on device 'cuda:0' took 2.07 ms  (cached)
+Module make_solve_elasticity_tile__locals__solve_elasticity_tile_kernel_49068884 27f17ea load on device 'cuda:0' took 0.75 ms  (cached)
+recording=pant_long_Seen_0_0  vertices=9904  size_cm=23x20  edge=right  over_cm=7.0  sticks_cm=3.5  cloth=0.25  table=0.61  leaf=0.3  before_cm=0.1  moved_cm=0.03  moved_max=0.44  sticks_out_cm=1.4/1.6/1.7/2.0/1.9/2.0/1.8/1.7  hangs_cm=1.9/2.2/2.4/2.4/3.1/3.2/3.3/3.3  strips_hanging=8  height_cm=2.0  lowest_cm=3.3  wall_s=38  stays=True
+recording=pant_long_Seen_0_0  vertices=9904  size_cm=23x20  edge=right  over_cm=7.0  sticks_cm=3.5  cloth=0.5  table=0.4  leaf=0.3  before_cm=0.1  moved_cm=0.46  moved_max=1.44  sticks_out_cm=1.3/1.6/1.9/2.4/1.9/1.9/1.7/1.5  hangs_cm=3.5/3.6/3.7/3.7/4.2/4.3/4.4/4.5  strips_hanging=8  height_cm=2.0  lowest_cm=4.5  wall_s=38  stays=False
+recording=pant_long_Seen_0_0  vertices=9904  size_cm=23x20  edge=right  over_cm=7.0  sticks_cm=3.5  cloth=0.5  table=0.4  leaf=0.4  before_cm=0.1  moved_cm=0.05  moved_max=1.11  sticks_out_cm=1.5/1.6/1.7/1.9/1.6/1.6/1.6/1.5  hangs_cm=0.8/0.9/1.0/1.1/1.3/1.3/1.4/1.4  strips_hanging=8  height_cm=2.6  lowest_cm=1.4  wall_s=37  stays=False

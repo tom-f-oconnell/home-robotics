@@ -1131,7 +1131,8 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
     hp, hR = r.tcp_pose(hand)
     targets = {hand: [above, place, out]}
     arrived, legs = True, None
-    if back or r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008) is None:
+    js = None if back else r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008)
+    if js is None:
         r.move_hands({hand: (hp + [0, 0, max(0.0, above[0][2] - hp[2])], hR)}, 1.0, steps=3)
         with room_for(ctx, item, home, float(np.radians(loc.get("yaw_deg", 0.0))), hand, tool["rel"]):
             plan = r.plan(targets, near=home[:2], ignore=item_bodies(ctx, item), carried=carried_bodies(ctx),
@@ -1142,16 +1143,20 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
             fail, legs = shape_then_drive_in(ctx, hand, targets[hand], plan.base, back, item_bodies(ctx, item), "to the tool's home")
         else:
             fail = drive(ctx, plan.base, "to the tool's home")
+            js = plan.joint_targets
         if fail:
             return fail
+    # arms that reach a pose in several shapes: planned round the robot itself, in the shapes that were checked
+    shapes = js[hand] if legs is None and getattr(r, "folding_arms", False) and r.arm_to(hand, js[hand][0]) else None
+    way = lambda i: {} if shapes is None else {"joints": {hand: shapes[i]}}  # noqa: E731
     if legs is None:
-        r.move_hands({hand: above}, 1.5, steps=4)
-        r.move_hands({hand: place}, 0.8, steps=3)
+        r.move_hands({hand: above}, 1.5 if shapes is None else 0.5, steps=4, **way(0))
+        r.move_hands({hand: place}, 0.8, steps=3, **way(1))
     else:
         r.follow_line(hand, legs[0], 1.5, place)
     r.set_gripper(hand, min(r.max_opening, r.gripper_opening(hand) + 0.03))
     if legs is None:
-        r.move_hands({hand: out}, 0.8, steps=2)
+        r.move_hands({hand: out}, 0.8, steps=2, **way(2))
     else:
         r.follow_line(hand, legs[1], 1.5)
         r.planned.pop(hand, None)
