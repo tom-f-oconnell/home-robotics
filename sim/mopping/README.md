@@ -23,12 +23,16 @@ python -m pytest tests/test_mopping.py
 What made it work:
 
 - **Lean.** A pushed mop jams if the handle leans less than the friction angle of the pad (24
-  degrees at the assumed 0.45). The robot steps in 18 cm, sets the head down, and backs up so
+  degrees at the assumed 0.45). The robot steps in 23 cm, sets the head down, and backs up so
   that the handle tips to 36 degrees before the first push.
 - **Steering.** The handle twists in the fingers, so the head trails the hand by 15 to 25
   degrees. The hand goes past the wanted angle until the head has arrived, then comes back.
   This needs the robot to see the mop head.
 - **Button.** The other hand presses it while the mop hand holds still near the body.
+- **Re-gripping.** The hand slides along the handle by a few centimetres per spot, so between
+  spots the robot stands the mop on the floor, loosens its fingers and moves the hand back.
+- **Wet floor counts for the wheels** wherever the spray lands and where the last strokes may
+  overshoot, not only where the plan wants the pad.
 - **Hanging up.** The handle slips a little in the fingers, so the robot looks where the foot
   of the mop is, brings it over its place and puts weight on it before tipping the handle.
 
