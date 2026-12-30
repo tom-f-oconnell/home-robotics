@@ -83,3 +83,19 @@ def test_robot_takes_the_chair_out(robot, monkeypatch):
     res = run_skill(ctx, "move_furniture", {"item": "chair_1", "spot": "hall"})
     assert res.ok, res.failure
     assert not env.robot.self_contact
+
+
+def test_goes_round_floor_that_got_wet():
+    """The pad does not land exactly where the plan says, so the way is checked again before
+    each drive."""
+    room = make_room(None)
+    p = coverage.FloorPlanner(room, strokes=False)
+    a, b = (-room.length / 2 - 0.9, room.door[0], 0.0), (0.0, room.door[0], 0.0)
+    way = p.route(a, b)
+    wet = np.zeros(len(p.cells), bool)
+    assert not p.crosses(way, wet)
+    wheel = coverage.wheel_points(b)[1]  # a spill on the track of the right front wheel
+    wet[np.hypot(*(p.cells - (wheel - [0.9, 0.0])).T) < 0.06] = True
+    assert p.crosses(way, wet)
+    other = p.route(a, b, wet)
+    assert other and not p.crosses(other, wet)
