@@ -178,8 +178,19 @@ in physics yet. (`two_hands_reach.py`, laying down only and into an empty drawer
 `tall_onepost`, all four for `pitch_onepost` if the edge faces front or back.)
 
 **Wide jaws on one hand look like the better answer** (gripper `clothes_jaws`, hypothetical: a 12 cm bar on each finger of the right
-hand). The left hand can still hold the drawer. On the rough 1 cm mesh, two runs: 0.90 and 1.08 of the area covered, 0.9 and
-1.0 cm from the folded shape (one stock hand there: 0.55 and 3.5 cm). The fine mesh is `run_jaws.sh`, not back yet.
+hand). The left hand can still hold the drawer. 3090, 5 mm mesh, one run each, no arm (`docs/runs/jaws_1229`):
+
+| garment | area covered, against before | from its folded shape, average |
+| --- | --- | --- |
+| 20 x 22 cm, jaws closed to 6 or 9 mm (5 runs) | 0.86 to 0.94 | 1.2 to 1.5 cm |
+| 25 x 25 cm, jaws | 0.65 | 3.1 cm |
+| 12 x 12 cm, jaws | void: a jaw went through the cloth | |
+| 12 x 12 cm, one stock hand | 0.89 | 1.6 cm |
+
+So: jaws for T-shirts and trousers, stock fingers for underwear and socks, and larger garments folded smaller or held by
+something wider. Slip-on jaws would fit that better than fixed ones, and keep the hand free for dishes (a judgement, not tested).
+At 9 mm the jaws still held, where the stock fingers dropped the garment in 3 of 3; one inner layer had slipped out of them in one case.
+
 In `put_away.py`, homes 30 to 35, where garments can't crumple, they do about as well as the stock fingers:
 
 | | stock fingers | 12 cm jaws |
