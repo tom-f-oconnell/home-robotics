@@ -59,7 +59,7 @@ The limits (15 N in the string over 0.1 s, 5 N from the rod) are Claude's choice
   back at several metres a second, so it was not used.
 - The arm that swings up and down (`pitch_onepost`) swept through the cabinet when each pose was solved by itself. Two new robot
   calls fix that and are open to other tasks: `arm_line` (straight lines in one arm shape) and
-  `arm_to` (a planned big move). `pick_tool(from_above=False)` and `put_back_tool(back=...)` use them.
+  `arm_to` (a planned big move). `pick_tool(back=...)` and `put_back_tool(back=...)` use them.
 - The wrist feels its own starts and stops about as strongly as a light tug, so it has to test for a held toy slowly.
 
 ## Still open

@@ -907,25 +907,30 @@ def shape_then_drive_in(ctx: Context, hand: str, poses, base, back: float, ignor
        hands="one", tags=("tool", "pick"))
 @keeps_roll
 def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", lift: float = 0.08,
-              pre_distance: float = 0.08, park_other: bool = True,
-              from_above: bool = True, back: float = 0.35):
+              pre_distance: float = 0.08, from_above: bool = True, square: bool = False,
+              park_other: bool = True, back: float = 0.0):
     """Pick a tool from the tool database at one of its grasp points, and lift it. The
     other arm, if it holds nothing, is parked at its side first (unless park_other is false: an
-    arm out at the side takes room, and can leave no place to stand at a wall). from_above=False is
-    for a tall thing that a hand coming down would meet: the arm takes its shape `back` metres short,
-    the base drives in, and the hand goes straight in from pre_distance away."""
+    arm out at the side takes room, and can leave no place to stand at a wall). from_above=False goes
+    straight to the approach point, for tall things that are taken from the side. square=True stands facing the
+    way the hand goes in, so that back_away then draws the tool out of a holder that is
+    open to the front. back > 0 (it implies from_above=False) is for a tall thing with furniture
+    round it: the arm takes its shape that many metres short, the base drives in, and the hand goes
+    on in straight lines without the arm changing shape."""
     r = ctx.robot
     if park_other:
         park_idle(ctx, hand)
     p, R = grasp_tcp(ctx, item, point)
     pre = (p - R[:, 2] * pre_distance, R)
     up = (p + [0, 0, lift], R)
-    plan = r.plan({hand: [pre, (p, R), up]}, near=p[:2], ignore=item_bodies(ctx, item) if from_above else (), carried=carried_bodies(ctx))
+    from_above = from_above and not back
+    plan = r.plan({hand: [pre, (p, R), up]}, near=p[:2], ignore=() if back else item_bodies(ctx, item), carried=carried_bodies(ctx),
+                  straight_in=not from_above and not back, heading=float(np.arctan2(R[1, 2], R[0, 2])) if square else None, heading_tol=0.05)
     if plan is None:
         return SkillResult(False, [Check("base_pose_found", False, source="robot")], "no_base_pose")
     width = float(abs(np.array(ctx.tools.get(item)["size_m"]) @ np.abs(ctx.world.pose(item)[1].T @ R[:, 1])))
     legs = None
-    if from_above:
+    if not back:
         fail = drive(ctx, plan.base, "to the tool")
     else:
         r.set_gripper(hand, min(r.max_opening, width + 0.03))
@@ -937,7 +942,10 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
     # sweep the tool off its stand (it did, on one layout)
     if legs is None:
         r.set_gripper(hand, min(r.max_opening, width + 0.03))
-        reach_from_above(ctx, {hand: pre})
+        if from_above:
+            reach_from_above(ctx, {hand: pre})
+        else:
+            r.move_hands({hand: pre}, 2.0, steps=6)
         r.move_hands({hand: (p, R)}, 1.0, steps=3)
     else:
         r.follow_line(hand, legs[0], 1.5, (p, R))
