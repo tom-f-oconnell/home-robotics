@@ -77,6 +77,8 @@ def test_second_look_follows_a_piece_that_slid(kind, up, slid):
     assert again is not None and again.type == kind
     assert np.linalg.norm(again.pos - pos) < 0.005
     assert again.R[:, 0] @ R[:, 0] > 0.998
+    first.pos = pos + [0.8, 0, 0]  # out of the picture
+    assert finder.again(frames, first) is None
 
 
 def test_each_kind_gets_one_slot():

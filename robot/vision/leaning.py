@@ -367,8 +367,12 @@ class LeaningFinder:
         box = np.array([e + [i, j, k] for e in (low, top) for i in (-0.05, 0.05) for j in (-0.05, 0.05) for k in (-0.01, 0.03)])
         self.views = views = []
         for f in frames:
-            q = f.project(box)
-            views.append(_View(f, (*q.min(0), *q.max(0))))
+            q, (h, w) = f.project(box), f.rgb.shape[:2]
+            (x0, y0), (x1, y1) = np.maximum(q.min(0), 0), np.minimum(q.max(0), (w, h))
+            if x1 - x0 > 40 and y1 - y0 > 40:  # some of it is in the picture
+                views.append(_View(f, (x0, y0, x1, y1)))
+        if len(views) < 2:
+            return None
         st = 0.0075
         a, b = np.arange(-reach / 2, reach / 2 + 1e-6, st), np.arange(-reach, reach + 1e-6, st)
         g = np.array([q for q in np.stack(np.meshgrid(a, a, b, b, indexing="ij"), -1).reshape(-1, 4)
