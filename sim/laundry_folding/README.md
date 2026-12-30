@@ -685,14 +685,17 @@ grippy insides and stickier cloth as above, 7 of 10 pass from one position: 4 of
 (`docs/runs/hemfirst_pads_1230`), against 3 and 1 with the sides first. From a second position it is only 4 of 10 (1 and 3), so 11 of 20 in all; sides first with pads
 also passes 4 of 10 there (2 and 2), so 8 of 20 in all, 6 of the other 12 being refusals (hem first: none; `docs/runs/pads_1230`). `Seen_5` fails every time and `Seen_0` never does. In 7 of the 9 failures the sleeve ends lie too far apart: over all 40 sleeves the end
 came to rest a median 4.6 cm short of the hand's target, 1.5 cm of it while still held and the rest from springing back once let go. The hands now carry each sleeve
-1.5 cm further (`HEM_FIRST_PAST`). By moving the recorded sleeve ends that much, 13 to 16 of the 20 would pass; with pads that is still to be run.
+1.5 cm further (`HEM_FIRST_PAST`). That should have made 13 to 16 of the 20 pass, but didn't:
+9 of 20 did (tall 3, pitch 6), and the sleeve ends finished no closer on average (closer in 11 pairs of runs by up to 5.9 cm, further apart in 8 by up to 7.0;
+`docs/runs/hemfirst4_1230`). Where a sleeve comes to rest varies far more than 1.5 cm, so carrying it further isn't the answer. Not solved.
 
 *Which order is the default* for short tops therefore depends on the design (passes over two positions, of 10):
 
 | | tall, sides first | tall, hem first | pitch, sides first | pitch, hem first |
 | --- | --- | --- | --- | --- |
 | usual friction (`refuse_shorttops_1229`, `hemfirst4_1230`) | 9 | 3 | 1 | 5 |
-| 0.5, 0.4, pads (`pads_1230`, `hemfirst_pads_1230`, before the 1.5 cm) | 5 | 5 | 3 | 6 |
+| 0.5, 0.4, pads (`pads_1230`, `hemfirst_pads_1230`) | 5 | 5 | 3 | 6 |
+| the same, sleeves 1.5 cm further (`hemfirst4_1230`) | | 3 | | 6 |
 
 So the tall design folds the sides first and the pitch arms the hem first; `--hem-first` and `--no-hem-first` choose otherwise. (The sides-first runs at the usual
 friction had some garments still in pieces.) With hem first, `Seen_5` and `Unseen_0` still fail every time at the usual friction, and `Seen_3` ends only 2.5 to 4.5 cm across the shoulders,
