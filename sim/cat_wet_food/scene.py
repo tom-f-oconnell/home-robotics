@@ -73,7 +73,7 @@ def build(lay: dict):
 <body name="view" pos="0.9 0.1 0.75"/>
 <camera name="overview" pos="-0.1 -2.5 2.0" mode="targetbody" target="view" fovy="55"/>
 <body name="can_view" pos="{lay['holder'][0] + .06} {lay['holder'][1] - .04} {T + .07}"/><camera name="can_cam" pos="{lay['holder'][0] + 0.42} {lay['holder'][1] - 0.36} {T + 0.36}" mode="targetbody" target="can_view" fovy="40"/>
-<body name="bin_view" pos="{lay['trash'][0]} {lay['trash'][1] - .2} 0.45"/><camera name="bin_cam" pos="{lay['trash'][0] - 1.1} {lay['trash'][1] - 1.5} 1.25" mode="targetbody" target="bin_view" fovy="50"/>
+<body name="bin_view" pos="{lay['trash'][0]} {lay['trash'][1] - .12} 0.62"/><camera name="bin_cam" pos="{lay['trash'][0] - .8} {lay['trash'][1] - .15} 1.5" mode="targetbody" target="bin_view" fovy="50"/>
 <body name="mat_view" pos="{mx} {my - .1} 0.08"/><camera name="mat_cam" pos="{mx - .7} {my - 1.0} 0.75" mode="targetbody" target="mat_view" fovy="45"/>
 {cat_bowls.mat("mat", (mx, my - 0.05), half=(0.24, 0.23))}
 {cat_bowls.bowl("water_bowl", (mx - 0.12, my))}

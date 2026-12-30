@@ -230,6 +230,8 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
             notes += [f"-- try {attempt}: {tr.stage}"] + tr.notes[-6:]
             if g.holding(m, d, al.SIDE, it.name) and not tr.success and al.put_back(ctrl, it.name, tr):
                 notes.append("no way into the rack found, put back on the counter")
+                if tr.put_at is not None:
+                    it.pos = np.array(tr.put_at)
             elif g.holding(m, d, al.SIDE, it.name) and not tr.success:
                 notes.append("still in the hand, let go over the floor")
                 g.drive_base(ctrl, al.START_BASE[0], -1.5, al.START_BASE[2], clear_y=al.clear_y(), keep_out=al.chassis_blocked)
@@ -237,8 +239,8 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
             fold(ctrl, tr)
             p = d.xpos[b]
             on_counter = p[2] > scene.COUNTER_Z - 0.05 and p[1] > -0.12
-            if tr.success or not on_counter:
-                break
+            if tr.success or not on_counter or (tr.stage == "plan place" and al.ITEM_TYPES[it.type].kind == "plate"):
+                break  # (all free slots were tried for a plate)
         if not tr.success and not al.result(env, it.name).correct_zone:
             put(m, d, it.name, wait[it.name], [1, 0, 0, 0])  # given up on: taken away, from the counter or the floor
         rows[it.name] = dict(item=it.name, ok=bool(tr.success), stage=tr.stage, tries=attempt)

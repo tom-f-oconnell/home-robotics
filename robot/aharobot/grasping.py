@@ -112,6 +112,20 @@ def robot_collisions(m, d, ignore=(), tol=0.003, touch_ok=(), touch_tol=0.012, s
     return hits
 
 
+def can_open(m, d2, side, opening) -> bool:
+    """Whether the fingers can open this far (m each) without hitting the robot itself: an arm folded
+    tightly can trap one against the upper arm, and then neither lets go. d2 is scratch data."""
+    adr = [m.joint(f"joint_{side}7{f}").qposadr[0] for f in "lr"]
+    before = d2.qpos[adr].copy()
+    d2.qpos[adr] = np.sign(before + 1e-9 * np.array([-1, 1])) * opening
+    mujoco.mj_forward(m, d2)
+    rb, fingers = robot_bodies(m), {m.body(f).id for f in FINGERS[side]}
+    free = not any(c.dist < -0.001 and {b1, b2} <= rb and len({b1, b2} & fingers) == 1
+                   for c in d2.contact[:d2.ncon] for b1, b2 in [m.geom_bodyid[[c.geom1, c.geom2]].tolist()])
+    d2.qpos[adr] = before
+    return free
+
+
 # ------------------------------------------------------------------- base placement
 @dataclass
 class BasePlan:
@@ -128,13 +142,14 @@ def _set_base(m, d, x, y, yaw):
 def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0.54),
               n_dirs=24, yaw_offsets=(0.0, 0.35, -0.35, 0.7, -0.7), keep_out=None, tol=0.006,
               touch_ok=None, stats: dict | None = None, self_collide=False, aligned_first=False,
-              first_ignore=None):
+              first_ignore=None, open_to=None):
     """Find a base pose from which `side` can reach every (pos, R) in `tcp_poses` without
     the robot overlapping anything (bodies named in `ignore`, e.g. the item, excepted).
     Pass a dict as `stats` to count why candidates were rejected (IK error or collision).
     self_collide=True also rejects arm poses where the robot's own links overlap.
     `first_ignore` replaces `ignore` at the first pose, e.g. () where the hand is still
     clear of the item, so that no other part of the arm may overlap the item either.
+    `open_to`: the fingers must have room to open this far at the last pose (`can_open`).
 
     Candidates sit on rings around `near` (x, y), facing it with a few yaw offsets.
     `keep_out(x, y, yaw) -> bool` can veto base poses (e.g. over an open door).
@@ -208,6 +223,11 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
                                 stats.setdefault("hits", {}).setdefault(str(h), 0)
                                 stats["hits"][str(h)] += 1
                         break
+                    if last and open_to is not None and not can_open(m, d2, side, open_to):
+                        ok = False
+                        if stats is not None:
+                            stats["fingers can't open"] = stats.get("fingers can't open", 0) + 1
+                        break
                     qs.append(q)
                     tot += err
                 if ok and (best is None or tot < best.err):
@@ -262,7 +282,8 @@ def _solve_base_arm(ctrl, d2, side, pos, R, base, rng, keep_out=None, iters=80):
 
 
 def solve_base(m, d, side, options, ignore=(), keep_out=None, path_blocked=None, tries=400, keep=4, seed=0,
-               reach=(0.25, 1.05), touch_ok=None, stats: dict | None = None, self_collide=True, openings=None):
+               reach=(0.25, 1.05), touch_ok=None, stats: dict | None = None, self_collide=True, openings=None,
+               open_to=None):
     """Like plan_base, but solves the base and the arm together instead of trying the base on
     rings around the target, so it also finds the few spots left beside a long dishwasher door.
 
@@ -270,7 +291,7 @@ def solve_base(m, d, side, options, ignore=(), keep_out=None, path_blocked=None,
     pose is solved first and the others are reached from it along straight lines without
     changing the arm's configuration. keep_out(x, y, yaw) should be cheap; path_blocked is
     a slower check made only on otherwise good poses. `openings`: how far each finger is open (m)
-    for each option; by default as they are now. Returns (BasePlan, option index) or None."""
+    for each option; by default as they are now. `open_to`: as for plan_base. Returns (BasePlan, option index) or None."""
     d2 = mujoco.MjData(m)
     d2.qpos[:] = d.qpos
     ctrl = Controller(m, d2)
@@ -331,6 +352,8 @@ def solve_base(m, d, side, options, ignore=(), keep_out=None, path_blocked=None,
                                         self_collide=self_collide)
                 if hits:
                     return bump(f"collide_pose{i}", hits)
+            if i == len(poses) - 1 and open_to is not None and not can_open(m, d2, side, open_to):
+                return bump("fingers can't open")
             qs[i] = path[-1]
         if path_blocked is not None and path_blocked(*base):
             return bump("path_blocked")
