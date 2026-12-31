@@ -315,7 +315,11 @@ class StandIn(PracticeRobot):
             self.guard = False
             self.at_limit.clear()
 
+    on_open = None  # called with the hand's name just before it opens (for a referee)
+
     def open_hand(self, hand, opening):
+        if self.on_open:
+            self.on_open(hand)
         self.sim.set_gripper(hand, min(opening, self.max_opening), 0.5)
 
     def close_hand(self, hand):
@@ -439,12 +443,17 @@ def audience(task):
 
 
 class LaundryReferee:
-    """Which pieces really moved to the other place."""
+    """Whether the hand really brought something: a piece hung from it, was still between its
+    fingers when it opened over the goal, and ended up there. A piece that fell on the way and
+    happened to land at the goal is reported as `fell_there`, not as worked: the grasp didn't last."""
+
+    in_fingers = 0.05  # m from the fingertips: up to 0.03 seen when held, 0.07 and more when lost
 
     def __init__(self, robot: StandIn, home):
         self.r, self.st = robot, home.stations
-        self.was, self.low, self.lifted = self.where(), self.height(), set()
+        self.was, self.low, self.lifted, self.let_go = self.where(), self.height(), set(), []
         robot.every(5, self.watch)
+        robot.on_open = self.opens
 
     def height(self):
         m, z = self.r.m, self.r.d.flexvert_xpos[:, 2]
@@ -453,6 +462,17 @@ class LaundryReferee:
     def watch(self):
         """Which pieces really hung from a hand: one can also slide across by itself, or be pushed."""
         self.lifted |= {n for n, z in self.height().items() if z > self.low[n] + 0.08}
+
+    def near(self, p):
+        """Distance (m) from a point to each piece."""
+        m, x = self.r.m, self.r.d.flexvert_xpos
+        return {mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_FLEX, f): float(np.linalg.norm(x[m.flex_vertadr[f]:][: m.flex_vertnum[f]] - p, axis=1).min()) for f in range(m.nflex)}
+
+    def opens(self, hand):
+        self.watch()
+        p, _ = self.r.hand_pose(hand)
+        if any(d < self.in_fingers for n, d in self.near(p).items() if n in self.lifted):
+            self.let_go.append(p[:2])
 
     def where(self):
         m, d = self.r.m, self.r.d
@@ -471,10 +491,11 @@ class LaundryReferee:
         dst = attempt["move"]["dst"]
         # a piece that hung over the edge and now lies further in counts too
         came = [n for n in now if now[n][2][dst] - self.was[n][2][dst] > 0.15]
-        ok = bool(self.lifted & set(came if attempt["move"]["src"] != dst else shifted))
+        arrived = bool(self.lifted & set(came)) or attempt["move"]["src"] == dst  # within one place: set down is enough
+        brought = any(self.st[dst].inside(p) for p in self.let_go)
         lifted = sorted(self.lifted)
-        self.was, self.low, self.lifted = now, self.height(), set()
-        return dict(worked=ok, lifted=lifted, moved=moved, shifted=shifted, where={n: v[0] for n, v in now.items()})
+        self.was, self.low, self.lifted, self.let_go = now, self.height(), set(), []
+        return dict(worked=arrived and brought, fell_there=bool(lifted) and arrived and not brought, lifted=lifted, moved=moved, shifted=shifted, where={n: v[0] for n, v in now.items()})
 
 
 def dish_stand_in(home, item, robot, seed=0, start=None):

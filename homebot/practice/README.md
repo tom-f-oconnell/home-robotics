@@ -82,7 +82,7 @@ After each session, or every 50 to 100 attempts:
    the outcome or the cause wrong, correct it:
    `... review label DATA SESSION/0007 slipped --why "caught the seam"`. Attempts marked
    `doubtful` (cutlery and glass in the rack always are, because depth hardly shows them; laundry
-   is when the fingers and the camera disagree about whether something is held) aren't learned from until somebody labels them. Check a few successes too.
+   is when the fingers and the camera disagree about whether something is held, or when the hand arrived with cloth and left without but the goal looks no fuller; a mug or bowl is when the fingers stay much further apart than it is wide) aren't learned from until somebody labels them. Check a few successes too.
 3. Fix what isn't a matter of choosing the grasp first: a wrong map, a check that misjudges, an
    arm caught on something.
 4. `... review learn DATA laundry_v2 --task laundry`. This fits a new chooser and says how well it

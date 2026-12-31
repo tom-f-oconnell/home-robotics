@@ -188,19 +188,66 @@ def test_laundry_that_slides_by_itself_was_not_moved(monkeypatch):
 
     from homebot.practice.standin import LaundryReferee
 
-    now = dict(bed=1.0, z=0.52)
+    now = dict(bed=1.0, z=0.52, held=0.02, hand=(0.0, 0.0))
     monkeypatch.setattr(LaundryReferee, "where", lambda self: {"cloth0": ("bed" if now["bed"] > 0.5 else "bag", [now["bed"], 0, 0], dict(bed=now["bed"], bag=1 - now["bed"]))})
     monkeypatch.setattr(LaundryReferee, "height", lambda self: {"cloth0": now["z"]})
-    for carried in (False, True):
+    monkeypatch.setattr(LaundryReferee, "near", lambda self, p: {"cloth0": now["held"]})
+    robot = N(every=lambda hz, f: None, hand_pose=lambda hand: (np.r_[now["hand"], 0.8], None))
+    bag = N(inside=lambda p: p[0] > 0.5)
+    # slides by itself; carried; falls on the way and lands there; let go over the bed but falls into the bag
+    for carried, held, x in ((False, 0.3, 1.0), (True, 0.02, 1.0), (True, 0.3, 1.0), (True, 0.02, 0.0)):
         now.update(bed=1.0, z=0.52)
-        ref = LaundryReferee(N(every=lambda hz, f: None), N(stations={}))
+        ref = LaundryReferee(robot, N(stations=dict(bag=bag)))
         if carried:
             now["z"] = 0.75
             ref.watch()
+        now.update(held=held, hand=(x, 0.0))
+        robot.on_open("left")
         now.update(bed=0.2, z=0.33)
         ref.watch()
         out = ref(dict(move=dict(src="bed", dst="bag")))
-        assert out["worked"] is carried and out["moved"] == ["cloth0"]
+        worked = carried and held < 0.1 and x > 0.5
+        assert out["worked"] is worked and out["fell_there"] is (carried and not worked) and out["moved"] == ["cloth0"]
+
+
+@pytest.mark.parametrize("gap_mm, held", [(85, True), (118, None), (10, False)])
+def test_mug_held_across_its_handle_is_doubtful(monkeypatch, gap_mm, held):
+    """118 mm for an 80 mm mug: it fell over when let go, and lying down it still looked right."""
+    from types import SimpleNamespace as N
+
+    from homebot.practice import dishes as D
+
+    task = object.__new__(D.Dishes)
+    task.item, task.spec, task.kind = "mug", D.ITEM_TYPES["mug"], "hollow"
+    task.robot = N(max_opening=0.12, opening=lambda hand: gap_mm / 1000, hand_pose=lambda hand: (np.zeros(3), np.eye(3)))
+    monkeypatch.setattr(D, "agrees", lambda *a, **k: (0.9, 5))
+    assert task.in_hand(None, N(hand="right", info=dict(rel=[np.zeros(3), np.eye(3)])), task.robot, {}, "lifted")[0] is held
+
+
+@pytest.mark.parametrize("outcome, came, rise, verdict, doubtful", [
+    ("moved", 4.0, 60.0, "moved", False),
+    ("moved", 0.9, -17.0, "moved", True),
+    ("moved", -0.42, -1.3, "misplaced", True),  # a piece half on the bed already, really moved
+    ("stuck_to_hand", 4.36, 103.6, "stuck_to_hand", True),  # had fallen off by the time the arm was folded
+    ("stuck_to_hand", 0.0, 0.0, "stuck_to_hand", False),
+    ("dropped", 0.54, -2.5, "dropped", False),
+    ("dropped", 1.7, 26.0, "dropped", True),
+])
+def test_laundry_verdict_when_hand_and_goal_disagree(monkeypatch, outcome, came, rise, verdict, doubtful):
+    from types import SimpleNamespace as N
+
+    from homebot.practice import laundry as L
+
+    st = {n: N(name=n, heights=lambda f: None, index=lambda p: (0, 0)) for n in ("bag", "bed")}
+    task = L.Laundry(N(stations=st), N(hands=["left", "right"]))
+    task.h_src, task.h_dst = "src", "dst"
+    volumes = iter([1.0, 1.0, 5.0 + came, 5.0])
+    monkeypatch.setattr(L.see, "volume", lambda s, h: next(volumes))
+    monkeypatch.setattr(L.see, "gained", lambda *a: rise / 1000)
+    flags = set()
+    g = N(place=[(np.zeros(3), None)])
+    assert task.settle(outcome, None, None, g, L.Move("bag", "bed"), {}, flags) == verdict
+    assert ("doubtful" in flags) is doubtful
 
 
 # ---------------------------------------------------------------- with the stand-in
