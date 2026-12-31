@@ -38,7 +38,9 @@ This shows that the points are good enough for the arms' plan. It doesn't show t
 are under way, and T-shirts don't fold reliably there with exact points either.
 
 The paper cloth was changed on the way: when one half of the upper leg is pulled into place, its far end now stays put. It used
-to slide along, which made `--eyes` fail. In one run on simulated cloth it stayed within about 3 mm.
+to slide along, which made `--eyes` fail. In the one simulated-cloth recording so far (long trousers Seen_8,
+tall_onepost, exact points) it moved 4 to 6 mm, and the pull faded out over about 40 cm beyond the hand. That run failed later: the
+strip's end slipped out of the single hand that turns it over, on both ends, so `--eyes` runs may fail there too.
 
 ## What is still not real
 
