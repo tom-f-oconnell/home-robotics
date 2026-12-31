@@ -16,7 +16,7 @@ import numpy as np
 from .leaning import _rot, _View
 
 
-ENOUGH = 700  # points on edges, out of 1500: with fewer, one wrong match can carry the day
+ENOUGH = 1000  # edge points (of at most 1500): with fewer, looks were up to 40 mm wrong and seemed fine
 PULL = 0.08  # how much it holds to what it thought, against what the picture shows
 
 
@@ -160,7 +160,7 @@ class Landmarks:
         cost, q = ends[0]
         other = min((c for c, p in ends if np.hypot(*(p - q)[:2]) > 0.01 or abs(p[2] - q[2]) > 0.01), default=np.inf)
         share = float((off(q) < 3).mean())
-        return Fix(*q[:3], share, other / cost, len(P), bool(share > 0.45 and other / cost > 1.04))
+        return Fix(*q[:3], share, other / cost, len(P), bool(share > 0.45 and other / cost > 1.04 and len(P) >= ENOUGH))
 
 
     def find_thing(self, d, frame, body, sd=(0.03, 0.03, np.radians(12)), step=np.radians(8)):

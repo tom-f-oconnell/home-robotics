@@ -164,7 +164,7 @@ and `sim/dishwasher_loading/scripts/full_load.py`):
   the way and of the turn, plus slip. After each drive it takes a picture, moves its map until the furniture's edges
   lie on the edges in the picture ([landmarks.py](landmarks.py)), and drives the last bit again if it is over 4 mm off.
 - The dishwasher, the knife block and the cutlery organiser are shifted and turned before each run (the block by up to
-  5 cm and 20 degrees, the dishwasher by a few mm). The robot looks for the block and the organiser before using them, and for the dishwasher once its door is open. It tilts its head if the block doesn't fit in the picture.
+  5 cm and 20 degrees, the dishwasher by a few mm). The robot looks for the block and the organiser before using them, and for the dishwasher before and after it opens the door. It tilts its head if the block doesn't fit in the picture.
 - If the picture fits two places equally well, shows too few edges, or cuts a small thing off, the robot doesn't trust it.
 
 Tried in eight [RoboCasa](https://robocasa.ai) kitchens it wasn't built around, both robots, exact map ([kitchen_check.py](kitchen_check.py)).
@@ -175,6 +175,12 @@ The first six were used while fixing the code; the last two were only tried at t
 | 1 to 6 | 72 of 72 | 20 mm | 1.3 mm (8 mm) | 12 of 12 (6 mm, 3.5 degrees) |
 | 7 and 8 | 20 of 20 | 21 mm | 2.6 mm (9 mm) | 2 of 2 (2 mm, 1.9 degrees); kitchen 7 has none |
 | 7 and 8, each cupboard about 5 mm off the map | 14 of 20 | 20 mm | 6.3 mm (11 mm) | 2 of 2 (2 mm, 0.6 degrees) |
+
+In whole unloading and loading runs in our own kitchen it is less exact: typically 3 to 8 mm off after a look, up to about 16 mm
+in the looks I went through one by one, and more after a look it didn't trust. It goes mostly by the dishwasher, the
+largest thing in view. A few mm and 0.3 degrees of error in where it has the dishwasher become about 10 mm in where it has itself. The two are
+still right relative to each other, which is what counts at the racks. Leaving the dishwasher out helped the pitch robot (6.1 to
+4.4 mm and 4.8 to 2.2 mm typical, layouts 18 and 19) and hurt the tall one (9.4 to 10.1 and 5.9 to 8.9 mm, layouts 18 and 20), so it stays in.
 
 Not realistic yet: the map has every piece of furniture in its exact shape, the camera has no lens distortion, the
 size of the wheel errors is a guess, and in these kitchens the robot was put in place, not driven. The simulator still says how far the door, racks
