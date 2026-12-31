@@ -1,0 +1,11 @@
+run,commit,garment,fold,hand,gap_mm,points_near_fingers_closed,lifted,at_drop,off_before_hand_left_mm,off_mm
+adult13_leg_tall,373b75e,pant_long,1,r,3.5,206,180,178,11,237
+adult13_leg_tall,373b75e,pant_long,1,l,3.5,230,209,204,39,250
+adult13_top_tall,373b75e,top_short,1,l,3.5,173,137,100,6,120
+adult13_leg_tall_g8,373b75e,pant_long,1,r,8.0,145,0,0,298,298
+adult13_leg_tall_g8,373b75e,pant_long,1,l,8.0,204,0,0,292,292
+adult13_leg_tall_g12,373b75e,pant_long,1,r,12.0,135,0,0,288,289
+adult13_leg_tall_g12,373b75e,pant_long,1,l,12.0,149,0,0,294,294
+adult14_leg_tall,bd7d8fb,pant_long,1,r,9.6,130,0,0,296,296
+adult14_leg_tall,bd7d8fb,pant_long,1,l,7.4,203,0,0,223,224
+adult14_top_tall,bd7d8fb,top_short,1,l,16.0,69,42,0,25,25
