@@ -182,7 +182,8 @@ def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=
 def by_sight(eyes, upper, last, fetch, types, m, d, history, log):
     """Empty a rack by camera: look at all of it, take a dish, check on the others, and so on. When none are
     left that it can take, look at the whole rack again for any it missed or nudged."""
-    tried, missed = Counter(), False
+    at, missed = [], False  # where it has tried already
+    tried = lambda f: sum(t == f.type and np.hypot(*(p - f.pos)[:2]) < 0.035 for t, p in at)  # noqa: E731
     for round_ in range(4):
         t0 = time.time()
         found = eyes.look(upper, tipped=round_ > 0)
@@ -192,8 +193,8 @@ def by_sight(eyes, upper, last, fetch, types, m, d, history, log):
                     for n in real if not any(np.linalg.norm(d.xpos[m.body(n).id] - f.pos) < 0.03 for f in found)])
         took = 0
         while found:
-            f = min(found, key=lambda f: (f.type == last, tried[spot_of(f)], -f.score))
-            if tried[spot_of(f)] >= 3:  # nothing to be had there
+            f = min(found, key=lambda f: (f.type == last, tried(f), -f.score))
+            if tried(f) >= 3:  # nothing to be had there
                 found = [o for o in found if o is not f]
                 continue
             t0, notes = time.time(), []
@@ -201,8 +202,8 @@ def by_sight(eyes, upper, last, fetch, types, m, d, history, log):
             n = min(types, key=lambda n: np.linalg.norm(d.xpos[m.body(n).id] - f.pos))
             off = d.xpos[m.body(n).id] - f.pos
             seen = eyes.pose(f)
-            out, ok, stage = fetch(n, f.type, tried[spot_of(f)], seen, notes)
-            tried[spot_of(f)] += 1
+            out, ok, stage = fetch(n, f.type, tried(f), seen, notes)
+            at.append((f.type, f.pos.copy()))
             history.append((n, ok, stage))
             log(item=n, taken_for=f.type, sure=round(float(f.score), 2), off_mm=(off * 1000).round(1).tolist(), ok=ok, stage=stage, notes=notes,
                 sim_s=round(d.time), wall_s=round(time.time() - t0))

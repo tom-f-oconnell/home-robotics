@@ -40,7 +40,14 @@ flat surface, and OWLv2 finds none of it. `leaning.py` works from three pictures
 takes three more pictures and fits the same piece again nearby (`LeaningFinder.again`). In recorded pictures, pieces that
 slid 7 to 24 mm were found within about 4 mm. It corrects where the piece is, rarely what it is called.
 
+**In the hand.** (`fingers.py`) After lifting, the wrist camera takes three pictures from different places. Edges that stay put in all of them belong
+to the fingers and the piece. Every kind is tried in both directions, and how far the fingers are apart counts too. At 7 cm the usual 3 mm
+of mounting error would spoil this, so the camera is first lined up on the fingers' own known shape (from 15 to 80 px off to under 1 px).
+On 28 saved grips it named 19 right, and all 15 where it was clearly sure. The robot adds this up with the look before the grip. In full runs
+that has not put more pieces in the right slot so far.
+
 The same fit reads the drawer: which kind of cutlery lies in each slot, and which way it faces.
+When two kinds are a close call it looks once more from nearer.
 `sim/design_study/see_cutlery.py` takes the pictures. Set `HOMEBOT_LOOKS` to a folder to keep them.
 
 **Dishes in a dishwasher rack** (`racks.py`) stand on edge, half hidden by each other and among wires, which `locate.py`
@@ -49,13 +56,14 @@ can't do either. The robot stands in front of the open door and takes three pict
 1. The rack's own wires, known from the kitchen's map, are matched to the pictures. That corrects the camera's mounting
    error and the drive between the pictures. Without it every dish was off by the same 3 to 11 mm. Wires repeat every
    25 mm, so it starts from many angles and keeps the best; one start alone sometimes settled one wire off.
+   One of the three pictures could still settle 6 mm off, which hid three dishes, so it also starts from what each picture says alone.
 2. A rack leaves few ways to stand: plates on their rim facing sideways, cups and bowls upside down, the chef knife flat.
    Each known shape is slid over the rack and kept where its outline falls on edges in all three pictures.
 3. Wires can look like a dish. A find counts only if enough of its outline is not explained by the wires, or depth
    sees something solid there. A gap between two plates is ruled out because both its sides belong to the plates.
 
 On the 80 sets of pictures used to develop it (layouts 0 to 4, both robots and dishwashers), it finds all 156 bowls, mugs and glasses
-and 175 of 184 plates, with no false finds. Errors are usually within 3 mm sideways and 5 mm along the plate. Missed plates
+and 180 of 184 plates, with 2 false plates. Errors are usually within 3 mm sideways and 5 mm along the plate. Missed plates
 are mostly side plates half hidden by others, and show up once those are gone. A look takes 10 to 30 s on one CPU core.
 In whole loads a few false plates and glasses did appear among the realistic rack's wires; they cost time, not dishes.
 
