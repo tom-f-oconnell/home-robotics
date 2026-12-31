@@ -186,6 +186,19 @@ still right relative to each other, which is what counts at the racks. A dish it
 the rack. With only the hand's word for it, dishes stood some mm inside the wires on the robot's map, and it then found no room for the next ones. Leaving the dishwasher out helped the pitch robot (6.1 to
 4.4 mm and 4.8 to 2.2 mm typical, layouts 18 and 19) and hurt the tall one (9.4 to 10.1 and 5.9 to 8.9 mm, layouts 18 and 20), so it stays in.
 
+**Whole chores with it**, camera for the dishes too, realistic dishwasher, both robots, each run once (on hal, 2026-12-31):
+
+| | Finds itself | Told where it and the furniture are |
+|---|---|---|
+| Unloading, layouts 18 to 20: dishes on the shelf | 63 of 64 | 60 of 64 |
+| The same: cutlery in the right slot | 32 of 50 | 32 of 50 |
+| Minutes per run, by the simulator's clock | 67 to 89 | 65 to 75 |
+| Loading, tall_onepost, layouts 12 and 13 | 19 of 21, 17 of 17 | 17 of 21, 17 of 17 |
+| Loading, pitch_onepost, layout 12 | 15 of 21 | 20 and 18 of 21 |
+
+The two sides didn't always run the same version of the code, and a load run twice can differ by two dishes by luck alone. Layout 14 and pitch_onepost on layout 13 are still running.
+The pitch robot's misses on layout 12 were pieces it didn't find or hold, not places it couldn't reach.
+
 Not realistic yet: the map has every piece of furniture in its exact shape, the camera has no lens distortion, the
 size of the wheel errors is a guess, and in these kitchens the robot was put in place, not driven. The simulator still says how far the door, racks
 and drawer are open.
@@ -224,7 +237,9 @@ The four dishes it missed in the racks (a bowl twice, a side plate twice) were a
 For its own position the pitch robot sees too little furniture at once with this camera: 2 to 5 looks of 13 or 14 weren't sure and the rest were
 11 to 14 mm off. It now takes a second picture with the head 23 degrees further up, which costs about two seconds.
 
-Not tried: whole loads or unloads with the OAK-D. Not imitated: its rolling shutter and autofocus on the colour camera, lens distortion, and the depth
+Whole loads with the OAK-D, told where it is, against the 12 cm pair: 17 and 17 of 17 (tall_onepost, layout 13), 13 and 14 of 17 (pitch_onepost, layout 13).
+
+Not tried: unloading with the OAK-D. Not imitated: its rolling shutter and autofocus on the colour camera, lens distortion, and the depth
 its own chip works out, which may differ from OpenCV's matcher used here. The noise and calibration errors are the same guesses as for the 12 cm pair.
 Those can be measured on the real camera now, without a robot.
 
