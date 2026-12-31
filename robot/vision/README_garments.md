@@ -26,17 +26,19 @@ One look (`seeing.py`, one position each): both robots found all 32 garments. Me
 the worst such point of a garment is 2.5 to 5 cm off in the median. Largest: 34 cm (Seen_8 of the "shorts", a skirt: a waist point),
 13 cm (Unseen_0 of the long trousers, joggers whose narrow waistband the network misses).
 
-Folding without cloth (`--paper --eyes`, tall_onepost + pitch_onepost), on the 60 cm deep table used until 8cf1f12:
+Folding without cloth (`adult_fold.py --paper --eyes`), on the 76 cm deep table, one starting position each:
 
-| Garment | Folded | Misses |
+| Garment | tall_onepost | pitch_onepost |
 | --- | --- | --- |
-| Shorts | 10 of 10 | |
-| T-shirts | 6 of 8 | Seen_0 on both: its sleeves hang over both table edges, shoulders read 7 to 8 cm off |
-| Long trousers (4 of the 12) | 4 of 8 | Seen_1 (1 cm too wide; on pitch also an end left unfolded), Unseen_0 |
+| Long trousers | 12 of 12 | 12 of 12 |
+| Shorts | 5 of 5 | 5 of 5 |
+| T-shirts | 4 of 4 | 3 of 4 (Seen_5: no hand can turn the strip's end over) |
 
-**On the 76 cm table long trousers with `--eyes` are broken** (Seen_1, Seen_8, Unseen_0; exact points pass). The points are found, but after the first
-half of the upper leg is pulled into place, the robot takes the other half to be where it was, while the paper cloth moves
-it along. Which is closer to real cloth isn't known yet. Not all garments have been run on that table.
+This shows that the points are good enough for the arms' plan. It doesn't show that cloth folds: runs with simulated cloth
+are under way, and T-shirts don't fold reliably there with exact points either.
+
+The paper cloth was changed on the way: when one half of the upper leg is pulled into place, its far end now stays put. It used
+to slide along, which made `--eyes` fail. In one run on simulated cloth it stayed within about 3 mm.
 
 ## What is still not real
 
