@@ -92,6 +92,14 @@ up and over, with silicone pads on the fingers, they stay in the hands and land 
 hanging over the edges of the 60 cm table used then. The garment's place after each drive is taken as known exactly.
 Long-sleeved tops have no routine yet.
 
+**`--firm`, an assumption about the grip.** On cloth, turning the trousers' ends over fails on both robots: all layers come
+up, then the inner ones slide out of the closed fingers. A wider grip was worse, and 6 mm with a lower lift lost them
+a little later. The end being lifted weighs about 36 g (at 200 g/m2). The robot model assumes 40 N per finger (an estimate), which at a
+cloth friction of 0.25 should hold about 10 N, so real fingers should not lose it. The simulated ones follow a set
+opening and don't press with a known force. With `--firm`, the cloth between the closed pads is fixed to the hand until the hand opens.
+It is off by default, nothing checks how hard the cloth pulls, and results with it are to be reported as such. A real
+gripper has to confirm it.
+
 ## LeHome's garments and pass/fail rules (`fold_garment.py`)
 
 This is our own version of the comparison LeHome's benchmark gives. Garment meshes come

@@ -253,6 +253,7 @@ DRAG_CLEAR = 0.006
 
 
 class Episode:
+    firm = False  # closed fingers never lose what is between them, see grip_firmly()
     SIZE = "doll"  # see garments.SIZES
 
     def __init__(self, kind: str, seed: int, device: str | None, vertices: int | None, substeps: int,
@@ -762,6 +763,8 @@ class Episode:
         self.move(1.0, {s: (grab[s], odir[s]) for s in sides})
         self.move(0.8, {}, {s: GRIP_CLOSED for s in sides})
         held = {s: self.held_ids(s) for s in sides}
+        if self.firm:
+            self.note("gripped", points={s: self.grip_firmly(s) for s in sides})
         self.note("closed", near_fingers={s: self.caught(s) for s in sides}, held={s: len(held[s]) for s in sides},
                   **self.cloth_by(sides))
         self.move(2.0 if peak else 1.0, {s: (via[s][0], odir[s]) for s in sides})
@@ -948,6 +951,15 @@ class Episode:
         rel = (c - p) @ R  # in the hand's frame: x across the pads, y opening, z approach
         return np.flatnonzero((np.abs(rel[:, 0]) < 0.016) & (np.abs(rel[:, 1]) < self.grip[side] + r)
                               & (rel[:, 2] > -0.03) & (rel[:, 2] < 0.02))
+
+    def grip_firmly(self, side):
+        """Glue the cloth points between the pads to the hand until it opens (fold_newton.hold)."""
+        p, R = self.hand(side)
+        rel = (self.cloth() - p) @ R
+        ids = np.flatnonzero((np.abs(rel[:, 0]) < 0.010) & (np.abs(rel[:, 1]) < self.grip[side] + 0.002)
+                             & (rel[:, 2] > -0.02) & (rel[:, 2] < fn.FINGER_REACH))
+        self.sim.hold(side, ids, self.grip[side])
+        return len(ids)
 
     def cloth_near(self, side, r=0.05):
         """Cloth under and around a hand: how many vertices lie within r of the TCP seen

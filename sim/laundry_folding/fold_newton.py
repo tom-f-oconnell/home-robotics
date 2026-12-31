@@ -173,6 +173,13 @@ def plan_joint_trajectory(keyframes, fps):
 # ---------------------------------------------------------------------------------------
 # Newton scene
 # ---------------------------------------------------------------------------------------
+@wp.kernel
+def follow_hand(ids: wp.array[wp.int32], local: wp.array[wp.vec3], body: int, body_q: wp.array[wp.transform],
+                target: wp.array[wp.vec3]):
+    i = wp.tid()
+    target[ids[i]] = wp.transform_point(body_q[body], local[i])
+
+
 class FoldSim:
     def __init__(self, garment: str, device: str, substeps: int = 10, iterations: int = 5, add_cloth=None):
         """garment: "towel", "shirt", or anything else with add_cloth(builder, cloth_params)
@@ -287,6 +294,7 @@ class FoldSim:
             assert self.finger_shapes, "no fingers found"
             self.pads, self.gap = {}, {}  # per hand: do the pads count now; how far a finger was from the middle
 
+        self.holds, self.flags0 = {}, None  # hand -> cloth points glued to it, see hold()
         self.state_0 = self.model.state()
         self.state_1 = self.model.state()
         self.control = self.model.control()
@@ -316,6 +324,9 @@ class FoldSim:
         for name, v in joint_values.items():
             q[self.joint_index[name]] = v * (CM if name in self.prismatic else 1.0)
         self.target_q.assign(q)
+        for h in list(self.holds):  # a hand that opens lets go
+            if abs(joint_values[f"joint_{h}7r"]) > self.holds[h][3] + 1e-6:
+                self.let_go(h)
         for h, shapes in self.finger_shapes.items():
             if f"joint_{h}7r" not in joint_values:
                 continue
@@ -328,6 +339,38 @@ class FoldSim:
                 mu = self.model.shape_material_mu.numpy()
                 mu[shapes] = MU[2 if pads else 3] ** 2 / MU[0]
                 self.model.shape_material_mu.assign(mu)
+
+    def hold(self, h, ids, gap):
+        """From now until hand `h` opens wider than `gap` (m, one finger from the middle), these cloth
+        points move with its right finger as if glued. For a grip that is known to be strong enough: the
+        simulated fingers can't squeeze a stack of layers the way real ones do, so its inner layers
+        slide out under a few grams. Nothing here checks how hard the cloth pulls."""
+        self.let_go(h)
+        if not len(ids):
+            return
+        body = next(i for i, b in enumerate(self.model.body_label) if b.split("/")[-1] == f"link_{h}7r")
+        x = self.state_0.body_q.numpy()[body]
+        t, u, w = x[:3], x[3:6], x[6]
+        v = self.state_0.particle_q.numpy()[ids] - t
+        v = v + 2 * np.cross(-u, np.cross(-u, v) + w * v)  # into the finger's own frame
+        dev = self.model.device
+        self.holds[h] = (wp.array(np.asarray(ids, np.int32), dtype=wp.int32, device=dev),
+                         wp.array(v.astype(np.float32), dtype=wp.vec3, device=dev), body, gap)
+        self._fix()
+
+    def let_go(self, h):
+        if self.holds.pop(h, None) is not None:
+            self._fix()
+
+    def _fix(self):
+        if self.flags0 is None:
+            self.flags0 = self.model.particle_flags.numpy().copy()
+        f = self.flags0.copy()
+        for ids, *_ in self.holds.values():
+            f[ids.numpy()] |= int(newton.ParticleFlags.KINEMATIC)
+        self.model.particle_flags.assign(f)
+        if self.control.particle_target_q is None:
+            self.control.particle_target_q = wp.clone(self.state_0.particle_q)
 
     def set_robot_pose(self, joint_values: dict[str, float]):
         self.set_robot_target(joint_values)
@@ -354,6 +397,9 @@ class FoldSim:
             self.model.particle_count = n_particles
             self.model.gravity.assign(self.gravity_earth)
             # cloth
+            for ids, local, body, _ in self.holds.values():
+                wp.launch(follow_hand, dim=len(ids), inputs=[ids, local, body, self.state_1.body_q],
+                          outputs=[self.control.particle_target_q], device=self.model.device)
             self.pipeline.collide(self.state_0, self.contacts)
             self.cloth_solver.step(self.state_0, self.state_1, self.control, self.contacts, self.sim_dt)
             self.state_0, self.state_1 = self.state_1, self.state_0
