@@ -75,6 +75,32 @@ def test_shifted_things(scene):
     assert np.allclose(d.xpos[knife], b.bd.xpos[knife], atol=1e-6) and np.allclose(b.off_body("knife_block"), 0, atol=1e-6)
 
 
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_dishes_let_go_in_the_rack_stay_put_on_the_map(robot):
+    """However wrong the robot is about its own place, what stands in a rack is where it is in the rack."""
+    env = uo.build(robot, 18, False, both=True, cutlery=False)
+    m, d = env.model, env.data
+    b = belief.Belief(m, d, seed=18)
+    b.shift_real("dishwasher", 0.004, 0.003, 0.003)
+    names = [i.name for i in env.layout.items if i.type in ("dinner_plate", "side_plate", "bowl", "mug", "glass")]
+    some = m.body(names[0]).id
+    b.err[:] = b.E  # as if just let go of
+    for _ in range(100):
+        b.step()
+
+    def rel(M, D, k):
+        r = M.body("lower_rack").id
+        return D.xmat[r].reshape(3, 3).T @ (D.xpos[k] - D.xpos[r])
+
+    assert np.hypot(*b.off()[:2]) > 0.02
+    for n in names:
+        k = m.body(n).id
+        assert np.allclose(rel(m, d, k), rel(b.bm, b.bd, k), atol=1e-6)
+    b.believe("dishwasher", 0.002, 0.0, 0.0)  # and it moves along when the robot corrects where the dishwasher is
+    b.refresh()
+    assert np.allclose(rel(m, d, some), rel(b.bm, b.bd, some), atol=1e-6)
+
+
 def test_finds_itself_and_the_block(scene):
     m, d = scene
     d.qpos[[m.joint(j).qposadr[0] for j in belief.Belief.BASE]] = 1.1, -0.45, np.pi / 2

@@ -16,7 +16,7 @@ the scanned dishes (bottom). Right: the depth worked out from the two cameras; b
    surface texture, reflections of the room, sensor noise, a slightly wrong calibration), and
    lets OpenCV's stereo matcher work out the depth. Plates and the counter then read well; glasses
    and cutlery mostly give no depth or a wrong one. `HOMEBOT_DEPTH=active` imitates a depth camera with its own
-   infrared pattern instead. The robot is also slightly wrong about where its camera is.
+   infrared pattern instead. `HOMEBOT_HEAD=oakd` puts Tom's real camera on the head (see [below](#with-the-oak-d)). The robot is also slightly wrong about where its camera is.
 2. `detector.py` finds dishes in the colour image with two pretrained networks that weren't
    trained on our dishes: OWLv2 (finds things by name) and SlimSAM (outlines them). They run in
    onnxruntime, on a CPU or an NVIDIA GPU, without PyTorch. About 700 MB is downloaded on first use.
@@ -39,6 +39,9 @@ flat surface, and OWLv2 finds none of it. `leaning.py` works from three pictures
 **Second look.** Pieces slide 1 to 3 cm when a neighbour is taken out or a grip misses. So the hand stops 10 cm short,
 takes three more pictures and fits the same piece again nearby (`LeaningFinder.again`). In recorded pictures, pieces that
 slid 7 to 24 mm were found within about 4 mm. It corrects where the piece is, rarely what it is called.
+
+**Slotted basket.** Pieces that stand upright in narrow wells show no long lines to start from. If the kind in each well is known, `LeaningFinder.standing`
+tries every way it can stand there instead. An empty well can still look full.
 
 **In the hand.** (`fingers.py`) After lifting, the wrist camera takes three pictures from different places. Edges that stay put in all of them belong
 to the fingers and the piece. Every kind is tried in both directions, and how far the fingers are apart counts too. At 7 cm the usual 3 mm
@@ -179,12 +182,51 @@ The first six were used while fixing the code; the last two were only tried at t
 In whole unloading and loading runs in our own kitchen it is less exact: typically 3 to 8 mm off after a look, up to about 16 mm
 in the looks I went through one by one, and more after a look it didn't trust. It goes mostly by the dishwasher, the
 largest thing in view. A few mm and 0.3 degrees of error in where it has the dishwasher become about 10 mm in where it has itself. The two are
-still right relative to each other, which is what counts at the racks. Leaving the dishwasher out helped the pitch robot (6.1 to
+still right relative to each other, which is what counts at the racks. A dish it has let go of in a rack is passed on from the simulator, relative to
+the rack. With only the hand's word for it, dishes stood some mm inside the wires on the robot's map, and it then found no room for the next ones. Leaving the dishwasher out helped the pitch robot (6.1 to
 4.4 mm and 4.8 to 2.2 mm typical, layouts 18 and 19) and hurt the tall one (9.4 to 10.1 and 5.9 to 8.9 mm, layouts 18 and 20), so it stays in.
 
 Not realistic yet: the map has every piece of furniture in its exact shape, the camera has no lens distortion, the
 size of the wheel errors is a guess, and in these kitchens the robot was put in place, not driven. The simulator still says how far the door, racks
 and drawer are open.
+
+## With the OAK-D
+
+Tom has a Luxonis OAK-D. `HOMEBOT_HEAD=oakd` puts it on the head of either robot, in every script; the default is still the assumed
+12 cm pair. From its [data sheet](https://docs.luxonis.com/hardware/products/OAK-D): two grey cameras 7.5 cm apart (1280 x 800, 72 x 49 degrees) with
+a colour camera between them (69 x 55 degrees). `camera.py` draws all three pictures, matches the grey ones and carries the depth over to the
+colour one. The wrist cameras are unchanged.
+
+**Does it see close enough?** Yes, for all three, but only with a setting. In its normal full-size mode it measures from 80 cm. With
+"extended disparity" it measures from 40 cm, which is what is simulated here.
+
+| Looking at | Nearest point, tall / pitch robot | Whole of it in view |
+|---|---|---|
+| The counter | 84 cm / 55 cm | tall yes; pitch only 55% until it nods 17 degrees up, which it now does |
+| The dishwasher's racks | 110 cm / 81 cm | yes |
+| A table with clothes | 102 cm / 67 cm straight above it | takes two pictures, with the head turned in between |
+
+So the pitch robot needs extended disparity to see the counter. For the tall one the normal mode would only just do. Clothes are found in the colour
+picture alone, so how near depth works doesn't matter there.
+
+| Compared with the 12 cm pair, both robots together | OAK-D | 12 cm pair |
+|---|---|---|
+| Dishes scattered on the counter, found (named right) | 73 of 78 (66) | 74 of 78 (69) |
+| Things seen there that aren't | 11 | 9 |
+| Dishes in the racks, simple and realistic dishwasher | 80 of 84 | 84 of 84 |
+| Adult garments found on a table | 64 of 64 | 64 of 64 |
+| Own position after a look, tall robot (layouts 18 and 20, median) | 4.5 and 4.0 mm | 9.4 and 4.3 mm |
+| The same, pitch robot | 10.2 and 5.7 mm | 6.1 and 5.9 mm |
+
+The same scenes for both cameras, each tried once; a difference of one or two dishes means nothing. Median errors are about the same too.
+The four dishes it missed in the racks (a bowl twice, a side plate twice) were all found with the 12 cm pair.
+
+For its own position the pitch robot sees too little furniture at once with this camera: 2 to 5 looks of 13 or 14 weren't sure and the rest were
+11 to 14 mm off. It now takes a second picture with the head 23 degrees further up, which costs about two seconds.
+
+Not tried: whole loads or unloads with the OAK-D. Not imitated: its rolling shutter and autofocus on the colour camera, lens distortion, and the depth
+its own chip works out, which may differ from OpenCV's matcher used here. The noise and calibration errors are the same guesses as for the 12 cm pair.
+Those can be measured on the real camera now, without a robot.
 
 ## What is still not real
 

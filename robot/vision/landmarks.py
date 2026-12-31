@@ -8,11 +8,13 @@ drawing but still hide what is behind them.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, replace
 
 import mujoco
 import numpy as np
 
+from .aim import turn_head
 from .leaning import _rot, _View
 
 
@@ -34,7 +36,10 @@ class Fix:
 class Landmarks:
     """m: the robot's map (the model it believes). geoms: ids of the ones to go by."""
 
-    def __init__(self, m, camera="head_cam", geoms=(), size=(1080, 1920), tilt=(0.004, np.radians(0.4))):
+    def __init__(self, m, camera="head_cam", geoms=(), size=None, tilt=(0.004, np.radians(0.4))):
+        from .camera import head_size
+
+        size = size or head_size()
         self.m, self.cam, self.size, self.tilt = m, camera, size, tilt
         self.use = np.zeros(m.ngeom + 1, bool)
         self.use[list(geoms)] = True
@@ -107,41 +112,47 @@ class Landmarks:
         a = way[v, u]
         return P, np.c_[np.cos(a), np.sin(a), 0 * a]
 
+    def take(self, d, frame):
+        """A picture and the edges expected in it, for find()."""
+        return (frame, *self.expect(d))
+
     def find(self, d, frame, base, sd=(0.02, 0.02, np.radians(1.5))):
         """d: the robot's belief, frame: the picture with the camera's believed pose, base: believed (x, y, turn),
-        sd: how far off that may be, 1 sigma. Returns a Fix, or None with too little furniture in view."""
+        sd: how far off that may be, 1 sigma. Returns a Fix, or None with too little furniture in view.
+        frame may also be a list of what take() gave, from one place with the head turned in between."""
         from scipy.optimize import least_squares
 
-        P, D = self.expect(d)
-        if len(P) < 200:
-            return None
+        takes = frame if isinstance(frame, list) else [self.take(d, frame)]
         h, w = self.size
-        view = _View(frame, (0, 0, w, h))
-        P, D = frame.pos + P @ frame.R.T, D @ frame.R.T
+        takes = [(_View(f, (0, 0, w, h)), f, f.pos + P @ f.R.T, D @ f.R.T) for f, P, D in takes if len(P)]
+        n = sum(len(t[2]) for t in takes)
+        if n < 200:
+            return None
         o = np.array([base[0], base[1], 0.0])
         sd = np.asarray(sd, float)
         each = np.r_[sd, self.tilt[0], self.tilt[1], self.tilt[1]]
-        pull = np.sqrt(len(P)) * PULL
+        pull = np.sqrt(n) * PULL
 
-        def place(q):
+        def place(q, frame):
             """The frame if the base is moved by q[:3], and the camera sits q[3] higher and tilted by q[4:]."""
             c, s = np.cos(q[2]), np.sin(q[2])
             Z = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
             return replace(frame, pos=o + Z @ (frame.pos - o) + [q[0], q[1], q[3]], R=Z @ frame.R @ _rot(np.r_[q[4], 0.0, q[5]]))
 
         def off(q, thin=1):
-            view.f = place(q)
-            return view.off(P[::thin], D[::thin])
+            for view, f, *_ in takes:
+                view.f = place(q, f)
+            return np.concatenate([view.off(P[::thin], D[::thin]) for view, _, P, D in takes])
 
         def res(q, s, thin=1):
             return np.r_[np.sqrt(1 - np.exp(-(off(q, thin) / s) ** 2)) * np.sqrt(thin), pull * q / each]
 
         starts = []
-        n = [np.arange(-k, k + 1) * t for k, t in ((int(np.ceil(2.5 * s / t)), t) for s, t in zip(sd, (0.012, 0.012, 0.008)))]
-        thin = max(1, len(P) // 300)
-        for a in n[2]:
-            for x in n[0]:
-                for y in n[1]:
+        grid = [np.arange(-k, k + 1) * t for k, t in ((int(np.ceil(2.5 * s / t)), t) for s, t in zip(sd, (0.012, 0.012, 0.008)))]
+        thin = max(1, n // 300)
+        for a in grid[2]:
+            for x in grid[0]:
+                for y in grid[1]:
                     q = np.array([x, y, a, 0, 0, 0.0])
                     starts.append((float((res(q, 9.0, thin) ** 2).sum()), q))
         starts.sort(key=lambda k: k[0])
@@ -160,7 +171,7 @@ class Landmarks:
         cost, q = ends[0]
         other = min((c for c, p in ends if np.hypot(*(p - q)[:2]) > 0.01 or abs(p[2] - q[2]) > 0.01), default=np.inf)
         share = float((off(q) < 3).mean())
-        return Fix(*q[:3], share, other / cost, len(P), bool(share > 0.45 and other / cost > 1.04 and len(P) >= ENOUGH))
+        return Fix(*q[:3], share, other / cost, n, bool(share > 0.45 and other / cost > 1.04 and n >= ENOUGH))
 
 
     def find_thing(self, d, frame, body, sd=(0.03, 0.03, np.radians(12)), step=np.radians(8)):
@@ -304,6 +315,11 @@ class Eyes:
         from .camera import Camera
 
         self.b, self.every, self.log = belief, every, []
+        # (pan, tilt) of the head for each picture of a look. The OAK-D sees too little furniture at once from the pitch
+        # robot's lower camera: with one picture 2 to 5 looks of 13 weren't sure, with a second one further up 0 to 2.
+        low = belief.bd.cam_xpos[belief.bm.camera("head_cam").id][2] < 1.6
+        two = low and os.environ.get("HOMEBOT_HEAD") == "oakd"
+        self.ways = ((0.0, 0.0), (0.0, -0.4)) if two else ((0.0, 0.0),)
         self.camera = Camera(belief.bm, "head_cam", seed=seed, depth="none")  # one ordinary picture will do
         self.marks = Landmarks(belief.bm, geoms=fixed_furniture(belief.bm))
 
@@ -343,7 +359,15 @@ class Eyes:
         if b.since < self.every:
             return False
         before = b.off()
-        fix = look(b, self.marks, self.camera)
+        if len(self.ways) == 1:
+            takes = self.camera
+        else:
+            takes = []
+            for pan, tilt in self.ways:
+                turn_head(ctrl, pan, tilt)
+                takes.append(self.marks.take(b.bd, self.camera.see(b.bd)))
+            turn_head(ctrl, 0.0, 0.0)
+        fix = look(b, self.marks, takes)
         self.edges = fix.edges if fix else 0
         if fix and not fix.sure:  # perhaps further off than it thought
             b.unsure = b.unsure * 1.5
@@ -355,9 +379,9 @@ class Eyes:
 
 
 def look(belief, landmarks, camera, sd=None, why="furniture"):
-    """Take a picture and correct where the robot thinks it stands. Returns the Fix; nothing changes unless it
+    """Take a picture (or, for camera, a list of Landmarks.take) and correct where the robot thinks it stands. Returns the Fix; nothing changes unless it
     is sure."""
-    f = camera.see(belief.bd)
+    f = camera if isinstance(camera, list) else camera.see(belief.bd)
     fix = landmarks.find(belief.bd, f, belief.at, np.clip(belief.unsure, (0.005, 0.005, 0.005), (0.04, 0.04, 0.05)) if sd is None else sd)
     if fix and fix.sure:
         belief.set_base(belief.at[0] + fix.x, belief.at[1] + fix.y, belief.at[2] + fix.turn, why)

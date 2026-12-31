@@ -22,6 +22,7 @@ from dish_unloading import scene  # noqa: E402
 from dish_unloading.items import ITEM_TYPES  # noqa: E402
 from vision import detector  # noqa: E402
 from vision.camera import Camera, Mounting  # noqa: E402
+from vision.aim import box, look_at, nod, tilt_for  # noqa: E402
 from vision.locate import Locator  # noqa: E402
 
 VIEW = np.array([-0.62, -0.55, np.pi / 2])  # where the robot stands to look at the counter
@@ -192,7 +193,9 @@ class Eyes:
         arm = d.qpos[ctrl.qadr[al.SIDE]].copy()
         aside = np.array([self.shift, 0.0, 0.0])
         self._stand(ctrl, al, VIEW_LIFT, VIEW + aside)
+        look_at(ctrl, box(X_SPAN + self.shift, Y_SPAN, (scene.COUNTER_Z, scene.COUNTER_Z + 0.13)))
         frame = self.camera.see(d)
+        nod(ctrl, 0.0)
         self._stand(ctrl, al, 1.0, al.START_BASE + aside)
         if getattr(ctrl, "planner", None) is not None:
             ctrl.planner.park("l" if al.SIDE == "r" else "r")
