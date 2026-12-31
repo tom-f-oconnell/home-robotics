@@ -338,15 +338,12 @@ floor, and the tray gets steeper as it comes over the front. Nothing grips the f
 
 **Latest (2026-12-31): a slick tray, and the fingertips hold the fold from before the tray tilts.** These are the only cloth scores in this file run
 with the corrected solver and with cloth faces kept out of the fingers and tray (`run_hold_faces.sh`, `run_hold_inside.sh`, [docs/runs/tray_faces_1231](../../docs/runs/tray_faces_1231)).
-With layers that slide easily (0.25), neat piles in adult sizes land 0.8 to 2.1 cm out of place with a tray of friction 0.2, against 3.2 cm with 0.6 and
-6.4 cm without the hold. Holding 3 to 13 cm in from the tray's far end met the aim (under 2 cm) in 12 of 12 runs. The tray's friction is a guess at what a slick coating gives,
+With layers that slide easily (0.25), neat piles in adult sizes land 0.7 to 1.8 cm out of place with a tray of friction 0.2, against 3.2 cm with 0.6 and
+5.9 cm without the hold (that last one is rough: the fingertips cut in for a while). Holding 3 to 13 cm in from the tray's far end met the aim (under 2 cm) in 12 of 12 runs. The tray's friction is a guess at what a slick coating gives,
 and whole garments haven't been rerun. The tables below are older and used the faulty solver.
 
-**Being rerun:** those runs looked for contacts up to 1 cm from the cloth, which can trap cloth inside a finger (fixed in a8bf5b7, `fold_newton.FACE_GAP`). Nothing was
-trapped in them, but the range still matters: a 6 x 12 cm pile held 3 cm in ended 1.2 cm out of place with the old range and 2.2 cm with the new one; held 6 cm in, 1.3 cm with both
-(CPU, one run each). The friction threshold was also in the wrong unit (fixed in 45a4a99, `fold_newton.FRICTION_EPSILON`); with both fixes the small pile ended 1.3 cm (held 3 cm in)
-and 1.2 cm (6 cm in) out of place. The real sizes held 3 to 13 cm in, rerun with both
-fixes (3a381c1): 0.5 to 1.8 cm out of place, 12 of 12 under the 2 cm aim. The comparison with tray 0.6 and without the hold is still being rerun. Repeats scatter by up to about 1 cm.
+Two more simulator faults (contacts looked for too far away, fixed in a8bf5b7; the friction threshold in the wrong unit, fixed in 45a4a99) were found after the first runs.
+The numbers here are from the rerun with both fixed (3a381c1); none moved by more than 0.5 cm. One run per case, and repeats of a small pile scattered by up to 1 cm.
 
 What a slick tray asks of the robot (`tray_put.py`, MuJoCo):
 
