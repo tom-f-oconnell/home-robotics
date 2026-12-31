@@ -235,23 +235,26 @@ def put_cutlery_away(env, ctrl, robot, seed, log, door=None, vision=False, eyes=
     m, d = ctrl.m, ctrl.d
     sc = uc.Scene(env, ctrl, robot)
     for i in [i for i in env.layout.to_unload if i.type == "chef_knife"]:
-        t0 = time.time()
-        uo.use_arm("r")
-        f = None
-        if eyes:
-            f = next(iter(eyes.look(True, types=("chef_knife",))), None)
-            log(json.dumps(dict(robot=robot, seed=seed, item=i.name, seen=f and [round(float(f.score), 2),
-                (1000 * (f.pos - d.xpos[m.body(i.name).id])).round(1).tolist()])))
-            if f is None:
-                continue
-        steps = uc.knife_to_block(sc, i.name, seen=f and (f.type, *eyes.pose(f)))
-        for s in "rl":  # wherever it went wrong, start the next piece with empty hands
-            if g.holding(m, d, s, i.name):
-                g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.4, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
-            g.set_gripper(ctrl, s, 0.05)
-            uo.rest(ctrl, robot, s)
-        log(json.dumps(dict(robot=robot, seed=seed, item=i.name, ok=steps[-1][1], steps=steps, sim_s=round(d.time),
-                            wall_s=round(time.time() - t0))))
+        for _ in range(3 if eyes else 1):  # by camera a miss is worth another look
+            t0 = time.time()
+            uo.use_arm("r")
+            f = None
+            if eyes:
+                f = next(iter(eyes.look(True, types=("chef_knife",))), None)
+                log(json.dumps(dict(robot=robot, seed=seed, item=i.name, seen=f and [round(float(f.score), 2),
+                    (1000 * (f.pos - d.xpos[m.body(i.name).id])).round(1).tolist()])))
+                if f is None:
+                    continue
+            steps = uc.knife_to_block(sc, i.name, seen=f and (f.type, *eyes.pose(f)))
+            for s in "rl":  # wherever it went wrong, start the next piece with empty hands
+                if g.holding(m, d, s, i.name):
+                    g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.4, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
+                g.set_gripper(ctrl, s, 0.05)
+                uo.rest(ctrl, robot, s)
+            log(json.dumps(dict(robot=robot, seed=seed, item=i.name, ok=steps[-1][1], steps=steps, sim_s=round(d.time),
+                                wall_s=round(time.time() - t0))))
+            if steps[-1][1] or not in_rack(m, d, i.name, True):
+                break
     uo.use_arm("r")
     if vision:
         log(json.dumps(dict(seed=seed, racks=move_racks(ctrl, door, False))))

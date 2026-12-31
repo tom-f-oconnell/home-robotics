@@ -412,11 +412,19 @@ class RackFinder:
         # depth goes past most of a clear glass, but past all of one that isn't there
         return f.score >= 0.5 and solid or f.score >= 0.55 and beyond >= 0.42 and past < 0.9
 
-    def solid(self, views, t, pos, R):
-        """Is there something where the dish would be, rather than a view straight past it? Clear glass and
-        plates seen edge-on often fail this even when they're there."""
+    def past(self, views, t, pos, R):
+        """The share of a dish that the view goes straight past, and from how many points."""
         d = np.array([self.depths(v.f, t, pos, R) for v in views])
-        return d[:, 3].sum() > 40 and (d[:, 2] * d[:, 3]).sum() < 0.5 * d[:, 3].sum()
+        n = d[:, 3].sum()
+        return (d[:, 2] * d[:, 3]).sum() / max(n, 1), n
+
+    def worth(self, views, t, pos, R, score):
+        """Is this spot worth a closer look? Among wires, a hundred empty spots can score better than a real mug
+        in the coarse search. Depth sees something at a mug or bowl, and at part of a clear glass."""
+        if self.cat[t].kind == "plate":  # edge-on, depth says little
+            return True
+        past, n = self.past(views, t, pos, R)
+        return past < (0.95 if t == "glass" else 0.5) if n > 40 else score > 0.6
 
     def find(self, frames, rack, half, types=None, lines=None, start=0.35, step=0.006, known=None, tipped=False):
         """Dishes in a rack at `rack` = (position, rotation) whose floor reaches `half` = (x, y) from its middle.
@@ -456,7 +464,7 @@ class RackFinder:
                     looked += 1
                     tries = []
                     p, R = self.stand(t, xs[i], ys[j], lean)
-                    worth = c.kind == "plate" or top[i, j] > 0.6 or self.solid(views, t, o + Ro @ p, Ro @ R)
+                    worth = self.worth(views, t, o + Ro @ p, Ro @ R, top[i, j])
                     for turn in () if not worth else np.arange(8) * np.pi / 4 if c.handle else (0.0,):
                         p, R = self.stand(t, xs[i], ys[j], lean, turn)
                         tries.append((self.score(views, t, o + Ro @ p, Ro @ R, s=5.0), turn))
@@ -465,7 +473,7 @@ class RackFinder:
                         got += [(float(top[i, j]), t, xs[i], ys[j], float(b[1]), lean) for b in best[:3]]  # which way a handle points shows only once the rest fits
                     near = (np.abs(xs - xs[i]) < (0.009 if c.kind == "plate" else 0.03))[:, None] & (np.abs(ys - ys[j]) < 0.03)[None]
                     top[near] = -1
-                    if sum(g[1] == t and g[5] == lean for g in got) >= (36 if c.handle else 16) or looked >= 60:
+                    if sum(g[1] == t and g[5] == lean for g in got) >= (36 if c.handle else 16) or looked >= 200:
                         break
         near = []
         for s0, t, x, y, turn, lean in got:
