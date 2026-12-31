@@ -131,6 +131,13 @@ With it, a pinch from straight above doesn't hold two layers without overstretch
 A hand tipped 30 degrees with one finger 2.5 cm in under the edge, upright again where it lets go, does at both frictions tried (0.5 and 0.25).
 
 `adult_fold.py` uses that grab (`carry(under_edge=True)`), with faces kept out. The doll-size routine in `fold_garment.py` still pinches from above.
+
+**Fingers stop when the cloth pushes back.** On a whole garment that grab carried the cloth to within 4 cm, then dragged it 12 to 25 cm away as the hands left (tall_onepost, trousers and
+T-shirt, 373b75e). A settled edge is loose and up to 1 cm high, so the finger gathers a small wad instead of sliding under flat layers, and closing to a fixed 3.5 mm forced that wad into the
+fingers. On a piece of that same trouser edge (`edge_bench.py`) the push on the fingers rises to 7 N at 5 mm and falls to zero at 4.3 mm: the cloth went through. With faces
+kept out, the hands now stop at `GRIP_FORCE` = 2 N (the real gripper can do about 40 N, so this is cautious). On the coarse CPU test, stopping at 1.5 and 3 N held 93 and 96% of the edge,
+let it go cleanly, and left it 7 and 5 cm short of its place.
+
 **Checked without cloth only** (`--paper`): tall_onepost does whole T-shirts (Seen_0, Seen_8), long trousers and shorts (Seen_8 each; also trousers Seen_0). pitch_onepost
 does the same up to the last step: its hands can tip only straight away from the shoulder, so it can't yet turn over the ends on its left and right.
 A T-shirt's sleeve is now tucked in before its side is folded, which gives both hands a straight edge facing the robot. Known misses: T-shirt Seen_3 (fingers into the table on

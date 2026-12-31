@@ -54,6 +54,9 @@ class PaperSim:
         self.state_0 = SimpleNamespace(particle_q=SimpleNamespace(numpy=lambda: self.v * fg.CM))
         self.model = SimpleNamespace(tri_indices=SimpleNamespace(numpy=lambda: tris))
 
+    def squeeze(self, h):
+        return 0.0
+
     def set_robot_target(self, p):
         pass
 

@@ -51,7 +51,7 @@ HAND_Y = 0.20  # m, a hand working alone covers y from -0.15 to 0.55 on its own 
 INSET = 0.025  # m, how far inside an edge a hand grabs. This, TIP, GRIP and CLEAR: the one setting of run_grab_sweep.sh
 # that held two layers and let them go at both cloth frictions, 0.5 and 0.25 (docs/runs/grab_1231)
 TIP = np.radians(30)
-GRIP = 0.0035  # m between the closed fingers on two layers; each two more layers need about 4 mm more
+GRIP = 0.0025  # m between the closed fingers with nothing in them; on cloth they stop where it pushes back (fg.GRIP_FORCE)
 CLEAR = 0.004  # m, fingertips above the cloth where they let go
 FADE = 0.45  # m, without cloth simulation: how far beyond a hand a pulled leg still moves, less and less
 PADS = (0.25, 0.61, 1.0, 0.61)  # friction: cloth on cloth, table, the fingers' inner faces, the rest of them. Guesses but the third
@@ -132,14 +132,9 @@ class Adult:
         inward = np.array([-u[1], u[0], 0.0]) * -sign
         return np.array([x, self.end_edge(x, sign), fg.TT]) + self.inset * inward, inward
 
-    @staticmethod
-    def gap(layers):
-        """m between the closed fingers on this many layers."""
-        return 2 * fg.GRIP_CLOSED + 0.002 * (layers - 2)
-
-    def across(self, ys, line, layers=None):
-        """Turn the near side over the line x = `line`, with the hands at the two `ys`. `layers`: {hand: how many it takes,
-        if not two}."""
+    def across(self, ys, line, spread=False):
+        """Turn the near side over the line x = `line`, with the hands at the two `ys`. `spread`: pull the cloth taut
+        between the hands if the arms reach."""
         ys = sorted(ys)
         grab, drop, odir = {}, {}, {}
         for s, y in zip("rl", ys):
@@ -148,13 +143,12 @@ class Adult:
             odir[s] = np.array([1.0, 0.0, 0.0])
         if all(line - g[0] < 0.05 for g in grab.values()):
             return  # it went over with the part before (paper always does): what would be grabbed is the crease
-        closed = {s: self.gap(n) for s, n in (layers or {}).items()}
         # Up as high as the flap is wide, over the crease, and down: carried lower (7 to 10 cm, hal's adult1), the
         # side of a T-shirt was dragged over itself instead of turning, and pulled out of the fingers.
         # Laid down up to 6 cm nearer if it can't reach that far.
         for nearer, slack in ((0.0, 0.0), (0.0, TAUT), (0.03, TAUT), (0.06, TAUT)):
-            to = {s: drop[s] - [nearer if drop[s][0] > FAR - 0.03 else 0, (slack if s == "l" else -slack) if layers else 0, 0] for s in drop}
-            if self.carry(grab, to, odir, peak=True, soft=True, under_edge=True, closed=closed):
+            to = {s: drop[s] - [nearer if drop[s][0] > FAR - 0.03 else 0, (slack if s == "l" else -slack) if spread else 0, 0] for s in drop}
+            if self.carry(grab, to, odir, peak=True, soft=True, under_edge=True):
                 drop = to
                 break
         else:
@@ -304,7 +298,7 @@ class Adult:
                 line = float(np.quantile(body, 0.995)) - strip
             ys = [float(np.clip(k[j][1], -SIDE_Y, SIDE_Y)) for j in i]
             ys = [y - 0.02 * np.sign(y - np.mean(ys)) for y in ys]
-            self.across(ys, line, layers={"l" if k[i[0]][1] > 0 else "r": 4})
+            self.across(ys, line, spread=True)
             self.drive(turn=True)
         clean = 0
         for _ in range(6):  # sleeves and whatever else sticks out of the strip, from both sides

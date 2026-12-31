@@ -96,6 +96,9 @@ GAP_EVERY = 2  # frames between arm-against-arm distance checks
 HANDS_CLEAR = 0.015  # m, wanted between the arms when both hands work on one fold
 # hand yaws tried for a two-hand fold, measured from "fingers open along the cloth's edge"
 TIP_TURNS = np.radians([0, 15, -15, 30, -30, 45, -45, 60, -60])  # the same for a hand that goes in under an edge, see carry(tip=)
+GRIP_FORCE = 2.0  # N: with fn.FACES the fingers stop closing where the cloth pushes back this hard. The real ones can do about 40 N, but
+# the simulated cloth lets the fingers through somewhere above 7 N (edge_bench.py, a trouser edge, 2026-12-31)
+CLOSE_STEP = 0.0004  # m per frame and finger, a quarter of that once the cloth pushes back
 SWING = 0.8  # rad, most a joint may turn between two points of the plan
 TIP_BACK = 0.05  # m, it comes down this far outside the edge
 HAND_TURNS = np.radians([0, 30, -30, 60, -60, 90])
@@ -601,6 +604,17 @@ class Episode:
         up = tipped_frame([1.0, 0, 0], lean)[2]
         return -min(float(((v + g * ax) @ up).min()) for v, ax in self._reach_below[side])
 
+    def close(self, at):
+        """Close hands that went in under an edge: {side: (where the TCP would be if it were the lowest point, opening direction)}. Each stops
+        where the cloth pushes back with GRIP_FORCE, as a real gripper's motor does. Closed to a fixed gap, they went through the cloth."""
+        push, busy = dict.fromkeys(at, 0.0), list(at)
+        while busy:
+            g = {s: max(GRIP_CLOSED, self.grip[s] - CLOSE_STEP / (1 if push[s] < 0.15 * GRIP_FORCE else 4)) for s in busy}
+            self.move(1 / self.sim.fps, {s: (at[s][0] + [0, 0, self.below_tcp(s, self.tip, g[s])], at[s][1]) for s in busy}, g, step=1)
+            push.update({s: self.sim.squeeze(s) for s in busy})
+            busy = [s for s in busy if push[s] < GRIP_FORCE and g[s] > GRIP_CLOSED]
+        self.note("stopped closing", gap_mm={s: round(self.grip[s] * 2000, 1) for s in at}, push_N={s: round(push[s], 2) for s in at})
+
     def _safe(self, plan, knots, ends, grips):
         """Raise Refused if the arms would come together, the fingers go into the table, an arm
         jump, or a hand end far from {side: position}, along `plan` ({side: joints} at frames `knots`), the fingers
@@ -720,7 +734,7 @@ class Episode:
         return self.carry(grab, drop, odir, lift, min_gap=min_gap, peak=path == "peak")
 
     def carry(self, grab: dict, drop: dict, odir: dict, lift=0.07, rise=0.03, grip_open=GRIP_OPEN, again=False,
-              arc=None, min_gap=None, peak=False, soft=False, under_edge=False, closed=None):
+              arc=None, min_gap=None, peak=False, soft=False, under_edge=False):
         """One fold: grab the cloth at {side: xyz} with the fingers opening along
         {side: direction}, lift it by `lift` (a number or {side: m}), carry it over
         (`rise` higher still at the half-way point), lay it down at {side: xyz} and take
@@ -737,7 +751,7 @@ class Episode:
 
         `under_edge`: `odir` is then the horizontal way into the cloth from its edge. The hand is tipped that way by self.tip,
         comes down outside the edge and goes in along the table, so that one finger passes under all the layers. It is upright
-        again where it lets go. `closed`: {side: m between the fingers} for a hand that takes more than two layers. With fingers that can't go through cloth, a pinch from straight above doesn't hold two layers
+        again where it lets go. With fingers that can't go through cloth, a pinch from straight above doesn't hold two layers
         (run_grab_sweep.sh, 2026-12-31).
 
         A fold the arms can't do safely is refused before the cloth is touched: Refused is
@@ -759,14 +773,13 @@ class Episode:
             for s in sides:
                 drop[s][0] += np.clip(2 * line - grab[s][0] - drop[s][0], -SQUARE_MAX, SQUARE_MAX)
         top = {}
-        shut = {s: (closed or {}).get(s, 2 * GRIP_CLOSED) / 2 for s in sides}
         floor = {s: grab[s][2] for s in sides}
         entry = {}  # under_edge: the TCP on the way in, with the fingers open; `grab` is where it is once they are shut
         for s in sides:
             grab[s][2] = max(TT + self.grab_height, grab[s][2] - 0.004)
             if under_edge:
                 on = max(TT, floor[s])  # what the lower finger slides on: the table, or cloth it must not pick up
-                grab[s][2] = on + 0.001 + self.below_tcp(s, self.tip, shut[s])
+                grab[s][2] = on + 0.001 + self.below_tcp(s, self.tip, GRIP_CLOSED)
                 entry[s] = np.r_[grab[s][:2], on + 0.001 + self.below_tcp(s, self.tip, grip_open)]
             # Let go with the fingertips just above the cloth already lying there (see
             # DROP_CLEAR). Lower, they sink into the stack of layers, cloth gets trapped
@@ -833,7 +846,10 @@ class Episode:
         else:
             self.move(1.0, {s: (grab[s], odir[s]) for s in sides})
         # a tipped hand comes down a little as its lower finger rises, which so stays on the table
-        self.move(0.8, {s: (grab[s], odir[s]) for s in sides} if under_edge else {}, shut)
+        if under_edge:
+            self.close({s: (grab[s] - [0, 0, self.below_tcp(s, self.tip, GRIP_CLOSED)], odir[s]) for s in sides})
+        else:
+            self.move(0.8, {}, {s: GRIP_CLOSED for s in sides})
         held = {s: self.held_ids(s) for s in sides}
         if self.firm:
             self.note("gripped", points={s: self.grip_firmly(s) for s in sides})
