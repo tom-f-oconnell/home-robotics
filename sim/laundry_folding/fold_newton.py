@@ -183,6 +183,42 @@ def follow_hand(ids: wp.array[wp.int32], local: wp.array[wp.vec3], body: int, bo
     target[ids[i]] = wp.transform_point(body_q[body], local[i])
 
 
+TABLE_SKIN = 0.001  # m
+
+
+@wp.kernel
+def out_of_table(lo: wp.vec3, hi: wp.vec3, skin: float, before: wp.array[wp.vec3], q: wp.array[wp.vec3],
+                 qd: wp.array[wp.vec3], count: wp.array[int]):
+    """Put a cloth point that got into the table back on the face it came in by (`before`: a substep ago), at rest."""
+    i = wp.tid()
+    p = q[i]
+    if p[2] >= hi[2] or p[2] <= lo[2] or p[0] <= lo[0] or p[0] >= hi[0] or p[1] <= lo[1] or p[1] >= hi[1]:
+        return
+    b = before[i]
+    top = hi[2] - p[2]
+    side = wp.min(wp.min(p[0] - lo[0], hi[0] - p[0]), wp.min(p[1] - lo[1], hi[1] - p[1]))
+    if b[2] >= hi[2] or (b[0] > lo[0] and b[0] < hi[0] and b[1] > lo[1] and b[1] < hi[1] and top <= side):
+        p = wp.vec3(p[0], p[1], hi[2] + skin)
+    elif p[0] - lo[0] <= side:
+        p = wp.vec3(lo[0] - skin, p[1], p[2])
+    elif hi[0] - p[0] <= side:
+        p = wp.vec3(hi[0] + skin, p[1], p[2])
+    elif p[1] - lo[1] <= side:
+        p = wp.vec3(p[0], lo[1] - skin, p[2])
+    else:
+        p = wp.vec3(p[0], hi[1] + skin, p[2])
+    q[i] = p
+    qd[i] = wp.vec3(0.0, 0.0, 0.0)
+    wp.atomic_add(count, 0, 1)
+
+
+def in_table(cloth, table_x, table_y, deeper=0.002):
+    """Cloth points (m) more than `deeper` inside the table, from any side: the table holds on to those."""
+    (x0, x1), (y0, y1), e = table_x, table_y, deeper
+    return np.flatnonzero((cloth[:, 2] < TABLE_TOP - e) & (cloth[:, 2] > 0) & (cloth[:, 0] > x0 + e) & (cloth[:, 0] < x1 - e)
+                          & (cloth[:, 1] > y0 + e) & (cloth[:, 1] < y1 - e))
+
+
 class FoldSim:
     def __init__(self, garment: str, device: str, substeps: int = 10, iterations: int = 5, add_cloth=None):
         """garment: "towel", "shirt", or anything else with add_cloth(builder, cloth_params)
@@ -297,6 +333,8 @@ class FoldSim:
             assert self.finger_shapes, "no fingers found"
             self.pads, self.gap = {}, {}  # per hand: do the pads count now; how far a finger was from the middle
 
+        self.table_box = (wp.vec3(CM * tx[0], CM * ty[0], 0.0), wp.vec3(CM * tx[1], CM * ty[1], CM * TABLE_TOP))
+        self.table_saves = wp.zeros(1, dtype=int, device=dev)  # how often a point had to be put back out of the table
         self.holds, self.flags0 = {}, None  # hand -> cloth points glued to it, see hold()
         self.tri, self.grips = None, {}  # what pull() needs
         self.pulled, self.torn_loose = {}, []  # hand -> hardest pull in this grip, N; hands that lost theirs
@@ -449,6 +487,11 @@ class FoldSim:
                           outputs=[self.control.particle_target_q], device=self.model.device)
             self.pipeline.collide(self.state_0, self.contacts)
             self.cloth_solver.step(self.state_0, self.state_1, self.control, self.contacts, self.sim_dt)
+            # The contact alone lets a few points of a pressed or tangled stack through the table top, where they stick
+            # and tie the garment down (found 2026-12-31)
+            wp.launch(out_of_table, dim=n_particles, device=self.model.device,
+                      inputs=[*self.table_box, CM * TABLE_SKIN, self.state_0.particle_q],
+                      outputs=[self.state_1.particle_q, self.state_1.particle_qd, self.table_saves])
             self.state_0, self.state_1 = self.state_1, self.state_0
         self._check_pull()
 

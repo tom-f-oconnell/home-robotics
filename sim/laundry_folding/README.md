@@ -92,6 +92,12 @@ up and over, with silicone pads on the fingers, they stay in the hands and land 
 hanging over the edges of the 60 cm table used then. The garment's place after each drive is taken as known exactly.
 Long-sleeved tops have no routine yet.
 
+**Cloth stuck in the table (found and fixed 2026-12-31).** In the long trousers' runs, 38 to 159 cloth points had sunk through
+the table top by the fold that turns the ends over, up to 23 cm deep, and stayed there. They tied the garment down while the hand
+pulled, so every trouser result in Tom's sizes before this fix is void from fold 4 on. Each simulation step now puts such points back
+on the face they came in by, and a run with cloth inside the table fails (`cloth_in_table` in fold_results.csv). `table_check.py`
+finds the flaw in older recordings. The T-shirts in Tom's sizes don't have it: their cloth below the table top hangs over the edge.
+
 **`--firm`, an assumed grip.** On cloth, turning the trousers' ends over fails on both robots: all layers come up, then
 slip out of the closed fingers. `pull_bench.py` measures why, with flat sheets pulled out of the closed fingers, no arm:
 
@@ -103,6 +109,8 @@ slip out of the closed fingers. `pull_bench.py` measures why, with flat sheets p
 The 40 N is an estimate (`robot/aharobot/README.md`) and 0.25 a guess. The end of the trousers weighs about 0.35 N, so real
 fingers should hold it easily and the simulated ones just don't. Making their contact 10 to 100 times stiffer didn't cure
 it (4 layers slipped by 5 to 10 mm at 0.1 N, 8 held 0.3 N), nor did closing to 4 mm.
+
+Whether this weakness still matters now that the table no longer ties the cloth down is being tested; if not, `--firm` goes.
 
 So `--firm` fixes the cloth between the closed pads to the hand until it opens, and measures how hard the rest of the cloth
 pulls on it, across a line 3 cm from the pads. (Right at the pads, crushed cloth read as 11 N on a trouser end that weighs
