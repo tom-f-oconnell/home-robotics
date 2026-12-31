@@ -425,4 +425,35 @@ settling. A run takes 47 to 72 simulated minutes.
 - Five runs were repeated from the start: one crashed (a piece outside the picture, fixed since) and four hit a time limit.
 - **Slower to compute:** 31 to 53 minutes a run with four at once, against 14 to 33.
 
+#### Dishes and chef knife by camera too (2026-12-31)
+
+With `--vision` the dishes in the racks and the chef knife are now found by the head camera as well (`see_racks.py`; the method is in
+`robot/vision/README.md`, "Dishes in a dishwasher rack"). The robot looks at the whole rack from three places, takes the surest dish,
+checks on the others, and looks at everything again when one has moved. The fingers go down a little wider than with
+exact positions, stop when they touch something, and feel up to 2 cm to either side.
+
+    MUJOCO_GL=egl python sim/design_study/unload_full.py --robot tall_onepost --dishwasher real --seeds 12 13 --door --cutlery --vision
+
+Whole loads from a shut dishwasher on layouts 12 and 13, one run each. Layout 11 was tried first and led to fixes:
+
+| Layouts 12 and 13 | Dishes on their shelf | Same, exact positions | Cutlery in its slot | of which facing the slot's way | Chef knife |
+| --- | --- | --- | --- | --- | --- |
+| `tall_onepost`, simple | 21 of 22 | 10 of 11* | 11 of 14 | 10 | 2 of 2 |
+| `tall_onepost`, realistic | 21 of 22 | 10 of 11* | 10 of 14 | 9 | 1 of 2 |
+| `pitch_onepost`, simple | 21 of 22 | 10 of 11* | 12 of 14 | 11 | 2 of 2 |
+| `pitch_onepost`, realistic | 21 of 22 | 10 of 11* | 10 of 14 | 10 | 0 of 2 |
+
+\* Layout 12 only. Its third bowl finds no room on the shelf with exact positions either; that is all four misses. Every one of the 88 dishes
+was found and taken out of its rack.
+
+- **First tries:** 80 of 88 dishes were put away on the first try. 4 of 96 tries went to dishes that weren't there, wires that looked like one.
+- **Time:** 56 to 82 simulated minutes a run with the cutlery. Dishes alone on layout 12 took about 30 with exact positions.
+- **Chef knife:** all three misses are in the realistic rack, where it lies along the wires and wasn't seen. The search was improved after layout 13 and
+  again after layout 12, so these loads don't show the final version. That version found the knife in 8 of 8 other layouts and saw none in the empty rack.
+  Run alone, the knife step then ended in the block 5 of 6 times (layouts 18 to 20); once the pitch robot laid it where its high arm couldn't go on.
+- **Cutlery** is the weak part, 43 of 56, for the same reasons as above.
+- **Still from the simulator:** where the racks and the robot are (with 3 mm of driving error added), where a dish is once it is out of the
+  rack, whether the hand holds something, and the obstacles the planner avoids. The dishes' shapes are known beforehand.
+- **Assumed:** plates face sideways and cups stand upside down, as in every layout here.
+
 Not tested: laundry with a post.

@@ -47,13 +47,13 @@ Two separate questions decide how much a result here says about a real robot:
   are. **Found by camera** means it works that out from its own simulated cameras, with their errors.
 
 So a result with exact positions shows that the arms, hands and motions can do the job, not that the robot could do it unaided.
-Loading dishes and putting cutlery away are the two that have been tried both ways. Counts are for both one-post robots together
+Loading dishes, unloading them and putting cutlery away have been tried both ways. Counts are for both one-post robots together
 (`tall_onepost` and `pitch_onepost`, [below](#candidate-modifications-and-their-parts-bom)) unless noted:
 
 | Task | Exact positions | Found by camera |
 | --- | --- | --- |
 | [Load a full counter of dishes](sim/dishwasher_loading/README.md#from-a-full-counter-with-the-robot-sliding-the-racks-itself) into the realistic dishwasher | 152 of 170 dishes (older code) | **151 of 164**, and 38 of 40 on a layout not used for fixes |
-| [Unload dishes](sim/design_study/README.md#from-a-shut-dishwasher-with-the-cutlery---door---cutlery) from a shut dishwasher onto high shelves | 96 of 96 | not tried |
+| [Unload dishes](sim/design_study/README.md#from-a-shut-dishwasher-with-the-cutlery---door---cutlery) from a shut dishwasher onto high shelves | 96 of 96 | **84 of 88** on two unused layouts; the other 4 had no room left on the shelf, with exact positions too |
 | [Put cutlery away](sim/design_study/README.md#the-robot-opens-the-drawer-and-finds-the-cutlery-itself---vision) in the right drawer slots | 56 of 60 | **50 of 60** on the same two layouts, whose misses led to the last fixes; 51 of 68 on two layouts not used for that |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md) | 16 of 16 runs | not tried |
 | [Fold doll-sized garments](sim/laundry_folding/README.md) | 58 of 66: all shorts and long trousers, 19 of 22 long tops, 5 of 10 short tops | not tried |
@@ -71,7 +71,8 @@ Loading dishes and putting cutlery away are the two that have been tried both wa
   other layouts. For cutlery, the camera runs also moved the arm differently.
 - **The simulator still helps the camera runs.** Loading: it gives the positions of the robot, counter and racks, the obstacles to plan
   around, and drops false sightings. Cutlery: whether a piece is held and how it sits in the hand. The dishes and
-  the chef knife in those unloading runs had exact positions. In both, the robot knows the shapes of the things beforehand, and for loading what is in the load.
+  the chef knife in those cutlery runs had exact positions. Unloading: the positions of the robot and racks, where a dish is once
+  it's out of the rack, and whether it is held. In all of them, the robot knows the shapes of the things beforehand, and for loading what is in the load.
 - **Folding:** the fingers hold the cloth only by friction, but how much cloth sticks to cloth is a guess. With stickier
   cloth and silicone inside the fingers, 49 of 66 pass.
 - **Putting clothes away:** those garments can't unfold or crumple. On simulated cloth, pulling a finished fold along the table didn't work, which is
@@ -212,8 +213,9 @@ the shelf (cups and bowls stay upside down). In the
 **Unloading a whole load**, starting from a shut dishwasher (exact positions, two layouts not used while fixing the code, simple and realistic dishwasher):
 the robot opens the door, moves the racks, and puts the cutlery and chef knife away in the same run. In 8 runs, 4 per robot, it put away
 all 96 dishes, 56 of 60 pieces of cutlery and 8 of 8 chef knives, in 39 to 61 simulated minutes a run. The simulator opened the cutlery drawer there.
-In 8 more runs the robot opened and shut that drawer itself and found the cutlery with its wrist camera, with 50 of 60 pieces put away
-([details](sim/design_study/README.md)).
+In 8 more runs the robot opened and shut that drawer itself and found the cutlery with its wrist camera, with 50 of 60 pieces put away).
+When it also finds the dishes in the racks with its head camera, it takes out all 88 dishes of 8 more loads and shelves 84, puts 43 of 56 pieces of cutlery in their slots,
+and 5 of 8 chef knives in the block; the knife search has been improved since ([details](sim/design_study/README.md#dishes-and-chef-knife-by-camera-too-2026-12-31)).
 
 **Loading a whole load** from a full counter into the realistic dishwasher, finding the dishes with its two cameras: 75 of 82 dishes with `tall_onepost`
 and 76 of 82 with `pitch_onepost`, so the new arms' 19 of 30 above, from older code, no longer sets them apart. Three of the four loads used 18 cm fingers.
