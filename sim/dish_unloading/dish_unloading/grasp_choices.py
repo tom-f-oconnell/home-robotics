@@ -166,9 +166,9 @@ def drawer_item_pose(env, zone: str, head_dir: str, slot_offset_x: float = 0.0, 
     """World pose (pos, R) for a piece of cutlery lying flat in an organiser slot,
     head pointing +y or -y in the drawer frame."""
     z = env.zones[zone]
-    o, Rd = env.frame_pose("drawer")
+    o, Rd = env.frame_pose("organiser")
     others = [n for n in env.items_in_zone(zone)]
-    tops = [env.to_frame("drawer", env.data.xpos[env.model.body(n).id])[2] for n in others]
+    tops = [env.to_frame("organiser", env.data.xpos[env.model.body(n).id])[2] for n in others]
     zz = max(tops + [scene.SLOT_FLOOR]) + z_above
     cx = (z.lo[0] + z.hi[0]) / 2 + slot_offset_x
     head = Rd @ np.array([0, 1.0 if head_dir == "+y" else -1.0, 0])

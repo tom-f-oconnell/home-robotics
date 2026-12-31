@@ -1692,9 +1692,7 @@ def follow(ctrl, qpath, seconds):
         for s_ in sides:
             for aid, v in zip(ctrl.aids[s_], (1 - a) * pts[k][s_] + a * pts[k + 1][s_] + off[s_]):
                 d.ctrl[aid] = v
-        mujoco.mj_step(m, d)
-        if ctrl.on_step:
-            ctrl.on_step(m, d)
+        ctrl.step()
 
 
 def base_candidates(near):
@@ -1728,9 +1726,7 @@ def move_both(ctrl, targets: dict, seconds: float):
         for s_, q in targets.items():
             for aid, v in zip(ctrl.aids[s_], q0[s_] + a * (np.asarray(q) - q0[s_])):
                 d.ctrl[aid] = v
-        mujoco.mj_step(m, d)
-        if ctrl.on_step:
-            ctrl.on_step(m, d)
+        ctrl.step()
 
 
 def bowl_two_hands(ctrl, env, it, tr) -> Trial:

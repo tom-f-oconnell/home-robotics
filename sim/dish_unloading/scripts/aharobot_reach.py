@@ -44,7 +44,7 @@ def targets(drawer_open=True):
             c = (z.lo + z.hi) / 2
             t[zn] = scene.drawer_world_pose() + [c[0], 0, 0.05]
         elif zn == "block_1":
-            t["knife_block"] = (z.lo + z.hi) / 2 + [0, 0, 0.15]
+            t["knife_block"] = scene.BLOCK_POS + (z.lo + z.hi) / 2 + [0, 0, 0.15]
     return t
 
 

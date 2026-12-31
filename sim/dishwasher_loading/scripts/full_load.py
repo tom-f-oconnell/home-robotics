@@ -17,6 +17,7 @@ Dish positions come from the simulator, or with --vision from the robot's two ca
 from __future__ import annotations
 
 import argparse
+import copy
 import dataclasses
 import json
 import sys
@@ -34,7 +35,9 @@ import numpy as np  # noqa: E402
 from dishwasher_loading import aharobot_loading as al  # noqa: E402
 from dishwasher_loading.seeing import Eyes, NotSeen  # noqa: E402
 import unload_cycle  # noqa: E402
-from unload_full import slide_racks  # noqa: E402
+from unload_full import find, slide_racks  # noqa: E402
+
+from belief import of as belief_of  # noqa: E402  (its folder is on the path once al is there)
 
 g, scene = al.g, al.scene
 FIRST = {"cutlery": 0, "plate": 1}  # lower rack: the plates would be in the way of the basket
@@ -111,7 +114,10 @@ def put(m, d, name, pos, quat):
     j = m.body(name).jntadr[0]
     a, v = m.jnt_qposadr[j], m.jnt_dofadr[j]
     d.qpos[a:a + 3], d.qpos[a + 3:a + 7], d.qvel[v:v + 6] = pos, quat, 0
-    mujoco.mj_forward(m, d)
+    if b := belief_of(d):
+        b.take()
+    else:
+        mujoco.mj_forward(m, d)
 
 
 def fold(ctrl, tr):
@@ -168,7 +174,8 @@ def assign(items, targets) -> None:
         targets[it.name] = dataclasses.replace(new[it.name], name=it.name)
 
 
-def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True, handed=False, eyes=None):
+def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True, handed=False, eyes=None,
+        localize=False):
     """push_racks: the robot slides the racks itself (sim/dishwasher_cycle); else the simulator does.
     handed: the simulator hands it one dish at a time, else all stand on the counter from the start.
     eyes: a seeing.Eyes, to find the dishes with the head's two cameras; else the simulator says where they are."""
@@ -190,6 +197,17 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
         todo = front_first(todo, lay.rack_targets)
     where = {n: t.where for n, t in lay.rack_targets.items()}
     env = al.make_env(lay, "dishwasher_lower" not in where.values(), al.WRIST_CONTROLLER, sleep=True, glaze=not handed)
+    real, judge = (env.model, env.data), copy.copy(env)  # `judge` keeps the score
+    if localize:  # from here on env, m and d are what the robot believes
+        import belief
+        from vision.landmarks import Eyes as Landmarks
+
+        b, rng = belief.Belief(*real, seed=seed), np.random.default_rng(4100 + seed)
+        b.within = dict(dishwasher=list(env._item_names))
+        b.shift_real("dishwasher", *rng.uniform(-0.005, 0.005, 2), np.radians(rng.uniform(-0.4, 0.4)))
+        env.model, env.data = b.bm, b.bd
+        if eyes:  # its wheels' errors and the looks round are simulated instead
+            eyes.drive_error = 0.0
     m, d = env.model, env.data
     ctrl = al.Controller(m, d, on_step=on_step)
     from planning import ArmPlanner
@@ -197,10 +215,13 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
     ctrl.planner = ArmPlanner(ctrl)
     door = unload_cycle.Door(ctrl, robot, shut=False) if push_racks else None
     ctrl.run(1.0)
+    if localize:
+        b.eyes = Landmarks(b, seed)
+        find(ctrl, "dishwasher", log)
     rows, racks = {}, {}
 
     def fine():
-        return {n for n in rows if al.result(env, n).success}
+        return {n for n in rows if al.result(judge, n).success}
 
     def put_away(it):
         """One dish into its rack, or up to two tries at it."""
@@ -246,10 +267,10 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
         al.keep_awake(m, d, env._item_names)  # let anything that was knocked finish falling
         ctrl.run(1.0)
         al.keep_awake(m, d, env._item_names, False)
-        if not tr.success and not al.result(env, it.name).correct_zone:
+        if not tr.success and not al.result(judge, it.name).correct_zone:
             put(m, d, it.name, wait[it.name], [1, 0, 0, 0])  # given up on: taken away, from the counter or the floor
-        rows[it.name] = dict(item=it.name, ok=bool(tr.success and al.result(env, it.name).success), stage=tr.stage, tries=attempt)
-        spoilt = sorted(n for n in good if not al.result(env, n).success)
+        rows[it.name] = dict(item=it.name, ok=bool(tr.success and al.result(judge, it.name).success), stage=tr.stage, tries=attempt)
+        spoilt = sorted(n for n in good if not al.result(judge, n).success)
         tell = not tr.success or notes[0].startswith("already")
         log(json.dumps(dict(robot=robot, hand=hand, seed=seed) | rows[it.name] | dict(
             spoilt=spoilt, notes=notes if tell else [], looks=eyes.log if eyes else [], sim_s=round(d.time),
@@ -264,6 +285,8 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
         else:
             door.swap("upper") if how == "swap" else door.push_in("upper")
             fold(ctrl, al.Trial("", "", planner=ctrl.planner))
+            if how == "swap":
+                find(ctrl, "dishwasher", log)
             racks = {k: round(door.cycle.machine.rack(k), 3) for k in ("lower", "upper")}
         name = lambda i: m.body(m.geom_bodyid[i]).name
         dishes = {i.name for i in lay.items}
@@ -294,6 +317,10 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
         move_racks("shut")
     al.keep_awake(m, d, env._item_names)
     ctrl.run(2.0)
+    if localize:
+        b.eyes.close()
+        log(json.dumps(b.summary()))
+        env, (m, d) = judge, real
     done, total = Counter(), Counter(i.type for i in lay.items)
     fails = {}
     for it in lay.items:
@@ -320,13 +347,15 @@ def main():
     ap.add_argument("--dishwasher", default="real", choices=["simple", "real"])
     ap.add_argument("--handed", action="store_true", help="the simulator hands the robot one dish at a time")
     ap.add_argument("--vision", action="store_true", help="find the dishes with the robot's two cameras (robot/vision)")
+    ap.add_argument("--localize", action="store_true",
+                    help="the robot isn't told where it and the dishwasher are: it finds out with its head camera (robot/vision/landmarks.py)")
     ap.add_argument("--slide-racks", action="store_true", help="the simulator slides the racks, not the robot")
     args = ap.parse_args()
     scene.use_dishwasher(args.dishwasher)
     for seed in args.seeds:
         t0 = time.time()
         r, _ = run(args.robot, args.hand, seed, args.hand == "wide_flat_pads", log=lambda s: print(s, flush=True),
-                   push_racks=not args.slide_racks, handed=args.handed, eyes=Eyes(seed=seed) if args.vision else None)
+                   push_racks=not args.slide_racks, handed=args.handed, eyes=Eyes(seed=seed) if args.vision else None, localize=args.localize)
         print(json.dumps(r | dict(wall_min=round((time.time() - t0) / 60, 1))), flush=True)
 
 

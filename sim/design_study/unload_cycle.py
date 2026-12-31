@@ -56,6 +56,8 @@ class Door:
         if shut:
             self.cycle.machine.set(door=0.0, lower=0.0, upper=0.0)
             self.cycle.machine.finish_wash()
+            if ctrl.belief:
+                ctrl.belief.take()
             ctrl.run(1.0)
 
     @property

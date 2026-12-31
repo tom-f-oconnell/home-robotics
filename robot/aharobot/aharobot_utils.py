@@ -12,6 +12,8 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+from belief import of as belief_of
+
 MODEL_DIR = Path(__file__).resolve().parent
 ROBOT_XML = MODEL_DIR / "aharobot.xml"
 SCENE_XML = MODEL_DIR / "scene.xml"
@@ -64,6 +66,7 @@ class Controller:
     def __init__(self, m: mujoco.MjModel, d: mujoco.MjData, on_step=None):
         self.m, self.d = m, d
         self.on_step = on_step
+        self.belief = belief_of(d)
         self.planner = None  # set to a planning.ArmPlanner to plan big moves around obstacles
         self.jids = {s: [m.joint(j).id for j in ARM_JOINTS[s]] for s in "rl"}
         self.qadr = {s: [m.jnt_qposadr[j] for j in self.jids[s]] for s in "rl"}
@@ -86,10 +89,19 @@ class Controller:
         self.d.ctrl[self.m.actuator(actuator).id] = value
 
     def run(self, seconds: float):
-        for _ in range(int(seconds / self.m.opt.timestep)):
+        n = int(seconds / self.m.opt.timestep)
+        for k in range(n):
+            self.step(k == n - 1)
+
+    def step(self, last=True):
+        """One step of the simulation. If m and d are a robot's belief (belief.py), the real one behind it
+        is stepped; last=False then skips bringing everything but positions up to date."""
+        if self.belief is None:
             mujoco.mj_step(self.m, self.d)
-            if self.on_step:
-                self.on_step(self.m, self.d)
+        else:
+            self.belief.step(last)
+        if self.on_step:
+            self.on_step(*((self.m, self.d) if self.belief is None else (self.belief.m, self.belief.d)))
 
     def ik(self, side: str, pos, down: bool = False, iters: int = 200, tol: float = 2e-3) -> np.ndarray:
         """Joint targets putting `{side}_tcp` at `pos` (and pointing down if `down`).
@@ -353,18 +365,14 @@ class Controller:
             a = 0.5 - 0.5 * np.cos(np.pi * (i + 1) / n)  # smooth start/stop
             for aid, v in zip(self.aids[side], q0 + a * (np.asarray(q_target) - q0)):
                 self.d.ctrl[aid] = v
-            mujoco.mj_step(self.m, self.d)
-            if self.on_step:
-                self.on_step(self.m, self.d)
+            self.step()
         if self.pitch_arm:
             # the belt lift tops out near 0.4 m/s in the sim; wait for it (up to 2 s)
             # rather than starting the next move from a pose the arm hasn't reached
             for _ in range(int(2.0 / self.m.opt.timestep)):
                 if np.max(np.abs(self.d.qpos[self.qadr[side]] - np.asarray(q_target))) < 0.01:
                     break
-                mujoco.mj_step(self.m, self.d)
-                if self.on_step:
-                    self.on_step(self.m, self.d)
+                self.step()
 
     def move_tcp(self, side: str, pos, down: bool = False, seconds: float = 1.5):
         self.move_joints(side, self.ik(side, pos, down=down), seconds)

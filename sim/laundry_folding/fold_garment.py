@@ -272,8 +272,8 @@ def press_on(g, push):
     and gives way above it. A real gripper presses on like this while it carries. Frozen where it first met 2 N, the simulated one lost
     the cloth as it lifted, because the wad between the fingers got thinner (hal, adult14)."""
     if push < 0.75 * GRIP_FORCE:
-        return max(GRIP_CLOSED, g - CLOSE_STEP * min(1.0, 2 * (1 - push / GRIP_FORCE)))  # full speed below half the force
-    return g + CLOSE_STEP / 4 if push > 1.5 * GRIP_FORCE else g
+        return max(GRIP_CLOSED, g - CLOSE_STEP * (1.0 if push < 0.1 * GRIP_FORCE else 0.4))  # at full speed all along it overshot to 20 N
+    return g + CLOSE_STEP * min(1.0, push / GRIP_FORCE / 6) if push > 1.5 * GRIP_FORCE else g
 
 
 class Episode:
@@ -687,12 +687,12 @@ class Episode:
             self.note("refused", why=why)
             raise Refused(why)
 
-    def move_joints(self, seconds, targets: dict, grips: dict | None = None):
+    def move_joints(self, seconds, targets: dict, grips: dict | None = None, rise=0.0):
         """Move the named arms to joint values {side: q} by interpolating the joints, with a
         smooth speed profile; slower than asked if a joint would have to turn faster than
         2 rad/s on average. Only used above the cloth (from parked to above a grab): the
         hand stays pointing down and its height goes steadily from one to the other, but the
-        path in between is an arc, not a line."""
+        path in between is an arc, not a line. `rise`: how much higher (m) the lifts go half-way."""
         q0 = {s: self.q[s].copy() for s in targets}
         q1 = {s: np.asarray(targets[s], float) for s in targets}
         self._command(grips)
@@ -700,12 +700,18 @@ class Episode:
         far = max(float(np.abs(q1[s][1:] - q0[s][1:]).max()) for s in targets)
         n = max(1, int(round(max(seconds, far / 2.0) * self.sim.fps)))
         knots = sorted({*range(3, n, 3), n})
-        self._safe([{**self.q, **{s: q0[s] + (0.5 - 0.5 * np.cos(np.pi * k / n)) * (q1[s] - q0[s]) for s in targets}}
-                    for k in knots], knots, {}, g1)
+
+        def at(f, s):
+            a = 0.5 - 0.5 * np.cos(np.pi * f / n)
+            q = q0[s] + a * (q1[s] - q0[s])
+            q[0] = min(q[0] + rise * np.sin(np.pi * a), max(q[0], self.m.joint(au.ARM_JOINTS[s][0]).range[1]))
+            return q
+
+        self._safe([{**self.q, **{s: at(k, s) for s in targets}} for k in knots], knots, {}, g1)
         for f in range(1, n + 1):
             a = 0.5 - 0.5 * np.cos(np.pi * f / n)
             for s in targets:
-                self.q[s] = q0[s] + a * (q1[s] - q0[s])
+                self.q[s] = at(f, s)
             for s in "rl":
                 if s not in self.pressing:
                     self.grip[s] = g0[s] + a * (g1[s] - g0[s])
@@ -879,10 +885,13 @@ class Episode:
                   **({"arc_top_mm": {s: round(arc[s] * 1000) for s in sides}} if arc else {}),
                   cloth_at_drop_mm={s: round((top[s] - TT) * 1000) for s in sides},
                   fingertips_stop_mm={s: round((drop[s][2] - fn.FINGER_REACH - TT) * 1000) for s in sides})
-        self.move_joints(1.5, q_hover, {s: grip_open for s in sides})
+        leaning = {s: self.lean_sign[s] * tip for s in sides}
+        try:
+            self.move_joints(1.5, q_hover, {s: grip_open for s in sides})
+        except Refused:  # all joints turning at once can dip a tipped hand into the table: the lifts go up on the way
+            self.move_joints(1.5, q_hover, {s: grip_open for s in sides}, rise=0.06)
         for s in sides:
             self.worst_ik = max(self.worst_ik, float(np.linalg.norm(self.tcp(s) - hover[s])))
-        leaning = {s: self.lean_sign[s] * tip for s in sides}
         if under_edge:
             self.lean = {**self.lean, **leaning}
             self.move(0.8, {s: (hover[s] - [0, 0, 0.06 if tip else 0.045], odir[s]) for s in sides})

@@ -151,13 +151,42 @@ On a 3090 with nothing else running: 0.14 s to find items in one tile, 0.18 s to
 2.95 GB of GPU memory seen with `HOMEBOT_VISION_GPU_GB=3`. That setting limits each of the three models, not their
 sum. They give working memory back after each use. Before they did, it took 0.11 s, 0.13 s and 4.3 GB.
 
+## Finding itself, the dishwasher and the knife block (`--localize`)
+
+![Four RoboCasa kitchens from the robot's head camera, with the furniture edges it expects drawn in red](../../docs/img/localize_kitchens.jpg)
+
+*What the head camera sees in four kitchens. Red: the furniture edges the robot expects from its map, after it has corrected its position.*
+
+Without this, the simulator tells the robot where it is. With `--localize` (off by default, in `sim/design_study/unload_full.py`
+and `sim/dishwasher_loading/scripts/full_load.py`):
+
+- The robot plans on its own copy of the scene ([belief.py](../aharobot/belief.py)), and its wheels are a little wrong: about 1% of
+  the way and of the turn, plus slip. After each drive it takes a picture, moves its map until the furniture's edges
+  lie on the edges in the picture ([landmarks.py](landmarks.py)), and drives the last bit again if it is over 4 mm off.
+- The dishwasher, the knife block and the cutlery organiser are shifted and turned before each run (the block by up to
+  5 cm and 20 degrees). The robot looks for each before using it, and tilts its head if the block doesn't fit in the picture.
+- If the picture fits two places equally well, shows too few edges, or cuts a small thing off, the robot doesn't trust it.
+
+Tried in eight [RoboCasa](https://robocasa.ai) kitchens it wasn't built around, both robots, exact map ([kitchen_check.py](kitchen_check.py)).
+The first six were used while fixing the code; the last two were only tried at the end:
+
+| Kitchens | Looks it trusted | Off before, typical | Off after, typical (worst) | Knife block found (worst) |
+|---|---|---|---|---|
+| 1 to 6 | 72 of 72 | 20 mm | 1.3 mm (8 mm) | 12 of 12 (6 mm, 3.5 degrees) |
+| 7 and 8 | 20 of 20 | 21 mm | 2.6 mm (9 mm) | 2 of 2 (2 mm, 1.9 degrees); kitchen 7 has none |
+| 7 and 8, each cupboard about 5 mm off the map | 14 of 20 | 20 mm | 6.3 mm (11 mm) | 2 of 2 (2 mm, 0.6 degrees) |
+
+Not realistic yet: the map has every piece of furniture in its exact shape, the camera has no lens distortion, the
+size of the wheel errors is a guess, and in these kitchens the robot was put in place, not driven. The simulator still says how far the door, racks
+and drawer are open.
+
 ## What is still not real
 
 - The camera's placement error (3 mm and 0.3 degrees per axis, 1 sigma), how far the two cameras turn
   against each other (0.02 degrees), and the strength of texture and reflections are my estimates,
   not measurements. The sizes are in `CameraPair` and `DepthFaults` in `camera.py`.
-- The robot still gets these from the simulator: where the counter and racks are, where it is in the
-  kitchen, whether its fingers touch the dish, whether a cup fell over, and what the planner avoids, whether it holds the cup and it still stands,
+- The robot still gets these from the simulator: where the counter and racks are and where it is in the
+  kitchen (unless `--localize` is on), whether its fingers touch the dish, whether a cup fell over, and what the planner avoids, whether it holds the cup and it still stands,
   and how the held cup sits in the hand just before it's let go.
 - It knows the size of each kind of dish. A new dish needs its shape added.
 - It also has a map of the counter's height, 2 mm off (1 sigma, a guess).

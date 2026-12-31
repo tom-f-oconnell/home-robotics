@@ -173,7 +173,7 @@ class CutleryEyes:
     # ------------------------------------------------------------ the drawer
     def storage(self) -> StorageMap:
         """What each slot of the open drawer is for, and which way the pieces in it face."""
-        o, R = self.sc.frame_pose("drawer")
+        o, R = self.sc.frame_pose("organiser")
         names = sorted(z for z in self.sc.zones if z.startswith("slot_"))
         slots = []
         for n in names:

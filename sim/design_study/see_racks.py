@@ -36,6 +36,8 @@ class RackEyes:
         self.camera.close()
 
     def _off(self):
+        if self.ctrl.belief:  # its wheels' errors and the looks round are simulated instead
+            return np.zeros(3)
         return np.r_[self.rng.normal(0, DRIVE_ERROR, 2), 0.0]
 
     def look(self, upper, known=None, types=None, tipped=False):

@@ -78,7 +78,7 @@ def infer_storage_map_privileged(env) -> StorageMap:
         if t in ("bowl", "mug", "glass"):
             conv[z] = _hollow_convention(env, names)
         elif t in CUTLERY:
-            heads = [env.frame_pose("drawer")[1].T @ env.data.xmat[env.model.body(n).id].reshape(3, 3)[:, 0]
+            heads = [env.frame_pose("organiser")[1].T @ env.data.xmat[env.model.body(n).id].reshape(3, 3)[:, 0]
                      for n in names]
             conv[z] = "+y" if np.mean([h[1] for h in heads]) > 0 else "-y"
     return StorageMap(t2z, conv, {z: dict(v) for z, v in votes.items()})
@@ -88,7 +88,10 @@ def infer_storage_map_privileged(env) -> StorageMap:
 def _camera_points(env, camera: str, h: int = 480, w: int = 640):
     """World points and body ids of every pixel that sees an item."""
     m, d = env.model, env.data
+    # Without edge smoothing: some graphics drivers blend the numbers of neighbouring items into numbers of others, or of none.
+    smooth, m.vis.quality.offsamples = m.vis.quality.offsamples, 0
     r = mujoco.Renderer(m, h, w)
+    m.vis.quality.offsamples = smooth
     try:
         r.enable_depth_rendering()
         r.update_scene(d, camera=camera)
@@ -166,7 +169,7 @@ def infer_storage_map_vision(env, cameras=VIEW_CAMERAS, min_pixels: int = 40) ->
     t2z["chef_knife"] = "block"
 
     conv = {}
-    R_drawer = env.frame_pose("drawer")[1]
+    R_drawer = env.frame_pose("organiser")[1]
     for t, z in t2z.items():
         bodies = [b for b, zc in inst_zone.items() if zc and zc.most_common(1)[0][0] == z
                   and _label_of_body(env, b) == t]
@@ -174,7 +177,7 @@ def infer_storage_map_vision(env, cameras=VIEW_CAMERAS, min_pixels: int = 40) ->
             dirs = []
             for b in bodies:
                 p = np.concatenate(inst_points[b])
-                p = (p - env.frame_pose("drawer")[0]) @ R_drawer
+                p = (p - env.frame_pose("organiser")[0]) @ R_drawer
                 hd = _head_direction(p[:, :2])
                 if hd is not None:
                     dirs.append(hd[1])

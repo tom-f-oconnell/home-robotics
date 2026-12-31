@@ -20,8 +20,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
 from collections import Counter
+from pathlib import Path
 
 import mujoco
 import numpy as np
@@ -65,15 +67,76 @@ def on_shelf(m, d, name, shelf):
     return bool(np.all(c > z.lo - 0.01) and np.all(c < z.hi) and abs(d.xmat[m.body(name).id][8]) > 0.95)
 
 
-def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=False):
+def upset(b, env, rng):
+    """Nothing stands quite where the map has it: the dishwasher a few mm, the knife block and the cutlery tray up
+    to some cm and degrees. What stands in them moves along."""
+    u = lambda a: rng.uniform(-a, a)  # noqa: E731
+    inside = lambda w: [i.name for i in env.layout.items if i.where.startswith(w)]  # noqa: E731
+    known = {b.m.body(k).name for k in b.bodies}
+    b.within = dict(dishwasher=inside("dishwasher") + [n for n in ("cutlery_basket",) if n in known],
+                    knife_block=inside("block"), organiser=inside("slot"))
+    b.shift_real("dishwasher", u(0.005), u(0.005), np.radians(u(0.4)), b.within["dishwasher"])
+    b.shift_real("knife_block", u(0.05), u(0.05), np.radians(u(20)), b.within["knife_block"])
+    b.shift_real("organiser", u(0.012), u(0.04), np.radians(u(1.5)), b.within["organiser"])
+
+
+UNSURE = dict(dishwasher=(0.005, 0.005, 0.007), knife_block=(0.03, 0.03, np.radians(12)), organiser=(0.008, 0.025, np.radians(1.2)))
+LOOK_FROM = dict(dishwasher=(0.0, None), knife_block=(1.1, -0.45), organiser=(0.6, -1.1))
+
+
+def nod(ctrl, up):
+    """Turn joint_head_tilt to this (rad, up is negative) from its usual place, and wait for it. None or 0 from there: nothing to do."""
+    if up is None or abs(ctrl.d.actuator("head_tilt").ctrl[0] - up) < 1e-3:
+        return
+    ctrl.d.actuator("head_tilt").ctrl[0] = up
+    for _ in range(int(0.8 / ctrl.m.opt.timestep)):
+        ctrl.step()
+
+
+def find(ctrl, thing, log=None):
+    """With --localize: go and see where a thing that shifts about stands now. What stands in it moves along on
+    the robot's map."""
+    b = ctrl.belief
+    if not b or not b.eyes:
+        return
+    fix = None
+    x, y = LOOK_FROM[thing]
+    clear = al.clear_y()
+    for dx in (0.0, -0.12, 0.12):
+        b.since = max(b.since, 1.0)  # look round once more on arrival
+        g.drive_base(ctrl, x + dx, clear if y is None else y, np.pi / 2, clear_y=clear, keep_out=al.chassis_blocked)
+        along = [n for n in b.within[thing] if np.hypot(*(ctrl.d.xpos[ctrl.m.body(n).id] - ctrl.d.xpos[ctrl.m.body(thing).id])[:2]) < 1.2
+                 and (thing != "dishwasher" or abs(ctrl.d.xpos[ctrl.m.body(n).id][0]) < 0.32 and ctrl.d.xpos[ctrl.m.body(n).id][2] < 0.86)]
+        up = b.eyes.aim(thing)
+        nod(ctrl, up)
+        fix = b.eyes.find(thing, along, UNSURE[thing])
+        nod(ctrl, 0.0 if up else None)
+        if fix and fix.sure:
+            break
+    g.drive_base(ctrl, x, clear, np.pi / 2, clear_y=None)
+    if log:
+        log(json.dumps(dict(looked_for=thing, sure=bool(fix and fix.sure), miss_mm_deg=(b.miss(thing) * [1e3, 1e3, 57.3]).round(1).tolist())))
+
+
+def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=False, localize=False):
     if door:
         unload_cycle.prepare()
     env = uo.build(robot, seed, False, both=True, cutlery=cutlery)
-    m, d = env.model, env.data
+    m, d = real = env.model, env.data
+    if localize:  # from here on m and d are what the robot believes; `real` is for the score
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "robot"))
+        import belief
+        from vision.landmarks import Eyes
+
+        b = belief.Belief(m, d, seed=seed)
+        upset(b, env, np.random.default_rng(4100 + seed))
+        m, d = env.model, env.data = b.bm, b.bd
     types = {i.name: i.type for i in env.layout.items if i.type in SHELF}
     racks = {i.name: i.where.endswith("upper") for i in env.layout.items}
     ctrl = al.Controller(m, d, on_step=on_step)
     ctrl.run(1.0)
+    if localize:
+        b.eyes = Eyes(b, seed)
     if cutlery:  # shut while the robot works at the counter above it
         log(json.dumps(dict(seed=seed, drawer=uc.slide_drawer(ctrl, False))))
     door = unload_cycle.Door(ctrl, robot) if door else None
@@ -82,6 +145,7 @@ def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=
         log(json.dumps(dict(seed=seed, door=door.steps)))
         if not opened:
             return dict(robot=robot, seed=seed, total=[0, len(types)], stop="could not open the dishwasher")
+    find(ctrl, "dishwasher", log)
     here = [None]  # the shelf in use
     fs.shelved_bodies = lambda _m: [m.body(n).id for n, t in types.items() if here[0] and n != here[1]
                                     and np.all(d.xpos[m.body(n).id] > here[0].lo - 0.02) and np.all(d.xpos[m.body(n).id] < here[0].hi)]
@@ -138,6 +202,7 @@ def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=
     for upper in (False, True):
         if upper:
             log(json.dumps(dict(seed=seed, racks=move_racks(ctrl, door, True))))
+            find(ctrl, "dishwasher", log)
         # When cups run out of room they go beside others: the new arms do best with glasses first, the stock
         # arms, which come in level, with mugs first.
         last = "mug" if ctrl.pitch_arm else "glass"
@@ -166,6 +231,12 @@ def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=
     if eyes:
         eyes.close()
     ctrl.run(2.0)
+    if localize:
+        b.eyes.close()
+        log(json.dumps(b.summary()))
+        m, d = env.model, env.data = real
+        if cutlery:
+            sc.model, sc.data = real
     first = {n: on_shelf(m, d, n, where[n]) for n in types}, uc.score(sc) if cutlery else {}
     fs.run_awake(ctrl, 2.0)
     good = {n: on_shelf(m, d, n, where[n]) for n in types}
@@ -235,6 +306,8 @@ def put_cutlery_away(env, ctrl, robot, seed, log, door=None, vision=False, eyes=
     """After the dishes: chef knife while the upper rack is still out, then the basket."""
     m, d = ctrl.m, ctrl.d
     sc = uc.Scene(env, ctrl, robot)
+    if any(i.type == "chef_knife" for i in env.layout.to_unload):
+        find(ctrl, "knife_block", log)
     for i in [i for i in env.layout.to_unload if i.type == "chef_knife"]:
         for _ in range(3 if eyes else 1):  # by camera a miss is worth another look
             t0 = time.time()
@@ -278,6 +351,9 @@ def main():
     ap.add_argument("--vision", action="store_true",
                     help="the robot finds the dishes in the racks with its head camera, opens the cutlery drawer, "
                          "and finds cutlery and slots with its wrist camera")
+    ap.add_argument("--localize", action="store_true",
+                    help="the robot isn't told where it and the furniture are: wheels drift, the dishwasher, knife block and cutlery "
+                         "tray stand a little off, and it finds itself and them with its head camera")
     ap.add_argument("--door", action="store_true", help="start shut: the robot opens the door and moves the racks")
     ap.add_argument("--insert", type=float, default=0.0, metavar="CM",
                     help="raise the floor of the cutlery basket by this much, so that teaspoons stick out (3 works well)")
@@ -291,7 +367,7 @@ def main():
     scene.set_cupboard_height(args.cab_z0, args.spacing)
     for seed in args.seeds:
         t0 = time.time()
-        r = run(args.robot, seed, log=lambda s: print(s, flush=True), cutlery=args.cutlery, door=args.door, vision=args.vision)
+        r = run(args.robot, seed, log=lambda s: print(s, flush=True), cutlery=args.cutlery, door=args.door, vision=args.vision, localize=args.localize)
         print(json.dumps(r | dict(dishwasher=args.dishwasher, wall_min=round((time.time() - t0) / 60, 1))), flush=True)
 
 

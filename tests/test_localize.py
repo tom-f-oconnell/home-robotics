@@ -1,0 +1,93 @@
+"""The robot's belief kept apart from the simulation (robot/aharobot/belief.py), and finding itself and the
+furniture with its head camera (robot/vision/landmarks.py), on both robots."""
+
+import sys
+from pathlib import Path
+
+import mujoco
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "sim" / "design_study"), str(ROOT / "robot")]
+import unload_onepost as uo  # noqa: E402
+
+import belief  # noqa: E402
+from vision import landmarks  # noqa: E402
+
+ROBOTS = ("tall_onepost", "pitch_onepost")
+al, g = uo.al, uo.g
+
+
+@pytest.fixture(params=ROBOTS)
+def scene(request):
+    uo.scene.use_dishwasher("simple")
+    uo.scene.set_cupboard_height(1.55, 0.28)
+    env = uo.build(request.param, 3, False, both=True, cutlery=True)
+    return env.model, env.data
+
+
+def test_poses():
+    a, b = np.array([0.3, -0.2, 0.7]), np.array([-1.0, 0.4, 2.0])
+    assert np.allclose(belief.compose(a, belief.inverse(a)), 0)
+    p = np.array([0.1, 0.2, 0.3])
+    assert np.allclose(belief.move(a, belief.move(b, p)), belief.move(belief.compose(a, b), p))
+
+
+def test_drifts_and_the_copy_follows(scene):
+    m, d = scene
+    b = belief.Belief(m, d, seed=1, wheels=belief.Wheels(start=(0, 0, 0)))
+    c = al.Controller(b.bm, b.bd)
+    assert np.allclose(b.off(), 0)
+    g.drive_base(c, -0.6, -1.2, np.pi / 2 + 0.3, clear_y=None)
+    q = b.bd.qpos[b.base]
+    assert np.hypot(q[0] + 0.6, q[1] + 1.2) < 0.01  # it thinks it has come there
+    assert 0.001 < np.hypot(*b.off()[:2]) < 0.1  # but it hasn't quite
+    # its hand, as it believes, is where the wrong base puts it
+    p, real = g.tcp_pose(b.bm, b.bd, "r")[0], g.tcp_pose(m, d, "r")[0]
+    assert np.allclose(belief.move(b.E, real), p, atol=1e-6)
+
+
+def test_perfect_belief_changes_nothing(scene):
+    m, d = scene
+    b = belief.Belief(m, d, perfect=True)
+    c = al.Controller(b.bm, b.bd)
+    c.run(0.05)
+    g.drive_base(c, 0.1, -1.1, np.pi / 2, clear_y=None)
+    assert np.abs(b.off()).max() < 1e-9
+    assert np.allclose(b.bd.xpos, d.xpos, atol=1e-9)
+
+
+def test_shifted_things(scene):
+    m, d = scene
+    b = belief.Belief(m, d, perfect=True)
+    knife = m.body("chef_knife_0").id
+    rel = lambda D: D.xmat[m.body("knife_block").id].reshape(3, 3).T @ (D.xpos[knife] - D.xpos[m.body("knife_block").id])  # noqa: E731
+    before = rel(d)
+    b.shift_real("knife_block", 0.03, -0.02, 0.2, ["chef_knife_0"])
+    assert np.allclose(rel(d), before, atol=1e-6) and np.allclose(rel(b.bd), before, atol=1e-6)
+    assert np.allclose(b.off_body("knife_block"), [-0.03, 0.02, -0.2], atol=1e-6)
+    b.believe("knife_block", 0.03, -0.02, 0.2, ["chef_knife_0"])
+    assert np.allclose(b.bd.xpos, d.xpos, atol=1e-6)
+    at = b.bd.qpos[m.joint("chef_knife_0_free").qposadr[0]:][:3]
+    at += [0.1, 0, 0]
+    b.take()  # what a script writes into the copy comes to pass
+    assert np.allclose(d.xpos[knife], b.bd.xpos[knife], atol=1e-6) and np.allclose(b.off_body("knife_block"), 0, atol=1e-6)
+
+
+def test_finds_itself_and_the_block(scene):
+    m, d = scene
+    d.qpos[[m.joint(j).qposadr[0] for j in belief.Belief.BASE]] = 1.1, -0.45, np.pi / 2
+    mujoco.mj_forward(m, d)
+    b = belief.Belief(m, d, perfect=True)
+    b.shift_real("knife_block", 0.03, -0.03, np.radians(-12), ["chef_knife_0"])
+    eyes = landmarks.Eyes(b)
+    b.at = b.at + [0.02, -0.025, np.radians(1.2)]
+    b.since = 1.0
+    b.refresh()
+    assert eyes(None)
+    assert np.hypot(*b.off()[:2]) < 0.008 and abs(b.off()[2]) < np.radians(0.5)
+    assert eyes.find("knife_block", ["chef_knife_0"]).sure
+    miss = b.miss("knife_block")
+    assert np.hypot(*miss[:2]) < 0.006 and abs(miss[2]) < np.radians(3.5)
+    eyes.close()

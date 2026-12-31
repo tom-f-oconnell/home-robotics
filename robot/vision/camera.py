@@ -20,6 +20,7 @@ few of the real dishes with them and correct these numbers.
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass, field
 
 import mujoco
@@ -122,12 +123,20 @@ def _turn(v) -> np.ndarray:
     return R.reshape(3, 3)
 
 
+def _belief(x):
+    """The robot's Belief (robot/aharobot/belief.py) whose model or data x is, if that is in use."""
+    mod = sys.modules.get("belief")
+    return mod.of(x) if mod else None
+
+
 class Camera:
     """One camera of the model. `see(d)` takes a picture."""
 
     def __init__(self, m, name="head_cam", size=(1080, 1920), faults: DepthFaults | None = None,
                  mounting: Mounting | None = None, seed=0, perfect=False,
                  depth: str | None = None, pair: CameraPair | None = None):
+        b = _belief(m)  # the picture is of the real scene, not of what the robot believes
+        m = b.m if b else m
         self.m, self.name, self.size, self.perfect = m, name, size, perfect
         self.depth = depth or os.environ.get("HOMEBOT_DEPTH", "pair")
         if self.depth not in ("pair", "active", "none"):
@@ -141,6 +150,10 @@ class Camera:
         m.vis.global_.offwidth = max(m.vis.global_.offwidth, size[1])
         m.vis.global_.offheight = max(m.vis.global_.offheight, size[0])
         self.r = mujoco.Renderer(m, *size)
+        # Without edge smoothing: hal's graphics driver blends the numbers of neighbouring objects into numbers of others, or of none.
+        smooth, m.vis.quality.offsamples = m.vis.quality.offsamples, 0
+        self.ids = mujoco.Renderer(m, *size)
+        m.vis.quality.offsamples = smooth
         kinds = [surface_of(m.body(int(b)).name) for b in m.geom_bodyid]
         self.kind = np.array(kinds + ["plain"])
         rng = np.random.default_rng(5000 + seed)
@@ -156,21 +169,30 @@ class Camera:
 
     def close(self):
         self.r.close()
+        self.ids.close()
 
     def _render(self, d, what):
+        r = self.ids if what == "seg" else self.r
         if what == "depth":
-            self.r.enable_depth_rendering()
+            r.enable_depth_rendering()
         elif what == "seg":
-            self.r.enable_segmentation_rendering()
+            r.enable_segmentation_rendering()
         try:
-            self.r.update_scene(d, self.name)
-            return self.r.render().copy()
+            r.update_scene(d, self.name)
+            return r.render().copy()
         finally:
-            self.r.disable_depth_rendering()
-            self.r.disable_segmentation_rendering()
+            r.disable_depth_rendering()
+            r.disable_segmentation_rendering()
 
     def see(self, d) -> Frame:
         m, (h, w) = self.m, self.size
+        b = _belief(d)
+        if b:
+            from belief import move
+
+            f = self.see(b.d)
+            f.pos, f.R = move(b.E, f.pos, f.R)
+            return f
         cam = m.camera(self.name).id
         rgb = self._render(d, "rgb")
         depth = self._render(d, "depth").astype(np.float64)
