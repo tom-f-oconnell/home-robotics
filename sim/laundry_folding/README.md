@@ -888,6 +888,11 @@ default is now `peak` at 3 cm. A second position (seed 1, `docs/runs/trousers_de
 passed 24 of 24 too, so 48 of 48 over both designs (in 4 of them `Seen_4` lost a piece; run again as one piece, it passed all 4). Much more than 3 cm would start to break the rule on how
 near the cuffs must be to the waistband.
 
+*Did cloth pass through cloth?* `tangle_check.py RECORDING.npz` counts the cloth edges that pass through other cloth over
+time, and where. Layers pushed through each other stay tangled and hold on to one another, which spoiled the first tests of
+adult trousers ([adult_1230](../../docs/runs/adult_1230/README.md)). The same trousers once settled: 1838 crossings with 5
+iterations, 96 with 20.
+
 *Were the fingers through the cloth?* Newton keeps the cloth's points out of the fingers, not
 the faces between them, so a finger can cut through (found on a 1 cm mesh in
 `sim/clothes_storage`). `stab_check.py` looks for it in recordings. A sheet put through a
