@@ -1,0 +1,593 @@
+"""The whole robot takes bowls out of a dishwasher rack and puts them on their shelf, for bowls put in the
+rack in different ways (placements.py finds the ways). With --load it first puts them in itself.
+
+    MUJOCO_GL=egl python sim/bowl_placement/robot_bowls.py --robot tall_onepost --bowl bowl_white --place edge --seeds 0 1 2
+
+--place edge: standing nearly on edge between the tines, at the spot that suits this bowl (SPOTS); down: upside down;
+flat: the same, at random places;
+careless: any attitude with the opening below level, anywhere it goes. Real dishwasher, lower rack, with
+the plates that still fit beside the bowls. The low right arm takes a bowl by the rim, by the foot or, with
+wide fingers, across; it stands it on the counter; the high left arm puts it on a 1.55 m shelf
+(sim/design_study/unload_onepost.py and first_shelf.py). Positions are the simulator's.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+
+import mujoco
+import numpy as np
+import hook as H
+import placements as P
+
+sys.path.insert(0, str(P.REPO / "sim" / "design_study"))
+import unload_onepost as uo  # noqa: E402
+
+variants = P.variants
+fs, al, g, scene, st = uo.fs, uo.al, uo.g, uo.scene, uo.st
+from planning import ArmPlanner  # noqa: E402
+
+X, Y, Z = np.eye(3)
+
+# Standing on edge in the real lower rack: (tilt, heading, y in the rack), found with placements.py: the place where
+# this bowl stays on edge most often when it is put down up to 1 cm and 6 degrees off.
+SPOTS = {"simple": (121, 0, 0.0), "bowl_white": (121, 0, -0.14), "bowl_patterned": (121, -90, 0.08), "bowl_turquoise": (114, 0, 0.02)}
+DOWN = ((0.0, 0.0), (0.17, 0.0))  # (x, y) of two bowls upside down
+AIM = 14  # degrees further over than SPOTS when the robot puts a bowl in itself
+XS = {0: (-0.02, 0.10), -90: (0.0, 0.17)}  # x of two bowls in the rack
+
+
+def starts(bowl, place, seed, n=2):
+    """[(tilt, heading, x, y)] for n bowls."""
+    rng = np.random.default_rng(seed)
+    if place == "flat":
+        return [(180, 0, (-0.02, 0.15)[k] + rng.uniform(-0.03, 0.03), rng.uniform(-0.13, 0.13)) for k in range(n)]
+    if place == "careless":
+        return [(180 - 80 * rng.random(), rng.uniform(-180, 180), (0.0, 0.16)[k] + rng.uniform(-0.02, 0.02), rng.uniform(-0.14, 0.14)) for k in range(n)]
+    t, h, y = SPOTS[bowl] if place == "edge" else (180, 0, 0.0)
+    e = rng.uniform(-1, 1, (n, 4))
+    xs = XS[h] if place == "edge" else (0.0, 0.17)
+    return [(t + 6 * e[k, 0], h + 6 * e[k, 1], xs[k] + 0.01 * e[k, 2], y + 0.01 * e[k, 3]) for k in range(n)]
+
+
+def build(robot, bowl, seed, poses, hand="stock", place=True):
+    """unload_onepost.py's scene with the lower rack out, bowls set down in it (or parked on the counter)."""
+    P.use_bowl(bowl)
+    scene.use_dishwasher("real")
+    scene.set_cupboard_height(1.55, 0.28)
+    al.GRIPPER = None if hand == "stock" else hand
+    real = scene.sample_layout
+
+    def layout(s, fill=1.0):
+        lay = real(s, fill)
+        lay.items = [i for i in lay.items if i.where == "dishwasher_lower" and i.type.endswith("plate") and i.pos[0] < -0.10]
+        lay.items += [scene.PlacedItem(f"bowl_{k}", "bowl", np.array([0.0, 0.0, 1.0 + 0.3 * k]), np.array([1.0, 0, 0, 0]), "dishwasher_lower")
+                      for k in range(len(poses))]
+        return lay
+
+    scene.sample_layout, attach = layout, al.attach_robot
+    al.attach_robot = lambda xml: attach(xml, al.WRIST_CONTROLLER)  # the wrist range AhaRobot's own controller allows
+    try:
+        env = uo.build(robot, seed, False)
+    finally:
+        scene.sample_layout, al.attach_robot = real, attach
+    m, d = env.model, env.data
+    for k in range(len(poses)):
+        P.put(m, d, k, np.array([-3.0 - 0.3 * k, -3.0, 0.01]), np.eye(3))
+    shape = P.Shape(bowl)
+    if place:
+        mujoco.mj_forward(m, d)
+        o = d.xpos[m.body("lower_rack").id].copy()
+        for k, (t, h, x, y) in enumerate(poses):
+            R = P.attitude(t, h)
+            p = P.lower(m, d, k, o[:2] + [x, y], R, shape.h, o[2] + 0.30)
+            if p is not None:
+                P.put(m, d, k, p, R)
+                P.run(m, d, 1.0)
+    return env, shape
+
+
+class HandCheck:
+    """The hand alone beside the same bowls in the same rack, to leave out grips it has no room for:
+    planning the arm for each of them takes long, and the planner doesn't look at the bowl itself."""
+
+    def __init__(self, bowl, hand, n=2, rack="real_lower"):
+        self.m, self.d, self.hand, _ = P.build(rack, n, hand)
+        scene.set_cupboard_height(1.55, 0.28)
+        self.n = n
+
+    def grips(self, m, d, k, shape):
+        for j in range(self.n):
+            P.put(self.m, self.d, j, *P.pose(m, d, j))
+        mujoco.mj_forward(self.m, self.d)
+        return P.clear_grips(self.m, self.d, self.hand, k, shape)
+
+
+FLIP = np.diag([-1.0, -1.0, 1.0])  # the same grip with the hand rolled half a turn
+
+
+def in_bowl(p, R, q, Q):
+    """A TCP pose in the frame of a bowl at (p, R)."""
+    return R.T @ (q - p), R.T @ Q
+
+
+class SetDown:
+    """Can the arm stand the bowl on the counter with this grip, the right way up or (up=False) upside down? Asked before gripping, because the
+    hand often comes round only one way. A bowl is round, so only the hand's lean and roll matter."""
+
+    def __init__(self, ctrl):
+        self.ctrl, self.known = ctrl, {}
+        self.d2 = mujoco.MjData(ctrl.m)
+        self.c2 = al.Controller(ctrl.m, self.d2)
+
+    def __call__(self, q, Q, up=True) -> bool:
+        a = np.arctan2(q[1], q[0])
+        turn = g.rot_about(Z, -a)
+        q, Q = turn @ q, turn @ Q
+        if not up:
+            h, over = scene.ITEM_TYPES["bowl"].dims[2], g.rot_about(X, np.pi)
+            q, Q = over @ q + [0, 0, h], over @ Q
+        key = tuple(np.round(np.r_[q * 100, Q[:, 1:].ravel() * 8]).astype(int))
+        if key not in self.known:
+            self.known[key] = self._try(q, Q)
+        return self.known[key]
+
+    def _try(self, q, Q):
+        if Q[2, 2] > -0.15:
+            return False
+        rng = np.random.default_rng(0)
+        for k in range(90):
+            Rz = g.rot_about(Z, rng.uniform(-np.pi, np.pi))
+            if (Rz @ Q)[1, 2] < -0.3:  # from behind the counter
+                continue
+            self.d2.qpos[:] = self.ctrl.d.qpos
+            b, err, good = fs.base_arm_ik(self.c2, self.d2, np.array([al.STAGE[0], 0.17, scene.COUNTER_Z + 0.004]) + Rz @ q, Rz @ Q, rng, iters=80)
+            if err < 0.004 and good and not al.chassis_blocked(*b[:3]):
+                mujoco.mj_forward(self.ctrl.m, self.d2)
+                if not g.robot_collisions(self.ctrl.m, self.d2, ["bowl_0", "bowl_1"], self_collide=True):
+                    return True
+        return False
+
+
+UP = 0.24  # m straight up out of the rack
+
+
+def take_out(ctrl, env, name, shape, notes, seed=0, kinds=("across", "rim", "foot")):
+    """Any grip that the hand has room for and that the arm can go on with, one kind after the other."""
+    m, d, S = env.model, env.data, fs.S
+    b = m.body(name).id
+    stage = "no room for the hand"
+    p, R = d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
+    grips = env.check.grips(m, d, int(name[-1]), shape)
+    for kind in kinds:
+        mine = [q for q in grips if (q[3] if isinstance(q[3], str) else "rim") == kind]
+        if kind != "foot":  # held by the rim a bowl can only be let go the right way up; held across, either way
+            mine = [(q, Q @ F, a, how, o) for q, Q, a, how, o in mine for F in (np.eye(3), FLIP)
+                    if env.set_down(*in_bowl(p, R, q, Q @ F), up=kind == "rim") or kind == "across" and env.set_down(*in_bowl(p, R, q, Q @ F))]
+        if not mine:
+            notes.append(f"{kind}: none")
+            continue
+        o = mine[0][4]
+        g.set_gripper(ctrl, S, o)  # so that the plan is checked with the fingers this far apart
+        options = [[(q - 0.10 * Q[:, 2] + 0.12 * Z, Q), (q - 0.10 * Q[:, 2], Q), (q, Q), (q + UP * Z, Q)] for q, Q, *_ in mine]
+        for ignore in ([name], [i.name for i in env.layout.to_unload]):
+            pl = fs.plan(ctrl, options, 2, ignore, stats := {}, tries=1500, anywhere=True, seed=seed,
+                         accept=(lambda base, qs, opt: opt % 2 == 0) if kind != "foot" else None)
+            if pl:
+                break
+        if pl is None:
+            notes.append(f"{kind}: {len(mine)} clear, no pose {dict(sorted(stats.items(), key=lambda kv: -kv[1])[:4])}")
+            stage = "plan pick"
+            continue
+        base, qs, opt = pl
+        clear = al.clear_y() - 0.35
+        g.drive_base(ctrl, base[0], clear, base[2], clear_y=clear, keep_out=al.chassis_blocked)
+        fs.raise_to(ctrl, qs[0], 3.0)
+        g.drive_base(ctrl, *base, clear_y=clear, keep_out=al.chassis_blocked)
+        z0, want = d.xpos[b][2], options[opt // 2][2][0]
+        for q, s in zip(qs[:3], (0.5, 1.0, 1.2)):
+            fs.go(ctrl, q, s)
+        if np.linalg.norm(g.tcp_pose(m, d, S)[0] - want) > 0.02:
+            stage = "a finger landed on something"
+        else:
+            g.close_gripper(ctrl, S)
+            stage = "fingers not both on it"
+            if g.holding(m, d, S, name):
+                fs.go(ctrl, qs[3], 2.5)
+                ctrl.run(0.3)
+                stage = "held" if g.holding(m, d, S, name) and d.xpos[b][2] > z0 + UP - 0.10 else "slipped while lifting"
+        notes.append(f"{kind}: {len(mine)} clear, {stage}")
+        if stage == "held":
+            env.grip = kind
+            return stage
+        g.set_gripper(ctrl, S, o, seconds=0.5)
+        fs.go(ctrl, qs[1], 1.0)
+        fs.go(ctrl, qs[0], 1.0)
+        ctrl.run(0.5)
+        if np.linalg.norm(d.xpos[b] - p) > 0.01:  # it has moved: look again
+            return stage
+    return stage
+
+
+def tip_up(ctrl, env, name, shape, notes, ways=6) -> str:
+    """With a lip on a finger (variants.HOOK): reach under the rim of an upside-down bowl, tip it until it leans on edge
+    against the tines, and leave. Each way round is first tried out in a small simulation of the hand alone."""
+    m, d, S = env.model, env.data, fs.S
+    k, b = int(name[-1]), m.body(name).id
+    c, chk = env.check, env.hook
+    if chk is None:
+        chk = env.hook = H.build("real_lower", env.hand, variants.HOOK, c.n)
+        scene.set_cupboard_height(1.55, 0.28)
+        mujoco.mj_forward(chk[0], chk[1])
+        env.hook_start = mujoco.MjData(chk[0])
+        mujoco.mj_copyData(env.hook_start, chk[0], chk[1])
+    hm, hd, hand, _ = chk
+    start = env.hook_start
+    for j in range(c.n):
+        P.put(hm, start, j, *P.pose(m, d, j))
+    mujoco.mj_forward(hm, start)
+    good, why = [], {}
+    kind = variants.HOOK
+    for up_to, (slope, under), a in [(u, w, a) for u in (69, 60) for w in H.ways(kind) for a in np.arange(36) * np.pi / 18]:
+        if len(good) >= ways:
+            break
+        mujoco.mj_copyData(hd, hm, start)
+        w = H.tip(hm, hd, shape, kind, a, slope, under, up_to, k=k)
+        if w is None:
+            path = H.tip.path + H.way_out()
+            H.leave(hm, hd)
+            t = P.tilt_of(P.pose(hm, hd, k)[1])
+            w = "falls back"
+            if 85 < t < 135:
+                n = sum(not isinstance(q[3], str) for q in P.clear_grips(hm, hd, hand, k, shape))
+                w = "leaves no rim grip"
+                if n:
+                    good.append(path)
+                    w = "good"
+        why[w] = why.get(w, 0) + 1
+    notes.append(f"tipping, tried out: {why}")
+    if not good:
+        return "no way to tip it"
+    g.close_gripper(ctrl, S)
+    options = [[p[0], p[1], p[2], *p[3:-2:4], p[-3], *p[-2:]] for p in good]
+    n = min(len(o) for o in options)
+    options = [o for o in options if len(o) == n]
+    stats = {}
+    pl = fs.plan(ctrl, options, 2, [name], stats, tries=3000, anywhere=True, accept=lambda base, qs, opt: opt % 2 == 0)
+    if pl is None:
+        notes.append(f"tipping: no pose {dict(sorted(stats.items(), key=lambda kv: -kv[1])[:4])}")
+        return "plan tipping"
+    base, qs, _ = pl
+    clear = al.clear_y() - 0.35
+    g.drive_base(ctrl, base[0], clear, base[2], clear_y=clear, keep_out=al.chassis_blocked)
+    fs.raise_to(ctrl, qs[0], 3.0)
+    g.drive_base(ctrl, *base, clear_y=clear, keep_out=al.chassis_blocked)
+    for i, q in enumerate(qs):
+        fs.go(ctrl, q, 1.2 if i in (1, 2) else 0.6)
+        if i == n - 3:
+            notes.append(f"tipping: at {P.tilt_of(d.xmat[b].reshape(3, 3)):.0f} at the top")
+    ctrl.run(0.6)
+    t = P.tilt_of(d.xmat[b].reshape(3, 3))
+    notes.append(f"tipping: left at {t:.0f}")
+    return "tipped" if 80 < t < 140 else "it fell back"
+
+
+def to_counter(ctrl, env, name, notes):
+    """Held by the rim the bowl goes down the right way up; else unload_onepost's way, as it is."""
+    m, d = env.model, env.data
+    b = m.body(name).id
+    if env.grip == "foot":
+        return uo.to_counter(ctrl, env, name, "bowl", notes)
+    rel = g.grasp_transform(m, d, fs.S, name)
+    options = []
+    # it may have swung in the pinch, and then the arm can't stand it quite level: it drops flat when let go
+    hinge = rel[1].T @ Y  # the fingers' opening direction, in the bowl's frame
+    ways = (np.eye(3), g.rot_about(X, np.pi)) if env.grip == "across" else (np.eye(3),)
+    for W, lean, a in [(W, t, a) for W in ways for t in np.radians([0, 12, -12, 22, -22]) for a in np.arange(16) * np.pi / 8]:
+        iR = g.rot_about(Z, a) @ W @ g.rot_about(hinge, lean)
+        if abs(iR[2, 2]) < 0.9:
+            continue
+        ip = np.array([al.STAGE[0], 0.17, scene.COUNTER_Z + 0.004 - st.item_low(m, d, b, iR)])
+        poses = [g.tcp_for_item(rel, q, iR) for q in (ip + 0.05 * Z - 0.10 * Y, ip + 0.05 * Z, ip)]
+        p1, R1 = poses[-1]
+        if R1[2, 2] > -0.1:
+            continue
+        options.append([*poses, (p1 - 0.10 * R1[:, 2], R1)])
+    stats = {}
+    pl = fs.plan(ctrl, options, 2, [name], stats, held=True, tries=4000, may_turn=True) if options else None
+    if pl is None:
+        notes.append(f"no pose sets it down {dict(sorted(((k, v) for k, v in stats.items()), key=lambda kv: -kv[1])[:5])}")
+        return "plan set-down"
+    base, qs, _ = pl
+    clear = al.clear_y() - 0.35
+    g.drive_base(ctrl, base[0], clear, base[2], speed=0.10, clear_y=clear, keep_out=al.chassis_blocked)
+    if not g.holding(m, d, fs.S, name):
+        notes.append("dropped while driving")
+        return "carry"
+    fs.raise_to(ctrl, qs[0], max(3.0, np.abs(qs[0][1:] - d.qpos[ctrl.qadr[fs.S]][1:]).max() / 0.5))
+    if not g.holding(m, d, fs.S, name):
+        notes.append("dropped while turning it")
+        return "carry"
+    g.drive_base(ctrl, *base, clear_y=None, speed=0.10)
+    for q, s in zip(qs[:3], (0.5, 1.5, 1.2)):
+        fs.go(ctrl, q, s)
+    g.set_gripper(ctrl, fs.S, 0.022 if env.grip == "rim" else al.hand_open(m), seconds=0.8)
+    fs.go(ctrl, qs[3], 1.2)
+    g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
+    fs.run_awake(ctrl, 0.5)
+    low = d.xpos[b][2] + st.item_low(m, d, b, d.xmat[b].reshape(3, 3))
+    return "on counter" if abs(d.xmat[b][8]) > 0.95 and abs(low - scene.COUNTER_Z) < 0.015 else "set down"
+
+
+def pick_high(ctrl, env, name, shape, notes, seed=0) -> bool:
+    """The high arm takes the bowl off the counter with the hand sloping towards the cupboard, so that it can stay out of the shelf."""
+    m, d, S = env.model, env.data, fs.S
+    b = m.body(name).id
+    into = lambda q: q[1][1, 2] > 0.35 and q[1][2, 2] < -0.25  # noqa: E731
+    grips = [q for q in env.check.grips(m, d, int(name[-1]), shape) if q[3] != "foot" and into(q)]
+    for kind in ("across", "rim"):
+        mine = [q for q in grips if (q[3] == "across") == (kind == "across")]
+        if not mine:
+            continue
+        o = mine[0][4]
+        g.set_gripper(ctrl, S, o)
+        options = [[(q - 0.10 * Q[:, 2] + 0.12 * Z, Q), (q - 0.10 * Q[:, 2], Q), (q, Q), (q + 0.15 * Z, Q)] for q, Q, *_ in mine]
+        pl = fs.plan(ctrl, options, 2, [name], stats := {}, tries=2000, seed=seed)
+        if pl is None:
+            notes.append(f"high arm, {kind}: no pose {dict(sorted(stats.items(), key=lambda kv: -kv[1])[:4])}")
+            continue
+        base, qs, _ = pl
+        g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=-1.1, keep_out=al.chassis_blocked)
+        fs.raise_to(ctrl, qs[0], 3.0)
+        g.set_gripper(ctrl, S, o)
+        g.drive_base(ctrl, *base, clear_y=None)
+        z0 = d.xpos[b][2]
+        for q, s in zip(qs[1:3], (1.0, 1.2)):
+            fs.go(ctrl, q, s)
+        g.close_gripper(ctrl, S)
+        fs.go(ctrl, qs[3], 1.2)
+        ctrl.run(0.3)
+        if g.holding(m, d, S, name) and d.xpos[b][2] > z0 + 0.05:
+            notes.append(f"high arm, {kind}: held")
+            return True
+        notes.append(f"high arm, {kind}: lost it when lifting")
+        g.set_gripper(ctrl, S, o)
+        fs.go(ctrl, qs[1], 1.0)
+        fs.go(ctrl, qs[0], 1.0)
+        return False
+    return False
+
+
+def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
+    """The low arm takes a bowl that stands the right way up on the counter and puts it in the rack at `spot`
+    (tilt, heading, x, y), with a grip that the hand has room for there, so that it can let go and later take it out again."""
+    m, d, S = env.model, env.data, fs.S
+    b, k = m.body(name).id, int(name[-1])
+    chk = env.check
+    o = d.xpos[m.body("lower_rack").id].copy()
+    t, h, x, y = spot
+    P.put(chk.m, chk.d, k, np.array([3.0, 3.0, 1.0]), np.eye(3))
+    for j in range(chk.n):
+        if j != k:
+            P.put(chk.m, chk.d, j, *P.pose(m, d, j))
+    grips, aim = [], t
+    for margin, more in [(mg, da) for mg in (0.008, 0.004) for da in (0, -7, 7, -14)]:  # a little further over or less, if the hand needs it
+        t = aim + more
+        R = P.attitude(t, h)
+        p = P.lower(chk.m, chk.d, k, o[:2] + [x, y], R, shape.h, o[2] + 0.30)
+        if p is None:
+            continue
+        P.put(chk.m, chk.d, k, p, R)
+        mujoco.mj_forward(chk.m, chk.d)
+        grips = [q for q in P.clear_grips(chk.m, chk.d, chk.hand, k, shape, margin=margin) if q[3] != "foot"]
+        grips = [q for q in grips if any(env.set_down(*in_bowl(p, R, q[0], q[1] @ F)) for F in (np.eye(3), FLIP))]
+        if grips:
+            break
+    if not grips:
+        return "no grip that works on the counter and in the rack"
+    p0, R0 = d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
+    options, keep = [], []
+    for q, Q, *_, op in grips:
+        for F in (np.eye(3), FLIP):
+            rel = in_bowl(p, R, q, Q @ F)
+            if not env.set_down(*rel):
+                continue
+            for a in np.arange(12) * np.pi / 6:  # round bowl: any way round on the counter
+                T = R0 @ g.rot_about(Z, a)
+                q1, Q1 = p0 + T @ rel[0], T @ rel[1]
+                if Q1[2, 2] < -0.1:
+                    options.append([(q1 - 0.10 * Q1[:, 2] + 0.16 * Z, Q1), (q1 - 0.10 * Q1[:, 2], Q1), (q1 - 0.05 * Q1[:, 2], Q1), (q1 - 0.02 * Q1[:, 2], Q1), (q1, Q1), (q1 + 0.15 * Z, Q1)])
+                    keep.append((q, Q @ F, op))
+    if not options:
+        return "no grip that works on the counter and in the rack"
+    op = keep[0][2]
+    g.set_gripper(ctrl, S, op)
+    pl = fs.plan(ctrl, options, 4, [], stats := {}, tries=3000, anywhere=True, seed=seed, accept=lambda base, qs, opt: opt % 2 == 0)  # not ignoring the bowl: the arm is low here
+    if pl is None:
+        notes.append(f"in: no pose picks it {dict(sorted(stats.items(), key=lambda kv: -kv[1])[:4])}")
+        return "plan pick (loading)"
+    base, qs, opt = pl
+    clear = al.clear_y() - 0.35
+    g.drive_base(ctrl, base[0], clear, base[2], clear_y=clear, keep_out=al.chassis_blocked)
+    fs.raise_to(ctrl, qs[0], 3.0)
+    g.drive_base(ctrl, *base, clear_y=clear, keep_out=al.chassis_blocked)
+    for q, s in zip(qs[:5], (0.5, 1.0, 0.8, 0.6, 0.6)):
+        fs.go(ctrl, q, s)
+    miss = np.linalg.norm(g.tcp_pose(m, d, S)[0] - options[opt // 2][4][0])
+    moved = np.linalg.norm(d.xpos[b] - p0)
+    g.close_gripper(ctrl, S)
+    was = g.holding(m, d, S, name)
+    fs.go(ctrl, qs[5], 1.5)
+    notes.append(f"in: hand {miss * 1000:.0f} mm off, bowl pushed {moved * 1000:.0f} mm, {'closed on it' if was else 'not on it'}")
+    if not g.holding(m, d, S, name):
+        return "not held (loading)"
+    options, turned = [], []
+    rel = g.grasp_transform(m, d, S, name)  # it has swung in the pinch, so any way round that the arm can reach will do
+    for lean in np.radians([0, 10, -10]):
+        for a in np.arange(24) * np.pi / 12:
+            iR = P.attitude(t + np.degrees(lean), h) @ g.rot_about(Z, a)
+            poses = [g.tcp_for_item(rel, p + dz * Z, iR) for dz in (UP + 0.02, 0.10, 0.006)]
+            if poses[-1][1][2, 2] < -P.STEEPEST:
+                options.append([*poses, (poses[-1][0] - 0.10 * poses[-1][1][:, 2], poses[-1][1])])
+                turned.append(iR)
+    if not options:
+        return "the hand would point up (loading)"
+    pl = fs.plan(ctrl, options, 2, [name], stats := {}, held=True, tries=4000, may_turn=True, anywhere=True)
+    if pl is None:
+        notes.append(f"in: no pose puts it in {dict(sorted(stats.items(), key=lambda kv: -kv[1])[:4])}")
+        return "plan putting in"
+    base, qs, opt = pl
+    g.drive_base(ctrl, base[0], clear, base[2], speed=0.10, clear_y=clear, keep_out=al.chassis_blocked)
+    fs.raise_to(ctrl, qs[0], max(3.0, np.abs(qs[0][1:] - d.qpos[ctrl.qadr[S]][1:]).max() / 0.5))
+    if not g.holding(m, d, S, name):
+        return "dropped on the way (loading)"
+    g.drive_base(ctrl, *base, clear_y=None, speed=0.10)
+    for q, s in zip(qs[:2], (0.5, 2.0)):
+        fs.go(ctrl, q, s)
+    ctrl.run(0.3)
+    d2 = mujoco.MjData(m)  # what the hand is off by, and how the bowl hangs now: correct both on the way down
+    mujoco.mj_copyData(d2, m, d)
+    off = g.tcp_pose(m, d, S)[0] - options[opt][1][0]
+    q2, Q2 = g.tcp_for_item(g.grasp_transform(m, d, S, name), p + 0.006 * Z, turned[opt])
+    path = fs.follow(al.Controller(m, d2), d2, qs[1], (q2 - off, Q2))
+    fs.go(ctrl, path[-1] if path else qs[2], 1.8)
+    notes.append(f"in: hand {1000 * np.linalg.norm(off):.0f} mm off above the rack, {'corrected' if path else 'not corrected'}")
+    was = P.tilt_of(d.xmat[b].reshape(3, 3)), 1000 * (d.xpos[b] - p)
+    g.set_gripper(ctrl, S, min(op + 0.010, al.hand_open(m)), seconds=0.8)
+    ctrl.run(0.5)
+    then = P.tilt_of(d.xmat[b].reshape(3, 3))
+    fs.go(ctrl, qs[3], 2.5)
+    ctrl.run(0.8)
+    notes.append(f"in: aimed at {t}, tilt {was[0]:.0f} and off by {was[1].round().astype(int).tolist()} mm before letting go, "
+                 f"{then:.0f} after, {P.tilt_of(d.xmat[b].reshape(3, 3)):.0f} with the hand away")
+    return "in"
+
+
+def on_tines(env, k, shape, xy) -> float:
+    """Height above the rack's origin at which an upside-down bowl's rim meets the tines at xy, level or leaning a little."""
+    chk, d = env.check, env.data
+    for j in range(chk.n):
+        P.put(chk.m, chk.d, j, *(P.pose(env.model, d, j) if j != k else (np.array([3.0, 3.0, 1.0]), np.eye(3))))
+    o, out = d.xpos[env.model.body("lower_rack").id], []
+    rim = np.c_[shape.ro[-1] * np.cos(a := np.linspace(0, 2 * np.pi, 36)), shape.ro[-1] * np.sin(a), np.full(36, shape.h)]
+    for tilt, heading in ((180, 0), (168, 0), (168, 90), (168, 180), (168, -90)):
+        R = P.attitude(tilt, heading)
+        p = P.lower(chk.m, chk.d, k, o[:2] + xy, R, shape.h, o[2] + 0.30)
+        if p is not None:
+            out.append((p + rim @ R.T)[:, 2].min() - o[2])
+    return float(max(out)) if out else al.rack_floor_top()
+
+
+def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=None, load=False):
+    env, shape = build(robot, bowl, seed, spots := starts(bowl, place, seed), hand, place=not load)
+    env.check, env.hook, env.hand = HandCheck(bowl, hand), None, hand
+    m, d = env.model, env.data
+    ctrl = al.Controller(m, d, on_step=on_step)
+    ctrl.run(0.5)
+    env.set_down = SetDown(ctrl)
+    rows, went_in = [], {}
+    if load:
+        uo.use_arm("r")
+        for k in (0, 1):  # exactly at the spot: the noise is the arm's own
+            t, h, y = SPOTS[bowl]
+            spot = (t + AIM, h, XS[h][k], y)
+            notes = []
+            P.put(m, d, k, np.array([al.STAGE[0] + spots[k][2] * 0.5, 0.17 + 0.5 * (spots[k][3] - y), scene.COUNTER_Z + 0.002]), np.eye(3))
+            ctrl.run(0.5)
+            if place == "down":
+                P.put(m, d, k, np.array([al.STAGE[0], 0.17, scene.COUNTER_Z + 0.002]) + [*np.random.default_rng([seed, k]).uniform([-0.10, -0.04], [0.10, 0.06]), 0], np.eye(3))
+                ctrl.run(0.5)
+                # aharobot_loading.py's way for hands that open wide enough
+                name = f"bowl_{k}"
+                it = next(i for i in env.layout.items if i.name == name)
+                env.layout.rack_targets = getattr(env.layout, "rack_targets", {})
+                env.layout.rack_targets[name] = scene.PlacedItem(name, "bowl", np.array([*DOWN[k], 0.0]), np.array([0.0, 1, 0, 0]), "dishwasher_lower")
+                al.SIDE = "r"
+                was = al.rack_floor_top, al.PLANNER
+                al.PLANNER, ctrl.planner = True, ArmPlanner(ctrl)  # without it the forearm swings into the open fingers
+                ctrl.planner.park("l")
+                al.rack_floor_top = (lambda up=on_tines(env, k, shape, DOWN[k]): up)
+                try:
+                    tr = al.roll_over(ctrl, env, it, "bowl", al.Trial(name, "bowl"))
+                finally:
+                    (al.rack_floor_top, al.PLANNER), ctrl.planner = was, None
+                uo.rest(ctrl, robot, "l")
+                stage, notes = "in" if tr.stage == "done" else tr.stage, [str(n) for n in tr.notes]
+            for again in range(2 if place != "down" else 0):
+                stage = put_in(ctrl, env, f"bowl_{k}", shape, spot, notes, again)
+                if not stage.startswith(("no grip", "plan pick", "not held")):
+                    break
+            uo.rest(ctrl, robot, "r")
+            Rk = d.xmat[m.body(f"bowl_{k}").id].reshape(3, 3)
+            low = d.xpos[m.body(f"bowl_{k}").id][2] < scene.COUNTER_Z - 0.2
+            went_in[f"bowl_{k}"] = dict(load=stage, in_rack=bool(stage == "in" and low), load_tilt=round(P.tilt_of(Rk)), load_notes=notes)
+            if not went_in[f"bowl_{k}"]["in_rack"]:
+                P.put(m, d, k, np.array([-3.0 - 0.3 * k, -3.0, 0.01]), np.eye(3))
+            print(json.dumps(went_in[f"bowl_{k}"]), flush=True)
+        for k in (0, 1):  # as the dishwasher would run
+            went_in[f"bowl_{k}"]["wash_tilt"] = round(P.tilt_of(d.xmat[m.body(f"bowl_{k}").id].reshape(3, 3)))
+    for name in ("bowl_1", "bowl_0"):  # the one with its open side free first
+        b, notes, t0 = m.body(name).id, [], time.time()
+        row = dict(robot=robot, bowl=bowl, hand=hand, hook=variants.HOOK, place=place, seed=seed, item=name, tilt=round(P.tilt_of(d.xmat[b].reshape(3, 3)))) | went_in.get(name, {})
+        if load and not row["in_rack"]:
+            rows.append(row | dict(ok=False, stage="loading: " + row["load"]))
+            print(json.dumps(rows[-1]), flush=True)
+            continue
+        uo.use_arm("r")
+        for again in range(3):
+            if variants.HOOK and P.tilt_of(d.xmat[b].reshape(3, 3)) > 135:
+                notes.append(done := tip_up(ctrl, env, name, shape, notes))
+                if done == "no way to tip it":
+                    stage = done
+                    break
+            stage = take_out(ctrl, env, name, shape, notes, again, ("across", "rim") if variants.HOOK else ("across", "rim", "foot"))
+            if stage == "held":
+                break
+        if stage == "held":
+            row["out"] = True
+            stage = to_counter(ctrl, env, name, notes)
+        ok = stage == "on counter"
+        row["counter"] = ok
+        g.set_gripper(ctrl, "r", 0.05)
+        uo.rest(ctrl, robot, "r")
+        if ok and not counter_only:
+            uo.use_arm("l")
+            tr = al.Trial(name, "bowl")
+            it = next(i for i in env.layout.items if i.name == name)
+            # upside down with the stock hand only its foot can be held: first_shelf.py's pick
+            foot = d.xmat[b][8] < 0 and hand == "stock"
+            ok = fs.pick(ctrl, env, it, "bowl", tr) if foot else any(pick_high(ctrl, env, name, shape, notes, k) for k in range(3))
+            ok = bool(ok and fs.put_on_shelf(ctrl, env, it, "bowl", tr, "shelf_0_0", release=al.hand_open(m) if d.xmat[b][8] < 0 and not foot else 0.05))
+            row["shelf"], stage = ok, "shelf: " + tr.stage
+            notes += tr.notes
+            g.set_gripper(ctrl, "l", 0.05)
+            uo.rest(ctrl, robot, "l")
+        P.put(m, d, int(name[-1]), np.array([-3.0 - 0.3 * int(name[-1]), -3.0, 0.01]), np.eye(3))  # each has the shelf to itself
+        rows.append(row | dict(ok=ok, stage=stage, notes=notes, wall_s=round(time.time() - t0)))
+        print(json.dumps(rows[-1]), flush=True)
+    return rows
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--robot", default="tall_onepost")
+    ap.add_argument("--bowl", default="bowl_white", choices=P.BOWLS)
+    ap.add_argument("--hand", default="stock", choices=("stock", "wide_flat_pads"))
+    ap.add_argument("--place", default="edge", choices=("edge", "down", "flat", "careless"))
+    ap.add_argument("--seeds", type=int, nargs="+", default=[0])
+    ap.add_argument("--load", action="store_true", help="the robot first puts the bowls in at their spots on edge")
+    ap.add_argument("--counter-only", action="store_true")
+    ap.add_argument("--hook", choices=("side", "back"), help="a lip on a finger of the low hand, to tip upside-down bowls up first")
+    ap.add_argument("--aim", type=float, default=AIM)
+    a = ap.parse_args()
+    globals()["AIM"] = a.aim
+    variants.HOOK = a.hook
+    for s in a.seeds:
+        unload(a.robot, a.bowl, a.place, s, a.hand, a.counter_only, load=a.load)
+
+
+if __name__ == "__main__":
+    main()

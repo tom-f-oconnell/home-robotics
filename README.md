@@ -94,6 +94,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `sim/dish_unloading/` | The kitchen, dishes and dishwashers the dish tasks share, and learning which cupboard or drawer spot is for what |
 | `sim/design_study/` | Comparing robot designs, and unloading the dishwasher with the robot: dishes to high shelves, cutlery to its drawer (MuJoCo, CPU is fine) |
 | `sim/dishwasher_cycle/` | Starting the dishwasher (racks in, detergent pod, door, start button) and opening it again |
+| `sim/bowl_placement/` | How to put bowls in the racks so that the robot can take them out again, and a hook to tip them up, for both robots (MuJoCo, CPU is fine) |
 | `sim/grasp_model/` | NVIDIA's GraspGen-X grasps on our dishes, compared with the hand-written ones (CPU is fine) |
 | `sim/clothes_storage/` | Pairing socks from a picture, learning what is kept in which drawer, and putting folded clothes there (MuJoCo, CPU is fine) |
 | `sim/clear_floor/` | Picking loose things up off the floor for a robot vacuum, putting them away, and putting the rest back, for both robots (MuJoCo, CPU is fine) |

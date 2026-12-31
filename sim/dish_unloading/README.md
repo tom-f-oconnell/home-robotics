@@ -290,7 +290,7 @@ Real contact grasps, AhaRobot as built, dishwasher items carried to the bare lef
 | Side plates in the tines | 0 of 2: no collision-free base and arm pose | script / scene (they sit behind the dinner plates) |
 | Mugs, upside down on the upper rack | 3 of 5 picked from the side, 2 set down | partly script (handle in the way on one layout) |
 | Glasses, upside down | 1 of 2 picked and set down | script (approach search) |
-| Bowls, 15 cm, upside down | 3 of 3 picked by the foot ring, **all 3 slipped out while driving** | **gripper**: 120 mm max opening can't go around a 150 mm bowl, so only a weak pinch is possible |
+| Bowls, 15 cm, upside down | 3 of 3 picked by the foot ring, all 3 slipped out while driving. **Outdated**: held things crept out of closed fingers in the simulator then (fixed 2026-12-29). Since then the foot grip carries this bowl 12 of 12 times; for realistic bowls see [bowl placement](../bowl_placement/README.md) | simulator fault, not the grip |
 
 Other robot-design limits found so far: the wall cupboard is out of reach (lift height,
 see above); a dish held by its rim with the gripper pointing down can't be set on the

@@ -553,7 +553,7 @@ def run_awake(ctrl, seconds):
     cycle.run_awake(ctrl, seconds)
 
 
-def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0):
+def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, release=0.05):
     # aside: a bowl goes to one side of the bay, so that a second one fits
     m, d = env.model, env.data
     b = m.body(it.name).id
@@ -655,7 +655,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0):
     if not (planned and ctrl.planner.move(S, qs[1])):
         go(ctrl, qs[1], 2.0)
     go(ctrl, qs[2], 1.0)
-    g.set_gripper(ctrl, S, 0.05, seconds=0.8)
+    g.set_gripper(ctrl, S, release, seconds=0.8)  # m each finger opens to let go
     for q in qs[3:]:
         if q is not None:
             go(ctrl, q, 1.2)

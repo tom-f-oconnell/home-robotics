@@ -38,6 +38,10 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 GRIPPERS = ("stock", "flat_pads", "wide_flat_pads", "clothes_jaws")
+# A small lip on one finger of the right hand, to reach under the rim of an upside-down bowl and tip it up
+# (sim/bowl_placement): "side" on the finger's narrow side facing away from the palm, "back" on its outside. None: no lip.
+HOOK = None
+HOOK_SIZE = (0.014, 0.012, 0.003)  # m: how far it sticks out, width, thickness
 LIFT = 1.2  # m, travel of the stock lifts
 COLUMN_CUT = 1.0  # m: the taller column is the stock one with everything above this moved up
 # head, then wrists, then the assumed one for driving (build_model.py)
@@ -123,6 +127,8 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
             spec.joint(f"joint_{s}7r").range = [0, 0.09]
             spec.joint(f"joint_{s}7l").range = [-0.09, 0]
             spec.actuator(f"{s}_gripper").ctrlrange = [0, 0.09]
+    if HOOK:
+        _hook(spec, HOOK, tip=0.020 if gripper == "wide_flat_pads" else 0.015)
     if wrist_limit and r.arms == "scara":  # the pitch arm's roll already turns 157 degrees
         for s in "rl":
             spec.joint(f"joint_{s}6").range = [-wrist_limit, wrist_limit]
@@ -264,6 +270,21 @@ def _pads(spec, hands="rl", size=(0.025, 0.015, 0.002), tip=0.015, mass=0.005):
             g.solimp = [0.95, 0.99, 0.001, 0.5, 2]
             g.rgba = [0.1, 0.1, 0.1, 1]
             g.mass = mass
+
+
+def _hook(spec, kind: str, tip: float, s="r"):
+    out, w, t = HOOK_SIZE
+    lo, hi = {"side": ((-0.016 - out, 0.002, tip - t), (-0.016, 0.002 + w, tip)),
+              "back": ((-0.012, 0.018, tip - t), (-0.012 + w, 0.018 + out, tip))}[kind]  # TCP frame, hand closed
+    c, half = (np.array(lo) + hi) / 2, (np.array(hi) - lo) / 2
+    g = spec.body(f"link_{s}7r").add_geom()
+    g.name = f"{s}_hook"
+    g.type = mujoco.mjtGeom.mjGEOM_BOX
+    g.size = half[[2, 0, 1]]  # axes as in _pads
+    g.pos = [c[2] - 0.005, c[0] + 0.006, c[1]]
+    g.friction = [1.0, 0.01, 0.001]
+    g.rgba = [0.9, 0.5, 0.1, 1]
+    g.mass = 0.002
 
 
 @lru_cache
