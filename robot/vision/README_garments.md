@@ -20,6 +20,24 @@ HOMEBOT_EYES_SAVE=looks ...                    # keep every look as a picture: f
 sim/laundry_folding/run_train_points.sh cuda:0  # train again (3.8 GB of GPU memory, 25 minutes on a 3090)
 ```
 
+## Results (2026-12-31, clothes in men's L and 32 x 34)
+
+One look (`seeing.py`, one position each): both robots found all 32 garments. Median error of each point the folds use is 1 to 4 cm;
+the worst such point of a garment is 2.5 to 5 cm off in the median. Largest: 34 cm (Seen_8 of the "shorts", a skirt: a waist point),
+13 cm (Unseen_0 of the long trousers, joggers whose narrow waistband the network misses).
+
+Folding without cloth (`--paper --eyes`, tall_onepost + pitch_onepost), on the 60 cm deep table used until 8cf1f12:
+
+| Garment | Folded | Misses |
+| --- | --- | --- |
+| Shorts | 10 of 10 | |
+| T-shirts | 6 of 8 | Seen_0 on both: its sleeves hang over both table edges, shoulders read 7 to 8 cm off |
+| Long trousers (4 of the 12) | 4 of 8 | Seen_1 (1 cm too wide; on pitch also an end left unfolded), Unseen_0 |
+
+**On the 76 cm table long trousers with `--eyes` are broken** (Seen_1, Seen_8, Unseen_0; exact points pass). The points are found, but after the first
+half of the upper leg is pulled into place, the robot takes the other half to be where it was, while the paper cloth moves
+it along. Which is closer to real cloth isn't known yet. Not all garments have been run on that table.
+
 ## What is still not real
 
 - The robot is told where the table is and whether it sees a top or trousers, and needs a picture of the empty table

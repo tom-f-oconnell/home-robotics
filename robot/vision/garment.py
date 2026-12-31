@@ -203,6 +203,12 @@ def points_in(m, trousers: bool, turns=4, up=None):
     near = d[best, :, np.arange(6)] < 0.05 * max(bw, bh)
     wt = near * ss.T + 1e-9
     p = (wt[:, :, None] * ps.transpose(1, 0, 2)).sum(1) / wt.sum(1)[:, None]
+    # every point lies on the outline: a waistband corner well beside the cloth goes to the nearest place on it
+    cloth = np.argwhere(m > 0)[:, ::-1]
+    for i in (0, 1) if trousers else ():  # leg ends are marked where the outer edge and the hem would meet, often beside it
+        d = np.linalg.norm(cloth - p[i], axis=1)
+        if d.min() > 0.05 * max(bw, bh):
+            p[i] = cloth[d.argmin()]
     return p, votes.max(0) / turns
 
 

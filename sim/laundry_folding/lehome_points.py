@@ -61,7 +61,7 @@ def main():
             g = G.load(kind, rel=G.ASSETS[kind][a], size="adult")
             s = S.Shape(kind, g.vertices, g.triangles, g.vertices[g.check_points][:, :2])
             m, q = s.mask(400, 40)
-            p, _ = garment.points_in(m, kind.startswith("pant"))
+            p, _ = garment.points_in(m, kind.startswith("pant"), up=(0, -1))
             A = np.polyfit(q[:, 0], s.p[:, 0], 1), np.polyfit(q[:, 1], s.p[:, 1], 1)  # pixels to m
             rows[a] = np.c_[np.polyval(A[0], p[:, 0]), np.polyval(A[1], p[:, 1])], s.p
         seen = [a for a in rows if a.startswith("Seen")]
