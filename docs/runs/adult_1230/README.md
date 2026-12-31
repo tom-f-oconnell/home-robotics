@@ -1,8 +1,9 @@
 # Clothes in a grown man's size, folded on simulated cloth: 0 of 6 whole folds pass, 2026-12-30, RTX 3090
 
-**None of this is to be trusted as a measure of the robot.** Two faults in the simulation turned up here: cloth sank into
-the table and stuck there (fixed at 22483a4), and the cloth was solved too roughly (5 iterations per substep), which makes
-the closed fingers lose it. The runs are kept because they show how both were found.
+**None of this is to be trusted as a measure of the robot.** Three faults in the simulation turned up here: cloth sank into
+the table and stuck there (fixed at 22483a4), the cloth was solved too roughly (5 iterations per substep), which makes the
+closed fingers lose it, and layers got pushed through each other and stayed tangled. The runs are kept because they show how
+these were found.
 
 One start each, asset Seen_8, known positions unless it says camera. A pass fits 32 x 36 cm and fills 80 % of its
 rectangle.
@@ -24,6 +25,10 @@ The camera run is not one of the 6. Its first look was 6 to 26 mm off, and its f
 Folds 1 to 4 halve the width; then one hand turns each end over, and there the cloth slips out. Each row starts from the
 same recorded cloth (known_adult_tall before fold 5) and tries that fold again.
 
+**That cloth was already tangled**, which was only found afterwards: at x 12.7, y 44 cm 576 cloth edges pass through other cloth
+in a 6 cm box, and the clump there hardly moves while the hand pulls. Every row pulled against it, so none of them says
+much about the grip or the lift.
+
 | Change | Design | Points near the fingers: closed, lifted, at drop | Off, mm |
 | --- | --- | --- | --- |
 | None (the whole run above) | tall_onepost | 409, 103, 42 | 397 |
@@ -39,7 +44,10 @@ same recorded cloth (known_adult_tall before fold 5) and tries that fold again.
   `stretch.png` shows why: a strip is stretched to several times its length, back to a spot where cloth is 6 to 13 cm
   inside the table.
 - In known_adult_tall 38 points were inside the table before fold 5 and 159 after it. The T-shirt at aa40fdc had none on either design.
-- Keeping the cloth out of the table didn't stop the slipping, so the weak grip is a second fault.
+- With 20 iterations and the table fixed (34dc5bc, tall_onepost) the hand held 425, 298 and 105 points and landed 392 mm off, still
+  held back by the tangle.
+- `tangle_check.py` on known_adult_tall: 1838 crossings once the cloth had settled at 2 s, 4246 at 31 s, 6087 at 64 s, 12861 at 77 s.
+  The clump formed between 30 and 38 s, during fold 3.
 
 ## Cloth in the table in the earlier, doll-size runs
 
