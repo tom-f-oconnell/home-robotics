@@ -95,6 +95,7 @@ def main():
     ap.add_argument("--pleat", action="store_true", help="grab the stack lying on the table from above, as in a fold, and lift it "
                     "clear: the pull is then the weight of a crumpled bundle, a check on fold_newton.pull(). Use with --firm")
     ap.add_argument("--iterations", type=int, default=None)
+    ap.add_argument("--substeps", type=int, default=10)
     ap.add_argument("--device", default=None)
     a = ap.parse_args()
     fn.MU = tuple(a.friction)
@@ -115,7 +116,7 @@ def main():
         builder.add_cloth_mesh(vertices=[wp.vec3(*(p * CM)) for p in v], indices=tri.reshape(-1).tolist(), rot=wp.quat_identity(),
                                pos=wp.vec3(0.0, 0.0, 0.0), vel=wp.vec3(0.0, 0.0, 0.0), density=0.02, scale=1.0, **prm)
 
-    sim = fn.FoldSim("bench", a.device, add_cloth=add, **({"iterations": a.iterations} if a.iterations else {}))
+    sim = fn.FoldSim("bench", a.device, substeps=a.substeps, add_cloth=add, **({"iterations": a.iterations} if a.iterations else {}))
     sim.prismatic |= {"bench_x", "bench_y", "bench_z"}
     grams = float(sim.model.particle_mass.numpy().sum())  # lengths are in cm and the cloth's density in g/cm2
 
@@ -141,7 +142,7 @@ def main():
         sim.hold("r", np.flatnonzero(inside), a.closed / 2000)
     z0 = c[:, 2]
     y = [round(1000 * float(c[inside & (layer == k), 1].mean()), 1) for k in range(a.layers)]
-    print(f"{a.robot} {a.layers} layers, {a.closed:g} mm, friction {a.friction}, stiff x{a.stiff:g}, iterations {a.iterations or 'usual'}{', firm' if a.firm else ''}: "
+    print(f"{a.robot} {a.layers} layers, {a.closed:g} mm, friction {a.friction}, stiff x{a.stiff:g}, iterations {a.iterations or fn.ITERATIONS}, substeps {a.substeps}{', firm' if a.firm else ''}: "
           f"{int(inside.sum())} points between the pads, {grams:.1f} g, layers at y {y} mm", flush=True)
     held = 0.0
     for p in PULLS:

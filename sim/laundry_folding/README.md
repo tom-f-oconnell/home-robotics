@@ -113,6 +113,16 @@ it (4 layers slipped by 5 to 10 mm at 0.1 N, 8 held 0.3 N), nor did closing to 4
 **The likely cause is the cloth solver doing too few iterations** (5 per substep in all runs up to 2026-12-31). A 3 x 20 cm strip loaded with 1.2 N
 stretched by 75 mm, where its own stiffness allows 15 mm by hand; with 30 iterations it was 19 mm. With 20 iterations the
 simulated fingers hold 4 flat layers at 3 N (tall, one try), ten times more; 8 layers still slip between 0.3 and 1 N (pitch, one try, stretch x4).
+
+| substeps x iterations | stretch under 1.2 N (15 mm by hand) | 4 layers hold |
+| --- | --- | --- |
+| 10 x 5 (all runs so far) | 75 mm | 0.3 N |
+| 5 x 20 | 60 mm | 3 N |
+| 10 x 20 | 23 mm | 3 N |
+| 20 x 10 | 18 mm | 1 N |
+| 40 x 5 | 16 mm | 0.3 N or more (run cut short) |
+
+The grip needs iterations and the stretch needs both, so 5 x 20 is the cheap choice if only the grip matters (tall fingers, one try each).
 So `--iterations 20` and `--stretch 4` (stiffer cloth; the usual 27 N/m for a sheet is a guess) are to be tried on whole garments
 first, and `--firm` goes if they are enough. Too much stretch may also be why cloth springs back when the hand opens.
 
