@@ -503,9 +503,8 @@ class PaperAdult(Adult, paper_fold.PaperEpisode):
         # an edge taken on: the crease follows half as far, so what lies between moves in proportion
         v = self.sim.v
         order = sorted(at, key=lambda s: at[s][0][1])
-        # On simulated cloth (hal, long trousers, 9178838) pulling one half 23 cm left the far end of the other where it was
-        # to within a cm, so beyond the hands the shift fades out. That run had cloth layers
-        # passing through each other. So this is a guess until a sound recording shows a pull.
+        # On simulated cloth (hal, adult19, long trousers, pitch robot, fold 4) a pull of 6 to 7 cm moved the leg about 3 cm at
+        # the hand, 1 cm 25 cm further on, and nothing from 40 cm on. So beyond the hands the shift fades out. Longer pulls: not seen yet.
         ys, dx = [at[s][0][1] for s in order], [at[s][0][0] - self._way[s][0] for s in order]
         by = np.interp(v[:, 1], [ys[0] - FADE, *ys, ys[-1] + FADE], [0, *dx, 0])
         v[self.top_layer, 0] += by[self.top_layer]
