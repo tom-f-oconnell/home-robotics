@@ -32,7 +32,7 @@ only the foot is left to hold. `bowl_white`, the roundest, is its worst: 2 of 24
 
 | | Ends in the rack | Ends on the shelf |
 | --- | --- | --- |
-| Wide fingers, upside down (`roll_over` from `../dishwasher_loading`) | @IN@ | @OUT@ |
+| Wide fingers, upside down (`roll_over` from `../dishwasher_loading`) | 30 of 32 | **30 of 32**, every bowl that went in |
 | Stock hand, on edge | 12 of 16 | 7 of 16 |
 | Wide fingers, on edge | 10 of 16 | 7 of 16 |
 
@@ -76,8 +76,8 @@ Hand alone, one bowl in the rack, 24 bowls each, every way round tried:
 The closed fingertips are 36 mm wide and the tines 29 mm apart. That is why the tool does best. For the last column it would have to be put down first,
 which isn't simulated.
 
-**With the whole robot** (stock hand, two bowls upside down at random places, onto the counter only), the lip on the side made things worse: @HOOK@ against
-@NOHOOK@ without it, by the foot. Mostly there was no way in beside the second bowl. The robot tries each way in a small simulation first, and only
+**With the whole robot** (stock hand, two bowls upside down at random places, onto the counter only), the lip on the side made things worse: 5 of 32 against
+14 of 32 without it, by the foot. Mostly there was no way in beside the second bowl. The robot tries each way in a small simulation first, and only
 goes ahead with one that works there. The two-handed version isn't possible in the lower rack on `tall_onepost`: its high left hand
 gets no lower than 40 cm.
 
@@ -87,9 +87,14 @@ gets no lower than 40 cm.
 | --- | --- | --- | --- |
 | `tall_onepost` | 8 of 8 | 8 of 8 | 8 of 8 |
 | `pitch_onepost` | 6 of 8 | 6 of 8 | 6 of 8 |
-@CUT@
 
-(Both misses on `pitch_onepost` are glasses out of reach.) The racks were partly full, so a tight full load could still show a problem.
+| Cutlery from the basket into its drawer, one layout of 8 pieces | No lip | Side | Back |
+| --- | --- | --- | --- |
+| `tall_onepost` | 8 of 8 | 8 of 8 | 8 of 8 |
+| `pitch_onepost` | 7 of 8 | 6 of 8 | 8 of 8 |
+
+(Both dishes missed on `pitch_onepost` are glasses out of reach, with and without a lip. A piece of cutlery more or less is chance.)
+The wide fingers with the lip on the side put away 7 of 8 (four kinds of dish, one layout, both robots), against 7 of 8 without. The racks were partly full, so a tight full load could still show a problem.
 
 ## Run it
 
