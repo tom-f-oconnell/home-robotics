@@ -418,7 +418,7 @@ class RackFinder:
         solid = n > 40 and past < 0.5
         beyond = self.own(views, f, wires) if wires else f.score
         if kind == "cutlery":
-            return f.score >= 0.45 and beyond >= 0.3 or f.score >= 0.65  # it may lie right along a wire
+            return f.score >= 0.45 and beyond >= 0.3 or f.score >= 0.59  # it may lie right along a wire
         if kind == "plate":
             return f.score >= 0.68 and (solid or beyond >= 0.36) or f.score >= 0.6 and n >= 60 and past < 0.3 and on > 0.35
         # depth goes past most of a clear glass, but past all of one that isn't there; or its outline is clear enough
