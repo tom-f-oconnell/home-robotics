@@ -50,7 +50,7 @@ def job(a):
         if tp.follow(w, d2, c2, base, qs, way, down, put, why):
             seen["hold"] += 1
             return got
-        return None if seen["press"] < 12 else got
+        return None if seen["press"] < int(__import__("os").environ.get("PLACES", 12)) else got
 
     tp.HOLD, tp.press_with = False, both
     tp.plan(w, ctrl, spot, tries)
