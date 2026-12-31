@@ -57,6 +57,8 @@ class PaperSim:
     def squeeze(self, h):
         return 0.0
 
+    press = squeeze
+
     def set_robot_target(self, p):
         pass
 

@@ -144,10 +144,12 @@ them got thinner. They now press on until told to open, as a real gripper does. 
 **A fifth fault: cloth that gets into a finger is trapped there.** Newton looked for contacts within 9 mm, so cloth 3 mm inside a finger met all the surface round it and was pushed
 every way at once, with 200 to 700 N. With `FACE_GAP` at 0.2 cm the two edges where that happened close normally, at 2 to 3 N (coarse, CPU, closing only).
 
-**Checked without cloth only** (`--paper`): tall_onepost does whole T-shirts (Seen_0, Seen_8), long trousers and shorts (Seen_8 each; also trousers Seen_0). pitch_onepost
-does the same up to the last step: its hands can tip only straight away from the shoulder, so it can't yet turn over the ends on its left and right.
-A T-shirt's sleeve is now tucked in before its side is folded, which gives both hands a straight edge facing the robot. Known misses: T-shirt Seen_3 (fingers into the table on
-pitch_onepost, 4 cm too long on tall_onepost).
+First half of `run_edge_sweep.sh` on the 3090 (534bcf6, trousers, friction 0.25): 14 of 16 clean (over half the edge held, nothing in the fingers, nothing coming up with the open hand), 8 of 8 with fingers 4 times as
+hard (`SHAPE_PRESS`). A tipped hand holds nearly all of the edge, one straight down 69 to 78%. On whole trousers (adult15, 2 N, `SHAPE_PRESS` 1) the right hand held, landed 4.6 cm off and let go cleanly; the left lost its edge.
+The routine now uses 5 N and the harder fingers.
+
+**Checked without cloth only** (`--paper`, Seen_8): both designs fold a whole T-shirt, long trousers and shorts. The pitch arms can tip a hand only straight away from the shoulder, so they turn the ends on their left and right over with the
+hand straight down. A T-shirt's sleeve is now tucked in before its side is folded, which gives both hands a straight edge facing the robot. Known miss: T-shirt Seen_3.
 
 **Layers now start to slide late.** On tilted cloth (`layer_friction.py`, one run per case, 0.5 s) they hold when they should, but at friction 0.5
 and a slope of 0.7 the top one slid 0.65 cm where 20 cm is expected; it took a slope of 1.0 to slide freely (8.6 cm). So 0.5 acts more like 0.6 to 0.7. At 0.25 it

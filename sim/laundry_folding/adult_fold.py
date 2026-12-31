@@ -205,13 +205,13 @@ class Adult:
         half = 0.5 * (y0 + y1)
         spread = min(SPREAD, 0.5 * (far - near) - 0.03)
 
-        def go(xs, along):
+        def go(xs, along, tip):
             """xs: {hand: x}. From a place `along` further to the left."""
             z = {s: np.array([x, 0, fg.TT]) for s, x in xs.items()}
             self.peak_height = self.end_lift
             try:
                 return self.carry({s: p + [0, y0 - along, 0] for s, p in z.items()}, {s: p + [0, y1 - along, 0] for s, p in z.items()},
-                                  {s: np.array([0, -sign, 0.0]) for s in xs}, peak=True, soft=True, under_edge=True,
+                                  {s: np.array([0, -sign, 0.0]) for s in xs}, peak=True, soft=True, under_edge=True, tip=tip,
                                   min_gap=fg.HANDS_CLEAR if len(xs) == 2 else None)
             except fg.Refused:  # on the way to the cloth, which the plan doesn't look at
                 if min(self.grip[s] for s in xs) < 0.5 * fg.GRIP_OPEN:
@@ -225,10 +225,12 @@ class Adult:
             ways += [({a: mid - spread, b: mid + spread}, half) for a, b in ("lr", "rl")]
         ways += [({s: mid}, half - (HAND_Y if s == "l" else -HAND_Y)) for s in ("lr" if sign > 0 else "rl")]
         where = 0.0
-        for xs, along in ways:
-            self.drive(along=along - where)
+        # The pitch arms can't tip a hand to the left or right: straight down then, which holds a little less (run_edge_sweep.sh)
+        for xs, along, tip in [(*w, t) for t in (None, 0.0) for w in ways]:
+            if abs(along - where) > 1e-6:
+                self.drive(along=along - where)
             where = along
-            if go(xs, along):
+            if go(xs, along, tip):
                 self.park()
                 return where
         raise fg.Refused(f"no way to turn the end at y = {y0:.2f} over")
@@ -423,6 +425,7 @@ def lay_out():
         fg.CENTRE[k], fg.BASE_YAW[k] = (MIDDLE, 0.0), 0.0
     # tops a little nearer: the hands turn the ends over at the middle of the strip, about as far as the pitch arms reach
     fn.FACES, fn.CLOTH_RADIUS = True, 0.1  # as in run_grab_sweep.sh
+    fn.SHAPE_PRESS, fg.GRIP_FORCE = 4.0, 5.0  # clean on the trousers' edge in all 4 cases with these, tipped or straight down (run_edge_sweep.sh)
     fg.GRIP_CLOSED, fg.DROP_CLEAR = GRIP / 2, CLEAR
     fg.CENTRE["top_short"] = (MIDDLE - 0.04, 0.0)
     fg.FAR_EDGE.clear()
