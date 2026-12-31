@@ -11,7 +11,7 @@ for where in "$leg --y 0.276" "$leg --y -0.276" "$top --garment top_short --y 0.
   for hand in "--lean 30" "--lean 0"; do
     for how in "--force 2 --hard 1" "--force 5 --hard 1" "--force 2 --hard 4" "--force 5 --hard 4"; do
       n=$((n + 1))
-      "$py" "$here/edge_bench.py" --friction 0.25 0.61 1.0 0.61 $where $hand $how --device "$dev" --out "$out/$n" | grep '^{' | tee -a "$out/results.jsonl"
+      "$py" "$here/edge_bench.py" ${where%% *} --friction 0.25 0.61 1.0 0.61 ${where#* } $hand $how --device "$dev" --out "$out/$n" | grep '^{' | tee -a "$out/results.jsonl"
     done
   done
 done
