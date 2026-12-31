@@ -5,6 +5,10 @@ slanted, as if the table were tilted. With friction `mu` between layers, the upp
 
     slid_cm   how far the upper sheet moved over the lower one; free_cm: how far without any friction
     under_cm  how far the lower one moved over the table
+
+Slides over about 4 cm read too low: the upper sheet then leaves the lower one and rubs on the table.
+At the defaults of 48f4faf (one run each): friction 0.5 holds at 0.3 and 0.45, slides only 0.65 cm at 0.7 (about 20 expected) and
+8.6 cm at 1.0. So layers hold when they should, but start to slide late.
 """
 
 import argparse
