@@ -270,8 +270,8 @@ class CutleryEyes:
         yield
         self.finder.cat = every
 
-    def basket(self) -> list:
-        """The pieces it can make out in the basket, surest first."""
+    def basket(self, empty=()) -> list:
+        """The pieces it can make out in the basket, surest first. empty: wells with nothing left in them."""
         o, R = self.sc.frame_pose("cutlery_basket")
         bx, by = scene.BASKET_X, scene.BASKET_Y
 
@@ -280,6 +280,17 @@ class CutleryEyes:
             return []
         c = o + np.array([[x, y, z] for x in (bx[0], bx[-1]) for y in (by[0], by[-1]) for z in (0, 0.12)]) @ R.T
         out = []
+        if scene.BASKET_SORTED and scene.BASKET_WELLS:  # what each well may hold is known
+            c = np.array(self._cells())
+            c = np.array([o + R @ np.array([x, y, z]) for x in (c[:, 0].min(), c[:, 1].max())
+                          for y in (c[:, 2].min(), c[:, 3].max()) for z in (0.03, 0.2)])
+            wide = self.finder.look(frames, [c.min(0) - 0.02, c.max(0) + 0.02])
+            for k, (x0, x1, y0, y1) in enumerate(self._cells()):
+                if k not in empty:
+                    low = o + R @ np.array([(x0 + x1) / 2, (y0 + y1) / 2, 0.012 + scene.basket_raise(k)])
+                    ok = lambda *a, k=k: self.stands(*a, only=[k])  # noqa: E731
+                    out.append(self.finder.standing(frames, scene.basket_kind(k), low, ok, wide=wide))
+            return sorted((f for f in out if f), key=lambda f: -f.sure)
         for t in CUTLERY if scene.BASKET_SORTED else (None,):
             cells = [k for k in range(len(self._cells())) if scene.basket_kind(k) == t]
             h = scene.basket_raise(cells[0])

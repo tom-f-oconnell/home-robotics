@@ -199,7 +199,7 @@ def unload_seen(env, ctrl, robot, log=print, looks=30, seed=0):
     empty = set()  # wells it has taken the only piece from
     for look in range(looks):
         t0, w0 = d.time, time.time()
-        found = eyes.basket()
+        found = eyes.basket(empty)
         again = lambda f: sum(np.linalg.norm(f.pos - p) < 0.008 for p, _ in failed) // 2  # noqa: E731
         enough = 1.3 if not idle else 1.1
         # and sure of the type too, unless nothing better is left
