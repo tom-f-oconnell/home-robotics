@@ -131,10 +131,26 @@ With it, a pinch from straight above doesn't hold two layers without overstretch
 A hand tipped 30 degrees with one finger 2.5 cm in under the edge, upright again where it lets go, does at both frictions tried (0.5 and 0.25).
 
 `adult_fold.py` uses that grab (`carry(under_edge=True)`), with faces kept out. The doll-size routine in `fold_garment.py` still pinches from above.
-**Checked without cloth only** (`--paper`): tall_onepost does whole T-shirts (Seen_0, Seen_8), long trousers and shorts (Seen_8 each; also trousers Seen_0). pitch_onepost
-does the same up to the last step: its hands can tip only straight away from the shoulder, so it can't yet turn over the ends on its left and right.
-A T-shirt's sleeve is now tucked in before its side is folded, which gives both hands a straight edge facing the robot. Known misses: T-shirt Seen_3 (fingers into the table on
-pitch_onepost, 4 cm too long on tall_onepost).
+
+**Fingers stop when the cloth pushes back.** On a whole garment that grab carried the cloth to within 4 cm, then dragged it 12 to 25 cm away as the hands left (tall_onepost, trousers and
+T-shirt, 373b75e). A settled edge is loose and up to 1 cm high, so the finger gathers a small wad instead of sliding under flat layers, and closing to a fixed 3.5 mm forced that wad into the
+fingers. On a piece of that same trouser edge (`edge_bench.py`) the push on the fingers rises to 7 N at 5 mm and falls to zero at 4.3 mm: the cloth went through. With faces
+kept out, the hands now stop at `GRIP_FORCE` = 2 N (the real gripper can do about 40 N, so this is cautious). On the coarse CPU test, stopping at 1.5 and 3 N held 93 and 96% of the edge,
+let it go cleanly, and left it 7 and 5 cm short of its place.
+
+On the 3090 (adult14, bd7d8fb) nothing was forced into the fingers any more, but the cloth slipped out as the hands lifted: the fingers stayed where they first met 2 N while the wad between
+them got thinner. They now press on until told to open, as a real gripper does. 24 cases with frozen fingers (`edge_sweep`, same day): straight down with 5 N was clean in 3 of 4, tipped with 2 N in 1 of 4.
+
+**A fifth fault: cloth that gets into a finger is trapped there.** Newton looked for contacts within 9 mm, so cloth 3 mm inside a finger met all the surface round it and was pushed
+every way at once, with 200 to 700 N. With `FACE_GAP` at 0.2 cm the two edges where that happened close normally, at 2 to 3 N (coarse, CPU, closing only).
+
+`run_edge_sweep.sh` on the 3090 (534bcf6, 32 cases, one run each): 24 clean (over half the edge held, nothing in the fingers, nothing coming up with the open hand). With fingers 4 times as hard (`SHAPE_PRESS`) 14 of 16,
+otherwise 10 of 16. A tipped hand holds 85 to 100% of the edge when it holds at all, one straight down 68 to 94%. Tipped with 5 N and hard fingers was clean on the trousers in 3 of 3 but lost the T-shirt's sleeve: the hand lifted while
+bunched cloth still held the fingers 17 mm apart, and they closed too slowly to catch it. They now wait for the cloth to settle (`STEADY`) and close faster (`press_on`), which has not been run on the 3090 yet (`run_sleeve_check.sh`).
+On whole trousers, fold 1 (tall_onepost): with 2 N and softer fingers the left hand lost its edge (adult15); with 5 N and the harder ones both held and let go cleanly.
+
+**Checked without cloth only** (`--paper`, Seen_8): both designs fold a whole T-shirt, long trousers and shorts. The pitch arms can tip a hand only straight away from the shoulder, so they turn the ends on their left and right over with the
+hand straight down. A T-shirt's sleeve is now tucked in before its side is folded, which gives both hands a straight edge facing the robot. Known miss: T-shirt Seen_3.
 
 **Layers now start to slide late.** On tilted cloth (`layer_friction.py`, one run per case, 0.5 s) they hold when they should, but at friction 0.5
 and a slope of 0.7 the top one slid 0.65 cm where 20 cm is expected; it took a slope of 1.0 to slide freely (8.6 cm). So 0.5 acts more like 0.6 to 0.7. At 0.25 it

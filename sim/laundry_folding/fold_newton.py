@@ -190,8 +190,12 @@ STRETCH = 1.0  # times the cloth's usual stretch stiffness (27 N/m for a sheet)
 ITERATIONS = 20  # per substep; with too few, loaded cloth stretches further than its stiffness says and slips out of a grip
 PRESS = 10.0  # times 1e4 (cloth) and 5e4 (fingers, table) of contact stiffness
 # Keep the cloth's faces and edges out of the fingers too, not only its points. Without it the fingertips go through the cloth as they
-# come down and close, and cloth stays threaded on them (2026-12-31). Off until layer_bench.py has a grab that works with it.
+# come down and close, and cloth stays threaded on them (2026-12-31). adult_fold.py turns it on; the doll-size routine
+# still pinches from above, which doesn't work with it.
 FACES = False
+FACE_GAP = 0.2  # cm, with FACES: how far beyond CLOTH_RADIUS contacts are looked for. At 0.8, cloth that got 3 mm into a finger met all of its
+# surface within 9 mm, pushing every way at once with hundreds of N, and stayed inside (edge_bench.py, 2026-12-31)
+SHAPE_PRESS = 1.0  # times PRESS, for fingers and table only
 CLOTH_RADIUS = 0.8  # cm: cloth is kept this far from fingers and table
 IGNORE_RINGS = 2  # no contact between cloth this many mesh neighbours apart
 IGNORE_NEAR = 0.0  # cm: nor between cloth closer than this in the starting shape. That includes the other layers of a flat garment
@@ -325,7 +329,7 @@ class FoldSim:
         self.model.soft_contact_mu = 0.25
         n_shapes = self.model.shape_count
         dev = self.model.device
-        self.model.shape_material_ke = wp.array(np.full(n_shapes, 5e4 * PRESS, np.float32), dtype=float, device=dev)
+        self.model.shape_material_ke = wp.array(np.full(n_shapes, 5e4 * PRESS * SHAPE_PRESS, np.float32), dtype=float, device=dev)
         self.model.shape_material_kd = wp.array(np.full(n_shapes, 5e1, np.float32), dtype=float, device=dev)
         self.model.shape_material_mu = wp.array(np.full(n_shapes, 1.5, np.float32), dtype=float, device=dev)
 
@@ -346,6 +350,7 @@ class FoldSim:
 
         self.table_box = (wp.vec3(CM * tx[0], CM * ty[0], 0.0), wp.vec3(CM * tx[1], CM * ty[1], CM * TABLE_TOP))
         self.table_saves = wp.zeros(1, dtype=int, device=dev)  # how often a point had to be put back out of the table
+        self.axes = {}  # see _opening()
         self.holds, self.flags0 = {}, None  # hand -> cloth points glued to it, see hold()
         self.tri, self.grips = None, {}  # what pull() needs
         self.pulled, self.torn_loose = {}, []  # hand -> hardest pull in this grip, N; hands that lost theirs
@@ -399,7 +404,7 @@ class FoldSim:
         """Contact of the cloth with everything else. With FACES, the fingers also meet the cloth's faces and edges. The table and
         the rest of the arms keep to its points, because faces cost several times as much."""
         if not FACES:
-            return newton.CollisionPipeline(self.model, soft_contact_gap=0.8)
+            return newton.CollisionPipeline(self.model, soft_contact_gap=0.8, soft_contact_max=self._contact_room())
         m = self.model
         link = [m.body_label[b].split("/")[-1] if b >= 0 else "" for b in m.shape_body.numpy()]
         finger = np.array([x.startswith("link_") and x.endswith(("7r", "7l")) for x in link])
@@ -408,7 +413,7 @@ class FoldSim:
         some = flags.copy()
         some[~finger] &= ~int(newton.ShapeFlags.COLLIDE_PARTICLES)
         m.shape_flags.assign(some)  # Newton prepares face contact for the meshes that collide with cloth at this moment
-        p = newton.CollisionPipeline(m, soft_contact_gap=0.8, enable_rigid_soft_full_surface_contact=True)
+        p = newton.CollisionPipeline(m, soft_contact_gap=FACE_GAP, soft_contact_max=self._contact_room(), enable_rigid_soft_full_surface_contact=True)
         m.shape_flags.assign(flags)
         for name in ("soft_edge_rigid_pairs", "soft_face_rigid_pairs"):
             pairs = getattr(p, name)
@@ -416,6 +421,61 @@ class FoldSim:
                 q = pairs.numpy()
                 setattr(p, name, wp.array(q[finger[q[:, 1]]], dtype=wp.vec2i, device=m.device))
         return p
+
+    def _contact_room(self):
+        """How many contacts of cloth with table and robot to keep memory for. Newton's own choice is every point with every shape,
+        gigabytes for a garment in adult size, though each point touches one or two."""
+        return 4 * self.model.particle_count + 100000
+
+    def finger_forces(self, h):
+        """{finger: N, a vector}: how the cloth pushes each finger of hand `h`. From the contacts as the solver sees them: stiffness
+        times how deep the cloth is in the layer CLOTH_RADIUS round the finger. Without friction."""
+        c, m = self.contacts, self.model
+        n = min(int(c.soft_contact_count.numpy()[0]), c.soft_contact_max)
+        body = m.shape_body.numpy()[c.soft_contact_shape.numpy()[:n]]
+        x, bq = self.state_0.particle_q.numpy(), self.state_0.body_q.numpy()
+        ke = 0.5 * (m.soft_contact_ke + float(m.shape_material_ke.numpy()[0]))
+        out = {}
+        for f in "rl":
+            b = self._finger(h, f)
+            i = np.flatnonzero(body == b)
+            ids, w = c.soft_contact_indices.numpy()[i], c.soft_contact_barycentric.numpy()[i]
+            at = (x[ids] * (w * (ids >= 0))[:, :, None]).sum(1)
+            t, u, r = bq[b][:3], bq[b][3:6], bq[b][6]
+            p = c.soft_contact_body_pos.numpy()[i]
+            p = p + 2 * np.cross(u, np.cross(u, p) + r * p) + t
+            nrm = c.soft_contact_normal.numpy()[i]  # from the finger to the cloth
+            deep = np.maximum(CLOTH_RADIUS - ((at - p) * nrm).sum(1), 0.0)
+            out[f] = -(ke * deep[:, None] * nrm).sum(0) * 1e-5
+        return out
+
+    def squeeze(self, h):
+        """N with which the cloth pushes the fingers of hand `h` apart, for the finger where it is more."""
+        return max(float(v @ self._opening(h, f)) for f, v in self.finger_forces(h).items())
+
+    def press(self, h):
+        """N with which cloth pushes the fingers of hand `h` up, both together."""
+        return float(sum(v[2] for v in self.finger_forces(h).values()))
+
+    def _finger(self, h, f):
+        return next(i for i, name in enumerate(self.model.body_label) if name.split("/")[-1] == f"link_{h}7{f}")
+
+    def _opening(self, h, f):
+        """World direction in which finger `f` of hand `h` moves when it opens."""
+        b = self._finger(h, f)
+        u, r = self.state_0.body_q.numpy()[b][3:6], self.state_0.body_q.numpy()[b][6]
+        if (h, f) not in self.axes:  # in the finger's own frame, which slides without turning
+            qd = np.zeros(self.model.joint_coord_count, np.float32)
+            qd[self.joint_index[f"joint_{h}7{f}"]] = 1.0 if f == "r" else -1.0  # joint r opens with growing values, l with falling ones
+            q, at = self.state_0.joint_q.numpy(), []
+            for k in (0, 1):
+                st = self.model.state()
+                newton.eval_fk(self.model, wp.array(q + k * qd, dtype=float, device=self.model.device), self.state_0.joint_qd, st)
+                at.append(st.body_q.numpy()[b][:3].copy())
+            d = (at[1] - at[0]) / np.linalg.norm(at[1] - at[0])
+            self.axes[h, f] = d + 2 * np.cross(-u, np.cross(-u, d) + r * d)
+        d = self.axes[h, f]
+        return d + 2 * np.cross(u, np.cross(u, d) + r * d)
 
     def hold(self, h, ids, gap):
         """From now until hand `h` opens wider than `gap` (m, one finger from the middle), these cloth
@@ -527,6 +587,8 @@ class FoldSim:
                       outputs=[self.state_1.particle_q, self.state_1.particle_qd, self.table_saves])
             self.state_0, self.state_1 = self.state_1, self.state_0
         self._check_pull()
+        if int(self.contacts.soft_contact_count.numpy()[0]) > self.contacts.soft_contact_max:
+            raise RuntimeError("more contacts of cloth with the robot and table than there is memory for: raise _contact_room()")
 
 
 def main():

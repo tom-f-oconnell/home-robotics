@@ -1,5 +1,8 @@
 # A folded pile slid off the tray, with the cloth kept out of the fingertips and the tray: a slick tray and holding the fold work, 2026-12-31, RTX 3090
 
+**Provisional:** in these runs contacts were looked for about 1 cm away from the fingertips and the tray, which can push cloth from the
+wrong side (fixed at a8bf5b7). Both benches are being run again.
+
 `run_hold_faces.sh` at 6e56aca: `tray_bench.py --faces`, neat piles the size of a large T-shirt (28 x 25 cm), long trousers (28 x 29)
 and a sweater (30 x 28), 1.5 cm past the tray. "Hold": the fingertips press on the fold from before the tray tilts. One run per case.
 Bold: meets the aim (cover 0.8 or more, spread under 2 cm).
