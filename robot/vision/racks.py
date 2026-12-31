@@ -409,8 +409,8 @@ class RackFinder:
             return f.score >= 0.45 and beyond >= 0.3
         if kind == "plate":
             return f.score >= 0.68 and (solid or beyond >= 0.36) or f.score >= 0.6 and n >= 60 and past < 0.3 and on > 0.35
-        # depth goes past most of a clear glass, but past all of one that isn't there
-        return f.score >= 0.5 and solid or f.score >= 0.55 and beyond >= 0.42 and past < 0.9
+        # depth goes past most of a clear glass, but past all of one that isn't there; or its outline is clear enough
+        return f.score >= 0.5 and solid or f.score >= 0.55 and beyond >= 0.42 and past < 0.9 or f.score >= 0.64 and beyond >= 0.48
 
     def past(self, views, t, pos, R):
         """The share of a dish that the view goes straight past, and from how many points."""

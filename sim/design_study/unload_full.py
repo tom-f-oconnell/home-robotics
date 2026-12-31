@@ -239,7 +239,7 @@ def put_cutlery_away(env, ctrl, robot, seed, log, door=None, vision=False, eyes=
             t0 = time.time()
             uo.use_arm("r")
             f = None
-            if eyes:
+            if eyes and in_rack(m, d, i.name, True):
                 f = next(iter(eyes.look(True, types=("chef_knife",))), None)
                 log(json.dumps(dict(robot=robot, seed=seed, item=i.name, seen=f and [round(float(f.score), 2),
                     (1000 * (f.pos - d.xpos[m.body(i.name).id])).round(1).tolist()])))
@@ -253,7 +253,8 @@ def put_cutlery_away(env, ctrl, robot, seed, log, door=None, vision=False, eyes=
                 uo.rest(ctrl, robot, s)
             log(json.dumps(dict(robot=robot, seed=seed, item=i.name, ok=steps[-1][1], steps=steps, sim_s=round(d.time),
                                 wall_s=round(time.time() - t0))))
-            if steps[-1][1] or not in_rack(m, d, i.name, True):
+            on_counter = d.xpos[m.body(i.name).id][1] > 0 and abs(d.xpos[m.body(i.name).id][2] - scene.COUNTER_Z) < 0.05
+            if steps[-1][1] or not (on_counter or in_rack(m, d, i.name, True)):
                 break
     uo.use_arm("r")
     if vision:
