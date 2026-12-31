@@ -18,4 +18,20 @@ Bold: meets the aim (cover 0.8 or more, spread under 2 cm).
 - Earlier tonight the same benches ran without `--faces` (`run_recheck.sh`, `run_hold.sh`). Their fingertips cut 2 to 4 mm into the
   cloth, so those tray scores don't count and aren't kept here.
 
-Files: `with_hold.csv`, `without_hold.csv`, `stab.txt`. The recordings are on hal in `carry_runs/hold_faces_1231_0301`.
+## Held nearer the middle: at least as good, 12 of 12 meet the aim
+
+`run_hold_inside.sh` at 29efa10, tray 0.2. The pitch arm usually can't reach the tray's far end, so here the fingertips hold the fold
+further in. Spread, cm; one run per case.
+
+| Pile, cm | Layers' friction | Far end (above) | 3 cm in | 6 cm in | 9 cm in | 13 cm in |
+| --- | --- | --- | --- | --- | --- | --- |
+| 28 x 25 | 0.25 | 1.3 | | 1.1 | 0.9 | 0.9 |
+| 28 x 25 | 0.5 | 1.0 | | 0.5 | | 0.7 |
+| 28 x 29 | 0.25 | 2.1 | 1.8 | 1.3 | 1.6 | 0.9 |
+| 30 x 28 | 0.25 | 1.5 | | 1.4 | 1.2 | 0.8 |
+
+Cover is 0.94 or more, nothing went more than 1 mm into the fingertips or the tray (`stab_inside.txt`), and no cloth passed through cloth except in the
+sweater at 13 cm (21 edges at worst, 10 at the end).
+
+Files: `with_hold.csv`, `without_hold.csv`, `stab.txt`, `hold_inside.csv`, `stab_inside.txt`. The recordings are on hal in
+`carry_runs/hold_faces_1231_0301` and `hold_inside_1231_0319`.
