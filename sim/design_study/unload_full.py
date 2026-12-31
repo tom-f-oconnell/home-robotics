@@ -279,8 +279,15 @@ def main():
                     help="the robot finds the dishes in the racks with its head camera, opens the cutlery drawer, "
                          "and finds cutlery and slots with its wrist camera")
     ap.add_argument("--door", action="store_true", help="start shut: the robot opens the door and moves the racks")
+    ap.add_argument("--insert", type=float, default=0.0, metavar="CM",
+                    help="raise the floor of the cutlery basket by this much, so that teaspoons stick out (3 works well)")
+    ap.add_argument("--sorted", action="store_true", help="basket loaded with one kind of cutlery per compartment; "
+                    "the robot knows which, and --insert is then only under the teaspoons")
+    ap.add_argument("--wells", action="store_true", help="each compartment of the basket split into 2 x 2 wells, one piece in each")
     args = ap.parse_args()
     scene.use_dishwasher(args.dishwasher)
+    scene.BASKET_INSERT = args.insert / 100
+    scene.BASKET_SORTED, scene.BASKET_WELLS = args.sorted, args.wells
     scene.set_cupboard_height(args.cab_z0, args.spacing)
     for seed in args.seeds:
         t0 = time.time()

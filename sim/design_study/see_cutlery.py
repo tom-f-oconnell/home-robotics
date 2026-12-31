@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 import mujoco
@@ -148,7 +149,7 @@ class CutleryEyes:
     def held(self, kind, upper, stay=0.1):
         """What the piece in the fingers is, now that all of it shows. kind: what it was taken for, kept
         unless another fits better by `stay`, counting the last look before the grip too. upper: how far its upper end is above the fingertips."""
-        if not self.right:
+        if not self.right or scene.BASKET_SORTED:
             return kind
         p0, R0 = g.tcp_pose(self.m, self.d, "r")
         frames = []
@@ -197,20 +198,21 @@ class CutleryEyes:
 
     # ------------------------------------------------------------ the basket
     def _cells(self):
-        bx, by = scene.BASKET_X, scene.BASKET_Y
-        return [(x0, x1, y0, y1) for x0, x1 in zip(bx[:-1], bx[1:]) for y0, y1 in zip(by[:-1], by[1:])]
+        return scene.basket_cells()
 
     def _in(self, p, room=0.008):
         return np.stack([(p[:, 0] > a - room) & (p[:, 0] < b + room) & (p[:, 1] > c - room) & (p[:, 1] < e + room)
                          for a, b, c, e in self._cells()], 1)
 
-    def stands(self, low, up):
+    def stands(self, low, up, only=None):
         """Can a piece have its lower end here and point there: on the basket's floor, and through
-        the top of the same compartment?"""
+        the top of the same compartment? only: in these compartments."""
         o, R = self.sc.frame_pose("cutlery_basket")
         a, b = (low - o) @ R, up @ R
         top = a + b * ((WALL - a[:, 2]) / np.maximum(b[:, 2], 0.05))[:, None]
-        return (self._in(a) & self._in(top)).any(1) & (a[:, 2] > -0.002) & (a[:, 2] < 0.045)
+        h = a[:, 2:] - [scene.basket_raise(k) for k in range(len(self._cells()))]
+        ok = self._in(a) & self._in(top) & (h > -0.002) & (h < 0.045)
+        return (ok if only is None else ok[:, only]).any(1)
 
     def cell(self, find) -> int:
         """Which compartment its lower end is in."""
@@ -253,11 +255,20 @@ class CutleryEyes:
                     self.ctrl.run(0.2)
                     frames.append(self._snap())
                     break
-        f = self.finder.again(frames, Leaning(*seen, 1.0, {}), stands=self.stands)
+        with self._only(seen[0] if scene.BASKET_SORTED else None):
+            f = self.finder.again(frames, Leaning(*seen, 1.0, {}), stands=self.stands)
         ok = f is not None and f.sure > enough
         self.near = {t: a + b for t, (a, b) in f.scores.items()} if f else {}
         self.looks.append((round(float(f.sure), 2) if f else 0.0, f.type if f else "", round(1000 * np.linalg.norm(f.pos - seen[1])) if f else None))
         return (f.type, f.pos, f.R) if ok else None
+
+    @contextmanager
+    def _only(self, kind):
+        """Look for just this kind (None: any), as in a compartment loaded with nothing else."""
+        every = self.finder.cat
+        self.finder.cat = every if kind is None else {kind: every[kind]}
+        yield
+        self.finder.cat = every
 
     def basket(self) -> list:
         """The pieces it can make out in the basket, surest first."""
@@ -268,6 +279,12 @@ class CutleryEyes:
         if len(frames) < 2:
             return []
         c = o + np.array([[x, y, z] for x in (bx[0], bx[-1]) for y in (by[0], by[-1]) for z in (0, 0.12)]) @ R.T
-        found = self.finder.find(frames, c.min(0) - [0.1, 0.1, 0], c.max(0) + [0.1, 0.1, 0.12], stands=self.stands)
-        # Nearly every piece reaches the floor. One that seems to end above it is probably a longer kind.
-        return self.finder.confirm(found, n=8, doubt=lambda low: float(np.clip(20 * (((low - o) @ R)[2] - 0.016), 0, 0.3)))
+        out = []
+        for t in CUTLERY if scene.BASKET_SORTED else (None,):
+            cells = [k for k in range(len(self._cells())) if scene.basket_kind(k) == t]
+            h = scene.basket_raise(cells[0])
+            with self._only(t):
+                found = self.finder.find(frames, c.min(0) - [0.1, 0.1, 0], c.max(0) + [0.1, 0.1, 0.12], stands=lambda *a: self.stands(*a, only=cells))
+                # Nearly every piece reaches the floor. One that seems to end above it is probably a longer kind.
+                out += self.finder.confirm(found, n=8, doubt=lambda low: float(np.clip(20 * (((low - o) @ R)[2] - h - 0.016), 0, 0.3)))
+        return sorted(out, key=lambda f: -f.sure)

@@ -288,8 +288,12 @@ class LeaningFinder:
         views = []
         for f in frames:
             c = f.project(corners)
-            views.append(_View(f, (*c.min(0), *c.max(0))))
+            (x0, y0), (x1, y1) = np.maximum(c.min(0), 0), np.minimum(c.max(0), f.rgb.shape[1::-1])
+            if x1 - x0 > 40 and y1 - y0 > 40:  # some of it is in the picture
+                views.append(_View(f, (*c.min(0), *c.max(0))))
         self.views = views
+        if len(views) < 2:
+            return []
         ln = self._lines(views, lo, hi)
         ln = ln[ln[:, 5] < -0.3]  # steeper than 17 degrees
         ln, keep = ln[np.argsort(-ln[:, 6])], []
