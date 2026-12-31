@@ -53,7 +53,8 @@ TWO_LAYERS = 0.010  # m, how high the simulated cloth's middle surface is above 
 FADE = 0.45  # m, without cloth simulation: how far beyond a hand a pulled leg still moves, less and less
 PADS = (0.25, 0.61, 1.0, 0.61)  # friction: cloth on cloth, table, the fingers' inner faces, the rest of them. Guesses but the third
 SHORT = 0.03  # m, a long flap is let go this much before its mark, like the long trousers' legs
-TAUT = 0.03  # m, two hands on a long edge move this much apart each: 6 cm of slack in 75 let it sag 11 cm between them, and the middle of the side stayed behind (hal, adult5)
+TAUT = 0.03  # m, two hands on a long edge move this much apart each: with less, the middle of a T-shirt's
+# side sagged and stayed behind (hal, adult5; 5 cm of slack in 75 is about 11 cm of sag)
 SPREAD = 0.10  # m, two hands on a strip's end hold it this far from its middle
 
 
@@ -157,8 +158,8 @@ class Adult:
         # side of a T-shirt was dragged over itself instead of turning, and pulled out of the fingers.
         # the shoulder's hand turned to another angle if the arm can't take the edge squarely, and laid down up to
         # 6 cm nearer if it can't reach that far
-        for nearer in (0.0, 0.03, 0.06):
-            to = {s: drop[s] - [nearer, 0, 0] if drop[s][0] > FAR - 0.03 else drop[s] for s in drop}
+        for nearer, slack in ((0.0, 0.0), (0.0, TAUT), (0.03, TAUT), (0.06, TAUT)):
+            to = {s: drop[s] - [nearer if drop[s][0] > FAR - 0.03 else 0, (slack if s == "l" else -slack) if shoulder else 0, 0] for s in drop}
             if any(self.carry(grab, to, {**odir, shoulder: u} if shoulder else odir, peak=True, soft=True) for u in turns or (None,)):
                 drop = to
                 break
