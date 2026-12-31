@@ -34,8 +34,7 @@ Folding without cloth (`adult_fold.py --paper --eyes`), on the 76 cm deep table,
 | Shorts | 5 of 5 | 5 of 5 |
 | T-shirts | 4 of 4 | 3 of 4 (Seen_5: no hand can turn the strip's end over) |
 
-This shows that the points are good enough for the arms' plan. It doesn't show that cloth folds: runs with simulated cloth
-are under way, and T-shirts don't fold reliably there with exact points either.
+This shows that the points are good enough for the arms' plan. It doesn't show that cloth folds.
 
 The paper cloth was changed on the way: when one half of the upper leg is pulled into place, its far end now stays put. It used
 to slide along, and with that `--eyes` failed on several long trousers. The reason for the change was a recording (exact
