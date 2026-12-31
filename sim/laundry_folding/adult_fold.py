@@ -49,6 +49,7 @@ FAR = 0.52  # m, no hand lays anything down further away than this
 SIDE_Y = 0.42  # m, nor grabs a long side further to the left or right than this
 HAND_Y = 0.20  # m, a hand working alone covers y from -0.15 to 0.55 on its own side: the middle of that
 INSET = 0.012
+FADE = 0.45  # m, without cloth simulation: how far beyond a hand a pulled leg still moves, less and less
 PADS = (0.25, 0.61, 1.0, 0.61)  # friction: cloth on cloth, table, the fingers' inner faces, the rest of them. Guesses but the third
 SHORT = 0.03  # m, a long flap is let go this much before its mark, like the long trousers' legs
 TAUT = 0.015  # m, two hands on a long edge move this much apart each, so that it doesn't sag between them
@@ -363,7 +364,10 @@ class PaperAdult(Adult, paper_fold.PaperEpisode):
         # an edge taken on: the crease follows half as far, so what lies between moves in proportion
         v = self.sim.v
         order = sorted(at, key=lambda s: at[s][0][1])
-        by = np.interp(v[:, 1], [at[s][0][1] for s in order], [at[s][0][0] - self._way[s][0] for s in order])
+        # On simulated cloth (hal, long trousers, 9178838) pulling one half 23 cm left the far end of the other where it was
+        # to within a cm, so beyond the hands the shift fades out.
+        ys, dx = [at[s][0][1] for s in order], [at[s][0][0] - self._way[s][0] for s in order]
+        by = np.interp(v[:, 1], [ys[0] - FADE, *ys, ys[-1] + FADE], [0, *dx, 0])
         v[self.top_layer, 0] += by[self.top_layer]
         self.states.append(v.copy())
         fg.Episode.release(self, at, floor, **kw)
