@@ -155,11 +155,14 @@ First folds on whole garments, tall_onepost unless said, 5 N (hal, one run each)
 - Long trousers on pitch_onepost, fold 1: 1.1 and 4.5 cm off.
 - T-shirt, fold 1 (the sleeve alone): 2.2 cm off. Fold 2 (the side): both hands held and let go, but the sleeve stayed behind on the table and pulled the shoulder back 9 cm.
 
+With 10 N and the friction corrected (a01ca5d): long trousers on tall_onepost, fold 1: 1.6 and 3.5 cm off, and nothing slipped between lift and drop. The T-shirt's cuff hung 1 cm over the table's edge, so its sleeve was still turned in
+first, and taken there: pitch_onepost lost it, tall_onepost held it thinly (5.7 cm off). Now only the cloth beside the shoulder decides that. From the shirt as it lay in that run, both designs plan and move through all 4 folds without cloth.
+
 **Sixth fault: held cloth crept out of the fingers.** Newton's friction setting `friction_epsilon` is meant in m/s, and this simulation counts in cm, so it was 100 times too fine for the solver. With 1 N hanging from cloth pressed with 5 N
 it slipped at 2.2 cm/s; with the setting right, 0.2 (`grip_bench.py`; by hand it should not move up to 10 N). At 3 N it still slips, 3 cm/s, so the simulated grip remains weaker than a real one. With 10 N of grip that is 1.5 (four sheets: 1 to 2, against 60 with 5 N), so the routine now grips with 10 N, a quarter of the estimate for the real gripper. One small piece of the trousers' edge was clean with it; `run_sleeve_check.sh` compares the two. Layers start sliding over each
-other at the same slope as before. Corrected in `fold_newton.FRICTION_EPSILON`, for every simulation that uses `FoldSim`; whole garments have not been run with it yet.
+other at the same slope as before. Corrected in `fold_newton.FRICTION_EPSILON`, for every simulation that uses `FoldSim`; no garment has been folded whole with it yet.
 
-A T-shirt whose sleeves lie on the table is now folded side and sleeve together. On the pitch arms the hand once stopped 4 cm open (adult16), because one finger pushing a bunch of cloth counted as a grip; `FoldSim.squeeze` now wants both fingers to feel it. Wider shirts, whose sleeves hang over the edge, still get the sleeve turned in first, with the weakness seen above.
+A T-shirt that lies on the table beside its shoulders is now folded side and sleeve together. On the pitch arms the hand once stopped 4 cm open (adult16), because one finger pushing a bunch of cloth counted as a grip; `FoldSim.squeeze` now wants both fingers to feel it. Wider shirts, which hang over the edge there, still get the sleeve turned in first, with the weakness seen above.
 
 **Checked without cloth only** (`--paper`, Seen_8): both designs fold a whole T-shirt, long trousers and shorts. The pitch arms can tip a hand only straight away from the shoulder, so they turn the ends on their left and right over with the
 hand straight down. T-shirts Seen_0 and Seen_5 pass on both too. Known miss: T-shirt Seen_3.
