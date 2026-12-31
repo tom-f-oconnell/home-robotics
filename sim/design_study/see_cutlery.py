@@ -165,7 +165,7 @@ class CutleryEyes:
         both = {o.type: o.score + max(self.near.get(o.type, least), least) for o in got}
         best = max(both, key=both.get)
         if kind not in self.near:  # no last look to weigh it against
-            stay += 0.4
+            stay += 0.2
         return best if both[best] > both[kind] + stay else kind
 
     # ------------------------------------------------------------ the drawer
