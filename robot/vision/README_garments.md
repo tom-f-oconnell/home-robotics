@@ -48,6 +48,9 @@ strip's end slipped out of the single hand that turns it over, on both ends, so 
   from each place it stands. The simulation uses one picture for all places, because it moves the cloth, not the robot.
 - After a drive, the robot's place is exact.
 - Layers can't be told apart. Once one leg lies on the other, its edge is remembered from where the hands let go of it.
+  On simulated cloth (one garment, exact points, both robots) that edge really lay 0.4 to 10 cm from there after the first carry,
+  and 2.5 to 9 cm after being pulled on. A hand grabs 2 cm in from the remembered edge, so it will sometimes miss the upper leg.
+  The no-cloth check doesn't show this.
 - The height of the pile where a hand lets go still comes from the simulator (`Episode.top_at`).
 - Cloth has one even colour, never close to the table's. Patterned cloth or a patterned tablecloth is untested.
 - A garment upside down looks right if its outline does: one of LeHome's "shorts" is a skirt and was read upside down.
