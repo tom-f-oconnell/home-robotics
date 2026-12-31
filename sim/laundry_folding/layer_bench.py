@@ -8,6 +8,7 @@ garment, as in the long trousers' runs of 2026-12-30.
 """
 
 import argparse
+import csv
 import itertools
 import sys
 import time
@@ -63,10 +64,17 @@ def main():
     ap.add_argument("--press", type=float, default=fn.PRESS, help="fold_newton.PRESS")
     ap.add_argument("--near", type=float, default=fn.IGNORE_NEAR, help="fold_newton.IGNORE_NEAR")
     ap.add_argument("--rings", type=int, default=fn.IGNORE_RINGS, help="fold_newton.IGNORE_RINGS")
+    ap.add_argument("--points-only", action="store_true", help="only the points of the cloth collide with the fingers, as fold_newton.FACES = False")
+    ap.add_argument("--radius", type=float, default=fn.CLOTH_RADIUS, help="cm, fold_newton.CLOTH_RADIUS")
+    ap.add_argument("--tip", type=float, default=1000 * (fn.GRASP_HEIGHT - fn.FINGER_REACH), help="mm of the fingertips above the table at the grab")
+    ap.add_argument("--inset", type=float, default=None, help="mm from the sheets' edge to the middle of the grab; default: the middle of the sheets")
+    ap.add_argument("--csv", type=Path, default=None, help="add one line with the result to this file")
     ap.add_argument("--device", default=None)
     a = ap.parse_args()
     fn.MU, fn.STRETCH, fn.IGNORE_NEAR, fn.IGNORE_RINGS, fn.PRESS = tuple(a.friction), a.stretch, a.near, a.rings, a.press
+    fn.FACES, fn.CLOTH_RADIUS = not a.points_only, a.radius
     fn.au.ROBOT_URDF, _ = gb.make_hand(a.robot)
+    solid = gb.solids(a.robot)
     cell = a.cell / 1000
     k = round(a.size / cell)
     g = (np.arange(k + 1) - k / 2) * cell
@@ -85,19 +93,22 @@ def main():
 
     sim = fn.FoldSim("bench", a.device, substeps=a.substeps, iterations=a.iterations, add_cloth=add)
     sim.prismatic |= {"bench_x", "bench_y", "bench_z"}
-    low = TT + fn.GRASP_HEIGHT
-    at = np.array([0.45, TT + 0.06, 0.03])  # x, z, opening
+    low = TT + fn.FINGER_REACH + a.tip / 1000
+    X = 0.45 if a.inset is None else 0.45 - k * cell / 2 + a.inset / 1000
+    at = np.array([X, TT + 0.06, 0.03])  # x, z, opening
 
     def pose():
         return dict(bench_x=at[0], bench_y=0.0, bench_z=at[1], bench_yaw=0.0, bench_lean=0.0, joint_r7r=at[2], joint_r7l=-at[2])
 
-    print(f"{a.robot} {a.layers} layers, {a.closed:g} mm, {a.cell:g} mm mesh, {a.substeps} x {a.iterations}, stretch x{a.stretch:g}, press x{a.press:g}, ignoring {a.near:g} cm and {a.rings} rings: {crossings(v, tri)} at the start", flush=True)
+    print(f"{a.robot} {a.layers} layers, {a.closed:g} mm, {a.cell:g} mm mesh, {a.substeps} x {a.iterations}, stretch x{a.stretch:g}, press x{a.press:g}, ignoring {a.near:g} cm and {a.rings} rings, {"points" if a.points_only else "faces"} against the fingers, radius {a.radius:g} cm, tips {a.tip:g} mm up, inset {a.inset}: {crossings(v, tri)} at the start", flush=True)
     sim.set_robot_pose(pose())
-    t0, frames = time.perf_counter(), 0
+    edge = np.unique(np.sort(np.r_[tri[:, :2], tri[:, 1:], tri[:, ::2]], 1), axis=0)
+    rest = np.linalg.norm(v[edge[:, 0]] - v[edge[:, 1]], axis=1)
+    t0, frames, row = time.perf_counter(), 0, {}
     shut = a.closed / 2000
-    for name, sec, to in (("down", 0.4, (0.45, low, 0.03)), ("closed", 0.6, (0.45, low, shut)), ("lifted", 0.8, (0.45, low + 0.08, shut)),
-                          ("moved", 0.6, (0.51, low + 0.08, shut)), ("laid", 0.6, (0.51, low + 0.02, shut)), ("opened", 0.4, (0.51, low + 0.02, 0.05)),
-                          ("left", 0.6, (0.51, low + 0.12, 0.05))):
+    for name, sec, to in (("down", 0.4, (X, low, 0.03)), ("closed", 0.6, (X, low, shut)), ("lifted", 0.8, (X, low + 0.08, shut)),
+                          ("moved", 0.6, (X + 0.06, low + 0.08, shut)), ("laid", 0.6, (X + 0.06, low + 0.02, shut)), ("opened", 0.4, (X + 0.06, low + 0.02, 0.05)),
+                          ("left", 0.6, (X + 0.06, low + 0.12, 0.05))):
         p0, m = at.copy(), round(sec * sim.fps)
         worst = 0
         for i in range(1, m + 1):
@@ -111,8 +122,20 @@ def main():
         frames += m
         c = sim.state_0.particle_q.numpy() / CM
         up = [int((c[j * n:(j + 1) * n, 2] > TT + 0.05).sum()) for j in range(a.layers)]
-        print(f"  {name:7s} edges through other cloth {now} (most {worst})" + (f", points up per layer {up} of {n}" if name in ("lifted", "moved") else ""), flush=True)
+        inside = gb.through(solid, c.astype(float), tri, np.array([at[0], 0.0, at[1], 0.0, 0.0, at[2]]))
+        long = (np.linalg.norm(c[edge[:, 0]] - c[edge[:, 1]], axis=1) / rest).max()
+        row |= {f"{name}_crossings": now, f"{name}_faces_in_fingers": inside, f"{name}_longest_edge": round(float(long), 2),
+                f"{name}_up": "/".join(f"{u / n:.2f}" for u in up)}
+        print(f"  {name:7s} crossings {now:4d} (most {worst}), faces in the fingers {inside:3d}, longest edge x{long:.2f}, points up per layer {up} of {n}", flush=True)
     print(f"  {(time.perf_counter() - t0) / frames:.2f} s/frame", flush=True)
+    if a.csv:
+        new = not a.csv.exists()
+        row = {k: v for k, v in vars(a).items() if k not in ("csv", "device")} | row | {"s_per_frame": round((time.perf_counter() - t0) / frames, 2)}
+        with open(a.csv, "a", newline="") as fh:
+            w = csv.DictWriter(fh, row.keys())
+            if new:
+                w.writeheader()
+            w.writerow(row)
 
 
 if __name__ == "__main__":

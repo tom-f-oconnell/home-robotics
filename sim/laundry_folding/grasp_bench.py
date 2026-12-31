@@ -49,6 +49,7 @@ import warp as wp
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fold_garment as fg  # noqa: E402
 import fold_newton as fn  # noqa: E402
+import tangle_check  # noqa: E402
 import variants  # noqa: E402
 
 CM, TT = fn.CM, fn.TABLE_TOP
@@ -218,8 +219,11 @@ def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear,
     def axes(b):
         return rot("y", b) @ rot("z", a) @ FLIP  # the hand's axes, in the order of AXES
 
+    # A tipped hand opens only a little and backs out along its fingers; opened wide, one finger would dig into the cloth below
+    loose = 0.008 if b1 else fg.GRIP_RELEASE
+
     def below(b):  # how far the lowest part of the fingers is below the TCP
-        return -min(((vf + g * ax) @ axes(b).T)[:, 2].min() for g in (opening / 2, closed / 2, fg.GRIP_RELEASE)
+        return -min(((vf + g * ax) @ axes(b).T)[:, 2].min() for g in ((loose,) if b == b1 and b1 else (opening / 2, closed / 2, fg.GRIP_RELEASE))
                     for vf, ax in fingers.values())
 
     reach = below(b)
@@ -264,8 +268,21 @@ def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear,
     sim.set_robot_pose(pose())
     go(0.3)
     grab = np.array([X_EDGE + inset, 0.0, TT + reach + grab_height])
-    go(0.7, line(grab))
-    go(0.6, g=closed / 2)
+    if lean:
+        # Down outside the edge, then in along the table, so that the lower finger goes under the cloth and not onto it. While the
+        # fingers close, the hand comes down as the lower one rises, so that it stays on the table
+        def low(g):
+            return -min(((vf + g * ax) @ axes(b).T)[:, 2].min() for vf, ax in fingers.values())
+
+        at = np.array([X_EDGE + inset, 0.0, TT + low(opening / 2) + grab_height])
+        state["p"] = at + [-0.05, 0, 0.05]
+        sim.set_robot_pose(pose())
+        go(0.5, line(at - [0.05, 0, 0]))
+        go(0.8, line(at))
+        go(0.6, lambda f: np.array([at[0], 0.0, TT + low(opening / 2 + f * (closed - opening) / 2) + grab_height]), g=closed / 2)
+    else:
+        go(0.7, line(grab))
+        go(0.6, g=closed / 2)
     held0 = between()
     marks = dict(closed=len(frames) - 1)
     # round the fold line, no further from it than the flap is wide
@@ -295,19 +312,25 @@ def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear,
         go(0.4, line(drop - [wipe, 0, 0]))
         drop = drop - [wipe, 0, 0]
     if release == "in_place":
-        go(0.6, g=fg.GRIP_RELEASE)
+        go(0.6, g=loose)
     else:  # two_stage: loosen, rise 3 cm, open wide
         go(0.4, g=fg.GRIP_SLACK)
         go(0.4, line(drop + [0, 0, 0.03]))
         go(0.4, g=fg.GRIP_RELEASE)
     marks["opened"] = len(frames) - 1
-    go(0.35, line(drop + [0, 0, 0.04]))
+    out_dir = -axes(b1)[:, 2]  # back along the fingers: straight up if they point down
+    go(0.35, line(drop + 0.04 * out_dir))
     marks["leaving"] = len(frames) - 1
-    go(0.35, line(drop + [0, 0, 0.08]))
+    go(0.35, line(drop + 0.08 * out_dir))
     up = int((cloth()[:, 2] > TT + 0.06).sum())
     go(0.4)
     shapes = solids(robot)
     deep = {k: through(shapes, frames[i], tri, hands[i]) for k, i in marks.items()}
+    # At the worst of closed, half-way over, opened and left: cloth edges through other cloth, and how far any is stretched
+    e = tangle_check.edges_of(tri)
+    rest = np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1)
+    crossed = max(len(tangle_check.crossings(np.asarray(frames[i], float), tri, e)) for i in marks.values())
+    longest = max((np.linalg.norm(frames[i][e[:, 0]] - frames[i][e[:, 1]], axis=1) / rest).max() for i in marks.values())
     want = np.c_[np.full(len(edge), X_EDGE + 2 * LINE), y0]
     end = cloth()
     off = np.linalg.norm(end[edge][:, :2] - want, axis=1) * 100
@@ -323,10 +346,11 @@ def bench(robot, device, yaw, lean, inset, opening, closed, release, drop_clear,
              off_mid=round(float(off[mid].mean()), 1), off_all=round(float(off.mean()), 1),
              off_worst=round(float(off.max()), 1), flat=round(float(flat), 1), wipe_mm=round(wipe * 1000, 1),
              wipe_clear_mm=round(wipe_clear * 1000, 1), grab_mm=round(grab_height * 1000, 1),
+             radius_mm=fn.CLOTH_RADIUS * 10, faces=fn.FACES, crossings=crossed, longest_edge=round(float(longest), 2),
              **{f"deep_{k}": x for k, x in deep.items()}, up=up, wall_s=round(time.perf_counter() - t0))
     out.mkdir(parents=True, exist_ok=True)
     name = f"{robot}_y{yaw:g}_l{lean:g}_i{r['inset_mm']:g}_o{r['opening_mm']}_c{r['closed_mm']:g}_{release}_d{r['drop_clear_mm']:g}_{r['cell_mm']:g}mm" + (f"_w{r['wipe_mm']:g}_{r['wipe_clear_mm']:g}" if wipe else "") + (f"_g{r['grab_mm']:g}" if grab_height != 0.001 else "") + (f"_t{lean_drop:g}" if lean_drop is not None else "")
-    np.savez_compressed(out / f"{name}.npz", cloth=np.array(frames, np.float32)[::3], hand=np.array(hands)[::3],
+    np.savez_compressed(out / f"{name}_r{fn.CLOTH_RADIUS * 10:g}{'f' if fn.FACES else ''}_g{r['grab_mm']:g}.npz", cloth=np.array(frames, np.float32)[::3], hand=np.array(hands)[::3],
                         tris=tri, result=json.dumps(r))
     path = out / "bench.csv"
     new = not path.exists()
@@ -364,7 +388,10 @@ def main():
     ap.add_argument("--device", default=None)
     ap.add_argument("--out", type=Path, default=Path("fold_runs/bench"))
     ap.add_argument("--friction", type=num(float), default=None, help="as in fold_garment.py, with commas")
+    ap.add_argument("--faces", action="store_true", help="fold_newton.FACES: fingers can't go through the cloth")
+    ap.add_argument("--radius", type=float, default=fn.CLOTH_RADIUS, help="cm, fold_newton.CLOTH_RADIUS")
     a = ap.parse_args()
+    fn.FACES, fn.CLOTH_RADIUS = a.faces, a.radius
     globals().update(DEPTH=a.depth, LINE=a.line, X_EDGE=min(X_EDGE, 0.75 - a.depth))
     fn.MU = tuple(a.friction) if a.friction else None
     for case in itertools.product(a.robot, a.yaw, a.lean, a.inset, a.opening, a.closed, a.release, a.drop_clear, a.grab_height):
