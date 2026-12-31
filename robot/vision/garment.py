@@ -124,8 +124,17 @@ class Table:
         n, parts, st, _ = cv2.connectedComponentsWithStats(m)
         if n < 2:
             return None
-        # an arm across a sleeve cuts it in two, so keep every piece that isn't a speck
-        return np.isin(parts, 1 + np.flatnonzero(st[1:, 4] > 0.02 * st[1:, 4].max())).astype(np.uint8) * 255
+        # An arm across a sleeve cuts it in two, so keep every piece that isn't a speck and has the garment's hue.
+        # Without the second rule the dark shadow of a gripper beside the garment counts as cloth.
+        tint = r - light[..., None]
+        main = 1 + int(st[1:, 4].argmax())
+        of = np.median(tint[parts == main], 0)
+        keep = [main]
+        for i in range(1, n):
+            if i != main and st[i, 4] > 0.02 * st[main, 4]:
+                if np.linalg.norm(of) < 0.15 or np.median(tint[parts == i], 0) @ of > 0.5 * of @ of:
+                    keep.append(i)
+        return np.isin(parts, keep).astype(np.uint8) * 255
 
 
 def fit_picture(m, side=SIDE, margin=MARGIN):
@@ -203,6 +212,12 @@ def points_in(m, trousers: bool, turns=4, up=None):
     near = d[best, :, np.arange(6)] < 0.05 * max(bw, bh)
     wt = near * ss.T + 1e-9
     p = (wt[:, :, None] * ps.transpose(1, 0, 2)).sum(1) / wt.sum(1)[:, None]
+    # every point lies on the outline: a waistband corner well beside the cloth goes to the nearest place on it
+    cloth = np.argwhere(m > 0)[:, ::-1]
+    for i in (0, 1) if trousers else ():  # leg ends are marked where the outer edge and the hem would meet, often beside it
+        d = np.linalg.norm(cloth - p[i], axis=1)
+        if d.min() > 0.05 * max(bw, bh):
+            p[i] = cloth[d.argmin()]
     return p, votes.max(0) / turns
 
 
