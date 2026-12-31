@@ -56,6 +56,8 @@ CLEAR = 0.004  # m, fingertips above the cloth where they let go
 FADE = 0.45  # m, without cloth simulation: how far beyond a hand a pulled leg still moves, less and less
 PADS = (0.25, 0.61, 1.0, 0.61)  # friction: cloth on cloth, table, the fingers' inner faces, the rest of them. Guesses but the third
 SHORT = 0.03  # m, a long flap is let go this much before its mark, like the long trousers' legs
+CREASE_BACK = 0.025  # m, a T-shirt's first crease ends this much nearer to its edge than planned (4 to 7 cm on hal, adult18): the side springs
+# back a little and the crease is round. Then the second side's place is out of reach
 TAUT = 0.03  # m, two hands on a long edge move this much apart each: with less, the middle of a T-shirt's
 # side sagged and stayed behind (hal, adult5; 5 cm of slack in 75 is about 11 cm of sag)
 SPREAD = 0.10  # m, two hands on a strip's end hold it this far from its middle
@@ -262,7 +264,9 @@ class Adult:
         ways += [({s: mid}, half - (HAND_Y if s == "l" else -HAND_Y)) for s in ("lr" if sign > 0 else "rl")]
         where = 0.0
         # The pitch arms can't tip a hand to the left or right: straight down then, which holds a little less (run_edge_sweep.sh)
-        for xs, along, tip in [(*w, t) for t in (None, 0.0) for w in ways]:
+        # Last, one hand up to 5 cm nearer than the middle, for a strip that lies too far off to be taken there.
+        nearer = [({s: x - d}, along, 0.0) for d in (0.03, 0.05) for xs, along in ways if len(xs) == 1 for s, x in xs.items()]
+        for xs, along, tip in [(*w, t) for t in (None, 0.0) for w in ways] + nearer:
             if abs(along - where) > 1e-6:
                 self.drive(along=along - where)
             where = along
@@ -352,7 +356,7 @@ class Adult:
 
     def strip_room(self):
         """How wide a T-shirt's strip may stay, m: if it's folded in thirds shorter than the pass rule's short side, its width can be the long side."""
-        return (MAX_SIZE[1] if np.ptp(np.quantile(self.plan_cloth()[:, 1], [0.005, 0.995])) / 3 < MAX_SIZE[0] - 0.03 else MAX_SIZE[0]) - 0.02
+        return (MAX_SIZE[1] if np.ptp(np.quantile(self.plan_cloth()[:, 1], [0.005, 0.995])) / 3 < MAX_SIZE[0] - 0.03 else MAX_SIZE[0]) - 0.01
 
     def fold_top(self):
         k = self.plan_keys()
@@ -370,7 +374,7 @@ class Adult:
                 i, ys = self.side_hands()  # beside the shoulder it hung over the table's edge, where no finger gets under it
             k = self.plan_keys()
             if side == 0:
-                line = k[[0, 1, 4, 5], 0].mean() - strip / 2
+                line = k[[0, 1, 4, 5], 0].mean() - strip / 2 + CREASE_BACK
             else:  # as far from the first crease as the strip is wide
                 c = self.plan_cloth()
                 body = c[np.abs(c[:, 1] - k[list(i), 1].mean()) < 0.15, 0]
