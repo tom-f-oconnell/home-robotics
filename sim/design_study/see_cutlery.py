@@ -22,7 +22,8 @@ from dish_unloading.items import CUTLERY, ITEM_TYPES  # noqa: E402
 from dish_unloading.perception import StorageMap  # noqa: E402
 from vision import detector  # noqa: E402
 from vision.camera import Camera, Frame, Mounting, _turn  # noqa: E402
-from vision.leaning import Leaning, LeaningFinder, assign  # noqa: E402
+from vision.fingers import HeldFinder, calibrate, mesh_edges, moved  # noqa: E402
+from vision.leaning import Leaning, LeaningFinder, assign_margin, together  # noqa: E402
 
 g, scene = uo.g, uo.scene
 CAM = "r_wrist_cam"
@@ -35,11 +36,15 @@ class CutleryEyes:
         self.looks = []  # what each closer look gave, for the log: how sure, kind, mm moved
         self.m, self.d, self.ctrl = sc.model, sc.data, sc.ctrl
         self.finder = LeaningFinder({t: ITEM_TYPES[t].dims for t in CUTLERY})
+        self.holds = HeldFinder({t: ITEM_TYPES[t].dims for t in CUTLERY})
+        self.near = {}  # how well each kind fitted in the last closer look
+        self.right = None  # what to put right in the camera's place on the hand, see calibrate()
         self.camera = Camera(self.m, CAM, seed=seed)
         # The camera sits a little differently on the hand than the robot believes. That error turns
         # with the hand, so it is added here rather than by Camera, which keeps it fixed in the room.
         self.camera.dp, self.camera.dr = np.zeros(3), np.zeros(3)
-        rng, mt = np.random.default_rng(900 + seed), Mounting()
+        self.rng = rng = np.random.default_rng(900 + seed)
+        mt = Mounting()
         self.dp, self.dR = mt.pos * rng.standard_normal(3), _turn(mt.rot * rng.standard_normal(3))
         m, d = self.m, self.d
         cam, b = m.camera(CAM).id, m.body("link_r6").id
@@ -106,6 +111,63 @@ class CutleryEyes:
                 frames.append(self._snap())
         return frames
 
+    # ------------------------------------------------------------ what is in the hand
+    def _fingers(self):
+        """The two fingers' shapes and where they are in the hand's axes, as the gripper's motor tells:
+        [(corners, triangles)]."""
+        m, d = self.m, self.d
+        p, R = g.tcp_pose(m, d, "r")
+        out = []
+        for i in range(m.ngeom):
+            if m.body(m.geom_bodyid[i]).name in g.FINGERS["r"] and m.geom_group[i] == 2 and m.geom_dataid[i] >= 0:
+                k = m.geom_dataid[i]
+                V = m.mesh_vert[m.mesh_vertadr[k]:m.mesh_vertadr[k] + m.mesh_vertnum[k]]
+                F = m.mesh_face[m.mesh_faceadr[k]:m.mesh_faceadr[k] + m.mesh_facenum[k]]
+                Rg = R.T @ d.geom_xmat[i].reshape(3, 3)
+                out.append((V @ Rg.T + R.T @ (d.geom_xpos[i] - p), F))
+        return out
+
+    def _in_hand(self):
+        """A picture, with the camera's place in the hand's axes."""
+        f = self._snap()
+        p, R = g.tcp_pose(self.m, self.d, "r")
+        return Frame(f.rgb, f.depth, f.f, R.T @ (f.pos - p), R.T @ f.R)
+
+    def calibrate(self):
+        """Look at the open fingers to learn where the camera really is on the hand."""
+        frames, edges = [], []
+        for o in (0.05, 0.02):
+            g.set_gripper(self.ctrl, "r", o, 1.0)
+            frames.append(self._in_hand())
+            e = [mesh_edges(V, F) for V, F in self._fingers()]
+            edges.append(tuple(np.concatenate(q) for q in zip(*e)))
+        t, w, s = calibrate(frames, edges)
+        self.right = (t, w) if s > 0.6 else False  # False: can't tell
+        self.log(f"camera on the hand: {np.round(1000 * t, 1).tolist()} mm off, fingers match {s:.2f}")
+
+    def held(self, kind, upper, stay=0.1):
+        """What the piece in the fingers is, now that all of it shows. kind: what it was taken for, kept
+        unless another fits better by `stay`, counting the last look before the grip too. upper: how far its upper end is above the fingertips."""
+        if not self.right:
+            return kind
+        p0, R0 = g.tcp_pose(self.m, self.d, "r")
+        frames = []
+        for x, up in ((0.0, 0.0), (0.04, 0.05), (-0.04, 0.03)):  # so that the background moves; never down
+            if up:
+                g.move_tcp_pose(self.ctrl, "r", p0 + x * R0[:, 0] + [0, 0, up], R0, seconds=0.8)
+            self.ctrl.run(0.3)
+            frames.append(moved(self._in_hand(), *self.right))
+        self.holds.look(frames, [V[t] for V, F in self._fingers() for t in F])
+        gap = sum(abs(self.d.qpos[self.m.joint(f"joint_r7{k}").qposadr[0]]) for k in "lr") + 0.0007 * self.rng.standard_normal()
+        got = self.holds.find(upper, gap)
+        self.looks.append(["in hand", {o.type: round(o.score, 2) for o in got}, {t: round(v, 2) for t, v in self.near.items()}])
+        least = self.near.get(kind, 0.0) - 0.3  # a kind that look had ruled out
+        both = {o.type: o.score + max(self.near.get(o.type, least), least) for o in got}
+        best = max(both, key=both.get)
+        if kind not in self.near:  # no last look to weigh it against
+            stay += 0.2
+        return best if both[best] > both[kind] + stay else kind
+
     # ------------------------------------------------------------ the drawer
     def storage(self) -> StorageMap:
         """What each slot of the open drawer is for, and which way the pieces in it face."""
@@ -119,7 +181,14 @@ class CutleryEyes:
         frames = self.pictures(o + [0, 0, 0.02], 0.45)
         if len(frames) < 2:
             return StorageMap({}, {})
-        got = assign(self.finder.lying(frames, slots))
+        finds = self.finder.lying(frames, slots)
+        got, margin = assign_margin(finds)
+        if margin < 0.25:  # two kinds could as well be the other way round: look again, from closer
+            frames = self.pictures(o + [0, 0, 0.02], 0.40)
+            if len(frames) > 1:
+                finds = together(finds, self.finder.lying(frames, slots))
+                got, after = assign_margin(finds)
+                self.log(f"looked at the drawer twice: sure by {margin:.2f}, then {after:.2f}")
         detector.forget_boxes()  # not needed for the basket, and it holds a lot of memory
         t2z = {t: names[k] for t, (k, _) in got.items()}
         conv = {names[k]: "+y" if (R.T @ f.R[:, 0])[1] > 0 else "-y" for k, f in got.values()}
@@ -149,16 +218,43 @@ class CutleryEyes:
         low = (find.pos - up * ITEM_TYPES[find.type].dims[0] / 2 - o) @ R
         return int(np.argmin([np.hypot(low[0] - (a + b) / 2, low[1] - (c + e) / 2) for a, b, c, e in self._cells()]))
 
+    def _free(self, to, R) -> bool:
+        """Can the hand go straight there: in the same posture, and touching nothing on the way?"""
+        m, d, ctrl = self.m, self.d, self.ctrl
+        d2 = mujoco.MjData(m)
+        c2 = type(ctrl)(m, d2)
+        d2.qpos[:] = d.qpos
+        mujoco.mj_forward(m, d2)
+        already = {b for _, b in g.robot_collisions(m, d2, tol=0.001)}
+        q0, p0 = d.qpos[ctrl.qadr["r"]].copy(), g.tcp_pose(m, d, "r")[0]
+        for f in (0.33, 0.67, 1.0):
+            p = p0 + f * (to - p0)
+            q, _ = c2._ik_once("r", p, False, 150, None, R)
+            d2.qpos[c2.qadr["r"]] = q
+            mujoco.mj_forward(m, d2)
+            pq, Rq = g.tcp_pose(m, d2, "r")
+            if np.linalg.norm(pq - p) > 0.008 or np.trace(Rq.T @ R) < 1 + 2 * np.cos(0.1) or np.abs(q[1:] - q0[1:]).max() > 0.7:
+                return False
+            if {b for _, b in g.robot_collisions(m, d2, tol=0.001)} - already:
+                return False
+        return True
+
     def closer(self, pos, R, seen, enough=1.1):
         """A second look from where the hand waits, 10 cm before the grip: three pictures a few cm
         apart, with the piece twice as near as in basket(). (type, position, rotation), or None."""
         frames = []
         for dx, dz in ((0.03, -0.03), (-0.03, -0.03), (0.0, 0.0)):
-            g.move_tcp_pose(self.ctrl, "r", pos + R[:, 0] * dx + R[:, 2] * dz, R, seconds=0.6)
-            self.ctrl.run(0.2)
-            frames.append(self._snap())
+            # less far aside, or further back, where the arm would have to fold over or touch something
+            for k, back in ((1, 0), (1, 0.03), (0.6, 0), (0.6, 0.03), (0.3, 0.05)) if dx else ((1, 0), (1, 0.03)):
+                to = pos + R[:, 0] * dx * k + R[:, 2] * (dz - back)
+                if self._free(to, R):
+                    g.move_tcp_pose(self.ctrl, "r", to, R, seconds=0.6)
+                    self.ctrl.run(0.2)
+                    frames.append(self._snap())
+                    break
         f = self.finder.again(frames, Leaning(*seen, 1.0, {}), stands=self.stands)
         ok = f is not None and f.sure > enough
+        self.near = {t: a + b for t, (a, b) in f.scores.items()} if f else {}
         self.looks.append((round(float(f.sure), 2) if f else 0.0, f.type if f else "", round(1000 * np.linalg.norm(f.pos - seen[1])) if f else None))
         return (f.type, f.pos, f.R) if ok else None
 

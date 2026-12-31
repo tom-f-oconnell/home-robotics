@@ -57,7 +57,7 @@ Loading dishes, unloading them and putting cutlery away have been tried both way
 | [Put cutlery away](sim/design_study/README.md#the-robot-opens-the-drawer-and-finds-the-cutlery-itself---vision) in the right drawer slots | 56 of 60 | **50 of 60** on the same two layouts, whose misses led to the last fixes; 51 of 68 on two layouts not used for that |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md) | 16 of 16 runs | not tried |
 | [Fold doll-sized garments](sim/laundry_folding/README.md) | 58 of 66: all shorts and long trousers, 19 of 22 long tops, 5 of 10 short tops. **Unconfirmed:** a simulator fault, see below | not tried |
-| [Fold clothes in Tom's sizes](robot/vision/README_garments.md), checked without cloth (the arms' moves, not how cloth behaves). On simulated cloth the first long trousers failed both ways | 42 of 42: shorts, long trousers, T-shirts (trousers and shorts mostly on older code) | **41 of 42** |
+| [Fold clothes in Tom's sizes](robot/vision/README_garments.md), checked without cloth (the arms' moves, not how cloth behaves). No valid run on simulated cloth yet | 42 of 42: shorts, long trousers, T-shirts (trousers and shorts mostly on older code) | **41 of 42** |
 | [Put folded clothes in drawers](sim/clothes_storage/README.md) | 53 of 60 by pulling the fold to the table's edge, with 12 cm wide jaws; 6 of 10 with a tray (new dressers) | partly: it looks for the right drawer and a free spot, but the simulator names the clothes and says where the garment is |
 | [Clear a 3D printer's bed](docs/task-learning.md) (stock robot) | 5 of 6 layouts | not tried |
 | [Mop a room](docs/new_tasks/wetjet_mopping.md) | 8 of 8 runs, covering 52 to 69% of the open floor | not tried |

@@ -319,10 +319,10 @@ class AhaRobotUnloader:
                 rest = [w for w in ways if not w[0].startswith(("cutlery_edges", "cutlery_turned"))]
                 # chef knife: hand leaning toward the blade first; the other way it ends up pointing
                 # back at the robot when the knife is laid down with its handle toward the robot
-                away = [w for w in rest if w[0].startswith("cutlery_flat_") and w[0].split("_")[3].startswith("-")]
+                away = [w for w in rest if w[0].startswith("cutlery_flat_") and w[0].split("_")[3:4] and w[0].split("_")[3].startswith("-")]
                 rest = [w for w in rest if not any(w is x for x in away)]
                 # and near its balance point rather than by the end, so that it stays level
-                rest.sort(key=lambda w: int(w[0].split("_")[2]) if w[0].startswith("cutlery_flat_") else 0)
+                rest.sort(key=lambda w: int(w[0].split("_")[2]) if w[0].split("_")[2:3] and w[0].split("_")[2].isdigit() else 0)
                 groups = [g for g in (deep, firm, shallow, turned, rest, away) if g]  # squarest and firmest grip first
                 if seen:
                     groups = [[w for w in g if w[0].endswith("_wide") == wide] for g in groups for wide in (True, False)]
@@ -393,6 +393,8 @@ class AhaRobotUnloader:
             else:
                 G.move_tcp_pose(e.ctrl, s, *pre, seconds=1.0)
                 G.move_tcp_pose(e.ctrl, s, tcp, Rt, seconds=1.0)
+            if seen:  # how far its upper end is above the fingertips
+                self.upper = ITEM_TYPES[kind].dims[0] / 2 - abs((G.tcp_pose(m, d, s)[0] - seen[1]) @ seen[2][:, 0])
             G.close_gripper(e.ctrl, s)
             if seen and not G.holding(m, d, s, name):  # it may be the piece next to it
                 name = next((n for n in loose if G.holding(m, d, s, n)), name)
@@ -408,6 +410,17 @@ class AhaRobotUnloader:
                     self.seen = seen
                 continue
             p, Rnow = G.tcp_pose(m, d, s)
+            if kind in CUTLERY:
+                before = e.frame_pose("cutlery_basket")[0][2]
+                G.move_tcp_pose(e.ctrl, s, p + [0, 0, 0.04], Rnow, seconds=0.6)
+                if e.frame_pose("cutlery_basket")[0][2] > before + 0.01:  # it hangs on too: put it back
+                    G.move_tcp_pose(e.ctrl, s, p, Rnow, seconds=0.8)
+                    G.set_gripper(e.ctrl, s, opening, 0.3)
+                    G.move_tcp_pose(e.ctrl, s, *pre, seconds=0.8)
+                    failed.append(f"{gname} lifted the basket")
+                    if closer:
+                        break
+                    continue
             G.move_tcp_pose(e.ctrl, s, p + [0, 0, 0.25], Rnow, seconds=2.0)
             if not G.holding(m, d, s, name):
                 failed.append(f"{gname} dropped it")
