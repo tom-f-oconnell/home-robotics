@@ -319,6 +319,7 @@ class Episode:
         # finger collision meshes, to measure how close the fingertips come to the table
         self.finger_meshes = finger_meshes(self.m)
         self.min_table_gap, self.min_table_gap_at = np.inf, (0.0, "")
+        self.most_sunk, self.most_sunk_at = 0, 0.0  # cloth points inside the table
         self.retries_left = self.retries = self.fold_misses = 0
         for s in "rl":
             self.d.qpos[self.ctrl.qadr[s]] = self.ctrl.ik(s, PARK[s], down=True, iters=400)
@@ -396,6 +397,9 @@ class Episode:
             self.sim.set_robot_target(p)
             self.sim.step()
             self.cloth_frames.append(self.sim.state_0.particle_q.numpy() / CM)
+        sunk = len(fn.in_table(self.cloth_frames[-1], fn.TABLE["x"], fn.TABLE["y"]))
+        if sunk > self.most_sunk:
+            self.most_sunk, self.most_sunk_at = sunk, self.now()
         self.qpos_frames.append(row)
         n = len(self.qpos_frames)
         if n == self.replay_until:
@@ -1466,6 +1470,9 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
     if not fingers_clear:
         t_, f_ = ep.min_table_gap_at
         err = (err + "; " if err else "") + f"fingertips {-table_mm} mm inside the table ({f_} at {t_} s)"
+    # Cloth inside the table is stuck there, and what the run shows is not folding.
+    if ep.most_sunk:
+        err = (err + "; " if err else "") + f"{ep.most_sunk} cloth points inside the table (at {ep.most_sunk_at} s)"
     # Nor can an arm change posture between two frames.
     speed = round(ep.max_joint_speed, 1)
     hands_steady = ep.max_joint_speed <= JUMP_SPEED
@@ -1473,7 +1480,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
         t_, s_ = ep.max_joint_speed_at
         err = (err + "; " if err else "") + f"{'right' if s_ == 'r' else 'left'} arm jumped ({speed} rad/s at {t_} s)"
     row = dict(garment=kind, asset=ep.g.name, seed=seed, vertices=len(ep.g.vertices), device=device or "default",
-               success=bool(ok and arms_clear and fingers_clear and hands_steady and not refused), refused=refused, frames=len(ep.qpos_frames),
+               success=bool(ok and arms_clear and fingers_clear and hands_steady and not ep.most_sunk and not refused), refused=refused, frames=len(ep.qpos_frames),
                sim_seconds=round(len(ep.qpos_frames) / ep.sim.fps, 1),
                wall_seconds=round(wall, 1), worst_ik_mm=round(ep.worst_ik * 1000, 1), grip="assumed" if ep.firm else "simulated",
                footprint_ratio=round(area_ratio, 2), pile_cm=round(pile_cm, 1),
@@ -1481,7 +1488,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
                details=json.dumps({n: d["cm"] for n, d in details.items()}),
                rule_pass=bool(ok), arm_gap_mm=gap_mm, release=release, level_share=round(level_end, 2),
                level_share_flat=round(level_start, 2), fold_misses=ep.fold_misses, retries=ep.retries,
-               table_gap_mm=table_mm, grab_height_mm=round(grab_height * 1000, 1), max_joint_speed=speed,
+               cloth_in_table=ep.most_sunk, table_saves=int(ep.sim.table_saves.numpy()[0]), table_gap_mm=table_mm, grab_height_mm=round(grab_height * 1000, 1), max_joint_speed=speed,
                unhooks_allowed=unhooks, drop_clear_mm=round(drop_clear * 1000, 1),
                resumed_at_s=round(ep.frames_replayed / ep.sim.fps, 2) if resume else "",
                side_path=side_path if kind == "top_short" else "",

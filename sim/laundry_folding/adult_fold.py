@@ -241,7 +241,11 @@ class Adult:
         if self.begin:
             z = np.load(self.begin[0], allow_pickle=False)
             i = np.flatnonzero((z["fold"] == self.begin[1]) & (z["event"] == "plan"))[0]
-            self.put_cloth(z["cloth_mm"][i] / 1000.0)
+            c = np.array(z["cloth_mm"][i] / 1000.0, float)
+            under = fn.in_table(c, TABLE["x"], TABLE["y"], 0.0)  # recorded before the table kept them out
+            c[under, 2] = fn.TABLE_TOP + fn.TABLE_SKIN
+            self.note("took over", points_lifted_out_of_table=len(under))
+            self.put_cloth(c)
             self.folds_done = self.begin[1] - 1
             self.note("began from a recording", keys=self.keys())
             self.wait(0.5)
