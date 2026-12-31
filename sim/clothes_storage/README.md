@@ -19,6 +19,10 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `shelf_bench.py`, `run_shelf.sh`, `plate_bench.py` | Newton cloth: a pull-out shelf, a table leaf or a slippery plate that leaves the fold's edge sticking out |
 | `run_release.sh`, `run_two_hands.sh`, `run_jaws.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
 
+> **All cloth scores on this page are unconfirmed (2026-12-31).** The cloth simulation ignored contact between cloth that starts less than 5 mm apart. The layers of a fold do, so they could
+> pass through each other: recordings show thousands of such crossings, in neat piles and in whole garments. This affects every test on cloth here: the tray (16 of 16 and 6 of 6), one hand, two hands, the jaws,
+> shelf, leaf and friction. They'll be rerun with the corrected setting. The scores of robots with garments that can't unfold, the drawer map and the socks don't use this simulation.
+
 ## Sizes: large men's clothes
 
 Since 2026-12-30 the clothes are the sizes of a man who wears large tops, 32 x 34 trousers and low-cut ankle socks for shoe sizes 8 to 12 (`dresser.TYPES`, `sock_scene.py`).
