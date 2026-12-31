@@ -158,6 +158,10 @@ First folds on whole garments, tall_onepost unless said, 5 N (hal, one run each)
 With 10 N and the friction corrected (a01ca5d): long trousers on tall_onepost, fold 1: 1.6 and 3.5 cm off, and nothing slipped between lift and drop. The T-shirt's cuff hung 1 cm over the table's edge, so its sleeve was still turned in
 first, and taken there: pitch_onepost lost it, tall_onepost held it thinly (5.7 cm off). Now only the cloth beside the shoulder decides that. From the shirt as it lay in that run, both designs plan and move through all 4 folds without cloth.
 
+Later results at 10 N (one run each): T-shirt, side with sleeve (e32ef0c): 2.2 and 2.4 cm off on tall_onepost, 1.9 and 2.8 on pitch_onepost. Long trousers, folds 1 and 2: 1.6 / 3.5 and 4.6 / 2.7 cm on tall_onepost, 0.5 / 5.1 and 3.9 / 4.7 on pitch_onepost.
+Fold 3 of the trousers, which takes the upper leg's edge on to its place, failed on tall_onepost: the left hand went in 1 cm too high and closed on air, because the upper leg's own edge was counted as what lies under it. That is now measured beside the flap,
+and the flap's edge is where the cloth steps up. `--ends-from CUT_NPZ 3` goes on from the start of that fold in a recording.
+
 **Sixth fault: held cloth crept out of the fingers.** Newton's friction setting `friction_epsilon` is meant in m/s, and this simulation counts in cm, so it was 100 times too fine for the solver. With 1 N hanging from cloth pressed with 5 N
 it slipped at 2.2 cm/s; with the setting right, 0.2 (`grip_bench.py`; by hand it should not move up to 10 N). At 3 N it still slips, 3 cm/s, so the simulated grip remains weaker than a real one. With 10 N of grip that is 1.5 (four sheets: 1 to 2, against 60 with 5 N), so the routine now grips with 10 N, a quarter of the estimate for the real gripper. One small piece of the trousers' edge was clean with it; `run_sleeve_check.sh` compares the two. Layers start sliding over each
 other at the same slope as before. Corrected in `fold_newton.FRICTION_EPSILON`, for every simulation that uses `FoldSim`; no garment has been folded whole with it yet.

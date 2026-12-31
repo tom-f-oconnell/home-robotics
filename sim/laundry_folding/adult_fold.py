@@ -163,8 +163,13 @@ class Adult:
             to = self.under_edge(y)
             if x is None or to is None or x - to < 0.015:
                 continue
+            # What the lower finger slides in on: the leg underneath, or the bare table where the flap lies past that leg.
+            # Measured clear of the flap itself: with its edge included the hand went in 1 cm too high and closed on air (hal's adult17).
+            under = self.top_at([x - 0.045, y], r=0.015)
+            if self.eyes is None:
+                x = self.step_edge(x, y, under)
             grab[s], drop[s] = np.array([x + self.inset, y, fg.TT]), np.array([to + self.inset, y, fg.TT])
-            grab[s][2] = self.top_at([x - 0.03, y])  # the lower finger slides in on the leg underneath
+            grab[s][2] = under
             odir[s] = np.array([1.0, 0.0, 0.0])
         if grab:
             self.pulling = True
@@ -184,6 +189,13 @@ class Adult:
         c = self.cloth()[self.flap]
         c = c[np.abs(c[:, 1] - y) < 0.03]
         return float(np.median(c[:, 0])) if len(c) else None
+
+    def step_edge(self, x, y, under):
+        """Where the flap's edge really starts near x: the first step up from `under` on the way in. What was in the hands may
+        have curled back, so that the outer edge of the bunch lies up to 2 cm from it."""
+        c = self.cloth()
+        c = c[(np.abs(c[:, 1] - y) < 0.02) & (np.abs(c[:, 0] - x) < 0.03) & (c[:, 2] > under + 0.0025)]
+        return float(np.quantile(c[:, 0], 0.02)) if len(c) else x
 
     def under_edge(self, y):
         """x of the lower leg's edge on the robot's side; with --eyes, the outline's."""
@@ -239,17 +251,8 @@ class Adult:
         self.move_joints(1.5, self.q_park)
         if self.stop_after == 0:
             raise StopIteration("only let the garment settle (--folds 0)")
-        if self.begin:
-            z = np.load(self.begin[0], allow_pickle=False)
-            i = np.flatnonzero((z["fold"] == self.begin[1]) & (z["event"] == "plan"))[0]
-            c = np.array(z["cloth_mm"][i] / 1000.0, float)
-            under = fn.in_table(c, TABLE["x"], TABLE["y"], 0.0)  # recorded before the table kept them out
-            c[under, 2] = fn.TABLE_TOP + fn.TABLE_SKIN
-            self.note("took over", points_lifted_out_of_table=len(under))
-            self.put_cloth(c)
-            self.folds_done = self.begin[1] - 1
-            self.note("began from a recording", keys=self.keys())
-            self.wait(0.5)
+        if self.begin and (self.kind != "pant_long" or self.begin[1] > 4):
+            self.take_over(self.begin[1])
             self.fold_ends(quarters=self.kind == "pant_long")
         elif self.kind == "top_short":
             self.fold_top()
@@ -259,6 +262,21 @@ class Adult:
             self.fold_legs(quarters=False)
         else:
             raise fg.Refused(f"no adult routine for {self.kind} yet")
+
+    def recorded(self, fold):
+        """The cloth as the recording named in --ends-from has it when this fold was planned, seen from where the robot stood then."""
+        z = np.load(self.begin[0], allow_pickle=False)
+        i = np.flatnonzero((z["fold"] == fold) & (z["event"] == "plan"))[0]
+        return np.array(z["cloth_mm"][i] / 1000.0, float)
+
+    def take_over(self, fold):
+        c = self.recorded(fold)
+        under = fn.in_table(c, TABLE["x"], TABLE["y"], 0.0)  # recorded before the table kept them out
+        c[under, 2] = fn.TABLE_TOP + fn.TABLE_SKIN
+        self.put_cloth(c)
+        self.folds_done = fold - 1
+        self.note("began from a recording", points_lifted_out_of_table=len(under), keys=self.keys())
+        self.wait(0.5)
 
     def sleeve_in(self):
         """Turn what sticks out on the near side over the line of the side seam at the hem. False if nothing does."""
@@ -336,6 +354,13 @@ class Adult:
 
     def fold_legs(self, quarters):
         self.laid = []
+        first = self.begin[1] if self.begin else 1  # --ends-from: the folds before this one are in the recording
+        if self.begin:
+            c = self.recorded(1)  # which points are which leg's shows only before the first fold. The robot had driven to that fold's
+            self.put_cloth(c)  # middle by then: undo it
+            y = self.plan_keys()
+            y = y[[0, 4] if y[0][0] + y[4][0] < y[1][0] + y[5][0] else [1, 5], 1].min()
+            self.put_cloth(c + [0, y + 0.03, 0])
         k = self.plan_keys()
         near = (0, 4) if k[0][0] + k[4][0] < k[1][0] + k[5][0] else (1, 5)
         far = (1, 5) if near == (0, 4) else (0, 4)
@@ -348,20 +373,27 @@ class Adult:
         self.flap = np.flatnonzero(np.abs(c[:, 0] - at) < 0.012)  # the outer seam of the leg on top
         self.top_layer = c[:, 0] < line
         where = 0.0
-        for a, b in parts:
+        for i, (a, b) in enumerate(parts, 1):
             m = 0.5 * (a + b) if quarters else 0.0
-            self.drive(along=m - where)
+            if i >= first:
+                self.drive(along=m - where)
+                if i == first > 1:
+                    self.take_over(i)
+                self.across([a - m, b - m], line)
             where = m
-            self.across([a - m, b - m], line)
-        self.drive(along=-where)
-        self.drive(turn=True)
+        if first <= len(parts):
+            self.drive(along=-where)
+            self.drive(turn=True)
         where = 0.0
-        for a, b in parts:
+        for i, (a, b) in enumerate(parts, len(parts) + 1):
             a, b = -b, -a
             m = 0.5 * (a + b) if quarters else 0.0
-            self.drive(along=m - where)
+            if i >= first:
+                self.drive(along=m - where)
+                if i == first:
+                    self.take_over(i)
+                self.pull_on([a - m, b - m])
             where = m
-            self.pull_on([a - m, b - m])
         self.drive(along=-where)
         self.fold_ends(quarters)
 
@@ -484,7 +516,7 @@ def main():
     ap.add_argument("--grip", type=float, default=GRIP, help="m between the closed fingers")
     ap.add_argument("--force", type=float, default=None, help="N, how hard the fingers press (fold_garment.GRIP_FORCE)")
     ap.add_argument("--ends-from", nargs=2, metavar=("CUT_NPZ", "FOLD"), default=None, help="trousers: take the cloth as it lay before"
-                    " this fold in a cut recording (cloth_mm, fold, event) of the same garment, and fold only the ends")
+                    " this fold in a cut recording (cloth_mm, fold, event) of the same garment, and go on from there; long trousers from any fold, shorts only the ends")
     ap.add_argument("--end-lift", type=float, default=Adult.end_lift, help="how high the ends are carried, as a share of how far")
     ap.add_argument("--stretch", type=float, default=1.0, help="times the cloth's usual stretch stiffness")
     ap.add_argument("--iterations", type=int, default=fn.ITERATIONS, help="of the cloth solver; more are needed for stiffer cloth")
