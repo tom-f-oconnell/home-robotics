@@ -43,14 +43,28 @@ def _robot(m, g):
     return m.body(int(m.body_rootid[m.geom_bodyid[g]])).name == "base_link"
 
 
+def _room(m, d, adr, at):
+    """Can the robot stand there without touching anything but the floor?"""
+    d.qpos[adr] = at
+    mujoco.mj_forward(m, d)
+    for g, k in d.contact.geom[: d.ncon]:
+        if _robot(m, g) != _robot(m, k) and "floor" not in _names(m, k if _robot(m, g) else g):
+            return False
+    return True
+
+
+def _names(m, g):
+    b, names = int(m.geom_bodyid[g]), m.geom(int(g)).name
+    while b:
+        names += " " + m.body(b).name
+        b = int(m.body_parentid[b])
+    return names
+
+
 def marks(m):
     out = []
     for g in range(m.ngeom):
-        b, names = int(m.geom_bodyid[g]), m.geom(g).name
-        while b:
-            names += " " + m.body(b).name
-            b = int(m.body_parentid[b])
-        if m.geom_rgba[g, 3] > 0 and not _robot(m, g) and not SMALL.search(names):
+        if m.geom_rgba[g, 3] > 0 and not _robot(m, g) and not SMALL.search(_names(m, g)):
             out.append(g)
     return out
 
@@ -68,6 +82,8 @@ def main():
     ap.add_argument("folders", nargs="+")
     ap.add_argument("--robot", default="tall_onepost")
     ap.add_argument("--pictures")
+    ap.add_argument("--map-error", type=float, default=0.0,
+                    help="m, 1 sigma, x and y: how far each cupboard, counter and machine is from where the map has it")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     for folder in args.folders:
@@ -81,18 +97,30 @@ def main():
             c, s = np.cos(a), np.sin(a)
             places.append(("dishwasher", (o[0] + away * c - side * s, o[1] + away * s + side * c, a + np.pi + turn)))
         block = one("knife_block")
+        variants.set_home(m, d, args.robot, base=places[0][1])
+        adr = [int(m.joint(k).qposadr[0]) for k in belief.Belief.BASE]
         if block:
             o, a = front(block)
-            for away, side in ((0.95, 0.0), (0.95, 0.35)):
-                c, s = np.cos(a), np.sin(a)
-                places.append(("knife block", (o[0] + away * c - side * s, o[1] + away * s + side * c, a + np.pi)))
-        variants.set_home(m, d, args.robot, base=places[0][1])
+            for away in (0.95, 1.1, 0.85, 1.25):  # the block may stand in a corner: come at it from where there is room
+                for turn in np.radians((0, 15, -15, 30, -30, 45, -45, 60, -60)):
+                    c, s = np.cos(a + turn), np.sin(a + turn)
+                    at = o[0] + away * c, o[1] + away * s, a + turn + np.pi
+                    if sum(p[0] == "knife block" for p in places) < 2 and _room(m, d, adr, at):
+                        places.append(("knife block", at))
+        places = [p for p in places if _room(m, d, adr, p[1])]
         b = belief.Belief(m, d, wheels=belief.Wheels(start=(0, 0, 0)), seed=args.seed)
         if block:
             b.shift_real(block["body"], *rng.uniform(-0.04, 0.04, 2), np.radians(rng.uniform(-18, 18)))
+        if args.map_error:
+            for k in range(1, m.nbody):
+                n = m.body(k).name
+                if m.body_parentid[k] == 0 and n != "base_link" and not SMALL.search(n) and m.body_dofnum[k] < 6:
+                    b.bm.body_pos[k, :2] += rng.normal(0, args.map_error, 2)
+            b.refresh()
         eyes = landmarks.Eyes(b, args.seed)
         eyes.marks.close()
         eyes.marks = landmarks.Landmarks(b.bm, geoms=marks(b.bm))
+        found = False
         for k, (what, at) in enumerate(places):
             t0 = time.time()
             d.qpos[b.base] = at
@@ -115,12 +143,12 @@ def main():
                     for j in range(-1, 2):
                         im[np.clip(uv[:, 1] + i, 0, 1079), np.clip(uv[:, 0] + j, 0, 1919)] = (255, 0, 0)
                 imageio.imwrite(Path(args.pictures) / f"{name}_{args.robot}_{k}.jpg", im)
-            if what == "knife block" and k == len(places) - 2 or what == "knife block" and not found:  # noqa: F821
+            if what == "knife block" and not found:
                 fix = eyes.find(block["body"])
-                found = bool(fix and fix.sure)  # noqa: F841
+                found = bool(fix and fix.sure)
                 out |= dict(block_sure=found, block_before=eyes.log[-1]["before"], share_block=eyes.log[-1]["share"],
                             block_miss=(b.miss(block["body"]) * [1e3, 1e3, 57.3]).round(1).tolist())
-            print(json.dumps(out | dict(s=round(time.time() - t0, 1))), flush=True)
+            print(json.dumps(out | dict(edges=eyes.edges) | dict(s=round(time.time() - t0, 1))), flush=True)
         eyes.close()
 
 

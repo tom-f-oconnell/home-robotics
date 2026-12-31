@@ -16,6 +16,7 @@ import numpy as np
 from .leaning import _rot, _View
 
 
+ENOUGH = 700  # points on edges, out of 1500: with fewer, one wrong match can carry the day
 PULL = 0.08  # how much it holds to what it thought, against what the picture shows
 
 
@@ -38,7 +39,10 @@ class Landmarks:
         self.use = np.zeros(m.ngeom + 1, bool)
         self.use[list(geoms)] = True
         m.vis.global_.offwidth, m.vis.global_.offheight = max(m.vis.global_.offwidth, size[1]), max(m.vis.global_.offheight, size[0])
+        # Without edge smoothing: hal's graphics driver blends the numbers of neighbouring objects into numbers of others, or of none.
+        smooth, m.vis.quality.offsamples = m.vis.quality.offsamples, 0
         self.r = mujoco.Renderer(m, *size)
+        m.vis.quality.offsamples = smooth
 
     def close(self):
         self.r.close()
@@ -303,6 +307,7 @@ class Eyes:
             return False
         before = b.off()
         fix = look(b, self.marks, self.camera)
+        self.edges = fix.edges if fix else 0
         if fix and not fix.sure:  # perhaps further off than it thought
             b.unsure = b.unsure * 1.5
         self.log.append(dict(t=round(float(b.d.time), 1), at=b.at.round(2).tolist(), sure=bool(fix and fix.sure),

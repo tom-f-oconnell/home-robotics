@@ -150,6 +150,10 @@ class Camera:
         m.vis.global_.offwidth = max(m.vis.global_.offwidth, size[1])
         m.vis.global_.offheight = max(m.vis.global_.offheight, size[0])
         self.r = mujoco.Renderer(m, *size)
+        # Without edge smoothing: hal's graphics driver blends the numbers of neighbouring objects into numbers of others, or of none.
+        smooth, m.vis.quality.offsamples = m.vis.quality.offsamples, 0
+        self.ids = mujoco.Renderer(m, *size)
+        m.vis.quality.offsamples = smooth
         kinds = [surface_of(m.body(int(b)).name) for b in m.geom_bodyid]
         self.kind = np.array(kinds + ["plain"])
         rng = np.random.default_rng(5000 + seed)
@@ -165,18 +169,20 @@ class Camera:
 
     def close(self):
         self.r.close()
+        self.ids.close()
 
     def _render(self, d, what):
+        r = self.ids if what == "seg" else self.r
         if what == "depth":
-            self.r.enable_depth_rendering()
+            r.enable_depth_rendering()
         elif what == "seg":
-            self.r.enable_segmentation_rendering()
+            r.enable_segmentation_rendering()
         try:
-            self.r.update_scene(d, self.name)
-            return self.r.render().copy()
+            r.update_scene(d, self.name)
+            return r.render().copy()
         finally:
-            self.r.disable_depth_rendering()
-            self.r.disable_segmentation_rendering()
+            r.disable_depth_rendering()
+            r.disable_segmentation_rendering()
 
     def see(self, d) -> Frame:
         m, (h, w) = self.m, self.size
