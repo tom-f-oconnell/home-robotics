@@ -253,7 +253,7 @@ DRAG_CLEAR = 0.006
 
 
 class Episode:
-    firm = False  # closed fingers never lose what is between them, see grip_firmly()
+    firm = False  # ASSUMED grip: closed fingers keep their cloth up to fold_newton's hold_limit
     SIZE = "doll"  # see garments.SIZES
 
     def __init__(self, kind: str, seed: int, device: str | None, vertices: int | None, substeps: int,
@@ -785,6 +785,9 @@ class Episode:
             drop = {s: drop[s] + back[s] for s in sides}
             self.move(0.4, {s: (drop[s], odir[s]) for s in sides})
             self.note("dragged back", keys=self.keys())
+        if self.firm:
+            self.note("held", hardest_pull_N={s: round(self.sim.pulled.get(s, 0.0), 2) for s in sides},
+                      limit_N=self.sim.hold_limit, lost=[s for s in sides if s not in self.sim.holds])
         self.release({s: (drop[s], odir[s]) for s in sides}, {s: top[s] + HOOK_ABOVE for s in sides})
         self.note("let go", near_fingers={s: self.caught(s) for s in sides}, keys=self.keys(),
                   cloth_top_near_hand_mm={s: round((self.cloth_near(s)[1] - TT) * 1000) for s in sides})
@@ -953,7 +956,7 @@ class Episode:
                               & (rel[:, 2] > -0.03) & (rel[:, 2] < 0.02))
 
     def grip_firmly(self, side):
-        """Glue the cloth points between the pads to the hand until it opens (fold_newton.hold)."""
+        """Fix the cloth between the pads to the hand until it opens or is pulled too hard (fold_newton.hold)."""
         p, R = self.hand(side)
         rel = (self.cloth() - p) @ R
         ids = np.flatnonzero((np.abs(rel[:, 0]) < 0.010) & (np.abs(rel[:, 1]) < self.grip[side] + 0.002)
@@ -1472,7 +1475,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
     row = dict(garment=kind, asset=ep.g.name, seed=seed, vertices=len(ep.g.vertices), device=device or "default",
                success=bool(ok and arms_clear and fingers_clear and hands_steady and not refused), refused=refused, frames=len(ep.qpos_frames),
                sim_seconds=round(len(ep.qpos_frames) / ep.sim.fps, 1),
-               wall_seconds=round(wall, 1), worst_ik_mm=round(ep.worst_ik * 1000, 1),
+               wall_seconds=round(wall, 1), worst_ik_mm=round(ep.worst_ik * 1000, 1), grip="assumed" if ep.firm else "simulated",
                footprint_ratio=round(area_ratio, 2), pile_cm=round(pile_cm, 1),
                rect_fill=round(neat, 2), shake_offs=ep.shake_offs, neat=bool(neat >= NEAT_FILL and pile_cm <= NEAT_PILE_CM), error=err,
                details=json.dumps({n: d["cm"] for n, d in details.items()}),

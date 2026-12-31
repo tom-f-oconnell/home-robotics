@@ -70,6 +70,7 @@ GRIP_OPEN = 0.05
 # contact radius; squeezing to zero gap pushes the cloth out of the pinch instead of
 # holding it (Newton's Franka example closes to a similar gap).
 GRIP_CLOSED = 0.004
+FINGER_FORCE = 40.0  # N per finger, an estimate (robot/aharobot/README.md); only hold() uses it
 GRIP_RELEASE = GRIP_OPEN  # open fully, then lift straight up (see towel_keyframes)
 
 
@@ -295,6 +296,9 @@ class FoldSim:
             self.pads, self.gap = {}, {}  # per hand: do the pads count now; how far a finger was from the middle
 
         self.holds, self.flags0 = {}, None  # hand -> cloth points glued to it, see hold()
+        self.tri, self.grips = None, {}  # what pull() needs
+        self.pulled, self.torn_loose = {}, []  # hand -> hardest pull in this grip, N; hands that lost theirs
+        self.hold_limit = (MU[0] if MU else 0.25) * FINGER_FORCE
         self.state_0 = self.model.state()
         self.state_1 = self.model.state()
         self.control = self.model.control()
@@ -342,12 +346,20 @@ class FoldSim:
 
     def hold(self, h, ids, gap):
         """From now until hand `h` opens wider than `gap` (m, one finger from the middle), these cloth
-        points move with its right finger as if glued. For a grip that is known to be strong enough: the
-        simulated fingers can't squeeze a stack of layers the way real ones do, so its inner layers
-        slide out under a few grams. Nothing here checks how hard the cloth pulls."""
+        points move with its right finger as if glued, unless the rest of the cloth pulls on them with more
+        than `hold_limit` N for 3 frames running: then the hand loses them all. Why: a stack of layers slips
+        out of the simulated fingers at 0.3 to 1 N (pull_bench.py). Fingers that press with FINGER_FORCE
+        should hold the inner layers up to 2 * friction between layers * FINGER_FORCE; the limit is half of that."""
         self.let_go(h)
         if not len(ids):
             return
+        if self.tri is None:
+            m = self.model
+            self.tri = (m.tri_indices.numpy().reshape(-1, 3), m.tri_poses.numpy(), m.tri_areas.numpy(), m.tri_materials.numpy())
+        on = np.isin(self.tri[0], ids)
+        some = on.any(1) & ~on.all(1)  # the cloth the pull comes through
+        self.grips[h] = [some, on[some], 0]
+        self.pulled[h] = 0.0
         body = next(i for i, b in enumerate(self.model.body_label) if b.split("/")[-1] == f"link_{h}7r")
         x = self.state_0.body_q.numpy()[body]
         t, u, w = x[:3], x[3:6], x[6]
@@ -357,6 +369,32 @@ class FoldSim:
         self.holds[h] = (wp.array(np.asarray(ids, np.int32), dtype=wp.int32, device=dev),
                          wp.array(v.astype(np.float32), dtype=wp.vec3, device=dev), body, gap)
         self._fix()
+
+    def pull(self, h):
+        """N: how hard the rest of the cloth pulls on what hand `h` holds (stretch forces, as the solver has them)."""
+        some, on, _ = self.grips[h]
+        tri, pose, area, mat = (x[some] for x in self.tri)
+        x = self.state_0.particle_q.numpy()[tri].astype(float)
+        f = np.einsum("nki,nkj->nij", x[:, 1:] - x[:, :1], pose)  # n x 3 x 2
+        n = np.cross(f[:, :, 0], f[:, :, 1])
+        J = np.maximum(np.linalg.norm(n, axis=1), 1e-10)[:, None]
+        n = n / J
+        mu, lam = mat[:, :1], mat[:, :1] + mat[:, 1:2]
+        g = np.stack([np.cross(f[:, :, 1], n), np.cross(n, f[:, :, 0])], 2)
+        P = mu[..., None] * f + (lam * (J - 1 - mu / lam))[..., None] * g
+        d = np.stack([-pose.sum(1), pose[:, 0], pose[:, 1]], 1)  # n x vertex x 2
+        force = -np.einsum("nij,nvj,n->nvi", P, d, area)
+        return float(np.linalg.norm(force[on].sum(0))) * 1e-5  # dyn (g, cm, s) to N
+
+    def _check_pull(self):
+        for h in list(self.holds):
+            p = self.pull(h)
+            self.pulled[h] = max(self.pulled[h], p)
+            self.grips[h][2] = self.grips[h][2] + 1 if p > self.hold_limit else 0
+            if self.grips[h][2] >= 3:
+                print(f"  hand {h} loses its cloth: pulled with {p:.1f} N, holds {self.hold_limit:g} N", flush=True)
+                self.torn_loose.append(h)
+                self.let_go(h)
 
     def let_go(self, h):
         if self.holds.pop(h, None) is not None:
@@ -403,6 +441,7 @@ class FoldSim:
             self.pipeline.collide(self.state_0, self.contacts)
             self.cloth_solver.step(self.state_0, self.state_1, self.control, self.contacts, self.sim_dt)
             self.state_0, self.state_1 = self.state_1, self.state_0
+        self._check_pull()
 
 
 def main():

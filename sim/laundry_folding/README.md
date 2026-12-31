@@ -92,13 +92,24 @@ up and over, with silicone pads on the fingers, they stay in the hands and land 
 hanging over the edges of the 60 cm table used then. The garment's place after each drive is taken as known exactly.
 Long-sleeved tops have no routine yet.
 
-**`--firm`, an assumption about the grip.** On cloth, turning the trousers' ends over fails on both robots: all layers come
-up, then the inner ones slide out of the closed fingers. A wider grip was worse, and 6 mm with a lower lift lost them
-a little later. The end being lifted weighs about 36 g (at 200 g/m2). The robot model assumes 40 N per finger (an estimate), which at a
-cloth friction of 0.25 should hold about 10 N, so real fingers should not lose it. The simulated ones follow a set
-opening and don't press with a known force. With `--firm`, the cloth between the closed pads is fixed to the hand until the hand opens.
-It is off by default, nothing checks how hard the cloth pulls, and results with it are to be reported as such. A real
-gripper has to confirm it.
+**`--firm`, an assumed grip.** On cloth, turning the trousers' ends over fails on both robots: all layers come up, then
+slip out of the closed fingers. `pull_bench.py` measures why, with flat sheets pulled out of the closed fingers, no arm:
+
+| Held by | 4 layers slip at | 8 layers slip at |
+| --- | --- | --- |
+| Simulated fingers (both designs) | 0.3 to 1 N | under 0.1 N |
+| By hand calculation, 40 N per finger, cloth friction 0.25 | 20 N | 20 N |
+
+The 40 N is an estimate (`robot/aharobot/README.md`) and 0.25 a guess. The end of the trousers weighs about 0.35 N, so real
+fingers should hold it easily and the simulated ones just don't. Making their contact 10 to 100 times stiffer didn't cure
+it (4 layers slipped by 5 to 10 mm at 0.1 N, 8 held 0.3 N), nor did closing to 4 mm.
+
+So `--firm` fixes the cloth between the closed pads to the hand until it opens, and measures how hard the rest of the cloth
+pulls on it. Above 10 N, half the calculated value, for 3 frames running, the hand loses it all. The measured pull reads too
+high (2 to 4 N where 0.1 to 0.3 N was applied, because squeezed cloth beside the pads pushes too), so it errs towards
+dropping. **This is not a simulated grasp.** It assumes that cloth caught between the pads is held; what is caught, and
+everything after letting go, is still simulated. It is off by default, results have `grip` = `assumed` in fold_results.csv, and
+any table must show them beside the results without it. A real gripper has to confirm it.
 
 ## LeHome's garments and pass/fail rules (`fold_garment.py`)
 
