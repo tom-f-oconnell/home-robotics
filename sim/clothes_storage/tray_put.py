@@ -7,7 +7,6 @@ As in put_away.py the garment is a chain of plates that can't unfold, and it lie
 
 from __future__ import annotations
 
-import os
 import time
 from collections import Counter
 from dataclasses import dataclass
@@ -202,8 +201,8 @@ def plan(w, ctrl, spot, tries=2500, seed=0):
             continue
         up = rx(w.fin_lean) @ Z
         d2.qpos[c2.qadr[S]] = q_pick
-        q_above, e = c2._ik_once(S, p + (table_tray[2] + fin[2] - p[2]) * Z + 0.10 * up, False, 80, None, grip_in_tray(w, flip)[1])
-        if e > 0.01 or np.abs(q_above[1:] - q_pick[1:]).max() > 0.7:
+        q_above, e = c2._ik_once(S, p + (table_tray[2] + fin[2] - p[2]) * Z + 0.10 * up, False, 300, None, grip_in_tray(w, flip)[1])
+        if e > 0.002 or np.abs(q_above[1:] - q_pick[1:]).max() > 0.7:  # the posts leave little room
             why["above the fin"] += 1
             continue
         pick_base = np.r_[q[:2] + (table_tray + fin - p)[:2], q[2]]
@@ -364,6 +363,27 @@ def in_hand(w):
     return T.T @ (pos - w.d.xpos[b]), T.T @ R
 
 
+def at_fin(w, ctrl, heights, near):
+    """Right arm targets, close to `near`, with the hand in the middle between the posts, `heights` above the grip, where base and tray
+    are now (the camera sees the handle). Stops at the first one out of reach."""
+    m, d, b = w.m, w.d, w.m.body("tray").id
+    d2 = mujoco.MjData(m)
+    d2.qpos[:] = d.qpos
+    c2 = al.Controller(m, d2)
+    d2.qpos[c2.qadr[S]] = near
+    mujoco.mj_kinematics(m, d2)
+    T, R0 = d.xmat[b].reshape(3, 3), g.tcp_pose(m, d2, S)[1]
+    mid, R = min((grip_in_tray(w, f) for f in (1, -1)), key=lambda x: np.linalg.norm(T @ x[1] - R0))
+    out = []
+    for up in heights:
+        q, e = c2._ik_once(S, d.xpos[b] + T @ (mid + up * rx(w.fin_lean) @ Z), False, 300, None, T @ R)
+        if e > 0.004 or np.abs(q[1:] - near[1:]).max() > 0.7:
+            break
+        d2.qpos[c2.qadr[S]] = q
+        out.append(q)
+    return out
+
+
 def holding_level(w, ctrl, base, at, near):
     """Right arm targets, close to `near`, with the tray level at `at` as it hangs in the hand now; None if out of reach."""
     rel, Rr = in_hand(w)
@@ -481,7 +501,14 @@ def carry(w, ctrl, tr, p, spot):
     move(p.q_above, 2.5)
     g.drive_base(ctrl, *p.pick_base, clear_y=pa.CLEAR_Y)
     before = on_tray(w)
-    fs.go(ctrl, p.q_pick, 1.0)
+    # The base stops a few mm off, more than the posts forgive: look at the handle and correct that
+    way_down = at_fin(w, ctrl, (0.10, 0.05, 0.0), p.q_above)
+    if len(way_down) < 3:
+        tr.notes.append("can't line the hand up with the handle")
+        way_down = [p.q_pick]
+    for q in way_down:
+        fs.go(ctrl, q, 0.6)
+    p.q_pick = way_down[-1]
     g.close_gripper(ctrl, S)
     at = d.xpos[m.body("tray").id].copy()
     # The handle has up to 12 degrees of play in the fingers. Lifted straight up, the far end drops by that much as it leaves the
@@ -636,20 +663,8 @@ def put_back(w, ctrl, tr, p):
     g.set_gripper(ctrl, S, dr.FIN_T / 2 + 0.015)
     # The posts fit closely: first take the hand to the middle between them, then out along the fin, or it drags the light tray along.
     ctrl.run(0.3)
-    d2 = mujoco.MjData(m)
-    d2.qpos[:] = d.qpos
-    c2 = al.Controller(m, d2)
-    T, (_, Rr) = d.xmat[b].reshape(3, 3).copy(), in_hand(w)
-    mid, R = min((grip_in_tray(w, f) for f in (1, -1)), key=lambda x: np.linalg.norm(x[1] - Rr))
-    now = d.qpos[ctrl.qadr[S]].copy()
-    for up, s in ((0.0, 0.5), (0.03, 0.8), (0.06, 0.6), (0.09, 0.6)):
-        out, e = c2._ik_once(S, d.xpos[b] + T @ (mid + up * rx(w.fin_lean) @ Z), False, 100, None, T @ R)
-        if e > 0.01 or np.abs(out[1:] - now[1:]).max() > 0.7:
-            out = now + (up - 0.0) / 0.09 * (p.q_above - p.q_pick)
-        fs.go(ctrl, out, s)
-        d2.qpos[c2.qadr[S]] = out
-    if os.environ.get("TRAY_DEBUG"):
-        print("OUT", np.round(100 * (d.xpos[b] - home), 1), flush=True)
+    for q, seconds in zip(at_fin(w, ctrl, (0.0, 0.03, 0.06, 0.09), d.qpos[ctrl.qadr[S]].copy()), (0.5, 0.8, 0.6, 0.6)):
+        fs.go(ctrl, q, seconds)
     g.drive_base(ctrl, p.pick_base[0], pa.CLEAR_Y, p.pick_base[2], clear_y=None)
     off = d.xpos[b] - home
     tr.result["tray_back_off_cm"] = round(100 * float(np.linalg.norm(off)), 1)

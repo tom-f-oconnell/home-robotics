@@ -336,6 +336,19 @@ folding has to know it (assumed here). Where the garment lies comes from the sim
 over the drawer's front. The other hand's closed fingertips press the fold's far edge onto the floor. Then the tray is drawn out from under the fold: its far end slides along the
 floor, and the tray gets steeper as it comes over the front. Nothing grips the fold or drags it, and it may land a few cm off on the tray.
 
+**Latest (2026-12-31): a slick tray, and the fingertips hold the fold from before the tray tilts.** These are the only cloth scores in this file run
+with the corrected solver and with cloth faces kept out of the fingers and tray (`run_hold_faces.sh`, `run_hold_inside.sh`, [docs/runs/tray_faces_1231](../../docs/runs/tray_faces_1231)).
+With layers that slide easily (0.25), neat piles in adult sizes land 0.8 to 2.1 cm out of place with a tray of friction 0.2, against 3.2 cm with 0.6 and
+6.4 cm without the hold. Holding 3 to 13 cm in from the tray's far end met the aim (under 2 cm) in 12 of 12 runs. The tray's friction is a guess at what a slick coating gives,
+and whole garments haven't been rerun. The tables below are older and used the faulty solver.
+
+What a slick tray asks of the robot (`tray_put.py`, MuJoCo):
+
+- **A handle that fits the fingers.** They are 2 cm wide. With the posts 6 cm apart the loaded tray rocked by 24 degrees and clothes slid off; with 2.3 cm it rocks by about 4.
+- **Lining up by eye.** The base stops about 3 mm off, enough to jam on the closer posts, so the hand corrects itself from where it sees the handle (the simulator gives that position).
+- **Taking up the play before lifting:** the hand turns until the tray's far end just comes up, then lifts and levels it.
+- **`noslip_iterations="10"`** in the scenes. Without it, held things creep out of closed fingers; scores from before 2026-12-31 were run without it.
+
 Neat 20 x 22 cm fold, four layers, 1 cm mesh, one run per case, no sideways carrying (`tray_bench.py`). Cover is the area at the end as a share of before.
 
 | tray | friction (cloth, floor, tray and fingertips) | cover | moved |
