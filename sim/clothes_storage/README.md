@@ -19,7 +19,7 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `shelf_bench.py`, `run_shelf.sh`, `plate_bench.py` | Newton cloth: a pull-out shelf, a table leaf or a slippery plate that leaves the fold's edge sticking out |
 | `run_release.sh`, `run_two_hands.sh`, `run_jaws.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
 
-> **All cloth scores on this page are unconfirmed (2026-12-31).** The cloth simulation ignored contact between cloth that starts less than 5 mm apart. The layers of a fold do, so they could
+> **All cloth scores on this page are unconfirmed (2026-12-31), except those marked "Latest" in the tray section.** The cloth simulation ignored contact between cloth that starts less than 5 mm apart. The layers of a fold do, so they could
 > pass through each other: recordings show thousands of such crossings, in neat piles and in whole garments. This affects every test on cloth here: the tray (16 of 16 and 6 of 6), one hand, two hands, the jaws,
 > shelf, leaf and friction. The neat four-layer pile of the benches also had a mistake of its own: it started with one fold passing through another layer (fixed 2026-12-31, `carry_bench.folded`). Whole garments didn't have that one. They'll be rerun with the corrected setting. First recheck (20 x 22 cm pile, friction 0.25, 1 cm mesh, one run, corrected solver of 48f4faf): the pile stays whole and doesn't shift on the tray, no lasting crossings, but it lands 2.3 cm out of place on average, just over the 2 cm aim. It slides about 2.5 cm down the sloping tray before the fingertips press. The scores of robots with garments that can't unfold, the drawer map and the socks don't use this simulation.
 
@@ -348,6 +348,17 @@ What a slick tray asks of the robot (`tray_put.py`, MuJoCo):
 - **Lining up by eye.** The base stops about 3 mm off, enough to jam on the closer posts, so the hand corrects itself from where it sees the handle (the simulator gives that position).
 - **Taking up the play before lifting:** the hand turns until the tray's far end just comes up, then lifts and levels it.
 - **`noslip_iterations="10"`** in the scenes. Without it, held things creep out of closed fingers; scores from before 2026-12-31 were run without it.
+
+Garments put away with the slick tray and the hold (`put_away.py --tray`; T-shirts, trousers and sweaters that lie flat; code of 2026-12-31, stiff garments that can't unfold):
+
+| Dressers | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| 64 to 67, not used while tuning the tray (some cases of `tall_onepost` were traced to fix the handle) | 6 of 9 | 6 of 9 |
+| 60 to 63, used for tuning | 6 of 8 | 6 of 8 |
+
+In 9 of the 10 misses the planner found no way to reach. In the other the trousers lay well, but the empty tray wasn't back on the table (`pitch_onepost`, home 67).
+Garments ended 0.4 to 3.5 cm from their place, and one takes about 160 s. While the tray goes down, garments still creep 1 to 2 cm on it with `pitch_onepost` and 1 to 9 cm with
+`tall_onepost`. Planning is slow with `pitch_onepost`, up to several minutes a garment.
 
 Neat 20 x 22 cm fold, four layers, 1 cm mesh, one run per case, no sideways carrying (`tray_bench.py`). Cover is the area at the end as a share of before.
 
