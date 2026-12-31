@@ -166,7 +166,7 @@ class Adult:
                 continue
             # What the lower finger slides in on: the leg underneath, or the bare table where the flap lies past that leg. With the
             # flap's own edge included the hand went in 1 cm too high and closed on air (hal's adult17); with a roll further out, 2 cm (adult18).
-            under, x0 = self.way_in(x, y)
+            under, x0 = self.way_in(x, y, to)
             into = x
             if self.eyes is None:
                 x = into = self.step_edge(x0 + 0.03, y, under)
@@ -194,11 +194,12 @@ class Adult:
         c = c[np.abs(c[:, 1] - y) < 0.03]
         return float(np.median(c[:, 0])) if len(c) else None
 
-    def way_in(self, x, y):
-        """(Height, x) of the lowest cloth just in front of the flap's edge, which is about x: as near to the flap as it is that low."""
+    def way_in(self, x, y, to):
+        """(Height, x) of the lowest cloth just in front of the flap's edge, which is about x: as near to the flap as it is that low.
+        The edge can have rolled up 9 cm inside a bunch (hal's adult18_legs3_tall), so look 12 cm out, but not past the lower leg's edge `to`."""
         c = self.cloth()
         c = c[np.abs(c[:, 1] - y) < 0.008]
-        xs = np.arange(x - 0.06, x, 0.005)
+        xs = np.arange(max(x - 0.12, min(to + 0.01, x - 0.01)), x, 0.005)
         top = [c[np.abs(c[:, 0] - a) < 0.005, 2].max(initial=fg.TT) for a in xs]
         i = np.flatnonzero(np.array(top) < min(top) + 0.0015)[-1]
         return float(top[i]), float(xs[i])
