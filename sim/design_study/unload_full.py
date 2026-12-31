@@ -84,6 +84,15 @@ UNSURE = dict(dishwasher=(0.005, 0.005, 0.007), knife_block=(0.03, 0.03, np.radi
 LOOK_FROM = dict(dishwasher=(0.0, None), knife_block=(1.1, -0.45), organiser=(0.6, -1.1))
 
 
+def nod(ctrl, up):
+    """Turn joint_head_tilt to this (rad, up is negative) from its usual place, and wait for it. None or 0 from there: nothing to do."""
+    if up is None or abs(ctrl.d.actuator("head_tilt").ctrl[0] - up) < 1e-3:
+        return
+    ctrl.d.actuator("head_tilt").ctrl[0] = up
+    for _ in range(int(0.8 / ctrl.m.opt.timestep)):
+        ctrl.step()
+
+
 def find(ctrl, thing, log=None):
     """With --localize: go and see where a thing that shifts about stands now. What stands in it moves along on
     the robot's map."""
@@ -98,7 +107,10 @@ def find(ctrl, thing, log=None):
         g.drive_base(ctrl, x + dx, clear if y is None else y, np.pi / 2, clear_y=clear, keep_out=al.chassis_blocked)
         along = [n for n in b.within[thing] if np.hypot(*(ctrl.d.xpos[ctrl.m.body(n).id] - ctrl.d.xpos[ctrl.m.body(thing).id])[:2]) < 1.2
                  and (thing != "dishwasher" or abs(ctrl.d.xpos[ctrl.m.body(n).id][0]) < 0.32 and ctrl.d.xpos[ctrl.m.body(n).id][2] < 0.86)]
+        up = b.eyes.aim(thing)
+        nod(ctrl, up)
         fix = b.eyes.find(thing, along, UNSURE[thing])
+        nod(ctrl, 0.0 if up else None)
         if fix and fix.sure:
             break
     g.drive_base(ctrl, x, clear, np.pi / 2, clear_y=None)

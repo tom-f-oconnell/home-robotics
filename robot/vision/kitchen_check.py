@@ -53,6 +53,25 @@ def _room(m, d, adr, at):
     return True
 
 
+class _Sight:
+    """How many pixels of a thing the head camera would see from a place, by the map (540 x 960)."""
+
+    def __init__(self, m, d, body):
+        m.vis.global_.offwidth, m.vis.global_.offheight = max(m.vis.global_.offwidth, 960), max(m.vis.global_.offheight, 540)
+        smooth, m.vis.quality.offsamples = m.vis.quality.offsamples, 0
+        self.r = mujoco.Renderer(m, 540, 960)
+        m.vis.quality.offsamples = smooth
+        self.r.enable_segmentation_rendering()
+        self.d, under = d, lambda g: body in _names(m, g).split()
+        self.geoms = [g for g in range(m.ngeom) if under(g)]
+
+    def __call__(self):
+        """From where the robot stands now."""
+        self.r.update_scene(self.d, "head_cam")
+        seen = self.r.render()
+        return int((np.isin(seen[..., 0], self.geoms) & (seen[..., 1] == mujoco.mjtObj.mjOBJ_GEOM)).sum())
+
+
 def _names(m, g):
     b, names = int(m.geom_bodyid[g]), m.geom(int(g)).name
     while b:
@@ -101,12 +120,14 @@ def main():
         adr = [int(m.joint(k).qposadr[0]) for k in belief.Belief.BASE]
         if block:
             o, a = front(block)
+            sight = _Sight(m, d, block["body"])
             for away in (0.95, 1.1, 0.85, 1.25):  # the block may stand in a corner: come at it from where there is room
                 for turn in np.radians((0, 15, -15, 30, -30, 45, -45, 60, -60)):
                     c, s = np.cos(a + turn), np.sin(a + turn)
                     at = o[0] + away * c, o[1] + away * s, a + turn + np.pi
-                    if sum(p[0] == "knife block" for p in places) < 2 and _room(m, d, adr, at):
+                    if sum(p[0] == "knife block" for p in places) < 2 and _room(m, d, adr, at) and sight() > 1500:
                         places.append(("knife block", at))
+            sight.r.close()
         places = [p for p in places if _room(m, d, adr, p[1])]
         b = belief.Belief(m, d, wheels=belief.Wheels(start=(0, 0, 0)), seed=args.seed)
         if block:
@@ -144,7 +165,12 @@ def main():
                         im[np.clip(uv[:, 1] + i, 0, 1079), np.clip(uv[:, 0] + j, 0, 1919)] = (255, 0, 0)
                 imageio.imwrite(Path(args.pictures) / f"{name}_{args.robot}_{k}.jpg", im)
             if what == "knife block" and not found:
+                tilt = m.joint("joint_head_tilt").qposadr[0]
+                d.qpos[tilt] += eyes.aim(block["body"])
+                mujoco.mj_forward(m, d)
+                b.refresh()
                 fix = eyes.find(block["body"])
+                d.qpos[tilt] = 0
                 found = bool(fix and fix.sure)
                 out |= dict(block_sure=found, block_before=eyes.log[-1]["before"], share_block=eyes.log[-1]["share"],
                             block_miss=(b.miss(block["body"]) * [1e3, 1e3, 57.3]).round(1).tolist())

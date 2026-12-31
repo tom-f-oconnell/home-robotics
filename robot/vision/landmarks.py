@@ -233,7 +233,12 @@ class Landmarks:
             cost, q, share, n = ends[0]
             other = min((e[0] for e in ends if np.hypot(e[1][0] - q[0], e[1][1] - q[1]) > 0.008 or abs(e[1][2] - q[2]) > 0.05),
                         default=np.inf)
-            return Fix(*q, share, other / cost, n, bool(share > 0.5 and other / cost > 1.04))
+            # cut off by the picture's edge, a small thing can slide along and still fit
+            put(np.array(q))
+            box = _outline(m, d, b)
+            uv = frame.project(box)
+            whole = np.ptp(box, 0).max() > SMALL or bool((uv > 4).all() and (uv < np.array([w, h]) - 4).all())
+            return Fix(*q, share, other / cost, n, bool(share > 0.5 and other / cost > 1.04 and whole))
         finally:
             m.body_pos[b], m.body_quat[b] = keep
             _kinematics(m, d)
@@ -257,6 +262,24 @@ def _corners(m, d, use):
         c, h = m.geom_aabb[g, :3], m.geom_aabb[g, 3:]
         k = c + h * np.array([[i, j, l] for i in (-1, 1) for j in (-1, 1) for l in (-1, 1)])
         out.append(d.geom_xpos[g] + k @ d.geom_xmat[g].reshape(3, 3).T)
+    return np.concatenate(out)
+
+
+SMALL = 0.6  # m: what is no longer than this has to be wholly in the picture
+
+
+def _outline(m, d, b):
+    """Points round what shows of a thing: its meshes' own, not the boxes round them, which are too big when tilted."""
+    out = [np.zeros((0, 3))]
+    for g, k in enumerate(m.geom_bodyid):
+        if m.geom_rgba[g, 3] == 0 or not _under(m, int(k), b):
+            continue
+        if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
+            i = m.geom_dataid[g]
+            v = m.mesh_vert[m.mesh_vertadr[i]: m.mesh_vertadr[i] + m.mesh_vertnum[i]]
+            out.append(d.geom_xpos[g] + v[:: max(1, len(v) // 2000)] @ d.geom_xmat[g].reshape(3, 3).T)
+        else:
+            out.append(_corners(m, d, np.arange(m.ngeom) == g))
     return np.concatenate(out)
 
 
@@ -286,6 +309,20 @@ class Eyes:
 
     def close(self):
         self.camera.close(), self.marks.close()
+
+    def aim(self, body, margin=0.09):
+        """How far joint_head_tilt has to turn (rad, up is negative) to have a small thing wholly in the picture, with a margin
+        for its having been shifted (0.09: 2.5 degrees or so a side). 0 if it is, or if it is too big for that."""
+        m, d = self.b.bm, self.b.bd
+        c, b = m.camera("head_cam").id, m.body(body).id
+        box = _outline(m, d, b)
+        if np.ptp(box, 0).max() > SMALL:
+            return 0.0
+        v = (box - d.cam_xpos[c]) @ d.cam_xmat[c].reshape(3, 3)
+        up = np.arctan2(v[:, 1], np.hypot(v[:, 0], v[:, 2]))
+        if np.abs(v[:, 1] / -v[:, 2]).max() < np.tan(np.radians(m.cam_fovy[c]) / 2) - margin:
+            return 0.0
+        return -float((up.min() + up.max()) / 2)
 
     def find(self, body, along=(), sd=(0.03, 0.03, np.radians(12))):
         """Look for a thing that may have been shifted, and correct the map. Returns the Fix, or None."""
