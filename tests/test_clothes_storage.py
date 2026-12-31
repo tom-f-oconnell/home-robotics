@@ -148,3 +148,14 @@ def test_puts_a_fold_away_on_the_tray(robot):
 
     tr = tray_put.run(robot, 54, "tshirt")
     assert tr.success, (tr.stage, tr.notes)
+
+
+@pytest.mark.parametrize("grip", ["spine", "open"])
+def test_neat_pile_starts_untangled(grip):
+    """The benches' four-layer pile passed through itself until 2026-12-31."""
+    sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "sim/clothes_storage"), str(Path(__file__).resolve().parents[1] / "sim/laundry_folding")]
+    pytest.importorskip("newton")
+    import carry_bench as cb
+    import tangle_check as tc
+    v, tri, *_ = cb.folded(0.28, 0.25, 0.01, 0.0, grip)
+    assert len(tc.crossings(v, tri, tc.edges_of(tri))) == 0
