@@ -415,6 +415,7 @@ class LeaningFinder:
             return None
         o = self.confirm(found[:4], n=3)[0]
         if o.type != seen.type and o.margin < 0.3:  # not sure enough to call it something else
+            found[0].scores = o.scores
             o = found[0]
         return o
 
@@ -536,10 +537,38 @@ class LeaningFinder:
 
 def assign(finds: list[dict]) -> dict:
     """One slot per type, so that the finds are surest together: {type: (slot number, find)}."""
-    from scipy.optimize import linear_sum_assignment
+    return assign_margin(finds)[0]
+
+
+def assign_margin(finds: list[dict]) -> tuple[dict, float]:
+    """The same, and how much surer that is, summed over the types, than the next best way."""
+    from itertools import permutations
 
     types = sorted({t for f in finds for t in f})
     if not types:
-        return {}
-    v = np.array([[f[t].sure if t in f else 0.0 for f in finds] for t in types])
-    return {types[i]: (int(j), finds[j][types[i]]) for i, j in zip(*linear_sum_assignment(-v)) if v[i, j] > 0}
+        return {}, 0.0
+    slots = list(range(len(finds))) + [None] * max(0, len(types) - len(finds))
+    sure = lambda t, k: finds[k][t].sure if k is not None and t in finds[k] else 0.0  # noqa: E731
+    all_ = {}  # leaving a type out in two ways is the same answer
+    for p in permutations(slots, len(types)):
+        key = tuple(k if sure(t, k) > 0 else None for t, k in zip(types, p))
+        all_[key] = sum(sure(t, k) for t, k in zip(types, key))
+    best = sorted(all_.items(), key=lambda q: -q[1])
+    got = {t: (k, finds[k][t]) for t, k in zip(types, best[0][0]) if k is not None}
+    return got, best[0][1] - (best[1][1] if len(best) > 1 else 0.0)
+
+
+def together(a: list[dict], b: list[dict]) -> list[dict]:
+    """The finds of two looks at the same slots as one: the surer find of each type, as sure as both on
+    average (a type that one look missed counts there as 0.8, the least that lying() reports)."""
+    from dataclasses import replace
+
+    out = []
+    for x, y in zip(a, b):
+        out.append({})
+        for t in {*x, *y}:
+            both = [q[t] for q in (x, y) if t in q]
+            top = max(both, key=lambda o: o.sure)
+            mean = (sum(o.sure for o in both) + 0.8 * (2 - len(both))) / 2
+            out[-1][t] = replace(top, named=top.named - top.sure + mean)
+    return out

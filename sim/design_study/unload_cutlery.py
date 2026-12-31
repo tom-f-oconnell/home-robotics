@@ -186,6 +186,7 @@ def unload_seen(env, ctrl, robot, log=print, looks=30, seed=0):
     u = AhaRobotUnloader(sc, storage="not known yet")
     eyes = CutleryEyes(sc, u, robot, seed=seed)
     t0, w0 = d.time, time.time()
+    eyes.calibrate()
     u.storage = eyes.storage()
     true, face = env.layout.type_to_zone, env.layout.conventions
     log(json.dumps(dict(slots_seen=u.storage.type_to_zone,
@@ -226,6 +227,9 @@ def unload_seen(env, ctrl, robot, log=print, looks=30, seed=0):
             notes, n = [f"{a.stage}: {a.note}"], a.item
             if a.ok:
                 got_one = True
+                u._stow(n)
+                if g.holding(m, d, "r", n):
+                    kind = eyes.held(kind, u.upper)
                 a = u.place_cutlery(n, kind=kind)
                 notes.append(f"{a.stage}: {a.note}")
                 if g.holding(m, d, "r", n):
