@@ -228,13 +228,18 @@ class Laundry:
         ev["rise_at_goal_mm"] = round(1000 * see.gained(self.h_dst, a_dst, *dst.index(g.place[-1][0][:2])), 1)
         if src is dst:
             return outcome
-        if outcome == GOOD and ev["rise_at_goal_mm"] < 4:
-            if ev["came_to_goal_l"] < 0.15:
+        came, rise = ev["came_to_goal_l"], ev["rise_at_goal_mm"]
+        if outcome == GOOD and rise < 4 and came < self.arrived_l:
+            # The hand arrived with cloth and left without, yet the goal looks no fuller. One piece
+            # changes the volume by less than depth noise does, and a piece that already lay partly
+            # at the goal, or that squashes the pile, adds nothing: a person has to say.
+            flags.add("doubtful")
+            if came < 0.15:
                 return "misplaced"
-            if ev["came_to_goal_l"] < self.arrived_l:
-                flags.add("doubtful")
-        if outcome in ("dropped", "slipped") and ev["came_to_goal_l"] > self.arrived_l:
+        if outcome in ("dropped", "slipped") and came > self.arrived_l:
             flags.add("doubtful")  # lost on the way, but it seems to have landed at the goal
+        if outcome == "stuck_to_hand" and (rise >= 4 or came > 0.15):
+            flags.add("doubtful")  # seen under the open hand, but the goal is fuller: it fell off after, or was the pile
         return outcome
 
     def finished(self, outcome, g, move, after):

@@ -75,7 +75,8 @@ def upset(b, env, rng):
     known = {b.m.body(k).name for k in b.bodies}
     b.within = dict(dishwasher=inside("dishwasher") + [n for n in ("cutlery_basket",) if n in known],
                     knife_block=inside("block"), organiser=inside("slot"))
-    b.shift_real("dishwasher", u(0.005), u(0.005), np.radians(u(0.4)), b.within["dishwasher"])
+    # Out from the counter only: pushed in by 3 mm or so, its door catches behind the counter's edge and can't open.
+    b.shift_real("dishwasher", u(0.005), -0.0035 + u(0.0035), np.radians(u(0.4)), b.within["dishwasher"])
     b.shift_real("knife_block", u(0.05), u(0.05), np.radians(u(20)), b.within["knife_block"])
     b.shift_real("organiser", u(0.012), u(0.04), np.radians(u(1.5)), b.within["organiser"])
 
