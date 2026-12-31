@@ -59,6 +59,9 @@ Results in these sizes, on homes 60 to 63, which weren't used before:
 So the jaws that worked for a 20 x 22 cm fold are too narrow for these. Their drawer scores above only say that the arms can reach, not that the clothes arrive neat. For T-shirts, trousers and
 sweaters the tray is the only way here that keeps them folded, and it needs drawers where they lie flat.
 
+Cloth can sink into the simulated table and stick there, which would hold a fold in place. Checked with `sink_check.py` on 2026-12-31 for the 48 recordings of docs/runs/tray_all_1230,
+tray_tops_1230, adult_piles_1230 and jaws_1229: one ends with a single point more than 2 mm inside the table, in a variant that had failed and isn't used (3.5 cm hanging over, `--sweep`).
+
 **All scores further down, except for socks and "Where clothes go", are for the smaller sizes.**
 
 ## Pairing socks

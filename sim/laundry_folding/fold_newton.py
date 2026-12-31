@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+import scipy.sparse.csgraph
 import warp as wp
 
 import newton
@@ -70,6 +71,8 @@ GRIP_OPEN = 0.05
 # contact radius; squeezing to zero gap pushes the cloth out of the pinch instead of
 # holding it (Newton's Franka example closes to a similar gap).
 GRIP_CLOSED = 0.004
+PULL_RING = 0.03  # m
+FINGER_FORCE = 40.0  # N per finger, an estimate (robot/aharobot/README.md); only hold() uses it
 GRIP_RELEASE = GRIP_OPEN  # open fully, then lift straight up (see towel_keyframes)
 
 
@@ -173,8 +176,53 @@ def plan_joint_trajectory(keyframes, fps):
 # ---------------------------------------------------------------------------------------
 # Newton scene
 # ---------------------------------------------------------------------------------------
+@wp.kernel
+def follow_hand(ids: wp.array[wp.int32], local: wp.array[wp.vec3], body: int, body_q: wp.array[wp.transform],
+                target: wp.array[wp.vec3]):
+    i = wp.tid()
+    target[ids[i]] = wp.transform_point(body_q[body], local[i])
+
+
+TABLE_SKIN = 0.001  # m
+STRETCH = 1.0  # times the cloth's usual stretch stiffness (27 N/m for a sheet)
+ITERATIONS = 5  # of the cloth solver per substep; too few, and loaded cloth stretches further than its stiffness says
+
+
+@wp.kernel
+def out_of_table(lo: wp.vec3, hi: wp.vec3, skin: float, before: wp.array[wp.vec3], q: wp.array[wp.vec3],
+                 qd: wp.array[wp.vec3], count: wp.array[int]):
+    """Put a cloth point that got into the table back on the face it came in by (`before`: a substep ago), at rest."""
+    i = wp.tid()
+    p = q[i]
+    if p[2] >= hi[2] or p[2] <= lo[2] or p[0] <= lo[0] or p[0] >= hi[0] or p[1] <= lo[1] or p[1] >= hi[1]:
+        return
+    b = before[i]
+    top = hi[2] - p[2]
+    side = wp.min(wp.min(p[0] - lo[0], hi[0] - p[0]), wp.min(p[1] - lo[1], hi[1] - p[1]))
+    if b[2] >= hi[2] or (b[0] > lo[0] and b[0] < hi[0] and b[1] > lo[1] and b[1] < hi[1] and top <= side):
+        p = wp.vec3(p[0], p[1], hi[2] + skin)
+    elif p[0] - lo[0] <= side:
+        p = wp.vec3(lo[0] - skin, p[1], p[2])
+    elif hi[0] - p[0] <= side:
+        p = wp.vec3(hi[0] + skin, p[1], p[2])
+    elif p[1] - lo[1] <= side:
+        p = wp.vec3(p[0], lo[1] - skin, p[2])
+    else:
+        p = wp.vec3(p[0], hi[1] + skin, p[2])
+    q[i] = p
+    qd[i] = wp.vec3(0.0, 0.0, 0.0)
+    wp.atomic_add(count, 0, 1)
+
+
+def in_table(cloth, table_x, table_y, deeper=0.002):
+    """Cloth points (m) more than `deeper` inside the table, from any side: the table holds on to those."""
+    (x0, x1), (y0, y1), e = table_x, table_y, deeper
+    return np.flatnonzero((cloth[:, 2] < TABLE_TOP - e) & (cloth[:, 2] > 0) & (cloth[:, 0] > x0 + e) & (cloth[:, 0] < x1 - e)
+                          & (cloth[:, 1] > y0 + e) & (cloth[:, 1] < y1 - e))
+
+
 class FoldSim:
-    def __init__(self, garment: str, device: str, substeps: int = 10, iterations: int = 5, add_cloth=None):
+    def __init__(self, garment: str, device: str, substeps: int = 10, iterations: int | None = None, add_cloth=None):
         """garment: "towel", "shirt", or anything else with add_cloth(builder, cloth_params)
         adding the cloth itself (see fold_garment.py)."""
         self.fps = 60
@@ -213,7 +261,7 @@ class FoldSim:
             color=(0.55, 0.42, 0.3),
         )
 
-        tri_ke, tri_ka, tri_kd = 1e4, 1e4, 1.5e-2
+        tri_ke, tri_ka, tri_kd = 1e4 * STRETCH, 1e4 * STRETCH, 1.5e-2
         bend_ke, bend_kd = 5.0, 0.5
         radius = 0.8
         if garment == "towel":
@@ -287,6 +335,12 @@ class FoldSim:
             assert self.finger_shapes, "no fingers found"
             self.pads, self.gap = {}, {}  # per hand: do the pads count now; how far a finger was from the middle
 
+        self.table_box = (wp.vec3(CM * tx[0], CM * ty[0], 0.0), wp.vec3(CM * tx[1], CM * ty[1], CM * TABLE_TOP))
+        self.table_saves = wp.zeros(1, dtype=int, device=dev)  # how often a point had to be put back out of the table
+        self.holds, self.flags0 = {}, None  # hand -> cloth points glued to it, see hold()
+        self.tri, self.grips = None, {}  # what pull() needs
+        self.pulled, self.torn_loose = {}, []  # hand -> hardest pull in this grip, N; hands that lost theirs
+        self.hold_limit = (MU[0] if MU else 0.25) * FINGER_FORCE / 2
         self.state_0 = self.model.state()
         self.state_1 = self.model.state()
         self.control = self.model.control()
@@ -298,7 +352,7 @@ class FoldSim:
         self.model.edge_rest_angle.zero_()
         self.cloth_solver = SolverVBD(
             self.model,
-            iterations=iterations,
+            iterations=iterations or ITERATIONS,
             integrate_with_external_rigid_solver=True,
             particle_self_contact_margin=0.2,
             particle_self_contact_gap=0.0,
@@ -316,6 +370,9 @@ class FoldSim:
         for name, v in joint_values.items():
             q[self.joint_index[name]] = v * (CM if name in self.prismatic else 1.0)
         self.target_q.assign(q)
+        for h in list(self.holds):  # a hand that opens lets go
+            if abs(joint_values[f"joint_{h}7r"]) > self.holds[h][3] + 1e-6:
+                self.let_go(h)
         for h, shapes in self.finger_shapes.items():
             if f"joint_{h}7r" not in joint_values:
                 continue
@@ -328,6 +385,79 @@ class FoldSim:
                 mu = self.model.shape_material_mu.numpy()
                 mu[shapes] = MU[2 if pads else 3] ** 2 / MU[0]
                 self.model.shape_material_mu.assign(mu)
+
+    def hold(self, h, ids, gap):
+        """From now until hand `h` opens wider than `gap` (m, one finger from the middle), these cloth
+        points move with its right finger as if glued, unless the rest of the cloth pulls on them with more
+        than `hold_limit` N for 3 frames running: then the hand loses them all. Why: a stack of layers slips
+        out of the simulated fingers at 0.3 to 1 N (pull_bench.py). Fingers that press with FINGER_FORCE
+        should hold the inner layers up to 2 * friction between layers * FINGER_FORCE; the limit is a quarter of that, because pull()
+        reads too low on hard pulls."""
+        self.let_go(h)
+        if not len(ids):
+            return
+        if self.tri is None:
+            m = self.model
+            self.tri = (m.tri_indices.numpy().reshape(-1, 3), m.tri_poses.numpy(), m.tri_areas.numpy(), m.tri_materials.numpy())
+            t, x0 = self.tri[0], m.particle_q.numpy()
+            i, j = np.unique(np.sort(np.r_[t[:, :2], t[:, 1:], t[:, ::2]], 1), axis=0).T
+            self.net = scipy.sparse.coo_matrix((np.linalg.norm(x0[i] - x0[j], axis=1), (i, j)), shape=(len(x0),) * 2).tocsr()
+        near = scipy.sparse.csgraph.dijkstra(self.net, directed=False, indices=ids, min_only=True, limit=PULL_RING * CM)
+        on = np.isfinite(near)[self.tri[0]]
+        some = on.any(1) & ~on.all(1)  # the cloth the pull comes through
+        self.grips[h] = [some, on[some], 0]
+        self.pulled[h] = 0.0
+        body = next(i for i, b in enumerate(self.model.body_label) if b.split("/")[-1] == f"link_{h}7r")
+        x = self.state_0.body_q.numpy()[body]
+        t, u, w = x[:3], x[3:6], x[6]
+        v = self.state_0.particle_q.numpy()[ids] - t
+        v = v + 2 * np.cross(-u, np.cross(-u, v) + w * v)  # into the finger's own frame
+        dev = self.model.device
+        self.holds[h] = (wp.array(np.asarray(ids, np.int32), dtype=wp.int32, device=dev),
+                         wp.array(v.astype(np.float32), dtype=wp.vec3, device=dev), body, gap)
+        self._fix()
+
+    def pull(self, h):
+        """N: how hard the rest of the cloth pulls on what hand `h` holds: the stretch forces, as the solver has them,
+        across a line PULL_RING away along the cloth. Nearer, the fingers crush the cloth beside the pads, and that
+        counted as 11 N on a trouser end that weighs 0.35 N. The cloth inside the line (a few grams) isn't counted."""
+        some, on, _ = self.grips[h]
+        tri, pose, area, mat = (x[some] for x in self.tri)
+        x = self.state_0.particle_q.numpy()[tri].astype(float)
+        f = np.einsum("nki,nkj->nij", x[:, 1:] - x[:, :1], pose)  # n x 3 x 2
+        n = np.cross(f[:, :, 0], f[:, :, 1])
+        J = np.maximum(np.linalg.norm(n, axis=1), 1e-10)[:, None]
+        n = n / J
+        mu, lam = mat[:, :1], mat[:, :1] + mat[:, 1:2]
+        g = np.stack([np.cross(f[:, :, 1], n), np.cross(n, f[:, :, 0])], 2)
+        P = mu[..., None] * f + (lam * (J - 1 - mu / lam))[..., None] * g
+        d = np.stack([-pose.sum(1), pose[:, 0], pose[:, 1]], 1)  # n x vertex x 2
+        force = -np.einsum("nij,nvj,n->nvi", P, d, area)
+        return float(np.linalg.norm(force[on].sum(0))) * 1e-5  # dyn (g, cm, s) to N
+
+    def _check_pull(self):
+        for h in list(self.holds):
+            p = self.pull(h)
+            self.pulled[h] = max(self.pulled[h], p)
+            self.grips[h][2] = self.grips[h][2] + 1 if p > self.hold_limit else 0
+            if self.grips[h][2] >= 3:
+                print(f"  hand {h} loses its cloth: pulled with {p:.1f} N, holds {self.hold_limit:g} N", flush=True)
+                self.torn_loose.append(h)
+                self.let_go(h)
+
+    def let_go(self, h):
+        if self.holds.pop(h, None) is not None:
+            self._fix()
+
+    def _fix(self):
+        if self.flags0 is None:
+            self.flags0 = self.model.particle_flags.numpy().copy()
+        f = self.flags0.copy()
+        for ids, *_ in self.holds.values():
+            f[ids.numpy()] |= int(newton.ParticleFlags.KINEMATIC)
+        self.model.particle_flags.assign(f)
+        if self.control.particle_target_q is None:
+            self.control.particle_target_q = wp.clone(self.state_0.particle_q)
 
     def set_robot_pose(self, joint_values: dict[str, float]):
         self.set_robot_target(joint_values)
@@ -354,9 +484,18 @@ class FoldSim:
             self.model.particle_count = n_particles
             self.model.gravity.assign(self.gravity_earth)
             # cloth
+            for ids, local, body, _ in self.holds.values():
+                wp.launch(follow_hand, dim=len(ids), inputs=[ids, local, body, self.state_1.body_q],
+                          outputs=[self.control.particle_target_q], device=self.model.device)
             self.pipeline.collide(self.state_0, self.contacts)
             self.cloth_solver.step(self.state_0, self.state_1, self.control, self.contacts, self.sim_dt)
+            # The contact alone lets a few points of a pressed or tangled stack through the table top, where they stick
+            # and tie the garment down (found 2026-12-31)
+            wp.launch(out_of_table, dim=n_particles, device=self.model.device,
+                      inputs=[*self.table_box, CM * TABLE_SKIN, self.state_0.particle_q],
+                      outputs=[self.state_1.particle_q, self.state_1.particle_qd, self.table_saves])
             self.state_0, self.state_1 = self.state_1, self.state_0
+        self._check_pull()
 
 
 def main():

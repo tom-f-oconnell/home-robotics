@@ -92,6 +92,57 @@ up and over, with silicone pads on the fingers, they stay in the hands and land 
 hanging over the edges of the 60 cm table used then. The garment's place after each drive is taken as known exactly.
 Long-sleeved tops have no routine yet.
 
+**Cloth stuck in the table (found and fixed 2026-12-31).** In the long trousers' runs, 38 to 159 cloth points had sunk through
+the table top by the fold that turns the ends over, up to 23 cm deep, and stayed there. They tied the garment down while the hand
+pulled, so every trouser result in Tom's sizes before this fix is void from fold 4 on. Each simulation step now puts such points back
+on the face they came in by, and a run with cloth inside the table fails (`cloth_in_table` in fold_results.csv). `table_check.py`
+finds the flaw in older recordings. The T-shirts in Tom's sizes don't have it: their cloth below the table top hangs over the edge.
+
+**`--firm`, an assumed grip.** On cloth, turning the trousers' ends over fails on both robots: all layers come up, then
+slip out of the closed fingers. `pull_bench.py` measures why, with flat sheets pulled out of the closed fingers, no arm:
+
+| Held by | 4 layers slip at | 8 layers slip at |
+| --- | --- | --- |
+| Simulated fingers (both designs) | 0.3 to 1 N | under 0.1 N |
+| By hand calculation, 40 N per finger, cloth friction 0.25 | 20 N | 20 N |
+
+The 40 N is an estimate (`robot/aharobot/README.md`) and 0.25 a guess. The end of the trousers weighs about 0.35 N, so real
+fingers should hold it easily and the simulated ones just don't. Making their contact 10 to 100 times stiffer didn't cure
+it (4 layers slipped by 5 to 10 mm at 0.1 N, 8 held 0.3 N), nor did closing to 4 mm.
+
+**The likely cause is the cloth solver doing too few iterations** (5 per substep in all runs up to 2026-12-31). A 3 x 20 cm strip loaded with 1.2 N
+stretched by 75 mm, where its own stiffness allows 15 mm by hand; with 30 iterations it was 19 mm. With 20 iterations the
+simulated fingers hold 4 flat layers at 3 N (tall, one try), ten times more; 8 layers still slip between 0.3 and 1 N (pitch, one try, stretch x4).
+
+| substeps x iterations | stretch under 1.2 N (15 mm by hand) | 4 layers hold |
+| --- | --- | --- |
+| 10 x 5 (all runs so far) | 75 mm | 0.3 N |
+| 5 x 20 | 60 mm | 3 N |
+| 10 x 20 | 23 mm | 3 N |
+| 20 x 10 | 18 mm | 1 N |
+| 40 x 5 | 16 mm | 0.3 N or more (run cut short) |
+
+The grip needs iterations and the stretch needs both, so 5 x 20 is the cheap choice if only the grip matters (tall fingers, one try each).
+So `--iterations 20` and `--stretch 4` (stiffer cloth; the usual 27 N/m for a sheet is a guess) are to be tried on whole garments
+first, and `--firm` goes if they are enough. Too much stretch may also be why cloth springs back when the hand opens.
+
+So `--firm` fixes the cloth between the closed pads to the hand until it opens, and measures how hard the rest of the cloth
+pulls on it, across a line 3 cm from the pads. (Right at the pads, crushed cloth read as 11 N on a trouser end that weighs
+0.35 N.) Above 5 N, a quarter of the calculated value, for 3 frames running, the hand loses it all. The bench checks the
+measurement:
+
+| Real pull | Measured |
+| --- | --- |
+| bundle grabbed off the table, just closed, nothing hanging | 0.02 N |
+| the same bundle hanging, 0.06 to 0.11 N | 0.32 N |
+| flat sheets, 0.1 / 0.3 / 1 / 3 N | 0.2 / 0.7 / 2.1 to 2.3 / 3.7 to 6.7 N |
+| flat sheets, 10 / 20 N | 5.8 to 9.3 N / 0.7 to 10.8 N |
+
+So it reads too high for the pulls expected here and too low for very hard ones. A whole garment weighs about 2 N, so
+one hand alone can't meet much more than 3 N; two hands pulling against each other can. **This is not a simulated grasp.** It assumes that cloth caught between the pads is held; what is caught, and
+everything after letting go, is still simulated. It is off by default, results have `grip` = `assumed` in fold_results.csv, and
+any table must show them beside the results without it. A real gripper has to confirm it.
+
 ## LeHome's garments and pass/fail rules (`fold_garment.py`)
 
 This is our own version of the comparison LeHome's benchmark gives. Garment meshes come
@@ -660,6 +711,11 @@ bench (5 mm mesh, one try each; vertices per layer held once lifted, of about 75
 So the fingers must grip cloth clearly better than cloth grips cloth. Silicone would: static friction of 0.95 to 1.28 was measured
 for a silicone gripper on five cotton fabrics ([CDATP](https://cdatp.journals.qucosa.de/cdatp/article/download/140/123/1267), table 2).
 `--friction CLOTH TABLE FINGERS` sets all three.
+
+**The pad and grippy scores below are not to be trusted** (`pads_1230`, `grippy2_1230`, `hemfirst_pads_1230`, the pads half of `hemfirst4_1230`): 5 or
+more cloth points were stuck in the table in 126 of those 162 runs (50 or more in 56), against none of 62 at the usual friction for
+joined long tops, trousers and shorts. Usual-friction short tops had it in about 19 of 46, nearly always gone by the end. Counts:
+`docs/runs/table_sink_1231`. All are to be rerun with the fix (22483a4).
 
 *Grippy all over is wrong, though.* With 0.5, 0.4 and 1.0, 42 of 66 whole garments passed, against 58 with the usual values
 (`docs/runs/grippy2_1230`): long trousers 21 of 24, tops 12 of 32. The cloth is held all the way to where it is let go, but then it

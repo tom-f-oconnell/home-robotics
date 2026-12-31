@@ -74,7 +74,9 @@ Loading dishes, unloading them and putting cutlery away have been tried both way
   the chef knife in those cutlery runs had exact positions. Unloading: the positions of the robot and racks, where a dish is once
   it's out of the rack, and whether it is held. In all of them, the robot knows the shapes of the things beforehand, and for loading what is in the load.
 - **Folding:** the fingers hold the cloth only by friction, but how much cloth sticks to cloth is a guess. With stickier
-  cloth and silicone inside the fingers, 49 of 66 pass.
+  cloth and silicone inside the fingers, 49 of 66 passed, but that number can't be trusted: in most of those runs some cloth had sunk into
+  the simulated table and stuck there. It is fixed, and they have to be run again. The runs behind the table's folding score are nearly free of that, but
+  like all folding runs so far they used too few solver steps, which makes loaded cloth too stretchy and the grip too weak.
 - **Putting clothes away:** those garments can't unfold or crumple. On simulated cloth, pulling a finished fold along the table didn't work, which is
   why there is a tray.
 - **Water, litter, wet food and the cat are simplified.** Each write-up lists what is faked.
@@ -401,6 +403,10 @@ In simulation it reaches 10 of 12 cupboard spots (stock: 0) and holds 1 kg at fu
 ### For folding clothes, on either robot: silicone on the fingers' inner faces (about +$16)
 
 Not in the totals above. The same part fits both designs, because both can keep the stock fingers.
+
+**Don't buy it yet.** The reason for it is that stickier cloth slips out of plain fingers in the simulation. Two flaws found on
+2026-12-31 put that in doubt: cloth stuck in the simulated table, and simulated fingers that hold far less than real ones
+should (`sim/laundry_folding/README.md`). It waits for new runs, and for a measurement of how much real cloth sticks to cloth.
 
 | Part | Qty | Unit | Subtotal | Price status |
 | --- | --- | --- | --- | --- |

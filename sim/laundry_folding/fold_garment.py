@@ -253,6 +253,7 @@ DRAG_CLEAR = 0.006
 
 
 class Episode:
+    firm = False  # ASSUMED grip: closed fingers keep their cloth up to fold_newton's hold_limit
     SIZE = "doll"  # see garments.SIZES
 
     def __init__(self, kind: str, seed: int, device: str | None, vertices: int | None, substeps: int,
@@ -318,6 +319,7 @@ class Episode:
         # finger collision meshes, to measure how close the fingertips come to the table
         self.finger_meshes = finger_meshes(self.m)
         self.min_table_gap, self.min_table_gap_at = np.inf, (0.0, "")
+        self.most_sunk, self.most_sunk_at = 0, 0.0  # cloth points inside the table
         self.retries_left = self.retries = self.fold_misses = 0
         for s in "rl":
             self.d.qpos[self.ctrl.qadr[s]] = self.ctrl.ik(s, PARK[s], down=True, iters=400)
@@ -395,6 +397,9 @@ class Episode:
             self.sim.set_robot_target(p)
             self.sim.step()
             self.cloth_frames.append(self.sim.state_0.particle_q.numpy() / CM)
+        sunk = len(fn.in_table(self.cloth_frames[-1], fn.TABLE["x"], fn.TABLE["y"]))
+        if sunk > self.most_sunk:
+            self.most_sunk, self.most_sunk_at = sunk, self.now()
         self.qpos_frames.append(row)
         n = len(self.qpos_frames)
         if n == self.replay_until:
@@ -762,6 +767,8 @@ class Episode:
         self.move(1.0, {s: (grab[s], odir[s]) for s in sides})
         self.move(0.8, {}, {s: GRIP_CLOSED for s in sides})
         held = {s: self.held_ids(s) for s in sides}
+        if self.firm:
+            self.note("gripped", points={s: self.grip_firmly(s) for s in sides})
         self.note("closed", near_fingers={s: self.caught(s) for s in sides}, held={s: len(held[s]) for s in sides},
                   **self.cloth_by(sides))
         self.move(2.0 if peak else 1.0, {s: (via[s][0], odir[s]) for s in sides})
@@ -782,6 +789,9 @@ class Episode:
             drop = {s: drop[s] + back[s] for s in sides}
             self.move(0.4, {s: (drop[s], odir[s]) for s in sides})
             self.note("dragged back", keys=self.keys())
+        if self.firm:
+            self.note("held", hardest_pull_N={s: round(self.sim.pulled.get(s, 0.0), 2) for s in sides},
+                      limit_N=self.sim.hold_limit, lost=[s for s in sides if s not in self.sim.holds])
         self.release({s: (drop[s], odir[s]) for s in sides}, {s: top[s] + HOOK_ABOVE for s in sides})
         self.note("let go", near_fingers={s: self.caught(s) for s in sides}, keys=self.keys(),
                   cloth_top_near_hand_mm={s: round((self.cloth_near(s)[1] - TT) * 1000) for s in sides})
@@ -948,6 +958,15 @@ class Episode:
         rel = (c - p) @ R  # in the hand's frame: x across the pads, y opening, z approach
         return np.flatnonzero((np.abs(rel[:, 0]) < 0.016) & (np.abs(rel[:, 1]) < self.grip[side] + r)
                               & (rel[:, 2] > -0.03) & (rel[:, 2] < 0.02))
+
+    def grip_firmly(self, side):
+        """Fix the cloth between the pads to the hand until it opens or is pulled too hard (fold_newton.hold)."""
+        p, R = self.hand(side)
+        rel = (self.cloth() - p) @ R
+        ids = np.flatnonzero((np.abs(rel[:, 0]) < 0.010) & (np.abs(rel[:, 1]) < self.grip[side] + 0.002)
+                             & (rel[:, 2] > -0.02) & (rel[:, 2] < fn.FINGER_REACH))
+        self.sim.hold(side, ids, self.grip[side])
+        return len(ids)
 
     def cloth_near(self, side, r=0.05):
         """Cloth under and around a hand: how many vertices lie within r of the TCP seen
@@ -1451,6 +1470,9 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
     if not fingers_clear:
         t_, f_ = ep.min_table_gap_at
         err = (err + "; " if err else "") + f"fingertips {-table_mm} mm inside the table ({f_} at {t_} s)"
+    # Cloth inside the table is stuck there, and what the run shows is not folding.
+    if ep.most_sunk:
+        err = (err + "; " if err else "") + f"{ep.most_sunk} cloth points inside the table (at {ep.most_sunk_at} s)"
     # Nor can an arm change posture between two frames.
     speed = round(ep.max_joint_speed, 1)
     hands_steady = ep.max_joint_speed <= JUMP_SPEED
@@ -1458,22 +1480,22 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
         t_, s_ = ep.max_joint_speed_at
         err = (err + "; " if err else "") + f"{'right' if s_ == 'r' else 'left'} arm jumped ({speed} rad/s at {t_} s)"
     row = dict(garment=kind, asset=ep.g.name, seed=seed, vertices=len(ep.g.vertices), device=device or "default",
-               success=bool(ok and arms_clear and fingers_clear and hands_steady and not refused), refused=refused, frames=len(ep.qpos_frames),
+               success=bool(ok and arms_clear and fingers_clear and hands_steady and not ep.most_sunk and not refused), refused=refused, frames=len(ep.qpos_frames),
                sim_seconds=round(len(ep.qpos_frames) / ep.sim.fps, 1),
-               wall_seconds=round(wall, 1), worst_ik_mm=round(ep.worst_ik * 1000, 1),
+               wall_seconds=round(wall, 1), worst_ik_mm=round(ep.worst_ik * 1000, 1), grip="assumed" if ep.firm else "simulated",
                footprint_ratio=round(area_ratio, 2), pile_cm=round(pile_cm, 1),
                rect_fill=round(neat, 2), shake_offs=ep.shake_offs, neat=bool(neat >= NEAT_FILL and pile_cm <= NEAT_PILE_CM), error=err,
                details=json.dumps({n: d["cm"] for n, d in details.items()}),
                rule_pass=bool(ok), arm_gap_mm=gap_mm, release=release, level_share=round(level_end, 2),
                level_share_flat=round(level_start, 2), fold_misses=ep.fold_misses, retries=ep.retries,
-               table_gap_mm=table_mm, grab_height_mm=round(grab_height * 1000, 1), max_joint_speed=speed,
+               cloth_in_table=ep.most_sunk, table_saves=int(ep.sim.table_saves.numpy()[0]), table_gap_mm=table_mm, grab_height_mm=round(grab_height * 1000, 1), max_joint_speed=speed,
                unhooks_allowed=unhooks, drop_clear_mm=round(drop_clear * 1000, 1),
                resumed_at_s=round(ep.frames_replayed / ep.sim.fps, 2) if resume else "",
                side_path=side_path if kind == "top_short" else "",
                hem_hands=hem_hands if kind == "top_short" else "", opening_deg=opening, layout=[*np.round(CENTRE[kind], 3).tolist(), round(float(np.degrees(BASE_YAW[kind])))],
                leg_path=leg_path if kind == "pant_long" else "", leg_short_mm=round(leg_short * 1000) if kind == "pant_long" else "", hem_clamp=hem_clamp if kind == "top_long" else "",
                hem_first=hem_first if kind == "top_short" else "", square=square, edge_out_mm=round(edge_out * 1000), pull_mm=[round(x * 1000) for x in pull] if pull else "",
-               friction=list(fn.MU) if fn.MU else "", rule_before_pull=ok_before, fill_before_pull=fill_before,
+               stretch=fn.STRETCH, iterations=fn.ITERATIONS, friction=list(fn.MU) if fn.MU else "", rule_before_pull=ok_before, fill_before_pull=fill_before,
                **dict(zip(("out_front_mm", "out_left_mm", "hangs_mm"), (round(x * 1000) for x in ep.sticks_out()))))
     append_row(out / "fold_results.csv", row)
     # a small trace of the run (key points and both hands 6 times a second, plus an event
