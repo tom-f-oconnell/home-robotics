@@ -173,7 +173,8 @@ less: see the dish trials in the next section.
 ![Raising a hand and driving in to the 1.55 m shelf](docs/img/robot_reach.gif)
 
 **Cameras.** The head and both wrist cameras are where AhaRobot has them. The one low on the
-front of the base is my assumption, for driving. How wide each one sees is an estimate.
+front of the base is my assumption, for driving. How wide each one sees is an estimate. `HOMEBOT_HEAD=oakd` puts Tom's OAK-D on the head instead:
+[how it compares](robot/vision/README.md#with-the-oak-d).
 
 ![Where the cameras are and what they see](docs/img/robot_cameras.png)
 

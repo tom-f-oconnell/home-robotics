@@ -11,7 +11,9 @@ landmarks.py) corrects the copy.
     b.off()                            # how wrong it is now: x, y (m) and turn (rad). For scoring only
 
 Still passed on as it is: the arms' joints (a real robot measures them), which finger touches what, how
-far door, drawer and racks have moved, and where a dish slides or falls that isn't in the hand.
+far door, drawer and racks have moved, and where a dish slides or falls that isn't in the hand. A dish that touches the
+dishwasher and isn't in the hand is where it is relative to the racks, as if the robot had looked at it there: with only the hand's
+word for it, dishes stood some mm inside the racks' wires on the robot's map, and it found no room for the next ones.
 """
 
 from __future__ import annotations
@@ -91,6 +93,8 @@ class Belief:
         self.nth = {b: k for k, b in enumerate(self.bodies)}
         self.fingers = {s: [m.body(f"link_{s}7{e}").id for e in "lr"] for s in "rl"}
         self.held = {}  # nth -> side
+        self.rack = next((b for b in range(m.nbody) if m.body(b).name == "dishwasher"), None)
+        self.stands = set()  # nth of what stands or lies in the dishwasher
         self.last = d.qpos[self.base].copy()
         self.at = self.last + k * np.array(self.w.start) * self.rng.standard_normal(3)
         self.unsure = np.array(self.w.start, float)  # its own idea of how far off it may be, 1 sigma
@@ -192,6 +196,23 @@ class Belief:
         for k in list(self.held):
             self.err[k] = E  # what was let go stays where the hand thought it left it
         self.held = {k: s for k, t in touch.items() for s in "rl" if {(s, 0), (s, 1)} <= t}
+        self.stands -= set(self.held)
+        if self.rack is not None:
+            if d.ncon:
+                root = m.body_rootid[pairs]
+                for k in (0, 1):
+                    for o in np.unique(root[root[:, k] == self.rack, 1 - k]):
+                        if int(o) in self.nth and self.nth[int(o)] not in self.held:
+                            self.stands.add(self.nth[int(o)])
+            for k in self.stands:
+                self.err[k] = self._shifted(self.rack)
+
+    def _shifted(self, b):
+        """Believed place of a piece of furniture that stands on the floor = this, applied to the real one."""
+        def at(m):
+            w, _, _, z = m.body_quat[b]
+            return np.r_[m.body_pos[b][:2], 2 * np.arctan2(z, w)]
+        return compose(at(self.bm), inverse(at(self.m)))
 
     def _places(self):
         d, bd = self.d, self.bd
