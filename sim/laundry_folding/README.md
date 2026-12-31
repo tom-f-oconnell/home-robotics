@@ -123,6 +123,11 @@ earlier grip figures mean nothing), and the two garments, which differ only in t
 Tom's trousers weighs about 0.35 N, so the grip should do without help. Halving the substeps to 5 halves the time: 4 crossing
 edges, 8 layers hold 3 N (tall), but the cloth stretches more. **No folding score has been confirmed with the new settings yet.**
 
+**Layers now start to slide late.** On tilted cloth (`layer_friction.py`, one run per case, 0.5 s) they hold when they should, but at friction 0.5
+and a slope of 0.7 the top one slid 0.65 cm where 20 cm is expected; it took a slope of 1.0 to slide freely (8.6 cm). So 0.5 acts more like 0.6 to 0.7. At 0.25 it
+slid 3.6 cm at a slope of 0.45 (22 expected). Contact without the 10 times stiffening slides better but holds stacks worse. This flatters folds and
+grips that need layers to stay together, so anything that works at 0.5 also has to be tried at 0.25 (`--friction 0.25 0.4 1.0 0.4`).
+
 `--firm` (off by default) fixes cloth between the closed pads to the hand instead of simulating the grip. It was written before the
 faults above were found, no result counts that used it, and it goes once a whole garment holds without it.
 
