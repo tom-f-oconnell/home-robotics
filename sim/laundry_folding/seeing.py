@@ -32,12 +32,6 @@ TABLES = {"adult": (0.22, 1.12, -0.80, 0.80), "doll": (0.22, 0.82, -0.40, 0.40)}
 YAWS = {"top_long": -90, "top_short": -90, "pant_long": 0, "pant_short": -90}
 # The points a fold is planned from; the trousers' crotch sides aren't
 USED = {k: [0, 1, 2, 3, 4, 5] if k.startswith("top") else [0, 1, 4, 5] for k in G.ASSETS}
-# Joint angles that keep both arms out of the head camera's view of the table (found by trying random ones)
-LOOK_POSE = {
-    "tall": dict(r=(0.99, -0.72, -1.44, -3.04, 0.98, 1.30), l=(1.30, -0.98, -0.56, 3.00, -1.34, -0.51)),
-    "pitch": dict(r=(0.75, -0.40, -1.65, -1.95, 0.72, 0.81), l=(0.75, -2.33, 0.77, -0.88, 0.07, -0.05)),
-}
-
 
 def lay(v, kind, size, rng):
     """The garment flat on the table, pressed to 1.2 cm, at a random place and angle that keep it on the table."""
@@ -85,11 +79,11 @@ def one(job):
     cloth, wood = colours(rng)
     sc = garment_scene.GarmentScene(v, g.triangles, TABLES[size], cloth=cloth, wood=wood, seed=seed)
     try:
-        for s, q in LOOK_POSE["pitch" if robot.startswith("pitch") else "tall"].items():
+        for s, q in garment_scene.look_pose(robot).items():
             sc.pose({f"joint_{s}{i + 1}": x for i, x in enumerate(q)})
-        t = garment.Table(sc.look(), sc.table, sc.z, sc.own())
+        t = garment.Table(sc.look(), sc.table, sc.z)
         f = sc.look(v)
-        r = garment.find(f, t, kind.startswith("pant"), sc.own())
+        r = garment.find(f, t, kind.startswith("pant"), up=(-np.sin(np.radians(YAWS[kind])), np.cos(np.radians(YAWS[kind]))))
     finally:
         sc.close()
     row = dict(robot=robot, kind=kind, asset=asset, size=size, seed=seed, found=r is not None)
@@ -101,7 +95,7 @@ def one(job):
     if keep and r is not None:
         import cv2
 
-        pic = garment.from_above(f, f.rgb, sc.z + garment.CLOTH)[..., ::-1].copy()
+        pic = t._joined(f, sc.z + garment.CLOTH)[0][..., ::-1].copy()
         cs, _ = cv2.findContours(r.seen, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         cv2.drawContours(pic, cs, -1, (0, 0, 255), 1)
         to = lambda p: (int(round((garment.SPAN[3] - p[1]) / garment.RES)), int(round((garment.SPAN[1] - p[0]) / garment.RES)))  # noqa: E731

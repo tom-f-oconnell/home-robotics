@@ -17,12 +17,14 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1] / "robot" / "vision"), str(HERE.parents[1] / "robot" / "aharobot")]
 import aharobot_utils as au  # noqa: E402
+import fold_garment as fg  # noqa: E402
 import fold_newton as fn  # noqa: E402
 import garment  # noqa: E402
 import garment_scene  # noqa: E402
 import lehome_points  # noqa: E402
 
 STAYS = 0.04  # m
+LOOK_TIME = 1.5  # s for the arms to get out of the picture, and again to come back
 
 
 class Eyes:
@@ -34,9 +36,15 @@ class Eyes:
                 break
         self.kind = ep.kind
         self.scene = garment_scene.GarmentScene(ep.cloth(), ep.g.triangles, seed=seed, cloth=c)
-        self._arms(ep)
-        self.table = garment.Table(self.scene.look(), self.scene.table, self.scene.z, self.scene.own())
+        # which arms these are shows in their joints' limits: the pitch arms' second joint turns further
+        self.pose = garment_scene.look_pose("pitch" if ep.m.joint("joint_r2").range[1] > 2 else "tall")
+        self.pose = {s: np.array(q) for s, q in self.pose.items()}
+        self.scene.pose({n: x for s in "rl" for n, x in zip(au.ARM_JOINTS[s], self.pose[s])})
+        self.table = garment.Table(self.scene.look(), self.scene.table, self.scene.z)
         self.last, self.at = None, None
+        # The robot laid the garment down itself, so it knows roughly which way the collar or waistband points
+        a = fg.BASE_YAW[ep.kind] + (np.pi if ep.edge_out and ep.kind == "top_long" else 0.0)
+        self.up = np.array([-np.sin(a), np.cos(a)])
         self.before = None  # the points at the look before, on the outline
 
     def _arms(self, ep):
@@ -47,21 +55,24 @@ class Eyes:
         now = len(ep.qpos_frames), getattr(ep, "drives", 0)
         if now == self.at:
             return self.last
-        self.at = now
+        back = {s: q.copy() for s, q in ep.q.items()}
+        ep.move_joints(LOOK_TIME, self.pose)  # parked hands hide a grown person's garment
         self._arms(ep)
         f = self.scene.look(ep.cloth())
-        self.last = garment.find(f, self.table, self.kind.startswith("pant"), self.scene.own())
+        ep.move_joints(LOOK_TIME, back)
+        self.at = len(ep.qpos_frames), getattr(ep, "drives", 0)
+        self.last = garment.find(f, self.table, self.kind.startswith("pant"), up=self.up)
         if self.last is not None:
             self._remember(self.last)
         if (to := os.environ.get("HOMEBOT_EYES_SAVE")) and self.last is not None:
             self._draw(ep, f, Path(to))
         return self.last
 
-    def _draw(self, ep, frame, to):
+    def _draw(self, ep, views, to):
         """The picture from above with the outline (red), the points found (red) and the simulator's (green)."""
         import cv2
 
-        pic = garment.from_above(frame, frame.rgb, self.scene.z + garment.CLOTH)[..., ::-1].copy()
+        pic = self.table._joined(views, self.scene.z + garment.CLOTH)[0][..., ::-1].copy()
         cs, _ = cv2.findContours(self.last.seen, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
         cv2.drawContours(pic, cs, -1, (0, 0, 255), 1)
         px = lambda q: (int(round((garment.SPAN[3] - q[1]) / garment.RES)), int(round((garment.SPAN[1] - q[0]) / garment.RES)))  # noqa: E731
@@ -79,6 +90,7 @@ class Eyes:
         """The robot drove: `how` turns x, y (n, 2) seen from the old place into the new one's."""
         if self.before is not None:
             self.before = how(self.before)
+        self.up = how(self.up[None])[0] - how(np.zeros((1, 2)))[0]
 
     def _remember(self, r):
         """Shoulders and waistband corners stay about where they were while sleeves, sides and legs are folded.

@@ -1,0 +1,31 @@
+# Finding garments with the robot's head camera
+
+Optional: without `--eyes`, the fold routines read key points from the simulator.
+
+1. The robot moves both arms out of the picture and looks at the table: one picture for the tall robot, two with the
+   head turned for the pitch robot, whose camera is 35 cm lower.
+2. The pictures are redrawn as seen from straight above (`garment.from_above`), using the known height of the table.
+3. The garment is what differs from an earlier picture of the empty table (`garment.Table.outline`). Shadows darken all
+   colours alike, so they are told from cloth by hue.
+4. A small network (1.6 million weights, `garment_points.onnx`) marks six points on the outline: shoulders, sleeve ends and
+   hem corners, or waistband corners, crotch sides and leg ends. It sees only the outline, no colour or cloth
+   texture, so simulated and real pictures look alike to it. It learned from FoldNet's garments (1,080 meshes, CC BY 4.0,
+   varied in cut, flat and partly folded, spoiled as a camera would). LeHome's garments weren't used, so they are the test.
+5. `sim/laundry_folding/lehome_points.py` shifts the points to where the fold routines expect them.
+
+```bash
+python sim/laundry_folding/seeing.py --robot tall_onepost,pitch_onepost --picture see.png      # one look, errors in cm
+python sim/laundry_folding/adult_fold.py --robot pitch_onepost --garment pant_long --assets all --paper --eyes
+HOMEBOT_EYES_SAVE=looks ...                    # keep every look as a picture: found (red), simulator (green)
+sim/laundry_folding/run_train_points.sh cuda:0  # train again (3.8 GB of GPU memory, 25 minutes on a 3090)
+```
+
+## What is still not real
+
+- The robot is told where the table is and whether it sees a top or trousers, and needs a picture of the empty table
+  from each place it stands. The simulation uses one picture for all places, because it moves the cloth, not the robot.
+- After a drive, the robot's place is exact.
+- Layers can't be told apart. Once one leg lies on the other, its edge is remembered from where the hands let go of it.
+- The height of the pile where a hand lets go still comes from the simulator (`Episode.top_at`).
+- Cloth has one even colour, never close to the table's. Patterned cloth or a patterned tablecloth is untested.
+- A garment upside down looks right if its outline does: one of LeHome's "shorts" is a skirt and was read upside down.

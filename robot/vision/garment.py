@@ -53,11 +53,12 @@ def from_above(frame, im, z, empty=0):
 class Table:
     """The folding table as the robot knows it: where it is, and how it looks with nothing on it."""
 
-    def __init__(self, frame, area, z, own=None):
-        """frame: a picture of the empty table; area: (x0, x1, y0, y1) in m, z: height (world)."""
+    def __init__(self, views, area, z):
+        """views: pictures of the empty table, each (Frame, own); area: (x0, x1, y0, y1) in m, z: height (world).
+        own (or None): the pixels where the robot sees its own arms; it knows their shape and joint angles. One view is
+        enough if it shows the whole table; otherwise the head turns, and what one doesn't show comes from the next."""
         self.area, self.z = area, z
-        self.look = from_above(frame, frame.rgb, z)
-        out = self._hidden(frame, own)
+        self.look, out = self._joined(views, z)
         if out.any():
             self.look = cv2.inpaint(self.look, (out * 255).astype(np.uint8), 5, cv2.INPAINT_TELEA)
         v, u = np.mgrid[:self.look.shape[0], :self.look.shape[1]]
@@ -65,19 +66,25 @@ class Table:
         e = 0.006  # the very edge isn't sure
         self.on = (x > area[0] + e) & (x < area[1] - e) & (y > area[2] + e) & (y < area[3] - e)
 
-    def _hidden(self, frame, own):
-        """What the picture doesn't show from above: out of view, or behind the robot's own arms."""
-        h, w = frame.rgb.shape[:2]
-        see = np.full((h, w), 255, np.uint8)
-        if own is not None:
-            see[cv2.dilate(own.astype(np.uint8), np.ones((13, 13), np.uint8)) > 0] = 0
-        return from_above(frame, see, self.z) < 250
+    @staticmethod
+    def _joined(views, z):
+        """(the pictures as one from above, what none of them shows)."""
+        im = out = None
+        for frame, own in views:
+            see = np.full(frame.rgb.shape[:2], 255, np.uint8)
+            if own is not None:
+                see[cv2.dilate(own.astype(np.uint8), np.ones((13, 13), np.uint8)) > 0] = 0
+            a, no = from_above(frame, frame.rgb, z), from_above(frame, see, z) < 250
+            if im is None:
+                im, out = a, no
+            else:
+                im[out & ~no] = a[out & ~no]
+                out &= no
+        return im, out
 
-    def outline(self, frame, own=None):
-        """The garment lying on the table, from above (uint8, 0 or 255), or None. own: the pixels where the robot
-        sees its own arms (it knows their shape and joint angles)."""
-        im = from_above(frame, frame.rgb, self.z + CLOTH)
-        hid = self._hidden(frame, own)
+    def outline(self, views):
+        """The garment lying on the table, from above (uint8, 0 or 255), or None."""
+        im, hid = self._joined(views, self.z + CLOTH)
         a, b = (cv2.GaussianBlur(x, (0, 0), 1.0).astype(np.float32) + 4 for x in (im, self.look))
         known = self.on & ~hid
         if known.sum() < 100:
@@ -154,8 +161,20 @@ def read_maps(maps, first):
     return 2 * (np.array(pts) + 0.5) - 0.5, np.array(sure)
 
 
-def points_in(m, trousers: bool, turns=4):
-    """The six points in pixels of the outline `m` (uint8), and how sure. The outline is shown to the
+def _keep_ends(maps, first, up):
+    """Shoulders or waistband only in the half toward `up` (x, y in the picture), hem or leg ends only in the other."""
+    h, w = maps.shape[1:]
+    v, u = np.mgrid[:h, :w]
+    d = (u - (w - 1) / 2) * up[0] + (v - (h - 1) / 2) * up[1]
+    out = maps.copy()
+    out[first:first + 2, d < 0] = -1e3
+    out[first + 4:first + 6, d > 0] = -1e3
+    return out
+
+
+def points_in(m, trousers: bool, turns=4, up=None):
+    """The six points in pixels of the outline `m` (uint8), and how sure. up: the direction (x, y in pixels) the collar or
+    waistband points, if known roughly; a skirt or a folded strip looks much the same the other way up. The outline is shown to the
     network at several angles, and each point is the middle one of the answers."""
     h, w = m.shape
     ps, ss = [], []
@@ -171,6 +190,8 @@ def points_in(m, trousers: bool, turns=4):
         back.append(np.linalg.inv(np.vstack([B, [0, 0, 1]]) @ np.vstack([A, [0, 0, 1]])))
     out = _net().run(None, {"outline": np.array(ims, np.float32)[:, None] / 255})[0]
     for maps, C in zip(out, back):
+        if up is not None:
+            maps = _keep_ends(maps, 6 if trousers else 0, np.linalg.solve(C[:2, :2], up))
         p, s = read_maps(maps, 6 if trousers else 0)
         ps.append(p @ C[:2, :2].T + C[:2, 2])
         ss.append(s)
@@ -185,10 +206,11 @@ def points_in(m, trousers: bool, turns=4):
     return p, votes.max(0) / turns
 
 
-def find(frame, table: Table, trousers: bool, own=None) -> Points | None:
-    """The garment on the table and its six points, or None if there is none to be seen."""
-    m = table.outline(frame, own)
+def find(views, table: Table, trousers: bool, up=None) -> Points | None:
+    """The garment on the table and its six points, or None if there is none to be seen. up: which way its collar or
+    waistband points (world x, y), if known roughly."""
+    m = table.outline(views)
     if m is None:
         return None
-    p, s = points_in(m, trousers)
+    p, s = points_in(m, trousers, up=None if up is None else (-up[1], -up[0]))
     return Points(np.c_[SPAN[1] - p[:, 1] * RES, SPAN[3] - p[:, 0] * RES], s, m)

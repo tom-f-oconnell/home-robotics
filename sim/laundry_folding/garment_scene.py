@@ -16,14 +16,27 @@ import camera  # noqa: E402
 import fold_newton as fn  # noqa: E402
 import render_npz  # noqa: E402
 
-def tilt_for(above):
-    """rad the head looks further down than at rest to have the whole table in view, by how far the camera is above it."""
-    return 0.35 if above > 0.85 else 0.05
+def head_for(above):
+    """(rad the head looks further down than at rest, rad it turns for each picture) to have the whole table in view, by
+    how far the camera is above it. The pitch robot's is 35 cm lower and needs two pictures for the length of trousers."""
+    return (0.35, (0.0,)) if above > 0.85 else (0.05, (0.45, -0.45))
+
+# Joint angles that keep both arms out of the head camera's view of the table (random ones near the
+# parked ones, that the arms reach from there without touching anything)
+LOOK_POSE = {
+    "tall": dict(r=(1.52, 0.30, -0.34, 0.46, 1.57, -0.19), l=(0.96, -0.70, 0.33, 2.59, -1.57, 0.34)),
+    "pitch": dict(r=(0.83, -0.42, -1.21, 1.25, 1.00, 0.07), l=(0.65, 0.26, -0.57, 1.30, 0.49, 0.24)),
+}
+
+
+def look_pose(robot):
+    """{side: joint angles} for a robot of variants.py."""
+    return LOOK_POSE["pitch" if robot.startswith("pitch") else "tall"]
 
 
 class GarmentScene:
     def __init__(self, verts, tris, table=None, z=fn.TABLE_TOP, seed=0, cloth=None, wood=None, size=(1080, 1920), perfect=False,
-                 mounting=None, tilt=None):
+                 mounting=None):
         table = table or (*fn.TABLE["x"], *fn.TABLE["y"])
         self.table, self.z = table, z
         self.m, self.mesh = render_npz.build_model(dict(table_x=np.array(table[:2]), table_y=np.array(table[2:]), table_top=z,
@@ -36,7 +49,7 @@ class GarmentScene:
         self.d = mujoco.MjData(m)
         mujoco.mj_resetDataKeyframe(m, self.d, m.key("home").id)
         mujoco.mj_forward(m, self.d)
-        self.d.joint("joint_head_tilt").qpos[0] = tilt_for(self.d.cam("head_cam").xpos[2] - z) if tilt is None else tilt
+        self.d.joint("joint_head_tilt").qpos[0], self.pans = head_for(self.d.cam("head_cam").xpos[2] - z)
         for s in "rl":
             self.d.joint(f"joint_{s}1").qpos[0] = 0.9
         self.cam = camera.Camera(m, "head_cam", size=size, seed=seed, perfect=perfect, mounting=mounting,
@@ -47,8 +60,7 @@ class GarmentScene:
 
     def pose(self, joints: dict):
         for n, q in joints.items():
-            if n != "joint_head_tilt":
-                self.d.joint(n).qpos[0] = q
+            self.d.joint(n).qpos[0] = q
 
     def own(self):
         """Where the robot sees itself: its model at its joint angles."""
@@ -57,10 +69,13 @@ class GarmentScene:
         return (geom >= 0) & (self.m.geom_bodyid[geom] > 0)
 
     def look(self, verts=None):
-        """A picture of the table with the cloth on it (verts None: without)."""
-        mujoco.mj_forward(self.m, self.d)
+        """Pictures of the table with the cloth on it (verts None: without), as garment.Table wants them: [(Frame, own)]."""
         self.m.geom("cloth").group = 0 if verts is not None else 5  # 5 isn't drawn
-        if verts is None:
-            return self.cam.see(self.d)
-        self.mesh.update(self.m, self.cam.r, verts)
-        return self.cam.see(self.d)
+        views = []
+        for pan in self.pans:
+            self.d.joint("joint_head_pan").qpos[0] = pan
+            mujoco.mj_forward(self.m, self.d)
+            if verts is not None:
+                self.mesh.update(self.m, self.cam.r, verts)
+            views.append((self.cam.see(self.d), self.own()))
+        return views
