@@ -498,4 +498,42 @@ With both dish fixes, dishes only, on the two racks that had shown the faults: l
 on each (layout 16 ran before the `line_up` fix). The first look on layout 17 still missed two dishes with `tall_onepost`; later looks found them. These layouts
 led to the fixes, so they show that the faults are gone, not how often a new layout goes well. On the 80 saved picture sets the finds stay as good.
 
+#### A slotted basket for teaspoons (`--insert 3 --sorted --wells`, 2026-12-31)
+
+Teaspoons were missed because they are hardly longer than the basket is high (14 cm against 11 cm). Many lean with 11 to 17 mm showing above a
+divider and their tip on it, so a finger hits the divider in every grip. A shallower grip would hold the last 4 to 6 mm of the handle, and the camera
+is up to 8 mm off. So this changes the basket instead, as an option; the plain basket stays the default:
+
+- `--insert 3`: a 3 cm block raises the floor. In both dishwashers, with only teaspoons in the basket and exact positions, fingers then have room on 35 of 36
+  teaspoons (8 layouts), against 20 of 36 without.
+- `--sorted`: one kind per compartment, and the robot knows which. The insert is then only under the teaspoons.
+- `--wells`: each compartment is split into 2 x 2 wells with one piece in each, as in slotted baskets. Pieces stand almost upright.
+
+<img src="../../docs/img/cutlery_wells.jpg" width="60%" alt="Slotted cutlery basket in the realistic dishwasher, plates hidden">
+
+In wells, handles are seen almost end-on, so the finder tries every way the known kind can stand in each well
+(`LeaningFinder.standing` in `robot/vision/leaning.py`).
+
+All three options together against the plain basket, cutlery only, by camera (code 0718c5a). Layouts 32, 35 and 36 weren't used while building this. They were
+picked because they have 2 or 3 teaspoons each. One run per layout, robot, dishwasher and basket, 24 in all:
+
+| In the right slot (facing the slot's way) | Plain basket | Slotted basket |
+| --- | --- | --- |
+| `tall_onepost`, simple | 20 of 26 (15) | 25 of 26 (21) |
+| `tall_onepost`, realistic | 20 of 26 (20) | 20 of 26 (20) |
+| `pitch_onepost`, simple | 20 of 26 (20) | 25 of 26 (25) |
+| `pitch_onepost`, realistic | 18 of 26 (17) | 24 of 26 (24) |
+| **All** | **78 of 104** (72) | **94 of 104** (90) |
+| Teaspoons only | 18 of 32 | 28 of 32 |
+| Forks only | 13 of 20 | 19 of 20 |
+
+- **Most of the gain is on the fullest layout** (36, 12 pieces): 44 of 48 against 30. On layout 32 it was 24 of 28 with either basket.
+- **"No base pose reaches a grasp"** came up once instead of 26 times.
+- **What still goes wrong:** the fingers miss or lose the piece, 3 pieces were dropped while driving, and in the realistic dishwasher some upright pieces weren't
+  seen surely enough. Once a fork's head leaned over the next well, and the fingers took it instead of the knife there.
+- **`tall_onepost` in the realistic dishwasher didn't gain**, apart from one more teaspoon (6 of 8 against 5).
+- **An empty well can look full**, which costs wasted tries: runs took 19 to 49 simulated minutes, against 17 to 42.
+- **Not tested:** the three options one by one on new layouts, whole loads with this basket, and the robot loading it this way. The simulator puts the pieces in their wells.
+- One run was repeated, because another program used up the memory and it was stopped.
+
 Not tested: laundry with a post.

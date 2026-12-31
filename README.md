@@ -54,7 +54,7 @@ Loading dishes, unloading them and putting cutlery away have been tried both way
 | --- | --- | --- |
 | [Load a full counter of dishes](sim/dishwasher_loading/README.md#from-a-full-counter-with-the-robot-sliding-the-racks-itself) into the realistic dishwasher | 152 of 170 dishes (older code) | **151 of 164**, and 38 of 40 on a layout not used for fixes |
 | [Unload dishes](sim/design_study/README.md#from-a-shut-dishwasher-with-the-cutlery---door---cutlery) from a shut dishwasher onto high shelves | 96 of 96 | **155 of 164** on four unused layouts; 4 of the misses had no room left on the shelf, 3 came from a fault fixed since |
-| [Put cutlery away](sim/design_study/README.md#the-robot-opens-the-drawer-and-finds-the-cutlery-itself---vision) in the right drawer slots | 56 of 60 | **88 of 116** on four unused layouts, mostly missing teaspoons |
+| [Put cutlery away](sim/design_study/README.md#the-robot-opens-the-drawer-and-finds-the-cutlery-itself---vision) in the right drawer slots | 56 of 60 | **88 of 116** on four unused layouts, mostly missing teaspoons. With a [slotted, sorted basket](sim/design_study/README.md#a-slotted-basket-for-teaspoons---insert-3---sorted---wells-2026-12-31) **94 of 104** on three others, against 78 without |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md) | 16 of 16 runs | not tried |
 | [Fold doll-sized garments](sim/laundry_folding/README.md) | 58 of 66: all shorts and long trousers, 19 of 22 long tops, 5 of 10 short tops. **Unconfirmed:** a simulator fault, see below | not tried |
 | [Fold clothes in Tom's sizes](robot/vision/README_garments.md), checked without cloth (the arms' moves, not how cloth behaves). No valid run on simulated cloth yet | 42 of 42: shorts, long trousers, T-shirts (trousers and shorts mostly on older code) | **41 of 42** |
@@ -217,7 +217,8 @@ all 96 dishes, 56 of 60 pieces of cutlery and 8 of 8 chef knives, in 39 to 61 si
 In 8 more runs the robot opened and shut that drawer itself and found the cutlery with its wrist camera, with 50 of 60 pieces put away).
 When it also finds the dishes in the racks with its head camera, it shelves 155 of 164 dishes in 16 more loads on four unused layouts and puts 88 of 116 pieces of cutlery
 in their slots. The chef knife reached its block 5 of 8 times, and 7 of 8 after the search was improved. Naming each piece again in the hand didn't help the
-cutlery; the teaspoons need better grips ([details](sim/design_study/README.md#telling-similar-cutlery-apart-2026-12-31)).
+cutlery ([details](sim/design_study/README.md#telling-similar-cutlery-apart-2026-12-31)). A slotted basket, loaded one kind per compartment and with a 3 cm insert under
+the teaspoons, did: 94 of 104 pieces against 78, and 28 of 32 teaspoons against 18, cutlery only ([details](sim/design_study/README.md#a-slotted-basket-for-teaspoons---insert-3---sorted---wells-2026-12-31)).
 
 **Loading a whole load** from a full counter into the realistic dishwasher, finding the dishes with its two cameras: 75 of 82 dishes with `tall_onepost`
 and 76 of 82 with `pitch_onepost`, so the new arms' 19 of 30 above, from older code, no longer sets them apart. Three of the four loads used 18 cm fingers.

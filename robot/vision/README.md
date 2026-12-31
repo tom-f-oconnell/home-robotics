@@ -40,6 +40,9 @@ flat surface, and OWLv2 finds none of it. `leaning.py` works from three pictures
 takes three more pictures and fits the same piece again nearby (`LeaningFinder.again`). In recorded pictures, pieces that
 slid 7 to 24 mm were found within about 4 mm. It corrects where the piece is, rarely what it is called.
 
+**Slotted basket.** Pieces that stand upright in narrow wells show no long lines to start from. If the kind in each well is known, `LeaningFinder.standing`
+tries every way it can stand there instead. An empty well can still look full.
+
 **In the hand.** (`fingers.py`) After lifting, the wrist camera takes three pictures from different places. Edges that stay put in all of them belong
 to the fingers and the piece. Every kind is tried in both directions, and how far the fingers are apart counts too. At 7 cm the usual 3 mm
 of mounting error would spoil this, so the camera is first lined up on the fingers' own known shape (from 15 to 80 px off to under 1 px).
