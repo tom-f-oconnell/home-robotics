@@ -32,6 +32,7 @@ same recorded cloth (known_adult_tall before fold 5) and tries that fold again.
 | Lower lift | tall_onepost | 438, 266, 58 | 386 |
 | Lower lift, 6 mm grip | tall_onepost | 469, 312, 112 | 356 |
 | Cloth kept out of the table | tall_onepost | 440, 8, 0 | 479 |
+| Cloth kept out of the table | pitch_onepost | 434, 97, 97 | 432 |
 | **Assumed grip**: held cloth glued to the hand, no limit | tall_onepost | 422, 417, 423 | 49 |
 
 - With the cloth glued to the hand, the pull on it rose from 4 to 23 N, although only about 0.2 N of cloth hung from it.
