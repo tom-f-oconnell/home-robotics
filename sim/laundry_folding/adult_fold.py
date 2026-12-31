@@ -273,6 +273,8 @@ class Adult:
                     g, u = self.at_end_edge(g[0], 1 if hand == "l" else -1)
                 self.carry({hand: g}, {hand: np.array([min(2 * line - g[0], FAR), g[1], fg.TT])}, {hand: u}, soft=True)
             self.drive(turn=True)
+        if np.quantile(self.plan_cloth()[:, 0], [0.02, 0.98]).mean() > MIDDLE:
+            self.drive(turn=True)  # the ends are turned over from the side where the strip is nearer
         c = self.plan_cloth()
         lo, hi = np.quantile(c[:, 1], [0.005, 0.995])
         third = (hi - lo) / 3
@@ -379,6 +381,8 @@ def lay_out():
     fg.TABLE.update(TABLE)
     for k in fg.CENTRE:
         fg.CENTRE[k], fg.BASE_YAW[k] = (MIDDLE, 0.0), 0.0
+    # tops a little nearer: the hands turn the ends over at the middle of the strip, about as far as the pitch arms reach
+    fg.CENTRE["top_short"] = (MIDDLE - 0.04, 0.0)
     fg.FAR_EDGE.clear()
     fg.LAYOUTS.clear()
     fg.POS_JITTER, fg.YAW_JITTER = 0.015, np.radians(4)  # the robot looks and lines itself up first
