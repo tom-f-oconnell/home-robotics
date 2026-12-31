@@ -162,6 +162,10 @@ Later results at 10 N (one run each): T-shirt, side with sleeve (e32ef0c): 2.2 a
 Fold 3 of the trousers, which takes the upper leg's edge on to its place, failed on tall_onepost: the left hand went in 1 cm too high and closed on air, because the upper leg's own edge was counted as what lies under it. That is now measured beside the flap,
 and the flap's edge is where the cloth steps up. `--ends-from CUT_NPZ 3` goes on from the start of that fold in a recording.
 
+With that (959c2d4), fold 3 landed on both: 5.6 and 2.4 cm off on tall_onepost, 4.9 and 3.6 on pitch_onepost, though there the right hand held only a pinch of a thin lip in front of the bunched edge; it now takes the bunch. Fold 4 closed empty on tall_onepost (left hand),
+planned 2 cm above the table: the height of a roll further out was taken for what lies under the flap. It now looks for the lowest cloth just in front of the flap; not yet run on cloth. T-shirt folds 2 and 3: at most 3.4 and 2.6 cm off on tall_onepost, 5.0 and 5.7 on pitch_onepost.
+`--ends-from CUT 4 --before FIRST_CUT` goes on from a recording that itself went on from another.
+
 **Sixth fault: held cloth crept out of the fingers.** Newton's friction setting `friction_epsilon` is meant in m/s, and this simulation counts in cm, so it was 100 times too fine for the solver. With 1 N hanging from cloth pressed with 5 N
 it slipped at 2.2 cm/s; with the setting right, 0.2 (`grip_bench.py`; by hand it should not move up to 10 N). At 3 N it still slips, 3 cm/s, so the simulated grip remains weaker than a real one. With 10 N of grip that is 1.5 (four sheets: 1 to 2, against 60 with 5 N), so the routine now grips with 10 N, a quarter of the estimate for the real gripper. One small piece of the trousers' edge was clean with it; `run_sleeve_check.sh` compares the two. Layers start sliding over each
 other at the same slope as before. Corrected in `fold_newton.FRICTION_EPSILON`, for every simulation that uses `FoldSim`; no garment has been folded whole with it yet.
