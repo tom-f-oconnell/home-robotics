@@ -184,6 +184,8 @@ def follow_hand(ids: wp.array[wp.int32], local: wp.array[wp.vec3], body: int, bo
 
 
 TABLE_SKIN = 0.001  # m
+STRETCH = 1.0  # times the cloth's usual stretch stiffness (27 N/m for a sheet)
+ITERATIONS = 5  # of the cloth solver per substep; too few, and loaded cloth stretches further than its stiffness says
 
 
 @wp.kernel
@@ -220,7 +222,7 @@ def in_table(cloth, table_x, table_y, deeper=0.002):
 
 
 class FoldSim:
-    def __init__(self, garment: str, device: str, substeps: int = 10, iterations: int = 5, add_cloth=None):
+    def __init__(self, garment: str, device: str, substeps: int = 10, iterations: int | None = None, add_cloth=None):
         """garment: "towel", "shirt", or anything else with add_cloth(builder, cloth_params)
         adding the cloth itself (see fold_garment.py)."""
         self.fps = 60
@@ -259,7 +261,7 @@ class FoldSim:
             color=(0.55, 0.42, 0.3),
         )
 
-        tri_ke, tri_ka, tri_kd = 1e4, 1e4, 1.5e-2
+        tri_ke, tri_ka, tri_kd = 1e4 * STRETCH, 1e4 * STRETCH, 1.5e-2
         bend_ke, bend_kd = 5.0, 0.5
         radius = 0.8
         if garment == "towel":
@@ -350,7 +352,7 @@ class FoldSim:
         self.model.edge_rest_angle.zero_()
         self.cloth_solver = SolverVBD(
             self.model,
-            iterations=iterations,
+            iterations=iterations or ITERATIONS,
             integrate_with_external_rigid_solver=True,
             particle_self_contact_margin=0.2,
             particle_self_contact_gap=0.0,

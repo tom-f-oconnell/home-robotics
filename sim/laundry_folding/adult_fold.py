@@ -445,6 +445,8 @@ def main():
     ap.add_argument("--ends-from", nargs=2, metavar=("CUT_NPZ", "FOLD"), default=None, help="trousers: take the cloth as it lay before"
                     " this fold in a cut recording (cloth_mm, fold, event) of the same garment, and fold only the ends")
     ap.add_argument("--end-lift", type=float, default=Adult.end_lift, help="how high the ends are carried, as a share of how far")
+    ap.add_argument("--stretch", type=float, default=1.0, help="times the cloth's usual stretch stiffness")
+    ap.add_argument("--iterations", type=int, default=fn.ITERATIONS, help="of the cloth solver; more are needed for stiffer cloth")
     ap.add_argument("--firm", action="store_true", help="what the fingers have closed on can't slip out until they open")
     ap.add_argument("--folds", type=int, default=None, help="stop after this many (debugging)")
     ap.add_argument("--device", default=None)
@@ -462,6 +464,7 @@ def main():
     Adult.two_hands = not a.one_hand
     Adult.end_lift = a.end_lift
     AdultEpisode.firm = a.firm
+    fn.STRETCH, fn.ITERATIONS = a.stretch, a.iterations
     Adult.begin = (a.ends_from[0], int(a.ends_from[1])) if a.ends_from else None
     good = 0
     for n in names:
