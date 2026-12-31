@@ -88,7 +88,10 @@ def infer_storage_map_privileged(env) -> StorageMap:
 def _camera_points(env, camera: str, h: int = 480, w: int = 640):
     """World points and body ids of every pixel that sees an item."""
     m, d = env.model, env.data
+    # Without edge smoothing: some graphics drivers blend the numbers of neighbouring items into numbers of others, or of none.
+    smooth, m.vis.quality.offsamples = m.vis.quality.offsamples, 0
     r = mujoco.Renderer(m, h, w)
+    m.vis.quality.offsamples = smooth
     try:
         r.enable_depth_rendering()
         r.update_scene(d, camera=camera)
