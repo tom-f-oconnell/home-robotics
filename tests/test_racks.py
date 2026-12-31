@@ -28,8 +28,8 @@ def quat(R):
     return q
 
 
-def look(dishes):
-    """Three pictures from the front of a wire rack holding `dishes` = [(type, x, y, handle's way)]."""
+def look(dishes, lean=0.0):
+    """Three pictures from the front of a wire rack holding `dishes` = [(type, x, y, handle's way)], the first leaning."""
     finder = RackFinder(ITEM_TYPES)
     wires = "".join(f'<geom type="capsule" fromto="{a} {b} {z} {c} {e} {z}" size="0.002" rgba="0.6 0.62 0.68 1"/>'
                     for k in np.linspace(-0.25, 0.25, 11) for z in (0.0,) for a, b, c, e in ((k, -0.25, k, 0.25), (-0.25, k, 0.25, k)))
@@ -37,7 +37,7 @@ def look(dishes):
                      for a, b, c, e in ((-0.25, -0.25, 0.25, -0.25), (0.25, -0.25, 0.25, 0.25), (0.25, 0.25, -0.25, 0.25), (-0.25, 0.25, -0.25, -0.25)))
     true, items = [], ""
     for i, (t, x, y, turn) in enumerate(dishes):
-        p, R = finder.stand(t, x, y, turn=turn)
+        p, R = finder.stand(t, x, y, lean if i == 0 else 0.0, turn)
         true.append((t, p + RACK, R))
         items += item_xml(f"i{i}", t, p + RACK, quat(R))
     m = mujoco.MjModel.from_xml_string(f"""<mujoco><default><default class="item"><geom rgba="0.8 0.8 0.8 1"/></default></default>
@@ -85,6 +85,15 @@ def test_finds_plates_despite_the_cameras_mounting_error():
     assert np.allclose(finder.fix[3:5], -TURN[:2], atol=0.004)
     again = finder.find(frames, (RACK, np.eye(3)), (0.25, 0.25), lines=lines, known=found)
     assert len(list(match(again, true, (0.004, 0.012, 0.006)))) == 3
+
+
+def test_finds_a_plate_tipped_onto_another_tine():
+    finder, frames, lines, true = look([("side_plate", 0.05, 0.0, 0), ("side_plate", -0.08, 0.0, 0)], lean=0.2)
+    found = finder.find(frames, (RACK, np.eye(3)), (0.25, 0.25), ("side_plate",), lines, tipped=True)
+    for f, R in match(found, true, (0.005, 0.012, 0.006)):
+        assert abs(f.R[:, 2] @ R[:, 2]) > 0.998
+    again = finder.find(frames, (RACK, np.eye(3)), (0.25, 0.25), lines=lines, known=found)  # a leaning one is followed too
+    assert len(list(match(again, true, (0.005, 0.012, 0.006)))) == 2
 
 
 def test_finds_cups_and_which_way_a_handle_points():

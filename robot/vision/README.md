@@ -52,6 +52,14 @@ can't do either. The robot stands in front of the open door and takes three pict
 3. Wires can look like a dish. A find counts only if enough of its outline is not explained by the wires, or depth
    sees something solid there. A gap between two plates is ruled out because both its sides belong to the plates.
 
+On pictures of 5 layouts used to develop it (0 to 4), it found 123 of 126 plates in 28 pictures and 114 of 117 bowls, mugs
+and glasses in 30, usually within 3 mm sideways and 5 mm along the plate. Seven false plates and no false cups came up;
+the limits in `there()` were tightened after that. A look takes 20 to 50 s on one CPU core.
+
+Limits: plates must face sideways, as in every layout here. After a missed grip it also looks for plates tipped onto another tine
+(up to about 0.25 rad), but one that is also turned about the vertical is not found. A mug's handle can come out
+on the wrong side (6 mugs in those 30 pictures). It needs the rack's position and the dishes' shapes beforehand.
+
 `sim/design_study/see_racks.py` drives and takes the pictures, `unload_full.py --vision` uses it, and
 `tests/test_racks.py` tests it without downloads.
 
