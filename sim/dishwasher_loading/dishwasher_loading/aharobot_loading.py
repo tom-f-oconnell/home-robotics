@@ -851,12 +851,15 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
     given = cands is not None
     room = ROOM_TO_LET_GO if ITEM_TYPES[item_type].kind == "plate" else None
     tried = {}
+    loose = restless(env, it.name) if FREE_SPOTS and groups and ctrl.belief else set()
+    if loose:
+        tr.notes.append("not where the robot has them: " + ", ".join(sorted(m.body(o).name for o in loose)))
 
     def will_stand(p, R):
         pos, Ri = p + R @ rel[0], R @ rel[1]
         key = tuple(np.round(np.r_[pos, Ri[:, 2], Ri[:, 0] if ITEM_TYPES[item_type].handle else 0], 3))  # a glass looks the same all round
         if key not in tried:
-            tried[key] = stands(env, it.name, pos, Ri)
+            tried[key] = stands(env, it.name, pos, Ri, ignore=loose)
         return tried[key]
 
     for tries, (k, group) in itertools.product(passes, enumerate(groups or ())):
@@ -2554,11 +2557,26 @@ def keep_awake(m, d, names, on=True) -> None:
         d.xfrc_applied[m.body(n).id, 2] = 1e-9 if on else 0.0
 
 
-def stands(env, item, pos, R, seconds=1.0) -> bool:
-    """Would the item stay upside down if it's let go at (pos, R), and leave the others as they are?
-    Tried in a copy of the simulation, also 7 mm off to and fro, since it won't be let go exactly there."""
+def restless(env, item, seconds=1.0) -> set:
+    """Other dishes that move in a copy of the simulation with the item out of the way. A robot that finds its own
+    way (belief.py) may have a dish up to some cm from where it stands, stuck in a wire of the rack: there it jumps."""
     m, d = env.model, env.data
-    b, others = m.body(item).id, [m.body(n).id for n in env._item_names if n != item]
+    others = [m.body(n).id for n in env._item_names if n != item]
+    adr = m.jnt_qposadr[m.body_jntadr[m.body(item).id]]
+    d2 = mujoco.MjData(m)
+    mujoco.mj_copyData(d2, m, d)
+    d2.qpos[adr:adr + 3] = 9.0, -9.0, 0.3
+    for _ in range(int(seconds / m.opt.timestep)):
+        mujoco.mj_step(m, d2)
+    return {o for o in others if d2.xmat[o][8] - d.xmat[o][8] > 0.05 or np.linalg.norm(d2.xpos[o] - d.xpos[o]) > 0.015}
+
+
+def stands(env, item, pos, R, seconds=1.0, ignore=()) -> bool:
+    """Would the item stay upside down if it's let go at (pos, R), and leave the others as they are?
+    Tried in a copy of the simulation, also 7 mm off to and fro, since it won't be let go exactly there.
+    ignore: bodies that don't count if they move."""
+    m, d = env.model, env.data
+    b, others = m.body(item).id, [m.body(n).id for n in env._item_names if n != item and m.body(n).id not in ignore]
     adr, dof = m.jnt_qposadr[m.body_jntadr[b]], m.jnt_dofadr[m.body_jntadr[b]]
     quat = np.zeros(4)
     mujoco.mju_mat2Quat(quat, np.asarray(R, float).ravel())
