@@ -238,6 +238,8 @@ class Adult:
 
     def fold(self):
         self.move_joints(1.5, self.q_park)
+        if self.stop_after == 0:
+            raise StopIteration("only let the garment settle (--folds 0)")
         if self.begin:
             z = np.load(self.begin[0], allow_pickle=False)
             i = np.flatnonzero((z["fold"] == self.begin[1]) & (z["event"] == "plan"))[0]
@@ -448,7 +450,7 @@ def main():
     ap.add_argument("--stretch", type=float, default=1.0, help="times the cloth's usual stretch stiffness")
     ap.add_argument("--iterations", type=int, default=fn.ITERATIONS, help="of the cloth solver; more are needed for stiffer cloth")
     ap.add_argument("--firm", action="store_true", help="what the fingers have closed on can't slip out until they open")
-    ap.add_argument("--folds", type=int, default=None, help="stop after this many (debugging)")
+    ap.add_argument("--folds", type=int, default=None, help="stop after this many; 0 only lets the garment settle")
     ap.add_argument("--device", default=None)
     ap.add_argument("--vertices", type=int, default=None, help="simplify the mesh (crash tests only)")
     ap.add_argument("--substeps", type=int, default=10)
