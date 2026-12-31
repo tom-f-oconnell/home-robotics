@@ -79,3 +79,26 @@ def test_a_cup_is_only_set_down_where_it_will_stand():
     turn = lambda deg: fl.g.rot_about(np.array([1.0, 0, 0]), np.pi + np.radians(deg))  # noqa: E731
     assert fl.al.stands(env, glass, at, turn(0))
     assert not fl.al.stands(env, glass, at + [0, 0, 0.03], turn(40))
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_a_dish_the_map_has_wrong_doesnt_rule_out_every_place(robot, monkeypatch):
+    """A plate that the robot has 10 cm up in the air falls when it tries things out; that says nothing about the glass."""
+    monkeypatch.setattr(fl.al, "VARIANT", robot)
+    lay = fl.al.loading_layout(6)
+    env = fl.al.make_env(lay, False, fl.al.WRIST_CONTROLLER, sleep=True)
+    m, d = env.model, env.data
+    glass = next(i.name for i in lay.items if i.type == "glass")
+    plate = next(i.name for i in lay.items if i.type == "dinner_plate")
+    for i in lay.items:
+        if i.name != glass:
+            fl.put(m, d, i.name, [4.0 + 0.4 * lay.items.index(i), -4.0, 0.1 if i.name == plate else 0.02], [1, 0, 0, 0])
+    fl.al.keep_awake(m, d, [plate])
+    o, R = env.frame_pose("upper_rack")
+    at = o + R @ lay.rack_targets[glass].pos
+    at[2] = o[2] + fl.al.rack_floor_top() + fl.al.ITEM_TYPES["glass"].dims[2] + 0.004
+    down = fl.g.rot_about(np.array([1.0, 0, 0]), np.pi)
+    loose = fl.al.restless(env, glass)
+    assert m.body(plate).id in loose
+    assert not fl.al.stands(env, glass, at, down)
+    assert fl.al.stands(env, glass, at, down, ignore=loose)
