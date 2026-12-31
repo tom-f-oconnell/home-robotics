@@ -272,8 +272,8 @@ def press_on(g, push):
     and gives way above it. A real gripper presses on like this while it carries. Frozen where it first met 2 N, the simulated one lost
     the cloth as it lifted, because the wad between the fingers got thinner (hal, adult14)."""
     if push < 0.75 * GRIP_FORCE:
-        return max(GRIP_CLOSED, g - CLOSE_STEP * min(1.0, 2 * (1 - push / GRIP_FORCE)))  # full speed below half the force
-    return g + CLOSE_STEP / 4 if push > 1.5 * GRIP_FORCE else g
+        return max(GRIP_CLOSED, g - CLOSE_STEP * (1.0 if push < 0.1 * GRIP_FORCE else 0.4))  # at full speed all along it overshot to 20 N
+    return g + CLOSE_STEP * min(1.0, push / GRIP_FORCE / 6) if push > 1.5 * GRIP_FORCE else g
 
 
 class Episode:

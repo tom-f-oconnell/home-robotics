@@ -285,11 +285,21 @@ class Adult:
         self.park()
         return True
 
+    def shoulder(self, y, up):
+        """Where to take a top's side beside the shoulder: the nearest y to it at which the edge facing the robot (the sleeve's, if it
+        lies beside the body) has stopped curving back. Turned in on its own first, the sleeve stayed behind on the table when the
+        side went over, and pulled the shoulder back 9 cm (hal, adult16)."""
+        ys = y - up * np.arange(-0.03, 0.12, 0.01)
+        x = np.array([v if (v := self.edge(t, r=0.01)) is not None else np.inf for t in ys])
+        return float(ys[np.argmax(x < x.min() + 0.015)] - up * 0.02)
+
     def fold_top(self):
         k = self.plan_keys()
         strip = min(STRIP, float(np.ptp(k[[0, 1, 4, 5], 0].reshape(2, 2).mean(0))) - 2 * MIN_FLAP)
         for side in range(2):
-            self.sleeve_in()  # which leaves a straight side the robot can take from the front at both corners
+            c = self.plan_cloth()
+            if c[:, 0].min() < TABLE["x"][0] + 0.01:  # the sleeve hangs over the table's edge, where no finger gets under it
+                self.sleeve_in()
             k = self.plan_keys()
             i = (0, 4) if k[0][0] + k[4][0] < k[1][0] + k[5][0] else (1, 5)
             if side == 0:
@@ -300,6 +310,7 @@ class Adult:
                 line = float(np.quantile(body, 0.995)) - strip
             ys = [float(np.clip(k[j][1], -SIDE_Y, SIDE_Y)) for j in i]
             ys = [y - 0.02 * np.sign(y - np.mean(ys)) for y in ys]
+            ys[0] = self.shoulder(ys[0], np.sign(ys[0] - ys[1]))
             self.across(ys, line, spread=True)
             self.drive(turn=True)
         clean = 0
@@ -423,14 +434,19 @@ def lay_out():
     fg.TABLE.update(TABLE)
     for k in fg.CENTRE:
         fg.CENTRE[k], fg.BASE_YAW[k] = (MIDDLE, 0.0), 0.0
-    # tops a little nearer: the hands turn the ends over at the middle of the strip, about as far as the pitch arms reach
     fn.FACES, fn.CLOTH_RADIUS = True, 0.1  # as in run_grab_sweep.sh
-    fn.SHAPE_PRESS, fg.GRIP_FORCE = 4.0, 5.0  # clean on the trousers' edge in all 4 cases with these, tipped or straight down (run_edge_sweep.sh)
+    fn.SHAPE_PRESS, fg.GRIP_FORCE = 4.0, 10.0  # harder fingers: clean in 14 of 16 cases of run_edge_sweep.sh, softer 10. 10 N slips less than 5 (grip_bench.py)
     fg.GRIP_CLOSED, fg.DROP_CLEAR = GRIP / 2, CLEAR
-    fg.CENTRE["top_short"] = (MIDDLE - 0.04, 0.0)
     fg.FAR_EDGE.clear()
     fg.LAYOUTS.clear()
     fg.POS_JITTER, fg.YAW_JITTER = 0.015, np.radians(4)  # the robot looks and lines itself up first
+
+
+def lay_top(asset):
+    """Where a T-shirt goes on the table: in the middle if its sleeves don't hang over the edge there, else 4 cm nearer, as the far
+    side of the wider ones is out of the pitch arms' reach."""
+    v = G.load("top_short", rel=G.ASSETS["top_short"][asset], size="adult").vertices
+    fg.CENTRE["top_short"] = (MIDDLE - (0.0 if np.ptp(v[:, 0]) / 2 < MIDDLE - TABLE["x"][0] - 0.02 else 0.04), 0.0)
 
 
 def paper(kind, asset, seed, two_hands=True, eyes=False):
@@ -462,6 +478,7 @@ def main():
     ap.add_argument("--one-hand", action="store_true", help="turn the ends over with one hand even where two could")
     ap.add_argument("--eyes", action="store_true", help="plan from the head camera's pictures (fold_eyes.py)")
     ap.add_argument("--grip", type=float, default=GRIP, help="m between the closed fingers")
+    ap.add_argument("--force", type=float, default=None, help="N, how hard the fingers press (fold_garment.GRIP_FORCE)")
     ap.add_argument("--ends-from", nargs=2, metavar=("CUT_NPZ", "FOLD"), default=None, help="trousers: take the cloth as it lay before"
                     " this fold in a cut recording (cloth_mm, fold, event) of the same garment, and fold only the ends")
     ap.add_argument("--end-lift", type=float, default=Adult.end_lift, help="how high the ends are carried, as a share of how far")
@@ -479,6 +496,8 @@ def main():
     fg.au.use_robot(a.robot)
     lay_out()
     fg.GRIP_CLOSED = a.grip / 2
+    if a.force:
+        fg.GRIP_FORCE = a.force
     fn.MU = tuple(a.friction) if a.friction else None
     names = [n for n in G.ASSETS[a.garment] if n not in G.NOT_ADULT.get(a.garment, ())] if a.assets == "all" else a.assets.split(",")
     Adult.two_hands = not a.one_hand
@@ -488,6 +507,8 @@ def main():
     Adult.begin = (a.ends_from[0], int(a.ends_from[1])) if a.ends_from else None
     good = 0
     for n in names:
+        if a.garment == "top_short":
+            lay_top(n)
         if a.paper:
             ep, ok, d, err = paper(a.garment, n, a.seed, not a.one_hand, a.eyes)
             print(f"== {a.robot} {a.garment} {n} seed {a.seed}: {'ok' if ok else 'NO'}  " + "  ".join(f"{k} {v['cm']} ({v['rule']})" for k, v in d.items())
