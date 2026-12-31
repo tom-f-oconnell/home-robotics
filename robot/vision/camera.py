@@ -7,14 +7,15 @@ Two kinds of depth, chosen with Camera(depth=...) or $HOMEBOT_DEPTH:
   themselves rather than by a rule. See CameraPair.
 - "active": a depth camera that projects its own infrared pattern (RealSense D435 style),
   imitated by spoiling the true depth. See DepthFaults.
-To add the real camera, give Camera another way to turn a view into a depth image.
+$HOMEBOT_HEAD chooses the head camera: "wide" (default), a pair 12 cm apart with a wide view, assumed before the real
+camera was known, or "oakd", Tom's Luxonis OAK-D: two grey cameras 7.5 cm apart with a colour one between them. See OAKD.
 
 This is the only file in robot/vision that reads the simulator's labels. It uses them to
 decide how each surface looks to the sensor (a glass is see-through, a plate has almost no
 texture) and nothing else: a Frame carries images and the camera's believed pose, not labels.
 
-All fault sizes are my estimates, not measurements. Tom's cameras aren't known yet; measure a
-few of the real dishes with them and correct these numbers.
+All fault sizes are my estimates, not measurements. Measure a few of the real dishes with the OAK-D
+and correct these numbers.
 """
 
 from __future__ import annotations
@@ -44,6 +45,21 @@ class CameraPair:
     # camera sees them in another place on the thing, which misleads the matcher. "plain" is glazed.
     reflect: dict = field(default_factory=lambda: {"plain": 4.0, "counter": 1.0, "shiny": 45.0, "dark": 6.0, "clear": 25.0})
     see_through: float = 0.7  # how much of what the matcher sees at a glass is what's behind it
+    # A pair of its own on either side of the colour camera: (rows, columns) and degrees across. None: the colour camera is the left one
+    grey: tuple | None = None
+
+
+# Luxonis OAK-D, from https://docs.luxonis.com/hardware/products/OAK-D (read 2026-12-31): stereo OV9282, 1280 x 800,
+# 72 x 49 degrees, 7.5 cm apart, no light of its own; colour IMX378, 69 x 55 degrees. Nearest depth at full size 0.4 m, with
+# "extended disparity" (0.8 m without, 0.2 m at half size). Its faults (turn, noise, texture) are the same guesses as above.
+# The colour picture is scaled down from 4056 x 3040; its rolling shutter and autofocus aren't imitated.
+OAKD = CameraPair(baseline=0.075, min_range=0.40, grey=((800, 1280), 72.0))
+OAKD_SIZE = (1080, 1440)
+
+
+def head_size() -> tuple:
+    """(rows, columns) of the head camera's colour picture."""
+    return OAKD_SIZE if os.environ.get("HOMEBOT_HEAD") == "oakd" else (1080, 1920)
 
 
 @dataclass
@@ -132,27 +148,33 @@ def _belief(x):
 class Camera:
     """One camera of the model. `see(d)` takes a picture."""
 
-    def __init__(self, m, name="head_cam", size=(1080, 1920), faults: DepthFaults | None = None,
+    def __init__(self, m, name="head_cam", size=None, faults: DepthFaults | None = None,
                  mounting: Mounting | None = None, seed=0, perfect=False,
                  depth: str | None = None, pair: CameraPair | None = None):
         b = _belief(m)  # the picture is of the real scene, not of what the robot believes
         m = b.m if b else m
+        real = name == "head_cam" and size is None and os.environ.get("HOMEBOT_HEAD") == "oakd"
+        pair, size = pair or (OAKD if real else CameraPair()), size or (head_size() if name == "head_cam" else (1080, 1920))
         self.m, self.name, self.size, self.perfect = m, name, size, perfect
         self.depth = depth or os.environ.get("HOMEBOT_DEPTH", "pair")
         if self.depth not in ("pair", "active", "none"):
             raise ValueError(f"depth is 'pair', 'active' or 'none', not {self.depth!r}")
-        self.faults, self.pair = faults or DepthFaults(), pair or CameraPair()
+        self.faults, self.pair = faults or DepthFaults(), pair
         self.rng = np.random.default_rng(seed)
         mt = mounting or Mounting()
         k = 0.0 if perfect else 1.0
         self.dp = k * mt.pos * self.rng.standard_normal(3)
         self.dr = k * mt.rot * self.rng.standard_normal(3)
-        m.vis.global_.offwidth = max(m.vis.global_.offwidth, size[1])
-        m.vis.global_.offheight = max(m.vis.global_.offheight, size[0])
+        grey = self.pair.grey if self.depth == "pair" and not perfect else None
+        for h, w in (size, *(grey[:1] if grey else ())):
+            m.vis.global_.offwidth, m.vis.global_.offheight = max(m.vis.global_.offwidth, w), max(m.vis.global_.offheight, h)
         self.r = mujoco.Renderer(m, *size)
+        self.grey = [mujoco.Renderer(m, *grey[0])] if grey else None  # colour and depth, then object numbers
         # Without edge smoothing: hal's graphics driver blends the numbers of neighbouring objects into numbers of others, or of none.
         smooth, m.vis.quality.offsamples = m.vis.quality.offsamples, 0
         self.ids = mujoco.Renderer(m, *size)
+        if grey:
+            self.grey.append(mujoco.Renderer(m, *grey[0]))
         m.vis.quality.offsamples = smooth
         kinds = [surface_of(m.body(int(b)).name) for b in m.geom_bodyid]
         self.kind = np.array(kinds + ["plain"])
@@ -168,8 +190,8 @@ class Camera:
         self.clear = np.flatnonzero(self.kind[:-1] == "clear")
 
     def close(self):
-        self.r.close()
-        self.ids.close()
+        for r in (self.r, self.ids, *(self.grey or ())):
+            r.close()
 
     def _render(self, d, what):
         r = self.ids if what == "seg" else self.r
@@ -198,7 +220,9 @@ class Camera:
         depth = self._render(d, "depth").astype(np.float64)
         f = (h / 2) / np.tan(np.radians(m.cam_fovy[cam]) / 2)
         if not self.perfect:
-            if self.depth == "pair":
+            if self.grey:
+                rgb, depth = self._photo(d, rgb, depth, f, 1.0)[1], self._match_grey(d, depth.shape, f)
+            elif self.depth == "pair":
                 rgb, depth = self._match(d, rgb, depth, f)
             elif self.depth == "none":  # one ordinary camera
                 rgb, depth = self._photo(d, rgb, depth, f, 1.0)[1], np.zeros_like(depth)
@@ -218,7 +242,7 @@ class Camera:
         def grain(q):
             return 1.6 * map_coordinates(self.grain, q.T, order=1, mode="grid-wrap")
 
-        m, (h, w) = self.m, self.size
+        m, (h, w) = self.m, depth.shape
         cam = m.camera(self.name).id
         C = d.cam_xmat[cam].reshape(3, 3)
         seg = self._render(d, "seg")
@@ -273,6 +297,12 @@ class Camera:
             right, _ = self._photo(d, self._render(d, "rgb"), self._render(d, "depth").astype(np.float64), f, self.pair_gain)
         finally:
             d.cam_xpos[cam], d.cam_xmat[cam] = pos, mat
+        return picture, self._stereo(left, right, f)
+
+    def _stereo(self, left, right, f):
+        import cv2
+
+        c = self.pair
         n = 16 * int(np.ceil(f * c.baseline / c.min_range / 16))
         g = [cv2.copyMakeBorder(cv2.cvtColor(x, cv2.COLOR_RGB2GRAY), 0, 0, n, 0, cv2.BORDER_REPLICATE) for x in (left, right)]
         k = 5
@@ -280,7 +310,43 @@ class Camera:
                                      uniquenessRatio=8, speckleWindowSize=150, speckleRange=2,
                                      mode=cv2.STEREO_SGBM_MODE_SGBM_3WAY)
         disp = sgbm.compute(*g)[:, n:].astype(np.float64) / 16
-        return picture, np.where(disp > 1, f * c.baseline / np.maximum(disp, 1e-3), 0.0)
+        return np.where(disp > 1, f * c.baseline / np.maximum(disp, 1e-3), 0.0)
+
+    def _match_grey(self, d, shape, f):
+        """Depth from two grey cameras on either side of the colour one, as the colour camera would see it."""
+        import cv2
+
+        c, m = self.pair, self.m
+        (h, w), across = c.grey
+        fg = (w / 2) / np.tan(np.radians(across) / 2)
+        cam = m.camera(self.name).id
+        pos, mat, fovy, own = d.cam_xpos[cam].copy(), d.cam_xmat[cam].copy(), m.cam_fovy[cam], (self.r, self.ids)
+        R, shots = mat.reshape(3, 3), []
+        try:
+            m.cam_fovy[cam] = np.degrees(2 * np.arctan(h / 2 / fg))
+            self.r, self.ids = self.grey
+            for side, turn, gain in ((-0.5, np.zeros(3), 1.0), (0.5, self.pair_turn, self.pair_gain)):
+                d.cam_xpos[cam] = pos + side * c.baseline * R[:, 0]
+                d.cam_xmat[cam] = (R @ _turn(turn)).ravel()
+                x, _ = self._photo(d, self._render(d, "rgb"), self._render(d, "depth").astype(np.float64), fg, gain)
+                shots.append(cv2.cvtColor(cv2.cvtColor(x, cv2.COLOR_RGB2GRAY), cv2.COLOR_GRAY2RGB))
+        finally:
+            d.cam_xpos[cam], d.cam_xmat[cam], m.cam_fovy[cam] = pos, mat, fovy
+            self.r, self.ids = own
+        z = self._stereo(*shots, fg)
+        z[z > self.faults.max_range] = 0
+        # into the colour picture: each reading covers the pixels it falls on there, the nearest one wins
+        v, u = np.nonzero(z)
+        z = z[v, u]
+        U = f * ((u + 0.5 - w / 2) / fg - 0.5 * c.baseline / z) + shape[1] / 2 - 0.5
+        V = f * (v + 0.5 - h / 2) / fg + shape[0] / 2 - 0.5
+        out, k = np.full(shape, np.inf), f / fg / 2
+        for a in (-k, k):
+            for b in (-k, k):
+                x, y = np.round(U + a * 1.15).astype(int), np.round(V + b * 1.15).astype(int)
+                ok = (x >= 0) & (y >= 0) & (x < shape[1]) & (y < shape[0])
+                np.minimum.at(out, (y[ok], x[ok]), z[ok])
+        return np.where(np.isfinite(out), out, 0.0)
 
     # ------------------------------------------- a depth camera with its own light
 

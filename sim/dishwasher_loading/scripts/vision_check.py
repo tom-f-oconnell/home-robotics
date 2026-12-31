@@ -71,6 +71,9 @@ def check(robot, seed, scanned=False, perfect=False, save=None):
     m = variants.attach(scene.build_mjcf(scene.Layout(seed, {}, {}, items), gripper=False), robot).compile()
     d = mujoco.MjData(m)
     variants.set_home(m, d, robot, base=VIEW, lift=VIEW_LIFT)
+    if os.environ.get("HOMEBOT_HEAD") == "oakd":
+        t = seeing.tilt_for(m, d, seeing.box(seeing.X_SPAN, seeing.Y_SPAN, (scene.COUNTER_Z, scene.COUNTER_Z + 0.13)))
+        d.joint("joint_head_tilt").qpos[0] = d.actuator("head_tilt").ctrl[0] = t
     mujoco.mj_step(m, d, 500)
     cam = Camera(m, seed=seed, perfect=perfect)
     fr = cam.see(d)
@@ -115,7 +118,7 @@ def check(robot, seed, scanned=False, perfect=False, save=None):
         g = (np.clip((fr.depth - 0.5) / 1.5, 0, 1) * 255).astype(np.uint8)
         dep = cv2.applyColorMap(255 - g, cv2.COLORMAP_VIRIDIS)[..., ::-1].copy()
         dep[fr.depth == 0] = 0
-        x0, y0, x1, y1 = np.clip(np.r_[c.min(0) - 30, c.max(0) + 30], 0, [1920, 1080, 1920, 1080]).astype(int)
+        x0, y0, x1, y1 = np.clip(np.r_[c.min(0) - 30, c.max(0) + 30], 0, [*fr.rgb.shape[1::-1]] * 2).astype(int)
         Image.fromarray(np.hstack([im[y0:y1, x0:x1], dep[y0:y1, x0:x1]])).save(save)
     return rows, info
 

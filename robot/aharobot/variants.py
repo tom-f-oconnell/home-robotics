@@ -27,6 +27,7 @@ Joint, actuator, site and camera names are the same on all of them, so scripts t
 
 from __future__ import annotations
 
+import os
 import tempfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -45,6 +46,18 @@ HOOK_SIZE = (0.014, 0.012, 0.003)  # m: how far it sticks out, width, thickness
 LIFT = 1.2  # m, travel of the stock lifts
 COLUMN_CUT = 1.0  # m: the taller column is the stock one with everything above this moved up
 # head, then wrists, then the assumed one for driving (build_model.py)
+# How far the head camera sees up and down, degrees. "wide": the assumed pair. "oakd": the colour camera of Tom's Luxonis OAK-D
+# (55 by its data sheet; robot/vision/camera.py has the rest). $HOMEBOT_HEAD chooses.
+HEAD_FOVY = {"wide": 70.0, "oakd": 55.0}
+
+
+def head_camera() -> str:
+    k = os.environ.get("HOMEBOT_HEAD", "wide")
+    if k not in HEAD_FOVY:
+        raise ValueError(f"HOMEBOT_HEAD is one of {sorted(HEAD_FOVY)}, not {k!r}")
+    return k
+
+
 CAMERAS = ("head_cam", "r_wrist_cam", "l_wrist_cam", "base_cam")
 
 
@@ -133,6 +146,7 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
         for s in "rl":
             spec.joint(f"joint_{s}6").range = [-wrist_limit, wrist_limit]
             spec.actuator(f"{s}6").ctrlrange = [-wrist_limit, wrist_limit]
+    spec.camera("head_cam").fovy = HEAD_FOVY[head_camera()]
     return spec
 
 

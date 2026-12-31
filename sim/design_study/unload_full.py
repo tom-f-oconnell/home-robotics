@@ -31,6 +31,9 @@ import unload_cutlery as uc
 import unload_cycle
 import unload_onepost as uo
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "robot"))
+from vision.aim import nod  # noqa: E402
+
 fs, al, g, scene = uo.fs, uo.al, uo.g, uo.scene
 SHELF = {"dinner_plate": "shelf_0_0", "side_plate": "shelf_0_0", "mug": "shelf_1_0", "glass": "shelf_0_1", "bowl": "shelf_1_1"}
 SPOTS = (-0.62, -0.95)  # where on the counter dishes change hands; the second if the first is taken
@@ -83,15 +86,6 @@ def upset(b, env, rng):
 
 UNSURE = dict(dishwasher=(0.005, 0.005, 0.007), knife_block=(0.03, 0.03, np.radians(12)), organiser=(0.008, 0.025, np.radians(1.2)))
 LOOK_FROM = dict(dishwasher=(0.0, None), knife_block=(1.1, -0.45), organiser=(0.6, -1.1))
-
-
-def nod(ctrl, up):
-    """Turn joint_head_tilt to this (rad, up is negative) from its usual place, and wait for it. None or 0 from there: nothing to do."""
-    if up is None or abs(ctrl.d.actuator("head_tilt").ctrl[0] - up) < 1e-3:
-        return
-    ctrl.d.actuator("head_tilt").ctrl[0] = up
-    for _ in range(int(0.8 / ctrl.m.opt.timestep)):
-        ctrl.step()
 
 
 def find(ctrl, thing, log=None):

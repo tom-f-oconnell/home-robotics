@@ -4,6 +4,7 @@ or a frame of the cloth simulation."""
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -18,7 +19,10 @@ import render_npz  # noqa: E402
 
 def head_for(above):
     """(rad the head looks further down than at rest, rad it turns for each picture) to have the whole table in view, by
-    how far the camera is above it. The pitch robot's is 35 cm lower and needs two pictures for the length of trousers."""
+    how far the camera is above it. The pitch robot's is 35 cm lower and needs two pictures for the length of trousers.
+    The OAK-D sees less at once, so either robot takes two."""
+    if os.environ.get("HOMEBOT_HEAD") == "oakd":
+        return (0.05, (0.35, -0.35)) if above > 0.85 else (-0.05, (0.65, -0.65))
     return (0.35, (0.0,)) if above > 0.85 else (0.05, (0.45, -0.45))
 
 # Joint angles that keep both arms out of the head camera's view of the table (random ones near the
@@ -35,7 +39,7 @@ def look_pose(robot):
 
 
 class GarmentScene:
-    def __init__(self, verts, tris, table=None, z=fn.TABLE_TOP, seed=0, cloth=None, wood=None, size=(1080, 1920), perfect=False,
+    def __init__(self, verts, tris, table=None, z=fn.TABLE_TOP, seed=0, cloth=None, wood=None, size=None, perfect=False,
                  mounting=None):
         table = table or (*fn.TABLE["x"], *fn.TABLE["y"])
         self.table, self.z = table, z
@@ -52,7 +56,7 @@ class GarmentScene:
         self.d.joint("joint_head_tilt").qpos[0], self.pans = head_for(self.d.cam("head_cam").xpos[2] - z)
         for s in "rl":
             self.d.joint(f"joint_{s}1").qpos[0] = 0.9
-        self.cam = camera.Camera(m, "head_cam", size=size, seed=seed, perfect=perfect, mounting=mounting,
+        self.cam = camera.Camera(m, "head_cam", size=size or camera.head_size(), seed=seed, perfect=perfect, mounting=mounting,
                                  depth="none")
 
     def close(self):
