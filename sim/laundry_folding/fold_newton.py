@@ -51,6 +51,8 @@ CM = 100.0  # metres -> centimetres
 
 TABLE_TOP = 0.75  # m
 TABLE = dict(x=(0.22, 0.82), y=(-0.40, 0.40))
+FRICTION_EPSILON = 1.0  # cm/s below which friction gives way a little. Newton's default is 0.01, meant in m/s; with lengths in cm that is
+# 0.1 mm/s, too fine for the solver's few iterations, and held cloth crept out of the fingers 15 times faster (grip_bench.py)
 MU = None  # or (friction of cloth on cloth, of cloth on the table, of cloth on the fingers); default 0.25, 0.61, 0.61
 # A fourth number: the fingers are grippy on their inner faces only (silicone pads), and everywhere else this. The
 # simulation has one friction per finger, so it stands for the pads while the hand closes and is shut, and for the rest of
@@ -368,6 +370,7 @@ class FoldSim:
             self.model,
             iterations=iterations or ITERATIONS,
             integrate_with_external_rigid_solver=True,
+            friction_epsilon=FRICTION_EPSILON,
             particle_self_contact_margin=0.2,
             particle_self_contact_gap=0.0,
             particle_topological_contact_filter_threshold=IGNORE_RINGS,
