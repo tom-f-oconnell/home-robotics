@@ -133,9 +133,10 @@ class Adult:
         inward = np.array([-u[1], u[0], 0.0]) * -sign
         return np.array([x, self.end_edge(x, sign), fg.TT]) + self.inset * inward, inward
 
-    def across(self, ys, line, spread=False):
+    def across(self, ys, line, spread=False, even=False):
         """Turn the near side over the line x = `line`, with the hands at the two `ys`. `spread`: pull the cloth taut
-        between the hands if the arms reach."""
+        between the hands if the arms reach. `even`: where one hand can't reach far enough, both lay down nearer by as much: clipped
+        one by one, a T-shirt's second side was turned over 3 cm askew (hal, adult18_top_tall)."""
         ys = sorted(ys)
         grab, drop, odir = {}, {}, {}
         for s, y in zip("rl", ys):
@@ -144,11 +145,18 @@ class Adult:
             odir[s] = np.array([1.0, 0.0, 0.0])
         if all(line - g[0] < 0.05 for g in grab.values()):
             return  # it went over with the part before (paper always does): what would be grabbed is the crease
+        cut = max(max(2 * line - g[0] - FAR for g in grab.values()), 0.0)
+        even = even and STRIP + cut / 2 <= self.strip_room()
+        if cut:
+            self.note("out of reach", cut_mm=round(cut * 1000), both_nearer=bool(even), strip_room_mm=round(self.strip_room() * 1000) if self.kind == "top_short" else "")
+        if even:  # out of reach for one hand: both stop short by the same, so that the crease stays parallel to the strip
+            for s in drop:
+                drop[s][0] = 2 * line - grab[s][0] - cut
         # Up as high as the flap is wide, over the crease, and down: carried lower (7 to 10 cm, hal's adult1), the
         # side of a T-shirt was dragged over itself instead of turning, and pulled out of the fingers.
         # Laid down up to 6 cm nearer if it can't reach that far.
         for nearer, slack in ((0.0, 0.0), (0.0, TAUT), (0.03, TAUT), (0.06, TAUT)):
-            to = {s: drop[s] - [nearer if drop[s][0] > FAR - 0.03 else 0, (slack if s == "l" else -slack) if spread else 0, 0] for s in drop}
+            to = {s: drop[s] - [nearer if even or drop[s][0] > FAR - 0.03 else 0, (slack if s == "l" else -slack) if spread else 0, 0] for s in drop}
             if self.carry(grab, to, odir, peak=True, soft=True, under_edge=True):
                 drop = to
                 break
@@ -267,8 +275,9 @@ class Adult:
         self.move_joints(1.5, self.q_park)
         if self.stop_after == 0:
             raise StopIteration("only let the garment settle (--folds 0)")
-        if self.begin and (self.kind != "pant_long" or self.begin[1] > 4):
-            self.take_over(self.begin[1])
+        if self.begin and self.kind != "top_short" and (self.kind != "pant_long" or self.begin[1] > 4):
+            c, planned = self.recorded(self.begin[1])
+            self.take_over(self.begin[1], 0.5 * float(c[:, 1].min() + c[:, 1].max()))  # the robot stands at the middle before the ends
             self.fold_ends(quarters=self.kind == "pant_long")
         elif self.kind == "top_short":
             self.fold_top()
@@ -341,10 +350,21 @@ class Adult:
         x = np.array([v if (v := self.edge(t, r=0.01)) is not None else np.inf for t in ys])
         return float(ys[np.argmax(x < x.min() + 0.015)] - up * 0.02)
 
+    def strip_room(self):
+        """How wide a T-shirt's strip may stay, m: if it's folded in thirds shorter than the pass rule's short side, its width can be the long side."""
+        return (MAX_SIZE[1] if np.ptp(np.quantile(self.plan_cloth()[:, 1], [0.005, 0.995])) / 3 < MAX_SIZE[0] - 0.03 else MAX_SIZE[0]) - 0.02
+
     def fold_top(self):
         k = self.plan_keys()
         strip = min(STRIP, float(np.ptp(k[[0, 1, 4, 5], 0].reshape(2, 2).mean(0))) - 2 * MIN_FLAP)
-        for side in range(2):
+        first = 1
+        if self.begin:  # --ends-from
+            first = self.begin[1]
+            self.put_cloth(self.recorded(1)[0])
+            k = self.plan_keys()
+            strip = min(STRIP, float(np.ptp(k[[0, 1, 4, 5], 0].reshape(2, 2).mean(0))) - 2 * MIN_FLAP)
+            self.take_over(first)
+        for side in range(min(first, 3) - 1, 2):
             i, ys = self.side_hands()
             if (self.edge(ys[0]) or 0) < TABLE["x"][0] + 0.015 and self.sleeve_in():
                 i, ys = self.side_hands()  # beside the shoulder it hung over the table's edge, where no finger gets under it
@@ -355,10 +375,12 @@ class Adult:
                 c = self.plan_cloth()
                 body = c[np.abs(c[:, 1] - k[list(i), 1].mean()) < 0.15, 0]
                 line = float(np.quantile(body, 0.995)) - strip
-            self.across(ys, line, spread=True)
+            self.across(ys, line, spread=True, even=True)
             self.drive(turn=True)
         clean = 0
         for _ in range(6):  # sleeves and whatever else sticks out of the strip, from both sides
+            if self.strip_room() > MAX_SIZE[0] and np.ptp(np.quantile(self.plan_cloth()[:, 0], [0.01, 0.99])) <= self.strip_room():
+                break
             clean = 0 if self.sleeve_in() else clean + 1
             if clean == 2:
                 break
@@ -543,7 +565,7 @@ def main():
     ap.add_argument("--grip", type=float, default=GRIP, help="m between the closed fingers")
     ap.add_argument("--force", type=float, default=None, help="N, how hard the fingers press (fold_garment.GRIP_FORCE)")
     ap.add_argument("--ends-from", nargs=2, metavar=("CUT_NPZ", "FOLD"), default=None, help="trousers: take the cloth as it lay before"
-                    " this fold in a cut recording (cloth_mm, fold, event) of the same garment, and go on from there; long trousers from any fold, shorts only the ends")
+                    " this fold in a cut recording (cloth_mm, fold, event) of the same garment, and go on from there; long trousers and T-shirts from any fold, shorts only the ends")
     ap.add_argument("--before", default=None, metavar="CUT_NPZ", help="with --ends-from, if that recording itself went on from another:"
                     " the one that has the first fold")
     ap.add_argument("--end-lift", type=float, default=Adult.end_lift, help="how high the ends are carried, as a share of how far")
