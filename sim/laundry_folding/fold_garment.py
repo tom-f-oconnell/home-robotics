@@ -640,6 +640,10 @@ class Episode:
         """(is it folded, {what was measured: value, limit, passed}): LeHome's rule."""
         return G.check(self.kind, self.keys(), self.g.thresholds_cm)
 
+    def closed_on(self, grab):
+        """How far each finger is from the middle once closed on the cloth here."""
+        return GRIP_CLOSED
+
     def top_at(self, xy, r=0.03):
         """Height of the highest cloth within r of xy (the table if none)."""
         c = self.cloth()
@@ -759,7 +763,7 @@ class Episode:
         for s in sides:
             self.worst_ik = max(self.worst_ik, float(np.linalg.norm(self.tcp(s) - hover[s])))
         self.move(1.0, {s: (grab[s], odir[s]) for s in sides})
-        self.move(0.8, {}, {s: GRIP_CLOSED for s in sides})
+        self.move(0.8, {}, {s: self.closed_on(grab[s]) for s in sides})
         held = {s: self.held_ids(s) for s in sides}
         self.note("closed", near_fingers={s: self.caught(s) for s in sides}, held={s: len(held[s]) for s in sides},
                   **self.cloth_by(sides))

@@ -49,6 +49,7 @@ FAR = 0.52  # m, no hand lays anything down further away than this
 SIDE_Y = 0.42  # m, nor grabs a long side further to the left or right than this
 HAND_Y = 0.20  # m, a hand working alone covers y from -0.15 to 0.55 on its own side: the middle of that
 INSET = 0.012
+TWO_LAYERS = 0.010  # m, how high the simulated cloth's middle surface is above the table for two layers lying flat
 FADE = 0.45  # m, without cloth simulation: how far beyond a hand a pulled leg still moves, less and less
 PADS = (0.25, 0.61, 1.0, 0.61)  # friction: cloth on cloth, table, the fingers' inner faces, the rest of them. Guesses but the third
 SHORT = 0.03  # m, a long flap is let go this much before its mark, like the long trousers' legs
@@ -88,7 +89,17 @@ class Adult:
         fg.mujoco.mj_forward(self.m, self.d)
         self.sim.set_robot_pose(self._pose())
 
+    def closed_on(self, grab):
+        """A real gripper closes until the cloth stops it, so on a thicker stack its fingers stay further apart. Here
+        they are moved, not pushed: closed to 8 mm on the four layers of folded trousers (twice that in the ridge
+        between the fingers), they squeezed the cloth out (hal, known_adult_tall: 409 points held, 103 once lifted)."""
+        c = self.cloth()
+        z = c[np.linalg.norm(c[:, :2] - grab[:2], axis=1) < 0.03, 2]
+        thick = float(np.quantile(z, 0.9)) - fg.TT if len(z) else 0.0
+        return float(np.clip(fg.GRIP_CLOSED + thick - TWO_LAYERS, fg.GRIP_CLOSED, 0.012))
+
     drives = 0
+    begin = None  # (cut recording, fold): start with the trousers' ends from there, see --ends-from
     laid = ()  # where the hands left the edge of the leg on top, seen from where the robot is now
 
     def put_cloth(self, c):
@@ -232,7 +243,15 @@ class Adult:
 
     def fold(self):
         self.move_joints(1.5, self.q_park)
-        if self.kind == "top_short":
+        if self.begin:
+            z = np.load(self.begin[0], allow_pickle=False)
+            i = np.flatnonzero((z["fold"] == self.begin[1]) & (z["event"] == "plan"))[0]
+            self.put_cloth(z["cloth_mm"][i] / 1000.0)
+            self.folds_done = self.begin[1] - 1
+            self.note("began from a recording", keys=self.keys())
+            self.wait(0.5)
+            self.fold_ends(quarters=self.kind == "pant_long")
+        elif self.kind == "top_short":
             self.fold_top()
         elif self.kind == "pant_long":
             self.fold_legs(quarters=True)
@@ -314,6 +333,9 @@ class Adult:
             where = m
             self.pull_on([a - m, b - m])
         self.drive(along=-where)
+        self.fold_ends(quarters)
+
+    def fold_ends(self, quarters):
         if quarters:
             for sign in (1, -1):
                 c = self.plan_cloth()
@@ -421,6 +443,8 @@ def main():
     ap.add_argument("--one-hand", action="store_true", help="turn the ends over with one hand even where two could")
     ap.add_argument("--eyes", action="store_true", help="plan from the head camera's pictures (fold_eyes.py)")
     ap.add_argument("--grip", type=float, default=2 * fg.GRIP_CLOSED, help="m between the closed fingers")
+    ap.add_argument("--ends-from", nargs=2, metavar=("CUT_NPZ", "FOLD"), default=None, help="trousers: take the cloth as it lay before"
+                    " this fold in a cut recording (cloth_mm, fold, event) of the same garment, and fold only the ends")
     ap.add_argument("--folds", type=int, default=None, help="stop after this many (debugging)")
     ap.add_argument("--device", default=None)
     ap.add_argument("--vertices", type=int, default=None, help="simplify the mesh (crash tests only)")
@@ -435,6 +459,7 @@ def main():
     fn.MU = tuple(a.friction) if a.friction else None
     names = [n for n in G.ASSETS[a.garment] if n not in G.NOT_ADULT.get(a.garment, ())] if a.assets == "all" else a.assets.split(",")
     Adult.two_hands = not a.one_hand
+    Adult.begin = (a.ends_from[0], int(a.ends_from[1])) if a.ends_from else None
     good = 0
     for n in names:
         if a.paper:
