@@ -42,6 +42,18 @@ to slide along, which made `--eyes` fail. In the one simulated-cloth recording s
 tall_onepost, exact points) it moved 4 to 6 mm, and the pull faded out over about 40 cm beyond the hand. That run failed later: the
 strip's end slipped out of the single hand that turns it over, on both ends, so `--eyes` runs may fail there too.
 
+### On simulated cloth
+
+One run so far (hal, long trousers Seen_8, tall_onepost, 9178838, 60 cm table), against one with exact points and the same code.
+**Both failed**, at the same step: one hand has to turn each end over, and the cloth slips out of it. Up to there the camera
+did about as well. The first look was 6 to 26 mm off, and the outline follows the cloth in all 8 pictures.
+Distance of each fold from its place (mm, right and left hand):
+
+| Fold | 1 | 2 | 3 | 4 | 5 (end) | 6 (end) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Camera | 11, 97 | 19, 31 | 87, 64 | 24, - | -, 442 | 311, - |
+| Exact points | 4, 104 | 40, 29 | 83, 25 | 33, 89 | -, 397 | 359, - |
+
 ## What is still not real
 
 - The robot is told where the table is and whether it sees a top or trousers, and needs a picture of the empty table

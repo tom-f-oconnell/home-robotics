@@ -312,6 +312,7 @@ class Episode:
         self.hem_hands = HEM_HANDS
         self.hem_first = False
         self.square = SQUARES[0]  # see SQUARES
+        self.peak_height = 0.5  # of the way from grab to drop: how high `peak` goes; half = as high as the flap is long
         self.opening = 0  # degrees, see OPENINGS
         self.leg_path, self.leg_short, self.hem_clamp = LEG_PATHS[0], LEG_SHORT, True  # see LEG_PATHS, HEM_STRETCH
         # finger collision meshes, to measure how close the fingertips come to the table
@@ -640,10 +641,6 @@ class Episode:
         """(is it folded, {what was measured: value, limit, passed}): LeHome's rule."""
         return G.check(self.kind, self.keys(), self.g.thresholds_cm)
 
-    def closed_on(self, grab):
-        """How far each finger is from the middle once closed on the cloth here."""
-        return GRIP_CLOSED
-
     def top_at(self, xy, r=0.03):
         """Height of the highest cloth within r of xy (the table if none)."""
         c = self.cloth()
@@ -736,7 +733,7 @@ class Episode:
             for s in sides:
                 on = np.r_[(drop[s] - grab[s])[:2], 0.0]
                 far = np.linalg.norm(on)
-                via[s] = [grab[s] + (0.5 - 0.01 / far) * on + [0, 0, 0.5 * far], grab[s] + 0.75 * on + [0, 0, 0.16 * far]]
+                via[s] = [grab[s] + (0.5 - 0.01 / far) * on + [0, 0, self.peak_height * far], grab[s] + 0.75 * on + [0, 0, 0.32 * self.peak_height * far]]
         else:
             via = {s: [grab[s] + [0, 0, lift[s]], 0.5 * (grab[s] + drop[s]) + [0, 0, lift[s] + rise]] for s in sides}
         self.stage = f"fold {self.folds_done + 1}" + (" again" if again else "")
@@ -763,7 +760,7 @@ class Episode:
         for s in sides:
             self.worst_ik = max(self.worst_ik, float(np.linalg.norm(self.tcp(s) - hover[s])))
         self.move(1.0, {s: (grab[s], odir[s]) for s in sides})
-        self.move(0.8, {}, {s: self.closed_on(grab[s]) for s in sides})
+        self.move(0.8, {}, {s: GRIP_CLOSED for s in sides})
         held = {s: self.held_ids(s) for s in sides}
         self.note("closed", near_fingers={s: self.caught(s) for s in sides}, held={s: len(held[s]) for s in sides},
                   **self.cloth_by(sides))
