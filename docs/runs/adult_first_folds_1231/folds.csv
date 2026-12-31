@@ -1,0 +1,17 @@
+run,robot,fold,hand,off_mm,off_before_hand_left_mm,points_near_fingers_closed,lifted,at_drop
+adult12_top_short_tall,tall_onepost,1,r,84,27,92,88,86
+adult12_top_short_tall,tall_onepost,1,l,38,38,143,139,136
+adult12_top_short_tall,tall_onepost,2,r,47,47,114,108,108
+adult12_top_short_tall,tall_onepost,2,l,44,35,187,187,188
+adult12_top_short_pitch,pitch_onepost,1,r,119,29,91,88,89
+adult12_top_short_pitch,pitch_onepost,1,l,31,30,161,159,159
+adult12_top_short_pitch,pitch_onepost,2,r,37,39,89,81,82
+adult12_top_short_pitch,pitch_onepost,2,l,79,15,174,168,168
+adult12_pant_long_tall,tall_onepost,1,r,226,9,307,306,299
+adult12_pant_long_tall,tall_onepost,1,l,226,2,246,236,236
+adult12_pant_long_tall,tall_onepost,2,r,33,25,320,312,312
+adult12_pant_long_tall,tall_onepost,2,l,222,24,651,627,615
+adult12_pant_long_pitch,pitch_onepost,1,r,224,27,330,324,317
+adult12_pant_long_pitch,pitch_onepost,1,l,227,3,277,273,273
+adult12_pant_long_pitch,pitch_onepost,2,r,108,32,335,332,332
+adult12_pant_long_pitch,pitch_onepost,2,l,120,112,814,785,773

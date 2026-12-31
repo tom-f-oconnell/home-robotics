@@ -1,0 +1,5 @@
+run,passed,hand,closed_s,opened_s,held,held_deep,held_mm,open,open_deep,leave,leave_deep,leave_mm,end
+pitch_onepost/pant_long_Seen_8_0,False,l,6.3,11.5,76,6,2.2,74,2,75,2,2.1,75
+pitch_onepost/pant_long_Seen_8_0,False,l,21.1,26.3,52,0,1.5,3,0,3,0,0.3,0
+pitch_onepost/pant_long_Seen_8_0,False,r,6.3,11.5,69,2,2.3,60,0,60,0,2.0,27
+pitch_onepost/pant_long_Seen_8_0,False,r,21.1,26.3,63,2,2.1,40,0,40,0,1.6,18
