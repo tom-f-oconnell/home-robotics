@@ -7,6 +7,7 @@ As in put_away.py the garment is a chain of plates that can't unfold, and it lie
 
 from __future__ import annotations
 
+import os
 import time
 from collections import Counter
 from dataclasses import dataclass
@@ -20,14 +21,16 @@ dr, fs, g, al = pa.dr, pa.fs, pa.g, pa.al
 X, Y, Z = np.eye(3)
 S, P = pa.S, pa.Holder.side  # the arm with the tray, the one that presses
 WALL = 0.178  # the front's top above the drawer's floor, and the tray's bar
-SAG = np.radians(10)  # how much the loaded tray sags in the hand until the posts bear on the fingers; planned with
+SAG = np.radians(4)  # how much the loaded tray sags in the hand until the posts bear on the fingers; planned with
 PRESS_N = 12, 25  # N, the force it presses with while the tray is drawn out: at 6 N sweaters came along by 4 cm
 REACH_DOWN = 0.047  # m below `on it` to `pressing`, while the garment is held on the tray
 DEEPEST = 1.6  # times REACH_DOWN: how far down the hand may follow a tray that hangs low
-HOLD_N = 2, 6  # N, on the garment while the tray is in the air: enough against layers sliding down the slope, and little for the hand with the tray to bear
+HOLD_N = 3, 10  # N, on the garment while the tray is in the air: enough against layers sliding down the slope, and little for the hand with the tray to bear
 TRACE = False
 HOLD = True  # hold the garment on the tray from before it tilts, where the left arm can
-INSIDE = 0.03, 0.08, 0.13  # m from the tray's far end, where the fingertips may hold the garment
+FINGER_MID = np.array([-0.006, 0, 0])  # the middle of the fingers' width (2 cm), in the hand's frame
+TIPS = 4  # degrees the tray may tip under the fingertips before both hands level it again
+INSIDE = 0.08, 0.13, 0.03  # m from the tray's far end, where the fingertips may hold the garment
 DEEPER = 0.037  # m the pressing hand can go below where the garment's top should be
 OFF, LOW = 0.07, 0.05  # m
 ABOVE = 0.28  # the level tray comes in this far above where it will lie
@@ -91,7 +94,8 @@ def tray_path(w, spot):
 
 def grip_in_tray(w, flip):
     """The hand in the tray's frame: at the fin, pointing down along it, the fingers on either side."""
-    return np.array([0, -dr.TRAY_LONG, dr.TRAY_T + dr.FIN_GRIP]), rx(w.fin_lean) @ g.tcp_frame(-Z, flip * X)
+    R = rx(w.fin_lean) @ g.tcp_frame(-Z, flip * X)
+    return np.array([0, -dr.TRAY_LONG, dr.TRAY_T + dr.FIN_GRIP]) - R @ FINGER_MID, R
 
 
 def set_free(w, d2, name, p, R):
@@ -137,7 +141,6 @@ def plan(w, ctrl, spot, tries=2500, seed=0):
     c2 = al.Controller(m, d2)
     rng = np.random.default_rng(seed)
     lift = m.jnt_range[ctrl.jids[S][0]]
-    fin, _ = grip_in_tray(w, 1)
     table_tray = w.d.xpos[m.body("tray").id].copy()
     mid = (down + len(way)) // 2
 
@@ -159,6 +162,7 @@ def plan(w, ctrl, spot, tries=2500, seed=0):
         if t > last_try:
             break
         flip = (1, -1)[t % 2]
+        fin = grip_in_tray(w, flip)[0]
         hand = [(p + rx(a) @ fin, rx(a - SAG) @ grip_in_tray(w, flip)[1]) for p, a in way]
         d2.qpos[:] = start
         q, e, good = fs.base_arm_ik(ctrl, d2, *hand[mid], rng)
@@ -425,7 +429,7 @@ def refit_left(w, ctrl, p, k0, ks):
 def lift_both(w, ctrl, p, tr, k, deep):
     """Brings a tray that hangs low under the fingertips back to where it should be at step k, the left hand rising with it. Returns how deep it presses then."""
     low = p.way[k][0][2] - w.d.xpos[w.m.body("tray").id][2]
-    if k and abs(low) < 0.012:
+    if abs(low) < (0.015 if k else 0.006):
         return deep
     now = w.d.ctrl[ctrl.aids[S]].copy()
     p.qs = refit(w, ctrl, p, tr, range(k, len(p.qs)))
@@ -480,19 +484,41 @@ def carry(w, ctrl, tr, p, spot):
     fs.go(ctrl, p.q_pick, 1.0)
     g.close_gripper(ctrl, S)
     at = d.xpos[m.body("tray").id].copy()
-    up = lifted(p.q_pick, p.raised)
-    move(up, 1.0)
-    ctrl.run(0.3)
-    for _ in range(3):  # the far end may still be on the table: turn the hand until the tray is level
-        if tray_lean(w) < 1.5 or (q := holding_level(w, ctrl, p.pick_base, at + p.raised * Z, up)) is None:
+    # The handle has up to 12 degrees of play in the fingers. Lifted straight up, the far end drops by that much as it leaves the
+    # table and the garment slides off a slick tray. So first turn the hand where it is until the far end just comes up.
+    far_up = lambda: float(np.degrees(np.arcsin(d.xmat[m.body("tray").id].reshape(3, 3)[2, 1])))  # noqa: E731
+    q, (rel, Rr) = p.q_pick, in_hand(w)
+    d2 = mujoco.MjData(m)
+    d2.qpos[:] = d.qpos
+    c2 = al.Controller(m, d2)
+    g._set_base(m, d2, *p.pick_base)
+    for turned in range(1, 31):
+        if far_up() > 0.7:
             break
-        move(q, 0.8)
-        ctrl.run(0.2)
+        d2.qpos[c2.qadr[S]] = q
+        q2, e = c2._ik_once(S, at + rel, False, 100, None, rx(-np.radians(turned)) @ Rr)
+        if e > 0.01 or np.abs(q2[1:] - q[1:]).max() > 0.3:
+            tr.notes.append(f"can't turn the hand further than {turned - 1} deg")
+            break
+        q = q2
+        move(q, 0.15)
+    tr.result["play_deg"] = turned - 1
+    steps = int(np.ceil(p.raised / 0.02))
+    for i in range(1, steps + 1):  # and level it as it rises
+        q = lifted(q, p.raised / steps)
+        move(q, 0.4)
+        for _ in range(3):
+            ctrl.run(0.1)
+            if tray_lean(w) < 1.5 or (level := holding_level(w, ctrl, p.pick_base, at + p.raised * i / steps * Z, q)) is None:
+                break
+            q = level
+            move(q, 0.4)
     if g.tcp_pose(m, d, S)[0][2] < dr.TABLE_Z + dr.FIN_GRIP + 0.5 * p.raised or not g.holding(m, d, S, "tray"):
         tr.notes.append("didn't lift the tray")
         return False
     tr.result["tray_sags_deg"] = round(tray_lean(w), 1)
     g.drive_base(ctrl, p.pick_base[0], pa.CLEAR_Y, p.pick_base[2], clear_y=None, speed=0.25)
+    p.qs = refit(w, ctrl, p, tr, range(len(p.qs)))  # as it hangs now, or it would tip on the way there
     move(p.qs[0], max(1.0, abs(p.q_pick[0] + p.raised - p.qs[0][0]) / 0.15))
     ctrl.run(0.3)
     p.qs = refit(w, ctrl, p, tr, range(len(p.qs)))
@@ -510,8 +536,9 @@ def carry(w, ctrl, tr, p, spot):
         ctrl.move_joints(P, on, 1.0, transit=False)
         # A light load leaves the tray loose in the right hand: it swings down under the fingertips until the handle's posts
         # bear on the fingers. So press, lift it again with both hands, and so on until it resists.
-        for _ in range(5):
-            while (n := feel(w)) < HOLD_N[0] and deep < DEEPEST:
+        # Level it again before it tips far enough for the garment to slide.
+        for _ in range(6):
+            while (n := feel(w)) < HOLD_N[0] and deep < DEEPEST and far_up() > -TIPS:
                 deep = min(deep + 0.03, DEEPEST)
                 ctrl.move_joints(P, on + deep * (down_on - on), 0.12, transit=False)
             deep = lift_both(w, ctrl, p, tr, 0, deep)
@@ -526,6 +553,12 @@ def carry(w, ctrl, tr, p, spot):
                 felt.append(n := feel(w))
                 TRACE and print('T', k, f, 'N', round(n, 1), 'deep', round(float(deep), 2), 'tray off mm', (1000 * (d.xpos[m.body('tray').id] - (1 - f) * p.way[k - 1][0] - f * p.way[k][0])).round(), flush=True)
                 deep = held(n, deep)
+                for _ in range(12):  # never go on without a firm press: the garment would slide
+                    if n >= HOLD_N[0] or deep >= DEEPEST:
+                        break
+                    deep = min(deep + 0.03, DEEPEST)
+                    ctrl.move_joints(P, (1 - f) * at_left(p.hold[k - 1], deep) + f * at_left(p.hold[k], deep), 0.08, transit=False)
+                    n = feel(w)
         tr.result |= dict(hold_N=[round(min(felt), 1), round(float(np.median(felt)), 1), round(max(felt), 1)], slid_while_lowering_cm=round(100 * float(np.linalg.norm((on_tray(w) - before)[:2])), 1))
     else:
         for q in p.qs[1:p.down + 1]:
@@ -601,11 +634,22 @@ def put_back(w, ctrl, tr, p):
     g.drive_base(ctrl, *base, clear_y=pa.CLEAR_Y, speed=0.3)
     ctrl.move_joints(S, down, 1.2, transit=False)
     g.set_gripper(ctrl, S, dr.FIN_T / 2 + 0.015)
-    d2 = mujoco.MjData(m)  # out along the fin, without turning the hand between the posts
+    # The posts fit closely: first take the hand to the middle between them, then out along the fin, or it drags the light tray along.
+    ctrl.run(0.3)
+    d2 = mujoco.MjData(m)
     d2.qpos[:] = d.qpos
-    pos, R = g.tcp_pose(m, d, S)
-    out, e = al.Controller(m, d2)._ik_once(S, pos + 0.09 * rx(w.fin_lean) @ Z, False, 100, None, R)
-    fs.go(ctrl, out if e < 0.01 else p.q_above, 1.2)
+    c2 = al.Controller(m, d2)
+    T, (_, Rr) = d.xmat[b].reshape(3, 3).copy(), in_hand(w)
+    mid, R = min((grip_in_tray(w, f) for f in (1, -1)), key=lambda x: np.linalg.norm(x[1] - Rr))
+    now = d.qpos[ctrl.qadr[S]].copy()
+    for up, s in ((0.0, 0.5), (0.03, 0.8), (0.06, 0.6), (0.09, 0.6)):
+        out, e = c2._ik_once(S, d.xpos[b] + T @ (mid + up * rx(w.fin_lean) @ Z), False, 100, None, T @ R)
+        if e > 0.01 or np.abs(out[1:] - now[1:]).max() > 0.7:
+            out = now + (up - 0.0) / 0.09 * (p.q_above - p.q_pick)
+        fs.go(ctrl, out, s)
+        d2.qpos[c2.qadr[S]] = out
+    if os.environ.get("TRAY_DEBUG"):
+        print("OUT", np.round(100 * (d.xpos[b] - home), 1), flush=True)
     g.drive_base(ctrl, p.pick_base[0], pa.CLEAR_Y, p.pick_base[2], clear_y=None)
     off = d.xpos[b] - home
     tr.result["tray_back_off_cm"] = round(100 * float(np.linalg.norm(off)), 1)
