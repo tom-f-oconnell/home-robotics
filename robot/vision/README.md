@@ -163,8 +163,8 @@ and `sim/dishwasher_loading/scripts/full_load.py`):
 - The robot plans on its own copy of the scene ([belief.py](../aharobot/belief.py)), and its wheels are a little wrong: about 1% of
   the way and of the turn, plus slip. After each drive it takes a picture, moves its map until the furniture's edges
   lie on the edges in the picture ([landmarks.py](landmarks.py)), and drives the last bit again if it is over 4 mm off.
-- The dishwasher, the knife block and the cutlery organiser are shifted and turned before each run (the block by up to a
-  few cm and about 12 degrees). The robot looks for each before using it, and tilts its head if the block doesn't fit in the picture.
+- The dishwasher, the knife block and the cutlery organiser are shifted and turned before each run (the block by up to
+  5 cm and 20 degrees). The robot looks for each before using it, and tilts its head if the block doesn't fit in the picture.
 - If the picture fits two places equally well, shows too few edges, or cuts a small thing off, the robot doesn't trust it.
 
 Tried in eight [RoboCasa](https://robocasa.ai) kitchens it wasn't built around, both robots, exact map ([kitchen_check.py](kitchen_check.py)).
