@@ -53,7 +53,7 @@ TWO_LAYERS = 0.010  # m, how high the simulated cloth's middle surface is above 
 FADE = 0.45  # m, without cloth simulation: how far beyond a hand a pulled leg still moves, less and less
 PADS = (0.25, 0.61, 1.0, 0.61)  # friction: cloth on cloth, table, the fingers' inner faces, the rest of them. Guesses but the third
 SHORT = 0.03  # m, a long flap is let go this much before its mark, like the long trousers' legs
-TAUT = 0.015  # m, two hands on a long edge move this much apart each, so that it doesn't sag between them
+TAUT = 0.03  # m, two hands on a long edge move this much apart each: 6 cm of slack in 75 let it sag 11 cm between them, and the middle of the side stayed behind (hal, adult5)
 SPREAD = 0.10  # m, two hands on a strip's end hold it this far from its middle
 
 
