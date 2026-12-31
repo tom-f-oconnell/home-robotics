@@ -456,4 +456,46 @@ was found and taken out of its rack.
   rack, whether the hand holds something, and the obstacles the planner avoids. The dishes' shapes are known beforehand.
 - **Assumed:** plates face sideways and cups stand upside down, as in every layout here.
 
+#### Telling similar cutlery apart (2026-12-31)
+
+A fork standing head down shows a handle just like a spoon's. So once a piece is out of the basket, the robot holds it in front of its wrist
+camera and takes three more pictures (`see_cutlery.py`, `held`; the method is in `robot/vision/README.md`, "In the hand"). It also looks at the
+drawer a second time when two kinds in it are a close call. Two mishaps found on the way are fixed: a grip that catches the basket's wall and lifts it
+(noticed after 4 cm, basket put back), and the pitch arm sweeping the basket to the floor when it moved aside for the closer look.
+
+**It didn't raise the score.** Cutlery only, layouts 14 and 15, not used while building it, one run each:
+
+| Layouts 14 and 15 | Without (3d6ab37) | With |
+| --- | --- | --- |
+| `tall_onepost` | 28 of 36 | 28 of 36 |
+| `pitch_onepost` | 29 of 36 | 27 of 36 |
+| **All** (facing the slot's way) | **57 of 72** (51) | **55 of 72** (54) |
+
+It corrected some names and spoiled others: 5 pieces were gripped under a wrong name, against 2 without. So it now renames a piece only when it was
+clearly made out in the hand. On the logs of those runs that would have avoided 3 of the 5.
+
+Whole loads by camera with that last rule (5131a06), `--door --cutlery --vision`, on two more unused layouts, one run each:
+
+| Layouts 16 and 17 | Dishes on their shelf | Cutlery in its slot | of which facing the slot's way | Chef knife |
+| --- | --- | --- | --- | --- |
+| `tall_onepost`, simple | 15 of 19 | 12 of 15 | 10 | 2 of 2 |
+| `tall_onepost`, realistic | 19 of 19 | 10 of 15 | 10 | 1 of 2 |
+| `pitch_onepost`, simple | 19 of 19 | 13 of 15 | 13 | 2 of 2 |
+| `pitch_onepost`, realistic | 18 of 19 | 10 of 15 | 10 | 2 of 2 |
+| **All** | **71 of 76** | **45 of 60** | **43** | **7 of 8** |
+
+- **Cutlery** is no better than the 43 of 56 on layouts 12 and 13. By kind: spoons 19 of 20, forks 13 of 16, table knives 6 of 8, teaspoons 7 of 16.
+  Every slot's kind was read right. Three of the 15 misses had a wrong name, all forks. **Teaspoons are 9 of them**, mostly because no way
+  to stand reaches a free grip. That is the next thing to work on, not names.
+- **Chef knife:** seen every time with the improved search. In the one miss no grip held in three tries.
+- **Dishes:** three of the five misses, two bowls and a mug, are from one rack. One of the three pictures had been lined up about 6 mm off, so nothing matched in it.
+  That is fixed since (`line_up` in `racks.py`, see below). Another plate wasn't seen again after the first look, and one slipped its grip three times.
+- **A dish seen in the wrong place** was tried 11 times in one load, as each look put it a few mm elsewhere. It's now left after three tries at about the same spot.
+- **Time:** 45 to 82 simulated minutes a run.
+- **Still from the simulator:** as above, and that the basket has moved.
+
+With both dish fixes, dishes only, on the two racks that had shown the faults: layout 17 (simple) 8 of 8 on each robot, and layout 16 (realistic) 11 of 11
+on each (layout 16 ran before the `line_up` fix). The first look on layout 17 still missed two dishes with `tall_onepost`; later looks found them. These layouts
+led to the fixes, so they show that the faults are gone, not how often a new layout goes well. On the 80 saved picture sets the finds stay as good.
+
 Not tested: laundry with a post.
