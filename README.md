@@ -56,7 +56,7 @@ Loading dishes, unloading them and putting cutlery away have been tried both way
 | [Unload dishes](sim/design_study/README.md#from-a-shut-dishwasher-with-the-cutlery---door---cutlery) from a shut dishwasher onto high shelves | 96 of 96 | **84 of 88** on two unused layouts; the other 4 had no room left on the shelf, with exact positions too |
 | [Put cutlery away](sim/design_study/README.md#the-robot-opens-the-drawer-and-finds-the-cutlery-itself---vision) in the right drawer slots | 56 of 60 | **50 of 60** on the same two layouts, whose misses led to the last fixes; 51 of 68 on two layouts not used for that |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md) | 16 of 16 runs | not tried |
-| [Fold doll-sized garments](sim/laundry_folding/README.md) | 58 of 66: all shorts and long trousers, 19 of 22 long tops, 5 of 10 short tops | not tried |
+| [Fold doll-sized garments](sim/laundry_folding/README.md) | 58 of 66: all shorts and long trousers, 19 of 22 long tops, 5 of 10 short tops. **Unconfirmed:** a simulator fault, see below | not tried |
 | [Fold clothes in Tom's sizes](robot/vision/README_garments.md), checked without cloth (the arms' moves, not how cloth behaves). On simulated cloth the first long trousers failed both ways | 42 of 42: shorts, long trousers, T-shirts (trousers and shorts mostly on older code) | **41 of 42** |
 | [Put folded clothes in drawers](sim/clothes_storage/README.md) | 53 of 60 by pulling the fold to the table's edge, with 12 cm wide jaws; 6 of 10 with a tray (new dressers) | partly: it looks for the right drawer and a free spot, but the simulator names the clothes and says where the garment is |
 | [Clear a 3D printer's bed](docs/task-learning.md) (stock robot) | 5 of 6 layouts | not tried |
@@ -73,10 +73,8 @@ Loading dishes, unloading them and putting cutlery away have been tried both way
   around, and drops false sightings. Cutlery: whether a piece is held and how it sits in the hand. The dishes and
   the chef knife in those cutlery runs had exact positions. Unloading: the positions of the robot and racks, where a dish is once
   it's out of the rack, and whether it is held. In all of them, the robot knows the shapes of the things beforehand, and for loading what is in the load.
-- **Folding:** the fingers hold the cloth only by friction, but how much cloth sticks to cloth is a guess. With stickier
-  cloth and silicone inside the fingers, 49 of 66 passed, but that number can't be trusted: in most of those runs some cloth had sunk into
-  the simulated table and stuck there. It is fixed, and they have to be run again. The runs behind the table's folding score are nearly free of that, but
-  like all folding runs so far they used too few solver steps, which makes loaded cloth too stretchy and the grip too weak.
+- **Folding scores are unconfirmed.** On 2026-12-31 I found that the simulated layers of cloth passed through each other, loaded cloth stretched too far, and
+  the fingers held a stack far too weakly. It is fixed, but every garment has to be folded again. How much cloth sticks to cloth is still a guess.
 - **Putting clothes away:** those garments can't unfold or crumple. On simulated cloth, pulling a finished fold along the table didn't work, which is
   why there is a tray.
 - **Water, litter, wet food and the cat are simplified.** Each write-up lists what is faked.
@@ -404,9 +402,8 @@ In simulation it reaches 10 of 12 cupboard spots (stock: 0) and holds 1 kg at fu
 
 Not in the totals above. The same part fits both designs, because both can keep the stock fingers.
 
-**Don't buy it yet.** The reason for it is that stickier cloth slips out of plain fingers in the simulation. Two flaws found on
-2026-12-31 put that in doubt: cloth stuck in the simulated table, and simulated fingers that hold far less than real ones
-should (`sim/laundry_folding/README.md`). It waits for new runs, and for a measurement of how much real cloth sticks to cloth.
+**Don't buy it yet.** The reason for it is that stickier cloth slipped out of plain fingers in the simulation, and faults found on
+2026-12-31 put that in doubt (`sim/laundry_folding/README.md`). It waits for new runs, and for a measurement of how much real cloth sticks to cloth.
 
 | Part | Qty | Unit | Subtotal | Price status |
 | --- | --- | --- | --- | --- |
