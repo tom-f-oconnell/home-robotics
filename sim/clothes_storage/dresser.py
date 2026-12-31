@@ -212,13 +212,14 @@ def shelf_xml():
 
 # The tray a garment is folded on: a light 4 mm board, a flat bar as handle, and at its end an upright fin between two
 # posts that the hand takes from above. The posts bear on the edges of the fingers, so the grip needn't hold the load's lever by friction.
-TRAY_T, TRAY_LONG, TRAY_MU = 0.004, 0.48, 0.6  # thickness; far end to the middle of the fin; friction with cloth
+TRAY_T, TRAY_LONG, TRAY_MU = 0.004, 0.48, 0.2  # thickness; far end to the middle of the fin; friction with cloth (a slick coating, a guess)
 TRAY_PAST, TRAY_BEYOND = 0.03, 0.015  # it reaches this far past the fold's near edge, and stops this short of the far one (more than that folds under)
-FIN_H, FIN_GRIP, FIN_ROOM, FIN_T = 0.092, 0.048, 0.060, 0.04  # height; where it's gripped; between the posts (the fingers are 5.5 cm wide); thickness: the gripper's motor presses harder the further it is from closed
+FIN_H, FIN_GRIP, FIN_ROOM, FIN_T = 0.075, 0.048, 0.023, 0.04  # height; where it's gripped; between the posts (the fingers are 2 cm wide; posts 6 cm apart let the tray rock by 24 degrees); thickness: the gripper's motor presses harder the further it is from closed
 
 
+FUNNEL, FLARE = 0.02, np.radians(25)
 FIN_OUT = 0.09  # m the fin is in front of the table; any further and the empty tray tips off it
-FIN_LEAN = {False: np.radians(28), True: np.radians(20)}  # its top leans towards the drawer, so that the hand needn't lean back when
+FIN_LEAN = {False: np.radians(22), True: np.radians(14)}  # its top leans towards the drawer, so that the hand needn't lean back when
 # the loaded tray sags: more for the stock arm, whose wrist can't lean back at all, than for the pitch arm (True)
 
 
@@ -234,10 +235,13 @@ def tray_xml(size, lean):
     # the fin and its posts, turned about where the hand grips
     q = f'quat="{np.cos(lean / 2):.6f} {-np.sin(lean / 2):.6f} 0 0"'
     turn = np.array([[np.cos(lean), np.sin(lean)], [-np.sin(lean), np.cos(lean)]])
-    parts = [("tray_fin", (FIN_T, FIN_ROOM + 0.03, FIN_H), 0.0, f'mass="0.03" {hard} {q}')]
+    parts = [("tray_fin", (FIN_T, FIN_ROOM + 0.01, FIN_H), 0.0, f'mass="0.03" {hard} {q}')]
     parts += [(None, (FIN_T + 0.05, 0.012, FIN_H), e * (FIN_ROOM + 0.012) / 2, f'mass="0.01" condim="4" friction="0.4 0.005 0.001" {q}') for e in (-1, 1)]
-    for name, dims, y, more in parts:
-        dy, dz = turn @ [y, 0.004 + FIN_H / 2 - FIN_GRIP]
+    # above them the posts flare out, a funnel for the fingers
+    parts += [(None, (FIN_T + 0.05, 0.006, FUNNEL), e * (FIN_ROOM / 2 + 0.003 + FUNNEL / 2 * np.sin(FLARE)), f'mass="0.004" condim="4" friction="0.4 0.005 0.001" '
+               f'quat="{np.cos((lean + e * FLARE) / 2):.6f} {-np.sin((lean + e * FLARE) / 2):.6f} 0 0"') for e in (-1, 1)]
+    for i, (name, dims, y, more) in enumerate(parts):
+        dy, dz = turn @ [y, 0.004 + (FIN_H / 2 if i < 3 else FIN_H + FUNNEL / 2 * np.cos(FLARE)) - FIN_GRIP]
         g.append(_box(name, dims, (0, -TRAY_LONG + dy, TRAY_T + FIN_GRIP + dz), dark, more))
     return f'<body name="tray" pos="0 0 6"><freejoint name="tray_free"/>{"".join(g)}</body>'
 
