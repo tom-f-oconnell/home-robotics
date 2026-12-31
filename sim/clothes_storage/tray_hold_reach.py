@@ -16,46 +16,11 @@ import warnings
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 
-import mujoco
 import numpy as np
 
 import tray_put as tp
 
-pa, dr, g, al = tp.pa, tp.dr, tp.g, tp.al
-X, Y, Z, P, S = *np.eye(3), tp.P, tp.S
-IN = 0.03  # m from the tray's far end
-
-
-def follow(w, d2, c2, base, qs, way, down, put, why):
-    """Left arm targets for steps 0 to `down`, or None."""
-    top = dr.TYPES[w.kind][0][2] + pa.TIP + 0.008
-    for tip in np.radians((0, 20, 40, 55)):
-        for turn in (0.0, np.pi / 2, np.pi / 4, -np.pi / 4):
-            for dx in (0, 0.04, -0.04, 0.08, -0.08):
-                R0 = g.tcp_frame(np.array([0, np.sin(tip), -np.cos(tip)]), np.cos(turn) * X + np.sin(turn) * Y)
-                for turns in (True, False):  # the hand tilts with the tray, or keeps its direction
-                    g._set_base(w.m, d2, *base)
-                    last, out = None, {}
-                    for k in range(down, -1, -1):
-                        p, a = way[k]
-                        at, R = p + tp.rx(a) @ np.array([dx, -IN, top]), tp.rx(a) @ R0 if turns else R0
-                        d2.qpos[c2.qadr[S]] = qs[k]
-                        if last is None:
-                            q, e = c2._ik_search(P, at, R, 100, 0.004)
-                        else:
-                            d2.qpos[c2.qadr[P]] = last
-                            q, e = c2._ik_once(P, at, False, 100, None, R)
-                        if e > 0.008 or (last is not None and np.abs(q[1:] - last[1:]).max() > 0.6):
-                            why["out of reach in the drawer" if last is None else "can't follow"] += 1
-                            break
-                        d2.qpos[c2.qadr[P]] = q
-                        if h := put(qs[k], k):
-                            why[h] += 1
-                            break
-                        out[k] = last = q
-                    if len(out) == down + 1:
-                        return out
-    return None
+pa, dr, g, al, P = tp.pa, tp.dr, tp.g, tp.al, tp.P
 
 
 def job(a):
@@ -82,12 +47,12 @@ def job(a):
         if not got:
             return None
         seen["press"] += 1
-        if follow(w, d2, c2, base, qs, way, down, put, why):
+        if tp.follow(w, d2, c2, base, qs, way, down, put, why):
             seen["hold"] += 1
             return got
         return None if seen["press"] < 12 else got
 
-    tp.press_with = both
+    tp.HOLD, tp.press_with = False, both
     tp.plan(w, ctrl, spot, tries)
     return r | dict(drawer=spot.drawer, press=seen["press"] > 0, hold=seen["hold"] > 0, places=seen["press"], s=round(time.time() - t0),
                     why=None if seen["hold"] else dict(why.most_common(4)))

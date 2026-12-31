@@ -68,7 +68,7 @@ class World:
         balls = [f'<body name="b{i}" pos="{BAG_AT[0] + x} {BAG_AT[1] + y} {z}"><freejoint name="b{i}_free"/><geom type="sphere" size="{BALL}" mass="{load / 14}" '
                  f'rgba="{" ".join(map(str, dr.COLORS[i % len(dr.COLORS)]))} 1" friction="0.6 0.01 0.005" condim="4" solref="0.02 1"/></body>'
                  for i, (z, y, x) in enumerate([(z, y, x) for z in (0.09, 0.25) for y in (-0.17, 0.0, 0.17) for x in (-0.09, 0.09)] + [(0.42, -0.08, 0), (0.42, 0.08, 0)])]
-        xml = f'''<mujoco><option integrator="implicitfast" timestep="0.002" cone="elliptic" impratio="10"/>
+        xml = f'''<mujoco><option integrator="implicitfast" timestep="0.002" cone="elliptic" impratio="10" noslip_iterations="10"/>
 <visual><global offwidth="1280" offheight="960"/><headlight ambient="0.35 0.35 0.35" diffuse="0.45 0.45 0.45" specular="0 0 0"/></visual>
 <worldbody><light pos="-0.5 -2 2.6" dir="0.2 0.7 -0.7" diffuse="0.45 0.45 0.45" specular="0 0 0"/>
 <geom name="floor" type="plane" size="5 5 0.1" rgba="0.78 0.76 0.73 1"/>

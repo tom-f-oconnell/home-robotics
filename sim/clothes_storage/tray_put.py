@@ -22,6 +22,10 @@ S, P = pa.S, pa.Holder.side  # the arm with the tray, the one that presses
 WALL = 0.178  # the front's top above the drawer's floor, and the tray's bar
 SAG = np.radians(10)  # how much the loaded tray sags in the hand until the posts bear on the fingers; planned with
 PRESS_N = 12, 25  # N, the force it presses with while the tray is drawn out: at 6 N sweaters came along by 4 cm
+HOLD_N = 2, 6  # N, on the garment while the tray is in the air: enough against layers sliding down the slope, and little for the hand with the tray to bear
+TRACE = False
+HOLD = True  # hold the garment on the tray from before it tilts, where the left arm can
+IN = 0.03  # m from the tray's far end, where the fingertips hold the garment
 DEEPER = 0.037  # m the pressing hand can go below where the garment's top should be
 OFF, LOW = 0.07, 0.05  # m
 ABOVE = 0.28  # the level tray comes in this far above where it will lie
@@ -38,6 +42,7 @@ class Plan:
     q_above: np.ndarray  # above the fin, along it
     q_pick: np.ndarray  # right arm, hand at the fin on the table: like qs[0], but without the sag
     raised: float  # how far it can lift the tray off the table
+    hold: list | None = None  # left arm for qs[0] to qs[down]: (fingertips on the garment, further down); None: press only once the tray is down
 
 
 def rx(a):
@@ -202,7 +207,11 @@ def plan(w, ctrl, spot, tries=2500, seed=0):
             continue
         left = press_with(w, d2, c2, q[:3], qs, press, put, down, why)
         if left:
-            return Plan(q[:3], qs, way, down, left, pick_base, q_above, q_pick, raised), dict(tries=t + 1)
+            hold = follow(w, d2, c2, q[:3], qs, way, down, put) if HOLD else None
+            if hold:
+                left = hold.pop(), *hold.pop()
+                hold.append(left[1:])
+            return Plan(q[:3], qs, way, down, left, pick_base, q_above, q_pick, raised, hold), dict(tries=t + 1)
     return None, dict(why.most_common(8))
 
 
@@ -243,6 +252,49 @@ def press_with(w, d2, c2, base, qs, press, put, down, why):
                         break
                 else:
                     return q0, q1, q2
+    return None
+
+
+def follow(w, d2, c2, base, qs, way, down, put, why=None):
+    """Left arm targets that hold the garment on the tray from before it tilts until it lies in the drawer:
+    [(on it, pressing) for steps 0 to down], then the one above it at step 0; None if there's no way."""
+    why = Counter() if why is None else why
+    top = dr.TYPES[w.kind][0][2] + pa.TIP + 0.008
+    for tip in np.radians((0, 20, 40, 55)):
+        for turn in (0.0, np.pi / 2, np.pi / 4, -np.pi / 4):
+            R0 = g.tcp_frame(np.array([0, np.sin(tip), -np.cos(tip)]), np.cos(turn) * X + np.sin(turn) * Y)
+            for dx in (0, 0.04, -0.04, 0.08, -0.08):
+                for turns in (True, False):  # the hand tilts with the tray, or keeps its direction
+                    g._set_base(w.m, d2, *base)
+                    last, out = None, []
+                    for k in range(down, -1, -1):
+                        p, a = way[k]
+                        at, n, R = p + rx(a) @ np.array([dx, -IN, top]), rx(a) @ Z, rx(a) @ R0 if turns else R0
+                        d2.qpos[c2.qadr[S]] = qs[k]
+                        if last is None:
+                            q, e = c2._ik_search(P, at, R, 100, 0.004)
+                        else:
+                            d2.qpos[c2.qadr[P]] = last
+                            q, e = c2._ik_once(P, at, False, 100, None, R)
+                        if e > 0.008 or (last is not None and np.abs(q[1:] - last[1:]).max() > 0.6):
+                            why["out of reach in the drawer" if last is None else "can't follow"] += 1
+                            break
+                        d2.qpos[c2.qadr[P]] = q
+                        deep, e = c2._ik_once(P, at - (DEEPER + 0.01) * n, False, 100, None, R)  # the tray gives way too, about 2 cm
+                        if e > 0.008 or np.abs(deep[1:] - q[1:]).max() > 0.4:
+                            why["can't press"] += 1
+                            break
+                        if h := put(qs[k], k):
+                            why[h] += 1
+                            break
+                        out.insert(0, (q, deep))
+                        last = q
+                    else:
+                        above, e = c2._ik_once(P, at + 0.08 * Z, False, 100, None, R)
+                        d2.qpos[c2.qadr[P]] = above
+                        if e < 0.008 and np.abs(above[1:] - q[1:]).max() < 0.7 and not put(qs[0], 0):
+                            return [*out, above]
+                        why["can't lift"] += 1
     return None
 
 
@@ -312,6 +364,35 @@ def refit(w, ctrl, p, tr, ks):
     return qs
 
 
+def at_left(q, deep):
+    return q[0] + deep * (q[1] - q[0])
+
+
+def held(n, deep):
+    """How deep to press next, from the force `n` on the garment now."""
+    return float(np.clip(deep + (0.08 if n < HOLD_N[0] else -min(0.15, 0.02 * (n - HOLD_N[1])) if n > HOLD_N[1] else 0.0), -0.3, 1))
+
+
+def both(ctrl, targets, seconds):
+    """Both arms at once."""
+    start = {s: ctrl.d.ctrl[ctrl.aids[s]].copy() for s in targets}
+    n = max(1, round(seconds / 0.02))
+    for i in range(1, n + 1):
+        for s, q in targets.items():
+            ctrl.d.ctrl[ctrl.aids[s]] = start[s] + (q - start[s]) * i / n
+        ctrl.run(seconds / n)
+
+
+def left_above(w, ctrl, tr, q):
+    """Closes the left hand and brings it above the garment; returns where the arm was."""
+    rest = w.d.qpos[ctrl.qadr[P]].copy()
+    g.close_gripper(ctrl, P, seconds=0.3)
+    if not pa.ArmPlanner(ctrl, timeout=20.0).move(P, q):
+        tr.notes.append("no planned way for the left arm")
+        ctrl.move_joints(P, q, 3.0, transit=False)
+    return rest
+
+
 def carry(w, ctrl, tr, p, spot):
     """From the table to the garment lying in the drawer."""
     m, d = w.m, w.d
@@ -348,8 +429,31 @@ def carry(w, ctrl, tr, p, spot):
     tr.result["slid_on_tray_cm"] = round(100 * float(np.linalg.norm((on_tray(w) - before)[:2])), 1)
     tr.stage = "set it in the drawer"
     p.qs = refit(w, ctrl, p, tr, range(len(p.qs)))
-    for q in p.qs[1:p.down + 1]:
-        move(q, 0.35)
+    deep = 0.0  # 0 to 1
+    if p.hold:
+        rest = left_above(w, ctrl, tr, p.left[0])
+        on, down_on = p.hold[0]
+        ctrl.move_joints(P, on, 1.0, transit=False)
+        while (n := feel(w)) < HOLD_N[0] and deep < 1:
+            deep = min(deep + 0.03, 1)
+            ctrl.move_joints(P, on + deep * (down_on - on), 0.12, transit=False)
+        felt, before = [n], on_tray(w)
+        for k in range(1, p.down + 1):
+            if k % 3 == 1:  # under the fingertips the tray hangs lower: look again
+                now = d.ctrl[ctrl.aids[S]].copy()
+                p.qs = refit(w, ctrl, p, tr, range(k - 1, len(p.qs)))
+                for f in np.linspace(0.125, 1, 8):
+                    both(ctrl, {S: now + f * (p.qs[k - 1] - now), P: at_left(p.hold[k - 1], deep)}, 0.08)
+                    deep = held(feel(w), deep)
+            for f in (0.25, 0.5, 0.75, 1.0):  # small steps, feeling in between
+                both(ctrl, {S: p.qs[k - 1] + f * (p.qs[k] - p.qs[k - 1]), P: (1 - f) * at_left(p.hold[k - 1], deep) + f * at_left(p.hold[k], deep)}, 0.125)
+                felt.append(n := feel(w))
+                TRACE and print('T', k, f, 'N', round(n, 1), 'deep', round(float(deep), 2), 'tray off mm', (1000 * (d.xpos[m.body('tray').id] - (1 - f) * p.way[k - 1][0] - f * p.way[k][0])).round(), flush=True)
+                deep = held(n, deep)
+        tr.result |= dict(hold_N=[round(min(felt), 1), round(float(np.median(felt)), 1), round(max(felt), 1)], slid_while_lowering_cm=round(100 * float(np.linalg.norm((on_tray(w) - before)[:2])), 1))
+    else:
+        for q in p.qs[1:p.down + 1]:
+            move(q, 0.35)
     ctrl.run(0.3)
     def off(k):  # m between the tray's far end and where it should be
         return float(np.linalg.norm(d.xpos[m.body("tray").id] - p.way[k][0]))
@@ -361,16 +465,12 @@ def carry(w, ctrl, tr, p, spot):
         move(p.qs[p.down], 0.5)
         ctrl.run(0.2)
     tr.result["tray_off_cm"] = round(100 * off(p.down), 1)
-    rest = d.qpos[ctrl.qadr[P]].copy()
-    g.close_gripper(ctrl, P, seconds=0.3)
-    planner = pa.ArmPlanner(ctrl, timeout=20.0)
-    if not planner.move(P, p.left[0]):
-        tr.notes.append("no planned way for the left arm")
-        ctrl.move_joints(P, p.left[0], 3.0, transit=False)
+    if not p.hold:
+        rest = left_above(w, ctrl, tr, p.left[0])
     tr.stage = "press and draw the tray out"
-    ctrl.move_joints(P, p.left[1], 1.0, transit=False)
-    deep = 0.0  # 0 to 1
-    press = lambda: p.left[1] + deep * (p.left[2] - p.left[1])  # noqa: E731
+    if not p.hold:
+        ctrl.move_joints(P, p.left[1], 1.0, transit=False)
+    press = lambda: at_left(p.left[1:], deep)  # noqa: E731
     while (n := feel(w)) < PRESS_N[0] and deep < 1:  # down until it presses
         deep = min(deep + 0.06, 1)
         ctrl.move_joints(P, press(), 0.12, transit=False)
@@ -384,10 +484,10 @@ def carry(w, ctrl, tr, p, spot):
         deep = np.clip(deep + (0.06 if n < PRESS_N[0] else -0.02 if n > PRESS_N[1] else 0.0), 0, 1)
         ctrl.move_joints(P, press(), 0.05, transit=False)
     tr.result["drawing_out_moved_cm"] = round(100 * float(np.linalg.norm((pa.body_points(w).mean(0) - lay)[:2])), 1)
-    ctrl.move_joints(P, p.left[0], 0.8, transit=False)
+    ctrl.move_joints(P, lifted(p.left[1], 0.10) if p.hold else p.left[0], 0.8, transit=False)
     move(lifted(p.qs[-1], min(0.08, m.jnt_range[ctrl.jids[S][0], 1] - p.qs[-1][0])), 0.6)
     g.drive_base(ctrl, p.base[0], pa.CLEAR_Y, p.base[2], clear_y=None)
-    if not planner.move(P, rest):
+    if not pa.ArmPlanner(ctrl, timeout=20.0).move(P, rest):
         ctrl.move_joints(P, rest, 3.0, transit=False)
     tr.result["laid_s"] = round(d.time - t0)
     return True
@@ -465,7 +565,7 @@ def run(robot, seed, kind, on_step=None):
     if p is None:
         tr.notes.append(f"no way found: {st}")
         return tr
-    tr.result |= dict(plan_tries=st["tries"], spot=[round(float(v), 3) for v in (*spot.pos, spot.z)], facing=spot.facing, on=spot.on, drawer=spot.drawer)
+    tr.result |= dict(holds=bool(p.hold), plan_tries=st["tries"], spot=[round(float(v), 3) for v in (*spot.pos, spot.z)], facing=spot.facing, on=spot.on, drawer=spot.drawer)
     w.reset(base=(0.0, pa.CLEAR_Y, np.pi / 2))
     ctrl = al.Controller(w.m, w.d, on_step=on_step)
     ctrl.run(0.5)
