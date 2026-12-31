@@ -218,14 +218,40 @@ class CutleryEyes:
         low = (find.pos - up * ITEM_TYPES[find.type].dims[0] / 2 - o) @ R
         return int(np.argmin([np.hypot(low[0] - (a + b) / 2, low[1] - (c + e) / 2) for a, b, c, e in self._cells()]))
 
+    def _free(self, to, R) -> bool:
+        """Can the hand go straight there: in the same posture, and touching nothing on the way?"""
+        m, d, ctrl = self.m, self.d, self.ctrl
+        d2 = mujoco.MjData(m)
+        c2 = type(ctrl)(m, d2)
+        d2.qpos[:] = d.qpos
+        mujoco.mj_forward(m, d2)
+        already = {b for _, b in g.robot_collisions(m, d2, tol=0.001)}
+        q0, p0 = d.qpos[ctrl.qadr["r"]].copy(), g.tcp_pose(m, d, "r")[0]
+        for f in (0.33, 0.67, 1.0):
+            p = p0 + f * (to - p0)
+            q, _ = c2._ik_once("r", p, False, 150, None, R)
+            d2.qpos[c2.qadr["r"]] = q
+            mujoco.mj_forward(m, d2)
+            pq, Rq = g.tcp_pose(m, d2, "r")
+            if np.linalg.norm(pq - p) > 0.008 or np.trace(Rq.T @ R) < 1 + 2 * np.cos(0.1) or np.abs(q[1:] - q0[1:]).max() > 0.7:
+                return False
+            if {b for _, b in g.robot_collisions(m, d2, tol=0.001)} - already:
+                return False
+        return True
+
     def closer(self, pos, R, seen, enough=1.1):
         """A second look from where the hand waits, 10 cm before the grip: three pictures a few cm
         apart, with the piece twice as near as in basket(). (type, position, rotation), or None."""
         frames = []
         for dx, dz in ((0.03, -0.03), (-0.03, -0.03), (0.0, 0.0)):
-            g.move_tcp_pose(self.ctrl, "r", pos + R[:, 0] * dx + R[:, 2] * dz, R, seconds=0.6)
-            self.ctrl.run(0.2)
-            frames.append(self._snap())
+            # less far aside, or further back, where the arm would have to fold over or touch something
+            for k, back in ((1, 0), (1, 0.03), (0.6, 0), (0.6, 0.03), (0.3, 0.05)) if dx else ((1, 0), (1, 0.03)):
+                to = pos + R[:, 0] * dx * k + R[:, 2] * (dz - back)
+                if self._free(to, R):
+                    g.move_tcp_pose(self.ctrl, "r", to, R, seconds=0.6)
+                    self.ctrl.run(0.2)
+                    frames.append(self._snap())
+                    break
         f = self.finder.again(frames, Leaning(*seen, 1.0, {}), stands=self.stands)
         ok = f is not None and f.sure > enough
         self.near = {t: a + b for t, (a, b) in f.scores.items()} if f else {}
