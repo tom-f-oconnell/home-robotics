@@ -366,15 +366,11 @@ class ArmPlanner:
         lim = m.actuator_ctrlrange[aids].T
         for q in traj + off * fade + speed * self.lead[side]:
             d.ctrl[aids] = np.clip(q, *lim)
-            mujoco.mj_step(m, d)
-            if ctrl.on_step:
-                ctrl.on_step(m, d)
+            ctrl.step()
         for _ in range(int(0.5 / m.opt.timestep)):  # let slow joints catch up
             if np.max(np.abs(d.qpos[adr] - q_goal)) < 0.01:
                 break
-            mujoco.mj_step(m, d)
-            if ctrl.on_step:
-                ctrl.on_step(m, d)
+            ctrl.step()
 
 
 def _angle(A, B) -> float:

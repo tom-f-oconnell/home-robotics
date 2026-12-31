@@ -20,6 +20,7 @@ few of the real dishes with them and correct these numbers.
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass, field
 
 import mujoco
@@ -122,12 +123,20 @@ def _turn(v) -> np.ndarray:
     return R.reshape(3, 3)
 
 
+def _belief(x):
+    """The robot's Belief (robot/aharobot/belief.py) whose model or data x is, if that is in use."""
+    mod = sys.modules.get("belief")
+    return mod.of(x) if mod else None
+
+
 class Camera:
     """One camera of the model. `see(d)` takes a picture."""
 
     def __init__(self, m, name="head_cam", size=(1080, 1920), faults: DepthFaults | None = None,
                  mounting: Mounting | None = None, seed=0, perfect=False,
                  depth: str | None = None, pair: CameraPair | None = None):
+        b = _belief(m)  # the picture is of the real scene, not of what the robot believes
+        m = b.m if b else m
         self.m, self.name, self.size, self.perfect = m, name, size, perfect
         self.depth = depth or os.environ.get("HOMEBOT_DEPTH", "pair")
         if self.depth not in ("pair", "active", "none"):
@@ -171,6 +180,13 @@ class Camera:
 
     def see(self, d) -> Frame:
         m, (h, w) = self.m, self.size
+        b = _belief(d)
+        if b:
+            from belief import move
+
+            f = self.see(b.d)
+            f.pos, f.R = move(b.E, f.pos, f.R)
+            return f
         cam = m.camera(self.name).id
         rgb = self._render(d, "rgb")
         depth = self._render(d, "depth").astype(np.float64)

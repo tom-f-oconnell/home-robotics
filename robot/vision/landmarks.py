@@ -1,0 +1,322 @@
+"""Where the robot stands, from how the furniture on its map shows in a picture.
+
+The robot draws the edges its map says it should see from where it thinks it is (`expect`), and looks for the
+pose at which they fall on edges in the picture (`find`). It works for any furniture in the map: counter,
+cupboards, the dishwasher's front. Loose things, and what the robot can't be sure of, are left out of the
+drawing but still hide what is behind them.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+
+import mujoco
+import numpy as np
+
+from .leaning import _rot, _View
+
+
+PULL = 0.08  # how much it holds to what it thought, against what the picture shows
+
+
+@dataclass
+class Fix:
+    x: float  # the believed base pose is to be moved by this: turned about the base's own axis, then moved
+    y: float
+    turn: float
+    share: float  # of the expected edges that show in the picture within 3 px
+    second: float  # cost of the best quite different pose over that of this one: near 1 means it could be either
+    edges: int
+    sure: bool
+
+
+class Landmarks:
+    """m: the robot's map (the model it believes). geoms: ids of the ones to go by."""
+
+    def __init__(self, m, camera="head_cam", geoms=(), size=(1080, 1920), tilt=(0.004, np.radians(0.4))):
+        self.m, self.cam, self.size, self.tilt = m, camera, size, tilt
+        self.use = np.zeros(m.ngeom + 1, bool)
+        self.use[list(geoms)] = True
+        m.vis.global_.offwidth, m.vis.global_.offheight = max(m.vis.global_.offwidth, size[1]), max(m.vis.global_.offheight, size[0])
+        self.r = mujoco.Renderer(m, *size)
+
+    def close(self):
+        self.r.close()
+
+    def _draw(self, d, what):
+        getattr(self.r, f"enable_{what}_rendering")()
+        try:
+            self.r.update_scene(d, self.cam)
+            return self.r.render().copy()
+        finally:
+            getattr(self.r, f"disable_{what}_rendering")()
+
+    def expect(self, d, most=1500, seed=0, use=None):
+        """Edges in the camera's axes: points (n, 3) and which way each runs (n, 3).
+        Over a flat face 1 / depth is linear in the picture, so where it bends there is an edge."""
+        depth, seg = self._draw(d, "depth").astype(np.float64), self._draw(d, "segmentation")
+        geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
+        h, w = self.size
+        f = (h / 2) / np.tan(np.radians(self.m.cam_fovy[self.m.camera(self.cam).id]) / 2)
+        q = 1 / np.maximum(depth, 1e-3)
+        ok = self.use if use is None else use
+        use = ok[geom]
+        k = 2
+        near = np.zeros((h, w), bool)
+        for ax in (0, 1):
+            a, b = np.roll(q, k, ax), np.roll(q, -k, ax)
+            bend = a - 2 * q + b
+            jump = np.maximum(np.abs(a - q), np.abs(b - q)) > 0.03 * q
+            fold = np.abs(bend) > 2.5e-4 * np.maximum(q, 0.3)
+            s = np.where((bend < 0) | ~jump, np.abs(bend), 0)  # the far side of a jump is no edge of its own
+            top = (s >= np.roll(s, 1, ax)) & (s > np.roll(s, -1, ax)) & (s >= np.roll(s, 2, ax)) & (s > np.roll(s, -2, ax))
+            hit = fold & top & use & (s > 0)
+            # both faces of a fold must be furniture: an edge against a dish isn't the furniture's
+            for sh in (3, -3):
+                o = np.roll(geom, sh, ax)
+                hit &= ok[o] | (np.roll(q, sh, ax) < 0.97 * q)
+            near |= hit
+        near[:6], near[-6:], near[:, :6], near[:, -6:] = False, False, False, False
+        v, u = np.nonzero(near)
+        if len(v) < 50:
+            return np.zeros((0, 3)), np.zeros((0, 3))
+        # which way the edge runs: from its neighbours in a 13 px window
+        import cv2
+
+        n = near.astype(np.float64)
+        g = np.arange(-6, 7, dtype=float)
+        one = np.ones(13)
+        s0 = cv2.sepFilter2D(n, -1, one, one)
+        sx, sy = cv2.sepFilter2D(n, -1, g, one) / np.maximum(s0, 1), cv2.sepFilter2D(n, -1, one, g) / np.maximum(s0, 1)
+        xx = cv2.sepFilter2D(n, -1, g * g, one) / np.maximum(s0, 1) - sx**2
+        yy = cv2.sepFilter2D(n, -1, one, g * g) / np.maximum(s0, 1) - sy**2
+        xy = cv2.sepFilter2D(n, -1, g, g) / np.maximum(s0, 1) - sx * sy
+        way = 0.5 * np.arctan2(2 * xy, xx - yy)
+        line = np.hypot(xx - yy, 2 * xy) > 0.8 * (xx + yy)  # not at corners
+        keep = line[v, u] & (s0[v, u] >= 8)
+        v, u = v[keep], u[keep]
+        if len(v) > most:
+            pick = np.random.default_rng(seed).choice(len(v), most, replace=False)
+            v, u = v[pick], u[pick]
+        z = depth[v, u]
+        P = np.c_[(u + 0.5 - w / 2) / f * z, (v + 0.5 - h / 2) / f * z, z]
+        a = way[v, u]
+        return P, np.c_[np.cos(a), np.sin(a), 0 * a]
+
+    def find(self, d, frame, base, sd=(0.02, 0.02, np.radians(1.5))):
+        """d: the robot's belief, frame: the picture with the camera's believed pose, base: believed (x, y, turn),
+        sd: how far off that may be, 1 sigma. Returns a Fix, or None with too little furniture in view."""
+        from scipy.optimize import least_squares
+
+        P, D = self.expect(d)
+        if len(P) < 200:
+            return None
+        h, w = self.size
+        view = _View(frame, (0, 0, w, h))
+        P, D = frame.pos + P @ frame.R.T, D @ frame.R.T
+        o = np.array([base[0], base[1], 0.0])
+        sd = np.asarray(sd, float)
+        each = np.r_[sd, self.tilt[0], self.tilt[1], self.tilt[1]]
+        pull = np.sqrt(len(P)) * PULL
+
+        def place(q):
+            """The frame if the base is moved by q[:3], and the camera sits q[3] higher and tilted by q[4:]."""
+            c, s = np.cos(q[2]), np.sin(q[2])
+            Z = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
+            return replace(frame, pos=o + Z @ (frame.pos - o) + [q[0], q[1], q[3]], R=Z @ frame.R @ _rot(np.r_[q[4], 0.0, q[5]]))
+
+        def off(q, thin=1):
+            view.f = place(q)
+            return view.off(P[::thin], D[::thin])
+
+        def res(q, s, thin=1):
+            return np.r_[np.sqrt(1 - np.exp(-(off(q, thin) / s) ** 2)) * np.sqrt(thin), pull * q / each]
+
+        starts = []
+        n = [np.arange(-k, k + 1) * t for k, t in ((int(np.ceil(2.5 * s / t)), t) for s, t in zip(sd, (0.012, 0.012, 0.008)))]
+        thin = max(1, len(P) // 300)
+        for a in n[2]:
+            for x in n[0]:
+                for y in n[1]:
+                    q = np.array([x, y, a, 0, 0, 0.0])
+                    starts.append((float((res(q, 9.0, thin) ** 2).sum()), q))
+        starts.sort(key=lambda k: k[0])
+        apart = []
+        for c, q in starts:
+            if all((np.abs(q - o_)[:3] > (0.013, 0.013, 0.009)).any() for o_ in apart):
+                apart.append(q)
+            if len(apart) == 6:
+                break
+        ends = []
+        for q in apart:
+            for s in (9.0, 4.0, 2.0):
+                q = least_squares(res, q, args=(s,), x_scale=each, max_nfev=12, diff_step=1e-3 / np.maximum(np.abs(q), 1e-2) * 0.3).x
+            ends.append((float((res(q, 2.0) ** 2).sum()), q))
+        ends.sort(key=lambda k: k[0])
+        cost, q = ends[0]
+        other = min((c for c, p in ends if np.hypot(*(p - q)[:2]) > 0.01 or abs(p[2] - q[2]) > 0.01), default=np.inf)
+        share = float((off(q) < 3).mean())
+        return Fix(*q[:3], share, other / cost, len(P), bool(share > 0.45 and other / cost > 1.04))
+
+
+    def find_thing(self, d, frame, body, sd=(0.03, 0.03, np.radians(12)), step=np.radians(8)):
+        """Where a thing on the map really stands on its surface, if it has been shifted and turned: a Fix whose
+        x, y and turn are to be applied to it (turned about its own origin). None if too little of it shows."""
+        from scipy.optimize import least_squares
+
+        m = self.m
+        b = m.body(body).id
+        use = np.r_[np.array([_under(m, int(k), b) for k in m.geom_bodyid]), False]
+        keep = m.body_pos[b].copy(), m.body_quat[b].copy()
+        o = d.xpos[b].copy()
+        sd = np.asarray(sd, float)
+        h, w = self.size
+        view = None
+
+        def put(q):
+            m.body_pos[b] = keep[0] + [q[0], q[1], 0]
+            t = np.zeros(4)
+            mujoco.mju_mulQuat(t, np.array([np.cos(q[2] / 2), 0, 0, np.sin(q[2] / 2)]), keep[1])
+            m.body_quat[b] = t
+            _kinematics(m, d)
+
+        def fit(q0, wide):
+            """Edges drawn with the thing at q0, then slid about."""
+            put(q0)
+            P, D = self.expect(d, most=700, use=use)
+            if len(P) < 60:
+                return None
+            P, D = frame.pos + P @ frame.R.T, D @ frame.R.T
+            c0 = o + [q0[0], q0[1], 0]
+            pull = np.sqrt(len(P)) * PULL
+
+            def off(q, thin=1):
+                e = q - q0
+                Z = _rot(np.array([0, 0, e[2]]))
+                return view.off(c0 + (P[::thin] - c0) @ Z.T + [e[0], e[1], 0], D[::thin] @ Z.T)
+
+            def res(q, s, thin=1):
+                return np.r_[np.sqrt(1 - np.exp(-(off(q, thin) / s) ** 2)) * np.sqrt(thin), pull * q / sd]
+
+            tries = [q0]
+            if wide:
+                thin = max(1, len(P) // 150)
+                gx, gy = (np.arange(-k, k + 1) * 0.01 for k in np.ceil(2.5 * sd[:2] / 0.01).astype(int))
+                got = sorted(((float((res(np.array([x, y, q0[2] + a]), 9.0, thin) ** 2).sum()), x, y, q0[2] + a)
+                              for x in gx for y in gy for a in (-step / 4, step / 4)), key=lambda k: k[0])
+                tries = [np.array(k[1:]) for k in got[:3]]
+            out = []
+            for q in tries:
+                for s in (9.0, 4.0, 2.0) if wide else (4.0, 2.0):
+                    q = least_squares(res, q, args=(s,), x_scale=sd, max_nfev=12, diff_step=3e-4 / np.maximum(np.abs(q), 1e-2)).x
+                out.append((float((res(q, 2.0) ** 2).mean()), tuple(q), float((off(q) < 3).mean()), len(P)))
+            return min(out)
+
+        try:
+            box = _corners(m, d, use[:-1])
+            uv = frame.project(box)
+            pad = 1.2 * frame.f * np.hypot(*sd[:2]) * 2 / max(1e-3, float(((box - frame.pos) @ frame.R)[:, 2].min()))
+            lo, hi = uv.min(0) - pad, uv.max(0) + pad
+            if hi[0] < 40 or hi[1] < 40 or lo[0] > w - 40 or lo[1] > h - 40:
+                return None
+            view = _View(frame, (*lo, *hi))
+            turns = np.arange(-np.ceil(2 * sd[2] / step), np.ceil(2 * sd[2] / step) + 1) * step
+            ends = [e for e in (fit(np.array([0, 0, a]), True) for a in turns) if e]
+            ends = [e for e in (fit(np.array(e[1]), False) for e in sorted(ends)[:4]) if e]  # drawn again from there
+            if not ends:
+                return None
+            ends = sorted([e for e in (fit(np.array(e[1]), False) for e in ends) if e])
+            cost, q, share, n = ends[0]
+            other = min((e[0] for e in ends if np.hypot(e[1][0] - q[0], e[1][1] - q[1]) > 0.008 or abs(e[1][2] - q[2]) > 0.05),
+                        default=np.inf)
+            return Fix(*q, share, other / cost, n, bool(share > 0.5 and other / cost > 1.04))
+        finally:
+            m.body_pos[b], m.body_quat[b] = keep
+            _kinematics(m, d)
+
+
+def _kinematics(m, d):
+    from belief import kinematics
+
+    kinematics(m, d)
+
+
+def _under(m, b, top):
+    while b > 0 and b != top:
+        b = int(m.body_parentid[b])
+    return b == top
+
+
+def _corners(m, d, use):
+    out = []
+    for g in np.flatnonzero(use):
+        c, h = m.geom_aabb[g, :3], m.geom_aabb[g, 3:]
+        k = c + h * np.array([[i, j, l] for i in (-1, 1) for j in (-1, 1) for l in (-1, 1)])
+        out.append(d.geom_xpos[g] + k @ d.geom_xmat[g].reshape(3, 3).T)
+    return np.concatenate(out)
+
+
+def fixed_furniture(m, skip=("knife_block", "organiser")):
+    """Geoms of the room to go by: all but the floor, loose things, the robot, and what gets shifted about.
+    Door, racks and drawer count where they have been moved to; a rack's own wires don't."""
+    out, names = [], {m.body(b).name for b in range(m.nbody)}
+    for g in range(m.ngeom):
+        b = int(m.geom_bodyid[g])
+        root = int(m.body_rootid[b])
+        if (m.geom_type[g] == mujoco.mjtGeom.mjGEOM_PLANE or m.body(root).name == "base_link" or m.body(b).name.endswith("_rack")
+                or m.body_dofnum[root] == 6 or any(_under(m, b, m.body(k).id) for k in skip if k in names)):
+            continue
+        out.append(g)
+    return out
+
+
+class Eyes:
+    """Corrects a Belief's place whenever the robot has come somewhere: b.eyes = Eyes(b)."""
+
+    def __init__(self, belief, seed=0, every=0.35):
+        from .camera import Camera
+
+        self.b, self.every, self.log = belief, every, []
+        self.camera = Camera(belief.bm, "head_cam", seed=seed, depth="none")  # one ordinary picture will do
+        self.marks = Landmarks(belief.bm, geoms=fixed_furniture(belief.bm))
+
+    def close(self):
+        self.camera.close(), self.marks.close()
+
+    def find(self, body, along=(), sd=(0.03, 0.03, np.radians(12))):
+        """Look for a thing that may have been shifted, and correct the map. Returns the Fix, or None."""
+        b = self.b
+        before = b.off_body(body)
+        fix = self.marks.find_thing(b.bd, self.camera.see(b.bd), body, sd)
+        if fix and fix.sure:
+            b.believe(body, fix.x, fix.y, fix.turn, along)
+        k = [1e3, 1e3, np.degrees(1)]
+        self.log.append(dict(t=round(float(b.d.time), 1), thing=body, sure=bool(fix and fix.sure), share=fix and round(fix.share, 2),
+                             second=fix and round(min(fix.second, 9.9), 2), edges=fix and fix.edges,
+                             before=(before * k).round(1).tolist(), after=(b.off_body(body) * k).round(1).tolist()))
+        return fix
+
+    def __call__(self, ctrl):
+        """True if it has corrected itself. Doesn't look again after a move too short to matter."""
+        b = self.b
+        if b.since < self.every:
+            return False
+        before = b.off()
+        fix = look(b, self.marks, self.camera)
+        if fix and not fix.sure:  # perhaps further off than it thought
+            b.unsure = b.unsure * 1.5
+        self.log.append(dict(t=round(float(b.d.time), 1), at=b.at.round(2).tolist(), sure=bool(fix and fix.sure),
+                             share=fix and round(fix.share, 2), second=fix and round(min(fix.second, 9.9), 2),
+                             before=[round(float(v), 1) for v in before * [1e3, 1e3, np.degrees(1)]],
+                             after=[round(float(v), 1) for v in b.off() * [1e3, 1e3, np.degrees(1)]]))
+        return bool(fix and fix.sure)
+
+
+def look(belief, landmarks, camera, sd=None, why="furniture"):
+    """Take a picture and correct where the robot thinks it stands. Returns the Fix; nothing changes unless it
+    is sure."""
+    f = camera.see(belief.bd)
+    fix = landmarks.find(belief.bd, f, belief.at, np.clip(belief.unsure, (0.005, 0.005, 0.005), (0.04, 0.04, 0.05)) if sd is None else sd)
+    if fix and fix.sure:
+        belief.set_base(belief.at[0] + fix.x, belief.at[1] + fix.y, belief.at[2] + fix.turn, why)
+    return fix

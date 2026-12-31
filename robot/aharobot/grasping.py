@@ -498,6 +498,16 @@ def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=
     for j in aid.values():
         d.ctrl[j] = 0.0
     ctrl.run(settle)
+    b = ctrl.belief
+    if b and b.eyes and not b.looking:
+        # it has only come where its wheels say: look, and make up for what that was off by
+        b.looking = True
+        try:
+            if b.eyes(ctrl) and np.hypot(x - q("base_x"), y - q("base_y")) + 0.5 * abs(
+                    (yaw - q("base_yaw") + np.pi) % (2 * np.pi) - np.pi) > 0.004:
+                drive_base(ctrl, x, y, yaw, clear_y=None, speed=min(speed, 0.1), settle=settle)
+        finally:
+            b.looking = False
 
 
 # ------------------------------------------------------------------------- gripper

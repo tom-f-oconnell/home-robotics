@@ -499,9 +499,7 @@ class Mover:
             if side:
                 lag = np.clip(lag + 4.0 * dt * (A[k] - d.qpos[adr]), -cap, cap)
                 d.ctrl[aids] = np.clip(A[k] + lag, lo, hi)
-            mujoco.mj_step(m, d)
-            if ctrl.on_step:
-                ctrl.on_step(m, d)
+            ctrl.step()
             if until is not None and until():
                 done = True
                 break

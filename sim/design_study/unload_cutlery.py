@@ -186,6 +186,10 @@ def unload_seen(env, ctrl, robot, log=print, looks=30, seed=0):
     u = AhaRobotUnloader(sc, storage="not known yet")
     eyes = CutleryEyes(sc, u, robot, seed=seed)
     t0, w0 = d.time, time.time()
+    if ctrl.belief:
+        from unload_full import find
+
+        find(ctrl, "organiser", log)
     eyes.calibrate()
     u.storage = eyes.storage()
     true, face = env.layout.type_to_zone, env.layout.conventions
@@ -330,12 +334,13 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0), seen=None):
     L = scene.ITEM_TYPES["chef_knife"].dims[0]
     taken = [sc.zone_of_point(sc.item_center(i.name)) for i in sc.layout.items if i.type == "chef_knife"]
     goals = []
+    block, block_R = sc.frame_pose("knife_block")
     full = [int(z[-1]) for z in taken if z]
     for k in sorted((2, 1, 0), key=lambda k: -min([abs(k - f) for f in full] + [9])):
         for s in (1, -1) if f"block_{k}" not in taken else ():
-            x, z = -uo.Z, s * uo.X
+            x, z = -uo.Z, s * block_R[:, 0]
             iR = np.stack([x, np.cross(z, x), z], axis=1)
-            at = scene.BLOCK_POS + [scene.BLOCK_SLOTS_X[k], 0, 0.035 + L / 2 + 0.006]
+            at = block + block_R @ [scene.BLOCK_SLOTS_X[k], 0, 0.035 + L / 2 + 0.006]
             goals.append(((at + 0.20 * uo.Z, iR), (at, iR)))
     # from the end of the handle, along the knife; how the hand leans; which way round
     grips = [(back, lean, s) for back in (0.125, 0.14, 0.11) for lean in (0, 20, -20, 40, -40) for s in (1, -1)]

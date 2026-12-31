@@ -274,7 +274,7 @@ class DishUnloadingEnv(gym.Env):
     def cutlery_aligned(self, name: str, zone: str) -> bool:
         b = self.model.body(name).id
         head = self.data.xmat[b].reshape(3, 3)[:, 0]
-        head_drawer = self.frame_pose("drawer")[1].T @ head
+        head_drawer = self.frame_pose("organiser")[1].T @ head
         want = 1.0 if self.layout.conventions.get(zone) == "+y" else -1.0
         return bool(head_drawer[1] * want > 0.8 and abs(head_drawer[2]) < 0.4)
 

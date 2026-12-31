@@ -125,9 +125,9 @@ class Oracle:
                     return zname, np.array([x, y, zz]), quat
             raise RuntimeError(f"no room on {zname}")
         # organiser slot (drawer frame -> world)
-        o, R = env.frame_pose("drawer")
+        o, R = env.frame_pose("organiser")
         cx = (z.lo[0] + z.hi[0]) / 2 + (0.012 if len(others) % 2 else -0.012)
-        tops = [env.to_frame("drawer", env.data.xpos[env.model.body(n).id])[2] for n in others]
+        tops = [env.to_frame("organiser", env.data.xpos[env.model.body(n).id])[2] for n in others]
         zz = max(tops + [scene.SLOT_FLOOR]) + 0.012
         head = np.array([0, 1.0, 0]) if conv != "-y" else np.array([0, -1.0, 0])
         pos = o + R @ np.array([cx, 0.0, zz])

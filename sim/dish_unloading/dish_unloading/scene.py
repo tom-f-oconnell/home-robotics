@@ -167,7 +167,7 @@ def quat_from_axes(x=None, z=None) -> np.ndarray:
 class Zone:
     """An axis-aligned box where items of one kind are kept.
 
-    `frame` is the body the box is fixed to ("world" or "drawer"); lo/hi are in
+    `frame` is the body the box is fixed to ("world", "organiser" or "knife_block"); lo/hi are in
     that body's frame.
     """
 
@@ -189,11 +189,11 @@ def make_zones() -> dict[str, Zone]:
     for k in range(N_SLOTS):
         lo = np.array([x0 + k * SLOT_W, SLOT_Y[0], SLOT_FLOOR - 0.005])
         hi = np.array([x0 + (k + 1) * SLOT_W, SLOT_Y[1], 0.11])
-        zones[f"slot_{k}"] = Zone(f"slot_{k}", "drawer", lo, hi, "organiser")
+        zones[f"slot_{k}"] = Zone(f"slot_{k}", "organiser", lo, hi, "organiser")
     for k, sx in enumerate(BLOCK_SLOTS_X):
-        lo = BLOCK_POS + np.array([sx - 0.012, -0.04, 0.0])
-        hi = BLOCK_POS + np.array([sx + 0.012, 0.04, BLOCK_H + 0.15])
-        zones[f"block_{k}"] = Zone(f"block_{k}", "world", lo, hi, "knife_block")
+        lo = np.array([sx - 0.012, -0.04, 0.0])
+        hi = np.array([sx + 0.012, 0.04, BLOCK_H + 0.15])
+        zones[f"block_{k}"] = Zone(f"block_{k}", "knife_block", lo, hi, "knife_block")
     return zones
 
 
@@ -542,7 +542,8 @@ def _drawer_xml() -> str:
         _box(None, [-0.08, -0.29, 0.07], [-0.07, -0.27, 0.085], rgba="0.3 0.3 0.3 1"),
         _box(None, [0.07, -0.29, 0.07], [0.08, -0.27, 0.085], rgba="0.3 0.3 0.3 1"),
     ]
-    # organiser tray
+    # organiser tray: a body of its own, so that it can sit elsewhere in the drawer
+    g.append('<body name="organiser">')
     x0 = -N_SLOTS * SLOT_W / 2
     g.append(_box("organiser_floor", [x0, SLOT_Y[0] - 0.005, 0], [-x0, SLOT_Y[1] + 0.005, SLOT_FLOOR], rgba=org))
     for k in range(N_SLOTS + 1):
@@ -550,7 +551,7 @@ def _drawer_xml() -> str:
         g.append(_box(None, [xx - 0.003, SLOT_Y[0] - 0.005, 0], [xx + 0.003, SLOT_Y[1] + 0.005, 0.055], rgba=org))
     for yy in (SLOT_Y[0] - 0.005, SLOT_Y[1] + 0.005):
         g.append(_box(None, [x0, yy - 0.003, 0], [-x0, yy + 0.003, 0.055], rgba=org))
-    g.append("</body>")
+    g.append("</body></body>")
     return "".join(g)
 
 
