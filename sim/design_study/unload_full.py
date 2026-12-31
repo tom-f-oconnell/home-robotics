@@ -142,6 +142,7 @@ def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=
         log(json.dumps(dict(seed=seed, drawer=uc.slide_drawer(ctrl, False))))
     door = unload_cycle.Door(ctrl, robot) if door else None
     if door:
+        find(ctrl, "dishwasher", log)
         opened = door.open()
         log(json.dumps(dict(seed=seed, door=door.steps)))
         if not opened:
