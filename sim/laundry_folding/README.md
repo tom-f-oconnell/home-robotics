@@ -105,9 +105,19 @@ fingers should hold it easily and the simulated ones just don't. Making their co
 it (4 layers slipped by 5 to 10 mm at 0.1 N, 8 held 0.3 N), nor did closing to 4 mm.
 
 So `--firm` fixes the cloth between the closed pads to the hand until it opens, and measures how hard the rest of the cloth
-pulls on it. Above 10 N, half the calculated value, for 3 frames running, the hand loses it all. The measured pull reads too
-high (2 to 4 N where 0.1 to 0.3 N was applied, because squeezed cloth beside the pads pushes too), so it errs towards
-dropping. **This is not a simulated grasp.** It assumes that cloth caught between the pads is held; what is caught, and
+pulls on it, across a line 3 cm from the pads. (Right at the pads, crushed cloth read as 11 N on a trouser end that weighs
+0.35 N.) Above 5 N, a quarter of the calculated value, for 3 frames running, the hand loses it all. The bench checks the
+measurement:
+
+| Real pull | Measured |
+| --- | --- |
+| bundle grabbed off the table, just closed, nothing hanging | 0.02 N |
+| the same bundle hanging, 0.06 to 0.11 N | 0.32 N |
+| flat sheets, 0.1 / 0.3 / 1 / 3 N | 0.2 / 0.7 / 2.1 to 2.3 / 3.7 to 6.7 N |
+| flat sheets, 10 / 20 N | 5.8 to 9.3 N / 0.7 to 10.8 N |
+
+So it reads too high for the pulls expected here and too low for very hard ones. A whole garment weighs about 2 N, so
+one hand alone can't meet much more than 3 N; two hands pulling against each other can. **This is not a simulated grasp.** It assumes that cloth caught between the pads is held; what is caught, and
 everything after letting go, is still simulated. It is off by default, results have `grip` = `assumed` in fold_results.csv, and
 any table must show them beside the results without it. A real gripper has to confirm it.
 

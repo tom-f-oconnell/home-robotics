@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+import scipy.sparse.csgraph
 import warp as wp
 
 import newton
@@ -70,6 +71,7 @@ GRIP_OPEN = 0.05
 # contact radius; squeezing to zero gap pushes the cloth out of the pinch instead of
 # holding it (Newton's Franka example closes to a similar gap).
 GRIP_CLOSED = 0.004
+PULL_RING = 0.03  # m
 FINGER_FORCE = 40.0  # N per finger, an estimate (robot/aharobot/README.md); only hold() uses it
 GRIP_RELEASE = GRIP_OPEN  # open fully, then lift straight up (see towel_keyframes)
 
@@ -298,7 +300,7 @@ class FoldSim:
         self.holds, self.flags0 = {}, None  # hand -> cloth points glued to it, see hold()
         self.tri, self.grips = None, {}  # what pull() needs
         self.pulled, self.torn_loose = {}, []  # hand -> hardest pull in this grip, N; hands that lost theirs
-        self.hold_limit = (MU[0] if MU else 0.25) * FINGER_FORCE
+        self.hold_limit = (MU[0] if MU else 0.25) * FINGER_FORCE / 2
         self.state_0 = self.model.state()
         self.state_1 = self.model.state()
         self.control = self.model.control()
@@ -349,14 +351,19 @@ class FoldSim:
         points move with its right finger as if glued, unless the rest of the cloth pulls on them with more
         than `hold_limit` N for 3 frames running: then the hand loses them all. Why: a stack of layers slips
         out of the simulated fingers at 0.3 to 1 N (pull_bench.py). Fingers that press with FINGER_FORCE
-        should hold the inner layers up to 2 * friction between layers * FINGER_FORCE; the limit is half of that."""
+        should hold the inner layers up to 2 * friction between layers * FINGER_FORCE; the limit is a quarter of that, because pull()
+        reads too low on hard pulls."""
         self.let_go(h)
         if not len(ids):
             return
         if self.tri is None:
             m = self.model
             self.tri = (m.tri_indices.numpy().reshape(-1, 3), m.tri_poses.numpy(), m.tri_areas.numpy(), m.tri_materials.numpy())
-        on = np.isin(self.tri[0], ids)
+            t, x0 = self.tri[0], m.particle_q.numpy()
+            i, j = np.unique(np.sort(np.r_[t[:, :2], t[:, 1:], t[:, ::2]], 1), axis=0).T
+            self.net = scipy.sparse.coo_matrix((np.linalg.norm(x0[i] - x0[j], axis=1), (i, j)), shape=(len(x0),) * 2).tocsr()
+        near = scipy.sparse.csgraph.dijkstra(self.net, directed=False, indices=ids, min_only=True, limit=PULL_RING * CM)
+        on = np.isfinite(near)[self.tri[0]]
         some = on.any(1) & ~on.all(1)  # the cloth the pull comes through
         self.grips[h] = [some, on[some], 0]
         self.pulled[h] = 0.0
@@ -371,7 +378,9 @@ class FoldSim:
         self._fix()
 
     def pull(self, h):
-        """N: how hard the rest of the cloth pulls on what hand `h` holds (stretch forces, as the solver has them)."""
+        """N: how hard the rest of the cloth pulls on what hand `h` holds: the stretch forces, as the solver has them,
+        across a line PULL_RING away along the cloth. Nearer, the fingers crush the cloth beside the pads, and that
+        counted as 11 N on a trouser end that weighs 0.35 N. The cloth inside the line (a few grams) isn't counted."""
         some, on, _ = self.grips[h]
         tri, pose, area, mat = (x[some] for x in self.tri)
         x = self.state_0.particle_q.numpy()[tri].astype(float)

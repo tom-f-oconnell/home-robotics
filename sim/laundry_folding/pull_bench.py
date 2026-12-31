@@ -30,6 +30,59 @@ SLIP = 0.005  # m
 WIDE, TALL = 0.06, 0.09
 
 
+def pleat(a, cell):
+    nx, ny = round(0.12 / cell), round(0.12 / cell)
+    x, y = np.meshgrid(0.5 + (np.arange(nx + 1) - nx / 2) * cell, (np.arange(ny + 1) - ny / 2) * cell, indexing="ij")
+    n = x.size
+    v = np.concatenate([np.c_[x.ravel(), y.ravel(), np.full(n, TT + 0.009 + 0.0021 * k)] for k in range(a.layers)])
+    q = np.array([(i * (ny + 1) + j, (i + 1) * (ny + 1) + j, (i + 1) * (ny + 1) + j + 1, i * (ny + 1) + j + 1) for i in range(nx) for j in range(ny)])
+    tri = np.concatenate([np.r_[q[:, [0, 1, 2]], q[:, [0, 2, 3]]] + k * n for k in range(a.layers)])
+
+    def add(builder, prm):
+        builder.add_cloth_mesh(vertices=[wp.vec3(*(p * CM)) for p in v], indices=tri.reshape(-1).tolist(), rot=wp.quat_identity(),
+                               pos=wp.vec3(0.0, 0.0, 0.0), vel=wp.vec3(0.0, 0.0, 0.0), density=0.02, scale=1.0, **{**prm, "edge_ke": fg.BEND_KE})
+
+    sim = fn.FoldSim("bench", a.device, add_cloth=add)
+    sim.prismatic |= {"bench_x", "bench_y", "bench_z"}
+    m = sim.model.particle_mass.numpy()
+    low, z, g = TT + fn.GRASP_HEIGHT, TT + 0.10, 0.03
+
+    def go(k, z1, g1):
+        nonlocal z, g
+        z0, g0 = z, g
+        for i in range(1, k + 1):
+            f = 0.5 - 0.5 * np.cos(np.pi * i / k)
+            z, g = z0 + f * (z1 - z0), g0 + f * (g1 - g0)
+            sim.set_robot_target(pose())
+            sim.step()
+
+    def pose():
+        return dict(bench_x=0.5, bench_y=0.0, bench_z=z, bench_yaw=0.0, bench_lean=0.0, joint_r7r=g, joint_r7l=-g)
+
+    sim.set_robot_pose(pose())
+    go(30, low, g)
+    go(36, low, a.closed / 2000)
+    c = sim.state_0.particle_q.numpy() / CM
+    ids = np.flatnonzero((np.abs(c[:, 0] - 0.5) < 0.010) & (np.abs(c[:, 1]) < a.closed / 2000 + 0.002) & (c[:, 2] < z + 0.02))
+    sim.hold("r", ids, a.closed / 2000)
+    sim.hold_limit = np.inf  # measure only
+    print(f"{a.robot} {a.layers} layers on the table, {a.closed:g} mm: {len(ids)} points held; just closed, measured {sim.pull('r'):.2f} N", flush=True)
+    go(60, TT + 0.25, g)
+    print(f"  hardest while lifting {sim.pulled['r']:.2f} N", flush=True)
+    outside = m.copy()
+    near = fn.scipy.sparse.csgraph.dijkstra(sim.net, directed=False, indices=ids, min_only=True, limit=fn.PULL_RING * CM)
+    outside[np.isfinite(near)] = 0
+    for times in (1, 20):
+        sim.gravity_earth = wp.full(sim.model.gravity.shape[0], wp.vec3(0.0, 0.0, -981.0 * times), dtype=wp.vec3, device=sim.model.device)
+        got = []
+        for k in range(30):
+            go(1, z, g)
+            got.append(sim.pull("r"))
+        up = (sim.state_0.particle_q.numpy()[:, 2] / CM > TT + 0.02).all()
+        print(f"  hanging at {times} g: measured {np.mean(got[-10:]):.2f} N ({min(got[-10:]):.2f} to {max(got[-10:]):.2f}), weight beyond the line "
+              f"{outside.sum() * 981 * times * 1e-5:.2f} N, all {m.sum() * 981 * times * 1e-5:.2f} N{'' if up else '  (part still on the table)'}", flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--robot", default="tall_onepost")
@@ -39,12 +92,16 @@ def main():
     ap.add_argument("--friction", type=float, nargs="+", default=(0.25, 0.61, 1.0, 0.61))
     ap.add_argument("--firm", action="store_true")
     ap.add_argument("--stiff", type=float, default=1.0, help="times the cloth's usual stretch stiffness")
+    ap.add_argument("--pleat", action="store_true", help="grab the stack lying on the table from above, as in a fold, and lift it "
+                    "clear: the pull is then the weight of a crumpled bundle, a check on fold_newton.pull(). Use with --firm")
     ap.add_argument("--iterations", type=int, default=None)
     ap.add_argument("--device", default=None)
     a = ap.parse_args()
     fn.MU = tuple(a.friction)
     fn.au.ROBOT_URDF, _ = gb.make_hand(a.robot)
     nx, nz, cell = round(WIDE / a.cell * 1000), round(TALL / a.cell * 1000), a.cell / 1000
+    if a.pleat:
+        return pleat(a, cell)
     hand = np.array([0.5, 0.0, TT + 0.3])
     top = hand[2] + 0.015
     x, z = np.meshgrid(hand[0] + (np.arange(nx + 1) - nx / 2) * cell, top - np.arange(nz + 1) * cell, indexing="ij")
