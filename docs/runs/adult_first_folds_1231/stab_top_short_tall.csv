@@ -1,0 +1,5 @@
+run,passed,hand,closed_s,opened_s,held,held_deep,held_mm,open,open_deep,leave,leave_deep,leave_mm,end
+tall_onepost/top_short_Seen_8_0,False,l,6.0,11.2,43,6,2.3,35,0,36,0,1.9,20
+tall_onepost/top_short_Seen_8_0,False,l,20.8,26.0,27,0,2.0,11,0,11,0,1.5,4
+tall_onepost/top_short_Seen_8_0,False,r,6.0,11.2,31,5,2.4,25,2,26,4,2.2,9
+tall_onepost/top_short_Seen_8_0,False,r,20.8,26.0,16,0,1.0,0,0,0,0,0.0,0

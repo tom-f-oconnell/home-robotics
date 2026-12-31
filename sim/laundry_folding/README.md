@@ -123,13 +123,18 @@ earlier grip figures mean nothing), and the two garments, which differ only in t
 Tom's trousers weighs about 0.35 N, so the grip should do without help. Halving the substeps to 5 halves the time: 4 crossing
 edges, 8 layers hold 3 N (tall), but the cloth stretches more. **No folding score has been confirmed with the new settings yet.**
 
-**A fourth fault, not fixed in the folding routine yet: fingertips go through the cloth.** Newton keeps only the cloth's points out of the fingers, not
+**A fourth fault: fingertips go through the cloth.** Newton keeps only the cloth's points out of the fingers, not
 its faces. The tips come down through the cloth, close, and carry it threaded on them. In the first T-shirt folds with the settings above (2 on each design),
 cloth was inside the fingers in all 8 grips from the moment they closed, and some of it was dragged up to 9 cm as the hand left (long trousers: 23 cm).
 So those folds and the grip rows in the table above, whose fingers came down the same way, don't show a real grip. `fold_newton.FACES = True` keeps faces out as well, at little cost, because it is limited to the fingers.
-With it, a pinch from straight above mostly loses the lower layer or overstretches the cloth. On the grasp bench (two layers, friction 0.5, CPU, one try each) a hand
-tipped 45 degrees with one finger in under the edge, closed to 2.5 mm, held both layers in 5 of 5 settings; letting go was clean in 1. Both designs can tip a
-hand that way, away from the robot, anywhere from 20 to 50 cm in front of them. `run_grab_sweep.sh` looks for the settings to use.
+With it, a pinch from straight above doesn't hold two layers without overstretching them (0 of 24 settings, [docs/runs/grab_1231](../../docs/runs/grab_1231/README.md)).
+A hand tipped 30 degrees with one finger 2.5 cm in under the edge, upright again where it lets go, does at both frictions tried (0.5 and 0.25).
+
+`adult_fold.py` uses that grab (`carry(under_edge=True)`), with faces kept out. The doll-size routine in `fold_garment.py` still pinches from above.
+**Checked without cloth only** (`--paper`): tall_onepost does whole T-shirts (Seen_0, Seen_8), long trousers and shorts (Seen_8 each; also trousers Seen_0). pitch_onepost
+does the same up to the last step: its hands can tip only straight away from the shoulder, so it can't yet turn over the ends on its left and right.
+A T-shirt's sleeve is now tucked in before its side is folded, which gives both hands a straight edge facing the robot. Known misses: T-shirt Seen_3 (fingers into the table on
+pitch_onepost, 4 cm too long on tall_onepost).
 
 **Layers now start to slide late.** On tilted cloth (`layer_friction.py`, one run per case, 0.5 s) they hold when they should, but at friction 0.5
 and a slope of 0.7 the top one slid 0.65 cm where 20 cm is expected; it took a slope of 1.0 to slide freely (8.6 cm). So 0.5 acts more like 0.6 to 0.7. At 0.25 it

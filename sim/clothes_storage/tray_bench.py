@@ -42,7 +42,7 @@ TURN = {"near": 0.0, "right": -np.pi / 2, "left": np.pi / 2}  # brings that side
 DRAWER, WALL = 0.40, 0.17  # m, depth inside, and height to clear at the front
 
 
-def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, sweep=False, pile=(0.20, 0.22), hold=False, squeeze=0.7):
+def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, sweep=False, pile=(0.20, 0.22), hold=False, squeeze=0.7, inside=0.03):
     """beyond: m of the fold past the tray's far edge."""
     t0 = time.perf_counter()
     if rec == "pile":
@@ -61,7 +61,7 @@ def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, swe
     lift = 0.002 + pb.THICK
     v[:, 2] += TT - top + lift + 0.001
     mid = np.abs(v[:, 1]) < press / 2 + 0.02
-    grip_x = float(v[mid, 0].max()) - (beyond + 0.03 if hold else 0.015)  # where the fingertips come down: near the garment's far edge
+    grip_x = float(v[mid, 0].max()) - (beyond + inside if hold else 0.015)  # where the fingertips come down: near the garment's far edge
     fn.MU = mu[:3]
     fn.au.ROBOT_URDF = pb.plate_urdf(L, width + 0.02, None, press, grip_x)
 
@@ -165,14 +165,14 @@ def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, swe
     go(seconds=0.4)
     c = cloth()
     d = np.linalg.norm((cb.rigid_fit(c, start) - c)[:, :2], axis=1) * 100
-    r = dict(recording=Path(rec).stem, vertices=len(v), size_cm=f"{100 * width:.0f}x{100 * length:.0f}", edge=edge, slope=slope, sweep=sweep, hold=hold, faces=fn.FACES, radius_cm=fn.CLOTH_RADIUS, squeeze=squeeze, beyond_cm=round(100 * beyond, 1), cloth=mu[0], table=mu[1], tray=mu[2], fingertips=mu[-1],
+    r = dict(recording=Path(rec).stem, vertices=len(v), size_cm=f"{100 * width:.0f}x{100 * length:.0f}", edge=edge, slope=slope, sweep=sweep, hold=hold, inside_cm=round(100 * inside, 1), faces=fn.FACES, radius_cm=fn.CLOTH_RADIUS, squeeze=squeeze, beyond_cm=round(100 * beyond, 1), cloth=mu[0], table=mu[1], tray=mu[2], fingertips=mu[-1],
              press_mm=round(1000 * pressed, 1), carry_cm=round(100 * carried, 1), level_cm=round(100 * level, 1), steep_deg=round(float(np.degrees(steep))),
              spread_cm=round(float(d.mean()), 1), spread_max=round(float(np.percentile(d, 95)), 1),
              cover=round(fn.footprint_area(c, tri) / fn.footprint_area(start, tri), 2),
              off_cm=round(100 * float(before[:, 0].mean() - c[:, 0].mean()), 1),
              height0_cm=round(100 * float(start[:, 2].max() - TT - lift), 1), height_cm=round(100 * float(c[:, 2].max() - TT), 1), crossed=cb.crossed(frames, tri), wall_s=round(time.perf_counter() - t0))
     out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / f"{Path(rec).parent.name}_{r['recording']}{r['size_cm'] if rec == 'pile' else ''}_{edge}{'_slope' * slope}{'_sweep' * sweep}{'_hold' * hold}{f'_faces{fn.CLOTH_RADIUS:g}' if fn.FACES else ''}_s{squeeze:g}{''}_b{100 * beyond:g}_{'_'.join(map(str, mu))}.npz", cloth=np.array(frames[::6], np.float16),
+    np.savez_compressed(out / f"{Path(rec).parent.name}_{r['recording']}{r['size_cm'] if rec == 'pile' else ''}_{edge}{'_slope' * slope}{'_sweep' * sweep}{f'_hold{100 * inside:g}' if hold else ''}{f'_faces{fn.CLOTH_RADIUS:g}' if fn.FACES else ''}_s{squeeze:g}{''}_b{100 * beyond:g}_{'_'.join(map(str, mu))}.npz", cloth=np.array(frames[::6], np.float16),
                         path=np.array(path[::6]), tris=tri, tray=[L, width + 0.02], grip_x=grip_x, result=json.dumps(r))
     f = out / "tray_bench.csv"
     new = not f.exists()
@@ -199,6 +199,7 @@ def main():
     ap.add_argument("--slope", action="store_true", help="the tray (with a long handle) slopes over the drawer's front all the time; its far end slides along the floor as it's drawn out")
     ap.add_argument("--sweep", action="store_true", help="with --slope: draw the overhanging part of the fold flat while setting the tray down (doesn't help)")
     ap.add_argument("--hold", action="store_true", help="the fingertips hold the garment on the tray from before it tilts until the tray is out")
+    ap.add_argument("--inside", type=num, default=(0.03,), help="m from the tray's far end to where --hold presses; several with commas")
     ap.add_argument("--faces", action="store_true", help="keep the cloth's faces out of the fingertips and the tray too, not only its corners (without it they cut into the cloth: tray_stab_check.py)")
     ap.add_argument("--radius", type=float, default=0.2, help="cm, with --faces: how far cloth is kept from everything else")
     ap.add_argument("--squeeze", type=num, default=(0.7,), help="the fingertips squeeze the garment to this share of its thickness; several with commas")
@@ -210,8 +211,8 @@ def main():
         fn.FACES, fn.CLOTH_RADIUS = True, a.radius
     for rec in a.recording:
         for beyond in a.beyond:
-            for mu, squeeze in itertools.product(a.friction, a.squeeze):
-                bench(rec, a.edge, beyond, a.press, mu, a.device, a.out, not a.no_sway, a.slope, a.sweep, a.pile, a.hold, squeeze)
+            for mu, squeeze, inside in itertools.product(a.friction, a.squeeze, a.inside):
+                bench(rec, a.edge, beyond, a.press, mu, a.device, a.out, not a.no_sway, a.slope, a.sweep, a.pile, a.hold, squeeze, inside)
 
 
 if __name__ == "__main__":
