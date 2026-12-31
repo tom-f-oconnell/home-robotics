@@ -285,6 +285,14 @@ class Adult:
         self.park()
         return True
 
+    def side_hands(self):
+        """A top's side facing the robot: (its two key points, shoulder and hem; where along it the hands go)."""
+        k = self.plan_keys()
+        i = (0, 4) if k[0][0] + k[4][0] < k[1][0] + k[5][0] else (1, 5)
+        ys = [float(np.clip(k[j][1], -SIDE_Y, SIDE_Y)) for j in i]
+        ys = [y - 0.02 * np.sign(y - np.mean(ys)) for y in ys]
+        return i, [self.shoulder(ys[0], np.sign(ys[0] - ys[1])), ys[1]]
+
     def shoulder(self, y, up):
         """Where to take a top's side beside the shoulder: the nearest y to it at which the edge facing the robot (the sleeve's, if it
         lies beside the body) has stopped curving back. Turned in on its own first, the sleeve stayed behind on the table when the
@@ -297,20 +305,16 @@ class Adult:
         k = self.plan_keys()
         strip = min(STRIP, float(np.ptp(k[[0, 1, 4, 5], 0].reshape(2, 2).mean(0))) - 2 * MIN_FLAP)
         for side in range(2):
-            c = self.plan_cloth()
-            if c[:, 0].min() < TABLE["x"][0] + 0.01:  # the sleeve hangs over the table's edge, where no finger gets under it
-                self.sleeve_in()
+            i, ys = self.side_hands()
+            if (self.edge(ys[0]) or 0) < TABLE["x"][0] + 0.015 and self.sleeve_in():
+                i, ys = self.side_hands()  # beside the shoulder it hung over the table's edge, where no finger gets under it
             k = self.plan_keys()
-            i = (0, 4) if k[0][0] + k[4][0] < k[1][0] + k[5][0] else (1, 5)
             if side == 0:
                 line = k[[0, 1, 4, 5], 0].mean() - strip / 2
             else:  # as far from the first crease as the strip is wide
                 c = self.plan_cloth()
                 body = c[np.abs(c[:, 1] - k[list(i), 1].mean()) < 0.15, 0]
                 line = float(np.quantile(body, 0.995)) - strip
-            ys = [float(np.clip(k[j][1], -SIDE_Y, SIDE_Y)) for j in i]
-            ys = [y - 0.02 * np.sign(y - np.mean(ys)) for y in ys]
-            ys[0] = self.shoulder(ys[0], np.sign(ys[0] - ys[1]))
             self.across(ys, line, spread=True)
             self.drive(turn=True)
         clean = 0
