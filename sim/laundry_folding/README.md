@@ -138,6 +138,12 @@ fingers. On a piece of that same trouser edge (`edge_bench.py`) the push on the 
 kept out, the hands now stop at `GRIP_FORCE` = 2 N (the real gripper can do about 40 N, so this is cautious). On the coarse CPU test, stopping at 1.5 and 3 N held 93 and 96% of the edge,
 let it go cleanly, and left it 7 and 5 cm short of its place.
 
+On the 3090 (adult14, bd7d8fb) nothing was forced into the fingers any more, but the cloth slipped out as the hands lifted: the fingers stayed where they first met 2 N while the wad between
+them got thinner. They now press on until told to open, as a real gripper does. 24 cases with frozen fingers (`edge_sweep`, same day): straight down with 5 N was clean in 3 of 4, tipped with 2 N in 1 of 4.
+
+**A fifth fault: cloth that gets into a finger is trapped there.** Newton looked for contacts within 9 mm, so cloth 3 mm inside a finger met all the surface round it and was pushed
+every way at once, with 200 to 700 N. With `FACE_GAP` at 0.2 cm the two edges where that happened close normally, at 2 to 3 N (coarse, CPU, closing only).
+
 **Checked without cloth only** (`--paper`): tall_onepost does whole T-shirts (Seen_0, Seen_8), long trousers and shorts (Seen_8 each; also trousers Seen_0). pitch_onepost
 does the same up to the last step: its hands can tip only straight away from the shoulder, so it can't yet turn over the ends on its left and right.
 A T-shirt's sleeve is now tucked in before its side is folded, which gives both hands a straight edge facing the robot. Known misses: T-shirt Seen_3 (fingers into the table on

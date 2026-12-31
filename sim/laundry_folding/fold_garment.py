@@ -99,6 +99,7 @@ TIP_TURNS = np.radians([0, 15, -15, 30, -30, 45, -45, 60, -60])  # the same for 
 GRIP_FORCE = 2.0  # N: with fn.FACES the fingers stop closing where the cloth pushes back this hard. The real ones can do about 40 N, but
 # the simulated cloth lets the fingers through somewhere above 7 N (edge_bench.py, a trouser edge, 2026-12-31)
 CLOSE_STEP = 0.0004  # m per frame and finger, a quarter of that once the cloth pushes back
+STEADY = 12  # frames in which a finger has moved less than 0.6 CLOSE_STEP: it has closed
 SWING = 0.8  # rad, most a joint may turn between two points of the plan
 TIP_BACK = 0.05  # m, it comes down this far outside the edge
 HAND_TURNS = np.radians([0, 30, -30, 60, -60, 90])
@@ -264,6 +265,15 @@ def tipped_frame(odir, lean=0.0):
     return gr.tcp_frame(np.sin(lean) * v - np.cos(lean) * np.array([0, 0, 1.0]), v)
 
 
+def press_on(g, push):
+    """Where a finger goes next (m from the middle) when the cloth pushes back with `push` N: it closes until that is about GRIP_FORCE,
+    and gives way above it. A real gripper presses on like this while it carries. Frozen where it first met 2 N, the simulated one lost
+    the cloth as it lifted, because the wad between the fingers got thinner (hal, adult14)."""
+    if push < 0.75 * GRIP_FORCE:
+        return max(GRIP_CLOSED, g - CLOSE_STEP / (1 if push < 0.15 * GRIP_FORCE else 4))
+    return g + CLOSE_STEP / 4 if push > 1.5 * GRIP_FORCE else g
+
+
 class Episode:
     firm = False  # ASSUMED grip: closed fingers keep their cloth up to fold_newton's hold_limit
     SIZE = "doll"  # see garments.SIZES
@@ -314,6 +324,7 @@ class Episode:
         self.pose = {n: float(home[self.m.jnt_qposadr[i]]) for i, n in enumerate(self.mj_names)
                      if n in self.sim.joint_index}
         self.grip = {"r": GRIP_OPEN, "l": GRIP_OPEN}
+        self.pressing = {}  # hands that press on what they hold, see press_on(): N at the moment
         self.lean = {"r": 0.0, "l": 0.0}  # rad, how far each hand is tipped from pointing straight down, toward its opening direction
         self.lean_sign, self.tip_dir, self._reach_below = {}, {}, {}
         self.eyes = None  # fold_eyes.Eyes, with --eyes
@@ -412,6 +423,9 @@ class Episode:
             self.sim.set_robot_target(p)
             self.sim.step()
             self.cloth_frames.append(self.sim.state_0.particle_q.numpy() / CM)
+            for s in self.pressing:
+                self.pressing[s] = self.sim.squeeze(s)
+                self.grip[s] = press_on(self.grip[s], self.pressing[s])
         sunk = len(fn.in_table(self.cloth_frames[-1], fn.TABLE["x"], fn.TABLE["y"]))
         if sunk > self.most_sunk:
             self.most_sunk, self.most_sunk_at = sunk, self.now()
@@ -543,6 +557,7 @@ class Episode:
         If the hand has to turn to its new finger direction, it turns over the whole move
         (the shorter way, unless carry() has fixed which way round this hand works)."""
         p0 = {s: self.tcp(s) for s in targets}
+        self._command(grips)
         yaw0, turn = {}, {}
         for s, (pos, odir) in targets.items():
             if odir is None:
@@ -577,7 +592,8 @@ class Episode:
                 ag = 0.5 - 0.5 * np.cos(np.pi * f / n)
                 for s in "rl":
                     self.q[s] = q_prev[s] + b * (q_k[s] - q_prev[s])
-                    self.grip[s] = g0[s] + ag * (g1[s] - g0[s])
+                    if s not in self.pressing:
+                        self.grip[s] = g0[s] + ag * (g1[s] - g0[s])
                 self.frame()
             f_prev, q_prev = k, q_k
         self.lean = l1
@@ -605,15 +621,26 @@ class Episode:
         return -min(float(((v + g * ax) @ up).min()) for v, ax in self._reach_below[side])
 
     def close(self, at):
-        """Close hands that went in under an edge: {side: (where the TCP would be if it were the lowest point, opening direction)}. Each stops
-        where the cloth pushes back with GRIP_FORCE, as a real gripper's motor does. Closed to a fixed gap, they went through the cloth."""
-        push, busy = dict.fromkeys(at, 0.0), list(at)
-        while busy:
-            g = {s: max(GRIP_CLOSED, self.grip[s] - CLOSE_STEP / (1 if push[s] < 0.15 * GRIP_FORCE else 4)) for s in busy}
-            self.move(1 / self.sim.fps, {s: (at[s][0] + [0, 0, self.below_tcp(s, self.tip, g[s])], at[s][1]) for s in busy}, g, step=1)
-            push.update({s: self.sim.squeeze(s) for s in busy})
-            busy = [s for s in busy if push[s] < GRIP_FORCE and g[s] > GRIP_CLOSED]
+        """Close hands that went in under an edge: {side: (where the TCP would be if it were the lowest point, opening direction)}. They
+        press until the cloth pushes back with about GRIP_FORCE and go on pressing until they are told to open, as a real gripper's motor
+        does. Closed to a fixed gap, they went through the cloth."""
+        push, was, n = dict.fromkeys(at, 0.0), {s: [self.grip[s]] for s in at}, 0
+        while n < 3 * self.sim.fps:
+            g = {s: press_on(self.grip[s], push[s]) for s in at}
+            self.move(1 / self.sim.fps, {s: (at[s][0] + [0, 0, self.below_tcp(s, self.tip, g[s])], at[s][1]) for s in at}, g, step=1)
+            n += 1
+            for s in at:
+                push[s] = self.sim.squeeze(s)
+                was[s].append(self.grip[s])
+            if all(g[s] <= GRIP_CLOSED or len(was[s]) > STEADY and np.ptp(was[s][-STEADY:]) < 0.6 * CLOSE_STEP for s in at):
+                break
+        self.pressing.update(push)
         self.note("stopped closing", gap_mm={s: round(self.grip[s] * 2000, 1) for s in at}, push_N={s: round(push[s], 2) for s in at})
+
+    def _command(self, grips):
+        """A hand told how far to open stops pressing on."""
+        for s in grips or ():
+            self.pressing.pop(s, None)
 
     def _safe(self, plan, knots, ends, grips):
         """Raise Refused if the arms would come together, the fingers go into the table, an arm
@@ -654,6 +681,7 @@ class Episode:
         path in between is an arc, not a line."""
         q0 = {s: self.q[s].copy() for s in targets}
         q1 = {s: np.asarray(targets[s], float) for s in targets}
+        self._command(grips)
         g0, g1 = dict(self.grip), {**self.grip, **(grips or {})}
         far = max(float(np.abs(q1[s][1:] - q0[s][1:]).max()) for s in targets)
         n = max(1, int(round(max(seconds, far / 2.0) * self.sim.fps)))
@@ -665,7 +693,8 @@ class Episode:
             for s in targets:
                 self.q[s] = q0[s] + a * (q1[s] - q0[s])
             for s in "rl":
-                self.grip[s] = g0[s] + a * (g1[s] - g0[s])
+                if s not in self.pressing:
+                    self.grip[s] = g0[s] + a * (g1[s] - g0[s])
             self.frame()
 
     # --- garment state ---------------------------------------------------------------

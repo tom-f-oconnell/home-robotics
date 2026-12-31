@@ -8,7 +8,7 @@ failed on it (docs/runs, adult13). This cuts a piece of 16 x 12 cm out of the fi
 facing the robot at `--y`, and does the same motion with it: fingers open across the edge, close, 10 cm over in an arc, open, up.
 The fingers stop closing when the cloth pushes back with `--force` N (FoldSim.squeeze).
 
-Prints: gap (mm between the fingers at the end of closing), squeeze (N), held (share of the edge within 4 cm of the hand half-way),
+Prints: gap (mm between the fingers: closed, and before opening), squeeze (N), held (share of the edge within 4 cm of the hand half-way),
 off (cm between the edge's middle and its place: before opening / after leaving), deep (cloth faces inside the fingers: closed, half-way,
 opened, left), stretch (longest cloth edge against its own length), up (points that came up with the open hand)."""
 
@@ -69,7 +69,7 @@ def bench(a):
     def low(g, b):
         return -min(((vf + g * ax) @ axes(b).T)[:, 2].min() for vf, ax in fingers.values())
 
-    st = dict(p=None, g=a.opening / 2, b=b)
+    st = dict(p=None, g=a.opening / 2, b=b, press=False)
     frames, hands, marks = [], [], {}
 
     def pose():
@@ -80,13 +80,15 @@ def bench(a):
         sim.step()
         frames.append(sim.state_0.particle_q.numpy() / CM)
         hands.append([*st["p"], yaw, st["b"], st["g"]])
+        if st["press"]:
+            st["g"] = fg.press_on(st["g"], sim.squeeze("r"))
 
     def go(seconds, to, g=None, lean=None):
         k, p0, g0 = round(seconds * sim.fps), st["p"].copy(), st["g"]
         for i in range(1, k + 1):
             f = 0.5 - 0.5 * np.cos(np.pi * i / k)
             st["p"] = to(f) if callable(to) else p0 + f * (np.asarray(to) - p0)
-            st["g"] = g0 if g is None else g0 + f * (g - g0)
+            st["g"] = st["g"] if g is None else g0 + f * (g - g0)
             st["b"] = st["b"] if lean is None else lean(f)
             frame()
 
@@ -109,20 +111,18 @@ def bench(a):
     above = st["p"][2] - start[2]
     if a.lean:
         go(0.8, at)
-    push = 0.0
-    while st["g"] > a.closed / 2:
-        st["g"] = max(a.closed / 2, st["g"] - (fg.CLOSE_STEP if push < 0.15 * a.force else fg.CLOSE_STEP / 4))
+    push, was = 0.0, [st["g"]]
+    fg.GRIP_FORCE, fg.GRIP_CLOSED = a.force, a.closed / 2
+    while len(was) < 180 and st["g"] > a.closed / 2 and (len(was) < fg.STEADY or np.ptp(was[-fg.STEADY:]) >= 0.6 * fg.CLOSE_STEP):
+        st["g"] = fg.press_on(st["g"], push)
         st["p"] = np.array([x, 0, TT + low(st["g"], b) + 0.001 + above])
         frame()
         push = sim.squeeze("r")
+        was.append(st["g"])
         if a.verbose:
             print(f"  gap {st['g'] * 2000:.1f} mm  {push:.2f} N")
-        if push > a.force:
-            break
-    gap = st["g"] * 2000
-    for _ in range(5):
-        frame()
-    settled = sim.squeeze("r")
+    gap = [round(st["g"] * 2000, 1)]
+    st["press"] = not a.freeze
     marks["closed"] = len(frames) - 1
     edge = np.flatnonzero((c0[:, 0] < gb.X_EDGE + 0.02) & (np.abs(c0[:, 1]) < 0.02))
     x1 = gb.X_EDGE + 2 * LINE - a.inset
@@ -144,6 +144,8 @@ def bench(a):
         return round(float(frames[-1][edge, 0].mean() - want) * 100, 1)
 
     before = off()
+    gap.append(round(st["g"] * 2000, 1))
+    st["press"] = False
     go(0.8, drop, g=fg.GRIP_RELEASE)
     marks["opened"] = len(frames) - 1
     go(0.7, drop + [0, 0, 0.08])
@@ -153,7 +155,7 @@ def bench(a):
     e = tangle_check.edges_of(tri)
     rest = np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1)
     worst = {k: float((np.linalg.norm(frames[i][e[:, 0]] - frames[i][e[:, 1]], axis=1) / rest).max()) for k, i in marks.items()}
-    r = dict(lean=a.lean, yaw=a.yaw, inset_mm=round(a.inset * 1000), force=a.force, friction=fn.MU, points=len(v), above_mm=round(above * 1000), gap_mm=round(gap, 1), squeeze=[round(push, 2), round(settled, 2)],
+    r = dict(lean=a.lean, yaw=a.yaw, inset_mm=round(a.inset * 1000), force=a.force, friction=fn.MU, garment=a.garment, y=a.y, hard=a.hard, press=a.press, points=len(v), above_mm=round(above * 1000), gap_mm=gap, squeeze=round(push, 2),
              held=round(held, 2), off_cm=[before, off()], deep=[gb.through(shapes, frames[i], tri, hands[i]) for i in marks.values()],
              stretch=[round(x, 1) for x in worst.values()], up=up, seconds=round(time.perf_counter() - t0))
     print(json.dumps(r), flush=True)
@@ -175,15 +177,19 @@ def main():
     ap.add_argument("--opening", type=float, default=0.04)
     ap.add_argument("--closed", type=float, default=0.0025, help="m between the fingers if nothing stops them")
     ap.add_argument("--force", type=float, default=fg.GRIP_FORCE)
+    ap.add_argument("--freeze", action="store_true", help="don't press on while carrying")
     ap.add_argument("--press", type=float, default=1.0, help="N on the cloth at which a hand coming straight down stops")
     ap.add_argument("--size", type=float, nargs=2, default=(0.16, 0.12), help="m, depth and width of the piece")
     ap.add_argument("--friction", type=float, nargs="+", default=(0.5, 0.4, 1.0, 0.4))
     ap.add_argument("--substeps", type=int, default=10)
+    ap.add_argument("--gap", type=float, default=fn.FACE_GAP, help="cm, fold_newton.FACE_GAP")
+    ap.add_argument("--hard", type=float, default=fn.SHAPE_PRESS, help="fold_newton.SHAPE_PRESS")
     ap.add_argument("--device", default=None)
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--verbose", action="store_true")
     a = ap.parse_args()
     fn.FACES, fn.CLOTH_RADIUS, fn.MU = True, 0.1, tuple(a.friction)
+    fn.FACE_GAP, fn.SHAPE_PRESS = a.gap, a.hard
     bench(a)
 
 
