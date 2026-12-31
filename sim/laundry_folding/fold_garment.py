@@ -1495,7 +1495,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
                hem_hands=hem_hands if kind == "top_short" else "", opening_deg=opening, layout=[*np.round(CENTRE[kind], 3).tolist(), round(float(np.degrees(BASE_YAW[kind])))],
                leg_path=leg_path if kind == "pant_long" else "", leg_short_mm=round(leg_short * 1000) if kind == "pant_long" else "", hem_clamp=hem_clamp if kind == "top_long" else "",
                hem_first=hem_first if kind == "top_short" else "", square=square, edge_out_mm=round(edge_out * 1000), pull_mm=[round(x * 1000) for x in pull] if pull else "",
-               stretch=fn.STRETCH, iterations=fn.ITERATIONS, friction=list(fn.MU) if fn.MU else "", rule_before_pull=ok_before, fill_before_pull=fill_before,
+               stretch=fn.STRETCH, substeps=substeps, iterations=fn.ITERATIONS, press=fn.PRESS, ignore_near_cm=fn.IGNORE_NEAR, friction=list(fn.MU) if fn.MU else "", rule_before_pull=ok_before, fill_before_pull=fill_before,
                **dict(zip(("out_front_mm", "out_left_mm", "hangs_mm"), (round(x * 1000) for x in ep.sticks_out()))))
     append_row(out / "fold_results.csv", row)
     # a small trace of the run (key points and both hands 6 times a second, plus an event

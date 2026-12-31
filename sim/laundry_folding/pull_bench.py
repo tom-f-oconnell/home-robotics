@@ -95,10 +95,13 @@ def main():
     ap.add_argument("--pleat", action="store_true", help="grab the stack lying on the table from above, as in a fold, and lift it "
                     "clear: the pull is then the weight of a crumpled bundle, a check on fold_newton.pull(). Use with --firm")
     ap.add_argument("--iterations", type=int, default=None)
+    ap.add_argument("--press", type=float, default=fn.PRESS, help="fold_newton.PRESS")
+    ap.add_argument("--near", type=float, default=fn.IGNORE_NEAR, help="fold_newton.IGNORE_NEAR")
+    ap.add_argument("--rings", type=int, default=fn.IGNORE_RINGS)
     ap.add_argument("--substeps", type=int, default=10)
     ap.add_argument("--device", default=None)
     a = ap.parse_args()
-    fn.MU = tuple(a.friction)
+    fn.MU, fn.IGNORE_NEAR, fn.IGNORE_RINGS, fn.PRESS = tuple(a.friction), a.near, a.rings, a.press
     fn.au.ROBOT_URDF, _ = gb.make_hand(a.robot)
     nx, nz, cell = round(WIDE / a.cell * 1000), round(TALL / a.cell * 1000), a.cell / 1000
     if a.pleat:
@@ -142,7 +145,7 @@ def main():
         sim.hold("r", np.flatnonzero(inside), a.closed / 2000)
     z0 = c[:, 2]
     y = [round(1000 * float(c[inside & (layer == k), 1].mean()), 1) for k in range(a.layers)]
-    print(f"{a.robot} {a.layers} layers, {a.closed:g} mm, friction {a.friction}, stiff x{a.stiff:g}, iterations {a.iterations or fn.ITERATIONS}, substeps {a.substeps}{', firm' if a.firm else ''}: "
+    print(f"{a.robot} {a.layers} layers, {a.closed:g} mm, friction {a.friction}, stiff x{a.stiff:g}, iterations {a.iterations or fn.ITERATIONS}, substeps {a.substeps}, ignoring {a.near:g} cm, press x{a.press:g}{', firm' if a.firm else ''}: "
           f"{int(inside.sum())} points between the pads, {grams:.1f} g, layers at y {y} mm", flush=True)
     held = 0.0
     for p in PULLS:
