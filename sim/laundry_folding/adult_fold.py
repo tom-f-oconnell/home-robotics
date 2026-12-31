@@ -58,6 +58,8 @@ PADS = (0.25, 0.61, 1.0, 0.61)  # friction: cloth on cloth, table, the fingers' 
 SHORT = 0.03  # m, a long flap is let go this much before its mark, like the long trousers' legs
 CREASE_BACK = 0.025  # m, a T-shirt's first crease ends this much nearer to its edge than planned (4 to 7 cm on hal, adult18): the side springs
 # back a little and the crease is round. Then the second side's place is out of reach
+LIP_STEP = 0.0035  # m, a strip's end counts as all there where it is this much thicker than its outermost part
+LIP_INSET = 0.018  # m, how far in a hand coming straight down takes a single layer's edge
 TAUT = 0.03  # m, two hands on a long edge move this much apart each: with less, the middle of a T-shirt's
 # side sagged and stayed behind (hal, adult5; 5 cm of slack in 75 is about 11 cm of sag)
 SPREAD = 0.10  # m, two hands on a strip's end hold it this far from its middle
@@ -193,6 +195,8 @@ class Adult:
             self.laid = [p for p in self.laid if min(abs(p[1] - q[1]) for q in now) > 0.1] + now
 
     pulling = False
+    ends_done = 0  # --ends-done
+    cloth_layers = True  # what sticks out at an end is worth turning in first (not on paper: its layers have no thickness worth the name)
 
     def flap_edge(self, y):
         """x of the edge that was in the hands last, at this y. A camera can't tell it from the leg below,
@@ -231,7 +235,7 @@ class Adult:
         c = c[np.abs(c[:, 1] - y) < 0.03, 0]
         return float(np.quantile(c, 0.01)) if len(c) else None
 
-    def end_over(self, sign, line, short=SHORT):
+    def end_over(self, sign, line, short=SHORT, lip=True):
         """Turn the strip's end on the left (sign 1) or right (-1) over the line y = `line`: with a hand
         at each corner if the arms can do that, else with one in the middle."""
         c = self.plan_cloth()
@@ -242,6 +246,41 @@ class Adult:
         y1 = 2 * line - y0 + sign * short
         half = 0.5 * (y0 + y1)
         spread = min(SPREAD, 0.5 * (far - near) - 0.03)
+
+        def lip_in(tip):
+            """The layers of an end don't stop at the same place (the back of a waist sticks out up to 5 cm). A hand that comes straight
+            down then lands on what sticks out and pinches only the layers above (hal, adult19_legs4_pitch), and a tipped one gets little
+            else than what sticks out, if that is a single layer, and lost it (adult20_ends_tall). So that part goes over the others first.
+            True if it did."""
+            out = self.end_edge(mid, sign, r=0.03)
+            c = self.cloth()
+            c = c[np.abs(c[:, 0] - mid) < 0.03]
+            ys = np.arange(0.0, 0.1, 0.005)
+            top = np.array([c[np.abs((out - c[:, 1]) * sign - v - 0.004) < 0.004, 2].max(initial=fg.TT) for v in ys]) - fg.TT
+            thick = np.flatnonzero(top >= max(np.median(top[2:4]) + LIP_STEP, LIP_STEP + 0.001))
+            if not len(thick) or ys[thick[0]] < 0.025:
+                return False
+            if tip is None and np.median(top[2:4]) > 0.0025:
+                return False
+            wide = max(float(ys[thick[0]]), 0.04)
+            g = np.array([mid, out - sign * LIP_INSET, fg.TT])
+            t = np.array([mid, out - sign * (2 * wide + 0.01 - LIP_INSET), fg.TT])
+            where, done = 0.0, False
+            self.peak_height = 1.5  # it moves less than the flap is wide
+            for s, o in [(s, o) for s in ("lr" if sign > 0 else "rl") for o in (HAND_Y, -HAND_Y)]:
+                along = g[1] - sign * 0.03 + o * (-1 if s == "l" else 1)
+                if abs(along - where) > 1e-6:
+                    self.drive(along=along - where)
+                where = along
+                here = np.array([0, along, 0])
+                if self.carry({s: g - here}, {s: t - here}, {s: np.array([0, -sign, 0.0])}, peak=True, soft=True, under_edge=True, tip=tip):
+                    self.note("lip", wide_mm=round(wide * 1000))
+                    done = True
+                    break
+            self.peak_height = 0.5
+            self.park()
+            self.drive(along=-where)
+            return done
 
         def go(xs, along, tip):
             """xs: {hand: x}. From a place `along` further to the left."""
@@ -262,11 +301,17 @@ class Adult:
         if self.two_hands and abs(y1 - y0) < 0.62:
             ways += [({a: mid - spread, b: mid + spread}, half) for a, b in ("lr", "rl")]
         ways += [({s: mid}, half - (HAND_Y if s == "l" else -HAND_Y)) for s in ("lr" if sign > 0 else "rl")]
-        where = 0.0
+        where, tried = 0.0, []
         # The pitch arms can't tip a hand to the left or right: straight down then, which holds a little less (run_edge_sweep.sh)
         # Last, one hand up to 5 cm nearer than the middle, for a strip that lies too far off to be taken there.
         nearer = [({s: x - d}, along, 0.0) for d in (0.03, 0.05) for xs, along in ways if len(xs) == 1 for s, x in xs.items()]
         for xs, along, tip in [(*w, t) for t in (None, 0.0) for w in ways] + nearer:
+            if lip and self.cloth_layers and tip not in tried:
+                tried.append(tip)
+                self.drive(along=-where)
+                where = 0.0
+                if lip_in(tip):
+                    return self.end_over(sign, line, short, lip=False)
             if abs(along - where) > 1e-6:
                 self.drive(along=along - where)
             where = along
@@ -452,9 +497,12 @@ class Adult:
 
     def fold_ends(self, quarters):
         if quarters:
-            for sign in (1, -1):
+            for sign in (1, -1) if not self.ends_done else (-1,) * (self.ends_done < 2):
                 c = self.plan_cloth()
                 lo, hi = np.quantile(c[:, 1], [0.005, 0.995])
+                if self.ends_done:  # a quarter of the strip lies on it already
+                    first = (hi - lo) * 2 / 3
+                    mid = lo + first
                 if sign > 0:
                     mid = 0.5 * (lo + hi)
                     first = hi - mid
@@ -572,6 +620,7 @@ def main():
                     " this fold in a cut recording (cloth_mm, fold, event) of the same garment, and go on from there; long trousers and T-shirts from any fold, shorts only the ends")
     ap.add_argument("--before", default=None, metavar="CUT_NPZ", help="with --ends-from, if that recording itself went on from another:"
                     " the one that has the first fold")
+    ap.add_argument("--ends-done", type=int, default=0, help="with --ends-from on long trousers: this many ends (0 to 2) are over already in that recording")
     ap.add_argument("--end-lift", type=float, default=Adult.end_lift, help="how high the ends are carried, as a share of how far")
     ap.add_argument("--stretch", type=float, default=1.0, help="times the cloth's usual stretch stiffness")
     ap.add_argument("--iterations", type=int, default=fn.ITERATIONS, help="of the cloth solver; more are needed for stiffer cloth")
@@ -595,7 +644,7 @@ def main():
     Adult.end_lift = a.end_lift
     AdultEpisode.firm = a.firm
     fn.STRETCH, fn.ITERATIONS = a.stretch, a.iterations
-    Adult.first_cut = a.before
+    Adult.first_cut, Adult.ends_done = a.before, a.ends_done
     Adult.begin = (a.ends_from[0], int(a.ends_from[1])) if a.ends_from else None
     good = 0
     for n in names:

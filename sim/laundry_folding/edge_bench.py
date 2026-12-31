@@ -32,12 +32,16 @@ CM, TT = fn.CM, fn.TABLE_TOP
 LINE = 0.05
 
 
-def piece(path, kind, asset, y, depth=0.16, width=0.12):
+def piece(path, kind, asset, y, depth=0.16, width=0.12, fold=None, end=None):
     """(rest shape, where it lay with its edge at x = gb.X_EDGE, triangles)"""
     z = np.load(path, allow_pickle=False)
     g = G.load(kind, rel=G.ASSETS[kind][asset], size="adult")
-    c, v = z["cloth_mm"][0] / 1000.0, np.asarray(g.vertices, float)
+    i = 0 if fold is None else np.flatnonzero((z["fold"] == fold) & (z["event"] == "plan"))[0]
+    c, v = z["cloth_mm"][i] / 1000.0, np.asarray(g.vertices, float)
     assert len(c) == len(v), "another mesh"
+    if end:  # the end on the robot's left or right, turned to face it; `y` is then where along the edge, as x in the recording
+        c = np.c_[-c[:, 1], c[:, 0], c[:, 2]] if end == "left" else np.c_[c[:, 1], -c[:, 0], c[:, 2]]
+        y = y if end == "left" else -y
     x0 = np.quantile(c[np.abs(c[:, 1] - y) < 0.02, 0], 0.01)
     keep = (c[:, 0] < x0 + depth) & (np.abs(c[:, 1] - y) < width / 2)
     tri = np.asarray(g.triangles).reshape(-1, 3)
@@ -51,7 +55,7 @@ def bench(a):
     t0 = time.perf_counter()
     urdf, fingers = gb.make_hand(a.robot)
     fn.au.ROBOT_URDF = urdf
-    v, c0, tri = piece(a.cloth, a.garment, a.asset, a.y, *a.size)
+    v, c0, tri = piece(a.cloth, a.garment, a.asset, a.y, *a.size, a.fold, a.end)
 
     def add(builder, prm):
         builder.add_cloth_mesh(vertices=[wp.vec3(*(p * CM)) for p in v], indices=tri.reshape(-1).tolist(), rot=wp.quat_identity(),
@@ -171,6 +175,8 @@ def main():
     ap.add_argument("--garment", default="pant_long")
     ap.add_argument("--asset", default="Seen_8")
     ap.add_argument("--y", type=float, default=0.276)
+    ap.add_argument("--fold", type=int, default=None, help="the cloth as it lay when this fold was planned (default: the recording's first frame)")
+    ap.add_argument("--end", choices=("left", "right"), default=None, help="this end of the strip instead of the edge facing the robot; --y is then the x along it")
     ap.add_argument("--yaw", type=float, default=90.0)
     ap.add_argument("--lean", type=float, default=30.0)
     ap.add_argument("--inset", type=float, default=0.025)
