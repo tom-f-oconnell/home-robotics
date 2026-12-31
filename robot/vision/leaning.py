@@ -103,6 +103,7 @@ class _View:
         seg = seg[np.hypot(*(seg[:, 2:] - seg[:, :2]).T) > 28] + [x0, y0, x0, y0]
         self.seg = seg
         self.emb = None
+        self.wide = self  # the view whose outlines to use: a larger one, if several views share it
 
     def off(self, p, dirs):
         """Distance in px from each projected edge point (..., 3) to a like edge."""
@@ -169,7 +170,7 @@ class LeaningFinder:
         L, wh, _, lh = self.cat[t]
         hl, up = L - lh, np.sign(R[2, 0])
         out = []
-        for v in views:
+        for v in (v.wide for v in views):
             if v.emb is None:
                 h, w = v.dt.shape[1:]
                 x0, y0 = v.o
@@ -288,8 +289,12 @@ class LeaningFinder:
         views = []
         for f in frames:
             c = f.project(corners)
-            views.append(_View(f, (*c.min(0), *c.max(0))))
+            (x0, y0), (x1, y1) = np.maximum(c.min(0), 0), np.minimum(c.max(0), f.rgb.shape[1::-1])
+            if x1 - x0 > 40 and y1 - y0 > 40:  # some of it is in the picture
+                views.append(_View(f, (*c.min(0), *c.max(0))))
         self.views = views
+        if len(views) < 2:
+            return []
         ln = self._lines(views, lo, hi)
         ln = ln[ln[:, 5] < -0.3]  # steeper than 17 degrees
         ln, keep = ln[np.argsort(-ln[:, 6])], []
@@ -417,6 +422,67 @@ class LeaningFinder:
         if o.type != seen.type and o.margin < 0.3:  # not sure enough to call it something else
             found[0].scores = o.scores
             o = found[0]
+        return o
+
+    def look(self, frames, box) -> list:
+        """The part of each picture that shows the box between two corners (world), where enough of it is in view."""
+        c = np.array([[box[i][0], box[j][1], box[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)])
+        views = []
+        for f in frames:
+            q, (h, w) = f.project(c), f.rgb.shape[:2]
+            (x0, y0), (x1, y1) = np.maximum(q.min(0), 0), np.minimum(q.max(0), (w, h))
+            if x1 - x0 > 40 and y1 - y0 > 40:
+                views.append(_View(f, (x0, y0, x1, y1)))
+        return views
+
+    def standing(self, frames, t, low, stands, reach=(0.02, 0.055), step=(0.01, 0.011), wide=None) -> Leaning | None:
+        """The one piece of kind t that stands in a narrow well, if any, with its lower end within reach[0] of
+        `low` and its upper end within reach[1] of straight above that. Such a piece is seen nearly end-on, and shows
+        find() no lines long enough to start from; here every way it can stand is tried instead. wide: what look()
+        gave for all wells together, so that they share its outlines (the slow part)."""
+        L = self.cat[t][0]
+        views = self.views = self.look(frames, [low + [-0.06, -0.06, 0.3 * L], low + [0.06, 0.06, L + 0.01]])
+        for v in views:
+            v.wide = next((w for w in wide or () if w.f is v.f), v)
+        if len(views) < 2:
+            return None
+        a, b = (np.arange(-r, r + 1e-6, q) for r, q in zip(reach, step))
+        g = np.stack(np.meshgrid(a, a, b, b, indexing="ij"), -1).reshape(-1, 4)
+        g = g[(np.hypot(g[:, 0], g[:, 1]) <= reach[0] + 1e-6) & (np.hypot(g[:, 2], g[:, 3]) <= reach[1] + 1e-6)]
+        lo = low + np.c_[g[:, :2], 0 * g[:, 0]]
+        ax = np.c_[g[:, 2:], np.sqrt(L * L - (g[:, 2:] ** 2).sum(1))] / L
+        ok = stands(lo, ax)
+        lo, ax = lo[ok], ax[ok]
+        if not len(lo):
+            return None
+        best = []
+        for end in (1, -1):
+            for roll in np.radians(np.arange(0, 180, 22.5)):
+                x = ax * end
+                y = np.tile([np.cos(roll), np.sin(roll), 0.0], (len(x), 1))
+                y -= (x * y).sum(1)[:, None] * x
+                y /= np.linalg.norm(y, axis=1, keepdims=True)
+                R, pos = np.stack([x, y, np.cross(x, y)], 2), lo + ax * L / 2
+                s = self.score(views, t, pos, R, thin=5, s=8.0)
+                best += [(s[i], pos[i], R[i]) for i in np.argsort(-s)[:8]]
+        best.sort(key=lambda q: -q[0])
+        found, tried = [], []
+        for _, pos, R in best:
+            if len(tried) >= 14:
+                break
+            if any(np.linalg.norm(pos - p) < 0.006 and np.trace(R.T @ Q) > 2.9 for p, Q in tried):
+                continue
+            tried.append((pos, R))
+            p, Q = self._polish(views, t, pos, R, rounds=2, thin=2)
+            u = np.sign(Q[2, 0]) * Q[:, 0]
+            if stands((p - u * L / 2)[None], u[None])[0]:
+                found.append(Leaning(t, p, Q, float(self.score(views, t, p[None], Q[None])[0]), {}))
+        found.sort(key=lambda o: -o.score)
+        if not found:
+            return None
+        every, self.cat = self.cat, {t: self.cat[t]}
+        o = self.confirm(found[:4], n=2)[0]
+        self.cat = every
         return o
 
     def confirm(self, found, n=10, doubt=None) -> list[Leaning]:

@@ -45,6 +45,10 @@ PLATE_ROWS = {"dinner_plate": (-0.22, 0.0), "side_plate": (0.07, 0.13)}  # first
 PLATE_PITCH = 0.045
 BASKET_X = (0.05, 0.15, 0.25)  # cutlery basket walls
 BASKET_Y = (-0.25, -0.15, -0.05)
+# Set these before sampling a layout:
+BASKET_INSERT = 0.0  # m: a block on the basket's floor that lifts the cutlery, so that teaspoons stick out
+BASKET_SORTED = False  # True: loaded with one kind per compartment, and the insert only under the teaspoons
+BASKET_WELLS = False  # True: each compartment split into 2 x 2 wells with one piece in each, as slotted baskets do
 UPPER_SPOTS = {"bowl": (-0.17, (-0.18, 0.0, 0.18)), "mug": (0.0, (-0.20, -0.08, 0.04)),
                "glass": (0.15, (-0.20, -0.10, 0.0))}  # y, xs
 CHEF_KNIFE_SPOT = ((0.19, 0.07), (0, 1, 0))  # x, y and the way the blade points
@@ -314,21 +318,24 @@ def sample_layout(seed: int, fill: float = 1.0) -> Layout:
         rng.shuffle(free)
         for k in sorted(free[: n_of(1, 4)]):
             add(t, [xs + PLATE_PITCH * k, yc, RACK_FLOOR + r + 0.002], quat_from_axes(z=[1, 0, 0]), "dishwasher_lower")
-    compartments = [((x0 + x1) / 2, (y0 + y1) / 2) for y0, y1 in zip(BASKET_Y[:-1], BASKET_Y[1:])
-                    for x0, x1 in zip(BASKET_X[:-1], BASKET_X[1:])]
+    compartments = [((x0 + x1) / 2, (y0 + y1) / 2) for x0, x1, y0, y1 in basket_cells()]
     pieces = []
     for t in CUTLERY:
         pieces += [t] * n_of(1, 3)
     rng.shuffle(pieces)
     for i, t in enumerate(pieces[:12]):
-        cx, cy = compartments[i % 4]
-        j = i // 4
+        cell, j = (CUTLERY.index(t), pieces[:i].count(t)) if BASKET_SORTED else (i % 4, i // 4)
+        if BASKET_WELLS:
+            cell, j = 4 * cell + j, 0
+        cx, cy = compartments[cell]
         L = ITEM_TYPES[t].dims[0]
         up = rng.random() < 0.5  # head up or head down
         off = np.array([(-0.022, 0.0, 0.022)[j], (0.02, -0.02, 0.0)[j]])
-        pos = [cx + off[0], cy + off[1], RACK_FLOOR + 0.006 + L / 2 + 0.002]
+        if BASKET_WELLS:
+            off = np.zeros(2)
+        pos = [cx + off[0], cy + off[1], RACK_FLOOR + 0.006 + basket_raise(cell) + L / 2 + 0.002]
         # lean ~12 degrees toward the back of the compartment, as cutlery does
-        lean = np.deg2rad(12)
+        lean = np.deg2rad(4 if BASKET_WELLS else 12)
         x_axis = np.array([0, np.sin(lean), np.cos(lean)]) * (1 if up else -1)
         x_axis[1] = abs(x_axis[1])
         pos[2] -= L / 2 * (1 - np.cos(lean))
@@ -366,12 +373,38 @@ def _cupboard_xml() -> str:
     return "".join(g)
 
 
+def basket_cells() -> list:
+    """The basket's compartments, or with BASKET_WELLS the four wells of each in turn: (x0, x1, y0, y1) in its own frame."""
+    cells = [(x0, x1, y0, y1) for y0, y1 in zip(BASKET_Y[:-1], BASKET_Y[1:]) for x0, x1 in zip(BASKET_X[:-1], BASKET_X[1:])]
+    if not BASKET_WELLS:
+        return cells
+    half = lambda a, b: ((a, (a + b) / 2), ((a + b) / 2, b))  # noqa: E731
+    return [(*x, *y) for x0, x1, y0, y1 in cells for y in half(y0, y1) for x in half(x0, x1)]
+
+
+def basket_kind(cell: int) -> str | None:
+    """The kind of cutlery loaded in a compartment, if the basket is sorted."""
+    return CUTLERY[cell // 4 if BASKET_WELLS else cell] if BASKET_SORTED else None
+
+
+def basket_raise(cell: int) -> float:
+    """How far the insert raises the floor of a compartment."""
+    return BASKET_INSERT if basket_kind(cell) in (None, "teaspoon") else 0.0
+
+
 def basket_geoms(mass: float = 0.0) -> list[str]:
     """Cutlery basket (2x2 compartments, or 1x4 in the real dishwasher), in lower-rack coordinates. With `mass`, the
     geoms carry it (for the removable, free-body version)."""
     g = []
     bx, by, bh, t = (BASKET_X[0], BASKET_X[-1]), (BASKET_Y[0], BASKET_Y[-1]), 0.11, 0.004
     g.append(_box("basket_floor", [bx[0], by[0], 0.004], [bx[1], by[1], 0.010], rgba="0.3 0.3 0.35 1"))
+    for k, (x0, x1, y0, y1) in enumerate(basket_cells()):
+        if BASKET_WELLS and k % 4 == 0:  # thin walls through the middle of the compartment
+            X, Y = basket_cells()[k + 3][1], basket_cells()[k + 3][3]
+            g.append(_box(None, [x1 - 0.001, y0, 0.004], [x1 + 0.001, Y, bh], rgba="0.3 0.3 0.35 0.6"))
+            g.append(_box(None, [x0, y1 - 0.001, 0.004], [X, y1 + 0.001, bh], rgba="0.3 0.3 0.35 0.6"))
+        if basket_raise(k):
+            g.append(_box(None, [x0, y0, 0.010], [x1, y1, 0.010 + basket_raise(k)], rgba="0.8 0.8 0.8 1"))
     for xx in BASKET_X:
         nm = "basket_wall_right" if xx == bx[1] else None
         g.append(_box(nm, [xx - t, by[0], 0.004], [xx + t, by[1], bh], rgba="0.3 0.3 0.35 0.6"))

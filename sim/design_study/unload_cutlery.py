@@ -196,13 +196,14 @@ def unload_seen(env, ctrl, robot, log=print, looks=30, seed=0):
                         sim_s=round(d.time - t0), wall_s=round(time.time() - w0))))
     names = [i.name for i in env.layout.to_unload if i.type in CUTLERY]
     failed, idle = [], 0  # places where a grasp failed
+    empty = set()  # wells it has taken the only piece from
     for look in range(looks):
         t0, w0 = d.time, time.time()
-        found = eyes.basket()
+        found = eyes.basket(empty)
         again = lambda f: sum(np.linalg.norm(f.pos - p) < 0.008 for p, _ in failed) // 2  # noqa: E731
         enough = 1.3 if not idle else 1.1
         # and sure of the type too, unless nothing better is left
-        good = [f for f in found if f.sure > enough and again(f) <= idle and (f.margin > 0.08 or idle)]
+        good = [f for f in found if f.sure > enough and again(f) <= idle and (f.margin > 0.08 or idle) and eyes.cell(f) not in empty]
         # long pieces first, as they lie across the teaspoons
         good.sort(key=lambda f: -f.sure + (0.3 if f.type == "teaspoon" else 0.0) + 0.3 * again(f))
         log(json.dumps(dict(look=look, found=[(f.type, round(float(f.sure), 2), round(float(f.margin), 2)) for f in found], worth_trying=len(good),
@@ -227,6 +228,8 @@ def unload_seen(env, ctrl, robot, log=print, looks=30, seed=0):
             notes, n = [f"{a.stage}: {a.note}"], a.item
             if a.ok:
                 got_one = True
+                if scene.BASKET_WELLS:
+                    empty.add(eyes.cell(f))
                 u._stow(n)
                 if g.holding(m, d, "r", n):
                     kind = eyes.held(kind, u.upper)
@@ -535,8 +538,15 @@ def main():
     ap.add_argument("--vision", action="store_true",
                     help="the robot opens and shuts the drawer and finds the cutlery and the slots with its wrist camera")
     ap.add_argument("--knife", action="store_true", help="only the chef knife, from the upper rack to the block")
+    ap.add_argument("--insert", type=float, default=0.0, metavar="CM",
+                    help="raise the floor of the cutlery basket by this much, so that teaspoons stick out (3 works well)")
+    ap.add_argument("--sorted", action="store_true", help="basket loaded with one kind of cutlery per compartment; "
+                    "the robot knows which, and --insert is then only under the teaspoons")
+    ap.add_argument("--wells", action="store_true", help="each compartment of the basket split into 2 x 2 wells, one piece in each")
     args = ap.parse_args()
     scene.use_dishwasher(args.dishwasher)
+    scene.BASKET_INSERT = args.insert / 100
+    scene.BASKET_SORTED, scene.BASKET_WELLS = args.sorted, args.wells
     scene.set_cupboard_height(1.55, 0.28)
     for seed in args.seeds:
         t0 = time.time()
