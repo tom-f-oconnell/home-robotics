@@ -48,12 +48,13 @@ def plate_urdf(length, width, stop=None, press=0.0, press_x=0.0):
     out, at = [f'<link name="bench">{inertial}{bar}</link>'], "bench"
     for i, (name, kind, axis) in enumerate(axes):
         box = f'<collision><origin xyz="{-length / 2} 0 {-THICK / 2}"/><geometry><box size="{length} {width} {THICK}"/></geometry></collision>' if i == 3 else ""
-        out.append(f'<link name="{name}_l">{inertial}{box}</link><joint name="{name}" type="{kind}"><parent link="{at}"/><child link="{name}_l"/>'
+        link = "link_t7r" if i == 3 else f"{name}_l"  # the plate, named like a finger for fold_newton.FACES
+        out.append(f'<link name="{link}">{inertial}{box}</link><joint name="{name}" type="{kind}"><parent link="{at}"/><child link="{link}"/>'
                    f'<axis xyz="{axis}"/><limit lower="-10" upper="10" effort="100" velocity="10"/></joint>')
-        at = f"{name}_l"
-    if press:  # closed fingertips of the other hand, 2 cm deep; origin at the middle of their underside
-        out.append(f'<link name="press_l">{inertial}<collision><origin xyz="0 0 0.02"/><geometry><box size="0.02 {press} 0.04"/></geometry></collision></link>'
-                   f'<joint name="bench_press" type="prismatic"><parent link="bench"/><child link="press_l"/><origin xyz="{press_x} 0 0"/><axis xyz="0 0 1"/><limit lower="-10" upper="10" effort="100" velocity="10"/></joint>')
+        at = link
+    if press:  # closed fingertips of the other hand, 2 cm deep, named like a finger for fold_newton.FACES; origin at the middle of their underside
+        out.append(f'<link name="link_p7r">{inertial}<collision><origin xyz="0 0 0.02"/><geometry><box size="0.02 {press} 0.04"/></geometry></collision></link>'
+                   f'<joint name="bench_press" type="prismatic"><parent link="bench"/><child link="link_p7r"/><origin xyz="{press_x} 0 0"/><axis xyz="0 0 1"/><limit lower="-10" upper="10" effort="100" velocity="10"/></joint>')
     f = Path(tempfile.mkdtemp(prefix="plate_")) / "plate.urdf"
     f.write_text(f'<robot name="plate">{"".join(out)}</robot>')
     return f

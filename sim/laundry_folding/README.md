@@ -1,5 +1,9 @@
 # Laundry folding
 
+> **All folding scores on this page from runs before 2026-12-31 are unconfirmed.** The simulated cloth passed through itself and stretched too
+> much ([what was wrong](#clothes-in-toms-sizes-adult_foldpy-the-main-test-from-now-on)). They have to be run again; until then they show the arms' moves and not how
+> real cloth would fold.
+
 Two routes, compared on the same tasks:
 
 | Route | Robot | Cloth | GPU | Status |
@@ -98,50 +102,42 @@ pulled, so every trouser result in Tom's sizes before this fix is void from fold
 on the face they came in by, and a run with cloth inside the table fails (`cloth_in_table` in fold_results.csv). `table_check.py`
 finds the flaw in older recordings. The T-shirts in Tom's sizes don't have it: their cloth below the table top hangs over the edge.
 
-**`--firm`, an assumed grip.** On cloth, turning the trousers' ends over fails on both robots: all layers come up, then
-slip out of the closed fingers. `pull_bench.py` measures why, with flat sheets pulled out of the closed fingers, no arm:
+**The cloth solver's settings were wrong in every run up to 2026-12-31.** Three things, now changed for all garments (`fold_newton.py`):
 
-| Held by | 4 layers slip at | 8 layers slip at |
-| --- | --- | --- |
-| Simulated fingers (both designs) | 0.3 to 1 N | under 0.1 N |
-| By hand calculation, 40 N per finger, cloth friction 0.25 | 20 N | 20 N |
+- *Layers ignored each other.* Contact was switched off between any cloth closer than 5 mm in the starting shape. That was meant for
+  neighbours in one layer, but includes the front and back of a flat garment. Layers passed through each other and tangled.
+- *Too few iterations* (5 per substep, now 20). A strip under 1.2 N stretched by 75 mm; its own stiffness allows 15 mm by hand. Now 23 mm.
+- *Contact too soft* (now 10 times stiffer), so squeezed layers pressed on each other too lightly to be held.
 
-The 40 N is an estimate (`robot/aharobot/README.md`) and 0.25 a guess. The end of the trousers weighs about 0.35 N, so real
-fingers should hold it easily and the simulated ones just don't. Making their contact 10 to 100 times stiffer didn't cure
-it (4 layers slipped by 5 to 10 mm at 0.1 N, 8 held 0.3 N), nor did closing to 4 mm.
+| | Before | Now | By hand |
+| --- | --- | --- | --- |
+| 4 flat layers held in the closed fingers (`pull_bench.py`, both designs; before: tall) | 0.1 N | 20 N or more | 20 N |
+| 8 layers (now: pitch; before: tall) | under 0.1 N | 1 N, slipping at 3 | 20 N |
+| Edges through other cloth after a grab and release, 4 layers (`layer_bench.py`, tall) | 848 | 0 | 0 |
+| The same on a whole garment while it settles: T-shirt in Tom's size, 0.4 s | 806 | 49 | 0 |
+| Doll-size shorts, 0.5 s | 191 | 21 | 0 |
 
-**The likely cause is the cloth solver doing too few iterations** (5 per substep in all runs up to 2026-12-31). A 3 x 20 cm strip loaded with 1.2 N
-stretched by 75 mm, where its own stiffness allows 15 mm by hand; with 30 iterations it was 19 mm. With 20 iterations the
-simulated fingers hold 4 flat layers at 3 N (tall, one try), ten times more; 8 layers still slip between 0.3 and 1 N (pitch, one try, stretch x4).
+"Before" is the old settings, except for the grip rows, which already had the layers touching (with the old setting they didn't, so
+earlier grip figures mean nothing), and the two garments, which differ only in the ignored contact. By hand: two fingers pressing with 40 N
+(an estimate, `robot/aharobot/README.md`) at a cloth friction of 0.25 (a guess) hold inner layers up to 2 x 0.25 x 40 N. One try each. The end of
+Tom's trousers weighs about 0.35 N, so the grip should do without help. Halving the substeps to 5 halves the time: 4 crossing
+edges, 8 layers hold 3 N (tall), but the cloth stretches more. **No folding score has been confirmed with the new settings yet.**
 
-| substeps x iterations | stretch under 1.2 N (15 mm by hand) | 4 layers hold |
-| --- | --- | --- |
-| 10 x 5 (all runs so far) | 75 mm | 0.3 N |
-| 5 x 20 | 60 mm | 3 N |
-| 10 x 20 | 23 mm | 3 N |
-| 20 x 10 | 18 mm | 1 N |
-| 40 x 5 | 16 mm | 0.3 N or more (run cut short) |
+**A fourth fault, not fixed in the folding routine yet: fingertips go through the cloth.** Newton keeps only the cloth's points out of the fingers, not
+its faces. The tips come down through the cloth, close, and carry it threaded on them. In the first T-shirt folds with the settings above (2 on each design),
+cloth was inside the fingers in all 8 grips from the moment they closed, and some of it was dragged up to 9 cm as the hand left (long trousers: 23 cm).
+So those folds and the grip rows in the table above, whose fingers came down the same way, don't show a real grip. `fold_newton.FACES = True` keeps faces out as well, at little cost, because it is limited to the fingers.
+With it, a pinch from straight above mostly loses the lower layer or overstretches the cloth. On the grasp bench (two layers, friction 0.5, CPU, one try each) a hand
+tipped 45 degrees with one finger in under the edge, closed to 2.5 mm, held both layers in 5 of 5 settings; letting go was clean in 1. Both designs can tip a
+hand that way, away from the robot, anywhere from 20 to 50 cm in front of them. `run_grab_sweep.sh` looks for the settings to use.
 
-The grip needs iterations and the stretch needs both, so 5 x 20 is the cheap choice if only the grip matters (tall fingers, one try each).
-So `--iterations 20` and `--stretch 4` (stiffer cloth; the usual 27 N/m for a sheet is a guess) are to be tried on whole garments
-first, and `--firm` goes if they are enough. Too much stretch may also be why cloth springs back when the hand opens.
+**Layers now start to slide late.** On tilted cloth (`layer_friction.py`, one run per case, 0.5 s) they hold when they should, but at friction 0.5
+and a slope of 0.7 the top one slid 0.65 cm where 20 cm is expected; it took a slope of 1.0 to slide freely (8.6 cm). So 0.5 acts more like 0.6 to 0.7. At 0.25 it
+slid 3.6 cm at a slope of 0.45 (22 expected). Contact without the 10 times stiffening slides better but holds stacks worse. This flatters folds and
+grips that need layers to stay together, so anything that works at 0.5 also has to be tried at 0.25 (`--friction 0.25 0.4 1.0 0.4`).
 
-So `--firm` fixes the cloth between the closed pads to the hand until it opens, and measures how hard the rest of the cloth
-pulls on it, across a line 3 cm from the pads. (Right at the pads, crushed cloth read as 11 N on a trouser end that weighs
-0.35 N.) Above 5 N, a quarter of the calculated value, for 3 frames running, the hand loses it all. The bench checks the
-measurement:
-
-| Real pull | Measured |
-| --- | --- |
-| bundle grabbed off the table, just closed, nothing hanging | 0.02 N |
-| the same bundle hanging, 0.06 to 0.11 N | 0.32 N |
-| flat sheets, 0.1 / 0.3 / 1 / 3 N | 0.2 / 0.7 / 2.1 to 2.3 / 3.7 to 6.7 N |
-| flat sheets, 10 / 20 N | 5.8 to 9.3 N / 0.7 to 10.8 N |
-
-So it reads too high for the pulls expected here and too low for very hard ones. A whole garment weighs about 2 N, so
-one hand alone can't meet much more than 3 N; two hands pulling against each other can. **This is not a simulated grasp.** It assumes that cloth caught between the pads is held; what is caught, and
-everything after letting go, is still simulated. It is off by default, results have `grip` = `assumed` in fold_results.csv, and
-any table must show them beside the results without it. A real gripper has to confirm it.
+`--firm` (off by default) fixes cloth between the closed pads to the hand instead of simulating the grip. It was written before the
+faults above were found, no result counts that used it, and it goes once a whole garment holds without it.
 
 ## LeHome's garments and pass/fail rules (`fold_garment.py`)
 

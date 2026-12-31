@@ -21,7 +21,7 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 
 > **All cloth scores on this page are unconfirmed (2026-12-31).** The cloth simulation ignored contact between cloth that starts less than 5 mm apart. The layers of a fold do, so they could
 > pass through each other: recordings show thousands of such crossings, in neat piles and in whole garments. This affects every test on cloth here: the tray (16 of 16 and 6 of 6), one hand, two hands, the jaws,
-> shelf, leaf and friction. They'll be rerun with the corrected setting. The scores of robots with garments that can't unfold, the drawer map and the socks don't use this simulation.
+> shelf, leaf and friction. The neat four-layer pile of the benches also had a mistake of its own: it started with one fold passing through another layer (fixed 2026-12-31, `carry_bench.folded`). Whole garments didn't have that one. They'll be rerun with the corrected setting. First recheck (20 x 22 cm pile, friction 0.25, 1 cm mesh, one run, corrected solver of 48f4faf): the pile stays whole and doesn't shift on the tray, no lasting crossings, but it lands 2.3 cm out of place on average, just over the 2 cm aim. It slides about 2.5 cm down the sloping tray before the fingertips press. The scores of robots with garments that can't unfold, the drawer map and the socks don't use this simulation.
 
 ## Sizes: large men's clothes
 

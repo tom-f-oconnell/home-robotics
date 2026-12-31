@@ -184,8 +184,17 @@ def follow_hand(ids: wp.array[wp.int32], local: wp.array[wp.vec3], body: int, bo
 
 
 TABLE_SKIN = 0.001  # m
+# The cloth solver's settings, chosen 2026-12-31 on pull_bench.py and layer_bench.py. Every run before that had 5, 1, 1 and 0.5:
+# stretchy cloth, a grip that lost a stack at 0.1 to 1 N, and layers that passed through each other.
 STRETCH = 1.0  # times the cloth's usual stretch stiffness (27 N/m for a sheet)
-ITERATIONS = 5  # of the cloth solver per substep; too few, and loaded cloth stretches further than its stiffness says
+ITERATIONS = 20  # per substep; with too few, loaded cloth stretches further than its stiffness says and slips out of a grip
+PRESS = 10.0  # times 1e4 (cloth) and 5e4 (fingers, table) of contact stiffness
+# Keep the cloth's faces and edges out of the fingers too, not only its points. Without it the fingertips go through the cloth as they
+# come down and close, and cloth stays threaded on them (2026-12-31). Off until layer_bench.py has a grab that works with it.
+FACES = False
+CLOTH_RADIUS = 0.8  # cm: cloth is kept this far from fingers and table
+IGNORE_RINGS = 2  # no contact between cloth this many mesh neighbours apart
+IGNORE_NEAR = 0.0  # cm: nor between cloth closer than this in the starting shape. That includes the other layers of a flat garment
 
 
 @wp.kernel
@@ -263,7 +272,7 @@ class FoldSim:
 
         tri_ke, tri_ka, tri_kd = 1e4 * STRETCH, 1e4 * STRETCH, 1.5e-2
         bend_ke, bend_kd = 5.0, 0.5
-        radius = 0.8
+        radius = CLOTH_RADIUS
         if garment == "towel":
             # 40 cm wide x 26 cm deep towel, 2 cm cells
             w, h, cell = 0.40, 0.26, 0.02
@@ -311,12 +320,12 @@ class FoldSim:
         builder.add_ground_plane()
 
         self.model = builder.finalize(device=device, requires_grad=False)
-        self.model.soft_contact_ke = 1e4
+        self.model.soft_contact_ke = 1e4 * PRESS
         self.model.soft_contact_kd = 1e1
         self.model.soft_contact_mu = 0.25
         n_shapes = self.model.shape_count
         dev = self.model.device
-        self.model.shape_material_ke = wp.array(np.full(n_shapes, 5e4, np.float32), dtype=float, device=dev)
+        self.model.shape_material_ke = wp.array(np.full(n_shapes, 5e4 * PRESS, np.float32), dtype=float, device=dev)
         self.model.shape_material_kd = wp.array(np.full(n_shapes, 5e1, np.float32), dtype=float, device=dev)
         self.model.shape_material_mu = wp.array(np.full(n_shapes, 1.5, np.float32), dtype=float, device=dev)
 
@@ -346,7 +355,7 @@ class FoldSim:
         self.control = self.model.control()
         self.target_q = wp.zeros(self.model.joint_coord_count, dtype=float, device=dev)
         self.target_qd = wp.zeros_like(self.state_0.joint_qd)
-        self.pipeline = newton.CollisionPipeline(self.model, soft_contact_gap=0.8)
+        self.pipeline = self._pipeline()
         self.contacts = self.pipeline.contacts()
         self.robot_solver = SolverFeatherstone(self.model, update_mass_matrix_interval=substeps)
         self.model.edge_rest_angle.zero_()
@@ -356,8 +365,8 @@ class FoldSim:
             integrate_with_external_rigid_solver=True,
             particle_self_contact_margin=0.2,
             particle_self_contact_gap=0.0,
-            particle_topological_contact_filter_threshold=1,
-            particle_rest_shape_contact_exclusion_radius=0.5,
+            particle_topological_contact_filter_threshold=IGNORE_RINGS,
+            particle_rest_shape_contact_exclusion_radius=IGNORE_NEAR,
             particle_enable_self_contact=True,
             particle_vertex_contact_buffer_size=16,
             particle_edge_contact_buffer_size=20,
@@ -385,6 +394,28 @@ class FoldSim:
                 mu = self.model.shape_material_mu.numpy()
                 mu[shapes] = MU[2 if pads else 3] ** 2 / MU[0]
                 self.model.shape_material_mu.assign(mu)
+
+    def _pipeline(self):
+        """Contact of the cloth with everything else. With FACES, the fingers also meet the cloth's faces and edges. The table and
+        the rest of the arms keep to its points, because faces cost several times as much."""
+        if not FACES:
+            return newton.CollisionPipeline(self.model, soft_contact_gap=0.8)
+        m = self.model
+        link = [m.body_label[b].split("/")[-1] if b >= 0 else "" for b in m.shape_body.numpy()]
+        finger = np.array([x.startswith("link_") and x.endswith(("7r", "7l")) for x in link])
+        assert finger.any(), "no fingers found"
+        flags = m.shape_flags.numpy()
+        some = flags.copy()
+        some[~finger] &= ~int(newton.ShapeFlags.COLLIDE_PARTICLES)
+        m.shape_flags.assign(some)  # Newton prepares face contact for the meshes that collide with cloth at this moment
+        p = newton.CollisionPipeline(m, soft_contact_gap=0.8, enable_rigid_soft_full_surface_contact=True)
+        m.shape_flags.assign(flags)
+        for name in ("soft_edge_rigid_pairs", "soft_face_rigid_pairs"):
+            pairs = getattr(p, name)
+            if len(pairs):
+                q = pairs.numpy()
+                setattr(p, name, wp.array(q[finger[q[:, 1]]], dtype=wp.vec2i, device=m.device))
+        return p
 
     def hold(self, h, ids, gap):
         """From now until hand `h` opens wider than `gap` (m, one finger from the middle), these cloth

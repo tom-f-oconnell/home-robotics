@@ -238,6 +238,8 @@ class Adult:
 
     def fold(self):
         self.move_joints(1.5, self.q_park)
+        if self.stop_after == 0:
+            raise StopIteration("only let the garment settle (--folds 0)")
         if self.begin:
             z = np.load(self.begin[0], allow_pickle=False)
             i = np.flatnonzero((z["fold"] == self.begin[1]) & (z["event"] == "plan"))[0]
@@ -388,7 +390,8 @@ class PaperAdult(Adult, paper_fold.PaperEpisode):
         v = self.sim.v
         order = sorted(at, key=lambda s: at[s][0][1])
         # On simulated cloth (hal, long trousers, 9178838) pulling one half 23 cm left the far end of the other where it was
-        # to within a cm, so beyond the hands the shift fades out. That run had cloth layers passing through each other: check again.
+        # to within a cm, so beyond the hands the shift fades out. That run had cloth layers
+        # passing through each other. So this is a guess until a sound recording shows a pull.
         ys, dx = [at[s][0][1] for s in order], [at[s][0][0] - self._way[s][0] for s in order]
         by = np.interp(v[:, 1], [ys[0] - FADE, *ys, ys[-1] + FADE], [0, *dx, 0])
         v[self.top_layer, 0] += by[self.top_layer]
@@ -448,7 +451,7 @@ def main():
     ap.add_argument("--stretch", type=float, default=1.0, help="times the cloth's usual stretch stiffness")
     ap.add_argument("--iterations", type=int, default=fn.ITERATIONS, help="of the cloth solver; more are needed for stiffer cloth")
     ap.add_argument("--firm", action="store_true", help="what the fingers have closed on can't slip out until they open")
-    ap.add_argument("--folds", type=int, default=None, help="stop after this many (debugging)")
+    ap.add_argument("--folds", type=int, default=None, help="stop after this many; 0 only lets the garment settle")
     ap.add_argument("--device", default=None)
     ap.add_argument("--vertices", type=int, default=None, help="simplify the mesh (crash tests only)")
     ap.add_argument("--substeps", type=int, default=10)

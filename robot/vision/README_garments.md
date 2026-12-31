@@ -38,8 +38,9 @@ This shows that the points are good enough for the arms' plan. It doesn't show t
 
 The paper cloth was changed on the way: when one half of the upper leg is pulled into place, its far end now stays put. It used
 to slide along, and with that `--eyes` failed on several long trousers. The reason for the change was a recording (exact
-points) in which the far end moved 4 to 6 mm, but that recording has the fault described below. **So the long
-trousers' 24 of 24 depends on an assumption still to be confirmed** on corrected cloth.
+points) in which the far end moved 4 to 6 mm, but that recording has the fault described below. A later one (adult12, corrected solver)
+can't be used either: cloth was already inside the fingers when they closed. **The pull itself, which the long
+trousers' 24 of 24 depends on, is still to be confirmed** on corrected cloth.
 
 ### On simulated cloth
 

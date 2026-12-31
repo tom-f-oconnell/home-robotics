@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import itertools
 import json
 import sys
 import time
@@ -41,7 +42,7 @@ TURN = {"near": 0.0, "right": -np.pi / 2, "left": np.pi / 2}  # brings that side
 DRAWER, WALL = 0.40, 0.17  # m, depth inside, and height to clear at the front
 
 
-def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, sweep=False, pile=(0.20, 0.22)):
+def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, sweep=False, pile=(0.20, 0.22), hold=False, squeeze=0.7):
     """beyond: m of the fold past the tray's far edge."""
     t0 = time.perf_counter()
     if rec == "pile":
@@ -60,8 +61,8 @@ def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, swe
     lift = 0.002 + pb.THICK
     v[:, 2] += TT - top + lift + 0.001
     mid = np.abs(v[:, 1]) < press / 2 + 0.02
-    grip_x = float(v[mid, 0].max()) - 0.015  # the garment's far edge where the fingertips come down
-    fn.MU = mu
+    grip_x = float(v[mid, 0].max()) - (beyond + 0.03 if hold else 0.015)  # where the fingertips come down: near the garment's far edge
+    fn.MU = mu[:3]
     fn.au.ROBOT_URDF = pb.plate_urdf(L, width + 0.02, None, press, grip_x)
 
     def add(builder, prm):
@@ -70,8 +71,13 @@ def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, swe
                                density=0.02, scale=1.0, **{**prm, "edge_ke": cb.gb.fg.BEND_KE})
 
     sim = fn.FoldSim("bench", device, add_cloth=add)
+    if len(mu) > 3:  # fingertips with another friction than the tray's
+        k = [i for i, b in enumerate(sim.model.shape_body.numpy()) if b >= 0 and sim.model.body_label[b].split("/")[-1] == "link_p7r"]
+        m = sim.model.shape_material_mu.numpy().copy()
+        m[k] = mu[3] ** 2 / mu[0]
+        sim.model.shape_material_mu.assign(m)
     sim.prismatic |= {"bench_x", "bench_y", "bench_z", "bench_press"}
-    st = dict(p=np.array([far - beyond, 0.0, TT + lift]), a=0.0, h=TT + 0.25)
+    st = dict(p=np.array([far - beyond, 0.0, TT + lift]), a=0.0, h=TT + 0.25, hold=None)
     frames, path = [], []
 
     def cloth():
@@ -79,6 +85,11 @@ def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, swe
 
     def pose():
         return dict(bench_x=st["p"][0], bench_y=st["p"][1], bench_z=st["p"][2], bench_lean=st["a"], bench_press=st["h"])
+
+    def held_at():
+        """Height of the fingertips (1 cm either way along the slope) that holds the garment on the tray, or on the floor once the tray is gone."""
+        x, t = st["p"][0] - grip_x, np.tan(st["a"])
+        return st["hold"] + (st["p"][2] + (x + 0.01) * t if x > -0.01 else TT)
 
     def go(d=(0, 0, 0), seconds=1.0, tilt=None, press_to=None):
         k = max(1, round(seconds * sim.fps))
@@ -90,6 +101,8 @@ def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, swe
                 st["a"] = a0 + f * (tilt - a0)
             if press_to is not None:
                 st["h"] = h0 + f * (press_to - h0)
+            elif st["hold"] is not None:
+                st["h"] = max(held_at(), st["h"] - 0.15 / sim.fps)
             sim.set_robot_target(pose())
             sim.step()
             frames.append(cloth())
@@ -104,6 +117,19 @@ def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, swe
         go([0, -0.15, 0], 1.0)
     go(seconds=0.3)
     carried = float(np.linalg.norm(np.median(cloth() - start, 0)[:2]))
+    spot = mid & (abs(v[:, 0] - grip_x) < 0.012)
+
+    def pinch(c, under):
+        """Gap between the fingertips and what's below, where the cloth itself is squeezed to a share `squeeze` of its thickness.
+        The simulator keeps cloth CLOTH_RADIUS away on both sides."""
+        r = fn.CLOTH_RADIUS / 100
+        return float(2 * r + squeeze * max(0.0, np.percentile(c[spot, 2], 95) - under - r))
+
+    if hold:
+        pressed = pinch(cloth(), st["p"][2])
+        go(seconds=0.5, press_to=float(cloth()[spot, 2].max()) + 0.01)
+        go(seconds=0.4, press_to=st["p"][2] + pressed)
+        st["hold"] = pressed
     level, steep = 0.0, np.arctan2(WALL, DRAWER - 0.01 - beyond)
     if slope:
         go([0, 0, -0.05], 0.5, tilt=steep)
@@ -116,9 +142,9 @@ def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, swe
     else:
         go([0, 0, -0.12], 1.0)
     before = cloth()
-    thick = float(np.percentile(before[mid & (before[:, 0] > grip_x - 0.01), 2], 95)) - TT
-    pressed = float(np.clip(0.45 * thick, 0.005, 0.02))  # between fingertips and table
-    go(seconds=0.6, press_to=TT + pressed)
+    if not hold:
+        pressed = pinch(before, TT)
+        go(seconds=0.6, press_to=TT + pressed)
     if slope:
         x0, front = st["p"][0], far + 0.01 - DRAWER  # its far end stays down while the tray gets steeper, resting on the front
         for k in range(1, 13):
@@ -134,18 +160,19 @@ def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, swe
         left = L - level + 0.03
         go([0, 0, pb.THICK], 0.8, tilt=steep)
         go([-left * np.cos(steep), 0, left * np.sin(steep)], left / 0.12)
+    st["hold"] = None
     go(seconds=0.4, press_to=TT + 0.12)
     go(seconds=0.4)
     c = cloth()
     d = np.linalg.norm((cb.rigid_fit(c, start) - c)[:, :2], axis=1) * 100
-    r = dict(recording=Path(rec).stem, vertices=len(v), size_cm=f"{100 * width:.0f}x{100 * length:.0f}", edge=edge, slope=slope, sweep=sweep, beyond_cm=round(100 * beyond, 1), cloth=mu[0], table=mu[1], tray=mu[2],
+    r = dict(recording=Path(rec).stem, vertices=len(v), size_cm=f"{100 * width:.0f}x{100 * length:.0f}", edge=edge, slope=slope, sweep=sweep, hold=hold, faces=fn.FACES, radius_cm=fn.CLOTH_RADIUS, squeeze=squeeze, beyond_cm=round(100 * beyond, 1), cloth=mu[0], table=mu[1], tray=mu[2], fingertips=mu[-1],
              press_mm=round(1000 * pressed, 1), carry_cm=round(100 * carried, 1), level_cm=round(100 * level, 1), steep_deg=round(float(np.degrees(steep))),
              spread_cm=round(float(d.mean()), 1), spread_max=round(float(np.percentile(d, 95)), 1),
              cover=round(fn.footprint_area(c, tri) / fn.footprint_area(start, tri), 2),
              off_cm=round(100 * float(before[:, 0].mean() - c[:, 0].mean()), 1),
-             height0_cm=round(100 * float(start[:, 2].max() - TT - lift), 1), height_cm=round(100 * float(c[:, 2].max() - TT), 1), wall_s=round(time.perf_counter() - t0))
+             height0_cm=round(100 * float(start[:, 2].max() - TT - lift), 1), height_cm=round(100 * float(c[:, 2].max() - TT), 1), crossed=cb.crossed(frames, tri), wall_s=round(time.perf_counter() - t0))
     out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / f"{Path(rec).parent.name}_{r['recording']}{r['size_cm'] if rec == 'pile' else ''}_{edge}{'_slope' * slope}{'_sweep' * sweep}_b{100 * beyond:g}_{mu[0]}_{mu[1]}_{mu[2]}.npz", cloth=np.array(frames[::6], np.float16),
+    np.savez_compressed(out / f"{Path(rec).parent.name}_{r['recording']}{r['size_cm'] if rec == 'pile' else ''}_{edge}{'_slope' * slope}{'_sweep' * sweep}{'_hold' * hold}{f'_faces{fn.CLOTH_RADIUS:g}' if fn.FACES else ''}_s{squeeze:g}{''}_b{100 * beyond:g}_{'_'.join(map(str, mu))}.npz", cloth=np.array(frames[::6], np.float16),
                         path=np.array(path[::6]), tris=tri, tray=[L, width + 0.02], grip_x=grip_x, result=json.dumps(r))
     f = out / "tray_bench.csv"
     new = not f.exists()
@@ -168,17 +195,23 @@ def main():
     ap.add_argument("--edge", choices=list(TURN), default="near")
     ap.add_argument("--beyond", type=num, default=(0.015,), help="m of the fold past the tray's far edge; several with commas")
     ap.add_argument("--press", type=float, default=0.03, help="m, width of the pressing fingertips")
-    ap.add_argument("--friction", type=num, nargs="+", default=[(0.25, 0.61, 0.4)], help="cloth on cloth, on the drawer's floor, on tray and fingertips; several sets, with spaces between")
+    ap.add_argument("--friction", type=num, nargs="+", default=[(0.25, 0.61, 0.4)], help="cloth on cloth, on the drawer's floor, on the tray, on the fingertips (if not like the tray); several sets, with spaces between")
     ap.add_argument("--slope", action="store_true", help="the tray (with a long handle) slopes over the drawer's front all the time; its far end slides along the floor as it's drawn out")
     ap.add_argument("--sweep", action="store_true", help="with --slope: draw the overhanging part of the fold flat while setting the tray down (doesn't help)")
+    ap.add_argument("--hold", action="store_true", help="the fingertips hold the garment on the tray from before it tilts until the tray is out")
+    ap.add_argument("--faces", action="store_true", help="keep the cloth's faces out of the fingertips and the tray too, not only its corners (without it they cut into the cloth: tray_stab_check.py)")
+    ap.add_argument("--radius", type=float, default=0.2, help="cm, with --faces: how far cloth is kept from everything else")
+    ap.add_argument("--squeeze", type=num, default=(0.7,), help="the fingertips squeeze the garment to this share of its thickness; several with commas")
     ap.add_argument("--no-sway", action="store_true")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--out", type=Path, default=Path("runs/tray"))
     a = ap.parse_args()
+    if a.faces:
+        fn.FACES, fn.CLOTH_RADIUS = True, a.radius
     for rec in a.recording:
         for beyond in a.beyond:
-            for mu in a.friction:
-                bench(rec, a.edge, beyond, a.press, mu, a.device, a.out, not a.no_sway, a.slope, a.sweep, a.pile)
+            for mu, squeeze in itertools.product(a.friction, a.squeeze):
+                bench(rec, a.edge, beyond, a.press, mu, a.device, a.out, not a.no_sway, a.slope, a.sweep, a.pile, a.hold, squeeze)
 
 
 if __name__ == "__main__":

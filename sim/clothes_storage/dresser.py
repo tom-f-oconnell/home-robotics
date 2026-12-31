@@ -276,7 +276,7 @@ def scene_xml(home: Home, kind: str | None, style: str = "flat", held: str = "sp
     b += [block_xml(it, TYPES[it.type][2]) for it in home.items]
     if kind:
         b.append(carried_xml(kind, style, held))
-    return f'''<mujoco><option integrator="implicitfast" timestep="0.002" cone="elliptic" impratio="10"/>
+    return f'''<mujoco><option integrator="implicitfast" timestep="0.002" cone="elliptic" impratio="10" noslip_iterations="10"/>
 <visual><global offwidth="1280" offheight="960"/><headlight ambient="0.35 0.35 0.35" diffuse="0.45 0.45 0.45" specular="0 0 0"/></visual>
 <worldbody><light pos="-0.5 -2 2.6" dir="0.2 0.7 -0.7" diffuse="0.45 0.45 0.45" specular="0 0 0"/>
 <geom name="floor" type="plane" size="4 4 0.1" rgba="0.78 0.76 0.73 1"/>
