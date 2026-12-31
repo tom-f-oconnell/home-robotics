@@ -95,6 +95,12 @@ TRACE_EVERY = 10  # frames between trace samples (6 a second)
 GAP_EVERY = 2  # frames between arm-against-arm distance checks
 HANDS_CLEAR = 0.015  # m, wanted between the arms when both hands work on one fold
 # hand yaws tried for a two-hand fold, measured from "fingers open along the cloth's edge"
+TIP_TURNS = np.radians([0, 15, -15, 30, -30, 45, -45, 60, -60])  # the same for a hand that goes in under an edge, see carry(tip=)
+GRIP_FORCE = 2.0  # N: with fn.FACES the fingers stop closing where the cloth pushes back this hard. The real ones can do about 40 N, but
+# the simulated cloth lets the fingers through somewhere above 7 N (edge_bench.py, a trouser edge, 2026-12-31)
+CLOSE_STEP = 0.0004  # m per frame and finger, a quarter of that once the cloth pushes back
+SWING = 0.8  # rad, most a joint may turn between two points of the plan
+TIP_BACK = 0.05  # m, it comes down this far outside the edge
 HAND_TURNS = np.radians([0, 30, -30, 60, -60, 90])
 PLAN_STEPS = 3  # points checked on each straight stretch of a fold's path when choosing how the hands face
 ARM_GAP_MAX = 0.3  # m, distances beyond this aren't measured
@@ -252,9 +258,16 @@ def fingers_lowest(d, meshes, table_top):
 DRAG_CLEAR = 0.006
 
 
+def tipped_frame(odir, lean=0.0):
+    """The hand's frame, pointing down but tipped by `lean` toward the horizontal direction `odir`, in which its fingers open."""
+    v = np.asarray(odir, float) / np.linalg.norm(odir)
+    return gr.tcp_frame(np.sin(lean) * v - np.cos(lean) * np.array([0, 0, 1.0]), v)
+
+
 class Episode:
     firm = False  # ASSUMED grip: closed fingers keep their cloth up to fold_newton's hold_limit
     SIZE = "doll"  # see garments.SIZES
+    tip = 0.0  # rad, how far carry(under_edge=True) tips the hands
 
     def __init__(self, kind: str, seed: int, device: str | None, vertices: int | None, substeps: int,
                  bend: float = BEND_KE, asset: str | None = None, edge_out: float = 0.0):
@@ -301,6 +314,8 @@ class Episode:
         self.pose = {n: float(home[self.m.jnt_qposadr[i]]) for i, n in enumerate(self.mj_names)
                      if n in self.sim.joint_index}
         self.grip = {"r": GRIP_OPEN, "l": GRIP_OPEN}
+        self.lean = {"r": 0.0, "l": 0.0}  # rad, how far each hand is tipped from pointing straight down, toward its opening direction
+        self.lean_sign, self.tip_dir, self._reach_below = {}, {}, {}
         self.eyes = None  # fold_eyes.Eyes, with --eyes
         self.worst_ik = 0.0
         self.way_round = set()  # hands whose opening direction is fixed, sign included
@@ -359,7 +374,7 @@ class Episode:
         return fn.FoldSim(self.kind, device, substeps=substeps, add_cloth=add_cloth)
 
     # --- robot -----------------------------------------------------------------------
-    def _track(self, side, pos, opening_dir, final=True):
+    def _track(self, side, pos, opening_dir, final=True, lean=0.0):
         """Joints for the next point on a path. The IK starts from the pose the arm is in and
         is not restarted from other postures, and the hand is not offered the other way
         round, so the answer can't jump: where the arm can't follow, the error shows up in
@@ -368,7 +383,7 @@ class Episode:
         if opening_dir is None:
             q, _ = self.ctrl._ik_once(side, pos, True, iters, None)
         else:
-            R = gr.tcp_frame([0, 0, -1.0], np.asarray(opening_dir, float))
+            R = tipped_frame(opening_dir, lean)
             q, _ = self.ctrl._ik_once(side, pos, False, iters, None, R)
         self.d.qpos[self.ctrl.qadr[side]] = q
         mujoco.mj_kinematics(self.m, self.d)
@@ -520,7 +535,7 @@ class Episode:
         mujoco.mj_kinematics(self.m, self.d)
         return self.d.site(f"{side}_tcp").xpos.copy()
 
-    def move(self, seconds, targets: dict, grips: dict | None = None, step: int = 3):
+    def move(self, seconds, targets: dict, grips: dict | None = None, step: int = 3, leans: dict | None = None):
         """Move the named arms' TCPs in straight lines to {side: (pos, opening_dir or None)}
         and the grippers to `grips`, with a smooth speed profile. IK on waypoints every
         `step` frames, each started from the last, joint interpolation in between: plain
@@ -538,6 +553,7 @@ class Episode:
             if s not in self.way_round and abs(turn[s]) > np.pi / 2:
                 turn[s] = float((turn[s] + 2 * np.pi) % (2 * np.pi) - np.pi)  # the other way round is nearer
         g0, g1 = dict(self.grip), {**self.grip, **(grips or {})}
+        l0, l1 = dict(self.lean), {**self.lean, **(leans or {})}
         n = max(1, int(round(seconds * self.sim.fps)))
         knots = sorted(set(list(range(step, n, step)) + [n]))
         q_prev, plan = dict(self.q), []
@@ -549,7 +565,8 @@ class Episode:
                 if odir is not None:
                     ang = yaw0[s] + a * turn[s]
                     odir = np.array([np.cos(ang), np.sin(ang), 0.0])
-                q_k[s] = self._track(s, p0[s] + a * (np.asarray(pos, float) - p0[s]), odir, final=(k == n))
+                q_k[s] = self._track(s, p0[s] + a * (np.asarray(pos, float) - p0[s]), odir, final=(k == n),
+                                     lean=l0[s] + a * (l1[s] - l0[s]))
             plan.append(q_k)
             q_prev = q_k
         self._safe(plan, knots, {s: pos for s, (pos, _) in targets.items()}, g1)
@@ -563,6 +580,40 @@ class Episode:
                     self.grip[s] = g0[s] + ag * (g1[s] - g0[s])
                 self.frame()
             f_prev, q_prev = k, q_k
+        self.lean = l1
+
+    def below_tcp(self, side, lean, g):
+        """How far the lowest point of the fingers is below the TCP, for a hand tipped by `lean` with each finger `g` from the middle."""
+        if side not in self._reach_below:
+            keep, out = self.d.qpos.copy(), []
+            for gi, bn, verts in self.finger_meshes:
+                if not bn.startswith(f"link_{side}7"):
+                    continue
+                at = []
+                for w in (0.0, 0.01):
+                    for f, sg in (("r", 1.0), ("l", -1.0)):
+                        self.d.qpos[self.m.joint(f"joint_{side}7{f}").qposadr[0]] = sg * w
+                    mujoco.mj_kinematics(self.m, self.d)
+                    st = self.d.site(f"{side}_tcp")
+                    R = st.xmat.reshape(3, 3)
+                    at.append((verts @ self.d.geom_xmat[gi].reshape(3, 3).T + self.d.geom_xpos[gi] - st.xpos) @ R)
+                out.append((at[0], (at[1] - at[0])[0] / 0.01))
+            self.d.qpos[:] = keep
+            mujoco.mj_kinematics(self.m, self.d)
+            self._reach_below[side] = out
+        up = tipped_frame([1.0, 0, 0], lean)[2]
+        return -min(float(((v + g * ax) @ up).min()) for v, ax in self._reach_below[side])
+
+    def close(self, at):
+        """Close hands that went in under an edge: {side: (where the TCP would be if it were the lowest point, opening direction)}. Each stops
+        where the cloth pushes back with GRIP_FORCE, as a real gripper's motor does. Closed to a fixed gap, they went through the cloth."""
+        push, busy = dict.fromkeys(at, 0.0), list(at)
+        while busy:
+            g = {s: max(GRIP_CLOSED, self.grip[s] - CLOSE_STEP / (1 if push[s] < 0.15 * GRIP_FORCE else 4)) for s in busy}
+            self.move(1 / self.sim.fps, {s: (at[s][0] + [0, 0, self.below_tcp(s, self.tip, g[s])], at[s][1]) for s in busy}, g, step=1)
+            push.update({s: self.sim.squeeze(s) for s in busy})
+            busy = [s for s in busy if push[s] < GRIP_FORCE and g[s] > GRIP_CLOSED]
+        self.note("stopped closing", gap_mm={s: round(self.grip[s] * 2000, 1) for s in at}, push_N={s: round(push[s], 2) for s in at})
 
     def _safe(self, plan, knots, ends, grips):
         """Raise Refused if the arms would come together, the fingers go into the table, an arm
@@ -683,7 +734,7 @@ class Episode:
         return self.carry(grab, drop, odir, lift, min_gap=min_gap, peak=path == "peak")
 
     def carry(self, grab: dict, drop: dict, odir: dict, lift=0.07, rise=0.03, grip_open=GRIP_OPEN, again=False,
-              arc=None, min_gap=None, peak=False, soft=False):
+              arc=None, min_gap=None, peak=False, soft=False, under_edge=False):
         """One fold: grab the cloth at {side: xyz} with the fingers opening along
         {side: direction}, lift it by `lift` (a number or {side: m}), carry it over
         (`rise` higher still at the half-way point), lay it down at {side: xyz} and take
@@ -697,6 +748,11 @@ class Episode:
         the fold line and the cloth on the other side of the line stays on the table.
 
         `peak`: the way for a long flap, see LEG_PATHS.
+
+        `under_edge`: `odir` is then the horizontal way into the cloth from its edge. The hand is tipped that way by self.tip,
+        comes down outside the edge and goes in along the table, so that one finger passes under all the layers. It is upright
+        again where it lets go. With fingers that can't go through cloth, a pinch from straight above doesn't hold two layers
+        (run_grab_sweep.sh, 2026-12-31).
 
         A fold the arms can't do safely is refused before the cloth is touched: Refused is
         raised or, with `soft`, False returned.
@@ -717,8 +773,14 @@ class Episode:
             for s in sides:
                 drop[s][0] += np.clip(2 * line - grab[s][0] - drop[s][0], -SQUARE_MAX, SQUARE_MAX)
         top = {}
+        floor = {s: grab[s][2] for s in sides}
+        entry = {}  # under_edge: the TCP on the way in, with the fingers open; `grab` is where it is once they are shut
         for s in sides:
             grab[s][2] = max(TT + self.grab_height, grab[s][2] - 0.004)
+            if under_edge:
+                on = max(TT, floor[s])  # what the lower finger slides on: the table, or cloth it must not pick up
+                grab[s][2] = on + 0.001 + self.below_tcp(s, self.tip, GRIP_CLOSED)
+                entry[s] = np.r_[grab[s][:2], on + 0.001 + self.below_tcp(s, self.tip, grip_open)]
             # Let go with the fingertips just above the cloth already lying there (see
             # DROP_CLEAR). Lower, they sink into the stack of layers, cloth gets trapped
             # around them, and lifting away pulls the fold back open.
@@ -744,8 +806,19 @@ class Episode:
         self.stage = f"fold {self.folds_done + 1}" + (" again" if again else "")
         hover = {s: grab[s] + [0, 0, 0.06] for s in sides}
         away = {s: drop[s] + [0, 0, 0.08] for s in sides}  # as far as release() lifts
-        odir, gap, turned, q_hover = self._plan_hands(
-            {s: [hover[s], grab[s], *via[s], drop[s], away[s]] for s in sides}, odir)
+        self.grabs = grab
+        k = len(via[sides[0]])
+        tilt = [self.tip * (1 - (i + 1) / (k + 1)) for i in range(k)] if under_edge else [0.0] * k  # on the way over
+        if under_edge:
+            def way(s):
+                return lambda ahead: [entry[s] - TIP_BACK * ahead + [0, 0, 0.06], entry[s] - TIP_BACK * ahead, entry[s], grab[s], *via[s], drop[s], away[s]]
+
+            odir, gap, turned, q_hover = self._plan_hands({s: way(s) for s in sides}, odir, leans=[self.tip] * 4 + tilt + [0.0, 0.0],
+                                                           opened=[grip_open] * 3 + [GRIP_CLOSED] * (k + 1) + [GRIP_RELEASE] * 2)
+            hover = {s: way(s)(self.tip_dir[s])[0] for s in sides}
+        else:
+            odir, gap, turned, q_hover = self._plan_hands(
+                {s: [hover[s], grab[s], *via[s], drop[s], away[s]] for s in sides}, odir)
         if min_gap is not None and gap < min_gap:
             self.note("not tried", planned_arm_gap_mm=round(gap * 1000), wanted_mm=round(min_gap * 1000))
             return False
@@ -764,18 +837,29 @@ class Episode:
         self.move_joints(1.5, q_hover, {s: grip_open for s in sides})
         for s in sides:
             self.worst_ik = max(self.worst_ik, float(np.linalg.norm(self.tcp(s) - hover[s])))
-        self.move(1.0, {s: (grab[s], odir[s]) for s in sides})
-        self.move(0.8, {}, {s: GRIP_CLOSED for s in sides})
+        tip = {s: self.lean_sign[s] * self.tip for s in sides}
+        if under_edge:
+            self.lean = {**self.lean, **tip}
+            self.move(0.8, {s: (hover[s] - [0, 0, 0.06], odir[s]) for s in sides})
+            self.move(1.0, {s: (entry[s], odir[s]) for s in sides})
+            self.note("under the edge", tipped_deg=round(np.degrees(self.tip)))
+        else:
+            self.move(1.0, {s: (grab[s], odir[s]) for s in sides})
+        # a tipped hand comes down a little as its lower finger rises, which so stays on the table
+        if under_edge:
+            self.close({s: (grab[s] - [0, 0, self.below_tcp(s, self.tip, GRIP_CLOSED)], odir[s]) for s in sides})
+        else:
+            self.move(0.8, {}, {s: GRIP_CLOSED for s in sides})
         held = {s: self.held_ids(s) for s in sides}
         if self.firm:
             self.note("gripped", points={s: self.grip_firmly(s) for s in sides})
         self.note("closed", near_fingers={s: self.caught(s) for s in sides}, held={s: len(held[s]) for s in sides},
                   **self.cloth_by(sides))
-        self.move(2.0 if peak else 1.0, {s: (via[s][0], odir[s]) for s in sides})
+        self.move(2.0 if peak else 1.0, {s: (via[s][0], odir[s]) for s in sides}, leans={s: self.lean_sign[s] * tilt[0] for s in sides})
         self.note("lifted", near_fingers={s: self.caught(s) for s in sides}, keys=self.keys())
         for i in range(1, len(via[sides[0]])):
-            self.move(1.0 if arc else 1.2 if peak else 1.5, {s: (via[s][i], odir[s]) for s in sides})
-        self.move(1.0 if arc else 1.5, {s: (drop[s], odir[s]) for s in sides})
+            self.move(1.0 if arc else 1.2 if peak else 1.5, {s: (via[s][i], odir[s]) for s in sides}, leans={s: self.lean_sign[s] * tilt[i] for s in sides})
+        self.move(1.0 if arc else 1.5, {s: (drop[s], odir[s]) for s in sides}, leans={s: 0.0 for s in sides})
         self.note("at drop", near_fingers={s: self.caught(s) for s in sides}, keys=self.keys(),
                   **self.cloth_by(sides))
         if square and self.square == "even":
@@ -852,7 +936,7 @@ class Episode:
         self.note("evened out", crease_mm={k: round(v * 1000) for k, v in near.items()}, hand=s, moved_mm=round(moved * 1000), keys=self.keys())
         return drop
 
-    def _plan_hands(self, way: dict, odir: dict):
+    def _plan_hands(self, way: dict, odir: dict, leans=None, opened=None):
         """Which way should each hand face for this fold, and in which arm posture?
 
         A parallel gripper is the same turned 180 degrees about its axis, and often only one
@@ -869,30 +953,46 @@ class Episode:
         the other arm where it is parked). If none manages that, take the widest gap (the
         run then reports the overlap).
 
+        With `leans` (rad at each position, toward `odir`), `odir` is the way the hand goes in under an edge, and
+        way[side] is a function of the turned direction. It sets lean_sign and tip_dir. `opened`: each
+        finger's distance from the middle at each position, where that isn't what it is now.
+
         Returns ({side: opening direction, sign included}, gap in m, {side: degrees turned},
         {side: joint values at the first position})."""
         sides = list(way)
         q_now = {s: self.q[s].copy() for s in "rl"}
         cands = {}
         for s in sides:
-            pts = [np.asarray(p, float) for p in way[s]]
             cands[s] = []
-            for turn in HAND_TURNS:
+            turns = list(HAND_TURNS)
+            if leans is not None:
+                # an arm that bends in one upright plane (pitch) can tip its hand only straight away from its shoulder
+                u, v = np.asarray(odir[s], float), self.grabs[s] - self.d.xanchor[self.ctrl.jids[s][1]]
+                turns = list(TIP_TURNS)
+                straight = np.arctan2(u[0] * v[1] - u[1] * v[0], u[:2] @ v[:2])
+                if abs(straight) < TIP_TURNS.max():  # else it would come from the cloth's side of the edge
+                    turns.append(straight)
+            for turn in turns:
+                ahead = rotz(turn) @ np.asarray(odir[s], float)
+                pts = [np.asarray(p, float) for p in (way[s] if leans is None else way[s](ahead))]
                 for sgn in (1.0, -1.0):
-                    v = sgn * (rotz(turn) @ np.asarray(odir[s], float))
-                    R = gr.tcp_frame([0, 0, -1.0], v)
+                    v = sgn * ahead
+                    tilt = [0.0] * len(pts) if leans is None else [sgn * x for x in leans]
+                    R = tipped_frame(v, tilt[0])
                     self.d.qpos[self.ctrl.qadr[s]] = q_now[s]
                     q, err = self.ctrl.ik_pose(s, pts[0], R, iters=300)  # may start from another posture
                     qs = [q]
-                    for a, b in zip(pts[:-1], pts[1:]):
+                    for a, b, la, lb in zip(pts[:-1], pts[1:], tilt[:-1], tilt[1:]):
                         for f in np.linspace(0, 1, PLAN_STEPS + 1)[1:]:
                             self.d.qpos[self.ctrl.qadr[s]] = qs[-1]
-                            q, e = self.ctrl._ik_once(s, a + f * (b - a), False, 80, None, R)
+                            q, e = self.ctrl._ik_once(s, a + f * (b - a), False, 80, None, tipped_frame(v, la + f * (lb - la)))
                             qs.append(q)
                             err = max(err, e)
                     travel = float(np.abs(qs[0][1:] - q_now[s][1:]).max())
-                    cands[s].append((abs(float(turn)), v, qs, err, travel))
-            reach = [c for c in cands[s] if c[3] < 0.004]
+                    cands[s].append((abs(float(turn)), v, qs, err, travel, sgn, ahead))
+            reach = [c for c in cands[s] if c[3] < (0.004 if leans is None else 0.010)]  # tipped: mostly degrees, 10 is 2
+            if leans is not None:  # rather not one where the arm folds over between two of these points
+                reach = [c for c in reach if np.abs(np.diff([q[1:] for q in c[2]], axis=0)).max() < SWING] or reach
             cands[s] = reach or [min(cands[s], key=lambda c: c[3])]
         a = sides[0]
         b = sides[1] if len(sides) == 2 else None
@@ -918,11 +1018,17 @@ class Episode:
                 best, level = (key, gap, i, j), turned
         gap, i, j = best[1:] if best else widest
         chosen = {a: cands[a][i]} if b is None else {a: cands[a][i], b: cands[b][j]}
+        self.lean_sign, self.tip_dir = {s: c[5] for s, c in chosen.items()}, {s: c[6] for s, c in chosen.items()}
         self.plan_problem = ""
+        grip_now = self.grip
         miss, low = max(c[3] for c in chosen.values()), np.inf
         for k in range(len(chosen[a][2])):
+            if opened:
+                g = float(np.interp(k / PLAN_STEPS, np.arange(len(opened)), opened))
+                self.grip = {**grip_now, **{s: g for s in sides}}
             self.arm_gap({**q_now, **{s: c[2][k] for s, c in chosen.items()}})
             low = min(low, fingers_lowest(self.d, self.finger_meshes, TT)[0])
+        self.grip = grip_now
         if miss > REFUSE_MISS:
             self.plan_problem = f"out of reach by {miss * 1000:.0f} mm"
         elif low < -TABLE_TOL:
@@ -1097,10 +1203,15 @@ class Episode:
     def park(self, sides="rl"):
         """Send the named hands back to their parking places (those not there already)."""
         away = "".join(s for s in sides if np.linalg.norm(self.tcp(s) - PARK[s]) > 1e-3)
+        self.lean = {**self.lean, **{s: 0.0 for s in away}}
         if away:
             straight = [s for s in away if self._can_park(s)]
             if straight:
-                self.move(1.2, {s: (PARK[s], None) for s in straight})
+                miss = self.worst_ik
+                try:
+                    self.move(1.2, {s: (PARK[s], None) for s in straight})
+                except Refused:  # nothing has moved yet
+                    self.worst_ik, straight = miss, []
             if len(straight) < len(away):  # the straight line ends in a posture the arm can't take
                 self.move_joints(1.2, {s: self.q_park[s] for s in away if s not in straight})
             self.note("parked", sides=away, keys=self.keys(),

@@ -166,7 +166,8 @@ class CutleryEyes:
         best = max(both, key=both.get)
         if kind not in self.near:  # no last look to weigh it against
             stay += 0.2
-        return best if both[best] > both[kind] + stay else kind
+        fits = next(o.score for o in got if o.type == best) > 1.1  # else it hardly made the piece out
+        return best if fits and both[best] > both[kind] + stay else kind
 
     # ------------------------------------------------------------ the drawer
     def storage(self) -> StorageMap:

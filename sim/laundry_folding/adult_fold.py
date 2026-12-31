@@ -48,7 +48,11 @@ MIN_FLAP = 0.06  # m, a top's side narrower than this can't be turned over: narr
 FAR = 0.52  # m, no hand lays anything down further away than this
 SIDE_Y = 0.42  # m, nor grabs a long side further to the left or right than this
 HAND_Y = 0.20  # m, a hand working alone covers y from -0.15 to 0.55 on its own side: the middle of that
-INSET = 0.012
+INSET = 0.025  # m, how far inside an edge a hand grabs. This, TIP, GRIP and CLEAR: the one setting of run_grab_sweep.sh
+# that held two layers and let them go at both cloth frictions, 0.5 and 0.25 (docs/runs/grab_1231)
+TIP = np.radians(30)
+GRIP = 0.0025  # m between the closed fingers with nothing in them; on cloth they stop where it pushes back (fg.GRIP_FORCE)
+CLEAR = 0.004  # m, fingertips above the cloth where they let go
 FADE = 0.45  # m, without cloth simulation: how far beyond a hand a pulled leg still moves, less and less
 PADS = (0.25, 0.61, 1.0, 0.61)  # friction: cloth on cloth, table, the fingers' inner faces, the rest of them. Guesses but the third
 SHORT = 0.03  # m, a long flap is let go this much before its mark, like the long trousers' legs
@@ -61,6 +65,7 @@ class Adult:
     """The routines; mixed into the episode with simulated cloth and the one with paper."""
 
     SIZE = "adult"
+    tip = TIP
 
     def drive(self, turn=False, along=0.0):
         """To the other side of the table (`turn`), or `along` metres to the robot's left."""
@@ -119,39 +124,31 @@ class Adult:
         return sign * float(np.quantile(sign * y, 0.995)) if len(y) else None
 
     def at_end_edge(self, x, sign):
-        """(where to grab the edge on the left or right at this x, the edge's direction there). A pinch only holds
+        """(where to grab the edge on the left or right at this x, the way into the cloth from it). A pinch only holds
         near an edge: 5 cm inside the shoulder the fingers slid off and it stayed where it was (hal, adult1)."""
         a, b = self.end_edge(x - 0.015, sign), self.end_edge(x + 0.015, sign)
         u = np.array([0.03, b - a, 0.0]) if a is not None and b is not None else np.array([1.0, 0, 0])
         u /= np.linalg.norm(u)
         inward = np.array([-u[1], u[0], 0.0]) * -sign
-        return np.array([x, self.end_edge(x, sign), fg.TT]) + self.inset * inward, u
+        return np.array([x, self.end_edge(x, sign), fg.TT]) + self.inset * inward, inward
 
-    def across(self, ys, line, grab_x=None, shoulder=None):
-        """Turn the near side over the line x = `line`, with the hands at the two `ys`. `shoulder`: the hand
-        that takes the edge at the shoulder, on its own side, instead of the side edge."""
+    def across(self, ys, line, spread=False):
+        """Turn the near side over the line x = `line`, with the hands at the two `ys`. `spread`: pull the cloth taut
+        between the hands if the arms reach."""
         ys = sorted(ys)
         grab, drop, odir = {}, {}, {}
         for s, y in zip("rl", ys):
-            x = self.edge(y) if grab_x is None else grab_x
-            grab[s] = np.array([max(x + self.inset, TABLE["x"][0] + 0.015), y, fg.TT])
-            to = 2 * line - grab[s][0]
-            drop[s] = np.array([min(to, FAR), y, fg.TT])
-            odir[s] = np.array([0.0, 1.0, 0.0])
-        if grab_x is None and all(line - g[0] < 0.05 for g in grab.values()):
+            grab[s] = np.array([max(self.edge(y) + self.inset, TABLE["x"][0] + 0.015), y, fg.TT])
+            drop[s] = np.array([min(2 * line - grab[s][0], FAR), y, fg.TT])
+            odir[s] = np.array([1.0, 0.0, 0.0])
+        if all(line - g[0] < 0.05 for g in grab.values()):
             return  # it went over with the part before (paper always does): what would be grabbed is the crease
-        for s in grab if shoulder else ():  # a top: both corners by the edge at the end
-            sign = 1 if s == "l" else -1
-            grab[s], odir[s] = self.at_end_edge(grab[s][0] + (0 if s == shoulder else 0.012), sign)
-            drop[s] = np.array([min(2 * line - grab[s][0], FAR), grab[s][1] + sign * TAUT, fg.TT])
-        turns = (odir[shoulder], np.array([1.0, 0, 0]), np.array([0, 1.0, 0])) if shoulder else ()
         # Up as high as the flap is wide, over the crease, and down: carried lower (7 to 10 cm, hal's adult1), the
         # side of a T-shirt was dragged over itself instead of turning, and pulled out of the fingers.
-        # the shoulder's hand turned to another angle if the arm can't take the edge squarely, and laid down up to
-        # 6 cm nearer if it can't reach that far
+        # Laid down up to 6 cm nearer if it can't reach that far.
         for nearer, slack in ((0.0, 0.0), (0.0, TAUT), (0.03, TAUT), (0.06, TAUT)):
-            to = {s: drop[s] - [nearer if drop[s][0] > FAR - 0.03 else 0, (slack if s == "l" else -slack) if shoulder else 0, 0] for s in drop}
-            if any(self.carry(grab, to, {**odir, shoulder: u} if shoulder else odir, peak=True, soft=True) for u in turns or (None,)):
+            to = {s: drop[s] - [nearer if drop[s][0] > FAR - 0.03 else 0, (slack if s == "l" else -slack) if spread else 0, 0] for s in drop}
+            if self.carry(grab, to, odir, peak=True, soft=True, under_edge=True):
                 drop = to
                 break
         else:
@@ -167,11 +164,11 @@ class Adult:
             if x is None or to is None or x - to < 0.015:
                 continue
             grab[s], drop[s] = np.array([x + self.inset, y, fg.TT]), np.array([to + self.inset, y, fg.TT])
-            grab[s][2] = self.top_at(grab[s][:2])
-            odir[s] = np.array([0.0, 1.0, 0.0])
+            grab[s][2] = self.top_at([x - 0.03, y])  # the lower finger slides in on the leg underneath
+            odir[s] = np.array([1.0, 0.0, 0.0])
         if grab:
             self.pulling = True
-            self.carry(grab, drop, odir, lift=0.03, rise=0.0)
+            self.carry(grab, drop, odir, lift=0.03, rise=0.0, under_edge=True)
             self.pulling = False
             now = [drop[s][:2] - [self.inset, 0] for s in drop]  # that is where the edge is from here on
             self.laid = [p for p in self.laid if min(abs(p[1] - q[1]) for q in now) > 0.1] + now
@@ -214,7 +211,7 @@ class Adult:
             self.peak_height = self.end_lift
             try:
                 return self.carry({s: p + [0, y0 - along, 0] for s, p in z.items()}, {s: p + [0, y1 - along, 0] for s, p in z.items()},
-                                  {s: np.array([1.0, 0, 0]) for s in xs}, peak=True, soft=True,
+                                  {s: np.array([0, -sign, 0.0]) for s in xs}, peak=True, soft=True, under_edge=True,
                                   min_gap=fg.HANDS_CLEAR if len(xs) == 2 else None)
             except fg.Refused:  # on the way to the cloth, which the plan doesn't look at
                 if min(self.grip[s] for s in xs) < 0.5 * fg.GRIP_OPEN:
@@ -261,10 +258,36 @@ class Adult:
         else:
             raise fg.Refused(f"no adult routine for {self.kind} yet")
 
+    def sleeve_in(self):
+        """Turn what sticks out on the near side over the line of the side seam at the hem. False if nothing does."""
+        c, k = self.plan_cloth(), self.plan_keys()
+        at = k[4:6, 1].mean()  # beside the hem, where no sleeve lies
+        line = np.quantile(c[np.abs(c[:, 1] - at) < 0.08, 0], 0.01)
+        tip = c[c[:, 0].argmin()]
+        if tip[0] > line - 0.03:
+            return False
+        x0 = TABLE["x"][0] + 0.015
+        first = "l" if tip[1] > 0 else "r"
+        if tip[0] + self.inset > x0:
+            ways = [(first, np.array([tip[0] + self.inset, tip[1], fg.TT]), np.array([1.0, 0, 0]))]
+        else:  # the tip hangs over the table's edge: take the sleeve by one of its sides there. The pitch arms only
+            # reach in away from their shoulder, so for them it is the side toward the hem, with either hand
+            sides = [self.at_end_edge(x0 + self.inset, e) for e in (1, -1)]
+            ways = [(h, *g) for h in (first, "lr".replace(first, "")) for g in sides]
+        for hand, g, u in ways:
+            to = np.array([min(2 * line - g[0], FAR), g[1], fg.TT])
+            if self.carry({hand: g}, {hand: to}, {hand: u}, peak=True, soft=True, under_edge=True):
+                break
+        else:
+            raise fg.Refused(self.plan_problem)
+        self.park()
+        return True
+
     def fold_top(self):
         k = self.plan_keys()
         strip = min(STRIP, float(np.ptp(k[[0, 1, 4, 5], 0].reshape(2, 2).mean(0))) - 2 * MIN_FLAP)
         for side in range(2):
+            self.sleeve_in()  # which leaves a straight side the robot can take from the front at both corners
             k = self.plan_keys()
             i = (0, 4) if k[0][0] + k[4][0] < k[1][0] + k[5][0] else (1, 5)
             if side == 0:
@@ -275,24 +298,13 @@ class Adult:
                 line = float(np.quantile(body, 0.995)) - strip
             ys = [float(np.clip(k[j][1], -SIDE_Y, SIDE_Y)) for j in i]
             ys = [y - 0.02 * np.sign(y - np.mean(ys)) for y in ys]
-            self.across(ys, line, grab_x=float(k[list(i), 0].min()), shoulder="l" if k[i[0]][1] > 0 else "r")
+            self.across(ys, line, spread=True)
             self.drive(turn=True)
         clean = 0
         for _ in range(6):  # sleeves and whatever else sticks out of the strip, from both sides
-            c, k = self.plan_cloth(), self.plan_keys()
-            at = k[4:6, 1].mean()  # beside the hem, where no sleeve lies
-            line = np.quantile(c[np.abs(c[:, 1] - at) < 0.08, 0], 0.01)
-            tip = c[c[:, 0].argmin()]
-            clean = 0 if tip[0] < line - 0.03 else clean + 1
+            clean = 0 if self.sleeve_in() else clean + 1
             if clean == 2:
                 break
-            if not clean:
-                g = np.array([max(tip[0] + self.inset, TABLE["x"][0] + 0.015), tip[1], fg.TT])
-                hand = "l" if g[1] > 0 else "r"
-                u = np.array([0, 1.0, 0])
-                if g[0] > tip[0] + self.inset + 0.005:  # the tip hangs over the table's edge: take the side of it instead
-                    g, u = self.at_end_edge(g[0], 1 if hand == "l" else -1)
-                self.carry({hand: g}, {hand: np.array([min(2 * line - g[0], FAR), g[1], fg.TT])}, {hand: u}, soft=True)
             self.drive(turn=True)
         if np.quantile(self.plan_cloth()[:, 0], [0.02, 0.98]).mean() > MIDDLE:
             self.drive(turn=True)  # the ends are turned over from the side where the strip is nearer
@@ -410,6 +422,8 @@ def lay_out():
     for k in fg.CENTRE:
         fg.CENTRE[k], fg.BASE_YAW[k] = (MIDDLE, 0.0), 0.0
     # tops a little nearer: the hands turn the ends over at the middle of the strip, about as far as the pitch arms reach
+    fn.FACES, fn.CLOTH_RADIUS = True, 0.1  # as in run_grab_sweep.sh
+    fg.GRIP_CLOSED, fg.DROP_CLEAR = GRIP / 2, CLEAR
     fg.CENTRE["top_short"] = (MIDDLE - 0.04, 0.0)
     fg.FAR_EDGE.clear()
     fg.LAYOUTS.clear()
@@ -444,7 +458,7 @@ def main():
     ap.add_argument("--paper", action="store_true", help="check the plan and the arms' motion without cloth")
     ap.add_argument("--one-hand", action="store_true", help="turn the ends over with one hand even where two could")
     ap.add_argument("--eyes", action="store_true", help="plan from the head camera's pictures (fold_eyes.py)")
-    ap.add_argument("--grip", type=float, default=2 * fg.GRIP_CLOSED, help="m between the closed fingers")
+    ap.add_argument("--grip", type=float, default=GRIP, help="m between the closed fingers")
     ap.add_argument("--ends-from", nargs=2, metavar=("CUT_NPZ", "FOLD"), default=None, help="trousers: take the cloth as it lay before"
                     " this fold in a cut recording (cloth_mm, fold, event) of the same garment, and fold only the ends")
     ap.add_argument("--end-lift", type=float, default=Adult.end_lift, help="how high the ends are carried, as a share of how far")

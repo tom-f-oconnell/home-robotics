@@ -92,6 +92,9 @@ def line_up(views, lines, rack, sd=(0.004, 0.006), drive=0.003):
 
     o, Ro = rack
     first = [v.f for v in views]
+    alone = [line_up([v], lines, rack, sd, drive) for v in views] if len(views) > 1 else []
+    for v, f in zip(views, first):
+        v.f = f
     edges = []
     for f in first:
         P, D = [], []
@@ -148,6 +151,20 @@ def line_up(views, lines, rack, sd=(0.004, 0.006), drive=0.003):
         if all(max(abs(k[1] - o[1]), abs(k[2] - o[2])) > 0.0061 for o in apart):
             apart.append(k)
     cost, q = min((solve(k[3], (5.0, 2.5)) for k in apart[:3]), key=lambda k: k[0])
+    # One of the pictures can settle a few mm off, and then nothing fits in it. So start again from what each
+    # picture says by itself.
+    for f in alone:
+        t = np.r_[f[:6], np.zeros(2 * len(views))]
+        for k in range(len(views)):
+            near = []
+            for x in np.arange(-3, 4) * 0.003:
+                for y in np.arange(-3, 4) * 0.003:
+                    t[6 + 2 * k:8 + 2 * k] = x, y
+                    near.append((float((res(t, 5) ** 2).sum()), x, y))
+            t[6 + 2 * k:8 + 2 * k] = min(near)[1:]
+        other = solve(t, (2.5,))
+        if other[0] < 0.995 * cost:  # less than that says nothing about which is right
+            cost, q = other
     move(q)
     return q
 

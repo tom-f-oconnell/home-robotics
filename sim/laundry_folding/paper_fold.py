@@ -54,6 +54,9 @@ class PaperSim:
         self.state_0 = SimpleNamespace(particle_q=SimpleNamespace(numpy=lambda: self.v * fg.CM))
         self.model = SimpleNamespace(tri_indices=SimpleNamespace(numpy=lambda: tris))
 
+    def squeeze(self, h):
+        return 0.0
+
     def set_robot_target(self, p):
         pass
 
@@ -92,9 +95,9 @@ class PaperEpisode(fg.Episode):
     def _make_sim(self, v, device, substeps, bend):
         return PaperSim(v, self._given.triangles)
 
-    def _plan_hands(self, way, odir):
-        self._way = {s: np.array(w[1], float) for s, w in way.items()}  # where each hand grabs
-        return super()._plan_hands(way, odir)
+    def _plan_hands(self, way, odir, leans=None, opened=None):
+        self._way = {s: np.array(self.grabs[s], float) for s in way}  # where each hand grabs
+        return super()._plan_hands(way, odir, leans, opened)
 
     def even_out(self, drop, odir):
         return drop  # paper folds when it is let go, so there is no crease to look at yet
