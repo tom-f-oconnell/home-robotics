@@ -35,7 +35,7 @@ def test_points(shape, points, trousers, used, deg):
     assert off.max() < 0.06, off
 
 
-def view(cloth=None, shadow=None):
+def view(cloth=None, shadow=None, dark=0.55):
     """A camera 1 m above a table's front edge, looking forward and down, on an even floor."""
     a = np.radians(55)
     R = np.c_[[0, -1, 0], [-np.sin(a), 0, -np.cos(a)], [np.cos(a), 0, -np.sin(a)]]
@@ -51,7 +51,7 @@ def view(cloth=None, shadow=None):
     if shadow is not None:
         m = np.zeros(im.shape[:2], np.uint8)
         cv2.fillPoly(m, [np.round(f.project(np.c_[shadow, np.full(len(shadow), 0.75)])).astype(np.int32)], 1)
-        im[m > 0] = (im[m > 0] * 0.55).astype(np.uint8)
+        im[m > 0] = (im[m > 0] * dark).astype(np.uint8)
     im[:] = np.clip(im + np.random.default_rng(0).normal(0, 2, im.shape), 0, 255).astype(np.uint8)
     return [(f, None)]
 
@@ -66,3 +66,13 @@ def test_find_on_table():
     assert np.linalg.norm(r.p - to(SHIRT_P), axis=1).max() < 0.05
     area = 0.5 * abs(np.cross(np.c_[SHIRT, np.zeros(12)], np.c_[np.roll(SHIRT, -1, 0), np.zeros(12)])[:, 2].sum())
     assert abs((r.seen > 0).sum() * garment.RES**2 / area - 1) < 0.06  # the shadow isn't cloth
+
+
+def test_dark_shadow_beside_garment():
+    """Where a gripper's shadows overlap, the table is darker than any one shadow; it still isn't cloth."""
+    t = garment.Table(view(), (0.2, 1.1, -0.7, 0.7), 0.75)
+    cloth = np.array([[.4, -.1], [.4, .4], [.7, .4], [.7, -.1]])
+    shade = np.array([[.5, -.4], [.5, -.3], [.6, -.3], [.6, -.4]])
+    m = t.outline(view(cloth, shade, dark=0.25))
+    y = garment.SPAN[3] - np.nonzero(m)[1] * garment.RES
+    assert y.min() > -0.12 and y.max() > 0.38

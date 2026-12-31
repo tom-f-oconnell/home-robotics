@@ -124,8 +124,17 @@ class Table:
         n, parts, st, _ = cv2.connectedComponentsWithStats(m)
         if n < 2:
             return None
-        # an arm across a sleeve cuts it in two, so keep every piece that isn't a speck
-        return np.isin(parts, 1 + np.flatnonzero(st[1:, 4] > 0.02 * st[1:, 4].max())).astype(np.uint8) * 255
+        # An arm across a sleeve cuts it in two, so keep every piece that isn't a speck and has the garment's hue.
+        # Without the second rule the dark shadow of a gripper beside the garment counts as cloth.
+        tint = r - light[..., None]
+        main = 1 + int(st[1:, 4].argmax())
+        of = np.median(tint[parts == main], 0)
+        keep = [main]
+        for i in range(1, n):
+            if i != main and st[i, 4] > 0.02 * st[main, 4]:
+                if np.linalg.norm(of) < 0.15 or np.median(tint[parts == i], 0) @ of > 0.5 * of @ of:
+                    keep.append(i)
+        return np.isin(parts, keep).astype(np.uint8) * 255
 
 
 def fit_picture(m, side=SIDE, margin=MARGIN):
