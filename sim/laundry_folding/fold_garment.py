@@ -100,7 +100,8 @@ GRIP_FORCE = 2.0  # N: with fn.FACES the fingers stop closing where the cloth pu
 # the simulated cloth lets the fingers through somewhere above 7 N (edge_bench.py, a trouser edge, 2026-12-31)
 TOUCH = 1.0  # N on the cloth at which a hand coming straight down stops
 CLOSE_STEP = 0.0004  # m per frame and finger, a quarter of that once the cloth pushes back
-STEADY = 12  # frames in which a finger has moved less than 0.6 CLOSE_STEP: it has closed
+STEADY = 40  # frames in which a finger has moved less than 0.6 CLOSE_STEP: it has closed. With 12, a hand lifted off while the cloth
+# still held the fingers 17 mm apart for a moment, and lost a sleeve (run_edge_sweep.sh, case 20)
 SWING = 0.8  # rad, most a joint may turn between two points of the plan
 TIP_BACK = 0.05  # m, it comes down this far outside the edge
 HAND_TURNS = np.radians([0, 30, -30, 60, -60, 90])
@@ -271,7 +272,7 @@ def press_on(g, push):
     and gives way above it. A real gripper presses on like this while it carries. Frozen where it first met 2 N, the simulated one lost
     the cloth as it lifted, because the wad between the fingers got thinner (hal, adult14)."""
     if push < 0.75 * GRIP_FORCE:
-        return max(GRIP_CLOSED, g - CLOSE_STEP / (1 if push < 0.15 * GRIP_FORCE else 4))
+        return max(GRIP_CLOSED, g - CLOSE_STEP * min(1.0, 2 * (1 - push / GRIP_FORCE)))  # full speed below half the force
     return g + CLOSE_STEP / 4 if push > 1.5 * GRIP_FORCE else g
 
 

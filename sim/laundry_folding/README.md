@@ -144,9 +144,10 @@ them got thinner. They now press on until told to open, as a real gripper does. 
 **A fifth fault: cloth that gets into a finger is trapped there.** Newton looked for contacts within 9 mm, so cloth 3 mm inside a finger met all the surface round it and was pushed
 every way at once, with 200 to 700 N. With `FACE_GAP` at 0.2 cm the two edges where that happened close normally, at 2 to 3 N (coarse, CPU, closing only).
 
-First half of `run_edge_sweep.sh` on the 3090 (534bcf6, trousers, friction 0.25): 14 of 16 clean (over half the edge held, nothing in the fingers, nothing coming up with the open hand), 8 of 8 with fingers 4 times as
-hard (`SHAPE_PRESS`). A tipped hand holds nearly all of the edge, one straight down 69 to 78%. On whole trousers (adult15, 2 N, `SHAPE_PRESS` 1) the right hand held, landed 4.6 cm off and let go cleanly; the left lost its edge.
-The routine now uses 5 N and the harder fingers.
+`run_edge_sweep.sh` on the 3090 (534bcf6, 32 cases, one run each): 24 clean (over half the edge held, nothing in the fingers, nothing coming up with the open hand). With fingers 4 times as hard (`SHAPE_PRESS`) 14 of 16,
+otherwise 10 of 16. A tipped hand holds 85 to 100% of the edge when it holds at all, one straight down 68 to 94%. Tipped with 5 N and hard fingers was clean on the trousers in 3 of 3 but lost the T-shirt's sleeve: the hand lifted while
+bunched cloth still held the fingers 17 mm apart, and they closed too slowly to catch it. They now wait for the cloth to settle (`STEADY`) and close faster (`press_on`), which has not been run on the 3090 yet (`run_sleeve_check.sh`).
+On whole trousers, fold 1 (tall_onepost): with 2 N and softer fingers the left hand lost its edge (adult15); with 5 N and the harder ones both held and let go cleanly.
 
 **Checked without cloth only** (`--paper`, Seen_8): both designs fold a whole T-shirt, long trousers and shorts. The pitch arms can tip a hand only straight away from the shoulder, so they turn the ends on their left and right over with the
 hand straight down. A T-shirt's sleeve is now tucked in before its side is folded, which gives both hands a straight edge facing the robot. Known miss: T-shirt Seen_3.
