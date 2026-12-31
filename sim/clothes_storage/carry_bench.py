@@ -42,6 +42,7 @@ import warp as wp
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "laundry_folding"))
 import fold_newton as fn  # noqa: E402
 import grasp_bench as gb  # noqa: E402
+import tangle_check as tc  # noqa: E402
 
 CM, TT = fn.CM, fn.TABLE_TOP
 X_TABLE = fn.TABLE["x"][0]
@@ -68,6 +69,13 @@ def folded(width, length, cell, over, grip, gap=0.004):
         p, q, r, t = i * (nw + 1) + j, (i + 1) * (nw + 1) + j, (i + 1) * (nw + 1) + j + 1, i * (nw + 1) + j + 1
         tri += [(p, q, r), (p, r, t)] if (i + j) % 2 else [(p, q, t), (q, r, t)]
     return v, np.array(tri), np.repeat(layer, nw + 1), np.repeat(x if grip == "open" else nl - x, nw + 1)
+
+
+def crossed(frames, tri, every=30):
+    """Edges that pass through another part of the cloth: "at the start/at worst/at the end". A sound run stays near 0."""
+    e = tc.edges_of(tri)
+    n = [len(tc.crossings(np.asarray(f, float), tri, e)) for f in [*frames[::every], frames[-1]]]
+    return f"{n[0]}/{max(n)}/{n[-1]}"
 
 
 def rigid_fit(a, b):
@@ -246,6 +254,7 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
              on_table=bool(c[:, 2].min() > TT - 0.02), wall_s=round(time.perf_counter() - t0))
     out.mkdir(parents=True, exist_ok=True)
     name = f"{robot}_{pick}_{grip}_o{100 * over:g}_i{1000 * inset:g}_c{closed * 1000:g}_t{tilt:g}_{r['size_cm']}_v{speed:g}" + ("" if tip_gap is None else f"_l{1000 * tip_gap:g}") + f"_op{1000 * opened:g}" + (f"_a{100 * apart:g}" if apart else "")
+    r["crossed"] = crossed(frames, tri)
     np.savez_compressed(out / f"{name}.npz", cloth=np.array(frames[::10], np.float16), hand=np.array(hands[::10]), tris=tri,
                         layer=layer, result=json.dumps(r, default=float))
     path = out / "carry.csv"

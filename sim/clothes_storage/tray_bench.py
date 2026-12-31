@@ -143,7 +143,7 @@ def bench(rec, edge, beyond, press, mu, device, out, sway=True, slope=False, swe
              spread_cm=round(float(d.mean()), 1), spread_max=round(float(np.percentile(d, 95)), 1),
              cover=round(fn.footprint_area(c, tri) / fn.footprint_area(start, tri), 2),
              off_cm=round(100 * float(before[:, 0].mean() - c[:, 0].mean()), 1),
-             height0_cm=round(100 * float(start[:, 2].max() - TT - lift), 1), height_cm=round(100 * float(c[:, 2].max() - TT), 1), wall_s=round(time.perf_counter() - t0))
+             height0_cm=round(100 * float(start[:, 2].max() - TT - lift), 1), height_cm=round(100 * float(c[:, 2].max() - TT), 1), crossed=cb.crossed(frames, tri), wall_s=round(time.perf_counter() - t0))
     out.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out / f"{Path(rec).parent.name}_{r['recording']}{r['size_cm'] if rec == 'pile' else ''}_{edge}{'_slope' * slope}{'_sweep' * sweep}_b{100 * beyond:g}_{mu[0]}_{mu[1]}_{mu[2]}.npz", cloth=np.array(frames[::6], np.float16),
                         path=np.array(path[::6]), tris=tri, tray=[L, width + 0.02], grip_x=grip_x, result=json.dumps(r))
