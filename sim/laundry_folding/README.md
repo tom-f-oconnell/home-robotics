@@ -123,6 +123,14 @@ earlier grip figures mean nothing), and the two garments, which differ only in t
 Tom's trousers weighs about 0.35 N, so the grip should do without help. Halving the substeps to 5 halves the time: 4 crossing
 edges, 8 layers hold 3 N (tall), but the cloth stretches more. **No folding score has been confirmed with the new settings yet.**
 
+**A fourth fault, not fixed in the folding routine yet: fingertips go through the cloth.** Newton keeps only the cloth's points out of the fingers, not
+its faces. The tips come down through the cloth, close, and carry it threaded on them. In the first T-shirt folds with the settings above (2 on each design),
+cloth was inside the fingers in all 8 grips from the moment they closed, and some of it was dragged up to 9 cm as the hand left (long trousers: 23 cm).
+So those folds and the grip rows in the table above, whose fingers came down the same way, don't show a real grip. `fold_newton.FACES = True` keeps faces out as well, at little cost, because it is limited to the fingers.
+With it, a pinch from straight above mostly loses the lower layer or overstretches the cloth. On the grasp bench (two layers, friction 0.5, CPU, one try each) a hand
+tipped 45 degrees with one finger in under the edge, closed to 2.5 mm, held both layers in 5 of 5 settings; letting go was clean in 1. Both designs can tip a
+hand that way, away from the robot, anywhere from 20 to 50 cm in front of them. `run_grab_sweep.sh` looks for the settings to use.
+
 **Layers now start to slide late.** On tilted cloth (`layer_friction.py`, one run per case, 0.5 s) they hold when they should, but at friction 0.5
 and a slope of 0.7 the top one slid 0.65 cm where 20 cm is expected; it took a slope of 1.0 to slide freely (8.6 cm). So 0.5 acts more like 0.6 to 0.7. At 0.25 it
 slid 3.6 cm at a slope of 0.45 (22 expected). Contact without the 10 times stiffening slides better but holds stacks worse. This flatters folds and
