@@ -323,7 +323,7 @@ class StandIn(PracticeRobot):
 
     def rest(self):
         s = self.sim
-        s._arm_path_clear = lambda hand, way, n=8, base=None: self._sync()._arm_path_clear(hand, way, n, base)
+        s._arm_path_clear = lambda hand, way, n=8, base=None, **more: self._sync()._arm_path_clear(hand, way, n, base, **more)
         busy = [h for h in s.hands if h not in s.parked]
         for h in busy:
             if not s.park(h):  # not clear from here: straight up first
@@ -412,7 +412,10 @@ class StandIn(PracticeRobot):
         mujoco.mj_kinematics(m, d)
         mujoco.mj_camlight(m, d)
         if self._self is None:
+            # no edge smoothing for object numbers: some graphics drivers blend neighbouring ones into wrong numbers
+            smooth, m.vis.quality.offsamples = m.vis.quality.offsamples, 0
             self._self = mujoco.Renderer(m, *self.size)
+            m.vis.quality.offsamples = smooth
             self._self.enable_segmentation_rendering()
         k, c = m.camera(CAMS[camera]).id, self.cams[camera]
         d.cam_xpos[k] += c.dp

@@ -173,6 +173,9 @@ def render(designs, rng, wear=0.5, light=0.35, noise=0.012, table_rgb=(0.72, 0.6
     r = mujoco.Renderer(m, H, W)
     r.update_scene(d, "top")
     img = r.render().astype(float) / 255
+    r.close()
+    m.vis.quality.offsamples = 0  # no edge smoothing for object numbers: some graphics drivers blend neighbouring ones into wrong numbers
+    r = mujoco.Renderer(m, H, W)
     r.enable_segmentation_rendering()
     r.update_scene(d, "top")
     seg = r.render()[..., 0].copy()

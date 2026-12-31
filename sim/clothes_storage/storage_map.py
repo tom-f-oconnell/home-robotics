@@ -92,7 +92,13 @@ def camera_points(world, camera, h=480, w=640):
         r.enable_depth_rendering()
         r.update_scene(d, camera=camera)
         z = r.render().copy()
-        r.disable_depth_rendering()
+    finally:
+        r.close()
+    # no edge smoothing for object numbers: some graphics drivers blend neighbouring ones into wrong numbers
+    smooth, m.vis.quality.offsamples = m.vis.quality.offsamples, 0
+    r = mujoco.Renderer(m, h, w)
+    m.vis.quality.offsamples = smooth
+    try:
         r.enable_segmentation_rendering()
         r.update_scene(d, camera=camera)
         seg = r.render().copy()
