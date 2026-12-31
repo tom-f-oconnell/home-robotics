@@ -435,7 +435,7 @@ def lay_out():
     for k in fg.CENTRE:
         fg.CENTRE[k], fg.BASE_YAW[k] = (MIDDLE, 0.0), 0.0
     fn.FACES, fn.CLOTH_RADIUS = True, 0.1  # as in run_grab_sweep.sh
-    fn.SHAPE_PRESS, fg.GRIP_FORCE = 4.0, 5.0  # clean on the trousers' edge in all 4 cases with these, tipped or straight down (run_edge_sweep.sh)
+    fn.SHAPE_PRESS, fg.GRIP_FORCE = 4.0, 10.0  # harder fingers: clean in 14 of 16 cases of run_edge_sweep.sh, softer 10. 10 N slips less than 5 (grip_bench.py)
     fg.GRIP_CLOSED, fg.DROP_CLEAR = GRIP / 2, CLEAR
     fg.FAR_EDGE.clear()
     fg.LAYOUTS.clear()

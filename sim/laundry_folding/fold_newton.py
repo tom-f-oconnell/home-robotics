@@ -453,8 +453,11 @@ class FoldSim:
         return out
 
     def squeeze(self, h):
-        """N with which the cloth pushes the fingers of hand `h` apart, for the finger where it is more."""
-        return max(float(v @ self._opening(h, f)) for f, v in self.finger_forces(h).items())
+        """N with which the cloth pushes the fingers of hand `h` apart: the mean of the two, but at most twice what the lesser feels, and
+        at least a third of the greater. By the greater alone, one finger pushing a bunch of cloth along the table stopped the other
+        4 cm away (hal, adult16_top_pitch)."""
+        a, b = sorted(float(v @ self._opening(h, f)) for f, v in self.finger_forces(h).items())
+        return max(min(0.5 * (a + b), 2 * a), b / 3)
 
     def press(self, h):
         """N with which cloth pushes the fingers of hand `h` up, both together."""
