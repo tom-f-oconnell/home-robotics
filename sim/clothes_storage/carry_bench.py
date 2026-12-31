@@ -57,10 +57,10 @@ def folded(width, length, cell, over, grip, gap=0.004):
     layer = np.where(a <= nl, first, 3 - first)
     z = layer.astype(float)
     z[a == nl] = 1.5
-    z[2 * nl] = 0.5  # the first fold's turn, at the open side
+    z[2 * nl] = 2.5  # the first fold's turn, at the open side: it joins layers 2 and 3 (was 0.5 until 2026-12-31: through layer 1)
     d = (nl - x if grip == "spine" else x) * cell  # from the edge the hand takes
     # the outer layer goes round the inner one at the spine
-    d = d - np.where((a == nl) & (first == 0), gap, 0)
+    d = d + np.where((a == nl) & (first == 0), -gap if grip == "spine" else gap, 0)
     y = np.linspace(-width / 2, width / 2, nw + 1)
     v = np.stack([np.repeat(X_TABLE - over + d, nw + 1), np.tile(y, len(s)), np.repeat(TT + 0.009 + gap * z, nw + 1)], 1)
     tri = []
