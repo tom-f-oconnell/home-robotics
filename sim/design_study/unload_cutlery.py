@@ -339,7 +339,9 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0), seen=None):
 
     for grip in range(3):
         got = None
-        for _ in range(4):
+        for _ in range(10):
+            if not grips:
+                return done("plan pick, high arm", False, "no grip left")
             rels = [(Rt.T @ (c - p), Rt.T @ R) for p, Rt in (hand(*k) for k in grips)]
             # the slot farthest from the knives already there first: beside one, a few degrees
             # of swing in the fingers are enough to hit its handle
@@ -352,10 +354,12 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0), seen=None):
             if not fit:
                 return done("plan block", False, _why(st))
             i = pairs[fit[1]][0]
-            p, Rt = hand(*grips.pop(i))
+            back, lean, turn = grips.pop(i)
+            p, Rt = hand(back, lean, turn)
             got = u._plan_any([[(p - 0.10 * Rt[:, 2], Rt), (p, Rt)]], [name], openings=[0.025], tries=800, stats=(st := {}))
             if got:
                 break
+            grips = [k for k in grips if k[1:] != (lean, turn)] or grips  # a cm along the handle won't bring it in reach
         if not got:
             return done("plan pick, high arm", False, _why(st))
         lie = got[0]
