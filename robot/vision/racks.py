@@ -344,30 +344,42 @@ class RackFinder:
         q = full(z)
         return q, *pose(q)
 
+    def _inside(self, t, along=24, across=5):
+        """Points spread over a knife's upper side, away from its outline."""
+        L, wh, wd, lh = self.cat[t].dims
+        P = np.concatenate([np.stack(np.meshgrid(np.linspace(lo + 0.008, hi - 0.008, along), np.linspace(-0.6, 0.6, across) * w), -1).reshape(-1, 2)
+                            for lo, hi, w in ((-L / 2, L / 2 - lh, wh / 2), (L / 2 - lh, L / 2, wd / 2))])
+        return np.c_[P, np.full(len(P), THICK)]
+
+    def _bare(self, v, X):
+        """Which of the points X (..., 3) are in the picture with no edge near them."""
+        if not hasattr(v, "near"):
+            v.near = v.dt.min(0)
+        u = np.round(v.f.project(X.reshape(-1, 3)) - v.o).astype(int)
+        H, W = v.near.shape
+        ok = (u >= 0).all(1) & (u[:, 0] < W) & (u[:, 1] < H)
+        out = np.zeros(len(u), bool)
+        out[ok] = v.near[u[ok, 1], u[ok, 0]] > 1.5
+        return out.reshape(X.shape[:-1])
+
     def plain(self, views, t, pos, R):
         """Share of a knife's inside that no edge crosses: a real one hides the wires below it."""
-        L, wh, wd, lh = self.cat[t].dims
-        P = np.concatenate([np.stack(np.meshgrid(np.linspace(lo + 0.008, hi - 0.008, 24), np.linspace(-0.6, 0.6, 5) * w), -1).reshape(-1, 2)
-                            for lo, hi, w in ((-L / 2, L / 2 - lh, wh / 2), (L / 2 - lh, L / 2, wd / 2))])
-        P = np.c_[P, np.full(len(P), THICK)] @ R.T + pos
-        out = []
-        for v in views:
-            if not hasattr(v, "near"):
-                v.near = v.dt.min(0)
-            u = np.round(v.f.project(P) - v.o).astype(int)
-            H, W = v.near.shape
-            ok = (u >= 0).all(1) & (u[:, 0] < W) & (u[:, 1] < H)
-            out.append((v.near[u[ok, 1], u[ok, 0]] > 1.5).sum() / len(P))
-        return float(np.mean(out))
+        P = self._inside(t) @ R.T + pos
+        return float(np.mean([self._bare(v, P).mean() for v in views]))
 
     def _lying(self, views, t, o, Ro, half, step=0.012, keep=12):
         """Places for a knife that lies any way round: a coarse search in one picture, the best in all."""
         xs, ys = (np.arange(-h + 0.04, h - 0.04 + 1e-6, step) for h in half)
         turns = np.arange(48) * np.pi / 24
         S = self._slide(views[:1], t, o, Ro, xs, ys, turns, 6.0)
-        inside = self.cat[t].dims[0] / 2 - 0.03  # its ends stay in the rack
+        inside = self._inside(t, 10, 3)
+        for k, a in enumerate(turns):  # places along the wires would crowd out the knife, but it hides them
+            at = np.stack([self.stand(t, x, y, turn=a)[0] for x in xs for y in ys])
+            P = (at[:, None] + inside @ self.stand(t, 0.0, 0.0, turn=a)[1].T) @ Ro.T + o
+            S[k] *= self._bare(views[0], P).mean(1).reshape(len(xs), len(ys))
+        reach = self.cat[t].dims[0] / 2 - 0.03  # its ends stay in the rack
         for k, a in enumerate(turns):
-            S[k][(np.abs(xs)[:, None] + inside * abs(np.cos(a)) > half[0]) | (np.abs(ys)[None] + inside * abs(np.sin(a)) > half[1])] = -1
+            S[k][(np.abs(xs)[:, None] + reach * abs(np.cos(a)) > half[0]) | (np.abs(ys)[None] + reach * abs(np.sin(a)) > half[1])] = -1
         got = []
         while len(got) < 12 * keep and S.max() > 0.2:
             k, i, j = np.unravel_index(S.argmax(), S.shape)
@@ -406,7 +418,7 @@ class RackFinder:
         solid = n > 40 and past < 0.5
         beyond = self.own(views, f, wires) if wires else f.score
         if kind == "cutlery":
-            return f.score >= 0.45 and beyond >= 0.3
+            return f.score >= 0.45 and beyond >= 0.3 or f.score >= 0.65  # it may lie right along a wire
         if kind == "plate":
             return f.score >= 0.68 and (solid or beyond >= 0.36) or f.score >= 0.6 and n >= 60 and past < 0.3 and on > 0.35
         # depth goes past most of a clear glass, but past all of one that isn't there; or its outline is clear enough
