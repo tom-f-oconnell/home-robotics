@@ -342,6 +342,10 @@ With layers that slide easily (0.25), neat piles in adult sizes land 0.8 to 2.1 
 6.4 cm without the hold. Holding 3 to 13 cm in from the tray's far end met the aim (under 2 cm) in 12 of 12 runs. The tray's friction is a guess at what a slick coating gives,
 and whole garments haven't been rerun. The tables below are older and used the faulty solver.
 
+**Being rerun:** those runs looked for contacts up to 1 cm from the cloth, which can trap cloth inside a finger (fixed in a8bf5b7, `fold_newton.FACE_GAP`). Nothing was
+trapped in them, but the range still matters: a 6 x 12 cm pile held 3 cm in ended 1.2 cm out of place with the old range and 2.2 cm with the new one; held 6 cm in, 1.3 cm with both
+(CPU, one run each). So take the numbers above as provisional.
+
 What a slick tray asks of the robot (`tray_put.py`, MuJoCo):
 
 - **A handle that fits the fingers.** They are 2 cm wide. With the posts 6 cm apart the loaded tray rocked by 24 degrees and clothes slid off; with 2.3 cm it rocks by about 4.
