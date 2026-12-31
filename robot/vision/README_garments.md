@@ -34,25 +34,18 @@ Folding without cloth (`adult_fold.py --paper --eyes`), on the 76 cm deep table,
 | Shorts | 5 of 5 | 5 of 5 |
 | T-shirts | 4 of 4 | 3 of 4 (Seen_5: no hand can turn the strip's end over) |
 
-This shows that the points are good enough for the arms' plan. It doesn't show that cloth folds: runs with simulated cloth
-are under way, and T-shirts don't fold reliably there with exact points either.
+This shows that the points are good enough for the arms' plan. It doesn't show that cloth folds.
 
 The paper cloth was changed on the way: when one half of the upper leg is pulled into place, its far end now stays put. It used
-to slide along, which made `--eyes` fail. In the one simulated-cloth recording so far (long trousers Seen_8,
-tall_onepost, exact points) it moved 4 to 6 mm, and the pull faded out over about 40 cm beyond the hand. That run failed later: the
-strip's end slipped out of the single hand that turns it over, on both ends, so `--eyes` runs may fail there too.
+to slide along, and with that `--eyes` failed on several long trousers. The reason for the change was a recording (exact
+points) in which the far end moved 4 to 6 mm, but that recording has the fault described below. **So the long
+trousers' 24 of 24 depends on an assumption still to be confirmed** on corrected cloth.
 
 ### On simulated cloth
 
-One run so far (hal, long trousers Seen_8, tall_onepost, 9178838, 60 cm table), against one with exact points and the same code.
-**Both failed**, at the same step: one hand has to turn each end over, and the cloth slips out of it. Up to there the camera
-did about as well. The first look was 6 to 26 mm off, and the outline follows the cloth in all 8 pictures.
-Distance of each fold from its place (mm, right and left hand):
-
-| Fold | 1 | 2 | 3 | 4 | 5 (end) | 6 (end) |
-| --- | --- | --- | --- | --- | --- | --- |
-| Camera | 11, 97 | 19, 31 | 87, 64 | 24, - | -, 442 | 311, - |
-| Exact points | 4, 104 | 40, 29 | 83, 25 | 33, 89 | -, 397 | 359, - |
+**No valid result yet.** All runs up to 2026-12-31 07:17 UTC had a fault in the cloth simulation: layers closer than 5 mm at the start
+ignored each other and passed through. That includes the one run with `--eyes` (long trousers Seen_8, tall_onepost, 9178838)
+and the exact-points run it was compared with. They are to be redone.
 
 ## What is still not real
 
@@ -60,7 +53,7 @@ Distance of each fold from its place (mm, right and left hand):
   from each place it stands. The simulation uses one picture for all places, because it moves the cloth, not the robot.
 - After a drive, the robot's place is exact.
 - Layers can't be told apart. Once one leg lies on the other, its edge is remembered from where the hands let go of it.
-  On simulated cloth (one garment, exact points, both robots) that edge really lay 0.4 to 10 cm from there after the first carry,
+  On simulated cloth with the fault described above (one garment, exact points, both robots) that edge really lay 0.4 to 10 cm from there after the first carry,
   and 2.5 to 9 cm after being pulled on. A hand grabs 2 cm in from the remembered edge, so it will sometimes miss the upper leg.
   The no-cloth check doesn't show this.
 - The height of the pile where a hand lets go still comes from the simulator (`Episode.top_at`).
