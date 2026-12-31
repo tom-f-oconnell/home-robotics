@@ -262,6 +262,8 @@ class Dishes:
         gap = 1000 * robot.opening(gr.hand)
         if gap < max(1.5, 0.35 * self.width()):
             return False, f"fingers {gap:.1f} mm apart, too close for a {self.item}"
+        if self.kind == "hollow" and gap > self.width() + 15:  # across the handle: it tips or turns when let go
+            return None, f"fingers {gap:.1f} mm apart, too far for a {self.item} held round its body"
         p, R = robot.hand_pose(gr.hand)
         rel_p, rel_R = gr.info["rel"]
         pose = p - R @ rel_R.T @ rel_p, R @ rel_R.T
