@@ -345,7 +345,8 @@ and whole garments haven't been rerun. The tables below are older and used the f
 **Being rerun:** those runs looked for contacts up to 1 cm from the cloth, which can trap cloth inside a finger (fixed in a8bf5b7, `fold_newton.FACE_GAP`). Nothing was
 trapped in them, but the range still matters: a 6 x 12 cm pile held 3 cm in ended 1.2 cm out of place with the old range and 2.2 cm with the new one; held 6 cm in, 1.3 cm with both
 (CPU, one run each). The friction threshold was also in the wrong unit (fixed in 45a4a99, `fold_newton.FRICTION_EPSILON`); with both fixes the small pile ended 1.3 cm (held 3 cm in)
-and 1.2 cm (6 cm in) out of place. So the hold still works on it, but take the numbers above as provisional until the real sizes are rerun with both.
+and 1.2 cm (6 cm in) out of place. The real sizes held 3 to 13 cm in, rerun with both
+fixes (3a381c1): 0.5 to 1.8 cm out of place, 12 of 12 under the 2 cm aim. The comparison with tray 0.6 and without the hold is still being rerun. Repeats scatter by up to about 1 cm.
 
 What a slick tray asks of the robot (`tray_put.py`, MuJoCo):
 
