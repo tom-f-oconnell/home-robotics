@@ -157,7 +157,7 @@ class Adult:
 
     def pull_on(self, ys):
         """From the other side: the edge that was laid down short of its place is taken on to the edge under it."""
-        grab, drop, odir = {}, {}, {}
+        grab, drop, odir, lip = {}, {}, {}, {}
         for s, y in zip("rl", sorted(ys)):
             x = self.flap_edge(y)
             to = self.under_edge(y)
@@ -166,16 +166,19 @@ class Adult:
             # What the lower finger slides in on: the leg underneath, or the bare table where the flap lies past that leg.
             # Measured clear of the flap itself: with its edge included the hand went in 1 cm too high and closed on air (hal's adult17).
             under = self.top_at([x - 0.045, y], r=0.015)
+            into = x
             if self.eyes is None:
-                x = self.step_edge(x, y, under)
-            grab[s], drop[s] = np.array([x + self.inset, y, fg.TT]), np.array([to + self.inset, y, fg.TT])
+                x = into = self.step_edge(x, y, under)
+                into = self.step_edge(x + 0.02, y, under, 0.008, after=x)  # a thin lip in front of a bunch gives no hold: take the bunch
+            grab[s], drop[s] = np.array([into + self.inset, y, fg.TT]), np.array([to + into - x + self.inset, y, fg.TT])
             grab[s][2] = under
             odir[s] = np.array([1.0, 0.0, 0.0])
+            lip[s] = into - x
         if grab:
             self.pulling = True
             self.carry(grab, drop, odir, lift=0.03, rise=0.0, under_edge=True)
             self.pulling = False
-            now = [drop[s][:2] - [self.inset, 0] for s in drop]  # that is where the edge is from here on
+            now = [drop[s][:2] - [lip[s] + self.inset, 0] for s in drop]  # that is where the edge is from here on
             self.laid = [p for p in self.laid if min(abs(p[1] - q[1]) for q in now) > 0.1] + now
 
     pulling = False
@@ -190,11 +193,13 @@ class Adult:
         c = c[np.abs(c[:, 1] - y) < 0.03]
         return float(np.median(c[:, 0])) if len(c) else None
 
-    def step_edge(self, x, y, under):
+    def step_edge(self, x, y, under, step=0.0025, after=None):
         """Where the flap's edge really starts near x: the first step up from `under` on the way in. What was in the hands may
         have curled back, so that the outer edge of the bunch lies up to 2 cm from it."""
         c = self.cloth()
-        c = c[(np.abs(c[:, 1] - y) < 0.02) & (np.abs(c[:, 0] - x) < 0.03) & (c[:, 2] > under + 0.0025)]
+        c = c[(np.abs(c[:, 1] - y) < 0.02) & (np.abs(c[:, 0] - x) < 0.03) & (c[:, 2] > under + step)]
+        if after is not None:  # within 5 cm of there; there itself if nothing steps up that high
+            return max(after, float(np.quantile(c[:, 0], 0.02))) if len(c) > 5 else after
         return float(np.quantile(c[:, 0], 0.02)) if len(c) else x
 
     def under_edge(self, y):
