@@ -38,7 +38,7 @@ def run(robot, seed, out):
             film.append(d.qpos.astype(np.float32).copy())
 
     env.hooks.append(keep)
-    ctx.note = lambda msg, **k: None
+    ctx.note = lambda msg, **k: print("  ", msg, k.get("result"), k.get("combed"), f"{env.data.time:.0f} s", flush=True) if msg == "scoop" else None
     t0, steps, why = time.time(), [], None
     for st in task["steps"]:
         again = st.get("on_fail")

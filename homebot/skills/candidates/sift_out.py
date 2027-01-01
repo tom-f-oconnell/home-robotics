@@ -1,5 +1,7 @@
 """Candidate: sift lumps out of a tray of loose grains with a slotted scoop."""
 
+import re
+
 import cv2
 import numpy as np
 
@@ -347,6 +349,12 @@ def _way_to_tip(ctx, s, cc, h, hand, ignore, swing=False):
     return None
 
 
+def _past(why, n):
+    """Whether any spot that plan() tried (its `stats`) failed only after the first n poses."""
+    at = [re.search(r"pose (\d+)", k) for k in why]
+    return any(a is None or int(a.group(1)) >= n for a in at)
+
+
 def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
     r = ctx.robot
     ignore = item_bodies(ctx, scoop) + tuple(ctx.world.loose_objects())
@@ -357,8 +365,11 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
                               radii=(0.38, 0.46, 0.54), **k)
     for sink in ("deep", 0.024, 0.0):
         dig, rise, top = lane.poses(t, s, sink)
-        if find(nearest=False) is not None:  # quick: is there any spot to do it from?
+        why = {}
+        if find(nearest=False, stats=why) is not None:  # quick: is there any spot to do it from?
             break
+        if not _past(why, len(dig)):  # nowhere even the push itself works, so another way up won't help
+            return "no way to reach it"
     else:
         return "no way to reach it"
     entry["sink"] = sink
