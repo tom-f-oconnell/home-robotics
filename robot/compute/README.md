@@ -78,6 +78,7 @@ with speeds scaled from published benchmarks. Only the differences between rows 
 
 The percentages are of the moving time.
 
+- **A second load agrees:** nine other dishes and places, all nine loaded with the helper, 32.4 min on a Jetson, 32.9 with a Pi 4 and desktop, 52 with a Pi 4 alone.
 - **Ordinary looks and moves cost at most about 1.5 s.** The pauses of 10 to 24 s, about five a load, come when it works out where a glass or mug fits in the rack. They are as long on the Jetson, because that search runs on the processor and not on the graphics chip.
 - **If a Pi 4 is slower than assumed** (7 times slower than the recording computer instead of 5), the load with a desktop takes 38.4 min.
 - **Real runs with a helper, simulated robot:** with good Wi-Fi, all ten dishes of this load were put in by camera (10 of 10 without a helper too). With exact dish positions over a connection that dropped for 12 s every 40 s, with the helper switched off for good while a glass was in the hand, 5 of 6 dishes were loaded. The sixth, a glass, fell over in the same run without a helper too.
