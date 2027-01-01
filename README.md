@@ -32,7 +32,7 @@ closes its own fingers and holds things by friction.
 | [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | partly | floor clear in 3 of 4 new rooms; every check passed in 2 | by camera |
 | [Mop a room](docs/new_tasks/wetjet_mopping.md) | partly | all checks passed in 4 of 4 runs, covering 54 to 62% of the open floor. By camera: one pass so far, other runs fell short of the 90% goal | exact |
 | [Clear a 3D printer's bed](docs/task-learning.md) | mostly | 5 of 6 layouts, with the stock robot | exact |
-| [Find its way in a home](robot/mapping/README.md) it has never seen | mostly | six simulated houses: maps at least 99% of the floor it can reach, but finds only 42 of 59 things its chores need. Switched off and on, it knew its place within 12 cm in 47 of 48 tries (both designs) | by camera |
+| [Find its way in a home](robot/mapping/README.md) it has never seen | mostly | six simulated houses: maps at least 99% of the floor it can reach, but finds only 44 of 59 things its chores need. Switched off and on, it knew its place within 12 cm in 47 of 48 tries (both designs) | by camera |
 | [Put folded clothes in drawers](sim/clothes_storage/README.md) | **not yet** | 29 of 120 garments | exact |
 | [Play with the cat](docs/new_tasks/cat_play.md) | **not yet** | 2 of 6 layouts; no full pass by camera | exact |
 | [Fold clothes](sim/laundry_folding/README.md) in adult sizes | **not yet** | no garment has passed on simulated cloth | exact |
