@@ -16,7 +16,7 @@ Updated 2027-01-01. This replaces the plan from 2026-12-29, which was written be
 **Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "List" is
 [AhaRobot's parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) at 7.2 RMB per dollar; I couldn't open those Chinese shops to check today's price or stock.
 "Amazon" was looked up there on 2027-01-01. "Est." is a guess. Delivered prices add 40% duty to parts that probably ship from China and a guess for freight from there.
-They leave out sales tax, shipping within the US, agents' charges, tools and [the robot's computer](#the-robots-computer), which adds about $135 or $435.
+They leave out sales tax, shipping within the US, agents' charges, tools and [the robot's computer](#the-robots-computer), which adds about $150 or $450.
 
 The total is higher than in the [main parts list](README.md#candidate-modifications-and-their-parts-bom), which uses AhaRobot's Chinese prices and the small battery,
 and leaves out what only the steps need.
@@ -309,7 +309,7 @@ The chores' code is the same for both, and you can change later. How they compar
 
 | | Cheaper: Raspberry Pi 4 and a desktop | Dearer: Jetson Orin Nano Super |
 | --- | --- | --- |
-| Cost | about $135, of which the Pi is $100 | about $435 |
+| Cost | about $150, of which the Pi is $100 | about $450 |
 | Also needs | A desktop with a 6 GB graphics card on the home network, on while the robot works | Nothing |
 | A 37 minute dish load (est.) | 37 min; about an hour if the desktop is off | 37 min |
 | Gives up | Slow without the desktop or Wi-Fi. Checks for the cat less often, which isn't tested on a real Pi | $300 more |
@@ -318,12 +318,12 @@ The chores' code is the same for both, and you can change later. How they compar
 
 | Part | Qty | Subtotal | Price |
 | --- | --- | --- | --- |
-| Raspberry Pi 4, **4 GB or more** | 1 | $100 | Est. from Raspberry Pi's [price](https://raspberrypi.com/news/more-memory-driven-price-rises) [rises](https://www.raspberrypi.com/news/a-new-3gb-raspberry-pi-4-for-83-75-and-more-memory-driven-price-increases/) in 2026 |
-| Converter, 24 V to 5 V, 5 A, USB-C plug. Its input has to go up to **30 V or more**, for the battery while it charges | 1 | $15 | Est. |
-| microSD card, 64 GB, A2 | 1 | $10 | Est. |
-| Heatsink case, because it slows down when hot | 1 | $10 | Est. |
-| ATO fuse, 3 A, for the last output of the fuse block | 1 | $0.39 | Est. |
-| **Total** | | **about $135** | |
+| Raspberry Pi 4, **4 GB or more** | 1 | $100 | Est. from Raspberry Pi's [price](https://raspberrypi.com/news/more-memory-driven-price-rises) [rises](https://www.raspberrypi.com/news/a-new-3gb-raspberry-pi-4-for-83-75-and-more-memory-driven-price-increases/) in 2026. Ask a Raspberry Pi reseller. Amazon has it only dearer: $139 for the board from an unknown brand, or a [kit at $137](https://www.amazon.com/dp/B07TKFKKMP) with a fan case and plug-in supply, which makes the case below unnecessary |
+| [Converter, 24 V to 5 V, 5 A, USB-C plug](https://www.amazon.com/dp/B0CRVW7N2J), 8 to 32 V input. The battery reaches 28.8 V while it charges | 1 | $8.99 | Amazon |
+| [SanDisk Extreme microSD card, 64 GB, A2](https://www.amazon.com/dp/B09X7C7LL1) | 1 | $29 | Amazon |
+| [Geekworm P122 heatsink case](https://www.amazon.com/dp/B07VD568FB), because it slows down when hot | 1 | $12 | Amazon |
+| ATO fuse, 3 A, for the last output of the fuse block | 1 | $0 | In step 2's fuse kit |
+| **Total** | | **about $150** | |
 
 A Pi 5 works too, and roughly halves what the Pi itself takes (est.), at [$110 for 4 GB or $175 for 8 GB](https://hwbusters.com/news/raspberry-pi-5-16gb-price-jumps-to-385-and-the-extra-8gb-now-costs-more-than-a-whole-8gb-board/).
 Feed the OAK-D from its own 5 V plug, not from the Pi's USB ports, which may not give it enough.
@@ -332,12 +332,12 @@ Feed the OAK-D from its own 5 V plug, not from the Pi's USB ports, which may not
 
 | Part | Qty | Subtotal | Price |
 | --- | --- | --- | --- |
-| [Jetson Orin Nano Super developer kit, 8 GB](https://www.sparkfun.com/nvidia-jetson-orin-nano-developer-kit.html) | 1 | $399 | Shop, in stock 2027-01-01 |
-| [Converter, 24 V to 12 V, 5 A](https://www.newegg.com/p/0Y3-01T1-000C3). The page doesn't give its input range: **ask for 30 V or more**. The kit's plug is [said to take 9 to 20 V](https://forums.developer.nvidia.com/t/orin-nano-dev-kit-input-voltage/251158) | 1 | $23 | Shop |
-| Plug with screw terminals, 5.5 x 2.5 mm | 1 | $2 | Est. |
-| microSD card, 64 GB, A2 | 1 | $10 | Est. |
-| ATO fuse, 5 A, for the last output of the fuse block | 1 | $0.39 | Est. |
-| **Total** | | **about $435** | |
+| [Jetson Orin Nano Super developer kit, 8 GB](https://www.amazon.com/dp/B0BZJTQ5YP). [SparkFun](https://www.sparkfun.com/nvidia-jetson-orin-nano-developer-kit.html) has the same price | 1 | $399 | Amazon |
+| [Converter, 24 V to 12 V, 10 A](https://www.amazon.com/dp/B0CFKMXR6D), 16 to 58 V input. The kit's plug is [said to take 9 to 20 V](https://forums.developer.nvidia.com/t/orin-nano-dev-kit-input-voltage/251158) | 1 | $15 | Amazon |
+| [Plugs with screw terminals, 5.5 x 2.5 mm, pack of 5](https://www.amazon.com/dp/B08MZ4RW23). The 2.1 mm ones from step 2 don't fit | 1 pack | $6.29 | Amazon |
+| [SanDisk Extreme microSD card, 64 GB, A2](https://www.amazon.com/dp/B09X7C7LL1) | 1 | $29 | Amazon |
+| ATO fuse, 5 A, for the last output of the fuse block | 1 | $0 | In step 2's fuse kit |
+| **Total** | | **about $450** | |
 
 The Jetson was $249 until [July 2026](https://www.cnx-software.com/2026/07/22/nvidia-increases-the-price-of-jetson-modules-and-devkits-by-up-to-101/).
 

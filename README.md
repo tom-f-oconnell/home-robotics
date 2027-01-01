@@ -172,7 +172,7 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | Height | 1.88 m |
 | Shelves it reaches | up to 1.83 m: the empty hand gets 29 cm past the front |
 | Parts | about $1.14k |
-| Delivered in the US | about $1.8k to $2.0k, est., without sales tax or [the computer](#the-robots-computer-two-options) ($135 or $435) |
+| Delivered in the US | about $1.8k to $2.0k, est., without sales tax or [the computer](#the-robots-computer-two-options) ($150 or $450) |
 | The same from US shops, with a bigger battery, depth camera and the bench parts | $4.1k to $4.4k for all four steps of the [buying guide](BUYING_GUIDE.md) |
 
 **Will it suit another kitchen?** It is meant for a first shelf from 1.40 m (the usual US
@@ -231,7 +231,7 @@ the exact rate depends on each part's customs code) and $200 to $400 of freight 
 
 | | Raspberry Pi 4 and a desktop on the home network | Jetson Orin Nano Super, 8 GB |
 | --- | --- | --- |
-| Cost, with converter, card and case | about $135, of which the Pi is $100 | about $435 |
+| Cost, with converter, card and case | about $150, of which the Pi is $100 | about $450 |
 | Needs | A desktop with a 6 GB graphics card, on while the robot works | Nothing else |
 | Loading ten dishes by camera, est. from simulation | 37 min, of which 3 min standing still to think | 37 min, 2.5 min of it thinking |
 | Desktop off, or no Wi-Fi | Carries on alone, in about an hour | No change |

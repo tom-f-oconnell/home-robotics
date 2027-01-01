@@ -6,7 +6,7 @@ The robot can be built with either of two computers. The chores' code is the sam
 | --- | --- | --- |
 | On the robot | Motors, camera, cat watch, short plans. Needs 4 GB: with less it can't look for dishes alone, and holds still until the helper is back | Everything |
 | On the home network | A desktop with a graphics card of 6 GB or more, switched on while the robot works | Nothing needed. A desktop helps if there is one |
-| Price | about $135 with its converter, card and case, [parts](../../BUYING_GUIDE.md#the-robots-computer) | about $435 |
+| Price | about $150 with its converter, card and case, [parts](../../BUYING_GUIDE.md#the-robots-computer) | about $450 |
 | Without the network | Carries on alone: a 37 minute dish load takes about an hour (est.) | No change |
 
 A newer Pi works the same way, and faster. [What was measured](#what-was-measured) says how the two compare on a chore.
