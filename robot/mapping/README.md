@@ -46,3 +46,18 @@ None of it reads anything from the simulator. A real robot needs the calls liste
   it on bare floor that the way doesn't need. The same for something that it has bumped into twice and can't see.
 - **After carrying something it finds itself again by the walls** (`Explorer.find_again`). Counting on the wheels alone once left it 2.7 degrees out,
   which put the rest of that map off by up to 28 cm.
+
+## The things in the home, by name
+
+`remember.py MAPPED_FOLDER HOME_FOLDER` puts everything that the camera named in a searched home into a register
+([homebot/home_objects.py](../../homebot/home_objects.py)): about 40 things a house, each with an id that never changes, such as
+`toaster-1`, its place, size and a picture, and what it stands on where that is clear. Searching the same map again finds the same ids.
+
+- A chore looks a thing up (`home.find`, `home.on`, `home.near`), asks if it may be moved (`home.may_move`), and flags what it had to
+  work around with the reason and the surface (`home.flag`). `home.summary(chore)` is one message for the end of the chore.
+- `python -m homebot.home_objects serve HOME_FOLDER` shows the map in a browser on the same computer, flagged things first, with buttons:
+  always work around it, may be moved, ask me each time, yes this time. Things can be renamed there. `page` writes it to one file to look at.
+
+Limits: names are the detector's, and some are wrong (a salt mill called a plunger). A wrong name doesn't stop a person or a chore from
+pointing at the thing. A chair seen from two sides may be in twice. A thing that was moved while the robot wasn't looking gets a new id,
+and the old one stays until someone removes it. A new map has its own origin, so the register belongs to one map.
