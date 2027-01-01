@@ -516,9 +516,12 @@ class ColourFinder:
         heading is a few degrees wrong, which is 10 cm at 2 m) it has to fit twice as well."""
         again = item in self.w.seen and self.w._nth(item) not in self.w.b.grip
         got = self._fit(frames[0], item, guess, again, self.most)
-        return self._fit(frames[0], item, guess, False, self.most / 2) if got is None and again else got
+        for reach in ((self.reach, 0.32) if self.w._nth(item) not in self.w.b.grip else ()):  # m: further and further off
+            if got is None and (again or reach > self.reach):
+                got = self._fit(frames[0], item, guess, False, self.most / 2, reach)
+        return got
 
-    def _fit(self, f, item, guess, again, most):
+    def _fit(self, f, item, guess, again, most, reach=None):
         import cv2
         from scipy.optimize import least_squares
         from scipy.spatial import cKDTree
@@ -535,8 +538,10 @@ class ColourFinder:
         uv = f.project(p + pts @ R.T)
         px = f.f / max(0.2, float((p - f.pos) @ f.R[:, 2]))  # per metre
         h, w = f.rgb.shape[:2]
-        lo = np.maximum(uv.min(0) - self.reach * px, 0).astype(int)
-        hi = np.minimum(uv.max(0) + self.reach * px, [w, h]).astype(int)
+        wide = reach is not None and reach > self.reach
+        reach = reach or self.reach
+        lo = np.maximum(uv.min(0) - reach * px, 0).astype(int)
+        hi = np.minimum(uv.max(0) + reach * px, [w, h]).astype(int)
         if np.any(hi - lo < 10):
             return None
         part = self.colour(f.rgb[lo[1]:hi[1], lo[0]:hi[0]].astype(float)).astype(np.uint8)
@@ -552,7 +557,7 @@ class ColourFinder:
         mask = (np.c_[u, v] + lo)[rng.permutation(len(u))[:600]].astype(float)
         far = cv2.distanceTransform(1 - cv2.copyMakeBorder(part, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=0), cv2.DIST_L2, 5)
         cap = lambda e: self.CAP * np.tanh(e / self.CAP)  # noqa: E731
-        sd = np.r_[np.radians([3.0, 5.0, 5.0]), 0.006, 0.004, 0.003] if held else np.array([0.02, 0.02, 0.1]) if again else np.array([0.05, 0.05, 0.25])
+        sd = np.r_[np.radians([3.0, 5.0, 5.0]), 0.006, 0.004, 0.003] if held else np.array([0.02, 0.02, 0.1]) if again else np.array([0.15, 0.15, 0.25]) if wide else np.array([0.05, 0.05, 0.25])
 
         def pose(q):
             if held:  # turned about its own axes, at the grip, and slid a little
@@ -571,7 +576,7 @@ class ColourFinder:
         if held:
             starts = [np.r_[np.radians([0, a, b]), 0, 0, 0] for a in (-6, 0, 6) for b in (-6, 0, 6)]
         else:
-            far_off = np.arange(-0.03, 0.04, 0.03) if again else np.arange(-0.06, 0.07, 0.03)
+            far_off = np.arange(-0.18, 0.19, 0.04) if wide else np.arange(-0.03, 0.04, 0.03) if again else np.arange(-0.06, 0.07, 0.03)
             starts = [np.array([x, y, a]) for x in far_off for y in far_off for a in (-self.turn, 0, self.turn)]
         starts = sorted(starts, key=lambda q: float((res(q) ** 2).sum()))[:3]
         best = min((least_squares(res, q, x_scale=sd, diff_step=1e-3, max_nfev=25) for q in starts), key=lambda k: k.cost)

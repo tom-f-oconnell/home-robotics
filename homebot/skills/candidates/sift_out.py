@@ -190,7 +190,8 @@ def _sift(ctx, tray, scoop, container, hand, max_passes, shakes, leave):
     if ctx.memory.get("tool_in_hand", {}).get(hand, {}).get("item") != scoop:
         return SkillResult(False, [Check("start_tool_in_hand", False, source="robot")], "start:no_tool")
     s = _Scoop(ctx, scoop, hand)
-    look(ctx, tray)
+    if not look(ctx, tray)[tray]:
+        return SkillResult(False, [Check("tray_seen", False, source="robot")], "start:tray_not_seen")
     t = _Tray(ctx, tray)
     out_of_reach = []
     lanes, log, failed, worked, looks, seen = _lanes(t, s), [], {}, set(), 0, []
