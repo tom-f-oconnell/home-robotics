@@ -1156,6 +1156,43 @@ class AhaRobotSim(Robot):
                     d.ctrl[aid] = v
             c.step(i == n - 1)
 
+    def glide(self, hand, qs, seconds, joint_speed=1.0, settle=0.6, close=0.012):
+        """Through joint waypoints without stopping at each: an even pace, easing in and out at the
+        ends only. Takes longer than `seconds` if a joint would have to turn faster than joint_speed
+        (rad/s), and ends when the arm has caught up (within `close` rad, or after `settle` s)."""
+        side, c = SIDE[hand], self.ctrl
+        now = np.array([self.d.ctrl[a] for a in c.aids[side]])
+        Q = np.array([now, *qs])
+        far = np.r_[0, np.cumsum(np.abs(np.diff(Q, axis=0)).max(axis=1))]
+        Q, far = Q[np.r_[True, np.diff(far) > 1e-6]], far[np.r_[True, np.diff(far) > 1e-6]]
+        if len(Q) > 1:
+            seconds = max(seconds, 1.25 * far[-1] / joint_speed)
+            n = max(2, int(seconds / 0.05))
+            for k in range(1, n + 1):
+                u = k / n
+                u = (u + 0.5 * (0.5 - 0.5 * np.cos(np.pi * u))) / 1.5 * far[-1]
+                self._straight({hand: np.array([np.interp(u, far, Q[:, j]) for j in range(Q.shape[1])])}, seconds / n)
+        adr = [self.m.jnt_qposadr[self.m.actuator_trnid[a, 0]] for a in c.aids[side]]
+        was = None
+        for _ in range(int(settle / 0.05)):
+            q = self.d.qpos[adr].copy()
+            if np.abs(q - self.d.ctrl[c.aids[side]]).max() < close or (was is not None and np.abs(q - was).max() < 0.001):
+                break
+            was = q
+            self._straight({hand: Q[-1]}, 0.05)
+        self.planned.pop(hand, None)
+
+    def _straight(self, qs, seconds):
+        """One short joint move at an even pace."""
+        d, c, n = self.d, self.ctrl, max(1, int(seconds / self.m.opt.timestep))
+        if self.guard is not None:
+            return self.move_joint_targets(qs, seconds)
+        q0 = {h: np.array([d.ctrl[a] for a in c.aids[SIDE[h]]]) for h in qs}
+        for i in range(n):
+            for h, q in qs.items():
+                d.ctrl[c.aids[SIDE[h]]] = q0[h] + (i + 1) / n * (np.asarray(q) - q0[h])
+            c.step(i == n - 1)
+
     def _move_guarded(self, qs, q0, n):
         """The same move, with its clock slowed or stopped as the guard says. The fastest a hand
         goes on the way is taken from its joint path (forward kinematics), at the move's middle."""

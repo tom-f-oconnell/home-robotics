@@ -1054,7 +1054,7 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
 
     def aim():
         p, R = grasp_tcp(ctx, item, point)
-        return p, R, (p - R[:, 2] * pre_distance, R), (p + [0, 0, lift], R)
+        return p, R, (p - R[:, 2] * pre_distance, R), (p + lift * _way_out(ctx, item), R)
 
     # Where it was believed to be from afar is only good enough to go there. Look again on arrival, and if the
     # hand can't reach it from here as it really stands, stand better.
@@ -1144,6 +1144,11 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
             else:
                 ctx.tools.set_location(item, home, float(np.degrees(_yaw(home_R))))
     return res
+
+
+def _way_out(ctx, item):
+    """Which way a tool comes out of what it stands in: straight up, unless its place says otherwise (`pull`, in the world)."""
+    return np.array(ctx.tools.get(item)["location"].get("pull", [0.0, 0.0, 1.0]), float)
 
 
 def _tool_hand_pose(tool_rel, tool_pos, tool_R):
@@ -1286,8 +1291,8 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
 
     def aim():
         home, yaw = home_of(ctx, loc)
-        place = _tool_hand_pose(tool["rel"], home + [0, 0, 0.003], rot_about([0, 0, 1], yaw))
-        return home, yaw, {hand: [(place[0] + [0, 0, rise], place[1]), place, (place[0] - place[1][:, 2] * out_distance, place[1])]}
+        place = _tool_hand_pose(tool["rel"], home + [0, 0, 0.003], np.array(loc["R"], float) if "R" in loc else rot_about([0, 0, 1], yaw))
+        return home, yaw, {hand: [(place[0] + rise * _way_out(ctx, item), place[1]), place, (place[0] - place[1][:, 2] * out_distance, place[1])]}
 
     home, home_yaw, targets = aim()
     hp, hR = r.tcp_pose(hand)
@@ -1364,9 +1369,9 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
     let_go(ctx, item, float(home[2]), put)
     p, _ = ctx.world.pose(item)
     ctx.tools.mark_seen(item, p, place=spot or "home")
-    err = float(np.linalg.norm(p - home))
+    err, tol = float(np.linalg.norm(p - home)), loc.get("tol_m", 0.03)  # tol_m: for a loose stand it can lean about in
     return SkillResult.from_checks([Check("base_arrived", arrived, source="robot"),
-                                    Check("tool_home_error_m", err < 0.03, round(err, 3), 0.03, "sim_state",
+                                    Check("tool_home_error_m", err < tol, round(err, 3), tol, "sim_state",
                                           real_robot="head camera finds the tool on its stand")], "put_back:")
 
 
