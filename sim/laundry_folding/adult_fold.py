@@ -587,22 +587,17 @@ class Adult:
         self.park()
 
     def roll_up(self):
-        """Fold a strip up from its wider end (two hands need room beside each other), trousers from the hems, standing at the table's short end, as the sides are
+        """Fold a strip up from its hem end, standing at the table's short end, as the sides are
         folded: both hands at the near edge. From the long side only one hand reaches an end, and gathers it into a fan (hal, adult39_ends_tall)."""
-        c = self.plan_cloth()
-        if self.kind.startswith("pant"):
-            # Rolled up from the waist, the legs, which only lie on each other, slid apart at every pull: from 27 to 36 cm (hal, adult50 and
-            # adult52_leg_tall). From the hems the hands hold both legs, and at the far end they are one piece.
-            k = self.plan_keys()
-            hems = (k[4:6] - k[:2]).mean(0)
-            if not self.rolled:
-                self.drive(to_end=1 if hems[1] > 0 else -1)
-            elif hems[0] > 0 and np.ptp(c[:, 0]) > 1.1:  # recorded at the other end, before the first turn
-                self.drive(turn=True)
-        elif not self.rolled:  # else a recording made there goes on
-            wide = {e: np.ptp(np.quantile(c[e * c[:, 1] > np.quantile(e * c[:, 1], 0.995) - 0.1, 0], [0.01, 0.99])) for e in (1, -1)}
-            self.note("ends", left_mm=round(wide[1] * 1000), right_mm=round(wide[-1] * 1000))
-            self.drive(to_end=max(wide, key=wide.get))
+        # Rolled up from the waist, trouser legs, which only lie on each other, slid apart at every pull: from 27 to 36 cm (hal, adult50 and
+        # adult52_leg_tall). From the hems the hands hold both legs, and at the far end they are one piece. A T-shirt's hem is a straighter end
+        # than its collar, where a sleeve can stick out (adult52_top_tall).
+        k = self.plan_keys()
+        hems = (k[4:6] - k[:2]).mean(0)
+        if not self.rolled:
+            self.drive(to_end=1 if hems[1] > 0 else -1)
+        elif hems[0] > 0 and np.ptp(self.plan_cloth()[:, 0]) > (1.1 if self.kind == "pant_long" else 0.72):  # recorded at the other end, before the first turn
+            self.drive(turn=True)
         for _ in range(8):
             c = self.plan_cloth()
             long = float(np.ptp(np.quantile(c[:, 0], [0.005, 0.995])))
