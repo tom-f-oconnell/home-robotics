@@ -11,8 +11,8 @@ How to run it, and which parts other scenes can use: [sim/cat_wet_food/README.md
 | | |
 | --- | --- |
 | Asked | 2026-12-30 02:01 UTC |
-| Questions put to Tom | none |
-| Input from Tom | the request, with its hints about the tab, the spoon and the pedal |
+| Questions put to the user | none |
+| Input from the user | the request, with its hints about the tab, the spoon and the pedal |
 | Every step works, tested piece by piece | about 03:18 UTC (77 min) `tall_onepost`; 03:43 UTC (102 min) `pitch_onepost` |
 | First run without a break that served the food and put can and lid in the trash | about 05:00 UTC (3 h), both robots |
 | First run without a break passing every step and every check | about 05:15 UTC (3 h 15 min) `tall_onepost`; about 05:55 UTC (3 h 55 min) `pitch_onepost` |
@@ -21,7 +21,7 @@ How to run it, and which parts other scenes can use: [sim/cat_wet_food/README.md
 A plausible solution, in pieces, took 1 h 20 min. Making it run in one go on several layouts took more than twice as long again. Part of that was merging:
 four other threads changed the same arm code at the same time.
 
-## Tom's two questions
+## The user's two questions
 
 **A separate tool to get under the tab? Yes.** The gap under a tab is about 2 mm (assumed), too thin for these
 fingertips. The simulated tool is a handle with a thin steel toe, held by the hand pointing down. The toe slides under
@@ -69,7 +69,7 @@ The strongest pull on the tab was 50 to 55 N (11 to 12 lbf). The larger can (`CA
 
 ## By camera (follow-up, 1 January 2027)
 
-Tom asked at 03:39 UTC on 2027-01-01 for the places that still came from the simulator to be found by camera. Claude asked no questions.
+The user asked at 03:39 UTC on 2027-01-01 for the places that still came from the simulator to be found by camera. Claude asked no questions.
 With `HOMEBOT_EYES=1` the robot starts with a map that is centimetres out, cans turned any way, and cameras that sit a little differently than it
 believes. It finds the can, which of two foods it is, the way its tab points, the dish, the mat, the holder, the tools in their stand and the trash can itself.
 
@@ -111,7 +111,7 @@ Two limits were eased for runs by camera: the can may sit 6 mm off in its holder
 
 ## Choices Claude made without asking
 
-- The food is turned out by tipping the can over the dish after the spoon has gone round once, as Tom does with a spoon.
+- The food is turned out by tipping the can over the dish after the spoon has gone round once, as the user does with a spoon.
 - The spoon has the same handle as the opener, and both hang in a stand next to the can holder.
 - The dish is 17 cm across. On a 14 cm one the food lay where the inner finger has to go.
 - 3 oz can (85 g of food, 6.4 cm across). `CAN_SIZE=5.5oz` builds the larger one.
@@ -133,4 +133,4 @@ Two limits were eased for runs by camera: the can may sit 6 mm off in its holder
 ## Before a real robot does this
 
 - Watch the lid. If it falls off the hook or does not end up in the trash can the task stops, and a person has to pick it up. Keep the cat out until the lid is in the trash.
-- Measure the pull on Tom's own cans with a luggage scale through the tab, and the pedal with a kitchen scale.
+- Measure the pull on the user's own cans with a luggage scale through the tab, and the pedal with a kitchen scale.

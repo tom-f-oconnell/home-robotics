@@ -70,7 +70,7 @@ A **momentary, normally open push button**: it connects while pressed and spring
 9. Screw the servo driver to the cover, the tag plate to the body, and the tag box to the plate. Glue on the tags as labelled in the PDF, with their text upright. The top one has its bottom edge to the front.
 
 **Wiring:** both servos share the driver's servo bus. The driver takes 12 V from the adapter and USB from the PC. The camera has its own USB cable. The button goes between a pin and
-ground of one of the spare ESP32 boards, with the pin's internal pull-up on, because Waveshare's page doesn't say whether the driver has free pins.
+ground of a separate ESP32 board, with the pin's internal pull-up on, because Waveshare's page doesn't say whether the driver has free pins.
 
 ## What was checked
 

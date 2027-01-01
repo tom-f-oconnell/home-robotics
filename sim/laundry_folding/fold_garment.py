@@ -82,7 +82,7 @@ LAYOUT_GAP = 0.008  # m the arms must stay apart in that check
 LAYOUT_NEAR = 0.23  # m, x of the garment's near side in LAYOUTS (the table starts at 0.22)
 
 # Bending stiffness. 5.0 (as for the towel) is what the short top passed with at full
-# resolution on Tom's 3090. 1.0 helped on the simplified ~1000-vertex meshes used for CPU
+# resolution on an RTX 3090. 1.0 helped on the simplified ~1000-vertex meshes used for CPU
 # tests, where folds sprang back open, but stiffness doesn't carry over between mesh
 # resolutions, so tune with --bend on the full meshes.
 BEND_KE = 5.0
@@ -957,7 +957,7 @@ class Episode:
                   cloth_top_near_hand_mm={s: round((self.cloth_near(s)[1] - TT) * 1000) for s in sides})
         # Did the cloth stay where it was put? Where the bit each hand held is, against
         # where the hand let go of it: right after letting go, and again once the hands
-        # are back at their parking places, which is the one that counts. In Tom's 3090
+        # are back at their parking places, which is the one that counts. In the 3090
         # videos a sleeve was laid down and then left with the hand as it went to park; a
         # check made before the hand has gone doesn't see that.
         self.wait(0.3)
@@ -1192,7 +1192,7 @@ class Episode:
         stopped, opening direction)}; `floor`: {side: height}, cloth near the hand above
         which has come up with it.
 
-        What went wrong before, in Tom's full-resolution runs and in mine on the CPU: the
+        What went wrong before, in the full-resolution runs and in mine on the CPU: the
         hand stopped with its fingertips inside the stack of cloth (see DROP_CLEAR), and
         then either opened wide there, ploughing through the layers and putting a
         fingertip under an edge, or (2026-12-29, "two_stage") opened only to the width it
@@ -1384,7 +1384,7 @@ class Episode:
             # LeHome's rule wants the sleeve ends within t[1] of each other while the
             # shoulders and the hem corners stay t[3] and t[4] apart. The sleeves are 3 cm
             # stubs whose ends sit 1.5 cm outside the body, so pulling a sleeve end to the
-            # middle drags the body with it (Tom's 3090 runs: a crumpled bundle). What does
+            # middle drags the body with it (3090 runs: a crumpled bundle). What does
             # satisfy the rule is the usual T-shirt fold: each long side folded in, sleeve
             # included, about a line `a` from the centre line, then the hem end laid on
             # the shoulders. `a` is set half-way between "hem corners just far enough
@@ -1414,7 +1414,7 @@ class Episode:
                 self.park()
                 return
             # One hand in the middle, fingers opening along the hem: gathers it, and the
-            # corners trail (Tom's 3090, 2026-12-29)
+            # corners trail (3090 runs, 2026-12-29)
             hem_mid, sho_mid = 0.5 * (p[4] + p[5]), 0.5 * (p[0] + p[1])
             u = np.r_[(sho_mid - hem_mid)[:2], 0.0]
             u /= np.linalg.norm(u)

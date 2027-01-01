@@ -1,0 +1,27 @@
+# When the robot washes its hands. homebot/hygiene.py turns this and a list of chores into the washes in between.
+# needs: clean = starts with washed hands. leaves: what is on the hands afterwards (same = no worse than before).
+# hands: the hands that touch it. food: true = the hands then touch something that is eaten from.
+seconds:            # simulated, tall_onepost, with the drive along the counter (sim/hand_washing/README.md)
+  wash_one_hand: 43
+  sanitize_one_hand: 33   # on top: 30 s in the sanitizer, and in and out
+  trip: 30          # ASSUMED: from the last chore's room to the kitchen counter
+washed_after: [food, waste, chemical]
+sanitized_after: [waste]   # only when the next chore that needs clean hands touches food
+chores:
+  unload_dishwasher:          {needs: clean, leaves: same, hands: [right, left], food: true}
+  load_dishwasher:            {needs: any, leaves: food, hands: [right, left]}
+  serve_wet_food:             {needs: clean, leaves: food, hands: [right, left], food: true}
+  refill_cat_water_and_food:  {needs: clean, leaves: same, hands: [right, left], food: true}
+  prepare_food:               {needs: clean, leaves: food, hands: [right, left], food: true}
+  prepare_raw_meat:           {needs: clean, leaves: waste, hands: [right, left], food: true}
+  clean_litter_box:           {needs: any, leaves: waste, hands: [right, left]}
+  take_out_trash:             {needs: any, leaves: waste, hands: [right, left]}
+  clean_toilet:               {needs: any, leaves: waste, hands: [right, left]}
+  clean_with_bleach:          {needs: any, leaves: chemical, hands: [right, left]}
+  dose_detergent:             {needs: any, leaves: chemical, hands: [right, left]}
+  fold_laundry:               {needs: clean, leaves: same, hands: [right, left]}
+  put_clothes_away:           {needs: clean, leaves: same, hands: [right, left]}
+  clear_floor:                {needs: any, leaves: used, hands: [right]}
+  mop_room:                   {needs: any, leaves: used, hands: [right, left]}
+  play_with_cat:              {needs: any, leaves: used, hands: [right, left]}
+  clear_print_bed:            {needs: any, leaves: same, hands: [right, left]}

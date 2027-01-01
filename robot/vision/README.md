@@ -16,7 +16,7 @@ the scanned dishes (bottom). Right: the depth worked out from the two cameras; b
    surface texture, reflections of the room, sensor noise, a slightly wrong calibration), and
    lets OpenCV's stereo matcher work out the depth. Plates and the counter then read well; glasses
    and cutlery mostly give no depth or a wrong one. `HOMEBOT_DEPTH=active` imitates a depth camera with its own
-   infrared pattern instead. `HOMEBOT_HEAD=oakd` puts Tom's real camera on the head (see [below](#with-the-oak-d)). The robot is also slightly wrong about where its camera is.
+   infrared pattern instead. `HOMEBOT_HEAD=oakd` puts a Luxonis OAK-D on the head (see [below](#with-the-oak-d)). The robot is also slightly wrong about where its camera is.
 2. `detector.py` finds dishes in the colour image with two pretrained networks that weren't
    trained on our dishes: OWLv2 (finds things by name) and SlimSAM (outlines them). They run in
    onnxruntime, on a CPU or an NVIDIA GPU, without PyTorch. About 700 MB is downloaded on first use.
@@ -301,7 +301,7 @@ turns levels into millilitres, and follows a pour by the container's tilt. The c
 
 ## With the OAK-D
 
-Tom has a Luxonis OAK-D. `HOMEBOT_HEAD=oakd` puts it on the head of either robot, in every script; the default is still the assumed
+`HOMEBOT_HEAD=oakd` puts a Luxonis OAK-D on the head of either robot, in every script; the default is still the assumed
 12 cm pair. From its [data sheet](https://docs.luxonis.com/hardware/products/OAK-D): two grey cameras 7.5 cm apart (1280 x 800, 72 x 49 degrees) with
 a colour camera between them (69 x 55 degrees). `camera.py` draws all three pictures, matches the grey ones and carries the depth over to the
 colour one. The wrist cameras are unchanged.

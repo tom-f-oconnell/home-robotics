@@ -48,7 +48,7 @@ HANDLE_X = 0.18  # handles are this far left and right of the middle
 FACING = {"front": 0.0, "right": np.pi / 2, "back": np.pi, "left": -np.pi / 2}  # turn about z
 
 # type: flat form (width along the folded edge, length away from it, thickness), filed form
-# (width, height standing, thickness), mass. For Tom's sizes: men's large tops, 32 x 34 trousers, low-cut ankle socks for shoe sizes 8 to 12.
+# (width, height standing, thickness), mass. For adult sizes: men's large tops, 32 x 34 trousers, low-cut ankle socks for shoe sizes 8 to 12.
 # Estimated from typical flat sizes, not measured: T-shirt 56 x 73 cm, sides in and then in thirds; trousers 113 cm long,
 # one leg on the other and then in quarters; a pair of 24 cm socks folded over once.
 TYPES = {

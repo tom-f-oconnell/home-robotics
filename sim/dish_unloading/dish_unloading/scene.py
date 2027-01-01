@@ -96,7 +96,7 @@ BOARD = 0.012
 
 def set_cupboard_height(z0: float, spacing: float | None = None) -> None:
     """Move the wall cupboard so its bottom shelf floor is at `z0` (m), keeping the
-    shelf spacing (or using `spacing`). For trying Tom's measured kitchen; call it
+    shelf spacing (or using `spacing`). For trying a measured kitchen; call it
     before building a scene."""
     global CAB_Z
     sp = spacing if spacing is not None else CAB_Z[1] - CAB_Z[0]
