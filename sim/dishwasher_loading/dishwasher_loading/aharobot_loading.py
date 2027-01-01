@@ -472,9 +472,10 @@ def grasp_poses(m, d, name: str, t: str, pose=None, other_end: bool = False):
     return (pos + 0.10 * Z, Rt), (pos, Rt), 0.03
 
 
-def place_candidates(env, name, t, rel, regrasped: bool = False, any_turn: bool = False):
+def place_candidates(env, name, t, rel, regrasped: bool = False, any_turn: bool = False, lean: bool = False):
     """TCP (pre-place, place) pairs for the item's rack target, spun about symmetry axes.
-    any_turn: cutlery may stand in its compartment turned any way about the vertical."""
+    any_turn: cutlery may stand in its compartment turned any way about the vertical.
+    lean: where another dish leans into a plate's slot, lean it the same way and slide it in along its own plane."""
     m, d = env.model, env.data
     tgt = env.layout.rack_targets[name]
     rack = "lower_rack" if tgt.where == "dishwasher_lower" else "upper_rack"
@@ -487,8 +488,17 @@ def place_candidates(env, name, t, rel, regrasped: bool = False, any_turn: bool 
     if turn:
         spins = np.linspace(0, 2 * np.pi, 12, endpoint=False)
     out = []
-    if spec.kind == "plate" and FREE_SPOTS and not _item_fits(m, d, name, p_t, R_t, pre_height(), side=0.003, dishes_only=True):
-        return []  # another dish leans into this slot
+    way = Z
+    if spec.kind == "plate" and FREE_SPOTS:
+        foot = p_t - spec.dims[0] * Z
+        for a in np.radians([0, 5, -5, 10, -10] if lean else [0]):
+            T = g.rot_about(Rr[:, 1], a)
+            at, way = foot + T @ (p_t - foot), T @ Z
+            if _item_fits(m, d, name, at, T @ R_t, pre_height(), side=0.003, dishes_only=True, way=way):
+                p_t, R_t = at, T @ R_t
+                break
+        else:
+            return []  # another dish leans into this slot
     for s in spins:
         Ri = g.rot_about(Z, s) @ R_t if turn else R_t @ g.rot_about([0, 0, 1], s)
         ats = [p_t]
@@ -530,7 +540,7 @@ def place_candidates(env, name, t, rel, regrasped: bool = False, any_turn: bool 
                 pref = -abs(tR[2, 2])
             else:
                 pref = -tR[2, 2]  # prefer approach pointing down
-            out.append(((tp + pre_height() * Z, tR), (tp, tR), pref - 10 * max(0.0, at[2] - p_t[2])))
+            out.append(((tp + pre_height() * way, tR), (tp, tR), pref - 10 * max(0.0, at[2] - p_t[2])))
     out.sort(key=lambda c: -c[2])
     return [(a, b) for a, b, _ in out]
 
@@ -750,7 +760,8 @@ def _let_be(ctrl, item, tr) -> None:
             return
         p, R = g.tcp_pose(m, d, SIDE)
         way = -R[:, 2] if k % 2 == 0 else Z
-        tr.notes.append(f"{item} is still between the fingers, backing off further")
+        if k == 0:
+            tr.notes.append(f"{item} is still between the fingers, backing off further")
         g.move_tcp_pose(ctrl, SIDE, p + 0.05 * way, R, seconds=0.5)
 
 
@@ -852,6 +863,34 @@ def _carry_clear(ctrl, item, carry, base):
 COARSE = dict(n_dirs=12, yaw_offsets=(0.0, 0.5, -0.5), aligned_first=True)  # plan_base options for a quick look
 
 
+def _unspun(goal, rel, now):
+    """`goal` (item poses planned with the item held as `rel`), turned about the item's own axis for how it's held `now`.
+    For round things: the camera can't see how far they're turned, so `rel` may be half a turn off, and the hand
+    would go under the plate to turn it to where it makes no difference."""
+    M = rel[1].T @ now[1]
+    T = g.rot_about(Z, np.arctan2(M[1, 0] - M[0, 1], M[0, 0] + M[1, 1]))
+    return [(p, R @ T) for p, R in goal]
+
+
+def _same_way(ctrl, above, down) -> bool:
+    """Whether the arm gets from where it is to `above` and straight on down to `down` without folding over to another
+    way of reaching them, which swings what it holds through everything around."""
+    q, err = ctrl._ik_once(SIDE, above[0], False, 150, None, above[1])
+    return err < 0.01 and ctrl._ik_once(SIDE, down[0], False, 150, ("cmd", q), down[1])[1] < 0.01
+
+
+def _steady(ctrl, pos, R, seconds) -> bool:
+    """move_tcp_pose in short steps, each close to the last. False, and it stays where it is, if that gets it no further."""
+    p0 = g.tcp_pose(ctrl.m, ctrl.d, SIDE)[0]
+    n = max(1, int(np.ceil(np.linalg.norm(pos - p0) / 0.03)))
+    for k in range(1, n + 1):
+        q, err = ctrl._ik_once(SIDE, p0 + (pos - p0) * k / n, False, 150, None, R)
+        if err > 0.012 or np.abs(q - ctrl.d.qpos[ctrl.qadr[SIDE]])[1:].max() > 0.6:
+            return False
+        ctrl.move_joints(SIDE, q, seconds / n, transit=False)
+    return True
+
+
 def lowest_x(t, p, R) -> float:
     """x of the lowest point of a plate's middle plane."""
     n = R[:, 2]
@@ -933,15 +972,18 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
     if not given and not groups:
         own = env.layout.rack_targets[it.name].pos
         spots = [own] + (free_spots(env, it.name) if FREE_SPOTS else [])
-        for spot in spots:
+        plate = ITEM_TYPES[item_type].kind == "plate"
+        for lean, spot in itertools.product((False, True) if plate and FREE_SPOTS else (False,), spots):
             if plan2 is not None:
                 break
             env.layout.rack_targets[it.name].pos = spot
-            cands = place_candidates(env, it.name, item_type, rel, regrasped=regrasped, any_turn=True)
+            cands = place_candidates(env, it.name, item_type, rel, regrasped=regrasped, any_turn=True, lean=lean)
             if cands:
                 all_at_once()
             if plan2 is not None and spot is not own:
                 tr.notes.append(f"its own place can't be reached, taking the free one at {np.round(spot[:2], 2).tolist()}")
+            if plan2 is not None and lean:
+                tr.notes.append("leaning like the plate beside it")
     if plan2 is None:
         if tried:
             tr.notes.append(f"{sum(tried.values())} of {len(tried)} ways to set it down would stand")
@@ -1005,12 +1047,15 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
         now = g.grasp_transform(m, d, SIDE, it.name)
         off = np.linalg.norm(d.xpos[m.body(it.name).id] - item_goal[0][0])
         tr.notes.append(f"item {off * 100:.1f} cm off above its place, before lining it up")
+        plate = ITEM_TYPES[item_type].kind == "plate"
+        if plate or item_type in ("bowl", "glass"):
+            item_goal = _unspun(item_goal, rel, now)
         above, down = (g.tcp_for_item(now, *goal) for goal in item_goal)
-        short = max(ctrl.ik_pose(SIDE, *goal)[1] for goal in (above, down)) > 0.01
+        short = max(ctrl.ik_pose(SIDE, *goal)[1] for goal in (above, down)) > 0.01 or plate and not _same_way(ctrl, above, down)
         if short and FREE_SPOTS and not given and not groups:
             # it has turned in the hand since the base was placed: go back and stand where this can be reached
             held = now
-            cands = place_candidates(env, it.name, item_type, held, regrasped=regrasped, any_turn=True)
+            cands = place_candidates(env, it.name, item_type, held, regrasped=regrasped, any_turn=True, lean=True)
             got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats, open_to=room) if cands else None
             if got is not None:
                 _patient_move(ctrl, q_carry, 2.0, tr)
@@ -1023,21 +1068,30 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
                 tr.notes.append(f"stood elsewhere for how it hangs now: {off * 100:.1f} cm off")
                 above, down = (g.tcp_for_item(now, *goal) for goal in item_goal)
                 short = max(ctrl.ik_pose(SIDE, *goal)[1] for goal in (above, down)) > 0.01
-        if off < 0.02 and short:
+        if plate:
+            to, aside = above[0], 0.0
+            ok = _steady(ctrl, to, above[1], 1.0)
+            # Its lowest point has 3 mm of room on each side between the tines, and a plate held
+            # 2 degrees off upright has it 5 mm to one side: line up that point, not the middle.
+            for _ in range(2):
+                aside = aside + lowest_x(item_type, *item_goal[0]) - lowest_x(
+                    item_type, d.xpos[m.body(it.name).id], d.xmat[m.body(it.name).id].reshape(3, 3))
+                ok = ok and _steady(ctrl, above[0] + aside * X, above[1], 0.4)
+            for k in range(1, 5):
+                to = above[0] + (down[0] - above[0]) * k / 4 + aside * X
+                ok = ok and _steady(ctrl, to, down[1], 0.4) and np.linalg.norm(g.tcp_pose(m, d, SIDE)[0] - to) < 0.012
+            if not ok:
+                tr.notes.append("a joint reached its limit on the way down, back up and down as planned instead")
+                _steady(ctrl, above[0], above[1], 0.8)
+                ctrl.move_joints(SIDE, plan2.qs[0], 1.0)
+                ctrl.move_joints(SIDE, plan2.qs[1], 2.0)
+        elif off < 0.02 and short:
             tr.notes.append("a joint is at its limit there, going down as planned instead")
             ctrl.move_joints(SIDE, plan2.qs[1], 2.0)
         else:
             g.move_tcp_pose(ctrl, SIDE, *above, seconds=1.0)
-            aside = 0.0
-            if ITEM_TYPES[item_type].kind == "plate":
-                # Its lowest point has 3 mm of room on each side between the tines, and a plate held
-                # 2 degrees off upright has it 5 mm to one side: line up that point, not the middle.
-                for _ in range(2):
-                    aside = aside + lowest_x(item_type, *item_goal[0]) - lowest_x(
-                        item_type, d.xpos[m.body(it.name).id], d.xmat[m.body(it.name).id].reshape(3, 3))
-                    g.move_tcp_pose(ctrl, SIDE, above[0] + aside * X, above[1], seconds=0.4)
             for k in range(1, 5):
-                to = above[0] + (down[0] - above[0]) * k / 4 + aside * X
+                to = above[0] + (down[0] - above[0]) * k / 4
                 g.move_tcp_pose(ctrl, SIDE, to, down[1], seconds=0.4)
                 if np.linalg.norm(g.tcp_pose(m, d, SIDE)[0] - to) > 0.012 and off < 0.02:
                     tr.notes.append("a joint reached its limit on the way down, back up and down as planned instead")
@@ -1047,16 +1101,20 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
                     break
         missed = lambda: float(np.linalg.norm(d.xpos[m.body(it.name).id] - item_goal[1][0]))  # noqa: E731
         small = scene.BASKET_WELLS and item_type in CUTLERY  # has to be let go above the right well
-        if (ITEM_TYPES[item_type].kind == "hollow" or small) and missed() > MISSED:
+        most = MISSED_PLATE if plate else MISSED  # a plate let go beside its slot leans into the others' too
+        if (ITEM_TYPES[item_type].kind == "hollow" or small or plate and FREE_SPOTS) and missed() > most:
             tr.notes.append(f"{100 * missed():.0f} cm from its place, back up and down as planned instead")
-            g.move_tcp_pose(ctrl, SIDE, *above, seconds=1.0)
+            if plate:
+                _steady(ctrl, *above, 1.0)
+            else:
+                g.move_tcp_pose(ctrl, SIDE, *above, seconds=1.0)
             ctrl.move_joints(SIDE, plan2.qs[0], 1.5)
             ctrl.move_joints(SIDE, plan2.qs[1], 2.0)
-            if missed() > MISSED:
+            if missed() > most:
                 tr.notes.append(f"still {100 * missed():.0f} cm from its place, not let go")
                 ctrl.move_joints(SIDE, plan2.qs[0], 2.0)
                 _patient_move(ctrl, q_carry, 2.0, tr)
-                tr.stage = "plan place"
+                tr.stage = "line up" if plate else "plan place"  # a plate: there was a way, so it's worth another try
                 return tr
         off = d.xpos[m.body(it.name).id] - item_goal[1][0]
         tr.notes.append(f"let go {np.round(off * 100, 1).tolist()} cm from its place")
@@ -2459,6 +2517,7 @@ def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
 PATIENT = False  # search longer for a way into the rack (the second try at a dish)
 ROOM_TO_LET_GO = 0.03  # m each finger must be able to open where a plate is let go
 MISSED = 0.04  # m from its place at which a cup or bowl is not let go
+MISSED_PLATE = 0.03
 PRESS = 12.0  # N the closed fingertips press on a plate to slide it
 
 
@@ -2552,8 +2611,8 @@ def straight(ctrl, pose, seconds):
     follow(ctrl, [{SIDE: q} for q in qs], seconds)
 
 
-def _item_fits(m, d, item, pos, R, up, side=0.004, dishes_only=False) -> bool:
-    """Can the item go straight down to (pos, R) from `up` above without touching anything but
+def _item_fits(m, d, item, pos, R, up, side=0.004, dishes_only=False, way=Z) -> bool:
+    """Can the item go straight down (against `way`) to (pos, R) from `up` above without touching anything but
     the robot? Also checked `side` to each side, for the error it is carried with.
     dishes_only: touching the rack is fine, as for a plate between its tines."""
     d2 = mujoco.MjData(m)
@@ -2566,7 +2625,7 @@ def _item_fits(m, d, item, pos, R, up, side=0.004, dishes_only=False) -> bool:
     d2.qpos[adr + 3:adr + 7] = quat
     for z in np.arange(0.0, up + 0.01, 0.015):
         for dx, dy in ((0, 0), (side, 0), (-side, 0), (0, side), (0, -side)):
-            d2.qpos[adr:adr + 3] = pos + np.array([dx, dy, z])
+            d2.qpos[adr:adr + 3] = pos + np.array([dx, dy, 0]) + z * way
             mujoco.mj_kinematics(m, d2)
             mujoco.mj_comPos(m, d2)
             mujoco.mj_collision(m, d2)

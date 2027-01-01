@@ -435,6 +435,8 @@ What a filling rack needed, on top of loading single dishes:
   the hand can't get low enough it lets go up to 5 cm higher.
 - **Free places:** a plate or a piece of cutlery whose place can't be used takes a free slot or compartment; a cup may stand up
   to 10 cm further along its row. Plates stay out of a slot that cutlery leans into; one that landed on a spoon kept the rack from closing.
+  Where every free slot has a neighbour leaning into it, the plate slides in at the same slant, along its own plane (2027-01-01; one trial per robot with
+  such a slot as the only one left, both in, racks closed after). A plate 3 cm or more from its place is carried back and tried again, not let go.
 - **Plates are lined up above their slot** before going down. Without that, a dinner plate on `pitch_onepost` with stock fingers landed beside its slot.
 - **Chef knife before the glasses**, which would be in the hand's way.
 - **Letting go for good:** after backing off, the hand checks that closing it wouldn't touch the dish. Once it was still
@@ -533,6 +535,11 @@ Still open: the last bowl on `pitch_onepost`. It needs 15 cm of room, goes in la
 ```
 MUJOCO_GL=egl python sim/dishwasher_loading/scripts/full_load.py --robot pitch_onepost --hand stock --seeds 0 1 2 [--vision]
 ```
+
+#### A slotted cutlery basket (`--insert 3 --sorted --wells`)
+
+With these options each piece goes alone into an empty slot of the compartment for its kind. By camera on unused layouts, both robots got 116 of 120 pieces there
+([details](../design_study/README.md#without-slots-in-the-basket-and-loading-the-slotted-one-2027-01-01)). `--only` loads just some kinds and `--save FILE` keeps where the cutlery stands.
 
 ### Bowls in a sink, and why a low object under the rim doesn't help
 

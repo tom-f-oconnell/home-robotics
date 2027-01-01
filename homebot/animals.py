@@ -73,6 +73,14 @@ class CatWatch:
         three looks a running cat would be put 30 cm behind where it was."""
         return self.seen[-1][1] if self.seen else None
 
+    def base_unseen(self, v) -> float:
+        """Speed the base may have while the cat is out of sight. None, unless the watch knows that the way is free."""
+        return 0.0
+
+    def arms_unseen(self, points) -> float:
+        """The same for the arms, whose hands and wrists are at `points`."""
+        return 0.0
+
     @property
     def velocity(self) -> np.ndarray:
         s = self.seen[-5:]
@@ -83,7 +91,8 @@ class CatGuard:
     def __init__(self, watch: CatWatch, robot, base_brake=1.5, arm_brake=3.0, cat_speed=CAT_SPEED, body=0.25,
                  stale=0.6, patience=30.0, bodies=("cat",)):
         """body: from the cat's middle to its nose (m). stale: with no sighting for this long the
-        robot does not move at all, because the cat could be anywhere. bodies: what route and arm
+        cat could be anywhere, and the watch decides: CatWatch lets nothing move, cat_eyes.CatSight a creep over floor
+        it has just seen to be empty. bodies: what route and arm
         planning leave out (names in the simulator)."""
         self.bodies = tuple(bodies)
         self.watch, self.robot = watch, robot
@@ -102,7 +111,7 @@ class CatGuard:
         without it a cat that sits down in the same room would keep the robot where it is."""
         self.watch.update()
         if self.watch.age > self.stale:
-            return 0.0
+            return self.watch.base_unseen(v)
         gap = self.robot.base_gap(self.watch.xy)
         self.log["nearest_m"] = round(min(self.log["nearest_m"], gap), 3)
         fast = self._speed(gap, self.base_brake, self.watch.age)
@@ -121,10 +130,10 @@ class CatGuard:
         never less than a creep, too slow for a kilogram or two of arm to hurt; and arms that are
         both above HIGH may go at HIGH_SPEED, since a cat has to jump to get there."""
         self.watch.update()
-        if self.watch.age > self.stale:
-            return 0.0
-        xy = self.watch.xy
         pts = self.robot.arm_points()
+        if self.watch.age > self.stale:
+            return self.watch.arms_unseen(pts)
+        xy = self.watch.xy
         gap = min(float(np.hypot(*(p[:2] - xy))) for p in pts)
         self.log["nearest_arm_m"] = round(min(self.log["nearest_arm_m"], gap), 3)
         if gap < NEAR_ARM:

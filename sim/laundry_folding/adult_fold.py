@@ -44,7 +44,8 @@ MIDDLE = 0.5 * sum(TABLE["x"])
 STRIP = 0.28  # m, width of a top with its sides in (fits a drawer 40 cm deep two abreast)
 MAX_SIZE = (0.32, 0.36)  # m, a little over the 30 x 32 cm the drawers were planned for: the trousers are 30 x 32 at best
 FILL = 0.8
-NARROW_Y = 0.24  # m from the strip's middle, where the two hands go for a narrow fold along it
+NARROW_Y = 0.32  # m from the strip's middle, where the two hands go for a narrow fold along it: near its corners, which at 0.24 stayed behind and stuck out (hal, adult29_topends_pitch)
+NARROW_FLAP = 0.08  # m, that fold takes in at least this much: one of 2 cm is smaller than the 3 to 6 cm it lands off (hal, adult28_topends_tall)
 MIN_FLAP = 0.06  # m, a top's side narrower than this can't be turned over: narrow tops get a narrower strip
 FAR = 0.52  # m, no hand lays anything down further away than this
 SIDE_Y = 0.42  # m, nor grabs a long side further to the left or right than this
@@ -198,6 +199,7 @@ class Adult:
 
     pulling = False
     ends_done = 0  # --ends-done
+    no_narrow = False  # --no-narrow
     ridges = True  # see ridge()
     pushes = True  # cloth gives way to a finger (not on paper)
 
@@ -272,6 +274,10 @@ class Adult:
             self.move(0.5, {s: (a, odir[s])})
             self.move(0.8, {s: (b, odir[s])})
             self.move(0.5, {s: (b + up, odir[s])})
+        except fg.Refused as e:  # on the way, which the plan doesn't look at; the fingers are shut and hold nothing
+            self.note("not tried", why=str(e), pushing=True)
+            self.park()
+            return None
         finally:
             self.way_round = set()
         if not self.pushes:
@@ -288,26 +294,37 @@ class Adult:
         return np.array([edge[0], edge[1] - sign * max(top, now + 0.01), fg.TT])
 
     def end_over(self, sign, line, short=SHORT):
-        """Turn the strip's end on the left (sign 1) or right (-1) over the line y = `line`, one corner after the other, the far one first. One
-        hand in the middle pulled a T-shirt's end to a point: its corners lagged 5 cm and it spread to 45 cm wide (hal, adult26_topends_tall).
-        On trousers it took one leg and left the other (adult25_half_tall). Two hands at once would collide, on either robot.
-        Returns how far the robot drove for it, m."""
+        """Turn the strip's end on the left (sign 1) or right (-1) over the line y = `line`, one corner after the other, each from the side of
+        the table it's nearer to: the far one is out of reach. One hand in the middle pulled a T-shirt's end to a point: its corners lagged
+        5 cm and it spread to 45 cm wide (hal, adult26_topends_tall). Going for the far corner, the arms got only to the middle and it came to
+        a point again (adult30_ends_tall). On trousers one hand took one leg and left the other (adult25_half_tall). Two hands at once would
+        collide, on either robot. Ends on the side it began. Returns how far the robot drove for it, m."""
         c = self.plan_cloth()
         end = float(np.quantile(c[:, 1] * sign, 0.995)) * sign
         near, far = (float(np.quantile(c[np.abs(c[:, 1] - end) < 0.06, 0], q)) for q in (0.02, 0.98))
         xs = np.arange(near + 0.01, far - 0.005, 0.01)
         edge = [self.end_edge(x, sign, r=0.015) for x in xs]
         xs, edge = np.array([(x, e) for x, e in zip(xs, edge) if e is not None]).T  # the first corner takes the other one along a bit
-        where, part = 0.0, (0.5 * (near + far), far + 0.02) if far - near > CORNERS else None
-        for k in range(3):
-            where += self.part_over(sign, line - where, short, part, lambda x, w=where: float(np.interp(x, xs, edge)) - w)
+        part = (near - 0.02, 0.5 * (near + far)) if far - near > CORNERS else None
+        side, off = 1, 0.0  # what was at (x, y) is now at (x, y + off), or from the other side of the table (-1) at (2 MIDDLE - x, off - y)
+        for k in range(4):
+            def began(x, side=side, off=off):
+                return side * float(np.interp(x if side > 0 else 2 * MIDDLE - x, xs, edge)) + off
+
+            off -= self.part_over(sign * side, side * line + off, short, part, began)
             c = self.plan_cloth()
-            rest = c[(c[:, 1] - (line - where)) * sign > LEFT_BEHIND, 0]
+            rest = c[(c[:, 1] - (side * line + off)) * sign * side > LEFT_BEHIND, 0]
             part = tuple(np.quantile(rest, [0.02, 0.98])) if len(rest) else (0.0, 0.0)
             self.note("left behind", from_to_mm=[round(x * 1000) for x in part], points=len(rest))
             if part[1] - part[0] < 0.05:
                 break
-        return where
+            if np.mean(part) > MIDDLE:
+                self.drive(turn=True)
+                side, off, part = -side, -off, (2 * MIDDLE - part[1], 2 * MIDDLE - part[0])
+        if side < 0:
+            self.drive(turn=True)
+            off = -off
+        return -off
 
     def part_over(self, sign, line, short, part, began):
         """One go of end_over(). `part`: of what lies between these two x; `began`: x -> y where the end's edge was before the first go."""
@@ -491,13 +508,13 @@ class Adult:
             if clean == 2:
                 break
             self.drive(turn=True)
-        for _ in range(2):  # the strip itself is still too wide (39 cm on hal, adult21: the arms can't turn the sides further in): a narrow fold along it
+        for _ in range(0 if self.no_narrow else 2):  # the strip itself is still too wide (39 cm on hal, adult21: the arms can't turn the sides further in): a narrow fold along it
             lo, hi = np.quantile(self.plan_cloth()[:, 0], [0.001, 0.999])  # all of it: that is what has to fit
             if hi - lo <= self.strip_room():
                 break
             b = self.plan_cloth()[:, 1]
             mid = float(np.quantile(b, [0.005, 0.995]).mean())
-            line = float(np.median([self.edge(y) for y in np.linspace(*np.quantile(b, [0.05, 0.95]), 20)])) + MIN_FLAP
+            line = float(np.median([self.edge(y) for y in np.linspace(*np.quantile(b, [0.05, 0.95]), 20)])) + NARROW_FLAP
             line = max(line, hi - self.strip_room() + 0.015)
             if abs(mid) > 0.05:  # a recording can begin where the robot stood for an end
                 self.drive(along=mid)
@@ -708,6 +725,7 @@ def main():
                     " this fold in a cut recording (cloth_mm, fold, event) of the same garment, and go on from there; long trousers and T-shirts from any fold, shorts only the ends")
     ap.add_argument("--before", default=None, metavar="CUT_NPZ", help="with --ends-from, if that recording itself went on from another:"
                     " the one that has the first fold")
+    ap.add_argument("--no-narrow", action="store_true", help="T-shirt: straight to the ends, without the narrow folds along the strip")
     ap.add_argument("--ends-done", type=int, default=0, help="with --ends-from: this many ends (long trousers 0 to 2, T-shirt 0 or 1) are over already in that recording")
     ap.add_argument("--end-lift", type=float, default=Adult.end_lift, help="how high the ends are carried, as a share of how far")
     ap.add_argument("--stretch", type=float, default=1.0, help="times the cloth's usual stretch stiffness")
@@ -731,7 +749,7 @@ def main():
     Adult.end_lift = a.end_lift
     AdultEpisode.firm = a.firm
     fn.STRETCH, fn.ITERATIONS = a.stretch, a.iterations
-    Adult.first_cut, Adult.ends_done = a.before, a.ends_done
+    Adult.first_cut, Adult.ends_done, Adult.no_narrow = a.before, a.ends_done, a.no_narrow
     Adult.begin = (a.ends_from[0], int(a.ends_from[1])) if a.ends_from else None
     good = 0
     for n in names:

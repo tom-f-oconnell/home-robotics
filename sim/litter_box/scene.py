@@ -73,7 +73,8 @@ def setup(seed, run_dir=None, robot=None, grains=lb.N_GRAINS):
     can_item = tc.tool_entry()
     can_item["location"].update(pos=[can[0], can[1], 0.0], yaw_deg=math.degrees(can[2]))
     can_item["spots"] = {"by_litter_box": {"pos": [spot[0], spot[1], 0.0], "on": "litter_box", "from_it": [*CAN_SPOT, 0.0]}}
-    next(i for i in items if i["id"] == "litter_lid")["location"].update(on="litter_box", from_it=[0.0, 0.0, lb.PAN[2]])
+    next(i for i in items if i["id"] == "litter_scoop")["location"]["stand"] = "scoop_stand"
+    next(i for i in items if i["id"] == "litter_lid")["location"].update(on="litter_box", from_it=[0.0, 0.0, lb.PAN[2]], jiggle_m=0.008)
     clumps = [{"id": f"clump{i}", "name": "Clump of used litter", "kind": "waste", "location": {"known": True}, "sim_body": f"clump{i}",
                "size_m": [2 * v for v in q[3]]} for i, q in enumerate(lay.clumps)]
     ctx = make_context(env, items + [can_item] + clumps, run_dir, cameras=("overview", "box_cam", "head_cam"),
@@ -90,7 +91,8 @@ def setup(seed, run_dir=None, robot=None, grains=lb.N_GRAINS):
         p, R = w.pose("litter_box")
         w.place("litter_lid", p + R @ [0, 0, lb.PAN[2]], R)  # it lies on its box
         tc.Finder(w)
-        lb.ScoopFinder(w)
+        lb.add_finders(w)
+        w.anchor = "litter_box"  # the robot's map of this room has nothing else that stays put
         env.footprints[0] = lambda: Rect(tuple(w.pose("litter_box")[0][:2]), (lb.PAN[0] / 2, lb.PAN[1] / 2), yaw_of(w.pose("litter_box")[1]))
     ctx.memory["grains0"] = grains
     return ctx, env, ctx.rec
@@ -154,4 +156,5 @@ def _clean_hands(ctx):
 
 CHECKS = {"clumps_in_trash": _clumps_out, "clean_litter_kept": _litter_kept, "lid_on": _lid_on, "bag_cinched": _bag, "scoop_home": _scoop_home,
           "hands_off_litter": _clean_hands, **common_checks()}
-PROXIES = lb.PROXIES + tc.PROXIES + ("positions of the box, lid, scoop, can, tape loops and clumps come from the simulator, not from cameras",)
+PROXIES = lb.PROXIES + tc.PROXIES + (
+    "without HOMEBOT_EYES=1, positions of the box, lid, scoop, can and tape loops come from the simulator; with it, from the head camera, by their known shapes and colours",)

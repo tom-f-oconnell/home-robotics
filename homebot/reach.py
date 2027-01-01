@@ -177,6 +177,7 @@ def plan_down(robot, hand, options, ignore=(), carried=(), max_checks=600, max_r
                 cells[key] = nav.lower_bound(*r[1:4])
             rows[n, 0] = cells[key] + cost[int(r[5])]
         stats["can't get there"] = int(np.isinf(rows[:, 0]).sum())
+        stats["way"] = [len(nav.dist), *(f"{' '.join(k)} {v}" for k, v in sorted(nav.last.get("by", {}).items(), key=lambda k: -k[1])[:5])]  # where it can get to, and what is most in the way
         rows = rows[np.isfinite(rows[:, 0])]
         rows = rows[np.argsort(rows[:, 0], kind="stable")]
     failed = {}  # places where the arm hit something: a few tries each, then elsewhere
@@ -229,6 +230,7 @@ def plan_down(robot, hand, options, ignore=(), carried=(), max_checks=600, max_r
             continue
         if robot.arm_way(hand, {"z0": float(row[2]), "q": row[5:]}, o["z_high"], base=base, held=carried) is None:
             stats["no way for the arm"] = stats.get("no way for the arm", 0) + 1
+            stats["arm met"] = getattr(robot, "arm_block", None)
             failed[cell] = failed.get(cell, 0) + 2
             continue
         routes += 1

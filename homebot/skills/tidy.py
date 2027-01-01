@@ -21,13 +21,13 @@ FLOOR_GAP = 0.003  # m kept under the fingertips
 
 
 # ----------------------------------------------------------------------------- grasps
-def grasps_from_above(points, max_opening: float, support_z: float, n_dirs: int = 24, obstacles=None, stiff: bool = True) -> list[dict]:
+def grasps_from_above(points, max_opening: float, support_z: float, n_dirs: int = 24, obstacles=None, stiff: bool = True, spare: float = 0.035) -> list[dict]:
     """Ways to pinch a thing straight from above, best first, from points on its surface.
 
     For each direction the fingers can open along, the strip of the thing under the fingers
     is split where there are gaps, so a box too wide to span is held by one wall. A grasp
     must leave room for both fingers and for the wrist housing above, and a stiff thing is
-    held by faces that lie along the fingers. Best: close to the
+    held by faces that lie along the fingers. spare: how much wider than the thing the hand opens. Best: close to the
     thing's middle, thin, and with the fingers well down its sides."""
     P = np.asarray(points, float)
     # its middle, going by where it is thick: a charger is held by its brick, not its cable
@@ -64,7 +64,7 @@ def grasps_from_above(points, max_opening: float, support_z: float, n_dirs: int 
                 z = max(support_z + TIP + FLOOR_GAP, top - 0.030)
                 if top < z - TIP + 0.008:  # the fingertips would pass over it
                     continue
-                open_to = min(max_opening, w + 0.035)
+                open_to = min(max_opening, w + spare)
                 half = open_to / 2
                 c = (lo + hi) / 2
                 # other parts of the thing in the way of the fingers or the wrist housing
@@ -199,13 +199,16 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
     if hand in held:
         return SkillResult(False, [Check("start_hand_empty", False, held[hand], source="robot")], "start:hand_full")
     E = eyes_for(ctx)
+    if E and not ctx.world.known(item):  # lost sight of: look round for it
+        E.survey(stops=5)
     if E and not ctx.world.known(item):
         return SkillResult(False, [Check("start_seen", False, item, source="robot")], "start:not_seen")
     park_idle(ctx, hand)
     log, last = [], None
     if E and not E.sure(item):  # from across the room it was only roughly seen
         E.closer(item)
-    for attempt in range(tries):
+    short = 0  # times the hand couldn't be brought over it: the base had come to stand otherwise than planned
+    while len(log) - short < tries:
         if E and log and "gap_mm" in log[-1]:  # it slipped: where is it now?
             if not E.closer(item):
                 ctx.world.forget(item)
@@ -214,9 +217,11 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
         P = ctx.world.surface_points(item)
         tops = [t["top"]["center"][2] for k, t in ctx.tools.items.items() if "top" in t and on_top(ctx, item, k)]
         support = max([float(P[:, 2].min()), *tops])  # the end of a cable can hang below what it lies on
-        cands = grasps_from_above(P, r.max_opening, support, obstacles=_others(ctx, item, P.mean(0)))
+        cands = grasps_from_above(P, r.max_opening, support, obstacles=_others(ctx, item, P.mean(0)),
+                                   spare=0.05 if E else 0.035)  # what was only seen may be a few mm beside and bigger than thought
         used = [q["at"] for q in log if q.get("at") is not None]
-        cands = [c for c in cands if all(np.linalg.norm(c["pos"] - P.mean(0) - np.array(q)) > 0.015 for q in used)]
+        new = [c for c in cands if all(np.linalg.norm(c["pos"] - P.mean(0) - np.array(q)) > 0.015 for q in used)]
+        cands = new or (cands if E else [])  # it has looked again since, so the same place may do after all
         if not cands:
             log.append({"why": "no grasp fits its shape"})
             break
@@ -236,15 +241,25 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
             break
         grasp = near[plan["option"]]
         pos = grasp["pos"]
+        lay = ctx.world.pose(item)
         r.set_gripper(hand, grasp["opening"])
         if not r.shape_arm(hand, plan, pos[2] + 0.25):
             log.append({"why": "no clear way for the arm"})
             r.back_out()
             r.fold_arm(hand)
             continue
-        r.move_down_up(hand, plan, pos[2] + 0.08, 0.8, goal=pos[:2])
+        off = r.move_down_up(hand, plan, pos[2] + 0.08, 0.8, goal=pos[:2])
+        if E and off > 0.02 and short < 2:  # plan again from where it stands now, rather than close beside it
+            short += 1
+            log.append({"why": "the hand stays beside it", "off_mm": round(off * 1000)})
+            ctx.note("the hand stays beside it", item=item, off_mm=round(off * 1000), base_off=[round(a - b, 3) for a, b in zip(r.base_pose(), plan["base"])])
+            r.move_down_up(hand, plan, pos[2] + 0.30, 0.8)
+            r.fold_arm(hand)
+            continue
         err = r.move_down_up(hand, plan, pos[2], 0.6, goal=pos[:2])
         gap = r.close_gripper(hand)
+        if E:
+            E.gripped(item, lay, pos, hand)
         r.move_down_up(hand, plan, pos[2] + 0.12, 0.7)
         # much thinner between the fingers than it looked: they caught an edge or a cable, not its body
         ok = gap > 0.5 * grasp["width"] - 0.005 and all(c.passed for c in holding_checks(ctx, item, [hand]))
@@ -260,6 +275,8 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
         if ok:
             ctx.memory.setdefault("held", {})[hand] = item
             if E:
+                if item in ctx.memory.get("found_at", {}):  # where the part that is in the fingers lay at first
+                    ctx.memory["found_at"][item].setdefault("gripped", [float(v) for v in pos])
                 E.picked(item, r.tcp_pose(hand)[0])
             P = ctx.world.surface_points(item)
             carry_height += min(max(0.0, carry_height - 0.08 - float(P[:, 2].min())), 0.25)  # a thing that hangs down goes higher
@@ -280,7 +297,7 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
     low = float(ctx.world.surface_points(item)[:, 2].min())
     checks = holding_checks(ctx, item, [hand]) + [Check("lifted_clear_m", low > 0.15, round(low, 2), 0.15, "sim_state", "its lowest point above the floor",
                                                         real_robot="head camera sees the floor under the hand")]
-    return SkillResult.from_checks(checks, "pick:", {"grasps": log, "tries": len(log)})
+    return SkillResult.from_checks(checks, "pick:", {"grasps": log, "tries": len(log) - short})
 
 
 # ----------------------------------------------------------------------------- putting down
@@ -325,7 +342,7 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
         r.set_gripper(hand, r.max_opening)
         r.fold_arm(hand)
         if eyes_for(ctx):
-            eyes_for(ctx).let_go(item)
+            eyes_for(ctx).let_go(item, dropped=True)
         return SkillResult(False, [Check("still_held", False, source="robot")], "put:lost_on_the_way")
 
     avoid = []
@@ -395,6 +412,12 @@ def _outline(points):
     return best[1:]
 
 
+def _reaches_floor(ctx: Context, item: str, surface: str) -> bool:
+    """Whether a thing's cable is long enough to hang from that top down to the floor, in the vacuum's way."""
+    long = (ctx.tools.get(item).get("looks") or {}).get("length") or 0.0
+    return long > ctx.tools.get(surface)["top"]["center"][2]
+
+
 def free_spots(ctx: Context, item: str, surface: str, step=0.04, margin=0.02, gap=0.05, part=1.0):
     """Places [(x, y, turn)] on a flat top where the thing fits beside what is there, square to
     the edges, those nearest the robot first; and the height of the top. (x, y) is where the
@@ -408,6 +431,7 @@ def free_spots(ctx: Context, item: str, surface: str, step=0.04, margin=0.02, ga
         aim, _, limp = _hangs(ctx, item)
         if limp:
             ext, mid = np.maximum(ext, 0.10), aim[:2]
+    cable = _reaches_floor(ctx, item, surface)
     c, Rz = np.array(t["center"], float), rot_about([0, 0, 1], t["yaw"])
     others = [ctx.world.surface_points(o) for o in ctx.world.loose_objects() if o != item]
     others = [(o[:, :2] - c[:2]) @ Rz[:2, :2] for o in others if o[:, 2].min() < c[2] + 0.05 and o[:, 2].max() > c[2]]
@@ -417,6 +441,8 @@ def free_spots(ctx: Context, item: str, surface: str, step=0.04, margin=0.02, ga
         turn = t["yaw"] + k * np.pi / 2 - th
         e = ext if k % 2 == 0 else ext[::-1]
         room = np.array(t["half_size"]) - part * e - margin
+        if cable and (room >= 0).all():  # well away from the edges, as far as the top allows
+            room = np.minimum(room, np.maximum(np.array(t["half_size"]) - 0.20, 0.0))
         if (room < 0).any():
             continue
         back = rot_about([0, 0, 1], turn)[:2, :2] @ (aim[:2] - mid)
@@ -464,10 +490,16 @@ def put_back_where_found(ctx: Context, item: str, limit: float = 0.10):
     for t in (0.0, 0.26, -0.26, np.pi, np.pi + 0.26, np.pi - 0.26):  # as it lay, or the other way round
         m = rot_about([0, 0, 1], turn + t) @ (_hangs(ctx, item)[0] - p)  # so that its own origin, not its middle, gets back
         goals.append((f["pos"][0] + m[0], f["pos"][1] + m[1], 0.0, turn + t))
+    plug = f.get("gripped") if eyes_for(ctx) and _hangs(ctx, item)[2] else None
+    if plug:  # a cable lies differently each time; its plug, which is what gets gripped, goes back to where that was
+        goals = [(plug[0], plug[1], 0.0, turn + t) for t in np.arange(0, 2 * np.pi, 0.5)]
     fail = _put(ctx, item, goals, 0.15, 0.004, "where it was found")
     if fail:
         return fail
     e = float(np.hypot(*(ctx.world.pose(item)[0][:2] - np.array(f["pos"][:2]))))
+    if plug:
+        P = ctx.world.surface_points(item)
+        e = float(np.hypot(*(P[P[:, 2] >= np.quantile(P[:, 2], 0.9), :2].mean(0) - plug[:2])))
     return SkillResult.from_checks([Check("back_within_m", e < limit, round(e, 3), limit, "sim_state", real_robot="head camera")], "put_back:")
 
 
@@ -584,7 +616,36 @@ def put_down_nearby(ctx: Context, item: str, within: float = 1.5):
         fail = _put(ctx, item, goals, 0.15, 0.004, "free floor")
         if not fail or _held(ctx, item) is None:
             break
+    if fail and _held(ctx, item) is not None and _lower_here(ctx, item, others):
+        fail = None
     return fail or SkillResult.from_checks([Check("hand_empty", True, source="robot")])
+
+
+def _lower_here(ctx: Context, item: str, others) -> bool:
+    """The last way to have the hand back: down on the lift alone, the arm as it is, if the floor below is free."""
+    r, hand = ctx.robot, _held(ctx, item)
+    r.back_out()
+    p = r.tcp_pose(hand)[0]
+    q = np.array([r.d.ctrl[a] for a in r.ctrl.aids[hand[0]]])
+    plan = {"z0": float(p[2] - q[0]), "q": q[1:]}
+    z = _hangs(ctx, item)[1] + 0.004
+    low = float(r.m.jnt_range[r.ctrl.jids[hand[0]][0]][0])
+    P = ctx.world.surface_points(item)
+    wide = float(np.max(np.hypot(*(P[:, :2] - p[:2]).T)))
+    if z - plan["z0"] < low or (others is not None and len(others) and np.min(np.hypot(*(others[:, :2] - p[:2]).T)) < wide + 0.08):
+        return False
+    if r.arm_way(hand, plan, z, held=item_bodies(ctx, item)) is None:
+        return False
+    ctx.note("lowered where it stood", item=item)
+    r.move_down_up(hand, plan, z, 2.0)
+    r.set_gripper(hand, min(r.max_opening, r.gripper_opening(hand) + 0.03), 0.8)
+    r.wait(0.3)
+    r.move_down_up(hand, plan, z + 0.15, 1.0)
+    ctx.memory["held"].pop(hand, None)
+    arm_for_driving(ctx, hand)
+    if eyes_for(ctx):
+        eyes_for(ctx).let_go(item)
+    return True
 
 
 @skill(start="a hand holds the thing", success="the thing is where it belongs, or on the holding surface if it has no place of its own",
@@ -598,6 +659,7 @@ def put_away(ctx: Context, item: str, no_home: list = ("cabinet",)):
         return SkillResult(False, [Check("start_holds_item", False, source="robot")], "start:not_held")
     home = home_of(ctx, item)
     surfaces = [no_home] if isinstance(no_home, str) else list(no_home)
+    surfaces.sort(key=lambda s: _reaches_floor(ctx, item, s))  # low tops last for a thing with a long cable
     went, why, res = None, [], None
     if home:
         went = home_place(home)
@@ -647,5 +709,26 @@ def go_to(ctx: Context, place: str):
     for h in ctx.robot.hands:
         if h not in ctx.memory.get("held", {}):
             ctx.robot.fold_arm(h)  # stays as it is if there is no clear way to fold
-    fail = drive(ctx, (loc["pos"][0], loc["pos"][1], np.radians(loc.get("yaw_deg", 0.0))), f"to {place}")
+    goal = (loc["pos"][0], loc["pos"][1], np.radians(loc.get("yaw_deg", 0.0)))
+    if eyes_for(ctx):  # its wheels lead it 14 cm astray on a long way, enough to hit a door frame: stop on the way to look where it is
+        for _ in range(4):
+            x, y, _a = ctx.robot.base_pose()
+            way = ctx.robot.path_to(*goal)
+            if way is None or np.hypot(goal[0] - x, goal[1] - y) < 1.6:
+                break
+            for wx, wy, wyaw in way:  # the first stretch that is long
+                long = float(np.hypot(wx - x, wy - y))
+                if long > 1.6:
+                    f = 1.2 / long
+                    wx, wy = x + f * (wx - x), y + f * (wy - y)
+                if long > 0.5:
+                    break
+                x, y = wx, wy
+            if np.hypot(wx - goal[0], wy - goal[1]) < 0.3 or drive(ctx, (wx, wy, wyaw), "part of the way"):
+                break
+    fail = drive(ctx, goal, f"to {place}")
+    if fail and fail.outputs["drive"].get("stopped") == "stalled":  # ran into something: back off a little and look for another way
+        ctx.robot.push_ahead(-0.10)
+        ctx.robot.push_ahead(0)
+        fail = drive(ctx, goal, f"to {place}, again")
     return fail or SkillResult.from_checks([Check("arrived", True, source="robot")])
