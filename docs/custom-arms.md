@@ -40,6 +40,11 @@ difference of one or two means little.
 
 <table>
 <tr><th width="50%">Taller lift, stock arms</th><th width="50%">New arms</th></tr>
+<tr><td colspan="2"><b>Load a full counter, by camera, same dishes</b></td></tr>
+<tr>
+<td valign="top"><img src="clips/load_dishwasher.webp" width="100%" alt="Load a full counter: taller lift"><br>17 of 17 pieces in 60 simulated minutes (about 54x speed, still moments cut)</td>
+<td valign="top"><img src="clips/custom_arms/load_dishwasher.webp" width="100%" alt="Load a full counter: new arms"><br>17 of 17 pieces in 53 simulated minutes</td>
+</tr>
 <tr><td colspan="2"><b>Start the dishwasher and open it again, exact positions</b></td></tr>
 <tr>
 <td valign="top"><img src="clips/start_dishwasher.webp" width="100%" alt="Start the dishwasher and open it again, exact positions: taller lift"><br>19x speed</td>

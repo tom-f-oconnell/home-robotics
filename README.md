@@ -42,6 +42,9 @@ closes its own fingers and holds things by friction.
 
 <table>
 <tr>
+<td colspan="2" valign="top"><img src="docs/clips/load_dishwasher.webp" width="100%" alt="The robot loads a counter full of dishes into the dishwasher"><br><b>Load a full counter</b>, by camera (about 54x speed, still moments cut)<br>17 of 17 pieces, in 60 simulated minutes</td>
+</tr>
+<tr>
 <td width="50%" valign="top"><img src="docs/clips/start_dishwasher.webp" width="100%" alt="The robot pushes the racks in, adds a pod, shuts the door, starts the machine and opens it again"><br><b>Start it, then open it again</b> (19x speed)<br>Racks in, detergent pod, door, button. This clip used exact positions; it also works by camera</td>
 <td width="50%" valign="top"><img src="docs/clips/detergent.webp" width="100%" alt="The robot fills a cup at a jug with a tap and carries it to the washer"><br><b>Dose laundry detergent</b><br>One cup from the jug to the washer, with the optional carrying tray. Exact positions in this clip; it also works by camera</td>
 </tr>
