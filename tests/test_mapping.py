@@ -412,3 +412,23 @@ def test_it_doesn_t_keep_turning_into_the_same_chair():
     for _ in range(12):
         a, _ = e._retreat(st, p, tried)
         assert a <= 0.05
+
+
+def test_it_clears_the_way_to_the_goal_that_it_came_for():
+    """Two things bar two openings. Close to the first, the other goal looks nearer: it must not go off to that one."""
+    from types import SimpleNamespace
+
+    from clear_way import ClearWay
+
+    m, st = room_and_passage([(0.3, 0.7, -0.25, 0.25), (-2.2, -2.0, 1.3, 1.5)])
+    goals, asked, done = [np.array([2.5, 0.0, 0.0]), np.array([-2.5, -1.0, 0.0])], [], []
+
+    def pick(gone, r):  # another goal each time that it is asked
+        asked.append(1)
+        return r.node(goals[min(len(asked) - 1, 1)])
+
+    e = SimpleNamespace(map=m, pose=np.array([-1.0, 0.0, 0.0]), b=SimpleNamespace(body=BODY), redraw=lambda: st, log=lambda s: None, last="",
+                        go=lambda *a: True, see=lambda *a: None)
+    w = ClearWay(e)
+    w._aside = lambda st, t, when, entry: done.append(t.mid) or True
+    assert w.open(pick) and len(done) == 1 and abs(done[0][0] - 0.5) < 0.1

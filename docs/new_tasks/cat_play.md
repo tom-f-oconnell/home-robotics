@@ -91,11 +91,15 @@ limits that follow from estimated delays of sensing, computing and braking. `tal
 | Looks for the cat | Rooms passed | Most the robot added |
 | --- | --- | --- |
 | 10 a second | 8 of 8, six with a bold cat | 0 N (0 lbf) |
+| 10 a second, with the plan of 8f836b5: wheels drive with up to 175 N (39 lbf), and a push on a shoulder or elbow stops the moving base | 6 of 6, four with a bold cat | 0 N |
 | 2 a second (`HOMEBOT_LOOK_S=0.5`, as estimated for a Raspberry Pi 4) | 4 of 4, three with a bold cat | 6 N (1.3 lbf) |
 
-Before one fix only 2 of 4 passed. The 60 N (13 lbf) wheel limit also applied to a robot that stood still, so a cat leaning on a rear corner slowly turned it into the
+Before one fix only 2 of 4 passed. The wheel limit, then 60 N (13 lbf), also applied to a robot that stood still, so a cat leaning on a rear corner slowly turned it into the
 cabinet, and the arm pushed it away from the wand's cup. Now the wheels lock when it stands, up to 150 N (34 lbf, an estimate of the tyres' grip).
-The real motor boards need the same: a firm hold at standstill, the low limit for driving.
+The real motor boards need the same: a firm hold at standstill, whatever the limit for driving.
+
+In the six runs with the newer plan nothing touched the robot hard enough, while it moved, to trigger the plan's stop. So they don't test what the looser
+wheel limit does in a collision; `sim/safety` does.
 
 Still simpler than the real thing: no delay has been measured, the skirt doesn't give, and the cat's place comes late and noisy but is never mistaken.
 By camera: not run with the plan yet.
