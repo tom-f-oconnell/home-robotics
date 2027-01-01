@@ -29,8 +29,11 @@ Added 2027-01-01. Clips of each way and how it fails: **[README_grips.md](README
 | Two stock hands, flat pads, bowls on edge in a printed stand | 35 | 33 | **31** | **99** |
 | Wider hands, 18 cm on 25 cm rails, bowls upside down | **40** | **35** | 17 | 92 |
 | Wider hand on the low arm, stock hand on the high arm, upside down | **40** | 33 | 17 | 90 |
+| Two stock hands, plain fingers, bowls on edge in the stand | 32 | 27 | 29 | 88 |
+| Two stock hands, flat pads, bowls on edge between the tines | 17 | 23 | 21 | 61 |
+| Two stock hands, plain fingers, bowls on edge between the tines | 24 | 17 | 15 | 56 |
 
-All of these bowls lay with the opening far enough down to be washed.
+All but one of these bowls lay with the opening far enough down to be washed, except in the last two rows, where 12 and 22 did.
 
 Earlier runs, where the fingers pressed too weakly on thin rims (layouts 1 to 5 unless noted). They are too low for every grip by the rim:
 

@@ -28,7 +28,7 @@ closes its own fingers and holds things by friction.
 | [Dose laundry detergent](sim/detergent/README.md) from a jug with a tap | **works** | 6 of 6 runs on new layouts | by camera |
 | [Wash its own fingers](sim/hand_washing/README.md), or slip covers on and off | **works** | Wash in two small tubs in the sink 6 of 6 layouts, on the counter 3 of 3, covers 9 of 9, most used while building. Germs aren't simulated | by camera |
 | [Refill the cat's water and dry food](docs/new_tasks/water_and_dry_food.md) | **works** | 7 of 7 layouts, three of them new; 6 to 8 minutes each | by camera |
-| [Serve wet cat food](docs/new_tasks/wet_food.md) | **works** | 8 of 8 layouts, four of them new; about 7 minutes each | by camera |
+| [Serve wet cat food](docs/new_tasks/wet_food.md) | **works** | 8 of 8 layouts, four of them new; about 8 minutes each | by camera |
 | [Clean the litter box](docs/new_tasks/litter_box.md) | mostly | 3 of 4 layouts, all used while building it. The miss: one clump left and the lid not seated | by camera |
 | [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | partly | floor clear in 3 of 4 new rooms; every check passed in 2 | by camera |
 | [Mop a room](docs/new_tasks/wetjet_mopping.md) | partly | all checks passed in 4 of 4 runs, covering 54 to 62% of the open floor. By camera, 4 of 7 whole runs got at least 90% of the planned floor, and a few more stopped early | exact |
@@ -60,7 +60,7 @@ closes its own fingers and holds things by friction.
 <td width="50%" valign="top"><img src="docs/clips/litter_box.webp" width="100%" alt="The robot scoops the litter box"><br><b>Clean the litter box</b>, by camera (33x speed)<br>It can't see buried clumps, so it combs the whole bed. This run passed every check</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/clips/wet_food.webp" width="100%" alt="The robot opens a can and serves wet food"><br><b>Serve wet food</b> (17x speed)<br>Opens the can with a hook, turns the food out, throws the can away. Exact positions in this clip; it also works by camera</td>
+<td width="50%" valign="top"><img src="docs/clips/wet_food.webp" width="100%" alt="The robot opens a can and serves wet food"><br><b>Serve wet food</b>, by camera (20x speed)<br>Opens the can with a hook, turns the food out, throws the can away. This run passed every check</td>
 <td width="50%" valign="top"><img src="docs/clips/cat_play.webp" width="100%" alt="The robot waves a wand toy for a simulated cat"><br><b>Play with a wand toy</b>, by camera (5x speed while playing, 12x before and after)<br>This run passed every check. The blue part is the optional cover over the base</td>
 </tr>
 </table>
@@ -183,13 +183,13 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | Shelves it reaches | up to 1.83 m: the empty hand gets 29 cm past the front |
 | Parts | about $1.14k |
 | Delivered in the US | about $1.8k to $2.0k, est., without sales tax or [the computer](#the-robots-computer-two-options) ($150 or $450) |
-| The same from US shops, with a bigger battery, depth camera and the bench parts | $4.1k to $4.4k for all four steps of the [buying guide](BUYING_GUIDE.md) |
+| The same from US shops, with a bigger battery, depth camera and the bench parts | $4.2k to $4.5k for all four steps of the [buying guide](BUYING_GUIDE.md) |
 
 **Will it suit another kitchen?** It is meant for a first shelf from 1.40 m (the usual US
 [54 in cabinet bottom](https://bobvila.com/articles/upper-cabinet-height)) to 1.55 m, and a second up to 1.83 m. One dish at a time, with exact positions, it put
 15 of 15 on an empty shelf at each of 1.40, 1.55, 1.68 and 1.83 m ([design study](sim/design_study/README.md)). US interior doors are usually [80 in (2.03 m) high](https://www.bobvila.com/articles/standard-size-for-doors), so it fits through.
 
-**The post** is a 1-3/4 in square aluminium tube ([why](robot/cad/README.md#the-arms-post)) between the lift carriage and the arm. Only one arm has it, because with two neither hand gets low enough for the
+**The post** is two 1 in square aluminium tubes, part of the [force sensors' mount](robot/cad/README.md#the-arms-touch-sensors), between the lift carriage and the arm. Only one arm has it, because with two neither hand gets low enough for the
 dishwasher. That arm can't reach the floor. Nobody has designed the bracket yet.
 
 **Tipping:** with the battery, 9 kg (20 lb) of weight plates and the pivoting rear axle, it stands on a 13 degree slope in the worst case: both arms up and stretched out to
@@ -227,13 +227,14 @@ Stock AhaRobot costs about $990 without the computer, by its own
 | **Robot with these** | **about $1.14k** |
 | Optional: [wider hand](#the-wider-hand), only if the [bowl test](robot/cad/handheld/bowl_test.md) shows that pads and a stand aren't enough | about $30 |
 | Recommended: [bigger battery, charger and dock](sim/power/README.md) | about $405 |
+| Recommended: [force sensors on both arms](BUYING_GUIDE.md#force-sensors-and-the-left-arms-post), with their own post instead of the one above | about $95 |
 
 The tables below list only what changes. Prices were checked on 2026-12-29. RMB prices
 are converted at 7.2 RMB per USD, the rate that parts list uses. "Est." means I could
 not confirm a price for that exact part. No table includes shipping, sales tax or import
 duties, and the Taobao parts need a forwarding agent outside China.
 
-**The delivered price** leaves out the two extras at the bottom, the computer and sales tax. It assumes 40% duty on
+**The delivered price** leaves out the optional and recommended extras, the computer and sales tax. It assumes 40% duty on
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
 the exact rate depends on each part's customs code) and $200 to $400 of freight (a guess).
 

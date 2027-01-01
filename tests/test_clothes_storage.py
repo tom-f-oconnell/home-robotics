@@ -108,6 +108,9 @@ def test_the_second_arm_notices_the_hanging_garment(robot):
     # bring the other hand to where the garment hangs
     ctrl = pa.al.Controller(w.m, d2)
     p, _ = pa.g.tcp_pose(w.m, d2, pa.S)
+    to_other = (pa.g.tcp_pose(w.m, d2, pa.Holder.side)[0] - p) * [1, 1, 0]
+    if robot == "tall_onepost":  # the garment is 28 cm wide; its middle is just out of this robot's other arm's reach from here
+        p = p + 0.03 * to_other / np.linalg.norm(to_other)
     hits = 0
     for n in (pa.Y, -pa.Y, pa.X, -pa.X):
         q, err = ctrl._ik_search(pa.Holder.side, p - [0, 0, 0.12], pa.g.tcp_frame(-pa.Z, n), 200, 0.01)

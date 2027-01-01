@@ -165,6 +165,17 @@ def hand_R(heading):
     return duster_R(heading)  # the hand is taken to hold it straight; what is really so goes in through the held pose
 
 
+UNSEEN = 0.05  # m more room round a thing the camera hasn't found yet: it may stand that far from where it was
+
+
+def tuck(ctx, hand):
+    """The other arm to its side; if the furniture leaves no way for it, from a little further back."""
+    from .pouring import _back_off
+
+    if park_idle(ctx, hand) is False and not (_back_off(ctx) and park_idle(ctx, hand)):
+        ctx.note("the other arm stays out", hand=hand)
+
+
 def look_over(ctx, name, seen):
     """Look at what stands on a top, once from each place to stand, nearest first; the other things a look found stay put."""
     here = np.array(ctx.robot.base_pose()[:2])
@@ -184,9 +195,10 @@ def things_on(ctx, name):
             continue
         p, R = ctx.world.pose(k)
         e, yaw = ctx.tools.get(k), math.atan2(R[1, 0], R[0, 0])
+        room = UNSEEN if k not in getattr(ctx.world, "seen", {k: 0}) else 0.012 if e["kg"] < 0.3 and e["height_m"] > 0.04 else 0.0
         c, s = math.cos(yaw), math.sin(yaw)
         for (dx, dy), half, height, low in e.get("outlines") or [((0, 0), e["half_size_m"], e["height_m"], 0.0)]:
-            out.append(Thing(k, (p[0] + c * dx - s * dy, p[1] + s * dx + c * dy), tuple(half), yaw, height, low, 0.012 if e["kg"] < 0.3 and height > 0.04 else 0.0))
+            out.append(Thing(k, (p[0] + c * dx - s * dy, p[1] + s * dx + c * dy), tuple(half), yaw, height, low, room))
     return out
 
 
@@ -468,7 +480,7 @@ def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", max_sta
     D = Duster(ctx, hand)
     covers = ctx.memory.setdefault("dusting", {})
     rows = {}
-    park_idle(ctx, hand)
+    tuck(ctx, hand)
     for name in tops:
         top = ctx.memory["tops"][name]
         cov = Cover(top, things_on(ctx, name))
@@ -590,6 +602,7 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
                 r2 = set_back(ctx, k, other)
             moved[k] = r2.outputs.get("off_mm") if r2.ok else r2.failure
             checks.append(Check(f"{k}_back", r2.ok, moved[k], source="robot"))
+        tuck(ctx, hand)
         cov = ctx.memory["dusting"][name]
         for k, (why, m2) in why_not.items():
             flagged[k] = {"on": name, "code": why[0], "why": why[1], "blocked_m2": m2}

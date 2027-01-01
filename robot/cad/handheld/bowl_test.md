@@ -16,7 +16,7 @@ Can the stock 12 cm hand manage real bowls, or is the 18 cm "wider hand", with i
 So the stock hand with the near tips should do, and it copes best with slippery bowls. See [clips of each grip and how it fails](../../../sim/bowl_placement/README_grips.md). Those runs pinch the rim with 20 N (4.5 lbf) a finger.
 Nearly all the far tips' misses come from pulling the bowl to the counter's edge, which they do badly because they can't pinch its rim. Two palms hold a bowl well, but both arms can't reach into the lower rack together.
 
-**The most useful thing to measure is the real friction**, dry, wet and greasy: 0.8 is enough to grip across a bowl, and 0.5 isn't, because bowls slip up out of the pads. A rim pinch manages with 0.5. That is the tilt test [below](#before-the-bowls).
+**The most useful thing to measure is the real friction**, dry, wet and greasy: 0.8 is enough to grip across a bowl, and 0.5 isn't, because bowls slip up out of the pads. A rim pinch manages with 0.5. That is the tilt test [below](#before-the-bowls). With [two cheap load cells](#optional-addendum-load-cells-and-lined-up-recordings) it can be measured on the bowls themselves.
 Of the grips, **B matters most**, with the near tips: the robot is meant to work that way. E comes second, as the fallback.
 
 ![The three sets of pads](../../../docs/img/handheld_pads.png)
@@ -70,7 +70,8 @@ Do each one ten times with each bowl, dry, then wet. Start with B on the near ti
 
 ## The stand for the dishwasher rack
 
-B ends with the bowl on edge, and a rack alone rarely holds it at the right angle. This printed stand does. It slips over the tips of four tines in the lower rack.
+B ends with the bowl on edge, and a rack alone rarely holds it at the right angle. This printed stand does, for three bowls, one behind the other at the rack's right.
+That leaves room for about 7 plates beside them. Its sides slip over the tips of the tines.
 **Drawn and checked in CAD only.** It is needed for the last move of B, not for the friction and grip tests.
 
 ![The bowl stand](../../../docs/img/bowl_stand.png)
@@ -79,22 +80,114 @@ B ends with the bowl on edge, and a rack alone rarely holds it at the right angl
 
 | Measure | Option | In the files |
 | --- | --- | --- |
+| For each row of tines: where the tips are from front to back, their height above the rack's wires, and how far they lean to the back (minus: to the front) | `--row`, once for each row | -200.3 mm, 59.2 mm, -26 degrees |
+| | | -50.8 mm, 59 mm, 26 degrees |
+| | | 73.1 mm, 59 mm, 26 degrees |
+| | | 140.7 mm, 65.5 mm, -12 degrees |
 | From one tine to the next along a row | `--pitch` | 28.6 mm |
-| From the front row's tips to the back row's | `--rows` | 124 mm |
 | Thickness of a tine, with its coating | `--tine` | 2.0 mm |
-| How far the tines lean towards the back | `--lean` | 26 degrees |
-| Height of the tips above the rack's wires | `--tip` | 59 mm |
+| Where the middle bowl's rim rests, on the same scale as the rows | `--middle` | 30 mm |
 
-  Then run `python -m robot.cad.handheld.bowl_stand` with those numbers, and it writes new files and checks them. If the front row isn't about 5 cm in front of where
-  the rim should rest, set `--front` too. Keep the sides 80 to 90 mm apart with `--apart` (3 tines here).
-- **Print:** `bowl_stand_v` once and `bowl_stand_side` twice, flat as they lie, no supports. About 71 cm3 in all, if solid.
+  Then run `python -m robot.cad.handheld.bowl_stand` with those numbers, and it writes new files and checks them. Two rows have to lean the same way: they hold the stand, and the others only carry it.
+  If it reports a collision, shift `--middle` a little. Keep the sides 80 to 90 mm apart with `--apart` (3 tines here).
+- **Fewer bowls:** `--bowls 2` or `--bowls 1`. For two, the rear two of the three places are used.
+- **Bowls deeper than 83 mm (3.3 in)** need more than the 130 mm between them: `--spacing`.
+- **Print:** `bowl_stand_v` three times, `bowl_stand_side_front` and `bowl_stand_side_back` twice each, flat as they lie, no supports. The longest is 24 cm, so it needs a 25 cm bed.
+  About 205 cm3 in all, if solid.
 - **Material:** plain PETG or something more heat resistant, no carbon fibre, because it touches dishes. PETG goes soft at
   [about 75 to 85 °C, and under load is best kept below 65 °C](https://www.snapmaker.com/blog/petg-glass-transition-temperature/) (167 to 185 °F, and 149 °F).
   Home dishwashers rinse at [about 65 to 70 °C](https://qidi3d.com/blogs/print-lab/3d-print-dishwasher-rack-clips-petg-guide), so the arms of the V may slowly bend:
   use no sanitize cycle or heated drying, and compare the V with a flat table after a few washes.
-- **Put together:** slide the V down into both sides' slots, and hold it with two stainless M3x16 screws and nuts, heads at the front.
-- **Where:** midway between two tines. Two stands fit side by side 6 tines (17 cm) apart.
-- **In CAD:** the parts clear each other and the tines, and the four bowls from the simulation rest within about 1 mm of where the simulated stand held them.
+- **Put together:** screw each side's front and back piece together with two stainless M3x16 screws and nuts. Slide each V down into both sides' slots, and hold it with two more,
+  heads at the front. That makes 10 screws and nuts.
+- **Where:** at the rack's right, midway between two tines: 158 mm right of the rack's middle in the simulated one. Press it straight down along the tines of the two middle rows.
+- **In CAD:** the parts clear each other and the tines, also on the way down, and plain model bowls up to 83 mm (3.3 in) deep clear the stand and each other.
+
+## Optional addendum: load cells and lined-up recordings
+
+The scale and the tilt test above are enough to choose a hand. Two cheap load cells add what the servos can't tell:
+
+- **How hard the fingers really press.** The servo only knows its motor current, and friction in the gears, racks and rails comes in between.
+- **Friction as a number,** from how hard a real bowl can be pulled before it slips.
+- **The moment of a slip.** While the fingers hold still, the servo notices little or nothing. The force drops, and the wrist camera sees the bowl move.
+
+**Nothing here has been built.** The fit was checked in CAD, the programs with made-up data and a pretend board.
+
+![The force block, squeezed and pulled](../../../docs/img/force_block.png)
+
+| Part | Qty | Cost |
+| --- | --- | --- |
+| [20 kg (44 lb) bar load cells, each with an HX711 amplifier, set of 2](https://www.amazon.com/dp/B0CRDG24R8), 80 x 12.7 x 12.7 mm | 1 set | $12 |
+| [`force_plate`](print/force_plate.stl), printed, two per cell | 4 | filament |
+| [`light_arm`](print/light_arm.stl), printed, for the light | 1 | filament |
+| M5x16 and M4x16 screws (the M4 with a washer), 2 of each per cell. Check them against the cells' threads | 4 + 4 | $3 (estimate) |
+| 5 mm LED, 330 ohm resistor | 1 + 1 | $1 (estimate) |
+| From home: about 2 m of 2 to 3 mm cord, a mesh produce bag, kitchen foil, a known weight of 1 to 5 kg (2.2 to 11 lb), such as water bottles on a kitchen scale | | |
+
+The ESP32 that reads the button reads the cells too. One cell is enough for everything except recording grip and pull together.
+
+### Put it together
+
+1. **Measure the cell's holes first.** The plates expect them 5 and 20 mm from each end. If not, change `HOLES` in [force_block.py](force_block.py) and print again. A thin skin closes the holes for printing: push the screws through it.
+2. Screw one plate to one side at one end, and the other to the opposite side at the other end. The plates must touch the cell only at their feet.
+3. Put [`cells.ino`](../../handheld/cells/cells.ino) on the ESP32 in place of `button.ino`. The wiring is at its top.
+4. **Make the HX711's RATE pin high** for 80 readings a second. On many boards that is a solder link. At 10 a second everything works, but a slip's time is off by about 0.1 s.
+5. Calibrate each cell once: hang the block by one cord, then `python -m robot.handheld.cells --port /dev/ttyUSB1 weigh 2.00` with the weight in kg on the other cord. Add `--cell 2` for the second.
+
+**Overload:** the gripper can't hurt a cell, because its servo at full power reaches 56% of the cell's rating. Pulling by hand can: stay below 15 kg (33 lb), never jerk the cord, and don't drop the block.
+**Water:** keep the cell above the wet bowl and at least 20 cm of cord away, and the amplifier and ESP32 in a closed sandwich bag.
+
+### Measure
+
+| | What to do | Command, after `python -m robot.handheld.cells --port /dev/ttyUSB1` |
+| --- | --- | --- |
+| Finger force | The gripper squeezes the block between its pads, at `--force` 10, 20 and 30, and 40 for a few seconds | `pinch --setting 20` |
+| Friction | The gripper holds the bowl. A mesh bag round the bowl's far side takes the cord, so nothing has to be glued or clamped. Pull slowly and steadily until it slips. Do it dry, wet, and wet with a drop of oil, five times each | `pull --setting 20 --note "white bowl, wet"` |
+| Amplifier's delay | Tape foil to the block, wired to GND, and to a weight of 0.5 kg (1.1 lb) or more, wired to GPIO 4. Set it down quickly, 20 times | `delay` |
+| All pulls so far | | `results` |
+
+Do `pinch` before `pull` at the same setting, because friction is worked out from the measured force. 0.8 and 0.5 mean the same as in [the tilt test](#before-the-bowls).
+**"Slid" in the results** means that the force fell but stayed up, as when the bowl creeps through the pads. Without it, either the bowl came out at once or the pull was ended by hand: the force alone can't tell, so note it.
+
+### Record camera, force and servo together
+
+![The light on the gripper](../../../docs/img/light_arm.png)
+
+1. Tape `light_arm` to the side of the gripper's body and push the LED in. Look at the camera's picture and shift the arm until the LED shows in a corner. A blurred spot is fine.
+2. Run the gripper with both: `python -m robot.handheld.gripper --port /dev/ttyUSB0 run --force 20 --cells /dev/ttyUSB1 --camera 0`
+3. Press the button. The light blinks an uneven pattern.
+4. **Squeeze a force block three times, quickly.** That lines up the servo.
+5. Do the grip. With two blocks, pull the bowl with the second one.
+6. Press the button again. The light blinks once more, which shows whether the clocks drifted.
+7. `python -m robot.handheld.align handheld_runs/handheld_20270102` lines everything up, marks likely slips, and draws `aligned.png` for each recording.
+
+**How close it gets,** on made-up recordings with known delays, with a 30 pictures a second camera:
+
+| | 80 readings a second | 10 readings a second |
+| --- | --- | --- |
+| Camera against the force | within 5 ms | within 5 ms, plus the amplifier's own uncertainty |
+| Servo against the force | within 5 ms | within 10 ms |
+| When a slip happened, by the picture | within 25 ms | within 25 ms |
+| When a slip happened, by the force | within 30 ms | within 0.1 s |
+
+Real ones will be worse, so expect 20 to 50 ms. The servo is read only 50 times a second and a picture comes every 33 ms, so nothing here can see faster than that.
+
+- **Plain white bowls** give the picture nothing to follow. Stick a few bits of marked tape on them.
+- **To see faster,** film the grip and the light with a phone in slow motion, or use the tag-tracking camera (OV9281) closer up. Not needed to choose a hand.
+
+### What carries over to the robot
+
+- **The cells, the ESP32 and its program** are the ones for the [touch sensors at the arms' mounts](../README.md#the-arms-touch-sensors), which need two sets of cells. The plates stay behind.
+- **The amplifier may change.** The HX711 is fine here, but shows a push only after about 50 ms. The robot's arms may come down faster with [a quicker one](../../../docs/safety.md#which-amplifier). `cells.ino` finds out by itself whether an HX711, a NAU7802 or an ADS1220 is connected.
+- **`delay` prints the line** that the robot's speed limits need.
+
+It can also answer two of the three open questions about those sensors:
+
+| Question | Can it be measured here? |
+| --- | --- |
+| Drift | Yes. Leave a weight hanging overnight: `drift --hours 8` |
+| Sideways load | Roughly. Clamp one plate to a table edge with the cell's side facing up, start `drift --hours 0.05`, hang 5, 10 and then 15 kg (11, 22, 33 lb) from the other plate for a minute each, and take it off. The reading should hardly move, and come back to where it was. This may ruin the cell |
+| How far the cell bends at its rating | No. The printed plates bend about as much as the cell. Test that on the aluminium mount |
 
 ## What the result means
 
@@ -153,6 +246,8 @@ Record every try with [the gripper's program](../../handheld/README.md), and typ
 
 ```bash
 python -m robot.cad.handheld.wide_hand                 # the wider hand's racks and gear; --hand Astra.STEP checks how they mesh
+python -m robot.cad.handheld.force_block               # the load cells' plates; --hand Astra.STEP checks the fit
+python -m robot.cad.handheld.light_arm                 # the light's arm, likewise
 python -m robot.cad.handheld.bowl_stand                # the stand's print files and checks; --help lists the rack's measures
 python -m robot.cad.handheld.pads                      # print files and pads.step
 python -m robot.cad.handheld.pads --hand Astra.STEP    # also the fit check; add --pictures for the picture instead

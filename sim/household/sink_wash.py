@@ -84,8 +84,9 @@ def items(side=1, towel_x=None, soap_dy=0.0, insert=False):
                  location=dict(place="cabinet front", pos=[tx, 0.0, HOOK_Z + 0.012], known=True, on="tap", from_it=[tx, 0.0, HOOK_Z + 0.012]), uses=["dry the inside of the fingers: pinch it and pull down"])]
 
 
-def find_tub(world, item):
-    """Look for a green tub in the sink by its color, leaving out what of it the water, the brushes and its own walls hide."""
+def find_tub(world, item, also=lambda: ()):
+    """Look for a green tub in the sink by its color, leaving out what of it the water, the brushes and its own walls hide.
+    also(): bodies that stand in it now and hide some of it too."""
     from homebot.eyes import ColourFinder
 
     m, d_ = world.m, mujoco.MjData(world.m)
@@ -110,7 +111,7 @@ def find_tub(world, item):
         far = np.linalg.norm(way, axis=1)
         geom, dist = np.full(len(P), -1, np.int32), np.zeros(len(P))
         was = m.geom_group.copy()
-        m.geom_group[:] = np.where(np.isin(m.geom_bodyid, (body, m.body("counter").id)), 0, 5)  # the sink's edge hides some too
+        m.geom_group[:] = np.where(np.isin(m.geom_bodyid, (body, m.body("counter").id, *(m.body(b).id for b in also()))), 0, 5)  # the sink's edge hides some too
         try:
             mujoco.mj_multiRay(m, d_, o + Q @ eye, (way / far[:, None]).ravel(), np.array([1, 0, 0, 0, 0, 0], np.uint8), 1, -1, geom, dist, None, len(P), 10.0)
         finally:
