@@ -3,7 +3,7 @@
 From shop listings: 46 in (1.17 m) long, head 11 x 5 in, pad 11.3 x 5.4 in, about 3.7 lb
 packed with its bottle, sprays about 48 cm ahead in half a second. Guesses: where the weight sits,
 how stiff the joint is, the button (8 N, 4 mm, on the side of the grip that faces up
-while mopping, under the thumb) and how wide the spray is. Nobody has measured Tom's.
+while mopping, under the thumb) and how wide the spray is. Nobody has measured a real one.
 
 Mop frame (body `wetjet`): origin at the joint above the head, z up along the handle, x the
 way the head points (away from the person mopping). The head hangs on two hinges.

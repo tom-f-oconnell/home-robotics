@@ -161,7 +161,7 @@ class PartFinder:
         z = frame.depth[THIN // 2::THIN, THIN // 2::THIN]
         f, (h, w) = frame.f / THIN, z.shape
         seg = self._depth("seg")
-        geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
+        geom = np.where(seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 0], -1)
         body = np.r_[m.geom_bodyid, 0][geom]
         robot = m.body_rootid[body] == m.body("base_link").id
         # all that the dishwasher and its open door and racks may cover

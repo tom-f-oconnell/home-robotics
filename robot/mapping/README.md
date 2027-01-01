@@ -10,12 +10,13 @@ draws a map, keeps track of where it is on it, and then looks for the things its
 | `floor_map.py` | The floor map: 5 cm squares that are bare, taken or not yet seen |
 | `route.py` | Ways for the base on that map. It drives ahead and turns on the spot |
 | `explore.py` | Where to go next: to the nearest wide place where the known floor ends |
+| `clear_way.py` | Which loose thing shuts it out of a part of the home, and where there is room to put it instead |
 | `tighten.py` | Straightens the map if its parts don't agree, which happens in large homes: before giving up on openings, and after the drive |
 | `places.py` | Finding itself after being switched on in a home it has mapped, and keeping its place there |
 | `things.py` | Names for what stands in the home, from OWLv2, asked for by name and not trained on these things |
 | `shape.py`, `arrive.py` | On arrival: exactly where a thing of known shape stands and which way it faces, for a chore to start from |
 
-None of it reads anything from the simulator. A real robot needs the five calls listed at the top of `explore.py`.
+None of it reads anything from the simulator. A real robot needs the calls listed at the top of `explore.py`.
 
 ## What made the difference
 
@@ -39,3 +40,24 @@ None of it reads anything from the simulator. A real robot needs the five calls 
   works from spots where the robot has been; from four others it never became sure, or matched floor boards. Counters and wallpaper repeat too, so an
   answer is refused when the walls seen all round fit clearly better elsewhere on the map. Where pictures say nothing, the walls decide alone.
 - **It remembers the small moves it has tried near a place.** Planner and freeing moves used to undo each other until time was up.
+- **A bump marks only the side that touched.** It used to mark the robot's whole front, which closed gaps that it had only clipped one side of.
+- **Something loose in the way is carried off** (`clear_way.py`). When no end of the floor is left that it can get to, the robot asks whether
+  there would be a way if the low, small things on the map were gone, and which of them really has to go. It looks at that one from close by, picks it up and lays
+  it on bare floor that the way doesn't need. The same for something that it has bumped into twice and can't see.
+- **After carrying something it finds itself again by the walls** (`Explorer.find_again`). Counting on the wheels alone once left it 2.7 degrees out,
+  which put the rest of that map off by up to 28 cm.
+
+## The things in the home, by name
+
+`remember.py MAPPED_FOLDER HOME_FOLDER` puts everything that the camera named in a searched home into a register
+([homebot/home_objects.py](../../homebot/home_objects.py)): about 40 things a house, each with an id that never changes, such as
+`toaster-1`, its place, size and a picture, and what it stands on where that is clear. Searching the same map again finds the same ids.
+
+- A chore looks a thing up (`home.find`, `home.on`, `home.near`), asks if it may be moved (`home.may_move`), and flags what it had to
+  work around with the reason and the surface (`home.flag`). `home.summary(chore)` is one message for the end of the chore.
+- `python -m homebot.home_objects serve HOME_FOLDER` shows the map in a browser on the same computer, flagged things first, with buttons:
+  always work around it, may be moved, ask me each time, yes this time. Things can be renamed there. `page` writes it to one file to look at.
+
+Limits: names are the detector's, and some are wrong (a salt mill called a plunger). A wrong name doesn't stop a person or a chore from
+pointing at the thing. A chair seen from two sides may be in twice. A thing that was moved while the robot wasn't looking gets a new id,
+and the old one stays until someone removes it. A new map has its own origin, so the register belongs to one map.

@@ -25,12 +25,17 @@ Typical use (see sim/dishwasher_loading/dishwasher_loading/aharobot_loading.py):
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 import mujoco
 import numpy as np
 
 from aharobot_utils import GRIPPER, GRIPPER_OPEN, Controller  # noqa: F401
+
+sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
+from compute import job  # noqa: E402  (the heavy searches may run on another computer: robot/compute)
 
 FINGERS = {s: (f"link_{s}7l", f"link_{s}7r") for s in "rl"}
 
@@ -145,6 +150,7 @@ def _set_base(m, d, x, y, yaw):
         d.qpos[m.joint(j).qposadr[0]] = v
 
 
+@job(back=("stats",), hurry=6.0)
 def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0.54),
               n_dirs=24, yaw_offsets=(0.0, 0.35, -0.35, 0.7, -0.7), keep_out=None, tol=0.006,
               touch_ok=None, stats: dict | None = None, self_collide=False, aligned_first=False,
@@ -287,6 +293,7 @@ def _solve_base_arm(ctrl, d2, side, pos, R, base, rng, keep_out=None, iters=80):
         q[3:] = np.clip(q[3:], lo, hi)
 
 
+@job(back=("stats",), hurry=6.0)
 def solve_base(m, d, side, options, ignore=(), keep_out=None, path_blocked=None, tries=400, keep=4, seed=0,
                reach=(0.25, 1.05), touch_ok=None, stats: dict | None = None, self_collide=True, openings=None,
                open_to=None):

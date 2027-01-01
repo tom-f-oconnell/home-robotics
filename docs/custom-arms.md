@@ -18,7 +18,7 @@ difference of one or two means little.
 | Unload dishes, layouts 18 to 20 | 32 of 32 | 31 of 32 | by camera |
 | Cutlery into its drawer, same layouts | 17 of 25 | 15 of 25 | by camera |
 | The same from a slotted, sorted basket, other layouts | 45 of 52 | 49 of 52 | by camera |
-| Bowls, wide fingers | 31 of 32 | 29 of 32 | by camera |
+| Bowls, with the 18 cm wider hand | 31 of 32 | 29 of 32 | by camera |
 | Start and reopen the dishwasher | 2 of 2 | 3 of 3 | by camera |
 | Cat's water and dry food, new layouts | 3 of 3 | 2 of 3; the third passed after a fix | by camera |
 | Wet cat food, first try on new layouts | 4 of 4 | 2 of 4; both passed when run again | by camera |
@@ -40,6 +40,11 @@ difference of one or two means little.
 
 <table>
 <tr><th width="50%">Taller lift, stock arms</th><th width="50%">New arms</th></tr>
+<tr><td colspan="2"><b>Load a full counter, by camera, same dishes</b></td></tr>
+<tr>
+<td valign="top"><img src="clips/load_dishwasher.webp" width="100%" alt="Load a full counter: taller lift"><br>17 of 17 pieces in 60 simulated minutes (about 54x speed, still moments cut)</td>
+<td valign="top"><img src="clips/custom_arms/load_dishwasher.webp" width="100%" alt="Load a full counter: new arms"><br>17 of 17 pieces in 53 simulated minutes</td>
+</tr>
 <tr><td colspan="2"><b>Start the dishwasher and open it again, exact positions</b></td></tr>
 <tr>
 <td valign="top"><img src="clips/start_dishwasher.webp" width="100%" alt="Start the dishwasher and open it again, exact positions: taller lift"><br>19x speed</td>
@@ -143,7 +148,7 @@ less: see the dish trials in the [table below](#the-options-compared).
 ![Raising a hand and driving in to the 1.55 m shelf](img/robot_reach.gif)
 
 **Cameras.** The head and both wrist cameras are where AhaRobot has them. The one low on the
-front of the base is my assumption, for driving. How wide each one sees is an estimate. `HOMEBOT_HEAD=oakd` puts Tom's OAK-D on the head instead:
+front of the base is my assumption, for driving. How wide each one sees is an estimate. `HOMEBOT_HEAD=oakd` puts a Luxonis OAK-D on the head instead:
 [how it compares](../robot/vision/README.md#with-the-oak-d).
 
 ![Where the cameras are and what they see](img/robot_cameras.png)
@@ -205,8 +210,7 @@ Newer results with whole loads, by camera, are [at the top](#task-by-task).
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
 the exact rate depends on each part's customs code) and $200 to $400 of freight (a guess).
 Both modifications include the [base drive parts](../README.md#base-drive-for-either-robot-about-66), in parts and landed costs.
-The [suggested bigger battery, charger and dock](../sim/power/README.md) are not included and add about $405. Reusing the 6374 motor saves almost nothing,
-because each lift already comes with a stepper.
+The [suggested bigger battery, charger and dock](../sim/power/README.md) are not included and add about $405.
 
 ## Existing open-source arms instead of our own
 
@@ -259,5 +263,5 @@ In simulation it reaches 10 of 12 cupboard spots (stock: 0) and holds 1 kg (2.2 
 - Sellers disagree on the V4 DM-J4340's rated torque: 12 N·m or 14 N·m. The simulation
   assumes 12.
 - The shoulder yaw motors ($250) can't simply be dropped: without them no dish got onto the
-  shelf in simulation. Still open: whether both arms should share one lift. The [wider fingers](../README.md#lift-35-cm-taller-and-wider-fingers-with-flat-pads-about-95) can be added
+  shelf in simulation. Still open: whether both arms should share one lift. The [wider hand](../README.md#the-wider-hand) can be added
   to this one for about $30.

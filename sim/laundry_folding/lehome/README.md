@@ -25,7 +25,7 @@ are), but I found nothing that blocks it. Checked:
   `sudo apt install nvidia-driver-580`). On a forum thread NVIDIA staff blamed a 595
   "new feature branch" driver for 5.1 not working, so avoid that one if 26.04 offers it.
   `nvidia-smi` shows the version.
-- **Driver 595 (Tom's 3090 machine has 595.112.07):** NVIDIA staff
+- **Driver 595 (our 3090 machine has 595.112.07):** NVIDIA staff
   [call 595.x a known problem with Isaac Sim 5.1](https://forums.developer.nvidia.com/t/isaac-sim-5-1-0-crashes-on-startup-with-rtx-4090-on-ubuntu-24-04-4-segfaulting-in-librtx-scenedb-plugin-so-after-iommu-was-disabled/371957)
   and not validated for it. Reports with 595.71 on an RTX 4090 crash at renderer startup
   with a segfault in `librtx.scenedb.plugin.so`, even with `--headless`. Disabling IOMMU,

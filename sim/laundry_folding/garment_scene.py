@@ -70,7 +70,7 @@ class GarmentScene:
     def own(self):
         """Where the robot sees itself: its model at its joint angles."""
         seg = self.cam._render(self.d, "seg")
-        geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
+        geom = np.where(seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 0], -1)
         return (geom >= 0) & (self.m.geom_bodyid[geom] > 0)
 
     def look(self, verts=None):
