@@ -26,6 +26,7 @@ closes its own fingers and holds things by friction.
 | [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with [wide fingers](#lift-35-cm-taller-and-wider-fingers-with-flat-pads-about-95) | 31 of 32 | by camera |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md#by-camera) | **works** | 2 of 2 runs on new layouts | by camera |
 | [Dose laundry detergent](sim/detergent/README.md) from a jug with a tap | **works** | 6 of 6 runs on new layouts | by camera |
+| [Wash its own fingers](sim/hand_washing/README.md), or slip covers on and off | **works** | Wash 3 of 3 layouts, covers 9 of 9, most used while building. Germs aren't simulated | by camera |
 | [Refill the cat's water and dry food](docs/new_tasks/water_and_dry_food.md) | **works** | 7 of 7 layouts, three of them new; 6 to 8 minutes each | by camera |
 | [Serve wet cat food](docs/new_tasks/wet_food.md) | **works** | 8 of 8 layouts, four of them new; about 7 minutes each | by camera |
 | [Clean the litter box](docs/new_tasks/litter_box.md) | mostly | 3 of 4 layouts, all used while building it. The miss: one clump left and the lid not seated | by camera |
@@ -126,6 +127,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `sim/safety/` | Checks behind the [safety plan](docs/safety.md): stopping, pinching, and the lift when power is lost |
 | `sim/carrying_tray/` | A carrying tray on the base, lifting a detergent jug onto it, and the storage heights that work (MuJoCo, CPU is fine) |
 | `sim/detergent/` | One dose of detergent: press the jug's tap, carry the cup, pour it into the washer (MuJoCo, CPU is fine) |
+| `sim/hand_washing/` | Wash station and slip-on covers for the fingers, and [when to use them](sim/hand_washing/README.md) |
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
 | `homebot/practice/` | Grasp practice for the robot with laundry and dishes: self-resetting sessions, recording, learning from the recordings, 3D scans of dishes |
 | `tools/us_units.py` | Adds lb after kg and lbf after N in the docs (`--fix`), or lists where they are missing |

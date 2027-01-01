@@ -143,11 +143,10 @@ The same hands handle dishes. CDC says to change litter daily, because *Toxoplas
 
 - The hands only touch the lid's handle, the scoop's handle, the can's rim and the bag's loops. The final check
   `hands_off_litter` fails a run in which any part of the robot touches litter, a clump or the pan. It can't see dust.
-- Suggested: slip-on silicone finger covers kept on a peg by the box, used only for litter and trash, and
-  washed by a person. Not designed or simulated. They must grip as well as the bare pads.
-- Do litter after the day's dish work, never between. Before dishes, a person wipes the fingers
-  and the underside of the gripper, until covers exist.
-- The can's rim and the loops are dirty too, so taking the trash out needs the same covers.
+- Since simulated: [a wash station and slip-on covers](../../sim/hand_washing/README.md). The robot washes its own fingers
+  after litter and trash, in about 85 s. No chore calls this by itself yet, and litter wasn't tried with covers on.
+- Do litter after the day's dish work, never between.
+- The can's rim and the loops are dirty too, so taking the trash out needs the same wash.
 
 ## Choices made without asking
 
