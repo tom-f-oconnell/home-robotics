@@ -267,17 +267,20 @@ exactly how its camera sits, while dishes were seen with that error (3 mm and 0.
 A dish it has let go of in a rack is passed on from the simulator, relative to
 the rack. With only the hand's word for it, dishes stood some mm inside the wires on the robot's map, and it then found no room for the next ones.
 
-**Whole chores with it**, camera for the dishes too, realistic dishwasher, both robots, each run once (2026-12-31,
-[all runs](../../docs/runs/camera_dishes_1231/README.md)). These are from **before the correction above**, so the left column is doubtful; the loads are to be repeated:
+**Whole chores with it**, camera for the dishes too, realistic dishwasher, both robots, each run once on hal (2027-01-01,
+[all runs](../../docs/runs/camera_dishes_1231/README.md)), all after the correction above:
 
 | | Finds itself | Told where it and the furniture are |
 |---|---|---|
-| Unloading, layouts 18 to 20: dishes on the shelf | 63 of 64 | 60 of 64 |
-| The same: cutlery in the right slot | 32 of 50 | 32 of 50 |
-| Loading, tall_onepost, layouts 12, 13, 14 | 19 of 21, 17 of 17 (cloud), 13 of 22 | 17 of 21, 17 of 17, 17 of 22 |
-| Loading, pitch_onepost, layouts 12, 13, 14 | 15 of 21 (cloud), 11 of 17, 15 of 22 | 18 and 20 of 21, 14 and 14 of 17, 16 of 22 |
+| Unloading, layouts 18 to 20: dishes on the shelf | 63 of 64 | 60 of 64 (older code) |
+| The same: cutlery in the right place | 32 of 50 | 32 of 50 (older code) |
+| Loading, same code for both (ee83ce8), five loads | 96 of 103 | 92 of 103 |
+| Loading, five loads after fixing how bowls and plates are handled (fff5f88) | 99 of 103 | 91 of 103 (ee83ce8, before those fixes) |
 
-Loaded in all: 90 of 120, against 99 to 101 when told. Runs marked cloud ran in the cloud, the others on hal. The two sides didn't always run the same version of the code, and a load run twice can differ by two pieces by luck alone.
+The five loads are layouts 12 and 14 with both robots, and 13 with one: tall_onepost at ee83ce8, pitch_onepost at fff5f88. So the
+99 isn't on exactly the same loads as the 96. Finding itself no longer seems to cost pieces. A load run twice can differ by two pieces by luck alone.
+In these loads and unloads its own position was typically 1 to 6 mm off after a look, and at worst 34 mm, at a look it wasn't sure of. It now looks round
+in that case (997d6b1, see above), which these runs didn't have yet.
 
 Not realistic yet: the map has every piece of furniture in its exact shape, the camera has no lens distortion, the
 size of the wheel errors is a guess, and in these kitchens the robot was put in place, not driven. The simulator still says how far the door, racks
