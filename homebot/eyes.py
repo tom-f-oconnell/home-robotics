@@ -39,6 +39,8 @@ import belief as bl  # noqa: E402  (never aharobot.belief: the camera looks for 
 
 from .simple_env import SimpleWorld  # noqa: E402
 
+THING_PICTURE = (540, 960)  # height, width (px)
+SEEN_SD = (0.012, 0.012, np.radians(4))  # m, m, rad: how far something may be from where it was seen earlier in the run
 MISLAID = (0.03, 0.03, np.radians(8))  # m, m, rad, 1 sigma: how far a thing is from where it was last seen, when a run starts
 
 
@@ -168,7 +170,7 @@ class SeenWorld(SimpleWorld):
         self.finders = {}  # item -> f(frames, item, (pos, R)) -> (pos, R) or None
         self.points = {}  # item -> points on its surface (n, 3) in its own frame, where they come from a picture
         self.seen = {}  # item -> when it was last seen (simulated s)
-        self.cameras, self._marks, self.log, self.seed = {}, None, [], seed
+        self.cameras, self._marks, self._things, self.log, self.seed = {}, None, None, [], seed
 
     def _nth(self, item):
         """Number of the item's loose body, or None if it is fixed or hangs on something else."""
@@ -258,18 +260,28 @@ class SeenWorld(SimpleWorld):
             self._marks = Eyes(self.b, seed=self.seed)
         return self._marks
 
+    def things(self):
+        """The same fit for loose things, on pictures of half the size: three times quicker, and within 3 mm of the full size."""
+        if self._things is None:
+            from vision.landmarks import Landmarks
+
+            self._things = Landmarks(self.m, size=THING_PICTURE)
+        self._things.tilt = self.marks().marks.tilt
+        return self._things
+
     def turn_to(self, points, cam="head_cam"):
         """Turn the head so that the middle of `points` is in the middle of its picture."""
         from vision.aim import turn_head
 
         r, p = self.env.robot, np.asarray(points, float).reshape(-1, 3).mean(0)
-        c = self.m.camera(cam).id
-        pan, tilt = (self.d.actuator(a).ctrl[0] for a in ("head_pan", "head_tilt"))
-        for _ in range(3):
-            q = self.d.cam_xmat[c].reshape(3, 3).T @ (p - self.d.cam_xpos[c])
-            pan, tilt = pan - np.arctan2(q[0], -q[2]), tilt - np.arctan2(q[1], -q[2])
-            lim = [self.m.actuator(a).ctrlrange for a in ("head_pan", "head_tilt")]
-            pan, tilt = (float(np.clip(v, *l)) if l[1] > l[0] else float(v) for v, l in zip((pan, tilt), lim))
+        c, yaw = self.m.camera(cam).id, r.base_pose()[2]
+        pan, tilt = (float(self.d.actuator(a).ctrl[0]) for a in ("head_pan", "head_tilt"))
+        for _ in range(2):  # a positive pan turns the camera to the right, a positive tilt down
+            v, see = p - self.d.cam_xpos[c], -self.d.cam_xmat[c].reshape(3, 3)[:, 2]
+            want = yaw - np.arctan2(v[1], v[0])
+            now = np.arctan2(see[2], np.hypot(*see[:2]))
+            pan = float(np.clip((want + np.pi) % (2 * np.pi) - np.pi, *self.m.actuator("head_pan").ctrlrange))
+            tilt = float(np.clip(tilt + now - np.arctan2(v[2], np.hypot(*v[:2])), -1.0, 0.6))
             turn_head(r.ctrl, pan, tilt)
 
     def see(self, cam="head_cam", size=None, depth=None):
@@ -285,22 +297,36 @@ class SeenWorld(SimpleWorld):
             self.marks().calibrate()
             if turn:
                 self.turn_to([self.pose(i)[0] for i in items], cam)
-        frame = self.see(cam, size, depth)
-        out = {}
+        self.b.refresh()
+        frames, out = {}, {}
         for i in items:
-            before = self.miss(i)
-            guess = self.pose(i)
-            got = self.finders[i]([frame], i, guess) if i in self.finders else self._by_shape(frame, i, guess, sd)
-            if got is not None:
+            find = self.finders.get(i)
+            want = size or getattr(find, "size", THING_PICTURE)
+            if want not in frames:
+                frames[want] = self.see(cam, want, depth)
+            before, guess = self.miss(i), self.pose(i)
+            if find:
+                got = find([frames[want]], i, guess)
+            else:  # close to where it was last seen, or else further off
+                got = self._by_shape(frames[want], i, guess, SEEN_SD) if i in self.seen else None
+                got = self._by_shape(frames[want], i, guess, sd) if got is None else got
+            if got is not None and got is not True:  # True: the finder has put it where it belongs itself
                 self.place(i, *got)
-                self.seen[i] = float(self.b.d.time)
             out[i] = got is not None
+            if out[i]:
+                self.seen[i] = float(self.b.d.time)
             self.log.append(dict(t=round(float(self.b.d.time), 1), item=i, cam=cam, found=out[i], before_mm=before, after_mm=self.miss(i)))
         return out
 
+    def arrived(self):
+        """The base has come somewhere: correct where it thinks it stands by the furniture, if there is any to see."""
+        m = self.marks()
+        return bool(m.marks.use.any()) and m(self.env.robot.ctrl)
+
     def _by_shape(self, frame, item, guess, sd):
-        fix = self.marks().marks.find_thing(self.b.bd, frame, self.body(item), sd)
-        if not (fix and fix.sure):
+        fix = self.things().find_thing(self.b.bd, frame, self.body(item), sd)
+        # a few edges of something mostly hidden can be fitted far off
+        if not (fix and fix.sure) or (fix.edges < 120 and np.hypot(fix.x, fix.y) > 1.5 * max(sd[:2])):
             return None
         c, s = np.cos(fix.turn), np.sin(fix.turn)
         return guess[0] + [fix.x, fix.y, 0], np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]) @ guess[1]
@@ -312,6 +338,10 @@ class SeenWorld(SimpleWorld):
         q, S = self.pose(item)
         a = np.degrees(np.arccos(np.clip((np.trace(R.T @ S) - 1) / 2, -1, 1)))
         return [round(1e3 * float(np.hypot(*(q - p)[:2])), 1), round(1e3 * float(q[2] - p[2]), 1), round(float(a), 2)]
+
+
+def sees(ctx) -> bool:
+    return hasattr(ctx.world, "look")
 
 
 def look(ctx, *items, **k):

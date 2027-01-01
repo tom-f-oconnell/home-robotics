@@ -3,8 +3,9 @@
 import numpy as np
 
 from homebot.core import Check, SkillResult, skill
+from homebot.eyes import look, sees
 from homebot.robot import rot_about
-from homebot.skills.manipulation import carried_bodies, drive, grasp_tcp, holding_checks, item_bodies, park_idle, reach_from_above, room_for
+from homebot.skills.manipulation import carried_bodies, drive, grasp_tcp, holding_checks, home_of, item_bodies, let_go, look_again, park_idle, reach_from_above, room_for
 
 
 def _base_in_item(p, yaw, base):
@@ -53,7 +54,8 @@ def _drag_once(ctx, item, spot, hand, tolerance, unload):
     r = ctx.robot
     park_idle(ctx, hand)
     goal = ctx.tools.get(item)["spots"][spot]
-    g = np.array(goal["pos"], float)
+    look(ctx, item, *[goal["on"]] * ("on" in goal))
+    g, _ = home_of(ctx, goal)
     p0, R0 = ctx.world.pose(item)
     yaw0 = float(np.arctan2(R0[1, 0], R0[0, 0]))
     ignore = item_bodies(ctx, item)
@@ -94,6 +96,11 @@ def _drag_once(ctx, item, spot, hand, tolerance, unload):
         fail = drive(ctx, plan.base, "to the item")
         if fail:
             return fail
+        if sees(ctx):
+            moved, turned = look_again(ctx, item)
+            p, R = grasp_tcp(ctx, item, point)
+            if r.reachable_here({hand: [(p + [0, 0, 0.12], R), (p, R)]}, ignore=ignore) is None:
+                return SkillResult(False, [Check("item_at_spot_m", False, f"it stands {1000 * moved:.0f} mm from where it seemed", source="robot")], "drag:item_at_spot_m")
         r.set_gripper(hand, min(r.max_opening, 0.07))
         reach_from_above(ctx, {hand: (p, R)}, rise=0.15)
         r.close_gripper(hand)
@@ -109,6 +116,7 @@ def _drag_once(ctx, item, spot, hand, tolerance, unload):
             way = next(_ways(ctx, r.base_pose(), ends(r.base_pose())), None)
             for leg in way or []:
                 arrived = drive(ctx, leg, "dragging it to the spot")
+                look(ctx, item)
                 slipped = not holding_checks(ctx, item, [hand])[0].passed or ctx.world.pose(item)[1][2, 2] < 0.97
                 if arrived is not None or slipped:
                     break
@@ -122,6 +130,7 @@ def _drag_once(ctx, item, spot, hand, tolerance, unload):
         r.set_gripper(hand, 0.07)
         r.move_hands({hand: (hp + [0, 0, 0.18], hR)}, 1.0, steps=3)
         r.wait(0.3)
+        let_go(ctx, item, float(p0[2]))
         q, Rq = ctx.world.pose(item)
         e = float(np.hypot(*(q - g)[:2]))
         ctx.tools.set_location(item, q, float(np.degrees(np.arctan2(Rq[1, 0], Rq[0, 0]))))
