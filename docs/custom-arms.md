@@ -2,9 +2,9 @@
 
 The project works on the cheaper robot, in the [main README](../README.md): a taller lift with the stock arms (`tall_onepost`).
 This page covers the other candidate, `pitch_onepost`: the stock lift, **new arms that swing up and down**, and the same post, for about $1.2k more delivered. Since 2027-01-01
-it is only worked on for tasks where the new arms might matter. For now that is playing with the cat.
+it is only worked on for tasks where the new arms might matter, and so far no task needs them.
 
-**In short:** at the dishwasher they do about equally well. The new arms did better with the cat and are narrower. The stock arms cost much less, did better at the litter box,
+**In short:** at the dishwasher and with the cat they do about equally well. The new arms make the robot narrower and reach deeper into high shelves. The stock arms cost much less, did better at the litter box,
 and can tilt a hand under cloth, which folding needs.
 
 ## Task by task
@@ -25,7 +25,7 @@ difference of one or two means little.
 | Litter box, latest run of each layout | 3 of 4 | 0 of 4; all clumps out on three | by camera |
 | Clear the floor, new rooms, every check | 2 of 4 | 1 of 4 | by camera |
 | Mop a room, chair moved first: share of open floor | 62 and 55% | 66 and 69% | exact |
-| Play with the cat | 2 of 6 | 4 of 6 | exact |
+| Play with the cat, rubber cord | 16 of 18 | 15 of 18 | exact |
 | Put clothes away with the tray | 29 of 120 | 30 of 120 | exact |
 | Fold adult clothes | no pass yet, in progress | stopped, see below | |
 
@@ -34,7 +34,7 @@ difference of one or two means little.
 - **Folding:** the new arms can't tilt a hand to get a finger under the cloth, and their two hands have less room beside each other at the end of a folded strip: 28 mm
   between the arms, against 110 mm.
 - **Seeing:** the new-arm robot's camera is lower, so a 120 cm shelf is nearly edge-on to it, and a sweater on the tray hides the tray's markers.
-- **Cat play:** the best case for the new arms. The first run by camera to pass every check was theirs, but it isn't reliable on either robot.
+- **Cat play:** an earlier gap in favour of the new arms was chance. The remaining misses are the same on both: a bold cat that gets onto or against the robot.
 
 ## Clips side by side
 
@@ -62,8 +62,8 @@ difference of one or two means little.
 </tr>
 <tr><td colspan="2"><b>Play with the cat, exact positions</b></td></tr>
 <tr>
-<td valign="top"><img src="clips/cat_play.webp" width="100%" alt="Play with the cat, exact positions: taller lift"><br>playful cat</td>
-<td valign="top"><img src="clips/custom_arms/cat_play.webp" width="100%" alt="Play with the cat, exact positions: new arms"><br>playful cat</td>
+<td valign="top"><img src="clips/cat_play.webp" width="100%" alt="Play with the cat, exact positions: taller lift"><br>older version, plain string</td>
+<td valign="top"><img src="clips/custom_arms/cat_play.webp" width="100%" alt="Play with the cat, exact positions: new arms"><br>older version, plain string</td>
 </tr>
 <tr><td colspan="2"><b>Clear the floor, exact positions, same room</b></td></tr>
 <tr>

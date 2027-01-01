@@ -32,9 +32,9 @@ closes its own fingers and holds things by friction.
 | [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | partly | floor clear in 3 of 4 new rooms; every check passed in 2 | by camera |
 | [Mop a room](docs/new_tasks/wetjet_mopping.md) | partly | all checks passed in 4 of 4 runs, covering 54 to 62% of the open floor. By camera: one pass so far, other runs fell short of the 90% goal | exact |
 | [Clear a 3D printer's bed](docs/task-learning.md) | mostly | 5 of 6 layouts, with the stock robot | exact |
-| [Find its way in a home](robot/mapping/README.md) it has never seen | mostly | six simulated houses: maps at least 99% of the floor it can reach, but finds only 44 of 59 things its chores need. Switched off and on, it knew its place within 12 cm in 47 of 48 tries (both designs) | by camera |
+| [Find its way in a home](robot/mapping/README.md) it has never seen | mostly | seven simulated houses: maps at least 99% of the floor it can reach in six; in the seventh a baseball bat in a doorway kept it out of over a third. Finds 49 of 69 things its chores need. Switched off and on, it knew its place within 12 cm in 47 of 48 tries (both designs) | by camera |
 | [Put folded clothes in drawers](sim/clothes_storage/README.md) | **not yet** | 29 of 120 garments | exact |
-| [Play with the cat](docs/new_tasks/cat_play.md) | **not yet** | 2 of 6 layouts; no full pass by camera | exact |
+| [Play with the cat](docs/new_tasks/cat_play.md) | mostly | 16 of 18 layouts, with a rubber cord in place of the string. Not yet run by camera in this version | exact |
 | [Fold clothes](sim/laundry_folding/README.md) in adult sizes | **not yet** | no garment has passed on simulated cloth | exact |
 
 ### Dishes
@@ -55,7 +55,7 @@ closes its own fingers and holds things by friction.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/wet_food.webp" width="100%" alt="The robot opens a can and serves wet food"><br><b>Serve wet food</b> (17x speed)<br>Opens the can with a hook, turns the food out, throws the can away. Exact positions in this clip; it also works by camera</td>
-<td width="50%" valign="top"><img src="docs/clips/cat_play.webp" width="100%" alt="The robot waves a wand toy for a simulated cat"><br><b>Play with a wand toy</b>, exact positions (sped up)<br><b>Not reliable yet:</b> 2 of 6. This one is with a playful cat</td>
+<td width="50%" valign="top"><img src="docs/clips/cat_play.webp" width="100%" alt="The robot waves a wand toy for a simulated cat"><br><b>Play with a wand toy</b>, exact positions (sped up)<br>An older version with a plain string. With a rubber cord it now passes 16 of 18</td>
 </tr>
 </table>
 
@@ -80,8 +80,8 @@ closes its own fingers and holds things by friction.
   [unconfirmed](sim/laundry_folding/README.md), because of simulator faults found on 2026-12-31. That's why there is no folding clip here.
 - **Putting clothes away.** The tray only works for clothes that lie flat and that the arms can reach: 6 of 9 of those, on new dressers. Of every 60 garments, 25 stand on edge, which
   the tray can't do, and for 16 to 18 more the robot finds no way in.
-- **Playing with the cat.** The string gets jerked too hard, or the cat leans on the robot. By camera, the cat once got under the base, and it isn't settled yet whether the
-  base pushed it. It also needs a camera at the back of the base, which isn't in the parts list.
+- **Playing with the cat by camera.** The version that works with exact positions hasn't been run by camera yet, and older camera runs were not reliable. The
+  misses left are with a bold cat that lands on the robot or wedges itself beside it. It also needs a camera at the back of the base, which isn't in the parts list.
 - **Mopping by camera** usually leaves too many gaps. This is being worked on.
 - **Teaspoons** are the cutlery it misses most. The slotted basket helps.
 - **Clearing the floor by camera:** it overlooked a bottle in one room, and the base sometimes brushes things.
@@ -123,6 +123,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `sim/mopping/` | [Mopping a room with a Swiffer WetJet](docs/new_tasks/wetjet_mopping.md), (MuJoCo, CPU is fine) |
 | `sim/power/` | Battery energy and peak power of the dishwasher chores, with a suggested battery and charging dock |
 | `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor (MuJoCo, CPU is fine) |
+| `sim/safety/` | Checks behind the [safety plan](docs/safety.md): stopping, pinching, and the lift when power is lost |
 | `sim/carrying_tray/` | A carrying tray on the base, lifting a detergent jug onto it, and the storage heights that work (MuJoCo, CPU is fine) |
 | `sim/detergent/` | One dose of detergent: press the jug's tap, carry the cup, pour it into the washer (MuJoCo, CPU is fine) |
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
