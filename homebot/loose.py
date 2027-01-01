@@ -423,6 +423,7 @@ class LooseEyes:
         """Look from here, then from wherever most of the floor still to be seen shows, until little is left."""
         from .skills.manipulation import drive
 
+        self.floor = set()  # what was seen before may have changed since
         seen = self.note(self.take())
         used = 1
         for _ in range(stops - 1):

@@ -199,6 +199,8 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
     if hand in held:
         return SkillResult(False, [Check("start_hand_empty", False, held[hand], source="robot")], "start:hand_full")
     E = eyes_for(ctx)
+    if E and not ctx.world.known(item):  # lost sight of: look round for it
+        E.survey(stops=5)
     if E and not ctx.world.known(item):
         return SkillResult(False, [Check("start_seen", False, item, source="robot")], "start:not_seen")
     park_idle(ctx, hand)
