@@ -110,7 +110,9 @@ One head camera per run, so that there is one mounting error, and score with the
 | Find dishes in a rack | `RackFinder` in `racks.py`; `sim/design_study/see_racks.py` shows how |
 | Find bowls that may lie any way round, in a rack or on a counter | `BowlFinder` in `bowls.py`; `sim/bowl_placement/bowl_eyes.py` shows how |
 | Find loose things of unknown shape on a floor or a flat top, and tell them apart | `FloorFinder(m, hide=loose_bodies).look(d, frame)`, `merge`, `tell_apart` in `floor.py`; `homebot/loose.py` drives about, looks, and gives what it finds a place and a shape in the robot's copy of the room |
+| Find small boxes of known size in a pile (detergent pods), or one in a hollow, and the hollow's rim | `PodFinder(half).find`, `find_lying`, `find_rim` in `pods.py`, with two pictures by the wrist camera; `sim/dishwasher_cycle/sight.py` shows how |
 | Find a garment | [README_garments.md](README_garments.md) |
+| Follow a long tool in the hand, such as a mop, while its head slides over the floor | `HeldTool(m, tool).find(frame, d, guess, hand=, floor=)` in `held_tool.py`; `sim/mopping/scene.py` shows how |
 
 Trust a `Fix` only if it is `sure`. A part narrower than about 2 cm is under 15 pixels at 1 m: go closer, with the wrist camera. Stereo depth smears the
 robot's own arm over what is beside it, and see-through or shiny things barely show in depth, so find those by their outline in the colour picture.

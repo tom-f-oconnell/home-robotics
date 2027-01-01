@@ -38,15 +38,15 @@ def before(r, middle, half, gap=(0.30, 1.0), side=None):
 
 
 def looks(b, pose, middle, squint=None):
-    """Two pictures with the thing in them, one lower than the other: [(depth, f, cam, pose)]."""
+    """Two pictures with the thing in them, one lower than the other: [(depth, f, cam, pose, rgb)]."""
     d = compose(inverse(pose), (*middle[:2], 0))
     out, off = [], [] if squint is None else [squint]
     for tilt in (-0.25, 0.1):
-        _, depth, f, cam = b.look(float(np.clip(-math.atan2(d[1], d[0]), -1.5, 1.5)), tilt)
+        rgb, depth, f, cam = b.look(float(np.clip(-math.atan2(d[1], d[0]), -1.5, 1.5)), tilt)
         c = stereo_offset(depth, f, cam)
         off += [c] if c is not None else []
-        out.append((depth, f, cam, np.array(pose, float)))
-    return [(put_right(z, float(np.median(off)) if off else 0.0), f, cam, p) for z, f, cam, p in out]
+        out.append((depth, f, cam, np.array(pose, float), rgb))
+    return [(put_right(z, float(np.median(off)) if off else 0.0), *rest) for z, *rest in out]
 
 
 def line_up(e, shape, middle, tries=3) -> Fit:
@@ -66,8 +66,8 @@ def line_up(e, shape, middle, tries=3) -> Fit:
         for side in (front, front + math.pi):
             if any(abs(wrap(side - s)) < 0.8 for s in been):
                 continue
-            been.append(side)
-            if e.go(lambda r, side=side: before(r, middle, half, (0.30, 1.1), side), "its front", most=40):
+            been.append(side)  # from further off: close up, the head looks down past the front
+            if e.go(lambda r, side=side: before(r, middle, half, (0.55, 1.3), side), "its front", most=40):
                 break
         else:
             break

@@ -37,7 +37,7 @@ def main():
     t = next(t for t in h.things if t.name == "litter box")
     m = h.m
     k = m.body(t.body).id
-    shape = Shape.of_bodies(m, [t.body], front=(0, -1))
+    shape = Shape.of_bodies(m, [t.body], front=(0, -1), opening=(0.11, 0.125, 0.32))
     rng = np.random.default_rng(5)
     b = SimBase(h, np.zeros(3), seed=40)
     if a.loose:
