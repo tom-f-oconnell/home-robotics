@@ -188,9 +188,12 @@ The first six were used while fixing the code; the last two were only tried at t
 
 | Kitchens | Looks it trusted | Off before, typical | Off after, typical (worst) | Knife block found (worst) |
 |---|---|---|---|---|
-| 1 to 6 | 72 of 72 | 20 mm | 1.3 mm (8 mm) | 12 of 12 (6 mm, 3.5 degrees) |
-| 7 and 8 | 20 of 20 | 21 mm | 2.6 mm (9 mm) | 2 of 2 (2 mm, 1.9 degrees); kitchen 7 has none |
-| 7 and 8, each cupboard about 5 mm off the map | 14 of 20 | 20 mm | 6.3 mm (11 mm) | 2 of 2 (2 mm, 0.6 degrees) |
+| 1 to 6 | 72 of 72 | 19 mm | 1.6 mm (8 mm) | 12 of 12 (8 mm, 2.6 degrees) |
+| 7 and 8 | 20 of 20 | 19 mm | 1.6 mm (9 mm) | 2 of 2 (2 mm, 0.8 degrees); kitchen 7 has none |
+| 7 and 8, each cupboard about 5 mm off the map | 17 of 20 | 19 mm | 9.5 mm (19 mm) | 2 of 2 (2 mm, 0.9 degrees) |
+
+Run again on 2027-01-01 with the camera's own error in (see the correction below). Where the cupboards aren't quite where the map has them, it is clearly
+worse, so a map measured to a few mm matters.
 
 In our own kitchen, driving 19 m around the open dishwasher (13 looks, layouts 18 and 20, all looks trusted):
 
