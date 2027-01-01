@@ -28,6 +28,9 @@ PRESSED = 1.5  # g/g it still holds while fingers or a hand press on it: above t
 EVEN_S = 4.0  # s for water to even out between neighbouring links. ASSUMED
 HARD = 'solref="0.008 1"'
 SQUASH = 'priority="1" solref="-300 -3" solimp="0.95 0.95 0.001"'  # four layers give way by about a millimetre for every 2 to 3 N. ASSUMED
+GAP = 0.006  # m next to the fingers where the loose end is only thin: a stiff plate there would wedge the rag out of the fingers
+MU_GRIP = 1.0  # cloth in the fingers' rubber pads. ASSUMED
+TIGHT = 'solref="0.006 1" solimp="0.98 0.995 0.0005"'
 MU = 0.5  # wet cloth on a counter. ASSUMED
 SPREAD = 0.003  # m: how far beyond a fingertip's sides the folded rag still presses
 PRESSED_W = 0.026 + 2 * SPREAD  # m wiped by one stroke outwards
@@ -40,7 +43,7 @@ def rag(name, pos, yaw=0.0, rgba=COLOURS["plain"]) -> str:
     share = kg / (2 * GRIP_H + 2 * LINKS * LINK)  # per metre of strip
     soft = f'rgba="{rgba}" friction="{MU} 0.005 0.0001" {HARD} condim="4"'
     look = f'rgba="{rgba}" contype="0" conaffinity="0" mass="0" group="1"'
-    out = [f'<geom name="{name}_grip" type="box" size="{v(GRIP_W / 2, GRIP_T / 2, GRIP_H / 2)}" mass="{share * 2 * GRIP_H:.5g}" {soft}/>']
+    out = [f'<geom name="{name}_grip" type="box" size="{v(GRIP_W / 2, GRIP_T / 2, GRIP_H / 2 - 0.0015)}" pos="0 0 0.0015" mass="{share * 2 * GRIP_H:.5g}" {soft.replace(f'friction="{MU}', f'friction="{MU_GRIP}').replace(HARD, TIGHT)}/>']
     for s in (-1, 1):  # the strip's edges, beyond the fingers
         e = (WIDTH - GRIP_W) / 4
         out.append(f'<geom type="box" size="{v(e, GRIP_T / 2 - 0.0005, GRIP_H / 2 - 0.004)}" pos="{v(s * (GRIP_W / 2 + e), 0, 0.004)}" {look}/>')
@@ -48,12 +51,13 @@ def rag(name, pos, yaw=0.0, rgba=COLOURS["plain"]) -> str:
         end = ""
         for k in range(LINKS):
             at = v(0, s * T / 2, LOOSE) if k == 0 else v(0, 0, -LINK)
+            gap = GAP if k == 0 else 0.0
             out.append(f'<body name="{name}_{side}{k}" pos="{at}">')
             if k == 0:
                 out.append(f'<joint name="{name}_{side}{k}t" type="hinge" axis="0 0 1" range="-85 85" limited="true" damping="0.0006" armature="2e-6"/>')
             out.append(f'<joint name="{name}_{side}{k}" type="hinge" axis="1 0 0" range="{-160 if k == 0 else -115} {160 if k == 0 else 115}" limited="true" damping="0.0006" armature="2e-6" '
                        f'stiffness="0.0008" springref="{s * 12 if k == 0 else 0}"/>'
-                       f'<geom name="{name}_{side}{k}" type="box" size="{v(WIDTH / 2, T / 2, LINK / 2 - 0.001)}" pos="{v(0, 0, -LINK / 2)}" mass="{share * LINK:.5g}" {soft.replace(HARD, SQUASH)}/>')
+                       f'<geom name="{name}_{side}{k}" type="box" size="{v(WIDTH / 2, T / 2, LINK / 2 - 0.001 - gap / 2)}" pos="{v(0, 0, -LINK / 2 - gap / 2)}" mass="{share * LINK:.5g}" {soft.replace(HARD, SQUASH)}/>')
             end += "</body>"
         out.append(end)
     a = yaw / 2
@@ -216,3 +220,55 @@ class Water:
                 f = 1 + g / dry
                 m.body_mass[self.ids[n]] = mass * f
                 m.body_inertia[self.ids[n]] = inertia * f[:, None]
+
+
+class Grip:
+    """Takes out a fault of the simulator. Its friction has no memory: each shake lets a light thing creep a little through closed fingers, here
+    1 mm in two strokes, at a hundredth of the pull that real friction would hold. So while both fingers of a hand press on a rag's fold and the
+    pull on it stays under HOLD of what friction (MU_GRIP) can take, the fold is put back where it was between them. A harder pull moves it. A hook."""
+
+    HOLD = 0.9
+
+    def __init__(self, env, names, every=5):
+        m = env.model
+        self.m, self.d, self.every, self.k = m, env.data, every, 0
+        self.rags = {m.body(n).id: m.joint(f"{n}_free") for n in names}
+        self.hands = {m.body(f"link_{s}7{f}").id: (s, f) for s in "rl" for f in "rl"}
+        self.site = {s: m.site(f"{s}_tcp").id for s in "rl"}
+        self.at = {}  # (rag, hand) -> where the rag is in the hand
+        self.slips = 0  # times it was let slide
+        env.hooks.append(self)
+
+    def __call__(self, m, d):
+        self.k += 1
+        if self.k % self.every:
+            return
+        press, pull, f6 = {}, {}, np.zeros(6)
+        for i in range(d.ncon):
+            b = m.geom_bodyid[d.contact[i].geom1], m.geom_bodyid[d.contact[i].geom2]
+            rag, tip = (b[0], b[1]) if b[0] in self.rags else (b[1], b[0])
+            if rag in self.rags and tip in self.hands:
+                mujoco.mj_contactForce(m, d, i, f6)
+                s, f = self.hands[tip]
+                press.setdefault((rag, s), {"r": 0.0, "l": 0.0})[f] += f6[0]
+                k = (rag, s)
+                pull[k] = pull.get(k, 0.0) + (-1 if tip == b[1] else 1) * d.contact[i].frame.reshape(3, 3)[1:].T @ f6[1:3]
+        for k in list(self.at):
+            if k not in press:
+                del self.at[k]
+        for k, n in press.items():
+            rag, s = k
+            if min(n.values()) < 3.0:
+                self.at.pop(k, None)
+                continue
+            p, R = d.site_xpos[self.site[s]], d.site_xmat[self.site[s]].reshape(3, 3)
+            q = self.rags[rag].qposadr[0]
+            now = R.T @ (d.xpos[rag] - p)  # not qpos, which is already one step ahead of the hand's pose
+            if k not in self.at or np.linalg.norm(pull[k]) > self.HOLD * MU_GRIP * sum(n.values()):
+                self.slips += k in self.at
+                self.at[k] = now.copy()
+                continue
+            fix = self.at[k] - now
+            fix[1] = 0.0  # across, the fingers themselves set it
+            self.at[k][1] = now[1]
+            d.qpos[q:q + 3] += R @ np.clip(fix, -0.0002, 0.0002)

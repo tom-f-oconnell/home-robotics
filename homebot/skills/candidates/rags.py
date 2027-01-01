@@ -202,6 +202,7 @@ def _shut(ctx, lever, hand):
 
 # ------------------------------------------------------------------ wiping
 PRESS_M = 0.002  # m the fingers go into the folded rag: 6 to 9 N (1.3 to 2 lbf) on about 9 cm2, some 8 kPa; wiping tests use 0.7 to 14 kPa
+STACK_M = 0.005  # m the rag holds the fingertips off the top when it is only just laid on it
 LANE = 0.028  # m between strokes; a fingertip presses 32 mm
 SPEED = 0.22  # m/s
 HANG = 0.15  # m, the fingertips this high keep the hanging rag clear of the top
@@ -221,7 +222,7 @@ def _wipe_pose(S, x, y, z, turn, flip, up=0.0):
     R = tcp_frame(np.array([*(s * w), -c]), [*(-c * w), -s])
     if flip:
         R = np.column_stack([-R[:, 0], -R[:, 1], R[:, 2]])
-    return np.array([x - 0.015 * s * w[0], y - 0.015 * s * w[1], z + 0.015 * c + 0.014 * s + 0.004 - PRESS_M + up]), R
+    return np.array([x - 0.015 * s * w[0], y - 0.015 * s * w[1], z + 0.015 * c + 0.014 * s + STACK_M - PRESS_M + up]), R
 
 
 def lane_poses(S, x, y0, y1, z, turn, flip, edge=True):
@@ -362,7 +363,7 @@ def _strokes(ctx, hand, xs, blocks, y0, y1, z, ignore, errs):
             n = max(1, int(round(0.02 / speed / dt)), int(np.ceil(np.abs(q - prev)[1:].max() / 1.2 / dt)))  # where a joint has far to turn, slower
             for k in range(n):
                 w = prev + (q - prev) * (k + 1) / n
-                r.move_joint_targets({hand: w + np.r_[trim, np.zeros(len(q) - 1)]}, dt)
+                r._straight({hand: w + np.r_[trim, np.zeros(len(q) - 1)]}, dt)
                 if keep:
                     e = float(r.commanded_tcp()[hand][2] - trim - r.tcp_pose(hand)[0][2])
                     trim = float(np.clip(trim + 0.15 * e, -0.006, 0.006))
@@ -386,6 +387,8 @@ def _strokes(ctx, hand, xs, blocks, y0, y1, z, ignore, errs):
     done, missed = 0.0, []
     for x in xs:
         for a, b in _free_spans(blocks.values(), x, y0, y1 - 0.02, 0.027):
+            if abs(r.base_pose()[1] - by) > 0.006 and np.hypot(r.base_pose()[0] - bx, r.base_pose()[1] - by) < 0.05:  # the strokes push the base back bit by bit
+                drive(ctx, (bx, by, yaw), "back up to the counter")
             got, n_down, top = plan(x, a, b)
             if got is not None and not (r.swing_to(hand, got[0][-1], carried=ignore) or r.swing_to_pose(hand, None, 1.2, carried=ignore, joints=got[0][-1])):
                 got, r.last_unreachable = None, f"no clear way for the arm: {getattr(r, 'arm_block', None)}"

@@ -196,6 +196,7 @@ def setup(seed, run_dir=None):
         f = np.clip((env.data.qpos[q] - 0.05) / (sink.LEVER_MAX - 0.05), 0, 1)
         return float(f * sink.FLOW_MAX)
 
+    cloth.Grip(env, RAGS)
     w = cloth.Water(env, RAGS, outlet=sink.OUTLET, flow=flow, sink_z=sink.TOP - sink.SINK_DEPTH)
     w.in_sink = lambda p: abs(p[0]) < sink.SINK_X and sink.SINK_Y[0] < p[1] < sink.SINK_Y[1]
     t = env.props["tally"] = Tally(env, ("soap", "water"))
