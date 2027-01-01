@@ -1,104 +1,71 @@
-"""The cameras on the robot's wrists, for homebot skills: pictures with the camera's place as the robot knows it.
+"""The cameras on the robot's wrists, for skills of a robot that goes by its eyes (homebot/eyes.py).
 
-    eyes = WristEyes(robot, "right", seed=0)
-    eyes.calibrate()                 # once: looks at its own open fingers to learn how the camera sits on the hand
-    frame = eyes.see()               # vision.camera.Frame, colour only, in the room's axes
+    calibrate(ctx, "right")          # once per run: the hand looks at its own open fingers
+    frame = ctx.world.see("r_wrist_cam")
 
-A wrist camera is mounted a little differently than believed (vision.camera.Mounting: 3 mm and 0.3 degrees per
-axis, 1 sigma, drawn once per run and hand). The simulator's picture is the real one; the error is in what the Frame says
-about where it was taken from. calibrate() finds most of it again from the picture alone.
+A wrist camera sits a little differently on the hand than believed (vision.camera.Mounting: 3 mm and 0.3 degrees per axis, 1 sigma,
+one draw per run). From 20 cm that puts things 2 to 7 mm off, too much for a can's pull tab. The fingers' shape and opening are
+known, so two pictures of them give the camera's real place (vision/fingers.py); what is left is under 0.3 mm. Not in the
+simulation: play in the finger joints, bent fingers, lens distortion.
+
+The scene's near clipping plane must be close (<map znear="0.001"/> in a room of 14 m): the fingers start 2 cm from the lens.
 """
 
 from __future__ import annotations
 
-import sys
 from dataclasses import replace
-from pathlib import Path
 
 import mujoco
 import numpy as np
 
-for _p in (Path(__file__).resolve().parents[1] / "robot", Path(__file__).resolve().parents[1] / "robot" / "aharobot"):
-    if str(_p) not in sys.path:
-        sys.path.insert(0, str(_p))
-
-from vision.camera import Camera, Mounting, _turn  # noqa: E402
-from vision.fingers import calibrate, mesh_edges, moved  # noqa: E402
-
 SIDE = {"right": "r", "left": "l"}
 
 
-class WristEyes:
-    def __init__(self, robot, hand, seed=0, mounting: Mounting | None = None, shiny=()):
-        """shiny: names of bodies of bare steel, which mirror the room."""
-        self.r, self.hand, self.s = robot, hand, SIDE[hand]
-        self.m, self.d = robot.m, robot.d
-        self.name = f"{self.s}_wrist_cam"
-        self.camera = Camera(self.m, self.name, depth="none", seed=seed, mounting=Mounting(0.0, 0.0))  # the error is added in _raw
-        for g in range(self.m.ngeom):
-            if self.m.body(int(self.m.geom_bodyid[g])).name in shiny:
-                self.camera.kind[g] = "shiny"
-                self.camera.level[g], self.camera.mirror[g] = self.camera.pair.texture["shiny"], self.camera.pair.reflect["shiny"]
-        rng = np.random.default_rng([8800 + seed, *self.name.encode()])
-        mt = mounting or Mounting()
-        self.dp, self.dr = mt.pos * rng.standard_normal(3), mt.rot * rng.standard_normal(3)
-        self.right = (np.zeros(3), np.zeros(3))  # what calibrate() found, in the hand's axes
-        self.score = None
+def cam(hand):
+    return f"{SIDE[hand]}_wrist_cam"
 
-    def close(self):
-        self.camera.close()
 
-    def _raw(self):
-        """A picture, with the camera's believed place in the hand's axes."""
-        f = self.camera.see(self.d)
-        p, R = self.r.tcp_pose(self.hand)
-        return replace(f, pos=R.T @ (f.pos + f.R @ self.dp - p), R=R.T @ f.R @ _turn(self.dr))
+def in_hand(robot, hand, f):
+    """The same picture, with the camera's place in the hand's axes."""
+    p, R = robot.tcp_pose(hand)
+    return replace(f, pos=R.T @ (f.pos - p), R=R.T @ f.R)
 
-    def in_hand(self):
-        return moved(self._raw(), *self.right)
 
-    def see(self):
-        f = self.in_hand()
-        p, R = self.r.tcp_pose(self.hand)
-        return replace(f, pos=p + R @ f.pos, R=R @ f.R)
+def finger_edges(robot, hand):
+    """Edges of both fingers as they are open now, in the hand's axes: points, directions, normals of the two faces."""
+    from vision.fingers import mesh_edges
 
-    def finger_edges(self):
-        """Edges of both fingers as they are now, in the hand's axes: points, directions, normals of the two faces."""
-        m, d = self.m, self.d
-        p, R = self.r.tcp_pose(self.hand)
-        out = []
-        for e in "lr":
-            b = m.body(f"link_{self.s}7{e}")
-            for g in range(b.geomadr[0], b.geomadr[0] + b.geomnum[0]):
-                k = int(m.geom_dataid[g])
-                if m.geom_type[g] != mujoco.mjtGeom.mjGEOM_MESH or m.geom_group[g] > 2:
-                    continue
-                V = m.mesh_vert[m.mesh_vertadr[k]: m.mesh_vertadr[k] + m.mesh_vertnum[k]]
-                F = m.mesh_face[m.mesh_faceadr[k]: m.mesh_faceadr[k] + m.mesh_facenum[k]]
-                V = (d.geom_xpos[g] + V @ d.geom_xmat[g].reshape(3, 3).T - p) @ R
-                out.append(mesh_edges(V, F))
-        return tuple(np.concatenate(q) for q in zip(*out))
+    m, d = robot.m, robot.d
+    p, R = robot.tcp_pose(hand)
+    out = []
+    for e in "lr":
+        b = m.body(f"link_{SIDE[hand]}7{e}")
+        for g in range(b.geomadr[0], b.geomadr[0] + b.geomnum[0]):
+            k = int(m.geom_dataid[g])
+            if m.geom_type[g] != mujoco.mjtGeom.mjGEOM_MESH or m.geom_group[g] != 2:  # what is seen, not what collides
+                continue
+            V = m.mesh_vert[m.mesh_vertadr[k]: m.mesh_vertadr[k] + m.mesh_vertnum[k]]
+            F = m.mesh_face[m.mesh_faceadr[k]: m.mesh_faceadr[k] + m.mesh_facenum[k]]
+            out.append(mesh_edges((d.geom_xpos[g] + V @ d.geom_xmat[g].reshape(3, 3).T - p) @ R, F))
+    return tuple(np.concatenate(q) for q in zip(*out))
 
-    def calibrate(self, openings=(0.05, 0.10), least=0.6):
-        """Look at the open fingers, twice, to learn how the camera sits on the hand. Returns how well they matched
-        (0 to 1); below `least` nothing is changed."""
-        frames, edges = [], []
-        for o in openings:
-            self.r.set_gripper(self.hand, o)
-            frames.append(self._raw())
-            edges.append(self.finger_edges())
-        t, w, s = calibrate(frames, edges)
-        self.score = s
-        if s > least:
-            self.right = (t, w)
-        return s
 
-    def off(self):
-        """For scoring only: how far (mm, and degrees) the believed place of the camera is from the real one, and how far
-        off a point 20 cm in front of it is therefore seen (mm)."""
-        f, c = self.in_hand(), self.camera.see(self.d)
-        p, R = self.r.tcp_pose(self.hand)
-        pos, rot = R.T @ (c.pos - p), R.T @ c.R
-        a = np.degrees(np.arccos(np.clip((np.trace(rot.T @ f.R) - 1) / 2, -1, 1)))
-        ahead = np.array([0, 0, 0.2])
-        return [round(float(v), 2) for v in (1000 * np.linalg.norm(f.pos - pos), a, 1000 * np.linalg.norm(f.pos + f.R @ ahead - pos - rot @ ahead))]
+def calibrate(ctx, hand, openings=(0.05, 0.10), least=0.6):
+    """Look at the open, empty fingers to learn how the camera sits on the hand. Does nothing if that is known already or
+    the robot doesn't go by its eyes. Returns how well the fingers matched (0 to 1); below `least` nothing is changed."""
+    w, name = ctx.world, cam(hand)
+    if not hasattr(w, "look") or name in w.b.learned:
+        return 1.0
+    from vision.fingers import calibrate as fit
+
+    frames, edges = [], []
+    for o in openings:
+        ctx.robot.set_gripper(hand, o)
+        frames.append(in_hand(ctx.robot, hand, w.see(name)))
+        edges.append(finger_edges(ctx.robot, hand))
+    t, turn, score = fit(frames, edges)
+    ctx.note("wrist camera", hand=hand, shift_mm=[round(1000 * float(v), 1) for v in t], fingers_match=round(float(score), 2))
+    if score > least:
+        R = frames[0].R
+        w.b.learned[name] = R.T @ t, R.T @ turn  # in the camera's axes, as vision.camera.Camera.see wants it
+    return score

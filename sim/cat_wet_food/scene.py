@@ -60,7 +60,7 @@ def build(lay: dict):
     xml = f"""<mujoco model="cat_wet_food">
 <compiler angle="degree"/>{OPTION}
 <size memory="300M"/>
-<visual><global offwidth="1280" offheight="960"/><headlight ambient="0.35 0.35 0.35" diffuse="0.45 0.45 0.45"/><quality shadowsize="4096"/><map znear="0.005"/></visual>
+<visual><global offwidth="1280" offheight="960"/><headlight ambient="0.35 0.35 0.35" diffuse="0.45 0.45 0.45"/><quality shadowsize="4096"/><map znear="0.001"/></visual>
 <asset><texture name="floor" type="2d" builtin="checker" rgb1="0.72 0.62 0.5" rgb2="0.69 0.59 0.47" width="200" height="200"/>
 <material name="floor" texture="floor" texrepeat="12 12"/>{"".join(c.assets for c in cans)}</asset>
 <worldbody>
