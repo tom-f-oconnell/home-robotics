@@ -50,6 +50,7 @@ class Explorer:
         self.goals = []
         self.bumps = self.second_tries = 0
         self.looked_up = []  # (x, y, heading)
+        self.straight, self.shift = {}, np.zeros(3)  # the poses after `straighten`, and what it did to the last one: later ones move along
         if known is not None:  # go on with a finished map
             self.map, self.poses = known.map, known.poses
 
@@ -82,10 +83,10 @@ class Explorer:
         depth = put_right(depth, self.squint)
         odom = self.odom
         now = view(depth, f, cam, self.b.body, rgb=rgb)
-        self.slam.check = lambda new, old: self._fit(now, new) > self._fit(now, old) - 0.03
+        self.slam.check = lambda new, old: self._fit(now, compose(self.shift, new)) > self._fit(now, compose(self.shift, old)) - 0.03
         x = self.slam.add(rgb, depth, f, cam, odom, (0.004 + 0.015 * self.driven, 0.004 + 0.015 * self.turned + 0.01 * self.driven))
         self.driven = self.turned = 0.0
-        self.fix, self.at_fix = x.pose, odom
+        self.fix, self.at_fix = compose(self.shift, x.pose), odom
         if x.seen and x.id - x.seen > 12:
             self.links.append((x.id, x.seen))
         if add:
@@ -109,8 +110,33 @@ class Explorer:
     def redraw(self):
         new = self.slam.poses()
         if new:
-            self.poses |= new
+            self.poses |= {k: self.straight[k] if k in self.straight else compose(self.shift, p) for k, p in new.items()}
         return self.map.draw(self.poses)
+
+    def pictures(self):
+        """{number: Shot} of all pictures so far, for `straighten`."""
+        return self.shots
+
+    def straighten(self):
+        """Before going on with a large map: a bend blurs doorways until they look too narrow (tighten.py)."""
+        from tighten import tighten  # which uses this file
+
+        self.redraw()
+        new, n = tighten(self.pictures(), self.poses)
+        self.log(f"  straightened by {n} pairs of pictures" if n else "  the map is straight")
+        if not n:
+            return
+        last = max(new)
+        move = compose(new[last], inverse(self.poses[last]))
+        at = np.array([self.poses[k] for k in new])
+        ids = list(new)
+        for i, q in enumerate(self.looked_up):  # along with the nearest picture
+            k = ids[int(np.hypot(*(at[:, :2] - q[:2]).T).argmin())]
+            self.looked_up[i] = tuple(compose(new[k], compose(inverse(self.poses[k]), q)))
+        self.map.felt.clear(), self.goals.clear()
+        self.straight, self.shift = new, compose(move, self.shift)
+        self.fix, self.at_fix = compose(move, self.pose), self.odom
+        self.poses = dict(new)
 
     # ---------------------------------------------------------------------------- moving
     def turn(self, a):
@@ -446,7 +472,9 @@ class Explorer:
         self.explore(most_goals, most_pictures, stop, t0)
         self.inspect(most_pictures=most_pictures)
         self.back_to_start()
-        # By now it has passed some ends of the floor again that it had given up, and a doorway may look open from here
+        # It may have given up a doorway that looked too narrow on a bent map
+        if len(self.map.views) > 100:
+            self.straighten()
         n, self.given_up = len(self.goals), []
         self.explore(most_goals, most_pictures + 140, stop, t0, least=0.8)
         if len(self.goals) > n:
