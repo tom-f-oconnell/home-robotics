@@ -24,12 +24,14 @@ limits it to 300 mm/s), with no gearing that would hold it. Friction isn't known
 
 **Why resistors.** A stepper with shorted windings holds back best at about 6 cm/s (63 N here). Faster than that it gets weaker, so an arm that is already
 coming down when the power goes can outrun it. With 4.7 ohm added to each winding the best speed is about 40 cm/s. Even with 15% less motor strength and no friction
-at all it caught both arms with 1.5 kg in the hand, started from 0.3 m/s.
+at all it caught both arms with 1.5 kg in the hand, started from 0.3 m/s, at 30 cm/s at worst. The table has the motor at full strength.
 
 **Limits**
-- It slows, it doesn't hold. And it only works up to about 4 kg in the left hand (3 kg to be safe), so not with a 5 kg detergent jug. That needs a brake.
+- It slows, it doesn't hold. And it's good for the arm's published payload of 1.5 kg. With 2.4 kg in the left hand a 15% weaker motor let it fall, so a 5 kg detergent jug needs a brake.
 - An arm that has sunk onto something rests there with its own weight (22 to 47 N), and can be lifted off by hand. One held by a brake can't easily.
 - The motor data are those of [a common motor of the same size](https://www.omc-stepperonline.com/nema-23-bipolar-3nm-425oz-in-4-2a-57x57x114mm-4-wires-stepper-motor-cnc.html), not AhaRobot's.
+
+- The brakes are assumed to bite after 50 ms. Their shop pages don't say.
 
 **Has anyone done this?** Yes, LulzBot sells a [3D printer board](https://download.lulzbot.com/Mini/2.0.5/production_parts/electronics/dolores/KiCad_Files/Z_Brake.pdf) that does it.
 Its relays are too small for these motors. Others found it [slows rather than stops](https://forum.duet3d.com/topic/19206/duet-2-using-z-brake), and one
