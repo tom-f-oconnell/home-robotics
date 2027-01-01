@@ -22,33 +22,54 @@ python sim/houses/straighten.py outputs/houses/5_tall_onepost_0    # map_house.p
 python sim/houses/find_things.py outputs/houses/5_tall_onepost_0   # name what is in it: 12 s a picture on one CPU core
 python sim/houses/relocate.py outputs/houses/5_tall_onepost_0      # switched on anywhere: does it know where it is?
 python sim/houses/go_to.py outputs/houses/5_tall_onepost_0         # and drive to each thing by name
+python sim/houses/start_chore.py tall_onepost 3                     # the whole litter chore, started from where the camera finds the box
 python sim/houses/line_up.py --house 5 [--loose]                   # before the litter box: exactly where is it, which way does it face?
 ```
 
 ## Results, 2027-01-01
 
-Four houses, six runs, 12 loose things on the floor of each. Houses 5 and 43 were used all along to develop this, 45 and 46 only for the
-later fixes. Nothing was tried on a house that no fix had seen.
+Seven houses, twelve runs, both robots, 12 loose things on the floor of each. Nothing was tuned on houses 53 and 60. House 57 was new when it was
+first mapped; its bent map then led to the straightening step, so its rows are no longer a fresh test. The items found in it were 8 and 8 before that step.
 
 | House, robot | Floor it can reach, mapped | Own place while mapping, median / worst | Junk it saw that is on the map | Bumps / ran over | Items it found | Drove to the right item |
 |---|---|---|---|---|---|---|
-| 5, tall_onepost | 99.4% of 36.6 m² | 1.6 / 7.0 cm | 11 of 12 | 1 / paper | 10 of 10 | 8 of 10 |
-| 43, pitch_onepost | 99.8% of 27.1 m² | 0.8 / 2.1 cm | 9 of 9 | 0 / 0 | 5 of 10 | 1 of 10 |
-| 45, tall_onepost | 99.4% of 20.6 m² | 3.2 / 7.6 cm | 7 of 11 | 4 / slipper | 5 of 9 | 4 of 9 |
-| 45, pitch_onepost | 99.6% of 20.6 m² | 0.8 / 1.4 cm | 10 of 11 | 0 / 0 | 4 of 9 | 4 of 9 |
-| 46, tall_onepost | 100% of 47.6 m² | 1.0 / 3.9 cm | 11 of 12 | 2 / 0 | 8 of 10 | 6 of 10 |
-| 46, pitch_onepost | 99.7% of 47.6 m² | 0.9 / 3.5 cm | 11 of 12 | 1 / 0 | 8 of 10 | 7 of 10 |
+| 5, tall_onepost | 99.4% of 36.6 m² | 1.6 / 7.0 cm | 11 of 12 | 1 / paper | 9 of 10 | 8 of 10 * |
+| 43, pitch_onepost | 99.8% of 27.1 m² | 0.8 / 2.1 cm | 9 of 9 | 0 / 0 | 6 of 10 | 1 of 10 * |
+| 45, tall_onepost | 99.4% of 20.6 m² | 3.2 / 7.6 cm | 7 of 11 | 4 / slipper | 5 of 9 | 4 of 9 * |
+| 45, pitch_onepost | 99.6% of 20.6 m² | 0.8 / 1.4 cm | 10 of 11 | 0 / 0 | 6 of 9 | 4 of 9 * |
+| 46, tall_onepost | 100% of 47.6 m² | 1.0 / 3.9 cm | 11 of 12 | 2 / 0 | 9 of 10 | 6 of 10 * |
+| 46, pitch_onepost | 99.7% of 47.6 m² | 0.9 / 3.5 cm | 11 of 12 | 1 / 0 | 9 of 10 | 7 of 10 * |
+| 53, tall_onepost | 100% of 21.2 m² | 0.5 / 1.7 cm | 10 of 11 | 0 / 0 | 5 of 10 | 3 of 10 |
+| 53, pitch_onepost | 100% of 21.2 m² | 0.6 / 1.9 cm | 11 of 11 | 0 / 0 | 9 of 10 | 6 of 10 |
+| 57, tall_onepost | 99.7% of 108.3 m² | 1.9 / 5.3 cm | 9 of 12 | 0 / toy mouse | 7 of 10 | 7 of 10 |
+| 57, pitch_onepost | 99.8% of 108.3 m² | 1.9 / 11.9 cm | 10 of 12 | 1 / 0 | 8 of 10 | 8 of 10 |
+| 60, tall_onepost | 99.9% of 94.3 m² | 1.0 / 5.0 cm | 12 of 12 | 1 / 0 | 7 of 10 | 7 of 10 |
+| 60, pitch_onepost | 99.9% of 94.3 m² | 4.5 / 15.6 cm | 10 of 12 | 0 / 0 | 9 of 10 | 8 of 10 |
 
-- Mapping a house and looking at its furniture takes the robot 16 to 26 minutes and 38 to 67 m.
-- **Found** means its first answer for that name is the real thing. In house 43 the robot can't get near six of the ten items, and
-  in house 45 it hardly gets into the bathroom. A house without a knife block on the counter isn't scored on it.
+\* Driven before the change to how items are named, so with the older, less certain answers.
+
+- **Own place** in house 57 is measured after laying the whole map on the house as well as it goes, as straightening also turns its first pictures.
+- Mapping a house and looking at its furniture takes the robot 15 to 26 minutes and 32 to 67 m.
+- **Found** means its first answer for that name is the real thing: 44 of 58 in the houses used for development, 45 of 60 in the other three.
+  It may also say "not found", which it did for 6 of the 14 misses in the first four houses. The dishwasher is the weakest: in 53, 57 and 60 it was
+  found in one run of six. In house 43 the robot can't get near six of the ten items, and in house 45 it hardly gets into the bathroom. A house without a
+  knife block on the counter isn't scored on it.
 - **Drove to** means it ended within 1 m, facing it. It starts at an unknown place and does all items one after another. Misses are items
-  it had taken for another (litter box, dishwasher), no way through a tight spot, or stopping 1.2 to 1.5 m away.
-  On these trips it also touches furniture now and then and ran over paper, a towel, a slipper and a cat food can.
-- **Switched on somewhere in a mapped house**, it found its place in all 24 starts, 12 cm off at worst. It looks round and, if need be, drives to
-  another spot. Two earlier versions were sure of a place 1 m off, because of a marble counter and a wallpaper that repeat; both starts are right now.
+  it didn't find or took for another, no way through a tight spot, or stopping 1.2 to 1.5 m away. On these trips it also touches furniture now and then and
+  ran over paper, a towel, a slipper, jeans and a cat food can.
+- **Switched on somewhere in a mapped house**, it found its place to within 12 cm in all 24 starts in the first four houses, and within 5 cm in all 8 in house
+  53. In houses 57 and 60 it was 15 of 16, within 12 cm; the other time it said it didn't know. It looks round and, if need be, drives to another spot.
+- **Large homes bend.** In house 57 small turning errors added up to a map bent by 18 cm (tall_onepost) and 35 cm (pitch_onepost) at worst.
+  Straightened after the drive (`straighten.py`), 5 and 12 cm are left. The newest code also drives back to
+  the start, looks round there, and straightens the map before it gives up on openings, since a bend blurs doorways. Mapped once more with it, pitch_onepost
+  is off by 1.2 cm typically and 5.6 cm at worst, and saw 98.2% of the floor, when it ran out of pictures (500). One run before that, without the last step,
+  skipped the living room; one with tall_onepost believed a wrong match for its last three pictures and was 1 m off, which is now checked for.
+- **Before the litter box** (`go_to.py <folder> litter box`), it lines up the box's known shape with what it sees. 7 of 8 finished trips, in houses 5, 46 and 53 from
+  different starts, ended with the box's place known within 2 cm and 4 degrees; one took too long on the way. In house 53 it got this right but wasn't sure of it, and
+  once, unsure, it had front and back the wrong way round. So a chore must not start unless it says it is sure: all its sure answers so far were right.
+  On the litter chore's own box, whose hood is see-through, it was sure in 12 of 14 looks and right in all 12.
 - With wheels three times worse than assumed, its place was 14 cm off typically and 65 cm at worst (house 43, earlier version).
-- The maps of all but 46 with tall_onepost were made before the last changes to how it gets out of tight spots.
+- The maps of 5, 43 and 45 were made before the last changes to how it gets out of tight spots.
 
 ## What is not real here
 
@@ -58,7 +79,7 @@ later fixes. Nothing was tried on a house that no fix had seen.
 - Nobody walks about, nothing moves, and all the doors inside are open.
 - Loose things are not put right in doorways. A robot this wide can't get past them, and it doesn't clear its own way yet.
 - The robot doesn't know its height map of the kitchen, so it can find a knife block but not yet work at it: the chores still use
-  exact furniture models. Joining the two is the next step.
+  exact furniture models. For the litter box the two are being joined.
 
 ## Licences
 

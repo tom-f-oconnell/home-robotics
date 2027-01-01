@@ -49,11 +49,15 @@ def _pair(a, b, f, cam, shape):
 
 def pairs(shots, poses, most=10):
     ids = [k for k in shots if k in poses]
-    feats = {k: _features(shots[k].rgb, shots[k].depth / 1000.0, shots[k].f, shots[k].cam) for k in ids}
+    feats, cams = {}, {}
+    for k in ids:
+        x = shots[k]  # perhaps read from disk
+        feats[k] = _features(x.rgb, x.depth / 1000.0, x.f, x.cam)
+        cams[k] = x.f, x.cam, x.depth.shape
     # where each picture looks: 1.5 m ahead of the camera
     look = {}
     for k in ids:
-        ahead = shots[k].cam[1][:, 2]
+        ahead = cams[k][1][1][:, 2]
         a = poses[k][2] + math.atan2(ahead[1], ahead[0])
         look[k] = (poses[k][0] + 1.5 * math.cos(a), poses[k][1] + 1.5 * math.sin(a), a)
     out = []
@@ -65,7 +69,7 @@ def pairs(shots, poses, most=10):
                 c.append((d + t, j))
         c.sort()
         for _, j in c[:: max(1, len(c) // most)][:most]:
-            got = _pair(feats[j], feats[k], shots[k].f, shots[k].cam, shots[k].depth.shape)
+            got = _pair(feats[j], feats[k], *cams[k])
             if got is None:
                 continue
             e = compose(inverse(compose(inverse(poses[j]), poses[k])), got[0])

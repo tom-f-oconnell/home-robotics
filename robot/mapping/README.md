@@ -10,7 +10,7 @@ draws a map, keeps track of where it is on it, and then looks for the things its
 | `floor_map.py` | The floor map: 5 cm squares that are bare, taken or not yet seen |
 | `route.py` | Ways for the base on that map. It drives ahead and turns on the spot |
 | `explore.py` | Where to go next: to the nearest wide place where the known floor ends |
-| `tighten.py` | After the drive: straightens the map if its parts don't agree, which happens in large homes |
+| `tighten.py` | Straightens the map if its parts don't agree, which happens in large homes: before giving up on openings, and after the drive |
 | `places.py` | Finding itself after being switched on in a home it has mapped, and keeping its place there |
 | `things.py` | Names for what stands in the home, from OWLv2, asked for by name and not trained on these things |
 | `shape.py`, `arrive.py` | On arrival: exactly where a thing of known shape stands and which way it faces, for a chore to start from |
