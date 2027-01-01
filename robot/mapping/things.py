@@ -143,23 +143,24 @@ def find(shots, poses, wanted=WANTED, others=OTHERS, pictures=70, least=0.08, lo
     return gather(hits, words, names, wanted)
 
 
-def look_closer(b, pose, pos, hits, name, k=1_000_000) -> Found | None:
-    """The robot stands before what may be a `name`, at `pos` on the map, and isn't sure. It takes a few pictures there and thinks again.
-    hits: the sightings so far (the new ones are added). Returns what it now takes for the thing, if that is the one it stands before."""
+def look_closer(b, pose, pos, name) -> Found | None:
+    """The robot stands before what may be a `name`, at `pos` on the map, and isn't sure. It takes a few pictures of it and names it by these
+    alone: the vague sightings from afar that left it unsure don't count any more. None if it isn't one, or still unsure."""
     from types import SimpleNamespace
 
     from vision import detector
 
-    words = WANTED | OTHERS
+    words, hits = WANTED | OTHERS, []
     c, s = math.cos(pose[2]), math.sin(pose[2])
     dx, dy = pos[0] - pose[0], pos[1] - pose[1]
-    pan = float(np.clip(-math.atan2(-s * dx + c * dy, c * dx + s * dy), -1.5, 1.5))
-    k = max([k, *(h["k"] + 1 for h in hits)])
-    for n, tilt in enumerate((-0.3, 0.0, 0.25)):
-        rgb, depth, f, cam = b.look(pan, tilt)
-        hits += _search(detector, SimpleNamespace(rgb=rgb, depth=depth * 1000.0, f=f, cam=cam), pose, k + n, words, 0.08)
-    got = where(gather(hits, words, list(words), WANTED), name)
-    return got if got and got.score >= SURE and np.hypot(*(got.pos[:2] - np.asarray(pos[:2]))) < 0.8 else None
+    pan = -math.atan2(-s * dx + c * dy, c * dx + s * dy)
+    _, _, _, (at, R) = b.look(0.0, 0.0)
+    down = math.atan2(at[2] - pos[2], math.hypot(dx, dy)) + math.asin(np.clip(R[2, 2], -1, 1))  # further than where the head points now
+    for n, (aside, up) in enumerate(((0.0, 0.0), (0.12, -0.08), (-0.12, 0.08))):  # the detector's mind changes with small things
+        rgb, depth, f, cam = b.look(float(np.clip(pan + aside, -1.5, 1.5)), float(np.clip(down + up, -0.7, 0.35)))
+        hits += _search(detector, SimpleNamespace(rgb=rgb, depth=depth * 1000.0, f=f, cam=cam), pose, n, words, 0.08)
+    got = where([f for f in gather(hits, words, list(words), WANTED) if np.hypot(*(f.pos[:2] - np.asarray(pos[:2]))) < 0.8], name)
+    return got if got and got.score >= SURE else None
 
 
 def _search(detector, s, q, k, words, least) -> list:
