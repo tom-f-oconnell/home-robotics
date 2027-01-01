@@ -304,7 +304,8 @@ def room_and_passage(things):
     return m, st
 
 
-@pytest.mark.parametrize("things, which", [([(0.4, 0.6, -0.1, 0.1), (-1.0, -0.8, 1.2, 1.4)], (0.5, 0.0)),  # the one in the opening, not the one beside
+@pytest.mark.parametrize("things, which", [([(0.4, 0.6, -0.1, 0.1), (-1.0, -0.8, -0.1, 0.1)], (0.5, 0.0)),  # it can go round the first
+                                           ([(0.4, 0.6, -0.1, 0.1), (-1.0, -0.8, 1.2, 1.4)], (0.5, 0.0)),  # the one in the opening, not the one beside
                                            ([(-1.0, -0.8, 1.2, 1.4)], None)])
 def test_it_knows_which_loose_thing_is_in_its_way(things, which):
     from types import SimpleNamespace

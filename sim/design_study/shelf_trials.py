@@ -9,7 +9,7 @@ and backs out. Success = it rests inside its shelf's bay, upright (cups) or flat
 (plates). Orientation conventions (cups opening up or down) are not attempted.
 
     MUJOCO_GL=egl python sim/design_study/shelf_trials.py --variant pitch
-    MUJOCO_GL=egl python sim/design_study/shelf_trials.py --variant pitch --cab-z0 1.50 --counter-z 0.91   # Tom's kitchen
+    MUJOCO_GL=egl python sim/design_study/shelf_trials.py --variant pitch --cab-z0 1.50 --counter-z 0.91   # a measured kitchen
 """
 
 from __future__ import annotations

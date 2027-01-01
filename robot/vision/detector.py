@@ -9,10 +9,16 @@ Nothing here knows about the simulator: input is an image, output is names and m
 from __future__ import annotations
 
 import os
+import sys
+import time
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
+
+sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
+from compute import job, wire  # noqa: E402
 
 OWL = "Xenova/owlv2-base-patch16-ensemble"
 SAM = "Xenova/slimsam-77-uniform"
@@ -61,6 +67,7 @@ def _session(repo: str, file: str):
 
 @lru_cache
 def _owl():
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
     from huggingface_hub import hf_hub_download
     from tokenizers import Tokenizer
 
@@ -94,9 +101,13 @@ def _run(sess, feeds, release=False):
 
         opt = ort.RunOptions()
         opt.add_run_config_entry("memory.enable_memory_arena_shrinkage", "gpu:0")
-    return dict(zip([o.name for o in sess.get_outputs()], sess.run(None, feeds, opt)))
+    t0 = time.perf_counter()
+    out = sess.run(None, feeds, opt)
+    wire.models[0] += time.perf_counter() - t0
+    return dict(zip([o.name for o in sess.get_outputs()], out))
 
 
+@job(lane="eyes")
 def boxes(rgb: np.ndarray, prompts=PROMPTS):
     """Every OWLv2 box as (n, 4) pixels, and (n, labels) scores."""
     import cv2
@@ -125,6 +136,7 @@ def boxes(rgb: np.ndarray, prompts=PROMPTS):
     return np.clip(b, 0, [w, h, w, h]), np.stack(cols, 1)
 
 
+@job(lane="eyes")
 def masks_in_boxes(rgb: np.ndarray, bxs) -> list[list[np.ndarray]]:
     """SlimSAM's outlines of the object in each box, best first. It offers up to three per
     box (part, object, group); locate.py keeps the one a known dish fits. One picture, cut
@@ -150,6 +162,7 @@ def masks_in_boxes(rgb: np.ndarray, bxs) -> list[list[np.ndarray]]:
             for i, b in enumerate(bxs)]
 
 
+@job(lane="eyes")
 def segments(rgb: np.ndarray, region, step: int = 28) -> list[Detection]:
     """Everything SlimSAM can outline in `region` from a grid of points, without names. For
     when the detector finds nothing: slower to sort out, but it needs no idea what a thing is."""
@@ -237,6 +250,7 @@ def _iou(a, b):
     return i / (np.prod(a[2:] - a[:2]) + np.prod(b[:, 2:] - b[:, :2], 1) - i + 1e-9)
 
 
+@job(lane="eyes")
 def detect(rgb: np.ndarray, region=None, threshold: float = 0.10, nms: float = 0.5, tile: int | None = None,
            prompts=PROMPTS) -> list[Detection]:
     """Objects in the image, best first. `region` (x0, y0, x1, y1) limits the search, e.g. to

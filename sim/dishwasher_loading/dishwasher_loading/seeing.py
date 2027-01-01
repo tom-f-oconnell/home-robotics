@@ -20,6 +20,7 @@ import grasping as g  # noqa: E402
 import variants  # noqa: E402
 from dish_unloading import scene  # noqa: E402
 from dish_unloading.items import ITEM_TYPES  # noqa: E402
+from compute import job  # noqa: E402
 from vision import detector  # noqa: E402
 from vision.camera import Camera, Mounting  # noqa: E402
 from vision.aim import box, look_at, nod, tilt_for  # noqa: E402
@@ -37,6 +38,63 @@ GOOD_FIT = 0.88  # overlap with a cup's outline above which one look is enough
 
 class NotSeen(RuntimeError):
     pass
+
+
+_marks: dict = {}  # the furniture's edges to go by, for the last model seen
+
+
+def _line_up(m, d, fr, base):
+    if _marks.get("m") is not m:
+        _marks.update(m=m, marks=Landmarks(m, geoms=fixed_furniture(m)))
+    return _marks["marks"].line_up(d, fr, base)
+
+
+@job(lane="eyes")
+def find_one(m, d, fr, base, locator, shift, xs, ys, t, rest, yaw0, near, z0, keep=False):
+    """All the thinking about one picture, looking for a `t`. base: where the robot stood, or None to take the camera's place as
+    given. Returns (the camera's place put right, what stood out, the measured counter, a dict for the log, the find or None)."""
+    fr = fr if base is None else _line_up(m, d, fr, base)
+    locator.measure_surface(fr, COUNTER_X + shift, COUNTER_Y)
+    z = scene.COUNTER_Z
+    c = fr.project([[x, y, zz] for x in xs for y in ys for zz in (z, z + 0.13)])
+    # A low bar for the detector: what it names is checked against the outline of a real dish
+    dets = detector.detect(fr.rgb, np.r_[c.min(0), c.max(0)], threshold=0.03)
+    dets += locator.standing_out(fr, xs, ys)
+    found = locator.locate_all(fr, dets)
+    log = dict(detections=len(dets), seen_as=found[0].type if found else None)
+    # The robot was told what it is loading, so whatever it was named, look at each find
+    # again as a `t`. Nothing? Then try every outline in the picture.
+    best = _best(locator, fr, dets, t, rest, yaw0, near, z0)
+    if best is None or best.fit < 0.6:
+        more = detector.segments(fr.rgb, np.r_[c.min(0), c.max(0)])
+        log["outlines_tried"] = len(more)
+        best = _best(locator, fr, more, t, rest, yaw0, near, z0)
+    return (fr.pos, fr.R), dets if keep else None, locator.plane, log, best
+
+
+@job(lane="eyes")
+def find_all(m, d, fr, base, locator, shift, x0, x1, keep=False):
+    """Every dish on one stretch of the counter: (the camera's place, what stood out, the measured counter, the dishes)."""
+    fr = fr if base is None else _line_up(m, d, fr, base)
+    locator.measure_surface(fr, COUNTER_X + shift, COUNTER_Y)
+    z = scene.COUNTER_Z
+    c = fr.project([[x, y, zz] for x in (x0, x1) for y in Y_SPAN for zz in (z, z + 0.13)])
+    dets = detector.detect(fr.rgb, np.r_[c.min(0), c.max(0)], threshold=0.03)
+    dets += locator.standing_out(fr, (x0, x1), Y_SPAN)
+    return (fr.pos, fr.R), dets if keep else None, locator.plane, locator.locate_all(fr, dets)
+
+
+def _best(locator, fr, dets, t, rest, yaw0, near=None, z0=None):
+    def find(x):
+        r = rest
+        if r is None and ITEM_TYPES[t].kind == "hollow" and near is not None:
+            r = ("up",)  # as it was left on the counter: half hidden, one can look as if it's lying down
+        return locator.locate(fr, x, types=[t], resting=r, yaw0=yaw0, z0=z0)
+    tries = [(find(x), x) for x in dets]
+    # a plate lower in a pile may have been pushed along a little
+    off = lambda q: 0.0 if near is None else float(np.linalg.norm(q.pos[:2] - near[:2]))  # noqa: E731
+    return max((q for q in tries if q[0] is not None and off(q[0]) < (0.10 if ITEM_TYPES[t].kind == "plate" else 0.06)), default=(None, None),
+               key=lambda q: q[0].score + 0.03 * np.log(q[1].score) - 4.0 * off(q[0]))[0]
 
 
 class Eyes:
@@ -95,36 +153,23 @@ class Eyes:
 
         m, d = env.model, env.data
         self._open_eyes(m)
-        fr = self._go_and_see(ctrl, al, back=moment == "tipped")
-        self.locator.measure_surface(fr, COUNTER_X + self.shift, COUNTER_Y)
-        z = scene.COUNTER_Z
+        t = env._item_type[item]
         xs, ys = X_SPAN + self.shift, Y_SPAN
         near = self.expected.get(item)
         if near is not None:  # seen before, among others
-            room = 0.03 + ITEM_TYPES[env._item_type[item]].dims[0] * (0.6 if ITEM_TYPES[env._item_type[item]].kind == "cutlery" else 1.2)
+            room = 0.03 + ITEM_TYPES[t].dims[0] * (0.6 if ITEM_TYPES[t].kind == "cutlery" else 1.2)
             xs, ys = near[0] + np.array([-room, room]), near[1] + np.array([-room, room])
         if moment == "tipped":  # it can't have gone far
             xs, ys = self.pos[0] + np.array([-0.25, 0.25]), self.pos[1] + np.array([-0.25, 0.25])
-        c = fr.project([[x, y, zz] for x in xs for y in ys for zz in (z, z + 0.13)])
-        t = env._item_type[item]
-        # A low bar for the detector: what it names is checked against the outline of a real dish
-        dets = detector.detect(fr.rgb, np.r_[c.min(0), c.max(0)], threshold=0.03)
-        dets += self.locator.standing_out(fr, xs, ys)
-        entry = dict(moment=moment, item=t, detections=len(dets))
+        rest = {"tipped": ("side",)}.get(moment)
+        yaw0 = self.fell_toward if moment == "tipped" else None
+        fr, found = self._go_and_see(ctrl, al, find_one, dict(xs=xs, ys=ys, t=t, rest=rest, yaw0=yaw0, near=near, z0=self.stands_on.get(item)),
+                                     back=moment == "tipped")
+        (fr.pos, fr.R), dets, self.locator.plane, seen, best = found.result()
+        entry = dict(moment=moment, item=t) | seen
         self.log.append(entry)
         if self.keep:
             self.pictures.append((fr, dets))
-        found = self.locator.locate_all(fr, dets)
-        entry["seen_as"] = found[0].type if found else None
-        # The robot was told what it is loading, so whatever it was named, look at each find
-        # again as a `t`. Nothing? Then try every outline in the picture.
-        rest = {"tipped": ("side",)}.get(moment)
-        yaw0 = self.fell_toward if moment == "tipped" else None
-        best = self._best(fr, dets, t, rest, yaw0, near, self.stands_on.get(item))
-        if best is None or best.fit < 0.6:
-            more = detector.segments(fr.rgb, np.r_[c.min(0), c.max(0)])
-            entry["outlines_tried"] = len(more)
-            best = self._best(fr, more, t, rest, yaw0, near, self.stands_on.get(item))
         if best is None or best.fit < 0.6:
             raise NotSeen(f"nothing on the counter has the outline of a {t} ({moment})")
         b = m.body(item).id
@@ -145,7 +190,6 @@ class Eyes:
     def _open_eyes(self, m):
         if self.camera is None:
             self.camera = Camera(m, "head_cam", **self.args)
-            self.marks = Landmarks(m, geoms=fixed_furniture(m))
             self.locator = Locator(ITEM_TYPES, scene.COUNTER_Z + self.map_error)
 
     def survey(self, ctrl, spans=SURVEY) -> list:
@@ -153,18 +197,15 @@ class Eyes:
         from . import aharobot_loading as al
 
         self._open_eyes(ctrl.m)
-        out = []
-        for x0, x1 in spans:
+        out, looks = [], []
+        for x0, x1 in spans:  # drives on to the next stretch while it thinks about this one
             self.shift = 0.5 * (x0 + x1) - np.mean(X_SPAN)
-            fr = self._go_and_see(ctrl, al)
-            self.locator.measure_surface(fr, COUNTER_X + self.shift, COUNTER_Y)
-            z = scene.COUNTER_Z
-            c = fr.project([[x, y, zz] for x in (x0, x1) for y in Y_SPAN for zz in (z, z + 0.13)])
-            dets = detector.detect(fr.rgb, np.r_[c.min(0), c.max(0)], threshold=0.03)
-            dets += self.locator.standing_out(fr, (x0, x1), Y_SPAN)
+            looks.append((x0, x1, *self._go_and_see(ctrl, al, find_all, dict(x0=x0, x1=x1))))
+        for x0, x1, fr, found in looks:
+            (fr.pos, fr.R), dets, self.locator.plane, dishes = found.result()
             if self.keep:
                 self.pictures.append((fr, dets))
-            for o in self.locator.locate_all(fr, dets):
+            for o in dishes:
                 if x0 <= o.pos[0] <= x1 and Y_SPAN[0] <= o.pos[1] <= Y_SPAN[1] \
                         and all(self.locator._apart(o, k) for k in out):
                     out.append(o)
@@ -185,9 +226,9 @@ class Eyes:
         self.pos = self.seen_from + (self.pos - self.seen_from) * (z - self.seen_from[2]) / (self.pos[2] - self.seen_from[2])
         return self.pos.copy()
 
-    def _go_and_see(self, ctrl, al, back=False):
-        """Drive to where the counter is in view, take the picture, and return to the start
-        spot, or with `back` to where the robot was, its arm as it was: a cup just pushed over
+    def _go_and_see(self, ctrl, al, think, what, back=False):
+        """Drive to where the counter is in view, take the picture, start to `think` (find_one or find_all, with `what`) about it, and
+        return to the start spot, or with `back` to where the robot was, its arm as it was: a cup just pushed over
         is best picked from there. (Re-picking it from a new spot dropped 6 of 6 glasses even
         with exact positions, against 0 of 6 from the old one.)"""
         m, d = ctrl.m, ctrl.d
@@ -196,9 +237,9 @@ class Eyes:
         aside = np.array([self.shift, 0.0, 0.0])
         self._stand(ctrl, al, VIEW_LIFT, VIEW + aside)
         look_at(ctrl, box(X_SPAN + self.shift, Y_SPAN, (scene.COUNTER_Z, scene.COUNTER_Z + 0.13)))
+        stood = None if self.args["perfect"] else [float(d.qpos[m.joint(j).qposadr[0]]) for j in ("base_x", "base_y", "base_yaw")]
         frame = self.camera.see(d)
-        if not self.args["perfect"]:
-            frame = self.marks.line_up(d, frame, [d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_y", "base_yaw")])
+        found = think.soon(m=m, d=d, fr=frame, keep=self.keep, base=stood, locator=self.locator, shift=self.shift, **what)
         nod(ctrl, 0.0)
         self._stand(ctrl, al, 1.0, al.START_BASE + aside)
         if getattr(ctrl, "planner", None) is not None:
@@ -206,19 +247,7 @@ class Eyes:
         if back:
             ctrl.move_joints(al.SIDE, arm, 1.5)
             g.drive_base(ctrl, *base, clear_y=al.clear_y(), keep_out=al.chassis_blocked)
-        return frame
-
-    def _best(self, fr, dets, t, rest, yaw0, near=None, z0=None):
-        def find(x):
-            r = rest
-            if r is None and ITEM_TYPES[t].kind == "hollow" and near is not None:
-                r = ("up",)  # as it was left on the counter: half hidden, one can look as if it's lying down
-            return self.locator.locate(fr, x, types=[t], resting=r, yaw0=yaw0, z0=z0)
-        tries = [(find(x), x) for x in dets]
-        # a plate lower in a pile may have been pushed along a little
-        off = lambda q: 0.0 if near is None else float(np.linalg.norm(q.pos[:2] - near[:2]))  # noqa: E731
-        return max((q for q in tries if q[0] is not None and off(q[0]) < (0.10 if ITEM_TYPES[t].kind == "plate" else 0.06)), default=(None, None),
-                   key=lambda q: q[0].score + 0.03 * np.log(q[1].score) - 4.0 * off(q[0]))[0]
+        return frame, found  # found: a Job
 
     def _stand(self, ctrl, al, lift, base):
         """Back away from the counter, put both arms in the ready pose at `lift`, drive to `base`."""

@@ -128,7 +128,7 @@ class Adult:
         self.sim.set_robot_pose(self._pose())
 
     drives = 0
-    rolled = False
+    rolled = False  # began from a recording made at the table's short end
     from_short_end = True  # the trousers' ends; False: from the long side, one hand at a corner (None of hal's runs passed that way)
     drawing = False  # the whole garment is being pulled nearer, see draw()
     end_lift = 0.5  # as Episode.peak_height, for turning the ends over
@@ -176,6 +176,13 @@ class Adult:
         inward = np.array([-u[1], u[0], 0.0]) * -sign
         return np.array([x, self.end_edge(x, sign), fg.TT]) + self.inset * inward, inward
 
+    def wide_enough(self, grab):
+        """How far each finger opens (m from the middle) to go round the edge at `grab`. A strip's end turned over once is up to 5 cm high, and hands open
+        4 cm took hold of a part of it that slid out as they rose (hal, adult49_roll_tall)."""
+        c = self.plan_cloth()
+        high = max(float(np.quantile(c[np.hypot(c[:, 0] - g[0], c[:, 1] - g[1]) < 0.03, 2], 0.98)) for g in grab.values()) - fg.TT
+        return float(np.clip((high + 0.02) / 2, fg.GRIP_OPEN, fg.GRIP_RELEASE))
+
     def across(self, ys, line, spread=False, even=False):
         """Turn the near side over the line x = `line`, with the hands at the two `ys`. `spread`: pull the cloth taut
         between the hands if the arms reach. `even`: where one hand can't reach far enough, both lay down nearer by as much: clipped
@@ -200,7 +207,7 @@ class Adult:
         # Laid down up to 6 cm nearer if it can't reach that far.
         for nearer, slack in ((0.0, 0.0), (0.0, TAUT), (0.03, TAUT), (0.06, TAUT)):
             to = {s: drop[s] - [nearer if even or drop[s][0] > FAR - 0.03 else 0, (slack if s == "l" else -slack) if spread else 0, 0] for s in drop}
-            if self.carry(grab, to, odir, peak=True, soft=True, under_edge=True):
+            if self.carry(grab, to, odir, peak=True, soft=True, under_edge=True, grip_open=self.wide_enough(grab)):
                 drop = to
                 break
         else:
@@ -458,7 +465,10 @@ class Adult:
     def take_over(self, fold, on=0.0, turn=None):
         """Start with this fold. `on`: how far the robot drives along the table for it, after the fold before; `turn`: how far before going round to the other side, if it does."""
         c, planned = self.recorded(fold)
-        under = fn.in_table(c, TABLE["x"], TABLE["y"], 0.0)  # recorded before the table kept them out
+        if fold > 2 and np.ptp(c[:, 0]) > np.ptp(c[:, 1]):  # recorded from the table's short end. Turned only after the cloth had settled, the
+            self.turn_table()  # table's old edge let what lay beyond it fall (hal, adult49_roll_legs_tall)
+            self.rolled = True
+        under = fn.in_table(c, fn.TABLE["x"], fn.TABLE["y"], 0.0)  # recorded before the table kept them out
         c[under, 2] = fn.TABLE_TOP + fn.TABLE_SKIN
         self.put_cloth(c)
         self.folds_done = fold - 1
@@ -529,7 +539,7 @@ class Adult:
             k = self.plan_keys()
             strip = min(STRIP, float(np.ptp(k[[0, 1, 4, 5], 0].reshape(2, 2).mean(0))) - 2 * MIN_FLAP)
             self.take_over(first)
-            if first > 2 and np.ptp(self.plan_cloth()[:, 0]) > np.ptp(self.plan_cloth()[:, 1]):
+            if self.rolled:
                 self.roll_up()
                 self.park()
                 return
@@ -576,12 +586,9 @@ class Adult:
         folded: both hands at the near edge. From the long side only one hand reaches an end, and gathers it into a fan (hal, adult39_ends_tall)."""
         c = self.plan_cloth()
         wide = {e: np.ptp(np.quantile(c[e * c[:, 1] > np.quantile(e * c[:, 1], 0.995) - 0.1, 0], [0.01, 0.99])) for e in (1, -1)}
-        if self.begin and np.ptp(c[:, 0]) > np.ptp(c[:, 1]) and not self.rolled:
-            self.turn_table()  # recorded from there
-        else:
+        if not self.rolled:  # else a recording made there goes on
             self.note("ends", left_mm=round(wide[1] * 1000), right_mm=round(wide[-1] * 1000))
             self.drive(to_end=max(wide, key=wide.get))
-        self.rolled = True
         for _ in range(8):
             c = self.plan_cloth()
             long = float(np.ptp(np.quantile(c[:, 0], [0.005, 0.995])))
@@ -626,7 +633,7 @@ class Adult:
                 break
             self.drawing = True
             try:
-                if not self.harder(lambda: self.carry(grab, drop, {s: np.array([1.0, 0, 0]) for s in grab}, lift=0.015, rise=0.0, under_edge=True, soft=True)):
+                if not self.harder(lambda: self.carry(grab, drop, {s: np.array([1.0, 0, 0]) for s in grab}, lift=0.015, rise=0.0, under_edge=True, soft=True, grip_open=self.wide_enough(grab))):
                     continue
             finally:
                 self.drawing = False
@@ -685,7 +692,7 @@ class Adult:
         self.fold_ends(quarters)
 
     def fold_ends(self, quarters):
-        if not self.ends_done and np.ptp(self.plan_cloth()[:, 0]) < np.ptp(self.plan_cloth()[:, 1]):
+        if not self.ends_done and not self.rolled:
             self.line_up()
         if self.from_short_end:
             self.roll_up()

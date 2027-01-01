@@ -1,9 +1,9 @@
 # Mopping with a Swiffer WetJet: input needed and time taken
 
-Asked for by Tom on 2026-12-30 at 02:01 UTC, as one of six new tasks. Simulation only.
+Asked for by the user on 2026-12-30 at 02:01 UTC, as one of six new tasks. Simulation only.
 How it works and how to run it: [sim/mopping/README.md](../../sim/mopping/README.md).
 
-## Input needed from Tom
+## Input needed from the user
 
 | Time (UTC) | Question | Answer |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ Videos (60x speed) are in the project files under `home-robotics-sim/mopping/`.
 
 ## Choices made without asking
 
-- The mop leans in an open fork on the hall wall beside the doorway. How Tom stores it is not known.
+- The mop leans in an open fork on the hall wall beside the doorway. How the user stores it is not known.
 - The spray button is on the upper face of the grip, where a thumb would be. It started on the
   lower face, where the pitch arm could not reach it. The listings only say "on the handle".
 - 8 N (1.8 lbf) to press the button, 4 mm of travel, pad friction 0.45, and how the weight is spread are guesses.
@@ -67,7 +67,7 @@ Videos (60x speed) are in the project files under `home-robotics-sim/mopping/`.
 - The base does not drift, and its wheels do not slip or leave tracks.
 - The spray can go up to about 20 cm past the end of the strokes, so it may wet furniture feet.
 
-## Useful to know from Tom, when convenient
+## Useful to know from the user, when convenient
 
 1. A photo of the grip with its button, and of how the mop is stored.
 2. Whether chairs may be moved out of the way first, and where they may wait.
@@ -110,7 +110,7 @@ chair left in place are the current ones.
 | 08:56 to 09:58 | 3:39 | The runs without the chair move showed four more faults: a wrist brushed the wall, pushing the mop had pushed the base back into a wall (up to 9 cm), the still dry mop counted as wetting the hall, and the robot kept pushing when the mop caught on the sofa. All fixed; it now feels a caught mop by how far its joints trail, and stops that stroke |
 | 10:26 | 4:07 | **All 8 runs, same code, every check passed** |
 
-No answer from Tom was needed to do this.
+No answer from the user was needed to do this.
 
 ### Choices made without asking
 
@@ -132,7 +132,7 @@ No answer from Tom was needed to do this.
 ## Add-on: finding things by camera (started 2027-01-01 03:40 UTC)
 
 Until now the simulator told the robot where it stood, where the mop and its head were, and where the
-furniture was. Tom asked for such gaps to be closed in all tasks. With `HOMEBOT_EYES=1` the robot uses
+furniture was. The user asked for such gaps to be closed in all tasks. With `HOMEBOT_EYES=1` the robot uses
 its head camera for all of this. It is off by default.
 
 What the robot has to cope with in these runs:
@@ -160,7 +160,7 @@ turned up, so this is not one finished version tried eight times.
 | tall_onepost, 1 | 561b775 | 94% | 58% | yes | yes, 4 mm off | 1 mm off | 5, then a round for the gaps |
 
 Runs stopped early are not in the table: three when a dragged mop wet the floor under the wheels (pitch_onepost, layout 1, after spot 10; tall_onepost, layout 1,
-after spot 15, twice), and one halfway, dry, when Tom asked to focus on the cheaper robot (pitch_onepost, layout 1, 17 of 32 spots).
+after spot 15, twice), and one halfway, dry, when the user asked to focus on the cheaper robot (pitch_onepost, layout 1, 17 of 32 spots).
 The last fixes, going back for gaps and less room for the chair, were tried on pitch_onepost only in short runs, which passed.
 
 ### What went wrong on the way

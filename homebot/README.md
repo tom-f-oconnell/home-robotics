@@ -15,6 +15,7 @@ in simulation; nothing here drives real hardware.
 | `data/house_tools.yaml`, `tooldb.py` | The house tool list: where things are, what they do, where to hold them, and the space a machine needs kept clear |
 | `devices/` | OctoPrint client with an in-process mock; a stand-in robot vacuum |
 | `recorder.py` | Per-run diagnostics: events, traces (with each arm motor's effort), key frames, two videos, what touched what and how hard |
+| `alerts.py` | Messages to the phone through ntfy, for every alert: alarms repeat until cleared, `send` never blocks or raises. Only kept in a log unless `HOMEBOT_ALERTS=1`; its docstring says how to set it up |
 | `evaluate.py` | Measured reports, the judgement format, comparing a judgement with the checks, summaries over runs |
 | `llm.py`, `llm_local.py` | The swappable model connection: Claude Code sign-in, Claude API, a local model, or by hand |
 | `mcp_server.py` | The same library, tool list, trials and diagnostics as MCP tools for Claude |

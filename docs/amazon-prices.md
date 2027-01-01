@@ -8,7 +8,7 @@ The lift slides, wheel motors, wrist cameras and stepper drivers cost more there
 that the guide had guessed were too low, so its total stays about the same.
 
 **Correction, 2027-01-01 18:30 UTC.** The first version of this check wasn't complete. It switched only nine parts, left others on the dearer shop or on a guessed price although the Amazon price was known,
-and never looked up the 12 V adapter, fuses, M2 screws, USB cables or jumper wires. Tom noticed because the adapter, already bought on Amazon for $18.02, was still listed at $25.
+and never looked up the 12 V adapter, fuses, M2 screws, USB cables or jumper wires. The adapter, for example, was still listed at $25 when Amazon had it for $18.02.
 
 "Elsewhere" is the earlier price for the whole quantity. Shipping there is extra unless noted, and I mostly couldn't see it. The Amazon prices ship free,
 some only on orders over $35.
@@ -34,7 +34,7 @@ The [buying guide](../BUYING_GUIDE.md) uses these, with the earlier shop as the 
 
 | Part | Elsewhere | Amazon |
 | --- | --- | --- |
-| 12 V, 5 A adapter (**ordered**) | $25 Adafruit, $21.99 Walmart | [$18.02 paid, HitLights](https://www.amazon.com/dp/B0FKN57K2Y) |
+| 12 V, 5 A adapter | $25 Adafruit, $21.99 Walmart | [$18.02, HitLights](https://www.amazon.com/dp/B0FKN57K2Y) |
 | Blade fuses, 8 | $3.12 plus shipping | [$6.59 for 60](https://www.amazon.com/dp/B0FRYF2D4V) |
 | M2x6 and M2x8 screws, steps 1 and 3 | $6.18 plus shipping | [$8.99, 990-piece kit](https://www.amazon.com/dp/B0GRVH63V5) |
 | M2x6 countersunk, 100 | $8 (est.) | [$6.99](https://www.amazon.com/dp/B0CG4SRSB6) |
@@ -60,7 +60,7 @@ The guide uses Amazon for these too, except the servos after step 1, the battery
 | M6x12 screws, 50 | 1 | $12 (est.) | $8.99 | [Socket head](https://www.amazon.com/dp/B07X1RVVC1) |
 | Screw terminal plugs, 5.5 x 2.1 mm | 3 | $6 | $5.99 | [10 pack](https://www.amazon.com/dp/B07KQZZGT9) |
 | CANable USB to CAN | 1 | $12 | $16.99 | [DSD TECH SH-C30A](https://www.amazon.com/dp/B0BQ5G3KLR). **Worth the extra $5**: its title says SocketCAN, which the software needs |
-| ESP32 breakout boards | 3 | $18, open box | $9.99 | [3 pack](https://www.amazon.com/dp/B0DYD168RC). The page doesn't give the board width, so measure your DevKitC and ask first |
+| ESP32 breakout boards | 3 | $18, open box | $9.99 | [3 pack](https://www.amazon.com/dp/B0DYD168RC). The page doesn't give the board width, so the guide now uses [boards sold with breakouts](https://www.amazon.com/dp/B0DPS44HCQ), $20.99 for 3 |
 
 ## Dearer on Amazon: buy elsewhere
 
@@ -109,7 +109,7 @@ The guide guessed these at first, and now uses the real prices. Together they co
 
 ## Safety plan parts
 
-For the [safety plan](safety.md#parts), which now uses the Amazon ones marked "yes". That brings it from about $225 to about $190.
+For the [safety plan](safety.md#parts), which now uses the Amazon ones marked "yes". That brings it from about $225 to about $200, including $10 for an ESP32 board.
 
 | Part | Elsewhere | Amazon | Swap? | Why |
 | --- | --- | --- | --- | --- |
@@ -131,7 +131,7 @@ For the [safety plan](safety.md#parts), which now uses the Amazon ones marked "y
 These steps worked on 2027-01-01 from a Claude Code cloud session, and should work for other projects.
 
 **Why not Amazon directly:** its `robots.txt` refuses Claude's tools by name, and ordinary web search finds listings but not prices. [SerpApi](https://serpapi.com/) sells Amazon search results
-as data. Its free plan gives 250 searches a month, and this check used about 180 in all.
+as data. Its free plan gives 250 searches a month, and this check used about 200 in all.
 
 ### Setup, once
 

@@ -124,6 +124,9 @@ def carried_bodies(ctx: Context) -> tuple[str, ...]:
         out += list(item_bodies(ctx, item))
         if hasattr(ctx.world, "resting_on"):
             out += list(ctx.world.resting_on(item))
+    for rack in ctx.memory.get("covers", {}).values():  # covers worn on the fingers
+        for c in ctx.tools.get(rack)["covers"]:
+            out += list(item_bodies(ctx, c))
     return tuple(dict.fromkeys(out))
 
 

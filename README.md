@@ -23,23 +23,27 @@ closes its own fingers and holds things by friction.
 | [Load the dishwasher](sim/dishwasher_loading/README.md) from a full counter | **works** | 57 of 60 pieces, three layouts | by camera |
 | [Unload dishes](sim/design_study/README.md) onto high shelves | **works** | 32 of 32 dishes, three layouts | by camera |
 | [Put cutlery away](sim/design_study/README.md#a-slotted-basket-for-teaspoons---insert-3---sorted---wells-2026-12-31) in its drawer | partly | 17 of 25 pieces from a plain basket; 45 of 52 from a slotted, sorted one (40 of 52 plain on the same layouts) | by camera |
-| [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with [wide fingers](#lift-35-cm-taller-and-wider-fingers-with-flat-pads-about-95) | 31 of 32 | by camera |
+| [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with the optional [wider hand](#the-wider-hand) | 31 of 32 | by camera |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md#by-camera) | **works** | 2 of 2 runs on new layouts | by camera |
 | [Dose laundry detergent](sim/detergent/README.md) from a jug with a tap | **works** | 6 of 6 runs on new layouts | by camera |
+| [Wash its own fingers](sim/hand_washing/README.md), or slip covers on and off | **works** | Wash 3 of 3 layouts, covers 9 of 9, most used while building. Germs aren't simulated | by camera |
 | [Refill the cat's water and dry food](docs/new_tasks/water_and_dry_food.md) | **works** | 7 of 7 layouts, three of them new; 6 to 8 minutes each | by camera |
 | [Serve wet cat food](docs/new_tasks/wet_food.md) | **works** | 8 of 8 layouts, four of them new; about 7 minutes each | by camera |
 | [Clean the litter box](docs/new_tasks/litter_box.md) | mostly | 3 of 4 layouts, all used while building it. The miss: one clump left and the lid not seated | by camera |
 | [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | partly | floor clear in 3 of 4 new rooms; every check passed in 2 | by camera |
-| [Mop a room](docs/new_tasks/wetjet_mopping.md) | partly | all checks passed in 4 of 4 runs, covering 54 to 62% of the open floor. By camera: one pass so far, other runs fell short of the 90% goal | exact |
+| [Mop a room](docs/new_tasks/wetjet_mopping.md) | partly | all checks passed in 4 of 4 runs, covering 54 to 62% of the open floor. By camera, at least 90% of the planned floor in 2 of 7 runs, and only one of those passed every check | exact |
 | [Clear a 3D printer's bed](docs/task-learning.md) | mostly | 5 of 6 layouts, with the stock robot | exact |
 | [Find its way in a home](robot/mapping/README.md) it has never seen | mostly | seven simulated houses: maps at least 99% of the floor it can reach in six; in the seventh a baseball bat in a doorway kept it out of over a third. Finds 49 of 69 things its chores need. Switched off and on, it knew its place within 12 cm in 47 of 48 tries (both designs) | by camera |
-| [Put folded clothes in drawers](sim/clothes_storage/README.md) | **not yet** | 29 of 120 garments | exact |
+| [Put folded clothes in drawers](sim/clothes_storage/README.md) | partly | 36 of 40 garments, if the drawers are [arranged for the robot](sim/clothes_storage/README.md#arranging-the-drawers-for-the-robot---arranged); 29 of 120 in ordinary ones | exact |
 | [Play with the cat](docs/new_tasks/cat_play.md) | mostly | 16 of 18 layouts, with a rubber cord in place of the string. Not yet run by camera in this version | exact |
 | [Fold clothes](sim/laundry_folding/README.md) in adult sizes | **not yet** | no garment has passed on simulated cloth | exact |
 
 ### Dishes
 
 <table>
+<tr>
+<td colspan="2" valign="top"><img src="docs/clips/load_dishwasher.webp" width="100%" alt="The robot loads a counter full of dishes into the dishwasher"><br><b>Load a full counter</b>, by camera (about 54x speed, still moments cut)<br>17 of 17 pieces, in 60 simulated minutes</td>
+</tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/start_dishwasher.webp" width="100%" alt="The robot pushes the racks in, adds a pod, shuts the door, starts the machine and opens it again"><br><b>Start it, then open it again</b> (19x speed)<br>Racks in, detergent pod, door, button. This clip used exact positions; it also works by camera</td>
 <td width="50%" valign="top"><img src="docs/clips/detergent.webp" width="100%" alt="The robot fills a cup at a jug with a tap and carries it to the washer"><br><b>Dose laundry detergent</b><br>One cup from the jug to the washer, with the optional carrying tray. Exact positions in this clip; it also works by camera</td>
@@ -68,7 +72,7 @@ closes its own fingers and holds things by friction.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/clear_print_bed.webp" width="100%" alt="Clear a 3D printer's bed: sheet off, print into the bin, sheet back, wipe"><br><b>Clear a 3D printer's bed</b>, exact positions, stock robot (15x speed)<br>5 of 6 room layouts pass every check</td>
-<td width="50%" valign="top"><img src="docs/clips/tshirt_to_drawer.webp" width="100%" alt="The robot carries a folded T-shirt on a tray to a drawer"><br><b>Put a folded T-shirt in its drawer</b>, exact positions (sped up)<br><b>Not reliable yet:</b> 29 of 120 garments. This is one that worked; the garment here can't unfold</td>
+<td width="50%" valign="top"><img src="docs/clips/tshirt_to_drawer.webp" width="100%" alt="The robot carries a folded T-shirt on a tray to a drawer"><br><b>Put a folded T-shirt in its drawer</b>, exact positions (sped up)<br>36 of 40 garments in drawers arranged for it, 29 of 120 in ordinary ones. This is one that worked; the garment here can't unfold</td>
 </tr>
 </table>
 
@@ -78,8 +82,8 @@ closes its own fingers and holds things by friction.
   through every fold once, but the pile came out at 41 x 55 cm and the limit is 32 x 36. A new way of folding the ends works
   only without cloth so far, and long sleeves have no routine. Older scores, doll-sized garments included, are
   [unconfirmed](sim/laundry_folding/README.md), because of simulator faults found on 2026-12-31. That's why there is no folding clip here.
-- **Putting clothes away.** The tray only works for clothes that lie flat and that the arms can reach: 6 of 9 of those, on new dressers. Of every 60 garments, 25 stand on edge, which
-  the tray can't do, and for 16 to 18 more the robot finds no way in.
+- **Putting clothes away in ordinary drawers.** The tray can only lay things flat, and the bottom drawer is out of reach. It works when everything lies
+  flat in the upper three drawers. Trousers still slip most often, and by camera those arranged drawers haven't been tried.
 - **Playing with the cat by camera.** The version that works with exact positions hasn't been run by camera yet, and older camera runs were not reliable. The
   misses left are with a bold cat that lands on the robot or wedges itself beside it. It also needs a camera at the back of the base, which isn't in the parts list.
 - **Mopping by camera** usually leaves too many gaps. This is being worked on.
@@ -103,6 +107,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | --- | --- |
 | `robot/aharobot/` | Simulated AhaRobot (URDF + MuJoCo MJCF), shared by every task, with an optional [motion planner](robot/aharobot/README.md#motion-planning-planningpy-optional) |
 | `robot/vision/` | [Finding dishes with the robot's head camera](robot/vision/README.md), with simulated camera faults |
+| `robot/compute/` | [Where the robot's thinking runs](robot/compute/README.md): on a Raspberry Pi with a desktop's help, or all on a Jetson |
 | `robot/mapping/` | [Mapping a home](robot/mapping/README.md) the robot has never seen, finding itself in it, and finding what the chores need |
 | `robot/cad/` | CAD of the new arms and the [handheld gripper's handle](robot/cad/handheld/README.md), and the robot pictures below |
 | `sim/laundry_folding/` | Cloth folding with AhaRobot in Newton (NVIDIA GPU, or CPU for small tests). A second route with LeHome (Isaac Sim, RTX GPU) is set up but not run |
@@ -121,11 +126,13 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `sim/cat_feeding/` | A sink, tap, pitcher, dry food dispenser and bowls on the floor, for [refilling the cat's water and dry food](docs/new_tasks/water_and_dry_food.md) (MuJoCo, CPU is fine) |
 | `sim/cat_wet_food/` | Opening a can and [serving wet food](docs/new_tasks/wet_food.md), (MuJoCo, CPU is fine) |
 | `sim/mopping/` | [Mopping a room with a Swiffer WetJet](docs/new_tasks/wetjet_mopping.md), (MuJoCo, CPU is fine) |
+| `sim/compute/` | How long chores spend thinking, and what they'd take on other computers and over bad Wi-Fi; a [speed test](sim/compute/speed_test.py) for a real Raspberry Pi |
 | `sim/power/` | Battery energy and peak power of the dishwasher chores, with a suggested battery and charging dock |
 | `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor (MuJoCo, CPU is fine) |
 | `sim/safety/` | Checks behind the [safety plan](docs/safety.md): stopping, pinching, and the lift when power is lost |
 | `sim/carrying_tray/` | A carrying tray on the base, lifting a detergent jug onto it, and the storage heights that work (MuJoCo, CPU is fine) |
 | `sim/detergent/` | One dose of detergent: press the jug's tap, carry the cup, pour it into the washer (MuJoCo, CPU is fine) |
+| `sim/hand_washing/` | Wash station and slip-on covers for the fingers, and [when to use them](sim/hand_washing/README.md) |
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
 | `homebot/practice/` | Grasp practice for the robot with laundry and dishes: self-resetting sessions, recording, learning from the recordings, 3D scans of dishes |
 | `tools/us_units.py` | Adds lb after kg and lbf after N in the docs (`--fix`), or lists where they are missing |
@@ -140,7 +147,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 wheeled base, two arms each on its own vertical lift, parallel grippers, pan/tilt head.
 Its hardware files are GPL-3.0 with a non-commercial restriction, see [the note there](robot/aharobot/README.md#license).
 
-Ours keeps its base and arms. Three things change: a 35 cm taller lift, a 45 cm post under the left arm, and optional wider fingers. The high arm
+Ours keeps its base and arms. Three things change: a 35 cm taller lift, a 45 cm post under the left arm, and an optional wider hand. The high arm
 does the shelves and the low one the dishwasher.
 
 ![The whole robot, its cover drawn see-through](docs/img/robot_full.png)
@@ -152,7 +159,7 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 
 <table>
 <tr>
-<td width="40%" valign="top"><img src="docs/img/robot_tall.png" width="100%" alt="The robot with its sizes"><br>Sizes. Orange parts are the wider fingers; the post isn't drawn here</td>
+<td width="40%" valign="top"><img src="docs/img/robot_tall.png" width="100%" alt="The robot with its sizes"><br>Sizes. Orange parts are the wider hand's fingers; the post isn't drawn here</td>
 <td width="60%" valign="top"><img src="docs/img/robot_tall_both_hands.png" width="100%" alt="One hand on the high shelf, the other in the dishwasher rack"><br>With the post (orange): one hand on a 1.83 m shelf, the other in the lower rack</td>
 </tr>
 </table>
@@ -165,8 +172,8 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | Height | 1.88 m |
 | Shelves it reaches | up to 1.83 m: the empty hand gets 29 cm past the front |
 | Parts | about $1.14k |
-| Delivered in the US | about $1.8k to $2.0k, est., without computer or sales tax |
-| The same from US shops, with a bigger battery | $3.5k to $3.9k for all four steps of the [buying guide](BUYING_GUIDE.md) |
+| Delivered in the US | about $1.8k to $2.0k, est., without sales tax or [the computer](#the-robots-computer-two-options) ($150 or $450) |
+| The same from US shops, with a bigger battery, depth camera and the bench parts | $4.1k to $4.4k for all four steps of the [buying guide](BUYING_GUIDE.md) |
 
 **Will it suit another kitchen?** It is meant for a first shelf from 1.40 m (the usual US
 [54 in cabinet bottom](https://bobvila.com/articles/upper-cabinet-height)) to 1.55 m, and a second up to 1.83 m. One dish at a time, with exact positions, it put
@@ -180,7 +187,7 @@ one side, holding 1.5 kg (3.3 lb) each. Braking harder than about 2.2 m/s² woul
 Where everything sits, and the battery's mount: [the base's layout](docs/base-layout.md).
 
 **Cameras.** The head and both wrist cameras are where AhaRobot has them. The two low on the base are my assumption: the front one for driving, the rear one for reversing and for the cat.
-How wide each one sees is an estimate. `HOMEBOT_HEAD=oakd` puts Tom's OAK-D on the head instead: [how it compares](robot/vision/README.md#with-the-oak-d).
+How wide each one sees is an estimate. `HOMEBOT_HEAD=oakd` puts a Luxonis OAK-D on the head instead: [how it compares](robot/vision/README.md#with-the-oak-d).
 
 **Optional carrying tray.** A deck behind the lifts with a wing on each side, no wider than the robot; about $75 and 3 kg (6.6 lb, est.), not in the parts lists. Shown with two
 measuring cups of detergent. Drawing, cut list, and what else it carries: [sim/carrying_tray](sim/carrying_tray/README.md).
@@ -205,10 +212,10 @@ Stock AhaRobot costs about $990 without the computer, by its own
 | Change | Net cost |
 | --- | --- |
 | [Base drive parts](#base-drive-for-either-robot-about-66) | about $65 |
-| [Lift 35 cm taller](#lift-35-cm-taller-and-wider-fingers-with-flat-pads-about-95) | about $65 |
+| [Lift 35 cm taller](#lift-35-cm-taller-and-an-optional-wider-hand-about-95) | about $65 |
 | 45 cm post for one arm | about $20, est. |
 | **Robot with these** | **about $1.14k** |
-| Recommended: wider fingers, which bowls need | about $30 |
+| Optional: [wider hand](#the-wider-hand), if the [bowl test](robot/cad/handheld/bowl_test.md) shows it's needed | about $30 |
 | Recommended: [bigger battery, charger and dock](sim/power/README.md) | about $405 |
 
 The tables below list only what changes. Prices were checked on 2026-12-29. RMB prices
@@ -216,10 +223,21 @@ are converted at 7.2 RMB per USD, the rate that parts list uses. "Est." means I 
 not confirm a price for that exact part. No table includes shipping, sales tax or import
 duties, and the Taobao parts need a forwarding agent outside China.
 
-**The delivered price** leaves out the two recommended extras, a computer and sales tax. It assumes 40% duty on
+**The delivered price** leaves out the two extras at the bottom, the computer and sales tax. It assumes 40% duty on
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
 the exact rate depends on each part's customs code) and $200 to $400 of freight (a guess).
-Reusing the 6374 motor saves almost nothing, because each lift already comes with a stepper.
+
+### The robot's computer: two options
+
+| | Raspberry Pi 4 and a desktop on the home network | Jetson Orin Nano Super, 8 GB |
+| --- | --- | --- |
+| Cost, with converter, card and case | about $150, of which the Pi is $100 | about $450 |
+| Needs | A desktop with a 6 GB graphics card, on while the robot works | Nothing else |
+| Loading ten dishes by camera, est. from simulation | 37 min, of which 3 min standing still to think | 37 min, 2.5 min of it thinking |
+| Desktop off, or no Wi-Fi | Carries on alone, in about an hour | No change |
+
+Both run the same code. The emergency stop, the motors, putting things down and watching for the cat never depend on the network. Neither board has been tried yet.
+How it works and was measured: [robot/compute](robot/compute/README.md). Parts: [buying guide](BUYING_GUIDE.md#the-robots-computer).
 
 <a id="base-drive-for-either-robot-about-80"></a><a id="base-drive-for-either-robot-about-66"></a>
 
@@ -239,7 +257,7 @@ Prices were checked on 2026-12-30.
 | USB cable from the computer to the CAN adapter, 1 m. The page doesn't say which plug it has, so buy this after it arrives | 1 | $4 | $4 | Est. |
 | Ferrules for 14 AWG wire (6, one per motor wire) and 1/4 in heat shrink. Any hardware store | 1 set | $5 | $5 | Est. |
 | **Added** | | | **$103** | |
-| Optional: [ST-Link V2 programmer](https://www.adafruit.com/products/2548), to put firmware 0.5.6 on the board | 1 | $14.95 | not added | Listed. Not needed with a J-Link, which Tom has |
+| Optional: [ST-Link V2 programmer](https://www.adafruit.com/products/2548), to put firmware 0.5.6 on the board | 1 | $14.95 | not added | Listed. Not needed with a J-Link |
 
 | Stock part no longer needed | Qty | Unit | Subtotal |
 | --- | --- | --- | --- |
@@ -248,7 +266,7 @@ Prices were checked on 2026-12-30.
 **Net: about +$65.**
 
 - **Why 56 V:** a 24 V board [shuts off above 25.7 V](https://github.com/odriverobotics/ODrive/blob/fw-v0.5.6/Firmware/MotorControl/odrive_main.h),
-  and 24 V lithium batteries are mostly above that. Tom's own ODrive is the 24 V version, so it can't run from the robot's battery.
+  and 24 V lithium batteries are mostly above that. So a 24 V ODrive can't run from the robot's battery.
 - **CAN adapter:** AhaRobot's [driver for the base](https://github.com/hilookas/astra_controller/blob/main/astra_controller/base_controller.py)
   talks to the ODrive over CAN (`can0`), and its device rules name a CANable, but the parts list has no adapter. USB is only used for setup.
 - **Capacitors:** ODrive's [hub motor guide](https://docs.odriverobotics.com/v/0.5.5/hoverboard.html) recommends them; AhaRobot doesn't mention them.
@@ -268,18 +286,20 @@ Prices were checked on 2026-12-30.
     transistors on 4 layers. A few assembled boards would cost an estimated $150 to $300, plus testing.
 - **Emergency stop:** the stock switch's current rating isn't given. If it's below about 20 A it should switch a relay (about $15, est., not included) instead of the motor current.
 
-### Lift 35 cm taller, and wider fingers with flat pads (about +$95)
+<a id="lift-35-cm-taller-and-wider-fingers-with-flat-pads-about-95"></a>
+
+### Lift 35 cm taller, and an optional wider hand (about +$95)
 
 The gripper reaches the front of a shelf at 1.40 m instead of none, and about 1.50 m pointing down (est.) instead of 1.15 m. The post adds the
-rest. The fingers are optional: the stock gripper did every shelf test in the design study, but bowls need the wider ones.
+rest. The wider hand is optional: the stock one did every shelf test in the design study. Bowls are the reason to consider it.
 
 | Part | Qty | Unit | Subtotal | Price status |
 | --- | --- | --- | --- | --- |
 | [GT45 belt slide module, 1,550 mm travel, with 57115 stepper and photoelectric switch](https://item.taobao.com/item.htm?id=802774996256) (same listing as stock, longer) | 2 | $106 | $212 | Est.: the 1,200 mm one is 615 RMB; I scaled the slide's 510 RMB by length |
 | Brace for the taller columns: [3030 profile](https://www.jlcfa.com/serial/1874267829433.html), about 1.2 m, with brackets | 2 | $12 | $24 | Est.; may not be needed |
-| [MGN7C rail, 250 mm, 2 carriages](https://detail.tmall.com/item.htm?id=692620394964) (stock listing, longer rail), for at least 17 cm of opening | 4 | $6.30 | $25 | Est.: the 200 mm one is 37.8 RMB |
+| [MGN7C rail, 250 mm, 2 carriages](https://detail.tmall.com/item.htm?id=692620394964) (stock listing, longer rail), for the wider hand's 18 cm opening | 4 | $6.30 | $25 | Est.: the 200 mm one is 37.8 RMB |
 | [Silicone sheet, 40A, 1/8 in, adhesive back, 6 x 6 in](https://www.zoro.com/zoro-select-silicone-rubber-sheet-w-adhesive-40a-18t-x-6w-x-6l-bulk-rs-s40-227/i/G2416208/), for finger pads | 1 | $19.99 | $20 | Listed price, from a copy of the page saved in October |
-| Printed fingers and a longer gear rack: part of a [PETG-CF spool](https://item.taobao.com/item.htm?id=711223264671) | 1 | $5 | $5 | Est. |
+| Printed fingers, longer gear racks and a larger gear: part of a [PETG-CF spool](https://item.taobao.com/item.htm?id=711223264671) | 1 | $5 | $5 | Est. |
 | **Added** | | | **$286** | |
 
 | Stock part no longer needed | Qty | Unit | Subtotal |
@@ -288,28 +308,26 @@ rest. The fingers are optional: the stock gripper did every shelf test in the de
 | MGN7C2R200 rail slider (37.8 RMB) | 4 | $5.25 | $21 |
 | **Removed** | | | **$192** |
 
-**Net: about +$95.** Of that, about $65 is the lift and $30 the fingers.
+**Net: about +$95.** Of that, about $65 is the lift and $30 the wider hand.
 
-#### What the wider fingers take on the real hand
+#### The wider hand
 
-Checked against AhaRobot's published hand parts (`Effector`, `Finger`, `Rack`, `Gear` and the MGN7C rail in
-Astra_Hardwares); not drawn or built. To go from 12 to 18 cm, each finger travels 9 cm instead of 6:
+It opens to 18 cm instead of 12, with flat 3 x 5 cm pads. That takes more than new fingers: each finger travels 9 cm instead of 6, so the hand needs
+**longer rails**. Checked against AhaRobot's published hand parts, but not drawn or built.
 
-- **Rails:** both fingers' carriages (23 mm long) share a 200 mm rail. 18 cm of opening needs about 23 cm, so a 250 mm
-  rail, and a longer mount for it on the printed hand.
-- **Gear racks:** 94 mm long now, about 125 mm for the extra travel. Printed, like the mount and the pads' backing.
-- **Servo:** the printed gear is 30 mm across, so 9 cm is about one full turn (est. 370 degrees). The servo's normal position mode
-  stops at 360, so it needs its [multi-turn mode](https://docs.waveshare.com/Memory_Map_Explanation/ST_Servo_Memory_Map_Explanation)
-  or a gear about 2 mm larger, which costs about 7% of the grip force.
+- **What changes:** 250 mm rails for the 200 mm ones, longer racks (about 125 mm for 94), and a gear with 20 teeth for 18. With the stock gear
+  the travel is 382 degrees, more than the servo counts in its normal mode; with 20 teeth it's 344, for about 10% less grip.
+- **What stays:** the printed body, servo, carriages and screws. The details are in the [bowl test](robot/cad/handheld/bowl_test.md#what-carries-over-to-the-robot).
 - **Cost:** about $30 a robot (rails $4 more than stock, pads $20, printing $5), included above.
-- **Weight at the wrist:** about 40 g more per hand (est.: rails 20 g, pads and backing 15 g, racks 5 g).
+- **Weight at the wrist:** about 40 g more per hand (est.).
 - **Drawback:** opened wide, the hand is at least 5 cm wider, which matters between dishes in a rack.
 
-In simulation they let one hand load the realistic bowls (36 of 40); the stock hand managed 1 of 3. Plates come out the same, and cups load with either
-hand, so bowls are the reason to change the fingers. Clothes give no clear reason either way: the wide pads carried
-7 of 12 folded towels and the stock fingers 5 of 12 ([run](docs/runs/release_1229/README.md)), which could be chance. With at least the extra 40 g and
+**Is it needed?** Not settled. In simulation it lets one hand load the realistic bowls (36 of 40), and the stock hand managed 1 of 3 the same way. Whether the
+stock hand can manage bowls with better grips is being simulated, and the [bowl test](robot/cad/handheld/bowl_test.md) will check it with real bowls before anything more is bought.
+Plates come out the same and cups load with either hand. Clothes give no clear reason either way: the wider hand carried
+7 of 12 folded towels and the stock one 5 of 12 ([run](docs/runs/release_1229/README.md)), which could be chance. With at least the extra 40 g and
 at most 37 N (8.3 lbf) per finger instead of 40 N (9 lbf), bowls and cups still load (4 bowls and 2 to 4 cups, one try each; see "Bowls with one
-hand" in [the loading README](sim/dishwasher_loading/README.md)).
+hand" in [the loading README](sim/dishwasher_loading/README.md)). A 10% loss would leave about 36 N (8.1 lbf), which wasn't tried.
 
 ### For folding clothes: silicone on the fingers' inner faces (about +$16)
 
@@ -322,7 +340,7 @@ Not in the totals above.
 | --- | --- | --- | --- | --- |
 | [Silicone sheet, 40A, 1/16 in, adhesive back, 6 x 6 in](https://www.zoro.com/zoro-select-silicone-rubber-sheet-w-adhesive-40a-116t-x-6w-x-6l-bulk-rs-s40-226/i/G2416183/), enough for all four fingers with spares | 1 | $15.69 | $16 | Listed price, from a copy of the page saved in October |
 
-- **Not needed with the wider fingers:** the sheet listed there leaves enough over.
+- **Not needed with the wider hand:** the sheet listed there leaves enough over.
 - **Why:** how much cloth sticks to cloth is a guess in the simulation. If it sticks more than assumed, plain fingers lose long tops and long
   trousers as they lift them; grippier ones hold on.
 - **Only on the inner faces.** With grippy fingers all over, the opening hand dragged cloth away in 25 of 42 folding runs; with only the inside grippy, in none.

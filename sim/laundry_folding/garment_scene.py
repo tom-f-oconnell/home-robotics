@@ -70,7 +70,7 @@ class GarmentScene:
     def own(self):
         """Where the robot sees itself: its model at its joint angles."""
         seg = self.cam._render(self.d, "seg")
-        geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
+        geom = np.where(seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 0], -1)
         return (geom >= 0) & (self.m.geom_bodyid[geom] > 0)
 
     def look(self, verts=None):
@@ -81,7 +81,8 @@ class GarmentScene:
             self.d.joint("joint_head_pan").qpos[0] = pan
             mujoco.mj_forward(self.m, self.d)
             if verts is not None:
-                for r in (self.cam.r, self.cam.ids, *(self.cam.grey or ())):  # each has its own copy of the cloth
+                for r in self.cam.renderers():  # each has its own copy of the cloth
                     self.mesh.update(self.m, r, verts)
+                self.cam.changed()
             views.append((self.cam.see(self.d), self.own()))
         return views

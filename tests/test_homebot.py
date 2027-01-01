@@ -72,7 +72,7 @@ def test_tool_database_lookups(tmp_path):
     assert pos.shape == approach.shape == opening.shape == (3,)
     assert abs(approach @ opening) < 1e-9
     assert db.feature("waste_bin", "bend_bar")["axis"] == [1, 0, 0]
-    assert db.get("cat_wand")["location"]["known"] is False  # placeholder until Tom fills it in
+    assert db.get("cat_wand")["location"]["known"] is False  # placeholder until the user fills it in
     assert db.keep_clear("waste_bin") is None and db.keep_clear("cat_wand") is None
     db.set_location("prusa_mk3s", [1.0, 2.0, 0.75], yaw_deg=90)  # the box turns and moves with the printer
     c, half, R = db.keep_clear("prusa_mk3s")

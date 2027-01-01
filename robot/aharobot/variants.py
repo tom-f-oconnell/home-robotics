@@ -39,7 +39,9 @@ import mujoco
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-GRIPPERS = ("stock", "flat_pads", "wide_flat_pads", "clothes_jaws")
+GRIPPERS = ("stock", "flat_pads", "wide_flat_pads", "wide_250", "far_tips", "clothes_jaws")
+WIDE = ("wide_flat_pads", "wide_250", "far_tips")  # those that go round a bowl
+GRIP_MU = float(os.environ.get("HOMEBOT_GRIP_MU", 0)) or None  # friction of all fingers and pads on everything, e.g. 0.5 for wet ones
 # A small lip on one finger of the right hand, to reach under the rim of an upside-down bowl and tip it up
 # (sim/bowl_placement): "side" on the finger's narrow side facing away from the palm, "back" on its outside. None: no lip.
 HOOK = None
@@ -47,7 +49,7 @@ HOOK_SIZE = (0.014, 0.012, 0.003)  # m: how far it sticks out, width, thickness
 LIFT = 1.2  # m, travel of the stock lifts
 COLUMN_CUT = 1.0  # m: the taller column is the stock one with everything above this moved up
 # head, then wrists, then the assumed one for driving (build_model.py)
-# How far the head camera sees up and down, degrees. "wide": the assumed pair. "oakd": the colour camera of Tom's Luxonis OAK-D
+# How far the head camera sees up and down, degrees. "wide": the assumed pair. "oakd": the colour camera of a Luxonis OAK-D
 # (55 by its data sheet; robot/vision/camera.py has the rest). $HOMEBOT_HEAD chooses.
 HEAD_FOVY = {"wide": 70.0, "oakd": 55.0}
 
@@ -115,6 +117,8 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
     lift_extra (m) lengthens both lifts and the column, and raises the head.
     gripper: "flat_pads" puts a flat rubber pad (3 x 5 cm, 2 mm) on the inside of each
     finger; "wide_flat_pads" also lets the fingers open to 180 mm instead of 120 mm.
+    "wide_250" is the same with the 25 cm rails that this takes, which make the hand 5 cm wider.
+    "far_tips" keeps the stock 20 cm rails: the fingers' front 8 cm stand 3 cm further out, so they open from 6 to 18 cm and can't pinch.
     "clothes_jaws" (HYPOTHETICAL) puts a 12 cm wide, 2.5 cm deep, 8 mm thick bar on each finger of the
     right hand, to hold a folded garment along its edge; the left hand stays stock.
     wrist_limit (rad) widens the last joint of the stock arms from the URDF's 90 degrees.
@@ -140,19 +144,28 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
         _cover(spec, covered, roof=not with_tray)
     if gripper == "clothes_jaws":
         _pads(spec, "r", size=(0.0125, 0.06, 0.004), tip=0.015, mass=0.02)
+    elif gripper == "far_tips":
+        _far_tips(spec)
     elif gripper != "stock":
         _pads(spec)
-    if gripper == "wide_flat_pads":
+    if gripper == "wide_250":
+        _long_rails(spec)
+    if gripper in ("wide_flat_pads", "wide_250"):
         for s in "rl":
             spec.joint(f"joint_{s}7r").range = [0, 0.09]
             spec.joint(f"joint_{s}7l").range = [-0.09, 0]
             spec.actuator(f"{s}_gripper").ctrlrange = [0, 0.09]
     if HOOK:
-        _hook(spec, HOOK, tip=0.020 if gripper == "wide_flat_pads" else 0.015)
+        _hook(spec, HOOK, tip=0.020 if gripper in WIDE else 0.015)
     if wrist_limit and r.arms == "scara":  # the pitch arm's roll already turns 157 degrees
         for s in "rl":
             spec.joint(f"joint_{s}6").range = [-wrist_limit, wrist_limit]
             spec.actuator(f"{s}6").ctrlrange = [-wrist_limit, wrist_limit]
+    if GRIP_MU:
+        for b in (spec.body(f"link_{s}7{f}") for s in "rl" for f in "rl"):
+            for q in b.geoms:
+                if q.contype or q.conaffinity or q.classname.name == "finger":
+                    q.friction, q.condim, q.priority = [GRIP_MU, GRIP_MU / 75, GRIP_MU / 1500], 4, 1
     spec.camera("head_cam").fovy = HEAD_FOVY[head_camera()]
     if os.environ.get("HOMEBOT_REAR_CAM") == "1":  # HYPOTHETICAL: a second base camera, at the back, for reversing with a cat about
         spec.body("base_link").add_camera(name="rear_cam", pos=[covered[-1][0] - 0.005 if covered else -0.60, 0, 0.40 if covered and not with_tray else 0.17], xyaxes=[0, 1, 0, -np.sin(0.17), 0, np.cos(0.17)], fovy=60)
@@ -353,6 +366,38 @@ def _pads(spec, hands="rl", size=(0.025, 0.015, 0.002), tip=0.015, mass=0.005):
             g.solimp = [0.95, 0.99, 0.001, 0.5, 2]
             g.rgba = [0.1, 0.1, 0.1, 1]
             g.mass = mass
+
+
+def _long_rails(spec):
+    """25 cm rails instead of 20: a plate across the hand, where the stock hand's rails are (TCP frame: 7.5 to 15.5 cm behind it)."""
+    for s in "rl":
+        q = spec.body(f"link_{s}6").add_geom()
+        q.name, q.type = f"{s}_rails", mujoco.mjtGeom.mjGEOM_BOX
+        q.size, q.pos, q.mass, q.rgba = [0.007, 0.125, 0.04], [0.067, 0, 0.075], 0.03, [0.3, 0.3, 0.35, 1]
+
+
+def _far_tips(spec, out=0.03, back=0.064):
+    """Cranked fingers on the stock rails. The joints count from where the pads would meet, so they go from `out` to 9 cm: the front of each
+    finger stays in its place, and what is further than `back` behind the TCP stands `out` closer to the middle."""
+    for s in "rl":
+        for f, sgn in (("r", 1), ("l", -1)):
+            b = spec.body(f"link_{s}7{f}")
+            for q in list(b.geoms):
+                if q.name and int(q.name[-1]) >= 4:
+                    spec.delete(q)
+                else:
+                    q.pos = q.pos - np.array([0, 0, sgn * out])
+            q = b.add_geom()  # finger axes as in _pads
+            q.name, q.type = f"{s}_crank_{f}", mujoco.mjtGeom.mjGEOM_BOX
+            q.size, q.pos = [0.006, 0.010, (out + 0.012) / 2], [-back - 0.006, 0.006, sgn * (0.012 - out) / 2]
+            t = b.add_geom()
+            t.name, t.type = f"{s}_tip_{f}", mujoco.mjtGeom.mjGEOM_BOX
+            t.size, t.pos = [(back + 0.015) / 2, 0.010, 0.004], [(0.015 - back) / 2, 0.006, sgn * 0.008]
+            for q in (q, t):
+                q.friction, q.mass, q.rgba = [1.5, 0.02, 0.001], 0.01, [0.3, 0.3, 0.35, 1]
+            spec.joint(f"joint_{s}7{f}").range = [out, 0.09] if f == "r" else [-0.09, -out]
+        spec.actuator(f"{s}_gripper").ctrlrange = [out, 0.09]
+    _pads(spec)
 
 
 def _hook(spec, kind: str, tip: float, s="r"):

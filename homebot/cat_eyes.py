@@ -15,6 +15,7 @@ robot doesn't have yet (HOMEBOT_REAR_CAM=1), sees what is behind it.
 from __future__ import annotations
 
 import copy
+import os
 
 import mujoco
 import numpy as np
@@ -43,7 +44,9 @@ class FloorEyes:
     are too thin and quick to subtract. cam: with "base_cam", low on the front of the base, there is one picture and no depth,
     and a thing's distance comes from where it meets the floor. The robot's arms never hide the floor from that one."""
 
-    def __init__(self, world, hide=(), size=SIZE, cam="head_cam"):
+    def __init__(self, world, hide=(), size=None, cam="head_cam"):
+        if size is None:  # on a Raspberry Pi 4 (robot/compute/README.md) the head's pictures are half as large. The low camera loses the cat like that
+            size = tuple(n // 2 for n in SIZE) if cam == "head_cam" and float(os.environ.get("HOMEBOT_SLOW", 1)) >= 3 else SIZE
         self.world, self.b, self.size = world, world.b, size
         m = self.b.bm
         self.name, self.stereo = cam, cam == "head_cam"
@@ -88,26 +91,28 @@ class FloorEyes:
             g = self.ids.render()
         finally:
             d.cam_xpos[self.id], d.cam_xmat[self.id] = keep
-        me = self.mine[np.where(g[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, g[..., 0], -1)].astype(np.uint8)
+        geom = np.where(g[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), g[..., 0], -1)
+        me = self.mine[geom].astype(np.uint8)
         # stereo smears the robot's own arms over what is beside them, further the nearer they are
         me = self.me = cv2.dilate(me, np.ones((9, 25), np.uint8)) > 0
-        geom = np.where(g[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, g[..., 0], -1)
         z = f.depth
         # in front of the map, by more than the depth's own error
         self.new = ((z > 0) & ~me & (z < z0 - np.maximum(0.08, self.slack * z0 ** 2))).astype(np.uint8)
         # Depth alone sees things at every edge of furniture, every time, so the colour must be new there too
         self.odd = (self._odd(f.rgb, geom) & ~me & (z0 < 1.5 * FAR)).astype(np.uint8)
         mask = cv2.morphologyEx(self.odd, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-        n, lab = cv2.connectedComponents(mask)
+        n, lab, st, _ = cv2.connectedComponentsWithStats(mask)
         inner = cv2.distanceTransform(mask, cv2.DIST_L2, 3)
         out = []
-        for i in range(1, n):
+        for i in range(1, n):  # most are scraps: look only at their own corner of the picture until one is worth more
+            x, y, w, h, size = st[i]
+            if size < 20:
+                continue
+            box = np.s_[y:y + h, x:x + w]
+            px = 2 * float(inner[box][lab[box] == i].max())
+            if size > 10 * px ** 2:  # a long strip: an edge, or the rod
+                continue
             here = lab == i
-            if here.sum() < 20:
-                continue
-            px = 2 * float(inner[here].max())
-            if here.sum() > 10 * px ** 2:  # a long strip: an edge, or the rod
-                continue
             ring = cv2.dilate(np.pad(here, 2).astype(np.uint8), np.ones((5, 5), np.uint8)) - np.pad(here, 2)
             if np.pad(me, 2, constant_values=True)[ring > 0].mean() > 0.45:  # a scrap between the robot's arm and the picture's edge
                 continue
@@ -192,8 +197,9 @@ class FloorEyes:
                 px, same = x[box], False
                 for base in [usual] + [c for c in [own] + [o[2] for o in like[:3] if o[2] is not own] if _alike(c, usual)]:
                     k = px @ base / (base @ base)
-                    left = np.linalg.norm(px - k[..., None] * base, axis=-1)
-                    same |= (k > 0.3) & (k < 2.5) & (left < 8 + 0.06 * np.linalg.norm(base) * k)
+                    left = px - k[..., None] * base
+                    left = np.einsum("...i,...i", left, left)
+                    same |= (k > 0.3) & (k < 2.5) & (left < (8 + 0.06 * np.linalg.norm(base) * k) ** 2)
                 known[box] |= same & (cv2.dilate(here[box].astype(np.uint8), np.ones((grow, grow), np.uint8)) > 0)
         return ~known
 

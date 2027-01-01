@@ -1,0 +1,217 @@
+"""Small cleaning rags: a box of fresh ones, water in them, and a tub for the used ones. MJCF text plus the count of water.
+
+A rag is a 30 x 30 cm (12 x 12 in) microfiber cloth, folded lengthwise into a strip 7.5 cm wide and four layers thick, then doubled
+over. It stands in a slot of its box with the fold up. The hand comes down over the fold, pinches it, and that is also how it wipes:
+only the fold between the fingertips presses on a surface, the two loose ends trail beside it.
+
+Rag frame: origin in the middle of the part that is gripped, z up towards the fold's ridge, x along the strip's width, y through it
+(the fingers open along y). LOOSE: z of the lower edge, where the two ends hang on.
+
+What is simulated: the gripped part is a block, each loose end three flat links that swing and twist. Water sits in each link; the tap
+fills the one it falls on, what a link can't hold runs on to the next and off the end, and it evens out along the strip.
+What isn't: cloth that stretches, creases or slips through the fingers, suds, dirt coming off or going back on."""
+
+from __future__ import annotations
+
+import mujoco
+import numpy as np
+
+from .shapes import v
+
+DRY_G = 27.0  # 30 x 30 cm at 300 g/m2, an ordinary weight for cleaning cloths
+WIDTH, GRIP_H, GRIP_T, LINK, LINKS, T = 0.075, 0.040, 0.008, 0.036, 3, 0.004
+LOOSE = -GRIP_H / 2
+GRIP_W = 0.040  # m: the part between the fingers; what sticks out on both sides of it folds away and is only drawn
+HEIGHT = GRIP_H + LINK * LINKS  # as it hangs
+HOLDS = 4.0  # g of water per g of cloth before it drips. ASSUMED (makers claim up to 7 or 8 when soaked)
+PRESSED = 1.5  # g/g it still holds while fingers or a hand press on it: above this, pressing makes it drip. ASSUMED
+EVEN_S = 4.0  # s for water to even out between neighbouring links. ASSUMED
+MU = 0.5  # wet cloth on a counter. ASSUMED
+SPREAD = 0.003  # m: cloth squeezed out beyond the fingertips on each side
+FINGER = 0.010  # m: how thick a fingertip is, 5 to 10 mm up
+SWATH = GRIP_T + 2 * FINGER + 2 * SPREAD  # m wiped across the opening of the fingers
+COLOURS = {"soap": "0.25 0.55 0.85 1", "water": "0.95 0.8 0.35 1", "plain": "0.75 0.75 0.78 1"}
+
+
+def rag(name, pos, yaw=0.0, rgba=COLOURS["plain"]) -> str:
+    """A rag hanging from its fold, free to move; pos is its origin."""
+    kg = DRY_G / 1000
+    share = kg / (2 * GRIP_H + 2 * LINKS * LINK)  # per metre of strip
+    soft = f'rgba="{rgba}" friction="{MU} 0.005 0.0001" solref="0.008 1" condim="4"'
+    look = f'rgba="{rgba}" contype="0" conaffinity="0" mass="0" group="1"'
+    out = [f'<geom name="{name}_grip" type="box" size="{v(GRIP_W / 2, GRIP_T / 2, GRIP_H / 2)}" mass="{share * 2 * GRIP_H:.5g}" {soft}/>']
+    for s in (-1, 1):  # the strip's edges, beyond the fingers
+        e = (WIDTH - GRIP_W) / 4
+        out.append(f'<geom type="box" size="{v(e, GRIP_T / 2 - 0.0005, GRIP_H / 2 - 0.004)}" pos="{v(s * (GRIP_W / 2 + e), 0, 0.004)}" {look}/>')
+    for s, side in ((1, "a"), (-1, "b")):
+        end = ""
+        for k in range(LINKS):
+            at = v(0, s * T / 2, LOOSE) if k == 0 else v(0, 0, -LINK)
+            out.append(f'<body name="{name}_{side}{k}" pos="{at}">')
+            if k == 0:
+                out.append(f'<joint name="{name}_{side}{k}t" type="hinge" axis="0 0 1" range="-85 85" limited="true" damping="0.0006" armature="2e-6"/>')
+            out.append(f'<joint name="{name}_{side}{k}" type="hinge" axis="1 0 0" range="-115 115" limited="true" damping="0.0006" armature="2e-6" '
+                       f'stiffness="0.0008" springref="{s * 12 if k == 0 else 0}"/>'
+                       f'<geom name="{name}_{side}{k}" type="box" size="{v(WIDTH / 2, T / 2, LINK / 2 - 0.001)}" pos="{v(0, 0, -LINK / 2)}" mass="{share * LINK:.5g}" {soft}/>')
+            end += "</body>"
+        out.append(end)
+    a = yaw / 2
+    return f'<body name="{name}" pos="{v(pos)}" quat="{np.cos(a):.6f} 0 0 {np.sin(a):.6f}"><freejoint name="{name}_free"/>{"".join(out)}</body>'
+
+
+def links(name) -> list[str]:
+    return [name] + [f"{name}_{s}{k}" for s in "ab" for k in range(LINKS)]
+
+
+def no_self_contact(names) -> str:
+    """For the scene's <contact>: a rag's own parts pass through each other."""
+    out = []
+    for n in names:
+        L = links(n)
+        out += [f'<exclude body1="{a}" body2="{b}"/>' for i, a in enumerate(L) for b in L[i + 1:]]
+    return "".join(out)
+
+
+# ------------------------------------------------------------------ where they are kept
+PITCH, SLOT, WALL, FLOOR = 0.062, 0.016, 0.003, 0.004  # m between rags (a fingertip goes down on each side), gap of a slot, walls
+BOX_H = LINK * LINKS + FLOOR + 0.006  # the fold stands out at the top
+
+
+def box(name, pos, yaw, n) -> str:
+    """A box with n slots, each holding one rag by its loose ends. Fixed: it is weighted or stands on rubber feet."""
+    w = 'rgba="0.55 0.45 0.35 1" friction="0.3 0.005 0.0001"'
+    hx, L = WIDTH / 2 + 0.006, n * PITCH
+    g = [f'<geom name="{name}_floor" type="box" size="{v(hx + WALL, L / 2, FLOOR / 2)}" pos="0 0 {FLOOR / 2}" {w}/>']
+    for s in (-1, 1):
+        g.append(f'<geom name="{name}_end{s}" type="box" size="{v(WALL / 2, L / 2, BOX_H / 2)}" pos="{v(s * (hx + WALL / 2), 0, BOX_H / 2)}" {w}/>')
+    for k in range(n):
+        for s in (-1, 1):
+            g.append(f'<geom name="{name}_w{k}{s}" type="box" size="{v(hx, WALL / 2, BOX_H / 2)}" pos="{v(0, slot_y(n, k) + s * (SLOT + WALL) / 2, BOX_H / 2)}" {w}/>')
+    a = yaw / 2
+    return f'<body name="{name}" pos="{v(pos)}" quat="{np.cos(a):.6f} 0 0 {np.sin(a):.6f}">{"".join(g)}</body>'
+
+
+def slot_y(n, k):
+    return (k - (n - 1) / 2) * PITCH
+
+
+def in_slot(pos, yaw, n, k):
+    """Origin of the rag standing in slot k."""
+    y = slot_y(n, k)
+    return [pos[0] - np.sin(yaw) * y, pos[1] + np.cos(yaw) * y, pos[2] + FLOOR + HEIGHT - GRIP_H / 2 + 0.002]
+
+
+def tub(name, pos, yaw, half=(0.080, 0.055), h=0.085, fixed=True) -> str:
+    """For used rags: open, tight, so that drips stay in it."""
+    w = 'rgba="0.45 0.6 0.55 1" friction="0.4 0.005 0.0001"'
+    t, (x, y) = 0.0025, half
+    g = [f'<geom name="{name}_floor" type="box" size="{v(x, y, t / 2)}" pos="0 0 {t / 2}" mass="0.05" {w}/>']
+    for s in (-1, 1):
+        g.append(f'<geom name="{name}_x{s}" type="box" size="{v(t / 2, y, h / 2)}" pos="{v(s * (x - t / 2), 0, h / 2)}" mass="0.02" {w}/>')
+        g.append(f'<geom name="{name}_y{s}" type="box" size="{v(x, t / 2, h / 2)}" pos="{v(0, s * (y - t / 2), h / 2)}" mass="0.03" {w}/>')
+    a = yaw / 2
+    return f'<body name="{name}" pos="{v(pos)}" quat="{np.cos(a):.6f} 0 0 {np.sin(a):.6f}">{"" if fixed else "<freejoint/>"}{"".join(g)}</body>'
+
+
+def item(name, **more) -> dict:
+    return dict(id=name, name="microfiber rag", kind="tool", sim_body=name, size_m=[GRIP_W, GRIP_T, GRIP_H], mass_kg=DRY_G / 1000,
+                grasp_points=dict(top=dict(pos=[0.006, 0, LOOSE + 0.003 + 0.015], approach=[0, 0, -1], opening=[0, 1, 0])),  # fingertips 3 mm above its lower edge
+                uses=["wipe or dust a surface, dry or damp"], limits=["Machine wash, no fabric softener: it clogs the fibres."], **more)
+
+
+class Water:
+    """How much water each rag holds, link by link. A hook: it adds itself to env.hooks and to env.props["rags"]."""
+
+    def __init__(self, env, names, outlet=None, flow=None, sink_z=0.71, every=5):
+        """outlet: where the tap's water comes out. flow(): ml/s right now."""
+        m = env.model
+        self.m, self.d, self.names, self.outlet, self.flow, self.sink_z, self.every, self.k = m, env.data, list(names), outlet, flow, sink_z, every, 0
+        self.ids = {n: [m.body(b).id for b in links(n)] for n in names}
+        self.dry = {n: DRY_G * np.array([2 * GRIP_H] + [LINK] * (2 * LINKS)) / (2 * GRIP_H + 2 * LINKS * LINK) for n in names}
+        self.g = {n: np.zeros(1 + 2 * LINKS) for n in names}
+        self.m0 = {n: (m.body_mass[i].copy(), m.body_inertia[i].copy()) for n, i in self.ids.items()}
+        self.soap = {n: 0.0 for n in names}  # ml
+        self.dripped = {"sink": 0.0, "elsewhere": 0.0}
+        self.drips = []  # (time, x, y, ml) outside the sink
+        self.tap_used = 0.0
+        self.in_sink = lambda p: True
+        self.hand_wet = 0.0  # ml that fell on the hand higher than 55 mm above the fingertips
+        env.hooks.append(self)
+        env.props["rags"] = self
+
+    def ml(self, n):
+        return float(self.g[n].sum())
+
+    def damp(self, n):
+        """g of water per g of cloth, over the whole rag and in the part that wipes."""
+        return float(self.g[n].sum() / DRY_G), float(self.g[n][0] / self.dry[n][0])
+
+    def drop(self, n, ml, at):
+        if ml <= 0:
+            return
+        if self.in_sink(at):
+            self.dripped["sink"] += ml
+        else:
+            self.dripped["elsewhere"] += ml
+            self.drips.append((round(float(self.d.time), 1), *np.round(at[:2], 3).tolist(), round(float(ml), 2)))
+
+    def take(self, n, ml):
+        """Water leaves the part that wipes (onto a surface). Returns how much there was to give."""
+        got = min(ml, self.g[n][0])
+        self.g[n][0] -= got
+        return got
+
+    def _hit(self, n):
+        """Which link the stream falls on first, if any."""
+        o, best = np.asarray(self.outlet), None
+        for j, b in enumerate(self.ids[n]):
+            p, R = self.d.xpos[b], self.d.xmat[b].reshape(3, 3)
+            h = np.array([WIDTH / 2, (GRIP_T if j == 0 else T) / 2 + 0.003, (GRIP_H if j == 0 else LINK) / 2])
+            c = p if j == 0 else p - R[:, 2] * LINK / 2
+            a, e = R.T @ (o - c), R.T @ np.array([0, 0, -1.0])
+            with np.errstate(divide="ignore", invalid="ignore"):
+                t1, t2 = (-h - a) / e, (h - a) / e
+            lo, hi = np.nanmax(np.minimum(t1, t2)), np.nanmin(np.maximum(t1, t2))
+            if lo <= hi and hi > 0 and (best is None or lo < best[0]) and o[2] - lo > self.sink_z:
+                best = (lo, j)
+        return None if best is None else best[1]
+
+    def __call__(self, m, d):
+        self.k += 1
+        if self.k % self.every:
+            return
+        dt = m.opt.timestep * self.every
+        q = self.flow() * dt if self.flow is not None else 0.0
+        self.tap_used += q
+        for n in self.names:
+            g, dry = self.g[n], self.dry[n]
+            if q > 0:
+                j = self._hit(n)
+                if j is not None:
+                    g[j] += q
+            elif g.sum() == 0:
+                continue
+            # running on: from the fold down each end, and off it
+            over = max(0.0, g[0] - HOLDS * dry[0])
+            g[0] -= over
+            for s in (0, 1):
+                run = over / 2
+                for k in range(LINKS):
+                    j = 1 + s * LINKS + k
+                    g[j] += run
+                    run = max(0.0, g[j] - HOLDS * dry[j])
+                    g[j] -= run
+                b = self.ids[n][s * LINKS + LINKS]
+                self.drop(n, run, d.xpos[b] - d.xmat[b].reshape(3, 3)[:, 2] * LINK)
+            w = g / dry
+            for s in (0, 1):  # evening out
+                chain = [0] + [1 + s * LINKS + k for k in range(LINKS)]
+                for a, b in zip(chain, chain[1:]):
+                    f = (w[a] - w[b]) * min(dry[a], dry[b]) * dt / EVEN_S
+                    g[a] -= f
+                    g[b] += f
+            if self.k % (20 * self.every) == 0:
+                mass, inertia = self.m0[n]
+                f = 1 + g / dry
+                m.body_mass[self.ids[n]] = mass * f
+                m.body_inertia[self.ids[n]] = inertia * f[:, None]

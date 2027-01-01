@@ -506,6 +506,10 @@ def tall_walls(m, height=2.5):
     return _TALL[id(m)]
 
 
+# The free arm across the front of the base: within 40 cm ahead and 28 cm to either side, where the elbow sticks out 49 cm otherwise.
+FOLDED = (-1.48, -0.30, 2.0, 0.0, 0.0)
+
+
 class _Button:
     """Pressing a button on the held tool with a fingertip of the other hand."""
 
@@ -640,15 +644,14 @@ class _Button:
                     return True
         return False
 
-    def _near_things(self, path, gap=0.02):
-        """Whether the pressing arm comes closer than `gap` to a wall or furniture along these joint values (or closer
-        than it is now, where the base stands that near). The planner only rules out touching, and the robot's own place is 1 cm off."""
+    def _clearance(self, gap=0.02):
+        """fn(joint values) -> distance (up to gap) from the pressing arm to walls and furniture."""
         import grasping as g
         import mujoco
 
         r, m, adr = self.r, tall_walls(self.r.m), self.r.ctrl.qadr[self.side]
         solid = (m.geom_contype | m.geom_conaffinity) > 0
-        own = [b for b in g.robot_bodies(m)]
+        own = list(g.robot_bodies(m))
         mine = [b for b in own if m.body(b).name.startswith(f"link_{self.side}")]
         loose = own + list(g.subtree(m, self.ctx.world.body(self.item)))
         arm = np.flatnonzero(solid & np.isin(m.geom_bodyid, mine))
@@ -667,12 +670,32 @@ class _Button:
                     least = min(least, mujoco.mj_geomDistance(m, d2, int(k), int(j), gap, None))
             return least
 
-        need = min(gap, room(r.d.qpos[adr])) - 1e-4
+        return room
+
+    def _near_things(self, path, gap=0.02):
+        """Whether the pressing arm comes closer than `gap` to a wall or furniture along these joint values (or closer
+        than it is now, where the base stands that near). The planner only rules out touching, and the robot's own place is 1 cm off."""
+        room = self._clearance(gap)
+        need = min(gap, room(self.r.d.qpos[self.r.ctrl.qadr[self.side]])) - 1e-4
         for a, b in zip(path, path[1:]):
             for u in np.linspace(0, 1, max(2, int(np.abs(np.subtract(b, a)).max() / 0.15) + 1)):
                 if room(np.asarray(a) + u * np.subtract(b, a)) < need:
                     return True
         return False
+
+    def fold(self):
+        """The free arm in over the front of the base, where it clears the sides of a doorway and a wall beside the base,
+        does not hide the mop from the camera, and can go straight to the button."""
+        if self.side != "l" or self.r.ctrl.pitch_arm:  # worked out for the SCARA arm on the left
+            return
+        now = np.array([self.r.d.ctrl[a] for a in self.r.ctrl.aids[self.side]])
+        want = np.r_[now[0], FOLDED]
+        path = self.planner.plan(self.side, want)
+        if path is None:
+            self.ctx.note("the free arm stays out at the side: no way to fold it")
+            return
+        self._play(path)
+        self.home = want
 
     def _push(self, choice, seconds):
         """Forward in 1.5 mm steps until the button is down, hold, and back."""
@@ -841,6 +864,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
     if other in getattr(r, "parked", ()):  # folded in front, it takes less room than out at the side
         r.move_joint_targets({other: r._home(other, 1.0)}, 1.5)
         r.parked.discard(other)
+    button.fold()
     room_left, why = pole.take_shape(button.planner)
     ctx.note("arm shape for mopping", self_room_mm=round(room_left * 1000), trouble=why)
     if room_left < 0 or why:

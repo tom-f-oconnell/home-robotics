@@ -125,3 +125,34 @@ def test_the_wider_base_is_what_the_planners_keep_clear(monkeypatch):
     (x0, x1), (y0, y1) = variants.base_extent()
     xs, ys = variants.base_points()
     assert (x0, x1) == (xs.min(), xs.max()) and y1 == ys.max() == -y0 > variants.CHASSIS[1][1]
+
+
+def test_the_phone_hears_of_an_alarm_after_a_minute_and_when_it_is_over():
+    from homebot.alerts import Alerts
+    from safe_stop import NotStarted, Seen, Spot
+
+    near, phone = [], Alerts()
+    c = _standing_robot(beings=lambda t: [Seen("cat", tuple(near))] if t < 70 else [], phone=phone, wh_left=900.0)
+    near += list(c.d.site("r_tcp").xpos[:2])
+    s = c.safety
+    c.m.opt.timestep = 0.01
+    for _ in range(50):  # have a look round first
+        s._advance(0.0)
+    s.holding, s.held = (lambda: True), ("chef_knife_0", "sharp", 0.2, "r")
+    assert s.put_down([Spot("the counter", (near[0], near[1]), 5.0)], lambda spot: True) == "put down: the counter"
+    assert [x[0] for x in phone.log] == ["alarm", "over", "needs you"] and "chef knife" in phone.log[0][2]
+    assert s.alert == "none" and not any(a[0] == "alarm" for a in phone.active().values())
+
+    s.wh, n = 5.0, len(phone.log)  # nearly empty: at once, and it stays until somebody has looked
+    s.held, s.lower_here = ("glass_1", "glass", 0.3, "r"), lambda: None
+    near[:] = list(c.d.site("r_tcp").xpos[:2])
+    s.beings = lambda t: [Seen("cat", tuple(near))]
+    c.d.time = 100.0
+    s.now = [Seen("cat", tuple(near))]
+    assert s.put_down([], lambda spot: False) == "lowered where it was"
+    assert phone.log[n][0] == "alarm" and phone.active()["stop"][0] == "alarm"
+    s.reset()
+    assert phone.log[-1][0] == "over"
+    with pytest.raises(NotStarted):
+        s.item("chef_knife_0", "sharp", 0.2, "r")
+    assert phone.log[-1][0] == "needs you"

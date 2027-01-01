@@ -11,6 +11,7 @@ hand, which is how the stock arms get enough force: their shoulder and elbow giv
 from __future__ import annotations
 
 import copy
+import pickle
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,6 +27,7 @@ for p in (REPO / "sim" / "dish_unloading", REPO / "robot" / "aharobot"):
 import grasping as g  # noqa: E402
 import variants  # noqa: E402
 from aharobot_utils import Controller, _turn  # noqa: E402
+from compute import as_done, farm, job  # noqa: E402
 from dish_unloading import scene  # noqa: E402
 from dish_unloading import working_dishwasher as wd  # noqa: E402
 
@@ -248,9 +250,30 @@ class Mover:
     def find(self, side, options, seconds=20.0, keep=3, held=None, max_load=TORQUE_SHARE, stats=None, stay=False) -> Plan | None:
         """A base pose and arm poses for one of the options; the least loaded of the first few found.
         stay: only from where the robot stands now."""
+        stats = {} if stats is None else stats
+        if not farm.helper:
+            return self._find(side, options, seconds, keep, held, max_load, stats, stay)
+        # several searches at once, each for one, until there are enough
+        packed = pickle.dumps(options, 5)  # once: there can be thousands
+        todo = [_find_there.soon(self.m, self.d, self.variant, self.home, self.rng.integers(2**31), side, packed, seconds, held, max_load, stay)
+                for _ in range(max(farm.workers, keep))]
+        found = []
+        for j in as_done(todo):
+            pl, st = j.result()
+            for k, v in st.items():
+                stats[k] = stats.get(k, 0) + v
+            if pl is not None:
+                pl.option = options[pl.index]
+                found.append(pl)
+                if len(found) == keep:
+                    break
+        for j in todo:
+            j.drop()
+        return min(found, key=lambda p: p.load) if found else None
+
+    def _find(self, side, options, seconds, keep, held, max_load, stats, stay):
         import time
 
-        stats = {} if stats is None else stats
         self.dishes = {r: wd.dishes_in(self.m, self.d, r) for r in ("lower", "upper")}
         found, t0, k = [], time.time(), 0
 
@@ -261,6 +284,7 @@ class Mover:
             stats[why] = stats.get(why, 0) + 1
             got[i] += 0.0 if why == "no reach" else 0.1 if why.startswith("base blocked") else 0.5
 
+        seconds *= farm.slow
         while time.time() - t0 < seconds and len(found) < keep:
             if k % 50 == 0:
                 share = np.cumsum((got / n) ** 2)
@@ -602,3 +626,18 @@ def hand(tilt=0.0, yaw=0.0, roll=0.0) -> np.ndarray:
     a = np.array([-np.sin(yaw) * np.cos(tilt), np.cos(yaw) * np.cos(tilt), -np.sin(tilt)])
     side = np.array([np.cos(yaw), np.sin(yaw), 0.0])
     return g.tcp_frame(a, g.rot_about(a, roll) @ side)
+
+
+@job()
+def _find_there(m, d, variant, home, seed, side, packed, seconds, held, max_load, stay):
+    """Mover.find, in another process or on another computer. Returns (the plan, why the tries failed)."""
+    global _last
+    if _last is None or _last[0] is not m:
+        _last = m, Mover(Controller(m, d), wd.Machine(m, d), variant)
+    mv, st = _last[1], {}
+    mv.d = mv.ctrl.d = mv.machine.d = d
+    mv.home, mv.rng = home, np.random.default_rng(seed)
+    return mv._find(side, pickle.loads(packed), seconds, 1, held, max_load, st, stay), st
+
+
+_last = None

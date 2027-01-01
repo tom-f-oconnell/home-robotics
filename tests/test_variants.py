@@ -71,3 +71,17 @@ def test_tray_clears_the_arms_at_every_lift_height(robot):
     for lift in np.linspace(0.45, m.joint("joint_l1").range[1], 8):  # below that the stock ready pose is in the base anyway
         variants.set_home(m, d, robot, lift=lift)
         assert not [c for c in d.contact[: d.ncon] if (c.geom1 in tray) != (c.geom2 in tray)]
+
+
+@pytest.mark.parametrize("gripper, least, most", [("wide_250", 0.0, 0.18), ("far_tips", 0.06, 0.18)])
+def test_hands_that_go_round_a_bowl(gripper, least, most):
+    """The pads stand as far apart as the gripper's command says."""
+    m = variants.make_spec("tall_onepost", gripper=gripper).compile()
+    d = mujoco.MjData(m)
+    for q, want in ((0.0, least), (0.09, most)):
+        for f, sgn in (("r", 1), ("l", -1)):
+            j = m.joint(f"joint_r7{f}")
+            d.qpos[j.qposadr[0]] = np.clip(sgn * q, *j.range)
+        mujoco.mj_forward(m, d)
+        gap = np.linalg.norm(d.geom("r_pad_r").xpos - d.geom("r_pad_l").xpos) - 2 * m.geom("r_pad_r").size[2]
+        assert abs(gap - want) < 0.006

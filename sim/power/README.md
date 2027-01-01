@@ -81,5 +81,6 @@ needs are already in those totals, under [base drive](../../README.md#base-drive
 ## Not known
 
 The real motor losses (the hub motors' constants, rolling resistance and servo standby are assumed), the
-stock battery's true capacity and current limit, which computer the robot will carry, and laundry's energy.
+stock battery's true capacity and current limit, and laundry's energy.
+The computer will be a Raspberry Pi 4 (about 8 W) or a Jetson (at most 25 W), so the 28 W above is enough for either.
 Measure the battery current on the first real chore before trusting any of this.

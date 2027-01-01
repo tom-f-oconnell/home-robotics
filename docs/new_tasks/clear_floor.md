@@ -10,8 +10,8 @@ the rest back where it lay. No language model was called: Claude wrote the task 
 | | |
 | --- | --- |
 | Asked | 2026-12-30 02:01 UTC |
-| Questions put to Tom | none |
-| Input from Tom | the one-line request |
+| Questions put to the user | none |
+| Input from the user | the one-line request |
 | First run that left the floor clear for the vacuum | 02:55 UTC (54 min), `tall_onepost`, room 0; two things were not put back right |
 | First run passing every final check | 03:31 UTC (90 min), `tall_onepost`, room 1 |
 | End of the last round of runs | 05:10 UTC (3 h 9 min) |
@@ -47,7 +47,7 @@ at the commit "Clear the floor: keep what is set down clear of the base, don't b
 
 ## Follow-up: the order of putting back
 
-Separate from the times above. The coordinator asked for it (not Tom), 05:14 UTC; no questions to Tom. Ended 06:13 UTC.
+Separate from the times above. The coordinator asked for it (not the user), 05:14 UTC; no questions to the user. Ended 06:13 UTC.
 
 What changed:
 
@@ -111,7 +111,7 @@ place in the room from the furniture. With the exact positions nothing changes, 
 | | |
 | --- | --- |
 | Asked | 2027-01-01 03:39 UTC |
-| Questions put to Tom | none |
+| Questions put to the user | none |
 | First run by camera passing every final check | 06:47 UTC (3 h 8 min), `tall_onepost`, room 1 |
 | End of the last round of runs | 09:05 UTC (5 h 26 min) |
 
@@ -155,7 +155,7 @@ kept every real thing but one (a shoe by its mat, last look round).
 
 ## Follow-up: bumping into things, and false sightings (2027-01-01)
 
-Separate from the times above. The coordinator asked for it (not Tom), 09:07 UTC; no questions to Tom.
+Separate from the times above. The coordinator asked for it (not the user), 09:07 UTC; no questions to the user.
 
 What the 12 runs by camera showed, and what changed (only with `HOMEBOT_EYES=1`, unless it says otherwise):
 
@@ -212,7 +212,7 @@ Finished 11:38 UTC, 2 h 31 min after it was asked.
 | Choice | Why |
 | --- | --- |
 | "Non organized" things are those without a home in the house tool list; they go back within 10 cm of where they lay | the likeliest reading of the request |
-| Homes: hamper (socks, T-shirt), shoe mat, toy basket, coffee table (book, remote). No home: cat's toy mouse, cat's box, charger, bottle | ordinary guesses; Tom's real list goes in the house tool list |
+| Homes: hamper (socks, T-shirt), shoe mat, toy basket, coffee table (book, remote). No home: cat's toy mouse, cat's box, charger, bottle | ordinary guesses; the user's real list goes in the house tool list |
 | Things without a home wait on the side cabinet, or a table when it is full | no carrying tray needed |
 | One thing at a time, nearest first | simplest; see next steps |
 | The robot waits outside the doorway while the vacuum runs | it is in the vacuum's way too |
