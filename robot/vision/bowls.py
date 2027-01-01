@@ -353,4 +353,5 @@ class BowlFinder:
 
     @staticmethod
     def there(f: Found) -> bool:
-        return f.edges > 0.55 and f.past < 0.3 and f.seen > 0.3 and f.points > 200
+        # depth smears over a plain wall, so an outline that fits well may go with less of it
+        return f.points > 200 and (f.edges > 0.55 and f.past < 0.3 and f.seen > 0.3 or f.edges > 0.7 and f.past < 0.6 and f.seen > 0.1)
