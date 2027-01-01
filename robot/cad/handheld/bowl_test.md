@@ -5,17 +5,20 @@ Can the stock 12 cm hand manage real bowls, or is the 18 cm "wider hand", with i
 
 **Nothing here has been printed or tried yet.** The parts have only been checked in CAD.
 
-**What simulation says so far** (few runs, 0.32 kg (0.7 lb) bowls, friction 1.5 for the whole robot). Runs with slippery bowls are under way, and may change the numbers below.
+**What simulation says:** bowls handled by the whole robot, out of 40 each, from the counter to the lower rack to a 1.55 m shelf.
 
-| | Whole robot |
-| --- | --- |
-| Wider hand on 250 mm rails | 8 of 8 |
-| Far tips, across an upside-down bowl | 6 of 8 |
-| Flat pads on the rim | 5 of 8 |
-| Stock fingers on the rim | 7 of 16 |
-| Two palms | Hold well, but both arms can't reach into the lower rack together |
+| Hand | Friction 1.5 | 0.8 | 0.5 |
+| --- | --- | --- | --- |
+| Wider hand on 250 mm rails, across an upside-down bowl | 37 | 35 | 16 |
+| Far tips, across | 34 | 20 | 15 |
+| Flat pads, rim pinch | 15 | 20 | 13 |
+| Stock fingers, rim pinch | 13 | 17 | 7 |
 
-So **E and B matter most**. Do them first.
+The wider hand is the best so far. Nearly all the far tips' misses come from pulling the bowl to the counter's edge, which they do badly because they can't pinch its rim. Two palms hold a bowl well,
+but both arms can't reach into the lower rack together.
+
+**The most useful thing to measure is the real friction**, dry, wet and greasy: 0.8 is enough to grip across a bowl, and 0.5 isn't, because bowls slip up out of the pads. That is the tilt test [below](#before-the-bowls).
+Of the grips, **E and B matter most**. Do them first.
 
 ![The three sets of pads](../../../docs/img/handheld_pads.png)
 
@@ -44,11 +47,11 @@ The tips then swap with five M3 screws each, without touching the rails.
    The finger should start to move at about 4 kg (9 lb). If not, change `--force` until it does. One finger alone works against the whole servo, so that reading is twice the force of each finger in a grip.
    AhaRobot's model allows 40 N (9 lbf), but that twists the small carriages to about 90% of their [rated limit](https://www.lily-bearing.com/products/mgn7c1r70z0c/).
 2. **Measure how slippery each bowl is.** Lay a palm, silicone down, on a glazed plate of the same kind and tilt the plate until the palm slides. Do it dry, then wet, then wet with a
-   drop of cooking oil. The simulations have assumed 56 degrees (friction 1.5).
+   drop of cooking oil. **39 degrees or more (friction 0.8) is good, and 27 or less (0.5) is not enough.** Most simulations have assumed 56 degrees (1.5).
 
-| Slides at | 56° | 45° | 35° | 27° | 17° |
-| --- | --- | --- | --- | --- | --- |
-| Friction | 1.5 | 1.0 | 0.7 | 0.5 | 0.3 |
+| Slides at | 56° | 45° | 39° | 35° | 27° | 17° |
+| --- | --- | --- | --- | --- | --- | --- |
+| Friction | 1.5 | 1.0 | 0.8 | 0.7 | 0.5 | 0.3 |
 
 ## The grips
 
@@ -75,7 +78,7 @@ A grip passes if it works **9 times out of 10 with every bowl, dry and wet**.
 | B passes, and the bowl stays on edge | Keep the 12 cm hand, and handle bowls by the rim |
 | E passes, B doesn't | The wider hand is worth it. It can also pinch rims, which the far tips can't |
 | C or D passes, B and E don't | Foot or two hands could work outside the lower rack only, so look for another way in |
-| Dry passes, wet doesn't | Try softer or textured pads before changing the hand |
+| Dry passes, wet doesn't | The wider hand alone won't fix it. Try softer or textured pads, or a 2 to 3 mm lip at the pad's tip that goes under the rim of an upside-down bowl (an idea, not drawn or simulated) |
 | The stock fingers do as well as the near tips | Skip the pads |
 
 A person holding the gripper corrects small errors without noticing, so a pass here means that the grip can work, not that the robot will do it.

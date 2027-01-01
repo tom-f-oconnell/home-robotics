@@ -385,7 +385,7 @@ def main():
     scene.BASKET_INSERT, scene.BASKET_SORTED, scene.BASKET_WELLS = args.insert / 100, args.sorted, args.wells
     for seed in args.seeds:
         t0 = time.time()
-        r, _ = run(args.robot, args.hand, seed, args.hand == "wide_flat_pads", log=lambda s: print(s, flush=True),
+        r, _ = run(args.robot, args.hand, seed, args.hand in ("wide_flat_pads", "wide_250"), log=lambda s: print(s, flush=True),
                    push_racks=not args.slide_racks, handed=args.handed, eyes=Eyes(seed=seed) if args.vision else None, localize=args.localize, only=args.only,
                    save=args.save)
         print(json.dumps(r | dict(wall_min=round((time.time() - t0) / 60, 1))), flush=True)
