@@ -5,6 +5,7 @@
 | `pitch_arm.py`, `params.toml` | Concept CAD ([build123d](https://github.com/gumyr/build123d), [cad-build](https://github.com/tom-f-oconnell/cad-build)) of the swinging arms of modification 2. Writes `robot/aharobot/meshes/pitch/`, which the simulation shows |
 | `tray.py` | The [carrying tray](../../sim/carrying_tray/README.md): parts, cut list, weight and `docs/img/tray_drawing.png`, with the simulated tray's sizes |
 | [`handheld/`](handheld/README.md) | Printed handle and trigger for using the gripper by hand: print files, tags, assembly steps, screw list |
+| [`rear_axle/`](rear_axle/README.md) | Brackets for the optional pivoting rear axle: cutting files, drawing, screw list, assembly steps, fit and strength checks |
 | `reach.py`, `reach.json` | Searches for the deepest each robot's hand gets onto two high shelves. Robots, lift length and shelf heights are options |
 | `render.py` | The README's robot pictures ([cad-render](https://github.com/tom-f-oconnell/cad-render)), from the simulated models. No GPU or display needed |
 
