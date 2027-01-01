@@ -16,6 +16,7 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `carry_bench.py` | Newton cloth: does a finished fold survive being picked up and carried by one hand? |
 | `two_hands_reach.py` | Which drawers both hands can reach while holding a garment together |
 | `two_hands.py` | Both arms carry and lay the garment together (`put_away.py --two-hands`) |
+| `drop_in.py` | One hand drops socks or underwear loose into their section of the top drawer |
 | `sock_join.py` | Joining a pair of socks: one gripper opens a cuff, the other pushes the second sock in (being tried); `run_socks.sh` on a GPU |
 | `bag.py`, `compare_routes.py`, `base_top_reach.py` | Carrying laundry in the IKEA bag, where to fold, and what the arms reach over the robot's own base |
 | `shelf_bench.py`, `run_shelf.sh`, `plate_bench.py` | Newton cloth: a pull-out shelf, a table leaf or a slippery plate that leaves the fold's edge sticking out |
@@ -135,6 +136,29 @@ a table isn't part of this. Positions are exact: `--eyes` only works with the tr
 
 ```bash
 MUJOCO_GL=egl python sim/clothes_storage/put_away.py --two-hands --arranged --drawer-stays --robot tall_onepost --homes 128-135 --types tshirt sweater trousers --workers 4
+```
+
+## Socks and underwear: dropped in loose, one hand (`drop_in.py`)
+
+These aren't folded or stacked. One hand holds the piece over its section of the top drawer and lets go; the section already holds 3 to 8 loose
+pieces. Good = nothing hangs over the drawer's front, the drawer closes, and the piece is then in its section. `tall_onepost`, exact positions,
+about 100 s each, opening and closing the drawer included:
+
+| piece | put away |
+| --- | --- |
+| underwear, unfolded (33 x 33 cm flat, estimated from a photo), held by its middle | 24 of 24 (homes 100-123) |
+| the same, held by one edge, so that it hangs 33 cm down | 0 of 4 (an end over the front); 1 of 4 if folded over on the way down |
+| socks, 9 x 12 cm | 8 of 8 (homes 101-108) |
+
+- **Pick underwear up by its middle**, not by the waistband or a leg.
+- In 10 of the 24 the piece first stuck up above the drawer's rim, propped against a wall, and closing the drawer pushed it down. By a stricter
+  rule, all of it below the rim before closing, that is 14 of 24.
+- The underwear is a strip of seven hinged plates, which props itself up more than cloth would, and its halves pass through each other.
+  What lies in the drawer already is stiff pieces. Not covered: finding the middle of a rumpled piece and picking it up from a pile (it starts
+  at a table's edge, ready to grip), and the camera.
+
+```bash
+MUJOCO_GL=egl python sim/clothes_storage/drop_in.py --homes 100-123 --types underwear --workers 4
 ```
 
 ## Joining a pair of socks (`sock_join.py`, being tried)

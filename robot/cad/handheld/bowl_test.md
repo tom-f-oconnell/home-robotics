@@ -134,6 +134,21 @@ Record every try with [the gripper's program](../../handheld/README.md), and typ
 
 - **Fit:** nothing overlaps the real hand, from closed to fully open, with near or far tips, or with the palm. Discs of 12 to 17 cm fit between the far tips.
 - **Strength, by hand calculation at 40 N (9 lbf) a finger:** at most about 5 MPa in the plastic. PETG takes several times that.
+- **Pulling a dishwasher open at 40 N (9 lbf) a finger for a few seconds:** everything takes it, but the carriages have almost nothing to spare.
+
+| Part | At 40 N (9 lbf) a finger, pulling with 45 N (10 lbf) |
+| --- | --- |
+| Servo | 11 kg·cm, of 10 rated and 30 at most. So briefly only: the [program](../../handheld/README.md) allows 10 s |
+| Gear and rack teeth, PETG | about 15 MPa, if one tooth carries everything. PETG takes about 45 to 50 (typical, not tested) |
+| Pads and base | 5 MPa |
+| Worst carriage, handle at the pads' middle | 98% of its rated twist |
+| Worst carriage, handle near the pads' inner end | 85%. **So hold a handle as deep in the hand as it goes** |
+
+- **Grooved tips** (`pad_tip_groove_l`, `_r`) are near tips with a groove for a 14 mm bar at the pads' inner end, 3 mm deep with 45 degree sides. In one simulated run a groove opened the
+  door at friction 0.7 with 20 N (4.5 lbf). **Don't print them yet:** whether the groove spoils the grip on bowls hasn't been tested. Glue the silicone in strips: one on each flat and one on each slope.
+
+![Grooved tips on a handle](../../../docs/img/handheld_groove.png)
+
 - **Weight:** a base and near tip have 59 cm3 of plastic, against 34 for AhaRobot's finger, so a hand gets about 30 to 60 g heavier, depending on infill.
 
 ```bash

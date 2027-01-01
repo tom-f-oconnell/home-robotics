@@ -73,7 +73,7 @@ difference of one or two means little.
 </tr>
 <tr><td colspan="2"><b>Play with the cat, exact positions</b></td></tr>
 <tr>
-<td valign="top"><img src="clips/cat_play.webp" width="100%" alt="Play with the cat, exact positions: taller lift"><br>older version, plain string</td>
+<td valign="top"><img src="clips/custom_arms/cat_play_tall_exact.webp" width="100%" alt="Play with the cat, exact positions: taller lift"><br>older version, plain string</td>
 <td valign="top"><img src="clips/custom_arms/cat_play.webp" width="100%" alt="Play with the cat, exact positions: new arms"><br>older version, plain string</td>
 </tr>
 <tr><td colspan="2"><b>Clear the floor, exact positions, same room</b></td></tr>

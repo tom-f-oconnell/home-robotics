@@ -121,6 +121,28 @@ def test_trigger_closes_and_grips_no_harder_than_asked(sign):
     assert grip.step()["force_n"] == pytest.approx(10, abs=0.5)
 
 
+def test_high_force_lasts_only_briefly_and_comes_back_after_letting_go():
+    f, s = made(thick=5.0)
+    clock = Clock()
+    grip = g.Gripper(sv.Bus(f), s, force=40, clock=clock)
+    grip.start()
+    f.pos[2] = 3900 + 330
+    for _ in range(100):
+        row = grip.step()
+    assert row["force_n"] == pytest.approx(40, abs=1)           # 2 s in: a door takes a few seconds
+    for _ in range(int(g.BRIEF / 0.02) + 10):
+        row = grip.step()
+    assert row["tired"] and row["force_n"] == pytest.approx(g.STEADY, abs=1)
+    f.pos[2] = 3900
+    for _ in range(60):
+        row = grip.step()
+    assert not row["tired"]
+    f.pos[2] = 3900 + 330
+    for _ in range(100):
+        row = grip.step()
+    assert row["force_n"] == pytest.approx(40, abs=1)
+
+
 def test_refuses_to_start_when_unsafe():
     f, s = made()
     with pytest.raises(ValueError):

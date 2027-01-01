@@ -1,5 +1,10 @@
 # Mopping with a Swiffer WetJet: input needed and time taken
 
+<img src="../clips/mop.webp" width="640" alt="The robot mops a room; blue is wet floor">
+
+*`tall_onepost` moves a chair into the hall, mops, waits for the floor to dry and brings the chair back. Left: from above, with wet floor in blue. **Exact positions:** the simulator told it where
+things stood. About 155x speed.*
+
 Asked for by the user on 2026-12-30 at 02:01 UTC, as one of six new tasks. Simulation only.
 How it works and how to run it: [sim/mopping/README.md](../../sim/mopping/README.md).
 
