@@ -330,7 +330,7 @@ Feed the OAK-D from its own 5 V plug, not from the Pi's USB ports, which may not
 The Jetson was $249 until [July 2026](https://www.cnx-software.com/2026/07/22/nvidia-increases-the-price-of-jetson-modules-and-devkits-by-up-to-101/).
 
 **Option C, if you find one cheaply: a used mini PC with an i5-8500T and 16 GB**, such as a ThinkCentre M720q or M920q. By the same estimate it loads dishes as fast as the Jetson without a desktop,
-because the slow part is planning, which runs on the processor and not on the graphics chip. [One sold for $212](https://www.ebay.com/itm/157551991530) in November; shops ask [$355](https://www.newegg.com/p/1vk-0003-1ghm2) to
+because the slow part is planning, which runs on the processor and not on the graphics chip. [One was listed at $212](https://www.ebay.com/itm/157551991530) in November, since sold out; shops ask [$355](https://www.newegg.com/p/1vk-0003-1ghm2) to
 [$406](https://www.pcliquidations.com/lenovo-thinkcentre-m920q-tiny/p/167594), and then the Jetson is the better buy. It needs about 20 V at 90 W, so a bigger converter (not chosen), and has no graphics chip worth using for larger models later.
 
 **Not recommended**

@@ -82,6 +82,7 @@ The percentages are of the moving time.
 - **If a Pi 4 is slower than assumed** (7 times slower than the recording computer instead of 5), the load with a desktop takes 38.4 min.
 - **Real runs with a helper, simulated robot:** with good Wi-Fi, all ten dishes of this load were put in by camera (10 of 10 without a helper too). With exact dish positions over a connection that dropped for 12 s every 40 s, with the helper switched off for good while a glass was in the hand, 5 of 6 dishes were loaded. The sixth, a glass, fell over in the same run without a helper too.
 - **Watching for the cat:** estimated at 2 looks a second on one core of a Pi 4, perhaps 4 with a core for each camera. The aim is 5. Half-size head pictures, used there to save time, found the cat in 13 of 14 places, as well as full size (12 of 14).
+  On the other robot design (`pitch_onepost`) one test fails with them: the robot stays put where it could creep forward. It errs on the careful side.
   The OAK-D could run a cat detector itself, which hasn't been tried.
 
 To measure a real Pi: `python3 sim/compute/speed_test.py`. To repeat the table: [trace.py](../../sim/compute/trace.py) records a chore, [replay.py](../../sim/compute/replay.py) replays it.

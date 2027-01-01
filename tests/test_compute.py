@@ -231,3 +231,18 @@ def test_every_place_in_the_scene_arrives():
     there = wire.unpack(body, {k: wire._Base(__import__("pickle").loads(raw), raw) for k, raw in models.items()})
     wrong = [k for k in dir(d) if ("xpos" in k or "xmat" in k or "xdir" in k or k in ("xquat", "xaxis", "xanchor")) and not np.array_equal(getattr(d, k), getattr(there, k))]
     assert not wrong and np.array_equal(d.qpos, there.qpos)
+
+
+def test_own_helper_ends_with_the_robots_program():
+    code = ("import sys; sys.path.insert(0, %r)\nfrom robot.compute.farm import farm\n"
+            "farm._own_port(); print(farm.own[2].pid, flush=True); import time; time.sleep(60)" % str(REPO))
+    p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+    own = int(p.stdout.readline())
+    p.kill()
+    p.wait()
+    for _ in range(50):
+        stat = f"/proc/{own}/stat"
+        if not os.path.exists(stat) or open(stat).read().split()[2] == "Z":
+            return
+        time.sleep(0.1)
+    raise AssertionError("the helper outlived the robot's program")

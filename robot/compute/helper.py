@@ -161,7 +161,10 @@ def main():
     ap.add_argument("--own", action="store_true", help=argparse.SUPPRESS)  # started by farm.py on the robot itself
     a = ap.parse_args()
     if a.own:
-        return serve("127.0.0.1", 0, sys.stdin.readline().strip().encode(), nice=5, ready=lambda p: print(p, flush=True))
+        key = sys.stdin.readline().strip().encode()
+        # The pipe closes when the robot's program ends, even if it was killed: don't outlive it.
+        threading.Thread(target=lambda: (os.read(0, 1), os._exit(0)), daemon=True).start()
+        return serve("127.0.0.1", 0, key, nice=5, ready=lambda p: print(p, flush=True))
     if a.make_key:
         import secrets
 
