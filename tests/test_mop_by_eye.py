@@ -52,6 +52,35 @@ def test_finds_itself_and_the_mop_in_its_holder(scene):
     assert _off(ctx, 0.9) < 15  # where it is gripped
 
 
+@pytest.mark.parametrize("hangs", [True, False])
+def test_sees_whether_the_mop_hangs(scene, hangs):
+    """Let go of, the mop swings into its holder, further than from where the robot last saw it in its hand. And a mop that
+    stands 12 cm beside its place must not pass for one that hangs."""
+    from homebot.skills.candidates.mopping import _see_it_hang
+    from vision.landmarks import _rot
+
+    ctx, env = scene
+    loc = ctx.tools.get(MOP)["location"]
+    home = np.array(loc["pos"], float)
+    lean = np.cross([0, 0, 1.0], ctx.world.pose(MOP)[1][:, 2])  # the way it leans
+    lean *= np.radians(-6) / np.linalg.norm(lean)
+    m, d = env.model, env.data
+    q = m.jnt_qposadr[m.body_jntadr[m.body(ctx.truth.body(MOP)).id]]
+    old, believed = d.qpos.copy(), ctx.world.pose(MOP)
+    try:
+        if not hangs:
+            d.qpos[q + 1] += 0.12
+            mujoco.mj_forward(m, d)
+        p, R = believed
+        ctx.world.place(MOP, p + [0.05, 0.04, 0], _rot(lean) @ R)
+        off, up, seen = _see_it_hang(ctx, MOP, home, loc)
+        assert (bool(seen) and off < 0.05 and up < 12) == hangs, (off, up, seen)
+    finally:
+        d.qpos[:] = old
+        mujoco.mj_forward(m, d)
+        ctx.world.place(MOP, *believed)
+
+
 def test_finds_the_mop_it_holds_after_it_has_swung_round(scene):
     """The mop stands on the floor, held at 0.9 m, and the head has trailed 25 degrees further than the robot thinks."""
     from vision.held_tool import HeldTool

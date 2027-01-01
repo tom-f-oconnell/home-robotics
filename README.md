@@ -23,7 +23,7 @@ closes its own fingers and holds things by friction.
 | [Load the dishwasher](sim/dishwasher_loading/README.md) from a full counter | **works** | 57 of 60 pieces, three layouts | by camera |
 | [Unload dishes](sim/design_study/README.md) onto high shelves | **works** | 32 of 32 dishes, three layouts. Filmed again on one of them, 10 of 11 | by camera |
 | [Put cutlery away](sim/design_study/README.md#a-slotted-basket-for-teaspoons---insert-3---sorted---wells-2026-12-31) in its drawer | partly | 17 of 25 pieces from a plain basket; 45 of 52 from a slotted, sorted one (40 of 52 plain on the same layouts) | by camera |
-| [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with the optional [wider hand](#the-wider-hand) | 31 of 32 | by camera |
+| [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with [larger pads and a stand in the rack](sim/bowl_placement/README_grips.md#a-printed-stand-in-the-rack) | 99 of 120, a third of them slippery | exact |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md#by-camera) | **works** | 2 of 2 runs on new layouts | by camera |
 | [Dose laundry detergent](sim/detergent/README.md) from a jug with a tap | **works** | 6 of 6 runs on new layouts | by camera |
 | [Wash its own fingers](sim/hand_washing/README.md), or slip covers on and off | **works** | Wash in two small tubs in the sink 6 of 6 layouts, on the counter 3 of 3, covers 9 of 9, most used while building. Germs aren't simulated | by camera |
@@ -218,7 +218,7 @@ Stock AhaRobot costs about $990 without the computer, by its own
 | [Lift 35 cm taller](#lift-35-cm-taller-and-an-optional-wider-hand-about-95) | about $65 |
 | 45 cm post for one arm | about $20, est. |
 | **Robot with these** | **about $1.14k** |
-| Optional: [wider hand](#the-wider-hand), if the [bowl test](robot/cad/handheld/bowl_test.md) shows it's needed | about $30 |
+| Optional: [wider hand](#the-wider-hand), only if the [bowl test](robot/cad/handheld/bowl_test.md) shows that pads and a stand aren't enough | about $30 |
 | Recommended: [bigger battery, charger and dock](sim/power/README.md) | about $405 |
 
 The tables below list only what changes. Prices were checked on 2026-12-29. RMB prices
@@ -295,7 +295,7 @@ Prices were checked on 2026-12-30.
 ### Lift 35 cm taller, and an optional wider hand (about +$95)
 
 The gripper reaches the front of a shelf at 1.40 m instead of none, and about 1.50 m pointing down (est.) instead of 1.15 m. The post adds the
-rest. The wider hand is optional: the stock one did every shelf test in the design study. Bowls are the reason to consider it.
+rest. The wider hand isn't needed: the stock one did every shelf test in the design study, and manages bowls with larger pads and a stand in the rack.
 
 | Part | Qty | Unit | Subtotal | Price status |
 | --- | --- | --- | --- | --- |
@@ -326,8 +326,8 @@ It opens to 18 cm instead of 12, with flat 3 x 5 cm pads. That takes more than n
 - **Weight at the wrist:** about 40 g more per hand (est.).
 - **Drawback:** opened wide, the hand is at least 5 cm wider, which matters between dishes in a rack.
 
-**Is it needed?** Not settled. From the counter to the rack and on to a high shelf, two wider hands got 37 of 40 simulated bowls there, one wider and one stock hand 29,
-and two stock hands 13, or 30 with larger pads and a printed stand in the rack. [Clips of each way and how it fails](sim/bowl_placement/README_grips.md). The [bowl test](robot/cad/handheld/bowl_test.md) will check it with real bowls before anything more is bought.
+**Is it needed?** Not in simulation. From the counter to the rack and on to a high shelf, over three levels of slipperiness, two stock hands with larger printed pads and a printed stand in the rack
+got 99 of 120 bowls there, two wider hands 92, and one of each 90. [Clips of each way and how it fails](sim/bowl_placement/README_grips.md). The [bowl test](robot/cad/handheld/bowl_test.md) will check the grip with real bowls.
 Plates come out the same and cups load with either hand. Clothes give no clear reason either way: the wider hand carried
 7 of 12 folded towels and the stock one 5 of 12 ([run](docs/runs/release_1229/README.md)), which could be chance. With at least the extra 40 g and
 at most 37 N (8.3 lbf) per finger instead of 40 N (9 lbf), bowls and cups still load (4 bowls and 2 to 4 cups, one try each; see "Bowls with one
