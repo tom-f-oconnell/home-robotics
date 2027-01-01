@@ -176,6 +176,15 @@ def run(job, run_dir=None):
     env.robot.wait(1.0)
     was = ctx.truth.pose("thing")
     E = eyes_for(ctx)
+    place = E._place
+
+    def not_flat(i, t):
+        """Too far off for depth to show how high it is: a few cm, rather than nothing to hold. The fingers go down to the floor for either."""
+        if not t.deep:
+            t.top = np.c_[t.top[:, :2], np.maximum(t.top[:, 2], t.base + 0.03)]
+        place(i, t)
+
+    E._place = not_flat
     at = [*(np.asarray(job["seen_at"]) - o[:2]), 0.02]  # where the map has it: no need to look for it all over the floor
     if not E.note(E.take(at)):
         E.note(E.view(np.array(at))[0])

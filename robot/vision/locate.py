@@ -58,6 +58,12 @@ def parts(kind, dims, handle=False, name=""):
     return [np.array([[x, y, 0] for x in (x0, x1) for y in (-wh / 2, wh / 2)]), head]
 
 
+def _cross(a, b):
+    """np.cross for two single vectors, 10 times as fast: fitting a cup does it 10,000 times."""
+    (a0, a1, a2), (b0, b1, b2) = a, b
+    return np.array([a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0])
+
+
 def _pose(kind, dims, resting, x, y, yaw, z0, roll=0.0):
     """World pose of an item resting on height z0. roll: of a cup on its side, about its
     axis; 0 is handle up."""
@@ -74,11 +80,11 @@ def _pose(kind, dims, resting, x, y, yaw, z0, roll=0.0):
         # on its side: axis along yaw; x, y is the middle of the axis
         lean = np.arcsin(np.clip((rt - rb) / h, -1, 1))
         ax = np.array([c * np.cos(lean), s * np.cos(lean), np.sin(lean)])
-        side = np.cross([0, 0, 1.0], ax)
-        side /= np.linalg.norm(side)
-        up = np.cross(ax, side)
+        side = _cross((0, 0, 1.0), ax)
+        side /= np.sqrt(side @ side)
+        up = _cross(ax, side)
         up = np.cos(roll) * up + np.sin(roll) * side
-        R = np.stack([up, np.cross(ax, up), ax], 1)
+        R = np.array([up, _cross(ax, up), ax]).T
         return np.array([x, y, z0 + (rb + rt) / 2]) - ax * h / 2, R
     return np.array([x, y, z0 + 0.004]), Rz
 
@@ -147,10 +153,13 @@ class Locator:
         else:
             yaws = [0.0]
 
+        size = np.count_nonzero(target)
+
         def loss(q):
             o = self.outline(frame, t, *_pose(c.kind, c.dims, resting, *q[:2], q[2] / 5 if len(q) > 2 else 0.0, z0, roll),
                              off, scale, shape)
-            return 1 - (o & target).sum() / max((o | target).sum(), 1)
+            both = np.count_nonzero(o & target)
+            return 1 - both / max(np.count_nonzero(o) + size - both, 1)
 
         turn = c.kind == "cutlery" or resting == "side" or c.handle
         # the third number is 5 x the angle, so that a step of 0.6 is about 7 degrees

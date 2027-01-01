@@ -38,7 +38,7 @@ If all but the last two work out, that's about $486 less from the guide, minus $
 | 6374 motor, probably 170 KV, with hall sensors | Each lift comes with its own stepper |
 | AS5048A magnetic encoder, and one that looks like an AS5600 | Spare |
 | Jetson Nano 2GB | Too small for the vision models |
-| Raspberry Pi 4B, at least 3 in all (one 4 GB, the others not checked) | Cameras and motor commands, not vision models |
+| Raspberry Pi 4B, at least 3 in all (one 4 GB, the others not checked) | The 4 GB one is the cheaper [robot computer](../BUYING_GUIDE.md#the-robots-computer), which leaves about $35 to buy. The others: cameras and motor commands |
 | Raspberry Pi ribbon cameras, and an Arducam B0120 multi-camera adapter | Early grasp recordings; the adapter reads one camera at a time |
 | DSSERVO 20 kg·cm servos (2 or more), mightyZAP L12-40PT-3 actuator, MG90S servos | Test gripper only; they can't replace the Feetech servos |
 | Wantai 57BYGH420-2 stepper (NEMA 23) | Probably too weak for a lift |
@@ -46,4 +46,4 @@ If all but the last two work out, that's about $486 less from the guide, minus $
 | A4988, DRV8825, SparkFun L6470 and Pololu VNH5019 drivers | Side projects |
 | 16-tooth pulleys for 10 mm belt, three belts, a clamp coupler | Sizes not known; the 5 m belt is only 6 mm wide |
 | Prusa MK3S | Prints the parts, with the nozzle above for carbon-filled filament |
-| PCs with an RTX 2070 and an RTX 3060 | Simulation and vision models |
+| PCs with an RTX 2070 and an RTX 3060 | Simulation and vision models. Either can be the Raspberry Pi's helper |
