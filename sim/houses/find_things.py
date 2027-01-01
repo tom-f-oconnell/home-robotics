@@ -81,7 +81,7 @@ def main():
     (a.folder / "things.json").write_text(json.dumps(res, indent=1))
     n, rows = {}, []
     for f in found:
-        if f.score > 0.25 and n.get(f.name, 0) < 4:
+        if n.get(f.name, 0) < (1 if f.score < 0.25 else 4):  # the best one for each name, however unsure
             n[f.name] = n.get(f.name, 0) + 1
             rows.append(f.entry(n[f.name]))
     import yaml

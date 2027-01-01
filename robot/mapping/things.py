@@ -54,6 +54,8 @@ class Found:
     score: float  # 0..1, all pictures together
     seen: list = field(default_factory=list)  # (score, picture, box) best first
     also: dict = field(default_factory=dict)  # what else it might be
+    thing: int = -1  # the same number: another name for the same thing
+    alone: float = 0.0  # its score before being marked down for a better name
 
     def entry(self, n: int) -> dict:
         """As an entry of the house tool list (homebot/data/house_tools.yaml)."""
@@ -172,7 +174,7 @@ def gather(hits, words, names, wanted) -> list:
             best["lo"], best["hi"] = np.median([x["lo"] for x in whole], 0), np.median([x["hi"] for x in whole], 0)
         else:
             groups.append(dict(lo=h["lo"], hi=h["hi"], hits=[h]))
-    out = []
+    out, scores = [], []
     for g in groups:
         size = float(np.max((g["hi"] - g["lo"])[:2]))
         P = np.array([x["p"] * (0.7 if x["edge"] else 1) for x in g["hits"]])
@@ -186,13 +188,29 @@ def gather(hits, words, names, wanted) -> list:
             if not a <= (g["lo"][2] + g["hi"][2]) / 2 <= b:
                 s[i] *= 0.2
         o = np.argsort(-s)
+        scores.append(s)
         for i in o[:3]:  # it may be listed under a second name, marked down for the better one
             if names[i] not in wanted or s[i] < 0.10:
                 continue
             sc = float(s[i] * (1 if i == o[0] else 0.5 * s[i] / s[o[0]]))
             seen = sorted(((float(x["p"][i]), x["k"], x["box"]) for x in g["hits"]), key=lambda t: -t[0])
-            out.append(Found(names[i], (g["lo"] + g["hi"]) / 2, (g["hi"] - g["lo"]) / 2, sc, seen, {names[j]: round(float(s[j]), 2) for j in o[:4]}))
-    return sorted(out, key=lambda f: -f.score)
+            out.append(Found(names[i], (g["lo"] + g["hi"]) / 2, (g["hi"] - g["lo"]) / 2, sc, seen, {names[j]: round(float(s[j]), 2) for j in o[:4]}, len(scores) - 1, float(s[i])))
+    return _one_name_each(out)
+
+
+def _one_name_each(found) -> list:
+    """Likeliest first, but so that the first answers for two names aren't the same thing: a hamper may look more like a litter box
+    than the litter box does."""
+    from scipy.optimize import linear_sum_assignment
+
+    if not found:
+        return []
+    names, things = sorted({f.name for f in found}), sorted({f.thing for f in found})
+    S = np.zeros((len(names), len(things)))
+    for f in found:
+        S[names.index(f.name), things.index(f.thing)] = f.alone
+    first = {(names[i], things[j]) for i, j in zip(*linear_sum_assignment(-S)) if S[i, j] > 0}
+    return sorted(found, key=lambda f: ((f.name, f.thing) not in first, -f.score))
 
 
 def where(found, name):

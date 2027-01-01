@@ -167,8 +167,36 @@ class Explorer:
         back = abs(wrap(h - p[2])) > math.pi / 2 and abs(wrap(h - q[2])) > math.pi / 2
         return wrap(h + (math.pi if back else 0) - p[2]), math.hypot(d[0], d[1]) * (-1 if back else 1)
 
+    def _on_to(self, st, p, way):
+        return next((q for q in (self._leg(p, w) for w in way[::-1]) if self._fits(st, p, *q)), None)
+
+    def _shuffle(self, st, p, way):
+        """A small move to where the way on fits."""
+        moves = [(a, s) for a in np.arange(-0.6, 0.61, 0.1) for s in (0.0, -0.1, 0.1, -0.2, 0.2, -0.3, 0.3)]
+        for a, s in sorted(moves, key=lambda m: abs(m[0]) + 2 * abs(m[1])):
+            if abs(a) + abs(s) > 0.05 and self._fits(st, p, a, s, 0.0) and self._on_to(st, compose(compose(p, (0, 0, a)), (s, 0, 0)), way):
+                return a, s
+        return None
+
+    def _get_free(self, st, pick):
+        p, tried = self.pose, []
+        moves = [(a, s) for a in np.arange(-3.0, 3.1, 0.2) for s in (0.0, -0.15, 0.15, -0.3, 0.3, 0.45)]
+        for a, s in sorted(moves, key=lambda m: abs(m[0]) + 2 * abs(m[1])):
+            q = compose(compose(p, (0, 0, a)), (s, 0, 0))
+            if any(math.hypot(*(q - t)[:2]) < 0.12 and abs(wrap(q[2] - t[2])) < 0.5 for t in tried) or not self._fits(st, p, a, s, 0.0):
+                continue
+            tried.append(q)
+            r = Routes(st, self.map, q, self.b.body, 0.02)
+            k = pick(r) if r.s0 is not None else None
+            if k is not None and np.isfinite(r.dist[k]):
+                return a, s
+            if len(tried) > 12:
+                break
+        return None
+
     def go(self, pick, label="", most=40):
         """Drive to pick(routes) -> node, looking and planning again every half metre."""
+        freed = False
         for _ in range(most):
             st = self.redraw()
             r = None
@@ -179,7 +207,15 @@ class Explorer:
                     break
             else:
                 self.last = "boxed in" if r.s0 is None else "no way there"
-                return False
+                # perhaps only from just here: shuffle to where there is a way, once
+                move = None if freed else self._get_free(st, pick)
+                freed = True
+                if move is None:
+                    return False
+                if not (abs(move[0]) > 0.02 and self.turn(move[0])):
+                    self.ahead(move[1])
+                self.see()
+                continue
             way = r.way(k)
             goal = way[-1]
             p = self.pose
@@ -198,7 +234,8 @@ class Explorer:
                     abs(wrap(math.atan2(way[j + 1][1] - p[1], way[j + 1][0] - p[0]) - h)) < 0.06:
                 j += 1
             # the plan is made on a grid of places and headings; the move that is made must fit as well, from where it really stands
-            a, s = next((q for q in (self._leg(p, way[k]) for k in range(j, i - 1, -1)) if self._fits(st, p, *q)), self._leg(p, way[j]))
+            leg = self._on_to(st, p, way[i: j + 1]) or self._shuffle(st, p, way[i: j + 1]) or self._leg(p, way[j])
+            a, s = leg
             if abs(a) > 0.02 and self.turn(a):
                 continue
             hit = self.ahead(s)
