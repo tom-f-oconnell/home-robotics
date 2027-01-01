@@ -60,7 +60,7 @@ def scatter(rng, types):
     return items
 
 
-def check(robot, seed, scanned=False, perfect=False, save=None):
+def check(robot, seed, scanned=False, perfect=False, save=None, line_up=True):
     if scanned:
         from dish_unloading import scanned as sc
 
@@ -78,6 +78,12 @@ def check(robot, seed, scanned=False, perfect=False, save=None):
     cam = Camera(m, seed=seed, perfect=perfect)
     fr = cam.see(d)
     cam.close()
+    if line_up:
+        from vision.landmarks import Landmarks, fixed_furniture
+
+        marks = Landmarks(m, geoms=fixed_furniture(m))
+        fr = marks.line_up(d, fr, VIEW)
+        marks.close()
     t0 = time.time()
     z = scene.COUNTER_Z
     loc = Locator(ITEM_TYPES, z)
@@ -129,6 +135,7 @@ def main():
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1])
     ap.add_argument("--scanned", action="store_true")
     ap.add_argument("--perfect-camera", action="store_true")
+    ap.add_argument("--as-mounted", action="store_true", help="don't line the picture up on the furniture first")
     ap.add_argument("--out", default="outputs/vision_check")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -136,7 +143,7 @@ def main():
     rows, extra = [], {}
     for r in a.robots:
         for s in a.seeds:
-            rs, info = check(r, s, a.scanned, a.perfect_camera, os.path.join(a.out, f"{tag}_{r}_{s}.png"))
+            rs, info = check(r, s, a.scanned, a.perfect_camera, os.path.join(a.out, f"{tag}_{r}_{s}.png"), not a.as_mounted)
             print(json.dumps(info), flush=True)
             for x in rs:
                 print("  ", json.dumps(x), flush=True)

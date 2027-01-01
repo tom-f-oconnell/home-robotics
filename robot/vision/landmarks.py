@@ -31,6 +31,7 @@ class Fix:
     second: float  # cost of the best quite different pose over that of this one: near 1 means it could be either
     edges: int
     sure: bool
+    frame: object = None  # the (first) picture with the camera where the furniture says it is
 
 
 class Landmarks:
@@ -61,7 +62,8 @@ class Landmarks:
             getattr(self.r, f"disable_{what}_rendering")()
 
     def expect(self, d, most=1500, seed=0, use=None):
-        """Edges in the camera's axes: points (n, 3) and which way each runs (n, 3).
+        """Edges the map has, seen from where the robot believes its camera to be: points (n, 3) and which way each runs (n, 3),
+        both in the room's axes. Not in the picture's: that one comes from a camera mounted a little differently than believed.
         Over a flat face 1 / depth is linear in the picture, so where it bends there is an edge."""
         depth, seg = self._draw(d, "depth").astype(np.float64), self._draw(d, "segmentation")
         geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
@@ -110,7 +112,9 @@ class Landmarks:
         z = depth[v, u]
         P = np.c_[(u + 0.5 - w / 2) / f * z, (v + 0.5 - h / 2) / f * z, z]
         a = way[v, u]
-        return P, np.c_[np.cos(a), np.sin(a), 0 * a]
+        c = self.m.camera(self.cam).id
+        R = d.cam_xmat[c].reshape(3, 3) * [1, -1, -1]
+        return d.cam_xpos[c] + P @ R.T, np.c_[np.cos(a), np.sin(a), 0 * a] @ R.T
 
     def take(self, d, frame):
         """A picture and the edges expected in it, for find()."""
@@ -124,7 +128,7 @@ class Landmarks:
 
         takes = frame if isinstance(frame, list) else [self.take(d, frame)]
         h, w = self.size
-        takes = [(_View(f, (0, 0, w, h)), f, f.pos + P @ f.R.T, D @ f.R.T) for f, P, D in takes if len(P)]
+        takes = [(_View(f, (0, 0, w, h)), f, P, D) for f, P, D in takes if len(P)]
         n = sum(len(t[2]) for t in takes)
         if n < 200:
             return None
@@ -171,8 +175,55 @@ class Landmarks:
         cost, q = ends[0]
         other = min((c for c, p in ends if np.hypot(*(p - q)[:2]) > 0.01 or abs(p[2] - q[2]) > 0.01), default=np.inf)
         share = float((off(q) < 3).mean())
-        return Fix(*q[:3], share, other / cost, n, bool(share > 0.45 and other / cost > 1.04 and n >= ENOUGH))
+        return Fix(*q[:3], share, other / cost, n, bool(share > 0.45 and other / cost > 1.04 and n >= ENOUGH),
+                   place(q, takes[0][1]))
 
+    def line_up(self, d, frame, base, sd=(0.004, 0.004, np.radians(0.3))):
+        """The picture with its camera put right by the furniture's edges, for a robot that knows where it stands: the camera sits
+        a little differently on the head than it thinks, which shifts all it sees the same way. The picture as it was if unsure."""
+        fix = self.find(d, frame, base, sd)
+        return fix.frame if fix and fix.sure else frame
+
+
+    def find_camera(self, d, frames, sd=(0.003, 0.3)):
+        """How the camera sits on the head, from the robot's own arms in its pictures: it knows where its hands are, so if they
+        show up elsewhere, the camera points elsewhere. frames: pictures of the same moment (d). Returns (shift, turn) in the
+        camera's axes, to be applied to the believed pose, or None if too little of the arms shows or they don't fit.
+        sd: m and degrees, 1 sigma, of what it may be off by."""
+        from scipy.optimize import least_squares
+
+        m = self.m
+        arms = np.array(["link_r" in m.body(int(b)).name or "link_l" in m.body(int(b)).name for b in m.geom_bodyid] + [False])
+        P, D = self.expect(d, use=arms)
+        if len(P) < 400:
+            return None
+        h, w = self.size
+        views = [_View(f, (0, 0, w, h)) for f in frames]
+        each = np.r_[np.full(3, sd[0]), np.full(3, np.radians(sd[1]))]
+
+        def off(q, thin=1):
+            for v, f in zip(views, frames):
+                v.f = replace(f, pos=f.pos + f.R @ q[:3], R=f.R @ _rot(q[3:]))
+            return np.concatenate([v.off(P[::thin], D[::thin]) for v in views])
+
+        def res(q, s, thin=1):
+            return np.r_[np.sqrt(1 - np.exp(-(off(q, thin) / s) ** 2)) * np.sqrt(thin), np.sqrt(len(P) * len(views)) * PULL / 4 * q / each]
+
+        # a mm or a fifth of a degree decides which edge is taken for which (the hands are near), so start from many guesses
+        thin = max(1, len(P) // 300)
+        cost = lambda q: float((res(q, 5.0, thin) ** 2).sum())
+        starts = sorted(np.random.default_rng(0).standard_normal((1200, 6)) * 1.3 * each, key=cost)[:40]
+        starts = sorted((least_squares(res, q, args=(6.0, thin), x_scale=each, max_nfev=5, diff_step=3e-2).x for q in starts), key=cost)
+        ends = []
+        for q in starts[:6]:
+            for s in (6.0, 3.0, 2.0):
+                q = least_squares(res, q, args=(s,), x_scale=each, max_nfev=10, diff_step=1e-3 / np.maximum(np.abs(q), 1e-2) * 0.3).x
+            ends.append((float((res(q, 2.0) ** 2).sum()), q))
+        ends.sort(key=lambda e: e[0])
+        cost, q = ends[0]
+        other = min((c for c, p in ends if np.abs(p[3:] - q[3:]).max() > np.radians(0.15)), default=np.inf)
+        share = float((off(q) < 3).mean())
+        return (q[:3], q[3:], share, other / cost)
 
     def find_thing(self, d, frame, body, sd=(0.03, 0.03, np.radians(12)), step=np.radians(8)):
         """Where a thing on the map really stands on its surface, if it has been shifted and turned: a Fix whose
@@ -201,7 +252,6 @@ class Landmarks:
             P, D = self.expect(d, most=700, use=use)
             if len(P) < 60:
                 return None
-            P, D = frame.pos + P @ frame.R.T, D @ frame.R.T
             c0 = o + [q0[0], q0[1], 0]
             pull = np.sqrt(len(P)) * PULL
 
@@ -340,9 +390,22 @@ class Eyes:
             return 0.0
         return -float((up.min() + up.max()) / 2)
 
+    def calibrate(self):
+        """Work out how the camera sits, from the robot's own arms, once per run (tried again at the next look if unsure)."""
+        b, name = self.b, self.camera.name
+        if name in b.learned or not self.camera.shared:
+            return
+        got = self.marks.find_camera(b.bd, [self.camera.see(b.bd)])
+        sure = bool(got and got[2] > 0.5 and got[3] > 1.01)
+        if sure:
+            b.learned[name] = got[:2]
+            self.marks.tilt = (0.002, np.radians(0.1))  # little is left
+        self.log.append(dict(t=round(float(b.d.time), 1), camera=name, sure=sure, share=got and round(got[2], 2)))
+
     def find(self, body, along=(), sd=(0.03, 0.03, np.radians(12))):
         """Look for a thing that may have been shifted, and correct the map. Returns the Fix, or None."""
         b = self.b
+        self.calibrate()
         before = b.off_body(body)
         fix = self.marks.find_thing(b.bd, self.camera.see(b.bd), body, sd)
         if fix and fix.sure:
@@ -359,6 +422,7 @@ class Eyes:
         if b.since < self.every:
             return False
         before = b.off()
+        self.calibrate()
         if len(self.ways) == 1:
             takes = self.camera
         else:

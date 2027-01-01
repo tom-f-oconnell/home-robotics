@@ -7,34 +7,33 @@ Updated 2026-12-31. This replaces the plan from 2026-12-29, which was written be
 
 | Step | New parts | Delivered (est.) | What it teaches | Move on when |
 | --- | --- | --- | --- | --- |
-| [1. Handheld gripper](#step-1-handheld-gripper) | $234 | $270 to $290 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
+| [1. Handheld gripper](#step-1-handheld-gripper) | $248 | $285 to $305 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
 | [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $756 | $1,010 to $1,110 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
 | [3. Second arm and rail](#step-3-second-arm-and-rail) | $568 | $830 to $930 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
-| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $996 | $1,160 to $1,280 | Driving between places | |
-| **All four** | **$2,554** | **$3,270 to $3,610** | | |
+| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,231 | $1,330 to $1,430 | Driving between places | |
+| **All four** | **$2,803** | **$3,455 to $3,775** | | |
 
 **Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "List" is
 [AhaRobot's parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) at 7.2 RMB per dollar; I couldn't open those Chinese shops to check today's price or stock.
-"Est." is a guess, used where I couldn't read a price. Delivered prices add 40% duty to parts that probably ship from China and a guess for freight from there.
+"Est." is a guess, used where I couldn't read a price, which includes everything on Amazon. Delivered prices add 40% duty to parts that probably ship from China and a guess for freight from there.
 They leave out sales tax, shipping within the US, agents' charges, tools and an onboard computer.
 
 The total is higher than in the [main parts list](README.md#candidate-modifications-and-their-parts-bom), which uses AhaRobot's Chinese prices and the small battery,
 and leaves out what only the steps need.
 
-## Ordering without a Taobao account
+## Parts without a confirmed US match
 
-Almost everything links to a shop that sells to the US. These parts are the exception. I found them only in Chinese shops, and they're marked **Chinese shop only** in the tables:
+Almost everything links to Amazon or another shop that sells to the US. Two kinds of part don't have a match I could confirm, and are marked **Chinese shop only** in the tables.
+Amazon sells similar ones, but I can't open its product pages, so sizes, loads and prices need checking there:
 
-| Part | Step | What else you could do |
+| Part | On Amazon | Check before buying |
 | --- | --- | --- |
-| Belt slide for each lift | 2, 3 | [FUYU FPB45 on Amazon](https://www.amazon.com/FUYU-Linear-Actuator-Motorized-Stepper/dp/B0BKSJ28NT) comes in travels from 100 to 2,200 mm. [VXB](https://vxb.com/products/fpb45-linear-stage-with-belt-drive-for-cnc-machine) lists it at $345 without saying the travel, so expect more than that for 1,550 mm. Its standard motor is a shorter one than AhaRobot's. Ask how much it can lift vertically, and compare its mounting holes with AhaRobot's CAD |
-| Hub motors and their forks | 4 | No match found. ODrive's [BotWheels](https://shop.odriverobotics.com/products/botwheels) ($269 a pair) work at 24 V, but were sold out, are larger (171 mm instead of 139 mm) and need a new mount |
-| Cut and drilled 30 mm profiles, flat brackets, T-nuts | 4 | Buy plain 30 x 30 and 30 x 60 mm profile with 8 mm slots, and cut and drill it yourself |
-| Casters | 4 | Any 5 in swivel casters of the same height |
+| Belt slide for each lift (steps 2, 3) | [FUYU FPB45](https://www.amazon.com/FUYU-Linear-Actuator-Motorized-Stepper/dp/B0BKSJ28NT), choosing 1,600 mm if offered, or [FUYU FBL60, 1,700 mm](https://www.amazon.com/FUYU-Driven-Linear-Actuator-High-Speed/dp/B0G48T3TSH). [Another seller](https://www.amazon.com/clp/B0DJV5VXG8) has 1,500 mm, 50 mm short of the plan | How much it can lift **vertically**, whether the length is travel or total length, and whether the arm's mount fits its carriage. VXB lists the FPB45 at [$345](https://vxb.com/products/fpb45-linear-stage-with-belt-drive-for-cnc-machine) without saying the travel, against $106 in this guide |
+| Hub motors and their forks (step 4) | [5 in, 24 V, gearless, with hall sensors](https://www.amazon.com/L-faster-Scooter-Brushless-Gearless-Sensor/dp/B07GF89WHW), a [5.5 in one](https://www.amazon.com/Inch-Brushless-Motor-Electric-Scooter/dp/B0B81RKWZP), or a [6.5 in one](https://www.amazon.com/24V36V48V-Scooter-Sensor-Diameter-Brushless/dp/B08R9T98QG), which climbs taller thresholds in simulation. [Brackets for 10 or 12 mm shafts](https://www.amazon.com/mounting-Bracket-Motors-shafts-2-piece/dp/B0HGRKLZJX) | The shaft size, so that the bracket fits. AhaRobot's wheel is 139 mm, so another size changes the base's height and its software settings |
 
-A buying agent can order these for you. With [Superbuy](https://www.superbuy.com/en/page/noviceguide/) you paste the Taobao, Tmall or JD link, pay, and it buys the part, then ships it to you.
-It says it charges [no service fee](https://ex.superbuy.com/en/page/guide/feecomposition) for those shops, only freight and customs. I haven't used it.
-The profile shop isn't one of those, so ask about that order. If you use an agent anyway, the [servos](https://item.taobao.com/item.htm?id=677268765345) are about $7 cheaper each there. **Ask about the slides before paying for anything**, because a box about 1.9 m long may be refused or cost a lot to send.
+If you'd rather have AhaRobot's exact parts, a buying agent should be able to order them. With [Superbuy](https://www.superbuy.com/en/page/noviceguide/) you paste the Taobao, Tmall or JD link, pay, and it buys
+the part, then ships it to you. It says it charges [no service fee](https://ex.superbuy.com/en/page/guide/feecomposition) for those shops, only freight and customs. I haven't used it.
+**Ask about the slides before paying for anything**, because a box about 1.9 m long may be refused or cost a lot to send.
 
 ## What you already have
 
@@ -56,29 +55,34 @@ Your **24 V ODrive isn't used**. It shuts off above 25.7 V, and the battery sits
 
 AhaRobot's real gripper and wrist camera on a printed handle that you move by hand. It fits either robot design.
 
-**Wait for the handle and trigger design before ordering the screws**, because their lengths depend on it. The rest won't change.
+The [handle and trigger](robot/cad/handheld/README.md) are fully 3D printed and now designed, with print files, assembly steps and the count behind each screw below.
+Nobody has printed or built one yet, so print the handle before ordering the rest if you want to try how it feels.
 
 | Part | Qty | Subtotal | Price | Used in the robot |
 | --- | --- | --- | --- | --- |
 | [Feetech STS3215 servo, **12 V, 30 kg·cm** (ST3215-C047)](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html), horns and screws in the box (1 gripper, 1 trigger) | 2 | $44 | Shop | Yes |
 | [MGN7 rail, 200 mm, with one MGN7C carriage](https://www.walmart.com/ip/19999150725) | 2 | $36 | Shop | Yes |
-| [MGN7C carriages, pack of 2](https://www.amazon.com/TEN-HIGH-linear-Miniature-Linear-Slider/dp/B078M5B1XZ), so each rail has two | 1 pack | $15 | Est. | Yes |
+| [MGN7C carriages, pack of 2](https://www.amazon.com/TEN-HIGH-linear-Miniature-Linear-Slider/dp/B078M5B1XZ), so each rail has two | 1 pack | $15 | Est., on Amazon | Yes |
 | [Arducam B0200 USB camera, 1080p, 100° view](https://www.arducam.com/arducam-1080p-low-light-wdr-usb-camera-module-for-computer-2mp-1-2-8-cmos-imx291-100-degree-wide-angle-mini-uvc-spy-webcam-board-with-microphone-3-3ft-1m-cable-for-windows-linux-mac-os.html), for the wrist. **Wait**, one of yours may do | 1 | $56 | Shop | Yes |
 | [Waveshare Servo Driver with ESP32](https://www.waveshare.com/servo-driver-with-esp32.htm) | 1 | $16 | Shop | Yes |
 | [SUNLU PETG-CF filament, 1.75 mm, 1 kg](https://sunlu.com/products/petg-cfpetg-carbon-fiber-3d-printer-filament-1kg) | 1 | $20 | Shop | Partly |
 | [12 V, 5 A plug-in adapter](https://www.adafruit.com/products/352), 5.5 x 2.1 mm plug | 1 | $25 | Shop | Bench use |
-| [M2 socket head screws](https://us.store.bambulab.com/products/m2-socket-head-cap-machine-screws-shcs), packs of 20: 1 of M2x4 (carriages, 16 used) and 2 of M2x6 (rails, 28 used) | 3 packs | $3.09 | Shop, "from" price | Yes |
+| [M2 socket head screws](https://us.store.bambulab.com/products/m2-socket-head-cap-machine-screws-shcs), packs of 20: 1 of M2x6 (10 used) and 2 of M2x8 (20 used) | 3 packs | $3.09 | Shop, "from" price | Yes |
 | [M2x6 countersunk Phillips screws](https://www.zoro.com/i/G409277130/), 100, servos to printed parts | 1 pack | $8.00 | Est. | Yes |
-| [M3x6 socket head screws, 100](https://www.zoro.com/i/G2651026/), servo horns to printed parts | 1 pack | $5.55 | Shop | Yes |
+| [M2 and M3 socket head screw and nut kit](https://www.amazon.com/Taiss-540PCS-Assortment-Washers-Printing/dp/B0D6R67GHD), for M3x8 (12 used), M3x10 (7), M3x16 (1), M3x20 (4) and M3 nuts (4) | 1 | $13 | Est., on Amazon | Yes |
+| [M2 heat-set inserts, 3 mm long, 3.5 mm outside, 100](https://www.amazon.com/kvohlum-Threaded-Inserts-Nut/dp/B0D3B4VDH4) (10 used). Pressed in with a soldering iron | 1 pack | $7.00 | Est., on Amazon | Yes |
+| Push button, 12 mm, momentary, normally open. **One of yours may do**; otherwise [this 5-pack](https://www.amazon.com/Momentary-Push-Button-Switch-Without/dp/B09BKZ68HF) | 1 | $0 | Not counted | No |
 | [USB-C to USB-A data cable, 1 m](https://www.adafruit.com/product/4474), servo driver to PC | 1 | $5.00 | Est. | Yes |
-| **Total** | | **$234** | | |
+| **Total** | | **$248** | | |
 
+- **Screws changed:** an earlier version listed M2x4 and M3x6. AhaRobot's CAD shows 6 mm of plastic under the finger screws, so M2x4 wouldn't reach.
 - **Carriage screws:** the [holes appear to be only 2.5 mm deep](https://www.lily-bearing.com/products/mgn7c2r130z0cm/), so a screw that's too long won't clamp.
-- **Carriages:** the US set has one per rail and the gripper needs two. Carriages from another brand may run a little loose or tight on the rail.
-  AhaRobot's own [rail with both](https://detail.tmall.com/item.htm?id=692620394964) is $5 at a Chinese shop.
-- **Servo:** AhaRobot's list doesn't name the version, but it powers them from 12 V. Don't buy the 7.4 V one.
+- **Carriages:** this set has one per rail and the gripper needs two. [This Amazon listing](https://www.amazon.com/MGN-Miniature-Linear-Rail-Blocks/dp/B0HBV9QWBD) has rails with two; if it offers MGN7C at 200 mm, buy two of those instead. Carriages from another brand may run a little loose or tight on the rail.
+- **Servo:** AhaRobot's list doesn't name the version, but it powers them from 12 V. Don't buy the 7.4 V one. Amazon has a [pack of 6](https://us.amazon.com/Robotics-Magnetic-Precision-Educational-Projects/dp/B0FLPQQ4FR), so compare the price before steps 2 and 3.
 - **Camera:** this isn't AhaRobot's camera, so its printed mount must be changed to fit (38 x 38 mm board, holes 28 or 34 mm apart). Send me photos of your USB board cameras first.
-- **Tags:** nothing to buy. Print AprilTags on matte paper and glue them to something flat.
+- **Trigger servo:** its gears come out so that it turns freely. Keep them for when it goes into the robot.
+- **Tags:** nothing to buy. Print [the tag sheet](robot/cad/handheld/print/tags.pdf) at 100 percent on matte paper.
+- **From home:** a small rubber band and two cable ties. One of your ESP32 boards reads the button.
 - **Lamp:** skip it unless pictures inside a laundry bag turn out too dark.
 
 ## Step 2: one arm on a fixed rail
@@ -119,7 +123,7 @@ The gripper, wrist camera, servo driver and two of the arm's servos come from st
   The converter was chosen because its page states an input range that covers the battery's 28.8 V while charging; AhaRobot's $14 one doesn't say.
 - **Emergency stop:** it should switch off the servos through the relay but leave the lift holding, or the arm may drop.
 - **Brake:** the lift may drop when power is cut, so don't leave it running alone without one. The separate brake only fits a motor with a shaft at the back.
-- **Slide:** get a quote for the slide, a motor with a brake, and shipping together. The [FUYU one from Amazon](#ordering-without-a-taobao-account) would probably cost at least $200 more each, but avoids shipping it from China.
+- **Slide:** get a quote for the slide, a motor with a brake, and shipping together. The [FUYU one on Amazon](#parts-without-a-confirmed-us-match) would probably cost at least $200 more each, but avoids shipping it from China.
 
 **Before ordering:**
 - Choose the robot design. The other one (`pitch_onepost`) has different arms and a shorter lift, so most of this step wouldn't carry over.
@@ -135,12 +139,12 @@ A second copy of the arm. Design the step 2 mount to hold both rails, spaced as 
 | **Chinese shop only:** [GT45 belt slide, **1,550 mm travel**](https://item.taobao.com/item.htm?id=802774996256), with 57115 stepper and photoelectric switch, motor on the right | 1 | $106 | Est., needs a quote | Yes |
 | [Feetech STS3215 servo, **12 V, 30 kg·cm** (ST3215-C047)](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html), horns and screws in the box | 12 | $264 | Shop | Yes |
 | [MGN7 rail, 200 mm, with one MGN7C carriage](https://www.walmart.com/ip/19999150725) | 2 | $36 | Shop | Yes |
-| [MGN7C carriages, pack of 2](https://www.amazon.com/TEN-HIGH-linear-Miniature-Linear-Slider/dp/B078M5B1XZ), so each rail has two | 1 pack | $15 | Est. | Yes |
+| [MGN7C carriages, pack of 2](https://www.amazon.com/TEN-HIGH-linear-Miniature-Linear-Slider/dp/B078M5B1XZ), so each rail has two | 1 pack | $15 | Est., on Amazon | Yes |
 | [Arducam B0200 USB camera, 1080p, 100° view](https://www.arducam.com/arducam-1080p-low-light-wdr-usb-camera-module-for-computer-2mp-1-2-8-cmos-imx291-100-degree-wide-angle-mini-uvc-spy-webcam-board-with-microphone-3-3ft-1m-cable-for-windows-linux-mac-os.html), for the wrist. **Wait**, one of yours may do | 1 | $56 | Shop | Yes |
 | [Waveshare Servo Driver with ESP32](https://www.waveshare.com/servo-driver-with-esp32.htm) | 1 | $16 | Shop | Yes |
 | [DM542T stepper driver](https://www.omc-stepperonline.com/digital-stepper-driver-1-0-4-2a-20-50vdc-for-nema-17-23-24-stepper-motor-dm542t), from its US stock | 1 | $24 | Shop | Yes |
 | [AXK2035 thrust needle bearings with washers, 2](https://www.newegg.com/p/325-003X-01AM2), with the 2 left from step 2 | 1 pack | $6.99 | Shop | Yes |
-| [M2 socket head screws](https://us.store.bambulab.com/products/m2-socket-head-cap-machine-screws-shcs), packs of 20: 1 of M2x4 (carriages, 16 used) and 2 of M2x6 (rails, 28 used) | 3 packs | $3.09 | Shop, "from" price | Yes |
+| [M2 socket head screws](https://us.store.bambulab.com/products/m2-socket-head-cap-machine-screws-shcs), packs of 20: 1 of M2x6 (rails, 6 used) and 2 of M2x8 (fingers, 20 used) | 3 packs | $3.09 | Shop, "from" price | Yes |
 | [Plug with screw terminals, 5.5 x 2.1 mm](https://www.adafruit.com/products/369), from the 12 V wiring to the servo driver | 1 | $2.00 | Shop | Yes |
 | [USB-C to USB-A data cable, 1 m](https://www.adafruit.com/product/4474) | 1 | $5.00 | Est. | Yes |
 | [ATO blade fuses](https://powerwerx.com/5-amp-ato-blade-fuse), 32 V, 7.5 A (second lift) | 2 | $0.78 | Shop | Yes |
@@ -157,12 +161,14 @@ Both arms and rails move onto the base.
 
 | Part | Qty | Subtotal | Price |
 | --- | --- | --- | --- |
-| **Chinese shop only:** [aluminium profiles, cut and drilled](https://www.jlcfa.com/serial/1874267829433.html), the 13 pieces listed below | 13 | $34 | List |
-| **Chinese shop only:** [flat 3060 corner bracket, 4 holes](https://item.taobao.com/item.htm?id=712704506157) | 8 | $2.89 | List |
-| **Chinese shop only:** [30-series M6 T-nuts, 50](https://item.taobao.com/item.htm?id=720521078724) (28 used) | 1 pack | $0.35 | List |
-| **Chinese shop only:** [HB-139 hub motor](https://item.taobao.com/item.htm?id=701653320007) | 2 | $61 | List |
+| [3030 aluminium profile, 500 mm, pack of 4](https://www.amazon.com/MECCANIXITY-Aluminum-Extrusion-European-Standard/dp/B0G2CPQFS3), 8 mm slots. Cut as listed below | 2 packs | $70 | Est., on Amazon |
+| [3060 aluminium profile, 500 mm](https://www.amazon.com/100-1200mm-Aluminum-Profiles-Extrusion-Extrusions/dp/B09KRZSPY2) | 2 | $40 | Est., on Amazon |
+| [30120 aluminium profile, 800 mm](https://www.amazon.com/Kwweeoo-Aluminum-Extrusion-Extruded-European/dp/B0DQKK787F) | 1 | $60 | Est., on Amazon |
+| [Flat plates for joining 30-series profile](https://www.amazon.com/ULTECHNOVO-Aluminum-Connector-Industrial-Profiles/dp/B0DJF9L5RW). Check the pack size and that the holes are 30 mm apart | 8 | $20 | Est., on Amazon |
+| [30-series M6 T-nuts, 8 mm slot, 50](https://www.amazon.com/clp/B09B3H4XM1) (28 used) | 1 pack | $12 | Est., on Amazon |
+| **Chinese shop only:** [HB-139 hub motor](https://item.taobao.com/item.htm?id=701653320007), 139 mm. See [Amazon candidates](#parts-without-a-confirmed-us-match) | 2 | $61 | List |
 | **Chinese shop only:** [front fork bracket for the HB-139](https://item.taobao.com/item.htm?id=587475331040) | 2 | $6.77 | List |
-| **Chinese shop only:** [5 in swivel casters, set of 4](https://detail.tmall.com/item.htm?id=770033791115) (2 used). Lowe's has [similar ones](https://www.lowes.com/pd/VEVOR-5-inch-Swivel-Plate-Caster-Wheels-4-Pack-5-in-Polyurethane-Swivel-Caster/5014869113), 155 mm tall, but I don't know if that height matches | 1 set | $6.38 | List |
+| [5 in swivel plate casters, set of 4](https://www.amazon.com/Service-Caster-Polyurethane-Casters-Non-Marking/dp/B07D4PK7P9) (2 used). Their height sets how level the base sits, so shim or change the mounting to match | 1 set | $60 | Est., on Amazon |
 | [M8x30 socket head screws, 50](https://www.zoro.com/zoro-select-m8-125-socket-head-cap-screw-plain-stainless-steel-30-mm-length-50-pk-m510400800030/i/G1723220/) (20 used) | 1 pack | $18 | Shop |
 | [M6x12 socket head screws, 50](https://www.zoro.com/zoro-select-m6-100-socket-head-cap-screw-plain-stainless-steel-12-mm-length-50-pk-m510500600012/i/G5355716/) (40 used) | 1 pack | $12 | Est. |
 | M8x16 socket head screws, head bracket. Any hardware store | 2 | $2.00 | Est. |
@@ -175,11 +181,20 @@ Both arms and rails move onto the base.
 | Braided cable sleeve, 16 mm (5/8 in), 25 ft, and a roll of double-sided mounting tape. Any hardware store | 1 each | $18 | Est. |
 | [40 x 40 mm aluminium profile, 600 mm, pack of 4](https://www.ebay.com/p/3079358520): cut one to 450 mm for the left arm's post | 1 pack | $40 | Shop |
 | Brackets for the post. **Don't buy yet**, not designed | 1 set | $10 | Est. |
-| **Chinese shop only:** braces for the tall slides, [3030 profile](https://www.jlcfa.com/serial/1874267829433.html), 1,200 mm, with brackets. May not be needed | 2 | $24 | Est. |
+| Braces for the tall slides, 3030 profile, 1,200 mm, with brackets. **Don't buy yet**, they may not be needed | 2 | $40 | Est. |
 | [Cast iron plates, 4 x 5 lb](https://www.walmart.com/ip/CAP-Barbell-20-lb-Standard-1-Weight-Plate-Set-5-lb-x-4/1971621709), low in the base. **Weigh the robot first** | 2 sets | $60 | Shop |
-| **Total** | | **$404** | |
+| **Total** | | **$638** | |
 
-The 13 profiles, as AhaRobot's list names them (enter the code at the [profile shop](https://www.jlcfa.com/serial/1874267829433.html)):
+Cut the profiles like this, which needs a saw with an aluminium blade, a drill press and a tap:
+
+| Bar | Pieces |
+| --- | --- |
+| 3030, 6 of the 8 bars | 500, 500, 380, 380, 230 + 230, and 290 mm |
+| 3060, 2 bars | 380 + 90, and 260 + 60 mm |
+| 30120, 1 bar | 330 + 330 mm |
+
+The holes are in AhaRobot's model codes below. TPW appears to mean that both ends are tapped, for M8 judging by the screws on its list; check that against its CAD first.
+The same pieces come cut, drilled and tapped from the [Chinese shop it uses](https://www.jlcfa.com/serial/1874267829433.html), for $34 before shipping, if you can order there.
 
 | Model code | Use | Qty | Each |
 | --- | --- | --- | --- |
@@ -214,7 +229,7 @@ Our tipping check assumed 30 kg low in the base, including the battery (9.6 kg) 
 | [Spring contacts for the dock, Same Sky CPG-86-TH-B](https://www.digikey.ca/en/product-highlight/s/same-sky/cpg-series-high-current-pogo-pins), 10 A each. **Don't buy yet**, the dock isn't designed | 6 | $10 | Shop |
 | **Total** | | **$593** | |
 
-**Step 4 total: $996.**
+**Step 4 total: $1231.**
 
 - **Battery:** this is the one suggested by the [battery sizing](sim/power/README.md): about 9 hours with a small computer, or 3 with a gaming PC on board. It isn't decided.
   AhaRobot's own [24 V, 20 Ah battery with a 3 A charger](https://item.taobao.com/item.htm?id=616044134291) (a Chinese shop) is $53 instead of $414 for this battery and charger, and gives about 3.4 hours

@@ -527,7 +527,7 @@ Still open: the last bowl on `pitch_onepost`. It needs 15 cm of room, goes in la
 - **After sliding a plate, the hand's travel counts more than the camera**, which can take the plate below for the one that was slid. The robot
   then kept pushing the top plate until it fell.
 - The robot is told what is in the load, so it knows that a pile holds more plates than the one on top.
-- Still from the simulator: where the robot, counter and racks are, what the planner avoids, and whether something seen is really a dish. Shapes
+- Still from the simulator: where the robot, counter and racks are (unless `--localize` is on), what the planner avoids, and whether something seen is really a dish. Shapes
   that match weakly (under 0.72) are ignored; the simulator's truth is used to drop any others with no dish within 5 cm.
 
 ```

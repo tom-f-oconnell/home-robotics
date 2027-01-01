@@ -29,7 +29,8 @@ printed handle. A second servo, unpowered, is the trigger: its angle sets how fa
 gripper opens. Using the real motor means the fingers, opening (12 cm) and squeeze match
 the robot. The hand's position comes from printed AprilTags on the handle, seen by a second,
 fixed camera. AhaRobot's own [remote-control handles](https://arxiv.org/html/2503.10070v1)
-are tracked this way with a webcam. The handle and trigger are my idea and still need designing.
+are tracked this way with a webcam. The [handle and trigger](../robot/cad/handheld/README.md)
+are designed, but not built yet.
 
 | Part | Qty | Subtotal | Price status | Used in the full robot |
 | --- | --- | --- | --- | --- |

@@ -100,6 +100,8 @@ class Belief:
         self.unsure = np.array(self.w.start, float)  # its own idea of how far off it may be, 1 sigma
         self.since = 0.0  # m driven, and turned as if on a circle of 1 m, since it last made sure
         self.driven = 0.0  # m, in all
+        self.mounts, self.learned = {}, {}  # per camera: how wrong it is about where that sits, and what it has worked out about it
+        self.seed = seed
         self.eyes = None  # called on arrival by grasping.drive_base: eyes(ctrl), see vision/landmarks.py
         self.looking = False
         self.looks = []  # corrections made, for the log
@@ -121,6 +123,13 @@ class Belief:
         e = self.at - self.d.qpos[self.base]
         e[2] = (e[2] + np.pi) % (2 * np.pi) - np.pi
         return e
+
+    def mount(self, name, pos, rot):
+        """How wrong the robot is about where this camera sits (m and rad, 1 sigma each): one error per run, whoever looks."""
+        if name not in self.mounts:
+            rng = np.random.default_rng([8800 + self.seed, *name.encode()])
+            self.mounts[name] = pos * rng.standard_normal(3), rot * rng.standard_normal(3)
+        return self.mounts[name]
 
     def set_base(self, x, y, turn, why=""):
         """The robot has worked out where it stands."""
