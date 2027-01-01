@@ -1,5 +1,6 @@
 """Candidate: sift lumps out of a tray of loose grains with a slotted scoop."""
 
+from contextlib import nullcontext
 import re
 
 import cv2
@@ -177,6 +178,12 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
     floor of the tray in lanes, lift it, shake the loose grains back through the slots, look whether something is
     left on it, and only then tip it into the container. A lane that brought something up is combed again. Done when at most
     `leave` (a fraction) of the bed has not been combed: the scoop doesn't get into the corners."""
+    # brushing the tray's rim with both fingers is not picking the tray up
+    with ctx.world.stays(tray) if hasattr(ctx.world, "stays") else nullcontext():
+        return _sift(ctx, tray, scoop, container, hand, max_passes, shakes, leave)
+
+
+def _sift(ctx, tray, scoop, container, hand, max_passes, shakes, leave):
     r = ctx.robot
     park_idle(ctx, hand)
     if ctx.memory.get("tool_in_hand", {}).get(hand, {}).get("item") != scoop:
@@ -184,11 +191,15 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
     s = _Scoop(ctx, scoop, hand)
     look(ctx, tray)
     t = _Tray(ctx, tray)
+    out_of_reach = []
     lanes, log, failed, worked, looks, seen = _lanes(t, s), [], {}, set(), 0, []
     missed, reached, jams = {}, set(), 0
     dead = 0  # lanes in a row that could not be reached
+    backed = False  # whether it has backed out to open floor since the last pass
     later, tried_at = [], None  # lanes the robot could not get to from where it stood
     while len(log) < max_passes:
+        if not holding_checks(ctx, scoop, [hand])[0].passed:
+            break
         if dead >= 30:  # no way in for the rest: report how much is combed rather than search for ever
             lanes, later, dead = [], [], 0
         gain = lambda q: (q.cells & t.todo).sum() * q.liking * 0.8 ** failed.get(q.h, 0) * (1.3 if q.h in worked else 1.0)
@@ -215,6 +226,11 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
         if before is not None:  # for the record only
             entry["truly_touched"] = [str(k) for k, v in r.other_contact.items() if v["peak_n"] > before.get(k, 0.0) + 2.0]
         if entry["result"].startswith("no way t") and "container" not in entry["result"]:
+            if not backed and entry.get("why", {}).get("no_route"):  # wedged between tray and container: try again from open floor
+                backed = _back_out(ctx)
+                if backed:
+                    continue
+            out_of_reach.append(entry)
             lanes.remove(lane)
             dead += 1
             if "from here" in entry["result"]:
@@ -225,7 +241,7 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
                 if missed[lane.steep] == 5 and lane.steep not in reached:  # some arms can't hold the scoop that steep down here
                     lanes = [q for q in lanes if q.steep != lane.steep]
             continue
-        dead = 0
+        dead, backed = 0, False
         reached.add(lane.steep)
         worked.add(lane.h)
         caught = entry.get("jammed") and entry["result"] in ("nothing on the scoop", "held back")
@@ -254,7 +270,7 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
     checks = [Check("bed_combed", combed >= 1 - leave, round(combed, 3), 1 - leave, "robot", "part of the bed whose last pass brought nothing up"),
               Check("no_lump_seen_in_tray", not seen, [np.round(p, 3).tolist() for p in seen], "none", "sim_state", real_robot="head camera looks into the tray"),
               ] + holding_checks(ctx, scoop, [hand])
-    return SkillResult.from_checks(checks, "sift:", {"scoops": log, "no_way": sum(failed.values())})
+    return SkillResult.from_checks(checks, "sift:", {"scoops": log, "no_way": sum(failed.values()), "out_of_reach": out_of_reach[-40:]})
 
 
 def lumps_in(ctx, tray):
@@ -369,10 +385,37 @@ def _way_to_tip(ctx, s, cc, h, hand, ignore, swing=False):
     return None
 
 
+def _most(why):
+    """The commonest reasons in plan()'s `stats`."""
+    return dict(sorted(((k, v) for k, v in why.items() if isinstance(v, int)), key=lambda k: (k[0] != "no_route", -k[1]))[:4])
+
+
 def _past(why, n):
     """Whether any spot that plan() tried (its `stats`) failed only after the first n poses."""
     at = [re.search(r"pose (\d+)", k) for k in why]
     return any(a is None or int(a.group(1)) >= n for a in at)
+
+
+def _back_out(ctx):
+    """Straight out to where there is more room, as far as 0.8 m, without turning. True if it moved."""
+    r, carried = ctx.robot, carried_bodies(ctx)
+    x, y, yaw = r.base_pose()
+    for far in (0.8, 0.5, 0.3):
+        for off in np.radians((180, 165, 195, 150, 210, 120, 240, 90, 270, 60, 300)):
+            to = (x + far * np.cos(yaw + off), y + far * np.sin(yaw + off), yaw)
+            if not (r.keep_out and r.keep_out(*to)) and r.route_clear([to], carried)[0]:
+                return not drive(ctx, to, "out to open floor")
+    return False
+
+
+def _ease(r, hand, pose, js):
+    """To a pose close by. If that takes the arm in quite another shape, round by a planned way: going straight, the
+    elbow swings over and sweeps the scoop along with it. False if there is no such way."""
+    if np.abs(np.asarray(js)[1:] - r.arm_joints(hand)[1:]).max() > 0.6 and not r.arm_to(hand, js):
+        r.move_hands({hand: (pose[0] + [0, 0, 0.10], r.tcp_pose(hand)[1])}, 1.0, steps=3)
+        return False
+    r.move_hands({hand: pose}, 0.8, steps=3, joints={hand: js})
+    return True
 
 
 def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
@@ -388,6 +431,7 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
         why = {}
         if find(nearest=False, stats=why) is not None:  # quick: is there any spot to do it from?
             break
+        entry["why"] = _most(why)
         if not _past(why, len(dig)):  # nowhere even the push itself works, so another way up won't help
             return "no way to reach it"
     else:
@@ -398,7 +442,9 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
     s.look(ctx)
     for again in range(3):  # looking from there can show that the tray or scoop sits otherwise: then from a better place
         dig, rise, top = lane.poses(t, s, sink)
-        plan = find()
+        why = {}
+        plan = find(stats=why)
+        entry["why"] = _most(why)
         if plan is None:
             return "no way there from here"
         if drive(ctx, plan.base, "to the tray"):
@@ -431,7 +477,8 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
             r.move_hands({hand: (dig[0][0] + [0, 0, 0.10], r.tcp_pose(hand)[1])}, 1.0, steps=3)
             return "no way there from here"
         js = q[hand][:-2]
-        r.move_hands({hand: dig[0]}, 0.6, steps=2, joints={hand: js[0]})
+        if not _ease(r, hand, dig[0], js[0]):
+            return "no way there from here"
     h = lane.h + t.yaw
     if hasattr(ctx, "truth") and sees(ctx):  # for the record only
         entry["truly_off_mm_mm_deg"] = {t.item: ctx.world.miss(t.item), scoop: ctx.world.miss(scoop)}
@@ -448,7 +495,8 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
             if q is None:
                 return "no way there from here"
             js = q[hand][:-2]
-            r.move_hands({hand: dig[0]}, 0.8, steps=3, joints={hand: js[0]})
+            if not _ease(r, hand, dig[0], js[0]):
+                return "no way there from here"
         lag, done = 0.0, [(dig[0], js[0])]
         for q, j in zip(dig[1:], js[1:]):  # slowly, and let the hand catch up: the litter can hold a weak wrist back
             lag = max(lag, r.move_hands({hand: q}, 1.5, steps=3, correct=1, joints={hand: j})[hand])

@@ -371,7 +371,12 @@ class SeenWorld(SimpleWorld):
                 got = find([frames[want]], i, guess)
             else:  # close to where it was last seen, or else further off
                 got = self._by_shape(frames[want], i, guess, SEEN_SD) if i in self.seen else None
-                got = self._by_shape(frames[want], i, guess, sd) if got is None else got
+                for _ in range(3):  # it came out further off than expected, so the expectation still holds it back: again from there
+                    if got is None or i not in self.seen or i == self.anchor or np.linalg.norm(got[0] - self.pose(i)[0]) < SEEN_SD[0]:
+                        break
+                    self.place(i, *got)
+                    got = self._by_shape(frames[want], i, got, SEEN_SD) or got
+                got = self._by_shape(frames[want], i, self.pose(i), sd) if got is None else got
             if got is not None and got is not True and i == self.anchor and i in self.seen:
                 self._stand_by(i, got)
                 frames = {}  # what comes next is seen from where the robot now knows it stands
