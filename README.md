@@ -23,7 +23,7 @@ closes its own fingers and holds things by friction.
 | [Load the dishwasher](sim/dishwasher_loading/README.md) from a full counter | **works** | 57 of 60 pieces, three layouts | by camera |
 | [Unload dishes](sim/design_study/README.md) onto high shelves | **works** | 32 of 32 dishes, three layouts. Filmed again on one of them, 10 of 11 | by camera |
 | [Put cutlery away](sim/design_study/README.md#a-slotted-basket-for-teaspoons---insert-3---sorted---wells-2026-12-31) in its drawer | partly | 17 of 25 pieces from a plain basket; 45 of 52 from a slotted, sorted one (40 of 52 plain on the same layouts) | by camera |
-| [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with the optional [wider hand](#the-wider-hand) | 31 of 32 | by camera |
+| [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with [larger pads and a stand in the rack](sim/bowl_placement/README_grips.md#a-printed-stand-in-the-rack) | 99 of 120, a third of them slippery | exact |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md#by-camera) | **works** | 2 of 2 runs on new layouts | by camera |
 | [Dose laundry detergent](sim/detergent/README.md) from a jug with a tap | **works** | 6 of 6 runs on new layouts | by camera |
 | [Wash its own fingers](sim/hand_washing/README.md), or slip covers on and off | **works** | Wash in two small tubs in the sink 6 of 6 layouts, on the counter 3 of 3, covers 9 of 9, most used while building. Germs aren't simulated | by camera |
@@ -31,11 +31,12 @@ closes its own fingers and holds things by friction.
 | [Serve wet cat food](docs/new_tasks/wet_food.md) | **works** | 8 of 8 layouts, four of them new; about 7 minutes each | by camera |
 | [Clean the litter box](docs/new_tasks/litter_box.md) | mostly | 3 of 4 layouts, all used while building it. The miss: one clump left and the lid not seated | by camera |
 | [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | partly | floor clear in 3 of 4 new rooms; every check passed in 2 | by camera |
-| [Mop a room](docs/new_tasks/wetjet_mopping.md) | partly | all checks passed in 4 of 4 runs, covering 54 to 62% of the open floor. By camera, at least 90% of the planned floor in 2 of 7 runs, and only one of those passed every check | exact |
+| [Mop a room](docs/new_tasks/wetjet_mopping.md) | partly | all checks passed in 4 of 4 runs, covering 54 to 62% of the open floor. By camera, 4 of 7 whole runs got at least 90% of the planned floor, and a few more stopped early | exact |
+| [Dust shelves and furniture](docs/new_tasks/dusting.md) | partly | tables and shelves mostly 75 to 95% dusted. By camera it's being tested, one piece of furniture at a time | exact |
 | [Clear a 3D printer's bed](docs/task-learning.md) | mostly | 5 of 6 layouts, with the stock robot | exact |
 | [Find its way in a home](robot/mapping/README.md) it has never seen | mostly | seven simulated houses: maps at least 99% of the floor it can reach in six; in the seventh a baseball bat in a doorway kept it out of over a third. Finds 49 of 69 things its chores need. Switched off and on, it knew its place within 12 cm in 47 of 48 tries (both designs) | by camera |
 | [Put folded clothes in drawers](sim/clothes_storage/README.md) | partly | 36 of 40 garments, if the drawers are [arranged for the robot](sim/clothes_storage/README.md#arranging-the-drawers-for-the-robot---arranged); 29 of 120 in ordinary ones | exact |
-| [Play with the cat](docs/new_tasks/cat_play.md) | mostly | 16 of 18 layouts, with a rubber cord in place of the string. Not yet run by camera in this version | exact |
+| [Play with the cat](docs/new_tasks/cat_play.md) | mostly | 16 of 18 layouts, with a rubber cord in place of the string. By camera, two games so far: one passed every check, the other missed one by 3 cm | exact |
 | [Fold clothes](sim/laundry_folding/README.md) in adult sizes | **not yet** | no garment has passed on simulated cloth | exact |
 
 ### Dishes
@@ -60,7 +61,7 @@ closes its own fingers and holds things by friction.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/wet_food.webp" width="100%" alt="The robot opens a can and serves wet food"><br><b>Serve wet food</b> (17x speed)<br>Opens the can with a hook, turns the food out, throws the can away. Exact positions in this clip; it also works by camera</td>
-<td width="50%" valign="top"><img src="docs/clips/cat_play.webp" width="100%" alt="The robot waves a wand toy for a simulated cat"><br><b>Play with a wand toy</b>, exact positions (sped up)<br>An older version with a plain string. With a rubber cord it now passes 16 of 18</td>
+<td width="50%" valign="top"><img src="docs/clips/cat_play.webp" width="100%" alt="The robot waves a wand toy for a simulated cat"><br><b>Play with a wand toy</b>, by camera (5x speed while playing, 12x before and after)<br>This run passed every check. The blue part is the optional cover over the base</td>
 </tr>
 </table>
 
@@ -70,6 +71,10 @@ closes its own fingers and holds things by friction.
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/clear_floor.webp" width="100%" alt="The robot picks things up off the living room floor"><br><b>Clear the floor for a vacuum</b>, exact positions (sped up)<br>By camera, 2 of 4 new rooms passed every check</td>
 <td width="50%" valign="top"><img src="docs/clips/mop.webp" width="100%" alt="The robot mops a room, with the wet floor in blue"><br><b>Mop a room</b>, exact positions (about 155x speed)<br>Blue is wet floor. It moves a chair out of the way first</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/clips/dust.webp" width="100%" alt="The robot dusts a dresser with a duster"><br><b>Dust a dresser</b>, exact positions (24x speed)<br>87% of the top dusted. The other hand moves small things aside and puts them back</td>
+<td width="50%"></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/clear_print_bed.webp" width="100%" alt="Clear a 3D printer's bed: sheet off, print into the bin, sheet back, wipe"><br><b>Clear a 3D printer's bed</b>, exact positions, stock robot (15x speed)<br>5 of 6 room layouts pass every check</td>
@@ -85,16 +90,16 @@ closes its own fingers and holds things by friction.
   [unconfirmed](sim/laundry_folding/README.md), because of simulator faults found on 2026-12-31. That's why there is no folding clip here.
 - **Putting clothes away in ordinary drawers.** The tray can only lay things flat, and the bottom drawer is out of reach. It works when everything lies
   flat in the upper three drawers. Trousers still slip most often, and by camera those arranged drawers haven't been tried.
-- **Playing with the cat by camera.** The version that works with exact positions hasn't been run by camera yet, and older camera runs were not reliable. The
-  misses left are with a bold cat that lands on the robot or wedges itself beside it. It also needs a camera at the back of the base, which isn't in the parts list.
-- **Mopping by camera** usually leaves too many gaps. This is being worked on.
+- **Playing with the cat by camera** has only been done twice with the current version. The misses with exact positions are mostly a bold cat that lands on the robot or wedges
+  itself beside it. It also needs a camera at the back of the base, which isn't in the parts list.
+- **Mopping by camera** still leaves gaps or stops early in about half of the runs. This is being worked on.
 - **Teaspoons** are the cutlery it misses most. The slotted basket helps.
 - **Clearing the floor by camera:** it overlooked a bottle in one room, and the base sometimes brushes things.
 
 ## How far to trust this
 
 - **Small samples.** Mostly one run per layout. Some layouts were also used while fixing the code; "new" ones weren't.
-- **Friction is assumed:** mostly 1.5 for the fingers, as for rubbery pads.
+- **Friction is assumed:** mostly 1.5 for the fingers, as for rubbery pads. [A stress test](sim/stress/README.md) shows which guesses break the chores first: the arm's accuracy, finger friction and finger force.
 - **Even by camera, some things are given:** the shapes of furniture, dishes and tools, the arms' exact joint angles, and for loading what is in the
   load. The camera's errors are guesses, and the scenes are evenly lit and tidy. What dim light, a glaring TV and dirty lenses do to it is [measured separately](sim/lighting/README.md), one look at a time, not over whole chores. The dishwasher, counter and the robot's own place are found by camera in the results above, but that is an option (`--localize`).
 - **Water, litter, food and the cat are simplified.** Folded clothes in the drawer task can't unfold. Each write-up lists what is faked.
@@ -120,6 +125,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `sim/grasp_model/` | NVIDIA's GraspGen-X grasps on our dishes, compared with the hand-written ones (CPU is fine) |
 | `sim/clothes_storage/` | Pairing socks from a picture, learning what is kept in which drawer, and putting folded clothes there (MuJoCo, CPU is fine) |
 | `sim/houses/` | [Whole furnished houses](sim/houses/README.md) with junk on the floor, for testing the mapping (MuJoCo, CPU is fine) |
+| `sim/stress/` | [Stress test](sim/stress/README.md): the chores with friction, force, weights, camera and arm errors made worse |
 | `sim/lighting/` | Optional [real light, camera noise and dirty lenses](sim/lighting/README.md), how dark it may be for each task, and turning on the light |
 | `sim/clear_floor/` | Picking loose things up off the floor for a robot vacuum, putting them away, and putting the rest back (MuJoCo, CPU is fine) |
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
@@ -127,6 +133,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `sim/litter_box/` | A litter corner with a covered box, scoop and small trash can with a drawstring bag, for [cleaning the litter box](docs/new_tasks/litter_box.md) |
 | `sim/cat_feeding/` | A sink, tap, pitcher, dry food dispenser and bowls on the floor, for [refilling the cat's water and dry food](docs/new_tasks/water_and_dry_food.md) (MuJoCo, CPU is fine) |
 | `sim/cat_wet_food/` | Opening a can and [serving wet food](docs/new_tasks/wet_food.md), (MuJoCo, CPU is fine) |
+| `docs/new_tasks/` | One page for each of the newer chores, with a clip, results and what is faked: [cat play](docs/new_tasks/cat_play.md), [litter box](docs/new_tasks/litter_box.md), [water and dry food](docs/new_tasks/water_and_dry_food.md), [wet food](docs/new_tasks/wet_food.md), [clearing the floor](docs/new_tasks/clear_floor.md), [mopping](docs/new_tasks/wetjet_mopping.md), [dusting](docs/new_tasks/dusting.md) |
 | `sim/mopping/` | [Mopping a room with a Swiffer WetJet](docs/new_tasks/wetjet_mopping.md), (MuJoCo, CPU is fine) |
 | `sim/compute/` | How long chores spend thinking, and what they'd take on other computers and over bad Wi-Fi; a [speed test](sim/compute/speed_test.py) for a real Raspberry Pi |
 | `sim/power/` | Battery energy and peak power of the dishwasher chores, with a suggested battery and charging dock |
@@ -218,7 +225,7 @@ Stock AhaRobot costs about $990 without the computer, by its own
 | [Lift 35 cm taller](#lift-35-cm-taller-and-an-optional-wider-hand-about-95) | about $65 |
 | 45 cm post for one arm | about $20, est. |
 | **Robot with these** | **about $1.14k** |
-| Optional: [wider hand](#the-wider-hand), if the [bowl test](robot/cad/handheld/bowl_test.md) shows it's needed | about $30 |
+| Optional: [wider hand](#the-wider-hand), only if the [bowl test](robot/cad/handheld/bowl_test.md) shows that pads and a stand aren't enough | about $30 |
 | Recommended: [bigger battery, charger and dock](sim/power/README.md) | about $405 |
 
 The tables below list only what changes. Prices were checked on 2026-12-29. RMB prices
@@ -295,7 +302,7 @@ Prices were checked on 2026-12-30.
 ### Lift 35 cm taller, and an optional wider hand (about +$95)
 
 The gripper reaches the front of a shelf at 1.40 m instead of none, and about 1.50 m pointing down (est.) instead of 1.15 m. The post adds the
-rest. The wider hand is optional: the stock one did every shelf test in the design study. Bowls are the reason to consider it.
+rest. The wider hand isn't needed: the stock one did every shelf test in the design study, and manages bowls with larger pads and a stand in the rack.
 
 | Part | Qty | Unit | Subtotal | Price status |
 | --- | --- | --- | --- | --- |
@@ -326,11 +333,11 @@ It opens to 18 cm instead of 12, with flat 3 x 5 cm pads. That takes more than n
 - **Weight at the wrist:** about 40 g more per hand (est.).
 - **Drawback:** opened wide, the hand is at least 5 cm wider, which matters between dishes in a rack.
 
-**Is it needed?** Not settled. From the counter to the rack and on to a high shelf, two wider hands got 37 of 40 simulated bowls there, one wider and one stock hand 29,
-and two stock hands 13, or 30 with larger pads and a printed stand in the rack. [Clips of each way and how it fails](sim/bowl_placement/README_grips.md). The [bowl test](robot/cad/handheld/bowl_test.md) will check it with real bowls before anything more is bought.
+**Is it needed?** Not in simulation. From the counter to the rack and on to a high shelf, over three levels of slipperiness, two stock hands with larger printed pads and a printed stand in the rack
+got 99 of 120 bowls there, two wider hands 92, and one of each 90. [Clips of each way and how it fails](sim/bowl_placement/README_grips.md). The [bowl test](robot/cad/handheld/bowl_test.md) will check the grip with real bowls.
 Plates come out the same and cups load with either hand. Clothes give no clear reason either way: the wider hand carried
 7 of 12 folded towels and the stock one 5 of 12 ([run](docs/runs/release_1229/README.md)), which could be chance. With at least the extra 40 g and
-at most 37 N (8.3 lbf) per finger instead of 40 N (9 lbf), bowls and cups still load (4 bowls and 2 to 4 cups, one try each; see "Bowls with one
+at most 37 N (8.3 lbf) instead of 40 N (9 lbf), shared by the two fingers, bowls and cups still load (4 bowls and 2 to 4 cups, one try each; see "Bowls with one
 hand" in [the loading README](sim/dishwasher_loading/README.md)). A 10% loss would leave about 36 N (8.1 lbf), which wasn't tried.
 
 ### For folding clothes: silicone on the fingers' inner faces (about +$16)

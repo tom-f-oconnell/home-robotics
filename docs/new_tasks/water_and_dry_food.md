@@ -1,5 +1,9 @@
 # Refilling the cat's water and dry food
 
+<img src="../clips/cat_water_food.webp" width="640" alt="The robot refills the cat's water and dry food">
+
+*`tall_onepost` refills both bowls. Left: the whole kitchen. Right: close up. **By camera:** it finds the pitcher, tap, dispenser and bowls itself. 21x speed.*
+
 Simulation only, December 2026. Task: `homebot/tasks/refill_cat_water_and_food.json`. The robot takes a
 1 litre decanter from the counter, fills it at the tap (one hand holds it, the other works the lever), pours it
 into the water bowl on the floor and puts it back. Then it turns the knob of a dry food dispenser, carries the
