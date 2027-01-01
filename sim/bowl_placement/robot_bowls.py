@@ -108,6 +108,24 @@ class HandCheck:
         mujoco.mj_forward(self.m, self.d)
         return P.clear_grips(self.m, self.d, self.hand, k, shape)
 
+    def easy(self, grips, k):
+        """Of the grips() just found, those where the fingers can also close without meeting a wire, even if the hand is 4 mm too deep
+        or not deep enough. A finger that stops at a wire lets the bowl slip."""
+        rt, out = scene.ITEM_TYPES["bowl"].dims[1], []
+        d2 = mujoco.MjData(self.m)
+        mujoco.mj_copyData(d2, self.m, self.d)
+        P.put(self.m, d2, k, np.array([-3.0, -3.0, 0.5]), np.eye(3))  # the fingers are meant to touch this one
+        hand = P.hb.Hand(self.m, d2)
+        for grip in grips:
+            q, Q, o = grip[0], grip[1], grip[4]
+            for w, deep in [(w, z) for w in np.linspace(o, min(rt, o), 4) for z in (-0.004, 0.004)] if grip[3] == "across" else ():
+                hand.put(q + deep * Q[:, 2], Q, w)
+                if P.touching(self.m, d2):
+                    break
+            else:
+                out.append(grip)
+        return out
+
 
 FLIP = np.diag([-1.0, -1.0, 1.0])  # the same grip with the hand rolled half a turn
 
@@ -165,7 +183,13 @@ def take_out(ctrl, env, name, shape, notes, seed=0, kinds=("across", "rim", "foo
     stage = "no room for the hand"
     p, R = d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
     grips = env.check.grips(m, d, int(name[-1]), shape)
-    for kind in kinds:
+    # not the same again that has just failed, and rather one with room to close
+    new = [q for q in grips if not any(np.linalg.norm(q[0] - f) < 0.015 and np.trace(q[1].T @ F) > 1 + 2 * np.cos(np.radians(12)) for f, F in env.failed.get(name, ()))]
+    grips = new or grips
+    easy = env.check.easy(grips, int(name[-1]))
+    notes.append(f"{len(grips)} grips, {len(easy)} with room to close")
+    found = grips
+    for kind, grips in [(k, easy if s else found) for k in kinds for s in ((1, 0) if k == "across" and easy else (0,))]:
         mine = [q for q in grips if (q[3] if isinstance(q[3], str) else "rim") == kind]
         if kind != "foot":  # held by the rim a bowl can only be let go the right way up; held across, either way
             mine = [(q, Q @ F, a, how, o) for q, Q, a, how, o in mine for F in (np.eye(3), FLIP)
@@ -208,6 +232,7 @@ def take_out(ctrl, env, name, shape, notes, seed=0, kinds=("across", "rim", "foo
             if env.eyes:
                 env.eyes.held(name)
             return stage
+        env.failed.setdefault(name, []).extend((mine[opt // 2][0], mine[opt // 2][1] @ F) for F in (np.eye(3), FLIP))
         g.set_gripper(ctrl, S, o, seconds=0.5)
         fs.go(ctrl, qs[1], 1.0)
         fs.go(ctrl, qs[0], 1.0)
@@ -488,7 +513,7 @@ def on_tines(env, k, shape, xy) -> float:
 
 def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=None, load=False, vision=False):
     env, shape = build(robot, bowl, seed, spots := starts(bowl, place, seed), hand, not load, 0.05 if place == "plates" else -0.10)
-    env.check, env.hook, env.hand = HandCheck(bowl, hand), None, hand
+    env.check, env.hook, env.hand, env.failed = HandCheck(bowl, hand), None, hand, {}
     m, d = env.model, env.data
     real_m, real_d = m, d  # for the score, and for putting bowls down by magic
     env.eyes = None
