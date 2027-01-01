@@ -1,6 +1,6 @@
 {
   "name": "clear_floor",
-  "version": 2,
+  "version": 3,
   "author": "claude (project thread)",
   "scene": "clear_floor",
   "description": "Pick up what lies on the floor, put away what has a home, set the rest on the cabinet or a table, let the robot vacuum run, then put the rest back where it was.",
@@ -31,7 +31,11 @@
           "skill": "put_away",
           "args": {
             "item": "$item",
-            "no_home": ["cabinet", "dining_table", "coffee_table"]
+            "no_home": [
+              "cabinet",
+              "dining_table",
+              "coffee_table"
+            ]
           }
         }
       ]
@@ -45,6 +49,35 @@
       },
       "on_fail": "continue",
       "why": "the vacuum would run into anything left"
+    },
+    {
+      "id": "tidy_again",
+      "for_each": "left_over",
+      "order": "nearest",
+      "passes": 2,
+      "on_fail": "continue",
+      "why": "what was only seen now, or was dropped on the way",
+      "steps": [
+        {
+          "id": "pick",
+          "skill": "pick_up",
+          "args": {
+            "item": "$item"
+          }
+        },
+        {
+          "id": "put",
+          "skill": "put_away",
+          "args": {
+            "item": "$item",
+            "no_home": [
+              "cabinet",
+              "dining_table",
+              "coffee_table"
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "leave",

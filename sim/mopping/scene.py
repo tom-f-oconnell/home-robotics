@@ -7,6 +7,7 @@ planner in homebot/coverage.py.
 
 from __future__ import annotations
 
+import copy
 import math
 import sys
 from pathlib import Path
@@ -16,7 +17,7 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [p for p in (str(REPO), str(REPO / "sim" / "rooms")) if p not in sys.path]
-from room import make_room  # noqa: E402
+from room import _overlap, make_room  # noqa: E402
 
 from homebot import coverage  # noqa: E402
 from homebot.core import Check  # noqa: E402
@@ -35,8 +36,9 @@ class Floor:
 
     EVERY = 0.01  # s between looks
 
-    def __init__(self, m, cells, size, nx, ny, origin, robot):
-        self.m, self.cells, self.size, self.nx, self.ny, self.origin, self.robot = m, cells, size, nx, ny, origin, robot
+    def __init__(self, m, cells, size, nx, ny, origin, on_floor=None):
+        """on_floor: for the robot's own record (see setup): says whether it has the pad on the floor."""
+        self.m, self.cells, self.size, self.nx, self.ny, self.origin, self.on_floor = m, cells, size, nx, ny, origin, on_floor
         n = len(cells)
         self.sprayed, self.mopped, self.wet = np.zeros(n, bool), np.zeros(n, bool), np.zeros(n, bool)
         self.passes = np.zeros(n, np.int16)
@@ -65,7 +67,7 @@ class Floor:
             return
         self._next = d.time + self.EVERY
         f = 0.0
-        for i in range(d.ncon):
+        for i in range(d.ncon if self.on_floor is None else 0):
             c = d.contact[i]
             if self.pad in (c.geom1, c.geom2) and self.floor in (c.geom1, c.geom2):
                 mujoco.mj_contactForce(m, d, i, self._f6)
@@ -73,7 +75,7 @@ class Floor:
         self.pad_force = f
         p, R = d.geom_xpos[self.pad], d.geom_xmat[self.pad].reshape(3, 3)
         now = np.zeros(len(self.cells), bool)
-        if f > PRESS_N and abs(R[2, 2]) > 0.998:
+        if self.on_floor() if self.on_floor else f > PRESS_N and abs(R[2, 2]) > 0.998:
             idx = self._box(p[0], p[1], 0.17)
             loc = (self.cells[idx] - p[:2]) @ R[:2, :2]
             idx = idx[(np.abs(loc[:, 0]) < wetjet.PAD[0]) & (np.abs(loc[:, 1]) < wetjet.PAD[1])]
@@ -100,7 +102,7 @@ class Floor:
             hit = (loc[:, 0] > 0.02) & (loc[:, 0] < wetjet.SPRAY_LEN) & (np.abs(loc[:, 1]) < w0 + (w1 - w0) * loc[:, 0] / wetjet.SPRAY_LEN)
             self.sprayed[idx[hit]] = True
             self.wet[idx[hit]] = True
-        base = self.robot.base_pose()
+        base = [float(d.qpos[m.joint(j).qposadr[0]]) for j in ("base_x", "base_y", "base_yaw")]
         now_on = set()
         for k, (q, r) in enumerate(zip(coverage.wheel_points(base), coverage.WHEEL_R)):
             idx = self._box(q[0], q[1], r)
@@ -157,8 +159,8 @@ def build(seed: int | None = 0, robot: str | None = None, chairs: int = 2, movab
     x0, x1 = -room.length / 2 - HALL, room.length / 2
     nx, ny = int(round((x1 - x0) / size)), int(round(room.width / size))
     gx, gy = np.meshgrid(x0 + (np.arange(nx) + 0.5) * size, -room.width / 2 + (np.arange(ny) + 0.5) * size, indexing="ij")
-    floor = Floor(env.model, np.c_[gx.ravel(), gy.ravel()], size, nx, ny, (x0, -room.width / 2), env.robot)
-    env.hooks.append(floor.step)
+    floor = Floor(env.model, np.c_[gx.ravel(), gy.ravel()], size, nx, ny, (x0, -room.width / 2))
+    env.hooks.append(lambda m, d: floor.step(env.model, env.data))  # what really happens, whatever the robot believes
     env.props.update(room=room, floor=floor, exit_pose=start, hall=HALL, standing={"wetjet": ((wall[0] - 0.13, wall[1]), (0.16, 0.16), 0.0)})
     env.robot.wait(0.3)
     return env, room, wetjet.item(wall, yaw)
@@ -172,8 +174,75 @@ def setup(seed, run_dir, movable=()):
                        contact_bodies={"right": ["wetjet"], "left": ["wetjet_button"]},
                        layout={"length": room.length, "width": room.width, "door": list(room.door),
                                "furniture": {f.name: [*map(float, f.xy), float(f.yaw)] for f in room.furniture}})
-    ctx.memory["floor"] = env.props["floor"]
+    ctx.memory["floor"] = ctx.memory["wet_map"] = env.props["floor"]
+    if env.belief is not None:
+        _by_eye(ctx, env)
     return ctx, env, ctx.rec
+
+
+SHIFTED = (0.02, 0.02, math.radians(1.5))  # m, m, rad, 1 sigma, at most twice that: how far furniture is from where the map has it
+
+
+def _shift_furniture(env):
+    """People push sofas and chairs about: the real pieces stand a little off the robot's map, but not into each other or a wall."""
+    b, room = env.belief, env.props["room"]
+    real = copy.deepcopy(room)
+    rng = np.random.default_rng([env.seed or 0, 77])
+    for f in real.furniture:
+        solid = [r for n, rs in real.footprints(legs=True).items() if n != f.name for r in rs] + [(tuple(q.center[:2]), tuple(q.half[:2]), q.yaw) for q in real.walls()]
+        was = f.xy, f.yaw
+        for _ in range(30):
+            dx, dy, a = np.array(SHIFTED) * np.clip(rng.standard_normal(3), -2, 2)
+            real.move(f.name, (was[0][0] + dx, was[0][1] + dy), was[1] + a)
+            if not any(_overlap(*mine, *other) for mine in real.footprints(legs=True)[f.name] for other in solid):
+                break
+        else:
+            real.move(f.name, *was)
+            continue
+        if env.model.body(f.name).id in b.nth:  # it can be moved: the robot has it where the map says
+            k = b.nth[env.model.body(f.name).id]
+            q = env.data.qpos[b.seven[k]].copy()
+            q[:2], q[3:] = f.xy, (math.cos(f.yaw / 2), 0, 0, math.sin(f.yaw / 2))
+            env.data.qpos[b.seven[k]] = q
+            mujoco.mj_forward(env.model, env.data)
+            b.refresh()
+        else:
+            b.shift_real(f.name, dx, dy, a)
+    env.props["real_room"] = real
+
+
+def _by_eye(ctx, env):
+    """The robot goes by its eyes (homebot/eyes.py): it gets a finder for the mop, and keeps its own record of where it is wet."""
+    from vision.held_tool import HeldTool, NarrowCamera
+
+    _shift_furniture(env)
+    w, r, real = ctx.world, env.robot, env.props["floor"]
+    w.feel("wetjet_button")  # it hears the pump
+    eye = ctx.memory["mop_eye"] = {(540, 960): HeldTool(w.m), (1080, 1920): HeldTool(w.m, size=(1080, 1920))}
+    rest = ctx.tools.get("swiffer_wetjet")["location"]["rests_at"]
+    state = ctx.memory["mop_state"] = {"on_floor": False, "sure": [0, 0]}
+
+    def find(frames, item, guess):
+        hand = next((h for h in r.hands if ctx.memory.get("held", {}).get(h) == item), None)
+        got = eye[frames[0].rgb.shape[:2]].find(frames[0], w.d, guess, hand=hand and r.tcp_pose(hand), floor=state["on_floor"] or hand is None, rest=None if hand else rest)
+        state["sure"][0 if got.sure else 1] += 1
+        if not got.sure:
+            return None
+        for j, a in zip(("wetjet_pitch", "wetjet_roll"), eye[540, 960].level(got.R)[0]):
+            w.b.joint[j] = float(a)
+        return got.pos, got.R
+
+    def along():  # points on the mop, where the robot has it
+        p, R = w.pose("swiffer_wetjet")
+        head = [[a * 0.16, b * 0.16, -wetjet.JOINT_H] for a in (-1, 1) for b in (-1, 1)]
+        return p + np.r_[[[0, 0, 0], [0, 0, wetjet.LENGTH]], head] @ R.T
+
+    near = w.cameras["head_cam", (540, 960), None] = NarrowCamera(w.m, "head_cam", size=(540, 960), depth="none", seed=w.seed)
+    near.watch = along
+    w.finders["swiffer_wetjet"] = find
+    mine = ctx.memory["wet_map"] = Floor(w.m, real.cells, real.size, real.nx, real.ny, real.origin, on_floor=lambda: state["on_floor"])
+    env.hooks.append(lambda m, d: mine.step(w.m, w.d))
+    w.mislay("swiffer_wetjet")
 
 
 def _mopped(ctx):

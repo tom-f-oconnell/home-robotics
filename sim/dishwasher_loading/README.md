@@ -534,6 +534,11 @@ Still open: the last bowl on `pitch_onepost`. It needs 15 cm of room, goes in la
 MUJOCO_GL=egl python sim/dishwasher_loading/scripts/full_load.py --robot pitch_onepost --hand stock --seeds 0 1 2 [--vision]
 ```
 
+#### A slotted cutlery basket (`--insert 3 --sorted --wells`)
+
+With these options each piece goes alone into an empty slot of the compartment for its kind. By camera on unused layouts, both robots got 116 of 120 pieces there
+([details](../design_study/README.md#without-slots-in-the-basket-and-loading-the-slotted-one-2027-01-01)). `--only` loads just some kinds and `--save FILE` keeps where the cutlery stands.
+
 ### Bowls in a sink, and why a low object under the rim doesn't help
 
 The optional sink (`SINK`, `scene.SINK`) is a 45 x 40 cm basin left of the counter, 20 cm
