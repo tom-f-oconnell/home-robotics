@@ -26,4 +26,4 @@ def item(name: str, label: str, xy) -> dict:
     r = R_OUT - WALL
     return dict(id=name, name=label, kind="container", sim_body=name, location=dict(place="feeding mat", pos=[xy[0], xy[1], 0.0], known=True),
                 size_m=[2 * R_OUT, 2 * R_OUT, HEIGHT], mass_kg=MASS, opening=dict(center=[0, 0, HEIGHT], half_size=[r, r]), radius=r,
-                floor=FLOOR, uses=["cat food and water"])
+                floor=FLOOR, profile=[[0.0, R_OUT], [HEIGHT, R_OUT]], inside=[[FLOOR, r]], uses=["cat food and water"])

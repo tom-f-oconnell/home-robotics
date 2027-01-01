@@ -1205,6 +1205,8 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
     tool = ctx.memory.get("tool_in_hand", {}).get(hand)
     if tool is None or tool["item"] != item:
         return SkillResult(False, [Check("start_tool_in_hand", False, source="robot")], "start:no_tool")
+    if sees(ctx):  # work can have turned it in the fingers
+        tool["rel"] = item_grasp_rel(ctx, item, [hand])[hand]
 
     def aim():
         home, yaw = home_of(ctx, loc)

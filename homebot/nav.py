@@ -33,6 +33,7 @@ class Navigator:
         """bounds (x0, x1, y0, y1): the part of the world worth searching (a room and just outside its door)."""
         self.turn_cost, self.reverse_cost, self.bounds = turn_cost, reverse_cost, bounds or (-6, 6, -6, 6)
         self.last, self._now = {}, None
+        self.touch = TOUCH
 
     # -------------------------------------------------------------- the search
     def _cost(self, a, b):
@@ -49,7 +50,10 @@ class Navigator:
                 for q, dist in r.near_things(p, self._carried).items():
                     if dist < self._start_near.get(q, 1.0) - 0.005:
                         good = False
-                        self.last["blocked"] = [r.m.geom(i).name or r.m.body(r.m.geom_bodyid[i]).name for i in q]
+                        names = [r.m.geom(i).name or r.m.body(r.m.geom_bodyid[i]).name for i in q]
+                        self.last["blocked"] = names
+                        what = tuple(r.m.body(r.m.geom_bodyid[i]).name for i in q)
+                        self.last.setdefault("by", {})[what] = self.last.get("by", {}).get(what, 0) + 1
                         break
             self._seen[k] = good
         return self._seen[k]
@@ -194,7 +198,7 @@ class Navigator:
                 k = (p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1]), p[2] + t * dyaw)
                 if k not in self._fine:
                     near = self._r.near_things(k, self._carried)
-                    self._fine[k] = any(d < min(TOUCH, self._start_near.get(g, 1.0) - 0.004) for g, d in near.items())
+                    self._fine[k] = any(d < min(self.touch, self._start_near.get(g, 1.0) - 0.004) for g, d in near.items())
                 if self._fine[k]:
                     return True
             p = q

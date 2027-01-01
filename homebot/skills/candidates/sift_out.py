@@ -19,6 +19,7 @@ from homebot.skills.manipulation import (
 OFF_WALL = 0.010  # m the scoop stays off the tray's walls: about what a look at the tray is off by
 OVER_RIM = 0.025  # m of room over the tray's rim: a scoop that rests on it is twisted in the fingers, and then slides over the lumps
 TIP_UP = 0.009  # m above the tray's floor the tip's middle is sent to
+HAND_ROOM = 0.012  # m to spare under the hand, over the tray and its litter
 JAMMED = 0.012  # m the hand trails by when the tines have caught on something
 HELD_BACK = 0.025  # m the hand trails its orders by when the scoop is caught on something: that lane isn't combed
 
@@ -164,11 +165,11 @@ def _lanes(t, s):
        success="the scoop has been through the whole bed, the last pass through every part brought nothing up, and no lump is to be seen in the tray",
        recovery="comb the parts it has not been through from another side; shake longer if clean grains go into the trash",
        hands="one", status="candidate", tags=("scoop", "sift", "clean"))
-def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", max_passes: int = 30, shakes: int = 8, leave: float = 0.02):
+def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", max_passes: int = 30, shakes: int = 8, leave: float = 0.08):
     """Comb a tray of loose grains for lumps, most of which are buried and can't be seen: push the scoop along the
     floor of the tray in lanes, lift it, shake the loose grains back through the slots, look whether something is
     left on it, and only then tip it into the container. A lane that brought something up is combed again. Done when at most
-    `leave` (a fraction) of the bed has not been combed."""
+    `leave` (a fraction) of the bed has not been combed: the scoop doesn't get into the corners."""
     r = ctx.robot
     park_idle(ctx, hand)
     if ctx.memory.get("tool_in_hand", {}).get(hand, {}).get("item") != scoop:
@@ -226,6 +227,7 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
             break
     else:
         seen = lumps_in(ctx, tray)
+    _tuck_scoop(ctx, s, hand, item_bodies(ctx, scoop) + tuple(ctx.world.loose_objects()))  # held out, it would bar the way to its stand
     combed = 1 - float(t.todo.mean())
     checks = [Check("bed_combed", combed >= 1 - leave, round(combed, 3), 1 - leave, "robot", "part of the bed whose last pass brought nothing up"),
               Check("no_lump_seen_in_tray", not seen, [np.round(p, 3).tolist() for p in seen], "none", "sim_state", real_robot="head camera looks into the tray"),
@@ -349,7 +351,9 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
     r = ctx.robot
     ignore = item_bodies(ctx, scoop) + tuple(ctx.world.loose_objects())
     s.look(ctx)
-    find = lambda **k: r.plan({hand: dig + rise + [top]}, near=dig[2][0][:2], ignore=ignore, tol=0.01, carried=carried_bodies(ctx),
+    # planned with room below the hand when it is lowest: it passes over the tray's wall, which may stand some mm off
+    spare = lambda: [(p - [0, 0, HAND_ROOM], R) for p, R in rise[:2]]  # noqa: E731
+    find = lambda **k: r.plan({hand: dig + rise + [top] + spare()}, near=dig[2][0][:2], ignore=ignore, tol=0.01, carried=carried_bodies(ctx),
                               radii=(0.38, 0.46, 0.54), **k)
     for sink in ("deep", 0.024, 0.0):
         dig, rise, top = lane.poses(t, s, sink)
@@ -372,13 +376,13 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
         t.find(ctx)
         s.look(ctx)
         dig, rise, top = lane.poses(t, s, sink)
-        q = r.reachable_here({hand: dig + rise + [top]}, ignore=ignore, tol=0.01)
+        q = r.reachable_here({hand: dig + rise + [top] + spare()}, ignore=ignore, tol=0.01)
         if q is not None:
             break
     else:
         return "no way there from here"
     entry["stood_again"] = again
-    js = q[hand]  # the arm's own way of reaching each pose, checked against what stands around
+    js = q[hand][:-2]  # the arm's own way of reaching each pose, checked against what stands around
     if r.arm_to(hand, js[0]):
         r.move_hands({hand: dig[0]}, 0.5, joints={hand: js[0]})
     else:
@@ -390,12 +394,12 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
         if s.look(ctx) < 0.004:
             break
         dig, rise, top = lane.poses(t, s, sink)
-        q = r.reachable_here({hand: dig + rise + [top]}, ignore=ignore, tol=0.01)
+        q = r.reachable_here({hand: dig + rise + [top] + spare()}, ignore=ignore, tol=0.01)
         if q is None:
             entry["held_otherwise_out_of_reach"] = True  # digging with the old aim would miss, or press on the rim
             r.move_hands({hand: (dig[0][0] + [0, 0, 0.10], r.tcp_pose(hand)[1])}, 1.0, steps=3)
             return "no way there from here"
-        js = q[hand]
+        js = q[hand][:-2]
         r.move_hands({hand: dig[0]}, 0.6, steps=2, joints={hand: js[0]})
     h = lane.h + t.yaw
     if hasattr(ctx, "truth") and sees(ctx):  # for the record only
@@ -409,10 +413,10 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
             r.wait(0.5)
             s.look(ctx)
             dig, rise, top = lane.poses(t, s, sink, up)
-            q = r.reachable_here({hand: dig + rise + [top]}, ignore=ignore, tol=0.01)
+            q = r.reachable_here({hand: dig + rise + [top] + spare()}, ignore=ignore, tol=0.01)
             if q is None:
                 return "no way there from here"
-            js = q[hand]
+            js = q[hand][:-2]
             r.move_hands({hand: dig[0]}, 0.8, steps=3, joints={hand: js[0]})
         lag, done = 0.0, [(dig[0], js[0])]
         for q, j in zip(dig[1:], js[1:]):  # slowly, and let the hand catch up: the litter can hold a weak wrist back

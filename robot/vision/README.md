@@ -94,6 +94,8 @@ One head camera per run, so that there is one mounting error, and score with the
 
 Trust a `Fix` only if it is `sure`. A part narrower than about 2 cm is under 15 pixels at 1 m: go closer, with the wrist camera. Stereo depth smears the
 robot's own arm over what is beside it, and see-through or shiny things barely show in depth, so find those by their outline in the colour picture.
+Try every finder on scenes without the thing too: one for the cat looked perfect until it also saw a cat at furniture edges in nearly every empty
+picture. `joint_head_pan` is positive to the robot's right, `joint_head_tilt` is negative upwards.
 
 ## Commands
 
@@ -248,6 +250,19 @@ Loaded in all: 90 of 120, against 99 to 101 when told. Runs marked cloud ran in 
 Not realistic yet: the map has every piece of furniture in its exact shape, the camera has no lens distortion, the
 size of the wheel errors is a guess, and in these kitchens the robot was put in place, not driven. The simulator still says how far the door, racks
 and drawer are open.
+
+## Round things and water levels
+
+`levels.py` works on one picture with the camera's pose, for things whose shape is known. It uses no learned model and no depth, so see-through things are fine.
+
+- `find_round(frame, profile, guess, z)`: a round thing standing upright (decanter, cup, bowl), up to 10 cm from the guess. Typically 3 to 6 mm off
+  from 1 m; from 1.7 m and a low angle it can be 2 cm off along the line of sight, so look again from close by.
+- `find_flat(frame, corners, thick, guess)`: a flat plate lying level, such as a machine's foot on a counter. 3 to 5 mm off, once 11.
+- `water_level(frame, pos, inside, floor, top)`: the water line on the far wall of an open bowl, measured from the rim in the same picture. Within 3 mm.
+- `rise(before, frame, ...)`: water climbing in a clear container held still, from what has changed since the first picture. Within 3 mm.
+
+Simulated water and plastic don't bend light. Reading a level through a real decanter will be harder than these figures suggest. `homebot/amounts.py`
+turns levels into millilitres, and follows a pour by the container's tilt. The cat feeding task uses all of it.
 
 ## With the OAK-D
 
