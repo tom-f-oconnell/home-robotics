@@ -19,7 +19,7 @@ E lux has a * E / pi cd/m2, and the sensor counts the photons of that.
     rig = make_rig(m, d, "evening")       # or from the environment, as Camera does:
     HOMEBOT_LIGHT=evening                 # one of PRESETS
     HOMEBOT_LUX=10                        # scale all light so that this much falls on the work surface or floor in front of the robot
-    HOMEBOT_LAMP=300                      # the robot's own lamp beside its head camera, in lumens
+    HOMEBOT_LAMP=300 HOMEBOT_LAMP_AT=-0.25,0   # the robot's own lamp in lumens, and where: m to the right of its head camera and above it
 """
 
 from __future__ import annotations
@@ -102,6 +102,7 @@ class Rig:
     floor: tuple = (0.35, 0.28, 0.20)
     scale: float = 1.0  # all light but the robot's own times this
     own: float = 0.0  # lumens of the lamp on the robot's head
+    own_at: tuple = (0.0, 0.06)  # m, to the right of the camera and above it
 
     def lumens(self) -> float:
         return self.scale * (sum(x.lumens for x in self.lamps if x.on) + sum(np.pi * p.nits * p.area for p in self.patches))
@@ -293,8 +294,8 @@ class Light:
         raw.scene(d, self.see_through)
         self.data, self.small, rays = d, [], []
         own = []
-        if rig.own and head is not None:  # 6 cm above the camera: a wide cone the way it looks, and not scaled with the room's light
-            own = [Lamp("own", tuple(head[0] - 0.06 * head[1][:, 1]), rig.own, "spot", tuple(head[1][:, 2]), beam=90.0, size=0.01, colour=NEUTRAL)]
+        if rig.own and head is not None:  # beside the camera: a wide cone the way it looks, and not scaled with the room's light
+            own = [Lamp("own", tuple(head[0] + head[1][:, :2] @ [rig.own_at[0], -rig.own_at[1]]), rig.own, "spot", tuple(head[1][:, 2]), beam=90.0, size=0.01, colour=NEUTRAL)]
         self.glow = [x for x in rig.lamps if x.on and x.lumens * rig.scale > 1e-9]
         for x in [*self.glow, *own]:
             k = 1.0 if x in own else rig.scale
@@ -576,6 +577,8 @@ class Light:
 # ------------------------------------------------------------------------------------------ rooms
 ROOM: tuple | None = None  # ((x, y, z) low corner, high corner), for a scene that knows its room
 
+BARE_WALL: int | None = None  # a wall on which no window, TV or mirror may hang, as the scene has things there: 0 at high x, 1 high y, 2 low x, 3 low y
+
 
 def room_of(m, d):
     """The box of the room the robot is in: what the scene says, its walls, or round what stands still and the robot."""
@@ -652,6 +655,8 @@ def _base(m, d, seed):
         return p, _facing(n)
 
     k = int(rng.integers(4))
+    if BARE_WALL is not None:
+        k = BARE_WALL + 1
     ceiling = [Lamp("ceiling", (*(c[:2] + rng.uniform(-0.15, 0.15, 2) * [sx, sy]), hi[2] - 0.08), 1500, "panel", size=0.17, switch="main")]
     if max(sx, sy) > 5:
         ceiling = [replace(ceiling[0], name=f"ceiling{j}", pos=tuple(np.where(np.arange(3) == (0 if sx > sy else 1), c + s * (hi - lo) / 4, ceiling[0].pos)))
@@ -741,6 +746,7 @@ def from_environment(m, d, seed=0) -> Rig | None:
         return None
     rig = make_rig(m, d, name, seed)
     rig.own = float(os.environ.get("HOMEBOT_LAMP", "0") or 0)
+    rig.own_at = tuple(float(x) for x in os.environ.get("HOMEBOT_LAMP_AT", "0,0.06").split(","))
     return rig
 
 
