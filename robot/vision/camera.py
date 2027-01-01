@@ -83,7 +83,7 @@ class DepthFaults:
 @dataclass
 class Mounting:
     """How wrong the robot is about where its camera is: hand-eye calibration plus joint
-    slack. Drawn once per run, constant while it lasts."""
+    slack. Drawn once per run, constant while it lasts, and fixed to the camera (it turns with the head and the base)."""
     pos: float = 0.003  # m, 1 sigma per axis
     rot: float = np.radians(0.3)  # rad, 1 sigma per axis
 
@@ -165,6 +165,9 @@ class Camera:
         k = 0.0 if perfect else 1.0
         self.dp = k * mt.pos * self.rng.standard_normal(3)
         self.dr = k * mt.rot * self.rng.standard_normal(3)
+        self.shared = bool(b and mounting is None and not perfect)
+        if self.shared:  # a robot has one head camera, however many scripts look through it
+            self.dp, self.dr = b.mount(name, mt.pos, mt.rot)
         grey = self.pair.grey if self.depth == "pair" and not perfect else None
         for h, w in (size, *(grey[:1] if grey else ())):
             m.vis.global_.offwidth, m.vis.global_.offheight = max(m.vis.global_.offwidth, w), max(m.vis.global_.offheight, h)
@@ -213,6 +216,9 @@ class Camera:
             from belief import move
 
             f = self.see(b.d)
+            if self.shared and self.name in b.learned:  # what it has worked out about its camera, see Landmarks.find_camera
+                p, r = b.learned[self.name]
+                f.pos, f.R = f.pos + f.R @ p, f.R @ _turn(r)
             f.pos, f.R = move(b.E, f.pos, f.R)
             return f
         cam = m.camera(self.name).id
@@ -230,7 +236,7 @@ class Camera:
                 depth = self._spoil(d, depth, f)
         depth[depth > self.faults.max_range] = 0
         R = d.cam_xmat[cam].reshape(3, 3) * [1, -1, -1]  # MuJoCo looks along -z, y up
-        return Frame(rgb, depth, f, d.cam_xpos[cam] + self.dp, _turn(self.dr) @ R)
+        return Frame(rgb, depth, f, d.cam_xpos[cam] + R @ self.dp, R @ _turn(self.dr))
 
     # ---------------------------------------------------------- two ordinary cameras
     def _photo(self, d, rgb, depth, f, gain):

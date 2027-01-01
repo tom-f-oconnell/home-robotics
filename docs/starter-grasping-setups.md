@@ -3,6 +3,9 @@
 What it would cost to collect real grasping data before buying a whole robot. Pricing and
 advice only: nothing has been ordered or built. Prices checked 2026-12-29.
 
+**To order parts, use the [buying guide](../BUYING_GUIDE.md) instead.** It is newer, has exact parts and links that work without
+a Taobao account, and its prices replace the ones here.
+
 | Setup | Parts | Landed in the US (est.) | Works for which robot |
 | --- | --- | --- | --- |
 | 1. Handheld: the robot's own gripper and camera on a handle | about $130 | $200 to $230 | both candidates (same gripper) |
@@ -26,7 +29,8 @@ printed handle. A second servo, unpowered, is the trigger: its angle sets how fa
 gripper opens. Using the real motor means the fingers, opening (12 cm) and squeeze match
 the robot. The hand's position comes from printed AprilTags on the handle, seen by a second,
 fixed camera. AhaRobot's own [remote-control handles](https://arxiv.org/html/2503.10070v1)
-are tracked this way with a webcam. The handle and trigger are my idea and still need designing.
+are tracked this way with a webcam. The [handle and trigger](../robot/cad/handheld/README.md)
+are designed, but not built yet.
 
 | Part | Qty | Subtotal | Price status | Used in the full robot |
 | --- | --- | --- | --- | --- |

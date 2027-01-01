@@ -183,11 +183,19 @@ hand straight down. T-shirts Seen_0 and Seen_5 pass on both too. Known miss: T-s
 **Long trousers on simulated cloth so far** (Seen_8, 3090, Dec 31, layers at 0.25, one run per design, continued from recordings between fixes, so
 not one unbroken run): folds 1 to 4 (the two outer and two inner leg folds) landed 0.5 to 6 cm from their marks, once 11 cm. The first end went over 7 cm
 (tall_onepost) and 8.5 cm (pitch_onepost) off. The second end, with the waist, was lost by both: its layers don't stop at the same place. One layer sticks out 2 cm
-on one and 3 to 5 cm on the other, so the hand got that and only the edge of the rest. Now the hand goes that much further in if it is 1 to 2.5 cm
-(`LIP_SHORT`, `LIP_LONG`), and turns the single layer over the others first if it is more. Checked without cloth only. No whole garment has been folded on
-valid cloth yet. `--ends-from RECORDING FOLD` continues a recording; add `--ends-done 1` if one end is over already.
+on one and 3 to 5 cm on the other, so the hand got that and only the edge of the rest. Now the hand goes that much further in (`end_step`).
+On tall_onepost (Jan 1) the waist end then landed 9.5 cm off, and all seven folds were made for the first time. But the last one, the pile in half, took the
+4.6 cm thick end, half of its layers slid out as the hand rose, and it ended 22 cm off (41 x 50 cm). It now takes the thinner end; not run yet.
+So no whole garment has been folded well on valid cloth yet. `--ends-from RECORDING FOLD` continues a recording; add `--ends-done 1` if one end is over already.
 
-**T-shirt on simulated cloth so far** (same conditions): both sides land 1 to 5 cm off on both designs. The first crease ended up 4 to 7 cm too near its edge on
+**The pitch arms lost the ends of both garments.** They can tip a hand only straight away from their shoulder, not to their left or right. An upright hand
+rests its inner finger on the cloth, so the outer finger stays above the bottom layers, slides over them and takes the top ones only. Gripping a
+ridge works better (`ridge`): the hand pushes the edge in along the table with its fingers shut, goes up, looks, opens 7 cm and grips the ridge. On pieces
+of 16 x 10 cm (`run_ridge_bench.sh`, 15 cases, one each) a 6 cm push carried the trousers' hems and the T-shirt's hem over to within 0.3 to 4 cm; at the
+waist only part came along; straight down failed in all six. Not run on a whole garment yet. Fingertips bent by 30 degrees would be another way
+(`run_bent_bench.sh`).
+
+**T-shirt on simulated cloth so far** (same conditions): both sides land 1 to 5 cm off on both designs. The strip they leave is 38 to 41 cm wide, so a narrow fold along it follows (`narrow`). The first crease ended up 4 to 7 cm too near its edge on
 the pitch arms, which left the second side out of reach, so it now goes 2.5 cm further (`CREASE_BACK`).
 
 **Layers now start to slide late.** On tilted cloth (`layer_friction.py`, one run per case, 0.5 s) they hold when they should, but at friction 0.5

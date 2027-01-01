@@ -158,7 +158,8 @@ def main():
                 Path(args.pictures).mkdir(parents=True, exist_ok=True)
                 f = eyes.camera.see(b.bd)
                 P, _ = eyes.marks.expect(b.bd)
-                uv = f.project(f.pos + P @ f.R.T).round().astype(int)
+                f = eyes.marks.line_up(b.bd, f, b.at)
+                uv = f.project(P).round().astype(int)
                 im = f.rgb.copy()
                 for i in range(-1, 2):
                     for j in range(-1, 2):

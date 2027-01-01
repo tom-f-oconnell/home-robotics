@@ -53,7 +53,7 @@ def piece(path, kind, asset, y, depth=0.16, width=0.12, fold=None, end=None):
 
 def bench(a):
     t0 = time.perf_counter()
-    urdf, fingers = gb.make_hand(a.robot)
+    urdf, fingers = gb.make_hand(a.robot, longer=a.longer)
     fn.au.ROBOT_URDF = urdf
     v, c0, tri = piece(a.cloth, a.garment, a.asset, a.y, *a.size, a.fold, a.end)
 
@@ -97,10 +97,26 @@ def bench(a):
             frame()
 
     x = gb.X_EDGE + a.inset
+    if a.shove:  # closed fingers first push the edge in along the table, so that all its layers stand up in a ridge; then that is gripped
+        g = a.closed / 2
+        st["g"] = g
+        st["p"] = np.array([gb.X_EDGE - 0.035, 0, TT + low(g, 0) + 0.06])
+        sim.set_robot_pose(pose())
+        go(0.3, st["p"] - [0, 0, 0.059])
+        go(0.8, st["p"] + [0.035 + a.shove, 0, 0])
+        c = frames[-1]
+        c = c[(np.abs(c[:, 1]) < 0.01) & (c[:, 0] < st["p"][0] + 0.08)]
+        ridge = c[c[:, 2] > c[:, 2].max() - 0.004, 0].mean()
+        print(f"ridge {1000 * (c[:, 2].max() - TT):.0f} mm high, {1000 * (ridge - st['p'][0]):.0f} mm past the hand; edge now {1000 * (c[:, 0].min() - gb.X_EDGE):.0f} mm in")
+        marks["shoved"] = len(frames) - 1
+        x = ridge + a.inset
+        go(0.4, st["p"] + [0, 0, 0.06])
+        go(0.4, [x, 0, st["p"][2]], g=a.opening / 2)
     at = np.array([x, 0, TT + low(st["g"], b) + 0.001])
     start = at - [0.05, 0, 0] if a.lean else at
-    st["p"] = start + [0, 0, 0.05]
-    sim.set_robot_pose(pose())
+    if not a.shove:
+        st["p"] = start + [0, 0, 0.05]
+        sim.set_robot_pose(pose())
     if a.lean:
         go(0.5, start)
     else:  # straight down, one finger on each side of the edge, until the cloth presses back
@@ -132,16 +148,16 @@ def bench(a):
     x1 = gb.X_EDGE + 2 * LINE - a.inset
     c = frames[-1]
     under = np.hypot(c[:, 0] - x1, c[:, 1]) < 0.03
-    drop = np.array([x1, 0, c[under, 2].max() + low(fg.GRIP_RELEASE, 0) + 0.004])
+    drop = np.array([x1, 0, c[under, 2].max() + low(fg.GRIP_RELEASE, b if a.bent else 0) + 0.004])
     s0, arc = st["p"].copy(), LINE
 
     def over(f):
         return s0 + f * (drop - s0) + [0, 0, arc * np.sin(np.pi * f)]
 
-    go(1.0, lambda f: over(f / 2), lean=lambda f: b * (1 - f / 2))
+    go(1.0, lambda f: over(f / 2), lean=lambda f: b if a.bent else b * (1 - f / 2))
     marks["half"] = len(frames) - 1
     held = float((np.linalg.norm(frames[-1][edge] - st["p"], axis=1) < 0.04).mean())
-    go(1.0, lambda f: over((1 + f) / 2), lean=lambda f: b * (1 - f) / 2)
+    go(1.0, lambda f: over((1 + f) / 2), lean=lambda f: b if a.bent else b * (1 - f) / 2)
 
     def off():
         want = 2 * (gb.X_EDGE + LINE) - c0[edge, 0].mean()
@@ -155,11 +171,11 @@ def bench(a):
     go(0.7, drop + [0, 0, 0.08])
     marks["left"] = len(frames) - 1
     up = int((frames[-1][:, 2] > TT + 0.05).sum())
-    shapes = gb.solids(a.robot)
+    shapes = gb.solids(a.robot, a.longer)
     e = tangle_check.edges_of(tri)
     rest = np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1)
     worst = {k: float((np.linalg.norm(frames[i][e[:, 0]] - frames[i][e[:, 1]], axis=1) / rest).max()) for k, i in marks.items()}
-    r = dict(lean=a.lean, yaw=a.yaw, inset_mm=round(a.inset * 1000), force=a.force, friction=fn.MU, garment=a.garment, y=a.y, hard=a.hard, press=a.press, points=len(v), above_mm=round(above * 1000), gap_mm=gap, squeeze=round(push, 2),
+    r = dict(lean=a.lean, yaw=a.yaw, inset_mm=round(a.inset * 1000), shove_mm=round(a.shove * 1000), longer_mm=round(a.longer * 1000), bent=a.bent, opening_mm=round(a.opening * 1000), force=a.force, friction=fn.MU, garment=a.garment, y=a.y, hard=a.hard, press=a.press, points=len(v), above_mm=round(above * 1000), gap_mm=gap, squeeze=round(push, 2),
              held=round(held, 2), off_cm=[before, off()], deep=[gb.through(shapes, frames[i], tri, hands[i]) for i in marks.values()],
              stretch=[round(x, 1) for x in worst.values()], up=up, seconds=round(time.perf_counter() - t0))
     print(json.dumps(r), flush=True)
@@ -177,6 +193,9 @@ def main():
     ap.add_argument("--y", type=float, default=0.276)
     ap.add_argument("--fold", type=int, default=None, help="the cloth as it lay when this fold was planned (default: the recording's first frame)")
     ap.add_argument("--end", choices=("left", "right"), default=None, help="this end of the strip instead of the edge facing the robot; --y is then the x along it")
+    ap.add_argument("--shove", type=float, default=0.0, help="m: first push the edge in by this much with closed fingers, then grip the ridge (--inset past it)")
+    ap.add_argument("--longer", type=float, default=0.0, help="m: the finger outside the edge reaches this much further down (grasp_bench.add_blade)")
+    ap.add_argument("--bent", action="store_true", help="the fingers keep their --lean to the end: an upright hand whose fingers are bent that much")
     ap.add_argument("--yaw", type=float, default=90.0)
     ap.add_argument("--lean", type=float, default=30.0)
     ap.add_argument("--inset", type=float, default=0.025)

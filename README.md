@@ -4,6 +4,9 @@ Planning and simulation for a low-cost home robot that folds laundry and loads a
 unloads a dishwasher, and that can be taught further tasks, such as clearing a 3D printer's
 bed, mopping, or feeding a cat. Nothing here targets real hardware yet.
 
+**Thinking of buying parts?** Start with the [buying guide](BUYING_GUIDE.md): what to order, one step at a time, from a
+handheld gripper to the full robot.
+
 ## Demos
 
 All in simulation, with the stock AhaRobot unless noted, and with exact positions from the simulator
@@ -73,7 +76,7 @@ Loading dishes, unloading them and putting cutlery away have been tried both way
   around, and drops false sightings. Cutlery: whether a piece is held and how it sits in the hand. The dishes and
   the chef knife in those cutlery runs had exact positions. Unloading: the positions of the robot and racks, where a dish is once
   it's out of the rack, and whether it is held. With `--localize` the robot works out its own position and that of the
-  dishwasher, counter, shelves, knife block and cutlery organiser by itself, and does about [as well](robot/vision/README.md#finding-itself-the-dishwasher-and-the-knife-block---localize); it is off by default. In all of them, the robot knows the shapes of the things beforehand, and for loading what is in the load.
+  dishwasher, counter, shelves, knife block and cutlery organiser by itself ([results](robot/vision/README.md#finding-itself-the-dishwasher-and-the-knife-block---localize)): unloading went as well, loading less well (90 of 120 pieces against 99 to 101). Those runs left out one camera error and are being repeated. It is off by default. In all of them, the robot knows the shapes of the things beforehand, and for loading what is in the load.
 - **Folding scores are unconfirmed.** On 2026-12-31 I found that the simulated layers of cloth passed through each other, loaded cloth stretched too far, and
   the fingers held a stack far too weakly. It is fixed, but every garment has to be folded again. How much cloth sticks to cloth is still a guess.
 - **Putting clothes away:** those garments can't unfold or crumple. On simulated cloth, pulling a finished fold along the table didn't work, which is
@@ -89,7 +92,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | --- | --- |
 | `robot/aharobot/` | Simulated AhaRobot (URDF + MuJoCo MJCF), shared by every task, with an optional [motion planner](robot/aharobot/README.md#motion-planning-planningpy-optional) |
 | `robot/vision/` | [Finding dishes with the robot's head camera](robot/vision/README.md), with simulated camera faults |
-| `robot/cad/` | CAD of the new arms, and the robot pictures below |
+| `robot/cad/` | CAD of the new arms and the [handheld gripper's handle](robot/cad/handheld/README.md), and the robot pictures below |
 | `sim/laundry_folding/` | Cloth folding with AhaRobot in Newton (NVIDIA GPU, or CPU for small tests). A second route with LeHome (Isaac Sim, RTX GPU) is set up but not run |
 | `sim/dishwasher_loading/` | Dishwasher loading, single dishes and whole loads, with exact positions or cameras (MuJoCo, CPU is fine) |
 | `sim/dish_unloading/` | The kitchen, dishes and dishwashers the dish tasks share, and learning which cupboard or drawer spot is for what |
@@ -112,6 +115,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
 | `homebot/practice/` | Grasp practice for the robot with laundry and dishes: self-resetting sessions, recording, learning from the recordings, 3D scans of dishes |
 | `tests/` | Fast tests for `homebot/` and the robot models (`python -m pytest tests -q`) |
+| [`BUYING_GUIDE.md`](BUYING_GUIDE.md) | What to order, one step at a time, with links, sizes and totals |
 | `docs/` | Setup notes and design decisions ([how the robot learns a new task](docs/task-learning.md)) |
 
 ## Robot
@@ -267,9 +271,9 @@ because each lift already comes with a stepper.
   claimed, on Feetech servos. Cheap, but it's young, and the payload leaves little margin.
   Not simulated here.
 
-<a id="base-drive-for-either-robot-about-80"></a>
+<a id="base-drive-for-either-robot-about-80"></a><a id="base-drive-for-either-robot-about-66"></a>
 
-### Base drive, for either robot (about +$66)
+### Base drive, for either robot (about +$65)
 
 One ODrive board drives both front wheels: it has two motor channels, one per hub motor. The rear casters turn
 freely. AhaRobot's list has the two HB-139 hub motors, their forks, an ODrive 3.6 (voltage version not stated), jumper wires for the
@@ -281,20 +285,20 @@ Prices were checked on 2026-12-30.
 | [Makerbase XDrive 3.6, 56 V](https://www.newegg.com/p/2TP-005J-00J22), a copy of the ODrive 3.6 | 1 | $65.73 | $66 | Listed, from a saved copy of the page; ships from China |
 | [CANable USB to CAN adapter](https://www.walmart.com/ip/CANable-USB-to-CAN-Module-CAN-Debug-Adapter-CAN-Bus-Analyzer-Debugging-Assistant-Non-Isolated-Version/10381457312) | 1 | $12.49 | $12 | Listed; the page doesn't say it supports SocketCAN, which the software needs, so check first |
 | [Fuse holder](https://powerwerx.com/maxi-inline-fuse-holder-8-gauge-red) and [40 A fuse](https://powerwerx.com/40-amp-maxi-fuse), at the battery | 1 | $14.48 | $14 | Listed |
-| 22 nF capacitors, one from each hall wire to ground (6 used) | 1 pack | $3 | $3 | Est. |
-| USB cable for the CAN adapter | 1 | $4 | $4 | Est. |
-| Wire ferrules and heat shrink, for the motor wires | 1 set | $5 | $5 | Est. |
-| **Added** | | | **$105** | |
+| [22 nF, 50 V ceramic capacitors, Vishay K223K15X7RF5TH5](https://www.digikey.com/en/products/detail/vishay-beyschlag-draloric-bc-components/K223K15X7RF5TH5/286719), one from each hall wire to ground (6 used) | 10 | $0.17 | $2 | Listed |
+| USB cable from the computer to the CAN adapter, 1 m. The page doesn't say which plug it has, so buy this after it arrives | 1 | $4 | $4 | Est. |
+| Ferrules for 14 AWG wire (6, one per motor wire) and 1/4 in heat shrink. Any hardware store | 1 set | $5 | $5 | Est. |
+| **Added** | | | **$103** | |
 | Optional: [ST-Link V2 programmer](https://www.adafruit.com/products/2548), to put firmware 0.5.6 on the board | 1 | $14.95 | not added | Listed. Not needed with a J-Link, which Tom has |
 
 | Stock part no longer needed | Qty | Unit | Subtotal |
 | --- | --- | --- | --- |
 | ODrive 3.6 (275.99 RMB) | 1 | $38.33 | $38 |
 
-**Net: about +$66.**
+**Net: about +$65.**
 
 - **Why 56 V:** a 24 V board [shuts off above 25.7 V](https://github.com/odriverobotics/ODrive/blob/fw-v0.5.6/Firmware/MotorControl/odrive_main.h),
-  and 24 V lithium batteries are mostly above that. Skip this part if the ODrive already owned turns out to be a 56 V one.
+  and 24 V lithium batteries are mostly above that. Tom's own ODrive is the 24 V version, so it can't run from the robot's battery.
 - **CAN adapter:** AhaRobot's [driver for the base](https://github.com/hilookas/astra_controller/blob/main/astra_controller/base_controller.py)
   talks to the ODrive over CAN (`can0`), and its device rules name a CANable, but the parts list has no adapter. USB is only used for setup.
 - **Capacitors:** ODrive's [hub motor guide](https://docs.odriverobotics.com/v/0.5.5/hoverboard.html) recommends them; AhaRobot doesn't mention them.

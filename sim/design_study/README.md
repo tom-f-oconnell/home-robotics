@@ -452,7 +452,7 @@ was found and taken out of its rack.
   again after layout 12, so these loads don't show the final version. That version found the knife in 8 of 8 other layouts and saw none in the empty rack.
   Run alone, the knife step then ended in the block 5 of 6 times (layouts 18 to 20); once the pitch robot laid it where its high arm couldn't go on.
 - **Cutlery** is the weak part, 43 of 56, for the same reasons as above.
-- **Still from the simulator:** where the racks and the robot are (with 3 mm of driving error added), where a dish is once it is out of the
+- **Still from the simulator:** where the racks and the robot are (with 3 mm of driving error added; `--localize` lets the robot find them itself), where a dish is once it is out of the
   rack, whether the hand holds something, and the obstacles the planner avoids. The dishes' shapes are known beforehand.
 - **Assumed:** plates face sideways and cups stand upside down, as in every layout here.
 
