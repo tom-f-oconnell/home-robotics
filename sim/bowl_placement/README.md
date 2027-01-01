@@ -41,7 +41,7 @@ Added 2027-01-01. **Build the wider hand.** Counter, lower rack, 1.55 m shelf on
 - **A printed stand** that holds a bowl on edge above the tines (`--place stand`): bowls stay in it with the rim free even if set down 1 cm and 6 degrees off,
   but the first try with the whole robot put away 10 of 16 (stock hand 6 of 8, flat pads 4 of 8). Some are knocked as the hand leaves.
 - **Other chores with the wider hand**: one full mixed load in, 19 of 19, and out, 8 of 8 dishes and 11 of 11 cutlery (layout 21; the stock hand 18 of 18 without
-  the bowl, 8 of 8 and 10 of 11). Arm moves for folding without cloth (`adult_fold.py --paper`): T-shirts 3 of 4 and long trousers 7 of 11, against 4 of 4 and 5 of 6 with the stock hands. Four of the five misses are the two bulkier hands coming too close to each other or an arm having to jump.
+  the bowl, 8 of 8 and 10 of 11). Arm moves for folding without cloth (`adult_fold.py --paper`): T-shirts 3 of 4 and long trousers 7 of 11, against 4 of 4 and 5 of 6 with the stock hands. In three of the five misses the two bulkier hands would overlap by 3 to 11 mm; the other two folds are just short of filled enough, one of them with the stock hands too.
 
 ## Whole robot
 
