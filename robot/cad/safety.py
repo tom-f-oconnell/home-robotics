@@ -53,7 +53,7 @@ def parts(rear_axle: bool = True) -> list[Part]:
     for name, a, b in ring:
         flat(f"skirt {name}", (a + (GAP,), b + (GAP,), b + (EAVES,), a + (EAVES,)), "panel", "gives 15 mm")
         flat(f"flap {name}", (a + (0.006,), b + (0.006,), b + (GAP,), a + (GAP,)), "flap", "soft rubber, keeps a tail out")
-    # 12 switches with a spring mount each, on the frame's rails (z 0.147 to 0.177) and facing the skirts
+    # 13 switches with a spring mount each, on the frame's rails (z 0.147 to 0.177) and facing the skirts
     def switch(name, at, axis):
         half = [0.006, 0.006, 0.006]
         half[axis] = 0.011
@@ -64,6 +64,7 @@ def parts(rear_axle: bool = True) -> list[Part]:
     for k, (x, y) in enumerate(((-0.05, y1), ((line[0][0] + line[1][0]) / 2 - 0.10, y1), (line[-2][0] + 0.0725, line[-2][1]))):
         switch(f"left {k + 1}", (x, y - T - 0.014, 0.162), 1)
         switch(f"right {k + 1}", (x, -y + T + 0.014, 0.162), 1)
+    switch("back top", (x0 + T + 0.014, 0.0, 0.345), 0)  # a cat facing the back touches it with its head at about 23 cm, above the skirt
     # the roof: a gable over the back, 45 to 49 degrees
     eaves = [(ROOF_FRONT, y1)] + [p for p in line if p[0] < ROOF_FRONT]
     for name, s in (("left", 1), ("right", -1)):  # one flat piece per stretch of the outline
@@ -71,7 +72,7 @@ def parts(rear_axle: bool = True) -> list[Part]:
         for k, (a, b) in enumerate(zip(eaves[:-1], eaves[1:])):
             for half, c in (("a", ((a[0], s * a[1], EAVES), (b[0], s * b[1], EAVES), top[k])), ("b", ((b[0], s * b[1], EAVES), top[k + 1], top[k]))):
                 flat(f"roof {name} {k + 1}{half}", c, "panel", "the roof lifts off for the battery")
-    flat("gable back", ((x0, -line[-1][1], EAVES), (x0, line[-1][1], EAVES), (x0, 0.0, RIDGE)), "panel", "air slots up to 8 mm wide, too narrow for a paw")
+    flat("gable back", ((x0, -line[-1][1], EAVES), (x0, line[-1][1], EAVES), (x0, 0.0, RIDGE)), "panel", "one piece with the back skirt, moves in with it; air slots up to 8 mm wide, too narrow for a paw")
     flat("gable front", ((ROOF_FRONT, -y1, EAVES), (ROOF_FRONT, y1, EAVES), (ROOF_FRONT, 0.0, RIDGE)), "panel", "cut out round the column and its brace")
     for s, name in ((1, "left"), (-1, "right")):
         a, b = sorted((s * 0.085, s * (y1 - GIVE - T)))
