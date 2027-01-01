@@ -61,10 +61,12 @@ HOMEBOT_EYES=1 python sim/cat_feeding/film.py tall_onepost 5 out_dir
 
 | Whole task by camera, all nine checks | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
-| First version, layouts 0, 5, 6, 7 | 4 of 4 | 0 of 4 |
+| First round, layouts 0, 5, 6, 7 | 4 of 4 | 0 of 4 |
 | Fixed, layouts 0, 5, 6, 7 | layout 6 run again: passed | 4 of 4 |
 | Layouts 8, 9 and 10, never used before | 3 of 3 | 2 of 3 |
 | Layout 8 again after the fix it led to | | passed |
+
+Before these, a trial on layouts 0 and 3 passed 2 of 4: one cup wasn't seen under the spout and one was put back 5 cm off.
 
 So each robot has passed all seven layouts, though not all with the very last version. Each layout was run once. A refill takes 6 to 8 minutes of robot time by camera,
 against 4.5 to 5.5 when told where things are. With exact positions the final code was checked on layout 5, both robots.
