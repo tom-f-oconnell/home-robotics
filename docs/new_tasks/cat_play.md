@@ -22,7 +22,7 @@ CAT_MOOD=grabby python -m homebot.run play_with_cat --robot tall_onepost --seeds
 
 ## Result
 
-Six layouts per robot, one run each with exact positions, same code (3f951ec, 2027-01-01). The cat's mood goes with the layout.
+Six layouts per robot, one run each with exact positions, same code (2027-01-01). The cat's mood goes with the layout.
 
 | Layout, cat | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
@@ -75,6 +75,19 @@ robot stayed put every time.
 
 A later look may only move the wand by a few centimetres. Without that limit the robot's own hand, in front of the handle, once made
 it look 16 cm further away, and the hand came down on the cup.
+
+That isn't enough by itself: in the close look the gripper hid the foot of the rod, which put the wand 1 cm too far away, and the
+hand then pushed it over. So the robot first turns until no arm of its own is between the head and the handle. In the layout where
+it failed it then saw the wand to within 5 mm.
+
+A tug turns the rod between the fingers, and a wand put back leaning misses its cup. So once the rod is up, the head looks for its
+tip. In a test with the rod turned by 17 to 20 degrees, `pitch_onepost` was then 2 to 4 degrees off. The swinging string hides the
+thin tip in many pictures, which makes the rod look shorter, so only those that show most of it count. On `tall_onepost` the tip can be
+too close to the head to be seen; then it goes by the rest of the rod, as during play.
+
+The rod goes up only when the cat has let go. Raised against the cat's pull it bent, and snapped up at 10 m/s when the toy came free.
+
+The head once hit the raised upper arm of `pitch_onepost` with 130 N while turning after the cat. Now it turns only as far as the arms leave room.
 
 The wand's cup has a funnel now. It leaves 2.5 mm to spare around the handle, and a wand let go of 18 mm off centre still slides home.
 `tall_onepost` keeps its high arm where the rod goes at the cabinet, so the robot picks a place to stand where the two are clear.
