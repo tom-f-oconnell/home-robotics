@@ -175,7 +175,7 @@ def assign(items, targets) -> None:
 
 
 def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True, handed=False, eyes=None,
-        localize=False):
+        localize=False, only=None, save=None):
     """push_racks: the robot slides the racks itself (sim/dishwasher_cycle); else the simulator does.
     handed: the simulator hands it one dish at a time, else all stand on the counter from the start.
     eyes: a seeing.Eyes, to find the dishes with the head's two cameras; else the simulator says where they are."""
@@ -185,6 +185,9 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
     lay = al.loading_layout(seed)
     if not bowls:
         lay.items = [i for i in lay.items if i.type != "bowl"]
+        lay.rack_targets = {i.name: lay.rack_targets[i.name] for i in lay.items}
+    if only:
+        lay.items = [i for i in lay.items if i.type in only]
         lay.rack_targets = {i.name: lay.rack_targets[i.name] for i in lay.items}
     al.adjust_targets(lay)
     wait = {}
@@ -333,10 +336,27 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
             fails[it.name] += (f"; in_rack={r.correct_zone} settled={r.settled} oriented={r.oriented}, at "
                                f"{np.round(Rr.T @ (d.xpos[m.body(it.name).id] - o), 3).tolist()} in the rack, "
                                f"axis {np.round(d.xmat[m.body(it.name).id].reshape(3, 3)[:, 2], 2).tolist()}")
+    if save:  # where the cutlery ended up, for sim/design_study/unload_cutlery.py --loaded
+        o, Rr = env.frame_pose("lower_rack")
+        quat = np.zeros(4)
+        at = {}
+        for i in lay.items:
+            if i.type in al.CUTLERY and i.name not in fails:
+                b = m.body(i.name).id
+                mujoco.mju_mat2Quat(quat, (Rr.T @ d.xmat[b].reshape(3, 3)).ravel())
+                at[i.name] = [(Rr.T @ (d.xpos[b] - o)).tolist(), quat.tolist()]
+        Path(save).write_text(json.dumps(at))
+    extra = {}
+    if scene.BASKET_SORTED:  # of the pieces loaded well: how many are among their kind, and alone in their place
+        cells = {i.name: al.basket_cell(env, i.name) for i in lay.items if i.type in al.CUTLERY and i.name not in fails}
+        kind = {i.name: i.type for i in lay.items}  # what they really are
+        right = [n for n, k in cells.items() if k is not None and scene.basket_kind(k) == kind[n]]
+        extra = dict(cutlery_among_its_kind=len(right), and_alone_in_its_place=sum(list(cells.values()).count(cells[n]) == 1 for n in right),
+                     astray=sorted(set(cells) - set(right)))
     jammed = [k for k in ("lower", "upper") if racks and abs(racks[k]) > 0.03 and (door or k == "lower")]  # can't be shut then
     return dict(robot=robot, hand=hand, dishwasher=scene.DISHWASHER, seed=seed,
                 racks_not_in=jammed, loaded=[sum(done.values()), sum(total.values())],
-                by_type={t: [done[t], total[t]] for t in total}, fails=fails, sim_min=round(d.time / 60, 1)), env
+                by_type={t: [done[t], total[t]] for t in total}, fails=fails, sim_min=round(d.time / 60, 1)) | extra, env
 
 
 def main():
@@ -350,12 +370,19 @@ def main():
     ap.add_argument("--localize", action="store_true",
                     help="the robot isn't told where it and the dishwasher are: it finds out with its head camera (robot/vision/landmarks.py)")
     ap.add_argument("--slide-racks", action="store_true", help="the simulator slides the racks, not the robot")
+    ap.add_argument("--save", metavar="FILE", help="write down where the cutlery stands in the basket at the end (one seed)")
+    ap.add_argument("--only", nargs="+", choices=list(al.ITEM_TYPES), help="load only these kinds")
+    ap.add_argument("--sorted", action="store_true", help="one kind of cutlery per compartment of the basket")
+    ap.add_argument("--wells", action="store_true", help="slotted basket: each compartment split into 2 x 2 wells, one piece in each")
+    ap.add_argument("--insert", type=float, default=0.0, metavar="CM", help="raised floor in the basket; with --sorted only under the teaspoons")
     args = ap.parse_args()
     scene.use_dishwasher(args.dishwasher)
+    scene.BASKET_INSERT, scene.BASKET_SORTED, scene.BASKET_WELLS = args.insert / 100, args.sorted, args.wells
     for seed in args.seeds:
         t0 = time.time()
         r, _ = run(args.robot, args.hand, seed, args.hand == "wide_flat_pads", log=lambda s: print(s, flush=True),
-                   push_racks=not args.slide_racks, handed=args.handed, eyes=Eyes(seed=seed) if args.vision else None, localize=args.localize)
+                   push_racks=not args.slide_racks, handed=args.handed, eyes=Eyes(seed=seed) if args.vision else None, localize=args.localize, only=args.only,
+                   save=args.save)
         print(json.dumps(r | dict(wall_min=round((time.time() - t0) / 60, 1))), flush=True)
 
 

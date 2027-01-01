@@ -37,8 +37,14 @@ def use_arm(side):
     fs.S = st.SIDE = side
 
 
-def build(robot, seed, upper, fill=1.0, both=False, cutlery=False):
+def build(robot, seed, upper, fill=1.0, both=False, cutlery=False, loaded=None):
+    """loaded: {name: (position, quaternion)} in the lower rack for the cutlery, where a robot put it; the rest of the load's cutlery is left out."""
     lay = scene.sample_layout(seed, fill)
+    if loaded is not None:
+        lay.items = [i for i in lay.items if i.where != "dishwasher_lower" or i.type not in scene.CUTLERY or i.name in loaded]
+        for i in lay.items:
+            if i.name in loaded:
+                i.pos, i.quat = (np.array(v, float) for v in loaded[i.name])
     # only what's in the rack in use, without cutlery: the rest costs time and isn't touched
     lay.items = [i for i in lay.items if i.where == ("dishwasher_upper" if upper else "dishwasher_lower")
                  or both and i.where == "dishwasher_upper" or cutlery and i.where.startswith(("slot", "block"))]

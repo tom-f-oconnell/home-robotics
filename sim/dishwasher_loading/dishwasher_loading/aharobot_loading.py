@@ -373,11 +373,28 @@ def free_spots(env, name):
         return [np.array([x, *tgt.pos[1:]]) for x in xs
                 if abs(x - tgt.pos[0]) > 0.01 and all(abs(x - n) > 0.8 * scene.PLATE_PITCH for n in near)]
     if tgt.type in CUTLERY:
+        if scene.BASKET_SORTED:  # an empty place among those for its kind
+            cells = scene.basket_cells()
+            taken = [basket_cell(env, n) for n in there if env._item_type[n] in CUTLERY]
+            mine = [k for k in range(len(cells)) if scene.basket_kind(k) == tgt.type]
+            return [np.array([np.mean(cells[k][:2]), np.mean(cells[k][2:]), tgt.pos[2]])
+                    for k in sorted(mine, key=taken.count) if not (scene.BASKET_WELLS and k in taken)]
         bx, by = scene.BASKET_X, scene.BASKET_Y
         boxes = [(bx[i:i + 2], by[j:j + 2]) for i in range(len(bx) - 1) for j in range(len(by) - 1)]
         full = [sum(b[0][0] < p[0] < b[0][1] and b[1][0] - 0.02 < p[1] < b[1][1] + 0.02 for p in there.values()) for b in boxes]
         return [np.array([np.mean(boxes[k][0]), np.mean(boxes[k][1]) + 0.02, tgt.pos[2]]) for k in np.argsort(full, kind="stable")]
     return []
+
+
+def basket_cell(env, name) -> int | None:
+    """Which place in the cutlery basket (scene.basket_cells) the lower end of a piece stands in, if any."""
+    d, b = env.data, env.model.body(name).id
+    o, Rr = env.frame_pose("lower_rack")
+    R = d.xmat[b].reshape(3, 3)
+    p = Rr.T @ (d.xpos[b] - np.sign(R[2, 0]) * R[:, 0] * ITEM_TYPES[env._item_type[name]].dims[0] / 2 - o)
+    if not -0.02 < p[2] < 0.10:  # not in the basket, or lying across it
+        return None
+    return next((k for k, (x0, x1, y0, y1) in enumerate(scene.basket_cells()) if x0 <= p[0] <= x1 and y0 <= p[1] <= y1), None)
 
 
 def put_back(ctrl, item, tr) -> bool:
@@ -490,9 +507,13 @@ def place_candidates(env, name, t, rel, regrasped: bool = False, any_turn: bool 
             end = (Rr.T @ (p_t + low * R_t[:, 0] - o))[:2]
             mid = [np.mean(b[max(0, min(len(b) - 2, np.searchsorted(b, e) - 1)):][:2])
                    for b, e in zip((np.array(scene.BASKET_X), np.array(scene.BASKET_Y)), end)]
+            beside = ((0, 0), (0.018, 0), (-0.018, 0), (0, 0.02), (0, -0.02))
+            if scene.BASKET_WELLS:
+                c = min(scene.basket_cells(), key=lambda c: abs(end[0] - (c[0] + c[1]) / 2) + abs(end[1] - (c[2] + c[3]) / 2))
+                mid, beside = [(c[0] + c[1]) / 2, (c[2] + c[3]) / 2], ((0, 0), (0.005, 0), (-0.005, 0), (0, 0.005), (0, -0.005))
             ats = []
             # where the hand can't get low enough, let go up to 5 cm higher: it drops into the compartment
-            for up, (dx, dy) in itertools.product((0.0, 0.025, 0.05), ((0, 0), (0.018, 0), (-0.018, 0), (0, 0.02), (0, -0.02))):
+            for up, (dx, dy) in itertools.product((0.0, 0.025, 0.05), beside):
                 e = o + Rr @ np.array([mid[0] + dx, mid[1] + dy, 0])
                 ats.append(np.array([*e[:2], p_t[2] + up]) - low * Ri[:, 0] * [1, 1, 0])
         elif turn:  # chef knife: a little to the side or nearer, or let go up to 2 cm higher
@@ -846,6 +867,8 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
     each of `passes`."""
     m, d = env.model, env.data
     tr.stage = "plan place"
+    if scene.BASKET_WELLS and item_type in CUTLERY:
+        release = min(release, 0.03)  # others may stand 5 cm away
     plan2 = item_goal = None
     stats: dict = {}
     given = cands is not None
@@ -1020,7 +1043,8 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
                     ctrl.move_joints(SIDE, plan2.qs[1], 2.0)
                     break
         missed = lambda: float(np.linalg.norm(d.xpos[m.body(it.name).id] - item_goal[1][0]))  # noqa: E731
-        if ITEM_TYPES[item_type].kind == "hollow" and missed() > MISSED:
+        small = scene.BASKET_WELLS and item_type in CUTLERY  # has to be let go above the right well
+        if (ITEM_TYPES[item_type].kind == "hollow" or small) and missed() > MISSED:
             tr.notes.append(f"{100 * missed():.0f} cm from its place, back up and down as planned instead")
             g.move_tcp_pose(ctrl, SIDE, *above, seconds=1.0)
             ctrl.move_joints(SIDE, plan2.qs[0], 1.5)
