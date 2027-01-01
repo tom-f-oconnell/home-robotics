@@ -8,6 +8,7 @@ matters, because a string round a cat is the real danger with these toys.
 
 Wand frame: origin at the bottom of the handle, z along the rod.
 """
+import math
 
 HANDLE_L, HANDLE_R = 0.20, 0.015  # foam; the hand holds it GRASP_Z up
 GRASP_Z = 0.14
@@ -15,6 +16,7 @@ LENGTH = 1.02  # bottom of the handle to the tip
 STRING = 0.60  # tied off short: hanging free it then ends above the hand, and a short string is harder to get wrapped up in
 CUP_H, CUP_IN = 0.07, 0.019  # the cup it stands in: height, half width inside
 TOY_R = 0.02
+FLARE, FLARE_H = 0.015, 0.018  # a funnel on top of the cup: the foot has 2.5 mm to spare in it, and a camera isn't that good
 BLOCK_H = 0.10  # the cup stands on a block, so that the hand can come from a little below without meeting the furniture
 # A printed clip round the handle: two ribs either side of where the fingers go, and a square foot
 # that keeps the wand from turning in its cup. Two fingers pinching a round handle can't stop it
@@ -35,6 +37,12 @@ def mjcf(pos, toy_offset=(0.0, 0.10), clip=True) -> str:
     c = CUP_IN + w
     cup = "".join(f'<geom type="box" size="{sx} {sy} {CUP_H / 2}" pos="{px} {py} {CUP_H / 2}" rgba="0.3 0.3 0.35 1"/>'
                   for sx, sy, px, py in ((w, c + w, c, 0), (w, c + w, -c, 0), (c + w, w, 0, c), (c + w, w, 0, -c)))
+    n, half = math.hypot(FLARE, FLARE_H), CUP_IN + FLARE + 0.002
+    out, up = 0.002 * FLARE_H / n, 0.002 * FLARE / n  # the plates are 4 mm thick, and lie outside the slope
+    for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        q = CUP_IN + FLARE / 2 + out
+        cup += (f'<geom type="box" size="{n / 2} {half} 0.002" pos="{a * q} {b * q} {CUP_H + FLARE_H / 2 - up}" rgba="0.3 0.3 0.35 1" '
+                f'xyaxes="{a * FLARE} {b * FLARE} {FLARE_H} {-b} {a} 0" friction="0.3 0.005 0.0001"/>')
     cup += f'<geom type="box" size="{c + w} {c + w} {BLOCK_H / 2}" pos="0 0 {-BLOCK_H / 2}" rgba="0.3 0.3 0.35 1"/>'
     ribs = ""
     if clip:
