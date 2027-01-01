@@ -136,17 +136,15 @@ Motor speed limits are the same as before. Simulated on `tall_onepost`, minutes 
 | Load 16 by camera, layout 0 | 53.3 (14) | 34.4 (16) | |
 | Load 19 by camera, layout 1 | 58.7 (18) | 38.4 (19) | |
 | Put 9 dishes on the shelves, layout 2 | 21.8 (9) | 17.4 (9) | 18.0 (9) |
-| Mop a room, layout 0 | 42.3 | 39.7 | 52.3 |
+| Mop a room, layout 0 | 42.3 | 39.7 | 39.2 |
 | Clear the floor, layout 0 | 15.2 | | 11.0 |
-| Empty the litter box, layout 1 | 11.8 | 10.9 | about 13 (1) |
+| Empty the litter box, layout 1 | 11.8 | 10.9 | 13.1 |
 | Cat's water and food, layout 7 | 4.5 | 3.8 | 4.1 |
 | Cat's wet food, layout 0 | 6.3 | 5.6 | 5.6 |
 
 These are with the arms where they were before the [touch sensors' mounts](../../docs/safety.md) moved them 15 to 20 mm outwards. In the new position, with the
-low-hand rule, layout 0 takes 18.3 min (15 of 16), the shelves 18.3 min (8 of 9) and the cat's water and food 4.1 min. The bowl missing from the shelf finds no place there with
-the old motion either, so that comes from the arms' position.
-
-(1) Stopped by a time limit of the computer after 12.3 minutes, before the last bag was tucked in.
+low-hand rule, layout 0 takes 18.3 min (15 of 16), the shelves 18.3 min (8 of 9) and the cat's water and food 4.1 min. The bowl missing from the shelf had been gripped at
+too steep a tilt. Since that was fixed, 47 of 47 dishes in 4 layouts reach the shelf.
 
 Part of the gain isn't overlap: the routes are shorter, and very small arm moves no longer take up to 20 s.
 
@@ -166,14 +164,18 @@ Where the robot still creeps, because the work itself is low and in front:
 
 | Where | What is low in front | What it costs |
 | --- | --- | --- |
-| Mopping a room | the mop's head, all the time | 40 to 52 min |
-| Emptying the litter box | scoop and lid | about 2 min |
+| Emptying the litter box | scoop and lid | about 2 min, 22 s of it creeping |
 | Carrying a laundry bag by both handles | the bag, at 0.03 m/s | 49 to 104 s in the [bag test](../../sim/clothes_storage/README.md) |
 | Dishwasher racks, pushed and pulled, and its door | the hand on them | 80 to 110 s in a whole start and reopen |
 | Backing out of the dishwasher's racks | the hand, or a dish just taken | 80 s in a load of 16, 7 s when unloading 9 |
 | Clearing the floor | the hand that just put something down | 24 s in a room |
 | Cat's water and food | the jug or cup | 21 s |
 | Pulling drawers open | the hand on the handle | a few seconds each, not timed |
+
+**A mop needs no creeping.** It hangs upright from the fingers and swings out of the way when it's pushed: under 17 N (3.8 lbf) at up to 0.35 m/s, from the front, at
+one end of its head, on the handle and sideways (`sim/safety/mop_push.py`). After 12 to 22 cm it reaches the skirt, whose switches stop the base. With
+the creep, mopping the room took 52 min. Simulated with a guessed grip and weight, so pull a real mop's head with a luggage scale to check.
+Skills that carry such a thing add it to `hands.of(m).hangs`. It counts only while it leans less than 15 degrees.
 
 **A load that hides the floor ahead** from the camera needs no rule of its own: with the safety plan on, the base only goes faster than the skirt alone
 allows (about 0.18 m/s) while the cat is seen far away, and a cat hidden behind the load isn't seen.
