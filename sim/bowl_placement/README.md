@@ -43,14 +43,25 @@ would fill with water. Upside-down bowls stayed 160 to 180 degrees over.
 
 Tom, 2027-01-01: find the bowls by camera. With `--vision` the robot finds the bowls and its own place with its head camera
 (`bowl_eyes.py`; the finder is in `../../robot/vision/bowls.py`), and plans on its own map. Wide fingers, both robots, four kinds of bowl, on layouts
-that weren't used while fixing the code:
+that weren't used for fixing the robot's moves (the finder alone had been tried beside plates):
 
-@@TABLE@@
+| | On the 1.55 m shelf, by camera | With exact positions |
+| --- | --- | --- |
+| Counter, rack (upside down), shelf: 2 bowls, layouts 3 and 4 | 29 of 32 | 30 of 32 (other layouts) |
+| Rack, shelf: 2 bowls lying carelessly, layout 3 | 16 of 16 | 31 of 32 (other layouts) |
+| Rack, shelf: one bowl beside a row of plates, layouts 1 and 2 | 15 of 16 | 15 of 15 |
+
+`tall_onepost` put away 31 of 32, `pitch_onepost` 29 of 32. The misses: one bowl stayed in the hand for want of a planned way into the rack; three slipped out of the
+grip or off a finger on the way out of it. Two of these 32 runs first stopped on a crash, because the bowl in the hand was outside the picture; they were
+run again once that was fixed. In the rack, bowls were typically seen 3 to 5 mm and 2 to 5 degrees off, 11 mm at the 90% mark or better. Once
+a bowl was seen 36 mm and 55 degrees off. On the counter 1 to 11 mm.
+
+Earlier runs, used for the fixing: upside down from the rack 16 of 16, round trip 24 of 28 before the last of the changes below.
 
 What had to change on the way, for both robots:
 
 - **How the camera sits** is worked out from the robot's own arms before the first look. Left to the first look on the way it sometimes
-  wasn't sure, and then saw a bowl on the counter 21 mm off. Now 1 to 6 mm.
+  wasn't sure, and then saw a bowl on the counter 21 mm off.
 - **What the fingers feel at the rim goes on the robot's map.** Before, the planner had the bowl 13 mm off and knocked it off the counter's edge.
 - **Grips with room to close.** Seen only a few mm off, a finger could still meet a wire while closing, and the bowl slipped. The robot now prefers
   grips that work 4 mm too deep or not deep enough, and after a miss takes another one, not nearly the same again.

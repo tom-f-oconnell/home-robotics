@@ -85,15 +85,15 @@ on the wrong side (7 times in those pictures). It needs the rack's position and 
 3. The best few are fitted again to depth and to the outline, the rim or the foot in all three pictures. One counts as found if its outline
    lies on edges, depth sees it there, and the view doesn't go past it. Then the next bowl.
 
-On 24 pairs of bowls (upside down, careless, on edge; four kinds, both robots; the method was adjusted on these, so this is not an unseen test) it finds 48 of 48
+On 25 pairs of bowls (upside down, careless, on edge; four kinds, both robots; the method was adjusted on these, so this is not an unseen test) it finds 50 of 50
 with no false finds. Off by, typically and at worst: `pitch_onepost` 4.5 and 10 mm, `tall_onepost`, whose camera is further away, 10 and 20 mm; 3 and 20 degrees.
-Mostly that is along the line of sight. 10 to 50 s a look on one CPU core. Now and then a plain bowl is seen turned by 50 degrees or so. After a failed
+Mostly that is along the line of sight. In whole runs on other layouts, where the robot has first worked out how its camera sits, it was 3 to 5 mm on both, with one bad miss of 36 mm and 55 degrees in 98 sightings. 10 to 50 s a look on one CPU core. Now and then a plain bowl is seen turned by 50 degrees or so. After a failed
 grip the robot therefore goes for another reading if one is about as good (`BowlFinder.doubted`). That a bowl must rest on the rack didn't help to place it:
 it mostly touches a tine beside it. `BowlFinder.again` refits a bowl that is roughly known, for example in the hand.
 
 On a counter a bowl can only stand or lie level, so `BowlFinder.level` slides both ways up over the surface and goes by the outline alone. Depth on
 an open bowl's dark wall is often too poor: going by depth too, it missed the turquoise bowl half the time. Two pictures, 2 to 3 s. Centred in view,
-all four kinds are found 3 to 11 mm off on both robots, either way up. Tilt the head so that the whole bowl is in the picture (`aim.py`).
+all four kinds are found 3 to 11 mm off on both robots, either way up (1 to 11 mm in whole runs). Tilt the head so that the whole bowl is in the picture (`aim.py`).
 `sim/bowl_placement/bowl_eyes.py` uses it, `tests/test_bowl_eyes.py` tests it.
 
 ## Using it in another chore
