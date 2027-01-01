@@ -61,19 +61,26 @@ class Landmarks:
         finally:
             getattr(self.r, f"disable_{what}_rendering")()
 
-    def expect(self, d, most=1500, seed=0, use=None):
+    def expect(self, d, most=1500, seed=0, use=None, box=None):
         """Edges the map has, seen from where the robot believes its camera to be: points (n, 3) and which way each runs (n, 3),
         both in the room's axes. Not in the picture's: that one comes from a camera mounted a little differently than believed.
-        Over a flat face 1 / depth is linear in the picture, so where it bends there is an edge."""
+        Over a flat face 1 / depth is linear in the picture, so where it bends there is an edge.
+        box: (x0, y0, x1, y1), the part of the picture to go through, for a small thing. Much faster."""
         depth, seg = self._draw(d, "depth").astype(np.float64), self._draw(d, "segmentation")
         geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
         h, w = self.size
         f = (h / 2) / np.tan(np.radians(self.m.cam_fovy[self.m.camera(self.cam).id]) / 2)
+        x0, y0 = 0, 0
+        if box is not None:
+            x0, y0, x1, y1 = np.clip(np.round(box).astype(int), 0, [w, h, w, h]).tolist()
+            if min(x1 - x0, y1 - y0) < 20:
+                return np.zeros((0, 3)), np.zeros((0, 3))
+            depth, geom = depth[y0:y1, x0:x1], geom[y0:y1, x0:x1]
         q = 1 / np.maximum(depth, 1e-3)
         ok = self.use if use is None else use
         use = ok[geom]
         k = 2
-        near = np.zeros((h, w), bool)
+        near = np.zeros(depth.shape, bool)
         for ax in (0, 1):
             a, b = np.roll(q, k, ax), np.roll(q, -k, ax)
             bend = a - 2 * q + b
@@ -110,7 +117,7 @@ class Landmarks:
             pick = np.random.default_rng(seed).choice(len(v), most, replace=False)
             v, u = v[pick], u[pick]
         z = depth[v, u]
-        P = np.c_[(u + 0.5 - w / 2) / f * z, (v + 0.5 - h / 2) / f * z, z]
+        P = np.c_[(u + x0 + 0.5 - w / 2) / f * z, (v + y0 + 0.5 - h / 2) / f * z, z]
         a = way[v, u]
         c = self.m.camera(self.cam).id
         R = d.cam_xmat[c].reshape(3, 3) * [1, -1, -1]
@@ -227,29 +234,36 @@ class Landmarks:
 
     def find_thing(self, d, frame, body, sd=(0.03, 0.03, np.radians(12)), step=np.radians(8)):
         """Where a thing on the map really stands on its surface, if it has been shifted and turned: a Fix whose
-        x, y and turn are to be applied to it (turned about its own origin). None if too little of it shows."""
+        x, y and turn are to be applied to it (turned about its own origin). None if too little of it shows.
+        Works for furniture and for loose things (with a free joint), once it's roughly known where they are: sd is how roughly."""
         from scipy.optimize import least_squares
 
         m = self.m
         b = m.body(body).id
         use = np.r_[np.array([_under(m, int(k), b) for k in m.geom_bodyid]), False]
-        keep = m.body_pos[b].copy(), m.body_quat[b].copy()
+        free = m.body_jntnum[b] == 1 and m.jnt_type[m.body_jntadr[b]] == mujoco.mjtJoint.mjJNT_FREE
+        if free:  # where it is stands in the joint, not in the map
+            a = m.jnt_qposadr[m.body_jntadr[b]]
+            at, way = d.qpos[a:a + 3], d.qpos[a + 3:a + 7]
+        else:
+            at, way = m.body_pos[b], m.body_quat[b]
+        keep = at.copy(), way.copy()
         o = d.xpos[b].copy()
         sd = np.asarray(sd, float)
         h, w = self.size
         view = None
 
         def put(q):
-            m.body_pos[b] = keep[0] + [q[0], q[1], 0]
+            at[:] = keep[0] + [q[0], q[1], 0]
             t = np.zeros(4)
             mujoco.mju_mulQuat(t, np.array([np.cos(q[2] / 2), 0, 0, np.sin(q[2] / 2)]), keep[1])
-            m.body_quat[b] = t
+            way[:] = t
             _kinematics(m, d)
 
         def fit(q0, wide):
             """Edges drawn with the thing at q0, then slid about."""
             put(q0)
-            P, D = self.expect(d, most=700, use=use)
+            P, D = self.expect(d, most=700, use=use, box=part)
             if len(P) < 60:
                 return None
             c0 = o + [q0[0], q0[1], 0]
@@ -284,7 +298,7 @@ class Landmarks:
             lo, hi = uv.min(0) - pad, uv.max(0) + pad
             if hi[0] < 40 or hi[1] < 40 or lo[0] > w - 40 or lo[1] > h - 40:
                 return None
-            view = _View(frame, (*lo, *hi))
+            view, part = _View(frame, (*lo, *hi)), (*(lo - 30), *(hi + 30))
             turns = np.arange(-np.ceil(2 * sd[2] / step), np.ceil(2 * sd[2] / step) + 1) * step
             ends = [e for e in (fit(np.array([0, 0, a]), True) for a in turns) if e]
             ends = [e for e in (fit(np.array(e[1]), False) for e in sorted(ends)[:4]) if e]  # drawn again from there
@@ -301,7 +315,7 @@ class Landmarks:
             whole = np.ptp(box, 0).max() > SMALL or bool((uv > 4).all() and (uv < np.array([w, h]) - 4).all())
             return Fix(*q, share, other / cost, n, bool(share > 0.5 and other / cost > 1.04 and whole))
         finally:
-            m.body_pos[b], m.body_quat[b] = keep
+            at[:], way[:] = keep
             _kinematics(m, d)
 
 
