@@ -17,7 +17,7 @@ for p in (REPO, REPO / "sim", REPO / "robot", REPO / "robot" / "aharobot"):
 from homebot.core import Check  # noqa: E402
 from homebot.simple_env import OPTION, Rect, SimpleEnv, at_home_check, chassis_rect, common_checks, make_context, rects_overlap  # noqa: E402
 from vision.camera import SURFACES  # noqa: E402
-from homebot.skills.candidates.pouring import place_of  # noqa: E402
+from homebot.skills.manipulation import home_of  # noqa: E402
 from household import cat_bowls, dry_food, pitcher, sink, water  # noqa: E402
 
 PROXIES = (
@@ -114,6 +114,8 @@ def _by_eye(ctx, env, seed, n):
         g = find_round(frames[0], prof, guess[0], guess[0][2], avoid=other)
         return (g.pos, guess[1]) if g is not None and g.sure else None
 
+    finder.size = (1080, 1920)  # a pixel is 1 to 2 mm there; half the picture wouldn't do
+
     for it in ("decanter", "food_cup", *bowls):
         w.mislay(it)
         w.finders[it] = finder
@@ -191,7 +193,7 @@ def _bowls(ctx):
 
 def _cup_home(ctx):
     p, R_ = ctx.world.pose("food_cup")
-    e = float(np.linalg.norm(p - place_of(ctx, "food_cup")))
+    e = float(np.linalg.norm(p - home_of(ctx, ctx.tools.get("food_cup")["location"])[0]))
     return Check("cup_home", e < 0.05 and R_[2, 2] > 0.98, round(e, 3), 0.05, "sim_state", "under the dispenser's spout", real_robot="head camera finds it there")
 
 

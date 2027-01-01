@@ -10,7 +10,7 @@ import numpy as np
 
 from homebot.core import Check, SkillResult, skill
 from homebot.robot import rot_about, tcp_frame
-from homebot.skills.manipulation import carried_bodies, drive, grasp_tcp, holding_checks, item_bodies, item_grasp_rel, park_idle
+from homebot.skills.manipulation import carried_bodies, drive, grasp_tcp, holding_checks, home_of, item_bodies, item_grasp_rel, let_go, park_idle
 
 UP = np.array([0.0, 0.0, 1.0])
 OTHER = {"left": "right", "right": "left"}
@@ -84,15 +84,6 @@ def see_from(ctx, item, enough=0.85):
     return False
 
 
-def place_of(ctx, item, world=None):
-    """Where an item belongs: its place in the tool list, or, if that is by another thing (`by`: that item, `offset` from it), where that stands."""
-    at = ctx.tools.get(item)["location"]
-    if "by" not in at:
-        return np.array(at["pos"], float)
-    p, R = (world or ctx.world).pose(at["by"])
-    return p + R @ np.array(at["offset"], float)
-
-
 def _find(ctx, item):
     """Before planning with an item: go where it can be seen and look. False if it isn't found and never has been in this run."""
     if not _eyes(ctx):
@@ -102,7 +93,7 @@ def _find(ctx, item):
         b.since = max(b.since, 1.0)
         ctx.world.calibrate()
         ctx.world.face_ahead()
-        ctx.world.marks()(ctx.robot.ctrl)
+        ctx.world.arrived()
     see_from(ctx, item)
     got = ctx.world.look([item])[item] or item in ctx.world.seen
     ctx.world.face_ahead()  # a turned head gets in the arms' way
@@ -210,7 +201,7 @@ def _go(ctx, base, arms, label, level=False):
         ok = all([r.swing_to(h, q, carried=(carried_bodies(ctx) if len(held) == 1 else item_bodies(ctx, held[h])) if h in held else (), level=level or h in held,
                              slow=_care(ctx, held[h]) if h in held else 1.0) for h, (q, _) in arms.items()])
         fail = drive(ctx, base, label + ", straight in") if ok else None
-        if ok and fail is None and _eyes(ctx) and (ctx.world.face_ahead() or ctx.world.marks()(r.ctrl)):  # by the furniture; the wheels' count is 1 or 2 cm off
+        if ok and fail is None and _eyes(ctx):  # it knows better now where it stands
             if np.hypot(*(np.array(r.base_pose()) - base)[:2]) > 0.004:
                 fail = drive(ctx, base, label + ", put right")
         if not ok:
@@ -370,11 +361,11 @@ def slide_back(ctx, item, out=0.20, lift=0.012, unless_in=None):
     hand = next((h for h, it in ctx.memory.get("held", {}).items() if it == item), None)
     if hand is None:
         return SkillResult(False, [Check("start_tool_in_hand", False, source="robot")], "start:no_tool")
-    if "by" in ctx.tools.get(item)["location"] and hand != unless_in:
-        _find(ctx, ctx.tools.get(item)["location"]["by"])
+    if "on" in ctx.tools.get(item)["location"] and hand != unless_in:
+        _find(ctx, ctx.tools.get(item)["location"]["on"])
     if hand == unless_in:
         return SkillResult(True, [Check(f"already_in_{hand}_hand", True, source="robot")])
-    home = place_of(ctx, item)
+    home = home_of(ctx, ctx.tools.get(item)["location"])[0]
     rel = item_grasp_rel(ctx, item, [hand])[hand][0]
     grip = np.array([0, 0, rel[2]])  # round about its axis, held at its middle to a few mm
     opts = []
@@ -401,6 +392,9 @@ def slide_back(ctx, item, out=0.20, lift=0.012, unless_in=None):
     _release(ctx, hand)
     if _back_off(ctx, 0.25) and not ctx.memory.get("held"):
         _fold(ctx)  # or the next skill finds one arm in the other's way
+    let_go(ctx, item, float(home[2]))
+    if _eyes(ctx):
+        ctx.world.face_ahead()
     z, Q = ctx.world.pose(item)
     ctx.tools.mark_seen(item, z, place="home")
     e = float(np.linalg.norm(z - home))

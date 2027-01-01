@@ -1,0 +1,117 @@
+"""Mapping a home (robot/mapping), without downloads, RTAB-Map or a renderer."""
+
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "robot" / "mapping"))
+import things  # noqa: E402
+from floor_map import CELL, FREE, TAKEN, UNKNOWN, FloorMap, view  # noqa: E402
+from route import Routes  # noqa: E402
+from slam import compose, inverse  # noqa: E402
+
+BODY = (-0.583, 0.070, 0.277)  # both robots' base
+F, SIZE = 690.0, (720, 960)
+
+
+def camera(height=1.6, down=math.radians(35), pan=0.0):
+    c, s = math.cos(down), math.sin(down)
+    R = np.array([[0, -s, c], [-1, 0, 0], [0, -c, -s]])  # right, down, ahead in the robot's frame
+    Z = np.array([[math.cos(pan), -math.sin(pan), 0], [math.sin(pan), math.cos(pan), 0], [0, 0, 1]])
+    return np.array([0.0, 0, height]), Z @ R
+
+
+def picture_of(boxes, cam, floor=lambda x, y: 0.0, rng=None):
+    """Depth picture of a level floor with boxes (x0, x1, y0, y1, top) on it."""
+    h, w = SIZE
+    v, u = np.mgrid[0:h, 0:w]
+    ray = np.stack([(u - w / 2 + 0.5) / F, (v - h / 2 + 0.5) / F, np.ones((h, w))], -1) @ cam[1].T
+    o = cam[0]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t = np.where(ray[..., 2] < -1e-6, -o[2] / ray[..., 2], np.inf)
+        for x0, x1, y0, y1, top in boxes:
+            a = (np.array([x0, y0, 0]) - o) / ray
+            b = (np.array([x1, y1, top]) - o) / ray
+            n, f = np.minimum(a, b).max(-1), np.maximum(a, b).min(-1)
+            t = np.where((n < f) & (n > 0) & (n < t), n, t)
+    z = np.where(np.isfinite(t) & (t < 6), t, 0.0)
+    return z if rng is None else np.where(z > 0, z + 0.25 * z**2 / 66 * rng.standard_normal(z.shape), 0)
+
+
+def test_a_can_near_the_robot_is_on_the_map_and_bare_floor_is_bare():
+    cam = camera()
+    d = picture_of([(1.5, 1.6, -0.05, 0.05, 0.045), (2.9, 3.5, -1.0, 1.0, 0.8)], cam, rng=np.random.default_rng(0))
+    m = FloorMap(12)
+    m.add(1, view(d, F, cam, BODY))
+    st = m.draw({1: np.zeros(3)})
+    at = lambda x, y: st[tuple(m.cell((x, y))[::-1])]  # noqa: E731
+    assert at(1.525, 0.0) == TAKEN and at(2.925, 0.3) == TAKEN
+    i = m.cell([(x, y) for x in np.arange(1.2, 2.7, 0.05) for y in (-0.4, 0.4)])
+    assert (st[i[:, 1], i[:, 0]] == FREE).mean() > 0.97
+    assert at(-2.0, 0.0) == UNKNOWN
+
+
+def test_the_map_survives_a_tilted_camera():
+    true, believed = camera(), camera(down=math.radians(35.6))  # its mounting is 0.6 degrees off
+    d = picture_of([], true, rng=np.random.default_rng(1))
+    v = view(d, F, believed, BODY)
+    assert (v.stuff > 0).mean() < 0.01
+
+
+def test_the_map_moves_with_the_pictures():
+    cam = camera()
+    d = picture_of([(1.5, 1.8, -0.1, 0.1, 0.4)], cam)
+    m = FloorMap(12)
+    m.add(1, view(d, F, cam, BODY))
+    m.draw({1: np.zeros(3)})
+    st = m.draw({1: np.array([0.5, 0.0, math.pi / 2])})
+    x, y = compose((0.5, 0, math.pi / 2), (1.55, 0, 0))[:2]
+    assert st[tuple(m.cell((x, y))[::-1])] == TAKEN
+    assert st[tuple(m.cell((1.55, 0))[::-1])] != TAKEN
+
+
+def rooms(gap):
+    """Two rooms with a doorway `gap` wide between them."""
+    m = FloorMap(10)
+    st = np.full((m.n, m.n), TAKEN, np.uint8)
+    gx, gy = m.centre(*np.meshgrid(np.arange(m.n), np.arange(m.n)))
+    st[(np.abs(gx) < 3) & (np.abs(gy) < 2)] = FREE
+    st[(np.abs(gx) < 0.05) & (np.abs(gy) > gap / 2)] = TAKEN
+    return m, st
+
+
+@pytest.mark.parametrize("gap, through", [(0.90, True), (0.50, False)])
+def test_it_goes_through_a_door_only_if_it_fits(gap, through):
+    m, st = rooms(gap)
+    r = Routes(st, m, (-1.5, 0.0, 0.0), BODY)
+    k = r.node(np.array([1.6, 0.8, 0.0]))
+    assert k is not None and np.isfinite(r.dist[k]) == through
+    if not through:
+        return
+    way = r.way(k)
+    for a, b in zip(way, way[1:]):  # only turns on the spot and straight drives along the heading, never through anything
+        d = b - a
+        if np.hypot(*d[:2]) > 1e-6:
+            assert abs(d[2]) < 1e-9 and abs(math.sin(math.atan2(d[1], d[0]) - a[2])) < 1e-6
+        for t in np.linspace(0, 1, 5):
+            p = np.array([*(a + t * d)[:2], a[2]])
+            for u in np.linspace(BODY[0], BODY[1], 9):
+                for v in (-BODY[2], 0, BODY[2]):
+                    q = compose(p, (u, v, 0))
+                    assert st[tuple(m.cell(q)[::-1])] == FREE
+
+
+def test_poses():
+    a = np.array([1.0, 2, 0.7])
+    assert np.allclose(compose(a, inverse(a)), 0)
+
+
+def test_sightings_of_one_thing_are_put_together():
+    words = {"dishwasher": (("x",), 0.35, 1.0), "knife block": (("x",), 0.05, 0.4)}
+    hit = lambda x, p: dict(k=0, box=np.zeros(4), p=np.array(p), lo=np.array([x, 0, 0]), hi=np.array([x + 0.6, 0.6, 0.85]), edge=False)  # noqa: E731
+    f = things.gather([hit(0, [0.3, 0.1]), hit(0.05, [0.35, 0.0]), hit(3, [0.4, 0])], words, list(words), words)
+    best = things.where(f, "dishwasher")
+    assert abs(best.pos[0] - 0.32) < 0.05 and best.score > 0.5 and len(best.seen) == 2

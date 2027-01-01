@@ -94,7 +94,7 @@ def items(disp: str, disp_pos, cup: str, cup_pos) -> list[dict]:
             dict(id=f"{disp}_knob", name="dispenser knob", kind="knob", sim_body=f"{disp}_knob", sim_joint=f"{disp}_knob", part_of=disp, size_m=[0.014, 0.036, 0.052],
                  grasp_points=dict(front=dict(pos=[0, -0.004, 0], approach=[0, 1, 0], opening=[1, 0, 0])), hinge=dict(axis=[0, 1, 0]),
                  location=dict(place="dispenser", pos=[float(disp_pos[0]), float(disp_pos[1]) + KNOB_Y, float(disp_pos[2]) + KNOB_Z - 0.02], known=True)),
-            dict(id=cup, name="dry food cup", kind="tool", sim_body=cup, location=dict(place="under the dispenser", pos=list(map(float, cup_pos)), known=True, by=disp, offset=[float(a - b) for a, b in zip(cup_pos, disp_pos)]),
+            dict(id=cup, name="dry food cup", kind="tool", sim_body=cup, location=dict(place="under the dispenser", pos=list(map(float, cup_pos)), known=True, on=disp, from_it=[float(a - b) for a, b in zip(cup_pos, disp_pos)]),
                  size_m=[2 * CUP_R, 2 * CUP_R, CUP_H], mass_kg=CUP_MASS, profile=[[0.0, CUP_R], [CUP_H, CUP_R]], mouth=dict(pos=[0, 0, CUP_H], radius=CUP_R - 0.0025),
                  opening=dict(center=[0, 0, CUP_H], half_size=[CUP_R, CUP_R]),
                  grasp_points=dict(side=dict(pos=[0, 0, 0.062], approach=[0, 1, 0], opening=[1, 0, 0])), uses=["carry dry cat food"])]
