@@ -243,6 +243,9 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
         al.keep_awake(m, d, [it.name])
         for attempt in (1, 2):
             al.PATIENT = attempt == 2
+            if attempt == 2 and scene.BASKET_SORTED and it.type in al.CUTLERY:  # the other end up: held by that end, it may fit
+                w, x, y, z = lay.rack_targets[it.name].quat
+                lay.rack_targets[it.name].quat = np.array([-z, y, -x, w])
             ctrl.run(1.0)
             if eyes:
                 eyes.next_item(it.name, it.pos)

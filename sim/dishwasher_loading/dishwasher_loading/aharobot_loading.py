@@ -869,6 +869,9 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
     tr.stage = "plan place"
     if scene.BASKET_WELLS and item_type in CUTLERY:
         release = min(release, 0.03)  # others may stand 5 cm away
+        tgt, free = env.layout.rack_targets[it.name], free_spots(env, it.name) if FREE_SPOTS else []
+        if free and all(np.linalg.norm(f - tgt.pos) > 0.01 for f in free):
+            tgt.pos = free[0]  # an earlier piece took its own
     plan2 = item_goal = None
     stats: dict = {}
     given = cands is not None
