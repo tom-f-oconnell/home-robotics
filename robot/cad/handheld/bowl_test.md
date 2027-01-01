@@ -11,10 +11,11 @@ Can the stock 12 cm hand manage real bowls, or is the 18 cm "wider hand", with i
 | --- | --- | --- | --- |
 | Wider hand on 250 mm rails, across an upside-down bowl | 37 | 35 | 16 |
 | Far tips, across | 34 | 20 | 15 |
+| Flat pads, rim pinch, bowl in a printed stand in the rack | 30 | 30 | 15 |
 | Flat pads, rim pinch | 15 | 20 | 13 |
 | Stock fingers, rim pinch | 13 | 17 | 7 |
 
-The wider hand is the best so far. Nearly all the far tips' misses come from pulling the bowl to the counter's edge, which they do badly because they can't pinch its rim. Two palms hold a bowl well,
+The wider hand is the best so far. See [clips of each grip and how it fails](../../../sim/bowl_placement/README_grips.md). Nearly all the far tips' misses come from pulling the bowl to the counter's edge, which they do badly because they can't pinch its rim. Two palms hold a bowl well,
 but both arms can't reach into the lower rack together.
 
 **The most useful thing to measure is the real friction**, dry, wet and greasy: 0.8 is enough to grip across a bowl, and 0.5 isn't, because bowls slip up out of the pads. That is the tilt test [below](#before-the-bowls).
