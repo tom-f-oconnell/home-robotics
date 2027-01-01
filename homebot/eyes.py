@@ -360,6 +360,22 @@ class ColourFinder:
         self.log = []
         world.finders[item] = self
 
+    def _clear(self, eye, at):
+        """Which of these places the robot's own arms and body, whose joints it knows, don't hide from the camera."""
+        m, d = self.w.m, self.w.d
+        way = at - eye
+        far = np.linalg.norm(way, axis=1)
+        geom, dist = np.full(len(at), -1, np.int32), np.zeros(len(at))
+        own = m.body_rootid[m.geom_bodyid] == m.body_rootid[m.body("link_head_pan").id]
+        keep = m.geom_group.copy()
+        head = np.isin(m.geom_bodyid, [b for b in range(m.nbody) if "head" in m.body(b).name or b == m.cam_bodyid[m.camera("head_cam").id]])
+        m.geom_group[:] = np.where(own & ~head & (keep <= 2), 0, 5)  # the rays meet only the parts of the robot that a picture shows
+        try:
+            mujoco.mj_multiRay(m, d, eye, (way / far[:, None]).ravel(), np.array([1, 0, 0, 0, 0, 0], np.uint8), 1, -1, geom, dist, None, len(at), 10.0)
+        finally:
+            m.geom_group[:] = keep
+        return (geom < 0) | (dist > far - 0.004)
+
     def __call__(self, frames, item, guess):
         import cv2
         from scipy.optimize import least_squares
@@ -372,6 +388,9 @@ class ColourFinder:
         again = item in self.w.seen and not held  # it may have been knocked a little, no more
         part_of = self.held_part(self.pts) if held else None
         pts = self.pts[part_of] if held else self.seen(f, p, R)
+        pts = pts[self._clear(f.pos, p + pts @ R.T)]
+        if len(pts) < 60:
+            return None
         uv = f.project(p + pts @ R.T)
         px = f.f / max(0.2, float((p - f.pos) @ f.R[:, 2]))  # per metre
         h, w = f.rgb.shape[:2]

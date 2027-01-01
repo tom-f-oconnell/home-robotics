@@ -89,3 +89,19 @@ def test_turns_the_head_to_a_thing_at_its_side(ctx, at):
     q = w.d.cam_xmat[c].reshape(3, 3).T @ (np.array(at) - w.d.cam_xpos[c])
     assert -q[2] > 0 and np.hypot(q[0], q[1]) < 0.12 * -q[2]
     assert w.d.cam_xmat[c].reshape(3, 3)[2, 1] > 0  # the right way up
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_a_colour_finder_leaves_out_what_the_robots_own_arm_hides(robot):
+    from homebot.eyes import ColourFinder
+
+    env = SimpleEnv(XML, robot=robot, eyes=True, seed=3)
+    w = make_context(env, [dict(id="cup", sim_body="cup", location=dict(pos=[0.9, 0, 0], known=True))]).world
+    f = ColourFinder(w, "cup", lambda c: c[..., 0] > 0)
+    eye = w.d.cam_xpos[w.m.camera("head_cam").id].copy()
+    hand = w.d.site("r_tcp").xpos.copy()
+    wrist = w.d.xpos[w.m.body("link_r5").id].copy()
+    behind = eye + 1.3 * (wrist - eye)
+    beside = hand + [0.0, -1.0, 0.0]
+    clear = f._clear(eye, np.array([behind, beside]))
+    assert not clear[0] and clear[1]
