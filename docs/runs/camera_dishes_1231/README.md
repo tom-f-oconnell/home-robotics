@@ -4,7 +4,23 @@ Loading (layouts 12 to 14) and unloading (layouts 18 to 20) with tall_onepost an
 Each run once unless it says otherwise. "Finds itself" is `--localize`; otherwise the simulator tells the robot where it is.
 
 **Correction, 2027-01-01:** all "finds itself" runs here are too good in one respect. By mistake the robot worked out its own position as if it knew exactly how
-its camera sits on its head. See `robot/vision/README.md`, "Finding itself". They are to be repeated.
+its camera sits on its head. See `robot/vision/README.md`, "Finding itself". The repeats:
+
+| Repeats, 2027-01-01, pieces in the racks | Told (ee83ce8) | Finds itself (ee83ce8) | Told, bowl fix (6082dfa) | Finds itself, bowl fix (6082dfa) | Finds itself, plate fixes too (fff5f88) |
+| --- | --- | --- | --- | --- | --- |
+| tall_onepost, layout 12 | 18 of 21 | 18 of 21 | 18 of 21 | 18 of 21 | 20 of 21 |
+| tall_onepost, layout 13 | 17 of 17 | 17 of 17 | | | |
+| tall_onepost, layout 14 | 18 of 22 | 21 of 22 | | | 20 of 22 |
+| pitch_onepost, layout 12 | 18 of 21 | 19 of 21 | 20 of 21 | 20 of 21 | 20 of 21 |
+| pitch_onepost, layout 13 | 16 of 17 | | | 14 of 17 | 17 of 17 |
+| pitch_onepost, layout 14 | 21 of 22 | 21 of 22 | | | 22 of 22 |
+
+| Unloading, finds itself (eed9173) | Dishes on the shelf | Cutlery in the right place |
+| --- | --- | --- |
+| tall_onepost, layouts 18, 19, 20 | 11 of 11, 10 of 10, 11 of 11 | 7 of 10, 6 of 8, 4 of 7 |
+| pitch_onepost, layouts 18, 19, 20 | 10 of 11, 10 of 10, 11 of 11 | 6 of 10, 6 of 8, 3 of 7 |
+
+The older runs, before the correction:
 
 | Loading, pieces in the racks | Told where it is | Finds itself (baf84c8) | Told where it is, OAK-D (708bd1e) |
 | --- | --- | --- | --- |

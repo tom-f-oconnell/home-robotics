@@ -387,9 +387,15 @@ class _Pole:
             if over > 0.10:
                 self.regrip()
             else:
-                self.dz = over
+                self.dz = max(over, 0.0) + 0.02  # never lower than for a hand where it should be: a dragged pad wets the floor the wheels need
         self.on_floor(False)
         self.go(ang, m.lift, self.z(0, RAISE), 0.0, speed=0.15)
+        if seeing and self.look():
+            hangs = self.ctx.memory.get("mop_state", {}).get("in_air", 0.0) - self.held_at()
+            if hangs > 0.04:  # seen in the air that is a few cm wrong at worst, so more than that means the floor told us wrong
+                self.ctx.note("the mop hangs lower than thought, lifts it higher", by_mm=round(hangs * 1000))
+                self.dz += min(hangs, 0.10)
+                self.go(ang, m.lift, self.z(0, RAISE), 0.0, speed=0.15)
         self.go(0.0, m.lift, self.z(0, RAISE), 0.0, speed=0.35)
 
     def stroke(self, far):
