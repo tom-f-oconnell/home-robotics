@@ -202,12 +202,14 @@ def take_out(ctrl, env, name, shape, notes, seed=0, kinds=("across", "rim", "foo
         notes.append(f"{kind}: {len(mine)} clear, {stage}")
         if stage == "held":
             env.grip = kind
+            if env.eyes:
+                env.eyes.held(name)
             return stage
         g.set_gripper(ctrl, S, o, seconds=0.5)
         fs.go(ctrl, qs[1], 1.0)
         fs.go(ctrl, qs[0], 1.0)
         ctrl.run(0.5)
-        if np.linalg.norm(d.xpos[b] - p) > 0.01:  # it has moved: look again
+        if env.eyes or np.linalg.norm(d.xpos[b] - p) > 0.01:  # it has moved: look again
             return stage
     return stage
 
@@ -481,12 +483,35 @@ def on_tines(env, k, shape, xy) -> float:
     return float(max(out)) if out else al.rack_floor_top()
 
 
-def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=None, load=False):
+def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=None, load=False, vision=False):
     env, shape = build(robot, bowl, seed, spots := starts(bowl, place, seed), hand, place=not load)
     env.check, env.hook, env.hand = HandCheck(bowl, hand), None, hand
     m, d = env.model, env.data
+    real_m, real_d = m, d  # for the score, and for putting bowls down by magic
+    env.eyes = None
+    if vision:  # from here on m and d are what the robot believes
+        import bowl_eyes as be
+
+        b_ = be.BowlBelief(m, d, ["bowl_0", "bowl_1"], seed)
+        m, d = env.model, env.data = b_.bm, b_.bd
     ctrl = al.Controller(m, d, on_step=on_step)
     ctrl.run(0.5)
+    if vision:
+        b_.eyes = be.Eyes(b_, seed)
+        env.eyes = be.BowlEyes(ctrl, b_, shape, seed)
+
+    def put(k, p, R):
+        P.put(real_m, real_d, k, p, R)
+        if vision:
+            b_.see(f"bowl_{k}", be.GONE + [k, 0, 0], np.eye(3))
+            b_.refresh()
+
+    def real(k):
+        return P.pose(real_m, real_d, k)
+
+    def away(k):
+        put(k, np.array([-3.0 - 0.3 * k, -3.0, 0.01]), np.eye(3))
+
     env.set_down = SetDown(ctrl)
     rows, went_in = [], {}
     if load:
@@ -529,15 +554,23 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
             print(json.dumps(went_in[f"bowl_{k}"]), flush=True)
         for k in (0, 1):  # as the dishwasher would run
             went_in[f"bowl_{k}"]["wash_tilt"] = round(P.tilt_of(d.xmat[m.body(f"bowl_{k}").id].reshape(3, 3)))
+    look = lambda: env.eyes.rack([f"bowl_{k}" for k in (0, 1) if k not in gone])  # noqa: E731
+    gone = {k for k in (0, 1) if load and not went_in[f"bowl_{k}"]["in_rack"]}
     for name in ("bowl_1", "bowl_0"):  # the one with its open side free first
-        b, notes, t0 = m.body(name).id, [], time.time()
-        row = dict(robot=robot, bowl=bowl, hand=hand, hook=variants.HOOK, place=place, seed=seed, item=name, tilt=round(P.tilt_of(d.xmat[b].reshape(3, 3)))) | went_in.get(name, {})
+        b, notes, t0, k = m.body(name).id, [], time.time(), int(name[-1])
+        row = dict(robot=robot, bowl=bowl, hand=hand, hook=variants.HOOK, place=place, vision=vision, seed=seed, item=name, tilt=round(P.tilt_of(real(k)[1]))) | went_in.get(name, {})
         if load and not row["in_rack"]:
             rows.append(row | dict(ok=False, stage="loading: " + row["load"]))
             print(json.dumps(rows[-1]), flush=True)
             continue
         uo.use_arm("r")
+        if vision:
+            uo.rest(ctrl, robot, "r")
+            look()
         for again in range(3):
+            if vision and np.linalg.norm(P.pose(m, d, k)[0][:2]) > 3:
+                stage = "not seen"
+                break
             if variants.HOOK and P.tilt_of(d.xmat[b].reshape(3, 3)) > 135:
                 notes.append(done := tip_up(ctrl, env, name, shape, notes))
                 if done == "no way to tip it":
@@ -546,26 +579,51 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
             stage = take_out(ctrl, env, name, shape, notes, again, ("across", "rim") if variants.HOOK else ("across", "rim", "foot"))
             if stage == "held":
                 break
+            if vision and stage not in ("plan pick", "no room for the hand") and again < 2:
+                uo.rest(ctrl, robot, "r")
+                look()
+        gone.add(k)
         if stage == "held":
             row["out"] = True
             stage = to_counter(ctrl, env, name, notes)
-        ok = stage == "on counter"
-        row["counter"] = ok
         g.set_gripper(ctrl, "r", 0.05)
         uo.rest(ctrl, robot, "r")
+        if vision and stage in ("on counter", "set down"):
+            stage = {"level": "on counter", "tilted": "set down", None: "not seen on the counter"}[env.eyes.counter(name)]
+        ok = stage == "on counter"
+        q, Q = real(k)
+        row["counter"] = bool(ok and abs(Q[2, 2]) > 0.95 and abs(q[2] - scene.COUNTER_Z - (0 if Q[2, 2] > 0 else shape.h)) < 0.015)
         if ok and not counter_only:
             uo.use_arm("l")
             tr = al.Trial(name, "bowl")
             it = next(i for i in env.layout.items if i.name == name)
             # upside down with the stock hand only its foot can be held: first_shelf.py's pick
             foot = d.xmat[b][8] < 0 and hand == "stock"
-            ok = fs.pick(ctrl, env, it, "bowl", tr) if foot else any(pick_high(ctrl, env, name, shape, notes, k) for k in range(3))
-            ok = bool(ok and fs.put_on_shelf(ctrl, env, it, "bowl", tr, "shelf_0_0", release=al.hand_open(m) if d.xmat[b][8] < 0 and not foot else 0.05))
+            if foot:
+                ok = fs.pick(ctrl, env, it, "bowl", tr)
+            else:
+                for again in range(3):
+                    if ok := pick_high(ctrl, env, name, shape, notes, again):
+                        break
+                    if vision and not notes[-1].endswith("}"):  # it did more than plan
+                        uo.rest(ctrl, robot, "l")
+                        if env.eyes.counter(name) != "level":
+                            break
+            if ok and vision:
+                env.eyes.held(name)
+            ok = bool(ok and fs.put_on_shelf(ctrl, env, it, "bowl", tr, "shelf_0_0", release=al.hand_open(m) if d.xmat[b][8] < 0 and not foot else 0.05,
+                                               **(dict(pushes=(0.0, 0.006)) if vision else {})))  # it doesn't see how far in it is
+            if vision:  # whatever the robot thinks
+                zone, (q, Q) = scene.make_zones()["shelf_0_0"], real(k)
+                ok = bool(zone.lo[0] < q[0] < zone.hi[0] and zone.lo[1] - 0.005 < q[1] - scene.ITEM_TYPES["bowl"].dims[1] and q[1] < zone.hi[1]
+                          and zone.lo[2] - 0.01 < q[2] < zone.hi[2] and abs(Q[2, 2]) > 0.95)
             row["shelf"], stage = ok, "shelf: " + tr.stage
             notes += tr.notes
             g.set_gripper(ctrl, "l", 0.05)
             uo.rest(ctrl, robot, "l")
-        P.put(m, d, int(name[-1]), np.array([-3.0 - 0.3 * int(name[-1]), -3.0, 0.01]), np.eye(3))  # each has the shelf to itself
+        if vision:
+            row["looks"], env.eyes.log = env.eyes.log, []
+        away(k)  # each has the shelf to itself
         rows.append(row | dict(ok=ok, stage=stage, notes=notes, wall_s=round(time.time() - t0)))
         print(json.dumps(rows[-1]), flush=True)
     return rows
@@ -578,6 +636,7 @@ def main():
     ap.add_argument("--hand", default="stock", choices=("stock", "wide_flat_pads"))
     ap.add_argument("--place", default="edge", choices=("edge", "down", "flat", "careless"))
     ap.add_argument("--seeds", type=int, nargs="+", default=[0])
+    ap.add_argument("--vision", action="store_true", help="the robot finds itself and the bowls with its head camera (bowl_eyes.py)")
     ap.add_argument("--load", action="store_true", help="the robot first puts the bowls in at their spots on edge")
     ap.add_argument("--counter-only", action="store_true")
     ap.add_argument("--hook", choices=("side", "back"), help="a lip on a finger of the low hand, to tip upside-down bowls up first")
@@ -586,7 +645,7 @@ def main():
     globals()["AIM"] = a.aim
     variants.HOOK = a.hook
     for s in a.seeds:
-        unload(a.robot, a.bowl, a.place, s, a.hand, a.counter_only, load=a.load)
+        unload(a.robot, a.bowl, a.place, s, a.hand, a.counter_only, load=a.load, vision=a.vision)
 
 
 if __name__ == "__main__":
