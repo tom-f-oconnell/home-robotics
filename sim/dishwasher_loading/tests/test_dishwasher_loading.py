@@ -60,3 +60,13 @@ def test_plate_avoids_a_slot_another_dish_is_in(robot, monkeypatch):
     assert not al.place_candidates(env, a, "dinner_plate", held)
     free = al.free_spots(env, a)
     assert free and all(abs(p[0] - slot.pos[0]) > 0.04 for p in free)
+    # the neighbour leans over this slot: lean the same way, standing in the same place
+    T, foot = al.g.rot_about(R[:, 1], np.radians(-13)), slot.pos - [0, 0, 0.13]
+    d.qpos[adr:adr + 3] = o + R @ (foot + [0.057, 0, 0]) + T @ [0, 0, 0.13]
+    mujoco.mju_mat2Quat(d.qpos[adr + 3:adr + 7], (T @ R @ al.g.quat_to_R(slot.quat)).ravel())
+    mujoco.mj_forward(m, d)
+    assert not al.place_candidates(env, a, "dinner_plate", held)
+    got = al.place_candidates(env, a, "dinner_plate", held, lean=True)
+    assert got
+    lean = np.degrees(np.arcsin((got[0][1][1] @ held[1])[2, 2]))
+    assert 4 < abs(lean) < 11 and np.sign(lean) == np.sign((T @ R @ al.g.quat_to_R(slot.quat))[2, 2])
