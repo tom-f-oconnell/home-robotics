@@ -56,39 +56,40 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
         hx, hy = c * half[0] + s * half[1], s * half[0] + c * half[1]
         return 0.07, rel[0] + hx, min(rel[1] - hy, -0.30), max(rel[1] + hy, 0.30)
 
-    def stands_free(p, yaw):  # no wall or furniture leg inside or right beside its outline there
+    def stands_free(p, yaw, room_left=0.015):  # no wall or furniture leg inside or right beside its outline there
         c, s = np.cos(yaw), np.sin(yaw)
         w = np.array([[p[0] + c * u * half[0] - s * v * half[1], p[1] + s * u * half[0] + c * v * half[1]] for u in np.linspace(-1, 1, 9) for v in np.linspace(-1, 1, 9)])
         for xy, h, a in low:
             d = w - xy
             loc = np.c_[np.cos(a) * d[:, 0] + np.sin(a) * d[:, 1], -np.sin(a) * d[:, 0] + np.cos(a) * d[:, 1]]
-            if np.hypot(*np.maximum(np.abs(loc) - h, 0).T).min() < 0.015:
+            if np.hypot(*np.maximum(np.abs(loc) - h, 0).T).min() < room_left:
                 return False
         return True
 
-    def way_out(b, rel):
-        """Straight back from b until robot and item have room to turn off; None if something is in the way."""
+    def way_out(b, rel, less=0.0):
+        """Straight back from b until robot and item have room to turn off; None if something is in the way.
+        less: how much less room than usual will do (m)."""
         box = carry_box(rel)
         best = None
         for d in np.arange(0.0, 1.5, 0.05):
             q = _back(b, d)
             c, s = np.cos(q[2]), np.sin(q[2])
-            if bare.keep_out(*q, margin=0.02) or not stands_free((q[0] + c * rel[0] - s * rel[1], q[1] + s * rel[0] + c * rel[1]), q[2] + rel[2]):
+            if bare.keep_out(*q, margin=0.02 - less) or not stands_free((q[0] + c * rel[0] - s * rel[1], q[1] + s * rel[0] + c * rel[1]), q[2] + rel[2], 0.015 - less / 2):
                 return best
-            if not bare.keep_out(*q, margin=0.06) and not bare.keep_out(*q, margin=0.04, outline=((box[0], box[1]), (box[2], box[3]))):
+            if not bare.keep_out(*q, margin=0.06 - less) and not bare.keep_out(*q, margin=0.04 - less, outline=((box[0], box[1]), (box[2], box[3]))):
                 best = q
                 if d > 0.34:  # far enough to line up on the way in
                     break
         return best
 
-    def bases_for(rel, anyway=False):
+    def bases_for(rel, anyway=False, less=0.0):
         """Where the base may stand when the item is on its spot, [(base, way in)]. A spot without
         yaw_deg may be faced any way. anyway: without looking for a way in."""
         out = []
         for yaw in [np.radians(goal["yaw_deg"]) - rel[2]] if "yaw_deg" in goal else coverage.HEADINGS:
             c, s = np.cos(yaw), np.sin(yaw)
             q = goal["pos"][0] - c * rel[0] + s * rel[1], goal["pos"][1] - s * rel[0] - c * rel[1], _wrap(yaw)
-            w = way_out(q, rel)
+            w = way_out(q, rel, less)
             if w is not None or anyway:
                 out.append((q, w))
         return out
@@ -191,13 +192,17 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
     rel = seen()
     mop = coverage.Mop()
     mop.carry = carry_box(rel)
-    planner = coverage.FloorPlanner(bare, mop, hall=hall, strokes=False)
     ctx.note("holding it", item=[round(v, 3) for v in rel], base=[round(v, 2) for v in r.base_pose()])
-
-    a = way_out(r.base_pose(), rel)
-    ways = [(planner.route(a, w), q) for q, w in bases_for(rel)] if a else []
-    ways = sorted((w for w in ways if w[0]), key=lambda w: coverage._length(w[0]) + 0.5 * len(w[0]))
-    route, end = ways[0] if ways else (None, None)
+    route, end = None, None
+    for less in (0.0, 0.01, 0.02):  # gripped a little to one side, the item can be too wide for the usual room
+        planner = coverage.FloorPlanner(bare, mop, hall=hall, strokes=False, margin=0.05 - less)
+        a = way_out(r.base_pose(), rel, less)
+        ways = [(planner.route(a, w), q) for q, w in bases_for(rel, less=less)] if a else []
+        ways = sorted((w for w in ways if w[0]), key=lambda w: coverage._length(w[0]) + 0.5 * len(w[0]))
+        if ways:
+            route, end = ways[0]
+            break
+        ctx.note("no route with the usual room", less_m=less)
     checks += [Check("route_found", bool(route), {"from": a, "to": end}, None, "robot")]
     why = None
     if route:

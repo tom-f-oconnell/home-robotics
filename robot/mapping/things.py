@@ -33,12 +33,18 @@ WANTED = {
     "sink": (("a sink", "a bathroom sink"), 0.2, 1.0),
     "toilet": (("a toilet",), 0.3, 1.0),
     "fridge": (("a refrigerator",), 0.4, 1.2),
-    "trash can": (("a trash can", "a waste bin"), 0.15, 0.8),
+    "trash can": (("a trash can", "a waste bin"), 0.15, 0.42),
     "sofa": (("a sofa", "a couch"), 0.8, 3.0),
 }
 # Where it may stand: its middle between these heights (m)
 HEIGHT = {"litter box": (0.0, 0.4), "cat bowls": (0.0, 0.2), "knife block": (0.5, 1.6), "laundry basket": (0.0, 0.7), "toilet": (0.1, 0.8),
           "dishwasher": (0.1, 0.9), "folding table": (0.2, 0.9), "dresser": (0.1, 1.0), "bed": (0.1, 0.9), "sink": (0.3, 1.2)}
+# How high its top is (m). A dishwasher is made to fit under a worktop, so its top is at 0.82 to 0.88 m; by its looks alone the
+# detector calls a plain grey one a trash can or a fridge.
+TOP = {"dishwasher": (0.72, 0.95), "fridge": (1.1, 2.3), "trash can": (0.15, 0.8)}
+# A thing with its top there and this long a side on the floor plan (m; the longer one, turned by up to 45 degrees) is likelier to be one
+FITS = {"dishwasher": (0.5, 0.95)}
+LIKE = 1.6
 
 # Asked as well, so that a cupboard isn't the best dishwasher in sight
 OTHERS = {k: ((f"a {k}",), 0.0, 9.0) for k in (
@@ -129,30 +135,54 @@ def find(shots, poses, wanted=WANTED, others=OTHERS, pictures=70, least=0.08, lo
     from vision import detector
 
     words = wanted | others
-    prompts = {k: v[0] for k, v in words.items()}
     names, hits = list(words), []
     for n, k in enumerate(choose(shots, poses, pictures)):
-        s, q = shots[k], poses[k]
-        b, p = detector.boxes(s.rgb, prompts)
-        top = p.max(1)
-        kept = []
-        for i in np.argsort(-top):
-            if top[i] < least:
-                break
-            if kept and detector._iou(b[i], b[kept]).max() > 0.6:
-                continue
-            kept.append(i)
-            got = place(s, b[i])
-            if got is None:
-                continue
-            v, edge = got
-            c, sn = math.cos(q[2]), math.sin(q[2])
-            m = np.c_[q[0] + c * v[:, 0] - sn * v[:, 1], q[1] + sn * v[:, 0] + c * v[:, 1], v[:, 2]]
-            lo, hi = np.percentile(m, 4, 0), np.percentile(m, 96, 0)
-            hits.append(dict(k=k, box=b[i], p=p[i], lo=lo, hi=hi, edge=edge, far=float(np.hypot(*((lo + hi) / 2 - [q[0], q[1], 0])[:2]))))
+        hits += _search(detector, shots[k], poses[k], k, words, least)
         if log and n % 10 == 9:
             log(f"  {n + 1} pictures searched, {len(hits)} sightings")
     return gather(hits, words, names, wanted)
+
+
+def look_closer(b, pose, pos, name) -> Found | None:
+    """The robot stands before what may be a `name`, at `pos` on the map, and isn't sure. It takes a few pictures of it and names it by these
+    alone: the vague sightings from afar that left it unsure don't count any more. None if it isn't one, or still unsure."""
+    from types import SimpleNamespace
+
+    from vision import detector
+
+    words, hits = WANTED | OTHERS, []
+    c, s = math.cos(pose[2]), math.sin(pose[2])
+    dx, dy = pos[0] - pose[0], pos[1] - pose[1]
+    pan = -math.atan2(-s * dx + c * dy, c * dx + s * dy)
+    _, _, _, (at, R) = b.look(0.0, 0.0)
+    down = math.atan2(at[2] - pos[2], math.hypot(dx, dy)) + math.asin(np.clip(R[2, 2], -1, 1))  # further than where the head points now
+    for n, (aside, up) in enumerate(((0.0, 0.0), (0.12, -0.08), (-0.12, 0.08))):  # the detector's mind changes with small things
+        rgb, depth, f, cam = b.look(float(np.clip(pan + aside, -1.5, 1.5)), float(np.clip(down + up, -0.7, 0.35)))
+        hits += _search(detector, SimpleNamespace(rgb=rgb, depth=depth * 1000.0, f=f, cam=cam), pose, n, words, 0.08)
+    got = where([f for f in gather(hits, words, list(words), WANTED) if np.hypot(*(f.pos[:2] - np.asarray(pos[:2]))) < 0.8], name)
+    return got if got and got.score >= SURE else None
+
+
+def _search(detector, s, q, k, words, least) -> list:
+    """What one picture shows."""
+    b, p = detector.boxes(s.rgb, {n: v[0] for n, v in words.items()})
+    top = p.max(1)
+    kept, hits = [], []
+    for i in np.argsort(-top):
+        if top[i] < least:
+            break
+        if kept and detector._iou(b[i], b[kept]).max() > 0.6:
+            continue
+        kept.append(i)
+        got = place(s, b[i])
+        if got is None:
+            continue
+        v, edge = got
+        c, sn = math.cos(q[2]), math.sin(q[2])
+        m = np.c_[q[0] + c * v[:, 0] - sn * v[:, 1], q[1] + sn * v[:, 0] + c * v[:, 1], v[:, 2]]
+        lo, hi = np.percentile(m, 4, 0), np.percentile(m, 96, 0)
+        hits.append(dict(k=k, box=b[i], p=p[i], lo=lo, hi=hi, edge=edge, far=float(np.hypot(*((lo + hi) / 2 - [q[0], q[1], 0])[:2]))))
+    return hits
 
 
 def _same(a, b, slack=0.12):
@@ -191,6 +221,11 @@ def gather(hits, words, names, wanted) -> list:
             a, b = HEIGHT.get(nm, (-1, 9))
             if not a <= (g["lo"][2] + g["hi"][2]) / 2 <= b:
                 s[i] *= 0.2
+            a, b = TOP.get(nm, (-1, 9))
+            if not a <= g["hi"][2] <= b:
+                s[i] *= 0.4
+            elif nm in FITS and FITS[nm][0] <= size <= FITS[nm][1]:
+                s[i] *= LIKE
         o = np.argsort(-s)
         scores.append(s)
         for i in [i for i in o if names[i] in wanted][:4]:  # it may be listed under a second name, marked down for the better one

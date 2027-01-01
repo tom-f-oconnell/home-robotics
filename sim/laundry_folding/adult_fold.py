@@ -128,6 +128,7 @@ class Adult:
         self.sim.set_robot_pose(self._pose())
 
     drives = 0
+    from_short_end = True  # the trousers' ends; False: from the long side, one hand at a corner (None of hal's runs passed that way)
     drawing = False  # the whole garment is being pulled nearer, see draw()
     end_lift = 0.5  # as Episode.peak_height, for turning the ends over
     begin = None  # (cut recording, fold): start with the trousers' ends from there, see --ends-from
@@ -562,23 +563,23 @@ class Adult:
         if np.quantile(self.plan_cloth()[:, 0], [0.02, 0.98]).mean() > MIDDLE:
             self.drive(turn=True)  # the ends are turned over from the side where the strip is nearer
         self.line_up()
+        self.roll_up()
+        self.park()
+
+    def roll_up(self):
+        """Fold a strip up from its wider end (two hands need room beside each other), standing at the table's short end, as the sides are
+        folded: both hands at the near edge. From the long side only one hand reaches an end, and gathers it into a fan (hal, adult39_ends_tall)."""
         c = self.plan_cloth()
         wide = {e: np.ptp(np.quantile(c[e * c[:, 1] > np.quantile(e * c[:, 1], 0.995) - 0.1, 0], [0.01, 0.99])) for e in (1, -1)}
         self.note("ends", left_mm=round(wide[1] * 1000), right_mm=round(wide[-1] * 1000))
-        self.roll_up(max(wide, key=wide.get))  # two hands need room beside each other
-        self.park()
-
-    def roll_up(self, end):
-        """Fold a strip up from its end on the robot's left (1) or right (-1), from the table's short end, as the sides are: both hands at the
-        near edge. From the long side only one hand reaches an end, and gathers it into a fan (hal, adult39_ends_tall)."""
-        self.drive(to_end=end)
+        self.drive(to_end=max(wide, key=wide.get))
         for _ in range(8):
             c = self.plan_cloth()
             long = float(np.ptp(np.quantile(c[:, 0], [0.005, 0.995])))
             if long <= MAX_SIZE[1] - 0.02:
                 break
             lo, hi = np.quantile(c[c[:, 0] < np.quantile(c[:, 0], 0.005) + 0.1, 1], [0.01, 0.99])
-            out = 0.045 if hi - lo > 0.24 else 0.03
+            out = float(np.clip((hi - lo - 0.14) / 2, 0.015, 0.045))  # closer than 14 cm the pitch arms meet
             ys = [lo + out, hi - out]
             self.draw(ys, NEAR_END)
             near = float(np.median([self.edge(y) for y in np.linspace(*ys, 9)]))
@@ -677,6 +678,10 @@ class Adult:
     def fold_ends(self, quarters):
         if not self.ends_done:
             self.line_up()
+        if self.from_short_end:
+            self.roll_up()
+            self.park()
+            return
         if quarters:
             for sign in (1, -1) if not self.ends_done else (-1,) * (self.ends_done < 2):
                 c = self.plan_cloth()
