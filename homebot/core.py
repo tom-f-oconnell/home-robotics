@@ -141,6 +141,7 @@ class Context:
     rec: Any = None
     devices: dict = field(default_factory=dict)  # e.g. {"octoprint": OctoPrintClient}
     memory: dict = field(default_factory=dict)
+    truth: Any = None  # the simulator's answers, for final checks: not the same as `world` if the robot goes by its eyes
 
     def note(self, msg: str, **data):
         if self.rec is not None:

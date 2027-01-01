@@ -27,7 +27,16 @@ class Scene:
     proxies: tuple
 
     def final_checks_run(self, ctx, names):
-        return [self.final_checks[n](ctx) for n in names]
+        """On the real scene, also if the robot went by what it believed (eyes.py)."""
+        r, b = ctx.robot, getattr(ctx.memory.get("env"), "belief", None)
+        if b is None:
+            return [self.final_checks[n](ctx) for n in names]
+        believed = ctx.world, r.m, r.d
+        ctx.world, r.m, r.d = ctx.truth, b.m, b.d
+        try:
+            return [self.final_checks[n](ctx) for n in names]
+        finally:
+            ctx.world, r.m, r.d = believed
 
 
 # ------------------------------------------------------------------------ print bed
