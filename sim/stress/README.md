@@ -2,7 +2,7 @@
 
 The chores are simulated with guessed friction, forces, weights and camera errors. This runs the same chores with one guess at a time made worse, until they fail. The chores' own code isn't changed. Robot: `tall_onepost`.
 
-**Mostly one to three runs per setting, so these are limits to aim for and not success rates.** Some batches are still running.
+**Mostly one to six runs per setting, so these are limits to aim for and not success rates.** Some batches are still running.
 
 ## What matters, worst first
 
@@ -43,6 +43,15 @@ Carrying detergent and putting on covers (given exact positions) worked at every
 - **Looking before the grasp** also covers what this leaves out: bending arms, and wear. It needs the hand and the spot in the same picture.
 - **Play alone isn't minor.** The [data sheet](https://akizukidenshi.com/goodsaffix/ST-3215-C046%20SEPC.pdf) allows 0.5 degrees, and Robonine measured about 0.8 on budget servos. With 0.8, calibrated only, it is 2.3 and 3.8 mm.
 - Left out: bending, play in the printed parts, and a lift that isn't straight. That 0.1 degrees stay uncertain when always coming from one side is a guess.
+
+By camera, with the joints' zeros off and nothing done about it (runs that worked):
+
+| Degrees a joint | 0 | 0.13 | 0.25 | 0.5 | 1.0 |
+| --- | --- | --- | --- | --- | --- |
+| Putting on finger covers | 6 of 6 | 6 of 6 | 5 of 6 | 1 of 3 | 0 of 3 |
+| Washing the fingers | 6 of 6 | 6 of 6 | 3 of 6 | 1 of 3 | 0 of 3 |
+
+0.13 degrees puts the hand off by about as much as calibration alone leaves (1.5 mm), so calibrating should be enough for these two. That is an inference: the calibration itself hasn't been run inside a chore. Washing fails narrowly at 0.25, with the fingers not quite dried or scrubbed all over.
 
 None of this is in the robot's code yet.
 
@@ -96,6 +105,8 @@ python sim/stress/sweep.py run --out out.jsonl --chores door unload --faults gri
 python sim/stress/sweep.py table out.jsonl
 python sim/stress/arm_accuracy.py
 ```
+
+Results of the runs above: `docs/runs/stress_0101/`.
 
 It picks up where it stopped. The settings are listed at the top of `faults.py`, which runs any single script with them. Chores ending in `_cam` go by camera; `joints` only affects those.
 

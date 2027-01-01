@@ -54,6 +54,9 @@ Results in these sizes, on homes 60 to 63, which weren't used before:
   (`tall_onepost`, trousers) is counted as passed from its recorded numbers.
 - These garments can't unfold, and for the jaws that matters, see below.
 
+Checked against real clothes, measured from photos with a tape measure in them (about 5% uncertain): a men's L T-shirt is 58 cm wide and 70 long (here 56 x 73), trousers are 110 cm
+long and 28 wide with one leg on the other (here 113). A button shirt is 52 x 74, shorts 44 long and 26 wide when halved, a thick quilted pullover 69 long with 61 cm sleeves.
+
 **Cloth of this size** (`run_adult.sh` on the 3090, docs/runs/adult_piles_1230: neat four-layer piles, no robot arm, one run each; aim: cover 0.8 or more and spread under 2 cm):
 
 | | cover | spread | meets the aim |
@@ -117,8 +120,17 @@ front. The hands may tilt up to about 60 degrees while the cloth is laid down, s
 | two corners, homes 110 to 115 | 6/6 | 6/6 | 6/6 | 18/18 |
 | tray, homes 100 to 107 (folded side front or back, drawers that slide easily) | 8/8 | 8/8 | 5/8 | 21/24 |
 
-Typically 1.2 cm from the right spot (at most 2.1 cm) and about 2 minutes a garment, drawer included. In the one miss (home 131, trousers) the
-planner found no motion for two hands, so the robot used one and landed 4 cm off. Arranged dressers differ little: same dresser, same
+Other folds, drawers as above (`--fold`; the pullover's height is a guess, the rest follows measured clothes):
+
+| | homes 128 to 135 | homes 136 to 139 |
+| --- | --- | --- |
+| shorts, 26 x 22 x 3 cm, 0.3 kg (0.7 lb) | 7/8 | 4/4 |
+| thick quilted pullover, 30 x 28 x 6.5 cm, 0.65 kg (1.4 lb) | 8/8 | 4/4 |
+| T-shirt and trousers, usual size | 15/16 | 8/8 |
+
+Typically 1.2 cm from the right spot (at most 2.1 cm, the pullover 2.5 cm) and about 2 minutes a garment, drawer included. Both misses (home 131, trousers
+and shorts) had one cause: the robot misread the trousers already there as facing left. Since every fold is stored with its folded side in front, it now takes that as
+given with `--arranged`, and both pieces went in (rerun of that home only; homes 136 to 139 are with this change). Arranged dressers differ little: same dresser, same
 layout, only the contents, their order and a few cm of position change, so the scores say nothing about other dressers.
 
 Three mistakes only showed once the drawers stopped giving way (with easily sliding drawers it was 17/18 and 23/24, partly by luck):
