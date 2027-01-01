@@ -83,10 +83,16 @@ Full runs by camera without a break, about 7 simulated minutes each, 3 oz can, e
 
 | Layout | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
-| 2, 3, 4, 6 (used while fixing things) | 4 of 4 | 3 of 4 |
-| 7, 8 (new) | 2 of 2 | 2 of 2 |
+| 2, 3, 4, 6 (used while fixing things) | 4 of 4 | 3 of 4, and the fourth (6) after a fix |
+| 7, 8, 9, 10 (new), first try | 4 of 4 | 2 of 4, and 9 and 10 when run again |
 
-@@LATER@@
+On layout 9 the lid fell off the hook, and the elbow brushed the robot's base. On layout 10 the opened can did not slide fully out of its holder. In both cases the robot stopped.
+Layout 9 passed after two fixes. Layout 10 passed when run again with the newest code, but **why the can got stuck there was not found**, so expect it again now and then.
+The fixes came between runs, so no single version was run on all layouts.
+
+With exact places, layouts 0, 1 and 2 pass on `pitch_onepost` and 0 and 1 on `tall_onepost`. One run on layout 1 passed every step, but the right arm leaned on the trash can's open lid; it did not when run again.
+
+Time: asked at 03:40 UTC, every step worked by camera on both robots by 04:45, first full run without a fault about 06:20, last runs 10:45 (7 h).
 
 What went wrong, and what fixed it:
 
@@ -98,7 +104,8 @@ What went wrong, and what fixed it:
   hook. It now checks, before it takes the hook, that the arm will be able to tip it.
 - **The dish hung on a finger** when it was let go. This was a fault of the simulation: the dish's wall had gaps, and its rim got wedged between the blocks the simulated finger is made of.
   The dish is now gripped 5 mm higher.
-- **The hook slipped off the tab as it popped**, on the one run that failed above: the arm braked for too long and the toe dropped out of the ring. It now brakes for 0.06 s. Seven of seven cans opened when that step was repeated.
+- **The hook slipped off the tab as it popped** (`pitch_onepost`, layout 6). The jerk tilts the hook by about 5 degrees in the hand, so that its toe slides back out of the ring, and the robot does not notice. It now brakes for a shorter time and then
+  reaches 6 mm further into the ring. That step then worked 9 of 9 times.
 
 Two limits were eased for runs by camera: the can may sit 6 mm off in its holder instead of 4 (one at 4.1 mm opened fine), and the spoon may go round up to three times.
 
