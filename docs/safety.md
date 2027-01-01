@@ -55,6 +55,7 @@ Peak force on a cat's body (2 to 5 N/mm, a guess) and on a shin (60 N/mm) held a
 | The same at 0.3 m/s | 42 to 93 N (9.4 to 21 lbf) | 520 N (117 lbf) |
 | 0.3 m/s with 30 mm of give | 24 to 29 N (5.4 to 6.5 lbf) | 193 N (43 lbf) |
 
+- **Only what the robot adds counts:** pushing, pressing, squeezing, or still moving when it should have stopped. A cat that runs into the robot or jumps onto it isn't held against it.
 - **My limits for the cat** (shared with the cat play checks): 20 N (4.5 lbf) from a moving part, 40 N (9 lbf) squeezed between two things, over 0.1 s. A cat weighs about 45 N (10 lbf). For scale, elevator doors may
   close with up to [135 N](https://elevatorworld.com/article/elevator-door-force) (30 lbf).
 - **Cutting the power isn't a good way to stop the wheels.** The base rolls on: 43 to 74 N (9.7 to 17 lbf) on the cat at 0.2 m/s, against 14 to 24 N (3.1 to 5.4 lbf) when it brakes. So the switches
@@ -64,6 +65,32 @@ Peak force on a cat's body (2 to 5 N/mm, a guess) and on a shin (60 N/mm) held a
 - **AhaRobot's lift firmware has to change.** It slows down at 100 mm/s², which takes 31 cm from 0.25 m/s. On a touch it has to stop at once.
 
 - **The back of the roof has a switch too.** It is one piece with the back skirt, because a cat facing the robot from behind has its head at about 23 cm, above the 20 cm skirt.
+
+### Worst case: how hard and for how long
+
+A cat that can't get away, between the base and a wall or between the arm and the floor. Base at 0.2 m/s, arm at 0.25 m/s. Calculated with `sim/safety/worst.py`, nothing measured. "As it comes" is AhaRobot without this plan.
+
+| | Base: most force | Base: over 40 N (9 lbf) for | Arm: most force | Arm: over 40 N (9 lbf) for |
+| --- | --- | --- | --- | --- |
+| As it comes | 228 to 253 N (51 to 57 lbf), then 200 N (45 lbf) | until somebody stops it | 160 to 172 N (36 to 39 lbf) | until somebody stops it |
+| **Everything works** | **14 to 24 N (3.1 to 5.4 lbf)** | **never; touches for 0.3 s** | **12 N (2.7 lbf)** | **never; touches for 0.1 s** |
+| Computer hangs, or the relay sticks | the same | the same | the same | the same |
+| Nearest switch stuck, its neighbour closes late | 29 to 56 N (6.5 to 13 lbf) | 0.1 s | 13 to 19 N (2.9 to 4.3 lbf) | never |
+| Every switch on that side dead | 101 to 136 N (23 to 31 lbf) | 0.8 s, if the wheels' stall is noticed | **102 N (23 lbf)** | **until somebody stops it** |
+| ESP32 dies just as it touches | 101 to 136 N (23 to 31 lbf) | 0.5 s | 86 to 100 N (19 to 22 lbf), then 22 N (4.9 lbf) | 0.7 s, then the arm rests there |
+| Motor board or lift driver ignores the stop | the same | 0.5 s | the same | the same |
+| Motor board ignores the stop and its force limit | 158 to 253 N (36 to 57 lbf) | 0.6 s | not calculated | |
+
+![The base backs into a cat at a wall](img/safety_press_base.gif)
+
+![The arm comes down on a cat](img/safety_press_arm.gif)
+
+The plan needs four more things for these numbers to hold:
+
+- **The relays only stay closed while the ESP32 keeps sending pulses.** If it dies, the power goes within 0.5 s. Otherwise a dead ESP32 would leave the switches useless without anybody noticing.
+- **The base stops when its wheels turn at less than half the speed asked for 0.3 s.** That is the second line behind the skirt.
+- **The arm has no second line.** Its stepper motor can't feel what it pushes. So the three switches of each strip go on two separate inputs, and before every chore each arm presses its strip against a fixed stop: if a switch doesn't answer, the robot doesn't start.
+- **An arm without power rests on what is under it:** 22 N (4.9 lbf) for the empty right arm and up to 47 N (11 lbf) for the left one with 1.5 kg (3.3 lb), until somebody lifts it. Lift motors with a brake don't help a cat that is already under it.
 
 ### How fast, when the robot rarely looks for the cat
 
@@ -237,13 +264,13 @@ So it fits an ordinary 28 in door, which leaves about 66 cm, but only just. The 
 | Shut, start and reopen the dishwasher | all steps | all steps |
 | T-shirts into drawers, 4 homes | 4 of 4 | 4 of 4 |
 | Trousers into drawers, 2 homes, 3 searches for a place to stand | 4 of 6 | 6 of 6 |
-| Mop a furnished room | 21 of 25 spots before the run was cut off, touching nothing | finishes ([results](new_tasks/wetjet_mopping.md)) |
+| Mop a furnished room | all 25 spots, touching nothing; cut off in the second round | finishes ([results](new_tasks/wetjet_mopping.md)) |
 | Water and dry food, wet food | every step worked until the run was cut off by its time limit | finish |
 | Litter box | no conclusion: cut off after the second scoop, like a run without the cover | finishes |
 
 - The dishwasher rows used an earlier, 67 cm wide version of the cover, so the narrower one should do no worse.
 - **Trousers** landed 7 and 9 cm off when the robot chose to stand about 10 cm further from the dresser. From other places to stand they landed as well as without the cover, so that is a matter of choosing the place better.
-- **Mopping** planned its route for the bare base and pushed the coffee table with 166 N. It now keeps the cover clear too.
+- **Mopping** planned its route for the bare base and pushed the coffee table with 166 N (37 lbf). It now keeps the cover clear too.
 - Not run with the cover: laundry folding, detergent, whole dishwasher loads, and driving between rooms.
 
 The strip under the lifts stays open to a cat, about 18 cm on each side, because the right arm needs the room.
@@ -269,6 +296,7 @@ python sim/safety/settle.py      # cat dropped on the base, 20 s
 python sim/safety/pinch.py       # the arm and the base against something soft, 10 s
 python sim/safety/lift_drop.py   # power loss, 40 s
 python sim/safety/abort.py       # ending a chore with a cat and people about, 1 min
+python sim/safety/worst.py       # the table of worst cases, 15 s
 python sim/safety/swing.py       # hand or forearm hitting something soft from the side, 30 s
 python sim/safety/pace.py        # distances for each rate of looks, and the cost in time of recorded runs
 python sim/safety/fits.py        # doors, halls and aisles the base fits through
