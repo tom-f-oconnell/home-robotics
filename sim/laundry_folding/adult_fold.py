@@ -432,14 +432,17 @@ class Adult:
         i = i[0] if planned else np.flatnonzero(z["fold"] == fold - 1)[-1]
         return np.array(z["cloth_mm"][i] / 1000.0, float), planned
 
-    def take_over(self, fold, on=0.0):
-        """Start with this fold. `on`: how far the robot drives along the table for it, after the fold before."""
+    def take_over(self, fold, on=0.0, turn=None):
+        """Start with this fold. `on`: how far the robot drives along the table for it, after the fold before; `turn`: how far before going round to the other side, if it does."""
         c, planned = self.recorded(fold)
         under = fn.in_table(c, TABLE["x"], TABLE["y"], 0.0)  # recorded before the table kept them out
         c[under, 2] = fn.TABLE_TOP + fn.TABLE_SKIN
         self.put_cloth(c)
         self.folds_done = fold - 1
         self.note("began from a recording", points_lifted_out_of_table=len(under), keys=self.keys())
+        if not planned and turn is not None:
+            self.drive(along=turn)
+            self.drive(turn=True)
         if not planned and on:
             self.drive(along=on)
         self.wait(0.5)
@@ -581,13 +584,13 @@ class Adult:
         if first <= len(parts):
             self.drive(along=-where)
             self.drive(turn=True)
-        where = 0.0
+        back, where = -where, 0.0
         for i, (a, b) in enumerate(parts, len(parts) + 1):
             a, b = -b, -a
             m = 0.5 * (a + b) if quarters else 0.0
             if i >= first:
                 if i == first:
-                    self.take_over(i, m - where)
+                    self.take_over(i, m - where, turn=back if i == len(parts) + 1 else None)
                 else:
                     self.drive(along=m - where)
                 self.pull_on([a - m, b - m])
