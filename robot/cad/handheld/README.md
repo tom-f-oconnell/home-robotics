@@ -13,6 +13,8 @@ The gripper bolts on with the same four holes that hold it to the robot's wrist,
 - **Tag box:** five printed AprilTags that let a fixed camera see where the hand is.
 - **For the right hand.** For the left hand, mirror `body`, `trigger` and `cover` left to right in the slicer.
 
+**Bowls:** [the bowl test](bowl_test.md) adds swappable flat pads and a larger palm pad, and says what to try and what counts as a pass. It also lists which parts move to the robot.
+
 ## Print
 
 All in [`print/`](print), already lying the right way up. No supports needed. Total about 280 cm3 of solid volume, so 150 to 250 g depending on infill.

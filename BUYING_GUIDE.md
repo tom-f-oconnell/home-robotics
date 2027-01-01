@@ -7,11 +7,11 @@ Updated 2027-01-01. This replaces the plan from 2026-12-29, which was written be
 
 | Step | New parts | Delivered (est.) | What it teaches | Move on when |
 | --- | --- | --- | --- | --- |
-| [1. Handheld gripper](#step-1-handheld-gripper) | $320 | $360 to $380 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
+| [1. Handheld gripper](#step-1-handheld-gripper) | $340 | $385 to $405 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
 | [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $1,112 | $1,365 to $1,465 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
 | [3. Second arm and rail](#step-3-second-arm-and-rail) | $556 | $820 to $920 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
 | [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,389 | $1,490 to $1,590 | Driving between places | |
-| **All four** | **$3,377** | **$4,035 to $4,355** | | |
+| **All four** | **$3,397** | **$4,060 to $4,380** | | |
 
 **Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "List" is
 [AhaRobot's parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) at 7.2 RMB per dollar; I couldn't open those Chinese shops to check today's price or stock.
@@ -88,13 +88,19 @@ Nobody has printed or built one yet, so print the handle before ordering the res
 | [HitLights 12 V, 5 A plug-in adapter](https://www.amazon.com/dp/B0FKN57K2Y), 5.5 x 2.1 mm plug, center positive, UL | 1 | $18.02 | Amazon | Bench use |
 | [M2 socket head screw kit, 4 to 16 mm](https://www.amazon.com/dp/B0GRVH63V5), for M2x6 (10 used) and M2x8 (20 used). Also covers step 3; the page doesn't say how many of each size. Fallback: [Bambu](https://us.store.bambulab.com/products/m2-socket-head-cap-machine-screws-shcs), $3.09 plus shipping | 1 kit | $8.99 | Amazon | Yes |
 | [M2x6 countersunk Phillips screws, 100](https://www.amazon.com/dp/B0CG4SRSB6), servos to printed parts. One pack was left. Fallback: [Zoro](https://www.zoro.com/i/G409277130/), about $8 | 1 pack | $6.99 | Amazon | Yes |
-| [M2 and M3 socket head screw and nut kit](https://www.amazon.com/Taiss-540PCS-Assortment-Washers-Printing/dp/B0D6R67GHD), for M3x8 (12 used), M3x10 (7), M3x16 (1), M3x20 (4) and M3 nuts (4) | 1 | $9.99 | Amazon | Yes |
+| [M2 and M3 socket head screw and nut kit](https://www.amazon.com/Taiss-540PCS-Assortment-Washers-Printing/dp/B0D6R67GHD), for M3x8 (12 used), M3x10 (7), M3x16 (11), M3x20 (4) and M3 nuts (14) | 1 | $9.99 | Amazon | Yes |
 | [M2 heat-set inserts, 3 mm long, 3.5 mm outside, 100](https://www.amazon.com/dp/B0DPQJD576) (10 used). Pressed in with a soldering iron | 1 pack | $7.19 | Amazon | Yes |
 | [Push buttons, 12 mm, momentary, normally open, with wires, pack of 5](https://www.amazon.com/dp/B08L49F7DV) (1 used). Check [the size that fits](robot/cad/handheld/README.md#which-button) | 1 pack | $7.99 | Amazon | No |
 | [ESP32 boards, 38 pins, each with a screw terminal breakout board, 3 sets](https://www.amazon.com/dp/B0DPS44HCQ). One reads the button; the other two run the lifts in steps 2 and 3 | 1 pack | $20.99 | Amazon | Partly |
 | [Arducam B0332 USB camera, OV9281, global shutter, black and white, 70° view](https://www.amazon.com/dp/B096M5DKY6), fixed above the work area to track the printed tags. Same price [from Arducam](https://www.arducam.com/product/arducam-120fps-global-shutter-usb-camera-board-1mp-720p-ov9281-uvc-webcam-module-with-low-distortion-m12-lens-without-microphones-for-computer-laptop-android-device-and-raspberry-pi/) | 1 | $49.99 | Amazon | No |
 | [USB-C to USB-A cable, 3 ft, carries data](https://www.amazon.com/dp/B085SBKFJR), servo driver to PC | 1 | $4.88 | Amazon | Yes |
-| **Total** | | **$320** | | |
+| [Silicone sheet, 40A, 1/8 in, adhesive back, 6 x 6 in](https://www.zoro.com/zoro-select-silicone-rubber-sheet-w-adhesive-40a-18t-x-6w-x-6l-bulk-rs-s40-227/i/G2416208/), for the pads in the [bowl test](robot/cad/handheld/bowl_test.md) | 1 | $20 | Shop, price from October | Yes |
+| **Total** | | **$340** | | |
+
+**Test bowls here.** They are the hardest dish for the 12 cm hand. [The bowl test](robot/cad/handheld/bowl_test.md) tries four grips, dry and wet, with printed pads that swap on and off. It shows
+whether the 18 cm "wider hand", which needs longer rails, is worth it. All parts in this step fit both hands, except the 200 mm rails.
+
+<img src="docs/img/handheld_pads.png" width="900" alt="Flat pads, palm pad and the optional far tips on the gripper">
 
 - **Screws changed:** an earlier version listed M2x4 and M3x6. AhaRobot's CAD shows 6 mm of plastic under the finger screws, so M2x4 wouldn't reach.
 - **Carriage screws:** the [holes appear to be only 2.5 mm deep](https://www.lily-bearing.com/products/mgn7c2r130z0cm/), so a screw that's too long won't clamp.
