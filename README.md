@@ -26,7 +26,7 @@ closes its own fingers and holds things by friction.
 | [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with the optional [wider hand](#the-wider-hand) | 31 of 32 | by camera |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md#by-camera) | **works** | 2 of 2 runs on new layouts | by camera |
 | [Dose laundry detergent](sim/detergent/README.md) from a jug with a tap | **works** | 6 of 6 runs on new layouts | by camera |
-| [Wash its own fingers](sim/hand_washing/README.md), or slip covers on and off | **works** | Wash 3 of 3 layouts, covers 9 of 9, most used while building. Germs aren't simulated | by camera |
+| [Wash its own fingers](sim/hand_washing/README.md), or slip covers on and off | **works** | Wash in two small tubs in the sink 6 of 6 layouts, on the counter 3 of 3, covers 9 of 9, most used while building. Germs aren't simulated | by camera |
 | [Refill the cat's water and dry food](docs/new_tasks/water_and_dry_food.md) | **works** | 7 of 7 layouts, three of them new; 6 to 8 minutes each | by camera |
 | [Serve wet cat food](docs/new_tasks/wet_food.md) | **works** | 8 of 8 layouts, four of them new; about 7 minutes each | by camera |
 | [Clean the litter box](docs/new_tasks/litter_box.md) | mostly | 3 of 4 layouts, all used while building it. The miss: one clump left and the lid not seated | by camera |
@@ -236,6 +236,7 @@ the exact rate depends on each part's customs code) and $200 to $400 of freight 
 | Needs | A desktop with a 6 GB graphics card, on while the robot works | Nothing else |
 | Loading ten dishes by camera, est. from simulation | 37 min, of which 3 min standing still to think | 37 min, 2.5 min of it thinking |
 | Desktop off, or no Wi-Fi | Carries on alone, in about an hour | No change |
+| [Watching for a cat](robot/compute/README.md#watching-for-the-cat) | By the OAK-D's own chip. Without an OAK-D: 2 looks a second, so slower driving and no cat play | 5 looks a second, with any camera |
 
 Both run the same code. The emergency stop, the motors, putting things down and watching for the cat never depend on the network. Neither board has been tried yet.
 How it works and was measured: [robot/compute](robot/compute/README.md). Parts: [buying guide](BUYING_GUIDE.md#the-robots-computer).
@@ -323,8 +324,8 @@ It opens to 18 cm instead of 12, with flat 3 x 5 cm pads. That takes more than n
 - **Weight at the wrist:** about 40 g more per hand (est.).
 - **Drawback:** opened wide, the hand is at least 5 cm wider, which matters between dishes in a rack.
 
-**Is it needed?** Not settled. In simulation it lets one hand load the realistic bowls (36 of 40), and the stock hand managed 1 of 3 the same way. Whether the
-stock hand can manage bowls with better grips is being simulated, and the [bowl test](robot/cad/handheld/bowl_test.md) will check it with real bowls before anything more is bought.
+**Is it needed?** Not settled. From the counter to the rack and on to a high shelf, two wider hands got 37 of 40 simulated bowls there, one wider and one stock hand 29,
+and two stock hands 13, or 30 with larger pads and a printed stand in the rack. [Clips of each way and how it fails](sim/bowl_placement/README_grips.md). The [bowl test](robot/cad/handheld/bowl_test.md) will check it with real bowls before anything more is bought.
 Plates come out the same and cups load with either hand. Clothes give no clear reason either way: the wider hand carried
 7 of 12 folded towels and the stock one 5 of 12 ([run](docs/runs/release_1229/README.md)), which could be chance. With at least the extra 40 g and
 at most 37 N (8.3 lbf) per finger instead of 40 N (9 lbf), bowls and cups still load (4 bowls and 2 to 4 cups, one try each; see "Bowls with one

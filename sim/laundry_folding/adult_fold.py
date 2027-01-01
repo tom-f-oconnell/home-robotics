@@ -825,6 +825,7 @@ def paper(kind, asset, seed, eyes=False):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--robot", default="tall_onepost")
+    ap.add_argument("--hand", help="other hands than stock: wide_low (18 cm hand on the low right arm), wide_250 (on both), see robot/aharobot/variants.py")
     ap.add_argument("--garment", choices=("top_short", "pant_long", "pant_short"), default="top_short")
     ap.add_argument("--assets", default="Seen_0", help="comma-separated names from garments.ASSETS, or all")
     ap.add_argument("--seed", type=int, default=0)
@@ -849,7 +850,7 @@ def main():
                     " the silicone pads of the parts list on the fingers' inner faces")
     ap.add_argument("--out", type=Path, default=Path("fold_runs/adult"))
     a = ap.parse_args()
-    fg.au.use_robot(a.robot)
+    fg.au.use_robot(a.robot, a.hand)
     lay_out()
     fg.GRIP_CLOSED = a.grip / 2
     if a.force:

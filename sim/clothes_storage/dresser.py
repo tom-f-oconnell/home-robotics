@@ -96,7 +96,7 @@ def turned_size(size, facing):
 
 
 def random_home(seed: int, arranged: bool = False) -> Home:
-    """arranged: the way that suits the robot with a tray. Everything lies flat with its folded edge to the front or back, what is small lies
+    """arranged: the way that suits the robot with a tray. Everything lies flat with its folded edge to the front, what is small lies
     in the top drawer beside the T-shirts, trousers and sweaters have the middle of a drawer each below it, and the bottom drawer isn't used."""
     rng = np.random.default_rng(seed)
     home = Home([])
@@ -114,7 +114,7 @@ def random_home(seed: int, arranged: bool = False) -> Home:
         for t in ts:
             flat, filed, _ = TYPES[t]
             style = "filed" if not arranged and rng.random() < 0.35 else "flat"
-            facing = str(rng.choice(["front", "back"] if arranged else ["front", "back", "left", "right"])) if style == "flat" else "up"
+            facing = str(rng.choice(["front", "front"] if arranged else ["front", "back", "left", "right"])) if style == "flat" else "up"
             w = filed[0] if style == "filed" else turned_size(flat, facing)[0]
             cols.append((t, style, facing, w))
             spare -= w + 0.05

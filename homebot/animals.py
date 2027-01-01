@@ -50,6 +50,7 @@ class CatWatch:
         rate = rate or 1 / float(os.environ.get("HOMEBOT_LOOK_S") or 0.1)  # 0.5 s between looks is the estimate for a Raspberry Pi 4
         self.find, self.clock = find, clock
         self.rate, self.delay, self.noise, self.miss = rate, delay, noise, miss
+        self.every = 1 / rate  # s between looks that can show the cat
         self.rng = np.random.default_rng(seed)
         self._next = -1.0
         self._pending = []
@@ -128,15 +129,16 @@ class CatGuard:
     LET_GO = 3.0  # s a switch has to be open again before the base goes on: with half a second it poked a sitting cat over and over
 
     def __init__(self, watch: CatWatch, robot, base_brake=1.5, arm_brake=3.0, cat_speed=CAT_SPEED, body=0.25,
-                 stale=0.6, patience=30.0, bodies=("cat",)):
-        """body: from the cat's middle to its nose (m). stale: with no sighting for this long the
+                 stale=None, patience=30.0, bodies=("cat",)):
+        """body: from the cat's middle to its nose (m). stale: with no sighting for this long (0.6 s, or more
+        for a watch that looks less than 3 times a second) the
         cat could be anywhere, and the watch decides: CatWatch lets nothing move, cat_eyes.CatSight a creep over floor
         it has just seen to be empty. bodies: what route and arm
         planning leave out (names in the simulator)."""
         self.bodies = tuple(bodies)
         self.watch, self.robot = watch, robot
         self.base_brake, self.arm_brake, self.cat_speed, self.body = base_brake, arm_brake, cat_speed, body
-        self.stale, self.patience = stale, patience
+        self.stale, self.patience = stale or max(0.6, 1.5 * watch.every + watch.delay), patience
         self._felt = -1e9, []
         self.react = watch.delay + 1.0 / watch.rate + 0.05
         self.log = {"base_held_s": 0.0, "arms_held_s": 0.0, "nearest_m": float("inf"), "nearest_arm_m": float("inf")}

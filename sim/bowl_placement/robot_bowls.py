@@ -38,6 +38,7 @@ X, Y, Z = np.eye(3)
 SPOTS = {"simple": (121, 0, 0.0), "bowl_white": (121, 0, -0.14), "bowl_patterned": (121, -90, 0.08), "bowl_turquoise": (114, 0, 0.02)}
 DOWN = ((0.0, 0.0), (0.17, 0.0))  # (x, y) of two bowls upside down
 AIM = 14  # degrees further over than SPOTS when the robot puts a bowl in itself
+LET_GO = 0.015  # m each finger opens to let go of a rim: further, and the finger inside pushes the bowl along by its wall
 STANDS = ((-90, -0.07, 0.0), (-90, 0.11, 0.0))  # placements.STAND_AT with --place stand: printed stands that hold a bowl on edge
 XS = {0: (-0.02, 0.10), -90: (0.0, 0.17)}  # x of two bowls in the rack
 
@@ -426,14 +427,17 @@ def pick_high(ctrl, env, name, shape, notes, seed=0) -> bool:
     b = m.body(name).id
     into = lambda q: q[1][1, 2] > 0.35 and q[1][2, 2] < -0.25  # noqa: E731
     grips = [q for q in env.check_high.grips(m, d, int(name[-1]), shape) if q[3] != "foot" and into(q)]
-    for kind in ("across", "rim"):
-        mine = [q for q in grips if (q[3] == "across") == (kind == "across")]
+    # a hand turned the other way up on the rim has its wrist against the next shelf: half the grips, and no way in for the arm
+    wrist_up = lambda q: (q[0], q[1] if q[1][2, 0] > 0 else q[1] @ np.diag([-1.0, -1.0, 1.0]), *q[2:])  # noqa: E731
+    for kind in ("across", "rim, hand fairly level", "rim"):
+        mine = [q if kind == "across" else wrist_up(q) for q in grips if (q[3] == "across") == (kind == "across") and (kind == "across" or abs(q[1][2, 0]) > 0.2)
+                and (kind != "rim, hand fairly level" or q[1][2, 2] > -0.85)]
         if not mine:
             continue
         o = mine[0][4]
         g.set_gripper(ctrl, S, o)
         options = [[(q - 0.10 * Q[:, 2] + 0.12 * Z, Q), (q - 0.10 * Q[:, 2], Q), (q, Q), (q + 0.15 * Z, Q)] for q, Q, *_ in mine]
-        pl = fs.plan(ctrl, options, 2, [name], stats := {}, tries=2000, seed=seed)
+        pl = fs.plan(ctrl, options, 2, [name], stats := {}, tries=4000, seed=seed, accept=lambda base, qs, opt, k=kind: k == "across" or opt % 2 == 0)
         if pl is None:
             notes.append(f"high arm, {kind}: no pose {dict(sorted(stats.items(), key=lambda kv: -kv[1])[:4])}")
             continue
@@ -457,6 +461,45 @@ def pick_high(ctrl, env, name, shape, notes, seed=0) -> bool:
         fs.go(ctrl, qs[0], 1.0)
         return False
     return False
+
+
+def leave_rim(ctrl, name, shape, depth=0.020, up=0.045) -> bool:
+    """The open hand lets go of a rim without touching the bowl: fingers evenly on either side of the wall as the bowl lies now
+    (it swings or settles when let go), then off it along the wall."""
+    m, d, S = ctrl.m, ctrl.d, fs.S
+    p, R = P.pose(m, d, int(name[-1]))
+    q, Q = g.tcp_pose(m, d, S)
+    v = R.T @ (q - p)
+    e = np.array([*v[:2], 0]) / np.hypot(*v[:2])
+    r, z, s = shape.wall(depth)
+    along = R @ (Z + s * e) / np.hypot(1, s)
+    nrm = np.cross(R @ np.cross(Z, e), along)
+    mid = p + R @ (r * e + z * Z)
+    jaw = Q[:, 1] * np.sign(Q[:, 1] @ nrm)
+    ax = np.cross(jaw, nrm)
+    a = np.arcsin(np.clip(np.linalg.norm(ax), 0, 1))
+    Q1 = g.rot_about(ax / (np.linalg.norm(ax) + 1e-9), min(a, 0.3)) @ Q
+    q1 = q - nrm * ((q - mid) @ nrm)
+    c2, d2 = None, mujoco.MjData(m)
+    mujoco.mj_copyData(d2, m, d)
+    c2 = al.Controller(m, d2)
+    now = d.qpos[ctrl.qadr[S]].copy()
+    first = fs.follow(c2, d2, now, (q1, Q1), step=0.01)
+    then = first and fs.follow(c2, d2, first[-1], (q1 + up * along, Q1), step=0.01)
+    if not then:
+        return False
+    fs.go(ctrl, first[-1], 0.8)
+    for x in then:
+        fs.go(ctrl, x, 0.25)
+    return True
+
+
+def touched(m, d, name) -> list:
+    """What the arms and the bowl touch, other than each other."""
+    of = lambda i: (m.geom(i).name or "") + "@" + m.body(m.geom_bodyid[i]).name  # noqa: E731
+    pairs = {tuple(sorted(of(i) for i in c.geom)) for c in d.contact[: d.ncon]}
+    mine = lambda s: s.endswith("@" + name) or "link_" in s or "gripper" in s or "finger" in s  # noqa: E731
+    return sorted(f"{a} on {b}" for a, b in pairs if mine(a) != mine(b))[:5]
 
 
 def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
@@ -554,10 +597,14 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     fs.go(ctrl, path[-1] if path else qs[2], 1.8)
     notes.append(f"in: hand {1000 * np.linalg.norm(off):.0f} mm off above the rack, {'corrected' if path else 'not corrected'}")
     was = P.tilt_of(d.xmat[b].reshape(3, 3)), 1000 * (d.xpos[b] - p)
+    if np.linalg.norm(was[1]) > 15:
+        notes.append(f"in: stopped by {touched(m, d, name)}")
     g.set_gripper(ctrl, S, min(op + 0.010, al.hand_open(m)), seconds=0.8)
     ctrl.run(0.5)
     then = P.tilt_of(d.xmat[b].reshape(3, 3))
-    fs.go(ctrl, qs[3], 2.5)
+    off_rim = leave_rim(ctrl, name, shape)
+    notes.append(f"in: hand leaves along the wall: {off_rim}")
+    fs.go(ctrl, qs[3], 1.5 if off_rim else 2.5)
     ctrl.run(0.8)
     notes.append(f"in: aimed at {t}, tilt {was[0]:.0f} and off by {was[1].round().astype(int).tolist()} mm before letting go, "
                  f"{then:.0f} after, {P.tilt_of(d.xmat[b].reshape(3, 3)):.0f} with the hand away")
@@ -728,7 +775,8 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
                         uo.rest(ctrl, robot, "l")
                         if env.eyes.counter(name) != "level":
                             break
-            ok = bool(ok and fs.put_on_shelf(ctrl, env, it, "bowl", tr, "shelf_0_0", release=al.hand_open(m) if d.xmat[b][8] < 0 and not foot else 0.05,
+            ok = bool(ok and fs.put_on_shelf(ctrl, env, it, "bowl", tr, "shelf_0_0", release=al.hand_open(m) if d.xmat[b][8] < 0 and not foot else 0.05 if foot else LET_GO,
+                                               leave=None if d.xmat[b][8] < 0 else lambda: leave_rim(ctrl, name, shape),
                                                **(dict(pushes=(0.0, 0.006, -0.006)) if vision else {})))  # it doesn't see how far in it is
             if vision:  # whatever the robot thinks
                 zone, (q, Q) = scene.make_zones()["shelf_0_0"], real(k)
