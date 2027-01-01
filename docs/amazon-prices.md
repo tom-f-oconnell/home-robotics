@@ -11,6 +11,8 @@ some only on orders over $35.
 
 ## Cheaper on Amazon: buy these there
 
+The [buying guide](../BUYING_GUIDE.md) uses these, with the earlier shop as the fallback.
+
 | Part | Qty | Elsewhere | Amazon | Listing | Notes |
 | --- | --- | --- | --- | --- | --- |
 | StarTech USB 3.0 extension, 6 ft | 2 | $44 | **$28.58** | [the same cable](https://www.amazon.com/dp/B0037ECAQ8) |  |
@@ -88,3 +90,47 @@ The guide guessed these. Together they come to about $389 instead of $372.
 - [Lift power-loss relays](../sim/safety/README.md), 24 V **DC** coil, with sockets: [2 for $13.99](https://www.amazon.com/dp/B09B1MZKYQ) against $23. Resistors are separate.
 - [Rear axle](../README.md#optional-bigger-casters-and-a-pivoting-rear-axle): cheaper for the small parts, with [2 KP004 bearings at $8.99](https://www.amazon.com/dp/B0BJ68J9S7) against $16 (est.)
   and [2 SHF20 clamps at $11.89](https://www.amazon.com/dp/B07RKZN879) against $14. Dearer for the [6061 bar at $86.69](https://www.amazon.com/dp/B01M10GK4O) against $51, though that listing has sold.
+
+## How the prices were looked up
+
+These steps worked on 2027-01-01 from a Claude Code cloud session, and should work for other projects.
+
+**Why not Amazon directly:** its `robots.txt` refuses Claude's tools by name, and ordinary web search finds listings but not prices. [SerpApi](https://serpapi.com/) sells Amazon search results
+as data. Its free plan gives 250 searches a month, and this check used about 100.
+
+### Setup, once
+
+1. Make a SerpApi account and copy the key. **Never paste it into a chat or a file.**
+2. In the Claude Code cloud environment's settings, open **Network secrets** and choose **Add secret**.
+3. Keep the type **Bearer**, allow the website `mcp.serpapi.com`, leave `Authorization` and `Bearer` as they are, and paste the key as the value.
+4. Requests to that address now carry the key. The session never sees it. It took effect without a restart.
+
+Use `mcp.serpapi.com`, not `serpapi.com`: SerpApi's ordinary address takes the key in the web address, which a network secret can't fill in.
+
+### Searches
+
+Each request below uses one search. A plain `curl` is enough:
+
+```bash
+curl -sS https://mcp.serpapi.com/mcp \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search","arguments":{
+       "params":{"engine":"amazon","k":"AXK2035 thrust needle bearing washers","amazon_domain":"amazon.com"},"mode":"complete"}}}'
+```
+
+- **Find listings:** engine `amazon`, with the search words in `k`. The answer is JSON text inside `result.content[0].text`; `organic_results` has the `asin`, title, price, delivery, rating and number of reviews.
+- **Check one listing:** engine `amazon_product`, with `asin` instead of `k`. It adds stock, seller, description, specifications and shipping cost.
+- Save every answer to a file, so that looking again costs nothing. Running 4 to 8 at a time worked.
+
+### Checking that a listing matches
+
+1. Write down what must match *before* searching: voltage, size, model number, pack size, what's in the box.
+2. Search once per part, and compare the price **per piece, with shipping**.
+3. Open the product data for anything that is expensive, cheaper than expected, or easy to confuse. Look for the spec in the description, not only the title.
+4. Check the brand and model there too. One "30KG 12V" servo pack turned out to be another maker's.
+5. Look at stock, seller, returns, and the number of reviews as well as the stars. Several first-choice listings were unavailable.
+6. Distrust odd prices: one pack of 50 screws was $168.
+7. If a spec isn't stated, say so and treat the part as unconfirmed.
+8. Compare with the other shop's price *with* its shipping and duty. Here those were mostly unknown, which is the main weakness of this check.
+
+Prices are for a visitor without an account, and change often.

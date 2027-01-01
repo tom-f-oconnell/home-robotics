@@ -3,30 +3,30 @@
 What to order to build up to the robot with the taller lift and stock arms (`tall_onepost`). Each step works by itself and adds
 to the one before, so you can stop after any of them. Nothing has been ordered or built.
 
-Updated 2026-12-31. This replaces the plan from 2026-12-29, which was written before the [battery sizing](sim/power/README.md).
+Updated 2027-01-01. This replaces the plan from 2026-12-29, which was written before the [battery sizing](sim/power/README.md).
 
 | Step | New parts | Delivered (est.) | What it teaches | Move on when |
 | --- | --- | --- | --- | --- |
 | [1. Handheld gripper](#step-1-handheld-gripper) | $248 | $285 to $305 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
-| [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $756 | $1,010 to $1,110 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
+| [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $717 | $970 to $1,070 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
 | [3. Second arm and rail](#step-3-second-arm-and-rail) | $568 | $830 to $930 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
-| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,396 | $1,495 to $1,595 | Driving between places | |
-| **All four** | **$2,968** | **$3,620 to $3,940** | | |
+| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,360 | $1,460 to $1,560 | Driving between places | |
+| **All four** | **$2,893** | **$3,545 to $3,865** | | |
 
 **Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "List" is
 [AhaRobot's parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) at 7.2 RMB per dollar; I couldn't open those Chinese shops to check today's price or stock.
-"Est." is a guess, used where I couldn't read a price, which includes everything on Amazon. Delivered prices add 40% duty to parts that probably ship from China and a guess for freight from there.
+"Amazon" was looked up there on 2027-01-01. "Est." is a guess, including for the parts marked "on Amazon" (the [price check](docs/amazon-prices.md#real-prices-for-the-guides-amazon-rows) has their real prices). Delivered prices add 40% duty to parts that probably ship from China and a guess for freight from there.
 They leave out sales tax, shipping within the US, agents' charges, tools and an onboard computer.
 
 The total is higher than in the [main parts list](README.md#candidate-modifications-and-their-parts-bom), which uses AhaRobot's Chinese prices and the small battery,
 and leaves out what only the steps need.
 
-**Amazon:** the [Amazon price check](docs/amazon-prices.md) has real Amazon prices from 2027-01-01. Nine parts are cheaper there, by about $75 in total. The tables below don't use those prices yet.
+**Amazon:** nine parts are cheaper there, by about $75 in total, so the tables use Amazon for them and name the earlier shop as the fallback. The [Amazon price check](docs/amazon-prices.md) compares the rest.
 
 ## Parts without a confirmed US match
 
 Almost everything links to Amazon or another shop that sells to the US. Two kinds of part don't have a match I could confirm, and are marked **Chinese shop only** in the tables.
-Amazon sells similar ones, but I can't open its product pages, so sizes, loads and prices need checking there:
+Amazon sells similar ones, but they cost more ([price check](docs/amazon-prices.md#dearer-on-amazon-buy-elsewhere)), and sizes and loads need checking there:
 
 | Part | On Amazon | Check before buying |
 | --- | --- | --- |
@@ -100,32 +100,32 @@ The gripper, wrist camera, servo driver and two of the arm's servos come from st
 | [Feetech STS3215 servo, **12 V, 30 kg·cm** (ST3215-C047)](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html), horns and screws in the box (10, plus 1 spare) | 11 | $242 | Shop | Yes |
 | [DM542T stepper driver](https://www.omc-stepperonline.com/digital-stepper-driver-1-0-4-2a-20-50vdc-for-nema-17-23-24-stepper-motor-dm542t), from its US stock | 1 | $24 | Shop | Yes |
 | [ESP32 breakout boards, 38 pins, screw terminals, pack of 3](https://www.ebay.com/itm/166875802310) (open box). Check that it fits your DevKitC's width. Also covers step 3 | 1 pack | $18 | Shop | Yes |
-| [2040 aluminium profile, 24 in, pack of 2](https://www.zoro.com/powertec-2pcs-24in-2040-t-slot-aluminum-extrusion-profile-linear-rail-20mm-x-40mm-2pk-74003/i/G822706774). Saw each into 300 mm (upper arm) and 200 mm (forearm). Also covers step 3. Ask Zoro whether the slots are 6 mm wide | 1 pack | $37 | Shop | Yes |
+| [2040 aluminium T-slot profile, 600 mm, pack of 2](https://www.amazon.com/dp/B09N3PL2P4). Saw each into 300 mm (upper arm) and 200 mm (forearm). Also covers step 3. Check that the slots are 6 mm wide. Fallback: [Zoro, 24 in](https://www.zoro.com/powertec-2pcs-24in-2040-t-slot-aluminum-extrusion-profile-linear-rail-20mm-x-40mm-2pk-74003/i/G822706774), $37 | 1 pack | $28 | Amazon | Yes |
 | [M5 T-nuts for 20-series profile, 6 mm slot, 100](https://www.ebay.com/itm/156742412502) (about 45 per arm). Also covers step 3 | 1 pack | $12 | Est. | Yes |
 | [M5x12 socket head screws, 100](https://www.zoro.com/zoro-select-m5-080-socket-head-cap-screw-socket-zinc-plated-steel-12-mm-length-100-pk-sc22050120-14-100p1/i/G1883551/). Also covers step 3 | 1 pack | $9.79 | Shop | Yes |
-| [AXK2035 thrust needle bearings with washers, 6](https://www.walmart.com/ip/5048838859) (4 used) | 1 pack | $11 | Shop | Yes |
+| [AXK2035 thrust needle bearings with washers, 4 sets](https://www.amazon.com/dp/B0F4X2QCFP) (4 used). Fallback: [Walmart, 6](https://www.walmart.com/ip/5048838859), $11 | 1 pack | $6.99 | Amazon | Yes |
 | [SUNLU PETG-CF filament, 1.75 mm, 1 kg](https://us.amazon.com/SUNLU-Carbon-Fiber-PETG-Filament/dp/B0FS6H51LT) | 2 | $40 | Est., on Amazon | Yes |
 | [Sabrent HB-UMP3 USB 3.0 hub, 4 ports, with power adapter](https://www.walmart.com/ip/45074514) | 1 | $20 | Est. | Yes |
-| [StarTech USB 3.0 extension cable, 6 ft](https://www.newegg.com/blue-startech-6-ft-usb-3-0/p/N82E16812200670) | 1 | $22 | Shop | Yes |
+| [StarTech USB 3.0 extension cable, 6 ft](https://www.amazon.com/dp/B0037ECAQ8). Fallback: [Newegg](https://www.newegg.com/blue-startech-6-ft-usb-3-0/p/N82E16812200670), $22 | 1 | $14 | Amazon | Yes |
 | [Plug with screw terminals, 5.5 x 2.1 mm](https://www.adafruit.com/products/369), from the 12 V wiring to the servo driver | 1 | $2.00 | Shop | Yes |
 | [Jumper wires, male to male, 6 in, 20](https://www.sparkfun.com/jumper-wires-connected-6-m-m-20-pack.html), ESP32 to stepper driver | 1 pack | $2.95 | Shop | Yes |
-| [24 V to 12 V converter, 30 A, **18 to 36 V input**](https://www.newegg.com/p/0Y3-0680-00144) | 1 | $37 | Shop | Yes |
-| [4-way fuse block, 32 V](https://powerwerx.com/fbc4-led-compact-4-circuit-fuse-block) | 1 | $18 | Shop | Yes |
+| [24 V to 12 V converter, 30 A, **18 to 60 V input**](https://www.amazon.com/dp/B08LDBJC1K). Fallback: [Newegg, 18 to 36 V](https://www.newegg.com/p/0Y3-0680-00144), $37 | 1 | $28 | Amazon | Yes |
+| [6-way fuse block, 32 V, with negative bus](https://www.amazon.com/dp/B07GBV2MHN). Fallback: [Powerwerx, 4-way](https://powerwerx.com/fbc4-led-compact-4-circuit-fuse-block), $18 | 1 | $12 | Amazon | Yes |
 | [ATO blade fuses](https://powerwerx.com/5-amp-ato-blade-fuse), 32 V: two 7.5 A (lift), two 20 A (converter), so one spare each | 4 | $1.56 | Shop | Yes |
-| [24 V, 40 A SPDT relay with socket and leads](https://www.ebay.com/itm/234848654312); the emergency stop switches it | 1 | $12 | Shop, with shipping | Yes |
+| [24 V, 40 A SPDT relays with sockets and 12 AWG leads, pack of 2](https://www.amazon.com/dp/B089NFSP21); the emergency stop switches one, and the other is for step 4's dock. Fallback: [eBay](https://www.ebay.com/itm/234848654312), $12 each | 1 pack | $8.99 | Amazon | Yes |
 | [14 AWG silicone wire, red and black, 50 ft](https://www.walmart.com/ip/3635118751). Also covers step 4 | 1 | $34 | Shop | Yes |
 | [XT30 connectors, 10 male and female pairs](https://hobbyking.com/en_us/10-pair-xt30-plug-connectors-male-and-female.html) (3 pairs used) | 1 pack | $4.99 | Shop | Yes |
 | [WAGO 221-415 lever connectors](https://www.walmart.com/ip/5338736329), 5 wires each, 24 to 12 AWG, to split 12 V and 24 V. About 10; the wiring diagram will settle the number | 10 | $12 | Est. | Yes |
-| Crimp ring terminals for 14 AWG wire: 10 for #8 studs and 2 for #10 studs (fuse block). Any hardware store | 12 | $5.00 | Est. | Yes |
+| Crimp ring terminals for 14 AWG wire: 10 for #8 studs and 2 for #10 studs, sized for the Powerwerx fuse block. Measure the Amazon one's screws before buying these. Any hardware store | 12 | $5.00 | Est. | Yes |
 | [SWB-03 power-off brake, 24 V, 2 N·m, NEMA 23](https://www.omc-stepperonline.com/dc-electromagnetic-brake-24v-2-0nm-283oz-in-for-nema-23-24-stepper-motor-swb-03). **Ask the slide seller first** for a motor with a brake built in | 1 | $33 | Shop | Yes |
 | Wall mount: 3/4 in plywood, about 2 x 5 ft, with 1/4 x 3 in lag screws into studs. **Don't buy yet**, not designed | 1 | $50 | Est. | No |
-| **Total** | | **$756** | | |
+| **Total** | | **$717** | | |
 
 - **Power:** the bench supply feeds the fuse block. One output runs the lift, the other runs the converter for the 12 V servos. All of it moves to the robot later.
   The converter was chosen because its page states an input range that covers the battery's 28.8 V while charging; AhaRobot's $14 one doesn't say.
 - **Emergency stop:** it should switch off the servos through the relay but leave the lift holding, or the arm may drop.
 - **Brake:** the lift may drop when power is cut, so don't leave it running alone without one. The separate brake only fits a motor with a shaft at the back.
-- **Slide:** get a quote for the slide, a motor with a brake, and shipping together. The [FUYU one on Amazon](#parts-without-a-confirmed-us-match) would probably cost at least $200 more each, but avoids shipping it from China.
+- **Slide:** get a quote for the slide, a motor with a brake, and shipping together. The [FUYU one on Amazon](#parts-without-a-confirmed-us-match) costs $732 for 1,600 mm, but avoids shipping it from China.
 
 **Before ordering:**
 - Choose the robot design. The other one (`pitch_onepost`) has different arms and a shorter lift, so most of this step wouldn't carry over.
@@ -145,7 +145,7 @@ A second copy of the arm. Design the step 2 mount to hold both rails, spaced as 
 | [Arducam B0200 USB camera, 1080p, 100° view](https://www.arducam.com/arducam-1080p-low-light-wdr-usb-camera-module-for-computer-2mp-1-2-8-cmos-imx291-100-degree-wide-angle-mini-uvc-spy-webcam-board-with-microphone-3-3ft-1m-cable-for-windows-linux-mac-os.html), for the wrist. **Wait**, one of yours may do | 1 | $56 | Shop | Yes |
 | [Waveshare Servo Driver with ESP32](https://www.waveshare.com/servo-driver-with-esp32.htm) | 1 | $16 | Shop | Yes |
 | [DM542T stepper driver](https://www.omc-stepperonline.com/digital-stepper-driver-1-0-4-2a-20-50vdc-for-nema-17-23-24-stepper-motor-dm542t), from its US stock | 1 | $24 | Shop | Yes |
-| [AXK2035 thrust needle bearings with washers, 2](https://www.newegg.com/p/325-003X-01AM2), with the 2 left from step 2 | 1 pack | $6.99 | Shop | Yes |
+| [AXK2035 thrust needle bearings with washers, 4 sets](https://www.amazon.com/dp/B0F4X2QCFP) (4 used). Fallback: [Newegg, 2](https://www.newegg.com/p/325-003X-01AM2), $6.99, if step 2's came from Walmart's pack of 6 | 1 pack | $6.99 | Amazon | Yes |
 | [M2 socket head screws](https://us.store.bambulab.com/products/m2-socket-head-cap-machine-screws-shcs), packs of 20: 1 of M2x6 (rails, 6 used) and 2 of M2x8 (fingers, 20 used) | 3 packs | $3.09 | Shop, "from" price | Yes |
 | [Plug with screw terminals, 5.5 x 2.1 mm](https://www.adafruit.com/products/369), from the 12 V wiring to the servo driver | 1 | $2.00 | Shop | Yes |
 | [USB-C to USB-A data cable, 1 m](https://www.adafruit.com/product/4474) | 1 | $5.00 | Est. | Yes |
@@ -179,15 +179,15 @@ Both arms and rails move onto the base.
 | [Plug with screw terminals, 5.5 x 2.1 mm](https://www.adafruit.com/products/369), from the 12 V wiring to the servo driver | 1 | $2.00 | Shop |
 | [USB-C to USB-A data cable, 1 m](https://www.adafruit.com/product/4474) | 1 | $5.00 | Est. |
 | [Sabrent HB-UMP3 USB 3.0 hub, 4 ports, with power adapter](https://www.walmart.com/ip/45074514) | 1 | $20 | Est. |
-| [StarTech USB 3.0 extension cable, 6 ft](https://www.newegg.com/blue-startech-6-ft-usb-3-0/p/N82E16812200670) | 1 | $22 | Shop |
+| [StarTech USB 3.0 extension cable, 6 ft](https://www.amazon.com/dp/B0037ECAQ8). Fallback: [Newegg](https://www.newegg.com/blue-startech-6-ft-usb-3-0/p/N82E16812200670), $22 | 1 | $14 | Amazon |
 | Braided cable sleeve, 16 mm (5/8 in), 25 ft, and a roll of double-sided mounting tape. Any hardware store | 1 each | $18 | Est. |
-| [40 x 40 mm aluminium profile, 600 mm, pack of 4](https://www.ebay.com/p/3079358520): cut one to 450 mm for the left arm's post | 1 pack | $40 | Shop |
+| [40 x 40 mm aluminium profile, 500 mm, pack of 2](https://www.amazon.com/dp/B0GCDX8GZZ): cut one to 450 mm for the left arm's post. Its walls are 1.3 mm thick, which hasn't been checked for the post's load. Fallback: [eBay, 600 mm, pack of 4](https://www.ebay.com/p/3079358520), $40 | 1 pack | $35 | Amazon |
 | Brackets for the post. **Don't buy yet**, not designed | 1 set | $10 | Est. |
 | Braces for the tall slides, 3030 profile, 1,200 mm, with brackets. **Don't buy yet**, they may not be needed | 2 | $40 | Est. |
 | [Cast iron plates, 4 x 5 lb](https://www.walmart.com/ip/CAP-Barbell-20-lb-Standard-1-Weight-Plate-Set-5-lb-x-4/1971621709), low in the base. **Weigh the robot first** | 1 set | $30 | Shop |
 | [Mount for the battery and plates](docs/base-layout.md#the-mount): steel bar, plywood, strap, screws | 1 set | $55 | Est. |
 | [Pivoting rear axle](README.md#optional-for-either-robot-bigger-casters-and-a-pivoting-rear-axle), uses two of the casters above | 1 | $140 | Mixed |
-| **Total** | | **$803** | |
+| **Total** | | **$791** | |
 
 Cut the profiles like this, which needs a saw with an aluminium blade, a drill press and a tap:
 
@@ -225,22 +225,22 @@ One set of plates, opposite the battery, gets most of the benefit against tippin
 | [Jumper wires, male to male, 6 in, 20](https://www.sparkfun.com/jumper-wires-connected-6-m-m-20-pack.html), hall sensors to the board | 1 pack | $2.95 | Shop |
 | [Power Queen 24 V, 50 Ah LiFePO4 battery](https://ipowerqueen.com/products/power-queen-24v-50ah-smart-lifepo4-battery), 1,280 Wh, M8 terminals | 1 | $268 | Shop |
 | [Victron Blue Smart IP22, 24 V, 8 A, 1 output, **120 V**](https://nvnmarine.com/products/110881-victron-blue-smart-ip22-24vdc-8a-1) charger, model BPC240845102 | 1 | $146 | Shop |
-| [MAXI fuse holder, 8 AWG](https://powerwerx.com/maxi-inline-fuse-holder-8-gauge-red) and [40 A MAXI fuse](https://powerwerx.com/40-amp-maxi-fuse), at the battery's plus terminal | 1 each | $14 | Shop |
-| [Blue Sea 6006 battery switch](https://www.wholesalemarine.com/blue-sea-mini-battery-switch-onoff/), 48 V, 300 A, 3/8 in studs | 1 | $35 | Shop |
+| [MAXI fuse holder, 8 AWG, with 40 A fuse](https://www.amazon.com/dp/B07C46HD9L), at the battery's plus terminal. Check that the fuse is rated 32 V. Fallback: Powerwerx [holder](https://powerwerx.com/maxi-inline-fuse-holder-8-gauge-red) and [fuse](https://powerwerx.com/40-amp-maxi-fuse), $14 | 1 | $9.99 | Amazon |
+| [Blue Sea 6006 battery switch](https://www.amazon.com/dp/B00445KFZ2), 300 A, 3/8 in studs. Fallback: [Wholesale Marine](https://www.wholesalemarine.com/blue-sea-mini-battery-switch-onoff/), $35 | 1 | $28 | Amazon |
 | [8 AWG battery cables, 1 ft, red and black](https://www.walmart.com/ip/Windy-Nation-8-Gauge-Red-Black-Pure-Copper-Inverter-Cables-1-ft-3-8-in-Lugs-Both-Ends/826515915). Choose the **5/16 and 3/8 in** lugs: 5/16 for the battery, 3/8 for the switch | 1 pair | $19 | Shop, price of the 3/8 in version |
 | [ATO blade fuses](https://powerwerx.com/5-amp-ato-blade-fuse), 32 V: two 20 A, for the wheel motors | 2 | $0.78 | Shop |
-| [24 V, 40 A SPDT relay with socket and leads](https://www.ebay.com/itm/234848654312), for the dock's strips | 1 | $12 | Shop, with shipping |
+| 24 V, 40 A SPDT relay with socket and leads, for the dock's strips: the second one from step 2's pack | 1 | $0 | In step 2 |
 | [Spring contacts for the dock, Same Sky CPG-86-TH-B](https://www.digikey.ca/en/product-highlight/s/same-sky/cpg-series-high-current-pogo-pins), 10 A each. **Don't buy yet**, the dock isn't designed | 6 | $10 | Shop |
-| **Total** | | **$593** | |
+| **Total** | | **$569** | |
 
-**Step 4 total: $1396.**
+**Step 4 total: $1360.**
 
 - **Battery:** this is the one suggested by the [battery sizing](sim/power/README.md): about 9 hours with a small computer, or 3 with a gaming PC on board. It isn't decided.
   AhaRobot's own [24 V, 20 Ah battery with a 3 A charger](https://item.taobao.com/item.htm?id=616044134291) (a Chinese shop) is $53 instead of $414 for this battery and charger, and gives about 3.4 hours
   with a small computer if it really holds 480 Wh. Its chemistry and current limit aren't stated.
 - **Charger:** the shop's page also describes a 230 V version, so confirm 120 V and a US plug.
 - **Motor board:** it needs [newer firmware](docs/odrive-firmware.md). Don't buy the "S" or "Mini", which drive only one motor.
-- **Fuses:** 14 AWG wire shouldn't be fused above 20 A. The two lifts, the converter and the wheel motors use all four outputs of the fuse block, so the computer needs its own fused output.
+- **Fuses:** 14 AWG wire shouldn't be fused above 20 A. The two lifts, the converter and the wheel motors use four of the fuse block's six outputs, which leaves one for the computer. The 4-way fallback has none to spare.
 - **Not included:** an onboard computer and its power supply. Nobody has chosen one.
 - **Dock:** wait until it's designed. Until then, plug the charger in by hand.
 
