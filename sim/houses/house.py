@@ -295,7 +295,7 @@ class _Place:
         iy, ix = np.nonzero(self.free)
         for k in self.rng.permutation(len(iy))[:400]:
             x, y = self.t.x0 + (ix[k] + 0.5) * CELL, self.t.y0 + (iy[k] + 0.5) * CELL
-            if self.t.room_of(x, y) == room and self.all(self.free, _rect((x, y), np.asarray(half[:2]) + 0.06, yaw)):
+            if self.t.room_of(x, y) == room and all(math.hypot(x - a, y - b) > 0.9 for a, b in self.doors) and self.all(self.free, _rect((x, y), np.asarray(half[:2]) + 0.06, yaw)):
                 return x, y
         return None
 
@@ -367,6 +367,8 @@ def make_house(n: int, robot: str = "tall_onepost", seed: int = 0, junk: int = 1
 
     rng = np.random.default_rng(1000 * n + seed)
     place, things, missing = _Place(tr, rng), [], []
+    # nothing loose right in a doorway: this robot couldn't get through, and there would be no more of the house to test
+    place.doors = [_box_of(m, d, m.body(name).id)[0][:2] for name, o in meta.items() if "door" in o["category"].lower()]
     for name, o in meta.items():
         if o["category"] in ALREADY and not o["parent"]:
             c, h = _box_of(m, d, m.body(name).id)

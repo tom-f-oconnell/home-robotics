@@ -120,10 +120,14 @@ def _grip(tool_z=0.0):
     return dict(handle=dict(pos=[0, 0, tool_z], approach=[0, 0, -1], opening=[0, 1, 0]))
 
 
+# the flange's edge away from the toe and the sides next to it: what the camera on the hand that holds the tool sees of it. Corners, in the tool's frame
+SEEN = [[-0.006, FLANGE, TOOL_Z + 0.002], [-FLANGE, FLANGE, TOOL_Z + 0.002], [-FLANGE, -FLANGE, TOOL_Z + 0.002], [-0.006, -FLANGE, TOOL_Z + 0.002]]
+
+
 def opener_item(name, pos, yaw):
     return dict(id=name, name="pull-tab opener (handle with a thin steel toe)", kind="tool", sim_body=name,
                 location=dict(place="tool stand", pos=list(pos), yaw_deg=math.degrees(yaw), known=True, hangs=True, front=[0, -1, 0]),
-                size_m=[HANDLE_W, HANDLE_W, HANDLE_H], grasp_points=_grip(), toe=dict(pos=[TOE_L / 2 + 0.0015, 0, TIP_Z], length=TOE_L, thickness=TOE_T, points=[1, 0, 0]),
+                size_m=[HANDLE_W, HANDLE_W, HANDLE_H], grasp_points=_grip(), toe=dict(pos=[TOE_L / 2 + 0.0015, 0, TIP_Z], length=TOE_L, thickness=TOE_T, points=[1, 0, 0], seen=SEEN),
                 uses=["get under a can's pull tab, lift it and peel the lid off", "carry the sharp lid, hanging from the toe"],
                 limits=["A lid may hang on it: keep it upright until it is over the trash can."])
 
@@ -131,7 +135,7 @@ def opener_item(name, pos, yaw):
 def spoon_item(name, pos, yaw):
     return dict(id=name, name="feeding spoon with a printed handle", kind="tool", sim_body=name,
                 location=dict(place="tool stand", pos=list(pos), yaw_deg=math.degrees(yaw), known=True, hangs=True, front=[0, -1, 0]),
-                size_m=[HANDLE_W, HANDLE_W, HANDLE_H], grasp_points=_grip(), tip=dict(pos=[0, 0, TIP_Z], radius=0.004), uses=["scrape round the inside of a can"])
+                size_m=[HANDLE_W, HANDLE_W, HANDLE_H], grasp_points=_grip(), tip=dict(pos=[0, 0, TIP_Z], radius=0.004, seen=SEEN), uses=["scrape round the inside of a can"])
 
 
 def holder_item(name, pos, yaw):

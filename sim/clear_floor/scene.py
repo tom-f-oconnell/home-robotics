@@ -27,7 +27,10 @@ BASE_KINDS = ("sock_a", "sock_b", "tshirt", "sneaker_l", "sneaker_r", "ball", "p
 LOOSE_KINDS = ("cat_mouse", "cat_box", "charger", "bottle")  # no organised place
 
 PROXIES = (
-    "where things are, and their shapes, come from the simulator (real: head and wrist cameras)",
+    "where things are, and their shapes, come from the simulator, unless the robot goes by its eyes (HOMEBOT_EYES=1, homebot/loose.py). "
+    "With eyes, the simulator still says which finger touches what, and keeps the books on which real thing a sighting is",
+    "with eyes, the map of the room and its furniture, hamper, basket and mat is exact; the household's list of things (size, colour, "
+    "home) has the right sizes and colours",
     "socks and the T-shirt are lumps of soft-jointed blobs, not cloth; the charger's cable is a chain of 3 cm links",
     "the robot vacuum is not driven: the floor a 34 cm wide, 10 cm high disc can reach from its dock is worked out on a "
     "2.5 cm grid, and its start command goes to a stand-in",

@@ -41,6 +41,8 @@ from .simple_env import SimpleWorld  # noqa: E402
 
 THING_PICTURE = (540, 960)  # height, width (px)
 SEEN_SD = (0.012, 0.012, np.radians(4))  # m, m, rad: how far something may be from where it was seen earlier in the run
+LOST_SD = (0.08, 0.08, 0.06)  # m, m, rad: how far off the robot may think it stands if a first look at the furniture didn't tell
+GRIP_LASTS = 0.25  # s without both fingers touching it until a thing counts as let go of
 MISLAID = (0.03, 0.03, np.radians(8))  # m, m, rad, 1 sigma: how far a thing is from where it was last seen, when a run starts
 
 
@@ -80,6 +82,7 @@ class HomeBelief(bl.Belief):
         self.pose = d.qpos[self.seven].copy()
         self.known = np.ones(n, bool)
         self.grip = {}  # nth -> (side, pose in that hand)
+        self.felt = {}  # nth -> when both fingers last touched it (s)
         self.child = {}  # nth -> (nth of what it moves with, pose in that)
         robot = {int(b) for b in range(m.nbody) if m.body(int(m.body_rootid[b])).name == "base_link"}
         own = [j for j in range(m.njnt) if int(m.jnt_bodyid[j]) not in robot and m.jnt_type[j] in (2, 3)]
@@ -121,6 +124,28 @@ class HomeBelief(bl.Belief):
         """k moves with `to` from now on, as they lie now (food in a bowl, a toy on a wand)."""
         self.child[k] = to, _rel(self.get(to), self.get(k))
 
+    def _grips(self):
+        """A thin wall between the fingers loses one of them now and then for a moment. It is still held as long as the other
+        touches it and the fingers haven't opened: else it stays behind in mid-air on the robot's map."""
+        was = dict(self.held)
+        super()._grips()
+        if not hasattr(self, "gap"):
+            self.gap = {}
+        for k, side in was.items():
+            if k in self.held or k not in self.gap:
+                continue
+            a, b = self.fingers[side]
+            pairs = self.m.body_rootid[self.m.geom_bodyid[self.d.contact.geom[: self.d.ncon]]], self.m.geom_bodyid[self.d.contact.geom[: self.d.ncon]]
+            root = self.bodies[k]
+            touched = any((np.isin(pairs[1][:, i], (a, b)) & (pairs[0][:, 1 - i] == root)).any() for i in (0, 1)) if self.d.ncon else False
+            if touched and self._gap(side) < self.gap[k] + 0.003:
+                self.held[k] = side
+        self.gap = {k: min(self.gap.get(k, 1.0), self._gap(s)) for k, s in self.held.items()}
+
+    def _gap(self, side):
+        a, b = self.fingers[side]
+        return float(np.linalg.norm(self.d.xpos[a] - self.d.xpos[b]))
+
     def _hand(self, side):
         """The hand's believed pose: as the arm's joints have it, on the believed base."""
         i = self.tcp[side]
@@ -142,9 +167,12 @@ class HomeBelief(bl.Belief):
         for name, a in self.other.items():
             if name in self.joint:
                 bd.qpos[a] = self.joint[name]
-        for k in [k for k in self.grip if k not in self.held]:
+        # A finger can lose touch for a moment on a bumpy drive. Taken for letting go, the thing would stay behind in the robot's
+        # copy while the hand moves on, and be 'taken' again some cm off: this added up to 16 cm once.
+        self.felt.update(dict.fromkeys(self.held, d.time))
+        for k in [k for k in self.grip if not 0 <= d.time - self.felt.get(k, -1.0) <= GRIP_LASTS]:
             del self.grip[k]
-        for k, side in self.held.items():
+        for k, side in {**{k: g[0] for k, g in self.grip.items()}, **self.held}.items():
             if not self.known[k]:
                 continue
             H = self._hand(self.grip[k][0] if k in self.grip else side)
@@ -171,6 +199,7 @@ class SeenWorld(SimpleWorld):
         self.points = {}  # item -> points on its surface (n, 3) in its own frame, where they come from a picture
         self.seen = {}  # item -> when it was last seen (simulated s)
         self.cameras, self._marks, self._things, self.log, self.seed = {}, None, None, [], seed
+        self.shifts = set()  # items that are furniture but get pushed about: the robot doesn't go by them to find its own place
 
     def _nth(self, item):
         """Number of the item's loose body, or None if it is fixed or hangs on something else."""
@@ -258,7 +287,20 @@ class SeenWorld(SimpleWorld):
             from vision.landmarks import Eyes
 
             self._marks = Eyes(self.b, seed=self.seed)
+            own = {self.m.body(n).id for i in self.shifts for n in self.bodies(i)}
+            self._marks.marks.use[:-1] &= ~np.isin(self.m.geom_bodyid, list(own))
         return self._marks
+
+    def calibrate(self):
+        """Once per run: how the head camera sits, from the robot's own arms, with the head turned to where they show well."""
+        from vision.aim import turn_head
+
+        eyes = self.marks()
+        for way in ((0.4, 0.2), (-0.4, 0.2), (0.0, 0.45)):
+            if "head_cam" in self.b.learned or not eyes.camera.shared:
+                return
+            turn_head(self.env.robot.ctrl, *way)
+            eyes.calibrate()
 
     def things(self):
         """The same fit for loose things, on pictures of half the size: three times quicker, and within 3 mm of the full size."""
@@ -284,6 +326,12 @@ class SeenWorld(SimpleWorld):
             tilt = float(np.clip(tilt + now - np.arctan2(v[2], np.hypot(*v[:2])), -1.0, 0.6))
             turn_head(r.ctrl, pan, tilt)
 
+    def face_ahead(self):
+        """The head back to where it looks straight ahead and down, for a picture of the furniture."""
+        from vision.aim import turn_head
+
+        turn_head(self.env.robot.ctrl, 0.0, 0.0)
+
     def see(self, cam="head_cam", size=None, depth=None):
         """One picture, with the camera's pose as the robot believes it."""
         self.b.refresh()
@@ -294,7 +342,7 @@ class SeenWorld(SimpleWorld):
         where it was thought to be."""
         items = [items] if isinstance(items, str) else list(items)
         if cam == "head_cam":
-            self.marks().calibrate()
+            self.calibrate()
             if turn:
                 self.turn_to([self.pose(i)[0] for i in items], cam)
         self.b.refresh()
@@ -318,10 +366,32 @@ class SeenWorld(SimpleWorld):
             self.log.append(dict(t=round(float(self.b.d.time), 1), item=i, cam=cam, found=out[i], before_mm=before, after_mm=self.miss(i)))
         return out
 
+    def shows(self, item, cam="head_cam", d=None) -> float:
+        """Share (0 to 1) of an item's upper rim that nothing hides from the camera, going by what the robot believes: rays through its
+        map, its own arms and all. d: the believed data with the robot somewhere else, to ask what it would see from there."""
+        d = self.d if d is None else d
+        p, size = self.pose(item)[0], self.tools.get(item)["size_m"]
+        a, hit, n = np.arange(12) * np.pi / 6, np.zeros(1, np.int32), 0
+        body, eye = self.m.body(self.body(item)).id, d.cam_xpos[self.m.camera(cam).id]
+        for q in p + np.c_[size[0] / 2 * np.cos(a), size[1] / 2 * np.sin(a), np.full(12, size[2] + 0.002)]:
+            far = np.linalg.norm(q - eye)
+            v = (q - eye) / far
+            t = mujoco.mj_ray(self.m, d, eye + 0.12 * v, v, None, 1, body, hit)  # 0.12: out of the head
+            n += t < 0 or t + 0.12 > far - 0.01
+        return n / 12
+
     def arrived(self):
         """The base has come somewhere: correct where it thinks it stands by the furniture, if there is any to see."""
         m = self.marks()
-        return bool(m.marks.use.any()) and m(self.env.robot.ctrl)
+        if not m.marks.use.any():
+            return False
+        ok = m(self.env.robot.ctrl)
+        if not ok and self.b.since >= m.every:  # a small error in its turn early on a long drive: 14 cm off once. Search wider
+            from vision.landmarks import look as search
+
+            fix = search(self.b, m.marks, m.camera, LOST_SD)
+            ok = bool(fix and fix.sure)
+        return ok
 
     def _by_shape(self, frame, item, guess, sd):
         fix = self.things().find_thing(self.b.bd, frame, self.body(item), sd)
