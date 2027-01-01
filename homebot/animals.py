@@ -101,13 +101,18 @@ class CatGuard:
         self.react = watch.delay + 1.0 / watch.rate + 0.05
         self.log = {"base_held_s": 0.0, "arms_held_s": 0.0, "nearest_m": float("inf"), "nearest_arm_m": float("inf")}
 
+    @property
+    def out_of_sight(self) -> bool:
+        """The cat hasn't been seen just now, so it is the unseen floor that holds the robot up, not the cat."""
+        return self.watch.age > self.stale
+
     def _speed(self, gap, brake, age):
         return max(0.0, brake * (max(0.0, gap - self.body - 0.08) / self.cat_speed - self.react - max(0.0, age - 1 / self.watch.rate)))
 
     def base_speed(self, v=None) -> float:
         """Metres per second the base (its edge) may do now. v: the level velocity it wants. Never less
-        than a creep while the cat is further than BASE_NEAR from it, or while it is backing off
-        from a cat that is not right up against it: slow enough to stop within about 3 cm, and
+        than a creep while the cat is further than BASE_NEAR from it, or while it is backing off or turning
+        on the spot beside a cat that is not right up against it: slow enough to stop within about 3 cm, and
         without it a cat that sits down in the same room would keep the robot where it is."""
         self.watch.update()
         if self.watch.age > self.stale:
@@ -117,6 +122,8 @@ class CatGuard:
         fast = self._speed(gap, self.base_brake, self.watch.age)
         if gap > BASE_NEAR:
             return max(fast, CREEP)
+        if v is not None and gap > 0.45 and np.hypot(*v) < 1e-3:  # turning on the spot, which brings the base's edge hardly nearer
+            return CREEP
         if v is not None and gap > 0.45 and np.hypot(*v) > 1e-3:
             x, y, yaw = self.robot.base_pose()
             to_cat = self.watch.xy - [x - 0.257 * np.cos(yaw), y - 0.257 * np.sin(yaw)]  # from the middle of the base

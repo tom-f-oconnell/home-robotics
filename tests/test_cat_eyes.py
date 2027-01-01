@@ -13,6 +13,7 @@ warnings.filterwarnings("ignore")
 os.environ.setdefault("MUJOCO_GL", "egl")
 
 import cat_wand as cw  # noqa: E402
+import mujoco  # noqa: E402
 from cat import Cat  # noqa: E402
 
 from homebot.animals import CREEP, CatGuard  # noqa: E402
@@ -21,7 +22,8 @@ from homebot.simple_env import OPTION, SimpleEnv, make_context  # noqa: E402
 from homebot.wand_eyes import WandFinder, aim_head, head_angles  # noqa: E402
 
 FLOOR = ('<light pos="0 0 3" diffuse="0.7 0.7 0.7"/><light pos="3 0 3" diffuse="0.5 0.5 0.5"/><light pos="0 0 4" dir="0 0 -1" directional="true" diffuse="0.5 0.5 0.5"/><geom name="floor" type="plane" size="6 6 0.1" rgba="0.6 0.5 0.4 1"/>'
-         '<body name="box" pos="2.2 -0.9 0.3"><geom type="box" size="0.2 0.3 0.3" rgba="0.5 0.3 0.2 1"/></body>')
+         '<body name="box" pos="2.2 -0.9 0.3"><geom type="box" size="0.2 0.3 0.3" rgba="0.5 0.3 0.2 1"/></body>'
+         '<body name="wall" pos="4 0 1"><geom type="box" size="0.05 4 1" rgba="0.8 0.8 0.8 1"/></body>')
 ROBOTS = ("tall_onepost", "pitch_onepost")
 
 
@@ -46,6 +48,18 @@ def test_the_cat_is_found_by_camera_and_kept_in_the_picture(robot):
     env.robot.wait(1.2)
     assert watch.age < 0.6 and np.linalg.norm(watch.xy - cat.pos[:2]) < 0.25
     assert env.robot.d.actuator("head_pan").ctrl[0] > pan + 0.1
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_the_low_camera_sees_the_cat_and_the_free_floor(robot):
+    ctx, env, cat, _ = make(robot, (1.9, 0.3))
+    low = FloorEyes(ctx.world, ("cat",), cam="base_cam")
+    found = low.look()
+    assert len(found) == 1 and np.linalg.norm(found[0][0] - cat.pos[:2]) < 0.25
+    assert low.clear(np.array([[1.9, 0.3], [1.2, -0.05], [-1.0, 0.0]])).tolist() == [False, True, False]  # cat, floor, behind it
+    env.data.qpos[env.model.joint("cat_z").qposadr[0]] = -4.0  # gone
+    mujoco.mj_forward(env.model, env.data)
+    assert low.look() == []
 
 
 @pytest.mark.parametrize("robot", ROBOTS)

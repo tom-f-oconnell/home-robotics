@@ -124,7 +124,11 @@ class WandFinder:
         yaw0 = np.radians(self.w.tools.get(self.item)["location"].get("yaw_deg", 0.0))
         yaw = np.arctan2(b.bd.xmat[k][3], b.bd.xmat[k][0])
         b.believe(self.holder, *(pos[:2] - b.bd.xpos[k][:2]), yaw0 - yaw)
-        fix = self.fix = self.w.marks().marks.find_thing(b.bd, f, self.holder, (0.015, 0.015, SQUARE))
+        try:
+            fix = self.w.marks().marks.find_thing(b.bd, f, self.holder, (0.015, 0.015, SQUARE))
+        except IndexError:  # none of its tries found enough edges
+            fix = None
+        self.fix = fix
         if fix and fix.sure:
             b.believe(self.holder, fix.x, fix.y, fix.turn)
             pos, yaw0 = pos + [fix.x, fix.y, 0], yaw0 + fix.turn
@@ -178,35 +182,57 @@ class WandInHand:
             b._places()
 
     def _rod(self, f) -> bool:
-        from scipy.optimize import least_squares
+        """Try every angle the rod may have turned to between the fingers: the picture must show rod all along where it would
+        be, except behind the robot's arms, and none further on. Its line alone wouldn't tell towards the camera from away."""
+        import cv2
 
         b = self.w.b
-        px = line_of(of_colour(f.rgb, self.rod["colour"]), self.rng, near=2.0, tries=60, least=15)
+        mask = of_colour(f.rgb, self.rod["colour"])
+        px = line_of(mask, self.rng, near=2.0, tries=60, least=15)
         if px is None:
             return False
+        h, w = mask.shape
+        on = np.ones((h, w), np.uint8)
+        u, v = px.astype(int).T
+        on[v, u] = 0
+        far = cv2.distanceTransform(on, cv2.DIST_L2, 3)  # px to the nearest bit of rod
+        me = getattr(f, "me", None)
         px = px[:: max(1, len(px) // 40)]
         p, R = self.w.pose(self.item)
-        side = b.grip[self.k][0]
-        c, H = b._hand(side)
-        ax = np.c_[H[:, 1], R[:, 2], np.cross(H[:, 1], R[:, 2])]  # across the fingers, and two ways it can hardly turn
-        near = [s for s in np.linspace(self.rod["from"], self.tip, 12)]
+        c, H = b._hand(b.grip[self.k][0])
+        turn_axis = H[:, 1]  # from one finger to the other
+        side = np.cross(turn_axis, R[:, 2])
+        side /= np.linalg.norm(side)
+        along = np.linspace(self.rod["from"], self.tip, 24)
 
         def turned(q):
-            T = rot_about(ax[:, 0], q[0]) @ rot_about(ax[:, 2] / np.linalg.norm(ax[:, 2]), q[1])
+            T = rot_about(turn_axis, q[0]) @ rot_about(side, q[1])
             return c + T @ (p - c), T @ R
 
-        def res(q):
+        def cost(q):
             a, S = turned(q)
-            uv = f.project(a + np.outer(near, S[:, 2]))
-            e, g = uv[0], uv[-1]
-            t = (g - e) / max(np.linalg.norm(g - e), 1e-6)
-            return np.r_[(px - e) @ [-t[1], t[0]] / 2.0, q[0] / 0.25, q[1] / 0.03]
+            pts = a + np.outer(along, S[:, 2])
+            if ((pts - f.pos) @ f.R)[:, 2].min() < 0.1:
+                return 99.0
+            uv = f.project(pts)
+            i, j = np.round(uv).astype(int).T
+            show = (i >= 3) & (j >= 3) & (i < w - 3) & (j < h - 3)
+            if me is not None:
+                show[show] = ~me[j[show], i[show]]
+            if show.sum() < 5:
+                return 99.0
+            miss = np.minimum(far[j[show], i[show]], 12).mean()
+            e, t = uv[0], uv[-1] - uv[0]
+            s = np.clip((px - e) @ t / max(t @ t, 1e-6), 0, 1)
+            over = np.minimum(np.linalg.norm(px - e - s[:, None] * t, axis=1), 12).mean()
+            return miss + over + 0.5 * (q[0] / 0.35) ** 2 + 0.5 * (q[1] / 0.03) ** 2  # it turns little from one look to the next
 
-        fit = least_squares(res, [0, 0], x_scale=[0.05, 0.02], loss="soft_l1")
-        if np.median(np.abs(res(fit.x)[:-2])) > 2.0:
+        q = min(((a, 0.0) for a in np.arange(-0.9, 0.91, 0.05)), key=cost)
+        for step in (0.02, 0.006):
+            q = min(((q[0] + i * step, q[1] + j * step / 2) for i in range(-3, 4) for j in (-2, -1, 0, 1, 2)), key=cost)
+        if cost(q) > 5.0:
             return False
-        pos, S = turned(fit.x)
-        b.put(self.k, pos, S)
+        b.put(self.k, *turned(q))
         return True
 
     def _toy(self, f, tip):
