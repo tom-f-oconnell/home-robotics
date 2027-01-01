@@ -31,6 +31,7 @@ import mujoco
 import numpy as np
 
 import grasping as g
+from compute import farm, job  # (grasping puts its folder on the path)
 
 LIFT_SCALE = 3.0  # 1 m of lift counts as this many radians when measuring joint distance
 STEP = 0.04  # rad (scaled): spacing of the poses checked along a path
@@ -164,6 +165,26 @@ class ArmPlanner:
     def plan(self, side, q_goal, q_start=None, held="auto"):
         """Joint path [(6,), ...] from q_start (default: now) to q_goal, or None.
         `self.last` says how it went."""
+        return self.plan_soon(side, q_goal, q_start, held)()
+
+    def plan_soon(self, side, q_goal, q_start=None, held="auto"):
+        """The same, started now: returns a function that waits for the path. `d` has to be as it will be when the move starts,
+        but for the arm, whose start is q_start."""
+        if not farm.helper:
+            path = self._plan(side, q_goal, q_start, held)
+            return lambda: path
+        held = self.held_body(side) if isinstance(held, str) else held
+        t = farm.submit(_plan_arm, (), dict(m=self.m, d=self.d, side=side, q_goal=q_goal, q_start=q_start, held=held, timeout=self.timeout,
+                                            seed=self.seed, rng=self.rng), "plan", (), 2.0 + 4 * self.timeout)
+
+        def path():
+            out, now = t.result()
+            self.begin(side, now.pop("clearance"), held)  # leaves this planner as if it had done the work, for timed() and move()
+            self.__dict__.update(now)
+            return out
+        return path
+
+    def _plan(self, side, q_goal, q_start, held):
         t0 = time.time()
         q_goal = np.asarray(q_goal, float)
         q_start = self.d.qpos[self.ctrl.qadr[side]].copy() if q_start is None else np.asarray(q_start, float)
@@ -241,7 +262,7 @@ class ArmPlanner:
         planner = og.RRTConnect(ss.getSpaceInformation())
         planner.setRange(0.8)
         ss.setPlanner(planner)
-        ss.solve(self.timeout)
+        ss.solve(self.timeout * farm.slow)
         if not ss.haveExactSolutionPath():
             return None
         return [np.array([st[i] for i in range(n)]) / self.scale for st in ss.getSolutionPath().getStates()]
@@ -371,6 +392,16 @@ class ArmPlanner:
             if np.max(np.abs(d.qpos[adr] - q_goal)) < 0.01:
                 break
             ctrl.step()
+
+
+@job()
+def _plan_arm(m, d, side, q_goal, q_start, held, timeout, seed, rng):
+    from aharobot_utils import Controller
+
+    p = ArmPlanner(Controller(m, d), timeout, seed)
+    p.rng = rng
+    path = p._plan(side, q_goal, q_start, held)
+    return path, {k: getattr(p, k) for k in ("rng", "last", "clearance", "allow", "turn_ends", "checks")} | dict(turn_max=getattr(p, "turn_max", 0.0))
 
 
 def _angle(A, B) -> float:
