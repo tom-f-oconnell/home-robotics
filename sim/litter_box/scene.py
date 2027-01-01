@@ -73,6 +73,7 @@ def setup(seed, run_dir=None, robot=None, grains=lb.N_GRAINS):
     can_item = tc.tool_entry()
     can_item["location"].update(pos=[can[0], can[1], 0.0], yaw_deg=math.degrees(can[2]))
     can_item["spots"] = {"by_litter_box": {"pos": [spot[0], spot[1], 0.0], "on": "litter_box", "from_it": [*CAN_SPOT, 0.0]}}
+    next(i for i in items if i["id"] == "litter_scoop")["location"]["stand"] = "scoop_stand"
     next(i for i in items if i["id"] == "litter_lid")["location"].update(on="litter_box", from_it=[0.0, 0.0, lb.PAN[2]], jiggle_m=0.008)
     clumps = [{"id": f"clump{i}", "name": "Clump of used litter", "kind": "waste", "location": {"known": True}, "sim_body": f"clump{i}",
                "size_m": [2 * v for v in q[3]]} for i, q in enumerate(lay.clumps)]

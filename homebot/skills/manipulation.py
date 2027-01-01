@@ -1067,7 +1067,9 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
     else:
         r.follow_line(hand, legs[0], 1.5, (p, R))
     r.close_gripper(hand)
-    closed = after_closing_checks(ctx, {hand: p})
+    # found by camera, a handle is some mm beside the middle of the fingers, and closing pulls the hand over. That is made good by
+    # where the item then is in the hand, so it only fails for more than such a look is off
+    closed = after_closing_checks(ctx, {hand: p}, limit=0.008 if sees(ctx) else 0.004)
     z0 = ctx.world.pose(item)[0][2]
     if legs is None:
         r.move_hands({hand: up}, 1.0, steps=3)
@@ -1242,6 +1244,9 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
             js = plan.joint_targets
         if fail:
             return fail
+        if not back and "stand" in loc and sees(ctx) and ctx.world.stand_by_fixed(loc["stand"]):  # its home is where the stand is
+            js = r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008)
+            continue
         if back or "on" not in loc or not sees(ctx):
             break
         moved, turned = look_again(ctx, loc["on"])

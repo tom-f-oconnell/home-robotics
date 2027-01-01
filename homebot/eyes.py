@@ -385,11 +385,30 @@ class SeenWorld(SimpleWorld):
 
     def _stand_by(self, item, got):
         """The landmark shows up at `got`, but it hasn't moved: the robot stands otherwise than it thought."""
+        yaw = lambda R: np.arctan2(R[1, 0], R[0, 0])  # noqa: E731
+        (p, R), (q, S) = self.pose(item), got
+        self._moved_base(np.r_[p[:2], yaw(R)], np.r_[q[:2], yaw(S)], item)
+
+    def _moved_base(self, known, shown, why):
+        """Something known to be at `known` (x, y, turn) shows up at `shown`: correct where the robot stands by that."""
         r, before = self.env.robot, self.env.robot.base_pose()
-        old, a = self.pose(item), [np.arctan2(R[1, 0], R[0, 0]) for _, R in (self.pose(item), got)]
-        x, y, yaw = bl.compose(bl.compose(np.r_[old[0][:2], a[0]], bl.inverse(np.r_[got[0][:2], a[1]])), np.array(before, float))
-        self.b.set_base(x, y, yaw, f"by the {item}")
+        x, y, yaw = bl.compose(bl.compose(known, bl.inverse(shown)), np.array(before, float))
+        self.b.set_base(x, y, yaw, f"by the {why}")
         r._carry_plans(before, r.base_pose())
+
+    def stand_by_fixed(self, body, sd=(0.03, 0.03, np.radians(3))) -> bool:
+        """Correct where the robot stands by one fixed thing of the map, such as the stand a tool goes back on: what goes there
+        then goes where the stand really is. False if it didn't show well enough."""
+        self.calibrate()
+        b = self.m.body(body).id
+        self.turn_to([self.d.xpos[b]])
+        fix = self.things().find_thing(self.b.bd, self.see("head_cam", THING_PICTURE), body, sd)
+        if not (fix and fix.sure):
+            return False
+        p, R = self.d.xpos[b].copy(), self.d.xmat[b].reshape(3, 3)
+        yaw = np.arctan2(R[1, 0], R[0, 0])
+        self._moved_base(np.r_[p[:2], yaw], np.r_[p[:2] + [fix.x, fix.y], yaw], body)  # its turn is too rough in something this small
+        return True
 
     def shows(self, item, cam="head_cam", d=None) -> float:
         """Share (0 to 1) of an item's upper rim that nothing hides from the camera, going by what the robot believes: rays through its
