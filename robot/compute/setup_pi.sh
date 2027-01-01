@@ -49,7 +49,7 @@ END
         sudo apt-get update && sudo apt-get install -y "${missing[@]}" || stop "the system packages could not be installed"
     fi
     if [ "$(cat $RULE 2>/dev/null)" != "$RULE_TEXT" ]; then
-        echo "$RULE_TEXT" | sudo tee $RULE >/dev/null || stop "could not write $RULE"
+        sudo mkdir -p /etc/udev/rules.d; echo "$RULE_TEXT" | sudo tee $RULE >/dev/null || stop "could not write $RULE"
         sudo udevadm control --reload-rules && sudo udevadm trigger || echo "The USB rule counts after a restart."
         echo "If the OAK-D is plugged in, unplug it and plug it in again."
     fi
@@ -66,15 +66,15 @@ END
 }
 
 check() {
-    local py=$ENV/bin/python m out
+    local py=$ENV/bin/python m out before=$bad
     echo "Python packages"
     [ -x "$py" ] || { no "$ENV is missing. Run this without --check"; return; }
     [ -f "$CODE/sim/compute/speed_test.py" ] || { no "the code is not in $CODE. Run this without --check"; return; }
     for m in mujoco numpy scipy cv2 PIL ompl onnxruntime tokenizers huggingface_hub cloudpickle yaml depthai; do
         out=$("$py" -c "import $m" 2>&1) || no "$m: $(echo "$out" | tail -n 1)"
     done
-    [ "$bad" -eq 0 ] && ok "all there"
-    echo "Speed test (a small part of it, up to a minute)"
+    [ "$bad" -eq "$before" ] && ok "all there"
+    echo "Speed test (a small part of it, 1 to 3 minutes)"
     out=$(cd "$CODE" && "$py" sim/compute/speed_test.py --part pictures 2>/dev/null | tail -n 1)
     case $out in
         *cat_error*) no "pictures of the scene can't be drawn: $out" ;;

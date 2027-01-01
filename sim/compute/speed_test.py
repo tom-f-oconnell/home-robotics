@@ -1,9 +1,8 @@
 """How fast a computer does what the robot has to do on board: run this on the Raspberry Pi (or Jetson) itself. Takes a few minutes.
 
-    sudo apt install -y git python3-venv libegl1 libgles2
-    git clone https://github.com/tom-f-oconnell/home-robotics && cd home-robotics
-    python3 -m venv ~/hr && . ~/hr/bin/activate
-    pip install mujoco numpy scipy pillow opencv-python-headless ompl cloudpickle onnxruntime huggingface_hub tokenizers pyyaml
+    curl -fsSLO https://raw.githubusercontent.com/tom-f-oconnell/home-robotics/main/robot/compute/setup_pi.sh
+    bash setup_pi.sh                            # on 64-bit Raspberry Pi OS (Trixie): installs what this needs, and checks it. Once
+    cd ~/home-robotics && . ~/hr/bin/activate
     python sim/compute/speed_test.py            # add --vision to also look for dishes, which needs 3 GB of free memory and a 700 MB download
                                                 # add --camera 0 with an ordinary USB camera plugged in, to time that too
 
