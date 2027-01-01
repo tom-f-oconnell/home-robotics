@@ -15,7 +15,6 @@ import placements as P  # noqa: E402
 
 
 
-
 @pytest.mark.parametrize("robot,place", [("tall_onepost", "careless"), ("pitch_onepost", "edge")])
 def test_finds_bowls_in_the_rack(robot, place):
     env, shape = rb.build(robot, "bowl_white", 5, rb.starts("bowl_white", place, 5), "wide_flat_pads")
@@ -55,3 +54,37 @@ def test_a_bowl_is_where_it_was_seen():
     b._places()
     now = be.g.grasp_transform(b.bm, b.bd, "r", "bowl_0")
     assert np.allclose(rel[0], now[0], atol=1e-6) and not np.allclose(b.bd.xpos[body], p, atol=0.01)
+
+
+@pytest.mark.parametrize("robot,up", [("tall_onepost", 1), ("pitch_onepost", -1)])
+def test_finds_a_bowl_on_the_counter_by_its_outline(robot, up):
+    env, shape = rb.build(robot, "bowl_turquoise", 1, rb.starts("bowl_turquoise", "down", 1), "wide_flat_pads", False)
+    m, d = env.model, env.data
+    at = np.array([rb.al.STAGE[0], 0.17, rb.scene.COUNTER_Z])
+    P.put(m, d, 0, at + [0.04, 0.03, 0.001 + (0 if up > 0 else shape.h)], np.diag([1.0, up, up]))
+    camera, frames = be.Camera(m, "head_cam", seed=0), []
+    tilt = m.joint("joint_head_tilt").qposadr[0]
+    for aside in (-0.12, 0.12):
+        d.qpos[[m.joint(j).qposadr[0] for j in ("base_x", "base_y", "base_yaw")]] = at[0] + aside, -1.0, np.pi / 2
+        d.qpos[tilt] = 0.0
+        mujoco.mj_forward(m, d)
+        d.qpos[tilt] = be.tilt_for(m, d, be.box((at[0] - 0.2, at[0] + 0.2), (0.02, 0.37), (at[2], at[2] + 0.1)))
+        mujoco.mj_forward(m, d)
+        frames.append(camera.see(d))
+    camera.close()
+    f = be.BowlFinder(shape.mask, shape.h).level(frames, at[2], (at[0] - 0.24, at[0] + 0.24), (0.02, 0.41))
+    p, R = P.pose(m, d, 0)
+    h = np.array([0, 0, shape.h / 2])
+    assert f.R[2, 2] * up > 0 and np.linalg.norm(f.pos + f.R @ h - p - R @ h) < 0.02
+
+
+def test_what_the_fingers_feel_goes_on_the_map():
+    env, _ = rb.build("tall_onepost", "simple", 0, [(180, 0, 0.0, 0.0)], "wide_flat_pads")
+    b = be.BowlBelief(env.model, env.data, ["bowl_0"], 0)
+    seen = np.array([0.1, 0.03, 0.9])
+    b.see("bowl_0", seen, np.eye(3))
+    eyes = be.LoadEyes(type("", (), dict(b=b))())
+    eyes.item, eyes.pos, eyes.R = "bowl_0", seen.copy(), np.eye(3)
+    eyes.pinched(seen + [0, -0.06, 0.05], np.array([0.0, 1, 0]), "bowl")
+    assert abs(eyes.pos[1] - seen[1]) > 0.002
+    assert np.allclose(b.bd.xpos[b.m.body("bowl_0").id], eyes.pos)
