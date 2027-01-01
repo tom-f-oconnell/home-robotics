@@ -80,9 +80,10 @@ def floor_eyes(cam, size):
     from homebot.cat_eyes import FloorEyes
     from homebot.simple_env import OPTION, SimpleEnv, make_context
 
+    LEAN = '<visual><quality shadowsize="256"/></visual>'  # the watch draws no shadows, and room for them takes half a gigabyte in each program
     room = ('<light pos="0 0 3"/><geom name="floor" type="plane" size="6 6 0.1" rgba="0.6 0.5 0.4 1"/>'
             '<body name="wall" pos="4 0 1"><geom type="box" size="0.05 4 1" rgba="0.8 0.8 0.8 1"/></body>')
-    env = SimpleEnv(f"<mujoco>{OPTION}<worldbody>{room}{Cat.mjcf((1.9, 0.3))}</worldbody></mujoco>", robot="tall_onepost", eyes=True, seed=1)
+    env = SimpleEnv(f"<mujoco>{OPTION}{LEAN}<worldbody>{room}{Cat.mjcf((1.9, 0.3))}</worldbody></mujoco>", robot="tall_onepost", eyes=True, seed=1)
     world = make_context(env).world
     world.believe_joint("cat_z", -5.0)
     e = FloorEyes(world, ("cat",), cam=cam, size=size)
