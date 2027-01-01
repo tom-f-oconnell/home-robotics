@@ -1311,10 +1311,13 @@ class Episode:
             straight = [s for s in away if self._can_park(s)]
             if straight:
                 miss = self.worst_ik
+                self.other_ways = True
                 try:
                     self.move(1.2, {s: (PARK[s], None) for s in straight})
                 except Refused:  # nothing has moved yet
                     self.worst_ik, straight = miss, []
+                finally:
+                    self.other_ways = False
             if len(straight) < len(away):  # the straight line ends in a posture the arm can't take
                 self.move_joints(1.2, {s: self.q_park[s] for s in away if s not in straight})
             self.note("parked", sides=away, keys=self.keys(),
