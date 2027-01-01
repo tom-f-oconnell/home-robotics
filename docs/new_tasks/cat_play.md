@@ -29,12 +29,12 @@ Six layouts per robot, one run each with exact positions, same code (2027-01-01)
 | 0 playful | pass | pass |
 | 1 bold (walks up to the robot, jumps at its hands) | cat leaned on the robot (154 N contact); string jerked, 32 N | pass |
 | 2 grabby (holds on and pulls with 12 N) | string jerked, 23 N | string jerked, 21 N |
-| 3 lazy | 1 catch | pass |
+| 3 lazy | pass | pass |
 | 4 playful | string jerked, 18 N | pass |
-| 5 bold | cat stayed in the way, 1 catch, wand not put back | string jerked, 37 N; wand not put back |
+| 5 bold | cat stayed at the arms, wand not put back | string jerked, 37 N; wand not put back |
 
-5 of 12 pass everything. The first version passed 6 of 12 on 2026-12-30, and 7 of 12 just before the last changes to how the wand is
-carried and put back. The cat's moves are chaotic, so one layout can pass in one version and fail in the next: a difference of one or
+6 of 12 pass everything, as many as the first version on 2026-12-30. Versions in between passed 5 to 7.
+The cat's moves are chaotic, so one layout can pass in one version and fail in the next: a difference of one or
 two runs says little.
 
 On 2026-12-30:in all 12 runs the base never touched the cat while moving and no

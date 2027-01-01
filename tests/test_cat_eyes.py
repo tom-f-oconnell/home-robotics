@@ -156,6 +156,40 @@ def test_the_held_rods_turn_is_worked_out_over_several_pictures():
     assert used >= 8 and np.degrees(np.arccos(R[:, 2] @ ax)) < 3.0
 
 
+@pytest.mark.parametrize("turned,lean", [(0, 0), (40, 0), (-35, 15)])
+def test_a_big_turn_of_the_held_rod_is_found_by_a_survey(turned, lean):
+    """Drawn pictures: a tug turned the rod far between the fingers, or not at all, and the robot still believes the old angle."""
+    import cv2
+    from types import SimpleNamespace as NS
+
+    from vision.camera import Frame
+
+    from homebot.skills.manipulation import rot_about
+    from homebot.wand_eyes import WandInHand
+
+    w = WandInHand.__new__(WandInHand)
+    w.rod, w.tip, w.k, w.item, w.rng = {"colour": [0.15, 0.35, 0.75], "from": 0.3}, 1.0, 1, 0, np.random.default_rng(0)
+    now = {}
+    w.w = NS(pose=lambda i: now["believed"], b=NS(grip={1: ("r",)}, _hand=lambda s: now["hand"], _places=lambda: None,
+                                                  put=lambda k, p, R: now.update(believed=(p, R))))
+    cam, down = np.array([0.0, 0, 1.4]), np.radians(35)
+    look = np.array([[0, -np.sin(down), np.cos(down)], [-1, 0, 0], [0, -np.cos(down), -np.sin(down)]])
+    w.frames = []
+    for k in range(6):  # the arm swings round meanwhile
+        H = rot_about([0, 0, 1.0], 0.9 - 0.12 * k) @ rot_about([0, 1.0, 0], 1.3)
+        c = np.array([0.7, 0.0, 1.0])
+        now["hand"] = c, H
+        if k == 0:
+            now["believed"] = c, H
+            w._rod(Frame(np.full((360, 640, 3), 150, np.uint8), np.zeros((360, 640)), 257.0, cam, look))
+        ax = H @ w._turned(np.radians(turned), np.radians(lean))[1][:, 2]
+        f = Frame(np.full((360, 640, 3), 150, np.uint8), np.zeros((360, 640)), 257.0, cam, look)
+        a, b = f.project(c + np.outer([0.3, 1.0], ax)).round().astype(int).tolist()
+        cv2.line(f.rgb, a, b, (38, 89, 191), 2)
+        w._rod(f)
+    assert w.survey() and np.degrees(np.arccos(min(1.0, now["believed"][1][:, 2] @ ax))) < 4.0
+
+
 @pytest.mark.parametrize("robot", ROBOTS)
 def test_a_camera_at_the_back_sees_the_cat_behind(robot, monkeypatch):
     monkeypatch.setenv("HOMEBOT_REAR_CAM", "1")
