@@ -190,6 +190,79 @@ def dampen_cloth(ctx, hand: str = "right", wetness: str = "damp", tap: str = "ta
     return SkillResult.from_checks(checks, "dampen:", {"ml": None if got is None else round(got, 1), "asked_ml": dose, "opened_deg": round(opened, 1), "speed_cm_s": round(100 * speed, 1)})
 
 
+@skill(start="the right hand holds a damp rag, the left is empty", success="a squirt of soap is on the rag, none beside it",
+       recovery="press once more; without soap, plain damp microfiber still takes off most of the dirt", hands="both", status="candidate", tags=("cloth", "soap"))
+def soap_cloth(ctx, hand: str = "right", bottle: str = "soap_bottle", presses: int = 1):
+    """Hold the rag under the soap bottle's spout with one hand and press the pump with the shut fingertips of the other. The spout points over
+    the sink, so that what misses the rag falls in there."""
+    r, rag, other, t0 = ctx.robot, _rag_in(ctx, hand), OTHER[hand], ctx.robot.d.time
+    if rag is None or other in ctx.memory.get("held", {}):
+        return SkillResult(False, [Check("start_rag_in_one_hand", False, source="robot")], "start:hands")
+    it = ctx.tools.get(bottle)
+    p, R = ctx.world.pose(bottle)
+    tip, top, stroke = p + R @ np.array(it["spout"], float), p + [0, 0, it["pump_h"] + 0.015], it["pump_travel"]  # the TCP is 15 mm behind the tips
+    yaw0 = np.pi / 2
+    under, press = [], []
+    for low in (0.050, 0.070):
+        for pitch in np.radians((0, 30)):
+            for yaw in yaw0 + np.radians((0, 20, -20, 40)):
+                for roll in (np.pi / 2, -np.pi / 2):
+                    Q = _pointing(yaw, pitch, roll)
+                    at = (tip - [0, 0, low] - 0.013 * Q[:, 2], Q)
+                    under.append([_behind(at, 0.12, 0.13), _behind(at, 0.12), at])  # in over the counter's edge high, then down and under
+    for a in (0, 90, 45, -45, 180, -90):
+        F = tcp_frame(np.array([0, 0, -1.0]), [np.cos(np.radians(a)), np.sin(np.radians(a)), 0.0])
+        at = top + F[:, 0] * 0.006
+        press.append([(at + [0, 0, 0.04], F), (at - [0, 0, stroke], F)])
+    r.retract(keep=(hand,))
+    _back_off(ctx, 0.35)
+    r.set_gripper(other, 0.0, 0.3)
+    ignore = (*item_bodies(ctx, rag), *item_bodies(ctx, bottle))
+    why, fail, there, tries = {}, None, False, 0
+    for dx in (0.0, 0.06, -0.06, 0.12, -0.12, 0.18, -0.18, 0.24, -0.24):
+        b = (float(tip[0] + dx), STAND_Y - 0.01, yaw0)  # STAND_Y counts from the front edge, which is y = 0 of this counter
+        if r.keep_out is not None and r.keep_out(*b):
+            continue
+        ups = [u for u in under if r.reachable_from(b, {hand: u}, ignore=ignore, tol=0.008) is not None][:4]
+        ons = [o for o in press if r.reachable_from(b, {other: o}, ignore=ignore, tol=0.006) is not None][:4] if ups else []
+        why[f"{dx:+.2f}"] = (len(ups), len(ons), str(r.last_unreachable)[:60])
+        for u, o in [(u, o) for u in ups for o in ons]:
+            q = r.reachable_from(b, {hand: [*u, u[-1]], other: [o[0]] * 3 + [o[1]]}, ignore=ignore, tol=0.008)
+            if q is None:
+                why[f"{dx:+.2f} both"] = str(r.last_unreachable)[:70]
+                continue
+            fail = _go(ctx, b, {hand: (q[hand][0], u[0]), other: (q[other][0], o[0])}, "to the soap")
+            there = fail is None
+            if there:
+                break
+            tries += 1
+            why[f"{dx:+.2f} way in {tries}"] = f"{fail.failure} {getattr(r, 'arm_block', None)}"[:90]
+            if tries % 2 == 0:  # the same spot with another arm shape once, then the next spot
+                break
+        if there or tries >= 8:
+            break
+    if not there:
+        ctx.note("not under the soap", why=why)
+        return fail or _no_spot(why)
+    r.move_hands({hand: u[1]}, 0.7, steps=3)
+    r.move_hands({hand: u[2]}, 0.7, steps=3)
+    for _ in range(presses):
+        r.move_hands({other: o[1]}, 0.7, steps=2, correct=1)
+        r.move_hands({other: o[0]}, 0.5, correct=0)
+    r.wait(0.5)
+    r.move_hands({hand: u[1]}, 0.6, steps=2, correct=0)
+    r.move_hands({hand: u[0]}, 0.6, steps=2, correct=0)
+    _back_off(ctx, 0.35)
+    r.retract(keep=(hand,))
+    tuck_rag(ctx, hand)
+    w = ctx.memory["env"].props.get("rags") if "env" in ctx.memory else None
+    got = w.soap[rag] if w else None
+    checks = holding_checks(ctx, rag, [hand])
+    if w:
+        checks.append(Check("soap_on_rag_ml", got >= 0.9 * presses, got, presses, "sim_state", real_robot="camera: a white or coloured blob on the rag"))
+    return SkillResult.from_checks(checks, "soap:", {"ml": got, "seconds": round(float(r.d.time - t0), 1)})
+
+
 def _shut(ctx, lever, hand):
     """Shut the tap, trying twice. Returns where the lever ended (degrees)."""
     for _ in range(2):
@@ -219,13 +292,13 @@ def _in_tub_poses(ctx, tub, k, rag=None):
                 continue
             w /= np.linalg.norm(w)
             wide = float(np.abs(w @ Q) @ [GRIP_W, GRIP_T, GRIP_H])
-            for spare in (0.030, 0.016):  # as wide open as the tub's walls allow, and shifted away from a wall the rag lies against
+            for spare in (0.030, 0.016, 0.008):  # as wide open as the tub's walls allow, and shifted away from a wall the rag lies against
                 opening = min(wide + spare, 0.066)
                 side = np.abs(R.T @ w)[:2] * (opening / 2 + 0.012) + np.abs(R.T @ np.cross([0, 0, 1.0], w))[:2] * 0.010  # half the room the open fingertips take
                 most = np.array(USED_HALF) - 0.0045 - side
                 off = (R.T @ (q - p))[:2]
                 shift = R[:, :2] @ (np.clip(off, -most, most) - off)
-                if np.all(most > 0) and abs(shift @ w) < spare / 2 - 0.003 and np.linalg.norm(shift) < 0.018:
+                if np.all(most > 0) and abs(shift @ w) <= max(spare / 2 - 0.003, 0.001) and np.linalg.norm(shift) < 0.018:
                     at = q + shift
                     ways.append(([at[0], at[1], max(q[2], p[2] + 0.0195)], w, opening))  # the fingers reach 15 mm past the point between them
                     break
@@ -239,10 +312,13 @@ def _in_tub_poses(ctx, tub, k, rag=None):
 
 def _into_tub(ctx, hand, poses, carried=(), ignore=()):
     """Swing the arm over the tub for the first of poses that it can make. Returns (joint waypoints down in two legs, opening), or None."""
-    r = ctx.robot
+    r = ctx.robot  # the tub rides along, so an arm shape that got into it once does so everywhere: those are tried first
     for p, F, opening, gap in [(*o, g) for g in (0.012, 0.001, -0.004) for o in poses]:  # the tub counts as part of the robot: near its thin walls, or bending one a little, if there is no better way
-        got = r.arm_line(hand, [(p + [0, 0, 0.22], F), (p + [0, 0, 0.03], F), (p, F)], ignore=[*carried, *ignore], step=0.03, self_gap=gap, joint_step=0.5, tries=12)
+        way = dict(ignore=[*carried, *ignore], step=0.03, self_gap=gap, joint_step=0.5)
+        line = [(p + [0, 0, 0.22], F), (p + [0, 0, 0.03], F), (p, F)]
+        got = next((g for q in ctx.memory.setdefault("tub_shapes", []) for g in [r.arm_line(hand, line, seed=q, **way)] if g), None) or r.arm_line(hand, line, tries=12, **way)
         if got and (r.swing_to(hand, got[0][-1], carried=carried) or r.swing_to_pose(hand, None, 1.5, carried=carried, joints=got[0][-1])):
+            ctx.memory["tub_shapes"].append(got[0][-1])
             return got, opening
     return None
 
@@ -446,6 +522,9 @@ def wipe_top(ctx, surface: str, kind: str = "soap", hand: str = "right"):
     c, h, z = np.array(t["center"][:2], float), np.array(t["half_size"], float), float(t["center"][2])
     lo, hi = c - h, c + h
     blocks = _stands_on(ctx, surface)
+    for k, (x0, x1, y1) in enumerate(t.get("fronts", ())):  # a strip in front of a sink, only y1 deep, goes with this top
+        lo, hi = np.minimum(lo, [x0, lo[1]]), np.maximum(hi, [x1, hi[1]])
+        blocks[f"sink_{k}"] = (x0 + 0.03, x1 - 0.03, y1, hi[1] + 1.0)
     n = int(np.ceil((hi[0] - lo[0] - 0.026) / LANE))
     xs = [float(x) for x in np.linspace(lo[0] + 0.013, hi[0] - 0.013, n + 1)]
     ignore = item_bodies(ctx, rag)
@@ -551,6 +630,9 @@ def _strokes(ctx, hand, xs, blocks, y0, y1, z, ignore, errs):
 
 
 # ------------------------------------------------------------------ the whole chore
+OWN = ("rag_box", "soap_bottle")  # stand there for this chore: wiped around, but nothing to ask the person about
+
+
 def _flag(ctx, item, surface, code, words, m2):
     """Put what stayed on the counter on the household's map, for the person to look at."""
     home, ids = ctx.memory.get("home"), ctx.memory.setdefault("home_ids", {})
@@ -586,6 +668,8 @@ def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str 
                 if res.ok:
                     continue
                 why = ("no_room" if "no_room" in res.failure else "out_of_reach" if "stand" in res.failure else "dropped", res.failure)
+            if k in OWN:
+                continue
             flagged[k] = {"on": top, "code": why[0], "why": why[1], "blocked_m2": round(float((x1 - x0) * (y1 - y0)), 3)}
             _flag(ctx, k, top, why[0], why[1], flagged[k]["blocked_m2"])
         t1 = r.d.time
@@ -598,6 +682,15 @@ def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str 
                 res = fn(ctx)
                 if not res.ok:
                     break
+            tap = next((c for c in res.checks if c.name == "tap_shut_deg"), None)
+            if tap is not None and not tap.passed:
+                park_idle(ctx, "right")
+                left = _shut(ctx, ctx.tools.get("tap")["lever"], "left")
+                checks.append(Check("tap_shut_deg", left < 3, round(left, 1), 3, "sim_state", real_robot="camera: no stream under the outlet"))
+            if kind == "soap" and "right" in ctx.memory.get("held", {}):
+                res = soap_cloth(ctx)
+                if not res.ok:  # damp microfiber alone still takes off most of the dirt
+                    checks.append(Check(f"{top}_soap", False, res.failure, source="robot"))
             if "right" in ctx.memory.get("held", {}):  # a rag that got a bit more or less water than asked for still wipes
                 t2 = r.d.time
                 res = wipe_top(ctx, top, kind)
