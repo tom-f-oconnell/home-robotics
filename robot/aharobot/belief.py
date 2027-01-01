@@ -290,15 +290,18 @@ class Belief:
         return a
 
     def believe(self, body, dx, dy, turn, along=()):
-        """The robot has worked out that a piece of furniture is this far from where it had it, and with it the
-        loose things `along`. Turned about its own origin, as in shift_real."""
+        """The robot has worked out that a piece of furniture, or a loose thing, is this far from where it had it, and with it
+        the loose things `along`. Turned about its own origin, as in shift_real."""
         b = self.bm.body(body).id
         o = self.bd.xpos[b].copy()
         a = compose((o[0] + dx, o[1] + dy, turn), inverse((o[0], o[1], 0)))
-        self.bm.body_pos[b] += [dx, dy, 0]
-        out = np.zeros(4)
-        mujoco.mju_mulQuat(out, np.array([np.cos(turn / 2), 0, 0, np.sin(turn / 2)]), self.bm.body_quat[b].copy())
-        self.bm.body_quat[b] = out
+        if b in self.nth:
+            along = (*along, body)
+        else:
+            self.bm.body_pos[b] += [dx, dy, 0]
+            out = np.zeros(4)
+            mujoco.mju_mulQuat(out, np.array([np.cos(turn / 2), 0, 0, np.sin(turn / 2)]), self.bm.body_quat[b].copy())
+            self.bm.body_quat[b] = out
         for n in along:
             k = self.nth[self.m.body(n).id]
             self.err[k] = compose(a, self.err[k])

@@ -77,6 +77,23 @@ on the wrong side (7 times in those pictures). It needs the rack's position and 
 `sim/design_study/see_racks.py` drives and takes the pictures, `unload_full.py --vision` uses it, and
 `tests/test_racks.py` tests it without downloads.
 
+## Using it in another chore
+
+One head camera per run, so that there is one mounting error, and score with the simulator only.
+
+| To | Use |
+| --- | --- |
+| Take a picture | `Camera(m, "head_cam", seed=seed).see(d)` in `camera.py`. The `Frame` it gives says where the robot *believes* its camera is |
+| Take out most of the mounting error, robot told where it stands | `Landmarks(m, geoms=fixed_furniture(m)).line_up(d, frame, base)` in `landmarks.py`, for every picture with furniture in it |
+| Let the robot find its own place too | `Belief(m, d, seed)` in `robot/aharobot/belief.py`, then `b.eyes = landmarks.Eyes(b, seed)`. Plan on `b.bm` and `b.bd`. Import it as `belief`, never `aharobot.belief` |
+| Correct a thing that is within about 3 cm of where the map has it | `Landmarks.find_thing` and `Belief.believe`, for furniture and for loose things. It needs all of a small thing in the picture: `aim.py` tilts the head |
+| Find a dish of known shape on a surface, anywhere | `detector.detect`, then `Locator(catalogue, surface_z).locate` or `locate_all` in `locate.py`; `seeing.py` in `sim/dishwasher_loading` shows both |
+| Find dishes in a rack | `RackFinder` in `racks.py`; `sim/design_study/see_racks.py` shows how |
+| Find a garment | [README_garments.md](README_garments.md) |
+
+Trust a `Fix` only if it is `sure`. A part narrower than about 2 cm is under 15 pixels at 1 m: go closer, with the wrist camera. Stereo depth smears the
+robot's own arm over what is beside it, and see-through or shiny things barely show in depth, so find those by their outline in the colour picture.
+
 ## Commands
 
 ```
