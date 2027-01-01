@@ -3,6 +3,9 @@
 What it would cost to collect real grasping data before buying a whole robot. Pricing and
 advice only: nothing has been ordered or built. Prices checked 2026-12-29.
 
+**To order parts, use the [buying guide](../BUYING_GUIDE.md) instead.** It is newer, has exact parts and links that work without
+a Taobao account, and its prices replace the ones here.
+
 | Setup | Parts | Landed in the US (est.) | Works for which robot |
 | --- | --- | --- | --- |
 | 1. Handheld: the robot's own gripper and camera on a handle | about $130 | $200 to $230 | both candidates (same gripper) |

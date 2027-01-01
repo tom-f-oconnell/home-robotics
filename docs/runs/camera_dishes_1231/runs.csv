@@ -1,0 +1,39 @@
+task,robot,layout,camera,localize,commit,in_place,of,ended,cutlery
+load,pitch_onepost,12,12 cm pair,1,5c5e660,14,21,whole,
+load,tall_onepost,12,12 cm pair,1,5c5e660,19,21,whole,
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,11,15,not finished,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,12,15,not finished,
+unload,tall_onepost,19,12 cm pair,1,5c5e660,0,0,not finished,
+load,pitch_onepost,12,12 cm pair,0,5c5e660,20,21,whole,
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,18,21,whole,
+load,pitch_onepost,12,12 cm pair,1,182214f,13,21,whole,
+load,pitch_onepost,13,12 cm pair,0,5c5e660,14,17,whole,
+load,pitch_onepost,13,12 cm pair,1,baf84c8,11,17,whole,
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,14,17,whole,
+load,pitch_onepost,13,12 cm pair,1,182214f,14,17,whole,
+load,pitch_onepost,13,oak-d,0,708bd1e,13,17,whole,
+load,pitch_onepost,14,12 cm pair,0,5c5e660,16,22,whole,
+load,pitch_onepost,14,12 cm pair,1,baf84c8,15,22,whole,
+load,pitch_onepost,14,oak-d,0,708bd1e,15,22,whole,
+load,tall_onepost,12,12 cm pair,0,5c5e660,17,21,whole,
+load,tall_onepost,12,12 cm pair,1,baf84c8,19,21,whole,
+load,tall_onepost,12,12 cm pair,1,182214f,13,19,not finished,
+load,tall_onepost,13,12 cm pair,0,5c5e660,17,17,whole,
+load,tall_onepost,13,12 cm pair,1,182214f,10,15,not finished,
+load,tall_onepost,13,oak-d,0,708bd1e,17,17,whole,
+load,tall_onepost,14,12 cm pair,0,5c5e660,17,22,whole,
+load,tall_onepost,14,12 cm pair,1,baf84c8,13,22,whole,
+load,tall_onepost,14,12 cm pair,1,182214f,3,4,not finished,
+load,tall_onepost,14,oak-d,0,708bd1e,14,22,whole,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,11,11,whole,8/10
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,10,11,whole,9/10
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,10,10,whole,4/8
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,10,10,whole,4/8
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,10,11,whole,5/7
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,11,11,whole,3/7
+unload,tall_onepost,18,12 cm pair,0,5c5e660,8,11,whole,7/10
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,11,11,whole,5/10
+unload,tall_onepost,19,12 cm pair,0,5c5e660,10,10,whole,6/8
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,10,10,whole,8/8
+unload,tall_onepost,20,12 cm pair,0,5c5e660,11,11,whole,2/7
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,11,11,whole,3/7
