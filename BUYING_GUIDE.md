@@ -21,7 +21,7 @@ They leave out sales tax, shipping within the US, agents' charges, tools and an 
 The total is higher than in the [main parts list](README.md#candidate-modifications-and-their-parts-bom), which uses AhaRobot's Chinese prices and the small battery,
 and leaves out what only the steps need.
 
-**Amazon:** [Amazon price check](docs/amazon-prices.md) lists a matching listing for most parts, and the price at which it's the better buy.
+**Amazon:** the [Amazon price check](docs/amazon-prices.md) has real Amazon prices from 2027-01-01. Nine parts are cheaper there, by about $75 in total. The tables below don't use those prices yet.
 
 ## Parts without a confirmed US match
 
