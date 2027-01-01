@@ -253,9 +253,9 @@ def _nothing_knocked(ctx):
 
 
 def _stray(ctx):
-    """The usual check, except that the duster may rest against the palm."""
-    seen = ctx.robot.other_contact
-    palm = {k: v for k, v in seen.items() if k[0] in ("link_r6", "link_l6") and k[1].startswith("duster")}
+    """The usual check, except that the duster may rest against the palm, and fingers may touch what they moved."""
+    seen, moved = ctx.robot.other_contact, ctx.memory.get("handled", [])
+    palm = {k: v for k, v in seen.items() if (k[0] in ("link_r6", "link_l6") and k[1].startswith("duster")) or (k[0].startswith("link_r") and k[0][6:] in ("6", "7l", "7r") and k[1] in moved)}
     for k in palm:
         seen.pop(k)
     try:

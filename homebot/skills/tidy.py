@@ -227,10 +227,11 @@ def on_top(ctx: Context, item: str, surface: str) -> bool:
 @skill(start="the hand is empty", success="the hand holds the thing and lifted it to carrying height",
        recovery="look again and try the next grasp; if none reaches, come back once other things are out of the way, or ask a person",
        hands="one", status="candidate", tags=("pick", "floor", "tidy"))
-def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 1.0, tries: int = 3):
+def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 1.0, tries: int = 3, choosy: bool = False):
     """Pick up a loose thing from wherever it lies, pinching it from above. Works out where to
     hold it from its shape, tries the next best grasp when one slips, and lifts it straight up
-    to carry_height."""
+    to carry_height. choosy: only near its middle and straight across, so that it goes down again
+    as it was; otherwise an end or corner that is less far to drive to will do."""
     r = ctx.robot
     held = ctx.memory.get("held", {})
     if hand in held and held[hand] != item:  # left over from a step that went wrong
@@ -267,7 +268,7 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
         if not cands:
             log.append({"why": "no grasp fits its shape"})
             break
-        near = [c for c in cands if c["cost"] < cands[0]["cost"] + 0.08][:10]
+        near = [c for c in cands if c["cost"] < cands[0]["cost"] + (0.02 if choosy else 0.08)][:10]
         stats = {}
         options = [{"xy": c["pos"][:2], "yaw": float(np.arctan2(c["R"][1, 1], c["R"][0, 1])), "z_low": c["pos"][2], "z_high": c["pos"][2] + 0.25,
                     "cost": 12 * (c["cost"] - near[0]["cost"])} for c in near]
