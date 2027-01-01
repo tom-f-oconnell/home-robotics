@@ -89,10 +89,15 @@ class Adult:
                 return (np.asarray(xy, float) - [MIDDLE, 0]) @ np.array([[a, -b], [b, a]]) + [MIDDLE, 0]
             if to_end:
                 return (np.asarray(xy, float) @ np.array([[0, to_end], [-to_end, 0]])) + shift
+            if turn and self.rolled:  # from one short end to the other
+                return -np.asarray(xy, float) + shift
             return np.asarray(xy, float) * (-1 if turn else 1) + [2 * MIDDLE if turn else 0, -along]
 
+        shift = np.zeros(2)
+        if turn and self.rolled:
+            seen = how(self.plan_cloth()[:, :2])
+            shift = np.array([NEAR_END - np.quantile(seen[:, 0], 0.005), -np.quantile(seen[:, 1], [0.005, 0.995]).mean()])
         if to_end:
-            shift = np.zeros(2)
             seen = how(self.plan_cloth()[:, :2])
             shift = np.array([NEAR_END - np.quantile(seen[:, 0], 0.005), -np.quantile(seen[:, 1], [0.005, 0.995]).mean()])
             self.turn_table()
@@ -582,11 +587,20 @@ class Adult:
         self.park()
 
     def roll_up(self):
-        """Fold a strip up from its wider end (two hands need room beside each other), standing at the table's short end, as the sides are
+        """Fold a strip up from its wider end (two hands need room beside each other), trousers from the hems, standing at the table's short end, as the sides are
         folded: both hands at the near edge. From the long side only one hand reaches an end, and gathers it into a fan (hal, adult39_ends_tall)."""
         c = self.plan_cloth()
-        wide = {e: np.ptp(np.quantile(c[e * c[:, 1] > np.quantile(e * c[:, 1], 0.995) - 0.1, 0], [0.01, 0.99])) for e in (1, -1)}
-        if not self.rolled:  # else a recording made there goes on
+        if self.kind.startswith("pant"):
+            # Rolled up from the waist, the legs, which only lie on each other, slid apart at every pull: from 27 to 36 cm (hal, adult50 and
+            # adult52_leg_tall). From the hems the hands hold both legs, and at the far end they are one piece.
+            k = self.plan_keys()
+            hems = (k[4:6] - k[:2]).mean(0)
+            if not self.rolled:
+                self.drive(to_end=1 if hems[1] > 0 else -1)
+            elif hems[0] > 0 and np.ptp(c[:, 0]) > 1.1:  # recorded at the other end, before the first turn
+                self.drive(turn=True)
+        elif not self.rolled:  # else a recording made there goes on
+            wide = {e: np.ptp(np.quantile(c[e * c[:, 1] > np.quantile(e * c[:, 1], 0.995) - 0.1, 0], [0.01, 0.99])) for e in (1, -1)}
             self.note("ends", left_mm=round(wide[1] * 1000), right_mm=round(wide[-1] * 1000))
             self.drive(to_end=max(wide, key=wide.get))
         for _ in range(8):

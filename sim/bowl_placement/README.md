@@ -21,12 +21,22 @@ housing's real width, and did as well.
 
 Added 2027-01-01. Clips of each way and how it fails: **[README_grips.md](README_grips.md)**.
 
-The wider hand does best so far. Two stock hands with larger pads and a printed stand in the rack come closest, and are still being improved. The scores below are being redone: the fingers pressed too weakly on thin rims, which held the stock hands back. Counter, lower rack, 1.55 m shelf on `tall_onepost`, 4 kinds of bowl, 5 layouts, 2 bowls each, so 40 per cell
-(`hand_batch.sh`, run at 04db1f0), each hand with the placement that suits it:
+**Two stock hands, with flat 3 x 5 cm pads and a printed stand in the rack.** They did as well as two wider hands, and better with slippery bowls. Counter, lower rack, 1.55 m shelf on `tall_onepost`,
+4 kinds of bowl, layouts 8 to 12, 2 bowls each, so 40 per cell (`hand_batch.sh`, run at 8cf8b8a):
+
+| On the shelf at the end | Friction 1.5 | 0.8 | 0.5 | All, of 120 |
+| --- | --- | --- | --- | --- |
+| Two stock hands, flat pads, bowls on edge in a printed stand | 35 | 33 | **31** | **99** |
+| Wider hands, 18 cm on 25 cm rails, bowls upside down | **40** | **35** | 17 | 92 |
+| Wider hand on the low arm, stock hand on the high arm, upside down | **40** | 33 | 17 | 90 |
+
+All of these bowls lay with the opening far enough down to be washed.
+
+Earlier runs, where the fingers pressed too weakly on thin rims (layouts 1 to 5 unless noted). They are too low for every grip by the rim:
 
 | On the shelf at the end | Friction 1.5 | 0.8 | 0.5 |
 | --- | --- | --- | --- |
-| Wider hand, 18 cm on 25 cm rails, bowls upside down | **37** | **35** | 16 |
+| Wider hand, 18 cm on 25 cm rails, bowls upside down | 37 | 35 | 16 |
 | Fingers bent 3 cm outwards on the stock rails (`far_tips`, 6 to 18 cm), upside down | 34 | 20 | 15 |
 | Wider hand on the low arm, stock hand on the high arm, upside down (layouts 3 to 7) | 29 | 28 | 6 |
 | Stock hand with flat 3 x 5 cm pads, bowls on edge in a printed stand | 30 | 30 | 15 |
@@ -36,7 +46,7 @@ The wider hand does best so far. Two stock hands with larger pads and a printed 
 
 - On edge, many bowls roll open side up when let go. With the opening still below level, so that they get washed, only 7 of 40 made the trip at friction 1.5,
   with or without the larger pads. With the wider hand all 37 did.
-- **Friction** decides the rest. At 0.5 the wider hand loses bowls upwards along their sloping wall while lifting them out of the rack.
+- **Friction** decides the rest for the wider hand. At 0.5 the wider hand loses bowls upwards along their sloping wall while lifting them out of the rack.
   Real pads on wet or greasy glaze haven't been measured.
 - The bent fingers can't close on anything thinner than 6 cm, so not on plates or cutlery either. Nearly all their misses are the first step, pulling the bowl to the
   counter's edge by its rim.
@@ -44,7 +54,7 @@ The wider hand does best so far. Two stock hands with larger pads and a printed 
   with 10 N (2.2 lbf) a side at friction 0.8, and need about 20 N (4.5 lbf) at 0.4. But the arms reach such a grip only at the counter and the shelf: in the upper rack for 2 of
   5,816 random poses, in the lower rack for none of 6,347 (`pitch_onepost`: 3 and 0). The high arm doesn't get down there.
 - **A printed stand** that holds a bowl on edge above the tines (`--place stand`): bowls stay in it with the rim free even if set down 1 cm and 6 degrees off.
-  At friction 1.5, 23 of 40 made the trip and also lay with the opening far enough down to be washed. Most misses are knocks as the hand leaves, and the shelf.
+  Its shape is `stand_rods` in `placements.py`. Nothing has been printed or tried on a real rack.
 - **Other chores with the wider hand**: one full mixed load in, 19 of 19, and out, 8 of 8 dishes and 11 of 11 cutlery (layout 21; the stock hand 18 of 18 without
   the bowl, 8 of 8 and 10 of 11). Arm moves for folding without cloth (`adult_fold.py --paper`): T-shirts 3 of 4 and long trousers 7 of 11, against 4 of 4 and 5 of 6 with the stock hands. In three of the five misses the two bulkier hands would overlap by 3 to 11 mm; the other two folds are just short of filled enough, one of them with the stock hands too.
 
