@@ -165,13 +165,13 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | Shelves it reaches | up to 1.83 m: the empty hand gets 29 cm past the front |
 | Parts | about $1.14k |
 | Delivered in the US | about $1.8k to $2.0k, est., without computer or sales tax |
-| The same from US shops, with a bigger battery | $3.6k to $3.9k for all four steps of the [buying guide](BUYING_GUIDE.md) |
+| The same from US shops, with a bigger battery | $3.5k to $3.9k for all four steps of the [buying guide](BUYING_GUIDE.md) |
 
 **Will it suit another kitchen?** It is meant for a first shelf from 1.40 m (the usual US
 [54 in cabinet bottom](https://bobvila.com/articles/upper-cabinet-height)) to 1.55 m, and a second up to 1.83 m. One dish at a time, with exact positions, it put
 15 of 15 on an empty shelf at each of 1.40, 1.55, 1.68 and 1.83 m ([design study](sim/design_study/README.md)). US interior doors are usually [80 in (2.03 m) high](https://www.bobvila.com/articles/standard-size-for-doors), so it fits through.
 
-**The post** is a piece of aluminium profile between the lift carriage and the arm. Only one arm has it, because with two neither hand gets low enough for the
+**The post** is a 1-3/4 in square aluminium tube ([why](robot/cad/README.md#the-arms-post)) between the lift carriage and the arm. Only one arm has it, because with two neither hand gets low enough for the
 dishwasher. That arm can't reach the floor. Nobody has designed the bracket yet.
 
 **Tipping:** with the battery, 9 kg of weight plates and the pivoting rear axle, it stands on a 14 degree slope in the worst case: both arms up and stretched out to

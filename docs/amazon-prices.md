@@ -3,7 +3,7 @@
 Is Amazon cheaper for the parts in the [buying guide](../BUYING_GUIDE.md) (`tall_onepost`)? Amazon prices read on 2027-01-01 through SerpApi's Amazon search.
 They were looked up without a login, so yours may differ a little. They leave out sales tax.
 
-**Short answer: it's cheaper for small electrical parts and hardware, about $75 in total, and not for the big items.**
+**Short answer: it's cheaper for small electrical parts and hardware, about $70 in total, and not for the big items.**
 Servos and the battery cost about the same. The lift slides, wheel motors, cameras and stepper drivers cost more.
 
 "Elsewhere" is the guide's price for the whole quantity. Shipping there is extra unless noted, and I mostly couldn't see it. The Amazon prices ship free,
@@ -22,7 +22,7 @@ The [buying guide](../BUYING_GUIDE.md) uses these, with the earlier shop as the 
 | Battery switch, Blue Sea 6006 | 1 | $35 | **$27.56** | [Blue Sea 6006](https://www.amazon.com/dp/B00445KFZ2) | Sold by Amazon itself. Page says 32 V max; the battery reaches 28.8 V |
 | Fuse block | 1 | $18 | **$11.98** | [6 circuits, with negative bus](https://www.amazon.com/dp/B07GBV2MHN) | 12 to 32 V, 100 A, 30 A per circuit. Two more outputs than planned, which leaves one for the computer |
 | MAXI fuse holder and 40 A fuse | 1 | $14.48 | **$9.99** | [8 gauge, fuse included](https://www.amazon.com/dp/B07C46HD9L) | Check that the fuse is rated 32 V |
-| 40 x 40 mm profile for the post | 1 (450 mm) | $40 | **$35.49** | [uxcell, 2 x 500 mm](https://www.amazon.com/dp/B0GCDX8GZZ) | Thinner wall (1.3 mm) than some, so check it suits the post |
+| 40 x 40 mm profile for the post | 1 (450 mm) | $40 | **$35.49** | [uxcell, 2 x 500 mm](https://www.amazon.com/dp/B0GCDX8GZZ) | **Not for the post:** its 1.3 mm walls let the arm sway ([check](../robot/cad/README.md#the-arms-post)). The guide now uses a $25 tube from Zoro |
 | AXK2035 bearings with washers | 8 | $18 | **$13.98** | [4 sets](https://www.amazon.com/dp/B0F4X2QCFP) | Two packs |
 | **Total** | | **$267** | **$193** | | |
 

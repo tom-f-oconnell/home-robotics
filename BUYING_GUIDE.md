@@ -10,8 +10,8 @@ Updated 2027-01-01. This replaces the plan from 2026-12-29, which was written be
 | [1. Handheld gripper](#step-1-handheld-gripper) | $248 | $285 to $305 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
 | [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $717 | $970 to $1,070 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
 | [3. Second arm and rail](#step-3-second-arm-and-rail) | $568 | $830 to $930 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
-| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,360 | $1,460 to $1,560 | Driving between places | |
-| **All four** | **$2,893** | **$3,545 to $3,865** | | |
+| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,350 | $1,450 to $1,550 | Driving between places | |
+| **All four** | **$2,883** | **$3,535 to $3,855** | | |
 
 **Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "List" is
 [AhaRobot's parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) at 7.2 RMB per dollar; I couldn't open those Chinese shops to check today's price or stock.
@@ -21,7 +21,7 @@ They leave out sales tax, shipping within the US, agents' charges, tools and an 
 The total is higher than in the [main parts list](README.md#candidate-modifications-and-their-parts-bom), which uses AhaRobot's Chinese prices and the small battery,
 and leaves out what only the steps need.
 
-**Amazon:** nine parts are cheaper there, by about $75 in total, so the tables use Amazon for them and name the earlier shop as the fallback. The [Amazon price check](docs/amazon-prices.md) compares the rest.
+**Amazon:** eight parts are cheaper there, by about $70 in total, so the tables use Amazon for them and name the earlier shop as the fallback. The [Amazon price check](docs/amazon-prices.md) compares the rest.
 
 ## Parts without a confirmed US match
 
@@ -181,13 +181,13 @@ Both arms and rails move onto the base.
 | [Sabrent HB-UMP3 USB 3.0 hub, 4 ports, with power adapter](https://www.walmart.com/ip/45074514) | 1 | $20 | Est. |
 | [StarTech USB 3.0 extension cable, 6 ft](https://www.amazon.com/dp/B0037ECAQ8). Fallback: [Newegg](https://www.newegg.com/blue-startech-6-ft-usb-3-0/p/N82E16812200670), $22 | 1 | $14 | Amazon |
 | Braided cable sleeve, 16 mm (5/8 in), 25 ft, and a roll of double-sided mounting tape. Any hardware store | 1 each | $18 | Est. |
-| [40 x 40 mm aluminium profile, 500 mm, pack of 2](https://www.amazon.com/dp/B0GCDX8GZZ): cut one to 450 mm for the left arm's post. Its walls are 1.3 mm thick, which hasn't been checked for the post's load. Fallback: [eBay, 600 mm, pack of 4](https://www.ebay.com/p/3079358520), $40 | 1 pack | $35 | Amazon |
+| [Square aluminium tube, 1-3/4 x 1/8 in wall, 6061, 24 in](https://www.zoro.com/zoro-select-aluminum-square-tube-aluminum-6061-alloy-type-1-12-in-2-ft-l-18017240/i/G903046065): cut to 450 mm for the left arm's post. Not a slotted profile: [why](robot/cad/README.md#the-arms-post) | 1 | $25 | Shop |
 | Brackets for the post. **Don't buy yet**, not designed | 1 set | $10 | Est. |
 | Braces for the tall slides, 3030 profile, 1,200 mm, with brackets. **Don't buy yet**, they may not be needed | 2 | $40 | Est. |
 | [Cast iron plates, 4 x 5 lb](https://www.walmart.com/ip/CAP-Barbell-20-lb-Standard-1-Weight-Plate-Set-5-lb-x-4/1971621709), low in the base. **Weigh the robot first** | 1 set | $30 | Shop |
 | [Mount for the battery and plates](docs/base-layout.md#the-mount): steel bar, plywood, strap, screws | 1 set | $55 | Est. |
 | [Pivoting rear axle](README.md#optional-for-either-robot-bigger-casters-and-a-pivoting-rear-axle), uses two of the casters above | 1 | $140 | Mixed |
-| **Total** | | **$791** | |
+| **Total** | | **$781** | |
 
 Cut the profiles like this, which needs a saw with an aluminium blade, a drill press and a tap:
 
@@ -233,7 +233,7 @@ One set of plates, opposite the battery, gets most of the benefit against tippin
 | [Spring contacts for the dock, Same Sky CPG-86-TH-B](https://www.digikey.ca/en/product-highlight/s/same-sky/cpg-series-high-current-pogo-pins), 10 A each. **Don't buy yet**, the dock isn't designed | 6 | $10 | Shop |
 | **Total** | | **$569** | |
 
-**Step 4 total: $1360.**
+**Step 4 total: $1350.**
 
 - <a id="cheaper-battery"></a>**Cheaper battery:** [LGECOLFP 24 V, 50 Ah LiFePO4](https://www.amazon.com/dp/B0FPFZ7XNF) is $189 with shipping ($179 + $10, seen 2027-01-01), $79 less. It isn't in the totals.
   Its page gives the same 50 A continuous current and M8 terminals, and practically the same size, so it should fit the [mount](docs/base-layout.md). 4.5 stars from 168 reviews. Its limits:
