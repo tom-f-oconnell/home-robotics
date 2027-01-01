@@ -141,7 +141,7 @@ Whole runs, one per robot and room, nine things each. The code changed in betwee
 and in three of them no furniture. In the fourth it turned into a chair (see the table) and didn't notice, because it kept moving.
 Rooms 7 and 9 had been used to find the faults, so they are not a fresh test. For comparison, with exact positions the same rooms gave 7 passes in 12 runs (rooms 6 to 11), so going by camera still costs something.
 
-False sightings: the camera also reports things that aren't there (furniture edges, shadows). **In these runs the simulator still throws those out**, a decision the robot doesn't yet make itself.
+False sightings: the camera also reports things that aren't there (furniture edges, shadows). In these runs the simulator still threw those out. Since then the robot decides that itself, see the follow-up below.
 Checked in rooms 7 and 9 on both robots: keeping only what was seen from two places or looks like a household thing would have dropped 27 of the 30 false ones; the other three were all in room 7. It would have
 kept every real thing but one (a shoe by its mat, last look round).
 
@@ -179,7 +179,7 @@ kept every real thing but one (a shoe by its mat, last look round).
 - Without `HOMEBOT_EYES=1`, where things are and their shapes come from the simulator. With it the head camera finds them (see "By camera"), but still exact are:
   the map of the room with its furniture, hamper and basket; the list of things the household owns, with sizes and colours; and the arms' angles and the feeling in the fingers.
   The floor and light are also plainer than in a real home, and every thing differs from the rest in size or colour. Which real thing a sighting belongs to is looked up
-  in the simulator for the bookkeeping; a wrong name is still acted on. A sighting with nothing real there is thrown out by the simulator, not yet by the robot.
+  in the simulator for the bookkeeping; a wrong name is still acted on. Whether to believe a sighting at all is the robot's own decision.
 - Socks and the T-shirt are chains of soft blocks, not cloth.
 - The vacuum doesn't drive. The floor its body could cover is worked out on a grid, and "start" goes to a stand-in.
 - Furniture, hamper and basket can't be pushed over.
@@ -194,6 +194,7 @@ kept every real thing but one (a shoe by its mat, last look round).
    right hand reaches the floor and the tray is loaded by the left, so it needs a hand-over.
 4. Things wider than 12 cm and flat (a large book, a magazine) can't be pinched from above. They would have to be slid or picked by an edge.
 5. Round things on the cabinet can be knocked and roll off: a full bottle once rolled onto the base.
-6. By camera (`HOMEBOT_EYES=1`): the base turns with only 14 mm to spare, less than it can be wrong about its place, and doesn't notice when furniture pushes it
-   sideways. False sightings are still thrown out by the simulator. A T-shirt hanging from the hand can leave the robot with no way to move or set it down.
+6. By camera (`HOMEBOT_EYES=1`): close to the cabinet the robot's own hand hides a small thing it is about to grasp. It then goes by a look from
+   over a metre away, which can be 4 cm off; it misses, and the fingers press on the cabinet (about 90 N). It should look with the arm out of the way.
+   A T-shirt hanging from the hand can leave the robot with no way to move or set it down.
 7. What it can't reach or grasp should be reported to a person before the vacuum starts. Now it is only listed in the run's report and the vacuum starts anyway.
