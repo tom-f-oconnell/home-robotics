@@ -437,12 +437,13 @@ def carry_dish(ctx, item, to, hand="right", lift=0.08):
         nonlocal goal, down
         goal = looking.home(ctx, to)[0]
         fail = None
-        for turn in np.radians([0, 45, -45, 90, -90, 135, -135, 180]):
+        # the elbow first with 2 cm to spare past the robot's own base: with 8 mm it once touched it on the way
+        for room, turn in [(room, t) for room in (0.02, 0.008) for t in np.radians([0, 45, -45, 90, -90, 135, -135, 180])]:
             H = rot_about(UP, turn) @ H0
             at = lambda q, H=H: _tool_hand_pose(rel, q, H)  # noqa: E731
             high = max(lift, float(ctx.world.pose(item)[0][2] - goal[2]))  # over its place first, as high as it is now
             down = [at(goal + UP * high), at(goal + UP * lift), at(goal + UP * 0.002), at(goal + UP * lift)]
-            fail = _goto_calmly(ctx, hand, down, ign, "to its place", turns=(0.25,))
+            fail = _goto_calmly(ctx, hand, down, ign, "to its place", turns=(0.25,), room=room)
             if not fail or fail.failure == "base_not_arrived":
                 break
         return fail
@@ -466,6 +467,7 @@ def carry_dish(ctx, item, to, hand="right", lift=0.08):
     return SkillResult.from_checks(checks, "carry_dish:", {"side": n})
 
 
+BRAKE, DEEPER = 3, 0.006  # steps of 0.02 s, m: right after the tab has popped
 PEEK = 0.12  # m the fingertips are above a can's grasp point while the camera on that hand looks at it
 
 
@@ -773,12 +775,13 @@ def pull_tab_lid(ctx, item, tool, hand="left", speed=0.03):
         h = toe_now()[1] - z_under
         ang = np.arcsin(np.clip(h / L, 0, 1))
         cmd += speed * 0.5 * dt
-        a = -0.0045 - L * (1 - np.cos(ang)) - 0.0007
+        a = -0.0045 - L * (1 - np.cos(ang)) - 0.0007 + (DEEPER if eased else 0)  # the jerk can tilt the hook in the hand, its toe back out of the ring: go further in
         state["a"], state["h"] = state["a"] + float(np.clip(a - state["a"], -0.0015, 0.0015)), cmd
         r.stream_hand(hand, at(state["a"], state["h"], fix), dt)
         if not eased and ctx.world.lid(item)["popped"]:  # the pull is gone all at once: take back what the arm had wound up
-            eased, cmd = True, toe_now()[1] - 0.010  # and brake, or the jerk tears the lid and throws it off the hook
-            for _ in range(10):
+            eased, up = True, toe_now()[1]
+            for k in range(10):  # and brake, or the jerk tears the lid and throws it off the hook; but not for long, or the toe drops out of the ring
+                cmd = up - 0.010 if k < BRAKE else up
                 r.stream_hand(hand, at(state["a"], cmd, fix), dt)
         if h > 0.93 * L:
             break

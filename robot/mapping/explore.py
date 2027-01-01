@@ -183,6 +183,16 @@ class Explorer:
                 return a, s
         return None
 
+    def _retreat(self, st, p, tried):
+        """A drive of 20 cm or more that fits and that it hasn't made from here."""
+        here = [m for q, m in tried if math.hypot(*(q - p)[:2]) < 0.15]
+        for s in (-0.3, 0.3, -0.2, 0.2):
+            for a in (0.0, 0.3, -0.3, 0.6, -0.6, 1.0, -1.0):
+                if (a, s) not in here and self._fits(st, p, a, s, 0.0):
+                    tried.append((p.copy(), (a, s)))
+                    return a, s
+        return None
+
     def _get_free(self, st, pick):
         p, tried = self.pose, []
         moves = [(a, s) for a in np.arange(-3.0, 3.1, 0.2) for s in (0.0, -0.15, 0.15, -0.3, 0.3, 0.45)]
@@ -201,7 +211,7 @@ class Explorer:
 
     def go(self, pick, label="", most=40):
         """Drive to pick(routes) -> node, looking and planning again every half metre."""
-        freed, tried = False, []
+        freed, tried, hits = False, [], []
         for _ in range(most):
             st = self.redraw()
             r = None
@@ -241,11 +251,21 @@ class Explorer:
                     abs(wrap(math.atan2(way[j + 1][1] - p[1], way[j + 1][0] - p[0]) - h)) < 0.06:
                 j += 1
             # the plan is made on a grid of places and headings; the move that is made must fit as well, from where it really stands
-            leg = self._on_to(st, p, way[i: j + 1]) or self._shuffle(st, p, way[i: j + 1], tried) or self._leg(p, way[j])
+            leg = self._on_to(st, p, way[i: j + 1]) or self._shuffle(st, p, way[i: j + 1], tried)
+            if leg is None:  # it should just about go
+                leg = self._leg(p, way[j])
+                if any(math.hypot(*(q - p)[:2]) < 0.15 for q in hits):  # but it bumped into something here before: away from this spot
+                    leg = self._retreat(st, p, tried)
+                    if leg is None:
+                        self.last = "stuck"
+                        return False
             a, s = leg
             if abs(a) > 0.02 and self.turn(a):
+                hits.append(p.copy())
                 continue
             hit = self.ahead(s)
+            if hit:
+                hits.append(p.copy())
             self.see()
             if not hit and math.hypot(*(goal - self.pose)[:2]) < 0.08 and abs(wrap(goal[2] - self.pose[2])) < 0.1:
                 return True

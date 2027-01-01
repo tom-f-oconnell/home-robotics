@@ -138,3 +138,34 @@ def test_robot_puts_a_stray_pod_back(robot):
     assert len(c.strays()) == 1
     assert c.step("clear stray pods", c.clear_door)
     assert not c.strays()
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_by_camera_press(robot):
+    pytest.importorskip("ompl")
+    r = run_cycle.run(robot, 0, dishes=False, only="press", camera=True)
+    assert r["ok"] and r["machine"][-1][1].endswith("running")
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_by_camera_pod_in_the_cup(robot):
+    """The wrist camera tells an empty cup from one with a pod in it, and the cup's rim gives the dishwasher's place."""
+    pytest.importorskip("ompl")
+    import sight
+
+    scene.WORKING = True
+    m, d, ctrl, mc = machine(robot)
+    ctrl.run(0.5)
+    _, s = sight.by_camera(m, d, robot, 0, 0, None, print, lambda b: run_cycle.shift(b, 0))
+    s.look()
+    assert s.look_at_cup()
+    assert not s.seen.pod_in_cup()
+    assert np.abs(s.b.miss("dishwasher")[:2]).max() < 0.004
+    i, sh = m.body("dw_door_body").id, wd.shape()
+    a = m.joint("pod_0_free").qposadr[0]  # a blue one
+    p = d.xpos[i] + d.xmat[i].reshape(3, 3) @ [0.003, sh.inner - wd.CUP_DEPTH + wd.POD[2] + 0.0005, sh.cup_z]
+    d.qpos[a:a + 7] = [*p, 1, 0, 0, 0]
+    mujoco.mj_forward(m, d)
+    s.b.refresh()
+    assert s.look_at_cup()
+    assert s.seen.pod_in_cup()

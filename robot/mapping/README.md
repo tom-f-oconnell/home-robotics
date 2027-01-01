@@ -12,6 +12,7 @@ draws a map, keeps track of where it is on it, and then looks for the things its
 | `explore.py` | Where to go next: to the nearest wide place where the known floor ends |
 | `places.py` | Finding itself after being switched on in a home it has mapped, and keeping its place there |
 | `things.py` | Names for what stands in the home, from OWLv2, asked for by name and not trained on these things |
+| `shape.py`, `arrive.py` | On arrival: exactly where a thing of known shape stands and which way it faces, for a chore to start from |
 
 None of it reads anything from the simulator. A real robot needs the five calls listed at the top of `explore.py`.
 
@@ -31,4 +32,6 @@ None of it reads anything from the simulator. A real robot needs the five calls 
 - **The head also looks up**, and once the floor is known the robot goes round to see all furniture from within 2.4 m
   (`Explorer.inspect`). At its usual tilt the head sees the floor, and cuts off dishwashers and counters.
 - **After being switched on, only what stands on the floor counts** for finding itself (`places.py`). RTAB-Map's own recognition
-  works from spots where the robot has been; from four others it never became sure, or matched floor boards.
+  works from spots where the robot has been; from four others it never became sure, or matched floor boards. Counters and wallpaper repeat too, so an
+  answer is refused when the walls seen all round fit clearly better elsewhere on the map. Where pictures say nothing, the walls decide alone.
+- **It remembers the small moves it has tried near a place.** Planner and freeing moves used to undo each other until time was up.

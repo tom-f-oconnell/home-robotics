@@ -471,7 +471,7 @@ class LooseEyes:
 
     def view(self, point):
         """Go to where a point can be seen well and take a picture there: (the things in it, whether the point was in clear view)."""
-        from .skills.manipulation import drive
+        from .skills.tidy import drive
 
         for _ in range(3):
             pose = self.good_view(point)
@@ -491,7 +491,7 @@ class LooseEyes:
 
     def survey(self, stops=10):
         """Look from here, then from wherever most of the floor still to be seen shows, until little is left."""
-        from .skills.manipulation import drive
+        from .skills.tidy import drive
 
         self.floor = set()  # what was seen before may have changed since
         seen = self.note(self.take())
