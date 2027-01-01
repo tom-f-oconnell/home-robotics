@@ -119,6 +119,7 @@ class Adult:
         self.sim.set_robot_pose(self._pose())
 
     drives = 0
+    drawing = False  # the whole garment is being pulled nearer, see draw()
     end_lift = 0.5  # as Episode.peak_height, for turning the ends over
     begin = None  # (cut recording, fold): start with the trousers' ends from there, see --ends-from
     first_cut = None  # --before: the recording with the first fold, if `begin` starts later
@@ -536,6 +537,8 @@ class Adult:
             self.drive(turn=True)
         # The strip stays wider than planned (38 cm on hal): the arms can't carry the sides further in. A narrow fold along it afterwards, with
         # two hands 48 or 64 cm apart, took in 4 cm at the drop and sprang back to 0 and 1.5 (adult30 and adult32_narrow_tall).
+        # So a strip that is too wide is folded in half along its middle, as trousers are.
+        self.halve()
         if np.quantile(self.plan_cloth()[:, 0], [0.02, 0.98]).mean() > MIDDLE:
             self.drive(turn=True)  # the ends are turned over from the side where the strip is nearer
         self.line_up()
@@ -547,6 +550,36 @@ class Adult:
         end = (lo if hem > 0 else hi) - at
         self.end_over(-hem, end + hem * third)
         self.park()
+
+    def halve(self):
+        """Fold a strip that is wider than the pass rule allows in half along its length, both hands at its near side."""
+        c = self.plan_cloth()
+        if np.ptp(c[:, 0]) <= self.strip_room():  # all of it, as in the rule
+            return
+        if np.quantile(c[:, 0], [0.02, 0.98]).mean() > MIDDLE:
+            self.drive(turn=True)  # from the side where the strip is nearer
+        self.line_up()
+        c = self.plan_cloth()
+        lo, hi = np.quantile(c[:, 1], [0.005, 0.995])
+        ys = [max(lo + 0.06, -SIDE_Y), min(hi - 0.06, SIDE_Y)]
+        self.draw(ys, FAR + self.inset - 0.01 - float(np.ptp(c[:, 0])))
+        x = np.array([[self.edge(y), self.edge(y, low=False)] for y in np.linspace(*ys, 15)], float)
+        self.across(ys, float(np.median(x.mean(1))))
+
+    def draw(self, ys, near):
+        """Pull the whole garment nearer by its near side, low over the table, until that side lies at x = `near`. Lying in the middle
+        of the table, the strip's far side is 7 to 9 cm out of reach for both robots."""
+        near = max(near, 0.15)  # nearer, the pitch arms miss it by 5 mm
+        grab = {s: np.array([self.edge(y) + self.inset, y, fg.TT]) for s, y in zip("rl", sorted(ys))}
+        drop = {s: np.array([near + self.inset, g[1], fg.TT]) for s, g in grab.items()}
+        if min(g[0] - drop[s][0] for s, g in grab.items()) < 0.02:
+            return
+        self.drawing = True
+        try:
+            self.carry(grab, drop, {s: np.array([1.0, 0, 0]) for s in grab}, lift=0.015, rise=0.0, under_edge=True)
+        finally:
+            self.drawing = False
+        self.note("drawn nearer", near_side_mm=[round(1000 * self.edge(y)) for y in sorted(ys)], wanted_mm=round(near * 1000))
 
     def fold_legs(self, quarters):
         self.laid = []
@@ -662,6 +695,11 @@ class PaperAdult(Adult, paper_fold.PaperEpisode):
         self.cloth_frames = collections.deque(maxlen=1)  # nobody replays paper, and a minute of it is 5 GB
 
     def release(self, at, floor, **kw):
+        if self.drawing:  # the whole garment comes along
+            v, by = self.sim.v, sorted((at[s][0][1], at[s][0][0] - self._way[s][0]) for s in at)
+            v[:, 0] += np.interp(v[:, 1], *zip(*by))
+            self.states.append(v.copy())
+            return fg.Episode.release(self, at, floor, **kw)
         if not self.pulling:
             return super().release(at, floor, **kw)
         # an edge taken on: the crease follows half as far, so what lies between moves in proportion
