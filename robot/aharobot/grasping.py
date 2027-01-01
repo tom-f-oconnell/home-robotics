@@ -505,9 +505,14 @@ def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=
     for j in aid.values():
         d.ctrl[j] = 0.0
     ctrl.run(settle)
-    b = ctrl.belief
+    look_on_arrival(ctrl, x, y, yaw, speed, settle)
+
+
+def look_on_arrival(ctrl: Controller, x, y, yaw, speed=0.4, settle=0.3):
+    """It has only come where its wheels say: look, if it has eyes for that, and make up for what that was off by."""
+    b, m, d = ctrl.belief, ctrl.m, ctrl.d
+    q = lambda j: d.qpos[m.joint(j).qposadr[0]]  # noqa: E731
     if b and b.eyes and not b.looking:
-        # it has only come where its wheels say: look, and make up for what that was off by
         b.looking = True
         try:
             if b.eyes(ctrl) and np.hypot(x - q("base_x"), y - q("base_y")) + 0.5 * abs(

@@ -36,6 +36,7 @@ from .env import DishLoadingEnv, loading_layout
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "robot" / "aharobot"))
 import grasping as g  # noqa: E402
+import together  # noqa: E402
 import variants  # noqa: E402
 from aharobot_utils import Controller  # noqa: E402
 from compute import first, job  # noqa: E402
@@ -92,6 +93,22 @@ CHASSIS = variants.base_extent()
 DOOR_X = (scene.DW_X[0] - 0.03, scene.DW_X[1] + 0.03)
 
 
+def drive(ctrl, base, tr=None, first=None, then=None, grip=None, side=None, patient=True) -> None:
+    """To a base pose by the counter or the dishwasher. On the way the arm goes to joints `first` (straight away) and `then`
+    (for the arrival), and the fingers open to `grip`: all together if together.ON and there's a clear way, else one after the other."""
+    side = side or SIDE
+    if together.ON and together.go(ctrl, base, chassis_blocked, side, first, then, None if grip is None else {side: grip}):
+        return g.look_on_arrival(ctrl, *base)
+    arm = (lambda q: _patient_move(ctrl, q, 2.0, tr or Trial("", ""))) if patient else (lambda q: ctrl.move_joints(side, q, 1.5))
+    if first is not None:
+        arm(first)
+    g.drive_base(ctrl, *base, clear_y=clear_y(), keep_out=chassis_blocked)
+    if grip is not None:
+        g.set_gripper(ctrl, side, grip)
+    if then is not None:
+        arm(then)
+
+
 def clear_y() -> float:
     """Base y of the corridor in front of the open door, where the robot drives sideways."""
     return -1.0 + scene.DOOR_FRONT_Y + 0.62
@@ -121,12 +138,24 @@ def chassis_blocked(x, y, yaw) -> bool:
     return bool(np.any((px > DOOR_X[0]) & (px < DOOR_X[1]) & (py > scene.DOOR_FRONT_Y - 0.02)))
 
 
+def _blocked_many(poses):
+    """chassis_blocked for each row (x, y, yaw)."""
+    x, y, yaw = np.asarray(poses, float).T[:, :, None]
+    c, s = np.cos(yaw), np.sin(yaw)
+    a, b = _footprint()
+    px, py = x + c * a - s * b, y + s * a + c * b
+    return (py.max(1) > -0.01) | np.any((px > DOOR_X[0]) & (px < DOOR_X[1]) & (py > scene.DOOR_FRONT_Y - 0.02), axis=1)
+
+
+chassis_blocked.many = _blocked_many
+
+
 @functools.lru_cache
 def _footprint():
     return variants.base_points()
 
 
-def _higher(ctrl, q, item, up=0.12):
+def _higher(ctrl, q, item, base=None, up=0.12):
     """Arm pose `q` with the lift up to `up` higher, to come down from; as much as leaves the arm
     clear of the robot itself (the pitch arm's elbow can meet the head)."""
     m = ctrl.m
@@ -136,6 +165,8 @@ def _higher(ctrl, q, item, up=0.12):
         q_hi = np.array(q, float)
         q_hi[0] = min(q_hi[0] + dz, 1.15)
         d2.qpos[ctrl.qadr[SIDE]] = q_hi
+        if base is not None:
+            g._set_base(m, d2, *base)
         mujoco.mj_forward(m, d2)
         if not g.robot_collisions(m, d2, [item], self_collide=True):
             return q_hi
@@ -190,11 +221,8 @@ def turn_handle_away(ctrl, env, item, t, tr, most=3) -> bool:
     else:
         tr.notes.append("no base pose lets the wrist turn the mug far enough")
         return False
-    g.drive_base(ctrl, *plan.base, clear_y=clear_y(), keep_out=chassis_blocked)
     qs = plan.qs
-    q_hi = _higher(ctrl, qs[0], item)
-    g.set_gripper(ctrl, SIDE, 0.018)
-    ctrl.move_joints(SIDE, q_hi, 1.5)
+    drive(ctrl, plan.base, tr, then=_higher(ctrl, qs[0], item, plan.base), grip=0.018, patient=False)
     ctrl.move_joints(SIDE, qs[0], 1.0)
     out = (cands[i][1][0] - c) * [1, 1, 0]
     if not lower_onto_rim(ctrl, cands[i][1], -out / np.linalg.norm(out), tr):
@@ -245,8 +273,13 @@ def solve_base(ctrl, options, ignore, stats=None, tries=1500, open_to=None):
 def _to_solve(ctrl, options, ignore, stats, tries, open_to=None) -> dict:
     m, d = ctrl.m, ctrl.d
     start = [float(d.qpos[m.joint(j).qposadr[0]]) for j in ("base_x", "base_y", "base_yaw")]
+    there = together.reachable(start, chassis_blocked) if together.ON else lambda *b: False
+
+    def blocked(*b):
+        return g.base_path(start, *b, clear_y(), chassis_blocked) is None and not there(*b)
+
     return dict(m=m, d=d, side=SIDE, options=options, ignore=ignore, keep_out=chassis_blocked, tries=tries, stats=stats, open_to=open_to,
-                path_blocked=lambda *b: g.base_path(start, *b, clear_y(), chassis_blocked) is None)
+                path_blocked=blocked)
 
 
 @dataclass
@@ -415,8 +448,7 @@ def put_back(ctrl, item, tr) -> bool:
         plan = (solve_base(ctrl, [[pre, at]], [item], open_to=room) or (None,))[0]
     if plan is None:
         return False
-    g.drive_base(ctrl, *plan.base, clear_y=clear_y(), keep_out=chassis_blocked)
-    _patient_move(ctrl, plan.qs[0], 2.0, tr)
+    drive(ctrl, plan.base, tr, then=plan.qs[0])
     straight(ctrl, at, 1.5)
     g.set_gripper(ctrl, SIDE, 0.05 if ITEM_TYPES[tr.type].kind != "hollow" else hand_open(m), seconds=0.8)
     if ITEM_TYPES[tr.type].kind == "plate":  # level, out from under it: going up, the lower finger flips it off the counter
@@ -735,16 +767,24 @@ def load_item(ctrl, env, it, tr, regrasp: bool | str | None = None, start_lying:
         tr.notes.append("no base pose reaches the grasp")
         return tr
     tr.stage = "drive to pick"
+    hollow = ITEM_TYPES[item_type].kind == "hollow"
+    q_hi = np.array(plan.qs[0], float)
+    if hollow:
+        q_hi[0] = min(q_hi[0] + 0.20, 1.15)  # lift joint
+    at_once = together.ON and not slid
     if slid:  # get the hand ready further back: a finger swinging past the plate can lift its rim
         x, y, yaw = plan.base
-        g.drive_base(ctrl, x, y - 0.30, yaw, clear_y=clear_y(), keep_out=chassis_blocked)
-        _patient_move(ctrl, plan.qs[0], 1.5, tr)
-    g.drive_base(ctrl, *plan.base, clear_y=None if slid else clear_y(), keep_out=chassis_blocked)
+        drive(ctrl, (x, y - 0.30, yaw), tr, then=plan.qs[0])
+    if at_once:
+        drive(ctrl, plan.base, tr, then=q_hi, grip=opening, patient=False)
+    else:
+        g.drive_base(ctrl, *plan.base, clear_y=None if slid else clear_y(), keep_out=chassis_blocked)
     # swing the arm round above the item, then lower to the pre-grasp pose: a straight joint
     # move from the carry pose can sweep the fingers through a tall item and tip it over
-    if ITEM_TYPES[item_type].kind == "hollow":
-        q_hi = np.array(plan.qs[0], float)
-        q_hi[0] = min(q_hi[0] + 0.20, 1.15)  # lift joint
+    if at_once:
+        if hollow:
+            ctrl.move_joints(SIDE, plan.qs[0], 1.0)
+    elif hollow:
         ctrl.move_joints(SIDE, q_hi, 1.5)
         g.set_gripper(ctrl, SIDE, opening)  # open up here, clear of the item
         ctrl.move_joints(SIDE, plan.qs[0], 1.0)
@@ -1095,16 +1135,22 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
                     break
             else:
                 tr.notes.append("arm folded onto itself while carrying")
-    _patient_move(ctrl, q_carry, 2.0, tr, exact=clear is not None)
-    if not g.holding(m, d, SIDE, it.name):
-        tr.notes.append("dropped while reorienting")
-    g.drive_base(ctrl, *plan2.base, clear_y=clear_y(), keep_out=chassis_blocked)
-    if getattr(ctrl, "path_blocked", False):
-        tr.notes.append("no collision-free drive path to the rack base pose")
-    if not g.holding(m, d, SIDE, it.name):
-        tr.notes.append("dropped while driving")
-    tr.stage = "place"
-    _patient_move(ctrl, plan2.qs[0], 2.0, tr)
+    if together.ON and together.go(ctrl, plan2.base, chassis_blocked, SIDE, q_carry, plan2.qs[0]):
+        g.look_on_arrival(ctrl, *plan2.base)
+        if not g.holding(m, d, SIDE, it.name):
+            tr.notes.append("dropped on the way")
+        tr.stage = "place"
+    else:
+        _patient_move(ctrl, q_carry, 2.0, tr, exact=clear is not None)
+        if not g.holding(m, d, SIDE, it.name):
+            tr.notes.append("dropped while reorienting")
+        g.drive_base(ctrl, *plan2.base, clear_y=clear_y(), keep_out=chassis_blocked)
+        if getattr(ctrl, "path_blocked", False):
+            tr.notes.append("no collision-free drive path to the rack base pose")
+        if not g.holding(m, d, SIDE, it.name):
+            tr.notes.append("dropped while driving")
+        tr.stage = "place"
+        _patient_move(ctrl, plan2.qs[0], 2.0, tr)
     if item_goal is None:
         ctrl.move_joints(SIDE, plan2.qs[1], 1.5)
     else:
@@ -1124,9 +1170,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
             cands = place_candidates(env, it.name, item_type, held, regrasped=regrasped, any_turn=True, lean=True)
             got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats, open_to=room) if cands else None
             if got is not None:
-                _patient_move(ctrl, q_carry, 2.0, tr)
-                g.drive_base(ctrl, *got[0].base, clear_y=clear_y(), keep_out=chassis_blocked)
-                _patient_move(ctrl, got[0].qs[0], 2.0, tr)
+                drive(ctrl, got[0].base, tr, q_carry, got[0].qs[0])
                 plan2 = got[0]
                 now = g.grasp_transform(m, d, SIDE, it.name)
                 item_goal = [(p + R @ held[0], R @ held[1]) for p, R in cands[got[1]]]
@@ -1218,10 +1262,11 @@ def _ik_here(ctrl, env, poses, item):
     return qs
 
 
-def _reach_any(ctrl, env, cands, item, tr, what, n_plan=4, from_here=True):
+def _reach_any(ctrl, env, cands, item, tr, what, n_plan=4, from_here=True, grip=None):
     """First candidate pose list reachable from here; else re-plan the base for the first
     few candidates and drive there. Returns (index, joint targets) or None. With
-    from_here=False the base is always re-planned, for the best candidate that has one."""
+    from_here=False the base is always re-planned, for the best candidate that has one.
+    grip: on the way, open the fingers that wide and bring the hand above the first pose."""
     m, d = env.model, env.data
     for i, poses in enumerate(cands if from_here else ()):
         qs = _ik_here(ctrl, env, poses, item)
@@ -1232,11 +1277,11 @@ def _reach_any(ctrl, env, cands, item, tr, what, n_plan=4, from_here=True):
         plan = g.plan_base(m, d, SIDE, poses, near=poses[-1][0], ignore=[item], keep_out=chassis_blocked,
                            self_collide=True, stats=st)
         if plan is not None:
-            g.drive_base(ctrl, *plan.base, clear_y=clear_y(), keep_out=chassis_blocked)
+            drive(ctrl, plan.base, tr, then=None if grip is None else _higher(ctrl, plan.qs[0], item, plan.base), grip=grip, patient=False)
             return i, plan.qs
     got = solve_base(ctrl, [list(c) for c in cands[:n_plan]], [item], st)
     if got is not None:
-        g.drive_base(ctrl, *got[0].base, clear_y=clear_y(), keep_out=chassis_blocked)
+        drive(ctrl, got[0].base, tr, then=None if grip is None else _higher(ctrl, got[0].qs[0], item, got[0].base), grip=grip, patient=False)
         return got[1], got[0].qs
     hits = sorted(st.get("hits", {}).items(), key=lambda kv: -kv[1])[:4]
     tr.notes.append(f"no base pose reaches the {what} (most common clashes: {hits})")
@@ -2553,13 +2598,10 @@ def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
         grasp = (c + np.array([0, -rt + 0.006, h - 0.015]), R)
         pre, opening = (grasp[0] + 0.10 * Z, R), 0.03 if t == "bowl" else 0.018
         end = (grasp[0] + (aim - c[1]) * Y, grasp[1])
-        got = _reach_any(ctrl, env, [[pre, grasp, end]], item, tr, "near rim, here and at the edge", from_here=False)
+        got = _reach_any(ctrl, env, [[pre, grasp, end]], item, tr, "near rim, here and at the edge", from_here=False, grip=opening)
         if got is None:
             return False
         qs = got[1]
-        g.set_gripper(ctrl, SIDE, opening)
-        q_hi = _higher(ctrl, qs[0], item)
-        ctrl.move_joints(SIDE, q_hi, 1.5)
         ctrl.move_joints(SIDE, qs[0], 1.0)
         if not lower_onto_rim(ctrl, grasp, Y, tr):
             return False
@@ -2883,9 +2925,7 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
         tr.notes.append(f"no base pose reaches the {t}'s sides ({st})")
         return tr
     plan, poses = got
-    g.drive_base(ctrl, *plan.base, clear_y=clear_y(), keep_out=chassis_blocked)
-    g.set_gripper(ctrl, SIDE, 0.0)  # an open hand this wide clips the bowl as it swings past
-    _patient_move(ctrl, plan.qs[0], 2.0, tr)
+    drive(ctrl, plan.base, tr, then=plan.qs[0], grip=0.0)  # an open hand this wide clips the bowl as it swings past
     g.set_gripper(ctrl, SIDE, opening)
     ctrl.run(0.3)
     straight(ctrl, poses[1], 2.0)  # the fingers pass within a centimetre of the bowl

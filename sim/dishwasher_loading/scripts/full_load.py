@@ -120,11 +120,16 @@ def put(m, d, name, pos, quat):
         mujoco.mj_forward(m, d)
 
 
-def fold(ctrl, tr):
-    """Arm back to its ready pose, and the robot back in front of the counter."""
+def fold(ctrl, tr, before=None):
+    """Arm back to its ready pose, and the robot back in front of the counter. `before`: x of what it goes to next. Moving
+    everything together, it waits in front of that instead of always in the same place."""
     h = al.variants.home(al.VARIANT)
+    home = np.array([h.get(f"joint_{al.SIDE}{k}", 0.0) for k in range(1, 7)])
+    if al.together.ON and al.together.go(ctrl, to := (al.START_BASE if before is None else (before, *al.START_BASE[1:])), al.chassis_blocked, al.SIDE,
+                                             first=home, grip={al.SIDE: 0.0}):
+        return g.look_on_arrival(ctrl, *to)
     g.set_gripper(ctrl, al.SIDE, 0.0)
-    al._patient_move(ctrl, np.array([h.get(f"joint_{al.SIDE}{k}", 0.0) for k in range(1, 7)]), 3.0, tr, exact=True)
+    al._patient_move(ctrl, home, 3.0, tr, exact=True)
     g.drive_base(ctrl, *al.START_BASE, clear_y=al.clear_y(), keep_out=al.chassis_blocked)
 
 
@@ -226,8 +231,8 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
     def fine():
         return {n for n in rows if al.result(judge, n).success}
 
-    def put_away(it):
-        """One dish into its rack, or up to two tries at it."""
+    def put_away(it, after=None):
+        """One dish into its rack, or up to two tries at it. after: the next one."""
         if it.type in scene.PLATE_ROWS:  # its slot may have been taken by an earlier plate
             tgt = lay.rack_targets[it.name]
             o, Rr = env.frame_pose("lower_rack")
@@ -267,7 +272,7 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
                 notes.append("still in the hand, let go over the floor")
                 g.drive_base(ctrl, al.START_BASE[0], -1.5, al.START_BASE[2], clear_y=al.clear_y(), keep_out=al.chassis_blocked)
             g.set_gripper(ctrl, al.SIDE, 0.05)
-            fold(ctrl, tr)
+            fold(ctrl, tr, (it if not tr.success and attempt == 1 else after or it).pos[0])
             p = d.xpos[b]
             on_counter = p[2] > scene.COUNTER_Z - 0.05 and p[1] > -0.12
             if tr.success or not on_counter or (tr.stage == "plan place" and al.ITEM_TYPES[it.type].kind == "plate"):
@@ -314,8 +319,9 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
             continue
         if rack == "dishwasher_upper" and "dishwasher_lower" in where.values():
             move_racks("swap")
-        for it in [i for i in todo if lay.rack_targets[i.name].where == rack]:
-            put_away(it)
+        here = [i for i in todo if lay.rack_targets[i.name].where == rack]
+        for it, after in zip(here, [*here[1:], None]):
+            put_away(it, after)
         if eyes and any(w == rack and n not in rows for n, w in where.items()):  # some are missing: look again
             for it in look_over(eyes, ctrl, env, rows, log):
                 if lay.rack_targets[it.name].type == it.type and where[it.name] == rack:
@@ -361,7 +367,13 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
     jammed = [k for k in ("lower", "upper") if racks and abs(racks[k]) > 0.03 and (door or k == "lower")]  # can't be shut then
     return dict(robot=robot, hand=hand, dishwasher=scene.DISHWASHER, seed=seed,
                 racks_not_in=jammed, loaded=[sum(done.values()), sum(total.values())],
-                by_type={t: [done[t], total[t]] for t in total}, fails=fails, sim_min=round(d.time / 60, 1)) | extra, env
+                by_type={t: [done[t], total[t]] for t in total}, fails=fails, sim_min=round(d.time / 60, 1)) | extra | together_log(), env
+
+
+def together_log() -> dict:
+    """How many drives went together with the arm, and why the others didn't."""
+    log = al.together.LOG
+    return dict(moved_together=sum("took_s" in e for e in log), not_together=dict(Counter(e["why"] for e in log if "why" in e))) if log else {}
 
 
 def main():
@@ -376,11 +388,13 @@ def main():
                     help="the robot isn't told where it and the dishwasher are: it finds out with its head camera (robot/vision/landmarks.py)")
     ap.add_argument("--slide-racks", action="store_true", help="the simulator slides the racks, not the robot")
     ap.add_argument("--save", metavar="FILE", help="write down where the cutlery stands in the basket at the end (one seed)")
+    ap.add_argument("--one-at-a-time", action="store_true", help="the base, lift and arm never move at the same time, as before 2027-01-01")
     ap.add_argument("--only", nargs="+", choices=list(al.ITEM_TYPES), help="load only these kinds")
     ap.add_argument("--sorted", action="store_true", help="one kind of cutlery per compartment of the basket")
     ap.add_argument("--wells", action="store_true", help="slotted basket: each compartment split into 2 x 2 wells, one piece in each")
     ap.add_argument("--insert", type=float, default=0.0, metavar="CM", help="raised floor in the basket; with --sorted only under the teaspoons")
     args = ap.parse_args()
+    al.together.ON = not args.one_at_a_time
     scene.use_dishwasher(args.dishwasher)
     scene.BASKET_INSERT, scene.BASKET_SORTED, scene.BASKET_WELLS = args.insert / 100, args.sorted, args.wells
     for seed in args.seeds:
