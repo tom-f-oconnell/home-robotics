@@ -61,12 +61,13 @@ class Landmarks:
         finally:
             getattr(self.r, f"disable_{what}_rendering")()
 
-    def expect(self, d, most=1500, seed=0, use=None, box=None, smooth=False):
+    def expect(self, d, most=1500, seed=0, use=None, box=None, smooth=False, foot=False):
         """Edges the map has, seen from where the robot believes its camera to be: points (n, 3) and which way each runs (n, 3),
         both in the room's axes. Not in the picture's: that one comes from a camera mounted a little differently than believed.
         Over a flat face 1 / depth is linear in the picture, so where it bends there is an edge.
         box: (x0, y0, x1, y1), the part of the picture to go through, for a small thing. Much faster.
-        smooth: leave out the upright lines on the sides of cylinders, which are only drawn with flat faces."""
+        smooth: leave out the upright lines on the sides of cylinders, which are only drawn with flat faces.
+        foot: also where a thing meets what it stands on or leans against."""
         depth, seg = self._draw(d, "depth").astype(np.float64), self._draw(d, "segmentation")
         geom = np.where(seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 0], -1)
         h, w = self.size
@@ -89,7 +90,12 @@ class Landmarks:
             fold = np.abs(bend) > 2.5e-4 * np.maximum(q, 0.3)
             s = np.where((bend < 0) | ~jump, np.abs(bend), 0)  # the far side of a jump is no edge of its own
             top = (s >= np.roll(s, 1, ax)) & (s > np.roll(s, -1, ax)) & (s >= np.roll(s, 2, ax)) & (s > np.roll(s, -2, ax))
-            hit = fold & top & use & (s > 0)
+            hit = fold & top & (s > 0)
+            if foot:
+                hit &= use | (~jump & (ok[np.roll(geom, k, ax)] | ok[np.roll(geom, -k, ax)]))
+                near |= hit
+                continue
+            hit &= use
             # both faces of a fold must be furniture: an edge against a dish isn't the furniture's
             for sh in (3, -3):
                 o = np.roll(geom, sh, ax)
@@ -253,11 +259,11 @@ class Landmarks:
         share = float((off(q) < 3).mean())
         return (q[:3], q[3:], share, other / cost)
 
-    def find_thing(self, d, frame, body, sd=(0.03, 0.03, np.radians(12)), step=np.radians(8), any_turn=False):
+    def find_thing(self, d, frame, body, sd=(0.03, 0.03, np.radians(12)), step=np.radians(8), any_turn=False, foot=False):
         """Where a thing on the map really stands on its surface, if it has been shifted and turned: a Fix whose
         x, y and turn are to be applied to it (turned about its own origin). None if too little of it shows.
         Works for furniture and for loose things (with a free joint), once it's roughly known where they are: sd is how roughly.
-        any_turn: it looks the same from all sides, so its turn is left as it is."""
+        any_turn: it looks the same from all sides, so its turn is left as it is. foot: see expect()."""
         from scipy.optimize import least_squares
 
         m = self.m
@@ -285,7 +291,7 @@ class Landmarks:
         def fit(q0, wide):
             """Edges drawn with the thing at q0, then slid about."""
             put(q0)
-            P, D = self.expect(d, most=700, use=use, box=part, smooth=any_turn)
+            P, D = self.expect(d, most=700, use=use, box=part, smooth=any_turn, foot=foot)
             if len(P) < 60:
                 return None
             c0 = o + [q0[0], q0[1], 0]

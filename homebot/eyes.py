@@ -173,6 +173,13 @@ class HomeBelief(bl.Belief):
                 bd.qpos[a] = self.joint[name]
         # A finger can lose touch for a moment on a bumpy drive. Taken for letting go, the thing would stay behind in the robot's
         # copy while the hand moves on, and be 'taken' again some cm off: this added up to 16 cm once.
+        # Touch is only read at the end of a motion, so opening fingers show by themselves: what they held stays behind. One finger often
+        # still leans on it while they open and pushes the hand aside, by 14 mm for a candle.
+        for k, side in list(self.held.items()):
+            if self._gap(side) > getattr(self, "gap", {}).get(k, 1.0) + 0.006:
+                del self.held[k]
+                self.grip.pop(k, None)
+                self.felt.pop(k, None)
         self.felt.update(dict.fromkeys(self.held, d.time))
         for k in [k for k in self.grip if not 0 <= d.time - self.felt.get(k, -1.0) <= GRIP_LASTS]:
             del self.grip[k]
@@ -471,11 +478,12 @@ class SeenWorld(SimpleWorld):
     _round.size = (1080, 1920)  # a pixel is 1 to 2 mm there; half the picture wouldn't do
 
     def _how(self, item):
-        """The tool list's "look" for an item: picture size, and any_turn for what looks the same from all sides."""
+        """The tool list's "look" for an item: picture size, and what find_thing takes (any_turn, foot)."""
         return self.tools.get(item).get("look") or {}
 
     def _by_shape(self, frame, item, guess, sd):
-        fix = self.things(frame.rgb.shape[:2]).find_thing(self.b.bd, frame, self.body(item), sd, any_turn=self._how(item).get("any_turn", False))
+        how = {k: v for k, v in self._how(item).items() if k != "size"}
+        fix = self.things(frame.rgb.shape[:2]).find_thing(self.b.bd, frame, self.body(item), sd, **how)
         # a few edges of something mostly hidden can be fitted far off
         if not (fix and fix.sure) or (fix.edges < 120 and np.hypot(fix.x, fix.y) > 1.5 * max(sd[:2])):
             return None
