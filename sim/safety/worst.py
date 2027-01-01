@@ -27,7 +27,7 @@ import variants  # noqa: E402
 LATE, RELAY, STALL = 0.02, 0.5, 0.3  # s
 SKIRT, STRIP = 0.015, 0.012  # m of give
 SKIRT_K = 1000.0  # N/m
-LIFT_N, WHEELS_N = 80.0, 60.0  # the limits of the plan
+LIFT_N, WHEELS_N = 80.0, 175.0  # the limits of the plan
 LONG = 6.0  # s simulated
 
 # name: (what closes the switch: m of give, or None; the motor board obeys; the relay cuts; the force limit holds)
@@ -54,13 +54,13 @@ ARM_FAULTS = {
 }
 
 
-def base(fault, v, k, dt=1e-4):
-    """Trace of (t, x of the base beyond first touch, N on the cat), every ms."""
+def base(fault, v, k, dt=1e-4, late=LATE, brake=2.0, brake_n=None, seconds=LONG):
+    """late: s from the switch to the motors. brake: m/s2 asked for; brake_n: the most the wheels may brake with. Trace of (t, x of the base beyond first touch, N on the cat), every ms."""
     bare = fault == "bare"
     f_ = {} if bare else fault
     limit = pinch.WHEELS_MAX if bare else f_.get("limit", WHEELS_N)
     x, u, t, f, touch, trig, slow_since, cut, out = -0.10 * v / 0.2, v, 0.0, 0.0, None, None, None, None, []
-    while t < LONG:
+    while t < seconds:
         if x <= 0:
             f = give = 0.0
         else:
@@ -83,11 +83,11 @@ def base(fault, v, k, dt=1e-4):
                 cut = t
         if cut is not None:
             drive = 0.0
-        elif trig is None or t < trig + LATE or not f_.get("obeys", True):
+        elif trig is None or t < trig + late or not f_.get("obeys", True):
             drive = np.clip(3000 * (v - u), -limit, limit)
         else:
-            want = max(v - 2.0 * (t - trig - LATE), -0.1 if x > -0.05 else 0.0)
-            drive = np.clip(3000 * (want - u), -pinch.WHEELS_MAX, pinch.WHEELS_MAX)
+            want = max(v - brake * (t - trig - late), -0.1 if x > -0.05 else 0.0)
+            drive = np.clip(3000 * (want - u), -(brake_n or pinch.WHEELS_MAX), brake_n or pinch.WHEELS_MAX)
         roll = pinch.ROLL * pinch.MASS * pinch.G
         u += (drive - f - roll * np.tanh(u / 0.002)) / pinch.MASS * dt
         x += u * dt
@@ -97,8 +97,8 @@ def base(fault, v, k, dt=1e-4):
     return np.array(out)
 
 
-def arm(fault, v, k):
-    """Trace of (t, height of the arm's lift, N on the cat), every ms. Empty right arm."""
+def arm(fault, v, k, late=LATE, brake=None, seconds=LONG):
+    """late: s from the switch to the lift's pulses. brake: m/s2 the lift slows down with (None: stops at once). Trace of (t, height of the arm's lift, N on the cat), every ms. Empty right arm."""
     bare = fault == "bare"
     f_ = {} if bare else fault
     top = 0.30
@@ -114,7 +114,7 @@ def arm(fault, v, k):
     push = 150.0 if bare else LIFT_N
     m.actuator_forcerange[a] = [-push, push]
     g, dt, cmd, touch, trig, cut, out = None if bare else m.joint("strip").qposadr[0], m.opt.timestep, 0.5, None, None, None, []
-    while d.time < LONG:
+    while d.time < seconds:
         t = d.time
         f = max(0.0, -k * d.qpos[q] - (0.0 if bare else 0.2 * 9.81))  # the strip, really fixed to the arm, lies on the plate here
         give = 0.0 if bare else -d.qpos[g]
@@ -127,8 +127,9 @@ def arm(fault, v, k):
                 cut = t
                 m.actuator_forcerange[a] = [0.0, 0.0]  # the model's own drag on the lift (400 N per m/s) stands for the shorted motor
         if t > 0.3:
-            if trig is not None and t > trig + LATE and f_.get("obeys", True):
-                cmd = min(cmd + v * dt, back)
+            if trig is not None and t > trig + late and f_.get("obeys", True):
+                u = v if brake is None else min(-v + brake * (t - trig - late), v)
+                cmd = min(cmd + u * dt, back)
             else:
                 cmd = max(cmd - v * dt, 0.02)
         d.ctrl[a] = cmd

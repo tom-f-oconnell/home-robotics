@@ -4,6 +4,8 @@
 
 hand     the stretched right arm swings from the shoulder, and the hand hits the plate
 forearm  the same, hitting it near the elbow, where the arm is stronger
+turn     the base turns on the spot with the arm stretched out to its side
+ahead    the base drives straight on with the arm stretched out in front (or the elbow a little bent): the push goes along the arm
 drive    the hand, held out in front with the elbow bent (as at rest) or nearly straight, is pushed into the plate by the base
 
 "Something soft" is the plate on a spring of pinch.py (2 to 5 N/mm for a cat's body, a guess), here held against a wall, which is the
@@ -24,7 +26,7 @@ warnings.filterwarnings("ignore")
 import variants  # noqa: E402
 
 ROBOT = "tall_onepost"
-WHEELS = 60.0  # N, the limit in docs/safety.md
+WHEELS = 175.0  # N, the limit in docs/safety.md
 SPARE = 2.0  # N·m more than expected: touched something
 LATE = 0.05  # s between looks at the servos' load
 
@@ -35,7 +37,7 @@ def case(what, v, k, stop, bend=0.0):
     pd = mujoco.MjData(probe)
     variants.set_home(probe, pd, ROBOT, lift=0.05)
     # shoulder straight out to the right of the robot for a swing, forward for a drive; the elbow bent by `bend`
-    q2, q3 = {"drive": (1.0, bend)}.get(what, (0.0, 0.0))
+    q2, q3 = {"drive": (1.0, bend), "ahead": (1.57, bend)}.get(what, (0.0, 0.0))
     joint = lambda m, n: m.joint(f"joint_r{n}").qposadr[0]  # noqa: E731
     pose = ((2, q2), (3, q3), (4, 0.0), (5, 0.0), (6, 0.0)) if what != "drive" or bend else ()  # (): the arm's resting pose, elbow bent
     for n, q in pose:
@@ -43,8 +45,11 @@ def case(what, v, k, stop, bend=0.0):
     mujoco.mj_kinematics(probe, pd)
     sh, el, tip = pd.xanchor[probe.joint("joint_r2").id].copy(), pd.xanchor[probe.joint("joint_r3").id].copy(), pd.site("r_tcp").xpos.copy()
     way = tip[:2] - sh[:2]
-    if what == "drive":
+    if what in ("drive", "ahead"):
         at, n, r = tip, np.array([1.0, 0.0]), None
+    elif what == "turn":  # the base turns on the spot, and the arm stretched out to the side sweeps round
+        at, r = tip, float(np.hypot(*tip[:2]))
+        n = np.array([-tip[1], tip[0]]) / r
     else:
         at = tip if what == "hand" else el + 0.35 * (tip - el)
         u = way / np.hypot(*way)
@@ -63,7 +68,9 @@ def case(what, v, k, stop, bend=0.0):
         d.qpos[joint(m, j)] = d.ctrl[m.actuator(f"r{j}").id] = q
     soft, dt = m.joint("soft").qposadr[0], m.opt.timestep
     wheels = m.actuator("base_x").id
+    yaw_a = m.actuator("base_yaw").id
     m.actuator_forcerange[wheels], m.actuator_forcelimited[wheels] = [-WHEELS, WHEELS], 1
+    m.actuator_forcerange[yaw_a], m.actuator_forcelimited[yaw_a] = [-WHEELS * 0.24, WHEELS * 0.24], 1
     watch = [(m.actuator(f"r{j}").id, m.joint(f"joint_r{j}").dofadr[0]) for j in (2, 3)]
     a2 = watch[0][0]
     peak, trig, rest, look, cmd = 0.0, None, [], 0.0, q2
@@ -71,8 +78,10 @@ def case(what, v, k, stop, bend=0.0):
         t = d.time - 0.3
         sign = 1.0 if trig is None else -1.0 if t < trig + 0.1 / v else 0.0
         ramp = float(np.clip(t / 0.1, 0, 1))
-        if what == "drive":
+        if what in ("drive", "ahead"):
             d.ctrl[wheels] = sign * ramp * v
+        elif what == "turn":
+            d.ctrl[yaw_a] = sign * ramp * v / r
         else:
             cmd += sign * ramp * v / r * dt
             d.ctrl[a2] = cmd
