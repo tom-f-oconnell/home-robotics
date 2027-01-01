@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(rtab_server CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_BUILD_TYPE Release)
+find_package(RTABMap REQUIRED COMPONENTS core)
+add_executable(rtab_server rtab_server.cpp)
+target_link_libraries(rtab_server rtabmap::core)
