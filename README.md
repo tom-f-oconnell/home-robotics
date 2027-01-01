@@ -94,7 +94,7 @@ closes its own fingers and holds things by friction.
 ## How far to trust this
 
 - **Small samples.** Mostly one run per layout. Some layouts were also used while fixing the code; "new" ones weren't.
-- **Friction is assumed:** mostly 1.5 for the fingers, as for rubbery pads.
+- **Friction is assumed:** mostly 1.5 for the fingers, as for rubbery pads. [A stress test](sim/stress/README.md) shows which guesses break the chores first: the arm's accuracy, finger friction and finger force.
 - **Even by camera, some things are given:** the shapes of furniture, dishes and tools, the arms' exact joint angles, and for loading what is in the
   load. The camera's errors are guesses, and the scenes are evenly lit and tidy. What dim light, a glaring TV and dirty lenses do to it is [measured separately](sim/lighting/README.md), one look at a time, not over whole chores. The dishwasher, counter and the robot's own place are found by camera in the results above, but that is an option (`--localize`).
 - **Water, litter, food and the cat are simplified.** Folded clothes in the drawer task can't unfold. Each write-up lists what is faked.
@@ -120,6 +120,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `sim/grasp_model/` | NVIDIA's GraspGen-X grasps on our dishes, compared with the hand-written ones (CPU is fine) |
 | `sim/clothes_storage/` | Pairing socks from a picture, learning what is kept in which drawer, and putting folded clothes there (MuJoCo, CPU is fine) |
 | `sim/houses/` | [Whole furnished houses](sim/houses/README.md) with junk on the floor, for testing the mapping (MuJoCo, CPU is fine) |
+| `sim/stress/` | [Stress test](sim/stress/README.md): the chores with friction, force, weights, camera and arm errors made worse |
 | `sim/lighting/` | Optional [real light, camera noise and dirty lenses](sim/lighting/README.md), how dark it may be for each task, and turning on the light |
 | `sim/clear_floor/` | Picking loose things up off the floor for a robot vacuum, putting them away, and putting the rest back (MuJoCo, CPU is fine) |
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
@@ -330,7 +331,7 @@ It opens to 18 cm instead of 12, with flat 3 x 5 cm pads. That takes more than n
 got 99 of 120 bowls there, two wider hands 92, and one of each 90. [Clips of each way and how it fails](sim/bowl_placement/README_grips.md). The [bowl test](robot/cad/handheld/bowl_test.md) will check the grip with real bowls.
 Plates come out the same and cups load with either hand. Clothes give no clear reason either way: the wider hand carried
 7 of 12 folded towels and the stock one 5 of 12 ([run](docs/runs/release_1229/README.md)), which could be chance. With at least the extra 40 g and
-at most 37 N (8.3 lbf) per finger instead of 40 N (9 lbf), bowls and cups still load (4 bowls and 2 to 4 cups, one try each; see "Bowls with one
+at most 37 N (8.3 lbf) instead of 40 N (9 lbf), shared by the two fingers, bowls and cups still load (4 bowls and 2 to 4 cups, one try each; see "Bowls with one
 hand" in [the loading README](sim/dishwasher_loading/README.md)). A 10% loss would leave about 36 N (8.1 lbf), which wasn't tried.
 
 ### For folding clothes: silicone on the fingers' inner faces (about +$16)

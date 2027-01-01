@@ -138,14 +138,12 @@ Strips only feel what is under them. A force sensor in the lift or at the arm's 
 - **Putting things down** is a wanted touch. For the last few centimetres over a counter or rack the robot goes slowly and expects it there, and only there.
 - **Sideways pushes don't show** in any of them. The side limits below cover those.
 
-**My pick: force sensors at the mount, plain foam under the arms, and no switches there.** The mount is being designed. Until it is settled, the strips stay in the parts list as the fallback. The lift motor stays limited to 80 N (18 lbf) downwards as the second line. A sensor at the mount also checks itself, because it always has to read the arm's weight: a dead one shows at once.
+**My pick: force sensors at the mount, plain foam under the arms, and no switches there.** The mount is [designed and checked in CAD](../robot/cad/README.md#the-arms-touch-sensors), not built. The strips stay in the parts list as the fallback. The lift motor stays limited to 80 N (18 lbf) downwards as the second line. A sensor at the mount also checks itself, because it always has to read the arm's weight: a dead one shows at once.
 
-- **Shape:** two bar load cells an arm, one about 10 cm above the other, lying level from front to back. One end sits on a small shelf from the carriage, the other on one from the arm's plate, and their sum is the vertical force. The pair probably fits
-  with the arm 20 to 25 mm further out (an estimate from AhaRobot's CAD). Not checked: the shelves, the sag at the fingertips, and how much the reading shifts as the arm swings. A "single point" cell, as under shop scales, is made for off-centre loads and could do it alone, but is thicker.
-- **Strength:** 17 N·m over 10 cm is about 170 N (38 lbf) on each cell, along it or across it. Cheap cells [allow only 120%](https://proto-pic.co.uk/wp-content/uploads/2016/05/TAL220_Datasheet.pdf) of their rating, so use 20 to 50 kg (44 to 110 lb) ones and a hard stop beside them.
+- **Shape:** two bar load cells an arm, one above the other, between an aluminium angle on the carriage and one on the arm. Their sum is the vertical force.
 - **Speed:** the cheap HX711 amplifier that comes with the cells is enough, with foam. At 80 readings a second it needs [50 ms to settle](https://evelta.com/content/datasheets/GYRHX711-1-V1.2.pdf), so the arm may come down at 0.17 m/s, against 0.32 m/s with a faster one such as the
   [NAU7802](https://cdn.sparkfun.com/assets/e/c/8/7/6/NAU7802_Data_Sheet_V1.7.pdf) (about 17 ms). In simulated unloading that cost 2 s a dish at most. Without foam the HX711 would allow only 0.06 m/s. Its RATE pin has to be high for 80 readings; on many boards that means moving a solder link.
-- **Price:** about $76 more than the strips for the whole robot, see [the total](#what-the-force-sensors-cost-and-what-they-change).
+- **Price:** about $51 more than the strips for the whole robot, see [the total](#what-the-force-sensors-cost-and-what-they-change).
 - **Mount switch instead of sensors:** a plain switch has to sit above the arm's weight and everything it may carry, 1.5 kg (3.3 lb) or 15 N (3.3 lbf), and the stretched arm's moment changes by more than a touch does. So it would trip late or falsely.
 - **Arm servos:** their ["load"](https://docs.waveshare.com/Memory_Map_Explanation/ST_Servo_Memory_Map_Explanation) is the share of voltage on the motor, not a force. They also report current, in steps of 6.5 mA. Good enough to notice a hand pushed along by the base, if 2 N·m shows, which I haven't tested.
 
@@ -157,13 +155,13 @@ Both arms, cheapest parts that meet the limits. Amazon prices from 2027-01-01, b
 | --- | --- |
 | 4 bar load cells, 20 kg (44 lb), each with an HX711: 2 packs of [2](https://www.amazon.com/dp/B0CRDG24R8). Only 12 reviews, 3.4 stars, and the page doesn't give the holes: measure them before drilling | $24 |
 | [Aluminium angle, 3/4 x 3/4 x 1/8 in, 36 in](https://www.amazon.com/dp/B0FT2LLYQ7), for the shelves and hard stops | $19 |
-| [2 square tubes, 1 x 1 x 1/8 in, 24 in](https://www.amazon.com/dp/B0H9D82SF6), the left arm's post | $29 |
-| [M3 to M6 screws, nuts and washers](https://www.amazon.com/dp/B0CP7X65M6) | $23 |
+| [2 square tubes, 1 in, 24 in](https://www.amazon.com/dp/B0F98KYFWS), the left arm's post | $29 |
+| M4 and M5 screws, nuts and washers from a hardware store, estimated. An [assorted box](https://www.amazon.com/dp/B0CP7X65M6) is $23 | $8 |
 | [Plain soft foam, 1/2 in, 4 sheets of 16 x 12 in](https://www.amazon.com/dp/B0G1HBTDFS), for under both arms. Its softness isn't stated, so press on it first: 1 N/mm is assumed | $15 |
 | 2 small printed trays | $1 |
-| **Total** | **$111** |
-| Not needed any more: the strips' foam ($10) and the single 1-3/4 in tube of the left post ($25) | -$35 |
-| **More than with switch strips** | **about $76** |
+| **Total** | **$96** |
+| Not needed any more: the strips' foam ($10), the single 1-3/4 in tube of the left post ($25) and its brackets ($10) | -$45 |
+| **More than with switch strips** | **about $51** |
 
 - **No saving on switches:** the strips use 6 of the 19, but the other 13 still take two packs of 10.
 - **Faster amplifiers** would add about $40 for four channels. Not worth it for 2 s a dish.
@@ -174,15 +172,16 @@ Both arms, cheapest parts that meet the limits. Amazon prices from 2027-01-01, b
 | | Effect |
 | --- | --- |
 | Room | Right arm 20 mm further out, left arm 15 mm. Nothing moves forwards or hangs lower |
-| Sag at the hand, 1.5 kg (3.3 lb) at 77 cm | 0.9 mm more from the mount. The left arm's new post of two thin tubes sags about 2 mm under the arm's own weight, against 0.6 mm for the single tube |
+| Sag at the hand, 1.5 kg (3.3 lb) at 77 cm | 0.9 mm more from the mount with the arm out sideways, 0.1 mm forwards. The left arm's new post of two thin tubes sags about 2 mm under the arm's own weight, against 0.6 mm for the single tube |
+| Wobble | The left post sways at about 9 times a second instead of 16, by formula. The right arm has no post |
 | Weight | 0.3 kg (0.7 lb) an arm, estimated, which each lift has to carry too: 3 N (0.7 lbf) of the 80 N (18 lbf) it may push with |
 | Tipping | None to speak of: the whole robot's centre of mass rises 11 mm and moves 2 mm |
-| Drift with time and warmth | Doesn't matter, because the arm is weighed again before every move |
-| Overload | The arm's 17 N·m is 170 N (38 lbf) a cell, against the 196 N (44 lbf) it is made for, so the cells need hard stops. They have to carry 1,000 N (225 lbf) downwards and leave the first 100 N (22 lbf) alone |
+| Drift with time and warmth | Hardly matters, because the arm is weighed again before every move. How much the reading shifts as the arm turns isn't known and has to be measured |
+| Overload | Hard stops catch it: with 1,000 N (225 lbf) downwards, far more than a bump, a cell carries 63% of its rated load. In normal use, up to 100 N (22 lbf), no stop touches ([all cases](../robot/cad/README.md#the-hard-stops)) |
 
-- **The hard stops** are screws set with a feeler gauge. They must never rub, because friction there would hide a touch. The robot checks that by picking up a known weight.
+- **The hard stops** are four M5 bolts an arm with 0.3 mm of play. They must never rub, because friction there would hide a touch. The robot checks that by picking up a known weight.
 - **What they don't survive:** an arm falling freely from the top, about 3,700 N (840 lbf). So the relays that slow a falling lift stay necessary.
-- **Real downsides:** more parts to make and align than two strips of foam, and cells of unknown quality. **If that is too much, the switch strips are the alternative:** cheaper and quicker, at 0.24 m/s, but they feel only what is right under them and need a test before every chore.
+- **Real downsides:** eight pieces of aluminium to cut and drill, a softer post for the left arm, and cells of unknown quality that also take about 145 N (33 lbf) sideways, for which no maker gives a limit. **If that is too much, the switch strips are the alternative:** cheaper and quicker, at 0.24 m/s, but they feel only what is right under them and need a test before every chore.
 
 ### Pushing sideways with an arm
 
@@ -217,6 +216,7 @@ hand don't disturb them at rest. Simulated against a cat that can't get away (5 
 2. Log position and current as fast as the bus allows, while it swings 90 degrees back and forth at 10 and 25 degrees a second for 5 minutes. Do it again with 0.5 kg (1.1 lb) at the end of the stick.
 3. Push against the stick through the luggage scale, standing still and moving, slowly up to 10 N (2.2 lbf).
 4. Find the smallest push that stands out from everything in step 2. **It passes at 3.4 N (0.8 lbf) or less at 30 cm, which is 1 N·m.** Shoulder and elbow have two servos each, so that makes 2 N·m.
+5. With the same setup, measure the [play and repeatability](../sim/stress/README.md#measuring-one-servo), about 15 minutes more.
 
 ### How long it takes to stop
 
@@ -446,7 +446,7 @@ On top of the rules above.
 | [Wide camera](https://www.amazon.com/dp/B0CNCSFQC1) for the back of the base, 103 degrees across. | $19 | Amazon |
 | ESP32 board for the switches | $10 | Est. |
 | **Total** | **about $200** | |
-| With [force sensors at the arms' mounts](#what-the-force-sensors-cost-and-what-they-change) instead of the strips | **about $275** | |
+| With [force sensors at the arms' mounts](#what-the-force-sensors-cost-and-what-they-change) instead of the strips. It saves another $35 on the left arm's post, which isn't in this table | **about $285** | |
 
 - Factory-made safety edges start at [$94 each](https://cdn.automationdirect.com/static/specs/asosentiredges15x10assm.pdf) and need 42 N (9.4 lbf) to switch, more than I want on the cat.
 - None of this is certified safety equipment.
