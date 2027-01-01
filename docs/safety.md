@@ -149,7 +149,8 @@ On top of the rules above.
 - **The cover and the carrying tray don't go together.** The tray is a flat seat for a cat. Fit the tray only for chores that need it.
 
 **Does the cover get in the way?** Not for loading the simple dishwasher: `tall_onepost` got 27 of 30 items in, missing one bowl in each of three layouts, and it misses the same bowls without the cover.
-[Cat play](new_tasks/cat_play.md) passes 16 of 18 layouts with the first version of the cover and 15 of 18 without, so no real difference.
+[Cat play](new_tasks/cat_play.md) passes 16 of 18 layouts with the first version of the cover and 16 of 18 without.
+In the two that fail with it, the cat wedges itself beside the base, once against a wall. So the robot should stand at least a cat's width (30 cm) from walls and furniture while it plays or waits; it doesn't do that yet.
 The other chores haven't been run with it. The base becomes 67 cm wide at the back, because casters turned sideways reach 31 cm out, and needs an estimated 1.5 m to turn round with the
 [pivoting rear axle](../robot/cad/rear_axle/README.md) the base layout is designed for (1.4 m without the cover). The simulations above used the stock casters and the shorter cover that goes with them. The route planner doesn't know either number yet. The strip under the lifts stays open to a cat, about 18 cm on each side, because the right arm needs the room.
 
