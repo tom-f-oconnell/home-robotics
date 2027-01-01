@@ -43,7 +43,7 @@ closes its own fingers and holds things by friction.
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/clips/load_dishwasher.webp" width="100%" alt="The robot loads a counter full of dishes into the dishwasher"><br><b>Load a full counter</b>, by camera (about 54x speed, still moments cut)<br>17 of 17 pieces, in 60 simulated minutes</td>
+<td width="50%" valign="top"><img src="docs/clips/load_dishwasher.webp" width="100%" alt="The robot loads a counter full of dishes into the dishwasher"><br><b>Load a full counter</b>, by camera (about 54x speed, still moments cut)<br>17 of 17 pieces, in 60 simulated minutes. Newer runs take 34 to 38, with [base, lift and arm moving together](robot/aharobot/README.md#moving-several-things-at-once-togetherpy-homebotmeanwhilepy)</td>
 <td width="50%" valign="top"><img src="docs/clips/unload_dishwasher.webp" width="100%" alt="The robot takes dishes out of the racks and puts them in a wall cupboard"><br><b>Unload onto high shelves</b>, by camera (about 48x speed, still moments cut)<br>10 of 11 dishes, in 45 simulated minutes. One glass didn't end up where it should</td>
 </tr>
 <tr>
