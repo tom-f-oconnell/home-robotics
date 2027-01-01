@@ -165,6 +165,27 @@ def test_finds_itself_and_the_block(scene):
     eyes.close()
 
 
+def test_looks_round_when_unsure(scene):
+    """Too far off for one picture (it isn't sure here, or sure and wrong): it turns its head and finds itself."""
+    m, d = scene
+    d.qpos[[m.joint(j).qposadr[0] for j in belief.Belief.BASE]] = 0.06, -0.8, 2.28
+    mujoco.mj_forward(m, d)
+    b = belief.Belief(m, d, perfect=True)
+    eyes = landmarks.Eyes(b)
+    b.at = b.at + [-0.03, -0.092, np.radians(-0.4)]
+    b.unsure, b.since = np.array([0.035, 0.035, 0.03]), 1.0
+    b.refresh()
+    sure = landmarks.Landmarks.find
+    landmarks.Landmarks.find = lambda self, d, takes, *a: None if len(takes) == 1 else sure(self, d, takes, *a)
+    try:
+        assert eyes(al.Controller(b.bm, b.bd))
+    finally:
+        landmarks.Landmarks.find = sure
+    assert eyes.log[-1]["pictures"] == 4
+    assert np.hypot(*b.off()[:2]) < 0.008
+    eyes.close()
+
+
 def test_finds_a_loose_thing():
     """A box that lies loose, where the robot has it in the wrong place: a look puts it right."""
     sub = mujoco.MjModel.from_xml_string("""<mujoco><worldbody><light pos="0 0 3"/>
