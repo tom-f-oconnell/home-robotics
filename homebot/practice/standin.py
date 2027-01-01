@@ -422,8 +422,9 @@ class StandIn(PracticeRobot):
             m.vis.quality.offsamples = smooth
             self._self.enable_segmentation_rendering()
         k, c = m.camera(CAMS[camera]).id, self.cams[camera]
-        d.cam_xpos[k] += c.dp
-        d.cam_xmat[k] = (_turn(c.dr) @ d.cam_xmat[k].reshape(3, 3)).ravel()
+        R = d.cam_xmat[k].reshape(3, 3) * [1, -1, -1]  # the error is in the camera's axes, see Camera.see
+        d.cam_xpos[k] += R @ c.dp
+        d.cam_xmat[k] = (R @ _turn(c.dr) * [1, -1, -1]).ravel()
         self._self.update_scene(d, CAMS[camera])
         seg = self._self.render()
         own = m.body_rootid[m.geom_bodyid] == m.body_rootid[m.site_bodyid[m.site("r_tcp").id]]

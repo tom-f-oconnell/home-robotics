@@ -101,6 +101,25 @@ def test_dishes_let_go_in_the_rack_stay_put_on_the_map(robot):
     assert np.allclose(rel(m, d, some), rel(b.bm, b.bd, some), atol=1e-6)
 
 
+def test_works_out_how_its_camera_sits(scene):
+    """From its own arms. Without this, all it sees was up to 2 cm beside where its hands went."""
+    from vision.camera import Camera, _turn
+
+    m, d = scene
+    k = m.camera("head_cam").id
+    R, p = d.cam_xmat[k].reshape(3, 3) * [1, -1, -1], d.cam_xpos[k]
+    G = np.array([[x, y, z] for x in (-0.35, 0.35) for y in (-0.2, 0.2) for z in (0.8, 1.3)])
+    cam, marks = Camera(m, "head_cam", depth="none"), landmarks.Landmarks(m)
+    for dp, dr in (((0.004, -0.003, 0.002), (0.4, -0.3, 0.3)), ((-0.003, 0.004, -0.004), (-0.5, 0.3, 0.2))):
+        cam.dp, cam.dr = np.array(dp), np.radians(dr)
+        f = cam.see(d)
+        shift, turn, share, second = marks.find_camera(d, [f])
+        off = lambda p1, R1: np.linalg.norm(G @ R1.T + p1 - G @ R.T - p, axis=1).max()
+        assert off(f.pos, f.R) > 0.008
+        assert share > 0.5 and second > 1.01 and off(f.pos + f.R @ shift, f.R @ _turn(turn)) < 0.006
+    cam.close(), marks.close()
+
+
 def test_finds_itself_and_the_block(scene):
     m, d = scene
     d.qpos[[m.joint(j).qposadr[0] for j in belief.Belief.BASE]] = 1.1, -0.45, np.pi / 2
@@ -113,6 +132,11 @@ def test_finds_itself_and_the_block(scene):
     b.refresh()
     assert eyes(None)
     assert np.hypot(*b.off()[:2]) < 0.008 and abs(b.off()[2]) < np.radians(0.5)
+    assert "head_cam" in b.learned
+    b.bd.qpos[m.joint("joint_head_tilt").qposadr[0]] += eyes.aim("knife_block")  # nod, to have all of it in the picture
+    d.qpos[m.joint("joint_head_tilt").qposadr[0]] = b.bd.qpos[m.joint("joint_head_tilt").qposadr[0]]
+    mujoco.mj_forward(m, d)
+    b.refresh()
     assert eyes.find("knife_block", ["chef_knife_0"]).sure
     miss = b.miss("knife_block")
     assert np.hypot(*miss[:2]) < 0.006 and abs(miss[2]) < np.radians(3.5)

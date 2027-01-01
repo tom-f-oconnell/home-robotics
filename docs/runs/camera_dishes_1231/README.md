@@ -3,6 +3,9 @@
 Loading (layouts 12 to 14) and unloading (layouts 18 to 20) with tall_onepost and pitch_onepost: `--vision`, realistic dishwasher.
 Each run once unless it says otherwise. "Finds itself" is `--localize`; otherwise the simulator tells the robot where it is.
 
+**Correction, 2027-01-01:** all "finds itself" runs here are too good in one respect. By mistake the robot worked out its own position as if it knew exactly how
+its camera sits on its head. See `robot/vision/README.md`, "Finding itself". They are to be repeated.
+
 | Loading, pieces in the racks | Told where it is | Finds itself (baf84c8) | Told where it is, OAK-D (708bd1e) |
 | --- | --- | --- | --- |
 | tall_onepost, layout 12 | 17 of 21 | 19 of 21 | not run |

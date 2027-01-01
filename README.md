@@ -76,7 +76,7 @@ Loading dishes, unloading them and putting cutlery away have been tried both way
   around, and drops false sightings. Cutlery: whether a piece is held and how it sits in the hand. The dishes and
   the chef knife in those cutlery runs had exact positions. Unloading: the positions of the robot and racks, where a dish is once
   it's out of the rack, and whether it is held. With `--localize` the robot works out its own position and that of the
-  dishwasher, counter, shelves, knife block and cutlery organiser by itself, and does about [as well](robot/vision/README.md#finding-itself-the-dishwasher-and-the-knife-block---localize); it is off by default. In all of them, the robot knows the shapes of the things beforehand, and for loading what is in the load.
+  dishwasher, counter, shelves, knife block and cutlery organiser by itself ([results](robot/vision/README.md#finding-itself-the-dishwasher-and-the-knife-block---localize)): unloading went as well, loading less well (90 of 120 pieces against 99 to 101). Those runs left out one camera error and are being repeated. It is off by default. In all of them, the robot knows the shapes of the things beforehand, and for loading what is in the load.
 - **Folding scores are unconfirmed.** On 2026-12-31 I found that the simulated layers of cloth passed through each other, loaded cloth stretched too far, and
   the fingers held a stack far too weakly. It is fixed, but every garment has to be folded again. How much cloth sticks to cloth is still a guess.
 - **Putting clothes away:** those garments can't unfold or crumple. On simulated cloth, pulling a finished fold along the table didn't work, which is

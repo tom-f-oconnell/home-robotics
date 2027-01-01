@@ -23,6 +23,7 @@ from dish_unloading.items import ITEM_TYPES  # noqa: E402
 from vision import detector  # noqa: E402
 from vision.camera import Camera, Mounting  # noqa: E402
 from vision.aim import box, look_at, nod, tilt_for  # noqa: E402
+from vision.landmarks import Landmarks, fixed_furniture  # noqa: E402
 from vision.locate import Locator  # noqa: E402
 
 VIEW = np.array([-0.62, -0.55, np.pi / 2])  # where the robot stands to look at the counter
@@ -144,6 +145,7 @@ class Eyes:
     def _open_eyes(self, m):
         if self.camera is None:
             self.camera = Camera(m, "head_cam", **self.args)
+            self.marks = Landmarks(m, geoms=fixed_furniture(m))
             self.locator = Locator(ITEM_TYPES, scene.COUNTER_Z + self.map_error)
 
     def survey(self, ctrl, spans=SURVEY) -> list:
@@ -195,6 +197,8 @@ class Eyes:
         self._stand(ctrl, al, VIEW_LIFT, VIEW + aside)
         look_at(ctrl, box(X_SPAN + self.shift, Y_SPAN, (scene.COUNTER_Z, scene.COUNTER_Z + 0.13)))
         frame = self.camera.see(d)
+        if not self.args["perfect"]:
+            frame = self.marks.line_up(d, frame, [d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_y", "base_yaw")])
         nod(ctrl, 0.0)
         self._stand(ctrl, al, 1.0, al.START_BASE + aside)
         if getattr(ctrl, "planner", None) is not None:

@@ -41,8 +41,7 @@ class CutleryEyes:
         self.near = {}  # how well each kind fitted in the last closer look
         self.right = None  # what to put right in the camera's place on the hand, see calibrate()
         self.camera = Camera(self.m, CAM, seed=seed)
-        # The camera sits a little differently on the hand than the robot believes. That error turns
-        # with the hand, so it is added here rather than by Camera, which keeps it fixed in the room.
+        # The camera sits a little differently on the hand than the robot believes. Added here rather than by Camera.
         self.camera.dp, self.camera.dr = np.zeros(3), np.zeros(3)
         self.rng = rng = np.random.default_rng(900 + seed)
         mt = Mounting()

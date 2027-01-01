@@ -113,6 +113,16 @@ for a fork, or a dinner plate for a side plate.
 With a perfect camera the median error is about 3 mm, so most of the error is the robot being
 slightly wrong about where its camera is. **Calibrating the camera well matters most.**
 
+Since 2027-01-01 the robot first lines each picture up on the furniture's known edges, which takes most of that error out. Six layouts per
+robot (0 to 5, 100 dishes in all, 12 cm pair), the same pictures with and without it (`vision_check.py --as-mounted`):
+
+| | Found | Named right | Found but not there | Position error, median: tall_onepost | pitch_onepost |
+| --- | --- | --- | --- | --- | --- |
+| Camera as mounted | 84 of 100 | 82 | 8 | 12.0 and 9.1 mm | 11.7 and 9.5 mm |
+| Lined up on the counter | 86 of 100 | 84 | 7 | 2.6 and 2.7 mm | 2.4 and 2.7 mm |
+
+(The two medians are for layouts 0 to 2 and 3 to 5.) This relies on the map of the counter being exact; whatever it is off by adds to this.
+
 Loading one item from a varied start, with the motion planner and two cameras:
 
 | Dishwasher loading, two cameras | `tall_onepost` | `pitch_onepost` |
@@ -168,6 +178,9 @@ and `sim/dishwasher_loading/scripts/full_load.py`):
   lie on the edges in the picture ([landmarks.py](landmarks.py)), and drives the last bit again if it is over 4 mm off.
 - The dishwasher, the knife block and the cutlery organiser are shifted and turned before each run (the block by up to
   5 cm and 20 degrees, the dishwasher by a few mm). The robot looks for the block and the organiser before using them, and for the dishwasher before and after it opens the door. It tilts its head if the block doesn't fit in the picture.
+- Before its first look it works out how its camera sits on its head, from its own arms: it knows where its hands are, so if they show up
+  elsewhere in the picture, the camera points elsewhere (`Landmarks.find_camera`). Checked with 8 camera errors on each robot with each head
+  camera, what it sees about 1 m away goes from 5 to 22 mm off to at most 4.2 mm, 32 times out of 32. In this simulation the robot knows its arms' angles exactly; a real arm's errors would add to this.
 - If the picture fits two places equally well, shows too few edges, or cuts a small thing off, the robot doesn't trust it.
 
 Tried in eight [RoboCasa](https://robocasa.ai) kitchens it wasn't built around, both robots, exact map ([kitchen_check.py](kitchen_check.py)).
@@ -179,25 +192,32 @@ The first six were used while fixing the code; the last two were only tried at t
 | 7 and 8 | 20 of 20 | 21 mm | 2.6 mm (9 mm) | 2 of 2 (2 mm, 1.9 degrees); kitchen 7 has none |
 | 7 and 8, each cupboard about 5 mm off the map | 14 of 20 | 20 mm | 6.3 mm (11 mm) | 2 of 2 (2 mm, 0.6 degrees) |
 
-In whole unloading and loading runs in our own kitchen it is less exact: typically 3 to 8 mm off after a look, up to about 16 mm
-in the looks I went through one by one, and more after a look it didn't trust. It goes mostly by the dishwasher, the
-largest thing in view. A few mm and 0.3 degrees of error in where it has the dishwasher become about 10 mm in where it has itself. The two are
-still right relative to each other, which is what counts at the racks. A dish it has let go of in a rack is passed on from the simulator, relative to
-the rack. With only the hand's word for it, dishes stood some mm inside the wires on the robot's map, and it then found no room for the next ones. Leaving the dishwasher out helped the pitch robot (6.1 to
-4.4 mm and 4.8 to 2.2 mm typical, layouts 18 and 19) and hurt the tall one (9.4 to 10.1 and 5.9 to 8.9 mm, layouts 18 and 20), so it stays in.
+In our own kitchen, driving 19 m around the open dishwasher (13 looks, layouts 18 and 20, all looks trusted):
 
-**Whole chores with it**, camera for the dishes too, realistic dishwasher, both robots, each run once (on hal, 2026-12-31):
+| Own position after a look, median (worst) | tall_onepost | pitch_onepost |
+|---|---|---|
+| 12 cm pair | 5.1 (12) and 3.9 (6) mm | 6.2 (10) and 4.9 (11) mm |
+| OAK-D | 1.7 (5) and 2.5 (7) mm | 5.6 (11) and 2.6 (5) mm |
+| 12 cm pair, camera not worked out first (layout 18) | 27 (60) mm, 1 look not trusted | 15 (46) mm, 3 looks not trusted |
+
+**Correction, 2027-01-01.** Numbers given here before that date were too good. By mistake the robot's own position was worked out as if it knew
+exactly how its camera sits, while dishes were seen with that error (3 mm and 0.3 degrees per axis). With the error put in, the dishwasher was found
+13 to 22 mm off. Looking at its own arms first brings that to 1 to 11 mm.
+
+A dish it has let go of in a rack is passed on from the simulator, relative to
+the rack. With only the hand's word for it, dishes stood some mm inside the wires on the robot's map, and it then found no room for the next ones.
+
+**Whole chores with it**, camera for the dishes too, realistic dishwasher, both robots, each run once (2026-12-31,
+[all runs](../../docs/runs/camera_dishes_1231/README.md)). These are from **before the correction above**, so the left column is doubtful; the loads are to be repeated:
 
 | | Finds itself | Told where it and the furniture are |
 |---|---|---|
 | Unloading, layouts 18 to 20: dishes on the shelf | 63 of 64 | 60 of 64 |
 | The same: cutlery in the right slot | 32 of 50 | 32 of 50 |
-| Minutes per run, by the simulator's clock | 67 to 89 | 65 to 75 |
-| Loading, tall_onepost, layouts 12 and 13 | 19 of 21, 17 of 17 | 17 of 21, 17 of 17 |
-| Loading, pitch_onepost, layout 12 | 15 of 21 | 20 and 18 of 21 |
+| Loading, tall_onepost, layouts 12, 13, 14 | 19 of 21, 17 of 17 (cloud), 13 of 22 | 17 of 21, 17 of 17, 17 of 22 |
+| Loading, pitch_onepost, layouts 12, 13, 14 | 15 of 21 (cloud), 11 of 17, 15 of 22 | 18 and 20 of 21, 14 and 14 of 17, 16 of 22 |
 
-The two sides didn't always run the same version of the code, and a load run twice can differ by two dishes by luck alone. Layout 14 and pitch_onepost on layout 13 are still running.
-The pitch robot's misses on layout 12 were pieces it didn't find or hold, not places it couldn't reach.
+Loaded in all: 90 of 120, against 99 to 101 when told. Runs marked cloud ran in the cloud, the others on hal. The two sides didn't always run the same version of the code, and a load run twice can differ by two pieces by luck alone.
 
 Not realistic yet: the map has every piece of furniture in its exact shape, the camera has no lens distortion, the
 size of the wheel errors is a guess, and in these kitchens the robot was put in place, not driven. The simulator still says how far the door, racks
@@ -228,16 +248,15 @@ picture alone, so how near depth works doesn't matter there.
 | Things seen there that aren't | 11 | 9 |
 | Dishes in the racks, simple and realistic dishwasher | 80 of 84 | 84 of 84 |
 | Adult garments found on a table | 64 of 64 | 64 of 64 |
-| Own position after a look, tall robot (layouts 18 and 20, median) | 4.5 and 4.0 mm | 9.4 and 4.3 mm |
-| The same, pitch robot | 10.2 and 5.7 mm | 6.1 and 5.9 mm |
 
 The same scenes for both cameras, each tried once; a difference of one or two dishes means nothing. Median errors are about the same too.
 The four dishes it missed in the racks (a bowl twice, a side plate twice) were all found with the 12 cm pair.
 
-For its own position the pitch robot sees too little furniture at once with this camera: 2 to 5 looks of 13 or 14 weren't sure and the rest were
-11 to 14 mm off. It now takes a second picture with the head 23 degrees further up, which costs about two seconds.
+For its own position the pitch robot sees too little furniture at once with this camera: 2 to 5 looks of 13 or 14 weren't sure. It now takes a second picture with the head 23 degrees further up, which costs about two seconds.
 
-Whole loads with the OAK-D, told where it is, against the 12 cm pair: 17 and 17 of 17 (tall_onepost, layout 13), 13 and 14 of 17 (pitch_onepost, layout 13).
+Whole loads with the OAK-D, told where it is: 59 of 78 pieces, against 64 of 78 with the 12 cm pair (17 and 17 of 17, 14 and 17 of 22 on
+tall_onepost; 13 and 14 of 17, 15 and 16 of 22 on pitch_onepost). Part of that can be luck. Both were given the same calibration error between the two cameras
+(0.02 degrees), which a home-made pair would find hard to reach. These loads and the table above are from before pictures were lined up on the counter.
 
 Not tried: unloading with the OAK-D. Not imitated: its rolling shutter and autofocus on the colour camera, lens distortion, and the depth
 its own chip works out, which may differ from OpenCV's matcher used here. The noise and calibration errors are the same guesses as for the 12 cm pair.
