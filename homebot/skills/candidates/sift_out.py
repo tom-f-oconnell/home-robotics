@@ -130,10 +130,15 @@ class _Lane:
             mid = (self.start + self.end) / 2
             self.start, self.end = (self.start, mid + 0.02) if part == 0 else (mid - 0.02, self.end)
         self.ok = self.end - self.start > 0.05
-        w = s.corners[:, 1].max() - 0.014
+        self.half = w = s.corners[:, 1].max() - 0.014
         # a lump right at the far wall can't get away: the wall holds it while the tip goes under
         along, across = t.cells @ self.u, t.cells @ self.v - side
         self.cells = (along > self.start + 0.015) & (along < self.end + 0.016) & (np.abs(across) < w)
+
+    def beside(self, t, by):
+        """The cells of the lane and of a strip `by` m wide on each side of it."""
+        along, across = t.cells @ self.u, t.cells @ self.v - self.side
+        return (along > self.start) & (along < self.end + 0.016) & (np.abs(across) < self.half + by)
 
     def poses(self, t, s, sink, up=0.0):
         """Hand poses: nose down into the bed along the scoop's own axis, which takes the least force; forward
@@ -180,7 +185,7 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
     look(ctx, tray)
     t = _Tray(ctx, tray)
     lanes, log, failed, worked, looks, seen = _lanes(t, s), [], {}, set(), 0, []
-    missed, reached = {}, set()
+    missed, reached, jams = {}, set(), 0
     later, tried_at = [], None  # lanes the robot could not get to from where it stood
     while len(log) < max_passes:
         gain = lambda q: (q.cells & t.todo).sum() * q.liking * 0.8 ** failed.get(q.h, 0) * (1.3 if q.h in worked else 1.0)
@@ -218,7 +223,12 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
             continue
         reached.add(lane.steep)
         worked.add(lane.h)
-        if entry["result"] in ("nothing on the scoop", "hidden, tipped"):
+        caught = entry.get("jammed") and entry["result"] in ("nothing on the scoop", "held back")
+        if caught and jams < 5:  # it caught on something and didn't bring it up: a lump, shoved aside, maybe into a part already combed
+            jams += 1
+            t.todo |= lane.beside(t, 0.04)
+            lanes = [q for q in lanes if q is not lane]
+        elif entry["result"] in ("nothing on the scoop", "hidden, tipped"):
             t.todo &= ~lane.cells
         entry["combed"] = round(1 - float(t.todo.mean()), 2)
         log.append(entry)
@@ -228,7 +238,7 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
         if entry["result"] == "base stopped":  # it touched something: plan again from there, another lane first
             lanes.remove(lane)
             later.append(lane)
-        if entry["result"] in ("no way to the container", "held back"):  # from another side then
+        if entry["result"] in ("no way to the container", "held back") and lane in lanes:  # from another side then
             lanes.remove(lane)
         if [e["result"] for e in log[-3:]] == ["no way to the container"] * 3:
             break
