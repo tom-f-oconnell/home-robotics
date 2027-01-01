@@ -28,8 +28,8 @@ of those instructions, the commit, and a fingerprint of the request. The request
 | --- | --- |
 | Wall time by step | From one `step` to the next in the same session. Two sessions at once each count, so steps can add up to more than the total |
 | CPU-hours | Processor time of the command and all it started, as the system counts it. Something left running in the background after the command ends is missed |
-| GPU-hours held | Time during which the command, or something it started, had the GPU open |
-| GPU-hours busy | The same, times its own share of the GPU's time, looked up every 5 s. On a shared GPU this leaves the other jobs out |
+| GPU-hours held | Time during which the command, or something it started, had the GPU open. **The main number** |
+| GPU-hours busy | The same, times its own share of the GPU's time, looked up every 5 s. On a shared GPU this leaves the other jobs out. Through NVIDIA's sharing service (MPS), as the cloth runs go, it's only an estimate ("about"): the service's share, split evenly among the programs using it. Programs that only draw pictures show no share, so theirs is "unknown" |
 | Runs side by side | "Some run going" counts overlapping runs once; "runs added up" counts each |
 | Runs cut off with their machine | Counted as runs that never reported an end. Their time is missing |
 

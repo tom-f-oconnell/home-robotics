@@ -105,7 +105,7 @@ def start(a):
     version = re.search(r"\*\*Version ([\w.-]+)", GUIDE.read_text()) if GUIDE.exists() else None
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
     write(a.task, "mark", at, name="asked")
-    write(a.task, "setup", guide="none" if a.no_guide else version and version[1], commit=commit, machine=machine(), cores=os.cpu_count(),
+    write(a.task, "setup", guide="none" if a.no_guide else version and version[1], commit=commit, machine=machine(), cores=cores(), threads=os.cpu_count(),
           effort=os.environ.get("CLAUDE_EFFORT"), prompt_sha256=hashlib.sha256(Path(a.prompt).read_bytes()).hexdigest() if a.prompt else None)
 
 
@@ -127,22 +127,35 @@ def family(root):
 
 
 def gpu_use(pids):
-    """(one of these processes has the GPU open, its share of the GPU's time in percent), or None without an NVIDIA GPU."""
+    """(one of these processes has the GPU open, its share of the GPU's time in percent or None if not shown, whether that is an estimate),
+    or None without an NVIDIA GPU. Work that goes through NVIDIA's sharing service (MPS) is booked on the service, and its clients, of type
+    M+C, show "-": each is then taken to have an equal part of it. Programs that only draw show "-" too, and nothing says how much they used."""
     try:
         r = subprocess.run(["nvidia-smi", "pmon", "-c", "1", "-s", "u"], capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired):
         return None
     if r.returncode:
         return None
-    held, share = False, 0.0
-    for line in r.stdout.splitlines():
-        w = line.split()
-        if line.startswith("#") or len(w) < 4 or not w[1].isdigit():
-            continue
-        if int(w[1]) in pids:
-            held = True
-            share += float(w[3]) if w[3].replace(".", "").isdigit() else 0.0
-    return held, min(share, 100.0)
+    rows = [w for w in map(str.split, r.stdout.splitlines()) if len(w) > 3 and w[0].isdigit() and w[1].isdigit()]
+    num = lambda x: float(x) if x.replace(".", "", 1).isdigit() else None
+    mine = [w for w in rows if int(w[1]) in pids]
+    shown = [num(w[3]) for w in mine if num(w[3]) is not None]
+    share, guess = sum(shown) if shown else None, False
+    for gpu in {w[0] for w in mine if w[2].startswith("M") and num(w[3]) is None}:
+        service = [num(w[3]) or 0.0 for w in rows if w[0] == gpu and w[-1].startswith("nvidia-cuda-mps")]
+        if service:
+            clients = [w for w in rows if w[0] == gpu and w[2].startswith("M")]
+            share, guess = (share or 0.0) + sum(service) * sum(w in mine for w in clients) / len(clients), True
+    return bool(mine), None if share is None else min(share, 100.0), guess
+
+
+def cores():
+    """Real cores, where the machine says so: os.cpu_count() counts threads, often two per core."""
+    try:
+        ids = {tuple(re.findall(r"^(?:physical id|core id)\s*:\s*(\d+)", part, re.M)) for part in Path("/proc/cpuinfo").read_text().split("\n\n")}
+    except OSError:
+        return None
+    return len({i for i in ids if len(i) == 2}) or None
 
 
 def label_of(cmd):
@@ -164,7 +177,7 @@ def run(a):
     t0 = now()
     ident = f"{int(t0 * 1000):x}-{os.getpid()}"
     step = a.step or current_step(a.task)
-    write(a.task, "run_start", t0, id=ident, step=step, label=a.label or label_of(cmd), machine=machine(), cores=os.cpu_count(), load=round(os.getloadavg()[0], 1))
+    write(a.task, "run_start", t0, id=ident, step=step, label=a.label or label_of(cmd), machine=machine(), cores=cores(), threads=os.cpu_count(), load=round(os.getloadavg()[0], 1))
     try:
         p = subprocess.Popen(cmd, env={**os.environ, "DEVLOG_RUN": ident})
     except OSError as e:
@@ -172,7 +185,7 @@ def run(a):
         sys.exit(f"{cmd[0]}: {e.strerror}")
     for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(s, lambda n, _: p.send_signal(n))
-    gpu = dict(held=0.0, busy=0.0, seen=False)
+    gpu = dict(held=0.0, busy=0.0, seen=False, known=False, guess=False)
     over = threading.Event()
 
     def watch():
@@ -184,7 +197,9 @@ def run(a):
             t = now()
             gpu["seen"] = True
             gpu["held"] += (t - last) * use[0]
-            gpu["busy"] += (t - last) * use[1] / 100
+            gpu["busy"] += (t - last) * (use[1] or 0.0) / 100
+            gpu["known"] |= use[1] is not None  # an idle program shows "-" now and then; one that never shows a number is unknown, not idle
+            gpu["guess"] |= use[2]
             last = t
             if over.wait(a.every):
                 return
@@ -196,8 +211,12 @@ def run(a):
     over.set()
     w.join(5)
     code = os.waitstatus_to_exitcode(status)
-    write(a.task, "run_end", t1, id=ident, step=step, wall_s=round(t1 - t0, 1), cpu_s=round(used.ru_utime + used.ru_stime, 1), exit=code,
-          **(dict(gpu_held_s=round(gpu["held"], 1), gpu_busy_s=round(gpu["busy"], 1)) if gpu["seen"] else {}))
+    more = dict(gpu_held_s=round(gpu["held"], 1)) if gpu["seen"] else {}
+    if gpu["known"] or gpu["seen"] and not gpu["held"]:
+        more["gpu_busy_s"] = round(gpu["busy"], 1)
+    if gpu["guess"]:
+        more["gpu_busy_estimated"] = True
+    write(a.task, "run_end", t1, id=ident, step=step, wall_s=round(t1 - t0, 1), cpu_s=round(used.ru_utime + used.ru_stime, 1), exit=code, **more)
     sys.exit(code if code >= 0 else 128 - code)
 
 
@@ -295,7 +314,7 @@ def summarise(task, until=None):
         sys.exit(f"no mark {until!r}; there are: {', '.join(marks) or 'none'}")
     begin = marks.get("asked", recs[0]["at"])
     end = marks[until] if until else max(r["at"] for r in recs)
-    steps = defaultdict(lambda: dict(wall=0.0, runs=0, spans=[], run_s=0.0, cpu=0.0, held=0.0, busy=0.0))
+    steps = defaultdict(lambda: dict(wall=0.0, runs=0, spans=[], run_s=0.0, cpu=0.0, held=0.0, busy=0.0, guess=False, unknown=False))
     by = defaultdict(list)
     for r in recs:
         if r["kind"] == "step" and r["at"] <= end:
@@ -318,6 +337,8 @@ def summarise(task, until=None):
             s["cpu"] += r["cpu_s"] * part
             s["held"] += r.get("gpu_held_s", 0) * part
             s["busy"] += r.get("gpu_busy_s", 0) * part
+            s["guess"] |= r.get("gpu_busy_estimated", False)
+            s["unknown"] |= r.get("gpu_held_s", 0) > 0 and "gpu_busy_s" not in r
     last, base, added = {}, {}, defaultdict(int)
     for r in recs:
         if r["kind"] == "llm" and r["at"] <= end:
@@ -334,17 +355,18 @@ def report(a):
         print(f"- {name}: {hm(t - s['begin'])} after the start")
     for r in read(a.task):
         if r["kind"] == "setup":
-            print(f"- session {(r['session'] or '?')[-8:]}: instructions {r['guide'] or '?'}, commit {r['commit']}, {r['machine']} with {r['cores']} cores")
+            print(f"- session {(r['session'] or '?')[-8:]}: instructions {r['guide'] or '?'}, commit {r['commit']}, {r['machine']} with {r['cores'] or '?'} cores, {r.get('threads') or '?'} threads")
     print("\n| Step | Wall time | Runs | Some run going | Runs added up | CPU-hours | GPU-hours held | GPU-hours busy |\n| --- | --- | --- | --- | --- | --- | --- | --- |")
     spans = []
+    busy = lambda v, x: ("about " if any(y["guess"] for y in x) else "") + f"{v:.2f}" + (" + unknown" if any(y["unknown"] for y in x) else "")
     tot = [0, 0.0, 0.0, 0.0, 0.0]
     for name, x in s["steps"].items():
         spans += x["spans"]
         row = [x["runs"], x["run_s"], x["cpu"] / 3600, x["held"] / 3600, x["busy"] / 3600]
         tot = [p + q for p, q in zip(tot, row)]
-        print(f"| {name or '(no step)'} | {hm(x['wall'])} | {row[0]} | {hm(union(x['spans']))} | {hm(row[1])} | {row[2]:.2f} | {row[3]:.2f} | {row[4]:.2f} |")
+        print(f"| {name or '(no step)'} | {hm(x['wall'])} | {row[0]} | {hm(union(x['spans']))} | {hm(row[1])} | {row[2]:.2f} | {row[3]:.2f} | {busy(row[4], [x])} |")
     going = union(spans)
-    print(f"| **All** | {hm(wall)} | {tot[0]} | {hm(going)} | {hm(tot[1])} | {tot[2]:.2f} | {tot[3]:.2f} | {tot[4]:.2f} |")
+    print(f"| **All** | {hm(wall)} | {tot[0]} | {hm(going)} | {hm(tot[1])} | {tot[2]:.2f} | {tot[3]:.2f} | {busy(tot[4], s['steps'].values())} |")
     if s["lost"]:
         print(f"\n{s['lost']} runs never reported an end (stopped with the machine, or still going): their time is missing above.")
     api = 0
