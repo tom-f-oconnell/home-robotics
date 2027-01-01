@@ -13,6 +13,7 @@ from __future__ import annotations
 import math
 import sys
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import food_can
@@ -94,6 +95,9 @@ class _Lid:
         return math.radians(yaw), fit, max(f for f, a in fits if abs((a - yaw + 180) % 360 - 180) > 20)
 
 
+_lid = lru_cache(_Lid)
+
+
 @dataclass
 class Seen:
     pos: np.ndarray
@@ -109,8 +113,13 @@ class CanFinder:
         """colours: item -> what its side looks like (r, g, b, 0 to 1). tab=False: its turn stays as believed, for an
         open can, or a look from a metre away."""
         self.size, self.colours, self.reach, self.least = size, colours, reach, least
-        self.rim, self.lid = rim_lines(size), _Lid(size) if tab else None
+        self.rim, self.lid = rim_lines(size), _lid(size) if tab else None
         self.last = None
+
+    def near(self):
+        """The same finder for a wrist camera right above the can: finds the tab's direction too."""
+        self.lid, self.reach = self.lid or _lid(self.size), 0.02
+        return self
 
     def __call__(self, frames, item, guess):
         s = self.last = self.find(frames, guess, item)

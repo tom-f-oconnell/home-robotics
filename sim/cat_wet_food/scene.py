@@ -16,11 +16,12 @@ for p in (REPO, REPO / "sim", REPO / "sim" / "household", REPO / "robot", REPO /
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
+from homebot import looking, outlines, wrist_eyes  # noqa: E402
 from homebot.core import Check  # noqa: E402
 from homebot.scenes import _no_stray_contact  # noqa: E402
 from homebot.simple_env import OPTION, Rect, SimpleEnv, common_checks, make_context  # noqa: E402
 from vision import camera  # noqa: E402
-from household import can_tools, cat_bowls, cat_dish, food_can, pedal_can, sink  # noqa: E402
+from household import can_tools, cat_bowls, cat_dish, food_can, pedal_can, see_can, sink  # noqa: E402
 
 PROXIES = (
     "the lid is six strips on stiff hinges that come off one by one above a set pull (45 N) once the tab has been popped (50 N); forces from the literature, not from Tom's cans",
@@ -33,6 +34,8 @@ PROXIES = (
     "the opener's handle has a ridge that sits in a groove in the finger pads, modelled as friction 3; with 1.5 it can be pulled out of the hand",
     "no cat is about",
 )
+COLOURS = {"cat_food": (0.75, 0.35, 0.3), "cat_food_2": (0.3, 0.45, 0.7)}  # the cans' sides, in place of a label
+MAT = (0.48, 0.46)
 X0, X1 = 0.30, 1.75  # the counter used here (the sink is to its left, not simulated)
 
 
@@ -51,9 +54,9 @@ def layout(seed: int) -> dict:
 def build(lay: dict):
     T, size = sink.TOP, lay["can_size"]
     hy = -math.pi / 2  # the holder opens towards the robot
-    for n in ("cat_food", "cat_food_2"):
+    for n in COLOURS:
         camera.SURFACES.update({b: "shiny" for b in (f"{n}_tab", *(f"{n}_lid{i}" for i in range(food_can.STRIPS)))})
-    cans = [food_can.can(n, size, c[:3], c[3], rgba=col) for n, c, col in zip(("cat_food", "cat_food_2"), lay["cans"], ("0.75 0.35 0.3 1", "0.3 0.45 0.7 1"))]
+    cans = [food_can.can(n, size, c[:3], c[3], rgba=" ".join(map(str, COLOURS[n])) + " 1") for n, c in zip(COLOURS, lay["cans"])]
     slots = {"can_opener": -0.07, "cat_spoon": 0.07}
     tools = {n: can_tools.slot_pose(lay["stand"], x) for n, x in slots.items()}
     bin_ = pedal_can.pedal_can("trash_can", lay["trash"][:2], 0.0)
@@ -78,7 +81,7 @@ def build(lay: dict):
 <body name="can_view" pos="{lay['holder'][0] + .06} {lay['holder'][1] - .04} {T + .07}"/><camera name="can_cam" pos="{lay['holder'][0] + 0.42} {lay['holder'][1] - 0.36} {T + 0.36}" mode="targetbody" target="can_view" fovy="40"/>
 <body name="bin_view" pos="{lay['trash'][0]} {lay['trash'][1] - .12} 0.62"/><camera name="bin_cam" pos="{lay['trash'][0] - .8} {lay['trash'][1] - .15} 1.5" mode="targetbody" target="bin_view" fovy="50"/>
 <body name="mat_view" pos="{mx} {my - .1} 0.08"/><camera name="mat_cam" pos="{mx - .7} {my - 1.0} 0.75" mode="targetbody" target="mat_view" fovy="45"/>
-<body name="mat" pos="{mx} {my - 0.05} 0">{cat_bowls.mat("mat", (0, 0), half=(0.24, 0.23))}</body>
+<body name="mat" pos="{mx} {my - 0.05} 0">{cat_bowls.mat("mat", (0, 0), half=(MAT[0] / 2, MAT[1] / 2))}</body>
 {cat_bowls.bowl("water_bowl", (mx - 0.12, my))}
 {cat_bowls.bowl("food_bowl", (mx + 0.12, my), rgba="0.8 0.6 0.55 1")}
 {can_tools.holder("can_holder", size, lay["holder"], hy)}
@@ -120,8 +123,11 @@ def setup(seed, run_dir):
     ctx = make_context(env, items, run_dir, cameras=("overview", "can_cam", "mat_cam", "bin_cam"), video_cams=("overview", "can_cam", "mat_cam", "bin_cam"),
                        tracked=("cat_food", "cat_food_lid0", "can_opener", "cat_spoon", "cat_dish"),
                        contact_bodies={h: ["cat_food", "can_opener", "cat_spoon", "cat_dish"] for h in ("left", "right")}, layout=lay)
-    _world_extras(ctx.world, env, cans, pieces, bin_)
+    for w in {id(w): w for w in (ctx.truth, ctx.world)}.values():
+        _world_extras(w, env, cans, pieces, bin_)
     env.robot.wait(0.3)
+    if env.belief is not None:
+        _eyes(ctx, seed, lay["can_size"], cans)
     return ctx, env, ctx.rec
 
 
@@ -159,6 +165,55 @@ def _world_extras(world, env, cans, pieces, bin_):
     world.fluid_ml = lambda item: 0.0
     world.fullness = lambda item: 0.0
     world.beside = lambda: {"ml": 0.0, "pieces": sum(not any(world.inside(f, c) for c in dishes) for f in target)}
+
+
+def _eyes(ctx, seed, size, cans):
+    """How wrong the robot's map is at the start, and how it finds each thing (homebot/looking.py says when it looks)."""
+    w, rng = ctx.world, np.random.default_rng([seed, 5])
+    for c in cans:
+        ctx.tools.items[c.name]["attached_bodies"] = [*c.food, c.lid]
+        w.mislay(c.name, (0.03, 0.03, 2.0))  # nobody puts a can back with the tab the same way
+        w.finders[c.name] = see_can.CanFinder(size, COLOURS, tab=False, reach=0.08)
+    w.mislay("cat_dish")
+    w.mislay("trash_can", (0.03, 0.01, np.radians(3)))  # it stands against a wall
+    for body, sd in (("can_holder", (0.01, 0.01, 0.03)), ("tool_stand", (0.01, 0.01, 0.03)), ("mat", (0.03, 0.03, 0.08))):
+        w.b.believe(body, *(np.array(sd) * rng.standard_normal(3)))
+    for t in ("can_opener", "cat_spoon"):
+        w.place(t, *looking.home(ctx, t))
+    R, h = cat_dish.R, cat_dish.WALL_H
+    w.finders["cat_dish"] = outlines.OutlineFinder(outlines.together(outlines.circle(R, h), outlines.circle(R - cat_dish.T, h), outlines.circle(R - cat_dish.T, 0.004)))
+    w.finders["mat"] = outlines.OutlineFinder(outlines.rectangle(*MAT, z=0.004), reach=0.10, turn=np.radians(15))
+    w.feel(*(n for n in w.b.other if n.startswith("trash_can")))
+
+    def lid_moved_to(item, tool):
+        """The lid has come off and hangs on the tool's toe."""
+        it, k, b = ctx.tools.get(item), w._nth(w.lid_body(item)), w.b
+        it["attached_bodies"] = [n for n in it["attached_bodies"] if n != w.lid_body(item)]
+        (p, R), (q, Q) = w.pose(item), w.pose(tool)
+        b.child.pop(k, None)
+        b.pose[k, :3] += q + Q @ np.array(ctx.tools.get(tool)["toe"]["pos"]) - p - R @ np.array(it["tab"]["ring"])
+        b.attach(k, w._nth(tool))
+        b._places()
+
+    def contents(item, r=0.075, step=0.01):
+        """Where food lies in the dish: spots of the food's colour in the head camera's picture."""
+        p, _ = w.pose(item)
+        if item != "cat_dish" or np.hypot(*(p[:2] - ctx.robot.base_pose()[:2])) > 1.2:
+            return []
+        wrist_eyes.aim_head(w, [p])
+        f = w.see()
+        g = np.arange(-r, r + step / 2, step)
+        P = np.array([p + [x, y, 0.012] for x in g for y in g if np.hypot(x, y) < r])
+        uv = np.round(f.project(P)).astype(int)
+        h, wd = f.rgb.shape[:2]
+        ok = (uv >= 0).all(1) & (uv < (wd, h)).all(1)
+        c = f.rgb[uv[ok, 1], uv[ok, 0]].astype(float)
+        return list(P[ok][(c[:, 0] > 1.8 * c[:, 2]) & (c[:, 0] > 1.3 * c[:, 1]) & (c[:, 0] > 40)])
+
+    w.lid_moved_to, w.contents = lid_moved_to, contents
+    t = ctx.truth
+    for f in ("lid", "food_loose", "lid_open_deg", "amount_in", "beside"):  # listed in PROXIES
+        setattr(w, f, getattr(t, f))
 
 
 def _served(ctx):
