@@ -94,6 +94,8 @@ One head camera per run, so that there is one mounting error, and score with the
 
 Trust a `Fix` only if it is `sure`. A part narrower than about 2 cm is under 15 pixels at 1 m: go closer, with the wrist camera. Stereo depth smears the
 robot's own arm over what is beside it, and see-through or shiny things barely show in depth, so find those by their outline in the colour picture.
+Try every finder on scenes without the thing too: one for the cat looked perfect until it also saw a cat at furniture edges in nearly every empty
+picture. `joint_head_pan` is positive to the robot's right, `joint_head_tilt` is negative upwards.
 
 ## Commands
 

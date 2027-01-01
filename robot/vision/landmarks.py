@@ -311,9 +311,9 @@ class Landmarks:
             turns = np.arange(-np.ceil(2 * sd[2] / step), np.ceil(2 * sd[2] / step) + 1) * step
             ends = [e for e in (fit(np.array([0, 0, a]), True) for a in turns) if e]
             ends = [e for e in (fit(np.array(e[1]), False) for e in sorted(ends)[:4]) if e]  # drawn again from there
-            if not ends:
-                return None
             ends = sorted([e for e in (fit(np.array(e[1]), False) for e in ends) if e])
+            if not ends:  # too few edges, from the start or once moved to where it seemed to fit
+                return None
             cost, q, share, n = ends[0]
             other = min((e[0] for e in ends if np.hypot(e[1][0] - q[0], e[1][1] - q[1]) > 0.008 or abs(e[1][2] - q[2]) > 0.05),
                         default=np.inf)
