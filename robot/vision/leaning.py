@@ -103,7 +103,7 @@ class _View:
         seg = seg[np.hypot(*(seg[:, 2:] - seg[:, :2]).T) > 28] + [x0, y0, x0, y0]
         self.seg = seg
         self.emb = None
-        self.wide = self  # the view whose outlines to use: a larger one, if several views share it
+        self.wide = None  # a larger view whose outlines to use instead. Not self: a loop would keep 20 MB a view alive
 
     def off(self, p, dirs):
         """Distance in px from each projected edge point (..., 3) to a like edge."""
@@ -170,7 +170,7 @@ class LeaningFinder:
         L, wh, _, lh = self.cat[t]
         hl, up = L - lh, np.sign(R[2, 0])
         out = []
-        for v in (v.wide for v in views):
+        for v in (v.wide or v for v in views):
             if v.emb is None:
                 h, w = v.dt.shape[1:]
                 x0, y0 = v.o
@@ -443,7 +443,7 @@ class LeaningFinder:
         L = self.cat[t][0]
         views = self.views = self.look(frames, [low + [-0.06, -0.06, 0.3 * L], low + [0.06, 0.06, L + 0.01]])
         for v in views:
-            v.wide = next((w for w in wide or () if w.f is v.f), v)
+            v.wide = next((w for w in wide or () if w.f is v.f), None)
         if len(views) < 2:
             return None
         a, b = (np.arange(-r, r + 1e-6, q) for r, q in zip(reach, step))
