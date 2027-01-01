@@ -427,13 +427,13 @@ def _read_stl(path: Path):
 # ---------------------------------------------------------------------------------------
 # Files, for tools that load a path (the laundry scripts, Newton, Isaac Lab, the viewer)
 # ---------------------------------------------------------------------------------------
-def write_scene(robot: str, folder: Path | None = None) -> Path:
+def write_scene(robot: str, folder: Path | None = None, gripper: str | None = None) -> Path:
     """An MJCF file of the robot on an empty floor with a "home" key, as scene.xml is for
     the stock robot. Written to `folder` (default: a new temporary one); it refers to this
     folder's meshes by absolute path."""
     folder = Path(folder or tempfile.mkdtemp(prefix=f"aharobot_{robot}_"))
     folder.mkdir(parents=True, exist_ok=True)
-    spec = make_spec(robot)
+    spec = make_spec(robot, gripper=gripper)
     spec.meshdir = str(HERE / "meshes")
     m = spec.compile()
     d = mujoco.MjData(m)
