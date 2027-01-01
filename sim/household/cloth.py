@@ -99,9 +99,9 @@ PITCH, SLOT, WALL, FLOOR = 0.062, 0.016, 0.003, 0.004  # m between rags (a finge
 BOX_H = LINK * LINKS + FLOOR - 0.014  # the fingers close above the walls
 
 
-def box(name, pos, yaw, n) -> str:
+def box(name, pos, yaw, n, rgb="0.55 0.45 0.35") -> str:
     """A box with n slots, each holding one rag by its loose ends. Fixed: it is weighted or stands on rubber feet."""
-    w = 'rgba="0.55 0.45 0.35 1" friction="0.3 0.005 0.0001"'
+    w = f'rgba="{rgb} 1" friction="0.3 0.005 0.0001"'
     hx, L = WIDTH / 2 + 0.006, n * PITCH
     g = [f'<geom name="{name}_floor" type="box" size="{v(hx + WALL, L / 2, FLOOR / 2)}" pos="0 0 {FLOOR / 2}" {w}/>']
     for s in (-1, 1):

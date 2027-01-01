@@ -58,7 +58,7 @@ formulas, with the sections of the slotted profiles partly estimated:
 ## The arms' touch sensors
 
 Two load cells between each lift carriage and its arm feel anything that pushes on the arm, its post or what it holds, so that the lift can stop
-([why](../../docs/safety.md)). **An option for now: designed and checked in CAD, not built.**
+([why](../../docs/safety.md)). **Designed and checked in CAD, not built.** The simulated `tall_onepost` has its arms where this design puts them; `HOMEBOT_ARM_SENSORS=0` gives the earlier position, 20 mm closer on the right and 15 mm on the left.
 
 ![The sensor mount on both arms](../../docs/img/arm_sensor.png)
 
@@ -128,7 +128,6 @@ and then rise much more slowly. If it goes flat earlier, the gap is too small or
   makers I checked give no limit for that direction. By the stress above it's fine, but the cells' inside shape is assumed.
 - **The cells' stiffness.** The stop gap of 0.3 mm assumes that a cell bends about 0.5 mm at its rated load, from the same assumed shape. Hence the weight check above.
 - **How much the reading moves** when the arm turns or warms up. That decides how light a touch can be felt, and has to be measured.
-- The simulated arms sit closer to the carriage: 20 mm on the right, 15 mm on the left. `HOMEBOT_ARM_SENSORS=1` puts them where this design does.
 
 One single-point cell an arm would be simpler, but it costs $27 to $50, and is thicker, so the arm would sit about 30 mm out. It would also have to take the whole
 turning force alone, near what such cells are usually made for (not checked against a datasheet).
