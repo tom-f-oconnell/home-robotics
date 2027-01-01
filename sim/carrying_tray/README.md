@@ -39,15 +39,15 @@ A tray for either candidate design, and what the arms can put on it. Simulated 2
 | Out of it onto a 1.55 m shelf, one layout, 5 kinds of dishes | not rerun / 5 of 5 | not rerun / 5 of 5 |
 | The bowl alone, 4 more layouts | not rerun / 4 of 4 | 8 of 8 (other layouts too) / 4 of 4 |
 
-**Tipping** (`tipping.py`, static, 30 kg of battery and computer low in the base): a full jug in the wing hardly changes
-anything: braking up to 4.4 m/s² instead of 4.6 to 5.0. Even 20 kg there leaves 15 cm to spare sideways. With only 10 kg in
-the base it's still 3.0 m/s². Holding the full jug far out ahead is what brings it close: 2.1 to 2.4 m/s² with 30 kg in the
-base, 0.5 to 0.7 with 10 kg. So a jug belongs on the tray, not in the hand, while driving.
+**Tipping** (`tipping.py`, static, 30 kg / 66 lb of battery and computer low in the base): a full jug in the wing hardly changes
+anything: braking up to 4.4 m/s² instead of 4.6 to 5.0. Even 20 kg (44 lb) there leaves 15 cm to spare sideways. With only 10 kg (22 lb) in
+the base it's still 3.0 m/s². Holding the full jug far out ahead is what brings it close: 2.1 to 2.4 m/s² with 30 kg (66 lb) in the
+base, 0.5 to 0.7 with 10 kg (22 lb). So a jug belongs on the tray, not in the hand, while driving.
 
 ## Lifting the jug
 
 A full 154 fl oz Tide jug is [5.1 kg (11.3 lb), 23 x 15.5 x 28 cm](https://www.ontimesupplies.com/pgc82561ea-liquid-laundry-detergent-original-154-oz-bottle.html).
-AhaRobot's published payload is 1.5 kg per arm. That limit comes mostly from the wrist holding things out level: with
+AhaRobot's published payload is 1.5 kg (3.3 lb) per arm. That limit comes mostly from the wrist holding things out level: with
 the hand pointing down and the jug hanging under it, the wrist hardly works.
 
 `carry_jug.py` does the whole trip with one hand: off a surface, back off, into the wing, drive 1.5 m with two quarter turns, out
@@ -55,10 +55,10 @@ again, onto a 90 cm high surface (about a washer).
 
 | Handle | Jug | `tall_onepost_tray` | `pitch_onepost_tray` |
 | --- | --- | --- | --- |
-| Centred over the jug, from 0.15, 0.45, 0.75, 1.10, 1.55 m | 5.1 kg, full | 5 of 5 | 5 of 5 |
-| | 2.5 kg | 5 of 5 | 5 of 5 |
-| 3 cm to one side, from 0.45, 0.75, 1.10 m | 5.1 kg | 0 of 3 | 3 of 3 |
-| | 2.5 kg | 3 of 3 | 1 of 3 |
+| Centred over the jug, from 0.15, 0.45, 0.75, 1.10, 1.55 m | 5.1 kg (11 lb), full | 5 of 5 | 5 of 5 |
+| | 2.5 kg (5.5 lb) | 5 of 5 | 5 of 5 |
+| 3 cm to one side, from 0.45, 0.75, 1.10 m | 5.1 kg (11 lb) | 0 of 3 | 3 of 3 |
+| | 2.5 kg (5.5 lb) | 3 of 3 | 1 of 3 |
 
 One run each. With an off-centre handle the jug hangs tilted (about 10 degrees in the misses looked at) and doesn't come to stand in the wing, which is narrower than in the
 first version (13 cm instead of 18; that one took 3 cm off-centre every time). Use a jug with a centred handle, or put it on by hand.
@@ -67,15 +67,15 @@ first version (13 cm instead of 18; that one took 3 cm off-centre every time). U
 printed parts that can't bend or break. Compare the bending moment at the shoulder with the one the published payload makes
 with the arm stretched out, 11 N·m (if that is how it was rated):
 
-| | Full jug, 5.1 kg | Half full, 2.5 kg |
+| | Full jug, 5.1 kg (11 lb) | Half full, 2.5 kg (5.5 lb) |
 | --- | --- | --- |
 | Taking it from a surface up to about 75 cm high (hand 28 to 31 cm from the lift) | 14 to 16 N·m | 7 to 8 N·m |
 | From higher up, or with a worse grip (up to 51 cm, first version's runs) | 18 to 26 N·m | 9 to 13 N·m |
 | Over the tray (about 15 cm) | 8 N·m | 4 N·m |
-| Force on the lift, the arm's own weight included | 82 to 90 N | 56 to 64 N |
+| Force on the lift, the arm's own weight included | 82 to 90 N (18 to 20 lbf) | 56 to 64 N (13 to 14 lbf) |
 
-The lift's 150 N is my estimate, not a published number, and so are the 40 N per finger and the friction of 1.0 on the handle.
-Before trusting a full jug to it, hang 5 kg from the real hand close to the column and look for flex.
+The lift's 150 N (34 lbf) is my estimate, not a published number, and so are the 40 N (9 lbf) per finger and the friction of 1.0 on the handle.
+Before trusting a full jug to it, hang 5 kg (11 lb) from the real hand close to the column and look for flex.
 
 ## Where the detergent can be stored
 
@@ -96,10 +96,10 @@ the one that loads the tray:
 
 ## Easier ways
 
-- **Tom puts the jug on the tray**, and it can stay there between washes: nothing to lift, any weight up to about 20 kg.
-- **A smaller bottle.** 46 fl oz is about 1.5 kg (est.), the published payload.
+- **A person puts the jug on the tray**, and it can stay there between washes: nothing to lift, any weight up to about 20 kg (44 lb).
+- **A smaller bottle.** 46 fl oz is about 1.5 kg (3.3 lb, est.), the published payload.
 - **A carrier with a handle over the middle** (a small tool caddy) for jugs with a handle to one side.
-- **One cup at a time** from a jug with a tap: [sim/detergent](../detergent/README.md). Tipping a 5 kg jug to pour is far beyond the wrist (3.4 N·m).
+- **One cup at a time** from a jug with a tap: [sim/detergent](../detergent/README.md). Tipping a 5 kg (11 lb) jug to pour is far beyond the wrist (3.4 N·m).
 
 ## Left out
 

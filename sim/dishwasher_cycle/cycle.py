@@ -53,8 +53,10 @@ def run_awake(ctrl, seconds):
     opt, bit = ctrl.m.opt, int(mujoco.mjtEnableBit.mjENBL_SLEEP)
     before = opt.enableflags
     opt.enableflags = before & ~bit
-    ctrl.run(seconds)
-    opt.enableflags = before
+    try:
+        ctrl.run(seconds)
+    finally:  # also when ctrl.safety ends the chore here
+        opt.enableflags = before
 
 
 def for_robot(ctrl, variant: str, **kw) -> Cycle:

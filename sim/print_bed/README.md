@@ -27,7 +27,7 @@ spots. `scene.layout(None)` gives the nominal room for debugging.
 ## What is physical and what is faked
 
 Physical: the sheet's mass and friction, the heatbed's magnet (an adhesion actuator,
-30 N), the two rear locating pins and the sheet's notches, the loose print, the gantry as
+30 N / 6.7 lbf), the two rear locating pins and the sheet's notches, the loose print, the gantry as
 an obstacle, the bin and its bar, the pad.
 
 Faked (the same list is printed into every run report):
@@ -36,20 +36,20 @@ Faked (the same list is printed into every run report):
   (2.5 N*m/rad, about what a 0.5 mm spring-steel sheet takes to bow 10 deg).
 - The print's adhesion is a weld that breaks once the sheet is bent past 6 deg. Real
   PEI lets go by an amount that depends on the plastic and the bed temperature.
-- Dirt is 36 virtual spots, cleaned when the pad presses on them with more than 2 N.
+- Dirt is 36 virtual spots, cleaned when the pad presses on them with more than 2 N (0.45 lbf).
   There is no liquid.
 - The printer's axes do not move. The gantry height comes from the mock OctoPrint's Z.
 - The sheet is modelled 254 mm wide, 241 mm deep and 1.1 mm thick, with two 30 x 25 mm
   tabs at its front corners for the grippers. A Prusa forum moderator gives the real
   sheet as 242 mm wide and 252 mm deep, so the model has width and depth swapped (about
   1 cm each), and the real sheet has no such tabs: its front edge overhangs the bed.
-  Measure Tom's sheet before trusting the grasp points.
+  Measure the real sheet before trusting the grasp points.
 - The bar across the bin (to bow the sheet over) and the pad's stand do not exist in
-  Tom's house. They are what the simulation says the robot would want.
+  a real house. They are what the simulation says the robot would want.
 - The base can move sideways, and each drive is a turn on the spot or a straight move.
   AhaRobot's real base is differential drive, so real routes need turn, drive, turn.
 - Routes are checked against the room's exact shapes (the robot's collision shapes and
   whatever it carries must stay 2 cm from everything). A real robot would need a map.
 - The base does not hold its place while it is not driving. It is held by a speed
-  controller only, so a steady push moves it, about 1 mm/s for every 3 N. A real base
+  controller only, so a steady push moves it, about 1 mm/s for every 3 N (0.67 lbf). A real base
   with braked or position-held wheels would not give way like that.

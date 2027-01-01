@@ -1,4 +1,4 @@
-"""Tipping a bowl up in the rack by its rim, so that a hand can then pinch the rim (Tom's ideas, 2026-12-31).
+"""Tipping a bowl up in the rack by its rim, so that a hand can then pinch the rim (the user's ideas, 2026-12-31).
 
 One hand reaches under the rim of a bowl that lies upside down and lifts that side:
   finger   with a bare closed fingertip, the hand sloping so that the tip comes in under the rim between the wires;

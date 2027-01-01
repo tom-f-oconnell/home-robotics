@@ -200,3 +200,20 @@ def test_pairs_socks_from_the_robots_camera(robot):
     good, wrong, _, _ = socks_eval.judge(truth, F)
     assert -1 not in truth and len(truth) == n
     assert wrong == 0 and good >= 2
+
+
+def test_arranged_dressers_suit_the_tray():
+    for seed in range(20):
+        home = dr.random_home(seed, arranged=True)
+        assert {r.type for r in home.regions} == set(dr.TYPES)
+        assert all(r.drawer < 3 and r.style == "flat" and r.facing in ("front", "back") for r in home.regions)
+
+
+def test_marker_corners_outside_the_picture_are_left_alone():
+    import tray_eyes
+
+    grey = np.zeros((100, 120), np.uint8)
+    grey[40:70, 50:80] = 255
+    uv = tray_eyes.finer(grey, [[51.0, 41.0], [-3.0, 20.0], [119.5, 50.0], [60.0, 130.0]])
+    assert np.abs(uv[0] - [49.5, 39.5]).max() < 0.5
+    assert (uv[1:] == np.array([[-3.0, 20.0], [119.5, 50.0], [60.0, 130.0]], np.float32)).all()

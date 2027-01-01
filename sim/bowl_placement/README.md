@@ -1,6 +1,6 @@
 # How to put bowls in the dishwasher so that the robot can take them out again
 
-Tom's questions (2026-12-31): which way should a bowl lie so that it gets clean, drains, and above all can be picked up again?
+The questions (2026-12-31): which way should a bowl lie so that it gets clean, drains, and above all can be picked up again?
 Can one hand tip it up for the other? Would a hook on a finger help?
 
 **Short answer: use the wide fingers (`wide_flat_pads`, 18 cm opening) and lay bowls upside down.** The hand then takes a bowl
@@ -41,7 +41,7 @@ would fill with water. Upside-down bowls stayed 160 to 180 degrees over.
 
 ## By camera
 
-Tom, 2027-01-01: find the bowls by camera. With `--vision` the robot finds the bowls and its own place with its head camera
+Added 2027-01-01: finding the bowls by camera. With `--vision` the robot finds the bowls and its own place with its head camera
 (`bowl_eyes.py`; the finder is in `../../robot/vision/bowls.py`), and plans on its own map. Wide fingers, both robots, four kinds of bowl, on layouts
 that weren't used for fixing the robot's moves (the finder alone had been tried beside plates):
 

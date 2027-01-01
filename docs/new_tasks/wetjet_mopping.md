@@ -1,9 +1,9 @@
 # Mopping with a Swiffer WetJet: input needed and time taken
 
-Asked for by Tom on 2026-12-30 at 02:01 UTC, as one of six new tasks. Simulation only.
+Asked for by the user on 2026-12-30 at 02:01 UTC, as one of six new tasks. Simulation only.
 How it works and how to run it: [sim/mopping/README.md](../../sim/mopping/README.md).
 
-## Input needed from Tom
+## Input needed from the user
 
 | Time (UTC) | Question | Answer |
 | --- | --- | --- |
@@ -46,10 +46,10 @@ Videos (60x speed) are in the project files under `home-robotics-sim/mopping/`.
 
 ## Choices made without asking
 
-- The mop leans in an open fork on the hall wall beside the doorway. How Tom stores it is not known.
+- The mop leans in an open fork on the hall wall beside the doorway. How the user stores it is not known.
 - The spray button is on the upper face of the grip, where a thumb would be. It started on the
   lower face, where the pitch arm could not reach it. The listings only say "on the handle".
-- 8 N to press the button, 4 mm of travel, pad friction 0.45, and how the weight is spread are guesses.
+- 8 N (1.8 lbf) to press the button, 4 mm of travel, pad friction 0.45, and how the weight is spread are guesses.
   Length (46 in), head (11 x 5 in), and spray reach (about 48 cm) come from shop listings and reviews.
 - One round, from the far end to the doorway. A second round after the floor dries is possible
   (`rounds=2`); on paper it adds about 4% of the open floor. Not run yet.
@@ -67,7 +67,7 @@ Videos (60x speed) are in the project files under `home-robotics-sim/mopping/`.
 - The base does not drift, and its wheels do not slip or leave tracks.
 - The spray can go up to about 20 cm past the end of the strokes, so it may wet furniture feet.
 
-## Useful to know from Tom, when convenient
+## Useful to know from the user, when convenient
 
 1. A photo of the grip with its button, and of how the mop is stored.
 2. Whether chairs may be moved out of the way first, and where they may wait.
@@ -110,7 +110,7 @@ chair left in place are the current ones.
 | 08:56 to 09:58 | 3:39 | The runs without the chair move showed four more faults: a wrist brushed the wall, pushing the mop had pushed the base back into a wall (up to 9 cm), the still dry mop counted as wetting the hall, and the robot kept pushing when the mop caught on the sofa. All fixed; it now feels a caught mop by how far its joints trail, and stops that stroke |
 | 10:26 | 4:07 | **All 8 runs, same code, every check passed** |
 
-No answer from Tom was needed to do this.
+No answer from the user was needed to do this.
 
 ### Choices made without asking
 
@@ -122,7 +122,7 @@ No answer from Tom was needed to do this.
 
 ### Still faked
 
-- The chair weighs 4.5 kg on felt pads (friction 0.3), and its back is a flat board 2.4 cm thick
+- The chair weighs 4.5 kg (9.9 lb) on felt pads (friction 0.3), and its back is a flat board 2.4 cm thick
   with a clear top edge. A heavy chair, bare feet on a rough floor, or a rounded back is untested.
 - The simulator says where the chair is, unless the robot goes by camera. The hall is empty and wide.
 - Drying is a skipped wait.
@@ -132,7 +132,7 @@ No answer from Tom was needed to do this.
 ## Add-on: finding things by camera (started 2027-01-01 03:40 UTC)
 
 Until now the simulator told the robot where it stood, where the mop and its head were, and where the
-furniture was. Tom asked for such gaps to be closed in all tasks. With `HOMEBOT_EYES=1` the robot uses
+furniture was. The user asked for such gaps to be closed in all tasks. With `HOMEBOT_EYES=1` the robot uses
 its head camera for all of this. It is off by default.
 
 What the robot has to cope with in these runs:
@@ -145,7 +145,23 @@ How it does it: it looks over the room from the hall and the doorway, finds its 
 corrects the map piece by piece. It looks at the chair before and after gripping. In the hand, the mop is found by
 fitting its shape to the picture, about every 0.4 s while it is steered.
 
-RESULTS
+Whole rooms by camera, chair moved out first (task `mop_room_chairs`), one run each. The code changed between runs as faults
+turned up, so this is not one finished version tried eight times.
+
+| Robot, layout | Code | Share of planned floor | Of open floor | Wheels dry | Mop hung up | Chair back | Spots left out |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| pitch_onepost, 2 | be64f38 | 91% | 52% | yes | yes, 8 mm off | 14 mm off | 2 |
+| pitch_onepost, 1 | be64f38 | 96% | 64% | one wheel, once | yes, 9 mm off | 12 mm off | 0 |
+| pitch_onepost, 1 | 847ae3a | 96% | 64% | yes | yes, 7 mm off | no, left in the hall | 0 |
+| tall_onepost, 2 | be64f38 | 95% | 59% | yes | yes, 3 mm off | 18 mm off | 0 |
+| tall_onepost, 2 | 2853fc8 | 88% | 53% | yes | not tried, run ended | not tried | 3 |
+| tall_onepost, 1 | 847ae3a | 87% | 53% | yes | not tried, run ended | not tried | 3 |
+| tall_onepost, 2 | 561b775 | 89.7% | 52% | yes | yes, 2 mm off | 22 mm off | 3 |
+| tall_onepost, 1 | 561b775 | 94% | 58% | yes | yes, 4 mm off | 1 mm off | 5, then a round for the gaps |
+
+Runs stopped early are not in the table: three when a dragged mop wet the floor under the wheels (pitch_onepost, layout 1, after spot 10; tall_onepost, layout 1,
+after spot 15, twice), and one halfway, dry, when the user asked to focus on the cheaper robot (pitch_onepost, layout 1, 17 of 32 spots).
+The last fixes, going back for gaps and less room for the chair, were tried on pitch_onepost only in short runs, which passed.
 
 ### What went wrong on the way
 
@@ -155,8 +171,9 @@ RESULTS
 | A wheel rolled on wet floor | The handle had slid in the hand, so the wet pad dragged while driving | It lifts the hand higher by as much as the handle has slid |
 | A wheel rolled on wet floor again, once | With the mop in the air, the robot took it to hang 4 cm higher than it did | It works out where on the handle its hand is while the head stands on the floor, and keeps that once the mop is lifted |
 | A wheel rolled on wet floor twice more, one robot each | The pad dragged during the drive after a spot. In a replay of that drive it did not, so the cause is not certain | The mop hangs about 7 cm up instead of 4, and the robot looks at it once more when it is in the air. With a 6 cm error put in on purpose it stays clear |
-| Spots left out, so only 87 to 88% of the planned floor got mopped | The floor the robot had to step on had got wet beyond the plan | If it got less than 92% by its own record, it waits until the floor is dry and goes back for the gaps |
+| Spots left out, so only 87 to 88% of the planned floor got mopped | The floor the robot had to step on had got wet beyond the plan | If it got less than 95% by its own record, which reads a few percent high, it waits until the floor is dry and goes back for the gaps |
 | Robot stopped with the mop in its hand | It gave up the whole task when the floor mopped fell short | It still hangs up the mop and brings the chair back |
+| An arm brushed the doorway wall with 5.5 N (1.2 lbf) while reaching for the spray button (tall_onepost, layout 1, 561b775) | Planning only ruled out touching, and the robot's own place is about 1 cm off | The pressing arm keeps 2 cm from walls and furniture |
 | Chair left in the hall | The chair sat 2.5 cm more to one side in the hands, and the robot saw no room at the table | It accepts up to 2 cm less room |
 | Tall robot lost its hold after 11 spots | Not found out; its fingers had closed beside the handle after a change of grip | It changes its grip less often, and catches a handle it closed beside. That last part has not been needed since, so it is untested |
 | Spray button missed | The mop head looks the same from both sides, so the robot had the handle turned the wrong way; and it could not tell how deep in the hand the handle lay | It knows how far a handle can turn in the fingers, and tries the handle at the palm and at the fingertips |
@@ -178,4 +195,6 @@ RESULTS
 - The walls and the furniture's shapes are on the map. Only the furniture's places are looked up.
 - The arms' joint angles, and feeling whether the fingers touch something.
 - The robot knows at once whether the pump runs, as if it heard it.
+- The simulated walls are 1 m high, so that one can look in. An arm higher than that could pass through them unnoticed. The pressing arm plans
+  with full-height walls; the other moves do not.
 - Plain colours and even light. No glare from a wet floor, and no clutter.

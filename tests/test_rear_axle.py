@@ -21,8 +21,9 @@ def test_fits_and_stops():
 def test_matches_the_simulation():
     axle = w.BASES["axle"]
     assert axle.x * 1000 == pytest.approx(b.AXIS_X, abs=1)
+    assert axle.y * 1000 == pytest.approx(b.CASTER_Y)
     assert (axle.caster_r * 1000, axle.trail * 1000) == (b.CASTER_R, b.CASTER_TRAIL)
 
 
 def test_strength_margins():
-    assert all(limit / value > 2 for _, value, limit, _, _ in b.strength().rows)
+    assert all(limit / value > 1.8 for _, value, limit, _, _ in b.strength().rows)

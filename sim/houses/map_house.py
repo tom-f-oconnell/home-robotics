@@ -171,18 +171,24 @@ def main():
     a.add_argument("--robot", default="tall_onepost")
     a.add_argument("--seed", type=int, default=0)
     a.add_argument("--junk", type=int, default=12)
+    a.add_argument("--in-doors", type=int, default=0, help="so many more loose things, each in the middle of a doorway")
+    a.add_argument("--leave", action="store_true", help="don't let it move things out of its way")
     a.add_argument("--pictures", type=int, default=360)
     a.add_argument("--out", type=Path, default=Path("outputs/houses"))
     a = a.parse_args()
     out = a.out / f"{a.house}_{a.robot}_{a.seed}"
     (out / "shots").mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    h = hs.make_house(a.house, a.robot, a.seed, a.junk)
+    h = hs.make_house(a.house, a.robot, a.seed, a.junk, in_doors=a.in_doors)
     print(f"house {a.house}: {len(h.truth.rooms)} rooms, {len(h.things)} things, no room for {h.missing or 'none'}", flush=True)
     rng = np.random.default_rng(a.seed)
     start = free_start(h, None, rng)
     b = SimBase(h, start, a.seed)
+    b.keep = out
     e = Recorder(b, Slam(out / "home.db"), start, out / "shots", log=lambda s: print(s, flush=True))
+    if a.leave:
+        e.aside = None
+    before = reachable(h, start, b.body)
     try:
         st = e.run(most_pictures=a.pictures)
     finally:
@@ -192,14 +198,15 @@ def main():
     res, got = score(h, e, st, first, b.body)
     res = dict(house=a.house, robot=a.robot, seed=a.seed, pictures=b.pictures, driven_m=round(e.total, 1), recognised=len(e.links),
                wheels_alone_off_m=round(float(np.hypot(*(compose(first, b.odom) - b.true)[:2])), 2),
-               bumped_into=b.touched, ran_over=sorted(b.ran_over), minutes=round((time.time() - t0) / 60, 1), missing=h.missing, junk_n=a.junk) | res
+               bumped_into=b.touched, ran_over=sorted(b.ran_over), minutes=round((time.time() - t0) / 60, 1), missing=h.missing, junk_n=a.junk, in_doors=a.in_doors,
+               reachable_m2_as_it_lay=round(before.sum() * CELL**2, 1), moved=b.moved, in_the_way=e.aside.log if e.aside else None) | res
     (out / "run.json").write_text(json.dumps(res, indent=1))
     (out / "real.json").write_text(json.dumps([dict(name=t.name, kind=t.kind, pos=t.pos.tolist(), half=t.half.tolist(), yaw=t.yaw, room=t.room)
                                               for t in h.things]))
     picture(h, e, got, out / "map.png")
     import pickle
 
-    (out / "floor.pkl").write_bytes(pickle.dumps(dict(views=e.map.views, clear=e.map.clear, felt=e.map.felt, bold=e.map.bold, poses=e.poses)))
+    (out / "floor.pkl").write_bytes(pickle.dumps(dict(views=e.map.views, clear=e.map.clear, felt=e.map.felt, laid=e.map.laid, bold=e.map.bold, poses=e.poses)))
 
     ids = sorted(e.shots)
     np.savez_compressed(out / "map.npz", state=st, x0=e.map.x0, start=start, ids=ids, poses=[e.poses.get(k, np.full(3, np.nan)) for k in ids],

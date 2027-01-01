@@ -11,8 +11,8 @@ How to run it, and which parts other scenes can use: [sim/cat_wet_food/README.md
 | | |
 | --- | --- |
 | Asked | 2026-12-30 02:01 UTC |
-| Questions put to Tom | none |
-| Input from Tom | the request, with its hints about the tab, the spoon and the pedal |
+| Questions put to the user | none |
+| Input from the user | the request, with its hints about the tab, the spoon and the pedal |
 | Every step works, tested piece by piece | about 03:18 UTC (77 min) `tall_onepost`; 03:43 UTC (102 min) `pitch_onepost` |
 | First run without a break that served the food and put can and lid in the trash | about 05:00 UTC (3 h), both robots |
 | First run without a break passing every step and every check | about 05:15 UTC (3 h 15 min) `tall_onepost`; about 05:55 UTC (3 h 55 min) `pitch_onepost` |
@@ -21,7 +21,7 @@ How to run it, and which parts other scenes can use: [sim/cat_wet_food/README.md
 A plausible solution, in pieces, took 1 h 20 min. Making it run in one go on several layouts took more than twice as long again. Part of that was merging:
 four other threads changed the same arm code at the same time.
 
-## Tom's two questions
+## The user's two questions
 
 **A separate tool to get under the tab? Yes.** The gap under a tab is about 2 mm (assumed), too thin for these
 fingertips. The simulated tool is a handle with a thin steel toe, held by the hand pointing down. The toe slides under
@@ -30,18 +30,18 @@ touches its sharp edge, and the robot tips it off over the trash.
 
 - A can also needs something to hold it down. Here that is a holder on the counter with two lips over the rim.
   The can may shift up to 8 mm in it while the lid comes off. The next steps look for it again.
-- Raising the ring took up to 49.5 ± 10.3 N on an 8.5 cm can
+- Raising the ring took up to 49.5 ± 10.3 N (11 ± 2.3 lbf) on an 8.5 cm can
   ([Wenk et al. 2016](https://srv-clst-301-data66.zhaw.ch/bitstream/11475/2073/2/2016_Wenk_Evaluation%20of%20the%20Accessibility%20of%20Selected%20Packaging.pdf)).
-  A patent gives about 18 N to pop and 44 N to pull for ordinary ends
-  ([WO2009002715A2](https://patents.google.com/patent/WO2009002715A2/en)). The simulation uses 50 N and 45 N.
-- The lift can pull 150 N, so the arm is strong enough. The grip is the weak spot: a 40 N squeeze with friction 1.5
-  (assumed) holds 60 N, and on one of the first four layouts the opener was pulled out of the hand at 59 N. The handle should have
+  A patent gives about 18 N (4 lbf) to pop and 44 N (9.9 lbf) to pull for ordinary ends
+  ([WO2009002715A2](https://patents.google.com/patent/WO2009002715A2/en)). The simulation uses 50 N (11 lbf) and 45 N (10 lbf).
+- The lift can pull 150 N (34 lbf), so the arm is strong enough. The grip is the weak spot: a 40 N (9 lbf) squeeze with friction 1.5
+  (assumed) holds 60 N (13 lbf), and on one of the first four layouts the opener was pulled out of the hand at 59 N (13 lbf). The handle should have
   a ridge that sits in a groove across the finger pads. The simulation stands in for that with a higher friction on that handle.
-- A level hand resists only about 17 to 20 N up or down, because the small wrist and elbow motors carry it. So the hand has to point down for this pull.
+- A level hand resists only about 17 to 20 N (3.8 to 4.5 lbf) up or down, because the small wrist and elbow motors carry it. So the hand has to point down for this pull.
 
 **The pedal: let the base press it.** A small wedge on the robot's front and a 3 cm block taped to the pedal are enough. Both hands
-stay free: one holds the can, the other the hook with the lid. In the simulation the base pushes with 75 to 120 N to press a 35 N pedal (assumed), because the wedge is steep.
-A longer wedge or a roller should cut that to about 35 to 45 N (estimate, not simulated). The trash can has to stand against a wall.
+stay free: one holds the can, the other the hook with the lid. In the simulation the base pushes with 75 to 120 N (17 to 27 lbf) to press a 35 N (7.9 lbf) pedal (assumed), because the wedge is steep.
+A longer wedge or a roller should cut that to about 35 to 45 N (7.9 to 10 lbf, estimate, not simulated). The trash can has to stand against a wall.
 An arm could press it too, by estimate, with the hand pointing down, but the robot would then have to put down either the can or the sharp lid. That was not simulated.
 
 ## Results
@@ -57,19 +57,19 @@ the food on the mat, can and lid in the trash, the trash can shut, the tools hun
 The last fix, for `pitch_onepost` layout 2, tilts the hook to 90 degrees where it can, and shakes again if the lid still hangs. After it, that layout and the three new
 ones were run in full. The other layouts were not run in full again; the throwing-away step alone was repeated on four cases and passed.
 
-The strongest pull on the tab was 50 to 55 N. The larger can (`CAN_SIZE=5.5oz`) has not been run.
+The strongest pull on the tab was 50 to 55 N (11 to 12 lbf). The larger can (`CAN_SIZE=5.5oz`) has not been run.
 
 ### What went wrong on the way, and what fixed it
 
 - **The hook landed on the tab instead of in its ring.** It had 0.9 mm of clearance on one side and 2.9 mm on the other. It is now centred, checks that it reached the lid, and tries again if not.
-- **The arm sprang up when the tab popped**, tore the lid and threw it off the hook. Under a 50 N pull the pitch arm gives about 14 mm. The arm now brakes as soon as the pull is gone. A real arm will do this too, so test it with a cheap can and no cat.
+- **The arm sprang up when the tab popped**, tore the lid and threw it off the hook. Under a 50 N (11 lbf) pull the pitch arm gives about 14 mm. The arm now brakes as soon as the pull is gone. A real arm will do this too, so test it with a cheap can and no cat.
 - **The can jammed in its holder** when the hand moved fast, trailed its commands and tilted by 2 degrees. It now slides slowly.
 - **The pitch arm hit its own base at the trash can.** It can only tilt a hand in the upright plane through its shoulder, so the skill now works that angle out, and lets go of the can with the hand pointing down.
 - **On one layout the lid stayed on the hook**, tilted by only 60 degrees, and the task went on to serve the dish. The hook now tilts further, and the task stops if the lid is not in the trash can.
 
 ## By camera (follow-up, 1 January 2027)
 
-Tom asked at 03:39 UTC on 2027-01-01 for the places that still came from the simulator to be found by camera. Claude asked no questions.
+The user asked at 03:39 UTC on 2027-01-01 for the places that still came from the simulator to be found by camera. Claude asked no questions.
 With `HOMEBOT_EYES=1` the robot starts with a map that is centimetres out, cans turned any way, and cameras that sit a little differently than it
 believes. It finds the can, which of two foods it is, the way its tab points, the dish, the mat, the holder, the tools in their stand and the trash can itself.
 
@@ -111,7 +111,7 @@ Two limits were eased for runs by camera: the can may sit 6 mm off in its holder
 
 ## Choices Claude made without asking
 
-- The food is turned out by tipping the can over the dish after the spoon has gone round once, as Tom does with a spoon.
+- The food is turned out by tipping the can over the dish after the spoon has gone round once, as the user does with a spoon.
 - The spoon has the same handle as the opener, and both hang in a stand next to the can holder.
 - The dish is 17 cm across. On a 14 cm one the food lay where the inner finger has to go.
 - 3 oz can (85 g of food, 6.4 cm across). `CAN_SIZE=5.5oz` builds the larger one.
@@ -133,4 +133,4 @@ Two limits were eased for runs by camera: the can may sit 6 mm off in its holder
 ## Before a real robot does this
 
 - Watch the lid. If it falls off the hook or does not end up in the trash can the task stops, and a person has to pick it up. Keep the cat out until the lid is in the trash.
-- Measure the pull on Tom's own cans with a luggage scale through the tab, and the pedal with a kitchen scale.
+- Measure the pull on the user's own cans with a luggage scale through the tab, and the pedal with a kitchen scale.

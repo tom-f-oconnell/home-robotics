@@ -117,9 +117,9 @@ The base still drives with `drive_base`, which checks the chassis but not the ar
 - Visual meshes simplified part by part, to within about 0.5 mm (35 MB to 15 MB). Collisions simplified: boxes for the chassis and
   column, convex hulls for arm links, 8 convex slices along each curved finger.
 - Effort limits: STS3215 stall torque 35 kg·cm ≈ 3.4 N·m (paper), doubled for the dual-servo
-  shoulder/elbow. **Estimated:** lift force 150 N, gripper force 40 N per finger, and all
+  shoulder/elbow. **Estimated:** lift force 150 N (34 lbf), gripper force 40 N (9 lbf) per finger, and all
   position gains, damping and armature. Upstream has zeros for all of these.
-- Wheels are visual only. Base mass is the URDF's 17 kg; the paper's 51 kg includes the
+- Wheels are visual only. Base mass is the URDF's 17 kg (37 lb); the paper's 51 kg (112 lb) includes the
   battery, PC and power station, which don't matter for a kinematically driven base.
 - Head and wrist cameras sit at the lenses drawn in the upstream meshes. The head tilt's
   zero is my choice: the camera looks 55 degrees down there, at a table or counter. To see a
@@ -129,8 +129,8 @@ The base still drives with `drive_base`, which checks the chassis but not the ar
 
 `check_model.py`: home pose holds under gravity (1.6 mm drift); every actuator moves its
 joint; the gripper reaches the floor (lift 0, wrist down) and 1.5 m (full lift, wrist up);
-1.5 kg hanging at the gripper with the arm stretched out sags 9 mm and needs 2.9 of the
-3.4 N·m the wrist pitch servo has, so **the paper's 1.5 kg rating has little margin at
+1.5 kg (3.3 lb) hanging at the gripper with the arm stretched out sags 9 mm and needs 2.9 of the
+3.4 N·m the wrist pitch servo has, so **the paper's 1.5 kg (3.3 lb) rating has little margin at
 full reach**; a 300 g box is grasped from a 75 cm table and lifted 20 cm by the scripted
 IK controller in `aharobot_utils.py`. The robot alone simulates at about 90x real time on
 a 4-core cloud CPU.

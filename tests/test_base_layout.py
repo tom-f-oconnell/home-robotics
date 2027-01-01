@@ -17,6 +17,11 @@ def test_fits():
     layout.check()
 
 
+def test_cover_clears_everything():
+    from robot.cad import robot_base
+    assert robot_base.check_cover() == []
+
+
 def test_hangers_are_strong_enough():
     assert layout.hanger_stress(2 * layout.PLATES * balance.PLATE_KG) < 250 / 2
 

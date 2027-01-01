@@ -70,13 +70,13 @@ A **momentary, normally open push button**: it connects while pressed and spring
 9. Screw the servo driver to the cover, the tag plate to the body, and the tag box to the plate. Glue on the tags as labelled in the PDF, with their text upright. The top one has its bottom edge to the front.
 
 **Wiring:** both servos share the driver's servo bus. The driver takes 12 V from the adapter and USB from the PC. The camera has its own USB cable. The button goes between a pin and
-ground of one of the spare ESP32 boards, with the pin's internal pull-up on, because Waveshare's page doesn't say whether the driver has free pins.
+ground of a separate ESP32 board, with the pin's internal pull-up on, because Waveshare's page doesn't say whether the driver has free pins.
 
 ## What was checked
 
 - **Fit:** no part overlaps another or the real hand, with the fingers closed to fully open (12 cm) and the trigger through its whole travel.
 - **Hand size:** 20 mm between guard and trigger for the finger, 95 mm of grip, 32 x 34 mm thick. Tight with gloves.
-- **Strength:** by hand calculation, a 30 N squeeze against the stop bends the peg at about 7 MPa, and 30 N at the fingertips bends the upright plate at about 5 MPa. PETG takes several times that.
+- **Strength:** by hand calculation, a 30 N (6.7 lbf) squeeze against the stop bends the peg at about 7 MPa, and 30 N (6.7 lbf) at the fingertips bends the upright plate at about 5 MPa. PETG takes several times that.
 - **Tags:** in simulated pictures from the OV9281 camera (75 degrees, 1280 x 800, some blur and noise), from random directions behind and around the hand:
 
 | Camera distance | Found | Fingertip error, median | 95% below |

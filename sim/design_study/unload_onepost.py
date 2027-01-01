@@ -295,10 +295,14 @@ def rest(ctrl, robot, side):
     ctrl.run(0.5)
 
 
-def run(robot, seed, t, shelf="shelf_0_0", on_step=None, counter_only=False):
+def run(robot, seed, t, shelf="shelf_0_0", on_step=None, counter_only=False, safety=None):
+    """safety(ctrl, env) -> a safe_stop.SafeStop, to hold still near people and end early if need be."""
     env = build(robot, seed, t in UPPER)
     ctrl = al.Controller(env.model, env.data, on_step=on_step)
     ctrl.run(1.0)
+    if safety is not None:
+        ctrl.safety = safety(ctrl, env)
+        return run_safely(ctrl, env, robot, t, shelf)
     notes, res = [], dict(counter=False, shelf=False)
     use_arm("r")
     for it in [i for i in env.layout.to_unload if i.type == t]:  # whichever of the kind comes out
@@ -316,6 +320,88 @@ def run(robot, seed, t, shelf="shelf_0_0", on_step=None, counter_only=False):
         res["stage"] = "shelf: " + tr.stage
         notes += tr.notes
     return res | dict(notes=notes)
+
+
+def run_safely(ctrl, env, robot, t, shelf):
+    """The same under ctrl.safety (robot/aharobot/safe_stop.py). If it has to end early: a dish from the rack goes on to the
+    counter, one on its way to the shelf goes back to where the left arm picked it up. It finishes first what is worse
+    to leave halfway: getting a dish out of the rack, and putting it on the shelf once the hand is going in."""
+    from safe_stop import NotStarted, StopChore, Spot, kind_of, mass
+
+    m, d, S = env.model, env.data, ctrl.safety
+    notes, tr, it = [], None, None
+    up = LIFT_OUT[scene.ITEM_TYPES[t].kind]
+
+    def busy():
+        hand = g.tcp_pose(m, d, fs.S)[0]
+        if fs.S == "l":
+            return (tr.stage in ("place", "plan push", "push in", "done") or S.picked is not None and S.holding()
+                    and hand[2] < S.picked[0][2] + 0.13)
+        if S.picked is None or hand[1] < 0 and hand[2] < S.picked[0][2] + up - 0.03:  # among the other dishes, or nothing held yet
+            o, Rr = env.frame_pose("upper_rack" if t in UPPER else "lower_rack")
+            q = Rr.T @ (hand - o)
+            return bool(np.all(np.abs(q[:2]) < 0.35) and q[2] < 0.35)
+        low = d.xpos[m.body(it.name).id]
+        return bool(low[1] > -0.10 and low[2] < scene.COUNTER_Z + 0.20 and hand[2] < scene.COUNTER_Z + 0.25)
+
+    S.defer = busy
+    res = dict(counter=False, shelf=False, stage="")
+    try:
+        use_arm("r")
+        for it in [i for i in env.layout.to_unload if i.type == t]:
+            S.item(it.name, kind_of(t), mass(m, it.name), "r")
+            res["stage"] = from_rack(ctrl, env, it.name, t, notes)
+            if res["stage"] not in ("plan pick", "grasp"):
+                break
+        if res["stage"] == "held":
+            res["stage"] = to_counter(ctrl, env, it.name, t, notes)
+        res["counter"] = res["stage"] == "on counter"
+        if res["counter"]:
+            rest(ctrl, robot, "r")
+            tr = al.Trial(it.name, t)
+            use_arm("l")
+            S.item(it.name, kind_of(t), mass(m, it.name), "l")
+            res["shelf"] = bool(fs.pick(ctrl, env, it, t, tr) and fs.put_on_shelf(ctrl, env, it, t, tr, shelf))
+            res["stage"] = "shelf: " + tr.stage
+    except NotStarted as why:
+        res["stage"] = f"not started: {why}"
+    except StopChore as why:
+        notes.append(f"stopped with the {'left' if fs.S == 'l' else 'right'} arm{' at ' + tr.stage if tr else ''}: {why}")
+        res["stage"] = f"stopped: {why}"
+        if S.holding():
+            if fs.S == "r":
+                x = al.STAGE[0]
+                spots, put = [Spot("counter", (x, 0.1), 20.0)], lambda _: to_counter(ctrl, env, it.name, t, notes) == "on counter"
+            else:
+                spots, put = [Spot("where it was", tuple(S.picked[0][:2]), 15.0)], lambda _: back_to(ctrl, it.name, S.picked, notes)
+            notes.append(S.put_down(spots, put))
+        if not S.holding():
+            S.retreat(lambda: rest(ctrl, robot, fs.S))
+    return res | dict(notes=notes + (tr.notes if tr else []), item=it.name)
+
+
+def back_to(ctrl, name, picked, notes) -> bool:
+    """Put a dish back on the counter with the hand where it was when it took it (left arm: backs away from the counter first)."""
+    m, d, S = ctrl.m, ctrl.d, fs.S
+    p, R = picked
+    at = p + 0.003 * Z
+    plate = R[2, 2] > -0.5 and abs(R[1, 2]) > 0.9  # held level, by the rim that hangs over the edge
+    out = at - 0.10 * Y if plate else at + 0.12 * Z
+    pl = fs.plan(ctrl, [[(at + 0.22 * Z, R), (at + 0.10 * Z, R), (at, R), (out, R)]], 2, [name], stats := {}, held=True, tries=2500)
+    if pl is None:
+        notes.append(f"no pose puts it back {stats}")
+        return False
+    base, qs, _ = pl
+    g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.1, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
+    g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
+    fs.raise_to(ctrl, qs[0], 3.0)
+    g.drive_base(ctrl, *base, clear_y=None)
+    for q, s in zip(qs[:3], (0.5, 1.0, 1.0)):
+        fs.go(ctrl, q, s)
+    g.set_gripper(ctrl, S, 0.05, seconds=0.8)
+    fs.go(ctrl, qs[3], 1.0)
+    g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
+    return not g.holding(m, d, S, name)
 
 
 def main():

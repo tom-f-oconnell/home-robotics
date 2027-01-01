@@ -5,32 +5,37 @@ Designed on 2027-01-01. Nothing has been built, and every weight but the battery
 
 ![The base without its cover](img/robot_base.png)
 
-- **Battery** (24 V 50 Ah, 9.6 kg): upright in the open bay left of the centre rail, as far forward and as low as it fits.
+With the [cover, switches and sensors](safety.md):
+
+![The base with its cover drawn see-through](img/robot_base_covered.png)
+
+- **Battery** (24 V 50 Ah, 9.6 kg / 21 lb): upright in the open bay left of the centre rail, as far forward and as low as it fits.
   Its underside is 62 mm above the floor and its middle 25.5 cm behind the front wheels' axle.
-- **Weight plates**, one set of four 5 lb plates (9 kg): in the right bay, opposite the battery. There is room for a second set behind them.
+- **Weight plates**, one set of four 5 lb plates (9 kg / 20 lb): in the right bay, opposite the battery. There is room for a second set behind them.
 - **Electronics**: on three plywood boards on top of the frame, where they can be reached by lifting the roof. The axle's bearings
   take the place of AhaRobot's electronics box.
 
 ## Does it stand?
 
-The slope, in degrees, at which the robot tips over. Braking counts the same: 10 degrees is braking at 1.7 m/s², 14 is 2.5.
-Both arms are stretched as far as they go in one direction, at the top of the lifts, with 1.5 kg in each hand.
+The slope, in degrees, at which the robot tips over. Braking counts the same: 9 degrees is braking at 1.5 m/s², 13 is 2.2.
+Both arms are stretched as far as they go in one direction, at the top of the lifts, with 1.5 kg (3.3 lb) in each hand.
 
 | Setup | Weight | Reaching forwards | Left | Right | Backwards | Worst while driving, arms folded |
 | --- | --- | --- | --- | --- | --- | --- |
-| Axle, no plates | 54 kg | 14 | 10 | 13 | 25 | 24 |
-| **Axle, one set (chosen)** | **63 kg** | **16** | **15** | **14** | **28** | **28** |
-| Axle, two sets | 72 kg | 21 | 19 | 15 | 30 | 29 |
-| Stock casters, no plates | 50 kg | 10 | 12 | 15 | 18 | 24 |
-| Stock casters, one set | 59 kg | 13 | 17 | 16 | 20 | 28 |
-| Stock casters, two sets | 68 kg | 18 | 21 | 17 | 21 | 30 |
+| Axle, no plates | 54 kg (119 lb) | 14 | 9 | 12 | 25 | 22 |
+| **Axle, one set (chosen)** | **63 kg (139 lb)** | **16** | **13** | **13** | **28** | **28** |
+| Axle, two sets | 72 kg (159 lb) | 21 | 17 | 13 | 30 | 27 |
+| Stock casters, no plates | 50 kg (110 lb) | 10 | 12 | 15 | 18 | 24 |
+| Stock casters, one set | 59 kg (130 lb) | 13 | 17 | 16 | 20 | 28 |
+| Stock casters, two sets | 68 kg (150 lb) | 18 | 21 | 17 | 21 | 30 |
 
-- **One set of plates is enough to start with.** It raises the worst case from 10 to 14 degrees. A second set adds less than 1, because the
+- **One set of plates is enough to start with.** It raises the worst case from 9 to 13 degrees. A second set adds less than 1, because the
   worst direction is then sideways, towards the plates.
 - **The pivoting axle helps here.** Its casters are 10 cm further back, which adds 3 to 4 degrees forwards, the weakest direction with
-  stock casters. It costs 1 to 3 sideways.
-- **With the axle, a front wheel lifts a little before the robot tips**: at 12.5 degrees in the worst case with one set. The body then
-  rocks up to 4 degrees, onto the axle's stop.
+  stock casters. It costs 3 to 4 sideways, partly because
+  its casters are also 3.6 cm further in on each side, so that the cover fits through narrower doors. Left where they were, the worst case would be 14 degrees.
+- **With the axle, a front wheel lifts a little before the robot tips**: by less than 1 degree in the worst case with one set. The body then
+  rocks onto the axle's stop, at most 4 degrees.
 - Moving the battery or the plates elsewhere in the two bays made the worst case 0 to 1 degree worse.
 
 This is a static calculation on a rigid robot. It leaves out soft tyres, the lifts flexing and a push from a person. So the robot should still
@@ -62,7 +67,7 @@ Four equal U-shaped hangers, screwed to the inside of the frame's rails, carry a
 Also 16 of the 30-series M6 T-nuts, from the pack already in the [buying guide](../BUYING_GUIDE.md).
 
 Checks in `python -m robot.cad.base_layout`: nothing touches the frame, wheels, lift motors or axle, with the axle rocked either way and the casters
-turned to every 45 degrees. The hangers bend at 2.5 times the load of two sets of plates with a jolt of 3 times their weight.
+turned to every 45 degrees. A test checks the same for the cover, also with a skirt pushed in. The hangers bend at 2.5 times the load of two sets of plates with a jolt of 3 times their weight.
 The lowest point is 50 mm above the floor, 2 mm above the front wheels' brackets.
 
 - **It needs the pivoting axle.** With the stock casters, a wheel turned inwards would hit the battery's rear corner by about 1 cm.

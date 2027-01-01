@@ -167,11 +167,11 @@ Five examples of why step checks alone are not enough, all from this work:
 - Six recorded runs passed every step check and every final check while the robot hit
   itself and started the print with its hands over the bed. Nothing measured either.
   A judge reading the pictures and traces found both (see Results).
-- A later run passed every check while the robot leaned on the table's edge with 10 N.
+- A later run passed every check while the robot leaned on the table's edge with 10 N (2.2 lbf).
   The judge read it in the record of what touched what. It is now a final check, and
   that layout fails it.
 - With that check in place, a run passed all eight checks while the pad in the robot's
-  hand struck the printer's frame with 4.2 N. The judge read it in the same record. The
+  hand struck the printer's frame with 4.2 N (0.94 lbf). The judge read it in the same record. The
   check watches the robot's own parts and not what they carry.
 
 A candidate skill is promoted only by a person (`python -m homebot.promote`), and only
@@ -243,8 +243,8 @@ the judge found on layout 5").
 | After the four fixes below | the same 4 layouts | no | 4 of 4 |
 | Task version 2 (five final checks) | 6 varied layouts | yes, started through the MCP server | 6 of 6 by its own checks. 0 of 6 by the checks added afterwards: the robot was inside the printer's space at print start every time |
 | Task version 3 (seven final checks) | layouts 0 and 3 | no | all 18 steps pass and 6 of 7 final checks pass on both. `no_self_contact` fails on both |
-| Task version 3 | layout 3 | yes | the same: 18 of 18 steps, 6 of 7 final checks. The right gripper pressed on its own forearm with up to 7.6 N after letting go of the sheet |
-| Task version 3, first try at the self-contact (hands rolled wrists-out, 12 mm kept at planned poses) | layouts 0 to 3 | no | 2 of 4. No self-contact on layouts 1, 2 and 3. Layout 0 failed while moving the sheet to the bar (54 N, arm on itself), and on layout 2 the parked arm jammed against the printer's frame |
+| Task version 3 | layout 3 | yes | the same: 18 of 18 steps, 6 of 7 final checks. The right gripper pressed on its own forearm with up to 7.6 N (1.7 lbf) after letting go of the sheet |
+| Task version 3, first try at the self-contact (hands rolled wrists-out, 12 mm kept at planned poses) | layouts 0 to 3 | no | 2 of 4. No self-contact on layouts 1, 2 and 3. Layout 0 failed while moving the sheet to the bar (54 N / 12 lbf, arm on itself), and on layout 2 the parked arm jammed against the printer's frame |
 | Task version 3, second try (moves checked, base lines the sheet up with the bar, parked arm checked, command guard, gripper speed limit) | 6 varied layouts | no | 6 of 6: 18 of 18 steps and 7 of 7 final checks on every layout. No two parts of the robot touched at all |
 | The same code | layout 3 | yes | 18 of 18 steps, 7 of 7 final checks. The record of what touched what has the fingers on the sheet's tabs and on the pad, and no other contact by the robot |
 | The same, plus motor effort in the diagnostics and the hands checked again after the fingers close | layouts 0, 1, 2 and 5 | yes | 18 of 18 steps and 7 of 7 final checks on all four. On layout 5 the left arm leans on the table's edge, which nothing measured |
@@ -256,15 +256,15 @@ and clean, pad on its stand, print started with the robot out of the way. All ei
 checks pass on five layouts. What is known to be wrong or thin:
 
 - **Layout 5 fails the eighth check.** While the robot takes hold of the sheet, the part
-  of its left hand below the fingers presses on the table's front edge with up to 10 N
+  of its left hand below the fingers presses on the table's front edge with up to 10 N (2.2 lbf)
   for almost 4 s. Everything else in that run passes. See "What the judge found on
   layout 5".
-- **On layout 1 the pad strikes the printer's frame** with 4.2 N while the hand carries
+- **On layout 1 the pad strikes the printer's frame** with 4.2 N (0.94 lbf) while the hand carries
   it back to its stand. All eight checks pass, because the eighth watches the robot's
   own parts and not what it carries. See "All six layouts, recorded and judged".
 - **On layout 2 a finger passes 2 mm from the printer's frame** as the arms fold at the
   end. Nothing touches, so every check passes. A robot that stops 1 cm from where it
-  meant to would hit the frame, and in a test with a stiffer base it did, with 11 N.
+  meant to would hit the frame, and in a test with a stiffer base it did, with 11 N (2.5 lbf).
   Only a parked arm's way home is checked before it folds; the arm that was working is
   not.
 - **One step check passes by a hair on every layout:** how far the sheet bends. Both
@@ -293,10 +293,10 @@ All four causes were found from the recorded traces and frames:
   now stops if the base did not arrive.
 - **Pad swept off its stand.** The hand moved in a straight line from the carry pose to
   the approach point and passed through the pad. Fix: come down from above.
-- **Wiping missed the back of the sheet.** The pad pressed with 15 to 20 N, lagged
+- **Wiping missed the back of the sheet.** The pad pressed with 15 to 20 N (3.4 to 4.5 lbf), lagged
   2 to 3 cm behind the hand and snagged on the bed's rear locating pins. Fix: the tool
   list's wipe area stops 1 cm short of the pins, and the pad is lowered until the
-  surface holds the hand up by 1.5 mm (about 6 N), which is also a robot-side check
+  surface holds the hand up by 1.5 mm (about 6 N / 1.3 lbf), which is also a robot-side check
   that the pad really pressed.
 
 ### What a judge found in runs that passed
@@ -318,12 +318,12 @@ was "partial". Three problems, none of which any check measured at the time:
   commanded place. The record of what touched what, added because the judgement of the
   failed run had asked for it, confirmed it in all three runs that had the record, and
   the close-up video shows the wiping arm under the other hand. With forces recorded,
-  a rerun gave 42 and 86 N. Now the idle arm is parked at its side before one-handed
+  a rerun gave 42 and 86 N (9.4 and 19 lbf). Now the idle arm is parked at its side before one-handed
   work. In unrecorded reruns on two layouts the arms no longer touch.
-- **A gripper pressed on its own forearm** after letting go of the sheet (45 N in the
+- **A gripper pressed on its own forearm** after letting go of the sheet (45 N / 10 lbf in the
   rerun). Opening the gripper 12 mm instead of 30 mm there brought it down to about
-  8 N but not to zero, and the whole-run check added for it showed more of the same
-  kind: on layout 0 the left gripper's housing pressed on the left forearm with up to 74 N. So
+  8 N (1.8 lbf) but not to zero, and the whole-run check added for it showed more of the same
+  kind: on layout 0 the left gripper's housing pressed on the left forearm with up to 74 N (17 lbf). So
   task version 3 failed its own `no_self_contact` check. How that was traced and
   stopped is the next section.
 
@@ -353,14 +353,14 @@ that.
   stood with its hands 22 to 24 cm in front of the base's centre and its left hand on
   its own centre line. The left forearm was folded back 152 degrees, 3 to 10 mm from
   that arm's gripper housing. On layout 3 that was a near miss; on layout 0 the same
-  two parts pressed on each other with 74 N. The planner accepted the spot because it
+  two parts pressed on each other with 74 N (17 lbf). The planner accepted the spot because it
   only rejected a pose when parts overlapped by more than 3 mm.
 - **Only the poses were checked, not the moves.** With those two fixed (the first try),
   layout 0 got worse. The planner picked a spot from which the sheet had to turn by
   more than half a radian on the way to the bar, and each hand moved there in its own
   straight line, which brings the hands up to a centimetre closer together half way.
   The sheet between them does not give. The left gripper housing was pressed onto that
-  arm's forearm (54 N) and upper arm (27 N), the right hand lost its hold, and the step
+  arm's forearm (54 N / 12 lbf) and upper arm (27 N / 6.1 lbf), the right hand lost its hold, and the step
   ended with the hands 45 cm from where they were told to be.
 - **A parked arm was swung back without looking.** On layout 2 it met the printer's
   frame and stopped 0.3 rad short of folded. The robot then could not get the 5 cm
@@ -397,14 +397,14 @@ These points come from the simulated AhaRobot and matter for the hardware choice
   front, the fingers open up and down, and then the housing reaches 10 cm below them.
   The sheet's tabs are 7.6 cm above the table, so the hand can only come in as far as
   the table's edge. On layout 5 (printer turned 7 degrees, left tab 7.7 cm in from the
-  edge) the left housing pressed on the table's front edge with up to 10 N for almost
+  edge) the left housing pressed on the table's front edge with up to 10 N (2.2 lbf) for almost
   4 s while the fingers closed. The planner allows up to 3 mm of overlap with the
   surroundings, so it does not rule such a pose out. Since task version 4 a final check
   does, and that layout fails it.
 - **An arm parked at the side needs free space there to come back.** Next to a machine
   or a wall the robot has to back off before it can fold its arms.
 - **Pressing down with the fingertips is limited by the wrist pitch servo**, at about
-  18 to 20 N per hand. Told to press the sheet 12 mm down over the bar, both arms sit at
+  18 to 20 N (4 to 4.5 lbf) per hand. Told to press the sheet 12 mm down over the bar, both arms sit at
   that servo's 3.4 N m limit, the joint is 4 degrees behind its command, and the hands
   stop 2.7 mm short. Pressing deeper does not bend the sheet more:
 
@@ -420,7 +420,7 @@ These points come from the simulated AhaRobot and matter for the hardware choice
   so 7.7 is enough here, but the arms cannot give more. The bend check asks for 60%
   of the angle the press depth implies and gets 60 to 61% on every layout: it passes by
   a hair because the wrist gives way, not because the fingers slip. I left its
-  threshold alone. Whether 18 N per hand bows a real spring steel sheet far enough to
+  threshold alone. Whether 18 N (4 lbf) per hand bows a real spring steel sheet far enough to
   free a print is not known: the sheet's stiffness and the 6 degrees are both guesses.
   Since motor effort went into the diagnostics, every report shows it: both wrist pitch
   motors at 100% of their limit for about 3 s in that step, on every recorded layout.
@@ -439,7 +439,7 @@ These points come from the simulated AhaRobot and matter for the hardware choice
 After the second try five layouts passed and layout 5 failed while peeling the sheet off
 the bed: one hand 16.5 mm off its commanded place, limit 15. The record showed no
 self-contact, and with the old hand roll the same layout also failed at the peel, so
-it was not the change. Tracing the grasp showed a force of 1.3 kN between a finger and
+it was not the change. Tracing the grasp showed a force of 1.3 kN (292 lbf) between a finger and
 the sheet's tab at the moment the gripper closed, after which the base stood 17 mm
 from its planned spot and the right arm's shoulder and elbow sat at their torque
 limits.
@@ -449,8 +449,8 @@ The gripper had been commanded shut in one step. The simulated fingers then reac
 up inside it, and the contact model threw it out again. Whether that happens depends on
 a fraction of a millimetre, so any layout could have been the one. The gripper now
 closes at 5 cm/s per finger (my guess for a hobby-servo gripper; measure the real one).
-Peak finger force while grasping went from 25 N to 9 N on the layouts that had worked,
-and from 1.3 kN to 13 N on layout 5.
+Peak finger force while grasping went from 25 N (5.6 lbf) to 9 N (2 lbf) on the layouts that had worked,
+and from 1.3 kN (292 lbf) to 13 N (2.9 lbf) on layout 5.
 
 A real gripper would not pass through steel, but a step command on a real servo is
 also the wrong way to close on a thin part, and the lesson for the evaluation is the
@@ -494,11 +494,11 @@ too, but with one step marked as a problem and one as unclear:
   fingers closed, the hands were 2.7 and 2.9 mm from where they were meant to be. On the
   other layouts that is 0.5 or 0.6 mm, and the limit is 4.
 - **Peeling the sheet off.** The base moved 2.3 cm during a step in which it does not
-  drive, and the sheet pressed on its left locating pin with 13.7 N.
+  drive, and the sheet pressed on its left locating pin with 13.7 N (3.1 lbf).
 
 The traces filled in the rest. Through the peel the base creeps backwards at a steady
 2.5 mm/s. The simulated base is held by a speed controller, with nothing that brings it
-back to where it stood, so a steady push moves it, and 2.5 mm/s is what about 7.5 N
+back to where it stood, so a steady push moves it, and 2.5 mm/s is what about 7.5 N (1.7 lbf)
 does. The likely chain: the hand leans on the table's edge, the fingers close a few
 millimetres off, the sheet sits slightly skewed in them, turning it presses it onto its
 pin, and the base gives way.
@@ -507,19 +507,19 @@ Three things came out of that.
 
 **The base.** A test script that holds the base in place while it is not driving (not
 part of this code) gave: all six layouts still pass the seven checks, with no
-self-contact. On layout 5 the hand then pressed on the table harder, 15 N for 4.5 s,
+self-contact. On layout 5 the hand then pressed on the table harder, 15 N (3.4 lbf) for 4.5 s,
 the base stayed put, and the hands were 2.2 and 0.4 mm off after closing. On layout 2
-the test turned up something new: a finger hit the printer's frame with 11 N while the
+the test turned up something new: a finger hit the printer's frame with 11 N (2.5 lbf) while the
 arms folded at the end. In the normal run that finger passes the frame at 2 mm, with
 the gripper open. On the other five layouts the robot keeps at least 2 cm from the
 printer while it folds its arms and fetches and returns the pad.
 
 **An eighth final check,** `no_stray_contact`. On every physics step the robot's
 contacts with anything but itself and the floor are noted, per part of the robot and
-thing touched. The check fails if any part pressed with 2 N or more on something that
+thing touched. The check fails if any part pressed with 2 N (0.45 lbf) or more on something that
 is not the robot's work, or pressed on its work with anything but the fingers. With it,
-layout 5 fails: left arm on the table top, 9.7 N at most, in contact for 3.84 s between
-11.78 and 15.63 s. (The 7.8 N in the step's record is the same contact as sampled 25
+layout 5 fails: left arm on the table top, 9.7 N (2.2 lbf) at most, in contact for 3.84 s between
+11.78 and 15.63 s. (The 7.8 N / 1.8 lbf in the step's record is the same contact as sampled 25
 times a second.) I judged that recorded run again. The verdict is now "partial", in
 agreement with the measured failure, and the judgement notes that the failure is
 reported for the whole run and not at the step that caused it.
@@ -547,7 +547,7 @@ the same way.
 | Layout | Checks | Judge | What the judgement points at |
 | --- | --- | --- | --- |
 | 0 | 8 of 8 | success | nothing new |
-| 1 | 8 of 8 | partial | putting the pad back: the pad strikes the printer's left upright with 4.2 N |
+| 1 | 8 of 8 | partial | putting the pad back: the pad strikes the printer's left upright with 4.2 N (0.94 lbf) |
 | 2 | 8 of 8 | success, less sure | four steps with little room (below) |
 | 3 | 8 of 8 | success | nothing new |
 | 4 | 8 of 8 | success | wiping: left shoulder motor at its limit for 1.6 s, hand 3.6 cm behind its command |
@@ -557,7 +557,7 @@ Every judgement also marks the bend as unclear, as before.
 
 **Layout 1 is the third run on which a judge's verdict disagrees with a pass,** and the
 first since the checks about the robot itself were added. The step's record of what
-touched what has the pad on the printer's left upright at 160.68 s with up to 4.2 N,
+touched what has the pad on the printer's left upright at 160.68 s with up to 4.2 N (0.94 lbf),
 and the bed camera shows the pad against the upright at that moment. The traces give
 the rest: the robot moves its base a little to reach the stand, arrives at 160.40 s
 with the pad still over the left side of the bed, and then takes the pad in a straight
@@ -565,7 +565,7 @@ line to above its stand. On this layout that line passes the upright, and the pa
 0.3 s into the move. `put_back_tool` checks the hand's goal poses for room with the pad
 left out of the test, and does not check the way there for the pad at all. The new
 check did not catch it either: it watches the robot's own parts, and the pad is not
-one. By that check's own limit of 2 N this run would have failed if a thing in the
+one. By that check's own limit of 2 N (0.45 lbf) this run would have failed if a thing in the
 hand counted as part of the hand. It should, and that is the next change to make.
 
 ![Bed camera on layout 1 while the pad is carried to its stand](img/print_bed_pad_at_printer_upright.png)
@@ -633,7 +633,7 @@ The ones that matter most before trusting any of this on hardware:
 
 - The sheet bends at one hinge line, and the print lets go at a fixed bend angle.
 - The sheet's corner tabs, the bar across the bin and the pad's stand are inventions.
-  Tom's real sheet has no tabs, and the model has its width and depth swapped by 1 cm.
+  The user's real sheet has no tabs, and the model has its width and depth swapped by 1 cm.
 - Object positions come from the simulator, not from cameras. Perception is not built.
 - The simulated base can move sideways. AhaRobot's real base is differential drive, so
   real routes need turn, drive, turn.
@@ -641,9 +641,9 @@ The ones that matter most before trusting any of this on hardware:
 - The gripper may squeeze past closed to hold a 1 mm sheet with its full force, and its
   closing speed (5 cm/s) is a guess.
 - Contact forces are only as good as the contact model. Thin parts and fast fingers gave
-  1.3 kN that no real gripper would produce (see "A fault that was not the arms").
+  1.3 kN (292 lbf) that no real gripper would produce (see "A fault that was not the arms").
 - The base does not hold its place while it is not driving. A steady push moves it,
-  about 1 mm/s for every 3 N, so the robot gives way where a real one with braked or
+  about 1 mm/s for every 3 N (0.67 lbf), so the robot gives way where a real one with braked or
   position-held wheels would not. That lowers contact forces and lets small errors
   slide (see "What the judge found on layout 5").
 - The sheet's stiffness is a guess, so how far a given push bows it is too.
@@ -671,7 +671,7 @@ The ones that matter most before trusting any of this on hardware:
 7. Tie a failed final check to the step it happened in, so that the promotion rule can
    count it against the skill responsible and not against all of them.
 8. Measure the real sheet: how to hold it without tabs, and how hard it has to be
-   pushed to release a print. The wrist allows about 18 N per hand.
+   pushed to release a print. The wrist allows about 18 N (4 lbf) per hand.
 9. Set up OctoPrint or PrusaLink and point `OctoPrintClient` at it (read-only first).
 10. Cat play with the wand, as the first task a model writes from the library.
 11. Perception for "where is the tool" and "is the bed clear", replacing `sim_state`.

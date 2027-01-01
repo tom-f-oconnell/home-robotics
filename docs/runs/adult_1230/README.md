@@ -40,7 +40,7 @@ much about the grip or the lift.
 | Cloth kept out of the table | pitch_onepost | 434, 97, 97 | 432 |
 | **Assumed grip**: held cloth glued to the hand, no limit | tall_onepost | 422, 417, 423 | 49 |
 
-- With the cloth glued to the hand, the pull on it rose from 4 to 23 N, although only about 0.2 N of cloth hung from it.
+- With the cloth glued to the hand, the pull on it rose from 4 to 23 N (0.9 to 5.2 lbf), although only about 0.2 N (0.045 lbf) of cloth hung from it.
   `stretch.png` shows why: a strip is stretched to several times its length, back to a spot where cloth is 6 to 13 cm
   inside the table.
 - In known_adult_tall 38 points were inside the table before fold 5 and 159 after it. The T-shirt at aa40fdc had none on either design.
