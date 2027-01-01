@@ -213,9 +213,11 @@ def gather(hits, words, names, wanted) -> list:
         # made a hamper seen fifty times a certain litter box, a certain bin and a certain hamper at once
         clear = lambda x: x["p"].max() * (0.6 if x["edge"] else 1) * (1 if x.get("far", 0.0) < 2.5 else 0.7)  # noqa: E731
         looks = {}
-        for x in sorted(g["hits"], key=clear)[::-1]:  # one from each picture: a handle or a corner in the same one is no second look
-            looks.setdefault(x["k"], x)
-        P = np.array([x["p"] * (0.7 if x["edge"] else 1) for x in list(looks.values())[:4]])
+        for x in sorted(g["hits"], key=clear)[::-1]:
+            looks.setdefault(x["k"], []).append(x["p"] * (0.7 if x["edge"] else 1))
+        # one look from each picture, and for each name the best box in it: a handle or a corner is no second look at the whole, and the
+        # plunger behind a litter box doesn't take its name away
+        P = np.array([np.max(v, 0) for v in list(looks.values())[:4]])
         s = P.sum(0) / max(len(P), 2)
         for i, nm in enumerate(names):
             lo, hi = words[nm][1:]
