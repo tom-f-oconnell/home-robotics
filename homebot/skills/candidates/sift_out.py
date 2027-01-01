@@ -186,8 +186,11 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
     t = _Tray(ctx, tray)
     lanes, log, failed, worked, looks, seen = _lanes(t, s), [], {}, set(), 0, []
     missed, reached, jams = {}, set(), 0
+    dead = 0  # lanes in a row that could not be reached
     later, tried_at = [], None  # lanes the robot could not get to from where it stood
     while len(log) < max_passes:
+        if dead >= 30:  # no way in for the rest: report how much is combed rather than search for ever
+            lanes, later, dead = [], [], 0
         gain = lambda q: (q.cells & t.todo).sum() * q.liking * 0.8 ** failed.get(q.h, 0) * (1.3 if q.h in worked else 1.0)
         lane = max(lanes, key=gain, default=None)
         if t.todo.mean() <= leave or lane is None or (lane.cells & t.todo).sum() < 15:
@@ -213,6 +216,7 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
             entry["truly_touched"] = [str(k) for k, v in r.other_contact.items() if v["peak_n"] > before.get(k, 0.0) + 2.0]
         if entry["result"].startswith("no way t") and "container" not in entry["result"]:
             lanes.remove(lane)
+            dead += 1
             if "from here" in entry["result"]:
                 later.append(lane)
             else:
@@ -221,6 +225,7 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
                 if missed[lane.steep] == 5 and lane.steep not in reached:  # some arms can't hold the scoop that steep down here
                     lanes = [q for q in lanes if q.steep != lane.steep]
             continue
+        dead = 0
         reached.add(lane.steep)
         worked.add(lane.h)
         caught = entry.get("jammed") and entry["result"] in ("nothing on the scoop", "held back")
@@ -496,7 +501,9 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
             return "base stopped"
     if swing:
         r.move_joint_targets({hand: js[0]}, 5.0)
-    r.move_hands({hand: over[0]}, 1.5 + 3.0 * float(np.linalg.norm(over[0][0] - r.tcp_pose(hand)[0])), steps=10, correct=1, joints={hand: js[0]})
+    # by how far the joints turn too: half a turn of the shoulder in a second flung a lump off
+    far, turn = np.linalg.norm(over[0][0] - r.tcp_pose(hand)[0]), np.abs(np.asarray(js[0])[1:] - r.arm_joints(hand)[1:]).max()
+    r.move_hands({hand: over[0]}, 1.5 + float(max(3.0 * far, 2.0 * turn)), steps=10, correct=1, joints={hand: js[0]})
     r.move_hands({hand: over[1]}, 1.5, steps=4, correct=1, joints={hand: js[1]})
     r.move_hands({hand: over[2]}, 2.0, steps=6, correct=0, joints={hand: js[2]})  # slowly: it should slide, not fly
     d = over[2][0]
