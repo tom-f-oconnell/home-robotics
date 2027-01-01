@@ -1,5 +1,7 @@
 """Candidate: close a drawstring bag that stands in its can by pulling up its tape loops."""
 
+from contextlib import nullcontext
+
 import numpy as np
 
 from homebot.robot import SIDE
@@ -24,6 +26,11 @@ def pull_loops_shut(ctx, loops: list, can: str, hand: str = "right", height: flo
     """Cinch a drawstring bag in its can: take each tape loop in turn and pull it up and in over
     the middle of the can, until it is `height` above the rim or holds the hand back by
     `max_pull` metres (a rise in servo load on the real robot), then let go."""
+    with ctx.world.stays(can) if hasattr(ctx.world, "stays") else nullcontext():
+        return _pull(ctx, loops, can, hand, height, max_pull)
+
+
+def _pull(ctx, loops, can, hand, height, max_pull):
     r = ctx.robot
     park_idle(ctx, hand)
     checks, out = [], {}

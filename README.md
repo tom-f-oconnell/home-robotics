@@ -58,6 +58,7 @@ Loading dishes, unloading them and putting cutlery away have been tried both way
 | [Load a full counter of dishes](sim/dishwasher_loading/README.md#from-a-full-counter-with-the-robot-sliding-the-racks-itself) into the realistic dishwasher | 152 of 170 dishes (older code) | **151 of 164**, and 38 of 40 on a layout not used for fixes |
 | [Unload dishes](sim/design_study/README.md#from-a-shut-dishwasher-with-the-cutlery---door---cutlery) from a shut dishwasher onto high shelves | 96 of 96 | **155 of 164** on four unused layouts; 4 of the misses had no room left on the shelf, 3 came from a fault fixed since |
 | [Put cutlery away](sim/design_study/README.md#the-robot-opens-the-drawer-and-finds-the-cutlery-itself---vision) in the right drawer slots | 56 of 60 | **88 of 116** on four unused layouts, mostly missing teaspoons. With a [slotted, sorted basket](sim/design_study/README.md#a-slotted-basket-for-teaspoons---insert-3---sorted---wells-2026-12-31) **94 of 104** on three others, against 78 without, and the robots can [load it that way](sim/design_study/README.md#without-slots-in-the-basket-and-loading-the-slotted-one-2027-01-01): 116 of 120 |
+| [Put one cup of detergent in the washer](sim/detergent/README.md#found-by-camera---eyes-2027-01-01), from a jug with a push-button tap | 13 of 14 runs (older code) | **12 of 12** on new layouts |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md) | 16 of 16 runs | not tried |
 | [Fold doll-sized garments](sim/laundry_folding/README.md) | 58 of 66: all shorts and long trousers, 19 of 22 long tops, 5 of 10 short tops. **Unconfirmed:** a simulator fault, see below | not tried |
 | [Fold clothes in Tom's sizes](robot/vision/README_garments.md), checked without cloth (the arms' moves, not how cloth behaves). No valid run on simulated cloth yet | 42 of 42: shorts, long trousers, T-shirts (trousers and shorts mostly on older code) | **41 of 42** |
@@ -92,6 +93,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | --- | --- |
 | `robot/aharobot/` | Simulated AhaRobot (URDF + MuJoCo MJCF), shared by every task, with an optional [motion planner](robot/aharobot/README.md#motion-planning-planningpy-optional) |
 | `robot/vision/` | [Finding dishes with the robot's head camera](robot/vision/README.md), with simulated camera faults |
+| `robot/mapping/` | [Mapping a home](robot/mapping/README.md) the robot has never seen, finding itself in it, and finding what the chores need, for both robots |
 | `robot/cad/` | CAD of the new arms and the [handheld gripper's handle](robot/cad/handheld/README.md), and the robot pictures below |
 | `sim/laundry_folding/` | Cloth folding with AhaRobot in Newton (NVIDIA GPU, or CPU for small tests). A second route with LeHome (Isaac Sim, RTX GPU) is set up but not run |
 | `sim/dishwasher_loading/` | Dishwasher loading, single dishes and whole loads, with exact positions or cameras (MuJoCo, CPU is fine) |
@@ -101,6 +103,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `sim/bowl_placement/` | How to put bowls in the racks so that the robot can take them out again, and a hook to tip them up, for both robots (MuJoCo, CPU is fine) |
 | `sim/grasp_model/` | NVIDIA's GraspGen-X grasps on our dishes, compared with the hand-written ones (CPU is fine) |
 | `sim/clothes_storage/` | Pairing socks from a picture, learning what is kept in which drawer, and putting folded clothes there (MuJoCo, CPU is fine) |
+| `sim/houses/` | [Whole furnished houses](sim/houses/README.md) with junk on the floor, for testing the mapping (MuJoCo, CPU is fine) |
 | `sim/clear_floor/` | Picking loose things up off the floor for a robot vacuum, putting them away, and putting the rest back, for both robots (MuJoCo, CPU is fine) |
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
 | `sim/cat_play/` | A living room with a wand toy and a made-up cat, for [playing with the cat](docs/new_tasks/cat_play.md); the cat and the rules that keep the robot safe around it (`homebot/animals.py`) can be added to any scene |

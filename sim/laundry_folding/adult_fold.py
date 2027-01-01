@@ -44,7 +44,7 @@ MIDDLE = 0.5 * sum(TABLE["x"])
 STRIP = 0.28  # m, width of a top with its sides in (fits a drawer 40 cm deep two abreast)
 MAX_SIZE = (0.32, 0.36)  # m, a little over the 30 x 32 cm the drawers were planned for: the trousers are 30 x 32 at best
 FILL = 0.8
-NARROW_Y = 0.24  # m from the strip's middle, where the two hands go for a narrow fold along it
+NARROW_Y = 0.32  # m from the strip's middle, where the two hands go for a narrow fold along it: near its corners, which at 0.24 stayed behind and stuck out (hal, adult29_topends_pitch)
 NARROW_FLAP = 0.08  # m, that fold takes in at least this much: one of 2 cm is smaller than the 3 to 6 cm it lands off (hal, adult28_topends_tall)
 MIN_FLAP = 0.06  # m, a top's side narrower than this can't be turned over: narrow tops get a narrower strip
 FAR = 0.52  # m, no hand lays anything down further away than this
@@ -274,6 +274,10 @@ class Adult:
             self.move(0.5, {s: (a, odir[s])})
             self.move(0.8, {s: (b, odir[s])})
             self.move(0.5, {s: (b + up, odir[s])})
+        except fg.Refused as e:  # on the way, which the plan doesn't look at; the fingers are shut and hold nothing
+            self.note("not tried", why=str(e), pushing=True)
+            self.park()
+            return None
         finally:
             self.way_round = set()
         if not self.pushes:
@@ -290,26 +294,37 @@ class Adult:
         return np.array([edge[0], edge[1] - sign * max(top, now + 0.01), fg.TT])
 
     def end_over(self, sign, line, short=SHORT):
-        """Turn the strip's end on the left (sign 1) or right (-1) over the line y = `line`, one corner after the other, the far one first. One
-        hand in the middle pulled a T-shirt's end to a point: its corners lagged 5 cm and it spread to 45 cm wide (hal, adult26_topends_tall).
-        On trousers it took one leg and left the other (adult25_half_tall). Two hands at once would collide, on either robot.
-        Returns how far the robot drove for it, m."""
+        """Turn the strip's end on the left (sign 1) or right (-1) over the line y = `line`, one corner after the other, each from the side of
+        the table it's nearer to: the far one is out of reach. One hand in the middle pulled a T-shirt's end to a point: its corners lagged
+        5 cm and it spread to 45 cm wide (hal, adult26_topends_tall). Going for the far corner, the arms got only to the middle and it came to
+        a point again (adult30_ends_tall). On trousers one hand took one leg and left the other (adult25_half_tall). Two hands at once would
+        collide, on either robot. Ends on the side it began. Returns how far the robot drove for it, m."""
         c = self.plan_cloth()
         end = float(np.quantile(c[:, 1] * sign, 0.995)) * sign
         near, far = (float(np.quantile(c[np.abs(c[:, 1] - end) < 0.06, 0], q)) for q in (0.02, 0.98))
         xs = np.arange(near + 0.01, far - 0.005, 0.01)
         edge = [self.end_edge(x, sign, r=0.015) for x in xs]
         xs, edge = np.array([(x, e) for x, e in zip(xs, edge) if e is not None]).T  # the first corner takes the other one along a bit
-        where, part = 0.0, (0.5 * (near + far), far + 0.02) if far - near > CORNERS else None
-        for k in range(3):
-            where += self.part_over(sign, line - where, short, part, lambda x, w=where: float(np.interp(x, xs, edge)) - w)
+        part = (near - 0.02, 0.5 * (near + far)) if far - near > CORNERS else None
+        side, off = 1, 0.0  # what was at (x, y) is now at (x, y + off), or from the other side of the table (-1) at (2 MIDDLE - x, off - y)
+        for k in range(4):
+            def began(x, side=side, off=off):
+                return side * float(np.interp(x if side > 0 else 2 * MIDDLE - x, xs, edge)) + off
+
+            off -= self.part_over(sign * side, side * line + off, short, part, began)
             c = self.plan_cloth()
-            rest = c[(c[:, 1] - (line - where)) * sign > LEFT_BEHIND, 0]
+            rest = c[(c[:, 1] - (side * line + off)) * sign * side > LEFT_BEHIND, 0]
             part = tuple(np.quantile(rest, [0.02, 0.98])) if len(rest) else (0.0, 0.0)
             self.note("left behind", from_to_mm=[round(x * 1000) for x in part], points=len(rest))
             if part[1] - part[0] < 0.05:
                 break
-        return where
+            if np.mean(part) > MIDDLE:
+                self.drive(turn=True)
+                side, off, part = -side, -off, (2 * MIDDLE - part[1], 2 * MIDDLE - part[0])
+        if side < 0:
+            self.drive(turn=True)
+            off = -off
+        return -off
 
     def part_over(self, sign, line, short, part, began):
         """One go of end_over(). `part`: of what lies between these two x; `began`: x -> y where the end's edge was before the first go."""
