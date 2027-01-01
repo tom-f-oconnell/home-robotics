@@ -16,7 +16,7 @@ Updated 2027-01-01. This replaces the plan from 2026-12-29, which was written be
 **Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "List" is
 [AhaRobot's parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) at 7.2 RMB per dollar; I couldn't open those Chinese shops to check today's price or stock.
 "Amazon" was looked up there on 2027-01-01. "Est." is a guess, including for the parts marked "on Amazon" (the [price check](docs/amazon-prices.md#real-prices-for-the-guides-amazon-rows) has their real prices). Delivered prices add 40% duty to parts that probably ship from China and a guess for freight from there.
-They leave out sales tax, shipping within the US, agents' charges, tools and an onboard computer.
+They leave out sales tax, shipping within the US, agents' charges, tools and [the robot's computer](#the-robots-computer), which adds about $135 or $435.
 
 The total is higher than in the [main parts list](README.md#candidate-modifications-and-their-parts-bom), which uses AhaRobot's Chinese prices and the small battery,
 and leaves out what only the steps need.
@@ -266,7 +266,56 @@ One set of plates, opposite the battery, gets most of the benefit against tippin
 - **Charger:** the shop's page also describes a 230 V version, so confirm 120 V and a US plug.
 - **Motor board:** it needs [newer firmware](docs/odrive-firmware.md). Don't buy the "S" or "Mini", which drive only one motor.
 - **Fuses:** 14 AWG wire shouldn't be fused above 20 A. The two lifts, the converter and the wheel motors use four of the fuse block's six outputs, which leaves one for the computer. The 4-way fallback has none to spare.
-- **Not included:** an onboard computer and its power supply. Nobody has chosen one.
+- **Not included:** the robot's computer, next.
+
+<a id="the-robots-computer"></a>
+
+## The robot's computer
+
+Buy one of these when the robot first has to move by itself (step 2 or later). Until then any PC will do. They aren't in the totals above.
+The chores' code is the same for both, and you can change later. How they compare in simulated chores, and how to set them up: [robot/compute](robot/compute/README.md).
+
+| | Cheaper: Raspberry Pi 4 and a desktop | Dearer: Jetson Orin Nano Super |
+| --- | --- | --- |
+| Cost | about $135, of which the Pi is $100 | about $435 |
+| Also needs | A desktop with a 6 GB graphics card on the home network, on while the robot works | Nothing |
+| A 37 minute dish load (est.) | 37 min; about an hour if the desktop is off | 37 min |
+| Gives up | Slow without the desktop or Wi-Fi. Checks for the cat less often, which isn't tested on a real Pi | $300 more |
+
+**Option A: Raspberry Pi 4**
+
+| Part | Qty | Subtotal | Price |
+| --- | --- | --- | --- |
+| Raspberry Pi 4, **4 GB or more** | 1 | $100 | Est. from Raspberry Pi's [price](https://raspberrypi.com/news/more-memory-driven-price-rises) [rises](https://www.raspberrypi.com/news/a-new-3gb-raspberry-pi-4-for-83-75-and-more-memory-driven-price-increases/) in 2026 |
+| Converter, 24 V to 5 V, 5 A, USB-C plug. Its input has to go up to **30 V or more**, for the battery while it charges | 1 | $15 | Est. |
+| microSD card, 64 GB, A2 | 1 | $10 | Est. |
+| Heatsink case, because it slows down when hot | 1 | $10 | Est. |
+| ATO fuse, 3 A, for the last output of the fuse block | 1 | $0.39 | Est. |
+| **Total** | | **about $135** | |
+
+A Pi 5 works too, and roughly halves what the Pi itself takes (est.), at [$110 for 4 GB or $175 for 8 GB](https://hwbusters.com/news/raspberry-pi-5-16gb-price-jumps-to-385-and-the-extra-8gb-now-costs-more-than-a-whole-8gb-board/).
+Feed the OAK-D from its own 5 V plug, not from the Pi's USB ports, which may not give it enough.
+
+**Option B: Jetson Orin Nano Super**
+
+| Part | Qty | Subtotal | Price |
+| --- | --- | --- | --- |
+| [Jetson Orin Nano Super developer kit, 8 GB](https://www.sparkfun.com/nvidia-jetson-orin-nano-developer-kit.html) | 1 | $399 | Shop, in stock 2027-01-01 |
+| [Converter, 24 V to 12 V, 5 A](https://www.newegg.com/p/0Y3-01T1-000C3). The page doesn't give its input range: **ask for 30 V or more**. The kit's plug is [said to take 9 to 20 V](https://forums.developer.nvidia.com/t/orin-nano-dev-kit-input-voltage/251158) | 1 | $23 | Shop |
+| Plug with screw terminals, 5.5 x 2.5 mm | 1 | $2 | Est. |
+| microSD card, 64 GB, A2 | 1 | $10 | Est. |
+| ATO fuse, 5 A, for the last output of the fuse block | 1 | $0.39 | Est. |
+| **Total** | | **about $435** | |
+
+The Jetson was $249 until [July 2026](https://www.cnx-software.com/2026/07/22/nvidia-increases-the-price-of-jetson-modules-and-devkits-by-up-to-101/).
+
+**Option C, if you find one cheaply: a used mini PC with an i5-8500T and 16 GB**, such as a ThinkCentre M720q or M920q. By the same estimate it loads dishes as fast as the Jetson without a desktop,
+because the slow part is planning, which runs on the processor and not on the graphics chip. [One sold for $212](https://www.ebay.com/itm/157551991530) in November; shops ask [$355](https://www.newegg.com/p/1vk-0003-1ghm2) to
+[$406](https://www.pcliquidations.com/lenovo-thinkcentre-m920q-tiny/p/167594), and then the Jetson is the better buy. It needs about 20 V at 90 W, so a bigger converter (not chosen), and has no graphics chip worth using for larger models later.
+
+**Not recommended**
+- **Jetson Nano, 2 or 4 GB:** its software [ended in 2024](https://ubuntu.com/blog/jetpack-4-eol) on Ubuntu 18.04, and its processor is no faster than a Pi 4's.
+- **Pi 5 with the [26 TOPS AI board](https://www.sparkfun.com/raspberry-pi-ai-hat-26-tops.html):** about $307 with 8 GB, and the board is on backorder. It doesn't run the dish-finding model as it is.
 - **Dock:** wait until it's designed. Until then, plug the charger in by hand.
 
 ## More detail
