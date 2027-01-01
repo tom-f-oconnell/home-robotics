@@ -48,6 +48,7 @@ class Plan:
         m.actuator_forcelimited[self.base] = 1
         m.actuator_forcerange[self.base[:2]] = [-lim.WHEELS_N, lim.WHEELS_N]
         m.actuator_forcerange[self.base[2]] = [-lim.WHEELS_N * 0.24, lim.WHEELS_N * 0.24]  # N·m: the same wheels, 24 cm from the middle
+        self.bd, self._told = [m.joint(j).dofadr[0] for j in ("base_x", "base_y", "base_yaw")], -1.0
         self.lift = {s: (ctrl.aids[s][0], ctrl.qadr[s][0]) for s in "rl"}
         for a, _ in self.lift.values():  # up it may need more, for what it carries
             m.actuator_forcerange[a, 0] = -lim.LIFT_N
@@ -62,6 +63,16 @@ class Plan:
         self._hands, self._still, self._gone = None, True, 0.0
         self._v = np.zeros((2, 3))
         self.f6 = np.zeros(6)
+
+    def _hold(self):
+        """The 60 N are for driving. Told to stand still for 0.3 s, the wheels are locked: they give way to nothing below HOLD_N, like dry
+        friction, and press on nobody. Without that a cat leaning on a rear corner turned the robot round, and the arm pushed it away
+        from what it was working on."""
+        d = self.ctrl.d
+        if np.abs(d.ctrl[self.base]).max() > 0.002:
+            self._told = d.time
+        n = lim.HOLD_N if d.time - self._told > 0.3 else 0.0
+        self.m.dof_frictionloss[self.bd] = n, n, n * 0.24
 
     # ------------------------------------------------------------------ switches
     def touched(self):
@@ -122,6 +133,7 @@ class Plan:
             dv = np.clip(go - v, -2.0 * dt, 2.0 * dt)
             v = v + dv
             d.ctrl[self.base] = v
+            self._hold()
             for a, x in held.items():
                 d.ctrl[a] = x
             c._advance(last)
@@ -205,6 +217,7 @@ class Plan:
             self.scale = max(want, self.scale - dt / 0.1) if want < self.scale else min(want, self.scale + dt / 0.3)
             v = d.ctrl[self.base].copy()
             d.ctrl[self.base] = v * self.scale
+            self._hold()
             c._advance(last)
             d.ctrl[self.base] = v
             self.log["slowed_s"] += dt * (self.scale < 0.95)

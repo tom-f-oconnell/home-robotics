@@ -8,10 +8,10 @@ Updated 2027-01-01. This replaces the plan from 2026-12-29, which was written be
 | Step | New parts | Delivered (est.) | What it teaches | Move on when |
 | --- | --- | --- | --- | --- |
 | [1. Handheld gripper](#step-1-handheld-gripper) | $340 | $385 to $405 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
-| [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $1,112 | $1,365 to $1,465 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
-| [3. Second arm and rail](#step-3-second-arm-and-rail) | $556 | $820 to $920 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
+| [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $1,119 | $1,370 to $1,470 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
+| [3. Second arm and rail](#step-3-second-arm-and-rail) | $563 | $825 to $925 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
 | [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,389 | $1,490 to $1,590 | Driving between places | |
-| **All four** | **$3,397** | **$4,060 to $4,380** | | |
+| **All four** | **$3,411** | **$4,070 to $4,390** | | |
 
 **Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "List" is
 [AhaRobot's parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) at 7.2 RMB per dollar; I couldn't open those Chinese shops to check today's price or stock.
@@ -30,7 +30,7 @@ so a part there may cost more than the table says. These stay elsewhere:
 | Servos, steps 2 to 4 | $22 each | $23 each | Too close to call without Seeed's shipping, and they're the biggest cost. Compare at checkout |
 | Wrist camera | $56 | [$73](https://www.amazon.com/dp/B07ZRJDTBQ) | Dearer |
 | Waveshare servo driver | $16 | [$25](https://www.amazon.com/dp/B09SZ41RJW) | Dearer, unless Waveshare charges over $9 for shipping |
-| DM542T stepper driver | $24 | [$33](https://www.amazon.com/dp/B06Y5VPSFN) | Dearer |
+| DM542T stepper driver (the fallback) | $24 | [$33](https://www.amazon.com/dp/B06Y5VPSFN) | Dearer |
 | Lift brake | $33 | $33 | Amazon's has no brand and one 1-star review |
 | Belt slides | $106 before freight and duty | [$392](https://www.amazon.com/dp/B07SSLVJQB) to [$732](https://www.amazon.com/dp/B0G48P8CZD) | Dearer, and the $392 one is 50 mm short and has no motor |
 | Hub motors | $30 each before freight and duty | [$92 each](https://www.amazon.com/dp/B07GF4VF3Q) | Dearer, and another size |
@@ -128,7 +128,8 @@ The gripper, wrist camera, servo driver and two of the arm's servos come from st
 | --- | --- | --- | --- | --- |
 | **Chinese shop only:** [GT45 belt slide, **1,550 mm travel**](https://item.taobao.com/item.htm?id=802774996256), with 57115 stepper and photoelectric switch, motor on the left | 1 | $106 | Est., needs a quote | Yes |
 | [Feetech STS3215 servo, **12 V, 30 kg·cm** (ST3215-C047)](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html), horns and screws in the box (10, plus 1 spare). Amazon: [6 for $137.99](https://www.amazon.com/dp/B0HSRMH2BR), $23 each with free shipping, so compare with Seeed's total at checkout | 11 | $242 | Shop | Yes |
-| [DM542T stepper driver](https://www.omc-stepperonline.com/digital-stepper-driver-1-0-4-2a-20-50vdc-for-nema-17-23-24-stepper-motor-dm542t), from its US stock | 1 | $24 | Shop | Yes |
+| [BIGTREETECH TMC5160T Plus stepper driver](https://www.amazon.com/dp/B0CHFK7VBL), 8 to 60 V. A bare board that needs [wiring and new lift firmware](#lift-driver). Fallback: [DM542T](https://www.omc-stepperonline.com/digital-stepper-driver-1-0-4-2a-20-50vdc-for-nema-17-23-24-stepper-motor-dm542t), $24 | 1 | $26 | Amazon | Yes |
+| Carrier for that driver: perfboard, sockets and screw terminals | 1 | $5 | Est. | Yes |
 | ESP32 board with its breakout board, from step 1's pack | 1 | $0 | In step 1 | Yes |
 | [Mean Well LRS-600-24 supply, 24 V, 25 A](https://bravoelectro.com/lrs-600-24.html), on the wall, for this step and the next. Amazon: [$70](https://www.amazon.com/dp/B0FNRY45DL) | 1 | $62 | Shop | Bench use |
 | [3-prong power cord, 16 AWG, bare ends](https://www.superbrightleds.com/pwrc3-16-2m), for that supply | 1 | $9 | Shop | Bench use |
@@ -153,13 +154,16 @@ The gripper, wrist camera, servo driver and two of the arm's servos come from st
 | Crimp ring terminals for 14 AWG wire: 10 for #8 studs and 2 for #10 studs, sized for the Powerwerx fuse block. Measure the Amazon one's screws before buying these. Any hardware store | 12 | $5.00 | Est. | Yes |
 | [SWB-03 power-off brake, 24 V, 2 N·m, NEMA 23](https://www.omc-stepperonline.com/dc-electromagnetic-brake-24v-2-0nm-283oz-in-for-nema-23-24-stepper-motor-swb-03). **Ask the slide seller first** for a motor with a brake built in | 1 | $33 | Shop | Yes |
 | Wall mount: 3/4 in plywood, about 2 x 5 ft, with 1/4 x 3 in lag screws into studs. **Don't buy yet**, not designed | 1 | $50 | Est. | No |
-| **Total** | | **$1,112** | | |
+| **Total** | | **$1,119** | | |
 
 - **Mains wiring:** the supply has open screw terminals at wall voltage. Connect the earth wire, cover the terminals and clamp the cord before plugging it in.
 - **Power:** the supply feeds the fuse block. One output runs the lift, the other runs the converter for the 12 V servos. All of it except the supply moves to the robot later.
   The converter was chosen because its page states an input range that covers the battery's 28.8 V while charging; AhaRobot's $14 one doesn't say.
 - **Depth camera:** the biggest single item here. In simulation it finds things [about as well](robot/vision/README.md#with-the-oak-d) as two ordinary cameras 12 cm apart, which would be cheaper but need building and calibrating.
 - **Emergency stop:** it should switch off the servos through the relay but leave the lift holding, or the arm may drop.
+- <a id="lift-driver"></a>**Lift driver:** the ESP32 sets the TMC5160's current over SPI, so the motor's force can follow the load. [Chosen by calculation](sim/lift_drive/README.md), nothing measured. AhaRobot's lift firmware only sends
+  steps, so it needs new code, which isn't written yet, and so does the wiring. Its page didn't show whether the price is for one board or two. Buy one and test it here before ordering step 3's. The DM542T has screw terminals and works with AhaRobot's firmware as it is,
+  so take that one to get going sooner.
 - **Brake:** the lift may drop when power is cut, so don't leave it running alone without one. The separate brake only fits a motor with a shaft at the back.
 - **Slide:** get a quote for the slide, a motor with a brake, and shipping together. The [FUYU one on Amazon](#parts-without-a-confirmed-us-match) costs $732 for 1,600 mm, but avoids shipping it from China.
 
@@ -182,7 +186,8 @@ A second copy of the arm. Design the step 2 mount to hold both rails, spaced as 
 | [MGN7C carriages, pack of 2](https://www.amazon.com/dp/B078M5B1XZ), so each rail has two | 1 pack | $11 | Amazon | Yes |
 | [Arducam B0200 USB camera, 1080p, 100° view](https://www.arducam.com/arducam-1080p-low-light-wdr-usb-camera-module-for-computer-2mp-1-2-8-cmos-imx291-100-degree-wide-angle-mini-uvc-spy-webcam-board-with-microphone-3-3ft-1m-cable-for-windows-linux-mac-os.html), for the wrist | 1 | $56 | Shop | Yes |
 | [Waveshare Servo Driver with ESP32](https://www.waveshare.com/servo-driver-with-esp32.htm) | 1 | $16 | Shop | Yes |
-| [DM542T stepper driver](https://www.omc-stepperonline.com/digital-stepper-driver-1-0-4-2a-20-50vdc-for-nema-17-23-24-stepper-motor-dm542t), from its US stock | 1 | $24 | Shop | Yes |
+| [BIGTREETECH TMC5160T Plus stepper driver](https://www.amazon.com/dp/B0CHFK7VBL), 8 to 60 V. A bare board that needs [wiring and new lift firmware](#lift-driver). Fallback: [DM542T](https://www.omc-stepperonline.com/digital-stepper-driver-1-0-4-2a-20-50vdc-for-nema-17-23-24-stepper-motor-dm542t), $24 | 1 | $26 | Amazon | Yes |
+| Carrier for that driver: perfboard, sockets and screw terminals | 1 | $5 | Est. | Yes |
 | [AXK2035 thrust needle bearings with washers, 4 sets](https://www.amazon.com/dp/B0F4X2QCFP) (4 used). Fallback: [Newegg, 2](https://www.newegg.com/p/325-003X-01AM2), $6.99, if step 2's came from Walmart's pack of 6 | 1 pack | $6.99 | Amazon | Yes |
 | M2 socket head screws: M2x6 (rails, 6 used) and M2x8 (fingers, 20 used), from step 1's kit | | $0 | In step 1 | Yes |
 | Plug with screw terminals, 5.5 x 2.1 mm, from step 2's pack | 1 | $0 | In step 2 | Yes |
@@ -190,7 +195,7 @@ A second copy of the arm. Design the step 2 mount to hold both rails, spaced as 
 | Blade fuses, 7.5 A (second lift), from step 2's kit | 2 | $0 | In step 2 | Yes |
 | [SWB-03 power-off brake, 24 V, 2 N·m, NEMA 23](https://www.omc-stepperonline.com/dc-electromagnetic-brake-24v-2-0nm-283oz-in-for-nema-23-24-stepper-motor-swb-03), or a motor with a brake built in, as in step 2 | 1 | $33 | Shop | Yes |
 | ESP32 board with its breakout board, from step 1's pack | 1 | $0 | In step 1 | Yes |
-| **Total** | | **$556** | | |
+| **Total** | | **$563** | | |
 
 Measure how much one arm and lift really draw before ordering. The converter gives 30 A for both arms' servos.
 
