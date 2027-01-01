@@ -69,7 +69,7 @@ Loading dishes, unloading them and putting cutlery away have been tried both way
 | [Refill the cat's water and dry food](docs/new_tasks/water_and_dry_food.md) | 12 of 12 runs | not tried |
 | [Serve wet cat food](docs/new_tasks/wet_food.md) | 10 of 11 runs; the miss passed after a fix | not tried |
 | [Clean the litter box](docs/new_tasks/litter_box.md) | 6 of 8 runs | not tried |
-| [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | 7 of 12 runs pass every check; 68 of 72 things with a home got there (new rooms) | not tried |
+| [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | 7 of 12 runs pass every check; 68 of 72 things with a home got there (new rooms) | **3 of 8** pass every check in four unused rooms, all three in the last two rooms after more fixes; floor clear in 7 of 8 |
 | [Play with the cat](docs/new_tasks/cat_play.md) | 6 of 12 runs | not tried; the cat's position is made noisy and late |
 
 - **The two columns aren't a clean comparison.** For loading, the exact runs came before some cup and bowl fixes, and used partly

@@ -9,7 +9,7 @@ import numpy as np
 from homebot import coverage
 from homebot.core import Check, SkillResult, skill
 from homebot.robot import tcp_frame
-from homebot.eyes import sees
+from homebot.eyes import look, sees
 from homebot.skills.manipulation import OTHER, holding_checks, item_bodies
 
 SWEEP = 0.28  # m/s of the hand along a stroke
@@ -947,9 +947,14 @@ def hang_up_tool(ctx, item: str = "swiffer_wetjet", hand: str = "right", run_in:
     pole.on_floor(False)
     why = _drive(ctx, [base_for(run_in)])
     r.wait(0.5)
-    look_at(ctx, item)
-    p, R = ctx.world.pose(item)
-    off, up = float(np.linalg.norm(p[:2] - home[:2])), float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1))))
+    for _ in range(3 if sees(ctx) else 1):  # one look can be off; a closer one then
+        look(ctx, item, size=(1080, 1920))
+        p, R = ctx.world.pose(item)
+        off, up = float(np.linalg.norm(p[:2] - home[:2])), float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1))))
+        if off < 0.05 and up < 12:
+            break
+        find_place(ctx, anyway=True)
+    head_up(ctx)
     ctx.tools.mark_seen(item, p, place="home")
     return SkillResult.from_checks([
         Check("stands_in_holder", off < 0.05 and up < 12, {"off_m": round(off, 3), "lean_deg": round(up, 1)}, "5 cm, 12 deg", "sim_state",
