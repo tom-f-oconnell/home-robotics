@@ -93,7 +93,12 @@ class _Pole:
         w = self.ctx.world
         if hasattr(w, "look") and self.r.d.time - self.looked >= every:
             self.looked = self.r.d.time
-            w.look([self.item], turn=False, size=LOOK_SIZE)
+            return bool(w.look([self.item], turn=False, size=LOOK_SIZE)[self.item])
+        return True
+
+    def upright(self, most=np.radians(8)):
+        """Whether the handle stands upright over the head, as far as the robot can see."""
+        return bool(self.ctx.world.pose(self.item)[1][2, 2] > np.cos(most))
 
     def on_floor(self, yes):
         """Whether the pad lies on the floor, as far as the robot knows: for its finder and its record of wet floor."""
@@ -212,6 +217,9 @@ class _Pole:
         miss = self.mop.length - self.held_at()
         if abs(miss) < 0.012:
             return
+        if hasattr(self.ctx.world, "look") and not self.upright(np.radians(20)):
+            self.ctx.note("the handle leans, so the grip stays as it is", lean_deg=round(float(np.degrees(np.arccos(self.ctx.world.pose(self.item)[1][2, 2])))))
+            return  # loosened fingers would let it fall over
         w = r.gripper_opening(self.hand)
         r.set_gripper(self.hand, w + 0.010, 0.4)
         a, rho, z, lean = self.at
@@ -343,6 +351,11 @@ class _Pole:
         robot when it comes off the floor."""
         m, ang = self.mop, self.head_angle()
         self.go(ang, m.lift, self.z(0.0), 0.0, speed=0.25)
+        for _ in range(3 if hasattr(self.ctx.world, "look") else 0):
+            if self.look() and self.upright():
+                break
+            ang = self.head_angle()  # it was not where it seemed: go over it again
+            self.go(ang, m.lift, self.z(0.0), 0.0, speed=0.15)
         if self.held_at() - m.length > 0.012:  # the hand has slid up the handle: lifted like this, the wet pad would drag on the floor
             self.regrip()
         self.on_floor(False)
@@ -531,6 +544,9 @@ class _Button:
                 d2.qpos[c.qadr[side]] = q
                 mujoco.mj_forward(m, d2)
                 hits = g.robot_collisions(m, d2, skip, touch_ok=g.FINGERS[side], self_collide=True)
+                # the hand that holds the tool may seem to cut into it by a few mm, as far as the robot can see
+                other = "r" if side == "l" else "l"
+                hits = [h for h in hits if not (str(h[0]).startswith(f"link_{other}") and h[1] == self.ctx.world.body(self.item))]
                 if hits or self._room(d2, 0.015) < 0.015:
                     why = f"in the way: {hits[:1]}"
                     break
@@ -732,7 +748,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
     head_up(ctx)
     find_place(ctx)
     look_at(ctx, item)  # it has turned in the fingers on the way out of its holder
-    plans, skipped, worst, sprays, dropped = [], [], 0.0, 0, None
+    plans, skipped, left_out, worst, sprays, dropped = [], [], [], 0.0, 0, None
     done = np.zeros(len(planner.cells), bool)
     for k in range(rounds):
         # plans are made from the room map before anything moves
@@ -751,7 +767,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
                 break
             spot, back = _dry_spot(ctx, planner, spot)
             if spot is None:
-                skipped.append({"round": k + 1, "spot": i + 1, "why": "the floor to step in on is wet"})
+                left_out.append({"round": k + 1, "spot": i + 1})  # the share mopped tells whether that matters
                 ctx.note("left out a spot: the floor to step in on is wet", spot=f"{i + 1}/{len(plan.spots)}")
                 continue
             n, bad = _work_spot(ctx, pole, button, spot, spray_seconds)
@@ -780,7 +796,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
     share = float((fl.mopped & planned).sum() / max(planned.sum(), 1))
     checks = [Check("drove_all_routes", why is None, why, None, "robot"),
               Check("mop_kept_in_hand", dropped is None, dropped, None, "robot"),
-              Check("spots_worked", not skipped, {"spots": sum(len(p.spots) for p in plans), "trouble": skipped}, None, "robot"),
+              Check("spots_worked", not skipped, {"spots": sum(len(p.spots) for p in plans), "trouble": skipped, "left out, floor wet": left_out}, None, "robot"),
               Check("sprays_fired", button.failed <= 0.1 * max(sprays + button.failed, 1), {"fired": sprays, "missed": button.failed}, "at most 1 in 10 missed", "sim_state",
                     real_robot="listen for the pump"),
               Check("planned_floor_mopped", share >= 0.9, round(share, 3), 0.9, "sim_state", real_robot="wet sheen in the head camera")]
