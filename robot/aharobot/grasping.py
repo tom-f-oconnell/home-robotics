@@ -459,15 +459,18 @@ def base_path(start, x, y, yaw, clear_y: float | None = -1.0, keep_out=None):
     return None
 
 
-def hands_up(ctrl: Controller, far: float, back: bool = True, held=()):
+def hands_up(ctrl: Controller, far: float, to=None, held=()):
     """Before a drive of `far` metres: if a hand, or what it holds, is low and out beyond the bumper, the base would have to creep
-    (hands.py). Lifts straight up first if that is quicker and nothing is in the way. back: it will go down again after the drive,
-    which counts too. Returns {side: joint targets} to go back to, or None if nothing was lifted."""
+    (hands.py). Lifts straight up first if that is quicker and nothing is in the way. to: the base pose where it goes down again,
+    with hands_down(); that takes time too, and needs 1 cm of room all the way down. Where the fingers drive in around something
+    there isn't, and they stay low and creep. Returns {side: joint targets} to go back to, or None if nothing was lifted."""
     if not hands.RULE:
         return None
     m, d, H = ctrl.m, ctrl.d, hands.of(ctrl.m)
     held = H.held(d) | {m.body(b).id if isinstance(b, str) else b for b in held}
     base = d.qpos[H.base].copy()
+    if H.touching(d, {int(m.body_rootid[b]) for b in held}):  # it has hold of a drawer, or leans on something
+        return None
     now, go = {s: np.array([d.ctrl[a] for a in ctrl.aids[s]]) for s in "rl"}, {}
     geom, both = H.geoms(held), H.most(d, held) < hands.lim.HAND_OUT
     at = m.geom_bodyid[geom]
@@ -487,24 +490,45 @@ def hands_up(ctrl: Controller, far: float, back: bool = True, held=()):
         go = dict.fromkeys("rl", max(go.values()))
     by = max(go.values())
     secs = max(0.6, by / 0.2)
-    if far / H.most(d, held) < (2 if back else 1) * secs + far / 0.3 or any(now[s][0] + u > m.jnt_range[ctrl.jids[s][0], 1] for s, u in go.items()):
+    if far / H.most(d, held) < (1 if to is None else 2) * secs + far / 0.3 or any(now[s][0] + u > m.jnt_range[ctrl.jids[s][0], 1] for s, u in go.items()):
         return None
     d2, free = mujoco.MjData(m), [m.jnt_qposadr[m.body_jntadr[m.body_rootid[b]]] for b in held]
     ours = np.zeros(m.ngeom, bool)
     ours[geom] = True
-    before = None
-    for k in range(int(np.ceil(by / 0.02)) + 1):
+    b0, margin = base, m.geom_margin.copy()
+
+    def touched(k, there):
+        """What the hands and what they hold are on, 2k cm up, with the base here or there."""
         d2.qpos[:] = d.qpos
         for s, u in go.items():
             d2.qpos[ctrl.qadr[s][0]] += min(u, 0.02 * k)
         for a in free:
             d2.qpos[a + 2] += min(by, 0.02 * k)
+        if there is not None:
+            turn = there[2] - b0[2]
+            c, s, q = np.cos(turn), np.sin(turn), np.zeros(4)
+            d2.qpos[H.base] = there
+            for a in free:
+                x, y = d.qpos[a:a + 2] - b0[:2]
+                d2.qpos[a:a + 2] = there[0] + c * x - s * y, there[1] + s * x + c * y
+                mujoco.mju_mulQuat(q, np.array([np.cos(turn / 2), 0, 0, np.sin(turn / 2)]), d.qpos[a + 3:a + 7])
+                d2.qpos[a + 3:a + 7] = q
         mujoco.mj_kinematics(m, d2)
         mujoco.mj_collision(m, d2)
-        pairs = {(int(a), int(b)) for (a, b), x in zip(d2.contact.geom, d2.contact.dist) if x < 0 and ours[a] != ours[b]}
-        before = pairs if before is None else before
-        if pairs - before:
-            return None
+        return {(int(a), int(b)) for a, b in d2.contact.geom[:d2.ncon] if ours[a] != ours[b]}
+
+    ks = range(int(np.ceil(by / 0.02)) + 1)
+    before = touched(0, None)
+    if any(touched(k, None) - before for k in ks):
+        return None
+    if to is not None:
+        own = {(a, b) for a, b in before if m.body_rootid[m.geom_bodyid[a]] == H.root and m.body_rootid[m.geom_bodyid[b]] == H.root}
+        m.geom_margin[geom] = 0.01
+        try:
+            if any(p for k in ks for p in touched(k, to) - own if m.body_rootid[m.geom_bodyid[p[0]]] != H.root or m.body_rootid[m.geom_bodyid[p[1]]] != H.root):
+                return None
+        finally:
+            m.geom_margin[:] = margin
     n = max(1, int(secs / 0.02))
     for k in range(1, n + 1):
         f = 0.5 - 0.5 * np.cos(np.pi * k / n)
@@ -547,7 +571,7 @@ def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=
         to = (p[0], p[1], at[2] if p[2] is None else p[2])
         far += np.hypot(to[0] - at[0], to[1] - at[1]) + 0.5 * abs((to[2] - at[2] + np.pi) % (2 * np.pi) - np.pi)
         at = to
-    was = hands_up(ctrl, far)
+    was = hands_up(ctrl, far, at)
     aid = {j: m.actuator(j).id for j in ("base_x", "base_y", "base_yaw")}
     dt = m.opt.timestep
     v_prev = np.zeros(3)

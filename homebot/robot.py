@@ -1113,7 +1113,7 @@ class AhaRobotSim(Robot):
                 why = "force"
                 break
             v = min(speed, v + 0.3 * dt) if f < force else v * 0.9
-            d.ctrl[aid[0]], d.ctrl[aid[1]] = v * np.sign(distance) * u
+            d.ctrl[aid[0]], d.ctrl[aid[1]] = v * np.sign(distance) * u * hands.share_now(self.ctrl, np.r_[v * u, 0.0])
             d.ctrl[aid[2]] = 2.0 * _wrap(yaw - w)
             self.ctrl.run(dt)
         lean = 0.7 * force / gain if distance > 0 else 0.0
@@ -1170,7 +1170,10 @@ class AhaRobotSim(Robot):
         if not hands.RULE or not path:
             return None
         H, d, c = hands.of(self.m), self.d, self.ctrl
-        pts = H.corners(d, H.held(d) | set(self._carrying)).reshape(-1, 3)
+        with_it = H.held(d) | set(self._carrying)
+        if H.touching(d, {int(self.m.body_rootid[b]) for b in with_it}):  # it has hold of something that stays, or is moved by the base
+            return None
+        pts = H.corners(d, with_it).reshape(-1, 3)
         bad = H.is_out(pts, np.array(self.base_pose()))
         if not bad.any():
             return None

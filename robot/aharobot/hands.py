@@ -45,6 +45,7 @@ class Hands:
         self.fingers = {s: [m.body(f"link_{s}7l").id, m.body(f"link_{s}7r").id] for s in "rl"}
         self.base = [m.joint(j).qposadr[0] for j in JOINTS]
         self.solid, self._geoms = solid, {}
+        self.root = int(m.body_rootid[m.body("link_r7l").id])
         self.axes = [[m.joint(f"joint_{s}{k}").id for k in (2, 3)] for s in "rl"]  # shoulder and elbow
         self.tcp = [m.site(f"{s}_tcp").id for s in "rl"]
 
@@ -65,6 +66,17 @@ class Hands:
         r, l = ((on[f[0]], on[f[1]]) for f in (self.fingers["r"], self.fingers["l"]))
         got = (r[0] & r[1]) | (l[0] & l[1]) | ((r[0] | r[1]) & (l[0] | l[1]))
         return frozenset(x for x in got if self._loose(x))
+
+    def touching(self, d, held) -> bool:
+        """Whether an arm, or its fingers, touch anything but the robot and what it holds: a handle, a rack, a pedal."""
+        m, c = self.m, d.contact
+        for (x, y), dist in zip(c.geom[:d.ncon], c.dist[:d.ncon]):
+            if dist < 0:
+                a, b = (int(m.geom_bodyid[i]) for i in (x, y))
+                for p, q in ((a, b), (b, a)):
+                    if m.body_rootid[p] == self.root and m.body(p).name.startswith("link_") and m.body_rootid[q] != self.root and m.body_rootid[q] not in held:
+                        return True
+        return False
 
     def most(self, d, held) -> float:
         """m/s for what is low and out: less if both hands hold one thing."""

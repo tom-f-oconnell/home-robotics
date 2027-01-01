@@ -81,6 +81,7 @@ class Plan:
         if np.abs(d.ctrl[self.base]).max() > 0.002:
             self._told = d.time
         n = lim.HOLD_N if d.time - self._told > 0.3 else 0.0
+        self.m.dof_solimp[self.bd, :2] = 0.9999  # stiff: with the usual 0.9 it gives way by 4 mm/s under 100 N
         self.m.dof_frictionloss[self.bd] = n, n, n * 0.24
 
     def _mount_feels(self):

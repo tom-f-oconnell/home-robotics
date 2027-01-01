@@ -269,7 +269,7 @@ def to_counter(ctrl, env, name, t, notes, x=None):
     clear = al.clear_y() - 0.35
     slow = 0.10 if t == "bowl" else 0.25
     turn = np.abs(qs[0][1:] - d.qpos[ctrl.qadr[S]][1:]).max()
-    g.hands_up(ctrl, abs(d.qpos[0] - base[0]) + abs(d.qpos[1] - clear), back=False)  # the dish, or the base has to creep with it
+    g.hands_up(ctrl, abs(d.qpos[0] - base[0]) + abs(d.qpos[1] - clear))  # the dish, or the base has to creep with it
     if not fs.drive_raising(ctrl, (base[0], clear, base[2]), qs[0], max(3.0, turn / 0.5), name, speed=slow):
         g.drive_base(ctrl, base[0], clear, base[2], speed=slow, clear_y=clear, keep_out=al.chassis_blocked)
     if not g.holding(m, d, S, name):

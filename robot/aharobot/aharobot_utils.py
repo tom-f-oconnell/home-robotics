@@ -133,6 +133,7 @@ class Controller:
         if hold != self._held:
             self._held = hold
             m = self.m if self.belief is None else self.belief.m
+            m.dof_solimp[self._wheels[1], :2] = 0.9999  # stiff: with the usual 0.9 it gives way by 4 mm/s under 100 N
             m.dof_frictionloss[self._wheels[1]] = (HOLD_N, HOLD_N, HOLD_N * 0.24) if hold else 0.0
 
     def _advance(self, last=True):
