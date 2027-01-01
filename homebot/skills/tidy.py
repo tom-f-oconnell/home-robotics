@@ -9,6 +9,7 @@ import numpy as np
 from ..core import Check, Context, SkillResult, skill
 from ..robot import rot_about, tcp_frame
 from ..simple_env import CHASSIS
+from ..loose import eyes_for, home_of
 from .manipulation import carried_bodies, drive, holding_checks, item_bodies, park_idle
 
 DOWN = np.array([0.0, 0.0, -1.0])
@@ -145,7 +146,9 @@ def survey_loose(ctx: Context, on: str = "floor", save_as: str = "to_pick", belo
     """List the loose things lying on the floor and remember where each was found. Things
     on a mat or in a basket where they belong are left out. With expect_clear the check
     fails if anything is there (except what is named in ignore)."""
-    found, home = [], []
+    found, home, E = [], [], eyes_for(ctx)
+    if E:
+        E.survey()
     memory = ctx.memory.setdefault("found_at", {})
     for i in ctx.world.loose_objects():
         P = ctx.world.surface_points(i)
@@ -155,7 +158,7 @@ def survey_loose(ctx: Context, on: str = "floor", save_as: str = "to_pick", belo
         if i not in memory:
             p, R = ctx.world.pose(i)
             memory[i] = {"pos": p.tolist(), "R": R.tolist(), "yaw": float(np.arctan2(R[1, 0], R[0, 0]))}
-        (home if ctx.tools.get(i).get("home") else []).append(i)
+        (home if home_of(ctx, i) else []).append(i)
     ctx.memory[save_as] = list(found)
     img = ctx.rec.snapshot("survey", cameras=["top"]) if ctx.rec else []
     left = [i for i in found if i not in (ignore or [])]
@@ -166,7 +169,7 @@ def survey_loose(ctx: Context, on: str = "floor", save_as: str = "to_pick", belo
 
 def is_home(ctx: Context, item: str) -> bool:
     """Whether a thing is where its house tool entry says it belongs."""
-    home = ctx.tools.get(item).get("home") or {}
+    home = home_of(ctx, item) or {}
     return bool(home.get("in") and ctx.world.inside(item, home["in"]) or home.get("on") and on_top(ctx, item, home["on"]))
 
 
@@ -195,9 +198,19 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
         return SkillResult.from_checks(holding_checks(ctx, item, [hand]), "pick:", {"already": "in the hand"})
     if hand in held:
         return SkillResult(False, [Check("start_hand_empty", False, held[hand], source="robot")], "start:hand_full")
+    E = eyes_for(ctx)
+    if E and not ctx.world.known(item):
+        return SkillResult(False, [Check("start_seen", False, item, source="robot")], "start:not_seen")
     park_idle(ctx, hand)
     log, last = [], None
+    if E and not E.sure(item):  # from across the room it was only roughly seen
+        E.closer(item)
     for attempt in range(tries):
+        if E and log and "gap_mm" in log[-1]:  # it slipped: where is it now?
+            if not E.closer(item):
+                ctx.world.forget(item)
+                log.append({"why": "no longer seen"})
+                break
         P = ctx.world.surface_points(item)
         tops = [t["top"]["center"][2] for k, t in ctx.tools.items.items() if "top" in t and on_top(ctx, item, k)]
         support = max([float(P[:, 2].min()), *tops])  # the end of a cable can hang below what it lies on
@@ -246,6 +259,8 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
         ctx.note("grasp", item=item, **entry)
         if ok:
             ctx.memory.setdefault("held", {})[hand] = item
+            if E:
+                E.picked(item, r.tcp_pose(hand)[0])
             P = ctx.world.surface_points(item)
             carry_height += min(max(0.0, carry_height - 0.08 - float(P[:, 2].min())), 0.25)  # a thing that hangs down goes higher
             shape = r.carry_shape(hand, float(np.max(np.hypot(*(P[:, :2] - r.tcp_pose(hand)[0][:2]).T))) if len(P) else 0.12)
@@ -280,7 +295,7 @@ def _hangs(ctx: Context, item: str):
     return (p if limp else P.mean(0)), hang, limp
 
 
-def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str, open_extra: float = 0.03, tcp_min: float | None = None):
+def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str, open_extra: float = 0.03, tcp_min: float | None = None, into: str | None = None):
     """Let go of a held thing at the easiest of `goals`: [(x, y, support height, turn)], where
     the thing's middle goes to (x, y), turned by `turn` from how it hangs now. `rise`: how far
     above that its lowest point comes in and leaves. Returns None, or the failed result."""
@@ -309,6 +324,8 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
         ctx.memory["held"].pop(hand, None)
         r.set_gripper(hand, r.max_opening)
         r.fold_arm(hand)
+        if eyes_for(ctx):
+            eyes_for(ctx).let_go(item)
         return SkillResult(False, [Check("still_held", False, source="robot")], "put:lost_on_the_way")
 
     avoid = []
@@ -347,6 +364,8 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
     r.move_down_up(hand, plan, max(o["z_high"], o["z_low"] + 0.10), 0.8)
     ctx.memory["held"].pop(hand, None)
     arm_for_driving(ctx, hand)
+    if eyes_for(ctx):
+        eyes_for(ctx).let_go(item, into)
     return None
 
 
@@ -358,7 +377,7 @@ def put_in(ctx: Context, item: str, container: str):
     c, half, Rc = ctx.world.container_opening(container)
     yaw = float(np.arctan2(Rc[1, 0], Rc[0, 0]))
     goals = [(c[0], c[1], c[2] - 0.12, t) for t in np.arange(-6, 6) * np.pi / 6]
-    fail = _put(ctx, item, goals, 0.16, 0.0, container, tcp_min=c[2] + 0.045)
+    fail = _put(ctx, item, goals, 0.16, 0.0, container, tcp_min=c[2] + 0.045, into=container)
     if fail:
         return fail
     return SkillResult.from_checks([Check("inside", ctx.world.inside(item, container), container, None, "sim_state", f"turned {yaw:.2f}",
@@ -459,7 +478,7 @@ def restore(ctx: Context, item: str):
     goes there now that the floor is clear; the rest go back to where they were found."""
     if _held(ctx, item) is None:
         return SkillResult(False, [Check("start_holds_item", False, source="robot")], "start:not_held")
-    home = ctx.tools.get(item).get("home")
+    home = home_of(ctx, item)
     if home:
         res = put_in(ctx, item, home["in"]) if home.get("in") else put_on(ctx, item, home["on"])
         if res.ok or _held(ctx, item) is None:
@@ -495,9 +514,9 @@ def plan_put_back(ctx: Context, items_from: str = "waiting", save_as: str = "to_
     towards the door, so that none of them ends up in the way to the next."""
     items = list(dict.fromkeys(ctx.memory.get(items_from, [])))
     for i, f in ctx.memory.get("found_at", {}).items():  # and whatever ended up somewhere else on the way
-        if i not in items and not is_home(ctx, i) and np.hypot(*(ctx.world.pose(i)[0][:2] - np.array(f["pos"][:2]))) > 0.10:
+        if i not in items and ctx.world.pose(i)[0][2] > -1 and not is_home(ctx, i) and np.hypot(*(ctx.world.pose(i)[0][:2] - np.array(f["pos"][:2]))) > 0.10:
             items.append(i)
-    home = [i for i in items if ctx.tools.get(i).get("home")]
+    home = [i for i in items if home_of(ctx, i)]
     rest = [i for i in items if i not in home]
     nav, r = getattr(ctx.robot, "navigator", None), ctx.robot
     here = np.array(r.base_pose()[:2])
@@ -577,7 +596,7 @@ def put_away(ctx: Context, item: str, no_home: list = ("cabinet",)):
     thing whose home can't be reached; if nothing can, it goes back on the floor."""
     if _held(ctx, item) is None:
         return SkillResult(False, [Check("start_holds_item", False, source="robot")], "start:not_held")
-    home = ctx.tools.get(item).get("home")
+    home = home_of(ctx, item)
     surfaces = [no_home] if isinstance(no_home, str) else list(no_home)
     went, why, res = None, [], None
     if home:
