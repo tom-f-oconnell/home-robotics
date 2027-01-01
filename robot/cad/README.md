@@ -86,6 +86,7 @@ down below. Four M5 bolts per arm pass loosely through the arm's angles: their n
 | [Amplifier tray](arm_sensor/tray.stl), printed | 2 | - |
 
 That is about **$80**. It replaces the $25 post tube and the $10 for its brackets, so the sensors add about **$45**.
+With foam under the arms, and without the switch strips they replace, the whole change is [about $51](../../docs/safety.md#what-the-force-sensors-cost-and-what-they-change).
 
 ### Making it
 
