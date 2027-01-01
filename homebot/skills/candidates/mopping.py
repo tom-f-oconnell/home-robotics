@@ -483,6 +483,29 @@ def _turn_go_turn(base, goal):
     return [(base[0], base[1], h), (goal[0], goal[1], h), tuple(goal)]
 
 
+_TALL = {}
+
+
+def tall_walls(m, height=2.5):
+    """A copy of the model with its room walls `height` high. The simulated ones end at 1 m so that one can look
+    in, but a real wall is in the way of an arm above that too."""
+    import copy
+
+    if id(m) not in _TALL:
+        t = copy.copy(m)
+        for k in range(m.ngeom):
+            b = m.geom_bodyid[k]
+            if m.body(b).name.startswith("wall_"):
+                low = m.body_pos[b][2] + m.geom_pos[k][2] - m.geom_size[k][2]
+                t.geom_size[k][2] = t.geom_aabb[k][5] = (height - low) / 2
+                t.geom_pos[k][2] = (height + low) / 2 - m.body_pos[b][2]
+                t.geom_rbound[k] = np.linalg.norm(t.geom_size[k])
+                t.geom_sameframe[k] = 0  # it is no longer at the middle of its body
+        _TALL.clear()
+        _TALL[id(m)] = t
+    return _TALL[id(m)]
+
+
 class _Button:
     """Pressing a button on the held tool with a fingertip of the other hand."""
 
@@ -505,6 +528,7 @@ class _Button:
         self.button_body = "wetjet_button"
         self.last = None
         self.home = None
+        self._line = []  # joint values from in front of the button onto it
 
     def _poses(self, choice, back):
         p, R = self.ctx.world.pose(self.item)
@@ -541,8 +565,10 @@ class _Button:
             if goal is None:
                 continue
             path = self.planner.plan(self.side, goal)
-            if path is None or self._tight(path):
-                self.why[choice] = "no path" if path is None else "the hand would brush its own arm on the way"
+            trouble = "no path" if path is None else "the hand would brush its own arm on the way" if self._tight(path) else \
+                "the arm would come too close to a wall or furniture" if self._near_things([*path, *self._line]) else None
+            if trouble:
+                self.why[choice] = trouble
                 blocked += 1
                 continue
             self.known[key] = choice
@@ -573,6 +599,7 @@ class _Button:
         skip = (self.button_body,)
         why = "out of reach"
         for q in seeds:
+            shapes = []
             for i, (p, R) in enumerate(line):
                 q, e = c._ik_once(side, p, False, 80, ("cmd", q), R)
                 if e > 0.006:
@@ -587,9 +614,10 @@ class _Button:
                 if hits or self._room(d2, 0.015) < 0.015:
                     why = f"in the way: {hits[:1]}"
                     break
-                first = q if i == 0 else first
+                shapes.append(q)
             else:
-                self.last = first
+                first = shapes[0]
+                self.last, self._line = first, shapes
                 return first, None
         return None, why
 
@@ -609,6 +637,40 @@ class _Button:
                 d2.qpos[c.qadr[self.side]] = np.asarray(a) + u * np.subtract(b, a)
                 mujoco.mj_forward(r.m, d2)
                 if r._finger_room(d2, self.side, gap)[0] < gap:
+                    return True
+        return False
+
+    def _near_things(self, path, gap=0.02):
+        """Whether the pressing arm comes closer than `gap` to a wall or furniture along these joint values (or closer
+        than it is now, where the base stands that near). The planner only rules out touching, and the robot's own place is 1 cm off."""
+        import grasping as g
+        import mujoco
+
+        r, m, adr = self.r, tall_walls(self.r.m), self.r.ctrl.qadr[self.side]
+        solid = (m.geom_contype | m.geom_conaffinity) > 0
+        own = [b for b in g.robot_bodies(m)]
+        mine = [b for b in own if m.body(b).name.startswith(f"link_{self.side}")]
+        loose = own + list(g.subtree(m, self.ctx.world.body(self.item)))
+        arm = np.flatnonzero(solid & np.isin(m.geom_bodyid, mine))
+        rest = np.flatnonzero(solid & ~np.isin(m.geom_bodyid, loose) & (m.geom_type != mujoco.mjtGeom.mjGEOM_PLANE))
+        d2 = mujoco.MjData(m)
+
+        def room(q):
+            d2.qpos[:] = r.d.qpos
+            d2.qpos[adr] = q
+            mujoco.mj_kinematics(m, d2)
+            least = gap
+            for k in arm:
+                loc = np.einsum("nji,nj->ni", d2.geom_xmat[rest].reshape(-1, 3, 3), d2.geom_xpos[k] - d2.geom_xpos[rest])
+                box = np.linalg.norm(np.maximum(np.abs(loc - m.geom_aabb[rest, :3]) - m.geom_aabb[rest, 3:], 0), axis=1)
+                for j in rest[box < m.geom_rbound[k] + gap]:
+                    least = min(least, mujoco.mj_geomDistance(m, d2, int(k), int(j), gap, None))
+            return least
+
+        need = min(gap, room(r.d.qpos[adr])) - 1e-4
+        for a, b in zip(path, path[1:]):
+            for u in np.linspace(0, 1, max(2, int(np.abs(np.subtract(b, a)).max() / 0.15) + 1)):
+                if room(np.asarray(a) + u * np.subtract(b, a)) < need:
                     return True
         return False
 
