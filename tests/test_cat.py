@@ -198,7 +198,7 @@ def test_what_the_robot_adds_to_a_hit_is_what_it_is_worse_than_standing_still(ro
 
 
 @pytest.mark.parametrize("robot", ROBOTS)
-def test_with_the_plan_a_standing_base_keeps_its_place_but_drives_with_60_n(robot, monkeypatch):
+def test_with_the_plan_a_standing_base_keeps_its_place_and_lets_go_to_drive(robot, monkeypatch):
     """35 N on a rear corner, as of a cat that leans on it, and then the same base pushing on a wall."""
     monkeypatch.setenv("HOMEBOT_PLAN", "1")
     env = SimpleEnv(f'<mujoco>{OPTION}<worldbody>{FLOOR}<geom name="wall" type="box" size="0.05 2 0.5" pos="1.2 0 0.5"/></worldbody></mujoco>', robot=robot)
@@ -217,4 +217,4 @@ def test_with_the_plan_a_standing_base_keeps_its_place_but_drives_with_60_n(robo
     d.qfrc_applied[:] = 0
     assert r.drive_to(-0.4, 0.0, 0.0)  # and it lets go to drive
     x = m.actuator("base_x").id
-    assert m.actuator_forcerange[x][1] == 60.0 and m.dof_frictionloss[m.joint("base_x").dofadr[0]] in (0.0, 150.0)
+    assert m.actuator_forcerange[x][1] == 175.0 and m.dof_frictionloss[m.joint("base_x").dofadr[0]] in (0.0, 150.0)

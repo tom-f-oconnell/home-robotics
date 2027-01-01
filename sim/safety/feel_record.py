@@ -33,7 +33,8 @@ def advance(self, last=True):
         v = self.dadr[s][0]
         weight = m.body_subtreemass[m.jnt_bodyid[self.jids[s][0]]] * 9.81
         grav = d.qfrc_bias[v] - (0 if d.qfrc_bias[v] > 0.5 * weight else -weight) - weight  # what moving adds to the weight
-        rows[s].append((d.time, d.qvel[v], d.qacc[v], d.qfrc_constraint[v], ma[v] + grav, d.qfrc_actuator[v]))
+        j = [self.dadr[s][i] for i in (1, 2)]  # shoulder and elbow: N·m its own movement asks for, N·m from touching things
+        rows[s].append((d.time, d.qvel[v], d.qacc[v], d.qfrc_constraint[v], ma[v] + grav, d.qfrc_actuator[v], *(ma[j] + d.qfrc_bias[j]), *d.qfrc_constraint[j]))
 
 
 def save():

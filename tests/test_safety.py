@@ -191,8 +191,9 @@ def soft(monkeypatch, plan, arm=False):
     return np.convolve(felt, np.ones(50) / 50, "valid").max(), c.plan
 
 
-@pytest.mark.parametrize("arm", [False, True])
-def test_whole_plan_keeps_a_push_gentle(monkeypatch, arm):
+@pytest.mark.parametrize("arm,feel", [(False, ""), (True, ""), (True, "mount")])
+def test_whole_plan_keeps_a_push_gentle(monkeypatch, arm, feel):
+    monkeypatch.setenv("HOMEBOT_ARM_FEEL", feel)
     assert soft(monkeypatch, "0", arm)[0] > 60
     force, plan = soft(monkeypatch, "1", arm)
     assert 0 < force < 20 and plan.log["touches"]

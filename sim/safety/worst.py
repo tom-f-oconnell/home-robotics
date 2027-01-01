@@ -27,7 +27,7 @@ import variants  # noqa: E402
 LATE, RELAY, STALL = 0.02, 0.5, 0.3  # s
 SKIRT, STRIP = 0.015, 0.012  # m of give
 SKIRT_K = 1000.0  # N/m
-LIFT_N, WHEELS_N = 80.0, 60.0  # the limits of the plan
+LIFT_N, WHEELS_N = 80.0, 175.0  # the limits of the plan
 LONG = 6.0  # s simulated
 
 # name: (what closes the switch: m of give, or None; the motor board obeys; the relay cuts; the force limit holds)

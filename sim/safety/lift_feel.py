@@ -68,7 +68,7 @@ def chore(path):
     """False alarms: how far the force at the lift is from what it was just before, while the arm comes down."""
     d = np.load(path)
     for s in "rl":
-        t, v, _, touch, own, _ = d[s].T
+        t, v, _, touch, own = d[s].T[:5]
         n = len(t)
         before = np.array([np.median(touch[max(0, i - 100):max(1, i - 30)]) for i in range(n)])  # what it held 0.3 to 1 s ago
         down = v < -0.01

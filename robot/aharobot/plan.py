@@ -3,19 +3,22 @@
 Controller makes one of these when the switch is set, and asks it before every step of a script. It changes:
 
 - the cover for the pivoting rear axle (variants.cover_outline)
-- the wheels push with 60 N at most, the lifts press down with 80 N at most
+- the wheels push with 175 N at most, the lifts press down with 80 N at most
 - speeds of homebot/limits.py whenever the cat isn't known to be far away: base, arm coming down, low hands, a slow start, a low hand held out
-- a touch on the skirt or the roof, or from below on an upper arm or forearm, stops the script, backs off 5 cm and waits,
+- a touch on the skirt or the roof, or from below on an upper arm or forearm, or an arm pushed along by the base, stops the script, backs off 5 cm and waits,
   after the delay of the planned hardware
 
 A script that is slowed down or stopped doesn't notice: its clock runs slower. Simpler than the real thing: the skirt doesn't give, so
 the first hit is as hard as the cat is, and the strips under the arms are felt but not there as parts.
+
+HOMEBOT_ARM_FEEL=mount: force sensors between lift and arm instead of the strips. They feel anything from below on the whole arm.
 
 Not in it: what a camera sees. A chore with a CatGuard keeps that; the plan then leaves the hands to the guard.
 """
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -63,9 +66,13 @@ class Plan:
         self._hands, self._still, self._gone = None, True, 0.0
         self._v = np.zeros((2, 3))
         self.f6 = np.zeros(6)
+        self.mount = os.environ.get("HOMEBOT_ARM_FEEL", "") == "mount"  # load cells where the arm is mounted, instead of switches under it
+        self._late = 0.0
+        self._torque = {(s, i): [] for s in "rl" for i in (1, 2)}
+        self._weighed, self._down = {"r": [], "l": []}, {"r": 0.0, "l": 0.0}
 
     def _hold(self):
-        """The 60 N are for driving. Told to stand still for 0.3 s, the wheels are locked: they give way to nothing below HOLD_N, like dry
+        """Told to stand still for 0.3 s, the wheels are locked: they give way to nothing below HOLD_N, like dry
         friction, and press on nobody. Without that a cat leaning on a rear corner turned the robot round, and the arm pushed it away
         from what it was working on."""
         d = self.ctrl.d
@@ -74,18 +81,61 @@ class Plan:
         n = lim.HOLD_N if d.time - self._told > 0.3 else 0.0
         self.m.dof_frictionloss[self.bd] = n, n, n * 0.24
 
+    def _mount_feels(self):
+        """The arm whose load cells read MOUNT_TRIP (or MOUNT_TRIP_SLOW) less than 0.3 to 1 s ago while it comes down, or None. What the arm's own movement adds
+        counts as worked out. Anything from below shows: on the arm, its post or what it holds."""
+        d, out = self.ctrl.d, None
+        for s, seen in self._weighed.items():
+            v = self.ctrl.dadr[s][0]
+            now = float(d.qfrc_constraint[v])
+            before = float(np.median(seen[-100:-30])) if len(seen) > 30 else now
+            fast = self._down[s] = max(-float(d.qvel[v]), self._down[s] - LOOK * 0.2)  # remembered for a while: a touch slows the arm by itself
+            if d.qvel[v] < -0.005 and now - before > (lim.MOUNT_TRIP if fast > lim.MOUNT_SLOW else lim.MOUNT_TRIP_SLOW):
+                out = s
+            else:
+                seen.append(now)
+                del seen[:-100]
+        return out
+
+    def _pushed_arm(self):
+        """Which way the base moves, if that pushes an arm into something: a shoulder or elbow servo feels SERVO_FEEL more than 0.3 to 1 s ago.
+        On the robot that is the servos' current. Nothing shows when the push goes straight along the arm (sim/safety/side_feel.py)."""
+        d = self.ctrl.d
+        v = d.ctrl[self.base]
+        hit = False
+        for s in "rl":
+            for i in (1, 2):
+                seen = self._torque[s, i]
+                now = float(d.qfrc_constraint[self.ctrl.dadr[s][i]])
+                before = float(np.median(seen[-100:-30])) if len(seen) > 30 else now
+                if abs(now - before) > lim.SERVO_FEEL:
+                    hit = True
+                else:
+                    seen.append(now)
+                    del seen[:-100]
+        speed = float(np.hypot(v[0], v[1]))
+        return v[:2] / speed if hit and speed > 0.01 else None
+
     # ------------------------------------------------------------------ switches
     def touched(self):
         """("base", way out of the skirt) or ("r" or "l", None) for the switch that is pressed, or None."""
         d = self.ctrl.d
+        if self.mount:
+            s = self._mount_feels()
+            if s:
+                return s, None
         if not d.ncon:
             return None
+        way = self._pushed_arm()
+        if way is not None:
+            self._late = lim.SERVO_LATE
+            return "base", way
         g1, g2 = d.contact.geom1[:d.ncon], d.contact.geom2[:d.ncon]
         other = np.flatnonzero(self.robot[g1] ^ self.robot[g2])
         push, up = [], {"r": 0.0, "l": 0.0}
         for i in other:
             mine, sign = (g1[i], 1.0) if self.robot[g1[i]] else (g2[i], -1.0)
-            arm = next((s for s in "rl" if self.under[s][mine]), None)
+            arm = None if self.mount else next((s for s in "rl" if self.under[s][mine]), None)
             if not self.cover[mine] and arm is None:
                 continue
             mujoco.mj_contactForce(self.m, d, int(i), self.f6)
@@ -107,7 +157,8 @@ class Plan:
         """What the ESP32 does by itself: after the delay brake, back off, wait. The script stands still meanwhile."""
         c, d, dt = self.ctrl, self.ctrl.d, self.m.opt.timestep
         t0, want = d.time, d.ctrl[self.base].copy()
-        for _ in range(int((self.L.touch_base if what == "base" else self.L.touch_arm) / dt)):
+        late, self._late = self._late, 0.0
+        for _ in range(int((late + (self.L.touch_base if what == "base" else self.L.touch_arm)) / dt)):
             c._advance(last)
         again = sum(1 for t, w in self._felt_at if w == what and t0 - t < 60.0)
         if again >= GIVE_UP:
@@ -177,6 +228,7 @@ class Plan:
         x, y, yaw = d.qpos[self.bq]
         rel = (p[:, :2] - [x, y]) @ np.array([[np.cos(yaw), -np.sin(yaw)], [np.sin(yaw), np.cos(yaw)]])
         (x0, x1), (y0, y1) = variants.base_extent()
+        low_out = False
         if fast > 0.01:
             low_out = ((p[:, 2] < lim.LOW) & ((rel[:, 0] > x1 + 0.03) | (rel[:, 1] < y0 - 0.03) | (rel[:, 1] > y1 + 0.03))).any()
             top = L.hand_out if low_out else L.start if self._gone < lim.START_M else L.base
@@ -187,8 +239,9 @@ class Plan:
             out = min(out, L.arm_down / down)
         if self.guard is None:  # else the guard looks after the hands
             hv = np.linalg.norm(self._v[:, :2], axis=1)[p[:, 2] < lim.LOW]
-            if fast < 0.01 and len(hv) and hv.max() / max(self.scale, 0.1) > L.arm_side:
-                out = min(out, L.arm_side / (hv.max() / max(self.scale, 0.1)))
+            most = L.hand_out + 0.05 if fast > 0.01 else L.arm_side  # base and arm moving together add up at the hand
+            if (fast < 0.01 or low_out) and len(hv) and hv.max() / max(self.scale, 0.1) > most:
+                out = min(out, most / (hv.max() / max(self.scale, 0.1)))
         return out
 
     def _watch(self):
