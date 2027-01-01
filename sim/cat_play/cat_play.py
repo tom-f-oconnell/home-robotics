@@ -169,7 +169,7 @@ def setup(seed, run_dir, mood=None):
         # look at the middle of the rod's lower half, not at its foot
         w.turn_to = lambda points, cam="head_cam": aim_head(w, np.reshape(points, (-1, 3)).mean(0) + [0, 0, 0.35])
         env.props.update(watch=watch, wand_eyes=held)
-    env.robot.guard = CatGuard(watch, env.robot)
+    env.robot.guard = CatGuard(watch, env.robot, bodies=("cat", "cat_toy"))  # the soft toy hangs against the rod: nothing to plan round
     env.robot.wait(0.5)
     return ctx, env, ctx.rec
 
