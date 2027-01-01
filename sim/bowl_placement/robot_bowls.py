@@ -317,15 +317,78 @@ def to_counter(ctrl, env, name, notes):
     if env.grip == "foot":
         return uo.to_counter(ctrl, env, name, "bowl", notes)
     rel = g.grasp_transform(m, d, fs.S, name)
-    options = []
     # it may have swung in the pinch, and then the arm can't stand it quite level: it drops flat when let go
-    hinge = rel[1].T @ Y  # the fingers' opening direction, in the bowl's frame
     ways = (np.eye(3), g.rot_about(X, np.pi)) if env.grip == "across" else (np.eye(3),)
-    for W, lean, a in [(W, t, a) for W in ways for t in np.radians([0, 12, -12, 22, -22]) for a in np.arange(16) * np.pi / 8]:
+    ways = [(W, t, a) for W in ways for t in np.radians([0, 12, -12, 22, -22]) for a in np.arange(16) * np.pi / 8]
+    if env.high_hand != "stock" or env.grip != "across":
+        return _set_down(ctrl, env, name, notes, rel, ways)
+    # the high hand can't go round it: leave it the right way up, its rim free
+    done = _set_down(ctrl, env, name, notes, rel, ways, y=TURN_AT_Y)
+    return turn_up(ctrl, env, name, notes) if done == "on counter" and d.xmat[b][8] < 0 else done
+
+
+TURN_AT_Y = 0.045  # m from the counter's front edge to the bowl's middle, so that the hand can come from below the edge
+
+
+def turn_up(ctrl, env, name, notes) -> str:
+    """Turn an upside-down bowl at the counter's edge the right way up, as roll_over in aharobot_loading.py does on the way into the rack:
+    the low hand takes it across, pointing 20 degrees up from below the edge, rolls half a turn and sets it down pointing 20 degrees down."""
+    m, d, S = env.model, env.data, fs.S
+    b = m.body(name).id
+    c, rt = d.xpos[b].copy(), scene.ITEM_TYPES["bowl"].dims[1]
+    lo, hi = m.jnt_range[ctrl.jids[S][5]]
+    opening = min(al.hand_open(m), rt + 0.02)
+    options = []
+    for e, yaw, roll in [(e, y, r) for y in np.radians([0, 20, -20]) for e in np.radians([20, 16]) for r in np.radians([7, -7, 0])]:
+        a = g.rot_about(Z, yaw) @ [0, np.cos(e), np.sin(e)]
+        R = g.tcp_frame(a, g.rot_about(a, roll) @ g.rot_about(Z, yaw) @ X)  # the wrist can't turn a full half turn: start a little the other way
+        q = np.array([c[0], c[1], scene.COUNTER_Z + 0.030])
+        options.append([(q - 0.13 * a, R), (q, R), (q + 0.12 * Z, R)])
+    spare = lambda q6: min(q6 + np.pi - hi, lo - (q6 - np.pi))  # noqa: E731  what the wrist lacks for half a turn
+    uo.rest(ctrl, env.robot, "r")
+    g.set_gripper(ctrl, S, opening)
+    for lack in (18, 25):
+        pl = fs.plan(ctrl, options, 1, [name], stats := {}, tries=2000, accept=lambda base, qs, opt: spare(qs[1][5]) < np.radians(lack))
+        if pl:
+            break
+    else:
+        notes.append(f"turning it up: no pose {dict(sorted(stats.items(), key=lambda kv: -kv[1])[:4])}")
+        return "on counter"
+    base, qs, opt = pl
+    clear = al.clear_y()
+    g.drive_base(ctrl, base[0], clear, base[2], clear_y=clear, keep_out=al.chassis_blocked)
+    g.set_gripper(ctrl, S, 0.0)
+    fs.raise_to(ctrl, qs[0], 3.0)
+    g.drive_base(ctrl, *base, clear_y=None)
+    g.set_gripper(ctrl, S, opening)
+    q, R = options[opt // 2][1]
+    R = R if opt % 2 == 0 else R @ FLIP
+    al.SIDE = S
+    al.straight(ctrl, (q, R), 2.5)  # the fingers pass within a centimetre of the bowl
+    g.close_gripper(ctrl, S)
+    al.straight(ctrl, (q + 0.12 * Z, R), 1.5)
+    ctrl.run(0.3)
+    if not g.holding(m, d, S, name):
+        notes.append("turning it up: not held")
+        return "on counter" if abs(d.xmat[b][8]) > 0.95 and d.xpos[b][2] > scene.COUNTER_Z - 0.02 else "set down"
+    rel = g.grasp_transform(m, d, S, name)
+    done = _set_down(ctrl, env, name, notes, rel, [(np.eye(3), t, a) for t in np.radians([0, 8, -8, 16, -16, 22, -22]) for a in np.arange(16) * np.pi / 8],
+                     about=rel[1].T @ Z)
+    notes.append(f"turning it up: {done}, axis z {d.xmat[b][8]:.2f}")
+    return done
+
+
+def _set_down(ctrl, env, name, notes, rel, ways, y=0.17, about=None):
+    """Put the held bowl on the counter one of these ways: (turned over or not, lean, heading).
+    y: how far from the front edge. about: lean about this axis in the bowl's frame, not about the fingers' opening direction."""
+    m, d = env.model, env.data
+    b = m.body(name).id
+    hinge, options = rel[1].T @ Y if about is None else about, []
+    for W, lean, a in ways:
         iR = g.rot_about(Z, a) @ W @ g.rot_about(hinge, lean)
         if abs(iR[2, 2]) < 0.9:
             continue
-        ip = np.array([al.STAGE[0], 0.17, scene.COUNTER_Z + 0.004 - st.item_low(m, d, b, iR)])
+        ip = np.array([al.STAGE[0], y, scene.COUNTER_Z + 0.004 - st.item_low(m, d, b, iR)])
         poses = [g.tcp_for_item(rel, q, iR) for q in (ip + 0.05 * Z - 0.10 * Y, ip + 0.05 * Z, ip)]
         p1, R1 = poses[-1]
         if R1[2, 2] > -0.1:
@@ -362,7 +425,7 @@ def pick_high(ctrl, env, name, shape, notes, seed=0) -> bool:
     m, d, S = env.model, env.data, fs.S
     b = m.body(name).id
     into = lambda q: q[1][1, 2] > 0.35 and q[1][2, 2] < -0.25  # noqa: E731
-    grips = [q for q in env.check.grips(m, d, int(name[-1]), shape) if q[3] != "foot" and into(q)]
+    grips = [q for q in env.check_high.grips(m, d, int(name[-1]), shape) if q[3] != "foot" and into(q)]
     for kind in ("across", "rim"):
         mine = [q for q in grips if (q[3] == "across") == (kind == "across")]
         if not mine:
@@ -520,6 +583,8 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
     P.STAND_AT = STANDS if place == "stand" else ()
     env, shape = build(robot, bowl, seed, spots := starts(bowl, place, seed), hand, not load, 0.05 if place == "plates" else -0.10)
     env.check, env.hook, env.hand, env.failed = HandCheck(bowl, hand), None, hand, {}
+    env.robot, env.high_hand = robot, "stock" if hand == "wide_low" else hand
+    env.check_high = env.check if env.high_hand == hand else HandCheck(bowl, env.high_hand)
     m, d = env.model, env.data
     real_m, real_d = m, d  # for the score, and for putting bowls down by magic
     env.eyes = None
@@ -652,7 +717,7 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
             tr = al.Trial(name, "bowl")
             it = next(i for i in env.layout.items if i.name == name)
             # upside down with the stock hand only its foot can be held: first_shelf.py's pick
-            foot = d.xmat[b][8] < 0 and hand == "stock"
+            foot = d.xmat[b][8] < 0 and env.high_hand == "stock"
             if foot:
                 ok = fs.pick(ctrl, env, it, "bowl", tr)
             else:
