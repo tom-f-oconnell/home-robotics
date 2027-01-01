@@ -2,7 +2,7 @@
 
 For `tall_onepost`. 2027-01-01. Calculated from shop pages and one recorded simulated chore. **Nothing is measured.**
 
-**Suggestion: keep the slides' own steppers, and replace the DM542T driver with a TMC5160 board that the lift's ESP32 controls.** It costs about the same, takes the battery's voltage,
+**Suggestion: keep the slides' own steppers, and replace the DM542T driver with a TMC5160 board that the lift's ESP32 controls.** It costs about $7 more a lift, takes the battery's voltage,
 and lets the ESP32 set the motor's force at any moment. Brushless motors work, but on this lift their speed is of no use, and they don't replace the force sensors at the arm's mount.
 
 ## What the lift needs
@@ -22,8 +22,8 @@ Prices are for both lifts, without shipping or tax, seen on 2027-01-01 or in sav
 
 | | Price | Heat in each motor, holding the loaded arm | Fastest up, loaded | Takes the battery directly? | Main problem |
 | --- | --- | --- | --- | --- | --- |
-| **Stepper, [DM542T](https://www.omc-stepperonline.com/digital-stepper-driver-1-0-4-2a-20-50vdc-for-nema-17-23-24-stepper-motor-dm542t)** (buying guide now) | $48 | 16 W at 4.2 A, 3 W if set to 80 N (18 lbf) | 0.5 m/s | Yes | One force setting for everything, set by switches |
-| **Stepper, [TMC5160T Plus](https://www.amazon.com/dp/B0CHFK7VBL)** | **$52** | **1 to 2 W** | 0.5 m/s | [Yes, up to 60 V](https://biqu.equipment/products/bigtreetech-tmc5160-v1-0-driver-spi-mode-silent-high-precision-stepstick-stepper-motor-driver-with-heatsink-for-skr-v1-3-gen-v1-4-reprap) | A bare 3D printer board: needs a carrier, wiring and new lift firmware |
+| **Stepper, [DM542T](https://www.omc-stepperonline.com/digital-stepper-driver-1-0-4-2a-20-50vdc-for-nema-17-23-24-stepper-motor-dm542t)** (fallback in the buying guide) | $48 | 16 W at 4.2 A, 3 W if set to 80 N (18 lbf) | 0.5 m/s | Yes | One force setting for everything, set by switches |
+| **Stepper, [TMC5160T Plus](https://www.amazon.com/dp/B0CHFK7VBL)** | **$52, plus about $10 for carriers (est.)** | **1 to 2 W** | 0.5 m/s | [Yes, up to 60 V](https://biqu.equipment/products/bigtreetech-tmc5160-v1-0-driver-spi-mode-silent-high-precision-stepstick-stepper-motor-driver-with-heatsink-for-skr-v1-3-gen-v1-4-reprap) | A bare 3D printer board: needs a carrier, wiring and new lift firmware |
 | Stepper, [MKS SERVO57D](https://www.amazon.com/dp/B0DFMKTM8D), which follows the load by itself | $58 | 1 W | 0.5 m/s | **No**, see below | May overheat its protection diode when lowering |
 | [Closed-loop stepper kit](https://www.omc-stepperonline.com/ts-series-3-0-nm-424-92oz-in-1-axis-closed-loop-stepper-cnc-kit-nema-23-motor-driver-w-2m-cable-1-cl57t-s30a), 3 N·m motor included | $129 | Not stated | 0.5 m/s | Yes, 24 to 48 V | No force reading mentioned. Pays for a second motor |
 | Brushless, [Damiao DM-H6215](https://aifitlab.com/products/damiao-dm-h6215-servo-motor), driver built in | $150, plus brakes | About 7 W | About 0.2 m/s | Yes, up to [32 V](https://wiki.aifitlab.com/damiao-docs/dm-h6215-v10-motor-instruction-manual) | Slower than now when loaded. Its windings can't be reached, so the relay against falling doesn't fit |
