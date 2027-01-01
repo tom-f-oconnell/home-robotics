@@ -143,7 +143,8 @@ Scores on the 3090 machine, on dressers and socks not used before (2026-12-31 an
 - 25 of the 60 garments stand on their edge in the drawer, which the tray can't do, and for 16 to 18 more per robot no way was found even when told (out of reach, or the base in the way). That, not seeing, is most of what's missing.
 - By camera, `pitch_onepost` couldn't see the tray with a sweater on it (3 times): its camera is lower, and the fold and the grip hid every marker. Other trials trusted a look at a single marker, which
   can be 2 to 8 cm off while the tray is in the hand. Since d5c2cce there are also markers on the tray's front edge and on the face of its grip, and two are needed in the hand. Of six failed cases tried again, five now work;
-  the sixth, a sweater on `tall_onepost`, turns by 36 degrees while the tray is drawn out. These cases were used for the fix, so they aren't a score. A full repeat on dressers 72 to 83 has been asked for.
+  the sixth, a sweater on `tall_onepost`, turns by 36 degrees while the tray is drawn out. These cases were used for the fix, so they aren't a score. On new dressers (homes 72 to 81, `tall_onepost`, af78775, which has the fix): 11 of 49 by camera and 11 of 49 when told, 7 of them the same garments.
+  By camera 20 stopped with no spot for the tray, 11 with no way found, 6 failed the final check, and 1 crashed on a marker at the picture's border (fixed in b58a892).
 
 ## Pairing socks
 
