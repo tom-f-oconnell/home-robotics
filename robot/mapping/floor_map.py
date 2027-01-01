@@ -15,6 +15,7 @@ CELL = 0.05
 TOP = 1.95  # m: higher things are passed under
 LOW = 0.010  # m: what is lower than this is taken for bare floor, close by; further off it has to be higher
 FORGET = 12  # pictures after which a bump no longer counts
+SURE_LOW = 0.6  # of what the near pictures say of a cell, for a low thing that it mustn't drive over even if that shuts it out
 UNKNOWN, FREE, TAKEN = 0, 1, 2
 
 
@@ -195,9 +196,10 @@ def squareness(clouds) -> float:
     return float(t[np.argmax([sharp(a) for a in t])])
 
 
-def _no_joints(low, tall, bold=False):
+def _no_joints(low, tall, share=None):
     """Cells of low things without the long thin straight rows of them, which are joints between floor boards that got past
-    odd_coloured."""
+    odd_coloured. share: how much of what was seen of each cell from close by says that something is there; if given, only what may be
+    a cord, a sock or a toy stays: not what most pictures say isn't there, nor the strip under a door, which runs from post to post."""
     import cv2
 
     cnt, lab, box, _ = cv2.connectedComponentsWithStats((low & ~tall).astype(np.uint8), connectivity=8)
@@ -215,7 +217,18 @@ def _no_joints(low, tall, bold=False):
         k = np.flatnonzero(thin & (box[:, across] == 1) & (box[:, 5 - across] >= 2))
         for q in k:
             bit[q] |= (np.abs(box[k, at] - box[q, at]) <= 1).sum() > 1
-    return low & ~(thin if bold else bit)[lab]
+    if share is not None:
+        post = cv2.dilate(tall.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+        for q in np.flatnonzero(thin & ~bit):
+            x, y, w, h = box[q, :4]
+            iy, ix = np.nonzero(lab[y: y + h, x: x + w] == q)
+            iy, ix = iy + y, ix + x
+            if share[iy, ix].max() < SURE_LOW:
+                bit[q] = True
+            elif max(w, h) * CELL > 0.45 and min(w, h) <= 3:
+                on = np.argsort(ix if w > h else iy)
+                bit[q] = post[iy[on[:2]], ix[on[:2]]].any() and post[iy[on[-2:]], ix[on[-2:]]].any()
+    return low & ~bit[lab]
 
 
 class FloorMap:
@@ -226,7 +239,7 @@ class FloorMap:
         self.clear = []  # (x, y, r) in the map: taken as bare from the start
         self.felt = []  # (x, y, pictures on the map then): where the robot ran into something it hadn't seen
         self.laid = []  # (x, y, r): where the robot itself has put something down
-        self.bold = False  # taken for floor: what is thin and has no height, such as a fork, or the strip under a door
+        self.bold = False  # taken for floor: low things that most near pictures don't show, and the strip under a door. Cords and socks never
         self._done = {}
         self.bare = np.zeros((self.n, self.n), np.float32)
         self.stuff = np.zeros_like(self.bare)
@@ -293,7 +306,8 @@ class FloorMap:
         ring = cv2.boxFilter((st == FREE).astype(np.float32), -1, (3, 3), normalize=False)
         st[(st == UNKNOWN) & (ring >= 6) & (self.stuff < 0.2)] = FREE
         st[(self.stuff > 0.4) & (self.stuff > 0.30 * tot)] = TAKEN
-        st[_no_joints((self.low > 0.6) & (self.low > 0.4 * (self.low + self.not_low)), st == TAKEN, self.bold)] = TAKEN
+        share = self.low / np.maximum(self.low + self.not_low, 1e-6)
+        st[_no_joints((self.low > 0.6) & (share > 0.4), st == TAKEN, share if self.bold else None)] = TAKEN
         cnt, lab, box, _ = cv2.connectedComponentsWithStats((st == TAKEN).astype(np.uint8), connectivity=8)
         st[(box[:, 4] == 1)[lab]] = FREE  # a single cell is a speck of bad depth: a fork covers three
         gx, gy = self.centre(*np.meshgrid(np.arange(self.n), np.arange(self.n)))

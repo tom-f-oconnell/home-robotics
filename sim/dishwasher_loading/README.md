@@ -445,7 +445,8 @@ What a filling rack needed, on top of loading single dishes:
 - A dish still on the counter after a miss is tried once more. A held dish with no way in is put back on the counter.
 
 The results above had more help from the simulator: it set each dish down at the same spot on the counter when it was its
-turn, and slid the racks with a force on the rack (`--handed --slide-racks`). A full load takes 28 to 51 minutes of robot time.
+turn, and slid the racks with a force on the rack (`--handed --slide-racks`). A full load took 28 to 51 minutes of robot time. With base, lift and arm moving together it's 18 to 22
+([table](../../robot/aharobot/README.md#moving-several-things-at-once-togetherpy-homebotmeanwhilepy)).
 
 #### From a full counter, with the robot sliding the racks itself
 

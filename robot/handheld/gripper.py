@@ -167,7 +167,7 @@ def opened(name, baud, timeout):
     return port
 
 
-def loop(grip, button, out, force, lines=typed, sleep=time.sleep, say=print, until=lambda: False):
+def loop(grip, button, out, force, lines=typed, sleep=time.sleep, say=print, until=lambda: False, make=Recording):
     """Runs until Ctrl-C. Returns the recordings' paths."""
     rec, paths, note, missed, told = None, [], "", 0, 0.0
     try:
@@ -182,7 +182,7 @@ def loop(grip, button, out, force, lines=typed, sleep=time.sleep, say=print, unt
                     say(f"saved {rec.path}")
                     rec = None
                 else:
-                    rec = Recording(out, force)
+                    rec = make(out, force)
                     paths.append(rec.path)
                     say("recording")
             elif line:
@@ -256,6 +256,8 @@ def main():
     p.add_argument("--force", type=float, default=20.0, help=f"N a finger, at most {MAX_FORCE:.0f}")
     p.add_argument("--button", help="port of the ESP32 with the button; without it, use Enter")
     p.add_argument("--out", type=Path, default=Path("handheld_runs"))
+    p.add_argument("--cells", help="port of the ESP32 running cells/cells.ino, which also has the button: records force too")
+    p.add_argument("--camera", help="with --cells: number or path of the wrist camera, such as 0. Records everything together, see record.py")
     a = ap.parse_args()
     with opened(a.port, a.baud, 0.05) as port:
         time.sleep(1.5)                 # in case the board restarted anyway
@@ -270,11 +272,23 @@ def main():
             if not a.settings.exists():
                 sys.exit("Run set-up first.")
             extra = opened(a.button, 115200, 0) if a.button else None
+            button, make, eye = Button(extra), Recording, None
+            if a.cells:
+                from . import record
+                from .cells import BAUD
+                extra = opened(a.cells, BAUD, 0.02)
+                button = record.Board(extra)
+                eye = record.Camera(a.camera) if a.camera is not None else None
+                make = record.maker(button, eye)
             try:
-                loop(Gripper(bus, json.loads(a.settings.read_text()), a.force), Button(extra), a.out, a.force)
+                loop(Gripper(bus, json.loads(a.settings.read_text()), a.force), button, a.out, a.force, make=make)
             except KeyboardInterrupt:
                 print("\nmotor off")
             finally:
+                if a.cells:
+                    button.stop()
+                if eye:
+                    eye.stop()
                 if extra:
                     extra.close()
 

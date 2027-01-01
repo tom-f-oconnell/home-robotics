@@ -158,12 +158,13 @@ def clear_of(ctx: Context, fixture: str, margin: float = 0.0, base=None) -> Chec
                  "space, negative = inside it (joint readings against the fixture's recorded location)")
 
 
-def drive(ctx: Context, base, label: str = "base") -> SkillResult | None:
+def drive(ctx: Context, base, label: str = "base", arms=()) -> SkillResult | None:
     """Drive to a base pose with whatever is held. Returns None once there. Otherwise the
     robot has stopped where it is, still holding what it held, and this returns the failed
-    result for the skill to hand back (a skill must not go on working from the wrong spot)."""
+    result for the skill to hand back (a skill must not go on working from the wrong spot).
+    arms: arm moves the skill makes next, to begin on the way (see AhaRobotSim.drive_to)."""
     r = ctx.robot
-    ok = r.drive_to(*base, carried=carried_bodies(ctx))
+    ok = r.drive_to(*base, carried=carried_bodies(ctx), **({"arms": arms} if arms else {}))
     if sees(ctx):
         ctx.world.arrived()
     info = dict(getattr(r, "last_drive", {}) or {})

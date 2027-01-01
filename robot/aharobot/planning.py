@@ -293,7 +293,8 @@ class ArmPlanner:
         stays clear, within the speed and acceleration limits, taking at least `seconds`."""
         pts = [path[0]]
         for a, b in zip(path[:-1], path[1:]):
-            n = max(1, int(np.ceil(np.max(np.abs((b - a) * self.scale)) / 0.02)))
+            # at least 8 pieces: a short move in one piece starts and ends at rest in it, and crept along for up to 20 s
+            n = max(8, int(np.ceil(np.max(np.abs((b - a) * self.scale)) / 0.02)))
             pts += [a + (b - a) * k / n for k in range(1, n + 1)]
         q = np.array(pts)
         if len(path) > 2 and corners:
