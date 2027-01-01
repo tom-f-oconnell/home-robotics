@@ -412,6 +412,12 @@ def _outline(points):
     return best[1:]
 
 
+def _reaches_floor(ctx: Context, item: str, surface: str) -> bool:
+    """Whether a thing's cable is long enough to hang from that top down to the floor, in the vacuum's way."""
+    long = (ctx.tools.get(item).get("looks") or {}).get("length") or 0.0
+    return long > ctx.tools.get(surface)["top"]["center"][2]
+
+
 def free_spots(ctx: Context, item: str, surface: str, step=0.04, margin=0.02, gap=0.05, part=1.0):
     """Places [(x, y, turn)] on a flat top where the thing fits beside what is there, square to
     the edges, those nearest the robot first; and the height of the top. (x, y) is where the
@@ -425,6 +431,7 @@ def free_spots(ctx: Context, item: str, surface: str, step=0.04, margin=0.02, ga
         aim, _, limp = _hangs(ctx, item)
         if limp:
             ext, mid = np.maximum(ext, 0.10), aim[:2]
+    cable = _reaches_floor(ctx, item, surface)
     c, Rz = np.array(t["center"], float), rot_about([0, 0, 1], t["yaw"])
     others = [ctx.world.surface_points(o) for o in ctx.world.loose_objects() if o != item]
     others = [(o[:, :2] - c[:2]) @ Rz[:2, :2] for o in others if o[:, 2].min() < c[2] + 0.05 and o[:, 2].max() > c[2]]
@@ -434,6 +441,8 @@ def free_spots(ctx: Context, item: str, surface: str, step=0.04, margin=0.02, ga
         turn = t["yaw"] + k * np.pi / 2 - th
         e = ext if k % 2 == 0 else ext[::-1]
         room = np.array(t["half_size"]) - part * e - margin
+        if cable and (room >= 0).all():  # well away from the edges, as far as the top allows
+            room = np.minimum(room, np.maximum(np.array(t["half_size"]) - 0.20, 0.0))
         if (room < 0).any():
             continue
         back = rot_about([0, 0, 1], turn)[:2, :2] @ (aim[:2] - mid)
@@ -607,7 +616,36 @@ def put_down_nearby(ctx: Context, item: str, within: float = 1.5):
         fail = _put(ctx, item, goals, 0.15, 0.004, "free floor")
         if not fail or _held(ctx, item) is None:
             break
+    if fail and _held(ctx, item) is not None and _lower_here(ctx, item, others):
+        fail = None
     return fail or SkillResult.from_checks([Check("hand_empty", True, source="robot")])
+
+
+def _lower_here(ctx: Context, item: str, others) -> bool:
+    """The last way to have the hand back: down on the lift alone, the arm as it is, if the floor below is free."""
+    r, hand = ctx.robot, _held(ctx, item)
+    r.back_out()
+    p = r.tcp_pose(hand)[0]
+    q = np.array([r.d.ctrl[a] for a in r.ctrl.aids[hand[0]]])
+    plan = {"z0": float(p[2] - q[0]), "q": q[1:]}
+    z = _hangs(ctx, item)[1] + 0.004
+    low = float(r.m.jnt_range[r.ctrl.jids[hand[0]][0]][0])
+    P = ctx.world.surface_points(item)
+    wide = float(np.max(np.hypot(*(P[:, :2] - p[:2]).T)))
+    if z - plan["z0"] < low or (others is not None and len(others) and np.min(np.hypot(*(others[:, :2] - p[:2]).T)) < wide + 0.08):
+        return False
+    if r.arm_way(hand, plan, z, held=item_bodies(ctx, item)) is None:
+        return False
+    ctx.note("lowered where it stood", item=item)
+    r.move_down_up(hand, plan, z, 2.0)
+    r.set_gripper(hand, min(r.max_opening, r.gripper_opening(hand) + 0.03), 0.8)
+    r.wait(0.3)
+    r.move_down_up(hand, plan, z + 0.15, 1.0)
+    ctx.memory["held"].pop(hand, None)
+    arm_for_driving(ctx, hand)
+    if eyes_for(ctx):
+        eyes_for(ctx).let_go(item)
+    return True
 
 
 @skill(start="a hand holds the thing", success="the thing is where it belongs, or on the holding surface if it has no place of its own",
@@ -621,6 +659,7 @@ def put_away(ctx: Context, item: str, no_home: list = ("cabinet",)):
         return SkillResult(False, [Check("start_holds_item", False, source="robot")], "start:not_held")
     home = home_of(ctx, item)
     surfaces = [no_home] if isinstance(no_home, str) else list(no_home)
+    surfaces.sort(key=lambda s: _reaches_floor(ctx, item, s))  # low tops last for a thing with a long cable
     went, why, res = None, [], None
     if home:
         went = home_place(home)
@@ -670,5 +709,26 @@ def go_to(ctx: Context, place: str):
     for h in ctx.robot.hands:
         if h not in ctx.memory.get("held", {}):
             ctx.robot.fold_arm(h)  # stays as it is if there is no clear way to fold
-    fail = drive(ctx, (loc["pos"][0], loc["pos"][1], np.radians(loc.get("yaw_deg", 0.0))), f"to {place}")
+    goal = (loc["pos"][0], loc["pos"][1], np.radians(loc.get("yaw_deg", 0.0)))
+    if eyes_for(ctx):  # its wheels lead it 14 cm astray on a long way, enough to hit a door frame: stop on the way to look where it is
+        for _ in range(4):
+            x, y, _a = ctx.robot.base_pose()
+            way = ctx.robot.path_to(*goal)
+            if way is None or np.hypot(goal[0] - x, goal[1] - y) < 1.6:
+                break
+            for wx, wy, wyaw in way:  # the first stretch that is long
+                long = float(np.hypot(wx - x, wy - y))
+                if long > 1.6:
+                    f = 1.2 / long
+                    wx, wy = x + f * (wx - x), y + f * (wy - y)
+                if long > 0.5:
+                    break
+                x, y = wx, wy
+            if np.hypot(wx - goal[0], wy - goal[1]) < 0.3 or drive(ctx, (wx, wy, wyaw), "part of the way"):
+                break
+    fail = drive(ctx, goal, f"to {place}")
+    if fail and fail.outputs["drive"].get("stopped") == "stalled":  # ran into something: back off a little and look for another way
+        ctx.robot.push_ahead(-0.10)
+        ctx.robot.push_ahead(0)
+        fail = drive(ctx, goal, f"to {place}, again")
     return fail or SkillResult.from_checks([Check("arrived", True, source="robot")])
