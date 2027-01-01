@@ -164,7 +164,9 @@ class BowlEyes:
             g.drive_base(ctrl, x + aside, -1.0, np.pi / 2, clear_y=-1.1, keep_out=al.chassis_blocked)
             frames.append(self._take(box((x - 0.2, x + 0.2), (y - 0.15, y + 0.2), (scene.COUNTER_Z, scene.COUNTER_Z + 0.1))))
         nod(ctrl, 0.0)
-        found = self.finder.find(frames, (np.array([x, y, scene.COUNTER_Z]), np.eye(3)), (0.24, 0.24), (), most=1, known=self._known)
+        found = [f for f in [self.finder.level(frames, scene.COUNTER_Z, (x - 0.24, x + 0.24), (max(y - 0.24, 0.02), y + 0.24))] if f]
+        if not found:  # leaning, perhaps
+            found = self.finder.find(frames, (np.array([x, y, scene.COUNTER_Z]), np.eye(3)), (0.24, 0.24), (), most=1, known=self._known)
         for f in found:  # it stands on a level counter: that says more than the picture does
             up = np.sign(f.R[2, 2])
             if abs(f.R[2, 2]) > np.cos(np.radians(15)):

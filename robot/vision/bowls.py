@@ -262,6 +262,45 @@ class BowlFinder:
         f = self._judge([self._polish(views, clouds, mid, T @ R) for T in turns])
         return f if f.edges > 0.5 else None
 
+    def level(self, frames, z, xs, ys, step=0.01) -> Found | None:
+        """The bowl that stands level, either way up, on a surface at height z, within xs and ys (from, to). That leaves so few ways
+        that its outline alone will do: on an open bowl's dark wall the depth is often wrong. The frames are taken as they are."""
+        box = np.array([[x, y, h] for x in xs for y in ys for h in (z, z + self.h)])
+        views = []
+        for f in frames:
+            uv = f.project(box)
+            views.append(_View(f, (*(uv.min(0) - 60), *(uv.max(0) + 60))))
+        self.views = views
+        mid = lambda q: np.array([q[0], q[1], z + self.h / 2])  # noqa: E731
+        both = [np.diag([1.0, u, u]) for u in (1.0, -1.0)]
+
+        def off(q, R, s, n=150):
+            out = []
+            for v in views:
+                c = self.outline(v.f, mid(q), R, n)
+                out.append(np.sqrt((1 - np.exp(-(self._edge_off(v, c) / s) ** 2)) * c[:, 4]))
+            return np.concatenate(out)
+
+        grid = [(float((off((x, y), R, 9.0, 40) ** 2).sum()), x, y, k) for k, R in enumerate(both)
+                for x in np.arange(*xs, step) for y in np.arange(*ys, step)]
+        grid.sort()
+        best = []
+        for k in (0, 1):
+            tried = []
+            for c, x, y, i in grid:
+                if i == k and all(np.hypot(x - a, y - b) > 0.025 for a, b in tried):
+                    tried.append((x, y))
+                if len(tried) == 4:
+                    break
+            for q in tried:
+                q = np.array(q)
+                for s in (9.0, 4.0, 2.0):
+                    q = q + self._lsq(lambda e, s=s, q=q: off(q + e, both[k], s), np.zeros(2), 12)
+                best.append((self.edges(views, mid(q), both[k]), q, both[k]))
+        e, q, R = max(best, key=lambda b: b[0])
+        seen, past, n = self._sight(views, mid(q), R)
+        return Found(mid(q) - R @ [0, 0, self.h / 2], R, e, seen, past, n) if e > 0.6 else None
+
     def find(self, frames, rack, half, lines, most=6, skip=(), fixed=False, known=None, seen=()) -> list[Found]:
         """Bowls in the rack at `rack` = (position, rotation) that reaches `half` = (x, y) from its middle. lines: racks.rack_lines.
         seen: (position, rotation) of bowls seen earlier, looked for there first. most: no more than this many.
@@ -353,5 +392,4 @@ class BowlFinder:
 
     @staticmethod
     def there(f: Found) -> bool:
-        # depth smears over a plain wall, so an outline that fits well may go with less of it
-        return f.points > 200 and (f.edges > 0.55 and f.past < 0.3 and f.seen > 0.3 or f.edges > 0.7 and f.past < 0.6 and f.seen > 0.1)
+        return f.edges > 0.55 and f.past < 0.3 and f.seen > 0.3 and f.points > 200
