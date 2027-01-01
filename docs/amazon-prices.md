@@ -64,7 +64,7 @@ WAGO 221-415: the 10 pack showed no price; [25 cost $21.99](https://www.amazon.c
 
 - **Motor board:** [this one](https://www.amazon.com/dp/B0FXXQ12PC) is $58.05 delivered, against $66 at Newegg, and its title says XDrive 3.6, 56 V and *dual motor*. But the seller and brand are unknown,
   and it arrives in late January or later. Saving $8 isn't worth a board that might not take the [firmware](odrive-firmware.md). The "XDrive Mini" runs one motor, and "ODESC" is a different copy.
-- **Battery:** [LGECOLFP](https://www.amazon.com/dp/B0FPFZ7XNF) is $189 delivered, $79 less than Power Queen: 50 A continuous, M8, 4.5 stars from 168. But it has a 12-month warranty, and I didn't see cold-charging protection on its page.
+- **Battery:** [LGECOLFP](https://www.amazon.com/dp/B0FPFZ7XNF) is $189 delivered, $79 less than Power Queen. The [buying guide](../BUYING_GUIDE.md#cheaper-battery) lists it as an option, with its limits.
 - **Servo 6 pack at $129.99:** [this one](https://www.amazon.com/dp/B0H11NCZX1) is a Hiwonder HX-30HM, not a Feetech STS3215. Don't mix it in.
 - **Slides:** FUYU's page lists 15 kg as the FPB45's horizontal limit, and nothing for lifting straight up. Get a vertical rating from any seller before buying.
 

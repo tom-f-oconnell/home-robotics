@@ -223,7 +223,7 @@ One set of plates, opposite the battery, gets most of the benefit against tippin
 | USB cable from the computer to the CANable, 1 m. The page doesn't say which plug it has, so wait until it arrives | 1 | $4.00 | Est. |
 | [22 nF, 50 V ceramic capacitors, Vishay K223K15X7RF5TH5](https://www.digikey.com/en/products/detail/vishay-beyschlag-draloric-bc-components/K223K15X7RF5TH5/286719), one per hall wire (6 used) | 10 | $1.66 | Shop |
 | [Jumper wires, male to male, 6 in, 20](https://www.sparkfun.com/jumper-wires-connected-6-m-m-20-pack.html), hall sensors to the board | 1 pack | $2.95 | Shop |
-| [Power Queen 24 V, 50 Ah LiFePO4 battery](https://ipowerqueen.com/products/power-queen-24v-50ah-smart-lifepo4-battery), 1,280 Wh, M8 terminals | 1 | $268 | Shop |
+| [Power Queen 24 V, 50 Ah LiFePO4 battery](https://ipowerqueen.com/products/power-queen-24v-50ah-smart-lifepo4-battery), 1,280 Wh, M8 terminals. [Cheaper option](#cheaper-battery): LGECOLFP, $189 | 1 | $268 | Shop |
 | [Victron Blue Smart IP22, 24 V, 8 A, 1 output, **120 V**](https://nvnmarine.com/products/110881-victron-blue-smart-ip22-24vdc-8a-1) charger, model BPC240845102 | 1 | $146 | Shop |
 | [MAXI fuse holder, 8 AWG, with 40 A fuse](https://www.amazon.com/dp/B07C46HD9L), at the battery's plus terminal. Check that the fuse is rated 32 V. Fallback: Powerwerx [holder](https://powerwerx.com/maxi-inline-fuse-holder-8-gauge-red) and [fuse](https://powerwerx.com/40-amp-maxi-fuse), $14 | 1 | $9.99 | Amazon |
 | [Blue Sea 6006 battery switch](https://www.amazon.com/dp/B00445KFZ2), 300 A, 3/8 in studs. Fallback: [Wholesale Marine](https://www.wholesalemarine.com/blue-sea-mini-battery-switch-onoff/), $35 | 1 | $28 | Amazon |
@@ -235,6 +235,13 @@ One set of plates, opposite the battery, gets most of the benefit against tippin
 
 **Step 4 total: $1360.**
 
+- <a id="cheaper-battery"></a>**Cheaper battery:** [LGECOLFP 24 V, 50 Ah LiFePO4](https://www.amazon.com/dp/B0FPFZ7XNF) is $189 with shipping ($179 + $10, seen 2027-01-01), $79 less. It isn't in the totals.
+  Its page gives the same 50 A continuous current and M8 terminals, and practically the same size, so it should fit the [mount](docs/base-layout.md). 4.5 stars from 168 reviews. Its limits:
+  - **Warranty:** 12 months.
+  - **Cold:** the page doesn't mention anything that stops it charging below freezing, which damages this kind of battery. That doesn't matter while the robot only charges
+    indoors in a living space, which is Tom's plan for now. Look at this again before charging it in a garage or outdoors.
+  - **Not stated:** its highest charging current. Ask the seller to confirm that the 8 A charger is fine.
+  - **Brand:** I don't know it, and nobody has tested the capacity for us. At least one reviewer got much less than expected, so run a full discharge test while it can still be returned.
 - **Battery:** this is the one suggested by the [battery sizing](sim/power/README.md): about 9 hours with a small computer, or 3 with a gaming PC on board. It isn't decided.
   AhaRobot's own [24 V, 20 Ah battery with a 3 A charger](https://item.taobao.com/item.htm?id=616044134291) (a Chinese shop) is $53 instead of $414 for this battery and charger, and gives about 3.4 hours
   with a small computer if it really holds 480 Wh. Its chemistry and current limit aren't stated.
