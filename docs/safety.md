@@ -216,6 +216,7 @@ hand don't disturb them at rest. Simulated against a cat that can't get away (5 
 2. Log position and current as fast as the bus allows, while it swings 90 degrees back and forth at 10 and 25 degrees a second for 5 minutes. Do it again with 0.5 kg (1.1 lb) at the end of the stick.
 3. Push against the stick through the luggage scale, standing still and moving, slowly up to 10 N (2.2 lbf).
 4. Find the smallest push that stands out from everything in step 2. **It passes at 3.4 N (0.8 lbf) or less at 30 cm, which is 1 N·m.** Shoulder and elbow have two servos each, so that makes 2 N·m.
+5. With the same setup, measure the [play and repeatability](../sim/stress/README.md#measuring-one-servo), about 15 minutes more.
 
 ### How long it takes to stop
 

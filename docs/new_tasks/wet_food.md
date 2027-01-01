@@ -34,7 +34,7 @@ touches its sharp edge, and the robot tips it off over the trash.
   ([Wenk et al. 2016](https://srv-clst-301-data66.zhaw.ch/bitstream/11475/2073/2/2016_Wenk_Evaluation%20of%20the%20Accessibility%20of%20Selected%20Packaging.pdf)).
   A patent gives about 18 N (4 lbf) to pop and 44 N (9.9 lbf) to pull for ordinary ends
   ([WO2009002715A2](https://patents.google.com/patent/WO2009002715A2/en)). The simulation uses 50 N (11 lbf) and 45 N (10 lbf).
-- The lift can pull 150 N (34 lbf), so the arm is strong enough. The grip is the weak spot: a 40 N (9 lbf) squeeze with friction 1.5
+- The lift can pull 150 N (34 lbf), so the arm is strong enough. The grip is the weak spot: 20 N (4.5 lbf) from each finger with friction 1.5
   (assumed) holds 60 N (13 lbf), and on one of the first four layouts the opener was pulled out of the hand at 59 N (13 lbf). The handle should have
   a ridge that sits in a groove across the finger pads. The simulation stands in for that with a higher friction on that handle.
 - A level hand resists only about 17 to 20 N (3.8 to 4.5 lbf) up or down, because the small wrist and elbow motors carry it. So the hand has to point down for this pull.

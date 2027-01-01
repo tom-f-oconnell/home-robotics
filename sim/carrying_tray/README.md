@@ -74,7 +74,7 @@ with the arm stretched out, 11 N·m (if that is how it was rated):
 | Over the tray (about 15 cm) | 8 N·m | 4 N·m |
 | Force on the lift, the arm's own weight included | 82 to 90 N (18 to 20 lbf) | 56 to 64 N (13 to 14 lbf) |
 
-The lift's 150 N (34 lbf) is my estimate, not a published number, and so are the 40 N (9 lbf) per finger and the friction of 1.0 on the handle.
+The lift's 150 N (34 lbf) is my estimate, not a published number, and so are the gripper's 40 N (9 lbf), shared by its two fingers, and the friction of 1.0 on the handle.
 Before trusting a full jug to it, hang 5 kg (11 lb) from the real hand close to the column and look for flex.
 
 ## Where the detergent can be stored

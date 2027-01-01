@@ -1,0 +1,102 @@
+# Which guesses matter
+
+The chores are simulated with guessed friction, forces, weights and camera errors. This runs the same chores with one guess at a time made worse, until they fail. The chores' own code isn't changed. Robot: `tall_onepost`.
+
+**Mostly one to three runs per setting, so these are limits to aim for and not success rates.** Some batches are still running.
+
+## What matters, worst first
+
+| Guess | Assumed | Fails from | What fails first |
+| --- | --- | --- | --- |
+| **How exactly the arm's joints are known** | Exactly | 0.25 to 0.5 degrees a joint | Washing the fingers, then putting on finger covers. That is 5 to 7 mm at the hand |
+| **Finger friction** | 1.5 | 1.2 | The dishwasher's door. At 0.7 also a bowl held by its foot and opening a can of cat food. At 0.35 dinner plates |
+| **Finger force** | 20 N (4.5 lbf) each | 10 N (2.2 lbf) | The dishwasher's door and filling the cat's water. At 5 N (1.1 lbf) dinner plates |
+| Camera mounting error | 1x | 6x | Finger covers (0 of 3). 3x is fine |
+| Camera noise | 1x | Perhaps 3x | Washing (2 of 3), only just |
+| Weight | 1x | 2x | Only dinner plates, and only with the weak pinch [below](#a-fault-this-found) |
+| Friction of everything else | 1x | 2x | Pouring dry cat food and turning out wet food, which then stick. Half is fine |
+| Wheel slip, clutter, evening light | | Nothing yet | 3x, 8 things on the counter, and lamps only |
+
+Carrying detergent and putting on covers (given exact positions) worked at every friction, force and weight tried, down to friction 0.35 and 0.25.
+
+## What to measure first
+
+1. **Friction of the finger pads on glazed ceramic and on smooth metal,** dry, wet and soapy. The [tilt test](../../robot/cad/handheld/bowl_test.md#before-the-bowls) does it. Below 0.75 bowls can't be lifted by the foot, whatever the force; 1.0 or more leaves room everywhere but at the door.
+2. **Force of each finger,** with a luggage scale: 20 N (4.5 lbf) is needed all the time and 40 N (9 lbf) for a few seconds.
+3. **Play and repeatability of one servo** ([how](#measuring-one-servo)).
+
+## Getting the arm's accuracy back
+
+`arm_accuracy.py` works out, from the arm's real geometry, how far the hand is from where the robot takes it to be. Zeros off by 0.5 degrees, 0.5 degrees of play in each gearbox:
+
+| | Half of the time within | 9 times out of 10 within |
+| --- | --- | --- |
+| Nothing done about it | 7 mm | 15 mm |
+| Joints always come from the same side | 7 mm | 15 mm |
+| Zeros calibrated: the head camera looks at marks on the hand in 10 poses | 1.5 mm | 2.6 mm |
+| Calibrated, and from the same side | 0.5 mm | 0.9 mm |
+| No calibration, but a look and a correction just before each grasp | 1.8 mm | 3.6 mm |
+| That, and from the same side | 0.5 mm | 1.2 mm |
+
+- **Calibrate first.** It costs nothing but marks on the hand, and how badly the arm was put together then no longer matters: the result is the same for zeros off by 0.25 or 2 degrees. Ten poses are nearly as good as thirty.
+- **Then take up the play.** Shoulder and elbow have two servos each. Set slightly against each other they have no play to speak of, which [Robonine did with budget servos](https://dev.to/robonine/development-of-a-budget-6dof-manipulator-3nhg), at the price of more gear wear. The three wrist joints have one servo each and have to come from the same side.
+- **Looking before the grasp** also covers what this leaves out: bending arms, and wear. It needs the hand and the spot in the same picture.
+- **Play alone isn't minor.** The [data sheet](https://akizukidenshi.com/goodsaffix/ST-3215-C046%20SEPC.pdf) allows 0.5 degrees, and Robonine measured about 0.8 on budget servos. With 0.8, calibrated only, it is 2.3 and 3.8 mm.
+- Left out: bending, play in the printed parts, and a lift that isn't straight. That 0.1 degrees stay uncertain when always coming from one side is a guess.
+
+None of this is in the robot's code yet.
+
+### Measuring one servo
+
+About 15 minutes extra in the [safety plan's bench test](../../docs/safety.md), with the same clamped servo and 30 cm stick, and paper under the stick's tip. 1 degree is 5.2 mm there.
+
+1. **Play:** let the servo hold still. Push the tip lightly to one side with about 1 N (0.2 lbf), let go, mark where it rests, and do the same from the other side. 2.6 mm between the marks is 0.5 degrees. Write down the position the servo reports at both marks: if it changes too, its sensor sees the play and software can correct for it.
+2. **Repeatability:** send it to the same position 10 times from the left and 10 times from the right, and mark each. The spread within each group is what remains when always coming from one side; the gap between the groups is what that saves.
+3. Do both again with 0.5 kg (1.1 lb) at the tip.
+
+**Good:** marks within 0.5 mm (0.1 degrees) in each group. **Worrying:** more than 4 mm (0.8 degrees) between the groups, or a servo that reports the same position at both marks of step 1.
+
+## The dishwasher's door
+
+The model's door takes 45 N (10 lbf) at the handle, which is a guess. No published figure for a dishwasher's door turned up. Its bar is round and smooth, so two fingers can pull with at most 2 x force x friction:
+
+| | Friction 1.5 | 1.0 | 0.7 | 0.5 |
+| --- | --- | --- | --- | --- |
+| 20 N (4.5 lbf) a finger | Opens | Slips | Slips | Slips |
+| 40 N (9 lbf) a finger | Opens, also twice as stiff | Opens, also 1.5 times as stiff | Opens, but not 1.5 times as stiff | Slips |
+| 20 N (4.5 lbf), flat pads with a groove across | | | Opens | Slips |
+| 40 N (9 lbf) and the groove | | | Opens, also 1.5 times as stiff | Opens |
+
+- **Squeeze with 40 N (9 lbf) for the few seconds of the pull.** The servo can do that, and the fingers' carriages are [close to their rated limit](../../robot/cad/handheld/bowl_test.md) there, so not for longer.
+- **A groove helps if the pads turn out slippery.** 2 to 3 mm deep with sides 45 degrees steep, for a 14 mm bar. With sides of 30 degrees it also held at 0.7 and slipped at 0.5.
+- The wheels do the pulling already. Two hands at 20 N (4.5 lbf) should hold like one at 40 N (9 lbf); that wasn't run.
+- One layout, one run each, on the plain model dishwasher.
+
+## A fault this found
+
+The gripper's 40 N (9 lbf) is the motor's, shared by both fingers, so each presses with 20 N (4.5 lbf). And scripts that only tell the gripper to shut press by a spring: 2.4 N (0.5 lbf) a finger on a 5 mm rim. Loading and unloading dishes did that, so their older results with thin rims are too pessimistic. The bowl scripts are corrected. With the full force, the two stock hands loaded 20 of 20 pieces even at friction 0.35 (one layout).
+
+## Whole loads
+
+One run each. Pieces in place, of 19 to 21:
+
+| Hand | Layout | Setting | In place |
+| --- | --- | --- | --- |
+| Wider | 1 | Unchanged; friction 1.0, 0.7, 0.5, 0.35 | 18; 18, 17, 18, 12 of 19 |
+| Wider | 1 | 10 and 5 N (2.2 and 1.1 lbf) a finger | 17, 17 of 19 |
+| Wider | 2 | Unchanged; full force; full force and friction 0.5 | 20; 18; 20 of 21 |
+| Two stock, no bowls | 2 | Unchanged; full force at friction 1.5, 0.5 and 0.35 | 20, 20, 20, 20 of 20 |
+
+Differences of one or two pieces can be chance.
+
+## Running it
+
+```
+python sim/stress/sweep.py run --out out.jsonl --chores door unload --faults grip=1.0,0.7 press=40+grip=0.7 --seeds 1 2 --jobs 4
+python sim/stress/sweep.py table out.jsonl
+python sim/stress/arm_accuracy.py
+```
+
+It picks up where it stopped. The settings are listed at the top of `faults.py`, which runs any single script with them. Chores ending in `_cam` go by camera; `joints` only affects those.
+
+Unloading gives every layout the same grasp, so six layouts there are one test and not six.

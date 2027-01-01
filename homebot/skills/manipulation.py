@@ -298,7 +298,7 @@ def holding_checks(ctx: Context, item: str, hands) -> list[Check]:
     out = []
     names = item_bodies(ctx, item)
     for h in hands:
-        ok = any(all(ctx.robot.touching(h, b)) for b in names)
+        ok = all(map(any, zip(*(ctx.robot.touching(h, b) for b in names))))  # each finger on some part of it
         out.append(Check(f"{h}_holds_{item}", ok, source="robot",
                          detail="both fingers in contact (hardware: gripper position stalls short of closed, motor current up)"))
     return out
