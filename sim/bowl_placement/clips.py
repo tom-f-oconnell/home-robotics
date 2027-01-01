@@ -3,7 +3,6 @@
     python sim/bowl_placement/clips.py record OUT.npz --hand stock --place edge --bowl simple --seed 1 --load
     python sim/bowl_placement/clips.py draw OUT.npz --list                       # what happened when
     python sim/bowl_placement/clips.py draw OUT.npz CLIP.webp --item bowl_1 --cut 40-52 70-84 --speed 4
-    python sim/bowl_placement/clips.py squeeze CLIP.webp                         # two pads on their own (both_arms.py)
 
 HOMEBOT_GRIP_MU sets the friction of the fingers, as in robot_bowls.py; give the same one to draw.
 """
@@ -51,6 +50,15 @@ def save(frames, path, fps):
     print(path, len(pics), "frames", round(Path(path).stat().st_size / 1e6, 2), "MB")
 
 
+def cuts(parts, step, azimuth):
+    """(time, camera azimuth) of every frame, from parts such as 40-52 or, seen from elsewhere, 40-52@150."""
+    for c in parts:
+        span, _, az = c.partition("@")
+        lo, hi = map(float, span.split("-"))
+        for s in np.arange(lo, hi, step):
+            yield s, float(az or azimuth)
+
+
 def draw(a):
     m, d, t, q, rows, args = load(a.file)
     b = m.body(a.item).id
@@ -74,7 +82,9 @@ def draw(a):
     r, cam, at, frames = mujoco.Renderer(m, 2 * h, 2 * w), mujoco.MjvCamera(), None, []
     cam.distance, cam.azimuth, cam.elevation = a.distance, a.azimuth, a.elevation
     fps = 12.5
-    for s in np.concatenate([np.arange(float(lo), float(hi), a.speed / fps) for lo, hi in (c.split("-") for c in a.cut)]):
+    for s, az in cuts(a.cut, a.speed / fps, a.azimuth):
+        if az != cam.azimuth:
+            cam.azimuth, at = az, None
         d.qpos[:] = q[min(np.searchsorted(t, s), len(t) - 1)]
         mujoco.mj_forward(m, d)
         want = d.xpos[b] if not a.at else np.array(a.at)
@@ -105,7 +115,7 @@ def main():
     p.add_argument("out", nargs="?")
     p.add_argument("--list", action="store_true")
     p.add_argument("--item", default="bowl_1")
-    p.add_argument("--cut", nargs="+", default=["0-30"], metavar="FROM-TO", help="parts of the run to show, in seconds")
+    p.add_argument("--cut", nargs="+", default=["0-30"], metavar="FROM-TO[@AZIMUTH]", help="parts of the run to show, in seconds")
     p.add_argument("--speed", type=float, default=4)
     p.add_argument("--azimuth", type=float, default=60)
     p.add_argument("--elevation", type=float, default=-18)
