@@ -1182,7 +1182,7 @@ class AhaRobotSim(Robot):
                         near, who = x, (f"link_{side}4", f)
         return near, who
 
-    def arm_line(self, hand, poses, base=None, seed=None, ignore=(), step=0.02, tol=0.004, tries=24, joint_step=0.35, self_gap=None):
+    def arm_line(self, hand, poses, base=None, seed=None, ignore=(), step=0.02, tol=0.004, tries=24, joint_step=0.35, self_gap=None, accept=None, parked=()):
         """Joint waypoints that take the hand in straight lines through `poses` without the arm
         ever changing its shape on the way: each step's IK starts from the step before. (Solving
         each pose by itself can jump to another arm shape, and the sweep between the two goes
@@ -1191,10 +1191,15 @@ class AhaRobotSim(Robot):
         line is checked for collisions (fingertips may touch). Returns a list of joint arrays per
         pose, or None. self_gap (m): the least room between the robot's own
         parts on the way. joint_step (rad per `step`): lower keeps away from shapes where a small move of the
-        hand takes a big turn of a joint, and where a real arm trails off the line."""
+        hand takes a big turn of a joint, and where a real arm trails off the line. accept: asked with the joint
+        values at the end of a line; False goes on to the next arm shape. parked: hands to take as parked by then."""
         d2 = mujoco.MjData(self.m)
         d2.qpos[:] = self.d.qpos
         c = Controller(self.m, d2)
+        for h in parked:
+            out = self._home(h, 1.0)
+            out[1] = -PARK_SWING if h == "right" else PARK_SWING
+            d2.qpos[c.qadr[SIDE[h]]] = out
         if base is not None:
             g._set_base(self.m, d2, *base)
         side = SIDE[hand]
@@ -1248,7 +1253,7 @@ class AhaRobotSim(Robot):
                 self.last_unreachable = f"arm line: first pose out of reach (ik err {err:.3f})"
             elif fits(q):
                 line = follow(q)
-                if line is not None:
+                if line is not None and (accept is None or accept(line[-1][-1])):
                     return line
         return None
 

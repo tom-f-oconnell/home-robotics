@@ -77,8 +77,16 @@ def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), 
     looks = [(c, b, False) for c in turns for b in ((here,) if not stiff else ()) + tuple(b for _, b in spots)]
     if loose:  # nothing hangs from it: the hand may tilt on its way there, so any arm shape will do
         looks += [(c, b, True) for c in turns for b in (here, *(b for _, b in spots))]
-    unfit = []
+    asked = 0
+
+    def fit(q):
+        nonlocal asked
+        asked += 1
+        return fits(q)
+
     for turn, b, anew in looks:
+        if asked > 150:
+            break
         if b != here and r.keep_out is not None and r.keep_out(*b):
             continue
         if any((not anew or b == here) and np.hypot(b[0] - q[0], b[1] - q[1]) < 0.06 and abs(np.angle(np.exp(1j * (b[2] - q[2])))) < 0.2 for q in refused):
@@ -88,14 +96,9 @@ def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), 
         z = max(float(p[2]), float(way[0][0][2]))
         poses += [(np.array([*way[0][0][:2], z]), way[0][1]), *way] if busy and not anew else list(way)
         seed = r.arm_joints(hand) if busy and not anew else None
-        line = r.arm_line(hand, poses, base=b, seed=seed, ignore=ignore, tol=0.005, tries=6, joint_step=turn, self_gap=room)
+        line = r.arm_line(hand, poses, base=b, seed=seed, ignore=ignore, tol=0.005, tries=6 if fits is None else 16, joint_step=turn, self_gap=room, accept=fits and fit)
         if line is None:
             continue
-        if fits is not None and not fits(line[-1][-1]):
-            unfit.append(b)
-            if len(unfit) < 25:
-                continue
-            return _goto_calmly(ctx, hand, way, ignore, label, front, turns, room, stiff, refused)  # then any will have to do
         if b != here:
             fail = drive(ctx, b, label)
             if fail:
@@ -119,7 +122,8 @@ def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), 
         elif not r.swing_to_pose(hand, way[0], carried=item_bodies(ctx, ctx.memory["held"][hand]) if busy else (), joints=line[0][0]):
             continue
         return None
-    if unfit:
+    if asked:  # then any will have to do
+        ctx.note(f"{label}: no arm shape fits what comes next", tried=asked)
         return _goto_calmly(ctx, hand, way, ignore, label, front, turns, room, stiff, refused)
     ctx.note(f"{label}: no calm way", why=r.last_unreachable)
     return _fail("no_calm_way")
@@ -236,7 +240,7 @@ def _can_tip(ctx, hand, item, container, R, q):
         for w in _tip_ways(r, hand, c + UP * z, R, toe, fwd, 90, base):
             carried = (np.array([base[0], base[1], 1.30]) + fwd * 0.28 + left * 0.20, w[0][1])
             line = [carried, (np.array([*w[0][0][:2], 1.30]), w[0][1]), *w]
-            if r.arm_line(hand, line, base=base, seed=q, ignore=ign, tol=0.012, joint_step=0.7, self_gap=0.006) is not None:
+            if r.arm_line(hand, line, base=base, seed=q, ignore=ign, tol=0.012, joint_step=0.7, self_gap=0.006, parked=[h for h in r.hands if h != hand]) is not None:
                 return True
     return False
 
