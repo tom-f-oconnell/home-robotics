@@ -947,11 +947,12 @@ class AhaRobotSim(Robot):
         path = self.path_to(x, y, yaw, carried)
         return None if path is None else self.path_cost([self.base_pose()] + path)
 
-    def _drive_leg(self, x, y, yaw, speed=0.4, accel=0.5, yaw_accel=1.5, timeout=15.0) -> str | None:
+    def _drive_leg(self, x, y, yaw, speed=0.4, accel=0.5, yaw_accel=1.5, timeout=15.0, blind=None) -> str | None:
         """Drive one leg with rate-limited velocity commands, as a real base would be (the
         same law as grasping.drive_base). Returns None on arrival, or why it stopped: it
         gives up after 0.6 s of commanding motion and getting almost none (pushing on
-        something; on hardware: wheel odometry against the command, or motor current)."""
+        something; on hardware: wheel odometry against the command, or motor current).
+        blind: give up after this many seconds held up by not seeing the floor ahead."""
         m, d = self.m, self.d
         names = ("base_x", "base_y", "base_yaw")
         aid = [m.actuator(j).id for j in names]
@@ -990,6 +991,9 @@ class AhaRobotSim(Robot):
                     self.guard.log["base_held_s"] += dt
                     if held > self.guard.patience:
                         why = "cat in the way"
+                        break
+                    if blind is not None and held > blind and self.guard.out_of_sight:
+                        why = "can't see ahead"
                         break
             dv = v - v_prev
             dv[:2] *= min(1.0, acc * dt / max(float(np.hypot(dv[0], dv[1])), 1e-12))
@@ -1070,7 +1074,9 @@ class AhaRobotSim(Robot):
             self.last_drive.update(stopped="no clear route", blocked_by=self.last_route_block)
             return False
         for wx, wy, wyaw in path:
-            why = self._drive_leg(wx, wy, wyaw)
+            why = self._drive_leg(wx, wy, wyaw, blind=3.0)
+            if why == "can't see ahead":
+                why = self._facing_leg(wx, wy, wyaw, carried)
             if why:
                 self.last_drive.update(stopped=why, at=[round(v, 3) for v in self.base_pose()])
                 break
@@ -1079,6 +1085,22 @@ class AhaRobotSim(Robot):
         arrived = bool(np.hypot(b1[0] - x, b1[1] - y) < 0.01 and abs(_wrap(b1[2] - yaw)) < 0.02)
         self.last_drive["arrived"] = arrived
         return arrived
+
+    def _facing_leg(self, x, y, yaw, carried=()) -> str | None:
+        """A leg sideways or backwards that stopped because the robot can't see the floor there: turn to face that way,
+        go, and turn back, if there is room for that."""
+        b = self.base_pose()
+        to = float(np.arctan2(y - b[1], x - b[0]))
+        if np.hypot(x - b[0], y - b[1]) > 0.05 and abs(_wrap(to - b[2])) > 0.35:
+            for off in (0.0, 0.4, -0.4, 0.8, -0.8):  # a little to the side will do
+                way = [(b[0], b[1], _wrap(to + off)), (x, y, _wrap(to + off)), (x, y, yaw)]
+                if (self.keep_out is None or g._path_clear(way, b, self.keep_out)) and self.route_clear(way, carried)[0]:
+                    for leg in way:
+                        why = self._drive_leg(*leg)
+                        if why:
+                            return why
+                    return None
+        return self._drive_leg(x, y, yaw)
 
     def move_joint_targets(self, qs: dict, seconds=1.5):
         m, d, c = self.m, self.d, self.ctrl

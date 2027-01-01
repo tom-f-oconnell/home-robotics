@@ -70,3 +70,16 @@ def test_plate_avoids_a_slot_another_dish_is_in(robot, monkeypatch):
     assert got
     lean = np.degrees(np.arcsin((got[0][1][1] @ held[1])[2, 2]))
     assert 4 < abs(lean) < 11 and np.sign(lean) == np.sign((T @ R @ al.g.quat_to_R(slot.quat))[2, 2])
+
+
+def test_unseen_turn_of_a_round_dish_does_not_move_the_hand():
+    """Seen by camera, a plate may be held half a turn off: the hand's goal stays where it was planned."""
+    from dishwasher_loading import aharobot_loading as al
+
+    g = al.g
+    rel = np.array([0.02, 0.0, 0.1]), g.rot_about([1, 2, 3], 0.7)
+    goal = [(np.array([1.0, 2.0, 0.3]), g.rot_about([0, 1, 0.2], 1.4))]
+    for turn in (40, 171.7, -150):
+        now = rel[0], rel[1] @ g.rot_about([0, 0, 1], np.radians(turn))
+        for a, b in zip(g.tcp_for_item(rel, *goal[0]), g.tcp_for_item(now, *al._unspun(goal, rel, now)[0])):
+            assert np.allclose(a, b)

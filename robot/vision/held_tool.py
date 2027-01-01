@@ -27,6 +27,7 @@ from .leaning import _rot, _View
 
 REACH = (-0.055, 0.004)  # m: how far along the hand's approach the handle can lie between the fingers, from the palm to the tips
 PULL = 0.05  # how much it holds to what it expected, against what the picture shows
+GRIP = (0.09, 0.13, 0.17, 0.21)  # m above the hand, where the grip of the tool shows, in the same colour as its head
 
 
 class NarrowCamera(Camera):
@@ -158,6 +159,32 @@ class HeldTool:
             out.append(v[:len(on)].mean() - v[len(on):].mean())
         return np.array(out)
 
+    @staticmethod
+    def twist(R, hand):
+        """How far the handle has turned about itself in the fingers (rad). 0 is the way it is picked up: the front of the tool
+        where the hand points."""
+        f = hand[1][:, 2] @ R
+        return float(-np.arctan2(f[1], f[0]))
+
+    def _odd(self, Rs, hand):
+        """What a handle turned far in the fingers costs in the score: nothing up to 50 degrees, and too much from 90."""
+        a = np.abs([self.twist(R, hand) for R in Rs])
+        return np.clip((a - np.radians(50)) / np.radians(40), 0, None) ** 2
+
+    def agree(self, frame, mask, p, R, hand):
+        """The score, less if the handle is turned oddly in the hand or if the grip, above the hand and of the head's colour,
+        doesn't show where it would be: it is what else can pass for the head."""
+        p, R = np.asarray(p), np.asarray(R)
+        z = R[:, :, 2]
+        at = p + ((hand[0] - p) * z).sum(1)[:, None] * z
+        uv = np.round(frame.project((at[:, None] + np.array(GRIP)[None, :, None] * z[:, None]).reshape(-1, 3))).astype(int)
+        H, W = mask.shape
+        ok = (uv[:, 0] >= 0) & (uv[:, 1] >= 0) & (uv[:, 0] < W) & (uv[:, 1] < H)
+        v = np.zeros(len(uv))
+        v[ok] = mask[uv[ok, 1], uv[ok, 0]]
+        grip = v.reshape(len(p), -1).mean(1)
+        return self.score(frame, mask, p, R) - self._odd(R, hand) - 0.4 * (1 - grip)
+
     def _round_the_hand(self, frame, mask, p0, R0, hand, floor=True):
         """Its head lies on the floor and its handle runs from there through the hand, so it lies on a circle: the place on it,
         and the turn of the head, that the colours fit best. Off the floor it hangs from the hand, at any lean up to 25 degrees.
@@ -184,22 +211,11 @@ class HeldTool:
 
         # a small lean leaves the radius open: 1 cm of height is then many cm of radius
         rads = sorted({round(float(np.sqrt(max((L + e) ** 2 - up * up, 0.0))), 3) for e in (-0.02, -0.01, 0.0, 0.01, 0.02)})
-        # the grip can have the head's colour: leave out the patch that the hand holds
-        import cv2
-
-        above = frame.project(o + np.linspace(0.05, 0.28, 12)[:, None] * R0[:, 2])
-        n, lab = cv2.connectedComponents(mask.astype(np.uint8))
-        H, W = mask.shape
-        for u, v in above:
-            i, j = int(v), int(u)
-            if 0 <= i < H and 0 <= j < W:
-                near = np.unique(lab[max(i - 8, 0):i + 9, max(j - 8, 0):j + 9])
-                mask[np.isin(lab, near[near > 0])] = False
         if not floor:
             rads = [L * np.sin(np.radians(a)) for a in range(0, 26, 3)]
         for wide in (48, 174) if floor else (174,):  # further round only if it is not near where it was: on the other side the grip can pass for the head
             P, Q = poses(rads, at + np.radians(np.arange(-wide, wide + 1, 6)), np.radians(np.arange(-60, 61, 15)))
-            s = self.score(frame, mask, P, Q)
+            s = self.agree(frame, mask, P, Q, hand)
             k = int(s.argmax())
             if s[k] > 0.35:
                 break
@@ -217,8 +233,11 @@ class HeldTool:
         seen = None
         if hand is not None:
             mask = self._colour(frame)
+            a = self.twist(R0, hand)
+            if abs(a) > np.pi / 2:  # the head looks the same from both sides: it is the other way round
+                R0 = R0 @ _rot(np.array([0, 0, np.pi]))
             new, seen = self._round_the_hand(frame, mask, p0, R0, hand, floor)
-            if seen > 0.3 and seen > self.score(frame, mask, [p0], [R0])[0] + 0.1:
+            if seen > 0.3 and seen > self.agree(frame, mask, [p0], [R0], hand)[0] + 0.1:
                 p0, R0 = new
         o = p0 if hand is None else hand[0]  # it turns about where it is held
         sd = sd or ((0.012, 0.012, np.radians(5), np.radians(10)) if hand is not None else (0.03, 0.003, np.radians(0.7), np.radians(5)))
@@ -247,7 +266,11 @@ class HeldTool:
                 return np.concatenate([view.off(P @ F.T + p, D @ F.T) for (P, D), F in zip(sets, (Rh, R)) if len(P)])
 
             def res(q, s):
-                out = [np.sqrt(1 - np.exp(-(off(q) / s) ** 2)), np.sqrt(n) * PULL * q / each]
+                was = q / each
+                if hand is not None:  # from the fingertips to the palm one place is as likely as another
+                    a = R0.T @ hand[1][:, 2]
+                    was = np.r_[(q[:3] - (q[:3] @ a) * a) / each[:3], was[3:]]
+                out = [np.sqrt(1 - np.exp(-(off(q) / s) ** 2)), np.sqrt(n) * PULL * was]
                 if floor:
                     out.append([np.sqrt(n) * 0.5 * (put(q)[0][2] - self.tool.joint_h) / 0.004])
                 if hand is not None:  # the handle runs between the fingers
@@ -263,13 +286,19 @@ class HeldTool:
 
             starts = [q]
             if k == 0 and hand is not None:  # it may have slid along the fingers, towards the palm
-                c = float((o - hand[0]) @ hand[1][:, 2])
-                starts += [q + np.r_[R0.T @ hand[1][:, 2] * (to - c), 0, 0, 0] for to in (-0.052, -0.027, 0.0) if abs(to - c) > 0.01]
+                L = (hand[0] - p0) @ R0[:, 2]
+                c = float((p0 + L * R0[:, 2] - hand[0]) @ hand[1][:, 2])
+                for to in (-0.052, -0.027, 0.0):
+                    if abs(to - c) > 0.01:  # the head stays, and the handle leans over to there
+                        z = hand[0] + to * hand[1][:, 2] - p0
+                        v = np.cross(R0[:, 2], z / np.linalg.norm(z))
+                        v *= np.arcsin(min(np.linalg.norm(v), 1.0)) / max(np.linalg.norm(v), 1e-9)
+                        starts.append(np.r_[R0.T @ (p0 - o - _rot(v) @ (p0 - o)), (R0.T @ v)[:2], 0.0])
             if k == 0:
                 starts += [q + [0, 0, 0, 0, 0, a * sd[3]] for a in (-1.5, 1.5)] + [q + [0, 0, 0, a * sd[2], b * sd[2], 0] for a, b in ((1.5, 0), (-1.5, 0), (0, 1.5), (0, -1.5))]
                 if hand is None:  # somebody may have hung it up differently
                     starts += [q + [a * sd[0], b * sd[0], 0, 0, 0, 0] for a in (-1.5, 0, 1.5) for b in (-1.5, 0, 1.5) if a or b]
-                starts = sorted(starts, key=lambda q: float((res(q, 8.0) ** 2).sum()))[:3 if hand is not None else 6]
+                starts = sorted(starts, key=lambda q: float((res(q, 8.0) ** 2).sum()))[:4 if hand is not None else 6]
             ends = []
             for q in starts:
                 for s in (8.0, 4.0, 2.0) if k == 0 else (3.0, 2.0):
@@ -280,7 +309,7 @@ class HeldTool:
         p, R = put(q)
         sure = n >= 80 and share > 0.5
         if seen is not None:  # the colours must agree
-            fits = self.score(frame, mask, [p], [R])[0]
+            fits = self.agree(frame, mask, [p], [R], hand)[0]
             sure = n >= 40 and share > 0.4 and fits > max(0.3, seen - 0.25)
             if not sure and seen > 0.5:  # too little of it shows for its edges: the colours alone then, good to a few cm
                 p, R, sure = *new, True

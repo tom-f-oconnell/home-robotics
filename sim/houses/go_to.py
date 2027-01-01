@@ -61,7 +61,8 @@ def main():
     shots.clear()
     known = {}
     for t in yaml.safe_load((a.folder / "house_things.yaml").read_text())["items"]:
-        known.setdefault(t["name"], t)
+        if t["location"]["known"]:
+            known.setdefault(t["name"], t)
     h = hs.make_house(run["house"], run["robot"], run["seed"], run["junk_n"])
     at = free_start(h, None, np.random.default_rng(a.seed), clear=0.72)
     b = SimBase(h, at, seed=700 + a.seed)
@@ -89,7 +90,13 @@ def main():
             rows.append(dict(name=name, within_reach=near.get(name, False), right=False, why="not found on the map" if name not in known else "not in this house"))
             print(rows[-1], flush=True)
             continue
-        ok = e.go(lambda r: stand_before(r, e, None, known[name]), name, most=70)
+        for again in range(2):
+            ok = e.go(lambda r: stand_before(r, e, None, known[name]), name, most=70)
+            if ok or e.last == "took too long":
+                break
+            e.map.felt.clear()  # what it bumped into on the last trip may shut it in
+            for pan in (0.0, 0.9, -0.9):  # its place may be some cm off, which puts it inside the furniture on the map
+                e.see(pan, -0.45, add=False)
         c = np.array(known[name]["location"]["pos"][:2])
         for _ in range(2):  # face it
             d = c - e.pose[:2]

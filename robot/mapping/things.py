@@ -45,13 +45,15 @@ OTHERS = {k: ((f"a {k}",), 0.0, 9.0) for k in (
     "chair", "kitchen counter", "wooden table", "toaster", "dining table", "round table", "television", "door", "window", "house plant", "painting", "box", "garbage bag",
     "side table", "desk", "shelf", "rug", "towel", "pillow", "sock", "shoe", "toy", "can", "fork", "plunger", "armchair", "lamp", "robot arm")}
 
+SURE = 0.12  # a lower score is a guess: better to say that it wasn't found
+
 
 @dataclass
 class Found:
     name: str
     pos: np.ndarray  # middle of what was seen of it, on the map (z: height above the floor)
     half: np.ndarray
-    score: float  # 0..1, all pictures together
+    score: float  # 0..1, the clearest looks together
     seen: list = field(default_factory=list)  # (score, picture, box) best first
     also: dict = field(default_factory=dict)  # what else it might be
     thing: int = -1  # the same number: another name for the same thing
@@ -60,7 +62,7 @@ class Found:
     def entry(self, n: int) -> dict:
         """As an entry of the house tool list (homebot/data/house_tools.yaml)."""
         return {"id": f"{self.name.replace(' ', '_')}_{n}", "name": self.name, "kind": "furniture", "uses": [self.name],
-                "location": {"frame": "map", "pos": [round(float(v), 3) for v in self.pos], "known": True},
+                "location": {"frame": "map", "pos": [round(float(v), 3) for v in self.pos], "known": self.score >= SURE},  # else a guess
                 "size_m": [round(float(2 * v), 2) for v in self.half], "seen": {"score": round(self.score, 2), "pictures": len(self.seen)}}
 
 
@@ -177,9 +179,11 @@ def gather(hits, words, names, wanted) -> list:
     out, scores = [], []
     for g in groups:
         size = float(np.max((g["hi"] - g["lo"])[:2]))
-        P = np.array([x["p"] * (0.7 if x["edge"] else 1) for x in g["hits"]])
-        P = np.sort(P, 0)[::-1][:4]  # the best four looks at it, for each name
-        s = 1 - np.prod(1 - P, 0)
+        # the four clearest looks, and how much they say for each name on average. Adding up the best looks for each name on its own
+        # made a hamper seen fifty times a certain litter box, a certain bin and a certain hamper at once
+        clear = lambda x: x["p"].max() * (0.6 if x["edge"] else 1) * (1 if x.get("far", 0.0) < 2.5 else 0.7)  # noqa: E731
+        P = np.array([x["p"] * (0.7 if x["edge"] else 1) for x in sorted(g["hits"], key=clear)[::-1][:4]])
+        s = P.sum(0) / max(len(P), 2)
         for i, nm in enumerate(names):
             lo, hi = words[nm][1:]
             if size < 0.6 * lo or size > 1.5 * hi:
@@ -189,8 +193,8 @@ def gather(hits, words, names, wanted) -> list:
                 s[i] *= 0.2
         o = np.argsort(-s)
         scores.append(s)
-        for i in o[:3]:  # it may be listed under a second name, marked down for the better one
-            if names[i] not in wanted or s[i] < 0.10:
+        for i in [i for i in o if names[i] in wanted][:4]:  # it may be listed under a second name, marked down for the better one
+            if names[i] not in wanted or s[i] < 0.03:
                 continue
             sc = float(s[i] * (1 if i == o[0] else 0.5 * s[i] / s[o[0]]))
             seen = sorted(((float(x["p"][i]), x["k"], x["box"]) for x in g["hits"]), key=lambda t: -t[0])
@@ -210,6 +214,9 @@ def _one_name_each(found) -> list:
     for f in found:
         S[names.index(f.name), things.index(f.thing)] = f.alone
     first = {(names[i], things[j]) for i, j in zip(*linear_sum_assignment(-S)) if S[i, j] > 0}
+    for f in found:
+        if (f.name, f.thing) in first:
+            f.score = f.alone
     return sorted(found, key=lambda f: ((f.name, f.thing) not in first, -f.score))
 
 

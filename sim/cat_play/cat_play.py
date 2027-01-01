@@ -158,7 +158,8 @@ def setup(seed, run_dir, mood=None):
         items[0]["location"]["pos"] = [round(float(v), 4) for v in (*p[:2], wand_at[2])]
         w.finders["cat_wand"] = WandFinder(w, "cat_wand", "wand_cup", seed)
         held = WandInHand(w, "cat_wand", seed)
-        watch = CatSight(FloorEyes(w, ("cat", "cat_toy", "cat_wand")), env.robot, on_frame=held)
+        hide = ("cat", "cat_toy", "cat_wand")
+        watch = CatSight(FloorEyes(w, hide), env.robot, on_frame=held, low=FloorEyes(w, hide, cam="base_cam"))
         # look at the middle of the rod's lower half, not at its foot
         w.turn_to = lambda points, cam="head_cam": aim_head(w, np.reshape(points, (-1, 3)).mean(0) + [0, 0, 0.35])
         env.props.update(watch=watch, wand_eyes=held)

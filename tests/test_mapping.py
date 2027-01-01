@@ -114,7 +114,19 @@ def test_sightings_of_one_thing_are_put_together():
     hit = lambda x, p: dict(k=0, box=np.zeros(4), p=np.array(p), lo=np.array([x, 0, 0]), hi=np.array([x + 0.6, 0.6, 0.85]), edge=False)  # noqa: E731
     f = things.gather([hit(0, [0.3, 0.1]), hit(0.05, [0.35, 0.0]), hit(3, [0.4, 0])], words, list(words), words)
     best = things.where(f, "dishwasher")
-    assert abs(best.pos[0] - 0.32) < 0.05 and best.score > 0.5 and len(best.seen) == 2
+    assert abs(best.pos[0] - 0.32) < 0.05 and best.score > 0.3 and len(best.seen) == 2
+
+
+def test_one_clear_look_beats_many_vague_ones_and_a_guess_says_so():
+    words = {"litter box": (("x",), 0.25, 0.75), "laundry basket": (("x",), 0.25, 0.9), "trash can": (("x",), 0.15, 0.8)}
+    wanted = {k: words[k] for k in ("litter box", "laundry basket")}
+    hit = lambda x, p: dict(k=0, box=np.zeros(4), p=np.array(p), lo=np.array([x, 0, 0]), hi=np.array([x + 0.5, 0.5, 0.5]), edge=False, far=1.5)  # noqa: E731
+    hamper = [hit(0, [0.3, 0.6, 0.4])] * 3 + [hit(0, [0.35, 0.2, 0.3])] * 30
+    f = things.gather(hamper + [hit(3, [0.3, 0.05, 0.45])] * 3 + [hit(6, [0.05, 0.01, 0.5])], words, list(words), wanted)
+    assert abs(things.where(f, "laundry basket").pos[0] - 0.25) < 0.1 and abs(things.where(f, "litter box").pos[0] - 3.25) < 0.1
+    assert things.where(f, "litter box").entry(1)["location"]["known"]
+    f = things.gather([hit(6, [0.05, 0.01, 0.5])], words, list(words), wanted)
+    assert not things.where(f, "litter box") or not things.where(f, "litter box").entry(1)["location"]["known"]
 
 
 def test_a_flat_thing_is_seen_by_its_colour_and_a_board_joint_is_not():
@@ -143,3 +155,41 @@ def test_the_map_is_squared_up_with_the_walls():
     t = math.radians(20)
     turned = w @ np.array([[math.cos(t), math.sin(t)], [-math.sin(t), math.cos(t)]]) + rng.normal(0, 0.01, (5000, 2))
     assert abs(math.degrees(squareness([turned])) - 20) < 1.5
+
+
+def test_finds_itself_by_the_shape_of_the_walls():
+    """Where the wallpaper repeats, an L-shaped home still says where the robot is, and the half-turned answer comes out worse."""
+    from floor_map import View
+    from places import Places
+
+    rng = np.random.default_rng(0)
+
+    def scan(pose):
+        bare, wall = [], []
+        for a in np.arange(0, 2 * np.pi, 0.01):
+            for r in np.arange(0.5, 4.5, 0.04):
+                x, y = pose[0] + r * math.cos(a), pose[1] + r * math.sin(a)
+                if (0 < x < 5 and 0 < y < 4) or (5 <= x < 7 and 0 < y < 2.5):
+                    bare.append((x, y))
+                else:
+                    wall.append((x, y))
+                    break
+        d, w = np.array(bare + wall) - pose[:2], np.r_[np.zeros(len(bare)), np.ones(len(wall))]
+        c, s = math.cos(pose[2]), math.sin(pose[2])
+        xy = np.c_[c * d[:, 0] + s * d[:, 1], -s * d[:, 0] + c * d[:, 1]] + rng.normal(0, 0.01, (len(d), 2))
+        return View(xy, 1 - w, w, w * 1.5, None, np.ones(len(xy), bool))
+
+    places = Places.__new__(Places)
+    places.map = FloorMap()
+    poses = {1: np.array([1.5, 2, 0]), 2: np.array([4, 1, 1.0]), 3: np.array([6, 1, 0.0])}
+    for k, p in poses.items():
+        places.map.add(k, scan(p))
+    places.map.draw(poses)
+    places.grids = None
+    real, odom = np.array([3, 2.6, 2.0]), np.array([1, 2, 0.5])
+    best, other = places.by_walls([(scan(real), odom)])
+    off = compose(best[0], odom) - real
+    assert np.hypot(*off[:2]) < 0.05 and abs(off[2]) < 0.03
+    assert other[1] < best[1] - 0.12
+    near = places.settle(scan(real), real + [0.08, -0.05, 0.03])  # and puts right a place that is a little off
+    assert np.hypot(*(near - real)[:2]) < 0.045 and abs(near[2] - real[2]) < 0.02

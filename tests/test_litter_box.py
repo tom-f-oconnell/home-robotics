@@ -96,3 +96,49 @@ def test_scene_and_task(robot):
     done = {c.name: c.passed for c in SCENES["litter_box"].final_checks_run(ctx, task["success"])}
     assert not done["clumps_in_trash"] and not done["bag_cinched"]
     assert done["lid_on"] and done["scoop_home"] and done["hands_off_litter"] and done["clean_litter_kept"]
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_finds_can_loops_and_lid_by_camera(robot, monkeypatch):
+    """With the camera's mounting error, from where the robot starts (1.5 m away)."""
+    monkeypatch.setenv("HOMEBOT_EYES", "1")
+    ctx, env, _ = SCENES["litter_box"].setup(2, None, robot=robot)
+    w = ctx.world
+    w.marks().calibrate()
+    for item, most in (("trash_can", 15), ("bag_loop_left", 15), ("bag_loop_right", 15), ("litter_lid", 25)):
+        found = w.look(item)
+        assert found[item], item
+        assert w.miss(item)[0] < most, (item, w.log[-1])
+
+
+def test_lanes_cover_the_whole_bed():
+    """Every spot where a lump can lie is on a lane, whichever lanes the arm can't do along one side."""
+    from homebot.skills.candidates import sift_out as so
+
+    ctx, _, _ = SCENES["litter_box"].setup(0, None)
+    gp, a, o = ctx.tools.grasp("litter_scoop", "handle")
+    from homebot.robot import tcp_frame
+    ctx.memory["tool_in_hand"] = {"right": {"item": "litter_scoop", "rel": (gp, tcp_frame(a, o))}}
+    s, t = so._Scoop(ctx, "litter_scoop", "right"), so._Tray(ctx, "litter_box")
+    lanes = so._lanes(t, s)
+    assert np.any([q.cells for q in lanes], axis=0).mean() > 0.99  # all but the very corners
+    square = [q.cells for q in lanes if round(np.degrees(q.h)) in (0, 180) and q.steep == 38]
+    assert np.any(square, axis=0).mean() > 0.9
+
+
+def test_brown_is_told_from_litter_shadow_and_scoop():
+    from homebot.skills.candidates.sift_out import _brown
+
+    rgb = np.array([[[92, 69, 46], [40, 30, 20], [235, 230, 214], [120, 114, 102], [38, 115, 190], [184, 168, 148]]], np.uint8)
+    assert _brown(rgb).tolist() == [[True, True, False, False, False, False]]
+
+
+def test_a_jam_marks_the_strips_beside_the_lane_to_be_combed_again():
+    from homebot.skills.candidates import sift_out as so
+
+    x, y = np.meshgrid(np.arange(-0.2, 0.2, 0.01), np.arange(-0.15, 0.15, 0.01))
+    t = type("T", (), dict(cells=np.c_[x.ravel(), y.ravel()]))()
+    lane = so._Lane.__new__(so._Lane)
+    lane.u, lane.v, lane.side, lane.start, lane.end, lane.half = np.array([1.0, 0]), np.array([0, 1.0]), 0.0, -0.15, 0.15, 0.05
+    got = t.cells[lane.beside(t, 0.04)]
+    assert 0.07 < np.abs(got[:, 1]).max() < 0.0901 and got[:, 0].min() > -0.151
