@@ -50,7 +50,7 @@ def layout(seed: int) -> dict:
     rng = np.random.default_rng(seed)
     j = (lambda s: 0.0) if seed == 0 else (lambda s: float(rng.uniform(-s, s)))
     lever = 1 if seed % 2 == 0 else -1
-    box = [lever * (1.13 + j(0.01)), 0.33 + j(0.05), sink.TOP]
+    box = [lever * (1.13 + j(0.01)), 0.27 + j(0.04), sink.TOP]
     at = {"toaster": [-lever * (0.95 + j(0.06)), 0.50 + j(0.02), j(0.1)], "knife_block": [lever * (0.50 + j(0.05)), 0.51 + j(0.02), j(0.1)]}
     if seed == 0:
         at |= {"mug": [-0.55, 0.20, 0.0], "salt": [0.80, 0.40, 0.0], "pepper": [0.72, 0.42, 0.0], "oil": [-0.45, 0.45, 0.0], "spice_tin": [0.60, 0.18, 0.3]}
@@ -190,7 +190,7 @@ class Tally:
 
 def setup(seed, run_dir=None):
     lay = layout(seed)
-    env = SimpleEnv(build(lay), start=lay["start"], seed=seed, footprints=[Rect((0, 1.0), (1.2, 1.0)), Rect((0, 1.63), (2.2, 1.0)), Rect(lay["hamper"][:2], (0.20, 0.17))])
+    env = SimpleEnv(build(lay), start=lay["start"], seed=seed, robot_parts=[cloth.used_tub], footprints=[Rect((0, 1.0), (1.2, 1.0)), Rect((0, 1.63), (2.2, 1.0)), Rect(lay["hamper"][:2], (0.20, 0.17))])
     q = env.model.joint("tap_lever").qposadr[0]
 
     def flow():
@@ -218,6 +218,8 @@ def setup(seed, run_dir=None):
         entries.append(e)
     entries.append(dict(id="rag_box", name="box of fresh rags", kind="fixture", sim_body="rag_box", stays="fixed", size_m=[cloth.WIDTH + 0.018, N_RAGS * cloth.PITCH, cloth.BOX_H],
                         location=dict(known=True, pos=lay["rag_box"], yaw_deg=0.0), rags=list(RAGS), uses=["fresh rags"]))
+    entries.append(dict(id="used_rags", name="tub for used rags on the robot's tray", kind="fixture", sim_body="used_rags", stays="fixed", size_m=[2 * cloth.USED_HALF[0], 2 * cloth.USED_HALF[1], cloth.USED_H],
+                        location=dict(known=True, pos=[0, 0, 0]), holds=cloth.USED_N, uses=["used rags until they go into the hamper"]))
     loose = [k for k, q in THINGS.items() if q[5] == "loose"]
     ctx = make_context(env, sink.items(lay["lever_side"]) + tops + entries, run_dir, cameras=("overview", "above", "sink_cam"), video_cams=("overview", "above", "sink_cam"),
                        loose=loose, layout=lay, tracked=loose)

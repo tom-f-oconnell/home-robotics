@@ -410,7 +410,7 @@ def put_back(ctrl, item, tr) -> bool:
         return False
     pre, at = [(p + 0.004 * Z, R) for p, R in tr.picked]
     room = ROOM_TO_LET_GO if ITEM_TYPES[tr.type].kind == "plate" else None
-    plan = g.plan_base(m, d, SIDE, [pre, at], near=at[0], ignore=[item], keep_out=chassis_blocked, self_collide=PLANNER, open_to=room)
+    plan = g.plan_base(m, d, SIDE, [pre, at], near=at[0], ignore=[item], keep_out=chassis_blocked, self_collide=True, open_to=room)
     if plan is None:
         plan = (solve_base(ctrl, [[pre, at]], [item], open_to=room) or (None,))[0]
     if plan is None:
@@ -728,7 +728,7 @@ def load_item(ctrl, env, it, tr, regrasp: bool | str | None = None, start_lying:
     if slid:  # open now, so that the plan has room for the fingers beside the forearm
         g.set_gripper(ctrl, SIDE, opening)
     plan = g.plan_base(m, d, SIDE, [pre, grasp], near=grasp[0], ignore=[it.name], keep_out=chassis_blocked,
-                       self_collide=PLANNER)
+                       self_collide=True)
     if plan is None:
         plan = (solve_base(ctrl, [[pre, grasp]], [it.name]) or (None,))[0]
     if plan is None:
@@ -1030,7 +1030,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
         else:
             plan2_R.R = cand[1][1]
             plan2 = g.plan_base(m, d, SIDE, list(cand), near=cand[1][0], ignore=[it.name], keep_out=chassis_blocked,
-                                radii=(0.35, 0.45, 0.55), stats=stats, self_collide=PLANNER, open_to=room, **how)
+                                radii=(0.35, 0.45, 0.55), stats=stats, self_collide=True, open_to=room, **how)
             if plan2 is not None and scene.DISHWASHER == "real" and ITEM_TYPES[item_type].kind == "plate":
                 item_goal = [(p + R @ rel[0], R @ rel[1]) for p, R in cand]  # narrow slots: line it up first
         if plan2 is not None:
