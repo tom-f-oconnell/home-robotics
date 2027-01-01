@@ -44,8 +44,6 @@ MIDDLE = 0.5 * sum(TABLE["x"])
 STRIP = 0.28  # m, width of a top with its sides in (fits a drawer 40 cm deep two abreast)
 MAX_SIZE = (0.32, 0.36)  # m, a little over the 30 x 32 cm the drawers were planned for: the trousers are 30 x 32 at best
 FILL = 0.8
-NARROW_Y = 0.32  # m from the strip's middle, where the two hands go for a narrow fold along it: near its corners, which at 0.24 stayed behind and stuck out (hal, adult29_topends_pitch)
-NARROW_FLAP = 0.08  # m, that fold takes in at least this much: one of 2 cm is smaller than the 3 to 6 cm it lands off (hal, adult28_topends_tall)
 MIN_FLAP = 0.06  # m, a top's side narrower than this can't be turned over: narrow tops get a narrower strip
 FAR = 0.52  # m, no hand lays anything down further away than this
 SIDE_Y = 0.42  # m, nor grabs a long side further to the left or right than this
@@ -66,6 +64,8 @@ STEP_MOST = 0.06  # m, the hand goes at most this much further in for that
 PUSH = 0.06  # m, how far an upright hand pushes an end's edge in first: best of 4, 6 and 8 cm for hems and shirt
 TAUT = 0.03  # m, two hands on a long edge move this much apart each: with less, the middle of a T-shirt's
 # side sagged and stayed behind (hal, adult5; 5 cm of slack in 75 is about 11 cm of sag)
+END_FORCE = 25.0  # N on a strip's ends, many layers thick: with 10 N they slid out between closing and the drop (hal, adult29_legends_pitch). grip_bench.py,
+# 8 layers: 10 N holds 1 N of pull and loses 3, 25 N holds 3 and loses 6. The real gripper should do about 40 N
 CORNERS = 0.24  # m, a strip's end wider than this is turned over in two goes
 
 
@@ -141,7 +141,7 @@ class Adult:
         inward = np.array([-u[1], u[0], 0.0]) * -sign
         return np.array([x, self.end_edge(x, sign), fg.TT]) + self.inset * inward, inward
 
-    def across(self, ys, line, spread=False, even=False, narrow=False):
+    def across(self, ys, line, spread=False, even=False):
         """Turn the near side over the line x = `line`, with the hands at the two `ys`. `spread`: pull the cloth taut
         between the hands if the arms reach. `even`: where one hand can't reach far enough, both lay down nearer by as much: clipped
         one by one, a T-shirt's second side was turned over 3 cm askew (hal, adult18_top_tall)."""
@@ -151,7 +151,7 @@ class Adult:
             grab[s] = np.array([max(self.edge(y) + self.inset, TABLE["x"][0] + 0.015), y, fg.TT])
             drop[s] = np.array([min(2 * line - grab[s][0], FAR), y, fg.TT])
             odir[s] = np.array([1.0, 0.0, 0.0])
-        if not narrow and all(line - g[0] < 0.05 for g in grab.values()):
+        if all(line - g[0] < 0.05 for g in grab.values()):
             return  # it went over with the part before (paper always does): what would be grabbed is the crease
         cut = max(max(2 * line - g[0] - FAR for g in grab.values()), 0.0)
         even = even and STRIP + cut / 2 <= self.strip_room()
@@ -199,7 +199,6 @@ class Adult:
 
     pulling = False
     ends_done = 0  # --ends-done
-    no_narrow = False  # --no-narrow
     ridges = True  # see ridge()
     pushes = True  # cloth gives way to a finger (not on paper)
 
@@ -378,10 +377,18 @@ class Adult:
             if abs(along - where) > 1e-6:
                 self.drive(along=along - where)
             where = along
-            if go(s, mid - d, along, tip):
+            if self.harder(go, s, mid - d, along, tip):
                 self.park()
                 return where
         raise fg.Refused(f"no way to turn the end at y = {y0:.2f} over")
+
+    def harder(self, go, *args):
+        """go(*args) with the force for thick ends."""
+        usual, fg.GRIP_FORCE = fg.GRIP_FORCE, max(fg.GRIP_FORCE, END_FORCE)
+        try:
+            return go(*args)
+        finally:
+            fg.GRIP_FORCE = usual
 
     def fold(self):
         self.move_joints(1.5, self.q_park)
@@ -508,29 +515,8 @@ class Adult:
             if clean == 2:
                 break
             self.drive(turn=True)
-        for _ in range(0 if self.no_narrow else 2):  # the strip itself is still too wide (39 cm on hal, adult21: the arms can't turn the sides further in): a narrow fold along it
-            lo, hi = np.quantile(self.plan_cloth()[:, 0], [0.001, 0.999])  # all of it: that is what has to fit
-            if hi - lo <= self.strip_room():
-                break
-            b = self.plan_cloth()[:, 1]
-            mid = float(np.quantile(b, [0.005, 0.995]).mean())
-            line = float(np.median([self.edge(y) for y in np.linspace(*np.quantile(b, [0.05, 0.95]), 20)])) + NARROW_FLAP
-            line = max(line, hi - self.strip_room() + 0.015)
-            if abs(mid) > 0.05:  # a recording can begin where the robot stood for an end
-                self.drive(along=mid)
-                mid = 0.0
-            self.peak_height = 1.5
-            try:
-                self.across([mid - NARROW_Y, mid + NARROW_Y], line, narrow=True)
-            except fg.Refused as e:  # a strip a little too wide is no reason to leave the ends
-                if min(self.grip.values()) < 0.5 * fg.GRIP_OPEN:
-                    raise
-                self.note("strip stays wide", why=str(e))
-                self.peak_height = 0.5
-                break
-            finally:
-                self.peak_height = 0.5
-            self.drive(turn=True)
+        # The strip stays wider than planned (38 cm on hal): the arms can't carry the sides further in. A narrow fold along it afterwards, with
+        # two hands 48 or 64 cm apart, took in 4 cm at the drop and sprang back to 0 and 1.5 (adult30 and adult32_narrow_tall).
         if np.quantile(self.plan_cloth()[:, 0], [0.02, 0.98]).mean() > MIDDLE:
             self.drive(turn=True)  # the ends are turned over from the side where the strip is nearer
         c = self.plan_cloth()
@@ -725,7 +711,6 @@ def main():
                     " this fold in a cut recording (cloth_mm, fold, event) of the same garment, and go on from there; long trousers and T-shirts from any fold, shorts only the ends")
     ap.add_argument("--before", default=None, metavar="CUT_NPZ", help="with --ends-from, if that recording itself went on from another:"
                     " the one that has the first fold")
-    ap.add_argument("--no-narrow", action="store_true", help="T-shirt: straight to the ends, without the narrow folds along the strip")
     ap.add_argument("--ends-done", type=int, default=0, help="with --ends-from: this many ends (long trousers 0 to 2, T-shirt 0 or 1) are over already in that recording")
     ap.add_argument("--end-lift", type=float, default=Adult.end_lift, help="how high the ends are carried, as a share of how far")
     ap.add_argument("--stretch", type=float, default=1.0, help="times the cloth's usual stretch stiffness")
@@ -749,7 +734,7 @@ def main():
     Adult.end_lift = a.end_lift
     AdultEpisode.firm = a.firm
     fn.STRETCH, fn.ITERATIONS = a.stretch, a.iterations
-    Adult.first_cut, Adult.ends_done, Adult.no_narrow = a.before, a.ends_done, a.no_narrow
+    Adult.first_cut, Adult.ends_done = a.before, a.ends_done
     Adult.begin = (a.ends_from[0], int(a.ends_from[1])) if a.ends_from else None
     good = 0
     for n in names:
