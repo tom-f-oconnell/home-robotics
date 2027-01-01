@@ -42,7 +42,7 @@ AIM = 14  # degrees further over than SPOTS when the robot puts a bowl in itself
 ROOM = 0.025  # m between the low arm and the rack's wires when a bowl goes in: the hand ends up to 11 mm off and is corrected
 FIRM = os.environ.get("HOMEBOT_GRIP_FIRM", "1") != "0"  # see press()
 LET_GO = 0.015  # m each finger opens to let go of a rim: further, and the finger inside pushes the bowl along by its wall
-STANDS = ((-90, -0.005, 0.0), (-90, 0.165, 0.0))  # clear of a plate at x -0.13; placements.STAND_AT with --place stand: printed stands that hold a bowl on edge
+STANDS = ((-90, 0.158, 0.16), (-90, 0.158, 0.03), (-90, 0.158, -0.10))  # one behind the other at the rack's right; placements.STAND_AT with --place stand: printed stands that hold a bowl on edge
 XS = {0: (-0.02, 0.10), -90: (0.0, 0.17)}  # x of two bowls in the rack
 
 
@@ -57,8 +57,9 @@ def starts(bowl, place, seed, n=2):
         return [(180 - 80 * rng.random(), rng.uniform(-180, 180), (0.0, 0.16)[k] + rng.uniform(-0.02, 0.02), rng.uniform(-0.14, 0.14)) for k in range(n)]
     if place == "stand":
         P.use_bowl(bowl)
-        e, shape = rng.uniform(-1, 1, (n, 4)), P.Shape(bowl)
-        return [(P.STAND_TILT + 6 * e[k, 0], h + 6 * e[k, 1], *(P.stand_spot(shape, h, x, y) + 0.01 * e[k, 2:])) for k, (h, x, y) in enumerate(STANDS[:n])]
+        shape = P.Shape(bowl)
+        e = rng.uniform(-1, 1, (len(STANDS), 4))
+        return [(P.STAND_TILT + 6 * e[k, 0], h + 6 * e[k, 1], *(P.stand_spot(shape, h, x, y) + 0.01 * e[k, 2:])) for k, (h, x, y) in enumerate(STANDS)]
     t, h, y = SPOTS[bowl] if place == "edge" else (180, 0, 0.0)
     e = rng.uniform(-1, 1, (n, 4))
     xs = XS[h] if place == "edge" else (0.0, 0.17)
@@ -556,7 +557,7 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
         if j != k:
             P.put(chk.m, chk.d, j, *P.pose(m, d, j))
     grips, aim = [], t
-    for margin, more in [(mg, da) for mg in (0.008, 0.004) for da in (0, -7, 7, -14)]:  # a little further over or less, if the hand needs it
+    for margin, more in [(mg, da) for mg in (0.008, 0.004) for da in ((0, 6, -6) if P.STAND_AT else (0, -7, 7, -14))]:  # a little further over or less, if the hand needs it
         t = aim + more
         R = P.attitude(t, h)
         p = P.lower(chk.m, chk.d, k, o[:2] + [x, y], R, shape.h, o[2] + 0.30)
@@ -609,7 +610,9 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     for again in range(3):
         options, turned, cost = [], [], []
         rel = g.grasp_transform(m, d, S, name)  # it has swung in the pinch, so any way round that the arm can reach will do
-        for lean in np.radians([0, 10, -10]):
+        for lean in np.radians([0, 5, -5, -10] if P.STAND_AT else [0, 10, -10]):
+            if P.STAND_AT and not -8 <= t + np.degrees(lean) - P.STAND_TILT <= 6:
+                continue  # let go too upright, a bowl rolls back out of the stand
             for a in np.arange(24) * np.pi / 12:
                 iR = P.attitude(t + np.degrees(lean), h) @ g.rot_about(Z, a)
                 poses = [g.tcp_for_item(rel, p + dz * Z, iR) for dz in (UP + 0.02, 0.10, 0.006)]
@@ -653,7 +656,7 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     was = P.tilt_of(d.xmat[b].reshape(3, 3)), 1000 * (d.xpos[b] - p)
     if np.linalg.norm(was[1]) > 15:
         notes.append(f"in: stopped by {touched(m, d, name)}")
-    g.set_gripper(ctrl, S, min(op + 0.004, al.hand_open(m)), seconds=1.5)
+    g.open_slowly(ctrl, S, min(op + 0.004, al.hand_open(m)), seconds=1.5)
     ctrl.run(0.5)
     then = P.tilt_of(d.xmat[b].reshape(3, 3))
     off_rim = leave_rim(ctrl, name, shape)
@@ -682,17 +685,18 @@ def on_tines(env, k, shape, xy) -> float:
 
 def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=None, load=False, vision=False):
     P.STAND_AT = STANDS if place == "stand" else ()
-    env, shape = build(robot, bowl, seed, spots := starts(bowl, place, seed), hand, not load, 0.05 if place == "plates" else -0.10)
-    env.check, env.hook, env.hand, env.failed = HandCheck(bowl, hand), None, hand, {}
+    env, shape = build(robot, bowl, seed, spots := starts(bowl, place, seed), hand, not load, {"plates": 0.05, "stand": 0.06}.get(place, -0.10))
+    n = len(spots)
+    env.check, env.hook, env.hand, env.failed = HandCheck(bowl, hand, n), None, hand, {}
     env.robot, env.high_hand = robot, "stock" if hand == "wide_low" else hand
-    env.check_high = env.check if env.high_hand == hand else HandCheck(bowl, env.high_hand)
+    env.check_high = env.check if env.high_hand == hand else HandCheck(bowl, env.high_hand, n)
     m, d = env.model, env.data
     real_m, real_d = m, d  # for the score, and for putting bowls down by magic
     env.eyes = None
     if vision:  # from here on m and d are what the robot believes
         import bowl_eyes as be
 
-        b_ = be.BowlBelief(m, d, ["bowl_0", "bowl_1"], seed)
+        b_ = be.BowlBelief(m, d, [f"bowl_{k}" for k in range(n)], seed)
         m, d = env.model, env.data = b_.bm, b_.bd
     ctrl = al.Controller(m, d, on_step=on_step)
     ctrl.run(0.5)
@@ -718,10 +722,11 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
     rows, went_in = [], {}
     if load:
         uo.use_arm("r")
-        for k in (0, 1):  # exactly at the spot: the noise is the arm's own
+        for k in range(n):  # exactly at the spot: the noise is the arm's own
             t, h, y = SPOTS[bowl]
-            spot = (t + AIM, h, XS[h][k], y)
-            if place == "stand":
+            if place != "stand":
+                spot = (t + AIM, h, XS[h][k], y)
+            else:
                 spot = (P.STAND_TILT, STANDS[k][0], *P.stand_spot(shape, *STANDS[k]))
                 y = spot[3]
             notes = []
@@ -770,11 +775,11 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
             if not went_in[f"bowl_{k}"]["in_rack"]:
                 away(k)
             print(json.dumps(went_in[f"bowl_{k}"]), flush=True)
-        for k in (0, 1):  # as the dishwasher would run
+        for k in range(n):  # as the dishwasher would run
             went_in[f"bowl_{k}"]["wash_tilt"] = round(P.tilt_of(real(k)[1]))
-    look = lambda doubt=None: env.eyes.rack([f"bowl_{k}" for k in (0, 1) if k not in gone], doubt)  # noqa: E731
-    gone = {k for k in (0, 1) if spots[k] is None or load and not went_in[f"bowl_{k}"]["in_rack"]}
-    for name in ("bowl_1", "bowl_0"):  # the one with its open side free first
+    look = lambda doubt=None: env.eyes.rack([f"bowl_{k}" for k in range(n) if k not in gone], doubt)  # noqa: E731
+    gone = {k for k in range(n) if spots[k] is None or load and not went_in[f"bowl_{k}"]["in_rack"]}
+    for name in [f"bowl_{k}" for k in reversed(range(n))]:  # the one with its open side free first
         b, notes, t0, k = m.body(name).id, [], time.time(), int(name[-1])
         if spots[k] is None:
             continue

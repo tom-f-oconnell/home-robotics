@@ -628,6 +628,14 @@ def set_gripper(ctrl: Controller, side, opening, seconds=0.6):
     ctrl.run(seconds)
 
 
+def open_slowly(ctrl: Controller, side, opening, seconds=0.8):
+    """Open from where the fingers are now, evenly: told to open at once, they snap open and can flick a light dish."""
+    now = float(ctrl.d.qpos[ctrl.m.joint(f"joint_{side}7r").qposadr[0]])
+    for s in np.linspace(0, 1, 21)[1:]:
+        ctrl.set(GRIPPER[side], now + s * (opening - now))
+        ctrl.run(seconds / 20)
+
+
 def close_gripper(ctrl: Controller, side, seconds=1.2):
     """Command the fingers fully closed and let them stall on whatever is between them."""
     ctrl.set(GRIPPER[side], 0.0)

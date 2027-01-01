@@ -183,13 +183,13 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | Shelves it reaches | up to 1.83 m: the empty hand gets 29 cm past the front |
 | Parts | about $1.14k |
 | Delivered in the US | about $1.8k to $2.0k, est., without sales tax or [the computer](#the-robots-computer-two-options) ($150 or $450) |
-| The same from US shops, with a bigger battery, depth camera and the bench parts | $4.1k to $4.4k for all four steps of the [buying guide](BUYING_GUIDE.md) |
+| The same from US shops, with a bigger battery, depth camera and the bench parts | $4.2k to $4.5k for all four steps of the [buying guide](BUYING_GUIDE.md) |
 
 **Will it suit another kitchen?** It is meant for a first shelf from 1.40 m (the usual US
 [54 in cabinet bottom](https://bobvila.com/articles/upper-cabinet-height)) to 1.55 m, and a second up to 1.83 m. One dish at a time, with exact positions, it put
 15 of 15 on an empty shelf at each of 1.40, 1.55, 1.68 and 1.83 m ([design study](sim/design_study/README.md)). US interior doors are usually [80 in (2.03 m) high](https://www.bobvila.com/articles/standard-size-for-doors), so it fits through.
 
-**The post** is a 1-3/4 in square aluminium tube ([why](robot/cad/README.md#the-arms-post)) between the lift carriage and the arm. Only one arm has it, because with two neither hand gets low enough for the
+**The post** is two 1 in square aluminium tubes, part of the [force sensors' mount](robot/cad/README.md#the-arms-touch-sensors), between the lift carriage and the arm. Only one arm has it, because with two neither hand gets low enough for the
 dishwasher. That arm can't reach the floor. Nobody has designed the bracket yet.
 
 **Tipping:** with the battery, 9 kg (20 lb) of weight plates and the pivoting rear axle, it stands on a 13 degree slope in the worst case: both arms up and stretched out to
@@ -227,13 +227,14 @@ Stock AhaRobot costs about $990 without the computer, by its own
 | **Robot with these** | **about $1.14k** |
 | Optional: [wider hand](#the-wider-hand), only if the [bowl test](robot/cad/handheld/bowl_test.md) shows that pads and a stand aren't enough | about $30 |
 | Recommended: [bigger battery, charger and dock](sim/power/README.md) | about $405 |
+| Recommended: [force sensors on both arms](BUYING_GUIDE.md#force-sensors-and-the-left-arms-post), with their own post instead of the one above | about $95 |
 
 The tables below list only what changes. Prices were checked on 2026-12-29. RMB prices
 are converted at 7.2 RMB per USD, the rate that parts list uses. "Est." means I could
 not confirm a price for that exact part. No table includes shipping, sales tax or import
 duties, and the Taobao parts need a forwarding agent outside China.
 
-**The delivered price** leaves out the two extras at the bottom, the computer and sales tax. It assumes 40% duty on
+**The delivered price** leaves out the optional and recommended extras, the computer and sales tax. It assumes 40% duty on
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
 the exact rate depends on each part's customs code) and $200 to $400 of freight (a guess).
 
