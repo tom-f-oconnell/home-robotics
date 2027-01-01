@@ -885,10 +885,13 @@ class Episode:
                   cloth_at_drop_mm={s: round((top[s] - TT) * 1000) for s in sides},
                   fingertips_stop_mm={s: round((drop[s][2] - fn.FINGER_REACH - TT) * 1000) for s in sides})
         leaning = {s: self.lean_sign[s] * tip for s in sides}
-        try:
-            self.move_joints(1.5, q_hover, {s: grip_open for s in sides})
-        except Refused:  # all joints turning at once can dip a tipped hand into the table: the lifts go up on the way
-            self.move_joints(1.5, q_hover, {s: grip_open for s in sides}, rise=0.06)
+        for up in (0.0, 0.06, 0.12, 0.18):  # all joints turning at once can dip a tipped hand into the table: the lifts go up on the way
+            try:
+                self.move_joints(1.5, q_hover, {s: grip_open for s in sides}, rise=up)
+                break
+            except Refused:
+                if up == 0.18:
+                    raise
         for s in sides:
             self.worst_ik = max(self.worst_ik, float(np.linalg.norm(self.tcp(s) - hover[s])))
         if under_edge:

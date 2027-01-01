@@ -109,23 +109,22 @@ class WandFinder:
         inside = ((ends > 8) & (ends < [w - 8, h - 8])).all(1)
         known = self.found  # found before, so it can only be off by what the wheels slipped since
         lean = np.array([guess[0][0], guess[0][1]])
-        if known:
-            a, b_ = rod([*lean, 0, 0])
-            t = (b_ - a) / max(np.linalg.norm(b_ - a), 1e-6)
-            if (ends[0] - a) @ t > 0.05 / (self.tip - self.rod) * np.linalg.norm(b_ - a):  # the robot's hand hides its low end
-                inside[0] = False
+
+        behind = known and self._own_part_at(f, ends[0], ends[0] - ends[1])
 
         def res(q):
             a, b = rod(q)
             t = (b - a) / max(np.linalg.norm(b - a), 1e-6)
             e = (np.array([a, b]) - ends) @ t
+            if known:  # behind the robot's hand, and at the top behind the string, it may well go on further
+                e *= [0.02 if behind and e[0] < 0 else 1, 0.02 if e[1] > 0 else 1]
             return np.r_[(some - a) @ [-t[1], t[0]] / 2 / np.sqrt(len(some) / 20), e * inside / [1, 40], np.array(q[2:]) / 0.03, (np.array(q[:2]) - lean) / 0.03 * known]  # it leans a little in its holder
 
         fits = [least_squares(res, [*lean, 0, 0], x_scale=[0.01, 0.01, 0.01, 0.01], loss="soft_l1")] if known else [
                 least_squares(res, [guess[0][0] + dx, guess[0][1] + dy, 0, 0], x_scale=[0.01, 0.01, 0.01, 0.01], loss="soft_l1")
                 for dx in (-0.3, 0, 0.3) for dy in (-0.1, 0.1)]
         fit = min(fits, key=lambda o: o.cost)
-        self.cost = fit.cost
+        self.cost, self.fit = fit.cost, fit.x
         if fit.cost > 30 or not (inside[0] or known):  # the low end is what the hand goes by
             return None
         if known and np.linalg.norm(fit.x[:2] - lean) > 0.06:
@@ -133,6 +132,19 @@ class WandFinder:
         pos, R = np.array([fit.x[0], fit.x[1], z]), guess[1]
         self.by_rod = pos
         return self._holder(f, pos) if self.holder else (pos, R)
+
+    def _own_part_at(self, f, px, way) -> bool:
+        """Whether a part of the robot itself is in the picture right where the rod seems to end, so that it may only be hidden."""
+        import mujoco
+
+        m, d = self.w.b.bm, self.w.b.bd
+        head = m.body("link_head_tilt").id
+        t = way / max(np.linalg.norm(way), 1e-6)
+        n, hit = np.array([-t[1], t[0]]), np.zeros(1, np.int32)
+        for ray in f.rays(np.array([px + a * t + b * n for a in (4, 12) for b in (-12, 0, 12)])):
+            if mujoco.mj_ray(m, d, f.pos, ray, None, 1, head, hit) >= 0 and m.body_rootid[m.geom_bodyid[hit[0]]] == m.body_rootid[head]:
+                return True
+        return False
 
     def _holder(self, f, pos):
         """The holder stands under the wand, more or less square to the furniture. Its edges show exactly where."""
@@ -226,6 +238,11 @@ class WandInHand:
             p, R = self.w.pose(self.item)
             self.rest = H.T @ (p - c), H.T @ R
             self.odds = -0.5 * (self.ANGLES / 0.1) ** 2
+        if self.careful is not None:
+            got = self.measure(f)
+            if got is not None:
+                self.careful.append(got)
+            return got is not None
         p0, R0 = self.rest
         along = np.linspace(self.rod["from"], self.tip, 24)
         weight = np.linspace(1.5, 0.5, 24)  # its end bends
@@ -263,6 +280,66 @@ class WandInHand:
         near = np.abs(self.ANGLES - self.ANGLES[self.odds.argmax()]) < 0.08
         like = np.exp(self.odds[near] - self.odds.max())
         b.put(self.k, *turned(float((like * self.ANGLES[near]).sum() / like.sum())))
+        return True
+
+    careful = None  # a list while the head is kept on the raised rod: every picture's (turn, lean) goes there
+
+    def measure(self, f):
+        """(turn between the fingers, lean to the side) in rad, from where the rod's tip shows in one picture, or None if it doesn't.
+        For a rod with nothing pulling on it. Seen from the head a raised rod leans away from it or towards it, and only its tip shows
+        how much. A lean to the side has to be worked out with it, or the two get mixed up."""
+        from scipy.optimize import least_squares
+
+        mask = of_colour(f.rgb, self.rod["colour"])
+        px = line_of(mask, self.rng, near=3.0, tries=60, least=15)
+        if px is None:
+            return None
+        h, w = mask.shape
+        ends = np.array([px[:3].mean(0), px[-3:].mean(0)])
+        c, H = self.w.b._hand(self.w.b.grip[self.k][0])
+
+        def at(q):
+            p, S = c + H @ self._turned(*q)[0], H @ self._turned(*q)[1]
+            return f.project(p + np.outer([self.rod["from"], self.tip], S[:, 2]))
+
+        a, b = at((0.0, 0.0))
+        tip = ends[int(np.linalg.norm(ends[1] - a) > np.linalg.norm(ends[0] - a))]  # the end further from the hand
+        if not ((tip > 6) & (tip < [w - 6, h - 6])).all():
+            return None
+        some = px[:: max(1, len(px) // 30)]
+
+        def off(q):
+            a, b = at(q)
+            t = (b - a) / max(np.linalg.norm(b - a), 1e-6)
+            return np.r_[(some - a) @ [-t[1], t[0]] / 3, b - tip, q[1] / 0.05]
+
+        fit = min((least_squares(off, (q, 0.0), loss="soft_l1", bounds=([-1.0, -0.3], [1.0, 0.3])) for q in (-0.5, 0.0, 0.5)), key=lambda o: o.cost)
+        return fit.x if fit.cost < 20 else None
+
+    def _turned(self, q, lean=0.0):
+        """The wand in the hand's frame, turned from how the hand first held it: about the line from finger to finger (the hand's y),
+        and to the side."""
+        p0, R0 = self.rest
+        T = rot_about(np.array([0, 1.0, 0]), q)
+        if lean:
+            n = np.cross([0, 1.0, 0], T @ R0[:, 2])
+            T = rot_about(n / np.linalg.norm(n), lean) @ T
+        return T @ p0, T @ R0
+
+    def settle(self) -> bool:
+        """Take over what the careful pictures said, if enough of them agree."""
+        got, self.careful = np.array(self.careful or []), None
+        if len(got) < 3 or self.k not in self.w.b.grip:
+            return False
+        # the swinging string hides the thin tip in many pictures. Then the rod looks shorter, as if it leaned further away
+        got = got[got[:, 0] > got[:, 0].max() - 0.06]
+        if len(got) < 2:
+            return False
+        c, H = self.w.b._hand(self.w.b.grip[self.k][0])
+        self.rest = self._turned(*np.median(got, axis=0))
+        self.odds = -0.5 * (self.ANGLES / 0.1) ** 2
+        self.w.b.put(self.k, c + H @ self.rest[0], H @ self.rest[1])
+        self.w.b._places()
         return True
 
     def _toy(self, f, tip):

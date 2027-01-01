@@ -32,8 +32,9 @@ class Fit:
 
 
 class Shape:
-    def __init__(self, boxes, step=0.02, front=None, opening=None):
-        """front: the direction (x, y) of the side that tells front from back. The robot is only sure if it has looked at that side.
+    def __init__(self, boxes, step=0.02, front=None, opening=None, clutter=()):
+        """clutter: boxes like the others where anything may be seen without its counting against the shape, such as wire racks.
+        front: the direction (x, y) of the side that tells front from back. The robot is only sure if it has looked at that side.
         opening: (half width, bottom, top) of the opening in that side, m, to be looked for in the colour picture as well."""
         self.front, self.opening = front, opening
         P, N = [], []
@@ -61,25 +62,36 @@ class Shape:
         for mid, half, R in boxes:
             e = np.abs((q - mid) @ np.asarray(R, float)) - half
             far = np.minimum(far, np.abs(np.linalg.norm(np.maximum(e, 0), axis=-1) + np.minimum(e.max(-1), 0)))
+        for mid, half, R in clutter:
+            far[(np.abs((q - mid) @ np.asarray(R, float)) <= half).all(-1)] = 0.0
         self.far = far
 
     @classmethod
-    def of_bodies(cls, m, names, front=None, opening=None):
-        """From the box-shaped geoms of MuJoCo bodies as they stand in the model; the first body's middle is the frame's."""
+    def of_bodies(cls, m, names, front=None, opening=None, d=None, clutter=()):
+        """From the box-shaped geoms of MuJoCo bodies as they stand in the model, or in the data `d`; the first body's middle is the frame's.
+        clutter: bodies that count as such, by the box round them."""
         import mujoco
 
-        d = mujoco.MjData(m)
-        mujoco.mj_kinematics(m, d)
+        if d is None:
+            d = mujoco.MjData(m)
+            mujoco.mj_kinematics(m, d)
         ids = [m.body(n).id for n in names]
         R0, p0 = d.xmat[ids[0]].reshape(3, 3), d.xpos[ids[0]]
         out = []
         for g in range(m.ngeom):
             if m.geom_bodyid[g] in ids and m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX:
                 out.append((R0.T @ (d.geom_xpos[g] - p0), m.geom_size[g].copy(), R0.T @ d.geom_xmat[g].reshape(3, 3)))
-        return cls(out, front=front, opening=opening)
+        rough = []
+        for n in clutter:
+            g = np.flatnonzero(m.geom_bodyid == m.body(n).id)
+            q = (d.geom_xpos[g] - p0) @ R0
+            lo, hi = q.min(0) - 0.03, q.max(0) + 0.03
+            rough.append(((lo + hi) / 2, (hi - lo) / 2, np.eye(3)))
+        return cls(out, front=front, opening=opening, clutter=rough)
 
-    def fit(self, views, rough, reach=0.24, least=0.55) -> Fit:
-        """reach: how far off `rough` may be, m. A view may have its colour picture as a fifth part."""
+    def fit(self, views, rough, reach=0.24, least=0.55, facing=None) -> Fit:
+        """reach: how far off `rough` may be, m. facing: its direction (rad) if that is known to 20 degrees or so; then `sure` is only about its
+        place, and something else should confirm it. A view may have its colour picture as a fifth part."""
         V = []
         for depth, f, cam, pose, *_ in views:
             a, b, c = level(*points(depth, f, cam, step=8))
@@ -92,7 +104,7 @@ class Shape:
         xy = np.stack(np.meshgrid(d, d), -1).reshape(-1, 2) + rough[:2]
         tops = []
         few = np.random.default_rng(0).permutation(len(self.p))[:350]
-        for yaw in np.arange(0, 2 * math.pi, math.radians(10)):
+        for yaw in np.arange(0, 2 * math.pi, math.radians(10)) if facing is None else facing + np.radians([-20, -10, 0, 10, 20]):
             s = self._score(V, xy, yaw, few, 0.05)
             k = int(s.argmax())
             tops.append((float(s[k]), np.array([*xy[k], yaw])))
@@ -114,7 +126,7 @@ class Shape:
         s, q = ends[0]
         other = [t for t, r in ends if abs((r[2] - q[2] + math.pi) % (2 * math.pi) - math.pi) > 0.5]
         rival = max(other, default=min(t[0] for t in tops[:12]))
-        sure = s > least and s - rival > CLEAR and self._faced(q, views)
+        sure = s > least and (s - rival > CLEAR or facing is not None) and self._faced(q, views)
         if self.opening is not None:
             # the opening's outline in the colour picture: there, or clearly not there, on the side that it looks at
             turned = next(((t, r) for t, r in ends if abs(abs((r[2] - q[2] + math.pi) % (2 * math.pi) - math.pi) - math.pi) < 0.3), None) or refine(q + [0, 0, math.pi])

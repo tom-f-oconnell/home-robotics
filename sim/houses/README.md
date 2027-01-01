@@ -68,6 +68,10 @@ first mapped; its bent map then led to the straightening step, so its rows are n
   different starts, ended with the box's place known within 2 cm and 4 degrees; one took too long on the way. In house 53 it got this right but wasn't sure of it, and
   once, unsure, it had front and back the wrong way round. So a chore must not start unless it says it is sure: all its sure answers so far were right.
   On the litter chore's own box, whose hood is see-through, it was sure in 12 of 14 looks and right in all 12.
+- **The whole litter chore from such a start** (`start_chore.py`; in the chore's own room, as the houses have no litter to sift): the box was handed over within
+  2 cm and 2.5 degrees in all 8 layouts tried, four per robot. One whole run each: tall_onepost (layout 3) did every step and passed 7 of 8 checks, with 2 of 4
+  clumps in the trash. pitch_onepost (layout 2) did every step and passed 4 of 8, with 3 of 4 clumps in the trash; the bag wasn't pulled quite shut and its arm
+  touched the base and the scoop. What is left there is the sifting and the arms, not the start.
 - With wheels three times worse than assumed, its place was 14 cm off typically and 65 cm at worst (house 43, earlier version).
 - The maps of 5, 43 and 45 were made before the last changes to how it gets out of tight spots.
 
