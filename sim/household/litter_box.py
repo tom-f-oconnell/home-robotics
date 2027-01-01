@@ -231,11 +231,10 @@ def _pan_seen(f, p, R):
 
 
 def add_finders(world):
-    """Scoop and open box by their colours. Not the scoop in a hand: seen from above, a nose 3 degrees up or down hardly
-    shows, and tries at it came out 1 to 2 cm off at the tip, where going by how it was taken is 3 to 5 mm off."""
+    """Scoop and open box by their colours."""
     from homebot.eyes import ColourFinder
 
-    ColourFinder(world, "litter_scoop", _blue)
+    ColourFinder(world, "litter_scoop", _blue, held_part=lambda q: q[:, 0] > SCOOP_BACK - 0.03)
     ColourFinder(world, "litter_box", _cool_grey, _pan_seen, turn=math.radians(8))
 
 

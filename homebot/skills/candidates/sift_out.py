@@ -43,6 +43,7 @@ class _Scoop:
 
     def look(self, ctx):
         """Measure again how the hand holds the scoop; returns how far its tip has moved (m)."""
+        look(ctx, self.item)
         (hp, hR), (p, R) = ctx.robot.tcp_pose(self.at), ctx.world.pose(self.item)
         new = (R.T @ (hp - p), R.T @ hR)
         d = float(np.linalg.norm(_tip_in_hand(new, self.tip) - _tip_in_hand(self.rel, self.tip)))
@@ -98,7 +99,7 @@ class _Tray:
 class _Lane:
     """One straight pass through the bed: heading h in the tray's axes, `side` metres left of its middle."""
 
-    def __init__(self, t, s, h, side, steep):
+    def __init__(self, t, s, h, side, steep, part=None):
         self.h, self.side, self.steep = h, side, steep
         self.u, self.v = np.array([np.cos(h), np.sin(h)]), np.array([-np.sin(h), np.cos(h)])
         x = np.arange(-0.32, 0.32, 0.01)
@@ -108,6 +109,9 @@ class _Lane:
             return
         self.start = ok[0]
         self.end = max([v for v in x if v >= ok[0] and t.fits(s, self.u * v + self.v * side, h, steep - 5)])
+        if part is not None:  # a short pass over half the lane, for where the arm can't do all of it
+            mid = (self.start + self.end) / 2
+            self.start, self.end = (self.start, mid + 0.02) if part == 0 else (mid - 0.02, self.end)
         self.ok = self.end - self.start > 0.05
         w = s.corners[:, 1].max() - 0.014
         # a lump right at the far wall can't get away: the wall holds it while the tip goes under
@@ -134,10 +138,11 @@ def _lanes(t, s):
         room = abs(np.sin(h)) * t.hs[0] + abs(np.cos(h)) * t.hs[1] - s.corners[:, 1].max() - OFF_WALL - 0.002
         for steep in (38, 48):
             for side in np.linspace(-room, room, int(np.ceil(2 * room / 0.085)) + 1):
-                lane = _Lane(t, s, h, side, steep)
-                if lane.ok:
-                    lane.liking = (1.0 if deg % 90 == 0 else 0.8) * (1.0 if steep == 38 else 0.7)
-                    out.append(lane)
+                for part in (None, 0, 1) if deg % 30 == 0 and steep == 38 else (None,):
+                    lane = _Lane(t, s, h, side, steep, part)
+                    if lane.ok:
+                        lane.liking = (1.0 if deg % 90 == 0 else 0.8) * (1.0 if steep == 38 else 0.7) * (1.0 if part is None else 0.8)
+                        out.append(lane)
     return out
 
 
@@ -158,10 +163,14 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
     look(ctx, tray)
     t = _Tray(ctx, tray)
     lanes, log, failed, worked, looks, seen = _lanes(t, s), [], {}, set(), 0, []
+    later, tried_at = [], None  # lanes the robot could not get to from where it stood
     while len(log) < max_passes:
         gain = lambda q: (q.cells & t.todo).sum() * q.liking * 0.8 ** failed.get(q.h, 0) * (1.3 if q.h in worked else 1.0)
         lane = max(lanes, key=gain, default=None)
         if t.todo.mean() <= leave or lane is None or (lane.cells & t.todo).sum() < 15:
+            if t.todo.mean() > leave and later and len(log) != tried_at:
+                lanes, later, tried_at = lanes + later, [], len(log)
+                continue
             seen = lumps_in(ctx, tray)  # anything that lies on top now?
             if not seen or looks >= 2:
                 break
@@ -176,9 +185,12 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
             entry["result"] = _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry)
         finally:
             r.big_item = None
-        if entry["result"] == "no way to reach it":
+        if entry["result"].startswith("no way t") and "container" not in entry["result"]:
             lanes.remove(lane)
-            failed[lane.h] = failed.get(lane.h, 0) + 1
+            if "from here" in entry["result"]:
+                later.append(lane)
+            else:
+                failed[lane.h] = failed.get(lane.h, 0) + 1
             continue
         worked.add(lane.h)
         if entry["result"] in ("nothing on the scoop", "hidden, tipped"):
@@ -315,20 +327,14 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
                               radii=(0.38, 0.46, 0.54), **k)
     if find(nearest=False) is None:  # quick: is there any spot to do it from?
         return "no way to reach it"
+    # tucked first: with the scoop held out, the robot may not get past the container to where it has to stand
+    entry["tucked"] = _tuck_scoop(ctx, s, hand, ignore)
+    s.look(ctx)
+    dig, rise, top = lane.poses(t, s, sink)
     plan = find()
     if plan is None:
-        return "no way to reach it"
+        return "no way there from here"
     js = plan.joint_targets[hand]  # the arm's own way of reaching each pose, checked against what stands around
-    entry["tucked"] = _tuck_scoop(ctx, s, hand, ignore)
-    turned = s.look(ctx) > 0.003  # in the fingers
-    if turned or r.path_to(*plan.base, carried=carried_bodies(ctx)) is None:  # the tucked arm may not pass where the other one did
-        dig, rise, top = lane.poses(t, s, sink)
-        q = r.reachable_from(plan.base, {hand: dig + rise + [top]}, ignore=ignore, tol=0.01) if turned else None
-        if q is None:
-            plan = find()
-            if plan is None:
-                return "no way to reach it"
-        js = q[hand] if q is not None else plan.joint_targets[hand]
     if drive(ctx, plan.base, "to the tray"):
         return "base stopped"
     look(ctx, t.item)
@@ -345,6 +351,16 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
         level = (np.array([dig[0][0][0], dig[0][0][1], max(dig[0][0][2] + 0.10, float(r.tcp_pose(hand)[0][2]))]), dig[0][1])
         r.move_hands({hand: level}, 1.5, steps=3)
         r.move_hands({hand: dig[0]}, 1.0, steps=3)
+    for _ in range(2):  # nose down, it turns a few degrees in the fingers: aim with how it is held now
+        if s.look(ctx) < 0.004:
+            break
+        dig, rise, top = lane.poses(t, s, sink)
+        q = r.reachable_here({hand: dig + rise + [top]}, ignore=ignore, tol=0.01)
+        if q is None:
+            entry["held_otherwise_out_of_reach"] = True
+            break
+        js = q[hand]
+        r.move_hands({hand: dig[0]}, 0.6, steps=2, joints={hand: js[0]})
     h = lane.h + t.yaw
     if hasattr(ctx, "truth") and sees(ctx):  # for the record only
         entry["truly_off_mm_mm_deg"] = {t.item: ctx.world.miss(t.item), scoop: ctx.world.miss(scoop)}

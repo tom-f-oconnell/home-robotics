@@ -345,15 +345,18 @@ class ColourFinder:
     slid and turned on the level until it covers the patch of that colour.
 
     colour(rgb as floats) -> mask; seen(frame, p, R) -> the points (n, 3, own frame) that show, if that isn't all of its
-    surface. Finds nothing while the thing is in a hand, where it tilts."""
+    surface. In a hand it may have turned about the grip a few degrees: with held_part (a test on points in its own frame),
+    that is worked out from the part that sticks out of the hand. Without, nothing is found while it is held."""
 
     CAP = 12.0  # px: anything further off is hidden or something else
 
-    def __init__(self, world, item, colour, seen=None, size=(1080, 1920), reach=0.16, turn=np.radians(15), most_px=5.0):
+    def __init__(self, world, item, colour, seen=None, size=(1080, 1920), reach=0.16, turn=np.radians(15), most_px=5.0,
+                 held_part=None):
         self.w, self.item, self.colour, self.size, self.reach, self.turn, self.most = world, item, colour, size, reach, turn, most_px
         p, R = world.pose(item)
         pts = (world.surface_points(item, 250) - p) @ R
         self.seen = seen or (lambda f, p, R: pts)
+        self.pts, self.held_part = pts, held_part
         self.log = []
         world.finders[item] = self
 
@@ -363,9 +366,12 @@ class ColourFinder:
         from scipy.spatial import cKDTree
 
         f, (p, R) = frames[0], guess
-        if self.w._nth(item) in self.w.b.grip:
+        held = self.w._nth(item) in self.w.b.grip
+        if held and self.held_part is None:
             return None
-        pts = self.seen(f, p, R)
+        again = item in self.w.seen and not held  # it may have been knocked a little, no more
+        part_of = self.held_part(self.pts) if held else None
+        pts = self.pts[part_of] if held else self.seen(f, p, R)
         uv = f.project(p + pts @ R.T)
         px = f.f / max(0.2, float((p - f.pos) @ f.R[:, 2]))  # per metre
         h, w = f.rgb.shape[:2]
@@ -378,12 +384,19 @@ class ColourFinder:
         if len(u) < 60:
             return None
         rng = np.random.default_rng(0)
+        if held:  # leave out the patch's part that belongs to what the hand hides or half hides
+            whose = part_of[cKDTree(f.project(p + self.pts @ R.T)).query(np.c_[u, v] + lo)[1]]
+            u, v = u[whose], v[whose]
+            if len(u) < 60:
+                return None
         mask = (np.c_[u, v] + lo)[rng.permutation(len(u))[:600]].astype(float)
         far = cv2.distanceTransform(1 - cv2.copyMakeBorder(part, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=0), cv2.DIST_L2, 5)
         cap = lambda e: self.CAP * np.tanh(e / self.CAP)  # noqa: E731
-        sd = np.array([0.05, 0.05, 0.25])
+        sd = np.r_[np.radians([3.0, 5.0, 5.0]), 0.006, 0.004, 0.003] if held else np.array([0.02, 0.02, 0.1]) if again else np.array([0.05, 0.05, 0.25])
 
         def pose(q):
+            if held:  # turned about its own axes, at the grip, and slid a little
+                return p + R @ q[3:], R @ cv2.Rodrigues(np.asarray(q[:3], float))[0]
             c, s = np.cos(q[2]), np.sin(q[2])
             return p + [q[0], q[1], 0], np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]) @ R
 
@@ -395,12 +408,18 @@ class ColourFinder:
             back = cKDTree(at).query(mask)[0]
             return np.r_[cap(x) / np.sqrt(len(x)), cap(np.maximum(back - 1.0, 0)) / np.sqrt(len(back)), 0.3 * q / sd]
 
-        starts = [np.array([x, y, a]) for x in np.arange(-0.06, 0.07, 0.03) for y in np.arange(-0.06, 0.07, 0.03) for a in (-self.turn, 0, self.turn)]
+        if held:
+            starts = [np.r_[np.radians([0, a, b]), 0, 0, 0] for a in (-6, 0, 6) for b in (-6, 0, 6)]
+        else:
+            far_off = np.arange(-0.03, 0.04, 0.03) if again else np.arange(-0.06, 0.07, 0.03)
+            starts = [np.array([x, y, a]) for x in far_off for y in far_off for a in (-self.turn, 0, self.turn)]
         starts = sorted(starts, key=lambda q: float((res(q) ** 2).sum()))[:3]
         best = min((least_squares(res, q, x_scale=sd, diff_step=1e-3, max_nfev=25) for q in starts), key=lambda k: k.cost)
         on = float(np.sqrt((res(best.x)[:len(pts)] ** 2).sum()))  # px, rms: how far the shape lies off the patch
         self.log.append((round(on, 2), np.round(best.x, 3).tolist()))
-        return pose(best.x) if on < self.most else None
+        if on > self.most or (again and np.hypot(*best.x[:2]) > 0.045):
+            return None
+        return pose(best.x)
 
 
 def sees(ctx) -> bool:
