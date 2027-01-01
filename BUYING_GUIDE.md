@@ -1,7 +1,7 @@
 # Buying guide, one step at a time
 
 What to order to build up to the robot with the taller lift and stock arms (`tall_onepost`). Each step works by itself and adds
-to the one before, so you can stop after any of them. Nothing has been built. Parts Tom has bought are marked **Ordered**, with the price paid: so far that's the 12 V adapter and the filament for step 1, and a printer nozzle. Prices paid are before tax.
+to the one before, so you can stop after any of them. Nothing has been built. Parts Tom has bought are marked **Ordered**, with the price paid: so far that's the 12 V adapter and the filament for step 1, the extra carriages for steps 1 and 3, and a printer nozzle. Prices paid are before tax.
 
 Updated 2027-01-01. This replaces the plan from 2026-12-29, which was written before the [battery sizing](sim/power/README.md).
 
@@ -9,9 +9,9 @@ Updated 2027-01-01. This replaces the plan from 2026-12-29, which was written be
 | --- | --- | --- | --- | --- |
 | [1. Handheld gripper](#step-1-handheld-gripper) | $239 | $280 to $300 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
 | [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $713 | $965 to $1,065 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
-| [3. Second arm and rail](#step-3-second-arm-and-rail) | $556 | $820 to $920 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
+| [3. Second arm and rail](#step-3-second-arm-and-rail) | $555 | $820 to $920 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
 | [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,374 | $1,475 to $1,575 | Driving between places | |
-| **All four** | **$2,882** | **$3,540 to $3,860** | | |
+| **All four** | **$2,881** | **$3,540 to $3,860** | | |
 
 **Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "List" is
 [AhaRobot's parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) at 7.2 RMB per dollar; I couldn't open those Chinese shops to check today's price or stock.
@@ -85,8 +85,8 @@ Nobody has printed or built one yet, so print the handle before ordering the res
 | Part | Qty | Subtotal | Price | Used in the robot |
 | --- | --- | --- | --- | --- |
 | [Feetech STS3215 servo, **12 V, 30 kg·cm** (ST3215-C047), pack of 2](https://www.amazon.com/dp/B0FMXVR77Y) from Feetech's own store, free shipping and 30-day returns (1 gripper, 1 trigger). Fallback: [Seeed](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html), $44 plus shipping | 1 pack | $49 | Amazon | Yes |
-| [MGN7 rails, 200 mm, each with one MGN7C carriage, pack of 2](https://www.amazon.com/dp/B085LMKM79). Fallback: [Walmart](https://www.walmart.com/ip/19999150725), $18 each. A set with two MGN7C on each rail is as good at up to about $50 (Tom saw one at $47.49) | 1 pack | $34 | Amazon | Yes |
-| [MGN7C carriages, pack of 2](https://www.amazon.com/dp/B078M5B1XZ), so each rail has two | 1 pack | $11 | Amazon | Yes |
+| [MGN7 rails, 200 mm, each with one MGN7C carriage, pack of 2](https://www.amazon.com/dp/B085LMKM79). Fallback: [Walmart](https://www.walmart.com/ip/19999150725), $18 each | 1 pack | $34 | Amazon | Yes |
+| [MGN7C carriages, pack of 2](https://www.amazon.com/dp/B078M5B1XZ), so each rail has two. **Ordered** | 1 pack | $10.45 | Amazon, price paid | Yes |
 | [Arducam B0200 USB camera, 1080p, 100° view](https://www.arducam.com/arducam-1080p-low-light-wdr-usb-camera-module-for-computer-2mp-1-2-8-cmos-imx291-100-degree-wide-angle-mini-uvc-spy-webcam-board-with-microphone-3-3ft-1m-cable-for-windows-linux-mac-os.html), for the wrist. **Wait**, one of yours may do | 1 | $56 | Shop | Yes |
 | [Waveshare Servo Driver with ESP32](https://www.waveshare.com/servo-driver-with-esp32.htm) | 1 | $16 | Shop | Yes |
 | [SUNLU PETG-CF filament, 1.75 mm, 1 kg](https://www.amazon.com/dp/B0FS6H51LT), black. **Ordered** | 1 | $17.05 | Amazon, price paid | Partly |
@@ -101,7 +101,7 @@ Nobody has printed or built one yet, so print the handle before ordering the res
 
 - **Screws changed:** an earlier version listed M2x4 and M3x6. AhaRobot's CAD shows 6 mm of plastic under the finger screws, so M2x4 wouldn't reach.
 - **Carriage screws:** the [holes appear to be only 2.5 mm deep](https://www.lily-bearing.com/products/mgn7c2r130z0cm/), so a screw that's too long won't clamp.
-- **Carriages:** the rails come with one each and the gripper needs two. A set of 2 rails with 2 MGN7C on each is fine instead, and then skip the extra carriages. Carriages from another brand may run a little loose or tight on the rail.
+- **Carriages:** the gripper needs two on each rail. The extra ones are ordered, so buy rails that come with one each. Carriages from another brand may run a little loose or tight on the rail.
 - **Servo:** AhaRobot's list doesn't name the version, but it powers them from 12 V. Don't buy the 7.4 V one, or the Hiwonder HX-30HM, which looks the same.
 - **Camera:** this isn't AhaRobot's camera, so its printed mount must be changed to fit (38 x 38 mm board, holes 28 or 34 mm apart). Send me photos of your USB board cameras first.
 - **Trigger servo:** its gears come out so that it turns freely. Keep them for when it goes into the robot.
@@ -169,7 +169,7 @@ A second copy of the arm. Design the step 2 mount to hold both rails, spaced as 
 | **Chinese shop only:** [GT45 belt slide, **1,550 mm travel**](https://item.taobao.com/item.htm?id=802774996256), with 57115 stepper and photoelectric switch, motor on the right | 1 | $106 | Est., needs a quote | Yes |
 | [Feetech STS3215 servo, **12 V, 30 kg·cm** (ST3215-C047)](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html), horns and screws in the box. Amazon: [6 for $137.99](https://www.amazon.com/dp/B0HSRMH2BR), $23 each with free shipping, so compare with Seeed's total at checkout | 12 | $264 | Shop | Yes |
 | [MGN7 rails, 200 mm, each with one MGN7C carriage, pack of 2](https://www.amazon.com/dp/B085LMKM79). Fallback: [Walmart](https://www.walmart.com/ip/19999150725), $18 each | 1 pack | $34 | Amazon | Yes |
-| [MGN7C carriages, pack of 2](https://www.amazon.com/dp/B078M5B1XZ), so each rail has two | 1 pack | $11 | Amazon | Yes |
+| [MGN7C carriages, pack of 2](https://www.amazon.com/dp/B078M5B1XZ), so each rail has two. **Ordered** | 1 pack | $10.45 | Amazon, price paid | Yes |
 | [Arducam B0200 USB camera, 1080p, 100° view](https://www.arducam.com/arducam-1080p-low-light-wdr-usb-camera-module-for-computer-2mp-1-2-8-cmos-imx291-100-degree-wide-angle-mini-uvc-spy-webcam-board-with-microphone-3-3ft-1m-cable-for-windows-linux-mac-os.html), for the wrist. **Wait**, one of yours may do | 1 | $56 | Shop | Yes |
 | [Waveshare Servo Driver with ESP32](https://www.waveshare.com/servo-driver-with-esp32.htm) | 1 | $16 | Shop | Yes |
 | [DM542T stepper driver](https://www.omc-stepperonline.com/digital-stepper-driver-1-0-4-2a-20-50vdc-for-nema-17-23-24-stepper-motor-dm542t), from its US stock | 1 | $24 | Shop | Yes |
@@ -179,7 +179,7 @@ A second copy of the arm. Design the step 2 mount to hold both rails, spaced as 
 | [USB-C to USB-A cable, 3 ft, carries data](https://www.amazon.com/dp/B085SBKFJR) | 1 | $4.88 | Amazon | Yes |
 | Blade fuses, 7.5 A (second lift), from step 2's kit | 2 | $0 | In step 2 | Yes |
 | [SWB-03 power-off brake, 24 V, 2 N·m, NEMA 23](https://www.omc-stepperonline.com/dc-electromagnetic-brake-24v-2-0nm-283oz-in-for-nema-23-24-stepper-motor-swb-03), or a motor with a brake built in, as in step 2 | 1 | $33 | Shop | Yes |
-| **Total** | | **$556** | | |
+| **Total** | | **$555** | | |
 
 Measure how much one arm and lift really draw before ordering. The converter gives 30 A for both arms' servos.
 
