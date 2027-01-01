@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
+from pathlib import Path
 
 import numpy as np
 import unload_onepost as uo
@@ -548,6 +549,7 @@ def main():
     ap.add_argument("--sorted", action="store_true", help="basket loaded with one kind of cutlery per compartment; "
                     "the robot knows which, and --insert is then only under the teaspoons")
     ap.add_argument("--wells", action="store_true", help="each compartment of the basket split into 2 x 2 wells, one piece in each")
+    ap.add_argument("--loaded", metavar="FILE", help="the cutlery stands where a robot loaded it: what full_load.py --save wrote for the same seed and basket")
     args = ap.parse_args()
     scene.use_dishwasher(args.dishwasher)
     scene.BASKET_INSERT = args.insert / 100
@@ -555,7 +557,7 @@ def main():
     scene.set_cupboard_height(1.55, 0.28)
     for seed in args.seeds:
         t0 = time.time()
-        env = uo.build(args.robot, seed, args.knife, cutlery=True)
+        env = uo.build(args.robot, seed, args.knife, cutlery=True, loaded=json.loads(Path(args.loaded).read_text()) if args.loaded else None)
         ctrl = al.Controller(env.model, env.data)
         ctrl.run(1.0)
         if args.knife:

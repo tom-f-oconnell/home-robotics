@@ -102,3 +102,28 @@ def test_a_dish_the_map_has_wrong_doesnt_rule_out_every_place(robot, monkeypatch
     assert m.body(plate).id in loose
     assert not fl.al.stands(env, glass, at, down)
     assert fl.al.stands(env, glass, at, down, ignore=loose)
+
+
+@pytest.mark.parametrize("kind", ["simple", "real"])
+def test_cutlery_in_a_slotted_basket_goes_to_an_empty_well_of_its_kind(kind, monkeypatch):
+    from types import SimpleNamespace as NS
+
+    scene, al = fl.scene, fl.al
+    scene.use_dishwasher(kind)
+    for k, v in dict(BASKET_SORTED=True, BASKET_WELLS=True, BASKET_INSERT=0.03).items():
+        monkeypatch.setattr(scene, k, v)
+    cells = scene.basket_cells()
+    mine = [k for k in range(len(cells)) if scene.basket_kind(k) == "teaspoon"]
+    assert len(mine) == 4
+    names = ["teaspoon_1", "teaspoon_2", "fork_1"]
+    wells = [None, mine[1], next(k for k in range(len(cells)) if scene.basket_kind(k) == "fork")]
+    upright = np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0.0]])  # x, the handle's way, straight up
+    at = lambda n, k: np.array([np.mean(cells[k][:2]), np.mean(cells[k][2:]), 0.03 + al.ITEM_TYPES[n[:-2]].dims[0] / 2])  # noqa: E731
+    pos = [np.array([2.0, 0, 1])] + [at(n, k) for n, k in zip(names[1:], wells[1:])]
+    env = NS(model=NS(body=lambda n: NS(id=names.index(n))), data=NS(xpos=np.array(pos), xmat=np.array([upright.ravel()] * 3)),
+             frame_pose=lambda f: (np.zeros(3), np.eye(3)), _item_names=names, _item_type={n: n[:-2] for n in names},
+             layout=NS(rack_targets={"teaspoon_1": NS(type="teaspoon", pos=at("teaspoon_1", mine[0]))}))
+    assert [al.basket_cell(env, n) for n in names] == wells
+    spots = al.free_spots(env, "teaspoon_1")
+    assert len(spots) == 3
+    assert all(np.hypot(*(s - pos[1])[:2]) > 0.02 for s in spots)
