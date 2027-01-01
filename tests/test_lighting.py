@@ -141,3 +141,24 @@ def test_switches_are_told_apart_and_from_an_outlet(kind, dist):
     else:
         assert [f.kind for f in got] == [kind]
         assert np.linalg.norm(got[0].pos - s.pos) < 0.02
+
+
+def test_the_robot_finds_the_switch_and_turns_the_light_on_and_off(monkeypatch):
+    """By camera, the whole skill, on a rocker. In the simulator's light, as real light takes minutes: for that see sim/lighting/README.md."""
+    monkeypatch.delenv("HOMEBOT_LIGHT", raising=False)
+    for k, v in dict(HOMEBOT_EYES="1", HOMEBOT_HEAD="oakd", HOMEBOT_ROBOT="tall_onepost").items():
+        monkeypatch.setenv(k, v)
+    from homebot.core import run_skill
+    from homebot.scenes import SCENES
+    from homebot.skills import load_candidates
+
+    load_candidates()
+    try:
+        ctx, env, _ = SCENES["dark_room"].setup(1, None)
+        got = run_skill(ctx, "need_light", dict(lux=30, switch="light_switch"))
+        assert got.ok and env.props["light_switch"].level() > 0.9
+        again = run_skill(ctx, "lights_back_off", {})
+        assert again.ok and env.props["light_switch"].level() < 0.1
+    finally:
+        lighting.ROOM = lighting.BARE_WALL = None
+        lighting.SWITCHES.clear()

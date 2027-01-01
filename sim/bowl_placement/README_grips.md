@@ -20,6 +20,12 @@ Why bowls are hard: they are 15 to 17 cm wide, so the stock hand can't close acr
 The third row was run later than the others, on the same layouts. The second used layouts 3 to 7 and the rest 1 to 5, so compare those two only roughly:
 on the three layouts they share, two wider hands got 21, 20 and 8 of 24, one wider hand 18, 15 and 5.
 
+**These scores are being redone.** In these runs the simulated fingers pressed on a thin rim with only 2 to 8 N (0.5 to 1.8 lbf) each, not the 20 N (4.5 lbf) the hand's motor can give, so every way
+that holds a bowl by its rim looks worse than it should: both kinds of stock hand, and the last step of the mix. Gripping across a whole bowl wasn't affected.
+
+**A full rack is harder.** These runs have only the two bowls and at most a plate in the lower rack. In whole mixed loads the wider hand got 5 of 10 bowls in: the other five had no free way
+past the mugs, glasses and plates already there, and none was dropped. Bowls will need their own spots, or to go in first. That hasn't been tried yet, nor has the stand in a full rack.
+
 All runs use exact positions from the simulator, not the camera. Each clip is one run, sped up 2 to 6 times.
 
 ## By the rim, on edge between the tines

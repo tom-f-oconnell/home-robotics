@@ -81,8 +81,28 @@ the touch. Against the same collision with the base standing it is right to with
 wall counts fully as the robot's (301 N / 68 lbf without switches or a wheel limit).
 
 With exact positions and bold cats, 12 runs (five layouts on `tall_onepost` with and without the cover, two on `pitch_onepost` with it): the cat made up
-to 186 N (42 lbf) over 0.1 s by itself, and the robot added 0 N in every run, because it was standing still by then. That isn't the whole
-safety plan yet: the wheel and lift limits, the strips under the arms, and the real delays of sensing and braking aren't in play.
+to 186 N (42 lbf) over 0.1 s by itself, and the robot added 0 N (0 lbf) in every run, because it was standing still by then.
+
+### With the whole safety plan
+
+`HOMEBOT_PLAN=1` adds the rest of [the safety plan](../safety.md): wheel and lift limits, strips under the arms, backing off after a touch, and speed
+limits that follow from estimated delays of sensing, computing and braking. `tall_onepost`, exact positions:
+
+| Looks for the cat | Rooms passed | Most the robot added |
+| --- | --- | --- |
+| 10 a second | 8 of 8, six with a bold cat | 0 N (0 lbf) |
+| 10 a second, with the plan of 8f836b5: wheels drive with up to 175 N (39 lbf), and a push on a shoulder or elbow stops the moving base | 6 of 6, four with a bold cat | 0 N |
+| 2 a second (`HOMEBOT_LOOK_S=0.5`, as estimated for a Raspberry Pi 4) | 4 of 4, three with a bold cat | 6 N (1.3 lbf) |
+
+Before one fix only 2 of 4 passed. The wheel limit, then 60 N (13 lbf), also applied to a robot that stood still, so a cat leaning on a rear corner slowly turned it into the
+cabinet, and the arm pushed it away from the wand's cup. Now the wheels lock when it stands, up to 150 N (34 lbf, an estimate of the tyres' grip).
+The real motor boards need the same: a firm hold at standstill, whatever the limit for driving.
+
+In the six runs with the newer plan nothing touched the robot hard enough, while it moved, to trigger the plan's stop. So they don't test what the looser
+wheel limit does in a collision; `sim/safety` does.
+
+Still simpler than the real thing: no delay has been measured, the skirt doesn't give, and the cat's place comes late and noisy but is never mistaken.
+By camera: not run with the plan yet.
 
 On 2026-12-30, in all 12 runs the base never touched the cat while moving and no
 arm part touched it faster than 5 cm/s. The cat walking into the standing robot is allowed.

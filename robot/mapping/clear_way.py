@@ -213,7 +213,8 @@ class ClearWay:
         got = self.blocker(st, pick)
         if got is None:
             return False
-        t, _, _ = got
+        t, way, _ = got
+        want = way[-1]  # from close by another goal may be the nearest: then it would drive to and fro between two things that bar two ways
         self.left -= 1
 
         entry = {"at": t.mid.round(2).tolist(), "size_m": round(t.size, 2)}
@@ -224,7 +225,7 @@ class ClearWay:
         for tilt in (0.0, 0.25):
             e.see(float(np.clip(wrap(math.atan2(d[1], d[0]) - e.pose[2]), -1.5, 1.5)), tilt)
         st = e.redraw()
-        got = self.blocker(st, pick)
+        got = self.blocker(st, lambda gone, r: r.node(want)) or self.blocker(st, pick)
         if got is None or math.hypot(*(got[0].mid - t.mid)) > 0.5:
             entry["result"] = "not in the way after a closer look"
             e.log(f"  something low at {t.mid.round(1)}: {entry['result']}")

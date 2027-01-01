@@ -9,7 +9,7 @@ in simulation; nothing here drives real hardware.
 | `core.py` | `Skill`, `Check`, `SkillResult`, the registry, and the `Context` a skill runs in |
 | `robot.py` | The arm-independent `Robot` interface skills are written against, and its simulated AhaRobot version |
 | `reach.py`, `nav.py` | Where to stand to reach straight down, and routes the base can drive; for tasks all over a room |
-| `skills/` | The library: `manipulation.py`, `tidy.py` (loose things: pick up, put away, put back), `devices.py` (OctoPrint), `perception.py`; `candidates/` for proposals, `learned/` for promoted ones |
+| `skills/` | The library: `manipulation.py`, `tidy.py` (loose things: pick up, put away, put back), `devices.py` (OctoPrint), `perception.py`; `candidates/` for proposals (among them `lights.py`, which works light switches, and `lenses.py`, which asks for dirty cameras to be wiped), `learned/` for promoted ones |
 | `tasks.py`, `tasks/*.json` | Tasks as JSON step lists, with loops over what a skill found (`for_each`); validation; the runner |
 | `scenes.py` | Simulated scenes a task can run in, and their final checks (the task's goals, robot clear of the printer, no part of the robot pressing on another, and the robot pressing on nothing but its work) |
 | `data/house_tools.yaml`, `tooldb.py` | The house tool list: where things are, what they do, where to hold them, and the space a machine needs kept clear |

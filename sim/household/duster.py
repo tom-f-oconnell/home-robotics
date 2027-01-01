@@ -96,3 +96,18 @@ def item(pos, yaw=0.0) -> dict:
         "consumables": ["duster refill"],
         "limits": ["Dry only.", "Throw the fluff away when it is grey: it then leaves dust behind.", "Not on rough stone, rough wood or open flames."],
     }
+
+
+def eyes(world):
+    """How the robot sees it: by the yellow handle."""
+    from homebot.eyes import ColourFinder
+
+    def yellow(a):
+        r, g, b = a[..., 0], a[..., 1], a[..., 2]
+        return (r > 60) & (b < 0.35 * r) & (g > 0.62 * r)
+
+    of_handle = lambda q: (q[:, 2] < FORK - 0.003) & (np.abs(q[:, 0]) < 0.016) & (np.abs(q[:, 1]) < 0.009)  # noqa: E731
+    f = ColourFinder(world, "duster", yellow, held_part=lambda q: of_handle(q) & (q[:, 2] > 0.05))
+    pts = f.pts[of_handle(f.pts)]
+    f.seen = lambda frame, p, R: pts
+    return f

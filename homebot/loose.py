@@ -33,7 +33,7 @@ GOOD = 2.7  # m along the view up to which floor counts as seen
 
 
 def eyes_for(ctx):
-    if not hasattr(ctx.world, "look"):
+    if not hasattr(ctx.world, "look") or "catalogue" not in ctx.memory:  # without a catalogue, things have known shapes, and world.look finds them
         return None
     if "loose_eyes" not in ctx.memory:
         ctx.memory["loose_eyes"] = LooseEyes(ctx)

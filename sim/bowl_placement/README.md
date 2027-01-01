@@ -21,7 +21,7 @@ housing's real width, and did as well.
 
 Added 2027-01-01. Clips of each way and how it fails: **[README_grips.md](README_grips.md)**.
 
-The wider hand does best so far. Two stock hands with larger pads and a printed stand in the rack come closest, and are still being improved. Counter, lower rack, 1.55 m shelf on `tall_onepost`, 4 kinds of bowl, 5 layouts, 2 bowls each, so 40 per cell
+The wider hand does best so far. Two stock hands with larger pads and a printed stand in the rack come closest, and are still being improved. The scores below are being redone: the fingers pressed too weakly on thin rims, which held the stock hands back. Counter, lower rack, 1.55 m shelf on `tall_onepost`, 4 kinds of bowl, 5 layouts, 2 bowls each, so 40 per cell
 (`hand_batch.sh`, run at 04db1f0), each hand with the placement that suits it:
 
 | On the shelf at the end | Friction 1.5 | 0.8 | 0.5 |

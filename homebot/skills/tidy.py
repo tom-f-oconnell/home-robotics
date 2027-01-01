@@ -10,6 +10,7 @@ from scipy.spatial import Delaunay, QhullError
 from ..core import Check, Context, SkillResult, skill
 from ..robot import rot_about, tcp_frame
 from ..simple_env import CHASSIS
+from ..eyes import look, sees
 from ..loose import eyes_for, home_of
 from .manipulation import carried_bodies, drive as drive_straight_there, holding_checks, item_bodies, park_idle
 
@@ -34,7 +35,7 @@ def drive(ctx: Context, goal, label: str = "base", arms=()):
 def _drive(ctx: Context, goal, label: str, arms=()):
     """Drive to a base pose; None once there. On a long way the wheels can lead the robot 14 cm astray, enough to hit a door
     frame or a table. So when it goes by its own eyes it stops about every 1.2 m to see where it is."""
-    if eyes_for(ctx):
+    if sees(ctx):
         for _ in range(4):
             x, y, _a = ctx.robot.base_pose()
             way = ctx.robot.path_to(*goal, carried=carried_bodies(ctx))
@@ -227,10 +228,11 @@ def on_top(ctx: Context, item: str, surface: str) -> bool:
 @skill(start="the hand is empty", success="the hand holds the thing and lifted it to carrying height",
        recovery="look again and try the next grasp; if none reaches, come back once other things are out of the way, or ask a person",
        hands="one", status="candidate", tags=("pick", "floor", "tidy"))
-def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 1.0, tries: int = 3):
+def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 1.0, tries: int = 3, choosy: bool = False):
     """Pick up a loose thing from wherever it lies, pinching it from above. Works out where to
     hold it from its shape, tries the next best grasp when one slips, and lifts it straight up
-    to carry_height."""
+    to carry_height. choosy: only near its middle and straight across, so that it goes down again
+    as it was; otherwise an end or corner that is less far to drive to will do."""
     r = ctx.robot
     held = ctx.memory.get("held", {})
     if hand in held and held[hand] != item:  # left over from a step that went wrong
@@ -267,10 +269,10 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
         if not cands:
             log.append({"why": "no grasp fits its shape"})
             break
-        near = [c for c in cands if c["cost"] < cands[0]["cost"] + 0.08][:10]
+        near = [c for c in cands if c["cost"] < cands[0]["cost"] + (0.02 if choosy else 0.08)][:10]
         stats = {}
         options = [{"xy": c["pos"][:2], "yaw": float(np.arctan2(c["R"][1, 1], c["R"][0, 1])), "z_low": c["pos"][2], "z_high": c["pos"][2] + 0.25,
-                    "cost": 12 * (c["cost"] - near[0]["cost"])} for c in near]
+                    "cost": (80 if choosy else 12) * (c["cost"] - near[0]["cost"])} for c in near]
         plan = r.plan_down(hand, options, ignore=item_bodies(ctx, item), carried=carried_bodies(ctx), stats=stats, floor_points=_floor_points(ctx, item))
         if plan is None and r.back_out():  # it stands so close to something that no way out is clear
             plan = r.plan_down(hand, options, ignore=item_bodies(ctx, item), carried=carried_bodies(ctx), stats=stats, floor_points=_floor_points(ctx, item))
@@ -289,6 +291,14 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
             moved = E.glance(item)
             if moved > 0.01:
                 ctx.note("not quite where it seemed", item=item, mm=round(moved * 1000), off_mm=E.off(item))
+                continue
+        if not E and sees(ctx) and glances < 2:  # a thing of known shape: look at it from here
+            glances += 1
+            was = ctx.world.pose(item)[0].copy()
+            look(ctx, item)
+            moved = float(np.linalg.norm(ctx.world.pose(item)[0] - was))
+            if moved > 0.004:
+                ctx.note("not quite where it seemed", item=item, mm=round(moved * 1000))
                 continue
         grasp = near[plan["option"]]
         pos = grasp["pos"]
@@ -414,6 +424,7 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
         if plan is None and not avoid and r.back_out():  # boxed in where the last step ended
             plan = r.plan_down(hand, options, ignore=item_bodies(ctx, item), carried=carried_bodies(ctx), stats=stats, floor_points=_floor_points(ctx, item))
         if plan is None:
+            ctx.note("no place to put it from", item=item, where=label, places=len(goals), **{k: str(v) for k, v in stats.items()})
             return SkillResult(False, [Check("base_pose_found", False, {k: str(v) for k, v in stats.items()}, source="robot", detail=f"{len(goals)} places")],
                                "put:arm_blocked" if avoid else "put:nowhere_to_stand")
         o = options[plan["option"]]

@@ -42,6 +42,10 @@ TOUCH = {
         "lift motor follows": (2, 5),
     },
 }
+# With force sensors where the arm is mounted on the lift ($HOMEBOT_ARM_FEEL=mount) instead of switch strips under it
+TOUCH["touch_mount"] = {"load cells and amplifier": (4, 10), "ESP32 notices": (1, 2), "lift motor follows": (2, 5)}
+MOUNT_TRIP = 6.0  # N away from what the arm and its load should weigh
+MOUNT_SLOW, MOUNT_TRIP_SLOW = 0.05, 15.0  # m/s, N: that slowly it stops soon enough to let fingers press on a counter on purpose, and is still gentle
 # What the same touch takes when the computer has to pass it on. Not good enough: here to show why the ESP32 does it
 VIA_COMPUTER = {"switch settles": (2, 5), "ESP32 to computer over USB": (2, 20), "computer notices and decides": (10, 150), "CAN message": (0.3, 2),
                 "motor board acts on it": (1, 5), "motor current turns round": (2, 5)}
@@ -58,13 +62,17 @@ LATE = (0.005, 0.010, 0.020, 0.030, 0.050, 0.075, 0.100, 0.150, 0.200, 0.300)  #
 BASE_V = (0.20, 0.20, 0.18, 0.16, 0.14, 0.12, 0.10, 0.08, 0.06, 0.04)  # m/s, skirt with 15 mm of give, brakes at 2 m/s2 with 60 N at most
 ARM_LATE = (0.005, 0.010, 0.020, 0.030, 0.050, 0.100, 0.200)
 ARM_V = {10.0: (0.26, 0.24, 0.24, 0.22, 0.18, 0.10, 0.0), 5.0: (0.24, 0.22, 0.20, 0.18, 0.14, 0.10, 0.0)}  # by how hard the lift brakes, m/s2
+MOUNT_LATE = (0.005, 0.010, 0.020, 0.030, 0.050, 0.100)
+MOUNT_V = (0.42, 0.38, 0.30, 0.24, 0.18, 0.10)  # trips at 6 N, with 12 mm of plain foam under the arm, brakes at 10 m/s2 (sim/safety/lift_feel.py)
 LIFT_BRAKE = 10.0  # m/s2: what the lift's firmware has to do on a touch. AhaRobot's 0.1 m/s2 is too slow at any speed
 
 ARM_SIDE = 0.25  # m/s for a hand or forearm below LOW, whatever the delays: no switch there, and the arm is weak (sim/safety/swing.py)
 START, START_M = 0.10, 0.30  # m/s, m: each time the base sets off
 HAND_OUT = 0.10  # m/s of the base with a low hand out beyond the skirt
 LOW = 0.75  # m: what is higher can't meet a cat on the floor
-WHEELS_N, LIFT_N = 60.0, 80.0
+WHEELS_N, LIFT_N = 175.0, 80.0  # the wheels need 175 N for a 1/2 in threshold at 0.18 m/s (sim/safety/side_cross.py); only a backup for dead switches
+SERVO_FEEL, SERVO_LATE = 2.0, 0.05  # N·m more than expected on a shoulder or elbow while the base moves, and s between readings. Guesses
+HOLD_N = 150.0  # the wheels while they stand still: about what the tyres grip with (estimated), and the motors can give 200 N
 CAT, BODY = 3.0, 0.33  # m/s it may set off with; m from its middle to its nose, and some for the measurement
 BASE_BRAKE, ARM_BRAKE = 1.5, 3.0  # m/s2, for stopping before contact
 
@@ -112,12 +120,16 @@ def limits(watch: str | None = None, data: dict | None = None) -> Limits:
     """watch: which cat watch the robot has, as in $HOMEBOT_CAT_WATCH. data: measured delays, instead of the file's."""
     watch = os.environ.get("HOMEBOT_CAT_WATCH", "") if watch is None else watch
     data = measured() if data is None else data
-    base, arm = ({**TOUCH[k], **data.get(k, {})} for k in ("touch_base", "touch_arm"))
+    mount = os.environ.get("HOMEBOT_ARM_FEEL", "") == "mount"
+    base, arm = ({**TOUCH[k], **data.get(k, {})} for k in ("touch_base", "touch_mount" if mount else "touch_arm"))
     look = data.get("look", {}).get(watch, LOOK[watch])
     tb, ta = _worst(base), _worst(arm)
     brake = float(data.get("lift_brake", LIFT_BRAKE))
     row = np.zeros(len(ARM_LATE)) if brake < 5.0 else np.array(ARM_V[10.0 if brake >= 10.0 else 5.0])
-    down = float(np.interp(ta, ARM_LATE, row)) if ta <= ARM_LATE[-1] else 0.0
+    if mount:
+        down = float(np.interp(ta, MOUNT_LATE, MOUNT_V)) if ta <= MOUNT_LATE[-1] and brake >= 10.0 else 0.0
+    else:
+        down = float(np.interp(ta, ARM_LATE, row)) if ta <= ARM_LATE[-1] else 0.0
     return Limits(watch, tb, ta, float(look[-1]), _worst({**ACT, **data.get("act", {})}),
                   base=round(min(float(np.interp(tb, LATE, BASE_V)), 0.2) if tb <= LATE[-1] else 0.0, 3), arm_down=round(down, 3))
 

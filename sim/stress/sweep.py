@@ -129,6 +129,7 @@ CHORES = {
     "cat_water_cam": (["-m", "homebot.run", "refill_cat_water_and_food", "--candidates", "--robot", R, "--seeds", "{seed}", "--out", "{tmp}"], EYES, read_task),
     "wet_food": (["sim/cat_wet_food/try_runs.py", "--one", "{seed}"], {}, read_wet),
     "wet_food_cam": (["sim/cat_wet_food/try_runs.py", "--one", "{seed}"], EYES, read_wet),
+    "full_load_stock": ([DL + "full_load.py", "--robot", R, "--hand", "stock", "--handed", "--seeds", "{seed}"], {}, read_load),  # two 12 cm hands; no bowls
     "full_load": ([DL + "full_load.py", "--robot", R, "--handed", "--seeds", "{seed}"], {}, read_load),
 }
 
@@ -155,7 +156,11 @@ def key(r):
 
 
 def read(files):
-    return [json.loads(line) for f in files for line in Path(f).read_text().splitlines() if line.strip()]
+    rows = [json.loads(line) for f in files for line in Path(f).read_text().splitlines() if line.strip()]
+    for r in rows:  # older files: the motor's force, shared by two fingers
+        if "squeeze" in r["fault"]:
+            r["fault"]["press"] = r["fault"].pop("squeeze") / 2
+    return rows
 
 
 def table(rows):
