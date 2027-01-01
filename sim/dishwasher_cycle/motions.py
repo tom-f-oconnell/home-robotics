@@ -245,8 +245,9 @@ class Mover:
         return depth
 
     # -------------------------------------------------------------------------- planning
-    def find(self, side, options, seconds=20.0, keep=3, held=None, max_load=TORQUE_SHARE, stats=None) -> Plan | None:
-        """A base pose and arm poses for one of the options; the least loaded of the first few found."""
+    def find(self, side, options, seconds=20.0, keep=3, held=None, max_load=TORQUE_SHARE, stats=None, stay=False) -> Plan | None:
+        """A base pose and arm poses for one of the options; the least loaded of the first few found.
+        stay: only from where the robot stands now."""
         import time
 
         stats = {} if stats is None else stats
@@ -266,7 +267,7 @@ class Mover:
             i = min(int(np.searchsorted(share, self.rng.random() * share[-1])), len(options) - 1)
             k += 1
             n[i] += 1
-            pl = self._try(side, options[i], no, held, max_load)
+            pl = self._try(side, options[i], no, held, max_load, stay)
             if pl is not None:
                 pl.index = i
                 if self._way_there(side, pl, held):
@@ -276,7 +277,7 @@ class Mover:
         stats["tries"] = k
         return min(found, key=lambda p: p.load) if found else None
 
-    def _try(self, side, op: Option, no, held, max_load):
+    def _try(self, side, op: Option, no, held, max_load, stay=False):
         ways, rng = op.ways, self.rng
         n = len(ways)
         # the end of a push and the start of a pull are the furthest in: solve one of those first
@@ -284,9 +285,13 @@ class Mover:
         w = ways[a]
         q = self._random_start(side, w, op.base_moves)
         free = np.ones(9, bool)
+        if stay:
+            q[:3] = self.base()
         free[2] = not op.base_moves  # facing the counter, so that driving straight is a push or a pull
         if op.base_moves:  # stay on the spot picked, which is a possible one, or move from it along y, or anywhere
             free[:2] = [(False, False), (False, True), (False, True), (True, True)][rng.integers(4)]
+        elif stay:
+            free[:3] = False
         elif rng.random() < FIXED_BASE:  # the same: solving for the base too tends to end inside the counter
             free[:2] = False
         q, ok = self._ik(side, q, w.pos, w.R, free, 150)
@@ -294,7 +299,7 @@ class Mover:
             return no("no reach")
         if self.pitch and q[6] < 0:
             return no("elbow the other way")
-        if self.base_blocked(*q[:3], w.parts.get("door")):  # stand as near as allowed, reach the rest
+        if not stay and self.base_blocked(*q[:3], w.parts.get("door")):  # stand as near as allowed, reach the rest
             for _ in range(25):
                 q[1] -= 0.02
                 if not self.base_blocked(*q[:3], w.parts.get("door")):
@@ -468,6 +473,40 @@ class Mover:
             self.drive(*pl.base_before)
         self.arm_to(side, pl.q_before)
         self.settle_base(pl.base_before)
+
+    def shifted(self, side, pl: Plan, by) -> Plan:
+        """The plan with the hand moved by `by` (m, room) all the way, by the arm alone; for a few mm."""
+        from dataclasses import replace
+
+        arm, site = np.r_[[False] * 3, [True] * 6], self.rm.site(f"{side}_tcp").id
+
+        def move(bases, qs):
+            out = []
+            for b, q in zip(bases, qs):
+                q9 = np.r_[b, q]
+                self._ik(side, q9, np.zeros(3), np.eye(3), arm, 0)
+                p, R = self.rd.site_xpos[site].copy(), self.rd.site_xmat[site].reshape(3, 3).copy()
+                out.append(self._ik(side, q9, p + by, R, arm, 60)[0][3:])
+            return np.array(out)
+
+        return replace(pl, qs=move(pl.base, pl.qs), q_in=move(pl.b_in, pl.q_in), q_out=move(pl.b_out, pl.q_out))
+
+    def tip_at(self, side, base, q):
+        """Where the hand (TCP) is for a base pose and arm pose, with exact motors."""
+        self._ik(side, np.r_[base, q], np.zeros(3), np.eye(3), np.r_[[False] * 3, [True] * 6], 0)
+        return self.rd.site_xpos[self.rm.site(f"{side}_tcp").id].copy()
+
+    def beside(self, side, q9, by):
+        """(arm pose, whether it can be used) for the hand moved by `by`, turned as it is and the base standing still."""
+        arm, site = np.r_[[False] * 3, [True] * 6], self.rm.site(f"{side}_tcp").id
+        self._ik(side, q9, np.zeros(3), np.eye(3), arm, 0)
+        p, R = self.rd.site_xpos[site].copy(), self.rd.site_xmat[site].reshape(3, 3).copy()
+        q = np.array(q9, float)
+        for s in np.linspace(0, 1, 6)[1:]:
+            q, ok = self._ik(side, q, p + np.asarray(by) * s, R, arm, 60)
+            if not ok or self.hits(side, q, {}, near_ok=()) is not None:
+                return q[3:], False
+        return q[3:], True
 
     def settle_base(self, b, seconds=0.4):
         self.follow(None, np.tile(b, (2, 1)), None, seconds)

@@ -66,7 +66,22 @@ def standing(m, d, lay):
     return out
 
 
-def run(robot, seed, on_step=None, dishes=True, only=None, say=print, tries=3, plan_seconds=25.0, sleep=True, racks=("upper", "lower")):
+def shift(b, seed):
+    """Nothing stands quite where the robot's map has it: the dishwasher is a few mm off, the bucket and the button up to some cm."""
+    rng = np.random.default_rng(6100 + seed)
+    u = lambda a: rng.uniform(-a, a)  # noqa: E731
+    m = b.m
+    inside = [m.body(i).name for r in ("lower", "upper") for i in wd.dishes_in(m, b.d, r)]
+    b.shift_real("dishwasher", u(0.005), -0.0035 + u(0.0035), np.radians(u(0.4)), inside)
+    b.shift_real("pod_bucket", u(0.05), u(0.05), 0.0, [m.body(i).name for i in b.hidden])
+    m.body_pos[m.body("start_button").id][0] += u(0.02)
+    mujoco.mj_forward(m, b.d)
+    b.refresh()
+
+
+def run(robot, seed, on_step=None, dishes=True, only=None, say=print, tries=3, plan_seconds=25.0, sleep=True, racks=("upper", "lower"),
+        camera=False):
+    """camera: the robot has to find everything by itself, see sight.py."""
     from planning import ArmPlanner
 
     m, d, lay = build(robot, seed, dishes=dishes, sleep=sleep)
@@ -78,17 +93,27 @@ def run(robot, seed, on_step=None, dishes=True, only=None, say=print, tries=3, p
     machine.set(**{r: scene.RACK_OUT_Q for r in racks if only in (None, "racks")},
                 **({} if only in (None, "racks") else dict(lower=0.0)))
     ctrl.run(0.5)
-    mv = Mover(ctrl, machine, robot, seed=seed, log=say)
-    cy = Cycle(mv, tries=tries, plan_seconds=plan_seconds)
+    sight = None
+    if camera:
+        from sight import by_camera
+
+        cy, sight = by_camera(m, d, robot, seed, seed, on_step, say, lambda b: shift(b, seed), tries=tries, plan_seconds=plan_seconds)
+        ctrl, mv, machine = cy.ctrl, cy.mv, cy.machine.real
+    else:
+        mv = Mover(ctrl, machine, robot, seed=seed, log=say)
+        cy = Cycle(mv, tries=tries, plan_seconds=plan_seconds)
     before = standing(m, d, lay)
     ok = True
     if only is None or only in (*ONLY[:5], "start"):
         if only in ("door", "press", "lid", "start"):  # a pod is already in the cup
-            mouth, D = cy.cup_frame()
+            door, sh = m.body("dw_door_body").id, wd.shape()
             a = m.joint("pod_0_free").qposadr[0]
-            d.qpos[a:a + 7] = [*(mouth - D[:, 1] * (wd.CUP_DEPTH - wd.POD[2] - 0.001)), 1, 0, 0, 0]
+            p = d.xpos[door] + d.xmat[door].reshape(3, 3) @ [0, sh.inner - wd.CUP_DEPTH + wd.POD[2] + 0.001, sh.cup_z]
+            d.qpos[a:a + 7] = [*p, 1, 0, 0, 0]
             machine.set(lid_shut=only != "lid", door=0.0 if only == "press" else None)
             ctrl.run(0.3)
+        if only is not None and camera:
+            cy._look()
         if only is None:
             ok = cy.start()
         elif only == "racks":
@@ -97,15 +122,25 @@ def run(robot, seed, on_step=None, dishes=True, only=None, say=print, tries=3, p
             ok = {"pod": lambda: cy.step("pod into cup", cy.pod_into_cup), "lid": lambda: cy.step("shut lid", cy.shut_lid),
                   "door": lambda: cy.step("shut door", cy.shut_door),
                   "start": cy.shut_and_start, "press": lambda: cy.step("press start twice", cy.press_start)}[only]()
+    # what counts is how things really are, not what the robot makes of it
+    if only in ("pod", "lid", "door", "racks"):
+        ok = ok and {"pod": lambda: machine.pod_in_cup() is not None, "lid": lambda: machine.lid_latched, "door": lambda: machine.door_shut,
+                     "racks": lambda: min(machine.rack(r) for r in racks) > -0.02}[only]()
     started = ok and machine.state == "running"
+    if only in (None, "press", "start"):
+        ok = started
     reopened = None
     if (only is None and started) or only in ("open", "pull"):
         if only is None:
             mv.fold()
-            machine.finish_wash()
+            cy.machine.finish_wash()
+            if cy.sight:
+                cy.sight.white_in = False
         else:
             machine.set(door=0.0 if only == "open" else None, lid_shut=False)
             ctrl.run(0.3)
+            if camera:
+                cy._look()
         if only == "pull":
             reopened = all([cy.step(f"pull {r} rack out", cy.pull_rack, r) for r in racks[::-1]])
         else:
@@ -119,10 +154,12 @@ def run(robot, seed, on_step=None, dishes=True, only=None, say=print, tries=3, p
     if only is None:  # still as it should be once everything has come to rest
         ok = ok and machine.rack("upper") < scene.RACK_OUT_Q + 0.03
     fallen = upset(m, d, lay, before) if dishes else []
+    if sight:
+        sight.close()
     return dict(robot=robot, seed=seed, dishwasher=scene.DISHWASHER, ok=bool(ok), started=bool(started), reopened=reopened,
                 steps=[dict(name=s.name, ok=s.ok, tries=s.tries, sim_s=s.sim_s, notes=s.notes) for s in cy.steps],
                 fallen=fallen, n_dishes=len(lay.items), pod_squeeze_N=round(float(cy.pod_force), 1), machine=machine.log,
-                sim_s=round(float(d.time), 1))
+                sim_s=round(float(d.time), 1), **(dict(looks=sight.log) if sight else {}))
 
 
 def main():
@@ -137,6 +174,7 @@ def main():
     ap.add_argument("--video", default=None, help="folder for MP4s")
     ap.add_argument("--out", default=None, help="JSON lines file to add results to")
     ap.add_argument("--no-sleep", action="store_true", help="simulate things at rest too (much slower)")
+    ap.add_argument("--camera", action="store_true", help="the robot finds itself, the dishwasher and the pods with its cameras")
     ap.add_argument("--button", choices=("front", "top"), default="front", help="on the front, or on the door's top edge")
     args = ap.parse_args()
     scene.use_dishwasher(args.dishwasher)
@@ -156,7 +194,8 @@ def main():
                     frames.append(rend[0].render())
 
             t0 = time.time()
-            r = run(robot, seed, on_step, not args.empty, args.only, tries=args.tries, plan_seconds=args.plan_seconds, sleep=not args.no_sleep)
+            r = run(robot, seed, on_step, not args.empty, args.only, tries=args.tries, plan_seconds=args.plan_seconds, sleep=not args.no_sleep,
+                    camera=args.camera)
             r["wall_s"] = round(time.time() - t0)
             print(json.dumps(r), flush=True)
             if args.out:

@@ -90,6 +90,7 @@ One head camera per run, so that there is one mounting error, and score with the
 | Find a dish of known shape on a surface, anywhere | `detector.detect`, then `Locator(catalogue, surface_z).locate` or `locate_all` in `locate.py`; `seeing.py` in `sim/dishwasher_loading` shows both |
 | Find dishes in a rack | `RackFinder` in `racks.py`; `sim/design_study/see_racks.py` shows how |
 | Find loose things of unknown shape on a floor or a flat top, and tell them apart | `FloorFinder(m, hide=loose_bodies).look(d, frame)`, `merge`, `tell_apart` in `floor.py`; `homebot/loose.py` drives about, looks, and gives what it finds a place and a shape in the robot's copy of the room |
+| Find small boxes of known size in a pile (detergent pods), or one in a hollow, and the hollow's rim | `PodFinder(half).find`, `find_lying`, `find_rim` in `pods.py`, with two pictures by the wrist camera; `sim/dishwasher_cycle/sight.py` shows how |
 | Find a garment | [README_garments.md](README_garments.md) |
 
 Trust a `Fix` only if it is `sure`. A part narrower than about 2 cm is under 15 pixels at 1 m: go closer, with the wrist camera. Stereo depth smears the
