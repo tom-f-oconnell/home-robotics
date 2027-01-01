@@ -91,8 +91,9 @@ def main():
             continue
         for again in range(2):
             ok = e.go(lambda r: stand_before(r, e, None, known[name]), name, most=70)
-            if ok or e.last != "boxed in":
+            if ok or e.last == "took too long":
                 break
+            e.map.felt.clear()  # what it bumped into on the last trip may shut it in
             for pan in (0.0, 0.9, -0.9):  # its place may be some cm off, which puts it inside the furniture on the map
                 e.see(pan, -0.45, add=False)
         c = np.array(known[name]["location"]["pos"][:2])

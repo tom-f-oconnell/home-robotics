@@ -63,6 +63,7 @@ class Places:
             P.append(np.c_[q[0] + c * p[:, 0] - n * p[:, 1], q[1] + n * p[:, 0] + c * p[:, 1], p[:, 2]])
             D.append(des), K.append(np.full(len(p), k))
         self.map.draw(poses)
+        self.grids = None
         self.des, self.pts, self.of = np.concatenate(D), np.concatenate(P), np.concatenate(K)
         self.index = cv2.FlannBasedMatcher(dict(algorithm=1, trees=4), dict(checks=64))
         self.index.add([self.des])
@@ -158,18 +159,49 @@ class Places:
         n = sum(k for _, k in fits)
         return sum(a * k for a, k in fits) / n if n else 0.0
 
+    def _grids(self):
+        """What a piece of wall says at each cell of the map (the same with sharper walls), what a piece of bare floor says, where it is bare."""
+        if self.grids is None:
+            m = self.map
+            tot = m.bare + m.stuff
+            known = tot > 0.3
+            wall = (known & (m.stuff > 0.4 * tot) & (m.top > 0.25)).astype(np.uint8)
+            bare = known & (m.stuff < 0.2 * tot)
+            near = cv2.dilate(wall, np.ones((3, 3), np.uint8)) > 0
+            W = np.where(near, 1.0, np.where(bare, -1.0, 0.0)).astype(np.float32)
+            sharp = np.where(wall > 0, 1.0, np.where(near, 0.3, np.where(bare, -1.0, 0.0))).astype(np.float32)
+            F = np.where(bare, 1.0, np.where(wall > 0, -1.0, 0.0)).astype(np.float32)
+            self.grids = W, sharp, F, bare
+        return self.grids
+
+    def settle(self, v, pose):
+        """`pose` moved by up to 16 cm and 4 degrees to where the walls and floor in view v lie best on the map's; None if that says little.
+        Along a bare wall nothing says how far along it is, so moving costs something."""
+        _, sharp, F, _ = self._grids()
+        part = [(v.xy[(v.stuff > 0) & (v.top > 0.25)], sharp), (v.xy[v.bare > 0], F)]
+        if len(part[0][0]) < 40 or len(part[1][0]) < 40:
+            return None
+        part = [(p[:: max(1, len(p) // 300)], grid) for p, grid in part]
+        d = np.arange(-4, 5) * 0.04
+        g = np.stack(np.meshgrid(d, d), -1).reshape(-1, 2)
+        best = None
+        for da in np.arange(-5, 6) * 0.014:
+            c, n = math.cos(pose[2] + da), math.sin(pose[2] + da)
+            tot = -0.3 * np.hypot(*g.T) - 0.3 * abs(da)
+            for p, grid in part:
+                r = np.c_[c * p[:, 0] - n * p[:, 1], n * p[:, 0] + c * p[:, 1]]
+                i = self.map.cell(((pose[:2] + g)[:, None] + r[None]).reshape(-1, 2)).clip(0, self.map.n - 1)
+                tot = tot + grid[i[:, 1], i[:, 0]].reshape(len(g), -1).mean(1) / 2
+            k = int(tot.argmax())
+            if best is None or tot[k] > best[0]:
+                best = (float(tot[k]), np.array([*(pose[:2] + g[k]), pose[2] + da]))
+        return best[1] if best[0] > 0.35 else None
+
     def by_walls(self, seen):
         """[(where the wheels' zero is on the map, score 0..1)]: the best place for the walls and floor seen in a full turn, and the best
         one that is elsewhere. Every 10 cm and 3 degrees, then finer."""
+        W, sharp, F, bare = self._grids()
         m = self.map
-        tot = m.bare + m.stuff
-        known = tot > 0.3
-        wall = (known & (m.stuff > 0.4 * tot) & (m.top > 0.25)).astype(np.uint8)
-        bare = known & (m.stuff < 0.2 * tot)
-        near = cv2.dilate(wall, np.ones((3, 3), np.uint8)) > 0
-        W = np.where(near, 1.0, np.where(bare, -1.0, 0.0)).astype(np.float32)  # what a piece of wall says there
-        sharp = np.where(wall > 0, 1.0, np.where(near, 0.3, np.where(bare, -1.0, 0.0))).astype(np.float32)
-        F = np.where(bare, 1.0, np.where(wall > 0, -1.0, 0.0)).astype(np.float32)  # and a piece of bare floor
         zero = seen[-1][1]  # work round the robot, not round the wheels' zero
         clouds = ([], [])  # walls, floor; the newest pictures last
         for v, o in seen:
@@ -230,7 +262,7 @@ class Places:
 
 
 class Follow:
-    """Takes Slam's place in an Explorer on a finished map: the wheels, put right by every picture that fits the map."""
+    """Takes Slam's place in an Explorer on a finished map: the wheels, put right by every picture that fits the map, or else by the walls."""
 
     def __init__(self, places, pose, odom):
         self.places, self.pose, self.odom = places, np.array(pose, float), np.array(odom, float)
@@ -247,6 +279,10 @@ class Follow:
                 was = was + g * np.array([pose[0] - was[0], pose[1] - was[1], wrap(pose[2] - was[2])])
                 break
             self.refused += 1
+        if fits < 30:  # too few points to be sure of: the walls
+            at = self.places.settle(view(depth, f, cam, BODY), was)
+            if at is not None:
+                was = was + 0.5 * (at - was)
         self.pose, self.odom = was, np.array(odom, float)
         self.taken[self.n] = was
         return Fix(self.n, was, int(fits > 0), fits)

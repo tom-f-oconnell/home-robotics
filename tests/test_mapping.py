@@ -173,8 +173,11 @@ def test_finds_itself_by_the_shape_of_the_walls():
     for k, p in poses.items():
         places.map.add(k, scan(p))
     places.map.draw(poses)
+    places.grids = None
     real, odom = np.array([3, 2.6, 2.0]), np.array([1, 2, 0.5])
     best, other = places.by_walls([(scan(real), odom)])
     off = compose(best[0], odom) - real
     assert np.hypot(*off[:2]) < 0.05 and abs(off[2]) < 0.03
     assert other[1] < best[1] - 0.12
+    near = places.settle(scan(real), real + [0.08, -0.05, 0.03])  # and puts right a place that is a little off
+    assert np.hypot(*(near - real)[:2]) < 0.045 and abs(near[2] - real[2]) < 0.02
