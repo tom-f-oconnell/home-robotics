@@ -180,6 +180,7 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
     look(ctx, tray)
     t = _Tray(ctx, tray)
     lanes, log, failed, worked, looks, seen = _lanes(t, s), [], {}, set(), 0, []
+    missed, reached = {}, set()
     later, tried_at = [], None  # lanes the robot could not get to from where it stood
     while len(log) < max_passes:
         gain = lambda q: (q.cells & t.todo).sum() * q.liking * 0.8 ** failed.get(q.h, 0) * (1.3 if q.h in worked else 1.0)
@@ -211,7 +212,11 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
                 later.append(lane)
             else:
                 failed[lane.h] = failed.get(lane.h, 0) + 1
+                missed[lane.steep] = missed.get(lane.steep, 0) + 1
+                if missed[lane.steep] == 5 and lane.steep not in reached:  # some arms can't hold the scoop that steep down here
+                    lanes = [q for q in lanes if q.steep != lane.steep]
             continue
+        reached.add(lane.steep)
         worked.add(lane.h)
         if entry["result"] in ("nothing on the scoop", "hidden, tipped"):
             t.todo &= ~lane.cells
