@@ -68,7 +68,7 @@ class SimpleEnv:
 
         def blocked(x, y, yaw):
             me = chassis_rect(x, y, yaw)
-            return any(rects_overlap(me, f, margin) for f in self.footprints) or bool(keep_out and keep_out(x, y, yaw))
+            return any(rects_overlap(me, f() if callable(f) else f, margin) for f in self.footprints) or bool(keep_out and keep_out(x, y, yaw))
 
         # eyes: the robot runs on what it believes, see eyes.py. model and data stay the real scene
         from . import eyes as _eyes

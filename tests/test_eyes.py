@@ -79,3 +79,13 @@ def test_off_by_default():
     env = SimpleEnv(XML, robot="tall_onepost", eyes=False)
     c = make_context(env, [])
     assert env.belief is None and c.world is c.truth
+
+
+@pytest.mark.parametrize("at", [(1.0, 0.0, 0.0), (0.6, -1.2, 0.0), (0.8, 1.0, 0.1)])
+def test_turns_the_head_to_a_thing_at_its_side(ctx, at):
+    w = ctx.world
+    w.turn_to(at)
+    c = w.m.camera("head_cam").id
+    q = w.d.cam_xmat[c].reshape(3, 3).T @ (np.array(at) - w.d.cam_xpos[c])
+    assert -q[2] > 0 and np.hypot(q[0], q[1]) < 0.12 * -q[2]
+    assert w.d.cam_xmat[c].reshape(3, 3)[2, 1] > 0  # the right way up

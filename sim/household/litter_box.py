@@ -199,6 +199,77 @@ def tool_entries(lay: Layout) -> list[dict]:
     ]
 
 
+class ScoopFinder:
+    """For ctx.world.finders: where the scoop is, from its blue in one colour picture. The scoop's known shape is laid over
+    the blue patch, level (its place and turn). Not in a hand: seen from above, a nose 3 degrees up or down hardly
+    shows, and tries at it came out 1 to 2 cm off at the tip, where going by how it was taken is 3 to 5 mm off."""
+
+    size = (1080, 1920)
+    CAP = 12.0  # px: anything further off is hidden or something else
+
+    def __init__(self, world, item="litter_scoop"):
+        self.w, self.item, self.log = world, item, []
+        world.finders[item] = self
+        p, R = world.pose(item)
+        self.pts = (world.surface_points(item, 250) - p) @ R
+
+    def __call__(self, frames, item, guess):
+        import cv2
+        from scipy.optimize import least_squares
+        from scipy.spatial import cKDTree
+
+        f, (p, R) = frames[0], guess
+        if self.w._nth(item) in self.w.b.grip:
+            return None
+        c = f.rgb.astype(float)
+        blue = (c[..., 2] > 1.5 * c[..., 0]) & (c[..., 2] > 1.1 * c[..., 1]) & (c[..., 2] > 35)
+        pts = self.pts
+        uv = f.project(p + pts @ R.T)
+        reach = 0.16 * f.f / max(0.2, float((p - f.pos) @ f.R[:, 2]))
+        lo = np.maximum(uv.min(0) - reach, 0).astype(int)
+        hi = np.minimum(uv.max(0) + reach, [blue.shape[1], blue.shape[0]]).astype(int)
+        if np.any(hi - lo < 10):
+            return None
+        part = blue[lo[1]:hi[1], lo[0]:hi[0]].astype(np.uint8)
+        v, u = np.nonzero(part)
+        if len(u) < 60:
+            return None
+        rng = np.random.default_rng(0)
+        mask = (np.c_[u, v] + lo)[rng.permutation(len(u))[:500]].astype(float)
+        far = cv2.copyMakeBorder(part, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=0)
+        far = cv2.distanceTransform(1 - far, cv2.DIST_L2, 5)
+        cap = lambda e: self.CAP * np.tanh(e / self.CAP)  # noqa: E731
+
+        def pose(q):
+            co, si = math.cos(q[2]), math.sin(q[2])
+            return p + [q[0], q[1], 0], np.array([[co, -si, 0], [si, co, 0], [0, 0, 1.0]]) @ R
+
+        sd = np.array([0.05, 0.05, 0.25])
+
+        def res(q):
+            a, B = pose(q)
+            w = f.project(a + pts @ B.T)
+            x = cv2.remap(far, (w[:, 0] - lo[0] + 20).astype(np.float32), (w[:, 1] - lo[1] + 20).astype(np.float32), cv2.INTER_LINEAR,
+                          borderValue=self.CAP * 2).ravel()
+            back = cKDTree(w).query(mask)[0]
+            return np.r_[cap(x) / np.sqrt(len(x)), cap(np.maximum(back - 1.0, 0)) / np.sqrt(len(back)), 0.3 * q / sd]
+
+        starts = []  # the patch's middle over the shape's middle, for several turns
+        mid = mask.mean(0)
+        for turn in np.radians([-25, -12, 0, 12, 25]):
+            q = np.array([0, 0, turn])
+            a, B = pose(q)
+            c0 = a + B @ pts.mean(0)
+            q[:2] = (f.on_plane(mid[None], float(c0[2]))[0] - c0)[:2]
+            starts.append(q)
+        fits = [least_squares(res, q, x_scale=sd, diff_step=1e-3, max_nfev=25) for q in starts]
+        best = min(fits, key=lambda k: k.cost)
+        err = res(best.x)[:len(pts) + len(mask)]
+        px = float(np.sqrt((err ** 2).sum()))
+        self.log.append((round(px, 2), np.round(best.x, 3).tolist()))
+        return pose(best.x) if px < 5.0 else None
+
+
 class LitterBed:
     """The bed's forces on the clumps and the scoop, and the loose litter the scoop carries."""
 

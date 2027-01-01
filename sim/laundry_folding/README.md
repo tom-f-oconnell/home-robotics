@@ -186,7 +186,10 @@ not one unbroken run): folds 1 to 4 (the two outer and two inner leg folds) land
 on one and 3 to 5 cm on the other, so the hand got that and only the edge of the rest. Now each hand looks at the end right where it closes, and goes in to where the cloth has 70% of its full thickness (`end_step`).
 Measured over the whole width, the edge was up to 4 cm out of place on a slanted end (adult25_topends_tall).
 On tall_onepost (Jan 1) the waist end then landed 9.5 cm off, and all seven folds were made for the first time. But the last one, the pile in half, took the
-4.6 cm thick end, half of its layers slid out as the hand rose, and it ended 22 cm off (41 x 50 cm). It now takes the thinner end; not run yet.
+4.6 cm thick end, half of its layers slid out as the hand rose, and it ended 22 cm off (41 x 50 cm). By the thinner end the hand kept its cloth and
+landed 2 cm off, but it held only one leg: the other half of that end stayed behind, and the pile ended L-shaped (36.5 x 74 cm, adult25_half_tall). So after every
+end the robot now looks for what stayed behind and turns that over too (`end_over`); not run on cloth yet.
+The same happened to the pitch arms' first end (adult25_legends_pitch).
 So no whole garment has been folded well on valid cloth yet. `--ends-from RECORDING FOLD` continues a recording; add `--ends-done 1` if one end is over already.
 
 **The pitch arms lost the ends of both garments.** They can tip a hand only straight away from their shoulder, not to their left or right. An upright hand
@@ -198,6 +201,16 @@ waist only part came along; straight down failed in all six. Not run on a whole 
 
 **T-shirt on simulated cloth so far** (same conditions): both sides land 1 to 5 cm off on both designs. The strip they leave is 38 to 41 cm wide, so a narrow fold along it follows (`narrow`). The first crease ended up 4 to 7 cm too near its edge on
 the pitch arms, which left the second side out of reach, so it now goes 2.5 cm further (`CREASE_BACK`).
+
+**T-shirt, all folds over, still too large** (tall_onepost, Jan 1, joined from several runs, adult26_topends_tall): 40 x 48 cm, 80% filled, limit 32 x 36.
+One hand in the middle of an end pulls it to a point: the middle came over on its line, the corners lagged 5 cm and the end spread from 37 to 45 cm wide.
+Two hands at once don't work: on both designs the arms would touch or can't reach, from any of 7 places and with the hands 16 or 24 cm apart. So an end
+wider than 24 cm now goes over one corner after the other, the far one first. Without cloth all four (T-shirt and long trousers Seen_8, both designs) pass.
+
+**What `--eyes` still takes from the simulator.** Since Jan 1 the heights come from the head camera's depth: where the pile is how high, how thick an end is,
+where the pushed-up ridge stands, and whether cloth came up with an opened hand. With the simulated OAK-D a pile is typically 1 to 3 mm off, and up to 2 cm beside
+steep edges. Without cloth (HOMEBOT_HEAD=oakd, Seen_8, one run each, before the corners change) the T-shirt passed on both designs; the trousers made all folds but
+ended 32.9 x 35.8 cm (tall_onepost) and 31.3 x 36.2 cm (pitch_onepost), just over the limit. Not run on simulated cloth. Still told: where the table is and which kind of garment it is.
 
 **Layers now start to slide late.** On tilted cloth (`layer_friction.py`, one run per case, 0.5 s) they hold when they should, but at friction 0.5
 and a slope of 0.7 the top one slid 0.65 cm where 20 cm is expected; it took a slope of 1.0 to slide freely (8.6 cm). So 0.5 acts more like 0.6 to 0.7. At 0.25 it

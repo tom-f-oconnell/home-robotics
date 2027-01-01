@@ -4,7 +4,16 @@ import numpy as np
 
 from homebot.robot import SIDE
 from homebot.core import Check, SkillResult, skill
+from homebot.eyes import look
 from homebot.skills.manipulation import carried_bodies, drive, grasp_tcp, holding_checks, item_bodies, park_idle, reach_from_above
+
+
+def moved_by(ctx, can, loop):
+    """Look at the loop again; how far is it from where it was thought to be (m)?"""
+    p, _ = ctx.world.pose(loop)
+    look(ctx, can)
+    look(ctx, loop)
+    return float(np.linalg.norm(ctx.world.pose(loop)[0] - p))
 
 
 @skill(start="the hand is empty; the tape loops stick out from the hem of the bag",
@@ -19,6 +28,8 @@ def pull_loops_shut(ctx, loops: list, can: str, hand: str = "right", height: flo
     park_idle(ctx, hand)
     checks, out = [], {}
     for loop in loops:
+        look(ctx, can)
+        look(ctx, loop)
         p, R = grasp_tcp(ctx, loop, "top")
         c, _, _ = ctx.world.container_opening(can)
         way = [p, c + [0, 0, height]]
@@ -33,6 +44,14 @@ def pull_loops_shut(ctx, loops: list, can: str, hand: str = "right", height: flo
             return fail
         r.set_gripper(hand, 0.06)
         js = plan.joint_targets[hand]
+        if moved_by(ctx, can, loop) > 0.002:  # from near it shows better
+            old, (p, R), (c, _, _) = p, grasp_tcp(ctx, loop, "top"), ctx.world.container_opening(can)
+            way, rim = [p, c + [0, 0, height]], p + [0, 0, 0.10]
+            q = r.reachable_here({hand: [(p + [0, 0, 0.12], R), (p, R), (rim, R), (way[1], R)]}, ignore=ignore, tol=0.01)
+            if q is not None:
+                js = q[hand]
+            else:
+                ctx.note("loop is not where it seemed, and out of the planned way", moved=np.round(p - old, 3).tolist())
         if r.arm_to(hand, js[0]):  # planned round the robot's own column and head
             r.move_hands({hand: (p, R)}, 1.0, steps=3, joints={hand: js[1]})
         else:
