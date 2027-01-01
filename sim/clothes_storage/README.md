@@ -93,7 +93,7 @@ What was fixed in `tray_put.py`:
 - The fold's far end caught on the handles of the closed drawer above. It now comes down 3 cm further in front of it.
 - Beside socks the left hand's wrist met the tray before its fingertips reached the cloth, so nothing held them. Such hand poses are now refused, and small pieces are held nearer their middle.
 - Trousers and sweaters slid down the tilted tray, because the fingertips pushed its far end down. They're now held 20 cm from that end, nearer the handle. Pressing harder made it worse (0 of 8 trials).
-- The pressing hand gives way above 30 N; before, it reached 80 to 127 N when the trousers were pushed 8 to 11 cm sideways.
+- The pressing hand gives way above 30 N (6.7 lbf); before, it reached 80 to 127 N (18 to 29 lbf) when the trousers were pushed 8 to 11 cm sideways.
 
 What's left is mostly trousers, the heaviest piece: in the 3 misses of the last set the fingertips lost them while the tray was in the air, and they ended 8 to 10 cm too far forward.
 
