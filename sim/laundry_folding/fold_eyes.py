@@ -25,6 +25,7 @@ import garment_scene  # noqa: E402
 import lehome_points  # noqa: E402
 
 STAYS = 0.04  # m
+HUNG = 25  # cells of 4 x 4 mm. Recorded hands with cloth on them showed 20 to 290, ones that had let go 0 to 24
 LOOK_TIME = 1.5  # s for the arms to get out of the picture, and again to come back
 
 
@@ -47,6 +48,7 @@ class Eyes:
         a = fg.BASE_YAW[ep.kind] + (np.pi if ep.edge_out and ep.kind == "top_long" else 0.0)
         self.up = np.array([-np.sin(a), np.cos(a)])
         self.before = None  # the points at the look before, on the outline
+        self.hung = HUNG
 
     def _arms(self, ep):
         self.scene.pose({n: x for s in "rl" for n, x in zip(au.ARM_JOINTS[s], ep.q[s])})
@@ -136,7 +138,7 @@ class Eyes:
     def hanging(self, ep, xy, floor, r=0.05):
         """Cloth within r of `xy` that is higher than `floor`, in cells of 4 x 4 mm, in a picture taken with the hands where they are."""
         self._arms(ep)
-        h = self.table.above(self.scene.look(ep.cloth()), 1.0)
+        h = self.table.above(self.scene.look(ep.cloth()), 1.0, margin=10)  # the stereo depth blurs a hand's outline into the table beside it
         v, u = np.nonzero(h > floor - fn.TABLE_TOP)
         x, y = garment.SPAN[1] - v * garment.RES, garment.SPAN[3] - u * garment.RES
         return int((np.hypot(x - xy[0], y - xy[1]) < r).sum())

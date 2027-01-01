@@ -1211,7 +1211,7 @@ class Episode:
                       cloth_up_with_hand=n,
                       cloth_top_near_hand_mm={s: round((self.cloth_near(s)[1] - TT) * 1000) for s in sides},
                       **self.cloth_by(sides))
-            return [s for s in sides if n[s] > self.hook_max]
+            return [s for s in sides if n[s] > (self.hook_max if self.eyes is None else self.eyes.hung)]
 
         mode = self.release_mode
         if mode == "in_place":
