@@ -523,7 +523,7 @@ What was wrong with cups and bowls:
   the opening fingers clear the neighbours.
 
 Still open: the last bowl on `pitch_onepost`. It needs 15 cm of room, goes in last because it stands at the back of the counter, and by then the arm can't get in past the cups.
-Also open, `pitch_onepost` only: with a bowl in its hand it sometimes ends its way to the rack 24 to 130 cm short (6 notes "item … cm off above its place" over
+Also open, `pitch_onepost` only: with a bowl in its hand it sometimes ends its way to the rack 24 to 130 cm short (7 notes "item … cm off above its place" over
 8 cm in five of its loads, never with `tall_onepost`, at most 1.7 cm) and then goes the rest in a straight line with nothing checked. Not looked into yet:
 `drive_base` gives up after 15 s a leg without saying so, and `_patient_move` doesn't check where the arm came to.
 
