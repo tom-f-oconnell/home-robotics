@@ -6,6 +6,8 @@
 //   add ID STAMP W H FX FY CX CY  LOCAL(12)  X Y YAW  SXY SYAW  + W*H*3 bytes BGR + W*H*2 bytes depth in mm
 //       LOCAL: the camera (x right, y down, z ahead) in the robot's frame, 3 x 4, row by row. X Y YAW: wheel odometry.
 //       -> "add REF LOOP PROXIMITY INLIERS X Y YAW"   the robot's corrected pose; LOOP, PROXIMITY: nodes recognised, 0 = none
+//   undo                            -> "undo X Y YAW"  the last picture was never added
+//   refine 0|1                      whether the step between two pictures is corrected by what both show
 //   poses                           -> "poses N  ID X Y YAW ..."   every picture's corrected pose
 //   close                           writes the map to DB
 #include <rtabmap/core/CameraModel.h>
@@ -84,6 +86,17 @@ int main() {
       out << "reject";
       yaw_out(out, map.getMapCorrection() * last);
       out << std::endl;
+    } else if (cmd == "undo") {
+      map.deleteLastLocation();
+      out << "undo";
+      yaw_out(out, map.getMapCorrection() * last);
+      out << std::endl;
+    } else if (cmd == "refine") {
+      int on;
+      in >> on;
+      par["RGBD/NeighborLinkRefining"] = on ? "true" : "false";
+      map.parseParameters(par);
+      out << "ok" << std::endl;
     } else if (cmd == "poses") {
       std::map<int, Transform> poses;
       std::multimap<int, Link> links;

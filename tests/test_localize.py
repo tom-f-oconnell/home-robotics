@@ -58,6 +58,28 @@ def test_perfect_belief_changes_nothing(scene):
     assert np.allclose(b.bd.xpos, d.xpos, atol=1e-9)
 
 
+def test_a_thing_that_pushes_itself_keeps_its_force(scene):
+    """A scene's own force, written to the real data only, holds and is seen in the copy. A script's goes through the copy."""
+    m, d = scene
+    b = belief.Belief(m, d, seed=1)
+    own, door = 0, m.nv - 1
+    for last in (False, True, False, True):
+        d.qfrc_applied[own] += 0.01  # a hook, each step
+        d.xfrc_applied[1, 2] += 0.01
+        want = d.qfrc_applied[own]
+        b.step(last)
+        assert d.qfrc_applied[own] == want and d.xfrc_applied[1, 2] == want
+    assert b.bd.qfrc_applied[own] == want and b.bd.xfrc_applied[1, 2] == want
+    b.bd.qfrc_applied[door] = 0.02  # a script, once
+    b.refresh()
+    for last in (False, True):
+        b.step(last)
+        assert d.qfrc_applied[door] == 0.02 and d.qfrc_applied[own] == want
+    b.bd.qfrc_applied[door] = 0.0  # and lets go again
+    b.step()
+    assert d.qfrc_applied[door] == 0.0 and b.bd.qfrc_applied[door] == 0.0
+
+
 def test_shifted_things(scene):
     m, d = scene
     b = belief.Belief(m, d, perfect=True)

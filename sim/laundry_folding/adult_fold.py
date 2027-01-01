@@ -209,7 +209,7 @@ class Adult:
             lip[s] = into - x
         if grab:
             self.pulling = True
-            self.carry(grab, drop, odir, lift=0.03, rise=0.0, under_edge=True)
+            self.harder(lambda: self.carry(grab, drop, odir, lift=0.03, rise=0.0, under_edge=True))
             self.pulling = False
             now = [drop[s][:2] - [lip[s] + self.inset, 0] for s in drop]  # that is where the edge is from here on
             self.laid = [p for p in self.laid if min(abs(p[1] - q[1]) for q in now) > 0.1] + now
@@ -569,17 +569,17 @@ class Adult:
     def draw(self, ys, near):
         """Pull the whole garment nearer by its near side, low over the table, until that side lies at x = `near`. Lying in the middle
         of the table, the strip's far side is 7 to 9 cm out of reach for both robots. On simulated cloth all of it came along without bunching,
-        but by half as much as the hands moved, and the middle of the side lagged 8 cm behind (hal, adult35_top_tall). So up to twice
-        more, by the middle if that lags."""
+        but by half as much as the hands moved, and the middle of the side lagged 8 cm behind (hal, adult35_top_tall). So once
+        more, by the middle if that lags, which straightens the side; further pulls brought 1 to 2 cm (adult36_top_tall)."""
         near = max(near, 0.15)  # nearer, the pitch arms miss it by 5 mm
         mid = 0.5 * sum(ys)
-        for _ in range(3):
+        for _ in range(2):
             by = max(ys, [mid - 0.17, mid + 0.17], key=lambda p: sum(self.edge(y) for y in p) - 0.02 * (p is not ys))  # where it lags
             grab = {s: np.array([self.edge(y) + self.inset, y, fg.TT]) for s, y in zip("rl", sorted(by))}
             most = min(self.edge(y) for y in np.linspace(*sorted(ys), 15)) - 0.13  # what is nearest already stays within reach
             drop = {s: np.array([max(near + self.inset, g[0] - most), g[1], fg.TT]) for s, g in grab.items()}
             lag = float(np.median([self.edge(y) for y in np.linspace(*sorted(ys), 15)])) - near
-            if lag < 0.03 or min(g[0] - drop[s][0] for s, g in grab.items()) < 0.02:
+            if lag < 0.05 or min(g[0] - drop[s][0] for s, g in grab.items()) < 0.02:
                 break
             self.drawing = True
             try:
@@ -634,6 +634,8 @@ class Adult:
                     self.take_over(i, m - where, turn=back if i == len(parts) + 1 else None)
                 else:
                     self.drive(along=m - where)
+                # With 10 N most of the cloth slid out of the fingers on the way (157 points to 16), the legs stayed 8 cm apart at the hems, and the
+                # ends took one leg at a time (hal, adult31 and adult33_leg_tall). So pull_on() grips harder.
                 self.pull_on([a - m, b - m])
             where = m
         self.drive(along=-where)
