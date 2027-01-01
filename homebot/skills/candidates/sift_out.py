@@ -11,6 +11,7 @@ from homebot.eyes import look, sees
 from homebot.robot import rot_about
 from homebot.skills.manipulation import (
     _tool_hand_pose,
+    back_out,
     carried_bodies,
     drive,
     holding_checks,
@@ -227,7 +228,7 @@ def _sift(ctx, tray, scoop, container, hand, max_passes, shakes, leave):
             entry["truly_touched"] = [str(k) for k, v in r.other_contact.items() if v["peak_n"] > before.get(k, 0.0) + 2.0]
         if entry["result"].startswith("no way t") and "container" not in entry["result"]:
             if not backed and entry.get("why", {}).get("no_route"):  # wedged between tray and container: try again from open floor
-                backed = _back_out(ctx)
+                backed = back_out(ctx)
                 if backed:
                     continue
             out_of_reach.append(entry)
@@ -394,18 +395,6 @@ def _past(why, n):
     """Whether any spot that plan() tried (its `stats`) failed only after the first n poses."""
     at = [re.search(r"pose (\d+)", k) for k in why]
     return any(a is None or int(a.group(1)) >= n for a in at)
-
-
-def _back_out(ctx):
-    """Straight out to where there is more room, as far as 0.8 m, without turning. True if it moved."""
-    r, carried = ctx.robot, carried_bodies(ctx)
-    x, y, yaw = r.base_pose()
-    for far in (0.8, 0.5, 0.3):
-        for off in np.radians((180, 165, 195, 150, 210, 120, 240, 90, 270, 60, 300)):
-            to = (x + far * np.cos(yaw + off), y + far * np.sin(yaw + off), yaw)
-            if not (r.keep_out and r.keep_out(*to)) and r.route_clear([to], carried)[0]:
-                return not drive(ctx, to, "out to open floor")
-    return False
 
 
 def _ease(r, hand, pose, js):
