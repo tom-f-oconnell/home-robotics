@@ -50,14 +50,14 @@ def from_above(frame, im, z, empty=0):
                                flags=cv2.INTER_AREA | cv2.WARP_INVERSE_MAP, borderValue=empty)
 
 
-def height_map(views):
+def height_map(views, margin=4):
     """Height (world z, m) of what the head camera's depth shows, on the same grid as from_above(); nan where there is no reading.
-    views: [(Frame, own)]; the robot's own arms are left out."""
+    views: [(Frame, own)]; the robot's own arms are left out, and `margin` pixels around them."""
     x0, x1, y0, y1 = SPAN
     n = round((x1 - x0) / RES), round((y1 - y0) / RES)
     maps = []
     for frame, own in views:
-        see = np.ones(frame.depth.shape, bool) if own is None else cv2.dilate(own.astype(np.uint8), np.ones((9, 9), np.uint8)) == 0
+        see = np.ones(frame.depth.shape, bool) if own is None else cv2.dilate(own.astype(np.uint8), np.ones((2 * margin + 1,) * 2, np.uint8)) == 0
         p = frame.points(see)
         v, u = np.floor((x1 - p[:, 0]) / RES).astype(int), np.floor((y1 - p[:, 1]) / RES).astype(int)
         ok = (v >= 0) & (u >= 0) & (v < n[0]) & (u < n[1])
@@ -114,10 +114,10 @@ class Table:
                 out &= no
         return im, out
 
-    def above(self, views, by=1.5):
+    def above(self, views, by=1.5, margin=4):
         """How high (m) what lies on the table now is, on the grid of from_above(); nan: not seen. By subtracting the empty table, seen
         the same way, a camera that sits a little askew doesn't matter. A few mm good on a pile; one layer is lost in the noise."""
-        return _smooth(height_map(views) - self.bare, by)
+        return _smooth(height_map(views, margin) - self.bare, by)
 
     def outline(self, views):
         """The garment lying on the table, from above (uint8, 0 or 255), or None."""
