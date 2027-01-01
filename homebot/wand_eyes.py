@@ -219,22 +219,8 @@ class WandInHand:
         """How likely is each angle the rod may have turned to between the fingers? The picture must show rod all along where
         it would be, except behind the robot's arms, and none beside it or further on. One picture hardly tells towards the
         camera from away, and a pull on the string bends the rod, so what earlier pictures said still counts."""
-        import cv2
-
-        mask = of_colour(f.rgb, self.rod["colour"])
-        px = line_of(mask, self.rng, near=3.0, tries=60, least=15)
-        if px is None:
-            return False
-        h, w = mask.shape
-        on = np.ones((h, w), np.uint8)
-        u, v = px.astype(int).T
-        on[v, u] = 0
-        far = cv2.distanceTransform(on, cv2.DIST_L2, 3)  # px to the nearest bit of rod
-        me = getattr(f, "me", None)
-        px = px[:: max(1, len(px) // 40)]
-        b = self.w.b
-        c, H = b._hand(b.grip[self.k][0])
-        if self.rest is None:
+        if self.k in self.w.b.grip and self.rest is None:
+            c, H = self.w.b._hand(self.w.b.grip[self.k][0])
             p, R = self.w.pose(self.item)
             self.rest = H.T @ (p - c), H.T @ R
             self.odds = -0.5 * (self.ANGLES / 0.1) ** 2
@@ -243,17 +229,53 @@ class WandInHand:
             if got is not None:
                 self.careful.append(got)
             return got is not None
-        p0, R0 = self.rest
+        cost = self._cost(f)
+        if cost is None:
+            return False
+        if self.frames is not None:
+            self.frames.append(cost)
+            return True
+        got = np.array([cost(q) for q in self.ANGLES])
+        if np.isnan(got).all() or np.nanmin(got) > 6.0:
+            self.misfits += 1
+            return False
+        self.misfits = 0
+        got = np.where(np.isnan(got), np.nanmax(got), got)
+        # it may have slipped a little since, or, rarely, a lot
+        was = np.exp(self.odds - self.odds.max())
+        was = np.convolve(np.pad(was, 1, mode="edge"), [self.SLIP, 1 - 2 * self.SLIP, self.SLIP], "valid")
+        was = was / was.sum() + 1e-4
+        self.odds = np.log(was) - np.minimum(got - got.min(), self.CAP) / self.TEMP
+        near = np.abs(self.ANGLES - self.ANGLES[self.odds.argmax()]) < 0.08
+        like = np.exp(self.odds[near] - self.odds.max())
+        c, H = self.w.b._hand(self.w.b.grip[self.k][0])
+        p, R = self._turned(float((like * self.ANGLES[near]).sum() / like.sum()))
+        self.w.b.put(self.k, c + H @ p, H @ R)
+        return True
+
+    def _cost(self, f):
+        """A function of (turn, lean) in rad that says how badly a rod lying so in the hand would fit this picture (px), or None
+        if the picture shows no rod."""
+        import cv2
+
+        mask = of_colour(f.rgb, self.rod["colour"])
+        px = line_of(mask, self.rng, near=3.0, tries=60, least=15)
+        if px is None:
+            return None
+        h, w = mask.shape
+        on = np.ones((h, w), np.uint8)
+        u, v = px.astype(int).T
+        on[v, u] = 0
+        far = cv2.distanceTransform(on, cv2.DIST_L2, 3)  # px to the nearest bit of rod
+        me = getattr(f, "me", None)
+        px = px[:: max(1, len(px) // 40)]
+        c, H = self.w.b._hand(self.w.b.grip[self.k][0])
         along = np.linspace(self.rod["from"], self.tip, 24)
         weight = np.linspace(1.5, 0.5, 24)  # its end bends
 
-        def turned(q):
-            T = rot_about(np.array([0, 1.0, 0]), q)  # the line from one finger to the other is the hand's y
-            return c + H @ T @ p0, H @ T @ R0
-
-        def cost(q):
-            a, S = turned(q)
-            pts = a + np.outer(along, S[:, 2])
+        def cost(q, lean=0.0):
+            p, S = self._turned(q, lean)
+            pts = c + H @ p + np.outer(along, H @ S[:, 2])
             if ((pts - f.pos) @ f.R)[:, 2].min() < 0.1:
                 return np.nan
             uv = f.project(pts)
@@ -268,18 +290,43 @@ class WandInHand:
             s = np.clip((px - e) @ t / max(t @ t, 1e-6), 0, 1)
             return miss + np.minimum(np.linalg.norm(px - e - s[:, None] * t, axis=1), 12).mean()
 
-        got = np.array([cost(q) for q in self.ANGLES])
-        if np.isnan(got).all() or np.nanmin(got) > 6.0:
+        return cost
+
+    CLEARLY = 1.5  # px
+    misfits = 0  # pictures in a row that show a rod, but not where any small turn would put it
+    unsure = False  # the last survey fitted two ways nearly as well
+    frames = None  # a list while the head is kept on the lowered rod
+
+    def survey(self) -> bool:
+        """Work out (turn, lean) anew, whatever was believed, from the pictures taken since `frames` was made a list."""
+        got, self.frames, self.misfits = self.frames or [], None, 0
+        if len(got) < 2 or self.k not in self.w.b.grip:
             return False
-        got = np.where(np.isnan(got), np.nanmax(got), got)
-        # it may have slipped a little since, or, rarely, a lot
-        was = np.exp(self.odds - self.odds.max())
-        was = np.convolve(np.pad(was, 1, mode="edge"), [self.SLIP, 1 - 2 * self.SLIP, self.SLIP], "valid")
-        was = was / was.sum() + 1e-4
-        self.odds = np.log(was) - np.minimum(got - got.min(), self.CAP) / self.TEMP
-        near = np.abs(self.ANGLES - self.ANGLES[self.odds.argmax()]) < 0.08
-        like = np.exp(self.odds[near] - self.odds.max())
-        b.put(self.k, *turned(float((like * self.ANGLES[near]).sum() / like.sum())))
+
+        def total(q, lean):
+            v = [g(q, lean) for g in got]
+            return 99.0 if np.isnan(v).any() else float(np.mean(v)) + 0.5 * (lean / 0.3) ** 2 + 0.2 * (q / 0.5) ** 2
+
+        def finest(best):
+            for step in (2.0, 1.0):
+                best = min((total(best[1] + i, best[2] + j), best[1] + i, best[2] + j) for i in np.radians([-step, 0, step]) for j in np.radians([-step, 0, step]))
+            return best
+
+        tries = [(total(q, a), q, a) for q in np.radians(np.arange(-64, 65, 4)) for a in np.radians(np.arange(-32, 33, 4))]
+        best, near = finest(min(tries)), finest(min(t for t in tries if max(abs(t[1]), abs(t[2])) < np.radians(9)))
+        # towards the camera and away look much alike, so what was believed stands unless something else fits clearly better
+        self.gain = near[0] - best[0]
+        self.unsure = 0.4 < self.gain < self.CLEARLY
+        if self.gain < self.CLEARLY:
+            best = near
+        self.fit = best
+        if best[0] > 6.0:
+            return False
+        c, H = self.w.b._hand(self.w.b.grip[self.k][0])
+        self.rest = self._turned(best[1], best[2])
+        self.odds = -0.5 * (self.ANGLES / 0.1) ** 2
+        self.w.b.put(self.k, c + H @ self.rest[0], H @ self.rest[1])
+        self.w.b._places()
         return True
 
     careful = None  # a list while the head is kept on the raised rod: every picture's (turn, lean) goes there

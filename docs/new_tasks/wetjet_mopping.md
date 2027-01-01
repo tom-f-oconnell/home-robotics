@@ -154,6 +154,10 @@ RESULTS
 | Tall robot did not find the mop | After moving the chair it faced away from it | It turns towards where the mop should be, then looks from other places |
 | A wheel rolled on wet floor | The handle had slid in the hand, so the wet pad dragged while driving | It lifts the hand higher by as much as the handle has slid |
 | A wheel rolled on wet floor again, once | With the mop in the air, the robot took it to hang 4 cm higher than it did | It works out where on the handle its hand is while the head stands on the floor, and keeps that once the mop is lifted |
+| A wheel rolled on wet floor twice more, one robot each | The pad dragged during the drive after a spot. In a replay of that drive it did not, so the cause is not certain | The mop hangs about 7 cm up instead of 4, and the robot looks at it once more when it is in the air. With a 6 cm error put in on purpose it stays clear |
+| Spots left out, so only 87 to 88% of the planned floor got mopped | The floor the robot had to step on had got wet beyond the plan | If it got less than 92% by its own record, it waits until the floor is dry and goes back for the gaps |
+| Robot stopped with the mop in its hand | It gave up the whole task when the floor mopped fell short | It still hangs up the mop and brings the chair back |
+| Chair left in the hall | The chair sat 2.5 cm more to one side in the hands, and the robot saw no room at the table | It accepts up to 2 cm less room |
 | Tall robot lost its hold after 11 spots | Not found out; its fingers had closed beside the handle after a change of grip | It changes its grip less often, and catches a handle it closed beside. That last part has not been needed since, so it is untested |
 | Spray button missed | The mop head looks the same from both sides, so the robot had the handle turned the wrong way; and it could not tell how deep in the hand the handle lay | It knows how far a handle can turn in the fingers, and tries the handle at the palm and at the fingertips |
 | Spray button missed again | A few mm of error made the holding hand seem to cut into the mop, so every way to the button looked blocked | That overlap no longer counts |

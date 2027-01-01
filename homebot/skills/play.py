@@ -15,6 +15,7 @@ ORBIT = 0.35  # m from the shoulder to the hand; the hand swings round the shoul
 HAND_Z = 0.84  # m: above what a standing cat reaches
 MAX_AZ = np.radians(50)
 LOW, DRAG, HOP = np.radians(-24), np.radians(-17), np.radians(-7)  # rod down for slack, for dragging, up to lift the toy
+UP_S = 5.3  # s of moving up with nothing pulling: 0.8 at the height where the toy leaves the floor, 4.5 from there
 TUG = 0.45  # share of a wrist motor's limit beyond its resting load that counts as the cat pulling
 
 
@@ -71,6 +72,28 @@ class _Wand:
         nh = np.cross(wh, [0, 0, 1.0])
         nh /= np.linalg.norm(nh)
         return p, np.c_[w, n, np.cross(w, n)] @ np.c_[wh, nh, np.cross(wh, nh)].T
+
+
+def _check_rod(ctx, W, watch):
+    """Turn the head to the lowered rod for a moment and work out anew how it lies in the hand. Returns by how many degrees the
+    robot was wrong, or None if it can't see it."""
+    from vision.aim import turn_head
+
+    from ..wand_eyes import head_angles
+
+    r, rod = ctx.robot, watch.on_frame
+    before = ctx.world.pose(W.item)[1][:, 2]
+    p, H = r.tcp_pose(W.hand)
+    ahead = H @ W.first_axis
+    ahead = np.array([ahead[0], ahead[1], 0]) / max(np.hypot(*ahead[:2]), 0.1)  # whichever way it has turned, it sticks out that way
+    turn_head(r.ctrl, *watch._clear_of_arms(*head_angles(r.m, r.d, r.base_pose()[2], p + 0.35 * ahead)))
+    rod.frames = []
+    r.wait(1.0)
+    if not rod.survey():
+        return None
+    W.axis_h = None
+    W.look()
+    return round(float(np.degrees(np.arccos(np.clip(before @ ctx.world.pose(W.item)[1][:, 2], -1, 1)))), 1)
 
 
 def _look_at_rod(ctx, W, watch, seconds=2.4):
@@ -216,18 +239,23 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         return SkillResult(False, [Check("play_pose_reachable", False, getattr(r, "last_unreachable", None), source="robot")], "play_pose_unreachable")
     if not r.arm_to(hand, q_goal[hand][0]):
         return SkillResult(False, [Check("arm_path_found", False, r.last_unreachable, source="robot")], "no_arm_path")
-    worst = 0.0
-    for k in range(int(3.5 / DT)):
-        f = 0.5 - 0.5 * np.cos(np.pi * min(1.0, (k + 1) / (3.0 / DT)))
-        W.look()
-        worst = max(worst, stream(0.0, np.pi / 2 + f * (DRAG - np.pi / 2), up_z + f * (HAND_Z - up_z)))
-    ctx.note("rod lowered", worst_ik_error=round(worst, 3), rod_in_hand=W.axis_h)
 
     def wrist():
         return {k: v for k, v in r.joint_effort().items() if k.startswith(hand) and "wrist" in k}
 
-    # what the wrist carries with nobody pulling depends on how far down the rod points: weigh it at three angles
-    levels, resting = (LOW, DRAG, HOP), []
+    worst, down = 0.0, []
+    for k in range(int(3.5 / DT)):
+        f = 0.5 - 0.5 * np.cos(np.pi * min(1.0, (k + 1) / (3.0 / DT)))
+        W.look()
+        e = np.pi / 2 + f * (DRAG - np.pi / 2)
+        worst = max(worst, stream(0.0, e, up_z + f * (HAND_Z - up_z)))
+        if e > HOP + 0.1:
+            down.append((e, wrist()))
+    ctx.note("rod lowered", worst_ik_error=round(worst, 3), rod_in_hand=W.axis_h)
+
+    # what the wrist carries with nobody pulling depends on how far down the rod points: weigh it at three angles, and for higher
+    # ones on the way down
+    levels, resting = [LOW, DRAG, HOP], []
     e = DRAG
     for lv in levels:
         got = []
@@ -237,6 +265,10 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
             if k * DT > 0.8:
                 got.append(wrist())
         resting.append({k: float(np.mean([g[k] for g in got])) for k in got[0]})
+    for at, got in down[::-1]:
+        if at > levels[-1] + 0.02:
+            levels.append(at)
+            resting.append(got)
 
     def pull():
         """How much harder a wrist motor works than the rod alone asks for, as a share of its limit."""
@@ -268,6 +300,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         log.append((round(t, 1), name))
 
     hard_stop = seconds + 60.0
+    checked, tugged, turns = 0.0, False, []
     while True:
         t += DT
         W.look()
@@ -282,6 +315,19 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         if plan == "dead" and until - t < 0.5:
             slack_load = load  # with the string slack there is nothing to feel: whatever is left is the scale's error
         peak["wrist_load"] = max(peak["wrist_load"], load)
+        if sees(ctx) and hasattr(watch, "leaves_head"):
+            tugged = tugged or load > 0.8 * TUG
+            lost = float(r.d.time) - ctx.world.seen.get(W.toy, -1e9) > 3.0 or watch.on_frame.misfits >= 5
+            if t - checked > 6.0 and not held and (lost or t - checked > 20.0 or (tugged and load < 0.5 * TUG)):
+                # a tug may have turned the rod in the hand, which the head doesn't see while it follows the cat
+                turned = watch.leaves_head(lambda: _check_rod(ctx, W, watch))
+                turns.append((round(t, 1), turned))
+                t += 1.8
+                until += 1.8
+                checked, tugged, tip_prev, hand_prev = t, False, W.tip(), from_base()
+                if turned is None or watch.on_frame.unsure:
+                    checked -= 12.0  # look again in 8 s, when the hand is somewhere else
+                continue
         near = cat is not None and float(np.linalg.norm(cat - toy[:2])) < 0.36
         if hasattr(ctx.world, "seen") and float(r.d.time) - ctx.world.seen.get(W.toy, -1e9) > 0.5:
             near = toy_still = False  # by camera and out of sight, its place is a guess, and a guess hangs still
@@ -420,7 +466,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         peak["tip_min_z"] = min(peak["tip_min_z"], float(np.median(heights)))
     base_moved = float(np.linalg.norm(np.array(r.base_pose())[:2] - base0[:2]))
     out = {"ended": end, "played_s": round(t, 1), "catches_counted": caught, "wand_turned_in_hand_deg": round(W.turned_deg(), 1),
-           "cat_at_the_robot_s": round(visits, 1), "log": log, "guard": dict(G.log)}
+           "cat_at_the_robot_s": round(visits, 1), "log": log, "guard": dict(G.log), "rod_checks_deg": turns}
     if end == "cat_took_the_toy":
         return SkillResult(False, [Check("wand_still_held", False, source="robot", detail="a person has to get the wand and its string back from the cat now")],
                            "cat_took_the_toy", out)
@@ -428,12 +474,13 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
     # ---- first only so far that the toy leaves the floor. A cat that still has it is felt there, and gets slack again: a rod
     # raised against its pull bends, and once snapped up at 10 m/s when the cat let go
     k = free = back = 0.0
+    az0 = None
     tries, pulls = 0, []
 
     def by_guess():
         return hasattr(ctx.world, "seen") and float(r.d.time) - ctx.world.seen.get(W.toy, -1e9) > 0.5
 
-    while free < 0.8 and k < 90.0:
+    while free < UP_S and k < 90.0:
         k += DT
         W.look()
         load = 0.6 * load + 0.4 * pull()
@@ -451,30 +498,28 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
             az += float(np.clip(over - az, -0.5 * DT, 0.5 * DT))
             if 0 < back < 0.5:
                 slack_load = load
-        el += float(np.clip((LOW if back > 0 else HOP) - el, -0.25 * DT, 0.25 * DT))
-        z += float(np.clip(HAND_Z - z, -0.25 * DT, 0.25 * DT))
-        free = free + DT if back <= 0 and el > HOP - 0.02 and G.arm_speed() > 0.05 else 0.0
+        if back > 0:
+            free, az0 = 0.0, None
+        elif el > HOP - 0.02 and G.arm_speed() > 0.05:  # only while the cat leaves the arm room to move
+            free += DT
+        if free > 0.8:  # all the way up, slowly, so that the toy is out of reach. The cat may still catch it on the way
+            az0 = az if az0 is None else az0
+            f = 0.5 - 0.5 * np.cos(np.pi * min(1.0, (free - 0.8) / 4.0))
+            az, el, z = az0 * (1 - f), HOP + f * (np.pi / 2 - HOP), HAND_Z + 0.1 * f
+        else:
+            fast = 0.6 if back > 0 and el > HOP else 0.25
+            el += float(np.clip((LOW if back > 0 else HOP) - el, -fast * DT, fast * DT))
+            z += float(np.clip(HAND_Z - z, -0.25 * DT, 0.25 * DT))
         stream(az, el, z)
     out["toy_pulled_back"] = tries
     log.append(("pulls", pulls[:12]))
-    if free < 0.8 and tries:  # it won't give it back: as when it pulls for long
+    if free < UP_S and tries:  # it won't give it back: as when it pulls for long
         r.set_gripper(hand, 0.06, 0.4)
         ctx.memory.get("held", {}).pop(hand, None)
         ctx.memory.get("tool_in_hand", {}).pop(hand, None)
         return SkillResult(False, [Check("wand_still_held", False, source="robot", detail="a person has to get the wand and its string back from the cat now")],
                            "cat_took_the_toy", out)
 
-    # ---- rod up again, slowly, so that the toy is out of reach
-    az0, el0, z0 = az, el, z
-    k = waited = 0
-    while k < 4.5 / DT and waited < 90.0 / DT:  # only while the cat leaves the arm room to move
-        W.look()
-        if G.arm_speed() > 0.05:
-            k += 1
-        else:
-            waited += 1
-        f = 0.5 - 0.5 * np.cos(np.pi * min(1.0, k / (4.0 / DT)))
-        stream(az0 * (1 - f), el0 + f * (np.pi / 2 - el0), z0 + f * (HAND_Z + 0.1 - z0))
     if sees(ctx) and hasattr(watch, "leaves_head"):  # the pull may have turned it in the hand, which its way back has to allow for
         before = W.ctx.world.pose(item)[1][:, 2]
         out["rod_looked_at"] = watch.leaves_head(lambda: _look_at_rod(ctx, W, watch))
@@ -491,6 +536,6 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
               Check("tip_min_height", peak["tip_min_z"] > 0.45, round(peak["tip_min_z"], 2), 0.45, "robot", "a lower tip could poke a face"),
               Check("wrist_pull_share", None, round(peak["wrist_load"], 2), TUG, "robot", "largest load on a wrist motor above its resting load"),
               Check("wand_still_held", all(r.touching(hand, ctx.world.body(item))), source="robot"),
-              Check("rod_up", k >= 4.5 / DT, source="robot", detail="the toy is off the floor, out of the cat's reach"),
+              Check("rod_up", free >= UP_S, source="robot", detail="the toy is off the floor, out of the cat's reach"),
               Check("cat_let_go", end != "cat_not_seen" and not held, end, source="perception")]
     return SkillResult.from_checks(checks, "play:", out)
