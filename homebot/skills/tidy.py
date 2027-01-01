@@ -710,6 +710,22 @@ def go_to(ctx: Context, place: str):
         if h not in ctx.memory.get("held", {}):
             ctx.robot.fold_arm(h)  # stays as it is if there is no clear way to fold
     goal = (loc["pos"][0], loc["pos"][1], np.radians(loc.get("yaw_deg", 0.0)))
+    if eyes_for(ctx):  # its wheels lead it 14 cm astray on a long way, enough to hit a door frame: stop on the way to look where it is
+        for _ in range(4):
+            x, y, _a = ctx.robot.base_pose()
+            way = ctx.robot.path_to(*goal)
+            if way is None or np.hypot(goal[0] - x, goal[1] - y) < 1.6:
+                break
+            for wx, wy, wyaw in way:  # the first stretch that is long
+                long = float(np.hypot(wx - x, wy - y))
+                if long > 1.6:
+                    f = 1.2 / long
+                    wx, wy = x + f * (wx - x), y + f * (wy - y)
+                if long > 0.5:
+                    break
+                x, y = wx, wy
+            if np.hypot(wx - goal[0], wy - goal[1]) < 0.3 or drive(ctx, (wx, wy, wyaw), "part of the way"):
+                break
     fail = drive(ctx, goal, f"to {place}")
     if fail and fail.outputs["drive"].get("stopped") == "stalled":  # ran into something: back off a little and look for another way
         ctx.robot.push_ahead(-0.10)

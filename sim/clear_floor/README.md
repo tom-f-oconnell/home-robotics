@@ -9,6 +9,9 @@ python -m homebot.run clear_floor --robot tall_onepost --seeds 0 1
 python -m homebot.run clear_floor --robot pitch_onepost --seeds 0 1
 ```
 
+Add `HOMEBOT_EYES=1` in front to have the robot find the things, and its own place in the room, with its head camera
+instead of reading them from the simulator. `HOMEBOT_LOOSE_PICTURES=folder` saves what it saw.
+
 | Part | Where |
 | --- | --- |
 | Room, things, where the vacuum can go | `scene.py`, `../rooms/room.py`, `../rooms/items.py` |
@@ -16,6 +19,7 @@ python -m homebot.run clear_floor --robot pitch_onepost --seeds 0 1
 | Skills: `survey_loose`, `pick_up`, `put_away`, `put_in`, `put_on`, `put_back_where_found`, `restore` | `homebot/skills/tidy.py` |
 | Where to stand to reach straight down | `homebot/reach.py` |
 | Routes the base can really drive (turn, straight, turn) | `homebot/nav.py` |
+| Finding loose things by camera and telling them apart | `robot/vision/floor.py`, `homebot/loose.py`, `homebot/eyes.py` |
 | Stand-in for the vacuum | `homebot/devices/vacuum.py` |
 
 Nothing in the skills names an object or a place in this scene. Grasps come from the thing's shape, and
