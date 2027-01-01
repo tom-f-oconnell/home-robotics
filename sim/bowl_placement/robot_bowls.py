@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 
@@ -39,6 +40,7 @@ SPOTS = {"simple": (121, 0, 0.0), "bowl_white": (121, 0, -0.14), "bowl_patterned
 DOWN = ((0.0, 0.0), (0.17, 0.0))  # (x, y) of two bowls upside down
 AIM = 14  # degrees further over than SPOTS when the robot puts a bowl in itself
 ROOM = 0.025  # m between the low arm and the rack's wires when a bowl goes in: the hand ends up to 11 mm off and is corrected
+FIRM = os.environ.get("HOMEBOT_GRIP_FIRM", "1") != "0"  # see press()
 LET_GO = 0.015  # m each finger opens to let go of a rim: further, and the finger inside pushes the bowl along by its wall
 STANDS = ((-90, -0.005, 0.0), (-90, 0.165, 0.0))  # clear of a plate at x -0.13; placements.STAND_AT with --place stand: printed stands that hold a bowl on edge
 XS = {0: (-0.02, 0.10), -90: (0.0, 0.17)}  # x of two bowls in the rack
@@ -61,6 +63,17 @@ def starts(bowl, place, seed, n=2):
     e = rng.uniform(-1, 1, (n, 4))
     xs = XS[h] if place == "edge" else (0.0, 0.17)
     return [(t + 6 * e[k, 0], h + 6 * e[k, 1], xs[k] + 0.01 * e[k, 2], y + 0.01 * e[k, 3]) for k in range(n)]
+
+
+def press(m, firm=FIRM):
+    """Fingers told to shut press with the servo's full force (40 N between both) on anything from 4 mm up. As modelled they only do so on wide
+    things: the force is a spring's, 2 N per mm of half thickness, 2.4 N a finger on a 5 mm rim. The real servo keeps pushing."""
+    for s in "rl":
+        a = m.actuator(f"{s}_gripper")
+        if firm:
+            k = float(a.forcerange[1]) / 0.002
+            a.biasprm[2] *= np.sqrt(k / a.gainprm[0])
+            a.gainprm[0], a.biasprm[1] = k, -k
 
 
 def build(robot, bowl, seed, poses, hand="stock", place=True, plates_to=-0.10):
@@ -87,6 +100,7 @@ def build(robot, bowl, seed, poses, hand="stock", place=True, plates_to=-0.10):
     m, d = env.model, env.data
     for k in range(len(poses)):
         P.put(m, d, k, np.array([-3.0 - 0.3 * k, -3.0, 0.01]), np.eye(3))
+    press(m)
     shape = P.Shape(bowl)
     if place:
         mujoco.mj_forward(m, d)
