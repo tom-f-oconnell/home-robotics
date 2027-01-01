@@ -48,21 +48,35 @@ first mapped; its bent map then led to the straightening step, so its rows are n
 | 60, tall_onepost | 99.9% of 94.3 m² | 1.0 / 5.0 cm | 12 of 12 | 1 / 0 | 7 of 10 | 7 of 10 |
 | 60, pitch_onepost | 99.9% of 94.3 m² | 4.5 / 15.6 cm | 10 of 12 | 0 / 0 | 9 of 10 | 8 of 10 |
 | 63, pitch_onepost | 100.0% of 41.1 m² | 1.1 / 3.0 cm | 11 of 11 | 0 / 0 | 9 of 10 | 7 of 10 |
-| 65, tall_onepost | 62.5% of 100.4 m² | 1.1 / 3.4 cm | 8 of 9 | 9 (one baseball bat) / 0 | 5 of 10 | 4 of 10 |
+| 65, tall_onepost, before it cleared its way | 62.5% of 100.4 m² | 1.1 / 3.4 cm | 8 of 9 | 9 (one baseball bat) / 0 | 5 of 10 | 4 of 10 |
+| 65, tall_onepost | 99.3% of 100.4 m² | 1.9 / 4.3 cm | 11 of 12 | 5 (bat 3) / 0 | 7 of 10 | 6 of 10 |
+| 67, tall_onepost, three things in doorways | 99.9% of 62.6 m² | 1.7 / 4.8 cm | 13 of 15 | 0 / ball of cords | 8 of 10 | not run |
 
 \* Driven before the change to how items are named, so with the older, less certain answers.
 
 - **Own place** in house 57 is measured after laying the whole map on the house as well as it goes, as straightening also turns its first pictures.
 - Mapping a house and looking at its furniture takes the robot 15 to 26 minutes and 32 to 67 m.
-- **Found** means its first answer for that name is the real thing: 94 of 118, and 14 of 20 in houses 63 and 65. It may also say "not found". The drives are older than these answers.
+- **Found** means its first answer for that name is the real thing: 94 of 118, and 14 of 20 in houses 63 and 65. House 67, new as well: 8 of 10. It may also say "not found", as
+  it does for the litter box in the last runs of 65 and 67. The drives are older than these answers.
 - **The dishwasher** was found in 5 of 12 runs until its size was counted as evidence: it is a plain grey box that the detector calls a trash can or a
   fridge, but its top is at 0.86 m and it is 0.6 m wide. Now it is found in 10 of 12, scoring 0.15 to 0.46. With the real one's sightings taken out, the
   best wrong answer scores 0.09, under the 0.12 that it takes to be believed. These runs were used to find that out, so they are no fresh test. In the other
   two it had only been seen once, from 3 m. In houses 63 and 65, new to it, it was found both times (0.13 and 0.40).
 - **Not sure? Go and look.** `go_to.py` now drives up to the best guess for a thing it hasn't found and names it again by three pictures from there.
   In house 60 (tall_onepost) that found the dishwasher, which it had missed, and took the trips from 7 to 8 of 10.
-- **A thing on the floor can shut off half a home.** In house 65 a baseball bat lies just inside the bedroom door. The robot bumped into it nine times,
-  found no way past, and never saw most of the bedroom or the bathroom behind it. It can't clear its own way yet.
+- **A thing on the floor can shut off half a home**, and the robot now sets it aside: it finds which loose thing bars the way, picks it up by camera
+  with the floor-clearing chore's code, and lays it on bare floor nearby. All on tall_onepost:
+  - House 65, a baseball bat just inside the bedroom door: bumped into it twice, then moved it 42 cm. It saw 99.0% of 100.4 m², up from
+    62.5%. Mapped once more with the newest code: bumped three times, moved it 52 cm, 99.3%.
+  - House 5, two things put in doorways: 20.1 of 40.8 m² could be reached as they lay. It took a toy mouse away (and lost it on the way, out of the
+    doorway) and saw 99.9%. It ran over a ball of cords and a plush mouse.
+  - House 73, new, three things in doorways: a ball of paper and a slipper set aside. In the first try the slipper stayed, as it found nowhere to
+    stand. It then got into the bedroom, but the bathroom behind has no way in for this robot even with a bare floor.
+  - House 67, never used before, three things in doorways: 25.9 of 72.6 m² could be reached as they lay. It set aside a ball of paper and, at the second
+    try, a teddy bear, and saw all four rooms. But it laid the bear where it was in the way again, and then found no grasp for it, so it ended the
+    drive in the living room instead of at its start.
+  - Of nine kinds tried one by one, a teddy bear slipped from the hand; a can, sock, paper, two toy mice, fork, slipper and the bat went well. A crumpled
+    garment wasn't tried properly: cloth is a stiff lump here.
 - In house 43 the robot can't get near six of the ten items, and in house 45 it hardly gets into the bathroom. A house without a
   knife block on the counter isn't scored on it.
 - **Drove to** means it ended within 1 m, facing it. It starts at an unknown place and does all items one after another. Misses are items
@@ -87,7 +101,9 @@ first mapped; its bent map then led to the straightening step, so its rows are n
   is 4 to 23 cm off, the robot fits the open dishwasher's shape to two depth pictures (0.2 to 2.4 cm, up to 3 degrees off), then the chore's own check of the
   furniture's edges takes over: 1 to 4 mm in 12 of 12 starts, six kitchens per robot. With a map 45 cm wrong it doesn't start (2 of 2).
   Whole load, tall_onepost, layout 15: first 23 cm and 3 degrees off, then 1.3 mm, and all 18 of 18 dishes in place with both racks pushed in, in 58 simulated
-  minutes. Same layout with pitch_onepost: stopped by us after 12 of 12 pieces. Layouts 16 to 18 are running. It doesn't open the machine itself here, and what
+  minutes. Same layout with pitch_onepost: stopped by us after 12 of 12 pieces. Layout 16: 19 of 20 with each
+  robot, both racks in, from 9.6 cm off to 0.3 mm (tall_onepost) and 2.0 mm (pitch_onepost). The same side plate was left out both times, as no place to stand
+  reaches its slot, so that isn't down to the map. Layout 18, tall_onepost: 20 of 21, from 11.1 cm off to 0.9 mm; a spoon found no way into the rack. 17 is running. It doesn't open the machine itself here, and what
   full_load.py takes from the simulator (how far the racks are out, finger contacts) it still does.
 - With wheels three times worse than assumed, its place was 14 cm off typically and 65 cm at worst (house 43, earlier version).
 - The maps of 5, 43 and 45 were made before the last changes to how it gets out of tight spots.
@@ -98,7 +114,7 @@ first mapped; its bent map then led to the straightening step, so its rows are n
   it feels what it bumps into.
 - The pictures are rendered, with faults like an OAK-D's whose sizes are guesses. Real rooms have reflections, sunlight and bare walls.
 - Nobody walks about, nothing moves, and all the doors inside are open.
-- Loose things are not put right in doorways. A robot this wide can't get past them, and it doesn't clear its own way yet.
+- Loose things stand right in doorways only with `--in-doors N`, so most rows of the table had none there.
 - The robot doesn't know its height map of the kitchen, so it can find a knife block but not yet work at it: the chores still use
   exact furniture models. For the litter box the two are being joined.
 

@@ -21,7 +21,7 @@ I found no wiring diagram, fuse, battery chemistry, battery current limit, batte
     MUJOCO_GL=egl python sim/power/energy.py --robot tall_onepost --chore unload --seed 3
     python sim/power/budget.py
 
-Realistic dishwasher, wide fingers for loading:
+Realistic dishwasher, wider hand for loading:
 
 | Run | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
@@ -77,6 +77,11 @@ needs are already in those totals, under [base drive](../../README.md#base-drive
   Nav2 has a [docking server](https://docs.nav2.org/tutorials/docs/using_docking.html) for this. The strips on the robot sit behind a relay, and the dock's
   contacts are live only once the robot is there, so a person or cat can't touch live metal.
   Servos and arms go to a resting pose and switch off while docked.
+
+## Battery life
+
+`battery_life.py` estimates the years until the battery is down to 80%: about 4 to 7 with a small computer and 2 to 6 h of chores a day.
+The table and its assumptions are in the [buying guide](../../BUYING_GUIDE.md#battery-life).
 
 ## Not known
 

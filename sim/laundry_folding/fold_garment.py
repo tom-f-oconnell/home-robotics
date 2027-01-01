@@ -178,6 +178,7 @@ HOOK_ABOVE = 0.037  # m above the cloth a fold was laid on: cloth this high near
 # meshes (10-15k vertices); Episode.hook_max scales it down for simplified ones.
 HOOK_MAX = 2
 RELEASE_MODES = ("in_place", "two_stage", "high")
+BACK_OUT, BACK_OUT_TO = 0.065, 0.12  # m back after a pull: 2.5 cm in, and the open finger 3.5 cm further; not nearer to the robot than this
 UNHOOKS = 1  # --unhooks: times in one release a hand may go back down to free cloth that came up with it
 # How far short of the shoulders the long top's hem corners are laid down. The grab is
 # 1.2 cm in from the corner, so the corner itself ends 2.3 cm short (LeHome allows 7.2).
@@ -334,7 +335,7 @@ class Episode:
         self.worst_ik = 0.0
         self.way_round = set()  # hands whose opening direction is fixed, sign included
         self.release_mode = RELEASE_MODES[0]
-        self.unhooks = UNHOOKS
+        self.unhooks, self.back_out = UNHOOKS, {}
         self.grab_height = GRAB_HEIGHT
         self.drop_clear = DROP_CLEAR
         self.drag_back = 0.0  # m, see carry(); set by a fold routine for the folds it suits
@@ -825,6 +826,7 @@ class Episode:
                 drop[s][0] += np.clip(2 * line - grab[s][0] - drop[s][0], -SQUARE_MAX, SQUARE_MAX)
         top = {}
         floor = {s: grab[s][2] for s in sides}
+        thick = {s: self.top_at(grab[s][:2]) - floor[s] for s in sides}  # of what is taken: it lies that much higher afterwards
         tip = self.tip if tip is None else tip
         back = TIP_BACK if tip else 0.0
         entry = {}  # under_edge: the TCP on the way in, with the fingers open; `grab` is where it is once they are shut
@@ -858,16 +860,19 @@ class Episode:
             via = {s: [grab[s] + [0, 0, lift[s]], 0.5 * (grab[s] + drop[s]) + [0, 0, lift[s] + rise]] for s in sides}
         self.stage = f"fold {self.folds_done + 1}" + (" again" if again else "")
         hover = {s: grab[s] + [0, 0, 0.06] for s in sides}
-        away = {s: drop[s] + [0, 0, 0.08] for s in sides}  # as far as release() lifts
+        self.back_out = {}
+        if under_edge and getattr(self, "drawing", False):  # the cloth wasn't turned over, so a finger is still under it: see release()
+            self.back_out = {s: np.array([max(BACK_OUT_TO, drop[s][0] - BACK_OUT) - drop[s][0], 0.0, 0.0]) for s in sides}
+        away = {s: drop[s] + self.back_out.get(s, 0.0) + [0, 0, 0.08] for s in sides}  # as far as release() lifts
         self.grabs, self.slid_on, self.from_side = grab, floor, under_edge
         k = len(via[sides[0]])
         tilt = [tip * (1 - (i + 1) / (k + 1)) for i in range(k)] if under_edge else [0.0] * k  # on the way over
         if under_edge:
             def way(s):
-                return lambda ahead: [entry[s] - back * ahead + [0, 0, 0.06], entry[s] - back * ahead, entry[s], grab[s], *via[s], drop[s], away[s]]
+                return lambda ahead: [entry[s] - back * ahead + [0, 0, 0.06], entry[s] - back * ahead, entry[s], grab[s], *via[s], drop[s], *([drop[s] + self.back_out[s]] if self.back_out else []), away[s]]
 
-            odir, gap, turned, q_hover = self._plan_hands({s: way(s) for s in sides}, odir, leans=[tip] * 4 + tilt + [0.0, 0.0],
-                                                           opened=[grip_open] * 3 + [GRIP_CLOSED] * (k + 1) + [GRIP_RELEASE] * 2)
+            odir, gap, turned, q_hover = self._plan_hands({s: way(s) for s in sides}, odir, leans=[tip] * 4 + tilt + [0.0] * (3 if self.back_out else 2),
+                                                           opened=[grip_open] * 3 + [GRIP_CLOSED] * (k + 1) + [GRIP_RELEASE] * (3 if self.back_out else 2))
             hover = {s: way(s)(self.tip_dir[s])[0] for s in sides}
         else:
             odir, gap, turned, q_hover = self._plan_hands(
@@ -952,7 +957,7 @@ class Episode:
         if self.firm:
             self.note("held", hardest_pull_N={s: round(self.sim.pulled.get(s, 0.0), 2) for s in sides},
                       limit_N=self.sim.hold_limit, lost=[s for s in sides if s not in self.sim.holds])
-        self.release({s: (drop[s], odir[s]) for s in sides}, {s: top[s] + HOOK_ABOVE for s in sides})
+        self.release({s: (drop[s], odir[s]) for s in sides}, {s: top[s] + max(HOOK_ABOVE, thick[s] + 0.02) for s in sides})
         self.note("let go", near_fingers={s: self.caught(s) for s in sides}, keys=self.keys(),
                   cloth_top_near_hand_mm={s: round((self.cloth_near(s)[1] - TT) * 1000) for s in sides})
         # Did the cloth stay where it was put? Where the bit each hand held is, against
@@ -1213,6 +1218,10 @@ class Episode:
         out from under an edge), lift and open again. Each such attempt is counted in
         shake_offs, and --unhooks says how many a release may make.
 
+        After a pull (self.back_out) the lower finger is still under the edge it went in at, so the hand first
+        leaves the way it came in, along the table. Rising straight up, it took a thick near edge 14 cm up with it
+        (hal, adult50_top_tall, fold 3).
+
         (Until 2026-12-29 later attempts also shook the hand 1.5 cm sideways at the
         stack. That knocked cloth back, 1.8 cm on the full-resolution short top and 10 cm
         on a coarse long top, and near the edge of the arm's reach the shake itself
@@ -1237,6 +1246,12 @@ class Episode:
             self.move(0.8, {}, {s: GRIP_RELEASE for s in sides})
             self.wait(0.2)
             report("opened where it stopped", 0.0)
+            if self.eyes is None:  # a thick fold is that high without the hand's help; cloth that hangs on it gets as high as the risen fingertips
+                floor = {s: max(floor[s], min(self.cloth_near(s)[1] + 0.015, base[s][2] - fn.FINGER_REACH + lift - 0.01)) for s in sides}
+            if self.back_out:
+                base = {s: base[s] + self.back_out[s] for s in sides}
+                go(0.0, 0.8)
+                report("backed out", 0.0)
         else:
             if mode == "two_stage":
                 self.move(0.5, {}, {s: GRIP_SLACK for s in sides})

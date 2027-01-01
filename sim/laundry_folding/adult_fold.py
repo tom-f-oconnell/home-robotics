@@ -176,6 +176,13 @@ class Adult:
         inward = np.array([-u[1], u[0], 0.0]) * -sign
         return np.array([x, self.end_edge(x, sign), fg.TT]) + self.inset * inward, inward
 
+    def wide_enough(self, grab):
+        """How far each finger opens (m from the middle) to go round the edge at `grab`. A strip's end turned over once is up to 5 cm high, and hands open
+        4 cm took hold of a part of it that slid out as they rose (hal, adult49_roll_tall)."""
+        c = self.plan_cloth()
+        high = max(float(np.quantile(c[np.hypot(c[:, 0] - g[0], c[:, 1] - g[1]) < 0.03, 2], 0.98)) for g in grab.values()) - fg.TT
+        return float(np.clip((high + 0.02) / 2, fg.GRIP_OPEN, fg.GRIP_RELEASE))
+
     def across(self, ys, line, spread=False, even=False):
         """Turn the near side over the line x = `line`, with the hands at the two `ys`. `spread`: pull the cloth taut
         between the hands if the arms reach. `even`: where one hand can't reach far enough, both lay down nearer by as much: clipped
@@ -200,7 +207,7 @@ class Adult:
         # Laid down up to 6 cm nearer if it can't reach that far.
         for nearer, slack in ((0.0, 0.0), (0.0, TAUT), (0.03, TAUT), (0.06, TAUT)):
             to = {s: drop[s] - [nearer if even or drop[s][0] > FAR - 0.03 else 0, (slack if s == "l" else -slack) if spread else 0, 0] for s in drop}
-            if self.carry(grab, to, odir, peak=True, soft=True, under_edge=True):
+            if self.carry(grab, to, odir, peak=True, soft=True, under_edge=True, grip_open=self.wide_enough(grab)):
                 drop = to
                 break
         else:
@@ -626,7 +633,7 @@ class Adult:
                 break
             self.drawing = True
             try:
-                if not self.harder(lambda: self.carry(grab, drop, {s: np.array([1.0, 0, 0]) for s in grab}, lift=0.015, rise=0.0, under_edge=True, soft=True)):
+                if not self.harder(lambda: self.carry(grab, drop, {s: np.array([1.0, 0, 0]) for s in grab}, lift=0.015, rise=0.0, under_edge=True, soft=True, grip_open=self.wide_enough(grab))):
                     continue
             finally:
                 self.drawing = False
@@ -781,6 +788,7 @@ def lay_out():
     fg.TABLE.update(TABLE)
     for k in fg.CENTRE:
         fg.CENTRE[k], fg.BASE_YAW[k] = (MIDDLE, 0.0), 0.0
+    fg.UNHOOKS = 3  # one was not enough twice on thick edges (hal, adult49_roll_tall, adult50_top_tall)
     fn.FACES, fn.CLOTH_RADIUS = True, 0.1  # as in run_grab_sweep.sh
     fn.SHAPE_PRESS, fg.GRIP_FORCE = 4.0, 10.0  # harder fingers: clean in 14 of 16 cases of run_edge_sweep.sh, softer 10. 10 N slips less than 5 (grip_bench.py)
     fg.GRIP_CLOSED, fg.DROP_CLEAR = GRIP / 2, CLEAR
@@ -817,6 +825,7 @@ def paper(kind, asset, seed, eyes=False):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--robot", default="tall_onepost")
+    ap.add_argument("--hand", help="other hands than stock: wide_low (18 cm hand on the low right arm), wide_250 (on both), see robot/aharobot/variants.py")
     ap.add_argument("--garment", choices=("top_short", "pant_long", "pant_short"), default="top_short")
     ap.add_argument("--assets", default="Seen_0", help="comma-separated names from garments.ASSETS, or all")
     ap.add_argument("--seed", type=int, default=0)
@@ -841,7 +850,7 @@ def main():
                     " the silicone pads of the parts list on the fingers' inner faces")
     ap.add_argument("--out", type=Path, default=Path("fold_runs/adult"))
     a = ap.parse_args()
-    fg.au.use_robot(a.robot)
+    fg.au.use_robot(a.robot, a.hand)
     lay_out()
     fg.GRIP_CLOSED = a.grip / 2
     if a.force:

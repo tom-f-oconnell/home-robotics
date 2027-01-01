@@ -10,7 +10,7 @@ import numpy as np
 
 from ..core import Check, Context, SkillResult, skill
 from ..eyes import look, sees
-from ..robot import SelfContactRefused, rot_about, slerp, tcp_frame
+from ..robot import SIDE, SelfContactRefused, rot_about, slerp, tcp_frame
 
 OTHER = {"left": "right", "right": "left"}
 
@@ -978,6 +978,16 @@ def _stick_up(ctx: Context, item: str, home):
     return np.asarray(home, float) + [0, 0, 0.25], np.asarray(home, float) + [0, 0, tip["pos"][2] + 0.10]
 
 
+def _roomy_line(r, hand, poses, seed, ignore):
+    """Robot.arm_line from this arm shape, with room between the arm's own parts if that can be had: a line that only just misses
+    the robot itself on paper ends up pressing on it once the pose is corrected by a few mm."""
+    for gap in (0.012, 0.006, None):
+        line = r.arm_line(hand, poses, seed=seed, ignore=ignore, tol=0.006, self_gap=gap)
+        if line is not None:
+            return line
+    return None
+
+
 def shape_then_drive_in(ctx: Context, hand: str, poses, base, back: float, ignore, label: str, stick=None):
     """Stand at `base` (or close to it) with the hand at the first of `poses`, in an arm shape that can
     go on through the others in straight lines (see Robot.arm_line). The arm unfolds up to `back`
@@ -1019,7 +1029,7 @@ def shape_then_drive_in(ctx: Context, hand: str, poses, base, back: float, ignor
         if fail:
             return fail, None
         # the base stops a little off: the same shape, for where it really stands
-        line = r.arm_line(hand, poses, seed=q0, ignore=ignore, tol=0.006)
+        line = _roomy_line(r, hand, poses, q0, ignore)
         if line is not None:
             break
         ctx.note("arm line lost after arriving", why=r.last_unreachable, stands=r.base_pose(), wanted=b)
@@ -1265,6 +1275,47 @@ def _jiggle(r, hand, place, by, down=0.004):
 
 
 
+def _line_from_here(ctx: Context, hand: str, poses, item: str):
+    r = ctx.robot
+    return _roomy_line(r, hand, poses, np.array([r.d.ctrl[a] for a in r.ctrl.aids[SIDE[hand]]]), item_bodies(ctx, item))
+
+
+def _lower(ctx: Context, hand: str, qs, place, caught: float = np.inf) -> float | None:
+    """Follow the joint waypoints down to `place`, but stop and go back up when the arm meets something: a joint then falls
+    behind by much more than it does in free air. Once it is `caught` metres down, the thing stands in its cup, and sticks only because
+    it is held a little askew: then ease off and leave it there to be let go of. Returns the worst lag (rad) or None if it had to go back
+    (r.lowered: from how far down, m)."""
+    r = ctx.robot
+
+    def lag():
+        a = r.ctrl.aids[SIDE[hand]]
+        return np.array([r.d.ctrl[i] for i in a])[1:] - np.array([r.d.qpos[i] for i in r.ctrl.qadr[SIDE[hand]]])[1:]
+
+    free, worst, done, top = lag(), 0.0, [], float(r.tcp_pose(hand)[0][2])
+    start = np.array([r.d.ctrl[i] for i in r.ctrl.aids[SIDE[hand]]])
+    for q in qs:
+        r.move_joint_targets({hand: q}, 1.5 / len(qs))
+        done.append(q)
+        worst = max(worst, float(np.abs(lag() - free).max()))
+        if worst > LAG_RAD:
+            down = r.lowered = top - float(r.tcp_pose(hand)[0][2])
+            if down > caught:
+                ctx.note("put back: stuck in its cup, so let go there", lag_rad=round(worst, 3), down_m=round(down, 3))
+                r.move_joint_targets({hand: 0.5 * (np.asarray(q) + np.asarray(done[-2] if len(done) > 1 else start))}, 0.4)
+                return worst
+            ctx.note("put back: met something on the way down", lag_rad=round(worst, 3), down_m=round(down, 3), after=f"{len(done)} of {len(qs)}")
+            for b in [*done[-2::-1], start]:
+                r.move_joint_targets({hand: b}, 1.5 / len(qs))
+            return None
+    r.follow_line(hand, [], 1.0, place)
+    return worst
+
+
+FEEL = 0.012  # m: how far to the side to feel for the cup. With the wand that far off, the cup's mouth still guides it home
+LAG_RAD = 0.10  # measured: 0.001 to 0.04 in free air, 0.13 and more with the wand 4 cm off its cup
+# how far down it stuck, rise 0.1, cup 88 mm deep with its mouth: 27 mm with the wand 12 mm off, 20 mm at 25 off, 17 mm at 40 off (on the rim)
+
+
 @skill(start="the hand holds the tool",
        success="the tool is back within 3 cm of its home position from the tool database and the hand is empty",
        recovery="if it fell, pick it up again (pick_tool) and retry", hands="one", tags=("tool", "place"))
@@ -1355,7 +1406,45 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
         if loc.get("jiggle_m"):
             _jiggle(r, hand, place, loc["jiggle_m"])
     else:
-        r.follow_line(hand, legs[0], 1.5, place)
+        again = ctx.memory.setdefault("met_something", set())
+        look_at_held = ctx.memory.get("look_at_held", {}).get(item) if sees(ctx) and item in again else None
+        if look_at_held is not None and look_at_held():  # how it stands in the hand now, over its place
+            tool["rel"] = item_grasp_rel(ctx, item, [hand])[hand]
+            home, home_yaw, targets = aim()
+            above, place, out = targets[hand]
+            line = _line_from_here(ctx, hand, targets[hand], item)
+            if line is None:
+                return SkillResult(False, [Check("one_arm_shape_found", False, r.last_unreachable, source="robot")], "no_arm_line_after_looking")
+            r.follow_line(hand, line[0], 0.8, above)
+            legs = line[1:]
+        depth = loc.get("cup_depth_m")  # of the cup it stands in, if it does, with a mouth that guides it
+        worst = _lower(ctx, hand, legs[0], place)
+        if worst is None and depth is not None:
+            # on the rim of its cup, or caught in the mouth of it: a little to the side, and feel again. Let go in the mouth only
+            # if it went in nowhere, and where it got furthest down: from there it slides home often, but not always
+            a = FEEL * np.sqrt(0.5)
+            felt, caught = [(r.lowered, legs, place)], rise - depth + 0.014
+            for dx, dy in ((FEEL, 0), (-FEEL, 0), (0, FEEL), (0, -FEEL), (a, a), (-a, -a), (a, -a), (-a, a)):
+                to = [(q + [dx, dy, 0.0], A) for q, A in (above, place, out)]
+                line = _line_from_here(ctx, hand, to, item)
+                if line is None:
+                    continue
+                r.follow_line(hand, line[0], 0.5, to[0])
+                worst = _lower(ctx, hand, line[1], to[1])
+                legs = line[1:]
+                if worst is not None:
+                    ctx.note("put back: felt its way into the cup", to_the_side_m=(round(dx, 3), round(dy, 3)))
+                    break
+                felt.append((r.lowered, legs, to[1]))
+            if worst is None:
+                far, legs, at = max(felt, key=lambda o: o[0])
+                if far > caught:
+                    worst = _lower(ctx, hand, legs[0], at, caught)
+        again.discard(item)
+        if worst is None:  # it is still in the hand, for another try
+            again.add(item)
+            return SkillResult(False, [Check("way_down_free", False, source="robot", detail="the arm fell behind: the tool met something")], "put_back:met_something")
+        ctx.note("put back: way down", lag_rad=round(worst, 3))
     put = ctx.world.pose(item)
     r.set_gripper(hand, min(r.max_opening, r.gripper_opening(hand) + 0.03))
     if legs is None:

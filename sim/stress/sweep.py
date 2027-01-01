@@ -36,16 +36,19 @@ def _rows(out):
 
 
 def read_load(out):
-    """Each dish by its last try."""
-    parts, why = {}, {}
+    """Each dish by where it is at the end, after every dish has been tried and the racks are in."""
+    parts, why, over = {}, {}, None
     for r in _rows(out):
         if "item" in r and "ok" in r:
             parts[r["item"]] = bool(r["ok"])
             if not r["ok"]:
                 why[r["item"]] = f"{r.get('stage')}: {' | '.join(map(str, r.get('notes', [])))[-200:]}"
-        elif "loaded" in r and isinstance(r.get("dishes"), dict):  # the count after everything has settled
-            parts |= {k: bool(v) for k, v in r["dishes"].items()}
-    return parts, why
+        elif "loaded" in r and "fails" in r:
+            over = r
+    if over is None:
+        return {}, {}
+    parts = {k: k not in over["fails"] for k in {**parts, **over["fails"]}}
+    return parts, {k: f"{why.get(k, '')} at the end: {v}" for k, v in over["fails"].items()}
 
 
 def read_unload(out):
@@ -105,6 +108,8 @@ def read_wet(out):
 HAND, DL, DS = "sim/hand_washing/", "sim/dishwasher_loading/scripts/", "sim/design_study/"
 TRIALS = [DL + "aharobot_trials.py", "--robot", R, "--dishwasher", "real", "--controller-wrist", "--cup-mode", "roll_over", "--item-jitter", "0.02",
           "--types", "fork", "table_knife", "spoon", "teaspoon", "dinner_plate", "side_plate", "mug", "glass", "--seeds", "{seed}", "--out", "{tmp}"]
+BOWLS = [DL + "aharobot_trials.py", "--robot", R, "--dishwasher", "real", "--controller-wrist", "--bowl-mode", "roll_over", "--hand", "wide_flat_pads",
+         "--item-jitter", "0.02", "--types", "bowl", "mug", "dinner_plate", "fork", "--seeds", "{seed}", "--out", "{tmp}"]  # the 18 cm hand
 EYES = {"HOMEBOT_EYES": "1"}
 # name: (command after faults.py, environment, reader). "_cam": the robot goes by its cameras; else it is told where things are
 CHORES = {
@@ -116,6 +121,7 @@ CHORES = {
     "detergent_cam": (["sim/detergent/dose.py", "--robot", R + "_tray", "--washer", "front", "--eyes", "--seeds", "{seed}"], {}, read_dose),
     "load": (TRIALS, {}, read_trials),
     "load_cam": (TRIALS + ["--vision"], {}, read_trials),
+    "bowl": (BOWLS, {}, read_trials),
     "unload": ([DS + "unload_onepost.py", "--robot", R, "--seeds", "{seed}"], {}, read_unload),
     "cycle": (["sim/dishwasher_cycle/run_cycle.py", "--robot", R, "--seeds", "{seed}"], {}, read_cycle),
     "cycle_cam": (["sim/dishwasher_cycle/run_cycle.py", "--robot", R, "--camera", "--seeds", "{seed}"], {}, read_cycle),
@@ -136,7 +142,7 @@ def one(chore, fault, seed, tmp, limit):
     t = time.time()
     with open(folder / "log", "w") as f:
         try:
-            code = subprocess.run(argv, cwd=ROOT, env={**os.environ, "MUJOCO_GL": "egl", "OMP_NUM_THREADS": "1", "HOMEBOT_ROBOT": R, **env}, stdout=f, stderr=subprocess.STDOUT, timeout=limit).returncode
+            code = subprocess.run(argv, cwd=ROOT, env={**os.environ, "MUJOCO_GL": "egl", "OMP_NUM_THREADS": "1", "HOMEBOT_ROBOT": R, "STRESS_SEED": str(seed), **env}, stdout=f, stderr=subprocess.STDOUT, timeout=limit).returncode
         except subprocess.TimeoutExpired:
             code = "too long"
     out = (folder / "log").read_text(errors="replace")
