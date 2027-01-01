@@ -41,9 +41,9 @@ HEIGHT = {"litter box": (0.0, 0.4), "cat bowls": (0.0, 0.2), "knife block": (0.5
           "dishwasher": (0.1, 0.9), "folding table": (0.2, 0.9), "dresser": (0.1, 1.0), "bed": (0.1, 0.9), "sink": (0.3, 1.2)}
 # How high its top is (m). A dishwasher is made to fit under a worktop, so its top is at 0.82 to 0.88 m; by its looks alone the
 # detector calls a plain grey one a trash can or a fridge.
-TOP = {"dishwasher": (0.72, 0.95), "fridge": (1.1, 2.3), "trash can": (0.15, 0.8)}
+TOP = {"dishwasher": (0.72, 0.95), "fridge": (1.1, 2.3), "trash can": (0.15, 0.8), "litter box": (0.08, 0.65)}
 # A thing with its top there and this long a side on the floor plan (m; the longer one, turned by up to 45 degrees) is likelier to be one
-FITS = {"dishwasher": (0.5, 0.95)}
+FITS = {"dishwasher": (0.5, 0.95), "litter box": (0.38, 0.75)}
 LIKE = 1.6
 
 # Asked as well, so that a cupboard isn't the best dishwasher in sight
@@ -212,7 +212,10 @@ def gather(hits, words, names, wanted) -> list:
         # the four clearest looks, and how much they say for each name on average. Adding up the best looks for each name on its own
         # made a hamper seen fifty times a certain litter box, a certain bin and a certain hamper at once
         clear = lambda x: x["p"].max() * (0.6 if x["edge"] else 1) * (1 if x.get("far", 0.0) < 2.5 else 0.7)  # noqa: E731
-        P = np.array([x["p"] * (0.7 if x["edge"] else 1) for x in sorted(g["hits"], key=clear)[::-1][:4]])
+        looks = {}
+        for x in sorted(g["hits"], key=clear)[::-1]:  # one from each picture: a handle or a corner in the same one is no second look
+            looks.setdefault(x["k"], x)
+        P = np.array([x["p"] * (0.7 if x["edge"] else 1) for x in list(looks.values())[:4]])
         s = P.sum(0) / max(len(P), 2)
         for i, nm in enumerate(names):
             lo, hi = words[nm][1:]

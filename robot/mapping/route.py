@@ -32,7 +32,10 @@ class Part:
     """A square cut out of a floor map."""
 
     def __init__(self, f, ix, iy, n):
-        self.x0, self.y0, self.n = f.x0 + ix * CELL, f.y0 + iy * CELL, n
+        self.x0, self.y0, self.n, self.at = f.x0 + ix * CELL, f.y0 + iy * CELL, n, (ix, iy)
+
+    def cut(self, a):
+        return a[self.at[1]: self.at[1] + self.n, self.at[0]: self.at[0] + self.n]
 
     def cell(self, p):
         return np.floor((np.asarray(p)[..., :2] - [self.x0, self.y0]) / CELL).astype(int)
@@ -44,13 +47,8 @@ class Part:
 class Routes:
     def __init__(self, state, fmap, start, body, grow=0.05, back=True):
         """state: FloorMap.state(); start: (x, y, yaw); body: (x0, x1, half width) of the base, m."""
-        # only the part of the map that has anything on it: the search grows with its area
-        iy, ix = np.nonzero(state)
-        pad = int(1.2 / CELL)
-        x0, y0 = ((max(0, v.min() - pad) // STEP) * STEP for v in (ix, iy))
-        n = min(fmap.n - max(x0, y0), max(ix.max() - x0, iy.max() - y0) + pad)
-        fmap = Part(fmap, x0, y0, n)
-        state = state[y0: y0 + n, x0: x0 + n]
+        fmap = self.part(state, fmap)
+        state = fmap.cut(state)
         self.f, self.body, self.start, self.grow = fmap, body, np.asarray(start, float), grow
         bad = (state != FREE).astype(np.float32)
         # the robot stands where it stands: what it covers now can't be taken
@@ -89,6 +87,14 @@ class Routes:
         self.s0 = s0
         self.dist, self.prev = dijkstra(self.g, indices=s0, return_predecessors=True) if s0 is not None else (np.full(n, np.inf), np.full(n, -1))
         self.dist3 = self.dist.reshape(16, N, N)
+
+    @staticmethod
+    def part(state, fmap):
+        """Only the part of the map that has anything on it: the search grows with its area."""
+        iy, ix = np.nonzero(state)
+        pad = int(1.2 / CELL)
+        x0, y0 = ((max(0, v.min() - pad) // STEP) * STEP for v in (ix, iy))
+        return Part(fmap, x0, y0, min(fmap.n - max(x0, y0), max(ix.max() - x0, iy.max() - y0) + pad))
 
     def _shift(self, A, a, b):
         """A at the near and the far end of a move by (a, b) lattice steps."""

@@ -6,7 +6,7 @@
 What is low, small and stands by itself on the map may be a loose thing. If there would be a way with all of those gone, the first one
 that this way runs into is the one to move. The robot drives up to it, looks again, and only if it is still there asks its base to
 pick it up and set it down on bare floor beside the way:
-    base.set_aside((x, y), floor cells it may cover (n, 2)) -> dict(moved=bool, to=(x, y), outline=points (n, 2) on it there, size=m, why=...), all in the robot's frame as it stands then
+    base.set_aside((x, y), floor cells it may cover (n, 2), the best middles for it (k, 2)) -> dict(moved=bool, to=(x, y), outline=points (n, 2) on it there, size=m, why=...), all in the robot's frame as it stands then
 """
 
 from __future__ import annotations
@@ -51,8 +51,8 @@ def loose_things(fm, st):
     return out
 
 
-def places(floor, outline, near, most=40, margin=0.04, cell=CELL):
-    """Where a thing fits on the floor cells `floor` (n, 2): [(x, y, turn)], nearest to `near` first. outline: points (m, 2) on it,
+def places(floor, outline, near, most=40, margin=0.04, cell=CELL, good=None):
+    """good: points (k, 2) near which it does no harm; anywhere else only if it fits at none of them. Where a thing fits on the floor cells `floor` (n, 2): [(x, y, turn)], nearest to `near` first. outline: points (m, 2) on it,
     from its middle, as it is held now; turn is from there."""
     lo = floor.min(0) - 1.2
     shape = np.ceil((floor.max(0) + 1.2 - lo) / (cell / 2)).astype(int)[::-1]  # on a finer grid: the cells may lie askew
@@ -74,6 +74,9 @@ def places(floor, outline, near, most=40, margin=0.04, cell=CELL):
         for x, y in p[(ix % 6 == 0) & (iy % 6 == 0)]:
             out.append((float(x), float(y), float(turn)))
     out.sort(key=lambda g: math.hypot(g[0] - near[0], g[1] - near[1]))
+    if good is not None and len(good):
+        fine = [g for g in out if np.hypot(*(np.asarray(good) - g[:2]).T).min() < 0.09]
+        out = fine or out
     return out[:: max(1, len(out) // (4 * most))][:most]
 
 
@@ -93,6 +96,7 @@ class ClearWay:
         self.e, self.left = e, most
         self.no = []  # (x, y): where it didn't work
         self.tried = []  # (x, y of the thing, x, y of the robot): it gets a second try from elsewhere, as the arm may fit from there
+        self.grow = 0.05  # the room to spare that it planned with
         self.log = []  # what was done, for the report
 
     def blocker(self, st, pick):
@@ -127,6 +131,7 @@ class ClearWay:
             if k2 is not None and np.isfinite(r2.dist[k2]):
                 gone, r, k = there, r2, k2
         hit = [t for t in hit if (gone[t.cells] == FREE).all()]
+        self.grow = grow
         return (hit[0], way, when) if hit else None
 
     def _floor(self, st, t, when, reach=2.2):
@@ -136,6 +141,39 @@ class ClearWay:
         iy, ix = np.nonzero(ok)
         p = np.c_[self.e.map.centre(ix, iy)]
         return p[np.hypot(*(p - t.mid).T) < reach]
+
+    def harmless(self, st, t, floor, enough=12, tries=40):
+        """Points of `floor`, nearest first, where the thing would shut nothing off: not only the way it is about to go stays open, but
+        every place that it can get to with the thing gone. Otherwise it is soon in the way again, perhaps behind the robot."""
+        e, size = self.e, max(t.size, 0.2) / 2 + 0.1
+        gone = st.copy()
+        gone[t.cells] = FREE
+        reach = lambda s: np.isfinite(Routes(s, e.map, e.pose, e.b.body, self.grow).dist3).any(0)  # noqa: E731
+        before, part = reach(gone), Routes.part(gone, e.map)
+        q = np.round(floor / 0.2).astype(int)
+        _, i = np.unique(q, axis=0, return_index=True)
+        c = floor[i]
+        gx, gy = e.map.centre(*np.meshgrid(np.arange(e.map.n), np.arange(e.map.n)))
+        free = cv2.distanceTransform((gone == FREE).astype(np.uint8), cv2.DIST_L2, 5) * CELL
+        j = e.map.cell(c)
+        c = c[free[j[:, 1], j[:, 0]] > min(t.size, 0.5) / 2]  # room for most things of this size; the hand finds out which way round
+        c = c[np.hypot(*(c - e.pose[:2]).T) > 0.35]
+        c = c[np.argsort(np.hypot(*(c - t.mid).T))]
+        out = []
+        for p in c[:: max(1, len(c) // tries)]:
+            near = np.hypot(gx - p[0], gy - p[1])
+            there = gone.copy()
+            there[(near < size) & (there == FREE)] = TAKEN
+            after = reach(there)
+            iy, ix = np.nonzero(before & ~after)
+            x, y = part.centre(ix * STEP, iy * STEP)
+            # beside the thing it can't stand, of course; only what lies further off counts
+            if (np.hypot(x - p[0], y - p[1]) > size + 0.75).sum() * (STEP * CELL) ** 2 > 0.15:
+                continue
+            out.append(p)
+            if len(out) >= enough:
+                break
+        return np.array(out).reshape(-1, 2)
 
     def open(self, pick) -> bool:
         e = self.e
@@ -196,7 +234,8 @@ class ClearWay:
             return self._gave_up(t, entry, "no floor to put it on")
         stood, back = e.pose, inverse(e.pose)
         c, s = math.cos(back[2]), math.sin(back[2])
-        res = e.b.set_aside(compose(back, (*t.mid, 0))[:2], floor @ np.array([[c, s], [-s, c]]) + back[:2])
+        here = lambda p: p @ np.array([[c, s], [-s, c]]) + back[:2]  # noqa: E731
+        res = e.b.set_aside(compose(back, (*t.mid, 0))[:2], here(floor), here(self.harmless(st, t, floor)))
         e.driven, e.turned = e.driven + 1.5, e.turned + 1.5
         entry |= {k: v for k, v in res.items() if k not in ("to", "outline")}
         if res.get("moved"):
