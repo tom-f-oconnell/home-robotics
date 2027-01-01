@@ -1,4 +1,5 @@
-"""The OAK-D watches for the cat with its own chip, and works out depth beside it. Run this file to see how well a real one does:
+"""The OAK-D watches for the cat with its own chip, and works out depth beside it. Run this file to see how well a real one does.
+On a Raspberry Pi, robot/compute/setup_pi.sh installs what it needs. On another computer:
 
     python3 -m venv ~/oak && . ~/oak/bin/activate          # Windows: python -m venv oak, then oak\\Scripts\\activate
     pip install depthai opencv-python numpy
@@ -9,7 +10,7 @@
 
 Plug the camera into a blue (USB 3) port, and its own power supply too. The detector (YOLOv6-nano) is downloaded once, 10 to 20 MB, so the computer needs the
 internet the first time. Pictures with what it found go to oak_cat_pictures/, stay on your computer, and aren't needed by anyone.
-Send back only the last line. It works on a Raspberry Pi too.
+Send back only the last line.
 
 On the robot: cam = OakCat(); cam.start(); then cam.boxes() for homebot/cat_detector.BoxEyes, and cam.send("rear", picture) for the base's own
 cameras, whose pictures the same detector goes through.

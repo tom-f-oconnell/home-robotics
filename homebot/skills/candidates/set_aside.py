@@ -107,22 +107,27 @@ def places(ctx, item, top, keep_clear=None, gap=0.05, step=0.03, margin=0.015):
         near = (np.hypot(*np.moveaxis(np.maximum(d, 0), -1, 0)) < 0.06).sum(1)
         front = ((d[..., 0] < 0.05) & (Q[:, None, 1] < K[None, :, 1])).sum(1)
         cost = cost + 2.0 * near / len(K) + 1.0 * front / len(K) + 0.05 * (near > 0)
-    return [tuple(top.world(Q[i])) for i in np.argsort(cost)]
+    out = []
+    for i in np.argsort(cost):
+        if all(np.hypot(*(Q[i] - Q[j])) > 0.07 for j in out):  # a few that are not next to each other
+            out.append(i)
+    return [tuple(top.world(Q[i])) for i in out]
 
 
-def _to(ctx, item, spots, yaw, top, label):
-    """Put the held thing down with its own origin at one of spots, turned to yaw."""
+def _to(ctx, item, spots, yaw, top, label, turns=(0.0,)):
+    """Put the held thing down with its own origin at one of spots, turned to yaw (or that much further)."""
     p, R = ctx.world.pose(item)
-    turn = yaw - math.atan2(R[1, 0], R[0, 0])
-    m = _hangs(ctx, item)[0] - p
-    c, s = math.cos(turn), math.sin(turn)
-    m = np.array([c * m[0] - s * m[1], s * m[0] + c * m[1]])
+    m0, goals = _hangs(ctx, item)[0] - p, []
+    for more in turns:
+        turn = yaw + more - math.atan2(R[1, 0], R[0, 0])
+        c, s = math.cos(turn), math.sin(turn)
+        goals += [(x + c * m0[0] - s * m0[1], y + s * m0[0] + c * m0[1], float(top.center[2]), turn) for x, y in spots]
     tall = max([t.height for t in _standing(ctx, top, item)] or [0.0])
-    return _put(ctx, item, [(x + m[0], y + m[1], float(top.center[2]), turn) for x, y in spots], min(0.06 + tall, 0.25), 0.003, label)
+    return _put(ctx, item, goals, min(0.06 + tall, 0.25), 0.003, label)
 
 
 def _lift(ctx, item, hand, top):
-    return pick_up(ctx, item, hand, carry_height=max(0.9, float(top.center[2]) + 0.30))
+    return pick_up(ctx, item, hand, carry_height=max(0.9, float(top.center[2]) + 0.30), choosy=True)
 
 
 @skill(start="one hand is empty and the thing stands on a known top", success="the thing stands elsewhere on a top, upright, where it is not in the way",
@@ -144,9 +149,12 @@ def set_aside(ctx, item: str, surface: str, keep_clear: list | None = None, hand
     res = _lift(ctx, item, hand, here)
     if not res.ok:
         return res
+    ctx.memory.setdefault("handled", []).append(item)
     ctx.memory.setdefault("stood", {}).setdefault(item, {"pos": [float(v) for v in p0], "yaw": yaw0, "top": here.name})
-    fail = _to(ctx, item, spots[:30], yaw0, top, f"aside on {surface}")
+    fail = _to(ctx, item, spots[:20], yaw0, top, f"aside on {surface}", turns=(0.0, math.pi, 0.25, -0.25))
     if fail:
+        if _held(ctx, item) is not None and _to(ctx, item, [p0[:2]], yaw0, here, "back where it stood") is None:
+            ctx.memory["stood"].pop(item)
         return fail
     return _placed(ctx, item, top, None, "aside:")
 
