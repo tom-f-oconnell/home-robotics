@@ -25,6 +25,7 @@ for p in (REPO / "sim" / "dish_unloading", REPO / "robot" / "aharobot"):
         sys.path.insert(0, str(p))
 
 import grasping as g  # noqa: E402
+import together  # noqa: E402
 import variants  # noqa: E402
 from aharobot_utils import Controller, _turn  # noqa: E402
 from compute import as_done, farm, job  # noqa: E402
@@ -484,6 +485,8 @@ class Mover:
     def drive(self, x, y, yaw):
         """Back out to the lane if needed, turn and drive there, and in. Arms should be folded."""
         lane = min(self.lane(), y)
+        if together.ON and together.go(self.ctrl, (x, y, yaw), self.base_blocked, settle=0.2):
+            return
         g.drive_base(self.ctrl, x, y, yaw, clear_y=lane, speed=0.3, keep_out=self.base_blocked)
         if self.ctrl.path_blocked:
             self.say("  no clear way to drive there; went the default way")

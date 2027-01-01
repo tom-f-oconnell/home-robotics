@@ -16,10 +16,10 @@ from .manipulation import carried_bodies, drive as drive_straight_there, holding
 DOWN = np.array([0.0, 0.0, -1.0])
 
 
-def drive(ctx: Context, goal, label: str = "base"):
+def drive(ctx: Context, goal, label: str = "base", arms=()):
     """As _drive, and when something pushes the base on the way: back off the way it came, look where it is, find another way."""
     for k in range(3):
-        fail = _drive(ctx, goal, label)
+        fail = _drive(ctx, goal, label, arms)
         if not fail or fail.outputs["drive"].get("stopped") != "bumped" or k == 2:
             return fail
         r = ctx.robot
@@ -31,7 +31,7 @@ def drive(ctx: Context, goal, label: str = "base"):
     return fail
 
 
-def _drive(ctx: Context, goal, label: str):
+def _drive(ctx: Context, goal, label: str, arms=()):
     """Drive to a base pose; None once there. On a long way the wheels can lead the robot 14 cm astray, enough to hit a door
     frame or a table. So when it goes by its own eyes it stops about every 1.2 m to see where it is."""
     if eyes_for(ctx):
@@ -49,7 +49,7 @@ def _drive(ctx: Context, goal, label: str):
                 x, y = wx, wy
             if np.hypot(wx - goal[0], wy - goal[1]) < 0.3 or drive_straight_there(ctx, (wx, wy, wyaw), "part of the way"):
                 break
-    return drive_straight_there(ctx, goal, label)
+    return drive_straight_there(ctx, goal, label, arms)
 
 
 TIP = 0.025  # m the fingertips reach past the TCP
@@ -278,7 +278,8 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
             ctx.note("no place to stand", item=item, **{k: str(v) for k, v in stats.items()})
             log.append({"why": "nowhere to stand", "stats": {k: str(v) for k, v in stats.items()}})
             break
-        fail = drive(ctx, plan["base"], f"to {item}")
+        grasp = near[plan["option"]]
+        fail = drive(ctx, plan["base"], f"to {item}", [dict(hand=hand, plan=plan, z=grasp["pos"][2] + 0.25)])
         if fail:
             log.append({"why": "did not get there"})
             last = fail
@@ -416,7 +417,7 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
             return SkillResult(False, [Check("base_pose_found", False, {k: str(v) for k, v in stats.items()}, source="robot", detail=f"{len(goals)} places")],
                                "put:arm_blocked" if avoid else "put:nowhere_to_stand")
         o = options[plan["option"]]
-        fail = drive(ctx, plan["base"], f"to {label}")
+        fail = drive(ctx, plan["base"], f"to {label}", [dict(hand=hand, plan=plan, z=o["z_high"], seconds=2.5, held=bodies)])
         if fail:
             return fail
         if not all(c.passed for c in holding_checks(ctx, item, [hand])):

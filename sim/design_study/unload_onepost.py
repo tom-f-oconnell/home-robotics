@@ -130,10 +130,12 @@ def from_rack(ctrl, env, name, t, notes, seed=0, seen=None):
     base, qs, opt = pl
     clear = al.clear_y() - 0.35
     notes.append(f"{name}: base {np.round(base, 2).tolist()}" + ("" if len(ignore) == 1 else ", may nudge neighbours"))
-    g.drive_base(ctrl, base[0], clear, base[2], clear_y=clear, keep_out=al.chassis_blocked)
+    if not fs.drive_raising(ctrl, (base[0], clear, base[2]), qs[0], 3.0, opening=opening):
+        g.drive_base(ctrl, base[0], clear, base[2], clear_y=clear, keep_out=al.chassis_blocked)
     fs.raise_to(ctrl, qs[0], 3.0)
-    g.set_gripper(ctrl, S, opening)
-    g.drive_base(ctrl, *base, clear_y=clear, keep_out=al.chassis_blocked)
+    if abs(ctrl.d.ctrl[ctrl.m.actuator(g.GRIPPER[S]).id] - opening) > 1e-3:
+        g.set_gripper(ctrl, S, opening)
+    fs.drive_on(ctrl, base, clear_y=clear, keep_out=al.chassis_blocked)
     fs.go(ctrl, qs[0], 0.5)
     fs.go(ctrl, qs[1], 1.0)
     want = options[opt // 2][2][0]  # plan() also tries each with the hand rolled half a turn
@@ -266,21 +268,23 @@ def to_counter(ctrl, env, name, t, notes, x=None):
     base, qs, _ = pl
     clear = al.clear_y() - 0.35
     slow = 0.10 if t == "bowl" else 0.25
-    g.drive_base(ctrl, base[0], clear, base[2], speed=slow, clear_y=clear, keep_out=al.chassis_blocked)
+    turn = np.abs(qs[0][1:] - d.qpos[ctrl.qadr[S]][1:]).max()
+    if not fs.drive_raising(ctrl, (base[0], clear, base[2]), qs[0], max(3.0, turn / 0.5), name, speed=slow):
+        g.drive_base(ctrl, base[0], clear, base[2], speed=slow, clear_y=clear, keep_out=al.chassis_blocked)
     if not g.holding(m, d, S, name):
         notes.append("dropped while driving")
         return "carry"
-    turn = np.abs(qs[0][1:] - d.qpos[ctrl.qadr[S]][1:]).max()
     fs.raise_to(ctrl, qs[0], max(3.0, turn / 0.5))  # a fast swing pulls plates out of the fingers
     if not g.holding(m, d, S, name):
         notes.append("dropped while turning it to set it down")
         return "carry"
-    g.drive_base(ctrl, *base, clear_y=None, speed=slow)
+    fs.drive_on(ctrl, base, name, speed=slow, clear_y=None)
     for q, s in zip(qs[:3], (0.5, 1.5, 1.2)):
         fs.go(ctrl, q, s)
     g.set_gripper(ctrl, S, 0.05, seconds=0.8)
     fs.go(ctrl, qs[3], 1.0)
-    g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
+    if not fs.drive_raising(ctrl, (base[0], -1.1, base[2]), ready(S), 3.0):
+        g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
     fs.run_awake(ctrl, 0.5)
     p, zup = d.xpos[b], d.xmat[b][8]
     notes.append(f"on the counter at {p.round(3).tolist()}, z.up {zup:+.2f}")
@@ -288,10 +292,17 @@ def to_counter(ctrl, env, name, t, notes, x=None):
     return "on counter" if abs(zup) > 0.95 and abs(low - scene.COUNTER_Z) < 0.015 else "set down"
 
 
+def ready(side, robot=None):
+    h = al.variants.home(robot or al.VARIANT)
+    return np.array([h.get(f"joint_{side}{k}", 0.0) for k in range(1, 7)])
+
+
 def rest(ctrl, robot, side):
     """Fold an arm back to its ready pose, out of the other one's way."""
-    h = al.variants.home(robot)
-    ctrl.move_joints(side, np.array([h.get(f"joint_{side}{k}", 0.0) for k in range(1, 7)]), 3.0, transit=False)
+    q = ready(side, robot)
+    if np.abs(np.array([ctrl.d.ctrl[a] for a in ctrl.aids[side]]) - q).max() < 0.02:  # done on the way
+        return
+    ctrl.move_joints(side, q, 3.0, transit=False)
     ctrl.run(0.5)
 
 

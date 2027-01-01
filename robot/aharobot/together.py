@@ -39,6 +39,7 @@ REVERSE = 1.4  # a metre backwards counts as this many: the head camera looks ah
 FEW = 8  # routes to look at closely
 BACK_MOST = 1.2  # m it goes backwards at a time
 JOINTS = ("base_x", "base_y", "base_yaw")
+OTHER = {"l": "r", "r": "l"}
 
 
 def wrap(a):
@@ -274,8 +275,10 @@ class Around:
         self.now = d.qpos[ctrl.qadr[side]].copy()
         self.ends, self.blocker = {}, "keep_out"
 
-    def near(self, base, q) -> dict:
+    def near(self, base, q, other=None) -> dict:
         pm, pd = self.pm, self.pd
+        if other is not None:
+            pd.qpos[self.ctrl.qadr[OTHER[self.side]]] = other
         pd.qpos[self.base] = base
         pd.qpos[self.ctrl.qadr[self.side]] = q
         mujoco.mj_kinematics(pm, pd)
@@ -302,8 +305,8 @@ class Around:
             for k, dist in self.near(base, q).items():
                 self.ends[k] = min(dist, self.ends.get(k, 9.0))
 
-    def free(self, base, q) -> bool:
-        for k, dist in self.near(base, q).items():
+    def free(self, base, q, other=None) -> bool:
+        for k, dist in self.near(base, q, other).items():
             if dist < min(self.clear, self.ends.get(k, 9.0) - 0.002):
                 self.blocker = " near ".join(self.m.body(b).name for b in k)
                 return False
@@ -312,8 +315,15 @@ class Around:
 
 def arm_way(ctrl, side, q, d=None, q0=None, held=None, secs=2.0):
     """Joint targets every step from q0 (now) to q, and whether they were planned round things. None if the planner finds no way.
-    d: as the robot and the world will be when it starts."""
+    d: as the robot and the world will be when it starts. q may also be [(joints, seconds), ...], to be gone through as they are."""
     P = ctrl.planner
+    if isinstance(q, list):
+        out, at = [], np.array([ctrl.d.ctrl[a] for a in ctrl.aids[side]]) if q0 is None or d is not None else q0
+        for to, t in q:
+            n = max(1, int(t / ctrl.m.opt.timestep))
+            out.append(at + (0.5 - 0.5 * np.cos(np.pi * np.arange(1, n + 1) / n))[:, None] * (np.asarray(to, float) - at))
+            at = np.asarray(to, float)
+        return np.vstack(out)
     q0 = ctrl.d.qpos[ctrl.qadr[side]].copy() if q0 is None else q0
     if P is None:
         q0 = np.array([ctrl.d.ctrl[a] for a in ctrl.aids[side]]) if d is None else q0
@@ -333,7 +343,24 @@ def arm_way(ctrl, side, q, d=None, q0=None, held=None, secs=2.0):
 
 
 # ----------------------------------------------------------------------------- both together
-def plan(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None, secs=2.0, most=12, **how):
+def _arms_clear(ctrl, side, A1, A3, every) -> bool:
+    """Whether both arms can set off at once without coming near each other."""
+    P = ctrl.planner
+    if P is None:
+        return False
+    P.begin(OTHER[side], 0.015, None)
+    n = max(len(A1), len(A3))
+    for k in range(0, n, every):
+        P.pd.qpos[ctrl.qadr[side]] = A1[min(k, len(A1) - 1)]
+        near = P.distances(A3[min(k, len(A3) - 1)])
+        if k == 0:
+            usual = near
+        if any(dist < min(0.015, usual.get(p, 9.0) - 0.002) for p, dist in near.items()):
+            return False
+    return True
+
+
+def plan(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None, secs=2.0, most=12, other=None, pace=1.0, **how):
     """dict(base=poses every step, arm=joint targets every step or None, ...), or why not (str)."""
     m, d = ctrl.m, ctrl.d
     dt = m.opt.timestep
@@ -360,12 +387,29 @@ def plan(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None
         A2 = arm_way(ctrl, side, then, d2, q1, held, secs)
         if A2 is None:
             return "no way for the arm on arrival"
+    A3 = None
+    if other is not None:  # worked out for when this arm is through with its first move
+        d3 = mujoco.MjData(m)
+        see.begin(CLEAR[0], [(goal, q1)])
+        see.near(goal, q1)
+        d3.qpos[:] = see.pd.qpos
+        mujoco.mj_kinematics(m, d3)
+        mujoco.mj_comPos(m, d3)
+        A3 = arm_way(ctrl, OTHER[side], other, d3, None, None, secs)
+        if A3 is None:
+            return "no way for the other arm"
+        both = A1 is not None and _arms_clear(ctrl, side, A1, A3, every)
+    o0 = d.qpos[ctrl.qadr[OTHER[side]]].copy()
     n1 = 0 if A1 is None else len(A1)
     n2 = 0 if A2 is None else len(A2)
     ends = [(start, here), (start, q1), (goal, q1)] + ([(goal, A2[-1])] if n2 else [])
     for clear in CLEAR:
+        see.near(goal, q1, o0)
         see.begin(clear, ends)
         for way in itertools.islice(way_there(start, goal, keep_out, dt, **how), most):
+            if pace < 1.0:  # the same way, slower
+                x = np.linspace(0, len(way) - 1, int(len(way) / pace))
+                way = np.stack([np.interp(x, np.arange(len(way)), way[:, i]) for i in range(3)], 1)
             nb = len(way)
             if not all(see.free(way[k], q1) for k in range(nb - 1, -1, -2 * every)):
                 continue
@@ -382,6 +426,14 @@ def plan(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None
                     if all(see.free(base(k, s1), A2[k - s2]) for k in range(s2, min(s1 + nb, s2 + n2), every)):
                         break
             n = max(s1 + nb, n1, s2 + n2 if n2 else 0)
+            if A3 is not None:
+                n3 = len(A3)
+                at = lambda k: A1[k] if k < n1 else q1  # noqa: E731
+                for s3 in [*([0] if both else []), *range(n1, max(n1, s1 + nb), jump), max(n1, s1 + nb)]:
+                    if all(see.free(base(k, s1), at(k), A3[min(k - s3, n3 - 1)]) for k in range(s3, max(s1 + nb, n1), every)):
+                        break
+                see.near(goal, q1, o0)
+                n = max(n, s3 + n3)
             k = np.arange(n)
             arm = None
             if n1 or n2:
@@ -391,7 +443,8 @@ def plan(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None
                 if n2:
                     arm[s2:s2 + n2] = A2
                     arm[s2 + n2:] = A2[-1]
-            return dict(base=way[np.clip(k - s1, 0, nb - 1)], arm=arm, clear=clear, base_s=nb * dt, arm_s=(n1 + n2) * dt,
+            far = None if A3 is None else np.vstack([np.tile(o0, (s3, 1)), A3, np.tile(A3[-1], (n - s3 - n3, 1))])
+            return dict(base=way[np.clip(k - s1, 0, nb - 1)], arm=arm, other=far, clear=clear, base_s=nb * dt, arm_s=(n1 + n2) * dt,
                         total_s=n * dt, waited_s=s1 * dt)
     return f"no clear way for the base: {see.blocker}" + (f" {np.round(start, 2).tolist()} to {np.round(goal, 2).tolist()}" if see.blocker == "keep_out" else "")
 
@@ -413,6 +466,12 @@ def play(ctrl, side, todo, grip=None, settle=0.3):
         speed = np.gradient(arm, dt, axis=0) if len(arm) > 1 else np.zeros_like(arm)
         fade = np.linspace(1, 0, len(arm))[:, None]
         cmd = np.clip(arm + off * fade + speed * lead, *m.actuator_ctrlrange[aids].T)
+    far, lead2 = todo.get("other"), 0.0
+    if far is not None:
+        oids = ctrl.aids[OTHER[side]]
+        off2 = (np.array([d.ctrl[a] for a in oids]) - d.qpos[ctrl.qadr[OTHER[side]]]) if ctrl.planner is not None else np.zeros(6)
+        lead2 = ctrl.planner.lead[OTHER[side]] if ctrl.planner is not None else 0.0
+        far = np.clip(far + off2 * np.linspace(1, 0, len(far))[:, None] + np.gradient(far, dt, axis=0) * lead2, *m.actuator_ctrlrange[oids].T)
     for k in range(len(base)):
         e = base[k] - d.qpos[adr]
         h = d.qpos[adr[2]]
@@ -422,6 +481,8 @@ def play(ctrl, side, todo, grip=None, settle=0.3):
         d.ctrl[act] = [ahead * u[0], ahead * u[1], turn]
         if arm is not None:
             d.ctrl[aids] = cmd[k]
+        if far is not None:
+            d.ctrl[oids] = far[k]
         ctrl.step(k == len(base) - 1 or arm is None and k % 5 == 0)
     d.ctrl[act] = 0.0
     if arm is not None:
@@ -435,10 +496,11 @@ def play(ctrl, side, todo, grip=None, settle=0.3):
 LOG: list = []
 
 
-def go(ctrl, goal, keep_out, side="r", first=None, then=None, grip=None, settle=0.3, secs=2.0, **how) -> bool:
-    """See above. False, without moving, if no way was found: do it one after the other then."""
+def go(ctrl, goal, keep_out, side="r", first=None, then=None, grip=None, settle=0.3, secs=2.0, held=None, **how) -> bool:
+    """See above. held: name of what the hand holds, for a robot without a planner (which knows).
+    pace: this share of the usual driving speed. other: joints for the other arm, which moves once this one has made its `first` move. False, without moving, if no way was found: do it one after the other then."""
     m, d = ctrl.m, ctrl.d
-    held = ctrl.planner.held_body(side) if ctrl.planner is not None else None
+    held = m.body(held).id if held else ctrl.planner.held_body(side) if ctrl.planner is not None else None
     t0 = float(d.time)
     todo = plan(ctrl, goal, keep_out, side, first, then, grip, held, secs, **how)
     if isinstance(todo, str):
