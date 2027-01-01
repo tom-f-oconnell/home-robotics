@@ -324,8 +324,8 @@ It opens to 18 cm instead of 12, with flat 3 x 5 cm pads. That takes more than n
 - **Weight at the wrist:** about 40 g more per hand (est.).
 - **Drawback:** opened wide, the hand is at least 5 cm wider, which matters between dishes in a rack.
 
-**Is it needed?** Not settled. In simulation it lets one hand load the realistic bowls (36 of 40), and the stock hand managed 1 of 3 the same way. Whether the
-stock hand can manage bowls with better grips is being simulated, and the [bowl test](robot/cad/handheld/bowl_test.md) will check it with real bowls before anything more is bought.
+**Is it needed?** Not settled. From the counter to the rack and on to a high shelf, two wider hands got 37 of 40 simulated bowls there, one wider and one stock hand 29,
+and two stock hands 13, or 30 with larger pads and a printed stand in the rack. [Clips of each way and how it fails](sim/bowl_placement/README_grips.md). The [bowl test](robot/cad/handheld/bowl_test.md) will check it with real bowls before anything more is bought.
 Plates come out the same and cups load with either hand. Clothes give no clear reason either way: the wider hand carried
 7 of 12 folded towels and the stock one 5 of 12 ([run](docs/runs/release_1229/README.md)), which could be chance. With at least the extra 40 g and
 at most 37 N (8.3 lbf) per finger instead of 40 N (9 lbf), bowls and cups still load (4 bowls and 2 to 4 cups, one try each; see "Bowls with one
