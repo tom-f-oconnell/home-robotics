@@ -143,10 +143,46 @@ Strips only feel what is under them. A force sensor in the lift or at the arm's 
 - **Shape:** two bar load cells an arm, one about 10 cm above the other, lying level from front to back. One end sits on a small shelf from the carriage, the other on one from the arm's plate, and their sum is the vertical force. The pair probably fits
   with the arm 20 to 25 mm further out (an estimate from AhaRobot's CAD). Not checked: the shelves, the sag at the fingertips, and how much the reading shifts as the arm swings. A "single point" cell, as under shop scales, is made for off-centre loads and could do it alone, but is thicker.
 - **Strength:** 17 N·m over 10 cm is about 170 N (38 lbf) on each cell, along it or across it. Cheap cells [allow only 120%](https://proto-pic.co.uk/wp-content/uploads/2016/05/TAL220_Datasheet.pdf) of their rating, so use 20 to 50 kg (44 to 110 lb) ones and a hard stop beside them.
-- **Speed:** the [NAU7802 amplifier](https://aws.robu.in/wp-content/uploads/2024/04/R101047-NAU7802.pdf) reads 320 times a second, which I expect to be enough for the 12 ms assumed here. The more common HX711 reads 80 times and is too slow for these speeds.
-- **Price:** about $32 an arm: two cells at about [$13](https://www.sparkfun.com/load-cell-10kg-straight-bar-tal220.html) (the 10 kg (22 lb) one; I assume the same for stronger ones) and one [amplifier at $6](https://sparkfun.com/products/15242), before shipping and the bracket.
+- **Speed:** the cheap HX711 amplifier that comes with the cells is enough, with foam. At 80 readings a second it needs [50 ms to settle](https://evelta.com/content/datasheets/GYRHX711-1-V1.2.pdf), so the arm may come down at 0.17 m/s, against 0.32 m/s with a faster one such as the
+  [NAU7802](https://cdn.sparkfun.com/assets/e/c/8/7/6/NAU7802_Data_Sheet_V1.7.pdf) (about 17 ms). In simulated unloading that cost 2 s a dish at most. Without foam the HX711 would allow only 0.06 m/s. Its RATE pin has to be high for 80 readings; on many boards that means moving a solder link.
+- **Price:** about $76 more than the strips for the whole robot, see [the total](#what-the-force-sensors-cost-and-what-they-change).
 - **Mount switch instead of sensors:** a plain switch has to sit above the arm's weight and everything it may carry, 1.5 kg (3.3 lb) or 15 N (3.3 lbf), and the stretched arm's moment changes by more than a touch does. So it would trip late or falsely.
 - **Arm servos:** their ["load"](https://docs.waveshare.com/Memory_Map_Explanation/ST_Servo_Memory_Map_Explanation) is the share of voltage on the motor, not a force. They also report current, in steps of 6.5 mA. Good enough to notice a hand pushed along by the base, if 2 N·m shows, which I haven't tested.
+
+### What the force sensors cost and what they change
+
+Both arms, cheapest parts that meet the limits. Amazon prices from 2027-01-01, before tax:
+
+| Part | Price |
+| --- | --- |
+| 4 bar load cells, 20 kg (44 lb), each with an HX711: 2 packs of [2](https://www.amazon.com/dp/B0CRDG24R8). Only 12 reviews, 3.4 stars, and the page doesn't give the holes: measure them before drilling | $24 |
+| [Aluminium angle, 3/4 x 3/4 x 1/8 in, 36 in](https://www.amazon.com/dp/B0FT2LLYQ7), for the shelves and hard stops | $19 |
+| [2 square tubes, 1 x 1 x 1/8 in, 24 in](https://www.amazon.com/dp/B0H9D82SF6), the left arm's post | $29 |
+| [M3 to M6 screws, nuts and washers](https://www.amazon.com/dp/B0CP7X65M6) | $23 |
+| [Plain soft foam, 1/2 in, 4 sheets of 16 x 12 in](https://www.amazon.com/dp/B0G1HBTDFS), for under both arms. Its softness isn't stated, so press on it first: 1 N/mm is assumed | $15 |
+| 2 small printed trays | $1 |
+| **Total** | **$111** |
+| Not needed any more: the strips' foam ($10) and the single 1-3/4 in tube of the left post ($25) | -$35 |
+| **More than with switch strips** | **about $76** |
+
+- **No saving on switches:** the strips use 6 of the 19, but the other 13 still take two packs of 10.
+- **Faster amplifiers** would add about $40 for four channels. Not worth it for 2 s a dish.
+- The ESP32 for the skirt's switches reads the amplifiers as well.
+
+**Does it make the arms worse?** Calculated by finite elements or simulated, nothing built:
+
+| | Effect |
+| --- | --- |
+| Room | Right arm 20 mm further out, left arm 15 mm. Nothing moves forwards or hangs lower |
+| Sag at the hand, 1.5 kg (3.3 lb) at 77 cm | 0.9 mm more from the mount. The left arm's new post of two thin tubes sags about 2 mm under the arm's own weight, against 0.6 mm for the single tube |
+| Weight | 0.3 kg (0.7 lb) an arm, estimated, which each lift has to carry too: 3 N (0.7 lbf) of the 80 N (18 lbf) it may push with |
+| Tipping | None to speak of: the whole robot's centre of mass rises 11 mm and moves 2 mm |
+| Drift with time and warmth | Doesn't matter, because the arm is weighed again before every move |
+| Overload | The arm's 17 N·m is 170 N (38 lbf) a cell, against the 196 N (44 lbf) it is made for, so the cells need hard stops. They have to carry 1,000 N (225 lbf) downwards and leave the first 100 N (22 lbf) alone |
+
+- **The hard stops** are screws set with a feeler gauge. They must never rub, because friction there would hide a touch. The robot checks that by picking up a known weight.
+- **What they don't survive:** an arm falling freely from the top, about 3,700 N (840 lbf). So the relays that slow a falling lift stay necessary.
+- **Real downsides:** more parts to make and align than two strips of foam, and cells of unknown quality. **If that is too much, the switch strips are the alternative:** cheaper and quicker, at 0.24 m/s, but they feel only what is right under them and need a test before every chore.
 
 ### Pushing sideways with an arm
 
@@ -157,15 +193,19 @@ hand don't disturb them at rest. Simulated against a cat that can't get away (5 
 | --- | --- | --- |
 | Arm swings, base stands still, up to 0.25 m/s | 15 to 20 N (3.4 to 4.5 lbf) | less |
 | Base turns on the spot, arm out to the side, hand at 0.18 m/s | 21 N (4.7 lbf) | 10 N (2.2 lbf) |
-| Base drives, hand in front, elbow well bent, 0.1 m/s | 109 to 182 N (25 to 41 lbf) | 9 to 13 N (2 to 2.9 lbf) |
-| **Base drives, arm nearly straight ahead, 0.1 m/s** | **159 N (36 lbf)** | **35 N (7.9 lbf)** |
+| Base drives at 0.1 m/s, one hand in front | 51 to 182 N (11 to 41 lbf) | 28 to 36 N (6.3 to 8.1 lbf) |
+| **Base drives at 0.05 m/s, one hand in front, empty or with 1.5 kg (3.3 lb)** | the same, later | **17 to 21 N (3.8 to 4.7 lbf)** |
+| Base drives at 0.05 m/s, something wide in both hands, 1.5 to 3 kg (3.3 to 6.6 lb) | up to 120 N (27 lbf) | 28 to 37 N (6.3 to 8.3 lbf) |
+| The same at 0.03 m/s, if the servos can feel 1 N·m | | 15 to 19 N (3.4 to 4.3 lbf) |
 
-- **With the whole plan in the simulator,** including the delays for reading the servos (50 ms) and braking, the resting hand driven at 0.1 m/s onto a 3 N/mm spring pressed with 14 N (3.1 lbf) over 0.1 s and 16 N (3.6 lbf) at most.
+- **The driving rows** come from `sim/safety/carry_push.py`, with the whole plan and its delays (50 ms for the servos, then braking). An earlier version of this page gave 9 to 13 N (2 to 2.9 lbf) at 0.1 m/s. That was too good: the simulated servos reacted to the knock of the first contact, which lasts a millisecond and wouldn't show on a real one. Now a touch has to show twice in a row.
+- **Two hands are worse,** because both arms share the push and each servo feels half of it.
+- **Carrying something in front:** lift it above 75 cm for the drive. Low in front of the skirt, go at 0.05 m/s with one hand and 0.03 m/s with two, only for the last 30 cm or so, and only when the camera has seen that the way is clear. The simulation leaves out the load's weight, and a dropped load isn't covered.
 - **The arm swinging by itself needs no sensor** if it stays at 0.25 m/s or less, because the stock arm is weak.
 - **Driving with a low hand out does need the servos,** now that the wheels may push hard.
 - **The blind spot is a push along the arm.** Its line has to pass the shoulder's or elbow's axis by at least 10 cm to show as 2 N·m before it reaches 20 N (4.5 lbf). When driving forwards, a touch on the hand shows in 95% of arm poses, on the forearm in 80% and on the elbow in 59%. When turning it shows in all of them.
-- **So the rule for driving:** both hands behind the skirt or above 75 cm. If one has to be low and in front, bend the elbow so that the hand isn't in line with shoulder or elbow, 0.1 m/s at most, servos watched. Base and arm moving together count as one speed at the hand.
-- **Something long in the hand** shows better, not worse, because of the longer lever. But it reaches further and may be hard or sharp, so it follows the knife and glass rules.
+- **So the rule for driving:** both hands behind the skirt or above 75 cm. If one has to be low and in front, bend the elbow so that the hand isn't in line with shoulder or elbow, 0.05 m/s at most, servos watched. Base and arm moving together count as one speed at the hand.
+- **Something long in the hand** reaches further and may be hard or sharp, so it follows the knife and glass rules.
 - **Thresholds don't set it off.** Their jolts give at most 1.3 N·m at shoulder and elbow. Normal unloading asks for about 1 N·m, and 3 N·m for a short while with a plate in the left arm, so the robot has to expect its own movement. Real touches while placing dishes went up to 17 N·m. So the servos are only watched like this while the base moves.
 - **Still open:** driving backwards with a hand behind (63% of poses at 2 N·m), and a cat between the arm and the robot's own body as the arm folds in. The servos should be weakest there: fold in at 0.1 m/s.
 - **Grippers stay as they are:** closing on a cat's paw or tail isn't covered by any sensor here. They should only close on what the camera sees between the fingers.
@@ -279,7 +319,7 @@ Before the numbers above, I planned with regular looks that never fail. Looking 
 | Arm coming down | 0.24 m/s | The strip under it |
 | Base | 0.18 m/s | The skirt's switches |
 | Base, first 30 cm after every stop | 0.1 m/s | A cat may sit in a blind spot beside or behind it. With the switches: 7 to 8 N (1.6 to 1.8 lbf) |
-| Base with a low hand out beyond the skirt | 0.1 m/s, and stop when the servos' load jumps | Otherwise the hand pushes with up to 182 N (41 lbf), and the skirt doesn't feel it. With the load watched: 9 to 13 N (2 to 2.9 lbf), and 35 N (7.9 lbf) with the arm nearly straight ahead. Better still, lift the hand or fold it in |
+| Base with a low hand out beyond the skirt | 0.05 m/s, 0.03 m/s with something in both hands, and stop when the servos' load jumps | Otherwise the hand pushes with up to 182 N (41 lbf), and the skirt doesn't feel it. With the load watched: [17 to 21 N (3.8 to 4.7 lbf)](#pushing-sideways-with-an-arm) |
 
 **What it costs,** if the cat is never seen during the whole chore. Recorded simulated runs, stretched by calculation. The last three rows are only the first minutes of the chore:
 
@@ -406,6 +446,7 @@ On top of the rules above.
 | [Wide camera](https://www.amazon.com/dp/B0CNCSFQC1) for the back of the base, 103 degrees across. | $19 | Amazon |
 | ESP32 board for the switches | $10 | Est. |
 | **Total** | **about $200** | |
+| With [force sensors at the arms' mounts](#what-the-force-sensors-cost-and-what-they-change) instead of the strips | **about $275** | |
 
 - Factory-made safety edges start at [$94 each](https://cdn.automationdirect.com/static/specs/asosentiredges15x10assm.pdf) and need 42 N (9.4 lbf) to switch, more than I want on the cat.
 - None of this is certified safety equipment.

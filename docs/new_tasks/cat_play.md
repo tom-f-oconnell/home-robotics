@@ -91,7 +91,7 @@ limits that follow from estimated delays of sensing, computing and braking. `tal
 | Looks for the cat | Rooms passed | Most the robot added |
 | --- | --- | --- |
 | 10 a second | 8 of 8, six with a bold cat | 0 N (0 lbf) |
-| 10 a second, with the plan of 8f836b5: wheels drive with up to 175 N (39 lbf), and a push on a shoulder or elbow stops the moving base | 6 of 6, four with a bold cat | 0 N |
+| 10 a second, with the plan of 8f836b5: wheels drive with up to 175 N (39 lbf), and a push on a shoulder or elbow stops the moving base | 6 of 6, four with a bold cat | 0 N (0 lbf) |
 | 2 a second (`HOMEBOT_LOOK_S=0.5`, as estimated for a Raspberry Pi 4) | 4 of 4, three with a bold cat | 6 N (1.3 lbf) |
 
 Before one fix only 2 of 4 passed. The wheel limit, then 60 N (13 lbf), also applied to a robot that stood still, so a cat leaning on a rear corner slowly turned it into the
