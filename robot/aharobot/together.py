@@ -28,10 +28,12 @@ import mujoco
 import numpy as np
 
 import grasping as g
+import hands
 
 ON = os.environ.get("HOMEBOT_TOGETHER", "0") == "1"  # scripts that were tried with it switch it on themselves
 CLEAR = (0.02, 0.01)  # m to everything around, tried in this order
 LOOK = 0.025  # s between the moments that are checked
+RULE = os.environ.get("HOMEBOT_LOW_HANDS", "") != "1"  # hands behind the bumper or above 75 cm while the base drives, else it creeps (hands.py)
 SHIFT = 0.25  # s by which base and arm are pulled apart at a time
 SPEED, TURN = 0.4, 1.0  # m/s, rad/s
 ACCEL, TURN_ACCEL = 0.5, 1.5  # m/s2, rad/s2
@@ -275,7 +277,8 @@ class Around:
         self.now = d.qpos[ctrl.qadr[side]].copy()
         self.ends, self.blocker = {}, "keep_out"
 
-    def near(self, base, q, other=None) -> dict:
+    def place(self, base, q, other=None):
+        """The robot, and what it holds, as they will be."""
         pm, pd = self.pm, self.pd
         if other is not None:
             pd.qpos[self.ctrl.qadr[OTHER[self.side]]] = other
@@ -289,6 +292,10 @@ class Around:
             pd.qpos[self.item:self.item + 3] = p + R @ self.rel[0]
             pd.qpos[self.item + 3:self.item + 7] = quat
             mujoco.mj_kinematics(pm, pd)
+
+    def near(self, base, q, other=None) -> dict:
+        self.place(base, q, other)
+        pm, pd = self.pm, self.pd
         mujoco.mj_comPos(pm, pd)
         mujoco.mj_collision(pm, pd)
         out, n = {}, pd.ncon
@@ -360,8 +367,80 @@ def _arms_clear(ctrl, side, A1, A3, every) -> bool:
     return True
 
 
-def plan(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None, secs=2.0, most=12, other=None, pace=1.0, **how):
-    """dict(base=poses every step, arm=joint targets every step or None, ...), or why not (str)."""
+def _creep(see, todo, here, o0, dt):
+    """The same, slower wherever a hand or what it holds is low and out beyond the bumper (hands.py)."""
+    base, arm, far = todo["base"], todo["arm"], todo["other"]
+    n = len(base)
+    if n < 3:
+        return todo
+    ks = np.unique(np.r_[np.arange(0, n, max(1, int(0.05 / dt))), n - 1])
+    H, held = hands.of(see.m), () if see.held is None else (see.held,)
+    P, moving = [], np.r_[np.abs(np.diff(base[ks], axis=0)).max(1), 0.0] > 1e-5
+    for k, go_on in zip(ks, moving):
+        if arm is None and far is None and P:  # the same shape all the way: only the base moves it
+            c, s = np.cos(base[k][2] - base[0][2]), np.sin(base[k][2] - base[0][2])
+            q = P[0][0] - [*base[0][:2], 0]
+            P.append((np.c_[c * q[:, 0] - s * q[:, 1] + base[k][0], s * q[:, 0] + c * q[:, 1] + base[k][1], q[:, 2]], P[0][1]))
+            continue
+        see.place(base[k], here if arm is None else arm[k], o0 if far is None else far[k])
+        p = H.corners(see.pd, held).reshape(-1, 3)
+        P.append((p, H.is_out(p, base[k])))
+    f = np.ones(len(ks))
+    for i in range(len(ks) - 1):
+        bad = P[i][1] | P[i + 1][1]
+        if moving[i] and bad.any():
+            v = np.hypot(*(P[i + 1][0] - P[i][0])[bad, :2].T).max() / ((ks[i + 1] - ks[i]) * dt)
+            f[i] = min(1.0, hands.lim.HAND_OUT / max(v, 1e-9))
+    if f.min() > 0.99:
+        return todo
+    f[-1] = f[-2]
+    slow = np.minimum(f, np.minimum(np.r_[f[1:], 1.0], np.r_[1.0, f[:-1]]))  # slowed down by the time it matters
+    each = np.interp(np.arange(n), ks, slow)
+    t = np.r_[0.0, np.cumsum(1.0 / each[:-1])]
+    grid = np.arange(0.0, t[-1] + 1.0)
+    k = np.interp(grid, t, np.arange(n))
+    pick = lambda A: None if A is None else np.stack([np.interp(k, np.arange(n), A[:, i]) for i in range(A.shape[1])], 1)  # noqa: E731
+    return todo | dict(base=pick(base), arm=pick(arm), other=pick(far), total_s=len(grid) * dt, crept_s=(len(grid) - n) * dt)
+
+
+def plan(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None, secs=2.0, most=12, other=None, **how):
+    """dict(base=poses every step, arm=joint targets every step or None, ...), or why not (str).
+    If the rule for low hands (hands.py) makes that slow, other ways are worked out too and the quickest is taken: a first
+    move saved for the arrival, and the arm lifted on the way, high enough for what it holds."""
+    todo = _schedule(ctrl, goal, keep_out, side, first, then, grip, held, secs, most, other, **how)
+    if not RULE or not isinstance(todo, str) and todo["crept_s"] < 0.5:
+        return todo
+    ways = [(first, then, other)]
+    if first is not None and then is None and other is None and not isinstance(first, list):
+        ways.append((None, first, None))
+    found = [] if isinstance(todo, str) else [todo]
+    for k, (a, b, o) in enumerate(ways):
+        if k:
+            found.append(_schedule(ctrl, goal, keep_out, side, a, b, grip, held, secs, most, o, **how))
+        q = ctrl.d.qpos[ctrl.qadr[side]].copy() if a is None else np.asarray(a, float)
+        up = _lift_needed(ctrl, side, q, held, grip)
+        if up:
+            found.append(_schedule(ctrl, goal, keep_out, side, a, b, grip, held, secs, most, o, up=up, **how))
+    good = [f for f in found if not isinstance(f, str)]
+    return min(good, key=lambda f: f["total_s"]) if good else todo
+
+
+def _lift_needed(ctrl, side, q, held, grip) -> float:
+    """m that the lift has to go up for the arm at q to be allowed anywhere, or 0 if it is, or if it can't be."""
+    see, H = Around(ctrl, side, held, grip), hands.of(ctrl.m)
+    see.place(np.zeros(3), q)
+    p = H.corners(see.pd, () if held is None else (held,)).reshape(-1, 3)
+    bad = H.is_out(p, np.zeros(3))
+    if not bad.any():
+        return 0.0
+    up = hands.lim.LOW + 0.01 - float(p[bad, 2].min())
+    top = float(ctrl.m.jnt_range[ctrl.jids[side][0], 1]) - 0.005
+    return up if q[0] + up <= top else 0.0
+
+
+def _schedule(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None, secs=2.0, most=12, other=None, pace=1.0, up=0.0, **how):
+    """What plan gives, for one way of doing it. up: m to lift the arm by once it is through with `first` and there is room,
+    until `then`, or until just before it arrives."""
     m, d = ctrl.m, ctrl.d
     dt = m.opt.timestep
     start = np.array([d.qpos[m.joint(j).qposadr[0]] for j in JOINTS])
@@ -376,6 +455,11 @@ def plan(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None
         q1 = np.asarray(first, float)
     see = Around(ctrl, side, held, grip)
     every = max(1, int(round(LOOK / dt)))
+    low, U, back = q1, None, 2.0 * np.pi * up
+    if up:
+        q1 = low + np.r_[up, np.zeros(5)]
+        U = arm_way(ctrl, side, [(q1, max(0.5, back))], q0=low)
+        then = [(low, max(0.5, back))] if then is None else then
     if then is not None:
         d2 = mujoco.MjData(m)
         d2.qpos[:] = d.qpos
@@ -402,7 +486,8 @@ def plan(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None
     o0 = d.qpos[ctrl.qadr[OTHER[side]]].copy()
     n1 = 0 if A1 is None else len(A1)
     n2 = 0 if A2 is None else len(A2)
-    ends = [(start, here), (start, q1), (goal, q1)] + ([(goal, A2[-1])] if n2 else [])
+    nu = 0 if U is None else len(U)
+    ends = [(start, here), (start, low), (goal, q1)] + ([(goal, A2[-1])] if n2 else [])
     for clear in CLEAR:
         see.near(goal, q1, o0)
         see.begin(clear, ends)
@@ -411,7 +496,7 @@ def plan(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None
                 x = np.linspace(0, len(way) - 1, int(len(way) / pace))
                 way = np.stack([np.interp(x, np.arange(len(way)), way[:, i]) for i in range(3)], 1)
             nb = len(way)
-            if not all(see.free(way[k], q1) for k in range(nb - 1, -1, -2 * every)):
+            if not up and not all(see.free(way[k], q1) for k in range(nb - 1, -1, -2 * every)):
                 continue
             base = lambda k, s: way[np.clip(k - s, 0, nb - 1)]  # noqa: E731, B023
             jump = int(SHIFT / dt)
@@ -420,12 +505,20 @@ def plan(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None
                 for s1 in [*range(0, n1, jump), n1]:
                     if all(see.free(base(k, s1), A1[k]) for k in range(s1, n1, every)):
                         break
-            s2 = s1 + nb
-            if n2:
-                for s2 in [*range(max(n1, s1 + nb - n2), s1 + nb, jump), max(n1, s1 + nb)]:
-                    if all(see.free(base(k, s1), A2[k - s2]) for k in range(s2, min(s1 + nb, s2 + n2), every)):
+            n0, su = n1, n1
+            if up:
+                for su in range(n1, max(n1, s1 + nb) + 1, jump):
+                    if all(see.free(base(k, s1), low if k < su else U[min(k - su, nu - 1)]) for k in range(n1, s1 + nb, 2 * every)):
                         break
-            n = max(s1 + nb, n1, s2 + n2 if n2 else 0)
+                else:
+                    continue
+                n0 = su + nu
+            s2, tries = s1 + nb, [None]
+            if n2:
+                all_s2 = [*range(max(n0, s1 + nb - n2), s1 + nb, jump), max(n0, s1 + nb)]
+                tries = [s2 for s2 in all_s2 if all(see.free(base(k, s1), A2[k - s2]) for k in range(s2, min(s1 + nb, s2 + n2), every))] or all_s2[-1:]
+                tries = tries[:: max(1, len(tries) // 3)] if RULE else tries[:1]
+            s3, n3 = 0, 0
             if A3 is not None:
                 n3 = len(A3)
                 at = lambda k: A1[k] if k < n1 else q1  # noqa: E731
@@ -433,19 +526,28 @@ def plan(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None
                     if all(see.free(base(k, s1), at(k), A3[min(k - s3, n3 - 1)]) for k in range(s3, max(s1 + nb, n1), every)):
                         break
                 see.near(goal, q1, o0)
-                n = max(n, s3 + n3)
-            k = np.arange(n)
-            arm = None
-            if n1 or n2:
-                arm = np.tile(q1, (n, 1))
-                if n1:
-                    arm[:n1] = A1
-                if n2:
-                    arm[s2:s2 + n2] = A2
-                    arm[s2 + n2:] = A2[-1]
-            far = None if A3 is None else np.vstack([np.tile(o0, (s3, 1)), A3, np.tile(A3[-1], (n - s3 - n3, 1))])
-            return dict(base=way[np.clip(k - s1, 0, nb - 1)], arm=arm, other=far, clear=clear, base_s=nb * dt, arm_s=(n1 + n2) * dt,
-                        total_s=n * dt, waited_s=s1 * dt)
+            best = None
+            for s2 in tries:
+                n = max(s1 + nb, n0, s3 + n3, s2 + n2 if n2 else 0)
+                arm = None
+                if n1 or n2 or up:
+                    arm = np.tile(q1, (n, 1))
+                    if up:
+                        arm[:su] = low
+                        arm[su:su + nu] = U
+                    if n1:
+                        arm[:n1] = A1
+                    if n2:
+                        arm[s2:s2 + n2] = A2
+                        arm[s2 + n2:] = A2[-1]
+                far = None if A3 is None else np.vstack([np.tile(o0, (s3, 1)), A3, np.tile(A3[-1], (n - s3 - n3, 1))])
+                todo = dict(base=way[np.clip(np.arange(n) - s1, 0, nb - 1)], arm=arm, other=far, clear=clear, base_s=nb * dt, arm_s=(n1 + nu + n2) * dt,
+                            waited_s=s1 * dt, total_s=n * dt, crept_s=0.0)
+                if RULE:
+                    todo = _creep(see, todo, here, o0, dt)
+                if best is None or todo["total_s"] < best["total_s"]:
+                    best = todo
+            return best
     return f"no clear way for the base: {see.blocker}" + (f" {np.round(start, 2).tolist()} to {np.round(goal, 2).tolist()}" if see.blocker == "keep_out" else "")
 
 
@@ -508,6 +610,6 @@ def go(ctrl, goal, keep_out, side="r", first=None, then=None, grip=None, settle=
         return False
     play(ctrl, side, todo, grip, settle)
     at = np.array([d.qpos[m.joint(j).qposadr[0]] for j in JOINTS])
-    LOG.append(dict(at=round(t0, 1), base_s=round(todo["base_s"], 1), arm_s=round(todo["arm_s"], 1), took_s=round(float(d.time) - t0, 1),
+    LOG.append(dict(at=round(t0, 1), base_s=round(todo["base_s"], 1), arm_s=round(todo["arm_s"], 1), took_s=round(float(d.time) - t0, 1), crept_s=round(todo["crept_s"], 1),
                     off_mm=round(1000 * float(np.hypot(*(at[:2] - np.asarray(goal[:2])))), 1)))
     return True
