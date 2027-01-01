@@ -231,6 +231,7 @@ class Camera:
         self.raw = lighting.Raw(m) if self.lit else None
         self.lamp = True  # the robot's own lamp ($HOMEBOT_LAMP), if it has one, is on
         self.views = {}
+        self.slow = None
 
     def close(self):
         for r in self.renderers():
@@ -301,6 +302,18 @@ class Camera:
         return Frame(rgb, depth, f, d.cam_xpos[cam] + R @ self.dp, R @ _turn(self.dr), self.shot, self.views)
 
     # ---------------------------------------------------------- real light
+    def stand_still(self, on=True, seconds=0.2, frames=4):
+        """While the robot and what it looks at stand still, it can expose longer and average some pictures: about 20 times the light. Only with
+        HOMEBOT_LIGHT; the simulator's own light is always enough. The blur of a robot that moves all the same isn't imitated."""
+        self.slow = (seconds, frames) if on else None
+        for e in self.eyes.values():
+            self._pace(e)
+
+    def _pace(self, eye):
+        if not hasattr(eye, "usual"):
+            eye.usual = eye.longest, eye.frames
+        eye.longest, eye.frames = (max(a, b) for a, b in zip(eye.usual, self.slow or (0, 0)))
+
     def _light_up(self, d, cam):
         """Work out the light in the scene as it stands."""
         m = self.m
@@ -321,6 +334,7 @@ class Camera:
             head = self.name == "head_cam"
             kind = sensor.OV9282 if self.pair.grey and which != "colour" else sensor.IMX378 if self.pair.grey else sensor.BOARD if head else sensor.WRIST
             self.eyes[which] = sensor.Eye(kind, size, which if head else "wrist", self.seed)
+            self._pace(self.eyes[which])
         return self.eyes[which]
 
     def _lit_photo(self, d, rgb, depth, geom, f, gain, which, rough, shine):

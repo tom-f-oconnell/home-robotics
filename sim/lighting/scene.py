@@ -77,6 +77,7 @@ def setup(seed=0, run_dir=None, robot=None, eyes=None):
     seed = seed or 0
     xml, sw, others, start = build(seed)
     lighting.ROOM = ((-L / 2, -W / 2, 0.0), (L / 2, W / 2, H))
+    lighting.BARE_WALL = 1
     wall = [Rect((0, W / 2 + 0.5), (L / 2, 0.5)), Rect((0, -W / 2 - 0.5), (L / 2, 0.5)), Rect((-L / 2 - 0.5, 0), (0.5, W)), Rect((L / 2 + 0.5, 0), (0.5, W))]
     env = SimpleEnv(xml, start=start, footprints=wall, robot=robot, seed=seed, eyes=eyes, margin=0.05)
     sw.set(env.model, env.data)

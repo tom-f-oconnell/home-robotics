@@ -22,10 +22,12 @@ def check_lenses(ctx, at: str = "", just_cleaned: bool = False, folder: str = st
     if not sees(ctx):
         return SkillResult(False, [Check("has_cameras", False, source="robot")], "no_cameras")
     c, dark, kept = LensCheck(folder), 0, 0
+    cam = ctx.world.camera("head_cam", None, "pair")
+    cam.stand_still()
     for i, (pan, tilt) in enumerate(WAYS):
         turn_head(ctx.robot.ctrl, pan, tilt)
         ctx.world.b.refresh()
-        f = ctx.world.camera("head_cam", None, "pair").see(ctx.world.b.bd)
+        f = cam.see(ctx.world.b.bd)
         dark += too_dark(f.light)
         if "right" in f.views:
             c.pair(f.views["left"], f.views["right"], light=f.light)
@@ -33,6 +35,7 @@ def check_lenses(ctx, at: str = "", just_cleaned: bool = False, folder: str = st
             kept += c.keep(f"{at} {i}", f.views, f.light)
         elif at:
             c.seen_before(f"{at} {i}", f.views, f.light)
+    cam.stand_still(False)
     ctx.world.face_ahead()
     res = c.result()
     dirty = tell(res)
