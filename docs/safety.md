@@ -187,7 +187,7 @@ All with foam, calculated from the datasheets, not measured. The force is on a t
 
 | | Effect |
 | --- | --- |
-| Room | Right arm 20 mm further out, left arm 15 mm. Nothing moves forwards or hangs lower |
+| Room | Right arm 20 mm further out, left arm 15 mm. Nothing moves forwards or hangs lower. Each hand reaches that much less far across to the other side, which may matter for two-handed work |
 | Sag at the hand, 1.5 kg (3.3 lb) at 77 cm | 0.9 mm more from the mount with the arm out sideways, 0.1 mm forwards. The left arm's new post of two thin tubes sags about 2 mm under the arm's own weight, against 0.6 mm for the single tube |
 | Wobble | The left post sways at about 9 times a second instead of 16, by formula. The right arm has no post |
 | Weight | 0.3 kg (0.7 lb) an arm, estimated, which each lift has to carry too: 3 N (0.7 lbf) of the 80 N (18 lbf) it may push with |
@@ -197,7 +197,7 @@ All with foam, calculated from the datasheets, not measured. The force is on a t
 
 - **The hard stops** are four M5 bolts an arm with 0.3 mm of play. They must never rub, because friction there would hide a touch. The robot checks that by picking up a known weight.
 - **What they don't survive:** an arm falling freely from the top, about 3,700 N (840 lbf). So the relays that slow a falling lift stay necessary.
-- **The chores work as well as before** with the arms further out, in simulation without the rest of the plan: 6 of 6 glasses, mugs and bowls unloaded (6 of 6 before), 27 of 30 items loaded (26 of 30), 4 of 4 T-shirts and trousers put into drawers (4 of 4). It is the simulated robot's default now; `HOMEBOT_ARM_SENSORS=0` gives the earlier position.
+- **The chores work as well as before** with the arms further out, in simulation without the rest of the plan: 6 of 6 glasses, mugs and bowls unloaded (6 of 6 before), 27 of 30 items loaded (26 of 30), 4 of 4 T-shirts and trousers put into drawers (4 of 4). Folding, checked without cloth, and the two-corner grip (24 of 24) also work. Whole dishwasher loads and the litter box haven't been checked. It is the simulated robot's default now; `HOMEBOT_ARM_SENSORS=0` gives the earlier position.
 - **Real downsides:** eight pieces of aluminium to cut and drill, a softer post for the left arm, and cells of unknown quality that also take about 145 N (33 lbf) sideways, for which no maker gives a limit. **If that is too much, the switch strips are the alternative:** cheaper and quicker, at 0.24 m/s, but they feel only what is right under them and need a test before every chore.
 
 ### Pushing sideways with an arm

@@ -95,6 +95,8 @@ On layout 9 the lid fell off the hook, and the elbow brushed the robot's base. O
 Layout 9 passed after two fixes. Layout 10 passed when run again with the newest code, but **why the can got stuck there was not found**, so expect it again now and then.
 The fixes came between runs, so no single version was run on all layouts.
 
+Later on 1 January the simulated arms moved 15 to 20 mm (0.6 to 0.8 in) outward, to sit on their touch sensors. `tall_onepost` was run again by camera on layouts 7, 8 and 9 before and after that: 3 of 3 both times. The clip shows the older arm position.
+
 With exact places, layouts 0, 1 and 2 pass on `pitch_onepost` and 0 and 1 on `tall_onepost`. One run on layout 1 passed every step, but the right arm leaned on the trash can's open lid; it did not when run again.
 
 Time: asked at 03:40 UTC, every step worked by camera on both robots by 04:45, first full run without a fault about 06:20, last runs 10:45 (7 h).

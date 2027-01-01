@@ -19,12 +19,15 @@ import time
 from dataclasses import dataclass
 
 import numpy as np
+from clear_way import ClearWay, loose_things
 from floor_map import CELL, FREE, TAKEN, TOP, UNKNOWN, FloorMap, points, put_right, squareness, stereo_offset, view
 from route import HEAD, STEP, Routes
 from slam import compose, inverse, wrap
 
 SIDE = 2.4  # m: from how close furniture should have been looked at
 UP = -0.45  # head tilt for what stands on counters: at 0 the camera looks at the floor in front
+WORTH = 1.0  # m2 of floor, or from WIDE_END m of an end of the known floor: for less it doesn't clear anything away
+WIDE_END = 0.8
 PAN = math.radians(52)  # between the pictures of one look round: they overlap by about 15 degrees
 
 
@@ -57,8 +60,6 @@ class Explorer:
         self.hit_turning = []  # (x, y, yaw, side) where a turn on the spot ran into something
         self.aside = None
         if hasattr(base, "set_aside"):
-            from clear_way import ClearWay
-
             self.aside = ClearWay(self)
         if known is not None:  # go on with a finished map
             self.map, self.poses = known.map, known.poses
@@ -302,7 +303,10 @@ class Explorer:
             steps += 1
             st = self.redraw()
             r = None
-            for grow in (0.05, 0.02, -0.02):  # the last only if it stands closer to something than it should: its place is a few cm off
+            plain = st
+            # first with a cell more round all that is loose: its place is a few cm off, and a sock's edge is thin. The last
+            # only if it stands closer to something than it should
+            for grow, st in ((0.05, self.wider(plain)), (0.05, plain), (0.02, plain), (-0.02, plain)):
                 if grow < 0 and r.s0 is not None:
                     continue
                 r = Routes(st, self.map, self.pose, self.b.body, grow)
@@ -372,6 +376,17 @@ class Explorer:
                 return True
         self.last = "took too long"
         return False
+
+    def wider(self, st):
+        """The map with one cell more round every loose thing."""
+        import cv2
+
+        loose = np.zeros(st.shape, np.uint8)
+        for t in loose_things(self.map, st):
+            loose[t.cells] = 1
+        st = st.copy()
+        st[(cv2.dilate(loose, np.ones((3, 3), np.uint8)) > 0) & (st == FREE)] = TAKEN
+        return st
 
     def _have_it_out(self, way):
         """The second time that it bumps into the same unseen thing: carry it off, if it is loose."""
@@ -566,12 +581,12 @@ class Explorer:
         return st
 
     def _beyond(self, least):
-        """For ClearWay: an end of the known floor to look at on a map with the loose things gone, or else floor of a third of a square metre
-        or more that it could then stand on and can't now."""
+        """For ClearWay: an end of the known floor to look at on a map with the loose things gone, or else a piece of floor of
+        WORTH or more that it could then stand on and can't now."""
         def pick(st, r):
             now = Routes(self.redraw(), self.map, self.pose, self.b.body, r.grow)
             self.see_from = None
-            g = self.next_goal(st, r, least)
+            g = self.next_goal(st, r, max(least, WIDE_END))
             if g or now.s0 is None:
                 return g and g[1]
             import cv2
@@ -580,9 +595,11 @@ class Explorer:
                 return None
             old = np.isfinite(now.dist3).any(0)
             new = np.isfinite(r.dist3) & (cv2.distanceTransform((~old).astype(np.uint8), cv2.DIST_L2, 5) * STEP * CELL > 0.35)  # not just a bit beside
-            if new.any(0).sum() * (STEP * CELL) ** 2 < 0.3:
+            _, lab, box, _ = cv2.connectedComponentsWithStats(new.any(0).astype(np.uint8), connectivity=8)
+            one = 1 + int(box[1:, 4].argmax()) if len(box) > 1 else 0
+            if not one or box[one, 4] * (STEP * CELL) ** 2 < WORTH:
                 return None
-            k = int(np.argmax(np.where(new, r.dist3, -1)))
+            k = int(np.argmax(np.where(new & (lab == one), r.dist3, -1)))
             self.see_from = r.pose(k)
             return k
         return pick
