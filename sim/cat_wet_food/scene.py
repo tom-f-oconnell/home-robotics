@@ -181,7 +181,7 @@ def _eyes(ctx, seed, size, cans):
     for t in ("can_opener", "cat_spoon"):
         w.place(t, *looking.home(ctx, t))
     R, h = cat_dish.R, cat_dish.WALL_H
-    w.finders["cat_dish"] = outlines.OutlineFinder(outlines.together(outlines.circle(R, h), outlines.circle(R - cat_dish.T, h), outlines.circle(R - cat_dish.T, 0.004)))
+    w.finders["cat_dish"] = outlines.OutlineFinder(outlines.together(outlines.circle(R, h), outlines.circle(R - cat_dish.T, h), outlines.circle(R - cat_dish.T, 0.004)), least=0.38, clear=0.1)
     w.finders["mat"] = outlines.OutlineFinder(outlines.rectangle(*MAT, z=0.004), reach=0.10, turn=np.radians(15))
     w.feel(*(n for n in w.b.other if n.startswith("trash_can")))
 

@@ -57,11 +57,7 @@ def one(seed, track=None):
             if st["on_fail"] == "abort" or again:
                 break
     looks = getattr(ctx.world, "log", [])
-    if hasattr(ctx.world, "look"):  # what counts is where things really are
-        from dataclasses import replace
-
-        ctx = replace(ctx, world=ctx.truth)
-    found = {n: scene.final_checks[n](ctx) for n in task["success"]}
+    found = {c.name: c for c in scene.final_checks_run(ctx, task["success"])}  # by where things really are
     checks = {n: bool(c.passed) for n, c in found.items()}
     if track:
         import numpy as np

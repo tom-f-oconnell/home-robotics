@@ -121,6 +121,28 @@ class HomeBelief(bl.Belief):
         """k moves with `to` from now on, as they lie now (food in a bowl, a toy on a wand)."""
         self.child[k] = to, _rel(self.get(to), self.get(k))
 
+    def _grips(self):
+        """A thin wall between the fingers loses one of them now and then for a moment. It is still held as long as the other
+        touches it and the fingers haven't opened: else it stays behind in mid-air on the robot's map."""
+        was = dict(self.held)
+        super()._grips()
+        if not hasattr(self, "gap"):
+            self.gap = {}
+        for k, side in was.items():
+            if k in self.held or k not in self.gap:
+                continue
+            a, b = self.fingers[side]
+            pairs = self.m.body_rootid[self.m.geom_bodyid[self.d.contact.geom[: self.d.ncon]]], self.m.geom_bodyid[self.d.contact.geom[: self.d.ncon]]
+            root = self.bodies[k]
+            touched = any((np.isin(pairs[1][:, i], (a, b)) & (pairs[0][:, 1 - i] == root)).any() for i in (0, 1)) if self.d.ncon else False
+            if touched and self._gap(side) < self.gap[k] + 0.003:
+                self.held[k] = side
+        self.gap = {k: min(self.gap.get(k, 1.0), self._gap(s)) for k, s in self.held.items()}
+
+    def _gap(self, side):
+        a, b = self.fingers[side]
+        return float(np.linalg.norm(self.d.xpos[a] - self.d.xpos[b]))
+
     def _hand(self, side):
         """The hand's believed pose: as the arm's joints have it, on the believed base."""
         i = self.tcp[side]

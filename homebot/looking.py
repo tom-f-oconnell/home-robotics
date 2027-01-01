@@ -19,6 +19,7 @@ import os
 import numpy as np
 
 from . import outlines
+from .core import Check, SkillResult
 from .wrist_eyes import aim_head, calibrate, cam
 
 ITEM_MOVED, BASE_MOVED = (0.0025, math.radians(1.5)), (0.015, math.radians(1.0))  # more than this, and the way is planned again
@@ -26,6 +27,10 @@ ITEM_MOVED, BASE_MOVED = (0.0025, math.radians(1.5)), (0.015, math.radians(1.0))
 
 class _Moved(Exception):
     pass
+
+
+class _Missing(Exception):
+    """Never seen in this run, and not seen now either: nothing to go by but a map that may be centimetres out."""
 
 
 def seeing(ctx) -> bool:
@@ -153,7 +158,22 @@ def _head(ctx, names, at):
     if not todo:
         return {}
     frame = w.see()
-    return {n: _find(ctx, frame, n, "head_cam") for n in todo}
+    out = {n: _find(ctx, frame, n, "head_cam") for n in todo}
+    lost = [n for n in todo if not out[n] and n not in w.seen]
+    if lost:  # most often one of the robot's own arms is in front of it
+        held = ctx.memory.get("held", {})
+        if len(held) < 2:
+            ctx.robot.retract(keep=tuple(held))
+            aim_head(w, pts)
+            frame = w.see()
+            out.update({n: _find(ctx, frame, n, "head_cam") for n in lost})
+    for n in [n for n in lost if not out[n]]:
+        for s in (0.25, -0.25):
+            aim_head(w, [w.pose(n)[0] + [s, 0.0, 0.0]])
+            if _find(ctx, w.see(), n, "head_cam"):
+                out[n] = True
+                break
+    return out
 
 
 def _near(ctx, names, far=1.2):
@@ -165,6 +185,15 @@ def _turned(a, b):
     return float(np.arccos(np.clip((np.trace(a.T @ b) - 1) / 2, -1, 1)))
 
 
+def _room_to_drive(r, step=0.05, times=4):
+    """A look can show that the robot stands nearer to the furniture than its drives are planned to go: then straight back first."""
+    for _ in range(times):
+        if r.keep_out is None or not r.keep_out(*r.base_pose()):
+            return
+        r.push_ahead(-step)
+    r.push_ahead(0)
+
+
 def arriving(ctx, names, way, at=None, times=3):
     """Run way(), which plans and drives. After each drive in it the robot looks for `names`, and way() starts from the top if they, or
     the robot itself, are not where they were thought to be. So way() must not have picked anything up before its last drive."""
@@ -172,14 +201,25 @@ def arriving(ctx, names, way, at=None, times=3):
         return way()
     r, w = ctx.robot, ctx.world
     drive_to, arrived = r.drive_to, w.arrived
-    if _under(ctx, names) and _near(ctx, names):
+    todo = _under(ctx, names)
+    if todo and (_near(ctx, names) or any(n not in w.seen for n in todo)):  # once close, an arm may be in front of it
         head(ctx, *names, at=at)
+    elif w.b.unsure[0] > 0.012 or w.b.unsure[2] > math.radians(1):  # before setting off, where am I?
+        head(ctx, at=at if at is not None else np.mean([w.pose(n)[0] for n in todo], 0))
     for k in range(times):
         def then_look(*a, last=k == times - 1, **kw):
+            _room_to_drive(r)
             ok = drive_to(*a, **kw)
             if ok:
                 was, base = {n: w.pose(n) for n in _under(ctx, names)}, np.array(r.base_pose())
                 head(ctx, *names, at=at)
+                unseen = [n for n in was if n not in w.seen]
+                if unseen:  # from further back the arms hide other things
+                    r.push_ahead(-0.25)
+                    r.push_ahead(0)
+                    head(ctx, *names, at=at)
+                    unseen = [n for n in was if n not in w.seen]
+                    raise _Missing(unseen) if unseen or last else _Moved
                 off = [(float(np.linalg.norm(w.pose(n)[0] - q)), _turned(Q, w.pose(n)[1])) for n, (q, Q) in was.items()]
                 d = np.array(r.base_pose()) - base
                 if not last and (any(a > ITEM_MOVED[0] or b > ITEM_MOVED[1] for a, b in off) or np.hypot(*d[:2]) > BASE_MOVED[0] or abs(d[2]) > BASE_MOVED[1]):
@@ -191,6 +231,8 @@ def arriving(ctx, names, way, at=None, times=3):
             return way()
         except _Moved:
             continue
+        except _Missing as e:
+            return SkillResult(False, [Check("seen", False, e.args[0], source="robot", real_robot="head camera")], "not_seen")
         finally:
             r.drive_to, w.arrived = drive_to, arrived
 
