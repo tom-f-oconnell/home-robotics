@@ -93,7 +93,7 @@ def _world_extras(world, env, n):
 def _by_eye(ctx, env, seed, n):
     """The robot goes by its cameras: things aren't quite where it has them, and how full they are it has to see."""
     from homebot.amounts import SeenAmounts
-    from vision.levels import find_round
+    from vision.levels import find_flat, find_round
 
     w, rng = ctx.world, np.random.default_rng([seed, 77])
     dx, dy, turn = rng.standard_normal(3) * [0.015, 0.015, np.radians(3)]
@@ -108,7 +108,7 @@ def _by_eye(ctx, env, seed, n):
     def finder(frames, item, guess):
         it = ctx.tools.get(item)
         prof = [tuple(s) for s in it["profile"]]
-        if w.shows(item) < 0.5:
+        if w.shows(item) < 0.25:
             return None
         other = [w.pose(b)[0] for b in bowls if item in bowls and b != item]
         g = find_round(frames[0], prof, guess[0], guess[0][2], avoid=other)
@@ -116,6 +116,17 @@ def _by_eye(ctx, env, seed, n):
 
     finder.size = (1080, 1920)  # a pixel is 1 to 2 mm there; half the picture wouldn't do
 
+    def find_dispenser(frames, item, guess):  # by its dark foot on the pale counter
+        (p, R), h = guess, dry_food.HALF
+        yaw = float(np.arctan2(R[1, 0], R[0, 0]))
+        g = find_flat(frames[0], [(-h, -h), (h, -h), (h, h), (-h, h)], 0.008, (p[0], p[1], yaw, p[2]))
+        if g is None or g[3] < 0.7 or g[3] < 1.1 * g[4]:
+            return None
+        env.belief.believe("dispenser", g[0] - p[0], g[1] - p[1], g[2] - yaw)
+        return True
+
+    find_dispenser.size = (1080, 1920)
+    w.finders["dispenser"] = find_dispenser
     for it in ("decanter", "food_cup", *bowls):
         w.mislay(it)
         w.finders[it] = finder

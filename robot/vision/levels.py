@@ -213,3 +213,48 @@ def rise(before, frame, pos, axis, inside, low, high, hidden=None, gap=0.003):
         if len(s) > 9:
             val[i] = np.linalg.norm(np.median(s, 0)) + 0.5 * np.median(np.linalg.norm(s, axis=1))
     return zs, val
+
+
+def find_flat(frame, corners, thick, guess, reach=0.05, turn=np.radians(10), floor=1.5):
+    """A flat thing of known outline lying level, such as the foot of a machine on a counter. corners: (n, 2) in its own frame;
+    thick: its height; guess: (x, y, yaw, z of its underside). Goes by its outline, the upper edge behind and the lower one in front. Returns (x, y, yaw, score, second best score elsewhere) or None."""
+    x0, y0, a0, z = guess
+    c = np.asarray(corners, float)
+
+    def sets(q):
+        C, S = np.cos(q[2]), np.sin(q[2])
+        at = c @ np.array([[C, S], [-S, C]]) + q[:2]
+        both = np.r_[np.c_[at, np.full(len(c), z)], np.c_[at, np.full(len(c), z + thick)]]
+        return [_along(cv2.convexHull(frame.project(both).astype(np.float32))[:, 0])]
+
+    far = np.abs(c).max() * 1.5 + reach
+    uv = frame.project(np.array([[x0 + i * far, y0 + j * far, z] for i in (-1, 1) for j in (-1, 1)]))
+    h, w = frame.rgb.shape[:2]
+    if uv.min() < -200 or uv[:, 0].max() > w + 200 or uv[:, 1].max() > h + 200:
+        return None
+    rough, fine = _slopes(frame, uv.min(0), uv.max(0), 3.0), _slopes(frame, uv.min(0), uv.max(0), 1.0)
+    k = int(np.ceil(reach / 0.006))
+    grid = [(x0 + 0.006 * i, y0 + 0.006 * j, a0 + t) for i in range(-k, k + 1) for j in range(-k, k + 1) for t in np.linspace(-turn, turn, 9)]
+    got = sorted(((_fit(rough, sets(q), floor), q) for q in grid), reverse=True)
+    tops = []
+    for _, q in got:
+        if all(np.hypot(q[0] - t[0], q[1] - t[1]) > 0.015 for t in tops):
+            tops.append(q)
+        if len(tops) == 4:
+            break
+    ends = []
+    for q in tops:
+        q, best = np.array(q), _fit(fine, sets(q), floor)
+        for s in (0.003, 0.0015, 0.0007):
+            moved = True
+            while moved:
+                moved = False
+                for d in np.vstack([np.eye(3), -np.eye(3)]) * [s, s, s * 8]:
+                    v = _fit(fine, sets(q + d), floor)
+                    if v > best + 1e-4:
+                        q, best, moved = q + d, v, True
+        ends.append((best, *q))
+    ends.sort(reverse=True)
+    best = ends[0]
+    second = max((e[0] for e in ends[1:] if np.hypot(e[1] - best[1], e[2] - best[2]) > 0.006), default=0.0)
+    return (*best[1:], best[0], second)

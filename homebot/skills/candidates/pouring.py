@@ -72,8 +72,14 @@ def see_from(ctx, item, enough=0.85):
                 if r.keep_out is None or not r.keep_out(*b):
                     cands.append((np.hypot(b[0] - here[0], b[1] - here[1]) + 0.3 * abs((b[2] - here[2] + np.pi) % (2 * np.pi) - np.pi), b))
     tried = 0
-    for _, b in sorted(cands):
-        if seen(b) < enough:
+    good = [(c, b, seen(b)) for c, b in sorted(cands)]
+    most = max([g[2] for g in good] + [0.0])
+    if most < enough:  # something always hides part of it, such as the spout above a cup
+        enough = max(0.9 * most, 0.3)
+        if seen(here) >= enough:
+            return True
+    for _, b, share in good:
+        if share < enough:
             continue
         if r.path_to(*b, carried=carried_bodies(ctx)) is not None and drive(ctx, b, f"where {item} can be seen") is None:
             return True
@@ -94,6 +100,10 @@ def _find(ctx, item):
         ctx.world.calibrate()
         ctx.world.face_ahead()
         ctx.world.arrived()
+    loc = ctx.tools.get(item)["location"]
+    if "on" in loc and item not in ctx.world.seen and item not in ctx.memory.get("held", {}).values():
+        if _find(ctx, loc["on"]):  # most likely where it belongs, by the thing it belongs to
+            ctx.world.place(item, home_of(ctx, loc)[0], ctx.world.pose(item)[1])
     see_from(ctx, item)
     got = ctx.world.look([item])[item] or item in ctx.world.seen
     ctx.world.face_ahead()  # a turned head gets in the arms' way
@@ -365,7 +375,8 @@ def slide_back(ctx, item, out=0.20, lift=0.012, unless_in=None):
         _find(ctx, ctx.tools.get(item)["location"]["on"])
     if hand == unless_in:
         return SkillResult(True, [Check(f"already_in_{hand}_hand", True, source="robot")])
-    home = home_of(ctx, ctx.tools.get(item)["location"])[0]
+    loc = ctx.tools.get(item)["location"]
+    home = home_of(ctx, loc)[0]
     rel = item_grasp_rel(ctx, item, [hand])[hand][0]
     grip = np.array([0, 0, rel[2]])  # round about its axis, held at its middle to a few mm
     opts = []
@@ -384,6 +395,9 @@ def slide_back(ctx, item, out=0.20, lift=0.012, unless_in=None):
     if fail:
         return fail
     k = _care(ctx, item)
+    if "on" in loc:  # once more from close by: what it belongs to
+        by = _shift(ctx, loc["on"])
+        way, home = _moved(way, by), home + by
     r.move_hands({hand: way[1]}, 0.5 * k, steps=3)
     r.move_hands({hand: way[2]}, 1.2 * k, steps=4)
     r.move_hands({hand: way[3]}, 0.6 * k, steps=2)
