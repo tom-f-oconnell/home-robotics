@@ -65,6 +65,7 @@ START, START_M = 0.10, 0.30  # m/s, m: each time the base sets off
 HAND_OUT = 0.10  # m/s of the base with a low hand out beyond the skirt
 LOW = 0.75  # m: what is higher can't meet a cat on the floor
 WHEELS_N, LIFT_N = 60.0, 80.0
+HOLD_N = 150.0  # the wheels while they stand still: about what the tyres grip with (estimated), and the motors can give 200 N
 CAT, BODY = 3.0, 0.33  # m/s it may set off with; m from its middle to its nose, and some for the measurement
 BASE_BRAKE, ARM_BRAKE = 1.5, 3.0  # m/s2, for stopping before contact
 

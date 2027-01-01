@@ -553,16 +553,16 @@ class Explorer:
     def _beyond(self, least):
         """For ClearWay: an end of the known floor to look at on a map with the loose things gone, or else floor of a third of a square metre
         or more that it could then stand on and can't now."""
-        as_it_is = self.redraw()
-
         def pick(st, r):
-            now = Routes(as_it_is, self.map, self.pose, self.b.body, r.grow)
+            now = Routes(self.redraw(), self.map, self.pose, self.b.body, r.grow)
             self.see_from = None
             g = self.next_goal(st, r, least)
             if g or now.s0 is None:
                 return g and g[1]
             import cv2
 
+            if now.N != r.N:  # the map has grown in between: nothing to compare with
+                return None
             old = np.isfinite(now.dist3).any(0)
             new = np.isfinite(r.dist3) & (cv2.distanceTransform((~old).astype(np.uint8), cv2.DIST_L2, 5) * STEP * CELL > 0.35)  # not just a bit beside
             if new.any(0).sum() * (STEP * CELL) ** 2 < 0.3:
