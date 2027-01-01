@@ -15,6 +15,11 @@ its camera sits on its head. See `robot/vision/README.md`, "Finding itself". The
 | pitch_onepost, layout 13 | 16 of 17 | | | 14 of 17 | 17 of 17 |
 | pitch_onepost, layout 14 | 21 of 22 | 21 of 22 | | | 22 of 22 |
 
+With the head turned when one picture isn't clear (997d6b1), finding itself: tall_onepost, layout 13, 17 of 17; pitch_onepost, layout 12, 19 of 21 and
+layout 13, 16 of 17. No look was unsure, and the robot was at most 10 mm off after one. The worst looks are from in front of the dishwasher, 1.15 m from
+the counter: up to 10 mm sideways on both robots. The dishwasher itself was still found within 2.4 mm in those runs, so it did no harm there. Probably a shift sideways
+and a small turn look nearly alike from there, not checked.
+
 | Unloading, finds itself (eed9173) | Dishes on the shelf | Cutlery in the right place |
 | --- | --- | --- |
 | tall_onepost, layouts 18, 19, 20 | 11 of 11, 10 of 10, 11 of 11 | 7 of 10, 6 of 8, 4 of 7 |
