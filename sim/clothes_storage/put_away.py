@@ -128,7 +128,11 @@ def open_drawer(w, ctrl, i, tr):
         sight.pulled(i, base[1] - d.qpos[m.joint("base_y").qposadr[0]])
     x, y, yaw = (d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_y", "base_yaw"))
     g.drive_base(ctrl, x, min(y - 0.12, CLEAR_Y), yaw, clear_y=None)
-    if sight and not sight.find_drawer(i, q()):
+    seen = not sight or sight.find_drawer(i, q())
+    if not seen:  # once more from a little further back
+        g.drive_base(ctrl, x, min(y - 0.12, CLEAR_Y) - 0.06, yaw, clear_y=None)
+        seen = sight.find_drawer(i, q())
+    if not seen:
         tr.notes.append("can't see the drawer open")
         return False
     tr.notes.append(f"drawer pulled out {100 * q():.0f} cm")

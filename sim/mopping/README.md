@@ -26,6 +26,13 @@ python -m pytest tests/test_mopping.py
 (scene in `scene_chairs.py`) first drags one chair into the hall, and puts it back once the floor
 is dry. If the robot cannot get to the chair, it mops around it.
 
+**By camera.** `HOMEBOT_EYES=1` in front of any of these makes the robot go by its head camera, which is
+mounted 3 mm and 0.3 degrees off. Its wheels drift, the mop is not quite where its map says, and the furniture has been
+shifted by up to 4 cm. It first looks over the room (`look_over_room`) and corrects its map, looks at the
+chair before gripping it, and looks for the mop about every 0.4 s while it steers it. The mop is found by
+`robot/vision/held_tool.py`, which fits the mop's shape to the picture, starting from where the hand holds it.
+It is off by default.
+
 What made it work:
 
 - **Noticing trouble.** Before each drive the way is checked against the floor that really got wet.
