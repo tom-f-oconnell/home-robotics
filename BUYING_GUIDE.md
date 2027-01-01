@@ -21,6 +21,8 @@ They leave out sales tax, shipping within the US, agents' charges, tools and an 
 The total is higher than in the [main parts list](README.md#candidate-modifications-and-their-parts-bom), which uses AhaRobot's Chinese prices and the small battery,
 and leaves out what only the steps need.
 
+**Amazon:** [Amazon price check](docs/amazon-prices.md) lists a matching listing for most parts, and the price at which it's the better buy.
+
 ## Parts without a confirmed US match
 
 Almost everything links to Amazon or another shop that sells to the US. Two kinds of part don't have a match I could confirm, and are marked **Chinese shop only** in the tables.
