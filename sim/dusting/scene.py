@@ -55,7 +55,7 @@ def table_piece(name, xy, yaw, width, depth, height):
 
 
 def tops_of(f) -> list[Top]:
-    return [Top(n, tuple(f.to_world(c)), h, f.yaw, ceil, closed) for n, c, h, ceil, closed in f.shelves]
+    return [Top(n, tuple(f.to_world(c)), h, f.yaw, ceil, closed or ("back",)) for n, c, h, ceil, closed in f.shelves]  # all of them stand against a wall
 
 
 # what may stand where: (things, how many of them)
