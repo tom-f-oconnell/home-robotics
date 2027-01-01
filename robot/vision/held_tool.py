@@ -52,13 +52,13 @@ class NarrowCamera(Camera):
                     self.box = None
         return super().see(d)
 
-    def _photo(self, d, rgb, depth, f, gain):
+    def _photo(self, d, rgb, depth, f, gain, which="left"):
         if self.box:
             a, b, c, e = self.box
             near = np.full_like(depth, 99.0)  # from 4 m on there is no grain
             near[a:b, c:e] = depth[a:b, c:e]
             depth = near
-        return super()._photo(d, rgb, depth, f, gain)
+        return super()._photo(d, rgb, depth, f, gain, which)
 
 
 @dataclass(frozen=True)

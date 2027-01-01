@@ -156,3 +156,54 @@ def test_the_phone_hears_of_an_alarm_after_a_minute_and_when_it_is_over():
     with pytest.raises(NotStarted):
         s.item("chef_knife_0", "sharp", 0.2, "r")
     assert phone.log[-1][0] == "needs you"
+
+
+def soft(monkeypatch, plan, arm=False):
+    """The base drives, or the arm comes down, 2 s at a script's own speed onto something soft (3 N/mm). Returns N over 0.1 s and the plan."""
+    import mujoco
+    import numpy as np
+    from aharobot_utils import Controller
+
+    monkeypatch.setenv("HOMEBOT_COVER", "axle")
+    monkeypatch.setenv("HOMEBOT_PLAN", plan)
+    monkeypatch.setenv("HOMEBOT_DELAYS", "/nowhere")
+    spec = variants.make_spec("tall_onepost")
+    spec.option.timestep = 0.002
+    b = spec.worldbody.add_body(name="soft", pos=[0.0, -0.42, 0.14] if arm else [0.75, 0, 0.12], gravcomp=1)
+    b.add_joint(name="give", type=mujoco.mjtJoint.mjJNT_SLIDE, axis=[0, 0, 1] if arm else [1, 0, 0], stiffness=3000, damping=40)
+    b.add_geom(name="cat", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.06, 0.06, 0.1] if arm else [0.06, 0.2, 0.1], mass=1)
+    m = spec.compile()
+    d = mujoco.MjData(m)
+    felt = []
+    lift = m.joint("joint_r1").qposadr[0] if arm else None
+    if arm:
+        d.qpos[lift] = 0.25
+    mujoco.mj_forward(m, d)
+    c = Controller(m, d, on_step=lambda *_: felt.append(3000 * abs(d.qpos[m.joint("give").qposadr[0]])))
+    for i in range(900):
+        if arm:
+            d.ctrl[c.aids["r"][0]] = max(0.0, 0.25 - 0.4 * i * 0.002)
+        else:
+            d.ctrl[m.actuator("base_x").id] = 0.4
+        c.step()
+        if c.plan and c.plan.log["touches"]:
+            break
+    return np.convolve(felt, np.ones(50) / 50, "valid").max(), c.plan
+
+
+@pytest.mark.parametrize("arm", [False, True])
+def test_whole_plan_keeps_a_push_gentle(monkeypatch, arm):
+    assert soft(monkeypatch, "0", arm)[0] > 60
+    force, plan = soft(monkeypatch, "1", arm)
+    assert 0 < force < 20 and plan.log["touches"]
+
+
+def test_limits_follow_the_delays():
+    sys.path.insert(0, str(ROOT))
+    from homebot.limits import limits
+
+    fast, slow = limits("oakd", {}), limits("pi", {})
+    assert fast.far_enough(0.4) < slow.far_enough(0.4) and fast.base == slow.base  # a touch doesn't wait for the computer
+    late = limits("oakd", {"touch_base": {"switch settles": [20, 80]}, "touch_arm": {"switch settles": [20, 80]}})
+    assert late.base < 0.12 and late.arm_down < 0.14
+    assert limits("oakd", {"touch_arm": {"switch settles": [20, 900]}}).arm_down == 0 and limits("", {"lift_brake": 0.1}).arm_down == 0

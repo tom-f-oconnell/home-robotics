@@ -16,6 +16,7 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `carry_bench.py` | Newton cloth: does a finished fold survive being picked up and carried by one hand? |
 | `two_hands_reach.py` | Which drawers both hands can reach while holding a garment together |
 | `two_hands.py` | Both arms carry and lay the garment together (`put_away.py --two-hands`) |
+| `sock_join.py` | Joining a pair of socks: one gripper opens a cuff, the other pushes the second sock in (being tried) |
 | `bag.py`, `compare_routes.py`, `base_top_reach.py` | Carrying laundry in the IKEA bag, where to fold, and what the arms reach over the robot's own base |
 | `shelf_bench.py`, `run_shelf.sh`, `plate_bench.py` | Newton cloth: a pull-out shelf, a table leaf or a slippery plate that leaves the fold's edge sticking out |
 | `run_release.sh`, `run_two_hands.sh`, `run_jaws.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
@@ -79,7 +80,7 @@ With random dressers the cheaper robot (`tall_onepost`) put away only 29 of 120 
 | lying flat in the bottom drawer (out of reach, or the base meets the open drawer) | 0 of 24 |
 | lying flat in one of the upper three drawers | 29 of 49 |
 
-So the biggest gain costs nothing: **store everything lying flat, with the folded edge to the front or back, in the upper three drawers.** Small things (socks, underwear) lie beside the T-shirts in the top drawer;
+So the biggest gain costs nothing: **store everything lying flat, with the folded edge to the front, in the upper three drawers.** (The scores below still had it facing front or back; since 2027-01-01 `--arranged` always uses the front.) Small things (socks, underwear) lie beside the T-shirts in the top drawer;
 trousers and sweaters each have the middle of a drawer below it. The bottom drawer is for things the robot doesn't handle. `dresser.random_home(seed, arranged=True)` makes such dressers.
 
 | `tall_onepost`, exact positions, arranged | T-shirts | sweaters | underwear | socks | trousers | all |
@@ -101,6 +102,30 @@ Limits: the garments can't unfold or slide layer over layer, positions are exact
 
 ```bash
 MUJOCO_GL=egl python sim/clothes_storage/put_away.py --tray --arranged --robot tall_onepost --homes 100,101,102,103,104,105,106,107 --workers 4 --out arranged.jsonl
+```
+
+## Two corners, one in each hand (`--two-hands --arranged`)
+
+No tray: each hand takes the folded side 2 or 4 cm from a corner, carries the fold hanging, and lays it in the drawer with the folded side at the
+front. The hands may tilt up to about 60 degrees while the cloth is laid down, since it hinges where it's held. That's what makes room for the wrists.
+
+| `tall_onepost`, exact positions, arranged dressers | T-shirts | sweaters | trousers | all |
+| --- | --- | --- | --- | --- |
+| two corners, homes 110 to 115 (new) | 6/6 | 5/6 | 6/6 | **17/18** |
+| two corners, homes 100 to 107 | 8/8 | 7/8 | 8/8 | **23/24** |
+| tray, homes 100 to 107 (folded side front or back) | 8/8 | 8/8 | 5/8 | 21/24 |
+
+It takes about 2 minutes a garment in the simulation, drawer included. Both misses are sweaters: after laying them down, the robot pushes them to the back; the other hand
+missed the drawer's edge, the drawer slid shut by 8 cm and the sweater ended 10 cm too far forward. If that happens on a real dresser, a loose wedge that stops the
+drawer would be a way out. Loose tools that can be put away are preferred over fixed ones.
+
+Limits: these garments are stiff plates on hinges, which can't crumple or lose a layer. On coarse simulated cloth (2 cm mesh, one run each, 28 x 25 cm, the
+fingers already round the edge at the start) a fold held 24 cm apart by its folded side landed 2.7 cm out of shape on average and covered 1.05 of its area, against 5.0 cm and 0.84 with one
+hand in the middle; layers passed through each other in places, so these figures are provisional. `run_corners.sh` repeats them finer. Getting hold of a fold lying flat on
+a table isn't part of this. Positions are exact: `--eyes` only works with the tray.
+
+```bash
+MUJOCO_GL=egl python sim/clothes_storage/put_away.py --two-hands --arranged --robot tall_onepost --homes 110-115 --types tshirt sweater trousers --workers 4
 ```
 
 ## Going by the camera (`--eyes`)
@@ -308,12 +333,8 @@ So the put-away scores above are optimistic: the garment would get there, but no
 and lies 1.1 to 1.4 cm from its folded shape on average, against 3.0 to 4.4. A 25 x 25 cm one was dropped by one hand; two got it
 there, rumpled (0.74).
 
-**But the robots' two arms rarely manage it together.** `two_hands.py` looks for a whole motion (take it off the table, turn it,
-lay it down) in drawers with clothes in them. It found one in 2 of 18 cases, after up to 1000 or 2500 tries each: one on each design. The hands
-hit the drawer's front, the arms hit each other, or there's no room at the table. More tries might find more. Nobody would be
-holding the drawer either. `put_away.py --two-hands` uses it where it finds one, but no such trial has been run through
-in physics yet. (`two_hands_reach.py`, laying down only and into an empty drawer, is more hopeful: the top two or three drawers for
-`tall_onepost`, all four for `pitch_onepost` if the edge faces front or back.)
+**The arms can do it too, since 2027-01-01**: see "Two corners, one in each hand". The earlier figure here, a motion in only 2 of 18 cases, came
+from two mistakes in `two_hands.py`: the hands kept one fixed angle, and `rot()` turned them the wrong way.
 
 **Wide jaws on one hand look like the better answer** (gripper `clothes_jaws`, hypothetical: a 12 cm bar on each finger of the right
 hand). The left hand can still hold the drawer. 3090, 5 mm mesh, one run each, no arm (`docs/runs/jaws_1229`):

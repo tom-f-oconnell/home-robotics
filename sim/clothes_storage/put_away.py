@@ -445,7 +445,7 @@ def pick(w, ctrl, tr):
     return True
 
 
-def lay_paths(w, spot, size, held):
+def lay_paths(w, spot, size, held, tilts=(0, 25, 45), lows=(0.022, 0.045, 0.08)):
     """Hand paths (lists of TCP poses) that put the garment, held by its edge `held`, on the
     spot, best first, and for each the index of the pose where the hand lets go. Any poses
     after the next one (backing off) drag the garment to the back with closed fingers."""
@@ -467,11 +467,11 @@ def lay_paths(w, spot, size, held):
     away = {"front": -Y, "back": Y, "left": -X, "right": X}[spot.facing]
     if held == "open":
         away = -away
-    for tilt in (np.radians(t_) for t_ in (0, 25, 45)):
+    for tilt in (np.radians(t_) for t_ in tilts):
         a = -np.cos(tilt) * Z - np.sin(tilt) * away  # fingers point down, and in over the garment
         n = np.cross(np.cross(a, Z if tilt else away), a)
         n = away if not tilt else np.cos(tilt) * away - np.sin(tilt) * Z
-        for low in (0.022, 0.045, 0.08):
+        for low in lows:
             end = mid + away * (ln / 2 - nudge(size) - 0.015) + [0, 0, t / 2 + low + longer]
             # The hand goes round the far edge, where the garment touches down first: sideways
             # at first, then down. (Down first makes the cloth belly out ahead of the hand and
@@ -717,10 +717,10 @@ def judge(w, spot, before, tr):
     return bool(inside and off < 0.04 and turn < (15 if w.style == "flat" else 25) and flat and top < dr.WALL_H + 0.01 and moved < 0.03)
 
 
-def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, from_fold=False, shelf=False):
+def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, from_fold=False, shelf=False, arranged=False):
     warnings.filterwarnings("ignore")
     tr = Trial(robot, seed, kind)
-    home = dr.random_home(seed)
+    home = dr.random_home(seed, arranged)
     look = dr.World(seed, robot, home=home, gripper=gripper)
     look.reset(base=sm.LOOK_BASE)
     sm.arms_aside(look)
@@ -818,7 +818,7 @@ def job(a):
 
             tr = tray_put.run(robot, seed, kind, on_step, eyes, arranged)
         else:
-            tr = run(robot, seed, kind, on_step, hold, gripper, two, from_fold, shelf)
+            tr = run(robot, seed, kind, on_step, hold, gripper, two, from_fold, shelf, arranged)
     except Exception as e:  # a crash is a failed trial, not the end of the batch
         import traceback
 
@@ -842,7 +842,7 @@ def main():
     ap.add_argument("--from-fold", action="store_true", help="start with the fold lying flat on the table, no edge sticking out")
     ap.add_argument("--tray", action="store_true", help="the garment was folded on a tray with a long handle: see tray_put.py")
     ap.add_argument("--eyes", action="store_true", help="with --tray: the robot goes by its head camera, not by the simulator: see tray_eyes.py")
-    ap.add_argument("--arranged", action="store_true", help="with --tray: drawers arranged to suit the robot: see dresser.random_home")
+    ap.add_argument("--arranged", action="store_true", help="drawers arranged to suit the robot: see dresser.random_home")
     ap.add_argument("--shelf", action="store_true", help="like --from-fold, but on a table with a pull-out shelf: the robot pushes it in under the fold's edge instead of pulling the fold")
     ap.add_argument("--press-friction", type=float, help="fingertip friction while dragging a garment by pressing on it (default 1.5; cloth on wood here has 0.6)")
     ap.add_argument("--mp4", default=None, help="folder for videos")

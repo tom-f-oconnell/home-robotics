@@ -175,6 +175,36 @@ class ClearWay:
                 break
         return np.array(out).reshape(-1, 2)
 
+    @staticmethod
+    def _room_for_arms(t, r, k, half):
+        """For nodes k: whether all is clear from the base to the thing, `half` to either side. Square to a doorway it is; slanting against its
+        post there is no room left for the arms."""
+        _, j, i = np.unravel_index(k, (16, r.N, r.N))
+        x, y = r.f.centre(i * STEP, j * STEP)
+        d, a = np.hypot(x - t.mid[0], y - t.mid[1]), np.arctan2(t.mid[1] - y, t.mid[0] - x)
+        u, v = (q.ravel() for q in np.meshgrid(np.linspace(0, 1, 30), np.linspace(-half, half, 15)))
+        u = 0.1 + u[None] * (d[:, None] - 0.1)
+        px, py = x[:, None] + np.cos(a)[:, None] * u - np.sin(a)[:, None] * v, y[:, None] + np.sin(a)[:, None] * u + np.cos(a)[:, None] * v
+        q = np.clip(r.f.cell(np.stack([px, py], -1)), 0, r.f.n - 1)
+        return ~((r.state[q[..., 1], q[..., 0]] == TAKEN) & (np.hypot(px - t.mid[0], py - t.mid[1]) > t.size / 2 + 0.05)).any(1)
+
+    def stand(self, t, r):
+        """The node to pick it up from: near, facing it, and with room for the arms if there is any such place."""
+        xs, ys = r.f.centre(np.arange(r.N) * STEP, np.arange(r.N) * STEP)
+        d, to = np.hypot(xs[None] - t.mid[0], ys[:, None] - t.mid[1]), np.arctan2(t.mid[1] - ys[:, None], t.mid[0] - xs[None])
+        c = np.stack([np.where((d > 0.8) & (d < 1.6) & (np.abs(wrap(HEAD[h] - to)) < 0.5), r.dist3[h], np.inf) for h in range(16)])
+        for a in self.tried:
+            if math.hypot(*(t.mid - a[:2])) < 0.3:
+                c = np.where(np.hypot(xs[None] - a[2], ys[:, None] - a[3]) < 0.25, np.inf, c)
+        k = np.flatnonzero(np.isfinite(c))
+        k = k[np.argsort(c.flat[k])]
+        for least, half in ((1.0, 0.38), (1.0, 0.30), (0.8, 0.38), (0.8, 0.30)):  # nearer than a metre it can hardly turn in front of a doorway
+            far = k[d.ravel()[k % d.size] > least]
+            clear = far[self._room_for_arms(t, r, far, half)] if len(far) else far
+            if len(clear):
+                return int(clear[0])
+        return int(k[0]) if len(k) else None
+
     def open(self, pick) -> bool:
         e = self.e
         if self.left <= 0:
@@ -186,19 +216,9 @@ class ClearWay:
         t, _, _ = got
         self.left -= 1
 
-        def beside(r):
-            xs, ys = r.f.centre(np.arange(r.N) * STEP, np.arange(r.N) * STEP)
-            d, to = np.hypot(xs[None] - t.mid[0], ys[:, None] - t.mid[1]), np.arctan2(t.mid[1] - ys[:, None], t.mid[0] - xs[None])
-            c = np.stack([np.where((d > 0.8) & (d < 1.6) & (np.abs(wrap(HEAD[h] - to)) < 0.5), r.dist3[h], np.inf) for h in range(16)])
-            for a in self.tried:
-                if math.hypot(*(t.mid - a[:2])) < 0.3:
-                    c = np.where(np.hypot(xs[None] - a[2], ys[:, None] - a[3]) < 0.25, np.inf, c)
-            k = int(np.argmin(c))
-            return k if np.isfinite(c.flat[k]) else None
-
         entry = {"at": t.mid.round(2).tolist(), "size_m": round(t.size, 2)}
         self.log.append(entry)
-        if not e.go(beside, "up to it") and math.hypot(*(t.mid - e.pose[:2])) > 1.8:
+        if not e.go(lambda r: self.stand(t, r), "up to it") and math.hypot(*(t.mid - e.pose[:2])) > 1.8:
             return self._gave_up(t, entry, "can't get near it: " + e.last)
         d = t.mid - e.pose[:2]
         for tilt in (0.0, 0.25):

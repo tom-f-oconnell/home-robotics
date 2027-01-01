@@ -248,7 +248,8 @@ CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))  # the bare base: x from, to; y fro
 
 def cover_outline(which: str | bool | None = None):
     """The outline of the cover in use (default: $HOMEBOT_COVER), or None without one."""
-    which = os.environ.get("HOMEBOT_COVER") if which is None else which
+    if which is None:  # the whole safety plan (plan.py) comes with the cover for the rear axle
+        which = os.environ.get("HOMEBOT_COVER") or ("axle" if os.environ.get("HOMEBOT_PLAN", "0") not in ("", "0") else "")
     return {"1": COVER_OUTLINE, "axle": COVER_OUTLINE_AXLE}.get(which or "")
 
 

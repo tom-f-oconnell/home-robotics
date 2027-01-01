@@ -7,6 +7,7 @@ generate rough demonstrations.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import mujoco
@@ -89,6 +90,9 @@ class Controller:
         for s in "rl":
             for a, q in zip(self.aids[s], self.qadr[s]):
                 d.ctrl[a] = d.qpos[q]
+        self.plan = None  # the whole of docs/safety.md, with HOMEBOT_PLAN=1 (plan.py)
+        self.guard = None  # a CatGuard, which the plan asks where the cat is
+        self._planned = os.environ.get("HOMEBOT_PLAN", "0") not in ("", "0")
 
     def set(self, actuator: str, value: float):
         self.d.ctrl[self.m.actuator(actuator).id] = value
@@ -103,6 +107,12 @@ class Controller:
         is stepped; last=False then skips bringing everything but positions up to date."""
         if self.safety is not None:
             self.safety.step(last)
+        elif self._planned:
+            if self.plan is None:  # only now: many a Controller just works out joint angles and never moves
+                from plan import Plan
+                self.plan = Plan(self)
+            self.plan.guard = self.guard
+            self.plan.step(last)
         else:
             self._advance(last)
 

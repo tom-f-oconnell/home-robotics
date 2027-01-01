@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "robot" / "mapping"
 import things  # noqa: E402
 from floor_map import CELL, FREE, TAKEN, UNKNOWN, FloorMap, squareness, view  # noqa: E402
 from route import Routes  # noqa: E402
-from slam import compose, inverse  # noqa: E402
+from slam import compose, inverse, wrap  # noqa: E402
 
 BODY = (-0.583, 0.070, 0.277)  # both robots' base
 F, SIZE = 690.0, (720, 960)
@@ -328,6 +328,21 @@ def test_it_knows_which_loose_thing_is_in_its_way(things, which):
     for x, y, a in spots:
         i = m.cell(np.array([x, y]) + stick @ np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]]))
         assert (got[2][i[:, 1], i[:, 0]] == 10**6).all() and (st[i[:, 1], i[:, 0]] == FREE).all()  # not on the way through, nor in a wall
+
+
+@pytest.mark.parametrize("start", [(-1.5, 1.3, 0.0), (-1.5, -1.3, 0.0), (-0.3, 1.3, -math.pi / 2)])
+def test_it_stands_square_to_the_opening_to_pick_up_what_lies_behind_it(start):
+    """Slanting against the post there was no room left for the arms (house 77)."""
+    from types import SimpleNamespace
+
+    from clear_way import ClearWay, loose_things
+
+    m, st = room_and_passage([(0.75, 0.95, -0.25, 0.25)])
+    w = ClearWay(SimpleNamespace(map=m, pose=np.array(start), b=SimpleNamespace(body=BODY)))
+    t = loose_things(m, st)[0]
+    r = Routes(st, m, np.array(start), BODY, 0.05)
+    x, y, a = r.pose(w.stand(t, r))
+    assert x < 0.2 and abs(math.atan2(-y, t.mid[0] - x)) < 0.3 and abs(wrap(a)) < 0.6
 
 
 def test_it_lays_a_thing_where_it_shuts_nothing_off():
