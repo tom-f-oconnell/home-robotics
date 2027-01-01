@@ -229,7 +229,14 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
     tease_from = np.zeros(2)
     peak = {"tip_speed": 0.0, "tip_min_z": 9.0, "wrist_load": 0.0}
     tip_v, tip_prev, toy_hist = 0.0, W.tip(), []
-    hand_prev, heights = r.tcp_pose(hand), []
+
+    def from_base():
+        """The hand as seen from the base."""
+        (p, R), (bx, by, yaw) = r.tcp_pose(hand), r.base_pose()
+        turn = rot_about([0, 0, 1], -yaw)
+        return turn @ (np.asarray(p) - [bx, by, 0]), turn @ R
+
+    hand_prev, heights = from_base(), []
     base0 = np.array(r.base_pose())
     log, load, slack_load = [], 0.0, 0.0
 
@@ -376,11 +383,15 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         el += float(np.clip(w_el - el, -el_top * DT, el_top * DT))
         z += float(np.clip(w_z - z, -0.25 * DT, 0.25 * DT))
         stream(az, el, z, rate=max(1.4, 1.3 * top))
-        tip, hand_now = W.tip(), r.tcp_pose(hand)
-        if sees(ctx):  # a better look at the rod moves the tip it believes in, which is no motion: only the hand's counts
-            p1, R1 = hand_now
-            tip_prev = hand_prev[0] + hand_prev[1] @ R1.T @ (tip - p1)
-        tip_v = 0.5 * tip_v + 0.5 * float(np.linalg.norm(tip - tip_prev)) / DT
+        tip, hand_now = W.tip(), from_base()
+        if sees(ctx):  # a better look at the rod, or at the furniture, moves the tip it believes in, which is no motion: only the hand's
+            p1, R1 = hand_now  # own counts, seen from the base, which stands still
+            b = r.base_pose()
+            t1 = rot_about([0, 0, 1], -b[2]) @ (tip - [b[0], b[1], 0])
+            tip_prev = hand_prev[0] + hand_prev[1] @ R1.T @ (t1 - p1)
+            tip_v = 0.5 * tip_v + 0.5 * float(np.linalg.norm(t1 - tip_prev)) / DT
+        else:
+            tip_v = 0.5 * tip_v + 0.5 * float(np.linalg.norm(tip - tip_prev)) / DT
         tip_prev, hand_prev = tip, hand_now
         heights = (heights + [float(tip[2])])[-(int(0.5 / DT) if sees(ctx) else 1):]
         peak["tip_speed"] = max(peak["tip_speed"], tip_v)

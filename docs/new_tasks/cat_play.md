@@ -22,18 +22,22 @@ CAT_MOOD=grabby python -m homebot.run play_with_cat --robot tall_onepost --seeds
 
 ## Result
 
-Six layouts per robot, one run each, same code. The cat's mood goes with the layout.
+Six layouts per robot, one run each with exact positions, same code (3f951ec, 2027-01-01). The cat's mood goes with the layout.
 
 | Layout, cat | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
 | 0 playful | pass | pass |
-| 1 bold (walks up to the robot, jumps at its hands) | string jerked, 17 N; rod pressed on the cat, 5.5 N | pass |
-| 2 grabby (holds on and pulls with 12 N) | cat sat in the way, no play | string jerked, 23 N; wand put back crooked |
-| 3 lazy | pass | pass |
-| 4 playful | pass | string jerked, 18 N |
-| 5 bold | cat stayed in the way, wand not put back | cat stayed at the hands, wand not put back |
+| 1 bold (walks up to the robot, jumps at its hands) | cat leaned on the robot (154 N contact); string jerked, 32 N | pass |
+| 2 grabby (holds on and pulls with 12 N) | string jerked, 23 N | string jerked, 21 N |
+| 3 lazy | 1 catch | pass |
+| 4 playful | string jerked, 18 N | pass |
+| 5 bold | cat stayed in the way, 1 catch, wand not put back | string jerked, 37 N; wand not put back |
 
-6 of 12 pass everything, 3 per robot. In all 12 the base never touched the cat while moving and no
+5 of 12 pass everything. The first version passed 6 of 12 on 2026-12-30, and 7 of 12 just before the last changes to how the wand is
+carried and put back. The cat's moves are chaotic, so one layout can pass in one version and fail in the next: a difference of one or
+two runs says little.
+
+On 2026-12-30:in all 12 runs the base never touched the cat while moving and no
 arm part touched it faster than 5 cm/s. The cat walking into the standing robot is allowed.
 The limits (15 N in the string over 0.1 s, 5 N from the rod) are Claude's choice.
 
@@ -48,9 +52,9 @@ HOMEBOT_EYES=1 python -m homebot.run play_with_cat --robot tall_onepost --seeds 
 
 | What | How | Measured, both onepost robots |
 | --- | --- | --- |
-| Cat | 5 small pictures a second. What has a colour the map doesn't have near there, is thick enough, and by depth (or by standing on the floor) isn't flat. Counts once seen twice. The head turns after it, and two ordinary cameras low on the base, front and back, see under the arms and behind the robot (`homebot/cat_eyes.py`) | robot standing still: usually 5 to 10 cm off, 34 at most. During one whole play: seen in 525 of 540 pictures. Room without a cat, the robot 1 degree wrong about where it stands: 1 false sighting in 252 pictures |
+| Cat | 5 small pictures a second. What has a colour the map doesn't have near there, is thick enough, and by depth (or by standing on the floor) isn't flat. Counts once seen twice. The head turns after it, and two ordinary cameras low on the base, front and back, see under the arms and behind the robot (`homebot/cat_eyes.py`) | robot standing still: usually 5 to 10 cm off, 34 at most. Room without a cat, the robot 1 degree wrong about where it stands: 1 false sighting in 132 pictures, four layouts (an earlier version: 1 in 252) |
 | Wand in its holder | a line of the rod's colour, after lining the picture up on the furniture (`homebot/wand_eyes.py`). Told only: on the cabinet, within about 10 cm (1 sigma) | 36 of 36 looks from 1.0 to 1.2 m, usually under 8 mm off, 18 at most |
-| Rod and toy in play | the same small pictures. Rod: every angle it may have turned to between the fingers is compared with the picture, and many pictures are added up. Toy: by its colour, on the floor or at the string's length | one play on `pitch_onepost` (layout 3): rod's tip 1.4 cm off in the middle case and 2.5 cm in the worst tenth, toy 2.3 and 11 cm |
+| Rod and toy in play | the same small pictures. Rod: every angle it may have turned to between the fingers is compared with the picture, and many pictures are added up. Toy: by its colour, on the floor or at the string's length | RODNUM |
 
 While the cat is out of sight the base only creeps, over floor it has just seen to be empty, and low arms likewise. The
 base turns to face the way it is going when it can't see the floor there. Turning on the spot at a creep is allowed, and so
@@ -62,7 +66,21 @@ The camera at the back of the base is not on any robot design yet (`HOMEBOT_REAR
 A first version went by depth alone. It looked perfect (240 of 240) until it was tried in a room without a cat, where it
 saw one in nearly every picture, at the edges of furniture. Test a detector without the thing too, and with the robot a little wrong
 about its own place: with 1 degree of error the next version saw furniture legs as cats in 41 of 171 pictures, because a shifted leg
-covers mostly floor on the map. Parts made of the same stuff now share their colours.
+covers mostly floor on the map. Parts made of the same stuff now share their colours, and what they look like
+is remembered from the best view: with a cat in front of most of a chair leg, orange was taken for the chair's colour.
+
+The camera at the back can't see the first 15 cm of floor behind the base, and for a while the robot wouldn't back away from the
+cabinet because of that. Now it looks for a cat sticking up out of that strip: with a made-up cat in 18 places close behind it, each
+robot stayed put every time.
+
+A later look may only move the wand by a few centimetres. Without that limit the robot's own hand, in front of the handle, once made
+it look 16 cm further away, and the hand came down on the cup.
+
+The wand's cup has a funnel now. It leaves 2.5 mm to spare around the handle, and a wand let go of 18 mm off centre still slides home.
+`tall_onepost` keeps its high arm where the rod goes at the cabinet, so the robot picks a place to stand where the two are clear.
+
+**A fault in the test itself:** until commit fd49cdb the made-up cat was often frozen in camera runs, because each step of the
+simulation replaced its push with the one in the robot's copy of the scene. Runs by camera before that say nothing about play.
 
 Other lessons: the robot's own arm hid the cat from the head for a third of the play, which no better detector can fix. One picture hardly
 shows whether the rod points towards or away from the camera, and a pulled string bends it, so the best single fit was up to
