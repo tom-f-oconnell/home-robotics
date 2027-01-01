@@ -90,6 +90,10 @@ with no false finds. Off by, typically and at worst: `pitch_onepost` 4.5 and 10 
 Mostly that is along the line of sight. 10 to 50 s a look on one CPU core. Now and then a plain bowl is seen turned by 50 degrees or so. After a failed
 grip the robot therefore goes for another reading if one is about as good (`BowlFinder.doubted`). That a bowl must rest on the rack didn't help to place it:
 it mostly touches a tine beside it. `BowlFinder.again` refits a bowl that is roughly known, for example in the hand.
+
+On a counter a bowl can only stand or lie level, so `BowlFinder.level` slides both ways up over the surface and goes by the outline alone. Depth on
+an open bowl's dark wall is often too poor: going by depth too, it missed the turquoise bowl half the time. Two pictures, 2 to 3 s. Centred in view,
+all four kinds are found 3 to 11 mm off on both robots, either way up. Tilt the head so that the whole bowl is in the picture (`aim.py`).
 `sim/bowl_placement/bowl_eyes.py` uses it, `tests/test_bowl_eyes.py` tests it.
 
 ## Using it in another chore

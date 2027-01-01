@@ -222,6 +222,11 @@ class LoadEyes(seeing.Eyes):
         self.fresh, self.fit, self.seen_from = (item, moment), 1.0, None
         return self.pos.copy(), self.R.copy()
 
+    def pinched(self, tcp, inward, t):
+        """What the fingers felt at the rim also goes on the map, or the planner swings the hand through the bowl at the counter's edge."""
+        super().pinched(tcp, inward, t)
+        self.item and self.eyes.b.see(self.item, self.pos, self.R)
+
     def closing(self, m, d, side, planned):
         super().closing(m, d, side, planned)
         p, R = g.tcp_pose(m, d, side)
