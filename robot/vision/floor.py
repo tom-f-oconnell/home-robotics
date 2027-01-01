@@ -227,7 +227,7 @@ class FloorFinder:
                 rim = float((pad & edge).sum() / max(1, (pad & ~here).sum()))  # how much of its outline is where the floor ends
                 t.cut = rim > 0.1 or min(x0, y0, w - x1, h - y1) < 4
                 thin = t.outline()[1]
-                like = np.linalg.norm((_lab(t.rgb[None, None]) - _lab(np.median(frame.rgb[clear & ~odd][::50], axis=0)[None, None]))[..., 1:]) < 25
+                like = np.linalg.norm((_lab(t.rgb[None, None]) - _lab(np.median(frame.rgb[clear & ~odd][::50], axis=0)[None, None]))[..., 1:]) < 15
                 if thin < 0.012 or t.cut and thin < 0.035 and like or rim > 0.3 and thin < 0.06 and not t.deep:
                     continue  # the strip between a piece of furniture and where the map has it
                 out.append(t)
