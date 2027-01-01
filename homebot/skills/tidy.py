@@ -271,7 +271,7 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
         near = [c for c in cands if c["cost"] < cands[0]["cost"] + (0.02 if choosy else 0.08)][:10]
         stats = {}
         options = [{"xy": c["pos"][:2], "yaw": float(np.arctan2(c["R"][1, 1], c["R"][0, 1])), "z_low": c["pos"][2], "z_high": c["pos"][2] + 0.25,
-                    "cost": 12 * (c["cost"] - near[0]["cost"])} for c in near]
+                    "cost": (80 if choosy else 12) * (c["cost"] - near[0]["cost"])} for c in near]
         plan = r.plan_down(hand, options, ignore=item_bodies(ctx, item), carried=carried_bodies(ctx), stats=stats, floor_points=_floor_points(ctx, item))
         if plan is None and r.back_out():  # it stands so close to something that no way out is clear
             plan = r.plan_down(hand, options, ignore=item_bodies(ctx, item), carried=carried_bodies(ctx), stats=stats, floor_points=_floor_points(ctx, item))
@@ -414,6 +414,7 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
         if plan is None and not avoid and r.back_out():  # boxed in where the last step ended
             plan = r.plan_down(hand, options, ignore=item_bodies(ctx, item), carried=carried_bodies(ctx), stats=stats, floor_points=_floor_points(ctx, item))
         if plan is None:
+            ctx.note("no place to put it from", item=item, where=label, places=len(goals), **{k: str(v) for k, v in stats.items()})
             return SkillResult(False, [Check("base_pose_found", False, {k: str(v) for k, v in stats.items()}, source="robot", detail=f"{len(goals)} places")],
                                "put:arm_blocked" if avoid else "put:nowhere_to_stand")
         o = options[plan["option"]]

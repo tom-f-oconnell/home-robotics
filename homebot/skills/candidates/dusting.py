@@ -12,6 +12,7 @@ import math
 import numpy as np
 
 from homebot.core import Check, SkillResult, skill
+from homebot.eyes import look, sees
 from homebot.skills.manipulation import _tool_hand_pose, holding_checks, item_bodies, park_idle
 from homebot.skills.tidy import drive
 from homebot.surfaces import Cover, Thing, Tool
@@ -162,6 +163,17 @@ def duster_R(heading):
 
 def hand_R(heading):
     return duster_R(heading)  # the hand is taken to hold it straight; what is really so goes in through the held pose
+
+
+def look_over(ctx, name, seen):
+    """Look at what stands on a top, once from each place to stand, nearest first; the other things a look found stay put."""
+    here = np.array(ctx.robot.base_pose()[:2])
+    todo = [k for k, t in ctx.memory["on_top"].items() if t == name and ctx.world.known(k) and k not in ctx.memory.get("held", {}).values()]
+    for k in sorted(todo, key=lambda k: np.linalg.norm(ctx.world.pose(k)[0][:2] - here)):
+        if look(ctx, k).get(k):
+            seen.add(k)
+    if set(todo) - seen:
+        ctx.note("not seen, taken to stand where it was", top=name, items=sorted(set(todo) - seen))
 
 
 def things_on(ctx, name):
@@ -463,7 +475,7 @@ def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", max_sta
         if name in covers:
             cov.done |= covers[name].done
         covers[name] = cov
-        t0, n, failed = r.d.time, 0, 0
+        t0, n, failed, seen = r.d.time, 0, 0, set()
         small = 0.003 if rest else 0.010
         stay = None if rest else D.enough_here(top, cov)
         if stay is None:
@@ -471,7 +483,19 @@ def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", max_sta
         stands = [((r.base_pose(), stay), 0.0)] if stay is not None else D.stands(top, cov, most=max_stands, least=small)
         again = True
         for (base, D.reach), _new in stands:
-            f = D.reach_fn(top, base)
+            bad = None
+            if stay is None:
+                D.carry()
+                bad = drive(ctx, base, f"to {name}")
+            if bad:
+                ctx.note("did not get there", top=name, why=bad.failure)
+                continue
+            if sees(ctx):  # everything on it stands a little otherwise than remembered
+                look_over(ctx, name, seen)
+                fresh = Cover(top, things_on(ctx, name))
+                fresh.done = cov.done
+                cov = covers[name] = fresh
+            f = D.reach_fn(top, base if stay is None else r.base_pose())
             D.ways = ways = cov.ways(TOOL, HOVER, f)
             gen, plan = cov.strokes(TOOL, reach=f, least=0.0012), []
             try:
@@ -484,13 +508,6 @@ def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", max_sta
             except StopIteration:
                 pass
             if not plan:
-                continue
-            bad = None
-            if stay is None:
-                D.carry()
-                bad = drive(ctx, base, f"to {name}")
-            if bad:
-                ctx.note("did not get there", top=name, why=bad.failure)
                 continue
             here = None
             while plan:

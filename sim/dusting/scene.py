@@ -213,6 +213,10 @@ def setup(seed, run_dir, robot=None):
     p, R = ctx.truth.pose("duster")  # its fluff gives, so it hangs a little lower in the stand than drawn
     ctx.tools.get("duster")["location"].update(pos=p.tolist(), R=R.tolist())
     ctx.memory["stood_at"] = {k: tuple(v.copy() for v in ctx.truth.pose(k)) for k in used}
+    if ctx.world is not ctx.truth:  # by camera: the robot remembers where each thing was, to within a few cm, and has to look
+        for k, (p, R) in ctx.memory["stood_at"].items():
+            ctx.world.place(k, p, R)
+            ctx.world.mislay(k)
     return ctx, env, ctx.rec
 
 
