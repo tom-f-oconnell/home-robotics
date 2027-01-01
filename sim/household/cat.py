@@ -27,6 +27,8 @@ import numpy as np
 
 MASS = 4.5
 SOFT = 'priority="1" solref="0.08 1" solimp="0.1 0.95 0.06"'  # fur and flesh give a few cm (a guess); rigid, a walking cat "hit" the base with 180 N
+# a tail bends out of the way: as a stiff rod it wedged the cat between a table and the robot. Now it pushes back with a few N
+TAIL = 'priority="1" solref="-0.45 -0.5" solimp="0.5 0.5 0.01"'
 RUN, TROT, STALK = 3.0, 1.0, 0.25  # m/s: burst, walk to somewhere, creep
 REACH = 0.7  # m: it takes no notice of a toy higher than this (a real one would climb after it)
 PUSH = 35.0  # N: the most its feet push with (0.8 of its weight)
@@ -56,7 +58,7 @@ class Cat:
   <joint name="cat_z" type="slide" axis="0 0 1"/><joint name="cat_yaw" type="hinge" axis="0 0 1" damping="0.05"/>
   <geom name="cat_torso" type="capsule" size="0.075" fromto="-0.12 0 0.17 0.13 0 0.17" mass="{MASS - 0.5}" rgba="{rgba}" friction="0.3 0.005 0.0001" {SOFT}/>
   <geom name="cat_head" type="sphere" size="0.05" pos="0.24 0 0.23" mass="0.4" rgba="{rgba}" friction="0.3 0.005 0.0001" {SOFT}/>
-  <geom name="cat_tail" type="capsule" size="0.012" fromto="-0.19 0 0.18 -0.42 0 0.10" mass="0.1" rgba="{rgba}" friction="0.3 0.005 0.0001" {SOFT}/>
+  <geom name="cat_tail" type="capsule" size="0.012" fromto="-0.19 0 0.18 -0.42 0 0.10" mass="0.1" rgba="{rgba}" friction="0.3 0.005 0.0001" {TAIL}/>
   <geom type="sphere" size="0.012" pos="0.225 0.03 0.28" {vis}/><geom type="sphere" size="0.012" pos="0.225 -0.03 0.28" {vis}/>
   <geom type="sphere" size="0.007" pos="0.285 0.018 0.24" contype="0" conaffinity="0" mass="0" rgba="0.1 0.3 0.1 1"/>
   <geom type="sphere" size="0.007" pos="0.285 -0.018 0.24" contype="0" conaffinity="0" mass="0" rgba="0.1 0.3 0.1 1"/>
@@ -125,6 +127,15 @@ class Cat:
     def _to(self, state, seconds):
         self.state, self.until = state, float(self.d.time) + seconds
         self.log.append((round(float(self.d.time), 2), state))
+
+    def _stands(self, d) -> bool:
+        """Is something under it that carries it: the robot's base, a chair? It then has its feet on that, and can walk off."""
+        n = d.ncon
+        if not n or abs(d.qvel[self.v[2]]) > 0.3:
+            return False
+        b1, b2 = self.m.geom_bodyid[d.contact.geom1[:n]] == self.bid, self.m.geom_bodyid[d.contact.geom2[:n]] == self.bid
+        up = d.contact.frame[:n, 2] * np.where(b1, -1.0, 1.0)  # the normal points from geom1 to geom2
+        return bool(((b1 ^ b2) & (up > 0.5)).any())
 
     def _hop(self, height):
         if self.pos[2] < 0.02:
@@ -263,7 +274,7 @@ class Cat:
         if self.state == "hold" and self.p["pull"] > 0:  # tugs in pulses, away from the robot
             f = f * 0.3 + self.pull_dir * self.p["pull"] * (1.0 if math.sin(2 * math.pi * 0.8 * t) > -0.3 else 0.0)
             f -= 4.0 * d.qvel[self.v[:2]]
-        if me[2] > 0.02:
+        if me[2] > 0.02 and not self._stands(d):
             f *= 0.3  # in the air
         n = float(np.linalg.norm(f))
         if n > PUSH:

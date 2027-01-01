@@ -67,6 +67,7 @@ EYES = None  # None: item poses come from the simulator. Else a seeing.Eyes: fro
 MUG_BACK = 0.015  # m, see build()
 FREE_SPOTS = False  # True: plates and cutlery may go to another free slot if theirs can't be reached
 GLASS_X = 0.15  # rack x of the glass spot used instead of the far left one, see build()
+SAFETY = None  # (ctrl, env, item) -> safe_stop.SafeStop: run_trial then loads with load_safely
 NOSLIP = 10  # MuJoCo's extra friction passes per step; at 0 held items creep out of closed fingers
 TURN_MUGS = False  # with ITEM_JITTER: turn mugs too, so the handle may point anywhere
 ITEM_JITTER = 0.0  # >0: move the item's start by up to this much (m), and turn cutlery up to 25 degrees
@@ -86,7 +87,7 @@ def held_pose(m, d, item):
     return EYES.held(m, d, SIDE, item) if EYES is not None else g.grasp_transform(m, d, SIDE, item)
 
 # chassis footprint in the base frame (x forward), from aharobot.xml base_chassis
-CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))
+CHASSIS = variants.base_extent()
 DOOR_X = (scene.DW_X[0] - 0.03, scene.DW_X[1] + 0.03)
 
 
@@ -112,7 +113,7 @@ def set_sink_depth(depth: float):
 def chassis_blocked(x, y, yaw) -> bool:
     """True if the chassis footprint overlaps the counter (y > 0) or the open door."""
     c, s = np.cos(yaw), np.sin(yaw)
-    a, b = _footprint(*CHASSIS)
+    a, b = _footprint()
     px, py = x + c * a - s * b, y + s * a + c * b
     if py.max() > -0.01:
         return True
@@ -120,8 +121,8 @@ def chassis_blocked(x, y, yaw) -> bool:
 
 
 @functools.lru_cache
-def _footprint(along, across):
-    return tuple(q.ravel() for q in np.meshgrid(np.linspace(*along, 6), np.linspace(*across, 5), indexing="ij"))
+def _footprint():
+    return variants.base_points()
 
 
 def _higher(ctrl, q, item, up=0.12):
@@ -587,7 +588,67 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
     if ITEM_JITTER > 0:
         jitter_item(env, it.name, item_type, seed)
     ctrl.run(1.0)  # let the item settle on the counter
+    if SAFETY is not None:
+        ctrl.safety = SAFETY(ctrl, env, it.name)
+        return load_safely(ctrl, env, it, tr, regrasp, start_lying)
     return load_item(ctrl, env, it, tr, regrasp, start_lying)
+
+
+def _in_rack(env, p, name, above) -> bool:
+    """Is `p` over or in the rack that `name` goes into, less than `above` over its place there?"""
+    tgt = env.layout.rack_targets[name]
+    o, Rr = env.frame_pose("lower_rack" if tgt.where == "dishwasher_lower" else "upper_rack")
+    q = Rr.T @ (p - o)
+    return bool(np.all(np.abs(q[:2]) < 0.32) and q[2] < tgt.pos[2] + above)
+
+
+def load_safely(ctrl, env, it, tr, regrasp=None, start_lying=False) -> Trial:
+    """load_item under ctrl.safety (robot/aharobot/safe_stop.py): not started without enough battery and room around it,
+    held still near somebody, and put back where it was picked up if the chore has to end early. An item that is already going
+    down into the rack is let go there first: that is quicker and safer than taking it out again."""
+    from safe_stop import NotStarted, StopChore, Spot, item_pose, kind_of, mass
+
+    m, d, S = env.model, env.data, ctrl.safety
+    name = it.name
+    below = pre_height() - 0.03  # where it has started on its way down
+
+    def busy():  # the hand or the item is between the tines
+        return any(_in_rack(env, p, name, h) for p, h in (
+            (item_pose(m, d, name)[0], below), (g.tcp_pose(m, d, SIDE)[0], below + 0.05)))
+
+    S.defer = busy
+    try:
+        S.item(name, kind_of(it.type), mass(m, name), SIDE)
+        return load_item(ctrl, env, it, tr, regrasp, start_lying)
+    except NotStarted as why:
+        tr.stage = "not started"
+        tr.notes.append(str(why))
+        return tr
+    except StopChore as why:
+        tr.notes.append(f"stopped while at '{tr.stage}': {why}")
+        tr.stage = f"stopped: {why}"
+    if S.holding():
+        p, R = S.picked
+        tr.picked = [(p + 0.12 * Z, R), (p, R)]
+
+        def put(spot):
+            _lift_clear(ctrl)
+            return put_back(ctrl, name, tr)
+
+        tr.notes.append(S.put_down([Spot("where it was", tuple(p[:2]), 15.0)], put))
+    else:
+        S.retreat(lambda: _lift_clear(ctrl))
+        tr.success = result(env, name).success
+    return tr
+
+
+def _lift_clear(ctrl, z=1.15) -> None:
+    """Straight up with the lift, until the hand is above the counter and the racks, before anything else moves."""
+    q = np.array([ctrl.d.ctrl[a] for a in ctrl.aids[SIDE]])
+    up = np.clip(z - g.tcp_pose(ctrl.m, ctrl.d, SIDE)[0][2], 0, ctrl.m.jnt_range[ctrl.jids[SIDE][0], 1] - q[0])
+    if up > 0.005:
+        q[0] += up
+        ctrl.move_joints(SIDE, q, max(0.6, up / 0.2), transit=False)
 
 
 def load_item(ctrl, env, it, tr, regrasp: bool | str | None = None, start_lying: bool = False) -> Trial:

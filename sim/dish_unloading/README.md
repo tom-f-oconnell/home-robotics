@@ -286,7 +286,7 @@ Real contact grasps, AhaRobot as built, dishwasher items carried to the bare lef
 | Cutlery lying flat on a clear counter | 8 of 9 picked (every type, chef knife too) | - (gripper is fine) |
 | Table knives standing in the basket | 2 of 2 picked, tipped out onto the counter, re-picked flat | - |
 | Spoons, forks, teaspoons standing in the basket | 0 of 6: fingers miss or the piece slips while lifting | script (grasp choice in a crowded basket); a tip-out or basket-dump strategy should avoid it |
-| Dinner plates on edge in the tines | 2 of 2 picked by the top rim (0.55 kg), 1 set down | - ; set-down failure is script (placement search) |
+| Dinner plates on edge in the tines | 2 of 2 picked by the top rim (0.55 kg / 1.2 lb), 1 set down | - ; set-down failure is script (placement search) |
 | Side plates in the tines | 0 of 2: no collision-free base and arm pose | script / scene (they sit behind the dinner plates) |
 | Mugs, upside down on the upper rack | 3 of 5 picked from the side, 2 set down | partly script (handle in the way on one layout) |
 | Glasses, upside down | 1 of 2 picked and set down | script (approach search) |
@@ -311,7 +311,7 @@ not worked yet:
 - **Tipping it over its far bottom edge on the counter** (pinch moved on a circle
   about the edge, rubber feet on the edge): the basket reaches about 45 degrees,
   then shoulder (r2) and elbow (r4) joints sit at their force limit and lag by
-  0.5 rad, the grip slips and the basket slides. Basket 0.30 kg plus 0.47 kg of
+  0.5 rad, the grip slips and the basket slides. Basket 0.30 kg (0.66 lb) plus 0.47 kg (1 lb) of
   cutlery. Not yet separated: true payload limit vs. the arm fighting the closed
   chain because the path is not exactly consistent with the pivot.
 

@@ -470,7 +470,7 @@ ended up leaning over, and one is a table knife. The code was last changed after
 - **Racks:** in these eight loads and the eight found by camera below, one table knife was shifted, and every rack went all the way in. Another 20 swaps
   shifted nothing (both designs, both kinds of fingers, layouts 0 to 4, racks filled by the simulator).
   The wide fingers hold the rack's handle as well as the stock ones.
-- **Plates in a pile** have no rim to get a finger under. The robot presses its closed fingertips on the top plate with about 12 N and
+- **Plates in a pile** have no rim to get a finger under. The robot presses its closed fingertips on the top plate with about 12 N (2.7 lbf) and
   slides it 7 to 8 cm over the counter's edge, where it can pinch the rim. The plates under it stay where they are.
   It feels the press as extra load on the lift's motor, which assumes that load can be measured; the real lift may need a sensor.
 - **This depends on plates sliding on each other.** I assume a friction of 0.4 between glazed plates, and between plates and the counter (`GLAZE`,
@@ -523,6 +523,9 @@ What was wrong with cups and bowls:
   the opening fingers clear the neighbours.
 
 Still open: the last bowl on `pitch_onepost`. It needs 15 cm of room, goes in last because it stands at the back of the counter, and by then the arm can't get in past the cups.
+Also open, `pitch_onepost` only: with a bowl in its hand it sometimes ends its way to the rack 24 to 130 cm short (7 notes "item … cm off above its place" over
+8 cm in five of its loads, never with `tall_onepost`, at most 1.7 cm) and then goes the rest in a straight line with nothing checked. Not looked into yet:
+`drive_base` gives up after 15 s a leg without saying so, and `_patient_move` doesn't check where the arm came to.
 
 - **A plate's height is felt, not seen.** The camera is up to 9 mm off in height for a plate in a pile, so the robot presses down until it touches, then corrects
   where the plate is along the line of sight. Without that, side plates slid off the counter.

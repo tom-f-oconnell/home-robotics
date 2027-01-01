@@ -288,3 +288,55 @@ def test_wires_in_the_open_dishwasher_dont_count_against_it():
     with_it, without = (Shape(boxes, clutter=k).fit(view, rough, least=0.2, facing=real[2] + 0.1) for k in ([rack], []))
     assert with_it.sure and np.hypot(*(with_it.pose - real)[:2]) < 0.03 and abs(with_it.pose[2] - real[2]) < math.radians(4)
     assert with_it.score > without.score + 0.03
+
+
+def room_and_passage(things):
+    """A map of two rooms with a 0.9 m wide opening between them, and low things lying about: (x0, x1, y0, y1)."""
+    m = FloorMap(12)
+    gx, gy = m.centre(*np.meshgrid(np.arange(m.n), np.arange(m.n)))
+    inside = (np.abs(gx) < 4) & (np.abs(gy) < 2)
+    wall = inside & (np.abs(gx - 0.5) < 0.1) & (np.abs(gy) > 0.45)
+    low = np.zeros_like(wall)
+    for x0, x1, y0, y1 in things:
+        low |= (gx > x0) & (gx < x1) & (gy > y0) & (gy < y1)
+    st = np.where(~inside, UNKNOWN, np.where(wall | low, TAKEN, FREE)).astype(np.uint8)
+    m.top[wall], m.top[low] = 2.0, 0.1
+    return m, st
+
+
+@pytest.mark.parametrize("things, which", [([(0.4, 0.6, -0.1, 0.1), (-1.0, -0.8, 1.2, 1.4)], (0.5, 0.0)),  # the one in the opening, not the one beside
+                                           ([(-1.0, -0.8, 1.2, 1.4)], None)])
+def test_it_knows_which_loose_thing_is_in_its_way(things, which):
+    from types import SimpleNamespace
+
+    from clear_way import ClearWay, places
+
+    m, st = room_and_passage(things)
+    w = ClearWay(SimpleNamespace(map=m, pose=np.array([-2.0, 0.0, 0.0]), b=SimpleNamespace(body=BODY)))
+    there = np.array([2.5, 0.0, 0.0])
+    got = w.blocker(st, lambda s, r: r.node(there))
+    if which is None:
+        way = got and got[2][got[0].cells].min()
+        assert got is None or way == 10**6
+        return
+    assert np.hypot(*(got[0].mid - which)) < 0.05
+    floor = w._floor(st, got[0], got[2])
+    stick = np.c_[np.linspace(-0.45, 0.45, 40), np.zeros(40)]  # 90 cm long: it fits only along something
+    spots = places(floor, stick, which)
+    assert len(spots) > 3
+    for x, y, a in spots:
+        i = m.cell(np.array([x, y]) + stick @ np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]]))
+        assert (got[2][i[:, 1], i[:, 0]] == 10**6).all() and (st[i[:, 1], i[:, 0]] == FREE).all()  # not on the way through, nor in a wall
+
+
+def test_what_it_carried_off_is_bare_floor_afterwards():
+    cam = camera()
+    m = FloorMap(12)
+    m.add(1, view(picture_of([(1.5, 1.6, -0.05, 0.05, 0.045)], cam, rng=np.random.default_rng(0)), F, cam, BODY))
+    poses = {1: np.zeros(3)}
+    i = tuple(m.cell((1.525, 0.0))[::-1])
+    assert m.draw(poses)[i] == TAKEN
+    m.taken_away(poses, (1.55, 0.0), 0.2)
+    m.laid.append((1.5, 0.8, 0.1))
+    st = m.draw(poses)
+    assert st[i] == FREE and st[tuple(m.cell((1.5, 0.8))[::-1])] == TAKEN

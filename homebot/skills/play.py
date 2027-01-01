@@ -220,10 +220,14 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
             return SkillResult(False, [Check("open_floor", False, source="robot")], "no_room")
         fail = None
         for _, share, b in spots[:6]:
-            fail = drive(ctx, b, "to the open floor")
+            for _ in range(4):  # a cat that stands in the way moves on sooner or later: the rod is up, so there is nothing to play with
+                fail = drive(ctx, b, "to the open floor")
+                if fail is None or "cat in the way" not in str(fail.outputs):
+                    break
+                r.wait(8.0)
             if fail is None:
                 break
-            if "clear route" not in str(fail.outputs):
+            if "clear route" not in str(fail.outputs) and "cat in the way" not in str(fail.outputs):
                 return fail
         if fail is not None:
             return fail
@@ -480,8 +484,13 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
     def by_guess():
         return hasattr(ctx.world, "seen") and float(r.d.time) - ctx.world.seen.get(W.toy, -1e9) > 0.5
 
+    looked = -9.0
     while free < UP_S and k < 90.0:
         k += DT
+        if sees(ctx) and hasattr(watch, "leaves_head") and 0 < back < 1.0 and k - looked > 6.0 and (watch.on_frame.misfits >= 5 or tries > 1):
+            # a rod that has turned in the hand weighs on the wrist like a pull: with the string slack, see how it lies
+            turns.append(("lift", round(k, 1), watch.leaves_head(lambda: _check_rod(ctx, W, watch))))
+            looked, k = k + 1.8, k + 1.8
         W.look()
         load = 0.6 * load + 0.4 * pull()
         x, y, yaw = r.base_pose()
@@ -491,7 +500,13 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         hangs = toy[2] > 0.08 and float(np.linalg.norm(tip[:2] - toy[:2])) < 0.15 and not by_guess()
         if back <= 0 and load - slack_load > 0.5 * TUG and not hangs:
             pulls.append((round(k, 1), round(load - slack_load, 2), toy.round(2).tolist()))
-            back, tries = 2.5, tries + 1
+            same = pulls[-3:-1]
+            if len(same) == 2 and not by_guess() and all(np.linalg.norm(toy - q[2]) < 0.03 and abs(load - slack_load - q[1]) < 0.06 for q in same):
+                # a cat doesn't pull three times just as hard with the toy in just the same place: it is the scale that is off
+                slack_load = load
+                out["scale_was_off"] = pulls[-1][1]
+            else:
+                back, tries = 2.5, tries + 1
         if back > 0:
             back -= DT
             over = float(np.clip(_wrap(np.arctan2(*(toy[:2] - s)[::-1]) - yaw), -MAX_AZ, MAX_AZ))

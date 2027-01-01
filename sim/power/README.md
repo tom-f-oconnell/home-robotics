@@ -58,7 +58,7 @@ arm motors can draw [16 A each](https://aifitlab.com/products/damiao-dm-j4340-2e
 
 | Part | Price | Why |
 | --- | --- | --- |
-| [Power Queen 24 V 50 Ah LiFePO4](https://ipowerqueen.com/products/power-queen-24v-50ah-smart-lifepo4-battery), 1,280 Wh, 50 A continuous, 9.6 kg | $268 | Replaces the stock battery and any power station. Its weight counts towards the 30 kg wanted low in the base |
+| [Power Queen 24 V 50 Ah LiFePO4](https://ipowerqueen.com/products/power-queen-24v-50ah-smart-lifepo4-battery), 1,280 Wh, 50 A continuous, 9.6 kg (21 lb) | $268 | Replaces the stock battery and any power station. Its weight counts towards the 30 kg (66 lb) wanted low in the base |
 | [Victron IP22 24 V, 8 A charger](https://nvnmarine.com/products/110881-victron-blue-smart-ip22-24vdc-8a-1), in the dock | $146 | 28.8 V and then a lower float voltage, for a robot that stays docked. A plain [10 A one](https://us.sokbattery.com/product-page/sk24v10a-sok-battery-charger-for-24v-lifepo4-battery) is $89, but its 29.2 V is this battery's upper limit |
 | A smaller fuse per branch, switch, battery current and voltage sensor | $15 est. | None are in AhaRobot's list |
 | Dock contacts (sprung, 10 A or more), relay, printed frame, printed AprilTag | $30 est. | |

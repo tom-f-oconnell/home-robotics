@@ -61,7 +61,7 @@ def main():
     known, guess = {}, {}
     for t in yaml.safe_load((a.folder / "house_things.yaml").read_text())["items"]:
         (known if t["location"]["known"] else guess).setdefault(t["name"], t)
-    h = hs.make_house(run["house"], run["robot"], run["seed"], run["junk_n"])
+    h = hs.again(run)
     at = free_start(h, None, np.random.default_rng(a.seed), clear=0.72)
     b = SimBase(h, at, seed=700 + a.seed)
     got, n = places.find_itself(b)

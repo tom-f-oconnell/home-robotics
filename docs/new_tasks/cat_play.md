@@ -22,24 +22,41 @@ CAT_MOOD=grabby python -m homebot.run play_with_cat --robot tall_onepost --seeds
 
 ## Result
 
-Six layouts per robot, one run each with exact positions, same code (2027-01-01). The cat's mood goes with the layout.
+Exact positions, one run per layout (2027-01-01). The cat's mood goes with the layout: of every six, two are playful, two bold
+(walks up to the robot, jumps at its hands), one grabby (pulls with 12 N / 2.7 lbf), one lazy.
 
-| Layout, cat | `tall_onepost` | `pitch_onepost` |
-| --- | --- | --- |
-| 0 playful | pass | pass |
-| 1 bold (walks up to the robot, jumps at its hands) | cat leaned on the robot (154 N contact); string jerked, 32 N | pass |
-| 2 grabby (holds on and pulls with 12 N) | string jerked, 23 N | string jerked, 21 N |
-| 3 lazy | pass | pass |
-| 4 playful | string jerked, 18 N | pass |
-| 5 bold | cat stayed at the arms, wand not put back | string jerked, 37 N; wand not put back |
+| Code | `tall_onepost` | `pitch_onepost` | Hardest pull on the string |
+| --- | --- | --- | --- |
+| Plain string, layouts 6 to 17 (new ones) | 6 of 12 | 7 of 12 | 27 N (6.1 lbf) |
+| + wrist scale fix, layouts 0 to 17 | 11 of 18 | not run | 32 N (7.2 lbf) |
+| + rubber string, layouts 0 to 17 | 15 of 18 | not run | 8 N (1.8 lbf) |
+| + waits for a cat in the way, a tail that bends | **16 of 18** | 15 of 18 | 8 N (1.8 lbf) |
+| the same with the cover over the base (`HOMEBOT_COVER=1`, sim/safety) | 16 of 18 | not run | 8 N (1.8 lbf) |
 
-6 of 12 pass everything, as many as the first version on 2026-12-30. Versions in between passed 5 to 7.
-The cat's moves are chaotic, so one layout can pass in one version and fail in the next: a difference of one or
-two runs says little.
+**The gap between the robots was chance.** On the first six layouts it was 2 against 4, on twelve new ones 6 against 7.
+What failed was the same on both:
 
-On 2026-12-30:in all 12 runs the base never touched the cat while moving and no
+- **The string was too stiff.** A running cat (4.5 kg / 9.9 lb) was stopped dead by it. The whole string is now round natural rubber cord, about 2.6 mm
+  thick and 60 cm long, which gives up to 1.3 m (`CAT_STRING=rubber`, the default; `plain` is the old one). Its stiffness of 9 N/m is worked out
+  from a typical 1 MPa, not measured. A short elastic section alone wasn't enough on the grabby cat (18 N / 4 lbf). A key reel isn't the same: the ones
+  looked up pull with 2 to 4 N (0.45 to 0.9 lbf) and stop dead after about 1 m.
+- **A wrist scale that was slightly off felt like a cat's pull,** so the robot gave up the wand. A "pull" that is just as strong three times, with the
+  toy in the same place, no longer counts.
+- **A cat in the way at the start ended the game.** The robot now waits and tries again.
+
+All failures left are the bold cat, which lands on the robot, wedges itself beside it or gets the rod against it (7 to 13 N / 1.6 to 2.9 lbf, limit 5). The cover
+doesn't change how many runs pass.
+
+**Two faults in the made-up cat** were fixed on the way: on top of the base it was too weak to get down again, and its tail was a stiff rod.
+Results from before 2027-01-01 17:00 UTC have them.
+
+**`cat_not_hit` used to judge speed only,** and passed a run with 341 N (77 lbf) between robot and cat. It now also fails when a moving part presses with
+over 20 N (4.5 lbf), or the cat is squeezed between two things with over 40 N (9 lbf, both over 0.1 s). A cat that lands on the standing robot makes up to
+about 370 N (83 lbf) for a moment; that still passes unless it gets squeezed. All limits are Claude's choice.
+
+On 2026-12-30, in all 12 runs the base never touched the cat while moving and no
 arm part touched it faster than 5 cm/s. The cat walking into the standing robot is allowed.
-The limits (15 N in the string over 0.1 s, 5 N from the rod) are Claude's choice.
+The limits (15 N / 3.4 lbf in the string over 0.1 s, 5 N / 1.1 lbf from the rod) are Claude's choice.
 
 ## Finding things by camera (2027-01-01)
 
@@ -54,7 +71,7 @@ HOMEBOT_EYES=1 python -m homebot.run play_with_cat --robot tall_onepost --seeds 
 | --- | --- | --- |
 | Cat | 5 small pictures a second. What has a colour the map doesn't have near there, is thick enough, and by depth (or by standing on the floor) isn't flat. Counts once seen twice. The head turns after it, and two ordinary cameras low on the base, front and back, see under the arms and behind the robot (`homebot/cat_eyes.py`) | robot standing still: usually 5 to 10 cm off, 34 at most. Room without a cat, the robot 1 degree wrong about where it stands: 1 false sighting in 132 pictures, four layouts (an earlier version: 1 in 252) |
 | Wand in its holder | a line of the rod's colour, after lining the picture up on the furniture (`homebot/wand_eyes.py`). Told only: on the cabinet, within about 10 cm (1 sigma) | 36 of 36 looks from 1.0 to 1.2 m, usually under 8 mm off, 18 at most |
-| Rod and toy in play | the same small pictures. Rod: every angle it may have turned to between the fingers is compared with the picture, and many pictures are added up. Toy: by its colour, on the floor or at the string's length | RODNUM |
+| Rod and toy in play | the same small pictures. Rod: every angle it may have turned to between the fingers is compared with the picture, and many pictures are added up. Toy: by its colour, on the floor or at the string's length | small turns: mostly within 2 degrees, up to 5 in single looks. After a turn by 34 degrees in a live try on `pitch_onepost` the robot was 1 degree off some 9 s later, then up to 11. When the rod points towards the camera or away from it, it can stay 20 degrees off until the arm has moved |
 
 While the cat is out of sight the base only creeps, over floor it has just seen to be empty, and low arms likewise. The
 base turns to face the way it is going when it can't see the floor there. Turning on the spot at a creep is allowed, and so
@@ -87,7 +104,7 @@ too close to the head to be seen; then it goes by the rest of the rod, as during
 
 The rod goes up only when the cat has let go. Raised against the cat's pull it bent, and snapped up at 10 m/s when the toy came free.
 
-The head once hit the raised upper arm of `pitch_onepost` with 130 N while turning after the cat. Now it turns only as far as the arms leave room.
+The head once hit the raised upper arm of `pitch_onepost` with 130 N (29 lbf) while turning after the cat. Now it turns only as far as the arms leave room.
 
 The wand's cup has a funnel now. It leaves 2.5 mm to spare around the handle, and a wand let go of 18 mm off centre still slides home.
 `tall_onepost` keeps its high arm where the rod goes at the cabinet, so the robot picks a place to stand where the two are clear.
@@ -99,7 +116,17 @@ Other lessons: the robot's own arm hid the cat from the head for a third of the 
 shows whether the rod points towards or away from the camera, and a pulled string bends it, so the best single fit was up to
 30 degrees wrong.
 
-Whole runs by camera: not finished yet.
+A tug can turn the rod by 40 degrees in the hand. The robot now turns its head to the rod after a tug, when the pictures stop fitting,
+when the toy is out of sight for 3 s, and every 20 s, and works out the turn anew.
+
+### Whole runs by camera
+
+`pitch_onepost`, layout 0 (58f6557) is the first to pass every step and every final check: 4 catches by the robot's count, string pull
+at most 7.1 N (1.6 lbf). Before it, seven whole runs with older code passed none (wand left leaning or dropped, rod touching the cat with 17 N / 3.8 lbf).
+In one of those the made-up cat pressed on the standing robot with up to 348 N (78 lbf); that is allowed, and its cause wasn't examined.
+With the rubber string: not run by camera yet. 16 of 18 above is with exact positions.
+
+Blind spot: no camera sees the floor beside the back corners of the base. A cat sat there unseen for about 50 s in one run.
 
 ## Safety rules
 
@@ -116,12 +143,11 @@ Whole runs by camera: not finished yet.
 
 ## What was learned
 
-- Two fingers can't hold a bare round foam handle against a tugging cat: 2 N near the tip turned it
-  64 degrees. A small printed clip on the handle cut that to 6 degrees at 5 N (`sim/household/cat_wand.py`).
+- Two fingers can't hold a bare round foam handle against a tugging cat: 2 N (0.45 lbf) near the tip turned it
+  64 degrees. A small printed clip on the handle cut that to 6 degrees at 5 N (1.1 lbf, `sim/household/cat_wand.py`).
   `CAT_WAND_CLIP=0` runs without it.
 - The string is tied off at 60 cm. A longer one hung in the way of the hand, and is easier to get wrapped in.
-- An elastic string would soften the jerks, but by hand calculation a stretched one could fling the 10 g toy
-  back at several metres a second, so it was not used.
+- A stretched rubber string can fling the 10 g toy back. Tom isn't worried about that for the cat (2027-01-01). Chewed-off rubber can be swallowed, like string: put the wand away after play.
 - The arm that swings up and down (`pitch_onepost`) swept through the cabinet when each pose was solved by itself. Two new robot
   calls fix that and are open to other tasks: `arm_line` (straight lines in one arm shape) and
   `arm_to` (a planned big move). `pick_tool(back=...)` and `put_back_tool(back=...)` use them.

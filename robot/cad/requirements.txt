@@ -1,4 +1,4 @@
-cad-render @ git+https://github.com/tom-f-oconnell/cad-render@93593ff24a3ba0953c768d915f7ebef8e6be2e40  # 0.4.0
+cad-render @ git+https://github.com/tom-f-oconnell/cad-render@996a78026478a1441525efc9743dd219f067f429  # 0.5.0
 cad-build @ git+https://github.com/tom-f-oconnell/cad-build@v0.2.0
 # the CAD stack both of them pin
 build123d==0.13.0

@@ -34,6 +34,7 @@ class Base:
     pivot: bool = False
     k: float = 150e3  # N/m, how stiff each caster and its tyre is (estimate)
     front_r: float = FRONT_R
+    y: float = 0.2125  # m, swivel axis to the middle
     torque: float = 7.0  # N·m, most each front motor gives (published for a similar 5.5 in one)
 
 
@@ -42,12 +43,12 @@ class Base:
 BASES = {
     "stock": Base(0.0625, 0.033, 0.035, -0.4725),
     "casters": Base(0.0762, 0.032, 0.041, -0.571),               # 6 in rubber, beam bolted solid
-    "axle": Base(0.0625, 0.033, 0.035, -0.571, pivot=True),      # stock casters on a pivoting beam
-    "both": Base(0.0762, 0.032, 0.041, -0.571, pivot=True),
-    "both_8in": Base(0.1016, 0.051, 0.067, -0.571, pivot=True, k=50e3),  # 8 in air-filled
+    "axle": Base(0.0625, 0.033, 0.035, -0.571, pivot=True, y=0.1765),  # stock casters on a pivoting beam
+    "both": Base(0.0762, 0.032, 0.041, -0.571, pivot=True, y=0.1765),
+    "both_8in": Base(0.1016, 0.051, 0.067, -0.571, pivot=True, y=0.1765, k=50e3),  # 8 in air-filled
     # not asked for, for comparison: 6.5 in (170 mm) hub motors in front, stock casters
     "front_170": Base(0.0625, 0.033, 0.035, -0.4725, front_r=0.085, torque=18.0),
-    "front_170_both": Base(0.0762, 0.032, 0.041, -0.571, pivot=True, front_r=0.085, torque=18.0),
+    "front_170_both": Base(0.0762, 0.032, 0.041, -0.571, pivot=True, y=0.1765, front_r=0.085, torque=18.0),
 }
 
 # What the arm-only models leave out (kg), at 25 cm behind the front axle and 30 cm up.
@@ -122,7 +123,7 @@ def build(robot: str, base: str, terrain=(), cargo="full", mu=0.7, torque=None, 
         rear.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, size=[.03, .26, .015], mass=2.5, contype=0, conaffinity=0)
     drop = up - FRONT_R  # bigger front wheels lift the front only
     off = np.array([b.x, 0, 0.211]) if b.pivot else np.zeros(3)
-    for n, y in (("rr", -0.2125), ("rl", 0.2125)):
+    for n, y in (("rr", -b.y), ("rl", b.y)):
         fork = rear.add_body(name=f"{n}_fork", pos=np.array([b.x, y, b.caster_r]) - off)
         fork.add_joint(name=f"{n}_swivel", axis=[0, 0, 1], damping=0.02,
                        frictionloss=500 if lock_swivel else 0.05, armature=0)

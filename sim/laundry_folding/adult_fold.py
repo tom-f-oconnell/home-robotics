@@ -128,6 +128,7 @@ class Adult:
         self.sim.set_robot_pose(self._pose())
 
     drives = 0
+    rolled = False
     from_short_end = True  # the trousers' ends; False: from the long side, one hand at a corner (None of hal's runs passed that way)
     drawing = False  # the whole garment is being pulled nearer, see draw()
     end_lift = 0.5  # as Episode.peak_height, for turning the ends over
@@ -528,6 +529,10 @@ class Adult:
             k = self.plan_keys()
             strip = min(STRIP, float(np.ptp(k[[0, 1, 4, 5], 0].reshape(2, 2).mean(0))) - 2 * MIN_FLAP)
             self.take_over(first)
+            if first > 2 and np.ptp(self.plan_cloth()[:, 0]) > np.ptp(self.plan_cloth()[:, 1]):
+                self.roll_up()
+                self.park()
+                return
             if self.ends_done:  # the hem's third lies on the middle one: only the shoulders are left
                 c = self.plan_cloth()
                 lo, hi = np.quantile(c[:, 1], [0.005, 0.995])
@@ -571,8 +576,12 @@ class Adult:
         folded: both hands at the near edge. From the long side only one hand reaches an end, and gathers it into a fan (hal, adult39_ends_tall)."""
         c = self.plan_cloth()
         wide = {e: np.ptp(np.quantile(c[e * c[:, 1] > np.quantile(e * c[:, 1], 0.995) - 0.1, 0], [0.01, 0.99])) for e in (1, -1)}
-        self.note("ends", left_mm=round(wide[1] * 1000), right_mm=round(wide[-1] * 1000))
-        self.drive(to_end=max(wide, key=wide.get))
+        if self.begin and np.ptp(c[:, 0]) > np.ptp(c[:, 1]) and not self.rolled:
+            self.turn_table()  # recorded from there
+        else:
+            self.note("ends", left_mm=round(wide[1] * 1000), right_mm=round(wide[-1] * 1000))
+            self.drive(to_end=max(wide, key=wide.get))
+        self.rolled = True
         for _ in range(8):
             c = self.plan_cloth()
             long = float(np.ptp(np.quantile(c[:, 0], [0.005, 0.995])))
@@ -676,7 +685,7 @@ class Adult:
         self.fold_ends(quarters)
 
     def fold_ends(self, quarters):
-        if not self.ends_done:
+        if not self.ends_done and np.ptp(self.plan_cloth()[:, 0]) < np.ptp(self.plan_cloth()[:, 1]):
             self.line_up()
         if self.from_short_end:
             self.roll_up()
