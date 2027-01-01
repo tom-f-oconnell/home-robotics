@@ -87,8 +87,12 @@ def _look_at_rod(ctx, W, watch, seconds=2.4):
         rod.careful = []  # not those from while it turned
         r.wait(seconds)
         if rod.settle():
-            return True
-    return False
+            return "its tip"
+    # the tip is too close to the head, or hidden: then by how the rest of it lies in many pictures, as during play
+    turn_head(r.ctrl, *watch._clear_of_arms(*head_angles(r.m, r.d, r.base_pose()[2], p + [0, 0, 0.3 * W.tip_len])))
+    seen = rod.log["rod"]
+    r.wait(seconds)
+    return "the rest" if rod.log["rod"] > seen + 3 else False
 
 
 def _spot(ctx, W, need=0.9):
