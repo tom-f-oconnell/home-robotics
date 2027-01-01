@@ -16,6 +16,7 @@ difference of one or two means little.
 | --- | --- | --- | --- |
 | Load the dishwasher, layouts 12 to 14 | 57 of 60 | 59 of 60 | by camera |
 | Unload dishes, layouts 18 to 20 | 32 of 32 | 31 of 32 | by camera |
+| Layout 18 again, for the clips below | 10 of 11 | 9 of 11 | by camera |
 | Cutlery into its drawer, same layouts | 17 of 25 | 15 of 25 | by camera |
 | The same from a slotted, sorted basket, other layouts | 45 of 52 | 49 of 52 | by camera |
 | Bowls, with the 18 cm wider hand | 31 of 32 | 29 of 32 | by camera |
@@ -44,6 +45,11 @@ difference of one or two means little.
 <tr>
 <td valign="top"><img src="clips/load_dishwasher.webp" width="100%" alt="Load a full counter: taller lift"><br>17 of 17 pieces in 60 simulated minutes (about 54x speed, still moments cut)</td>
 <td valign="top"><img src="clips/custom_arms/load_dishwasher.webp" width="100%" alt="Load a full counter: new arms"><br>17 of 17 pieces in 53 simulated minutes</td>
+</tr>
+<tr><td colspan="2"><b>Unload onto high shelves, by camera, same dishes</b></td></tr>
+<tr>
+<td valign="top"><img src="clips/unload_dishwasher.webp" width="100%" alt="Unload onto high shelves: taller lift"><br>10 of 11 dishes in 45 simulated minutes (about 48x speed, still moments cut)</td>
+<td valign="top"><img src="clips/custom_arms/unload_dishwasher.webp" width="100%" alt="Unload onto high shelves: new arms"><br>9 of 11 dishes in 39 simulated minutes. Both misses are glasses</td>
 </tr>
 <tr><td colspan="2"><b>Start the dishwasher and open it again, exact positions</b></td></tr>
 <tr>

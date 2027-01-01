@@ -102,7 +102,7 @@ Comparing each picture with the map takes a Pi 4 about 0.2 s a camera. So there 
 | Hardest push on the cat by the moving robot | 3.5 N (0.8 lbf) | 40 N (9 lbf) | 43 N (9.7 lbf) |
 
 **Simulated:** a minute of driving round a room with a made-up cat that walks up to the robot and rubs against it. The detector's hits and misses are made up too: as often as it missed real cats of that size in photos, for about a second at a time.
-The two pushes of 40 N are in the same layout, over [my limit of 20 N](../../docs/safety.md); the Pi alone also had one of 25 N (5.7 lbf). The cat in these runs walks up to the robot by itself, and I didn't trace whether it or the robot did the pushing.
+The two pushes of 40 N (9 lbf) are in the same layout, over [my limit of 20 N](../../docs/safety.md); the Pi alone also had one of 25 N (5.7 lbf). The cat in these runs walks up to the robot by itself, and I didn't trace whether it or the robot did the pushing.
 So watching better doesn't replace the cover and its switches.
 None of this has run on a real OAK-D or Pi.
 

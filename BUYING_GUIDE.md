@@ -17,6 +17,7 @@ Updated 2027-01-01. This replaces the plan from 2026-12-29, which was written be
 [AhaRobot's parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) at 7.2 RMB per dollar; I couldn't open those Chinese shops to check today's price or stock.
 "Amazon" was looked up there on 2027-01-01. "Est." is a guess. Delivered prices add 40% duty to parts that probably ship from China and a guess for freight from there.
 They leave out sales tax, shipping within the US, agents' charges, tools and [the robot's computer](#the-robots-computer), which adds about $150 or $450.
+The part most likely to need regular replacing is [the battery](#battery-life): allow about $40 to $60 a year, or up to about $135 with heavy use and a gaming PC on board.
 
 The total is higher than in the [main parts list](README.md#candidate-modifications-and-their-parts-bom), which uses AhaRobot's Chinese prices and the small battery,
 and leaves out what only the steps need.
@@ -267,7 +268,7 @@ One set of plates, opposite the battery, gets most of the benefit against tippin
 | USB cable from the computer to the CANable, 1 m. The page doesn't say which plug it has, so wait until it arrives | 1 | $4.00 | Est. |
 | [22 nF, 50 V ceramic capacitors, Vishay K223K15X7RF5TH5](https://www.digikey.com/en/products/detail/vishay-beyschlag-draloric-bc-components/K223K15X7RF5TH5/286719), one per hall wire (6 used) | 10 | $1.66 | Shop |
 | Jumper wires, male to male, hall sensors to the board, from step 2's pack | | $0 | In step 2 |
-| [Power Queen 24 V, 50 Ah LiFePO4 battery](https://ipowerqueen.com/products/power-queen-24v-50ah-smart-lifepo4-battery), 1,280 Wh, M8 terminals. [Cheaper option](#cheaper-battery): LGECOLFP, $189 | 1 | $268 | Shop |
+| [Power Queen 24 V, 50 Ah LiFePO4 battery](https://ipowerqueen.com/products/power-queen-24v-50ah-smart-lifepo4-battery), 1,280 Wh, M8 terminals. [Cheaper option](#cheaper-battery): LGECOLFP, $189. [Wears out](#battery-life) in roughly 4 to 7 years | 1 | $268 | Shop |
 | [Victron Blue Smart IP22, 24 V, 8 A, 1 output, **120 V**](https://nvnmarine.com/products/110881-victron-blue-smart-ip22-24vdc-8a-1) charger, model BPC240845102 | 1 | $146 | Shop |
 | [MAXI fuse holder, 8 AWG, with 40 A fuse](https://www.amazon.com/dp/B07C46HD9L), at the battery's plus terminal. Check that the fuse is rated 32 V. Fallback: Powerwerx [holder](https://powerwerx.com/maxi-inline-fuse-holder-8-gauge-red) and [fuse](https://powerwerx.com/40-amp-maxi-fuse), $14 | 1 | $9.99 | Amazon |
 | [Blue Sea 6006 battery switch](https://www.amazon.com/dp/B00445KFZ2), 300 A, 3/8 in studs. Fallback: [Wholesale Marine](https://www.wholesalemarine.com/blue-sea-mini-battery-switch-onoff/), $35 | 1 | $28 | Amazon |
@@ -295,6 +296,22 @@ One set of plates, opposite the battery, gets most of the benefit against tippin
 - **Battery:** this is the one suggested by the [battery sizing](sim/power/README.md): about 9 hours with a small computer, or 3 with a gaming PC on board. It isn't decided.
   AhaRobot's own [24 V, 20 Ah battery with a 3 A charger](https://item.taobao.com/item.htm?id=616044134291) (a Chinese shop) is $53 instead of $414 for this battery and charger, and gives about 3.4 hours
   with a small computer if it really holds 480 Wh. Its chemistry and current limit aren't stated.
+- <a id="battery-life"></a>**How long the battery lasts:** set aside about $40 to $60 a year, for a new one every 4 to 7 years with a small computer on board. These are rough estimates; nothing has been measured.
+  "Worn out" here means down to 80% of its capacity. That still leaves about 7 hours with a small computer, so it could stay in use for longer. Costs leave out tax and shipping.
+
+  | Time away from the dock, every day | Small computer | Gaming PC on board |
+  | --- | --- | --- |
+  | 2 h: load and unload one dishwasher | 6 to 7 years, about $40 a year | 4.5 to 6 years, $45 to $60 a year |
+  | 6 h: a heavy day, such as the dishwasher, laundry and floors | 4 to 5.5 years, $50 to $60 a year | 2.5 to 4 years, $70 to $110 a year |
+  | 12 h, or 8 h with the PC: about the most that fits around charging | 3 to 4 years, $60 to $90 a year | 2 to 3 years, $85 to $135 a year |
+
+  - **Cycles:** one dishwasher load uses about a tenth of the battery (a quarter with the PC), so short top-ups add up to one full cycle only every few days. The 6 h row is 0.6 full cycles a day, or 1.5 with the PC.
+    The shop claims 4,000 full cycles; the shorter times assume 2,000. Cells of this type lasted [2,500 to 9,000](https://www.osti.gov/pages/servlets/purl/1650174) in a lab study.
+  - **Current:** the robot shouldn't wear it out by pulling too hard. It averages about 5 A (13 A with the PC), with estimated peaks near 30 A, against the 50 A it allows continuously. The 8 A charger is under the recommended 10 A.
+  - **Age:** it fades even when unused, by about [2.4% a year at 25 °C](https://iopscience.iop.org/article/10.1149/2.0411609jes) and 6% at 50 °C, so keep it away from hot electronics and the sun.
+  - **Warranty:** 5 years. The battery's built-in electronics could fail before the cells wear out.
+  - **The $189 battery** may not save money in the long run. If it lasts half as many cycles (a guess), it costs about the same per year: 3 to 4.5 years at 6 h a day with a small computer, or $45 to $65 a year.
+  - The sums are in [battery_life.py](sim/power/battery_life.py).
 - **Charger:** the shop's page also describes a 230 V version, so confirm 120 V and a US plug.
 - **Motor board:** it needs [newer firmware](docs/odrive-firmware.md). Don't buy the "S" or "Mini", which drive only one motor.
 - **Fuses:** 14 AWG wire shouldn't be fused above 20 A. The two lifts, the converter and the wheel motors use four of the fuse block's six outputs, which leaves one for the computer. The 4-way fallback has none to spare.
