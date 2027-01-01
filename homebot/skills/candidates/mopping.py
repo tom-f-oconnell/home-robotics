@@ -246,6 +246,11 @@ class _Pole:
             r.stream_hand(self.hand, (q + f * step, H), 0.05)
         r.close_gripper(self.hand)
 
+    def stand(self):
+        """The mop stands on the floor: the joint over its head is as high as that is, whatever it looked like."""
+        p, R = self.ctx.world.pose(self.item)
+        self.ctx.world.place(self.item, p + R[:, 2] * (self.mop.joint_h - p[2]) / max(R[2, 2], 0.5), R)
+
     def touch_floor(self, most=0.03):
         """Down until the floor holds the hand up a little, so that errors in how high the
         tool is held do not turn into pressing. Feels the hand's lag behind its command,
@@ -268,8 +273,7 @@ class _Pole:
                 break
         self.on_floor(True)
         if seeing:  # the handle stands on the floor, so how high the hand is says where on the handle it is
-            p, R = self.ctx.world.pose(self.item)
-            self.ctx.world.place(self.item, p + R[:, 2] * (self.mop.joint_h - p[2]) / max(R[2, 2], 0.5), R)
+            self.stand()
             self.look()
         self.dz = z - self.mop.length - self.mop.joint_h
         self.at = (ang, rho, z, 0.0)
@@ -368,18 +372,22 @@ class _Pole:
         """Bring the hand over the head first, so that the head does not swing in under the
         robot when it comes off the floor."""
         m, ang = self.mop, self.head_angle()
+        seeing = hasattr(self.ctx.world, "look")
+        if seeing:  # as high as the hand is on the handle now: it slides while mopping, and the head must stay down until the handle is upright
+            self.dz = self.held_at() - m.length - 0.003
         self.go(ang, m.lift, self.z(0.0), 0.0, speed=0.25)
-        for _ in range(3 if hasattr(self.ctx.world, "look") else 0):
+        for _ in range(3 if seeing else 0):
             if self.look() and self.upright():
                 break
             ang = self.head_angle()  # it was not where it seemed: go over it again
             self.go(ang, m.lift, self.z(0.0), 0.0, speed=0.15)
-        if hasattr(self.ctx.world, "look"):  # the hand has slid up the handle: it has to go higher, or the wet pad would drag on the floor
+        if seeing:  # the hand has slid up the handle: it has to go higher, or the wet pad would drag on the floor
+            self.stand()
             over = self.held_at() - m.length
             if over > 0.10:
                 self.regrip()
             else:
-                self.dz = max(self.dz, over)
+                self.dz = over
         self.on_floor(False)
         self.go(ang, m.lift, self.z(0, RAISE), 0.0, speed=0.15)
         self.go(0.0, m.lift, self.z(0, RAISE), 0.0, speed=0.35)
