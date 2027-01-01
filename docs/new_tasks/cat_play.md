@@ -194,7 +194,16 @@ at most 2.8 N (0.6 lbf), wand back 3 mm from its place after feeling its way int
 0.42 m, and 0.45 is the lowest allowed. The hand is now held 5 cm higher by camera. Tried so far: three whole runs with exact positions at that
 height (all pass), and one short game by camera (a made-up cat that stays away, rod turned by 25 degrees), where the tip stayed high enough. There the
 wand, believed about 4 degrees off, stuck in its cup at nine places and went in at the tenth: home within 2 mm, leaning 13 degrees.
-With the rubber string, `tall_onepost` has run two layouts (0c7e5a5) and failed both, for the reasons above. Runs with the fixes and the cover are under way.
+With the rubber string, `tall_onepost` has run two layouts (0c7e5a5) and failed both, for the reasons above. Runs with the fixes and the cover are below.
+
+Layout 1 (f0fdf53, a bold cat) passed every step and every final check, the first clean run by camera on `tall_onepost`: 6 catches, string
+at most 3.5 N (0.8 lbf), wand back 2 mm from its place. The cat landed on the standing base once with 425 N (96 lbf) at the peak.
+
+Would playing farther from the base prevent such landings? No. In four runs with bold cats (exact positions, layouts 1, 5, 11, 13) the
+cat hit the robot with more than 60 N (13 lbf) 67 times, and 66 of those came from the made-up cat's own visits to the robot, where it is
+written to jump up at it whatever the toy does. The other came from chasing the toy. Half the time the toy is already 1.1 m or more from the
+middle of the base, about as far as the rod reaches. How often a real cat would jump at the robot isn't known, so nothing was changed.
+A soft top on the cover would make landings gentler.
 
 Blind spot: no camera sees the floor beside the back corners of the base. A cat sat there unseen for about 50 s in one run.
 
