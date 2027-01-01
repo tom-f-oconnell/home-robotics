@@ -48,12 +48,23 @@ class TrueFloor:
         return self.x0 + (np.asarray(ix) + 0.5) * CELL, self.y0 + (np.asarray(iy) + 0.5) * CELL
 
 
-def reachable(h, start, body, grow=0.05):
+def without_loose(h, b):
+    """The true heights of the floor with everything that could be picked up gone."""
+    t = h.truth
+    H = t.height.copy()
+    for _, c, q in b.loose():
+        lo, hi = t.cell(c - q), t.cell(c + q)
+        here = H[lo[1]: hi[1] + 1, lo[0]: hi[0] + 1]
+        here[here < c[2] + q[2] + 0.03] = 0
+    return H
+
+
+def reachable(h, start, body, grow=0.05, height=None):
     """Cells of floor the base could cover, really: bool like truth.height."""
     import cv2
     from route import HEAD, STEP, _mask
 
-    f = TrueFloor(h.truth, junk_ok=False)
+    f = TrueFloor(h.truth if height is None else replace(h.truth, height=height), junk_ok=False)
     r = Routes(f.st, f, start, body, grow)
     ox, oy = round((r.f.x0 - f.x0) / CELL), round((r.f.y0 - f.y0) / CELL)
     got = np.zeros((f.n, f.n), np.float32)
@@ -66,7 +77,7 @@ def reachable(h, start, body, grow=0.05):
     return got[:ny, :nx] > 0.5
 
 
-def score(h, e, st, start, body):
+def score(h, e, st, start, body, open_floor=None):
     tr = h.truth
     ny, nx = tr.height.shape
     gx, gy = np.meshgrid(tr.x0 + (np.arange(nx) + 0.5) * CELL, tr.y0 + (np.arange(ny) + 0.5) * CELL)
@@ -78,6 +89,11 @@ def score(h, e, st, start, body):
     reach = reachable(h, start, body)
     out = dict(reachable_m2=round(reach.sum() * CELL**2, 1), reachable_seen=round(float((got[reach] != UNKNOWN).mean()), 3),
                reachable_wrongly_taken=round(float((got[reach] == TAKEN).mean()), 3))
+    if open_floor is None:
+        open_floor = h.truth.height
+    all_of_it = reachable(h, start, body, height=open_floor)  # what it could get to if nothing loose lay about
+    out |= dict(open_m2=round(all_of_it.sum() * CELL**2, 1), open_seen=round(float((got[all_of_it] != UNKNOWN).mean()), 3))
+    reach = reach | all_of_it
     rooms = {}
     for name, _ in tr.rooms:
         mine = np.array([[reach[a, b] and tr.room_of(gx[a, b], gy[a, b]) == name for b in range(0, nx, 3)] for a in range(0, ny, 3)])
@@ -188,14 +204,14 @@ def main():
     e = Recorder(b, Slam(out / "home.db"), start, out / "shots", log=lambda s: print(s, flush=True))
     if a.leave:
         e.aside = None
-    before = reachable(h, start, b.body)
+    before, open_floor = reachable(h, start, b.body), without_loose(h, b)
     try:
         st = e.run(most_pictures=a.pictures)
     finally:
         e.slam.close()
-    first, start = start, compose(start, inverse(e.off))  # where the map's origin really is
+    first, start = start, compose(start, inverse(e.off0))  # where the map's origin really is
     e.start = start
-    res, got = score(h, e, st, first, b.body)
+    res, got = score(h, e, st, first, b.body, open_floor)
     res = dict(house=a.house, robot=a.robot, seed=a.seed, pictures=b.pictures, driven_m=round(e.total, 1), recognised=len(e.links),
                wheels_alone_off_m=round(float(np.hypot(*(compose(first, b.odom) - b.true)[:2])), 2),
                bumped_into=b.touched, ran_over=sorted(b.ran_over), minutes=round((time.time() - t0) / 60, 1), missing=h.missing, junk_n=a.junk, in_doors=a.in_doors,

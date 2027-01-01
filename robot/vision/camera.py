@@ -7,6 +7,8 @@ Two kinds of depth, chosen with Camera(depth=...) or $HOMEBOT_DEPTH:
   themselves rather than by a rule. See CameraPair.
 - "active": a depth camera that projects its own infrared pattern (RealSense D435 style),
   imitated by spoiling the true depth. See DepthFaults.
+$HOMEBOT_LIGHT lights the scene as a real home would be (lighting.py) and puts a real sensor and lens behind it (sensor.py); without it, light
+is even and always enough.
 $HOMEBOT_HEAD chooses the head camera: "wide" (default), a pair 12 cm apart with a wide view, assumed before the real
 camera was known, or "oakd", a Luxonis OAK-D: two grey cameras 7.5 cm apart with a colour one between them. See OAKD.
 
@@ -26,6 +28,15 @@ from dataclasses import dataclass, field
 
 import mujoco
 import numpy as np
+
+try:
+    from . import lighting, sensor
+except ImportError:  # imported as plain `camera`, with this folder on the path
+    import lighting
+    import sensor
+
+# With HOMEBOT_LIGHT: (share thrown back like a mirror, how sharp), for what stands still and for loose things
+GLOSS = {"plain": (0.02, 60.0), "plain thing": (0.04, 400.0), "counter": (0.04, 90.0), "shiny": (0.5, 250.0), "dark": (0.03, 60.0), "clear": (0.04, 800.0)}
 
 
 @dataclass
@@ -88,6 +99,12 @@ class Mounting:
     rot: float = np.radians(0.3)  # rad, 1 sigma per axis
 
 
+def _received(png, steps, f, pos, R):
+    import cv2
+
+    return Frame(cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)[..., ::-1].copy(), steps / 5000.0, f, pos, R)
+
+
 @dataclass
 class Frame:
     rgb: np.ndarray  # h, w, 3 uint8
@@ -95,13 +112,25 @@ class Frame:
     f: float  # focal length, px
     pos: np.ndarray  # where the robot believes the camera is (world)
     R: np.ndarray  # its axes: x right, y down, z forward, as columns
+    light: object = None  # sensor.Exposure, with HOMEBOT_LIGHT: shutter, gain, and about how many lux there are
+    views: dict = field(default_factory=dict)  # every lens's own picture: "left" and "right" (grey), "colour"; for a pair the left one is the picture above
+
+    def to_send(self):
+        """For robot/compute: the picture as a PNG (a JPEG of a fifth of the size put one knife of 25 dishes 27 mm off), and depth in steps of 0.2 mm."""
+        import cv2
+
+        png = cv2.imencode(".png", self.rgb[..., ::-1], [cv2.IMWRITE_PNG_COMPRESSION, 1, cv2.IMWRITE_PNG_STRATEGY, cv2.IMWRITE_PNG_STRATEGY_HUFFMAN_ONLY])[1]
+        steps = np.clip(np.round(self.depth * 5000), 0, 65535).astype(np.uint16)
+        return _received, (png.tobytes(), steps, self.f, self.pos, self.R)
 
     def project(self, p):
         """World points (n, 3) -> pixels (n, 2)."""
         c = (np.asarray(p) - self.pos) @ self.R
         z = np.maximum(c[:, 2], 1e-6)
         h, w = self.depth.shape
-        return np.c_[self.f * c[:, 0] / z + w / 2 - 0.5, self.f * c[:, 1] / z + h / 2 - 0.5]
+        uv = self.f * c[:, :2] / z[:, None]
+        uv += (w / 2 - 0.5, h / 2 - 0.5)
+        return uv
 
     def rays(self, uv):
         """Unit-depth view rays in world axes for pixels (n, 2)."""
@@ -155,7 +184,8 @@ class Camera:
 
     def __init__(self, m, name="head_cam", size=None, faults: DepthFaults | None = None,
                  mounting: Mounting | None = None, seed=0, perfect=False,
-                 depth: str | None = None, pair: CameraPair | None = None):
+                 depth: str | None = None, pair: CameraPair | None = None, light=None):
+        """light: a lighting.Rig, or a function of the scene's data that makes one; otherwise $HOMEBOT_LIGHT says."""
         b = _belief(m)  # the picture is of the real scene, not of what the robot believes
         m = b.m if b else m
         real = name == "head_cam" and size is None and os.environ.get("HOMEBOT_HEAD") == "oakd"
@@ -196,10 +226,24 @@ class Camera:
         self.mirror = np.array([self.pair.reflect["counter" if s and k == "plain" else k] for k, s in zip(self.kind, still)],
                                np.float32)
         self.clear = np.flatnonzero(self.kind[:-1] == "clear")
+        self.seed, self.light, self._rig, self.eyes = seed, None, light, {}
+        self.lit = not perfect and (light is not None or os.environ.get("HOMEBOT_LIGHT", "") not in ("", "0"))
+        self.raw = lighting.Raw(m) if self.lit else None
+        self.lamp = True  # the robot's own lamp ($HOMEBOT_LAMP), if it has one, is on
+        self.views = {}
 
     def close(self):
-        for r in (self.r, self.ids, *(self.grey or ())):
+        for r in self.renderers():
             r.close()
+
+    def renderers(self):
+        """Every renderer in use. Each has its own copy of the scene's meshes: after changing one (cloth), upload it to all and say `changed`."""
+        return [self.r, self.ids, *(self.grey or ()), *([self.raw.r] if self.raw else ())]
+
+    def changed(self):
+        """A mesh has a new shape, so its shadows are out of date."""
+        if self.light is not None:
+            self.light.key = None
 
     def _render(self, d, what):
         r = self.ids if what == "seg" else self.r
@@ -209,6 +253,14 @@ class Camera:
             r.enable_segmentation_rendering()
         try:
             r.update_scene(d, self.name)
+            if what == "rgb" and self.lit:  # the surfaces' own colours; the light comes later
+                lighting.flat(r.scene)
+                flags = r.scene.flags.copy()
+                for k in (mujoco.mjtRndFlag.mjRND_SHADOW, mujoco.mjtRndFlag.mjRND_REFLECTION, mujoco.mjtRndFlag.mjRND_SKYBOX):
+                    r.scene.flags[k] = 0
+                im = r.render().copy()
+                np.copyto(r.scene.flags, flags)
+                return im
             return r.render().copy()
         finally:
             r.disable_depth_rendering()
@@ -227,24 +279,78 @@ class Camera:
             f.pos, f.R = move(b.E, f.pos, f.R)
             return f
         cam = m.camera(self.name).id
+        self.shot, self.views = None, {}
+        if self.lit:
+            self._light_up(d, cam)
         rgb = self._render(d, "rgb")
         depth = self._render(d, "depth").astype(np.float64)
         f = (h / 2) / np.tan(np.radians(m.cam_fovy[cam]) / 2)
         if not self.perfect:
             if self.grey:
-                rgb, depth = self._photo(d, rgb, depth, f, 1.0)[1], self._match_grey(d, depth.shape, f)
+                rgb, depth = self._photo(d, rgb, depth, f, 1.0, "colour")[1], self._match_grey(d, depth.shape, f)
+                self.views["colour"] = rgb
             elif self.depth == "pair":
                 rgb, depth = self._match(d, rgb, depth, f)
             elif self.depth == "none":  # one ordinary camera
-                rgb, depth = self._photo(d, rgb, depth, f, 1.0)[1], np.zeros_like(depth)
+                rgb, depth = self._photo(d, rgb, depth, f, 1.0, "colour")[1], np.zeros_like(depth)
+                self.views["colour"] = rgb
             else:
                 depth = self._spoil(d, depth, f)
         depth[depth > self.faults.max_range] = 0
         R = d.cam_xmat[cam].reshape(3, 3) * [1, -1, -1]  # MuJoCo looks along -z, y up
-        return Frame(rgb, depth, f, d.cam_xpos[cam] + R @ self.dp, R @ _turn(self.dr))
+        return Frame(rgb, depth, f, d.cam_xpos[cam] + R @ self.dp, R @ _turn(self.dr), self.shot, self.views)
+
+    # ---------------------------------------------------------- real light
+    def _light_up(self, d, cam):
+        """Work out the light in the scene as it stands."""
+        m = self.m
+        if self.light is None:
+            rig = self._rig(d) if callable(self._rig) else self._rig
+            rig = rig or lighting.from_environment(m, d, int(os.environ.get("HOMEBOT_LIGHT_SEED", self.seed)))
+            self.light = lighting.Light(m, rig, self.clear, np.array([GLOSS[k] if s else GLOSS.get(k + " thing", GLOSS[k]) for k, s in zip(
+                self.kind, [*(m.body_weldid[m.geom_bodyid] == 0), False])]), raw=self.raw)
+            lux = os.environ.get("HOMEBOT_LUX") if self._rig is None else None
+            if lux:
+                lighting.set_lux(self.light, d, float(lux))
+            self.own = self.light.rig.own
+        self.light.rig.own = self.own if self.lamp else 0.0
+        self.light.prepare(d, (d.cam_xpos[cam].copy(), d.cam_xmat[cam].reshape(3, 3) * [1, -1, -1]) if self.light.rig.own else None)
+
+    def _eye(self, which, size):
+        if which not in self.eyes:
+            head = self.name == "head_cam"
+            kind = sensor.OV9282 if self.pair.grey and which != "colour" else sensor.IMX378 if self.pair.grey else sensor.BOARD if head else sensor.WRIST
+            self.eyes[which] = sensor.Eye(kind, size, which if head else "wrist", self.seed)
+        return self.eyes[which]
+
+    def _lit_photo(self, d, rgb, depth, geom, f, gain, which, rough, shine):
+        """Like _photo, from the light in the scene. rough, shine: (h, w) the fine texture and the reflections of the room, in grey levels."""
+        R = d.cam_xmat[self.m.camera(self.name).id].reshape(3, 3) * [1, -1, -1]
+        pos = d.cam_xpos[self.m.camera(self.name).id].copy()
+        L = self.light.shade(rgb, depth, geom, f, pos, R)
+        room = float(np.median(L.mean(-1)))
+        L = np.maximum(L * (1 + rough / 110)[..., None] + (shine * room / 110)[..., None], 0)
+        match = L
+        glass = np.isin(geom, self.clear)
+        if glass.any() and self.pair.see_through > 0:
+            old = self.m.geom_group[self.clear].copy()
+            self.m.geom_group[self.clear] = 5
+            z, seg = self._render(d, "depth").astype(np.float64), self._render(d, "seg")
+            behind = self.light.shade(self._render(d, "rgb"), z, np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1), f, pos, R, need=glass)
+            self.m.geom_group[self.clear] = old
+            match = L.copy()
+            match[glass] += self.pair.see_through * (behind[glass] - L[glass])
+        eye = self._eye(which, depth.shape)
+        if which == "right":  # the two of a pair are exposed alike
+            return [eye.expose(match, self.rng, self._left, gain)[0], None]
+        first, self._left = eye.expose(match, self.rng, None, gain)
+        if which == "left" and self.grey:
+            return [first, None]
+        self.shot = self._left
+        return [first, first if match is L else eye.expose(L, self.rng, self._left, gain)[0]]
 
     # ---------------------------------------------------------- two ordinary cameras
-    def _photo(self, d, rgb, depth, f, gain):
+    def _photo(self, d, rgb, depth, f, gain, which="left"):
         """(what the matcher gets, the colour picture): a rendered picture with what the
         simulator leaves out, the fine texture of real surfaces, reflections and a sensor's noise."""
         import cv2
@@ -257,7 +363,7 @@ class Camera:
         cam = m.camera(self.name).id
         C = d.cam_xmat[cam].reshape(3, 3)
         seg = self._render(d, "seg")
-        geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
+        geom = np.where(seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 0], -1)
         v, u = np.nonzero((geom >= 0) & (depth < 4))
         gm = geom[v, u]
         rows = (np.arange(h) + 0.5 - h / 2) / f
@@ -267,14 +373,19 @@ class Camera:
         p = P0 + d.cam_xpos[cam]
         b = m.geom_bodyid[gm]  # the texture is fixed to the body, so it moves with it
         p = np.einsum("nji,nj->ni", d.xmat[b].reshape(-1, 3, 3), p - d.xpos[b])
-        add = self.level[gm] * (0.8 * grain(p / 0.003) + 0.6 * grain(p / 0.012))
+        rough = self.level[gm] * (0.8 * grain(p / 0.003) + 0.6 * grain(p / 0.012))
         # the room, by the direction a surface throws the view ray: 10 and 3 degree features
         P = cv2.GaussianBlur(P, (0, 0), 1.0)
         n = np.cross(cv2.Sobel(P, cv2.CV_32F, 1, 0), cv2.Sobel(P, cv2.CV_32F, 0, 1))[v, u] @ C.T
         n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
         ray = P0 / np.linalg.norm(P0, axis=1, keepdims=True)
         out = ray - 2 * (ray * n).sum(1, keepdims=True) * n
-        add += self.mirror[gm] * (0.8 * grain(out / 0.17 + 7) + 0.6 * grain(out / 0.05 + 19))
+        shine = self.mirror[gm] * (0.8 * grain(out / 0.17 + 7) + 0.6 * grain(out / 0.05 + 19))
+        if self.lit:
+            whole = np.zeros((2, h, w), np.float32)
+            whole[0, v, u], whole[1, v, u] = rough, shine
+            return self._lit_photo(d, rgb, depth, geom, f, gain, which, *whole)
+        add = rough + shine
         im = rgb.astype(np.float32)
         match = im
         if len(self.clear) and self.pair.see_through > 0:
@@ -305,9 +416,10 @@ class Camera:
             R = mat.reshape(3, 3)
             d.cam_xpos[cam] = pos + c.baseline * R[:, 0]
             d.cam_xmat[cam] = (R @ _turn(self.pair_turn)).ravel()
-            right, _ = self._photo(d, self._render(d, "rgb"), self._render(d, "depth").astype(np.float64), f, self.pair_gain)
+            right, _ = self._photo(d, self._render(d, "rgb"), self._render(d, "depth").astype(np.float64), f, self.pair_gain, "right")
         finally:
             d.cam_xpos[cam], d.cam_xmat[cam] = pos, mat
+        self.views |= {"left": left, "right": right}
         return picture, self._stereo(left, right, f)
 
     def _stereo(self, left, right, f):
@@ -336,14 +448,15 @@ class Camera:
         try:
             m.cam_fovy[cam] = np.degrees(2 * np.arctan(h / 2 / fg))
             self.r, self.ids = self.grey
-            for side, turn, gain in ((-0.5, np.zeros(3), 1.0), (0.5, self.pair_turn, self.pair_gain)):
+            for side, turn, gain, which in ((-0.5, np.zeros(3), 1.0, "left"), (0.5, self.pair_turn, self.pair_gain, "right")):
                 d.cam_xpos[cam] = pos + side * c.baseline * R[:, 0]
                 d.cam_xmat[cam] = (R @ _turn(turn)).ravel()
-                x, _ = self._photo(d, self._render(d, "rgb"), self._render(d, "depth").astype(np.float64), fg, gain)
+                x, _ = self._photo(d, self._render(d, "rgb"), self._render(d, "depth").astype(np.float64), fg, gain, which)
                 shots.append(cv2.cvtColor(cv2.cvtColor(x, cv2.COLOR_RGB2GRAY), cv2.COLOR_GRAY2RGB))
         finally:
             d.cam_xpos[cam], d.cam_xmat[cam], m.cam_fovy[cam] = pos, mat, fovy
             self.r, self.ids = own
+        self.views |= {"left": shots[0], "right": shots[1]}
         z = self._stereo(*shots, fg)
         z[z > self.faults.max_range] = 0
         # into the colour picture: each reading covers the pixels it falls on there, the nearest one wins
@@ -378,7 +491,7 @@ class Camera:
 
         m, fa = self.m, self.faults
         seg = self._render(d, "seg")
-        geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
+        geom = np.where(seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 0], -1)
         kind = self.kind[geom]
         behind = depth
         if len(self.clear):

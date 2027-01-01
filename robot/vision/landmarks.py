@@ -67,7 +67,7 @@ class Landmarks:
         Over a flat face 1 / depth is linear in the picture, so where it bends there is an edge.
         box: (x0, y0, x1, y1), the part of the picture to go through, for a small thing. Much faster."""
         depth, seg = self._draw(d, "depth").astype(np.float64), self._draw(d, "segmentation")
-        geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
+        geom = np.where(seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 0], -1)
         h, w = self.size
         f = (h / 2) / np.tan(np.radians(self.m.cam_fovy[self.m.camera(self.cam).id]) / 2)
         x0, y0 = 0, 0

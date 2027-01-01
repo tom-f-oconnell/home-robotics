@@ -131,7 +131,7 @@ For the [safety plan](safety.md#parts), which now uses the Amazon ones marked "y
 These steps worked on 2027-01-01 from a Claude Code cloud session, and should work for other projects.
 
 **Why not Amazon directly:** its `robots.txt` refuses Claude's tools by name, and ordinary web search finds listings but not prices. [SerpApi](https://serpapi.com/) sells Amazon search results
-as data. Its free plan gives 250 searches a month, and this check used about 180 in all.
+as data. Its free plan gives 250 searches a month, and this check used about 200 in all.
 
 ### Setup, once
 

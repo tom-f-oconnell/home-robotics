@@ -12,12 +12,17 @@ Controller.step asks it before every step. Near somebody the script's own clock 
 speed alike), so no chore has to know about it. StopChore comes out of Controller.step when the battery is down to its
 reserve or somebody has been in the way for `patience` seconds with something in the hand.
 
+The phone hears of it through homebot/alerts.py (which only keeps a log unless HOMEBOT_ALERTS=1): an alarm once it has lasted a
+minute, or at once with the battery nearly empty or something dropped or left hanging; a chore that ended early or didn't start, once.
+The quiet notice stays on the robot. The robot's own light and sound follow `alert` and never wait for the phone.
+
 Where people and the cat are comes from `beings`: in simulation from the script of the test, made late and noisy here. A real
 camera detector would go in its place; somebody it doesn't see is not covered.
 """
 
 from __future__ import annotations
 
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,11 +34,12 @@ import grasping as g
 import variants
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
+from homebot import alerts as phone_alerts  # noqa: E402
 from homebot.safe_state import CLEAR, HOLD_W, MARGIN, MOVE_W, RESERVE_WH, AbortPlan, Being, Spot, may_start, next_action  # noqa: E402
 
 SPEED = {"cat": 3.0, "person": 1.6}  # m/s, how fast they may set off towards the robot
 BODY = {"cat": 0.25, "person": 0.30}  # m, from the middle to the nearest part
-LATE, NOISE, EVERY = 0.15, 0.04, 0.1  # s, m, s: how the robot sees them
+LATE, NOISE, EVERY = 0.15, 0.04, float(os.environ.get("HOMEBOT_LOOK_S") or 0.1)  # s, m, s: how the robot sees them; 0.5 s between looks for a Raspberry Pi 4 (estimated)
 REACT = LATE + EVERY + 0.05
 ARM_BRAKE, BASE_BRAKE = 3.0, 1.5  # m/s2
 CREEP = 0.10  # m/s
@@ -41,6 +47,7 @@ BASE_NEAR = 0.70  # m from somebody's middle to the edge of the base
 EARLY = 0.20  # m: while working, stop this much before the distance within which nothing may be put down
 EMPTY_WH = 0.25 * RESERVE_WH / MARGIN  # when next_action lowers the arm where it is
 CHASSIS = variants.base_extent()  # the base in its own frame
+TELL_S = 60.0  # s an alarm may last before the phone hears of it
 DOWN_S, UP_S = 0.25, 0.5  # s to slow from full speed to a stop, and back
 
 
@@ -59,7 +66,7 @@ class Seen:
 
 
 class SafeStop:
-    def __init__(self, ctrl, beings=lambda t: [], wh_left=1000.0, patience=20.0, seed=0, log=None):
+    def __init__(self, ctrl, beings=lambda t: [], wh_left=1000.0, patience=20.0, seed=0, log=None, phone=phone_alerts):
         self.ctrl, self.beings, self.wh, self.patience = ctrl, beings, wh_left, patience
         self.rng = np.random.default_rng(seed)
         self.held = None  # (body name, kind, kg, side) of what is, or is about to be, in the hand
@@ -69,9 +76,10 @@ class SafeStop:
         self.ending = False
         self.scale, self.credit, self.waited, self.wait_s = 1.0, 0.0, 0.0, 0.0
         self.alert, self.alerts = "none", []
+        self.phone, self._since, self._told = phone, 0.0, False  # where messages go, when the alert last changed, the phone knows of this alarm
         self.now, self._look, self._queue, self._last = [], -1.0, [], {}
         self._fast, self._still_until = 0.5, -1.0
-        self._tcp = None
+        self._tcp, self._before = None, (-1.0, [])
         self.nearest = {}  # kind of being: (nearest a hand came to it while that hand was moving faster than CREEP, when)
         self.print = log
         m = ctrl.m
@@ -85,6 +93,7 @@ class SafeStop:
         plan = AbortPlan(kind, kg, [Spot("there", (0, 0), 1.0)] * spots)
         ok, why = may_start(plan, self.wh, wh_for_step)
         if not ok:
+            self._needs_you(f"Didn't start with the {say(name)}: {why}")
             raise NotStarted(why)
         self.held, self.picked = (name, kind, kg, side), None
         at = self.ctrl.d.xpos[self.ctrl.m.body(name).id][:2]
@@ -93,6 +102,7 @@ class SafeStop:
             self._advance(0.0)
             if self.ctrl.d.time - t0 > wait:
                 self.held = None
+                self._needs_you(f"Didn't start with the {say(name)}: somebody stayed too near")
                 raise NotStarted("somebody is too near it")
 
     def put_down(self, spots, put, lower=None):
@@ -110,13 +120,18 @@ class SafeStop:
                     done, self.waited = False, 0.0
                 if done:
                     self._set_alert("none")
+                    self._needs_you(f"Stopped early and put the {say(self.held[0])} down: {act.spot.name}")
                     return "put down: " + act.spot.name
                 if not self.holding():
+                    self._set_alert("alarm")
+                    self._tell(f"Dropped the {say(self.held[0])}. Look before you walk there")
                     return "dropped"
                 spots = [s for s in spots if s is not act.spot]  # no way there: hold it and call for help
                 self._set_alert("alarm")
                 continue
             if act.what == "lower":
+                self._set_alert("alarm")
+                self._tell(f"Battery nearly empty: lowering the {say(self.held[0])} where the robot stands")
                 (lower or self.lower_here)()
                 return "lowered where it was"
             self._advance(0.0)
@@ -212,6 +227,8 @@ class SafeStop:
                     if s > 1.2 * CREEP and near < self.nearest.get(b.kind, (9.0,))[0]:
                         self.nearest[b.kind] = near, round(t, 1)
         self._tcp = tcp
+        if self.alert == "alarm" and not self._told and t - self._since > TELL_S:
+            self._tell(f"Can't put the {say(self.held[0])} down: somebody is too near, or there is no way to its place" if self.held else "Can't finish")
         if not self.ending:
             self._set_alert("notice" if self.picked is not None and self._plan([]).risky and self.holding() else "none")
 
@@ -226,9 +243,23 @@ class SafeStop:
         _, kind, kg, side = self.held or (None, "plain", 0.0, "r")
         return AbortPlan(kind, kg, spots, tuple(self.ctrl.d.site_xpos[self._hands["rl".index(side)]][:2]))
 
+    def _needs_you(self, text):
+        self.phone.send("needs you", text, key="chore")
+
+    def _tell(self, text):
+        self.phone.send("alarm", text, key="stop")
+        self._told = True
+
+    def reset(self):
+        """Somebody has looked after it: alarm off."""
+        self._set_alert("none")
+
     def _set_alert(self, level):
         if level != self.alert:
-            self.alert = level
+            if self.alert == "alarm" and self._told:
+                self.phone.clear("stop", "The robot's alarm is over")
+                self._told = False
+            self.alert, self._since = level, float(self.ctrl.d.time)
             self.alerts.append((round(float(self.ctrl.d.time), 1), level))
 
     def _allowed(self):
@@ -265,6 +296,11 @@ class SafeStop:
                 go = max(go, CREEP) if gap > BASE_NEAR or (gap > 0.45 and away) else 0.0
                 out = min(out, go / speed)
         return out
+
+
+def say(name):
+    """'chef_knife_0' as a person would say it."""
+    return " ".join(w for w in name.split("_") if not w.isdigit())
 
 
 def item_pose(m, d, name):

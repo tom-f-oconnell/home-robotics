@@ -122,6 +122,50 @@ class Shape:
 
 
 # --------------------------------------------------------------------------------- the scene
+# A printed stand that holds a bowl on edge above the tines, its opening STAND_TILT degrees from straight up, its upper rim free.
+# Two rods in a V in front of the rim, a cradle under it, a stop behind it. One size for all bowls here.
+STAND_TILT = 122
+STAND_AT = ()  # (heading, x, y) in the lower rack of where the rim's lowest point rests, one for each stand; set before building a scene
+STAND_Z = 0.072  # just above the tines
+
+
+def stand_frame(heading):
+    """Columns: out of the bowl's opening, sideways, up along the rim's plane."""
+    n = attitude(STAND_TILT, heading)[:, 2]
+    v = g.rot_about(Z, np.radians(heading)) @ Y
+    return np.c_[n, v, np.cross(n, v)]
+
+
+def stand_rods():
+    """[(from, to)] in the stand's frame, metres."""
+    out = []
+    for s in (1, -1):
+        out += [((0.006, s * 0.020, -0.004), (0.006, s * 0.092, 0.140)),  # V in front of the rim
+                ((0.006, s * 0.040, 0.007), (-0.042, s * 0.040, 0.007)),  # cradle
+                ((-0.042, s * 0.040, 0.007), (-0.054, s * 0.040, 0.030))]  # stop behind it
+    return out + [((-0.042, 0.040, 0.007), (-0.042, -0.040, 0.007)), ((0.006, 0.020, -0.004), (0.006, -0.020, -0.004))]
+
+
+def stand_xml():
+    txt = ""
+    for h, x, y in STAND_AT:
+        F, o = stand_frame(h), np.array([x, y, STAND_Z])
+        for a, b in stand_rods():
+            a, b = o + F @ a, o + F @ b
+            txt += f'<geom class="fixture" type="capsule" fromto="{a[0]} {a[1]} {a[2]} {b[0]} {b[1]} {b[2]}" size="0.0025" density="1200" rgba="0.95 0.5 0.1 1"/>'
+    return txt
+
+
+def stand_spot(shape, heading, x, y):
+    """Where the middle of this bowl is when it rests there: x, y in the rack."""
+    F = stand_frame(heading)
+    return (np.array([x, y, STAND_Z]) + F @ [-shape.h / 2, 0, shape.ro[-1]])[:2]
+
+
+_rack_xml = real_dishwasher.rack_xml
+real_dishwasher.rack_xml = lambda name, rgba: _rack_xml(name, rgba) + (stand_xml() if name == "lower_rack" else "")
+
+
 def setup(rack: str):
     scene.use_dishwasher("real" if rack.startswith("real") else "simple")
     scene.WIRE_RACKS = rack == "simple_upper"

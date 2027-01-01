@@ -5,7 +5,7 @@
     python -m robot.cad.handheld.pads --hand Astra.STEP --pictures
 
 Each finger is a base, which stays on the rails, and a tip that bolts to it with five M3 screws.
-The near tips close fully and open to 12 cm, like the stock fingers. The far tips (optional) sit 3 cm
+The near tips close fully and open to 12 cm, like the stock fingers. The far tips sit 3 cm
 further out, so they go from 6 to 18 cm: enough to try the wider hand's grip without its longer rails.
 The palm is a larger pad on a tab: the gripper holds one by the tab, and a person holds the other, to
 squeeze a bowl from two sides as two robot hands would. Frame and units as in build.py.
@@ -177,7 +177,7 @@ def pictures(made, path):
     ims = []
     for kind, d, title, sub in (("near", 20, "Flat pads", "Close fully, open to 12 cm: rim and foot"),
                                 ("palm", TAB / 2, "Palm", "Held by its tab; a second one is held by hand"),
-                                ("far", 45, "Far tips, optional", "6 to 18 cm: across the bowl, as the wider hand would")):
+                                ("far", 45, "Far tips", "6 to 18 cm: across the bowl, as the wider hand would")):
         k = "far" if kind == "far" else "near"
         ms = [mesh(s, grey, {"7L": d, "7R": -d}.get(n[:2], 0)) for n, s in hand.items() if "Finger" not in n]
         for s, sgn in (("l", 1), ("r", -1)):

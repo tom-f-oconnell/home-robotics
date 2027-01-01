@@ -51,7 +51,7 @@ class Routes:
         n = min(fmap.n - max(x0, y0), max(ix.max() - x0, iy.max() - y0) + pad)
         fmap = Part(fmap, x0, y0, n)
         state = state[y0: y0 + n, x0: x0 + n]
-        self.f, self.body, self.start = fmap, body, np.asarray(start, float)
+        self.f, self.body, self.start, self.grow = fmap, body, np.asarray(start, float), grow
         bad = (state != FREE).astype(np.float32)
         # the robot stands where it stands: what it covers now can't be taken
         c, s = math.cos(start[2]), math.sin(start[2])

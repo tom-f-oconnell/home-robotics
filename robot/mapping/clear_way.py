@@ -6,7 +6,7 @@
 What is low, small and stands by itself on the map may be a loose thing. If there would be a way with all of those gone, the first one
 that this way runs into is the one to move. The robot drives up to it, looks again, and only if it is still there asks its base to
 pick it up and set it down on bare floor beside the way:
-    base.set_aside((x, y), floor cells it may cover (n, 2)) -> dict(moved=bool, to=(x, y), size=m, why=...), all in the robot's frame as it stands then
+    base.set_aside((x, y), floor cells it may cover (n, 2)) -> dict(moved=bool, to=(x, y), outline=points (n, 2) on it there, size=m, why=...), all in the robot's frame as it stands then
 """
 
 from __future__ import annotations
@@ -32,6 +32,13 @@ class Loose:
 
 def loose_things(fm, st):
     low = (st == TAKEN) & (fm.top < LOW)
+    n, lab, box, _ = cv2.connectedComponentsWithStats((st == TAKEN).astype(np.uint8), connectivity=8)
+    for i in range(1, n):  # a thing by itself may have a stray high point: one bad bit of depth in any of the pictures
+        x, y, w, h, a = box[i]
+        if max(w, h) * CELL <= WIDE:
+            here = lab[y: y + h, x: x + w] == i
+            if low[y: y + h, x: x + w][here].mean() > 0.6:
+                low[y: y + h, x: x + w] |= here
     n, lab, box, _ = cv2.connectedComponentsWithStats(low.astype(np.uint8), connectivity=8)
     out = []
     for i in range(1, n):
@@ -82,9 +89,10 @@ def swept(fm, way, body, grow=0.02):
 
 
 class ClearWay:
-    def __init__(self, e, most=6):
+    def __init__(self, e, most=8):
         self.e, self.left = e, most
         self.no = []  # (x, y): where it didn't work
+        self.tried = []  # (x, y of the thing, x, y of the robot): it gets a second try from elsewhere, as the arm may fit from there
         self.log = []  # what was done, for the report
 
     def blocker(self, st, pick):
@@ -96,14 +104,30 @@ class ClearWay:
         gone = st.copy()
         for t in things:
             gone[t.cells] = FREE
-        r = Routes(gone, e.map, e.pose, e.b.body, 0.05)
-        k = pick(gone, r) if r.s0 is not None else None
-        if k is None or not np.isfinite(r.dist[k]):
+        for grow in (0.05, 0.02):  # in a narrow home there may be no way with room to spare
+            r = Routes(gone, e.map, e.pose, e.b.body, grow)
+            k = pick(gone, r) if r.s0 is not None else None
+            if k is not None and np.isfinite(r.dist[k]):
+                break
+        else:
             return None
-        way = r.way(k)
-        when = swept(e.map, way, e.b.body, 0.05)
-        first = min(things, key=lambda t: when[t.cells].min())
-        return (first, way, when) if when[first.cells].min() < 10**6 else None
+        want, asked = r.pose(k), set()
+        while True:
+            way = r.way(k)
+            when = swept(e.map, way, e.b.body, grow)
+            hit = sorted((t for t in things if when[t.cells].min() < 10**6), key=lambda t: when[t.cells].min())
+            t = next((t for t in hit if id(t) not in asked), None)
+            if t is None:
+                break
+            asked.add(id(t))
+            there = gone.copy()  # would it get there with this one left where it is?
+            there[t.cells] = TAKEN
+            r2 = Routes(there, e.map, e.pose, e.b.body, grow)
+            k2 = r2.node(want) if r2.s0 is not None else None
+            if k2 is not None and np.isfinite(r2.dist[k2]):
+                gone, r, k = there, r2, k2
+        hit = [t for t in hit if (gone[t.cells] == FREE).all()]
+        return (hit[0], way, when) if hit else None
 
     def _floor(self, st, t, when, reach=2.2):
         """Bare floor round about that the way doesn't need: the middles (n, 2) of its cells. It may be put down on these."""
@@ -128,6 +152,9 @@ class ClearWay:
             xs, ys = r.f.centre(np.arange(r.N) * STEP, np.arange(r.N) * STEP)
             d, to = np.hypot(xs[None] - t.mid[0], ys[:, None] - t.mid[1]), np.arctan2(t.mid[1] - ys[:, None], t.mid[0] - xs[None])
             c = np.stack([np.where((d > 0.8) & (d < 1.6) & (np.abs(wrap(HEAD[h] - to)) < 0.5), r.dist3[h], np.inf) for h in range(16)])
+            for a in self.tried:
+                if math.hypot(*(t.mid - a[:2])) < 0.3:
+                    c = np.where(np.hypot(xs[None] - a[2], ys[:, None] - a[3]) < 0.25, np.inf, c)
             k = int(np.argmin(c))
             return k if np.isfinite(c.flat[k]) else None
 
@@ -167,21 +194,25 @@ class ClearWay:
         floor = self._floor(st, t, when)
         if len(floor) < 20:
             return self._gave_up(t, entry, "no floor to put it on")
-        back = inverse(e.pose)
+        stood, back = e.pose, inverse(e.pose)
         c, s = math.cos(back[2]), math.sin(back[2])
         res = e.b.set_aside(compose(back, (*t.mid, 0))[:2], floor @ np.array([[c, s], [-s, c]]) + back[:2])
         e.driven, e.turned = e.driven + 1.5, e.turned + 1.5
-        entry |= {k: v for k, v in res.items() if k not in ("to",)}
+        entry |= {k: v for k, v in res.items() if k not in ("to", "outline")}
         if res.get("moved"):
             p = compose(inverse(back), (*res["to"], 0))[:2]
             e.map.taken_away(e.poses, t.mid, max(t.size, res.get("size", 0)) / 2 + 0.12)
-            e.map.laid.append((*p, max(0.06, res.get("size", t.size) / 2)))
+            for q in res.get("outline", [res["to"]]):
+                e.map.laid.append((*compose(inverse(back), (*q, 0))[:2], 0.06))
             entry["to"] = np.round(p, 2).tolist()
+        e.find_again()
         e.see()
         e.look_round()
         e.log(f"  something low in the way at {t.mid.round(1)}: {'put aside at ' + str(entry['to']) if res.get('moved') else 'left, ' + str(res.get('why'))}")
         if not res.get("moved"):
-            self.no.append(t.mid)
+            if any(math.hypot(*(t.mid - a[:2])) < 0.3 for a in self.tried) or "nothing loose" in str(res.get("why")):
+                self.no.append(t.mid)
+            self.tried.append((*t.mid, *stood[:2]))
         return True
 
     def _gave_up(self, t, entry, why):

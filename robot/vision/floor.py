@@ -154,7 +154,7 @@ class FloorFinder:
             r.disable_depth_rendering()
             r.disable_segmentation_rendering()
             d.cam_xpos[c], d.cam_xmat[c] = keep
-        return np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1), z
+        return np.where(seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 0], -1), z
 
     def look(self, d, frame, where=None, debug=None, held=()) -> list[Thing]:
         """Everything loose in the picture. where(points (n, 2)) -> bool: the part of the floor that matters, such as the room.

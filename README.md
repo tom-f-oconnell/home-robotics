@@ -107,6 +107,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | --- | --- |
 | `robot/aharobot/` | Simulated AhaRobot (URDF + MuJoCo MJCF), shared by every task, with an optional [motion planner](robot/aharobot/README.md#motion-planning-planningpy-optional) |
 | `robot/vision/` | [Finding dishes with the robot's head camera](robot/vision/README.md), with simulated camera faults |
+| `robot/compute/` | [Where the robot's thinking runs](robot/compute/README.md): on a Raspberry Pi with a desktop's help, or all on a Jetson |
 | `robot/mapping/` | [Mapping a home](robot/mapping/README.md) the robot has never seen, finding itself in it, and finding what the chores need |
 | `robot/cad/` | CAD of the new arms and the [handheld gripper's handle](robot/cad/handheld/README.md), and the robot pictures below |
 | `sim/laundry_folding/` | Cloth folding with AhaRobot in Newton (NVIDIA GPU, or CPU for small tests). A second route with LeHome (Isaac Sim, RTX GPU) is set up but not run |
@@ -125,6 +126,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `sim/cat_feeding/` | A sink, tap, pitcher, dry food dispenser and bowls on the floor, for [refilling the cat's water and dry food](docs/new_tasks/water_and_dry_food.md) (MuJoCo, CPU is fine) |
 | `sim/cat_wet_food/` | Opening a can and [serving wet food](docs/new_tasks/wet_food.md), (MuJoCo, CPU is fine) |
 | `sim/mopping/` | [Mopping a room with a Swiffer WetJet](docs/new_tasks/wetjet_mopping.md), (MuJoCo, CPU is fine) |
+| `sim/compute/` | How long chores spend thinking, and what they'd take on other computers and over bad Wi-Fi; a [speed test](sim/compute/speed_test.py) for a real Raspberry Pi |
 | `sim/power/` | Battery energy and peak power of the dishwasher chores, with a suggested battery and charging dock |
 | `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor (MuJoCo, CPU is fine) |
 | `sim/safety/` | Checks behind the [safety plan](docs/safety.md): stopping, pinching, and the lift when power is lost |
@@ -170,7 +172,7 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | Height | 1.88 m |
 | Shelves it reaches | up to 1.83 m: the empty hand gets 29 cm past the front |
 | Parts | about $1.14k |
-| Delivered in the US | about $1.8k to $2.0k, est., without computer or sales tax |
+| Delivered in the US | about $1.8k to $2.0k, est., without sales tax or [the computer](#the-robots-computer-two-options) ($150 or $450) |
 | The same from US shops, with a bigger battery, depth camera and the bench parts | $4.1k to $4.4k for all four steps of the [buying guide](BUYING_GUIDE.md) |
 
 **Will it suit another kitchen?** It is meant for a first shelf from 1.40 m (the usual US
@@ -221,9 +223,21 @@ are converted at 7.2 RMB per USD, the rate that parts list uses. "Est." means I 
 not confirm a price for that exact part. No table includes shipping, sales tax or import
 duties, and the Taobao parts need a forwarding agent outside China.
 
-**The delivered price** leaves out the two extras at the bottom, a computer and sales tax. It assumes 40% duty on
+**The delivered price** leaves out the two extras at the bottom, the computer and sales tax. It assumes 40% duty on
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
 the exact rate depends on each part's customs code) and $200 to $400 of freight (a guess).
+
+### The robot's computer: two options
+
+| | Raspberry Pi 4 and a desktop on the home network | Jetson Orin Nano Super, 8 GB |
+| --- | --- | --- |
+| Cost, with converter, card and case | about $150, of which the Pi is $100 | about $450 |
+| Needs | A desktop with a 6 GB graphics card, on while the robot works | Nothing else |
+| Loading ten dishes by camera, est. from simulation | 37 min, of which 3 min standing still to think | 37 min, 2.5 min of it thinking |
+| Desktop off, or no Wi-Fi | Carries on alone, in about an hour | No change |
+
+Both run the same code. The emergency stop, the motors, putting things down and watching for the cat never depend on the network. Neither board has been tried yet.
+How it works and was measured: [robot/compute](robot/compute/README.md). Parts: [buying guide](BUYING_GUIDE.md#the-robots-computer).
 
 <a id="base-drive-for-either-robot-about-80"></a><a id="base-drive-for-either-robot-about-66"></a>
 
