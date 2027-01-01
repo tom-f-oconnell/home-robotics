@@ -100,7 +100,7 @@ Nobody has printed or built one yet, so print the handle before ordering the res
 **Test bowls here.** They are the hardest dish for the 12 cm hand. [The bowl test](robot/cad/handheld/bowl_test.md) tries four grips, dry and wet, with printed pads that swap on and off. It shows
 whether the 18 cm "wider hand", which needs longer rails, is worth it. All parts in this step fit both hands, except the 200 mm rails.
 
-<img src="docs/img/handheld_pads.png" width="900" alt="Flat pads, palm pad and the optional far tips on the gripper">
+<img src="docs/img/handheld_pads.png" width="900" alt="Flat pads, palm pad and the far tips on the gripper">
 
 - **Screws changed:** an earlier version listed M2x4 and M3x6. AhaRobot's CAD shows 6 mm of plastic under the finger screws, so M2x4 wouldn't reach.
 - **Carriage screws:** the [holes appear to be only 2.5 mm deep](https://www.lily-bearing.com/products/mgn7c2r130z0cm/), so a screw that's too long won't clamp.

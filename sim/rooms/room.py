@@ -19,13 +19,18 @@ Sizes are ordinary furniture sizes, not measured in anyone's home.
 from __future__ import annotations
 
 import math
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 
 # The robot's base in its own frame (x forward, origin midway between the driven front
-# wheels), from variants.footprint(): the same for every AhaRobot variant.
-CHASSIS = ((-0.585, 0.070), (-0.277, 0.277))
+# wheels), from variants.footprint(): the same for every AhaRobot variant, and bigger with the cover ($HOMEBOT_COVER).
+sys.path.append(str(Path(__file__).resolve().parents[2] / "robot/aharobot"))
+import variants  # noqa: E402
+
+CHASSIS = variants.base_extent() if variants.cover_outline() else ((-0.585, 0.070), (-0.277, 0.277))
 WALL_H = 1.0  # m: low, so that cameras see in; taller than anything here needs
 WALL_T = 0.05
 FELT = 0.3  # friction of felt pads under chair legs on a hard floor (a guess, not measured)
