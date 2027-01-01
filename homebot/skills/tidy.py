@@ -207,7 +207,8 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
     log, last = [], None
     if E and not E.sure(item):  # from across the room it was only roughly seen
         E.closer(item)
-    for attempt in range(tries):
+    short = 0  # times the hand couldn't be brought over it: the base had come to stand otherwise than planned
+    while len(log) - short < tries:
         if E and log and "gap_mm" in log[-1]:  # it slipped: where is it now?
             if not E.closer(item):
                 ctx.world.forget(item)
@@ -240,15 +241,25 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
             break
         grasp = near[plan["option"]]
         pos = grasp["pos"]
+        lay = ctx.world.pose(item)
         r.set_gripper(hand, grasp["opening"])
         if not r.shape_arm(hand, plan, pos[2] + 0.25):
             log.append({"why": "no clear way for the arm"})
             r.back_out()
             r.fold_arm(hand)
             continue
-        r.move_down_up(hand, plan, pos[2] + 0.08, 0.8, goal=pos[:2])
+        off = r.move_down_up(hand, plan, pos[2] + 0.08, 0.8, goal=pos[:2])
+        if E and off > 0.02 and short < 2:  # plan again from where it stands now, rather than close beside it
+            short += 1
+            log.append({"why": "the hand stays beside it", "off_mm": round(off * 1000)})
+            ctx.note("the hand stays beside it", item=item, off_mm=round(off * 1000), base_off=[round(a - b, 3) for a, b in zip(r.base_pose(), plan["base"])])
+            r.move_down_up(hand, plan, pos[2] + 0.30, 0.8)
+            r.fold_arm(hand)
+            continue
         err = r.move_down_up(hand, plan, pos[2], 0.6, goal=pos[:2])
         gap = r.close_gripper(hand)
+        if E:
+            E.gripped(item, lay, pos, hand)
         r.move_down_up(hand, plan, pos[2] + 0.12, 0.7)
         # much thinner between the fingers than it looked: they caught an edge or a cable, not its body
         ok = gap > 0.5 * grasp["width"] - 0.005 and all(c.passed for c in holding_checks(ctx, item, [hand]))
@@ -264,6 +275,8 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
         if ok:
             ctx.memory.setdefault("held", {})[hand] = item
             if E:
+                if item in ctx.memory.get("found_at", {}):  # where the part that is in the fingers lay at first
+                    ctx.memory["found_at"][item].setdefault("gripped", [float(v) for v in pos])
                 E.picked(item, r.tcp_pose(hand)[0])
             P = ctx.world.surface_points(item)
             carry_height += min(max(0.0, carry_height - 0.08 - float(P[:, 2].min())), 0.25)  # a thing that hangs down goes higher
@@ -284,7 +297,7 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
     low = float(ctx.world.surface_points(item)[:, 2].min())
     checks = holding_checks(ctx, item, [hand]) + [Check("lifted_clear_m", low > 0.15, round(low, 2), 0.15, "sim_state", "its lowest point above the floor",
                                                         real_robot="head camera sees the floor under the hand")]
-    return SkillResult.from_checks(checks, "pick:", {"grasps": log, "tries": len(log)})
+    return SkillResult.from_checks(checks, "pick:", {"grasps": log, "tries": len(log) - short})
 
 
 # ----------------------------------------------------------------------------- putting down
@@ -468,10 +481,16 @@ def put_back_where_found(ctx: Context, item: str, limit: float = 0.10):
     for t in (0.0, 0.26, -0.26, np.pi, np.pi + 0.26, np.pi - 0.26):  # as it lay, or the other way round
         m = rot_about([0, 0, 1], turn + t) @ (_hangs(ctx, item)[0] - p)  # so that its own origin, not its middle, gets back
         goals.append((f["pos"][0] + m[0], f["pos"][1] + m[1], 0.0, turn + t))
+    plug = f.get("gripped") if eyes_for(ctx) and _hangs(ctx, item)[2] else None
+    if plug:  # a cable lies differently each time; its plug, which is what gets gripped, goes back to where that was
+        goals = [(plug[0], plug[1], 0.0, turn + t) for t in np.arange(0, 2 * np.pi, 0.5)]
     fail = _put(ctx, item, goals, 0.15, 0.004, "where it was found")
     if fail:
         return fail
     e = float(np.hypot(*(ctx.world.pose(item)[0][:2] - np.array(f["pos"][:2]))))
+    if plug:
+        P = ctx.world.surface_points(item)
+        e = float(np.hypot(*(P[P[:, 2] >= np.quantile(P[:, 2], 0.9), :2].mean(0) - plug[:2])))
     return SkillResult.from_checks([Check("back_within_m", e < limit, round(e, 3), limit, "sim_state", real_robot="head camera")], "put_back:")
 
 

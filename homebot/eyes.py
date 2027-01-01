@@ -41,6 +41,7 @@ from .simple_env import SimpleWorld  # noqa: E402
 
 THING_PICTURE = (540, 960)  # height, width (px)
 SEEN_SD = (0.012, 0.012, np.radians(4))  # m, m, rad: how far something may be from where it was seen earlier in the run
+GRIP_LASTS = 0.25  # s without both fingers touching it until a thing counts as let go of
 MISLAID = (0.03, 0.03, np.radians(8))  # m, m, rad, 1 sigma: how far a thing is from where it was last seen, when a run starts
 
 
@@ -80,6 +81,7 @@ class HomeBelief(bl.Belief):
         self.pose = d.qpos[self.seven].copy()
         self.known = np.ones(n, bool)
         self.grip = {}  # nth -> (side, pose in that hand)
+        self.felt = {}  # nth -> when both fingers last touched it (s)
         self.child = {}  # nth -> (nth of what it moves with, pose in that)
         robot = {int(b) for b in range(m.nbody) if m.body(int(m.body_rootid[b])).name == "base_link"}
         own = [j for j in range(m.njnt) if int(m.jnt_bodyid[j]) not in robot and m.jnt_type[j] in (2, 3)]
@@ -142,9 +144,12 @@ class HomeBelief(bl.Belief):
         for name, a in self.other.items():
             if name in self.joint:
                 bd.qpos[a] = self.joint[name]
-        for k in [k for k in self.grip if k not in self.held]:
+        # A finger can lose touch for a moment on a bumpy drive. Taken for letting go, the thing would stay behind in the robot's
+        # copy while the hand moves on, and be 'taken' again some cm off: this added up to 16 cm once.
+        self.felt.update(dict.fromkeys(self.held, d.time))
+        for k in [k for k in self.grip if not 0 <= d.time - self.felt.get(k, -1.0) <= GRIP_LASTS]:
             del self.grip[k]
-        for k, side in self.held.items():
+        for k, side in {**{k: g[0] for k, g in self.grip.items()}, **self.held}.items():
             if not self.known[k]:
                 continue
             H = self._hand(self.grip[k][0] if k in self.grip else side)

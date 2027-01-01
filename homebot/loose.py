@@ -23,6 +23,7 @@ import mujoco
 import numpy as np
 
 from .robot import rot_about
+from .eyes import THING_PICTURE
 
 CELL = 0.15  # m, grid on which the robot keeps track of which floor it has seen
 NEAR = 2.0  # m along the view up to which a thing is seen well enough to grasp
@@ -35,6 +36,30 @@ def eyes_for(ctx):
     if "loose_eyes" not in ctx.memory:
         ctx.memory["loose_eyes"] = LooseEyes(ctx)
     return ctx.memory["loose_eyes"]
+
+
+def _fit_rim(t, hx, hy, h, turn):
+    """Where an open box of known size stands: its rim laid over what the picture shows standing high. What it shows lower, such as
+    the box's shadow, doesn't count. Gives its middle and its turn."""
+    Q = t.top[t.top[:, 2] > t.base + 0.5 * h][:, :2]
+    if len(Q) < 30:
+        return t.center, turn
+    Q = Q[:: max(1, len(Q) // 600)]
+    best = (-np.inf, t.center, turn)
+    for step, reach, wide in ((0.02, 0.10, np.radians(np.arange(-88, 89, 4))), (0.005, 0.02, np.radians(np.arange(-4, 5, 1)))):
+        mid, a0 = best[1:]
+        g = np.arange(-reach, reach + 1e-6, step)
+        shift = np.stack(np.meshgrid(g, g, indexing="ij"), -1).reshape(-1, 2)
+        for a in a0 + wide:
+            c, s = np.cos(a), np.sin(a)
+            q = np.abs((Q[None] - mid - shift[:, None]) @ np.array([[c, -s], [s, c]]))
+            out = np.maximum(q[..., 0] - hx, q[..., 1] - hy)  # how far outside the rim; less than nothing inside
+            score = (np.abs(out) < 0.012).mean(1) - 2 * (out > 0.012).mean(1)
+            k = int(score.argmax())
+            # of equally good ones, the one turned least from what was thought
+            if score[k] - 1e-3 * abs(a - turn) > best[0]:
+                best = (score[k] - 1e-3 * abs(a - turn), mid + shift[k], a)
+    return best[1], best[2]
 
 
 def home_of(ctx, item):
@@ -53,6 +78,7 @@ class LooseEyes:
         self.ctx, self.w, self.b = ctx, ctx.world, ctx.world.b
         self.items = list(ctx.truth.loose_objects())
         self.room = ctx.robot.navigator.bounds
+        ctx.robot.navigator.touch = 0.014  # m: it knows its own place to a few mm only
         m = self.b.bm
         tops = {}
         for k, t in ctx.tools.items.items():
@@ -216,7 +242,7 @@ class LooseEyes:
             ways = [turn + k * np.pi / 2 for k in range(4) if k % 2 == 0 or b > 0.75 * a]
             turn = min(ways, key=lambda q: abs(np.angle(np.exp(1j * (q - was)))))
         R = rot_about([0, 0, 1], turn)
-        P = t.solid()
+        P, mid = t.solid(), t.center
         name = self.ctx.memory["taken_for"].get(i)
         if name in self.catalogue and (not t.deep or t.height < 0.6 * self.catalogue[name]["size"][2]):  # the picture didn't show its height, the household's list does
             P = np.r_[P, t.top * [1, 1, 0] + [0, 0, t.base + self.catalogue[name]["size"][2]]]
@@ -227,10 +253,31 @@ class LooseEyes:
                      *(((s * hx - 0.004, -hy, 0), (s * hx + 0.004, hy, h)) for s in (-1, 1))]
             n = lambda lo, hi: np.linspace(lo, hi, max(2, int((hi - lo) / 0.01)))
             P = np.concatenate([np.stack(np.meshgrid(*(n(u, v) for u, v in zip(lo, hi)), indexing="ij"), -1).reshape(-1, 3) for lo, hi in walls])
-            P = P @ R.T + [*t.center, t.base]
-        self.w.place(i, [*t.center, t.base], R, points=P)
+            mid, turn = _fit_rim(t, hx, hy, h, turn)
+            R = rot_about([0, 0, 1], turn)
+            P = P @ R.T + [*mid, t.base]
+        self.w.place(i, [*mid, t.base], R, points=P)
         self.w.seen[i] = float(self.b.d.time)
         self.shape(i, boxes=walls)
+        if walls and t.dist < 1.6:
+            self._by_edges(i)
+
+    def _by_edges(self, i):
+        """A box whose size is known: lay its edges over those in the picture just taken. Its outline alone is 2 to 7 cm off, as
+        the box hides where it stands and hangs over what it stands on."""
+        pos, R = self.w.pose(i)
+        frame, best = self.w.see(size=THING_PICTURE, depth="none"), None
+        for k in (0, 1):  # the outline may have mistaken its long side
+            S = rot_about([0, 0, 1], k * np.pi / 2) @ R
+            self.w.place(i, pos, S)
+            fix = self.w.things().find_thing(self.b.bd, frame, self.w.body(i), (0.04, 0.04, np.radians(15)))
+            if fix and fix.share > 0.5 and (best is None or fix.share > best[0].share):
+                best = fix, S
+        if best is None:
+            self.w.place(i, pos, R)
+        else:
+            self.w.place(i, pos + [best[0].x, best[0].y, 0], rot_about([0, 0, 1], best[0].turn) @ best[1])
+        self.ctx.note("laid over its edges", item=i, share=best and round(best[0].share, 2), miss=self.w.miss(i))
 
     def shape(self, i, n_max=4, boxes=None):
         """Make the thing's solid shape in the robot's copy of the room out of its points: up to four boxes side by side."""
@@ -265,6 +312,7 @@ class LooseEyes:
             q = np.zeros(4)
             mujoco.mju_mat2Quat(q, (Rb.T @ R).ravel())
             m.geom_quat[g] = q
+            m.geom_sameframe[g] = 0  # or MuJoCo takes it to stand where the body's (inertia's) axes are, whatever geom_pos and geom_quat say
         self.b._solid(self.w._nth(i), bool(self.w.known(i)))
         self.b._places()
         if hasattr(self.ctx.robot, "_mc"):  # the route checker's copy of the map
@@ -472,6 +520,14 @@ class LooseEyes:
         self.ctx.memory.setdefault("found_at", {})[item] = {"pos": p.tolist(), "R": R.tolist(), "yaw": float(np.arctan2(R[1, 0], R[0, 0]))}
 
     # ------------------------------------------------------------------ in the hand, and let go
+    def gripped(self, item, before, pos, hand):
+        """The fingers have just closed on it. They may have brushed it on the way, so it is in the hand as it lay before (pose
+        `before`, gripped at pos), but for having been centred between the fingers."""
+        self.b.refresh()
+        if self.w._nth(item) in self.b.grip:
+            p, H = self.ctx.robot.tcp_pose(hand)
+            self.w.place(item, before[0] + H[:, 1] * float(H[:, 1] @ (p - pos)), before[1])
+
     def picked(self, item, tcp):
         """It is in the hand now. What is limp hangs down from the fingers, which a picture of it lying can't show."""
         self.moved.add(item)
