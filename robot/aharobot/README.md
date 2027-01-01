@@ -117,7 +117,7 @@ The base still drives with `drive_base`, which checks the chassis but not the ar
 - Visual meshes simplified part by part, to within about 0.5 mm (35 MB to 15 MB). Collisions simplified: boxes for the chassis and
   column, convex hulls for arm links, 8 convex slices along each curved finger.
 - Effort limits: STS3215 stall torque 35 kg·cm ≈ 3.4 N·m (paper), doubled for the dual-servo
-  shoulder/elbow. **Estimated:** lift force 150 N (34 lbf), gripper force 40 N (9 lbf) per finger, and all
+  shoulder/elbow. **Estimated:** lift force 150 N (34 lbf), gripper motor force 40 N (9 lbf), which the two fingers share, and all
   position gains, damping and armature. Upstream has zeros for all of these.
 - Wheels are visual only. Base mass is the URDF's 17 kg (37 lb); the paper's 51 kg (112 lb) includes the
   battery, PC and power station, which don't matter for a kinematically driven base.
