@@ -343,6 +343,8 @@ class _Pole:
         robot when it comes off the floor."""
         m, ang = self.mop, self.head_angle()
         self.go(ang, m.lift, self.z(0.0), 0.0, speed=0.25)
+        if self.held_at() - m.length > 0.012:  # the hand has slid up the handle: lifted like this, the wet pad would drag on the floor
+            self.regrip()
         self.on_floor(False)
         self.go(ang, m.lift, self.z(0, RAISE), 0.0, speed=0.15)
         self.go(0.0, m.lift, self.z(0, RAISE), 0.0, speed=0.35)
@@ -490,8 +492,8 @@ class _Button:
             if goal is None:
                 continue
             path = self.planner.plan(self.side, goal)
-            if path is None:
-                self.why[choice] = "no path"
+            if path is None or self._tight(path):
+                self.why[choice] = "no path" if path is None else "the hand would brush its own arm on the way"
                 blocked += 1
                 continue
             self.known[key] = choice
@@ -502,6 +504,8 @@ class _Button:
                 return got, choice
             self.why[choice] = "pushed, but the button did not go down"
         self.failed += 1
+        why = [str(v).split(":")[0] for v in self.why.values()]
+        self.ctx.note("could not press the button", angle=key, tried={v: why.count(v) for v in set(why)})
         return 0.0, None
 
     def _joints(self, line, tries=8):
@@ -527,7 +531,7 @@ class _Button:
                 d2.qpos[c.qadr[side]] = q
                 mujoco.mj_forward(m, d2)
                 hits = g.robot_collisions(m, d2, skip, touch_ok=g.FINGERS[side], self_collide=True)
-                if hits or r.self_room(d2)[0] < 0.015:
+                if hits or self._room(d2, 0.015) < 0.015:
                     why = f"in the way: {hits[:1]}"
                     break
                 first = q if i == 0 else first
@@ -536,13 +540,32 @@ class _Button:
                 return first, None
         return None, why
 
+    def _room(self, d2, gap):
+        """Room round the robot, the pressing hand's fingers against its own forearm included."""
+        room = self.r.self_room(d2)[0]
+        return min(room, self.r._finger_room(d2, self.side, gap)[0]) if room >= gap else room
+
+    def _tight(self, path, gap=0.005):
+        import mujoco
+
+        r, c = self.r, self.r.ctrl
+        d2 = mujoco.MjData(r.m)
+        for a, b in zip(path, path[1:]):
+            for u in np.linspace(0, 1, max(2, int(np.abs(np.subtract(b, a)).max() / 0.1) + 1)):
+                d2.qpos[:] = r.d.qpos
+                d2.qpos[c.qadr[self.side]] = np.asarray(a) + u * np.subtract(b, a)
+                mujoco.mj_forward(r.m, d2)
+                if r._finger_room(d2, self.side, gap)[0] < gap:
+                    return True
+        return False
+
     def _push(self, choice, seconds):
         """Forward in 1.5 mm steps until the button is down, hold, and back."""
         r = self.r
         t = 0.0
         for back in np.arange(0.035, -0.035, -0.0015):
             r.stream_hand(self.hand, self._poses(choice, back), 0.05)
-            if r.self_room()[0] < 0.005:  # the arm is closing in on the robot: another way in
+            if self._room(r.d, 0.005) < 0.005:  # the arm is closing in on the robot: another way in
                 break
             if self._down():
                 while t < seconds:
@@ -566,6 +589,38 @@ class _Button:
         self.planner._play(self.side, self.planner.timed(path), path[0], path[-1])
 
 
+def _find_item(ctx, item, tries: int = 2) -> bool:
+    """Look for an item; if it isn't seen, turn to face where it should be and look again, then from other places about
+    a metre away."""
+    w, r, env = ctx.world, ctx.robot, ctx.memory["env"]
+
+    def see():
+        return any(w.look([item], size=(1080, 1920))[item] for _ in range(tries))
+
+    def facing(x, y):
+        p = w.pose(item)[0]
+        return x, y, float(np.arctan2(p[1] - y, p[0] - x))
+
+    x, y, a = r.base_pose()
+    off = (facing(x, y)[2] - a + np.pi) % (2 * np.pi) - np.pi
+    if abs(off) < 0.6 and see():
+        return True
+    p, room = w.pose(item)[0], env.props.get("room")
+    here = np.arctan2(y - p[1], x - p[0])
+    stands = [(x, y)] + [(p[0] + d * np.cos(here + t), p[1] + d * np.sin(here + t)) for d in (1.3, 1.0) for t in (0, 0.5, -0.5, 1.0, -1.0)]
+    for sx, sy in stands:
+        stand = facing(sx, sy)
+        if room is not None and room.keep_out(*stand, margin=0.08):
+            continue
+        if not r.drive_to(*stand):
+            ctx.note("could not turn to look", item=item, stand=[round(float(v), 2) for v in stand], why=r.last_drive)
+            continue
+        find_place(ctx, anyway=True)
+        if see():
+            return True
+    return False
+
+
 @skill(start="the robot stands still", success="it has seen where it stands, and each of the items",
        recovery="turn a little, or go closer, and look again", hands="none", status="candidate", tags=("look",))
 def look_around(ctx, items=(), tries: int = 2):
@@ -574,7 +629,8 @@ def look_around(ctx, items=(), tries: int = 2):
     if not hasattr(ctx.world, "look"):
         return SkillResult(True, [])
     sure = any(find_place(ctx, anyway=True) for _ in range(tries))
-    found = {i: any([ctx.world.look([i], size=(1080, 1920))[i] for _ in range(tries)]) for i in items}
+    found = {i: _find_item(ctx, i, tries) for i in items}
+    sure = sure or find_place(ctx, anyway=True)  # it may have turned since, and see more
     head_up(ctx)
     checks = [Check("own_place_found", sure, None, None, "robot")]
     checks += [Check(f"found_{i}", ok, None, None, "robot") for i, ok in found.items()]
@@ -693,6 +749,11 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
             why = why or _drive(ctx, _dry_route(ctx, planner, spot.route)[1:])
             if why:
                 break
+            spot, back = _dry_spot(ctx, planner, spot)
+            if spot is None:
+                skipped.append({"round": k + 1, "spot": i + 1, "why": "the floor to step in on is wet"})
+                ctx.note("left out a spot: the floor to step in on is wet", spot=f"{i + 1}/{len(plan.spots)}")
+                continue
             n, bad = _work_spot(ctx, pole, button, spot, spray_seconds)
             sprays += n
             worst = max(worst, pole.error())
@@ -738,6 +799,22 @@ def _hold_spot(ctx, spot, most=0.015):
         r._drive_leg(x + along * c, y + along * s, spot[2], speed=0.06, accel=0.2, yaw_accel=0.2, timeout=2.5)
 
 
+def _dry_spot(ctx, planner, spot):
+    """(the spot, how far back), moved straight back until the wheels stay on dry floor while stepping in, or (None, None).
+    Water lands beyond the plan by some centimetres. Real robot: it knows where its pad and its spray went."""
+    import dataclasses
+
+    wet, (x, y, yaw) = ctx.memory["wet_map"].wet, spot.base
+    at = lambda f: (x + f * np.cos(yaw), y + f * np.sin(yaw), yaw)  # noqa: E731
+    for back in (0.0, 0.04, 0.08, 0.12, 0.16):
+        if planner.crosses([at(-back), at(planner.mop.step_in - back)], wet) or (back and planner._base_blocked(at(-back), planner.margin)):
+            continue
+        if back:
+            ctx.note("steps in from further back: the floor there got wet", by_m=back)
+        return (dataclasses.replace(spot, base=at(-back)) if back else spot), back
+    return None, None
+
+
 def _work_spot(ctx, pole, button, spot, spray_seconds):
     """Spray and mop from where the base stands. Returns (sprays fired, trouble)."""
     m = pole.mop
@@ -749,6 +826,11 @@ def _work_spot(ctx, pole, button, spot, spray_seconds):
         for a in m.spray_angles(todo):
             pole.swing(a)
             got, _ = button.press(spray_seconds, round(a, 2))
+            if not got:  # the other hand can't get there: a little further round to its side
+                near = a + 0.2 if a < 0.3 else 0.6 * a
+                pole.swing(near)
+                got, _ = button.press(spray_seconds, round(near, 2))
+                button.failed -= 1  # one spray, tried twice
             fired += got > 0
     pole.swing(todo[0].angle)
     for q in todo:

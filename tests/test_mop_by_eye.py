@@ -1,0 +1,97 @@
+"""Mopping by camera: the robot finds the mop in its holder and in its hand, with the camera mounted a little off."""
+
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+os.environ.setdefault("MUJOCO_GL", "egl")
+REPO = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(REPO), str(REPO / "robot"), str(REPO / "robot" / "aharobot")]
+pytest.importorskip("cv2")
+pytest.importorskip("scipy")
+import mujoco  # noqa: E402
+
+MOP = "swiffer_wetjet"
+
+
+@pytest.fixture(scope="module", params=["tall_onepost", "pitch_onepost"])
+def scene(request):
+    from homebot import skills
+    from homebot.scenes import SCENES
+
+    old = {k: os.environ.get(k) for k in ("HOMEBOT_ROBOT", "HOMEBOT_EYES")}
+    os.environ.update(HOMEBOT_ROBOT=request.param, HOMEBOT_EYES="1")
+    try:
+        skills.load_candidates()
+        ctx, env, _ = SCENES["mop_room"].setup(0, None)
+        yield ctx, env
+    finally:
+        for k, v in old.items():
+            os.environ.pop(k) if v is None else os.environ.__setitem__(k, v)
+
+
+def _off(ctx, along):
+    """mm between a point up the handle where the robot has it and where it is, as its hand would meet it."""
+    from belief import move
+
+    p, R = ctx.world.pose(MOP)
+    q, S = move(ctx.world.b.E, *ctx.truth.pose(MOP))
+    return 1e3 * float(np.linalg.norm(p + R[:, 2] * along - q - S[:, 2] * along))
+
+
+def test_finds_itself_and_the_mop_in_its_holder(scene):
+    from homebot.core import run_skill
+
+    ctx, env = scene
+    assert np.hypot(*ctx.world.b.off()[:2]) > 0.02  # it starts out wrong, or this tests nothing
+    assert run_skill(ctx, "look_around", {"items": [MOP]}).ok
+    assert np.hypot(*ctx.world.b.off()[:2]) < 0.008
+    assert _off(ctx, 0.9) < 15  # where it is gripped
+
+
+def test_finds_the_mop_it_holds_after_it_has_swung_round(scene):
+    """The mop stands on the floor, held at 0.9 m, and the head has trailed 25 degrees further than the robot thinks."""
+    from vision.held_tool import HeldTool
+
+    ctx, env = scene
+    b = ctx.world.b
+    m, d = b.bm, mujoco.MjData(b.bm)
+    d.qpos[:] = b.d.qpos
+    eye = HeldTool(m)
+    x, y, _ = env.robot.base_pose()
+
+    def pose(turn, lean=np.radians(30)):  # the head out in front of the hand, turned about the hand
+        hand = np.array([x + 0.75, y + 0.05, 0.045 + 0.9 * np.cos(lean)])
+        u = np.array([np.cos(turn), np.sin(turn), 0])
+        z = np.array([0, 0, np.cos(lean)]) - u * np.sin(lean)
+        side = np.cross(z, u)
+        side /= np.linalg.norm(side)
+        return hand, hand - 0.9 * z, np.column_stack([np.cross(side, z), side, z])
+
+    hand, p, R = pose(0.1)
+    _, p0, R0 = pose(0.1 - np.radians(25))
+    q = np.zeros(4)
+    mujoco.mju_mat2Quat(q, R.ravel())
+    d.qpos[eye.adr:eye.adr + 7] = np.r_[p, q]
+    d.qpos[eye.hinge] = eye.level(R)[0]
+    mujoco.mj_forward(m, d)
+    from vision.camera import Camera, Mounting
+
+    real = mujoco.MjData(b.m)
+    real.qpos[:] = d.qpos
+    mujoco.mj_forward(b.m, real)
+    frame = Camera(b.m, "head_cam", size=eye.size, depth="none", mounting=Mounting(), seed=3).see(real)
+    H = np.column_stack([[0, 0, 1.0], np.cross([1.0, 0, 0], [0, 0, 1.0]), [1.0, 0, 0]])
+    got = eye.find(frame, d, (p0, R0), hand=(hand, H), floor=True)
+    assert got.sure, got
+    assert np.linalg.norm(got.pos - p) < 0.04 < np.linalg.norm(p0 - p), got
+
+
+def test_shifted_furniture_is_off_the_map_until_it_is_looked_at(scene):
+    ctx, env = scene
+    b = ctx.world.b
+    off = [np.hypot(*b.off_body(f.name)[:2]) for f in env.props["room"].furniture]
+    assert max(off) > 0.01 and max(off) < 0.06
