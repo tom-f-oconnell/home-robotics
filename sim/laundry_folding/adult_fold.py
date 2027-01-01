@@ -59,6 +59,8 @@ SHORT = 0.03  # m, a long flap is let go this much before its mark, like the lon
 CREASE_BACK = 0.025  # m, a T-shirt's first crease ends this much nearer to its edge than planned (4 to 7 cm on hal, adult18): the side springs
 # back a little and the crease is round. Then the second side's place is out of reach
 LIP_STEP = 0.0035  # m, a strip's end counts as all there where it is this much thicker than its outermost part
+LIP_SHORT, LIP_LONG = 0.01, 0.025  # m: a single layer that sticks out less than this is ignored, more than that turned in first, between them
+# the hand goes that much further in (hal, adult20_ends_tall: 2 cm, and the hand had the rest by their last 5 mm, which slid out)
 LIP_INSET = 0.018  # m, how far in a hand coming straight down takes a single layer's edge
 TAUT = 0.03  # m, two hands on a long edge move this much apart each: with less, the middle of a T-shirt's
 # side sagged and stayed behind (hal, adult5; 5 cm of slack in 75 is about 11 cm of sag)
@@ -235,6 +237,18 @@ class Adult:
         c = c[np.abs(c[:, 1] - y) < 0.03, 0]
         return float(np.quantile(c, 0.01)) if len(c) else None
 
+    def end_step(self, x, sign):
+        """(y of the end's edge at this x, how high the cloth lies just inside it, how much further in it gets higher: 0 if nowhere
+        within 10 cm). Looks only as wide as a hand: 2 cm further along, the end can look quite different."""
+        out = self.end_edge(x, sign, r=0.015)
+        c = self.cloth()
+        c = c[np.abs(c[:, 0] - x) < 0.015]
+        ys = np.arange(0.0, 0.1, 0.005)
+        top = np.array([c[np.abs((out - c[:, 1]) * sign - v - 0.004) < 0.004, 2].max(initial=fg.TT) for v in ys]) - fg.TT
+        thin = float(np.median(top[:3]))
+        thick = np.flatnonzero(top >= max(thin + LIP_STEP, LIP_STEP + 0.001))
+        return out, thin, float(ys[thick[0]]) if len(thick) else 0.0
+
     def end_over(self, sign, line, short=SHORT, lip=True):
         """Turn the strip's end on the left (sign 1) or right (-1) over the line y = `line`: with a hand
         at each corner if the arms can do that, else with one in the middle."""
@@ -242,7 +256,8 @@ class Adult:
         end = float(np.quantile(c[:, 1] * sign, 0.995)) * sign
         near, far = (float(np.quantile(c[np.abs(c[:, 1] - end) < 0.06, 0], q)) for q in (0.02, 0.98))
         mid = 0.5 * (near + far)
-        y0 = end - sign * self.inset
+        out, thin, step = self.end_step(mid, sign)
+        y0 = end - sign * (self.inset + (step if LIP_SHORT <= step < LIP_LONG else 0.0))  # as far in from where most layers start
         y1 = 2 * line - y0 + sign * short
         half = 0.5 * (y0 + y1)
         spread = min(SPREAD, 0.5 * (far - near) - 0.03)
@@ -252,17 +267,9 @@ class Adult:
             down then lands on what sticks out and pinches only the layers above (hal, adult19_legs4_pitch), and a tipped one gets little
             else than what sticks out, if that is a single layer, and lost it (adult20_ends_tall). So that part goes over the others first.
             True if it did."""
-            out = self.end_edge(mid, sign, r=0.03)
-            c = self.cloth()
-            c = c[np.abs(c[:, 0] - mid) < 0.03]
-            ys = np.arange(0.0, 0.1, 0.005)
-            top = np.array([c[np.abs((out - c[:, 1]) * sign - v - 0.004) < 0.004, 2].max(initial=fg.TT) for v in ys]) - fg.TT
-            thick = np.flatnonzero(top >= max(np.median(top[2:4]) + LIP_STEP, LIP_STEP + 0.001))
-            if not len(thick) or ys[thick[0]] < 0.025:
+            if step < LIP_LONG or tip is None and thin > 0.0025:
                 return False
-            if tip is None and np.median(top[2:4]) > 0.0025:
-                return False
-            wide = max(float(ys[thick[0]]), 0.04)
+            wide = max(step, 0.04)
             g = np.array([mid, out - sign * LIP_INSET, fg.TT])
             t = np.array([mid, out - sign * (2 * wide + 0.01 - LIP_INSET), fg.TT])
             where, done = 0.0, False

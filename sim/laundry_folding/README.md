@@ -180,6 +180,16 @@ A T-shirt that lies on the table beside its shoulders is now folded side and sle
 **Checked without cloth only** (`--paper`, Seen_8): both designs fold a whole T-shirt, long trousers and shorts. The pitch arms can tip a hand only straight away from the shoulder, so they turn the ends on their left and right over with the
 hand straight down. T-shirts Seen_0 and Seen_5 pass on both too. Known miss: T-shirt Seen_3.
 
+**Long trousers on simulated cloth so far** (Seen_8, 3090, Dec 31, layers at 0.25, one run per design, continued from recordings between fixes, so
+not one unbroken run): folds 1 to 4 (the two outer and two inner leg folds) landed 0.5 to 6 cm from their marks, once 11 cm. The first end went over 7 cm
+(tall_onepost) and 8.5 cm (pitch_onepost) off. The second end, with the waist, was lost by both: its layers don't stop at the same place. One layer sticks out 2 cm
+on one and 3 to 5 cm on the other, so the hand got that and only the edge of the rest. Now the hand goes that much further in if it is 1 to 2.5 cm
+(`LIP_SHORT`, `LIP_LONG`), and turns the single layer over the others first if it is more. Checked without cloth only. No whole garment has been folded on
+valid cloth yet. `--ends-from RECORDING FOLD` continues a recording; add `--ends-done 1` if one end is over already.
+
+**T-shirt on simulated cloth so far** (same conditions): both sides land 1 to 5 cm off on both designs. The first crease ended up 4 to 7 cm too near its edge on
+the pitch arms, which left the second side out of reach, so it now goes 2.5 cm further (`CREASE_BACK`).
+
 **Layers now start to slide late.** On tilted cloth (`layer_friction.py`, one run per case, 0.5 s) they hold when they should, but at friction 0.5
 and a slope of 0.7 the top one slid 0.65 cm where 20 cm is expected; it took a slope of 1.0 to slide freely (8.6 cm). So 0.5 acts more like 0.6 to 0.7. At 0.25 it
 slid 3.6 cm at a slope of 0.45 (22 expected). Contact without the 10 times stiffening slides better but holds stacks worse. This flatters folds and
