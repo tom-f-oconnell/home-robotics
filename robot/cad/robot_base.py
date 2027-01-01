@@ -95,6 +95,49 @@ def base_picture(view):
     return shot.draw(f.meshes(), title, text, marks)
 
 
+def covers():
+    """[(mesh, kind)] of the cover, switches, sensors and light."""
+    return []
+
+
+HANDS = {"r": (0.45, -0.20, 1.00), "l": (0.45, 0.20, 1.48)}
+VIEWS = {"head_cam": 900, "r_wrist_cam": 300, "l_wrist_cam": 300, "base_cam": 700, "rear_cam": 700}  # how far out to draw each, mm
+CAMERA_NOTES = {"head_cam": "head camera", "r_wrist_cam": "right wrist camera", "l_wrist_cam": "left wrist camera",
+                "base_cam": "front base camera", "rear_cam": "rear base camera"}
+
+
+def camera_body(robot, name):
+    """A small block where the camera is, its front at the lens."""
+    i = robot.m.camera(name).id
+    size = (28, 28, 24) if "base" in name or "rear" in name else (20, 20, 10)
+    return rr.box_mesh((-size[0] / 2, -size[1] / 2, 0), (size[0] / 2, size[1] / 2, size[2]), CAMERA).moved(
+        robot.d.cam_xpos[i] * 1000, robot.d.cam_xmat[i].reshape(3, 3))
+
+
+def sight(robot, name):
+    """What a camera sees: a tinted pyramid with its edges drawn."""
+    p, c = robot.camera(name, VIEWS[name] / 1000)
+    k = CONE[name]
+    sides = np.array([[0, 1 + i, 1 + (i + 1) % 4] for i in range(4)] + [[0, 1 + (i + 1) % 4, 1 + i] for i in range(4)])
+    pane = cr.Mesh(np.vstack([p, c]), sides, k, 0.10)
+    return [rr.wire(p, q, k, 3) for q in c] + [rr.wire(c[i], c[(i + 1) % 4], k, 3) for i in range(4)] + [pane]
+
+
+def full_picture(view):
+    """The whole robot: "front", "back", or "cameras"."""
+    f = Full().pose(HANDS)
+    names = list(VIEWS)
+    body = f.meshes() + [camera_body(f, n) for n in names] + [m for m, _ in covers()]
+    look = (1, 0.75, -0.42) if view == "back" else rr.ISO
+    if view == "cameras":
+        body += [m for n in names for m in sight(f, n)]
+        shot = cr.Shot([body], view_dir=look, size=(1100, 1150), top=90, side=170)
+        marks = [(CAMERA_NOTES[n], f.camera(n)[0], tuple(int(200 * v) for v in CONE[n])) for n in names]
+        return shot.draw(body, "What each camera sees", "The views go on further than drawn", marks)
+    shot = cr.Shot([body], view_dir=look, size=(900, 1150), top=90, side=150)
+    return shot.draw(body, "The whole robot", "", [])
+
+
 def job(a):
     f, *args = a
     return globals()[f](*args)
