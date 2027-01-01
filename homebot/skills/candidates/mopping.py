@@ -496,9 +496,9 @@ class _Button:
         look_at(self.ctx, self.item)
         # what worked before comes first, at this angle and then at others
         order = list(dict.fromkeys(([self.known[key]] if key in self.known else []) + list(self.known.values()) + self.ANGLES))
-        blocked = 0
+        blocked = pushed = 0
         for choice in order:
-            if blocked >= 8:  # plenty of ways to stand in front of the button, none to get there
+            if blocked >= 8 or pushed >= 4:  # plenty of ways to stand in front of the button, none to get there
                 break
             line = [self._poses(choice, b) for b in (0.05, 0.03, 0.015, 0.0, -0.01)]
             goal, self.why[choice] = self._joints(line)
@@ -516,6 +516,7 @@ class _Button:
             if got > 0:
                 return got, choice
             self.why[choice] = "pushed, but the button did not go down"
+            pushed += 1  # the button is not where it seems: more ways in won't help
         self.failed += 1
         why = [str(v).split(":")[0] for v in self.why.values()]
         self.ctx.note("could not press the button", angle=key, tried={v: why.count(v) for v in set(why)})
