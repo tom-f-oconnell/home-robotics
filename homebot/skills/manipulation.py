@@ -1184,6 +1184,15 @@ def wipe_area(ctx: Context, surface_item: str, hand: str = "left", rows: int = 4
     return SkillResult.from_checks(checks, "wipe:", {"skipped_rows": sorted(skipped)})
 
 
+def _jiggle(r, hand, place, by, down=0.004):
+    """Shift and turn a lid a little each way while it rests on its rim, until its edge drops in: a few mm off, it would
+    stay lying on top, and a picture shows that badly."""
+    p, R = place
+    for x, y, turn in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (0, 0, 0)):
+        r.move_hands({hand: (p + [by * x, by * y, -down], rot_about([0, 0, 1], np.radians(2.5) * turn) @ R)}, 0.5, steps=2, correct=0)
+
+
+
 @skill(start="the hand holds the tool",
        success="the tool is back within 3 cm of its home position from the tool database and the hand is empty",
        recovery="if it fell, pick it up again (pick_tool) and retry", hands="one", tags=("tool", "place"))
@@ -1247,7 +1256,18 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
     way = lambda i: {} if shapes is None else {"joints": {hand: shapes[i]}}  # noqa: E731
     if legs is None:
         r.move_hands({hand: above}, 1.5 if shapes is None else 0.5, steps=4, **way(0))
+        if "on" in loc and sees(ctx):  # it must fit: compare the two from close by, as it hangs in the hand now
+            look(ctx, loc["on"], item)
+            tool["rel"] = item_grasp_rel(ctx, item, [hand])[hand]
+            home, home_yaw, targets = aim()
+            js = r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008)
+            if js is not None:
+                above, place, out = targets[hand]
+                shapes = None if shapes is None else js[hand]
+                r.move_hands({hand: above}, 0.5, steps=2, **way(0))
         r.move_hands({hand: place}, 0.8, steps=3, **way(1))
+        if loc.get("jiggle_m"):
+            _jiggle(r, hand, place, loc["jiggle_m"])
     else:
         r.follow_line(hand, legs[0], 1.5, place)
     r.set_gripper(hand, min(r.max_opening, r.gripper_opening(hand) + 0.03))
