@@ -176,3 +176,20 @@ def test_a_cat_right_behind_the_base_stops_it_and_empty_floor_does_not(robot, mo
             clear &= np.linalg.norm(watch.cells - xy, axis=1) > 0.3
         watch.empty_at[clear] = watch.clock()
         assert (watch.base_unseen((-0.3, 0.0)) > 0) == free, (back, side)
+
+
+def test_the_made_up_cat_moves_the_same_whether_the_robot_uses_its_eyes_or_not(monkeypatch):
+    """The cat pushes itself along with applied forces, and with eyes those come from the robot's copy of the scene."""
+    sys.path.insert(0, str(REPO / "sim" / "cat_play"))
+    monkeypatch.setenv("HOMEBOT_ROBOT", "tall_onepost")
+    import cat_play
+    went = []
+    for eyes in ("", "1"):
+        monkeypatch.setenv("HOMEBOT_EYES", eyes)
+        ctx, env, _ = cat_play.setup(3, None)
+        cat = env.props["cat"]
+        env.robot.guard.watch.find = lambda: None  # not looking saves time
+        a = cat.pos[:2].copy()
+        env.robot.wait(6.0)
+        went.append((float(np.linalg.norm(cat.pos[:2] - a)), float(cat.pos[2])))
+    assert went[0][0] > 0.3 and abs(went[1][0] - went[0][0]) < 0.3 and abs(went[1][1]) < 0.05, went
