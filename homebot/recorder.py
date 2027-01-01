@@ -29,6 +29,7 @@ and the robot's cameras; only the `sim_state` parts (object poses) are missing t
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 
@@ -67,7 +68,7 @@ class Recorder:
         self.env, self.m, self.d = env, env.model, env.data
         self.robot = env.robot
         self.cameras = [c for c in cameras if _has_camera(self.m, c)]
-        self.video_cams = [c for c in video_cams if _has_camera(self.m, c)]  # the first one is video.mp4
+        self.video_cams = [c for c in video_cams if _has_camera(self.m, c)] if os.environ.get("HOMEBOT_VIDEO") != "0" else []  # HOMEBOT_VIDEO=0: none, for quick runs without a GPU. the first one is video.mp4
         self.tracked = list(tracked)  # body names whose poses are traced
         self.contact_bodies = contact_bodies or {}  # hand -> body name(s) to check finger contact with
         self.fw, self.fh = frame_size

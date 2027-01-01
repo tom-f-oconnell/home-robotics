@@ -33,6 +33,7 @@ class Decor:
     def entry(self) -> dict:
         return {"id": self.id, "name": self.name, "kind": "decor", "sim_body": self.id, "uses": [], "size_m": [2 * self.half[0], 2 * self.half[1], self.height],
                 "kg": self.kg, "grip_m": self.grip_m, "fragile": self.fragile, "plugged": self.plugged, "height_m": self.height, "half_size_m": list(self.half),
+                "look": {"size": [1080, 1920], "foot": True, "any_turn": all(t == "cylinder" for t, *_ in self.geoms)},  # small, seen from 1 to 2 m away
                 **({"outlines": [list(o) for o in self.outlines]} if self.outlines else {})}
 
 
