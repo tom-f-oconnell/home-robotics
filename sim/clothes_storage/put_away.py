@@ -724,14 +724,21 @@ def judge(w, spot, before, tr):
     return bool(inside and off < 0.04 and turn < (15 if w.style == "flat" else 25) and flat and top < dr.WALL_H + 0.01 and moved < 0.03)
 
 
-def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, from_fold=False, shelf=False, arranged=False, stays=False):
+def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, from_fold=False, shelf=False, arranged=False, stays=False, fold=None):
+    """fold: (width, length, thickness, kg) of the piece to put away, if not the usual one of its kind; what's in the drawers stays as it is."""
     warnings.filterwarnings("ignore")
     tr = Trial(robot, seed, kind)
     home = dr.random_home(seed, arranged)
+    if fold:
+        was = dr.TYPES[kind]
+        dr.TYPES[kind] = (tuple(fold[:3]), (fold[0], fold[1] / 2, was[1][2] * fold[2] / was[0][2]), fold[3])
     look = dr.World(seed, robot, home=home, gripper=gripper)
     look.reset(base=sm.LOOK_BASE)
     sm.arms_aside(look)
     smap = sm.learn(look)
+    if arranged:  # every fold is stored with its folded side in front, so there is nothing to read off the clothes, which can go wrong
+        for h in smap.homes.values():
+            h.facing = "front" if h.style == "flat" else h.facing
     spot, why = sm.choose_spot(smap, kind)
     if spot is None:
         tr.stage, tr.notes = "choose spot", [why]
@@ -814,6 +821,7 @@ def job(a):
     robot, seed, kind, mp4, hold, gripper, two, *more = a
     from_fold = bool(more and more[0])
     shelf, tray, eyes, arranged, stays = (bool(len(more) > k and more[k]) for k in (2, 3, 4, 5, 6))
+    fold = more[7] if len(more) > 7 else None
     PRESS_FRICTION[0] = more[1] if len(more) > 1 else None
     t0 = time.time()
     frames, rend, on_step = [], [None], None
@@ -831,7 +839,7 @@ def job(a):
 
             tr = tray_put.run(robot, seed, kind, on_step, eyes, arranged)
         else:
-            tr = run(robot, seed, kind, on_step, hold, gripper, two, from_fold, shelf, arranged, stays)
+            tr = run(robot, seed, kind, on_step, hold, gripper, two, from_fold, shelf, arranged, stays, fold)
     except Exception as e:  # a crash is a failed trial, not the end of the batch
         import traceback
 
@@ -855,6 +863,7 @@ def main():
     ap.add_argument("--from-fold", action="store_true", help="start with the fold lying flat on the table, no edge sticking out")
     ap.add_argument("--tray", action="store_true", help="the garment was folded on a tray with a long handle: see tray_put.py")
     ap.add_argument("--eyes", action="store_true", help="with --tray: the robot goes by its head camera, not by the simulator: see tray_eyes.py")
+    ap.add_argument("--fold", type=float, nargs=4, metavar=("WIDTH", "LENGTH", "THICK", "KG"), help="size of the piece to put away, e.g. 0.30 0.28 0.065 0.65, a thick pullover; use with one --types and not with --tray")
     ap.add_argument("--drawer-stays", action="store_true", help="the open drawer stays where it is when it's pushed, up to 60 N")
     ap.add_argument("--arranged", action="store_true", help="drawers arranged to suit the robot: see dresser.random_home")
     ap.add_argument("--shelf", action="store_true", help="like --from-fold, but on a table with a pull-out shelf: the robot pushes it in under the fold's edge instead of pulling the fold")
@@ -864,7 +873,7 @@ def main():
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
     seeds = [s for part in a.homes.split(",") for s in (range(int(part.split("-")[0]), int(part.split("-")[-1]) + 1))]
-    jobs = [(r, s, t, a.mp4, not a.one_hand, a.gripper, a.two_hands, a.from_fold or a.shelf, a.press_friction, a.shelf, a.tray, a.eyes, a.arranged, a.drawer_stays) for r in a.robot.split(",") for s in seeds for t in a.types]
+    jobs = [(r, s, t, a.mp4, not a.one_hand, a.gripper, a.two_hands, a.from_fold or a.shelf, a.press_friction, a.shelf, a.tray, a.eyes, a.arranged, a.drawer_stays, a.fold) for r in a.robot.split(",") for s in seeds for t in a.types]
     done = []
     with ProcessPoolExecutor(a.workers) as ex:
         for r in (f.result() for f in as_completed([ex.submit(job, j) for j in jobs])):
