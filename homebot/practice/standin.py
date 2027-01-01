@@ -428,7 +428,7 @@ class StandIn(PracticeRobot):
         self._self.update_scene(d, CAMS[camera])
         seg = self._self.render()
         own = m.body_rootid[m.geom_bodyid] == m.body_rootid[m.site_bodyid[m.site("r_tcp").id]]
-        return (seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM) & np.append(own, False)[seg[..., 0]]
+        return (seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM)) & np.append(own, False)[seg[..., 0]]
 
     def picture(self, camera):
         self._pic.update_scene(self.d, CAMS[camera])

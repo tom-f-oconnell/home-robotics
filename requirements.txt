@@ -3,6 +3,8 @@ mujoco>=3.3
 numpy
 scipy
 pillow
+# robot/compute (heavy jobs on another computer or other cores)
+cloudpickle
 # sim/dish_unloading (its env is a gymnasium environment)
 gymnasium
 # sim/clothes_storage (sock pairing); opencv also for robot/vision and homebot/practice
