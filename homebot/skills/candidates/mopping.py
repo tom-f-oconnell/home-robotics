@@ -396,6 +396,7 @@ class _Pole:
                 self.ctx.note("the mop hangs lower than thought, lifts it higher", by_mm=round(hangs * 1000))
                 self.dz += min(hangs, 0.10)
                 self.go(ang, m.lift, self.z(0, RAISE), 0.0, speed=0.15)
+        self.ctx.memory.setdefault("mop_state", {})["hand_up"] = self.dz  # for the next skill that carries it
         self.go(0.0, m.lift, self.z(0, RAISE), 0.0, speed=0.35)
 
     def stroke(self, far):
@@ -1031,6 +1032,7 @@ def hang_up_tool(ctx, item: str = "swiffer_wetjet", hand: str = "right", run_in:
     if hand == "left":
         mop.shoulder = (mop.shoulder[0], 0.163)
     pole = _Pole(ctx, hand, mop, item)
+    pole.dz = ctx.memory.get("mop_state", {}).get("hand_up", 0.0)  # the hand has slid up the handle: carry it as high as it was, or the wet pad drags
     c, s = np.cos(yaw), np.sin(yaw)
 
     def base_for(back):  # the base pose that puts a hand `rho` out over the tool's foot, `back` metres short of it
