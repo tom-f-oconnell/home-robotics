@@ -199,7 +199,7 @@ def test_whole_plan_keeps_a_push_gentle(monkeypatch, arm, feel):
     assert 0 < force < 20 and plan.log["touches"]
 
 
-def test_limits_follow_the_delays():
+def test_limits_follow_the_delays(monkeypatch):
     sys.path.insert(0, str(ROOT))
     from homebot.limits import limits
 
@@ -207,6 +207,12 @@ def test_limits_follow_the_delays():
     assert fast.far_enough(0.4) < slow.far_enough(0.4) and fast.base == slow.base  # a touch doesn't wait for the computer
     late = limits("oakd", {"touch_base": {"switch settles": [20, 80]}, "touch_arm": {"switch settles": [20, 80]}})
     assert late.base < 0.12 and late.arm_down < 0.14
+    monkeypatch.setenv("HOMEBOT_ARM_FEEL", "mount")
+    monkeypatch.delenv("HOMEBOT_AMPLIFIER", raising=False)
+    slow, fast = limits("", {}).arm_down, limits("", {"amplifier": "ads1220"}).arm_down
+    assert 0.15 < slow < 0.20 < 0.30 < fast  # the load cells' amplifier decides
+    assert limits("", {"amplifier": "ads1220", "touch_mount": {"load cells and amplifier": [30, 50]}}).arm_down == slow  # measured counts more
+    monkeypatch.setenv("HOMEBOT_ARM_FEEL", "")
     assert limits("oakd", {"touch_arm": {"switch settles": [20, 900]}}).arm_down == 0 and limits("", {"lift_brake": 0.1}).arm_down == 0
 
 
