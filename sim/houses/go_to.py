@@ -47,35 +47,43 @@ def approach(e, thing, label, gap=(0.30, 1.0)):
     return False
 
 
+def switch_on(folder, seed, log=print):
+    """(explorer, base, house, where it was put down, start of the map), or None if it doesn't find itself."""
+    run = json.loads((folder / "run.json").read_text())
+    z, poses, shots = load(folder)
+    places = Places(shots, poses)
+    shots.clear()
+    h = hs.again(run)
+    at = free_start(h, None, np.random.default_rng(seed), clear=0.72)
+    b = SimBase(h, at, seed=700 + seed)
+    got, n = places.find_itself(b)
+    if got is None:
+        print("does not know where it is")
+        return None
+    print(f"knows where it is after {n} pictures", flush=True)
+    e = Explorer(b, Follow(places, got, got), log=print, keep=False)
+    e.off = compose(got, inverse(b.odom))  # from here on the wheels count in the map's frame
+    e.fix, e.at_fix, e.squint = got, e.odom, places.squint
+    f = pickle.loads((folder / "floor.pkl").read_bytes())
+    e.map.views, e.map.clear, e.map.felt, e.poses = f["views"], f["clear"], f["felt"], f["poses"]
+    e.map.bold, e.map.laid = f.get("bold", True), f.get("laid", [])
+    return e, b, h, at, z["start"]
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("folder", type=Path)
     a.add_argument("names", nargs="*")
     a.add_argument("--seed", type=int, default=3)
     a = a.parse_args()
-    run = json.loads((a.folder / "run.json").read_text())
     real = json.loads((a.folder / "real.json").read_text())
-    z, poses, shots = load(a.folder)
-    start, places = z["start"], Places(shots, poses)
-    shots.clear()
     known, guess = {}, {}
     for t in yaml.safe_load((a.folder / "house_things.yaml").read_text())["items"]:
         (known if t["location"]["known"] else guess).setdefault(t["name"], t)
-    h = hs.again(run)
-    at = free_start(h, None, np.random.default_rng(a.seed), clear=0.72)
-    b = SimBase(h, at, seed=700 + a.seed)
-    got, n = places.find_itself(b)
-    if got is None:
-        print("does not know where it is")
+    on = switch_on(a.folder, a.seed)
+    if on is None:
         return
-    print(f"knows where it is after {n} pictures", flush=True)
-    e = Explorer(b, Follow(places, got, got), log=print, keep=False)
-    e.off = compose(got, inverse(b.odom))  # from here on the wheels count in the map's frame
-    e.fix, e.at_fix, e.squint = got, e.odom, places.squint
-    f = pickle.loads((a.folder / "floor.pkl").read_bytes())
-    e.map.views, e.map.clear, e.map.felt, e.poses = f["views"], f["clear"], f["felt"], f["poses"]
-    e.fix, e.at_fix = got, np.array(b.odom, float)
-    e.map.bold = f.get("bold", True)
+    e, b, h, at, start = on
     # what the base can really get within 1.2 m of: the rest can't be asked of it
     iy, ix = np.nonzero(reachable(h, at, b.body))
     floor = np.c_[h.truth.x0 + (ix + 0.5) * CELL, h.truth.y0 + (iy + 0.5) * CELL]

@@ -354,7 +354,7 @@ def to_counter(ctrl, env, name, notes):
     return turn_up(ctrl, env, name, notes) if done == "on counter" and d.xmat[b][8] < 0 else done
 
 
-TURN_AT_Y = 0.045  # m from the counter's front edge to the bowl's middle, so that the hand can come from below the edge
+TURN_AT_Y = 0.040  # m from the counter's front edge to the bowl's middle, so that the hand can come from below the edge. Worked from 36 to 45 mm, not from 47
 
 
 def turn_up(ctrl, env, name, notes) -> str:

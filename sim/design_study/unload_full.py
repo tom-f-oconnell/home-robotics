@@ -357,7 +357,9 @@ def main():
     ap.add_argument("--sorted", action="store_true", help="basket loaded with one kind of cutlery per compartment; "
                     "the robot knows which, and --insert is then only under the teaspoons")
     ap.add_argument("--wells", action="store_true", help="each compartment of the basket split into 2 x 2 wells, one piece in each")
+    ap.add_argument("--one-at-a-time", action="store_true", help="the base, lift and arm never move at the same time (slower)")
     args = ap.parse_args()
+    al.together.ON = not args.one_at_a_time
     uo.al.GRIPPER = args.hand
     scene.use_dishwasher(args.dishwasher)
     scene.BASKET_INSERT = args.insert / 100
