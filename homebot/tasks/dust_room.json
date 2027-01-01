@@ -1,0 +1,13 @@
+{
+  "name": "dust_room",
+  "version": 1,
+  "author": "claude-in-thread-by-hand",
+  "scene": "dust_room",
+  "steps": [
+    {"id": "pick", "skill": "pick_tool", "args": {"item": "duster", "hand": "left", "point": "handle", "lift": 0.24, "from_above": true}, "why": "The left arm is the one that gets over high tops."},
+    {"id": "dust", "skill": "dust_and_tidy", "args": {"tops": ["bookcase_6", "bookcase_5", "bookcase_4", "bookcase_3", "bookcase_2", "dresser", "tv_stand", "coffee_table"], "hand": "left"}, "on_fail": "continue", "why": "From the top down, since dust falls. The right hand moves small things aside and back."},
+    {"id": "back", "skill": "put_back_tool", "args": {"item": "duster", "hand": "left", "rise": 0.24}, "why": "Back in its stand."},
+    {"id": "tuck", "skill": "tuck_arms", "args": {}, "why": "Safe to drive."}
+  ],
+  "success": ["surfaces_dusted", "things_as_before", "duster_back", "no_self_contact", "no_stray_contact"]
+}
