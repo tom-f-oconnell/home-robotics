@@ -184,10 +184,15 @@ hand straight down. T-shirts Seen_0 and Seen_5 pass on both too. Known miss: T-s
 not one unbroken run): folds 1 to 4 (the two outer and two inner leg folds) landed 0.5 to 6 cm from their marks, once 11 cm. The first end went over 7 cm
 (tall_onepost) and 8.5 cm (pitch_onepost) off. The second end, with the waist, was lost by both: its layers don't stop at the same place. One layer sticks out 2 cm
 on one and 3 to 5 cm on the other, so the hand got that and only the edge of the rest. Now the hand goes that much further in if it is 1 to 2.5 cm
-(`LIP_SHORT`, `LIP_LONG`), and turns the single layer over the others first if it is more. Checked without cloth only. No whole garment has been folded on
-valid cloth yet. `--ends-from RECORDING FOLD` continues a recording; add `--ends-done 1` if one end is over already.
+(`LIP_SHORT`, `LIP_LONG`), and turns the single layer over the others first if it is more. The first worked on
+tall_onepost (Jan 1): the waist end landed 9.5 cm off. No whole garment has been folded on valid cloth yet.
 
-**T-shirt on simulated cloth so far** (same conditions): both sides land 1 to 5 cm off on both designs. The first crease ended up 4 to 7 cm too near its edge on
+**The pitch arms lose the ends of both garments.** They can tip a hand only straight away from their shoulder, not to their left or right. An upright hand
+rests its inner finger on the cloth, so the outer finger stays above the bottom layers, slides over them and takes the top ones only. Being tested:
+pushing the edge into a ridge first and gripping that (`edge_bench.py --shove`, `run_ridge_bench.sh`).
+ `--ends-from RECORDING FOLD` continues a recording; add `--ends-done 1` if one end is over already.
+
+**T-shirt on simulated cloth so far** (same conditions): both sides land 1 to 5 cm off on both designs. The strip they leave is 38 to 41 cm wide, so a narrow fold along it follows (`narrow`). The first crease ended up 4 to 7 cm too near its edge on
 the pitch arms, which left the second side out of reach, so it now goes 2.5 cm further (`CREASE_BACK`).
 
 **Layers now start to slide late.** On tilted cloth (`layer_friction.py`, one run per case, 0.5 s) they hold when they should, but at friction 0.5

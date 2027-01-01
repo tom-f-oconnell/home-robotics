@@ -44,6 +44,7 @@ MIDDLE = 0.5 * sum(TABLE["x"])
 STRIP = 0.28  # m, width of a top with its sides in (fits a drawer 40 cm deep two abreast)
 MAX_SIZE = (0.32, 0.36)  # m, a little over the 30 x 32 cm the drawers were planned for: the trousers are 30 x 32 at best
 FILL = 0.8
+NARROW_Y = 0.24  # m from the strip's middle, where the two hands go for a narrow fold along it
 MIN_FLAP = 0.06  # m, a top's side narrower than this can't be turned over: narrow tops get a narrower strip
 FAR = 0.52  # m, no hand lays anything down further away than this
 SIDE_Y = 0.42  # m, nor grabs a long side further to the left or right than this
@@ -62,6 +63,7 @@ LIP_STEP = 0.0035  # m, a strip's end counts as all there where it is this much 
 LIP_SHORT, LIP_LONG = 0.01, 0.025  # m: a single layer that sticks out less than this is ignored, more than that turned in first, between them
 # the hand goes that much further in (hal, adult20_ends_tall: 2 cm, and the hand had the rest by their last 5 mm, which slid out)
 LIP_INSET = 0.018  # m, how far in a hand coming straight down takes a single layer's edge
+LIP_OUT = (0.35, 0.4, 0.45, 0.5, 0.3)  # m, how far to its own side a hand may reach for that
 TAUT = 0.03  # m, two hands on a long edge move this much apart each: with less, the middle of a T-shirt's
 # side sagged and stayed behind (hal, adult5; 5 cm of slack in 75 is about 11 cm of sag)
 SPREAD = 0.10  # m, two hands on a strip's end hold it this far from its middle
@@ -139,7 +141,7 @@ class Adult:
         inward = np.array([-u[1], u[0], 0.0]) * -sign
         return np.array([x, self.end_edge(x, sign), fg.TT]) + self.inset * inward, inward
 
-    def across(self, ys, line, spread=False, even=False):
+    def across(self, ys, line, spread=False, even=False, narrow=False):
         """Turn the near side over the line x = `line`, with the hands at the two `ys`. `spread`: pull the cloth taut
         between the hands if the arms reach. `even`: where one hand can't reach far enough, both lay down nearer by as much: clipped
         one by one, a T-shirt's second side was turned over 3 cm askew (hal, adult18_top_tall)."""
@@ -149,7 +151,7 @@ class Adult:
             grab[s] = np.array([max(self.edge(y) + self.inset, TABLE["x"][0] + 0.015), y, fg.TT])
             drop[s] = np.array([min(2 * line - grab[s][0], FAR), y, fg.TT])
             odir[s] = np.array([1.0, 0.0, 0.0])
-        if all(line - g[0] < 0.05 for g in grab.values()):
+        if not narrow and all(line - g[0] < 0.05 for g in grab.values()):
             return  # it went over with the part before (paper always does): what would be grabbed is the crease
         cut = max(max(2 * line - g[0] - FAR for g in grab.values()), 0.0)
         even = even and STRIP + cut / 2 <= self.strip_room()
@@ -267,14 +269,17 @@ class Adult:
             down then lands on what sticks out and pinches only the layers above (hal, adult19_legs4_pitch), and a tipped one gets little
             else than what sticks out, if that is a single layer, and lost it (adult20_ends_tall). So that part goes over the others first.
             True if it did."""
-            if step < LIP_LONG or tip is None and thin > 0.0025:
+            # Never with an upright hand: it can't get under one layer, slid over it and took the next one (hal, adult22_waist_pitch)
+            if step < LIP_LONG or tip == 0.0 or thin > 0.0025:
                 return False
             wide = max(step, 0.04)
             g = np.array([mid, out - sign * LIP_INSET, fg.TT])
             t = np.array([mid, out - sign * (2 * wide + 0.01 - LIP_INSET), fg.TT])
             where, done = 0.0, False
             self.peak_height = 1.5  # it moves less than the flap is wide
-            for s, o in [(s, o) for s in ("lr" if sign > 0 else "rl") for o in (HAND_Y, -HAND_Y)]:
+            # The pitch arms tip a hand away from their shoulder only, so they have to reach out past it, along the edge's way in
+            out_s = "l" if sign < 0 else "r"
+            for s, o in [(out_s, v) for v in LIP_OUT] + [(s, o) for s in ("lr" if sign > 0 else "rl") for o in (HAND_Y, -HAND_Y)]:
                 along = g[1] - sign * 0.03 + o * (-1 if s == "l" else 1)
                 if abs(along - where) > 1e-6:
                     self.drive(along=along - where)
@@ -375,7 +380,7 @@ class Adult:
             ys = np.linspace(*np.quantile(c[:, 1], [0.05, 0.95]), 20)
             line = float(np.median([self.edge(y) for y in ys]))
         tip = c[c[:, 0].argmin()]
-        if tip[0] > line - 0.03:
+        if tip[0] > line - (0.045 if crease else 0.03):  # the narrow fold along the strip takes in the rest
             return False
         x0 = TABLE["x"][0] + 0.015
         first = "l" if tip[1] > 0 else "r"
@@ -444,6 +449,20 @@ class Adult:
             clean = 0 if self.sleeve_in(crease=True) else clean + 1
             if clean == 2:
                 break
+            self.drive(turn=True)
+        for _ in range(2):  # the strip itself is still too wide (39 cm on hal, adult21: the arms can't turn the sides further in): a narrow fold along it
+            lo, hi = np.quantile(self.plan_cloth()[:, 0], [0.001, 0.999])  # all of it: that is what has to fit
+            if hi - lo <= self.strip_room():
+                break
+            b = self.plan_cloth()[:, 1]
+            mid = float(np.quantile(b, [0.005, 0.995]).mean())
+            line = float(np.median([self.edge(y) for y in np.linspace(*np.quantile(b, [0.05, 0.95]), 20)])) + MIN_FLAP
+            line = max(line, hi - self.strip_room() + 0.015)
+            self.peak_height = 1.5
+            try:
+                self.across([mid - NARROW_Y, mid + NARROW_Y], line, narrow=True)
+            finally:
+                self.peak_height = 0.5
             self.drive(turn=True)
         if np.quantile(self.plan_cloth()[:, 0], [0.02, 0.98]).mean() > MIDDLE:
             self.drive(turn=True)  # the ends are turned over from the side where the strip is nearer
