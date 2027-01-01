@@ -22,6 +22,8 @@ been held up for `patience` seconds gives up: it raises CatInTheWay (arms) or st
 
 from __future__ import annotations
 
+import os
+
 import numpy as np
 
 CAT_SPEED = 3.0  # m/s: a house cat's burst across a room (it can run faster in the open)
@@ -44,9 +46,11 @@ class CatWatch:
     robot it is a camera detector (cats are in every common one); nothing here has seen a
     real picture of a cat."""
 
-    def __init__(self, find, clock, rate=10.0, delay=0.15, noise=0.04, miss=0.1, seed=0):
+    def __init__(self, find, clock, rate=None, delay=0.15, noise=0.04, miss=0.1, seed=0):
+        rate = rate or 1 / float(os.environ.get("HOMEBOT_LOOK_S") or 0.1)  # 0.5 s between looks is the estimate for a Raspberry Pi 4
         self.find, self.clock = find, clock
         self.rate, self.delay, self.noise, self.miss = rate, delay, noise, miss
+        self.every = 1 / rate  # s between looks that can show the cat
         self.rng = np.random.default_rng(seed)
         self._next = -1.0
         self._pending = []
@@ -87,17 +91,55 @@ class CatWatch:
         return (s[-1][1] - s[0][1]) / max(s[-1][0] - s[0][0], 1e-3) if len(s) > 1 else np.zeros(2)
 
 
+class SkirtSwitches:
+    """The switches behind the cover's skirt (docs/safety.md), for CatGuard.pressed: which way, seen from the middle of the base, something
+    presses on it, as level unit vectors. Give it the real simulation, not the robot's picture of it: a switch feels what no camera sees.
+    newtons: what closes one, 3 mm of give at 1 N per mm as in sim/safety/pinch.py. Without the cover there is nothing to press, and it says so with `fitted`."""
+
+    def __init__(self, m, d, newtons=3.0):
+        import mujoco
+
+        self.m, self.d, self.newtons = m, d, newtons
+        self.base = m.body("base_link").id
+        # the roof as well: its upright back starts at 20 cm, and the head of a cat that faces the robot from behind is at 23 cm,
+        # where a skirt with switches behind it never feels it. Only what presses on it sideways counts
+        self.parts = [i for i in (mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n) for n in ("cover_skirt", "cover_roof")) if i >= 0]
+        self.fitted = bool(self.parts)
+        self.f6 = np.zeros(6)
+
+    def __call__(self):
+        import mujoco
+
+        d = self.d
+        if not self.fitted or not d.ncon:
+            return []
+        g1, g2 = d.contact.geom1[:d.ncon], d.contact.geom2[:d.ncon]
+        on = []  # (way out of the skirt, N)
+        for i in np.flatnonzero(np.isin(g1, self.parts) ^ np.isin(g2, self.parts)):
+            mujoco.mj_contactForce(self.m, d, int(i), self.f6)
+            u = d.contact.frame[i][:2] * (1.0 if g1[i] in self.parts else -1.0)
+            if np.hypot(*u) > 0.3:
+                on.append((u / np.hypot(*u), abs(float(self.f6[0])) * float(np.hypot(*u))))
+        # the force on a slope counts by its level share. A side feels all that presses on it, at however many points
+        return [u for u, _ in on if sum(f * max(0.0, float(u @ w)) for w, f in on) >= self.newtons]
+
+
 class CatGuard:
+    pressed = None  # SkirtSwitches, if the robot has them
+    LET_GO = 3.0  # s a switch has to be open again before the base goes on: with half a second it poked a sitting cat over and over
+
     def __init__(self, watch: CatWatch, robot, base_brake=1.5, arm_brake=3.0, cat_speed=CAT_SPEED, body=0.25,
-                 stale=0.6, patience=30.0, bodies=("cat",)):
-        """body: from the cat's middle to its nose (m). stale: with no sighting for this long the
+                 stale=None, patience=30.0, bodies=("cat",)):
+        """body: from the cat's middle to its nose (m). stale: with no sighting for this long (0.6 s, or more
+        for a watch that looks less than 3 times a second) the
         cat could be anywhere, and the watch decides: CatWatch lets nothing move, cat_eyes.CatSight a creep over floor
         it has just seen to be empty. bodies: what route and arm
         planning leave out (names in the simulator)."""
         self.bodies = tuple(bodies)
         self.watch, self.robot = watch, robot
         self.base_brake, self.arm_brake, self.cat_speed, self.body = base_brake, arm_brake, cat_speed, body
-        self.stale, self.patience = stale, patience
+        self.stale, self.patience = stale or max(0.6, 1.5 * watch.every + watch.delay), patience
+        self._felt = -1e9, []
         self.react = watch.delay + 1.0 / watch.rate + 0.05
         self.log = {"base_held_s": 0.0, "arms_held_s": 0.0, "nearest_m": float("inf"), "nearest_arm_m": float("inf")}
 
@@ -115,6 +157,8 @@ class CatGuard:
         on the spot beside a cat that is not right up against it: slow enough to stop within about 3 cm, and
         without it a cat that sits down in the same room would keep the robot where it is."""
         self.watch.update()
+        if self.feels(v):
+            return 0.0
         if self.watch.age > self.stale:
             return self.watch.base_unseen(v)
         gap = self.robot.base_gap(self.watch.xy)
@@ -130,6 +174,20 @@ class CatGuard:
             if np.dot(v, to_cat) < -0.2 * np.hypot(*v) * np.hypot(*to_cat):
                 return CREEP
         return fast
+
+    def feels(self, v=None) -> bool:
+        """Something presses on the skirt, or did just now, and the base would not be going away from it. Turning counts as going towards it."""
+        if self.pressed is None:
+            return False
+        t = self.watch.clock()
+        now = self.pressed()
+        if now:
+            self.log["touched_s"] = round(self.log.get("touched_s", 0.0) + min(0.06, t - self._felt[0]), 3)
+            self._felt = t, now
+        if t - self._felt[0] > self.LET_GO:
+            return False
+        n = 0.0 if v is None else float(np.hypot(*v))
+        return n < 0.02 or max(float(np.dot(u, v)) for u in self._felt[1]) > -0.3 * n
 
     def arm_speed(self) -> float:
         """Metres per second a hand may do now, by the level distance from the cat to the nearest hand

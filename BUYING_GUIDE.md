@@ -329,7 +329,7 @@ The chores' code is the same for both, and you can change later. How they compar
 | Cost | about $150, of which the Pi is $100 | about $450 |
 | Also needs | A desktop with a 6 GB graphics card on the home network, on while the robot works | Nothing |
 | A 37 minute dish load (est.) | 37 min; about an hour if the desktop is off | 37 min |
-| Gives up | Slow without the desktop or Wi-Fi. Checks for the cat less often, which isn't tested on a real Pi | $300 more |
+| Gives up | Slow without the desktop or Wi-Fi. [Watches for the cat](robot/compute/README.md#watching-for-the-cat) well only with the OAK-D from step 2, which isn't tested on a real one yet; without it, it drives slower and doesn't play with the cat | $300 more |
 
 **Option A: Raspberry Pi 4**
 

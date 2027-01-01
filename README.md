@@ -21,7 +21,7 @@ closes its own fingers and holds things by friction.
 | Task | State | Latest result | Positions |
 | --- | --- | --- | --- |
 | [Load the dishwasher](sim/dishwasher_loading/README.md) from a full counter | **works** | 57 of 60 pieces, three layouts | by camera |
-| [Unload dishes](sim/design_study/README.md) onto high shelves | **works** | 32 of 32 dishes, three layouts | by camera |
+| [Unload dishes](sim/design_study/README.md) onto high shelves | **works** | 32 of 32 dishes, three layouts. Filmed again on one of them, 10 of 11 | by camera |
 | [Put cutlery away](sim/design_study/README.md#a-slotted-basket-for-teaspoons---insert-3---sorted---wells-2026-12-31) in its drawer | partly | 17 of 25 pieces from a plain basket; 45 of 52 from a slotted, sorted one (40 of 52 plain on the same layouts) | by camera |
 | [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with the optional [wider hand](#the-wider-hand) | 31 of 32 | by camera |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md#by-camera) | **works** | 2 of 2 runs on new layouts | by camera |
@@ -42,7 +42,8 @@ closes its own fingers and holds things by friction.
 
 <table>
 <tr>
-<td colspan="2" valign="top"><img src="docs/clips/load_dishwasher.webp" width="100%" alt="The robot loads a counter full of dishes into the dishwasher"><br><b>Load a full counter</b>, by camera (about 54x speed, still moments cut)<br>17 of 17 pieces, in 60 simulated minutes</td>
+<td width="50%" valign="top"><img src="docs/clips/load_dishwasher.webp" width="100%" alt="The robot loads a counter full of dishes into the dishwasher"><br><b>Load a full counter</b>, by camera (about 54x speed, still moments cut)<br>17 of 17 pieces, in 60 simulated minutes</td>
+<td width="50%" valign="top"><img src="docs/clips/unload_dishwasher.webp" width="100%" alt="The robot takes dishes out of the racks and puts them in a wall cupboard"><br><b>Unload onto high shelves</b>, by camera (about 48x speed, still moments cut)<br>10 of 11 dishes, in 45 simulated minutes. One glass didn't end up where it should</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/start_dishwasher.webp" width="100%" alt="The robot pushes the racks in, adds a pod, shuts the door, starts the machine and opens it again"><br><b>Start it, then open it again</b> (19x speed)<br>Racks in, detergent pod, door, button. This clip used exact positions; it also works by camera</td>
@@ -235,6 +236,7 @@ the exact rate depends on each part's customs code) and $200 to $400 of freight 
 | Needs | A desktop with a 6 GB graphics card, on while the robot works | Nothing else |
 | Loading ten dishes by camera, est. from simulation | 37 min, of which 3 min standing still to think | 37 min, 2.5 min of it thinking |
 | Desktop off, or no Wi-Fi | Carries on alone, in about an hour | No change |
+| [Watching for a cat](robot/compute/README.md#watching-for-the-cat) | By the OAK-D's own chip. Without an OAK-D: 2 looks a second, so slower driving and no cat play | 5 looks a second, with any camera |
 
 Both run the same code. The emergency stop, the motors, putting things down and watching for the cat never depend on the network. Neither board has been tried yet.
 How it works and was measured: [robot/compute](robot/compute/README.md). Parts: [buying guide](BUYING_GUIDE.md#the-robots-computer).

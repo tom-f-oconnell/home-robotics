@@ -333,7 +333,7 @@ What it depends on:
 - **Fingers that open 18 cm.** The stock hand says the bowl is too wide and stops.
 - **On `tall_onepost`, the ±157.5° wrist roll** AhaRobot's own controller allows. The URDF's ±90° isn't enough. The bowl
   goes in tilted by the 20 degrees or so that's missing, and drops flat when released.
-- **The motion planner.** Without a planned way through, the forearm swung into the wide fingers.
+- **The motion planner.** Without a planned way through, the forearm swung into the wider hand's fingers.
 - **`aharobot_loading.NOSLIP = 10`.** At 0, a held bowl creeps out of the still fingers at about 2 mm/s. That is the simulator's
   soft contact and not real slipping. It cost the simple bowl 2 of 8 starts on `tall_onepost`.
 - Bowl positions still come from the simulator, and finger friction is assumed to be 1.5. For the
@@ -411,7 +411,7 @@ Order: cutlery, plates, then in the upper rack the chef knife, glasses, mugs and
 
 | Dishes in place at the end | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
-| Layouts 0 to 2, wide fingers, everything (16, 19 and 21 dishes) | 56 of 56 | 56 of 56 |
+| Layouts 0 to 2, wider hand, everything (16, 19 and 21 dishes) | 56 of 56 | 56 of 56 |
 | Layouts 0 to 2, stock fingers, everything but bowls (14, 17 and 20) | 51 of 51 | 51 of 51 |
 | New layout 4, wide (19) | 18 of 19 | 19 of 19 |
 | New layout 4, stock (18) | 18 of 18 | 18 of 18 |
@@ -419,14 +419,14 @@ Order: cutlery, plates, then in the upper rack the chef knife, glasses, mugs and
 | New layout 3, eight plates, stock (20) | 18 of 20 | 18 of 20 |
 
 The code was fixed while looking at layouts 0 to 2, so **the new layouts are the fairer test**. (Layout 3 also led to two small
-fixes, for a chef knife held off level and for putting a dish back; `tall_onepost` with wide fingers got 19 of 22 there before
+fixes, for a chef knife held off level and for putting a dish back; `tall_onepost` with the wider hand got 19 of 22 there before
 them.) The lower rack slid back in every time. These are the simple dish shapes, always started from the same spot.
 
 - **Eight plates don't all fit:** on layout 3 both robots leave out two side plates with either fingers. The two rows of plates
   interlock with about 1 cm between them, and plates that lean a few degrees close the gaps. Letting a plate push its
   leaning neighbours aside got more in, but once left the rack unable to close, so that isn't done.
-- `tall_onepost` with wide fingers laid one table knife too flat in the basket on layout 4.
-- `pitch_onepost` with wide fingers on layout 3 also found no way in for one bowl, and a fork that went in fine was lying too flat in the basket at the end.
+- `tall_onepost` with the wider hand laid one table knife too flat in the basket on layout 4.
+- `pitch_onepost` with the wider hand on layout 3 also found no way in for one bowl, and a fork that went in fine was lying too flat in the basket at the end.
 - After the last fixes only layout 3 was run in full again. Layouts 0 and 1 were run once more per robot after merging other work, all complete.
 
 What a filling rack needed, on top of loading single dishes:
@@ -455,7 +455,7 @@ The robot pushes the full lower rack in, pulls the upper one out, and pushes tha
 
 | Dishes in place at the end, exact positions | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
-| Layout 6, seven plates, wide fingers (21 dishes) | 20 | 20 |
+| Layout 6, seven plates, wider hand (21 dishes) | 20 | 20 |
 | Layout 7, eight plates, wide (23) | 20 | 20 |
 | Layout 6, stock fingers, no bowls (20) | 18 | 19 |
 | Layout 7, stock (21) | 19 | 16 |
@@ -469,7 +469,7 @@ ended up leaning over, and one is a table knife. The code was last changed after
 
 - **Racks:** in these eight loads and the eight found by camera below, one table knife was shifted, and every rack went all the way in. Another 20 swaps
   shifted nothing (both designs, both kinds of fingers, layouts 0 to 4, racks filled by the simulator).
-  The wide fingers hold the rack's handle as well as the stock ones.
+  The wider hand holds the rack's handle as well as the stock ones.
 - **Plates in a pile** have no rim to get a finger under. The robot presses its closed fingertips on the top plate with about 12 N (2.7 lbf) and
   slides it 7 to 8 cm over the counter's edge, where it can pinch the rim. The plates under it stay where they are.
   It feels the press as extra load on the lift's motor, which assumes that load can be measured; the real lift may need a sensor.

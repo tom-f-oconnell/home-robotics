@@ -73,7 +73,7 @@ def test_tray_clears_the_arms_at_every_lift_height(robot):
         assert not [c for c in d.contact[: d.ncon] if (c.geom1 in tray) != (c.geom2 in tray)]
 
 
-@pytest.mark.parametrize("gripper, least, most", [("wide_250", 0.0, 0.18), ("far_tips", 0.06, 0.18)])
+@pytest.mark.parametrize("gripper, least, most", [("wide_250", 0.0, 0.18), ("wide_low", 0.0, 0.18), ("far_tips", 0.06, 0.18)])
 def test_hands_that_go_round_a_bowl(gripper, least, most):
     """The pads stand as far apart as the gripper's command says."""
     m = variants.make_spec("tall_onepost", gripper=gripper).compile()
@@ -85,3 +85,9 @@ def test_hands_that_go_round_a_bowl(gripper, least, most):
         mujoco.mj_forward(m, d)
         gap = np.linalg.norm(d.geom("r_pad_r").xpos - d.geom("r_pad_l").xpos) - 2 * m.geom("r_pad_r").size[2]
         assert abs(gap - want) < 0.006
+
+
+def test_wide_low_leaves_the_high_hand_stock():
+    m = variants.make_spec("tall_onepost", gripper="wide_low").compile()
+    assert m.actuator("r_gripper").ctrlrange[1] == 0.09 and m.actuator("l_gripper").ctrlrange[1] == 0.06
+    assert "l_pad_r" not in [m.geom(i).name for i in range(m.ngeom)]
