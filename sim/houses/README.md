@@ -79,7 +79,7 @@ first mapped; its bent map then led to the straightening step, so its rows are n
   touched the base and the scoop. What is left there is the sifting and the arms, not the start.
 - **Dishwasher loading from such a start** (`start_loading.py`; in the chore's own kitchen, where the machine stands open): believing at first a kitchen that
   is 4 to 17 cm off, the robot fits the open dishwasher's shape to two depth pictures (0.2 to 1.9 cm, up to 3 degrees off), then the chore's own check of the
-  furniture's edges takes over: 1 to 3 mm in 12 of 12 starts, six kitchens per robot. With a map 45 cm wrong it doesn't start (2 of 2). LOADS
+  furniture's edges takes over: 1 to 4 mm in 12 of 12 starts, six kitchens per robot. With a map 45 cm wrong it doesn't start (2 of 2). LOADS
 - With wheels three times worse than assumed, its place was 14 cm off typically and 65 cm at worst (house 43, earlier version).
 - The maps of 5, 43 and 45 were made before the last changes to how it gets out of tight spots.
 
