@@ -29,10 +29,10 @@ FAR = 6.0  # m: a cat further off is too few pixels
 THICK = 0.055  # m: thinner things are not taken for a cat
 SIDES = (0.0, 0.9, 1.5, 0.9, 0.0, -0.9, -1.5, -0.9, 0.0)  # rad, to the right: where the head looks for a lost cat, one after the other
 DWELL = 0.5  # s at each
-# HOMEBOT_CAT_WATCH: looks a second, and how long after the picture the robot knows (s). Estimates, see robot/compute/README.md
+# HOMEBOT_CAT_WATCH: looks a second, and how long after the light the robot knows, 19 times in 20 (s). Estimates by sim/compute/cat_delay.py
 WATCHES = {
-    "": (5.0, 0.15),  # a Jetson or better, by comparing with the map
-    "pi": (2.0, 0.35),  # a Raspberry Pi 4 alone, the same with smaller pictures
+    "": (5.0, 0.30),  # a Jetson or better, by comparing with the map
+    "pi": (2.0, 0.60),  # a Raspberry Pi 4 alone, the same with smaller pictures
     "oakd": (10.0, 0.15),  # a detector in the OAK-D, and the map comparison 1.5 to 3 times a second, one camera at a time
 }
 

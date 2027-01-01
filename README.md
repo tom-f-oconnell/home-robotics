@@ -96,7 +96,7 @@ closes its own fingers and holds things by friction.
 - **Small samples.** Mostly one run per layout. Some layouts were also used while fixing the code; "new" ones weren't.
 - **Friction is assumed:** mostly 1.5 for the fingers, as for rubbery pads.
 - **Even by camera, some things are given:** the shapes of furniture, dishes and tools, the arms' exact joint angles, and for loading what is in the
-  load. The camera's errors are guesses, and the scenes are evenly lit and tidy. The dishwasher, counter and the robot's own place are found by camera in the results above, but that is an option (`--localize`).
+  load. The camera's errors are guesses, and the scenes are evenly lit and tidy. What dim light, a glaring TV and dirty lenses do to it is [measured separately](sim/lighting/README.md), one look at a time, not over whole chores. The dishwasher, counter and the robot's own place are found by camera in the results above, but that is an option (`--localize`).
 - **Water, litter, food and the cat are simplified.** Folded clothes in the drawer task can't unfold. Each write-up lists what is faked.
 - The motions are scripted, not learned. In clips, "x speed" is relative to simulated time.
 
@@ -120,6 +120,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `sim/grasp_model/` | NVIDIA's GraspGen-X grasps on our dishes, compared with the hand-written ones (CPU is fine) |
 | `sim/clothes_storage/` | Pairing socks from a picture, learning what is kept in which drawer, and putting folded clothes there (MuJoCo, CPU is fine) |
 | `sim/houses/` | [Whole furnished houses](sim/houses/README.md) with junk on the floor, for testing the mapping (MuJoCo, CPU is fine) |
+| `sim/lighting/` | Optional [real light, camera noise and dirty lenses](sim/lighting/README.md), how dark it may be for each task, and turning on the light |
 | `sim/clear_floor/` | Picking loose things up off the floor for a robot vacuum, putting them away, and putting the rest back (MuJoCo, CPU is fine) |
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
 | `sim/cat_play/` | A living room with a wand toy and a made-up cat, for [playing with the cat](docs/new_tasks/cat_play.md); the cat and the rules that keep the robot safe around it (`homebot/animals.py`) can be added to any scene |
@@ -131,6 +132,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `sim/power/` | Battery energy and peak power of the dishwasher chores, with a suggested battery and charging dock |
 | `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor (MuJoCo, CPU is fine) |
 | `sim/safety/` | Checks behind the [safety plan](docs/safety.md): stopping, pinching, and the lift when power is lost |
+| `sim/lift_drive/` | [Motors and drivers for the lifts](sim/lift_drive/README.md) compared: steppers, smarter stepper drivers, brushless |
 | `sim/carrying_tray/` | A carrying tray on the base, lifting a detergent jug onto it, and the storage heights that work (MuJoCo, CPU is fine) |
 | `sim/detergent/` | One dose of detergent: press the jug's tap, carry the cup, pour it into the washer (MuJoCo, CPU is fine) |
 | `sim/hand_washing/` | Wash station and slip-on covers for the fingers, and [when to use them](sim/hand_washing/README.md) |
@@ -324,8 +326,8 @@ It opens to 18 cm instead of 12, with flat 3 x 5 cm pads. That takes more than n
 - **Weight at the wrist:** about 40 g more per hand (est.).
 - **Drawback:** opened wide, the hand is at least 5 cm wider, which matters between dishes in a rack.
 
-**Is it needed?** Not settled. In simulation it lets one hand load the realistic bowls (36 of 40), and the stock hand managed 1 of 3 the same way. Whether the
-stock hand can manage bowls with better grips is being simulated, and the [bowl test](robot/cad/handheld/bowl_test.md) will check it with real bowls before anything more is bought.
+**Is it needed?** Not settled. From the counter to the rack and on to a high shelf, two wider hands got 37 of 40 simulated bowls there, one wider and one stock hand 29,
+and two stock hands 13, or 30 with larger pads and a printed stand in the rack. [Clips of each way and how it fails](sim/bowl_placement/README_grips.md). The [bowl test](robot/cad/handheld/bowl_test.md) will check it with real bowls before anything more is bought.
 Plates come out the same and cups load with either hand. Clothes give no clear reason either way: the wider hand carried
 7 of 12 folded towels and the stock one 5 of 12 ([run](docs/runs/release_1229/README.md)), which could be chance. With at least the extra 40 g and
 at most 37 N (8.3 lbf) per finger instead of 40 N (9 lbf), bowls and cups still load (4 bowls and 2 to 4 cups, one try each; see "Bowls with one

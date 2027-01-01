@@ -1,15 +1,16 @@
-"""The OAK-D watches for the cat with its own chip, and works out depth beside it. Run this file to see how well a real one does:
+"""The OAK-D watches for the cat with its own chip, and works out depth beside it. Run this file to see how well a real one does.
+On a Raspberry Pi, robot/compute/setup_pi.sh installs what it needs. On another computer:
 
     python3 -m venv ~/oak && . ~/oak/bin/activate          # Windows: python -m venv oak, then oak\\Scripts\\activate
     pip install depthai opencv-python numpy
     # Linux only, once: lets you use the camera without being root, then unplug it and plug it in again
     echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="03e7", MODE="0666"' | sudo tee /etc/udev/rules.d/80-movidius.rules
     sudo udevadm control --reload-rules && sudo udevadm trigger
-    python robot/vision/oak_cat.py                         # speed, 2 minutes, then a minute of looking for the cat
+    python robot/vision/oak_cat.py                         # speed and delay, 2 minutes, then a minute of looking for the cat
 
 Plug the camera into a blue (USB 3) port, and its own power supply too. The detector (YOLOv6-nano) is downloaded once, 10 to 20 MB, so the computer needs the
 internet the first time. Pictures with what it found go to oak_cat_pictures/, stay on your computer, and aren't needed by anyone.
-Send back only the last line. It works on a Raspberry Pi too.
+Send back only the last line.
 
 On the robot: cam = OakCat(); cam.start(); then cam.boxes() for homebot/cat_detector.BoxEyes, and cam.send("rear", picture) for the base's own
 cameras, whose pictures the same detector goes through.
@@ -68,7 +69,8 @@ class OakCat:
         self.zoom, self.tiles = Zoom() if zoom else None, {}
         self.newest = {}  # camera -> (list of (label, score, (left, top, right, bottom) as shares)), time of the picture, time it arrived)
         self.z = self.rgb = None
-        self.log = []  # (camera, s from picture to answer, time it arrived)
+        self.log = []  # (camera, s from the end of the exposure to the answer, time it arrived)
+        self.exposure = []  # s
         self.n = dict.fromkeys(self.others, 0)
 
     def start(self):
@@ -126,6 +128,7 @@ class OakCat:
         if self.qp is not None:
             for f in self.qp.tryGetAll()[-1:]:
                 self.rgb = f.getCvFrame()
+                self.exposure.append(f.getExposureTime().total_seconds())
                 if self.zoom:
                     tile = self.zoom.next()
                     h, w = self.rgb.shape[:2]
@@ -177,8 +180,36 @@ class OakCat:
         return [Box(uv, self.distance(uv) if name == "head" else 0.0, score, label) for label, score, uv in found], taken
 
 
-def speed(seconds, **how):
+def late(log, name):
+    """Delay of the answers about one camera's pictures, and how old the newest answer gets before the next one arrives: usual, 1 in 20, worst, in ms."""
+    a = np.array([(x[2], x[1]) for x in log if x[0] == name])
+    if len(a) < 3:
+        return {"answers": len(a)}
+    q = lambda x: [round(1e3 * float(np.percentile(x, p))) for p in (50, 95, 100)]  # noqa: E731
+    return {"late_ms": q(a[:, 1]), "oldest_ms": q(a[1:, 0] - a[:-1, 0] + a[:-1, 1])}
+
+
+def load():
+    """Programs that keep every core of this computer busy, at a lower priority, like the rest of the robot's software would."""
+    import os
+    import subprocess
+
+    work = "import os, numpy as np\nif hasattr(os, 'nice'): os.nice(10)\na = np.random.rand(400, 400)\nwhile True: a = np.sort(a @ a % 1.0)"
+    env = {**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"}
+    return [subprocess.Popen([sys.executable, "-c", work], env=env) for _ in range(os.cpu_count() or 4)]
+
+
+def speed(seconds, busy=False, **how):
     """Looks a second and delay for one way of using the camera."""
+    programs = load() if busy else []
+    try:
+        return _speed(seconds, **how)
+    finally:
+        for p in programs:
+            p.kill()
+
+
+def _speed(seconds, **how):
     others = how.get("others", ())
     cam = OakCat(**how).start()
     try:
@@ -204,9 +235,9 @@ def speed(seconds, **how):
         s, c = time.monotonic() - t0, time.process_time() - c0
         out = {"asked": how.get("fps", 10.0), "depth_per_s": round(zs / s, 1), "computer_core_share": round(c / s, 2)}
         for name in ("head", *cam.others):
-            late = [x[1] for x in cam.log if x[0] == name]
-            out[name] = {"looks_per_s": round(len(late) / s, 1), "late_ms": round(1e3 * float(np.median(late))) if late else None,
-                         "late_ms_worst_of_20": round(1e3 * float(np.percentile(late, 95))) if late else None}
+            out[name] = {"looks_per_s": round(sum(x[0] == name for x in cam.log) / s, 1)} | late(cam.log, name)
+        if cam.exposure:  # comes on top: light that arrived at the start of it waited this long
+            out["exposure_ms"] = round(1e3 * float(np.median(cam.exposure)), 1)
         try:
             out["chip_c"] = round(cam.device.getChipTemperature().average)
             out["usb"] = str(cam.device.getUsbSpeed()).split(".")[-1]
@@ -262,7 +293,7 @@ def watch(seconds, folder):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--seconds", type=float, default=12, help="for each speed test")
+    ap.add_argument("--seconds", type=float, default=15, help="for each speed test")
     ap.add_argument("--watch", type=float, default=60, help="s of looking for the cat; 0 to leave it out")
     a = ap.parse_args()
     try:
@@ -273,7 +304,8 @@ def main():
         raise SystemExit("No OAK camera found. Check the cable and, on Linux, the udev rule at the top of this file.")
     out = {"computer": platform.machine(), "system": platform.system(), "depthai": dai.__version__, "speed": {}}
     ways = {"detector alone": dict(fps=30.0, depth=None, zoom=False), "with coarse depth": dict(fps=30.0, zoom=False), "with fine depth": dict(fps=15.0, depth="800", zoom=False),
-            "as on the robot": dict(fps=10.0, others=("front", "rear")), "as on the robot, fine depth": dict(fps=10.0, depth="800", others=("front", "rear"))}
+            "as on the robot": dict(fps=10.0, others=("front", "rear")), "as on the robot, computer busy": dict(busy=True, fps=10.0, others=("front", "rear")),
+            "as on the robot, fine depth": dict(fps=10.0, depth="800", others=("front", "rear"))}
     for name, how in ways.items():
         print(f"{name} ...", flush=True)
         try:

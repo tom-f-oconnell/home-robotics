@@ -5,7 +5,10 @@
 runs the script with every model it builds changed. The robot isn't told: its plans, squeeze and speeds stay as they are.
 
     grip      friction of the fingers' pads (the chores assume 1.5)
-    squeeze   greatest force of a finger, N (40), where the chore doesn't set a lower one itself
+    press     greatest force of each finger, N (20), where the chore doesn't set a lower one itself. The model's 40 N is the motor's: it
+              is shared by the two fingers, so each presses with half of it
+    firm      1: the fingers press with that force on thin things too. Without it, the chores that only command them shut (loading and
+              unloading dishes) press by a spring of 2 N per mm of half thickness: 2.4 N a finger on a 5 mm rim
     surface   friction of everything else, as a multiple of what the chore assumes
     weight    mass of every loose thing, as a multiple
     mount     how wrong the robot is about where its cameras sit, as a multiple (usual: 3 mm and 0.3 degrees, 1 sigma per axis)
@@ -15,6 +18,7 @@ runs the script with every model it builds changed. The robot isn't told: its pl
               Only in chores by camera, where the robot has a map of its own that can be wrong
     clutter   how many strange things stand about on the counters (can, box, sponge, bottle, jar), at least 4 cm from everything
               the chore uses. The robot isn't told. Spots differ by $STRESS_SEED
+    light     a room's light with a real camera's noise (robot/vision/lighting.py), such as evening; usual: even light that is always enough
 """
 
 from __future__ import annotations
@@ -26,7 +30,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-USUAL = dict(grip=1.5, squeeze=40.0, surface=1.0, weight=1.0, mount=1.0, noise=1.0, wheels=1.0, joints=0.0, clutter=0)
+USUAL = dict(grip=1.5, press=20.0, firm=0, surface=1.0, weight=1.0, mount=1.0, noise=1.0, wheels=1.0, joints=0.0, clutter=0, light="")
 FINGERS = [f"link_{s}7{e}" for s in "rl" for e in "lr"]
 
 
@@ -95,11 +99,17 @@ def spoil(m, f):
     if f["surface"] != 1:
         other = ~finger & (m.body_rootid[m.geom_bodyid] != robot) & (m.geom_friction[:, 0] <= 1.5)
         m.geom_friction[other] *= f["surface"]
-    if f["squeeze"] != USUAL["squeeze"]:
+    if f["press"] != USUAL["press"] or f["firm"]:
         for s in "rl":
             a = m.actuator(f"{s}_gripper").id
-            lim = min(f["squeeze"], m.actuator_forcerange[a, 1])
+            lim = m.actuator_forcerange[a, 1]
+            lim = 2 * f["press"] if lim == 2 * USUAL["press"] else min(2 * f["press"], lim)
             m.actuator_forcerange[a] = -lim, lim
+            if f["firm"]:  # full force 2 mm before shut, for things down to 4 mm
+                k = max(1.0, lim / 0.002 / m.actuator_gainprm[a, 0])
+                m.actuator_gainprm[a, 0] *= k
+                m.actuator_biasprm[a, 1] *= k
+                m.actuator_biasprm[a, 2] *= np.sqrt(k)
     if f["weight"] != 1:
         free = {int(m.jnt_bodyid[j]) for j in range(m.njnt) if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE}
         loose = np.array([int(m.body_rootid[b]) in free and m.body_rootid[b] != robot for b in range(m.nbody)])
@@ -132,6 +142,8 @@ def install(given: dict):
     if unknown:
         raise SystemExit(f"no such fault: {sorted(unknown)}")
     f = USUAL | given
+    if f["light"]:
+        os.environ["HOMEBOT_LIGHT"] = f["light"]
     import mujoco
 
     sys.path[:0] = [p for p in (str(ROOT / "robot"), str(ROOT / "robot" / "aharobot")) if p not in sys.path]

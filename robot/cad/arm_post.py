@@ -36,6 +36,8 @@ POSTS = {
     "uxcell 4040, 1.3 mm, low": (5.8, 0.21, 20, 145),
     "uxcell 4040, 1.3 mm, high": (5.85, 0.65, 20, 145),
     "item 8 40x40 light": (9.0, 1.36, 20, 195),  # item24.com
+    # side by side, 60 mm apart, 6063; the twist leaves out that their spacing helps (about a tenth)
+    "two square tubes, 1 x 1/8 in": (2 * tube(25.4, 3.05)[0], 2 * tube(25.4, 3.05)[1], 12.7, 145),
     "square tube, 1-3/4 x 1/8 in": (*tube(44.45, 3.175), 22.2, 240),
 }
 

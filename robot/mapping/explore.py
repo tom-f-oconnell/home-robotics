@@ -54,6 +54,7 @@ class Explorer:
         self.straight, self.shift = {}, np.zeros(3)  # the poses after `straighten`, and what it did to the last one: later ones move along
         self.see_from = None
         self.hit_at = []  # every place where it bumped into something
+        self.hit_turning = []  # (x, y, yaw, side) where a turn on the spot ran into something
         self.aside = None
         if hasattr(base, "set_aside"):
             from clear_way import ClearWay
@@ -220,6 +221,8 @@ class Explorer:
             spots = [(x1, math.copysign(w + 0.05, a)) if where[0] > 0 else (x0, -math.copysign(w + 0.05, a))]
         self.map.felt += [(*compose(p, (*q, 0))[:2], len(self.map.views)) for q in spots]
         self.hit_at.append(np.mean([compose(p, (*q, 0))[:2] for q in spots], 0))
+        if not s:
+            self.hit_turning.append((*p, math.copysign(1, a)))
         self.b.ahead(-math.copysign(0.08, s)) if s else self.b.turn(-math.copysign(0.10, a))
         self.log(f"  bumped at {np.round(p, 2)}")
         return "bumped"
@@ -261,12 +264,16 @@ class Explorer:
                 return a, s
         return None
 
+    def _hits(self, p, a):
+        """Whether it has twice run into something by this turn on this spot, on this trip or an earlier one."""
+        return abs(a) > 0.05 and sum(q[3] * a > 0 and math.hypot(q[0] - p[0], q[1] - p[1]) < 0.12 and abs(wrap(q[2] - p[2])) < 0.3 for q in self.hit_turning) > 1
+
     def _retreat(self, st, p, tried):
         """A drive of 20 cm or more that fits and that it hasn't made from here."""
         here = [m for q, m in tried if math.hypot(*(q - p)[:2]) < 0.15]
         for s in (-0.3, 0.3, -0.2, 0.2):
             for a in (0.0, 0.3, -0.3, 0.6, -0.6, 1.0, -1.0):
-                if (a, s) not in here and self._fits(st, p, a, s, 0.0):
+                if (a, s) not in here and not self._hits(p, a) and self._fits(st, p, a, s, 0.0):
                     tried.append((p.copy(), (a, s)))
                     return a, s
         return None
@@ -288,9 +295,11 @@ class Explorer:
         return None
 
     def go(self, pick, label="", most=40):
-        """Drive to pick(routes) -> node, looking and planning again every half metre."""
+        """Drive to pick(routes) -> node, looking and planning again every half metre. most: steps, on top of what the length of the way takes."""
         freed, tried, hits = False, [], []
-        for _ in range(most):
+        steps = far = 0
+        while steps < most + far:
+            steps += 1
             st = self.redraw()
             r = None
             for grow in (0.05, 0.02, -0.02):  # the last only if it stands closer to something than it should: its place is a few cm off
@@ -313,6 +322,7 @@ class Explorer:
                 continue
             way = r.way(k)
             goal = way[-1]
+            far = far or int(sum(math.hypot(*(b - a)[:2]) for a, b in zip(way, way[1:])) / 0.2)  # across a house and back in again 40 steps are soon gone
             p = self.pose
             way = way[1:] if len(way) > 1 and math.hypot(*(way[0] - p)[:2]) < 0.12 else way
             # one turn, then one straight stretch of up to 0.6 m
@@ -343,6 +353,11 @@ class Explorer:
                     if leg is None:
                         self.last = "stuck"
                         return False
+            if self._hits(p, leg[0]):
+                leg = self._retreat(st, p, tried)
+                if leg is None:
+                    self.last = "stuck"
+                    return False
             a, s = leg
             if abs(a) > 0.02 and self.turn(a):
                 hits.append(p.copy())
@@ -553,16 +568,16 @@ class Explorer:
     def _beyond(self, least):
         """For ClearWay: an end of the known floor to look at on a map with the loose things gone, or else floor of a third of a square metre
         or more that it could then stand on and can't now."""
-        as_it_is = self.redraw()
-
         def pick(st, r):
-            now = Routes(as_it_is, self.map, self.pose, self.b.body, r.grow)
+            now = Routes(self.redraw(), self.map, self.pose, self.b.body, r.grow)
             self.see_from = None
             g = self.next_goal(st, r, least)
             if g or now.s0 is None:
                 return g and g[1]
             import cv2
 
+            if now.N != r.N:  # the map has grown in between: nothing to compare with
+                return None
             old = np.isfinite(now.dist3).any(0)
             new = np.isfinite(r.dist3) & (cv2.distanceTransform((~old).astype(np.uint8), cv2.DIST_L2, 5) * STEP * CELL > 0.35)  # not just a bit beside
             if new.any(0).sum() * (STEP * CELL) ** 2 < 0.3:

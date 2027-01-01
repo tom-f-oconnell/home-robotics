@@ -107,10 +107,13 @@ def home(robot: str, lift: float = 1.0, opening: float = 0.03) -> dict[str, floa
 
 def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: str | None = None,
               wrist_limit: float | None = None, riser: float | None = None,
-              riser_arms: str | None = None, tray: bool | None = None, cover: bool | None = None) -> mujoco.MjSpec:
+              riser_arms: str | None = None, tray: bool | None = None, cover: bool | None = None,
+              arm_sensors: bool | None = None) -> mujoco.MjSpec:
     """The robot on its own. `lift_extra`, `gripper`, `riser`, `riser_arms` and `tray` override the named robot's.
     cover: skirts round the base and a steep roof over the back of it, to keep a cat out (default: $HOMEBOT_COVER,
         "1" for the one that goes with the stock casters, "axle" for the longer one over the pivoting rear axle; only its shape, not the axle).
+    arm_sensors: load cells between each lift carriage and its arm (robot/cad/arm_sensor.py), which put a bare arm 20 mm further outwards and
+        one on a post 15 mm (default: on with $HOMEBOT_ARM_SENSORS=1). Only the place, size and weight; nothing is measured.
 
     riser (m) puts the arms in riser_arms ("r", "l" or "rl") that far above their lift
     carriages, on posts.
@@ -137,6 +140,8 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
         _taller(spec, lift_extra)
     if riser:
         _riser(spec, riser, r.riser_arms if riser_arms is None else riser_arms)
+    if (os.environ.get("HOMEBOT_ARM_SENSORS") == "1") if arm_sensors is None else arm_sensors:
+        _arm_sensors(spec, riser, r.riser_arms if riser_arms is None else riser_arms)
     with_tray = r.tray if tray is None else tray
     if with_tray:
         _tray(spec)
@@ -232,6 +237,34 @@ def _riser(spec, h: float, arms: str):
         # mass of its own, because the arm's inertia is given explicitly
 
 
+# The touch sensors' mount (m), from robot/cad/arm_sensor.py: how far it puts the arm's face from the carriage's, the post's two
+# square tubes (side, and distance of each from the middle, front to back), half the mount's width and height, and its weight (est.)
+SENSOR_OUT, SENSOR_TUBE, SENSOR_TUBE_AT, SENSOR_HALF, SENSOR_KG = 0.0199, 0.0254, 0.030, (0.053, 0.086), 0.3
+CARRIAGE_FACE = 0.0191  # x of the carriage's outer face, and so of the arm's, in link_r1 and link_l1
+
+
+def _arm_sensors(spec, riser: float, riser_arms: str):
+    for s in "rl":
+        b, out = spec.body(f"link_{s}1"), -1 if s == "r" else 1
+        face = CARRIAGE_FACE
+        if riser and s in riser_arms:
+            b.pos[1] += out * (SENSOR_OUT + SENSOR_TUBE - 0.03)  # _riser moved it 3 cm already
+            old = spec.geom(f"{s}_riser")
+            old.size, old.pos = [SENSOR_TUBE / 2, SENSOR_TUBE / 2, (riser + 0.16) / 2], [face - SENSOR_TUBE / 2, SENSOR_TUBE_AT, -(riser + 0.01) / 2]
+            g = b.add_geom()
+            g.name, g.type, g.size, g.rgba = f"{s}_riser_2", mujoco.mjtGeom.mjGEOM_BOX, list(old.size), list(old.rgba)
+            g.pos = [old.pos[0], -SENSOR_TUBE_AT, old.pos[2]]
+            b.mass += 0.9 - 2.0 * riser if riser > 0.4 else 0.0  # two tubes, 24 in, instead of _riser's guess
+            face, z = face - SENSOR_TUBE, -riser
+        else:
+            b.pos[1] += out * SENSOR_OUT
+            z = 0.0
+        g = b.add_geom()
+        g.name, g.type, g.rgba = f"{s}_sensor_mount", mujoco.mjtGeom.mjGEOM_BOX, [0.93, 0.55, 0.2, 1]
+        g.size, g.pos = [SENSOR_OUT / 2, *SENSOR_HALF], [face - SENSOR_OUT / 2, 0, z]
+        b.mass += SENSOR_KG
+
+
 # The cover (m, base frame). The skirts stand about 2 cm outside everything that moves inside them, so that they can give 15 mm, and end
 # COVER_GAP above the floor. They are wider at the back, where a caster turned sideways sweeps out to y = 0.31. The roof is a gable over
 # everything behind the lifts: the brace and the electronics box fit under it, and a cat can't settle on its sides (45 to 49 degrees).
@@ -248,7 +281,8 @@ CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))  # the bare base: x from, to; y fro
 
 def cover_outline(which: str | bool | None = None):
     """The outline of the cover in use (default: $HOMEBOT_COVER), or None without one."""
-    which = os.environ.get("HOMEBOT_COVER") if which is None else which
+    if which is None:  # the whole safety plan (plan.py) comes with the cover for the rear axle
+        which = os.environ.get("HOMEBOT_COVER") or ("axle" if os.environ.get("HOMEBOT_PLAN", "0") not in ("", "0") else "")
     return {"1": COVER_OUTLINE, "axle": COVER_OUTLINE_AXLE}.get(which or "")
 
 

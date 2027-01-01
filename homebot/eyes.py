@@ -46,6 +46,8 @@ LOST_SD = (0.08, 0.08, 0.06)  # m, m, rad: how far off the robot may think it st
 GRIP_LASTS = 0.25  # s without both fingers touching it until a thing counts as let go of
 MISLAID = (0.03, 0.03, np.radians(8))  # m, m, rad, 1 sigma: how far a thing is from where it was last seen, when a run starts
 
+DIM = 4.0  # the camera's gain from which a picture is grainy enough to be worth a longer look
+
 
 def wanted() -> bool:
     return os.environ.get("HOMEBOT_EYES", "0") not in ("", "0")
@@ -347,9 +349,18 @@ class SeenWorld(SimpleWorld):
         turn_head(self.env.robot.ctrl, 0.0, 0.0)
 
     def see(self, cam="head_cam", size=None, depth=None):
-        """One picture, with the camera's pose as the robot believes it."""
+        """One picture, with the camera's pose as the robot believes it. In dim light (HOMEBOT_LIGHT) it takes another with a long exposure, as
+        the robot stands still while it looks."""
         self.b.refresh()
-        return self.camera(cam, size, depth).see(self.b.bd)
+        c = self.camera(cam, size, depth)
+        f = c.see(self.b.bd)
+        if f.light is not None and f.light.gain > DIM and c.slow is None:
+            c.stand_still()
+            try:
+                f = c.see(self.b.bd)
+            finally:
+                c.stand_still(False)
+        return f
 
     def look(self, items, cam="head_cam", turn=True, depth=None, sd=(0.04, 0.04, np.radians(12)), size=None,
              turned=True) -> dict:

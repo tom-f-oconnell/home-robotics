@@ -51,9 +51,8 @@ doesn't change how many runs pass.
 **Two faults in the made-up cat** were fixed on the way: on top of the base it was too weak to get down again, and its tail was a stiff rod.
 Results from before 2027-01-01 17:00 UTC have them.
 
-**`cat_not_hit` used to judge speed only,** and passed a run with 341 N (77 lbf) between robot and cat. It now also fails when a moving part presses with
-over 20 N (4.5 lbf), or the cat is squeezed between two things with over 40 N (9 lbf, both over 0.1 s). A cat that lands on the standing robot makes up to
-about 370 N (83 lbf) for a moment; that still passes unless it gets squeezed. All limits are Claude's choice.
+**`cat_not_hit` used to judge speed only,** and passed a run with 341 N (77 lbf) between robot and cat. For some hours on 2027-01-01 it judged
+all force between them, whoever caused it, and the table above is from then. The rule now is [below](#what-counts-against-the-robot).
 
 ### The base moves while the cat touches it
 
@@ -70,8 +69,40 @@ What the robot did wrong was to drive on, 1.8 s in total, because it couldn't fe
 upright back of the roof now stops the base. It waits 3 s and may then only move away from that side (`SkirtSwitches` in `homebot/animals.py`).
 Pushed blindly against a sitting cat it stops within 0.3 s, where it used to push for 8 s.
 
-`cat_not_hit` changed with this: a base at a creep gets 0.3 s to stop before its force counts, since a standing one is hit as hard. Driving away
-from the cat isn't pushing it, and the parts of the cover count as one solid. Squeezing always counts.
+### What counts against the robot
+
+`cat_not_hit` judges only what the robot adds. A cat that runs into it, jumps on it or wedges itself beside it while it stands there is reported, not judged.
+It fails when the robot's part is 20 N (4.5 lbf) or more over 0.1 s, when the base still drives towards the cat 0.3 s after touching it, or when the
+rod's part is 5 N (1.1 lbf) or more.
+
+`WhoPushes` in `sim/household/cat.py` splits the force, and any chore can use it. In the first 0.3 s of a touch each side gets its share of the
+speed at which they met. After that the cat's part is what its feet and weight push with, and the rest is the robot's if it moved towards the cat during
+the touch. Against the same collision with the base standing it is right to within 4 N (0.9 lbf), on the high side. A cat trapped between the base and a
+wall counts fully as the robot's (301 N / 68 lbf without switches or a wheel limit).
+
+With exact positions and bold cats, 12 runs (five layouts on `tall_onepost` with and without the cover, two on `pitch_onepost` with it): the cat made up
+to 186 N (42 lbf) over 0.1 s by itself, and the robot added 0 N (0 lbf) in every run, because it was standing still by then.
+
+### With the whole safety plan
+
+`HOMEBOT_PLAN=1` adds the rest of [the safety plan](../safety.md): wheel and lift limits, strips under the arms, backing off after a touch, and speed
+limits that follow from estimated delays of sensing, computing and braking. `tall_onepost`, exact positions:
+
+| Looks for the cat | Rooms passed | Most the robot added |
+| --- | --- | --- |
+| 10 a second | 8 of 8, six with a bold cat | 0 N (0 lbf) |
+| 10 a second, with the plan of 8f836b5: wheels drive with up to 175 N (39 lbf), and a push on a shoulder or elbow stops the moving base | 6 of 6, four with a bold cat | 0 N (0 lbf) |
+| 2 a second (`HOMEBOT_LOOK_S=0.5`, as estimated for a Raspberry Pi 4) | 4 of 4, three with a bold cat | 6 N (1.3 lbf) |
+
+Before one fix only 2 of 4 passed. The wheel limit, then 60 N (13 lbf), also applied to a robot that stood still, so a cat leaning on a rear corner slowly turned it into the
+cabinet, and the arm pushed it away from the wand's cup. Now the wheels lock when it stands, up to 150 N (34 lbf, an estimate of the tyres' grip).
+The real motor boards need the same: a firm hold at standstill, whatever the limit for driving.
+
+In the six runs with the newer plan nothing touched the robot hard enough, while it moved, to trigger the plan's stop. So they don't test what the looser
+wheel limit does in a collision; `sim/safety` does.
+
+Still simpler than the real thing: no delay has been measured, the skirt doesn't give, and the cat's place comes late and noisy but is never mistaken.
+By camera: not run with the plan yet.
 
 On 2026-12-30, in all 12 runs the base never touched the cat while moving and no
 arm part touched it faster than 5 cm/s. The cat walking into the standing robot is allowed.
@@ -157,7 +188,22 @@ the wand pushed on its cup with 170 N (38 lbf), and the arm pressed on itself.
 `pitch_onepost`, layout 0 (58f6557) is the first to pass every step and every final check: 4 catches by the robot's count, string pull
 at most 7.1 N (1.6 lbf). Before it, seven whole runs with older code passed none (wand left leaning or dropped, rod touching the cat with 17 N / 3.8 lbf).
 In one of those the made-up cat pressed on the standing robot with up to 348 N (78 lbf); that is allowed, and its cause wasn't examined.
-With the rubber string, `tall_onepost` has run two layouts (0c7e5a5) and failed both, for the reasons above. Runs with the fixes and the cover are under way.
+
+`tall_onepost`, layout 0 (f0fdf53, with the cover but not the whole safety plan) finished with every final check passed: 19 catches, string
+at most 2.8 N (0.6 lbf), wand back 3 mm from its place after feeling its way into the cup. One step check failed: the rod's tip came down to
+0.42 m, and 0.45 is the lowest allowed. The hand is now held 5 cm higher by camera. Tried so far: three whole runs with exact positions at that
+height (all pass), and one short game by camera (a made-up cat that stays away, rod turned by 25 degrees), where the tip stayed high enough. There the
+wand, believed about 4 degrees off, stuck in its cup at nine places and went in at the tenth: home within 2 mm, leaning 13 degrees.
+With the rubber string, `tall_onepost` has run two layouts (0c7e5a5) and failed both, for the reasons above. Runs with the fixes and the cover are below.
+
+Layout 1 (f0fdf53, a bold cat) passed every step and every final check, the first clean run by camera on `tall_onepost`: 6 catches, string
+at most 3.5 N (0.8 lbf), wand back 2 mm from its place. The cat landed on the standing base once with 425 N (96 lbf) at the peak.
+
+Would playing farther from the base prevent such landings? No. In four runs with bold cats (exact positions, layouts 1, 5, 11, 13) the
+cat hit the robot with more than 60 N (13 lbf) 67 times, and 66 of those came from the made-up cat's own visits to the robot, where it is
+written to jump up at it whatever the toy does. The other came from chasing the toy. Half the time the toy is already 1.1 m or more from the
+middle of the base, about as far as the rod reaches. How often a real cat would jump at the robot isn't known, so nothing was changed.
+A soft top on the cover would make landings gentler.
 
 Blind spot: no camera sees the floor beside the back corners of the base. A cat sat there unseen for about 50 s in one run.
 
@@ -167,7 +213,7 @@ Blind spot: no camera sees the floor beside the back corners of the base. A cat 
   (`homebot/animals.py`). The base stops with the cat within 70 cm, the arms with it within 35 cm. No sighting of the cat for
   0.6 s: nothing moves, or by camera a creep of 10 cm/s over floor just seen to be empty. Turning on the spot at a creep is allowed
   with the cat 45 cm away or more.
-- During play the base stands still, the hand is at 84 cm and the rod's tip aims to stay above 45 cm.
+- During play the base stands still, the hand is at 84 cm (89 cm when it goes by its cameras) and the rod's tip aims to stay above 45 cm.
 - The toy moves away from the cat, not at it. With the cat at the robot, darting stops and the rod goes up.
 - A pull is answered with slack. A pull that goes on for 6 s makes the hand let go.
 - The wand goes back on the cabinet after play, because the string is a swallowing hazard. If the

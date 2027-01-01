@@ -102,6 +102,9 @@ def handle_pose(w, i):
     return o + [dr.HANDLE_X, yf, 0.09], g.tcp_frame(Y, Z)
 
 
+STAYS_N = 60.0  # N it takes to move an open drawer that stays put by itself (--drawer-stays); 4 N otherwise
+
+
 def open_drawer(w, ctrl, i, tr):
     m, d = w.m, w.d
     p, R = handle_pose(w, i)
@@ -445,10 +448,11 @@ def pick(w, ctrl, tr):
     return True
 
 
-def lay_paths(w, spot, size, held):
+def lay_paths(w, spot, size, held, tilts=(0, 25, 45), lows=(0.022, 0.045, 0.08), clear=0.09):
     """Hand paths (lists of TCP poses) that put the garment, held by its edge `held`, on the
     spot, best first, and for each the index of the pose where the hand lets go. Any poses
-    after the next one (backing off) drag the garment to the back with closed fingers."""
+    after the next one (backing off) drag the garment to the back with closed fingers. `clear`: how far
+    the hand stays in front of the drawers above while the garment still hangs (their handles stick out 4.5 cm)."""
     o, _ = w.drawer_pose(spot.drawer)
     mid = o + [*spot.pos, spot.z]
     wd, ln, t = size
@@ -467,11 +471,11 @@ def lay_paths(w, spot, size, held):
     away = {"front": -Y, "back": Y, "left": -X, "right": X}[spot.facing]
     if held == "open":
         away = -away
-    for tilt in (np.radians(t_) for t_ in (0, 25, 45)):
+    for tilt in (np.radians(t_) for t_ in tilts):
         a = -np.cos(tilt) * Z - np.sin(tilt) * away  # fingers point down, and in over the garment
         n = np.cross(np.cross(a, Z if tilt else away), a)
         n = away if not tilt else np.cos(tilt) * away - np.sin(tilt) * Z
-        for low in (0.022, 0.045, 0.08):
+        for low in lows:
             end = mid + away * (ln / 2 - nudge(size) - 0.015) + [0, 0, t / 2 + low + longer]
             # The hand goes round the far edge, where the garment touches down first: sideways
             # at first, then down. (Down first makes the cloth belly out ahead of the hand and
@@ -484,7 +488,10 @@ def lay_paths(w, spot, size, held):
             # The hand can't go in under the drawers above. If the far edge lies there, lay the
             # garment down nearer to the robot, let go, and drag it back with closed fingers
             # pressing on its top. (Pushed by its near edge, it buckles instead of sliding.)
-            short = max(0.0, max(q[1] for q in arc[:4]) + 0.09, arc[-1][1] + UNDER)
+            short, least = (max(0.0, max(q[1] for q in arc[:4]) + c, arc[-1][1] + UNDER) for c in (clear, 0.09))
+            # no nearer than fits behind the drawer's front, where the near edge would end up standing
+            fits = mid[1] - (ln if abs(away[1]) else wd) / 2 - (o[1] - dr.IN_D / 2) - 0.015
+            short = min(short, max(least, fits))
             arc = [q - short * Y for q in arc]
             drag = []
             if short > 0.02:
@@ -717,10 +724,10 @@ def judge(w, spot, before, tr):
     return bool(inside and off < 0.04 and turn < (15 if w.style == "flat" else 25) and flat and top < dr.WALL_H + 0.01 and moved < 0.03)
 
 
-def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, from_fold=False, shelf=False):
+def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, from_fold=False, shelf=False, arranged=False, stays=False):
     warnings.filterwarnings("ignore")
     tr = Trial(robot, seed, kind)
-    home = dr.random_home(seed)
+    home = dr.random_home(seed, arranged)
     look = dr.World(seed, robot, home=home, gripper=gripper)
     look.reset(base=sm.LOOK_BASE)
     sm.arms_aside(look)
@@ -741,6 +748,7 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
     if w.style != spot.style:
         tr.stage, tr.notes = "choose spot", ["took flat for filed or the reverse"]
         return tr
+    w.stays = stays
     w.reset(base=(0.0, CLEAR_Y, np.pi / 2))
     ctrl = al.Controller(w.m, w.d)
     g.close_gripper(ctrl, S)  # as it will be with the garment in it
@@ -781,7 +789,12 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
     if not (th.pick(w, ctrl, tr, both) if both else pick(w, ctrl, tr)):
         return tr
     tr.result.update(edge=edge, spot=[round(float(v), 3) for v in (*spot.pos, spot.z)], style=spot.style, facing=spot.facing, on=spot.on)
-    if not (th.place(w, ctrl, spot, tr, both) if both else place(w, ctrl, spot, tr, plan)):
+    slides = w.m.dof_frictionloss[w.m.joint(f"drawer{spot.drawer}").dofadr[0]]
+    if stays:
+        w.m.dof_frictionloss[w.m.joint(f"drawer{spot.drawer}").dofadr[0]] = STAYS_N
+    put = th.place(w, ctrl, spot, tr, both) if both else place(w, ctrl, spot, tr, plan)
+    w.m.dof_frictionloss[w.m.joint(f"drawer{spot.drawer}").dofadr[0]] = slides
+    if not put:
         return tr
     ctrl.run(0.5)
     ok = judge(w, spot, before, tr)
@@ -800,7 +813,7 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
 def job(a):
     robot, seed, kind, mp4, hold, gripper, two, *more = a
     from_fold = bool(more and more[0])
-    shelf, tray, eyes, arranged = (bool(len(more) > k and more[k]) for k in (2, 3, 4, 5))
+    shelf, tray, eyes, arranged, stays = (bool(len(more) > k and more[k]) for k in (2, 3, 4, 5, 6))
     PRESS_FRICTION[0] = more[1] if len(more) > 1 else None
     t0 = time.time()
     frames, rend, on_step = [], [None], None
@@ -818,7 +831,7 @@ def job(a):
 
             tr = tray_put.run(robot, seed, kind, on_step, eyes, arranged)
         else:
-            tr = run(robot, seed, kind, on_step, hold, gripper, two, from_fold, shelf)
+            tr = run(robot, seed, kind, on_step, hold, gripper, two, from_fold, shelf, arranged, stays)
     except Exception as e:  # a crash is a failed trial, not the end of the batch
         import traceback
 
@@ -842,7 +855,8 @@ def main():
     ap.add_argument("--from-fold", action="store_true", help="start with the fold lying flat on the table, no edge sticking out")
     ap.add_argument("--tray", action="store_true", help="the garment was folded on a tray with a long handle: see tray_put.py")
     ap.add_argument("--eyes", action="store_true", help="with --tray: the robot goes by its head camera, not by the simulator: see tray_eyes.py")
-    ap.add_argument("--arranged", action="store_true", help="with --tray: drawers arranged to suit the robot: see dresser.random_home")
+    ap.add_argument("--drawer-stays", action="store_true", help="the open drawer stays where it is when it's pushed, up to 60 N")
+    ap.add_argument("--arranged", action="store_true", help="drawers arranged to suit the robot: see dresser.random_home")
     ap.add_argument("--shelf", action="store_true", help="like --from-fold, but on a table with a pull-out shelf: the robot pushes it in under the fold's edge instead of pulling the fold")
     ap.add_argument("--press-friction", type=float, help="fingertip friction while dragging a garment by pressing on it (default 1.5; cloth on wood here has 0.6)")
     ap.add_argument("--mp4", default=None, help="folder for videos")
@@ -850,7 +864,7 @@ def main():
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
     seeds = [s for part in a.homes.split(",") for s in (range(int(part.split("-")[0]), int(part.split("-")[-1]) + 1))]
-    jobs = [(r, s, t, a.mp4, not a.one_hand, a.gripper, a.two_hands, a.from_fold or a.shelf, a.press_friction, a.shelf, a.tray, a.eyes, a.arranged) for r in a.robot.split(",") for s in seeds for t in a.types]
+    jobs = [(r, s, t, a.mp4, not a.one_hand, a.gripper, a.two_hands, a.from_fold or a.shelf, a.press_friction, a.shelf, a.tray, a.eyes, a.arranged, a.drawer_stays) for r in a.robot.split(",") for s in seeds for t in a.types]
     done = []
     with ProcessPoolExecutor(a.workers) as ex:
         for r in (f.result() for f in as_completed([ex.submit(job, j) for j in jobs])):

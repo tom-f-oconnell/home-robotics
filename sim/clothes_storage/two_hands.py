@@ -23,10 +23,15 @@ from two_hands_reach import L_, R_, both_ik, follow, hit, toed
 
 dr, fs, g, al = pa.dr, pa.fs, pa.g, pa.al
 X, Y, Z = np.eye(3)
-APART = (0.14, 0.10)  # m between the hands
-MARGIN = 0.05  # the hands' distance stays this much below the garment's width
+CORNERS = (0.04, 0.08)  # m: the hands are this much closer together than the garment is wide, so each is 2 or 4 cm from a corner
+NARROW = 0.09  # closer together than this, the hands don't fit side by side
+TILTS, LOWS = (0, 25, 45, 60), (0.022, 0.045, 0.08, 0.12)  # for lay_paths: from above to nearly level, and letting go from higher up
 FAR = np.array([0.0, -4.0, 0.0])  # where nothing is in the way, for checking the arms against each other
 LIFT = 0.10
+DEEPER = 0.015  # m: a pressing hand may end up this much lower than planned
+BACK_OFF = np.array([[0, 0, 0.10], [0, -0.06, 0.08], [0, -0.05, 0.04], [0, 0, 0.05]])
+COME_FROM = np.array([[0, -0.08, 0], [0, -0.15, -0.03]])
+LEANS = np.radians((0, 12, -12, 24, -24, 36, -36, 50, -50))  # by how much the hands may turn about the held edge while laying: the cloth hinges there
 
 
 @dataclass
@@ -45,8 +50,9 @@ class Plan:
 
 
 def rot(axis, a):
+    """Turn by a about the axis, right-handed."""
     k = np.cross(np.eye(3), axis / np.linalg.norm(axis))
-    return np.eye(3) - np.sin(a) * k + (1 - np.cos(a)) * (k @ k)
+    return np.eye(3) + np.sin(a) * k + (1 - np.cos(a)) * (k @ k)
 
 
 def turn_level(c2, d2, base, q, p, R, off, toe, h, out_by):
@@ -136,11 +142,11 @@ def place_for_pick(w, c2, d2, base, level, mid, h, grasp):
     return new, (qr, ql)
 
 
-def plan(w, ctrl, spot, edges, tries=700, seed=0):
+def plan(w, ctrl, spot, edges, tries=1000, seed=0):
     """Returns (Plan or None, why not)."""
     m, size = w.m, dr.TYPES[w.kind][0 if spot.style == "flat" else 1]
     why = Counter()
-    aparts = [a for a in APART if a <= size[0] - MARGIN]
+    aparts = [size[0] - c for c in CORNERS if size[0] - c >= NARROW]
     if not aparts:
         return None, {"garment too narrow for two hands": 1}
     garment = w.d.body("garment").xpos.copy()
@@ -154,7 +160,7 @@ def plan(w, ctrl, spot, edges, tries=700, seed=0):
         h = -away if held == "spine" else away
         if h[1] < -0.5:  # the hands would point at the robot, which then can't stand in front of the table
             continue
-        for k, (poses, at) in enumerate(pa.lay_paths(w, spot, size, held)):
+        for k, (poses, at) in enumerate(pa.lay_paths(w, spot, size, held, TILTS, LOWS, clear=0.10 + size[2] / 2)):
             options += [(held, k // 2, poses, at, h, a, toe) for a in aparts for toe in (0.0, 0.2)]
     options = [options[i] for i in rng.permutation(len(options))]
     holder = pa.Holder(w, ctrl, spot.drawer)
@@ -163,11 +169,12 @@ def plan(w, ctrl, spot, edges, tries=700, seed=0):
         lay = poses[: at + 2]
         first = at // 2
         p, R = lay[first]
+        R0 = R
         # stand somewhere in front of the drawer, each hand on its own arm's side
         toward = np.arctan2(h[1], h[0])
         yaw = np.clip(toward + rng.uniform(-1.2, 1.2), np.pi / 2 - 1.6, np.pi / 2 + 1.6)
-        dist = rng.uniform(0.20, 0.65)
-        side = rng.uniform(-0.35, 0.35)
+        dist = rng.uniform(0.20, 0.80)
+        side = rng.uniform(-0.55, 0.55)
         fwd, right = np.array([np.cos(yaw), np.sin(yaw), 0]), np.array([np.sin(yaw), -np.cos(yaw), 0])
         xy = (p - dist * fwd - side * right)[:2]
         along = np.cross(h, Z)
@@ -175,6 +182,7 @@ def plan(w, ctrl, spot, edges, tries=700, seed=0):
         if abs(along @ right) < 0.5 and rng.random() < 0.5:
             s = -s
         off = s * apart / 2 * along
+        R = rot(off / np.linalg.norm(off), rng.uniform(-0.6, 0.6)) @ R0
         d2.qpos[:] = w.d.qpos
         g._set_base(m, d2, *xy, yaw)
         # Solve with the hands leaning towards level first. Straight down, the arm can turn the hand
@@ -198,17 +206,32 @@ def plan(w, ctrl, spot, edges, tries=700, seed=0):
         base = q[:3].copy()
         g._set_base(m, d2, *base)
         at_pose, segs, bad = {first: (q[3:9], q[9:])}, {}, hit(w, c2, d2, q[3:9], q[9:])
+        lat = off / np.linalg.norm(off)
+        leans = {first: 0.0}
         for order in (range(first + 1, len(lay)), range(first - 1, -1, -1)):
             prev = at_pose[first]
             for i in order:
                 if bad:
                     break
-                a = [follow(c2, d2, sd, prev[j], lay[i][0] + o, toed(R, o, toe)) for j, (sd, o) in enumerate(((R_, off), (L_, -off)))]
-                if a[0] is None or a[1] is None or len(a[0]) != len(a[1]):
-                    bad = f"an arm can't follow to pose {i} of {len(lay)}, way {way}"
+                was = leans[i - 1 if i > first else i + 1]
+                goals = [lay[i][0]]
+                if i == len(lay) - 1:  # backing off from the garment: whichever way is free
+                    goals += [lay[i - 1][0] + x for x in BACK_OFF]
+                elif i == 0:  # where it comes from, above the drawer: nearer to the robot will do too
+                    goals += [lay[0][0] + x for x in COME_FROM]
+                for goal, lean_i in ((x, was + y) for x in goals for y in LEANS if abs(was + y) < 1.1):
+                    Ri = rot(lat, lean_i) @ R
+                    a = [follow(c2, d2, sd, prev[j], goal + o, toed(Ri, o, toe)) for j, (sd, o) in enumerate(((R_, off), (L_, -off)))]
+                    if a[0] is None or a[1] is None or len(a[0]) != len(a[1]):
+                        bad = f"an arm can't follow to pose {i} of {len(lay)}, way {way}"
+                        continue
+                    both = list(zip(*a))
+                    bad = next((x for x in (hit(w, c2, d2, *b) for b in both) if x), None)
+                    if not bad:
+                        leans[i] = lean_i
+                        break
+                if bad:
                     break
-                both = list(zip(*a))
-                bad = next((x for x in (hit(w, c2, d2, *b) for b in both) if x), None)
                 if i > first:
                     segs[i] = both
                 else:
@@ -223,7 +246,7 @@ def plan(w, ctrl, spot, edges, tries=700, seed=0):
         pl = Plan(held, base, [segs[i] for i in range(len(lay))], at, way, apart)
         edge_y = garment[1] - size[1] / dr.SEGMENTS / 2
         grasp = np.array([garment[0], edge_y + pa.NUDGE, garment[2]])
-        levels = [lev for out_by in (0.02, 0.0, 0.04) if (lev := turn_level(c2, d2, base, at_pose[0], lay[0][0], R, off, toe, h, out_by))]
+        levels = [lev for out_by in (0.02, 0.0, 0.04) if (lev := turn_level(c2, d2, base, at_pose[0], lay[0][0], rot(lat, leans[0]) @ R, off, toe, h, out_by))]
         if not levels:
             why["can't turn it level"] += 1
             continue
@@ -240,17 +263,31 @@ def plan(w, ctrl, spot, edges, tries=700, seed=0):
         if drag:  # by the right hand alone
             g._set_base(m, d2, *base)
             d2.qpos[c2.qadr[L_]] = at_pose[0][1]
-            prev, ok = pl.lay[-1][-1][0], True
-            for pp, RR in drag:
-                path = follow(c2, d2, R_, prev, pp, RR)
-                if path is None:
-                    ok = False
+            # Like it was while laying, or steeper, whichever keeps the wrist off the drawer's front all the way, also pressed further down
+            for RR in [drag[0][1]] + [g.tcp_frame(-np.cos(x) * Z + np.sin(x) * Y, sg * X) for x in np.radians((0, 20, 40)) for sg in (1, -1)]:
+                d2.qpos[c2.qadr[L_]] = at_pose[0][1]
+                prev, ok, pl.drag, way_there = pl.lay[-1][-1][0], True, [], []
+                for k, (pp, _) in enumerate(drag):
+                    if k:
+                        path = follow(c2, d2, R_, prev, pp, RR)
+                    else:
+                        q, e = c2._ik_search(R_, pp, RR, 120, 0.004)
+                        path = [q] if e < 0.006 else None
+                    if path is None:
+                        ok = False
+                        break
+                    prev = path[-1]
+                    pl.drag.append(prev)
+                    way_there += path
+                lower = np.r_[DEEPER, np.zeros(len(prev) - 1)]
+                if ok and not any(hit(w, c2, d2, x - low, at_pose[0][1]) for x in way_there[1:-1] for low in (0 * lower, lower)):
                     break
-                prev = path[-1]
-                pl.drag.append(prev)
+                ok = False
             if not ok:
-                why["can't drag it back from there"] += 1
+                why["can't push it to the back from there"] += 1
                 continue
+            if w.stays:
+                return pl, {**why, "tries": t + 1}
             if holder(base, pl.drag, 0):
                 pl.hold = holder.found[tuple(base)]
             elif any(hit(w, c2, d2, x, at_pose[0][1]) for x in pl.drag):
@@ -356,6 +393,14 @@ def pick(w, ctrl, tr, pl):
     return True
 
 
+def stand_firm(m, base):
+    """The wheels hold the base where it is meant to stand (None: no longer). With nothing but a commanded speed of zero, the
+    simulated base creeps away from a steady push, 10 cm while a fold is laid down. Motors that hold their angle don't."""
+    for j, v, k in zip(("base_x", "base_y", "base_yaw"), (0.0, 0.0, 0.0) if base is None else base, (8000.0, 8000.0, 3000.0)):
+        i = m.joint(j).id
+        m.jnt_stiffness[i], m.qpos_spring[m.jnt_qposadr[i]] = (0.0, 0.0) if base is None else (k, v)
+
+
 def place(w, ctrl, spot, tr, pl):
     m, d = w.m, w.d
     tr.result |= dict(way=pl.way, two_hands=True, apart_cm=round(100 * pl.apart), drawer_held=pl.hold is not None)
@@ -380,6 +425,7 @@ def place(w, ctrl, spot, tr, pl):
     base = pl.base
     g.drive_base(ctrl, base[0], pa.CLEAR_Y, base[2], clear_y=pa.CLEAR_Y)
     g.drive_base(ctrl, *base, clear_y=None, speed=0.25)
+    stand_firm(m, base)
     ctrl.run(0.5)
     if not all(holds(w)):
         tr.notes.append(f"lost hold while carrying (right, left: {holds(w)})")
@@ -420,5 +466,6 @@ def place(w, ctrl, spot, tr, pl):
     tr.result["drawer_slid_cm"] = round(100 * float(was - q_drawer()), 1)
     q = [raised(d.qpos[ctrl.qadr[s]], 0.12, ctrl, s) for s in (R_, L_)]
     play(ctrl, [tuple(q)], 1.0)
+    stand_firm(m, None)
     g.drive_base(ctrl, base[0], pa.CLEAR_Y, base[2], clear_y=None)
     return True

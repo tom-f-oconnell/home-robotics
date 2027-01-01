@@ -53,7 +53,7 @@ class Result:
 
 def too_dark(light) -> bool:
     """For a picture's sensor.Exposure: too grainy to judge the lens by."""
-    return light is not None and (light.gain > 6 or light.short < 0.7)
+    return light is not None and (light.gain > 8 or light.short < 0.7)
 
 
 def detail(im) -> np.ndarray:
@@ -71,7 +71,7 @@ def detail(im) -> np.ndarray:
     mean = cv2.resize(c, size, interpolation=cv2.INTER_AREA)
     band = cv2.resize((b - c) ** 2, size, interpolation=cv2.INTER_AREA)
     grain = cv2.resize(cv2.GaussianBlur((g - a) ** 2, (0, 0), 1), size, interpolation=cv2.INTER_AREA)  # noise, of which a bit is left in the band
-    return np.sqrt(np.maximum(band - 0.05 * grain, 0)) / (mean + 0.02)
+    return np.sqrt(np.maximum(band - 0.026 * grain, 0)) / (mean + 0.02)
 
 
 def near(left, right, share=0.075) -> np.ndarray:
