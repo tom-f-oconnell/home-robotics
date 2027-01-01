@@ -17,7 +17,10 @@ import math
 
 import numpy as np
 
+from .robot import CLEARANCE
+
 CELL = 0.10  # m
+TIGHT = 3.0  # a stretch with next to no room costs this many times more than a roomy one
 TOUCH = 0.008  # m the final route keeps from everything, all along it
 # 16 headings whose straight moves end exactly on the lattice
 MOVES = [(1, 0), (2, 1), (1, 1), (1, 2), (0, 1), (-1, 2), (-1, 1), (-2, 1), (-1, 0), (-2, -1), (-1, -1), (-1, -2), (0, -1), (1, -2), (1, -1), (2, -1)]
@@ -34,21 +37,33 @@ class Navigator:
         self.turn_cost, self.reverse_cost, self.bounds = turn_cost, reverse_cost, bounds or (-6, 6, -6, 6)
         self.last, self._now = {}, None
         self.touch = TOUCH
+        self.room = None  # m: prefer ways and places that keep this far from everything, for a robot that isn't sure where it stands
 
     # -------------------------------------------------------------- the search
     def _cost(self, a, b):
         dx, dy = b[0] - a[0], b[1] - a[1]
         back = math.cos(a[2]) * dx + math.sin(a[2]) * dy < 0
-        return math.hypot(dx, dy) * (self.reverse_cost if back else 1.0) + self.turn_cost * abs(_wrap(b[2] - a[2]))
+        far = math.hypot(dx, dy) * (self.reverse_cost if back else 1.0) + self.turn_cost * abs(_wrap(b[2] - a[2]))
+        return far if self.room is None else far + TIGHT * (far + 0.03) * self._narrow.get(self._key(a) + self._key(b), 0.0)
+
+    @staticmethod
+    def _key(p):
+        return round(p[0], 2), round(p[1], 2), round(_wrap(p[2]), 2)
+
+    def tight(self, p) -> float:
+        """How little room there is round the robot at a pose the search has looked at: 0 with `room` to spare, 1 at CLEARANCE or less."""
+        return 0.0 if self.room is None else min(1.0, max(0.0, (self.room - self._near.get(self._key(p), self.room)) / (self.room - CLEARANCE)))
 
     def _ok(self, p):
-        k = (round(p[0], 2), round(p[1], 2), round(_wrap(p[2]), 2))
+        k = self._key(p)
         if k not in self._seen:
             r = self._r
             good = not (r.keep_out is not None and r.keep_out(*p)) or (self._tight and math.hypot(p[0] - self._s[0], p[1] - self._s[1]) < 0.3)
             if good:
-                for q, dist in r.near_things(p, self._carried).items():
-                    if dist < self._start_near.get(q, 1.0) - 0.005:
+                near = r.near_things(p, self._carried, self.room or CLEARANCE)
+                self._near[k] = min(near.values(), default=self.room or CLEARANCE)
+                for q, dist in near.items():
+                    if dist < min(CLEARANCE, self._start_near.get(q, 1.0) - 0.005):
                         good = False
                         names = [r.m.geom(i).name or r.m.body(r.m.geom_bodyid[i]).name for i in q]
                         self.last["blocked"] = names
@@ -63,7 +78,12 @@ class Navigator:
         dyaw = _wrap(b[2] - a[2])
         n = int(max(math.hypot(b[0] - a[0], b[1] - a[1]) / step, abs(dyaw) / 0.13, 1))
         order = [1.0, *np.linspace(0, 1, n + 1)[1:-1]]  # the end first: it's the likeliest to fail
-        return all(self._ok((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * dyaw)) for t in order)
+        way = [(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * dyaw) for t in order]
+        if not all(map(self._ok, way)):
+            return False
+        if self.room is not None:
+            self._narrow[self._key(a) + self._key(b)] = max(map(self.tight, way))
+        return True
 
     def _legs(self, p, q):
         """Turn, drive straight, turn; the two ways of facing the drive, the shorter turns first."""
@@ -97,6 +117,7 @@ class Navigator:
         if now == self._now:
             return
         self._now, self._r, self._carried, self._seen, self.last = now, robot, carried, {}, {}
+        self._near, self._narrow = {}, {}
         s = self._s = tuple(map(float, robot.base_pose()))
         self._start_near = robot.near_things(s, carried)
         # A robot that has just corrected where it thinks it stands may find itself a little too near something: let it out again

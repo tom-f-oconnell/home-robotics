@@ -13,6 +13,7 @@ export MUJOCO_GL=egl
 python sim/dishwasher_cycle/run_cycle.py --robot tall_onepost pitch_onepost --seeds 0 1 2
 python sim/dishwasher_cycle/run_cycle.py --dishwasher real --video outputs/cycle     # 10 times real speed
 python sim/dishwasher_cycle/run_cycle.py --only pod --empty       # racks, pod, lid, door, press, open or pull
+python sim/dishwasher_cycle/run_cycle.py --camera --seeds 61       # nothing told: the robot finds it all by camera
 python sim/dishwasher_cycle/load_then_start.py --robot tall_onepost --type dinner_plate   # after another task
 python -m pytest sim/dishwasher_cycle/tests
 ```
@@ -42,6 +43,54 @@ while working on it:
 - After the loading task (one dinner plate), both robots started the machine in the same simulation (one run each,
   with earlier code).
 
+## By camera
+
+With `--camera` (`sight.by_camera` from code) the robot isn't told where anything is. The dishwasher stands a few mm and up to
+0.4 degrees off the map, the bucket up to 5 cm, the button up to 2 cm; the wheels drift, and both cameras sit 3 mm and
+0.3 degrees per axis (1 sigma, one error per run) from where the robot thinks.
+
+Whole routine (start, then reopen) on layouts not used before, `run_cycle.py --camera`:
+
+| Layout | Robot | Dishwasher | Button | Result | Tries for the pod | Simulated time |
+| --- | --- | --- | --- | --- | --- | --- |
+| 91 | `pitch_onepost` | realistic | top | passed | 2 | 17 min |
+| 92 | `tall_onepost` | realistic | front | passed | 1 | 12 min |
+| 93 | `pitch_onepost` | simple | front | passed | 2 | 22 min |
+| 94 | `tall_onepost` | simple | top | passed | 1 | 12 min |
+| 95 | `pitch_onepost` | simple | top | passed | 1 | 14 min |
+
+So 5 of 5, no dish fell, one run each. Earlier versions passed 8 of the 10 runs that finished (layouts 61 to 83; an eleventh ran out of
+memory). Both failures were the detergent lid: once the robot pushed beside it, once a pod leaned in the cup. Both were fixed before the runs
+in the table. With exact positions the same routine takes about 8 minutes (layout 12, both robots, simple dishwasher: 2 of 2 with this code);
+most of the extra time goes to finding a pod that can be gripped.
+
+| What | How it is found |
+| --- | --- |
+| its own place | the head camera, by the edges of the furniture (`robot/vision/landmarks.py`) |
+| dishwasher, door angle, racks | roughly by stereo depth, then by their known edges; a rack that is out holds the door flat |
+| bucket, button, lid | by colour and size, within a few cm of the map |
+| pods in the bucket | two pictures by the wrist camera; corners give places a pod could be, the edges in both pictures decide (`robot/vision/pods.py`) |
+| the detergent cup | its rim and the open lid's edges, by the wrist camera from 30 cm, to about 1 mm. Looked at again with the pod over it, and before pushing the lid, because the wheels can be a few cm off after a drive |
+| pod in the cup | by its colour. A white one hardly shows in the white cup: there it counts that it was let go over the cup and none lies beside it |
+| pod in the hand | the gripper stays open by a pod's width |
+| where the hand has moved a rack, the door or the lid | the arm's joints on the way, then another look |
+| button pressed | the arm's motors push 9 N more than it takes to move |
+
+The dishwasher doesn't move, so once the cup has told where it stands, later differences correct the robot's own place.
+
+If a pod leans or stands in the cup, or the lid won't shut, the robot pushes the pod over and presses it down with closed fingers; only a pod
+that lies flat lets them go all the way down. Tried with a pod set on its edge in the cup.
+
+Still taken as known: the shapes and colours of the dishwasher, bucket and pods, the arms' joint angles, where the dishes stand in the racks
+(the robot has loaded them), and when the wash is over. The sizes of the camera and wheel errors are guesses. `run_cycle.py` scores by how things
+really are, not by what the robot thinks.
+
+Lessons:
+
+- The hand has to come off the lid's ridge before it goes up, or it lifts the door with it.
+- Two pods can't be in one place: of two finds that overlap the surer one stays. That removed most false finds.
+- Pods often lie too close together for the fingers, also with exact positions. The hand may push neighbours up to 7 mm aside, or stirs.
+
 ## Using it from another task
 
 ```python
@@ -53,6 +102,9 @@ c.machine.finish_wash()                    # jump to the end of the run
 c.reopen(("lower",))                       # door open, lower rack out; then unload it
 c.step("push lower rack in", c.push_rack, "lower"); c.step("pull upper rack out", c.pull_rack, "upper")
 ```
+
+By camera: `c, s = sight.by_camera(m, d, "tall_onepost", seed)` instead of `for_robot`, then `s.look()`. `c.machine` is then what the robot
+believes and `c.machine.real` what is so; `s.b` is its `Belief`, so a task that already has one needs the two joined (not done yet).
 
 With `scene.WORKING` the racks roll at 15 N instead of 25 N. `scene.BUCKET = False` leaves the pods out.
 
@@ -71,7 +123,7 @@ With `scene.WORKING` the racks roll at 15 N instead of 25 N. `scene.BUCKET = Fal
 
 ## What is assumed
 
-Positions come from the simulator, not cameras. None of these were measured on a real machine
+Without `--camera` positions come from the simulator. None of these were measured on a real machine
 (all are constants in `sim/dish_unloading/dish_unloading/working_dishwasher.py`):
 
 - racks 15 N to roll; door 6 kg, springs carry 75% of it, friction holds the rest

@@ -218,6 +218,11 @@ def plan_down(robot, hand, options, ignore=(), carried=(), max_checks=600, max_r
                 if room < 0.012:
                     bad = "self " + " ".join(who)
                     break
+                if robot.bump_force is not None:  # it goes by its own eyes: the arm keeps off things by more than they can be out of place
+                    near = robot.arm_near(d2, ignore)
+                    if near:
+                        bad = "close " + " ".join(near)
+                        break
         if bad:
             failed[cell] = failed.get(cell, 0) + 1
             stats[bad] = stats.get(bad, 0) + 1
@@ -240,7 +245,7 @@ def plan_down(robot, hand, options, ignore=(), carried=(), max_checks=600, max_r
             stats["no_route"] = stats.get("no_route", 0) + 1
             stats["route_why"] = getattr(getattr(robot, "navigator", None), "last", None)
             continue
-        cost = robot.path_cost([tuple(b0)] + route) + o.get("cost", 0.0)
+        cost = robot.path_cost([tuple(b0)] + route) + o.get("cost", 0.0) + (nav.tight(base) if nav is not None else 0.0)
         if best is None or cost < best["cost"]:
             best = {"cost": cost, "base": base, "q": row[5:].copy(), "z0": float(row[2]), "option": int(i)}
     return best

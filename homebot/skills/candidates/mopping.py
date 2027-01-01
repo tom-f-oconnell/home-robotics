@@ -9,7 +9,7 @@ import numpy as np
 from homebot import coverage
 from homebot.core import Check, SkillResult, skill
 from homebot.robot import tcp_frame
-from homebot.eyes import sees
+from homebot.eyes import look, sees
 from homebot.skills.manipulation import OTHER, holding_checks, item_bodies
 
 SWEEP = 0.28  # m/s of the hand along a stroke
@@ -496,9 +496,9 @@ class _Button:
         look_at(self.ctx, self.item)
         # what worked before comes first, at this angle and then at others
         order = list(dict.fromkeys(([self.known[key]] if key in self.known else []) + list(self.known.values()) + self.ANGLES))
-        blocked = 0
+        blocked = pushed = 0
         for choice in order:
-            if blocked >= 8:  # plenty of ways to stand in front of the button, none to get there
+            if blocked >= 8 or pushed >= 4:  # plenty of ways to stand in front of the button, none to get there
                 break
             line = [self._poses(choice, b) for b in (0.05, 0.03, 0.015, 0.0, -0.01)]
             goal, self.why[choice] = self._joints(line)
@@ -516,6 +516,7 @@ class _Button:
             if got > 0:
                 return got, choice
             self.why[choice] = "pushed, but the button did not go down"
+            pushed += 1  # the button is not where it seems: more ways in won't help
         self.failed += 1
         why = [str(v).split(":")[0] for v in self.why.values()]
         self.ctx.note("could not press the button", angle=key, tried={v: why.count(v) for v in set(why)})
@@ -946,9 +947,14 @@ def hang_up_tool(ctx, item: str = "swiffer_wetjet", hand: str = "right", run_in:
     pole.on_floor(False)
     why = _drive(ctx, [base_for(run_in)])
     r.wait(0.5)
-    look_at(ctx, item)
-    p, R = ctx.world.pose(item)
-    off, up = float(np.linalg.norm(p[:2] - home[:2])), float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1))))
+    for _ in range(3 if sees(ctx) else 1):  # one look can be off; a closer one then
+        look(ctx, item, size=(1080, 1920))
+        p, R = ctx.world.pose(item)
+        off, up = float(np.linalg.norm(p[:2] - home[:2])), float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1))))
+        if off < 0.05 and up < 12:
+            break
+        find_place(ctx, anyway=True)
+    head_up(ctx)
     ctx.tools.mark_seen(item, p, place="home")
     return SkillResult.from_checks([
         Check("stands_in_holder", off < 0.05 and up < 12, {"off_m": round(off, 3), "lean_deg": round(up, 1)}, "5 cm, 12 deg", "sim_state",
