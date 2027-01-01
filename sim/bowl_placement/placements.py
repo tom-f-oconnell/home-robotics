@@ -123,8 +123,8 @@ class Shape:
 
 # --------------------------------------------------------------------------------- the scene
 # A printed stand that holds a bowl on edge above the tines, its opening STAND_TILT degrees from straight up, its upper rim free.
-# Two rods in a V in front of the rim, a cradle under it, a stop behind it. One size for all bowls here.
-STAND_TILT = 122
+# One size for all bowls here.
+STAND_TILT = 125
 STAND_AT = ()  # (heading, x, y) in the lower rack of where the rim's lowest point rests, one for each stand; set before building a scene
 STAND_Z = 0.072  # just above the tines
 
@@ -136,23 +136,38 @@ def stand_frame(heading):
     return np.c_[n, v, np.cross(n, v)]
 
 
-def stand_rods():
-    """[(from, to)] in the stand's frame, metres."""
+def stand_boxes():
+    """[(centre, half sizes, axes or None)] in the stand's frame, metres: the printed stand (robot/cad/handheld/bowl_stand.py) without its feet.
+    A V in front of the rim; on each side a cradle under it, a stop behind it and a post in front of the V."""
     out = []
     for s in (1, -1):
-        out += [((0.006, s * 0.020, -0.004), (0.006, s * 0.092, 0.140)),  # V in front of the rim
-                ((0.006, s * 0.040, 0.007), (-0.042, s * 0.040, 0.007)),  # cradle
-                ((-0.042, s * 0.040, 0.007), (-0.054, s * 0.040, 0.030))]  # stop behind it
-    return out + [((-0.042, 0.040, 0.007), (-0.042, -0.040, 0.007)), ((0.006, 0.020, -0.004), (0.006, -0.020, -0.004))]
+        a, b = np.array([0.006, s * 0.020, -0.004]), np.array([0.006, s * 0.092, 0.140])
+        u = (b - a) / np.linalg.norm(b - a)
+        w = np.cross(u, X) * np.sign(np.cross(u, X)[1]) * s  # outwards
+        out.append(((a + b) / 2 + 0.002 * w, (0.0025, 0.0045, np.linalg.norm(b - a) / 2), np.c_[X, np.cross(u, X), u]))
+        v = s * 0.043
+        out += [((-0.019, v, 0.0045), (0.022, 0.004, 0.005), None),  # cradle
+                ((0.0115, v, 0.025), (0.003, 0.004, 0.025), None)]  # post
+        t = np.array([-0.011, 0, 0.0215])
+        t /= np.linalg.norm(t)
+        out.append((np.array([-0.0485, v, 0.020]), (0.0025, 0.004, 0.012), np.c_[np.cross(Y, t), Y, t]))  # stop
+    return out + [((0.006, 0, 0.0015), (0.0025, 0.052, 0.008), None)]
 
 
 def stand_xml():
-    txt = ""
+    txt, box = "", '<geom class="fixture" type="box" pos="{}" quat="{}" size="{}" density="1200" rgba="0.95 0.5 0.1 1"/>'
+    nums = lambda v: " ".join(f"{x:.6f}" for x in v)  # noqa: E731
     for h, x, y in STAND_AT:
-        F, o = stand_frame(h), np.array([x, y, STAND_Z])
-        for a, b in stand_rods():
-            a, b = o + F @ a, o + F @ b
-            txt += f'<geom class="fixture" type="capsule" fromto="{a[0]} {a[1]} {a[2]} {b[0]} {b[1]} {b[2]}" size="0.0025" density="1200" rgba="0.95 0.5 0.1 1"/>'
+        F, o, q = stand_frame(h), np.array([x, y, STAND_Z]), np.zeros(4)
+        for c, half, A in stand_boxes():
+            mujoco.mju_mat2Quat(q, (F @ (np.eye(3) if A is None else A)).ravel())
+            txt += box.format(nums(o + F @ c), nums(q), nums(half))
+    if STAND_AT:  # the rails that join the stands and sit on the tines
+        mujoco.mju_mat2Quat(q := np.zeros(4), np.eye(3).ravel())
+        for s in (1, -1):
+            x = STAND_AT[0][1] + s * 0.043
+            txt += box.format(nums([x, -0.003, 0.0645]), nums(q), nums([0.004, 0.206, 0.0045]))
+            txt += box.format(nums([x, -0.018, 0.066]), nums(q), nums([0.004, 0.020, 0.006]))  # where the two halves are screwed together
     return txt
 
 

@@ -19,18 +19,24 @@ from shape import Fit
 from slam import compose, inverse, wrap
 
 
-def before(r, middle, half, gap=(0.30, 1.0), side=None):
-    """The reachable place nearest by from which the robot faces the thing, close up. side: only within 40 degrees of this direction from it."""
+def before(r, middle, half, gap=(0.30, 1.0), side=None, off_by=None, tall=None):
+    """The reachable place nearest by from which the robot faces the thing, close up. side: only within 40 degrees of this direction from it.
+    off_by: rather this far off than close up, m. tall: cells of r's map (bool) that can't be looked over: only where none is in between."""
     c, half = np.asarray(middle[:2], float), np.asarray(half[:2], float)
     xs, ys = r.f.centre(np.arange(r.N) * STEP, np.arange(r.N) * STEP)
     X, Y = np.meshgrid(xs, ys)
     off = np.hypot(np.maximum(np.abs(X - c[0]) - half[0], 0), np.maximum(np.abs(Y - c[1]) - half[1], 0))
     there = np.ones(X.shape, bool) if side is None else np.cos(np.arctan2(Y - c[1], X - c[0]) - side) > math.cos(0.7)
+    if tall is not None:
+        u = np.linspace(0, 1, 50)[:, None, None]
+        px, py = X + (c[0] - X) * u, Y + (c[1] - Y) * u
+        q = np.clip(r.f.cell(np.stack([px, py], -1)), 0, r.f.n - 1)
+        there &= ~(tall[q[..., 1], q[..., 0]] & (np.hypot(px - c[0], py - c[1]) > half.max() + 0.2)).any(0)
     best = None
     for h in range(16):
         turn = np.abs(wrap(np.arctan2(c[1] - Y, c[0] - X) - HEAD[h]))
         ok = (off > gap[0]) & (off < gap[1]) & (turn < 0.45) & np.isfinite(r.dist3[h]) & there
-        cost = np.where(ok, r.dist3[h] + 2.0 * off + 3.0 * turn, np.inf)
+        cost = np.where(ok, r.dist3[h] + 2.0 * (off if off_by is None else 2 * np.abs(off - off_by)) + 3.0 * turn, np.inf)
         k = int(cost.argmin())
         if np.isfinite(cost.flat[k]) and (best is None or cost.flat[k] < best[0]):
             best = (cost.flat[k], np.ravel_multi_index((h, *np.unravel_index(k, cost.shape)), r.dist3.shape))

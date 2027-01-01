@@ -143,6 +143,7 @@ def tuck_rag(ctx, hand, z=1.30, aside=False):
         if r.swing_to(hand, q, carried=carried_bodies(ctx)):
             return
     r.swing_to(hand, r.home_joints(hand), carried=carried_bodies(ctx))
+    r.raise_arm(hand, max(0.0, z - r.tcp_pose(hand)[0][2]))  # the stretched arm may not have had room to go up
 
 
 @skill(start="the hand is empty; the box has a fresh rag", success="the hand holds one rag by its fold", recovery="take the next one",
@@ -752,7 +753,7 @@ def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str 
         rows[top] = {"moved": out, "aside_s": round(t1 - t0)}
         for kind in kinds:
             if len(ctx.memory.setdefault("used_rags", [])) >= ctx.tools.get("used_rags")["holds"]:
-                checks += empty_used_cloths(ctx, hamper).checks
+                empty_used_cloths(ctx, hamper)  # what stays behind is tried again at the end
             t1 = r.d.time
             for fn, how in ((fetch_cloth, {}), (dampen_cloth, {"wetness": wetness})):
                 res = fn(ctx, **how)
