@@ -23,7 +23,9 @@ def main():
     ap.add_argument("--robot", default="tall_onepost")
     ap.add_argument("--hands", nargs="+", default=["right", "left"])
     ap.add_argument("--sanitize", action="store_true")
-    ap.add_argument("--strokes", type=int, default=10)
+    ap.add_argument("--strokes", type=int)
+    ap.add_argument("--sink", action="store_true", help="at the kitchen sink instead of the counter station")
+    ap.add_argument("--tap", default="lever", choices=("lever", "sensor", "none"), help="none: the two-tub insert, no tap")
     ap.add_argument("--film")
     a = ap.parse_args()
     os.environ["HOMEBOT_ROBOT"] = a.robot
@@ -34,10 +36,11 @@ def main():
     from homebot.scenes import SCENES
 
     skills.load_candidates()
+    kw0 = {} if a.strokes is None else dict(strokes=a.strokes)
     for seed in a.seeds:
         t = time.time()
-        ctx, env, _ = SCENES["hand_washing"].setup(seed, None)
-        name = f"wash_{a.robot}_{seed}"
+        ctx, env, _ = SCENES["sink_washing" if a.sink else "hand_washing"].setup(seed, None, **(dict(insert=True) if a.sink and a.tap == "none" else {}))
+        name = f"{'sink' if a.sink else 'wash'}_{a.robot}_{seed}"
         if a.film:
             import imageio.v2 as imageio
             import mujoco
@@ -57,14 +60,25 @@ def main():
                     vid.append_data(np.hstack(pair))
 
             env.hooks.append(shoot)
+        if a.sink:
+            env.props["wash"].sensor = a.tap == "sensor"
         t0, secs = env.data.time, {}
-        for h in a.hands:
+        for h in a.hands if not a.sink else ():
             s0 = env.data.time
-            r = run_skill(ctx, "wash_hand", dict(hand=h, sanitize=a.sanitize, strokes=a.strokes))
+            r = run_skill(ctx, "wash_hand", dict(hand=h, sanitize=a.sanitize, **kw0))
             secs[h] = round(env.data.time - s0, 1)
             print(seed, h, "ok" if r.ok else r.failure, r.outputs.get("traceback", ""), [(c.name, c.value) for c in r.checks], secs[h], "s with the drive,", r.outputs.get("seconds"), "s at the station", flush=True)
-        names = [f"{h}_washed" for h in a.hands] + ["motor_stays_dry", "no_self_contact", "no_stray_contact"]
-        final = SCENES["hand_washing"].final_checks_run(ctx, names)
+        if a.sink and a.tap == "none":
+            for skill, kw in (("wash_hand", dict(station="sink_insert", **kw0)), ("wipe_on_towel", {})):
+                for h in a.hands:
+                    s0 = env.data.time
+                    r = run_skill(ctx, skill, dict(hand=h, **kw))
+                    print(seed, skill, h, "ok" if r.ok else r.failure, r.outputs.get("traceback", ""), [(c.name, c.value) for c in r.checks], round(env.data.time - s0, 1), "s", flush=True)
+        elif a.sink:
+            r = run_skill(ctx, "wash_at_sink", dict(hands="both" if len(a.hands) == 2 else a.hands[0], tap_kind=a.tap, **kw0))
+            print(seed, "ok" if r.ok else r.failure, r.outputs.get("traceback", ""), [(c.name, c.value) for c in r.checks], r.outputs.get("seconds"), "s", r.outputs.get("steps_s"), flush=True)
+        names = [f"{h}_washed" for h in a.hands] + ["motor_stays_dry", "no_self_contact", "no_stray_contact"] + ["tap_shut"] * a.sink
+        final = SCENES["sink_washing" if a.sink else "hand_washing"].final_checks_run(ctx, names)
         for c in final:
             print("  ", c.name, c.passed, json.dumps(c.value, default=str)[:300])
         print(seed, "PASS" if all(c.passed for c in final) else "FAIL", f"{env.data.time - t0:.0f} s of robot time, {time.time() - t:.0f} s to run", flush=True)

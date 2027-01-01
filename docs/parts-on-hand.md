@@ -35,7 +35,7 @@ If all but the last two work out, that's about $486 less from the guide, minus $
 | Part | Why not, or what for |
 | --- | --- |
 | ODrive v3.6, 24 V version, with a 100 W, 2 ohm brake resistor | Shuts off above 25.7 V, and the battery sits near 26.5 V. Can test a wheel motor from the bench supply |
-| 6374 motor, probably 170 KV, with hall sensors | Each lift comes with its own stepper |
+| 6374 motor, probably Mingchuan, 170 KV, 63 mm across, 10 mm shaft, 7 pole pairs, with hall sensors | Could drive one lift, but a lift gains little from it ([comparison](../sim/lift_drive/README.md)) |
 | AS5048A magnetic encoder, and one that looks like an AS5600 | Spare |
 | Jetson Nano 2GB | Too small for the vision models |
 | Raspberry Pi 4B, at least 3 in all (one 4 GB, the others not checked) | The 4 GB one is the cheaper [robot computer](../BUYING_GUIDE.md#the-robots-computer), which leaves about $35 to buy. The others: cameras and motor commands |
@@ -47,3 +47,18 @@ If all but the last two work out, that's about $486 less from the guide, minus $
 | 16-tooth pulleys for 10 mm belt, three belts, a clamp coupler | Sizes not known; the 5 m belt is only 6 mm wide |
 | Prusa MK3S | Prints the parts, with the nozzle above for carbon-filled filament |
 | PCs with an RTX 2070 and an RTX 3060 | Simulation and vision models. Either can be the Raspberry Pi's helper |
+
+## Why the cable machine may have cut out at 10 to 15 lbf
+
+From the [epuller](https://github.com/tom-f-oconnell/epuller) notes, the FreeCAD file of November 2025 and [ODrive's 0.5.6 source](https://github.com/odriverobotics/ODrive/tree/fw-v0.5.6). The firmware version and settings used are not known, so these are suspects, not findings.
+
+The cable drum is 1 in across, so 44 to 67 N (10 to 15 lbf) is 0.56 to 0.85 N·m, or 12 to 17 A with a 170 KV motor. The motor itself can do that easily.
+
+| Suspect, at default settings | What it does | Fits? |
+| --- | --- | --- |
+| Motor current limit 10 A | Gives way above about 38 N (8.6 lbf), less with cable wound on the drum. Doesn't switch off | Right force |
+| Speed limit 2 turns a second | Switches off above 2.4 turns a second, so when the cable is pulled out faster than 0.19 m/s (7.5 in/s) | Right moment: only when pulling back |
+| Brake resistor off, and no current allowed back into the supply | Switches off once pulling back makes more power than the windings burn, about 2 turns a second at 10 A | Right moment too |
+| Encoder misaligned | Less force for the same current, and a "spinout" error when pulled back | Possible |
+
+`dump_errors(odrv0)` right after it stops tells them apart: overspeed, DC bus over-regen current, or spinout. To fix the first three: raise the current limit, raise or switch off the speed limit, and switch on the brake resistor with its real value of 2 ohms.

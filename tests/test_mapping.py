@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "robot" / "mapping"
 import things  # noqa: E402
 from floor_map import CELL, FREE, TAKEN, UNKNOWN, FloorMap, squareness, view  # noqa: E402
 from route import Routes  # noqa: E402
-from slam import compose, inverse  # noqa: E402
+from slam import compose, inverse, wrap  # noqa: E402
 
 BODY = (-0.583, 0.070, 0.277)  # both robots' base
 F, SIZE = 690.0, (720, 960)
@@ -330,6 +330,21 @@ def test_it_knows_which_loose_thing_is_in_its_way(things, which):
         assert (got[2][i[:, 1], i[:, 0]] == 10**6).all() and (st[i[:, 1], i[:, 0]] == FREE).all()  # not on the way through, nor in a wall
 
 
+@pytest.mark.parametrize("start", [(-1.5, 1.3, 0.0), (-1.5, -1.3, 0.0), (-0.3, 1.3, -math.pi / 2)])
+def test_it_stands_square_to_the_opening_to_pick_up_what_lies_behind_it(start):
+    """Slanting against the post there was no room left for the arms (house 77)."""
+    from types import SimpleNamespace
+
+    from clear_way import ClearWay, loose_things
+
+    m, st = room_and_passage([(0.75, 0.95, -0.25, 0.25)])
+    w = ClearWay(SimpleNamespace(map=m, pose=np.array(start), b=SimpleNamespace(body=BODY)))
+    t = loose_things(m, st)[0]
+    r = Routes(st, m, np.array(start), BODY, 0.05)
+    x, y, a = r.pose(w.stand(t, r))
+    assert x < 0.2 and abs(math.atan2(-y, t.mid[0] - x)) < 0.3 and abs(wrap(a)) < 0.6
+
+
 def test_it_lays_a_thing_where_it_shuts_nothing_off():
     """Two openings, one on the way it is about to go and one that it will need later."""
     from types import SimpleNamespace
@@ -378,3 +393,42 @@ def test_what_it_carried_off_is_bare_floor_afterwards():
     m.laid.append((1.5, 0.8, 0.1))
     st = m.draw(poses)
     assert st[i] == FREE and st[tuple(m.cell((1.5, 0.8))[::-1])] == TAKEN
+
+
+def test_it_doesn_t_keep_turning_into_the_same_chair():
+    from types import SimpleNamespace
+
+    from explore import Explorer
+
+    e = Explorer.__new__(Explorer)
+    e.b, e.map, e.hit_turning = SimpleNamespace(body=BODY), FloorMap(12), []
+    st = np.full((e.map.n, e.map.n), FREE, np.uint8)
+    p = np.array([0.0, 0.0, 0.7])
+    e.hit_turning.append((0.01, 0.0, 0.72, 1.0))
+    assert not e._hits(p, 0.3)
+    e.hit_turning.append((0.0, 0.01, 0.68, 1.0))
+    assert e._hits(p, 0.3) and not e._hits(p, -0.3) and not e._hits(p, 0.0) and not e._hits(p + [0.5, 0, 0], 0.3)
+    tried = []
+    for _ in range(12):
+        a, _ = e._retreat(st, p, tried)
+        assert a <= 0.05
+
+
+def test_it_clears_the_way_to_the_goal_that_it_came_for():
+    """Two things bar two openings. Close to the first, the other goal looks nearer: it must not go off to that one."""
+    from types import SimpleNamespace
+
+    from clear_way import ClearWay
+
+    m, st = room_and_passage([(0.3, 0.7, -0.25, 0.25), (-2.2, -2.0, 1.3, 1.5)])
+    goals, asked, done = [np.array([2.5, 0.0, 0.0]), np.array([-2.5, -1.0, 0.0])], [], []
+
+    def pick(gone, r):  # another goal each time that it is asked
+        asked.append(1)
+        return r.node(goals[min(len(asked) - 1, 1)])
+
+    e = SimpleNamespace(map=m, pose=np.array([-1.0, 0.0, 0.0]), b=SimpleNamespace(body=BODY), redraw=lambda: st, log=lambda s: None, last="",
+                        go=lambda *a: True, see=lambda *a: None)
+    w = ClearWay(e)
+    w._aside = lambda st, t, when, entry: done.append(t.mid) or True
+    assert w.open(pick) and len(done) == 1 and abs(done[0][0] - 0.5) < 0.1

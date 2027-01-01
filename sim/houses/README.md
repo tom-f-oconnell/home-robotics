@@ -103,7 +103,8 @@ first mapped; its bent map then led to the straightening step, so its rows are n
   Whole load, tall_onepost, layout 15: first 23 cm and 3 degrees off, then 1.3 mm, and all 18 of 18 dishes in place with both racks pushed in, in 58 simulated
   minutes. Same layout with pitch_onepost: stopped by us after 12 of 12 pieces. Layout 16: 19 of 20 with each
   robot, both racks in, from 9.6 cm off to 0.3 mm (tall_onepost) and 2.0 mm (pitch_onepost). The same side plate was left out both times, as no place to stand
-  reaches its slot, so that isn't down to the map. Layout 18, tall_onepost: 20 of 21, from 11.1 cm off to 0.9 mm; a spoon found no way into the rack. 17 is running. It doesn't open the machine itself here, and what
+  reaches its slot, so that isn't down to the map. Layout 18, tall_onepost: 20 of 21, from 11.1 cm off to 0.9 mm; a spoon found no way into the rack. Layout 17, tall_onepost: 15 of 16, from
+  1.4 cm off to 0.7 mm; a spoon's place couldn't be reached. Layouts 16 to 18 together: 73 of 77, and every piece left out was a place the arm couldn't reach. It doesn't open the machine itself here, and what
   full_load.py takes from the simulator (how far the racks are out, finger contacts) it still does.
 - With wheels three times worse than assumed, its place was 14 cm off typically and 65 cm at worst (house 43, earlier version).
 - The maps of 5, 43 and 45 were made before the last changes to how it gets out of tight spots.

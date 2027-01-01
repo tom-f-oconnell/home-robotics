@@ -31,11 +31,11 @@ ROOM = ('<light pos="0 0 3" diffuse="0.7 0.7 0.7"/><light pos="2 1 3" diffuse="0
 STOPS = [(1.2, 0.0, 0.0), (1.0, -1.3, -1.57), (-0.8, -1.2, 3.14), (-1.0, 0.9, 1.57), (0.6, 1.0, 0.0)]
 
 
-def run(kind, seed, seconds, mood="bold"):
+def run(kind, seed, seconds, mood="bold", trace=None, late=None):
     os.environ["HOMEBOT_CAT_WATCH"] = kind
     from cat import Cat
 
-    from homebot.animals import CatGuard
+    from homebot.animals import CatGuard, SkirtSwitches
     from homebot.cat_eyes import cat_sight
     from homebot.robot import g
     from homebot.simple_env import OPTION, SimpleEnv, make_context
@@ -51,21 +51,33 @@ def run(kind, seed, seconds, mood="bold"):
     ctx.world.believe_joint("cat_z", -5.0)
     watch = cat_sight(ctx.world, r, ("cat",), seed=seed)
     r.guard = CatGuard(watch, r)
+    if late is not None:  # s: pictures take this long, though the robot's speeds are worked out for the usual delay
+        watch.delay = late
+    switches = SkirtSwitches(m, d)
+    r.guard.pressed = switches if switches.fitted else None  # with HOMEBOT_COVER=1
+    rows, shots, touched = [], [], []
+    gname = lambda i: m.geom(i).name or m.body(int(body[i])).name  # noqa: E731
+    base_dofs = [m.joint(j).dofadr[0] for j in ("base_x", "base_y")]
     body = m.geom_bodyid
     mine, its = np.isin(body, list(g.robot_bodies(m))), body == cat.bid
-    far, place, known, wrong, ages, force, peak, worst, moving = [], [], 0, [], [], 0.0, 0.0, 0.0, 0
+    far, place, known, wrong, ages, force, peak, worst, moving, pushed = [], [], 0, [], [], 0.0, 0.0, 0.0, 0, 0.0
     f6, k, last = np.zeros(6), 0, r.base_pose()
 
     def step(*_):
-        nonlocal k, known, force, peak, last, worst, moving
+        nonlocal k, known, force, peak, last, worst, moving, pushed
         k += 1
         cat.step(m, d)
-        now = 0.0
+        now, push, wall = 0.0, np.zeros(3), np.zeros(3)  # on the cat, by the robot and by what stands fixed
         for i in range(d.ncon):
             a, b = d.contact.geom1[i], d.contact.geom2[i]
             if (mine[a] and its[b]) or (mine[b] and its[a]):
                 mujoco.mj_contactForce(m, d, i, f6)
                 now += abs(f6[0])
+                push += d.contact.frame[i][:3] * (f6[0] if its[b] else -f6[0])
+                touched.append((float(d.time), gname(a if mine[a] else b), gname(b if mine[a] else a), abs(float(f6[0])), d.contact.pos[i].round(3).tolist()))
+            elif trace and its[a] != its[b] and m.body_weldid[body[b if its[a] else a]] == 0 and m.geom_type[b if its[a] else a] != mujoco.mjtGeom.mjGEOM_PLANE:
+                mujoco.mj_contactForce(m, d, i, f6)
+                wall += d.contact.frame[i][:3] * (f6[0] if its[b] else -f6[0])
         a = m.opt.timestep / 0.1
         force += a * (now - force)  # smoothed over 0.1 s
         speed = np.hypot(*d.ctrl[[m.actuator("base_x").id, m.actuator("base_y").id]])
@@ -73,6 +85,19 @@ def run(kind, seed, seconds, mood="bold"):
         if speed > 0.02:
             moving += 1
             worst = max(worst, force)
+        n = np.linalg.norm(push[:2])
+        if n > 0:  # the robot's doing: it comes at the cat, and faster than the cat comes at it
+            u = push[:2] / n
+            mine_, its_ = float(u @ d.qvel[base_dofs]), float(-u @ d.qvel[cat.v[:2]])
+            if speed > 0.02 and mine_ > 0.01 and mine_ > its_:  # and not a robot that stands still and is knocked
+                pushed = max(pushed, force)
+        if trace:
+            base = m.body("base_link").id
+            dofs = [m.joint(j).dofadr[0] for j in ("base_x", "base_y", "base_yaw")]
+            if now:
+                rows.append((d.time, now, force, *push, *wall, *d.qvel[dofs], speed, *d.qvel[cat.v[:3]], *d.qfrc_applied[cat.v[:3]], *cat.pos, *d.xpos[base][:2]))
+            if k % 20 == 0:
+                shots.append((d.time, force, d.qpos.copy()))
         if k % 50 == 0 and d.time > 3:
             age = watch.age
             far.append(float(r.base_gap(cat.pos[:2])))
@@ -96,10 +121,15 @@ def run(kind, seed, seconds, mood="bold"):
     out = dict(kind=kind or "map", seed=seed, sim_s=round(float(d.time)), stops_reached=done, stops_tried=n, right_place=round(float(np.mean(place)), 2), seen_lately=round(known / max(len(far), 1), 2),
                right_place_within_1m=round(float(np.array(place)[near].mean()), 2) if near.any() else None, error_m_median=round(float(np.median(wrong)), 2) if wrong else None,
                error_m_p95=round(float(np.percentile(wrong, 95)), 2) if wrong else None, longest_lost_s=round(float(runs.max()), 1) if len(runs) else 0.0,
-               moving_robot_on_cat_n=round(worst, 1), robot_on_cat_n=round(peak, 1), log=r.guard.log | watch.log)
+               robot_pushing_cat_n=round(pushed, 1), moving_robot_on_cat_n=round(worst, 1), robot_on_cat_n=round(peak, 1), log=r.guard.log | watch.log)
     if watch.fast:
         out["detector"] = [e.boxes.log for e in watch.fast]
     print(json.dumps(out), flush=True)
+    if trace:  # every step with contact, and the whole scene 25 times a second
+        import pickle
+
+        mujoco.mj_saveModel(m, f"{trace}.mjb")
+        Path(f"{trace}.pkl").write_bytes(pickle.dumps(dict(out=out, rows=np.array(rows), touched=touched, t=[s[0] for s in shots], f=[s[1] for s in shots], q=[s[2] for s in shots], cat=cat.log)))
 
 
 if __name__ == "__main__":
@@ -108,7 +138,9 @@ if __name__ == "__main__":
     ap.add_argument("--seeds", nargs="+", type=int, default=[0])
     ap.add_argument("--seconds", type=float, default=60)
     ap.add_argument("--mood", default="bold")
+    ap.add_argument("--trace", help="file name without ending: also keep every contact and the whole motion there, for touches.py")
+    ap.add_argument("--late", type=float, help="s from picture to answer, instead of the usual for that kind of watch")
     a = ap.parse_args()
     for kind in a.kind:
         for s in a.seeds:
-            run(kind, s, a.seconds, a.mood)
+            run(kind, s, a.seconds, a.mood, a.trace and f"{a.trace}_{kind or 'map'}_{s}", a.late)

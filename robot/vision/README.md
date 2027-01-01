@@ -350,4 +350,5 @@ Those can be measured on the real camera now, without a robot.
 - It also has a map of the counter's height, 2 mm off (1 sigma, a guess).
 - It is told which item it is loading, so a wrong name matters less in the loading trials than it
   would in a real kitchen. One item is on the counter at a time, except in full loads.
+- Everything above was run in even light that is always enough, with clean lenses. Real lamps, darkness, camera noise and dirt are an option: [sim/lighting](../../sim/lighting/README.md).
 - Glasses are drawn as see-through but don't bend light. 

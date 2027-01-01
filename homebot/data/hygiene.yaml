@@ -1,7 +1,8 @@
 # When the robot washes its hands. homebot/hygiene.py turns this and a list of chores into the washes in between.
 # needs: clean = starts with washed hands. leaves: what is on the hands afterwards (same = no worse than before).
 # hands: the hands that touch it. food: true = the hands then touch something that is eaten from.
-seconds:            # simulated, tall_onepost, with the drive along the counter (sim/hand_washing/README.md)
+seconds:            # at the counter station; the insert in the sink takes 75 to 90 s for one hand and about 175 s for both by camera
+                    # simulated, tall_onepost, with the drive along the counter (sim/hand_washing/README.md)
   wash_one_hand: 43
   sanitize_one_hand: 33   # on top: 30 s in the sanitizer, and in and out
   trip: 30          # ASSUMED: from the last chore's room to the kitchen counter
@@ -26,3 +27,6 @@ chores:
   dust_room:                  {needs: any, leaves: used, hands: [right, left]}
   play_with_cat:              {needs: any, leaves: used, hands: [right, left]}
   clear_print_bed:            {needs: any, leaves: same, hands: [right, left]}
+  wipe_counters:              {needs: clean, leaves: food, hands: [right, left], food: true}
+  dust:                       {needs: any, leaves: used, hands: [right, left]}
+  turn_on_light:              {needs: any, leaves: used, hands: [right]}   # a switch everybody touches

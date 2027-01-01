@@ -1,0 +1,70 @@
+{
+ "robot": "tall_onepost",
+ "seed": 17,
+ "hand": "wide_flat_pads",
+ "dishwasher": "real",
+ "racks_not_in": [],
+ "loaded": [
+  15,
+  16
+ ],
+ "by_type": {
+  "dinner_plate": [
+   3,
+   3
+  ],
+  "side_plate": [
+   1,
+   1
+  ],
+  "spoon": [
+   1,
+   2
+  ],
+  "fork": [
+   3,
+   3
+  ],
+  "table_knife": [
+   1,
+   1
+  ],
+  "teaspoon": [
+   1,
+   1
+  ],
+  "chef_knife": [
+   1,
+   1
+  ],
+  "bowl": [
+   2,
+   2
+  ],
+  "mug": [
+   1,
+   1
+  ],
+  "glass": [
+   1,
+   1
+  ]
+ },
+ "fails": {
+  "spoon_3": "plan place; in_rack=False settled=True oriented=False, at [3.992, -4.697, -0.22] in the rack, axis [-0.01, -0.0, 1.0]"
+ },
+ "sim_min": 53.9,
+ "start": {
+  "before_cm": 1.4,
+  "before_deg": 0.6,
+  "sure": true,
+  "score": 0.53,
+  "views": 2,
+  "shape_cm": 1.8,
+  "shape_deg": -0.4,
+  "after_mm": 0.7,
+  "after_deg": -0.1,
+  "wall_s": 49
+ },
+ "wall_min": 149.9
+}
