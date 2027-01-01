@@ -333,7 +333,8 @@ def _box_of(m, d, body):
     return (lo + hi) / 2, (hi - lo) / 2
 
 
-def make_house(n: int, robot: str = "tall_onepost", seed: int = 0, junk: int = 12, items: bool = True) -> House:
+def make_house(n: int, robot: str = "tall_onepost", seed: int = 0, junk: int = 12, items: bool = True, in_doors: int = 0) -> House:
+    """in_doors: so many more loose things, each in the middle of a doorway."""
     path = SCENES / f"val_{n}.xml"
     spec = mujoco.MjSpec.from_file(str(path.parent / f"val_{n}_ceiling.xml"))
     _absolute(spec, path.parent)
@@ -403,7 +404,12 @@ def make_house(n: int, robot: str = "tall_onepost", seed: int = 0, junk: int = 1
             add(cat.KNIFE_BLOCK, "item", *spot, tr.room_of(*spot[:2]))
         else:
             missing.append("knife block")
-    for k in rng.permutation(len(cat.JUNK))[:junk]:
+    order = rng.permutation(len(cat.JUNK))
+    more = np.random.default_rng([n, seed, 7])  # of its own, so that the rest of the house stays as it is without these
+    for k, q in zip(order[junk:][:in_doors], more.permutation(len(place.doors))):
+        t, yaw = cat.JUNK[int(k)], float(more.uniform(-math.pi, math.pi))
+        add(t, "junk", *place.doors[q], 0, yaw, tr.room_of(*place.doors[q]))
+    for k in order[:junk]:
         t, yaw = cat.JUNK[int(k)], float(rng.uniform(-math.pi, math.pi))
         size = [abs(np.prod(np.ptp(p, 0))) for _, p in rooms]
         room = rooms[rng.choice(len(rooms), p=np.array(size) / sum(size))][0]
@@ -451,6 +457,20 @@ def _on_counter(tr, m, d, c, h, half, rng):
                 if best is None or score > best[0]:
                     best = (score, p[0], p[1], top + 0.001, yaw)
     return best and best[1:]
+
+
+def again(run: dict) -> House:
+    """The house of a mapping run (its run.json) as the robot left it."""
+    h = make_house(run["house"], run["robot"], run["seed"], run["junk_n"], in_doors=run.get("in_doors", 0))
+    for q in run.get("moved", ()):
+        if q.get("pos"):
+            b = h.m.body(q["thing"]).id
+            h.m.body_pos[b], h.m.body_quat[b] = q["pos"], q["quat"]
+            for x in h.things:
+                if x.body == q["thing"]:
+                    x.pos = np.array(q["mid"])
+    mujoco.mj_forward(h.m, h.d)
+    return h
 
 
 def top_view(h: House, px=1100) -> np.ndarray:

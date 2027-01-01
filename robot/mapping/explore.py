@@ -7,7 +7,8 @@
 `base` is the robot: sim/houses/sim_base.py in simulation. It needs
     base.odom            the wheels' (x, y, yaw)
     base.body            (x0, x1, half width) of its outline, m
-    base.turn(angle), base.ahead(distance) -> None, or "bumped"
+    base.turn(angle), base.ahead(distance) -> None, or where it bumped into something: (front 1 or back -1, left 1, middle 0 or right -1)
+    base.set_aside(...)  only if it can move loose things out of its way, see clear_way.py
     base.look(pan, tilt) -> (rgb, depth, f, (pos, R) of the camera in the robot's frame)
 """
 
@@ -51,6 +52,12 @@ class Explorer:
         self.bumps = self.second_tries = 0
         self.looked_up = []  # (x, y, heading)
         self.straight, self.shift = {}, np.zeros(3)  # the poses after `straighten`, and what it did to the last one: later ones move along
+        self.hit_at = []  # every place where it bumped into something
+        self.aside = None
+        if hasattr(base, "set_aside"):
+            from clear_way import ClearWay
+
+            self.aside = ClearWay(self)
         if known is not None:  # go on with a finished map
             self.map, self.poses = known.map, known.poses
 
@@ -146,7 +153,7 @@ class Explorer:
             r = self.b.turn(a / n)
             self.turned += abs(a / n)
             if r:
-                return self._bumped(a / n, 0)
+                return self._bumped(a / n, 0, r)
             if n > 1 and k < n - 1:
                 self.see()
         return None
@@ -155,19 +162,21 @@ class Explorer:
         r = self.b.ahead(s)
         self.driven += abs(s)
         self.total += abs(s)
-        return self._bumped(0, s) if r else None
+        return self._bumped(0, s, r) if r else None
 
-    def _bumped(self, a, s):
-        """It ran into something the map doesn't have: note it just outside the robot on that side, and back off."""
+    def _bumped(self, a, s, where):
+        """It ran into something the map doesn't have: note it just outside the robot where its bumper felt it, and back off. Noting its whole
+        front closed gaps that it had only clipped one side of."""
         self.bumps += 1
         x0, x1, w = self.b.body
         p = self.pose
         if s:
             xs = x1 + 0.05 if s > 0 else x0 - 0.05
-            spots = [(xs, y) for y in np.linspace(-w, w, 5)]
-        else:  # the corners that were swinging outwards
-            spots = [(x0, -math.copysign(w + 0.05, a)), (x1, math.copysign(w + 0.05, a))]
+            spots = [(xs, y) for y in (np.linspace(-w / 3, w / 3, 3) if where[1] == 0 else where[1] * np.linspace(0.6 * w, w, 2))]
+        else:  # the corner that was swinging outwards
+            spots = [(x1, math.copysign(w + 0.05, a)) if where[0] > 0 else (x0, -math.copysign(w + 0.05, a))]
         self.map.felt += [(*compose(p, (*q, 0))[:2], len(self.map.views)) for q in spots]
+        self.hit_at.append(np.mean([compose(p, (*q, 0))[:2] for q in spots], 0))
         self.b.ahead(-math.copysign(0.08, s)) if s else self.b.turn(-math.copysign(0.10, a))
         self.log(f"  bumped at {np.round(p, 2)}")
         return "bumped"
@@ -278,6 +287,12 @@ class Explorer:
                 j += 1
             # the plan is made on a grid of places and headings; the move that is made must fit as well, from where it really stands
             leg = self._on_to(st, p, way[i: j + 1]) or self._shuffle(st, p, way[i: j + 1], tried)
+            here = [q for q in hits if math.hypot(*(q - p)[:2]) < 0.15]
+            if len(here) > 1:  # marks by its own outline don't keep it from trying the same again
+                leg = self._retreat(st, p, tried) if len(here) < 5 else None
+                if leg is None:
+                    self.last = "stuck"
+                    return False
             if leg is None:  # it should just about go
                 leg = self._leg(p, way[j])
                 if any(math.hypot(*(q - p)[:2]) < 0.15 for q in hits):  # but it bumped into something here before: away from this spot
@@ -288,15 +303,23 @@ class Explorer:
             a, s = leg
             if abs(a) > 0.02 and self.turn(a):
                 hits.append(p.copy())
+                self._have_it_out(way[i:])
                 continue
             hit = self.ahead(s)
             if hit:
                 hits.append(p.copy())
+                self._have_it_out(way[i:])
             self.see()
             if not hit and math.hypot(*(goal - self.pose)[:2]) < 0.08 and abs(wrap(goal[2] - self.pose[2])) < 0.1:
                 return True
         self.last = "took too long"
         return False
+
+    def _have_it_out(self, way):
+        """The second time that it bumps into the same unseen thing: carry it off, if it is loose."""
+        at = self.hit_at[-1]
+        if self.aside and sum(math.hypot(*(at - q)) < 0.3 for q in self.hit_at) > 1:
+            self.aside.felt(at, way)
 
     def look_round(self, pans=(-PAN, 0.0, PAN), tilt=0.0):
         for a in pans:
@@ -484,6 +507,13 @@ class Explorer:
         self.map.bold = bold
         return st
 
+    def _beyond(self, least):
+        """For ClearWay: an end of the known floor to look at on a map with the loose things gone."""
+        def pick(st, r):
+            g = self.next_goal(st, r, least)
+            return g and g[1]
+        return pick
+
     def explore(self, most_goals, most_pictures, stop, t0, least=0.0):
         """To one end of the known floor after the other, until none is left that it can get to."""
         for g in range(most_goals):
@@ -496,6 +526,8 @@ class Explorer:
                     continue
                 r = Routes(st, self.map, self.pose, self.b.body, grow)
                 goal = goal or self.next_goal(st, r, least)
+            if goal is None and self.second_tries and self.aside and self.aside.open(self._beyond(least)):
+                continue
             if goal is None and self.second_tries < 3:
                 # before it stops: what it bumped into counts as passable again, and it may try again where it couldn't get to
                 self.second_tries += 1

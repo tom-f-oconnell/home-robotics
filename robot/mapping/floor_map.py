@@ -225,6 +225,7 @@ class FloorMap:
         self.views = {}  # number of the picture -> View
         self.clear = []  # (x, y, r) in the map: taken as bare from the start
         self.felt = []  # (x, y, pictures on the map then): where the robot ran into something it hadn't seen
+        self.laid = []  # (x, y, r): where the robot itself has put something down
         self.bold = False  # taken for floor: what is thin and has no height, such as a fork, or the strip under a door
         self._done = {}
         self.bare = np.zeros((self.n, self.n), np.float32)
@@ -241,6 +242,20 @@ class FloorMap:
 
     def add(self, k, v: View):
         self.views[k] = v
+
+    def taken_away(self, poses, at, r):
+        """The robot has carried off the low thing that lay at `at`: what the pictures so far show of it counts as bare floor."""
+        for k, q in poses.items():
+            v = self.views.get(k)
+            if v is None or np.hypot(q[0] - at[0], q[1] - at[1]) > 5.5:
+                continue
+            c, s = np.cos(q[2]), np.sin(q[2])
+            x, y = q[0] + c * v.xy[:, 0] - s * v.xy[:, 1] - at[0], q[1] + s * v.xy[:, 0] + c * v.xy[:, 1] - at[1]
+            it = (np.hypot(x, y) < r) & (v.stuff > 0) & (v.top < 0.4)
+            if it.any():
+                v.bare, v.stuff, v.top = np.where(it, v.stuff, v.bare), np.where(it, 0, v.stuff), np.where(it, 0, v.top)
+        self.felt = [f for f in self.felt if np.hypot(f[0] - at[0], f[1] - at[1]) > r]
+        self._done = {-1: np.full(3, 1e9)}  # draw it all again
 
     def draw(self, poses: dict):
         """The map with every picture at its present place. Redrawn in full only when a picture has moved by over 1 cm or 0.3 degrees."""
@@ -284,6 +299,8 @@ class FloorMap:
         gx, gy = self.centre(*np.meshgrid(np.arange(self.n), np.arange(self.n)))
         for x, y, r in self.clear:
             st[(np.hypot(gx - x, gy - y) < r) & (st == UNKNOWN)] = FREE
+        for x, y, r in self.laid:
+            st[np.hypot(gx - x, gy - y) < r] = TAKEN
         for x, y, when in self.felt:
             if len(self.views) - when > FORGET:
                 continue  # it was where it thought by a few cm only: that mustn't shut a doorway for good
