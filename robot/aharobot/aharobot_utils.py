@@ -7,6 +7,7 @@ generate rough demonstrations.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import mujoco
@@ -26,13 +27,17 @@ GRIPPER_OPEN = 0.06  # metres per finger; 120 mm max opening (paper, Table II)
 CAMERAS = ("head_cam", "r_wrist_cam", "l_wrist_cam")  # the model also has base_cam (assumed); real robot: 640x360 @ 30 Hz
 
 
-def use_robot(name: str):
+def use_robot(name: str, gripper: str | None = None):
     """Point SCENE_XML and ROBOT_URDF at one of the robots in variants.py, for the scripts
-    that load files (sim/laundry_folding). Call it before anything reads them."""
+    that load files (sim/laundry_folding). Call it before anything reads them.
+    gripper: other hands than the robot's own, such as "wide_low" (variants.GRIPPERS)."""
     global SCENE_XML, ROBOT_URDF
     import variants
 
-    if name != "stock":
+    if gripper:
+        SCENE_XML = variants.write_scene(name, gripper=gripper)
+        ROBOT_URDF = variants.write_urdf(name, spec=variants.make_spec(name, gripper=gripper))
+    elif name != "stock":
         SCENE_XML, ROBOT_URDF = variants.write_scene(name), variants.write_urdf(name)
 
 
@@ -85,6 +90,9 @@ class Controller:
         for s in "rl":
             for a, q in zip(self.aids[s], self.qadr[s]):
                 d.ctrl[a] = d.qpos[q]
+        self.plan = None  # the whole of docs/safety.md, with HOMEBOT_PLAN=1 (plan.py)
+        self.guard = None  # a CatGuard, which the plan asks where the cat is
+        self._planned = os.environ.get("HOMEBOT_PLAN", "0") not in ("", "0")
 
     def set(self, actuator: str, value: float):
         self.d.ctrl[self.m.actuator(actuator).id] = value
@@ -99,6 +107,12 @@ class Controller:
         is stepped; last=False then skips bringing everything but positions up to date."""
         if self.safety is not None:
             self.safety.step(last)
+        elif self._planned:
+            if self.plan is None:  # only now: many a Controller just works out joint angles and never moves
+                from plan import Plan
+                self.plan = Plan(self)
+            self.plan.guard = self.guard
+            self.plan.step(last)
         else:
             self._advance(last)
 

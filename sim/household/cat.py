@@ -48,6 +48,8 @@ def _wrap(a):
 
 
 class Cat:
+    wants = np.zeros(2)
+
     @staticmethod
     def mjcf(xy=(1.0, 0.0), yaw: float = 0.0, rgba="0.85 0.55 0.25 1") -> str:
         vis = f'contype="0" conaffinity="0" mass="0" rgba="{rgba}"'
@@ -270,6 +272,7 @@ class Cat:
                 u = away / max(n, 1e-6)
                 side = np.array([-u[1], u[0]])
                 v = side * float(np.linalg.norm(v)) * (1.0 if side @ v >= 0 else -1.0) + u * 0.3
+        self.wants = v  # m/s, where its feet are trying to go
         f = np.clip(40.0 * (v - d.qvel[self.v[:2]]), -PUSH, PUSH)
         if self.state == "hold" and self.p["pull"] > 0:  # tugs in pulses, away from the robot
             f = f * 0.3 + self.pull_dir * self.p["pull"] * (1.0 if math.sin(2 * math.pi * 0.8 * t) > -0.3 else 0.0)
@@ -293,3 +296,52 @@ class Cat:
         if look is not None and np.hypot(look[0] - me[0], look[1] - me[1]) > 0.08:
             yaw_goal = math.atan2(look[1] - me[1], look[0] - me[0])
         d.qfrc_applied[self.v[3]] = np.clip(2.5 * _wrap(yaw_goal - self.yaw) - 0.25 * d.qvel[self.v[3]], -1.5, 1.5)
+
+
+class WhoPushes:
+    """Splits the force between robot and cat into what the robot adds and what the cat brings itself by running, landing or leaning.
+
+    who = WhoPushes(m, d, cat)
+    who.step()                          # first thing on every physics step
+    N = who.robots(geom, contact, newtons, way)   # the robot's part of this contact's force; way: unit vector, how it presses on the cat
+
+    The first 0.3 s of a touch are a collision: each side gets its share of the speed at which they came together. After that the
+    cat's part is what its feet and its weight push with, and the rest is the robot's, if that part of the robot moved towards the cat at
+    any time during the touch. A robot that only stands there adds nothing. Checked against the same collision with the base standing
+    (tests/test_cat.py)."""
+
+    HIT, APART = 0.3, 0.2  # s: how long a touch counts as a collision; how long apart makes a new touch
+
+    def __init__(self, m, d, cat):
+        self.m, self.d, self.cat = m, d, cat
+        self.was = []  # the cat's velocity over the last 20 ms: at the first contact it is already being slowed down
+        self.touch = {}  # robot body: [began, last, robot's share, whether it ever moved towards the cat]
+        self.base = [m.actuator(j).id for j in ("base_x", "base_y", "base_yaw")]
+        self.base_b = m.body("base_link").id
+
+    def step(self):
+        self.was.append(self.d.qvel[self.cat.v[:3]].copy())
+        del self.was[: -max(2, int(0.02 / self.m.opt.timestep))]
+
+    def robots(self, geom, contact, newtons, way):
+        m, d, t, b, way = self.m, self.d, float(self.d.time), int(self.m.geom_bodyid[geom]), np.asarray(way, float)
+        v6 = np.zeros(6)
+        mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_GEOM, int(geom), v6, 0)
+        mine = float((v6[3:] + np.cross(v6[:3], d.contact.pos[contact] - d.geom_xpos[geom])) @ way)
+        if b == self.base_b:  # told to go on, it pushes even where it can't move
+            mine = max(mine, float(d.ctrl[self.base[:2]] @ way[:2])) if np.abs(d.ctrl[self.base]).max() > 0.005 else 0.0
+        mine = mine if mine > 0.005 else 0.0
+        now = self.touch.get(b)
+        if now is None or t - now[1] > self.APART:
+            its = max(0.0, -float(self.was[0] @ way)) if self.was else 0.0
+            now = self.touch[b] = [t, t, mine / max(mine + its, 1e-6), False]
+        now[1], now[3] = t, now[3] or mine > 0
+        if not now[3]:
+            return 0.0
+        if t - now[0] < self.HIT:
+            return newtons * now[2]
+        own = d.qfrc_applied[self.cat.v[:3]].copy()
+        if float(self.cat.wants @ way[:2]) > -0.01:  # it isn't trying to get that way: pushed along, it braces itself
+            own[:2] = 0.0
+        own[2] = min(own[2], 0.0)  # its weight on something; from below it is the floor that pushes
+        return max(0.0, newtons - max(0.0, -float(own @ way)))

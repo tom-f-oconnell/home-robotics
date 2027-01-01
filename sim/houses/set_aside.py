@@ -194,7 +194,7 @@ def run(job, run_dir=None):
     out = {"picked": bool(res.ok), "why": res.failure, "grasps": res.outputs.get("grasps"), "kg": round(kg, 3)}
     if res.ok:
         P = ctx.world.surface_points("thing")[:, :2]
-        goals = [(x, y, 0.0, t) for x, y, t in places(np.asarray(job["floor"]) - o[:2], P - P.mean(0), at[:2])]
+        goals = [(x, y, 0.0, t) for x, y, t in places(np.asarray(job["floor"]) - o[:2], P - P.mean(0), at[:2], good=job.get("good", np.zeros((0, 2))) - o[:2])]
         out["places"] = len(goals)
         fail = tidy._put(ctx, "thing", goals, 0.15, 0.004, "out of the way") if goals else SkillResult(False, failure="nowhere big enough to put it")
         out |= {"put": fail is None, "why": fail and fail.failure}
@@ -213,12 +213,12 @@ def run(job, run_dir=None):
     return out
 
 
-def job_for(h, body, start, floor, seen_at=None, seed=0):
+def job_for(h, body, start, floor, seen_at=None, seed=0, good=()):
     p = hulls(h.m, h.d, body)
     a = np.vstack([q for q, *_ in p])
     lo, hi = a.min(0), a.max(0)
     mid = (lo + hi) / 2
-    return dict(robot=h.robot, start=list(map(float, start)), mid=mid, seen_at=mid[:2] if seen_at is None else seen_at, pieces=p, seed=seed, floor=np.asarray(floor, float),
+    return dict(robot=h.robot, start=list(map(float, start)), mid=mid, seen_at=mid[:2] if seen_at is None else seen_at, pieces=p, seed=seed, floor=np.asarray(floor, float), good=np.asarray(good, float).reshape(-1, 2),
                 boxes=blocks(h.truth.height, h.truth.x0, h.truth.y0, mid, (lo, hi)))
 
 

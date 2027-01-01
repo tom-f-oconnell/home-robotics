@@ -569,7 +569,7 @@ counter, found by camera, on layouts 36, 42 and 44, which weren't used while bui
 
 - No piece ended up in a wrong slot. Of the 4 misses, 2 were never seen on the counter, 1 was still in the hand because the robot got stuck on its way to a better place to stand, and
   1 fork was flung away as the hand let go.
-- With wide fingers it was only run with exact positions, on the layouts used while building it: 68 of 68.
+- With the wider hand it was only run with exact positions, on the layouts used while building it: 68 of 68.
 - The cutlery starts in tidy rows on the counter, not in a heap.
 
 **Both in turn:** `full_load.py --save FILE` writes down where the robot left the cutlery, and `unload_cutlery.py --loaded FILE` unloads it from there. By camera, layouts 42 and 44, both

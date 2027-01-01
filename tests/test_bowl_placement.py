@@ -60,3 +60,19 @@ def test_lip_sticks_out_of_the_finger(kind, way, monkeypatch):
 def test_no_lip_unless_asked():
     m = P.variants.make_spec("tall_onepost").compile()
     assert mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, "r_hook") < 0
+
+
+def test_wide_hand_turns_a_bowl_up_for_the_stock_hand():
+    import robot_bowls as rb
+
+    env, _ = rb.build("tall_onepost", "bowl_white", 1, [(180, 0, 0.0, 0.0)], "wide_low", False)
+    env.robot, env.high_hand, env.eyes = "tall_onepost", "stock", None
+    m, d = env.model, env.data
+    ctrl = rb.al.Controller(m, d)
+    h = rb.scene.ITEM_TYPES["bowl"].dims[2]
+    rb.uo.use_arm("r")
+    rb.P.put(m, d, 0, np.array([rb.al.STAGE[0], rb.TURN_AT_Y, rb.scene.COUNTER_Z + h + 0.002]), np.diag([1.0, -1, -1]))
+    ctrl.run(0.5)
+    env.grip = "across"
+    assert rb.turn_up(ctrl, env, "bowl_0", notes := []) == "on counter", notes
+    assert d.xmat[m.body("bowl_0").id][8] > 0.95

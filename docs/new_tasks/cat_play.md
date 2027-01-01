@@ -32,6 +32,7 @@ Exact positions, one run per layout (2027-01-01). The cat's mood goes with the l
 | + rubber string, layouts 0 to 17 | 15 of 18 | not run | 8 N (1.8 lbf) |
 | + waits for a cat in the way, a tail that bends | **16 of 18** | 15 of 18 | 8 N (1.8 lbf) |
 | the same with the cover over the base (`HOMEBOT_COVER=1`, sim/safety) | 16 of 18 | not run | 8 N (1.8 lbf) |
+| + stops when the cover is touched, feels for the cup, fairer `cat_not_hit` (below), 9 and 3 of these layouts | 8 of 9 | 3 of 3 | not compared |
 
 **The gap between the robots was chance.** On the first six layouts it was 2 against 4, on twelve new ones 6 against 7.
 What failed was the same on both:
@@ -44,15 +45,44 @@ What failed was the same on both:
   toy in the same place, no longer counts.
 - **A cat in the way at the start ended the game.** The robot now waits and tries again.
 
-All failures left are the bold cat, which lands on the robot, wedges itself beside it or gets the rod against it (7 to 13 N / 1.6 to 2.9 lbf, limit 5). The cover
+The one failure in the last row: the cat caught the toy once, and the check asks for twice. Before that all failures left were the bold cat, which lands on the robot, wedges itself beside it or gets the rod against it (7 to 13 N / 1.6 to 2.9 lbf, limit 5). The cover
 doesn't change how many runs pass.
 
 **Two faults in the made-up cat** were fixed on the way: on top of the base it was too weak to get down again, and its tail was a stiff rod.
 Results from before 2027-01-01 17:00 UTC have them.
 
-**`cat_not_hit` used to judge speed only,** and passed a run with 341 N (77 lbf) between robot and cat. It now also fails when a moving part presses with
-over 20 N (4.5 lbf), or the cat is squeezed between two things with over 40 N (9 lbf, both over 0.1 s). A cat that lands on the standing robot makes up to
-about 370 N (83 lbf) for a moment; that still passes unless it gets squeezed. All limits are Claude's choice.
+**`cat_not_hit` used to judge speed only,** and passed a run with 341 N (77 lbf) between robot and cat. For some hours on 2027-01-01 it judged
+all force between them, whoever caused it, and the table above is from then. The rule now is [below](#what-counts-against-the-robot).
+
+### The base moves while the cat touches it
+
+In a camera run without the cover (layout 1, 0c7e5a5) the base pressed on the cat with 147 N (33 lbf) over 0.1 s as it began to back away.
+The run's trace shows the cat trotting up at 1 m/s, hopping over 50 cm high and landing on the back of the base, which crept at about
+0.06 m/s. The force is that landing. In a test, a cat that runs into the back of `tall_onepost`:
+
+| Cat | Base stands | Base creeps at 0.1 m/s | Creeps, wheels limited to 60 N (13 lbf) |
+| --- | --- | --- | --- |
+| 1 m/s | 49 N (11 lbf) | 52 N (12 lbf) | 49 N (11 lbf) |
+| 3 m/s, off centre | 123 N (28 lbf) | 123 N (28 lbf) | 113 N (25 lbf) |
+
+What the robot did wrong was to drive on, 1.8 s in total, because it couldn't feel the cat. With the cover on, 3 N (0.7 lbf) on the skirt or the
+upright back of the roof now stops the base. It waits 3 s and may then only move away from that side (`SkirtSwitches` in `homebot/animals.py`).
+Pushed blindly against a sitting cat it stops within 0.3 s, where it used to push for 8 s.
+
+### What counts against the robot
+
+`cat_not_hit` judges only what the robot adds. A cat that runs into it, jumps on it or wedges itself beside it while it stands there is reported, not judged.
+It fails when the robot's part is 20 N (4.5 lbf) or more over 0.1 s, when the base still drives towards the cat 0.3 s after touching it, or when the
+rod's part is 5 N (1.1 lbf) or more.
+
+`WhoPushes` in `sim/household/cat.py` splits the force, and any chore can use it. In the first 0.3 s of a touch each side gets its share of the
+speed at which they met. After that the cat's part is what its feet and weight push with, and the rest is the robot's if it moved towards the cat during
+the touch. Against the same collision with the base standing it is right to within 4 N (0.9 lbf), on the high side. A cat trapped between the base and a
+wall counts fully as the robot's (301 N / 68 lbf without switches or a wheel limit).
+
+With exact positions and bold cats, 12 runs (five layouts on `tall_onepost` with and without the cover, two on `pitch_onepost` with it): the cat made up
+to 186 N (42 lbf) over 0.1 s by itself, and the robot added 0 N in every run, because it was standing still by then. That isn't the whole
+safety plan yet: the wheel and lift limits, the strips under the arms, and the real delays of sensing and braking aren't in play.
 
 On 2026-12-30, in all 12 runs the base never touched the cat while moving and no
 arm part touched it faster than 5 cm/s. The cat walking into the standing robot is allowed.
@@ -106,7 +136,7 @@ The rod goes up only when the cat has let go. Raised against the cat's pull it b
 
 The head once hit the raised upper arm of `pitch_onepost` with 130 N (29 lbf) while turning after the cat. Now it turns only as far as the arms leave room.
 
-The wand's cup has a funnel now. It leaves 2.5 mm to spare around the handle, and a wand let go of 18 mm off centre still slides home.
+The wand's cup has a funnel now. It leaves 2.5 mm to spare around the handle, and a wand let go of 18 mm off centre often slides home, but not always.
 `tall_onepost` keeps its high arm where the rod goes at the cabinet, so the robot picks a place to stand where the two are clear.
 
 **A fault in the test itself:** until commit fd49cdb the made-up cat was often frozen in camera runs, because each step of the
@@ -119,12 +149,26 @@ shows whether the rod points towards or away from the camera, and a pulled strin
 A tug can turn the rod by 40 degrees in the hand. The robot now turns its head to the rod after a tug, when the pictures stop fitting,
 when the toy is out of sight for 3 s, and every 20 s, and works out the turn anew.
 
+### Putting the wand back after a tug
+
+Three things went wrong in the first camera run with the rubber string: the robot looked for an upright rod when this one had turned by 26 degrees,
+the wand pushed on its cup with 170 N (38 lbf), and the arm pressed on itself.
+
+- **Measuring the rod:** the robot holds it out at 45 degrees and swings it a little while the head looks. The search for the best fit
+  took steps of 4 degrees at first and skipped the right answer. On the same pictures it went from 16 to 0.5 degrees off with steps of 2.
+- **Meeting the cup:** when a joint falls 0.1 rad behind, the arm goes back up, moves 12 mm to the side and feels again, in up to eight directions.
+  With the cup 12 to 30 mm from where the robot thought it was, 8 of 8 wands got home, at most 10 mm off (both robots, exact positions otherwise).
+  Letting go in the mouth of the cup is the last resort: it left 2 of 6 wands leaning or only part way in.
+- **The arm itself:** the way down is planned with 12 mm of room between the arm's own parts where that is possible.
+
+`pitch_onepost` finds no place to stand from which it can put back a wand that has turned by 35 degrees (one try). It then keeps hold of it.
+
 ### Whole runs by camera
 
 `pitch_onepost`, layout 0 (58f6557) is the first to pass every step and every final check: 4 catches by the robot's count, string pull
 at most 7.1 N (1.6 lbf). Before it, seven whole runs with older code passed none (wand left leaning or dropped, rod touching the cat with 17 N / 3.8 lbf).
 In one of those the made-up cat pressed on the standing robot with up to 348 N (78 lbf); that is allowed, and its cause wasn't examined.
-With the rubber string: not run by camera yet. 16 of 18 above is with exact positions.
+With the rubber string, `tall_onepost` has run two layouts (0c7e5a5) and failed both, for the reasons above. Runs with the fixes and the cover are under way.
 
 Blind spot: no camera sees the floor beside the back corners of the base. A cat sat there unseen for about 50 s in one run.
 
