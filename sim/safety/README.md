@@ -5,30 +5,30 @@ For `tall_onepost`'s two lifts. Simulated and calculated, nothing measured. 2027
 **Suggestion: a relay per lift that shorts the motor's windings through resistors when power goes. About $25 to $35 for the robot.** The arm
 then sinks slowly instead of falling. Speed while working is unchanged and the two relay coils take about 2 W together.
 
-**Would it drop without?** Probably. The moving parts weigh 2.3 kg (right) and 3.2 kg (left, with its post) in our model, so 22 and 31 N pull down.
+**Would it drop without?** Probably. The moving parts weigh 2.3 kg (5.1 lb, right) and 3.2 kg (7.1 lb, left, with its post) in our model, so 22 and 31 N (4.9 and 7 lbf) pull down.
 A belt lift turns its motor once per 75 mm ([AhaRobot's lift firmware](https://raw.githubusercontent.com/hilookas/AstraLiftController/24f9b73723adef00dea114c141014fd968ea1413/src/main.cpp), which also
-limits it to 300 mm/s), with no gearing that would hold it. Friction isn't known. With 5 to 15 N the arm falls 1.5 m in about a second and arrives at
-2.8 to 4.8 m/s. It would take more than about 25 N to hold the right arm, 35 N the left one and 50 N the left one with 1.5 kg in the hand.
-**Free test once a slide is here:** hang 3.2 kg and then 4.7 kg on the carriage with the motor unplugged.
+limits it to 300 mm/s), with no gearing that would hold it. Friction isn't known. With 5 to 15 N (1.1 to 3.4 lbf) the arm falls 1.5 m in about a second and arrives at
+2.8 to 4.8 m/s. It would take more than about 25 N (5.6 lbf) to hold the right arm, 35 N (7.9 lbf) the left one and 50 N (11 lbf) the left one with 1.5 kg (3.3 lb) in the hand.
+**Free test once a slide is here:** hang 3.2 kg (7.1 lb) and then 4.7 kg (10 lb) on the carriage with the motor unplugged.
 
-| Way | Delivered, both lifts | Empty arms | With 1.5 kg in the hand | Speed and power |
+| Way | Delivered, both lifts | Empty arms | With 1.5 kg (3.3 lb) in the hand | Speed and power |
 | --- | --- | --- | --- | --- |
 | Nothing | $0 | falls, 2.8 to 4.6 m/s | falls, 3.9 to 4.8 m/s | |
 | **Relay and 4.7 ohm** | **$25 to $35** | **sinks at 2 to 10 cm/s** | **sinks at 7 to 17 cm/s** | no loss of speed, about 2 W |
 | Relay, windings shorted directly | $20 to $30 | 1 to 2 cm/s, but runs away if it was being lowered at 0.3 m/s | the same | the same |
 | Motor with a [spring brake built in](https://www.omc-stepperonline.com/nema-23-stepper-motor-4-2nm-594-77oz-in-with-24v-4-5w-electromagnetic-brake-23hs45-4204d-b280), 2.8 N·m | $103 plus shipping, less about $20 if the slides come without their bigger motors | stops within about 3 cm | stops within about 4 cm | 4.5 W each while moving. The motors could switch off while the lifts stand still, which would save most of their 40 W |
 | Separate [brake](https://www.omc-stepperonline.com/dc-electromagnetic-brake-24v-2-0nm-283oz-in-for-nema-23-24-stepper-motor-swb-03) (in the buying guide now) | $65 plus shipping, if the motors have a shaft at the back | the same | the same | 11.5 W each while moving, the same saving |
-| Counterweight as heavy as the arm | about $30 (est.) | stays put | may still fall, 2 m/s | 5 to 6 kg more, most of it high up |
-| More friction | about $5 (est.) | stays put | needs 50 N, which wears and varies | the motor has to overcome it both ways |
+| Counterweight as heavy as the arm | about $30 (est.) | stays put | may still fall, 2 m/s | 5 to 6 kg (11 to 13 lb) more, most of it high up |
+| More friction | about $5 (est.) | stays put | needs 50 N (11 lbf), which wears and varies | the motor has to overcome it both ways |
 | Screw or worm gear | not priced | stays put | stays put | too slow, or a new slide |
 
-**Why resistors.** A stepper with shorted windings holds back best at about 6 cm/s (63 N here). Faster than that it gets weaker, so an arm that is already
+**Why resistors.** A stepper with shorted windings holds back best at about 6 cm/s (63 N / 14 lbf here). Faster than that it gets weaker, so an arm that is already
 coming down when the power goes can outrun it. With 4.7 ohm added to each winding the best speed is about 40 cm/s. Even with 15% less motor strength and no friction
-at all it caught both arms with 1.5 kg in the hand, started from 0.3 m/s, at 30 cm/s at worst. The table has the motor at full strength.
+at all it caught both arms with 1.5 kg (3.3 lb) in the hand, started from 0.3 m/s, at 30 cm/s at worst. The table has the motor at full strength.
 
 **Limits**
-- It slows, it doesn't hold. And it's good for the arm's published payload of 1.5 kg. With 2.4 kg in the left hand a 15% weaker motor let it fall, so a 5 kg detergent jug needs a brake.
-- An arm that has sunk onto something rests there with its own weight (22 to 47 N), and can be lifted off by hand. One held by a brake can't easily.
+- It slows, it doesn't hold. And it's good for the arm's published payload of 1.5 kg (3.3 lb). With 2.4 kg (5.3 lb) in the left hand a 15% weaker motor let it fall, so a 5 kg (11 lb) detergent jug needs a brake.
+- An arm that has sunk onto something rests there with its own weight (22 to 47 N / 4.9 to 11 lbf), and can be lifted off by hand. One held by a brake can't easily.
 - The motor data are those of [a common motor of the same size](https://www.omc-stepperonline.com/nema-23-bipolar-3nm-425oz-in-4-2a-57x57x114mm-4-wires-stepper-motor-cnc.html), not AhaRobot's.
 
 - The brakes are assumed to bite after 50 ms. Their shop pages don't say.

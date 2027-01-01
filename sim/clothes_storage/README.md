@@ -31,11 +31,11 @@ Folded sizes in cm, along the folded edge x away from it x thickness. They are e
 
 | | lying flat | standing on its edge (width x height x thickness) | mass | before |
 | --- | --- | --- | --- | --- |
-| T-shirt | 28 x 25 x 2.5 | 28 x 12.5 x 5 | 0.19 kg | 20 x 22 x 2 |
-| trousers | 28 x 29 x 4 | 28 x 14.5 x 6.5 | 0.55 kg | 18 x 26 x 2.6 |
-| sweater | 30 x 28 x 5 | 30 x 14 x 8.5 | 0.50 kg | 25 x 25 x 3.6 |
-| underwear | 15 x 13 x 1.6 | 15 x 8 x 2.8 | 0.08 kg | 12 x 12 x 1.4 |
-| pair of socks | 9 x 12 x 2 | 9 x 9 x 2.8 | 0.045 kg | 9 x 13 x 2.2 |
+| T-shirt | 28 x 25 x 2.5 | 28 x 12.5 x 5 | 0.19 kg (0.42 lb) | 20 x 22 x 2 |
+| trousers | 28 x 29 x 4 | 28 x 14.5 x 6.5 | 0.55 kg (1.2 lb) | 18 x 26 x 2.6 |
+| sweater | 30 x 28 x 5 | 30 x 14 x 8.5 | 0.50 kg (1.1 lb) | 25 x 25 x 3.6 |
+| underwear | 15 x 13 x 1.6 | 15 x 8 x 2.8 | 0.08 kg (0.18 lb) | 12 x 12 x 1.4 |
+| pair of socks | 9 x 12 x 2 | 9 x 9 x 2.8 | 0.045 kg (0.099 lb) | 9 x 13 x 2.2 |
 
 The drawers stay 74 x 40 cm inside and 15 cm high; IKEA's 80 cm wide MALM chest is 43 cm deep inside.
 
@@ -307,8 +307,8 @@ they'd be put on and taken off.
 
 **Can the real gripper close to 6 mm on four layers? Probably, for T-shirt fabric (estimate, not measured).**
 The STS3215 servo is rated for 10 kg cm and stalls at 30 kg cm at 12 V ([Waveshare](https://docs.waveshare.com/ST3215_Servo)).
-With a pinion of 10 to 15 mm radius (a guess; not published) shared by two fingers that is about 33 to 49 N per finger
-continuously, in line with the 40 N assumed in the model. Over 3 to 5 cm2 of fingertip (also a guess) that presses with about 70 to 160 kPa.
+With a pinion of 10 to 15 mm radius (a guess; not published) shared by two fingers that is about 33 to 49 N (7.4 to 11 lbf) per finger
+continuously, in line with the 40 N (9 lbf) assumed in the model. Over 3 to 5 cm2 of fingertip (also a guess) that presses with about 70 to 160 kPa.
 At 100 kPa a 163 g/m2 cotton jersey was reported 0.19 mm thick
 ([Assefa 2020](https://journals.sagepub.com/doi/10.1177/1558925020928532)); allowing 0.7 mm a layer, four layers are at most 3 mm
 and the eight of a T-shirt folded twice (front and back) at most 6 mm. A folded sweatshirt or jeans won't
@@ -347,7 +347,7 @@ From a finished fold, T-shirts, trousers and sweaters made it in 35 of 36 trials
 are places in a drawer where no collision-free way was found.
 
 - **Fingertips have to feel for the garment.** They used to drag at a fixed height and often skimmed over it. Now the hand goes down
-  until it presses with 5 to 15 N. The simulator's contact force stands in for motor current.
+  until it presses with 5 to 15 N (1.1 to 3.4 lbf). The simulator's contact force stands in for motor current.
 - **The second arm knocked the hanging garment askew** on its way to hold the drawer. Its way is now planned around the garment
   (`robot/aharobot/planning.py`), and places where it would touch it are ruled out.
 - **Pulling a fold to the edge:** press on top of a flat one, hook a small thick one from behind. More than 40% of its length over the edge
@@ -454,7 +454,7 @@ and sweaters that lie flat; counted as a success only if the garment is in place
 - All misses are "no way found" in 2,500 tries, mostly for the lowest drawer, where the base runs into the open drawer. The planning mostly takes 0.5 to 5 minutes on one core and stops at the first motion that works.
 - Sweaters are the weak spot: drawing the tray out drags them 3 to 4 cm on `tall_onepost`. On `pitch_onepost`, 3 of 4 were set down about 6 cm off, because the arm couldn't correct for the sagging tray,
   and drawing the tray out happened to drag them back. These stiff boxes stay on the tray's edge longer than cloth would.
-- The left fingertips press with 12 to 25 N. At 6 N sweaters came along by up to 4.6 cm.
+- The left fingertips press with 12 to 25 N (2.7 to 5.6 lbf). At 6 N (1.3 lbf) sweaters came along by up to 4.6 cm.
 - One piece takes about 140 to 160 s from table to shut drawer, simulated, not tuned for speed.
 - The handle's grip leans toward the drawer, 28 degrees for the stock arm and 20 for the pitch arm, because the loaded tray sags about 10 degrees in the fingers.
 
@@ -510,7 +510,7 @@ the fold, puts it away, and pulls the shelf out again. The edge starts 4 to 9 cm
 The shelf never failed. Five of the 7 misses are places where no collision-free way was found. Pushing it in takes about 30 s and pulling it out 29 s, driving included,
 against 72 s for pulling the fold. One push was always enough here.
 
-**Assumed, not tested:** a 3 mm table top, a 5 mm shelf that comes out 26 cm, slides with 4 N and has a friction of 0.4 with cloth, and 0.5 cm of error in seeing
+**Assumed, not tested:** a 3 mm table top, a 5 mm shelf that comes out 26 cm, slides with 4 N (0.9 lbf) and has a friction of 0.4 with cloth, and 0.5 cm of error in seeing
 the edge. The folding simulation doesn't have such a table yet: a garment might shift on a slippery shelf while it's being folded. The shelf's front is straight, so a wavy
 edge sticks out by different amounts. In the robot simulation garments can't unfold.
 
@@ -537,7 +537,7 @@ Taking a piece out of the heap and spreading it out (60 s), setting one down in 
 is the same in every row. Choosing by drawer needs the robot to recognise crumpled clothes, which it can't yet.
 
 **The bag** (`bag.py`): both designs lift the bag of loose laundry off the floor, a handle in each hand, carry it 1.2 m sideways and set it
-down with 2 and 5 kg in it, in about 48 s. With 8 kg both drop it, because the handles slip out of the fingers. One run each. At 5 kg the taller
+down with 2 and 5 kg (4.4 and 11 lb) in it, in about 48 s. With 8 kg (18 lb) both drop it, because the handles slip out of the fingers. One run each. At 5 kg (11 lb) the taller
 design's wrists work at 59% of their stall torque, more than a servo should hold for long. Assumed: handles that stand up, friction of 1.5,
 known positions, and balls instead of cloth.
 

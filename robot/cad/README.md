@@ -32,11 +32,11 @@ estimates. Two things showed up while drawing it:
   arm would hit the motor before it hangs straight down. A real one needs an offset between
   the axes, or less downward travel. The simulation doesn't model this.
 - The shoulder's motor doesn't fit beside the column, so it is drawn inside the upper arm,
-  8.5 cm out, walking round a fixed pulley. The simulation puts its 0.36 kg at the shoulder.
+  8.5 cm out, walking round a fixed pulley. The simulation puts its 0.36 kg (0.79 lb) at the shoulder.
 
 ## The arm's post
 
-`python -m robot.cad.arm_post` checks the 45 cm post under the left arm, with the arm stretched out and 1.5 kg in the hand. By hand
+`python -m robot.cad.arm_post` checks the 45 cm post under the left arm, with the arm stretched out and 1.5 kg (3.3 lb) in the hand. By hand
 formulas, with the sections of the slotted profiles partly estimated:
 
 | Post | Bending stress, of what it can take | Hand sags | Sways at | Hand moves if shoved sideways as hard as the shoulder motor can hold |
@@ -48,7 +48,7 @@ formulas, with the sections of the slotted profiles partly estimated:
 - **Nothing breaks from bending.** Twist is the problem: a slotted profile is open along its sides, so it twists easily and the hand would
   swing after every sideways move. A closed tube of similar weight is over 20 times stiffer.
 - **The slots are weak where T-nuts pull.** With two screws 8 cm apart, a jolt of twice the load brings 1.3 mm lips to about 106 of 145 MPa, and
-  driving the stretched hand into a wall (200 N, a guess) would bend them. Use bolts right through the tube instead: the same crash
+  driving the stretched hand into a wall (200 N / 45 lbf, a guess) would bend them. Use bolts right through the tube instead: the same crash
   presses on the edges of two M6 holes with about 35 MPa.
 - The earlier eBay profile (VEVOR, pack of 4) doesn't state its wall, so it can't be checked.
 - The tube is 44 mm wide and the simulated post 40 mm. The bracket isn't designed, and its own flex isn't counted.

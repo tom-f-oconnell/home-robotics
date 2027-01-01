@@ -74,7 +74,7 @@ most of the extra time goes to finding a pod that can be gripped.
 | pod in the cup | by its colour. A white one hardly shows in the white cup: there it counts that it was let go over the cup and none lies beside it |
 | pod in the hand | the gripper stays open by a pod's width |
 | where the hand has moved a rack, the door or the lid | the arm's joints on the way, then another look |
-| button pressed | the arm's motors push 9 N more than it takes to move |
+| button pressed | the arm's motors push 9 N (2 lbf) more than it takes to move |
 
 The dishwasher doesn't move, so once the cup has told where it stands, later differences correct the robot's own place.
 
@@ -106,7 +106,7 @@ c.step("push lower rack in", c.push_rack, "lower"); c.step("pull upper rack out"
 By camera: `c, s = sight.by_camera(m, d, "tall_onepost", seed)` instead of `for_robot`, then `s.look()`. `c.machine` is then what the robot
 believes and `c.machine.real` what is so; `s.b` is its `Belief`, so a task that already has one needs the two joined (not done yet).
 
-With `scene.WORKING` the racks roll at 15 N instead of 25 N. `scene.BUCKET = False` leaves the pods out.
+With `scene.WORKING` the racks roll at 15 N (3.4 lbf) instead of 25 N (5.6 lbf). `scene.BUCKET = False` leaves the pods out.
 
 ## How it works
 
@@ -126,20 +126,20 @@ With `scene.WORKING` the racks roll at 15 N instead of 25 N. `scene.BUCKET = Fal
 Without `--camera` positions come from the simulator. None of these were measured on a real machine
 (all are constants in `sim/dish_unloading/dish_unloading/working_dishwasher.py`):
 
-- racks 15 N to roll; door 6 kg, springs carry 75% of it, friction holds the rest
-- latch: a 22 to 26 N push near the top closes it, 44 to 50 N at the handle opens it
-- detergent lid of the sliding kind (many machines have a flap), 15 N to click
+- racks 15 N (3.4 lbf) to roll; door 6 kg (13 lb), springs carry 75% of it, friction holds the rest
+- latch: a 22 to 26 N (4.9 to 5.8 lbf) push near the top closes it, 44 to 50 N (9.9 to 11 lbf) at the handle opens it
+- detergent lid of the sliding kind (many machines have a flap), 15 N (3.4 lbf) to click
 - where the start button is: `scene.BUTTON = "front"` (default) or `"top"` (`--button top`). Machines with hidden
   controls on the door's top edge are started with the door ajar, and the door then has to be shut within 4 s
   ([Bosch](https://www.manualslib.fr/manual/35140/Bosch-Shx89Pw75N.html?page=36),
   [Whirlpool](https://www.whirlpool.com/content/dam/global/documents/202609/cycle-guide-w11800027-reva.pdf)), so the robot
   presses twice and shuts the door in one motion
 - pods are rigid blocks of 42 x 38 x 19 mm, 18 g
-- the gripper can be commanded past closed, so that it presses with its full 40 N on thin wires and handles
+- the gripper can be commanded past closed, so that it presses with its full 40 N (9 lbf) on thin wires and handles
 
 ## Later
 
-- Real pods: soft, slippery when wet, and they burst. The fingers here press with about 2.5 N; what a real pod
+- Real pods: soft, slippery when wet, and they burst. The fingers here press with about 2.5 N (0.56 lbf); what a real pod
   takes isn't known yet.
 - Snapping open the lid of the pods' container (probably one hand holding, one opening).
 - A detergent lid that is still stuck shut after a run.
