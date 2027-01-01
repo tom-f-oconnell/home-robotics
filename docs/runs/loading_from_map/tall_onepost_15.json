@@ -1,0 +1,68 @@
+{
+ "robot": "tall_onepost",
+ "seed": 15,
+ "hand": "wide_flat_pads",
+ "dishwasher": "real",
+ "racks_not_in": [],
+ "loaded": [
+  18,
+  18
+ ],
+ "by_type": {
+  "dinner_plate": [
+   2,
+   2
+  ],
+  "side_plate": [
+   3,
+   3
+  ],
+  "teaspoon": [
+   1,
+   1
+  ],
+  "spoon": [
+   3,
+   3
+  ],
+  "table_knife": [
+   3,
+   3
+  ],
+  "fork": [
+   2,
+   2
+  ],
+  "chef_knife": [
+   1,
+   1
+  ],
+  "bowl": [
+   1,
+   1
+  ],
+  "mug": [
+   1,
+   1
+  ],
+  "glass": [
+   1,
+   1
+  ]
+ },
+ "fails": {},
+ "sim_min": 57.9,
+ "start": {
+  "before_cm": 22.6,
+  "before_deg": 3.2,
+  "sure": true,
+  "score": 0.36,
+  "views": 2,
+  "shape_cm": 2.4,
+  "shape_deg": -1.3,
+  "after_mm": 1.3,
+  "after_deg": 0.1,
+  "wall_s": 26
+ },
+ "wall_min": 45.2
+}
