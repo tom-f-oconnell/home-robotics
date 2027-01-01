@@ -147,6 +147,17 @@ fitting its shape to the picture, about every 0.4 s while it is steered.
 
 RESULTS
 
+### What went wrong on the way
+
+| What | Why | Fix |
+| --- | --- | --- |
+| Tall robot did not find the mop | After moving the chair it faced away from it | It turns towards where the mop should be, then looks from other places |
+| A wheel rolled on wet floor | The handle had slid in the hand, so the wet pad dragged while driving | It shifts its grip before it lifts the mop |
+| Spray button missed | The mop head looks the same from both sides, so the robot had the handle turned the wrong way; and it could not tell how deep in the hand the handle lay | It knows how far a handle can turn in the fingers, and tries the handle at the palm and at the fingertips |
+| Spray button missed again | A few mm of error made the holding hand seem to cut into the mop, so every way to the button looked blocked | That overlap no longer counts |
+| Pitch-arm robot dropped the mop after 11 to 14 spots | The purple head and the purple grip touched in the picture. It lost the head, then loosened its fingers with the handle leaning | It checks for the grip above the hand too, and only loosens its fingers if it sees the handle upright |
+| Pressing hand hit its own forearm | That pair was left out of the check | It is checked now |
+
 ### Choices made without asking
 
 - The sizes of the shifts, the drift and the camera's error are guesses, the same as in the other tasks.
