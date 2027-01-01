@@ -77,6 +77,21 @@ on the wrong side (7 times in those pictures). It needs the rack's position and 
 `sim/design_study/see_racks.py` drives and takes the pictures, `unload_full.py --vision` uses it, and
 `tests/test_racks.py` tests it without downloads.
 
+**Bowls lying any way round in a rack** (`bowls.py`) have no few ways to stand that could be slid over the rack. From the same three pictures:
+
+1. They are lined up on the rack's wires as above, and the depth is put right by what it says about the furniture on the map
+   (the two cameras may have turned a little against each other; at worst that cost 19 mm on the taller robot, now 15).
+2. The bowl's shape, a turned solid, is fitted to the depth points that aren't wires, starting from some 120 attitudes round the densest spot.
+3. The best few are fitted again to depth and to the outline, the rim or the foot in all three pictures. One counts as found if its outline
+   lies on edges, depth sees it there, and the view doesn't go past it. Then the next bowl.
+
+On 24 pairs of bowls (upside down, careless, on edge; four kinds, both robots; the method was adjusted on these, so this is not an unseen test) it finds 48 of 48
+with no false finds. Off by, typically and at worst: `pitch_onepost` 4.5 and 10 mm, `tall_onepost`, whose camera is further away, 10 and 20 mm; 3 and 20 degrees.
+Mostly that is along the line of sight. 10 to 50 s a look on one CPU core. Now and then a plain bowl is seen turned by 50 degrees or so. After a failed
+grip the robot therefore goes for another reading if one is about as good (`BowlFinder.doubted`). That a bowl must rest on the rack didn't help to place it:
+it mostly touches a tine beside it. `BowlFinder.again` refits a bowl that is roughly known, for example in the hand.
+`sim/bowl_placement/bowl_eyes.py` uses it, `tests/test_bowl_eyes.py` tests it.
+
 ## Using it in another chore
 
 One head camera per run, so that there is one mounting error, and score with the simulator only.
@@ -89,6 +104,7 @@ One head camera per run, so that there is one mounting error, and score with the
 | Correct a thing that is within about 3 cm of where the map has it | `Landmarks.find_thing` and `Belief.believe`, for furniture and for loose things. It needs all of a small thing in the picture: `aim.py` tilts the head |
 | Find a dish of known shape on a surface, anywhere | `detector.detect`, then `Locator(catalogue, surface_z).locate` or `locate_all` in `locate.py`; `seeing.py` in `sim/dishwasher_loading` shows both |
 | Find dishes in a rack | `RackFinder` in `racks.py`; `sim/design_study/see_racks.py` shows how |
+| Find bowls that may lie any way round, in a rack or on a counter | `BowlFinder` in `bowls.py`; `sim/bowl_placement/bowl_eyes.py` shows how |
 | Find loose things of unknown shape on a floor or a flat top, and tell them apart | `FloorFinder(m, hide=loose_bodies).look(d, frame)`, `merge`, `tell_apart` in `floor.py`; `homebot/loose.py` drives about, looks, and gives what it finds a place and a shape in the robot's copy of the room |
 | Find a garment | [README_garments.md](README_garments.md) |
 

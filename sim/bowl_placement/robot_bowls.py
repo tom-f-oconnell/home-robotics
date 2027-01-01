@@ -533,23 +533,28 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
                 it = next(i for i in env.layout.items if i.name == name)
                 env.layout.rack_targets = getattr(env.layout, "rack_targets", {})
                 env.layout.rack_targets[name] = scene.PlacedItem(name, "bowl", np.array([*DOWN[k], 0.0]), np.array([0.0, 1, 0, 0]), "dishwasher_lower")
-                al.SIDE = "r"
-                was = al.rack_floor_top, al.PLANNER
-                al.PLANNER, ctrl.planner = True, ArmPlanner(ctrl)  # without it the forearm swings into the open fingers
-                ctrl.planner.park("l")
-                al.rack_floor_top = (lambda up=on_tines(env, k, shape, DOWN[k]): up)
-                tr = al.Trial(name, "bowl")
-                try:
-                    if vision:
-                        al.EYES = be.LoadEyes(env.eyes, seed)
-                    al.roll_over(ctrl, env, it, "bowl", tr)
-                except be.seeing.NotSeen if vision else () as e:
-                    tr.notes.append(str(e))
-                finally:
-                    al.EYES = None
-                    (al.rack_floor_top, al.PLANNER), ctrl.planner = was, None
-                uo.rest(ctrl, robot, "l")
-                stage, notes = "in" if tr.stage == "done" else tr.stage, [str(n) for n in tr.notes]
+                for again in range(2 if vision else 1):  # by camera a grip misses now and then, and leaves the bowl standing there
+                    al.SIDE = "r"
+                    was = al.rack_floor_top, al.PLANNER
+                    al.PLANNER, ctrl.planner = True, ArmPlanner(ctrl)  # without it the forearm swings into the open fingers
+                    ctrl.planner.park("l")
+                    al.rack_floor_top = (lambda up=on_tines(env, k, shape, DOWN[k]): up)
+                    tr = al.Trial(name, "bowl")
+                    try:
+                        if vision:
+                            al.EYES = be.LoadEyes(env.eyes, seed)
+                        al.roll_over(ctrl, env, it, "bowl", tr)
+                    except be.seeing.NotSeen if vision else () as e:
+                        tr.notes.append(str(e))
+                    finally:
+                        al.EYES = None
+                        (al.rack_floor_top, al.PLANNER), ctrl.planner = was, None
+                    uo.rest(ctrl, robot, "l")
+                    stage = "in" if tr.stage == "done" else tr.stage
+                    notes += [str(n) for n in tr.notes]
+                    if stage != "side pick":
+                        break
+                    uo.rest(ctrl, robot, "r")
             for again in range(2 if place != "down" else 0):
                 stage = put_in(ctrl, env, f"bowl_{k}", shape, spot, notes, again)
                 if not stage.startswith(("no grip", "plan pick", "not held")):
@@ -623,7 +628,7 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
                         if env.eyes.counter(name) != "level":
                             break
             ok = bool(ok and fs.put_on_shelf(ctrl, env, it, "bowl", tr, "shelf_0_0", release=al.hand_open(m) if d.xmat[b][8] < 0 and not foot else 0.05,
-                                               **(dict(pushes=(0.0, 0.006)) if vision else {})))  # it doesn't see how far in it is
+                                               **(dict(pushes=(0.0, 0.006, -0.006)) if vision else {})))  # it doesn't see how far in it is
             if vision:  # whatever the robot thinks
                 zone, (q, Q) = scene.make_zones()["shelf_0_0"], real(k)
                 ok = bool(zone.lo[0] < q[0] < zone.hi[0] and zone.lo[1] - 0.005 < q[1] - scene.ITEM_TYPES["bowl"].dims[1] and q[1] < zone.hi[1]
