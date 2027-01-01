@@ -151,7 +151,8 @@ def setup(seed, run_dir, mood=None):
     env.props.update(cat=cat, meter=meter, room=room)
     items = [{
         "id": "cat_wand", "attached_bodies": ["cat_toy"], "name": "Telescoping cat wand with a foam handle", "kind": "tool", "sim_body": "cat_wand",
-        "location": {"place": "cup on the cabinet", "frame": "world", "pos": [round(float(v), 4) for v in wand_at], "yaw_deg": 0.0, "known": True},
+        "location": {"place": "cup on the cabinet", "frame": "world", "pos": [round(float(v), 4) for v in wand_at], "yaw_deg": 0.0, "known": True,
+                     "cup_depth_m": round(cw.CUP_H + cw.FLARE_H, 3)},
         "size_m": [2 * cw.HANDLE_R, 2 * cw.HANDLE_R, cw.HANDLE_L], "uses": ["playing with the cat"],
         "grasp_points": {# from 25 degrees below level, so that the hand can still tip forward past straight down when
                          # the rod points at the floor; which way round the fingers go decides whether the stock wrist gets there

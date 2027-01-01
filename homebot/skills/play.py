@@ -104,18 +104,78 @@ def _look_at_rod(ctx, W, watch, seconds=2.4):
 
     r, rod = ctx.robot, watch.on_frame
     p, _ = r.tcp_pose(W.hand)
-    for up in (0.6, 0.9, 0.3):  # one that leans towards the head has its tip higher up in the picture
-        rod.careful = []
-        turn_head(r.ctrl, *watch._clear_of_arms(*head_angles(r.m, r.d, r.base_pose()[2], p + [0, 0, up * W.tip_len])))
-        rod.careful = []  # not those from while it turned
-        r.wait(seconds)
-        if rod.settle():
-            return "its tip"
+
+    def aim(up):  # along the rod as it is believed to stand, which after a tug can be far from upright
+        axis = ctx.world.pose(W.item)[1][:, 2]
+        turn_head(r.ctrl, *watch._clear_of_arms(*head_angles(r.m, r.d, r.base_pose()[2], p + up * W.tip_len * axis)))
+
+    for again in (False, True):
+        for up in (0.6, 0.9, 0.3):  # one that leans towards the head has its tip higher up in the picture
+            rod.careful = []
+            aim(up)
+            r.wait(0.4)
+            rod.careful = []  # not those from while it turned
+            r.wait(seconds)
+            if rod.settle():
+                return "its tip"
+        if not again:  # it isn't where it is believed to be: find out roughly, then look at its tip once more
+            for up in (0.4, 0.7):
+                aim(up)
+                r.wait(0.4)
+                rod.frames = []
+                r.wait(1.0)
+                if rod.survey():
+                    break
     # the tip is too close to the head, or hidden: then by how the rest of it lies in many pictures, as during play
     turn_head(r.ctrl, *watch._clear_of_arms(*head_angles(r.m, r.d, r.base_pose()[2], p + [0, 0, 0.3 * W.tip_len])))
     seen = rod.log["rod"]
     r.wait(seconds)
     return "the rest" if rod.log["rod"] > seen + 3 else False
+
+
+def _look_held_out(ctx, W, watch, stream, az, el, z):
+    """Hold the raised rod out at 45 degrees and swing it a little, with the head on it: upright it stands so close to the head that
+    its tip can't be measured. The toy then hangs about 1 m up, out of the cat's reach."""
+    from vision.aim import turn_head
+
+    from ..wand_eyes import head_angles
+
+    r, rod, G = ctx.robot, watch.on_frame, ctx.robot.guard
+
+    def go(az1, el1, seconds):
+        nonlocal az, el
+        a0, e0, k, waited = az, el, 0.0, 0.0
+        while k < seconds and waited < 30.0:
+            W.look()
+            if G is None or G.arm_speed() > 0.05:
+                k += DT
+            else:
+                waited += DT
+            f = 0.5 - 0.5 * np.cos(np.pi * min(1.0, k / seconds))
+            az, el = a0 + f * (az1 - a0), e0 + f * (el1 - e0)
+            stream(az, el, z)
+
+    def head():
+        p, _ = r.tcp_pose(W.hand)
+        turn_head(r.ctrl, *watch._clear_of_arms(*head_angles(r.m, r.d, r.base_pose()[2], p + 0.55 * W.tip_len * ctx.world.pose(W.item)[1][:, 2])))
+
+    up = az, el
+    go(0.0, np.radians(45), 2.5)
+    seen = False
+    for _ in range(2):
+        head()
+        r.wait(0.5)
+        rod.frames = []
+        for to in (0.3, -0.3, 0.0):
+            go(to, np.radians(45), 1.2)
+        seen = rod.survey() or seen
+        W.axis_h = None
+        W.look()
+        if seen and not rod.unsure:
+            break
+    rod.settled = seen
+    go(*up, 2.5)
+    return "held out" if seen else False
 
 
 def _spot(ctx, W, need=0.9):
@@ -236,6 +296,8 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
     def stream(az, el, z, rate=1.2):
         return r.stream_hand(hand, W.hand_pose(az, el, z), DT, max_rate=rate)
 
+    if sees(ctx) and getattr(getattr(r.guard, "watch", None), "on_frame", None) is not None:
+        r.guard.watch.on_frame.settled = False
     # ---- rod down in front, slowly: straight up first, the hand in close, then down
     up_z = r.tcp_pose(hand)[0][2]
     q_goal = r.reachable_here({hand: [W.hand_pose(0.0, np.pi / 2, up_z)]}, ignore=carried_bodies(ctx), tol=0.012)
@@ -537,7 +599,9 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
 
     if sees(ctx) and hasattr(watch, "leaves_head"):  # the pull may have turned it in the hand, which its way back has to allow for
         before = W.ctx.world.pose(item)[1][:, 2]
-        out["rod_looked_at"] = watch.leaves_head(lambda: _look_at_rod(ctx, W, watch))
+        out["rod_looked_at"] = watch.leaves_head(lambda: _look_held_out(ctx, W, watch, stream, az, el, z))
+        # if the wand then meets something on its way into the cup (put_back_tool), look again there, before the next try
+        ctx.memory.setdefault("look_at_held", {})[item] = lambda: watch.leaves_head(lambda: _look_at_rod(ctx, W, watch))
         out["rod_was_off_deg"] = round(float(np.degrees(np.arccos(np.clip(before @ ctx.world.pose(item)[1][:, 2], -1, 1)))), 1)
         W.axis_h = None
         W.look()
