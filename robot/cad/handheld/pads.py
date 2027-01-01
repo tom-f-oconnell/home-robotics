@@ -7,6 +7,7 @@
 Each finger is a base, which stays on the rails, and a tip that bolts to it with five M3 screws.
 The near tips close fully and open to 12 cm, like the stock fingers. The far tips sit 3 cm
 further out, so they go from 6 to 18 cm: enough to try the wider hand's grip without its longer rails.
+The grooved tips are near tips with a groove across, for pulling a dishwasher's round handle if flat pads slip.
 The palm is a larger pad on a tab: the gripper holds one by the tab, and a person holds the other, to
 squeeze a bowl from two sides as two robot hands would. Frame and units as in build.py.
 """
@@ -20,7 +21,8 @@ from .build import CLEAR2, CLEAR3, HERE, OUT, box, rod
 TRAVEL = 60.0                   # of each finger, as on the stock hand
 RUBBER = 3.2                    # silicone sheet, 1/8 in
 PAD_Y, PAD_Z = (-27.0, 3.0), (132.0, 182.0)     # where the simulated wide_flat_pads hand has them
-OFFSET = {"near": 0.0, "far": 30.0}
+OFFSET = {"near": 0.0, "far": 30.0, "groove": 0.0}
+GROOVE_Z, GROOVE, GROOVE_DEEP = 139.5, 5.5, 3.0  # for a 14 mm bar: middle, half its width at the pad's face, depth; sides at 45 degrees
 FRONT = PAD_Y[0]
 BAR_X, BAR_TOP = (5.0, 29.0), 93.0
 CARRIAGE_Z = (4.5, 16.5, 77.5, 89.5)
@@ -56,13 +58,18 @@ def tip(kind):
     t += box((29.15, 33), (FRONT, -8.5), (FOOT_Z, 52)) + box((28, 33), (FRONT, -16), (FOOT_Z, 52))
     t += box((1.2, 4.85), (FRONT, -8.5), (80, BAR_TOP + 1)) + box((1.2, 6), (FRONT, -16), (80, BAR_TOP + 1))
     z0 = BAR_TOP + 0.4
-    if kind == "near":
+    if kind in ("near", "groove"):
         outline = [(1.2, z0), (back, 128), (back, PAD_Z[1]), (back + 5, PAD_Z[1]), (13, 142), (19, 114), (29, 100), (29, z0)]
     else:
         t += up([(28, 62), (28, z0 + .6), (42, z0 + .6), (42, 78)], (FRONT, -16))
         outline = [(14, z0), (back, 116), (back, PAD_Z[1]), (back + 5, PAD_Z[1]), (44, 142), (48, 114), (42, z0)]
     t += up(outline, (FRONT, -8))
     t += box((back, back + 5), PAD_Y, PAD_Z)
+    if kind == "groove":
+        t += box((back, back + 9), PAD_Y, (GROOVE_Z - 7.5, GROOVE_Z + 9))
+        w = GROOVE + RUBBER * 0.4142                            # the silicone follows the sides, so the plastic's groove is wider
+        t -= up([(back - 1, GROOVE_Z - w - 1), (back + GROOVE_DEEP, GROOVE_Z - w + GROOVE_DEEP), (back + GROOVE_DEEP, GROOVE_Z + w - GROOVE_DEEP),
+                 (back - 1, GROOVE_Z + w + 1)], (PAD_Y[0] - 1, PAD_Y[1] + 1))
     for x, z in BOLTS:
         t -= rod(CLEAR3, "y", (x, FRONT - 1, z), 13)
         t -= rod(6.2, "y", (x, FRONT - 1, z), 4.1)
@@ -70,7 +77,13 @@ def tip(kind):
 
 
 def rubber(kind):
-    return box((OFFSET[kind], OFFSET[kind] + RUBBER), PAD_Y, PAD_Z)
+    o, pad = OFFSET[kind], box((OFFSET[kind], OFFSET[kind] + RUBBER), PAD_Y, PAD_Z)
+    if kind == "groove":
+        pad -= box((-1, 9), (-90, 90), (GROOVE_Z - GROOVE - RUBBER * 0.4142, GROOVE_Z + GROOVE + RUBBER * 0.4142))
+        for s in (-1, 1):                                       # a strip on each side; the bottom stays bare
+            face = [(0, GROOVE), (GROOVE_DEEP, GROOVE - GROOVE_DEEP), (GROOVE_DEEP + RUBBER, GROOVE - GROOVE_DEEP + RUBBER * .4142), (RUBBER, GROOVE + RUBBER * .4142)]
+            pad += up([(o + x, GROOVE_Z + s * z) for x, z in face], PAD_Y)
+    return pad
 
 
 PALM, TAB = 60.0, 12.0          # square pad; thickness of the tab that the fingers close on
@@ -131,6 +144,12 @@ def check(made, path):
                         test(f"{n} at {d}", p, m, q)
     for s, sgn in (("l", 1), ("r", -1)):
         test("palm", made["palm"], f"tip_{s}", Pos(sgn * TAB / 2, 0, 0) * made[f"pad_tip_near_{s}"])
+    gap = 2 * (7.0 * 2 ** .5 - GROOVE) if GROOVE < 7.0 * 2 ** .5 else 0.0     # between the pads' faces when a 14 mm bar rests on the sides
+    for s, sgn in (("l", 1), ("r", -1)):
+        pad = rubber("groove") if s == "l" else other(rubber("groove"))
+        test("bar", bar(6.95), f"rubber_{s}", Pos(sgn * gap / 2, 0, 0) * pad)
+        test("bar", bar(6.95), f"tip_{s}", Pos(sgn * gap / 2, 0, 0) * made[f"pad_tip_groove_{s}"])
+    print(f"  14 mm bar: rests in both grooves with the pads {gap:.1f} mm apart")
     for dia in (120, 140, 150, 160, 170):
         disc = bowl(dia / 2)
         d = dia / 2 - OFFSET["far"]
@@ -144,6 +163,17 @@ def check(made, path):
     return bad
 
 
+def bar(radius=7.0):
+    """The dishwasher's handle, resting in both grooves."""
+    return rod(2 * radius, "y", (0, -60, GROOVE_Z), 120)
+
+
+def carriage_share(force=40.0, pull=45.0, z=GROOVE_Z):
+    """How much of its rated twist (2.84 N m, static) the worse carriage gets, gripping at z and pulling a bar with `pull` N in all."""
+    lever = 13 + 4                                              # mm, from the pad's face to the carriage's middle
+    return {s: (force * (z - r) + pull / 2 * lever) / 2 / 2840 for s, r in RACK_Z.items()}
+
+
 def strength(force=40.0, E=3000.0):
     """Hand calculation: N, mm, MPa. force: one finger's push at the middle of the pad."""
     z = sum(PAD_Z) / 2
@@ -155,6 +185,9 @@ def strength(force=40.0, E=3000.0):
     out["lips, pressure"] = force * (z - 60) / 45 / (7.5 * 14)
     for k, v in out.items():
         print(f"  {k}: {v:.1f} MPa")
+    print("  gear and rack teeth, bending:", f"{force / (6 * 1.5 * 0.30):.1f} MPa")    # Lewis: 6 mm wide, module 1.5, one tooth carries all
+    for where, pull in ((z, 0), (z, 45), (GROOVE_Z, 45)):
+        print(f"  carriages at {where:g} mm, pulling {pull} N:", {k: f"{v:.0%}" for k, v in carriage_share(force, pull, where).items()})
     for s, r in RACK_Z.items():
         print(f"  {s}: twist on each carriage {force * (z - r + 0) / 2 / 1000:.1f} N*m")
     return out
@@ -195,6 +228,14 @@ def pictures(made, path):
             notes.append(("15 cm bowl", at(0, -26, 190)))
         ims.append(cr.Shot([ms], view_dir=(-.3, .65, .7), size=(900, 620)).draw(ms, title, sub, notes))
     cr.save(cr.contact_sheet(ims, columns=3), str(IMG / "handheld_pads.png"))
+    d, ims = 7.0 * 2 ** .5 - GROOVE, []
+    ms = [mesh(bar(), (.75, .77, .8))]
+    for s, sgn in (("l", 1), ("r", -1)):
+        ms += [mesh(made[f"pad_base_{s}"], blue, sgn * d), mesh(made[f"pad_tip_groove_{s}"], orange, sgn * d),
+               mesh(rubber("groove") if s == "l" else other(rubber("groove")), dark, sgn * d)]
+    for way, title, sub in (((0, .3, 1), "Grooved tips on a 14 mm bar", "The bar rests on the grooves' sloping sides"),):
+        ims.append(cr.Shot([ms], view_dir=way, size=(900, 620)).draw(ms, title, sub, [("dishwasher's handle", at(0, -60, GROOVE_Z)), ("silicone pad", at(d, PAD_Y[0], 170))]))
+    cr.save(ims[0], str(IMG / "handheld_groove.png"))
 
 
 def main():

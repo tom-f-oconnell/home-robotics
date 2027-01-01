@@ -99,6 +99,7 @@ class Robot:
     def retract(self, lift: float = 1.0, seconds: float = 2.5, keep=()) -> dict: ...  # keep: hands that stay as they are
     def park(self, hand: str) -> bool: ...  # idle arm out of the other arm's way; False = could not
     parked: set = set()  # hands whose arm is parked at its side right now
+    aboard: tuple = ()  # bodies of things standing in a rack on the robot
     exact_roll = False  # True: a hand turned half round is not the same grip (what it holds would be upside down)
     guard = None  # an animals.CatGuard, asked for the allowed speed during every drive and arm move
     def base_gap(self, xy) -> float: ...  # level distance (m) from a point to the base's outline, 0 inside it
@@ -246,8 +247,9 @@ class AhaRobotSim(Robot):
 
     def _animals(self) -> tuple:
         """Bodies the planning leaves out: an animal is not furniture. It will have moved by the
-        time the robot gets there, and if not, the guard stops the robot."""
-        return tuple(b for b in getattr(self.guard, "bodies", ()) if mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_BODY, b) >= 0)
+        time the robot gets there, and if not, the guard stops the robot. And what rides in a rack on
+        the robot (`aboard`), which a plan for another place would otherwise leave behind and run into."""
+        return tuple(b for b in (*getattr(self.guard, "bodies", ()), *self.aboard) if mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_BODY, b) >= 0)
 
     # ------------------------------------------------------------------ queries
     def tcp_pose(self, hand):

@@ -370,7 +370,7 @@ def _hangs(ctx: Context, item: str):
     p, _ = ctx.robot.tcp_pose(_held(ctx, item))
     P = ctx.world.surface_points(item)
     hang = float(p[2] - P[:, 2].min())
-    limp = hang > 0.16
+    limp = hang > 0.16 and ctx.tools.items.get(item, {}).get("looks", {}).get("limp") is not False  # a tall bottle is known to be stiff
     return (p if limp else P.mean(0)), hang, limp
 
 
