@@ -1,5 +1,10 @@
 # Playing with the cat (wand toy)
 
+<img src="../clips/cat_play.webp" width="560" alt="The robot plays with a made-up cat using a wand toy">
+
+*`tall_onepost` takes the wand, plays with a bold, made-up cat and puts the wand back. **By camera:** it finds the wand, the toy and the cat itself. Fetching and putting back play at
+12x speed, and the 100 seconds of play at 5x; the rest is cut. This run passed every check. The blue part is the cover over the base.*
+
 Simulation only, December 2026. Task: `homebot/tasks/play_with_cat.json`. The robot takes a wand
 toy from a cabinet, drives to open floor, plays for about 90 s, ends on a catch, and puts the wand
 away. No language model was called: Claude wrote the task and the skill by hand.

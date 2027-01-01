@@ -1,5 +1,10 @@
 # Cleaning the litter box: input needed and time taken
 
+<img src="../clips/litter_box.webp" width="640" alt="The robot takes the lid off the litter box, scoops it and puts the lid back">
+
+*`tall_onepost` cleans the box. Left: the whole corner. Right: close up. **By camera:** it finds the box, scoop and trash can itself. It can't see buried clumps, so it combs the whole bed.
+33x speed. This run passed every check.*
+
 Asked for by the user on 2026-12-30 at 02:01 UTC, as one of six new tasks. Simulation only. Task:
 `homebot/tasks/clean_litter_box.json`. No language model was called by the robot: Claude wrote the task and skills.
 
