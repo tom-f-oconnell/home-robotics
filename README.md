@@ -166,7 +166,7 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | Shelves it reaches | up to 1.83 m: the empty hand gets 29 cm past the front |
 | Parts | about $1.14k |
 | Delivered in the US | about $1.8k to $2.0k, est., without computer or sales tax |
-| The same from US shops, with a bigger battery | $3.5k to $3.9k for all four steps of the [buying guide](BUYING_GUIDE.md) |
+| The same from US shops, with a bigger battery, depth camera and the bench parts | $4.0k to $4.4k for all four steps of the [buying guide](BUYING_GUIDE.md) |
 
 **Will it suit another kitchen?** It is meant for a first shelf from 1.40 m (the usual US
 [54 in cabinet bottom](https://bobvila.com/articles/upper-cabinet-height)) to 1.55 m, and a second up to 1.83 m. One dish at a time, with exact positions, it put
@@ -180,7 +180,7 @@ one side, holding 1.5 kg (3.3 lb) each. Braking harder than about 2.2 m/s² woul
 Where everything sits, and the battery's mount: [the base's layout](docs/base-layout.md).
 
 **Cameras.** The head and both wrist cameras are where AhaRobot has them. The two low on the base are my assumption: the front one for driving, the rear one for reversing and for the cat.
-How wide each one sees is an estimate. `HOMEBOT_HEAD=oakd` puts Tom's OAK-D on the head instead: [how it compares](robot/vision/README.md#with-the-oak-d).
+How wide each one sees is an estimate. `HOMEBOT_HEAD=oakd` puts a Luxonis OAK-D on the head instead: [how it compares](robot/vision/README.md#with-the-oak-d).
 
 **Optional carrying tray.** A deck behind the lifts with a wing on each side, no wider than the robot; about $75 and 3 kg (6.6 lb, est.), not in the parts lists. Shown with two
 measuring cups of detergent. Drawing, cut list, and what else it carries: [sim/carrying_tray](sim/carrying_tray/README.md).
@@ -219,7 +219,6 @@ duties, and the Taobao parts need a forwarding agent outside China.
 **The delivered price** leaves out the two recommended extras, a computer and sales tax. It assumes 40% duty on
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
 the exact rate depends on each part's customs code) and $200 to $400 of freight (a guess).
-Reusing the 6374 motor saves almost nothing, because each lift already comes with a stepper.
 
 <a id="base-drive-for-either-robot-about-80"></a><a id="base-drive-for-either-robot-about-66"></a>
 
@@ -239,7 +238,7 @@ Prices were checked on 2026-12-30.
 | USB cable from the computer to the CAN adapter, 1 m. The page doesn't say which plug it has, so buy this after it arrives | 1 | $4 | $4 | Est. |
 | Ferrules for 14 AWG wire (6, one per motor wire) and 1/4 in heat shrink. Any hardware store | 1 set | $5 | $5 | Est. |
 | **Added** | | | **$103** | |
-| Optional: [ST-Link V2 programmer](https://www.adafruit.com/products/2548), to put firmware 0.5.6 on the board | 1 | $14.95 | not added | Listed. Not needed with a J-Link, which Tom has |
+| Optional: [ST-Link V2 programmer](https://www.adafruit.com/products/2548), to put firmware 0.5.6 on the board | 1 | $14.95 | not added | Listed. Not needed with a J-Link |
 
 | Stock part no longer needed | Qty | Unit | Subtotal |
 | --- | --- | --- | --- |
@@ -248,7 +247,7 @@ Prices were checked on 2026-12-30.
 **Net: about +$65.**
 
 - **Why 56 V:** a 24 V board [shuts off above 25.7 V](https://github.com/odriverobotics/ODrive/blob/fw-v0.5.6/Firmware/MotorControl/odrive_main.h),
-  and 24 V lithium batteries are mostly above that. Tom's own ODrive is the 24 V version, so it can't run from the robot's battery.
+  and 24 V lithium batteries are mostly above that. So a 24 V ODrive can't run from the robot's battery.
 - **CAN adapter:** AhaRobot's [driver for the base](https://github.com/hilookas/astra_controller/blob/main/astra_controller/base_controller.py)
   talks to the ODrive over CAN (`can0`), and its device rules name a CANable, but the parts list has no adapter. USB is only used for setup.
 - **Capacitors:** ODrive's [hub motor guide](https://docs.odriverobotics.com/v/0.5.5/hoverboard.html) recommends them; AhaRobot doesn't mention them.

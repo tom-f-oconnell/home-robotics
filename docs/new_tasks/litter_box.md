@@ -1,6 +1,6 @@
 # Cleaning the litter box: input needed and time taken
 
-Asked for by Tom on 2026-12-30 at 02:01 UTC, as one of six new tasks. Simulation only. Task:
+Asked for by the user on 2026-12-30 at 02:01 UTC, as one of six new tasks. Simulation only. Task:
 `homebot/tasks/clean_litter_box.json`. No language model was called by the robot: Claude wrote the task and skills.
 
 The robot takes the lid off, puts it on the floor, drags a small open trash can to the box, scoops
@@ -12,7 +12,7 @@ python sim/litter_box/film.py tall_onepost 1 --out /tmp/litter     # or pitch_on
 python -m homebot.run clean_litter_box --candidates --robot tall_onepost --seeds 1   # full record, much slower
 ```
 
-## Input needed from Tom
+## Input needed from the user
 
 | Time (UTC) | Question | Answer |
 | --- | --- | --- |

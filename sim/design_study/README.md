@@ -55,7 +55,7 @@ pre-place pose or the final check, and bowls still exceed the 12 cm gripper. In 
 trial the mug was picked upright (with a higher pinch) but no collision-free pose fit it
 on the 1.84 m top shelf. Use the reach and torque rows for the hardware choice.
 
-For Tom's measurements:
+For your own measurements:
 
 ```
 python sim/dish_unloading/scripts/aharobot_reach.py --variant pitch --cab-z0 <floor> --counter-z <counter>

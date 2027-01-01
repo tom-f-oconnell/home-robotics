@@ -143,7 +143,7 @@ less: see the dish trials in the [table below](#the-options-compared).
 ![Raising a hand and driving in to the 1.55 m shelf](img/robot_reach.gif)
 
 **Cameras.** The head and both wrist cameras are where AhaRobot has them. The one low on the
-front of the base is my assumption, for driving. How wide each one sees is an estimate. `HOMEBOT_HEAD=oakd` puts Tom's OAK-D on the head instead:
+front of the base is my assumption, for driving. How wide each one sees is an estimate. `HOMEBOT_HEAD=oakd` puts a Luxonis OAK-D on the head instead:
 [how it compares](../robot/vision/README.md#with-the-oak-d).
 
 ![Where the cameras are and what they see](img/robot_cameras.png)
@@ -205,8 +205,7 @@ Newer results with whole loads, by camera, are [at the top](#task-by-task).
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
 the exact rate depends on each part's customs code) and $200 to $400 of freight (a guess).
 Both modifications include the [base drive parts](../README.md#base-drive-for-either-robot-about-66), in parts and landed costs.
-The [suggested bigger battery, charger and dock](../sim/power/README.md) are not included and add about $405. Reusing the 6374 motor saves almost nothing,
-because each lift already comes with a stepper.
+The [suggested bigger battery, charger and dock](../sim/power/README.md) are not included and add about $405.
 
 ## Existing open-source arms instead of our own
 
