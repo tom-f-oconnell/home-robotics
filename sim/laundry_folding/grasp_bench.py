@@ -64,13 +64,30 @@ def rot(axis, a):
     return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]) if axis == "z" else np.array([[c, 0, s], [0, 1.0, 0], [-s, 0, c]])
 
 
-def make_hand(robot: str, pieces: bool = False, pad_backing: float = 0.0, apart: float = 0.0):
+def add_blade(spec, longer):
+    """One fingertip longer than the other (hypothetical, 3D printed): an upright hand can then stand with that finger on the table
+    outside an edge while the other rests on the cloth."""
+    m = spec.copy().compile()
+    d = mujoco.MjData(m)
+    mujoco.mj_forward(m, d)
+    R, p = d.site("r_tcp").xmat.reshape(3, 3), d.site("r_tcp").xpos
+    b = m.body("link_r7l").id
+    Rb, pb = R.T @ d.xmat[b].reshape(3, 3), R.T @ (d.xpos[b] - p)
+    top, tip = -0.005, 0.015 + longer  # along the fingers, from the TCP
+    at = np.array([-0.006, -0.0015, (top + tip) / 2])
+    q = np.zeros(4)
+    mujoco.mju_mat2Quat(q, Rb.T.ravel())
+    spec.body("link_r7l").add_geom(name="r_blade_l", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.01, 0.0015, (tip - top) / 2], pos=Rb.T @ (at - pb), quat=q, mass=0.003)
+
+
+def make_hand(robot: str, pieces: bool = False, pad_backing: float = 0.0, apart: float = 0.0, longer: float = 0.0):
     """A URDF of the right gripper's two fingers on six floating axes, its TCP at the
     origin, and the fingers' vertices in the TCP frame: {finger: (vertices, sign)}. With `pieces`, the
     vertices come as a list with one array per convex collision shape. `pad_backing` (m)
     thickens the 4 mm pads into the finger behind them: cloth pushed through a thin pad comes out
     at its back and stays there. `apart` (m): two such hands side by side, this far apart and moving as
-    one; the origin is then midway, and the second one's joints are joint_b7r and joint_b7l."""
+    one; the origin is then midway, and the second one's joints are joint_b7r and joint_b7l. `longer` (m): a 3 mm thick, 2 cm wide
+    blade on the left finger's inner face that reaches this much further down, see add_blade."""
     folder = Path(tempfile.mkdtemp(prefix="bench_"))
     robot, _, gripper = robot.partition("+")  # e.g. tall_onepost+clothes_jaws
     spec = variants.make_spec(robot, gripper=gripper or None)
@@ -80,6 +97,8 @@ def make_hand(robot: str, pieces: bool = False, pad_backing: float = 0.0, apart:
             if pad is not None:
                 pad.size[2] += pad_backing / 2
                 pad.pos[2] += (1 if f == "r" else -1) * pad_backing / 2
+    if longer:
+        add_blade(spec, longer)
     src = ET.parse(variants.write_urdf(robot, folder, spec)).getroot()
     m = spec.compile()
     d = mujoco.MjData(m)
@@ -137,12 +156,15 @@ def make_hand(robot: str, pieces: bool = False, pad_backing: float = 0.0, apart:
     return out, verts
 
 
-def solids(robot: str):
+def solids(robot: str, longer: float = 0.0):
     """The right gripper's collision shapes: [(finger's axis in the TCP frame, half-spaces in
     the TCP frame with the finger closed)]."""
     from scipy.spatial import ConvexHull
 
-    m = variants.make_spec(robot).compile()
+    spec = variants.make_spec(robot)
+    if longer:
+        add_blade(spec, longer)
+    m = spec.compile()
     d = mujoco.MjData(m)
     mujoco.mj_forward(m, d)
     R, p = d.site("r_tcp").xmat.reshape(3, 3), d.site("r_tcp").xpos
