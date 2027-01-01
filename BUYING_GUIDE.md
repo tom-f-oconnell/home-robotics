@@ -97,6 +97,9 @@ Nobody has printed or built one yet, so print the handle before ordering the res
 | [Silicone sheet, 40A, 1/8 in, adhesive back, 6 x 6 in](https://www.zoro.com/zoro-select-silicone-rubber-sheet-w-adhesive-40a-18t-x-6w-x-6l-bulk-rs-s40-227/i/G2416208/), for the pads in the [bowl test](robot/cad/handheld/bowl_test.md) | 1 | $20 | Shop, price from October | Yes |
 | **Total** | | **$340** | | |
 
+**Optional, about $16, not in the total:** [two load cells](https://www.amazon.com/dp/B0CRDG24R8) ($12), a few screws and an LED. They [measure the real grip force and friction](robot/cad/handheld/bowl_test.md#optional-addendum-load-cells-and-lined-up-recordings),
+line the force up with the wrist camera, and later go into the arms' touch sensors. So buy one set less in step 4 then.
+
 **Test bowls here.** They are the hardest dish for the 12 cm hand. [The bowl test](robot/cad/handheld/bowl_test.md) tries four grips, dry and wet, with printed pads that swap on and off. In simulation the
 stock hand is enough, with larger pads and a [printed stand in the dishwasher](sim/bowl_placement/README_grips.md), so don't buy longer rails unless this test shows otherwise.
 
