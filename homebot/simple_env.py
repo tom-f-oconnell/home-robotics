@@ -82,8 +82,8 @@ class SimpleEnv:
         self.robot = AhaRobotSim(m, d, on_step=self._on_step, keep_out=blocked)
 
     def _on_step(self, m, d):
-        for h in self.hooks:
-            h(m, d)
+        for h in self.hooks:  # always on the real scene: with eyes, m and d are what the robot believes
+            h(self.model, self.data)
 
     def body_pose(self, name):
         b = self.model.body(name).id

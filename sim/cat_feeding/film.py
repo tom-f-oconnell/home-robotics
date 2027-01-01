@@ -31,6 +31,9 @@ def main(robot, seed, out=None, every=0.4):
     from homebot.scenes import SCENES
     from homebot.tasks import load_task
 
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from household.water import BLUE, CLEAR
+
     skills.load_candidates()
     spec = SCENES["cat_feeding"]
     ctx, env, _ = spec.setup(seed, None)
@@ -47,9 +50,11 @@ def main(robot, seed, out=None, every=0.4):
                 return None
             now["next"] = d.time + every
             views = []
+            env.props["water"].paint(BLUE)
             for c in ("overview", now["cam"]):
                 ren.update_scene(d, c)
                 views.append(ren.render().copy())
+            env.props["water"].paint(CLEAR)
             film.append_data(np.hstack(views))
             return views
 

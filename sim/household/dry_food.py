@@ -60,7 +60,7 @@ class Dispenser:
         self.m, self.d, self.n, self.out, self.next = m, env.data, n, 0, 0.0
         self.adr = int(m.joint(f"{name}_knob").qposadr[0])
         self.last, self.turned = float(env.data.qpos[self.adr]), 0.0
-        self.spout = np.array(pos, float) + [0, 0, SPOUT_Z]
+        self.body = m.body(name).id
         self.jnt = [m.body_jntadr[m.body(f"kibble{i}").id] for i in range(n)]
         self.rng = np.random.default_rng(env.seed)
         env.hooks.append(self.step)
@@ -77,7 +77,7 @@ class Dispenser:
             i = self.out
             b, g = m.body(f"kibble{i}").id, m.geom(f"kibble{i}").id
             a, v_ = m.jnt_qposadr[self.jnt[i]], m.jnt_dofadr[self.jnt[i]]
-            d.qpos[a:a + 3] = self.spout + np.r_[self.rng.uniform(-0.012, 0.012, 2), -0.01]
+            d.qpos[a:a + 3] = d.xpos[self.body] + [0, 0, SPOUT_Z] + np.r_[self.rng.uniform(-0.012, 0.012, 2), -0.01]
             d.qvel[v_:v_ + 6] = [0, 0, -0.6, 0, 0, 0]
             m.geom_contype[g] = m.geom_conaffinity[g] = 1
             m.body_contype[b] = m.body_conaffinity[b] = 1  # MuJoCo filters by body first
@@ -89,12 +89,12 @@ class Dispenser:
 
 
 def items(disp: str, disp_pos, cup: str, cup_pos) -> list[dict]:
-    return [dict(id=disp, name="dry food dispenser", kind="device", sim_body=disp, location=dict(place="counter", pos=list(map(float, disp_pos)), known=True),
+    return [dict(id=disp, name="dry food dispenser", kind="device", sim_body=disp, location=dict(place="counter", pos=list(map(float, disp_pos)), known=True), size_m=[2 * HALF, 2 * HALF, 0.43],
                  grams_per_twist=G_PER_TWIST, twist_deg=180, knob=f"{disp}_knob", uses=["let out a measured portion of dry cat food"]),
-            dict(id=f"{disp}_knob", name="dispenser knob", kind="knob", sim_body=f"{disp}_knob", sim_joint=f"{disp}_knob", size_m=[0.014, 0.036, 0.052],
+            dict(id=f"{disp}_knob", name="dispenser knob", kind="knob", sim_body=f"{disp}_knob", sim_joint=f"{disp}_knob", part_of=disp, size_m=[0.014, 0.036, 0.052],
                  grasp_points=dict(front=dict(pos=[0, -0.004, 0], approach=[0, 1, 0], opening=[1, 0, 0])), hinge=dict(axis=[0, 1, 0]),
                  location=dict(place="dispenser", pos=[float(disp_pos[0]), float(disp_pos[1]) + KNOB_Y, float(disp_pos[2]) + KNOB_Z - 0.02], known=True)),
             dict(id=cup, name="dry food cup", kind="tool", sim_body=cup, location=dict(place="under the dispenser", pos=list(map(float, cup_pos)), known=True),
-                 size_m=[2 * CUP_R, 2 * CUP_R, CUP_H], mass_kg=CUP_MASS, mouth=dict(pos=[0, 0, CUP_H], radius=CUP_R - 0.0025),
+                 size_m=[2 * CUP_R, 2 * CUP_R, CUP_H], mass_kg=CUP_MASS, profile=[[0.0, CUP_R], [CUP_H, CUP_R]], mouth=dict(pos=[0, 0, CUP_H], radius=CUP_R - 0.0025),
                  opening=dict(center=[0, 0, CUP_H], half_size=[CUP_R, CUP_R]),
                  grasp_points=dict(side=dict(pos=[0, 0, 0.062], approach=[0, 1, 0], opening=[1, 0, 0])), uses=["carry dry cat food"])]

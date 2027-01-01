@@ -39,6 +39,99 @@ def _base_for(ctx, hand, point, yaw, dist, turn):
     return float(b[0]), float(b[1]), float((psi + np.pi) % (2 * np.pi) - np.pi)
 
 
+def _eyes(ctx):
+    """Whether the robot goes by its cameras (homebot/eyes.py) instead of being told where things are."""
+    return hasattr(ctx.world, "look")
+
+
+def see_from(ctx, item, enough=0.85):
+    """Drive to where the head camera has a free view of an item, if it hasn't now. Goes by the map the robot believes: rays from
+    the camera to the item's upper rim must not meet furniture, other things or the robot's own arms. False if there is no such place."""
+    import mujoco
+
+    r, w = ctx.robot, ctx.world
+    m, d = r.m, mujoco.MjData(r.m)
+    d.qpos[:] = r.d.qpos
+    cam, body = m.camera("head_cam").id, m.body(w.body(item)).id
+    p = w.pose(item)[0]
+    size = ctx.tools.get(item)["size_m"]
+    a = np.arange(12) * np.pi / 6
+    rim = p + np.c_[size[0] / 2 * np.cos(a), size[1] / 2 * np.sin(a), np.full(12, size[2] + 0.002)]
+    base = [int(m.joint(j).qposadr[0]) for j in ("base_x", "base_y", "base_yaw")]
+    hit = np.zeros(1, np.int32)
+
+    def seen(b):
+        d.qpos[base] = b
+        mujoco.mj_kinematics(m, d)
+        mujoco.mj_camlight(m, d)
+        eye, n = d.cam_xpos[cam], 0
+        for q in rim:
+            v = q - eye
+            far = np.linalg.norm(v)
+            v = v / far
+            t = mujoco.mj_ray(m, d, eye + 0.12 * v, v, None, 1, body, hit)
+            n += t < 0 or t + 0.12 > far - 0.01
+        return n / len(rim) if 0.35 < np.hypot(*(p - eye)[:2]) < 1.9 else 0.0
+
+    here = r.base_pose()
+    if seen(here) >= enough:
+        return True
+    cands = []
+    for dist in (0.75, 0.9, 1.05, 1.25):
+        for way in np.arange(16) * np.pi / 8:
+            for turn in np.radians((0, 30, -30, 60, -60)):
+                b = (p[0] - dist * np.cos(way), p[1] - dist * np.sin(way), float((way + turn + np.pi) % (2 * np.pi) - np.pi))
+                if r.keep_out is None or not r.keep_out(*b):
+                    cands.append((np.hypot(b[0] - here[0], b[1] - here[1]) + 0.3 * abs((b[2] - here[2] + np.pi) % (2 * np.pi) - np.pi), b))
+    tried = 0
+    for _, b in sorted(cands):
+        if seen(b) < enough:
+            continue
+        if r.path_to(*b, carried=carried_bodies(ctx)) is not None and drive(ctx, b, f"where {item} can be seen") is None:
+            return True
+        tried += 1
+        if tried > 6:
+            break
+    ctx.note("no place to see it from", item=item)
+    return False
+
+
+def _find(ctx, item):
+    """Before planning with an item: go where it can be seen and look."""
+    if _eyes(ctx):
+        see_from(ctx, item)
+        ctx.world.look([item])
+
+
+def _shift(ctx, item, most=0.03):
+    """Standing at the work, look at the item once more: how far it is from where the plan has it (m). Zero if it doesn't show."""
+    if not _eyes(ctx):
+        return np.zeros(3)
+    was = ctx.world.pose(item)[0]
+    ctx.world.look([item])
+    by = (ctx.world.pose(item)[0] - was) * [1, 1, 0]
+    ctx.note("second look", item=item, moved_mm=np.round(1e3 * by[:2], 1).tolist())
+    return by if np.linalg.norm(by) < most else np.zeros(3)
+
+
+def _moved(way, by):
+    return [(p + by, R) for p, R in way]
+
+
+def _feel(ctx, control, hand):
+    """A hinged thing in the hand is where the hand has carried it: note its angle, for a robot that can't read it."""
+    if not _eyes(ctx):
+        return
+    it = ctx.tools.get(control)
+    (c, B), ax = ctx.world.pose(control), np.array(it["hinge"]["axis"], float)
+    g = np.array(next(iter(it["grasp_points"].values()))["pos"], float)
+    q = B.T @ (ctx.robot.tcp_pose(hand)[0] - c)
+    g, q = g - ax * (g @ ax), q - ax * (q @ ax)
+    by = np.arctan2(np.cross(g, q) @ ax, g @ q)
+    name = it["sim_joint"]
+    ctx.world.believe_joint(name, float(np.clip(np.radians(ctx.world.joint_deg(control)) + by, *ctx.robot.m.joint(name).range)))
+
+
 def _stand(ctx, options, ignore=(), tol=0.006, room=None, limit=14, turns=(0, 15, -15, 30, -30, 50, -50), dists=DISTS):
     """Where to stand. `options` is a list of (hand, point, yaw, targets), where targets is the
     pose list per hand, or a function of the base pose that gives it (None = no good).
@@ -106,6 +199,9 @@ def _go(ctx, base, arms, label, level=False):
         ok = all([r.swing_to(h, q, carried=(carried_bodies(ctx) if len(held) == 1 else item_bodies(ctx, held[h])) if h in held else (), level=level or h in held,
                              slow=_care(ctx, held[h]) if h in held else 1.0) for h, (q, _) in arms.items()])
         fail = drive(ctx, base, label + ", straight in") if ok else None
+        if ok and fail is None and _eyes(ctx) and ctx.world.marks()(r.ctrl):  # by the furniture; the wheels' count is 1 or 2 cm off
+            if np.hypot(*(np.array(r.base_pose()) - base)[:2]) > 0.004:
+                fail = drive(ctx, base, label + ", put right")
         if not ok:
             ctx.note("no place to swing the arm here", spot=spot, blocked_by=getattr(r, "arm_block", None))
             fail = SkillResult(False, [Check("arm_swung_out", False, None, None, "robot")], "no_clear_swing")
@@ -212,6 +308,7 @@ def slide_out(ctx, item, hand="right", point="side", out=0.12, lift=0.012, pre_d
     if hand in ctx.memory.get("held", {}):
         return SkillResult(False, [Check("start_hand_empty", False, source="robot")], "start:hand_full")
     park_idle(ctx, hand)
+    _find(ctx, item)
     p0, R_it = ctx.world.pose(item)
     p = p0 + R_it @ ctx.tools.grasp(item, point)[0]
     opts = []
@@ -228,6 +325,8 @@ def slide_out(ctx, item, hand="right", point="side", out=0.12, lift=0.012, pre_d
     fail = _go(ctx, base, {hand: (q[hand][0], way[0])}, "to the item")
     if fail:
         return fail
+    by = _shift(ctx, item)
+    way, p = _moved(way, by), p + by
     r.move_hands({hand: way[1]}, 1.2, steps=4)
     r.close_gripper(hand)
     e = float(np.linalg.norm(r.tcp_pose(hand)[0] - p))
@@ -309,7 +408,7 @@ def _behind(pose, by, rise=0.0):
     return pose[0] - pose[1][:, 2] * by + UP * rise, pose[1]
 
 
-def _work_lever(ctx, hand, way, back):
+def _work_lever(ctx, hand, way, back, control):
     r = ctx.robot
     r.set_gripper(hand, 0.05, 0.3)
     r.move_hands({hand: way[0]}, 0.8, steps=3)
@@ -317,6 +416,7 @@ def _work_lever(ctx, hand, way, back):
     for w in way[1:]:
         r.move_hands({hand: w}, 0.3, correct=0)
     r.wait(0.1)
+    _feel(ctx, control, hand)
     r.set_gripper(hand, 0.05, 0.3)
     r.move_hands({hand: _behind(way[-1], back)}, 0.8, steps=3)
 
@@ -342,7 +442,7 @@ def set_lever(ctx, control, deg, hand="right"):
     fail = _go(ctx, base, {hand: (q[hand][0], targets[hand][0])}, "to the lever")
     if fail:
         return fail
-    _work_lever(ctx, hand, targets[hand][1:-1], 0.12)
+    _work_lever(ctx, hand, targets[hand][1:-1], 0.12, control)
     got = ctx.world.joint_deg(control)
     return SkillResult.from_checks([Check("lever_deg", abs(got - deg) < 6, round(got, 1), deg, "sim_state",
                                           real_robot="where the hand let go of it; a camera; water running or not")], "lever:")
@@ -356,6 +456,9 @@ def turn_knob(ctx, control, deg, hand="right", stroke=90.0):
     r = ctx.robot
     park_idle(ctx, hand)
     point = next(iter(ctx.tools.get(control)["grasp_points"]))
+    on = ctx.tools.get(control).get("part_of")
+    if on:
+        _find(ctx, on)
     p, R = grasp_tcp(ctx, control, point)
     yaw = float(np.arctan2(R[1, 2], R[0, 2]))
     a, right = R[:, 2], np.cross(R[:, 2], UP)
@@ -370,6 +473,8 @@ def turn_knob(ctx, control, deg, hand="right", stroke=90.0):
     fail = _go(ctx, base, {hand: (q[hand][0], targets[hand][0])}, "to the knob")
     if fail:
         return fail
+    if on and _eyes(ctx):
+        ctx.world.look([on])
     at = 0.0  # the hand's roll now
     for _ in range(int(np.ceil(deg / stroke)) + 3):
         left = deg - abs(ctx.world.joint_deg(control) - turned0)
@@ -382,8 +487,14 @@ def turn_knob(ctx, control, deg, hand="right", stroke=90.0):
         r.roll_hand(hand, np.radians(s0 - at), max(0.3, abs(s0 - at) / 100))
         r.move_hands({hand: _behind((p, _hand(yaw, np.radians(s0))), 0.0)}, 0.7, steps=3)
         r.close_gripper(hand)
+        R0 = r.tcp_pose(hand)[1]
         r.roll_hand(hand, np.radians(step), 1.5)
         r.wait(0.2)
+        if _eyes(ctx):  # the knob goes with the hand
+            o = r.tcp_pose(hand)[1][:, 1]
+            by = np.arctan2(np.cross(R0[:, 1], o) @ a, R0[:, 1] @ o)
+            by += 2 * np.pi * np.round((np.radians(step) - by) / (2 * np.pi))
+            ctx.world.believe_joint(ctx.tools.get(control)["sim_joint"], np.radians(ctx.world.joint_deg(control)) + by)
         r.set_gripper(hand, 0.05, 0.3)
         at = s0 + step
         r.move_hands({hand: _behind((p, _hand(yaw, np.radians(at))), 0.08)}, 0.7, steps=3)
@@ -444,23 +555,27 @@ def fill_at_tap(ctx, item, tap, ml, open_deg=30.0, gap=0.014):
         return fail
     r.set_gripper(other, 0.05, 0.3)
     r.move_hands({other: pre}, 0.9, steps=3)
-    _work_lever(ctx, other, way, 0.14)
+    _work_lever(ctx, other, way, 0.14, lever)
     r.move_hands({other: high}, 0.9, steps=3)
     opened = ctx.world.joint_deg(lever)
     r.move_hands({hand: up}, 1.0, steps=4)
     r.move_hands({hand: low}, 0.4, steps=1)
     r.move_hands({hand: under}, 0.8, steps=4)
-    waited = 0.0
-    while ctx.world.fluid_ml(item) < ml and waited < 30 and opened > 5:
+    waited, most = 0.0, 30.0
+    if _eyes(ctx):
+        look, most = ctx.world.watch(item, t["flow_ml_s"]), 2.2 * ml / t["flow_ml_s"]
+    while ctx.world.fluid_ml(item) < ml and waited < most and opened > 5:
         r.wait(0.1)
         waited += 0.1
+        if _eyes(ctx):
+            look.look() if round(waited / 0.1) % 4 == 0 else look.now()
     k = _care(ctx, item)
     r.move_hands({hand: low}, 0.8 * k, steps=4)
     r.move_hands({hand: up}, 0.4 * k, steps=2)
     r.move_hands({hand: wait}, 1.0 * k, steps=4)
     shut = _arc(ctx, lever, float(np.arctan2(way[0][1][1, 2], way[0][1][0, 2])), -ctx.world.joint_deg(lever) - 3)
     r.move_hands({other: _behind(shut[0], 0.14)}, 0.9, steps=3)
-    _work_lever(ctx, other, shut, 0.14)
+    _work_lever(ctx, other, shut, 0.14, lever)
     r.move_hands({other: high}, 0.9, steps=3)
     _back_off(ctx)
     left, got = ctx.world.joint_deg(lever), ctx.world.fluid_ml(item)
@@ -485,6 +600,9 @@ def pour_into(ctx, item, target, fill_to=None, max_deg=95.0, clearance=0.05, slo
     if hand is None:
         return SkillResult(False, [Check("start_tool_in_hand", False, source="robot")], "start:no_tool")
     park_idle(ctx, hand)
+    _find(ctx, target)
+    if fill_to is not None and _eyes(ctx):
+        ctx.world.read_level(target)
     it = ctx.tools.get(item)
     grip = item_grasp_rel(ctx, item, [hand])[hand][0][2]
     top, rad = float(it["mouth"]["pos"][2] - grip), float(it["mouth"]["radius"])
@@ -537,20 +655,27 @@ def pour_into(ctx, item, target, fill_to=None, max_deg=95.0, clearance=0.05, slo
     fail = _go(ctx, base, {hand: (q[hand][0], targets[hand][0])}, "to the target")
     if fail:
         return fail
-    before, beside0 = ctx.world.amount_in(target), ctx.world.beside()
+    p = p + _shift(ctx, target)
+    told = hasattr(ctx.world, "beside")  # the simulator counts what lands where
+    before, beside0 = (ctx.world.amount_in(target), ctx.world.beside()) if told else (None, None)
 
     r.move_hands({hand: (p, _hand(yaw))}, 1.0 * _care(ctx, item), steps=3)
     if fill_to is None:
         stop = np.degrees(abs(r.roll_steadily(hand, sgn * np.radians(40), lambda: False, np.radians(max_deg))))
     else:
         lead = 0.04  # stop this much early: some still runs out while the hand turns back
-        enough = lambda: ctx.world.fullness(target) >= fill_to - lead
+
+        def enough():
+            if _eyes(ctx):
+                ctx.world.pouring(item, target)
+            return ctx.world.fullness(target) >= fill_to - lead
+
         stop = np.degrees(abs(r.roll_steadily(hand, sgn * np.radians(20), enough, np.radians(45))))
         stop += np.degrees(abs(r.roll_steadily(hand, sgn * np.radians(slow_deg_s), enough, np.radians(max_deg - stop))))
     if fill_to is None and shake:
         for _ in range(3):  # wait, look, shake if some is left
             r.wait(0.6)
-            if ctx.world.amount_in(item)["pieces"] == 0:
+            if told and ctx.world.amount_in(item)["pieces"] == 0:
                 break
             for x in (-15, 15) * 2:
                 r.roll_hand(hand, sgn * np.radians(x), 0.2)
@@ -559,8 +684,16 @@ def pour_into(ctx, item, target, fill_to=None, max_deg=95.0, clearance=0.05, slo
     _back_off(ctx, 0.25)
     _to_carry(ctx, hand)
     r.wait(0.3)
-    after, beside = ctx.world.amount_in(target), ctx.world.beside()
     checks = holding_checks(ctx, item, [hand])
+    if not told:
+        by_sum = round(ctx.world.fullness(target), 2) if fill_to is not None else None
+        if fill_to is not None:
+            see_from(ctx, target)
+            seen = ctx.world.read_level(target)
+            full = round(ctx.world.fullness(target), 2)
+            checks.append(Check("target_fullness", abs(full - fill_to) < 0.12, full, fill_to, "camera", f"read: {seen is not None}; by the sum of what was poured {by_sum}"))
+        return SkillResult.from_checks(checks, "pour:", {"tilt_deg": round(stop), "hand_height_m": round(float(p[2]), 3), "fullness_by_sum": by_sum})
+    after, beside = ctx.world.amount_in(target), ctx.world.beside()
     if fill_to is not None:
         full = ctx.world.fullness(target)
         checks.append(Check("target_fullness", abs(full - fill_to) < 0.12, round(full, 2), fill_to, "sim_state", real_robot="wrist or head camera: the water line in the bowl"))
