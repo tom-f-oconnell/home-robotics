@@ -73,6 +73,7 @@ class BowlFinder:
     def __init__(self, mask, height):
         """mask: the bowl cut through its axis, (radius, height) in 1 mm cells, True where there is material."""
         self.h = height
+        self.doubted = []  # (position, rotation) of finds that turned out to be no good when reached for: others go before them
         pad = 80
         both = np.pad(np.vstack([mask[::-1], mask]), pad)
         d = ndimage.distance_transform_edt(~both) - ndimage.distance_transform_edt(both)
@@ -344,7 +345,11 @@ class BowlFinder:
             e = self.edges(self.views, p, R)
             seen, past, n = self._sight(self.views, p, R, far)
             out.append(Found(p - R @ [0, 0, self.h / 2], R, e, seen, past, n))
-        return max(out, key=lambda f: f.edges + 0.2 * (f.seen - f.past))
+        def good(f):
+            doubt = any(np.linalg.norm(f.pos - p) < 0.02 and f.R[:, 2] @ R[:, 2] > 0.94 for p, R in self.doubted)
+            return f.edges + 0.2 * (f.seen - f.past) - 0.06 * doubt
+
+        return max(out, key=good)
 
     @staticmethod
     def there(f: Found) -> bool:

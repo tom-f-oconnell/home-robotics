@@ -5,7 +5,8 @@ rack in different ways (placements.py finds the ways). With --load it first puts
 
 --place edge: standing nearly on edge between the tines, at the spot that suits this bowl (SPOTS); down: upside down;
 flat: the same, at random places;
-careless: any attitude with the opening below level, anywhere it goes. Real dishwasher, lower rack, with
+careless: any attitude with the opening below level, anywhere it goes; plates: one bowl, up to 40 degrees from upside
+down, beside plates that stand in all the tines left of it. Real dishwasher, lower rack, with
 the plates that still fit beside the bowls. The low right arm takes a bowl by the rim, by the foot or, with
 wide fingers, across; it stands it on the counter; the high left arm puts it on a 1.55 m shelf
 (sim/design_study/unload_onepost.py and first_shelf.py). Positions are the simulator's.
@@ -43,6 +44,8 @@ XS = {0: (-0.02, 0.10), -90: (0.0, 0.17)}  # x of two bowls in the rack
 def starts(bowl, place, seed, n=2):
     """[(tilt, heading, x, y)] for n bowls."""
     rng = np.random.default_rng(seed)
+    if place == "plates":
+        return [None, (180 - 40 * rng.random(), rng.uniform(-180, 180), 0.15 + rng.uniform(-0.01, 0.02), rng.uniform(-0.13, 0.13))]
     if place == "flat":
         return [(180, 0, (-0.02, 0.15)[k] + rng.uniform(-0.03, 0.03), rng.uniform(-0.13, 0.13)) for k in range(n)]
     if place == "careless":
@@ -53,7 +56,7 @@ def starts(bowl, place, seed, n=2):
     return [(t + 6 * e[k, 0], h + 6 * e[k, 1], xs[k] + 0.01 * e[k, 2], y + 0.01 * e[k, 3]) for k in range(n)]
 
 
-def build(robot, bowl, seed, poses, hand="stock", place=True):
+def build(robot, bowl, seed, poses, hand="stock", place=True, plates_to=-0.10):
     """unload_onepost.py's scene with the lower rack out, bowls set down in it (or parked on the counter)."""
     P.use_bowl(bowl)
     scene.use_dishwasher("real")
@@ -63,7 +66,7 @@ def build(robot, bowl, seed, poses, hand="stock", place=True):
 
     def layout(s, fill=1.0):
         lay = real(s, fill)
-        lay.items = [i for i in lay.items if i.where == "dishwasher_lower" and i.type.endswith("plate") and i.pos[0] < -0.10]
+        lay.items = [i for i in lay.items if i.where == "dishwasher_lower" and i.type.endswith("plate") and i.pos[0] < plates_to]
         lay.items += [scene.PlacedItem(f"bowl_{k}", "bowl", np.array([0.0, 0.0, 1.0 + 0.3 * k]), np.array([1.0, 0, 0, 0]), "dishwasher_lower")
                       for k in range(len(poses))]
         return lay
@@ -81,7 +84,7 @@ def build(robot, bowl, seed, poses, hand="stock", place=True):
     if place:
         mujoco.mj_forward(m, d)
         o = d.xpos[m.body("lower_rack").id].copy()
-        for k, (t, h, x, y) in enumerate(poses):
+        for k, (t, h, x, y) in ((k, p) for k, p in enumerate(poses) if p):
             R = P.attitude(t, h)
             p = P.lower(m, d, k, o[:2] + [x, y], R, shape.h, o[2] + 0.30)
             if p is not None:
@@ -484,7 +487,7 @@ def on_tines(env, k, shape, xy) -> float:
 
 
 def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=None, load=False, vision=False):
-    env, shape = build(robot, bowl, seed, spots := starts(bowl, place, seed), hand, place=not load)
+    env, shape = build(robot, bowl, seed, spots := starts(bowl, place, seed), hand, not load, 0.05 if place == "plates" else -0.10)
     env.check, env.hook, env.hand = HandCheck(bowl, hand), None, hand
     m, d = env.model, env.data
     real_m, real_d = m, d  # for the score, and for putting bowls down by magic
@@ -562,10 +565,12 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
             print(json.dumps(went_in[f"bowl_{k}"]), flush=True)
         for k in (0, 1):  # as the dishwasher would run
             went_in[f"bowl_{k}"]["wash_tilt"] = round(P.tilt_of(real(k)[1]))
-    look = lambda: env.eyes.rack([f"bowl_{k}" for k in (0, 1) if k not in gone])  # noqa: E731
-    gone = {k for k in (0, 1) if load and not went_in[f"bowl_{k}"]["in_rack"]}
+    look = lambda doubt=None: env.eyes.rack([f"bowl_{k}" for k in (0, 1) if k not in gone], doubt)  # noqa: E731
+    gone = {k for k in (0, 1) if spots[k] is None or load and not went_in[f"bowl_{k}"]["in_rack"]}
     for name in ("bowl_1", "bowl_0"):  # the one with its open side free first
         b, notes, t0, k = m.body(name).id, [], time.time(), int(name[-1])
+        if spots[k] is None:
+            continue
         row = dict(robot=robot, bowl=bowl, hand=hand, hook=variants.HOOK, place=place, vision=vision, seed=seed, item=name, tilt=round(P.tilt_of(real(k)[1]))) | went_in.get(name, {})
         if load and not row["in_rack"]:
             rows.append(row | dict(ok=False, stage="loading: " + row["load"]))
@@ -589,7 +594,7 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
                 break
             if vision and stage not in ("plan pick", "no room for the hand") and again < 2:
                 uo.rest(ctrl, robot, "r")
-                look()
+                look(name)
         gone.add(k)
         if stage == "held":
             row["out"] = True
@@ -617,8 +622,6 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
                         uo.rest(ctrl, robot, "l")
                         if env.eyes.counter(name) != "level":
                             break
-            if ok and vision:
-                env.eyes.held(name)
             ok = bool(ok and fs.put_on_shelf(ctrl, env, it, "bowl", tr, "shelf_0_0", release=al.hand_open(m) if d.xmat[b][8] < 0 and not foot else 0.05,
                                                **(dict(pushes=(0.0, 0.006)) if vision else {})))  # it doesn't see how far in it is
             if vision:  # whatever the robot thinks
@@ -642,7 +645,7 @@ def main():
     ap.add_argument("--robot", default="tall_onepost")
     ap.add_argument("--bowl", default="bowl_white", choices=P.BOWLS)
     ap.add_argument("--hand", default="stock", choices=("stock", "wide_flat_pads"))
-    ap.add_argument("--place", default="edge", choices=("edge", "down", "flat", "careless"))
+    ap.add_argument("--place", default="edge", choices=("edge", "down", "flat", "careless", "plates"))
     ap.add_argument("--seeds", type=int, nargs="+", default=[0])
     ap.add_argument("--vision", action="store_true", help="the robot finds itself and the bowls with its head camera (bowl_eyes.py)")
     ap.add_argument("--load", action="store_true", help="the robot first puts the bowls in at their spots on edge")

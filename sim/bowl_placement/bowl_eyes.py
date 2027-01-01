@@ -8,7 +8,7 @@ Looks (`BowlEyes`), all with the head camera and robot/vision/bowls.py:
   rack()     three pictures from in front of the door, bowls lying any way round
   counter()  two pictures of the spot on the counter where a bowl was set down
   LoadEyes   the counter look, for aharobot_loading.roll_over to take a bowl from there to the rack
-  held()     one picture of a bowl in the hand, because it turns in the fingers when it is lifted
+  held()     one picture of a bowl in the hand, because it turns in the fingers when it is lifted out of the rack
 
 Still from the simulator: which finger touches what, how far the rack is out, and for the book-keeping which
 of the two bowls it was that the robot saw. Known beforehand: the shape of the bowl, and how many of them are in the rack.
@@ -136,8 +136,9 @@ class BowlEyes:
             self.log.append(dict(look=what, too_many=len(found) - len(names)))
         return seen
 
-    def rack(self, names):
-        """Look into the rack for all bowls there. names: those that are in it. Returns {name: Found}."""
+    def rack(self, names, doubt=None):
+        """Look into the rack for all bowls there. names: those that are in it. Returns {name: Found}.
+        doubt: the one it has just reached for in vain, so that isn't looked for where it was seen last."""
         ctrl, m, d = self.ctrl, self.b.bm, self.b.bd
         clear = al.clear_y()
         frames = []
@@ -147,7 +148,9 @@ class BowlEyes:
             frames.append(self._take(box((px - HALF[0], px + HALF[0]), (py - HALF[1], py + HALF[1]), (pz, pz + 0.2))))
         nod(ctrl, 0.0)
         b = m.body(self.rack_name).id
-        seen = [q for q in (self.b.own[self.b.nth[m.body(n).id]] for n in names) if q[0][0] > GONE[0] + 3]
+        was = {n: self.b.own[self.b.nth[m.body(n).id]] for n in names}
+        seen = [q for n, q in was.items() if n != doubt and q[0][0] > GONE[0] + 3]
+        self.finder.doubted = [was[doubt]] if doubt else []
         found = self.finder.find(frames, (d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()), HALF, self.lines, most=len(names), skip=self.basket, known=self._known, seen=seen)
         self.depth_off = self.finder.depth_off
         return self._name(found, names, "rack")
@@ -185,13 +188,13 @@ class BowlEyes:
         nod(self.ctrl, 0.0)
         p, R = b.own[k]
         hinge = g.tcp_pose(m, d, side)[1][:, 1]  # it turns about the line from finger to finger
-        turns = [g.rot_about(hinge, a) for a in np.radians([0, 15, -15, 30, -30])]
+        turns = [g.rot_about(hinge, a) for a in np.radians([0, 15, -15])]
         hand = [i for i in range(m.nbody) if m.body(i).name.startswith(f"link_{side}") and m.body(i).name[6:7] in "67"]
         got = self.finder.again([right_depth(f, self.depth_off)], p, R, turns, np.concatenate([_outline(m, d, i) for i in hand]))
         off = lambda f: self._error(f, P.pose(b.m, b.d, int(name[-1])))  # noqa: E731
         was = off(type("", (), dict(pos=p, R=R)))
         h = np.array([0, 0, self.shape.h / 2])
-        ok = bool(got and got.edges > 0.55 and np.linalg.norm(got.pos + got.R @ h - p - R @ h) < 0.04)
+        ok = bool(got and got.edges > 0.55 and np.linalg.norm(got.pos + got.R @ h - p - R @ h) < 0.04 and got.R[:, 2] @ R[:, 2] > np.cos(np.radians(25)))  # the simple bowl also fits wrong ways round
         self.log.append(dict(look="held", bowl=name, before=was, off_mm_deg=off(got) if got else None, used=ok))
         if ok:
             b.see(name, got.pos, got.R)
