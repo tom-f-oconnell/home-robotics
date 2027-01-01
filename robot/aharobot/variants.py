@@ -39,7 +39,7 @@ import mujoco
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-GRIPPERS = ("stock", "flat_pads", "wide_flat_pads", "wide_250", "wide_low", "far_tips", "clothes_jaws")
+GRIPPERS = ("stock", "flat_pads", "grooved_pads", "wide_flat_pads", "wide_250", "wide_low", "far_tips", "clothes_jaws")
 WIDE = ("wide_flat_pads", "wide_250", "wide_low", "far_tips")  # those that go round a bowl
 GRIP_MU = float(os.environ.get("HOMEBOT_GRIP_MU", 0)) or None  # friction of all fingers and pads on everything, e.g. 0.5 for wet ones
 # A small lip on one finger of the right hand, to reach under the rim of an upside-down bowl and tip it up
@@ -120,6 +120,7 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
     lift_extra (m) lengthens both lifts and the column, and raises the head.
     gripper: "flat_pads" puts a flat rubber pad (3 x 5 cm, 2 mm) on the inside of each
     finger; "wide_flat_pads" also lets the fingers open to 180 mm instead of 120 mm.
+    "grooved_pads" are flat_pads with a groove across for a dishwasher's round handle (robot/cad/handheld/pads.py).
     "wide_250" is the same with the 25 cm rails that this takes, which make the hand 5 cm wider.
     "wide_low" has that hand on the right (low) arm only, and the stock one on the left.
     "far_tips" keeps the stock 20 cm rails: the fingers' front 8 cm stand 3 cm further out, so they open from 6 to 18 cm and can't pinch.
@@ -154,6 +155,8 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
         _far_tips(spec)
     elif gripper != "stock":
         _pads(spec, "r" if gripper == "wide_low" else "rl")
+    if gripper == "grooved_pads":
+        _groove(spec)
     if gripper in ("wide_250", "wide_low"):
         _long_rails(spec, "r" if gripper == "wide_low" else "rl")
     if gripper in ("wide_flat_pads", "wide_250", "wide_low"):
@@ -401,6 +404,33 @@ def _pads(spec, hands="rl", size=(0.025, 0.015, 0.002), tip=0.015, mass=0.005):
             g.solimp = [0.95, 0.99, 0.001, 0.5, 2]
             g.rgba = [0.1, 0.1, 0.1, 1]
             g.mass = mass
+
+
+def _groove(spec, middle=-0.0225, half=0.0055, deep=0.003):
+    """A groove with 45 degree sides across flat_pads, `middle` along the TCP's z: the pad in two strips, the sides, and a box for the finger behind."""
+    r = 2 ** 0.5
+    for s in "rl":
+        for f, sgn in (("r", 1), ("l", -1)):
+            b, pad = spec.body(f"link_{s}7{f}"), spec.geom(f"{s}_pad_{f}")
+            behind = spec.geom(f"link_{s}7{f}_6")
+            behind.contype = behind.conaffinity = 0
+
+            def box(name, x, y, z, turn=0.0, rubber=True):  # middle and half sizes: along TCP z, sideways, out from the pad's face
+                q = b.add_geom()
+                q.name, q.type, q.size = f"{s}_pad_{f}_{name}", mujoco.mjtGeom.mjGEOM_BOX, [x[1], y[1], z[1]]
+                q.pos, q.quat = [x[0] - 0.005, y[0], sgn * z[0]], [np.cos(turn / 2), 0, np.sin(turn / 2), 0]
+                q.friction, q.condim, q.priority, q.mass = pad.friction if rubber else [0.4, 0.005, 0.0001], 4, 1, 0.001
+                q.solref, q.solimp, q.rgba = pad.solref, pad.solimp, pad.rgba
+
+            lo, hi = middle - half, middle + half
+            box("in", ((lo - 0.030) / 2, (lo + 0.030) / 2), (0.006, 0.015), (0.002, 0.002))
+            for name, x, way in (("side_in", lo, 1), ("side_out", hi, -1)):
+                out = np.array([x + way * deep / 2, deep / 2]) + 0.001 / r * np.array([-way, 1])
+                box(name, (out[0], deep / r), (0.006, 0.015), (out[1], 0.001), -way * sgn * np.pi / 4)
+            box("bottom", (middle, half), (0.006, 0.015), (deep + 0.001, 0.001), rubber=False)
+            box("finger", (-0.018, 0.0135), (0.006, 0.010), (0.0125, 0.0075), rubber=False)
+            pad.size[0] = (0.020 - hi) / 2
+            pad.pos[0] = (0.020 + hi) / 2 - 0.005
 
 
 def _long_rails(spec, hands="rl"):

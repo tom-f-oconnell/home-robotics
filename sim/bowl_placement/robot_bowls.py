@@ -557,7 +557,7 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
         if j != k:
             P.put(chk.m, chk.d, j, *P.pose(m, d, j))
     grips, aim = [], t
-    for margin, more in [(mg, da) for mg in (0.008, 0.004) for da in (0, -7, 7, -14)]:  # a little further over or less, if the hand needs it
+    for margin, more in [(mg, da) for mg in (0.008, 0.004) for da in ((0, 6, -6) if P.STAND_AT else (0, -7, 7, -14))]:  # a little further over or less, if the hand needs it
         t = aim + more
         R = P.attitude(t, h)
         p = P.lower(chk.m, chk.d, k, o[:2] + [x, y], R, shape.h, o[2] + 0.30)
@@ -610,7 +610,9 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     for again in range(3):
         options, turned, cost = [], [], []
         rel = g.grasp_transform(m, d, S, name)  # it has swung in the pinch, so any way round that the arm can reach will do
-        for lean in np.radians([0, 10, -10]):
+        for lean in np.radians([0, 5, -5, -10] if P.STAND_AT else [0, 10, -10]):
+            if P.STAND_AT and not -8 <= t + np.degrees(lean) - P.STAND_TILT <= 6:
+                continue  # let go too upright, a bowl rolls back out of the stand
             for a in np.arange(24) * np.pi / 12:
                 iR = P.attitude(t + np.degrees(lean), h) @ g.rot_about(Z, a)
                 poses = [g.tcp_for_item(rel, p + dz * Z, iR) for dz in (UP + 0.02, 0.10, 0.006)]
@@ -654,7 +656,7 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     was = P.tilt_of(d.xmat[b].reshape(3, 3)), 1000 * (d.xpos[b] - p)
     if np.linalg.norm(was[1]) > 15:
         notes.append(f"in: stopped by {touched(m, d, name)}")
-    g.set_gripper(ctrl, S, min(op + 0.004, al.hand_open(m)), seconds=1.5)
+    g.open_slowly(ctrl, S, min(op + 0.004, al.hand_open(m)), seconds=1.5)
     ctrl.run(0.5)
     then = P.tilt_of(d.xmat[b].reshape(3, 3))
     off_rim = leave_rim(ctrl, name, shape)

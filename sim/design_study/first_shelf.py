@@ -664,7 +664,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, 
     if not (planned and ctrl.planner.move(S, qs[1])):
         go(ctrl, qs[1], 2.0)
     go(ctrl, qs[2], 1.0)
-    g.set_gripper(ctrl, S, release, seconds=0.8)  # m each finger opens to let go
+    (g.open_slowly if leave else g.set_gripper)(ctrl, S, release, seconds=0.8)  # m each finger opens to let go
     if leave:
         ctrl.run(0.3)
         leave()
@@ -701,8 +701,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, 
                       shelf=Shelf(ctrl, it.name, None),
                       **(dict(push=20.0, keep=15) if others else {}))  # a plate drags its stack along
             if pl is None:
-                if not done:
-                    tr.notes.append(f"no base pose for the push: {stats}")
+                tr.notes.append(f"no base pose for the push: {stats}")
                 continue
             done += 1
             base, qs, _ = pl
@@ -713,12 +712,11 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, 
             go(ctrl, qs[1], 2.0)
             go(ctrl, qs[0], 1.0)
             ctrl.run(0.5)
-            if d.xpos[b][1] - r > edge - 0.005 or d.xpos[b][2] < zone.lo[2]:
+            tr.notes.append(f"pushed {1000 * dz:+.0f} mm: front {1000 * (d.xpos[b][1] - r - edge):+.0f} mm behind the edge")
+            if d.xpos[b][1] - r > edge - 0.005 or d.xpos[b][2] < zone.lo[2] - 0.02:
                 break
         if not done:
             return False
-        if done > 1:
-            tr.notes.append(f"pushed {done} times")
     run_awake(ctrl, 1.0)
     c, Rf = d.xpos[b], d.xmat[b].reshape(3, 3)
     r = spec.dims[0] if plate else spec.dims[1]

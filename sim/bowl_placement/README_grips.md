@@ -15,17 +15,13 @@ Why bowls are hard: they are 15 to 17 cm wide, so the stock hand can't close acr
 | [Rim, in a printed stand](#a-printed-stand-in-the-rack) | two stock, larger pads | 35 | 33 | **31** | **99** | set down too near the shelf's edge, since fixed |
 | [Across the bowl](#across-the-bowl-with-the-wider-hand) | two wider | **40** | **35** | 17 | 92 | slips up out of the pads when slippery |
 | [Across the bowl, one hand wider](#one-wider-hand-and-one-stock-hand) | low one wider, high one stock | **40** | 33 | 17 | 90 | the same |
+| [Rim, in a printed stand](#a-printed-stand-in-the-rack) | two stock, plain fingers | 32 | 27 | 29 | 88 | the roundest bowl slips out of the pinch while loading |
+| [Rim, on edge between the tines](#by-the-rim-on-edge-between-the-tines) | two stock, larger pads | 17 | 23 | 21 | 61 | no way to put the bowl in; most lie open side up |
+| [Rim, on edge between the tines](#by-the-rim-on-edge-between-the-tines) | two stock, plain fingers | 24 | 17 | 15 | 56 | the same |
 
-Every bowl that made the trip also lay right to be washed, with its opening at least 10 degrees below level. Same layouts (8 to 12) for all three, run at 8cf8b8a.
+With the stand or the wider hand, all but one of the bowls that made the trip also lay right to be washed, with the opening at least 10 degrees below level. Without them only 12 of the 61 and 22 of the 56 did. Same layouts (8 to 12) for all, run at 8cf8b8a.
 
-**Older scores, too low for grips by the rim.** The simulated fingers then pressed on a thin rim with only 2 to 8 N (0.5 to 1.8 lbf) each, not the 20 N (4.5 lbf) the hand's motor can give.
-The last two rows are being rerun; the bent fingers don't hold rims.
-
-| Way | Hands | Friction 1.5 | 0.8 | 0.5 | Washed (at 1.5) | What goes wrong most |
-| --- | --- | --- | --- | --- | --- | --- |
-| [Fingers bent outwards](#fingers-bent-outwards-on-the-stock-rails) | two stock, other fingers | 34 | 20 | 15 | 34 | can't pull the bowl to the counter's edge |
-| [Rim, on edge between the tines](#by-the-rim-on-edge-between-the-tines) | two stock, larger pads | 15 | 20 | 13 | 5 | rolls open side up when let go |
-| [Rim, on edge between the tines](#by-the-rim-on-edge-between-the-tines) | two stock | 13 | 17 | 7 | 7 | the same, and slips |
+[Fingers bent outwards](#fingers-bent-outwards-on-the-stock-rails) got 34, 20 and 15 of 40 in an earlier run on other layouts, and weren't run again.
 
 **A full rack is harder.** These runs have only the two bowls and at most a plate in the lower rack. In whole mixed loads, with bowls last and in the upper rack, the wider hand got 5 of 10 bowls in: the other five had no free way
 past the mugs and glasses already there, and none was dropped. The stand in a full rack is being tested.
@@ -73,7 +69,7 @@ Failures of the first version. It stood so close to a plate that bowls hit it, t
 - **119 of 120 bowls went into the rack and 113 came out again.** Friction hardly matters, because the fingers reach around the rim instead of pressing on a sloping wall.
 - **Most misses were at the shelf**: 14 of 21. Eight were the widest bowl at friction 0.5, where the fingers slid over the rim instead of pushing it further back. They now push lower:
   in tests of that step alone at friction 0.5, 38 of 42 bowls ended up well on the shelf.
-- **It needs the larger pads** as far as known: in the first version, plain stock fingers got 21, 14 and 4 of 40 against 30, 30 and 15. They are being rerun.
+- **The larger pads help, the stand helps more**: with the stand, plain stock fingers got 88 of 120, and 61 or fewer made it without the stand. Plain fingers lose the roundest bowl most (15 of 30).
 - **It takes rack space** that plates could use: the two bowls stand 17 cm (7 in) apart.
 
 ## Fingers bent outwards on the stock rails

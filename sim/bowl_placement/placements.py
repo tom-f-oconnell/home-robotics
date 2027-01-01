@@ -124,7 +124,7 @@ class Shape:
 # --------------------------------------------------------------------------------- the scene
 # A printed stand that holds a bowl on edge above the tines, its opening STAND_TILT degrees from straight up, its upper rim free.
 # One size for all bowls here.
-STAND_TILT = 122
+STAND_TILT = 125
 STAND_AT = ()  # (heading, x, y) in the lower rack of where the rim's lowest point rests, one for each stand; set before building a scene
 STAND_Z = 0.072  # just above the tines
 
