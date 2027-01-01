@@ -340,6 +340,69 @@ class SeenWorld(SimpleWorld):
         return [round(1e3 * float(np.hypot(*(q - p)[:2])), 1), round(1e3 * float(q[2] - p[2]), 1), round(float(a), 2)]
 
 
+class ColourFinder:
+    """For ctx.world.finders: where a thing with a colour of its own stands, from one colour picture. Its known shape is
+    slid and turned on the level until it covers the patch of that colour.
+
+    colour(rgb as floats) -> mask; seen(frame, p, R) -> the points (n, 3, own frame) that show, if that isn't all of its
+    surface. Finds nothing while the thing is in a hand, where it tilts."""
+
+    CAP = 12.0  # px: anything further off is hidden or something else
+
+    def __init__(self, world, item, colour, seen=None, size=(1080, 1920), reach=0.16, turn=np.radians(15), most_px=5.0):
+        self.w, self.item, self.colour, self.size, self.reach, self.turn, self.most = world, item, colour, size, reach, turn, most_px
+        p, R = world.pose(item)
+        pts = (world.surface_points(item, 250) - p) @ R
+        self.seen = seen or (lambda f, p, R: pts)
+        self.log = []
+        world.finders[item] = self
+
+    def __call__(self, frames, item, guess):
+        import cv2
+        from scipy.optimize import least_squares
+        from scipy.spatial import cKDTree
+
+        f, (p, R) = frames[0], guess
+        if self.w._nth(item) in self.w.b.grip:
+            return None
+        pts = self.seen(f, p, R)
+        uv = f.project(p + pts @ R.T)
+        px = f.f / max(0.2, float((p - f.pos) @ f.R[:, 2]))  # per metre
+        h, w = f.rgb.shape[:2]
+        lo = np.maximum(uv.min(0) - self.reach * px, 0).astype(int)
+        hi = np.minimum(uv.max(0) + self.reach * px, [w, h]).astype(int)
+        if np.any(hi - lo < 10):
+            return None
+        part = self.colour(f.rgb[lo[1]:hi[1], lo[0]:hi[0]].astype(float)).astype(np.uint8)
+        v, u = np.nonzero(part)
+        if len(u) < 60:
+            return None
+        rng = np.random.default_rng(0)
+        mask = (np.c_[u, v] + lo)[rng.permutation(len(u))[:600]].astype(float)
+        far = cv2.distanceTransform(1 - cv2.copyMakeBorder(part, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=0), cv2.DIST_L2, 5)
+        cap = lambda e: self.CAP * np.tanh(e / self.CAP)  # noqa: E731
+        sd = np.array([0.05, 0.05, 0.25])
+
+        def pose(q):
+            c, s = np.cos(q[2]), np.sin(q[2])
+            return p + [q[0], q[1], 0], np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]) @ R
+
+        def res(q):
+            a, B = pose(q)
+            at = f.project(a + pts @ B.T)
+            x = cv2.remap(far, (at[:, 0] - lo[0] + 20).astype(np.float32), (at[:, 1] - lo[1] + 20).astype(np.float32), cv2.INTER_LINEAR,
+                          borderValue=self.CAP * 2).ravel()
+            back = cKDTree(at).query(mask)[0]
+            return np.r_[cap(x) / np.sqrt(len(x)), cap(np.maximum(back - 1.0, 0)) / np.sqrt(len(back)), 0.3 * q / sd]
+
+        starts = [np.array([x, y, a]) for x in np.arange(-0.06, 0.07, 0.03) for y in np.arange(-0.06, 0.07, 0.03) for a in (-self.turn, 0, self.turn)]
+        starts = sorted(starts, key=lambda q: float((res(q) ** 2).sum()))[:3]
+        best = min((least_squares(res, q, x_scale=sd, diff_step=1e-3, max_nfev=25) for q in starts), key=lambda k: k.cost)
+        on = float(np.sqrt((res(best.x)[:len(pts)] ** 2).sum()))  # px, rms: how far the shape lies off the patch
+        self.log.append((round(on, 2), np.round(best.x, 3).tolist()))
+        return pose(best.x) if on < self.most else None
+
+
 def sees(ctx) -> bool:
     return hasattr(ctx.world, "look")
 

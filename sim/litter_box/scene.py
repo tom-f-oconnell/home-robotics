@@ -90,7 +90,7 @@ def setup(seed, run_dir=None, robot=None, grains=lb.N_GRAINS):
         p, R = w.pose("litter_box")
         w.place("litter_lid", p + R @ [0, 0, lb.PAN[2]], R)  # it lies on its box
         tc.Finder(w)
-        lb.ScoopFinder(w)
+        lb.add_finders(w)
         env.footprints[0] = lambda: Rect(tuple(w.pose("litter_box")[0][:2]), (lb.PAN[0] / 2, lb.PAN[1] / 2), yaw_of(w.pose("litter_box")[1]))
     ctx.memory["grains0"] = grains
     return ctx, env, ctx.rec

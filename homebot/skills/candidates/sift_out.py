@@ -16,6 +16,10 @@ from homebot.skills.manipulation import (
 )
 
 
+OFF_WALL = 0.010  # m the scoop stays off the tray's walls: about what a look at the tray is off by
+HELD_BACK = 0.025  # m the hand trails its orders by when the scoop is caught on something: that lane isn't combed
+
+
 def _tilt(heading, deg):
     """Scoop orientation: pointing along `heading` (rad), nose `deg` below level."""
     return rot_about([0, 0, 1], heading) @ rot_about([0, 1, 0], np.radians(deg))
@@ -88,7 +92,7 @@ class _Tray:
     def fits(self, s, tip, h, deg):
         """Whether the scoop, and the fingers on it, stay off the walls with its tip there (in the tray's axes)."""
         q = np.array([*tip, self.low - self.mid[2]]) + (s.corners - s.tip) @ _tilt(h, deg).T
-        return not np.any(np.abs(q[q[:, 2] < 0.008][:, :2]) > self.hs - 0.006)
+        return not np.any(np.abs(q[q[:, 2] < 0.008][:, :2]) > self.hs - OFF_WALL)
 
 
 class _Lane:
@@ -106,8 +110,9 @@ class _Lane:
         self.end = max([v for v in x if v >= ok[0] and t.fits(s, self.u * v + self.v * side, h, steep - 5)])
         self.ok = self.end - self.start > 0.05
         w = s.corners[:, 1].max() - 0.014
+        # a lump right at the far wall can't get away: the wall holds it while the tip goes under
         along, across = t.cells @ self.u, t.cells @ self.v - side
-        self.cells = (along > self.start + 0.015) & (along < self.end) & (np.abs(across) < w)
+        self.cells = (along > self.start + 0.015) & (along < self.end + 0.016) & (np.abs(across) < w)
 
     def poses(self, t, s, sink):
         """Hand poses: nose down into the bed along the scoop's own axis, which takes the least force; forward
@@ -126,7 +131,7 @@ def _lanes(t, s):
     out = []
     for deg in range(0, 360, 15):
         h = np.radians(deg)
-        room = abs(np.sin(h)) * t.hs[0] + abs(np.cos(h)) * t.hs[1] - s.corners[:, 1].max() - 0.008
+        room = abs(np.sin(h)) * t.hs[0] + abs(np.cos(h)) * t.hs[1] - s.corners[:, 1].max() - OFF_WALL - 0.002
         for steep in (38, 48):
             for side in np.linspace(-room, room, int(np.ceil(2 * room / 0.085)) + 1):
                 lane = _Lane(t, s, h, side, steep)
@@ -183,7 +188,7 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
         ctx.note("scoop", **entry)
         if entry["result"] in ("dropped the scoop", "base stopped"):
             break
-        if entry["result"] == "no way to the container":  # it was put back: take it from another side
+        if entry["result"] in ("no way to the container", "held back"):  # from another side then
             lanes.remove(lane)
         if [e["result"] for e in log[-3:]] == ["no way to the container"] * 3:
             break
@@ -306,8 +311,10 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
     sink = 0.0 if getattr(r, "folding_arms", False) else 0.024
     s.look(ctx)
     dig, rise, top = lane.poses(t, s, sink)
-    find = lambda: r.plan({hand: dig + rise + [top]}, near=dig[2][0][:2], ignore=ignore, tol=0.01, carried=carried_bodies(ctx),
-                          radii=(0.38, 0.46, 0.54))
+    find = lambda **k: r.plan({hand: dig + rise + [top]}, near=dig[2][0][:2], ignore=ignore, tol=0.01, carried=carried_bodies(ctx),
+                              radii=(0.38, 0.46, 0.54), **k)
+    if find(nearest=False) is None:  # quick: is there any spot to do it from?
+        return "no way to reach it"
     plan = find()
     if plan is None:
         return "no way to reach it"
@@ -357,8 +364,10 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
     if not holding_checks(ctx, scoop, [hand])[0].passed:
         return "dropped the scoop"
     full = _on_scoop(ctx, s)
+    if sees(ctx):
+        entry["saw_something"], entry["truly_something"] = full, any(ctx.truth.touching(i, scoop) for i in ctx.truth.loose_objects())  # for the record only
     if full is False:
-        return "nothing on the scoop"
+        return "nothing on the scoop" if lag < HELD_BACK else "held back"
     # over the container: level first, then nose down, so that it slides off the tip
     cc, _, _ = ctx.world.container_opening(container)
     high = (top[0] + [0, 0, 0.30], top[1])
@@ -397,4 +406,6 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
     r.move_hands({hand: over[1]}, 1.5, steps=4, correct=0)
     r.move_hands({hand: over[0]}, 0.8, steps=2, correct=0)
     left = _on_scoop(ctx, s)
+    if sees(ctx):
+        entry["truly_left_on_it"] = any(ctx.truth.touching(i, scoop) for i in ctx.truth.loose_objects())
     return "stuck to the scoop" if left else "tipped" if full else "hidden, tipped"
