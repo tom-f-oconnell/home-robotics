@@ -903,10 +903,13 @@ class AhaRobotSim(Robot):
                     a, b = back(s, d1), back(g_, d2)
                     cands += [[a, (b[0], b[1], s[2]), b, g_], [a, (a[0], a[1], g_[2]), b, g_]]
         cands.sort(key=lambda p: self.path_cost([s] + p))
+        keep = self.keep_out
+        if keep is not None and keep(*s):  # it has just noticed that it stands a little too near something: it may leave
+            keep = lambda *b: np.hypot(b[0] - s[0], b[1] - s[1]) > 0.10 and self.keep_out(*b)  # noqa: E731
         self.last_route_block = None
         checks, known = 0, {}
         for path in cands:
-            if self.keep_out is not None and not g._path_clear(path, s, self.keep_out):
+            if keep is not None and not g._path_clear(path, s, keep):
                 continue
             before = len(known)
             ok, why = self.route_clear(path, carried, known)

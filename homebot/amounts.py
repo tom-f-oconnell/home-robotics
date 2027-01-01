@@ -96,8 +96,8 @@ class SeenAmounts:
             self.log.append(dict(t=round(float(w.d.time), 1), item=item, read=None))
             return None
         seen = volume(steps, top, float(np.median(got)))
-        # what it knew from pouring is about as good as one look (each some 50 ml off in a cat's bowl)
-        self.ml[item] = 0.5 * (seen + self.ml[item]) if item in self.summed else seen
+        # the sum from pouring says something too, but it is up to 60 ml too high, the look some 30 ml off either way
+        self.ml[item] = 0.75 * seen + 0.25 * self.ml[item] if item in self.summed else seen
         self.summed.discard(item)
         self.log.append(dict(t=round(float(w.d.time), 1), item=item, read=round(seen), taken=round(self.ml[item]), mm=[round(1e3 * g, 1) for g in got]))
         return self.ml[item]
