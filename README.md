@@ -30,10 +30,10 @@ closes its own fingers and holds things by friction.
 | [Serve wet cat food](docs/new_tasks/wet_food.md) | **works** | 8 of 8 layouts, four of them new; about 7 minutes each | by camera |
 | [Clean the litter box](docs/new_tasks/litter_box.md) | mostly | 3 of 4 layouts, all used while building it. The miss: one clump left and the lid not seated | by camera |
 | [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | partly | floor clear in 3 of 4 new rooms; every check passed in 2 | by camera |
-| [Mop a room](docs/new_tasks/wetjet_mopping.md) | partly | all checks passed in 4 of 4 runs, covering 54 to 62% of the open floor. By camera: one pass so far, other runs fell short of the 90% goal | exact |
+| [Mop a room](docs/new_tasks/wetjet_mopping.md) | partly | all checks passed in 4 of 4 runs, covering 54 to 62% of the open floor. By camera, at least 90% of the planned floor in 2 of 7 runs, and only one of those passed every check | exact |
 | [Clear a 3D printer's bed](docs/task-learning.md) | mostly | 5 of 6 layouts, with the stock robot | exact |
 | [Find its way in a home](robot/mapping/README.md) it has never seen | mostly | seven simulated houses: maps at least 99% of the floor it can reach in six; in the seventh a baseball bat in a doorway kept it out of over a third. Finds 49 of 69 things its chores need. Switched off and on, it knew its place within 12 cm in 47 of 48 tries (both designs) | by camera |
-| [Put folded clothes in drawers](sim/clothes_storage/README.md) | **not yet** | 29 of 120 garments | exact |
+| [Put folded clothes in drawers](sim/clothes_storage/README.md) | partly | 36 of 40 garments, if the drawers are [arranged for the robot](sim/clothes_storage/README.md#arranging-the-drawers-for-the-robot---arranged); 29 of 120 in ordinary ones | exact |
 | [Play with the cat](docs/new_tasks/cat_play.md) | mostly | 16 of 18 layouts, with a rubber cord in place of the string. Not yet run by camera in this version | exact |
 | [Fold clothes](sim/laundry_folding/README.md) in adult sizes | **not yet** | no garment has passed on simulated cloth | exact |
 
@@ -68,7 +68,7 @@ closes its own fingers and holds things by friction.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/clear_print_bed.webp" width="100%" alt="Clear a 3D printer's bed: sheet off, print into the bin, sheet back, wipe"><br><b>Clear a 3D printer's bed</b>, exact positions, stock robot (15x speed)<br>5 of 6 room layouts pass every check</td>
-<td width="50%" valign="top"><img src="docs/clips/tshirt_to_drawer.webp" width="100%" alt="The robot carries a folded T-shirt on a tray to a drawer"><br><b>Put a folded T-shirt in its drawer</b>, exact positions (sped up)<br><b>Not reliable yet:</b> 29 of 120 garments. This is one that worked; the garment here can't unfold</td>
+<td width="50%" valign="top"><img src="docs/clips/tshirt_to_drawer.webp" width="100%" alt="The robot carries a folded T-shirt on a tray to a drawer"><br><b>Put a folded T-shirt in its drawer</b>, exact positions (sped up)<br>36 of 40 garments in drawers arranged for it, 29 of 120 in ordinary ones. This is one that worked; the garment here can't unfold</td>
 </tr>
 </table>
 
@@ -78,8 +78,8 @@ closes its own fingers and holds things by friction.
   through every fold once, but the pile came out at 41 x 55 cm and the limit is 32 x 36. A new way of folding the ends works
   only without cloth so far, and long sleeves have no routine. Older scores, doll-sized garments included, are
   [unconfirmed](sim/laundry_folding/README.md), because of simulator faults found on 2026-12-31. That's why there is no folding clip here.
-- **Putting clothes away.** The tray only works for clothes that lie flat and that the arms can reach: 6 of 9 of those, on new dressers. Of every 60 garments, 25 stand on edge, which
-  the tray can't do, and for 16 to 18 more the robot finds no way in.
+- **Putting clothes away in ordinary drawers.** The tray can only lay things flat, and the bottom drawer is out of reach. It works when everything lies
+  flat in the upper three drawers. Trousers still slip most often, and by camera those arranged drawers haven't been tried.
 - **Playing with the cat by camera.** The version that works with exact positions hasn't been run by camera yet, and older camera runs were not reliable. The
   misses left are with a bold cat that lands on the robot or wedges itself beside it. It also needs a camera at the back of the base, which isn't in the parts list.
 - **Mopping by camera** usually leaves too many gaps. This is being worked on.
