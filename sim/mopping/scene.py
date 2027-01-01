@@ -236,6 +236,7 @@ def _by_eye(ctx, env):
             if state["on_floor"]:
                 state["held"] = at
             elif "held" in state:
+                state["in_air"] = at
                 pos = pos + got.R[:, 2] * (at - state["held"])
         return pos, got.R
 
