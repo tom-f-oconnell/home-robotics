@@ -230,3 +230,32 @@ def cast(boxes, R, at, cam):
         near, far = np.minimum(a, b).max(-1), np.maximum(a, b).min(-1)
         z = np.where((near < far) & (near > 0), np.minimum(z, near), z)
     return z
+
+
+def _drive(bend):
+    """Two rounds on a square; the map's headings drift by `bend` rad in all. Pairs: round two against round one, and one wrong pair."""
+    true, drawn = {}, {}
+    for k in range(40):
+        side, along = divmod(k % 20, 5)
+        corner = compose((0.0, 0.0, 0.0), [(0, 0, 0), (5, 0, math.pi / 2), (5, 5, math.pi), (0, 5, -math.pi / 2)][side])
+        true[k] = compose(corner, (along, 0.0, 0.0))
+        drawn[k] = true[k] if k == 0 else compose(drawn[k - 1], compose(compose(inverse(true[k - 1]), true[k]), (0, 0, bend / 40)))
+    found = [(j, j + 20, compose(inverse(true[j]), true[j + 20]), 50) for j in range(0, 20, 3)] + [(2, 30, np.array([0.3, 0.2, 0.1]), 30)]
+    return true, drawn, found
+
+
+def test_a_bent_map_is_straightened_despite_a_wrong_pair():
+    from tighten import tighten
+
+    true, drawn, found = _drive(0.08)
+    off = lambda p: max(np.hypot(*(p[k] - true[k])[:2]) for k in true)  # noqa: E731
+    new, used = tighten(None, drawn, found)
+    assert used == 7 and off(new) < 0.4 * off(drawn)
+
+
+def test_a_good_map_is_left_alone():
+    from tighten import tighten
+
+    _, drawn, found = _drive(0.002)
+    new, used = tighten(None, drawn, found)
+    assert used == 0 and all((new[k] == drawn[k]).all() for k in drawn)
