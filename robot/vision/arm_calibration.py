@@ -440,6 +440,13 @@ def load(path):
     return {k: np.array(v) if k in ("r", "l", "camera") else v for k, v in got.items()}
 
 
+def shift_ends(m, arm, zeros):
+    """A joint's end stops are plastic and stay where they are: with its zero off by this much, its sensor reads that much less there."""
+    for k, z in enumerate(zeros, 1):
+        m.jnt_range[arm.j[k]] -= z
+        m.actuator_ctrlrange[m.actuator(f"{arm.side}{k + 1}").id] -= z
+
+
 def use(got, belief):
     """Correct the robot's own model (belief.bm), and what it takes its camera's place to be. The lean is taken for a middling reach."""
     m = belief.bm
@@ -453,6 +460,7 @@ def use(got, belief):
             mujoco.mju_mat2Quat(quat, R.ravel())
             m.body_quat[b] = quat
         m.body_pos[arm.b[0], 2] += x[7]
+        shift_ends(m, arm, x[:5])
     belief.learned["head_cam"] = got["camera"][:3].copy(), got["camera"][3:].copy()
 
 

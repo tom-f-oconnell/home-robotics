@@ -141,12 +141,14 @@ class Hidden:
     def __init__(self, m, d, f, seed):
         import mujoco
         import numpy as np
-        from vision.arm_calibration import Arm
+        from vision.arm_calibration import Arm, shift_ends
 
         self.m, self.d, self.n, rng = m, d, 0, np.random.default_rng([9900, seed])
         self.arms, self.zero = [Arm(m, s) for s in "rl"], [np.radians(f["joints"]) * rng.standard_normal(5) for _ in "rl"]
         for a in self.arms:  # the joint's centre must stay in place: these joints sit at their body's origin
             assert np.allclose(m.jnt_pos[a.j[1:]], 0)
+        for a, z in zip(self.arms, self.zero):
+            shift_ends(m, a, z)
         self.h = np.radians(f["play"]) / 2
         self.to = [d.qpos[a.adr[1:]] + self.h * rng.uniform(-1, 1, 5) for a in self.arms]  # where the gears have left each link
         far = []
