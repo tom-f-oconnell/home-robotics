@@ -35,7 +35,7 @@ def main(lo, hi, step, out):
             for flip in (0, 1):
                 for top in TOPS:
                     W, _ = rags.lane_poses(S, -0.6, 0.0, top, z, turn, flip)
-                    q = r.arm_line("right", W, base=base, step=0.025, tries=12, self_gap=0.013)
+                    q = r.arm_line("right", W, base=base, step=0.02, tries=12, self_gap=0.013)
                     if q:
                         got.append(dict(dx=round(float(dx), 3), turn=turn, flip=flip, top=top, q=[round(float(v), 3) for v in q[0][-1]]))
                         break

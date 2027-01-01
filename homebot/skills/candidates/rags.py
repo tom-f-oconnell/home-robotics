@@ -201,11 +201,11 @@ def _shut(ctx, lever, hand):
 
 
 # ------------------------------------------------------------------ wiping
-PRESS_M = 0.002  # m the fingers go into the folded rag: 6 to 9 N (1.3 to 2 lbf) on about 9 cm2, some 8 kPa; wiping tests use 0.7 to 14 kPa
-STACK_M = 0.005  # m the rag holds the fingertips off the top when it is only just laid on it
-LANE = 0.028  # m between strokes; a fingertip presses 32 mm
+PRESS_M = 0.0045  # m the roll of cloth is squeezed (it is 14 mm thick): about 5 N (1.1 lbf) on 3 cm2, 17 kPa
+ROLL_M = (0.022, 0.007)  # the cloth bunched under the fingertips: how far its middle is beyond the TCP, and its radius
+LANE = 0.024  # m between strokes; a fingertip presses 26 mm
 SPEED = 0.22  # m/s
-HANG = 0.15  # m, the fingertips this high keep the hanging rag clear of the top
+HANG = 0.12  # m, the fingertips this high keep the hanging rag clear of the top; with the hand straight down the arm gets 1 cm higher at most
 STAND_Y = -0.105  # m: middle of the base to the front edge, standing flat against the counter
 LEAN = (0.30, 0.55, 45.0)
 
@@ -222,16 +222,16 @@ def _wipe_pose(S, x, y, z, turn, flip, up=0.0):
     R = tcp_frame(np.array([*(s * w), -c]), [*(-c * w), -s])
     if flip:
         R = np.column_stack([-R[:, 0], -R[:, 1], R[:, 2]])
-    return np.array([x - 0.015 * s * w[0], y - 0.015 * s * w[1], z + 0.015 * c + 0.014 * s + STACK_M - PRESS_M + up]), R
+    return np.array([x, y, z + ROLL_M[1] - PRESS_M + up]) - ROLL_M[0] * R[:, 2] + 0.006 * R[:, 0], R
 
 
 def lane_poses(S, x, y0, y1, z, turn, flip, edge=True):
     """One stroke from y0 out to y1. At the front edge it starts in front of it, so that the loose ends trail from the first centimetre.
     Returns (poses, how many of them are the way down)."""
     P = lambda y, up=0.0: _wipe_pose(S, x, y, z, turn, flip, up)  # noqa: E731
-    down = [P(y0 - 0.035, HANG), P(y0 - 0.035, 0.03), P(y0 - 0.015, 0.012), P(y0 + 0.005, 0.008)] if edge else [P(y0 - 0.06, HANG), P(y0 - 0.06, 0.05)]
+    down = [P(y0 - 0.02, HANG), P(y0 - 0.02, 0.02), P(y0 - 0.002, 0.005)] if edge else [P(y0 - 0.06, HANG), P(y0 - 0.06, 0.05)]
     n = max(1, int(np.ceil((y1 - y0 - 0.02) / 0.05)))
-    return down + [P(y) for y in np.linspace(y0 + 0.02 if edge else y0, y1, n + 1)], len(down)
+    return down + [P(y) for y in np.linspace(y0 + 0.008 if edge else y0, y1, n + 1)], len(down)
 
 
 def _free_spans(blocks, x, lo, hi, side):
@@ -311,8 +311,8 @@ def wipe_top(ctx, surface: str, kind: str = "soap", hand: str = "right"):
     c, h, z = np.array(t["center"][:2], float), np.array(t["half_size"], float), float(t["center"][2])
     lo, hi = c - h, c + h
     blocks = _stands_on(ctx, surface)
-    n = int(np.ceil((hi[0] - lo[0] - 0.032) / LANE))
-    xs = [float(x) for x in np.linspace(lo[0] + 0.016, hi[0] - 0.016, n + 1)]
+    n = int(np.ceil((hi[0] - lo[0] - 0.026) / LANE))
+    xs = [float(x) for x in np.linspace(lo[0] + 0.013, hi[0] - 0.013, n + 1)]
     stands, nowhere = _stands(ctx, hand, xs, lo[1])
     if stands and abs(r.base_pose()[0] - stands[0][0][0]) > abs(r.base_pose()[0] - stands[-1][0][0]):
         stands.reverse()
@@ -381,15 +381,15 @@ def _strokes(ctx, hand, xs, blocks, y0, y1, z, ignore, errs):
             W, n_down = lane_poses(S, x, a, top, z, g["turn"], g["flip"], edge=a < y0 + 0.01)
             got = r.arm_line(hand, W, seed=np.array(g["q"]), ignore=ignore, step=0.02, self_gap=0.012, joint_step=0.5)
             if got:
-                return got, n_down, top
-        return None, 0, a
+                return got, n_down, top, g
+        return None, 0, a, None
 
     done, missed = 0.0, []
     for x in xs:
         for a, b in _free_spans(blocks.values(), x, y0, y1 - 0.02, 0.027):
             if abs(r.base_pose()[1] - by) > 0.006 and np.hypot(r.base_pose()[0] - bx, r.base_pose()[1] - by) < 0.05:  # the strokes push the base back bit by bit
                 drive(ctx, (bx, by, yaw), "back up to the counter")
-            got, n_down, top = plan(x, a, b)
+            got, n_down, top, g = plan(x, a, b)
             if got is not None and not (r.swing_to(hand, got[0][-1], carried=ignore) or r.swing_to_pose(hand, None, 1.2, carried=ignore, joints=got[0][-1])):
                 got, r.last_unreachable = None, f"no clear way for the arm: {getattr(r, 'arm_block', None)}"
             if got is None:
@@ -399,7 +399,7 @@ def _strokes(ctx, hand, xs, blocks, y0, y1, z, ignore, errs):
                 continue
             trim = follow([q for leg in got[1:n_down] for q in leg], 0.15, 0.0, False)
             follow([q for leg in got[n_down:] for q in leg], SPEED, trim, True)
-            ctx.note("stroke", x=round(x, 3), dx=round(float(x - S[0]), 3), top=round(float(top), 3), err_mm=[round(1000 * e, 1) for e in errs[-int((top - a) / SPEED / dt)::10]])
+            ctx.note("stroke", turn=g["turn"], flip=g["flip"], x=round(x, 3), dx=round(float(x - S[0]), 3), top=round(float(top), 3), err_mm=[round(1000 * e, 1) for e in errs[-int((top - a) / SPEED / dt)::10]])
             done += top - a
             if b - top > 0.01:
                 missed.append((x, float(top), float(b), "out of reach"))

@@ -7,7 +7,8 @@ only the fold between the fingertips presses on a surface, the two loose ends tr
 Rag frame: origin in the middle of the part that is gripped, z up towards the fold's ridge, x along the strip's width, y through it
 (the fingers open along y). LOOSE: z of the lower edge, where the two ends hang on.
 
-What is simulated: the gripped part is a block, each loose end three flat links that swing and twist. Water sits in each link; the tap
+What is simulated: the gripped part is a block with a soft roll under it, the cloth that bunches up
+under the fingertips and does the wiping; each loose end is three flat links that swing and twist. Water sits in each link; the tap
 fills the one it falls on, what a link can't hold runs on to the next and off the end, and it evens out along the strip.
 What isn't: cloth that stretches, creases or slips through the fingers, suds, dirt coming off or going back on."""
 
@@ -22,18 +23,20 @@ DRY_G = 27.0  # 30 x 30 cm at 300 g/m2, an ordinary weight for cleaning cloths
 WIDTH, GRIP_H, GRIP_T, LINK, LINKS, T = 0.075, 0.040, 0.008, 0.036, 3, 0.004
 LOOSE = -GRIP_H / 2
 GRIP_W = 0.040  # m: the part between the fingers; what sticks out on both sides of it folds away and is only drawn
+BUNCH_R, DROP = 0.007, 0.004  # the cloth bunched up under the fingertips: a soft roll this thick, its middle this far under the gripped part. ASSUMED
 HEIGHT = GRIP_H + LINK * LINKS  # as it hangs
 HOLDS = 4.0  # g of water per g of cloth before it drips. ASSUMED (makers claim up to 7 or 8 when soaked)
 PRESSED = 1.5  # g/g it still holds while fingers or a hand press on it: above this, pressing makes it drip. ASSUMED
 EVEN_S = 4.0  # s for water to even out between neighbouring links. ASSUMED
 HARD = 'solref="0.008 1"'
-SQUASH = 'priority="1" solref="-300 -3" solimp="0.95 0.95 0.001"'  # four layers give way by about a millimetre for every 2 to 3 N. ASSUMED
-GAP = 0.006  # m next to the fingers where the loose end is only thin: a stiff plate there would wedge the rag out of the fingers
+SQUASH = 'priority="1" solref="-1250 -12" solimp="0.95 0.95 0.001"'  # the roll has two contacts: about 2.5 N per mm. ASSUMED
+LIMP = 'solref="0.02 1"'  # the loose ends; slippery too, or as stiff plates they would catch on the top and prop the hand up
 MU_GRIP = 1.0  # cloth in the fingers' rubber pads. ASSUMED
 TIGHT = 'solref="0.006 1" solimp="0.98 0.995 0.0005"'
 MU = 0.5  # wet cloth on a counter. ASSUMED
 SPREAD = 0.003  # m: how far beyond a fingertip's sides the folded rag still presses
-PRESSED_W = 0.026 + 2 * SPREAD  # m wiped by one stroke outwards
+ROOM_BIT = 2  # see meets_room
+PRESSED_W = 0.020 + 2 * SPREAD  # m wiped by one stroke outwards
 COLOURS = {"soap": "0.25 0.55 0.85 1", "water": "0.95 0.8 0.35 1", "plain": "0.75 0.75 0.78 1"}
 
 
@@ -44,6 +47,8 @@ def rag(name, pos, yaw=0.0, rgba=COLOURS["plain"]) -> str:
     soft = f'rgba="{rgba}" friction="{MU} 0.005 0.0001" {HARD} condim="4"'
     look = f'rgba="{rgba}" contype="0" conaffinity="0" mass="0" group="1"'
     out = [f'<geom name="{name}_grip" type="box" size="{v(GRIP_W / 2, GRIP_T / 2, GRIP_H / 2 - 0.0015)}" pos="0 0 0.0015" mass="{share * 2 * GRIP_H:.5g}" {soft.replace(f'friction="{MU}', f'friction="{MU_GRIP}').replace(HARD, TIGHT)}/>']
+    out.append(f'<geom name="{name}_bunch" type="capsule" size="{BUNCH_R} {PRESSED_W / 2 - BUNCH_R / 2}" pos="{v(0, 0, LOOSE - DROP)}" quat="0.7071068 0 0.7071068 0" mass="0" '
+               f'contype="{ROOM_BIT}" conaffinity="0" {soft.replace(HARD, SQUASH)}/>')
     for s in (-1, 1):  # the strip's edges, beyond the fingers
         e = (WIDTH - GRIP_W) / 4
         out.append(f'<geom type="box" size="{v(e, GRIP_T / 2 - 0.0005, GRIP_H / 2 - 0.004)}" pos="{v(s * (GRIP_W / 2 + e), 0, 0.004)}" {look}/>')
@@ -51,13 +56,12 @@ def rag(name, pos, yaw=0.0, rgba=COLOURS["plain"]) -> str:
         end = ""
         for k in range(LINKS):
             at = v(0, s * T / 2, LOOSE) if k == 0 else v(0, 0, -LINK)
-            gap = GAP if k == 0 else 0.0
             out.append(f'<body name="{name}_{side}{k}" pos="{at}">')
             if k == 0:
-                out.append(f'<joint name="{name}_{side}{k}t" type="hinge" axis="0 0 1" range="-85 85" limited="true" damping="0.0006" armature="2e-6"/>')
+                out.append(f'<joint name="{name}_{side}{k}t" type="hinge" axis="0 0 1" range="-35 35" limited="true" damping="0.0006" armature="2e-6"/>')
             out.append(f'<joint name="{name}_{side}{k}" type="hinge" axis="1 0 0" range="{-160 if k == 0 else -115} {160 if k == 0 else 115}" limited="true" damping="0.0006" armature="2e-6" '
                        f'stiffness="0.0008" springref="{s * 12 if k == 0 else 0}"/>'
-                       f'<geom name="{name}_{side}{k}" type="box" size="{v(WIDTH / 2, T / 2, LINK / 2 - 0.001 - gap / 2)}" pos="{v(0, 0, -LINK / 2 - gap / 2)}" mass="{share * LINK:.5g}" {soft.replace(HARD, SQUASH)}/>')
+                       f'<geom name="{name}_{side}{k}" type="box" size="{v(WIDTH / 2, T / 2, LINK / 2 - 0.001)}" pos="{v(0, 0, -LINK / 2)}" mass="{share * LINK:.5g}" contype="{ROOM_BIT}" conaffinity="0" {soft.replace(f'friction="{MU}', 'priority="1" friction="0.15').replace(HARD, LIMP)}/>')
             end += "</body>"
         out.append(end)
     a = yaw / 2
@@ -66,6 +70,16 @@ def rag(name, pos, yaw=0.0, rgba=COLOURS["plain"]) -> str:
 
 def links(name) -> list[str]:
     return [name] + [f"{name}_{s}{k}" for s in "ab" for k in range(LINKS)]
+
+
+def meets_room(m, robot_root):
+    """Lets the soft roll and the loose ends of every rag touch everything but the robot (body robot_root and what hangs on it). Real loose ends give
+    way; as stiff plates they would get jammed between a finger and the top."""
+    rob = m.body_rootid[m.body(robot_root).id]
+    for g in range(m.ngeom):
+        if m.geom_contype[g] and m.body_rootid[m.geom_bodyid[g]] != rob:
+            m.geom_conaffinity[g] |= ROOM_BIT
+            m.body_conaffinity[m.geom_bodyid[g]] |= ROOM_BIT  # MuJoCo looks here first
 
 
 def no_self_contact(names) -> str:
@@ -120,7 +134,7 @@ def tub(name, pos, yaw, half=(0.080, 0.055), h=0.085, fixed=True) -> str:
 
 def item(name, **more) -> dict:
     return dict(id=name, name="microfiber rag", kind="tool", sim_body=name, size_m=[GRIP_W, GRIP_T, GRIP_H], mass_kg=DRY_G / 1000,
-                grasp_points=dict(top=dict(pos=[0.006, 0, LOOSE + 0.001 + 0.015], approach=[0, 0, -1], opening=[0, 1, 0])),  # fingertips 1 mm above its lower edge
+                grasp_points=dict(top=dict(pos=[-0.006, 0, LOOSE + 0.003 + 0.015], approach=[0, 0, -1], opening=[0, 1, 0])),  # fingertips 3 mm above its lower edge
                 uses=["wipe or dust a surface, dry or damp"], limits=["Machine wash, no fabric softener: it clogs the fibres."], **more)
 
 

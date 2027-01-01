@@ -119,7 +119,7 @@ class Tally:
         self.kinds = kinds
         self.kind_of = {}  # rag -> which pass it does, set when it is made wet
         self.rag_of = {m.body(b).id: r for r in RAGS for b in cloth.links(r)}
-        self.pressed = {m.body(b).id for r in RAGS for b in (r, f"{r}_a0", f"{r}_b0")}  # the parts at the fingertips
+        self.pressed = {m.geom(f"{r}_bunch").id for r in RAGS}  # the part under the fingertips
         self.counter = {i for i in range(m.ngeom) if m.geom_bodyid[i] == m.body("counter").id}
         self.finger = {m.body(f"link_{s}7{f}").id: s for s in "rl" for f in "rl"}
         self.force, self.pressed_s, self.area = [], 0.0, {k: 0.0 for k in kinds}
@@ -141,7 +141,7 @@ class Tally:
                 continue
             o = g2 if g1 in self.counter else g1
             b = m.geom_bodyid[o]
-            if b not in self.pressed or abs(c.frame[2]) < 0.7 or c.pos[2] < sink.TOP - 0.01:
+            if o not in self.pressed or abs(c.frame[2]) < 0.7 or c.pos[2] < sink.TOP - 0.01:
                 continue
             mujoco.mj_contactForce(m, d, i, f6)
             F, P = got.get(self.rag_of[b], (0.0, []))
@@ -154,11 +154,12 @@ class Tally:
             R = d.xmat[m.body(r).id].reshape(3, 3)
             w = R[:2, 0] / max(np.linalg.norm(R[:2, 0]), 1e-6)  # along a fingertip's width
             u = np.array([-w[1], w[0]])  # the way the fingers open
-            mid = d.xpos[m.body(r).id][:2] + 0.005 * w  # the fingers hold it here
+            mid = d.xpos[m.body(r).id][:2]  # the fingers hold it in its middle
             a, b = min(q @ u for q, _ in P), max(q @ u for q, _ in P)  # as far as it touches
             dx, dy = self.X - mid[0], self.Y - mid[1]
             at = self.X * u[0] + self.Y * u[1]
-            on = (np.abs(dx * w[0] + dy * w[1]) < cloth.PRESSED_W / 2) & (at > a - 0.002) & (at < b + 0.002) & self.top
+            on = (np.abs(dx * w[0] + dy * w[1]) < cloth.PRESSED_W / 2) & (at > a - 0.005) & (at < b + 0.005)  # the roll, squeezed by 2 mm, lies flat on 1 cm
+            on &= self.top
             new = on & ~self.wiped[kind]
             self.wiped[kind] |= on
             self.force.append(F)
@@ -197,6 +198,7 @@ def setup(seed, run_dir=None):
         return float(f * sink.FLOW_MAX)
 
     cloth.Grip(env, RAGS)
+    cloth.meets_room(env.model, "base_link")
     w = cloth.Water(env, RAGS, outlet=sink.OUTLET, flow=flow, sink_z=sink.TOP - sink.SINK_DEPTH)
     w.in_sink = lambda p: abs(p[0]) < sink.SINK_X and sink.SINK_Y[0] < p[1] < sink.SINK_Y[1]
     t = env.props["tally"] = Tally(env, ("soap", "water"))
