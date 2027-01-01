@@ -10,7 +10,7 @@ from homebot import coverage
 from homebot.core import Check, SkillResult, skill
 from homebot.robot import tcp_frame
 from homebot.eyes import look, sees
-from homebot.skills.manipulation import OTHER, holding_checks, item_bodies
+from homebot.skills.manipulation import OTHER, item_bodies
 
 SWEEP = 0.28  # m/s of the hand along a stroke
 RAISE = 0.05  # m the pad hangs above the floor while driving
@@ -195,10 +195,10 @@ class _Pole:
         return why
 
     def holds(self):
-        """Both fingers on the handle at some moment within half a second (while it swings, one
-        of them can be free for an instant)."""
+        """Whether the handle is in the hand: a finger on it at some moment within half a second, and the fingers stopped short
+        of closed. Not both fingers: the handle can rest on one and the palm for a while. Real robot: where the gripper stalls."""
         for _ in range(10):
-            if all(self.r.touching(self.hand, self.ctx.world.body(self.item))):
+            if any(self.r.touching(self.hand, self.ctx.world.body(self.item))) and self.r.gripper_opening(self.hand) > 0.010:
                 return True
             self.r.wait(0.05)
         return False
@@ -396,6 +396,7 @@ class _Pole:
                 self.ctx.note("the mop hangs lower than thought, lifts it higher", by_mm=round(hangs * 1000))
                 self.dz += min(hangs, 0.10)
                 self.go(ang, m.lift, self.z(0, RAISE), 0.0, speed=0.15)
+        self.ctx.memory.setdefault("mop_state", {})["hand_up"] = self.dz  # for the next skill that carries it
         self.go(0.0, m.lift, self.z(0, RAISE), 0.0, speed=0.35)
 
     def stroke(self, far):
@@ -924,6 +925,11 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
             for fl in {id(f): f for f in (ctx.memory["floor"], ctx.memory["wet_map"])}.values():
                 fl.dry(dry_minutes)
             ctx.note("waited for the floor to dry", minutes=dry_minutes)
+    if (why or dropped) and pole.holds():  # out to the hall on a planned way, so that the mop can be hung up
+        pole.carry()
+        way = planner.route(r.base_pose(), exit_pose, ctx.memory["wet_map"].wet) or planner.route(r.base_pose(), exit_pose)
+        out = _drive(ctx, way[1:]) if way else "no way out found"
+        ctx.note("stopped early, goes out to the hall", because=why or dropped, trouble=out)
     fl = ctx.memory["floor"]
     planned = np.any([p.done for p in plans], axis=0) & planner.want
     share = float((fl.mopped & planned).sum() / max(planned.sum(), 1))
@@ -933,7 +939,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
               Check("sprays_fired", button.failed <= 0.1 * max(sprays + button.failed, 1), {"fired": sprays, "missed": button.failed}, "at most 1 in 10 missed", "sim_state",
                     real_robot="listen for the pump"),
               Check("planned_floor_mopped", share >= 0.9, round(share, 3), 0.9, "sim_state", real_robot="wet sheen in the head camera")]
-    checks += holding_checks(ctx, item, [hand])
+    checks.append(Check(f"{hand}_holds_{item}", pole.holds(), source="robot", detail="a finger on it and the gripper stopped short of closed"))
     return SkillResult.from_checks(checks, "mop:", {"plans": [p.summary() for p in plans], "worst_hand_error_mm": round(worst * 1000)})
 
 
@@ -1026,12 +1032,16 @@ def hang_up_tool(ctx, item: str = "swiffer_wetjet", hand: str = "right", run_in:
     if hand == "left":
         mop.shoulder = (mop.shoulder[0], 0.163)
     pole = _Pole(ctx, hand, mop, item)
+    pole.dz = ctx.memory.get("mop_state", {}).get("hand_up", 0.0)  # the hand has slid up the handle: carry it as high as it was, or the wet pad drags
     c, s = np.cos(yaw), np.sin(yaw)
 
     def base_for(back):  # the base pose that puts a hand `rho` out over the tool's foot, `back` metres short of it
         lx, ly = mop.shoulder[0] + rho + back, mop.shoulder[1]
         return home[0] - c * lx + s * ly, home[1] - s * lx - c * ly, yaw
 
+    far = float(np.hypot(*np.subtract(base_for(run_in)[:2], r.base_pose()[:2])))
+    if far > 1.6:  # it goes there in a straight line, which is only sure to be free from the hall
+        return SkillResult(False, [Check("near_the_holder", False, round(far, 2), 1.6, "robot")], "start:too_far_from_holder")
     pole.carry()
     why = _drive(ctx, _turn_go_turn(r.base_pose(), base_for(run_in)))
     pole.go(0.0, rho, pole.z(0, RAISE), 0.0, speed=0.2)

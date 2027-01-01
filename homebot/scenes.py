@@ -250,11 +250,13 @@ SCENES = {
 # Scenes kept with their simulation: a file with setup(seed, run_dir), CHECKS and PROXIES,
 # loaded when first asked for. Add a line here to register one.
 SCENE_FILES = {
+    "dust_room": "sim/dusting/scene.py",
     "cat_feeding": "sim/cat_feeding/scene.py",
     "cat_wet_food": "sim/cat_wet_food/scene.py",
+    "hand_washing": "sim/hand_washing/scene.py",
+    "sink_washing": "sim/hand_washing/sink_scene.py",
     "counter_wiping": "sim/counter_wiping/scene.py",
     "dark_room": "sim/lighting/scene.py",
-    "hand_washing": "sim/hand_washing/scene.py",
     "litter_box": "sim/litter_box/scene.py",
     "mop_room": "sim/mopping/scene.py",
     "mop_room_chairs": "sim/mopping/scene_chairs.py",

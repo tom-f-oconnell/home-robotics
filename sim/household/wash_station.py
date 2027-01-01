@@ -33,9 +33,9 @@ def tub_xy(cells, name):
     return (k - (len(cells) - 1) / 2) * PITCH
 
 
-def station(name="wash_station", pos=(0, 0, 0), yaw=0.0, cells=CELLS):
+def station(name="wash_station", pos=(0, 0, 0), yaw=0.0, cells=CELLS, rgb="0.93 0.94 0.95"):
     """Fixed to the counter by its weight (0.6 l of water a tub) and a rubber mat."""
-    white, look = 'rgba="0.93 0.94 0.95 1"', 'contype="0" conaffinity="0" mass="0"'
+    white, look = f'rgba="{rgb} 1"', 'contype="0" conaffinity="0" mass="0"'
     w = f'{white} friction="0.5 0.005 0.0001"'
     n = len(cells)
     g = [f'<geom name="{name}_floor" type="box" size="{v(n * PITCH / 2, HY + WALL, FLOOR / 2)}" pos="0 0 {FLOOR / 2}" {w}/>']

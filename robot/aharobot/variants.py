@@ -39,8 +39,8 @@ import mujoco
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-GRIPPERS = ("stock", "flat_pads", "wide_flat_pads", "wide_250", "far_tips", "clothes_jaws")
-WIDE = ("wide_flat_pads", "wide_250", "far_tips")  # those that go round a bowl
+GRIPPERS = ("stock", "flat_pads", "wide_flat_pads", "wide_250", "wide_low", "far_tips", "clothes_jaws")
+WIDE = ("wide_flat_pads", "wide_250", "wide_low", "far_tips")  # those that go round a bowl
 GRIP_MU = float(os.environ.get("HOMEBOT_GRIP_MU", 0)) or None  # friction of all fingers and pads on everything, e.g. 0.5 for wet ones
 # A small lip on one finger of the right hand, to reach under the rim of an upside-down bowl and tip it up
 # (sim/bowl_placement): "side" on the finger's narrow side facing away from the palm, "back" on its outside. None: no lip.
@@ -118,6 +118,7 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
     gripper: "flat_pads" puts a flat rubber pad (3 x 5 cm, 2 mm) on the inside of each
     finger; "wide_flat_pads" also lets the fingers open to 180 mm instead of 120 mm.
     "wide_250" is the same with the 25 cm rails that this takes, which make the hand 5 cm wider.
+    "wide_low" has that hand on the right (low) arm only, and the stock one on the left.
     "far_tips" keeps the stock 20 cm rails: the fingers' front 8 cm stand 3 cm further out, so they open from 6 to 18 cm and can't pinch.
     "clothes_jaws" (HYPOTHETICAL) puts a 12 cm wide, 2.5 cm deep, 8 mm thick bar on each finger of the
     right hand, to hold a folded garment along its edge; the left hand stays stock.
@@ -147,11 +148,11 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
     elif gripper == "far_tips":
         _far_tips(spec)
     elif gripper != "stock":
-        _pads(spec)
-    if gripper == "wide_250":
-        _long_rails(spec)
-    if gripper in ("wide_flat_pads", "wide_250"):
-        for s in "rl":
+        _pads(spec, "r" if gripper == "wide_low" else "rl")
+    if gripper in ("wide_250", "wide_low"):
+        _long_rails(spec, "r" if gripper == "wide_low" else "rl")
+    if gripper in ("wide_flat_pads", "wide_250", "wide_low"):
+        for s in "r" if gripper == "wide_low" else "rl":
             spec.joint(f"joint_{s}7r").range = [0, 0.09]
             spec.joint(f"joint_{s}7l").range = [-0.09, 0]
             spec.actuator(f"{s}_gripper").ctrlrange = [0, 0.09]
@@ -368,9 +369,9 @@ def _pads(spec, hands="rl", size=(0.025, 0.015, 0.002), tip=0.015, mass=0.005):
             g.mass = mass
 
 
-def _long_rails(spec):
+def _long_rails(spec, hands="rl"):
     """25 cm rails instead of 20: a plate across the hand, where the stock hand's rails are (TCP frame: 7.5 to 15.5 cm behind it)."""
-    for s in "rl":
+    for s in hands:
         q = spec.body(f"link_{s}6").add_geom()
         q.name, q.type = f"{s}_rails", mujoco.mjtGeom.mjGEOM_BOX
         q.size, q.pos, q.mass, q.rgba = [0.007, 0.125, 0.04], [0.067, 0, 0.075], 0.03, [0.3, 0.3, 0.35, 1]
@@ -426,13 +427,13 @@ def _read_stl(path: Path):
 # ---------------------------------------------------------------------------------------
 # Files, for tools that load a path (the laundry scripts, Newton, Isaac Lab, the viewer)
 # ---------------------------------------------------------------------------------------
-def write_scene(robot: str, folder: Path | None = None) -> Path:
+def write_scene(robot: str, folder: Path | None = None, gripper: str | None = None) -> Path:
     """An MJCF file of the robot on an empty floor with a "home" key, as scene.xml is for
     the stock robot. Written to `folder` (default: a new temporary one); it refers to this
     folder's meshes by absolute path."""
     folder = Path(folder or tempfile.mkdtemp(prefix=f"aharobot_{robot}_"))
     folder.mkdir(parents=True, exist_ok=True)
-    spec = make_spec(robot)
+    spec = make_spec(robot, gripper=gripper)
     spec.meshdir = str(HERE / "meshes")
     m = spec.compile()
     d = mujoco.MjData(m)
