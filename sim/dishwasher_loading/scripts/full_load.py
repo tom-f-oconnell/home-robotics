@@ -257,6 +257,8 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
                 tr.stage = "look"
                 tr.notes.append(str(e))
             notes += [f"-- try {attempt}: {tr.stage}"] + tr.notes[-6:]
+            if eyes and eyes.pos is not None and tr.stage == "side pick":  # it has been pulled to the edge: look for it there next
+                it.pos = eyes.pos.copy()
             if g.holding(m, d, al.SIDE, it.name) and not tr.success and al.put_back(ctrl, it.name, tr):
                 notes.append("no way into the rack found, put back on the counter")
                 if tr.put_at is not None:
