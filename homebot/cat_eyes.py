@@ -242,6 +242,7 @@ class CatSight(CatWatch):
         self.eyes, self.robot, self.on_frame, self.also, self.low = eyes, robot, on_frame, None, low
         super().__init__(self._look, lambda: float(robot.d.time), rate=rate, delay=delay, noise=0.0, miss=0.0)
         self._busy = False
+        self._goal = self._spare = None
         self.lost_at = self.clock()  # since when it has been out of sight; None while it is seen
         self.turned, self._turn_at, self._want, self._maybe = 0, 0.0, None, None
         self.log = {"looks": 0, "seen": 0, "lost_times": 0, "lost_s": 0.0, "base_waits": 0, "seen_low_only": 0}
@@ -268,11 +269,42 @@ class CatSight(CatWatch):
         d = self.robot.d
         if self._busy:
             return
-        d.ctrl[self.a[0]], d.ctrl[self.a[1]] = np.clip(pan, -1.57, 1.57), np.clip(tilt, -0.9, 0.55)
+        self._goal = float(np.clip(pan, -1.57, 1.57)), float(np.clip(tilt, -0.9, 0.55))
+        d.ctrl[self.a[0]], d.ctrl[self.a[1]] = self._clear_of_arms(*self._goal)
+
+    HEAD_ROOM = 0.025  # m between the head and the arms. pitch_onepost's raised upper arm leaves 3 cm beside a head looking ahead
+
+    def _clear_of_arms(self, pan, tilt):
+        """The nearest way the head can look without touching an arm where the arms are now. A raised upper arm passes close
+        by the head, and a head turned to the side sticks out further than one that looks ahead."""
+        m, d = self.robot.m, self.robot.d
+        if self._spare is None:
+            self._spare = mujoco.MjData(m)
+            ids = [m.body(n).id for n in ("link_head_pan", "link_head_tilt")]
+            own = m.body_rootid[m.geom_bodyid] == m.body_rootid[ids[0]]
+            solid = np.nonzero(own & (m.geom_contype != 0))[0]
+            name = lambda g: m.body(m.geom_bodyid[g]).name  # noqa: E731
+            self._hg = [g for g in solid if m.geom_bodyid[g] in ids]
+            self._ag = [g for g in solid if name(g).startswith(("link_l", "link_r")) and "lift" not in name(g)]
+            self._hq = [m.joint(f"joint_{n}").qposadr[0] for n in ("head_pan", "head_tilt")]
+        s, best = self._spare, None
+        for p in sorted((pan, *np.linspace(-1.5, 1.5, 21)), key=lambda p: abs(p - pan)):
+            s.qpos[:] = d.qpos
+            s.qpos[self._hq] = p, tilt
+            mujoco.mj_kinematics(m, s)
+            gap = min((mujoco.mj_geomDistance(m, s, h, a, 0.1, None) for h in self._hg for a in self._ag
+                       if np.linalg.norm(s.geom_xpos[h] - s.geom_xpos[a]) < m.geom_rbound[h] + m.geom_rbound[a] + 0.1), default=0.1)
+            if gap >= self.HEAD_ROOM:
+                return p, tilt
+            if best is None or gap > best[0]:
+                best = gap, p
+        return best[1], tilt
 
     # ---- one look
     def _look(self):
         t = self.clock()
+        if self._goal is not None:  # the arms have moved since
+            self._head(*self._goal)
         found = self.eyes.look()
         clear = self.eyes.clear(self.cells)
         if not found or self.log["looks"] % 3 == 0:  # not every time while the head sees it, which saves computing
