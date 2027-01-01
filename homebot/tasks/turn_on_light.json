@@ -1,0 +1,12 @@
+{
+  "name": "turn_on_light",
+  "version": 1,
+  "scene": "dark_room",
+  "author": "Claude (written by hand in the project thread; no model call)",
+  "description": "In a dark room, find the light switch by the door, see what kind it is, and turn the light on.",
+  "steps": [
+    {"id": "light", "skill": "need_light", "args": {"lux": 30, "switch": "light_switch"}, "on_fail": {"retry": 1}},
+    {"id": "tuck", "skill": "tuck_arms", "args": {}, "on_fail": {"retry": 1}}
+  ],
+  "success": ["light_on", "nothing_else_touched", "gentle", "no_self_contact"]
+}

@@ -81,7 +81,8 @@ class GarmentScene:
             self.d.joint("joint_head_pan").qpos[0] = pan
             mujoco.mj_forward(self.m, self.d)
             if verts is not None:
-                for r in (self.cam.r, self.cam.ids, *(self.cam.grey or ())):  # each has its own copy of the cloth
+                for r in self.cam.renderers():  # each has its own copy of the cloth
                     self.mesh.update(self.m, r, verts)
+                self.cam.changed()
             views.append((self.cam.see(self.d), self.own()))
         return views
