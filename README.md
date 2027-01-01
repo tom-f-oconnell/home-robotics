@@ -131,6 +131,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `sim/power/` | Battery energy and peak power of the dishwasher chores, with a suggested battery and charging dock |
 | `sim/base_rolling/` | What the wheels can cross: thresholds, rugs and uneven floor (MuJoCo, CPU is fine) |
 | `sim/safety/` | Checks behind the [safety plan](docs/safety.md): stopping, pinching, and the lift when power is lost |
+| `sim/lift_drive/` | [Motors and drivers for the lifts](sim/lift_drive/README.md) compared: steppers, smarter stepper drivers, brushless |
 | `sim/carrying_tray/` | A carrying tray on the base, lifting a detergent jug onto it, and the storage heights that work (MuJoCo, CPU is fine) |
 | `sim/detergent/` | One dose of detergent: press the jug's tap, carry the cup, pour it into the washer (MuJoCo, CPU is fine) |
 | `sim/hand_washing/` | Wash station and slip-on covers for the fingers, and [when to use them](sim/hand_washing/README.md) |
