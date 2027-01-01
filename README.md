@@ -141,6 +141,13 @@ Its hardware files are GPL-3.0 with a non-commercial restriction, see [the note 
 Ours keeps its base and arms. Three things change: a 35 cm taller lift, a 45 cm post under the left arm, and optional wider fingers. The high arm
 does the shelves and the low one the dishwasher.
 
+![The whole robot, its cover drawn see-through](docs/img/robot_full.png)
+
+Everything proposed so far, with the [battery and electronics](docs/base-layout.md), the [pivoting rear axle](robot/cad/rear_axle/README.md) and the
+[cover, switches and light](docs/safety.md). None of it is built, and the cover is a concept.
+
+![The base close up](docs/img/robot_base_covered.png)
+
 <table>
 <tr>
 <td width="40%" valign="top"><img src="docs/img/robot_tall.png" width="100%" alt="The robot with its sizes"><br>Sizes. Orange parts are the wider fingers; the post isn't drawn here</td>
@@ -150,8 +157,8 @@ does the shelves and the low one the dishwasher.
 
 | | |
 | --- | --- |
-| Weight, battery and computer included | about 56 kg (123 lb), est.; stock is [51 kg (112 lb)](https://arxiv.org/abs/2503.10070) |
-| Base on the floor | 65 x 55 cm; turns on the spot in a 1.23 m circle |
+| Weight, battery and computer included | about 56 kg (123 lb), or 63 kg (139 lb) with the cover, rear axle, bigger battery and weight plates, est.; stock is [51 kg (112 lb)](https://arxiv.org/abs/2503.10070) |
+| Base on the floor | 65 x 55 cm, turning on the spot in a 1.23 m circle; with the rear axle and cover 78 x 67 cm and 1.49 m |
 | Width in the ready pose | 91 cm, elbows out |
 | Height | 1.88 m |
 | Shelves it reaches | up to 1.83 m: the empty hand gets 29 cm past the front |
@@ -170,7 +177,7 @@ dishwasher. That arm can't reach the floor. Nobody has designed the bracket yet.
 one side, holding 1.5 kg each. Braking harder than about 2.5 m/s² would tip it like that, so it should drive slowly or lower its arms first (calculated, not tried).
 Where everything sits, and the battery's mount: [the base's layout](docs/base-layout.md).
 
-**Cameras.** The head and both wrist cameras are where AhaRobot has them. The one low on the front of the base is my assumption, for driving.
+**Cameras.** The head and both wrist cameras are where AhaRobot has them. The two low on the base are my assumption: the front one for driving, the rear one for reversing and for the cat.
 How wide each one sees is an estimate. `HOMEBOT_HEAD=oakd` puts Tom's OAK-D on the head instead: [how it compares](robot/vision/README.md#with-the-oak-d).
 
 **Optional carrying tray.** A deck behind the lifts with a wing on each side, no wider than the robot; about $75 and 3 kg (est.), not in the parts lists. Shown with two
@@ -178,7 +185,7 @@ measuring cups of detergent. Drawing, cut list, and what else it carries: [sim/c
 
 <table>
 <tr>
-<td width="55%" valign="top"><img src="docs/img/robot_tall_cameras.png" width="100%" alt="Where the cameras are and what they see"></td>
+<td width="55%" valign="top"><img src="docs/img/robot_full_cameras.png" width="100%" alt="Where the cameras are and what they see"></td>
 <td width="45%" valign="top"><img src="docs/img/robot_tall_tray.png" width="100%" alt="The robot with the tray"></td>
 </tr>
 </table>

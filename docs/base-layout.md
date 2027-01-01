@@ -5,6 +5,10 @@ Designed on 2027-01-01. Nothing has been built, and every weight but the battery
 
 ![The base without its cover](img/robot_base.png)
 
+With the [cover, switches and sensors](safety.md):
+
+![The base with its cover drawn see-through](img/robot_base_covered.png)
+
 - **Battery** (24 V 50 Ah, 9.6 kg): upright in the open bay left of the centre rail, as far forward and as low as it fits.
   Its underside is 62 mm above the floor and its middle 25.5 cm behind the front wheels' axle.
 - **Weight plates**, one set of four 5 lb plates (9 kg): in the right bay, opposite the battery. There is room for a second set behind them.
@@ -62,7 +66,7 @@ Four equal U-shaped hangers, screwed to the inside of the frame's rails, carry a
 Also 16 of the 30-series M6 T-nuts, from the pack already in the [buying guide](../BUYING_GUIDE.md).
 
 Checks in `python -m robot.cad.base_layout`: nothing touches the frame, wheels, lift motors or axle, with the axle rocked either way and the casters
-turned to every 45 degrees. The hangers bend at 2.5 times the load of two sets of plates with a jolt of 3 times their weight.
+turned to every 45 degrees. A test checks the same for the cover, also with a skirt pushed in. The hangers bend at 2.5 times the load of two sets of plates with a jolt of 3 times their weight.
 The lowest point is 50 mm above the floor, 2 mm above the front wheels' brackets.
 
 - **It needs the pivoting axle.** With the stock casters, a wheel turned inwards would hit the battery's rear corner by about 1 cm.

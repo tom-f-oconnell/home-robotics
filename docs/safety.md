@@ -35,6 +35,10 @@ the cat landing or wedging itself. That exact run wasn't traced.
 
 ![Cover](img/safety_cover.png)
 
+With what is inside, and the switches, strips and light:
+
+![The whole robot, its cover drawn see-through](img/robot_full.png)
+
 Peak force on a cat's body (2 to 5 N/mm, a guess) and on a shin (60 N/mm) held against something solid. From `sim/safety/pinch.py`:
 
 | | Cat | Shin |
