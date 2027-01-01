@@ -76,8 +76,15 @@ class WandFinder:
         f = world.tools.get(item)["features"]
         self.colour, self.rod, self.r, self.tip = f["rod"]["colour"], f["rod"]["from"], f["rod"]["radius"], f["tip"]["pos"][2]
         self.rng = np.random.default_rng(seed)
+        self.found, self.missed = False, 0
 
     def __call__(self, frames, item, guess):
+        got = self._find(frames, item, guess)
+        self.missed = 0 if got is not None else self.missed + 1
+        self.found = got is not None or self.found and self.missed < 4  # after that it may be anywhere again
+        return got
+
+    def _find(self, frames, item, guess):
         from scipy.optimize import least_squares
 
         b = self.w.b
@@ -100,18 +107,28 @@ class WandFinder:
         low = px[np.linalg.norm(px - ends[0], axis=1) < 0.4 * np.linalg.norm(ends[1] - ends[0])]  # above that the toy's weight bends the rod
         some = low[:: max(1, len(low) // 80)]
         inside = ((ends > 8) & (ends < [w - 8, h - 8])).all(1)
+        known = self.found  # found before, so it can only be off by what the wheels slipped since
+        lean = np.array([guess[0][0], guess[0][1]])
+        if known:
+            a, b_ = rod([*lean, 0, 0])
+            t = (b_ - a) / max(np.linalg.norm(b_ - a), 1e-6)
+            if (ends[0] - a) @ t > 0.05 / (self.tip - self.rod) * np.linalg.norm(b_ - a):  # the robot's hand hides its low end
+                inside[0] = False
 
         def res(q):
             a, b = rod(q)
             t = (b - a) / max(np.linalg.norm(b - a), 1e-6)
             e = (np.array([a, b]) - ends) @ t
-            return np.r_[(some - a) @ [-t[1], t[0]] / 2 / np.sqrt(len(some) / 20), e * inside / [1, 40], np.array(q[2:]) / 0.03]  # it leans a little in its holder
+            return np.r_[(some - a) @ [-t[1], t[0]] / 2 / np.sqrt(len(some) / 20), e * inside / [1, 40], np.array(q[2:]) / 0.03, (np.array(q[:2]) - lean) / 0.03 * known]  # it leans a little in its holder
 
-        fits = [least_squares(res, [guess[0][0] + dx, guess[0][1] + dy, 0, 0], x_scale=[0.01, 0.01, 0.01, 0.01], loss="soft_l1")
+        fits = [least_squares(res, [*lean, 0, 0], x_scale=[0.01, 0.01, 0.01, 0.01], loss="soft_l1")] if known else [
+                least_squares(res, [guess[0][0] + dx, guess[0][1] + dy, 0, 0], x_scale=[0.01, 0.01, 0.01, 0.01], loss="soft_l1")
                 for dx in (-0.3, 0, 0.3) for dy in (-0.1, 0.1)]
         fit = min(fits, key=lambda o: o.cost)
         self.cost = fit.cost
-        if fit.cost > 30 or not inside[0]:  # the low end is what the hand goes by
+        if fit.cost > 30 or not (inside[0] or known):  # the low end is what the hand goes by
+            return None
+        if known and np.linalg.norm(fit.x[:2] - lean) > 0.06:
             return None
         pos, R = np.array([fit.x[0], fit.x[1], z]), guess[1]
         self.by_rod = pos
