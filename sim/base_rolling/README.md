@@ -174,46 +174,46 @@ tall_onepost: parked with one wheel on a bump: least load on a front wheel (N); 
 | Bump | stock | casters | axle | both |
 | --- | --- | --- | --- | --- |
 | 6 mm under a front wheel | 68 N; 0.7°; 3 mm | 96 N; 0.7°; 2 mm | 177 N; 0.8°; 2 mm | 178 N; 0.8°; 2 mm |
-| 6 mm under a caster | 118 N; 0.6°; 6 mm | 147 N; 0.5°; 4 mm | 195 N; 0.3°; 3 mm | 196 N; 0.3°; 3 mm |
-| 10 mm under a front wheel | 69 N; 1.2°; 18 mm | 99 N; 1.2°; 9 mm | 180 N; 1.4°; 3 mm | 181 N; 1.4°; 3 mm |
-| 10 mm under a caster | 101 N; 1.0°; 24 mm | 136 N; 0.9°; 14 mm | 196 N; 0.5°; 7 mm | 197 N; 0.5°; 6 mm |
-| 15 mm under a front wheel | 78 N; 1.8°; 46 mm | 105 N; 1.8°; 30 mm | 185 N; 2.1°; 3 mm | 185 N; 2.1°; 4 mm |
-| 15 mm under a caster | 103 N; 1.6°; 45 mm | 134 N; 1.4°; 32 mm | 197 N; 0.7°; 14 mm | 198 N; 0.7°; 12 mm |
+| 6 mm under a caster | 118 N; 0.6°; 6 mm | 147 N; 0.5°; 4 mm | 196 N; 0.3°; 4 mm | 196 N; 0.3°; 4 mm |
+| 10 mm under a front wheel | 69 N; 1.2°; 18 mm | 99 N; 1.2°; 9 mm | 180 N; 1.4°; 2 mm | 181 N; 1.4°; 2 mm |
+| 10 mm under a caster | 101 N; 1.0°; 24 mm | 136 N; 0.9°; 14 mm | 196 N; 0.5°; 8 mm | 197 N; 0.5°; 7 mm |
+| 15 mm under a front wheel | 78 N; 1.8°; 46 mm | 105 N; 1.8°; 30 mm | 185 N; 2.1°; 5 mm | 185 N; 2.1°; 5 mm |
+| 15 mm under a caster | 103 N; 1.6°; 45 mm | 134 N; 1.4°; 32 mm | 198 N; 0.7°; 17 mm | 198 N; 0.8°; 15 mm |
 
 | Driving over | stock | casters | axle | both |
 | --- | --- | --- | --- | --- |
-| 3/8 in saddle, left wheels only | ok; lean 1.3°; turned 1°; hand 8 mm | ok; lean 1.3°; turned 1°; hand 10 mm | ok; lean 1.6°; turned 1°; hand 7 mm | ok; lean 1.6°; turned 1°; hand 11 mm |
-| 11 mm rug edge, left wheels only | ok; lean 1.5°; turned 2°; hand 16 mm | ok; lean 1.5°; turned 3°; hand 18 mm | ok; lean 1.8°; turned 5°; hand 32 mm | ok; lean 1.7°; turned 4°; hand 30 mm |
+| 3/8 in saddle, left wheels only | ok; lean 1.3°; turned 1°; hand 8 mm | ok; lean 1.3°; turned 1°; hand 10 mm | ok; lean 1.6°; turned 1°; hand 9 mm | ok; lean 1.6°; turned 1°; hand 11 mm |
+| 11 mm rug edge, left wheels only | ok; lean 1.5°; turned 2°; hand 16 mm | ok; lean 1.5°; turned 3°; hand 18 mm | ok; lean 1.7°; turned 5°; hand 35 mm | ok; lean 1.7°; turned 4°; hand 32 mm |
 
 
 pitch_onepost: parked with one wheel on a bump: least load on a front wheel (N); lean; hand moves
 | Bump | stock | casters | axle | both |
 | --- | --- | --- | --- | --- |
 | 6 mm under a front wheel | 55 N; 0.7°; 2 mm | 82 N; 0.7°; 2 mm | 164 N; 0.8°; 2 mm | 165 N; 0.8°; 2 mm |
-| 6 mm under a caster | 104 N; 0.6°; 2 mm | 133 N; 0.5°; 2 mm | 182 N; 0.3°; 2 mm | 183 N; 0.3°; 1 mm |
-| 10 mm under a front wheel | 54 N; 1.2°; 8 mm | 85 N; 1.2°; 5 mm | 167 N; 1.4°; 3 mm | 168 N; 1.4°; 3 mm |
+| 6 mm under a caster | 104 N; 0.6°; 2 mm | 133 N; 0.5°; 2 mm | 182 N; 0.3°; 2 mm | 183 N; 0.3°; 2 mm |
+| 10 mm under a front wheel | 54 N; 1.2°; 8 mm | 85 N; 1.2°; 5 mm | 167 N; 1.4°; 2 mm | 168 N; 1.4°; 2 mm |
 | 10 mm under a caster | 89 N; 1.0°; 9 mm | 125 N; 0.9°; 5 mm | 183 N; 0.5°; 3 mm | 184 N; 0.5°; 3 mm |
-| 15 mm under a front wheel | 71 N; 1.8°; 16 mm | 90 N; 1.8°; 12 mm | 171 N; 2.1°; 3 mm | 172 N; 2.1°; 4 mm |
-| 15 mm under a caster | 92 N; 1.6°; 15 mm | 120 N; 1.4°; 12 mm | 184 N; 0.7°; 6 mm | 185 N; 0.7°; 5 mm |
+| 15 mm under a front wheel | 71 N; 1.8°; 16 mm | 90 N; 1.8°; 12 mm | 171 N; 2.1°; 4 mm | 172 N; 2.1°; 4 mm |
+| 15 mm under a caster | 92 N; 1.6°; 15 mm | 120 N; 1.4°; 12 mm | 184 N; 0.8°; 7 mm | 185 N; 0.8°; 7 mm |
 
 | Driving over | stock | casters | axle | both |
 | --- | --- | --- | --- | --- |
-| 3/8 in saddle, left wheels only | ok; lean 1.2°; turned 1°; hand 4 mm | ok; lean 1.2°; turned 1°; hand 5 mm | ok; lean 1.4°; turned 2°; hand 7 mm | ok; lean 1.4°; turned 1°; hand 4 mm |
-| 11 mm rug edge, left wheels only | ok; lean 1.5°; turned 2°; hand 6 mm | ok; lean 1.5°; turned 2°; hand 6 mm | ok; lean 1.6°; turned 5°; hand 15 mm | ok; lean 1.6°; turned 4°; hand 13 mm |
+| 3/8 in saddle, left wheels only | ok; lean 1.2°; turned 1°; hand 4 mm | ok; lean 1.2°; turned 1°; hand 5 mm | ok; lean 1.4°; turned 1°; hand 5 mm | ok; lean 1.4°; turned 1°; hand 4 mm |
+| 11 mm rug edge, left wheels only | ok; lean 1.5°; turned 2°; hand 6 mm | ok; lean 1.5°; turned 2°; hand 6 mm | ok; lean 1.6°; turned 5°; hand 16 mm | ok; lean 1.6°; turned 4°; hand 14 mm |
 
 ## Tipping
 
 Slope at which a wheel first lifts
 | Robot | Lifts at | stock, forwards | stock, sideways | stock, backwards | both, forwards | both, sideways | both, backwards |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| tall | 0.0 m | 30° | 29° | 28° | 41° | 30° | 27° |
-| tall | 1.0 m | 22° | 25° | 27° | 33° | 24° | 26° |
-| tall_onepost | 0.0 m | 29° | 27° | 27° | 40° | 27° | 26° |
+| tall | 0.0 m | 30° | 29° | 28° | 41° | 29° | 27° |
+| tall | 1.0 m | 22° | 25° | 27° | 33° | 24° | 27° |
+| tall_onepost | 0.0 m | 29° | 27° | 27° | 40° | 28° | 26° |
 | tall_onepost | 1.0 m | 20° | 22° | 27° | 25° | 22° | 26° |
-| pitch | 0.0 m | 39° | 34° | 29° | 43° | 33° | 28° |
-| pitch | 1.0 m | 23° | 26° | 29° | 35° | 25° | 28° |
-| pitch_onepost | 0.0 m | 30° | 31° | 28° | 42° | 29° | 27° |
-| pitch_onepost | 1.0 m | 21° | 23° | 28° | 26° | 22° | 27° |
+| pitch | 0.0 m | 39° | 34° | 29° | 43° | 32° | 28° |
+| pitch | 1.0 m | 23° | 26° | 29° | 35° | 24° | 28° |
+| pitch_onepost | 0.0 m | 30° | 31° | 28° | 42° | 30° | 27° |
+| pitch_onepost | 1.0 m | 21° | 23° | 28° | 26° | 21° | 27° |
 
 | Robot | Base | Lifts at | 1/2 in threshold at 0.5 m/s | Lean |
 | --- | --- | --- | --- | --- |
@@ -223,7 +223,7 @@ Slope at which a wheel first lifts
 | tall_onepost | casters | 1.0 m | ok | 1.5° |
 | tall_onepost | axle | 0.0 m | ok | 1.4° |
 | tall_onepost | axle | 1.0 m | ok | 1.5° |
-| tall_onepost | both | 0.0 m | ok | 1.3° |
+| tall_onepost | both | 0.0 m | ok | 1.4° |
 | tall_onepost | both | 1.0 m | ok | 1.5° |
 | pitch_onepost | stock | 0.0 m | ok | 1.6° |
 | pitch_onepost | stock | 1.0 m | ok | 1.9° |
@@ -245,6 +245,8 @@ ready pose. Reaching far out with a load, and hard braking, are worse and aren't
   25 cm behind the front axle and 30 cm up, which is a guess. `tall` gets 4 kg more for the longer lift.
 - Guesses: grip 0.7, tyre and frame stiffness, rigid bumps. The air-filled 8 in casters are only softer
   up and down, not wrapping around an edge.
+- On 2027-01-01 the pivoting axle's casters moved 3.6 cm inwards on each side, to make the base narrower. The uneven floor and tipping tables
+  were run again with that; the thresholds and rugs weren't.
 - The axle stops after 4 degrees each way (rubber stops). The casters sit 10 cm further back than
   now, as in the [bracket design](../../robot/cad/rear_axle/README.md).
 - `tests/test_base_rolling.py` checks the weight and the rolling drag against a hand calculation.

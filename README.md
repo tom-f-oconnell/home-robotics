@@ -174,8 +174,8 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 **The post** is a 1-3/4 in square aluminium tube ([why](robot/cad/README.md#the-arms-post)) between the lift carriage and the arm. Only one arm has it, because with two neither hand gets low enough for the
 dishwasher. That arm can't reach the floor. Nobody has designed the bracket yet.
 
-**Tipping:** with the battery, 9 kg of weight plates and the pivoting rear axle, it stands on a 14 degree slope in the worst case: both arms up and stretched out to
-one side, holding 1.5 kg each. Braking harder than about 2.5 m/s² would tip it like that, so it should drive slowly or lower its arms first (calculated, not tried).
+**Tipping:** with the battery, 9 kg of weight plates and the pivoting rear axle, it stands on a 13 degree slope in the worst case: both arms up and stretched out to
+one side, holding 1.5 kg each. Braking harder than about 2.2 m/s² would tip it like that, so it should drive slowly or lower its arms first (calculated, not tried).
 Where everything sits, and the battery's mount: [the base's layout](docs/base-layout.md).
 
 **Cameras.** The head and both wrist cameras are where AhaRobot has them. The two low on the base are my assumption: the front one for driving, the rear one for reversing and for the cat.
@@ -345,7 +345,7 @@ steps, but not built or load-tested.
 | [6 in swivel caster, rubber, plate mount, 260 lb](https://www.zoro.com/zoro-select-swivel-plate-caster-tpr-6-in-260-lb-p14s-rp060k-12/i/G1647651/) | 2 | $25.49 | $51 | yes | | yes | Listed |
 | Spacers raising the front wheels 39 mm, for the 6 in casters | 1 set | $10 | $10 | yes | | yes | Guess; not designed |
 | Five bracket plates: [1/4 x 4 x 36 in 6061 bar](https://www.ebay.com/itm/336290511933), cut and drilled yourself | 1 | $50.99 | $51 | | yes | yes | Listed, but that one is sold |
-| Rear beam: 3060 profile, 524 mm | 1 | $4 | $4 | | yes | yes | Est. from a shorter piece's list price |
+| Rear beam: 3060 profile, 456 mm | 1 | $4 | $4 | | yes | yes | Est. from a shorter piece's list price |
 | KP004 pillow block bearings, 20 mm, pair | 1 | $16 | $16 | | yes | yes | Est.; a [brand-name one](https://www.zoro.com/ami-bearings-single-row-ball-bearing-20mm-extra-narrow-set-screw-pillow-block-kp004/i/G711541158) is $47.59 each |
 | [20 mm steel shaft, 200 mm](https://www.zoro.com/thomson-linear-shaft-20-mm-d-steel-20mm-soft-ctl-x-200mm/i/G1358122) | 1 | $35.49 | $35 | | yes | yes | Listed |
 | [SHF20 shaft clamps, pair](https://www.zyltech.com/shf20-flange-mount-shaft-supports-pair/) | 1 | $14.45 | $14 | | yes | yes | Listed |

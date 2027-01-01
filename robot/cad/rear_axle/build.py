@@ -33,7 +33,7 @@ IMG = HERE.parents[2] / "docs" / "img"
 FRAME_Z = (147.0, 177.0)
 CROSS_X = (-525.0, -495.0)      # rear cross-member, 3030, over the full 500 mm
 BRACE_X = -403.6                # nearest point of the column's diagonal brace at the shaft's height
-CASTER_Y = 212.5
+CASTER_Y = 176.5                # AhaRobot has them at 212.5; further in, a caster turned sideways stays within the front wheels' width
 CASTER_HOLES = (22.5, 37.5)     # half spacing across and along the beam (the plate is turned 90 degrees)
 CASTER_PLATE = (32.5, 47.5)     # half size
 CASTER_H, CASTER_R, CASTER_TRAIL, CASTER_W = 150.0, 62.5, 35.0, 33.0
@@ -47,8 +47,8 @@ SHF_W, SHF_L, SHF_T, SHF_F, SHF_B = 60.0, 20.0, 8.0, 37.0, 48.0                 
 T, BAR = 6.35, 101.6            # all plates are straight pieces of 1/4 x 4 in 6061 aluminium bar
 GAP = 10.0                      # frame to front plate: room for screw heads
 SWING = 4.0                     # degrees each way
-STOP_Y, SLEEVE_R, SLEEVE_L = 125.0, 10.0, 14.0
-BEAM_L = 524.0
+STOP_Y, SLEEVE_R, SLEEVE_L = 90.0, 10.0, 14.0
+BEAM_L = 456.0
 M8, M6 = 9.0, 6.6               # clearance holes
 
 ADAPTER_Z = CASTER_H
@@ -72,7 +72,7 @@ def plates():
     rear_top = BEAM_Z[0] + 77
     half = math.ceil(STOP_Y + STOP_HOLE / 2 + 11)
     shaft = [(0.0, SHAFT_Z, SHAFT_D + 1)] + [(s * SHF_B / 2, SHAFT_Z, M6) for s in (-1, 1)]
-    front = Flat("front_plate", -half, half, z0, z0 + BAR, T, holes=shaft + [(s * y, BEAM_MID, M8) for y in (35, 88) for s in (-1, 1)]
+    front = Flat("front_plate", -half, half, z0, z0 + BAR, T, holes=shaft + [(s * y, BEAM_MID, M8) for y in (35, 62) for s in (-1, 1)]
                  + [(s * STOP_Y, STOP_Z, round(STOP_HOLE, 1)) for s in (-1, 1)])
     rear = Flat("rear_plate", -BAR / 2, BAR / 2, BEAM_Z[0], rear_top, T, holes=shaft + [(s * y, BEAM_MID, M8) for y in (16, 40) for s in (-1, 1)])
     bearing = Flat("bearing_plate", CROSS_X[0] + 1, -410, -BAR / 2, BAR / 2, T, z=FRAME_Z[1],
@@ -231,7 +231,7 @@ def check():
     print("fit: clear at every swivel angle tried, from -4 to +4 degrees; stops touch just past 4")
 
 
-def strength(kg=55.0, share=0.36, bump=3.0, push=300.0):
+def strength(kg=63.0, share=0.45, bump=3.0, push=300.0):
     """Hand calculation. Load case: `bump` times the weight on the casters, and at the same time
     one caster shoved backwards with `push` N at the floor. Both are guesses."""
     w = kg * 9.81 * share * bump
