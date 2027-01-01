@@ -171,13 +171,24 @@ def set_back(ctx, item: str, hand: str = "right"):
         res = _lift(ctx, item, hand, top_of(ctx, item) or top)
         if not res.ok:
             return res
-    fail = _to(ctx, item, [f["pos"][:2]], f["yaw"], top, "where it stood")
+    round_ = ctx.tools.get(item).get("round")  # then any turn is as good, and the arm may only manage some of them
+    fail = _to(ctx, item, [f["pos"][:2]], f["yaw"], top, "where it stood", turns=[k * math.pi / 6 for k in (0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6)] if round_ else (0.0,))
     if fail:
         return fail
     res = _placed(ctx, item, top, f, "back:")
     if res.ok:
         ctx.memory["stood"].pop(item)
     return res
+
+
+def put_anywhere(ctx, item):
+    """Free the hand: put the thing down at any free place on the top where it stood, or on another one. Returns whether that worked."""
+    all_, f = tops(ctx), ctx.memory.get("stood", {}).get(item, {})
+    for top in sorted(all_.values(), key=lambda t: t.name != f.get("top")):
+        spots = places(ctx, item, top)
+        if spots and _to(ctx, item, spots[:30], f.get("yaw", 0.0), top, f"down on {top.name}", turns=(0.0, math.pi / 2, math.pi, -math.pi / 2)) is None:
+            return True
+    return False
 
 
 def _placed(ctx, item, top, f, label):
@@ -189,7 +200,7 @@ def _placed(ctx, item, top, f, label):
         out["off_mm"] = round(1000 * float(np.hypot(*(p[:2] - np.array(f["pos"][:2])))))
         out["off_deg"] = round(math.degrees(abs((math.atan2(R[1, 0], R[0, 0]) - f["yaw"] + math.pi) % (2 * math.pi) - math.pi)))
         checks += [Check("off_mm", out["off_mm"] <= 20, out["off_mm"], 20, "sim_state", real_robot="head camera"),
-                   Check("off_deg", out["off_deg"] <= 15, out["off_deg"], 15, "sim_state", real_robot="head camera")]
+                   Check("off_deg", out["off_deg"] <= 15 or bool(ctx.tools.get(item).get("round")), out["off_deg"], 15, "sim_state", real_robot="head camera")]
     home, known = ctx.memory.get("home"), ctx.memory.get("home_ids", {}).get(item)
     if home is not None and known is not None:
         home.moved(known, pos=[float(v) for v in p], on=top.name)

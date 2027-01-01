@@ -54,6 +54,9 @@ Results in these sizes, on homes 60 to 63, which weren't used before:
   (`tall_onepost`, trousers) is counted as passed from its recorded numbers.
 - These garments can't unfold, and for the jaws that matters, see below.
 
+Checked against real clothes, measured from photos with a tape measure in them (about 5% uncertain): a men's L T-shirt is 58 cm wide and 70 long (here 56 x 73), trousers are 110 cm
+long and 28 wide with one leg on the other (here 113). A button shirt is 52 x 74, shorts 44 long and 26 wide when halved, a thick quilted pullover 69 long with 61 cm sleeves.
+
 **Cloth of this size** (`run_adult.sh` on the 3090, docs/runs/adult_piles_1230: neat four-layer piles, no robot arm, one run each; aim: cover 0.8 or more and spread under 2 cm):
 
 | | cover | spread | meets the aim |
@@ -117,8 +120,17 @@ front. The hands may tilt up to about 60 degrees while the cloth is laid down, s
 | two corners, homes 110 to 115 | 6/6 | 6/6 | 6/6 | 18/18 |
 | tray, homes 100 to 107 (folded side front or back, drawers that slide easily) | 8/8 | 8/8 | 5/8 | 21/24 |
 
-Typically 1.2 cm from the right spot (at most 2.1 cm) and about 2 minutes a garment, drawer included. In the one miss (home 131, trousers) the
-planner found no motion for two hands, so the robot used one and landed 4 cm off. Arranged dressers differ little: same dresser, same
+Other folds, drawers as above (`--fold`; the pullover's height is a guess, the rest follows measured clothes):
+
+| | homes 128 to 135 | homes 136 to 139 |
+| --- | --- | --- |
+| shorts, 26 x 22 x 3 cm, 0.3 kg (0.7 lb) | 7/8 | 4/4 |
+| thick quilted pullover, 30 x 28 x 6.5 cm, 0.65 kg (1.4 lb) | 8/8 | 4/4 |
+| T-shirt and trousers, usual size | 15/16 | 8/8 |
+
+Typically 1.2 cm from the right spot (at most 2.1 cm, the pullover 2.5 cm) and about 2 minutes a garment, drawer included. Both misses (home 131, trousers
+and shorts) had one cause: the robot misread the trousers already there as facing left. Since every fold is stored with its folded side in front, it now takes that as
+given with `--arranged`, and both pieces went in (rerun of that home only; homes 136 to 139 are with this change). Arranged dressers differ little: same dresser, same
 layout, only the contents, their order and a few cm of position change, so the scores say nothing about other dressers.
 
 Three mistakes only showed once the drawers stopped giving way (with easily sliding drawers it was 17/18 and 23/24, partly by luck):
@@ -129,10 +141,24 @@ Three mistakes only showed once the drawers stopped giving way (with easily slid
 
 A drawer that does slide on a real dresser could be stopped by a loose wedge. Loose tools that can be put away are preferred over fixed ones.
 
-Limits: these garments are stiff plates on hinges, which can't crumple or lose a layer. On coarse simulated cloth (2 cm mesh, one run each, 28 x 25 cm, the
-fingers already round the edge at the start) a fold held 24 cm apart by its folded side landed 2.7 cm out of shape on average and covered 1.05 of its area, against 5.0 cm and 0.84 with one
-hand in the middle; layers passed through each other in places, so these figures are provisional. `run_corners.sh` repeats them finer. Getting hold of a fold lying flat on
-a table isn't part of this. Positions are exact: `--eyes` only works with the tray.
+Since the arms moved 15 to 20 mm out to make room for touch sensors, homes 128 to 135 give 24/24 (with the facing fix above).
+
+**On cloth** (`run_corners.sh` on a 3090, fine 5 mm mesh, one run each, folds 28 x 25 cm unless stated; 1.00 would be landing on just its own area):
+
+| | held by the folded side: opened, covers | held by the open side: opened, covers |
+| --- | --- | --- |
+| one hand in the middle | 6.9 cm, 0.55 | 6.4 cm, 0.62 |
+| two hands 14 cm apart | 4.0 cm, 0.87 | 2.5 cm, 0.92 |
+| two hands 24 cm apart, near the corners | 3.2 cm, 0.91 | 1.7 cm, 0.99 |
+| the same, grippier cloth | 2.6 cm, 0.89 | 1.7 cm, 0.95 |
+| 30 x 28 cm, 26 cm apart | 2.0 cm, 0.87 | 1.3 cm, 0.93 |
+| 28 x 29 cm, 24 cm apart | 2.0 cm, 0.85 | 1.7 cm, 0.99 |
+
+So two hands near the corners keep a fold together and one hand doesn't. Holding the open side, with all its edges, is a little neater, but the drawer trials hold the folded side.
+The folded sides stay within 0.3 cm in the fingers. Cloth passed through cloth in about 200 places with one hand and 2 to 59 with two, so the one-hand figures are the least certain.
+
+Limits: in the drawer trials the garments are stiff plates on hinges, which can't crumple or lose a layer, and on cloth there is no drawer. The fingers start round the edge:
+getting hold of a fold lying flat on a table isn't part of this. Positions are exact: `--eyes` only works with the tray.
 
 ```bash
 MUJOCO_GL=egl python sim/clothes_storage/put_away.py --two-hands --arranged --drawer-stays --robot tall_onepost --homes 128-135 --types tshirt sweater trousers --workers 4
@@ -150,6 +176,8 @@ about 100 s each, opening and closing the drawer included:
 | the same, held by one edge, so that it hangs 33 cm down | 0 of 4 (an end over the front); 1 of 4 if folded over on the way down |
 | socks, 9 x 12 cm | 8 of 8 (homes 101-108) |
 
+- With the arms 15 to 20 mm further out, as they now sit: underwear 8 of 8, socks 7 of 8 (homes 100-107). In the miss (home 107) the socks slid down the heap
+  into the next section, 10 cm off. The simulated drawer has no dividers; one would have stopped them.
 - **Pick underwear up by its middle**, not by the waistband or a leg.
 - In 10 of the 24 the piece first stuck up above the drawer's rim, propped against a wall, and closing the drawer pushed it down. By a stricter
   rule, all of it below the rim before closing, that is 14 of 24.

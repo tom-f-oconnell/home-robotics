@@ -1,0 +1,36 @@
+{"chore": "wash_cam", "fault": {}, "seed": 1, "parts": {"run": true}, "why": {}, "wall_s": 134}
+{"chore": "wash_cam", "fault": {"joints": 0.13}, "seed": 1, "parts": {"run": true}, "why": {}, "wall_s": 134}
+{"chore": "covers_cam", "fault": {"joints": 0.13}, "seed": 1, "parts": {"run": true}, "why": {}, "wall_s": 176}
+{"chore": "covers_cam", "fault": {}, "seed": 1, "parts": {"run": true}, "why": {}, "wall_s": 178}
+{"chore": "wash_cam", "fault": {"joints": 0.25}, "seed": 1, "parts": {"run": true}, "why": {}, "wall_s": 101}
+{"chore": "wash_cam", "fault": {}, "seed": 2, "parts": {"run": true}, "why": {}, "wall_s": 103}
+{"chore": "covers_cam", "fault": {"joints": 0.25}, "seed": 1, "parts": {"run": true}, "why": {}, "wall_s": 155}
+{"chore": "covers_cam", "fault": {}, "seed": 2, "parts": {"run": true}, "why": {}, "wall_s": 163}
+{"chore": "wash_cam", "fault": {"joints": 0.13}, "seed": 2, "parts": {"run": true}, "why": {}, "wall_s": 108}
+{"chore": "wash_cam", "fault": {"joints": 0.25}, "seed": 2, "parts": {"run": false}, "why": {"run": "   right_washed False {\"scrubbed\": 0.934, \"rinsed\": 1.0, \"dried\": 0.896, \"sanitizer_s_least\": 0.0, \"waterline_mm\": 61.7, \"palm_above_water_mm\": 25.3} | 2 FAIL 90 s of robot time, 110 s to run"}, "wall_s": 112}
+{"chore": "covers_cam", "fault": {"joints": 0.13}, "seed": 2, "parts": {"run": true}, "why": {}, "wall_s": 163}
+{"chore": "wash_cam", "fault": {}, "seed": 3, "parts": {"run": true}, "why": {}, "wall_s": 112}
+{"chore": "covers_cam", "fault": {"joints": 0.25}, "seed": 2, "parts": {"run": true}, "why": {}, "wall_s": 166}
+{"chore": "wash_cam", "fault": {"joints": 0.13}, "seed": 3, "parts": {"run": true}, "why": {}, "wall_s": 113}
+{"chore": "covers_cam", "fault": {}, "seed": 3, "parts": {"run": true}, "why": {}, "wall_s": 162}
+{"chore": "covers_cam", "fault": {"joints": 0.13}, "seed": 3, "parts": {"run": true}, "why": {}, "wall_s": 149}
+{"chore": "wash_cam", "fault": {"joints": 0.25}, "seed": 3, "parts": {"run": false}, "why": {"run": "   right_washed False {\"scrubbed\": 0.962, \"rinsed\": 1.0, \"dried\": 0.842, \"sanitizer_s_least\": 0.0, \"waterline_mm\": 61.0, \"palm_above_water_mm\": 26.0} | 3 FAIL 91 s of robot time, 107 s to run"}, "wall_s": 109}
+{"chore": "wash_cam", "fault": {}, "seed": 4, "parts": {"run": true}, "why": {}, "wall_s": 109}
+{"chore": "covers_cam", "fault": {"joints": 0.25}, "seed": 3, "parts": {"run": true}, "why": {}, "wall_s": 150}
+{"chore": "wash_cam", "fault": {"joints": 0.13}, "seed": 4, "parts": {"run": true}, "why": {}, "wall_s": 110}
+{"chore": "covers_cam", "fault": {}, "seed": 4, "parts": {"run": true}, "why": {}, "wall_s": 160}
+{"chore": "wash_cam", "fault": {"joints": 0.25}, "seed": 4, "parts": {"run": false}, "why": {"run": "   right_washed False {\"scrubbed\": 0.94, \"rinsed\": 1.0, \"dried\": 0.957, \"sanitizer_s_least\": 0.0, \"waterline_mm\": 61.2, \"palm_above_water_mm\": 25.8} | 4 FAIL 91 s of robot time, 108 s to run"}, "wall_s": 109}
+{"chore": "covers_cam", "fault": {"joints": 0.13}, "seed": 4, "parts": {"run": true}, "why": {}, "wall_s": 167}
+{"chore": "wash_cam", "fault": {}, "seed": 5, "parts": {"run": true}, "why": {}, "wall_s": 111}
+{"chore": "covers_cam", "fault": {"joints": 0.25}, "seed": 4, "parts": {"run": true}, "why": {}, "wall_s": 159}
+{"chore": "wash_cam", "fault": {"joints": 0.13}, "seed": 5, "parts": {"run": true}, "why": {}, "wall_s": 108}
+{"chore": "covers_cam", "fault": {}, "seed": 5, "parts": {"run": true}, "why": {}, "wall_s": 157}
+{"chore": "wash_cam", "fault": {"joints": 0.25}, "seed": 5, "parts": {"run": true}, "why": {}, "wall_s": 111}
+{"chore": "covers_cam", "fault": {"joints": 0.25}, "seed": 5, "parts": {"run": false}, "why": {"run": "5 FAIL ('put_on_covers', False, 'covers:covers_seated_mm', [('covers_seated_mm', {'cover_left': 7.8, 'cover_right': 168.9})], 16.0, '') [] 31 s of robot time, 51 s to run"}, "wall_s": 52}
+{"chore": "covers_cam", "fault": {"joints": 0.13}, "seed": 5, "parts": {"run": true}, "why": {}, "wall_s": 163}
+{"chore": "wash_cam", "fault": {}, "seed": 6, "parts": {"run": true}, "why": {}, "wall_s": 108}
+{"chore": "wash_cam", "fault": {"joints": 0.13}, "seed": 6, "parts": {"run": true}, "why": {}, "wall_s": 110}
+{"chore": "covers_cam", "fault": {}, "seed": 6, "parts": {"run": true}, "why": {}, "wall_s": 152}
+{"chore": "wash_cam", "fault": {"joints": 0.25}, "seed": 6, "parts": {"run": true}, "why": {}, "wall_s": 102}
+{"chore": "covers_cam", "fault": {"joints": 0.13}, "seed": 6, "parts": {"run": true}, "why": {}, "wall_s": 153}
+{"chore": "covers_cam", "fault": {"joints": 0.25}, "seed": 6, "parts": {"run": true}, "why": {}, "wall_s": 137}

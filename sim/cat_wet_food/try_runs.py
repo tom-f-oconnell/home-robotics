@@ -62,7 +62,7 @@ def one(seed, track=None):
     if track:
         import numpy as np
 
-        np.savez_compressed(track, qpos=np.array(frames), step=np.array(names), seed=seed, robot=os.environ["HOMEBOT_ROBOT"])
+        np.savez_compressed(track, qpos=np.array(frames), step=np.array(names), seed=seed, robot=os.environ["HOMEBOT_ROBOT"], by_camera=bool(looks))
     if looks and os.environ.get("LOOKS_OUT"):
         Path(os.environ["LOOKS_OUT"]).mkdir(parents=True, exist_ok=True)
         (Path(os.environ["LOOKS_OUT"]) / f"{os.environ['HOMEBOT_ROBOT']}_{seed}.json").write_text(json.dumps(looks, default=float))

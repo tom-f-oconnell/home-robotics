@@ -1,5 +1,10 @@
 # Serving the cat wet food
 
+<img src="../clips/wet_food.webp" width="640" alt="The robot opens a can, turns the food out and serves it">
+
+*`tall_onepost` serves a can **by camera**: it finds the can, its tab, the dish and the rest with its head and wrist cameras. Left: the whole kitchen. Right: close up. 20x speed, one whole run of 8 minutes
+(layout 7), which passed every check. What the simulator still tells it is listed [below](#by-camera-follow-up-1-january-2027).*
+
 Simulation only, December 2026. Task: `homebot/tasks/serve_wet_food.json`, 16 steps. The robot puts a
 clean dish out, slides the can into a holder, pulls the lid off with a hook, runs a spoon round the food,
 turns the can over above the dish, throws the can and the lid away in a trash can that it opens with its base, and
@@ -79,7 +84,7 @@ believes. It finds the can, which of two foods it is, the way its tab points, th
   Before that, the robot looks at its own fingers to learn how that camera really sits.
 - **It looks when it arrives, not only once**, and stands again if things are not where it thought.
 
-Full runs by camera without a break, about 7 simulated minutes each, 3 oz can, every step and every final check passed:
+Full runs by camera without a break, about 8 simulated minutes each, 3 oz can, every step and every final check passed:
 
 | Layout | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
@@ -89,6 +94,8 @@ Full runs by camera without a break, about 7 simulated minutes each, 3 oz can, e
 On layout 9 the lid fell off the hook, and the elbow brushed the robot's base. On layout 10 the opened can did not slide fully out of its holder. In both cases the robot stopped.
 Layout 9 passed after two fixes. Layout 10 passed when run again with the newest code, but **why the can got stuck there was not found**, so expect it again now and then.
 The fixes came between runs, so no single version was run on all layouts.
+
+Later on 1 January the simulated arms moved 15 to 20 mm (0.6 to 0.8 in) outward, to sit on their touch sensors. `tall_onepost` was run again by camera on layouts 7, 8 and 9 before and after that: 3 of 3 both times. The clip shows the older arm position.
 
 With exact places, layouts 0, 1 and 2 pass on `pitch_onepost` and 0 and 1 on `tall_onepost`. One run on layout 1 passed every step, but the right arm leaned on the trash can's open lid; it did not when run again.
 
