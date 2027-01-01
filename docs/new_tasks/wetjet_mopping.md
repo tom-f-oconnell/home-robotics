@@ -157,6 +157,8 @@ RESULTS
 | Spray button missed again | A few mm of error made the holding hand seem to cut into the mop, so every way to the button looked blocked | That overlap no longer counts |
 | Pitch-arm robot dropped the mop after 11 to 14 spots | The purple head and the purple grip touched in the picture. It lost the head, then loosened its fingers with the handle leaning | It checks for the grip above the hand too, and only loosens its fingers if it sees the handle upright |
 | Pressing hand hit its own forearm | That pair was left out of the check | It is checked now |
+| Robot missed its grip on the chair in the hall | It took the chair to be 2 cm too high after letting go, and itself to be 2 cm off, since the hall has only bare walls | A chair it let go of stands level on the floor; it finds its own place before it looks for the chair |
+| Robot thought a mop that hung right did not | One look was off | It looks up to three times before it decides |
 
 ### Choices made without asking
 
