@@ -61,7 +61,7 @@ def parts(rear_axle: bool = True) -> list[Part]:
     for k, y in enumerate((-0.19, 0.0, 0.19)):
         switch(f"front {k + 1}", (x1 - T - 0.014, y, 0.162), 0)
         switch(f"back {k + 1}", (x0 + T + 0.014, y, 0.162), 0)
-    for k, (x, y) in enumerate(((-0.05, y1), ((line[0][0] + line[1][0]) / 2 - 0.10, y1), ((line[2][0] + line[3][0]) / 2, line[2][1]))):
+    for k, (x, y) in enumerate(((-0.05, y1), ((line[0][0] + line[1][0]) / 2 - 0.10, y1), (line[-2][0] + 0.0725, line[-2][1]))):
         switch(f"left {k + 1}", (x, y - T - 0.014, 0.162), 1)
         switch(f"right {k + 1}", (x, -y + T + 0.014, 0.162), 1)
     # the roof: a gable over the back, 45 to 49 degrees

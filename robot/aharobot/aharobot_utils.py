@@ -67,6 +67,7 @@ class Controller:
         self.m, self.d = m, d
         self.on_step = on_step
         self.belief = belief_of(d)
+        self.safety = None  # set to a safe_stop.SafeStop to slow down near people and stop chores safely
         self.planner = None  # set to a planning.ArmPlanner to plan big moves around obstacles
         self.jids = {s: [m.joint(j).id for j in ARM_JOINTS[s]] for s in "rl"}
         self.qadr = {s: [m.jnt_qposadr[j] for j in self.jids[s]] for s in "rl"}
@@ -96,6 +97,12 @@ class Controller:
     def step(self, last=True):
         """One step of the simulation. If m and d are a robot's belief (belief.py), the real one behind it
         is stepped; last=False then skips bringing everything but positions up to date."""
+        if self.safety is not None:
+            self.safety.step(last)
+        else:
+            self._advance(last)
+
+    def _advance(self, last=True):
         if self.belief is None:
             mujoco.mj_step(self.m, self.d)
         else:

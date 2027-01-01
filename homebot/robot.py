@@ -1198,7 +1198,8 @@ class AhaRobotSim(Robot):
         c, s = np.cos(yaw), np.sin(yaw)
         dx, dy = float(xy[0]) - x, float(xy[1]) - y
         lx, ly = c * dx + s * dy, -s * dx + c * dy
-        return float(np.hypot(max(-0.583 - lx, 0.0, lx - 0.069), max(abs(ly) - 0.276, 0.0)))
+        (x0, x1), (_, y1) = variants.base_extent()
+        return float(np.hypot(max(x0 - lx, 0.0, lx - x1), max(abs(ly) - y1, 0.0)))
 
     def shoulder(self, hand):
         """Where the arm's shoulder is in the base's own frame. An arm that only swings up and

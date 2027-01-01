@@ -49,9 +49,9 @@ def test_ending_a_chore_safely():
 def test_cover_leaves_room_for_turned_casters():
     import numpy as np
 
-    for line, caster_x in ((variants.COVER_OUTLINE, -0.4625), (variants.COVER_OUTLINE_AXLE, -0.5714)):  # where they swivel; 0.2125 to either side
+    for line, caster_x, caster_y in ((variants.COVER_OUTLINE, -0.4625, 0.2125), (variants.COVER_OUTLINE_AXLE, -0.5714, 0.1765)):  # where they swivel
         p = np.array([(x, y) for x, y in line] + [(line[-1][0], 0.0)])
-        c = np.array([caster_x, 0.2125])
+        c = np.array([caster_x, caster_y])
         for a, b in zip(p[:-1], p[1:]):
             s = np.clip((c - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
             assert np.hypot(*(a + s * (b - a) - c)) > 0.0975 + 0.015 + 0.003  # its sweep, what the skirt gives, a little air
@@ -66,3 +66,62 @@ def test_safety_boxes_keep_clear_of_the_battery_and_electronics():
     for p in safety.parts():
         if p.kind in ("box", "switch") and p.on == "base_link":
             assert not any(all(p.lo[k] < hi[k] and lo[k] < p.hi[k] for k in range(3)) for lo, hi in kept), p.name
+
+
+def _standing_robot(**kw):
+    import mujoco
+    from aharobot_utils import Controller
+    from safe_stop import SafeStop
+
+    m = variants.make_spec("tall_onepost").compile()
+    d = mujoco.MjData(m)
+    variants.set_home(m, d, "tall_onepost")
+    mujoco.mj_forward(m, d)
+    c = Controller(m, d)
+    c.safety = SafeStop(c, **kw)
+    return c
+
+
+def _wave(c, seconds=1.0):
+    import numpy as np
+
+    q = np.array([c.d.ctrl[a] for a in c.aids["r"]])
+    q[1] += 0.4
+    c.move_joints("r", q, seconds, transit=False)
+    return c.d.time
+
+
+def test_a_chore_goes_on_as_usual_alone_and_waits_for_somebody_at_the_hand():
+    from safe_stop import Seen
+
+    assert abs(_wave(_standing_robot()) - 1.0) < 0.01  # nobody there: no slower
+
+    hand = []
+    c = _standing_robot(beings=lambda t: [Seen("person", tuple(hand))] if 0.3 < t < 4.0 else [])
+    hand += list(c.d.site("r_tcp").xpos[:2] + [0.3, 0.0])
+    t = _wave(c)
+    assert 4.3 < t < 6.0 and 3.0 < c.safety.wait_s < 4.5  # held still until they had gone, then finished
+
+
+def test_a_low_battery_ends_the_chore_but_not_halfway_into_the_rack():
+    import pytest
+    from safe_stop import StopChore
+
+    c = _standing_robot(wh_left=50.0)
+    with pytest.raises(StopChore, match="battery"):
+        _wave(c)
+    c = _standing_robot(wh_left=50.0)
+    c.safety.defer = lambda: True
+    _wave(c)
+    c.safety.wh = 5.0  # nearly nothing left: now it has to
+    with pytest.raises(StopChore, match="battery"):
+        _wave(c)
+
+
+def test_the_wider_base_is_what_the_planners_keep_clear(monkeypatch):
+    monkeypatch.delenv("HOMEBOT_COVER", raising=False)
+    assert variants.base_extent() == variants.CHASSIS and len(variants.base_points()[0]) == 30
+    monkeypatch.setenv("HOMEBOT_COVER", "axle")
+    (x0, x1), (y0, y1) = variants.base_extent()
+    xs, ys = variants.base_points()
+    assert (x0, x1) == (xs.min(), xs.max()) and y1 == ys.max() == -y0 > variants.CHASSIS[1][1]
