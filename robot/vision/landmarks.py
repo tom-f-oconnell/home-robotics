@@ -61,11 +61,12 @@ class Landmarks:
         finally:
             getattr(self.r, f"disable_{what}_rendering")()
 
-    def expect(self, d, most=1500, seed=0, use=None, box=None):
+    def expect(self, d, most=1500, seed=0, use=None, box=None, smooth=False):
         """Edges the map has, seen from where the robot believes its camera to be: points (n, 3) and which way each runs (n, 3),
         both in the room's axes. Not in the picture's: that one comes from a camera mounted a little differently than believed.
         Over a flat face 1 / depth is linear in the picture, so where it bends there is an edge.
-        box: (x0, y0, x1, y1), the part of the picture to go through, for a small thing. Much faster."""
+        box: (x0, y0, x1, y1), the part of the picture to go through, for a small thing. Much faster.
+        smooth: leave out the upright lines on the sides of cylinders, which are only drawn with flat faces."""
         depth, seg = self._draw(d, "depth").astype(np.float64), self._draw(d, "segmentation")
         geom = np.where(seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 0], -1)
         h, w = self.size
@@ -96,6 +97,17 @@ class Landmarks:
             near |= hit
         near[:6], near[-6:], near[:, :6], near[:, -6:] = False, False, False, False
         v, u = np.nonzero(near)
+        if smooth:
+            on = geom[v, u]
+            side = np.isin(on, np.flatnonzero(self.m.geom_type == mujoco.mjtGeom.mjGEOM_CYLINDER))
+            z, c = depth[v, u], self.m.camera(self.cam).id
+            at = np.c_[(u + x0 + 0.5 - w / 2) / f * z, (v + y0 + 0.5 - h / 2) / f * z, z] @ (d.cam_xmat[c].reshape(3, 3) * [1, -1, -1]).T + d.cam_xpos[c]
+            up = np.abs(np.einsum("ij,ij->i", at - d.geom_xpos[on], d.geom_xmat[on][:, 2::3]))
+            edge = np.zeros(len(v), bool)
+            for dv, du in ((0, 4), (0, -4), (4, 0), (-4, 0)):  # something else, or the far side, close by
+                edge |= depth[np.clip(v + dv, 0, depth.shape[0] - 1), np.clip(u + du, 0, depth.shape[1] - 1)] > 1.03 * z
+            keep = ~side | edge | (up > self.m.geom_size[on, 1] - 0.006)
+            v, u = v[keep], u[keep]
         if len(v) < 50:
             return np.zeros((0, 3)), np.zeros((0, 3))
         # which way the edge runs: from its neighbours in a 13 px window
@@ -241,10 +253,11 @@ class Landmarks:
         share = float((off(q) < 3).mean())
         return (q[:3], q[3:], share, other / cost)
 
-    def find_thing(self, d, frame, body, sd=(0.03, 0.03, np.radians(12)), step=np.radians(8)):
+    def find_thing(self, d, frame, body, sd=(0.03, 0.03, np.radians(12)), step=np.radians(8), any_turn=False):
         """Where a thing on the map really stands on its surface, if it has been shifted and turned: a Fix whose
         x, y and turn are to be applied to it (turned about its own origin). None if too little of it shows.
-        Works for furniture and for loose things (with a free joint), once it's roughly known where they are: sd is how roughly."""
+        Works for furniture and for loose things (with a free joint), once it's roughly known where they are: sd is how roughly.
+        any_turn: it looks the same from all sides, so its turn is left as it is."""
         from scipy.optimize import least_squares
 
         m = self.m
@@ -272,7 +285,7 @@ class Landmarks:
         def fit(q0, wide):
             """Edges drawn with the thing at q0, then slid about."""
             put(q0)
-            P, D = self.expect(d, most=700, use=use, box=part)
+            P, D = self.expect(d, most=700, use=use, box=part, smooth=any_turn)
             if len(P) < 60:
                 return None
             c0 = o + [q0[0], q0[1], 0]
@@ -308,20 +321,22 @@ class Landmarks:
             if hi[0] < 40 or hi[1] < 40 or lo[0] > w - 40 or lo[1] > h - 40:
                 return None
             view, part = _View(frame, (*lo, *hi)), (*(lo - 30), *(hi + 30))
-            turns = np.arange(-np.ceil(2 * sd[2] / step), np.ceil(2 * sd[2] / step) + 1) * step
+            turns = [0.0] if any_turn else np.arange(-np.ceil(2 * sd[2] / step), np.ceil(2 * sd[2] / step) + 1) * step
             ends = [e for e in (fit(np.array([0, 0, a]), True) for a in turns) if e]
             ends = [e for e in (fit(np.array(e[1]), False) for e in sorted(ends)[:4]) if e]  # drawn again from there
             ends = sorted([e for e in (fit(np.array(e[1]), False) for e in ends) if e])
             if not ends:  # too few edges, from the start or once moved to where it seemed to fit
                 return None
             cost, q, share, n = ends[0]
-            other = min((e[0] for e in ends if np.hypot(e[1][0] - q[0], e[1][1] - q[1]) > 0.008 or abs(e[1][2] - q[2]) > 0.05),
+            other = min((e[0] for e in ends if np.hypot(e[1][0] - q[0], e[1][1] - q[1]) > 0.008 or (abs(e[1][2] - q[2]) > 0.05 and not any_turn)),
                         default=np.inf)
             # cut off by the picture's edge, a small thing can slide along and still fit
             put(np.array(q))
             box = _outline(m, d, b)
             uv = frame.project(box)
             whole = np.ptp(box, 0).max() > SMALL or bool((uv > 4).all() and (uv < np.array([w, h]) - 4).all())
+            if any_turn:
+                q = (q[0], q[1], 0.0)
             return Fix(*q, share, other / cost, n, bool(share > 0.5 and other / cost > 1.04 and whole))
         finally:
             at[:], way[:] = keep

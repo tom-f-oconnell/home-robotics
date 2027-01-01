@@ -203,7 +203,7 @@ class SeenWorld(SimpleWorld):
         self.points = {}  # item -> points on its surface (n, 3) in its own frame, where they come from a picture
         self.anchor = None  # an item that stands still: once seen, later looks at it correct the robot's own place instead (for rooms without furniture on the map)
         self.seen = {}  # item -> when it was last seen (simulated s)
-        self.cameras, self._marks, self._things, self.log, self.seed = {}, None, None, [], seed
+        self.cameras, self._marks, self._things, self.log, self.seed = {}, None, {}, [], seed
         self.shifts = set()  # items that are furniture but get pushed about: the robot doesn't go by them to find its own place
 
     def _nth(self, item):
@@ -318,14 +318,15 @@ class SeenWorld(SimpleWorld):
             turn_head(self.env.robot.ctrl, *way)
             eyes.calibrate()
 
-    def things(self):
-        """The same fit for loose things, on pictures of half the size: three times quicker, and within 3 mm of the full size."""
-        if self._things is None:
+    def things(self, size=THING_PICTURE):
+        """The same fit for loose things, on pictures of half the size: three times quicker, and within 3 mm of the full size.
+        Things under about 10 cm seen from over 1 m need the full size ("look": {"size": [1080, 1920]} in the tool list)."""
+        if size not in self._things:
             from vision.landmarks import Landmarks
 
-            self._things = Landmarks(self.m, size=THING_PICTURE)
-        self._things.tilt = self.marks().marks.tilt
-        return self._things
+            self._things[size] = Landmarks(self.m, size=size)
+        self._things[size].tilt = self.marks().marks.tilt
+        return self._things[size]
 
     def turn_to(self, points, cam="head_cam"):
         """Turn the head so that the middle of `points` is in the middle of its picture."""
@@ -376,7 +377,7 @@ class SeenWorld(SimpleWorld):
         frames, out = {}, {}
         for i in items:
             find = self.finders.get(i) or (self._round if self.tools.get(i).get("profile") and self._nth(i) not in self.b.grip else None)
-            want = size or getattr(find, "size", THING_PICTURE)
+            want = tuple(size or getattr(find, "size", self._how(i).get("size", THING_PICTURE)))
             if want not in frames:
                 frames[want] = self.see(cam, want, depth)
             before, guess = self.miss(i), self.pose(i)
@@ -469,8 +470,12 @@ class SeenWorld(SimpleWorld):
 
     _round.size = (1080, 1920)  # a pixel is 1 to 2 mm there; half the picture wouldn't do
 
+    def _how(self, item):
+        """The tool list's "look" for an item: picture size, and any_turn for what looks the same from all sides."""
+        return self.tools.get(item).get("look") or {}
+
     def _by_shape(self, frame, item, guess, sd):
-        fix = self.things().find_thing(self.b.bd, frame, self.body(item), sd)
+        fix = self.things(frame.rgb.shape[:2]).find_thing(self.b.bd, frame, self.body(item), sd, any_turn=self._how(item).get("any_turn", False))
         # a few edges of something mostly hidden can be fitted far off
         if not (fix and fix.sure) or (fix.edges < 120 and np.hypot(fix.x, fix.y) > 1.5 * max(sd[:2])):
             return None

@@ -165,6 +165,9 @@ def hand_R(heading):
     return duster_R(heading)  # the hand is taken to hold it straight; what is really so goes in through the held pose
 
 
+UNSEEN = 0.05  # m more room round a thing the camera hasn't found yet: it may stand that far from where it was
+
+
 def look_over(ctx, name, seen):
     """Look at what stands on a top, once from each place to stand, nearest first; the other things a look found stay put."""
     here = np.array(ctx.robot.base_pose()[:2])
@@ -184,9 +187,10 @@ def things_on(ctx, name):
             continue
         p, R = ctx.world.pose(k)
         e, yaw = ctx.tools.get(k), math.atan2(R[1, 0], R[0, 0])
+        room = UNSEEN if k not in getattr(ctx.world, "seen", {k: 0}) else 0.012 if e["kg"] < 0.3 and e["height_m"] > 0.04 else 0.0
         c, s = math.cos(yaw), math.sin(yaw)
         for (dx, dy), half, height, low in e.get("outlines") or [((0, 0), e["half_size_m"], e["height_m"], 0.0)]:
-            out.append(Thing(k, (p[0] + c * dx - s * dy, p[1] + s * dx + c * dy), tuple(half), yaw, height, low, 0.012 if e["kg"] < 0.3 and height > 0.04 else 0.0))
+            out.append(Thing(k, (p[0] + c * dx - s * dy, p[1] + s * dx + c * dy), tuple(half), yaw, height, low, room))
     return out
 
 
