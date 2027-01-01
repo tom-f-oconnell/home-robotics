@@ -13,6 +13,8 @@ runs the script with every model it builds changed. The robot isn't told: its pl
     wheels    how wrong the wheels are about the way driven, as a multiple
     joints    how far each arm joint is from where its encoder says, degrees, 1 sigma; drawn once per run, by seed.
               Only in chores by camera, where the robot has a map of its own that can be wrong
+    clutter   how many strange things stand about on the counters (can, box, sponge, bottle, jar), at least 4 cm from everything
+              the chore uses. The robot isn't told. Spots differ by $STRESS_SEED
 """
 
 from __future__ import annotations
@@ -24,8 +26,55 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-USUAL = dict(grip=1.5, squeeze=40.0, surface=1.0, weight=1.0, mount=1.0, noise=1.0, wheels=1.0, joints=0.0)
+USUAL = dict(grip=1.5, squeeze=40.0, surface=1.0, weight=1.0, mount=1.0, noise=1.0, wheels=1.0, joints=0.0, clutter=0)
 FINGERS = [f"link_{s}7{e}" for s in "rl" for e in "lr"]
+
+
+THINGS = (("cylinder", (0.033, 0.055), 0.35, "0.75 0.2 0.15 1"), ("box", (0.045, 0.02, 0.07), 0.2, "0.9 0.75 0.25 1"), ("box", (0.05, 0.035, 0.014), 0.02, "0.95 0.85 0.2 1"),
+          ("cylinder", (0.032, 0.10), 0.5, "0.25 0.5 0.75 1"), ("cylinder", (0.04, 0.045), 0.3, "0.5 0.35 0.25 1"))  # shape, half sizes, kg
+
+
+def litter(spec, n, compile_):
+    """Put n loose things on the counters of a scene that has the robot in it."""
+    import mujoco
+    import numpy as np
+
+    m = compile_(spec)
+    if not any(m.body(b).name == FINGERS[0] for b in range(m.nbody)):
+        return
+    d = mujoco.MjData(m)
+    mujoco.mj_forward(m, d)
+    top = d.geom_xpos[:, 2] + m.geom_size[:, 2]
+    flat = [i for i in range(m.ngeom) if m.geom_type[i] == mujoco.mjtGeom.mjGEOM_BOX and 0.85 < top[i] < 0.96 and m.geom_bodyid[i] >= 0
+            and m.body_weldid[m.geom_bodyid[i]] == 0 and abs(d.geom_xmat[i][8]) > 0.99 and min(m.geom_size[i][:2]) > 0.05]
+    if not flat:
+        return
+    other = [i for i in range(m.ngeom) if i not in flat and m.geom_contype[i] | m.geom_conaffinity[i] and m.geom_type[i] != mujoco.mjtGeom.mjGEOM_PLANE]
+    lo, hi = np.full((len(other), 2), np.inf), np.full((len(other), 2), -np.inf)
+    for k, i in enumerate(other):  # the box round each thing that is in the way at counter height
+        R, c, h = d.geom_xmat[i].reshape(3, 3), m.geom_aabb[i][:3], m.geom_aabb[i][3:]
+        mid, half = d.geom_xpos[i] + R @ c, np.abs(R) @ h
+        if mid[2] + half[2] > 0.90 and mid[2] - half[2] < 1.15:
+            lo[k], hi[k] = (mid - half)[:2], (mid + half)[:2]
+    rng = np.random.default_rng([6600, int(os.environ.get("STRESS_SEED", 0))])
+    area = np.array([np.prod(m.geom_size[i][:2]) for i in flat])
+    put = []
+    for _ in range(4000):
+        if len(put) == n:
+            break
+        i = flat[rng.choice(len(flat), p=area / area.sum())]
+        r = 0.055
+        p = d.geom_xpos[i][:2] + rng.uniform(-1, 1, 2) * (m.geom_size[i][:2] - r)
+        gap = np.maximum(np.maximum(lo - p, p - hi), 0)
+        if len(other) and np.hypot(*gap.T).min() < r + 0.04 or any(np.hypot(*(p - q)) < 2 * r for q in put):
+            continue
+        shape, half, kg, rgba = THINGS[len(put) % len(THINGS)]
+        b = spec.worldbody.add_body(name=f"clutter_{len(put)}", pos=[*p, top[i] + half[-1] + 0.001])
+        b.add_freejoint()
+        b.add_geom(type=dict(box=mujoco.mjtGeom.mjGEOM_BOX, cylinder=mujoco.mjtGeom.mjGEOM_CYLINDER)[shape], size=[*half, 0][:3], mass=kg,
+                   rgba=[float(x) for x in rgba.split()], friction=[0.6, 0.005, 0.0001])
+        put.append(p)
+    print("clutter at", [tuple(q.round(2).tolist()) for q in put], flush=True)
 
 
 def spoil(m, f):
@@ -87,7 +136,13 @@ def install(given: dict):
 
     sys.path[:0] = [p for p in (str(ROOT / "robot"), str(ROOT / "robot" / "aharobot")) if p not in sys.path]
     compile_ = mujoco.MjSpec.compile
-    mujoco.MjSpec.compile = lambda self, *a, **k: spoil(compile_(self, *a, **k), f)
+
+    def compiled(self, *a, **k):
+        if f["clutter"] and "clutter_0" not in {b.name for b in self.bodies}:
+            litter(self, int(f["clutter"]), compile_)
+        return spoil(compile_(self, *a, **k), f)
+
+    mujoco.MjSpec.compile = compiled
 
     import belief
     from vision import camera
@@ -128,6 +183,18 @@ def install(given: dict):
             mujoco.mj_forward(self.m, self.d)
 
         belief.Belief.__init__ = believing
+
+    if f["clutter"]:  # a robot with a map of its own hasn't got these on it
+        init_h = belief.Belief.refresh
+
+        def refresh(self):
+            if hasattr(self, "known"):
+                for k, b in enumerate(self.bodies):
+                    if self.known[k] and self.m.body(b).name.startswith("clutter_"):
+                        self.hide(k)
+            init_h(self)
+
+        belief.Belief.refresh = refresh
 
     if f["surface"] != 1:  # the loading script sets how plates slide on each other after the model is built
         sys.path.insert(0, str(ROOT / "sim" / "dishwasher_loading"))
