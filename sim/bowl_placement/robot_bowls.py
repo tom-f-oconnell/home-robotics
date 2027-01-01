@@ -502,6 +502,8 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
     if vision:
         b_.eyes = be.Eyes(b_, seed)
         env.eyes = be.BowlEyes(ctrl, b_, shape, seed)
+        uo.rest(ctrl, robot, "l"), uo.rest(ctrl, robot, "r")
+        env.eyes.settle_camera()
 
     def put(k, p, R):
         P.put(real_m, real_d, k, p, R)

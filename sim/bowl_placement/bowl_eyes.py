@@ -103,6 +103,18 @@ class BowlEyes:
     def close(self):
         self.camera.close()
 
+    def settle_camera(self):
+        """Work out how the camera sits before anything depends on it: with the arms at rest, from a few head tilts if need be. Left to the first
+        look on the way it now and then wasn't sure, and then a bowl on the counter was seen 2 cm off."""
+        eyes = self.b.eyes
+        for tilt in (0.0, 0.15, 0.3):
+            nod(self.ctrl, tilt)
+            eyes.calibrate()
+            if self.camera.name in self.b.learned:
+                break
+        nod(self.ctrl, 0.0)
+        return self.camera.name in self.b.learned
+
     def _error(self, f, real):
         """mm between the middles and degrees between the axes, for scoring only."""
         p, R = real
