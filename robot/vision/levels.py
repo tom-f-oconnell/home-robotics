@@ -180,10 +180,13 @@ def water_level(frame, pos, inside, floor, top, axis=None, hidden=None) -> Level
     """How high the water stands in a round container: the topmost clear line on its far wall, measured from the rim as it shows in the
     same picture, so that a pixel's error in the container's place drops out. An empty one gives about its floor. None if the wall is hidden."""
     zs, v = steps_up(frame, pos, inside, floor, top, axis, hidden)
-    if v.max() < 4:
+    peaks = [j for j in range(1, len(v) - 1) if v[j] >= v[j - 1] and v[j] > v[j + 1]]
+    inner = top + 0.0015  # lines above this are the rim's outer edge against what lies behind, often much the strongest
+    most = max((v[j] for j in peaks if zs[j] < inner), default=0.0)
+    if most < 4:
         return None
-    k = [j for j in range(1, len(v) - 1) if v[j] >= v[j - 1] and v[j] > v[j + 1] and v[j] > 0.3 * v.max()]
-    rim = [j for j in k if zs[j] > top - 0.007]
+    k = [j for j in peaks if zs[j] < inner and v[j] > 0.3 * most]
+    rim = [j for j in peaks if top - 0.007 < zs[j] < inner and v[j] > 4]
     edge = float(zs[rim[-1]]) if rim else top - 0.0025
     low = [j for j in k if zs[j] < edge - 0.0045]
     if not low:

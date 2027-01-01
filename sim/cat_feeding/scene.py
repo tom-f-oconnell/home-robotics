@@ -24,7 +24,7 @@ PROXIES = (
     "water is not a simulated fluid: a flat surface that sloshes like a pendulum, running over the rim by a weir formula (sim/household/water.py); no splashing, no drops down the outside",
     "kibble is 0.8 g balls that appear at the spout as the knob turns; the dispenser's paddle wheel is not simulated",
     "decanter waist, knob and spout heights, tap lever force (4 N) and knob torque (0.15 N m) are assumed, not measured",
-    "positions of everything, water levels and kibble counts come from the simulator, not from cameras",
+    "without HOMEBOT_EYES=1, positions and water levels come from the simulator. With it the head camera finds them, but the shapes are known, drawn water and plastic don't bend light, and arm joints and finger contact are exact",
     "fingers grip with friction 1.5 at most 40 N; wet or greasy surfaces are not simulated",
 )
 
