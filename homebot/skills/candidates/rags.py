@@ -1,5 +1,5 @@
-"""Candidates: take a fresh rag, dampen it at the tap without wringing, wipe a flat top with it, drop it in the robot's own tub, and
-empty that tub into the hamper. The rags and what is assumed about them: sim/household/cloth.py.
+"""Candidates: take a fresh rag, dampen it at the tap without wringing, wipe a flat top with it, put it in the tub on
+the robot's tray, and bring the used ones to the hamper. The rags and what is assumed about them: sim/household/cloth.py.
 
 One rag per wipe, none is rinsed or wrung: a rag gets a measured dose of water by how fast it is drawn through a thin stream."""
 
@@ -9,11 +9,12 @@ from pathlib import Path
 
 import numpy as np
 
+from homebot import looking
 from homebot.core import Check, SkillResult, skill
 from homebot.robot import rot_about, tcp_frame
 from homebot.skills.manipulation import carried_bodies, drive, holding_checks, item_bodies, item_grasp_rel, park_idle, pick_tool
 
-from .pouring import _arc, _back_off, _behind, _go, _no_spot, _short_of
+from .pouring import _arc, _back_off, _behind, _feel, _find, _go, _no_spot, _short_of, see_from
 
 OTHER = {"left": "right", "right": "left"}
 WET = {"slightly damp": 0.5, "damp": 1.0}  # g of water per g of cloth. ASSUMED amounts; wipes sold or tested wet hold 1.5 to 3.5
@@ -75,6 +76,7 @@ def _at_counter(ctx, hand, options, near_x, label, ignore=(), gap=0.036, reach=0
 def _turn_lever(ctx, lever, deg, hand, over=0.24, back=0.12):
     """Tip the tap's lever to deg. It stands at the back of the counter beside the spout, so the hand comes over the top and from the lever's side."""
     r = ctx.robot
+    _look(ctx)
     p = ctx.world.pose(lever)[0]
     opts = []
     for off in (15, 30, 45, -15, -30, -45):
@@ -92,6 +94,7 @@ def _turn_lever(ctx, lever, deg, hand, over=0.24, back=0.12):
         r.close_gripper(hand)
         for w in way[1:]:
             r.move_hands({hand: w}, 0.4, correct=1)
+        _feel(ctx, lever, hand)
         r.set_gripper(hand, 0.075, 0.4)  # wide, or a finger drags it along on the way out
         if abs(ctx.world.joint_deg(lever) - max(deg, 0)) < 2.5:
             break
@@ -100,6 +103,25 @@ def _turn_lever(ctx, lever, deg, hand, over=0.24, back=0.12):
     r.move_hands({hand: P[-1]}, 0.9, steps=3)
     _back_off(ctx, 0.25)
     return None
+
+
+def _look(ctx, name=None):
+    """If the robot goes by its cameras: go where the thing can be seen and look for it. Without a name: where do I stand?"""
+    if not looking.seeing(ctx):
+        return
+    w = ctx.world
+    if name is not None and w._nth(name) is not None:
+        _find(ctx, name)
+        return
+    if name is not None:
+        see_from(ctx, name)
+        looking.head(ctx, name)
+    elif w.b.unsure[:2].max() > 0.004:
+        w.b.since = max(w.b.since, 1.0)
+        w.calibrate()
+        w.face_ahead()
+        w.arrived()
+    w.face_ahead()
 
 
 def _rag_in(ctx, hand):
@@ -116,7 +138,7 @@ def tuck_rag(ctx, hand, z=1.30):
 
 @skill(start="the hand is empty; the box has a fresh rag", success="the hand holds one rag by its fold", recovery="take the next one",
        hands="one", status="candidate", tags=("cloth", "pick"))
-def fetch_rag(ctx, hand: str = "right", box: str = "rag_box"):
+def fetch_cloth(ctx, hand: str = "right", box: str = "rag_box"):
     """Take the next fresh rag out of its box: fingers down on both sides of the fold, pinch, lift it straight out."""
     used = ctx.memory.setdefault("rags_used", [])
     last = None
@@ -124,9 +146,11 @@ def fetch_rag(ctx, hand: str = "right", box: str = "rag_box"):
         if rag in used:
             continue
         used.append(rag)
+        _look(ctx, rag)
         last = pick_tool(ctx, rag, hand=hand, point="top", lift=0.17)
         if last.ok:
             last.outputs["rag"] = rag
+            ctx.memory.setdefault("rags_out", []).append(rag)
             tuck_rag(ctx, hand)
             return last
         ctx.memory["held"].pop(hand, None)
@@ -135,7 +159,7 @@ def fetch_rag(ctx, hand: str = "right", box: str = "rag_box"):
 
 @skill(start="one hand holds a dry rag, the other is empty", success="the rag holds the water asked for, within 40%, and nothing dripped outside the sink",
        recovery="too dry: once more through the stream. Too wet: put it with the used ones and take another", status="candidate", tags=("cloth", "water", "tap"))
-def dampen_rag(ctx, hand: str = "right", wetness: str = "damp", tap: str = "tap"):
+def dampen_cloth(ctx, hand: str = "right", wetness: str = "damp", tap: str = "tap"):
     """Open the tap to a trickle with the free hand, go and draw the rag through the stream, at the speed that gives the dose. The hand is level
     and points at the stream, so that the water falls on the rag just past the fingertips and the palm stays 9 cm (4 in) away."""
     from household.cloth import DRY_G, WIDTH
@@ -154,6 +178,7 @@ def dampen_rag(ctx, hand: str = "right", wetness: str = "damp", tap: str = "tap"
     flow = t["flow_ml_s"] * np.clip((opened - 2.9) / 42.1, 0.02, 1)
     speed = flow * WIDTH / dose
     park_idle(ctx, hand)
+    _look(ctx)
 
     opts = []
     for yaw in np.pi / 2 + np.radians((0, 25, -25)):
@@ -190,6 +215,80 @@ def dampen_rag(ctx, hand: str = "right", wetness: str = "damp", tap: str = "tap"
     return SkillResult.from_checks(checks, "dampen:", {"ml": None if got is None else round(got, 1), "asked_ml": dose, "opened_deg": round(opened, 1), "speed_cm_s": round(100 * speed, 1)})
 
 
+@skill(start="the right hand holds a damp rag, the left is empty", success="a squirt of soap is on the rag, none beside it",
+       recovery="press once more; without soap, plain damp microfiber still takes off most of the dirt", hands="both", status="candidate", tags=("cloth", "soap"))
+def soap_cloth(ctx, hand: str = "right", bottle: str = "soap_bottle", presses: int = 1):
+    """Hold the rag under the soap bottle's spout with one hand and press the pump with the shut fingertips of the other. The spout points over
+    the sink, so that what misses the rag falls in there."""
+    r, rag, other, t0 = ctx.robot, _rag_in(ctx, hand), OTHER[hand], ctx.robot.d.time
+    if rag is None or other in ctx.memory.get("held", {}):
+        return SkillResult(False, [Check("start_rag_in_one_hand", False, source="robot")], "start:hands")
+    _look(ctx, bottle)
+    it = ctx.tools.get(bottle)
+    p, R = ctx.world.pose(bottle)
+    tip, top, stroke = p + R @ np.array(it["spout"], float), p + [0, 0, it["pump_h"] + 0.015], it["pump_travel"]  # the TCP is 15 mm behind the tips
+    yaw0 = np.pi / 2
+    under, press = [], []
+    for low in (0.050, 0.070):
+        for pitch in np.radians((0, 30)):
+            for yaw in yaw0 + np.radians((0, 20, -20, 40)):
+                for roll in (np.pi / 2, -np.pi / 2):
+                    Q = _pointing(yaw, pitch, roll)
+                    at = (tip - [0, 0, low] - 0.013 * Q[:, 2], Q)
+                    under.append([_behind(at, 0.12, 0.13), _behind(at, 0.12), at])  # in over the counter's edge high, then down and under
+    for a in (0, 90, 45, -45, 180, -90):
+        F = tcp_frame(np.array([0, 0, -1.0]), [np.cos(np.radians(a)), np.sin(np.radians(a)), 0.0])
+        at = top + F[:, 0] * 0.006
+        press.append([(at + [0, 0, 0.04], F), (at - [0, 0, stroke], F)])
+    r.retract(keep=(hand,))
+    _back_off(ctx, 0.35)
+    r.set_gripper(other, 0.0, 0.3)
+    ignore = (*item_bodies(ctx, rag), *item_bodies(ctx, bottle))
+    why, fail, there, tries = {}, None, False, 0
+    for dx in (0.0, 0.06, -0.06, 0.12, -0.12, 0.18, -0.18, 0.24, -0.24):
+        b = (float(tip[0] + dx), STAND_Y - 0.01, yaw0)  # STAND_Y counts from the front edge, which is y = 0 of this counter
+        if r.keep_out is not None and r.keep_out(*b):
+            continue
+        ups = [u for u in under if r.reachable_from(b, {hand: u}, ignore=ignore, tol=0.008) is not None][:4]
+        ons = [o for o in press if r.reachable_from(b, {other: o}, ignore=ignore, tol=0.006) is not None][:4] if ups else []
+        why[f"{dx:+.2f}"] = (len(ups), len(ons), str(r.last_unreachable)[:60])
+        for u, o in [(u, o) for u in ups for o in ons]:
+            q = r.reachable_from(b, {hand: [*u, u[-1]], other: [o[0]] * 3 + [o[1]]}, ignore=ignore, tol=0.008)
+            if q is None:
+                why[f"{dx:+.2f} both"] = str(r.last_unreachable)[:70]
+                continue
+            fail = _go(ctx, b, {hand: (q[hand][0], u[0]), other: (q[other][0], o[0])}, "to the soap")
+            there = fail is None
+            if there:
+                break
+            tries += 1
+            why[f"{dx:+.2f} way in {tries}"] = f"{fail.failure} {getattr(r, 'arm_block', None)}"[:90]
+            if tries % 2 == 0:  # the same spot with another arm shape once, then the next spot
+                break
+        if there or tries >= 8:
+            break
+    if not there:
+        ctx.note("not under the soap", why=why)
+        return fail or _no_spot(why)
+    r.move_hands({hand: u[1]}, 0.7, steps=3)
+    r.move_hands({hand: u[2]}, 0.7, steps=3)
+    for _ in range(presses):
+        r.move_hands({other: o[1]}, 0.7, steps=2, correct=1)
+        r.move_hands({other: o[0]}, 0.5, correct=0)
+    r.wait(0.5)
+    r.move_hands({hand: u[1]}, 0.6, steps=2, correct=0)
+    r.move_hands({hand: u[0]}, 0.6, steps=2, correct=0)
+    _back_off(ctx, 0.35)
+    r.retract(keep=(hand,))
+    tuck_rag(ctx, hand)
+    w = ctx.memory["env"].props.get("rags") if "env" in ctx.memory else None
+    got = w.soap[rag] if w else None
+    checks = holding_checks(ctx, rag, [hand])
+    if w:
+        checks.append(Check("soap_on_rag_ml", got >= 0.9 * presses, got, presses, "sim_state", real_robot="camera: a white or coloured blob on the rag"))
+    return SkillResult.from_checks(checks, "soap:", {"ml": got, "seconds": round(float(r.d.time - t0), 1)})
+
+
 def _shut(ctx, lever, hand):
     """Shut the tap, trying twice. Returns where the lever ended (degrees)."""
     for _ in range(2):
@@ -198,6 +297,170 @@ def _shut(ctx, lever, hand):
         if _turn_lever(ctx, lever, -3.0, hand):
             break
     return ctx.world.joint_deg(lever)
+
+
+# ------------------------------------------------------------------ used rags
+def _in_tub_poses(ctx, tub, k, rag=None):
+    """Hand poses, straight down, as [(position, rotation, opening)], best first. Without rag: where to let go of the k-th one. With it: ways to
+    pinch its gripped part as it lies there, across whichever of its sides are level, with room for the open fingers between the tub's walls."""
+    from household.cloth import GRIP_H, GRIP_T, GRIP_W, USED_HALF
+
+    p, R = ctx.world.pose(tub)
+    down, out = np.array([0, 0, -1.0]), []
+    if rag is None:
+        ways = [(p + R @ [(0.0, 0.020)[k % 2], 0.0, 0.110], R[:, 0], 0.0)]
+    else:
+        q, Q = ctx.world.pose(rag)
+        ways = []
+        for j, wide in sorted(enumerate((GRIP_W, GRIP_T, GRIP_H)), key=lambda a: a[1]):
+            w = Q[:, j] * [1, 1, 0]
+            if np.linalg.norm(w) < 0.6:
+                continue
+            w /= np.linalg.norm(w)
+            wide = float(np.abs(w @ Q) @ [GRIP_W, GRIP_T, GRIP_H])
+            for spare in (0.030, 0.016, 0.008):  # as wide open as the tub's walls allow, and shifted away from a wall the rag lies against
+                opening = min(wide + spare, 0.066)
+                side = np.abs(R.T @ w)[:2] * (opening / 2 + 0.012) + np.abs(R.T @ np.cross([0, 0, 1.0], w))[:2] * 0.010  # half the room the open fingertips take
+                most = np.array(USED_HALF) - 0.0045 - side
+                off = (R.T @ (q - p))[:2]
+                shift = R[:, :2] @ (np.clip(off, -most, most) - off)
+                if np.all(most > 0) and abs(shift @ w) <= max(spare / 2 - 0.003, 0.001) and np.linalg.norm(shift) < 0.018:
+                    at = q + shift
+                    ways.append(([at[0], at[1], max(q[2], p[2] + 0.0195)], w, opening))  # the fingers reach 15 mm past the point between them
+                    break
+    for at, w, opening in ways:
+        for off in (0, 20, -20, 40, -40) if rag else (0,):  # the fingers turn a soft thing straight between them
+            for turn in (1, -1):
+                F = tcp_frame(down, turn * (rot_about([0, 0, 1.0], np.radians(off)) @ w))
+                out.append((np.asarray(at) + 0.006 * F[:, 0], F, opening))
+    return out
+
+
+def _feel_about(ctx, tub):
+    """Hand poses to grope for a rag in the tub without having seen how it lies: in the middle first, then to both sides, high and low."""
+    from household.cloth import USED_HALF
+
+    p, R = ctx.world.pose(tub)
+    out = []
+    for z in (0.052, 0.030):
+        for x in (0.0, 0.025, -0.025):
+            for w, opening in ((R[:, 0], 0.066), (R[:, 1], 0.060)):
+                for turn in (1, -1):
+                    F = tcp_frame(np.array([0, 0, -1.0]), turn * w)
+                    if abs(x) + (opening / 2 + 0.012) * abs(w @ R[:, 0]) < USED_HALF[0] - 0.004:
+                        out.append((p + R @ [x, 0.0, z] + 0.006 * F[:, 0], F, opening))
+    return out
+
+
+def _into_tub(ctx, hand, poses, carried=(), ignore=()):
+    """Swing the arm over the tub for the first of poses that it can make. Returns (joint waypoints down in two legs, opening), or None."""
+    r = ctx.robot  # the tub rides along, so an arm shape that got into it once does so everywhere: those are tried first
+    for p, F, opening, gap in [(*o, g) for g in (0.012, 0.001) for o in poses]:  # the tub counts as part of the robot: close by its walls if there is no better way
+        way = dict(ignore=[*carried, *ignore], step=0.03, self_gap=gap, joint_step=0.5)
+        line = [(p + [0, 0, 0.22], F), (p + [0, 0, 0.03], F), (p, F)]
+        got = next((g for q in ctx.memory.setdefault("tub_shapes", []) for g in [r.arm_line(hand, line, seed=q, **way)] if g), None) or r.arm_line(hand, line, tries=12, **way)
+        if got and (r.swing_to(hand, got[0][-1], carried=carried) or r.swing_to_pose(hand, None, 1.5, carried=carried, joints=got[0][-1])):
+            ctx.memory["tub_shapes"].append(got[0][-1])
+            return got, opening
+    return None
+
+
+@skill(start="a hand holds a used rag", success="the rag lies in the robot's own tub and the hand is empty", recovery="empty the tub first",
+       hands="one", status="candidate", tags=("cloth", "put"))
+def drop_used_cloth(ctx, hand: str = "right", tub: str = "used_rags"):
+    """Put a used rag in the open tub on the robot's tray: straight down until most of it is inside, and let go."""
+    r, rag = ctx.robot, _rag_in(ctx, hand)
+    used = ctx.memory.setdefault("used_rags", [])
+    room = len(used) < ctx.tools.get(tub)["holds"]
+    if rag is None or not room:
+        return SkillResult(False, [Check("start_rag_in_hand", rag is not None, source="robot"), Check("room_in_tub", room, source="robot")], "start:no_rag" if room else "start:tub_full")
+    _back_off(ctx, 0.25)
+    there = [b for u in used for b in item_bodies(ctx, u)] + list(item_bodies(ctx, tub))
+    got = _into_tub(ctx, hand, _in_tub_poses(ctx, tub, len(used)), item_bodies(ctx, rag), there)
+    if got is None:
+        return SkillResult(False, [Check("arm_way_clear", False, str(r.last_unreachable)[:120], source="robot")], "drop_used:no_way")
+    legs = got[0]
+    r.glide(hand, legs[1] + legs[2], 2.0)
+    r.wait(0.5)
+    r.set_gripper(hand, r.gripper_opening(hand) + 0.02, 0.6)
+    r.wait(0.3)
+    ctx.memory["held"].pop(hand, None)
+    used.append(rag)
+    r.aboard = (*r.aboard, *item_bodies(ctx, rag))
+    r.glide(hand, legs[2][::-1] + legs[1][::-1], 1.2)
+    tuck_rag(ctx, hand)
+    return SkillResult.from_checks([Check("in_tub", _in_tub(ctx, rag, tub), rag, None, "sim_state", real_robot="head camera looks into the tub")], "drop_used:")
+
+
+def _in_tub(ctx, rag, tub):
+    from household.cloth import USED_HALF, USED_H
+
+    w = looking.judge(ctx)
+    p, R = w.pose(tub)
+    v = R.T @ (w.pose(rag)[0] - p)
+    return bool(np.all(np.abs(v[:2]) < USED_HALF) and 0 < v[2] < USED_H + 0.03)
+
+
+@skill(start="the right hand is empty; used rags lie in the tub", success="every used rag lies in the hamper", recovery="take the rest by hand",
+       hands="one", status="candidate", tags=("cloth", "laundry"))
+def empty_used_cloths(ctx, hamper: str = "laundry_hamper", hand: str = "right", tub: str = "used_rags"):
+    """Take the used rags out of the tub, the last one in first, and drop them into the hamper. A hand that comes up with two at once brings both."""
+    from homebot.skills.tidy import put_in
+
+    r, used, out, blind, n = ctx.robot, ctx.memory.setdefault("used_rags", []), {}, looking.seeing(ctx), 0
+    judge, spots = looking.judge(ctx), _feel_about(ctx, tub) if blind else None
+    for rag in used[::-1]:
+        if rag not in used:
+            continue  # came along with another
+        for _ in range(8 if blind else 3):
+            there = [b for u in used for b in item_bodies(ctx, u)] + list(item_bodies(ctx, tub))
+            if not _in_tub(ctx, rag, tub):
+                out[rag] = "not in the tub"
+                break
+            tuck_rag(ctx, hand)
+            if blind:  # a different place each time; both ways round of it
+                spots = _feel_about(ctx, tub)
+                k = 2 * (n % (len(spots) // 2))
+                n += 1
+                poses = spots[k:k + 2]
+            else:
+                poses = _in_tub_poses(ctx, tub, 0, rag) + _feel_about(ctx, tub)
+            got = _into_tub(ctx, hand, poses, (), there)
+            if got is None:
+                q, Q = ctx.world.pose(rag)
+                T, B = ctx.world.pose(tub)
+                out[rag] = f"no way: {str(r.last_unreachable)[:100]}, lies at {(1000 * B.T @ (q - T)).round().tolist()} mm, axes {(B.T @ Q).round(1).tolist()}"
+                if blind:
+                    continue
+                break
+            legs, opening = got
+            r.set_gripper(hand, opening, 0.3)
+            r.glide(hand, legs[1] + legs[2], 2.0)
+            r.close_gripper(hand)
+            r.glide(hand, legs[2][::-1] + legs[1][::-1], 1.5)
+            took = [u for u in used if not _in_tub(ctx, u, tub)]  # real robot: a look into the tub, whose colour no rag has
+            first = rag if rag in took or not took else took[0]
+            took = [first] + [u for u in took if u != first]
+            ctx.memory.setdefault("held", {})[hand] = first
+            entry = ctx.tools.get(first)
+            entry["attached_bodies"] = [b for u in took[1:] for b in item_bodies(ctx, u)]
+            if not _in_tub(ctx, first, tub) and all(c.passed for c in holding_checks(ctx, first, [hand])):
+                r.aboard = tuple(b for b in r.aboard if not any(b in item_bodies(ctx, u) for u in took))
+                if blind:
+                    p, F = r.tcp_pose(hand)
+                    for u in took:
+                        ctx.world.place(u, p, np.column_stack([F[:, 0], -F[:, 1], -F[:, 2]]))  # it hangs from the fingers
+                res = put_in(ctx, first, hamper)
+                for u in took:
+                    out[u] = "in" if judge.inside(u, hamper) else res.failure or "missed the hamper"
+                    used.remove(u)
+                entry.pop("attached_bodies")
+                break
+            entry.pop("attached_bodies")
+            ctx.memory["held"].pop(hand, None)
+            r.set_gripper(hand, 0.06, 0.4)
+            out[rag] = "not gripped"
+    return SkillResult.from_checks([Check("used_rags_in_hamper", all(v == "in" for v in out.values()), out, "all", "sim_state", real_robot="head camera looks into the hamper")], "empty_used:", {"rags": out})
 
 
 # ------------------------------------------------------------------ wiping
@@ -317,6 +580,9 @@ def wipe_top(ctx, surface: str, kind: str = "soap", hand: str = "right"):
     c, h, z = np.array(t["center"][:2], float), np.array(t["half_size"], float), float(t["center"][2])
     lo, hi = c - h, c + h
     blocks = _stands_on(ctx, surface)
+    for k, (x0, x1, y1) in enumerate(t.get("fronts", ())):  # a strip in front of a sink, only y1 deep, goes with this top
+        lo, hi = np.minimum(lo, [x0, lo[1]]), np.maximum(hi, [x1, hi[1]])
+        blocks[f"sink_{k}"] = (x0 + 0.03, x1 - 0.03, y1, hi[1] + 1.0)
     n = int(np.ceil((hi[0] - lo[0] - 0.026) / LANE))
     xs = [float(x) for x in np.linspace(lo[0] + 0.013, hi[0] - 0.013, n + 1)]
     ignore = item_bodies(ctx, rag)
@@ -419,3 +685,97 @@ def _strokes(ctx, hand, xs, blocks, y0, y1, z, ignore, errs):
             q = r.arm_joints(hand)
             r.move_joint_targets({hand: q + np.r_[HANG - 0.02, np.zeros(len(q) - 1)]}, 0.6)
     return done, missed
+
+
+# ------------------------------------------------------------------ the whole chore
+OWN = ("rag_box", "soap_bottle")  # stand there for this chore: wiped around, but nothing to ask the person about
+
+
+def _flag(ctx, item, surface, code, words, m2):
+    """Put what stayed on the counter on the household's map, for the person to look at."""
+    home, ids = ctx.memory.get("home"), ctx.memory.setdefault("home_ids", {})
+    if home is None:
+        return
+    p, R = ctx.world.pose(item)
+    e = ctx.tools.get(item)
+    if item not in ids:
+        ids[item] = home.see(e["name"], pos=[float(v) for v in p], size=e["size_m"], yaw=float(np.arctan2(R[1, 0], R[0, 0])), on=surface).id
+    if home.may_move(ids[item], default="none") != "no":
+        home.flag(ids[item], chore="wipe_counters", code=code, why=words, surface=surface, blocked_m2=m2)
+
+
+@skill(start="both hands are empty; fresh rags in their box, room in the tub", success="every top was wiped with each kind of rag, and what was moved stands where it stood",
+       recovery="call it again for the tops that were missed", status="candidate", tags=("cloth", "wipe", "clean", "tidy"))
+def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str = "laundry_hamper"):
+    """Wipe counters one after the other. What is small and moves about goes onto the next top meanwhile, and back afterwards. Each pass has its
+    own fresh damp rag. What can't or mustn't be moved is wiped around and flagged on the map (ctx.memory["home"], a home_objects.Home)."""
+    from .set_aside import can_move, put_anywhere, set_aside, set_back
+
+    r, checks, rows, moved, flagged = ctx.robot, [], {}, {}, {}
+    for n, top in enumerate(tops):
+        t0, out = r.d.time, []
+        other = tops[(n + 1) % len(tops)]
+        for k, (x0, x1, y0, y1) in sorted(_stands_on(ctx, top).items(), key=lambda q: q[1][2]):  # the front ones first
+            _look(ctx, k if k not in OWN else None)
+            yes, why = can_move(ctx, k)
+            if yes:
+                res = set_aside(ctx, k, other)
+                if not res.ok and k in _stands_on(ctx, top):
+                    res = set_aside(ctx, k, other)
+                if not res.ok and k in ctx.memory.get("held", {}).values():
+                    put_anywhere(ctx, k)
+                if res.ok or k in ctx.memory.get("stood", {}):
+                    out.append(k)
+                if res.ok:
+                    continue
+                why = ("no_room" if "no_room" in res.failure else "out_of_reach" if "stand" in res.failure else "dropped", res.failure)
+            if k in OWN:
+                continue
+            flagged[k] = {"on": top, "code": why[0], "why": why[1], "blocked_m2": round(float((x1 - x0) * (y1 - y0)), 3)}
+            _flag(ctx, k, top, why[0], why[1], flagged[k]["blocked_m2"])
+        t1 = r.d.time
+        rows[top] = {"moved": out, "aside_s": round(t1 - t0)}
+        for kind in kinds:
+            if len(ctx.memory.setdefault("used_rags", [])) >= ctx.tools.get("used_rags")["holds"]:
+                checks += empty_used_cloths(ctx, hamper).checks
+            t1 = r.d.time
+            for fn in (fetch_cloth, dampen_cloth):
+                res = fn(ctx)
+                if not res.ok:
+                    break
+            tap = next((c for c in res.checks if c.name == "tap_shut_deg"), None)
+            if tap is not None and not tap.passed:
+                park_idle(ctx, "right")
+                left = _shut(ctx, ctx.tools.get("tap")["lever"], "left")
+                checks.append(Check("tap_shut_deg", left < 3, round(left, 1), 3, "sim_state", real_robot="camera: no stream under the outlet"))
+            if kind == "soap" and "right" in ctx.memory.get("held", {}):
+                res = soap_cloth(ctx)
+                if not res.ok:  # damp microfiber alone still takes off most of the dirt
+                    checks.append(Check(f"{top}_soap", False, res.failure, source="robot"))
+            if "right" in ctx.memory.get("held", {}):  # a rag that got a bit more or less water than asked for still wipes
+                t2 = r.d.time
+                res = wipe_top(ctx, top, kind)
+                rows[top][kind] = {k: res.outputs.get(k) for k in ("seconds", "metres", "left_out_m")} | {"rag_s": round(t2 - t1), "strokes_done": next((c.value for c in res.checks if c.name == "strokes_done"), None)}
+                drop = drop_used_cloth(ctx)
+                checks += [Check(f"{top}_{kind}_{c.name}", c.passed, c.value, c.threshold, c.source) for c in res.checks + drop.checks]
+            else:
+                checks.append(Check(f"{top}_{kind}_rag_ready", False, res.failure, source="robot"))
+        t3 = r.d.time
+        for k in out[::-1]:
+            _look(ctx, k)
+            goal = np.array(ctx.memory["stood"][k]["pos"], float) if k in ctx.memory.get("stood", {}) else None
+            res = set_back(ctx, k)
+            if not res.ok:
+                _look(ctx, k)  # where does it really stand?
+                p, R = ctx.world.pose(k)
+                off = 1000 * float(np.linalg.norm((p - goal)[:2])) if goal is not None else 1e3
+                res = SkillResult(True, [], "", {"off_mm": round(off)}) if looking.seeing(ctx) and off < 20 and R[2, 2] > 0.95 else set_back(ctx, k)
+            if not res.ok and k in ctx.memory.get("held", {}).values():
+                put_anywhere(ctx, k)
+            moved[k] = res.outputs.get("off_mm") if res.ok else res.failure
+            checks.append(Check(f"{k}_back", res.ok, moved[k], source="robot"))
+        rows[top]["back_s"] = round(r.d.time - t3)
+        ctx.note("counter wiped", top=top, **rows[top])
+    checks += empty_used_cloths(ctx, hamper).checks
+    home = ctx.memory.get("home")
+    return SkillResult.from_checks(checks, "wipe:", {"tops": rows, "moved": moved, "flagged": flagged, "summary": home.summary("wipe_counters") if home is not None else ""})

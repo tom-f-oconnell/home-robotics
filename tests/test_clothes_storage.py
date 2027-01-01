@@ -229,3 +229,17 @@ def test_hands_turn_level_and_reach_the_drawer_with_two_corners():
     assert np.allclose(th.rot(np.array([1.0, 0, 0]), np.pi / 2) @ [0, 0, -1], [0, 1, 0])
     r = pa.run("tall_onepost", 120, "trousers", two=True, arranged=True, stays=True)
     assert r.success and r.result["two_hands"], r
+
+
+def test_drop_underwear_in():
+    """One hand lets a limp piece go over its section, and the drawer still closes."""
+    import drop_in
+
+    before = dr.TYPES["underwear"]
+    try:
+        r = drop_in.run("tall_onepost", 101, "underwear")
+    finally:  # the other tests use the folded piece
+        dr.TYPES["underwear"] = before
+        dr.BY_MIDDLE.clear()
+        dr.LIMP.clear()
+    assert r.success, (r.result, r.notes)

@@ -1,5 +1,10 @@
 # Mopping with a Swiffer WetJet: input needed and time taken
 
+<img src="../clips/mop.webp" width="640" alt="The robot mops a room; blue is wet floor">
+
+*`tall_onepost` moves a chair into the hall, mops, waits for the floor to dry and brings the chair back. Left: from above, with wet floor in blue. **Exact positions:** the simulator told it where
+things stood. About 155x speed.*
+
 Asked for by the user on 2026-12-30 at 02:01 UTC, as one of six new tasks. Simulation only.
 How it works and how to run it: [sim/mopping/README.md](../../sim/mopping/README.md).
 
@@ -146,7 +151,7 @@ corrects the map piece by piece. It looks at the chair before and after gripping
 fitting its shape to the picture, about every 0.4 s while it is steered.
 
 Whole rooms by camera, chair moved out first (task `mop_room_chairs`), one run each. The code changed between runs as faults
-turned up, so this is not one finished version tried eight times.
+turned up, so this is not one finished version tried ten times.
 
 | Robot, layout | Code | Share of planned floor | Of open floor | Wheels dry | Mop hung up | Chair back | Spots left out |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -158,10 +163,15 @@ turned up, so this is not one finished version tried eight times.
 | tall_onepost, 1 | 847ae3a | 87% | 53% | yes | not tried, run ended | not tried | 3 |
 | tall_onepost, 2 | 561b775 | 89.7% | 52% | yes | yes, 2 mm off | 22 mm off | 3 |
 | tall_onepost, 1 | 561b775 | 94% | 58% | yes | yes, 4 mm off | 1 mm off | 5, then a round for the gaps |
+| tall_onepost, 2 | b5b9d98 | 95% | 56% | yes | yes, 4 mm off | 22 mm off | 1, then a round for the gaps |
+| tall_onepost, 1 | 0edc2cf | 93% | 58% | yes | yes, 13 mm off, but the robot thought not | no, left in the hall | 4, then a round for the gaps |
 
 Runs stopped early are not in the table: three when a dragged mop wet the floor under the wheels (pitch_onepost, layout 1, after spot 10; tall_onepost, layout 1,
 after spot 15, twice), and one halfway, dry, when the user asked to focus on the cheaper robot (pitch_onepost, layout 1, 17 of 32 spots).
 The last fixes, going back for gaps and less room for the chair, were tried on pitch_onepost only in short runs, which passed.
+
+Finished 2027-01-01 at 22:10 UTC, 18.5 hours after it was asked for, most of it waiting for whole-room runs. No questions to the user.
+Layout 1 has not been run from start to end since the last fix. A short run there, with one spot mopped, hung up the mop and brought the chair back (5 mm off).
 
 ### What went wrong on the way
 
@@ -178,6 +188,7 @@ The last fixes, going back for gaps and less room for the chair, were tried on p
 | Robot stopped after 7 spots, thinking it had dropped the mop, though it still held it (tall_onepost, layout 1, b5b9d98) | It wanted both fingers to feel the handle; one had let go for half a second | One finger and the gripper stopped short of closed are enough |
 | Then it drove into the coffee table with 593 N (133 lbf) on its way to hang up the mop | Hanging up drives in a straight line, which is only free from the hall | It first leaves the room on a planned way, and refuses to hang up the mop from further than 1.6 m. Tried with a pretended drop: no bump, dry wheels |
 | In that try a wheel first crossed a wet streak in the hall | Hanging up forgot how far the hand had slid up the handle, so the pad dragged | It remembers |
+| Robot thought the mop was not in its holder, though it was, and left the chair in the hall (tall_onepost, layout 1, 0edc2cf) | It last saw the handle leaning 5 degrees in its hand. Let go of, it fell into the holder at 11, further than the robot allows for when it looks for a mop that stands still | It looks again where the mop should hang, which only counts if it is seen there. A mop 12 cm beside its place is still noticed |
 | Chair left in the hall | The chair sat 2.5 cm more to one side in the hands, and the robot saw no room at the table | It accepts up to 2 cm less room |
 | Tall robot lost its hold after 11 spots | Not found out; its fingers had closed beside the handle after a change of grip | It changes its grip less often, and catches a handle it closed beside. That last part has not been needed since, so it is untested |
 | Spray button missed | The mop head looks the same from both sides, so the robot had the handle turned the wrong way; and it could not tell how deep in the hand the handle lay | It knows how far a handle can turn in the fingers, and tries the handle at the palm and at the fingertips |
@@ -200,5 +211,5 @@ The last fixes, going back for gaps and less room for the chair, were tried on p
 - The arms' joint angles, and feeling whether the fingers touch something.
 - The robot knows at once whether the pump runs, as if it heard it.
 - The simulated walls are 1 m high, so that one can look in. An arm higher than that could pass through them unnoticed. The pressing arm plans
-  with full-height walls; the other moves do not.
+  with full-height walls; the other moves do not. In the last two whole rooms (tall_onepost) nothing would have touched a full-height wall.
 - Plain colours and even light. No glare from a wet floor, and no clutter.

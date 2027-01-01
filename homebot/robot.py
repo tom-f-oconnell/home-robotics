@@ -95,6 +95,7 @@ class Robot:
     def retract(self, lift: float = 1.0, seconds: float = 2.5, keep=()) -> dict: ...  # keep: hands that stay as they are
     def park(self, hand: str) -> bool: ...  # idle arm out of the other arm's way; False = could not
     parked: set = set()  # hands whose arm is parked at its side right now
+    aboard: tuple = ()  # bodies of things standing in a rack on the robot
     exact_roll = False  # True: a hand turned half round is not the same grip (what it holds would be upside down)
     guard = None  # an animals.CatGuard, asked for the allowed speed during every drive and arm move
     def base_gap(self, xy) -> float: ...  # level distance (m) from a point to the base's outline, 0 inside it
@@ -242,8 +243,9 @@ class AhaRobotSim(Robot):
 
     def _animals(self) -> tuple:
         """Bodies the planning leaves out: an animal is not furniture. It will have moved by the
-        time the robot gets there, and if not, the guard stops the robot."""
-        return tuple(b for b in getattr(self.guard, "bodies", ()) if mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_BODY, b) >= 0)
+        time the robot gets there, and if not, the guard stops the robot. And what rides in a rack on
+        the robot (`aboard`), which a plan for another place would otherwise leave behind and run into."""
+        return tuple(b for b in (*getattr(self.guard, "bodies", ()), *self.aboard) if mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_BODY, b) >= 0)
 
     # ------------------------------------------------------------------ queries
     def tcp_pose(self, hand):
@@ -1739,14 +1741,21 @@ class AhaRobotSim(Robot):
             tip = np.cross(R[:, 2], [0, 0, -1.0])
             J = np.vstack([jp[:, cols], 0.2 * jr[:, cols]])
             dq = J.T @ np.linalg.solve(J @ J.T + 1e-4 * np.eye(6), np.r_[np.clip(e, -0.03, 0.03), 0.2 * tip])
-            cmd = np.array([self.d.ctrl[a] for a in self.ctrl.aids[SIDE[hand]]]) + np.clip(dq, -0.15, 0.15)
+            now = np.array([self.d.ctrl[a] for a in self.ctrl.aids[SIDE[hand]]])
+            # all joints slowed alike: with each one cut off by itself, a folded elbow sent the hand 25 cm off instead of 1 cm nearer
+            cmd = now + dq * min(1.0, 0.15 / max(1e-9, float(np.abs(dq).max())))
             lo, hi = self.m.jnt_range[self.ctrl.jids[SIDE[hand]]].T
+            cmd = np.clip(cmd, lo, hi)
             try:
-                self._guard({hand: np.clip(cmd, lo, hi)})
+                self._guard({hand: cmd})
             except SelfContactRefused:
                 break  # near enough: aiming better would press the arm on the robot itself
-            self.move_joint_targets({hand: np.clip(cmd, lo, hi)}, 0.25)
+            self.move_joint_targets({hand: cmd}, 0.25)
             self.ctrl.run(0.1)
+            if np.linalg.norm(want - self.tcp_pose(hand)[0]) > np.linalg.norm(e) + 0.002:  # worse than before: back
+                self.move_joint_targets({hand: now}, 0.25)
+                self.ctrl.run(0.1)
+                break
         return float(np.linalg.norm(want - self.tcp_pose(hand)[0]))
 
     def _home(self, hand, lift=1.0):

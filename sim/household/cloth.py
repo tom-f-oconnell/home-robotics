@@ -1,4 +1,4 @@
-"""Small cleaning rags: a box of fresh ones, water in them, and a tub for the used ones. MJCF text plus the count of water.
+"""Small cleaning rags: a box of fresh ones, water in them, and a tub on the robot for the used ones. MJCF text plus the count of water.
 
 A rag is a 30 x 30 cm (12 x 12 in) microfiber cloth, folded lengthwise into a strip 7.5 cm wide and four layers thick, then doubled
 over. It stands in a slot of its box with the fold up. The hand comes down over the fold, pinches it, and that is also how it wipes:
@@ -72,12 +72,15 @@ def links(name) -> list[str]:
     return [name] + [f"{name}_{s}{k}" for s in "ab" for k in range(LINKS)]
 
 
-def meets_room(m, robot_root):
+def meets_room(m, robot_root, also=("used_rags",)):
     """Lets the soft roll and the loose ends of every rag touch everything but the robot (body robot_root and what hangs on it). Real loose ends give
     way; as stiff plates they would get jammed between a finger and the top."""
     rob = m.body_rootid[m.body(robot_root).id]
+    also = {mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, a) for a in also}  # parts on the robot that rags go into
     for g in range(m.ngeom):
-        if m.geom_contype[g] and m.body_rootid[m.geom_bodyid[g]] != rob:
+        if m.geom_contype[g] == ROOM_BIT or m.geom(g).name.endswith("_grip"):
+            continue  # another rag: loose ends pass through each other. As stiff plates they hook into each other in a heap
+        if m.geom_contype[g] and m.body_rootid[m.geom_bodyid[g]] != rob or m.geom_bodyid[g] in also and m.geom_contype[g]:
             m.geom_conaffinity[g] |= ROOM_BIT
             m.body_conaffinity[m.geom_bodyid[g]] |= ROOM_BIT  # MuJoCo looks here first
 
@@ -96,9 +99,9 @@ PITCH, SLOT, WALL, FLOOR = 0.062, 0.016, 0.003, 0.004  # m between rags (a finge
 BOX_H = LINK * LINKS + FLOOR - 0.014  # the fingers close above the walls
 
 
-def box(name, pos, yaw, n) -> str:
+def box(name, pos, yaw, n, rgb="0.55 0.45 0.35") -> str:
     """A box with n slots, each holding one rag by its loose ends. Fixed: it is weighted or stands on rubber feet."""
-    w = 'rgba="0.55 0.45 0.35 1" friction="0.3 0.005 0.0001"'
+    w = f'rgba="{rgb} 1" friction="0.3 0.005 0.0001"'
     hx, L = WIDTH / 2 + 0.006, n * PITCH
     g = [f'<geom name="{name}_floor" type="box" size="{v(hx + WALL, L / 2, FLOOR / 2)}" pos="0 0 {FLOOR / 2}" {w}/>']
     for s in (-1, 1):
@@ -120,16 +123,24 @@ def in_slot(pos, yaw, n, k):
     return [pos[0] - np.sin(yaw) * y, pos[1] + np.cos(yaw) * y, pos[2] + FLOOR + HEIGHT - GRIP_H / 2 + 0.002]
 
 
-def tub(name, pos, yaw, half=(0.080, 0.055), h=0.085, fixed=True) -> str:
-    """For used rags: open, tight, so that drips stay in it."""
-    w = 'rgba="0.45 0.6 0.55 1" friction="0.4 0.005 0.0001"'
-    t, (x, y) = 0.0025, half
-    g = [f'<geom name="{name}_floor" type="box" size="{v(x, y, t / 2)}" pos="0 0 {t / 2}" mass="0.05" {w}/>']
+USED_AT = (-0.022, -0.211, 0.330)  # m, base frame: on the right wing of the tray (robot/aharobot/variants.py), which has an edge all round
+USED_HALF, USED_H = (0.082, 0.057), 0.085  # m, outside. A hand 6 cm open still fits in
+USED_N = 2
+
+
+def used_tub(spec):
+    """An open, tight tub on the robot's tray for used rags, so that drips stay in it. 16.5 x 11.5 x 8.5 cm (6.5 x 4.5 x 3.3 in), lifts out for
+    washing. A rack with a slot for each rag was tried first: limp ends often land on a slot's rim. Pass to SimpleEnv as robot_parts=[used_tub]."""
+    body = spec.body("base_link").add_body(name="used_rags", pos=list(USED_AT))
+    t, (x, y), h = 0.0025, USED_HALF, USED_H
+
+    def wall(name, size, pos):
+        body.add_geom(name=f"used_{name}", type=mujoco.mjtGeom.mjGEOM_BOX, size=size, pos=pos, rgba=[0.45, 0.6, 0.55, 1], friction=[0.4, 0.005, 0.0001], mass=0.03)
+
+    wall("floor", [x, y, t / 2], [0, 0, t / 2])
     for s in (-1, 1):
-        g.append(f'<geom name="{name}_x{s}" type="box" size="{v(t / 2, y, h / 2)}" pos="{v(s * (x - t / 2), 0, h / 2)}" mass="0.02" {w}/>')
-        g.append(f'<geom name="{name}_y{s}" type="box" size="{v(x, t / 2, h / 2)}" pos="{v(0, s * (y - t / 2), h / 2)}" mass="0.03" {w}/>')
-    a = yaw / 2
-    return f'<body name="{name}" pos="{v(pos)}" quat="{np.cos(a):.6f} 0 0 {np.sin(a):.6f}">{"" if fixed else "<freejoint/>"}{"".join(g)}</body>'
+        wall(f"x{s}", [t / 2, y, h / 2], [s * (x - t / 2), 0, h / 2])
+        wall(f"y{s}", [x, t / 2, h / 2], [0, s * (y - t / 2), h / 2])
 
 
 def item(name, **more) -> dict:
@@ -180,9 +191,9 @@ class Water:
         self.g[n][0] -= got
         return got
 
-    def _hit(self, n):
+    def _hit(self, n, outlet=None):
         """Which link the stream falls on first, if any."""
-        o, best = np.asarray(self.outlet), None
+        o, best = np.asarray(self.outlet if outlet is None else outlet), None
         for j, b in enumerate(self.ids[n]):
             p, R = self.d.xpos[b], self.d.xmat[b].reshape(3, 3)
             h = np.array([WIDTH / 2, (GRIP_T if j == 0 else T) / 2 + 0.003, (GRIP_H if j == 0 else LINK) / 2])
@@ -234,6 +245,32 @@ class Water:
                 f = 1 + g / dry
                 m.body_mass[self.ids[n]] = mass * f
                 m.body_inertia[self.ids[n]] = inertia * f[:, None]
+
+
+class Soap:
+    """A pump bottle's soap: each press gives SQUIRT ml, onto the rag that hangs under the spout, or past it. A hook."""
+
+    SQUIRT = 1.0  # ml, half of what a kitchen soap pump gives in a full stroke. ASSUMED
+
+    def __init__(self, env, water, pump, spout):
+        """pump: name of its joint. spout: where the soap leaves it, in the pump's body frame."""
+        j = env.model.joint(pump)
+        self.q, self.body, self.spout, self.water, self.down, self.missed = j.qposadr[0], j.bodyid[0], np.array(spout), water, False, 0.0
+        env.hooks.append(self)
+        env.props["soap"] = self
+
+    def __call__(self, m, d):
+        p = d.qpos[self.q]
+        if p > 0.010 and not self.down:
+            self.down, w = True, self.water
+            at = d.xpos[self.body] + d.xmat[self.body].reshape(3, 3) @ self.spout
+            n = next((n for n in w.names if w._hit(n, at) is not None), None)
+            if n is None:
+                self.missed += self.SQUIRT
+            else:
+                w.soap[n] += self.SQUIRT
+        elif p < 0.004:
+            self.down = False
 
 
 class Grip:

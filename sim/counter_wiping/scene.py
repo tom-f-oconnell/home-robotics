@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 import mujoco
@@ -15,8 +16,9 @@ for p in (REPO, REPO / "sim", REPO / "sim" / "rooms", REPO / "robot", REPO / "ro
 
 import items as rooms  # noqa: E402  (sim/rooms/items.py)
 from homebot.core import Check  # noqa: E402
+from homebot.home_objects import Home  # noqa: E402
 from homebot.simple_env import OPTION, Rect, SimpleEnv, common_checks, make_context  # noqa: E402
-from household import cloth, sink  # noqa: E402
+from household import cloth, sink, sink_wash  # noqa: E402
 from household.shapes import cup_geoms, v  # noqa: E402
 
 PROXIES = (
@@ -50,7 +52,7 @@ def layout(seed: int) -> dict:
     rng = np.random.default_rng(seed)
     j = (lambda s: 0.0) if seed == 0 else (lambda s: float(rng.uniform(-s, s)))
     lever = 1 if seed % 2 == 0 else -1
-    box = [lever * (1.13 + j(0.01)), 0.33 + j(0.05), sink.TOP]
+    box = [lever * (1.13 + j(0.01)), 0.27 + j(0.04), sink.TOP]
     at = {"toaster": [-lever * (0.95 + j(0.06)), 0.50 + j(0.02), j(0.1)], "knife_block": [lever * (0.50 + j(0.05)), 0.51 + j(0.02), j(0.1)]}
     if seed == 0:
         at |= {"mug": [-0.55, 0.20, 0.0], "salt": [0.80, 0.40, 0.0], "pepper": [0.72, 0.42, 0.0], "oil": [-0.45, 0.45, 0.0], "spice_tin": [0.60, 0.18, 0.3]}
@@ -60,10 +62,10 @@ def layout(seed: int) -> dict:
                 x = float(rng.uniform(0.38, 1.08) * rng.choice((-1, 1)))
                 p = [x, float(rng.uniform(0.10, 0.48)), float(rng.uniform(-np.pi, np.pi))]
                 gap = lambda q, a: np.hypot(p[0] - q[0], p[1] - q[1]) - max(THINGS[a][2][:2]) / 2 - max(THINGS[k][2][:2]) / 2  # noqa: E731,B023
-                if all(gap(q, a) > 0.045 for a, q in at.items()) and not (abs(x - box[0]) < 0.14):
+                if all(gap(q, a) > 0.045 for a, q in at.items()) and not (abs(x - box[0]) < 0.14) and np.hypot(x + lever * sink_wash.SOAP_X, p[1] - sink_wash.SOAP_Y) > 0.13:
                     at[k] = p
                     break
-    return dict(lever_side=lever, rag_box=box, at=at, start=[j(0.4), -1.1 + j(0.15), np.pi / 2 + j(0.4)], hamper=[-2.1, -0.6, 0.0])
+    return dict(lever_side=lever, soap_side=-lever, rag_box=box, at=at, start=[j(0.4), -1.1 + j(0.15), np.pi / 2 + j(0.4)], hamper=[-2.1, -0.6, 0.0])
 
 
 def _thing(k, x, y, yaw):
@@ -93,9 +95,10 @@ def build(lay) -> str:
 <geom name="floor" type="plane" size="5 5 0.1" material="floor" friction="1 0.01 0.001"/>
 <geom name="wall" type="box" size="2.2 0.03 1.2" pos="0 {sink.DEPTH + 0.03} 1.2" rgba="0.9 0.9 0.87 1"/>
 {sink.counter(lever_side=lay["lever_side"])}
-{cloth.box("rag_box", b, 0.0, N_RAGS)}
+{cloth.box("rag_box", b, 0.0, N_RAGS, rgb=sink_wash.GREEN)}
 {"".join(cloth.rag(r, cloth.in_slot(b, 0.0, N_RAGS, i), rgba=cloth.COLOURS["soap" if i % 2 == 0 else "water"]) for i, r in enumerate(RAGS))}
 {"".join(_thing(k, *p) for k, p in lay["at"].items())}
+{sink_wash.soap_bottle(lay["soap_side"], lay["soap_side"] * sink_wash.SOAP_X, sink_wash.SOAP_Y)}
 {rooms.container_xml("laundry_hamper", h[0], h[1], h[2], (0.20, 0.17), 0.50)}
 <body name="view" pos="0 0.3 0.9"/>
 <camera name="overview" pos="-1.4 -2.0 2.1" mode="targetbody" target="view" fovy="55"/>
@@ -185,12 +188,13 @@ class Tally:
             a = (self.X - p[0]) * R[0, 0] + (self.Y - p[1]) * R[1, 0]
             b_ = (self.X - p[0]) * R[0, 1] + (self.Y - p[1]) * R[1, 1]
             out |= (np.abs(a) < half[0]) & (np.abs(b_) < half[1])
-        return out
+        p = d.xpos[m.body("soap_bottle").id]
+        return out | (np.hypot(self.X - p[0], self.Y - p[1]) < 0.032)
 
 
 def setup(seed, run_dir=None):
     lay = layout(seed)
-    env = SimpleEnv(build(lay), start=lay["start"], seed=seed, footprints=[Rect((0, 1.0), (1.2, 1.0)), Rect((0, 1.63), (2.2, 1.0)), Rect(lay["hamper"][:2], (0.20, 0.17))])
+    env = SimpleEnv(build(lay), start=lay["start"], seed=seed, robot_parts=[cloth.used_tub], footprints=[Rect((0, 1.0), (1.2, 1.0)), Rect((0, 1.63), (2.2, 1.0)), Rect(lay["hamper"][:2], (0.20, 0.17))])
     q = env.model.joint("tap_lever").qposadr[0]
 
     def flow():
@@ -200,12 +204,14 @@ def setup(seed, run_dir=None):
     cloth.Grip(env, RAGS)
     cloth.meets_room(env.model, "base_link")
     w = cloth.Water(env, RAGS, outlet=sink.OUTLET, flow=flow, sink_z=sink.TOP - sink.SINK_DEPTH)
+    cloth.Soap(env, w, "soap_pump", [-lay["soap_side"] * 0.065, 0.0, -0.045])
     w.in_sink = lambda p: abs(p[0]) < sink.SINK_X and sink.SINK_Y[0] < p[1] < sink.SINK_Y[1]
     t = env.props["tally"] = Tally(env, ("soap", "water"))
     env.hooks.append(t)
     tops = [dict(id=f"counter_{s}", name=f"kitchen counter, {s} of the sink", kind="surface", sim_body="counter", uses=["put things on"],
                  location=dict(place="kitchen", pos=[0, 0, 0], known=True), on_same_top=[f"counter_{o}" for o in SIDE if o != s],
-                 top=dict(center=[(a + b) / 2, sink.DEPTH / 2, sink.TOP], half_size=[(b - a) / 2, sink.DEPTH / 2], yaw=0.0)) for s, (a, b) in SIDE.items()]
+                 top=dict(center=[(a + b) / 2, sink.DEPTH / 2, sink.TOP], half_size=[(b - a) / 2, sink.DEPTH / 2], yaw=0.0,
+                          fronts=[(-sink.SINK_X, 0.0, sink.SINK_Y[0]) if s == "left" else (0.0, sink.SINK_X, sink.SINK_Y[0])])) for s, (a, b) in SIDE.items()]
     h = lay["hamper"]
     entries = [rooms.container_entry("laundry_hamper", "laundry hamper", *h[:2], h[2], (0.20, 0.17), 0.50)]
     entries += [cloth.item(r, location=dict(place="rag box", pos=cloth.in_slot(lay["rag_box"], 0.0, N_RAGS, i), yaw_deg=0.0, known=True)) for i, r in enumerate(RAGS)]
@@ -213,19 +219,62 @@ def setup(seed, run_dir=None):
         e = dict(id=k, name=name, kind="loose" if kind == "loose" else "fixture", size_m=list(size), mass_kg=kg, sim_body=k, uses=[name],
                  location=dict(frame="world", known=True, pos=[*lay["at"][k][:2], sink.TOP], yaw_deg=float(np.degrees(lay["at"][k][2]))),
                  looks=dict(rgb=[round(255 * float(c)) for c in rgba.split()[:3]], limp=False, length=None, hollow=k == "mug"))
+        if THINGS[k][3] != "box":
+            e["round"] = True
         if kind != "loose":
             e["stays"] = kind
         entries.append(e)
     entries.append(dict(id="rag_box", name="box of fresh rags", kind="fixture", sim_body="rag_box", stays="fixed", size_m=[cloth.WIDTH + 0.018, N_RAGS * cloth.PITCH, cloth.BOX_H],
                         location=dict(known=True, pos=lay["rag_box"], yaw_deg=0.0), rags=list(RAGS), uses=["fresh rags"]))
+    entries.append(dict(id="used_rags", name="tub for used rags on the robot's tray", kind="fixture", sim_body="used_rags", stays="fixed", size_m=[2 * cloth.USED_HALF[0], 2 * cloth.USED_HALF[1], cloth.USED_H],
+                        location=dict(known=True, pos=[0, 0, 0]), holds=cloth.USED_N, uses=["used rags until they go into the hamper"]))
+    side, sw = lay["soap_side"], sink_wash
+    entries.append(dict(id="soap_bottle", name="pump bottle of dish soap", kind="fixture", sim_body="soap_bottle", stays="fixed", size_m=[0.064, 0.064, sw.PUMP_H],
+                        location=dict(known=True, pos=[side * sw.SOAP_X, sw.SOAP_Y, sink.TOP]), spout=[-side * 0.065, 0.0, sw.PUMP_H - 0.045], pump_h=sw.PUMP_H, pump_travel=sw.PUMP_TRAVEL, uses=["a squirt of soap"]))
     loose = [k for k, q in THINGS.items() if q[5] == "loose"]
     ctx = make_context(env, sink.items(lay["lever_side"]) + tops + entries, run_dir, cameras=("overview", "above", "sink_cam"), video_cams=("overview", "above", "sink_cam"),
                        loose=loose, layout=lay, tracked=loose)
     env.props["held"] = ctx.memory.setdefault("held", {})
-    ctx.world.joint_deg = lambda item: float(np.degrees(env.data.qpos[env.model.joint(ctx.tools.get(item)["sim_joint"]).qposadr[0]]))
+    ctx.world.joint_deg = ctx.truth.joint_deg = lambda item: float(np.degrees(env.data.qpos[env.model.joint(ctx.tools.get(item)["sim_joint"]).qposadr[0]]))
     env.robot.wait(0.5)
+    ctx.memory["home"] = Home(Path(run_dir) / "home" if run_dir else tempfile.mkdtemp(prefix="home_"))  # the household's map: what was wiped around is flagged there
     ctx.memory["stood_at"] = {k: (ctx.truth.pose(k)[0].copy(), ctx.truth.pose(k)[1].copy()) for k in loose}  # for the final check only
+    if env.belief is not None:
+        _by_camera(ctx, env, seed, loose)
     return ctx, env, ctx.rec
+
+
+def _by_camera(ctx, env, seed, loose):
+    """The robot starts from a map that is some cm out: the rag box and the soap by 1.5 cm, loose things by 3 cm. Then it has to look."""
+    from homebot import looking
+
+    w, lay = ctx.world, ctx.memory["layout"]
+    w.joint_deg = lambda item: float(np.degrees(w.b.joint[ctx.tools.get(item)["sim_joint"]]))  # where its own hand left it
+    rng = np.random.default_rng([seed, 7])
+    for k in loose:
+        w.place(k, *ctx.memory["stood_at"][k])
+        w.mislay(k)
+    green_box = sink_wash.find_tub(w, "rag_box", lambda: [b for r in RAGS if r not in ctx.memory.get("rags_out", ()) for b in cloth.links(r)])
+    slot = {r: np.array(cloth.in_slot([0, 0, 0], 0.0, N_RAGS, i)) for i, r in enumerate(RAGS)}
+
+    def rag_by_its_box(frames, item, guess):
+        """Cloth has no outline to go by, the box has: a rag still in it stands in its slot."""
+        if item not in slot or item in ctx.memory.get("rags_out", ()):
+            return None
+        got = green_box(frames, "rag_box", w.pose("rag_box"))
+        if got is None:
+            return None
+        looking._place(ctx, "rag_box", *got)
+        p, R = w.pose("rag_box")
+        return p + R @ slot[item], R
+
+    rag_by_its_box.size = green_box.size
+    for name in ("rag_box", "soap_bottle"):
+        w.b.believe(name, *(np.array((0.015, 0.015, 0.03)) * rng.standard_normal(3)))
+    p, R = w.pose("rag_box")
+    for r in RAGS:
+        w.place(r, p + R @ slot[r], R)
+        w.finders[r] = rag_by_its_box
 
 
 # ------------------------------------------------------------------ final checks

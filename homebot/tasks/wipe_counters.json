@@ -1,0 +1,12 @@
+{
+  "name": "wipe_counters",
+  "version": 1,
+  "author": "claude (project thread)",
+  "scene": "counter_wiping",
+  "description": "Wipe the kitchen counter on both sides of the sink: a damp soapy rag, then one with plain water. Small things are moved to the other side and back, the rest is wiped around and flagged on the map. Used rags go into the hamper.",
+  "steps": [
+    {"id": "wipe", "skill": "wipe_counters", "args": {"tops": ["counter_left", "counter_right"]}, "on_fail": "continue", "why": "One side at a time, so that the other one has room for what is moved. Soap loosens the dirt, plain water takes the soap off."},
+    {"id": "tuck", "skill": "tuck_arms", "args": {}, "why": "Safe to drive."}
+  ],
+  "success": ["wiped_soap", "wiped_water", "things_back", "no_drips", "used_rags_in_hamper", "tap_shut", "no_self_contact"]
+}

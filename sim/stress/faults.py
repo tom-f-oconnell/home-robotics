@@ -16,8 +16,15 @@ runs the script with every model it builds changed. The robot isn't told: its pl
     wheels    how wrong the wheels are about the way driven, as a multiple
     joints    how far each arm joint is from where its encoder says, degrees, 1 sigma; drawn once per run, by seed.
               Only in chores by camera, where the robot has a map of its own that can be wrong
+    play      degrees from one side to the other of each gearbox (0), only for chores by camera. The joint's sensor is taken not to see it
+    sag       mm the hand hangs lower with the arm stretched sideways because its mount gives (0); forwards a third of that
+    calibrated  1: the robot first finds out about all that by itself (robot/vision/arm_calibration.py), then does the chore
     clutter   how many strange things stand about on the counters (can, box, sponge, bottle, jar), at least 4 cm from everything
               the chore uses. The robot isn't told. Spots differ by $STRESS_SEED
+    latch     pull that opens the dishwasher's door, as a multiple (usual: 44 to 50 N at the handle)
+    pads      1: flat 3 x 5 cm pads on the fingers (variants.GRIPPERS, flat_pads), where the chore doesn't choose a hand itself
+    groove    N: a shallow groove across the flat pads for a bar of N mm radius, with pads=1
+    steep     how steep that groove's sides are, degrees (30)
     light     a room's light with a real camera's noise (robot/vision/lighting.py), such as evening; usual: even light that is always enough
 """
 
@@ -29,8 +36,9 @@ import runpy
 import sys
 from pathlib import Path
 
+os.environ.setdefault("MUJOCO_GL", "egl")  # before mujoco is imported
 ROOT = Path(__file__).resolve().parents[2]
-USUAL = dict(grip=1.5, press=20.0, firm=0, surface=1.0, weight=1.0, mount=1.0, noise=1.0, wheels=1.0, joints=0.0, clutter=0, light="")
+USUAL = dict(grip=1.5, press=20.0, firm=0, surface=1.0, weight=1.0, mount=1.0, noise=1.0, wheels=1.0, joints=0.0, clutter=0, latch=1.0, pads=0, groove=0, steep=30, play=0.0, sag=0.0, calibrated=0, light="")
 FINGERS = [f"link_{s}7{e}" for s in "rl" for e in "lr"]
 
 
@@ -105,6 +113,13 @@ def spoil(m, f):
             lim = m.actuator_forcerange[a, 1]
             lim = 2 * f["press"] if lim == 2 * USUAL["press"] else min(2 * f["press"], lim)
             m.actuator_forcerange[a] = -lim, lim
+            if f["press"] > USUAL["press"]:  # the scripts aim a fixed way past shut: a stronger motor must be as much stiffer to press harder
+                k = f["press"] / USUAL["press"]
+                j = [m.joint(f"joint_{s}7{x}").id for x in "rl"]
+                m.jnt_actfrcrange[j] = -lim, lim
+                m.actuator_gainprm[a, 0] *= k
+                m.actuator_biasprm[a, 1] *= k
+                m.actuator_biasprm[a, 2] *= np.sqrt(k)
             if f["firm"]:  # full force 2 mm before shut, for things down to 4 mm
                 k = max(1.0, lim / 0.002 / m.actuator_gainprm[a, 0])
                 m.actuator_gainprm[a, 0] *= k
@@ -119,22 +134,99 @@ def spoil(m, f):
     return m
 
 
-def _bend(m, sd, seed):
-    """Turn each arm joint's zero in the real model by a fixed error; the lift's isn't changed."""
+class Hidden:
+    """What the real arms have and the robot isn't told: joint zeros a little off, play in the gearboxes, a mount that gives. The lift's
+    zero is right."""
+
+    def __init__(self, m, d, f, seed):
+        import mujoco
+        import numpy as np
+        from vision.arm_calibration import Arm, shift_ends
+
+        self.m, self.d, self.n, rng = m, d, 0, np.random.default_rng([9900, seed])
+        self.arms, self.zero = [Arm(m, s) for s in "rl"], [np.radians(f["joints"]) * rng.standard_normal(5) for _ in "rl"]
+        for a in self.arms:  # the joint's centre must stay in place: these joints sit at their body's origin
+            assert np.allclose(m.jnt_pos[a.j[1:]], 0)
+        for a, z in zip(self.arms, self.zero):
+            shift_ends(m, a, z)
+        self.h = np.radians(f["play"]) / 2
+        self.to = [d.qpos[a.adr[1:]] + self.h * rng.uniform(-1, 1, 5) for a in self.arms]  # where the gears have left each link
+        far = []
+        for a in self.arms:  # N*m with the arm straight out to its side, and how far out the hand is then
+            q = np.zeros((64, 6))
+            q[:, 1:3] = np.stack(np.meshgrid(*[np.linspace(-1.5, 1.5, 8)] * 2), -1).reshape(-1, 2)
+            p, _, pull = a.hand(q, np.zeros(10))
+            k = np.abs(p[:, 1]).argmax()
+            far.append(f["sag"] / 1000 / (abs(pull[k, 0]) * abs(p[k, 1] - a.pos[0][1])))
+        self.give = [np.array([g, g / 3]) for g in far]  # rad per N*m, about the base's x and y
+        self._quat, self._mul = mujoco.mju_axisAngle2Quat, mujoco.mju_mulQuat
+        self.update()
+
+    def update(self):
+        import numpy as np
+
+        q, out = np.zeros(4), np.zeros(4)
+        for k, a in enumerate(self.arms):
+            at = self.d.qpos[a.adr]
+            self.to[k] = np.clip(self.to[k], at[1:] - self.h, at[1:] + self.h)  # the link stays until the gears push it
+            e = self.zero[k] + self.to[k] - at[1:]
+            for i in range(5):
+                self._quat(q, a.axis[i + 1], e[i])
+                self._mul(out, a.quat[i + 1], q)
+                self.m.body_quat[a.b[i + 1]] = out
+            w = np.r_[self.give[k] * a.pull(at)[0, :2], 0]
+            n = np.linalg.norm(w)
+            if n > 1e-9:
+                self._quat(q, w / n, n)
+                self._mul(out, q, a.quat[0])
+                self.m.body_quat[a.b[0]] = out
+
+    def step(self):
+        self.n += 1
+        if self.n % 5 == 0:
+            self.update()
+
+
+def _calibrate(f, seed):
+    """Let the same hidden robot calibrate itself, in a process of its own. Returns the file."""
+    import hashlib
+    import subprocess
+    import tempfile
+
+    given = {k: v for k, v in f.items() if k in ("joints", "play", "sag", "mount", "noise")}
+    code = [(ROOT / "robot" / "vision" / "arm_calibration.py").read_bytes(), Path(__file__).read_bytes()]
+    key = hashlib.sha1(json.dumps([given, seed, os.environ.get("HOMEBOT_ROBOT")]).encode() + b"".join(code)).hexdigest()[:12]
+    out = Path(tempfile.gettempdir()) / "arm_calibrations" / f"{key}.json"
+    if out.exists():  # the same robot has been through it for another chore
+        print("calibration: as before,", {k: v for k, v in json.loads(out.read_text()).items() if k in ("check_mm", "true_mm")}, flush=True)
+        return out
+    r = subprocess.run([sys.executable, __file__, json.dumps(given), str(ROOT / "robot" / "vision" / "arm_calibration.py"), "--seed", str(seed),
+                        "--robot", os.environ.get("HOMEBOT_ROBOT", "tall_onepost"), "--out", str(out)], capture_output=True, text=True,
+                       env={"MUJOCO_GL": "egl"} | {k: v for k, v in os.environ.items() if k != "HOMEBOT_LIGHT"})
+    print("calibration:", r.stdout.strip()[-600:], r.stderr.strip()[-300:] if r.returncode else "", flush=True)
+    return out if out.exists() else None
+
+
+def _groove(spec, r, steep):
+    """Two sloping sides on each flat pad that a bar of radius r (m), held at the TCP, rests between."""
     import mujoco
     import numpy as np
 
-    rng = np.random.default_rng([9900, seed])
-    q, out = np.zeros(4), np.zeros(4)
-    for s in "rl":
-        for k in range(2, 7):
-            j = m.joint(f"joint_{s}{k}").id
-            b = int(m.jnt_bodyid[j])
-            # the joint's centre must stay in place: these joints sit at their body's origin
-            assert np.allclose(m.jnt_pos[j], 0), m.joint(j).name
-            mujoco.mju_axisAngle2Quat(q, m.jnt_axis[j], np.radians(sd) * rng.standard_normal())
-            mujoco.mju_mulQuat(out, m.body_quat[b].copy(), q)
-            m.body_quat[b] = out
+    c, s = np.cos(steep), np.sin(steep)
+    for hand in "rl":
+        for f, sgn in (("r", 1), ("l", -1)):
+            pad = spec.geom(f"{hand}_pad_{f}")
+            for k, way in (("far", 1), ("near", -1)):
+                g = spec.body(f"link_{hand}7{f}").add_geom()
+                g.name, g.type, g.size = f"{hand}_groove_{f}_{k}", mujoco.mjtGeom.mjGEOM_BOX, [0.003, 0.015, 0.001]
+                centre = -sgn * (r + 0.0003)  # the bar's, along the opening direction
+                n, t = np.array([way * s, sgn * c]), np.array([way * c, -sgn * s])
+                at = np.array([0, centre]) + (r + 0.001) * n + 0.001 * t
+                g.pos = [at[0], pad.pos[1], at[1]]
+                turn = np.arctan2(-t[1], t[0])  # about the finger's y, so that the box's x lies along the slope
+                g.quat = [np.cos(turn / 2), 0, np.sin(turn / 2), 0]
+                g.friction, g.condim, g.priority, g.solref, g.solimp = pad.friction, pad.condim, pad.priority, pad.solref, pad.solimp
+                g.rgba, g.mass = pad.rgba, 0.0005
 
 
 def install(given: dict):
@@ -186,16 +278,45 @@ def install(given: dict):
             self.reflect = {n: k_n * v for n, v in self.reflect.items()}
 
         p.__init__ = pair
-    if f["joints"]:
-        init_b = belief.Belief.__init__
+    if f["joints"] or f["play"] or f["sag"] or f["calibrated"]:
+        init_b, step_b = belief.Belief.__init__, belief.Belief.step
 
         def believing(self, m, d, *a, **kw):
             init_b(self, m, d, *a, **kw)  # the robot's copy is made here, before the real arm is bent
-            _bend(self.m, f["joints"], self.seed)
+            self.hidden = Hidden(self.m, self.d, f, self.seed)
+            if f["calibrated"]:
+                from vision import arm_calibration as ac
+
+                got = _calibrate(f, self.seed)
+                if got:
+                    ac.use(ac.load(got), self)
             mujoco.mj_forward(self.m, self.d)
 
-        belief.Belief.__init__ = believing
+        def stepping(self, last=True):
+            if f["play"] or f["sag"]:
+                self.hidden.step()
+            return step_b(self, last)
 
+        belief.Belief.__init__, belief.Belief.step = believing, stepping
+
+    if f["pads"]:
+        import numpy as np
+        import variants
+
+        spec = variants.make_spec
+
+        def padded(robot="stock", lift_extra=None, gripper=None, *a, **k):
+            made = spec(robot, lift_extra, gripper or "flat_pads", *a, **k)
+            if f["groove"]:
+                _groove(made, f["groove"] / 1000, np.radians(f["steep"]))
+            return made
+
+        variants.make_spec = padded
+    if f["latch"] != 1:
+        sys.path.insert(0, str(ROOT / "sim" / "dish_unloading"))
+        from dish_unloading import working_dishwasher
+
+        working_dishwasher.LATCH_OPEN *= f["latch"]
     if f["clutter"]:  # a robot with a map of its own hasn't got these on it
         init_h = belief.Belief.refresh
 
