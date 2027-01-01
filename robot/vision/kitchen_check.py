@@ -69,7 +69,7 @@ class _Sight:
         """From where the robot stands now."""
         self.r.update_scene(self.d, "head_cam")
         seen = self.r.render()
-        return int((np.isin(seen[..., 0], self.geoms) & (seen[..., 1] == mujoco.mjtObj.mjOBJ_GEOM)).sum())
+        return int((np.isin(seen[..., 0], self.geoms) & (seen[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM))).sum())
 
 
 def _names(m, g):

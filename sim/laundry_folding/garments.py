@@ -73,7 +73,7 @@ KEY_NAMES = {
 }
 
 
-# LeHome's garments are about 40% of the size of a grown person's. `load(size="adult")` gives each one the size of Tom's clothes
+# LeHome's garments are about 40% of the size of a grown person's. `load(size="adult")` gives each one the size of an adult's clothes
 # (men's L, trousers 32 x 34; 2026-12-30). Length: shoulder to hem or waistband to leg end along the side. Width: chest or
 # waistband laid flat, that is half its girth. Sources: T-shirts of size L are 22 in across and 30 in from the collar
 # (customink.com, Gildan Ultra Cotton), so about 72 cm from the tip of the shoulder. Trousers: 34 in of inseam plus an estimated 10 to 11 in of

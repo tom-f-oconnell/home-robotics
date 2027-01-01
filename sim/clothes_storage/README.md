@@ -69,6 +69,40 @@ tray_tops_1230, adult_piles_1230 and jaws_1229: one ends with a single point mor
 
 **All scores further down, except for socks and "Where clothes go", are for the smaller sizes.**
 
+## Arranging the drawers for the robot (`--arranged`)
+
+With random dressers the cheaper robot (`tall_onepost`) put away only 29 of 120 garments (homes 60 to 83, exact positions). Why:
+
+| Where the garment belongs | Put away |
+| --- | --- |
+| standing on its edge (the tray can only lay things flat) | 0 of 47 |
+| lying flat in the bottom drawer (out of reach, or the base meets the open drawer) | 0 of 24 |
+| lying flat in one of the upper three drawers | 29 of 49 |
+
+So the biggest gain costs nothing: **store everything lying flat, with the folded edge to the front or back, in the upper three drawers.** Small things (socks, underwear) lie beside the T-shirts in the top drawer;
+trousers and sweaters each have the middle of a drawer below it. The bottom drawer is for things the robot doesn't handle. `dresser.random_home(seed, arranged=True)` makes such dressers.
+
+| `tall_onepost`, exact positions, arranged | T-shirts | sweaters | underwear | socks | trousers | all |
+| --- | --- | --- | --- | --- | --- | --- |
+| homes 84 to 91, code as before | 8/8 | 5/8 | 6/8 | 6/8 | 5/8 | 30/40 |
+| homes 92 to 99, first fixes | 8/8 | 7/8 | 7/8 | 3/8 | 5/8 | 30/40 |
+| **homes 100 to 107, all fixes, not used for adjusting anything** | 8/8 | 8/8 | 7/8 | 8/8 | 5/8 | **36/40** |
+| homes 100 to 107, all fixes, *not* arranged | 3/8 | 3/8 | 5/8 | 0/8 | 3/8 | 14/40 |
+
+What was fixed in `tray_put.py`:
+- The fold's far end caught on the handles of the closed drawer above. It now comes down 3 cm further in front of it.
+- Beside socks the left hand's wrist met the tray before its fingertips reached the cloth, so nothing held them. Such hand poses are now refused, and small pieces are held nearer their middle.
+- Trousers and sweaters slid down the tilted tray, because the fingertips pushed its far end down. They're now held 20 cm from that end, nearer the handle. Pressing harder made it worse (0 of 8 trials).
+- The pressing hand gives way above 30 N (6.7 lbf); before, it reached 80 to 127 N (18 to 29 lbf) when the trousers were pushed 8 to 11 cm sideways.
+
+What's left is mostly trousers, the heaviest piece: in the 3 misses of the last set the fingertips lost them while the tray was in the air, and they ended 8 to 10 cm too far forward.
+
+Limits: the garments can't unfold or slide layer over layer, positions are exact (no `--eyes` yet with arranged dressers), only folded edges facing front or back were tried, and only one dresser size.
+
+```bash
+MUJOCO_GL=egl python sim/clothes_storage/put_away.py --tray --arranged --robot tall_onepost --homes 100,101,102,103,104,105,106,107 --workers 4 --out arranged.jsonl
+```
+
 ## Going by the camera (`--eyes`)
 
 ```bash
@@ -109,7 +143,8 @@ Scores on the 3090 machine, on dressers and socks not used before (2026-12-31 an
 - 25 of the 60 garments stand on their edge in the drawer, which the tray can't do, and for 16 to 18 more per robot no way was found even when told (out of reach, or the base in the way). That, not seeing, is most of what's missing.
 - By camera, `pitch_onepost` couldn't see the tray with a sweater on it (3 times): its camera is lower, and the fold and the grip hid every marker. Other trials trusted a look at a single marker, which
   can be 2 to 8 cm off while the tray is in the hand. Since d5c2cce there are also markers on the tray's front edge and on the face of its grip, and two are needed in the hand. Of six failed cases tried again, five now work;
-  the sixth, a sweater on `tall_onepost`, turns by 36 degrees while the tray is drawn out. These cases were used for the fix, so they aren't a score. A full repeat on dressers 72 to 83 has been asked for.
+  the sixth, a sweater on `tall_onepost`, turns by 36 degrees while the tray is drawn out. These cases were used for the fix, so they aren't a score. On new dressers (homes 72 to 81, `tall_onepost`, af78775, which has the fix): 11 of 49 by camera and 11 of 49 when told, 7 of them the same garments.
+  By camera 20 stopped with no spot for the tray, 11 with no way found, 6 failed the final check, and 1 crashed on a marker at the picture's border (fixed in b58a892).
 
 ## Pairing socks
 

@@ -13,6 +13,8 @@ The gripper bolts on with the same four holes that hold it to the robot's wrist,
 - **Tag box:** five printed AprilTags that let a fixed camera see where the hand is.
 - **For the right hand.** For the left hand, mirror `body`, `trigger` and `cover` left to right in the slicer.
 
+**Bowls:** [the bowl test](bowl_test.md) adds swappable flat pads and a larger palm pad, and says what to try and what counts as a pass. It also lists which parts move to the robot.
+
 ## Print
 
 All in [`print/`](print), already lying the right way up. No supports needed. Total about 280 cm3 of solid volume, so 150 to 250 g depending on infill.
@@ -58,19 +60,19 @@ A **momentary, normally open push button**: it connects while pressed and spring
 
 ![Exploded view](../../../docs/img/handheld_exploded.png)
 
-1. **Set the servo numbers** one at a time on the driver, for example 1 for the gripper and 2 for the trigger. They come with the same number.
+1. **Set the servo numbers** one at a time, [with the program](../../handheld/README.md#set-up-once): 1 for the gripper and 2 for the trigger. They come with the same number.
 2. **Take the gears out of the trigger servo**, or it is too stiff to squeeze. [LeRobot does this for its hand-moved arm](https://huggingface.co/docs/lerobot/so100) and has a video.
    The angle sensor still works. Keep the gears, so that the servo can go into the robot later.
 3. Press the M2 inserts into AhaRobot's `Effector` and `Rack` parts with a soldering iron, and build the gripper.
 4. Put four M3 nuts into the back of the handle's upright plate. Bolt the hand on with four M3x20 screws from the gripper's side. Leave out the thrust bearing, which only the robot needs.
 5. Slide the trigger servo in from the open side, output first, and fix it with four countersunk screws from the trigger's side.
-6. Turn the servo to the middle of its range (2048), so that it never passes zero. Put the trigger on with its peg in the slot, and four M3x8 screws into the horn.
+6. Put the trigger on with its peg in the slot, and four M3x8 screws into the horn.
 7. Screw in the M3x16 post and loop a small rubber band from it to the trigger's top hook.
 8. Fit the button, then the cover, leading the cables out through its window. Tie them to the two slots so that a pull doesn't reach the plugs.
 9. Screw the servo driver to the cover, the tag plate to the body, and the tag box to the plate. Glue on the tags as labelled in the PDF, with their text upright. The top one has its bottom edge to the front.
 
 **Wiring:** both servos share the driver's servo bus. The driver takes 12 V from the adapter and USB from the PC. The camera has its own USB cable. The button goes between a pin and
-ground of one of the spare ESP32 boards, with the pin's internal pull-up on, because Waveshare's page doesn't say whether the driver has free pins.
+ground of a separate ESP32 board, with the pin's internal pull-up on, because Waveshare's page doesn't say whether the driver has free pins.
 
 ## What was checked
 
@@ -87,7 +89,7 @@ ground of one of the spare ESP32 boards, with the pin's internal pull-up on, bec
 
 This assumes perfect lens calibration, tags glued on exactly, no motion blur, and nothing in the way, so expect worse. Keep the camera within about 80 cm. Inside a bag the tags are hidden.
 
-**Not done:** software that reads the trigger and drives the gripper, and the recorder for it.
+**Software:** [the program that drives the gripper from the trigger](../../handheld/README.md), and records it. It doesn't record the cameras yet.
 
 ## Files
 

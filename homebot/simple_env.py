@@ -21,12 +21,12 @@ import mujoco
 import numpy as np
 
 from .core import Check, Context
-from .robot import AhaRobotSim, attach_aharobot, set_home
+from .robot import AhaRobotSim, attach_aharobot, set_home, variants
 from .tooldb import ToolDB
 
 # implicitfast: or the base drifts. noslip 10: or held things creep out of closed fingers.
 OPTION = '<option timestep="0.002" integrator="implicitfast" cone="elliptic" impratio="10" noslip_iterations="10"/>'
-CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))  # base outline in its own frame (aharobot.xml base_chassis)
+CHASSIS = variants.base_extent()  # base outline in its own frame
 
 
 @dataclass

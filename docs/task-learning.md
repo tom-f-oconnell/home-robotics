@@ -39,6 +39,7 @@ a coding agent writes robot code, works out why it failed, and keeps verified fi
 | Where | What | Why |
 | --- | --- | --- |
 | Robot | Motor control, joint and force limits, the saved skills and tasks, cameras | Must keep working, and stop safely, if the network drops |
+| LAN helper, optional | Finding things in pictures and planning moves for a robot with a small computer ([robot/compute](../robot/compute/README.md)) | The robot can do the same alone, more slowly |
 | LAN computer | Simulator, MCP server, run records, Claude Code signed in | Trials are cheap here; Claude never talks to motors |
 | Anthropic (or a local model) | The model | Swappable: Claude Code sign-in, Claude API, an OpenAI-compatible local server, or a person |
 | Printer | OctoPrint (or PrusaLink) | Software can read the state and start a print; `homebot/devices/octoprint.py` has the client and a mock |
@@ -633,7 +634,7 @@ The ones that matter most before trusting any of this on hardware:
 
 - The sheet bends at one hinge line, and the print lets go at a fixed bend angle.
 - The sheet's corner tabs, the bar across the bin and the pad's stand are inventions.
-  Tom's real sheet has no tabs, and the model has its width and depth swapped by 1 cm.
+  The user's real sheet has no tabs, and the model has its width and depth swapped by 1 cm.
 - Object positions come from the simulator, not from cameras. Perception is not built.
 - The simulated base can move sideways. AhaRobot's real base is differential drive, so
   real routes need turn, drive, turn.

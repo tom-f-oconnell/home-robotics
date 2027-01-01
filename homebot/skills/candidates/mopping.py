@@ -421,10 +421,12 @@ def _elbow(r, hand):
     return float(np.linalg.norm(r.d.xanchor[b.jntadr[0]][:2] - r.d.xanchor[m.body(f"link_{side}2").jntadr[0]][:2])) + 0.06, 0.70
 
 
-def _drive(ctx, route):
+def _drive(ctx, route, button=None):
     """Follow a planned route with moves a differential drive can make. Returns why it
-    stopped, or None."""
+    stopped, or None. button: whose arm is free, and has to keep off the walls."""
     r = ctx.robot
+    if button is not None:
+        button.make_room([r.base_pose(), *route])
     for k, (x, y, yaw) in enumerate(route):
         why = r._drive_leg(x, y, yaw, speed=0.35, accel=0.4)
         if why:
@@ -483,6 +485,34 @@ def _turn_go_turn(base, goal):
     return [(base[0], base[1], h), (goal[0], goal[1], h), tuple(goal)]
 
 
+_TALL = {}
+
+
+def tall_walls(m, height=2.5):
+    """A copy of the model with its room walls `height` high. The simulated ones end at 1 m so that one can look
+    in, but a real wall is in the way of an arm above that too."""
+    import copy
+
+    if id(m) not in _TALL:
+        t = copy.copy(m)
+        for k in range(m.ngeom):
+            b = m.geom_bodyid[k]
+            if m.body(b).name.startswith("wall_"):
+                low = m.body_pos[b][2] + m.geom_pos[k][2] - m.geom_size[k][2]
+                t.geom_size[k][2] = t.geom_aabb[k][5] = (height - low) / 2
+                t.geom_pos[k][2] = (height + low) / 2 - m.body_pos[b][2]
+                t.geom_rbound[k] = np.linalg.norm(t.geom_size[k])
+                t.geom_sameframe[k] = 0  # it is no longer at the middle of its body
+        _TALL.clear()
+        _TALL[id(m)] = t
+    return _TALL[id(m)]
+
+
+# An arm folded in over the back of the base: 30 cm to its side at most, where the elbow sticks out 49 cm otherwise. It sticks out 9 cm
+# behind the base, above 1.2 m.
+FOLDED_BACK = (1.56, 1.53, 0.66, -0.23, 0.0)
+
+
 class _Button:
     """Pressing a button on the held tool with a fingertip of the other hand."""
 
@@ -505,6 +535,7 @@ class _Button:
         self.button_body = "wetjet_button"
         self.last = None
         self.home = None
+        self._line = []  # joint values from in front of the button onto it
 
     def _poses(self, choice, back):
         p, R = self.ctx.world.pose(self.item)
@@ -541,8 +572,10 @@ class _Button:
             if goal is None:
                 continue
             path = self.planner.plan(self.side, goal)
-            if path is None or self._tight(path):
-                self.why[choice] = "no path" if path is None else "the hand would brush its own arm on the way"
+            trouble = "no path" if path is None else "the hand would brush its own arm on the way" if self._tight(path) else \
+                "the arm would come too close to a wall or furniture" if self._near_things([*path, *self._line]) else None
+            if trouble:
+                self.why[choice] = trouble
                 blocked += 1
                 continue
             self.known[key] = choice
@@ -573,6 +606,7 @@ class _Button:
         skip = (self.button_body,)
         why = "out of reach"
         for q in seeds:
+            shapes = []
             for i, (p, R) in enumerate(line):
                 q, e = c._ik_once(side, p, False, 80, ("cmd", q), R)
                 if e > 0.006:
@@ -587,9 +621,10 @@ class _Button:
                 if hits or self._room(d2, 0.015) < 0.015:
                     why = f"in the way: {hits[:1]}"
                     break
-                first = q if i == 0 else first
+                shapes.append(q)
             else:
-                self.last = first
+                first = shapes[0]
+                self.last, self._line = first, shapes
                 return first, None
         return None, why
 
@@ -611,6 +646,78 @@ class _Button:
                 if r._finger_room(d2, self.side, gap)[0] < gap:
                     return True
         return False
+
+    def _clearance(self, gap=0.02, walls_only=False):
+        """fn(joint values, base=None) -> distance (up to gap) from the pressing arm to walls and furniture, as if the base stood there."""
+        import grasping as g
+        import mujoco
+
+        r, m, adr = self.r, tall_walls(self.r.m), self.r.ctrl.qadr[self.side]
+        solid = (m.geom_contype | m.geom_conaffinity) > 0
+        own = list(g.robot_bodies(m))
+        mine = [b for b in own if m.body(b).name.startswith(f"link_{self.side}")]
+        loose = own + list(g.subtree(m, self.ctx.world.body(self.item)))
+        arm = np.flatnonzero(solid & np.isin(m.geom_bodyid, mine))
+        rest = solid & ~np.isin(m.geom_bodyid, loose) & (m.geom_type != mujoco.mjtGeom.mjGEOM_PLANE)
+        if walls_only:
+            rest &= np.array([m.body(b).name.startswith("wall_") for b in m.geom_bodyid])
+        rest = np.flatnonzero(rest)
+        d2 = mujoco.MjData(m)
+
+        def room(q, base=None):
+            d2.qpos[:] = r.d.qpos
+            d2.qpos[adr] = q
+            if base is not None:
+                g._set_base(m, d2, *base)
+            mujoco.mj_kinematics(m, d2)
+            least = gap
+            for k in arm:
+                loc = np.einsum("nji,nj->ni", d2.geom_xmat[rest].reshape(-1, 3, 3), d2.geom_xpos[k] - d2.geom_xpos[rest])
+                box = np.linalg.norm(np.maximum(np.abs(loc - m.geom_aabb[rest, :3]) - m.geom_aabb[rest, 3:], 0), axis=1)
+                for j in rest[box < m.geom_rbound[k] + gap]:
+                    least = min(least, mujoco.mj_geomDistance(m, d2, int(k), int(j), gap, None))
+            return least
+
+        return room
+
+    def _near_things(self, path, gap=0.02):
+        """Whether the pressing arm comes closer than `gap` to a wall or furniture along these joint values (or closer
+        than it is now, where the base stands that near). The planner only rules out touching, and the robot's own place is 1 cm off."""
+        room = self._clearance(gap)
+        need = min(gap, room(self.r.d.qpos[self.r.ctrl.qadr[self.side]])) - 1e-4
+        for a, b in zip(path, path[1:]):
+            for u in np.linspace(0, 1, max(2, int(np.abs(np.subtract(b, a)).max() / 0.15) + 1)):
+                if room(np.asarray(a) + u * np.subtract(b, a)) < need:
+                    return True
+        return False
+
+    def make_room(self, route, gap=0.03):
+        """Before the base goes along `route`: fold the free arm in behind its shoulder if it would come near a wall
+        with the elbow out, as in a doorway, and let it out again where there is room."""
+        if self.side != "l" or self.r.ctrl.pitch_arm:
+            return
+        if self.home is None:
+            self.home = np.array([self.r.d.ctrl[a] for a in self.r.ctrl.aids[self.side]])
+        room = self._clearance(gap, walls_only=True)
+        poses = [tuple(route[0])]
+        for a, b in zip(route, route[1:]):
+            turn = _wrap(b[2] - a[2])
+            n = max(1, int(np.hypot(b[0] - a[0], b[1] - a[1]) / 0.05), int(abs(turn) / 0.08))
+            poses += [(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), a[2] + f * turn) for f in np.linspace(0, 1, n + 1)[1:]]
+        folded = np.r_[self.home[0], FOLDED_BACK]
+        least = {name: min(room(q, b) for b in poses) for name, q in (("out", self.home), ("folded", folded))}
+        want = self.home if least["out"] >= gap or least["out"] >= least["folded"] else folded
+        if min(least[k] for k in ("out", "folded")) < gap and max(least.values()) < gap:
+            self.ctx.note("the free arm comes near a wall either way", mm={k: round(1000 * v) for k, v in least.items()})
+        now = np.array([self.r.d.ctrl[a] for a in self.r.ctrl.aids[self.side]])
+        if np.abs(want - now).max() < 0.05:
+            return
+        path = self.planner.plan(self.side, want)
+        if path is None or self._near_things(path, 0.01):
+            self.ctx.note("the free arm stays as it is", why="no path" if path is None else "a wall is in the way", folding=want is folded)
+            return
+        self._play(path)
+        self.ctx.note("free arm", folded=want is folded)
 
     def _push(self, choice, seconds):
         """Forward in 1.5 mm steps until the button is down, hold, and back."""
@@ -763,7 +870,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
     robot starts at the far end and works back to the way out: at each spot it stands still,
     sprays, and pushes the mop out and back in a fan of strokes, so its wheels never cross wet
     floor. With rounds > 1 it leaves, waits dry_minutes, and does what it had to leave. catch_up: one
-    more such round for the gaps alone, if by its own record it got less than 92% of what it planned."""
+    more such round for the gaps alone, if by its own record it got less than 95% of what it planned."""
     r = ctx.robot
     if ctx.memory.get("held", {}).get(hand) != item:
         return SkillResult(False, [Check("start_tool_in_hand", False, source="robot")], "start:no_tool")
@@ -799,9 +906,9 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
         ctx.memory["mop_plans"] = plans
         done = done | plan.done
         ctx.note("mop plan", round=k + 1, **plan.summary())
-        why = _drive(ctx, _turn_go_turn(r.base_pose(), plan.spots[0].route[0]))
+        why = _drive(ctx, _turn_go_turn(r.base_pose(), plan.spots[0].route[0]), button)
         for i, spot in enumerate(plan.spots):
-            why = why or _drive(ctx, _dry_route(ctx, planner, spot.route)[1:])
+            why = why or _drive(ctx, _dry_route(ctx, planner, spot.route)[1:], button)
             if why:
                 break
             spot, back = _dry_spot(ctx, planner, spot)
@@ -823,13 +930,13 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
                 break
         if why or dropped:
             break
-        why = _drive(ctx, _dry_route(ctx, planner, plan.exit_route)[1:])
+        why = _drive(ctx, _dry_route(ctx, planner, plan.exit_route)[1:], button)
         if why:
             break
         mine = ctx.memory["wet_map"].mopped  # by the robot's own record of where its pad went
         aim = done & planner.want
         got = float((mine & aim).sum() / max(aim.sum(), 1))
-        if catch_up and k + 1 == rounds and got < 0.92:
+        if catch_up and k + 1 == rounds and got < 0.95:
             rounds, catch_up = rounds + 1, False
             done = mine | ~aim  # only the gaps
             ctx.note("goes back for the gaps once the floor is dry", mopped_share=round(got, 3))

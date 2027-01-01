@@ -3,10 +3,14 @@
 Is Amazon cheaper for the parts in the [buying guide](../BUYING_GUIDE.md) (`tall_onepost`)? Amazon prices read on 2027-01-01 through SerpApi's Amazon search.
 They were looked up without a login, so yours may differ a little. They leave out sales tax.
 
-**Short answer: it's cheaper for small electrical parts and hardware, about $70 in total, and not for the big items.**
-Servos and the battery cost about the same. The lift slides, wheel motors, cameras and stepper drivers cost more.
+**Short answer:** buy small electrical parts and hardware there, and not the big items. The guide now uses Amazon wherever it's cheaper or about the same.
+The lift slides, wheel motors, wrist cameras and stepper drivers cost more there. Swaps save roughly $80 against the other shops' listed prices, before those shops' shipping, but several prices
+that the guide had guessed were too low, so its total stays about the same.
 
-"Elsewhere" is the guide's price for the whole quantity. Shipping there is extra unless noted, and I mostly couldn't see it. The Amazon prices ship free,
+**Correction, 2027-01-01 18:30 UTC.** The first version of this check wasn't complete. It switched only nine parts, left others on the dearer shop or on a guessed price although the Amazon price was known,
+and never looked up the 12 V adapter, fuses, M2 screws, USB cables or jumper wires. The adapter, for example, was still listed at $25 when Amazon had it for $18.02.
+
+"Elsewhere" is the earlier price for the whole quantity. Shipping there is extra unless noted, and I mostly couldn't see it. The Amazon prices ship free,
 some only on orders over $35.
 
 ## Cheaper on Amazon: buy these there
@@ -26,7 +30,20 @@ The [buying guide](../BUYING_GUIDE.md) uses these, with the earlier shop as the 
 | AXK2035 bearings with washers | 8 | $18 | **$13.98** | [4 sets](https://www.amazon.com/dp/B0F4X2QCFP) | Two packs |
 | **Total** | | **$267** | **$193** | | |
 
+## Found in the second pass: also on Amazon now
+
+| Part | Elsewhere | Amazon |
+| --- | --- | --- |
+| 12 V, 5 A adapter | $25 Adafruit, $21.99 Walmart | [$18.02, HitLights](https://www.amazon.com/dp/B0FKN57K2Y) |
+| Blade fuses, 8 | $3.12 plus shipping | [$6.59 for 60](https://www.amazon.com/dp/B0FRYF2D4V) |
+| M2x6 and M2x8 screws, steps 1 and 3 | $6.18 plus shipping | [$8.99, 990-piece kit](https://www.amazon.com/dp/B0GRVH63V5) |
+| M2x6 countersunk, 100 | $8 (est.) | [$6.99](https://www.amazon.com/dp/B0CG4SRSB6) |
+| USB-C cables, 3 | $15 (est.) | [$4.88 each](https://www.amazon.com/dp/B085SBKFJR) |
+| Jumper wires, 2 packs | $5.90 plus shipping | [$4.59 for 40](https://www.amazon.com/dp/B0BRTJQZRD) |
+
 ## About the same: Amazon saves an order
+
+The guide uses Amazon for these too, except the servos after step 1, the battery and the brake.
 
 | Part | Qty | Elsewhere | Amazon | Listing and notes |
 | --- | --- | --- | --- | --- |
@@ -43,7 +60,7 @@ The [buying guide](../BUYING_GUIDE.md) uses these, with the earlier shop as the 
 | M6x12 screws, 50 | 1 | $12 (est.) | $8.99 | [Socket head](https://www.amazon.com/dp/B07X1RVVC1) |
 | Screw terminal plugs, 5.5 x 2.1 mm | 3 | $6 | $5.99 | [10 pack](https://www.amazon.com/dp/B07KQZZGT9) |
 | CANable USB to CAN | 1 | $12 | $16.99 | [DSD TECH SH-C30A](https://www.amazon.com/dp/B0BQ5G3KLR). **Worth the extra $5**: its title says SocketCAN, which the software needs |
-| ESP32 breakout boards | 3 | $18, open box | $9.99 | [3 pack](https://www.amazon.com/dp/B0DYD168RC). The page doesn't give the board width, so measure your DevKitC and ask first |
+| ESP32 breakout boards | 3 | $18, open box | $9.99 | [3 pack](https://www.amazon.com/dp/B0DYD168RC). The page doesn't give the board width, so the guide now uses [boards sold with breakouts](https://www.amazon.com/dp/B0DPS44HCQ), $20.99 for 3 |
 
 ## Dearer on Amazon: buy elsewhere
 
@@ -56,9 +73,9 @@ The [buying guide](../BUYING_GUIDE.md) uses these, with the earlier shop as the 
 | Waveshare servo driver | 3 | $16 each | [$24.99 each](https://www.amazon.com/dp/B09SZ41RJW). For step 1's single board, shipping from Waveshare may cancel the difference |
 | Victron IP22 24 V 8 A charger | 1 | $146 | Unavailable. The [IP65 model](https://www.amazon.com/dp/B07FGFRMCX) is $143.09, which isn't worth switching for |
 | M8x30 screws, 50 | 1 | $18 | [$168.29](https://www.amazon.com/dp/B00BNCAJQE) |
-| XT30 connectors, 10 pairs | 1 | $4.99 | [$8.99](https://www.amazon.com/dp/B07CTRH86M) |
+| XT30 connectors, 10 pairs | 1 | $4.99 plus shipping | [$8.99](https://www.amazon.com/dp/B07CTRH86M). Used anyway, because HobbyKing's shipping probably costs more than the difference |
 
-WAGO 221-415: the 10 pack showed no price; [25 cost $21.99](https://www.amazon.com/dp/B0107SYYGU). Not looked up: the capacitors and dock contacts (DigiKey), single fuses, M2 screws, jumper wires, USB cables and ring terminals, which cost little.
+WAGO 221-415: the 10 pack showed no price; [25 cost $21.99](https://www.amazon.com/dp/B0107SYYGU). Not looked up: the capacitors and dock contacts (DigiKey), the CAN adapter's USB cable and the brackets.
 
 ## Tempting, but check first
 
@@ -70,7 +87,7 @@ WAGO 221-415: the 10 pack showed no price; [25 cost $21.99](https://www.amazon.c
 
 ## Real prices for the guide's Amazon rows
 
-The guide guessed these. Together they come to about $389 instead of $372.
+The guide guessed these at first, and now uses the real prices. Together they come to about $389 instead of $372.
 
 | Part | Guide | Amazon |
 | --- | --- | --- |
@@ -92,7 +109,7 @@ The guide guessed these. Together they come to about $389 instead of $372.
 
 ## Safety plan parts
 
-For the [safety plan](safety.md#parts), which now uses the Amazon ones marked "yes". That brings it from about $225 to about $190.
+For the [safety plan](safety.md#parts), which now uses the Amazon ones marked "yes". That brings it from about $225 to about $200, including $10 for an ESP32 board.
 
 | Part | Elsewhere | Amazon | Swap? | Why |
 | --- | --- | --- | --- | --- |
@@ -114,7 +131,7 @@ For the [safety plan](safety.md#parts), which now uses the Amazon ones marked "y
 These steps worked on 2027-01-01 from a Claude Code cloud session, and should work for other projects.
 
 **Why not Amazon directly:** its `robots.txt` refuses Claude's tools by name, and ordinary web search finds listings but not prices. [SerpApi](https://serpapi.com/) sells Amazon search results
-as data. Its free plan gives 250 searches a month, and this check used about 150 in all.
+as data. Its free plan gives 250 searches a month, and this check used about 200 in all.
 
 ### Setup, once
 

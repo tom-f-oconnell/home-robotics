@@ -38,6 +38,7 @@ sys.path.insert(0, str(REPO / "robot" / "aharobot"))
 import grasping as g  # noqa: E402
 import variants  # noqa: E402
 from aharobot_utils import Controller  # noqa: E402
+from compute import first, job  # noqa: E402
 
 from dish_unloading import items, scanned, scene  # noqa: E402
 from dish_unloading.items import CUTLERY, ITEM_TYPES  # noqa: E402
@@ -67,6 +68,7 @@ EYES = None  # None: item poses come from the simulator. Else a seeing.Eyes: fro
 MUG_BACK = 0.015  # m, see build()
 FREE_SPOTS = False  # True: plates and cutlery may go to another free slot if theirs can't be reached
 GLASS_X = 0.15  # rack x of the glass spot used instead of the far left one, see build()
+SAFETY = None  # (ctrl, env, item) -> safe_stop.SafeStop: run_trial then loads with load_safely
 NOSLIP = 10  # MuJoCo's extra friction passes per step; at 0 held items creep out of closed fingers
 TURN_MUGS = False  # with ITEM_JITTER: turn mugs too, so the handle may point anywhere
 ITEM_JITTER = 0.0  # >0: move the item's start by up to this much (m), and turn cutlery up to 25 degrees
@@ -86,7 +88,7 @@ def held_pose(m, d, item):
     return EYES.held(m, d, SIDE, item) if EYES is not None else g.grasp_transform(m, d, SIDE, item)
 
 # chassis footprint in the base frame (x forward), from aharobot.xml base_chassis
-CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))
+CHASSIS = variants.base_extent()
 DOOR_X = (scene.DW_X[0] - 0.03, scene.DW_X[1] + 0.03)
 
 
@@ -112,7 +114,7 @@ def set_sink_depth(depth: float):
 def chassis_blocked(x, y, yaw) -> bool:
     """True if the chassis footprint overlaps the counter (y > 0) or the open door."""
     c, s = np.cos(yaw), np.sin(yaw)
-    a, b = _footprint(*CHASSIS)
+    a, b = _footprint()
     px, py = x + c * a - s * b, y + s * a + c * b
     if py.max() > -0.01:
         return True
@@ -120,8 +122,8 @@ def chassis_blocked(x, y, yaw) -> bool:
 
 
 @functools.lru_cache
-def _footprint(along, across):
-    return tuple(q.ravel() for q in np.meshgrid(np.linspace(*along, 6), np.linspace(*across, 5), indexing="ij"))
+def _footprint():
+    return variants.base_points()
 
 
 def _higher(ctrl, q, item, up=0.12):
@@ -237,10 +239,14 @@ def feel_rim(ctrl, env, item, t, tr, ways) -> bool:
 def solve_base(ctrl, options, ignore, stats=None, tries=1500, open_to=None):
     """For when plan_base's rings found nothing: solve base and arm together, for any of
     `options` (lists of TCP poses). Returns (plan, option index) or None."""
+    return g.solve_base(**_to_solve(ctrl, options, ignore, stats, tries, open_to))
+
+
+def _to_solve(ctrl, options, ignore, stats, tries, open_to=None) -> dict:
     m, d = ctrl.m, ctrl.d
-    start = [d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_y", "base_yaw")]
-    return g.solve_base(m, d, SIDE, options, ignore=ignore, keep_out=chassis_blocked, tries=tries, stats=stats, open_to=open_to,
-                        path_blocked=lambda *b: g.base_path(start, *b, clear_y(), chassis_blocked) is None)
+    start = [float(d.qpos[m.joint(j).qposadr[0]]) for j in ("base_x", "base_y", "base_yaw")]
+    return dict(m=m, d=d, side=SIDE, options=options, ignore=ignore, keep_out=chassis_blocked, tries=tries, stats=stats, open_to=open_to,
+                path_blocked=lambda *b: g.base_path(start, *b, clear_y(), chassis_blocked) is None)
 
 
 @dataclass
@@ -587,7 +593,67 @@ def run_trial(seed: int, item_type: str, on_step=None, wide_wrist: bool | float 
     if ITEM_JITTER > 0:
         jitter_item(env, it.name, item_type, seed)
     ctrl.run(1.0)  # let the item settle on the counter
+    if SAFETY is not None:
+        ctrl.safety = SAFETY(ctrl, env, it.name)
+        return load_safely(ctrl, env, it, tr, regrasp, start_lying)
     return load_item(ctrl, env, it, tr, regrasp, start_lying)
+
+
+def _in_rack(env, p, name, above) -> bool:
+    """Is `p` over or in the rack that `name` goes into, less than `above` over its place there?"""
+    tgt = env.layout.rack_targets[name]
+    o, Rr = env.frame_pose("lower_rack" if tgt.where == "dishwasher_lower" else "upper_rack")
+    q = Rr.T @ (p - o)
+    return bool(np.all(np.abs(q[:2]) < 0.32) and q[2] < tgt.pos[2] + above)
+
+
+def load_safely(ctrl, env, it, tr, regrasp=None, start_lying=False) -> Trial:
+    """load_item under ctrl.safety (robot/aharobot/safe_stop.py): not started without enough battery and room around it,
+    held still near somebody, and put back where it was picked up if the chore has to end early. An item that is already going
+    down into the rack is let go there first: that is quicker and safer than taking it out again."""
+    from safe_stop import NotStarted, StopChore, Spot, item_pose, kind_of, mass
+
+    m, d, S = env.model, env.data, ctrl.safety
+    name = it.name
+    below = pre_height() - 0.03  # where it has started on its way down
+
+    def busy():  # the hand or the item is between the tines
+        return any(_in_rack(env, p, name, h) for p, h in (
+            (item_pose(m, d, name)[0], below), (g.tcp_pose(m, d, SIDE)[0], below + 0.05)))
+
+    S.defer = busy
+    try:
+        S.item(name, kind_of(it.type), mass(m, name), SIDE)
+        return load_item(ctrl, env, it, tr, regrasp, start_lying)
+    except NotStarted as why:
+        tr.stage = "not started"
+        tr.notes.append(str(why))
+        return tr
+    except StopChore as why:
+        tr.notes.append(f"stopped while at '{tr.stage}': {why}")
+        tr.stage = f"stopped: {why}"
+    if S.holding():
+        p, R = S.picked
+        tr.picked = [(p + 0.12 * Z, R), (p, R)]
+
+        def put(spot):
+            _lift_clear(ctrl)
+            return put_back(ctrl, name, tr)
+
+        tr.notes.append(S.put_down([Spot("where it was", tuple(p[:2]), 15.0)], put))
+    else:
+        S.retreat(lambda: _lift_clear(ctrl))
+        tr.success = result(env, name).success
+    return tr
+
+
+def _lift_clear(ctrl, z=1.15) -> None:
+    """Straight up with the lift, until the hand is above the counter and the racks, before anything else moves."""
+    q = np.array([ctrl.d.ctrl[a] for a in ctrl.aids[SIDE]])
+    up = np.clip(z - g.tcp_pose(ctrl.m, ctrl.d, SIDE)[0][2], 0, ctrl.m.jnt_range[ctrl.jids[SIDE][0], 1] - q[0])
+    if up > 0.005:
+        q[0] += up
+        ctrl.move_joints(SIDE, q, max(0.6, up / 0.2), transit=False)
 
 
 def load_item(ctrl, env, it, tr, regrasp: bool | str | None = None, start_lying: bool = False) -> Trial:
@@ -920,28 +986,28 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
     if loose:
         tr.notes.append("not where the robot has them: " + ", ".join(sorted(m.body(o).name for o in loose)))
 
-    def will_stand(p, R):
-        pos, Ri = p + R @ rel[0], R @ rel[1]
-        key = tuple(np.round(np.r_[pos, Ri[:, 2], Ri[:, 0] if ITEM_TYPES[item_type].handle else 0], 3))  # a glass looks the same all round
-        if key not in tried:
-            tried[key] = stands(env, it.name, pos, Ri, ignore=loose)
-        return tried[key]
+    asked = []
 
-    for tries, (k, group) in itertools.product(passes, enumerate(groups or ())):
-        if FREE_SPOTS:  # among other dishes: only where it will stay as it's put
-            # and where the opening fingers won't push a neighbour over
-            group = [c for c in group if fingers_clear(env, it.name, *c[1], release) and will_stand(*c[1])]
-            if not group:
-                continue
-        got = solve_base(ctrl, [list(c) for c in group], [it.name], stats, tries=tries)
-        if got is not None:
-            plan2, cands = got[0], group
-            plan2_R.R = cands[got[1]][1][1]
-            tr.notes.append(f"base and arm solved together for the rack, choice {k + 1} of {len(groups)}")
-            if tried:
-                tr.notes.append(f"{sum(tried.values())} of {len(tried)} ways to set it down would stand")
-            item_goal = [(p + R @ rel[0], R @ rel[1]) for p, R in cands[got[1]]]
-            break
+    def ways():
+        for tries, (k, group) in itertools.product(passes, enumerate(groups or ())):
+            if FREE_SPOTS:  # among other dishes: only where the opening fingers won't push a neighbour over, and where it will stay as it's put
+                group = [c for c in group if fingers_clear(env, it.name, *c[1], release)]
+                if not group:
+                    continue
+            asked.append((k, group))
+            how = _to_solve(ctrl, [list(c) for c in group], [it.name], stats, tries)
+            stand = _to_stand(env, it.name, None, None, loose) if FREE_SPOTS else None
+            yield place_there, dict(how=how, stand=stand, rel=rel, handle=bool(ITEM_TYPES[item_type].handle), m=m, d=d, tried=tried, stats=stats)
+
+    way = first(ways())
+    if way is not None:
+        (k, group), got = asked[way[0]], way[1]
+        plan2, cands = got[0], group
+        plan2_R.R = cands[got[1]][1][1]
+        tr.notes.append(f"base and arm solved together for the rack, choice {k + 1} of {len(groups)}")
+        if tried:
+            tr.notes.append(f"{sum(tried.values())} of {len(tried)} ways to set it down would stand")
+        item_goal = [(p + R @ rel[0], R @ rel[1]) for p, R in cands[got[1]]]
     if groups:
         tries = []
     elif given:  # many: search them coarsely, then all at once, before searching the first few in full
@@ -2660,12 +2726,21 @@ def restless(env, item, seconds=1.0) -> set:
     return {o for o in others if d2.xmat[o][8] - d.xmat[o][8] > 0.05 or np.linalg.norm(d2.xpos[o] - d.xpos[o]) > 0.015}
 
 
-def stands(env, item, pos, R, seconds=1.0, ignore=()) -> bool:
+def stands(env, item, pos, R, ignore=()) -> bool:
     """Would the item stay upside down if it's let go at (pos, R), and leave the others as they are?
-    Tried in a copy of the simulation, also 7 mm off to and fro, since it won't be let go exactly there.
     ignore: bodies that don't count if they move."""
-    m, d = env.model, env.data
-    b, others = m.body(item).id, [m.body(n).id for n in env._item_names if n != item and m.body(n).id not in ignore]
+    return stands_there(**_to_stand(env, item, pos, R, ignore))
+
+
+def _to_stand(env, item, pos, R, ignore) -> dict:
+    m = env.model
+    return dict(m=m, d=env.data, item=item, others=[m.body(n).id for n in env._item_names if n != item and m.body(n).id not in ignore], pos=pos, R=R)
+
+
+@job()
+def stands_there(m, d, item, others, pos, R, seconds=1.0) -> bool:
+    """Tried in a copy of the simulation, also 7 mm off to and fro, since it won't be let go exactly there."""
+    b = m.body(item).id
     adr, dof = m.jnt_qposadr[m.body_jntadr[b]], m.jnt_dofadr[m.body_jntadr[b]]
     quat = np.zeros(4)
     mujoco.mju_mat2Quat(quat, np.asarray(R, float).ravel())
@@ -2682,6 +2757,30 @@ def stands(env, item, pos, R, seconds=1.0, ignore=()) -> bool:
         if any(d2.xmat[o][8] - d.xmat[o][8] > 0.1 or np.linalg.norm(d2.xpos[o] - d.xpos[o]) > 0.03 for o in others):
             return False
     return True
+
+
+@job(back=("tried", "stats"), hurry=10.0)
+def place_there(m, d, how, stand, rel, handle, tried, stats):
+    """solve_base(**how), but only for a way to set the item down in which it stays standing once it's let go (`stand`: what
+    stands_there needs). That takes long to try, so only the first way and the one solve_base likes best are tried, and the others if one of them falls.
+    tried: what has been found out before. stats: the same dict as in `how`."""
+    def ok(c):
+        p, R = c[1]
+        pos, Ri = p + R @ rel[0], R @ rel[1]
+        key = tuple(np.round(np.r_[pos, Ri[:, 2], Ri[:, 0] if handle else 0], 3).tolist())  # a glass looks the same all round
+        if key not in tried:
+            tried[key] = stands_there.direct(**stand | dict(m=m, d=d, pos=pos, R=Ri))
+        return tried[key]
+
+    how = how | dict(m=m, d=d)
+    ways = how["options"]
+    if stand is not None and not ok(ways[0]):  # then the others probably fall too
+        ways = [c for c in ways if ok(c)]
+    got = g.solve_base.direct(**how | dict(options=ways)) if ways else None
+    if got and stand is not None and not ok(ways[got[1]]):
+        ways = [c for c in ways if ok(c)]
+        got = g.solve_base.direct(**how | dict(options=ways)) if ways else None
+    return got and (got[0], next(k for k, c in enumerate(how["options"]) if c is ways[got[1]]))
 
 
 def _rack_span(m, rack):
@@ -2764,22 +2863,22 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
         # Behind a high rack wall, hold it as near its base as is safe: the hand is then higher once it's flipped
         pos = at + (min((low + high) / 2, low + 0.004) if scene.RACK_WALL > 0.1 else (low + high) / 2) * Z
         cands.append([(pos - 0.13 * a, R), (pos, R), (pos + 0.10 * Z, R)])
-    got, st = None, {}
+    got = st = None
     # a coarse search over all of them first, then a full one for the best few
     tries = [(p, COARSE) for p in cands] + [(p, {}) for p in cands[:6]]
-    for poses, how in tries:
-        st = {}
-        plan = g.plan_base(m, d, SIDE, poses, near=poses[1][0], ignore=[it.name], keep_out=chassis_blocked,
-                           self_collide=True, stats=st, first_ignore=(), **how)
+
+    def can_turn(plan):
         if plan is None:
-            continue
+            return False
         q6 = float(plan.qs[1][5])
         tr.notes.append(f"side pick with the wrist at {np.degrees(q6):.0f} deg")
         # after half a turn, less what the wrist is short of (at most 20 degrees), still in range?
-        if min(q6 + np.pi - hi, lo - (q6 - np.pi)) > np.radians(22):
-            continue
-        got = plan, poses
-        break
+        return min(q6 + np.pi - hi, lo - (q6 - np.pi)) <= np.radians(22)
+
+    way = first(((g.plan_base, dict(m=m, d=d, side=SIDE, tcp_poses=poses, near=poses[1][0], ignore=[it.name], keep_out=chassis_blocked,
+                                    self_collide=True, stats=(st := {}), first_ignore=(), **how)) for poses, how in tries), can_turn)
+    if way is not None:
+        got = way[1], tries[way[0]][0]
     if got is None:
         tr.notes.append(f"no base pose reaches the {t}'s sides ({st})")
         return tr

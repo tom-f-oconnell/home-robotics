@@ -6,7 +6,7 @@
 # in along its fingers, `opening` is the direction the fingers open along.
 #
 # `sim_body` links an entry to a body in a simulated scene. Entries with
-# `location.known: false` are placeholders for Tom to fill in.
+# `location.known: false` are placeholders for the user to fill in.
 # `seen` records the last time and place the robot saw the item, so a plan can tell a
 # stale location from a fresh one. The robot updates it; people can edit it too.
 
@@ -92,7 +92,7 @@ items:
     limits: ["Not simulated: spraying IPA. The sim only checks where the pad pressed."]
     sim_body: wipe_pad
 
-  # ---- placeholders for Tom's other tasks (locations unknown) ----------------------
+  # ---- placeholders for the user's other tasks (locations unknown) ----------------------
   - id: swiffer_wetjet
     name: Swiffer WetJet mop
     kind: tool

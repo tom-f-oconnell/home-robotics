@@ -12,7 +12,7 @@ in the room until the real one has passed the [checks at the end](#before-it-run
 4. **Keep 63 Wh of battery back** for ending a chore safely, and check it before picking up anything risky.
 5. **Look inside** the washer, dryer, dishwasher and drawers before shutting or starting them.
 
-About **$190 in parts** before shipping and tax, part of it estimated ([list](#parts)).
+About **$200 in parts** before shipping and tax, part of it estimated ([list](#parts)).
 
 ## The biggest hazards
 
@@ -65,7 +65,7 @@ Peak force on a cat's body (2 to 5 N/mm, a guess) and on a shin (60 N/mm) held a
 
 ## Battery margin and ending a chore
 
-**What Tom asked:** reach a safe state before the battery runs out, refuse or abort tasks, plan how to abort, and have two alert levels.
+**The goal:** reach a safe state before the battery runs out, refuse or abort tasks, plan how to abort, and have two alert levels.
 
 **Is it only about heavy or dangerous things?** Mostly, yes. Empty arms can always be lowered slowly and stop on a touch. Four other things can't just be left:
 a running tap, a string toy, an open machine or can, and standing in the cat's or a person's only way out. And a blown fuse or loose plug leaves no time for anything, hence the relays on the lifts.
@@ -144,9 +144,9 @@ On top of the rules above.
 | [Tower light with buzzer](https://www.adafruit.com/products/2993), 12 V | $27.50 | Shop |
 | [INA228 current sensor](https://www.sparkfun.com/sparkfun-current-sensor-ina228-qwiic.html) and an external shunt for 50 A (the board alone takes 10 A) | $25 | Partly est. |
 | Second 24 V, 40 A relay, like the emergency stop's, for the base: [pack of 2](https://www.amazon.com/dp/B089NFSP21), so one spare. Fallback: [eBay](https://www.ebay.com/itm/234848654312), $12 | $9 | Amazon |
-| [Wide camera](https://www.amazon.com/dp/B0CNCSFQC1) for the back of the base, 103 degrees across. One of Tom's may do | $19 | Amazon |
-| ESP32 for the switches | $0 | Tom's third one |
-| **Total** | **about $190** | |
+| [Wide camera](https://www.amazon.com/dp/B0CNCSFQC1) for the back of the base, 103 degrees across. | $19 | Amazon |
+| ESP32 board for the switches | $10 | Est. |
+| **Total** | **about $200** | |
 
 - Factory-made safety edges start at [$94 each](https://cdn.automationdirect.com/static/specs/asosentiredges15x10assm.pdf) and need 42 N (9.4 lbf) to switch, more than I want on the cat.
 - None of this is certified safety equipment.
