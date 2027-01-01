@@ -217,3 +217,14 @@ def test_marker_corners_outside_the_picture_are_left_alone():
     uv = tray_eyes.finer(grey, [[51.0, 41.0], [-3.0, 20.0], [119.5, 50.0], [60.0, 130.0]])
     assert np.abs(uv[0] - [49.5, 39.5]).max() < 0.5
     assert (uv[1:] == np.array([[-3.0, 20.0], [119.5, 50.0], [60.0, 130.0]], np.float32)).all()
+
+
+def test_hands_turn_level_and_reach_the_drawer_with_two_corners():
+    """Both hands on two corners of the folded side: rot() is right-handed (it once wasn't, and the hands turned away
+    from the table), and a whole motion into a filled, arranged drawer exists for the cheaper robot."""
+    import put_away as pa
+    import two_hands as th
+
+    assert np.allclose(th.rot(np.array([1.0, 0, 0]), np.pi / 2) @ [0, 0, -1], [0, 1, 0])
+    r = pa.run("tall_onepost", 101, "tshirt", two=True, arranged=True)
+    assert r.success and r.result["two_hands"], r

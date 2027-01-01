@@ -87,7 +87,7 @@ def rigid_fit(a, b):
 
 
 def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, speed, device, out, tip_gap=None, opened=0.03, sway=True, close_s=0.7,
-          pad_backing=0.0, lay_s=2.5, apart=0.0):
+          pad_backing=0.0, lay_s=2.5, apart=0.0, ready=False):
     t0 = time.perf_counter()
     if pick != "front":
         over = -0.08  # lying on the table, away from its edge
@@ -166,12 +166,19 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
         rel[:, 0] = np.abs(rel[:, 0]) - apart / 2
         return float(np.linalg.norm(rel, axis=1).mean())
 
+    if ready:  # the fingers are round the edge before the cloth can sag: this skips the question of how to get hold of it
+        reach = max(u[:, 2].max() for u, _ in fingers.values())
+        st |= dict(p=np.array([min(X_TABLE - over + 0.018, X_TABLE - reach - 0.005), 0, TT + 0.015]), g=0.011)
     sim.set_robot_pose(pose())
+    if ready:
+        go(seconds=0.25 * speed, g=closed / 2)
     go(seconds=0.5 * speed)
     start = cloth()
     zmid = float(start[edge_mid, 2].mean())
     x_edge = X_TABLE - over
-    if pick == "front":
+    if ready:
+        pass
+    elif pick == "front":
         # the fingertips stay in front of the table's edge: a real lower finger would bump into it,
         # this one would go into it and crush the cloth
         reach = max(v[:, 2].max() for v, _ in fingers.values())
@@ -184,7 +191,8 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
         low = -min(((vf + q * ax) @ R.T)[:, 2].min() for q in (0.03, closed / 2) for vf, ax in fingers.values())
         st_grab = np.array([x_edge + inset, 0, TT + low + 0.001])
         go(st_grab, 1.0)
-    go(seconds=close_s, g=closed / 2)
+    if not ready:
+        go(seconds=close_s, g=closed / 2)
     gap0, held0 = edge_gap(), in_hand()
     drop0 = float(zmid - start[:, 2].max())
     if not held0.any():  # the overhang sagged out of the fingers' way
@@ -237,7 +245,7 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
     c = cloth()
     goal = v.mean(0) + [x0 - (X_TABLE - over), 0, 0]
     d = np.linalg.norm((rigid_fit(c, start) - c)[:, :2], axis=1) * 100
-    r = dict(robot=robot, pick=pick, grip=grip, over_cm=round(100 * over, 1), inset_cm=round(100 * inset, 1), sag_cm=round(-100 * drop0, 1), closed_mm=round(closed * 1000, 1), tilt=tilt, size_cm=f"{100 * width:.0f}x{100 * length:.0f}",
+    r = dict(robot=robot, pick=pick, grip=grip, faces=fn.FACES, ready=ready, over_cm=round(100 * over, 1), inset_cm=round(100 * inset, 1), sag_cm=round(-100 * drop0, 1), closed_mm=round(closed * 1000, 1), tilt=tilt, size_cm=f"{100 * width:.0f}x{100 * length:.0f}",
              speed=speed, held0="/".join(str(int(held0[layer == k].sum())) for k in range(4)),
              held="/".join(str(int(held[layer == k].sum())) for k in range(4)),
              slip_cm=round((gap1 - gap0) * 100, 1), open_cm=round(opening * 100, 1),
@@ -299,12 +307,17 @@ def main():
     ap.add_argument("--friction", type=num(float), default=None,
                     help="cloth on cloth, on the table, on the fingers, with commas; default 0.25,0.61,0.61 (a guess)")
     ap.add_argument("--no-sway", action="store_true", help="skip the moves sideways, to test laying down only")
+    ap.add_argument("--faces", action="store_true", help="keep the cloth's faces out of the fingers too, not only its corners; use it with --pad-backing 0")
+    ap.add_argument("--ready", action="store_true", help="start with the fingers already round the edge, before it can sag")
+    ap.add_argument("--radius", type=float, default=0.2, help="cm, with --faces: how far cloth is kept from everything else")
     a = ap.parse_args()
+    if a.faces:
+        fn.FACES, fn.CLOTH_RADIUS = True, a.radius
     fn.MU = tuple(a.friction) if a.friction else None
     for robot, pick, grip, over, inset, closed, tilt, speed, low, opened, apart in itertools.product(
             a.robot, a.pick, a.grip, a.over, a.inset, a.closed, a.tilt, a.speed, a.low, a.opened, a.apart):
         bench(robot, pick, grip, closed, tilt, a.width, a.length, a.cell, over, inset, speed, a.device, a.out, low, opened, not a.no_sway,
-              a.close_s, a.pad_backing, a.lay_s, apart)
+              a.close_s, a.pad_backing, a.lay_s, apart, a.ready)
 
 
 if __name__ == "__main__":
