@@ -57,6 +57,8 @@ Your **24 V ODrive isn't used**. It shuts off above 25.7 V, and the battery sits
 
 AhaRobot's real gripper and wrist camera on a printed handle that you move by hand. It fits either robot design.
 
+<img src="docs/img/handheld_gripper.png" width="750" alt="After step 1: the gripper on a printed handle">
+
 The [handle and trigger](robot/cad/handheld/README.md) are fully 3D printed and now designed, with print files, assembly steps and the count behind each screw below.
 Nobody has printed or built one yet, so print the handle before ordering the rest if you want to try how it feels.
 
@@ -88,6 +90,10 @@ Nobody has printed or built one yet, so print the handle before ordering the res
 - **Lamp:** skip it unless pictures inside a laundry bag turn out too dark.
 
 ## Step 2: one arm on a fixed rail
+
+<img src="docs/img/guide_step2.png" width="650" alt="After step 2: one arm on a slide on the wall">
+
+The wall mount and where the electronics go are only a suggestion so far.
 
 In our model the hand, pointing down, reaches from 2 cm to 1.46 m above the floor and up to 60 cm out from the shoulder. That covers a bag, bed, counter
 or open dishwasher beside it. The check covers the bare arm only, with no furniture in the way.
@@ -134,6 +140,8 @@ The gripper, wrist camera, servo driver and two of the arm's servos come from st
 
 ## Step 3: second arm and rail
 
+<img src="docs/img/guide_step3.png" width="650" alt="After step 3: two arms on slides on the wall">
+
 A second copy of the arm. Design the step 2 mount to hold both rails, spaced as on the robot, or you'll pay for a second mount.
 
 | Part | Qty | Subtotal | Price | Used in the robot |
@@ -158,6 +166,10 @@ Measure how much one arm and lift really draw before ordering. The converter giv
 ## Step 4: wheeled base, head and battery
 
 Both arms and rails move onto the base.
+
+<img src="docs/img/guide_step4.png" width="600" alt="After step 4: the whole robot">
+
+The [cover, touch switches and status light](docs/safety.md) aren't in this list, so they aren't drawn.
 
 ### Frame, wheels and head
 
