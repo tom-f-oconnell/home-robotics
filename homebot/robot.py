@@ -1335,7 +1335,9 @@ class AhaRobotSim(Robot):
                 if np.linalg.norm(e) < 0.0015:
                     continue
                 aim[h] = aim[h] + np.clip(e, -0.03, 0.03)
-                qs[h] = (self._ik_near(h, aim[h], np.asarray(R)) if self.keep_shape else self._ik(self.ctrl, SIDE[h], aim[h], np.asarray(R)))[0]
+                q, _, jump = (*self._ik_near(h, aim[h], np.asarray(R))[:2], 0.0) if self.keep_shape else self._ik(self.ctrl, SIDE[h], aim[h], np.asarray(R))
+                if jump < 0.4:  # near a joint's end a few mm can ask for another arm shape: folding over there swept a full decanter into the counter
+                    qs[h] = q
             if not qs:
                 break
             self._guard(qs)

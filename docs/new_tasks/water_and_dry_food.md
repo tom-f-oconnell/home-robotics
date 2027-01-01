@@ -38,6 +38,33 @@ Layouts 0 to 4 were used while fixing the skills; 5, 6 and 7 were new. Layouts 1
 
 One refill takes about 4.5 to 5.5 minutes of robot time, and the water takes about 60% of it.
 
+## By camera
+
+On 2027-01-01 at 03:39 UTC Tom asked for the bowls to be found by camera, "any other similar gaps in other tasks" too. Until then everything came from the
+simulator. With `HOMEBOT_EYES=1` the robot goes by its head camera:
+
+```bash
+HOMEBOT_EYES=1 python sim/cat_feeding/film.py tall_onepost 5 out_dir
+```
+
+- The camera sits a few mm and tenths of a degree off where the robot thinks, and the robot's own place is up to 5 cm off. It corrects both by what it sees of its own arms and the furniture.
+- Decanter, cup and bowls start about 3 cm (1 sigma) from where its map has them, the dispenser about 1.5 cm. It finds them by their known shapes, without a learned model, and looks again from close by before it grips or pours.
+- The bowl's level is the water line on its far wall, read before and after pouring. The decanter's level is the line that climbs while the tap runs.
+- While it pours it goes by the decanter's tilt, then reads the bowl and pours once more if that is too low.
+- The lever's and knob's angles follow the hand that moves them.
+
+| | Error |
+| --- | --- |
+| Cup and bowls, from about 1 m | 2 to 8 mm |
+| Dispenser | 2 to 7 mm |
+| Decanter | 3 to 7 mm, but up to 26 mm from across the kitchen at a low angle; 1 to 3 mm at the second look |
+| Water level, bowl and decanter | within 3 mm, or about 50 ml in the bowl |
+
+@@RESULT@@
+
+Choices made instead of asking: the drawn water is nearly colourless, since coloured water would be easy to read; the size of the errors above;
+the shapes of things are known, as they would be after measuring them once.
+
 ## Which containers
 
 **Dry food: a dispenser with a knob, over a cup.** The robot turns the knob a full turn and carries the cup, so it
@@ -87,7 +114,9 @@ Spilling when tipped starts at about 72 degrees with 600 ml.
 - Water is not a simulated fluid. It is a flat surface that sloshes and runs over the rim by a formula. No splashing, no drips.
 - Kibble is 0.8 g balls that appear at the spout as the knob turns. Real pieces are irregular and can jam or bounce differently.
 - The lever's force (4 N), the knob's shape and torque, the decanter's waist and the friction of kibble are assumed.
-- Positions, water levels and piece counts come from the simulator. A real robot needs a camera on the bowl's water line and on the decanter.
+- Without `HOMEBOT_EYES=1`, positions, water levels and piece counts come from the simulator.
+- With it, simulated water and plastic still don't bend light, so reading a level through a real decanter will be harder. The shapes of things and furniture are known exactly,
+  the arms' joints and finger contact are exact, and the robot doesn't look for kibble left in the cup or beside the bowl: it always shakes three times.
 - The bowls are only topped up. Old water isn't emptied and bowls aren't washed.
 - Wet hands or a wet decanter, a sink full of dishes and a cat in the way aren't simulated. The cat guard (`homebot/animals.py`) can be switched on but wasn't tested here.
 - The base moves sideways in simulation; the real one can't.
