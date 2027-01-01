@@ -26,7 +26,7 @@ from scipy.optimize import linear_sum_assignment
 sys.path[:0] = [str(P.REPO / "robot" / "aharobot"), str(P.REPO / "robot"), str(P.REPO / "sim" / "design_study")]
 import belief  # noqa: E402
 import unload_onepost as uo  # noqa: E402
-from vision.aim import box, look_at, nod  # noqa: E402
+from vision.aim import box, look_at, nod, tilt_for  # noqa: E402
 from vision.bowls import BowlFinder, right_depth  # noqa: E402
 from vision.camera import Camera  # noqa: E402
 from vision.landmarks import Eyes, _outline  # noqa: E402
@@ -112,8 +112,11 @@ class BowlEyes:
         return [round(1000 * float(np.linalg.norm(f.pos + f.R @ h - q - Q @ h)), 1),
                 round(float(np.degrees(np.arccos(np.clip(f.R[:, 2] @ Q[:, 2], -1, 1)))), 1)]
 
-    def _take(self, points):
-        look_at(self.ctrl, points)
+    def _take(self, points, nods=False):
+        if nods:  # the pitch robot's camera is lower, and had the far side of the counter cut off
+            nod(self.ctrl, tilt_for(self.ctrl.m, self.ctrl.d, points))
+        else:
+            look_at(self.ctrl, points)
         self.ctrl.run(0.3)
         return self.camera.see(self.b.bd)
 
@@ -162,7 +165,7 @@ class BowlEyes:
         frames = []
         for aside in (-0.12, 0.12):
             g.drive_base(ctrl, x + aside, -1.0, np.pi / 2, clear_y=-1.1, keep_out=al.chassis_blocked)
-            frames.append(self._take(box((x - 0.2, x + 0.2), (y - 0.15, y + 0.2), (scene.COUNTER_Z, scene.COUNTER_Z + 0.1))))
+            frames.append(self._take(box((x - 0.2, x + 0.2), (y - 0.15, y + 0.2), (scene.COUNTER_Z, scene.COUNTER_Z + 0.1)), True))
         nod(ctrl, 0.0)
         found = [f for f in [self.finder.level(frames, scene.COUNTER_Z, (x - 0.24, x + 0.24), (max(y - 0.24, 0.02), y + 0.24))] if f]
         if not found:  # leaning, perhaps
