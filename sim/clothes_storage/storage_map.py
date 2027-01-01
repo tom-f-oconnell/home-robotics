@@ -3,8 +3,8 @@ camera, and choose where the next garment goes.
 
     MUJOCO_GL=egl python sim/clothes_storage/storage_map.py --homes 40 --robots tall,pitch
 
-What the simulator still gives away: which pixels belong to which garment, and its type
-("this is a T-shirt"). That stands in for a trained detector, as in dish_unloading. All the
+Without --eyes the simulator gives away which pixels belong to which garment, and its type
+("this is a T-shirt"), and where the robot, its camera and the drawer are. All the
 rest is worked out from the colour and depth pictures: where the garments lie, whether they
 lie flat or stand in a row, which way they face, how high the stacks are, what is free.
 
@@ -70,6 +70,7 @@ class Home:
 class StorageMap:
     homes: dict = field(default_factory=dict)  # type -> Home
     views: dict = field(default_factory=dict)  # drawer -> View
+    log: dict | None = None  # with eyes: how far off its finds were, for the results
 
 
 @dataclass
@@ -234,10 +235,15 @@ def arms_aside(world):
     mujoco.mj_forward(world.m, world.d)
 
 
-def learn(world, open_drawer=None) -> StorageMap:
-    """Look into every drawer once. `open_drawer(i)`, `None`: slide it open without the robot."""
+def learn(world, open_drawer=None, eyes=None) -> StorageMap:
+    """Look into every drawer once. `open_drawer(i)`, `None`: slide it open without the robot.
+    eyes: a seed for the camera's errors; the robot then goes by its camera alone, without labels (drawer_eyes.py)."""
     out = StorageMap()
-    for i in range(len(dr.FLOORS)):
+    if eyes is not None:
+        import drawer_eyes
+
+        out.views, out.log = drawer_eyes.look_round(world, eyes)
+    for i in range(len(dr.FLOORS)) if eyes is None else ():
         (open_drawer or world.open_now)(i)
         out.views[i] = look(world, i)
         world.open_now(i, 0.0)
@@ -340,14 +346,14 @@ def true_overlap(world, spot, kind):
 
 
 def one_home(args):
-    seed, robot = args
+    seed, robot, *eyes = args
     warnings.filterwarnings("ignore")
     w = dr.World(seed, robot)
     w.reset(base=LOOK_BASE)
     mujoco.mj_step(w.m, w.d, 150)
     w.reset(base=LOOK_BASE)
     arms_aside(w)
-    sm = learn(w)
+    sm = learn(w, eyes=seed if any(eyes) else None)
     n = Counter()
     notes = []
     for r in w.home.regions:
@@ -382,8 +388,9 @@ def main():
     ap.add_argument("--robots", default="tall,tall_stock_gripper,pitch")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("-v", action="store_true")
+    ap.add_argument("--eyes", action="store_true", help="by the camera alone: nothing from the simulator says what or where things are")
     a = ap.parse_args()
-    jobs = [(s, r) for r in a.robots.split(",") for s in range(a.first, a.first + a.homes)]
+    jobs = [(s, r, a.eyes) for r in a.robots.split(",") for s in range(a.first, a.first + a.homes)]
     with ProcessPoolExecutor(a.workers) as ex:
         rows = list(ex.map(one_home, jobs))
     for r in a.robots.split(","):

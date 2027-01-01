@@ -223,6 +223,37 @@ FIN_LEAN = {False: np.radians(22), True: np.radians(14)}  # its top leans toward
 # the loaded tray sags: more for the stock arm, whose wrist can't lean back at all, than for the pitch arm (True)
 
 
+# Printed markers on the handle, for the camera: TAGS of them, one behind the other on a white card, as an ArUco dictionary has them.
+TAGS, TAG, TAG_STEP, CARD_W = 3, 0.038, 0.046, 0.05  # how many; side of the black square; from one to the next; width of the card
+
+
+def card_y(depth):
+    """Middle of the card in the tray's frame. depth: of the tray's board."""
+    return -depth - 0.003 - TAGS * TAG_STEP / 2
+
+
+def tag_corners(depth):
+    """marker number -> its four corners in the tray's frame, in the order cv2.aruco finds them."""
+    out, h = {}, TAG / 2
+    for i in range(TAGS):
+        y = card_y(depth) + (TAGS / 2 - 0.5 - i) * TAG_STEP
+        out[i] = np.array([[-h, y + h, 0], [h, y + h, 0], [h, y - h, 0], [-h, y - h, 0]]) + [0, 0, 0.009]
+    return out
+
+
+def card_picture(px=8):
+    """The card as printed, row 0 at the far end. px: pixels per cell of a marker."""
+    import cv2
+
+    side = 6 * px
+    sheet = np.full((round(TAGS * TAG_STEP / TAG * side), round(CARD_W / TAG * side)), 255, np.uint8)
+    for i in range(TAGS):
+        im = cv2.aruco.generateImageMarker(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50), i, side)
+        v, u = round(((i + 0.5) * TAG_STEP / TAG - 0.5) * side), (sheet.shape[1] - side) // 2
+        sheet[v:v + side, u:u + side] = im
+    return np.repeat(sheet[..., None], 3, -1)
+
+
 def tray_xml(size, lean):
     """Origin: middle of its far edge, underside; the handle points to -y. size: footprint of the garment as it lies in the drawer."""
     depth = size[1] - TRAY_BEYOND + TRAY_PAST
@@ -231,7 +262,8 @@ def tray_xml(size, lean):
     hard = 'condim="4" friction="1 0.01 0.001"'
     bar = TRAY_LONG + 0.05 - depth + 0.02
     g = [_box("tray_g", (size[0] - 0.01, depth, TRAY_T), (0, -depth / 2, TRAY_T / 2), grey, f'mass="{1.5 * size[0] * depth:.3f}" {cloth}'),
-         _box("tray_bar", (0.04, bar, 0.008), (0, -depth + 0.02 - bar / 2, 0.004), dark, f'mass="{0.35 * bar:.3f}" friction="0.4 0.005 0.001"')]
+         _box("tray_bar", (0.04, bar, 0.008), (0, -depth + 0.02 - bar / 2, 0.004), dark, f'mass="{0.35 * bar:.3f}" friction="0.4 0.005 0.001"'),
+         _box("tray_card", (CARD_W, TAGS * TAG_STEP, 0.001), (0, card_y(depth), 0.0085), (1, 1, 1, 1), 'contype="0" conaffinity="0" mass="0"')]
     # the fin and its posts, turned about where the hand grips
     q = f'quat="{np.cos(lean / 2):.6f} {-np.sin(lean / 2):.6f} 0 0"'
     turn = np.array([[np.cos(lean), np.sin(lean)], [-np.sin(lean), np.cos(lean)]])
@@ -306,6 +338,13 @@ class World:
         self.fin_lean = FIN_LEAN[bool(robot) and robot.startswith("pitch")]
         xml = scene_xml(self.home, kind, self.style, held, shelf, (tray, self.fin_lean) if tray else None)
         spec = variants.attach(xml, robot, gripper=self.gripper) if robot else mujoco.MjSpec.from_string(xml)
+        if tray:
+            im = card_picture()
+            t = spec.add_texture(name="tray_card", type=mujoco.mjtTexture.mjTEXTURE_2D, width=im.shape[1], height=im.shape[0], nchannel=3)
+            t.data = im.tobytes()
+            mat = spec.add_material(name="tray_card", specular=0, shininess=0)
+            mat.textures[mujoco.mjtTextureRole.mjTEXROLE_RGB] = "tray_card"
+            spec.geom("tray_card").material = "tray_card"
         self.m = spec.compile()
         self.d = mujoco.MjData(self.m)
         self.reset()

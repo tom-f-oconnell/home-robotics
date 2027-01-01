@@ -117,8 +117,17 @@ class Landmarks:
             pick = np.random.default_rng(seed).choice(len(v), most, replace=False)
             v, u = v[pick], u[pick]
         z = depth[v, u]
-        P = np.c_[(u + x0 + 0.5 - w / 2) / f * z, (v + y0 + 0.5 - h / 2) / f * z, z]
         a = way[v, u]
+        # An outline lies between its last pixel and the first one behind it, which is up to k px away and not equally far on
+        # all sides. Left as they are, things come out 2 px too small, so too near: 1 cm for a 25 cm jug 1.1 m away.
+        du, dv = np.zeros(len(v)), np.zeros(len(v))
+        up = np.abs(np.cos(a)) < 0.7
+        for n_ in range(k, 0, -1):
+            for sh in (-n_, n_):
+                x = up & (q[v, u + sh] < 0.97 * q[v, u])
+                y = ~up & (q[v + sh, u] < 0.97 * q[v, u])
+                du[x], dv[y] = sh - 0.5 * np.sign(sh), sh - 0.5 * np.sign(sh)
+        P = np.c_[(u + x0 + du + 0.5 - w / 2) / f * z, (v + y0 + dv + 0.5 - h / 2) / f * z, z]
         c = self.m.camera(self.cam).id
         R = d.cam_xmat[c].reshape(3, 3) * [1, -1, -1]
         return d.cam_xpos[c] + P @ R.T, np.c_[np.cos(a), np.sin(a), 0 * a] @ R.T
