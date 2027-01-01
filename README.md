@@ -273,7 +273,7 @@ because each lift already comes with a stepper.
 
 <a id="base-drive-for-either-robot-about-80"></a>
 
-### Base drive, for either robot (about +$66)
+### Base drive, for either robot (about +$65)
 
 One ODrive board drives both front wheels: it has two motor channels, one per hub motor. The rear casters turn
 freely. AhaRobot's list has the two HB-139 hub motors, their forks, an ODrive 3.6 (voltage version not stated), jumper wires for the
@@ -288,14 +288,14 @@ Prices were checked on 2026-12-30.
 | [22 nF, 50 V ceramic capacitors, Vishay K223K15X7RF5TH5](https://www.digikey.com/en/products/detail/vishay-beyschlag-draloric-bc-components/K223K15X7RF5TH5/286719), one from each hall wire to ground (6 used) | 10 | $0.17 | $2 | Listed |
 | USB cable from the computer to the CAN adapter, 1 m. The page doesn't say which plug it has, so buy this after it arrives | 1 | $4 | $4 | Est. |
 | Ferrules for 14 AWG wire (6, one per motor wire) and 1/4 in heat shrink. Any hardware store | 1 set | $5 | $5 | Est. |
-| **Added** | | | **$104** | |
+| **Added** | | | **$103** | |
 | Optional: [ST-Link V2 programmer](https://www.adafruit.com/products/2548), to put firmware 0.5.6 on the board | 1 | $14.95 | not added | Listed. Not needed with a J-Link, which Tom has |
 
 | Stock part no longer needed | Qty | Unit | Subtotal |
 | --- | --- | --- | --- |
 | ODrive 3.6 (275.99 RMB) | 1 | $38.33 | $38 |
 
-**Net: about +$66.**
+**Net: about +$65.**
 
 - **Why 56 V:** a 24 V board [shuts off above 25.7 V](https://github.com/odriverobotics/ODrive/blob/fw-v0.5.6/Firmware/MotorControl/odrive_main.h),
   and 24 V lithium batteries are mostly above that. Tom's own ODrive is the 24 V version, so it can't run from the robot's battery.
