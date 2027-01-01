@@ -188,17 +188,29 @@ class FloorFinder:
             clear = cv2.erode((on & ~own).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0  # edges of furniture are a pixel or two off
             if base == 0:
                 self.seen_floor = P[clear & (z < 2.9)]
-            odd = self._odd(frame, clear)
+            odd, shade = self._odd(frame, clear)
             # depth: average over what is about 2 cm across, against the same over the floor round about
             k = max(3, int(0.02 * frame.f / 2.0)) | 1
             up, n = _smooth((Z - base)[..., None], has & clear, k)
             tilt, _ = _smooth((Z - base)[..., None], has & clear & ~odd, 161)
             rise = np.where(n > 0.5, (up - tilt)[..., 0], 0.0)
             trust = (n > 0.5) & both & (rise < 0.35)
-            high = (rise > 0.03 + 0.012 * np.maximum(z - 1.5, 0) ** 2) & (z < 2.6) & clear  # depth gets worse with the square of the distance
+            # Depth gets worse with the square of the distance. On something grey the colour tells little, so there near by even
+            # 2 cm counts, and what looks like a shadow is a thing if it sticks up a cm.
+            dark, grey = shade
+            high = (rise > 0.03 + 0.012 * np.maximum(z - 1.5, 0) ** 2) | grey & (rise > 0.004 + 0.008 * z**2)
+            high &= (z < 2.6) & clear
             high &= trust & (cv2.erode(on.astype(np.uint8), np.ones((31, 31), np.uint8)) > 0)
             high = cv2.morphologyEx(high.astype(np.uint8), cv2.MORPH_OPEN, np.ones((15, 15), np.uint8)) > 0
             mask = odd | high
+            cnt, lab, st, _ = cv2.connectedComponentsWithStats((dark & grey & (z < 1.8)).astype(np.uint8))
+            for i in range(1, cnt):
+                x0, y0, a, b, area = st[i]
+                if area > 150:
+                    here = lab[y0:y0 + b, x0:x0 + a] == i
+                    q = rise[y0:y0 + b, x0:x0 + a][here & trust[y0:y0 + b, x0:x0 + a]]
+                    if len(q) > 0.5 * area and np.median(q) > 0.010:
+                        mask[y0:y0 + b, x0:x0 + a] |= here
             mask = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
             joined = cv2.dilate(mask, np.ones((9, 9), np.uint8))
             cnt, lab = cv2.connectedComponents(joined)
@@ -215,7 +227,8 @@ class FloorFinder:
                 rim = float((pad & edge).sum() / max(1, (pad & ~here).sum()))  # how much of its outline is where the floor ends
                 t.cut = rim > 0.1 or min(x0, y0, w - x1, h - y1) < 4
                 thin = t.outline()[1]
-                if thin < 0.012 or t.cut and thin < 0.035 or rim > 0.3 and thin < 0.06 and not t.deep:
+                like = np.linalg.norm((_lab(t.rgb[None, None]) - _lab(np.median(frame.rgb[clear & ~odd][::50], axis=0)[None, None]))[..., 1:]) < 25
+                if thin < 0.012 or t.cut and thin < 0.035 and like or rim > 0.3 and thin < 0.06 and not t.deep:
                     continue  # the strip between a piece of furniture and where the map has it
                 out.append(t)
         return out
@@ -253,9 +266,11 @@ class FloorFinder:
         # lighter patch is as likely a white thing
         k = (rgb * base).sum(-1) / np.maximum((base * base).sum(-1), 1)
         left = np.linalg.norm(rgb - k[..., None] * base, axis=-1)
-        shadow = (k > 0.38) & (k < np.where(np.linalg.norm(ref[..., 1:], axis=-1) > 8, 1.3, 1.05)) & (left < 9 + 0.03 * np.linalg.norm(base, axis=-1) * k)
+        shadow = (k > 0.38) & (k < np.where(np.linalg.norm(ref[..., 1:], axis=-1) > 8, 1.6, 1.05)) & (left < 9 + 0.03 * np.linalg.norm(base, axis=-1) * k)
         far = np.linalg.norm((lab - ref) * [0.6, 1, 1], axis=-1)
-        return clear & (n > 0.02) & (far > 11) & ~shadow
+        other = clear & (n > 0.02) & (far > 11)
+        grey = np.linalg.norm(ref[..., 1:], axis=-1) < 8
+        return other & ~shadow, (other & shadow, grey)
 
     def _thing(self, frame, rays, here, rise, z, base, rgb):
         import cv2

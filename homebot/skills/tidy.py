@@ -327,7 +327,7 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
         r.set_gripper(hand, r.max_opening)
         r.fold_arm(hand)
         if eyes_for(ctx):
-            eyes_for(ctx).let_go(item)
+            eyes_for(ctx).let_go(item, dropped=True)
         return SkillResult(False, [Check("still_held", False, source="robot")], "put:lost_on_the_way")
 
     avoid = []

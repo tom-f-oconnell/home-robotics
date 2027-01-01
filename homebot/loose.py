@@ -197,9 +197,10 @@ class LooseEyes:
         """What the robot takes each thing for, all sightings considered together."""
         from vision.floor import tell_apart
 
-        ids = list(self.sight)
-        who = tell_apart([self.sight[i] for i in ids], self.catalogue)
+        ids = [i for i in self.sight if i not in self.moved]  # what it has carried, it knows
         taken = self.ctx.memory["taken_for"]
+        gone = {taken.get(i) for i in self.moved}
+        who = tell_apart([self.sight[i] for i in ids], {k: v for k, v in self.catalogue.items() if k not in gone})
         for n, i in enumerate(ids):
             if n in who:
                 taken[i] = who[n][0]
@@ -219,11 +220,19 @@ class LooseEyes:
         name = self.ctx.memory["taken_for"].get(i)
         if name in self.catalogue and (not t.deep or t.height < 0.6 * self.catalogue[name]["size"][2]):  # the picture didn't show its height, the household's list does
             P = np.r_[P, t.top * [1, 1, 0] + [0, 0, t.base + self.catalogue[name]["size"][2]]]
+        walls = None
+        if self.catalogue.get(name, {}).get("hollow"):  # an open box: a picture from one side doesn't show its walls, the list says it has them
+            hx, hy, h = np.array(self.catalogue[name]["size"]) / [2, 2, 1]
+            walls = [((-hx, -hy, 0), (hx, hy, 0.005)), *(((-hx, s * hy - 0.004, 0), (hx, s * hy + 0.004, h)) for s in (-1, 1)),
+                     *(((s * hx - 0.004, -hy, 0), (s * hx + 0.004, hy, h)) for s in (-1, 1))]
+            n = lambda lo, hi: np.linspace(lo, hi, max(2, int((hi - lo) / 0.01)))
+            P = np.concatenate([np.stack(np.meshgrid(*(n(u, v) for u, v in zip(lo, hi)), indexing="ij"), -1).reshape(-1, 3) for lo, hi in walls])
+            P = P @ R.T + [*t.center, t.base]
         self.w.place(i, [*t.center, t.base], R, points=P)
         self.w.seen[i] = float(self.b.d.time)
-        self.shape(i)
+        self.shape(i, boxes=walls)
 
-    def shape(self, i, n_max=4):
+    def shape(self, i, n_max=4, boxes=None):
         """Make the thing's solid shape in the robot's copy of the room out of its points: up to four boxes side by side."""
         m, d = self.b.bm, self.b.bd
         ids = [g for n in self.w.bodies(i) for g in range(m.body(n).geomadr[0], m.body(n).geomadr[0] + m.body(n).geomnum[0])]
@@ -231,11 +240,13 @@ class LooseEyes:
         pos, R = self.w.pose(i)
         n = min(n_max, len(ids))
         edge = np.linspace(P[:, 0].min(), P[:, 0].max() + 1e-6, n + 1)
-        boxes = []
+        given, boxes = boxes, []
         for lo, hi in zip(edge[:-1], edge[1:]):
             q = P[(P[:, 0] >= lo) & (P[:, 0] <= hi)]
             if len(q):
                 boxes.append((np.r_[lo, q[:, 1:].min(0)], np.r_[hi, q[:, 1:].max(0)]))
+        if given is not None:
+            boxes = [(np.array(lo, float), np.array(hi, float)) for lo, hi in given]
         off = self.b._shape
         for k, g in enumerate(ids):
             on = k < len(boxes)
@@ -366,6 +377,9 @@ class LooseEyes:
         _, poses, dist = nav.nodes()
         if not len(poses):
             return None
+        ok = np.flatnonzero(self._open(poses, point))
+        if not len(ok):
+            ok = np.flatnonzero(self._open(poses, point, GOOD))
         m, d = self.b.bm, self.b.bd
         x, y, a = self.b.at
         eye = rot_about([0, 0, 1], -a) @ (d.cam_xpos[m.camera("head_cam").id] - [x, y, 0])
@@ -374,9 +388,6 @@ class LooseEyes:
         m.geom_group[self.f.hidden] = 5
         groups, hit = np.array([1, 1, 1, 1, 1, 0], np.uint8), np.zeros(1, np.int32)
         try:
-            ok = np.flatnonzero(self._open(poses, point))
-            if not len(ok):
-                ok = np.flatnonzero(self._open(poses, point, GOOD))
             for k in ok[np.argsort(dist[ok])][:60]:
                 o = rot_about([0, 0, 1], poses[k][2]) @ eye + [*poses[k][:2], 0]
                 v = np.array([*point[:2], point[2] + 0.02]) - o
@@ -392,11 +403,16 @@ class LooseEyes:
         """Go to where a point can be seen well and take a picture there: (the things in it, whether the point was in clear view)."""
         from .skills.manipulation import drive
 
-        pose = self.good_view(point)
-        if pose is not None and np.hypot(*(np.array(pose[:2]) - self.b.at[:2])) + abs(pose[2] - self.b.at[2]) > 1e-3:
+        for _ in range(3):
+            pose = self.good_view(point)
+            if pose is None or np.hypot(*(np.array(pose[:2]) - self.b.at[:2])) + abs(np.angle(np.exp(1j * (pose[2] - self.b.at[2])))) < 1e-3:
+                break
             if drive(self.ctx, pose, "to look closer"):
                 pose = None
-        return self.take(point if pose is None else None), pose is not None
+                break
+            self.ctx.robot.wait(0.5)  # the arm may have swung on the way, so it asks again from there
+        clear = pose is not None and bool(self._open(np.array([self.ctx.robot.base_pose()]), point, GOOD)[0])
+        return self.take(None if clear else point), clear
 
     def sure(self, item):
         """Whether it has been seen well enough to take hold of."""
@@ -476,9 +492,10 @@ class LooseEyes:
         self.w.points[item] = (Q - p) @ R
         self.shape(item)
 
-    def let_go(self, item, into=None):
+    def let_go(self, item, into=None, dropped=False):
         """Look where a thing went after the fingers opened. into: the container it was to fall into, if any. It is believed
-        to be in there if it doesn't show anywhere round about: the robot can't see the bottom of a hamper."""
+        to be in there if it doesn't show anywhere round about: the robot can't see the bottom of a hamper. Likewise what it
+        set down and then doesn't see is believed to be where the fingers let go of it. dropped: it was lost somewhere on the way."""
         from vision.aim import turn_head
 
         w, P, pose = self.w, self.w.surface_points(item), self.w.pose(item)
@@ -495,14 +512,15 @@ class LooseEyes:
             P = np.array([[x, y, z] for x in (-0.05, 0.05) for y in (-0.05, 0.05) for z in (0.0, 0.05)])
             w.place(item, p + [0, 0, 0.02], R, points=p + [0, 0, 0.02] + P @ R.T)
             self.shape(item)
-        elif not clear:  # it can't look there from anywhere: it believes the thing to be where the hand let go of it
+        elif not dropped:
             base = max([0.0] + [t["top"]["center"][2] for t in self.ctx.tools.items.values() if "top" in t and self._over(here, t["top"]) and t["top"]["center"][2] < here[2] + 0.02])
             Q = np.c_[P[:, :2], np.clip(P[:, 2] - P[:, 2].min() + base, base, base + 0.06)]
             w.place(item, [*pose[0][:2], base], pose[1], points=Q)
             self.shape(item)
-            self.ctx.note("let go where it can't be seen", item=item, off_mm=self.off(item))
+            self.ctx.note("not seen where it was let go", item=item, clear_view=clear, off_mm=self.off(item))
         else:
-            self.ctx.note("not where it was let go", item=item)
+            Q = self.ctx.truth.surface_points(item).mean(0)
+            self.ctx.note("not where it was let go", item=item, let_go_at=here.round(2).tolist(), really_at=Q.round(2).tolist(), base=np.round(self.b.at, 2).tolist())
         return item in seen
 
     @staticmethod
