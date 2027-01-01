@@ -31,6 +31,8 @@ These are clock times for one Claude thread, most of it spent waiting for simula
 
 ## Results
 
+This section is with exact positions from the simulator. For the robot finding everything by camera, see the next one.
+
 Corrected on 2026-12-30 at about 10:00 UTC. The first version of this table was made with MuJoCo's sleep on, which can freeze a thing
 that is nearly still, even one just starting to tip. Now nothing sleeps in this scene. The three middle columns count the
 checks passed, of eight: as first published, the same code with nothing asleep, and the code as it is now.
@@ -61,7 +63,32 @@ The last four columns are for the code as it is now. Layouts differ in where the
 
 ## Finding everything by camera
 
-Whole runs are still going; results follow here.
+Whole runs, 2027-01-01, one per layout, everything found by camera (`af8420e`, `sim/litter_box/film.py <robot> <seed> --no-film`):
+
+| Robot | Layout | Clumps out | Checks passed | Scoops | Robot time | What went wrong |
+|---|---|---|---|---|---|---|
+| tall_onepost | 0 | 3 of 4 | 6 of 8 | 12 | 14 min | one clump missed; lid lay 7 mm off and didn't drop onto the box |
+| tall_onepost | 1 | 0 of 4 | stopped | 0 | | let go of the lid: closing moved the hand 8.7 mm, 8 were allowed |
+| tall_onepost | 2 | 4 of 4 | **8 of 8** | 12 | 14 min | |
+| tall_onepost | 3 | 4 of 4 | **8 of 8** | 10 | 12 min | |
+| pitch_onepost | 0 | 1 of 4 | stopped | 14 | | box 9 to 13 cm from where it was thought to be, not found; combed blind, dropped the scoop |
+| pitch_onepost | 1 | 4 of 4 | 6 of 8 | 8 | 16 min | only 71% combed, rest out of reach; scoop put back 6 cm off its place, hand pressed on the stand |
+| pitch_onepost | 2 | 4 of 4 | 6 of 8 | 12 | 16 min | an elbow brushed the box for 0.25 s |
+| pitch_onepost | 3 | 4 of 4 | stopped | 11 | | no clear route to the scoop's stand, so lid and bag weren't done |
+
+Three of these were run again after fixing what stopped them (`0d34d27` for the first two, `e7ac3b9` for the last):
+
+| Robot | Layout | Clumps out | Checks passed | Scoops | Robot time | What went wrong |
+|---|---|---|---|---|---|---|
+| tall_onepost | 1 | 4 of 4 | **8 of 8** | 11 | 13 min | |
+| pitch_onepost | 3 | 4 of 4 | stopped | 11 | | again no clear place to stand for putting the scoop back, also after backing out; open |
+| pitch_onepost | 0 | 2 of 4 | stopped | 12 | | box now found to 1 cm from afar, but 6 cm off again after fetching the scoop, and the base drove into its corner (600 N for 0.4 s); 80% combed; scoop dropped 29 cm off its place; open |
+
+Counting each layout's latest run, everything by camera: tall_onepost passes three of four, pitch_onepost none of four, though it got all four
+clumps out on three. Runs, their looks and two videos: `/mnt/project-files/home-robotics-sim/litter_box/by_camera/`.
+
+All four layouts were used while building this, so none of them is a fair test of a new room, and one run each says little
+about how often it works. With exact positions (above) each robot passed three of four.
 
 How it works (`HOMEBOT_EYES=1`, `homebot/eyes.py`, `sim/household/litter_box.py`, `sim/household/trash_can.py`):
 
@@ -73,8 +100,29 @@ How it works (`HOMEBOT_EYES=1`, `homebot/eyes.py`, `sim/household/litter_box.py`
 - **The clumps are not looked for.** Most are buried and no camera can see them. The scoop combs the whole bed blind in overlapping lanes along the
   floor of the box, and the robot looks at the scoop after each one. A lane that brought something up is combed again.
   It stops when at least 92% of the bed has been combed without a find; the corners are out of the scoop's reach. The earlier version was told where each
-  clump lay, so it needed 4 scoops; this one needs about 11 to 15.
+  clump lay, so it needed 4 scoops; this one needs 8 to 14.
 - The box is the robot's landmark: nothing else in this room is on its map, and its idea of its own place drifted by 5 cm until it used the box.
+
+What the whole runs taught, beyond the first version:
+
+- A blue-grey can behind the blue scoop was taken for part of it, and each further look made it worse, up to 60 degrees. Colours have to be
+  told apart from everything they can be seen in front of.
+- A thing seen 3 cm from where it was expected was found only halfway there (the expectation holds the fit back). Now it is fitted again from there.
+- Both fingers brushing the box's rim made the robot believe it carried the box. `stays` rules that out for a thing that is never lifted.
+- Between two close poses a folding arm may swing its elbow right over. It knocked the scoop out of the hand. Such a move now takes a planned way.
+- Carrying the clump, half a turn of the shoulder in a second flung it off. The move now takes as long as the turn needs.
+- Wedged between box and can, hardly any route is clear. It now backs out to open floor first.
+
+Open:
+
+- **The lid is the weak spot.** Its corner tabs leave 5 mm of play, and the looks leave 3 to 6 mm. Shifting it about while pressing down does nothing:
+  it stays where it lies and the fingers slide on the handle. Lifting it between tries made it wander. Sloped edges on the lid, as many real ones have, would likely solve this.
+  Not tried.
+- After a drive of 3 m the robot is 4 to 9 cm off until it sees the box again.
+- pitch_onepost, layout 0: the base drove into the box because its place was 6 cm and 3 degrees off by then, 30 s after the last look at it. Looking
+  once more before driving close should help; not tried. A real base should also stop on contact; this one doesn't yet.
+- pitch_onepost, layout 3: finding a place to stand for putting the scoop back.
+- The new arms can't reach every part of the box, and their elbows come close to its rim.
 
 Still passed on from the simulator: the joints, which finger touches what, where the scoop's stand is (fixed), and the shapes and colours
 of everything. The colours were picked to be easy to tell apart (red tape, blue scoop, dark clumps on pale litter). A grey scoop or pale
