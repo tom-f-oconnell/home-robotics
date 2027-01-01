@@ -35,6 +35,16 @@ MARKERS = cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DI
 _keen = cv2.aruco.DetectorParameters()
 _keen.adaptiveThreshWinSizeMin, _keen.adaptiveThreshWinSizeMax, _keen.adaptiveThreshWinSizeStep = 5, 65, 12
 KEEN = cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50), _keen)
+
+
+def finer(grey, uv, r=4):
+    """Corners to a fraction of a pixel. Those at the picture's border or beyond it (OpenCV refuses them) stay as they are."""
+    uv = np.array(uv, np.float32)
+    h, w = grey.shape
+    ok = ((uv > r + 1) & (uv < [w - r - 2, h - r - 2])).all(1)
+    if ok.any():
+        uv[ok] = cv2.cornerSubPix(grey, uv[ok].reshape(-1, 1, 2).copy(), (r, r), (-1, -1), (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.01)).reshape(-1, 2)
+    return uv
 GARMENT = [f"garment_h{i}" for i in range(1, dr.SEGMENTS)]
 
 
@@ -202,8 +212,7 @@ class Sight(belief.Belief):
         if len(got) < (2 if held else 1):  # one marker alone put the tray in the hand up to 5 cm off, even where it fitted well:
             return None  # how the hand held it at the last good look is the better guide then
         g = cv2.GaussianBlur(part, (0, 0), 1.0)
-        uv = np.vstack([cv2.cornerSubPix(g, q.reshape(-1, 1, 2).astype(np.float32).copy(), (4, 4), (-1, -1),
-                                         (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.01)).reshape(-1, 2) for q, _ in got])
+        uv = finer(g, np.vstack([q.reshape(-1, 2) for q, _ in got]))
         uv = (uv + 0.5) / 2 - 0.5 + [u0, v0]
         P = np.vstack([c for _, c in got])
         p0, R0 = self.tray_at
