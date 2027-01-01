@@ -18,7 +18,7 @@ difference of one or two means little.
 | Unload dishes, layouts 18 to 20 | 32 of 32 | 31 of 32 | by camera |
 | Cutlery into its drawer, same layouts | 17 of 25 | 15 of 25 | by camera |
 | The same from a slotted, sorted basket, other layouts | 45 of 52 | 49 of 52 | by camera |
-| Bowls, wide fingers | 31 of 32 | 29 of 32 | by camera |
+| Bowls, with the 18 cm wider hand | 31 of 32 | 29 of 32 | by camera |
 | Start and reopen the dishwasher | 2 of 2 | 3 of 3 | by camera |
 | Cat's water and dry food, new layouts | 3 of 3 | 2 of 3; the third passed after a fix | by camera |
 | Wet cat food, first try on new layouts | 4 of 4 | 2 of 4; both passed when run again | by camera |
@@ -263,5 +263,5 @@ In simulation it reaches 10 of 12 cupboard spots (stock: 0) and holds 1 kg (2.2 
 - Sellers disagree on the V4 DM-J4340's rated torque: 12 N·m or 14 N·m. The simulation
   assumes 12.
 - The shoulder yaw motors ($250) can't simply be dropped: without them no dish got onto the
-  shelf in simulation. Still open: whether both arms should share one lift. The [wider fingers](../README.md#lift-35-cm-taller-and-wider-fingers-with-flat-pads-about-95) can be added
+  shelf in simulation. Still open: whether both arms should share one lift. The [wider hand](../README.md#the-wider-hand) can be added
   to this one for about $30.
