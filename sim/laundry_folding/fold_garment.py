@@ -144,6 +144,7 @@ LEG_SHORT = 0.03
 # On the pitch arms, the only ones that fold this way by default, both passed 6 of 10; 3 cm is kept as the one also run at the usual friction.
 HEM_FIRST_PAST = 0.03
 HEM_STRETCH = 1.1
+DRAW_HOLD = 2.5  # s
 # Spreading the hands less, only to the hem's flat width, was tried and removed: 12 of 22 against 14 (hal, 2026-12-30,
 # docs/runs/hemflat_pads_1230). The corners come in by about 4 cm when the hands open either way.
 TURNED_INSET = 0.012  # m
@@ -932,6 +933,11 @@ class Episode:
         self.move(1.0 if arc else 1.5, {s: (drop[s], odir[s]) for s in sides}, leans={s: 0.0 for s in sides})
         self.note("at drop", near_fingers={s: self.caught(s) for s in sides}, keys=self.keys(),
                   **self.cloth_by(sides))
+        if getattr(self, "drawing", False):
+            # Pulled along its length, a strip's far end had not moved yet when the hands arrived; as they opened, the near end sprang back by
+            # 3 cm and the far end came on by 5 (hal, adult44_roll_legs_tall). So hold on until the cloth has come after.
+            self.wait(DRAW_HOLD)
+            self.note("held on", near_fingers={s: self.caught(s) for s in sides}, keys=self.keys())
         if square and self.square == "even":
             drop = self.even_out(drop, odir)
         if self.drag_back:
