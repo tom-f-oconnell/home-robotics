@@ -52,7 +52,7 @@ def _goto(ctx, hand, way, ignore, label, facing=None):
     return drive(ctx, plan.base, label)
 
 
-def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), room=0.008, stiff=False, refused=()):
+def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), room=0.008, stiff=False, refused=(), fits=None):
     """Like _goto and then on to way[0], for a tool from which something hangs or will hang: stand where the hand does
     the whole way without any joint turning fast (close to the shoulder, or at a joint's end, the hand
     swerves by a centimetre, enough to hit the stand and lose what hangs). `front`: the side
@@ -77,6 +77,7 @@ def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), 
     looks = [(c, b, False) for c in turns for b in ((here,) if not stiff else ()) + tuple(b for _, b in spots)]
     if loose:  # nothing hangs from it: the hand may tilt on its way there, so any arm shape will do
         looks += [(c, b, True) for c in turns for b in (here, *(b for _, b in spots))]
+    unfit = []
     for turn, b, anew in looks:
         if b != here and r.keep_out is not None and r.keep_out(*b):
             continue
@@ -90,6 +91,11 @@ def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), 
         line = r.arm_line(hand, poses, base=b, seed=seed, ignore=ignore, tol=0.005, tries=6, joint_step=turn, self_gap=room)
         if line is None:
             continue
+        if fits is not None and not fits(line[-1][-1]):
+            unfit.append(b)
+            if len(unfit) < 25:
+                continue
+            return _goto_calmly(ctx, hand, way, ignore, label, front, turns, room, stiff, refused)  # then any will have to do
         if b != here:
             fail = drive(ctx, b, label)
             if fail:
@@ -109,10 +115,12 @@ def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), 
                     if len(refused) > 2:
                         raise
                     ctx.note(f"{label}: arms too close", why=str(e))
-                    return _goto_calmly(ctx, hand, way, ignore, label, front, turns, room, stiff, (*refused, r.base_pose()))
+                    return _goto_calmly(ctx, hand, way, ignore, label, front, turns, room, stiff, (*refused, r.base_pose()), fits)
         elif not r.swing_to_pose(hand, way[0], carried=item_bodies(ctx, ctx.memory["held"][hand]) if busy else (), joints=line[0][0]):
             continue
         return None
+    if unfit:
+        return _goto_calmly(ctx, hand, way, ignore, label, front, turns, room, stiff, refused)
     ctx.note(f"{label}: no calm way", why=r.last_unreachable)
     return _fail("no_calm_way")
 
@@ -186,6 +194,53 @@ def _still_hanging(ctx, tool):
                   real_robot="wrist camera; if it is gone, stop: a sharp lid lies somewhere")]
 
 
+def _tip_ways(r, h, spot, R, toe, fwd, deg, base):
+    """Ways for hand `h`, pointing down as R with a tool whose toe points along `toe`, to tilt over `spot` by `deg` until what
+    hangs from the toe slides off. `fwd`: the way the robot faces, `base`: where it stands."""
+    ways = []
+    m = -1.0 if h == "left" else 1.0
+    turns = (0.0, 0.45 * m, 0.35 * m, 0.55 * m)
+    if r.folding_arms:  # such an arm only tilts the hand in the upright plane through its shoulder
+        bx, by, w0 = base
+        to_shoulder = (rot_about(UP, w0) @ np.array([*r.shoulder(h)[:2], 0.0]) + [bx, by, 0] - spot) * [1, 1, 0]
+        to_shoulder /= np.linalg.norm(to_shoulder)
+        turns = (float(np.arctan2(np.cross(-fwd, to_shoulder)[2], -fwd @ to_shoulder)),)
+    for turn in turns:
+        t = rot_about(UP, turn) @ -fwd
+        steep = rot_about(UP, np.arctan2(t[1], t[0]) - np.arctan2(toe[1], toe[0])) @ R
+        tilt = lambda a, steep=steep, t=t: rot_about(np.cross(t, -UP), np.radians(a)) @ steep  # noqa: E731
+        s1 = spot + UP * 0.06 + t * 0.05  # the lid slides off half way through the tilt: then it drops within 5 cm of `spot`
+        ways.append([(s1 + UP * 0.12, steep), (s1, tilt(deg / 3)), (s1, tilt(deg)), (s1 + UP * 0.32, tilt(deg))])
+    return ways
+
+
+def _pedal_stand(ctx, container, gap=0.0):
+    """Base pose `gap` in front of a trash can's pedal (below 0: leaning on it), and the way it faces."""
+    q, Q = ctx.world.pose(container)
+    ped = ctx.tools.get(container)["pedal"]
+    end, out = q + Q @ np.array(ped["end"], float), Q @ np.array(ped["out"], float)
+    at = end[:2] + out[:2] * (0.069 + 0.060 + gap)
+    return (float(at[0]), float(at[1]), float(np.arctan2(-out[1], -out[0]))), -out
+
+
+def _can_tip(ctx, hand, item, container, R, q):
+    """Whether an arm in the shape q, hand turned as R on a tool, can later tip what hangs from it into that trash can.
+    Nothing can change the arm's shape on the way without tilting the hand, so this has to be right when it takes the tool."""
+    r = ctx.robot
+    base, fwd = _pedal_stand(ctx, container, -0.07)
+    c = ctx.world.container_opening(container)[0]
+    toe = ctx.world.pose(item)[1] @ np.array(ctx.tools.get(item)["toe"]["points"], float)
+    ign = item_bodies(ctx, item) + item_bodies(ctx, container)
+    left = np.cross(UP, fwd) * (1.0 if hand == "left" else -1.0)
+    for z in (0.10, 0.20):
+        for w in _tip_ways(r, hand, c + UP * z, R, toe, fwd, 90, base):
+            carried = (np.array([base[0], base[1], 1.30]) + fwd * 0.28 + left * 0.20, w[0][1])
+            line = [carried, (np.array([*w[0][0][:2], 1.30]), w[0][1]), *w]
+            if r.arm_line(hand, line, base=base, seed=q, ignore=ign, tol=0.012, joint_step=0.7, self_gap=0.006) is not None:
+                return True
+    return False
+
+
 def _fold(ctx):
     """Fold the arms for a drive. A hand with something hanging from its tool keeps pointing down as it does
     now (folding would tip it off) and only comes in close to the robot, slowly. Returns a failed result or None."""
@@ -224,10 +279,11 @@ def _front(ctx, item):
 @skill(start="the hand is empty; the tool hangs by its flange in a stand that is open to the front",
        success="the hand holds the tool, out of the stand and at least 5 cm higher",
        recovery="look where the tool hangs and grip again", hands="one", status="candidate", tags=("tool", "pick", "stand"))
-def take_tool(ctx, item, hand="left", point="handle", lift=0.010, out=0.09, up=0.08):
+def take_tool(ctx, item, hand="left", point="handle", lift=0.010, out=0.09, up=0.08, tip_into=None):
     """Take a hanging tool from its stand: grip the handle from above, lift it off the prongs, bring it
     out to the front, then up. Works with something hanging from the tool, which would not pass
-    between the prongs."""
+    between the prongs. `tip_into`: the trash can it will be tipped into next (throw_away), so that the arm
+    takes it in a shape that can do that."""
     r = ctx.robot
     park_idle(ctx, hand)
     looking.calibrate(ctx, hand)
@@ -238,7 +294,8 @@ def take_tool(ctx, item, hand="left", point="handle", lift=0.010, out=0.09, up=0
         nonlocal p, way
         p, R = grasp_tcp(ctx, item, point)
         way = [(p + UP * 0.08, R), (p, R), (p + UP * lift, R), (p + UP * lift + f * out, R), (p + UP * (lift + up) + f * out, R)]
-        return _goto_calmly(ctx, hand, way, item_bodies(ctx, item), "to the tool", f)
+        return _goto_calmly(ctx, hand, way, item_bodies(ctx, item), "to the tool", f,
+                            fits=(lambda q: _can_tip(ctx, hand, item, tip_into, R, q)) if tip_into and r.folding_arms else None)
 
     fail = looking.arriving(ctx, [item], go)
     if fail:
@@ -547,7 +604,8 @@ def put_in_holder(ctx, item, holder, hand="right", point="top", lift=0.08):
         out /= np.linalg.norm(out)
     e = float(np.linalg.norm(c - seat))
     turned = float(np.degrees(np.arccos(np.clip((C @ peel) @ out, -1, 1))))
-    checks += [Check("seat_error_mm", e < 0.004, round(e * 1000, 1), 4, "sim_state", real_robot="wrist camera"),
+    most = 6 if looking.seeing(ctx) else 4  # mm. The lips still hold it, and the next step finds the can again with the wrist camera
+    checks += [Check("seat_error_mm", e < most / 1000, round(e * 1000, 1), most, "sim_state", real_robot="wrist camera"),
                Check("tab_direction_deg", turned < 12, round(turned, 1), 12, "sim_state", real_robot="wrist camera sees the tab")]
     return SkillResult.from_checks(checks, "put_in_holder:")
 
@@ -797,10 +855,14 @@ def stir_round(ctx, item, tool, hand="left", turns=1.15, gap=0.002, above_bottom
         r.stream_hand(hand, at(a0, z(t), 0), dt)
     for t in np.linspace(0, 1, 40):
         r.stream_hand(hand, at(a0, above_bottom, t), dt)
-    n = int(turns * 2 * np.pi * rad / speed / dt)
-    for k in range(n):
-        r.stream_hand(hand, at(a0 + turns * 2 * np.pi * (k + 1) / n, above_bottom), dt)
-    a1 = a0 + turns * 2 * np.pi
+    a1, rounds = a0, 0
+    for k in (1.0, 1.0 + 1.5 * gap / rad, 1.0 + 2.5 * gap / rad):  # closer to the wall, up to lightly against it, if some food still sticks
+        n = int(turns * 2 * np.pi * rad / speed / dt)
+        for i in range(n):
+            r.stream_hand(hand, at(a1 + turns * 2 * np.pi * (i + 1) / n, above_bottom, k), dt)
+        a1, rounds = a1 + turns * 2 * np.pi, rounds + 1
+        if ctx.world.food_loose(item) > 0.99:
+            break
     for t in np.linspace(1, 0, 30):
         r.stream_hand(hand, at(a1, above_bottom, t), dt)
     for t in np.linspace(1, 0, 40):
@@ -808,7 +870,7 @@ def stir_round(ctx, item, tool, hand="left", turns=1.15, gap=0.002, above_bottom
     r.move_hands({hand: at(a1, top + 0.10, 0)}, 0.6)
     loose = float(ctx.world.food_loose(item))
     return SkillResult.from_checks([Check("food_loose", loose > 0.99, round(loose, 2), 1.0, "sim_state", real_robot="wrist camera looks in; how hard the spoon was to move")]
-                                   + holding_checks(ctx, tool, [hand]), "stir:")
+                                   + holding_checks(ctx, tool, [hand]), "stir:", {"rounds": rounds})
 
 
 # ------------------------------------------------------------------------------ the trash can
@@ -822,18 +884,12 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
     a tool in it with something hanging from its toe) turns level so that the thing slides off, and
     keeps the tool. Then up, and back off the pedal. `things`: bodies that should end up inside."""
     r = ctx.robot
-    tc = ctx.tools.get(container)
-    ped = tc["pedal"]
-    nose = 0.069 + 0.060
     fwd = None
 
     def go(short=0.0):
         nonlocal fwd
-        q, Q = ctx.world.pose(container)
-        end, out = q + Q @ np.array(ped["end"], float), Q @ np.array(ped["out"], float)
-        fwd = -out
-        before = end[:2] + out[:2] * (nose + gap + short)
-        return drive(ctx, (float(before[0]), float(before[1]), float(np.arctan2(-out[1], -out[0]))), "in front of the pedal")
+        before, fwd = _pedal_stand(ctx, container, gap + short)
+        return drive(ctx, before, "in front of the pedal")
 
     fail = _fold(ctx)
     if not fail and looking.seeing(ctx):  # look at it from further off first: in the wrong place there is no room to stand so close
@@ -870,20 +926,7 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
                     if h in tip:
                         toe = np.array(ctx.tools.get(ctx.memory["held"][h])["toe"]["points"], float)
                         toe = R @ ctx.memory["tool_in_hand"][h]["rel"][1].T @ toe  # level while the hand points down
-                        ways = []
-                        m = -1.0 if h == "left" else 1.0
-                        turns = (0.0, 0.45 * m, 0.35 * m, 0.55 * m)
-                        if r.folding_arms:  # such an arm only tilts the hand in the upright plane through its shoulder
-                            bx, by, w0 = r.base_pose()
-                            to_shoulder = (rot_about(UP, w0) @ np.array([*r.shoulder(h)[:2], 0.0]) + [bx, by, 0] - spot) * [1, 1, 0]
-                            to_shoulder /= np.linalg.norm(to_shoulder)
-                            turns = (float(np.arctan2(np.cross(-fwd, to_shoulder)[2], -fwd @ to_shoulder)),)
-                        for turn in turns:
-                            t = rot_about(UP, turn) @ -fwd
-                            steep = rot_about(UP, np.arctan2(t[1], t[0]) - np.arctan2(toe[1], toe[0])) @ R
-                            tilt = lambda a, steep=steep, t=t: rot_about(np.cross(t, -UP), np.radians(a)) @ steep  # noqa: E731
-                            s1 = spot + UP * 0.06 + t * 0.05  # the lid slides off half way through the tilt: then it drops within 5 cm of `spot`
-                            ways.append([(s1 + UP * 0.12, steep), (s1, tilt(deg / 3)), (s1, tilt(deg)), (s1 + UP * 0.32, tilt(deg))])
+                        ways = _tip_ways(r, h, spot, R, toe, fwd, deg, r.base_pose())
                     else:
                         flats = [tcp_frame(fwd, right)]
                         flats.append(flats[0] @ np.diag([-1.0, -1.0, 1.0]))

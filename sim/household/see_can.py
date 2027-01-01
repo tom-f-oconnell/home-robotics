@@ -125,6 +125,8 @@ class CanFinder:
         s = self.last = self.find(frames, guess, item)
         if s is None or s.rim < self.least[0] or (s.food is not None and s.food != item):
             return None
+        if not self.lid and self.colours and item in self.colours and s.food is None:
+            return None  # from afar many round things look like a can: its side has to show
         if self.lid and (s.tab < self.least[1] or s.tab < s.second + 0.10):
             return None
         return s.pos, outlines.turned(guess[1], s.yaw)
