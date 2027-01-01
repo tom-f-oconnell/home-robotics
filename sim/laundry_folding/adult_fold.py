@@ -45,6 +45,7 @@ STRIP = 0.28  # m, width of a top with its sides in (fits a drawer 40 cm deep tw
 MAX_SIZE = (0.32, 0.36)  # m, a little over the 30 x 32 cm the drawers were planned for: the trousers are 30 x 32 at best
 FILL = 0.8
 MIN_FLAP = 0.06  # m, a top's side narrower than this can't be turned over: narrow tops get a narrower strip
+NEAR_END = 0.17  # m, the end of a strip lies this far away to be turned over from the table's short end; at 0.15 the pitch arms, close together, dip into the table
 FAR = 0.52  # m, no hand lays anything down further away than this
 SIDE_Y = 0.42  # m, nor grabs a long side further to the left or right than this
 HAND_Y = 0.20  # m, a hand working alone covers y from -0.15 to 0.55 on its own side: the middle of that
@@ -76,17 +77,25 @@ class Adult:
     SIZE = "adult"
     tip = TIP
 
-    def drive(self, turn=False, along=0.0, swing=0.0):
+    def drive(self, turn=False, along=0.0, swing=0.0, to_end=0):
         """To the other side of the table (`turn`), or `along` metres to the robot's left, or round the table's middle by `swing` rad, which
-        turns the cloth by as much the other way. The table itself stays straight here: its edge would come nearer on one side, 3 cm at the shoulders for 10 degrees."""
+        turns the cloth by as much the other way. The table itself stays straight here: its edge would come nearer on one side, 3 cm at the shoulders for 10 degrees.
+        `to_end`: to the table's short end on the robot's left (1) or right (-1), which is taken to be 7 cm beyond the cloth's end."""
         self.park()
 
         def how(xy):
             if swing:
                 a, b = np.cos(swing), np.sin(swing)
                 return (np.asarray(xy, float) - [MIDDLE, 0]) @ np.array([[a, -b], [b, a]]) + [MIDDLE, 0]
+            if to_end:
+                return (np.asarray(xy, float) @ np.array([[0, to_end], [-to_end, 0]])) + shift
             return np.asarray(xy, float) * (-1 if turn else 1) + [2 * MIDDLE if turn else 0, -along]
 
+        if to_end:
+            shift = np.zeros(2)
+            seen = how(self.plan_cloth()[:, :2])
+            shift = np.array([NEAR_END - np.quantile(seen[:, 0], 0.005), -np.quantile(seen[:, 1], [0.005, 0.995]).mean()])
+            self.turn_table()
         c = self.cloth().copy()
         c[:, :2] = how(c[:, :2])
         self.put_cloth(c)
@@ -94,7 +103,7 @@ class Adult:
         if self.eyes is not None:
             self.eyes.moved(how)
         self.drives += 1
-        self.note("drove", to_other_side=turn, along_mm=round(along * 1000), swing_deg=round(float(np.degrees(swing))), keys=self.keys())
+        self.note("drove", to_other_side=turn, to_short_end=to_end, along_mm=round(along * 1000), swing_deg=round(float(np.degrees(swing))), keys=self.keys())
         self.wait(0.3)
 
     def line_up(self):
@@ -124,6 +133,13 @@ class Adult:
     begin = None  # (cut recording, fold): start with the trousers' ends from there, see --ends-from
     first_cut = None  # --before: the recording with the first fold, if `begin` starts later
     laid = ()  # where the hands left the edge of the leg on top, seen from where the robot is now
+
+    def turn_table(self):
+        """The simulated table as it lies for a robot at its short end: as deep as it was long."""
+        (x0, x1), (y0, y1) = TABLE["x"], TABLE["y"]
+        fn.TABLE.update(x=(x0, x0 + y1 - y0), y=((x0 - x1) / 2, (x1 - x0) / 2))
+        if hasattr(self.sim, "turn_table"):
+            self.sim.turn_table()
 
     def put_cloth(self, c):
         if len(self.qpos_frames) < self.replay_until:
@@ -547,13 +563,26 @@ class Adult:
             self.drive(turn=True)  # the ends are turned over from the side where the strip is nearer
         self.line_up()
         c = self.plan_cloth()
-        lo, hi = np.quantile(c[:, 1], [0.005, 0.995])
-        third = (hi - lo) / 3
-        hem = 1 if self.plan_keys()[4:6, 1].mean() > self.plan_keys()[:2, 1].mean() else -1
-        at = self.end_over(hem, (hi if hem > 0 else lo) - hem * third)
-        end = (lo if hem > 0 else hi) - at
-        self.end_over(-hem, end + hem * third)
+        wide = {e: np.ptp(np.quantile(c[e * c[:, 1] > np.quantile(e * c[:, 1], 0.995) - 0.1, 0], [0.01, 0.99])) for e in (1, -1)}
+        self.note("ends", left_mm=round(wide[1] * 1000), right_mm=round(wide[-1] * 1000))
+        self.roll_up(max(wide, key=wide.get))  # two hands need room beside each other
         self.park()
+
+    def roll_up(self, end):
+        """Fold a strip up from its end on the robot's left (1) or right (-1), from the table's short end, as the sides are: both hands at the
+        near edge. From the long side only one hand reaches an end, and gathers it into a fan (hal, adult39_ends_tall)."""
+        self.drive(to_end=end)
+        for _ in range(8):
+            c = self.plan_cloth()
+            long = float(np.ptp(np.quantile(c[:, 0], [0.005, 0.995])))
+            if long <= MAX_SIZE[1] - 0.02:
+                break
+            lo, hi = np.quantile(c[c[:, 0] < np.quantile(c[:, 0], 0.005) + 0.1, 1], [0.01, 0.99])
+            out = 0.045 if hi - lo > 0.24 else 0.03
+            ys = [lo + out, hi - out]
+            self.draw(ys, NEAR_END)
+            near = float(np.median([self.edge(y) for y in np.linspace(*ys, 9)]))
+            self.harder(self.across, ys, min(0.5 * (near + self.inset + FAR), near + long / 2))
 
     def halve(self):
         """Fold a strip that is wider than the pass rule allows in half along its length, both hands at its near side."""
@@ -578,7 +607,7 @@ class Adult:
         near = max(near, 0.15)  # nearer, the pitch arms miss it by 5 mm
         mid = 0.5 * sum(ys)
         for _ in range(2):
-            by = max(ys, [mid - 0.17, mid + 0.17], key=lambda p: sum(self.edge(y) for y in p) - 0.02 * (p is not ys))  # where it lags
+            by = ys if np.ptp(ys) < 0.4 else max(ys, [mid - 0.17, mid + 0.17], key=lambda p: sum(self.edge(y) for y in p) - 0.02 * (p is not ys))  # where it lags
             grab = {s: np.array([self.edge(y) + self.inset, y, fg.TT]) for s, y in zip("rl", sorted(by))}
             most = min(self.edge(y) for y in np.linspace(*sorted(ys), 15)) - 0.13  # what is nearest already stays within reach
             drop = {s: np.array([max(near + self.inset, g[0] - most), g[1], fg.TT]) for s, g in grab.items()}

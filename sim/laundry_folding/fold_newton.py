@@ -382,6 +382,17 @@ class FoldSim:
         self.gravity_zero = wp.zeros(self.model.gravity.shape[0], dtype=wp.vec3, device=dev)
         self.gravity_earth = wp.full(self.model.gravity.shape[0], wp.vec3(0.0, 0.0, -9.81 * CM), dtype=wp.vec3, device=dev)
 
+    def turn_table(self):
+        """Put the table where TABLE says now."""
+        (x0, x1), (y0, y1), m, i = TABLE["x"], TABLE["y"], self.model, self.table_shape
+        half = CM * 0.5 * np.array([x1 - x0, y1 - y0, TABLE_TOP])
+        for a, v in ((m.shape_scale, half), (m.shape_transform, [CM * (x0 + x1) / 2, CM * (y0 + y1) / 2, half[2], 0, 0, 0, 1]),
+                     (m.shape_collision_radius, float(np.linalg.norm(half))), (m.shape_collision_aabb_lower, -half), (m.shape_collision_aabb_upper, half)):
+            n = a.numpy().copy()
+            n[i] = v
+            a.assign(n)
+        self.table_box = (wp.vec3(CM * x0, CM * y0, 0.0), wp.vec3(CM * x1, CM * y1, CM * TABLE_TOP))
+
     def set_robot_target(self, joint_values: dict[str, float]):
         q = self.state_0.joint_q.numpy().copy()
         for name, v in joint_values.items():
