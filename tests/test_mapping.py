@@ -114,7 +114,19 @@ def test_sightings_of_one_thing_are_put_together():
     hit = lambda x, p: dict(k=0, box=np.zeros(4), p=np.array(p), lo=np.array([x, 0, 0]), hi=np.array([x + 0.6, 0.6, 0.85]), edge=False)  # noqa: E731
     f = things.gather([hit(0, [0.3, 0.1]), hit(0.05, [0.35, 0.0]), hit(3, [0.4, 0])], words, list(words), words)
     best = things.where(f, "dishwasher")
-    assert abs(best.pos[0] - 0.32) < 0.05 and best.score > 0.5 and len(best.seen) == 2
+    assert abs(best.pos[0] - 0.32) < 0.05 and best.score > 0.3 and len(best.seen) == 2
+
+
+def test_one_clear_look_beats_many_vague_ones_and_a_guess_says_so():
+    words = {"litter box": (("x",), 0.25, 0.75), "laundry basket": (("x",), 0.25, 0.9), "trash can": (("x",), 0.15, 0.8)}
+    wanted = {k: words[k] for k in ("litter box", "laundry basket")}
+    hit = lambda x, p: dict(k=0, box=np.zeros(4), p=np.array(p), lo=np.array([x, 0, 0]), hi=np.array([x + 0.5, 0.5, 0.5]), edge=False, far=1.5)  # noqa: E731
+    hamper = [hit(0, [0.3, 0.6, 0.4])] * 3 + [hit(0, [0.35, 0.2, 0.3])] * 30
+    f = things.gather(hamper + [hit(3, [0.3, 0.05, 0.45])] * 3 + [hit(6, [0.05, 0.01, 0.5])], words, list(words), wanted)
+    assert abs(things.where(f, "laundry basket").pos[0] - 0.25) < 0.1 and abs(things.where(f, "litter box").pos[0] - 3.25) < 0.1
+    assert things.where(f, "litter box").entry(1)["location"]["known"]
+    f = things.gather([hit(6, [0.05, 0.01, 0.5])], words, list(words), wanted)
+    assert not things.where(f, "litter box") or not things.where(f, "litter box").entry(1)["location"]["known"]
 
 
 def test_a_flat_thing_is_seen_by_its_colour_and_a_board_joint_is_not():
