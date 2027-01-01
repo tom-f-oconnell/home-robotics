@@ -40,7 +40,7 @@ from unload_full import find, slide_racks  # noqa: E402
 from belief import of as belief_of  # noqa: E402  (its folder is on the path once al is there)
 
 g, scene = al.g, al.scene
-FIRST = {"cutlery": 0, "plate": 1}  # lower rack: the plates would be in the way of the basket
+FIRST = {"cutlery": 0, "plate": 1, "hollow": 2}  # lower rack: the plates would be in the way of the basket
 
 
 def order(items, targets):
@@ -110,6 +110,48 @@ def front_first(todo, targets) -> list:
     return todo
 
 
+PLATES_TO = {"dinner_plate": 0.06, "side_plate": 0.03}  # m: with the bowl stands, slots further right are taken
+
+
+def make_room(lay, bowl):
+    """Bowls go into printed stands in the lower rack (sim/bowl_placement), one behind the other, back one first.
+    Plates that would stand there get another slot of their row. Returns what is left without a place."""
+    sys.path.insert(0, str(ROOT / "sim" / "bowl_placement"))
+    import robot_bowls as rb
+
+    rb.P.use_bowl(bowl)
+    rb.P.STAND_AT = rb.STANDS
+    shape, out, targets = rb.P.Shape(bowl), [], lay.rack_targets
+    bowls = [i for i in lay.items if i.type == "bowl"]
+    for k, it in enumerate(bowls):
+        t = targets.pop(it.name)
+        it.name = t.name = f"bowl_{k}"
+        t.where, t.pos = "dishwasher_lower", np.array([*rb.P.stand_spot(shape, *rb.STANDS[k]), 0.1])
+        targets[it.name] = t
+    for t, to in PLATES_TO.items():
+        x0, _ = scene.PLATE_ROWS[t]
+        mine = [targets[i.name] for i in lay.items if i.type == t]
+        free = [x for x in (x0 + scene.PLATE_PITCH * k for k in range(5)) if x < to and all(abs(x - q.pos[0]) > 0.01 for q in mine)]
+        for q in mine:
+            if q.pos[0] > to:
+                if free:
+                    q.pos = np.array([free.pop(0), *q.pos[1:]])
+                else:
+                    out.append(q.name)
+    lay.items = [i for i in lay.items if i.name not in out]
+    spots = al.free_spots
+    al.free_spots = lambda env, name: [p for p in spots(env, name) if p[0] < PLATES_TO.get(env._item_type[name], 1.0)]
+    return out
+
+
+def bowl_washed(env, name) -> bool:
+    """In the lower rack, its opening at least 10 degrees below level."""
+    b = env.model.body(name).id
+    o, Rr = env.frame_pose("lower_rack")
+    p = Rr.T @ (env.data.xpos[b] - o)
+    return bool(np.abs(p[:2]).max() < 0.27 and 0 < p[2] < 0.3 and env.data.xmat[b][8] < -0.17)
+
+
 def put(m, d, name, pos, quat):
     j = m.body(name).jntadr[0]
     a, v = m.jnt_qposadr[j], m.jnt_dofadr[j]
@@ -175,7 +217,7 @@ def assign(items, targets) -> None:
 
 
 def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True, handed=False, eyes=None,
-        localize=False, only=None, save=None):
+        localize=False, only=None, save=None, stand=None):
     """push_racks: the robot slides the racks itself (sim/dishwasher_cycle); else the simulator does.
     handed: the simulator hands it one dish at a time, else all stand on the counter from the start.
     eyes: a seeing.Eyes, to find the dishes with the head's two cameras; else the simulator says where they are."""
@@ -190,6 +232,7 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
         lay.items = [i for i in lay.items if i.type in only]
         lay.rack_targets = {i.name: lay.rack_targets[i.name] for i in lay.items}
     al.adjust_targets(lay)
+    no_room = make_room(lay, stand) if stand else []
     wait = {}
     for k, it in enumerate(lay.items):  # waiting on the floor, far from the robot
         it.pos, it.quat = np.array([4.0 + 0.4 * (k % 6), -4.0 - 0.4 * (k // 6), 0.02]), np.array([1.0, 0, 0, 0])
@@ -222,9 +265,31 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
         b.eyes = Landmarks(b, seed)
         find(ctrl, "dishwasher", log)
     rows, racks = {}, {}
+    loader = None
+    if stand:
+        import robot_bowls
+
+        loader = robot_bowls.Loader(ctrl, env, robot, stand, hand, sum(i.type == "bowl" for i in lay.items))
 
     def fine():
-        return {n for n in rows if al.result(judge, n).success}
+        return {n for n in rows if (bowl_washed(judge, n) if stand and n.startswith("bowl") else al.result(judge, n).success)}
+
+    def put_bowl(it):
+        good, t0 = fine(), time.time()
+        al.keep_awake(m, d, [it.name])
+        fold(ctrl, al.Trial(it.name, it.type, planner=ctrl.planner))
+        stage, notes = loader.put(it.name)
+        g.set_gripper(ctrl, al.SIDE, 0.05)
+        fold(ctrl, al.Trial(it.name, it.type, planner=ctrl.planner))
+        al.keep_awake(m, d, env._item_names)
+        ctrl.run(1.0)
+        al.keep_awake(m, d, env._item_names, False)
+        ok = bowl_washed(judge, it.name)
+        if not ok and not stage == "in":
+            put(m, d, it.name, wait[it.name], [1, 0, 0, 0])
+        rows[it.name] = dict(item=it.name, ok=ok, stage=stage, tries=1)
+        log(json.dumps(dict(robot=robot, hand=hand, seed=seed) | rows[it.name] | dict(
+            spoilt=sorted(good - fine()), notes=notes, sim_s=round(d.time), wall_s=round(time.time() - t0))))
 
     def put_away(it):
         """One dish into its rack, or up to two tries at it."""
@@ -315,7 +380,7 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
         if rack == "dishwasher_upper" and "dishwasher_lower" in where.values():
             move_racks("swap")
         for it in [i for i in todo if lay.rack_targets[i.name].where == rack]:
-            put_away(it)
+            (put_bowl if stand and it.type == "bowl" else put_away)(it)
         if eyes and any(w == rack and n not in rows for n, w in where.items()):  # some are missing: look again
             for it in look_over(eyes, ctrl, env, rows, log):
                 if lay.rack_targets[it.name].type == it.type and where[it.name] == rack:
@@ -333,6 +398,8 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
     fails = {}
     for it in lay.items:
         r = al.result(env, it.name)
+        if stand and it.type == "bowl":
+            r.success = bowl_washed(env, it.name)
         done[it.type] += r.success
         if not r.success:
             row = rows.get(it.name, dict(stage="never found", ok=False))
@@ -351,12 +418,12 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
                 mujoco.mju_mat2Quat(quat, (Rr.T @ d.xmat[b].reshape(3, 3)).ravel())
                 at[i.name] = [(Rr.T @ (d.xpos[b] - o)).tolist(), quat.tolist()]
         Path(save).write_text(json.dumps(at))
-    extra = {}
+    extra = dict(no_room=no_room) if stand else {}
     if scene.BASKET_SORTED:  # of the pieces loaded well: how many are among their kind, and alone in their place
         cells = {i.name: al.basket_cell(env, i.name) for i in lay.items if i.type in al.CUTLERY and i.name not in fails}
         kind = {i.name: i.type for i in lay.items}  # what they really are
         right = [n for n, k in cells.items() if k is not None and scene.basket_kind(k) == kind[n]]
-        extra = dict(cutlery_among_its_kind=len(right), and_alone_in_its_place=sum(list(cells.values()).count(cells[n]) == 1 for n in right),
+        extra |= dict(cutlery_among_its_kind=len(right), and_alone_in_its_place=sum(list(cells.values()).count(cells[n]) == 1 for n in right),
                      astray=sorted(set(cells) - set(right)))
     jammed = [k for k in ("lower", "upper") if racks and abs(racks[k]) > 0.03 and (door or k == "lower")]  # can't be shut then
     return dict(robot=robot, hand=hand, dishwasher=scene.DISHWASHER, seed=seed,
@@ -380,14 +447,15 @@ def main():
     ap.add_argument("--sorted", action="store_true", help="one kind of cutlery per compartment of the basket")
     ap.add_argument("--wells", action="store_true", help="slotted basket: each compartment split into 2 x 2 wells, one piece in each")
     ap.add_argument("--insert", type=float, default=0.0, metavar="CM", help="raised floor in the basket; with --sorted only under the teaspoons")
+    ap.add_argument("--stand", metavar="BOWL", help="bowls of this kind (e.g. bowl_white) go into printed stands in the lower rack (sim/bowl_placement); for --hand flat_pads")
     args = ap.parse_args()
     scene.use_dishwasher(args.dishwasher)
     scene.BASKET_INSERT, scene.BASKET_SORTED, scene.BASKET_WELLS = args.insert / 100, args.sorted, args.wells
     for seed in args.seeds:
         t0 = time.time()
-        r, _ = run(args.robot, args.hand, seed, args.hand in ("wide_flat_pads", "wide_250", "wide_low"), log=lambda s: print(s, flush=True),
+        r, _ = run(args.robot, args.hand, seed, args.hand in ("wide_flat_pads", "wide_250", "wide_low") or args.stand, log=lambda s: print(s, flush=True),
                    push_racks=not args.slide_racks, handed=args.handed, eyes=Eyes(seed=seed) if args.vision else None, localize=args.localize, only=args.only,
-                   save=args.save)
+                   save=args.save, stand=args.stand)
         print(json.dumps(r | dict(wall_min=round((time.time() - t0) / 60, 1))), flush=True)
 
 
