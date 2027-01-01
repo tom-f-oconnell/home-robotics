@@ -2,6 +2,7 @@
 import numpy as np
 import pytest
 
+from homebot import eyes
 from homebot.simple_env import OPTION, SimpleEnv, make_context
 
 XML = f"""<mujoco>{OPTION}<worldbody><light pos="0 0 3"/><geom name="floor" type="plane" size="4 4 0.1"/>
@@ -55,10 +56,15 @@ def test_a_held_thing_follows_the_hand_with_its_believed_offset(ctx):
     b.at = b.at + [0.1, 0, 0]  # the base believes it has moved
     b._places()
     assert np.allclose(w.pose("cup")[0], p + [0.103, 0, 0], atol=1e-6)
-    b.held = {}
+    b.held = {}  # a finger lost touch for a moment: it's still in the hand
     b.at = b.at + [0.1, 0, 0]
     b._places()
-    assert np.allclose(w.pose("cup")[0], p + [0.103, 0, 0], atol=1e-6)  # left where it was let go
+    assert np.allclose(w.pose("cup")[0], p + [0.203, 0, 0], atol=1e-6)
+    b.d.time += 1.1 * eyes.GRIP_LASTS
+    b._places()
+    b.at = b.at + [0.1, 0, 0]
+    b._places()
+    assert np.allclose(w.pose("cup")[0], p + [0.203, 0, 0], atol=1e-6)  # left where it was let go
 
 
 def test_wheels_drift_and_knobs_stay_as_believed(ctx):
