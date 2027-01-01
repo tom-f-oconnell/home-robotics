@@ -1270,10 +1270,16 @@ def _jiggle(r, hand, place, by, down=0.004):
 
 
 
+def _line_from_here(ctx: Context, hand: str, poses, item: str):
+    r = ctx.robot
+    return _roomy_line(r, hand, poses, np.array([r.d.ctrl[a] for a in r.ctrl.aids[SIDE[hand]]]), item_bodies(ctx, item))
+
+
 def _lower(ctx: Context, hand: str, qs, place, caught: float = np.inf) -> float | None:
     """Follow the joint waypoints down to `place`, but stop and go back up when the arm meets something: a joint then falls
     behind by much more than it does in free air. Once it is `caught` metres down, the thing stands in its cup, and sticks only because
-    it is held a little askew: then ease off and leave it there to be let go of. Returns the worst lag (rad) or None if it had to go back."""
+    it is held a little askew: then ease off and leave it there to be let go of. Returns the worst lag (rad) or None if it had to go back
+    (r.lowered: from how far down, m)."""
     r = ctx.robot
 
     def lag():
@@ -1287,7 +1293,7 @@ def _lower(ctx: Context, hand: str, qs, place, caught: float = np.inf) -> float 
         done.append(q)
         worst = max(worst, float(np.abs(lag() - free).max()))
         if worst > LAG_RAD:
-            down = top - float(r.tcp_pose(hand)[0][2])
+            down = r.lowered = top - float(r.tcp_pose(hand)[0][2])
             if down > caught:
                 ctx.note("put back: stuck in its cup, so let go there", lag_rad=round(worst, 3), down_m=round(down, 3))
                 r.move_joint_targets({hand: 0.5 * (np.asarray(q) + np.asarray(done[-2] if len(done) > 1 else start))}, 0.4)
@@ -1300,6 +1306,7 @@ def _lower(ctx: Context, hand: str, qs, place, caught: float = np.inf) -> float 
     return worst
 
 
+FEEL = 0.012  # m: how far to the side to feel for the cup. With the wand that far off, the cup's mouth still guides it home
 LAG_RAD = 0.10  # measured: 0.001 to 0.04 in free air, 0.13 and more with the wand 4 cm off its cup
 # how far down it stuck, rise 0.1, cup 88 mm deep with its mouth: 27 mm with the wand 12 mm off, 20 mm at 25 off, 17 mm at 40 off (on the rim)
 
@@ -1400,14 +1407,34 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
             tool["rel"] = item_grasp_rel(ctx, item, [hand])[hand]
             home, home_yaw, targets = aim()
             above, place, out = targets[hand]
-            now = np.array([r.d.ctrl[a] for a in r.ctrl.aids[SIDE[hand]]])
-            line = _roomy_line(r, hand, targets[hand], now, item_bodies(ctx, item))
+            line = _line_from_here(ctx, hand, targets[hand], item)
             if line is None:
                 return SkillResult(False, [Check("one_arm_shape_found", False, r.last_unreachable, source="robot")], "no_arm_line_after_looking")
             r.follow_line(hand, line[0], 0.8, above)
             legs = line[1:]
         depth = loc.get("cup_depth_m")  # of the cup it stands in, if it does, with a mouth that guides it
-        worst = _lower(ctx, hand, legs[0], place, np.inf if depth is None else rise - depth + 0.011)
+        worst = _lower(ctx, hand, legs[0], place)
+        if worst is None and depth is not None:
+            # on the rim of its cup, or caught in the mouth of it: a little to the side, and feel again. Let go in the mouth only
+            # if it went in nowhere, and where it got furthest down: from there it slides home often, but not always
+            a = FEEL * np.sqrt(0.5)
+            felt, caught = [(r.lowered, legs, place)], rise - depth + 0.014
+            for dx, dy in ((FEEL, 0), (-FEEL, 0), (0, FEEL), (0, -FEEL), (a, a), (-a, -a), (a, -a), (-a, a)):
+                to = [(q + [dx, dy, 0.0], A) for q, A in (above, place, out)]
+                line = _line_from_here(ctx, hand, to, item)
+                if line is None:
+                    continue
+                r.follow_line(hand, line[0], 0.5, to[0])
+                worst = _lower(ctx, hand, line[1], to[1])
+                legs = line[1:]
+                if worst is not None:
+                    ctx.note("put back: felt its way into the cup", to_the_side_m=(round(dx, 3), round(dy, 3)))
+                    break
+                felt.append((r.lowered, legs, to[1]))
+            if worst is None:
+                far, legs, at = max(felt, key=lambda o: o[0])
+                if far > caught:
+                    worst = _lower(ctx, hand, legs[0], at, caught)
         again.discard(item)
         if worst is None:  # it is still in the hand, for another try
             again.add(item)

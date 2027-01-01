@@ -13,9 +13,10 @@ sys.path[:0] = [str(REPO), str(REPO / "sim" / "household")]
 warnings.filterwarnings("ignore")
 os.environ.setdefault("MUJOCO_GL", "egl")  # before mujoco is imported, for tests that render later in the same run
 
+import mujoco  # noqa: E402
 from cat import Cat  # noqa: E402
 
-from homebot.animals import CatGuard, CatInTheWay, CatWatch  # noqa: E402
+from homebot.animals import CatGuard, CatInTheWay, CatWatch, SkirtSwitches  # noqa: E402
 from homebot.robot import tcp_frame  # noqa: E402
 from homebot.simple_env import OPTION, SimpleEnv  # noqa: E402
 
@@ -109,3 +110,38 @@ def test_an_arm_line_keeps_one_arm_shape_and_arm_to_gets_there(robot):
     r.follow_line("right", line[1], 1.0, (b, R))
     assert np.linalg.norm(r.tcp_pose("right")[0] - b) < 0.01
     assert r.arm_to("right", r._home("right")) and not r.self_contact
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_a_switch_behind_the_skirt_stops_a_base_that_cannot_see_the_cat(robot, monkeypatch):
+    """The cat sits behind the base and the cameras say the way is free. Without switches the base creeps on, pushing it along."""
+    monkeypatch.setenv("HOMEBOT_COVER", "1")
+    pushed = {}
+    for with_switches in (False, True):
+        env, cat = make(robot, (-1.0, 0.0))  # its side is turned to the robot's back
+        m, d, r = env.model, env.data, env.robot
+        r.guard.watch = type("Blind", (CatWatch,), {"base_unseen": lambda self, v: 0.1})(lambda: None, lambda: float(d.time))
+        r.guard.patience = 2.0
+        switches = SkirtSwitches(m, d)
+        assert switches.fitted
+        if with_switches:
+            r.guard.pressed = switches
+        f6 = np.zeros(6)
+        cover, cat_g, n = set(switches.parts), {i for i in range(m.ngeom) if m.geom_bodyid[i] == cat.bid}, [0.0]
+
+        def meter(m, d):
+            touch = False
+            for i, c in enumerate(d.contact[:d.ncon]):
+                if cover & {c.geom1, c.geom2} and (c.geom1 in cat_g or c.geom2 in cat_g):
+                    mujoco.mj_contactForce(m, d, i, f6)
+                    touch |= abs(f6[0]) > 1.0  # N: fur just touched is no push
+            n[0] += m.opt.timestep * (touch and abs(d.ctrl[m.actuator("base_x").id]) > 0.03)
+
+        env.hooks.append(meter)
+        why = r._drive_leg(-0.9, 0.0, 0.0)
+        pushed[with_switches] = n[0]
+        if with_switches:
+            assert why == "cat in the way"
+            assert r._drive_leg(0.2, 0.0, 0.0) is None  # away from it is allowed
+            assert r.guard.log["touched_s"] > 0
+    assert pushed[False] > 1.0 and pushed[True] < 0.3, pushed

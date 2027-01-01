@@ -1013,6 +1013,8 @@ class AhaRobotSim(Robot):
             if self.guard is not None:
                 if i % 25 == 0:
                     allowed = self.guard.base_speed(v[:2])
+                elif i % 5 == 0 and getattr(self.guard, "pressed", None) is not None and self.guard.feels(v[:2]):
+                    allowed = 0.0  # a switch is read more often than the cameras
                 fast = float(np.hypot(v[0], v[1]) + 0.62 * abs(v[2]))  # its rear corner is 0.62 m from the turning point
                 if fast > allowed:
                     v *= allowed / fast

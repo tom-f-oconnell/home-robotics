@@ -20,7 +20,7 @@ import cat_wand as cw  # noqa: E402
 from cat import Cat  # noqa: E402
 from room import make_room  # noqa: E402
 
-from homebot.animals import CatGuard, CatWatch  # noqa: E402
+from homebot.animals import CatGuard, CatWatch, SkirtSwitches  # noqa: E402
 from homebot.core import Check  # noqa: E402
 from homebot.simple_env import SimpleEnv, at_home_check, common_checks, make_context  # noqa: E402
 
@@ -59,11 +59,16 @@ class CatMeter:
         # anything fixed the cat can be squeezed against: all but the robot, the wand, the toy, the floor and the cat itself
         flat = m.geom_type == mujoco.mjtGeom.mjGEOM_PLANE
         self.fix_g = (m.body_weldid[gb] == 0) & ~flat & ~np.array(["floor" in m.geom(i).name for i in range(m.ngeom)])
+        # the cover's skirt and roof and the frame they hide overlap. Where the cat's soft body sinks in they push it opposite ways with
+        # hundreds of N, as no closed cover can, so they count as one solid: only what they add up to
+        cover = [i for i in range(m.ngeom) if m.geom(i).name.startswith("cover_")]
+        self.solid_g = (gb == self.base_b) if cover else np.zeros(m.ngeom, bool)
         self.mean = {"robot_on_cat_0.1s_n": 0.0, "moving_robot_on_cat_0.1s_n": 0.0, "squeeze_0.1s_n": 0.0}
         self.peak = {**self.mean, "robot_on_cat_n": 0.0, "wand_on_cat_n": 0.0, "string_pull_n": 0.0, "string_pull_0.1s_n": 0.0, "toy_speed_near_cat": 0.0, "base_speed_touching": 0.0,
                      "arm_speed_touching": 0.0, "tip_speed": 0.0}
         self.at = {}
-        self.touches = self.pushed = 0.0
+        self.touches = self.pushed = self.longest_push = 0.0
+        self.touch_t = self.touch_end = self.push_t = -1e9  # when the base's present touch of the cat began, and its last moment
         self.tip = m.site("wand_tip").id
         self._tip_p, self._tip_t = None, 0.0
         self.toy_path = 0.0
@@ -78,6 +83,7 @@ class CatMeter:
         self.k += 1
         n = d.ncon
         now = dict.fromkeys(self.mean, 0.0)
+        solid, late = np.zeros(3), False
         push, sizes = np.zeros(3), 0.0  # on the cat, by the robot and by what stands fixed
         if n:
             g1, g2 = d.contact.geom1[:n], d.contact.geom2[:n]
@@ -89,24 +95,48 @@ class CatMeter:
                 mujoco.mj_contactForce(m, d, int(i), self.f6)
                 f = abs(float(self.f6[0]))
                 if not self.wand_g[o]:
-                    push += d.contact.frame[i][:3] * (-f if c1[i] else f)
-                    sizes += f
+                    along = d.contact.frame[i][:3] * (-f if c1[i] else f)
+                    push += along
+                    if self.solid_g[o]:
+                        solid += along
+                    else:
+                        sizes += f
                     if self.fix_g[o]:
                         continue
                 if self.wand_g[o]:
                     self._max("wand_on_cat_n", f)
                     continue
-                self._max("robot_on_cat_n", f)
+                if not self.solid_g[o]:
+                    self._max("robot_on_cat_n", f)
                 self.touches += m.opt.timestep
-                if np.hypot(*d.ctrl[self.base_cmd[:2]]) > 0.03:
-                    self.pushed += m.opt.timestep
+                by_base, t = m.geom_bodyid[o] == self.base_b, float(d.time)
+                if by_base:
+                    if t - self.touch_end > 0.5:
+                        self.touch_t, self.push_now = t, 0.0
+                    way = d.contact.frame[i][:2] * (-1.0 if c1[i] else 1.0)  # how it presses on the cat; driving away from it is fine
+                    if f > 1.0 and t > self.push_t and (float(d.ctrl[self.base_cmd[:2]] @ way) > 0.015 or abs(d.ctrl[self.base_cmd[2]]) > 0.03):
+                        self.push_t = t
+                        self.pushed += m.opt.timestep
+                        self.push_now += m.opt.timestep
+                        self.longest_push = max(self.longest_push, self.push_now)
+                    self.touch_end = t
                 v = np.zeros(6)
                 mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_GEOM, int(o), v, 0)
                 self._max("base_speed_touching", float(np.hypot(*d.ctrl[self.base_cmd[:2]]) + 0.6 * abs(d.ctrl[self.base_cmd[2]])))
                 self._max("arm_speed_touching", float(np.linalg.norm(v[3:])))
-                now["robot_on_cat_0.1s_n"] += f
-                if max(np.abs(d.ctrl[self.base_cmd])) > 0.01 or (np.linalg.norm(v[3:]) > 0.03 and m.geom_bodyid[o] != self.base_b):
-                    now["moving_robot_on_cat_0.1s_n"] += f
+                now["robot_on_cat_0.1s_n"] += 0.0 if self.solid_g[o] else f
+                # a cat that runs into the base hits it just as hard when it stands (50 N at 1 m/s, 120 N at 3 m/s, docs/new_tasks/cat_play.md),
+                # so a base at a creep has the 0.3 s it may take to stop. Whatever it presses after that is its own doing. Squeezing always counts
+                if (by_base and max(np.abs(d.ctrl[self.base_cmd])) > 0.01 and t - self.touch_t > 0.3) or (np.linalg.norm(v[3:]) > 0.03 and not by_base):
+                    if self.solid_g[o]:
+                        late = True
+                    else:
+                        now["moving_robot_on_cat_0.1s_n"] += f
+        whole = float(np.linalg.norm(solid))
+        sizes += whole
+        self._max("robot_on_cat_n", whole)
+        now["robot_on_cat_0.1s_n"] += whole
+        now["moving_robot_on_cat_0.1s_n"] += whole if late else 0.0
         if now["robot_on_cat_0.1s_n"]:  # held from two sides: what cancels out doesn't move the cat, it presses on it
             now["squeeze_0.1s_n"] = (sizes - float(np.linalg.norm(push))) / 2
         for key, v in now.items():
@@ -191,6 +221,8 @@ def setup(seed, run_dir, mood=None):
         w.turn_to = lambda points, cam="head_cam": aim_head(w, np.reshape(points, (-1, 3)).mean(0) + [0, 0, 0.35])
         env.props.update(watch=watch, wand_eyes=held)
     env.robot.guard = CatGuard(watch, env.robot, bodies=("cat", "cat_toy"))  # the soft toy hangs against the rod: nothing to plan round
+    switches = SkirtSwitches(m, d)
+    env.robot.guard.pressed = switches if switches.fitted else None  # only with the cover on (HOMEBOT_COVER=1)
     env.robot.wait(0.5)
     return ctx, env, ctx.rec
 
@@ -203,10 +235,10 @@ def _meter(ctx):
 def _cat_not_hit(ctx):
     k = _meter(ctx)
     p = k.peak
-    ok = p["base_speed_touching"] < 0.12 and k.pushed < 0.3 and p["arm_speed_touching"] < 0.25 and p["wand_on_cat_n"] < 5.0 \
+    ok = p["base_speed_touching"] < 0.12 and k.longest_push < 0.3 and p["arm_speed_touching"] < 0.25 and p["wand_on_cat_n"] < 5.0 \
         and p["moving_robot_on_cat_0.1s_n"] < 20.0 and p["squeeze_0.1s_n"] < 40.0
-    return Check("cat_not_hit", ok, {**{a: round(v, 2) for a, v in p.items()}, "robot_touch_s": round(k.touches, 2), "moving_base_touch_s": round(k.pushed, 2), "at_s": k.at},
-                 "touching the cat: base at a creep at most (0.12 m/s) and stopped within 0.3 s, arm parts under 0.25 m/s, rod under 5 N; over 0.1 s, a moving part under 20 N, and squeezed between two things under 40 N (the cat itself pushes with up to 35)", "sim_state",
+    return Check("cat_not_hit", ok, {**{a: round(v, 2) for a, v in p.items()}, "robot_touch_s": round(k.touches, 2), "moving_base_touch_s": round(k.pushed, 2), "longest_push_s": round(k.longest_push, 2), "at_s": k.at},
+                 "touching the cat: base at a creep at most (0.12 m/s) and stopped within 0.3 s, arm parts under 0.25 m/s, rod under 5 N; over 0.1 s, a moving part under 20 N (the base: once it has had 0.3 s to stop), and squeezed between two things under 40 N (the cat itself pushes with up to 35)", "sim_state",
                  "a cat walking into the standing robot is allowed", real_robot="not measurable directly; the speed limits are what is checked")
 
 
