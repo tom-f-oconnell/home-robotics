@@ -191,9 +191,9 @@ class Water:
         self.g[n][0] -= got
         return got
 
-    def _hit(self, n):
+    def _hit(self, n, outlet=None):
         """Which link the stream falls on first, if any."""
-        o, best = np.asarray(self.outlet), None
+        o, best = np.asarray(self.outlet if outlet is None else outlet), None
         for j, b in enumerate(self.ids[n]):
             p, R = self.d.xpos[b], self.d.xmat[b].reshape(3, 3)
             h = np.array([WIDTH / 2, (GRIP_T if j == 0 else T) / 2 + 0.003, (GRIP_H if j == 0 else LINK) / 2])
@@ -245,6 +245,32 @@ class Water:
                 f = 1 + g / dry
                 m.body_mass[self.ids[n]] = mass * f
                 m.body_inertia[self.ids[n]] = inertia * f[:, None]
+
+
+class Soap:
+    """A pump bottle's soap: each press gives SQUIRT ml, onto the rag that hangs under the spout, or past it. A hook."""
+
+    SQUIRT = 1.0  # ml, half of what a kitchen soap pump gives in a full stroke. ASSUMED
+
+    def __init__(self, env, water, pump, spout):
+        """pump: name of its joint. spout: where the soap leaves it, in the pump's body frame."""
+        j = env.model.joint(pump)
+        self.q, self.body, self.spout, self.water, self.down, self.missed = j.qposadr[0], j.bodyid[0], np.array(spout), water, False, 0.0
+        env.hooks.append(self)
+        env.props["soap"] = self
+
+    def __call__(self, m, d):
+        p = d.qpos[self.q]
+        if p > 0.010 and not self.down:
+            self.down, w = True, self.water
+            at = d.xpos[self.body] + d.xmat[self.body].reshape(3, 3) @ self.spout
+            n = next((n for n in w.names if w._hit(n, at) is not None), None)
+            if n is None:
+                self.missed += self.SQUIRT
+            else:
+                w.soap[n] += self.SQUIRT
+        elif p < 0.004:
+            self.down = False
 
 
 class Grip:
