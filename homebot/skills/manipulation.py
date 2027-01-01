@@ -9,6 +9,7 @@ from contextlib import contextmanager
 import numpy as np
 
 from ..core import Check, Context, SkillResult, skill
+from ..eyes import look, sees
 from ..robot import SelfContactRefused, rot_about, slerp, tcp_frame
 
 OTHER = {"left": "right", "right": "left"}
@@ -132,6 +133,8 @@ def park_idle(ctx: Context, hand: str) -> bool | None:
     other = OTHER[hand]
     if other in ctx.memory.get("held", {}) or not hasattr(ctx.robot, "park"):
         return None
+    if sees(ctx):
+        ctx.world.marks().calibrate()  # while both arms are in front of the camera, which is how it learns how it sits
     done = bool(ctx.robot.park(other))
     ctx.note("park idle arm", hand=other, parked=done)
     return done
@@ -158,6 +161,8 @@ def drive(ctx: Context, base, label: str = "base") -> SkillResult | None:
     result for the skill to hand back (a skill must not go on working from the wrong spot)."""
     r = ctx.robot
     ok = r.drive_to(*base, carried=carried_bodies(ctx))
+    if sees(ctx):
+        ctx.world.arrived()
     info = dict(getattr(r, "last_drive", {}) or {})
     ctx.note(f"drive: {label}", **info)
     if ok:
@@ -218,6 +223,39 @@ def reach_from_above(ctx: Context, poses: dict, rise: float = 0.15) -> dict:
             if not r.swing_to_pose(h, (np.array([p[0], p[1], float(p[2]) + rise]), R)):
                 raise
     return r.move_hands(poses, 1.0, steps=3)
+
+
+def home_of(ctx: Context, loc: dict):
+    """(position, yaw in rad) of an entry from the tool list's locations and spots. One with an `on` is given
+    from that other item (pos and yaw_deg in its frame): a lid's home moves with its box."""
+    p, yaw = np.array(loc["pos"], float), np.radians(loc.get("yaw_deg", 0.0))
+    if "on" in loc:
+        q, R = ctx.world.pose(loc["on"])
+        p, yaw = q + R @ np.array(loc["from_it"], float), yaw_of(R) + np.radians(loc.get("turned_deg", 0.0))
+    return p, float(yaw)
+
+
+def yaw_of(R) -> float:
+    return float(np.arctan2(R[1, 0], R[0, 0]))
+
+
+def let_go(ctx: Context, item: str, z: float):
+    """The item has been put down: it stands upright at that height again, which a picture hardly shows, and may have
+    shifted as the fingers opened."""
+    if sees(ctx):
+        p, R = ctx.world.pose(item)
+        ctx.world.place(item, [p[0], p[1], z], rot_about([0, 0, 1], yaw_of(R)))
+        look(ctx, item)
+
+
+def look_again(ctx: Context, item: str) -> tuple[float, float]:
+    """Look for the item from here; returns how far it turned out to be from where it was believed (m, rad)."""
+    if not sees(ctx):
+        return 0.0, 0.0
+    p, R = ctx.world.pose(item)
+    look(ctx, item)
+    q, S = ctx.world.pose(item)
+    return float(np.linalg.norm(q - p)), float(np.arccos(np.clip((np.trace(R.T @ S) - 1) / 2, -1, 1)))
 
 
 def holding_checks(ctx: Context, item: str, hands) -> list[Check]:
@@ -959,37 +997,73 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
     r = ctx.robot
     if park_other:
         park_idle(ctx, hand)
-    p, R = grasp_tcp(ctx, item, point)
-    pre = (p - R[:, 2] * pre_distance, R)
-    up = (p + [0, 0, lift], R)
     from_above = from_above and not back
-    pi, Ri = ctx.world.pose(item)
-    with room_for(ctx, item, pi, _yaw(Ri), hand, (Ri.T @ (p - pi), Ri.T @ R)):
-        # arms that fold come down onto `pre` from 15 cm above it (reach_from_above): that must work too
-        first = [(pre[0] + [0, 0, 0.15], R)] if getattr(r, "folding_arms", False) and from_above else []
-        plan = r.plan({hand: first + [pre, (p, R), up]}, near=p[:2], ignore=() if back else item_bodies(ctx, item), carried=carried_bodies(ctx),
-                      straight_in=not from_above and not back, heading=float(np.arctan2(R[1, 2], R[0, 2])) if square else None, heading_tol=0.05)
-    if plan is None:
-        return SkillResult(False, [Check("base_pose_found", False, source="robot")], "no_base_pose")
-    width = float(abs(np.array(ctx.tools.get(item)["size_m"]) @ np.abs(ctx.world.pose(item)[1].T @ R[:, 1])))
-    legs = None
-    if not back:
-        fail = drive(ctx, plan.base, "to the tool")
-    else:
-        r.set_gripper(hand, min(r.max_opening, width + 0.03))
-        fail, legs = shape_then_drive_in(ctx, hand, [pre, (p, R), up], plan.base, back, (), "to the tool")
-    if fail:
-        return fail
+    look(ctx, item)
+
+    def aim():
+        p, R = grasp_tcp(ctx, item, point)
+        return p, R, (p - R[:, 2] * pre_distance, R), (p + [0, 0, lift], R)
+
+    # Where it was believed to be from afar is only good enough to go there. Look again on arrival, and if the
+    # hand can't reach it from here as it really stands, stand better.
+    for go in range(5):
+        p, R, pre, up = aim()
+        pi, Ri = ctx.world.pose(item)
+        with room_for(ctx, item, pi, _yaw(Ri), hand, (Ri.T @ (p - pi), Ri.T @ R)):
+            # arms that fold come down onto `pre` from 15 cm above it (reach_from_above): that must work too
+            high = lambda pre, R: [(pre[0] + [0, 0, 0.15], R)] if getattr(r, "folding_arms", False) and from_above else []  # noqa: E731
+            plan = r.plan({hand: high(pre, R) + [pre, (p, R), up]}, near=p[:2], ignore=() if back else item_bodies(ctx, item), carried=carried_bodies(ctx),
+                          straight_in=not from_above and not back, heading=float(np.arctan2(R[1, 2], R[0, 2])) if square else None, heading_tol=0.05)
+        if plan is None:
+            return SkillResult(False, [Check("base_pose_found", False, source="robot")], "no_base_pose")
+        width = float(abs(np.array(ctx.tools.get(item)["size_m"]) @ np.abs(ctx.world.pose(item)[1].T @ R[:, 1])))
+        legs = None
+        if back:
+            if sees(ctx) and go == 0:  # look from short of it, before the arm unfolds
+                x, y, yaw = plan.base
+                drive(ctx, (x - back * np.cos(yaw), y - back * np.sin(yaw), yaw), "to where the tool can be seen from near")
+                look(ctx, item)
+                continue
+            r.set_gripper(hand, min(r.max_opening, width + 0.03))
+            fail, legs = shape_then_drive_in(ctx, hand, [pre, (p, R), up], plan.base, back, (), "to the tool")
+        else:
+            fail = drive(ctx, plan.base, "to the tool")
+        if fail:
+            return fail
+        if back or not sees(ctx):
+            break
+        moved, turned = look_again(ctx, item)
+        p, R, pre, up = aim()
+        straight = not from_above  # the way in is a straight line then: an arm that must fold over on it would hit what is there
+        if (moved < 0.002 and turned < 0.01 and not straight) or (moved < 0.05 and r.reachable_here({hand: high(pre, R) + [pre, (p, R), up]}, ignore=item_bodies(ctx, item), straight_in=straight) is not None):
+            break
+    home, home_R = ctx.world.pose(item)
+    below = ctx.tools.get(item)["location"]
+    if sees(ctx) and ctx.world.seen.get(item) is not None and below.get("on") and below["on"] not in ctx.world.seen:
+        # what it lies on can't be seen yet, but must be right below it
+        ctx.world.place(below["on"], home - home_R @ np.array(below["from_it"], float), home_R)
     arrived = True
     # down onto the approach point from above: a straight line from the carry pose can
     # sweep the tool off its stand (it did, on one layout)
     if legs is None:
         r.set_gripper(hand, min(r.max_opening, width + 0.03))
+        shapes = None
         if from_above:
             reach_from_above(ctx, {hand: pre})
         else:
-            r.move_hands({hand: pre}, 2.0, steps=6)
-        r.move_hands({hand: (p, R)}, 1.0, steps=3)
+            # in the arm shape that can go straight on from there: any other shape for the same pose may have to fold over on
+            # the way in, and the pitch robot once did, into the wall behind a mop
+            if sees(ctx):
+                want, skip = {hand: [pre, (p, R), up]}, item_bodies(ctx, item)
+                near = r.reachable_here(want, ignore=skip)
+                for start in [None] + ([near[hand][0]] if near else []) + r.arm_shapes(hand):
+                    shapes = r.reachable_here(want, straight_in=True, ignore=skip, **({} if start is None else {"start": {hand: start}}))
+                    if shapes:
+                        break
+            if shapes is None or not r.arm_to(hand, shapes[hand][0]):
+                shapes = None
+                r.move_hands({hand: pre}, 2.0, steps=6)
+        r.move_hands({hand: (p, R)}, 1.0, steps=3, **({"joints": {hand: shapes[hand][1]}} if shapes else {}))
     else:
         r.follow_line(hand, legs[0], 1.5, (p, R))
     r.close_gripper(hand)
@@ -1008,6 +1082,12 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
         ctx.memory.setdefault("held", {})[hand] = item
         rel = item_grasp_rel(ctx, item, [hand])[hand]
         ctx.memory.setdefault("tool_in_hand", {})[hand] = {"item": item, "rel": rel}
+        if sees(ctx):  # it goes back to where it was seen, not to where somebody once noted it down
+            loc = ctx.tools.get(item)["location"]
+            if "on" in loc or "pos" not in loc or np.linalg.norm(home - loc["pos"]) > 0.15:
+                pass  # its home is another thing, or it was not at home
+            else:
+                ctx.tools.set_location(item, home, float(np.degrees(_yaw(home_R))))
     return res
 
 
@@ -1120,21 +1200,26 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
     if park_other:
         park_idle(ctx, hand)
     loc = ctx.tools.get(item)["spots"][spot] if spot else ctx.tools.get(item)["location"]
-    home = np.array(loc["pos"], float)
-    home_R = rot_about([0, 0, 1], np.radians(loc.get("yaw_deg", 0.0)))
+    if "on" in loc:
+        look(ctx, loc["on"])
     tool = ctx.memory.get("tool_in_hand", {}).get(hand)
     if tool is None or tool["item"] != item:
         return SkillResult(False, [Check("start_tool_in_hand", False, source="robot")], "start:no_tool")
-    place = _tool_hand_pose(tool["rel"], home + [0, 0, 0.003], home_R)
-    above = (place[0] + [0, 0, rise], place[1])
-    out = (place[0] - place[1][:, 2] * out_distance, place[1])
+
+    def aim():
+        home, yaw = home_of(ctx, loc)
+        place = _tool_hand_pose(tool["rel"], home + [0, 0, 0.003], rot_about([0, 0, 1], yaw))
+        return home, yaw, {hand: [(place[0] + [0, 0, rise], place[1]), place, (place[0] - place[1][:, 2] * out_distance, place[1])]}
+
+    home, home_yaw, targets = aim()
     hp, hR = r.tcp_pose(hand)
-    targets = {hand: [above, place, out]}
     arrived, legs = True, None
     js = None if back else r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008)
-    if js is None:
-        r.move_hands({hand: (hp + [0, 0, max(0.0, above[0][2] - hp[2])], hR)}, 1.0, steps=3)
-        with room_for(ctx, item, home, float(np.radians(loc.get("yaw_deg", 0.0))), hand, tool["rel"]):
+    for _ in range(3):
+        if js is not None:
+            break
+        r.move_hands({hand: (hp + [0, 0, max(0.0, targets[hand][0][0][2] - hp[2])], hR)}, 1.0, steps=3)
+        with room_for(ctx, item, home, home_yaw, hand, tool["rel"]):
             plan = r.plan(targets, near=home[:2], ignore=item_bodies(ctx, item), carried=carried_bodies(ctx),
                           straight_in=bool(ctx.tools.get(item).get("footprint")))
         if plan is None:
@@ -1146,6 +1231,15 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
             js = plan.joint_targets
         if fail:
             return fail
+        if back or "on" not in loc or not sees(ctx):
+            break
+        moved, turned = look_again(ctx, loc["on"])
+        home, home_yaw, targets = aim()
+        if moved > 0.002 or turned > 0.01:  # not quite where it seemed from afar
+            js = r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008)
+    if legs is None and js is None:
+        return SkillResult(False, [Check("base_pose_found", False, "lost it on arrival", source="robot")], "no_base_pose")
+    above, place, out = targets[hand]
     # arms that reach a pose in several shapes: planned round the robot itself, in the shapes that were checked
     shapes = js[hand] if legs is None and getattr(r, "folding_arms", False) and r.arm_to(hand, js[hand][0]) else None
     way = lambda i: {} if shapes is None else {"joints": {hand: shapes[i]}}  # noqa: E731
@@ -1163,6 +1257,7 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
     ctx.memory.get("held", {}).pop(hand, None)
     ctx.memory.get("tool_in_hand", {}).pop(hand, None)
     r.wait(0.3)
+    let_go(ctx, item, float(home[2]))
     p, _ = ctx.world.pose(item)
     ctx.tools.mark_seen(item, p, place=spot or "home")
     err = float(np.linalg.norm(p - home))

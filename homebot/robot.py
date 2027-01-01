@@ -689,9 +689,7 @@ class AhaRobotSim(Robot):
             now, n = float(self.d.ctrl[aid]), max(1, int(round(dt / self.m.opt.timestep)))
             for i in range(n):
                 self.d.ctrl[aid] = now + step * (i + 1) / n
-                mujoco.mj_step(self.m, self.d)
-                if c.on_step:
-                    c.on_step(self.m, self.d)
+                c.step(i == n - 1)
             done += step
         p, R = self.planned.get(hand) or self.tcp_pose(hand)
         self.planned[hand] = self._rolled(hand, p, R, done)
@@ -1090,9 +1088,7 @@ class AhaRobotSim(Robot):
             for h, q in qs.items():
                 for aid, v in zip(c.aids[SIDE[h]], q0[h] + a * (np.asarray(q) - q0[h])):
                     d.ctrl[aid] = v
-            mujoco.mj_step(m, d)
-            if c.on_step:
-                c.on_step(m, d)
+            c.step(i == n - 1)
 
     def _move_guarded(self, qs, q0, n):
         """The same move, with its clock slowed or stopped as the guard says. The fastest a hand
@@ -1129,9 +1125,7 @@ class AhaRobotSim(Robot):
             for h, q in qs.items():
                 for aid, v in zip(c.aids[SIDE[h]], q0[h] + a * (np.asarray(q) - q0[h])):
                     d.ctrl[aid] = v
-            mujoco.mj_step(m, d)
-            if c.on_step:
-                c.on_step(m, d)
+            c.step(i >= n)
 
     def base_gap(self, xy):
         x, y, yaw = self.base_pose()
@@ -1167,9 +1161,7 @@ class AhaRobotSim(Robot):
         for i in range(n):
             for aid, v in zip(c.aids[side], now + step * (i + 1) / n):
                 d.ctrl[aid] = v
-            mujoco.mj_step(self.m, d)
-            if c.on_step:
-                c.on_step(self.m, d)
+            c.step(i == n - 1)
         self.planned[hand] = (np.asarray(pose[0], float), np.asarray(pose[1], float))
         self.parked.discard(hand)
         return float(err)

@@ -44,7 +44,7 @@ class Navigator:
         k = (round(p[0], 2), round(p[1], 2), round(_wrap(p[2]), 2))
         if k not in self._seen:
             r = self._r
-            good = not (r.keep_out is not None and r.keep_out(*p))
+            good = not (r.keep_out is not None and r.keep_out(*p)) or (self._tight and math.hypot(p[0] - self._s[0], p[1] - self._s[1]) < 0.3)
             if good:
                 for q, dist in r.near_things(p, self._carried).items():
                     if dist < self._start_near.get(q, 1.0) - 0.005:
@@ -95,6 +95,8 @@ class Navigator:
         self._now, self._r, self._carried, self._seen, self.last = now, robot, carried, {}, {}
         s = self._s = tuple(map(float, robot.base_pose()))
         self._start_near = robot.near_things(s, carried)
+        # A robot that has just corrected where it thinks it stands may find itself a little too near something: let it out again
+        self._tight = robot.keep_out is not None and bool(robot.keep_out(*s))
         self._cut = set()  # moves that a closer look ruled out
         self._search()
 

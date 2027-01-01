@@ -11,6 +11,7 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `sock_scene.py`, `socks_eval.py` | Simulated socks, and the scores below |
 | `dresser.py` | A dresser with four drawers, folded clothes in them, a side table, and the robot |
 | `storage_map.py` | Learns from the head camera what is kept where and which way it faces, and picks a spot |
+| `tray_eyes.py`, `drawer_eyes.py`, `run_eyes.sh` | The robot finds its own place, the tray, the fold, the drawer and the clothes in it by camera (`--eyes`); and the scoring run |
 | `put_away.py` | The robot opens the drawer, looks in, picks up the garment, lays it down, closes the drawer |
 | `carry_bench.py` | Newton cloth: does a finished fold survive being picked up and carried by one hand? |
 | `two_hands_reach.py` | Which drawers both hands can reach while holding a garment together |
@@ -68,6 +69,33 @@ tray_tops_1230, adult_piles_1230 and jaws_1229: one ends with a single point mor
 
 **All scores further down, except for socks and "Where clothes go", are for the smaller sizes.**
 
+## Going by the camera (`--eyes`)
+
+```bash
+python sim/clothes_storage/put_away.py --tray --eyes --robot tall_onepost,pitch_onepost --homes 60-71
+python sim/clothes_storage/storage_map.py --eyes --first 32 --homes 20 --robots tall_onepost,pitch_onepost
+python sim/clothes_storage/socks_eval.py --scenes 20 --robot pitch_onepost
+sim/clothes_storage/run_eyes.sh      # all of it, both robots, against the same with positions told by the simulator
+```
+
+Without `--eyes` the simulator tells the robot where things are. With it, the robot plans on its own copy of the scene, and corrects that copy
+only from its one head camera, which has lens and depth faults and is mounted 3 mm and 0.3 degrees per axis off (`robot/vision`, `robot/aharobot/belief.py`). The simulator's positions are used only for scoring.
+
+| What | How it's found | First looks, 6 cases |
+| --- | --- | --- |
+| The robot's own place | the dresser's and table's edges. Drawers that were moved don't count until they've been looked at | |
+| Tray | printed markers on its handle, also while it's in the hand | 1 to 3.4 mm at the handle. If only one marker shows, about 1 cm at the far end |
+| The fold on the tray | what differs from a picture of the empty tray, with the fold's size known | 1 to 4 mm, and up to 1 cm when only one marker shows |
+| The open drawer | its edges | 2 to 8 mm |
+| Clothes in a drawer | colour and depth, no labels. Kinds are told apart by size over the whole dresser at once | see the scores |
+| Socks | the head camera beside the table, turned into a view from above | see the scores |
+
+**Still taken from the simulator:** the arms' exact joint angles, the force on the fingertips and whether the hand holds the tray; the shapes of dresser, table, tray and folds
+(a map made beforehand); what kind of garment is being put away (the robot has just folded it). While learning the map, the simulator slides the drawers open.
+The scene is evenly lit and tidy, and the socks already lie flat and apart. Without `--tray`, garments are still told by the simulator.
+
+Scores on 12 new dressers, with and without the camera, are being run. Until then: one T-shirt put away by camera on each robot (home 62, 3.3 cm from the planned spot on both).
+
 ## Pairing socks
 
 ```bash
@@ -104,7 +132,7 @@ here picks a sock out of a pile, lays it flat or folds the pair yet.
 kind of garment it records the drawer, the column, whether they lie in stacks or stand in a
 row ("filed"), and which way the folded edge points. `choose_spot` then finds free space there.
 
-The simulator still says which pixels belong to which garment and what kind it is, standing
+Without `--eyes`, the simulator says which pixels belong to which garment and what kind it is, standing
 in for a trained detector. Everything else comes from the colour and depth pictures. Which
 way a garment faces is read from a light band at one end (standing in for a collar or
 waistband), so plain garments without one can't be read.
@@ -415,7 +443,7 @@ and sweaters that lie flat; counted as a success only if the garment is in place
 - One piece takes about 140 to 160 s from table to shut drawer, simulated, not tuned for speed.
 - The handle's grip leans toward the drawer, 28 degrees for the stock arm and 20 for the pitch arm, because the loaded tray sags about 10 degrees in the fingers.
 
-These garments can't unfold, the robot knows where the tray and garment are from the simulator, and the garment starts on the tray facing the way it must face in the drawer.
+These garments can't unfold, in these scores the robot knew where the tray and garment are from the simulator (see `--eyes` above for going by camera), and the garment starts on the tray facing the way it must face in the drawer.
 
 **Still to do:** folding on the tray. A shirt laid out is much bigger than the tray, so the tray should lie in a recess, level with the table; with friction 0.6 that is the same as the
 table in the folding simulation. Folded edges land up to 3.5 cm nearer than planned (long tops -1.1 to +3.5 cm, short trousers +1.3 to +3.6, long trousers -2.5 to -0.9), so the tray here reaches 3 cm past

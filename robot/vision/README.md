@@ -77,6 +77,24 @@ on the wrong side (7 times in those pictures). It needs the rack's position and 
 `sim/design_study/see_racks.py` drives and takes the pictures, `unload_full.py --vision` uses it, and
 `tests/test_racks.py` tests it without downloads.
 
+## Using it in another chore
+
+One head camera per run, so that there is one mounting error, and score with the simulator only.
+
+| To | Use |
+| --- | --- |
+| Take a picture | `Camera(m, "head_cam", seed=seed).see(d)` in `camera.py`. The `Frame` it gives says where the robot *believes* its camera is |
+| Take out most of the mounting error, robot told where it stands | `Landmarks(m, geoms=fixed_furniture(m)).line_up(d, frame, base)` in `landmarks.py`, for every picture with furniture in it |
+| Let the robot find its own place too | `Belief(m, d, seed)` in `robot/aharobot/belief.py`, then `b.eyes = landmarks.Eyes(b, seed)`. Plan on `b.bm` and `b.bd`. Import it as `belief`, never `aharobot.belief` |
+| Correct a thing that is within about 3 cm of where the map has it | `Landmarks.find_thing` and `Belief.believe`, for furniture and for loose things. It needs all of a small thing in the picture: `aim.py` tilts the head |
+| Find a dish of known shape on a surface, anywhere | `detector.detect`, then `Locator(catalogue, surface_z).locate` or `locate_all` in `locate.py`; `seeing.py` in `sim/dishwasher_loading` shows both |
+| Find dishes in a rack | `RackFinder` in `racks.py`; `sim/design_study/see_racks.py` shows how |
+| Find loose things of unknown shape on a floor or a flat top, and tell them apart | `FloorFinder(m, hide=loose_bodies).look(d, frame)`, `merge`, `tell_apart` in `floor.py`; `homebot/loose.py` drives about, looks, and gives what it finds a place and a shape in the robot's copy of the room |
+| Find a garment | [README_garments.md](README_garments.md) |
+
+Trust a `Fix` only if it is `sure`. A part narrower than about 2 cm is under 15 pixels at 1 m: go closer, with the wrist camera. Stereo depth smears the
+robot's own arm over what is beside it, and see-through or shiny things barely show in depth, so find those by their outline in the colour picture.
+
 ## Commands
 
 ```
@@ -181,6 +199,11 @@ and `sim/dishwasher_loading/scripts/full_load.py`):
 - Before its first look it works out how its camera sits on its head, from its own arms: it knows where its hands are, so if they show up
   elsewhere in the picture, the camera points elsewhere (`Landmarks.find_camera`). Checked with 8 camera errors on each robot with each head
   camera, what it sees about 1 m away goes from 5 to 22 mm off to at most 4.2 mm, 32 times out of 32. In this simulation the robot knows its arms' angles exactly; a real arm's errors would add to this.
+- Newer than most numbers in this section (2027-01-01): the detergent work found that expected outlines lay 0.5 to 1.5 px inside the things
+  they belong to, so things came out a little too near. Corrected, the camera's place is at most 1.6 mm off (16 pictures, both robots;
+  3.9 mm without the correction on the same ones). In four of the eight kitchens below the robot's own place is 0.5 to 1.7 mm off (median per
+  kitchen, 2.3 mm at worst; 0.7 to 4.1 and 9.0 before): kitchens 3 and 4 with the pitch robot, 7 and 8 with the tall one. The rest hasn't been
+  rerun.
 - If the picture fits two places equally well, shows too few edges, or cuts a small thing off, the robot doesn't trust it.
 
 Tried in eight [RoboCasa](https://robocasa.ai) kitchens it wasn't built around, both robots, exact map ([kitchen_check.py](kitchen_check.py)).

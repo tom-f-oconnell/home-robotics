@@ -15,6 +15,7 @@ import mujoco
 import numpy as np
 
 import put_away as pa
+from tray_eyes import Sight, look_tray, real
 
 dr, fs, g, al = pa.dr, pa.fs, pa.g, pa.al
 X, Y, Z = np.eye(3)
@@ -132,6 +133,7 @@ def plan(w, ctrl, spot, tries=2500, seed=0):
     why = Counter()
     d2 = mujoco.MjData(m)
     d2.qpos[:] = w.d.qpos
+    g._set_base(m, d2, 0.0, pa.CLEAR_Y, np.pi / 2)  # the search for a place to stand starts in front of the dresser
     start = d2.qpos.copy()
     b, T = m.body("garment").id, w.d.xmat[m.body("tray").id].reshape(3, 3)
     lies = T.T @ (w.d.xpos[b] - w.d.xpos[m.body("tray").id]), T.T @ w.d.xmat[b].reshape(3, 3)
@@ -335,11 +337,13 @@ def follow(w, d2, c2, base, qs, way, down, put, why=None):
 
 def tray_lean(w):
     """Degrees the tray is away from level."""
+    look_tray(w)
     return float(np.degrees(np.arccos(np.clip(w.d.xmat[w.m.body("tray").id].reshape(3, 3)[2, 2], -1, 1))))
 
 
 def on_tray(w):
-    """The garment's middle in the tray's frame."""
+    """The garment's middle in the tray's frame, for the score."""
+    w = real(w)
     b = w.m.body("tray").id
     return (pa.body_points(w).mean(0) - w.d.xpos[b]) @ w.d.xmat[b].reshape(3, 3)
 
@@ -356,7 +360,8 @@ def feel(w):
 
 
 def in_hand(w):
-    """Where the hand is in the tray's frame now (the camera could tell, from marks on the tray)."""
+    """Where the hand is in the tray's frame now."""
+    look_tray(w)
     b = w.m.body("tray").id
     T = w.d.xmat[b].reshape(3, 3)
     pos, R = g.tcp_pose(w.m, w.d, S)
@@ -365,7 +370,8 @@ def in_hand(w):
 
 def at_fin(w, ctrl, heights, near):
     """Right arm targets, close to `near`, with the hand in the middle between the posts, `heights` above the grip, where base and tray
-    are now (the camera sees the handle). Stops at the first one out of reach."""
+    are now. Stops at the first one out of reach."""
+    look_tray(w)
     m, d, b = w.m, w.d, w.m.body("tray").id
     d2 = mujoco.MjData(m)
     d2.qpos[:] = d.qpos
@@ -448,6 +454,7 @@ def refit_left(w, ctrl, p, k0, ks):
 
 def lift_both(w, ctrl, p, tr, k, deep):
     """Brings a tray that hangs low under the fingertips back to where it should be at step k, the left hand rising with it. Returns how deep it presses then."""
+    look_tray(w)
     low = p.way[k][0][2] - w.d.xpos[w.m.body("tray").id][2]
     if abs(low) < (0.015 if k else 0.006):
         return deep
@@ -513,7 +520,10 @@ def carry(w, ctrl, tr, p, spot):
     at = d.xpos[m.body("tray").id].copy()
     # The handle has up to 12 degrees of play in the fingers. Lifted straight up, the far end drops by that much as it leaves the
     # table and the garment slides off a slick tray. So first turn the hand where it is until the far end just comes up.
-    far_up = lambda: float(np.degrees(np.arcsin(d.xmat[m.body("tray").id].reshape(3, 3)[2, 1])))  # noqa: E731
+    def far_up():
+        look_tray(w)
+        return float(np.degrees(np.arcsin(d.xmat[m.body("tray").id].reshape(3, 3)[2, 1])))
+
     q, (rel, Rr) = p.q_pick, in_hand(w)
     d2 = mujoco.MjData(m)
     d2.qpos[:] = d.qpos
@@ -591,7 +601,9 @@ def carry(w, ctrl, tr, p, spot):
         for q in p.qs[1:p.down + 1]:
             move(q, 0.35)
     ctrl.run(0.3)
+
     def off(k):  # m between the tray's far end and where it should be
+        look_tray(w)
         return float(np.linalg.norm(d.xpos[m.body("tray").id] - p.way[k][0]))
 
     for _ in range(3):  # resting on the drawer's front it hangs differently in the hand: look again
@@ -612,7 +624,7 @@ def carry(w, ctrl, tr, p, spot):
         deep = min(deep + 0.06, 1)
         ctrl.move_joints(P, press(), 0.12, transit=False)
     tr.result["press_N"] = round(n)
-    lay = pa.body_points(w).mean(0)
+    lay = pa.body_points(real(w)).mean(0)
     for k in range(p.down + 1, len(p.qs)):
         if off(k - 1) > 0.012:
             p.qs = refit(w, ctrl, p, tr, range(k, len(p.qs)))
@@ -620,7 +632,7 @@ def carry(w, ctrl, tr, p, spot):
         n = feel(w)
         deep = np.clip(deep + (0.06 if n < PRESS_N[0] else -0.02 if n > PRESS_N[1] else 0.0), 0, 1)
         ctrl.move_joints(P, press(), 0.05, transit=False)
-    tr.result["drawing_out_moved_cm"] = round(100 * float(np.linalg.norm((pa.body_points(w).mean(0) - lay)[:2])), 1)
+    tr.result["drawing_out_moved_cm"] = round(100 * float(np.linalg.norm((pa.body_points(real(w)).mean(0) - lay)[:2])), 1)
     ctrl.move_joints(P, lifted(left[0], 0.10) if p.hold else p.left[0], 0.8, transit=False)
     move(lifted(p.qs[-1], min(0.08, m.jnt_range[ctrl.jids[S][0], 1] - p.qs[-1][0])), 0.6)
     g.drive_base(ctrl, p.base[0], pa.CLEAR_Y, p.base[2], clear_y=None)
@@ -666,7 +678,8 @@ def put_back(w, ctrl, tr, p):
     for q, seconds in zip(at_fin(w, ctrl, (0.0, 0.03, 0.06, 0.09), d.qpos[ctrl.qadr[S]].copy()), (0.5, 0.8, 0.6, 0.6)):
         fs.go(ctrl, q, seconds)
     g.drive_base(ctrl, p.pick_base[0], pa.CLEAR_Y, p.pick_base[2], clear_y=None)
-    off = d.xpos[b] - home
+    look_tray(w)
+    off = real(w).d.xpos[b] - home  # for the score: where it really is
     tr.result["tray_back_off_cm"] = round(100 * float(np.linalg.norm(off)), 1)
     tr.result["tray_back_s"] = round(d.time - t0)
     if np.linalg.norm(off) > 0.05:
@@ -675,13 +688,14 @@ def put_back(w, ctrl, tr, p):
     return True
 
 
-def run(robot, seed, kind, on_step=None):
+def run(robot, seed, kind, on_step=None, eyes=False):
     tr = pa.Trial(robot, seed, kind)
     home = dr.random_home(seed)
     look = dr.World(seed, robot, home=home)
     look.reset(base=pa.sm.LOOK_BASE)
     pa.sm.arms_aside(look)
-    spot, why = pa.sm.choose_spot(pa.sm.learn(look), kind)
+    smap = pa.sm.learn(look, eyes=seed if eyes else None)
+    spot, why = pa.sm.choose_spot(smap, kind)
     if spot is None:
         tr.stage, tr.notes = "choose spot", [why]
         return tr
@@ -690,29 +704,67 @@ def run(robot, seed, kind, on_step=None):
         return tr
     r = np.random.default_rng([seed, list(dr.TYPES).index(kind)])  # folds land up to 2 cm off on the tray, a little turned
     w = dr.World(seed, robot, kind, home, tray=spot.facing, lies=(r.uniform(-0.01, 0.01), r.uniform(-0.02, 0.01), np.radians(r.uniform(-4, 4))))
-    w.reset(base=(0.0, pa.CLEAR_Y, np.pi / 2))
+    start = (0.0, pa.CLEAR_Y, np.pi / 2)
+    sight = None
+    if eyes:  # at the table, as after folding
+        start = (dr.TABLE_X - 0.05, -0.62, np.pi / 2)
+        w.reset(base=start)
+        sight = Sight(w, seed)
+        w = sight.world
+        ctrl = al.Controller(w.m, w.d, on_step=on_step and (lambda *_: on_step(w.real.m, w.real.d)))
+        ctrl.run(0.5)
+        sight.since = 9.0  # it has only a rough idea where it is: look whatever the way driven
+        sight.eyes(ctrl)
+        tr.stage = "look at the tray"
+        if not sight.look_tray():
+            tr.notes.append("can't see the tray")
+            return tr
+        if not sight.find_garment(sight.picture_empty()):
+            tr.notes.append("can't see the garment")
+            return tr
+        view = smap.views[spot.drawer]
+        sight.put_items(spot.drawer, view.seen)
+        sight.opened[spot.drawer] = dr.OPEN
+        sight._places()
+    else:
+        w.reset(base=start)
+        w.open_now(spot.drawer)
+        ctrl = al.Controller(w.m, w.d)
     tr.stage = "plan"
     t0 = time.time()
-    ctrl = al.Controller(w.m, w.d)
-    g.close_gripper(ctrl, P)
-    w.open_now(spot.drawer)
+    if not eyes:
+        g.close_gripper(ctrl, P)
+        w.open_now(spot.drawer)
     p, st = plan(w, ctrl, spot)
     tr.result["plan_wall_s"] = round(time.time() - t0)
     if p is None:
         tr.notes.append(f"no way found: {st}")
         return tr
     tr.result |= dict(holds=bool(p.hold), inside_cm=p.grip and round(100 * p.grip[1]), plan_tries=st["tries"], spot=[round(float(v), 3) for v in (*spot.pos, spot.z)], facing=spot.facing, on=spot.on, drawer=spot.drawer)
-    w.reset(base=(0.0, pa.CLEAR_Y, np.pi / 2))
-    ctrl = al.Controller(w.m, w.d, on_step=on_step)
+    if sight:
+        sight.opened[spot.drawer] = 0.0
+        sight._places()
+    else:
+        w.reset(base=start)
+        ctrl = al.Controller(w.m, w.d, on_step=on_step)
     ctrl.run(0.5)
     if not pa.open_drawer(w, ctrl, spot.drawer, tr):
         return tr
-    before = (pa.others(w), w.d.qpos[w.m.joint(f"drawer{spot.drawer}").qposadr[0]])
+    if sight:  # not quite as far out as planned for
+        short = (dr.OPEN - sight.opened[spot.drawer]) * Y
+        p.base = p.base + short
+        p.way = [(at + short, a) for at, a in p.way]
+    truth = real(w)
+    before = (pa.others(truth), truth.d.qpos[w.m.joint(f"drawer{spot.drawer}").qposadr[0]])
     if not carry(w, ctrl, tr, p, spot):
         return tr
     back = put_back(w, ctrl, tr, p)
-    ok = pa.judge(w, spot, before, tr)
+    ok = pa.judge(truth, spot, before, tr)
     closed = pa.close_drawer(w, ctrl, spot.drawer, tr)
+    if sight:
+        closed = closed and truth.d.qpos[truth.m.joint(f"drawer{spot.drawer}").qposadr[0]] < 0.03
+        back = back and np.linalg.norm(truth.d.xpos[truth.m.body("tray").id] - [dr.TABLE_X, dr.TABLE_Y + dr.TRAY_LONG - dr.FIN_OUT, dr.TABLE_Z]) < 0.05
+        tr.result |= sight.summary()
     tr.result |= dict(closed=bool(closed), seconds=round(w.d.time))
     tr.stage = "done"
     tr.success = ok and closed and back

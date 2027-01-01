@@ -27,7 +27,16 @@ class Scene:
     proxies: tuple
 
     def final_checks_run(self, ctx, names):
-        return [self.final_checks[n](ctx) for n in names]
+        """On the real scene, also if the robot went by what it believed (eyes.py)."""
+        r, b = ctx.robot, getattr(ctx.memory.get("env"), "belief", None)
+        if b is None:
+            return [self.final_checks[n](ctx) for n in names]
+        believed = ctx.world, r.m, r.d
+        ctx.world, r.m, r.d = ctx.truth, b.m, b.d
+        try:
+            return [self.final_checks[n](ctx) for n in names]
+        finally:
+            ctx.world, r.m, r.d = believed
 
 
 # ------------------------------------------------------------------------ print bed
@@ -172,9 +181,14 @@ def _clear_floor_setup(seed, run_dir):
     ctx = make_context(env, lay.entries + places, run_dir, cameras=("top", "overview"), video_cams=("overview", "top"), tracked=lay.items,
                        loose=lay.items, layout=lay.describe(), contact_bodies={"left": lay.items, "right": lay.items})
 
-    def look():
-        lo = ctx.world.surface_points
-        on_floor = {i: lo(i) for i in lay.items if not scene_home(ctx, i)}
+    ctx.memory["catalogue"] = {k: scene.it.entry(k) for k in scene.it.ITEMS}  # all the household has, lying about or not
+
+    def look():  # what really happens when the vacuum runs
+        believed, ctx.world = ctx.world, ctx.truth
+        try:
+            on_floor = {i: ctx.truth.surface_points(i) for i in lay.items if not scene_home(ctx, i)}
+        finally:
+            ctx.world = believed
         p = env.model.geom_bodyid  # the robot itself is in the way too, if it stands in the room
         rob = [g for g in range(env.model.ngeom) if env.robot.describe_body(p[g]) is not None and env.model.geom_contype[g]]
         on_floor["the robot"] = env.data.geom_xpos[rob]
@@ -182,6 +196,7 @@ def _clear_floor_setup(seed, run_dir):
 
     ctx.devices["vacuum"] = MockVacuum(look)
     env.robot.wait(1.0)
+    ctx.memory["lay_at"] = {i: ctx.truth.pose(i)[0].tolist() for i in lay.items}  # for the final check
     return ctx, env, ctx.rec
 
 
@@ -207,9 +222,8 @@ def _rest_put_back(ctx):
     for i in ctx.world.loose_objects():
         if ctx.tools.get(i).get("home"):
             continue
-        f, (p, _) = ctx.memory.get("found_at", {}).get(i), ctx.world.pose(i)
-        out[i] = None if f is None else round(float(np.linalg.norm(p - np.array(f["pos"]))), 3)
-    return Check("rest_put_back", all(v is not None and v < 0.10 for v in out.values()), out, 0.10, "sim_state",
+        out[i] = round(float(np.linalg.norm(ctx.world.pose(i)[0] - ctx.memory["lay_at"][i])), 3)
+    return Check("rest_put_back", all(v < 0.10 for v in out.values()), out, 0.10, "sim_state",
                  "distance (m) of each thing without a home from where it was found", real_robot="head camera")
 
 

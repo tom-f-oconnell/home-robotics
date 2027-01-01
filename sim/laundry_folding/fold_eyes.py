@@ -1,10 +1,11 @@
 """The fold routines' key points from the robot's head camera instead of the simulator.
 
+The height of the cloth comes from the camera's depth (two grey cameras and a stereo matcher, robot/vision/camera.py).
+
 fold_garment.py --eyes makes one of these for the run. It takes a picture of the empty table
 before the garment is laid down, and one more whenever a routine asks where the points are
 (between folds, with the hands parked). Only the points a plan is made from come from here; the score
-still uses the simulator's. What the robot still gets told: where the table is, whether this is a top or
-trousers, and how high the pile is where it lets go (Episode.top_at)."""
+still uses the simulator's. What the robot still gets told: where the table is, and whether this is a top or trousers."""
 
 from __future__ import annotations
 
@@ -35,7 +36,7 @@ class Eyes:
             if np.linalg.norm(c - [0.55, 0.42, 0.30]) > 0.25:
                 break
         self.kind = ep.kind
-        self.scene = garment_scene.GarmentScene(ep.cloth(), ep.g.triangles, seed=seed, cloth=c)
+        self.scene = garment_scene.GarmentScene(ep.cloth(), ep.g.triangles, seed=seed, cloth=c, depth="pair")
         # which arms these are shows in their joints' limits: the pitch arms' second joint turns further
         self.pose = garment_scene.look_pose("pitch" if ep.m.joint("joint_r2").range[1] > 2 else "tall")
         self.pose = {s: np.array(q) for s, q in self.pose.items()}
@@ -61,6 +62,7 @@ class Eyes:
         f = self.scene.look(ep.cloth())
         ep.move_joints(LOOK_TIME, back)
         self.at = len(ep.qpos_frames), getattr(ep, "drives", 0)
+        self.high = self.table.above(f)
         self.last = garment.find(f, self.table, self.kind.startswith("pant"), up=self.up)
         if self.last is not None:
             self._remember(self.last)
@@ -121,6 +123,20 @@ class Eyes:
         return p
 
     def cloth(self):
-        """World x, y of the outline's inside, one point per 4 mm, as last seen."""
-        v, u = np.nonzero(self.last.seen)
-        return np.c_[garment.SPAN[1] - v * garment.RES, garment.SPAN[3] - u * garment.RES]
+        """World x, y and z of the cloth's upper side, one point per 4 mm inside the outline, as last seen. Where the depth has a gap, as
+        beside a steep edge, the height is that of the nearest place that has none."""
+        from scipy.ndimage import distance_transform_edt
+
+        on = self.last.seen > 0
+        gap = ~(np.isfinite(self.high) & on)
+        h = self.high[tuple(distance_transform_edt(gap, return_distances=False, return_indices=True))] if not gap.all() else np.zeros(on.shape)
+        v, u = np.nonzero(on)
+        return np.c_[garment.SPAN[1] - v * garment.RES, garment.SPAN[3] - u * garment.RES, fn.TABLE_TOP + np.maximum(h[v, u], 0.001)]
+
+    def hanging(self, ep, xy, floor, r=0.05):
+        """Cloth within r of `xy` that is higher than `floor`, in cells of 4 x 4 mm, in a picture taken with the hands where they are."""
+        self._arms(ep)
+        h = self.table.above(self.scene.look(ep.cloth()), 1.0)
+        v, u = np.nonzero(h > floor - fn.TABLE_TOP)
+        x, y = garment.SPAN[1] - v * garment.RES, garment.SPAN[3] - u * garment.RES
+        return int((np.hypot(x - xy[0], y - xy[1]) < r).sum())
