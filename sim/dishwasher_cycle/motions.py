@@ -474,22 +474,26 @@ class Mover:
         self.arm_to(side, pl.q_before)
         self.settle_base(pl.base_before)
 
-    def shifted(self, side, pl: Plan, by) -> Plan:
-        """The plan with the hand moved by `by` (m, room) all the way, by the arm alone; for a few mm."""
+    def shifted(self, side, pl: Plan, by=0.0, rolled=None) -> Plan:
+        """The plan with the hand moved by `by` (m, room) all the way, by the arm alone; for a few mm or cm.
+        rolled: the base has turned out to stand elsewhere than it took itself to when the plan was made: compose(rolled, pose)."""
         from dataclasses import replace
 
+        from belief import compose
+
         arm, site = np.r_[[False] * 3, [True] * 6], self.rm.site(f"{side}_tcp").id
+        there = (lambda b: np.array([compose(rolled, x) for x in b])) if rolled is not None else (lambda b: b)
 
         def move(bases, qs):
             out = []
-            for b, q in zip(bases, qs):
-                q9 = np.r_[b, q]
-                self._ik(side, q9, np.zeros(3), np.eye(3), arm, 0)
+            for b, c, q in zip(bases, there(bases), qs):
+                self._ik(side, np.r_[b, q], np.zeros(3), np.eye(3), arm, 0)
                 p, R = self.rd.site_xpos[site].copy(), self.rd.site_xmat[site].reshape(3, 3).copy()
-                out.append(self._ik(side, q9, p + by, R, arm, 60)[0][3:])
+                out.append(self._ik(side, np.r_[c, q], p + by, R, arm, 60)[0][3:])
             return np.array(out)
 
-        return replace(pl, qs=move(pl.base, pl.qs), q_in=move(pl.b_in, pl.q_in), q_out=move(pl.b_out, pl.q_out))
+        return replace(pl, qs=move(pl.base, pl.qs), q_in=move(pl.b_in, pl.q_in), q_out=move(pl.b_out, pl.q_out),
+                       base=there(pl.base), b_in=there(pl.b_in), b_out=there(pl.b_out))
 
     def tip_at(self, side, base, q):
         """Where the hand (TCP) is for a base pose and arm pose, with exact motors."""

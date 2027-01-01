@@ -483,9 +483,8 @@ class Cycle:
                 self.sight.drop_pod(name)
             return "dropped it on the way"
         if self.sight:
-            by = self.sight.line_up_door()
-            if by is not None:
-                pl = mv.shifted(s, pl, by)
+            if self.sight.line_up_door():
+                pl = mv.shifted(s, pl, *self.sight.moved)
             elif self.sight.lost and not again:
                 self._look()  # it isn't where it thinks: from further away it can tell
                 return self.place_pod(again=True)
@@ -518,8 +517,14 @@ class Cycle:
             self.sight.look_at_cup()
         if self.machine.pod_in_cup():
             return None
+        if self.sight and any(self._over_cup(p) for p in self.strays()):
+            self.press_pod()  # one that leans or stands in it
+            if self.machine.pod_in_cup():
+                return None
         if (stray := self.strays()) and self._picked(stray) is None:
             return self.place_pod()  # one that fell beside the cup before
+        if self.sight and any(self._over_cup(p) for p in self.strays()):
+            return "a pod stands in the cup and can't be taken out"  # no second one on top
         for _ in range(6 if self.sight else 4):
             if (why := self._picked()) is None:
                 return self.place_pod()
@@ -568,6 +573,8 @@ class Cycle:
 
     def shut_lid(self):
         """Push the lid's ridge over the cup with a fingertip until it clicks."""
+        if self.sight and self.machine.angle() < np.pi / 2 - FLAT and (why := self.press_door_down()):
+            return why  # a push that got stuck has lifted it
         s, m = self.side, self.m
 
         def opts():
@@ -600,8 +607,8 @@ class Cycle:
             return self._why("no way to push the lid", stats)
         self.mv.go_to_start(s, pl)
         if self.sight:
-            if (by := self.sight.line_up_door()) is not None:
-                pl = self.mv.shifted(s, pl, by)
+            if self.sight.line_up_door():
+                pl = self.mv.shifted(s, pl, *self.sight.moved)
             else:  # the wheels may be some cm off after the drive: look at the cup from here, and push without driving again
                 self.mv.fold()
                 if not self.sight.find_cup():
@@ -899,9 +906,59 @@ class Cycle:
         for r in ("upper", "lower"):
             if self.machine.rack(r) < (-0.02 if self.sight else -0.01) and not self.step(f"push {r} rack in", self.push_rack, r):
                 return False
-        return (self.step("pod into cup", self.pod_into_cup)
-                and (not self.strays() or self.step("clear stray pods", self.clear_door)) and self.step("shut lid", self.shut_lid)
-                and self.shut_and_start())
+        return self.load_pod() and self.shut_and_start()
+
+    def load_pod(self) -> bool:
+        """Pod in, lid shut. By camera a pod that leans in the cup can pass for one that lies in it, but then the lid won't shut: press it
+        down, or take it out if it can be seen to stick out, and try again."""
+        for k in range(3 if self.sight else 1):
+            if k and not self.strays():
+                self.step("press the pod down", self.press_pod)
+            if not self.step("pod into cup", self.pod_into_cup) or (self.strays() and not self.step("clear stray pods", self.clear_door)):
+                return False
+            if self.step("shut lid", self.shut_lid):
+                return True
+        return False
+
+    def _over_cup(self, body):
+        mouth, D = self.cup_frame()
+        x = D.T @ (self.d.xpos[body] - mouth)
+        return abs(x[0]) < wd.CUP_X and abs(x[2]) < wd.CUP_Z
+
+    def press_pod(self):
+        """Tip over a pod that stands in the cup, with closed fingers, and press down whatever is in there to where a pod's top should be."""
+        s, mv = self.side, self.mv
+        mouth, D = self.cup_frame()
+        up = D[:, 1]
+        pods = tuple(self.m.body(b).name for b in (self.sight.b.hidden if self.sight else self.machine.pods))
+        self.fist()
+        stands = [p for p in self.strays() if self._over_cup(p)]
+        flat = D[:, 0]
+        if stands:  # push it over across its thin side
+            flat = self.d.xmat[stands[0]].reshape(3, 3)[:, 2]
+            flat = flat - up * (flat @ up)
+            flat = flat / np.linalg.norm(flat) if np.linalg.norm(flat) > 0.5 else D[:, 0]
+        opts = []
+        for yaw in np.linspace(-np.pi, np.pi, 12, endpoint=False):
+            R = hand(np.pi / 2, yaw)
+            for way in (1, -1):
+                tips = [mouth + 0.0085 * up + a * way * flat for a in (-0.055, -0.035, -0.015, 0.005, 0.015)] if stands else []
+                tips += [mouth + 0.03 * up + 0.015 * way * flat * bool(stands), mouth + 0.03 * up, mouth - (wd.CUP_DEPTH - 2 * wd.POD[2] - 0.001) * up]
+                opts.append(Option([Way(p - TIP * R[:, 2] - FINGER_X * R[:, 0], R) for p in tips], (*pods, "dw_door_body", "pod_lid"), 0.07 * up, 0.10 * up))
+        pl = self._find(opts, stats := {})
+        if pl is None:
+            return self._why("no way to press on it", stats)
+        mv.go_to_start(s, pl)
+        if self.sight and self.sight.line_up_door():
+            pl = mv.shifted(s, pl, *self.sight.moved)
+        mv.run(s, pl, 0.03)
+        self.ctrl.run(0.3)
+        # the fingers only get that far down if the pod lies flat
+        down = np.linalg.norm(g.tcp_pose(self.m, self.d, s)[0] - mv.tip_at(s, pl.base[-1], pl.qs[-1])) < 0.004
+        mv.back_off(s, pl)
+        if self.sight:
+            self.sight.look_at_cup(flat=bool(down and stands))
+        return None if down else "something still sticks out of the cup"
 
     def shut_and_start(self) -> bool:
         if wd.button_on_top():

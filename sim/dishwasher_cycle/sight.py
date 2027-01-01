@@ -435,6 +435,7 @@ class Sight:
         self.button = np.zeros(3)  # m the start button sits beside where the map had it
         self.bucket_known = False
         self.white_in = False  # a white pod was let go over the cup and not seen beside it
+        self.settled, self.moved = False, (0.0, None)  # whether the cup's rim has told where the dishwasher stands; see _shift_door
         self.lost = False  # the cup wasn't where the last line_up_door looked
         self.kind = {}  # body -> colour
         self.score = {}  # body -> how surely it was found
@@ -543,7 +544,7 @@ class Sight:
         frame = self.head.see(d)
         frame = self.eyes.marks.line_up(d, frame, b.at)
         before = {k: b.part(k) for k in PARTS}
-        got = self.parts.find(frame)
+        got = self.parts.find(frame, **(dict(sd=(0.002, 0.002, 0.003)) if self.settled else {}))
         lid = None
         if b.part("door") > 1.4 and b.part("lower") > -0.05:
             lid = self._lid(frame)
@@ -726,16 +727,50 @@ class Sight:
         D = self.d.xmat[k].reshape(3, 3)
         return self.d.xpos[k] + D @ [0, s.inner, s.cup_z], np.c_[D[:, 0], np.cross(D[:, 1], D[:, 0]), D[:, 1]]
 
-    def _shift_door(self, axes, off):
-        """The cup was seen that far from where it should be: so is the dishwasher. Returns how far (m, room)."""
+    def _lid_edges(self):
+        """The open lid's outline, seen from the cup: its edges show better than the cup's, in a light dispenser above all."""
+        if self.seen.lid_latched:
+            return None
+        c, axes = self._cup()
+        plate = max(self._geoms("pod_lid"), key=lambda k: np.prod(self.m.geom_size[k]))
+        s = np.abs(axes.T @ self.d.geom_xmat[plate].reshape(3, 3)) @ self.m.geom_size[plate]
+        P, D = self.pods._rim(s[:2])
+        return P + axes.T @ (self.d.geom_xpos[plate] - c) + [0, 0, s[2]], D
+
+    def _shift_door(self, axes, off, frames=()):
+        """The cup was seen that far (m, m, rad) from where it should be. The first time, if it isn't much, the dishwasher stands elsewhere;
+        but it stays where it is, so later, or after a drive without a good look round, it is the robot that stands elsewhere. self.moved then says which:
+        (how far the dishwasher has moved on the map (m, room), what has been done to the base's pose on it or None, see compose). The
+        frames' places go with the base's."""
+        b, c = self.b, self._cup()[0]
         by = (axes[:, 0] * off[0] + axes[:, 1] * off[1]) * [1, 1, 0]
-        self.b.believe("dishwasher", by[0], by[1], 0.0, self.parts.along())
-        self.b.refresh()
+        turn = -float(off[2]) if len(off) > 2 else 0.0
+        if self.settled or b.since > 0.3 or np.linalg.norm(by) > 0.010 or abs(turn) > 0.01:
+            # back to where the cup is on the map, and turned about it
+            T = bl.compose((c[0], c[1], turn), bl.inverse((c[0] + by[0], c[1] + by[1], 0.0)))
+            b.set_base(*bl.compose(T, b.at), "cup")
+            for f in frames:
+                f.pos, f.R = bl.move(T, f.pos, f.R)
+            self.moved = 0.0, T
+        else:
+            b.believe("dishwasher", by[0], by[1], 0.0, self.parts.along())
+            self.settled, self.moved = True, (by, None)
+        b.refresh()
         return by
 
-    def look_at_cup(self, dropped=None, again=False):
+    def _by_lid(self, frame):
+        """With the lid known to be open: roughly where the cup is, by the lid's colour, also if the wheels are some cm off."""
+        if self.seen.lid_latched:
+            return
+        W = self.d.xmat[self.m.body("dw_door_body").id].reshape(3, 3)
+        by = self._blob(frame, "pod_lid", self._geoms("pod_lid"), self.d.xpos[self.m.body("pod_lid").id].copy(), W[:, 1], 0.05)
+        if by is not None and np.linalg.norm(by) > 0.006:
+            axes = self._cup()[1]
+            self._shift_door(axes, (by @ axes[:, 0], by @ axes[:, 1]), [frame])
+
+    def look_at_cup(self, dropped=None, again=False, flat=False):
         """From near: the lid, the cup's rim, which tells where the door's middle is to a mm, the pod in the cup, and any beside it.
-        dropped: the pod that has just been let go over the cup."""
+        dropped: the pod that has just been let go over the cup; flat: one was seen in there and has been felt to lie flat."""
         b, m, d, s = self.b, self.m, self.d, wd.shape()
         if b.part("door") < 1.4:
             return False
@@ -744,9 +779,9 @@ class Sight:
             return False
         was_in, lid = self.seen.pod_in_cup(), self._lid(frames[0])
         c, axes = self._cup()
-        inside, off = None, None
+        inside, off, share = None, None, {}
         if not self.seen.lid_latched:
-            inside, off, _ = self.pods.find_lying(frames, c, (wd.CUP_X, wd.CUP_Z), axes, wd.CUP_DEPTH - wd.POD[2], far=0.03)
+            inside, off, share = self.pods.find_lying(frames, c, (wd.CUP_X, wd.CUP_Z), axes, wd.CUP_DEPTH - wd.POD[2], far=0.03, more=self._lid_edges())
         if off is None and lid is None and not again:
             if os.environ.get("HOMEBOT_LOOKS"):
                 import imageio.v2 as imageio
@@ -754,11 +789,14 @@ class Sight:
                 imageio.imwrite(f"{os.environ['HOMEBOT_LOOKS']}/lost_{scene.DISHWASHER}_{self.mv.variant}_{round(d.time)}.jpg", frames[0].rgb[::2, ::2])
             self.mv.say("  neither the cup nor the lid is where it looked: from further away, where is the dishwasher?")
             self.look()
-            return self.look_at_cup(dropped, again=True)
+            return self.look_at_cup(dropped, True, flat)
         if off is not None:
-            self._shift_door(axes, off)
-        elif lid is not None and np.hypot(*lid) < 0.025:
-            self._shift_door(axes, (lid[0], lid[1] * np.sign(axes[:, 1] @ d.xmat[m.body("dw_door_body").id].reshape(3, 3)[:, 2])))
+            self._shift_door(axes, off, frames)
+            if inside is not None:
+                if self.moved[1] is not None:
+                    inside.pos, inside.R = bl.move(self.moved[1], inside.pos, inside.R)
+        elif lid is not None and np.hypot(*lid) < 0.033:
+            self._shift_door(axes, (lid[0], lid[1] * np.sign(axes[:, 1] @ d.xmat[m.body("dw_door_body").id].reshape(3, 3)[:, 2])), frames)
         c, axes = self._cup()
         h = c[2]
 
@@ -766,7 +804,20 @@ class Sight:
             x, y = axes.T[:2] @ (p - c)
             return abs(x) > wd.CUP_X - 0.005 or abs(y) > wd.CUP_Z - 0.005
 
-        found = [o for o in self.pods.find(frames, h - 0.03, h + 0.04, c[:2], 0.17, sure=0.55) if self._can_lie(o) and beside(o.pos)]
+        def sticks_out(o):
+            return axes[:, 2] @ (o.pos - c) + np.abs(axes[:, 2] @ o.R) @ wd.POD > 0.004
+
+        found = [o for o in self.pods.find(frames, h - 0.03, h + 0.04, c[:2], 0.17, sure=0.42) if self._can_lie(o) and (o.score > 0.55 if beside(o.pos) else sticks_out(o))]
+        if flat:
+            found, self.white_in = [o for o in found if beside(o.pos)], True
+        hue = max((share[n] for n, k in self.pods.colours.items() if k is not None and n in share), default=0.0)
+        if inside is None and not flat and hue > 0.1 and all(beside(o.pos) for o in found):
+            # something coloured is in there, but it doesn't lie flat: take it to stand on edge, along the cup
+            from vision.pods import Pod
+
+            found.append(Pod(c - axes[:, 2] * (wd.CUP_DEPTH - wd.POD[1]), np.c_[axes[:, 0], axes[:, 2], -axes[:, 1]], 0.5, 1.0, max(share, key=share.get)))
+        if any(not beside(o.pos) for o in found):
+            inside, self.white_in = None, False  # it leans in the cup
         if inside is not None and inside.kind == "white" and inside.score < 0.85:
             inside = None  # white in a white cup hardly shows, and shadows in an empty one can look like it
         if dropped and self.kind.get(m.body(dropped).id) == "white":
@@ -839,17 +890,22 @@ class Sight:
         frames = self._views(self._cup()[0], heights=(0.22, 0.27, 0.32), stay=True)
         if frames is None:
             return False
-        off, sure = self.pods.find_rim(frames[0], self._cup()[0], (wd.CUP_X, wd.CUP_Z), self._cup()[1], 0.05)
-        if sure < 0.6:
+        self._by_lid(frames[0])
+        off, sure = self.pods.find_rim(frames[0], self._cup()[0], (wd.CUP_X, wd.CUP_Z), self._cup()[1], 0.02, more=self._lid_edges())
+        if sure < 0.5:
             self.mv.say(f"  the cup doesn't show from here ({sure:.2f})")
+            if os.environ.get("HOMEBOT_LOOKS"):
+                import imageio.v2 as imageio
+
+                imageio.imwrite(f"{os.environ['HOMEBOT_LOOKS']}/nocup_{scene.DISHWASHER}_{self.mv.variant}_{round(self.d.time)}.jpg", frames[0].rgb[::2, ::2])
             return False
         self._shift_door(self._cup()[1], off)
-        self.mv.say(f"  found the cup {np.round(1e3 * off, 1).tolist()} mm from where it had it ({sure:.2f}); now {(self.b.miss('dishwasher')[:2] * 1e3).round(1).tolist()} off")
+        self.mv.say(f"  found the cup {np.round(off * [1e3, 1e3, 57.3], 1).tolist()} mm, deg from where it had it ({sure:.2f}); now {(self.b.miss('dishwasher') * [1e3, 1e3, 57.3]).round(1).tolist()} off")
         return True
 
     def line_up_door(self):
-        """With a pod in the hand over the cup: where the cup really is, by its rim. Returns how far (m, room) the hand has to come
-        over, or None if it can't tell."""
+        """With a pod in the hand over the cup: where the cup really is, by its rim. Returns whether it could tell;
+        self.moved is what the plan has to be shifted by."""
         b, d, mv = self.b, self.d, self.mv
         self.lost = False
         self.ctrl.run(0.3)
@@ -873,10 +929,10 @@ class Sight:
                 break
         else:
             mv.say(f"  can't move to where the cup shows ({len(ways)} ways)")
-            return None
+            return False
         mv.follow("r", np.stack([base, base]), np.stack([q0, q1]), 1.0)
         self.ctrl.run(0.3)
-        off, sure = self.pods.find_rim(frame := self.wrist.see(), c, (wd.CUP_X, wd.CUP_Z), axes, 0.02)
+        off, sure = self.pods.find_rim(frame := self.wrist.see(), c, (wd.CUP_X, wd.CUP_Z), axes, 0.02, more=self._lid_edges())
         if os.environ.get("HOMEBOT_LOOKS"):
             import imageio.v2 as imageio
 
@@ -885,10 +941,10 @@ class Sight:
         if sure < 0.55:
             mv.say(f"  couldn't see the cup from there ({sure:.2f})")
             self.lost = True
-            return None
+            return False
         by = self._shift_door(axes, off)
         mv.say(f"  cup {np.round(1e3 * by[:2], 1).tolist()} mm from where it had it ({sure:.2f}); now {(b.miss('dishwasher')[:2] * 1e3).round(1).tolist()} off")
-        return by
+        return True
 
     def take_pod(self, name, grip_axis, flip):
         """The pod is between the fingers: from now on it is where it was seen, but in the middle between them and square to them."""

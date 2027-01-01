@@ -242,27 +242,34 @@ class PodFinder:
                 v, x = w, y
         return x
 
-    def find_rim(self, frame, rim, size, axes, far=0.016, view=None):
-        """Where a hollow's opening is: (how far along its two directions from where it was said to be, 0 to 1 how much of it shows).
-        rim: the opening's middle, to within `far`; size: its half sizes; axes: the hollow's, as columns (length, width, up)."""
+    def find_rim(self, frame, rim, size, axes, far=0.016, view=None, more=None):
+        """Where a hollow's opening is: (how far along its two directions and turned (rad, about the third) from where it was said to be, 0 to 1 how much of it shows).
+        rim: the opening's middle, to within `far`; size: its half sizes; axes: the hollow's, as columns (length, width, up).
+        more: (points, directions) of other edges that are fixed to it, from the rim's middle and along the axes, such as a lid beside it."""
         h, w = frame.rgb.shape[:2]
         view = view or _View(frame, (0, 0, w, h))
         C, CD = self._rim(size)
-        C, CD = C @ axes.T, CD @ axes.T
+        if more is not None:
+            C, CD = np.concatenate([C, more[0]]), np.concatenate([CD, more[1]])
 
         def score(x, s):
-            return float(np.exp(-(view.off(rim + axes[:, 0] * x[0] + axes[:, 1] * x[1] + C, CD) / s) ** 2).mean())
+            c, si = np.cos(x[2]), np.sin(x[2])
+            T = axes @ np.array([[c, -si, 0], [si, c, 0], [0, 0, 1.0]])
+            return float(np.exp(-(view.off(rim + axes[:, 0] * x[0] + axes[:, 1] * x[1] + C @ T.T, CD @ T.T) / s) ** 2).mean())
 
-        g = np.arange(-far, far + 1e-4, 0.002)
         # a lid or a shadow beside the hollow can look like its edge: of two that fit about as well take the nearer
-        tops = sorted(((score((a, b), 6.0) - 12 * np.hypot(a, b), a, b) for a in g for b in g), reverse=True)[:6]
-        x = max((self._climb(score, t[1:], (((0.001, 0.001), 4.0), ((0.0004, 0.0004), 2.5))) for t in tops), key=lambda x: score(x, 2.5) - 12 * np.hypot(*x))
+        worth = lambda x, s: score(x, s) - 0.2 / far * np.hypot(x[0], x[1]) - 1.5 * abs(x[2])  # noqa: E731
+        g = np.arange(-far, far + 1e-4, 0.002)
+        turns = (0.0,) if more is None else (-0.03, 0.0, 0.03)  # alone it is too small to tell its turn
+        tops = sorted(((worth((a, b, t), 6.0), a, b, t) for a in g for b in g for t in turns), reverse=True)[:8]
+        t = 0.0 if more is None else 1.0
+        x = max((self._climb(worth, q[1:], (((0.001, 0.001, 0.01 * t), 4.0), ((0.0004, 0.0004, 0.003 * t), 2.5))) for q in tops), key=lambda x: worth(x, 2.5))
         return np.array(x), score(x, 2.5)
 
-    def find_lying(self, frames, rim, size, axes, depth, far=0.016, sure=0.55):
+    def find_lying(self, frames, rim, size, axes, depth, far=0.016, sure=0.55, more=None):
         """A pod that lies flat in a hollow it only just fits, where the hollow's edges hide most of its corners. Its place along two
         directions and its turn are open. depth: how far below the opening its middle is; the rest as in find_rim.
-        Returns (pod or None, how far the rim is from where it was said to be, or None, {colour: share of the opening})."""
+        Returns (pod or None, how far the rim is from where it was said to be (m, m, rad), or None, {colour: share of the opening})."""
         h, w = frames[0].rgb.shape[:2]
         T, TD = self._rim(self.half[:2])
         T = T + [0, 0, self.half[2]]
@@ -271,7 +278,7 @@ class PodFinder:
         views, offs, share = [], [], []
         for f in frames:
             view = _View(f, (0, 0, w, h))
-            x, sc = self.find_rim(f, rim, size, axes, far, view)
+            x, sc = self.find_rim(f, rim, size, axes, far, view, more)
             if sc > 0.55:
                 cmap, o = colour_map(f.rgb, self.colours), axes[:, 0] * x[0] + axes[:, 1] * x[1]
                 uv = np.round(f.project(rim + o + G)).astype(int)
