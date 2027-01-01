@@ -7,16 +7,16 @@ Updated 2027-01-01. This replaces the plan from 2026-12-29, which was written be
 
 | Step | New parts | Delivered (est.) | What it teaches | Move on when |
 | --- | --- | --- | --- | --- |
-| [1. Handheld gripper](#step-1-handheld-gripper) | $320 | $360 to $380 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
+| [1. Handheld gripper](#step-1-handheld-gripper) | $340 | $385 to $405 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
 | [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $1,112 | $1,365 to $1,465 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
 | [3. Second arm and rail](#step-3-second-arm-and-rail) | $556 | $820 to $920 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
 | [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,389 | $1,490 to $1,590 | Driving between places | |
-| **All four** | **$3,377** | **$4,035 to $4,355** | | |
+| **All four** | **$3,397** | **$4,060 to $4,380** | | |
 
 **Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "List" is
 [AhaRobot's parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) at 7.2 RMB per dollar; I couldn't open those Chinese shops to check today's price or stock.
 "Amazon" was looked up there on 2027-01-01. "Est." is a guess. Delivered prices add 40% duty to parts that probably ship from China and a guess for freight from there.
-They leave out sales tax, shipping within the US, agents' charges, tools and an onboard computer.
+They leave out sales tax, shipping within the US, agents' charges, tools and [the robot's computer](#the-robots-computer), which adds about $150 or $450.
 
 The total is higher than in the [main parts list](README.md#candidate-modifications-and-their-parts-bom), which uses AhaRobot's Chinese prices and the small battery,
 and leaves out what only the steps need.
@@ -88,13 +88,19 @@ Nobody has printed or built one yet, so print the handle before ordering the res
 | [HitLights 12 V, 5 A plug-in adapter](https://www.amazon.com/dp/B0FKN57K2Y), 5.5 x 2.1 mm plug, center positive, UL | 1 | $18.02 | Amazon | Bench use |
 | [M2 socket head screw kit, 4 to 16 mm](https://www.amazon.com/dp/B0GRVH63V5), for M2x6 (10 used) and M2x8 (20 used). Also covers step 3; the page doesn't say how many of each size. Fallback: [Bambu](https://us.store.bambulab.com/products/m2-socket-head-cap-machine-screws-shcs), $3.09 plus shipping | 1 kit | $8.99 | Amazon | Yes |
 | [M2x6 countersunk Phillips screws, 100](https://www.amazon.com/dp/B0CG4SRSB6), servos to printed parts. One pack was left. Fallback: [Zoro](https://www.zoro.com/i/G409277130/), about $8 | 1 pack | $6.99 | Amazon | Yes |
-| [M2 and M3 socket head screw and nut kit](https://www.amazon.com/Taiss-540PCS-Assortment-Washers-Printing/dp/B0D6R67GHD), for M3x8 (12 used), M3x10 (7), M3x16 (1), M3x20 (4) and M3 nuts (4) | 1 | $9.99 | Amazon | Yes |
+| [M2 and M3 socket head screw and nut kit](https://www.amazon.com/Taiss-540PCS-Assortment-Washers-Printing/dp/B0D6R67GHD), for M3x8 (12 used), M3x10 (7), M3x16 (11), M3x20 (4) and M3 nuts (14) | 1 | $9.99 | Amazon | Yes |
 | [M2 heat-set inserts, 3 mm long, 3.5 mm outside, 100](https://www.amazon.com/dp/B0DPQJD576) (10 used). Pressed in with a soldering iron | 1 pack | $7.19 | Amazon | Yes |
 | [Push buttons, 12 mm, momentary, normally open, with wires, pack of 5](https://www.amazon.com/dp/B08L49F7DV) (1 used). Check [the size that fits](robot/cad/handheld/README.md#which-button) | 1 pack | $7.99 | Amazon | No |
 | [ESP32 boards, 38 pins, each with a screw terminal breakout board, 3 sets](https://www.amazon.com/dp/B0DPS44HCQ). One reads the button; the other two run the lifts in steps 2 and 3 | 1 pack | $20.99 | Amazon | Partly |
 | [Arducam B0332 USB camera, OV9281, global shutter, black and white, 70° view](https://www.amazon.com/dp/B096M5DKY6), fixed above the work area to track the printed tags. Same price [from Arducam](https://www.arducam.com/product/arducam-120fps-global-shutter-usb-camera-board-1mp-720p-ov9281-uvc-webcam-module-with-low-distortion-m12-lens-without-microphones-for-computer-laptop-android-device-and-raspberry-pi/) | 1 | $49.99 | Amazon | No |
 | [USB-C to USB-A cable, 3 ft, carries data](https://www.amazon.com/dp/B085SBKFJR), servo driver to PC | 1 | $4.88 | Amazon | Yes |
-| **Total** | | **$320** | | |
+| [Silicone sheet, 40A, 1/8 in, adhesive back, 6 x 6 in](https://www.zoro.com/zoro-select-silicone-rubber-sheet-w-adhesive-40a-18t-x-6w-x-6l-bulk-rs-s40-227/i/G2416208/), for the pads in the [bowl test](robot/cad/handheld/bowl_test.md) | 1 | $20 | Shop, price from October | Yes |
+| **Total** | | **$340** | | |
+
+**Test bowls here.** They are the hardest dish for the 12 cm hand. [The bowl test](robot/cad/handheld/bowl_test.md) tries four grips, dry and wet, with printed pads that swap on and off. It shows
+whether the 18 cm "wider hand", which needs longer rails, is worth it. All parts in this step fit both hands, except the 200 mm rails.
+
+<img src="docs/img/handheld_pads.png" width="900" alt="Flat pads, palm pad and the far tips on the gripper">
 
 - **Screws changed:** an earlier version listed M2x4 and M3x6. AhaRobot's CAD shows 6 mm of plastic under the finger screws, so M2x4 wouldn't reach.
 - **Carriage screws:** the [holes appear to be only 2.5 mm deep](https://www.lily-bearing.com/products/mgn7c2r130z0cm/), so a screw that's too long won't clamp.
@@ -292,7 +298,56 @@ One set of plates, opposite the battery, gets most of the benefit against tippin
 - **Charger:** the shop's page also describes a 230 V version, so confirm 120 V and a US plug.
 - **Motor board:** it needs [newer firmware](docs/odrive-firmware.md). Don't buy the "S" or "Mini", which drive only one motor.
 - **Fuses:** 14 AWG wire shouldn't be fused above 20 A. The two lifts, the converter and the wheel motors use four of the fuse block's six outputs, which leaves one for the computer. The 4-way fallback has none to spare.
-- **Not included:** an onboard computer and its power supply. Nobody has chosen one.
+- **Not included:** the robot's computer, next.
+
+<a id="the-robots-computer"></a>
+
+## The robot's computer
+
+Buy one of these when the robot first has to move by itself (step 2 or later). Until then any PC will do. They aren't in the totals above.
+The chores' code is the same for both, and you can change later. How they compare in simulated chores, and how to set them up: [robot/compute](robot/compute/README.md).
+
+| | Cheaper: Raspberry Pi 4 and a desktop | Dearer: Jetson Orin Nano Super |
+| --- | --- | --- |
+| Cost | about $150, of which the Pi is $100 | about $450 |
+| Also needs | A desktop with a 6 GB graphics card on the home network, on while the robot works | Nothing |
+| A 37 minute dish load (est.) | 37 min; about an hour if the desktop is off | 37 min |
+| Gives up | Slow without the desktop or Wi-Fi. Checks for the cat less often, which isn't tested on a real Pi | $300 more |
+
+**Option A: Raspberry Pi 4**
+
+| Part | Qty | Subtotal | Price |
+| --- | --- | --- | --- |
+| Raspberry Pi 4, **4 GB or more** | 1 | $100 | Est. from Raspberry Pi's [price](https://raspberrypi.com/news/more-memory-driven-price-rises) [rises](https://www.raspberrypi.com/news/a-new-3gb-raspberry-pi-4-for-83-75-and-more-memory-driven-price-increases/) in 2026. Ask a Raspberry Pi reseller. Amazon has it only dearer: $139 for the board from an unknown brand, or a [kit at $137](https://www.amazon.com/dp/B07TKFKKMP) with a fan case and plug-in supply, which makes the case below unnecessary |
+| [Converter, 24 V to 5 V, 5 A, USB-C plug](https://www.amazon.com/dp/B0CRVW7N2J), 8 to 32 V input. The battery reaches 28.8 V while it charges | 1 | $8.99 | Amazon |
+| [SanDisk Extreme microSD card, 64 GB, A2](https://www.amazon.com/dp/B09X7C7LL1) | 1 | $29 | Amazon |
+| [Geekworm P122 heatsink case](https://www.amazon.com/dp/B07VD568FB), because it slows down when hot | 1 | $12 | Amazon |
+| ATO fuse, 3 A, for the last output of the fuse block | 1 | $0 | In step 2's fuse kit |
+| **Total** | | **about $150** | |
+
+A Pi 5 works too, and roughly halves what the Pi itself takes (est.), at [$110 for 4 GB or $175 for 8 GB](https://hwbusters.com/news/raspberry-pi-5-16gb-price-jumps-to-385-and-the-extra-8gb-now-costs-more-than-a-whole-8gb-board/).
+Feed the OAK-D from its own 5 V plug, not from the Pi's USB ports, which may not give it enough.
+
+**Option B: Jetson Orin Nano Super**
+
+| Part | Qty | Subtotal | Price |
+| --- | --- | --- | --- |
+| [Jetson Orin Nano Super developer kit, 8 GB](https://www.amazon.com/dp/B0BZJTQ5YP). [SparkFun](https://www.sparkfun.com/nvidia-jetson-orin-nano-developer-kit.html) has the same price | 1 | $399 | Amazon |
+| [Converter, 24 V to 12 V, 10 A](https://www.amazon.com/dp/B0CFKMXR6D), 16 to 58 V input. The kit's plug is [said to take 9 to 20 V](https://forums.developer.nvidia.com/t/orin-nano-dev-kit-input-voltage/251158) | 1 | $15 | Amazon |
+| [Plugs with screw terminals, 5.5 x 2.5 mm, pack of 5](https://www.amazon.com/dp/B08MZ4RW23). The 2.1 mm ones from step 2 don't fit | 1 pack | $6.29 | Amazon |
+| [SanDisk Extreme microSD card, 64 GB, A2](https://www.amazon.com/dp/B09X7C7LL1) | 1 | $29 | Amazon |
+| ATO fuse, 5 A, for the last output of the fuse block | 1 | $0 | In step 2's fuse kit |
+| **Total** | | **about $450** | |
+
+The Jetson was $249 until [July 2026](https://www.cnx-software.com/2026/07/22/nvidia-increases-the-price-of-jetson-modules-and-devkits-by-up-to-101/).
+
+**Option C, if you find one cheaply: a used mini PC with an i5-8500T and 16 GB**, such as a ThinkCentre M720q or M920q. By the same estimate it loads dishes as fast as the Jetson without a desktop,
+because the slow part is planning, which runs on the processor and not on the graphics chip. [One was listed at $212](https://www.ebay.com/itm/157551991530) in November, since sold out; shops ask [$355](https://www.newegg.com/p/1vk-0003-1ghm2) to
+[$406](https://www.pcliquidations.com/lenovo-thinkcentre-m920q-tiny/p/167594), and then the Jetson is the better buy. It needs about 20 V at 90 W, so a bigger converter (not chosen), and has no graphics chip worth using for larger models later.
+
+**Not recommended**
+- **Jetson Nano, 2 or 4 GB:** its software [ended in 2024](https://ubuntu.com/blog/jetpack-4-eol) on Ubuntu 18.04, and its processor is no faster than a Pi 4's.
+- **Pi 5 with the [26 TOPS AI board](https://www.sparkfun.com/raspberry-pi-ai-hat-26-tops.html):** about $307 with 8 GB, and the board is on backorder. It doesn't run the dish-finding model as it is.
 - **Dock:** wait until it's designed. Until then, plug the charger in by hand.
 
 ## More detail

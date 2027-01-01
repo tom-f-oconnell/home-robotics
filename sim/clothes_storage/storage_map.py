@@ -109,7 +109,7 @@ def camera_points(world, camera, h=480, w=640):
     f = (h / 2) / np.tan(np.deg2rad(m.cam_fovy[cam]) / 2)
     v, u = np.mgrid[0:h, 0:w]
     pc = np.stack([(u - w / 2 + 0.5) / f * z, -(v - h / 2 + 0.5) / f * z, -z], -1)
-    gid = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
+    gid = np.where(seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 0], -1)
     return rgb, gid, pc @ d.cam_xmat[cam].reshape(3, 3).T + d.cam_xpos[cam]
 
 

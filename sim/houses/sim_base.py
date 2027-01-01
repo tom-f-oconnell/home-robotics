@@ -143,21 +143,26 @@ class SimBase:
         self.odom = compose(self.odom, (*(rel[:2] + 0.02 * r.standard_normal(2)), rel[2] + w.turn * r.standard_normal() * 2))
         was, self.true = self.true.copy(), np.array(got["base"], float)
         self._place(self.true)
-        back = compose(inverse(was), (*to[0], 0))[:2]
-        return dict(moved=bool(got.get("put")), to=back.tolist(), size=to[1], why=got.get("why"), thing=name)
+        back = np.array([compose(inverse(was), (*q, 0))[:2] for q in (to[0], *to[2])])
+        return dict(moved=bool(got.get("put")), to=back[0].tolist(), outline=back[1:], size=to[1], why=got.get("why"), thing=name)
 
     def _loose_at(self, at):
         """The thing that somebody could pick up within a hand's width of a place: low, small and not fixed."""
         best = None
+        for b, c, h in self.loose():
+            e = float(np.hypot(*np.maximum(np.abs(c[:2] - at) - h[:2], 0)))
+            if e < 0.15 and (best is None or e < best[0]):
+                best = e, b
+        return best and best[1]
+
+    def loose(self):
+        """(body, middle, half size) of everything low and small that lies on the floor and that somebody could pick up."""
         for b in range(1, self.m.nbody):
             if self.m.body_parentid[b] or self.m.body(b).name.startswith(("wall", "door", "window", "room", "base_link")):
                 continue
             c, h = _box_of(self.m, self.d, b)
-            if c[2] - h[2] < 0.05 and 2 * h[2] < 0.45 and 2 * max(h[:2]) < 1.1 and 2 * h[2] > 0.004:
-                e = float(np.hypot(*np.maximum(np.abs(c[:2] - at) - h[:2], 0)))
-                if e < 0.15 and (best is None or e < best[0]):
-                    best = e, b
-        return best and best[1]
+            if c[2] - h[2] < 0.05 and 0.004 < 2 * h[2] < 0.45 and 2 * max(h[:2]) < 1.1:
+                yield b, c, h
 
     def _carried(self, b, pieces, got):
         """Put the thing where it ended up, in the house and in its true floor plan. Returns its middle and its size there."""
@@ -183,7 +188,7 @@ class SimBase:
                 x.pos, x.half = (new.min(0) + new.max(0)) / 2, (new.max(0) - new.min(0)) / 2
         mid = (new.min(0) + new.max(0)) / 2
         self.moved[-1] |= {"pos": self.m.body_pos[b].tolist(), "quat": q0.tolist(), "mid": mid.tolist()}
-        return mid[:2], float(np.hypot(*(new.max(0) - new.min(0))[:2]))
+        return mid[:2], float(np.hypot(*(new.max(0) - new.min(0))[:2])), np.unique(np.round(new[:, :2] / 0.05), axis=0) * 0.05
 
     def look(self, pan=0.0, tilt=0.0):
         self.d.qpos[self.head] = np.clip(pan, -1.57, 1.57), tilt

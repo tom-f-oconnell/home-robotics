@@ -38,6 +38,7 @@ sys.path.insert(0, str(REPO / "robot" / "aharobot"))
 import grasping as g  # noqa: E402
 import variants  # noqa: E402
 from aharobot_utils import Controller  # noqa: E402
+from compute import first, job  # noqa: E402
 
 from dish_unloading import items, scanned, scene  # noqa: E402
 from dish_unloading.items import CUTLERY, ITEM_TYPES  # noqa: E402
@@ -238,10 +239,14 @@ def feel_rim(ctrl, env, item, t, tr, ways) -> bool:
 def solve_base(ctrl, options, ignore, stats=None, tries=1500, open_to=None):
     """For when plan_base's rings found nothing: solve base and arm together, for any of
     `options` (lists of TCP poses). Returns (plan, option index) or None."""
+    return g.solve_base(**_to_solve(ctrl, options, ignore, stats, tries, open_to))
+
+
+def _to_solve(ctrl, options, ignore, stats, tries, open_to=None) -> dict:
     m, d = ctrl.m, ctrl.d
-    start = [d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_y", "base_yaw")]
-    return g.solve_base(m, d, SIDE, options, ignore=ignore, keep_out=chassis_blocked, tries=tries, stats=stats, open_to=open_to,
-                        path_blocked=lambda *b: g.base_path(start, *b, clear_y(), chassis_blocked) is None)
+    start = [float(d.qpos[m.joint(j).qposadr[0]]) for j in ("base_x", "base_y", "base_yaw")]
+    return dict(m=m, d=d, side=SIDE, options=options, ignore=ignore, keep_out=chassis_blocked, tries=tries, stats=stats, open_to=open_to,
+                path_blocked=lambda *b: g.base_path(start, *b, clear_y(), chassis_blocked) is None)
 
 
 @dataclass
@@ -981,28 +986,28 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
     if loose:
         tr.notes.append("not where the robot has them: " + ", ".join(sorted(m.body(o).name for o in loose)))
 
-    def will_stand(p, R):
-        pos, Ri = p + R @ rel[0], R @ rel[1]
-        key = tuple(np.round(np.r_[pos, Ri[:, 2], Ri[:, 0] if ITEM_TYPES[item_type].handle else 0], 3))  # a glass looks the same all round
-        if key not in tried:
-            tried[key] = stands(env, it.name, pos, Ri, ignore=loose)
-        return tried[key]
+    asked = []
 
-    for tries, (k, group) in itertools.product(passes, enumerate(groups or ())):
-        if FREE_SPOTS:  # among other dishes: only where it will stay as it's put
-            # and where the opening fingers won't push a neighbour over
-            group = [c for c in group if fingers_clear(env, it.name, *c[1], release) and will_stand(*c[1])]
-            if not group:
-                continue
-        got = solve_base(ctrl, [list(c) for c in group], [it.name], stats, tries=tries)
-        if got is not None:
-            plan2, cands = got[0], group
-            plan2_R.R = cands[got[1]][1][1]
-            tr.notes.append(f"base and arm solved together for the rack, choice {k + 1} of {len(groups)}")
-            if tried:
-                tr.notes.append(f"{sum(tried.values())} of {len(tried)} ways to set it down would stand")
-            item_goal = [(p + R @ rel[0], R @ rel[1]) for p, R in cands[got[1]]]
-            break
+    def ways():
+        for tries, (k, group) in itertools.product(passes, enumerate(groups or ())):
+            if FREE_SPOTS:  # among other dishes: only where the opening fingers won't push a neighbour over, and where it will stay as it's put
+                group = [c for c in group if fingers_clear(env, it.name, *c[1], release)]
+                if not group:
+                    continue
+            asked.append((k, group))
+            how = _to_solve(ctrl, [list(c) for c in group], [it.name], stats, tries)
+            stand = _to_stand(env, it.name, None, None, loose) if FREE_SPOTS else None
+            yield place_there, dict(how=how, stand=stand, rel=rel, handle=bool(ITEM_TYPES[item_type].handle), m=m, d=d, tried=tried, stats=stats)
+
+    way = first(ways())
+    if way is not None:
+        (k, group), got = asked[way[0]], way[1]
+        plan2, cands = got[0], group
+        plan2_R.R = cands[got[1]][1][1]
+        tr.notes.append(f"base and arm solved together for the rack, choice {k + 1} of {len(groups)}")
+        if tried:
+            tr.notes.append(f"{sum(tried.values())} of {len(tried)} ways to set it down would stand")
+        item_goal = [(p + R @ rel[0], R @ rel[1]) for p, R in cands[got[1]]]
     if groups:
         tries = []
     elif given:  # many: search them coarsely, then all at once, before searching the first few in full
@@ -2721,12 +2726,21 @@ def restless(env, item, seconds=1.0) -> set:
     return {o for o in others if d2.xmat[o][8] - d.xmat[o][8] > 0.05 or np.linalg.norm(d2.xpos[o] - d.xpos[o]) > 0.015}
 
 
-def stands(env, item, pos, R, seconds=1.0, ignore=()) -> bool:
+def stands(env, item, pos, R, ignore=()) -> bool:
     """Would the item stay upside down if it's let go at (pos, R), and leave the others as they are?
-    Tried in a copy of the simulation, also 7 mm off to and fro, since it won't be let go exactly there.
     ignore: bodies that don't count if they move."""
-    m, d = env.model, env.data
-    b, others = m.body(item).id, [m.body(n).id for n in env._item_names if n != item and m.body(n).id not in ignore]
+    return stands_there(**_to_stand(env, item, pos, R, ignore))
+
+
+def _to_stand(env, item, pos, R, ignore) -> dict:
+    m = env.model
+    return dict(m=m, d=env.data, item=item, others=[m.body(n).id for n in env._item_names if n != item and m.body(n).id not in ignore], pos=pos, R=R)
+
+
+@job()
+def stands_there(m, d, item, others, pos, R, seconds=1.0) -> bool:
+    """Tried in a copy of the simulation, also 7 mm off to and fro, since it won't be let go exactly there."""
+    b = m.body(item).id
     adr, dof = m.jnt_qposadr[m.body_jntadr[b]], m.jnt_dofadr[m.body_jntadr[b]]
     quat = np.zeros(4)
     mujoco.mju_mat2Quat(quat, np.asarray(R, float).ravel())
@@ -2743,6 +2757,30 @@ def stands(env, item, pos, R, seconds=1.0, ignore=()) -> bool:
         if any(d2.xmat[o][8] - d.xmat[o][8] > 0.1 or np.linalg.norm(d2.xpos[o] - d.xpos[o]) > 0.03 for o in others):
             return False
     return True
+
+
+@job(back=("tried", "stats"), hurry=10.0)
+def place_there(m, d, how, stand, rel, handle, tried, stats):
+    """solve_base(**how), but only for a way to set the item down in which it stays standing once it's let go (`stand`: what
+    stands_there needs). That takes long to try, so only the first way and the one solve_base likes best are tried, and the others if one of them falls.
+    tried: what has been found out before. stats: the same dict as in `how`."""
+    def ok(c):
+        p, R = c[1]
+        pos, Ri = p + R @ rel[0], R @ rel[1]
+        key = tuple(np.round(np.r_[pos, Ri[:, 2], Ri[:, 0] if handle else 0], 3).tolist())  # a glass looks the same all round
+        if key not in tried:
+            tried[key] = stands_there.direct(**stand | dict(m=m, d=d, pos=pos, R=Ri))
+        return tried[key]
+
+    how = how | dict(m=m, d=d)
+    ways = how["options"]
+    if stand is not None and not ok(ways[0]):  # then the others probably fall too
+        ways = [c for c in ways if ok(c)]
+    got = g.solve_base.direct(**how | dict(options=ways)) if ways else None
+    if got and stand is not None and not ok(ways[got[1]]):
+        ways = [c for c in ways if ok(c)]
+        got = g.solve_base.direct(**how | dict(options=ways)) if ways else None
+    return got and (got[0], next(k for k, c in enumerate(how["options"]) if c is ways[got[1]]))
 
 
 def _rack_span(m, rack):
@@ -2825,22 +2863,22 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
         # Behind a high rack wall, hold it as near its base as is safe: the hand is then higher once it's flipped
         pos = at + (min((low + high) / 2, low + 0.004) if scene.RACK_WALL > 0.1 else (low + high) / 2) * Z
         cands.append([(pos - 0.13 * a, R), (pos, R), (pos + 0.10 * Z, R)])
-    got, st = None, {}
+    got = st = None
     # a coarse search over all of them first, then a full one for the best few
     tries = [(p, COARSE) for p in cands] + [(p, {}) for p in cands[:6]]
-    for poses, how in tries:
-        st = {}
-        plan = g.plan_base(m, d, SIDE, poses, near=poses[1][0], ignore=[it.name], keep_out=chassis_blocked,
-                           self_collide=True, stats=st, first_ignore=(), **how)
+
+    def can_turn(plan):
         if plan is None:
-            continue
+            return False
         q6 = float(plan.qs[1][5])
         tr.notes.append(f"side pick with the wrist at {np.degrees(q6):.0f} deg")
         # after half a turn, less what the wrist is short of (at most 20 degrees), still in range?
-        if min(q6 + np.pi - hi, lo - (q6 - np.pi)) > np.radians(22):
-            continue
-        got = plan, poses
-        break
+        return min(q6 + np.pi - hi, lo - (q6 - np.pi)) <= np.radians(22)
+
+    way = first(((g.plan_base, dict(m=m, d=d, side=SIDE, tcp_poses=poses, near=poses[1][0], ignore=[it.name], keep_out=chassis_blocked,
+                                    self_collide=True, stats=(st := {}), first_ignore=(), **how)) for poses, how in tries), can_turn)
+    if way is not None:
+        got = way[1], tries[way[0]][0]
     if got is None:
         tr.notes.append(f"no base pose reaches the {t}'s sides ({st})")
         return tr
