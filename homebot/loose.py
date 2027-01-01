@@ -11,7 +11,9 @@ so that grasps, routes and arm moves all go by that and not by the simulator's s
 
 One piece of bookkeeping uses the simulator: a sighting goes by the id of the real thing that is there, so that "do the fingers
 touch it" is asked about the right one. What the robot takes it for, and so where it will put it, comes from the picture
-(ctx.memory["taken_for"]). A sighting with nothing real there has no id to go by: it is counted (E.ghosts), and the robot goes to look there again.
+(ctx.memory["taken_for"]). The camera also reports things that aren't there. The robot decides for itself which sightings to believe: what looks like
+something in the household, or shows from two places (LooseEyes.believed). What is real but not believed is unknown to it. What it believes though
+nothing is there is in E.fooled: the floor then doesn't count as clear.
 """
 
 from __future__ import annotations
@@ -79,6 +81,8 @@ class LooseEyes:
         self.items = list(ctx.truth.loose_objects())
         self.room = ctx.robot.navigator.bounds
         ctx.robot.navigator.touch = 0.014  # m: it knows its own place to a few mm only
+        ctx.robot.navigator.room = 0.07
+        ctx.robot.bump_force = 60.0
         m = self.b.bm
         tops = {}
         for k, t in ctx.tools.items.items():
@@ -89,8 +93,9 @@ class LooseEyes:
         self.f = FloorFinder(m, hide=[self.w.body(i) for i in self.items], surfaces=tops)
         self.sight = {}  # item -> the Thing it was last seen as
         self.floor = set()  # cells of floor seen so far
-        self.ghosts, self.pictures, self.moved = 0, 0, set()
-        self.doubts = []  # [(x, y), how unlike anything still missing]: where it saw something that fits no known thing's place, to be looked at again
+        self.pictures, self.moved = 0, set()
+        self.claims = None  # while it looks round: [{"t": the best sighting, "from": base places it showed from, "ids": the real things there (None: nothing)}]
+        self.fooled = []  # where the last look round left it believing in something that isn't there
         ctx.memory.setdefault("taken_for", {})
         cat = ctx.memory["catalogue"]
         self.catalogue = {k: {"size": e["size_m"], **e["looks"]} for k, e in cat.items()}
@@ -161,8 +166,6 @@ class LooseEyes:
                 f"{t.center.round(3)} h {t.height:.3f} size {np.round(t.outline()[:2], 3)} cut {t.cut} deep {t.deep} dist {t.dist:.2f} {t.surface} {t.rgb.astype(int)}" for t in out))
         cells = {tuple(c) for c in np.unique(np.floor(self.f.seen_floor[::7, :2] / CELL).astype(int), axis=0)}
         self.floor |= cells
-        around = lambda q: {tuple(np.floor(q / CELL).astype(int) + [i, j]) for i in (-1, 0, 1) for j in (-1, 0, 1)}
-        self.doubts = [(q, u) for q, u in self.doubts if not around(q) <= cells]  # looked there again: what is there shows now
         return out
 
     def _calibrate_twice(self):
@@ -204,18 +207,20 @@ class LooseEyes:
         """Take sightings in. fresh: an item that may have been moved, whose latest sighting counts. Returns the ids seen."""
         got = {}
         held = self.ctx.memory.get("held", {}).values()
-        for t in sorted(things, key=lambda t: (t.cut, not t.deep, t.dist)):
+        for t in sorted(things, key=lambda t: (t.cut, not t.deep, -np.prod(t.outline()[:2]))):  # of two pieces of a thing the bigger one counts
             i = self._real(t, [i for i in self.items if i not in held and i not in got])
+            if self.claims is not None:
+                self._claim(t, i or self._real(t, [k for k in got if k not in held]))  # or a second piece of something, with the arm in between
             if i is None:
-                self.ghosts += 1
-                if all(np.hypot(*(t.center - q)) > 0.25 for q, _ in self.doubts):
-                    self.doubts.append((t.center, self._unlike(t)))
                 continue
             got[i] = t
             if only is not None and i not in only:
                 continue
             old = self.sight.get(i)
-            if old is not None and i != fresh and np.hypot(*(old.center - t.center)) < 0.08 and abs(old.base - t.base) < 0.05:
+            apart = 9.0 if old is None else float(np.hypot(*(old.center - t.center)))
+            if old is not None and i != fresh and t.cut and not old.cut and apart < 0.5 * max(old.outline()[:2]) and abs(old.base - t.base) < 0.05:
+                continue  # a piece of what it has seen whole
+            if old is not None and i != fresh and apart < 0.08 and abs(old.base - t.base) < 0.05:
                 if (t.cut, not t.deep, t.dist) > (old.cut, not old.deep, old.dist + 0.2):
                     continue  # it has been seen better
             self.sight[i] = t
@@ -225,13 +230,31 @@ class LooseEyes:
                 self._place(i, got[i])
         return set(got)
 
-    def _unlike(self, t):
-        """How badly a sighting fits the household's things that it hasn't found yet (0: just like one of them; over 1: like none)."""
-        from vision.floor import mismatch
+    def _claim(self, t, i):
+        here = np.array(self.b.at[:2])
+        for c in self.claims:
+            if np.hypot(*(c["t"].center - t.center)) < 0.12 and abs(c["t"].base - t.base) < 0.05:
+                if all(np.hypot(*(here - q)) > 0.3 for q in c["from"]):
+                    c["from"].append(here)
+                if (t.cut, not t.deep, t.dist) < (c["t"].cut, not c["t"].deep, c["t"].dist):
+                    c["t"] = t
+                break
+        else:
+            c = {"t": t, "from": [here], "ids": [], "visited": False}
+            self.claims.append(c)
+        c["ids"].append(i)
 
-        a, b, _ = t.outline()
-        have = {self.ctx.memory["taken_for"].get(i) for i in self.sight}
-        return min((mismatch((a, b, t.height), t.rgb, e, t.cut, t.deep) for k, e in self.catalogue.items() if k not in have), default=9.0)
+    def _unlike(self):
+        """How badly each claim fits the household's things, each of which can only be in one place (0: just like one of them; over 1: like none)."""
+        from vision.floor import tell_apart
+
+        gone = {self.ctx.memory["taken_for"].get(i) for i in self.ctx.memory.get("held", {}).values()}
+        who = tell_apart([c["t"] for c in self.claims], {k: v for k, v in self.catalogue.items() if k not in gone})
+        return [who[n][1] if n in who else 9.0 for n in range(len(self.claims))]
+
+    def _believed(self, claim, unlike) -> bool:
+        """Likely enough to go by. What looks only roughly like something it knows gets the benefit of the doubt if there was no better view to be had."""
+        return unlike < 1.0 or len(claim["from"]) > 1 or (unlike < 1.6 and not claim["t"].cut and not claim.get("clear", True))
 
     def _name(self):
         """What the robot takes each thing for, all sightings considered together."""
@@ -390,7 +413,7 @@ class LooseEyes:
             eye, rays = self._rays()
             for k in pick:
                 new = len(self._would_see(poses[k], eye, rays) - self.floor)
-                score = new - 4.0 * dist[k]
+                score = new - 4.0 * dist[k] - 15.0 * nav.tight(poses[k])
                 if new >= least and (best is None or score > best[0]):
                     best = score, poses[k], new
         finally:
@@ -458,7 +481,7 @@ class LooseEyes:
         m.geom_group[self.f.hidden] = 5
         groups, hit = np.array([1, 1, 1, 1, 1, 0], np.uint8), np.zeros(1, np.int32)
         try:
-            for k in ok[np.argsort(dist[ok])][:60]:
+            for k in ok[np.argsort(dist[ok] + np.array([nav.tight(poses[q]) for q in ok]))][:60]:
                 o = rot_about([0, 0, 1], poses[k][2]) @ eye + [*poses[k][:2], 0]
                 v = np.array([*point[:2], point[2] + 0.02]) - o
                 far = np.linalg.norm(v)
@@ -493,7 +516,7 @@ class LooseEyes:
         """Look from here, then from wherever most of the floor still to be seen shows, until little is left."""
         from .skills.tidy import drive
 
-        self.floor = set()  # what was seen before may have changed since
+        self.floor, self.claims = set(), []  # what was seen before may have changed since
         seen = self.note(self.take())
         used = 1
         for _ in range(stops - 1):
@@ -502,17 +525,33 @@ class LooseEyes:
                 break
             seen |= self.note(self.take())
             used += 1
-        for n in range(8):  # what it saw somewhere, but not again since: first what looks most like something in the household
-            if not self.doubts:
+        for n in range(8):  # what showed from one place only and isn't like anything it knows: go and look, the likeliest first
+            todo = sorted(((u, k) for k, (c, u) in enumerate(zip(self.claims, self._unlike())) if not c["visited"] and not self._believed(c, u)))
+            if not todo or (n >= 3 and todo[0][0] > 1.6):
                 break
-            self.doubts.sort(key=lambda p: p[1])
-            q, unlike = self.doubts.pop(0)
-            if n >= 3 and unlike > 1.0:
-                break
-            seen |= self.note(self.view(np.r_[q, 0.0])[0])
-            self.doubts = [p for p in self.doubts if np.hypot(*(p[0] - q)) > 0.25]
+            c = self.claims[todo[0][1]]
+            c["visited"] = True
+            things, c["clear"] = self.view(np.r_[c["t"].center, 0.0])
+            seen |= self.note(things)
             used += 1
-        self.ctx.note("survey", stops=used, seen=sorted(seen), taken_for=dict(self.ctx.memory["taken_for"]), false_finds=self.ghosts,
+        yes, no, self.fooled = set(), set(), []
+        for c, u in zip(self.claims, self._unlike()):
+            there = [i for i in c["ids"] if i is not None]
+            what = max(set(there), key=there.count) if there else None
+            if self._believed(c, u):
+                yes.add(what)
+                if what is None and c["t"].surface == "floor":  # what is on the shoe mat is where it belongs
+                    self.fooled.append(c["t"].center.round(2).tolist())
+            else:
+                no.add(what)
+        lost = sorted((no - yes - {None}) & seen)
+        for i in lost:  # really there, but it took it for nothing
+            self.sight.pop(i, None)
+            self.w.forget(i)
+        seen -= set(lost)
+        nothing = sum(None in c["ids"] and set(c["ids"]) == {None} for c in self.claims)
+        self.claims = None
+        self.ctx.note("survey", stops=used, seen=sorted(seen), taken_for=dict(self.ctx.memory["taken_for"]), false_finds=nothing, fooled=self.fooled, not_believed=lost,
                       miss_mm={i: self.w.miss_place(i) if hasattr(self.w, "miss_place") else self.off(i) for i in seen})
         return seen
 
@@ -539,6 +578,23 @@ class LooseEyes:
             return True
         self.ctx.note("not seen from here", item=item, clear_view=clear)
         return not clear  # something in the way says nothing about the thing
+
+    def glance(self, item) -> float:
+        """Just before taking hold of a thing: one more look from where the robot now stands. How far (m) the thing turned out to be
+        from where it was thought; 0 if it can't be seen well from here."""
+        old, before = self.sight.get(item), self.w.surface_points(item).mean(0)
+        if old is None:
+            return 0.0
+        for t in self.take(before):
+            if self._real(t, [item]) is None or t.cut or not t.deep:
+                continue
+            a, b = np.array(t.outline()[:2]), np.array(old.outline()[:2])
+            if (np.abs(a - b) > 0.15 * b + 0.01).any():
+                continue  # something hides a part of it
+            self.sight[item] = t
+            self._place(item, t)
+            return float(np.hypot(*(self.w.surface_points(item).mean(0) - before)[:2]))
+        return 0.0
 
     def found(self, item):
         p, R = self.w.pose(item)

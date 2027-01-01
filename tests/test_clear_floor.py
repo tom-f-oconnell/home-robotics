@@ -118,3 +118,31 @@ def test_what_a_blocked_pose_cuts_off():
     nav.parent = {(0, 0, 0): [(0, 0, 0)], **{(i, 0, 0): (i - 1, 0, 0) for i in range(1, 6)}}
     assert len(nav.still_reached(set())) == 6
     assert nav.still_reached({(3, 0, 0)}) == {(0, 0, 0), (1, 0, 0), (2, 0, 0)}
+
+
+def test_the_room_inside_an_open_box_is_not_free():
+    from homebot.skills.tidy import _filled
+    t = np.linspace(-1, 1, 40)
+    rim = np.concatenate([np.c_[0.15 * t, s * 0.11 + 0 * t] for s in (-1, 1)] + [np.c_[s * 0.15 + 0 * t, 0.11 * t] for s in (-1, 1)])
+    assert np.hypot(*rim.T).min() > 0.1  # all the camera saw
+    assert np.hypot(*_filled(rim).T).min() < 0.02
+    assert len(_filled(np.c_[t, 2 * t])) == 40  # a line has no inside
+
+
+def test_a_piece_of_a_thing_does_not_replace_the_whole():
+    from types import SimpleNamespace as N
+
+    from homebot.loose import LooseEyes
+    from vision.floor import Thing
+
+    def thing(x0, x1, y0, y1, cut, dist):
+        g = np.stack(np.meshgrid(np.arange(x0, x1, 0.01), np.arange(y0, y1, 0.01)), -1).reshape(-1, 2)
+        return Thing(top=np.c_[g, np.full(len(g), 0.03)], base=0.0, rgb=np.zeros(3), cut=cut, dist=dist, deep=True)
+
+    E = LooseEyes.__new__(LooseEyes)
+    E.ctx, E.items, E.claims, E.sight, E.moved = N(memory={"taken_for": {}}), ["shirt"], None, {}, set()
+    E._real, E._name, E._place = lambda t, among: next(iter(among), None), lambda: None, lambda i, t: None
+    whole = thing(0, 0.28, 0, 0.26, False, 1.9)
+    E.note([whole])
+    E.note([thing(0.05, 0.11, 0.0, 0.02, True, 1.2), thing(0, 0.27, 0.13, 0.26, True, 1.3)])  # the arm was in the way
+    assert E.sight["shirt"] is whole
