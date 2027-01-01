@@ -466,7 +466,7 @@ def carry_dish(ctx, item, to, hand="right", lift=0.08):
     return SkillResult.from_checks(checks, "carry_dish:", {"side": n})
 
 
-BRAKE = 3  # steps of 0.02 s
+BRAKE, DEEPER = 3, 0.006  # steps of 0.02 s, m: right after the tab has popped
 PEEK = 0.12  # m the fingertips are above a can's grasp point while the camera on that hand looks at it
 
 
@@ -774,7 +774,7 @@ def pull_tab_lid(ctx, item, tool, hand="left", speed=0.03):
         h = toe_now()[1] - z_under
         ang = np.arcsin(np.clip(h / L, 0, 1))
         cmd += speed * 0.5 * dt
-        a = -0.0045 - L * (1 - np.cos(ang)) - 0.0007
+        a = -0.0045 - L * (1 - np.cos(ang)) - 0.0007 + (DEEPER if eased else 0)  # the jerk can tilt the hook in the hand, its toe back out of the ring: go further in
         state["a"], state["h"] = state["a"] + float(np.clip(a - state["a"], -0.0015, 0.0015)), cmd
         r.stream_hand(hand, at(state["a"], state["h"], fix), dt)
         if not eased and ctx.world.lid(item)["popped"]:  # the pull is gone all at once: take back what the arm had wound up
