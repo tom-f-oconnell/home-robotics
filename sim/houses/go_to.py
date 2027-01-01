@@ -108,7 +108,7 @@ def main():
         if name == "litter box" and ok:  # cleaning it needs its place to 3 cm and 8 degrees
             t = next(t for t in h.things if t.name == name)
             k = h.m.body(t.body).id
-            fit = line_up(e, Shape.of_bodies(h.m, [t.body], front=(0, -1)), c)
+            fit = line_up(e, Shape.of_bodies(h.m, [t.body], front=(0, -1), opening=(0.11, 0.125, 0.32)), c)
             R, p = h.d.xmat[k].reshape(3, 3), h.d.xpos[k]
             q = compose(inverse(b.true), (p[0], p[1], math.atan2(R[1, 0], R[0, 0])))
             rows[-1]["lined_up"] = dict(sure=fit.sure, off_cm=round(100 * math.hypot(*(fit.pose - q)[:2]), 1), off_deg=round(abs(math.degrees(wrap(fit.pose[2] - q[2]))), 1))
