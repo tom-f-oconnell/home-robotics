@@ -603,7 +603,7 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
         b, notes, t0, k = m.body(name).id, [], time.time(), int(name[-1])
         if spots[k] is None:
             continue
-        row = dict(robot=robot, bowl=bowl, hand=hand, hook=variants.HOOK, place=place, vision=vision, seed=seed, item=name, tilt=round(P.tilt_of(real(k)[1]))) | went_in.get(name, {})
+        row = dict(robot=robot, bowl=bowl, hand=hand, hook=variants.HOOK, mu=variants.GRIP_MU, place=place, vision=vision, seed=seed, item=name, tilt=round(P.tilt_of(real(k)[1]))) | went_in.get(name, {})
         if load and not row["in_rack"]:
             rows.append(row | dict(ok=False, stage="loading: " + row["load"]))
             print(json.dumps(rows[-1]), flush=True)
@@ -676,7 +676,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--robot", default="tall_onepost")
     ap.add_argument("--bowl", default="bowl_white", choices=P.BOWLS)
-    ap.add_argument("--hand", default="stock", choices=("stock", "wide_flat_pads"))
+    ap.add_argument("--hand", default="stock", choices=variants.GRIPPERS)
     ap.add_argument("--place", default="edge", choices=("edge", "down", "flat", "careless", "plates"))
     ap.add_argument("--seeds", type=int, nargs="+", default=[0])
     ap.add_argument("--vision", action="store_true", help="the robot finds itself and the bowls with its head camera (bowl_eyes.py)")
