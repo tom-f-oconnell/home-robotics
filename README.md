@@ -235,6 +235,7 @@ the exact rate depends on each part's customs code) and $200 to $400 of freight 
 | Needs | A desktop with a 6 GB graphics card, on while the robot works | Nothing else |
 | Loading ten dishes by camera, est. from simulation | 37 min, of which 3 min standing still to think | 37 min, 2.5 min of it thinking |
 | Desktop off, or no Wi-Fi | Carries on alone, in about an hour | No change |
+| [Watching for a cat](robot/compute/README.md#watching-for-the-cat) | By the OAK-D's own chip. Without an OAK-D: 2 looks a second, so slower driving and no cat play | 5 looks a second, with any camera |
 
 Both run the same code. The emergency stop, the motors, putting things down and watching for the cat never depend on the network. Neither board has been tried yet.
 How it works and was measured: [robot/compute](robot/compute/README.md). Parts: [buying guide](BUYING_GUIDE.md#the-robots-computer).

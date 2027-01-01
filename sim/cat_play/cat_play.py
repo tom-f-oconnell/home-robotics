@@ -171,7 +171,7 @@ def setup(seed, run_dir, mood=None):
     if env.belief is None:
         watch = CatWatch(lambda: cat.pos[:2], lambda: float(d.time), seed=seed)
     else:  # the robot goes by its cameras: it has never seen the cat, and only knows roughly where the wand is kept
-        from homebot.cat_eyes import CatSight, FloorEyes
+        from homebot.cat_eyes import cat_sight
         from homebot.wand_eyes import WandFinder, WandInHand, aim_head
 
         w, b = ctx.world, env.belief
@@ -185,7 +185,7 @@ def setup(seed, run_dir, mood=None):
         w.finders["cat_wand"] = WandFinder(w, "cat_wand", "wand_cup", seed)
         held = WandInHand(w, "cat_wand", seed)
         hide = ("cat", "cat_toy", "cat_wand")
-        watch = CatSight(FloorEyes(w, hide), env.robot, on_frame=held, low=tuple(FloorEyes(w, hide, cam=c) for c in ("base_cam", "rear_cam")))
+        watch = cat_sight(w, env.robot, hide, on_frame=held, seed=seed)
         # look at the middle of the rod's lower half, not at its foot
         w.turn_to = lambda points, cam="head_cam": aim_head(w, np.reshape(points, (-1, 3)).mean(0) + [0, 0, 0.35])
         env.props.update(watch=watch, wand_eyes=held)
