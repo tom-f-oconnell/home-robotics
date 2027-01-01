@@ -533,7 +533,41 @@ picked because they have 2 or 3 teaspoons each. One run per layout, robot, dishw
   seen surely enough. Once a fork's head leaned over the next well, and the fingers took it instead of the knife there.
 - **`tall_onepost` in the realistic dishwasher didn't gain**, apart from one more teaspoon (6 of 8 against 5).
 - **An empty well can look full**, which costs wasted tries: runs took 19 to 49 simulated minutes, against 17 to 42.
-- **Not tested:** the three options one by one on new layouts, whole loads with this basket, and the robot loading it this way. The simulator puts the pieces in their wells.
+- **Not tested:** whole loads with this basket. In these runs the simulator puts the pieces in their wells; for a robot loading them see below.
 - One run was repeated, because another program used up the memory and it was stopped.
+
+##### Without slots in the basket, and loading the slotted one (2027-01-01)
+
+What was simulated is an ordinary basket with thin dividers and a 3 cm block added, so both could be one piece that drops into the basket a dishwasher comes with.
+
+<img src="../../docs/img/cutlery_baskets.jpg" width="80%" alt="The plain and the slotted basket with the same cutlery, walls see-through">
+
+**Cheaper changes to an ordinary basket**, on layouts 35 and 36, by camera, one run per layout, robot and dishwasher (8 per basket, same code as above):
+
+| Basket | In the right slot | Teaspoons |
+| --- | --- | --- |
+| Plain, kinds mixed | 54 of 76 | 9 of 20 |
+| One kind per compartment (`--sorted`) | 62 of 76 | 10 of 20 |
+| The same and a 3 cm block under the teaspoons (`--insert 3 --sorted`) | 61 of 76 | 12 of 20 |
+| The same and a slot for each piece (`--insert 3 --sorted --wells`) | 70 of 76 | 17 of 20 |
+
+- **Sorting alone helps, for free:** the robot can't take one kind for another. Teaspoons still lean out of reach.
+- **The block adds nothing clear without the slots.** One run each, so differences of a few pieces may be chance.
+
+**Loading the slotted basket** (`full_load.py --only fork table_knife spoon teaspoon --insert 3 --sorted --wells --hand stock --vision`, code 603ac27), from rows on the
+counter, found by camera, on layouts 36, 42 and 44, which weren't used while building it. One run each, 12 in all:
+
+| Alone in a slot for its kind | Simple | Realistic |
+| --- | --- | --- |
+| `tall_onepost` | 29 of 30 | 30 of 30 |
+| `pitch_onepost` | 27 of 30 | 30 of 30 |
+
+- No piece ended up in a wrong slot. Of the 4 misses, 2 were never seen on the counter, 1 was still in the hand because the robot got stuck on its way to a better place to stand, and
+  1 fork was flung away as the hand let go.
+- With wide fingers it was only run with exact positions, on the layouts used while building it: 68 of 68.
+- The cutlery starts in tidy rows on the counter, not in a heap.
+
+**Both in turn:** `full_load.py --save FILE` writes down where the robot left the cutlery, and `unload_cutlery.py --loaded FILE` unloads it from there. By camera, layouts 42 and 44, both
+robots and dishwashers: 63 of the 70 pieces the robot had loaded reached the right drawer slot, including all 20 teaspoons (8 runs, one each).
 
 Not tested: laundry with a post.
