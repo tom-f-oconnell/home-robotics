@@ -24,7 +24,7 @@ from vision import camera  # noqa: E402
 from household import can_tools, cat_bowls, cat_dish, food_can, pedal_can, see_can, sink  # noqa: E402
 
 PROXIES = (
-    "the lid is six strips on stiff hinges that come off one by one above a set pull (45 N) once the tab has been popped (50 N); forces from the literature, not from Tom's cans",
+    "the lid is six strips on stiff hinges that come off one by one above a set pull (45 N) once the tab has been popped (50 N); forces from the literature, not measured on real cans",
     "the food is eight rigid wedges, each stuck to the can until the spoon has been round past it; no smearing, no gravy, nothing left on the spoon or the walls",
     "the pedal can's size, weight and pedal force (35 N) are assumed; so is a 3 cm block taped to the pedal and a wedge bolted to the robot's front",
     "can holder, opener, spoon handle and tool stand are designs, not made yet; the holder is fixed to the counter",

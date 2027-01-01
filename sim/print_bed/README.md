@@ -43,9 +43,9 @@ Faked (the same list is printed into every run report):
   tabs at its front corners for the grippers. A Prusa forum moderator gives the real
   sheet as 242 mm wide and 252 mm deep, so the model has width and depth swapped (about
   1 cm each), and the real sheet has no such tabs: its front edge overhangs the bed.
-  Measure Tom's sheet before trusting the grasp points.
+  Measure the real sheet before trusting the grasp points.
 - The bar across the bin (to bow the sheet over) and the pad's stand do not exist in
-  Tom's house. They are what the simulation says the robot would want.
+  a real house. They are what the simulation says the robot would want.
 - The base can move sideways, and each drive is a turn on the spot or a straight move.
   AhaRobot's real base is differential drive, so real routes need turn, drive, turn.
 - Routes are checked against the room's exact shapes (the robot's collision shapes and

@@ -1,17 +1,17 @@
 # Buying guide, one step at a time
 
 What to order to build up to the robot with the taller lift and stock arms (`tall_onepost`). Each step works by itself and adds
-to the one before, so you can stop after any of them. Nothing has been built. Parts Tom has bought are marked **Ordered**, with the price paid: so far that's the 12 V adapter.
+to the one before, so you can stop after any of them. Nothing has been built. The totals assume you start with nothing but the [tools](#tools) and a PC.
 
 Updated 2027-01-01. This replaces the plan from 2026-12-29, which was written before the [battery sizing](sim/power/README.md).
 
 | Step | New parts | Delivered (est.) | What it teaches | Move on when |
 | --- | --- | --- | --- | --- |
-| [1. Handheld gripper](#step-1-handheld-gripper) | $241 | $280 to $300 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
-| [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $713 | $965 to $1,065 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
+| [1. Handheld gripper](#step-1-handheld-gripper) | $340 | $385 to $405 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
+| [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $1,112 | $1,365 to $1,465 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
 | [3. Second arm and rail](#step-3-second-arm-and-rail) | $556 | $820 to $920 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
-| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,374 | $1,475 to $1,575 | Driving between places | |
-| **All four** | **$2,884** | **$3,540 to $3,860** | | |
+| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,389 | $1,490 to $1,590 | Driving between places | |
+| **All four** | **$3,397** | **$4,060 to $4,380** | | |
 
 **Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "List" is
 [AhaRobot's parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) at 7.2 RMB per dollar; I couldn't open those Chinese shops to check today's price or stock.
@@ -34,7 +34,7 @@ so a part there may cost more than the table says. These stay elsewhere:
 | Belt slides | $106 before freight and duty | [$392](https://www.amazon.com/dp/B07SSLVJQB) to [$732](https://www.amazon.com/dp/B0G48P8CZD) | Dearer, and the $392 one is 50 mm short and has no motor |
 | Hub motors | $30 each before freight and duty | [$92 each](https://www.amazon.com/dp/B07GF4VF3Q) | Dearer, and another size |
 | Motor board, 56 V | $66 | [$58](https://www.amazon.com/dp/B0FXXQ12PC) | Unknown seller and brand, and the firmware has to fit |
-| Battery | $268 | [$260](https://www.amazon.com/dp/B0DC6TKLPJ), or [$189](#cheaper-battery) | Tom hasn't chosen one |
+| Battery | $268 | [$260](https://www.amazon.com/dp/B0DC6TKLPJ), or [$189](#cheaper-battery) | The $260 one is another brand; the $189 one is the [cheaper option](#cheaper-battery) |
 | Charger | $146 | Unavailable | The [IP65 model](https://www.amazon.com/dp/B07FGFRMCX) is $143 |
 | M8x30 screws, 50 | $18 | [$168](https://www.amazon.com/dp/B00BNCAJQE) | Dearer. Amazon's small mixed packs hold too few of this length |
 | WAGO connectors, 10 | $12 (est.) | [$22 for 25](https://www.amazon.com/dp/B0107SYYGU) | No price shown for 10 |
@@ -57,20 +57,15 @@ If you'd rather have AhaRobot's exact parts, a buying agent should be able to or
 the part, then ships it to you. It says it charges [no service fee](https://ex.superbuy.com/en/page/guide/feecomposition) for those shops, only freight and customs. I haven't used it.
 **Ask about the slides before paying for anything**, because a box about 1.9 m long may be refused or cost a lot to send.
 
-## What you already have
+## Tools
 
-| Yours | Replaces |
-| --- | --- |
-| Arducam OV9281 (B0165) with a Raspberry Pi 4 | The fixed camera in step 1, which tracks the printed tags |
-| OAK-D | The head camera, and the depth camera in steps 2 and 3 |
-| 3 ESP32-DevKitC boards | The ESP32 for each lift |
-| 24 V bench supply (SE-24-1500) | Both supplies in steps 2 and 3. **Check first that it has an earth wire.** If not, fit a [3-prong cord, 16 AWG](https://www.superbrightleds.com/pwrc3-16-2m) ($9) |
-| Mushroom stop button | The emergency stop, if it has a normally closed contact. Otherwise get [one with normally open and normally closed contacts](https://www.zoro.com/rees-emergency-stop-push-button-22-mm-1no1nc-red-22102-102/i/G9999376/) |
-| J-Link EDU | The ST-Link, for the [motor board's firmware](docs/odrive-firmware.md) |
+If you already have some of the electronics, check three things before using them instead of the parts below:
 
-Your **24 V ODrive isn't used**. It shuts off above 25.7 V, and the battery sits near 26.5 V. It can still test a wheel motor from the bench supply.
+- **A 24 V bench supply** can replace step 2's, if it gives about 25 A and has an earth wire.
+- **An ODrive** has to be the 56 V version. The 24 V one shuts off above 25.7 V, and the battery sits near 26.5 V.
+- **A J-Link** can replace the ST-Link in step 4.
 
-**Tools:** a 3D printer (carbon-filled filament needs a hardened nozzle, such as the [E3D ObXidian V6, 0.6 mm](https://www.amazon.com/E3D-ObXidian-Nozzles-1-75mm-V6-NOZZLE-OBX-0600-SPK/dp/B0C74WS5YF) on a Prusa MK3S; plain PETG does for step 1), a soldering iron, and a crimper for ring terminals. For neat ends in screw terminals, a
+You need a 3D printer (carbon-filled filament needs a hardened nozzle, such as the [E3D ObXidian V6, 0.6 mm](https://www.amazon.com/E3D-ObXidian-Nozzles-1-75mm-V6-NOZZLE-OBX-0600-SPK/dp/B0C74WS5YF) for printers with a V6 hot end, about $55 and not in the totals; plain PETG does for step 1), a soldering iron, and a crimper for ring terminals. For neat ends in screw terminals, a
 [ferrule crimper with 1,250 ferrules](https://www.newegg.com/p/0SV-00U8-000S5) is $60.
 
 ## Step 1: handheld gripper
@@ -85,28 +80,36 @@ Nobody has printed or built one yet, so print the handle before ordering the res
 | Part | Qty | Subtotal | Price | Used in the robot |
 | --- | --- | --- | --- | --- |
 | [Feetech STS3215 servo, **12 V, 30 kg·cm** (ST3215-C047), pack of 2](https://www.amazon.com/dp/B0FMXVR77Y) from Feetech's own store, free shipping and 30-day returns (1 gripper, 1 trigger). Fallback: [Seeed](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html), $44 plus shipping | 1 pack | $49 | Amazon | Yes |
-| [MGN7 rails, 200 mm, each with one MGN7C carriage, pack of 2](https://www.amazon.com/dp/B085LMKM79). Fallback: [Walmart](https://www.walmart.com/ip/19999150725), $18 each. A set with two MGN7C on each rail is as good at up to about $50 (Tom saw one at $47.49) | 1 pack | $34 | Amazon | Yes |
+| [MGN7 rails, 200 mm, each with one MGN7C carriage, pack of 2](https://www.amazon.com/dp/B085LMKM79). Fallback: [Walmart](https://www.walmart.com/ip/19999150725), $18 each | 1 pack | $34 | Amazon | Yes |
 | [MGN7C carriages, pack of 2](https://www.amazon.com/dp/B078M5B1XZ), so each rail has two | 1 pack | $11 | Amazon | Yes |
-| [Arducam B0200 USB camera, 1080p, 100° view](https://www.arducam.com/arducam-1080p-low-light-wdr-usb-camera-module-for-computer-2mp-1-2-8-cmos-imx291-100-degree-wide-angle-mini-uvc-spy-webcam-board-with-microphone-3-3ft-1m-cable-for-windows-linux-mac-os.html), for the wrist. **Wait**, one of yours may do | 1 | $56 | Shop | Yes |
+| [Arducam B0200 USB camera, 1080p, 100° view](https://www.arducam.com/arducam-1080p-low-light-wdr-usb-camera-module-for-computer-2mp-1-2-8-cmos-imx291-100-degree-wide-angle-mini-uvc-spy-webcam-board-with-microphone-3-3ft-1m-cable-for-windows-linux-mac-os.html), for the wrist | 1 | $56 | Shop | Yes |
 | [Waveshare Servo Driver with ESP32](https://www.waveshare.com/servo-driver-with-esp32.htm) | 1 | $16 | Shop | Yes |
-| [SUNLU PETG-CF filament, 1.75 mm, 1 kg](https://www.amazon.com/dp/B0FS6H51LT) | 1 | $19 | Amazon | Partly |
-| [HitLights 12 V, 5 A plug-in adapter](https://www.amazon.com/dp/B0FKN57K2Y), 5.5 x 2.1 mm plug, center positive, UL. **Ordered** | 1 | $18.14 | Amazon, price paid | Bench use |
+| [SUNLU PETG-CF filament, 1.75 mm, 1 kg](https://www.amazon.com/dp/B0FS6H51LT), black | 1 | $18.99 | Amazon | Partly |
+| [HitLights 12 V, 5 A plug-in adapter](https://www.amazon.com/dp/B0FKN57K2Y), 5.5 x 2.1 mm plug, center positive, UL | 1 | $18.02 | Amazon | Bench use |
 | [M2 socket head screw kit, 4 to 16 mm](https://www.amazon.com/dp/B0GRVH63V5), for M2x6 (10 used) and M2x8 (20 used). Also covers step 3; the page doesn't say how many of each size. Fallback: [Bambu](https://us.store.bambulab.com/products/m2-socket-head-cap-machine-screws-shcs), $3.09 plus shipping | 1 kit | $8.99 | Amazon | Yes |
 | [M2x6 countersunk Phillips screws, 100](https://www.amazon.com/dp/B0CG4SRSB6), servos to printed parts. One pack was left. Fallback: [Zoro](https://www.zoro.com/i/G409277130/), about $8 | 1 pack | $6.99 | Amazon | Yes |
-| [M2 and M3 socket head screw and nut kit](https://www.amazon.com/Taiss-540PCS-Assortment-Washers-Printing/dp/B0D6R67GHD), for M3x8 (12 used), M3x10 (7), M3x16 (1), M3x20 (4) and M3 nuts (4) | 1 | $9.99 | Amazon | Yes |
+| [M2 and M3 socket head screw and nut kit](https://www.amazon.com/Taiss-540PCS-Assortment-Washers-Printing/dp/B0D6R67GHD), for M3x8 (12 used), M3x10 (7), M3x16 (11), M3x20 (4) and M3 nuts (14) | 1 | $9.99 | Amazon | Yes |
 | [M2 heat-set inserts, 3 mm long, 3.5 mm outside, 100](https://www.amazon.com/dp/B0DPQJD576) (10 used). Pressed in with a soldering iron | 1 pack | $7.19 | Amazon | Yes |
-| Push button, 12 mm, momentary, normally open. **One of yours may do**; otherwise [this 5-pack](https://www.amazon.com/Momentary-Push-Button-Switch-Without/dp/B09BKZ68HF) | 1 | $0 | Not counted | No |
+| [Push buttons, 12 mm, momentary, normally open, with wires, pack of 5](https://www.amazon.com/dp/B08L49F7DV) (1 used). Check [the size that fits](robot/cad/handheld/README.md#which-button) | 1 pack | $7.99 | Amazon | No |
+| [ESP32 boards, 38 pins, each with a screw terminal breakout board, 3 sets](https://www.amazon.com/dp/B0DPS44HCQ). One reads the button; the other two run the lifts in steps 2 and 3 | 1 pack | $20.99 | Amazon | Partly |
+| [Arducam B0332 USB camera, OV9281, global shutter, black and white, 70° view](https://www.amazon.com/dp/B096M5DKY6), fixed above the work area to track the printed tags. Same price [from Arducam](https://www.arducam.com/product/arducam-120fps-global-shutter-usb-camera-board-1mp-720p-ov9281-uvc-webcam-module-with-low-distortion-m12-lens-without-microphones-for-computer-laptop-android-device-and-raspberry-pi/) | 1 | $49.99 | Amazon | No |
 | [USB-C to USB-A cable, 3 ft, carries data](https://www.amazon.com/dp/B085SBKFJR), servo driver to PC | 1 | $4.88 | Amazon | Yes |
-| **Total** | | **$241** | | |
+| [Silicone sheet, 40A, 1/8 in, adhesive back, 6 x 6 in](https://www.zoro.com/zoro-select-silicone-rubber-sheet-w-adhesive-40a-18t-x-6w-x-6l-bulk-rs-s40-227/i/G2416208/), for the pads in the [bowl test](robot/cad/handheld/bowl_test.md) | 1 | $20 | Shop, price from October | Yes |
+| **Total** | | **$340** | | |
+
+**Test bowls here.** They are the hardest dish for the 12 cm hand. [The bowl test](robot/cad/handheld/bowl_test.md) tries four grips, dry and wet, with printed pads that swap on and off. It shows
+whether the 18 cm "wider hand", which needs longer rails, is worth it. All parts in this step fit both hands, except the 200 mm rails.
+
+<img src="docs/img/handheld_pads.png" width="900" alt="Flat pads, palm pad and the optional far tips on the gripper">
 
 - **Screws changed:** an earlier version listed M2x4 and M3x6. AhaRobot's CAD shows 6 mm of plastic under the finger screws, so M2x4 wouldn't reach.
 - **Carriage screws:** the [holes appear to be only 2.5 mm deep](https://www.lily-bearing.com/products/mgn7c2r130z0cm/), so a screw that's too long won't clamp.
-- **Carriages:** the rails come with one each and the gripper needs two. A set of 2 rails with 2 MGN7C on each is fine instead, and then skip the extra carriages. Carriages from another brand may run a little loose or tight on the rail.
+- **Carriages:** the gripper needs two on each rail. The rails above come with one each, so the extra pack makes up the rest. Carriages from another brand may run a little loose or tight on the rail.
 - **Servo:** AhaRobot's list doesn't name the version, but it powers them from 12 V. Don't buy the 7.4 V one, or the Hiwonder HX-30HM, which looks the same.
-- **Camera:** this isn't AhaRobot's camera, so its printed mount must be changed to fit (38 x 38 mm board, holes 28 or 34 mm apart). Send me photos of your USB board cameras first.
+- **Camera:** this isn't AhaRobot's camera, so its printed mount must be changed to fit (38 x 38 mm board, holes 28 or 34 mm apart). Another USB camera would need its own mount.
 - **Trigger servo:** its gears come out so that it turns freely. Keep them for when it goes into the robot.
 - **Tags:** nothing to buy. Print [the tag sheet](robot/cad/handheld/print/tags.pdf) at 100 percent on matte paper.
-- **From home:** a small rubber band and two cable ties. One of your ESP32 boards reads the button.
+- **From home:** a small rubber band and two cable ties.
 - **Lamp:** skip it unless pictures inside a laundry bag turn out too dark.
 
 ## Step 2: one arm on a fixed rail
@@ -125,7 +128,11 @@ The gripper, wrist camera, servo driver and two of the arm's servos come from st
 | **Chinese shop only:** [GT45 belt slide, **1,550 mm travel**](https://item.taobao.com/item.htm?id=802774996256), with 57115 stepper and photoelectric switch, motor on the left | 1 | $106 | Est., needs a quote | Yes |
 | [Feetech STS3215 servo, **12 V, 30 kg·cm** (ST3215-C047)](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html), horns and screws in the box (10, plus 1 spare). Amazon: [6 for $137.99](https://www.amazon.com/dp/B0HSRMH2BR), $23 each with free shipping, so compare with Seeed's total at checkout | 11 | $242 | Shop | Yes |
 | [DM542T stepper driver](https://www.omc-stepperonline.com/digital-stepper-driver-1-0-4-2a-20-50vdc-for-nema-17-23-24-stepper-motor-dm542t), from its US stock | 1 | $24 | Shop | Yes |
-| [ESP32 breakout boards, 38 pins, screw terminals, pack of 3](https://www.amazon.com/dp/B0DYD168RC). **Measure your DevKitC's width and ask first**, the page doesn't give the board's. Also covers step 3. Fallback: [eBay](https://www.ebay.com/itm/166875802310), open box, $18 | 1 pack | $9.99 | Amazon | Yes |
+| ESP32 board with its breakout board, from step 1's pack | 1 | $0 | In step 1 | Yes |
+| [Mean Well LRS-600-24 supply, 24 V, 25 A](https://bravoelectro.com/lrs-600-24.html), on the wall, for this step and the next. Amazon: [$70](https://www.amazon.com/dp/B0FNRY45DL) | 1 | $62 | Shop | Bench use |
+| [3-prong power cord, 16 AWG, bare ends](https://www.superbrightleds.com/pwrc3-16-2m), for that supply | 1 | $9 | Shop | Bench use |
+| [Emergency stop in a box, one normally open and one normally closed contact](https://www.amazon.com/dp/B00NTT91Y0) | 1 | $8.99 | Amazon | Yes |
+| [Luxonis OAK-D depth camera](https://shop.luxonis.com/products/oak-d), looking at the work area. It becomes the robot's head camera in step 4. Check what's in the box: it needs a 5 V, 3 A supply | 1 | $329 | Shop | Yes |
 | [2040 aluminium T-slot profile, 600 mm, pack of 2](https://www.amazon.com/dp/B09N3PL2P4). Saw each into 300 mm (upper arm) and 200 mm (forearm). Also covers step 3. Check that the slots are 6 mm wide. Fallback: [Zoro, 24 in](https://www.zoro.com/powertec-2pcs-24in-2040-t-slot-aluminum-extrusion-profile-linear-rail-20mm-x-40mm-2pk-74003/i/G822706774), $37 | 1 pack | $28 | Amazon | Yes |
 | [M5 T-nuts for 20-series profile, 6 mm slot, 100](https://www.amazon.com/dp/B0BK75LJNF) (about 45 per arm). Also covers step 3 | 1 pack | $6.99 | Amazon | Yes |
 | [M5x12 socket head screws, 100](https://www.amazon.com/dp/B07NTYF2FZ). Also covers step 3 | 1 pack | $9.49 | Amazon | Yes |
@@ -145,10 +152,12 @@ The gripper, wrist camera, servo driver and two of the arm's servos come from st
 | Crimp ring terminals for 14 AWG wire: 10 for #8 studs and 2 for #10 studs, sized for the Powerwerx fuse block. Measure the Amazon one's screws before buying these. Any hardware store | 12 | $5.00 | Est. | Yes |
 | [SWB-03 power-off brake, 24 V, 2 N·m, NEMA 23](https://www.omc-stepperonline.com/dc-electromagnetic-brake-24v-2-0nm-283oz-in-for-nema-23-24-stepper-motor-swb-03). **Ask the slide seller first** for a motor with a brake built in | 1 | $33 | Shop | Yes |
 | Wall mount: 3/4 in plywood, about 2 x 5 ft, with 1/4 x 3 in lag screws into studs. **Don't buy yet**, not designed | 1 | $50 | Est. | No |
-| **Total** | | **$713** | | |
+| **Total** | | **$1,112** | | |
 
-- **Power:** the bench supply feeds the fuse block. One output runs the lift, the other runs the converter for the 12 V servos. All of it moves to the robot later.
+- **Mains wiring:** the supply has open screw terminals at wall voltage. Connect the earth wire, cover the terminals and clamp the cord before plugging it in.
+- **Power:** the supply feeds the fuse block. One output runs the lift, the other runs the converter for the 12 V servos. All of it except the supply moves to the robot later.
   The converter was chosen because its page states an input range that covers the battery's 28.8 V while charging; AhaRobot's $14 one doesn't say.
+- **Depth camera:** the biggest single item here. In simulation it finds things [about as well](robot/vision/README.md#with-the-oak-d) as two ordinary cameras 12 cm apart, which would be cheaper but need building and calibrating.
 - **Emergency stop:** it should switch off the servos through the relay but leave the lift holding, or the arm may drop.
 - **Brake:** the lift may drop when power is cut, so don't leave it running alone without one. The separate brake only fits a motor with a shaft at the back.
 - **Slide:** get a quote for the slide, a motor with a brake, and shipping together. The [FUYU one on Amazon](#parts-without-a-confirmed-us-match) costs $732 for 1,600 mm, but avoids shipping it from China.
@@ -156,7 +165,7 @@ The gripper, wrist camera, servo driver and two of the arm's servos come from st
 **Before ordering:**
 - Choose the robot design. The other one (`pitch_onepost`) has different arms and a shorter lift, so most of this step wouldn't carry over.
 - Check the number of servos per arm against AhaRobot's CAD. Its list has 24 for two arms.
-- Ask me for a wiring diagram, the wall mount design, the software for the real motors, and practice code for one arm. None of them exists yet.
+- Still missing: a wiring diagram, the wall mount design, the software for the real motors, and practice code for one arm.
 
 ## Step 3: second arm and rail
 
@@ -170,7 +179,7 @@ A second copy of the arm. Design the step 2 mount to hold both rails, spaced as 
 | [Feetech STS3215 servo, **12 V, 30 kg·cm** (ST3215-C047)](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html), horns and screws in the box. Amazon: [6 for $137.99](https://www.amazon.com/dp/B0HSRMH2BR), $23 each with free shipping, so compare with Seeed's total at checkout | 12 | $264 | Shop | Yes |
 | [MGN7 rails, 200 mm, each with one MGN7C carriage, pack of 2](https://www.amazon.com/dp/B085LMKM79). Fallback: [Walmart](https://www.walmart.com/ip/19999150725), $18 each | 1 pack | $34 | Amazon | Yes |
 | [MGN7C carriages, pack of 2](https://www.amazon.com/dp/B078M5B1XZ), so each rail has two | 1 pack | $11 | Amazon | Yes |
-| [Arducam B0200 USB camera, 1080p, 100° view](https://www.arducam.com/arducam-1080p-low-light-wdr-usb-camera-module-for-computer-2mp-1-2-8-cmos-imx291-100-degree-wide-angle-mini-uvc-spy-webcam-board-with-microphone-3-3ft-1m-cable-for-windows-linux-mac-os.html), for the wrist. **Wait**, one of yours may do | 1 | $56 | Shop | Yes |
+| [Arducam B0200 USB camera, 1080p, 100° view](https://www.arducam.com/arducam-1080p-low-light-wdr-usb-camera-module-for-computer-2mp-1-2-8-cmos-imx291-100-degree-wide-angle-mini-uvc-spy-webcam-board-with-microphone-3-3ft-1m-cable-for-windows-linux-mac-os.html), for the wrist | 1 | $56 | Shop | Yes |
 | [Waveshare Servo Driver with ESP32](https://www.waveshare.com/servo-driver-with-esp32.htm) | 1 | $16 | Shop | Yes |
 | [DM542T stepper driver](https://www.omc-stepperonline.com/digital-stepper-driver-1-0-4-2a-20-50vdc-for-nema-17-23-24-stepper-motor-dm542t), from its US stock | 1 | $24 | Shop | Yes |
 | [AXK2035 thrust needle bearings with washers, 4 sets](https://www.amazon.com/dp/B0F4X2QCFP) (4 used). Fallback: [Newegg, 2](https://www.newegg.com/p/325-003X-01AM2), $6.99, if step 2's came from Walmart's pack of 6 | 1 pack | $6.99 | Amazon | Yes |
@@ -179,6 +188,7 @@ A second copy of the arm. Design the step 2 mount to hold both rails, spaced as 
 | [USB-C to USB-A cable, 3 ft, carries data](https://www.amazon.com/dp/B085SBKFJR) | 1 | $4.88 | Amazon | Yes |
 | Blade fuses, 7.5 A (second lift), from step 2's kit | 2 | $0 | In step 2 | Yes |
 | [SWB-03 power-off brake, 24 V, 2 N·m, NEMA 23](https://www.omc-stepperonline.com/dc-electromagnetic-brake-24v-2-0nm-283oz-in-for-nema-23-24-stepper-motor-swb-03), or a motor with a brake built in, as in step 2 | 1 | $33 | Shop | Yes |
+| ESP32 board with its breakout board, from step 1's pack | 1 | $0 | In step 1 | Yes |
 | **Total** | | **$556** | | |
 
 Measure how much one arm and lift really draw before ordering. The converter gives 30 A for both arms' servos.
@@ -208,6 +218,7 @@ The [cover, touch switches and status light](docs/safety.md) aren't in this list
 | M8x16 socket head screws, head bracket. Any hardware store | 2 | $2.00 | Est. |
 | [Feetech STS3215 servo, **12 V, 30 kg·cm** (ST3215-C047)](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html), horns and screws in the box, head pan and tilt | 2 | $44 | Shop |
 | [Waveshare Servo Driver with ESP32](https://www.waveshare.com/servo-driver-with-esp32.htm), head | 1 | $16 | Shop |
+| Head camera, from step 2 | 1 | $0 | In step 2 |
 | Plug with screw terminals, 5.5 x 2.1 mm, from step 2's pack | 1 | $0 | In step 2 |
 | [USB-C to USB-A cable, 3 ft, carries data](https://www.amazon.com/dp/B085SBKFJR) | 1 | $4.88 | Amazon |
 | [Sabrent HB-UMP3 USB 3.0 hub, 4 ports, with power adapter](https://www.amazon.com/dp/B00TPMEOYM) | 1 | $18 | Amazon |
@@ -251,6 +262,7 @@ One set of plates, opposite the battery, gets most of the benefit against tippin
 | Part | Qty | Subtotal | Price |
 | --- | --- | --- | --- |
 | [Makerbase XDrive 3.6, **56 V, two motors**](https://www.newegg.com/p/2TP-005J-00J22), a copy of the ODrive 3.6 | 1 | $66 | Shop |
+| [ST-Link V2 programmer](https://www.adafruit.com/products/2548), for the board's [firmware](docs/odrive-firmware.md). Not needed if you have a J-Link | 1 | $14.95 | Shop |
 | [DSD TECH SH-C30A USB to CAN adapter](https://www.amazon.com/dp/B0BQ5G3KLR), sold as working with Linux SocketCAN, which the software needs. Fallback: [CANable](https://www.walmart.com/ip/CANable-USB-to-CAN-Module-CAN-Debug-Adapter-CAN-Bus-Analyzer-Debugging-Assistant-Non-Isolated-Version/10381457312), $12, if its seller confirms the same | 1 | $17 | Amazon |
 | USB cable from the computer to the CANable, 1 m. The page doesn't say which plug it has, so wait until it arrives | 1 | $4.00 | Est. |
 | [22 nF, 50 V ceramic capacitors, Vishay K223K15X7RF5TH5](https://www.digikey.com/en/products/detail/vishay-beyschlag-draloric-bc-components/K223K15X7RF5TH5/286719), one per hall wire (6 used) | 10 | $1.66 | Shop |
@@ -263,18 +275,18 @@ One set of plates, opposite the battery, gets most of the benefit against tippin
 | Blade fuses, 20 A, for the wheel motors, from step 2's kit | 2 | $0 | In step 2 |
 | 24 V, 40 A SPDT relay with socket and leads, for the dock's strips: the second one from step 2's pack | 1 | $0 | In step 2 |
 | [Spring contacts for the dock, Same Sky CPG-86-TH-B](https://www.digikey.ca/en/product-highlight/s/same-sky/cpg-series-high-current-pogo-pins), 10 A each. **Don't buy yet**, the dock isn't designed | 6 | $10 | Shop |
-| **Total** | | **$570** | |
+| **Total** | | **$585** | |
 
-**Step 4 total: $1,374.**
+**Step 4 total: $1,389.**
 
 - <a id="cheaper-battery"></a>**Cheaper battery:** [LGECOLFP 24 V, 50 Ah LiFePO4](https://www.amazon.com/dp/B0FPFZ7XNF) is $189 with shipping ($179 + $10, seen 2027-01-01), $79 less. It isn't in the totals.
   Its page gives the same 50 A continuous current and M8 terminals, and practically the same size, so it should fit the [mount](docs/base-layout.md). 4.5 stars from 168 reviews. Its limits:
   - **Warranty:** 12 months.
   - **Cold:** the page doesn't mention anything that stops it charging below freezing, which damages this kind of battery. That doesn't matter while the robot only charges
-    indoors in a living space, which is Tom's plan for now. Look at this again before charging it in a garage or outdoors.
+    indoors in a living space. Don't charge it in an unheated garage or outdoors.
   - **Not stated:** its highest charging current. 8 A is probably fine: the Power Queen recommends 10 A and allows 50 A, and [another 24 V, 50 Ah battery](https://electricscooterparts.com/LiFePO4-battery-24V-50Ah-A.html)
     allows 10 A. Ask the seller anyway. At 5 A instead, recharging after one chore would take about an hour instead of 35 to 45 minutes.
-  - **Brand:** I don't know it, and nobody has tested the capacity for us. At least one reviewer got much less than expected, so run a full discharge test while it can still be returned:
+  - **Brand:** I don't know it, and its real capacity hasn't been checked. At least one reviewer got much less than expected, so run a full discharge test while it can still be returned:
     1. Charge it until the charger says it's full.
     2. Connect a [150 W electronic load with a capacity readout](https://www.amazon.com/dp/B0BZYLSP6V) ($34, not in the totals) across the battery, with a 10 A fuse at the plus terminal. Check the polarity first.
     3. Set constant current at 4 A (about 100 W) and the stop voltage at 22 V, then start it. It takes about 12 hours and counts the amp-hours. Use a hard surface, away from anything

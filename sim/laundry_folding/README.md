@@ -1,7 +1,7 @@
 # Laundry folding
 
 > **All folding scores on this page from runs before 2026-12-31 are unconfirmed.** The simulated cloth passed through itself and stretched too
-> much ([what was wrong](#clothes-in-toms-sizes-adult_foldpy-the-main-test-from-now-on)). They have to be run again; until then they show the arms' moves and not how
+> much ([what was wrong](#clothes-in-adult-sizes-adult_foldpy-the-main-test-from-now-on)). They have to be run again; until then they show the arms' moves and not how
 > real cloth would fold.
 
 Two routes, compared on the same tasks:
@@ -25,7 +25,7 @@ The robot is driven kinematically along joint trajectories planned with MuJoCo I
 `cloth_franka` example. On a 4-core cloud CPU a 40x26 cm towel (2 cm cells) runs at about
 0.15 s per 1/60 s frame, i.e. a 13 s fold in ~2 minutes.
 
-Measured on Tom's RTX 3090 (2026-12-28, `tools/gpu_mem_run.sh`, `--device cuda:0`): the
+Measured on an RTX 3090 (2026-12-28, `tools/gpu_mem_run.sh`, `--device cuda:0`): the
 towel fold peaked at **958 MiB** of GPU memory for its own process, with another person's
 job steady at 6.6 GB on the same card; 231 s wall time on that first run, most of it
 compiling kernels. A second run reported 6.4 GB, but that is probably a job someone else
@@ -42,7 +42,7 @@ Towel results on CPU (15 s of sim):
 
 | Version | Fold score | Covers | 95% under |
 | --- | --- | --- | --- |
-| first version (the one in Tom's 3090 video) | 0.57 | | |
+| first version (the one in the first 3090 video) | 0.57 | | |
 | straight-line moves, wrist free | 0.81 | 0.50 | 5.5 cm |
 | straight-line moves, fingers held along the edge, open wide, lift straight up | 0.64 | 0.43 | 3.2 cm |
 | same, but let go 3.5 cm up, just above the two layers | 0.36 | 0.51 | 2.8 cm |
@@ -60,7 +60,7 @@ surface. The default now keeps the fingertips 1 mm above the table (`GRASP_HEIGH
 rectangle score drops from 0.86 to 0.81). The garment runs below had the same flaw; see
 "The fingers can't go into the table" there.
 
-The bunching in Tom's video came from two things. The IK only asked for "pointing down", so
+The bunching in that video came from two things. The IK only asked for "pointing down", so
 the wrist turned freely between waypoints and twisted the cloth it held. Its fingers ended
 up opening across the fold, and the far finger hooked the folded layer and pulled it up as
 the hand left. Holding the fingers along the edge and lifting straight up after opening
@@ -74,7 +74,7 @@ release a few cm short of the far edge.
 The shirt option only drops Newton's `unisex_shirt` onto the table; the real garments are
 in `fold_garment.py` below.
 
-## Clothes in Tom's sizes (`adult_fold.py`), the main test from now on
+## Clothes in adult sizes (`adult_fold.py`), the main test from now on
 
 LeHome's garments are doll-sized. `garments.load(..., size="adult")` scales the same meshes to a men's L
 (chest 56 cm flat, 72 cm long) and to trousers 32 x 34 (waist 43 cm flat, 113 cm long), with a finer mesh
@@ -98,9 +98,9 @@ Long-sleeved tops have no routine yet.
 
 **Cloth stuck in the table (found and fixed 2026-12-31).** In the long trousers' runs, 38 to 159 cloth points had sunk through
 the table top by the fold that turns the ends over, up to 23 cm deep, and stayed there. They tied the garment down while the hand
-pulled, so every trouser result in Tom's sizes before this fix is void from fold 4 on. Each simulation step now puts such points back
+pulled, so every trouser result in adult sizes before this fix is void from fold 4 on. Each simulation step now puts such points back
 on the face they came in by, and a run with cloth inside the table fails (`cloth_in_table` in fold_results.csv). `table_check.py`
-finds the flaw in older recordings. The T-shirts in Tom's sizes don't have it: their cloth below the table top hangs over the edge.
+finds the flaw in older recordings. The T-shirts in adult sizes don't have it: their cloth below the table top hangs over the edge.
 
 **The cloth solver's settings were wrong in every run up to 2026-12-31.** Three things, now changed for all garments (`fold_newton.py`):
 
@@ -114,13 +114,13 @@ finds the flaw in older recordings. The T-shirts in Tom's sizes don't have it: t
 | 4 flat layers held in the closed fingers (`pull_bench.py`, both designs; before: tall) | 0.1 N (0.022 lbf) | 20 N (4.5 lbf) or more | 20 N (4.5 lbf) |
 | 8 layers (now: pitch; before: tall) | under 0.1 N (0.022 lbf) | 1 N (0.22 lbf), slipping at 3 | 20 N (4.5 lbf) |
 | Edges through other cloth after a grab and release, 4 layers (`layer_bench.py`, tall) | 848 | 0 | 0 |
-| The same on a whole garment while it settles: T-shirt in Tom's size, 0.4 s | 806 | 49 | 0 |
+| The same on a whole garment while it settles: T-shirt in adult size, 0.4 s | 806 | 49 | 0 |
 | Doll-size shorts, 0.5 s | 191 | 21 | 0 |
 
 "Before" is the old settings, except for the grip rows, which already had the layers touching (with the old setting they didn't, so
 earlier grip figures mean nothing), and the two garments, which differ only in the ignored contact. By hand: two fingers pressing with 40 N
 (9 lbf, an estimate, `robot/aharobot/README.md`) at a cloth friction of 0.25 (a guess) hold inner layers up to 2 x 0.25 x 40 N (9 lbf). One try each. The end of
-Tom's trousers weighs about 0.35 N (0.079 lbf), so the grip should do without help. Halving the substeps to 5 halves the time: 4 crossing
+the adult trousers weighs about 0.35 N (0.079 lbf), so the grip should do without help. Halving the substeps to 5 halves the time: 4 crossing
 edges, 8 layers hold 3 N (0.67 lbf, tall), but the cloth stretches more. **No folding score has been confirmed with the new settings yet.**
 
 **A fourth fault: fingertips go through the cloth.** Newton keeps only the cloth's points out of the fingers, not
@@ -396,7 +396,7 @@ in all three seeds (the rule allows 8.6), so at least one sleeve was out every t
 table doesn't say which.
 
 **Neatness (ours, beside LeHome's pass).** LeHome's rule only checks distances between six
-points, so a crumpled bundle can pass, as Tom's first short-top pass looked. Three numbers
+points, so a crumpled bundle can pass, as the first short-top pass on the 3090 looked. Three numbers
 are reported, none of them good enough alone:
 
 - `rect_fill`: the share of the smallest rectangle around the folded garment's footprint
@@ -419,7 +419,7 @@ are reported, none of them good enough alone:
 to set thresholds per garment from the next full-resolution run, where the videos show
 which results are neat.
 
-**Letting go** (`--release`, `--drop-clear`). In Tom's full-resolution long-top runs one
+**Letting go** (`--release`, `--drop-clear`). In the full-resolution long-top runs one
 sleeve is laid on the body and then comes back out: after the hand opens, cloth is seen on
 one fingertip, and the sleeve is pulled away as the hand goes to park (video stills, seed
 0, 22 to 24.4 s). A full-resolution recording of the short top's first fold made here on
@@ -504,7 +504,7 @@ default, and only run on coarse meshes so far, as a test that it works.
 **Short top fold.** LeHome's rule wants the sleeve ends within 7.7 cm of each other while
 the shoulders and the hem corners stay at least 5.4 cm apart. The sleeves are 3 cm stubs,
 and the old fold grabbed 3 cm in from a sleeve end, which is on the body at the armpit: it
-lifted the whole shirt and bunched it from the first fold (Tom's videos), and the later
+lifted the whole shirt and bunched it from the first fold (seen in the videos), and the later
 folds worked on a ball. The fold is now the usual T-shirt fold in thirds: each long side
 is folded in, sleeve included, about a line 5.6 cm from the centre line, with one hand at
 the hem end of the strip and the other on the sleeve; then one hand lays the hem end on
@@ -551,7 +551,7 @@ for the run up to it. A long trousers fold resumed at the drop ended with the cu
 3.2 cm from the waistband corner; the original run gave 3.3.
 `--release`, `--grab-height` and `--retries` are described above.
 
-**First full-resolution runs (Tom's RTX 3090, 2026-12-28, code from 7129722, seed 0,
+**First full-resolution runs (RTX 3090, 2026-12-28, code from 7129722, seed 0,
 LeHome's full meshes of 10-15k vertices):**
 
 | Garment | Pass | Own GPU memory peak | Wall time | Notes |
@@ -566,7 +566,7 @@ The short top passed at full resolution with the same code that failed on the CP
 1500 vertices, so the simplified meshes used for CPU testing don't behave like the real
 ones. Cloth stiffness doesn't carry over between mesh resolutions. Tune on full meshes.
 
-**Second full-resolution run (Tom's RTX 3090, 2026-12-29, code from 80e6424, seeds 0 to
+**Second full-resolution run (RTX 3090, 2026-12-29, code from 80e6424, seeds 0 to
 2, about 1.1 GB of GPU memory each, 2.3 to 8.5 minutes per episode with another job on
 the card):**
 
@@ -581,7 +581,7 @@ In these runs the tops' hem fold had the two wrists overlapping (see "The arms c
 through each other"), so the tops' numbers would not count under the current check either
 way. The trousers' folds keep the arms at least 55 mm apart.
 
-**Third full-resolution run (Tom's RTX 3090, 2026-12-29, code from d270b40, seeds 0 to
+**Third full-resolution run (RTX 3090, 2026-12-29, code from d270b40, seeds 0 to
 2), the first with every fix (no arm jumps, arms apart, fingers out of the table, letting
 go above the stack).** Every main run clears the three robot checks.
 

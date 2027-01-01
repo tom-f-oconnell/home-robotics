@@ -1,5 +1,5 @@
 """Water and dry food bowls for the floor, as MJCF text. Sizes are for a 3 cup (710 ml)
-non-skid steel bowl, a common size; Tom's own bowls are unknown."""
+non-skid steel bowl, a common size; the real bowls are unknown."""
 
 from __future__ import annotations
 

@@ -14,8 +14,8 @@ CAT_MOOD=grabby python -m homebot.run play_with_cat --robot tall_onepost --seeds
 | | |
 | --- | --- |
 | Asked | 2026-12-30 02:01 UTC |
-| Questions put to Tom | none |
-| Input from Tom | the one-line request |
+| Questions put to the user | none |
+| Input from the user | the one-line request |
 | First run passing all final checks | about 02:22 UTC (21 min), `tall_onepost`, bold cat; one step check on the rod's height still failed |
 | First run passing every step and every final check | about 02:37 UTC (36 min), `pitch_onepost`, bold cat |
 | End of the last round of runs | about 03:09 UTC (68 min) |
@@ -60,7 +60,7 @@ The limits (15 N / 3.4 lbf in the string over 0.1 s, 5 N / 1.1 lbf from the rod)
 
 ## Finding things by camera (2027-01-01)
 
-Tom asked for gaps like "positions come from the simulator" to be closed. With `HOMEBOT_EYES=1` the robot goes by its head
+The user asked for gaps like "positions come from the simulator" to be closed. With `HOMEBOT_EYES=1` the robot goes by its head
 cameras, with their faults and a mounting error of 3 mm and 0.3 degrees per axis, and by wheels that drift (`homebot/eyes.py`).
 
 ```bash
@@ -147,7 +147,7 @@ Blind spot: no camera sees the floor beside the back corners of the base. A cat 
   64 degrees. A small printed clip on the handle cut that to 6 degrees at 5 N (1.1 lbf, `sim/household/cat_wand.py`).
   `CAT_WAND_CLIP=0` runs without it.
 - The string is tied off at 60 cm. A longer one hung in the way of the hand, and is easier to get wrapped in.
-- A stretched rubber string can fling the 10 g toy back. Tom isn't worried about that for the cat (2027-01-01). Chewed-off rubber can be swallowed, like string: put the wand away after play.
+- A stretched rubber string can fling the 10 g toy back. The user isn't worried about that for the cat (2027-01-01). Chewed-off rubber can be swallowed, like string: put the wand away after play.
 - The arm that swings up and down (`pitch_onepost`) swept through the cabinet when each pose was solved by itself. Two new robot
   calls fix that and are open to other tasks: `arm_line` (straight lines in one arm shape) and
   `arm_to` (a planned big move). `pick_tool(back=...)` and `put_back_tool(back=...)` use them.
