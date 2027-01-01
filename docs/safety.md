@@ -217,6 +217,19 @@ From a cat appearing until the base begins to brake, worst case 1 in 1,000, with
 
 **Cameras never make a touch gentler, they only allow more speed.** A Pi 4 without an OAK-D therefore always drives at the touch limits indoors. An OAK-D is worth it for speed, not for force.
 
+**In the dark, too bright sun or hard shadows the cat watch gets worse** ([simulated](../sim/lighting/README.md), levels right to a factor of 2 or 3, no motion blur):
+
+| Light | Looks that see the cat |
+| --- | --- |
+| Down to 1 lux, about a candle 1 m away | 8 of 9 |
+| 0.1 lux | 4 of 9 |
+| Dark room, 300 lumen lamp on the robot | 8 of 9 |
+| Low sun straight into the room | 1 of 3 |
+
+- Below 1 lux without a lamp, or looking into low sun, the robot counts the cat as not in view and keeps the touch limits. The switches and the servos don't need light.
+- One table lamp or a TV makes about one false cat in most looks, so the robot stops or slows for nothing.
+- Seeing obstacles needs more: about 30 lux while driving, or a lamp of about 1000 lumens. No lamp is in the parts list yet.
+
 ### The whole plan in the simulator
 
 `HOMEBOT_PLAN=1` switches it on in any chore: cover, force limits, speed limits from the delays, and stop, back off and wait on a touch ([plan.py](../robot/aharobot/plan.py)). Without a cat, on a spring of 3 N/mm: the base driven at 0.4 m/s presses
