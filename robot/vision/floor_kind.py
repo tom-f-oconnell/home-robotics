@@ -106,7 +106,7 @@ class FloorKind:
         g = np.stack(np.meshgrid(*map(np.arange, self.shape), indexing="ij"), -1).reshape(-1, 2)
         return self.xy0 + (g + 0.5) * self.size
 
-    def look(self, frame, floor, ask=None, again=1.5) -> int:
+    def look(self, frame, floor, ask=None, again=0.8) -> int:
         """Judge the pieces of floor in the picture. floor: (h, w) pixels that show bare floor, by the robot's map. ask(points (n, 2)):
         which part of the floor matters. again: pieces that have been seen this well (looks, each at 3 mm a pixel) are left out."""
         import cv2

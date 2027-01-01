@@ -411,6 +411,14 @@ class _Pole:
         return free
 
 
+def _shoulder(r, hand):
+    """Where the arm's upright first axis is, in the base frame."""
+    b = r.m.body(f"link_{dict(right='r', left='l')[hand]}2")
+    (x, y), (bx, by, yaw) = r.d.xanchor[b.jntadr[0]][:2], r.base_pose()
+    c, s = np.cos(yaw), np.sin(yaw)
+    return float(c * (x - bx) + s * (y - by)), float(-s * (x - bx) + c * (y - by))
+
+
 def _elbow(r, hand):
     """How far the elbow swings out to the side, for coverage.Mop.elbow: nothing for an arm that
     bends in an upright plane, the upper arm's length and thickness for one that bends level."""
@@ -799,8 +807,13 @@ def look_over_room(ctx, sure_share: float = 0.75, far: float = 2.4):
     for k, stop in enumerate(stops):
         if set(names) <= set(found):
             break
-        if stop and room.keep_out(*stop, margin=0.08):
-            continue
+        if stop:
+            # blocked by furniture: the nearest free place to it, if one is close
+            near = [(stop[0] + dx, stop[1] + dy, stop[2]) for dx in np.arange(-0.8, 0.81, 0.1) for dy in np.arange(-0.8, 0.81, 0.1)]
+            near = [q for q in near if not room.keep_out(*q, margin=0.08)]
+            if not near:
+                continue
+            stop = tuple(float(v) for v in min(near, key=lambda q: np.hypot(q[0] - stop[0], q[1] - stop[1])))
         if stop and not r.drive_to(*stop):
             ctx.note("could not get to where it wanted to look", stop=[round(float(v), 2) for v in stop], why=r.last_drive)
             continue
@@ -877,10 +890,10 @@ def look_over_floor(ctx, enough: float = 0.93, max_stops: int = 14):
     views, why = {}, None
 
     def view(pose):  # which of pts show from there; worked out when first needed
-        key = tuple(np.round(pose, 3))
+        key = tuple(np.round(pose[:2], 3))
         if key not in views:
             views[key] = _in_sight(pose, pts, room.boxes())
-        return views[key]
+        return views[key] & _ahead(pose, pts)
 
     x0 = -room.length / 2
     for stops in range(max_stops + 1):
@@ -915,11 +928,17 @@ def look_over_floor(ctx, enough: float = 0.93, max_stops: int = 14):
     return SkillResult.from_checks([Check("floor_seen", share >= 0.8, round(share, 3), 0.8, "robot"), Check("back_at_the_door", not why, why, None, "robot")], "look:")
 
 
-def _in_sight(base, pts, boxes, near=0.35, far=1.7, side=np.radians(95), eye=1.75):
-    """Which floor points the head camera sees from a base pose, looking ahead and to both sides, past the boxes."""
+def _ahead(base, pts, side=np.radians(95)):
+    """Which floor points are in front of a base pose or to its sides, where the head can turn to."""
     d = pts - base[:2]
-    dist, a = np.hypot(*d.T), np.abs((np.arctan2(d[:, 1], d[:, 0]) - base[2] + np.pi) % (2 * np.pi) - np.pi)
-    ok = (dist > near) & (dist < far) & (a < side)
+    return np.abs((np.arctan2(d[:, 1], d[:, 0]) - base[2] + np.pi) % (2 * np.pi) - np.pi) < side
+
+
+def _in_sight(base, pts, boxes, near=0.35, far=1.7, eye=1.75):
+    """Which floor points the head camera could see from above base[:2], past the boxes, if it looked all round."""
+    d = pts - base[:2]
+    dist = np.hypot(*d.T)
+    ok = (dist > near) & (dist < far)
     i = np.flatnonzero(ok)
     for b in boxes:
         c, s = np.cos(b.yaw), np.sin(b.yaw)
@@ -949,9 +968,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
         return SkillResult(False, [Check("start_tool_in_hand", False, source="robot")], "start:no_tool")
     env = ctx.memory["env"]
     room, exit_pose = env.props["room"], env.props["exit_pose"]
-    mop = coverage.Mop()
-    if hand == "left":
-        mop.shoulder = (mop.shoulder[0], 0.163)
+    mop = coverage.Mop(shoulder=_shoulder(r, hand))
     mop.elbow = _elbow(r, hand)
     pole, button = _Pole(ctx, hand, mop, item), _Button(ctx, OTHER[hand], item)
     planner = coverage.FloorPlanner(room, mop, hall=env.props["hall"], soft=_keep_dry(ctx, room))
@@ -1149,9 +1166,7 @@ def hang_up_tool(ctx, item: str = "swiffer_wetjet", hand: str = "right", run_in:
     r = ctx.robot
     loc = ctx.tools.get(item)["location"]
     home, yaw, lean = np.array(loc["pos"], float), np.radians(loc["yaw_deg"]), np.radians(loc.get("lean_deg", 0.0))
-    mop = coverage.Mop()
-    if hand == "left":
-        mop.shoulder = (mop.shoulder[0], 0.163)
+    mop = coverage.Mop(shoulder=_shoulder(r, hand))
     pole = _Pole(ctx, hand, mop, item)
     pole.dz = ctx.memory.get("mop_state", {}).get("hand_up", 0.0)  # the hand has slid up the handle: carry it as high as it was, or the wet pad drags
     c, s = np.cos(yaw), np.sin(yaw)

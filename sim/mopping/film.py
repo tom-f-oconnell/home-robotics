@@ -1,11 +1,12 @@
-"""Run the whole mopping task and film it, with the floor's state drawn on top. Much faster
-than the recorder (python -m homebot.run mop_room) where there is no graphics card.
+"""Run the whole mopping task, save how everything moved, and film that afterwards, with the floor's state drawn on top.
 
     python sim/mopping/film.py tall_onepost 0 out_dir [max_spots] [task]
+    python sim/mopping/film.py draw out_dir/tall_onepost_seed0.npz         # only the film, from a saved run
 
-task: mop_room (default), or mop_room_chairs, which first moves a chair out of the way and puts it back after.
+task: mop_room (default), mop_room_chairs, which first moves a chair out of the way and puts it back after, or mop_room_rugs, with rugs to
+stay off. HOMEBOT_EYES=1 in front: the robot goes by its camera.
 
-Writes <robot>_<seed>.mp4 (60x speed) and <robot>_<seed>.json (every check)."""
+Writes <robot>_<seed>.npz (the motion), .json (every check) and .mp4 (60x speed)."""
 
 from __future__ import annotations
 
@@ -21,8 +22,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 def main(robot, seed, out, max_spots=80, job="mop_room", every=2.0):
     os.environ["HOMEBOT_ROBOT"] = robot
-    import imageio
-    import mujoco
     import numpy as np
 
     from homebot import skills
@@ -33,38 +32,16 @@ def main(robot, seed, out, max_spots=80, job="mop_room", every=2.0):
     skills.load_candidates()
     spec = SCENES[job]
     ctx, env, _ = spec.setup(seed, None)
-    m, d, fl = env.model, env.data, env.props["floor"]
+    d, fl = env.data, env.props["floor"]
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     name = f"{robot}_seed{seed}" + ("" if job == "mop_room" else "_" + job.removeprefix("mop_room_"))
-    ren = mujoco.Renderer(m, 480, 560, max_geom=20000)
-    film = imageio.get_writer(out / f"{name}.mp4", fps=30, quality=6, macro_block_size=8)
-    nxt = [0.0]
-    eye = np.eye(3).ravel()
-
-    def paint():
-        for i in np.flatnonzero(fl.wet):
-            if ren.scene.ngeom >= ren.scene.maxgeom:
-                break
-            col = (0.15, 0.45, 0.95, 0.55) if fl.mopped[i] else (0.3, 0.9, 0.95, 0.5)
-            mujoco.mjv_initGeom(ren.scene.geoms[ren.scene.ngeom], mujoco.mjtGeom.mjGEOM_BOX, np.array([fl.size / 2, fl.size / 2, 0.001]),
-                                np.array([*fl.cells[i], 0.002]), eye, np.array(col, np.float32))
-            ren.scene.ngeom += 1
+    nxt, shots = [0.0], []
 
     def shoot(m, d):
-        if d.time < nxt[0]:
-            return
-        nxt[0] = d.time + every
-        views = []
-        b = env.robot.base_pose()
-        cam = mujoco.MjvCamera()
-        cam.lookat = [b[0] + 0.45 * np.cos(b[2]), b[1] + 0.45 * np.sin(b[2]), 0.55]
-        cam.distance, cam.elevation, cam.azimuth = 3.3, -38, 90
-        for c in ("top", cam):
-            ren.update_scene(d, c)
-            paint()
-            views.append(ren.render().copy())
-        film.append_data(np.hstack(views))
+        if d.time >= nxt[0]:
+            nxt[0] = d.time + every
+            shots.append((d.time, d.qpos.astype(np.float32), np.packbits(fl.wet), np.packbits(fl.mopped)))
 
     env.hooks.append(shoot)
     ctx.note = lambda msg, **k: print(f"  {d.time:7.1f}", msg, str(k)[:300], flush=True)
@@ -82,7 +59,8 @@ def main(robot, seed, out, max_spots=80, job="mop_room", every=2.0):
             print(r.outputs["traceback"])
         if not r.ok and st["id"] != "mop" and st.get("on_fail") != "continue":
             break
-    film.close()
+    t, q, wet, mopped = map(np.array, zip(*shots))
+    np.savez_compressed(out / f"{name}.npz", t=t, q=q, wet=wet, mopped=mopped, robot=robot, seed=seed, job=job, eyes=os.environ.get("HOMEBOT_EYES", "0"))
     final = {n: spec.final_checks[n](ctx) for n in task["success"]}
     for n, c in final.items():
         print("FINAL", n, c.passed, str(c.value)[:700])
@@ -90,5 +68,49 @@ def main(robot, seed, out, max_spots=80, job="mop_room", every=2.0):
                                                   "final": {n: [c.passed, c.value] for n, c in final.items()}}, indent=1, default=str))
 
 
+def draw(saved):
+    """The film of a saved run: from above and following the robot."""
+    import imageio
+    import mujoco
+    import numpy as np
+
+    z = np.load(saved)
+    os.environ.update(HOMEBOT_ROBOT=str(z["robot"]), HOMEBOT_EYES=str(z["eyes"]))
+    from homebot import skills
+    from homebot.scenes import SCENES
+
+    skills.load_candidates()
+    _, env, _ = SCENES[str(z["job"])].setup(int(z["seed"]), None)  # the same room as in the run
+    m, fl, d = env.model, env.props["floor"], mujoco.MjData(env.model)
+    ren, eye, n = mujoco.Renderer(m, 480, 560, max_geom=20000), np.eye(3).ravel(), len(fl.cells)
+    film = imageio.get_writer(Path(saved).with_suffix(".mp4"), fps=30, quality=6, macro_block_size=8)
+    for q, wet, mopped in zip(z["q"], z["wet"], z["mopped"]):
+        d.qpos[:] = q
+        mujoco.mj_forward(m, d)
+        mopped = np.unpackbits(mopped)[:n]
+        b = d.body("base_link").xpos
+        cam = mujoco.MjvCamera()
+        cam.lookat = [b[0], b[1], 0.55]
+        cam.distance, cam.elevation, cam.azimuth = 3.3, -38, 90
+        views = []
+        for c in ("top", cam):
+            ren.update_scene(d, c)
+            for i in np.flatnonzero(np.unpackbits(wet)[:n]):
+                if ren.scene.ngeom >= ren.scene.maxgeom:
+                    break
+                col = (0.15, 0.45, 0.95, 0.55) if mopped[i] else (0.3, 0.9, 0.95, 0.5)
+                mujoco.mjv_initGeom(ren.scene.geoms[ren.scene.ngeom], mujoco.mjtGeom.mjGEOM_BOX, np.array([fl.size / 2, fl.size / 2, 0.001]),
+                                    np.array([*fl.cells[i], 0.014]), eye, np.array(col, np.float32))
+                ren.scene.ngeom += 1
+            views.append(ren.render().copy())
+        film.append_data(np.hstack(views))
+    film.close()
+
+
 if __name__ == "__main__":
-    main(sys.argv[1], int(sys.argv[2]), sys.argv[3], *(int(v) for v in sys.argv[4:5]), *sys.argv[5:6])
+    if sys.argv[1] == "draw":
+        draw(sys.argv[2])
+    else:
+        main(sys.argv[1], int(sys.argv[2]), sys.argv[3], *(int(v) for v in sys.argv[4:5]), *sys.argv[5:6])
+        name = f"{sys.argv[1]}_seed{sys.argv[2]}" + "".join("_" + j.removeprefix("mop_room_") for j in sys.argv[5:6] if j != "mop_room")
+        draw(Path(sys.argv[3]) / f"{name}.npz")
