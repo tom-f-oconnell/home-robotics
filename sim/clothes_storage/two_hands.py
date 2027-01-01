@@ -28,6 +28,7 @@ NARROW = 0.09  # closer together than this, the hands don't fit side by side
 TILTS, LOWS = (0, 25, 45, 60), (0.022, 0.045, 0.08, 0.12)  # for lay_paths: from above to nearly level, and letting go from higher up
 FAR = np.array([0.0, -4.0, 0.0])  # where nothing is in the way, for checking the arms against each other
 LIFT = 0.10
+DEEPER = 0.015  # m: a pressing hand may end up this much lower than planned
 BACK_OFF = np.array([[0, 0, 0.10], [0, -0.06, 0.08], [0, -0.05, 0.04], [0, 0, 0.05]])
 COME_FROM = np.array([[0, -0.08, 0], [0, -0.15, -0.03]])
 LEANS = np.radians((0, 12, -12, 24, -24, 36, -36, 50, -50))  # by how much the hands may turn about the held edge while laying: the cloth hinges there
@@ -159,7 +160,7 @@ def plan(w, ctrl, spot, edges, tries=1000, seed=0):
         h = -away if held == "spine" else away
         if h[1] < -0.5:  # the hands would point at the robot, which then can't stand in front of the table
             continue
-        for k, (poses, at) in enumerate(pa.lay_paths(w, spot, size, held, TILTS, LOWS)):
+        for k, (poses, at) in enumerate(pa.lay_paths(w, spot, size, held, TILTS, LOWS, clear=0.10 + size[2] / 2)):
             options += [(held, k // 2, poses, at, h, a, toe) for a in aparts for toe in (0.0, 0.2)]
     options = [options[i] for i in rng.permutation(len(options))]
     holder = pa.Holder(w, ctrl, spot.drawer)
@@ -262,17 +263,31 @@ def plan(w, ctrl, spot, edges, tries=1000, seed=0):
         if drag:  # by the right hand alone
             g._set_base(m, d2, *base)
             d2.qpos[c2.qadr[L_]] = at_pose[0][1]
-            prev, ok = pl.lay[-1][-1][0], True
-            for pp, RR in drag:
-                path = follow(c2, d2, R_, prev, pp, RR)
-                if path is None:
-                    ok = False
+            # Like it was while laying, or steeper, whichever keeps the wrist off the drawer's front all the way, also pressed further down
+            for RR in [drag[0][1]] + [g.tcp_frame(-np.cos(x) * Z + np.sin(x) * Y, sg * X) for x in np.radians((0, 20, 40)) for sg in (1, -1)]:
+                d2.qpos[c2.qadr[L_]] = at_pose[0][1]
+                prev, ok, pl.drag, way_there = pl.lay[-1][-1][0], True, [], []
+                for k, (pp, _) in enumerate(drag):
+                    if k:
+                        path = follow(c2, d2, R_, prev, pp, RR)
+                    else:
+                        q, e = c2._ik_search(R_, pp, RR, 120, 0.004)
+                        path = [q] if e < 0.006 else None
+                    if path is None:
+                        ok = False
+                        break
+                    prev = path[-1]
+                    pl.drag.append(prev)
+                    way_there += path
+                lower = np.r_[DEEPER, np.zeros(len(prev) - 1)]
+                if ok and not any(hit(w, c2, d2, x - low, at_pose[0][1]) for x in way_there[1:-1] for low in (0 * lower, lower)):
                     break
-                prev = path[-1]
-                pl.drag.append(prev)
+                ok = False
             if not ok:
-                why["can't drag it back from there"] += 1
+                why["can't push it to the back from there"] += 1
                 continue
+            if w.stays:
+                return pl, {**why, "tries": t + 1}
             if holder(base, pl.drag, 0):
                 pl.hold = holder.found[tuple(base)]
             elif any(hit(w, c2, d2, x, at_pose[0][1]) for x in pl.drag):
@@ -378,6 +393,14 @@ def pick(w, ctrl, tr, pl):
     return True
 
 
+def stand_firm(m, base):
+    """The wheels hold the base where it is meant to stand (None: no longer). With nothing but a commanded speed of zero, the
+    simulated base creeps away from a steady push, 10 cm while a fold is laid down. Motors that hold their angle don't."""
+    for j, v, k in zip(("base_x", "base_y", "base_yaw"), (0.0, 0.0, 0.0) if base is None else base, (8000.0, 8000.0, 3000.0)):
+        i = m.joint(j).id
+        m.jnt_stiffness[i], m.qpos_spring[m.jnt_qposadr[i]] = (0.0, 0.0) if base is None else (k, v)
+
+
 def place(w, ctrl, spot, tr, pl):
     m, d = w.m, w.d
     tr.result |= dict(way=pl.way, two_hands=True, apart_cm=round(100 * pl.apart), drawer_held=pl.hold is not None)
@@ -402,6 +425,7 @@ def place(w, ctrl, spot, tr, pl):
     base = pl.base
     g.drive_base(ctrl, base[0], pa.CLEAR_Y, base[2], clear_y=pa.CLEAR_Y)
     g.drive_base(ctrl, *base, clear_y=None, speed=0.25)
+    stand_firm(m, base)
     ctrl.run(0.5)
     if not all(holds(w)):
         tr.notes.append(f"lost hold while carrying (right, left: {holds(w)})")
@@ -442,5 +466,6 @@ def place(w, ctrl, spot, tr, pl):
     tr.result["drawer_slid_cm"] = round(100 * float(was - q_drawer()), 1)
     q = [raised(d.qpos[ctrl.qadr[s]], 0.12, ctrl, s) for s in (R_, L_)]
     play(ctrl, [tuple(q)], 1.0)
+    stand_firm(m, None)
     g.drive_base(ctrl, base[0], pa.CLEAR_Y, base[2], clear_y=None)
     return True

@@ -831,7 +831,7 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
                             break
             ok = bool(ok and fs.put_on_shelf(ctrl, env, it, "bowl", tr, "shelf_0_0", release=al.hand_open(m) if d.xmat[b][8] < 0 and not foot else 0.05 if foot else LET_GO,
                                                leave=None if d.xmat[b][8] < 0 else lambda: leave_rim(ctrl, name, shape),
-                                               **(dict(pushes=(0.0, 0.006, -0.006)) if vision else {})))  # it doesn't see how far in it is
+                                               **(dict(pushes=(-0.018, -0.022, -0.006)) if vision else {})))  # it doesn't see how far in it is
             if vision:  # whatever the robot thinks
                 zone, (q, Q) = scene.make_zones()["shelf_0_0"], real(k)
                 ok = bool(zone.lo[0] < q[0] < zone.hi[0] and zone.lo[1] - 0.005 < q[1] - scene.ITEM_TYPES["bowl"].dims[1] and q[1] < zone.hi[1]

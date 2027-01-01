@@ -295,9 +295,11 @@ class Explorer:
         return None
 
     def go(self, pick, label="", most=40):
-        """Drive to pick(routes) -> node, looking and planning again every half metre."""
+        """Drive to pick(routes) -> node, looking and planning again every half metre. most: steps, on top of what the length of the way takes."""
         freed, tried, hits = False, [], []
-        for _ in range(most):
+        steps = far = 0
+        while steps < most + far:
+            steps += 1
             st = self.redraw()
             r = None
             for grow in (0.05, 0.02, -0.02):  # the last only if it stands closer to something than it should: its place is a few cm off
@@ -320,6 +322,7 @@ class Explorer:
                 continue
             way = r.way(k)
             goal = way[-1]
+            far = far or int(sum(math.hypot(*(b - a)[:2]) for a, b in zip(way, way[1:])) / 0.2)  # across a house and back in again 40 steps are soon gone
             p = self.pose
             way = way[1:] if len(way) > 1 and math.hypot(*(way[0] - p)[:2]) < 0.12 else way
             # one turn, then one straight stretch of up to 0.6 m

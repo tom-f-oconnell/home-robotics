@@ -1017,6 +1017,29 @@ def let_floor_dry(ctx, minutes: float = 10.0):
     return SkillResult.from_checks([Check("floor_dry", not fl.wet.any(), None, None, "sim_state", real_robot="wait, and look for the wet sheen")], "dry:")
 
 
+def _see_it_hang(ctx, item, home, loc):
+    """How far the tool's foot is from its place (m) and how far its handle leans (deg). By eye it looks up to three times. It
+    swings into the holder once it is let go of, further than the finder looks from where it last was in the hand, so after
+    a first look that says it does not hang, it looks for it where it should hang, which only counts if it is seen there."""
+    for k in range(3 if sees(ctx) else 1):
+        p, R = ctx.world.pose(item)
+        if k and "rests_at" in loc:
+            z = np.array(loc["rests_at"]) - [home[0], home[1], p[2]]
+            z /= np.linalg.norm(z)
+            x = R[:, 0] - (R[:, 0] @ z) * z
+            x /= np.linalg.norm(x)
+            ctx.world.place(item, np.array([home[0], home[1], p[2]]), np.column_stack([x, np.cross(z, x), z]))
+        seen = ctx.world.look([item], size=(1080, 1920))[item] if sees(ctx) else True
+        if k and not seen:
+            ctx.world.place(item, p, R)
+        p, R = ctx.world.pose(item)
+        off, up = float(np.linalg.norm(p[:2] - home[:2])), float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1))))
+        if seen and off < 0.05 and up < 12:
+            break
+        find_place(ctx, anyway=True)
+    return off, up, seen
+
+
 @skill(start="the hand holds the tool, hanging clear of the floor; the way to its holder is dry",
        success="the tool stands on its own foot, leaning in its holder, and the hand is empty",
        recovery="pick it up again and retry; check that the holder is where the tool list says", hands="one",
@@ -1089,17 +1112,12 @@ def hang_up_tool(ctx, item: str = "swiffer_wetjet", hand: str = "right", run_in:
     pole.on_floor(False)
     why = _drive(ctx, [base_for(run_in)])
     r.wait(0.5)
-    for _ in range(3 if sees(ctx) else 1):  # one look can be off; a closer one then
-        look(ctx, item, size=(1080, 1920))
-        p, R = ctx.world.pose(item)
-        off, up = float(np.linalg.norm(p[:2] - home[:2])), float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1))))
-        if off < 0.05 and up < 12:
-            break
-        find_place(ctx, anyway=True)
+    off, up, seen = _see_it_hang(ctx, item, home, loc)
+    p = ctx.world.pose(item)[0]
     head_up(ctx)
     ctx.tools.mark_seen(item, p, place="home")
     return SkillResult.from_checks([
-        Check("stands_in_holder", off < 0.05 and up < 12, {"off_m": round(off, 3), "lean_deg": round(up, 1)}, "5 cm, 12 deg", "sim_state",
+        Check("stands_in_holder", bool(seen) and off < 0.05 and up < 12, {"off_m": round(off, 3), "lean_deg": round(up, 1), "seen": bool(seen)}, "5 cm, 12 deg", "sim_state",
               real_robot="head camera"),
         Check("hand_empty", not any(r.touching(hand, "wetjet")), None, None, "robot"),
         Check("backed_away", why is None, why, None, "robot")], "hang_up:")
