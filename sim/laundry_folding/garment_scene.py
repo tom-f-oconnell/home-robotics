@@ -40,7 +40,7 @@ def look_pose(robot):
 
 class GarmentScene:
     def __init__(self, verts, tris, table=None, z=fn.TABLE_TOP, seed=0, cloth=None, wood=None, size=None, perfect=False,
-                 mounting=None):
+                 mounting=None, depth="none"):
         table = table or (*fn.TABLE["x"], *fn.TABLE["y"])
         self.table, self.z = table, z
         self.m, self.mesh = render_npz.build_model(dict(table_x=np.array(table[:2]), table_y=np.array(table[2:]), table_top=z,
@@ -56,8 +56,9 @@ class GarmentScene:
         self.d.joint("joint_head_tilt").qpos[0], self.pans = head_for(self.d.cam("head_cam").xpos[2] - z)
         for s in "rl":
             self.d.joint(f"joint_{s}1").qpos[0] = 0.9
-        self.cam = camera.Camera(m, "head_cam", size=size or camera.head_size(), seed=seed, perfect=perfect, mounting=mounting,
-                                 depth="none")
+        # size None: the camera's own, which for the OAK-D also brings its own pair of grey cameras
+        size = size or (None if os.environ.get("HOMEBOT_HEAD") == "oakd" and depth == "pair" else camera.head_size())
+        self.cam = camera.Camera(m, "head_cam", size=size, seed=seed, perfect=perfect, mounting=mounting, depth=depth)
 
     def close(self):
         self.cam.close()
@@ -80,6 +81,7 @@ class GarmentScene:
             self.d.joint("joint_head_pan").qpos[0] = pan
             mujoco.mj_forward(self.m, self.d)
             if verts is not None:
-                self.mesh.update(self.m, self.cam.r, verts)
+                for r in (self.cam.r, self.cam.ids, *(self.cam.grey or ())):  # each has its own copy of the cloth
+                    self.mesh.update(self.m, r, verts)
             views.append((self.cam.see(self.d), self.own()))
         return views

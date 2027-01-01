@@ -186,7 +186,9 @@ not one unbroken run): folds 1 to 4 (the two outer and two inner leg folds) land
 on one and 3 to 5 cm on the other, so the hand got that and only the edge of the rest. Now each hand looks at the end right where it closes, and goes in to where the cloth has 70% of its full thickness (`end_step`).
 Measured over the whole width, the edge was up to 4 cm out of place on a slanted end (adult25_topends_tall).
 On tall_onepost (Jan 1) the waist end then landed 9.5 cm off, and all seven folds were made for the first time. But the last one, the pile in half, took the
-4.6 cm thick end, half of its layers slid out as the hand rose, and it ended 22 cm off (41 x 50 cm). It now takes the thinner end; not run yet.
+4.6 cm thick end, half of its layers slid out as the hand rose, and it ended 22 cm off (41 x 50 cm). By the thinner end the hand kept its cloth and
+landed 2 cm off, but it held only one leg: the other half of that end stayed behind, and the pile ended L-shaped (36.5 x 74 cm, adult25_half_tall). So after every
+end the robot now looks for what stayed behind and turns that over too (`end_over`); not run on cloth yet.
 So no whole garment has been folded well on valid cloth yet. `--ends-from RECORDING FOLD` continues a recording; add `--ends-done 1` if one end is over already.
 
 **The pitch arms lost the ends of both garments.** They can tip a hand only straight away from their shoulder, not to their left or right. An upright hand

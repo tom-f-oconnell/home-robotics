@@ -1,0 +1,450 @@
+"""Loose things the robot knows only from its pictures: for skills that tidy a floor or a table.
+
+    E = eyes_for(ctx)            # None if the robot is told where things are (SimpleEnv without eyes)
+    E.survey()                   # drive about and look until the floor has been seen; puts what it finds into ctx.world
+    E.closer("sock_a")           # one more picture of a thing, from where the robot is now
+    E.let_go("sock_a", into=...) # where did it end up?
+
+robot/vision/floor.py finds the things in the picture, without knowing their shapes. Here each sighting is given a place and a
+shape in the robot's copy of the room (eyes.py), and its shape there is made of a few boxes round what the pictures showed,
+so that grasps, routes and arm moves all go by that and not by the simulator's shapes.
+
+One piece of bookkeeping uses the simulator: a sighting goes by the id of the real thing that is there, so that "do the fingers
+touch it" is asked about the right one. What the robot takes it for, and so where it will put it, comes from the picture
+(ctx.memory["taken_for"]). A sighting with nothing real there has no id to go by; it is counted (E.ghosts) and left out.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import mujoco
+import numpy as np
+
+from .robot import rot_about
+
+CELL = 0.15  # m, grid on which the robot keeps track of which floor it has seen
+NEAR = 2.0  # m along the view up to which a thing is seen well enough to grasp
+GOOD = 2.7  # m along the view up to which floor counts as seen
+
+
+def eyes_for(ctx):
+    if not hasattr(ctx.world, "look"):
+        return None
+    if "loose_eyes" not in ctx.memory:
+        ctx.memory["loose_eyes"] = LooseEyes(ctx)
+    return ctx.memory["loose_eyes"]
+
+
+def home_of(ctx, item):
+    """Where a thing belongs, by what the robot takes it for (or is told it is)."""
+    told = ctx.tools.get(item).get("home")
+    taken = ctx.memory.get("taken_for")
+    if taken is None or ctx.world is ctx.truth:
+        return told
+    return (ctx.memory["catalogue"].get(taken.get(item)) or {}).get("home")
+
+
+class LooseEyes:
+    def __init__(self, ctx):
+        from vision.floor import FloorFinder
+
+        self.ctx, self.w, self.b = ctx, ctx.world, ctx.world.b
+        self.items = list(ctx.truth.loose_objects())
+        self.room = ctx.robot.navigator.bounds
+        m = self.b.bm
+        tops = {}
+        for k, t in ctx.tools.items.items():
+            if "top" in t:
+                g = self._top_geom(t["top"])
+                if g is not None:
+                    tops[g] = (k, float(t["top"]["center"][2]))
+        self.f = FloorFinder(m, hide=[self.w.body(i) for i in self.items], surfaces=tops)
+        self.sight = {}  # item -> the Thing it was last seen as
+        self.floor = set()  # cells of floor seen so far
+        self.ghosts, self.pictures, self.moved = 0, 0, set()
+        ctx.memory.setdefault("taken_for", {})
+        cat = ctx.memory["catalogue"]
+        self.catalogue = {k: {"size": e["size_m"], **e["looks"]} for k, e in cat.items()}
+        m.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_MIDPHASE)  # shapes change as more is seen
+        for i in self.items:  # joints inside a thing (folds, a cable's links) are not something it can know
+            for b in self.w.bodies(i):
+                for j in range(m.body_jntadr[m.body(b).id], m.body_jntadr[m.body(b).id] + m.body_jntnum[m.body(b).id]):
+                    if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_BALL:
+                        a = int(m.jnt_qposadr[j])
+                        self.b.other[m.joint(j).name], self.b.joint[m.joint(j).name] = slice(a, a + 4), np.array([1.0, 0, 0, 0])
+
+    def _top_geom(self, top):
+        """The box on the map whose upper face this flat top is."""
+        m, d = self.b.bm, self.b.bd
+        best = None
+        for g in np.flatnonzero(m.geom_type == mujoco.mjtGeom.mjGEOM_BOX):
+            if m.body_weldid[m.geom_bodyid[g]] == 0 and abs(d.geom_xpos[g][2] + m.geom_size[g][2] - top["center"][2]) < 0.005:
+                e = np.hypot(*(d.geom_xpos[g][:2] - top["center"][:2]))
+                if e < 0.1 and (best is None or e < best[0]):
+                    best = e, int(g)
+        return best and best[1]
+
+    # ------------------------------------------------------------------ pictures
+    def _inside(self, q):
+        x0, x1, y0, y1 = self.room
+        return (q[:, 0] > x0) & (q[:, 0] < x1) & (q[:, 1] > y0) & (q[:, 1] < y1)
+
+    def take(self, at=None):
+        """One picture, the head turned to `at` if given. Returns the things in it."""
+        from vision.aim import turn_head
+
+        w, r = self.w, self.ctx.robot
+        r.wait(0.3)
+        if at is None:
+            turn_head(r.ctrl, 0.0, 0.0)
+        w.marks()(r.ctrl)
+        w.marks().calibrate()
+        if at is not None:
+            w.turn_to(at)
+        frame = w.see(depth="pair")
+        if "head_cam" not in self.b.learned:
+            frame = self.f.line_up(self.b.bd, frame, self.b.at)
+        held = [w.body(i) for i in self.ctx.memory.get("held", {}).values()]
+        keep = os.environ.get("HOMEBOT_LOOSE_PICTURES")  # a folder: for looking at what it found
+        debug = {} if keep else None
+        out = self.f.look(self.b.bd, frame, self._inside, debug=debug, held=held)
+        self.pictures += 1
+        if keep:
+            import cv2
+
+            im = frame.rgb.copy()
+            for mask in debug.get("masks", {}).values():
+                im[mask > 0] = im[mask > 0] // 2 + np.array([127, 0, 127], np.uint8)
+            Path(keep).mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(Path(keep) / f"{self.b.d.time:06.0f}.jpg"), cv2.resize(im[..., ::-1], None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA))
+            Path(keep, f"{self.b.d.time:06.0f}.txt").write_text("\n".join(
+                f"{t.center.round(3)} h {t.height:.3f} size {np.round(t.outline()[:2], 3)} cut {t.cut} deep {t.deep} dist {t.dist:.2f} {t.surface} {t.rgb.astype(int)}" for t in out))
+        self.floor |= {tuple(c) for c in np.unique(np.floor(self.f.seen_floor[::7, :2] / CELL).astype(int), axis=0)}
+        return out
+
+    # ------------------------------------------------------------------ what is what
+    def _real(self, t, among, limit=0.15):
+        """Bookkeeping only, see above: the real thing at a sighting."""
+        best = None
+        for i in among:
+            P = self.ctx.truth.surface_points(i)
+            if abs(P[:, 2].min() - t.base) > 0.06:
+                continue
+            e = np.hypot(*(t.top[:, None, :2] - P[None, ::6, :2]).transpose(2, 0, 1)).min(1)
+            if np.median(e) < 0.05 and (best is None or np.median(e) < best[0]) and np.hypot(*(t.center - (P[:, :2].min(0) + P[:, :2].max(0)) / 2)) < limit + 0.5 * t.cut:
+                best = np.median(e), i
+        return best and best[1]
+
+    def note(self, things, only=None):
+        """Take sightings in. Returns the ids seen."""
+        got = {}
+        held = self.ctx.memory.get("held", {}).values()
+        for t in sorted(things, key=lambda t: (t.cut, not t.deep, t.dist)):
+            i = self._real(t, [i for i in self.items if i not in held and i not in got])
+            if i is None:
+                self.ghosts += 1
+                continue
+            got[i] = t
+            if only is not None and i not in only:
+                continue
+            old = self.sight.get(i)
+            if old is not None and np.hypot(*(old.center - t.center)) < 0.08 and abs(old.base - t.base) < 0.05:
+                if (t.cut, not t.deep, t.dist) > (old.cut, not old.deep, old.dist + 0.2):
+                    continue  # it has been seen better
+            self.sight[i] = t
+            self._place(i, t)
+        self._name()
+        return set(got)
+
+    def _name(self):
+        """What the robot takes each thing for, all sightings considered together."""
+        from vision.floor import tell_apart
+
+        ids = list(self.sight)
+        who = tell_apart([self.sight[i] for i in ids], self.catalogue)
+        taken = self.ctx.memory["taken_for"]
+        for n, i in enumerate(ids):
+            if n in who:
+                taken[i] = who[n][0]
+            else:
+                taken.setdefault(i, None)
+
+    def _place(self, i, t):
+        """Put a sighting into the robot's copy of the room."""
+        a, b, turn = t.outline()
+        if i in self.w.points and self.w.known(i):  # of the ways round its outline fits, the one nearest to what it expected
+            R0 = self.w.pose(i)[1]
+            was = np.arctan2(R0[1, 0], R0[0, 0])
+            ways = [turn + k * np.pi / 2 for k in range(4) if k % 2 == 0 or b > 0.75 * a]
+            turn = min(ways, key=lambda q: abs(np.angle(np.exp(1j * (q - was)))))
+        R = rot_about([0, 0, 1], turn)
+        P = t.solid()
+        name = self.ctx.memory["taken_for"].get(i)
+        if not t.deep and name in self.catalogue:  # the picture didn't show its height, the household's list does
+            P = np.r_[P, t.top * [1, 1, 0] + [0, 0, t.base + self.catalogue[name]["size"][2]]]
+        self.w.place(i, [*t.center, t.base], R, points=P)
+        self.w.seen[i] = float(self.b.d.time)
+        self.shape(i)
+
+    def shape(self, i, n_max=4):
+        """Make the thing's solid shape in the robot's copy of the room out of its points: up to four boxes side by side."""
+        m, d = self.b.bm, self.b.bd
+        ids = [g for n in self.w.bodies(i) for g in range(m.body(n).geomadr[0], m.body(n).geomadr[0] + m.body(n).geomnum[0])]
+        P = self.w.points[i]
+        pos, R = self.w.pose(i)
+        n = min(n_max, len(ids))
+        edge = np.linspace(P[:, 0].min(), P[:, 0].max() + 1e-6, n + 1)
+        boxes = []
+        for lo, hi in zip(edge[:-1], edge[1:]):
+            q = P[(P[:, 0] >= lo) & (P[:, 0] <= hi)]
+            if len(q):
+                boxes.append((np.r_[lo, q[:, 1:].min(0)], np.r_[hi, q[:, 1:].max(0)]))
+        off = self.b._shape
+        for k, g in enumerate(ids):
+            on = k < len(boxes)
+            off[0][g], off[1][g] = (1, 1) if on else (0, 0)
+            if not on:
+                continue
+            lo, hi = boxes[k]
+            half = np.maximum((hi - lo) / 2, 0.003)
+            b = int(m.geom_bodyid[g])
+            Rb = d.xmat[b].reshape(3, 3)
+            m.geom_type[g], m.geom_dataid[g] = mujoco.mjtGeom.mjGEOM_BOX, -1
+            m.geom_size[g], m.geom_rbound[g], m.geom_aabb[g] = half, np.linalg.norm(half), np.r_[0, 0, 0, half]
+            m.geom_pos[g] = Rb.T @ (pos + R @ ((lo + hi) / 2) - d.xpos[b])
+            q = np.zeros(4)
+            mujoco.mju_mat2Quat(q, (Rb.T @ R).ravel())
+            m.geom_quat[g] = q
+        self.b._solid(self.w._nth(i), bool(self.w.known(i)))
+        self.b._places()
+        if hasattr(self.ctx.robot, "_mc"):  # the route checker's copy of the map
+            del self.ctx.robot._mc
+
+    # ------------------------------------------------------------------ looking about
+    def _rays(self, n=(26, 15)):
+        """A coarse grid of the camera's rays, in the base's frame, without those the robot itself is in the way of."""
+        m, d = self.b.bm, self.b.bd
+        c = m.camera("head_cam").id
+        t = np.tan(np.radians(m.cam_fovy[c]) / 2)
+        h, w = self.f.size
+        u, v = np.meshgrid(np.linspace(-0.94, 0.94, n[0]) * t * w / h, np.linspace(-0.94, 0.94, n[1]) * t)
+        rays = np.c_[u.ravel(), v.ravel(), -np.ones(u.size)] @ d.cam_xmat[c].reshape(3, 3).T
+        x, y, a = self.b.at
+        R = rot_about([0, 0, 1], -a)
+        return R @ (d.cam_xpos[c] - [x, y, 0]), rays @ R.T
+
+    def _would_see(self, pose, eye, rays):
+        """Cells of floor in view from a base pose, by the map."""
+        m, d = self.b.bm, self.b.bd
+        R = rot_about([0, 0, 1], pose[2])
+        o, v = R @ eye + [pose[0], pose[1], 0], rays @ R.T
+        down = v[:, 2] < -0.15
+        v = v[down]
+        far = -o[2] / v[:, 2]  # the floor, as a multiple of v (whose part along the view is 1)
+        v = v[far < GOOD]
+        n = len(v)
+        if not n:
+            return set()
+        hit, geom = np.zeros(n), np.zeros(n, np.int32)
+        unit = v / np.linalg.norm(v, axis=1)[:, None]
+        mujoco.mj_multiRay(m, d, o, unit.ravel().copy(), self._groups, 1, -1, geom, hit, None, n, 20.0)
+        P = o + unit * hit[:, None]
+        ok = (hit > 0) & (np.abs(P[:, 2]) < 0.01) & self._inside(P)
+        return {tuple(c) for c in np.floor(P[ok][:, :2] / CELL).astype(int)}
+
+    def next_view(self, least=12):
+        """The base pose that shows the most floor not seen yet for the way there, or None if little is left to see."""
+        r, nav = self.ctx.robot, self.ctx.robot.navigator
+        nav.survey(r)
+        keys, poses, dist = nav.nodes()
+        if not len(poses):
+            return None
+        pick = [k for k, (i, j, h) in enumerate(keys) if i % 3 == 0 and j % 3 == 0 and h % 2 == 0]
+        m = self.b.bm
+        keep = m.geom_group.copy()
+        m.geom_group[self.f.own[:-1]] = 5
+        m.geom_group[self.f.hidden] = 5
+        self._groups = np.array([1, 1, 1, 1, 1, 0], np.uint8)
+        best = None
+        try:
+            eye, rays = self._rays()
+            for k in pick:
+                new = len(self._would_see(poses[k], eye, rays) - self.floor)
+                score = new - 4.0 * dist[k]
+                if new >= least and (best is None or score > best[0]):
+                    best = score, poses[k], new
+        finally:
+            m.geom_group[:] = keep
+        return best and best[1]
+
+    def _pixels(self, poses, point):
+        """Where a point shows in the picture from each of the base poses, head straight: (u, v, distance along the view)."""
+        m, d = self.b.bm, self.b.bd
+        c = m.camera("head_cam").id
+        x, y, a = self.b.at
+        R = rot_about([0, 0, 1], -a)
+        eye, axes = R @ (d.cam_xpos[c] - [x, y, 0]), R @ d.cam_xmat[c].reshape(3, 3)
+        dx, dy = point[0] - poses[:, 0], point[1] - poses[:, 1]
+        cs, sn = np.cos(poses[:, 2]), np.sin(poses[:, 2])
+        q = (np.c_[cs * dx + sn * dy, cs * dy - sn * dx, np.full(len(poses), point[2])] - eye) @ axes
+        z = np.maximum(-q[:, 2], 1e-3)
+        h, w = self.f.size
+        f = h / 2 / np.tan(np.radians(m.cam_fovy[c]) / 2)
+        return w / 2 + f * q[:, 0] / z, h / 2 - f * q[:, 1] / z, np.where(q[:, 2] < 0, -q[:, 2], 99.0)
+
+    def _open(self, poses, point, near=NEAR):
+        """Which of the poses give a clear view of a point: near enough, well inside the picture, not behind the robot's own arm."""
+        import cv2
+
+        from vision.aim import turn_head
+
+        turn_head(self.ctx.robot.ctrl, 0.0, 0.0)
+        self.b.refresh()
+        frame = type("", (), {})()
+        c = self.b.bm.camera("head_cam").id
+        frame.pos, frame.R = self.b.bd.cam_xpos[c].copy(), self.b.bd.cam_xmat[c].reshape(3, 3) * [1, -1, -1]
+        held = np.flatnonzero(np.isin(self.b.bm.geom_bodyid, [self.b.bm.body(n).id for i in self.ctx.memory.get("held", {}).values() for n in self.w.bodies(i)]))
+        geom, _ = self.f.expect(self.b.bd, frame, held)
+        mine = self.f.own.copy()
+        mine[held] = True
+        free = cv2.erode((~mine[geom]).astype(np.uint8), np.ones((181, 181), np.uint8)) > 0
+        u, v, z = self._pixels(poses, point)
+        h, w = self.f.size
+        ok = (z < near) & (u > 260) & (u < w - 120) & (v > 120) & (v < h - 110)
+        ok[ok] = free[v[ok].astype(int), u[ok].astype(int)]
+        return ok
+
+    def good_view(self, point):
+        """The base pose, soonest reached, with a clear view of a point (the present one if it has); None if there is none."""
+        r = self.ctx.robot
+        here = np.array([r.base_pose()])
+        if self._open(here, point)[0]:
+            return tuple(here[0])
+        from .skills.manipulation import carried_bodies
+
+        nav = r.navigator
+        nav.survey(r, carried_bodies(self.ctx))
+        _, poses, dist = nav.nodes()
+        if not len(poses):
+            return None
+        m, d = self.b.bm, self.b.bd
+        x, y, a = self.b.at
+        eye = rot_about([0, 0, 1], -a) @ (d.cam_xpos[m.camera("head_cam").id] - [x, y, 0])
+        keep = m.geom_group.copy()
+        m.geom_group[self.f.own[:-1]] = 5
+        m.geom_group[self.f.hidden] = 5
+        groups, hit = np.array([1, 1, 1, 1, 1, 0], np.uint8), np.zeros(1, np.int32)
+        try:
+            ok = np.flatnonzero(self._open(poses, point))
+            for k in ok[np.argsort(dist[ok])][:60]:
+                o = rot_about([0, 0, 1], poses[k][2]) @ eye + [*poses[k][:2], 0]
+                v = np.array([*point[:2], point[2] + 0.02]) - o
+                far = np.linalg.norm(v)
+                t = mujoco.mj_ray(m, d, o, v / far, groups, 1, -1, hit)
+                if t < 0 or t > far - 0.03:
+                    return tuple(float(q) for q in poses[k])
+        finally:
+            m.geom_group[:] = keep
+        return None
+
+    def view(self, point):
+        """Go to where a point can be seen well and take a picture there."""
+        from .skills.manipulation import drive
+
+        pose = self.good_view(point)
+        if pose is not None and np.hypot(*(np.array(pose[:2]) - self.b.at[:2])) + abs(pose[2] - self.b.at[2]) > 1e-3:
+            drive(self.ctx, pose, "to look closer")
+        return self.take(point if pose is None else None)
+
+    def sure(self, item):
+        """Whether it has been seen well enough to take hold of."""
+        t = self.sight.get(item)
+        return t is not None and not t.cut and t.deep and t.dist < NEAR
+
+    def survey(self, stops=8):
+        """Look from here, then from wherever most of the floor still to be seen shows, until little is left."""
+        from .skills.manipulation import drive
+
+        seen = self.note(self.take())
+        used = 1
+        for _ in range(stops - 1):
+            goal = self.next_view()
+            if goal is None or drive(self.ctx, tuple(float(v) for v in goal), "to look"):
+                break
+            seen |= self.note(self.take())
+            used += 1
+        self.ctx.note("survey", stops=used, seen=sorted(seen), taken_for=dict(self.ctx.memory["taken_for"]), false_finds=self.ghosts,
+                      miss_mm={i: self.w.miss_place(i) if hasattr(self.w, "miss_place") else self.off(i) for i in seen})
+        return seen
+
+    def off(self, i):
+        """Scoring only: how far the middle of a thing is from where the robot has it (mm)."""
+        P, Q = self.w.surface_points(i), self.ctx.truth.surface_points(i)
+        mid = lambda p: (p[:, :2].min(0) + p[:, :2].max(0)) / 2
+        return round(1e3 * float(np.hypot(*(mid(P) - mid(Q)))))
+
+    def closer(self, item):
+        """Go and look at a thing from nearby. True if it was seen; if it isn't there, it is no longer believed to be."""
+        if not self.w.known(item):
+            return False
+        before = self.w.pose(item)
+        old = self.sight.get(item)
+        seen = self.note(self.view(self.w.surface_points(item).mean(0)))
+        if item in seen:
+            t = self.sight[item]
+            f = self.ctx.memory.get("found_at", {}).get(item)
+            if f and item not in self.moved and t is not old:  # a better idea of where it lay
+                self.found(item)
+            self.ctx.note("closer look", item=item, off_mm=self.off(item), dist=round(t.dist, 2), cut=t.cut, shifted_mm=round(1e3 * float(np.hypot(*(self.w.pose(item)[0] - before[0])[:2]))))
+            return True
+        self.ctx.note("not seen from here", item=item)
+        return False
+
+    def found(self, item):
+        p, R = self.w.pose(item)
+        self.ctx.memory.setdefault("found_at", {})[item] = {"pos": p.tolist(), "R": R.tolist(), "yaw": float(np.arctan2(R[1, 0], R[0, 0]))}
+
+    # ------------------------------------------------------------------ in the hand, and let go
+    def picked(self, item, tcp):
+        """It is in the hand now. What is limp hangs down from the fingers, which a picture of it lying can't show."""
+        self.moved.add(item)
+        self.sight.pop(item, None)
+        name = self.ctx.memory["taken_for"].get(item)
+        if name is None or not self.catalogue[name].get("limp"):
+            return
+        p, R = self.w.pose(item)
+        P = self.w.surface_points(item)
+        out = P[:, :2] - tcp[:2]
+        far = np.hypot(*out.T)
+        drop = np.maximum(far - 0.03, 0)
+        keep = np.minimum(far, 0.03 + 0.3 * drop) / np.maximum(far, 1e-6)
+        z = np.minimum(P[:, 2], tcp[2]) - 0.95 * drop
+        Q = np.c_[tcp[:2] + out * keep[:, None], z]
+        long = self.catalogue[name].get("length")
+        if long:  # a coiled cable uncoils
+            Q = np.r_[Q, np.c_[np.full((20, 2), tcp[:2]) + 0.01 * np.random.default_rng(0).standard_normal((20, 2)), tcp[2] - np.linspace(0, 0.9 * long, 20)]]
+        self.w.points[item] = (Q - p) @ R
+        self.shape(item)
+
+    def let_go(self, item, into=None):
+        """Look where a thing went after the fingers opened. into: the container it was to fall into, if any. It is believed
+        to be in there if it doesn't show anywhere round about: the robot can't see the bottom of a hamper."""
+        from vision.aim import turn_head
+
+        w, here = self.w, self.w.surface_points(item).mean(0)
+        self.sight.pop(item, None)
+        w.forget(item)
+        seen = self.note(self.view(here), only={item})
+        turn_head(self.ctx.robot.ctrl, 0.0, 0.0)
+        if item in seen:
+            self.ctx.note("lies", item=item, off_mm=self.off(item), on=self.sight[item].surface)
+        elif into is not None:
+            p, R = w.pose(into)
+            P = np.array([[x, y, z] for x in (-0.05, 0.05) for y in (-0.05, 0.05) for z in (0.0, 0.05)])
+            w.place(item, p + [0, 0, 0.02], R, points=p + [0, 0, 0.02] + P @ R.T)
+            self.shape(item)
+        else:
+            self.ctx.note("out of sight", item=item)
+        return item in seen
