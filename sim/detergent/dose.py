@@ -40,6 +40,7 @@ GRIP = 0.040  # m, where the fingers hold it, over its bottom
 BALLS, BALL = 40, 0.007
 CUP_Y = 0.06  # behind the shelf's front edge
 WASHER_X = 1.2
+PRESS = 18.0  # N more on the lift than in the air: the button's 15 N and a bit, so it is at its stop
 SPILL = np.degrees(np.arctan((TALL - 0.034) / R_IN))
 HOLDER = np.array([-0.03, -0.21])  # on the tray's right wing
 
@@ -67,10 +68,13 @@ def scene(a):
         f'<geom name="{n}" type="box" pos="{(lo[0] + hi[0]) / 2} {(lo[1] + hi[1]) / 2} {(lo[2] + hi[2]) / 2}" '
         f'size="{(hi[0] - lo[0]) / 2} {(hi[1] - lo[1]) / 2} {(hi[2] - lo[2]) / 2}" rgba="{rgba}" {extra}/>')
     wood, jug, white = "0.75 0.7 0.62 1", "0.9 0.35 0.1 1", "0.93 0.93 0.95 1"
-    tap = (box("shelf", (-0.50, 0, h - 0.02), (0.25, 0.35, h), wood) + box("riser", (-0.14, 0.11, h), (0.14, 0.35, h + 0.07), wood)
+    shelf = box("shelf", (-0.50, 0, h - 0.02), (0.25, 0.35, h), wood)
+    jug_ = (box("riser", (-0.14, 0.11, h), (0.14, 0.35, h + 0.07), wood)
            + box("jug", (-0.125, 0.12, h + 0.07), (0.125, 0.33, h + 0.37), jug) + box("tap", (-0.012, 0.045, h + 0.09), (0.012, 0.12, h + 0.12), "0.9 0.9 0.9 1")
            + f'<body name="button" pos="0 {CUP_Y} {h + 0.135}"><joint name="button" type="slide" axis="0 0 -1" range="0 0.008" limited="true" stiffness="600" springref="-0.017" damping="8"/>'
              f'<geom name="button" type="cylinder" size="0.013 0.006" mass="0.02" rgba="0.1 0.6 0.3 1" friction="0.8"/></body>')
+    # jug and washer are bodies of their own, so that they can stand elsewhere than the robot thinks
+    tap = f'{shelf}<body name="jug" pos="0 {CUP_Y} {h}"><frame pos="0 {-CUP_Y} {-h}">{jug_}</frame></body>'
     x, t = WASHER_X, 0.004
     if a["washer"] == "drum":  # front loader, door open: a round hole of 38 cm, 60 cm up, and an emptied drum behind it
         zc, ro, rd, y0, y1 = 0.60, 0.19, 0.27, 0.10, 0.60
@@ -101,6 +105,11 @@ def scene(a):
              + box("w2", (x - 0.345, lo[1], 0), (lo[0], hi[1], top), white) + box("w3", (hi[0], lo[1], 0), (x + 0.345, hi[1], top), white)
              + box("tub", (lo[0], lo[1], 0.3), (hi[0], hi[1], 0.35), "0.6 0.6 0.65 1") + box("lid", (x - 0.25, 0.50, top), (x + 0.25, 0.52, top + 0.4), white))
         aim, inside = np.array([x, 0.20, top]), (*lo, 0.3, *hi, top)
+    w = f'<body name="washer" pos="{x} 0 0"><frame pos="{-x} 0 0">{w}</frame></body>'
+    if a.get("eyes"):  # the room, for the robot to find itself by
+        w += box("wall", (-1.6, 0.72, 0), (3.0, 0.76, 2.4), "0.86 0.86 0.82 1") + box("cabinet", (x + 0.80, 0.10, 0), (x + 1.50, 0.72, 0.90), "0.72 0.66 0.58 1")
+        w += box("cupboard", (-1.5, 0.35, 1.75), (-0.75, 0.72, 2.3), "0.7 0.62 0.5 1") + box("cabinet_top", (x + 0.78, 0.07, 0.90), (x + 1.52, 0.72, 0.93), "0.35 0.33 0.32 1")
+        w += box("side_wall", (-1.64, -1.5, 0), (-1.6, 0.76, 2.4), "0.8 0.82 0.84 1")
     xml = f'''<mujoco><option integrator="implicitfast" timestep="0.002" cone="elliptic" impratio="10"/>
 <visual><global offwidth="1280" offheight="960"/><headlight ambient="0.4 0.4 0.4" diffuse="0.4 0.4 0.4" specular="0 0 0"/></visual>
 <worldbody><light pos="-1 -3 3" dir="0.3 0.7 -0.7" diffuse="0.5 0.5 0.5" specular="0 0 0"/>
@@ -144,16 +153,30 @@ def grip_R(yaw, lean, flip=False):
     return g.tcp_frame(np.cos(lean) * f - np.sin(lean) * Z, np.cross(Z, f) * (-1 if flip else 1))
 
 
+LOOSE = ("cup", *(f"ball{k}" for k in range(BALLS)))  # no obstacles when planning: in or at the hand, and the liquid is in the cup
+
+
 class Run:
     def __init__(self, a, frame=None):
         self.a = a
-        self.m, self.d, self.aim, self.inside = scene(a)
+        self.rm, self.rd, self.aim_, self.inside = scene(a)
+        self.m, self.d = self.rm, self.rd  # what the robot goes by; self.rm and self.rd are what is so, for the score
+        self.b = self.look = self.rel = None
+        if a.get("eyes"):
+            import eyes
+
+            self.b = eyes.belief.Belief(self.rm, self.rd, seed=a["seed"])
+            self.m, self.d = self.b.bm, self.b.bd
         self.n, self.frame = 0, frame
         self.c = g.Controller(self.m, self.d, on_step=self.step)
         self.cup = self.m.body("cup").id
         self.balls = [self.m.body(f"ball{i}").id for i in range(BALLS)]
         self.v, self.eff, self.watch = np.zeros(3), 0.0, False
         self.res = dict(a)
+        if self.b:
+            eyes.upset(self.b, np.random.default_rng(900 + a["seed"]))
+            self.look = eyes.Look(self.b, self.c, a["seed"], (R_IN + WALL, TALL))
+            self.seen = self.spot()[0]  # where the cup stands, as far as the robot knows
 
     # -------------------------------------------------------------- what the liquid feels
     def step(self, m, d):
@@ -173,8 +196,8 @@ class Run:
             self.frame(m, d, self.n)
 
     def in_cup(self):
-        R = self.d.xmat[self.cup].reshape(3, 3)
-        q = (self.d.xpos[self.balls] - self.d.xpos[self.cup]) @ R
+        R = self.rd.xmat[self.cup].reshape(3, 3)
+        q = (self.rd.xpos[self.balls] - self.rd.xpos[self.cup]) @ R
         return int(((np.hypot(q[:, 0], q[:, 1]) < R_IN) & (q[:, 2] > 0) & (q[:, 2] < TALL)).sum())
 
     # -------------------------------------------------------------- moving
@@ -184,6 +207,7 @@ class Run:
     def follow(self, side, poses, speed=0.12, turn=0.8, tol=0.006):
         """The hand through these poses, in small steps, turning evenly: a held cup does what the poses say."""
         m, d, c = self.m, self.d, self.c
+        went = []  # (joint path, seconds), for going back the same way
         for p1, R1 in poses:
             p0, R0 = g.tcp_pose(m, d, side)
             rel = R0.T @ R1
@@ -209,17 +233,34 @@ class Run:
                 qs.append(q)
             now = np.array([d.ctrl[i] for i in c.aids[side]])
             pts = np.array([now, *qs])
-            steps = int(T / m.opt.timestep)
-            for i in range(steps):
-                f = (i + 1) / steps * n
-                k = min(int(f), n - 1)
-                d.ctrl[c.aids[side]] = pts[k] + (f - k) * (pts[k + 1] - pts[k])
-                c.run(m.opt.timestep)
-            c.run(0.15)
+            went.append((pts, T))
+            self.along(side, pts, T)
+        return went
 
-    def stand(self, side, options, tries=500, ignore=("cup",), seed=0):
-        """Base pose from which `side` can go through all poses of one of the options."""
-        got = g.solve_base(self.m, self.d, side, options, ignore=ignore, tries=tries, keep=1, seed=seed, reach=(0.2, 0.85),
+    def along(self, side, pts, T):
+        """Through these joint positions, evenly in time."""
+        d, c, n = self.d, self.c, len(pts) - 1
+        steps = int(T / self.m.opt.timestep)
+        for i in range(steps):
+            f = (i + 1) / steps * n
+            k = min(int(f), n - 1)
+            d.ctrl[c.aids[side]] = pts[k] + (f - k) * (pts[k + 1] - pts[k])
+            c.step(last=i % 10 == 9 or i == steps - 1)
+        c.run(0.15)
+
+    def retrace(self, side, went, faster=1.0):
+        for pts, T in went[::-1]:
+            self.along(side, pts[::-1], T / faster)
+
+    def stand(self, side, options, tries=500, ignore=LOOSE, seed=0):
+        """Base pose from which `side` can go through all poses of one of the options. Seeds after the first start from
+        another way for the arm to be bent, because the search stays near the one it starts from."""
+        d = self.d
+        if seed:
+            d = mujoco.MjData(self.m)
+            d.qpos[:] = self.d.qpos
+            d.qpos[self.c.qadr[side][1:]] = np.random.default_rng(seed).uniform(*self.m.jnt_range[self.c.jids[side][1:]].T)
+        got = g.solve_base(self.m, d, side, options, ignore=ignore, tries=tries, keep=1, seed=seed, reach=(0.2, 0.85),
                            keep_out=lambda x, y, w: front(x, y, w) > -0.015 - (0.21 if self.a["washer"] == "front" and x > 0.4 else 0), stats=(st := {}))
         if got is None:
             raise Fail(f"no place to stand {dict(list(st.items())[:5])}")
@@ -256,7 +297,7 @@ class Run:
             if (g.tcp_pose(m, d2, S_)[1] @ up_in_hand)[2] < cos:
                 return False
             mujoco.mj_forward(m, d2)
-            return not g.robot_collisions(m, d2, ["cup"], self_collide=True)
+            return not g.robot_collisions(m, d2, LOOSE, self_collide=True)
 
         def edge(p, q):
             n = max(2, int(np.ceil(np.abs((q - p) / [0.05, 0.12, 0.12, 0.12, 0.12, 0.12]).max())))
@@ -320,17 +361,18 @@ class Run:
             steps = int(T / m.opt.timestep)
             for i in range(steps):
                 d.ctrl[c.aids[S]] = q0 + (q - q0) * (0.5 - 0.5 * np.cos(np.pi * (i + 1) / steps))
-                c.run(m.opt.timestep)
+                c.step(last=i % 10 == 9 or i == steps - 1)
         c.run(0.3)
 
     # -------------------------------------------------------------- the chore
     def press(self):
         c, m, d = self.c, self.m, self.d
-        top = np.array([0, CUP_Y, self.a["tap_h"] + 0.141])
+        at, turn = self.spot()
+        top = at + 0.141 * Z
         home = np.array([d.ctrl[i] for i in c.aids[O]])
         opts = []
         for lean in (0.6, 0.8, 1.0):
-            for yaw in (np.pi / 2, np.pi / 2 - 0.4, np.pi / 2 + 0.4):
+            for yaw in turn + np.array([np.pi / 2, np.pi / 2 - 0.4, np.pi / 2 + 0.4]):
                 f = np.array([np.cos(yaw), np.sin(yaw), 0])
                 for roll in (0, np.pi / 2, np.pi, -np.pi / 2):
                     ap = np.cos(lean) * f - np.sin(lean) * Z
@@ -344,14 +386,17 @@ class Run:
         R = opts[k][0][1]
         self.follow(O, [opts[k][1]])
         q, best, t_on, z0 = opts[k][1][0].copy(), 0.0, 0.0, None
-        for _ in range(16):  # down until the button gives way
+        lift = c.aids[O][0]
+        free = d.actuator_force[lift]
+        button = self.rd.joint("button")  # for the score; the robot goes by the force its lift needs
+        for _ in range(16):
             q = q - [0, 0, 0.003]
             self.follow(O, [(q, R)], tol=0.01)
-            best = max(best, float(d.joint("button").qpos[0]))
-            if d.joint("button").qpos[0] > 0.0065:
+            best = max(best, float(button.qpos[0]))
+            if abs(d.actuator_force[lift] - free) > PRESS:  # the button is at its stop
                 z0 = d.time
                 c.run(5.0)
-                t_on = d.time - z0 if d.joint("button").qpos[0] > 0.006 else 0.0
+                t_on = d.time - z0 if button.qpos[0] > 0.006 else 0.0
                 break
         self.res["button"] = dict(pressed_mm=round(1000 * best, 1), held_s=round(t_on, 1))
         used = np.abs(d.actuator_force[c.aids[O]]) / m.actuator_forcerange[c.aids[O], 1]
@@ -363,48 +408,140 @@ class Run:
         c.move_joints(O, home, 3.0)  # out of the other arm's way
 
     def grasp(self, options, what, lift=0.05, drive=True):
-        """options: [out, at] hand poses. Take the cup and lift it."""
+        """options: [out, at, ...] hand poses; what comes after the grip is only checked. Take the cup."""
         c = self.c
         g.set_gripper(c, S, 0.045, 0.3)
         if drive:
-            plan, k = self.stand(S, options)
-            self.level([plan.qs[0]], tilt=None)
-            self.go_to(plan.base)
-            self.res["grips"] = [*self.res.get("grips", []), k]
+            way = self.drive_up(options, None, None, "reach the cup")
         else:
-            k = drive_k(self, options)
-        self.follow(S, options[k])
-        c.set(g.GRIPPER[S], 0.0)
-        c.run(0.8)
-        if not g.holding(self.m, self.d, S, "cup"):
+            way = options[drive_k(self, options)]
+        self.follow(S, way[:2])
+        if not self.take_hold():
             raise Fail(f"no grip: {what}")
-        return options[k][-1][1]
 
     def cup_pose(self):
-        return self.d.xpos[self.cup].copy(), self.d.xmat[self.cup].reshape(3, 3).copy()
+        """Where the robot takes the cup to be: as it is, or with eyes, where it saw it or how it took hold of it."""
+        if not self.b:
+            return self.d.xpos[self.cup].copy(), self.d.xmat[self.cup].reshape(3, 3).copy()
+        if self.rel is None:
+            return self.seen.copy(), np.eye(3)
+        p, R = g.tcp_pose(self.m, self.d, S)
+        return p + R @ self.rel[0], R @ self.rel[1]
+
+    def in_hand(self):
+        return self.rel if self.b else g.grasp_transform(self.m, self.d, S, "cup")
+
+    def take_hold(self):
+        """Close the hand. True if there is a cup in it: the fingers stop a cup's width apart."""
+        p, R = g.tcp_pose(self.m, self.d, S)
+        q, U = self.cup_pose()
+        self.c.set(g.GRIPPER[S], 0.0)
+        self.c.run(0.8)
+        if not self.b:
+            return g.holding(self.m, self.d, S, "cup")
+        t = R.T @ (q - p)
+        t[1] = 0  # the fingers bring it to their middle
+        self.rel = t, R.T @ U
+        return self.still_held()
+
+    def still_held(self):
+        if not self.b:
+            return g.holding(self.m, self.d, S, "cup")
+        return 0.024 < self.d.qpos[self.m.joint(f"joint_{S}7r").qposadr[0]] < 0.036
+
+    def release(self):
+        if self.b:
+            self.seen, self.rel = self.cup_pose()[0], None
+        g.set_gripper(self.c, S, 0.045, 0.6)
+
+    def spot(self, real=False):
+        """The cup's place under the tap, and which way the jug is turned."""
+        m, d = (self.rm, self.rd) if real else (self.m, self.d)
+        k = m.body("jug").id
+        R = d.xmat[k].reshape(3, 3)
+        return d.xpos[k].copy(), float(np.arctan2(R[1, 0], R[0, 0]))
+
+    @property
+    def aim(self):
+        k = self.m.body("washer").id
+        return self.d.xpos[k] + self.d.xmat[k].reshape(3, 3) @ (self.aim_ - [WASHER_X, 0, 0])
+
+    def see_cup(self, near):
+        """The cup looked for about `near`, if the robot has to look."""
+        if self.b:
+            x, y, w = self.base()
+            if abs((np.arctan2(near[1] - y, near[0] - x) - w + np.pi) % (2 * np.pi) - np.pi) > 0.45:  # not in front of the camera
+                self.go_to((near[0], -1.0, np.pi / 2), back=None)
+                x, y, w = self.base()
+            got = self.look.find_cup(near)
+            for dx in (0.15, -0.15):  # not sure: another look, from a little beside
+                if got is None:
+                    g.drive_base(self.c, x + dx, min(y, -1.0), w, clear_y=None, speed=0.3)
+                    self.res["looked_again"] = self.res.get("looked_again", 0) + 1
+                    got = self.look.find_cup(near)
+            if got is None:
+                raise Fail("cup not seen")
+            self.seen = got
+
+    def survey(self):
+        """Before anything else: where am I, where are the jug, the cup and the washer?"""
+        if not self.b:
+            return
+        import eyes
+
+        x, y, w = self.base()
+        for dx in (0, 0.15, -0.15, 0.9):  # everything else is placed from here, so it has to be sure. Last from in front of the washer
+            if dx:
+                g.drive_base(self.c, x + dx, y - 0.1, w, clear_y=None, speed=0.3)
+                self.res["looked_again"] = self.res.get("looked_again", 0) + 1
+            if self.look.here():
+                break
+        else:
+            raise Fail("doesn't know where it stands")
+        if dx:
+            self.go_to((0, -1.0, np.pi / 2), back=None)
+        if not self.look.find("jug", eyes.JUG):
+            raise Fail("jug not seen")
+        self.see_cup(self.spot()[0])
+        self.go_to((WASHER_X - 0.3, -1.1, np.pi / 2), back=None)
+        if not self.look.find("washer", eyes.WASHER):
+            raise Fail("washer not seen")
+        self.go_to((0, -1.0, np.pi / 2), back=None)
+        # the jug again, now that it knows better where it stands itself
+        if not self.look.find("jug", (0.02, 0.02, 0.03)):
+            raise Fail("jug not seen")
+        self.see_cup(self.spot()[0])
 
     def hand_for(self, p, R):
         """Hand pose that puts the cup, as it is held now, at (p, R)."""
-        return g.tcp_for_item(g.grasp_transform(self.m, self.d, S, "cup"), p, R)
+        return g.tcp_for_item(self.in_hand(), p, R)
 
-    def pour(self):
-        """Tip the cup over the aim point, its lip staying about there."""
-        c, d = self.c, self.d
-        rel = g.grasp_transform(self.m, d, S, "cup")
+    def pour_options(self, most=120):
+        """Ways to tip the cup over the aim point, its lip staying about there; most: degrees."""
+        rel, aim = self.in_hand(), self.aim
         opts = []
-        turns = np.radians([0, 15, 30, 45, 60, 75, 90, 105, 120])
+        turns = np.radians(np.arange(0, most + 1, 15))
+        # Spins counted from the hand, not from the cup: rolling the wrist alone pours exactly sideways of the hand, and a few
+        # degrees beside that there is often no way at all. The cup is turned in the hand when the jug stands turned.
+        a = rel[1].T @ (Z if abs((rel[1].T @ Z)[2]) < 0.7 else Y)
+        by = -np.arctan2(a[1], a[0])
         for way in np.arange(0, 2 * np.pi, np.pi / 6):  # the direction it pours in
             u = np.array([np.cos(way), np.sin(way), 0])
-            for spin in np.arange(0, 2 * np.pi, np.pi / 6):  # the cup is round: any side of it may be the lip
+            for spin in by + np.arange(0, 2 * np.pi, np.pi / 6):  # the cup is round: any side of it may be the lip
                 for high in ((0.07, 0.09) if self.a["washer"] == "front" else (0.08, 0.11)):  # the lip over the rim: the upright cup clears it
                     poses = []
                     for t in turns:
                         R = g.rot_about(np.cross(Z, u), t) @ g.rot_about(Z, spin)
                         lip = R @ (g.rot_about(Z, -spin) @ u * R_IN + TALL * Z)
-                        poses.append(g.tcp_for_item(rel, self.aim + high * Z - lip - 0.01 * u, R))
+                        poses.append(g.tcp_for_item(rel, aim + high * Z - lip - 0.01 * u, R))
                     opts.append(poses)
         order = np.random.default_rng(1).permutation(len(opts))
-        opts = [opts[i] for i in order]
+        return [opts[i] for i in order], order
+
+    def pour(self):
+        """Tip the cup over the aim point, its lip staying about there."""
+        c, d = self.c, self.d
+        opts, order = self.pour_options()
         for seed in range(16):  # a place to stand is no use if the arm can't get into its first pose with the cup level
             try:
                 plan, k = self.stand(S, opts, tries=1500, seed=seed)
@@ -420,43 +557,105 @@ class Run:
         self.go_to(plan.base)
         full = self.in_cup()
         self.watch = False
-        self.follow(S, opts[k], turn=0.5)
+        went = self.follow(S, opts[k], turn=0.5)
         c.run(2.5)
         lo, hi = np.array(self.inside[:3]), np.array(self.inside[3:])
-        p = d.xpos[self.balls]
+        k = self.rm.body("washer").id
+        p = (self.rd.xpos[self.balls] - self.rd.xpos[k]) @ self.rd.xmat[k].reshape(3, 3) + [WASHER_X, 0, 0]
         got = int(np.all((p > lo - 0.004) & (p < hi + 0.004), axis=1).sum())
         self.res["poured"] = dict(before=full, landed=got, left_in_cup=self.in_cup())
-        self.follow(S, opts[k][::-1], turn=0.8)
-        p, R = g.tcp_pose(self.m, d, S)
-        self.follow(S, [(p + 0.08 * Z, R)])  # upright, its bottom is below the washer's rim
+        self.retrace(S, went, 1.6)
+        # upright again and as high as it came, which cleared the washer's rim. A little more, as far as the lift goes
+        q = np.array([d.ctrl[i] for i in c.aids[S]])
+        self.play([q + np.r_[np.clip(self.m.jnt_range[c.jids[S][0], 1] - q[0], 0, 0.08), np.zeros(5)]])
         self.back_off()
 
-    def put_back(self):
+    def empty_home(self):
+        """In front of the jug, a little back."""
+        x, _, w = self.base()
+        if np.hypot(x, self.base()[1] + 1.0) > 0.25:
+            g.drive_base(self.c, x, -1.4, w, clear_y=None, speed=0.3)
+            self.go_to((0, -1.1, np.pi / 2), back=-1.4)
+
+    def take_from_tap(self, again=2):
+        try:
+            at = self.cup_pose()[0] + GRIP * Z
+            opts = []
+            for lean in (0.0, 0.3, 0.6):
+                for yaw in self.spot()[1] + np.pi / 2 + np.array([0, 0.4, -0.4, 0.8, -0.8]):
+                    for flip in (False, True):
+                        R = grip_R(yaw, lean, flip)
+                        opts.append([(at - 0.12 * R[:, 2], R), (at, R), (at + 0.004 * Z, R), (at + [0, -0.12, 0.004], R)])
+            self.grasp(opts, "under the tap")
+            p, R = g.tcp_pose(self.m, self.d, S)
+            self.follow(S, [(p + 0.004 * Z, R), (p + [0, -0.12, 0.004], R)])
+            if not self.still_held():
+                raise Fail("no grip: slipped under the tap")
+            self.back_off()
+        except Fail as e:
+            if not (self.b and again and "no grip" in str(e)):
+                raise
+            # missed it or lost it: open, back, look where it is now, and again
+            self.res["regrips"] = self.res.get("regrips", 0) + 1
+            self.rel = None
+            g.set_gripper(self.c, S, 0.045, 0.6)
+            self.let_go()
+            self.back_off()
+            self.empty_home()
+            self.look.find("jug", (0.012, 0.012, 0.02))
+            self.see_cup(self.spot()[0])
+            self.take_from_tap(again - 1)
+
+    def drive_up(self, opts, tilt, back, what):
+        """To a place from which the arm can go through one of the options; returns it. Checked again on arrival, because
+        the robot then stands a few mm from where it meant to."""
+        why = None
+        for seed in range(12):
+            try:
+                plan, k = self.stand(S, opts, tries=1500, seed=seed)
+                # also with the robot a little beside where it means to stop, unless there is no such place
+                near = [(0, 0, 0)] + [(x, y, w) for x in (-0.008, 0.008) for y, w in ((-0.008, 0.01), (0.008, -0.01))] * (seed < 8)
+                if not all(self.can(opts[k], plan.qs[0], np.array(plan.base) + e) for e in near):
+                    raise Fail(f"arm can't {what} from there")
+                if back:
+                    x, _, w = self.base()
+                    g.drive_base(self.c, x, back, w, clear_y=None, speed=0.3)  # room to turn the arm
+                self.level([plan.qs[0]], tilt=tilt)
+                self.go_to(plan.base)
+                if self.can(opts[k]):
+                    self.res["stands"] = [*self.res.get("stands", []), seed]
+                    return opts[k]
+                self.back_off()
+                raise Fail(f"arm can't {what} from where it stopped")
+            except Fail as e:
+                why = e
+        raise why
+
+    def put_back(self, again=2):
         """The empty cup under the tap again."""
-        p = np.array([0, CUP_Y, self.a["tap_h"] + 0.002])
+        if self.b:  # the jug again, from in front: what counts is where the cup goes beside it, not where either is in the room
+            self.empty_home()
+            self.look.find("jug", (0.012, 0.012, 0.02))
+        p, turn = self.spot()
+        p = p + 0.002 * Z
         opts = []
         for s in np.arange(0, 2 * np.pi, np.pi / 12):
             t = self.hand_for(p, g.rot_about(Z, s))
-            opts.append([(t[0] + [0, -0.12, 0.004], t[1]), t])
-        for seed in range(6):
-            try:
-                plan, k = self.stand(S, opts, tries=1500, seed=seed)
-                if not self.can(opts[k], plan.qs[0], plan.base):
-                    raise Fail("arm can't put the cup down from there")
-                break
-            except Fail as e:
-                why = e
-        else:
-            raise why
-        x, _, w = self.base()
-        g.drive_base(self.c, x, -1.4, w, clear_y=None, speed=0.3)  # room to turn the arm: an empty cup needn't stay level
-        self.level([plan.qs[0]], tilt=None)
-        self.go_to(plan.base)
-        self.follow(S, opts[k])
-        g.set_gripper(self.c, S, 0.045, 0.6)
+            opts.append([(t[0] + g.rot_about(Z, turn) @ [0, -0.12, 0.012], t[1]), (t[0] + 0.010 * Z, t[1]), t])  # in over the shelf's edge, then down
+        # an empty cup needn't stay level
+        self.follow(S, self.drive_up(opts, None, -1.4, "put the cup back"))
+        self.release()
         self.let_go()  # along the hand, so that no finger drags the cup
         self.back_off()
-        q, R = self.cup_pose()
+        if self.b and again:  # a look at what it has done
+            self.look.find("jug", (0.012, 0.012, 0.02))
+            self.see_cup(self.cup_pose()[0])
+            if np.linalg.norm((self.seen - self.spot()[0])[:2]) > 0.007:
+                self.res["moved_again"] = self.res.get("moved_again", 0) + 1
+                self.take_from_tap()
+                return self.put_back(again - 1)
+        q, R = self.rd.xpos[self.cup], self.rd.xmat[self.cup].reshape(3, 3)
+        p = self.spot(real=True)[0]
         self.res["cup_back_off_mm"] = round(1000 * float(np.linalg.norm((q - p)[:2])), 1)
         if np.linalg.norm((q - p)[:2]) > 0.012 or R[2, 2] < 0.99:
             raise Fail("cup not back under the tap")
@@ -483,16 +682,48 @@ class Run:
         for s in np.arange(0, 2 * np.pi, np.pi / 12):
             t = self.hand_for(at, g.rot_about(Z, s))
             opts.append([(t[0] + 0.05 * Z, t[1]), t, ])
-        plan, k = self.stand(S, opts, tries=1200)
-        self.level([plan.qs[0]])
-        self.go_to(plan.base)
-        self.follow(S, opts[k])
-        g.set_gripper(c, S, 0.045, 0.6)
+        self.follow(S, self.drive_up(opts, 7.0, None, "set the cup down"))
+        self.release()
         self.let_go()
         self.back_off()
-        self.from_above(self.cup_pose()[0])
-        # over the holder, whichever way round the arm can
-        self.watch = True
+        self.see_cup(self.cup_pose()[0])
+        for again in (2, 1, 0):
+            down = self.from_above(self.cup_pose()[0], turned=0.4 * (2 - again))
+            self.watch = True
+            try:
+                goals, lows = self.to_holder()
+                break
+            except Fail:  # held like this the arm can't get there with the cup level: down again, and another grip
+                if not again:
+                    raise
+                self.res["other_grip"] = self.res.get("other_grip", 0) + 1
+                self.go_to(down[0])
+                self.follow(S, down[1])
+                self.release()
+                self.follow(S, [(down[1][0][0] + 0.10 * Z, down[1][0][1])])
+                self.back_off()
+                self.see_cup(self.cup_pose()[0])
+        now = np.array([self.d.ctrl[i] for i in c.aids[S]])
+        low = lows[int(np.argmin([np.abs(q - now).max() for q in goals]))]
+        self.follow(S, [low], speed=0.10)
+        self.release()
+        on_tray = g.rot_about(Z, -self.base()[2]) @ (self.cup_pose()[0] - self.base() * [1, 1, 0])
+        self.follow(S, [(low[0] + 0.13 * Z, low[1])])
+        self.go_to((WASHER_X - 0.6, -1.0, self.base()[2] - 1.0), back=None, speed=0.5)
+        self.go_to((WASHER_X, -1.0, np.pi / 2), back=None, speed=0.5)
+        self.res["in_cup_after_ride"] = self.in_cup()
+        if self.b:  # it rode along where the hand put it
+            self.seen = self.base() * [1, 1, 0] + g.rot_about(Z, self.base()[2]) @ on_tray
+        self.follow(S, [(self.cup_pose()[0] + GRIP * Z, g.tcp_pose(self.m, self.d, S)[1])])
+        self.take_hold()
+        p, R = g.tcp_pose(self.m, self.d, S)
+        self.follow(S, [(p + 0.12 * Z, R)])
+        if not self.still_held():
+            raise Fail("no grip in the holder")
+
+    def to_holder(self):
+        """The full cup over the holder, whichever way round the arm can."""
+        c = self.c
         goals, lows = [], []
         rng = np.random.default_rng(0)
         lo, hi = self.m.jnt_range[c.jids[S]].T
@@ -508,21 +739,7 @@ class Run:
         if not goals:
             raise Fail("can't reach the holder")
         self.level(goals)
-        now = np.array([self.d.ctrl[i] for i in c.aids[S]])
-        low = lows[int(np.argmin([np.abs(q - now).max() for q in goals]))]
-        self.follow(S, [low], speed=0.10)
-        g.set_gripper(c, S, 0.045, 0.6)
-        self.follow(S, [(low[0] + 0.13 * Z, low[1])])
-        self.go_to((WASHER_X - 0.6, -1.0, self.base()[2] - 1.0), back=None, speed=0.5)
-        self.go_to((WASHER_X, -1.0, np.pi / 2), back=None, speed=0.5)
-        self.res["in_cup_after_ride"] = self.in_cup()
-        self.follow(S, [(self.cup_pose()[0] + GRIP * Z, g.tcp_pose(self.m, self.d, S)[1])])
-        c.set(g.GRIPPER[S], 0.0)
-        c.run(0.8)
-        p, R = g.tcp_pose(self.m, self.d, S)
-        self.follow(S, [(p + 0.12 * Z, R)])
-        if not g.holding(self.m, self.d, S, "cup"):
-            raise Fail("no grip in the holder")
+        return goals, lows
 
     def can(self, poses, q0=None, base=None):
         """Whether the arm can go through these poses from where it is, without hitting the robot."""
@@ -549,35 +766,31 @@ class Run:
                     return False
                 d2.qpos[self.c.qadr[S]] = q
                 mujoco.mj_forward(self.m, d2)
-                if g.robot_collisions(self.m, d2, ["cup"], self_collide=True):
+                if g.robot_collisions(self.m, d2, LOOSE, self_collide=True):
                     return False
         return True
 
-    def from_above(self, at):
-        opts = [[(at + (GRIP + 0.10) * Z, grip_R(y, np.pi / 2)), (at + GRIP * Z, grip_R(y, np.pi / 2))] for y in np.arange(0, 2 * np.pi, np.pi / 8)]
-        opts = [o for o in opts]
+    def from_above(self, at, turned=0.0):
+        """Take the cup from above, lift it, back off. Returns where the robot stood and the hand pose that sets it down again."""
+        opts = [[(at + (GRIP + 0.10) * Z, grip_R(y, np.pi / 2)), (at + GRIP * Z, grip_R(y, np.pi / 2)), (at + (GRIP + 0.08) * Z, grip_R(y, np.pi / 2))] for y in turned + np.arange(0, 2 * np.pi, np.pi / 8)]
+        if turned:
+            opts = opts[5:] + opts[:5]
         self.grasp(opts, "from above")
         p, R = g.tcp_pose(self.m, self.d, S)
+        base = tuple(self.base())
         self.follow(S, [(p + 0.08 * Z, R)])
         self.back_off()
+        return base, [(p + 0.002 * Z, R)]
 
     def go(self):
         h = self.a["tap_h"]
         self.c.run(0.8)
+        self.survey()
         self.press()
+        self.see_cup(self.cup_pose()[0])
         self.res["in_cup_after_press"] = self.in_cup()
-        at = self.cup_pose()[0] + GRIP * Z
-        opts = []
-        for lean in (0.0, 0.3, 0.6):
-            for yaw in np.pi / 2 + np.array([0, 0.4, -0.4, 0.8, -0.8]):
-                for flip in (False, True):
-                    R = grip_R(yaw, lean, flip)
-                    opts.append([(at - 0.12 * R[:, 2], R), (at, R)])
         self.watch = True
-        self.grasp(opts, "under the tap")
-        p, R = g.tcp_pose(self.m, self.d, S)
-        self.follow(S, [(p + 0.004 * Z, R), (p + [0, -0.12, 0.004], R)])
-        self.back_off()
+        self.take_from_tap()
         self.res["in_cup_after_taking"] = self.in_cup()
         if self.a["holder"]:
             self.ride()
@@ -621,6 +834,11 @@ def job(j):
     except Fail as e:
         r.res |= dict(ok=False, why=str(e))
     r.res["seconds"] = round(r.d.time)
+    if r.b:
+        r.res["looks"] = r.look.log
+        r.res["itself"] = r.b.summary()
+        r.res["eyes_log"] = r.look.eyes.log
+        r.res["things_off_mm"] = {n: (1000 * np.hypot(*r.b.off_body(n)[:2])).round(1) for n in ("jug", "washer")}
     if frames:
         import imageio
 
@@ -635,10 +853,12 @@ def main():
     ap.add_argument("--washer", default="front,top")
     ap.add_argument("--tap-h", default="1.0", help="m, height of the surface the cup stands on")
     ap.add_argument("--holder", action="store_true")
+    ap.add_argument("--eyes", action="store_true", help="find everything by camera, with jug, cup and washer shifted")
+    ap.add_argument("--seeds", default="0", help="with --eyes")
     ap.add_argument("--mp4")
     ap.add_argument("--out")
     a = ap.parse_args()
-    jobs = [(dict(robot=r, washer=w, tap_h=float(h), holder=a.holder), a.mp4) for r in a.robot.split(",") for w in a.washer.split(",") for h in a.tap_h.split(",")]
+    jobs = [(dict(robot=r, washer=w, tap_h=float(h), holder=a.holder, eyes=a.eyes, seed=int(s)), a.mp4) for s in a.seeds.split(",") for r in a.robot.split(",") for w in a.washer.split(",") for h in a.tap_h.split(",")]
     res = []
     with ProcessPoolExecutor(4) as ex:
         for r in ex.map(job, jobs):
