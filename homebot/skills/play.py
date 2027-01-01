@@ -496,7 +496,13 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         hangs = toy[2] > 0.08 and float(np.linalg.norm(tip[:2] - toy[:2])) < 0.15 and not by_guess()
         if back <= 0 and load - slack_load > 0.5 * TUG and not hangs:
             pulls.append((round(k, 1), round(load - slack_load, 2), toy.round(2).tolist()))
-            back, tries = 2.5, tries + 1
+            same = pulls[-3:-1]
+            if len(same) == 2 and not by_guess() and all(np.linalg.norm(toy - q[2]) < 0.03 and abs(load - slack_load - q[1]) < 0.06 for q in same):
+                # a cat doesn't pull three times just as hard with the toy in just the same place: it is the scale that is off
+                slack_load = load
+                out["scale_was_off"] = pulls[-1][1]
+            else:
+                back, tries = 2.5, tries + 1
         if back > 0:
             back -= DT
             over = float(np.clip(_wrap(np.arctan2(*(toy[:2] - s)[::-1]) - yaw), -MAX_AZ, MAX_AZ))
