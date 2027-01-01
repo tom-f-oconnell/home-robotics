@@ -35,6 +35,7 @@ import numpy as np
 from aharobot_utils import GRIPPER, GRIPPER_OPEN, Controller  # noqa: F401
 
 sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
+import hands  # noqa: E402
 from compute import job  # noqa: E402  (the heavy searches may run on another computer: robot/compute)
 
 FINGERS = {s: (f"link_{s}7l", f"link_{s}7r") for s in "rl"}
@@ -481,7 +482,7 @@ def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=
         tyaw = q("base_yaw") if tyaw is None else tyaw
         # unwrap yaw target to the nearest equivalent angle
         tyaw = q("base_yaw") + (tyaw - q("base_yaw") + np.pi) % (2 * np.pi) - np.pi
-        for _ in range(int(15.0 / m.opt.timestep)):
+        for _ in range(int((15.0 if not hands.RULE else 15.0 + np.hypot(tx - q("base_x"), ty - q("base_y")) / hands.lim.HANDS_OUT) / m.opt.timestep)):
             e = np.array([tx - q("base_x"), ty - q("base_y"), tyaw - q("base_yaw")])
             if np.linalg.norm(e[:2]) < 0.004 and abs(e[2]) < 0.006:
                 break
@@ -493,6 +494,7 @@ def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=
             if n > vmax:
                 v[:2] *= vmax / n
             v[2] = np.clip(v[2], -min(1.0, np.sqrt(2 * yaw_accel * abs(e[2]))), min(1.0, np.sqrt(2 * yaw_accel * abs(e[2]))))
+            v *= hands.share_now(ctrl, v)
             dv = v - v_prev
             lim = np.array([accel, accel, yaw_accel]) * dt
             dv[:2] *= min(1.0, lim[0] / max(np.linalg.norm(dv[:2]), 1e-12))

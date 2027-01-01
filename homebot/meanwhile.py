@@ -17,6 +17,7 @@ import mujoco
 import numpy as np
 
 import grasping as g
+import hands
 
 ON = os.environ.get("HOMEBOT_TOGETHER", "1") != "0"
 LAG = 0.3  # s the arms may be behind the base before it waits for them
@@ -78,6 +79,7 @@ class Along:
         self.carried, self.held = tuple(carried), {h: tuple(b for b in held if b) for h, _, held in moves}
         self.start = self._first_clear()
         self.k, self.t, self.rate, self.held_s, self.ticks = 0, 0.0, 1.0, 0.0, 0
+        self.own_time = self.start == 0.0 and self.low_now and self._any_time()
         self.top = self._fastest() if r.guard is not None else 0.0
 
     def arms(self, t):
@@ -94,6 +96,7 @@ class Along:
     def _first_clear(self):
         """Seconds after setting off at which the arms may start; None if at no time before it arrives."""
         seen, start = {}, self._near(self.P[0], {})
+        self.low_now = self._low(self.P[0])
         every = max(1, int(0.08 / TICK))
         ks = [*range(0, len(self.P), every), len(self.P) - 1]
         for s in np.arange(0.0, max(self.T[-1] - 0.3, 0.05), 0.4):
@@ -108,11 +111,28 @@ class Along:
                 if (k, t) not in seen:
                     near = self._near(self.P[k], self.arms(t))
                     seen[k, t] = all(d >= start.get(p, 1.0) - 0.005 for p, d in near.items())
+                    if seen[k, t] and not self.low_now and k < len(self.P) - 1 and self._low(self.P[k]):  # it would have to creep: rather wait
+                        seen[k, t], near = False, {}
                     if not seen[k, t]:
-                        self.blocked = [self.r.m.geom(i).name or self.r.m.body(self.r.m.geom_bodyid[i]).name for p in near for i in p][:2]
+                        self.blocked = ["hand low and out"] if not near else [self.r.m.geom(i).name or self.r.m.body(self.r.m.geom_bodyid[i]).name for p in near for i in p][:2]
                 if not seen[k, t]:
                     return False
         return True
+
+    def _low(self, base):
+        """Whether a hand or what it holds is low and out beyond the bumper, as _near left them."""
+        if not hands.RULE:
+            return False
+        H = hands.of(self.r.m)
+        p = H.corners(self.r._dc, [self.r.m.body(n).id for n in self.carried]).reshape(-1, 3)
+        return bool(H.is_out(p, base).any())
+
+    def _any_time(self):
+        """Whether the arms may be at any point of their way at any point of the base's. With hands that start low and out the base
+        creeps until they are up or in, and they needn't wait for it."""
+        start = self._near(self.P[0], {})
+        ks = np.unique(np.linspace(0, len(self.P) - 1, 14).astype(int))
+        return all(d >= start.get(p, 1.0) - 0.005 for k in ks for t in np.linspace(0.0, self.long, 14) if t >= self.T[k] - 0.3 for p, d in self._near(self.P[k], self.arms(t)).items())
 
     def _near(self, base, arms):
         """{(geom, geom): distance} under the robot's clearance, between it or what it carries and everything else."""
@@ -181,6 +201,8 @@ class Along:
         while self.k + 1 < len(self.P) and far(self.k + 1) <= far(self.k) + 1e-5:
             self.k += 1
         want = self.T[self.k] - self.start
+        if self.own_time:
+            want = max(want, self.t + dt)
         self._advance(want, dt)
         behind = min(want, self.long) - self.t
         return float(np.clip((LAG - behind) / (0.5 * LAG), 0.0, 1.0))

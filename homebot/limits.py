@@ -68,7 +68,8 @@ LIFT_BRAKE = 10.0  # m/s2: what the lift's firmware has to do on a touch. AhaRob
 
 ARM_SIDE = 0.25  # m/s for a hand or forearm below LOW, whatever the delays: no switch there, and the arm is weak (sim/safety/swing.py)
 START, START_M = 0.10, 0.30  # m/s, m: each time the base sets off
-HAND_OUT = 0.10  # m/s of the base with a low hand out beyond the skirt
+HAND_OUT = 0.05  # m/s of a low hand, and of what it holds, out beyond the skirt while the base moves: 15 to 20 N (sim/safety/carry_push.py); 0.1 m/s gave 22 to 34 N
+HANDS_OUT = 0.03  # m/s if both hands hold it: each servo feels only half of a push
 LOW = 0.75  # m: what is higher can't meet a cat on the floor
 WHEELS_N, LIFT_N = 175.0, 80.0  # the wheels need 175 N for a 1/2 in threshold at 0.18 m/s (sim/safety/side_cross.py); only a backup for dead switches
 SERVO_FEEL, SERVO_LATE = 2.0, 0.05  # N·m more than expected on a shoulder or elbow while the base moves, and s between readings. Guesses

@@ -33,7 +33,6 @@ import hands
 ON = os.environ.get("HOMEBOT_TOGETHER", "0") == "1"  # scripts that were tried with it switch it on themselves
 CLEAR = (0.02, 0.01)  # m to everything around, tried in this order
 LOOK = 0.025  # s between the moments that are checked
-RULE = os.environ.get("HOMEBOT_LOW_HANDS", "") != "1"  # hands behind the bumper or above 75 cm while the base drives, else it creeps (hands.py)
 SHIFT = 0.25  # s by which base and arm are pulled apart at a time
 SPEED, TURN = 0.4, 1.0  # m/s, rad/s
 ACCEL, TURN_ACCEL = 0.5, 1.5  # m/s2, rad/s2
@@ -367,7 +366,7 @@ def _arms_clear(ctrl, side, A1, A3, every) -> bool:
     return True
 
 
-def _creep(see, todo, here, o0, dt):
+def _creep(see, todo, here, o0, dt, d):
     """The same, slower wherever a hand or what it holds is low and out beyond the bumper (hands.py)."""
     base, arm, far = todo["base"], todo["arm"], todo["other"]
     n = len(base)
@@ -380,17 +379,20 @@ def _creep(see, todo, here, o0, dt):
         if arm is None and far is None and P:  # the same shape all the way: only the base moves it
             c, s = np.cos(base[k][2] - base[0][2]), np.sin(base[k][2] - base[0][2])
             q = P[0][0] - [*base[0][:2], 0]
-            P.append((np.c_[c * q[:, 0] - s * q[:, 1] + base[k][0], s * q[:, 0] + c * q[:, 1] + base[k][1], q[:, 2]], P[0][1]))
+            to = lambda x: np.stack([c * x[..., 0] - s * x[..., 1] + base[k][0], s * x[..., 0] + c * x[..., 1] + base[k][1]], -1)  # noqa: B023, E731
+            P.append((np.c_[to(q), q[:, 2]], P[0][1], tuple(to(x - base[0][:2]) for x in P[0][2])))
             continue
         see.place(base[k], here if arm is None else arm[k], o0 if far is None else far[k])
         p = H.corners(see.pd, held).reshape(-1, 3)
-        P.append((p, H.is_out(p, base[k])))
-    f = np.ones(len(ks))
+        P.append((p, H.is_out(p, base[k]), H.servos(see.pd)))
+    f, late, most = np.ones(len(ks)), 0.0, H.most(d, held)
     for i in range(len(ks) - 1):
         bad = P[i][1] | P[i + 1][1]
         if moving[i] and bad.any():
-            v = np.hypot(*(P[i + 1][0] - P[i][0])[bad, :2].T).max() / ((ks[i + 1] - ks[i]) * dt)
-            f[i] = min(1.0, hands.lim.HAND_OUT / max(v, 1e-9))
+            dT = (ks[i + 1] - ks[i]) * dt
+            v = np.hypot(*(P[i + 1][0] - P[i][0])[bad, :2].T).max() / dT
+            f[i] = min(1.0, most / max(v, 1e-9))
+            late += dT / f[i] * hands.blind(P[i][0][bad, :2], P[i][2], *((base[ks[i + 1]] - base[ks[i]]) / dT))
     if f.min() > 0.99:
         return todo
     f[-1] = f[-2]
@@ -400,7 +402,11 @@ def _creep(see, todo, here, o0, dt):
     grid = np.arange(0.0, t[-1] + 1.0)
     k = np.interp(grid, t, np.arange(n))
     pick = lambda A: None if A is None else np.stack([np.interp(k, np.arange(n), A[:, i]) for i in range(A.shape[1])], 1)  # noqa: E731
-    return todo | dict(base=pick(base), arm=pick(arm), other=pick(far), total_s=len(grid) * dt, crept_s=(len(grid) - n) * dt)
+    return todo | dict(base=pick(base), arm=pick(arm), other=pick(far), total_s=len(grid) * dt, crept_s=(len(grid) - n) * dt, blind_s=late)
+
+
+def _cost(todo):
+    return todo["total_s"] + 0.5 * todo.get("blind_s", 0.0)
 
 
 def plan(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None, secs=2.0, most=12, other=None, **how):
@@ -408,7 +414,7 @@ def plan(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None
     If the rule for low hands (hands.py) makes that slow, other ways are worked out too and the quickest is taken: a first
     move saved for the arrival, and the arm lifted on the way, high enough for what it holds."""
     todo = _schedule(ctrl, goal, keep_out, side, first, then, grip, held, secs, most, other, **how)
-    if not RULE or not isinstance(todo, str) and todo["crept_s"] < 0.5:
+    if not hands.RULE or not isinstance(todo, str) and todo["crept_s"] < 0.5:
         return todo
     ways = [(first, then, other)]
     if first is not None and then is None and other is None and not isinstance(first, list):
@@ -422,7 +428,7 @@ def plan(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held=None
         if up:
             found.append(_schedule(ctrl, goal, keep_out, side, a, b, grip, held, secs, most, o, up=up, **how))
     good = [f for f in found if not isinstance(f, str)]
-    return min(good, key=lambda f: f["total_s"]) if good else todo
+    return min(good, key=_cost) if good else todo
 
 
 def _lift_needed(ctrl, side, q, held, grip) -> float:
@@ -517,7 +523,7 @@ def _schedule(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held
             if n2:
                 all_s2 = [*range(max(n0, s1 + nb - n2), s1 + nb, jump), max(n0, s1 + nb)]
                 tries = [s2 for s2 in all_s2 if all(see.free(base(k, s1), A2[k - s2]) for k in range(s2, min(s1 + nb, s2 + n2), every))] or all_s2[-1:]
-                tries = tries[:: max(1, len(tries) // 3)] if RULE else tries[:1]
+                tries = tries[:: max(1, len(tries) // 3)] if hands.RULE else tries[:1]
             s3, n3 = 0, 0
             if A3 is not None:
                 n3 = len(A3)
@@ -543,9 +549,9 @@ def _schedule(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held
                 far = None if A3 is None else np.vstack([np.tile(o0, (s3, 1)), A3, np.tile(A3[-1], (n - s3 - n3, 1))])
                 todo = dict(base=way[np.clip(np.arange(n) - s1, 0, nb - 1)], arm=arm, other=far, clear=clear, base_s=nb * dt, arm_s=(n1 + nu + n2) * dt,
                             waited_s=s1 * dt, total_s=n * dt, crept_s=0.0)
-                if RULE:
-                    todo = _creep(see, todo, here, o0, dt)
-                if best is None or todo["total_s"] < best["total_s"]:
+                if hands.RULE:
+                    todo = _creep(see, todo, here, o0, dt, d)
+                if best is None or _cost(todo) < _cost(best):
                     best = todo
             return best
     return f"no clear way for the base: {see.blocker}" + (f" {np.round(start, 2).tolist()} to {np.round(goal, 2).tolist()}" if see.blocker == "keep_out" else "")

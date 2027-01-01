@@ -25,6 +25,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+import hands
 import variants
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
@@ -226,15 +227,15 @@ class Plan:
         fast = float(np.hypot(v[0], v[1]) + 0.45 * abs(v[2]))
         out = 1.0
         p = d.site_xpos[self.tcp]
-        x, y, yaw = d.qpos[self.bq]
-        rel = (p[:, :2] - [x, y]) @ np.array([[np.cos(yaw), -np.sin(yaw)], [np.sin(yaw), np.cos(yaw)]])
-        (x0, x1), (y0, y1) = variants.base_extent()
         low_out = False
         if fast > 0.01:
-            low_out = ((p[:, 2] < lim.LOW) & ((rel[:, 0] > x1 + 0.03) | (rel[:, 1] < y0 - 0.03) | (rel[:, 1] > y1 + 0.03))).any()
-            top = L.hand_out if low_out else L.start if self._gone < lim.START_M else L.base
+            low = hands.share_now(self.ctrl, v)  # hands, forearms and what they hold; planned drives keep to it by themselves
+            low_out = bool(len(self.ctrl._low_out[1]))
+            top = L.start if self._gone < lim.START_M else L.base
             if fast > top and not self.far(fast, lim.BASE_BRAKE):
                 out = top / fast
+            if low < 1.0 and not self.far(fast, lim.BASE_BRAKE):
+                out = min(out, low)
         down = max(0.0, *(-d.qvel[self.ctrl.dadr[s][0]] for s in "rl")) / max(self.scale, 0.1)
         if down > L.arm_down and not self.far(down, lim.ARM_BRAKE, True):
             out = min(out, L.arm_down / down)
