@@ -69,6 +69,7 @@ class Plan:
         self.mount = os.environ.get("HOMEBOT_ARM_FEEL", "") == "mount"  # load cells where the arm is mounted, instead of switches under it
         self._late = 0.0
         self._torque = {(s, i): [] for s in "rl" for i in (1, 2)}
+        self._pushed = {(s, i): 0 for s in "rl" for i in (1, 2)}
         self._weighed, self._down = {"r": [], "l": []}, {"r": 0.0, "l": 0.0}
 
     def _hold(self):
@@ -109,8 +110,10 @@ class Plan:
                 now = float(d.qfrc_constraint[self.ctrl.dadr[s][i]])
                 before = float(np.median(seen[-100:-30])) if len(seen) > 30 else now
                 if abs(now - before) > lim.SERVO_FEEL:
-                    hit = True
+                    self._pushed[s, i] += 1  # twice in a row: a real servo doesn't show the knock of a first contact, which lasts a millisecond or two
+                    hit |= self._pushed[s, i] >= 2
                 else:
+                    self._pushed[s, i] = 0
                     seen.append(now)
                     del seen[:-100]
         speed = float(np.hypot(v[0], v[1]))

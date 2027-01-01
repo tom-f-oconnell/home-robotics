@@ -11,6 +11,17 @@ The robot can be built with either of two computers. The chores' code is the sam
 
 A newer Pi works the same way, and faster. [What was measured](#what-was-measured) says how the two compare on a chore.
 
+## Setting up the Pi
+
+Flash the **64-bit Raspberry Pi OS based on Debian Trixie** (the current one; Lite is enough), because its Python is 3.13 and every package has a ready-made build for that. Then, on the Pi:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/tom-f-oconnell/home-robotics/main/robot/compute/setup_pi.sh
+bash setup_pi.sh
+```
+
+[It](setup_pi.sh) says what it will change before it starts, installs [packages in checked versions](requirements-pi.txt), and ends with what works. It can be run again at any time; `--check` only checks. It hasn't run on a real Pi yet.
+
 ## Setting up the helper
 
 Both computers need this repository at the same commit, the same Python version (3.13, say) and the same MuJoCo version; the helper refuses to work otherwise and says why.
@@ -85,7 +96,7 @@ The percentages are of the moving time.
 - **Real runs with a helper, simulated robot:** with good Wi-Fi, all ten dishes of this load were put in by camera (10 of 10 without a helper too). With exact dish positions over a connection that dropped for 12 s every 40 s, with the helper switched off for good while a glass was in the hand, 5 of 6 dishes were loaded. The sixth, a glass, fell over in the same run without a helper too.
 - **Watching for the cat:** [below](#watching-for-the-cat).
 
-To measure a real Pi: `python3 sim/compute/speed_test.py`. To repeat the table: [trace.py](../../sim/compute/trace.py) records a chore, [replay.py](../../sim/compute/replay.py) replays it.
+To measure a real Pi: [set it up](#setting-up-the-pi), then run `sim/compute/speed_test.py`. To repeat the table: [trace.py](../../sim/compute/trace.py) records a chore, [replay.py](../../sim/compute/replay.py) replays it.
 
 ## Watching for the cat
 

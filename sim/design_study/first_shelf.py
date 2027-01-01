@@ -553,10 +553,11 @@ def run_awake(ctrl, seconds):
     cycle.run_awake(ctrl, seconds)
 
 
-def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, release=0.05, pushes=(0.0, 0.006, -0.006, 0.0), leave=None,
+def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, release=0.05, pushes=None, leave=None,
                  ask=None, tries=2500):
     # ask: a grasp transform; only say whether the dish, standing somewhere now, could be put there when held so
     # pushes: m higher, for each time it is pushed in, until it is seen to be in
+    # None: low on a bowl that stands on its foot, because slippery fingers slide over its rim
     # leave: how the open hand gets off the dish, before it backs out
     # aside: a bowl goes to one side of the bay, so that a second one fits
     m, d = env.model, env.data
@@ -576,6 +577,8 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, 
         push = True  # set down as it hangs from the rim pinch, hand outside the bay; it rocks flat
     else:
         iR = st.upright(iR @ np.diag([1.0, up, up])) @ np.diag([1.0, up, up])
+    if pushes is None:
+        pushes = (-0.018, -0.018, -0.022, -0.006, 0.0) if t == "bowl" and up > 0 else (0.0, 0.006, -0.006, 0.0)
     low = st.item_low(m, d, b, iR)
     if others and plate:  # on top of the stack
         floor = max(d.xpos[o][2] for o in others) + spec.dims[1] / 2
