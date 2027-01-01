@@ -8,7 +8,8 @@ needs no trained detector; telling a cat from a bag does.
 `CatSight` is an animals.CatWatch: it takes a small picture a few times a second while the robot works, turns
 the head after the cat, and looks round for it when it is lost. While it is, the robot only creeps, and only over floor
 it has just seen to be empty. The head turns 90 degrees to either side, so the robot never sees what is behind it.
-A second, ordinary camera low on the front of the base sees under the robot's own arms.
+Ordinary cameras low on the base help: the one in front sees under the robot's own arms, and one at the back, which the
+robot doesn't have yet (HOMEBOT_REAR_CAM=1), sees what is behind it.
 """
 
 from __future__ import annotations
@@ -100,6 +101,9 @@ class FloorEyes:
             px = 2 * float(inner[here].max())
             if here.sum() > 10 * px ** 2:  # a long strip: an edge, or the rod
                 continue
+            ring = cv2.dilate(np.pad(here, 2).astype(np.uint8), np.ones((5, 5), np.uint8)) - np.pad(here, 2)
+            if np.pad(me, 2, constant_values=True)[ring > 0].mean() > 0.45:  # a scrap between the robot's arm and the picture's edge
+                continue
             at = None
             # The cat's back is hardly further from the floor behind it than one pixel's depth error, so the blob as a whole decides
             ok = here & (z > 0)
@@ -145,19 +149,27 @@ class FloorEyes:
         import cv2
 
         x = cv2.GaussianBlur(rgb, (3, 3), 0).astype(np.float32)
+        # While it drives the robot can be a degree wrong about where it stands. That shifts things by 6 pixels or so, and
+        # near ones in the base cameras' pictures by more
+        grow = 13 if self.stereo else 21
         known = geom < 0  # where the map has nothing it can't say
+        m, parts = self.b.bm, {}
         for g in np.unique(geom[geom >= 0]):
             here = geom == g
-            if self.mine[g] or here.sum() < 30:
-                continue
-            base = np.median(x[here], axis=0) + 1
-            v, u = np.nonzero(here)
-            box = np.s_[max(0, v.min() - 5):v.max() + 6, max(0, u.min() - 5):u.max() + 6]
-            px = x[box]
-            k = px @ base / (base @ base)
-            left = np.linalg.norm(px - k[..., None] * base, axis=-1)
-            same = (k > 0.3) & (k < 1.6) & (left < 8 + 0.06 * np.linalg.norm(base) * k)
-            known[box] |= same & (cv2.dilate(here[box].astype(np.uint8), np.ones((9, 9), np.uint8)) > 0)
+            if not self.mine[g] and here.sum() >= 30:
+                parts.setdefault((int(m.geom_matid[g]), *m.geom_rgba[g]), []).append((int(here.sum()), here, np.median(x[here], axis=0) + 1))
+        for like in parts.values():
+            # parts made of the same stuff share their colours: a shifted table leg covers mostly floor, and the top doesn't
+            like.sort(key=lambda o: -o[0])
+            for _, here, own in like:
+                v, u = np.nonzero(here)
+                box = np.s_[max(0, v.min() - grow):v.max() + grow, max(0, u.min() - grow):u.max() + grow]
+                px, same = x[box], False
+                for base in [own] + [o[2] for o in like[:3] if o[2] is not own]:
+                    k = px @ base / (base @ base)
+                    left = np.linalg.norm(px - k[..., None] * base, axis=-1)
+                    same |= (k > 0.3) & (k < 2.5) & (left < 8 + 0.06 * np.linalg.norm(base) * k)
+                known[box] |= same & (cv2.dilate(here[box].astype(np.uint8), np.ones((grow, grow), np.uint8)) > 0)
         return ~known
 
     def clear(self, points, margin=0.15):
@@ -185,9 +197,9 @@ class CatSight(CatWatch):
 
     CELL, FRESH = 0.10, 2.5  # m; s for which floor seen to be empty counts as empty
 
-    def __init__(self, eyes: FloorEyes, robot, rate=5.0, delay=0.15, on_frame=None, half=5.0, low: FloorEyes | None = None):
-        """low: a second FloorEyes, on the base. It sees under the arms, which hide the cat from the head when they
-        reach out over it, and the floor right in front of the base."""
+    def __init__(self, eyes: FloorEyes, robot, rate=5.0, delay=0.15, on_frame=None, half=5.0, low: tuple[FloorEyes, ...] = ()):
+        """low: more FloorEyes, on the base. The one in front sees under the arms, which hide the cat from the head when they
+        reach out over it, and the floor right in front of the base. One at the back sees where the head can't turn to."""
         self.eyes, self.robot, self.on_frame, self.also, self.low = eyes, robot, on_frame, None, low
         super().__init__(self._look, lambda: float(robot.d.time), rate=rate, delay=delay, noise=0.0, miss=0.0)
         self._busy = False
@@ -223,9 +235,11 @@ class CatSight(CatWatch):
         t = self.clock()
         found = self.eyes.look()
         clear = self.eyes.clear(self.cells)
-        if self.low is not None and (not found or self.log["looks"] % 3 == 0):  # it saves computing while the head sees it
-            under = self.low.look()
-            clear |= self.low.clear(self.cells)
+        if not found or self.log["looks"] % 3 == 0:  # not every time while the head sees it, which saves computing
+            under = []
+            for e in self.low:
+                under += e.look()
+                clear |= e.clear(self.cells)
             if under and not found:
                 found = under
                 self.log["seen_low_only"] += 1

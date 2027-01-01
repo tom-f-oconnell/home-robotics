@@ -82,6 +82,25 @@ def flap(v, edges, beyond, start):
     return out
 
 
+def with_what_lies_on_it(v, move, beyond, all_layers=False, cell=0.015):
+    """`move` and the vertices of `beyond` above its lowest layer: folded in between, they go over with it (the sides of a T-shirt
+    that lie on the half of the strip that is turned over). `all_layers`: the finger went in on the table itself, so what lies below goes too."""
+    cell *= 2 if all_layers else 1
+    for _ in range(3):
+        at = np.floor(v[:, :2] / cell).astype(int)
+        at -= at.min(0)
+        i = at[:, 0] * (at[:, 1].max() + 1) + at[:, 1]
+        low = np.full(i.max() + 1, np.inf)
+        np.minimum.at(low, i[move], v[move, 2] - (1.0 if all_layers else 0.0))
+        more = beyond & ~move & (v[:, 2] > low[i])
+        if not more.any():
+            break
+        move = move | more
+    if all_layers and (beyond & ~move).sum() < 0.02 * beyond.sum():
+        return beyond  # single points beside the cells above
+    return move
+
+
 class PaperEpisode(fg.Episode):
     def __init__(self, garment: G.Garment, seed: int):
         self._given = garment
@@ -121,6 +140,7 @@ class PaperEpisode(fg.Episode):
             away = np.linalg.norm(v[:, :2] - g, axis=1)
             start += [int(away.argmin()), *np.flatnonzero(away < 0.012)]
         move = flap(v, self._edges, far < 0, start)
+        move = with_what_lies_on_it(v, move, far < 0, all_layers=self.from_side and max(self.slid_on.values()) < fg.TT + 0.002)
         top = v[:, 2].max()
         v[move, :2] -= 2 * far[move, None] * n
         v[move, 2] = 2 * (top + LAYER / 2) - v[move, 2]
