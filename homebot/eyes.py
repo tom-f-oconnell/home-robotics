@@ -41,6 +41,7 @@ from .simple_env import SimpleWorld  # noqa: E402
 
 THING_PICTURE = (540, 960)  # height, width (px)
 SEEN_SD = (0.012, 0.012, np.radians(4))  # m, m, rad: how far something may be from where it was seen earlier in the run
+LOST_SD = (0.08, 0.08, 0.06)  # m, m, rad: how far off the robot may think it stands if a first look at the furniture didn't tell
 GRIP_LASTS = 0.25  # s without both fingers touching it until a thing counts as let go of
 MISLAID = (0.03, 0.03, np.radians(8))  # m, m, rad, 1 sigma: how far a thing is from where it was last seen, when a run starts
 
@@ -326,7 +327,15 @@ class SeenWorld(SimpleWorld):
     def arrived(self):
         """The base has come somewhere: correct where it thinks it stands by the furniture, if there is any to see."""
         m = self.marks()
-        return bool(m.marks.use.any()) and m(self.env.robot.ctrl)
+        if not m.marks.use.any():
+            return False
+        ok = m(self.env.robot.ctrl)
+        if not ok and self.b.since >= m.every:  # a small error in its turn early on a long drive: 14 cm off once. Search wider
+            from vision.landmarks import look as search
+
+            fix = search(self.b, m.marks, m.camera, LOST_SD)
+            ok = bool(fix and fix.sure)
+        return ok
 
     def _by_shape(self, frame, item, guess, sd):
         fix = self.things().find_thing(self.b.bd, frame, self.body(item), sd)
