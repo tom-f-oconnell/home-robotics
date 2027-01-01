@@ -242,6 +242,6 @@ Our tipping check assumed 30 kg low in the base, including the battery (9.6 kg) 
 
 ## More detail
 
-- [Main parts list](README.md#candidate-modifications-and-their-parts-bom): what changes from the stock robot, for both designs
+- [Main parts list](README.md#candidate-modifications-and-their-parts-bom): what changes from the stock robot. The design with new arms is [on its own page](docs/custom-arms.md)
 - [Battery, power and dock sizing](sim/power/README.md)
 - [Other ways to start collecting grasps](docs/starter-grasping-setups.md), including the tabletop arm with a short lift and ready-made designs
