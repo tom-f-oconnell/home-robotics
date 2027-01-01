@@ -839,16 +839,110 @@ def look_over_room(ctx, sure_share: float = 0.75, far: float = 2.4):
                                     Check("most_furniture_found", len(found) >= 0.6 * len(names), found, None, "robot")], "look:")
 
 
+SOFT_ROOM = 0.03  # m the pad and the spray stay away from what may be carpet, on top of what the finder and the planner allow
+
+
+def _keep_dry(ctx, room):
+    """For FloorPlanner(soft=): which floor is carpet, or may be. By eye: everything that look_over_floor did not find to be hard.
+    Told by the simulator: where the rugs are. None if there are none."""
+    kinds = ctx.memory.get("floor_kind")
+    if kinds is None:
+        return (lambda p: room.soft(p, 0.06)) if room.coverings else None
+    import cv2
+
+    edge = ~room.free_cells(kinds.cells(), 0.20, legs=True)
+    may_be = ~kinds.hard(edge).reshape(kinds.shape)
+    k = 2 * int(np.ceil(SOFT_ROOM / kinds.size)) + 1
+    may_be = cv2.dilate(may_be.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
+    return lambda p: may_be[tuple(np.clip(((np.asarray(p) - kinds.xy0) / kinds.size).astype(int), 0, np.array(kinds.shape) - 1).T)]
+
+
+@skill(start="the robot stands where it can drive into the room, hands empty, floor dry", success="nearly all of the floor was seen well enough to tell carpet from hard floor",
+       recovery="look again from nearer; what was not seen counts as carpet and stays dry", hands="none", status="candidate", tags=("look", "floor", "rug"))
+def look_over_floor(ctx, enough: float = 0.93, max_stops: int = 14):
+    """Find out which floor is hard and which is carpet, a rug or a mat, before anything wet goes on it: the robot drives about until it
+    has seen `enough` of the floor from within 1.7 m. What it isn't sure of counts as carpet. If the robot is told where things are, this does nothing."""
+    if not sees(ctx):
+        return SkillResult(True, [])
+    from vision.aim import turn_head
+    from vision.floor_kind import FloorKind, bare_floor
+
+    w, r, env = ctx.world, ctx.robot, ctx.memory["env"]
+    room = env.props["room"]
+    planner = coverage.FloorPlanner(room, hall=env.props["hall"], strokes=False)
+    kinds = ctx.memory["floor_kind"] = FloorKind((planner.x0, planner.y0), (planner.nx, planner.ny), planner.size)
+    want, tried = planner.want.copy(), np.zeros(len(planner.cells), int)
+    poses, pts = planner.poses[planner.reachable(r.base_pose())], planner.cells[want]
+    poses = poses[poses[:, 0] > -room.length / 2][::3]
+    views, why = {}, None
+
+    def view(pose):  # which of pts show from there; worked out when first needed
+        key = tuple(np.round(pose, 3))
+        if key not in views:
+            views[key] = _in_sight(pose, pts, room.boxes())
+        return views[key]
+
+    x0 = -room.length / 2
+    for stops in range(max_stops + 1):
+        for pan in (0.0, 0.9, -0.9):
+            turn_head(r.ctrl, pan, 0.0)
+            w.calibrate()
+            frame = w.see("head_cam", (1080, 1920))
+            kinds.look(frame, bare_floor(w, frame, room.coverings), ask=lambda p: (p[:, 0] > x0 - 0.9) & (p[:, 0] < -x0) & (np.abs(p[:, 1]) < room.width / 2))
+        turn_head(r.ctrl, 0.0, 0.0)
+        here = r.base_pose()
+        seen = kinds.seen()
+        share = float((seen & want).sum() / want.sum())
+        tried[np.flatnonzero(want)[view(here)]] += 1
+        left = (want & ~seen & (tried < 2))[want]
+        if share >= enough or stops == max_stops:
+            break
+        worth = np.array([(view(p) & left).sum() for p in poses]) - 20 * np.hypot(*(poses[:, :2] - here[:2]).T)
+        way = None
+        for k in np.argsort(-worth)[:5]:
+            if (view(poses[k]) & left).sum() >= 20:
+                way = way or planner.route(here, poses[k])
+        if not way:
+            break
+        why = _drive(ctx, way[1:])
+        if why:
+            ctx.note("could not get to where it wanted to look", why=why)
+            break
+    hard = kinds.hard() & want
+    ctx.note("looked over the floor", stops=stops + 1, seen=round(share, 3), hard=round(float(hard.sum() / want.sum()), 3))
+    way = planner.route(r.base_pose(), env.props["exit_pose"])
+    why = _drive(ctx, way[1:]) if way else "no way back"
+    return SkillResult.from_checks([Check("floor_seen", share >= 0.8, round(share, 3), 0.8, "robot"), Check("back_at_the_door", not why, why, None, "robot")], "look:")
+
+
+def _in_sight(base, pts, boxes, near=0.35, far=1.7, side=np.radians(95), eye=1.75):
+    """Which floor points the head camera sees from a base pose, looking ahead and to both sides, past the boxes."""
+    d = pts - base[:2]
+    dist, a = np.hypot(*d.T), np.abs((np.arctan2(d[:, 1], d[:, 0]) - base[2] + np.pi) % (2 * np.pi) - np.pi)
+    ok = (dist > near) & (dist < far) & (a < side)
+    i = np.flatnonzero(ok)
+    for b in boxes:
+        c, s = np.cos(b.yaw), np.sin(b.yaw)
+        R = np.array([[c, -s], [s, c]])
+        o = np.r_[(np.asarray(base[:2]) - b.center[:2]) @ R, eye - b.center[2]]
+        v = np.c_[d[i] @ R, np.full(len(i), -eye)]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t0, t1 = (-b.half - o) / v, (b.half - o) / v
+        enter, leave = np.minimum(t0, t1).max(1), np.maximum(t0, t1).min(1)
+        ok[i[(enter < leave) & (leave > 0) & (enter < 0.98)]] = False
+    return ok
+
+
 @skill(start="the hand holds the mop, hanging clear of the floor, and the robot stands near the way out",
        success="the pad went over the planned floor and the base stands at the way out; no wheel rolled over wet floor",
        recovery="if a spot is out of reach it is skipped and listed; move chairs away for more floor, or run another round "
                 "once it is dry", hands="two", status="candidate", tags=("floor", "mop", "clean"))
-def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: int = 1, dry_minutes: float = 10.0,
+def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: int = 2, dry_minutes: float = 10.0,
               spray_seconds: float = 0.5, max_spots: int = 80, catch_up: bool = True):
     """Mop a room with a spray mop held in one hand, pressing its button with the other. The
     robot starts at the far end and works back to the way out: at each spot it stands still,
     sprays, and pushes the mop out and back in a fan of strokes, so its wheels never cross wet
-    floor. With rounds > 1 it leaves, waits dry_minutes, and does what it had to leave. catch_up: one
+    floor. With rounds > 1 it leaves, waits dry_minutes, and does what it had to leave, and any gaps. catch_up: one
     more such round for the gaps alone, if by its own record it got less than 95% of what it planned."""
     r = ctx.robot
     if ctx.memory.get("held", {}).get(hand) != item:
@@ -860,7 +954,9 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
         mop.shoulder = (mop.shoulder[0], 0.163)
     mop.elbow = _elbow(r, hand)
     pole, button = _Pole(ctx, hand, mop, item), _Button(ctx, OTHER[hand], item)
-    planner = coverage.FloorPlanner(room, mop, hall=env.props["hall"])
+    planner = coverage.FloorPlanner(room, mop, hall=env.props["hall"], soft=_keep_dry(ctx, room))
+    if not planner.want.any() or not len(planner.st_node):
+        return SkillResult(False, [Check("hard_floor_found", False, round(float(planner.soft.mean()), 2), None, "robot", "share of the floor that is, or may be, carpet")], "mop:no_hard_floor")
     other = OTHER[hand]
     if other in getattr(r, "parked", ()):  # folded in front, it takes less room than out at the side
         r.move_joint_targets({other: r._home(other, 1.0)}, 1.5)
@@ -874,17 +970,18 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
     find_place(ctx)
     look_at(ctx, item)  # it has turned in the fingers on the way out of its holder
     plans, skipped, left_out, worst, sprays, dropped = [], [], [], 0.0, 0, None
-    done = np.zeros(len(planner.cells), bool)
+    done = np.zeros(len(planner.cells), bool)  # what needs no more mopping
+    aimed = done.copy()
     k = 0
     while k < rounds:
         # plans are made from the room map before anything moves
-        plan = coverage.plan_rounds(planner, r.base_pose(), exit_pose, rounds=1, done=done, min_new=40, max_spots=max_spots)
+        plan = coverage.plan_rounds(planner, r.base_pose(), exit_pose, rounds=1, done=done, min_new=40 if k == 0 else 20, max_spots=max_spots)
         if not plan:
             break
         plan = plan[0]
         plans.append(plan)
         ctx.memory["mop_plans"] = plans
-        done = done | plan.done
+        aimed = aimed | plan.done
         ctx.note("mop plan", round=k + 1, **plan.summary())
         why = _drive(ctx, _turn_go_turn(r.base_pose(), plan.spots[0].route[0]))
         for i, spot in enumerate(plan.spots):
@@ -896,7 +993,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
                 left_out.append({"round": k + 1, "spot": i + 1})  # the share mopped tells whether that matters
                 ctx.note("left out a spot: the floor to step in on is wet", spot=f"{i + 1}/{len(plan.spots)}")
                 continue
-            n, bad = _work_spot(ctx, pole, button, spot, spray_seconds)
+            n, bad = _work_spot(ctx, pole, button, spot, spray_seconds, planner.sprays(spot.base, spot.strokes))
             sprays += n
             worst = max(worst, pole.error())
             ctx.note("spot done", spot=f"{i + 1}/{len(plan.spots)}", sprays=n, trouble=bad, held_at=round(pole.held_at(), 3),
@@ -914,8 +1011,9 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
         if why:
             break
         mine = ctx.memory["wet_map"].mopped  # by the robot's own record of where its pad went
-        aim = done & planner.want
+        aim = aimed & planner.want
         got = float((mine & aim).sum() / max(aim.sum(), 1))
+        done = mine.copy()
         if catch_up and k + 1 == rounds and got < 0.95:
             rounds, catch_up = rounds + 1, False
             done = mine | ~aim  # only the gaps
@@ -970,15 +1068,15 @@ def _dry_spot(ctx, planner, spot):
     return None, None
 
 
-def _work_spot(ctx, pole, button, spot, spray_seconds):
-    """Spray and mop from where the base stands. Returns (sprays fired, trouble)."""
+def _work_spot(ctx, pole, button, spot, spray_seconds, sprays):
+    """Spray at each of the angles `sprays`, and mop, from where the base stands. Returns (sprays fired, trouble)."""
     m = pole.mop
     todo = sorted(spot.strokes, key=lambda q: -q.angle)
     first = min((q for q in todo if q.down), key=lambda q: abs(q.angle - 0.1))  # where the head can be set down
     why = pole.set_down(first.angle, spot.base)
     fired, trouble, off = 0, why, 0.0
     if spray_seconds > 0:
-        for a in m.spray_angles(todo):
+        for a in sprays:
             pole.swing(a)
             got, _ = button.press(spray_seconds, round(a, 2))
             if not got:  # the other hand can't get there: a little further round to its side

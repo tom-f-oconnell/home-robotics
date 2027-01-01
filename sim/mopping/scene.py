@@ -17,6 +17,7 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [p for p in (str(REPO), str(REPO / "sim" / "rooms")) if p not in sys.path]
+from floors import lay_floor  # noqa: E402
 from room import _overlap, make_room  # noqa: E402
 
 from homebot import coverage  # noqa: E402
@@ -36,10 +37,12 @@ class Floor:
 
     EVERY = 0.01  # s between looks
 
-    def __init__(self, m, cells, size, nx, ny, origin, on_floor=None):
+    def __init__(self, m, cells, size, nx, ny, origin, on_floor=None, soft=None):
         """on_floor: for the robot's own record (see setup): says whether it has the pad on the floor."""
         self.m, self.cells, self.size, self.nx, self.ny, self.origin, self.on_floor = m, cells, size, nx, ny, origin, on_floor
         n = len(cells)
+        self.soft = np.zeros(n, bool) if soft is None else soft  # carpet, rugs and mats, as they really lie
+        self.carpet_wet = np.zeros(n, bool)  # ... and where they got wet
         self.sprayed, self.mopped, self.wet = np.zeros(n, bool), np.zeros(n, bool), np.zeros(n, bool)
         self.passes = np.zeros(n, np.int16)
         self.under = np.zeros(n, bool)
@@ -114,6 +117,7 @@ class Floor:
                     self.rolled.append({"t": round(float(d.time), 2), "wheel": ["left front", "right front", "left rear", "right rear"][k],
                                         "at": [round(float(v), 2) for v in q]})
         self.wheel_was = now_on
+        self.carpet_wet |= self.wet & self.soft
 
     def dry(self, minutes: float):
         """The floor has been left alone for `minutes` (time is skipped, not simulated)."""
@@ -149,8 +153,10 @@ def chair_item(room, name) -> dict:
     }
 
 
-def build(seed: int | None = 0, robot: str | None = None, chairs: int = 2, movable=()):
+def build(seed: int | None = 0, robot: str | None = None, chairs: int = 2, movable=(), rugs: dict | None = None):
     room = make_room(seed, chairs=chairs)
+    if rugs is not None:
+        lay_floor(room, seed or 0, **rugs)
     wall, yaw = holder_place(room)
     start = (-room.length / 2 - 0.95, room.door[0], 0.0)
     env = SimpleEnv(room.mjcf(extra_worldbody=wetjet.mjcf(wall, yaw), extra_top=wetjet.CONTACT, movable={n: CHAIR_KG for n in movable}), start=start, robot=robot, seed=seed,
@@ -159,16 +165,16 @@ def build(seed: int | None = 0, robot: str | None = None, chairs: int = 2, movab
     x0, x1 = -room.length / 2 - HALL, room.length / 2
     nx, ny = int(round((x1 - x0) / size)), int(round(room.width / size))
     gx, gy = np.meshgrid(x0 + (np.arange(nx) + 0.5) * size, -room.width / 2 + (np.arange(ny) + 0.5) * size, indexing="ij")
-    floor = Floor(env.model, np.c_[gx.ravel(), gy.ravel()], size, nx, ny, (x0, -room.width / 2))
+    floor = Floor(env.model, np.c_[gx.ravel(), gy.ravel()], size, nx, ny, (x0, -room.width / 2), soft=room.soft(np.c_[gx.ravel(), gy.ravel()]))
     env.hooks.append(lambda m, d: floor.step(env.model, env.data))  # what really happens, whatever the robot believes
     env.props.update(room=room, floor=floor, exit_pose=start, hall=HALL, standing={"wetjet": ((wall[0] - 0.13, wall[1]), (0.16, 0.16), 0.0)})
     env.robot.wait(0.3)
     return env, room, wetjet.item(wall, yaw)
 
 
-def setup(seed, run_dir, movable=()):
-    """movable: names of chairs that can be moved out of the way (see scene_chairs.py)."""
-    env, room, item = build(seed, movable=movable)
+def setup(seed, run_dir, movable=(), rugs=None):
+    """movable: names of chairs that can be moved out of the way (see scene_chairs.py). rugs: options for lay_floor, None for a bare floor."""
+    env, room, item = build(seed, movable=movable, rugs=rugs)
     env.model.vis.global_.offwidth = 1280
     ctx = make_context(env, [item, *(chair_item(room, n) for n in movable)], run_dir, cameras=("overview", "top"), video_cams=("overview", "top"), tracked=("wetjet",),
                        contact_bodies={"right": ["wetjet"], "left": ["wetjet_button"]},
@@ -257,7 +263,8 @@ def _mopped(ctx):
     fl, plans = ctx.memory["floor"], ctx.memory.get("mop_plans", [])
     if not plans:
         return Check("floor_mopped", False, None, 0.9, "sim_state", "nothing was planned")
-    want = plans[0].want
+    real = ctx.memory["env"].props["room"]
+    want = real.free_cells(plans[0].cells, 0.0, legs=True) & ~fl.soft
     planned = np.any([p.done for p in plans], axis=0) & want
     got = fl.mopped & want
     share = float((got & planned).sum() / max(planned.sum(), 1))
@@ -277,6 +284,12 @@ def _dry_wheels(ctx):
     return Check("no_wheel_on_wet_floor", not fl.rolled, {"times": len(fl.rolled), "cells": len(fl.rolled_cells), "first": fl.rolled[:5]}, 0,
                  "sim_state", "wheels that rolled onto floor that was sprayed or mopped and not yet dry",
                  real_robot="the same map kept by the robot, with its own position estimate")
+
+
+def _dry_carpet(ctx):
+    fl = ctx.memory["floor"]
+    return Check("no_carpet_got_wet", not fl.carpet_wet.any(), {"wet_cm2": round(float(fl.carpet_wet.sum()) * fl.size ** 2 * 1e4), "carpet_m2": round(float(fl.soft.sum()) * fl.size ** 2, 2)}, 0,
+                 "sim_state", "5 cm cells of carpet, rugs or mats that the wet pad or the spray came onto", real_robot="look at the rugs' edges with the head camera")
 
 
 def _mop_home(ctx):
