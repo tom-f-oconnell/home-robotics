@@ -63,7 +63,7 @@ def layout(seed: int) -> dict:
                 if all(gap(q, a) > 0.045 for a, q in at.items()) and not (abs(x - box[0]) < 0.14):
                     at[k] = p
                     break
-    return dict(lever_side=lever, rag_box=box, at=at, start=[j(0.4), -1.1 + j(0.15), np.pi / 2 + j(0.4)], hamper=[-1.75, -0.55, 0.0])
+    return dict(lever_side=lever, rag_box=box, at=at, start=[j(0.4), -1.1 + j(0.15), np.pi / 2 + j(0.4)], hamper=[-2.1, -0.6, 0.0])
 
 
 def _thing(k, x, y, yaw):

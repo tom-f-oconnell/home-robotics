@@ -201,7 +201,7 @@ def _shut(ctx, lever, hand):
 
 
 # ------------------------------------------------------------------ wiping
-PRESS_M = 0.0045  # m the roll of cloth is squeezed (it is 14 mm thick): about 5 N (1.1 lbf) on 3 cm2, 17 kPa
+PRESS_M = 0.0045  # m the roll of cloth is squeezed (it is 14 mm thick): about 3 N (0.7 lbf) on 3 cm2, 10 kPa; wiping tests use 0.7 to 14 kPa
 ROLL_M = (0.022, 0.007)  # the cloth bunched under the fingertips: how far its middle is beyond the TCP, and its radius
 LANE = 0.024  # m between strokes; a fingertip presses 26 mm
 SPEED = 0.22  # m/s
@@ -271,19 +271,25 @@ def _best(dx):
     return max((g["top"] for g in _lanes() if abs(g["dx"] - dx) < 0.011), default=0.0)
 
 
-def _stands(ctx, hand, xs, edge_y):
-    """Where to stand, one after the other along the counter, so that every stroke in xs is made by the arm shape that gets furthest out."""
+def _stands(ctx, hand, xs, edge_y, near=None):
+    """Where to stand, one after the other along the counter, so that every stroke in xs is made by the arm shape that gets furthest out.
+    near: only strokes from .. to this far to the right of the shoulder. Returns (stands with their strokes, strokes without a stand)."""
     r = ctx.robot
     sh = r.shoulder(hand)
     left, out = list(xs), []
     spots = [(float(b), edge_y + STAND_Y, np.pi / 2) for b in np.arange(min(xs) - 0.5, max(xs) + 0.5, 0.04)]
     spots = [b for b in spots if r.keep_out is None or not (r.keep_out(*b) or r.keep_out(b[0], b[1] - 0.35, b[2]))]
+
+    def top(x, b):
+        dx = x - b[0] + sh[1]
+        return _best(dx) if near is None or near[0] <= dx <= near[1] else 0.0
+
     while left and spots:
         def worth(b):
-            return sum(max(0.0, _best(x - b[0] + sh[1]) - 0.35) for x in left)
+            return sum(max(0.0, top(x, b) - 0.35) for x in left)
 
         b = max(spots, key=worth)
-        mine = [x for x in left if _best(x - b[0] + sh[1]) >= 0.45]
+        mine = [x for x in left if top(x, b) >= 0.45]
         if not mine:
             break
         left = [x for x in left if x not in mine]
@@ -313,28 +319,35 @@ def wipe_top(ctx, surface: str, kind: str = "soap", hand: str = "right"):
     blocks = _stands_on(ctx, surface)
     n = int(np.ceil((hi[0] - lo[0] - 0.026) / LANE))
     xs = [float(x) for x in np.linspace(lo[0] + 0.013, hi[0] - 0.013, n + 1)]
-    stands, nowhere = _stands(ctx, hand, xs, lo[1])
-    if stands and abs(r.base_pose()[0] - stands[0][0][0]) > abs(r.base_pose()[0] - stands[-1][0][0]):
-        stands.reverse()
     ignore = item_bodies(ctx, rag)
-    missed = [(x, float(lo[1]), float(hi[1]), "no place to stand") for x in nowhere]
-    errs, done, t0 = [], 0.0, r.d.time
-    for b, mine in stands:
-        if abs(r.base_pose()[1] - b[1]) < 0.15 and abs(r.base_pose()[0] - b[0]) > 0.02:
-            _back_off(ctx, 0.35)
-        fail = None
-        for spot in ((b[0], b[1] - 0.35, b[2]), b):
-            while fail is None and abs(r.base_pose()[0] - spot[0]) > 1.0:  # in hops: the route search looks about 1.5 m far
-                at = r.base_pose()
-                fail = drive(ctx, (at[0] + 0.9 * float(np.sign(spot[0] - at[0])), spot[1], b[2]), "along the counter")
-            fail = fail or drive(ctx, spot, "to wipe")
-        if fail:
-            missed += [(x, float(lo[1]), float(hi[1]), fail.checks[0].value) for x in mine]
-            continue
-        d_, m_ = _strokes(ctx, hand, mine, blocks, lo[1], hi[1], z, ignore, errs)
-        done += d_
-        missed += m_
-        tuck_rag(ctx, hand)  # high enough to pass over what stands there
+    missed, errs, done, n_stands, t0 = [], [], 0.0, 0, r.d.time
+    for near in (None, (-0.03, 0.07)):  # then what was left out once more, from right in front of it, where the arm manages nearly everything
+        again = [m for m in missed if m[3] in ("no place to stand", "no stroke found", "no clear route")]
+        if near:
+            if not again:
+                break
+            missed = [m for m in missed if m not in again]
+        stands, nowhere = _stands(ctx, hand, xs if near is None else sorted({m[0] for m in again}), lo[1], near)
+        missed += [(x, float(lo[1]), float(hi[1]), "no place to stand") for x in nowhere]
+        if stands and abs(r.base_pose()[0] - stands[0][0][0]) > abs(r.base_pose()[0] - stands[-1][0][0]):
+            stands.reverse()
+        n_stands += len(stands)
+        for b, mine in stands:
+            if abs(r.base_pose()[1] - b[1]) < 0.15 and abs(r.base_pose()[0] - b[0]) > 0.02:
+                _back_off(ctx, 0.35)
+            fail = None
+            for spot in ((b[0], b[1] - 0.35, b[2]), b):
+                while fail is None and abs(r.base_pose()[0] - spot[0]) > 1.0:  # in hops: the route search looks about 1.5 m far
+                    at = r.base_pose()
+                    fail = drive(ctx, (at[0] + 0.9 * float(np.sign(spot[0] - at[0])), spot[1], b[2]), "along the counter")
+                fail = fail or drive(ctx, spot, "to wipe")
+            if fail:
+                missed += [(x, float(lo[1]), float(hi[1]), fail.checks[0].value) for x in mine]
+                continue
+            d_, m_ = _strokes(ctx, hand, mine, blocks, lo[1], hi[1], z, ignore, errs)
+            done += d_
+            missed += m_
+            tuck_rag(ctx, hand)  # high enough to pass over what stands there
     _back_off(ctx, 0.25)
     want = done + sum(q - p for _, p, q, _ in missed)
     e = np.abs(errs) * 1000 if errs else np.full(1, 99.0)
@@ -345,7 +358,7 @@ def wipe_top(ctx, surface: str, kind: str = "soap", hand: str = "right"):
     checks += [Check("strokes_done", done > 0.75 * want, round(done / max(want, 1e-6), 3), 0.75, "robot", f"metres of strokes left out, by reason: {why}"),
                Check("height_kept_mm", float(np.quantile(e, 0.9)) < 1.5, round(float(np.quantile(e, 0.9)), 2), 1.5, "robot",
                      "fingertips off the height they should have while wiping, 9 of 10 readings are within this")]
-    return SkillResult.from_checks(checks, "wipe:", {"seconds": round(float(r.d.time - t0)), "metres": round(done, 1), "stands": len(stands), "left_out_m": why, "around": sorted(blocks)})
+    return SkillResult.from_checks(checks, "wipe:", {"seconds": round(float(r.d.time - t0)), "metres": round(done, 1), "stands": n_stands, "left_out_m": why, "around": sorted(blocks)})
 
 
 def _strokes(ctx, hand, xs, blocks, y0, y1, z, ignore, errs):
