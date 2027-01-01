@@ -260,6 +260,14 @@ class LooseEyes:
         name = self.ctx.memory["taken_for"].get(i)
         if name in self.catalogue and (not t.deep or t.height < 0.6 * self.catalogue[name]["size"][2]):  # the picture didn't show its height, the household's list does
             P = np.r_[P, t.top * [1, 1, 0] + [0, 0, t.base + self.catalogue[name]["size"][2]]]
+        known = self.catalogue.get(name)
+        if known and not known.get("limp") and not t.cut:  # a picture makes things a little too big, and then the hand seems too small for them
+            big = np.minimum(1, sorted(known["size"][:2], reverse=True) / np.maximum([a, b], 1e-3))
+            if abs(np.sin(turn - t.outline()[2])) > 0.7:
+                big = big[::-1]
+            if big.min() > 0.6:
+                Q = (P[:, :2] - t.center) @ R[:2, :2] * big
+                P = np.c_[Q @ R[:2, :2].T + t.center, P[:, 2]]
         walls = None
         if self.catalogue.get(name, {}).get("hollow"):  # an open box: a picture from one side doesn't show its walls, the list says it has them
             hx, hy, h = np.array(self.catalogue[name]["size"]) / [2, 2, 1]
@@ -364,7 +372,7 @@ class LooseEyes:
         ok = (hit > 0) & (np.abs(P[:, 2]) < 0.01) & self._inside(P)
         return {tuple(c) for c in np.floor(P[ok][:, :2] / CELL).astype(int)}
 
-    def next_view(self, least=12):
+    def next_view(self, least=6):
         """The base pose that shows the most floor not seen yet for the way there, or None if little is left to see."""
         r, nav = self.ctx.robot, self.ctx.robot.navigator
         nav.survey(r)
@@ -481,7 +489,7 @@ class LooseEyes:
         t = self.sight.get(item)
         return t is not None and not t.cut and t.deep and t.dist < NEAR
 
-    def survey(self, stops=8):
+    def survey(self, stops=10):
         """Look from here, then from wherever most of the floor still to be seen shows, until little is left."""
         from .skills.manipulation import drive
 
