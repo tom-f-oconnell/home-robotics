@@ -188,6 +188,11 @@ the wand pushed on its cup with 170 N (38 lbf), and the arm pressed on itself.
 `pitch_onepost`, layout 0 (58f6557) is the first to pass every step and every final check: 4 catches by the robot's count, string pull
 at most 7.1 N (1.6 lbf). Before it, seven whole runs with older code passed none (wand left leaning or dropped, rod touching the cat with 17 N / 3.8 lbf).
 In one of those the made-up cat pressed on the standing robot with up to 348 N (78 lbf); that is allowed, and its cause wasn't examined.
+
+`tall_onepost`, layout 0 (f0fdf53, with the cover but not the whole safety plan) finished with every final check passed: 19 catches, string
+at most 2.8 N (0.6 lbf), wand back 3 mm from its place after feeling its way into the cup. One step check failed: the rod's tip came down to
+0.42 m, and 0.45 is the lowest allowed. The hand is now held 5 cm higher by camera. Tried so far: three whole runs with exact positions at that
+height (all pass), and one short game by camera (a made-up cat that stays away, rod turned by 25 degrees), where the tip stayed high enough.
 With the rubber string, `tall_onepost` has run two layouts (0c7e5a5) and failed both, for the reasons above. Runs with the fixes and the cover are under way.
 
 Blind spot: no camera sees the floor beside the back corners of the base. A cat sat there unseen for about 50 s in one run.
@@ -198,7 +203,7 @@ Blind spot: no camera sees the floor beside the back corners of the base. A cat 
   (`homebot/animals.py`). The base stops with the cat within 70 cm, the arms with it within 35 cm. No sighting of the cat for
   0.6 s: nothing moves, or by camera a creep of 10 cm/s over floor just seen to be empty. Turning on the spot at a creep is allowed
   with the cat 45 cm away or more.
-- During play the base stands still, the hand is at 84 cm and the rod's tip aims to stay above 45 cm.
+- During play the base stands still, the hand is at 84 cm (89 cm when it goes by its cameras) and the rod's tip aims to stay above 45 cm.
 - The toy moves away from the cat, not at it. With the cat at the robot, darting stops and the rod goes up.
 - A pull is answered with slack. A pull that goes on for 6 s makes the hand let go.
 - The wand goes back on the cabinet after play, because the string is a swallowing hazard. If the
