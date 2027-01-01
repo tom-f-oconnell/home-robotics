@@ -4,6 +4,9 @@ Planning and simulation for a low-cost home robot that folds laundry and loads a
 unloads a dishwasher, and that can be taught further tasks, such as clearing a 3D printer's
 bed, mopping, or feeding a cat. Nothing here targets real hardware yet.
 
+**Thinking of buying parts?** Start with the [buying guide](BUYING_GUIDE.md): what to order, one step at a time, from a
+handheld gripper to the full robot.
+
 ## Demos
 
 All in simulation, with the stock AhaRobot unless noted, and with exact positions from the simulator
@@ -112,6 +115,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
 | `homebot/practice/` | Grasp practice for the robot with laundry and dishes: self-resetting sessions, recording, learning from the recordings, 3D scans of dishes |
 | `tests/` | Fast tests for `homebot/` and the robot models (`python -m pytest tests -q`) |
+| [`BUYING_GUIDE.md`](BUYING_GUIDE.md) | What to order, one step at a time, with links, sizes and totals |
 | `docs/` | Setup notes and design decisions ([how the robot learns a new task](docs/task-learning.md)) |
 
 ## Robot
@@ -281,10 +285,10 @@ Prices were checked on 2026-12-30.
 | [Makerbase XDrive 3.6, 56 V](https://www.newegg.com/p/2TP-005J-00J22), a copy of the ODrive 3.6 | 1 | $65.73 | $66 | Listed, from a saved copy of the page; ships from China |
 | [CANable USB to CAN adapter](https://www.walmart.com/ip/CANable-USB-to-CAN-Module-CAN-Debug-Adapter-CAN-Bus-Analyzer-Debugging-Assistant-Non-Isolated-Version/10381457312) | 1 | $12.49 | $12 | Listed; the page doesn't say it supports SocketCAN, which the software needs, so check first |
 | [Fuse holder](https://powerwerx.com/maxi-inline-fuse-holder-8-gauge-red) and [40 A fuse](https://powerwerx.com/40-amp-maxi-fuse), at the battery | 1 | $14.48 | $14 | Listed |
-| 22 nF capacitors, one from each hall wire to ground (6 used) | 1 pack | $3 | $3 | Est. |
-| USB cable for the CAN adapter | 1 | $4 | $4 | Est. |
-| Wire ferrules and heat shrink, for the motor wires | 1 set | $5 | $5 | Est. |
-| **Added** | | | **$105** | |
+| [22 nF, 50 V ceramic capacitors, Vishay K223K15X7RF5TH5](https://www.digikey.com/en/products/detail/vishay-beyschlag-draloric-bc-components/K223K15X7RF5TH5/286719), one from each hall wire to ground (6 used) | 10 | $0.17 | $2 | Listed |
+| USB cable from the computer to the CAN adapter, 1 m. The page doesn't say which plug it has, so buy this after it arrives | 1 | $4 | $4 | Est. |
+| Ferrules for 14 AWG wire (6, one per motor wire) and 1/4 in heat shrink. Any hardware store | 1 set | $5 | $5 | Est. |
+| **Added** | | | **$104** | |
 | Optional: [ST-Link V2 programmer](https://www.adafruit.com/products/2548), to put firmware 0.5.6 on the board | 1 | $14.95 | not added | Listed. Not needed with a J-Link, which Tom has |
 
 | Stock part no longer needed | Qty | Unit | Subtotal |
@@ -294,7 +298,7 @@ Prices were checked on 2026-12-30.
 **Net: about +$66.**
 
 - **Why 56 V:** a 24 V board [shuts off above 25.7 V](https://github.com/odriverobotics/ODrive/blob/fw-v0.5.6/Firmware/MotorControl/odrive_main.h),
-  and 24 V lithium batteries are mostly above that. Skip this part if the ODrive already owned turns out to be a 56 V one.
+  and 24 V lithium batteries are mostly above that. Tom's own ODrive is the 24 V version, so it can't run from the robot's battery.
 - **CAN adapter:** AhaRobot's [driver for the base](https://github.com/hilookas/astra_controller/blob/main/astra_controller/base_controller.py)
   talks to the ODrive over CAN (`can0`), and its device rules name a CANable, but the parts list has no adapter. USB is only used for setup.
 - **Capacitors:** ODrive's [hub motor guide](https://docs.odriverobotics.com/v/0.5.5/hoverboard.html) recommends them; AhaRobot doesn't mention them.
