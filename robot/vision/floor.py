@@ -249,10 +249,11 @@ class FloorFinder:
             ok = clear & (far < np.clip(2.5 * np.median(far[ok]) if ok.any() else 8, 5, 14))
         ref, n = _smooth(lab, ok, 201)
         base, _ = _smooth(rgb, ok, 201)
-        # a shadow, or light falling in, is the same colour times one factor
+        # a shadow, or light falling in, is the same colour times one factor. On something grey, though, a
+        # lighter patch is as likely a white thing
         k = (rgb * base).sum(-1) / np.maximum((base * base).sum(-1), 1)
         left = np.linalg.norm(rgb - k[..., None] * base, axis=-1)
-        shadow = (k > 0.38) & (k < 1.3) & (left < 9 + 0.03 * np.linalg.norm(base, axis=-1) * k)
+        shadow = (k > 0.38) & (k < np.where(np.linalg.norm(ref[..., 1:], axis=-1) > 8, 1.3, 1.05)) & (left < 9 + 0.03 * np.linalg.norm(base, axis=-1) * k)
         far = np.linalg.norm((lab - ref) * [0.6, 1, 1], axis=-1)
         return clear & (n > 0.02) & (far > 11) & ~shadow
 

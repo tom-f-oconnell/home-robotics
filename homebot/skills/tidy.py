@@ -21,13 +21,13 @@ FLOOR_GAP = 0.003  # m kept under the fingertips
 
 
 # ----------------------------------------------------------------------------- grasps
-def grasps_from_above(points, max_opening: float, support_z: float, n_dirs: int = 24, obstacles=None, stiff: bool = True) -> list[dict]:
+def grasps_from_above(points, max_opening: float, support_z: float, n_dirs: int = 24, obstacles=None, stiff: bool = True, spare: float = 0.035) -> list[dict]:
     """Ways to pinch a thing straight from above, best first, from points on its surface.
 
     For each direction the fingers can open along, the strip of the thing under the fingers
     is split where there are gaps, so a box too wide to span is held by one wall. A grasp
     must leave room for both fingers and for the wrist housing above, and a stiff thing is
-    held by faces that lie along the fingers. Best: close to the
+    held by faces that lie along the fingers. spare: how much wider than the thing the hand opens. Best: close to the
     thing's middle, thin, and with the fingers well down its sides."""
     P = np.asarray(points, float)
     # its middle, going by where it is thick: a charger is held by its brick, not its cable
@@ -64,7 +64,7 @@ def grasps_from_above(points, max_opening: float, support_z: float, n_dirs: int 
                 z = max(support_z + TIP + FLOOR_GAP, top - 0.030)
                 if top < z - TIP + 0.008:  # the fingertips would pass over it
                     continue
-                open_to = min(max_opening, w + 0.035)
+                open_to = min(max_opening, w + spare)
                 half = open_to / 2
                 c = (lo + hi) / 2
                 # other parts of the thing in the way of the fingers or the wrist housing
@@ -214,9 +214,11 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
         P = ctx.world.surface_points(item)
         tops = [t["top"]["center"][2] for k, t in ctx.tools.items.items() if "top" in t and on_top(ctx, item, k)]
         support = max([float(P[:, 2].min()), *tops])  # the end of a cable can hang below what it lies on
-        cands = grasps_from_above(P, r.max_opening, support, obstacles=_others(ctx, item, P.mean(0)))
+        cands = grasps_from_above(P, r.max_opening, support, obstacles=_others(ctx, item, P.mean(0)),
+                                   spare=0.05 if E else 0.035)  # what was only seen may be a few mm beside and bigger than thought
         used = [q["at"] for q in log if q.get("at") is not None]
-        cands = [c for c in cands if all(np.linalg.norm(c["pos"] - P.mean(0) - np.array(q)) > 0.015 for q in used)]
+        new = [c for c in cands if all(np.linalg.norm(c["pos"] - P.mean(0) - np.array(q)) > 0.015 for q in used)]
+        cands = new or (cands if E else [])  # it has looked again since, so the same place may do after all
         if not cands:
             log.append({"why": "no grasp fits its shape"})
             break

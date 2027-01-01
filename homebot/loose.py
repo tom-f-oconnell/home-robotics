@@ -11,7 +11,7 @@ so that grasps, routes and arm moves all go by that and not by the simulator's s
 
 One piece of bookkeeping uses the simulator: a sighting goes by the id of the real thing that is there, so that "do the fingers
 touch it" is asked about the right one. What the robot takes it for, and so where it will put it, comes from the picture
-(ctx.memory["taken_for"]). A sighting with nothing real there has no id to go by; it is counted (E.ghosts) and left out.
+(ctx.memory["taken_for"]). A sighting with nothing real there has no id to go by: it is counted (E.ghosts), and the robot goes to look there again.
 """
 
 from __future__ import annotations
@@ -64,6 +64,7 @@ class LooseEyes:
         self.sight = {}  # item -> the Thing it was last seen as
         self.floor = set()  # cells of floor seen so far
         self.ghosts, self.pictures, self.moved = 0, 0, set()
+        self.doubts = []  # places (x, y) where it saw something that fits no known thing's place: to be looked at again
         ctx.memory.setdefault("taken_for", {})
         cat = ctx.memory["catalogue"]
         self.catalogue = {k: {"size": e["size_m"], **e["looks"]} for k, e in cat.items()}
@@ -105,12 +106,19 @@ class LooseEyes:
             w.turn_to(at)
         frame = w.see(depth="pair")
         if "head_cam" not in self.b.learned:
+            self._calibrate_twice()
+            frame = w.see(depth="pair")
+        if "head_cam" not in self.b.learned:
             frame = self.f.line_up(self.b.bd, frame, self.b.at)
         held = [w.body(i) for i in self.ctx.memory.get("held", {}).values()]
         keep = os.environ.get("HOMEBOT_LOOSE_PICTURES")  # a folder: for looking at what it found
         debug = {} if keep else None
         out = self.f.look(self.b.bd, frame, self._inside, debug=debug, held=held)
         self.pictures += 1
+        last = w.marks().log[-1] if w.marks().log else {}
+        if "head_cam" not in self.b.learned or last.get("sure") is False:
+            for t in out:  # it isn't sure where it looked from: any later sighting is better
+                t.dist += 2.0
         if keep:
             import cv2
 
@@ -121,8 +129,31 @@ class LooseEyes:
             cv2.imwrite(str(Path(keep) / f"{self.b.d.time:06.0f}.jpg"), cv2.resize(im[..., ::-1], None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA))
             Path(keep, f"{self.b.d.time:06.0f}.txt").write_text("\n".join(
                 f"{t.center.round(3)} h {t.height:.3f} size {np.round(t.outline()[:2], 3)} cut {t.cut} deep {t.deep} dist {t.dist:.2f} {t.surface} {t.rgb.astype(int)}" for t in out))
-        self.floor |= {tuple(c) for c in np.unique(np.floor(self.f.seen_floor[::7, :2] / CELL).astype(int), axis=0)}
+        cells = {tuple(c) for c in np.unique(np.floor(self.f.seen_floor[::7, :2] / CELL).astype(int), axis=0)}
+        self.floor |= cells
+        around = lambda q: {tuple(np.floor(q / CELL).astype(int) + [i, j]) for i in (-1, 0, 1) for j in (-1, 0, 1)}
+        self.doubts = [q for q in self.doubts if not around(q) <= cells]  # looked there again: what is there shows now
         return out
+
+    def _calibrate_twice(self):
+        """Where the camera sits, from the robot's own arms, when one picture alone didn't make it sure (marks().calibrate): two
+        pictures with the head turned differently that say the same will do."""
+        from vision.aim import turn_head
+
+        marks, ctrl = self.w.marks(), self.ctx.robot.ctrl
+        pan, tilt = (float(self.b.bd.actuator(a).ctrl[0]) for a in ("head_pan", "head_tilt"))
+        got = []
+        for dp, dt in ((0.0, 0.0), (-0.25, 0.15)):
+            turn_head(ctrl, pan + dp, tilt + dt)
+            self.b.refresh()
+            got.append(marks.marks.find_camera(self.b.bd, [marks.camera.see(self.b.bd)]))
+        turn_head(ctrl, pan, tilt)
+        if all(g and g[2] > 0.4 and g[3] > 1.01 for g in got):
+            (p, a, *_), (q, c, *_) = got
+            if np.abs(p - q).max() < 0.0015 and np.abs(a - c).max() < np.radians(0.12):
+                self.b.learned["head_cam"] = (p + q) / 2, (a + c) / 2
+                marks.marks.tilt = (0.002, np.radians(0.1))
+                self.ctx.note("camera's place worked out from two pictures")
 
     # ------------------------------------------------------------------ what is what
     def _real(self, t, among, limit=0.15):
@@ -137,25 +168,29 @@ class LooseEyes:
                 best = np.median(e), i
         return best and best[1]
 
-    def note(self, things, only=None):
-        """Take sightings in. Returns the ids seen."""
+    def note(self, things, only=None, fresh=None):
+        """Take sightings in. fresh: an item that may have been moved, whose latest sighting counts. Returns the ids seen."""
         got = {}
         held = self.ctx.memory.get("held", {}).values()
         for t in sorted(things, key=lambda t: (t.cut, not t.deep, t.dist)):
             i = self._real(t, [i for i in self.items if i not in held and i not in got])
             if i is None:
                 self.ghosts += 1
+                if all(np.hypot(*(t.center - q)) > 0.25 for q in self.doubts):
+                    self.doubts.append(t.center)
                 continue
             got[i] = t
             if only is not None and i not in only:
                 continue
             old = self.sight.get(i)
-            if old is not None and np.hypot(*(old.center - t.center)) < 0.08 and abs(old.base - t.base) < 0.05:
+            if old is not None and i != fresh and np.hypot(*(old.center - t.center)) < 0.08 and abs(old.base - t.base) < 0.05:
                 if (t.cut, not t.deep, t.dist) > (old.cut, not old.deep, old.dist + 0.2):
                     continue  # it has been seen better
             self.sight[i] = t
-            self._place(i, t)
         self._name()
+        for i in got:
+            if self.sight.get(i) is got[i]:
+                self._place(i, got[i])
         return set(got)
 
     def _name(self):
@@ -182,7 +217,7 @@ class LooseEyes:
         R = rot_about([0, 0, 1], turn)
         P = t.solid()
         name = self.ctx.memory["taken_for"].get(i)
-        if not t.deep and name in self.catalogue:  # the picture didn't show its height, the household's list does
+        if name in self.catalogue and (not t.deep or t.height < 0.6 * self.catalogue[name]["size"][2]):  # the picture didn't show its height, the household's list does
             P = np.r_[P, t.top * [1, 1, 0] + [0, 0, t.base + self.catalogue[name]["size"][2]]]
         self.w.place(i, [*t.center, t.base], R, points=P)
         self.w.seen[i] = float(self.b.d.time)
@@ -208,6 +243,8 @@ class LooseEyes:
             if not on:
                 continue
             lo, hi = boxes[k]
+            if hi[2] - lo[2] < 0.02:  # nothing is so flat that it may be driven over
+                hi = np.r_[hi[:2], lo[2] + 0.02]
             half = np.maximum((hi - lo) / 2, 0.003)
             b = int(m.geom_bodyid[g])
             Rb = d.xmat[b].reshape(3, 3)
@@ -338,6 +375,8 @@ class LooseEyes:
         groups, hit = np.array([1, 1, 1, 1, 1, 0], np.uint8), np.zeros(1, np.int32)
         try:
             ok = np.flatnonzero(self._open(poses, point))
+            if not len(ok):
+                ok = np.flatnonzero(self._open(poses, point, GOOD))
             for k in ok[np.argsort(dist[ok])][:60]:
                 o = rot_about([0, 0, 1], poses[k][2]) @ eye + [*poses[k][:2], 0]
                 v = np.array([*point[:2], point[2] + 0.02]) - o
@@ -350,13 +389,14 @@ class LooseEyes:
         return None
 
     def view(self, point):
-        """Go to where a point can be seen well and take a picture there."""
+        """Go to where a point can be seen well and take a picture there: (the things in it, whether the point was in clear view)."""
         from .skills.manipulation import drive
 
         pose = self.good_view(point)
         if pose is not None and np.hypot(*(np.array(pose[:2]) - self.b.at[:2])) + abs(pose[2] - self.b.at[2]) > 1e-3:
-            drive(self.ctx, pose, "to look closer")
-        return self.take(point if pose is None else None)
+            if drive(self.ctx, pose, "to look closer"):
+                pose = None
+        return self.take(point if pose is None else None), pose is not None
 
     def sure(self, item):
         """Whether it has been seen well enough to take hold of."""
@@ -375,6 +415,13 @@ class LooseEyes:
                 break
             seen |= self.note(self.take())
             used += 1
+        for _ in range(4):  # what it saw somewhere, but not again since
+            if not self.doubts:
+                break
+            q = self.doubts.pop(0)
+            seen |= self.note(self.view(np.r_[q, 0.0])[0])
+            self.doubts = [p for p in self.doubts if np.hypot(*(p - q)) > 0.25]
+            used += 1
         self.ctx.note("survey", stops=used, seen=sorted(seen), taken_for=dict(self.ctx.memory["taken_for"]), false_finds=self.ghosts,
                       miss_mm={i: self.w.miss_place(i) if hasattr(self.w, "miss_place") else self.off(i) for i in seen})
         return seen
@@ -386,12 +433,13 @@ class LooseEyes:
         return round(1e3 * float(np.hypot(*(mid(P) - mid(Q)))))
 
     def closer(self, item):
-        """Go and look at a thing from nearby. True if it was seen; if it isn't there, it is no longer believed to be."""
+        """Go and look at a thing from nearby. False if it isn't there."""
         if not self.w.known(item):
             return False
         before = self.w.pose(item)
         old = self.sight.get(item)
-        seen = self.note(self.view(self.w.surface_points(item).mean(0)))
+        things, clear = self.view(self.w.surface_points(item).mean(0))
+        seen = self.note(things, fresh=item)
         if item in seen:
             t = self.sight[item]
             f = self.ctx.memory.get("found_at", {}).get(item)
@@ -399,8 +447,8 @@ class LooseEyes:
                 self.found(item)
             self.ctx.note("closer look", item=item, off_mm=self.off(item), dist=round(t.dist, 2), cut=t.cut, shifted_mm=round(1e3 * float(np.hypot(*(self.w.pose(item)[0] - before[0])[:2]))))
             return True
-        self.ctx.note("not seen from here", item=item)
-        return False
+        self.ctx.note("not seen from here", item=item, clear_view=clear)
+        return not clear  # something in the way says nothing about the thing
 
     def found(self, item):
         p, R = self.w.pose(item)
@@ -433,10 +481,12 @@ class LooseEyes:
         to be in there if it doesn't show anywhere round about: the robot can't see the bottom of a hamper."""
         from vision.aim import turn_head
 
-        w, here = self.w, self.w.surface_points(item).mean(0)
+        w, P, pose = self.w, self.w.surface_points(item), self.w.pose(item)
+        here = P.mean(0)
         self.sight.pop(item, None)
         w.forget(item)
-        seen = self.note(self.view(here), only={item})
+        things, clear = self.view(here)
+        seen = self.note(things, only={item})
         turn_head(self.ctx.robot.ctrl, 0.0, 0.0)
         if item in seen:
             self.ctx.note("lies", item=item, off_mm=self.off(item), on=self.sight[item].surface)
@@ -445,6 +495,17 @@ class LooseEyes:
             P = np.array([[x, y, z] for x in (-0.05, 0.05) for y in (-0.05, 0.05) for z in (0.0, 0.05)])
             w.place(item, p + [0, 0, 0.02], R, points=p + [0, 0, 0.02] + P @ R.T)
             self.shape(item)
+        elif not clear:  # it can't look there from anywhere: it believes the thing to be where the hand let go of it
+            base = max([0.0] + [t["top"]["center"][2] for t in self.ctx.tools.items.values() if "top" in t and self._over(here, t["top"]) and t["top"]["center"][2] < here[2] + 0.02])
+            Q = np.c_[P[:, :2], np.clip(P[:, 2] - P[:, 2].min() + base, base, base + 0.06)]
+            w.place(item, [*pose[0][:2], base], pose[1], points=Q)
+            self.shape(item)
+            self.ctx.note("let go where it can't be seen", item=item, off_mm=self.off(item))
         else:
-            self.ctx.note("out of sight", item=item)
+            self.ctx.note("not where it was let go", item=item)
         return item in seen
+
+    @staticmethod
+    def _over(p, top):
+        loc = rot_about([0, 0, 1], -top["yaw"]) @ (np.asarray(p, float) - top["center"])
+        return bool(np.all(np.abs(loc[:2]) < top["half_size"]))
