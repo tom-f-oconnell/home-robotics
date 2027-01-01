@@ -301,7 +301,7 @@ PROXIES = (
     "water is a mark on 5 cm floor cells: sprayed where the nozzle points while the button is down, mopped where the pad lies flat and presses; no puddles, streaks or dirt",
     "floor dries when the task says it waited; the minutes are skipped, not simulated",
     "the mop's weights, joint, button and spray shape are guesses from shop listings, not measured",
-    "furniture, walls and the mop's place come from the simulator, not from cameras",
-    "the base goes exactly where its position says; a real one drifts by centimetres unless it corrects itself",
+    "without HOMEBOT_EYES=1, furniture, walls and the mop's place come from the simulator and the base knows exactly where it stands",
+    "with HOMEBOT_EYES=1 the head camera finds the robot's own place, the mop and the furniture; still exact: the walls and the furniture's shapes on the map, the arms' joint angles, and whether the pump runs (heard)",
     "the base is only driven the way a differential drive can move, but its wheels do not slip or leave tracks",
 )

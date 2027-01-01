@@ -26,6 +26,7 @@ contacts. A thing that is a `movable` piece of furniture without a joint is shif
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import os
 import sys
 from pathlib import Path
@@ -84,6 +85,7 @@ class HomeBelief(bl.Belief):
         self.grip = {}  # nth -> (side, pose in that hand)
         self.felt = {}  # nth -> when both fingers last touched it (s)
         self.child = {}  # nth -> (nth of what it moves with, pose in that)
+        self.still = set()  # nth of things that stay where they are though a hand grips a part of them
         robot = {int(b) for b in range(m.nbody) if m.body(int(m.body_rootid[b])).name == "base_link"}
         own = [j for j in range(m.njnt) if int(m.jnt_bodyid[j]) not in robot and m.jnt_type[j] in (2, 3)]
         self.other = {m.joint(j).name: int(m.jnt_qposadr[j]) for j in own}
@@ -173,7 +175,7 @@ class HomeBelief(bl.Belief):
         for k in [k for k in self.grip if not 0 <= d.time - self.felt.get(k, -1.0) <= GRIP_LASTS]:
             del self.grip[k]
         for k, side in {**{k: g[0] for k, g in self.grip.items()}, **self.held}.items():
-            if not self.known[k]:
+            if not self.known[k] or k in self.still:
                 continue
             H = self._hand(self.grip[k][0] if k in self.grip else side)
             if k not in self.grip:
@@ -197,6 +199,7 @@ class SeenWorld(SimpleWorld):
         self.m, self.d = self.b.bm, self.b.bd
         self.finders = {}  # item -> f(frames, item, (pos, R)) -> (pos, R) or None
         self.points = {}  # item -> points on its surface (n, 3) in its own frame, where they come from a picture
+        self.anchor = None  # an item that stands still: once seen, later looks at it correct the robot's own place instead (for rooms without furniture on the map)
         self.seen = {}  # item -> when it was last seen (simulated s)
         self.cameras, self._marks, self._things, self.log, self.seed = {}, None, None, [], seed
         self.shifts = set()  # items that are furniture but get pushed about: the robot doesn't go by them to find its own place
@@ -223,6 +226,17 @@ class SeenWorld(SimpleWorld):
             p, R = self.pose(item)
             return p + self.points[item] @ R.T
         return super().surface_points(item, per_geom)
+
+    @contextmanager
+    def stays(self, item):
+        """While this is open, the item is taken to stand where it is though a hand grips and pulls a loose part of it,
+        such as the loop of a bag in a can. Otherwise a thing gripped with both fingers moves with the hand."""
+        k = self._nth(item)
+        self.b.still.add(k)
+        try:
+            yield
+        finally:
+            self.b.still.discard(k)
 
     def place(self, item, pos, R, points=None):
         """Put down where an item is: after a look, or after feeling it. points: its surface in the room's axes, if it has
@@ -340,7 +354,7 @@ class SeenWorld(SimpleWorld):
     def look(self, items, cam="head_cam", turn=True, depth=None, sd=(0.04, 0.04, np.radians(12)), size=None) -> dict:
         """Look for the items and correct where they are. Returns {item: True if it was found}. What isn't found stays
         where it was thought to be."""
-        items = [items] if isinstance(items, str) else list(items)
+        items = sorted([items] if isinstance(items, str) else items, key=lambda i: i != self.anchor)
         if cam == "head_cam":
             self.calibrate()
             if turn:
@@ -348,7 +362,7 @@ class SeenWorld(SimpleWorld):
         self.b.refresh()
         frames, out = {}, {}
         for i in items:
-            find = self.finders.get(i)
+            find = self.finders.get(i) or (self._round if self.tools.get(i).get("profile") and self._nth(i) not in self.b.grip else None)
             want = size or getattr(find, "size", THING_PICTURE)
             if want not in frames:
                 frames[want] = self.see(cam, want, depth)
@@ -358,13 +372,43 @@ class SeenWorld(SimpleWorld):
             else:  # close to where it was last seen, or else further off
                 got = self._by_shape(frames[want], i, guess, SEEN_SD) if i in self.seen else None
                 got = self._by_shape(frames[want], i, guess, sd) if got is None else got
-            if got is not None and got is not True:  # True: the finder has put it where it belongs itself
+            if got is not None and got is not True and i == self.anchor and i in self.seen:
+                self._stand_by(i, got)
+                frames = {}  # what comes next is seen from where the robot now knows it stands
+            elif got is not None and got is not True:  # True: the finder has put it where it belongs itself
                 self.place(i, *got)
             out[i] = got is not None
             if out[i]:
                 self.seen[i] = float(self.b.d.time)
             self.log.append(dict(t=round(float(self.b.d.time), 1), item=i, cam=cam, found=out[i], before_mm=before, after_mm=self.miss(i)))
         return out
+
+    def _stand_by(self, item, got):
+        """The landmark shows up at `got`, but it hasn't moved: the robot stands otherwise than it thought."""
+        yaw = lambda R: np.arctan2(R[1, 0], R[0, 0])  # noqa: E731
+        (p, R), (q, S) = self.pose(item), got
+        self._moved_base(np.r_[p[:2], yaw(R)], np.r_[q[:2], yaw(S)], item)
+
+    def _moved_base(self, known, shown, why):
+        """Something known to be at `known` (x, y, turn) shows up at `shown`: correct where the robot stands by that."""
+        r, before = self.env.robot, self.env.robot.base_pose()
+        x, y, yaw = bl.compose(bl.compose(known, bl.inverse(shown)), np.array(before, float))
+        self.b.set_base(x, y, yaw, f"by the {why}")
+        r._carry_plans(before, r.base_pose())
+
+    def stand_by_fixed(self, body, sd=(0.03, 0.03, np.radians(3))) -> bool:
+        """Correct where the robot stands by one fixed thing of the map, such as the stand a tool goes back on: what goes there
+        then goes where the stand really is. False if it didn't show well enough."""
+        self.calibrate()
+        b = self.m.body(body).id
+        self.turn_to([self.d.xpos[b]])
+        fix = self.things().find_thing(self.b.bd, self.see("head_cam", THING_PICTURE), body, sd)
+        if not (fix and fix.sure):
+            return False
+        p, R = self.d.xpos[b].copy(), self.d.xmat[b].reshape(3, 3)
+        yaw = np.arctan2(R[1, 0], R[0, 0])
+        self._moved_base(np.r_[p[:2], yaw], np.r_[p[:2] + [fix.x, fix.y], yaw], body)  # its turn is too rough in something this small
+        return True
 
     def shows(self, item, cam="head_cam", d=None) -> float:
         """Share (0 to 1) of an item's upper rim that nothing hides from the camera, going by what the robot believes: rays through its
@@ -384,7 +428,10 @@ class SeenWorld(SimpleWorld):
         """The base has come somewhere: correct where it thinks it stands by the furniture, if there is any to see."""
         m = self.marks()
         if not m.marks.use.any():
-            return False
+            i = self.anchor
+            if i is None or i not in self.seen or np.linalg.norm(self.pose(i)[0][:2] - np.array(self.env.robot.base_pose()[:2])) > 2.0:
+                return False
+            return self.look(i)[i]
         ok = m(self.env.robot.ctrl)
         if not ok and self.b.since >= m.every:  # a small error in its turn early on a long drive: 14 cm off once. Search wider
             from vision.landmarks import look as search
@@ -392,6 +439,17 @@ class SeenWorld(SimpleWorld):
             fix = search(self.b, m.marks, m.camera, LOST_SD)
             ok = bool(fix and fix.sure)
         return ok
+
+    def _round(self, frames, item, guess):
+        """A round thing that stands upright, by its `profile` in the tool list ([height, radius] from the bottom up)."""
+        from vision.levels import find_round
+
+        if self.shows(item) < 0.25:
+            return None
+        g = find_round(frames[0], [tuple(s) for s in self.tools.get(item)["profile"]], guess[0], guess[0][2])
+        return (g.pos, guess[1]) if g is not None and g.sure else None
+
+    _round.size = (1080, 1920)  # a pixel is 1 to 2 mm there; half the picture wouldn't do
 
     def _by_shape(self, frame, item, guess, sd):
         fix = self.things().find_thing(self.b.bd, frame, self.body(item), sd)
@@ -408,6 +466,113 @@ class SeenWorld(SimpleWorld):
         q, S = self.pose(item)
         a = np.degrees(np.arccos(np.clip((np.trace(R.T @ S) - 1) / 2, -1, 1)))
         return [round(1e3 * float(np.hypot(*(q - p)[:2])), 1), round(1e3 * float(q[2] - p[2]), 1), round(float(a), 2)]
+
+
+class ColourFinder:
+    """For ctx.world.finders: where a thing with a colour of its own stands, from one colour picture. Its known shape is
+    slid and turned on the level until it covers the patch of that colour.
+
+    colour(rgb as floats) -> mask; seen(frame, p, R) -> the points (n, 3, own frame) that show, if that isn't all of its
+    surface. In a hand it may have turned about the grip a few degrees: with held_part (a test on points in its own frame),
+    that is worked out from the part that sticks out of the hand. Without, nothing is found while it is held."""
+
+    CAP = 12.0  # px: anything further off is hidden or something else
+
+    def __init__(self, world, item, colour, seen=None, size=(1080, 1920), reach=0.16, turn=np.radians(15), most_px=5.0,
+                 held_part=None):
+        self.w, self.item, self.colour, self.size, self.reach, self.turn, self.most = world, item, colour, size, reach, turn, most_px
+        p, R = world.pose(item)
+        pts = (world.surface_points(item, 250) - p) @ R
+        self.seen = seen or (lambda f, p, R: pts)
+        self.pts, self.held_part = pts, held_part
+        self.log = []
+        world.finders[item] = self
+
+    def _clear(self, eye, at):
+        """Which of these places the robot's own arms and body, whose joints it knows, don't hide from the camera."""
+        m, d = self.w.m, self.w.d
+        way = at - eye
+        far = np.linalg.norm(way, axis=1)
+        geom, dist = np.full(len(at), -1, np.int32), np.zeros(len(at))
+        own = m.body_rootid[m.geom_bodyid] == m.body_rootid[m.body("link_head_pan").id]
+        keep = m.geom_group.copy()
+        head = np.isin(m.geom_bodyid, [b for b in range(m.nbody) if "head" in m.body(b).name or b == m.cam_bodyid[m.camera("head_cam").id]])
+        m.geom_group[:] = np.where(own & ~head & (keep <= 2), 0, 5)  # the rays meet only the parts of the robot that a picture shows
+        try:
+            mujoco.mj_multiRay(m, d, eye, (way / far[:, None]).ravel(), np.array([1, 0, 0, 0, 0, 0], np.uint8), 1, -1, geom, dist, None, len(at), 10.0)
+        finally:
+            m.geom_group[:] = keep
+        return (geom < 0) | (dist > far - 0.004)
+
+    def __call__(self, frames, item, guess):
+        """What was seen before is looked for close by first. Further off (after a long drive the robot's idea of its own
+        heading is a few degrees wrong, which is 10 cm at 2 m) it has to fit twice as well."""
+        again = item in self.w.seen and self.w._nth(item) not in self.w.b.grip
+        got = self._fit(frames[0], item, guess, again, self.most)
+        return self._fit(frames[0], item, guess, False, self.most / 2) if got is None and again else got
+
+    def _fit(self, f, item, guess, again, most):
+        import cv2
+        from scipy.optimize import least_squares
+        from scipy.spatial import cKDTree
+
+        p, R = guess
+        held = self.w._nth(item) in self.w.b.grip
+        if held and self.held_part is None:
+            return None
+        part_of = self.held_part(self.pts) if held else None
+        pts = self.pts[part_of] if held else self.seen(f, p, R)
+        pts = pts[self._clear(f.pos, p + pts @ R.T)]
+        if len(pts) < 60:
+            return None
+        uv = f.project(p + pts @ R.T)
+        px = f.f / max(0.2, float((p - f.pos) @ f.R[:, 2]))  # per metre
+        h, w = f.rgb.shape[:2]
+        lo = np.maximum(uv.min(0) - self.reach * px, 0).astype(int)
+        hi = np.minimum(uv.max(0) + self.reach * px, [w, h]).astype(int)
+        if np.any(hi - lo < 10):
+            return None
+        part = self.colour(f.rgb[lo[1]:hi[1], lo[0]:hi[0]].astype(float)).astype(np.uint8)
+        v, u = np.nonzero(part)
+        if len(u) < 60:
+            return None
+        rng = np.random.default_rng(0)
+        if held:  # leave out the patch's part that belongs to what the hand hides or half hides
+            whose = part_of[cKDTree(f.project(p + self.pts @ R.T)).query(np.c_[u, v] + lo)[1]]
+            u, v = u[whose], v[whose]
+            if len(u) < 60:
+                return None
+        mask = (np.c_[u, v] + lo)[rng.permutation(len(u))[:600]].astype(float)
+        far = cv2.distanceTransform(1 - cv2.copyMakeBorder(part, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=0), cv2.DIST_L2, 5)
+        cap = lambda e: self.CAP * np.tanh(e / self.CAP)  # noqa: E731
+        sd = np.r_[np.radians([3.0, 5.0, 5.0]), 0.006, 0.004, 0.003] if held else np.array([0.02, 0.02, 0.1]) if again else np.array([0.05, 0.05, 0.25])
+
+        def pose(q):
+            if held:  # turned about its own axes, at the grip, and slid a little
+                return p + R @ q[3:], R @ cv2.Rodrigues(np.asarray(q[:3], float))[0]
+            c, s = np.cos(q[2]), np.sin(q[2])
+            return p + [q[0], q[1], 0], np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]) @ R
+
+        def res(q):
+            a, B = pose(q)
+            at = f.project(a + pts @ B.T)
+            x = cv2.remap(far, (at[:, 0] - lo[0] + 20).astype(np.float32), (at[:, 1] - lo[1] + 20).astype(np.float32), cv2.INTER_LINEAR,
+                          borderValue=self.CAP * 2).ravel()
+            back = cKDTree(at).query(mask)[0]
+            return np.r_[cap(x) / np.sqrt(len(x)), cap(np.maximum(back - 1.0, 0)) / np.sqrt(len(back)), 0.3 * q / sd]
+
+        if held:
+            starts = [np.r_[np.radians([0, a, b]), 0, 0, 0] for a in (-6, 0, 6) for b in (-6, 0, 6)]
+        else:
+            far_off = np.arange(-0.03, 0.04, 0.03) if again else np.arange(-0.06, 0.07, 0.03)
+            starts = [np.array([x, y, a]) for x in far_off for y in far_off for a in (-self.turn, 0, self.turn)]
+        starts = sorted(starts, key=lambda q: float((res(q) ** 2).sum()))[:3]
+        best = min((least_squares(res, q, x_scale=sd, diff_step=1e-3, max_nfev=25) for q in starts), key=lambda k: k.cost)
+        on = float(np.sqrt((res(best.x)[:len(pts)] ** 2).sum()))  # px, rms: how far the shape lies off the patch
+        self.log.append((round(on, 2), np.round(best.x, 3).tolist()))
+        if on > most or (again and np.hypot(*best.x[:2]) > 0.045):
+            return None
+        return pose(best.x)
 
 
 def sees(ctx) -> bool:
