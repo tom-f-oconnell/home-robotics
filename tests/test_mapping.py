@@ -193,3 +193,40 @@ def test_finds_itself_by_the_shape_of_the_walls():
     assert other[1] < best[1] - 0.12
     near = places.settle(scan(real), real + [0.08, -0.05, 0.03])  # and puts right a place that is a little off
     assert np.hypot(*(near - real)[:2]) < 0.045 and abs(near[2] - real[2]) < 0.02
+
+
+def test_lines_up_a_box_and_says_which_way_it_faces():
+    """A hood with an opening in one side, as the depth camera sees it from the front and from behind."""
+    from shape import Shape
+
+    X, Y, H, I = 0.24, 0.19, 0.38, np.eye(3)
+    walls = [((-X, 0, H / 2), (0.004, Y, H / 2), I), ((X, 0, H / 2), (0.004, Y, H / 2), I), ((0, Y, H / 2), (X, 0.004, H / 2), I),
+             ((0, 0, H), (X, Y, 0.004), I), ((0, 0, 0.03), (X, Y, 0.03), I), ((0, -Y, 0.06), (X, 0.004, 0.06), I),
+             ((-0.175, -Y, H / 2), (0.065, 0.004, H / 2), I), ((0.175, -Y, H / 2), (0.065, 0.004, H / 2), I)]
+    shape = Shape(walls, front=(0, -1))
+    cam = camera(down=math.radians(38))
+    for turned, seen in ((-math.pi / 2 - 0.3, True), (math.pi / 2, False)):  # its opening towards the robot, and away from it
+        real = np.array([1.1, 0.05, turned])
+        c, s = math.cos(real[2]), math.sin(real[2])
+        R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
+        d = cast(walls, R, real, cam) + np.random.default_rng(1).normal(0, 0.006, SIZE)
+        fit = shape.fit([(d, F, cam, np.zeros(3))], real[:2] + [0.08, -0.06])
+        assert np.hypot(*(fit.pose - real)[:2]) < 0.03
+        assert fit.sure == seen
+        if seen:
+            assert abs((fit.pose[2] - real[2] + math.pi) % (2 * math.pi) - math.pi) < math.radians(4)
+
+
+def cast(boxes, R, at, cam):
+    """Depth picture of boxes standing on a floor."""
+    h, w = SIZE
+    v, u = np.mgrid[0:h, 0:w]
+    ray = np.stack([(u - w / 2 + 0.5) / F, (v - h / 2 + 0.5) / F, np.ones((h, w))], -1) @ cam[1].T
+    z = np.where(ray[..., 2] < -1e-3, -cam[0][2] / np.minimum(ray[..., 2], -1e-3), 9.0)
+    o, r = (cam[0] - [at[0], at[1], 0]) @ R, ray @ R
+    for mid, half, _ in boxes:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            a, b = (np.array(mid) - half - o) / r, (np.array(mid) + half - o) / r
+        near, far = np.minimum(a, b).max(-1), np.maximum(a, b).min(-1)
+        z = np.where((near < far) & (near > 0), np.minimum(z, near), z)
+    return z

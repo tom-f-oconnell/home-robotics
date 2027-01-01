@@ -122,7 +122,9 @@ def setup(seed, run_dir, mood=None):
     mood = mood or os.environ.get("CAT_MOOD") or MOOD_OF_SEED[seed % len(MOOD_OF_SEED)]
     xml = room.mjcf(extra_worldbody=cw.mjcf(wand_at, clip=os.environ.get("CAT_WAND_CLIP", "1") != "0") + Cat.mjcf(xy, yaw=0.0),
                     extra_top=f"<tendon>{cw.TENDON}</tendon><equality>{Cat.hold_equality('cat_toy')}</equality>")
+    os.environ["HOMEBOT_REAR_CAM"] = "1"  # the robot can't turn round everywhere, and the cat likes to sit behind it
     env = SimpleEnv(xml, start=start, robot=robot, seed=seed, keep_out=room.keep_out)
+    os.environ.pop("HOMEBOT_REAR_CAM")
     m, d = env.model, env.data
     cat = Cat(m, d, seed=seed, mood=mood, toy="cat_toy", roam=lambda x, y: room.free_floor(x, y, 0.2))
     meter = CatMeter(m, d, cat, env.robot)
@@ -159,7 +161,7 @@ def setup(seed, run_dir, mood=None):
         w.finders["cat_wand"] = WandFinder(w, "cat_wand", "wand_cup", seed)
         held = WandInHand(w, "cat_wand", seed)
         hide = ("cat", "cat_toy", "cat_wand")
-        watch = CatSight(FloorEyes(w, hide), env.robot, on_frame=held, low=FloorEyes(w, hide, cam="base_cam"))
+        watch = CatSight(FloorEyes(w, hide), env.robot, on_frame=held, low=tuple(FloorEyes(w, hide, cam=c) for c in ("base_cam", "rear_cam")))
         # look at the middle of the rod's lower half, not at its foot
         w.turn_to = lambda points, cam="head_cam": aim_head(w, np.reshape(points, (-1, 3)).mean(0) + [0, 0, 0.35])
         env.props.update(watch=watch, wand_eyes=held)

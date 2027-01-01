@@ -147,6 +147,8 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
             spec.joint(f"joint_{s}6").range = [-wrist_limit, wrist_limit]
             spec.actuator(f"{s}6").ctrlrange = [-wrist_limit, wrist_limit]
     spec.camera("head_cam").fovy = HEAD_FOVY[head_camera()]
+    if os.environ.get("HOMEBOT_REAR_CAM") == "1":  # HYPOTHETICAL: a second base camera, at the back, for reversing with a cat about
+        spec.body("base_link").add_camera(name="rear_cam", pos=[-0.60, 0, 0.17], xyaxes=[0, 1, 0, -np.sin(0.17), 0, np.cos(0.17)], fovy=60)
     return spec
 
 

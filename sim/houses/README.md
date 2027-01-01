@@ -21,6 +21,7 @@ python sim/houses/map_house.py --house 5 --robot tall_onepost      # map it: abo
 python sim/houses/find_things.py outputs/houses/5_tall_onepost_0   # name what is in it: 12 s a picture on one CPU core
 python sim/houses/relocate.py outputs/houses/5_tall_onepost_0      # switched on anywhere: does it know where it is?
 python sim/houses/go_to.py outputs/houses/5_tall_onepost_0         # and drive to each thing by name
+python sim/houses/line_up.py --house 5 [--loose]                   # before the litter box: exactly where is it, which way does it face?
 ```
 
 ## Results, 2027-01-01
