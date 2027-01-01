@@ -451,6 +451,7 @@ On top of the rules above.
 - Factory-made safety edges start at [$94 each](https://cdn.automationdirect.com/static/specs/asosentiredges15x10assm.pdf) and need 42 N (9.4 lbf) to switch, more than I want on the cat.
 - None of this is certified safety equipment.
 - **The cover and the carrying tray don't go together.** The tray is a flat seat for a cat. Fit the tray only for chores that need it.
+- **The tub for used rags rides on that tray,** so wiping counters is one of those chores. It is 16.5 x 11.5 cm, 8.5 cm high, with its top 41.5 cm above the floor. Only damp rags go in, no open cleaning liquid, and it has to be held so that a cat can't knock it off. That hold isn't designed yet.
 
 **Does the cover get in the way?** Not for loading the simple dishwasher: `tall_onepost` got 27 of 30 items in, missing one bowl in each of three layouts, and it misses the same bowls without the cover.
 [Cat play](new_tasks/cat_play.md) passes 16 of 18 layouts with the first version of the cover and 16 of 18 without.

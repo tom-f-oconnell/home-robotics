@@ -1,5 +1,10 @@
 # Serving the cat wet food
 
+<img src="../clips/wet_food.webp" width="640" alt="The robot opens a can, turns the food out and serves it">
+
+*`tall_onepost` serves a can. Left: the whole kitchen. Right: close up. **Exact positions:** the simulator told it where things stood. It also [works by camera](#by-camera-follow-up-1-january-2027), but that
+wasn't filmed. 17x speed.*
+
 Simulation only, December 2026. Task: `homebot/tasks/serve_wet_food.json`, 16 steps. The robot puts a
 clean dish out, slides the can into a holder, pulls the lid off with a hook, runs a spoon round the food,
 turns the can over above the dish, throws the can and the lid away in a trash can that it opens with its base, and

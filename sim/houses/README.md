@@ -51,13 +51,21 @@ first mapped; its bent map then led to the straightening step, so its rows are n
 | 65, tall_onepost, before it cleared its way | 62.5% of 100.4 m² | 1.1 / 3.4 cm | 8 of 9 | 9 (one baseball bat) / 0 | 5 of 10 | 4 of 10 |
 | 65, tall_onepost | 99.3% of 100.4 m² | 1.9 / 4.3 cm | 11 of 12 | 5 (bat 3) / 0 | 7 of 10 | 6 of 10 |
 | 67, tall_onepost, three things in doorways | 99.9% of 62.6 m² | 1.7 / 4.8 cm | 13 of 15 | 0 / ball of cords | 8 of 10 | not run |
+| 77, tall_onepost, three things in doorways | 99.7% of 62.6 m² † | 3.0 / 4.6 cm | 13 of 15 | 15 (one armchair) / ball of cords | 9 of 10 | not run |
+| 85, tall_onepost, three things in doorways | 97.2% of 66.2 m² † | 1.2 / 4.4 cm | 13 of 15 | 0 / 0 | 8 of 10 | not run |
+
+† Of what could be reached with nothing on the floor; the first try saw 67.9%, see below.
 
 \* Driven before the change to how items are named, so with the older, less certain answers.
 
 - **Own place** in house 57 is measured after laying the whole map on the house as well as it goes, as straightening also turns its first pictures.
 - Mapping a house and looking at its furniture takes the robot 15 to 26 minutes and 32 to 67 m.
-- **Found** means its first answer for that name is the real thing: 94 of 118, and 14 of 20 in houses 63 and 65. House 67, new as well: 8 of 10. It may also say "not found", as
-  it does for the litter box in the last runs of 65 and 67. The drives are older than these answers.
+- **Found** means its first answer for that name is the real thing. The column has the answers as they were when the house was searched: 94 of 118 in the first
+  twelve, then 14 of 20 in houses 63 and 65, 8 of 10 in 67, 9 of 10 in 77 and 8 of 10 in 85, each new at that time. With today's naming on the same stored pictures: 138 of 168
+  in seventeen searches. It may also say "not found". The drives are older.
+- **The litter box** was missed most, found in 7 of 16: the detector would rather call it a box, and its handle or a plunger behind it counted as more looks at the same
+  thing. Now each name takes its best box from each picture, and the size counts (a closed box is about 0.5 m long): 12 of 17. These searches were used to find that out;
+  in house 85, a fresh test, it was found too.
 - **The dishwasher** was found in 5 of 12 runs until its size was counted as evidence: it is a plain grey box that the detector calls a trash can or a
   fridge, but its top is at 0.86 m and it is 0.6 m wide. Now it is found in 10 of 12, scoring 0.15 to 0.46. With the real one's sightings taken out, the
   best wrong answer scores 0.09, under the 0.12 that it takes to be believed. These runs were used to find that out, so they are no fresh test. In the other
@@ -73,8 +81,17 @@ first mapped; its bent map then led to the straightening step, so its rows are n
   - House 73, new, three things in doorways: a ball of paper and a slipper set aside. In the first try the slipper stayed, as it found nowhere to
     stand. It then got into the bedroom, but the bathroom behind has no way in for this robot even with a bare floor.
   - House 67, never used before, three things in doorways: 25.9 of 72.6 m² could be reached as they lay. It set aside a ball of paper and, at the second
-    try, a teddy bear, and saw all four rooms. But it laid the bear where it was in the way again, and then found no grasp for it, so it ended the
-    drive in the living room instead of at its start.
+    try, a teddy bear, and saw all four rooms. But it laid the bear where it was in the way again. It now lays a thing only where it shuts nothing off,
+    also behind the robot. Mapped twice more, it set aside the paper and a ball of cords each time and saw all four rooms (99.9%), once back at
+    its start with 9 of 10 items found. The drives got long, 109 m in 33 minutes and 94 m in 43: first it kept changing its mind between two things in the way,
+    which is fixed, then it tried to lift jeans, a cord and the bear, which slipped or had no grasp, though it had seen nearly everything.
+  - House 77, never used before, three things in doorways: 12.9 of 62.6 m² could be reached. First try: a toy mouse set aside, but it stood slanting against
+    the post of the kitchen door, with no room for its arms to pick up a ball of cords behind it, so it saw two of four rooms. Now it looks for a place in
+    front of the gap, about a metre off. Second try: all four rooms, but it got by the cords by running over their edge, and it turned into the
+    same armchair 15 times. It now remembers, also on the next trip, which turns ran into something.
+  - House 85, never used before, three things in doorways: 15.4 of 66.2 m² could be reached. It set aside one sock, saw 97.2% and bumped into nothing. Mapped
+    once more, with longer trips allowed: two socks and a ball of cords set aside, 97.9%, no bumps, one sock run over. In both, a towel in the
+    doorway kept it out of the bathroom, which it saw from the door only (86% and 88%): it slipped from the hand, and then no grasp fitted it.
   - Of nine kinds tried one by one, a teddy bear slipped from the hand; a can, sock, paper, two toy mice, fork, slipper and the bat went well. A crumpled
     garment wasn't tried properly: cloth is a stiff lump here.
 - In house 43 the robot can't get near six of the ten items, and in house 45 it hardly gets into the bathroom. A house without a
