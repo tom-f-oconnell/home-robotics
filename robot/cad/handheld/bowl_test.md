@@ -29,8 +29,8 @@ The tips then swap with five M3 screws each, without touching the rails.
 
 ## Before the bowls
 
-1. **Set the grip to 20 N (4.5 lbf) a finger.** Close the gripper on nothing, hook the scale to one finger pad, and pull it open. Lower or raise the
-   servo's torque limit until the finger starts to move at 4 kg (9 lb). One finger alone works against the whole servo, so that reading is twice the force of each finger in a grip.
+1. **Check the grip: 20 N (4.5 lbf) a finger.** [Run the gripper](../../handheld/README.md) with `--force 20`, close it on nothing, hook the scale to one finger pad, and pull it open.
+   The finger should start to move at about 4 kg (9 lb). If not, change `--force` until it does. One finger alone works against the whole servo, so that reading is twice the force of each finger in a grip.
    AhaRobot's model allows 40 N (9 lbf), but that twists the small carriages to about 90% of their [rated limit](https://www.lily-bearing.com/products/mgn7c1r70z0c/).
 2. **Measure how slippery each bowl is.** Lay a palm, silicone down, on a glazed plate of the same kind and tilt the plate until the palm slides. Do it dry, then wet, then wet with a
    drop of cooking oil. The simulations have assumed 56 degrees (friction 1.5).
@@ -70,7 +70,7 @@ A grip passes if it works **9 times out of 10 with every bowl, dry and wet**.
 A person holding the gripper corrects small errors without noticing, so a pass here means that the grip can work, not that the robot will do it.
 A failure is stronger evidence.
 
-**What is missing:** the program that reads the trigger and drives the gripper isn't written. Until then, the servo maker's own software can open and close it and set the torque limit.
+Record every try with [the gripper's program](../../handheld/README.md), and type what happened as a note.
 
 ## What carries over to the robot
 
@@ -85,7 +85,7 @@ A failure is stronger evidence.
 | Two printed racks, about 125 mm for 94 | 3 cm more travel for each finger |
 | A printed gear with 20 teeth for 18, and racks to match | 9 cm of travel is 382 degrees with the stock gear, more than the servo counts in its normal mode. With 20 teeth it's 344, for 10% less grip |
 
-  The racks and gear for that aren't drawn yet. The servo, carriages, screws, body, `pad_base` and near tips stay.
+  Print [`wide_gear`](print/wide_gear.stl) once and [`wide_rack`](print/wide_rack.stl) twice per gripper. In CAD they mesh over the whole 18 cm without touching anything else. The servo, carriages, screws, body, `pad_base` and near tips stay.
 - **Rails not bought yet?** 250 mm ones also fit the stock hand, and stick out 2.5 cm more on each side. A [pack of two with four carriages](https://www.amazon.com/dp/B085LLNP72),
   enough for one gripper, was $53 on 2027-01-01. Two 200 mm rails with four carriages come to $45.
 
@@ -96,6 +96,7 @@ A failure is stronger evidence.
 - **Weight:** a base and near tip have 59 cm3 of plastic, against 34 for AhaRobot's finger, so a hand gets about 30 to 60 g heavier, depending on infill.
 
 ```bash
+python -m robot.cad.handheld.wide_hand                 # the wider hand's racks and gear; --hand Astra.STEP checks how they mesh
 python -m robot.cad.handheld.pads                      # print files and pads.step
 python -m robot.cad.handheld.pads --hand Astra.STEP    # also the fit check; add --pictures for the picture instead
 ```
