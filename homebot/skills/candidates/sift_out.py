@@ -17,6 +17,8 @@ from homebot.skills.manipulation import (
 
 
 OFF_WALL = 0.010  # m the scoop stays off the tray's walls: about what a look at the tray is off by
+OVER_RIM = 0.025  # m of room over the tray's rim: a scoop that rests on it is twisted in the fingers, and then slides over the lumps
+TIP_UP = 0.007  # m above the tray's floor the tip's middle is sent to
 HELD_BACK = 0.025  # m the hand trails its orders by when the scoop is caught on something: that lane isn't combed
 
 
@@ -57,18 +59,29 @@ class _Scoop:
 
 
 def _rise(s, last, heading, steep, sink):
-    """Turn the nose up through the bed while the hand sinks by `sink` (as far as the arm gets down): level before
-    it leaves the bed, or a lump slides off the front. Then up over the bed, nose high, to shake it."""
+    """Bring the nose up, then lift the scoop over the bed, nose high, to shake it. sink="deep": the hand goes down with
+    the tip staying at the bottom, until the fingers are just above the litter, so that the scoop is nearly level before
+    it leaves the bed: nose down, a lump slides off the front. Else the hand sinks by only so many m, for arms and
+    places where it can't go down that far."""
     u = np.array([np.cos(heading), np.sin(heading), 0.0])
     pivot = last[0] - _tilt(heading, steep) @ (s.rel[0] - s.tip)  # where the tip is at the end of the push
     grip = pivot - _tilt(heading, steep) @ s.tip  # scoop's own origin: stays about where it is while the nose comes up
-    out = []
-    for deg, up in ((0.6 * steep, 0.012 - sink), (0.3 * steep - 3, 0.005 - sink), (-8, 0.012 - sink)):
+    front = lambda R: float(((s.corners @ R.T) @ u).max())  # noqa: E731
+    edge = float(grip @ u) + front(_tilt(heading, steep))
+
+    def level(deg, up=None, tip=None):
+        """The scoop's foremost edge stays where the push ended: further on it would hit the tray's wall, and further
+        back a lump would roll off into the gap. Its height: `up` from where the scoop was, or that of its tip."""
         R = _tilt(heading, deg)
-        # draw the hand back as the nose comes up, or the tip swings forward into the tray's wall
-        ahead = max(0.0, float((grip + R @ s.tip - pivot) @ u))
-        out.append(_tool_hand_pose(s.rel, grip + [0, 0, up] - u * ahead, R))
-    return out, _tool_hand_pose(s.rel, grip + [0, 0, 0.06 - sink] - u * ahead, _tilt(heading, -18))
+        up = tip + pivot[2] - float((grip + R @ s.tip)[2]) if up is None else up
+        return _tool_hand_pose(s.rel, grip + [0, 0, up] + u * (edge - float(grip @ u) - front(R)), R), up
+
+    if sink == "deep":
+        a, b = level(0.6 * steep, tip=0.003), level(13, tip=0.004)
+        out = [a[0], b[0], level(-8, b[1])[0]]
+        return out, level(-18, b[1] + 0.07)[0]
+    out = [level(deg, up)[0] for deg, up in ((0.6 * steep, 0.012 - sink), (0.3 * steep - 3, 0.005 - sink), (-8, 0.012 - sink))]
+    return out, level(-18, 0.06 - sink)[0]
 
 
 class _Tray:
@@ -87,13 +100,13 @@ class _Tray:
     def find(self, ctx):
         self.mid, self.hs, self.R = ctx.world.container_opening(self.item)
         z = float(ctx.world.pose(self.item)[0][2])
-        self.surface, self.low = z + self.lit["surface_z"], z + self.lit["floor_z"] + 0.011
+        self.surface, self.low = z + self.lit["surface_z"], z + self.lit["floor_z"] + TIP_UP
         self.yaw = float(np.arctan2(self.R[1, 0], self.R[0, 0]))
 
     def fits(self, s, tip, h, deg):
         """Whether the scoop, and the fingers on it, stay off the walls with its tip there (in the tray's axes)."""
         q = np.array([*tip, self.low - self.mid[2]]) + (s.corners - s.tip) @ _tilt(h, deg).T
-        return not np.any(np.abs(q[q[:, 2] < 0.008][:, :2]) > self.hs - OFF_WALL)
+        return not np.any(np.abs(q[q[:, 2] < OVER_RIM][:, :2]) > self.hs - OFF_WALL)
 
 
 class _Lane:
@@ -320,30 +333,37 @@ def _way_to_tip(ctx, s, cc, h, hand, ignore, swing=False):
 def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
     r = ctx.robot
     ignore = item_bodies(ctx, scoop) + tuple(ctx.world.loose_objects())
-    sink = 0.0 if getattr(r, "folding_arms", False) else 0.024
     s.look(ctx)
-    dig, rise, top = lane.poses(t, s, sink)
     find = lambda **k: r.plan({hand: dig + rise + [top]}, near=dig[2][0][:2], ignore=ignore, tol=0.01, carried=carried_bodies(ctx),
                               radii=(0.38, 0.46, 0.54), **k)
-    if find(nearest=False) is None:  # quick: is there any spot to do it from?
+    for sink in ("deep", 0.024, 0.0):
+        dig, rise, top = lane.poses(t, s, sink)
+        if find(nearest=False) is not None:  # quick: is there any spot to do it from?
+            break
+    else:
         return "no way to reach it"
+    entry["sink"] = sink
     # tucked first: with the scoop held out, the robot may not get past the container to where it has to stand
     entry["tucked"] = _tuck_scoop(ctx, s, hand, ignore)
     s.look(ctx)
-    dig, rise, top = lane.poses(t, s, sink)
-    plan = find()
-    if plan is None:
-        return "no way there from here"
-    js = plan.joint_targets[hand]  # the arm's own way of reaching each pose, checked against what stands around
-    if drive(ctx, plan.base, "to the tray"):
-        return "base stopped"
-    look(ctx, t.item)
-    t.find(ctx)
-    if s.look(ctx) > 0.003 or np.linalg.norm(lane.poses(t, s, sink)[0][1][0] - dig[1][0]) > 0.003:  # aim with what it knows now
+    for again in range(3):  # looking from there can show that the tray or scoop sits otherwise: then from a better place
+        dig, rise, top = lane.poses(t, s, sink)
+        plan = find()
+        if plan is None:
+            return "no way there from here"
+        if drive(ctx, plan.base, "to the tray"):
+            return "base stopped"
+        look(ctx, t.item)
+        t.find(ctx)
+        s.look(ctx)
         dig, rise, top = lane.poses(t, s, sink)
         q = r.reachable_here({hand: dig + rise + [top]}, ignore=ignore, tol=0.01)
-        entry["aimed_again"] = q is not None
-        js = q[hand] if q is not None else js
+        if q is not None:
+            break
+    else:
+        return "no way there from here"
+    entry["stood_again"] = again
+    js = q[hand]  # the arm's own way of reaching each pose, checked against what stands around
     if r.arm_to(hand, js[0]):
         r.move_hands({hand: dig[0]}, 0.5, joints={hand: js[0]})
     else:
@@ -357,8 +377,9 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
         dig, rise, top = lane.poses(t, s, sink)
         q = r.reachable_here({hand: dig + rise + [top]}, ignore=ignore, tol=0.01)
         if q is None:
-            entry["held_otherwise_out_of_reach"] = True
-            break
+            entry["held_otherwise_out_of_reach"] = True  # digging with the old aim would miss, or press on the rim
+            r.move_hands({hand: (dig[0][0] + [0, 0, 0.10], r.tcp_pose(hand)[1])}, 1.0, steps=3)
+            return "no way there from here"
         js = q[hand]
         r.move_hands({hand: dig[0]}, 0.6, steps=2, joints={hand: js[0]})
     h = lane.h + t.yaw

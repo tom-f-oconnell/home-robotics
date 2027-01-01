@@ -377,15 +377,21 @@ class ColourFinder:
         return (geom < 0) | (dist > far - 0.004)
 
     def __call__(self, frames, item, guess):
+        """What was seen before is looked for close by first. Further off (after a long drive the robot's idea of its own
+        heading is a few degrees wrong, which is 10 cm at 2 m) it has to fit twice as well."""
+        again = item in self.w.seen and self.w._nth(item) not in self.w.b.grip
+        got = self._fit(frames[0], item, guess, again, self.most)
+        return self._fit(frames[0], item, guess, False, self.most / 2) if got is None and again else got
+
+    def _fit(self, f, item, guess, again, most):
         import cv2
         from scipy.optimize import least_squares
         from scipy.spatial import cKDTree
 
-        f, (p, R) = frames[0], guess
+        p, R = guess
         held = self.w._nth(item) in self.w.b.grip
         if held and self.held_part is None:
             return None
-        again = item in self.w.seen and not held  # it may have been knocked a little, no more
         part_of = self.held_part(self.pts) if held else None
         pts = self.pts[part_of] if held else self.seen(f, p, R)
         pts = pts[self._clear(f.pos, p + pts @ R.T)]
@@ -436,7 +442,7 @@ class ColourFinder:
         best = min((least_squares(res, q, x_scale=sd, diff_step=1e-3, max_nfev=25) for q in starts), key=lambda k: k.cost)
         on = float(np.sqrt((res(best.x)[:len(pts)] ** 2).sum()))  # px, rms: how far the shape lies off the patch
         self.log.append((round(on, 2), np.round(best.x, 3).tolist()))
-        if on > self.most or (again and np.hypot(*best.x[:2]) > 0.045):
+        if on > most or (again and np.hypot(*best.x[:2]) > 0.045):
             return None
         return pose(best.x)
 
