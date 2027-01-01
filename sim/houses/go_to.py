@@ -23,29 +23,14 @@ sys.path[:0] = [p for p in (str(HERE), str(HERE.parents[1] / "robot" / "mapping"
 import house as hs  # noqa: E402
 from map_house import CELL, reachable  # noqa: E402
 import yaml  # noqa: E402
+from arrive import before, line_up  # noqa: E402
 from explore import Explorer  # noqa: E402
 from find_things import ITEMS, load  # noqa: E402
 from places import Follow, Places  # noqa: E402
-from route import HEAD, STEP, Routes  # noqa: E402
+from route import Routes  # noqa: E402
 from sim_base import SimBase, free_start  # noqa: E402
+from shape import Shape  # noqa: E402
 from slam import compose, inverse, wrap  # noqa: E402
-
-
-def stand_before(r, e, st, thing, gap=(0.30, 1.0)):
-    """The reachable place nearest by from which the robot faces the thing, close up, with nothing between."""
-    c, half = np.array(thing["location"]["pos"][:2]), np.array(thing["size_m"][:2]) / 2
-    xs, ys = r.f.centre(np.arange(r.N) * STEP, np.arange(r.N) * STEP)
-    X, Y = np.meshgrid(xs, ys)
-    off = np.hypot(np.maximum(np.abs(X - c[0]) - half[0], 0), np.maximum(np.abs(Y - c[1]) - half[1], 0))
-    best = None
-    for h in range(16):
-        turn = np.abs(wrap(np.arctan2(c[1] - Y, c[0] - X) - HEAD[h]))
-        ok = (off > gap[0]) & (off < gap[1]) & (turn < 0.45) & np.isfinite(r.dist3[h])
-        cost = np.where(ok, r.dist3[h] + 2.0 * off + 3.0 * turn, np.inf)
-        k = int(cost.argmin())
-        if np.isfinite(cost.flat[k]) and (best is None or cost.flat[k] < best[0]):
-            best = (cost.flat[k], np.ravel_multi_index((h, *np.unravel_index(k, cost.shape)), r.dist3.shape))
-    return best and best[1]
 
 
 def main():
@@ -91,7 +76,7 @@ def main():
             print(rows[-1], flush=True)
             continue
         for again in range(2):
-            ok = e.go(lambda r: stand_before(r, e, None, known[name]), name, most=70)
+            ok = e.go(lambda r: before(r, known[name]["location"]["pos"], np.array(known[name]["size_m"]) / 2), name, most=70)
             if ok or e.last == "took too long":
                 break
             e.map.felt.clear()  # what it bumped into on the last trip may shut it in
@@ -120,6 +105,14 @@ def main():
         rows.append(dict(name=name, within_reach=near[name], right=bool(best[0] < 1.0 and best[1] < 45), arrived=ok or e.last, gap_cm=round(100 * best[0]), off_deg=round(best[1], 1),
                          knows_its_place_cm=round(100 * math.hypot(*(e.pose - q)[:2]), 1), driven_m=round(e.total, 1)))
         print(rows[-1], flush=True)
+        if name == "litter box" and ok:  # cleaning it needs its place to 3 cm and 8 degrees
+            t = next(t for t in h.things if t.name == name)
+            k = h.m.body(t.body).id
+            fit = line_up(e, Shape.of_bodies(h.m, [t.body], front=(0, -1)), c)
+            R, p = h.d.xmat[k].reshape(3, 3), h.d.xpos[k]
+            q = compose(inverse(b.true), (p[0], p[1], math.atan2(R[1, 0], R[0, 0])))
+            rows[-1]["lined_up"] = dict(sure=fit.sure, off_cm=round(100 * math.hypot(*(fit.pose - q)[:2]), 1), off_deg=round(abs(math.degrees(wrap(fit.pose[2] - q[2]))), 1))
+            print("  lined up:", rows[-1]["lined_up"], f"score {fit.score:.2f}, next best {fit.rival:.2f}", flush=True)
     (a.folder / "go_to.json").write_text(json.dumps(dict(started_in=h.truth.room_of(*at[:2]), bumped=b.touched, ran_over=sorted(b.ran_over), trips=rows), indent=1))
     print(f"{sum(r['right'] for r in rows)} of {len(rows)}; bumped into {b.touched or 'nothing'}, ran over {sorted(b.ran_over) or 'nothing'}")
 

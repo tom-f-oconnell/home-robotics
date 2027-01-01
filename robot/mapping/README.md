@@ -12,6 +12,7 @@ draws a map, keeps track of where it is on it, and then looks for the things its
 | `explore.py` | Where to go next: to the nearest wide place where the known floor ends |
 | `places.py` | Finding itself after being switched on in a home it has mapped, and keeping its place there |
 | `things.py` | Names for what stands in the home, from OWLv2, asked for by name and not trained on these things |
+| `shape.py`, `arrive.py` | On arrival: exactly where a thing of known shape stands and which way it faces, for a chore to start from |
 
 None of it reads anything from the simulator. A real robot needs the five calls listed at the top of `explore.py`.
 
