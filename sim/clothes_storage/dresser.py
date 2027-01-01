@@ -173,6 +173,8 @@ def block_xml(it: Item, mass: float) -> str:
 
 
 SEGMENTS = 7
+LIMP = {}  # kind -> hinge stiffness of a piece that isn't folded (drop_in.py)
+BY_MIDDLE = set()  # kinds held by the middle of the piece, so that half of it hangs down on each side of the hand
 
 
 def carried_xml(kind: str, style: str, held: str = "spine", rgb=(0.1, 0.45, 0.45)) -> str:
@@ -184,7 +186,19 @@ def carried_xml(kind: str, style: str, held: str = "spine", rgb=(0.1, 0.45, 0.45
     w, l, t = size
     mass = TYPES[kind][2]
     s = l / SEGMENTS
-    stiff = 0.02 if style == "flat" else 0.10  # N*m/rad per hinge; est., a filed bundle is thicker
+    stiff = LIMP.get(kind, 0.02) if style == "flat" else 0.10  # N*m/rad per hinge; est., a filed bundle is thicker
+
+    if kind in BY_MIDDLE:  # the middle plate is as thick as both halves, which lie on each other.
+        # The halves don't touch each other (conaffinity 0): stiff plates side by side brace each other and stand up like a wall, cloth doesn't
+        def half(i, n, z):
+            hinge = f'<joint name="garment_h{i}" type="hinge" axis="1 0 0" pos="0 {-s / 2:.5f} 0" stiffness="{stiff}" damping="{min(stiff, 0.004)}" range="-1.6 1.6" limited="true"/>'
+            return (f'<body name="garment_{i}" pos="0 {s:.5f} {z}">' + hinge
+                    + _box(f"garment_g{i}", (w, s * 0.98, t), (0, 0, 0), (*rgb, 1), f'mass="{mass / SEGMENTS:.5f}" conaffinity="0" {SOFT}')
+                    + (half(i + 1, n - 1, 0) if n > 1 else "") + "</body>")
+        n = SEGMENTS // 2
+        return ('<body name="garment" pos="0 0 5"><freejoint name="garment_free"/>'
+                + _box("garment_g0", (w, s * 0.98, 2 * t), (0, 0, 0), (*rgb, 1), f'mass="{mass / SEGMENTS:.5f}" {SOFT}')
+                + half(1, n, 0.52 * t) + half(1 + n, n, -0.52 * t) + "</body>")
 
     def seg(i):
         name = "garment" if i == 0 else f"garment_{i}"

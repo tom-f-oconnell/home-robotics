@@ -165,6 +165,9 @@ Runs stopped early are not in the table: three when a dragged mop wet the floor 
 after spot 15, twice), and one halfway, dry, when the user asked to focus on the cheaper robot (pitch_onepost, layout 1, 17 of 32 spots).
 The last fixes, going back for gaps and less room for the chair, were tried on pitch_onepost only in short runs, which passed.
 
+Finished 2027-01-01 at 22:10 UTC, 18.5 hours after it was asked for, most of it waiting for whole-room runs. No questions to the user.
+Layout 1 has not been run from start to end since the last fix. A short run there, with one spot mopped, hung up the mop and brought the chair back (5 mm off).
+
 ### What went wrong on the way
 
 | What | Why | Fix |
@@ -203,5 +206,5 @@ The last fixes, going back for gaps and less room for the chair, were tried on p
 - The arms' joint angles, and feeling whether the fingers touch something.
 - The robot knows at once whether the pump runs, as if it heard it.
 - The simulated walls are 1 m high, so that one can look in. An arm higher than that could pass through them unnoticed. The pressing arm plans
-  with full-height walls; the other moves do not.
+  with full-height walls; the other moves do not. In the last two whole rooms (tall_onepost) nothing would have touched a full-height wall.
 - Plain colours and even light. No glare from a wet floor, and no clutter.
