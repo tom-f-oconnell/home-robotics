@@ -172,7 +172,7 @@ class WandInHand:
         b.child.pop(self.kt, None)  # it hangs on a string and no longer moves as one with the rod
         got = self._toy(frame, tip)
         if got is not None:
-            self.toy_seen = float(b.d.time)
+            self.toy_seen = self.w.seen[self.toy] = float(b.d.time)
             self.log["toy"] += 1
         else:
             last = b.get(self.kt)[0]

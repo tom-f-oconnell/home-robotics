@@ -48,15 +48,25 @@ HOMEBOT_EYES=1 python -m homebot.run play_with_cat --robot tall_onepost --seeds 
 
 | What | How | Measured, both onepost robots |
 | --- | --- | --- |
-| Cat | 5 small pictures a second. What has a colour the map doesn't have there, is thick enough, and by depth (or by standing on the floor, further off) isn't flat. Counts once seen twice. The head turns after it (`homebot/cat_eyes.py`) | robot standing still, 6 layouts: seen in 209 of 210 pictures, 3 to 10 cm off usually, 15 at most; room without a cat: 1 false sighting in 105 pictures, before the seen-twice rule |
+| Cat | 5 small pictures a second. What has a colour the map doesn't have near there, is thick enough, and by depth (or by standing on the floor) isn't flat. Counts once seen twice. The head turns after it, and two ordinary cameras low on the base, front and back, see under the arms and behind the robot (`homebot/cat_eyes.py`) | robot standing still: usually 5 to 10 cm off, 34 at most. During one whole play: seen in 525 of 540 pictures. Room without a cat, the robot 1 degree wrong about where it stands: 1 false sighting in 252 pictures |
 | Wand in its holder | a line of the rod's colour, after lining the picture up on the furniture (`homebot/wand_eyes.py`). Told only: on the cabinet, within about 10 cm (1 sigma) | 36 of 36 looks from 1.0 to 1.2 m, usually under 8 mm off, 18 at most |
-| Rod and toy in play | the same small pictures: the rod as a line, which gives how it turned between the fingers; the toy by its colour, on the floor or at the string's length | see the runs below |
+| Rod and toy in play | the same small pictures. Rod: every angle it may have turned to between the fingers is compared with the picture, and many pictures are added up. Toy: by its colour, on the floor or at the string's length | one play on `pitch_onepost` (layout 3): rod's tip 1.4 cm off in the middle case and 2.5 cm in the worst tenth, toy 2.3 and 11 cm |
 
 While the cat is out of sight the base only creeps, over floor it has just seen to be empty, and low arms likewise. The
-head turns 90 degrees to either side, so the robot can't see behind itself: it doesn't back up with the cat lost. Turning on the spot at a creep is allowed.
+base turns to face the way it is going when it can't see the floor there. Turning on the spot at a creep is allowed, and so
+are the last 2.5 cm of a drive.
+
+The camera at the back of the base is not on any robot design yet (`HOMEBOT_REAR_CAM=1`, set by this task). The head turns
+90 degrees to either side, so without it a cat that sat down behind `tall_onepost` stopped the robot for good.
 
 A first version went by depth alone. It looked perfect (240 of 240) until it was tried in a room without a cat, where it
-saw one in nearly every picture, at the edges of furniture. Test a detector without the thing too.
+saw one in nearly every picture, at the edges of furniture. Test a detector without the thing too, and with the robot a little wrong
+about its own place: with 1 degree of error the next version saw furniture legs as cats in 41 of 171 pictures, because a shifted leg
+covers mostly floor on the map. Parts made of the same stuff now share their colours.
+
+Other lessons: the robot's own arm hid the cat from the head for a third of the play, which no better detector can fix. One picture hardly
+shows whether the rod points towards or away from the camera, and a pulled string bends it, so the best single fit was up to
+30 degrees wrong.
 
 Whole runs by camera: not finished yet.
 
@@ -64,7 +74,8 @@ Whole runs by camera: not finished yet.
 
 - The base and arms slow down so that they can stop before a cat running at 3 m/s gets there
   (`homebot/animals.py`). The base stops with the cat within 70 cm, the arms with it within 35 cm. No sighting of the cat for
-  0.6 s: nothing moves.
+  0.6 s: nothing moves, or by camera a creep of 10 cm/s over floor just seen to be empty. Turning on the spot at a creep is allowed
+  with the cat 45 cm away or more.
 - During play the base stands still, the hand is at 84 cm and the rod's tip aims to stay above 45 cm.
 - The toy moves away from the cat, not at it. With the cat at the robot, darting stops and the rod goes up.
 - A pull is answered with slack. A pull that goes on for 6 s makes the hand let go.

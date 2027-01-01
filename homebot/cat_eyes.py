@@ -130,6 +130,14 @@ class FloorEyes:
             if at is None or self._behind(at, z0):
                 continue
             away = at - f.pos[:2]
+            v, u = np.nonzero(here)
+            side = z.shape[1] - 1
+            inside = (v >= v.max() - 4) & (u > 12) & (u < side - 12)
+            if not self.stereo and (u.min() < 3 or u.max() > side - 3) and not inside.any():
+                # It goes on downwards outside the picture, so this may be a tail in the air: it can be nearer than it looks.
+                # Where a paw stands inside the picture, its place is known
+                away = away * min(1.0, 0.7 / max(np.linalg.norm(away), 1e-6))
+                at = f.pos[:2] + away
             far = float(np.hypot(np.linalg.norm(away), f.pos[2]))
             thick = px * far / f.f
             if px >= 4 and thick >= THICK and far < FAR:
@@ -141,7 +149,9 @@ class FloorEyes:
         f, p = self.frame, np.array([[*xy, 0.10]])
         u, v = np.round(f.project(p)[0]).astype(int)
         h, w = z0.shape
-        return bool(0 <= u < w and 0 <= v < h and z0[v, u] < ((p - f.pos) @ f.R)[0, 2] - 0.4)
+        if not (0 <= u < w and 0 <= v < h):  # what was seen stood above that place, so it isn't a cat on the floor there
+            return bool(np.linalg.norm(xy - f.pos[:2]) > 1.5)
+        return bool(z0[v, u] < ((p - f.pos) @ f.R)[0, 2] - 0.4)
 
     def _odd(self, rgb, geom):
         """Pixels of a colour that nothing on the map has within a few pixels of there. Each thing's own colour comes from the
