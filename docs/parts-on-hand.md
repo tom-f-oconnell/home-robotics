@@ -40,7 +40,7 @@ If all but the last two work out, that's about $486 less from the guide, minus $
 | Jetson Nano 2GB | Too small for the vision models |
 | Raspberry Pi 4B, at least 3 in all (one 4 GB, the others not checked) | Cameras and motor commands, not vision models |
 | Raspberry Pi ribbon cameras, and an Arducam B0120 multi-camera adapter | Early grasp recordings; the adapter reads one camera at a time |
-| DSSERVO 20 kg servos (2 or more), mightyZAP L12-40PT-3 actuator, MG90S servos | Test gripper only; they can't replace the Feetech servos |
+| DSSERVO 20 kg·cm servos (2 or more), mightyZAP L12-40PT-3 actuator, MG90S servos | Test gripper only; they can't replace the Feetech servos |
 | Wantai 57BYGH420-2 stepper (NEMA 23) | Probably too weak for a lift |
 | Adafruit 324 steppers (2 or 3), JGY-370 12 V worm motor | Side projects |
 | A4988, DRV8825, SparkFun L6470 and Pololu VNH5019 drivers | Side projects |
