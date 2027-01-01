@@ -21,7 +21,7 @@ I found no wiring diagram, fuse, battery chemistry, battery current limit, batte
     MUJOCO_GL=egl python sim/power/energy.py --robot tall_onepost --chore unload --seed 3
     python sim/power/budget.py
 
-Realistic dishwasher, wide fingers for loading:
+Realistic dishwasher, wider hand for loading:
 
 | Run | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
