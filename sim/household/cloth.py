@@ -26,10 +26,11 @@ HEIGHT = GRIP_H + LINK * LINKS  # as it hangs
 HOLDS = 4.0  # g of water per g of cloth before it drips. ASSUMED (makers claim up to 7 or 8 when soaked)
 PRESSED = 1.5  # g/g it still holds while fingers or a hand press on it: above this, pressing makes it drip. ASSUMED
 EVEN_S = 4.0  # s for water to even out between neighbouring links. ASSUMED
+HARD = 'solref="0.008 1"'
+SQUASH = 'priority="1" solref="-300 -3" solimp="0.95 0.95 0.001"'  # four layers give way by about a millimetre for every 2 to 3 N. ASSUMED
 MU = 0.5  # wet cloth on a counter. ASSUMED
-SPREAD = 0.003  # m: cloth squeezed out beyond the fingertips on each side
-FINGER = 0.010  # m: how thick a fingertip is, 5 to 10 mm up
-SWATH = GRIP_T + 2 * FINGER + 2 * SPREAD  # m wiped across the opening of the fingers
+SPREAD = 0.003  # m: how far beyond a fingertip's sides the folded rag still presses
+PRESSED_W = 0.026 + 2 * SPREAD  # m wiped by one stroke outwards
 COLOURS = {"soap": "0.25 0.55 0.85 1", "water": "0.95 0.8 0.35 1", "plain": "0.75 0.75 0.78 1"}
 
 
@@ -37,7 +38,7 @@ def rag(name, pos, yaw=0.0, rgba=COLOURS["plain"]) -> str:
     """A rag hanging from its fold, free to move; pos is its origin."""
     kg = DRY_G / 1000
     share = kg / (2 * GRIP_H + 2 * LINKS * LINK)  # per metre of strip
-    soft = f'rgba="{rgba}" friction="{MU} 0.005 0.0001" solref="0.008 1" condim="4"'
+    soft = f'rgba="{rgba}" friction="{MU} 0.005 0.0001" {HARD} condim="4"'
     look = f'rgba="{rgba}" contype="0" conaffinity="0" mass="0" group="1"'
     out = [f'<geom name="{name}_grip" type="box" size="{v(GRIP_W / 2, GRIP_T / 2, GRIP_H / 2)}" mass="{share * 2 * GRIP_H:.5g}" {soft}/>']
     for s in (-1, 1):  # the strip's edges, beyond the fingers
@@ -50,9 +51,9 @@ def rag(name, pos, yaw=0.0, rgba=COLOURS["plain"]) -> str:
             out.append(f'<body name="{name}_{side}{k}" pos="{at}">')
             if k == 0:
                 out.append(f'<joint name="{name}_{side}{k}t" type="hinge" axis="0 0 1" range="-85 85" limited="true" damping="0.0006" armature="2e-6"/>')
-            out.append(f'<joint name="{name}_{side}{k}" type="hinge" axis="1 0 0" range="-115 115" limited="true" damping="0.0006" armature="2e-6" '
+            out.append(f'<joint name="{name}_{side}{k}" type="hinge" axis="1 0 0" range="{-160 if k == 0 else -115} {160 if k == 0 else 115}" limited="true" damping="0.0006" armature="2e-6" '
                        f'stiffness="0.0008" springref="{s * 12 if k == 0 else 0}"/>'
-                       f'<geom name="{name}_{side}{k}" type="box" size="{v(WIDTH / 2, T / 2, LINK / 2 - 0.001)}" pos="{v(0, 0, -LINK / 2)}" mass="{share * LINK:.5g}" {soft}/>')
+                       f'<geom name="{name}_{side}{k}" type="box" size="{v(WIDTH / 2, T / 2, LINK / 2 - 0.001)}" pos="{v(0, 0, -LINK / 2)}" mass="{share * LINK:.5g}" {soft.replace(HARD, SQUASH)}/>')
             end += "</body>"
         out.append(end)
     a = yaw / 2
@@ -74,7 +75,7 @@ def no_self_contact(names) -> str:
 
 # ------------------------------------------------------------------ where they are kept
 PITCH, SLOT, WALL, FLOOR = 0.062, 0.016, 0.003, 0.004  # m between rags (a fingertip goes down on each side), gap of a slot, walls
-BOX_H = LINK * LINKS + FLOOR + 0.006  # the fold stands out at the top
+BOX_H = LINK * LINKS + FLOOR - 0.014  # the fingers close above the walls
 
 
 def box(name, pos, yaw, n) -> str:
@@ -115,7 +116,7 @@ def tub(name, pos, yaw, half=(0.080, 0.055), h=0.085, fixed=True) -> str:
 
 def item(name, **more) -> dict:
     return dict(id=name, name="microfiber rag", kind="tool", sim_body=name, size_m=[GRIP_W, GRIP_T, GRIP_H], mass_kg=DRY_G / 1000,
-                grasp_points=dict(top=dict(pos=[0.006, 0, LOOSE + 0.003 + 0.015], approach=[0, 0, -1], opening=[0, 1, 0])),  # fingertips 3 mm above its lower edge
+                grasp_points=dict(top=dict(pos=[0.006, 0, LOOSE + 0.001 + 0.015], approach=[0, 0, -1], opening=[0, 1, 0])),  # fingertips 1 mm above its lower edge
                 uses=["wipe or dust a surface, dry or damp"], limits=["Machine wash, no fabric softener: it clogs the fibres."], **more)
 
 
