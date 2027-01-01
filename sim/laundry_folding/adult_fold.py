@@ -444,6 +444,13 @@ class Adult:
             k = self.plan_keys()
             strip = min(STRIP, float(np.ptp(k[[0, 1, 4, 5], 0].reshape(2, 2).mean(0))) - 2 * MIN_FLAP)
             self.take_over(first)
+            if self.ends_done:  # the hem's third lies on the middle one: only the shoulders are left
+                c = self.plan_cloth()
+                lo, hi = np.quantile(c[:, 1], [0.005, 0.995])
+                up = 1 if self.plan_keys()[:2, 1].mean() > 0.5 * (lo + hi) else -1
+                self.end_over(up, 0.5 * (lo + hi))
+                self.park()
+                return
         for side in range(min(first, 3) - 1, 2):
             i, ys = self.side_hands()
             if (self.edge(ys[0]) or 0) < TABLE["x"][0] + 0.015 and self.sleeve_in():
@@ -675,7 +682,7 @@ def main():
                     " this fold in a cut recording (cloth_mm, fold, event) of the same garment, and go on from there; long trousers and T-shirts from any fold, shorts only the ends")
     ap.add_argument("--before", default=None, metavar="CUT_NPZ", help="with --ends-from, if that recording itself went on from another:"
                     " the one that has the first fold")
-    ap.add_argument("--ends-done", type=int, default=0, help="with --ends-from on long trousers: this many ends (0 to 2) are over already in that recording")
+    ap.add_argument("--ends-done", type=int, default=0, help="with --ends-from: this many ends (long trousers 0 to 2, T-shirt 0 or 1) are over already in that recording")
     ap.add_argument("--end-lift", type=float, default=Adult.end_lift, help="how high the ends are carried, as a share of how far")
     ap.add_argument("--stretch", type=float, default=1.0, help="times the cloth's usual stretch stiffness")
     ap.add_argument("--iterations", type=int, default=fn.ITERATIONS, help="of the cloth solver; more are needed for stiffer cloth")
