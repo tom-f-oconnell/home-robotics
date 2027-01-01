@@ -129,10 +129,19 @@ def _rag_in(ctx, hand):
     return it if it and "rag" in ctx.tools.get(it).get("name", "") else None
 
 
-def tuck_rag(ctx, hand, z=1.30):
-    """Up, clear of everything that stands on the counter, and in close, for driving along it."""
+FOLDED_BACK = (-0.2, 1.0, -1.5)  # rad: shoulder, elbow, wrist; the hand is then within 14 cm of the base's middle
+
+
+def tuck_rag(ctx, hand, z=1.30, aside=False):
+    """Up, clear of everything that stands on the counter, and in close, for driving along it. aside: folded up over the robot's own
+    base, where it doesn't meet the wall behind a shallow top."""
     r = ctx.robot
     r.raise_arm(hand, max(0.0, z - r.tcp_pose(hand)[0][2]))
+    if aside:
+        q = np.array(r.home_joints(hand))
+        q[1:4] = FOLDED_BACK if hand == "right" else np.negative(FOLDED_BACK)
+        if r.swing_to(hand, q, carried=carried_bodies(ctx)):
+            return
     r.swing_to(hand, r.home_joints(hand), carried=carried_bodies(ctx))
 
 
@@ -586,6 +595,10 @@ def wipe_top(ctx, surface: str, kind: str = "soap", hand: str = "right"):
     n = int(np.ceil((hi[0] - lo[0] - 0.026) / LANE))
     xs = [float(x) for x in np.linspace(lo[0] + 0.013, hi[0] - 0.013, n + 1)]
     ignore = item_bodies(ctx, rag)
+    shallow = 2 * h[1] < 0.55  # m: the folded hand is carried about 0.5 m in front
+    if shallow or r.tcp_pose(hand)[0][2] < 1.25:  # or it couldn't be raised beside the tap
+        _back_off(ctx, 0.25)
+        tuck_rag(ctx, hand, aside=shallow)
     missed, errs, done, n_stands, t0 = [], [], 0.0, 0, r.d.time
     for near in (None, (-0.03, 0.07)):  # then what was left out once more, from right in front of it, where the arm manages nearly everything
         again = [m for m in missed if m[3] in ("no place to stand", "no stroke found", "no clear route")]
@@ -613,7 +626,7 @@ def wipe_top(ctx, surface: str, kind: str = "soap", hand: str = "right"):
             d_, m_ = _strokes(ctx, hand, mine, blocks, lo[1], hi[1], z, ignore, errs)
             done += d_
             missed += m_
-            tuck_rag(ctx, hand)  # high enough to pass over what stands there
+            tuck_rag(ctx, hand, aside=shallow)  # high enough to pass over what stands there
     _back_off(ctx, 0.25)
     want = done + sum(q - p for _, p, q, _ in missed)
     e = np.abs(errs) * 1000 if errs else np.full(1, 99.0)
@@ -691,7 +704,7 @@ def _strokes(ctx, hand, xs, blocks, y0, y1, z, ignore, errs):
 OWN = ("rag_box", "soap_bottle")  # stand there for this chore: wiped around, but nothing to ask the person about
 
 
-def _flag(ctx, item, surface, code, words, m2):
+def _flag(ctx, item, surface, code, words, m2, chore="wipe_counters"):
     """Put what stayed on the counter on the household's map, for the person to look at."""
     home, ids = ctx.memory.get("home"), ctx.memory.setdefault("home_ids", {})
     if home is None:
@@ -701,20 +714,22 @@ def _flag(ctx, item, surface, code, words, m2):
     if item not in ids:
         ids[item] = home.see(e["name"], pos=[float(v) for v in p], size=e["size_m"], yaw=float(np.arctan2(R[1, 0], R[0, 0])), on=surface).id
     if home.may_move(ids[item], default="none") != "no":
-        home.flag(ids[item], chore="wipe_counters", code=code, why=words, surface=surface, blocked_m2=m2)
+        home.flag(ids[item], chore=chore, code=code, why=words, surface=surface, blocked_m2=m2)
 
 
 @skill(start="both hands are empty; fresh rags in their box, room in the tub", success="every top was wiped with each kind of rag, and what was moved stands where it stood",
        recovery="call it again for the tops that were missed", status="candidate", tags=("cloth", "wipe", "clean", "tidy"))
-def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str = "laundry_hamper"):
+def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str = "laundry_hamper", wetness: str = "damp", spare: str | None = None,
+                  chore: str = "wipe_counters"):
     """Wipe counters one after the other. What is small and moves about goes onto the next top meanwhile, and back afterwards. Each pass has its
-    own fresh damp rag. What can't or mustn't be moved is wiped around and flagged on the map (ctx.memory["home"], a home_objects.Home)."""
+    own fresh damp rag. What can't or mustn't be moved is wiped around and flagged on the map (ctx.memory["home"], a home_objects.Home).
+    spare: the top that takes the small things, if not the next one. chore: what the map calls it."""
     from .set_aside import can_move, put_anywhere, set_aside, set_back
 
     r, checks, rows, moved, flagged = ctx.robot, [], {}, {}, {}
     for n, top in enumerate(tops):
         t0, out = r.d.time, []
-        other = tops[(n + 1) % len(tops)]
+        other = spare or tops[(n + 1) % len(tops)]
         for k, (x0, x1, y0, y1) in sorted(_stands_on(ctx, top).items(), key=lambda q: q[1][2]):  # the front ones first
             _look(ctx, k if k not in OWN else None)
             yes, why = can_move(ctx, k)
@@ -732,15 +747,15 @@ def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str 
             if k in OWN:
                 continue
             flagged[k] = {"on": top, "code": why[0], "why": why[1], "blocked_m2": round(float((x1 - x0) * (y1 - y0)), 3)}
-            _flag(ctx, k, top, why[0], why[1], flagged[k]["blocked_m2"])
+            _flag(ctx, k, top, why[0], why[1], flagged[k]["blocked_m2"], chore)
         t1 = r.d.time
         rows[top] = {"moved": out, "aside_s": round(t1 - t0)}
         for kind in kinds:
             if len(ctx.memory.setdefault("used_rags", [])) >= ctx.tools.get("used_rags")["holds"]:
                 checks += empty_used_cloths(ctx, hamper).checks
             t1 = r.d.time
-            for fn in (fetch_cloth, dampen_cloth):
-                res = fn(ctx)
+            for fn, how in ((fetch_cloth, {}), (dampen_cloth, {"wetness": wetness})):
+                res = fn(ctx, **how)
                 if not res.ok:
                     break
             tap = next((c for c in res.checks if c.name == "tap_shut_deg"), None)
@@ -778,4 +793,4 @@ def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str 
         ctx.note("counter wiped", top=top, **rows[top])
     checks += empty_used_cloths(ctx, hamper).checks
     home = ctx.memory.get("home")
-    return SkillResult.from_checks(checks, "wipe:", {"tops": rows, "moved": moved, "flagged": flagged, "summary": home.summary("wipe_counters") if home is not None else ""})
+    return SkillResult.from_checks(checks, "wipe:", {"tops": rows, "moved": moved, "flagged": flagged, "summary": home.summary(chore) if home is not None else ""})

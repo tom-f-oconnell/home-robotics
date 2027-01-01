@@ -25,6 +25,7 @@ chores:
   clear_floor:                {needs: any, leaves: used, hands: [right]}
   mop_room:                   {needs: any, leaves: used, hands: [right, left]}
   dust_room:                  {needs: any, leaves: used, hands: [right, left]}
+  dust_damp:                  {needs: any, leaves: used, hands: [right, left]}
   play_with_cat:              {needs: any, leaves: used, hands: [right, left]}
   clear_print_bed:            {needs: any, leaves: same, hands: [right, left]}
   wipe_counters:              {needs: clean, leaves: food, hands: [right, left], food: true}

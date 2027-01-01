@@ -617,3 +617,36 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
         ctx.note("dusted and tidied", top=name, **rows[name])
     checks += holding_checks(ctx, tool, [hand])
     return SkillResult.from_checks(checks, "dust:", {"tops": rows, "moved": moved, "flagged": flagged, "summary": home.summary("dust_shelves") if home is not None else ""})
+
+
+PASS_UNDER = 1.12  # m: a rag hanging from the raised hand passes above this
+
+
+@skill(start="both hands are empty; fresh rags in their box, room in the tub", success="every open top that may get damp was wiped with a fresh, slightly damp rag, and what was moved stands where it stood",
+       recovery="call it again for the tops that were missed", status="candidate", tags=("dust", "cloth", "wipe"))
+def dust_damp(ctx, tops: list, spare: str | None = None, hamper: str = "laundry_hamper"):
+    """Dust open tops with a slightly damp rag from the sink, a fresh one for each. Small things wait on `spare` meanwhile (default: another
+    top, not the one with the rag box, where the arm works). Only for tops the household's list says may get damp (damp_ok): not bare or waxed
+    wood, paper, electronics. Shelves with a board above, and tops with a tall thing that stays (a table lamp), are for the dry duster: the arm
+    can't pass over that with a rag hanging down."""
+    from .rags import _stands_on, wipe_counters
+    from .set_aside import can_move
+
+    why = {}
+    for t in tops:
+        e = ctx.tools.get(t)
+        tall = [k for k in _stands_on(ctx, t) if not can_move(ctx, k)[0] and ctx.world.surface_points(k)[:, 2].max() > PASS_UNDER]
+        if not e.get("damp_ok"):
+            why[t] = "must not get damp"
+        elif e["top"].get("ceiling"):
+            why[t] = "a board above it"
+        elif tall:
+            why[t] = f"{tall[0]} is too tall to pass over"
+    yes, no = [t for t in tops if t not in why], why
+    if spare is None:
+        spare = next((t for t, e in ctx.tools.items.items() if "top" in e and t not in tops and "rag_box" not in _stands_on(ctx, t)), None)
+    if not yes:
+        return SkillResult(False, [Check("start_may_get_damp", False, no, source="robot")], "start:not_for_damp", {"dry_duster": no})
+    res = wipe_counters(ctx, yes, ("water",), hamper, wetness="slightly damp", spare=spare, chore="dust_shelves")
+    res.outputs["dry_duster"] = no
+    return res
