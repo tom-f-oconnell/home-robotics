@@ -153,6 +153,41 @@ kept every real thing but one (a shoe by its mat, last look round).
   now searches wider: 14 of 14 tries ended within 3 mm (12 of 14 before).
 - White and grey things on the grey cabinet, and small grey things beside a wall, are the hardest to see.
 
+## Follow-up: bumping into things, and false sightings (2027-01-01)
+
+Separate from the times above. The coordinator asked for it (not Tom), 09:07 UTC; no questions to Tom.
+
+What the 12 runs by camera showed, and what changed (only with `HOMEBOT_EYES=1`, unless it says otherwise):
+
+| Cause | Change |
+| --- | --- |
+| The base went past or stopped 14 to 20 mm from furniture and shoes, less than it can be wrong about its place, and then leaned on them for 10 s or more | It prefers ways and places with 7 cm to spare and takes tighter ones only when they are much shorter (`Navigator.room`) |
+| It didn't notice it was pushing, because it kept moving | A drive stops when the wheels push 60 N more than they need for 0.04 s (an undisturbed drive reads up to 21 N). It backs off the way it came, looks where it is and finds another way (`AhaRobotSim.bump_force`; on a real robot the motor current) |
+| The first grasp missed, or a finger landed on the thing, because its place came from an earlier, farther look | One more look from where it stands, just before the hand goes down; if the thing is over 1 cm from where it seemed, it plans again (`LooseEyes.glance`) |
+| The hand dipped about 1 cm as it stopped and its fingertips met the cabinet | The last 2 cm are a separate, slower move (also without the camera) |
+| The arm brushed what stood beside the place for the held thing | Arms and hands, fingers aside, keep 15 mm off everything where they work |
+
+Found in the runs below, and fixed as they came up:
+
+| What happened | Change |
+| --- | --- |
+| The base pushed a T-shirt along for half a minute: a glimpse of one corner had replaced the earlier view of the whole shirt | A piece of something seen whole before no longer replaces it |
+| A toy mouse was set down inside an open box on the cabinet and carried off with it: the camera had seen only the box's rim | The room inside an open box doesn't count as free |
+| The base stopped so close to a sock that it found no way out, and every step after that failed | It backs out the way it came, then plans again |
+| Pieces of the shoes on their mat counted as false things on the floor; a shirt with the arm in front of it counted as two things | Both are now told apart from false sightings |
+
+False sightings are no longer thrown out by the simulator. The robot believes what looks like something in the household, or what shows from
+two places at least 30 cm apart, or what looks only roughly like something it knows when no clear second view was to be had; before it gives up on anything else it goes there to look again (up to eight times a round). Something real that it doesn't believe is
+unknown to it, and something it believes in that isn't there makes the floor count as not clear.
+
+Whole runs in rooms not used before, without the simulator's help on false sightings. Code changed between the rounds and once within the second:
+
+| Room | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| 12 | toy brick set down by the cabinet where the hand couldn't get at it again, and a real bottle not believed in, so the vacuum met both; base touched the bottle (51 N) | floor clear, everything home or back; the base pushed the T-shirt along (73 N), no furniture hit |
+| 13 | floor clear; cat's mouse carried off in the box; base turned into the toy basket (110 N) and stopped within 0.3 s | floor clear; cat's mouse not put back, the fingers pressed on the cabinet twice reaching for it (91 N); base brushed a door frame (10 N) |
+| 14, 15 | under way | under way |
+
 ## Choices made instead of asking
 
 | Choice | Why |
