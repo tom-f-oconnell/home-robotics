@@ -1,6 +1,6 @@
 # Developing a new task: instructions
 
-**Version 0.1-draft, 1 January 2027.** Not in force yet: the user hasn't approved it. Change the version with every edit, since each task's log records it.
+**Version 0.2-draft, 1 January 2027.** Not in force yet: the user hasn't approved it. Change the version with every edit, since each task's log records it.
 
 The aim is a chore that would plausibly work on the real robot, in as little time as possible. Work on `tall_onepost`. A stage ends at its "good enough", not when it's perfect.
 
@@ -8,7 +8,8 @@ The aim is a chore that would plausibly work on the real robot, in as little tim
 
 - Log the request, every stage and every run with [`tools/devlog.py`](new_task_dev-time_benchmarking.md#logging-a-task).
 - Look for skills, scenes and things to reuse in `homebot/skills`, `sim/household` and `sim/rooms`.
-- Write the final checks now: what must be true at the end, and what must never happen (spills, hard contact, touching the cat). If a check turns out wrong later, say so in the log and score older runs again.
+- Write the final checks now, **computed from the simulator's state**: what must be true at the end, and what must never happen (spills, hard contact, touching the cat). They alone decide pass or fail. The checks may use exact
+  positions at every stage; the robot's own decisions may not from stage 4. If a check turns out wrong later, say so in the log and score older runs again.
 - Set aside three layouts for stage 3 and three more for stage 4. Don't look at them until then.
 - Start the **shortcut list**: everything the simulator does or knows for the robot, such as exact positions, a thing that is glued, moved or opened by itself, or extra friction. Add to it as you go.
 
@@ -25,7 +26,8 @@ The aim is a chore that would plausibly work on the real robot, in as little tim
 - Take the shortcuts off the list one at a time, the most doubtful first. Give a reason for each that stays.
 - Suspect the simulator when something works or fails oddly. Look at the contact before tuning the robot around it.
 - Test one step from a saved state instead of the whole chore. Run layouts side by side.
-- After stages 2 and 4, have someone who didn't write the code judge a video: a fresh session, or the user.
+- After stages 2 and 4, have someone who didn't write the code look at a video of a run that passed: a fresh session, or the user. This is to find what no check covers. Turn each problem found into a check; the look itself
+  never changes a score.
 - If a fault survives three fixes, stop and change the method.
 - Ask the user only what would change the goal. Otherwise choose, and note the choice.
 

@@ -101,6 +101,9 @@ class Belief:
         self.since = 0.0  # m driven, and turned as if on a circle of 1 m, since it last made sure
         self.driven = 0.0  # m, in all
         self.mounts, self.learned = {}, {}  # per camera: how wrong it is about where that sits, and what it has worked out about it
+        self.hang = {}  # side -> f(arm's six joints) -> m the hand hangs because its mount gives; from vision/arm_calibration.py
+        self._arms = {s: (np.array([m.joint(f"joint_{s}{k}").qposadr[0] for k in range(1, 7)]), m.actuator(f"{s}1").id) for s in "rl"}
+        self._hung, self._hung_at = {}, {}
         self.seed = seed
         self.eyes = None  # called on arrival by grasping.drive_base: eyes(ctrl), see vision/landmarks.py
         self.looking = False
@@ -173,6 +176,8 @@ class Belief:
         c, s = np.cos(a), np.sin(a)
         vx, vy = bd.ctrl[self.vel[0]], bd.ctrl[self.vel[1]]
         d.ctrl[self.vel[0]], d.ctrl[self.vel[1]] = c * vx - s * vy, s * vx + c * vy
+        for s_ in self.hang:  # the lift makes up for what the hand hangs
+            d.ctrl[self._arms[s_][1]] -= self._hangs(s_)
         self._push()
         mujoco.mj_step(m, d)
         self._roll()
@@ -180,6 +185,13 @@ class Belief:
             self.refresh()
         else:
             self._places()
+
+    def _hangs(self, s):
+        """m the hand on side s is higher than its lift and joints say. Worked out again when the arm has moved by half a degree."""
+        q = self.d.qpos[self._arms[s][0]]
+        if s not in self._hung or np.abs(q - self._hung_at[s]).max() > 0.01:
+            self._hung[s], self._hung_at[s] = self.hang[s](q), q.copy()
+        return self._hung[s]
 
     def _push(self):
         """Hand on the outside forces a script changed on the copy. All others stay as the real
@@ -241,6 +253,8 @@ class Belief:
         bd.qvel[:] = d.qvel
         bd.time = d.time
         bd.qpos[self.base] = self.at
+        for s_ in self.hang:
+            bd.qpos[self._arms[s_][0][0]] += self._hangs(s_)
         if len(self.adr):
             e = self.err.copy()
             if self.held:
@@ -265,6 +279,8 @@ class Belief:
         m.opt.sleep_tolerance = bm.opt.sleep_tolerance
         q = bd.qpos.copy()
         q[self.base] = d.qpos[self.base]
+        for s_ in self.hang:
+            q[self._arms[s_][0][0]] -= self._hangs(s_)
         t = np.zeros(4)
         for k, r in enumerate(self.adr):
             e = inverse(self.err[k])
