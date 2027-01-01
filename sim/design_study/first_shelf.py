@@ -553,7 +553,8 @@ def run_awake(ctrl, seconds):
     cycle.run_awake(ctrl, seconds)
 
 
-def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, release=0.05):
+def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, release=0.05, pushes=(0.0, 0.006, -0.006, 0.0)):
+    # pushes: m higher, for each time it is pushed in, until it is seen to be in
     # aside: a bowl goes to one side of the bay, so that a second one fits
     m, d = env.model, env.data
     b = m.body(it.name).id
@@ -674,8 +675,8 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, 
         tip = 0.006  # fingertips past the TCP
         Rp = g.tcp_frame(Y, [1.0, 0, 0])  # fingers side by side
         g.close_gripper(ctrl, S, seconds=0.6)
-        pushes = 0
-        for dz in (0.0, 0.006, -0.006, 0.0):  # again if the fingers slip over or under the rim
+        done = 0
+        for dz in pushes:  # again if the fingers slip over or under the rim
             if plate:
                 floor = d.xpos[b][2] - spec.dims[1] / 2  # real plates sink into the one below
             if plate and t in MESHES:  # and have a thin rim at the top, front up while they lean on the stack
@@ -689,10 +690,10 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, 
                       shelf=Shelf(ctrl, it.name, None),
                       **(dict(push=20.0, keep=15) if others else {}))  # a plate drags its stack along
             if pl is None:
-                if not pushes:
+                if not done:
                     tr.notes.append(f"no base pose for the push: {stats}")
                 continue
-            pushes += 1
+            done += 1
             base, qs, _ = pl
             tr.stage = "push in"
             g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
@@ -703,10 +704,10 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, 
             ctrl.run(0.5)
             if d.xpos[b][1] - r > edge - 0.005 or d.xpos[b][2] < zone.lo[2]:
                 break
-        if not pushes:
+        if not done:
             return False
-        if pushes > 1:
-            tr.notes.append(f"pushed {pushes} times")
+        if done > 1:
+            tr.notes.append(f"pushed {done} times")
     run_awake(ctrl, 1.0)
     c, Rf = d.xpos[b], d.xmat[b].reshape(3, 3)
     r = spec.dims[0] if plate else spec.dims[1]

@@ -10,8 +10,10 @@ draws a map, keeps track of where it is on it, and then looks for the things its
 | `floor_map.py` | The floor map: 5 cm squares that are bare, taken or not yet seen |
 | `route.py` | Ways for the base on that map. It drives ahead and turns on the spot |
 | `explore.py` | Where to go next: to the nearest wide place where the known floor ends |
+| `tighten.py` | After the drive: straightens the map if its parts don't agree, which happens in large homes |
 | `places.py` | Finding itself after being switched on in a home it has mapped, and keeping its place there |
 | `things.py` | Names for what stands in the home, from OWLv2, asked for by name and not trained on these things |
+| `shape.py`, `arrive.py` | On arrival: exactly where a thing of known shape stands and which way it faces, for a chore to start from |
 
 None of it reads anything from the simulator. A real robot needs the five calls listed at the top of `explore.py`.
 
@@ -23,6 +25,9 @@ None of it reads anything from the simulator. A real robot needs the five calls 
 - **Recognised places are checked against the wheels.** Floor boards look alike, and RTAB-Map once matched a picture exactly one
   board off, which moved the robot by 58 cm. A match that moves it further than its wheels can have slipped, or that
   puts the walls in view somewhere other than on the map's walls, is now refused (`Slam._judge`, `Explorer._fit`).
+- **A large map is straightened at the end.** In a 108 m² house turning errors of a tenth of a degree added up to a map bent by 18 and 35 cm,
+  with no single wrong match. Comparing pictures of the same corner taken at different times brings that down to 5 and 12 cm. Maps of smaller homes
+  were fine and got slightly blurred by it, so it only acts when a tenth of those comparisons are off by more than 5 cm (`tighten`).
 - **Forks and socks are seen by colour.** At 2 m the depth is rougher than a sock is high. A small patch that differs from the floor
   round it counts as a thing; shadows, rugs and the joints between floor boards don't (`odd_coloured`). What has the floor's own colour and
   is lower than about 4 cm is missed.
@@ -31,4 +36,6 @@ None of it reads anything from the simulator. A real robot needs the five calls 
 - **The head also looks up**, and once the floor is known the robot goes round to see all furniture from within 2.4 m
   (`Explorer.inspect`). At its usual tilt the head sees the floor, and cuts off dishwashers and counters.
 - **After being switched on, only what stands on the floor counts** for finding itself (`places.py`). RTAB-Map's own recognition
-  works from spots where the robot has been; from four others it never became sure, or matched floor boards.
+  works from spots where the robot has been; from four others it never became sure, or matched floor boards. Counters and wallpaper repeat too, so an
+  answer is refused when the walls seen all round fit clearly better elsewhere on the map. Where pictures say nothing, the walls decide alone.
+- **It remembers the small moves it has tried near a place.** Planner and freeing moves used to undo each other until time was up.

@@ -5,14 +5,53 @@ floor; `pick_up`, `put_in`, `put_on` and `put_back_where_found` know nothing abo
 from __future__ import annotations
 
 import numpy as np
+from scipy.spatial import Delaunay, QhullError
 
 from ..core import Check, Context, SkillResult, skill
 from ..robot import rot_about, tcp_frame
 from ..simple_env import CHASSIS
 from ..loose import eyes_for, home_of
-from .manipulation import carried_bodies, drive, holding_checks, item_bodies, park_idle
+from .manipulation import carried_bodies, drive as drive_straight_there, holding_checks, item_bodies, park_idle
 
 DOWN = np.array([0.0, 0.0, -1.0])
+
+
+def drive(ctx: Context, goal, label: str = "base"):
+    """As _drive, and when something pushes the base on the way: back off the way it came, look where it is, find another way."""
+    for k in range(3):
+        fail = _drive(ctx, goal, label)
+        if not fail or fail.outputs["drive"].get("stopped") != "bumped" or k == 2:
+            return fail
+        r = ctx.robot
+        ctx.note("bumped", label=label, at=[round(v, 3) for v in r.base_pose()], felt=round(r.felt))
+        back, r.bump_force, keep = r.trail[-8:][0], None, r.bump_force
+        r._drive_leg(*back, speed=0.1, timeout=4.0)
+        r.bump_force = keep
+        ctx.world.arrived()
+    return fail
+
+
+def _drive(ctx: Context, goal, label: str):
+    """Drive to a base pose; None once there. On a long way the wheels can lead the robot 14 cm astray, enough to hit a door
+    frame or a table. So when it goes by its own eyes it stops about every 1.2 m to see where it is."""
+    if eyes_for(ctx):
+        for _ in range(4):
+            x, y, _a = ctx.robot.base_pose()
+            way = ctx.robot.path_to(*goal, carried=carried_bodies(ctx))
+            if way is None or np.hypot(goal[0] - x, goal[1] - y) < 1.6:
+                break
+            for wx, wy, wyaw in way:  # the first stretch that is long
+                long = float(np.hypot(wx - x, wy - y))
+                if long > 1.6:
+                    wx, wy = x + 1.2 / long * (wx - x), y + 1.2 / long * (wy - y)
+                if long > 0.5:
+                    break
+                x, y = wx, wy
+            if np.hypot(wx - goal[0], wy - goal[1]) < 0.3 or drive_straight_there(ctx, (wx, wy, wyaw), "part of the way"):
+                break
+    return drive_straight_there(ctx, goal, label)
+
+
 TIP = 0.025  # m the fingertips reach past the TCP
 FINGER_W = 0.024  # m, half the width of a finger along the hand's x
 FINGER_T = 0.040  # m, room a finger needs beside the thing (its thickness and some spare)
@@ -162,6 +201,8 @@ def survey_loose(ctx: Context, on: str = "floor", save_as: str = "to_pick", belo
     ctx.memory[save_as] = list(found)
     img = ctx.rec.snapshot("survey", cameras=["top"]) if ctx.rec else []
     left = [i for i in found if i not in (ignore or [])]
+    if E and E.fooled:
+        left.append(f"something at {E.fooled}")
     checks = [Check("floor_clear" if expect_clear else "things_found", (not left) if expect_clear else True, found,
                     "nothing" if expect_clear else None, "sim_state", real_robot="a detector on the head camera while driving through the room")]
     return SkillResult.from_checks(checks, "survey:", {"found": found, "have_a_home": home, "no_home": [i for i in found if i not in home], "image": img})
@@ -207,6 +248,7 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
     log, last = [], None
     if E and not E.sure(item):  # from across the room it was only roughly seen
         E.closer(item)
+    glances = 0
     short = 0  # times the hand couldn't be brought over it: the base had come to stand otherwise than planned
     while len(log) - short < tries:
         if E and log and "gap_mm" in log[-1]:  # it slipped: where is it now?
@@ -230,6 +272,8 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
         options = [{"xy": c["pos"][:2], "yaw": float(np.arctan2(c["R"][1, 1], c["R"][0, 1])), "z_low": c["pos"][2], "z_high": c["pos"][2] + 0.25,
                     "cost": 12 * (c["cost"] - near[0]["cost"])} for c in near]
         plan = r.plan_down(hand, options, ignore=item_bodies(ctx, item), carried=carried_bodies(ctx), stats=stats, floor_points=_floor_points(ctx, item))
+        if plan is None and r.back_out():  # it stands so close to something that no way out is clear
+            plan = r.plan_down(hand, options, ignore=item_bodies(ctx, item), carried=carried_bodies(ctx), stats=stats, floor_points=_floor_points(ctx, item))
         if plan is None:
             ctx.note("no place to stand", item=item, **{k: str(v) for k, v in stats.items()})
             log.append({"why": "nowhere to stand", "stats": {k: str(v) for k, v in stats.items()}})
@@ -239,6 +283,12 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
             log.append({"why": "did not get there"})
             last = fail
             break
+        if E and glances < 2:
+            glances += 1
+            moved = E.glance(item)
+            if moved > 0.01:
+                ctx.note("not quite where it seemed", item=item, mm=round(moved * 1000), off_mm=E.off(item))
+                continue
         grasp = near[plan["option"]]
         pos = grasp["pos"]
         lay = ctx.world.pose(item)
@@ -256,7 +306,8 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
             r.move_down_up(hand, plan, pos[2] + 0.30, 0.8)
             r.fold_arm(hand)
             continue
-        err = r.move_down_up(hand, plan, pos[2], 0.6, goal=pos[:2])
+        r.move_down_up(hand, plan, pos[2] + 0.02, 0.6)  # the last bit slowly: the hand dips a little as it stops
+        err = r.move_down_up(hand, plan, pos[2], 0.4, goal=pos[:2])
         gap = r.close_gripper(hand)
         if E:
             E.gripped(item, lay, pos, hand)
@@ -412,6 +463,18 @@ def _outline(points):
     return best[1:]
 
 
+def _filled(xy, step=0.02):
+    """Points all over the ground a thing covers, seen from above, from points on it. Of an open box the camera may
+    have seen the rim alone, and the room inside is not free."""
+    xy = np.asarray(xy, float)
+    lo, hi = xy.min(0), xy.max(0)
+    grid = np.stack(np.meshgrid(*(np.arange(a, b, step) for a, b in zip(lo, hi))), -1).reshape(-1, 2)
+    try:
+        return np.concatenate([xy, grid[Delaunay(xy).find_simplex(grid) >= 0]])
+    except QhullError:  # all in a line
+        return xy
+
+
 def _reaches_floor(ctx: Context, item: str, surface: str) -> bool:
     """Whether a thing's cable is long enough to hang from that top down to the floor, in the vacuum's way."""
     long = (ctx.tools.get(item).get("looks") or {}).get("length") or 0.0
@@ -434,7 +497,7 @@ def free_spots(ctx: Context, item: str, surface: str, step=0.04, margin=0.02, ga
     cable = _reaches_floor(ctx, item, surface)
     c, Rz = np.array(t["center"], float), rot_about([0, 0, 1], t["yaw"])
     others = [ctx.world.surface_points(o) for o in ctx.world.loose_objects() if o != item]
-    others = [(o[:, :2] - c[:2]) @ Rz[:2, :2] for o in others if o[:, 2].min() < c[2] + 0.05 and o[:, 2].max() > c[2]]
+    others = [_filled((o[:, :2] - c[:2]) @ Rz[:2, :2]) for o in others if o[:, 2].min() < c[2] + 0.05 and o[:, 2].max() > c[2]]
     bx, by, _ = ctx.robot.base_pose()
     out = []
     for k in range(4):
@@ -710,22 +773,6 @@ def go_to(ctx: Context, place: str):
         if h not in ctx.memory.get("held", {}):
             ctx.robot.fold_arm(h)  # stays as it is if there is no clear way to fold
     goal = (loc["pos"][0], loc["pos"][1], np.radians(loc.get("yaw_deg", 0.0)))
-    if eyes_for(ctx):  # its wheels lead it 14 cm astray on a long way, enough to hit a door frame: stop on the way to look where it is
-        for _ in range(4):
-            x, y, _a = ctx.robot.base_pose()
-            way = ctx.robot.path_to(*goal)
-            if way is None or np.hypot(goal[0] - x, goal[1] - y) < 1.6:
-                break
-            for wx, wy, wyaw in way:  # the first stretch that is long
-                long = float(np.hypot(wx - x, wy - y))
-                if long > 1.6:
-                    f = 1.2 / long
-                    wx, wy = x + f * (wx - x), y + f * (wy - y)
-                if long > 0.5:
-                    break
-                x, y = wx, wy
-            if np.hypot(wx - goal[0], wy - goal[1]) < 0.3 or drive(ctx, (wx, wy, wyaw), "part of the way"):
-                break
     fail = drive(ctx, goal, f"to {place}")
     if fail and fail.outputs["drive"].get("stopped") == "stalled":  # ran into something: back off a little and look for another way
         ctx.robot.push_ahead(-0.10)

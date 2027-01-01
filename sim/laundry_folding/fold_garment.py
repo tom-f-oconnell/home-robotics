@@ -856,7 +856,7 @@ class Episode:
         self.stage = f"fold {self.folds_done + 1}" + (" again" if again else "")
         hover = {s: grab[s] + [0, 0, 0.06] for s in sides}
         away = {s: drop[s] + [0, 0, 0.08] for s in sides}  # as far as release() lifts
-        self.grabs = grab
+        self.grabs, self.slid_on, self.from_side = grab, floor, under_edge
         k = len(via[sides[0]])
         tilt = [tip * (1 - (i + 1) / (k + 1)) for i in range(k)] if under_edge else [0.0] * k  # on the way over
         if under_edge:

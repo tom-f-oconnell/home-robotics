@@ -30,6 +30,7 @@ SQUEEZE = 0.02  # how far past closed the gripper may be commanded (m per finger
 CLOSE_SPEED = 0.05  # m/s: how fast each finger closes (commanded; a hobby-servo gripper manages about this)
 PROBE = "homebot_probe"  # name of the measuring box (see clearance_to_box)
 PARK_SWING = 1.0  # rad: shoulder angle of an arm parked at its own side (AhaRobot's folded arm then clears the front)
+BUMP_TWIST = 40.0  # N m at the wheels that count as much as AhaRobotSim.bump_force
 CLEARANCE = 0.02  # m kept between the robot (and what it carries) and everything else while the base drives
 SELF_ROOM = 0.012  # m a planned pose keeps between the robot's own parts (a pose that only just clears gets pushed into)
 SELF_GUARD = 0.004  # m: move_hands refuses a commanded pose that leaves less than this between the robot's own parts
@@ -153,6 +154,7 @@ class AhaRobotSim(Robot):
         self.keep_out = keep_out  # (x, y, yaw) -> True if the base may not stand there
         self.planned: dict[str, Pose] = {}  # last commanded TCP pose per hand (for planned vs actual)
         self.last_drive: dict = {}  # what the last drive_to did, and why it stopped if it did
+        self.bump_force = None  # N: a drive stops when something pushes the base harder than this (on hardware: wheel motor current)
         self.navigator = None  # homebot.nav.Navigator(): routes for a base that can't move sideways, round clutter
 
     def _on_step(self, m, d):
@@ -735,6 +737,7 @@ class AhaRobotSim(Robot):
         if not hasattr(self, "_mc"):
             self._mc = copy.copy(self.m)
             self._mc.geom_margin[:] = np.maximum(self._mc.geom_margin, CLEARANCE)
+            self._margins, self._reach = self._mc.geom_margin.copy(), CLEARANCE
             self._dc = mujoco.MjData(self._mc)
             self._robot_ids = g.robot_bodies(self.m)
             self._subtrees = {}
@@ -763,13 +766,16 @@ class AhaRobotSim(Robot):
             self._subtrees[key] = (mask, adrs)
         return self._subtrees[key]
 
-    def near_things(self, base, carried=()) -> dict:
+    def near_things(self, base, carried=(), reach=CLEARANCE) -> dict:
         """{(geom, geom): distance} for every pair of (robot, or a body it carries) and
-        (anything else but the ground) that would be closer than CLEARANCE with the base
+        (anything else but the ground) that would be closer than `reach` with the base
         at `base`, the arms as they are now and the carried bodies moving with the base.
         On hardware this is the planner's collision check against its map of the room."""
         d = self.d
         mc, dc = self._checker()
+        if reach != self._reach:
+            mc.geom_margin[:] = np.maximum(self._margins, reach)
+            self._reach = reach
         mask, adrs = self._moving(carried)
         b0 = self.base_pose()
         dc.qpos[:] = d.qpos
@@ -791,12 +797,30 @@ class AhaRobotSim(Robot):
         g1, g2, dist = dc.contact.geom1[:n], dc.contact.geom2[:n], dc.contact.dist[:n]
         m1, m2 = mask[g1], mask[g2]
         other = np.where(m1, g2, g1)
-        sel = np.flatnonzero((m1 != m2) & (dist < CLEARANCE) & ~self._is_plane[other])
+        sel = np.flatnonzero((m1 != m2) & (dist < reach) & ~self._is_plane[other])
         out = {}
         for i in sel:
             k = (int(g1[i]), int(g2[i]))
             out[k] = min(out.get(k, 1.0), float(dist[i]))
         return out
+
+    def arm_near(self, d, ignore=(), room=0.015):
+        """(link, thing): a part of an arm or hand, fingers aside, that would be closer than `room` to something with the robot posed as in d; None if none is."""
+        mc, dc = self._checker()
+        if self._reach < room:
+            mc.geom_margin[:], self._reach = np.maximum(self._margins, room), room
+        dc.qpos[:] = d.qpos
+        mujoco.mj_kinematics(mc, dc)
+        mujoco.mj_collision(mc, dc)
+        arm = {b for b in self._robot_ids if self.m.body(b).name.startswith("link_") and self.m.body(b).name[6] != "7"}
+        skip = set().union(*(g.subtree(self.m, n) for n in ignore)) if ignore else set()
+        for c in dc.contact[:dc.ncon]:
+            a, b = int(self.m.geom_bodyid[c.geom1]), int(self.m.geom_bodyid[c.geom2])
+            if b in arm:
+                a, b = b, a
+            if a in arm and b not in self._robot_ids and b not in skip and c.dist < room:
+                return self.m.body(a).name, self.m.body(b).name
+        return None
 
     def clearance_to_box(self, center, half, R, base=None, far=1.0):
         """Smallest distance from any colliding part of the robot to the box (centre and
@@ -805,6 +829,7 @@ class AhaRobotSim(Robot):
         Computed from joint positions alone (forward kinematics), so the real robot can
         do the same from its encoders, wheel odometry and its own model."""
         mc, dc = self._checker()
+        mc.geom_margin[:], self._reach = self._margins, CLEARANCE
         gid = mujoco.mj_name2id(mc, mujoco.mjtObj.mjOBJ_GEOM, PROBE)
         if gid < 0:
             raise RuntimeError("the model has no probe geom (build it with attach_aharobot)")
@@ -947,11 +972,12 @@ class AhaRobotSim(Robot):
         path = self.path_to(x, y, yaw, carried)
         return None if path is None else self.path_cost([self.base_pose()] + path)
 
-    def _drive_leg(self, x, y, yaw, speed=0.4, accel=0.5, yaw_accel=1.5, timeout=15.0) -> str | None:
+    def _drive_leg(self, x, y, yaw, speed=0.4, accel=0.5, yaw_accel=1.5, timeout=15.0, blind=None) -> str | None:
         """Drive one leg with rate-limited velocity commands, as a real base would be (the
         same law as grasping.drive_base). Returns None on arrival, or why it stopped: it
         gives up after 0.6 s of commanding motion and getting almost none (pushing on
-        something; on hardware: wheel odometry against the command, or motor current)."""
+        something; on hardware: wheel odometry against the command, or motor current).
+        blind: give up after this many seconds held up by not seeing the floor ahead."""
         m, d = self.m, self.d
         names = ("base_x", "base_y", "base_yaw")
         aid = [m.actuator(j).id for j in names]
@@ -960,6 +986,12 @@ class AhaRobotSim(Robot):
         speed, accel, yaw_accel = speed * self.pace, accel * self.pace, yaw_accel * self.pace
         v_prev = np.zeros(3)
         stalled, why = 0.0, "timeout"
+        mass = float(m.body_subtreemass[m.jnt_bodyid[m.joint("base_x").id]])
+        unit, turned = np.zeros(m.nv), np.zeros(m.nv)
+        unit[dof[2]] = 1.0
+        mujoco.mj_mulM(m, d, turned, unit)
+        inertia = float(turned[dof[2]])  # of all it carries about its turning point
+        pushed, self.trail = 0.0, [self.base_pose()]
         steps, held, allowed = int(timeout / self.pace / dt), 0.0, None
         if self.guard is not None:
             steps *= 6  # slowed down for the cat, and held up by it
@@ -991,6 +1023,9 @@ class AhaRobotSim(Robot):
                     if held > self.guard.patience:
                         why = "cat in the way"
                         break
+                    if blind is not None and held > blind and self.guard.out_of_sight:
+                        why = "can't see ahead"
+                        break
             dv = v - v_prev
             dv[:2] *= min(1.0, acc * dt / max(float(np.hypot(dv[0], dv[1])), 1e-12))
             dv[2] = np.clip(dv[2], -yacc * dt, yacc * dt)
@@ -998,6 +1033,16 @@ class AhaRobotSim(Robot):
             for a, vv in zip(aid, v):
                 d.ctrl[a] = vv
             self.ctrl.run(dt)
+            if self.bump_force is not None:
+                if i % 25 == 0:
+                    self.trail.append(self.base_pose())
+                extra = float(np.hypot(*(d.actuator_force[aid[:2]] - mass * dv[:2] / dt)))
+                twist = abs(float(d.actuator_force[aid[2]]) - inertia * dv[2] / dt) * self.bump_force / BUMP_TWIST
+                self.felt = max(getattr(self, "felt", 0.0), extra, twist)
+                pushed = pushed + dt if max(extra, twist) > self.bump_force else 0.0
+                if pushed > 0.04:
+                    why = "bumped"
+                    break
             got = d.qvel[dof]
             lin, ang = float(np.hypot(v[0], v[1])), abs(float(v[2]))
             if (lin > 0.05 and np.hypot(got[0], got[1]) < 0.2 * lin) or (ang > 0.15 and abs(got[2]) < 0.2 * ang):
@@ -1070,7 +1115,9 @@ class AhaRobotSim(Robot):
             self.last_drive.update(stopped="no clear route", blocked_by=self.last_route_block)
             return False
         for wx, wy, wyaw in path:
-            why = self._drive_leg(wx, wy, wyaw)
+            why = self._drive_leg(wx, wy, wyaw, blind=3.0)
+            if why == "can't see ahead":
+                why = self._facing_leg(wx, wy, wyaw, carried)
             if why:
                 self.last_drive.update(stopped=why, at=[round(v, 3) for v in self.base_pose()])
                 break
@@ -1079,6 +1126,22 @@ class AhaRobotSim(Robot):
         arrived = bool(np.hypot(b1[0] - x, b1[1] - y) < 0.01 and abs(_wrap(b1[2] - yaw)) < 0.02)
         self.last_drive["arrived"] = arrived
         return arrived
+
+    def _facing_leg(self, x, y, yaw, carried=()) -> str | None:
+        """A leg sideways or backwards that stopped because the robot can't see the floor there: turn to face that way,
+        go, and turn back, if there is room for that."""
+        b = self.base_pose()
+        to = float(np.arctan2(y - b[1], x - b[0]))
+        if np.hypot(x - b[0], y - b[1]) > 0.05 and abs(_wrap(to - b[2])) > 0.35:
+            for off in (0.0, 0.4, -0.4, 0.8, -0.8):  # a little to the side will do
+                way = [(b[0], b[1], _wrap(to + off)), (x, y, _wrap(to + off)), (x, y, yaw)]
+                if (self.keep_out is None or g._path_clear(way, b, self.keep_out)) and self.route_clear(way, carried)[0]:
+                    for leg in way:
+                        why = self._drive_leg(*leg)
+                        if why:
+                            return why
+                    return None
+        return self._drive_leg(x, y, yaw)
 
     def move_joint_targets(self, qs: dict, seconds=1.5):
         m, d, c = self.m, self.d, self.ctrl

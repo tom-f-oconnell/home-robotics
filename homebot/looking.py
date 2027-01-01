@@ -23,6 +23,7 @@ from .core import Check, SkillResult
 from .wrist_eyes import aim_head, calibrate, cam
 
 ITEM_MOVED, BASE_MOVED = (0.0025, math.radians(1.5)), (0.015, math.radians(1.0))  # more than this, and the way is planned again
+STALE = 20.0  # s: a thing last seen longer ago than this, and not seen now, is looked for again with the arms out of the way
 
 
 class _Moved(Exception):
@@ -169,7 +170,7 @@ def _head(ctx, names, at):
         return {}
     frame = w.see()
     out = {n: _find(ctx, frame, n, "head_cam") for n in todo}
-    lost = [n for n in todo if not out[n] and n not in w.seen]
+    lost = [n for n in todo if not out[n] and w.b.d.time - w.seen.get(n, -1e9) > STALE]
     if lost:  # most often one of the robot's own arms is in front of it
         held = ctx.memory.get("held", {})
         if len(held) < 2:

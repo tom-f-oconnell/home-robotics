@@ -124,7 +124,11 @@ class WandFinder:
         yaw0 = np.radians(self.w.tools.get(self.item)["location"].get("yaw_deg", 0.0))
         yaw = np.arctan2(b.bd.xmat[k][3], b.bd.xmat[k][0])
         b.believe(self.holder, *(pos[:2] - b.bd.xpos[k][:2]), yaw0 - yaw)
-        fix = self.fix = self.w.marks().marks.find_thing(b.bd, f, self.holder, (0.015, 0.015, SQUARE))
+        try:
+            fix = self.w.marks().marks.find_thing(b.bd, f, self.holder, (0.015, 0.015, SQUARE))
+        except IndexError:  # none of its tries found enough edges
+            fix = None
+        self.fix = fix
         if fix and fix.sure:
             b.believe(self.holder, fix.x, fix.y, fix.turn)
             pos, yaw0 = pos + [fix.x, fix.y, 0], yaw0 + fix.turn
@@ -148,6 +152,10 @@ class WandInHand:
         self.log = {"pictures": 0, "rod": 0, "toy": 0}
         self.k, self.kt = world._nth(item), world.b.nth[world.m.body(self.toy).id]
 
+    ANGLES = np.radians(np.arange(-60, 60.1, 1.5))  # that it may have turned to between the fingers
+    TEMP, CAP, SLIP = 4.0, 8.0, 0.02  # how little one picture says, its errors being much like those of the one before
+    rest = None  # how the hand first held it
+
     @property
     def toy_age(self):
         return float(self.w.b.d.time) - self.toy_seen
@@ -155,6 +163,7 @@ class WandInHand:
     def __call__(self, frame):
         b = self.w.b
         if self.k not in b.grip:
+            self.rest = None
             return
         self.log["pictures"] += 1
         self.log["rod"] += self._rod(frame)
@@ -163,7 +172,7 @@ class WandInHand:
         b.child.pop(self.kt, None)  # it hangs on a string and no longer moves as one with the rod
         got = self._toy(frame, tip)
         if got is not None:
-            self.toy_seen = float(b.d.time)
+            self.toy_seen = self.w.seen[self.toy] = float(b.d.time)
             self.log["toy"] += 1
         else:
             last = b.get(self.kt)[0]
@@ -178,35 +187,65 @@ class WandInHand:
             b._places()
 
     def _rod(self, f) -> bool:
-        from scipy.optimize import least_squares
+        """How likely is each angle the rod may have turned to between the fingers? The picture must show rod all along where
+        it would be, except behind the robot's arms, and none beside it or further on. One picture hardly tells towards the
+        camera from away, and a pull on the string bends the rod, so what earlier pictures said still counts."""
+        import cv2
 
-        b = self.w.b
-        px = line_of(of_colour(f.rgb, self.rod["colour"]), self.rng, near=2.0, tries=60, least=15)
+        mask = of_colour(f.rgb, self.rod["colour"])
+        px = line_of(mask, self.rng, near=3.0, tries=60, least=15)
         if px is None:
             return False
+        h, w = mask.shape
+        on = np.ones((h, w), np.uint8)
+        u, v = px.astype(int).T
+        on[v, u] = 0
+        far = cv2.distanceTransform(on, cv2.DIST_L2, 3)  # px to the nearest bit of rod
+        me = getattr(f, "me", None)
         px = px[:: max(1, len(px) // 40)]
-        p, R = self.w.pose(self.item)
-        side = b.grip[self.k][0]
-        c, H = b._hand(side)
-        ax = np.c_[H[:, 1], R[:, 2], np.cross(H[:, 1], R[:, 2])]  # across the fingers, and two ways it can hardly turn
-        near = [s for s in np.linspace(self.rod["from"], self.tip, 12)]
+        b = self.w.b
+        c, H = b._hand(b.grip[self.k][0])
+        if self.rest is None:
+            p, R = self.w.pose(self.item)
+            self.rest = H.T @ (p - c), H.T @ R
+            self.odds = -0.5 * (self.ANGLES / 0.1) ** 2
+        p0, R0 = self.rest
+        along = np.linspace(self.rod["from"], self.tip, 24)
+        weight = np.linspace(1.5, 0.5, 24)  # its end bends
 
         def turned(q):
-            T = rot_about(ax[:, 0], q[0]) @ rot_about(ax[:, 2] / np.linalg.norm(ax[:, 2]), q[1])
-            return c + T @ (p - c), T @ R
+            T = rot_about(np.array([0, 1.0, 0]), q)  # the line from one finger to the other is the hand's y
+            return c + H @ T @ p0, H @ T @ R0
 
-        def res(q):
+        def cost(q):
             a, S = turned(q)
-            uv = f.project(a + np.outer(near, S[:, 2]))
-            e, g = uv[0], uv[-1]
-            t = (g - e) / max(np.linalg.norm(g - e), 1e-6)
-            return np.r_[(px - e) @ [-t[1], t[0]] / 2.0, q[0] / 0.25, q[1] / 0.03]
+            pts = a + np.outer(along, S[:, 2])
+            if ((pts - f.pos) @ f.R)[:, 2].min() < 0.1:
+                return np.nan
+            uv = f.project(pts)
+            i, j = np.round(uv).astype(int).T
+            show = (i >= 3) & (j >= 3) & (i < w - 3) & (j < h - 3)
+            if me is not None:
+                show[show] = ~me[j[show], i[show]]
+            if show.sum() < 5:
+                return np.nan
+            miss = np.average(np.minimum(far[j[show], i[show]], 12), weights=weight[show])
+            e, t = uv[0], uv[-1] - uv[0]
+            s = np.clip((px - e) @ t / max(t @ t, 1e-6), 0, 1)
+            return miss + np.minimum(np.linalg.norm(px - e - s[:, None] * t, axis=1), 12).mean()
 
-        fit = least_squares(res, [0, 0], x_scale=[0.05, 0.02], loss="soft_l1")
-        if np.median(np.abs(res(fit.x)[:-2])) > 2.0:
+        got = np.array([cost(q) for q in self.ANGLES])
+        if np.isnan(got).all() or np.nanmin(got) > 6.0:
             return False
-        pos, S = turned(fit.x)
-        b.put(self.k, pos, S)
+        got = np.where(np.isnan(got), np.nanmax(got), got)
+        # it may have slipped a little since, or, rarely, a lot
+        was = np.exp(self.odds - self.odds.max())
+        was = np.convolve(np.pad(was, 1, mode="edge"), [self.SLIP, 1 - 2 * self.SLIP, self.SLIP], "valid")
+        was = was / was.sum() + 1e-4
+        self.odds = np.log(was) - np.minimum(got - got.min(), self.CAP) / self.TEMP
+        near = np.abs(self.ANGLES - self.ANGLES[self.odds.argmax()]) < 0.08
+        like = np.exp(self.odds[near] - self.odds.max())
+        b.put(self.k, *turned(float((like * self.ANGLES[near]).sum() / like.sum())))
         return True
 
     def _toy(self, f, tip):

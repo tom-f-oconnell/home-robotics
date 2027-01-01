@@ -21,6 +21,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [p for p in (str(HERE), str(HERE.parents[1] / "robot" / "mapping"), str(HERE.parents[1] / "robot")) if p not in sys.path]
 from slam import compose  # noqa: E402
+from things import SURE  # noqa: E402
 
 ITEMS = ("dishwasher", "knife block", "litter box", "cat bowls", "laundry basket", "folding table", "dresser", "bed", "sink", "toilet")
 
@@ -42,7 +43,7 @@ def check(found, things, start):
         real = [t for t in things if t["name"] == name]
         if not real:
             continue
-        mine = [f for f in found if f.name == name]
+        mine = [f for f in found if f.name == name and f.score >= SURE]
         row = dict(real=len(real), right=False)
         for rank, f in enumerate(mine[:5], 1):
             p = compose(start, (*f.pos[:2], 0))[:2]
@@ -89,7 +90,7 @@ def main():
     (a.folder / "house_things.yaml").write_text(yaml.safe_dump({"items": rows}, sort_keys=False))
     sheet(found, shots, a.folder / "things.png")
     for k, v in res.items():
-        print(f"{k:15} {'RIGHT' if v['right'] else 'wrong':6} {v}")
+        print(f"{k:15} {'RIGHT' if v['right'] else 'wrong' if 'answer' in v else 'not found':9} {v}")
     print(f"{sum(v['right'] for v in res.values())} of {len(res)}")
 
 

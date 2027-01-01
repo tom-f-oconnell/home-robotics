@@ -57,9 +57,10 @@ Loading dishes, unloading them and putting cutlery away have been tried both way
 | --- | --- | --- |
 | [Load a full counter of dishes](sim/dishwasher_loading/README.md#from-a-full-counter-with-the-robot-sliding-the-racks-itself) into the realistic dishwasher | 152 of 170 dishes (older code) | **151 of 164**, and 38 of 40 on a layout not used for fixes |
 | [Unload dishes](sim/design_study/README.md#from-a-shut-dishwasher-with-the-cutlery---door---cutlery) from a shut dishwasher onto high shelves | 96 of 96 | **155 of 164** on four unused layouts; 4 of the misses had no room left on the shelf, 3 came from a fault fixed since |
+| [Bowls, counter to lower rack and out to a high shelf](sim/bowl_placement/README.md#by-camera), two at a time, wide fingers | 30 of 32 | **29 of 32** on other layouts; 16 of 16 taken out when they lay carelessly |
 | [Put cutlery away](sim/design_study/README.md#the-robot-opens-the-drawer-and-finds-the-cutlery-itself---vision) in the right drawer slots | 56 of 60 | **88 of 116** on four unused layouts, mostly missing teaspoons. With a [slotted, sorted basket](sim/design_study/README.md#a-slotted-basket-for-teaspoons---insert-3---sorted---wells-2026-12-31) **94 of 104** on three others, against 78 without, and the robots can [load it that way](sim/design_study/README.md#without-slots-in-the-basket-and-loading-the-slotted-one-2027-01-01): 116 of 120 |
 | [Put one cup of detergent in the washer](sim/detergent/README.md#found-by-camera---eyes-2027-01-01), from a jug with a push-button tap | 13 of 14 runs (older code) | **12 of 12** on new layouts |
-| [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md) | 16 of 16 runs | not tried |
+| [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md#by-camera) | 16 of 16 runs | **5 of 5** on unused layouts, where the robot also works out its own position; 8 of 10 before the last fixes |
 | [Fold doll-sized garments](sim/laundry_folding/README.md) | 58 of 66: all shorts and long trousers, 19 of 22 long tops, 5 of 10 short tops. **Unconfirmed:** a simulator fault, see below | not tried |
 | [Fold clothes in Tom's sizes](robot/vision/README_garments.md), checked without cloth (the arms' moves, not how cloth behaves). No valid run on simulated cloth yet | 42 of 42: shorts, long trousers, T-shirts (trousers and shorts mostly on older code) | **41 of 42** |
 | [Put folded clothes in drawers](sim/clothes_storage/README.md) | 53 of 60 by pulling the fold to the table's edge, with 12 cm wide jaws; 6 of 10 with a tray (new dressers) | partly: it looks for the right drawer and a free spot, but the simulator names the clothes and says where the garment is |
@@ -68,7 +69,7 @@ Loading dishes, unloading them and putting cutlery away have been tried both way
 | [Refill the cat's water and dry food](docs/new_tasks/water_and_dry_food.md) | 12 of 12 runs | not tried |
 | [Serve wet cat food](docs/new_tasks/wet_food.md) | 10 of 11 runs; the miss passed after a fix | not tried |
 | [Clean the litter box](docs/new_tasks/litter_box.md) | 6 of 8 runs | not tried |
-| [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | 7 of 12 runs pass every check; 68 of 72 things with a home got there (new rooms) | not tried |
+| [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | 7 of 12 runs pass every check; 68 of 72 things with a home got there (new rooms) | **3 of 8** pass every check in four unused rooms, all three in the last two rooms after more fixes; floor clear in 7 of 8 |
 | [Play with the cat](docs/new_tasks/cat_play.md) | 6 of 12 runs | not tried; the cat's position is made noisy and late |
 
 - **The two columns aren't a clean comparison.** For loading, the exact runs came before some cup and bowl fixes, and used partly

@@ -252,6 +252,8 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
             slack_load = load  # with the string slack there is nothing to feel: whatever is left is the scale's error
         peak["wrist_load"] = max(peak["wrist_load"], load)
         near = cat is not None and float(np.linalg.norm(cat - toy[:2])) < 0.36
+        if hasattr(ctx.world, "seen") and float(r.d.time) - ctx.world.seen.get(W.toy, -1e9) > 0.5:
+            near = toy_still = False  # by camera and out of sight, its place is a guess, and a guess hangs still
         if cat is not None and float(np.linalg.norm(cat - toy[:2])) < 1.5:
             last_seen_near = t
         # has the cat got the toy? it is at the cat and has stopped following the rod
