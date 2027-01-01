@@ -170,11 +170,16 @@ class Explorer:
     def _on_to(self, st, p, way):
         return next((q for q in (self._leg(p, w) for w in way[::-1]) if self._fits(st, p, *q)), None)
 
-    def _shuffle(self, st, p, way):
-        """A small move to where the way on fits."""
+    def _shuffle(self, st, p, way, tried):
+        """A small move to where the way on fits, and not one it has made from here before: it used to go to and fro until time was up."""
+        here = [m for q, m in tried if math.hypot(*(q - p)[:2]) < 0.15]
+        if len(here) > 1:
+            return None
         moves = [(a, s) for a in np.arange(-0.6, 0.61, 0.1) for s in (0.0, -0.1, 0.1, -0.2, 0.2, -0.3, 0.3)]
         for a, s in sorted(moves, key=lambda m: abs(m[0]) + 2 * abs(m[1])):
-            if abs(a) + abs(s) > 0.05 and self._fits(st, p, a, s, 0.0) and self._on_to(st, compose(compose(p, (0, 0, a)), (s, 0, 0)), way):
+            if abs(a) + abs(s) > 0.05 and not any(abs(a - b) < 0.05 and abs(s - t) < 0.05 for b, t in here) and \
+                    self._fits(st, p, a, s, 0.0) and self._on_to(st, compose(compose(p, (0, 0, a)), (s, 0, 0)), way):
+                tried.append((p.copy(), (a, s)))
                 return a, s
         return None
 
@@ -196,11 +201,13 @@ class Explorer:
 
     def go(self, pick, label="", most=40):
         """Drive to pick(routes) -> node, looking and planning again every half metre."""
-        freed = False
+        freed, tried = False, []
         for _ in range(most):
             st = self.redraw()
             r = None
-            for grow in (0.05, 0.02):
+            for grow in (0.05, 0.02, -0.02):  # the last only if it stands closer to something than it should: its place is a few cm off
+                if grow < 0 and r.s0 is not None:
+                    continue
                 r = Routes(st, self.map, self.pose, self.b.body, grow)
                 k = pick(r) if r.s0 is not None else None
                 if k is not None and np.isfinite(r.dist[k]):
@@ -234,7 +241,7 @@ class Explorer:
                     abs(wrap(math.atan2(way[j + 1][1] - p[1], way[j + 1][0] - p[0]) - h)) < 0.06:
                 j += 1
             # the plan is made on a grid of places and headings; the move that is made must fit as well, from where it really stands
-            leg = self._on_to(st, p, way[i: j + 1]) or self._shuffle(st, p, way[i: j + 1]) or self._leg(p, way[j])
+            leg = self._on_to(st, p, way[i: j + 1]) or self._shuffle(st, p, way[i: j + 1], tried) or self._leg(p, way[j])
             a, s = leg
             if abs(a) > 0.02 and self.turn(a):
                 continue
@@ -407,7 +414,9 @@ class Explorer:
                 break
             st = self.redraw()
             goal = None
-            for grow in (0.05, 0.02):
+            for grow in (0.05, 0.02, -0.02):  # the last only if it stands closer to something than it should: its place is a few cm off
+                if grow < 0 and r.s0 is not None:
+                    continue
                 r = Routes(st, self.map, self.pose, self.b.body, grow)
                 goal = goal or self.next_goal(st, r)
             if goal is None and self.second_tries < 3:

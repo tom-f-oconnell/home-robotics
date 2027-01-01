@@ -143,3 +143,38 @@ def test_the_map_is_squared_up_with_the_walls():
     t = math.radians(20)
     turned = w @ np.array([[math.cos(t), math.sin(t)], [-math.sin(t), math.cos(t)]]) + rng.normal(0, 0.01, (5000, 2))
     assert abs(math.degrees(squareness([turned])) - 20) < 1.5
+
+
+def test_finds_itself_by_the_shape_of_the_walls():
+    """Where the wallpaper repeats, an L-shaped home still says where the robot is, and the half-turned answer comes out worse."""
+    from floor_map import View
+    from places import Places
+
+    rng = np.random.default_rng(0)
+
+    def scan(pose):
+        bare, wall = [], []
+        for a in np.arange(0, 2 * np.pi, 0.01):
+            for r in np.arange(0.5, 4.5, 0.04):
+                x, y = pose[0] + r * math.cos(a), pose[1] + r * math.sin(a)
+                if (0 < x < 5 and 0 < y < 4) or (5 <= x < 7 and 0 < y < 2.5):
+                    bare.append((x, y))
+                else:
+                    wall.append((x, y))
+                    break
+        d, w = np.array(bare + wall) - pose[:2], np.r_[np.zeros(len(bare)), np.ones(len(wall))]
+        c, s = math.cos(pose[2]), math.sin(pose[2])
+        xy = np.c_[c * d[:, 0] + s * d[:, 1], -s * d[:, 0] + c * d[:, 1]] + rng.normal(0, 0.01, (len(d), 2))
+        return View(xy, 1 - w, w, w * 1.5, None, np.ones(len(xy), bool))
+
+    places = Places.__new__(Places)
+    places.map = FloorMap()
+    poses = {1: np.array([1.5, 2, 0]), 2: np.array([4, 1, 1.0]), 3: np.array([6, 1, 0.0])}
+    for k, p in poses.items():
+        places.map.add(k, scan(p))
+    places.map.draw(poses)
+    real, odom = np.array([3, 2.6, 2.0]), np.array([1, 2, 0.5])
+    best, other = places.by_walls([(scan(real), odom)])
+    off = compose(best[0], odom) - real
+    assert np.hypot(*off[:2]) < 0.05 and abs(off[2]) < 0.03
+    assert other[1] < best[1] - 0.12
