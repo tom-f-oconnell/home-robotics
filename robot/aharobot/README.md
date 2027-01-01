@@ -129,7 +129,7 @@ Motor speed limits are the same as before. Simulated on `tall_onepost`, minutes 
 
 | Chore | One at a time | Together | Together, with the low-hand rule below |
 | --- | --- | --- | --- |
-| Load 16 dishes, exact positions, layout 0 | 40.7 (14 loaded) | 17.5 (14) | 17.8 (16) |
+| Load 16 dishes, exact positions, layout 0 | 40.7 (14 loaded) | 17.5 (14) | 18.8 (16) |
 | Load 19, layout 1 | 44.2 (18) | 19.6 (18) | @L1@ |
 | Load 21, layout 2 | 46.7 (21) | 18.6 (21) | |
 | Load 22, layout 3 | 51.3 (22) | 21.9 (22) | |
@@ -137,7 +137,14 @@ Motor speed limits are the same as before. Simulated on `tall_onepost`, minutes 
 | Load 19 by camera, layout 1 | 58.7 (18) | 38.4 (19) | |
 | Put 9 dishes on the shelves, layout 2 | 21.8 (9) | 17.4 (9) | 18.0 (9) |
 | Mop a room, layout 0 | 42.3 | 39.7 | 52.3 |
-@MORE@
+| Clear the floor, layout 0 | 15.2 | | 11.0 |
+| Empty the litter box, layout 1 | 11.8 | 10.9 | @LIT@ |
+| Cat's water and food, layout 7 | 4.5 | 3.8 | @CAT@ |
+| Cat's wet food, layout 0 | 6.3 | 5.6 | 5.6 |
+
+These are with the arms where they were before the [touch sensors' mounts](../../docs/safety.md) moved them 15 to 20 mm outwards. In the new position, with the
+low-hand rule: @NEW@
+
 Part of the gain isn't overlap: the routes are shorter, and very small arm moves no longer take up to 20 s.
 
 ### Hands low in front while driving (`hands.py`)
