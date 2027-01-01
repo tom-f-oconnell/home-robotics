@@ -34,7 +34,7 @@ def main():
     z, poses, shots = load(a.folder)
     places = Places(shots, poses)
     shots.clear()
-    h = hs.make_house(run["house"], run["robot"], run["seed"], run["junk_n"])
+    h = hs.again(run)
     rng = np.random.default_rng(77)
     b, rows = None, []
     for k in range(a.times):

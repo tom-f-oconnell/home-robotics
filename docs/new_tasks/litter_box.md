@@ -51,14 +51,14 @@ The last four columns are for the code as it is now. Layouts differ in where the
 
 - Layouts 0 and 1 were used while building. Layout 3 was run only for this correction, so it is the best guide to a new room.
   Each robot passes three of the four, so neither is dependable yet.
-- `tall_onepost`, layout 3: while it carried the third clump to the can, the scoop hit the robot's own base (86 N), the clump fell on the base, and
+- `tall_onepost`, layout 3: while it carried the third clump to the can, the scoop hit the robot's own base (86 N / 19 lbf), the clump fell on the base, and
   the scoop came out of the hand on the next try, so the chore stopped there. Not fixed.
 - `pitch_onepost`, layout 2: it finds no way to reach one clump. Not fixed.
 - `pitch_onepost`, layout 0, went from 8 to 5 without sleep. The cause was not a frozen thing but a move of the arm that was not planned:
   small differences brought it to another spot, and there the straight way to the scoop's stand led through its own base.
   `put_back_tool` and the arm folding now plan these moves, which also ended the self-hits on layout 2.
 - The bag's limit is 9 cm, so it passes by less than 1 cm. All 160 loose grains stayed in the box in every run. In the runs that passed, the lid ended
-  within 3 mm and the scoop met at most 3.2 N in the litter. Sifting takes about half the time.
+  within 3 mm and the scoop met at most 3.2 N (0.72 lbf) in the litter. Sifting takes about half the time.
 - One run per layout. As layout 0 shows, tiny differences can change the outcome.
 
 ## Finding everything by camera
@@ -82,7 +82,7 @@ Three of these were run again after fixing what stopped them (`0d34d27` for the 
 |---|---|---|---|---|---|---|
 | tall_onepost | 1 | 4 of 4 | **8 of 8** | 11 | 13 min | |
 | pitch_onepost | 3 | 4 of 4 | stopped | 11 | | again no clear place to stand for putting the scoop back, also after backing out; open |
-| pitch_onepost | 0 | 2 of 4 | stopped | 12 | | box now found to 1 cm from afar, but 6 cm off again after fetching the scoop, and the base drove into its corner (600 N for 0.4 s); 80% combed; scoop dropped 29 cm off its place; open |
+| pitch_onepost | 0 | 2 of 4 | stopped | 12 | | box now found to 1 cm from afar, but 6 cm off again after fetching the scoop, and the base drove into its corner (600 N / 135 lbf for 0.4 s); 80% combed; scoop dropped 29 cm off its place; open |
 
 Counting each layout's latest run, everything by camera: tall_onepost passes three of four, pitch_onepost none of four, though it got all four
 clumps out on three. Runs, their looks and two videos: `/mnt/project-files/home-robotics-sim/litter_box/by_camera/`.
@@ -153,7 +153,7 @@ The same hands handle dishes. CDC says to change litter daily, because *Toxoplas
 
 - The box has a lift-off hood with a handle on top and no side clips. Clips would need another step.
 - The scoop lies on a stand, handle out. A scoop hanging on the box would need another grasp.
-- The can is small, light (1 kg with rubbish) and has no lid. It is dragged by its rim, not lifted.
+- The can is small, light (1 kg / 2.2 lb with rubbish) and has no lid. It is dragged by its rim, not lifted.
 - The can goes to the box's front corner, and the box stands 20 cm from the wall. A clump near one wall of the
   box can only be scooped from the far side, so the robot needs to stand on both sides and in front.
   The corner takes about 3.6 m of wall as laid out here, which is a lot.

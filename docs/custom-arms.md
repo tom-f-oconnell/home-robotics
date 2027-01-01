@@ -109,8 +109,8 @@ Modification 1 is the robot in the [main README](../README.md).
 
 For reference, **stock AhaRobot weighs 51 kg (112 lb)**, by its paper, with its battery, computer
 and power station. The two estimates start from that, and could be off by about 3 kg (7 lb):
-modification 1 adds longer lifts (+2 kg) and column braces (+2 kg), and modification 2's arms
-are 1.6 kg heavier as a pair. A 45 cm post under an arm adds about 1 kg (2 lb).
+modification 1 adds longer lifts (+2 kg / 4.4 lb) and column braces (+2 kg / 4.4 lb), and modification 2's arms
+are 1.6 kg (3.5 lb) heavier as a pair. A 45 cm post under an arm adds about 1 kg (2 lb).
 
 The base is the published one: two driven wheels in front (139 mm hub motors), two casters
 behind, a 3030 aluminium frame and a box for electronics. The computer and the battery or
@@ -148,7 +148,7 @@ front of the base is my assumption, for driving. How wide each one sees is an es
 
 ![Where the cameras are and what they see](img/robot_cameras.png)
 
-**Optional carrying tray, for either robot.** A deck behind the lifts with a wing on each side of them, no wider than the robot; about $75 and 3 kg (est.),
+**Optional carrying tray, for either robot.** A deck behind the lifts with a wing on each side of them, no wider than the robot; about $75 and 3 kg (6.6 lb, est.),
 not in the parts lists. Shown with two measuring cups of detergent, which the robot fills at a jug with a push-button tap: [sim/detergent](../sim/detergent/README.md).
 Drawing, cut list, and what else it carries: [sim/carrying_tray](../sim/carrying_tray/README.md).
 
@@ -195,8 +195,8 @@ Newer results with whole loads, by camera, are [at the top](#task-by-task).
 - **A two-stage lift** would also fit through doors. A standing-desk frame with 65 cm of travel
   is [$359](https://desktronic.com/products/homepro-standing-desk-frame), so it costs far more
   than a post (about $20, est.) and adds weight.
-- **Tipping** (`sim/design_study/tip_over.py`): with 30 kg of battery and computer low in the
-  base, no option tips standing still with both arms stretched out, holding 1.5 kg each. With
+- **Tipping** (`sim/design_study/tip_over.py`): with 30 kg (66 lb) of battery and computer low in the
+  base, no option tips standing still with both arms stretched out, holding 1.5 kg (3.3 lb) each. With
   the arms up like that, braking harder than about 2.3 m/s² would tip it, so it should drive
   slowly or lower its arms first. Without that weight in the base, it's at the point of tipping.
 - **What the new arms do better:** they put cups 16 to 28 cm deep on a shelf, against 9 to 16 cm.
@@ -210,11 +210,11 @@ because each lift already comes with a stepper.
 
 ## Existing open-source arms instead of our own
 
-- [reBot B601-DM](https://github.com/Seeed-Projects/reBot-DevArm): 1.5 kg, 77 cm reach, with
+- [reBot B601-DM](https://github.com/Seeed-Projects/reBot-DevArm): 1.5 kg (3.3 lb), 77 cm reach, with
   published CAD. Its [structure kit](https://www.seeedstudio.com/reBot-Arm-B601-DM-Body-Structure-Kit-p-6753.html)
   is $202.80, and 3 DM-J4340P and 4 DM-J4310 motors add about $1,025 at the seller used below,
   so about $1.2k per arm. That is well over our own design's cost.
-- [AM-ARM200](https://github.com/liyiteng/AM-ARM): about $243 in parts per arm, 1 kg and 52 cm
+- [AM-ARM200](https://github.com/liyiteng/AM-ARM): about $243 in parts per arm, 1 kg (2.2 lb) and 52 cm
   claimed, on Feetech servos. Cheap, but it's young, and the payload leaves little margin.
   Not simulated here.
 
@@ -225,7 +225,7 @@ prices. The [base drive parts](../README.md#base-drive-for-either-robot-about-66
 
 Keeps the stock base, both lifts and the stock grippers, and replaces each arm's
 sideways-swinging shoulder and elbow. This is the arm in `robot/aharobot/aharobot_pitch.xml`.
-In simulation it reaches 10 of 12 cupboard spots (stock: 0) and holds 1 kg at full reach.
+In simulation it reaches 10 of 12 cupboard spots (stock: 0) and holds 1 kg (2.2 lb) at full reach.
 
 | Part | Qty | Unit | Subtotal | Price status |
 | --- | --- | --- | --- | --- |

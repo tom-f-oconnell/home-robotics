@@ -379,6 +379,13 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
     yaw0 = float(np.arctan2(R[1, 1], R[0, 1]))
     P = ctx.world.surface_points(item)
     wide = float(np.max(np.hypot(*(P[:, :2] - P.mean(0)[:2]).T)))  # half its size
+    discs = np.array([[0.0, 0.0, wide]])
+    if wide > 0.25 and not limp:  # one disc round a bat would keep the base further off than the arm is long: a row of small ones along it
+        Q = P[:, :2] - P.mean(0)[:2]
+        k = [int(np.argmax(np.hypot(*Q.T)))]
+        while len(k) < 14:
+            k.append(int(np.argmax(np.min([np.hypot(*(Q - Q[j]).T) for j in k], axis=0))))
+        discs = np.c_[Q[k], np.full(len(k), 0.04)]
     options = []
     for x, y, z, turn in goals:
         o = rot_about([0, 0, 1], turn) @ [off[0], off[1], 0.0]
@@ -386,7 +393,7 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
         low = z + hang + low_gap
         if tcp_min is not None:
             low = max(low, tcp_min)
-        options.append({"xy": (x - o[0], y - o[1]), "yaw": yaw0 + turn, "either_way": False, "clear": (x + mid[0], y + mid[1], wide) if z < 0.05 else None, "z_low": low, "z_high": max(z + rise + min(full, 0.55 if limp else 0.25), low + 0.03)})
+        options.append({"xy": (x - o[0], y - o[1]), "yaw": yaw0 + turn, "either_way": False, "clear": np.c_[(discs[:, :2] @ rot_about([0, 0, 1], turn)[:2, :2].T) + [x + mid[0], y + mid[1]], discs[:, 2]] if z < 0.05 else None, "z_low": low, "z_high": max(z + rise + min(full, 0.55 if limp else 0.25), low + 0.03)})
 
     def lost():
         ctx.memory["held"].pop(hand, None)
