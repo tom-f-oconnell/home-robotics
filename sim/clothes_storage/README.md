@@ -84,7 +84,7 @@ only from its one head camera, which has lens and depth faults and is mounted 3 
 | What | How it's found | First looks, 6 cases |
 | --- | --- | --- |
 | The robot's own place | the dresser's and table's edges. Drawers that were moved don't count until they've been looked at | |
-| Tray | printed markers on its handle, also while it's in the hand | 1 to 3.4 mm at the handle. If only one marker shows, about 1 cm at the far end |
+| Tray | printed markers on its handle, front edge and grip, also while it's in the hand | under 2 mm, 3 mm with a sweater lying askew on it |
 | The fold on the tray | what differs from a picture of the empty tray, with the fold's size known | 1 to 4 mm, and up to 1 cm when only one marker shows |
 | The open drawer | its edges | 2 to 8 mm |
 | Clothes in a drawer | colour and depth, no labels. Kinds are told apart by size over the whole dresser at once | see the scores |
@@ -94,7 +94,22 @@ only from its one head camera, which has lens and depth faults and is mounted 3 
 (a map made beforehand); what kind of garment is being put away (the robot has just folded it). While learning the map, the simulator slides the drawers open.
 The scene is evenly lit and tidy, and the socks already lie flat and apart. Without `--tray`, garments are still told by the simulator.
 
-Scores on 12 new dressers, with and without the camera, are being run. Until then: one T-shirt put away by camera on each robot (home 62, 3.3 cm from the planned spot on both).
+Scores on the 3090 machine, on dressers and socks not used before (2026-12-31 and 2027-01-01):
+
+| | `tall_onepost` | `pitch_onepost` |
+| --- | --- | --- |
+| Map of 20 dressers by camera: right drawer and column | 98 of 100 | 98 of 100 |
+| stacked or standing | 98 of 100 | 98 of 100 |
+| which way they face | 67 of 70 | 69 of 70 |
+| chosen spot really free | 97 of 97 | 98 of 98 |
+| Socks from the robot's camera: pairs right / wrong, of 340 | 253 / 12 | 242 / 7 |
+| Put away with the tray, told where things are (37096b6) | 15 of 60 | 13 of 60 |
+| the same by camera (d135cfc) | 14 of 60 | 7 of 60 |
+
+- 25 of the 60 garments stand on their edge in the drawer, which the tray can't do, and for 16 to 18 more per robot no way was found even when told (out of reach, or the base in the way). That, not seeing, is most of what's missing.
+- By camera, `pitch_onepost` couldn't see the tray with a sweater on it (3 times): its camera is lower, and the fold and the grip hid every marker. Other trials trusted a look at a single marker, which
+  can be 2 to 8 cm off while the tray is in the hand. Since d5c2cce there are also markers on the tray's front edge and on the face of its grip, and two are needed in the hand. Of six failed cases tried again, five now work;
+  the sixth, a sweater on `tall_onepost`, turns by 36 degrees while the tray is drawn out. These cases were used for the fix, so they aren't a score. A full repeat on dressers 72 to 83 has been asked for.
 
 ## Pairing socks
 
