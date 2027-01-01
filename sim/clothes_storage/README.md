@@ -16,7 +16,7 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `carry_bench.py` | Newton cloth: does a finished fold survive being picked up and carried by one hand? |
 | `two_hands_reach.py` | Which drawers both hands can reach while holding a garment together |
 | `two_hands.py` | Both arms carry and lay the garment together (`put_away.py --two-hands`) |
-| `sock_join.py` | Joining a pair of socks: one gripper opens a cuff, the other pushes the second sock in (being tried) |
+| `sock_join.py` | Joining a pair of socks: one gripper opens a cuff, the other pushes the second sock in (being tried); `run_socks.sh` on a GPU |
 | `bag.py`, `compare_routes.py`, `base_top_reach.py` | Carrying laundry in the IKEA bag, where to fold, and what the arms reach over the robot's own base |
 | `shelf_bench.py`, `run_shelf.sh`, `plate_bench.py` | Newton cloth: a pull-out shelf, a table leaf or a slippery plate that leaves the fold's edge sticking out |
 | `run_release.sh`, `run_two_hands.sh`, `run_jaws.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
@@ -109,15 +109,24 @@ MUJOCO_GL=egl python sim/clothes_storage/put_away.py --tray --arranged --robot t
 No tray: each hand takes the folded side 2 or 4 cm from a corner, carries the fold hanging, and lays it in the drawer with the folded side at the
 front. The hands may tilt up to about 60 degrees while the cloth is laid down, since it hinges where it's held. That's what makes room for the wrists.
 
-| `tall_onepost`, exact positions, arranged dressers | T-shirts | sweaters | trousers | all |
+| `tall_onepost`, exact positions, arranged dressers, drawers that stay open (`--drawer-stays`) | T-shirts | sweaters | trousers | all |
 | --- | --- | --- | --- | --- |
-| two corners, homes 110 to 115 (new) | 6/6 | 5/6 | 6/6 | **17/18** |
-| two corners, homes 100 to 107 | 8/8 | 7/8 | 8/8 | **23/24** |
-| tray, homes 100 to 107 (folded side front or back) | 8/8 | 8/8 | 5/8 | 21/24 |
+| two corners, homes 128 to 135 (never used while adjusting) | 8/8 | 8/8 | 7/8 | **23/24** |
+| two corners, homes 100 to 107 | 8/8 | 8/8 | 8/8 | 24/24 |
+| two corners, homes 110 to 115 | 6/6 | 6/6 | 6/6 | 18/18 |
+| tray, homes 100 to 107 (folded side front or back, drawers that slide easily) | 8/8 | 8/8 | 5/8 | 21/24 |
 
-It takes about 2 minutes a garment in the simulation, drawer included. Both misses are sweaters: after laying them down, the robot pushes them to the back; the other hand
-missed the drawer's edge, the drawer slid shut by 8 cm and the sweater ended 10 cm too far forward. If that happens on a real dresser, a loose wedge that stops the
-drawer would be a way out. Loose tools that can be put away are preferred over fixed ones.
+Typically 1.2 cm from the right spot (at most 2.1 cm) and about 2 minutes a garment, drawer included. In the one miss (home 131, trousers) the
+planner found no motion for two hands, so the robot used one and landed 4 cm off. Arranged dressers differ little: same dresser, same
+layout, only the contents, their order and a few cm of position change, so the scores say nothing about other dressers.
+
+Three mistakes only showed once the drawers stopped giving way (with easily sliding drawers it was 17/18 and 23/24, partly by luck):
+
+- the hanging fold caught on the handles of the drawers above: the hands now keep 10 cm plus half the fold's thickness away from them;
+- the wrist leaned on the drawer's front while pushing a garment to the back: the whole push is now checked, also 1.5 cm lower;
+- the base crept back by up to 10 cm, because a simulated base told to stand still gives way to a steady push. Here its wheels hold their place (`stand_firm`).
+
+A drawer that does slide on a real dresser could be stopped by a loose wedge. Loose tools that can be put away are preferred over fixed ones.
 
 Limits: these garments are stiff plates on hinges, which can't crumple or lose a layer. On coarse simulated cloth (2 cm mesh, one run each, 28 x 25 cm, the
 fingers already round the edge at the start) a fold held 24 cm apart by its folded side landed 2.7 cm out of shape on average and covered 1.05 of its area, against 5.0 cm and 0.84 with one
@@ -125,8 +134,20 @@ hand in the middle; layers passed through each other in places, so these figures
 a table isn't part of this. Positions are exact: `--eyes` only works with the tray.
 
 ```bash
-MUJOCO_GL=egl python sim/clothes_storage/put_away.py --two-hands --arranged --robot tall_onepost --homes 110-115 --types tshirt sweater trousers --workers 4
+MUJOCO_GL=egl python sim/clothes_storage/put_away.py --two-hands --arranged --drawer-stays --robot tall_onepost --homes 128-135 --types tshirt sweater trousers --workers 4
 ```
+
+## Joining a pair of socks (`sock_join.py`, being tried)
+
+So that a pair stays together in the drawer, without clips or other parts. One sock stands on the table with its opening up. One gripper goes into
+the cuff and opens to stretch it, then leans away. The other pokes the second sock in, toe first, held 1 cm from the tip. The first
+slides out, and the cuff closes on what's inside.
+
+- Two fingers stretch the cuff into a slit about 12 x 3 cm. A bunched sock doesn't fit in from above, and the first gripper is in the way: 0 inside.
+  Leaning the first gripper away and poking the toe in first left 44% of the second sock inside after both hands let go.
+- Lifted by the first sock alone, the second came along. **Not confirmed**: that was one run on a coarse mesh (1.2 cm), in which cloth passed
+  through cloth, so the two may have hung together by their tangled meshes. `run_socks.sh` repeats it on a fine mesh on a GPU.
+- Not covered: standing the sock up with its cuff open, the arms, and sock sizes other than a men's 8 to 12 ankle sock (estimated dimensions).
 
 ## Going by the camera (`--eyes`)
 

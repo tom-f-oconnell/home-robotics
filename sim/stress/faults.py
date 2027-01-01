@@ -18,6 +18,7 @@ runs the script with every model it builds changed. The robot isn't told: its pl
               Only in chores by camera, where the robot has a map of its own that can be wrong
     clutter   how many strange things stand about on the counters (can, box, sponge, bottle, jar), at least 4 cm from everything
               the chore uses. The robot isn't told. Spots differ by $STRESS_SEED
+    light     a room's light with a real camera's noise (robot/vision/lighting.py), such as evening; usual: even light that is always enough
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-USUAL = dict(grip=1.5, press=20.0, firm=0, surface=1.0, weight=1.0, mount=1.0, noise=1.0, wheels=1.0, joints=0.0, clutter=0)
+USUAL = dict(grip=1.5, press=20.0, firm=0, surface=1.0, weight=1.0, mount=1.0, noise=1.0, wheels=1.0, joints=0.0, clutter=0, light="")
 FINGERS = [f"link_{s}7{e}" for s in "rl" for e in "lr"]
 
 
@@ -141,6 +142,8 @@ def install(given: dict):
     if unknown:
         raise SystemExit(f"no such fault: {sorted(unknown)}")
     f = USUAL | given
+    if f["light"]:
+        os.environ["HOMEBOT_LIGHT"] = f["light"]
     import mujoco
 
     sys.path[:0] = [p for p in (str(ROOT / "robot"), str(ROOT / "robot" / "aharobot")) if p not in sys.path]
