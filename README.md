@@ -271,7 +271,7 @@ because each lift already comes with a stepper.
   claimed, on Feetech servos. Cheap, but it's young, and the payload leaves little margin.
   Not simulated here.
 
-<a id="base-drive-for-either-robot-about-80"></a>
+<a id="base-drive-for-either-robot-about-80"></a><a id="base-drive-for-either-robot-about-66"></a>
 
 ### Base drive, for either robot (about +$65)
 
