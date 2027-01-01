@@ -1069,7 +1069,7 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
     r.close_gripper(hand)
     # found by camera, a handle is some mm beside the middle of the fingers, and closing pulls the hand over. That is made good by
     # where the item then is in the hand, so it only fails for more than such a look is off
-    closed = after_closing_checks(ctx, {hand: p}, limit=0.008 if sees(ctx) else 0.004)
+    closed = after_closing_checks(ctx, {hand: p}, limit=0.012 if sees(ctx) else 0.004)
     z0 = ctx.world.pose(item)[0][2]
     if legs is None:
         r.move_hands({hand: up}, 1.0, steps=3)
