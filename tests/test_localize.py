@@ -167,4 +167,10 @@ def test_finds_a_loose_thing():
     b.believe("can", fix.x, fix.y, fix.turn)
     off = b.off_body("can")
     assert np.hypot(*off[:2]) < 0.004 and abs(off[2]) < np.radians(2)
+    # so few edges that it vanishes whenever it's drawn again where it seemed to be
+    drawn, turns = marks.expect, 5
+    for last in (turns, turns + 4):
+        left = iter([True] * last)
+        marks.expect = lambda *a, **k: drawn(*a, **k) if next(left, False) else (np.zeros((0, 3)), np.zeros((0, 3)))
+        assert marks.find_thing(b.bd, cam.see(b.bd), "can", (0.02, 0.02, np.radians(8))) is None
     cam.close(), marks.close()
