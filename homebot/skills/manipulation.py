@@ -239,13 +239,46 @@ def yaw_of(R) -> float:
     return float(np.arctan2(R[1, 0], R[0, 0]))
 
 
-def let_go(ctx: Context, item: str, z: float):
+def let_go(ctx: Context, item: str, z: float, at=None):
     """The item has been put down: it stands upright at that height again, which a picture hardly shows, and may have
-    shifted as the fingers opened."""
+    shifted as the fingers opened. at: (pos, R) from just before they opened, as the robot may take it to have come along with
+    the hand for a moment."""
     if sees(ctx):
-        p, R = ctx.world.pose(item)
+        p, R = ctx.world.pose(item) if at is None else at
         ctx.world.place(item, [p[0], p[1], z], rot_about([0, 0, 1], yaw_of(R)))
         look(ctx, item)
+
+
+def _seen_past_the_arms(ctx: Context, item: str, base) -> float:
+    """The way to face at a place to stand, as near as can be to that of `base`, so that no arm is between the head and the item.
+    The arms turn with the base and the item doesn't. Fingers in front of a handle once made it look 1 cm further away than it was."""
+    import mujoco
+
+    r, (x, y, yaw) = ctx.robot, base
+    m, d = r.m, r.d
+    p, R = ctx.world.pose(item)
+    rod = (ctx.tools.get(item).get("features") or {}).get("rod")
+    spots = [p + R[:, 2] * (rod["from"] + h) for h in (-0.03, 0.0, 0.05, 0.12)] if rod else [p]
+    x0, y0, yaw0 = r.base_pose()
+    eye, head = d.cam_xpos[m.camera("head_cam").id], m.body("link_head_tilt").id
+    me, hit = m.body_rootid[head], np.zeros(1, np.int32)
+
+    def hidden(to):
+        turn = rot_about([0, 0, 1], yaw0 - to)
+        for q in spots:
+            v = turn @ (np.asarray(q) - [x, y, 0]) + [x0, y0, 0] - eye  # where it would be from the head, as the robot is now
+            side = np.array([-v[1], v[0], 0]) / max(np.hypot(v[0], v[1]), 1e-6)
+            for off in (-0.05, 0.0, 0.05):
+                w = v + off * side
+                far = mujoco.mj_ray(m, d, eye, w, None, 1, head, hit)
+                if 0 <= far < 1 and m.body_rootid[m.geom_bodyid[hit[0]]] == me:
+                    return True
+        return False
+
+    for off in (0.0, 0.2, -0.2, 0.35, -0.35, 0.5, -0.5, 0.7, -0.7, 0.9, -0.9):
+        if not (r.keep_out and off and r.keep_out(x, y, yaw + off)) and not hidden(yaw + off):
+            return yaw + off
+    return yaw
 
 
 def look_again(ctx: Context, item: str) -> tuple[float, float]:
@@ -1037,7 +1070,8 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
         if back:
             if sees(ctx) and go == 0:  # look from short of it, before the arm unfolds
                 x, y, yaw = plan.base
-                drive(ctx, (x - back * np.cos(yaw), y - back * np.sin(yaw), yaw), "to where the tool can be seen from near")
+                x, y = x - back * np.cos(yaw), y - back * np.sin(yaw)
+                drive(ctx, (x, y, _seen_past_the_arms(ctx, item, (x, y, yaw))), "to where the tool can be seen from near")
                 look(ctx, item)
                 continue
             r.set_gripper(hand, min(r.max_opening, width + 0.03))
@@ -1314,6 +1348,7 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
             _jiggle(r, hand, place, loc["jiggle_m"])
     else:
         r.follow_line(hand, legs[0], 1.5, place)
+    put = ctx.world.pose(item)
     r.set_gripper(hand, min(r.max_opening, r.gripper_opening(hand) + 0.03))
     if legs is None:
         r.move_hands({hand: out}, 0.8, steps=2, **way(2))
@@ -1323,7 +1358,7 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
     ctx.memory.get("held", {}).pop(hand, None)
     ctx.memory.get("tool_in_hand", {}).pop(hand, None)
     r.wait(0.3)
-    let_go(ctx, item, float(home[2]))
+    let_go(ctx, item, float(home[2]), put)
     p, _ = ctx.world.pose(item)
     ctx.tools.mark_seen(item, p, place=spot or "home")
     err = float(np.linalg.norm(p - home))

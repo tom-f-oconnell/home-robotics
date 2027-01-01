@@ -204,3 +204,34 @@ def test_the_made_up_cat_moves_the_same_whether_the_robot_uses_its_eyes_or_not(m
         env.robot.wait(6.0)
         went.append((float(np.linalg.norm(cat.pos[:2] - a)), float(cat.pos[2])))
     assert went[0][0] > 0.3 and abs(went[1][0] - went[0][0]) < 0.3 and abs(went[1][1]) < 0.05, went
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_the_head_keeps_clear_of_the_arms(robot):
+    """It once turned after the cat and hit the raised upper arm with 130 N."""
+    from types import SimpleNamespace
+
+    env = SimpleEnv(f"<mujoco>{OPTION}<worldbody>{FLOOR}</worldbody></mujoco>", robot=robot)
+    r, m = env.robot, env.robot.m
+    sight = CatSight(SimpleNamespace(inside_furniture=lambda cells: None), r)
+    rng, near = np.random.default_rng(0), 0
+    arm = [j for j in range(m.njnt) if m.joint(j).name.startswith("joint_r")]
+
+    def gap(pan):
+        s = sight._spare
+        s.qpos[:] = r.d.qpos
+        s.qpos[sight._hq] = pan, -0.2
+        mujoco.mj_kinematics(m, s)
+        return min(mujoco.mj_geomDistance(m, s, h, a, 0.1, None) for h in sight._hg for a in sight._ag)
+
+    for _ in range(1500):
+        for j in arm:
+            r.d.qpos[m.jnt_qposadr[j]] = rng.uniform(*m.jnt_range[j])
+        want = rng.uniform(-1.5, 1.5)
+        got, _ = sight._clear_of_arms(want, -0.2)
+        if gap(want) < 0.015:
+            near += 1
+            assert gap(got) >= min(0.02, max(gap(p) for p in np.linspace(-1.5, 1.5, 21)) - 1e-6)
+        else:
+            assert gap(want) < sight.HEAD_ROOM or got == want
+    assert near
