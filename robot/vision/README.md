@@ -215,6 +215,11 @@ and `sim/dishwasher_loading/scripts/full_load.py`):
 - Before its first look it works out how its camera sits on its head, from its own arms: it knows where its hands are, so if they show up
   elsewhere in the picture, the camera points elsewhere (`Landmarks.find_camera`). Checked with 8 camera errors on each robot with each head
   camera, what it sees about 1 m away goes from 5 to 22 mm off to at most 4.2 mm, 32 times out of 32. In this simulation the robot knows its arms' angles exactly; a real arm's errors would add to this.
+- Newer than most numbers in this section (2027-01-01): the detergent work found that expected outlines lay 0.5 to 1.5 px inside the things
+  they belong to, so things came out a little too near. Corrected, the camera's place is at most 1.6 mm off (16 pictures, both robots;
+  3.9 mm without the correction on the same ones). In four of the eight kitchens below the robot's own place is 0.5 to 1.7 mm off (median per
+  kitchen, 2.3 mm at worst; 0.7 to 4.1 and 9.0 before): kitchens 3 and 4 with the pitch robot, 7 and 8 with the tall one. The rest hasn't been
+  rerun.
 - If the picture fits two places equally well, shows too few edges, or cuts a small thing off, the robot doesn't trust it.
 
 Tried in eight [RoboCasa](https://robocasa.ai) kitchens it wasn't built around, both robots, exact map ([kitchen_check.py](kitchen_check.py)).

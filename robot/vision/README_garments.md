@@ -56,6 +56,6 @@ and the exact-points run it was compared with. They are to be redone.
   On simulated cloth with the fault described above (one garment, exact points, both robots) that edge really lay 0.4 to 10 cm from there after the first carry,
   and 2.5 to 9 cm after being pulled on. A hand grabs 2 cm in from the remembered edge, so it will sometimes miss the upper leg.
   The no-cloth check doesn't show this.
-- The height of the pile where a hand lets go still comes from the simulator (`Episode.top_at`).
+- The height of the pile comes from the head camera's depth since Jan 1 (`Table.above`), typically 1 to 3 mm off and up to 2 cm beside steep edges with the simulated OAK-D; not run on simulated cloth yet.
 - Cloth has one even colour, never close to the table's. Patterned cloth or a patterned tablecloth is untested.
 - A garment upside down looks right if its outline does: one of LeHome's "shorts" is a skirt and was read upside down.
