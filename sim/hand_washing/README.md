@@ -3,7 +3,7 @@
 **Short answer: wash, don't sanitize everything.** A small station on the kitchen counter (soap tub with brushes, rinse tub, towel) washes
 one hand in about 45 s and both in about 85 s. Washing once after each dirty block of chores, and before the first chore that
 needs clean hands, comes to about 8 minutes on a day with eight chores, a quarter of it an assumed 30 s walk to the counter each time. To keep the counter free, two small tubs can
-stand in the sink instead; that takes about 2 min 20 s to 3 min for both hands. Slip-on covers that the robot changes itself also work in simulation. Keep them for the toilet and raw meat, or leave them out at first.
+stand in the sink instead; that takes about 3 min for both hands by camera. Slip-on covers that the robot changes itself also work in simulation. Keep them for the toilet and raw meat, or leave them out at first.
 
 All of this is simulated on the cheaper robot (`tall_onepost`). Nothing has been made, and **germs, grease and splashes are not simulated**.
 
@@ -58,7 +58,7 @@ Tubs in a row: brushes in soapy water, clean water, sanitizer (optional), a towe
 | | Result |
 |---|---|
 | Exact positions, both hands, layouts 0 to 4 | every one passed (layout 0 with sanitizer) |
-| By camera, layouts 1, 2 and 4 | 3 of 3. Station found to within about 2 mm (0.08 in) |
+| By camera, layouts 1, 2 and 4, before the strokes were widened | 3 of 3. Station found to within about 2 mm (0.08 in) |
 | Finger surface scrubbed / rinsed / dried, first 55 mm | 96% / 100% / 90 to 96% |
 | Water line | 62 mm up; 25 mm of air below the palm |
 | Time, one hand / both / both with sanitizer | 43 s / 84 to 91 s / 151 s, with the drive along the counter |
@@ -79,7 +79,7 @@ sink in the tap versions. In all three the fingers are dried on a kitchen towel 
 | The same with an ordinary lever tap | 237 to 255 s | 5 of 6 | about 11.5 l a wash | nothing special |
 
 - Exact positions, one run per layout. The layouts were used while building.
-- CAMERA_ROW
+- By camera the insert also works on 6 of 6 layouts, in 163 to 185 s. The two tap versions were not run by camera.
 - The insert is green because the camera could not find a white one on a steel sink.
 - Most of the extra time over the counter station is the towel: 21 to 32 s a hand, against a quick dip in the towel holder.
 - Both tap versions failed on layout 1: a left finger rubbed the tub's wall and 84.5% was scrubbed, where we ask for 95%. The touch-free
@@ -95,11 +95,12 @@ sink in the tap versions. In all three the fingers are dried on a kitchen towel 
 
 | | Both hands |
 |---|---|
-| Typical, by camera | TYP |
-| Very dirty: twice the strokes | + 21 s |
-| One hand has to be done again | + about 50 s |
+| Typical, by camera | about 175 s |
+| Slowest quarter of the camera runs | about 185 s |
+| Very dirty: twice the strokes | + about 30 s |
+| One hand has to be washed and dried again | + about 90 s |
 | Walk from another room | + about 30 s (assumed) |
-| All of these together | WORST |
+| All of these together | about 5.5 minutes |
 
 Water flow doesn't matter for the insert. For the tap versions a tap half as strong would add about 25 s a hand of rinsing.
 

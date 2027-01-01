@@ -89,9 +89,10 @@ def swept(fm, way, body, grow=0.02):
 
 
 class ClearWay:
-    def __init__(self, e, most=6):
+    def __init__(self, e, most=8):
         self.e, self.left = e, most
         self.no = []  # (x, y): where it didn't work
+        self.tried = []  # (x, y of the thing, x, y of the robot): it gets a second try from elsewhere, as the arm may fit from there
         self.log = []  # what was done, for the report
 
     def blocker(self, st, pick):
@@ -151,6 +152,9 @@ class ClearWay:
             xs, ys = r.f.centre(np.arange(r.N) * STEP, np.arange(r.N) * STEP)
             d, to = np.hypot(xs[None] - t.mid[0], ys[:, None] - t.mid[1]), np.arctan2(t.mid[1] - ys[:, None], t.mid[0] - xs[None])
             c = np.stack([np.where((d > 0.8) & (d < 1.6) & (np.abs(wrap(HEAD[h] - to)) < 0.5), r.dist3[h], np.inf) for h in range(16)])
+            for a in self.tried:
+                if math.hypot(*(t.mid - a[:2])) < 0.3:
+                    c = np.where(np.hypot(xs[None] - a[2], ys[:, None] - a[3]) < 0.25, np.inf, c)
             k = int(np.argmin(c))
             return k if np.isfinite(c.flat[k]) else None
 
@@ -190,7 +194,7 @@ class ClearWay:
         floor = self._floor(st, t, when)
         if len(floor) < 20:
             return self._gave_up(t, entry, "no floor to put it on")
-        back = inverse(e.pose)
+        stood, back = e.pose, inverse(e.pose)
         c, s = math.cos(back[2]), math.sin(back[2])
         res = e.b.set_aside(compose(back, (*t.mid, 0))[:2], floor @ np.array([[c, s], [-s, c]]) + back[:2])
         e.driven, e.turned = e.driven + 1.5, e.turned + 1.5
@@ -206,7 +210,9 @@ class ClearWay:
         e.look_round()
         e.log(f"  something low in the way at {t.mid.round(1)}: {'put aside at ' + str(entry['to']) if res.get('moved') else 'left, ' + str(res.get('why'))}")
         if not res.get("moved"):
-            self.no.append(t.mid)
+            if any(math.hypot(*(t.mid - a[:2])) < 0.3 for a in self.tried) or "nothing loose" in str(res.get("why")):
+                self.no.append(t.mid)
+            self.tried.append((*t.mid, *stood[:2]))
         return True
 
     def _gave_up(self, t, entry, why):

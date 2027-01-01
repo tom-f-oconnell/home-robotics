@@ -339,6 +339,7 @@ def put_cutlery_away(env, ctrl, robot, seed, log, door=None, vision=False, eyes=
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--robot", default="tall_onepost")
+    ap.add_argument("--hand", help="another gripper of robot/aharobot/variants.py, such as wide_250 (18 cm, on 25 cm rails)")
     ap.add_argument("--seeds", type=int, nargs="+", default=[2])
     ap.add_argument("--dishwasher", default="simple", choices=["simple", "real"])
     ap.add_argument("--cab-z0", type=float, default=1.55)
@@ -357,6 +358,7 @@ def main():
                     "the robot knows which, and --insert is then only under the teaspoons")
     ap.add_argument("--wells", action="store_true", help="each compartment of the basket split into 2 x 2 wells, one piece in each")
     args = ap.parse_args()
+    uo.al.GRIPPER = args.hand
     scene.use_dishwasher(args.dishwasher)
     scene.BASKET_INSERT = args.insert / 100
     scene.BASKET_SORTED, scene.BASKET_WELLS = args.sorted, args.wells
@@ -364,7 +366,7 @@ def main():
     for seed in args.seeds:
         t0 = time.time()
         r = run(args.robot, seed, log=lambda s: print(s, flush=True), cutlery=args.cutlery, door=args.door, vision=args.vision, localize=args.localize)
-        print(json.dumps(r | dict(dishwasher=args.dishwasher, wall_min=round((time.time() - t0) / 60, 1))), flush=True)
+        print(json.dumps(r | dict(hand=args.hand or "stock", dishwasher=args.dishwasher, wall_min=round((time.time() - t0) / 60, 1))), flush=True)
 
 
 if __name__ == "__main__":

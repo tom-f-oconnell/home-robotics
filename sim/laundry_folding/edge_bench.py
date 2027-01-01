@@ -84,6 +84,8 @@ def bench(a):
         sim.step()
         frames.append(sim.state_0.particle_q.numpy() / CM)
         hands.append([*st["p"], yaw, st["b"], st["g"]])
+        if len(frames) % 60 == 0:
+            print(f"  {len(frames) / 60:.0f} s simulated in {time.perf_counter() - t0:.0f} s", flush=True)
         if st["press"]:
             st["g"] = fg.press_on(st["g"], sim.squeeze("r"))
 
@@ -141,29 +143,39 @@ def bench(a):
         was.append(st["g"])
         if a.verbose:
             print(f"  gap {st['g'] * 2000:.1f} mm  {push:.2f} N")
+    def near_tips():
+        return int((np.linalg.norm(frames[-1] - st["p"] + [0, 0, 0.0], axis=1) < 0.03).sum())
+
     gap = [round(st["g"] * 2000, 1)]
     st["press"] = not a.freeze
     marks["closed"] = len(frames) - 1
     edge = np.flatnonzero((c0[:, 0] < gb.X_EDGE + 0.02) & (np.abs(c0[:, 1]) < 0.02))
-    x1 = gb.X_EDGE + 2 * LINE - a.inset
+    x1 = gb.X_EDGE + 2 * a.line - a.inset - a.short
     c = frames[-1]
     under = np.hypot(c[:, 0] - x1, c[:, 1]) < 0.03
     drop = np.array([x1, 0, c[under, 2].max() + low(fg.GRIP_RELEASE, b if a.bent else 0) + 0.004])
-    s0, arc = st["p"].copy(), LINE
+    s0, arc = st["p"].copy(), a.line
 
     def over(f):
+        if a.peak:  # as fold_garment.carry(peak=True): up over the crease, then down
+            far = drop[0] - s0[0]
+            way = np.array([s0, s0 + [far / 2 - 0.01, 0, a.peak * far], s0 + [0.75 * far, 0, 0.32 * a.peak * far], drop])
+            return np.array([np.interp(f, [0, 0.5, 0.75, 1], way[:, i]) for i in range(3)])
         return s0 + f * (drop - s0) + [0, 0, arc * np.sin(np.pi * f)]
 
-    go(1.0, lambda f: over(f / 2), lean=lambda f: b if a.bent else b * (1 - f / 2))
+    near = {"closed": near_tips()}
+    go(a.seconds / 2, lambda f: over(f / 2), lean=lambda f: b if a.bent else b * (1 - f / 2))
     marks["half"] = len(frames) - 1
     held = float((np.linalg.norm(frames[-1][edge] - st["p"], axis=1) < 0.04).mean())
-    go(1.0, lambda f: over((1 + f) / 2), lean=lambda f: b if a.bent else b * (1 - f) / 2)
+    near["half"] = near_tips()
+    go(a.seconds / 2, lambda f: over((1 + f) / 2), lean=lambda f: b if a.bent else b * (1 - f) / 2)
 
     def off():
-        want = 2 * (gb.X_EDGE + LINE) - c0[edge, 0].mean()
+        want = 2 * (gb.X_EDGE + a.line) - c0[edge, 0].mean()
         return round(float(frames[-1][edge, 0].mean() - want) * 100, 1)
 
     before = off()
+    near["drop"] = near_tips()
     gap.append(round(st["g"] * 2000, 1))
     st["press"] = False
     go(0.8, drop, g=fg.GRIP_RELEASE)
@@ -176,7 +188,7 @@ def bench(a):
     rest = np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1)
     worst = {k: float((np.linalg.norm(frames[i][e[:, 0]] - frames[i][e[:, 1]], axis=1) / rest).max()) for k, i in marks.items()}
     r = dict(lean=a.lean, yaw=a.yaw, inset_mm=round(a.inset * 1000), shove_mm=round(a.shove * 1000), longer_mm=round(a.longer * 1000), bent=a.bent, opening_mm=round(a.opening * 1000), force=a.force, friction=fn.MU, garment=a.garment, y=a.y, hard=a.hard, press=a.press, points=len(v), above_mm=round(above * 1000), gap_mm=gap, squeeze=round(push, 2),
-             held=round(held, 2), off_cm=[before, off()], deep=[gb.through(shapes, frames[i], tri, hands[i]) for i in marks.values()],
+             near_tips=near, line=a.line, peak=a.peak, short=a.short, held=round(held, 2), off_cm=[before, off()], deep=[gb.through(shapes, frames[i], tri, hands[i]) for i in marks.values()],
              stretch=[round(x, 1) for x in worst.values()], up=up, seconds=round(time.perf_counter() - t0))
     print(json.dumps(r), flush=True)
     if a.out:
@@ -196,6 +208,10 @@ def main():
     ap.add_argument("--shove", type=float, default=0.0, help="m: first push the edge in by this much with closed fingers, then grip the ridge (--inset past it)")
     ap.add_argument("--longer", type=float, default=0.0, help="m: the finger outside the edge reaches this much further down (grasp_bench.add_blade)")
     ap.add_argument("--bent", action="store_true", help="the fingers keep their --lean to the end: an upright hand whose fingers are bent that much")
+    ap.add_argument("--line", type=float, default=LINE, help="m, how far from the edge the crease is to be")
+    ap.add_argument("--peak", type=float, default=0.0, help="go over as the robot does, this share of the way high, instead of in an arc")
+    ap.add_argument("--short", type=float, default=0.0, help="m, lay it down this much nearer")
+    ap.add_argument("--seconds", type=float, default=2.0, help="for the way over")
     ap.add_argument("--yaw", type=float, default=90.0)
     ap.add_argument("--lean", type=float, default=30.0)
     ap.add_argument("--inset", type=float, default=0.025)

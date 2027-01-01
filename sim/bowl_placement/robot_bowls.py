@@ -38,6 +38,7 @@ X, Y, Z = np.eye(3)
 SPOTS = {"simple": (121, 0, 0.0), "bowl_white": (121, 0, -0.14), "bowl_patterned": (121, -90, 0.08), "bowl_turquoise": (114, 0, 0.02)}
 DOWN = ((0.0, 0.0), (0.17, 0.0))  # (x, y) of two bowls upside down
 AIM = 14  # degrees further over than SPOTS when the robot puts a bowl in itself
+STANDS = ((-90, -0.07, 0.0), (-90, 0.11, 0.0))  # placements.STAND_AT with --place stand: printed stands that hold a bowl on edge
 XS = {0: (-0.02, 0.10), -90: (0.0, 0.17)}  # x of two bowls in the rack
 
 
@@ -50,6 +51,10 @@ def starts(bowl, place, seed, n=2):
         return [(180, 0, (-0.02, 0.15)[k] + rng.uniform(-0.03, 0.03), rng.uniform(-0.13, 0.13)) for k in range(n)]
     if place == "careless":
         return [(180 - 80 * rng.random(), rng.uniform(-180, 180), (0.0, 0.16)[k] + rng.uniform(-0.02, 0.02), rng.uniform(-0.14, 0.14)) for k in range(n)]
+    if place == "stand":
+        P.use_bowl(bowl)
+        e, shape = rng.uniform(-1, 1, (n, 4)), P.Shape(bowl)
+        return [(P.STAND_TILT + 6 * e[k, 0], h + 6 * e[k, 1], *(P.stand_spot(shape, h, x, y) + 0.01 * e[k, 2:])) for k, (h, x, y) in enumerate(STANDS[:n])]
     t, h, y = SPOTS[bowl] if place == "edge" else (180, 0, 0.0)
     e = rng.uniform(-1, 1, (n, 4))
     xs = XS[h] if place == "edge" else (0.0, 0.17)
@@ -512,6 +517,7 @@ def on_tines(env, k, shape, xy) -> float:
 
 
 def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=None, load=False, vision=False):
+    P.STAND_AT = STANDS if place == "stand" else ()
     env, shape = build(robot, bowl, seed, spots := starts(bowl, place, seed), hand, not load, 0.05 if place == "plates" else -0.10)
     env.check, env.hook, env.hand, env.failed = HandCheck(bowl, hand), None, hand, {}
     m, d = env.model, env.data
@@ -549,6 +555,9 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
         for k in (0, 1):  # exactly at the spot: the noise is the arm's own
             t, h, y = SPOTS[bowl]
             spot = (t + AIM, h, XS[h][k], y)
+            if place == "stand":
+                spot = (P.STAND_TILT, STANDS[k][0], *P.stand_spot(shape, *STANDS[k]))
+                y = spot[3]
             notes = []
             put(k, np.array([al.STAGE[0] + spots[k][2] * 0.5, 0.17 + 0.5 * (spots[k][3] - y), scene.COUNTER_Z + 0.002]), np.eye(3))
             ctrl.run(0.5)
@@ -677,7 +686,7 @@ def main():
     ap.add_argument("--robot", default="tall_onepost")
     ap.add_argument("--bowl", default="bowl_white", choices=P.BOWLS)
     ap.add_argument("--hand", default="stock", choices=variants.GRIPPERS)
-    ap.add_argument("--place", default="edge", choices=("edge", "down", "flat", "careless", "plates"))
+    ap.add_argument("--place", default="edge", choices=("edge", "stand", "down", "flat", "careless", "plates"))
     ap.add_argument("--seeds", type=int, nargs="+", default=[0])
     ap.add_argument("--vision", action="store_true", help="the robot finds itself and the bowls with its head camera (bowl_eyes.py)")
     ap.add_argument("--load", action="store_true", help="the robot first puts the bowls in at their spots on edge")
