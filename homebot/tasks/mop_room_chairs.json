@@ -4,9 +4,11 @@
   "author": "claude-in-thread-by-hand",
   "scene": "mop_room_chairs",
   "steps": [
+    {"id": "look_room", "skill": "look_over_room", "args": {}, "why": "Furniture gets shifted. Does nothing if the simulator tells the robot where things are."},
     {"id": "chair_out", "skill": "move_furniture", "args": {"item": "chair_1", "spot": "hall"}, "on_fail": "continue", "why": "The mop then gets at the floor the chair stood on and the floor it kept the robot from. If the robot can't get to it, it mops around it."},
     {"id": "tuck_1", "skill": "tuck_arms", "args": {}, "why": "Safe to drive."},
-    {"id": "pick", "skill": "pick_tool", "args": {"item": "swiffer_wetjet", "hand": "right", "point": "grip", "lift": 0.06, "from_above": false, "square": true}, "why": "Take the mop by its grip, below the spray button."},
+    {"id": "look", "skill": "look_around", "args": {"items": ["swiffer_wetjet"]}, "why": "Where the robot stands, and the mop. Does nothing if the simulator tells it."},
+    {"id": "pick", "skill": "pick_tool", "args": {"item": "swiffer_wetjet", "hand": "right", "point": "grip", "lift": 0.08, "from_above": false, "square": true}, "why": "Take the mop by its grip, below the spray button."},
     {"id": "clear_holder", "skill": "back_away", "args": {"distance": 0.35}, "why": "Pull it out of the open side of the holder."},
     {"id": "mop", "skill": "mop_floor", "args": {"item": "swiffer_wetjet", "hand": "right", "rounds": 1}, "why": "From the far end back to the doorway, so the wheels stay on dry floor."},
     {"id": "hang_up", "skill": "hang_up_tool", "args": {"item": "swiffer_wetjet", "hand": "right"}, "why": "Back in its holder."},

@@ -679,7 +679,7 @@ def put_back(w, ctrl, tr, p):
         fs.go(ctrl, q, seconds)
     g.drive_base(ctrl, p.pick_base[0], pa.CLEAR_Y, p.pick_base[2], clear_y=None)
     look_tray(w)
-    off = d.xpos[b] - home
+    off = real(w).d.xpos[b] - home  # for the score: where it really is
     tr.result["tray_back_off_cm"] = round(100 * float(np.linalg.norm(off)), 1)
     tr.result["tray_back_s"] = round(d.time - t0)
     if np.linalg.norm(off) > 0.05:
