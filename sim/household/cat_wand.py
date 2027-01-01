@@ -75,12 +75,14 @@ def mjcf(pos, toy_offset=(0.0, 0.10), clip=True) -> str:
 </body>'''
 
 
-# How the string gives when a cat tugs: (N/m, m it gives before it is taut), a guess for parts one can buy.
-#   plain: thin cord. elastic: 30 to 40 cm of thin bungee cord tied into it. reel: a spring reel such as a strong key reel.
-GIVES = {"plain": None, "elastic": (25.0, 0.35), "reel": (9.0, 1.3)}
+# How the string gives when a cat tugs: (N/m, m it gives before it is taut).
+#   plain: thin cord. elastic: 30 to 40 cm of thin bungee cord tied into it (a guess).
+#   rubber: the whole string is round natural rubber cord, 2.6 mm thick: 1 MPa (typical, not measured) x 5.3 mm2 / 0.6 m is
+#   9 N/m, and it can stretch to three times its length. NOT a key reel: those pull with 2 to 4 N and then stop dead at 1.2 m.
+GIVES = {"plain": None, "elastic": (25.0, 0.35), "rubber": (9.0, 1.3)}
 
 
-def tendon(kind: str = "plain") -> str:
+def tendon(kind: str = "rubber") -> str:
     give = GIVES[kind]
     soft = f'stiffness="{give[0]}" damping="0.6" springlength="0 {STRING}"' if give else ""
     return f'''<spatial name="wand_string" limited="true" range="0 {STRING + (give[1] if give else 0.0)}" width="0.0025" rgba="0.95 0.95 0.95 1"
