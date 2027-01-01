@@ -36,7 +36,7 @@ ROOM = 1.9  # m of it that the robot may use
 
 
 def hulls(m, d, body):
-    """Convex pieces [(n, 3)] of what is drawn of a body, in the house, and their colours."""
+    """Convex pieces [(n, 3)] of what is drawn of a body, in the house, their volumes and colours."""
     from scipy.spatial import ConvexHull
 
     ids = {body}
@@ -55,10 +55,10 @@ def hulls(m, d, body):
         else:
             continue
         v = np.asarray(v, float) @ d.geom_xmat[g].reshape(3, 3).T + d.geom_xpos[g]
-        try:
-            h = ConvexHull(v)
-        except Exception:  # flat: nothing to hold
-            continue
+        parts = [v]
+        if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
+            a, n = m.mesh_faceadr[i], m.mesh_facenum[i]
+            parts = split(v, m.mesh_face[a: a + n])
         mat, c = m.geom_matid[g], m.geom_rgba[g][:3]
         if mat >= 0:
             c = m.mat_rgba[mat][:3]
@@ -66,13 +66,48 @@ def hulls(m, d, body):
             if t >= 0 and m.tex_nchannel[t] >= 3:
                 n = m.tex_height[t] * m.tex_width[t] * m.tex_nchannel[t]
                 c = c * m.tex_data[m.tex_adr[t]: m.tex_adr[t] + n].reshape(-1, m.tex_nchannel[t])[:, :3].mean(0) / 255
-        # points all over it, not only its corners: that is how the skills' bookkeeping knows a thing by where it lies
-        rng, tri = np.random.default_rng(0), v[h.simplices]
-        area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
-        k = rng.choice(len(tri), 600, p=area / area.sum())
-        w = rng.dirichlet((1, 1, 1), 600)
-        out.append((np.vstack([v[h.vertices], (tri[k] * w[..., None]).sum(1)]), h.volume, np.asarray(c, float)))
+        for v in parts:
+            try:
+                h = ConvexHull(v)
+            except Exception:  # flat: nothing to hold
+                continue
+            # points all over it, not only its corners: that is how the skills' bookkeeping knows a thing by where it lies
+            k = 600 if len(parts) == 1 else 60
+            rng, tri = np.random.default_rng(0), v[h.simplices]
+            area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+            j = rng.choice(len(tri), k, p=area / area.sum())
+            w = rng.dirichlet((1, 1, 1), k)
+            out.append((np.vstack([v[h.vertices], (tri[j] * w[..., None]).sum(1)]), h.volume, np.asarray(c, float)))
     return out
+
+
+def split(v, faces, cell=0.03, thick=0.002):
+    """A mesh cut into columns of `cell` on the floor plan, each to be one convex piece: as a single one, a loop of cord would be a plate and
+    a crumpled garment a smooth mound, with nothing to hold. Left whole if that makes little difference."""
+    from scipy.spatial import ConvexHull
+
+    tri = v[faces]
+    area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) / 2
+    lo, hi = v.min(0), v.max(0)
+    try:
+        whole = ConvexHull(v).volume
+    except Exception:
+        return [v]
+    cell = max(cell, float((hi - lo)[:2].max()) / 16)  # a hundred pieces or so: each costs time
+    n, rng = 20000, np.random.default_rng(0)
+    w = rng.dirichlet((1, 1, 1), n)
+    p = (tri[rng.choice(len(tri), n, p=area / area.sum())] * w[..., None]).sum(1)
+    ij = np.floor((p[:, :2] - lo[:2]) / cell).astype(int)
+    out, total = [], 0.0
+    for k in np.unique(ij, axis=0):
+        q = p[(ij == k).all(1)]
+        if len(q) < 8:
+            continue
+        q = np.vstack([q, q + [0, 0, thick]])
+        h = ConvexHull(q)
+        out.append(q[h.vertices])
+        total += h.volume
+    return out if total < 0.7 * whole else [v]
 
 
 def blocks(height, x0, y0, mid, clear):

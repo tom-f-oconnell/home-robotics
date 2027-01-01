@@ -144,8 +144,14 @@ def find(shots, poses, wanted=WANTED, others=OTHERS, pictures=70, least=0.08, lo
 
 
 def look_closer(b, pose, pos, name) -> Found | None:
-    """The robot stands before what may be a `name`, at `pos` on the map, and isn't sure. It takes a few pictures of it and names it by these
-    alone: the vague sightings from afar that left it unsure don't count any more. None if it isn't one, or still unsure."""
+    """The robot stands before what may be a `name`, at `pos` on the map, and isn't sure. None if it isn't one, or still unsure."""
+    got = where(from_close_by(b, pose, pos), name)
+    return got if got and got.score >= SURE else None
+
+
+def from_close_by(b, pose, pos) -> list:
+    """What stands within reach of `pos`, named by a few pictures taken from here alone: the vague sightings from afar that left the robot
+    unsure don't count any more."""
     from types import SimpleNamespace
 
     from vision import detector
@@ -159,8 +165,7 @@ def look_closer(b, pose, pos, name) -> Found | None:
     for n, (aside, up) in enumerate(((0.0, 0.0), (0.12, -0.08), (-0.12, 0.08))):  # the detector's mind changes with small things
         rgb, depth, f, cam = b.look(float(np.clip(pan + aside, -1.5, 1.5)), float(np.clip(down + up, -0.7, 0.35)))
         hits += _search(detector, SimpleNamespace(rgb=rgb, depth=depth * 1000.0, f=f, cam=cam), pose, n, words, 0.08)
-    got = where([f for f in gather(hits, words, list(words), WANTED) if np.hypot(*(f.pos[:2] - np.asarray(pos[:2]))) < 0.8], name)
-    return got if got and got.score >= SURE else None
+    return [f for f in gather(hits, words, list(words), WANTED) if np.hypot(*(f.pos[:2] - np.asarray(pos[:2]))) < 0.8]
 
 
 def _search(detector, s, q, k, words, least) -> list:
