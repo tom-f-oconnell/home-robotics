@@ -466,6 +466,7 @@ def carry_dish(ctx, item, to, hand="right", lift=0.08):
     return SkillResult.from_checks(checks, "carry_dish:", {"side": n})
 
 
+BRAKE = 3  # steps of 0.02 s
 PEEK = 0.12  # m the fingertips are above a can's grasp point while the camera on that hand looks at it
 
 
@@ -777,8 +778,9 @@ def pull_tab_lid(ctx, item, tool, hand="left", speed=0.03):
         state["a"], state["h"] = state["a"] + float(np.clip(a - state["a"], -0.0015, 0.0015)), cmd
         r.stream_hand(hand, at(state["a"], state["h"], fix), dt)
         if not eased and ctx.world.lid(item)["popped"]:  # the pull is gone all at once: take back what the arm had wound up
-            eased, cmd = True, toe_now()[1] - 0.010  # and brake, or the jerk tears the lid and throws it off the hook
-            for _ in range(10):
+            eased, up = True, toe_now()[1]
+            for k in range(10):  # and brake, or the jerk tears the lid and throws it off the hook; but not for long, or the toe drops out of the ring
+                cmd = up - 0.010 if k < BRAKE else up
                 r.stream_hand(hand, at(state["a"], cmd, fix), dt)
         if h > 0.93 * L:
             break
