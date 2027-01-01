@@ -36,16 +36,19 @@ def _rows(out):
 
 
 def read_load(out):
-    """Each dish by its last try."""
-    parts, why = {}, {}
+    """Each dish by where it is at the end, after every dish has been tried and the racks are in."""
+    parts, why, over = {}, {}, None
     for r in _rows(out):
         if "item" in r and "ok" in r:
             parts[r["item"]] = bool(r["ok"])
             if not r["ok"]:
                 why[r["item"]] = f"{r.get('stage')}: {' | '.join(map(str, r.get('notes', [])))[-200:]}"
-        elif "loaded" in r and isinstance(r.get("dishes"), dict):  # the count after everything has settled
-            parts |= {k: bool(v) for k, v in r["dishes"].items()}
-    return parts, why
+        elif "loaded" in r and "fails" in r:
+            over = r
+    if over is None:
+        return {}, {}
+    parts = {k: k not in over["fails"] for k in {**parts, **over["fails"]}}
+    return parts, {k: f"{why.get(k, '')} at the end: {v}" for k, v in over["fails"].items()}
 
 
 def read_unload(out):

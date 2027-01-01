@@ -26,13 +26,17 @@ GRIPPER_OPEN = 0.06  # metres per finger; 120 mm max opening (paper, Table II)
 CAMERAS = ("head_cam", "r_wrist_cam", "l_wrist_cam")  # the model also has base_cam (assumed); real robot: 640x360 @ 30 Hz
 
 
-def use_robot(name: str):
+def use_robot(name: str, gripper: str | None = None):
     """Point SCENE_XML and ROBOT_URDF at one of the robots in variants.py, for the scripts
-    that load files (sim/laundry_folding). Call it before anything reads them."""
+    that load files (sim/laundry_folding). Call it before anything reads them.
+    gripper: other hands than the robot's own, such as "wide_low" (variants.GRIPPERS)."""
     global SCENE_XML, ROBOT_URDF
     import variants
 
-    if name != "stock":
+    if gripper:
+        SCENE_XML = variants.write_scene(name, gripper=gripper)
+        ROBOT_URDF = variants.write_urdf(name, spec=variants.make_spec(name, gripper=gripper))
+    elif name != "stock":
         SCENE_XML, ROBOT_URDF = variants.write_scene(name), variants.write_urdf(name)
 
 

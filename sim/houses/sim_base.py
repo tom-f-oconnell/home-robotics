@@ -115,7 +115,7 @@ class SimBase:
     def ahead(self, s):
         return self._move((s, 0, 0), max(1, math.ceil(abs(s) / 0.03)))
 
-    def set_aside(self, at, floor):
+    def set_aside(self, at, floor, good=()):
         """Picks up the loose thing at `at` and puts it down somewhere on `floor` (cells), all seen from the robot: with physics, in set_aside.py, as a program of its
         own for the memory it takes. What the robot takes for a loose thing may be none; the simulator knows."""
         import set_aside as sa
@@ -126,7 +126,7 @@ class SimBase:
         if b is None:
             return dict(moved=False, why="nothing loose there")
         self._place(self.true)
-        job = sa.job_for(self.h, b, self.true, [house(p) for p in floor], at, self.seed)
+        job = sa.job_for(self.h, b, self.true, [house(p) for p in floor], at, self.seed, [house(p) for p in good])
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(self.keep or tmp) / f"aside_{len(self.moved)}.pkl"
             f.write_bytes(pickle.dumps(job))
