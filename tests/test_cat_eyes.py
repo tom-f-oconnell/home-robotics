@@ -142,3 +142,14 @@ def test_the_held_rods_turn_is_worked_out_over_several_pictures():
         used += w._rod(f)
     p, R = now["believed"]
     assert used >= 8 and np.degrees(np.arccos(R[:, 2] @ ax)) < 3.0
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_a_camera_at_the_back_sees_the_cat_behind(robot, monkeypatch):
+    monkeypatch.setenv("HOMEBOT_REAR_CAM", "1")
+    monkeypatch.setattr(sys.modules[__name__], "FLOOR", FLOOR + '<body name="back" pos="-4 0 1"><geom type="box" size="0.05 4 1" rgba="0.8 0.8 0.8 1"/></body>')
+    ctx, env, cat, watch = make(robot, (-2.2, 0.0))
+    watch.low = (FloorEyes(ctx.world, ("cat",), cam="rear_cam"),)
+    env.robot.wait(1.0)
+    assert watch.age < 0.6 and np.linalg.norm(watch.xy - cat.pos[:2]) < 0.25
+    assert env.robot.guard.base_speed((-0.1, 0.0)) >= CREEP  # backwards, with the cat in view over a metre away
