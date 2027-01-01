@@ -63,7 +63,7 @@ difference of one or two means little.
 </tr>
 <tr><td colspan="2"><b>Serve wet cat food, exact positions</b></td></tr>
 <tr>
-<td valign="top"><img src="clips/wet_food.webp" width="100%" alt="Serve wet cat food, exact positions: taller lift"><br>17x speed</td>
+<td valign="top"><img src="clips/custom_arms/wet_food_tall_exact.webp" width="100%" alt="Serve wet cat food, exact positions: taller lift"><br>17x speed</td>
 <td valign="top"><img src="clips/custom_arms/wet_food.webp" width="100%" alt="Serve wet cat food, exact positions: new arms"><br>17x speed</td>
 </tr>
 <tr><td colspan="2"><b>Clean the litter box, by camera</b></td></tr>
