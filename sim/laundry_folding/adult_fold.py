@@ -60,6 +60,7 @@ SHORT = 0.03  # m, a long flap is let go this much before its mark, like the lon
 CREASE_BACK = 0.025  # m, a T-shirt's first crease ends this much nearer to its edge than planned (4 to 7 cm on hal, adult18): the side springs
 # back a little and the crease is round. Then the second side's place is out of reach
 ALL_THERE = 0.7  # a strip's end counts as all there where it is this much of its full thickness (that 6 to 10 cm in)
+LEFT_BEHIND = 0.06  # m: cloth still this far beyond the line an end was turned over stayed behind
 STEP_MOST = 0.06  # m, the hand goes at most this much further in for that
 PUSH = 0.06  # m, how far an upright hand pushes an end's edge in first: best of 4, 6 and 8 cm for hems and shirt
 TAUT = 0.03  # m, two hands on a long edge move this much apart each: with less, the middle of a T-shirt's
@@ -182,9 +183,8 @@ class Adult:
             # flap's own edge included the hand went in 1 cm too high and closed on air (hal's adult17); with a roll further out, 2 cm (adult18).
             under, x0 = self.way_in(x, y, to)
             into = x
-            if self.eyes is None:
-                x = into = self.step_edge(x0 + 0.03, y, under)
-                into = self.step_edge(x + 0.02, y, under, 0.008, after=x)  # a thin lip in front of a bunch gives no hold: take the bunch
+            x = into = self.step_edge(x0 + 0.03, y, under)
+            into = self.step_edge(x + 0.02, y, under, 0.008, after=x)  # a thin lip in front of a bunch gives no hold: take the bunch
             grab[s], drop[s] = np.array([into + self.inset, y, fg.TT]), np.array([to + into - x + self.inset, y, fg.TT])
             grab[s][2] = under
             odir[s] = np.array([1.0, 0.0, 0.0])
@@ -214,7 +214,7 @@ class Adult:
     def way_in(self, x, y, to):
         """(Height, x) of the lowest cloth just in front of the flap's edge, which is about x: as near to the flap as it is that low.
         The edge can have rolled up 9 cm inside a bunch (hal's adult18_legs3_tall), so look 12 cm out, but not past the lower leg's edge `to`."""
-        c = self.cloth()
+        c = self.plan_cloth()
         c = c[np.abs(c[:, 1] - y) < 0.008]
         xs = np.arange(max(x - 0.12, min(to + 0.01, x - 0.01)), x, 0.005)
         top = [c[np.abs(c[:, 0] - a) < 0.005, 2].max(initial=fg.TT) for a in xs]
@@ -224,7 +224,7 @@ class Adult:
     def step_edge(self, x, y, under, step=0.0025, after=None):
         """Where the flap's edge really starts near x: the first step up from `under` on the way in. What was in the hands may
         have curled back, so that the outer edge of the bunch lies up to 2 cm from it."""
-        c = self.cloth()
+        c = self.plan_cloth()
         c = c[(np.abs(c[:, 1] - y) < 0.02) & (np.abs(c[:, 0] - x) < 0.03) & (c[:, 2] > under + step)]
         if after is not None:  # within 5 cm of there; there itself if nothing steps up that high
             return max(after, float(np.quantile(c[:, 0], 0.02))) if len(c) > 5 else after
@@ -243,7 +243,7 @@ class Adult:
         1 cm. A hand that went in from the outermost edge had the rest by their last few mm or not at all, and they slid out
         (hal, adult20_ends_tall, adult23_topends_tall). Turning what sticks out over the rest first didn't work either. Looks only as wide as a hand: 2 cm further along, the end can look quite different."""
         out = self.end_edge(x, sign, r=0.015)
-        c = self.cloth()
+        c = self.plan_cloth()
         c = c[np.abs(c[:, 0] - x) < 0.015]
         ys = np.arange(0.0, 0.1, 0.005)
         top = np.array([c[np.abs((out - c[:, 1]) * sign - v - 0.004) < 0.004, 2].max(initial=fg.TT) for v in ys]) - fg.TT
@@ -276,7 +276,7 @@ class Adult:
             self.way_round = set()
         if not self.pushes:
             return edge + self.inset * into
-        c = self.cloth()
+        c = self.plan_cloth()
         c = c[np.abs(c[:, 0] - edge[0]) < 0.012]
         y = (edge[1] - c[:, 1]) * sign  # how far in from where the edge was
         c, y = c[(y > -0.02) & (y < PUSH + 0.06)], y[(y > -0.02) & (y < PUSH + 0.06)]
@@ -288,9 +288,24 @@ class Adult:
         return np.array([edge[0], edge[1] - sign * max(top, now + 0.01), fg.TT])
 
     def end_over(self, sign, line, short=SHORT):
-        """Turn the strip's end on the left (sign 1) or right (-1) over the line y = `line`: with a hand
-        at each corner if the arms can do that, else with one in the middle."""
+        """Turn the strip's end on the left (sign 1) or right (-1) over the line y = `line`, and then what stayed behind: one hand in the end
+        of folded trousers took only the leg it held, and the other one stayed (hal, adult25_half_tall). How far the robot drove for it, m."""
+        where = self.part_over(sign, line, short)
+        for _ in range(2):
+            c = self.plan_cloth()
+            rest = c[(c[:, 1] - (line - where)) * sign > LEFT_BEHIND, 0]
+            part = tuple(np.quantile(rest, [0.02, 0.98])) if len(rest) else (0.0, 0.0)
+            self.note("left behind", from_to_mm=[round(x * 1000) for x in part], points=len(rest))
+            if part[1] - part[0] < 0.05:
+                break
+            where += self.part_over(sign, line - where, short, part)
+        return where
+
+    def part_over(self, sign, line, short, part=None):
+        """One go of end_over(): with a hand at each corner if the arms can do that, else with one in the middle; `part`: of what lies between these two x."""
         c = self.plan_cloth()
+        if part:
+            c = c[(c[:, 0] > part[0]) & (c[:, 0] < part[1])]
         end = float(np.quantile(c[:, 1] * sign, 0.995)) * sign
         near, far = (float(np.quantile(c[np.abs(c[:, 1] - end) < 0.06, 0], q)) for q in (0.02, 0.98))
         mid = 0.5 * (near + far)

@@ -424,30 +424,37 @@ Not in the totals above. The same part fits both designs, because both can keep 
 - **Only on the inner faces.** With grippy fingers all over, the opening hand dragged cloth away in 25 of 42 folding runs; with only the inside grippy, in none.
 - Two layers of 1/16 in take about 3 mm off the 12 cm opening. Details: [sim/laundry_folding](sim/laundry_folding/README.md).
 
-### Optional, for either robot: bigger casters and a pivoting rear axle (about +$60 to +$120)
+### Optional, for either robot: bigger casters and a pivoting rear axle
 
-Not in the totals above. The two can be bought separately. In simulation **neither helps it over taller
-thresholds**, because the driven front wheels are the limit and the published casters are already 5 in.
-The pivoting axle does keep more grip on uneven floor. Details: [sim/base_rolling](sim/base_rolling/README.md).
+Not in the totals above. **The axle adds about $140 in parts. I'd skip the 6 in casters.** In simulation
+neither helps the robot over taller thresholds, because the driven front wheels are the limit and the published
+casters are already 5 in. The axle does keep more grip on uneven floor. Details: [sim/base_rolling](sim/base_rolling/README.md).
+
+![The pivoting rear axle](docs/img/rear_axle.png)
+
+The axle's brackets are [designed](robot/cad/rear_axle/README.md), with a cutting drawing, screw list and assembly
+steps, but not built or load-tested.
 
 | Part | Qty | Unit | Subtotal | Casters only | Axle only | Both | Price status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [6 in swivel caster, rubber, plate mount, 260 lb](https://www.zoro.com/zoro-select-swivel-plate-caster-tpr-6-in-260-lb-p14s-rp060k-12/i/G1647651/) | 2 | $25.49 | $51 | yes | | yes | Listed |
-| Rear beam: [3030 profile, 500 mm](https://www.jlcfa.com/serial/1874267829433.html) | 1 | $3.14 | $3 | yes | yes | yes | List, 22.6 RMB |
-| Brackets holding the beam behind the frame, screws | 1 set | $10 | $10 | yes | yes | yes | Est.; not designed yet |
-| [KP002 pillow block bearings, 15 mm, pair](https://www.walmart.com/ip/2pcs-KP002-15mm-Bore-Zinc-Alloy-Inner-Ball-Mounted-Pillow-Block-Insert-Bearing/443359383) | 1 | $12.89 | $13 | | yes | yes | Listed |
-| [15 mm steel shaft, 200 mm](https://www.zoro.com/usa-industrials-linear-shaft-15-mm-d-carbon-steel-zshaft-367/i/G602689242/) | 1 | $32.69 | $33 | | yes | yes | Listed; probably cheaper elsewhere |
-| Shaft clamps (SHF15), pair, and two rubber stops | 1 set | $14 | $14 | | yes | yes | Est. |
-| **Added** | | | | **$64** | **$73** | **$124** | |
+| Spacers raising the front wheels 39 mm, for the 6 in casters | 1 set | $10 | $10 | yes | | yes | Guess; not designed |
+| Five bracket plates: [1/4 x 4 x 36 in 6061 bar](https://www.ebay.com/itm/336290511933), cut and drilled yourself | 1 | $50.99 | $51 | | yes | yes | Listed, but that one is sold |
+| Rear beam: 3060 profile, 524 mm | 1 | $4 | $4 | | yes | yes | Est. from a shorter piece's list price |
+| KP004 pillow block bearings, 20 mm, pair | 1 | $16 | $16 | | yes | yes | Est.; a [brand-name one](https://www.zoro.com/ami-bearings-single-row-ball-bearing-20mm-extra-narrow-set-screw-pillow-block-kp004/i/G711541158) is $47.59 each |
+| [20 mm steel shaft, 200 mm](https://www.zoro.com/thomson-linear-shaft-20-mm-d-steel-20mm-soft-ctl-x-200mm/i/G1358122) | 1 | $35.49 | $35 | | yes | yes | Listed |
+| [SHF20 shaft clamps, pair](https://www.zyltech.com/shf20-flange-mount-shaft-supports-pair/) | 1 | $14.45 | $14 | | yes | yes | Listed |
+| Screws, 22 T-nuts, two printed stop sleeves | 1 set | $20 | $20 | | yes | yes | Est. |
+| **Added** | | | | **$61** | **$141** | **$202** | |
 
 | Stock part | What happens to it | Casters only | Axle only | Both |
 | --- | --- | --- | --- | --- |
 | [5 in (125 mm) swivel casters](https://detail.tmall.com/item.htm?id=770033791115), 2 used, sold as 4 for 45.9 RMB | Replaced by the 6 in ones, or moved onto the beam | -$6 | kept | -$6 |
-| Casters' mounting straight to the frame | Replaced by the beam, 7 cm further back | | | |
-| Box for electronics at the back of the frame | Kept, but has to move forward or up to clear the pivot | | | |
+| Casters' mounting straight to the frame | Replaced by the beam, 10 cm further back | kept | replaced | replaced |
+| Box for electronics at the back of the frame | Kept, but has to move to the side to clear the bearings | | | |
 
-**Net: about +$60 (casters), +$75 (axle) or +$120 (both).** The robot's tail gets 5 to 7 cm longer, and it
-needs about 1.4 m to turn on the spot instead of 1.23 m.
+**Net: about +$55 (casters), +$140 (axle) or +$195 (both), before shipping, tax and tools.** With the axle the
+robot's tail gets about 10 cm longer, and it needs about 1.4 m to turn on the spot instead of 1.23 m.
 
 Cheaper or more useful for tall thresholds: a [3/4 in rubber ramp](https://www.walmart.com/ip/3-4-Rubber-Solid-Threshold-Ramp/17460758650)
 ($41.49 per side), or 6.5 in (170 mm) hub motors in front, which climbed 27 mm square edges in simulation

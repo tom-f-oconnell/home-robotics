@@ -37,15 +37,17 @@ class Base:
     torque: float = 7.0  # N·m, most each front motor gives (published for a similar 5.5 in one)
 
 
+# The pivoting axle is as designed in robot/cad/rear_axle. With 6 in casters it needs the robot's
+# front raised 39 mm, or they hit the frame; that extra height isn't modelled.
 BASES = {
     "stock": Base(0.0625, 0.033, 0.035, -0.4725),
-    "casters": Base(0.0762, 0.032, 0.041, -0.540),               # 6 in rubber, beam bolted solid
-    "axle": Base(0.0625, 0.033, 0.035, -0.540, pivot=True),      # stock casters on a pivoting beam
-    "both": Base(0.0762, 0.032, 0.041, -0.540, pivot=True),
-    "both_8in": Base(0.1016, 0.051, 0.067, -0.540, pivot=True, k=50e3),  # 8 in air-filled
+    "casters": Base(0.0762, 0.032, 0.041, -0.571),               # 6 in rubber, beam bolted solid
+    "axle": Base(0.0625, 0.033, 0.035, -0.571, pivot=True),      # stock casters on a pivoting beam
+    "both": Base(0.0762, 0.032, 0.041, -0.571, pivot=True),
+    "both_8in": Base(0.1016, 0.051, 0.067, -0.571, pivot=True, k=50e3),  # 8 in air-filled
     # not asked for, for comparison: 6.5 in (170 mm) hub motors in front, stock casters
     "front_170": Base(0.0625, 0.033, 0.035, -0.4725, front_r=0.085, torque=18.0),
-    "front_170_both": Base(0.0762, 0.032, 0.041, -0.540, pivot=True, front_r=0.085, torque=18.0),
+    "front_170_both": Base(0.0762, 0.032, 0.041, -0.571, pivot=True, front_r=0.085, torque=18.0),
 }
 
 # What the arm-only models leave out (kg), at 25 cm behind the front axle and 30 cm up.
@@ -114,12 +116,12 @@ def build(robot: str, base: str, terrain=(), cargo="full", mu=0.7, torque=None, 
         act(f"{n}_motor", f"{n}_roll")
     rear = body
     if b.pivot:
-        rear = body.add_body(name="rear_axle", pos=[b.x, 0, 0.196])
+        rear = body.add_body(name="rear_axle", pos=[b.x, 0, 0.211])
         rear.add_joint(name="axle_pivot", axis=[1, 0, 0], range=[-AXLE_STOP, AXLE_STOP], limited=True,
                        damping=1.0, frictionloss=0.3, armature=0, solref_limit=[0.02, 1])
-        rear.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, size=[.015, .25, .015], mass=0.6, contype=0, conaffinity=0)
+        rear.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, size=[.03, .26, .015], mass=2.5, contype=0, conaffinity=0)
     drop = up - FRONT_R  # bigger front wheels lift the front only
-    off = np.array([b.x, 0, 0.196]) if b.pivot else np.zeros(3)
+    off = np.array([b.x, 0, 0.211]) if b.pivot else np.zeros(3)
     for n, y in (("rr", -0.2125), ("rl", 0.2125)):
         fork = rear.add_body(name=f"{n}_fork", pos=np.array([b.x, y, b.caster_r]) - off)
         fork.add_joint(name=f"{n}_swivel", axis=[0, 0, 1], damping=0.02,
