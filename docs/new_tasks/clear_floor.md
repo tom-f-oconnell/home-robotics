@@ -86,6 +86,47 @@ other four missed the same things again. The seven that had passed were not repe
 In room 11 the toy basket stands in the corner beside the door wall, where neither robot's arm fits. That is
 for the room to fix, not the robot. The rooms differ from 0 to 5, so the two tables don't compare like for like.
 
+## By camera (2027-01-01)
+
+Until now the simulator told the robot where each thing lay, its exact shape, which thing it was, and what the arms and
+base had to keep clear of. With `HOMEBOT_EYES=1` it goes by its head camera instead:
+
+1. It looks from the doorway, then drives to wherever most of the floor still unseen shows, until little is left. Spots where it
+   saw something only once are looked at again, the ones most like a thing it still misses first.
+2. `robot/vision/floor.py` draws the room as the robot's map has it, without loose things, and takes for a thing whatever isn't the
+   floor's colour (shadows left out) or sticks up. The colour picture gives the outline, the camera pair the height.
+3. Size and colour against the household's list say which thing it is, and so where it belongs.
+4. Grasps, routes and arm moves go by boxes round what was seen (`homebot/loose.py`), not by the simulator's shapes. An open box of
+   known size is laid over its edges in the picture.
+5. It looks again from nearer before a grasp if the first sighting was poor, after a slip, and after letting go.
+6. If the last look round before the vacuum still shows something, it tidies once more.
+
+The camera sits up to about 3 mm and 0.3 degrees off, different in each run; the robot works most of that out from its own arms, and its
+place in the room from the furniture. With the exact positions nothing changes, except for the second tidying.
+
+![What tall_onepost finds in one picture, room 1](clear_floor_found.jpg)
+
+### Time and input
+
+| | |
+| --- | --- |
+| Asked | 2027-01-01 03:39 UTC |
+| Questions put to Tom | none |
+| First run by camera passing every final check | 06:47 UTC (3 h 8 min), `tall_onepost`, room 1 |
+| End of the last round of runs | ENDTIME |
+
+### Result
+
+RESULTS
+
+### What was learned
+
+- The worst fault wasn't in seeing. When a finger lost touch with a held thing for a moment, the robot's own copy left the thing behind,
+  and took it up again some centimetres off. Over one drive this added up to 16 cm. It is fixed in `homebot/eyes.py`, for all chores.
+- A turn error of 2 degrees early on a long drive puts the base 14 cm off. A first look at the furniture then doesn't match, so the robot
+  now searches wider: 14 of 14 tries ended within 3 mm (12 of 14 before).
+- White and grey things on the grey cabinet, and small grey things beside a wall, are the hardest to see.
+
 ## Choices made instead of asking
 
 | Choice | Why |
@@ -109,8 +150,10 @@ for the room to fix, not the robot. The rooms differ from 0 to 5, so the two tab
 
 ## What is faked
 
-- Where things are and their shapes come from the simulator. A real robot needs to spot and tell apart
-  small things on the floor with its cameras, which is the main untested part.
+- Without `HOMEBOT_EYES=1`, where things are and their shapes come from the simulator. With it the head camera finds them (see "By camera"), but still exact are:
+  the map of the room with its furniture, hamper and basket; the list of things the household owns, with sizes and colours; and the arms' angles and the feeling in the fingers.
+  The floor and light are also plainer than in a real home, and every thing differs from the rest in size or colour. Which real thing a sighting belongs to is looked up
+  in the simulator for the bookkeeping only; a wrong name is still acted on.
 - Socks and the T-shirt are chains of soft blocks, not cloth.
 - The vacuum doesn't drive. The floor its body could cover is worked out on a grid, and "start" goes to a stand-in.
 - Furniture, hamper and basket can't be pushed over.
