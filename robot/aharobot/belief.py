@@ -330,7 +330,8 @@ class Belief:
         """What the looks round did, for a run's log."""
         log = [l for l in self.eyes.log if "at" in l]
         d = {k: np.array([np.hypot(*l[k][:2]) for l in log] or [0]) for k in ("before", "after")}
-        return dict(looks=len(log), unsure=sum(not l["sure"] for l in log), driven_m=round(self.driven, 1)) | {
+        return dict(looks=len(log), unsure=sum(not l["sure"] for l in log), looked_round=sum(l.get("pictures", 1) > 3 for l in log),
+                    worst=sorted(log, key=lambda l: -np.hypot(*l["after"][:2]))[:3], driven_m=round(self.driven, 1)) | {
             f"off_mm_{k}_median_max": [round(float(v), 1) for v in (np.median(e), e.max())] for k, e in d.items()}
 
     def miss(self, body):

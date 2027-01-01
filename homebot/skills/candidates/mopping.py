@@ -225,8 +225,31 @@ class _Pole:
         a, rho, z, lean = self.at
         self.go(a, rho, z + miss, lean, speed=0.12)
         r.close_gripper(self.hand)
+        for _ in range(3):
+            if self.holds():
+                break
+            self.catch()
         self.ctx.note("moved the grip back up the handle", by_mm=round(miss * 1000), held_at_m=round(self.held_at(), 3))
         self.touch_floor()
+
+    def catch(self):
+        """The fingers closed beside the handle: open them, see where it stands, and close them round it."""
+        r = self.r
+        r.set_gripper(self.hand, 0.06, 0.4)
+        self.look()
+        (q, H), (p, R) = r.tcp_pose(self.hand), self.ctx.world.pose(self.item)
+        gap = H.T @ (p + ((q - p) @ R[:, 2]) * R[:, 2] - q)  # from the hand to the handle; z is where the hand points
+        step = H @ np.array([gap[0], gap[1], gap[2] + 0.03])  # 3 cm in from the fingertips
+        step *= min(1.0, 0.06 / max(np.linalg.norm(step), 1e-6))
+        self.ctx.note("closed beside the handle, trying again", handle_mm=[round(float(v) * 1000) for v in gap])
+        for f in np.linspace(0, 1, 21)[1:]:
+            r.stream_hand(self.hand, (q + f * step, H), 0.05)
+        r.close_gripper(self.hand)
+
+    def stand(self):
+        """The mop stands on the floor: the joint over its head is as high as that is, whatever it looked like."""
+        p, R = self.ctx.world.pose(self.item)
+        self.ctx.world.place(self.item, p + R[:, 2] * (self.mop.joint_h - p[2]) / max(R[2, 2], 0.5), R)
 
     def touch_floor(self, most=0.03):
         """Down until the floor holds the hand up a little, so that errors in how high the
@@ -250,8 +273,7 @@ class _Pole:
                 break
         self.on_floor(True)
         if seeing:  # the handle stands on the floor, so how high the hand is says where on the handle it is
-            p, R = self.ctx.world.pose(self.item)
-            self.ctx.world.place(self.item, p + R[:, 2] * (self.mop.joint_h - p[2]) / max(R[2, 2], 0.5), R)
+            self.stand()
             self.look()
         self.dz = z - self.mop.length - self.mop.joint_h
         self.at = (ang, rho, z, 0.0)
@@ -350,14 +372,22 @@ class _Pole:
         """Bring the hand over the head first, so that the head does not swing in under the
         robot when it comes off the floor."""
         m, ang = self.mop, self.head_angle()
+        seeing = hasattr(self.ctx.world, "look")
+        if seeing:  # as high as the hand is on the handle now: it slides while mopping, and the head must stay down until the handle is upright
+            self.dz = self.held_at() - m.length - 0.003
         self.go(ang, m.lift, self.z(0.0), 0.0, speed=0.25)
-        for _ in range(3 if hasattr(self.ctx.world, "look") else 0):
+        for _ in range(3 if seeing else 0):
             if self.look() and self.upright():
                 break
             ang = self.head_angle()  # it was not where it seemed: go over it again
             self.go(ang, m.lift, self.z(0.0), 0.0, speed=0.15)
-        if self.held_at() - m.length > 0.012:  # the hand has slid up the handle: lifted like this, the wet pad would drag on the floor
-            self.regrip()
+        if seeing:  # the hand has slid up the handle: it has to go higher, or the wet pad would drag on the floor
+            self.stand()
+            over = self.held_at() - m.length
+            if over > 0.10:
+                self.regrip()
+            else:
+                self.dz = over
         self.on_floor(False)
         self.go(ang, m.lift, self.z(0, RAISE), 0.0, speed=0.15)
         self.go(0.0, m.lift, self.z(0, RAISE), 0.0, speed=0.35)

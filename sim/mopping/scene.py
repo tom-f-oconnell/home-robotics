@@ -230,7 +230,14 @@ def _by_eye(ctx, env):
             return None
         for j, a in zip(("wetjet_pitch", "wetjet_roll"), eye[540, 960].level(got.R)[0]):
             w.b.joint[j] = float(a)
-        return got.pos, got.R
+        pos = got.pos
+        if hand is not None:  # how far up the handle the hand is shows well with the head on the floor, and badly in the air, where it can't change
+            at = float((r.tcp_pose(hand)[0] - pos) @ got.R[:, 2])
+            if state["on_floor"]:
+                state["held"] = at
+            elif "held" in state:
+                pos = pos + got.R[:, 2] * (at - state["held"])
+        return pos, got.R
 
     def along():  # points on the mop, where the robot has it
         p, R = w.pose("swiffer_wetjet")
