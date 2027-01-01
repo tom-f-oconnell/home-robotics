@@ -553,8 +553,11 @@ def run_awake(ctrl, seconds):
     cycle.run_awake(ctrl, seconds)
 
 
-def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, release=0.05, pushes=(0.0, 0.006, -0.006, 0.0)):
+def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, release=0.05, pushes=(0.0, 0.006, -0.006, 0.0), leave=None,
+                 ask=None, tries=2500):
+    # ask: a grasp transform; only say whether the dish, standing somewhere now, could be put there when held so
     # pushes: m higher, for each time it is pushed in, until it is seen to be in
+    # leave: how the open hand gets off the dish, before it backs out
     # aside: a bowl goes to one side of the bay, so that a second one fits
     m, d = env.model, env.data
     b = m.body(it.name).id
@@ -562,7 +565,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, 
     others = shelved_bodies(m)
     floor = zone.lo[2]
     spec = scene.ITEM_TYPES[t]
-    rel = g.grasp_transform(m, d, S, it.name)
+    rel = ask or g.grasp_transform(m, d, S, it.name)
     iR = d.xmat[b].reshape(3, 3).copy()
     push = plate = spec.kind == "plate"
     up = 1.0 if iR[2, 2] > 0 else -1.0  # stays the way up it was picked
@@ -629,10 +632,12 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, 
                                       g.rot_about(Z, a) @ iR))
             options.append(poses)
             where.append(100 * (xy[1] - edge))
-            cost.append(0.0 if push else 6.0 if xy in in_front else 0.15 * (spots[0][1] - xy[1]) * 100)  # cups: deeper is better
+            cost.append((spots[0][1] - xy[1]) * 100 if leave else 0.0 if push else 6.0 if xy in in_front else 0.15 * (spots[0][1] - xy[1]) * 100)  # cups: deeper is better
     bay = Shelf(ctrl, it.name, rel)
-    pl = plan(ctrl, options, 2, [it.name], stats, held=True, cost=cost, far=far, tries=2500 * (1 + 2 * seed),
+    pl = plan(ctrl, options, 2, [it.name], stats, held=True, cost=cost, far=far, tries=tries * (1 + 2 * seed),
               base_does=(0,) if t == "bowl" else (0, 3), shelf=bay, seed=seed)
+    if ask:
+        return pl is not None
     if pl is None:
         top = sorted(stats.items(), key=lambda kv: -kv[1])[:5]
         tr.notes.append(f"no base pose: {dict(top)}; TCP {tcp_off.round(3).tolist()} from item centre")
@@ -657,6 +662,9 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, 
         go(ctrl, qs[1], 2.0)
     go(ctrl, qs[2], 1.0)
     g.set_gripper(ctrl, S, release, seconds=0.8)  # m each finger opens to let go
+    if leave:
+        ctrl.run(0.3)
+        leave()
     for q in qs[3:]:
         if q is not None:
             go(ctrl, q, 1.2)
