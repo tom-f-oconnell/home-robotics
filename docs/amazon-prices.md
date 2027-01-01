@@ -4,6 +4,7 @@ Which parts in the [buying guide](../BUYING_GUIDE.md) could come from Amazon, an
 Started 2027-01-01, for `tall_onepost`.
 
 **No Amazon price here has been seen yet.** Claude found these listings by searching, which shows titles but not prices, sizes or sellers.
+Amazon tells Claude's tools not to open its pages, so someone else has to read the prices.
 Every spec under "Must match" still needs checking on the page, unless it's in quotes, which means the listing's title says it.
 
 **How to read "beat this":** it is today's price for the whole quantity, from the guide. The other shops may add shipping or duty,
@@ -84,7 +85,10 @@ MGN7C carriages ($15 a pack, 2 packs), PETG-CF filament ($20 a roll, 3 rolls), M
 | Part | Qty | Beat this | Amazon listing | Must match |
 | --- | --- | --- | --- | --- |
 | [Lift power-loss relays](../sim/safety/README.md): 24 V DPDT with socket | 2 | $23, shipping included | ["24 DC Relay Coil with Socket, DPDT, 2PCS"](https://www.amazon.com/dp/B09B1MZKYQ) | **DC** coil; the one beside it is 24 V AC. Resistors are separate |
-| [Pivoting rear axle](../README.md#optional-bigger-casters-and-a-pivoting-rear-axle) | 1 | $141 for all its parts | Not searched yet | |
+| [Rear axle](../README.md#optional-bigger-casters-and-a-pivoting-rear-axle): 6061 bar, 1/4 x 4 x 36 in | 1 | $51, and that listing has sold | [Remington, 36 in](https://www.amazon.com/dp/B01M10GK4O) | One 36 in piece |
+| Rear axle: steel shaft, 20 x 200 mm | 1 | $35 | [uxcell, 20mm x 200mm](https://www.amazon.com/dp/B0D4VLVMPB) | This one is **hardened**, so it can't easily be cut or drilled |
+| Rear axle: KP004 bearings | 2 | $16 (est.) | ["2pcs KP004 20mm Bore"](https://www.amazon.com/dp/B0BJ68J9S7) | Load rating; the housing is zinc alloy |
+| Rear axle: SHF20 shaft clamps | 2 | $14 | [uxcell, pack of 2](https://www.amazon.com/dp/B07RKZN879) | |
 
 ## Sending prices back
 
