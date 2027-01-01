@@ -734,13 +734,12 @@ class Episode:
         return p
 
     def plan_cloth(self):
-        """The cloth's points a fold is planned from. With --eyes only x and y are known."""
+        """The cloth's points a fold is planned from. With --eyes: the upper side only, its height from the camera's depth."""
         if self.eyes is None:
             return self.cloth()
         if self.eyes.look(self) is None:
             raise Refused("the camera sees no garment on the table")
-        xy = self.eyes.cloth()
-        return np.c_[xy, np.full(len(xy), TT)]
+        return self.eyes.cloth()
 
     def check(self):
         """(is it folded, {what was measured: value, limit, passed}): LeHome's rule."""
@@ -748,7 +747,7 @@ class Episode:
 
     def top_at(self, xy, r=0.03):
         """Height of the highest cloth within r of xy (the table if none)."""
-        c = self.cloth()
+        c = self.plan_cloth()
         near = np.linalg.norm(c[:, :2] - xy, axis=1) < r
         return float(c[near, 2].max()) if near.any() else TT
 
@@ -1164,6 +1163,8 @@ class Episode:
         within r of the hand (seen from above) are higher than `floor`, a height that
         cloth lying on the stack doesn't reach."""
         p, _ = self.hand(side)
+        if self.eyes is not None:
+            return self.eyes.hanging(self, p[:2], floor, r)
         c = self.cloth()
         return int(((np.linalg.norm(c[:, :2] - p[:2], axis=1) < r) & (c[:, 2] > floor)).sum())
 
