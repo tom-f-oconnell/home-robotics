@@ -61,7 +61,7 @@ The last four columns are for the code as it is now. Layouts differ in where the
 
 ## Finding everything by camera
 
-@@RESULTS@@
+Whole runs are still going; results follow here.
 
 How it works (`HOMEBOT_EYES=1`, `homebot/eyes.py`, `sim/household/litter_box.py`, `sim/household/trash_can.py`):
 
