@@ -252,7 +252,7 @@ def _one_name_each(found) -> list:
     for f in found:
         if (f.name, f.thing) in first:
             f.score = f.alone
-    return sorted(found, key=lambda f: ((f.name, f.thing) not in first, -f.score))
+    return sorted(found, key=lambda f: (f.score < SURE, (f.name, f.thing) not in first, -f.score))  # a guess never before a sure one
 
 
 def where(found, name):

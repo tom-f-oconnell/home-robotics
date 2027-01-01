@@ -11,6 +11,7 @@
     pitch               HYPOTHETICAL: stock base and lifts, new arms that swing up and down (about $2.0k to $2.5k)
     pitch_riser         HYPOTHETICAL: "pitch" on the same 30 cm posts, with the stock lifts
     pitch_onepost       HYPOTHETICAL: "pitch" with only the left arm on a 45 cm post
+    (cover=True or $HOMEBOT_COVER=1 adds skirts and a steep roof over the base to any of them: sim/safety)
     pitch_noyaw         HYPOTHETICAL: "pitch" without the two shoulder yaw motors
     tall_onepost_tray   HYPOTHETICAL: the same robots with a tray over the base, behind the column and forward
     pitch_onepost_tray  along its left side (sim/carrying_tray)
@@ -104,8 +105,9 @@ def home(robot: str, lift: float = 1.0, opening: float = 0.03) -> dict[str, floa
 
 def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: str | None = None,
               wrist_limit: float | None = None, riser: float | None = None,
-              riser_arms: str | None = None, tray: bool | None = None) -> mujoco.MjSpec:
+              riser_arms: str | None = None, tray: bool | None = None, cover: bool | None = None) -> mujoco.MjSpec:
     """The robot on its own. `lift_extra`, `gripper`, `riser`, `riser_arms` and `tray` override the named robot's.
+    cover: skirts round the base and a steep roof over the back of it, to keep a cat out (default: $HOMEBOT_COVER == "1").
 
     riser (m) puts the arms in riser_arms ("r", "l" or "rl") that far above their lift
     carriages, on posts.
@@ -129,8 +131,12 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
         _taller(spec, lift_extra)
     if riser:
         _riser(spec, riser, r.riser_arms if riser_arms is None else riser_arms)
-    if r.tray if tray is None else tray:
+    with_tray = r.tray if tray is None else tray
+    if with_tray:
         _tray(spec)
+    covered = os.environ.get("HOMEBOT_COVER") == "1" if cover is None else cover
+    if covered:
+        _cover(spec, roof=not with_tray)
     if gripper == "clothes_jaws":
         _pads(spec, "r", size=(0.0125, 0.06, 0.004), tip=0.015, mass=0.02)
     elif gripper != "stock":
@@ -148,7 +154,7 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
             spec.actuator(f"{s}6").ctrlrange = [-wrist_limit, wrist_limit]
     spec.camera("head_cam").fovy = HEAD_FOVY[head_camera()]
     if os.environ.get("HOMEBOT_REAR_CAM") == "1":  # HYPOTHETICAL: a second base camera, at the back, for reversing with a cat about
-        spec.body("base_link").add_camera(name="rear_cam", pos=[-0.60, 0, 0.17], xyaxes=[0, 1, 0, -np.sin(0.17), 0, np.cos(0.17)], fovy=60)
+        spec.body("base_link").add_camera(name="rear_cam", pos=[-0.60, 0, 0.40 if covered and not with_tray else 0.17], xyaxes=[0, 1, 0, -np.sin(0.17), 0, np.cos(0.17)], fovy=60)
     return spec
 
 
@@ -209,6 +215,39 @@ def _riser(spec, h: float, arms: str):
         g.rgba = [0.5, 0.5, 0.55, 1]
         b.mass += 2.0 * h  # est.: 40 mm aluminium profile and its brackets; the post itself has no
         # mass of its own, because the arm's inertia is given explicitly
+
+
+# The cover (m, base frame). The skirts stand COVER_OUT outside the wheels and frame, so that the wheels turn inside them, and
+# end COVER_GAP above the floor. The roof is a gable over everything behind the lifts: the brace and the electronics box fit under it,
+# and with sides of 49 degrees a cat can't settle on it. In front of it, under the lifts, the base stays as low as it was.
+COVER_OUT, COVER_GAP, COVER_WALL = 0.015, 0.025, 0.006
+ROOF_FRONT, ROOF_EAVES, ROOF_RIDGE = -0.115, 0.20, 0.535
+COVER_KG = 4.0  # est., see sim/safety/README.md
+COVER_FRICTION = 0.3
+
+
+def _cover(spec, roof: bool = True):
+    """Skirts on all four sides and, unless there is a tray, the roof."""
+    base = spec.body("base_link")
+    (x0, x1), y1 = (-0.583 - COVER_OUT, 0.069 + COVER_OUT), 0.276 + COVER_OUT
+    w, z = COVER_WALL, (COVER_GAP, ROOF_EAVES)
+    for name, *spans in (("front", (x1 - w, x1), (-y1, y1), z), ("back", (x0, x0 + w), (-y1, y1), z),
+                         ("right", (x0, x1), (-y1, -y1 + w), z), ("left", (x0, x1), (y1 - w, y1), z)):
+        a, b = np.array(spans).T
+        g = base.add_geom()
+        g.name, g.type = f"cover_{name}", mujoco.mjtGeom.mjGEOM_BOX
+        g.size, g.pos = (b - a) / 2, (a + b) / 2
+        g.rgba, g.friction = [0.25, 0.45, 0.6, 1], [COVER_FRICTION, 0.005, 0.0001]
+    if roof:
+        mesh = spec.add_mesh()
+        mesh.name = "cover_roof"
+        mesh.uservert = [c for x in (x0, ROOF_FRONT) for p in ((x, -y1, ROOF_EAVES - 0.02), (x, y1, ROOF_EAVES - 0.02), (x, -y1, ROOF_EAVES), (x, y1, ROOF_EAVES),
+                                                               (x, -0.005, ROOF_RIDGE), (x, 0.005, ROOF_RIDGE)) for c in p]
+        g = base.add_geom()
+        g.name, g.type, g.meshname = "cover_roof", mujoco.mjtGeom.mjGEOM_MESH, "cover_roof"
+        g.rgba, g.friction = [0.25, 0.45, 0.6, 1], [COVER_FRICTION, 0.005, 0.0001]
+    spec.camera("base_cam").pos = [x1 + 0.003, 0, 0.17]  # looks through the front skirt
+    base.mass += COVER_KG  # the base's inertia is given explicitly, so the parts add none
 
 
 # The tray (m, base frame: x forward, y left, from the point between the driven wheels). Its top is 3 cm above
