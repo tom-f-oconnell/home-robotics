@@ -47,7 +47,7 @@ HOOK_SIZE = (0.014, 0.012, 0.003)  # m: how far it sticks out, width, thickness
 LIFT = 1.2  # m, travel of the stock lifts
 COLUMN_CUT = 1.0  # m: the taller column is the stock one with everything above this moved up
 # head, then wrists, then the assumed one for driving (build_model.py)
-# How far the head camera sees up and down, degrees. "wide": the assumed pair. "oakd": the colour camera of Tom's Luxonis OAK-D
+# How far the head camera sees up and down, degrees. "wide": the assumed pair. "oakd": the colour camera of a Luxonis OAK-D
 # (55 by its data sheet; robot/vision/camera.py has the rest). $HOMEBOT_HEAD chooses.
 HEAD_FOVY = {"wide": 70.0, "oakd": 55.0}
 

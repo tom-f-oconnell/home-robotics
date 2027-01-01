@@ -15,7 +15,7 @@ def inspect_surface(ctx: Context, item: str, camera: str = "printer_cam", expect
                     on_fixture: str | None = None):
     """Photograph a surface and check whether anything is on it; with on_fixture, also that
     the surface item itself is where it belongs (e.g. the steel sheet on the heatbed).
-    The image is saved with the run so an LLM judge (or Tom) can confirm what the check says."""
+    The image is saved with the run so an LLM judge (or a person) can confirm what the check says."""
     frames = ctx.rec.snapshot(f"inspect_{item}", cameras=[camera]) if ctx.rec else []
     on = ctx.world.resting_on(item)
     clear = len(on) == 0

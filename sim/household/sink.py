@@ -3,7 +3,7 @@ MuJoCo's default).
 
 Counter frame: x along the counter, the front edge at y = 0, the wall behind at y = DEPTH.
 The lever stands beside the tap and tips forward (towards the robot) to open. Sizes are
-ordinary ones, not Tom's kitchen: outlet 24 cm above the counter and 22 cm in front of the tap."""
+ordinary ones, not a measured kitchen's: outlet 24 cm above the counter and 22 cm in front of the tap."""
 
 from __future__ import annotations
 

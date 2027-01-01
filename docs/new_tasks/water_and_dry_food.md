@@ -16,8 +16,8 @@ python sim/cat_feeding/film.py tall_onepost 7             # another layout, chec
 | | |
 | --- | --- |
 | Asked | 2026-12-30 02:01 UTC |
-| Questions put to Tom | none |
-| Input from Tom | the one-line request |
+| Questions put to the user | none |
+| Input from the user | the one-line request |
 | Water, and dry food, each worked in separate runs | about 03:20 UTC (1 h 20 min), `tall_onepost`, nominal kitchen |
 | Everything in one run, every check passed | 03:50 UTC (1 h 50 min), both robots, a layout not used before |
 
@@ -40,7 +40,7 @@ One refill takes about 4.5 to 5.5 minutes of robot time, and the water takes abo
 
 ## By camera
 
-On 2027-01-01 at 03:39 UTC Tom asked for the bowls to be found by camera, "any other similar gaps in other tasks" too. Until then everything came from the
+On 2027-01-01 at 03:39 UTC the user asked for the bowls to be found by camera, "any other similar gaps in other tasks" too. Until then everything came from the
 simulator. With `HOMEBOT_EYES=1` the robot goes by its head camera:
 
 ```bash
@@ -70,7 +70,7 @@ Before these, a trial on layouts 0 and 3 passed 2 of 4: one cup wasn't seen unde
 
 So each robot has passed all seven layouts, though not all with the very last version. Each layout was run once. A refill takes 6 to 8 minutes of robot time by camera,
 against 4.5 to 5.5 when told where things are. With exact positions the final code was checked on layout 5, both robots.
-No question was put to Tom. Time from the request to the last of these runs: about 3 hours.
+No question was put to the user. Time from the request to the last of these runs: about 3 hours.
 
 What went wrong on `pitch_onepost`, and the fixes:
 

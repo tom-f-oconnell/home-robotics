@@ -31,10 +31,10 @@ closes its own fingers and holds things by friction.
 | [Serve wet cat food](docs/new_tasks/wet_food.md) | **works** | 8 of 8 layouts, four of them new; about 7 minutes each | by camera |
 | [Clean the litter box](docs/new_tasks/litter_box.md) | mostly | 3 of 4 layouts, all used while building it. The miss: one clump left and the lid not seated | by camera |
 | [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | partly | floor clear in 3 of 4 new rooms; every check passed in 2 | by camera |
-| [Mop a room](docs/new_tasks/wetjet_mopping.md) | partly | all checks passed in 4 of 4 runs, covering 54 to 62% of the open floor. By camera: one pass so far, other runs fell short of the 90% goal | exact |
+| [Mop a room](docs/new_tasks/wetjet_mopping.md) | partly | all checks passed in 4 of 4 runs, covering 54 to 62% of the open floor. By camera, at least 90% of the planned floor in 2 of 7 runs, and only one of those passed every check | exact |
 | [Clear a 3D printer's bed](docs/task-learning.md) | mostly | 5 of 6 layouts, with the stock robot | exact |
 | [Find its way in a home](robot/mapping/README.md) it has never seen | mostly | seven simulated houses: maps at least 99% of the floor it can reach in six; in the seventh a baseball bat in a doorway kept it out of over a third. Finds 49 of 69 things its chores need. Switched off and on, it knew its place within 12 cm in 47 of 48 tries (both designs) | by camera |
-| [Put folded clothes in drawers](sim/clothes_storage/README.md) | **not yet** | 29 of 120 garments | exact |
+| [Put folded clothes in drawers](sim/clothes_storage/README.md) | partly | 36 of 40 garments, if the drawers are [arranged for the robot](sim/clothes_storage/README.md#arranging-the-drawers-for-the-robot---arranged); 29 of 120 in ordinary ones | exact |
 | [Play with the cat](docs/new_tasks/cat_play.md) | mostly | 16 of 18 layouts, with a rubber cord in place of the string. Not yet run by camera in this version | exact |
 | [Fold clothes](sim/laundry_folding/README.md) in adult sizes | **not yet** | no garment has passed on simulated cloth | exact |
 
@@ -69,7 +69,7 @@ closes its own fingers and holds things by friction.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/clear_print_bed.webp" width="100%" alt="Clear a 3D printer's bed: sheet off, print into the bin, sheet back, wipe"><br><b>Clear a 3D printer's bed</b>, exact positions, stock robot (15x speed)<br>5 of 6 room layouts pass every check</td>
-<td width="50%" valign="top"><img src="docs/clips/tshirt_to_drawer.webp" width="100%" alt="The robot carries a folded T-shirt on a tray to a drawer"><br><b>Put a folded T-shirt in its drawer</b>, exact positions (sped up)<br><b>Not reliable yet:</b> 29 of 120 garments. This is one that worked; the garment here can't unfold</td>
+<td width="50%" valign="top"><img src="docs/clips/tshirt_to_drawer.webp" width="100%" alt="The robot carries a folded T-shirt on a tray to a drawer"><br><b>Put a folded T-shirt in its drawer</b>, exact positions (sped up)<br>36 of 40 garments in drawers arranged for it, 29 of 120 in ordinary ones. This is one that worked; the garment here can't unfold</td>
 </tr>
 </table>
 
@@ -79,8 +79,8 @@ closes its own fingers and holds things by friction.
   through every fold once, but the pile came out at 41 x 55 cm and the limit is 32 x 36. A new way of folding the ends works
   only without cloth so far, and long sleeves have no routine. Older scores, doll-sized garments included, are
   [unconfirmed](sim/laundry_folding/README.md), because of simulator faults found on 2026-12-31. That's why there is no folding clip here.
-- **Putting clothes away.** The tray only works for clothes that lie flat and that the arms can reach: 6 of 9 of those, on new dressers. Of every 60 garments, 25 stand on edge, which
-  the tray can't do, and for 16 to 18 more the robot finds no way in.
+- **Putting clothes away in ordinary drawers.** The tray can only lay things flat, and the bottom drawer is out of reach. It works when everything lies
+  flat in the upper three drawers. Trousers still slip most often, and by camera those arranged drawers haven't been tried.
 - **Playing with the cat by camera.** The version that works with exact positions hasn't been run by camera yet, and older camera runs were not reliable. The
   misses left are with a bold cat that lands on the robot or wedges itself beside it. It also needs a camera at the back of the base, which isn't in the parts list.
 - **Mopping by camera** usually leaves too many gaps. This is being worked on.
@@ -168,7 +168,7 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | Shelves it reaches | up to 1.83 m: the empty hand gets 29 cm past the front |
 | Parts | about $1.14k |
 | Delivered in the US | about $1.8k to $2.0k, est., without computer or sales tax |
-| The same from US shops, with a bigger battery | $3.5k to $3.9k for all four steps of the [buying guide](BUYING_GUIDE.md) |
+| The same from US shops, with a bigger battery, depth camera and the bench parts | $4.0k to $4.4k for all four steps of the [buying guide](BUYING_GUIDE.md) |
 
 **Will it suit another kitchen?** It is meant for a first shelf from 1.40 m (the usual US
 [54 in cabinet bottom](https://bobvila.com/articles/upper-cabinet-height)) to 1.55 m, and a second up to 1.83 m. One dish at a time, with exact positions, it put
@@ -182,7 +182,7 @@ one side, holding 1.5 kg (3.3 lb) each. Braking harder than about 2.2 m/s² woul
 Where everything sits, and the battery's mount: [the base's layout](docs/base-layout.md).
 
 **Cameras.** The head and both wrist cameras are where AhaRobot has them. The two low on the base are my assumption: the front one for driving, the rear one for reversing and for the cat.
-How wide each one sees is an estimate. `HOMEBOT_HEAD=oakd` puts Tom's OAK-D on the head instead: [how it compares](robot/vision/README.md#with-the-oak-d).
+How wide each one sees is an estimate. `HOMEBOT_HEAD=oakd` puts a Luxonis OAK-D on the head instead: [how it compares](robot/vision/README.md#with-the-oak-d).
 
 **Optional carrying tray.** A deck behind the lifts with a wing on each side, no wider than the robot; about $75 and 3 kg (6.6 lb, est.), not in the parts lists. Shown with two
 measuring cups of detergent. Drawing, cut list, and what else it carries: [sim/carrying_tray](sim/carrying_tray/README.md).
@@ -221,7 +221,6 @@ duties, and the Taobao parts need a forwarding agent outside China.
 **The delivered price** leaves out the two recommended extras, a computer and sales tax. It assumes 40% duty on
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
 the exact rate depends on each part's customs code) and $200 to $400 of freight (a guess).
-Reusing the 6374 motor saves almost nothing, because each lift already comes with a stepper.
 
 <a id="base-drive-for-either-robot-about-80"></a><a id="base-drive-for-either-robot-about-66"></a>
 
@@ -241,7 +240,7 @@ Prices were checked on 2026-12-30.
 | USB cable from the computer to the CAN adapter, 1 m. The page doesn't say which plug it has, so buy this after it arrives | 1 | $4 | $4 | Est. |
 | Ferrules for 14 AWG wire (6, one per motor wire) and 1/4 in heat shrink. Any hardware store | 1 set | $5 | $5 | Est. |
 | **Added** | | | **$103** | |
-| Optional: [ST-Link V2 programmer](https://www.adafruit.com/products/2548), to put firmware 0.5.6 on the board | 1 | $14.95 | not added | Listed. Not needed with a J-Link, which Tom has |
+| Optional: [ST-Link V2 programmer](https://www.adafruit.com/products/2548), to put firmware 0.5.6 on the board | 1 | $14.95 | not added | Listed. Not needed with a J-Link |
 
 | Stock part no longer needed | Qty | Unit | Subtotal |
 | --- | --- | --- | --- |
@@ -250,7 +249,7 @@ Prices were checked on 2026-12-30.
 **Net: about +$65.**
 
 - **Why 56 V:** a 24 V board [shuts off above 25.7 V](https://github.com/odriverobotics/ODrive/blob/fw-v0.5.6/Firmware/MotorControl/odrive_main.h),
-  and 24 V lithium batteries are mostly above that. Tom's own ODrive is the 24 V version, so it can't run from the robot's battery.
+  and 24 V lithium batteries are mostly above that. So a 24 V ODrive can't run from the robot's battery.
 - **CAN adapter:** AhaRobot's [driver for the base](https://github.com/hilookas/astra_controller/blob/main/astra_controller/base_controller.py)
   talks to the ODrive over CAN (`can0`), and its device rules name a CANable, but the parts list has no adapter. USB is only used for setup.
 - **Capacitors:** ODrive's [hub motor guide](https://docs.odriverobotics.com/v/0.5.5/hoverboard.html) recommends them; AhaRobot doesn't mention them.

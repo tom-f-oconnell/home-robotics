@@ -134,15 +134,13 @@ A cheaper arm, the [SO-101](https://www.seeedstudio.com/SO-101-Low-Cost-AI-Arm-K
 ($288 with printed parts, a second arm to control it and a camera), would test the code. It
 carries 500 g and has a different gripper, so its grasps would carry over poorly.
 
-## What Tom already has
+## Equipment that isn't in the prices
 
-| Item | Use here |
-| --- | --- |
-| Prusa MK3S, if it's available | Prints the parts. Each part of the hand model fits its bed. AhaRobot's list advises against this style of printer for tall parts, and carbon-filled filament needs a hardened nozzle; plain PETG is fine for a first handle. |
-| PC with a 2070 or 3060 | Enough to record both cameras and the servos. No purchase needed. |
-| Jetson | Could record instead of the PC, once the model is known. |
-| Depth camera | Could be the fixed overhead camera if it's supported on Linux. Worth checking first: new RealSense ones are listed at [$499 to $650](https://roboticscenter.ai/learn/robot-camera-depth-sensor-comparison). Keep the ordinary wrist camera, to match the robot. |
-| ODrive v3.6 and 6374 motor | Not needed for either setup. Keep the ODrive for the full robot's wheels. |
+- **3D printer.** A 250 x 210 mm bed fits each part of the hand model. AhaRobot's list advises against printers with a moving bed for tall parts, and carbon-filled
+  filament needs a hardened nozzle; plain PETG is fine for a first handle.
+- **PC.** It has to record both cameras and the servos. An RTX 2070 or 3060 is enough.
+- **Depth camera, optional.** It could be the fixed overhead camera if it's supported on Linux. New RealSense ones are listed at
+  [$499 to $650](https://roboticscenter.ai/learn/robot-camera-depth-sensor-comparison). Keep the ordinary wrist camera, to match the robot.
 
 ## Before buying
 
