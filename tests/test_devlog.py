@@ -41,6 +41,30 @@ def test_cpu_of_grandchildren_and_gpu(tmp_path):
     assert "hunter2" not in json.dumps(records(tmp_path))
 
 
+PMON = "# gpu pid type sm mem enc dec jpg ofa command\n"
+
+
+@pytest.mark.parametrize("rows, want", [
+    ("0 1 C 60 1 - - - - nvidia-cuda-mps\n0 7 M+C - - - - - - python\n0 8 M+C - - - - - - python\n0 9 C 30 1 - - - - train", (True, 30.0, True)),  # the service's 60%, by two
+    ("0 7 G - - - - - - python", (True, None, False)),
+    ("0 7 C 25 1 - - - - python\n0 9 C 30 1 - - - - train", (True, 25.0, False)),
+    ("0 9 C 30 1 - - - - train", (False, None, False))])
+def test_gpu_share(monkeypatch, rows, want):
+    monkeypatch.setattr(devlog.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, PMON + rows, ""))
+    assert devlog.gpu_use({7}) == want
+
+
+def test_unknown_gpu_share_is_not_zero(tmp_path):
+    smi = tmp_path / "bin/nvidia-smi"
+    smi.parent.mkdir()
+    smi.write_text("#!/bin/sh\nfor p in $(ps -e -o pid=,args= | grep '[s]leep 1.3' | awk '{print $1}'); do echo \"0 $p G - - - - - - sleep\"; done\n")
+    smi.chmod(0o755)
+    call(tmp_path, "run", "--task", "t", "--step", "x", "--every", "0.2", "--", "sleep", "1.3", PATH=f"{smi.parent}:{os.environ['PATH']}")
+    end = [x for x in records(tmp_path) if x["kind"] == "run_end"][0]
+    assert end["gpu_held_s"] > 0 and "gpu_busy_s" not in end
+    assert "0.00 + unknown |" in call(tmp_path, "report", "t").stdout
+
+
 def test_run_inside_a_run_counts_once(tmp_path):
     call(tmp_path, "run", "--task", "t", "--", sys.executable, str(TOOL), "run", "--task", "t", "--", "true")
     assert [x["kind"] for x in records(tmp_path)] == ["run_start", "run_end"]
