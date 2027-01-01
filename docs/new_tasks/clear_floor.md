@@ -205,7 +205,7 @@ One real thing was wrongly rejected, the bottle in room 12, which led to the rul
 
 In rooms 14 and 15 the base touched nothing that counts in any of the four runs.
 
-Finished 11:42 UTC, 2 h 35 min after it was asked.
+Finished 11:38 UTC, 2 h 31 min after it was asked.
 
 ## Choices made instead of asking
 
