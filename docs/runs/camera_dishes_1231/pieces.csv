@@ -1,0 +1,693 @@
+task,robot,layout,camera,localize,commit,piece,in_place,stage,tries
+load,pitch_onepost,12,12 cm pair,1,5c5e660,spoon_2,0,done,1
+load,pitch_onepost,12,12 cm pair,1,5c5e660,spoon_3,1,done,1
+load,pitch_onepost,12,12 cm pair,1,5c5e660,teaspoon_3,1,done,1
+load,pitch_onepost,12,12 cm pair,1,5c5e660,table_knife_2,1,done,1
+load,pitch_onepost,12,12 cm pair,1,5c5e660,teaspoon_2,0,grasp,2
+load,pitch_onepost,12,12 cm pair,1,5c5e660,fork_3,1,done,1
+load,pitch_onepost,12,12 cm pair,1,5c5e660,fork_2,1,done,1
+load,pitch_onepost,12,12 cm pair,1,5c5e660,spoon_4,1,done,1
+load,pitch_onepost,12,12 cm pair,1,5c5e660,teaspoon_4,1,done,1
+load,pitch_onepost,12,12 cm pair,1,5c5e660,dinner_plate_2,1,done,1
+load,pitch_onepost,12,12 cm pair,1,5c5e660,dinner_plate_3,1,done,1
+load,pitch_onepost,12,12 cm pair,1,5c5e660,dinner_plate_4,1,done,1
+load,pitch_onepost,12,12 cm pair,1,5c5e660,dinner_plate_5,1,done,1
+load,pitch_onepost,12,12 cm pair,1,5c5e660,side_plate_3,1,done,1
+load,pitch_onepost,12,12 cm pair,1,5c5e660,side_plate_4,1,done,2
+load,pitch_onepost,12,12 cm pair,1,5c5e660,chef_knife_1,1,done,1
+load,pitch_onepost,12,12 cm pair,1,5c5e660,bowl_3,0,look,2
+load,pitch_onepost,12,12 cm pair,1,5c5e660,bowl_2,0,plan place,2
+load,pitch_onepost,12,12 cm pair,1,5c5e660,glass_2,0,plan place,2
+load,pitch_onepost,12,12 cm pair,1,5c5e660,mug_2,0,plan place,2
+load,pitch_onepost,12,12 cm pair,1,5c5e660,bowl_4,0,plan place,2
+load,tall_onepost,12,12 cm pair,1,5c5e660,spoon_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,spoon_3,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,teaspoon_3,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,table_knife_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,teaspoon_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,fork_3,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,fork_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,spoon_4,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,teaspoon_4,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,dinner_plate_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,dinner_plate_3,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,dinner_plate_4,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,dinner_plate_5,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,side_plate_3,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,side_plate_4,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,chef_knife_1,1,done,2
+load,tall_onepost,12,12 cm pair,1,5c5e660,glass_2,0,plan place,2
+load,tall_onepost,12,12 cm pair,1,5c5e660,mug_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,bowl_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,5c5e660,bowl_3,0,look,2
+load,tall_onepost,12,12 cm pair,1,5c5e660,bowl_4,1,done,1
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,dinner_plate_3,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,side_plate_3,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,side_plate_5,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,dinner_plate_4,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,side_plate_4,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,dinner_plate_5,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,glass_3,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,glass_4,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,glass_2,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,bowl_2,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,mug_2,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,chef_knife_1,0,,
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,table_knife_2,0,,
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,teaspoon_3,0,,
+unload,pitch_onepost,18,12 cm pair,1,5c5e660,teaspoon_4,0,,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,side_plate_3,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,dinner_plate_3,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,dinner_plate_4,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,side_plate_5,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,side_plate_4,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,dinner_plate_5,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,mug_2,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,bowl_2,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,glass_2,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,glass_4,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,glass_3,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,chef_knife_1,0,,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,table_knife_2,1,,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,spoon_2,0,,
+unload,tall_onepost,18,12 cm pair,1,5c5e660,spoon_3,0,,
+load,pitch_onepost,12,12 cm pair,0,5c5e660,spoon_2,0,grasp,2
+load,pitch_onepost,12,12 cm pair,0,5c5e660,spoon_3,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,teaspoon_3,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,table_knife_2,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,teaspoon_2,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,fork_3,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,fork_2,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,spoon_4,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,teaspoon_4,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,dinner_plate_2,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,dinner_plate_3,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,dinner_plate_4,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,dinner_plate_5,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,side_plate_3,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,side_plate_4,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,chef_knife_1,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,glass_2,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,mug_2,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,bowl_2,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,bowl_3,1,done,1
+load,pitch_onepost,12,12 cm pair,0,5c5e660,bowl_4,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,spoon_2,0,grasp,2
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,spoon_3,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,teaspoon_3,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,table_knife_2,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,teaspoon_2,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,fork_3,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,fork_2,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,spoon_4,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,teaspoon_4,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,dinner_plate_2,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,dinner_plate_3,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,dinner_plate_4,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,dinner_plate_5,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,side_plate_3,0,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,side_plate_4,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,chef_knife_1,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,glass_2,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,mug_2,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,bowl_2,1,done,1
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,bowl_3,0,look,2
+load,pitch_onepost,12,12 cm pair,0,f8de6a9,bowl_4,1,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,spoon_2,0,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,spoon_3,1,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,teaspoon_3,1,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,table_knife_2,1,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,teaspoon_2,0,grasp,2
+load,pitch_onepost,12,12 cm pair,1,182214f,fork_3,1,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,fork_2,1,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,spoon_4,1,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,teaspoon_4,1,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,dinner_plate_2,1,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,dinner_plate_3,1,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,dinner_plate_4,0,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,dinner_plate_5,0,plan place,1
+load,pitch_onepost,12,12 cm pair,1,182214f,side_plate_3,0,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,side_plate_4,1,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,chef_knife_1,1,done,2
+load,pitch_onepost,12,12 cm pair,1,182214f,bowl_3,0,look,2
+load,pitch_onepost,12,12 cm pair,1,182214f,bowl_2,1,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,glass_2,1,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,mug_2,1,done,1
+load,pitch_onepost,12,12 cm pair,1,182214f,bowl_4,0,plan place,2
+load,pitch_onepost,13,12 cm pair,0,5c5e660,fork_3,1,done,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,teaspoon_2,1,done,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,fork_2,1,done,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,spoon_2,1,done,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,table_knife_2,1,done,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,dinner_plate_3,1,done,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,dinner_plate_4,0,done,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,dinner_plate_5,0,plan place,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,side_plate_2,1,done,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,side_plate_3,1,done,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,side_plate_4,1,done,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,chef_knife_1,1,done,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,glass_2,1,done,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,mug_2,1,done,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,mug_3,1,done,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,mug_4,1,done,1
+load,pitch_onepost,13,12 cm pair,0,5c5e660,bowl_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,fork_3,1,done,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,teaspoon_2,0,done,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,fork_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,spoon_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,table_knife_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,dinner_plate_3,0,done,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,dinner_plate_4,0,plan place,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,dinner_plate_5,0,plan place,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,side_plate_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,side_plate_3,1,done,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,side_plate_4,0,plan place,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,glass_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,mug_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,mug_3,1,done,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,mug_4,1,done,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,bowl_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,baf84c8,chef_knife_1,0,plan place,2
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,fork_3,1,done,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,teaspoon_2,1,done,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,fork_2,1,done,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,spoon_2,1,done,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,table_knife_2,1,done,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,dinner_plate_3,1,done,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,dinner_plate_4,0,done,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,dinner_plate_5,0,plan place,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,side_plate_2,1,done,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,side_plate_3,1,done,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,side_plate_4,1,done,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,chef_knife_1,1,done,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,glass_2,1,done,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,mug_2,1,done,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,mug_3,1,done,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,mug_4,1,done,1
+load,pitch_onepost,13,12 cm pair,0,f8de6a9,bowl_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,fork_3,1,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,teaspoon_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,fork_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,spoon_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,table_knife_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,dinner_plate_3,0,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,dinner_plate_4,1,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,dinner_plate_5,0,plan place,1
+load,pitch_onepost,13,12 cm pair,1,182214f,side_plate_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,side_plate_3,1,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,side_plate_4,1,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,glass_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,mug_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,mug_3,1,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,mug_4,1,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,bowl_2,1,done,1
+load,pitch_onepost,13,12 cm pair,1,182214f,chef_knife_1,0,plan place,2
+load,pitch_onepost,13,oak-d,0,708bd1e,fork_3,1,done,1
+load,pitch_onepost,13,oak-d,0,708bd1e,teaspoon_2,1,done,1
+load,pitch_onepost,13,oak-d,0,708bd1e,fork_2,1,done,1
+load,pitch_onepost,13,oak-d,0,708bd1e,spoon_2,0,done,1
+load,pitch_onepost,13,oak-d,0,708bd1e,table_knife_2,0,look,1
+load,pitch_onepost,13,oak-d,0,708bd1e,dinner_plate_3,0,done,1
+load,pitch_onepost,13,oak-d,0,708bd1e,dinner_plate_4,0,plan place,1
+load,pitch_onepost,13,oak-d,0,708bd1e,dinner_plate_5,0,plan place,1
+load,pitch_onepost,13,oak-d,0,708bd1e,side_plate_2,1,done,1
+load,pitch_onepost,13,oak-d,0,708bd1e,side_plate_3,1,done,1
+load,pitch_onepost,13,oak-d,0,708bd1e,side_plate_4,1,done,1
+load,pitch_onepost,13,oak-d,0,708bd1e,chef_knife_1,1,done,1
+load,pitch_onepost,13,oak-d,0,708bd1e,glass_2,1,done,1
+load,pitch_onepost,13,oak-d,0,708bd1e,mug_2,1,done,1
+load,pitch_onepost,13,oak-d,0,708bd1e,mug_3,1,done,1
+load,pitch_onepost,13,oak-d,0,708bd1e,mug_4,1,done,1
+load,pitch_onepost,13,oak-d,0,708bd1e,bowl_2,1,done,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,teaspoon_3,1,done,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,spoon_3,0,plan pick,2
+load,pitch_onepost,14,12 cm pair,0,5c5e660,fork_2,1,done,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,teaspoon_4,1,done,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,teaspoon_2,0,grasp,2
+load,pitch_onepost,14,12 cm pair,0,5c5e660,fork_3,1,done,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,table_knife_2,1,done,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,spoon_4,0,grasp,2
+load,pitch_onepost,14,12 cm pair,0,5c5e660,spoon_2,1,done,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,dinner_plate_3,1,done,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,dinner_plate_4,1,done,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,dinner_plate_5,1,done,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,side_plate_3,1,done,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,side_plate_4,1,done,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,side_plate_5,0,plan place,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,chef_knife_1,1,done,2
+load,pitch_onepost,14,12 cm pair,0,5c5e660,glass_2,1,done,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,mug_2,1,done,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,mug_3,0,pull to the edge,2
+load,pitch_onepost,14,12 cm pair,0,5c5e660,mug_4,0,plan place,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,bowl_2,1,done,1
+load,pitch_onepost,14,12 cm pair,0,5c5e660,bowl_3,0,look,2
+load,pitch_onepost,14,12 cm pair,1,baf84c8,teaspoon_3,1,done,1
+load,pitch_onepost,14,12 cm pair,1,baf84c8,spoon_3,0,plan pick,2
+load,pitch_onepost,14,12 cm pair,1,baf84c8,fork_2,1,done,1
+load,pitch_onepost,14,12 cm pair,1,baf84c8,teaspoon_4,1,done,1
+load,pitch_onepost,14,12 cm pair,1,baf84c8,teaspoon_2,0,grasp,2
+load,pitch_onepost,14,12 cm pair,1,baf84c8,fork_3,1,done,1
+load,pitch_onepost,14,12 cm pair,1,baf84c8,table_knife_2,1,done,1
+load,pitch_onepost,14,12 cm pair,1,baf84c8,spoon_4,1,done,1
+load,pitch_onepost,14,12 cm pair,1,baf84c8,spoon_2,1,done,1
+load,pitch_onepost,14,12 cm pair,1,baf84c8,dinner_plate_3,0,done,1
+load,pitch_onepost,14,12 cm pair,1,baf84c8,dinner_plate_4,1,done,1
+load,pitch_onepost,14,12 cm pair,1,baf84c8,dinner_plate_5,1,done,1
+load,pitch_onepost,14,12 cm pair,1,baf84c8,side_plate_3,1,done,1
+load,pitch_onepost,14,12 cm pair,1,baf84c8,side_plate_4,1,done,1
+load,pitch_onepost,14,12 cm pair,1,baf84c8,side_plate_5,1,done,1
+load,pitch_onepost,14,12 cm pair,1,baf84c8,chef_knife_1,0,grasp,2
+load,pitch_onepost,14,12 cm pair,1,baf84c8,glass_2,0,look,2
+load,pitch_onepost,14,12 cm pair,1,baf84c8,mug_2,1,done,1
+load,pitch_onepost,14,12 cm pair,1,baf84c8,mug_3,0,turn the handle away,2
+load,pitch_onepost,14,12 cm pair,1,baf84c8,mug_4,0,pull to the edge,2
+load,pitch_onepost,14,12 cm pair,1,baf84c8,bowl_2,1,done,1
+load,pitch_onepost,14,12 cm pair,1,baf84c8,bowl_3,1,done,1
+load,pitch_onepost,14,oak-d,0,708bd1e,teaspoon_3,1,done,1
+load,pitch_onepost,14,oak-d,0,708bd1e,spoon_3,1,done,1
+load,pitch_onepost,14,oak-d,0,708bd1e,fork_2,1,done,2
+load,pitch_onepost,14,oak-d,0,708bd1e,teaspoon_4,1,done,1
+load,pitch_onepost,14,oak-d,0,708bd1e,teaspoon_2,0,grasp,2
+load,pitch_onepost,14,oak-d,0,708bd1e,fork_3,1,done,1
+load,pitch_onepost,14,oak-d,0,708bd1e,table_knife_2,1,done,1
+load,pitch_onepost,14,oak-d,0,708bd1e,spoon_4,0,grasp,2
+load,pitch_onepost,14,oak-d,0,708bd1e,spoon_2,1,done,1
+load,pitch_onepost,14,oak-d,0,708bd1e,dinner_plate_3,1,done,1
+load,pitch_onepost,14,oak-d,0,708bd1e,dinner_plate_4,1,done,1
+load,pitch_onepost,14,oak-d,0,708bd1e,dinner_plate_5,1,done,1
+load,pitch_onepost,14,oak-d,0,708bd1e,side_plate_3,1,done,1
+load,pitch_onepost,14,oak-d,0,708bd1e,side_plate_4,1,done,1
+load,pitch_onepost,14,oak-d,0,708bd1e,side_plate_5,1,done,1
+load,pitch_onepost,14,oak-d,0,708bd1e,chef_knife_1,0,grasp,2
+load,pitch_onepost,14,oak-d,0,708bd1e,glass_2,0,look,2
+load,pitch_onepost,14,oak-d,0,708bd1e,mug_2,0,pull to the edge,2
+load,pitch_onepost,14,oak-d,0,708bd1e,mug_3,0,pull to the edge,2
+load,pitch_onepost,14,oak-d,0,708bd1e,mug_4,0,pull to the edge,2
+load,pitch_onepost,14,oak-d,0,708bd1e,bowl_2,1,done,2
+load,pitch_onepost,14,oak-d,0,708bd1e,bowl_3,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,spoon_2,0,grasp,2
+load,tall_onepost,12,12 cm pair,0,5c5e660,spoon_3,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,teaspoon_3,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,table_knife_2,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,teaspoon_2,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,fork_3,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,fork_2,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,spoon_4,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,teaspoon_4,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,dinner_plate_2,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,dinner_plate_3,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,dinner_plate_4,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,dinner_plate_5,0,plan place,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,side_plate_3,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,side_plate_4,0,plan place,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,chef_knife_1,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,glass_2,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,mug_2,1,done,2
+load,tall_onepost,12,12 cm pair,0,5c5e660,bowl_2,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,bowl_3,1,done,1
+load,tall_onepost,12,12 cm pair,0,5c5e660,bowl_4,0,look,2
+load,tall_onepost,12,12 cm pair,1,baf84c8,spoon_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,spoon_3,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,teaspoon_3,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,table_knife_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,teaspoon_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,fork_3,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,fork_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,spoon_4,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,teaspoon_4,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,dinner_plate_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,dinner_plate_3,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,dinner_plate_4,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,dinner_plate_5,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,side_plate_3,0,plan place,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,side_plate_4,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,chef_knife_1,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,glass_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,mug_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,bowl_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,bowl_3,1,done,1
+load,tall_onepost,12,12 cm pair,1,baf84c8,bowl_4,0,plan place,1
+load,tall_onepost,12,12 cm pair,1,182214f,spoon_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,182214f,spoon_3,1,done,1
+load,tall_onepost,12,12 cm pair,1,182214f,teaspoon_3,1,done,1
+load,tall_onepost,12,12 cm pair,1,182214f,table_knife_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,182214f,teaspoon_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,182214f,fork_3,1,done,1
+load,tall_onepost,12,12 cm pair,1,182214f,fork_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,182214f,spoon_4,1,done,1
+load,tall_onepost,12,12 cm pair,1,182214f,teaspoon_4,1,done,1
+load,tall_onepost,12,12 cm pair,1,182214f,dinner_plate_2,1,done,1
+load,tall_onepost,12,12 cm pair,1,182214f,dinner_plate_3,1,done,1
+load,tall_onepost,12,12 cm pair,1,182214f,dinner_plate_4,1,done,1
+load,tall_onepost,12,12 cm pair,1,182214f,dinner_plate_5,1,done,1
+load,tall_onepost,12,12 cm pair,1,182214f,side_plate_3,0,plan place,1
+load,tall_onepost,12,12 cm pair,1,182214f,side_plate_4,0,plan place,1
+load,tall_onepost,12,12 cm pair,1,182214f,chef_knife_1,0,grasp,2
+load,tall_onepost,12,12 cm pair,1,182214f,glass_2,0,plan place,2
+load,tall_onepost,12,12 cm pair,1,182214f,mug_2,0,plan place,2
+load,tall_onepost,12,12 cm pair,1,182214f,bowl_2,0,plan place,2
+load,tall_onepost,13,12 cm pair,0,5c5e660,fork_3,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,teaspoon_2,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,fork_2,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,spoon_2,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,table_knife_2,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,dinner_plate_3,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,dinner_plate_4,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,dinner_plate_5,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,side_plate_2,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,side_plate_3,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,side_plate_4,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,chef_knife_1,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,glass_2,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,mug_2,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,mug_3,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,mug_4,1,done,1
+load,tall_onepost,13,12 cm pair,0,5c5e660,bowl_2,1,done,1
+load,tall_onepost,13,12 cm pair,1,182214f,fork_3,1,done,1
+load,tall_onepost,13,12 cm pair,1,182214f,teaspoon_2,1,done,1
+load,tall_onepost,13,12 cm pair,1,182214f,fork_2,1,done,1
+load,tall_onepost,13,12 cm pair,1,182214f,spoon_2,1,done,1
+load,tall_onepost,13,12 cm pair,1,182214f,table_knife_2,1,done,1
+load,tall_onepost,13,12 cm pair,1,182214f,dinner_plate_3,1,done,1
+load,tall_onepost,13,12 cm pair,1,182214f,dinner_plate_4,1,done,1
+load,tall_onepost,13,12 cm pair,1,182214f,dinner_plate_5,1,done,1
+load,tall_onepost,13,12 cm pair,1,182214f,side_plate_2,1,done,1
+load,tall_onepost,13,12 cm pair,1,182214f,side_plate_3,1,done,1
+load,tall_onepost,13,12 cm pair,1,182214f,side_plate_4,0,plan place,1
+load,tall_onepost,13,12 cm pair,1,182214f,chef_knife_1,0,plan place,2
+load,tall_onepost,13,12 cm pair,1,182214f,glass_2,0,plan place,2
+load,tall_onepost,13,12 cm pair,1,182214f,mug_2,0,plan place,2
+load,tall_onepost,13,12 cm pair,1,182214f,mug_3,0,plan place,2
+load,tall_onepost,13,oak-d,0,708bd1e,fork_3,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,teaspoon_2,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,fork_2,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,spoon_2,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,table_knife_2,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,dinner_plate_3,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,dinner_plate_4,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,dinner_plate_5,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,side_plate_2,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,side_plate_3,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,side_plate_4,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,chef_knife_1,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,glass_2,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,mug_2,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,mug_3,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,mug_4,1,done,1
+load,tall_onepost,13,oak-d,0,708bd1e,bowl_2,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,teaspoon_3,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,spoon_3,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,fork_2,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,teaspoon_4,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,teaspoon_2,1,done,2
+load,tall_onepost,14,12 cm pair,0,5c5e660,fork_3,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,table_knife_2,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,spoon_4,0,grasp,2
+load,tall_onepost,14,12 cm pair,0,5c5e660,spoon_2,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,dinner_plate_3,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,dinner_plate_4,0,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,dinner_plate_5,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,side_plate_3,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,side_plate_4,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,side_plate_5,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,chef_knife_1,0,grasp,2
+load,tall_onepost,14,12 cm pair,0,5c5e660,glass_2,0,side pick,2
+load,tall_onepost,14,12 cm pair,0,5c5e660,mug_2,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,mug_3,0,look,2
+load,tall_onepost,14,12 cm pair,0,5c5e660,mug_4,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,bowl_2,1,done,1
+load,tall_onepost,14,12 cm pair,0,5c5e660,bowl_3,1,done,2
+load,tall_onepost,14,12 cm pair,1,baf84c8,teaspoon_3,1,done,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,spoon_3,1,done,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,fork_3,0,grasp,2
+load,tall_onepost,14,12 cm pair,1,baf84c8,teaspoon_4,1,done,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,teaspoon_2,0,grasp,2
+load,tall_onepost,14,12 cm pair,1,baf84c8,table_knife_2,1,done,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,spoon_4,0,grasp,2
+load,tall_onepost,14,12 cm pair,1,baf84c8,spoon_2,1,done,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,dinner_plate_3,1,done,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,dinner_plate_4,0,done,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,dinner_plate_5,0,plan place,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,side_plate_3,1,done,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,side_plate_4,1,done,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,side_plate_5,1,done,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,fork_2,1,done,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,chef_knife_1,1,done,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,glass_2,0,side pick,2
+load,tall_onepost,14,12 cm pair,1,baf84c8,mug_2,0,pull to the edge,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,mug_3,0,pull to the edge,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,mug_4,1,done,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,bowl_2,1,done,1
+load,tall_onepost,14,12 cm pair,1,baf84c8,bowl_3,0,plan place,2
+load,tall_onepost,14,12 cm pair,1,182214f,teaspoon_3,1,done,1
+load,tall_onepost,14,12 cm pair,1,182214f,spoon_3,1,done,1
+load,tall_onepost,14,12 cm pair,1,182214f,fork_3,0,grasp,2
+load,tall_onepost,14,12 cm pair,1,182214f,teaspoon_4,1,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,teaspoon_3,1,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,spoon_3,1,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,fork_2,1,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,teaspoon_4,1,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,teaspoon_2,0,grasp,2
+load,tall_onepost,14,oak-d,0,708bd1e,fork_3,1,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,table_knife_2,0,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,spoon_4,0,grasp,2
+load,tall_onepost,14,oak-d,0,708bd1e,spoon_2,1,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,dinner_plate_3,1,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,dinner_plate_4,0,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,dinner_plate_5,1,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,side_plate_3,1,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,side_plate_4,1,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,side_plate_5,1,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,chef_knife_1,0,grasp,2
+load,tall_onepost,14,oak-d,0,708bd1e,glass_2,0,side pick,2
+load,tall_onepost,14,oak-d,0,708bd1e,mug_2,0,side pick,2
+load,tall_onepost,14,oak-d,0,708bd1e,mug_3,1,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,mug_4,0,pull to the edge,2
+load,tall_onepost,14,oak-d,0,708bd1e,bowl_2,1,done,1
+load,tall_onepost,14,oak-d,0,708bd1e,bowl_3,1,done,1
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,side_plate_4,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,side_plate_3,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,dinner_plate_3,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,side_plate_5,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,dinner_plate_4,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,dinner_plate_5,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,glass_3,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,glass_4,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,glass_2,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,bowl_2,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,mug_2,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,chef_knife_1,1,,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,table_knife_2,1,,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,teaspoon_4,1,,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,fork_2,1,,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,teaspoon_3,0,,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,spoon_3,1,,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,teaspoon_2,1,,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,spoon_2,1,,
+unload,pitch_onepost,18,12 cm pair,0,5c5e660,table_knife_4,1,,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,dinner_plate_4,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,side_plate_5,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,side_plate_3,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,dinner_plate_3,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,dinner_plate_5,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,side_plate_4,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,glass_3,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,glass_4,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,glass_2,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,bowl_2,1,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,mug_2,0,shelf: done,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,chef_knife_1,1,,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,teaspoon_4,1,,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,table_knife_2,1,,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,fork_2,1,,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,spoon_3,1,,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,teaspoon_2,1,,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,teaspoon_3,0,,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,spoon_2,1,,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,table_knife_3,1,,
+unload,pitch_onepost,18,12 cm pair,1,2d3aabf,table_knife_4,1,,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,dinner_plate_3,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,side_plate_3,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,side_plate_5,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,dinner_plate_5,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,side_plate_4,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,dinner_plate_4,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,glass_2,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,bowl_2,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,mug_3,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,mug_2,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,chef_knife_1,1,,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,spoon_3,1,,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,table_knife_3,0,,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,table_knife_2,1,,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,teaspoon_2,1,,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,fork_2,0,,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,spoon_2,0,,
+unload,pitch_onepost,19,12 cm pair,0,5c5e660,spoon_4,0,,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,dinner_plate_5,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,side_plate_3,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,dinner_plate_3,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,side_plate_5,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,dinner_plate_4,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,side_plate_4,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,glass_2,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,bowl_2,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,mug_2,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,mug_3,1,shelf: done,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,chef_knife_1,1,,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,table_knife_3,1,,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,spoon_3,1,,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,fork_2,1,,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,teaspoon_2,0,,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,table_knife_2,0,,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,spoon_4,1,,
+unload,pitch_onepost,19,12 cm pair,1,2d3aabf,spoon_2,0,,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,dinner_plate_6,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,dinner_plate_4,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,dinner_plate_3,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,dinner_plate_5,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,side_plate_2,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,bowl_2,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,glass_4,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,glass_3,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,glass_2,0,grasp,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,bowl_3,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,mug_2,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,chef_knife_1,0,,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,spoon_2,1,,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,table_knife_2,1,,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,teaspoon_2,0,,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,teaspoon_3,1,,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,table_knife_3,1,,
+unload,pitch_onepost,20,12 cm pair,0,5c5e660,fork_2,1,,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,dinner_plate_3,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,dinner_plate_6,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,dinner_plate_5,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,dinner_plate_4,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,side_plate_2,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,glass_4,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,glass_2,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,glass_3,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,bowl_3,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,bowl_2,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,mug_2,1,shelf: done,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,chef_knife_1,0,,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,spoon_2,0,,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,fork_2,0,,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,table_knife_2,0,,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,table_knife_3,1,,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,teaspoon_3,1,,
+unload,pitch_onepost,20,12 cm pair,1,2d3aabf,teaspoon_2,1,,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,side_plate_4,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,side_plate_3,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,dinner_plate_3,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,side_plate_5,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,dinner_plate_4,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,dinner_plate_5,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,mug_2,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,bowl_2,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,glass_3,0,plan pick,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,glass_4,0,plan pick,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,chef_knife_1,1,,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,table_knife_2,1,,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,table_knife_4,1,,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,fork_2,1,,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,teaspoon_3,0,,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,spoon_2,1,,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,teaspoon_4,1,,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,teaspoon_2,0,,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,spoon_3,1,,
+unload,tall_onepost,18,12 cm pair,0,5c5e660,table_knife_3,0,,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,side_plate_3,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,side_plate_5,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,dinner_plate_3,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,dinner_plate_4,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,dinner_plate_5,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,side_plate_4,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,mug_2,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,bowl_2,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,glass_2,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,glass_4,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,glass_3,1,shelf: done,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,chef_knife_1,1,,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,table_knife_2,1,,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,fork_2,0,,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,teaspoon_2,1,,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,teaspoon_4,1,,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,spoon_2,1,,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,table_knife_4,0,,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,teaspoon_3,0,,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,spoon_3,0,,
+unload,tall_onepost,18,12 cm pair,1,2d3aabf,table_knife_3,0,,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,side_plate_3,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,dinner_plate_3,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,dinner_plate_4,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,side_plate_5,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,dinner_plate_5,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,side_plate_4,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,mug_3,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,mug_2,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,bowl_2,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,glass_2,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,chef_knife_1,1,,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,spoon_3,1,,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,table_knife_2,1,,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,table_knife_3,0,,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,spoon_2,1,,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,teaspoon_2,0,,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,fork_2,1,,
+unload,tall_onepost,19,12 cm pair,0,5c5e660,spoon_4,1,,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,dinner_plate_4,0,plan pick,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,dinner_plate_3,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,side_plate_3,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,side_plate_5,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,dinner_plate_5,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,side_plate_4,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,mug_3,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,mug_2,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,bowl_2,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,glass_2,1,shelf: done,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,chef_knife_1,1,,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,table_knife_3,1,,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,spoon_3,1,,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,spoon_4,1,,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,table_knife_2,1,,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,teaspoon_2,1,,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,fork_2,1,,
+unload,tall_onepost,19,12 cm pair,1,2d3aabf,spoon_2,1,,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,dinner_plate_4,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,dinner_plate_3,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,dinner_plate_5,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,dinner_plate_6,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,side_plate_2,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,mug_2,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,bowl_2,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,bowl_3,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,glass_3,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,glass_2,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,glass_4,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,chef_knife_1,1,,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,spoon_2,1,,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,fork_2,0,,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,table_knife_2,0,,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,table_knife_3,0,,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,teaspoon_3,0,,
+unload,tall_onepost,20,12 cm pair,0,5c5e660,teaspoon_2,0,,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,dinner_plate_4,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,dinner_plate_5,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,dinner_plate_3,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,side_plate_2,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,dinner_plate_6,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,bowl_2,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,mug_2,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,bowl_3,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,glass_3,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,glass_2,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,glass_4,1,shelf: done,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,chef_knife_1,0,,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,fork_2,1,,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,spoon_2,0,,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,teaspoon_3,1,,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,teaspoon_2,1,,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,table_knife_3,0,,
+unload,tall_onepost,20,12 cm pair,1,2d3aabf,table_knife_2,0,,
