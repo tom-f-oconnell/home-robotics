@@ -17,6 +17,7 @@ HIGHER = 0.05  # m more when it goes by its cameras: the rod may have turned in 
 MAX_AZ = np.radians(50)
 LOW, DRAG, HOP = np.radians(-24), np.radians(-17), np.radians(-7)  # rod down for slack, for dragging, up to lift the toy
 UP_S = 5.3  # s of moving up with nothing pulling: 0.8 at the height where the toy leaves the floor, 4.5 from there
+CAT_REACH = 0.8  # m from the middle of a cat to a toy that it can't be holding: 0.3 to its paws, and the rest for errors in both places
 TUG = 0.45  # share of a wrist motor's limit beyond its resting load that counts as the cat pulling
 
 
@@ -367,6 +368,11 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         plan, until = name, t + secs
         log.append((round(t, 1), name))
 
+    def too_far_to_pull(toy):
+        """The cat was seen within the last second, too far from the toy to have hold of it: what the wrist feels is then its own error."""
+        return watch.xy is not None and watch.age < 1.0 and float(np.linalg.norm(np.asarray(watch.xy)[:2] - toy[:2])) > CAT_REACH \
+            and float(np.linalg.norm(np.asarray(watch.xy)[:2] - W.tip()[:2])) > CAT_REACH
+
     hard_stop = seconds + 60.0
     checked, tugged, turns = 0.0, False, []
     while True:
@@ -437,7 +443,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         if end is None and t - last_seen_near > bored_after:
             end = "cat_lost_interest" if cat is not None else "cat_not_seen"
         # the cat pulls: give slack; if it goes on, let go
-        if load > TUG:
+        if load > TUG and not too_far_to_pull(toy):
             pull_t += DT
         else:
             pull_t = max(0.0, pull_t - 2 * DT)
@@ -543,13 +549,13 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
     # raised against its pull bends, and once snapped up at 10 m/s when the cat let go
     k = free = back = 0.0
     az0 = None
-    tries, pulls = 0, []
+    tries, pulls, not_cat = 0, [], 0
 
     def by_guess():
         return hasattr(ctx.world, "seen") and float(r.d.time) - ctx.world.seen.get(W.toy, -1e9) > 0.5
 
     looked = -9.0
-    while free < UP_S and k < 90.0:
+    while free < UP_S and k < (100.0 if free > 0 else 90.0):  # once it is on its way up, let it finish
         k += DT
         if sees(ctx) and hasattr(watch, "leaves_head") and 0 < back < 1.0 and k - looked > 6.0 and (watch.on_frame.misfits >= 5 or tries > 1):
             # a rod that has turned in the hand weighs on the wrist like a pull: with the string slack, see how it lies
@@ -565,7 +571,9 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         if back <= 0 and load - slack_load > 0.5 * TUG and not hangs:
             pulls.append((round(k, 1), round(load - slack_load, 2), toy.round(2).tolist()))
             same = pulls[-3:-1]
-            if len(same) == 2 and not by_guess() and all(np.linalg.norm(toy - q[2]) < 0.03 and abs(load - slack_load - q[1]) < 0.06 for q in same):
+            if load < 1.5 * TUG and too_far_to_pull(toy):
+                slack_load, not_cat = load, not_cat + 1
+            elif len(same) == 2 and not by_guess() and all(np.linalg.norm(toy - q[2]) < 0.03 and abs(load - slack_load - q[1]) < 0.06 for q in same):
                 # a cat doesn't pull three times just as hard with the toy in just the same place: it is the scale that is off
                 slack_load = load
                 out["scale_was_off"] = pulls[-1][1]
@@ -591,8 +599,9 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
             z += float(np.clip(hand_z - z, -0.25 * DT, 0.25 * DT))
         stream(az, el, z)
     out["toy_pulled_back"] = tries
+    out["pulls_with_the_cat_far_off"] = not_cat
     log.append(("pulls", pulls[:12]))
-    if free < UP_S and tries:  # it won't give it back: as when it pulls for long
+    if free < UP_S and tries and not too_far_to_pull(ctx.world.pose(W.toy)[0]):  # it won't give it back: as when it pulls for long
         r.set_gripper(hand, 0.06, 0.4)
         ctx.memory.get("held", {}).pop(hand, None)
         ctx.memory.get("tool_in_hand", {}).pop(hand, None)
