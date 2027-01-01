@@ -8,6 +8,7 @@ needs no trained detector; telling a cat from a bag does.
 `CatSight` is an animals.CatWatch: it takes a small picture a few times a second while the robot works, turns
 the head after the cat, and looks round for it when it is lost. While it is, the robot only creeps, and only over floor
 it has just seen to be empty. The head turns 90 degrees to either side, so the robot never sees what is behind it.
+A second, ordinary camera low on the front of the base sees under the robot's own arms.
 """
 
 from __future__ import annotations
@@ -32,12 +33,14 @@ class FloorEyes:
     """One small stereo picture at a time, and what stands on the floor in it that isn't on the map.
 
     world: a homebot.eyes.SeenWorld. hide: bodies to leave off the map, as the robot doesn't know where they are or they
-    are too thin and quick to subtract."""
+    are too thin and quick to subtract. cam: with "base_cam", low on the front of the base, there is one picture and no depth,
+    and a thing's distance comes from where it meets the floor. The robot's arms never hide the floor from that one."""
 
-    def __init__(self, world, hide=(), size=SIZE):
+    def __init__(self, world, hide=(), size=SIZE, cam="head_cam"):
         self.world, self.b, self.size = world, world.b, size
         m = self.b.bm
-        self.cam = world.camera("head_cam", size, "pair")
+        self.name, self.stereo = cam, cam == "head_cam"
+        self.cam = world.camera(cam, size, "pair" if self.stereo else None)
         self.map = copy.copy(m)
         robot = np.array([m.body(int(m.body_rootid[k])).name == "base_link" for k in range(m.nbody)])
         for k in range(m.nbody):
@@ -49,7 +52,7 @@ class FloorEyes:
                 self.map.geom_group[a: a + n] = 5  # not drawn
         self.mine = np.append(robot[m.geom_bodyid], False)  # geoms of the robot itself
         self.floor = m.geom_type == mujoco.mjtGeom.mjGEOM_PLANE
-        self.id = m.camera("head_cam").id
+        self.id = m.camera(cam).id
         smooth, self.map.vis.quality.offsamples = self.map.vis.quality.offsamples, 0
         self.r, self.ids = mujoco.Renderer(self.map, *size), mujoco.Renderer(self.map, *size)
         self.map.vis.quality.offsamples = smooth
@@ -58,7 +61,7 @@ class FloorEyes:
         for r in (self.r, self.ids, self.cam.r, self.cam.ids):  # shadows take a third of the time and change no depth
             r.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 0
         px = size[0] / 2 / np.tan(np.radians(m.cam_fovy[self.id]) / 2)
-        self.slack = 1.4 / (px * self.cam.pair.baseline)  # m per m2: depth off by 1.4 pixels between the two pictures
+        self.slack = 1.4 / (px * self.cam.pair.baseline) if self.stereo else 0.0  # m per m2: depth off by 1.4 pixels between the two pictures
         self.frame = self.expect = None
 
     def look(self):
@@ -71,8 +74,8 @@ class FloorEyes:
         keep = d.cam_xpos[self.id].copy(), d.cam_xmat[self.id].copy()
         try:  # the map, from where the robot believes its camera to be
             d.cam_xpos[self.id], d.cam_xmat[self.id] = f.pos, (f.R * [1, -1, -1]).ravel()
-            self.r.update_scene(d, "head_cam")
-            self.ids.update_scene(d, "head_cam")
+            self.r.update_scene(d, self.name)
+            self.ids.update_scene(d, self.name)
             z0 = self.expect = self.r.render().astype(np.float32).copy()
             g = self.ids.render()
         finally:
@@ -95,25 +98,32 @@ class FloorEyes:
             if here.sum() < 20:
                 continue
             px = 2 * float(inner[here].max())
-            v, u = np.nonzero(here & (self.new > 0))
+            if here.sum() > 10 * px ** 2:  # a long strip: an edge, or the rod
+                continue
             at = None
-            if len(v) >= 0.3 * here.sum():  # depth shows it
+            # The cat's back is hardly further from the floor behind it than one pixel's depth error, so the blob as a whole decides
+            ok = here & (z > 0)
+            least = np.maximum(0.05, 0.4 * self.slack * z0 ** 2)
+            front = float(np.median((z0 - z - least)[ok])) if ok.sum() >= 0.15 * here.sum() and ok.sum() >= 8 else None
+            if front is not None and front > 0:  # depth shows it
+                v, u = np.nonzero(ok & (z0 - z > least))
                 q = f.pos + f.rays(np.c_[u, v]) * z[v, u][:, None]
-                q = q[(q[:, 2] > LOW) & (q[:, 2] < TOP)]
-                if len(q) >= 8:
+                all_, q = len(q), q[(q[:, 2] > LOW) & (q[:, 2] < TOP)]
+                if len(q) >= max(8, 0.4 * all_):  # not the top of a wall
                     xy = np.median(q[:, :2], 0)
                     away = (xy - f.pos[:2]) / max(np.linalg.norm(xy - f.pos[:2]), 1e-6)
                     # depth smears towards the floor behind it, so go by the nearer part
                     at = xy + away * np.percentile((q[:, :2] - xy) @ away, 25)
-            elif px > 4:  # too far for depth, or flat: where its lowest pixels meet the floor
+            elif px > 4:  # too far for depth, none there, or flat: where its lowest pixels meet the floor
                 v, u = np.nonzero(here)
                 low = v >= np.percentile(v, 95)
                 v, u = int(v[low].mean()), int(u[low].mean())
-                if geom[min(v + 2, len(z) - 1), u] >= 0 and self.floor[geom[min(v + 2, len(z) - 1), u]]:
+                g = geom[min(v + 2, len(z) - 1), u]
+                if g >= 0 and self.floor[g]:  # not where the robot's own arm or the picture's edge cuts it off
                     q = f.on_plane(np.array([[u, v]]), 0.02)[0]
-                    if np.linalg.norm(q - f.pos) > 2.3:  # nearer, depth would have shown anything that stands up: a mark or a rug
+                    if np.linalg.norm(q - f.pos) > 2.3 or front is None:  # nearer, depth would have shown anything that stands up: a mark or a rug
                         at = q[:2]
-            if at is None:
+            if at is None or self._behind(at, z0):
                 continue
             away = at - f.pos[:2]
             far = float(np.hypot(np.linalg.norm(away), f.pos[2]))
@@ -121,6 +131,13 @@ class FloorEyes:
             if px >= 4 and thick >= THICK and far < FAR:
                 out.append((at + 0.05 * away / max(np.linalg.norm(away), 1e-6), thick, int(here.sum())))  # its near side is what shows
         return sorted(out, key=lambda o: -o[1])
+
+    def _behind(self, xy, z0) -> bool:
+        """Whether the map has something in front of that place on the floor, such as a wall: then it can't have been seen there."""
+        f, p = self.frame, np.array([[*xy, 0.10]])
+        u, v = np.round(f.project(p)[0]).astype(int)
+        h, w = z0.shape
+        return bool(0 <= u < w and 0 <= v < h and z0[v, u] < ((p - f.pos) @ f.R)[0, 2] - 0.4)
 
     def _odd(self, rgb, geom):
         """Pixels of a colour that nothing on the map has within a few pixels of there. Each thing's own colour comes from the
@@ -154,8 +171,8 @@ class FloorEyes:
         uv = np.round(f.project(p)).astype(int)
         ok = (zc > 0.2) & (uv[:, 0] >= 2) & (uv[:, 1] >= 2) & (uv[:, 0] < w - 2) & (uv[:, 1] < h - 2)
         u, v = uv[ok].T
-        seen = f.depth[v, u]
-        out[ok] = (seen > zc[ok] - margin - self.slack * zc[ok] ** 2) & (self.new[v, u] == 0) & ~self.me[v, u]
+        seen = f.depth[v, u] if self.stereo else self.expect[v, u]
+        out[ok] = (seen > zc[ok] - margin - self.slack * zc[ok] ** 2) & ((self.new if self.stereo else self.odd)[v, u] == 0) & ~self.me[v, u]
         return out
 
     def close(self):
@@ -168,13 +185,15 @@ class CatSight(CatWatch):
 
     CELL, FRESH = 0.10, 2.5  # m; s for which floor seen to be empty counts as empty
 
-    def __init__(self, eyes: FloorEyes, robot, rate=5.0, delay=0.15, on_frame=None, half=5.0):
-        self.eyes, self.robot, self.on_frame, self.also = eyes, robot, on_frame, None
+    def __init__(self, eyes: FloorEyes, robot, rate=5.0, delay=0.15, on_frame=None, half=5.0, low: FloorEyes | None = None):
+        """low: a second FloorEyes, on the base. It sees under the arms, which hide the cat from the head when they
+        reach out over it, and the floor right in front of the base."""
+        self.eyes, self.robot, self.on_frame, self.also, self.low = eyes, robot, on_frame, None, low
         super().__init__(self._look, lambda: float(robot.d.time), rate=rate, delay=delay, noise=0.0, miss=0.0)
         self._busy = False
         self.lost_at = self.clock()  # since when it has been out of sight; None while it is seen
         self.turned, self._turn_at, self._want, self._maybe = 0, 0.0, None, None
-        self.log = {"looks": 0, "seen": 0, "lost_times": 0, "lost_s": 0.0, "base_waits": 0}
+        self.log = {"looks": 0, "seen": 0, "lost_times": 0, "lost_s": 0.0, "base_waits": 0, "seen_low_only": 0}
         self.a = [robot.m.actuator(n).id for n in ("head_pan", "head_tilt")]
         g = np.arange(-half, half, self.CELL) + self.CELL / 2
         self.cells = np.stack(np.meshgrid(g, g, indexing="ij"), -1).reshape(-1, 2)
@@ -203,8 +222,18 @@ class CatSight(CatWatch):
     def _look(self):
         t = self.clock()
         found = self.eyes.look()
-        self.empty_at[self.eyes.clear(self.cells)] = t
+        clear = self.eyes.clear(self.cells)
+        if self.low is not None and (not found or self.log["looks"] % 3 == 0):  # it saves computing while the head sees it
+            under = self.low.look()
+            clear |= self.low.clear(self.cells)
+            if under and not found:
+                found = under
+                self.log["seen_low_only"] += 1
+        for xy, *_ in found:  # one camera may look past what the other sees there
+            clear &= np.linalg.norm(self.cells - xy, axis=1) > 0.3
+        self.empty_at[clear] = t
         if self.on_frame is not None:
+            self.eyes.frame.me = self.eyes.me
             self.on_frame(self.eyes.frame)
         self.log["looks"] += 1
         if found:
@@ -250,8 +279,10 @@ class CatSight(CatWatch):
     def base_unseen(self, v) -> float:
         """A creep, if the 40 cm of floor in front of where the base is going are seen to be empty."""
         r = self.robot
-        if v is None or np.hypot(*v) < 1e-3:  # turning on the spot, which it must be able to do to look behind itself
+        if v is None or np.hypot(*v) < 0.02:  # turning on the spot, which it must be able to do to look behind itself
             return CREEP
+        if np.hypot(*v) < 0.05:  # the drive asks for twice the distance per second, so these are its last 2.5 cm
+            return 0.5 * CREEP
         x, y, yaw = r.base_pose()
         mid = np.array([x - 0.257 * np.cos(yaw), y - 0.257 * np.sin(yaw)])
         u = np.asarray(v, float) / np.hypot(*v)

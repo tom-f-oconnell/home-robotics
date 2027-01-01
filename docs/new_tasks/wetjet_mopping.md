@@ -62,8 +62,8 @@ Videos (60x speed) are in the project files under `home-robotics-sim/mopping/`.
 
 - Water is a mark on 5 cm floor cells: sprayed where the nozzle points while the button is down,
   mopped where the pad lies flat and presses. No puddles, streaks, dirt, or pad getting full.
-- Where the mop head, its foot and the furniture are comes from the simulator. On a robot the head
-  camera has to see the mop head to steer it.
+- Where the mop head, its foot and the furniture are comes from the simulator, unless the robot goes by
+  camera (see "Finding things by camera" below).
 - The base does not drift, and its wheels do not slip or leave tracks.
 - The spray can go up to about 20 cm past the end of the strokes, so it may wet furniture feet.
 
@@ -124,7 +124,39 @@ No answer from Tom was needed to do this.
 
 - The chair weighs 4.5 kg on felt pads (friction 0.3), and its back is a flat board 2.4 cm thick
   with a clear top edge. A heavy chair, bare feet on a rough floor, or a rounded back is untested.
-- The simulator says where the chair is. The hall is empty and wide.
+- The simulator says where the chair is, unless the robot goes by camera. The hall is empty and wide.
 - Drying is a skipped wait.
 - In layout 2 there is no room for either robot to get to the chair, so it would mop around it.
   That layout was only tried for the chair move, not as a whole run.
+
+## Add-on: finding things by camera (started 2027-01-01 03:40 UTC)
+
+Until now the simulator told the robot where it stood, where the mop and its head were, and where the
+furniture was. Tom asked for such gaps to be closed in all tasks. With `HOMEBOT_EYES=1` the robot uses
+its head camera for all of this. It is off by default.
+
+What the robot has to cope with in these runs:
+
+- The camera is mounted 3 mm and 0.3 degrees off on each axis, and the picture has noise.
+- The robot starts about 5 cm from where it thinks it is, and its wheels drift as it drives.
+- The mop is not quite where the map says, and every piece of furniture has been shifted by up to 4 cm and 3 degrees.
+
+How it does it: it looks over the room from the hall and the doorway, finds its own place by the walls, and
+corrects the map piece by piece. It looks at the chair before and after gripping. In the hand, the mop is found by
+fitting its shape to the picture, about every 0.4 s while it is steered.
+
+RESULTS
+
+### Choices made without asking
+
+- The sizes of the shifts, the drift and the camera's error are guesses, the same as in the other tasks.
+- The robot keeps its own record of which floor is wet, from where it believes the mop and the nozzle are. The check at the
+  end uses what really got wet.
+- If the floor it would step in on got wet, the robot works that spot from up to 16 cm further back, or leaves it out.
+
+### Still exact or faked
+
+- The walls and the furniture's shapes are on the map. Only the furniture's places are looked up.
+- The arms' joint angles, and feeling whether the fingers touch something.
+- The robot knows at once whether the pump runs, as if it heard it.
+- Plain colours and even light. No glare from a wet floor, and no clutter.
