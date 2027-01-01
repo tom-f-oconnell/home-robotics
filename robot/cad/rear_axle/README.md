@@ -62,17 +62,17 @@ By hand you need a saw, a drill press, 6.6, 9 and 21 mm drills (or a step drill)
 | Parts overlapping, 8 caster angles, axle level and tilted 4° both ways | none |
 | Smallest gap from AhaRobot's own caster model to the frame | 7 mm |
 | Shaft bending | 173 of 370 MPa, 2.1x margin |
-| Rear pillow block | 2,180 of 5,050 N, 2.3x margin |
+| Rear pillow block | 2,180 of 5,050 N (490 of 1,140 lbf), 2.3x margin |
 | Stop screw | 192 of 640 MPa, 3.3x margin |
 | Beam and plates | over 10x margin |
 
-The loads are hand calculations for a 55 kg robot with three times its normal weight on the casters, plus
-a 300 N knock backwards on one caster. That load is my guess. There is no finite element analysis.
+The loads are hand calculations for a 55 kg (121 lb) robot with three times its normal weight on the casters, plus
+a 300 N (67 lbf) knock backwards on one caster. That load is my guess. There is no finite element analysis.
 
 Check before ordering or cutting:
 
 - **Pillow blocks:** KP004 sizes vary by maker. The plate assumes the shaft 28 mm above the foot and holes 80 mm apart.
-- **T-nuts:** the rear pillow block's two see about 1,000 N each. I haven't found a rating for AhaRobot's
+- **T-nuts:** the rear pillow block's two see about 1,000 N (225 lbf) each. I haven't found a rating for AhaRobot's
   light profile, so test that joint first.
 - **6 in casters don't fit as the robot stands.** They would hit the frame when it backs up. They use the
   same plates and holes, but the front of the robot must come up 39 mm, with spacers at the front wheels that

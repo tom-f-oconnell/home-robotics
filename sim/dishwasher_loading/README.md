@@ -470,7 +470,7 @@ ended up leaning over, and one is a table knife. The code was last changed after
 - **Racks:** in these eight loads and the eight found by camera below, one table knife was shifted, and every rack went all the way in. Another 20 swaps
   shifted nothing (both designs, both kinds of fingers, layouts 0 to 4, racks filled by the simulator).
   The wide fingers hold the rack's handle as well as the stock ones.
-- **Plates in a pile** have no rim to get a finger under. The robot presses its closed fingertips on the top plate with about 12 N and
+- **Plates in a pile** have no rim to get a finger under. The robot presses its closed fingertips on the top plate with about 12 N (2.7 lbf) and
   slides it 7 to 8 cm over the counter's edge, where it can pinch the rim. The plates under it stay where they are.
   It feels the press as extra load on the lift's motor, which assumes that load can be measured; the real lift may need a sensor.
 - **This depends on plates sliding on each other.** I assume a friction of 0.4 between glazed plates, and between plates and the counter (`GLAZE`,

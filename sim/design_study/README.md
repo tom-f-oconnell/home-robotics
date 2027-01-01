@@ -44,7 +44,7 @@ All results are simulated, in the stock kitchen (counter 0.90 m, shelf floors 1.
 | Check | Pitch arm | Stock AhaRobot |
 | --- | --- | --- |
 | Cupboard spots reached, gripper level, no collisions (`aharobot_reach.py --variant pitch`) | 10 of 12 (misses only the top shelf's backs) | 0 of 12 |
-| Static torque, arm straight out, 1 kg in the gripper (shoulder / elbow / wrist, N·m) | 14.1 / 7.1 / 2.3 against 24 / 12 / 3 rated: 1.3x margin at the wrist | wrist 2.9 of 3.4 at 1.5 kg |
+| Static torque, arm straight out, 1 kg (2.2 lb) in the gripper (shoulder / elbow / wrist, N·m) | 14.1 / 7.1 / 2.3 against 24 / 12 / 3 rated: 1.3x margin at the wrist | wrist 2.9 of 3.4 at 1.5 kg (3.3 lb) |
 | Dishwasher loading, 3 layouts x 10 items (`aharobot_trials.py --variant pitch`) | 8 of 30 | 24 of 30 (rerun after the planner fix below) |
 | Counter to cupboard, seed 2 (`shelf_trials.py`) | 0 of 4 | not reachable |
 
@@ -88,7 +88,7 @@ stops, which broke its plate grasps; fixed in 5958c9c (stock loading back to 24 
 the pitch arm 8 of 30 after the fix).
 
 `plate_pinch_steps.py` follows one dinner plate pinch step by step. Same fingers, same
-grip force (about 17 N at the actuator once closed) on both arms. The difference: the
+grip force (about 17 N / 3.8 lbf at the actuator once closed) on both arms. The difference: the
 pitch arm's large reconfiguring move to the pre-grasp pose (shoulder 150 deg, elbow
 -283 deg) pushes the plate 69 mm along the counter, so the fingers close 138 mm from the
 plate's centre (on the rim) instead of 60 mm (stock), and the plate tips 34 deg and slips.
@@ -185,7 +185,7 @@ It plans the big arm moves in front of the counter and the cupboard. A base posi
 counts if the planner finds a clear way for the arm to get into its starting pose there. The
 moves into the cupboard and back stay straight lines. Same 15 dishes at 1.40, 1.55 and 1.83 m:
 
-| Robot | On the shelf, without | On the shelf, with | Arm hit something harder than 20 N, without | with |
+| Robot | On the shelf, without | On the shelf, with | Arm hit something harder than 20 N (4.5 lbf), without | with |
 | --- | --- | --- | --- | --- |
 | `tall_onepost` | 45 of 45 | 45 of 45 | 15 | 10 |
 | `pitch_onepost` | 42 of 45 | 45 of 45 | 3 | 0 |
@@ -193,7 +193,7 @@ moves into the cupboard and back stay straight lines. Same 15 dishes at 1.40, 1.
 - The three misses are one start position of the bowl, at each height. The arm was sent to a pose it
   can't unfold into, and jammed against its own base. With the planner that pose is rejected, and
   the bowl is taken by another part of its rim.
-- All hits on `tall_onepost` are its hand grazing its own forearm (up to 51 N) with bowls and
+- All hits on `tall_onepost` are its hand grazing its own forearm (up to 51 N / 11 lbf) with bowls and
   side plates. The one I traced is in the push at the end, a straight line, which isn't planned.
 - On an empty shelf the planner changes little: 222 of 234 planned moves were clear in a straight
   joint-space line anyway. The next section has shelves with dishes on them.

@@ -9,25 +9,25 @@ With the [cover, switches and sensors](safety.md):
 
 ![The base with its cover drawn see-through](img/robot_base_covered.png)
 
-- **Battery** (24 V 50 Ah, 9.6 kg): upright in the open bay left of the centre rail, as far forward and as low as it fits.
+- **Battery** (24 V 50 Ah, 9.6 kg / 21 lb): upright in the open bay left of the centre rail, as far forward and as low as it fits.
   Its underside is 62 mm above the floor and its middle 25.5 cm behind the front wheels' axle.
-- **Weight plates**, one set of four 5 lb plates (9 kg): in the right bay, opposite the battery. There is room for a second set behind them.
+- **Weight plates**, one set of four 5 lb plates (9 kg / 20 lb): in the right bay, opposite the battery. There is room for a second set behind them.
 - **Electronics**: on three plywood boards on top of the frame, where they can be reached by lifting the roof. The axle's bearings
   take the place of AhaRobot's electronics box.
 
 ## Does it stand?
 
 The slope, in degrees, at which the robot tips over. Braking counts the same: 10 degrees is braking at 1.7 m/s², 14 is 2.5.
-Both arms are stretched as far as they go in one direction, at the top of the lifts, with 1.5 kg in each hand.
+Both arms are stretched as far as they go in one direction, at the top of the lifts, with 1.5 kg (3.3 lb) in each hand.
 
 | Setup | Weight | Reaching forwards | Left | Right | Backwards | Worst while driving, arms folded |
 | --- | --- | --- | --- | --- | --- | --- |
-| Axle, no plates | 54 kg | 14 | 10 | 13 | 25 | 24 |
-| **Axle, one set (chosen)** | **63 kg** | **16** | **15** | **14** | **28** | **28** |
-| Axle, two sets | 72 kg | 21 | 19 | 15 | 30 | 29 |
-| Stock casters, no plates | 50 kg | 10 | 12 | 15 | 18 | 24 |
-| Stock casters, one set | 59 kg | 13 | 17 | 16 | 20 | 28 |
-| Stock casters, two sets | 68 kg | 18 | 21 | 17 | 21 | 30 |
+| Axle, no plates | 54 kg (119 lb) | 14 | 10 | 13 | 25 | 24 |
+| **Axle, one set (chosen)** | **63 kg (139 lb)** | **16** | **15** | **14** | **28** | **28** |
+| Axle, two sets | 72 kg (159 lb) | 21 | 19 | 15 | 30 | 29 |
+| Stock casters, no plates | 50 kg (110 lb) | 10 | 12 | 15 | 18 | 24 |
+| Stock casters, one set | 59 kg (130 lb) | 13 | 17 | 16 | 20 | 28 |
+| Stock casters, two sets | 68 kg (150 lb) | 18 | 21 | 17 | 21 | 30 |
 
 - **One set of plates is enough to start with.** It raises the worst case from 10 to 14 degrees. A second set adds less than 1, because the
   worst direction is then sideways, towards the plates.

@@ -174,14 +174,14 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 **The post** is a 1-3/4 in square aluminium tube ([why](robot/cad/README.md#the-arms-post)) between the lift carriage and the arm. Only one arm has it, because with two neither hand gets low enough for the
 dishwasher. That arm can't reach the floor. Nobody has designed the bracket yet.
 
-**Tipping:** with the battery, 9 kg of weight plates and the pivoting rear axle, it stands on a 14 degree slope in the worst case: both arms up and stretched out to
-one side, holding 1.5 kg each. Braking harder than about 2.5 m/s² would tip it like that, so it should drive slowly or lower its arms first (calculated, not tried).
+**Tipping:** with the battery, 9 kg (20 lb) of weight plates and the pivoting rear axle, it stands on a 14 degree slope in the worst case: both arms up and stretched out to
+one side, holding 1.5 kg (3.3 lb) each. Braking harder than about 2.5 m/s² would tip it like that, so it should drive slowly or lower its arms first (calculated, not tried).
 Where everything sits, and the battery's mount: [the base's layout](docs/base-layout.md).
 
 **Cameras.** The head and both wrist cameras are where AhaRobot has them. The two low on the base are my assumption: the front one for driving, the rear one for reversing and for the cat.
 How wide each one sees is an estimate. `HOMEBOT_HEAD=oakd` puts Tom's OAK-D on the head instead: [how it compares](robot/vision/README.md#with-the-oak-d).
 
-**Optional carrying tray.** A deck behind the lifts with a wing on each side, no wider than the robot; about $75 and 3 kg (est.), not in the parts lists. Shown with two
+**Optional carrying tray.** A deck behind the lifts with a wing on each side, no wider than the robot; about $75 and 3 kg (6.6 lb, est.), not in the parts lists. Shown with two
 measuring cups of detergent. Drawing, cut list, and what else it carries: [sim/carrying_tray](sim/carrying_tray/README.md).
 
 <table>
@@ -307,7 +307,7 @@ Astra_Hardwares); not drawn or built. To go from 12 to 18 cm, each finger travel
 In simulation they let one hand load the realistic bowls (36 of 40); the stock hand managed 1 of 3. Plates come out the same, and cups load with either
 hand, so bowls are the reason to change the fingers. Clothes give no clear reason either way: the wide pads carried
 7 of 12 folded towels and the stock fingers 5 of 12 ([run](docs/runs/release_1229/README.md)), which could be chance. With at least the extra 40 g and
-at most 37 N per finger instead of 40 N, bowls and cups still load (4 bowls and 2 to 4 cups, one try each; see "Bowls with one
+at most 37 N (8.3 lbf) per finger instead of 40 N (9 lbf), bowls and cups still load (4 bowls and 2 to 4 cups, one try each; see "Bowls with one
 hand" in [the loading README](sim/dishwasher_loading/README.md)).
 
 ### For folding clothes: silicone on the fingers' inner faces (about +$16)
