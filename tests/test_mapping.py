@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "robot" / "mapping"))
 import things  # noqa: E402
-from floor_map import CELL, FREE, TAKEN, UNKNOWN, FloorMap, view  # noqa: E402
+from floor_map import CELL, FREE, TAKEN, UNKNOWN, FloorMap, squareness, view  # noqa: E402
 from route import Routes  # noqa: E402
 from slam import compose, inverse  # noqa: E402
 
@@ -43,7 +43,7 @@ def picture_of(boxes, cam, floor=lambda x, y: 0.0, rng=None):
 
 def test_a_can_near_the_robot_is_on_the_map_and_bare_floor_is_bare():
     cam = camera()
-    d = picture_of([(1.5, 1.6, -0.05, 0.05, 0.045), (2.9, 3.5, -1.0, 1.0, 0.8)], cam, rng=np.random.default_rng(0))
+    d = picture_of([(1.5, 1.6, -0.05, 0.05, 0.045), (2.9, 3.5, -1.0, 1.0, 2.5)], cam, rng=np.random.default_rng(0))
     m = FloorMap(12)
     m.add(1, view(d, F, cam, BODY))
     st = m.draw({1: np.zeros(3)})
@@ -115,3 +115,31 @@ def test_sightings_of_one_thing_are_put_together():
     f = things.gather([hit(0, [0.3, 0.1]), hit(0.05, [0.35, 0.0]), hit(3, [0.4, 0])], words, list(words), words)
     best = things.where(f, "dishwasher")
     assert abs(best.pos[0] - 0.32) < 0.05 and best.score > 0.5 and len(best.seen) == 2
+
+
+def test_a_flat_thing_is_seen_by_its_colour_and_a_board_joint_is_not():
+    cam = camera()
+    d = picture_of([], cam, rng=np.random.default_rng(2))
+    h, w = SIZE
+    v, u = np.mgrid[0:h, 0:w]
+    ray = np.stack([(u - w / 2 + 0.5) / F, (v - h / 2 + 0.5) / F, np.ones((h, w))], -1) @ cam[1].T
+    with np.errstate(divide="ignore", invalid="ignore"):
+        x, y = -cam[0][2] / ray[..., 2] * ray[..., 0], -cam[0][2] / ray[..., 2] * ray[..., 1]
+    rgb = np.full((h, w, 3), (150, 110, 80), np.uint8)
+    rgb[np.abs(x - 2.0) < 0.008] = (30, 20, 15)
+    rgb[(np.abs(x - 1.5) < 0.012) & (np.abs(y) < 0.1)] = (200, 200, 205)
+    m = FloorMap(12)
+    m.add(1, view(d, F, cam, BODY, rgb=rgb))
+    st = m.draw({1: np.zeros(3)})
+    at = lambda x, y: st[tuple(m.cell((x, y))[::-1])]  # noqa: E731
+    assert sum(at(1.5 + dx, 0.0) == TAKEN for dx in (-0.03, 0.02)) >= 1
+    i = m.cell([(2.0 + dx, y) for y in np.arange(-0.7, 0.7, 0.05) for dx in (-0.02, 0.02)])
+    assert (st[i[:, 1], i[:, 0]] == TAKEN).mean() < 0.05
+
+
+def test_the_map_is_squared_up_with_the_walls():
+    rng = np.random.default_rng(0)
+    w = np.r_[np.c_[rng.uniform(-2, 2, 3000), np.full(3000, 1.5)], np.c_[np.full(2000, 2.0), rng.uniform(-1, 1.5, 2000)]]
+    t = math.radians(20)
+    turned = w @ np.array([[math.cos(t), math.sin(t)], [-math.sin(t), math.cos(t)]]) + rng.normal(0, 0.01, (5000, 2))
+    assert abs(math.degrees(squareness([turned])) - 20) < 1.5

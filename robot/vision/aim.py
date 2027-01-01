@@ -44,7 +44,7 @@ def box(x, y, z, n=8):
 
 
 def turn_head(ctrl, pan, tilt):
-    """Turn joint_head_pan (rad, left is positive) and joint_head_tilt (up is negative) from their usual place, and wait."""
+    """Turn joint_head_pan (rad, the robot's right is positive) and joint_head_tilt (up is negative) from their usual place, and wait."""
     acts = ctrl.d.actuator("head_pan"), ctrl.d.actuator("head_tilt")
     if max(abs(a.ctrl[0] - q) for a, q in zip(acts, (pan, tilt))) < 1e-3:
         return
