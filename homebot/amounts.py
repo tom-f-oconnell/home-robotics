@@ -43,7 +43,8 @@ def height(steps, top, ml) -> float:
 class SeenAmounts:
     def __init__(self, world, known: dict | None = None):
         """known: item -> ml the robot may take for granted (an empty decanter on its shelf: 0)."""
-        self.w, self.ml, self.log, self.start = world, dict(known or {}), [], {}
+        self.w, self.ml, self.log = world, dict(known or {}), []
+        self.summed = set()  # items whose amount was seen and has been added to since
         self._pts = {}
         for name in ("fluid_ml", "fullness", "read_level", "watch", "pouring", "joint_deg"):
             setattr(world, name, getattr(self, name))
@@ -75,7 +76,7 @@ class SeenAmounts:
         w = self.w
         steps, top = self._shape(item)
         prof = [tuple(s) for s in w.tools.get(item)["profile"]]
-        w.marks().calibrate()
+        w.calibrate()
         w.turn_to([w.pose(item)[0]])
         pan, tilt = (w.d.actuator(a).ctrl[0] for a in ("head_pan", "head_tilt"))
         got = []
@@ -83,17 +84,22 @@ class SeenAmounts:
             if k:
                 turn_head(w.env.robot.ctrl, pan + 0.03 * (-1) ** k, tilt + 0.02 * k)
             f, p = w.see(), w.pose(item)[0]
+            self.last = f, p
             g = find_round(f, prof, p, p[2])
             if g is None or not g.sure:
                 continue
             l = water_level(f, g.pos, steps[-1][1], steps[0][0], top)
             if l is not None:
                 got.append(l.height)
+        w.face_ahead()
         if not got:
             self.log.append(dict(t=round(float(w.d.time), 1), item=item, read=None))
             return None
-        self.ml[item] = volume(steps, top, float(np.median(got)))
-        self.log.append(dict(t=round(float(w.d.time), 1), item=item, read=round(self.ml[item]), mm=[round(1e3 * g, 1) for g in got]))
+        seen = volume(steps, top, float(np.median(got)))
+        # what it knew from pouring is about as good as one look (each some 50 ml off in a cat's bowl)
+        self.ml[item] = 0.5 * (seen + self.ml[item]) if item in self.summed else seen
+        self.summed.discard(item)
+        self.log.append(dict(t=round(float(w.d.time), 1), item=item, read=round(seen), taken=round(self.ml[item]), mm=[round(1e3 * g, 1) for g in got]))
         return self.ml[item]
 
     # ------------------------------------------------------------ a clear container under the tap
@@ -117,6 +123,8 @@ class SeenAmounts:
 
     def pouring(self, item, to):
         left = min(self.fluid_ml(item), self._most(item, self.w.pose(item)[1]))
+        if to in self.ml:
+            self.summed.add(to)
         self.ml[to] = self.fluid_ml(to) + self.fluid_ml(item) - left
         self.ml[item] = left
 
@@ -132,7 +140,7 @@ class Rising:
         w = amounts.w
         self.steps, self.top = amounts._shape(item)
         p, R = w.pose(item)
-        w.marks().calibrate()
+        w.calibrate()
         w.turn_to([p + R @ [0, 0, 0.55 * self.top]])
         self.first, self.t0, self.seen = w.see(), float(w.d.time), []
         self.rate, self.at0 = None, None
@@ -145,13 +153,13 @@ class Rising:
         zs, v = self.rise(self.first, f, p, R, self.steps, self.steps[0][0] + 0.008, self.top - 0.02)
         ring = np.array([h for h, _ in self.steps[1:]])
         for i in range(1, len(v) - 1):
-            if v[i] >= v[i - 1] and v[i] > v[i + 1] and v[i] > 0.25 * v.max() and (not len(ring) or np.abs(ring - zs[i]).min() > 0.007):
+            if v[i] >= v[i - 1] and v[i] > v[i + 1] and v[i] > max(2.5, 0.25 * v.max()) and (not len(ring) or np.abs(ring - zs[i]).min() > 0.007):
                 self.seen.append((t, volume(self.steps, self.top, zs[i]), float(v[i] / v.max()), len(self.seen)))
         self._line()
         return self.now()
 
     def _line(self):
-        s = np.array([q[:3] for q in self.seen])
+        s = np.array([q[:3] for q in self.seen]).reshape(-1, 3)
         if len(np.unique(s[:, 0])) < 4:
             return
         t, ml, wt = s.T

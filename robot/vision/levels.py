@@ -151,7 +151,7 @@ def steps_up(frame, pos, inside, floor, top, axis=None, hidden=None, gap=0.002) 
     part of the circle that shows. Returns (heights, size of the step at each, in grey levels)."""
     steps = [(floor, inside)] if np.isscalar(inside) else list(inside)
     rad = lambda z: [r for h, r in steps if h <= z + 1e-9][-1] if z >= steps[0][0] else steps[0][1]
-    zs = np.arange(floor + 0.001, top + 0.004, 0.0005)
+    zs = np.arange(floor - 0.008, top + 0.004, 0.0005)  # a little beyond, for when the picture sits a pixel off
     img = cv2.GaussianBlur(frame.rgb.astype(np.float32), (0, 0), 0.7)
     R = np.eye(3) if axis is None else axis
     rim = frame.project(_ring(pos, top, rad(top), R))

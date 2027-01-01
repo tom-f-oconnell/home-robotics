@@ -75,7 +75,7 @@ def main(robot, seed, out=None, every=0.4):
             break
     if out:
         film.close()
-    final = {n: spec.final_checks[n](ctx) for n in task["success"]}
+    final = {c.name: c for c in spec.final_checks_run(ctx, task["success"])}
     for n, c in final.items():
         print(name, "FINAL", n, c.passed, "" if c.passed else str(c.value)[:500])
     print(name, "ALL PASSED" if all(c.passed for c in final.values()) else "NOT ALL PASSED", round(d.time), "s simulated")
