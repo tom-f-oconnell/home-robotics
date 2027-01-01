@@ -30,6 +30,12 @@ SIDES = (0.0, 0.9, 1.5, 0.9, 0.0, -0.9, -1.5, -0.9, 0.0)  # rad, to the right: w
 DWELL = 0.5  # s at each
 
 
+def _alike(c, base) -> bool:
+    """Whether two colours are the same but for how light they are."""
+    k = float(c @ base / (base @ base))
+    return 0.2 < k < 4 and float(np.linalg.norm(c - k * base)) < 1.5 * (8 + 0.06 * float(np.linalg.norm(base)) * k)
+
+
 class FloorEyes:
     """One small stereo picture at a time, and what stands on the floor in it that isn't on the map.
 
@@ -64,6 +70,7 @@ class FloorEyes:
         px = size[0] / 2 / np.tan(np.radians(m.cam_fovy[self.id]) / 2)
         self.slack = 1.4 / (px * self.cam.pair.baseline) if self.stereo else 0.0  # m per m2: depth off by 1.4 pixels between the two pictures
         self.frame = self.expect = None
+        self.stuff = {}  # (material, colour on the map) -> (pixels, colour in the picture) of the best view so far
 
     def look(self):
         """Take a picture. Returns a list of (xy, thickness in m, pixels) of unknown things near the floor, thickest first."""
@@ -168,14 +175,19 @@ class FloorEyes:
             here = geom == g
             if not self.mine[g] and here.sum() >= 30:
                 parts.setdefault((int(m.geom_matid[g]), *m.geom_rgba[g]), []).append((int(here.sum()), here, np.median(x[here], axis=0) + 1))
-        for like in parts.values():
+        for kind, like in parts.items():
             # parts made of the same stuff share their colours: a shifted table leg covers mostly floor, and the top doesn't
             like.sort(key=lambda o: -o[0])
+            # A chair leg with the cat in front of it is mostly cat. So what the stuff looked like when most of it showed counts
+            # (the best view so far), and a part's own colour only if it agrees with that
+            if like[0][0] > self.stuff.get(kind, (0, None))[0]:
+                self.stuff[kind] = like[0][0], like[0][2]
+            usual = self.stuff[kind][1]
             for _, here, own in like:
                 v, u = np.nonzero(here)
                 box = np.s_[max(0, v.min() - grow):v.max() + grow, max(0, u.min() - grow):u.max() + grow]
                 px, same = x[box], False
-                for base in [own] + [o[2] for o in like[:3] if o[2] is not own]:
+                for base in [usual] + [c for c in [own] + [o[2] for o in like[:3] if o[2] is not own] if _alike(c, usual)]:
                     k = px @ base / (base @ base)
                     left = np.linalg.norm(px - k[..., None] * base, axis=-1)
                     same |= (k > 0.3) & (k < 2.5) & (left < 8 + 0.06 * np.linalg.norm(base) * k)
