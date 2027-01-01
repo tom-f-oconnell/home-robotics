@@ -25,3 +25,4 @@ chores:
   mop_room:                   {needs: any, leaves: used, hands: [right, left]}
   play_with_cat:              {needs: any, leaves: used, hands: [right, left]}
   clear_print_bed:            {needs: any, leaves: same, hands: [right, left]}
+  turn_on_light:              {needs: any, leaves: used, hands: [right]}
