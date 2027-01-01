@@ -393,3 +393,22 @@ def test_what_it_carried_off_is_bare_floor_afterwards():
     m.laid.append((1.5, 0.8, 0.1))
     st = m.draw(poses)
     assert st[i] == FREE and st[tuple(m.cell((1.5, 0.8))[::-1])] == TAKEN
+
+
+def test_it_doesn_t_keep_turning_into_the_same_chair():
+    from types import SimpleNamespace
+
+    from explore import Explorer
+
+    e = Explorer.__new__(Explorer)
+    e.b, e.map, e.hit_turning = SimpleNamespace(body=BODY), FloorMap(12), []
+    st = np.full((e.map.n, e.map.n), FREE, np.uint8)
+    p = np.array([0.0, 0.0, 0.7])
+    e.hit_turning.append((0.01, 0.0, 0.72, 1.0))
+    assert not e._hits(p, 0.3)
+    e.hit_turning.append((0.0, 0.01, 0.68, 1.0))
+    assert e._hits(p, 0.3) and not e._hits(p, -0.3) and not e._hits(p, 0.0) and not e._hits(p + [0.5, 0, 0], 0.3)
+    tried = []
+    for _ in range(12):
+        a, _ = e._retreat(st, p, tried)
+        assert a <= 0.05
