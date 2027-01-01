@@ -113,7 +113,8 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
     cover: skirts round the base and a steep roof over the back of it, to keep a cat out (default: $HOMEBOT_COVER,
         "1" for the one that goes with the stock casters, "axle" for the longer one over the pivoting rear axle; only its shape, not the axle).
     arm_sensors: load cells between each lift carriage and its arm (robot/cad/arm_sensor.py), which put a bare arm 20 mm further outwards and
-        one on a post 15 mm (default: on with $HOMEBOT_ARM_SENSORS=1). Only the place, size and weight; nothing is measured.
+        one on a post 15 mm (default since 2027-01-01: on for tall_onepost and its versions, off for the others; $HOMEBOT_ARM_SENSORS=0 or 1 decides
+        for all). Only the place, size and weight; nothing is measured.
 
     riser (m) puts the arms in riser_arms ("r", "l" or "rl") that far above their lift
     carriages, on posts.
@@ -140,7 +141,9 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
         _taller(spec, lift_extra)
     if riser:
         _riser(spec, riser, r.riser_arms if riser_arms is None else riser_arms)
-    if (os.environ.get("HOMEBOT_ARM_SENSORS") == "1") if arm_sensors is None else arm_sensors:
+    if arm_sensors is None:
+        arm_sensors = os.environ.get("HOMEBOT_ARM_SENSORS", str(int(robot.startswith("tall_onepost")))) == "1"
+    if arm_sensors:
         _arm_sensors(spec, riser, r.riser_arms if riser_arms is None else riser_arms)
     with_tray = r.tray if tray is None else tray
     if with_tray:
