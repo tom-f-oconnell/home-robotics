@@ -11,7 +11,7 @@ a button starts and stops a recording. **It has only run against simulated servo
 3. Number the servos, with only one on the cable at a time: 1 for the gripper, 2 for the trigger.
 
 ```bash
-pip install pyserial
+pip install pyserial                                             # with load cells and camera also: numpy matplotlib opencv-python imageio imageio-ffmpeg
 python -m robot.handheld.gripper --port /dev/ttyUSB0 number 1     # with only the gripper's servo connected
 python -m robot.handheld.gripper --port /dev/ttyUSB0 number 2     # with only the trigger's
 python -m robot.handheld.gripper --port /dev/ttyUSB0 set-up       # asks for the fingers and the trigger to be moved by hand
@@ -30,11 +30,13 @@ python -m robot.handheld.gripper --port /dev/ttyUSB0 run --force 20 --button /de
 - **Above 25 N (5.6 lbf) only briefly:** after 10 s the grip drops to 25 N (5.6 lbf), and the full force is back once the gripper has let go. At 40 N (9 lbf) the servo gives about
   11 kg·cm, a little over the [10 kg·cm it is rated for](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html). The 10 s are a guess: no figure turned up for how fast it heats.
 - **Recording:** one CSV file each, with trigger, opening, force, current and temperature about 50 times a second. Type text and press Enter to add a note, such as "white bowl, wet, slipped".
-  Times are the PC's clock, to match with camera pictures later. The cameras aren't recorded yet.
+  Times are the PC's clock, to match with camera pictures later. For camera and force as well, see below.
+- **With load cells and the wrist camera:** add `--cells /dev/ttyUSB1 --camera 0`, with [`cells/cells.ino`](cells/cells.ino) on the button's ESP32. Each recording is then a folder in the same form as
+  the robot's [practice recordings](../../homebot/practice), and `python -m robot.handheld.align` lines it up in time and marks likely slips. Setup and steps: [the bowl test's addendum](../cad/handheld/bowl_test.md#optional-addendum-load-cells-and-lined-up-recordings).
 - **Ctrl-C switches the motor off,** so put down what the gripper holds first.
 - **When the servo gets hot** (65 °C), it grips at half force until it has cooled to 55 °C.
 - **If the cable comes loose,** the servo keeps gripping at the set force. Unplug the 12 V supply to release it.
 
 With the [wider hand's](../cad/handheld/bowl_test.md#what-carries-over-to-the-robot) racks and gear, use `set-up --hand wide`.
 
-Test: `python -m pytest tests/test_handheld_gripper.py`
+Test: `python -m pytest tests/test_handheld_gripper.py tests/test_handheld_cells.py tests/test_handheld_align.py tests/test_cells_sketch.py`
