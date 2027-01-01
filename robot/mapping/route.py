@@ -48,7 +48,7 @@ class Routes:
     def __init__(self, state, fmap, start, body, grow=0.05, back=True):
         """state: FloorMap.state(); start: (x, y, yaw); body: (x0, x1, half width) of the base, m."""
         fmap = self.part(state, fmap)
-        state = fmap.cut(state)
+        self.state = state = fmap.cut(state)
         self.f, self.body, self.start, self.grow = fmap, body, np.asarray(start, float), grow
         bad = (state != FREE).astype(np.float32)
         # the robot stands where it stands: what it covers now can't be taken

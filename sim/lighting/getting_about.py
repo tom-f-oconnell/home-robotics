@@ -3,10 +3,11 @@
     python sim/lighting/getting_about.py see --house 5 --lux 100 10 1 0.1 --lamps 0 300      # needs the houses of sim/houses, no map
     python sim/lighting/getting_about.py find outputs/houses/5_tall_onepost_0 --lux 100 1    # a house mapped by sim/houses/map_house.py
 
-see: from places all over the house, one look ahead and down. For each of 20 strips of the picture: how far is the nearest thing 5 cm to 1.5 m high,
-up to 2.5 m away, by the robot's depth and really? "missed" is a strip where the robot sees nothing within 20 cm behind it, "ghost" one where it sees
-something over 30 cm before anything stands there.
-find: switched on in the dark somewhere in a house it mapped with good, even light, not knowing where it is: does it work it out?
+see: from places all over the house, one look ahead and down, made into blocked and free floor as the mapping does (robot/mapping/floor_map.py), up to
+2.5 m away. Against the same done with perfect depth: "missed" is the share of blocked 5 cm squares with no blocked one seen within 10 cm,
+"ghost" the share of squares seen as blocked with nothing within 15 cm, "known" how much of the floor it can say anything about.
+find: put down somewhere in a house it mapped with good, even light, not knowing where: how many single pictures tell it where it is ("right": within 25 cm
+and 6 degrees), and how many mislead it? The robot itself goes by two that agree (robot/mapping/places.py).
 Every room has its own ceiling light, scaled so that --lux falls on the floor or table before the robot; --lamps is the robot's own lamp, in lumens.
 """
 
@@ -28,7 +29,7 @@ from sim_base import SimBase, free_start  # noqa: E402
 
 from vision import lighting  # noqa: E402
 
-STRIPS, FAR = 20, 2.5
+NEAR = (0.5, 2.5)  # m
 
 
 def light_up(h, b, lux, lamp, kind="plain"):
@@ -43,20 +44,17 @@ def light_up(h, b, lux, lamp, kind="plain"):
     b.cam.lit, b.cam.light = True, None
 
 
-def nearest(depth, f, cam):
-    """Distance over the floor to the nearest thing in each strip, inf for none within FAR."""
-    hgt, w = depth.shape
-    v, u = np.nonzero(depth[::3, ::3] > 0)
-    z = depth[::3, ::3][v, u]
-    P = cam[0] + np.c_[(3 * u + 0.5 - w / 2) / f, (3 * v + 0.5 - hgt / 2) / f, np.ones(len(u))] * z[:, None] @ cam[1].T
-    r = np.hypot(*P[:, :2].T)
-    ok = (P[:, 2] > 0.05) & (P[:, 2] < 1.5) & (r > 0.45)
-    out = np.full(STRIPS, np.inf)
-    for k in range(STRIPS):
-        q = np.sort(r[ok & (3 * u * STRIPS // w == k)])
-        if len(q) > 12:
-            out[k] = q[12]
-    return out
+def spots(v, things):
+    """Places (n, 2) within NEAR of the robot where it takes the floor to be blocked, or else free, by one picture."""
+    r = np.hypot(*v.xy.T)
+    return v.xy[(r > NEAR[0]) & (r < NEAR[1]) & ((v.stuff > 0) == things)]
+
+
+def far_from(p, q, most):
+    """Which of p have none of q within `most`."""
+    from scipy.spatial import cKDTree
+
+    return cKDTree(q).query(p)[0] > most if len(q) and len(p) else np.ones(len(p), bool)
 
 
 def see(a):
@@ -66,12 +64,13 @@ def see(a):
     os.environ["HOMEBOT_LIGHT"] = "plain"  # the camera is built with its light; turned off below where not wanted
     b = SimBase(h, places[0], a.seed)
     import mujoco
+    from floor_map import put_right, stereo_offset, view
 
+    off = 0.0
     for lamp in a.lamps:
         for lux in a.lux:
             lux = None if lux < 0 else lux
-            n = missed = ghost = 0
-            share = []
+            n = missed = seen = ghost = known = there = 0
             for p in places:
                 b.true = np.array(p, float)
                 b._place(b.true)
@@ -79,27 +78,36 @@ def see(a):
                 _, depth, f, cam = b.look(0.0, 0.0)
                 true = b.cam._render(b.d, "depth").astype(float)
                 seg = b.cam._render(b.d, "seg")
-                own = (seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM) & b.own[seg[..., 0]]
-                true[own], depth = 0, np.where(own, 0, depth)
-                t, g = nearest(true, f, cam), nearest(depth, f, cam)
-                near = t < FAR
-                n += int(near.sum())
-                missed += int((near & (g > t + 0.2)).sum())
-                ghost += int((g < np.minimum(t, FAR) - 0.3).sum())
-                share.append(float(((depth > 0) & (true > 0)).sum() / max((true > 0).sum(), 1)))
-            row = dict(test="see", house=a.house, light=a.light, lux=lux, lamp=lamp, exposure=a.exposure, frames=a.frames, things=n, missed=missed, ghost=ghost,
-                       strips=STRIPS * len(places), depth_share=round(float(np.mean(share)), 2))
+                own = (seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM)) & b.own[seg[..., 0]]
+                true = np.where(own | (true > 6), 0, true)
+                want = view(true, f, cam, b.body)
+                try:
+                    c = stereo_offset(depth, f, cam)
+                    off = off if c is None else c
+                    got = view(put_right(depth, off), f, cam, b.body)
+                    t, g, free = spots(want, True), spots(got, True), spots(got, False)
+                except (ValueError, IndexError, np.linalg.LinAlgError):  # no depth to speak of
+                    t, g, free = spots(want, True), np.zeros((0, 2)), np.zeros((0, 2))
+                n, seen = n + len(t), seen + len(g)
+                missed += int(far_from(t, g, 0.10).sum())
+                ghost += int(far_from(g, t, 0.15).sum())
+                known += len(g) + len(free)
+                there += len(t) + len(spots(want, False))
+            row = dict(test="see", house=a.house, light=a.light, lux=lux, lamp=lamp, exposure=a.exposure, frames=a.frames, things=n,
+                       missed=round(missed / max(n, 1), 3), ghost=round(ghost / max(seen, 1), 3), known=round(known / max(there, 1), 2))
             save(a, row)
 
 
 def find(a):
     from find_things import load
-    from places import Places
+    from floor_map import put_right, stereo_offset
+    from places import PANS, UP, Places
     from slam import compose, inverse, wrap
 
     run = json.loads((a.folder / "run.json").read_text())
     z, poses, shots = load(a.folder)
     places = Places(shots, poses)
+    places.squint = 0.0
     shots.clear()
     h = hs.again(run)
     os.environ["HOMEBOT_LIGHT"] = "plain"
@@ -108,19 +116,31 @@ def find(a):
         for lux in a.lux:
             lux = None if lux < 0 else lux
             rng = np.random.default_rng(77 + a.seed)
+            right = wrong = n = 0
+            off = []
             for _ in range(a.places):
                 at = free_start(h, None, rng, clear=0.70)
                 b = b or SimBase(h, at, seed=500 + a.seed)
                 b.true, b.odom = at.copy(), np.zeros(3)
                 b._place(at)
                 light_up(h, b, lux, lamp, a.light)
-                got, n = places.find_itself(b, moves=1)
-                row = dict(test="find", house=run["house"], light=a.light, lux=lux, lamp=lamp, exposure=a.exposure, frames=a.frames,
-                           room=h.truth.room_of(*at[:2]), pictures=n)
-                if got is not None:
-                    t = compose(inverse(z["start"]), b.true)
-                    row |= dict(off_cm=round(100 * math.hypot(*(got - t)[:2]), 1), off_deg=round(abs(math.degrees(wrap(got[2] - t[2]))), 2))
-                save(a, row)
+                true = compose(inverse(z["start"]), b.true)
+                for pan in PANS:
+                    rgb, depth, f, cam = b.look(pan, UP)
+                    n += 1
+                    try:
+                        c = stereo_offset(depth, f, cam)
+                        places.squint = places.squint if c is None else c
+                        got = places.look(rgb, put_right(depth, places.squint), f, cam)[:1]
+                    except (ValueError, IndexError, np.linalg.LinAlgError):  # no depth to speak of
+                        got = []
+                    for pose, _ in got:
+                        e = math.hypot(*(pose - true)[:2])
+                        ok = e < 0.25 and abs(wrap(pose[2] - true[2])) < 0.1
+                        right, wrong = right + ok, wrong + (not ok)
+                        off += [round(100 * e, 1)] if ok else []
+            save(a, dict(test="find", house=run["house"], light=a.light, lux=lux, lamp=lamp, exposure=a.exposure, frames=a.frames, pictures=n, right=int(right),
+                         wrong=int(wrong), cm=float(np.median(off)) if off else None))
 
 
 def save(a, row):

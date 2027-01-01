@@ -26,8 +26,8 @@ def build(bowl, pad, mu, palm=None):
     P.use_bowl(bowl)
     spec = mujoco.MjSpec.from_string(f"""<mujoco><compiler angle="radian" autolimits="true"/>
       <option timestep="0.002" integrator="implicitfast" cone="elliptic" impratio="10"/><size memory="100M"/>
-      <default><default class="item"><geom friction="0.9 0.01 0.001" condim="4" solref="0.004 1" solimp="0.95 0.99 0.001"/></default></default>
-      <asset>{items.asset_xml()}</asset><worldbody>
+      <visual><headlight ambient="0.45 0.45 0.45"/></visual><default><default class="item"><geom friction="0.9 0.01 0.001" condim="4" solref="0.004 1" solimp="0.95 0.99 0.001"/></default></default>
+      <asset><texture type="skybox" builtin="gradient" rgb1="0.75 0.78 0.82" rgb2="0.55 0.58 0.62" width="64" height="64"/>{items.asset_xml()}</asset><worldbody>
       <geom name="counter" type="box" pos="0 0 -0.02" size="0.1 0.1 0.02" friction="0.8 0.01 0.001"/>
       {items.item_xml("bowl_0","bowl",[0,0,0.001],[1,0,0,0])}
       </worldbody></mujoco>""")
@@ -56,7 +56,7 @@ def build(bowl, pad, mu, palm=None):
     return m, mujoco.MjData(m)
 
 
-def trial(bowl, pad, mu, F, z_frac, acc=0.2):
+def trial(bowl, pad, mu, F, z_frac, acc=0.2, see=None):
     """Welded in all but x, where a force F presses: emulate by setting the goals so far in that the weld... use force control on x."""
     m, d = build(bowl, pad, mu)
     s = P.Shape(bowl)
@@ -112,6 +112,8 @@ def trial(bowl, pad, mu, F, z_frac, acc=0.2):
                 gap[i] = min(gap[i] - v * m.opt.timestep, r + 0.03)
             goals()
             mujoco.mj_step(m, d)
+            if see:
+                see(m, d)
 
     step(1500)
     sm = lambda u: u * u * (3 - 2 * u)
@@ -158,6 +160,27 @@ def squeeze():
         T[j[1], j[2], j[3]].append("".join("Y" if r["ok"][k] else "-" for k in ("lift", "shake", "over")) if isinstance(r, dict) else r)
     for k, v in T.items():
         print(k, v)
+
+
+def clip(path, bowl="bowl_white", mu=0.8, F=10, every=40):
+    import clips
+
+    frames, n, r = [], 0, None
+
+    def see(m, d):
+        nonlocal n, r
+        if r is None:
+            r = mujoco.Renderer(m, 315, 420)
+            m.geom_rgba[m.geom("pada").id] = m.geom_rgba[m.geom("padb").id] = (0.95, 0.5, 0.1, 1)
+        if n % every == 0:
+            cam = mujoco.MjvCamera()
+            cam.lookat[:], cam.distance, cam.azimuth, cam.elevation = (0, 0, 0.2), 0.62, 60, -14
+            r.update_scene(d, cam)
+            frames.append(r.render().copy())
+        n += 1
+
+    print(trial(bowl, [0.004, 0.025, 0.025], mu, F, 0.75, see=see))
+    clips.save(frames, path, 12.5)
 
 
 def reach(robot, LIM):
@@ -280,6 +303,7 @@ def reach(robot, LIM):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--reach", metavar="ROBOT")
+    ap.add_argument("--clip", metavar="OUT.webp", help="draw one squeeze: lift, shake, turn over")
     ap.add_argument("--seconds", type=float, default=240)
     a = ap.parse_args()
-    reach(a.reach, a.seconds) if a.reach else squeeze()
+    clip(a.clip) if a.clip else reach(a.reach, a.seconds) if a.reach else squeeze()

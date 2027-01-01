@@ -14,7 +14,8 @@ warnings.filterwarnings("ignore")
 os.environ.setdefault("MUJOCO_GL", "egl")  # before mujoco is imported, for tests that render later in the same run
 
 import mujoco  # noqa: E402
-from cat import Cat  # noqa: E402
+import cat as cat_module  # noqa: E402
+from cat import Cat, WhoPushes  # noqa: E402
 
 from homebot.animals import CatGuard, CatInTheWay, CatWatch, SkirtSwitches  # noqa: E402
 from homebot.robot import tcp_frame  # noqa: E402
@@ -145,3 +146,75 @@ def test_a_switch_behind_the_skirt_stops_a_base_that_cannot_see_the_cat(robot, m
             assert r._drive_leg(0.2, 0.0, 0.0) is None  # away from it is allowed
             assert r.guard.log["touched_s"] > 0
     assert pushed[False] > 1.0 and pushed[True] < 0.3, pushed
+
+
+def hit(robot, creep, speed, wall=False, seconds=1.6):
+    """(largest force on the cat, largest part of it that counts as the robot's), N over 0.1 s, when a cat runs at the back of the base, or sits
+    behind it with a wall at its other side (speed 0), and the base backs up at `creep` m/s."""
+    block = '<geom name="wall" type="box" size="0.05 1 0.5" pos="-1.25 0 0.5"/>' if wall else ""
+    env = SimpleEnv(f"<mujoco>{OPTION}<worldbody>{FLOOR}{block}{Cat.mjcf((-1.06 if wall else -1.3 if speed else -1.0, 0.0), yaw=90 if wall else 0)}</worldbody></mujoco>", robot=robot)
+    m, d = env.model, env.data
+    cat = Cat(m, d, seed=0, mood="still")
+    who = WhoPushes(m, d, cat)
+    if speed:
+        cat.state, cat.goal = "visit", np.zeros(3)
+    of_robot = {i for i in range(m.ngeom) if m.body_rootid[m.geom_bodyid[i]] == m.body_rootid[m.body("base_link").id]}
+    base, f6, mean, top, v = m.actuator("base_x").id, np.zeros(6), np.zeros(2), np.zeros(2), 0.0
+    for _ in range(int(seconds / m.opt.timestep)):
+        v += np.clip(-creep - v, -0.5 * m.opt.timestep, 0.5 * m.opt.timestep)
+        d.ctrl[base] = v
+        who.step()
+        cat.step(m, d)
+        mujoco.mj_step(m, d)
+        now = np.zeros(2)
+        for i in range(d.ncon):
+            c = d.contact[i]
+            on = [m.geom_bodyid[g] == cat.bid for g in (c.geom1, c.geom2)]
+            o = c.geom2 if on[0] else c.geom1
+            if on[0] != on[1] and o in of_robot:
+                mujoco.mj_contactForce(m, d, i, f6)
+                now += abs(f6[0]), who.robots(o, i, abs(f6[0]), c.frame[:3] * (-1.0 if on[0] else 1.0))
+        mean += (now - mean) * m.opt.timestep / 0.1
+        top = np.maximum(top, mean)
+    return top
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_what_the_robot_adds_to_a_hit_is_what_it_is_worse_than_standing_still(robot, monkeypatch):
+    monkeypatch.setenv("HOMEBOT_COVER", "1")
+    for speed in (1.0, 2.0):
+        monkeypatch.setattr(cat_module, "TROT", speed)
+        still, none = hit(robot, 0.0, speed)
+        assert still > 20 and none == 0.0
+        for creep in (0.1, 0.3):
+            force, its = hit(robot, creep, speed)
+            print(robot, speed, creep, round(still, 1), round(force, 1), round(its, 1))
+            assert abs(its - (force - still)) < 5.0 and its > force - still - 1.0
+    force, its = hit(robot, 0.1, 0.0, seconds=4.0)  # a sitting cat pushed along
+    assert its > 0.9 * force > 2.0
+    force, its = hit(robot, 0.1, 0.0, wall=True, seconds=5.0)  # trapped against a wall, the base stalls but goes on pushing
+    print("wall", force, its)
+    assert force > 50 and its > 0.9 * force
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_with_the_plan_a_standing_base_keeps_its_place_and_lets_go_to_drive(robot, monkeypatch):
+    """35 N on a rear corner, as of a cat that leans on it, and then the same base pushing on a wall."""
+    monkeypatch.setenv("HOMEBOT_PLAN", "1")
+    env = SimpleEnv(f'<mujoco>{OPTION}<worldbody>{FLOOR}<geom name="wall" type="box" size="0.05 2 0.5" pos="1.2 0 0.5"/></worldbody></mujoco>', robot=robot)
+    m, d, r = env.model, env.data, env.robot
+    r.wait(0.5)
+    b, was = m.body("base_link").id, np.array(r.base_pose())
+    lean = lambda m, d: mujoco.mj_applyFT(m, d, np.array([0.0, 35.0, 0.0]), np.zeros(3), d.xpos[b] + [-0.6, 0.0, 0.2], b, d.qfrc_applied)  # noqa: E731
+    def hook(m, d):
+        d.qfrc_applied[:] = 0
+        lean(m, d)
+    env.hooks.append(hook)
+    r.wait(5.0)
+    now = np.array(r.base_pose())
+    assert np.hypot(*(now - was)[:2]) < 0.01 and abs(now[2] - was[2]) < 0.02
+    env.hooks.clear()
+    d.qfrc_applied[:] = 0
+    assert r.drive_to(-0.4, 0.0, 0.0)  # and it lets go to drive
+    x = m.actuator("base_x").id
+    assert m.actuator_forcerange[x][1] == 175.0 and m.dof_frictionloss[m.joint("base_x").dofadr[0]] in (0.0, 150.0)
