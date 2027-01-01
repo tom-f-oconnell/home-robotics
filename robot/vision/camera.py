@@ -120,7 +120,12 @@ class Frame:
         return self.pos + r * ((z - self.pos[2]) / r[:, 2])[:, None]
 
 
+SURFACES: dict[str, str] = {}  # body name -> "clear", "shiny", "dark" or "plain": for a scene to fill in before it makes its Camera
+
+
 def surface_of(body_name: str) -> str:
+    if body_name in SURFACES:
+        return SURFACES[body_name]
     t = body_name.rsplit("_", 1)[0]
     if t == "glass":
         return "clear"
