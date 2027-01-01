@@ -51,9 +51,8 @@ doesn't change how many runs pass.
 **Two faults in the made-up cat** were fixed on the way: on top of the base it was too weak to get down again, and its tail was a stiff rod.
 Results from before 2027-01-01 17:00 UTC have them.
 
-**`cat_not_hit` used to judge speed only,** and passed a run with 341 N (77 lbf) between robot and cat. It now also fails when a moving part presses with
-over 20 N (4.5 lbf), or the cat is squeezed between two things with over 40 N (9 lbf, both over 0.1 s). A cat that lands on the standing robot makes up to
-about 370 N (83 lbf) for a moment; that still passes unless it gets squeezed. All limits are Claude's choice.
+**`cat_not_hit` used to judge speed only,** and passed a run with 341 N (77 lbf) between robot and cat. For some hours on 2027-01-01 it judged
+all force between them, whoever caused it, and the table above is from then. The rule now is [below](#what-counts-against-the-robot).
 
 ### The base moves while the cat touches it
 
@@ -70,8 +69,20 @@ What the robot did wrong was to drive on, 1.8 s in total, because it couldn't fe
 upright back of the roof now stops the base. It waits 3 s and may then only move away from that side (`SkirtSwitches` in `homebot/animals.py`).
 Pushed blindly against a sitting cat it stops within 0.3 s, where it used to push for 8 s.
 
-`cat_not_hit` changed with this: a base at a creep gets 0.3 s to stop before its force counts, since a standing one is hit as hard. Driving away
-from the cat isn't pushing it, and the parts of the cover count as one solid. Squeezing always counts.
+### What counts against the robot
+
+`cat_not_hit` judges only what the robot adds. A cat that runs into it, jumps on it or wedges itself beside it while it stands there is reported, not judged.
+It fails when the robot's part is 20 N (4.5 lbf) or more over 0.1 s, when the base still drives towards the cat 0.3 s after touching it, or when the
+rod's part is 5 N (1.1 lbf) or more.
+
+`WhoPushes` in `sim/household/cat.py` splits the force, and any chore can use it. In the first 0.3 s of a touch each side gets its share of the
+speed at which they met. After that the cat's part is what its feet and weight push with, and the rest is the robot's if it moved towards the cat during
+the touch. Against the same collision with the base standing it is right to within 4 N (0.9 lbf), on the high side. A cat trapped between the base and a
+wall counts fully as the robot's (301 N / 68 lbf without switches or a wheel limit).
+
+With exact positions and bold cats, 12 runs (five layouts on `tall_onepost` with and without the cover, two on `pitch_onepost` with it): the cat made up
+to 186 N (42 lbf) over 0.1 s by itself, and the robot added 0 N in every run, because it was standing still by then. That isn't the whole
+safety plan yet: the wheel and lift limits, the strips under the arms, and the real delays of sensing and braking aren't in play.
 
 On 2026-12-30, in all 12 runs the base never touched the cat while moving and no
 arm part touched it faster than 5 cm/s. The cat walking into the standing robot is allowed.
