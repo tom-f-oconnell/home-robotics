@@ -356,6 +356,11 @@ How the cutlery and knife steps work (`unload_cutlery.py`), and what they needed
 - **The chef knife takes both arms.** The low arm lays it on the counter with its handle over the edge, and the high arm
   takes the end of the handle, hangs it blade down and lowers it into the block. It sagged askew in the fingers, so the
   grip is eased until it hangs straight, then closed. That relies on simulated friction, and would need trying on a real gripper.
+- **Where the knife is laid matters (fixed 2027-01-01).** On layout 20 `pitch_onepost` laid it 30 degrees askew with its handle towards the open door. Its high arm
+  then couldn't take it level and straight on, the only grip that suits the block. Now the low arm only picks places where the high arm can, and lays the
+  knife within 15 degrees of straight if it can: 25 of 25 with the knife step alone (`--knife`, exact positions, layouts 20 to 32, `tall_onepost` 6, `pitch_onepost` 19).
+- **The knife block must stand near the front:** its middle at most about 43 cm from the counter's front edge (usually 42 here). Both robots run out of reach past
+  43 to 45 cm, depending on how the block is turned. With `--localize` the block is moved by up to 5 cm, and on layout 20 it stands at 47 cm, so the knife can't go in there.
 - **Still fails:** pieces dropped above the drawer or put in the wrong slot, then not gripped again; teaspoons against a
   wall; one knife the high arm of `pitch_onepost` found no way to reach.
 
