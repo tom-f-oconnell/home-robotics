@@ -200,3 +200,10 @@ def test_pairs_socks_from_the_robots_camera(robot):
     good, wrong, _, _ = socks_eval.judge(truth, F)
     assert -1 not in truth and len(truth) == n
     assert wrong == 0 and good >= 2
+
+
+def test_arranged_dressers_suit_the_tray():
+    for seed in range(20):
+        home = dr.random_home(seed, arranged=True)
+        assert {r.type for r in home.regions} == set(dr.TYPES)
+        assert all(r.drawer < 3 and r.style == "flat" and r.facing in ("front", "back") for r in home.regions)

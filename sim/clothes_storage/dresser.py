@@ -95,26 +95,31 @@ def turned_size(size, facing):
     return (w, l) if facing in ("front", "back") else (l, w)
 
 
-def random_home(seed: int) -> Home:
+def random_home(seed: int, arranged: bool = False) -> Home:
+    """arranged: the way that suits the robot with a tray. Everything lies flat with its folded edge to the front or back, what is small lies
+    in the top drawer beside the T-shirts, trousers and sweaters have the middle of a drawer each below it, and the bottom drawer isn't used."""
     rng = np.random.default_rng(seed)
     home = Home([])
     types = [str(t) for t in rng.permutation(list(TYPES))]
     drawers = list(rng.permutation(len(FLOORS)))
     # 5 types over 4 drawers: one shared drawer at least; some drawers stay empty
     share = [types[:2], types[2:3], types[3:]] if rng.random() < 0.5 else [types[:1], types[1:3], types[3:4], types[4:]]
+    if arranged:
+        drawers = [0, *(1 + rng.permutation(2))]
+        share = [[str(t) for t in rng.permutation(["socks", "underwear", "tshirt"])], ["trousers"], ["sweater"]]
     for dr, ts in zip(drawers, share):
         x = -IN_W / 2
         spare = IN_W
         cols = []
         for t in ts:
             flat, filed, _ = TYPES[t]
-            style = "filed" if rng.random() < 0.35 else "flat"
-            facing = str(rng.choice(["front", "back", "left", "right"])) if style == "flat" else "up"
+            style = "filed" if not arranged and rng.random() < 0.35 else "flat"
+            facing = str(rng.choice(["front", "back"] if arranged else ["front", "back", "left", "right"])) if style == "flat" else "up"
             w = filed[0] if style == "filed" else turned_size(flat, facing)[0]
             cols.append((t, style, facing, w))
             spare -= w + 0.05
         for t, style, facing, w in cols:
-            x += rng.uniform(0.2, 0.8) * spare / len(cols) * 0.5
+            x += spare * rng.uniform(0.4, 0.6) if arranged and len(cols) == 1 else rng.uniform(0.2, 0.8) * spare / len(cols) * 0.5
             home.regions.append(Region(int(dr), (x, x + w + 0.05), t, style, facing))
             x += w + 0.05 + 0.2 * spare / len(cols)
     n = 0
