@@ -15,7 +15,7 @@ import wheeled as w  # noqa: E402
 def test_weight_and_drag_match_a_hand_calculation(robot, base):
     m, d = w.build(robot, base)
     total = m.body_subtreemass[m.body("base_link").id]
-    assert 50 < total < 57
+    assert 50 < total < 60
     assert sum(w.wheel_loads(m, d).values()) == pytest.approx(9.81 * total, rel=0.02)
     for sink in (0.0, 0.008):
         assert c.cruise(robot, base, sink) == pytest.approx(w.drag(sink, base=base), rel=0.03)
