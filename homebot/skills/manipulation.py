@@ -1006,7 +1006,7 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
 
     # Where it was believed to be from afar is only good enough to go there. Look again on arrival, and if the
     # hand can't reach it from here as it really stands, stand better.
-    for go in range(3):
+    for go in range(5):
         p, R, pre, up = aim()
         pi, Ri = ctx.world.pose(item)
         with room_for(ctx, item, pi, _yaw(Ri), hand, (Ri.T @ (p - pi), Ri.T @ R)):
@@ -1034,7 +1034,8 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
             break
         moved, turned = look_again(ctx, item)
         p, R, pre, up = aim()
-        if (moved < 0.002 and turned < 0.01) or (moved < 0.05 and r.reachable_here({hand: high(pre, R) + [pre, (p, R), up]}, ignore=item_bodies(ctx, item)) is not None):
+        straight = not from_above  # the way in is a straight line then: an arm that must fold over on it would hit what is there
+        if (moved < 0.002 and turned < 0.01 and not straight) or (moved < 0.05 and r.reachable_here({hand: high(pre, R) + [pre, (p, R), up]}, ignore=item_bodies(ctx, item), straight_in=straight) is not None):
             break
     home, home_R = ctx.world.pose(item)
     below = ctx.tools.get(item)["location"]
@@ -1046,11 +1047,23 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
     # sweep the tool off its stand (it did, on one layout)
     if legs is None:
         r.set_gripper(hand, min(r.max_opening, width + 0.03))
+        shapes = None
         if from_above:
             reach_from_above(ctx, {hand: pre})
         else:
-            r.move_hands({hand: pre}, 2.0, steps=6)
-        r.move_hands({hand: (p, R)}, 1.0, steps=3)
+            # in the arm shape that can go straight on from there: any other shape for the same pose may have to fold over on
+            # the way in, and the pitch robot once did, into the wall behind a mop
+            if sees(ctx):
+                want, skip = {hand: [pre, (p, R), up]}, item_bodies(ctx, item)
+                near = r.reachable_here(want, ignore=skip)
+                for start in [None] + ([near[hand][0]] if near else []) + r.arm_shapes(hand):
+                    shapes = r.reachable_here(want, straight_in=True, ignore=skip, **({} if start is None else {"start": {hand: start}}))
+                    if shapes:
+                        break
+            if shapes is None or not r.arm_to(hand, shapes[hand][0]):
+                shapes = None
+                r.move_hands({hand: pre}, 2.0, steps=6)
+        r.move_hands({hand: (p, R)}, 1.0, steps=3, **({"joints": {hand: shapes[hand][1]}} if shapes else {}))
     else:
         r.follow_line(hand, legs[0], 1.5, (p, R))
     r.close_gripper(hand)

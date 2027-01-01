@@ -18,6 +18,7 @@ import numpy as np
 G = 9.81
 SLOSH_MAX = 0.35  # steepest surface slope a wave reaches (about 20 deg). ASSUMED
 EVERY = 5  # physics steps between updates
+CLEAR, BLUE = (0.80, 0.88, 0.90, 0.30), (0.2, 0.5, 0.9, 0.7)  # how it is drawn: nearly colourless for the robot's cameras, blue for films
 
 
 class Water:
@@ -37,7 +38,7 @@ class Water:
         self.zeta, self.s, self.ds = damping, np.zeros(2), np.zeros(2)
         self.vel, self.acc, self.k = np.zeros(3), np.zeros(3), 0
         self.empty = {b: (float(m.body_mass[b]), m.body_ipos[b].copy(), m.body_inertia[b].copy()) for b in [self.body] + [v["id"] for v in self.bowls.values()]}
-        self.stream, self.spill_log = [], []
+        self.stream, self.spill_log, self.look = [], [], CLEAR
         self._drops = [m.body(f"drop{i}").mocapid[0] for i in range(12) if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, f"drop{i}") >= 0]
         for b in self.bowls.values():
             self._weigh(b["id"], b["ml"], b["floor"], b["ml"] / 1e6 / (np.pi * b["radius"] ** 2), b["radius"])
@@ -170,6 +171,16 @@ class Water:
         side = M0 * (zc - c0[2]) ** 2 + w * ((z0 + h / 2 - zc) ** 2 + h * h / 12 + r * r / 4)
         self.m.body_inertia[b] = I0 + [side, side, w * r * r / 2]
 
+    def paint(self, look):
+        """Draw the water this way from now on: CLEAR or BLUE."""
+        self.look = look
+        for i in range(self.m.ngeom):
+            n = self.m.geom(i).name or ""
+            if "_water" in n and self.m.geom_rgba[i][3] > 0:
+                self.m.geom_rgba[i] = look
+            elif self.m.body(self.m.geom_bodyid[i]).name.startswith("drop"):
+                self.m.geom_rgba[i] = (*look[:3], min(1, look[3] + 0.1))
+
     def _look(self, m, d):
         left, top = self.ml / 1e6, self.wall
         for i, (a, b, ro) in enumerate(self.sections):
@@ -180,14 +191,14 @@ class Water:
             left -= h * area
             m.geom_size[g][1] = max(h / 2, 1e-4)
             m.geom_pos[g][2] = z0 + h / 2
-            m.geom_rgba[g][3] = 0.7 if h > 1e-4 else 0.0
+            m.geom_rgba[g] = (*self.look[:3], self.look[3] if h > 1e-4 else 0.0)
             top = z0 + h if h > 1e-4 else top
         self._weigh(self.body, self.ml, self.wall, max(top - self.wall, 1e-3), 0.037)
         for name, b in self.bowls.items():
             g = m.geom(f"{name}_water").id
             h = b["ml"] / 1e6 / (np.pi * b["radius"] ** 2)
             m.geom_size[g][1], m.geom_pos[g][2] = max(h / 2, 1e-4), b["floor"] + h / 2
-            m.geom_rgba[g][3] = 0.7 if h > 5e-4 else 0
+            m.geom_rgba[g] = (*self.look[:3], self.look[3] if h > 5e-4 else 0)
             self._weigh(b["id"], b["ml"], b["floor"], h, b["radius"])
         pts = self.stream
         if not pts and self.tap_flow() > 0:
@@ -200,4 +211,4 @@ class Water:
 
 def drops_xml() -> str:
     """Twelve blobs that show the stream (pictures only)."""
-    return "\n".join(f'<body name="drop{i}" mocap="true" pos="0 0 -3"><geom type="sphere" size="0.007" rgba="0.2 0.5 0.9 0.8" contype="0" conaffinity="0"/></body>' for i in range(12))
+    return "\n".join(f'<body name="drop{i}" mocap="true" pos="0 0 -3"><geom type="sphere" size="0.007" rgba="0.80 0.88 0.90 0.4" contype="0" conaffinity="0"/></body>' for i in range(12))
