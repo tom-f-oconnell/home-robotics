@@ -92,7 +92,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | --- | --- |
 | `robot/aharobot/` | Simulated AhaRobot (URDF + MuJoCo MJCF), shared by every task, with an optional [motion planner](robot/aharobot/README.md#motion-planning-planningpy-optional) |
 | `robot/vision/` | [Finding dishes with the robot's head camera](robot/vision/README.md), with simulated camera faults |
-| `robot/cad/` | CAD of the new arms, and the robot pictures below |
+| `robot/cad/` | CAD of the new arms and the [handheld gripper's handle](robot/cad/handheld/README.md), and the robot pictures below |
 | `sim/laundry_folding/` | Cloth folding with AhaRobot in Newton (NVIDIA GPU, or CPU for small tests). A second route with LeHome (Isaac Sim, RTX GPU) is set up but not run |
 | `sim/dishwasher_loading/` | Dishwasher loading, single dishes and whole loads, with exact positions or cameras (MuJoCo, CPU is fine) |
 | `sim/dish_unloading/` | The kitchen, dishes and dishwashers the dish tasks share, and learning which cupboard or drawer spot is for what |

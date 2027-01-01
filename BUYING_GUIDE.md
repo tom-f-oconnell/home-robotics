@@ -7,11 +7,11 @@ Updated 2026-12-31. This replaces the plan from 2026-12-29, which was written be
 
 | Step | New parts | Delivered (est.) | What it teaches | Move on when |
 | --- | --- | --- | --- | --- |
-| [1. Handheld gripper](#step-1-handheld-gripper) | $234 | $270 to $290 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
+| [1. Handheld gripper](#step-1-handheld-gripper) | $248 | $285 to $305 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
 | [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $756 | $1,010 to $1,110 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
 | [3. Second arm and rail](#step-3-second-arm-and-rail) | $568 | $830 to $930 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
 | [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,231 | $1,330 to $1,430 | Driving between places | |
-| **All four** | **$2,789** | **$3,440 to $3,760** | | |
+| **All four** | **$2,803** | **$3,455 to $3,775** | | |
 
 **Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "List" is
 [AhaRobot's parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) at 7.2 RMB per dollar; I couldn't open those Chinese shops to check today's price or stock.
@@ -55,7 +55,8 @@ Your **24 V ODrive isn't used**. It shuts off above 25.7 V, and the battery sits
 
 AhaRobot's real gripper and wrist camera on a printed handle that you move by hand. It fits either robot design.
 
-**Wait for the handle and trigger design before ordering the screws**, because their lengths depend on it. The rest won't change.
+The [handle and trigger](robot/cad/handheld/README.md) are fully 3D printed and now designed, with print files, assembly steps and the count behind each screw below.
+Nobody has printed or built one yet, so print the handle before ordering the rest if you want to try how it feels.
 
 | Part | Qty | Subtotal | Price | Used in the robot |
 | --- | --- | --- | --- | --- |
@@ -66,17 +67,22 @@ AhaRobot's real gripper and wrist camera on a printed handle that you move by ha
 | [Waveshare Servo Driver with ESP32](https://www.waveshare.com/servo-driver-with-esp32.htm) | 1 | $16 | Shop | Yes |
 | [SUNLU PETG-CF filament, 1.75 mm, 1 kg](https://sunlu.com/products/petg-cfpetg-carbon-fiber-3d-printer-filament-1kg) | 1 | $20 | Shop | Partly |
 | [12 V, 5 A plug-in adapter](https://www.adafruit.com/products/352), 5.5 x 2.1 mm plug | 1 | $25 | Shop | Bench use |
-| [M2 socket head screws](https://us.store.bambulab.com/products/m2-socket-head-cap-machine-screws-shcs), packs of 20: 1 of M2x4 (carriages, 16 used) and 2 of M2x6 (rails, 28 used) | 3 packs | $3.09 | Shop, "from" price | Yes |
+| [M2 socket head screws](https://us.store.bambulab.com/products/m2-socket-head-cap-machine-screws-shcs), packs of 20: 1 of M2x6 (10 used) and 2 of M2x8 (20 used) | 3 packs | $3.09 | Shop, "from" price | Yes |
 | [M2x6 countersunk Phillips screws](https://www.zoro.com/i/G409277130/), 100, servos to printed parts | 1 pack | $8.00 | Est. | Yes |
-| [M3x6 socket head screws, 100](https://www.zoro.com/i/G2651026/), servo horns to printed parts | 1 pack | $5.55 | Shop | Yes |
+| [M2 and M3 socket head screw and nut kit](https://www.amazon.com/Taiss-540PCS-Assortment-Washers-Printing/dp/B0D6R67GHD), for M3x8 (12 used), M3x10 (7), M3x16 (1), M3x20 (4) and M3 nuts (4) | 1 | $13 | Est., on Amazon | Yes |
+| [M2 heat-set inserts, 3 mm long, 3.5 mm outside, 100](https://www.amazon.com/kvohlum-Threaded-Inserts-Nut/dp/B0D3B4VDH4) (10 used). Pressed in with a soldering iron | 1 pack | $7.00 | Est., on Amazon | Yes |
+| Push button, 12 mm, momentary, normally open. **One of yours may do**; otherwise [this 5-pack](https://www.amazon.com/Momentary-Push-Button-Switch-Without/dp/B09BKZ68HF) | 1 | $0 | Not counted | No |
 | [USB-C to USB-A data cable, 1 m](https://www.adafruit.com/product/4474), servo driver to PC | 1 | $5.00 | Est. | Yes |
-| **Total** | | **$234** | | |
+| **Total** | | **$248** | | |
 
+- **Screws changed:** an earlier version listed M2x4 and M3x6. AhaRobot's CAD shows 6 mm of plastic under the finger screws, so M2x4 wouldn't reach.
 - **Carriage screws:** the [holes appear to be only 2.5 mm deep](https://www.lily-bearing.com/products/mgn7c2r130z0cm/), so a screw that's too long won't clamp.
 - **Carriages:** this set has one per rail and the gripper needs two. [This Amazon listing](https://www.amazon.com/MGN-Miniature-Linear-Rail-Blocks/dp/B0HBV9QWBD) has rails with two; if it offers MGN7C at 200 mm, buy two of those instead. Carriages from another brand may run a little loose or tight on the rail.
 - **Servo:** AhaRobot's list doesn't name the version, but it powers them from 12 V. Don't buy the 7.4 V one. Amazon has a [pack of 6](https://us.amazon.com/Robotics-Magnetic-Precision-Educational-Projects/dp/B0FLPQQ4FR), so compare the price before steps 2 and 3.
 - **Camera:** this isn't AhaRobot's camera, so its printed mount must be changed to fit (38 x 38 mm board, holes 28 or 34 mm apart). Send me photos of your USB board cameras first.
-- **Tags:** nothing to buy. Print AprilTags on matte paper and glue them to something flat.
+- **Trigger servo:** its gears come out so that it turns freely. Keep them for when it goes into the robot.
+- **Tags:** nothing to buy. Print [the tag sheet](robot/cad/handheld/print/tags.pdf) at 100 percent on matte paper.
+- **From home:** a small rubber band and two cable ties. One of your ESP32 boards reads the button.
 - **Lamp:** skip it unless pictures inside a laundry bag turn out too dark.
 
 ## Step 2: one arm on a fixed rail
@@ -138,7 +144,7 @@ A second copy of the arm. Design the step 2 mount to hold both rails, spaced as 
 | [Waveshare Servo Driver with ESP32](https://www.waveshare.com/servo-driver-with-esp32.htm) | 1 | $16 | Shop | Yes |
 | [DM542T stepper driver](https://www.omc-stepperonline.com/digital-stepper-driver-1-0-4-2a-20-50vdc-for-nema-17-23-24-stepper-motor-dm542t), from its US stock | 1 | $24 | Shop | Yes |
 | [AXK2035 thrust needle bearings with washers, 2](https://www.newegg.com/p/325-003X-01AM2), with the 2 left from step 2 | 1 pack | $6.99 | Shop | Yes |
-| [M2 socket head screws](https://us.store.bambulab.com/products/m2-socket-head-cap-machine-screws-shcs), packs of 20: 1 of M2x4 (carriages, 16 used) and 2 of M2x6 (rails, 28 used) | 3 packs | $3.09 | Shop, "from" price | Yes |
+| [M2 socket head screws](https://us.store.bambulab.com/products/m2-socket-head-cap-machine-screws-shcs), packs of 20: 1 of M2x6 (rails, 6 used) and 2 of M2x8 (fingers, 20 used) | 3 packs | $3.09 | Shop, "from" price | Yes |
 | [Plug with screw terminals, 5.5 x 2.1 mm](https://www.adafruit.com/products/369), from the 12 V wiring to the servo driver | 1 | $2.00 | Shop | Yes |
 | [USB-C to USB-A data cable, 1 m](https://www.adafruit.com/product/4474) | 1 | $5.00 | Est. | Yes |
 | [ATO blade fuses](https://powerwerx.com/5-amp-ato-blade-fuse), 32 V, 7.5 A (second lift) | 2 | $0.78 | Shop | Yes |

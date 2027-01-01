@@ -8,3 +8,4 @@ mujoco>=3.3
 trimesh
 scipy
 matplotlib
+opencv-python-headless  # handheld/tags.py
