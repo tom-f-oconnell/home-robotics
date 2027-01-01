@@ -37,6 +37,29 @@ Six layouts per robot, one run each, same code. The cat's mood goes with the lay
 arm part touched it faster than 5 cm/s. The cat walking into the standing robot is allowed.
 The limits (15 N in the string over 0.1 s, 5 N from the rod) are Claude's choice.
 
+## Finding things by camera (2027-01-01)
+
+Tom asked for gaps like "positions come from the simulator" to be closed. With `HOMEBOT_EYES=1` the robot goes by its head
+cameras, with their faults and a mounting error of 3 mm and 0.3 degrees per axis, and by wheels that drift (`homebot/eyes.py`).
+
+```bash
+HOMEBOT_EYES=1 python -m homebot.run play_with_cat --robot tall_onepost --seeds 0     # about 30 min of computing without a GPU
+```
+
+| What | How | Measured, both onepost robots |
+| --- | --- | --- |
+| Cat | 5 small pictures a second. What has a colour the map doesn't have there, is thick enough, and by depth (or by standing on the floor, further off) isn't flat. Counts once seen twice. The head turns after it (`homebot/cat_eyes.py`) | robot standing still, 6 layouts: seen in 209 of 210 pictures, 3 to 10 cm off usually, 15 at most; room without a cat: 1 false sighting in 105 pictures, before the seen-twice rule |
+| Wand in its holder | a line of the rod's colour, after lining the picture up on the furniture (`homebot/wand_eyes.py`). Told only: on the cabinet, within about 10 cm (1 sigma) | 36 of 36 looks from 1.0 to 1.2 m, usually under 8 mm off, 18 at most |
+| Rod and toy in play | the same small pictures: the rod as a line, which gives how it turned between the fingers; the toy by its colour, on the floor or at the string's length | see the runs below |
+
+While the cat is out of sight the base only creeps, over floor it has just seen to be empty, and low arms likewise. The
+head turns 90 degrees to either side, so the robot can't see behind itself: it doesn't back up with the cat lost. Turning on the spot at a creep is allowed.
+
+A first version went by depth alone. It looked perfect (240 of 240) until it was tried in a room without a cat, where it
+saw one in nearly every picture, at the edges of furniture. Test a detector without the thing too.
+
+Whole runs by camera: not finished yet.
+
 ## Safety rules
 
 - The base and arms slow down so that they can stop before a cat running at 3 m/s gets there
@@ -72,8 +95,10 @@ The limits (15 N in the string over 0.1 s, 5 N from the rod) are Claude's choice
 - The cat is made up: a box that chases, pounces, holds and wanders by simple rules. Whether a real cat likes
   any of this, or is scared of the robot, is unknown.
 - The string is only a length limit. It can't wrap round a paw or neck, which is the main real danger.
-- The cat's position comes from the simulator, made worse with noise, delay and missed sightings. The wand's and toy's are exact.
-- The wand is already extended, stands in a cup at a known place, and has the clip on.
+- Without `HOMEBOT_EYES=1`, the cat's position comes from the simulator, made worse with noise, delay and missed sightings, and the wand's and toy's are exact.
+- By camera: pictures are drawn. The cat is one plain strong orange, which the floor isn't; a tabby on a brown rug is harder, and a real robot would use a trained
+  cat detector as well. The wand's and toy's colours are in the tool list. The furniture is on the robot's map. Finger contacts come from the simulator.
+- The wand is already extended, stands in a cup, and has the clip on.
 - The simulated base has no brakes, so a tugging cat drags it up to 13 cm.
 
 ## Choices made instead of asking
