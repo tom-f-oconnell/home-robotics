@@ -186,7 +186,26 @@ Whole runs in rooms not used before, without the simulator's help on false sight
 | --- | --- | --- |
 | 12 | toy brick set down by the cabinet where the hand couldn't get at it again, and a real bottle not believed in, so the vacuum met both; base touched the bottle (51 N) | floor clear, everything home or back; the base pushed the T-shirt along (73 N), no furniture hit |
 | 13 | floor clear; cat's mouse carried off in the box; base turned into the toy basket (110 N) and stopped within 0.3 s | floor clear; cat's mouse not put back, the fingers pressed on the cabinet twice reaching for it (91 N); base brushed a door frame (10 N) |
-| 14, 15 | under way | under way |
+| 14 | pass | floor clear, everything home; cat's mouse missed on the cabinet and not put back; fingers knocked the cabinet (116 N, under 0.2 s) |
+| 15 | pass | pass; a sock missed in the first look round was found in the last one and put away |
+
+| | By camera before (rooms 6 to 9, 12 runs) | Rooms 12 and 13 | Rooms 14 and 15 |
+| --- | --- | --- | --- |
+| Floor clear for the vacuum | 9 of 12 | 3 of 4 | 4 of 4 |
+| Floor clear, and everything home or back in its place | 6 of 12 | 1 of 4 | 3 of 4 |
+| Every check passed, touches included | 1 of 12 | 0 of 4 | 3 of 4 |
+
+With four runs a round, and rooms that differ in difficulty, the size of the gain is uncertain. The runs in rooms 14 and 15 had not all the same code:
+both by `tall_onepost` started before the T-shirt fix and the backing out; `pitch_onepost` had the T-shirt fix in both and the backing out only in room 15, where a first try had got stuck
+and was stopped and replaced. That stuck try isn't counted in the table. All runs in rooms 14 and 15 had the open box fix.
+
+False sightings in the eight runs: a round of looking reported up to five. The robot rejected nearly all of them. Three rounds believed in something that wasn't loose
+on the floor: once two pieces of shoes on their mat, once a T-shirt seen as two things, both since fixed, and once one spot in room 15 that is unexplained.
+One real thing was wrongly rejected, the bottle in room 12, which led to the rule about having no clear second view.
+
+In rooms 14 and 15 the base touched nothing that counts in any of the four runs.
+
+Finished 11:42 UTC, 2 h 35 min after it was asked.
 
 ## Choices made instead of asking
 
@@ -230,6 +249,6 @@ Whole runs in rooms not used before, without the simulator's help on false sight
 4. Things wider than 12 cm and flat (a large book, a magazine) can't be pinched from above. They would have to be slid or picked by an edge.
 5. Round things on the cabinet can be knocked and roll off: a full bottle once rolled onto the base.
 6. By camera (`HOMEBOT_EYES=1`): close to the cabinet the robot's own hand hides a small thing it is about to grasp. It then goes by a look from
-   over a metre away, which can be 4 cm off; it misses, and the fingers press on the cabinet (about 90 N). It should look with the arm out of the way.
+   over a metre away, which can be 4 cm off; it misses, and the fingers press on the cabinet (about 90 N). The cat's mouse was not put back in three of the last eight runs: once for this reason, once because of the open box (fixed), and once after a missed grasp that wasn't looked into. It should look with the arm out of the way.
    A T-shirt hanging from the hand can leave the robot with no way to move or set it down.
 7. What it can't reach or grasp should be reported to a person before the vacuum starts. Now it is only listed in the run's report and the vacuum starts anyway.
