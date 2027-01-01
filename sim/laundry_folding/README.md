@@ -106,22 +106,22 @@ finds the flaw in older recordings. The T-shirts in Tom's sizes don't have it: t
 
 - *Layers ignored each other.* Contact was switched off between any cloth closer than 5 mm in the starting shape. That was meant for
   neighbours in one layer, but includes the front and back of a flat garment. Layers passed through each other and tangled.
-- *Too few iterations* (5 per substep, now 20). A strip under 1.2 N stretched by 75 mm; its own stiffness allows 15 mm by hand. Now 23 mm.
+- *Too few iterations* (5 per substep, now 20). A strip under 1.2 N (0.27 lbf) stretched by 75 mm; its own stiffness allows 15 mm by hand. Now 23 mm.
 - *Contact too soft* (now 10 times stiffer), so squeezed layers pressed on each other too lightly to be held.
 
 | | Before | Now | By hand |
 | --- | --- | --- | --- |
-| 4 flat layers held in the closed fingers (`pull_bench.py`, both designs; before: tall) | 0.1 N | 20 N or more | 20 N |
-| 8 layers (now: pitch; before: tall) | under 0.1 N | 1 N, slipping at 3 | 20 N |
+| 4 flat layers held in the closed fingers (`pull_bench.py`, both designs; before: tall) | 0.1 N (0.022 lbf) | 20 N (4.5 lbf) or more | 20 N (4.5 lbf) |
+| 8 layers (now: pitch; before: tall) | under 0.1 N (0.022 lbf) | 1 N (0.22 lbf), slipping at 3 | 20 N (4.5 lbf) |
 | Edges through other cloth after a grab and release, 4 layers (`layer_bench.py`, tall) | 848 | 0 | 0 |
 | The same on a whole garment while it settles: T-shirt in Tom's size, 0.4 s | 806 | 49 | 0 |
 | Doll-size shorts, 0.5 s | 191 | 21 | 0 |
 
 "Before" is the old settings, except for the grip rows, which already had the layers touching (with the old setting they didn't, so
 earlier grip figures mean nothing), and the two garments, which differ only in the ignored contact. By hand: two fingers pressing with 40 N
-(an estimate, `robot/aharobot/README.md`) at a cloth friction of 0.25 (a guess) hold inner layers up to 2 x 0.25 x 40 N. One try each. The end of
-Tom's trousers weighs about 0.35 N, so the grip should do without help. Halving the substeps to 5 halves the time: 4 crossing
-edges, 8 layers hold 3 N (tall), but the cloth stretches more. **No folding score has been confirmed with the new settings yet.**
+(9 lbf, an estimate, `robot/aharobot/README.md`) at a cloth friction of 0.25 (a guess) hold inner layers up to 2 x 0.25 x 40 N (9 lbf). One try each. The end of
+Tom's trousers weighs about 0.35 N (0.079 lbf), so the grip should do without help. Halving the substeps to 5 halves the time: 4 crossing
+edges, 8 layers hold 3 N (0.67 lbf, tall), but the cloth stretches more. **No folding score has been confirmed with the new settings yet.**
 
 **A fourth fault: fingertips go through the cloth.** Newton keeps only the cloth's points out of the fingers, not
 its faces. The tips come down through the cloth, close, and carry it threaded on them. In the first T-shirt folds with the settings above (2 on each design),
@@ -134,31 +134,31 @@ A hand tipped 30 degrees with one finger 2.5 cm in under the edge, upright again
 
 **Fingers stop when the cloth pushes back.** On a whole garment that grab carried the cloth to within 4 cm, then dragged it 12 to 25 cm away as the hands left (tall_onepost, trousers and
 T-shirt, 373b75e). A settled edge is loose and up to 1 cm high, so the finger gathers a small wad instead of sliding under flat layers, and closing to a fixed 3.5 mm forced that wad into the
-fingers. On a piece of that same trouser edge (`edge_bench.py`) the push on the fingers rises to 7 N at 5 mm and falls to zero at 4.3 mm: the cloth went through. With faces
-kept out, the hands now stop at `GRIP_FORCE` = 2 N (the real gripper can do about 40 N, so this is cautious). On the coarse CPU test, stopping at 1.5 and 3 N held 93 and 96% of the edge,
+fingers. On a piece of that same trouser edge (`edge_bench.py`) the push on the fingers rises to 7 N (1.6 lbf) at 5 mm and falls to zero at 4.3 mm: the cloth went through. With faces
+kept out, the hands now stop at `GRIP_FORCE` = 2 N (0.45 lbf, the real gripper can do about 40 N / 9 lbf, so this is cautious). On the coarse CPU test, stopping at 1.5 and 3 N (0.34 and 0.67 lbf) held 93 and 96% of the edge,
 let it go cleanly, and left it 7 and 5 cm short of its place.
 
-On the 3090 (adult14, bd7d8fb) nothing was forced into the fingers any more, but the cloth slipped out as the hands lifted: the fingers stayed where they first met 2 N while the wad between
-them got thinner. They now press on until told to open, as a real gripper does. 24 cases with frozen fingers (`edge_sweep`, same day): straight down with 5 N was clean in 3 of 4, tipped with 2 N in 1 of 4.
+On the 3090 (adult14, bd7d8fb) nothing was forced into the fingers any more, but the cloth slipped out as the hands lifted: the fingers stayed where they first met 2 N (0.45 lbf) while the wad between
+them got thinner. They now press on until told to open, as a real gripper does. 24 cases with frozen fingers (`edge_sweep`, same day): straight down with 5 N (1.1 lbf) was clean in 3 of 4, tipped with 2 N (0.45 lbf) in 1 of 4.
 
 **A fifth fault: cloth that gets into a finger is trapped there.** Newton looked for contacts within 9 mm, so cloth 3 mm inside a finger met all the surface round it and was pushed
-every way at once, with 200 to 700 N. With `FACE_GAP` at 0.2 cm the two edges where that happened close normally, at 2 to 3 N (coarse, CPU, closing only).
+every way at once, with 200 to 700 N (45 to 157 lbf). With `FACE_GAP` at 0.2 cm the two edges where that happened close normally, at 2 to 3 N (0.45 to 0.67 lbf, coarse, CPU, closing only).
 
 `run_edge_sweep.sh` on the 3090 (534bcf6, 32 cases, one run each): 24 clean (over half the edge held, nothing in the fingers, nothing coming up with the open hand). With fingers 4 times as hard (`SHAPE_PRESS`) 14 of 16,
-otherwise 10 of 16. A tipped hand holds 85 to 100% of the edge when it holds at all, one straight down 68 to 94%. Tipped with 5 N and hard fingers was clean on the trousers in 3 of 3 but lost the T-shirt's sleeve: the hand lifted while
+otherwise 10 of 16. A tipped hand holds 85 to 100% of the edge when it holds at all, one straight down 68 to 94%. Tipped with 5 N (1.1 lbf) and hard fingers was clean on the trousers in 3 of 3 but lost the T-shirt's sleeve: the hand lifted while
 bunched cloth still held the fingers 17 mm apart, and they closed too slowly to catch it. They now wait for the cloth to settle (`STEADY`) and close faster (`press_on`), which has not been run on the 3090 yet (`run_sleeve_check.sh`).
-`run_sleeve_check.sh` (885019e): 5 N holds in all three places, 2 N in two of three. So 5 N is the default.
+`run_sleeve_check.sh` (885019e): 5 N (1.1 lbf) holds in all three places, 2 N (0.45 lbf) in two of three. So 5 N (1.1 lbf) is the default.
 
-First folds on whole garments, tall_onepost unless said, 5 N (hal, one run each):
+First folds on whole garments, tall_onepost unless said, 5 N (1.1 lbf, hal, one run each):
 
-- Long trousers, fold 1: 1.8 and 5.3 cm off, let go cleanly. Fold 2: the left hand's cloth slid out over a second, although it was well between the fingers and pressed with 4 to 5 N.
+- Long trousers, fold 1: 1.8 and 5.3 cm off, let go cleanly. Fold 2: the left hand's cloth slid out over a second, although it was well between the fingers and pressed with 4 to 5 N (0.9 to 1.1 lbf).
 - Long trousers on pitch_onepost, fold 1: 1.1 and 4.5 cm off.
 - T-shirt, fold 1 (the sleeve alone): 2.2 cm off. Fold 2 (the side): both hands held and let go, but the sleeve stayed behind on the table and pulled the shoulder back 9 cm.
 
-With 10 N and the friction corrected (a01ca5d): long trousers on tall_onepost, fold 1: 1.6 and 3.5 cm off, and nothing slipped between lift and drop. The T-shirt's cuff hung 1 cm over the table's edge, so its sleeve was still turned in
+With 10 N (2.2 lbf) and the friction corrected (a01ca5d): long trousers on tall_onepost, fold 1: 1.6 and 3.5 cm off, and nothing slipped between lift and drop. The T-shirt's cuff hung 1 cm over the table's edge, so its sleeve was still turned in
 first, and taken there: pitch_onepost lost it, tall_onepost held it thinly (5.7 cm off). Now only the cloth beside the shoulder decides that. From the shirt as it lay in that run, both designs plan and move through all 4 folds without cloth.
 
-Later results at 10 N (one run each): T-shirt, side with sleeve (e32ef0c): 2.2 and 2.4 cm off on tall_onepost, 1.9 and 2.8 on pitch_onepost. Long trousers, folds 1 and 2: 1.6 / 3.5 and 4.6 / 2.7 cm on tall_onepost, 0.5 / 5.1 and 3.9 / 4.7 on pitch_onepost.
+Later results at 10 N (2.2 lbf, one run each): T-shirt, side with sleeve (e32ef0c): 2.2 and 2.4 cm off on tall_onepost, 1.9 and 2.8 on pitch_onepost. Long trousers, folds 1 and 2: 1.6 / 3.5 and 4.6 / 2.7 cm on tall_onepost, 0.5 / 5.1 and 3.9 / 4.7 on pitch_onepost.
 Fold 3 of the trousers, which takes the upper leg's edge on to its place, failed on tall_onepost: the left hand went in 1 cm too high and closed on air, because the upper leg's own edge was counted as what lies under it. That is now measured beside the flap,
 and the flap's edge is where the cloth steps up. `--ends-from CUT_NPZ 3` goes on from the start of that fold in a recording.
 
@@ -171,8 +171,8 @@ T-shirt, after its two sides: the robots kept tucking in what stuck out (up to 6
 Trousers, fold 4 (3929704, efffbfd): both hands had a good hold; 11.0 and 3.1 cm off on tall_onepost (5 cm of that came as the hand opened), 4.7 and 3.3 on pitch_onepost. The legs lie on each other in a strip about 20 cm wide, so the ends can be folded.
 First end on pitch_onepost: 8.5 cm off, on a thin hold.
 
-**Sixth fault: held cloth crept out of the fingers.** Newton's friction setting `friction_epsilon` is meant in m/s, and this simulation counts in cm, so it was 100 times too fine for the solver. With 1 N hanging from cloth pressed with 5 N
-it slipped at 2.2 cm/s; with the setting right, 0.2 (`grip_bench.py`; by hand it should not move up to 10 N). At 3 N it still slips, 3 cm/s, so the simulated grip remains weaker than a real one. With 10 N of grip that is 1.5 (four sheets: 1 to 2, against 60 with 5 N), so the routine now grips with 10 N, a quarter of the estimate for the real gripper. One small piece of the trousers' edge was clean with it; `run_sleeve_check.sh` compares the two. Layers start sliding over each
+**Sixth fault: held cloth crept out of the fingers.** Newton's friction setting `friction_epsilon` is meant in m/s, and this simulation counts in cm, so it was 100 times too fine for the solver. With 1 N (0.22 lbf) hanging from cloth pressed with 5 N (1.1 lbf)
+it slipped at 2.2 cm/s; with the setting right, 0.2 (`grip_bench.py`; by hand it should not move up to 10 N / 2.2 lbf). At 3 N (0.67 lbf) it still slips, 3 cm/s, so the simulated grip remains weaker than a real one. With 10 N (2.2 lbf) of grip that is 1.5 (four sheets: 1 to 2, against 60 with 5 N / 1.1 lbf), so the routine now grips with 10 N (2.2 lbf), a quarter of the estimate for the real gripper. One small piece of the trousers' edge was clean with it; `run_sleeve_check.sh` compares the two. Layers start sliding over each
 other at the same slope as before. Corrected in `fold_newton.FRICTION_EPSILON`, for every simulation that uses `FoldSim`; no garment has been folded whole with it yet.
 
 A T-shirt that lies on the table beside its shoulders is now folded side and sleeve together. On the pitch arms the hand once stopped 4 cm open (adult16), because one finger pushing a bunch of cloth counted as a grip; `FoldSim.squeeze` now wants both fingers to feel it. Wider shirts, which hang over the edge there, still get the sleeve turned in first, with the weakness seen above.

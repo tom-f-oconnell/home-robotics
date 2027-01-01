@@ -1,95 +1,154 @@
 # Amazon price check for the buying guide
 
-Which parts in the [buying guide](../BUYING_GUIDE.md) could come from Amazon, and the price at which Amazon wins.
-Started 2027-01-01, for `tall_onepost`.
+Is Amazon cheaper for the parts in the [buying guide](../BUYING_GUIDE.md) (`tall_onepost`)? Amazon prices read on 2027-01-01 through SerpApi's Amazon search.
+They were looked up without a login, so yours may differ a little. They leave out sales tax.
 
-**No Amazon price here has been seen yet.** Claude found these listings by searching, which shows titles but not prices, sizes or sellers.
-Amazon tells Claude's tools not to open its pages, so someone else has to read the prices.
-Every spec under "Must match" still needs checking on the page, unless it's in quotes, which means the listing's title says it.
+**Short answer: it's cheaper for small electrical parts and hardware, about $70 in total, and not for the big items.**
+Servos and the battery cost about the same. The lift slides, wheel motors, cameras and stepper drivers cost more.
 
-**How to read "beat this":** it is today's price for the whole quantity, from the guide. The other shops may add shipping or duty,
-which I couldn't see except where noted. So Amazon with free shipping is the better buy at that price, and probably a little above it.
+"Elsewhere" is the guide's price for the whole quantity. Shipping there is extra unless noted, and I mostly couldn't see it. The Amazon prices ship free,
+some only on orders over $35.
 
-## Check these first
+## Cheaper on Amazon: buy these there
 
-These rows hold most of the money. Parts for all four steps are added together.
+The [buying guide](../BUYING_GUIDE.md) uses these, with the earlier shop as the fallback.
 
-| Part | Qty | Beat this | Amazon listing | Must match | Amazon price |
+| Part | Qty | Elsewhere | Amazon | Listing | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Feetech STS3215 servo | 27 | **$594** ($22 each at Seeed, before shipping) | ["12 pcs, 12V 30KG"](https://www.amazon.com/dp/B0HQSF9K85): wins under $264. ["6PCS, 12V 30KG"](https://www.amazon.com/dp/B0GWNZFRMB) or [another 6](https://www.amazon.com/dp/B0HDJ6N1LT): wins under $132 | **12 V and 30 kg (model C047), not 7.4 V or 19 kg.** Horns and screws included | |
-| 24 V 50 Ah LiFePO4 battery | 1 | **$268**, free shipping | [Power Queen](https://www.amazon.com/dp/B0DHC29R7B), the same brand, or [Timeusb, "50A Smart BMS, 1280Wh"](https://www.amazon.com/dp/B0DC65PLSJ) | 50 A continuous, M8 terminals, low-temperature charging cutoff | |
-| Belt slide, 1,550 mm travel | 2 | About **$250 to $350 each** delivered (a guess; $106 before duty and freight) | No match found. Nearest: [FUYU FPB45](https://www.amazon.com/dp/B0BKSJ28NT), [FUYU FBL60, 1,700 mm](https://www.amazon.com/dp/B0G48T3TSH) | See [near matches](#near-matches-that-would-be-wrong) | |
-| Victron Blue Smart IP22 charger, 24 V 8 A | 1 | **$146** | [Victron, 24V 8A](https://www.amazon.com/dp/B08TRMYP5V) | Model BPC240845102, **120 V**, 1 output. The IP65 and 16 A versions are different | |
-| Arducam B0200 USB camera. **Wait**, one of yours may do | 2 | **$112** ($56 each) | [Same camera](https://www.amazon.com/dp/B07ZRJDTBQ) | IMX291, "100 Degree" | |
-| MGN7 rails, 200 mm, with carriage | 4 | **$72** ($18 each at Walmart) | ["2Pcs MGN7 200mm, 2Pcs MGN7C"](https://www.amazon.com/dp/B085LMKM79), two sets | MGN7**C**, not the longer MGN7H | |
-| SWB-03 power-off brake. **Wait** until the slide is chosen | 2 | **$66** ($33 each) | ["24V 2.0Nm for Nema 23 & 24"](https://www.amazon.com/dp/B0F8BN74TQ), no brand | Holds when power is **off**; bore fits the motor's rear shaft | |
-| DM542T stepper driver | 2 | **$48** ($24 each) | [STEPPERONLINE, the same one](https://www.amazon.com/dp/B06Y5VPSFN) | "DM542T" | |
-| Waveshare servo driver with ESP32 | 3 | **$48** ($16 each) | [Waveshare](https://www.amazon.com/dp/B09SZ41RJW) | The "Servo Driver", not the "General Driver Board" | |
+| StarTech USB 3.0 extension, 6 ft | 2 | $44 | **$28.58** | [the same cable](https://www.amazon.com/dp/B0037ECAQ8) |  |
+| 24 V 40 A relay with socket | 2 | $24 | **$8.99** | [Gebildet, 2 pack](https://www.amazon.com/dp/B089NFSP21) | 12 AWG leads, so better than the eBay one on paper |
+| 2040 profile, 600 mm | 2 | $37 | **$27.69** | [T-slot, 2 pack](https://www.amazon.com/dp/B09N3PL2P4) | Check that the slots are 6 mm wide |
+| 24 to 12 V converter, 30 A | 1 | $37 | **$28.49** | [BZONE](https://www.amazon.com/dp/B08LDBJC1K) | Page states **18 to 60 V input**, which covers the battery |
+| Battery switch, Blue Sea 6006 | 1 | $35 | **$27.56** | [Blue Sea 6006](https://www.amazon.com/dp/B00445KFZ2) | Sold by Amazon itself. Page says 32 V max; the battery reaches 28.8 V |
+| Fuse block | 1 | $18 | **$11.98** | [6 circuits, with negative bus](https://www.amazon.com/dp/B07GBV2MHN) | 12 to 32 V, 100 A, 30 A per circuit. Two more outputs than planned, which leaves one for the computer |
+| MAXI fuse holder and 40 A fuse | 1 | $14.48 | **$9.99** | [8 gauge, fuse included](https://www.amazon.com/dp/B07C46HD9L) | Check that the fuse is rated 32 V |
+| 40 x 40 mm profile for the post | 1 (450 mm) | $40 | **$35.49** | [uxcell, 2 x 500 mm](https://www.amazon.com/dp/B0GCDX8GZZ) | **Not for the post:** its 1.3 mm walls let the arm sway ([check](../robot/cad/README.md#the-arms-post)). The guide now uses a $25 tube from Zoro |
+| AXK2035 bearings with washers | 8 | $18 | **$13.98** | [4 sets](https://www.amazon.com/dp/B0F4X2QCFP) | Two packs |
+| **Total** | | **$267** | **$193** | | |
 
-## Probably simpler to buy on Amazon
+## About the same: Amazon saves an order
 
-Each is small, so the saving is mostly fewer shops and fewer shipping charges. Buy it there if the price is close.
+| Part | Qty | Elsewhere | Amazon | Listing and notes |
+| --- | --- | --- | --- | --- |
+| STS3215 servo, 12 V 30 kg | 2 (step 1) | $44 plus shipping | $48.99 | [Feetech's own store, 2 pack](https://www.amazon.com/dp/B0FMXVR77Y), 1:345 gears, shipped by Amazon with 30-day returns |
+| STS3215 servo, 12 V 30 kg | 25 (steps 2 to 4) | $22 each plus shipping | $23.00 each | [Stemedu, 6 pack, $137.99](https://www.amazon.com/dp/B0HSRMH2BR), 1:345 gears, cables, horns and screws. Compare with Seeed's total at checkout |
+| 24 V 50 Ah battery | 1 | $268, free shipping | $259.99 | [Timeusb](https://www.amazon.com/dp/B0DC6TKLPJ): 50 A, stops charging below freezing, 5-year warranty, M8 terminals, 4.6 stars from 181. Power Queen's own battery is $335.99 on Amazon |
+| MGN7 rails, 200 mm, with one MGN7C each | 4 | $72 | $68.00 | [2 pack, $34](https://www.amazon.com/dp/B085LMKM79) |
+| SWB-03 brake | 2 | $66 | $65.76 | [No-brand one](https://www.amazon.com/dp/B0F8BN74TQ), with a single 1-star review. Buy from StepperOnline |
+| 14 AWG silicone wire, 50 ft of each color | 1 | $34 to $43 | $34.29 | [GEARit, joined pair](https://www.amazon.com/dp/B0B748C3PB) |
+| 8 AWG battery cables, 5/16 and 3/8 in lugs | 1 pair | $19 | $18.83 | [Same kind](https://www.amazon.com/dp/B07GNTG55Y) |
+| Sabrent HB-UMP3 hub | 2 | $40 (est.) | $35.98 | [Same hub](https://www.amazon.com/dp/B00TPMEOYM) |
+| M5 T-nuts, 100 | 1 | $12 (est.) | $6.99 | [6 mm slot](https://www.amazon.com/dp/B0BK75LJNF) |
+| M5x12 screws, 100 | 1 | $9.79 | $9.49 | [Socket head](https://www.amazon.com/dp/B07NTYF2FZ) |
+| M6x12 screws, 50 | 1 | $12 (est.) | $8.99 | [Socket head](https://www.amazon.com/dp/B07X1RVVC1) |
+| Screw terminal plugs, 5.5 x 2.1 mm | 3 | $6 | $5.99 | [10 pack](https://www.amazon.com/dp/B07KQZZGT9) |
+| CANable USB to CAN | 1 | $12 | $16.99 | [DSD TECH SH-C30A](https://www.amazon.com/dp/B0BQ5G3KLR). **Worth the extra $5**: its title says SocketCAN, which the software needs |
+| ESP32 breakout boards | 3 | $18, open box | $9.99 | [3 pack](https://www.amazon.com/dp/B0DYD168RC). The page doesn't give the board width, so measure your DevKitC and ask first |
 
-| Part | Qty | Beat this | Amazon listing | Must match | Amazon price |
-| --- | --- | --- | --- | --- | --- |
-| StarTech USB 3.0 extension, 6 ft | 2 | $44 | [Same cable](https://www.amazon.com/dp/B0037ECAQ8) | Male to female | |
-| Sabrent HB-UMP3 hub | 2 | $40 (est.) | [Same hub](https://www.amazon.com/dp/B00TPMEOYM) | Power adapter included | |
-| 40 x 40 mm profile for the post | 1 pack of 4 | $40 | ["4pcs 500mm"](https://www.amazon.com/dp/B0DPH46S79), or [a single 500 mm](https://www.amazon.com/dp/B0GDG16ZDC), which is all the post needs | At least 450 mm long | |
-| 2040 profile, 600 mm | 2 | $37 | ["2pcs 600mm"](https://www.amazon.com/dp/B08X4PB5GC) | 6 mm slot. This one is V-slot, so check it against the printed parts first | |
-| 24 to 12 V converter, 30 A | 1 | $37 | [HQRP](https://www.amazon.com/dp/B0C37C8MVH) or [Oumefar](https://www.amazon.com/dp/B0H4Q6HZV4) | **Input range covering 18 to 30 V.** If the page doesn't state one, keep the Newegg part | |
-| Blue Sea 6006 battery switch | 1 | $35 | [Blue Sea](https://www.amazon.com/dp/B00KDDYNKC) | Made by Blue Sea; several copies mention "6006" | |
-| 14 AWG silicone wire, red and black, 50 ft | 1 | $34 | [BNTECHGO 50 ft](https://www.amazon.com/dp/B08CS4VQSV) | Whether 50 ft is each color or both together | |
-| 24 V 40 A relay with socket | 2 | $24, shipping included | ["24V 40A SPDT, 14/16 AWG"](https://www.amazon.com/dp/B0CJHQM9VK) | 24 V coil. Its thinner wires may be 16 AWG, so use them for the coil only | |
-| 8 AWG battery cables, 1 ft | 1 pair | $19 | ["1 ft, 3/8 in. + 5/16 in. lugs"](https://www.amazon.com/dp/B07GNTG55Y) | One lug of each size | |
-| ESP32 breakout boards | 3 | $18, open box | ["3pcs, 38 Pins, 0.9 or 1.0 in"](https://www.amazon.com/dp/B0C3QM5ZHP) | Fits either board width, so a safer choice than the eBay one | |
-| Fuse block, 4 circuits | 1 | $18 | [Powerwerx FBC4-LED, the same one](https://www.amazon.com/dp/B0HRCLY9FQ) | | |
-| M8x30 screws, 50 | 1 | $18 | [DIN 912 stainless, 50](https://www.amazon.com/dp/B00BNCAJQE) | Socket head, not button head | |
-| AXK2035 bearings with washers | 8 | $18 | [uxcell, 2pcs](https://www.amazon.com/dp/B08FBK3D95), four packs | Washers included | |
-| MAXI fuse holder and 40 A fuse | 1 | $14 | ["8 Gauge, with 40 Amp Fuse"](https://www.amazon.com/dp/B07C46HD9L) | 32 V fuse | |
-| WAGO 221-415 | 10 | $12 (est.) | ["Pack of 10"](https://www.amazon.com/dp/B07W7W9J95) | | |
-| CANable USB to CAN | 1 | $12 | ["CANable 2.0, SocketCAN, Candlelight"](https://www.amazon.com/dp/B0F4NGG7XV) or [DSD TECH SH-C30A, "CANable SocketCAN"](https://www.amazon.com/dp/B0BQ5G3KLR) | Both titles say SocketCAN, which the Walmart page doesn't. **Worth paying more for** | |
-| M5 T-nuts, 6 mm slot, 100 | 1 | $12 (est.) | ["100pcs M5, 6mm T-Slot"](https://www.amazon.com/dp/B0BK75LJNF) | | |
-| M6x12 screws, 50 | 1 | $12 (est.) | ["DIN 912, Quantity 50"](https://www.amazon.com/dp/B084P9TC98) | Socket head | |
-| M5x12 screws, 100 | 1 | $9.79 | ["Socket Head, 100 PCS"](https://www.amazon.com/dp/B07NTYF2FZ) | Socket head | |
-| Plugs with screw terminals, 5.5 x 2.1 mm | 3 | $6 | ["10 pack Male"](https://www.amazon.com/dp/B07KQZZGT9) | | |
-| XT30 connectors, 10 pairs | 1 | $4.99 | [Amass XT30U, 10 pairs](https://www.amazon.com/dp/B07CTRH86M) | | |
+## Dearer on Amazon: buy elsewhere
 
-## Leave these where they are
+| Part | Qty | Elsewhere | Amazon |
+| --- | --- | --- | --- |
+| Belt slide for the lift | 2 | $106 each before duty and freight, perhaps $250 to $350 each delivered (a guess) | [$391.53 each](https://www.amazon.com/dp/B07SSLVJQB) with shipping for 1,500 mm, 50 mm short and **without a motor**. [$732 each](https://www.amazon.com/dp/B0G48P8CZD) for a FUYU FBL60 with 1,600 mm |
+| Hub motor | 2 | $30 each before duty and freight | [$91.99 each](https://www.amazon.com/dp/B07GF4VF3Q), 5 in, and a different size from the plan's 139 mm |
+| Arducam B0200 camera | 2 | $56 each | [$72.99 each](https://www.amazon.com/dp/B07ZRJDTBQ) |
+| DM542T stepper driver | 2 | $24 each | [$32.99 each](https://www.amazon.com/dp/B06Y5VPSFN) |
+| Waveshare servo driver | 3 | $16 each | [$24.99 each](https://www.amazon.com/dp/B09SZ41RJW). For step 1's single board, shipping from Waveshare may cancel the difference |
+| Victron IP22 24 V 8 A charger | 1 | $146 | Unavailable. The [IP65 model](https://www.amazon.com/dp/B07FGFRMCX) is $143.09, which isn't worth switching for |
+| M8x30 screws, 50 | 1 | $18 | [$168.29](https://www.amazon.com/dp/B00BNCAJQE) |
+| XT30 connectors, 10 pairs | 1 | $4.99 | [$8.99](https://www.amazon.com/dp/B07CTRH86M) |
 
-| Part | Why |
-| --- | --- |
-| Makerbase XDrive 3.6, 56 V, two motors ($66, Newegg) | I found no Amazon listing that is clearly this board |
-| 22 nF capacitors ($1.66), dock contacts ($10), both DigiKey | Exact parts for very little money |
-| Single blade fuses ($0.39 each, Powerwerx) | Cheapest singly. If the fuse block comes from Amazon, buy the fuses there or at a car parts shop: 7.5 A and 20 A, full-size ATO |
-| Cast iron plates, 4 x 5 lb ($30 a set, Walmart) | Heavy, and I found no clear match. One near match is four 1.25 lb plates, "5-Lb **Total**" |
-| M2 screws, jumper wires, USB cables, ring terminals, countersunk screws | A few dollars each. Add to whichever order you're already placing |
+WAGO 221-415: the 10 pack showed no price; [25 cost $21.99](https://www.amazon.com/dp/B0107SYYGU). Not looked up: the capacitors and dock contacts (DigiKey), single fuses, M2 screws, jumper wires, USB cables and ring terminals, which cost little.
 
-## Near matches that would be wrong
+## Tempting, but check first
 
-- **Lift slides:** check the load it can lift *vertically*, that 1,550 mm is **travel** and not total length, that a NEMA 23 motor fits, and that the arm's mount fits the carriage.
-  One listing with 1,500 mm is 50 mm short. Send me the page before buying.
-- **Wheel motors** ($61, plus $7 for forks): the plan uses 139 mm wheels. Amazon's 5, 5.5, 6.5 and 8 in scooter motors change the robot's height and software settings,
-  and their shafts need to fit the bracket. Avoid geared ones, and ones without hall sensors. Candidates are in the [guide](../BUYING_GUIDE.md#parts-without-a-confirmed-us-match).
-- **Motor board:** "XDrive **Mini**" drives one motor, and "**ODESC** 3.6" is a different copy with a [reported firmware failure](https://discourse.odriverobotics.com/t/flipsky-odesc-3-6-firmware-lost/7560).
-  A 24 V version shuts off at battery voltage.
-- **Servos:** the 7.4 V and the 19 kg versions look the same in photos.
+- **Motor board:** [this one](https://www.amazon.com/dp/B0FXXQ12PC) is $58.05 delivered, against $66 at Newegg, and its title says XDrive 3.6, 56 V and *dual motor*. But the seller and brand are unknown,
+  and it arrives in late January or later. Saving $8 isn't worth a board that might not take the [firmware](odrive-firmware.md). The "XDrive Mini" runs one motor, and "ODESC" is a different copy.
+- **Battery:** [LGECOLFP](https://www.amazon.com/dp/B0FPFZ7XNF) is $189 delivered, $79 less than Power Queen. The [buying guide](../BUYING_GUIDE.md#cheaper-battery) lists it as an option, with its limits.
+- **Servo 6 pack at $129.99:** [this one](https://www.amazon.com/dp/B0H11NCZX1) is a Hiwonder HX-30HM, not a Feetech STS3215. Don't mix it in.
+- **Slides:** FUYU's page lists 15 kg (33 lb) as the FPB45's horizontal limit, and nothing for lifting straight up. Get a vertical rating from any seller before buying.
 
-## Already on Amazon in the guide
+## Real prices for the guide's Amazon rows
 
-Nothing to compare, but the guide's prices are guesses. Correct them when you see the real ones:
-MGN7C carriages ($15 a pack, 2 packs), PETG-CF filament ($20 a roll, 3 rolls), M2/M3 screw kit ($13), M2 heat-set inserts ($7), 3030 profile ($35 a pack, 2 packs), 3060 profile ($20 each, 2),
-30120 profile ($60), flat plates ($20), M6 T-nuts ($12) and 5 in casters ($60). That's $372 in total, and the links are in the guide.
+The guide guessed these. Together they come to about $389 instead of $372.
+
+| Part | Guide | Amazon |
+| --- | --- | --- |
+| MGN7C carriages, 2 packs | $30 | [$22.00](https://www.amazon.com/dp/B078M5B1XZ) |
+| PETG-CF filament, 3 rolls | $60 | [$56.97](https://www.amazon.com/dp/B0FS6H51LT) |
+| M2 and M3 screw kit | $13 | [$9.99](https://www.amazon.com/dp/B0D6R67GHD) |
+| M2 heat-set inserts, 100 | $7 | [$7.19](https://www.amazon.com/dp/B0DPQJD576), another brand in the same size |
+| 3030 profile, 2 packs of 4 | $70 | [$77.98](https://www.amazon.com/dp/B0DP27149R) |
+| 3060 profile, 2 x 500 mm | $40 | [$39.99](https://www.amazon.com/dp/B0FKB7XRXG) |
+| 30120 profile, 800 mm | $60 | [$77.34](https://www.amazon.com/dp/B0C6FFBRXZ) |
+| Flat joining plates, 10 | $20 | [$13.59](https://www.amazon.com/dp/B0FQB9CN4D); check that the holes are 30 mm apart |
+| M6 T-nuts, 50 | $12 | [$6.99](https://www.amazon.com/dp/B09B3H4XM1) |
+| 5 in casters, set of 4 | $60 | [$76.71](https://www.amazon.com/dp/B07D4PK7P9) |
 
 ## Optional parts, not in the guide's total
 
-| Part | Qty | Beat this | Amazon listing | Must match |
+- [Rear axle](../README.md#optional-bigger-casters-and-a-pivoting-rear-axle): cheaper for the small parts, with [2 KP004 bearings at $8.99](https://www.amazon.com/dp/B0BJ68J9S7) against $16 (est.)
+  and [2 SHF20 clamps at $11.89](https://www.amazon.com/dp/B07RKZN879) against $14. Dearer for the [6061 bar at $86.69](https://www.amazon.com/dp/B01M10GK4O) against $51, though that listing has sold.
+
+## Safety plan parts
+
+For the [safety plan](safety.md#parts), which now uses the Amazon ones marked "yes". That brings it from about $225 to about $190.
+
+| Part | Elsewhere | Amazon | Swap? | Why |
 | --- | --- | --- | --- | --- |
-| [Lift power-loss relays](../sim/safety/README.md): 24 V DPDT with socket | 2 | $23, shipping included | ["24 DC Relay Coil with Socket, DPDT, 2PCS"](https://www.amazon.com/dp/B09B1MZKYQ) | **DC** coil; the one beside it is 24 V AC. Resistors are separate |
-| [Rear axle](../README.md#optional-bigger-casters-and-a-pivoting-rear-axle): 6061 bar, 1/4 x 4 x 36 in | 1 | $51, and that listing has sold | [Remington, 36 in](https://www.amazon.com/dp/B01M10GK4O) | One 36 in piece |
-| Rear axle: steel shaft, 20 x 200 mm | 1 | $35 | [uxcell, 20mm x 200mm](https://www.amazon.com/dp/B0D4VLVMPB) | This one is **hardened**, so it can't easily be cut or drilled |
-| Rear axle: KP004 bearings | 2 | $16 (est.) | ["2pcs KP004 20mm Bore"](https://www.amazon.com/dp/B0BJ68J9S7) | Load rating; the housing is zinc alloy |
-| Rear axle: SHF20 shaft clamps | 2 | $14 | [uxcell, pack of 2](https://www.amazon.com/dp/B07RKZN879) | |
+| 18 lever switches | $39, [Pololu](https://www.pololu.com/product/1405) | [2 packs of 10, $13.98](https://www.amazon.com/dp/B07NZZXNP9) | **Yes** | Same size and type, 19 mm lever against 18.5 mm, 4.6 stars from 799. Neither page gives the pressing force or the hole spacing, so measure before printing mounts and test every one |
+| 2 lift relays with sockets | $23 delivered | [$12.99](https://www.amazon.com/dp/B07QXXNGHR) | **Yes** | States 10 A at 28 V DC. The [$13.99 pair](https://www.amazon.com/dp/B09B1MZKYQ) I listed here before gives only an AC rating |
+| 4.7 ohm, 10 W resistors | a few dollars, est. | [10 for $6.69](https://www.amazon.com/dp/B0FG25PNPX) | **Yes** | Four are needed |
+| Varistors | a few dollars, est. | [12 for $9.12 delivered](https://www.amazon.com/dp/B0GWCXNKJS) | Not yet | The type has to be chosen first ([why](../sim/safety/README.md)) |
+| 24 V, 40 A relay for the base | $12 | [2 for $8.99](https://www.amazon.com/dp/B089NFSP21) | **Yes** | The same pack as in the buying guide |
+| Rear camera | $25, est. | [$18.99](https://www.amazon.com/dp/B0CNCSFQC1) | **Yes** | 103 degrees across, 1080p, Linux, 4.3 stars from 193. By calculation about 70 degrees up and down, and the plan needs 60 |
+| Tower light with buzzer, 12 V | [$27.50](https://www.adafruit.com/products/2993) | [$22.00](https://www.amazon.com/dp/B086WTFF1D), [$29.99](https://www.amazon.com/dp/B0HQCFQ668) | No | The buzzer must work separately from the lights. Adafruit's page says it does. Here only the $29.99 one says so, and it has no reviews |
+| INA228 current sensor | [$14.95](https://www.sparkfun.com/sparkfun-current-sensor-ina228-qwiic.html) | [$17.99](https://www.amazon.com/dp/B0GX5HM4X3) | No | Dearer, and doesn't mention an external shunt, which SparkFun's has connections for |
+| 50 A, 75 mV shunt | about $10, est. | [$9.39](https://www.amazon.com/dp/B07MKMSXYB) | Same | One left in stock |
+| 2 hardboard sheets, 2 x 4 ft | [Home Depot](https://www.homedepot.com/p/206120948), price not shown | [$60.99 for 2 in ABS](https://www.amazon.com/dp/B0H142CJG2) | No | No full-size hardboard found on Amazon. The plastic alone costs more than the whole $55 cover |
+| Rubber for the flap | part of the $55 | [4 in x 10 ft, $7.99](https://www.amazon.com/dp/B0C6LKPMDL) | Fine | One roll goes round the base (about 2.8 m / 9.2 ft) |
+| Foam under the arms | $10, est. | [2 sheets, 1 in thick, $11.98](https://www.amazon.com/dp/B0GW79PX35) | Not yet | It has to squash by 12 mm under a light touch, and no listing says how soft it is. Feel it in a shop |
 
-## Sending prices back
+## How the prices were looked up
 
-The quickest way is to add the matching items to your Amazon cart, without ordering, and send Claude a screenshot of it. Pasted prices work too.
+These steps worked on 2027-01-01 from a Claude Code cloud session, and should work for other projects.
+
+**Why not Amazon directly:** its `robots.txt` refuses Claude's tools by name, and ordinary web search finds listings but not prices. [SerpApi](https://serpapi.com/) sells Amazon search results
+as data. Its free plan gives 250 searches a month, and this check used about 150 in all.
+
+### Setup, once
+
+1. Make a SerpApi account and copy the key. **Never paste it into a chat or a file.**
+2. In the Claude Code cloud environment's settings, open **Network secrets** and choose **Add secret**.
+3. Keep the type **Bearer**, allow the website `mcp.serpapi.com`, leave `Authorization` and `Bearer` as they are, and paste the key as the value.
+4. Requests to that address now carry the key. The session never sees it. It took effect without a restart.
+
+Use `mcp.serpapi.com`, not `serpapi.com`: SerpApi's ordinary address takes the key in the web address, which a network secret can't fill in.
+
+### Searches
+
+Each request below uses one search. A plain `curl` is enough:
+
+```bash
+curl -sS https://mcp.serpapi.com/mcp \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search","arguments":{
+       "params":{"engine":"amazon","k":"AXK2035 thrust needle bearing washers","amazon_domain":"amazon.com"},"mode":"complete"}}}'
+```
+
+- **Find listings:** engine `amazon`, with the search words in `k`. The answer is JSON text inside `result.content[0].text`; `organic_results` has the `asin`, title, price, delivery, rating and number of reviews.
+- **Check one listing:** engine `amazon_product`, with `asin` instead of `k`. It adds stock, seller, description, specifications and shipping cost.
+- Save every answer to a file, so that looking again costs nothing. Running 4 to 8 at a time worked.
+
+### Checking that a listing matches
+
+1. Write down what must match *before* searching: voltage, size, model number, pack size, what's in the box.
+2. Search once per part, and compare the price **per piece, with shipping**.
+3. Open the product data for anything that is expensive, cheaper than expected, or easy to confuse. Look for the spec in the description, not only the title.
+4. Check the brand and model there too. One "30KG 12V" servo pack turned out to be another maker's.
+5. Look at stock, seller, returns, and the number of reviews as well as the stars. Several first-choice listings were unavailable.
+6. Distrust odd prices: one pack of 50 screws was $168.
+7. If a spec isn't stated, say so and treat the part as unconfirmed.
+8. Compare with the other shop's price *with* its shipping and duty. Here those were mostly unknown, which is the main weakness of this check.
+
+Prices are for a visitor without an account, and change often.

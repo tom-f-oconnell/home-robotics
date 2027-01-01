@@ -2,9 +2,9 @@
 
 The project works on the cheaper robot, in the [main README](../README.md): a taller lift with the stock arms (`tall_onepost`).
 This page covers the other candidate, `pitch_onepost`: the stock lift, **new arms that swing up and down**, and the same post, for about $1.2k more delivered. Since 2027-01-01
-it is only worked on for tasks where the new arms might matter. For now that is playing with the cat.
+it is only worked on for tasks where the new arms might matter, and so far no task needs them.
 
-**In short:** at the dishwasher they do about equally well. The new arms did better with the cat and are narrower. The stock arms cost much less, did better at the litter box,
+**In short:** at the dishwasher and with the cat they do about equally well. The new arms make the robot narrower and reach deeper into high shelves. The stock arms cost much less, did better at the litter box,
 and can tilt a hand under cloth, which folding needs.
 
 ## Task by task
@@ -25,7 +25,7 @@ difference of one or two means little.
 | Litter box, latest run of each layout | 3 of 4 | 0 of 4; all clumps out on three | by camera |
 | Clear the floor, new rooms, every check | 2 of 4 | 1 of 4 | by camera |
 | Mop a room, chair moved first: share of open floor | 62 and 55% | 66 and 69% | exact |
-| Play with the cat | 2 of 6 | 4 of 6 | exact |
+| Play with the cat, rubber cord | 16 of 18 | 15 of 18 | exact |
 | Put clothes away with the tray | 29 of 120 | 30 of 120 | exact |
 | Fold adult clothes | no pass yet, in progress | stopped, see below | |
 
@@ -34,7 +34,7 @@ difference of one or two means little.
 - **Folding:** the new arms can't tilt a hand to get a finger under the cloth, and their two hands have less room beside each other at the end of a folded strip: 28 mm
   between the arms, against 110 mm.
 - **Seeing:** the new-arm robot's camera is lower, so a 120 cm shelf is nearly edge-on to it, and a sweater on the tray hides the tray's markers.
-- **Cat play:** the best case for the new arms. The first run by camera to pass every check was theirs, but it isn't reliable on either robot.
+- **Cat play:** an earlier gap in favour of the new arms was chance. The remaining misses are the same on both: a bold cat that gets onto or against the robot.
 
 ## Clips side by side
 
@@ -62,8 +62,8 @@ difference of one or two means little.
 </tr>
 <tr><td colspan="2"><b>Play with the cat, exact positions</b></td></tr>
 <tr>
-<td valign="top"><img src="clips/cat_play.webp" width="100%" alt="Play with the cat, exact positions: taller lift"><br>playful cat</td>
-<td valign="top"><img src="clips/custom_arms/cat_play.webp" width="100%" alt="Play with the cat, exact positions: new arms"><br>playful cat</td>
+<td valign="top"><img src="clips/cat_play.webp" width="100%" alt="Play with the cat, exact positions: taller lift"><br>older version, plain string</td>
+<td valign="top"><img src="clips/custom_arms/cat_play.webp" width="100%" alt="Play with the cat, exact positions: new arms"><br>older version, plain string</td>
 </tr>
 <tr><td colspan="2"><b>Clear the floor, exact positions, same room</b></td></tr>
 <tr>
@@ -109,8 +109,8 @@ Modification 1 is the robot in the [main README](../README.md).
 
 For reference, **stock AhaRobot weighs 51 kg (112 lb)**, by its paper, with its battery, computer
 and power station. The two estimates start from that, and could be off by about 3 kg (7 lb):
-modification 1 adds longer lifts (+2 kg) and column braces (+2 kg), and modification 2's arms
-are 1.6 kg heavier as a pair. A 45 cm post under an arm adds about 1 kg (2 lb).
+modification 1 adds longer lifts (+2 kg / 4.4 lb) and column braces (+2 kg / 4.4 lb), and modification 2's arms
+are 1.6 kg (3.5 lb) heavier as a pair. A 45 cm post under an arm adds about 1 kg (2 lb).
 
 The base is the published one: two driven wheels in front (139 mm hub motors), two casters
 behind, a 3030 aluminium frame and a box for electronics. The computer and the battery or
@@ -148,7 +148,7 @@ front of the base is my assumption, for driving. How wide each one sees is an es
 
 ![Where the cameras are and what they see](img/robot_cameras.png)
 
-**Optional carrying tray, for either robot.** A deck behind the lifts with a wing on each side of them, no wider than the robot; about $75 and 3 kg (est.),
+**Optional carrying tray, for either robot.** A deck behind the lifts with a wing on each side of them, no wider than the robot; about $75 and 3 kg (6.6 lb, est.),
 not in the parts lists. Shown with two measuring cups of detergent, which the robot fills at a jug with a push-button tap: [sim/detergent](../sim/detergent/README.md).
 Drawing, cut list, and what else it carries: [sim/carrying_tray](../sim/carrying_tray/README.md).
 
@@ -195,8 +195,8 @@ Newer results with whole loads, by camera, are [at the top](#task-by-task).
 - **A two-stage lift** would also fit through doors. A standing-desk frame with 65 cm of travel
   is [$359](https://desktronic.com/products/homepro-standing-desk-frame), so it costs far more
   than a post (about $20, est.) and adds weight.
-- **Tipping** (`sim/design_study/tip_over.py`): with 30 kg of battery and computer low in the
-  base, no option tips standing still with both arms stretched out, holding 1.5 kg each. With
+- **Tipping** (`sim/design_study/tip_over.py`): with 30 kg (66 lb) of battery and computer low in the
+  base, no option tips standing still with both arms stretched out, holding 1.5 kg (3.3 lb) each. With
   the arms up like that, braking harder than about 2.3 m/s² would tip it, so it should drive
   slowly or lower its arms first. Without that weight in the base, it's at the point of tipping.
 - **What the new arms do better:** they put cups 16 to 28 cm deep on a shelf, against 9 to 16 cm.
@@ -210,11 +210,11 @@ because each lift already comes with a stepper.
 
 ## Existing open-source arms instead of our own
 
-- [reBot B601-DM](https://github.com/Seeed-Projects/reBot-DevArm): 1.5 kg, 77 cm reach, with
+- [reBot B601-DM](https://github.com/Seeed-Projects/reBot-DevArm): 1.5 kg (3.3 lb), 77 cm reach, with
   published CAD. Its [structure kit](https://www.seeedstudio.com/reBot-Arm-B601-DM-Body-Structure-Kit-p-6753.html)
   is $202.80, and 3 DM-J4340P and 4 DM-J4310 motors add about $1,025 at the seller used below,
   so about $1.2k per arm. That is well over our own design's cost.
-- [AM-ARM200](https://github.com/liyiteng/AM-ARM): about $243 in parts per arm, 1 kg and 52 cm
+- [AM-ARM200](https://github.com/liyiteng/AM-ARM): about $243 in parts per arm, 1 kg (2.2 lb) and 52 cm
   claimed, on Feetech servos. Cheap, but it's young, and the payload leaves little margin.
   Not simulated here.
 
@@ -225,7 +225,7 @@ prices. The [base drive parts](../README.md#base-drive-for-either-robot-about-66
 
 Keeps the stock base, both lifts and the stock grippers, and replaces each arm's
 sideways-swinging shoulder and elbow. This is the arm in `robot/aharobot/aharobot_pitch.xml`.
-In simulation it reaches 10 of 12 cupboard spots (stock: 0) and holds 1 kg at full reach.
+In simulation it reaches 10 of 12 cupboard spots (stock: 0) and holds 1 kg (2.2 lb) at full reach.
 
 | Part | Qty | Unit | Subtotal | Price status |
 | --- | --- | --- | --- | --- |

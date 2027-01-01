@@ -49,7 +49,7 @@ Videos (60x speed) are in the project files under `home-robotics-sim/mopping/`.
 - The mop leans in an open fork on the hall wall beside the doorway. How Tom stores it is not known.
 - The spray button is on the upper face of the grip, where a thumb would be. It started on the
   lower face, where the pitch arm could not reach it. The listings only say "on the handle".
-- 8 N to press the button, 4 mm of travel, pad friction 0.45, and how the weight is spread are guesses.
+- 8 N (1.8 lbf) to press the button, 4 mm of travel, pad friction 0.45, and how the weight is spread are guesses.
   Length (46 in), head (11 x 5 in), and spray reach (about 48 cm) come from shop listings and reviews.
 - One round, from the far end to the doorway. A second round after the floor dries is possible
   (`rounds=2`); on paper it adds about 4% of the open floor. Not run yet.
@@ -122,7 +122,7 @@ No answer from Tom was needed to do this.
 
 ### Still faked
 
-- The chair weighs 4.5 kg on felt pads (friction 0.3), and its back is a flat board 2.4 cm thick
+- The chair weighs 4.5 kg (9.9 lb) on felt pads (friction 0.3), and its back is a flat board 2.4 cm thick
   with a clear top edge. A heavy chair, bare feet on a rough floor, or a rounded back is untested.
 - The simulator says where the chair is, unless the robot goes by camera. The hall is empty and wide.
 - Drying is a skipped wait.

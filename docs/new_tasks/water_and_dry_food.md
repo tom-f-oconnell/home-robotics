@@ -105,12 +105,12 @@ pours it and takes little force. A jug held by its handle hangs to one side. Mod
 
 | Water | Weight with decanter | Simulated trip, both robots |
 | --- | --- | --- |
-| 600 ml (what the task uses) | 0.79 kg | nothing spilled |
-| 800 ml (`tall_onepost` only) | 0.99 kg | nothing spilled |
-| 950 ml, 3 cm below the rim | 1.14 kg | nothing spilled |
-| brim, 1057 ml | 1.25 kg | not tried |
+| 600 ml (what the task uses) | 0.79 kg (1.7 lb) | nothing spilled |
+| 800 ml (`tall_onepost` only) | 0.99 kg (2.2 lb) | nothing spilled |
+| 950 ml, 3 cm below the rim | 1.14 kg (2.51 lb) | nothing spilled |
+| brim, 1057 ml | 1.25 kg (2.76 lb) | not tried |
 
-So the 1.5 kg payload isn't the limit for a 1 litre decanter. Use 600 ml: it fills a 3 cup (700 ml in the model) bowl to four fifths
+So the 1.5 kg (3.3 lb) payload isn't the limit for a 1 litre decanter. Use 600 ml: it fills a 3 cup (700 ml in the model) bowl to four fifths
 from nearly empty, which is two or three days of water for one cat, and leaves room for bumps and slips the simulation doesn't have.
 On `tall_onepost` the elbow and shoulder motors briefly reach their limit at 600 ml as well as at 950, so the water isn't the cause; on `pitch_onepost`
 no arm motor passes 66% at 950 ml. The lift motor's readings are at the limit in every run.
@@ -131,7 +131,7 @@ Spilling when tipped starts at about 72 degrees with 600 ml.
 
 - Water is not a simulated fluid. It is a flat surface that sloshes and runs over the rim by a formula. No splashing, no drips.
 - Kibble is 0.8 g balls that appear at the spout as the knob turns. Real pieces are irregular and can jam or bounce differently.
-- The lever's force (4 N), the knob's shape and torque, the decanter's waist and the friction of kibble are assumed.
+- The lever's force (4 N / 0.9 lbf), the knob's shape and torque, the decanter's waist and the friction of kibble are assumed.
 - Without `HOMEBOT_EYES=1`, positions, water levels and piece counts come from the simulator.
 - With it, simulated water and plastic still don't bend light, so reading a level through a real decanter will be harder. The shapes of things and furniture are known exactly,
   the arms' joints and finger contact are exact, and the robot doesn't look for kibble left in the cup or beside the bowl: it always shakes three times.

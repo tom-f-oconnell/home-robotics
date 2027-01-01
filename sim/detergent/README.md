@@ -50,7 +50,7 @@ it's 6 to 9 mm, 12 at worst. Those runs worked, but 100 cm or lower is the bette
 - **Itself, jug, washer:** the edges on the robot's map are matched to the edges in the picture (`robot/vision/landmarks.py`). Once found, the jug and the washer count as
   furniture to go by.
 - **The cup:** the outline of a plain round cup, standing on a surface of known height, is matched to the picture (`eyes.py`).
-- **The button:** the lift lowers the fingers until it needs 18 N more force than it does in the air. That is the button at its stop.
+- **The button:** the lift lowers the fingers until it needs 18 N (4 lbf) more force than it does in the air. That is the button at its stop.
 - **The grip:** how far apart the fingers stop tells whether the cup is between them. A missed or slipped cup is looked for and gripped again.
 - **When it isn't sure** where it stands at the start, it looks again from up to three other places before it places anything else.
 - **Putting the cup back:** it looks at the jug before, and at jug and cup after. More than 7 mm off, and it does it again.
@@ -80,7 +80,7 @@ If it has to go in the drum, a soft silicone dosing ball is the thing to look fo
 
 - Liquid is 40 slippery balls, already in the cup when the button is pressed: nothing flows from the tap. They show spills and where a
   pour lands, not how thick detergent clings to the cup. The tilt is worked out for real liquid from the cup's motion.
-- The button takes 15 N and 8 mm and stays pressed 5 s. That's a guess: measure the real one.
+- The button takes 15 N (3.4 lbf) and 8 mm and stays pressed 5 s. That's a guess: measure the real one.
 - Washer and drum sizes are estimates. The drawer is already pulled out, or the lid or door open.
 - Without `--eyes` the simulator says where everything is.
 

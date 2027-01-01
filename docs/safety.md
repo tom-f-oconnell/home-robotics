@@ -7,53 +7,57 @@ in the room until the real one has passed the [checks at the end](#before-it-run
 ## Short version
 
 1. **Cover the base** and put switches behind the cover and under the arms. They stop the robot without the camera or the main computer.
-2. **Go slowly when it can't see that the way is clear:** wheels at most 0.2 m/s, arms coming down at most 0.25 m/s, wheels limited to 60 N.
+2. **Go slowly when it can't see that the way is clear:** wheels at most 0.2 m/s, arms coming down at most 0.25 m/s, wheels limited to 60 N (13 lbf).
 3. **Make the lifts sink instead of fall** when power goes ($25 to $35, [how](../sim/safety/README.md)).
 4. **Keep 63 Wh of battery back** for ending a chore safely, and check it before picking up anything risky.
 5. **Look inside** the washer, dryer, dishwasher and drawers before shutting or starting them.
 
-About **$225 in parts** before shipping and tax, part of it estimated ([list](#parts)).
+About **$190 in parts** before shipping and tax, part of it estimated ([list](#parts)).
 
 ## The biggest hazards
 
 | Hazard | What was found | Answer |
 | --- | --- | --- |
 | Cat in or on the base | The real frame is open from below and above, with the wheels inside. In simulation a cat's body dropped on it stayed there in 25 of 60 tries, and in 45 to 47 of 60 on the flat carrying tray | Cover with skirts and a steep roof: 1 to 4 of 60 |
-| Arm comes down on the cat | Pushes with 172 N and keeps pushing | Lift motors turned down to 80 N, a soft strip with switches under each arm: about 8 N, then it backs off |
-| Base drives into the cat or a shin against a wall | 200 N for as long as the wheels push. At 0.3 m/s the first hit on a shin is over 600 N | Sprung skirt with switches, wheels limited to 60 N, 0.2 m/s |
+| Arm comes down on the cat | Pushes with 172 N (39 lbf) and keeps pushing | Lift motors turned down to 80 N (18 lbf), a soft strip with switches under each arm: about 8 N (1.8 lbf), then it backs off |
+| Base drives into the cat or a shin against a wall | 200 N (45 lbf) for as long as the wheels push. At 0.3 m/s the first hit on a shin is over 600 N (135 lbf) | Sprung skirt with switches, wheels limited to 60 N (13 lbf), 0.2 m/s |
 | Power lost | Arms probably fall 1.5 m in about a second | Relay and resistors on each lift |
 | Cat inside a machine | [Two cats trapped in washing machines](https://pmc.ncbi.nlm.nih.gov/articles/PMC2920156); the kitten died | Look inside, shut the door, look around for the cat, then start |
 | String | Swallowed string can [cut through the gut](https://vcahospitals.com/know-your-pet/foreign-body-in-cats) | The wand goes away after every game, and a person is told if it can't |
-| Tipping over | With the [battery and one 9 kg set of weights](base-layout.md) in the base it tips at a slope of 14 degrees with both arms stretched out and loaded. With 30 kg low in the base, 72 N sideways at 1.5 m tipped it | Keep the weight in the base. Arms in and low while driving. Nobody leans on it, and no small children alone with it |
+| Tipping over | With the [battery and one 9 kg (20 lb) set of weights](base-layout.md) in the base it tips at a slope of 14 degrees with both arms stretched out and loaded. With 30 kg (66 lb) low in the base, 72 N (16 lbf) sideways at 1.5 m tipped it | Keep the weight in the base. Arms in and low while driving. Nobody leans on it, and no small children alone with it |
 
-A cat standing on an outstretched hand is fine with 30 kg low in the base; the lighter layout wasn't tried (44 N against the 135 N that tips it). A hard landing could come close.
+A cat standing on an outstretched hand is fine with 30 kg (66 lb) low in the base; the lighter layout wasn't tried (44 N / 9.9 lbf against the 135 N / 30 lbf that tips it). A hard landing could come close.
 
-**A correction:** I first described the 341 N in a cat play run as the robot crushing the cat. In repeats of two such layouts the robot was standing still, and the peaks were
+**A correction:** I first described the 341 N (77 lbf) in a cat play run as the robot crushing the cat. In repeats of two such layouts the robot was standing still, and the peaks were
 the cat landing or wedging itself. That exact run wasn't traced.
 
 ## What the switches do
 
 ![Cover](img/safety_cover.png)
 
+With what is inside, and the switches, strips and light:
+
+![The whole robot, its cover drawn see-through](img/robot_full.png)
+
 Peak force on a cat's body (2 to 5 N/mm, a guess) and on a shin (60 N/mm) held against something solid. From `sim/safety/pinch.py`:
 
 | | Cat | Shin |
 | --- | --- | --- |
-| **Arm lowered at 0.25 m/s**, as the model has it now | 138 to 172 N, stays | 198 N, stays |
-| Motor turned down to 80 N | 98 to 102 N, stays | 119 N, stays |
-| + notices the motor's force | 37 to 51 N | 119 N |
-| **+ soft strip with switches, 12 mm of give** | **7 to 8 N** | **8 N** |
-| The same at 0.5 m/s | 59 to 103 N | 104 N |
-| **Base at 0.2 m/s**, as now | 228 to 253 N, stays | 456 N, stays |
-| Wheels limited to 60 N | 101 to 136 N, stays | 374 N |
-| **+ skirt with 15 mm of give, brakes and backs off** | **14 to 24 N** | **175 N** |
-| The same at 0.1 m/s | 7 to 8 N | 8 N |
-| The same at 0.3 m/s | 42 to 93 N | 520 N |
-| 0.3 m/s with 30 mm of give | 24 to 29 N | 193 N |
+| **Arm lowered at 0.25 m/s**, as the model has it now | 138 to 172 N (31 to 39 lbf), stays | 198 N (45 lbf), stays |
+| Motor turned down to 80 N (18 lbf) | 98 to 102 N (22 to 23 lbf), stays | 119 N (27 lbf), stays |
+| + notices the motor's force | 37 to 51 N (8.3 to 11 lbf) | 119 N (27 lbf) |
+| **+ soft strip with switches, 12 mm of give** | **7 to 8 N (1.6 to 1.8 lbf)** | **8 N (1.8 lbf)** |
+| The same at 0.5 m/s | 59 to 103 N (13 to 23 lbf) | 104 N (23 lbf) |
+| **Base at 0.2 m/s**, as now | 228 to 253 N (51 to 57 lbf), stays | 456 N (103 lbf), stays |
+| Wheels limited to 60 N (13 lbf) | 101 to 136 N (23 to 31 lbf), stays | 374 N (84 lbf) |
+| **+ skirt with 15 mm of give, brakes and backs off** | **14 to 24 N (3.1 to 5.4 lbf)** | **175 N (39 lbf)** |
+| The same at 0.1 m/s | 7 to 8 N (1.6 to 1.8 lbf) | 8 N (1.8 lbf) |
+| The same at 0.3 m/s | 42 to 93 N (9.4 to 21 lbf) | 520 N (117 lbf) |
+| 0.3 m/s with 30 mm of give | 24 to 29 N (5.4 to 6.5 lbf) | 193 N (43 lbf) |
 
-- **My limits for the cat** (shared with the cat play checks): 20 N from a moving part, 40 N squeezed between two things, over 0.1 s. A cat weighs about 45 N. For scale, elevator doors may
-  close with up to [135 N](https://elevatorworld.com/article/elevator-door-force).
-- **Cutting the power isn't a good way to stop the wheels.** The base rolls on: 43 to 74 N on the cat at 0.2 m/s, against 14 to 24 N when it brakes. So the switches
+- **My limits for the cat** (shared with the cat play checks): 20 N (4.5 lbf) from a moving part, 40 N (9 lbf) squeezed between two things, over 0.1 s. A cat weighs about 45 N (10 lbf). For scale, elevator doors may
+  close with up to [135 N](https://elevatorworld.com/article/elevator-door-force) (30 lbf).
+- **Cutting the power isn't a good way to stop the wheels.** The base rolls on: 43 to 74 N (9.7 to 17 lbf) on the cat at 0.2 m/s, against 14 to 24 N (3.1 to 5.4 lbf) when it brakes. So the switches
   tell the motor board to brake and back off, and the relay cuts the power half a second later if they are still pressed.
 - **Independent of the computer:** the switches are wired normally closed, so a broken wire counts as a touch, and go to an ESP32 that talks to the
   motor boards itself. It also stops everything if the computer goes quiet for 0.2 s.
@@ -75,9 +79,9 @@ LiFePO4 voltage hardly changes until the end, so the charge has to be counted wi
 | 63 Wh | puts down what it holds and goes to the dock |
 | About 10 Wh, and still blocked | lowers the arm where it is at a creep, stopping on a touch, with the alarm on |
 
-**Before picking up something risky** it needs the battery above, a weight of 1.5 kg or less, and a place to put the thing down that it has checked is free. Then, if it has to stop:
+**Before picking up something risky** it needs the battery above, a weight of 1.5 kg (3.3 lb) or less, and a place to put the thing down that it has checked is free. Then, if it has to stop:
 
-1. Put it down at the quickest place where nobody is near the hand or on the way: 1 m for knives and hot things, 80 cm for chemicals, 60 cm for glass and anything over 1 kg, 35 cm otherwise. People's and the cat's movement is counted 1 s ahead.
+1. Put it down at the quickest place where nobody is near the hand or on the way: 1 m for knives and hot things, 80 cm for chemicals, 60 cm for glass and anything over 1 kg (2.2 lb), 35 cm otherwise. People's and the cat's movement is counted 1 s ahead.
 2. If nowhere is clear, hold still, sound the alarm, and keep looking.
 3. Never throw, drop or swing it away.
 
@@ -129,22 +133,22 @@ On top of the rules above.
 
 ## Parts
 
-"Shop" prices were read on or from saved copies of the linked pages. "Est." are guesses. Shipping and tax are extra.
+"Shop" prices were read on or from saved copies of the linked pages, "Amazon" ones on 2027-01-01 ([all that were checked](amazon-prices.md#safety-plan-parts)). "Est." are guesses. Shipping and tax are extra.
 
 | Part | Price | |
 | --- | --- | --- |
 | Cover: two 2 x 4 ft sheets of 1/8 in [tempered hardboard](https://www.homedepot.com/p/206120948), printed corners and spring mounts, rubber flap | $55 | Est. |
-| 18 [lever switches](https://www.pololu.com/product/1405): 12 behind the skirts, 3 under each arm | $39 | Shop, at $2.18 |
+| 18 [lever switches](https://www.amazon.com/dp/B07NZZXNP9), 2 packs of 10: 12 behind the skirts, 3 under each arm. Fallback: [Pololu](https://www.pololu.com/product/1405), $39 | $14 | Amazon |
 | Foam strips under the arms | $10 | Est. |
-| Relays, resistors and varistors for both lifts ([details](../sim/safety/README.md)) | $30 | Partly est. |
+| Relays, resistors and varistors for both lifts ([details](../sim/safety/README.md)): [2 relays with sockets](https://www.amazon.com/dp/B07QXXNGHR) $12.99, [10 resistors](https://www.amazon.com/dp/B0FG25PNPX) $6.69, varistors about $9 (type not chosen) | $29 | Amazon, varistors est. |
 | [Tower light with buzzer](https://www.adafruit.com/products/2993), 12 V | $27.50 | Shop |
 | [INA228 current sensor](https://www.sparkfun.com/sparkfun-current-sensor-ina228-qwiic.html) and an external shunt for 50 A (the board alone takes 10 A) | $25 | Partly est. |
-| Second 24 V, 40 A relay, like the emergency stop's, for the base | $12 | Shop |
-| Wide camera for the back of the base. One of Tom's may do | $25 | Est. |
+| Second 24 V, 40 A relay, like the emergency stop's, for the base: [pack of 2](https://www.amazon.com/dp/B089NFSP21), so one spare. Fallback: [eBay](https://www.ebay.com/itm/234848654312), $12 | $9 | Amazon |
+| [Wide camera](https://www.amazon.com/dp/B0CNCSFQC1) for the back of the base, 103 degrees across. One of Tom's may do | $19 | Amazon |
 | ESP32 for the switches | $0 | Tom's third one |
-| **Total** | **about $225** | |
+| **Total** | **about $190** | |
 
-- Factory-made safety edges start at [$94 each](https://cdn.automationdirect.com/static/specs/asosentiredges15x10assm.pdf) and need 42 N to switch, more than I want on the cat.
+- Factory-made safety edges start at [$94 each](https://cdn.automationdirect.com/static/specs/asosentiredges15x10assm.pdf) and need 42 N (9.4 lbf) to switch, more than I want on the cat.
 - None of this is certified safety equipment.
 - **The cover and the carrying tray don't go together.** The tray is a flat seat for a cat. Fit the tray only for chores that need it.
 
@@ -161,8 +165,8 @@ The right lift has to stop 6 cm above its lowest point, to leave room for the st
 ## Before it runs near the cat
 
 1. Press every switch by hand with the robot driving into a cardboard box: it backs off each time.
-2. Lower each arm, and drive the base, onto a kitchen scale: under 20 N while moving, under 40 N at rest (2.0 and 4.1 kg on the scale).
-3. Pull the battery plug with the arms up, first empty and then with 1.5 kg: they sink slowly.
+2. Lower each arm, and drive the base, onto a kitchen scale: under 20 N (4.5 lbf) while moving, under 40 N (9 lbf) at rest (2.0 and 4.1 kg / 4.4 and 9 lb on the scale).
+3. Pull the battery plug with the arms up, first empty and then with 1.5 kg (3.3 lb): they sink slowly.
 4. Stop the computer's program while the robot is moving: everything stops.
 5. Drag a stuffed toy the size of a cat into every chore at the worst moments.
 6. Two weeks with a person watching, and the cat free to leave every room the robot is in.
