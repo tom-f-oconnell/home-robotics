@@ -116,7 +116,7 @@ def test_works_out_how_its_camera_sits(scene):
         shift, turn, share, second = marks.find_camera(d, [f])
         off = lambda p1, R1: np.linalg.norm(G @ R1.T + p1 - G @ R.T - p, axis=1).max()
         assert off(f.pos, f.R) > 0.008
-        assert share > 0.5 and second > 1.01 and off(f.pos + f.R @ shift, f.R @ _turn(turn)) < 0.006
+        assert share > 0.5 and second > 1.01 and off(f.pos + f.R @ shift, f.R @ _turn(turn)) < 0.003
     cam.close(), marks.close()
 
 
