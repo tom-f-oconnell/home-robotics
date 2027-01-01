@@ -38,7 +38,7 @@ def test_belief_changes_only_by_looking(ctx):
     assert np.allclose(w.pose("cup")[0], before)
     assert abs(ctx.truth.pose("cup")[0][0] - before[0]) > 0.15
     w.finders["cup"] = lambda frames, item, guess: (guess[0] + [0.2, 0, 0], guess[1])
-    w.marks = lambda: type("no", (), {"calibrate": lambda s: None})()
+    w.calibrate = lambda: None  # no head camera to work out here
     assert w.look("cup", size=(360, 640)) == {"cup": True}
     assert np.allclose(w.pose("cup")[0], before + [0.2, 0, 0])
     assert np.allclose(w.pose("lid")[0][:2], w.pose("cup")[0][:2], atol=2e-3)
