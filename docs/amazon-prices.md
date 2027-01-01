@@ -8,7 +8,7 @@ The lift slides, wheel motors, wrist cameras and stepper drivers cost more there
 that the guide had guessed were too low, so its total stays about the same.
 
 **Correction, 2027-01-01 18:30 UTC.** The first version of this check wasn't complete. It switched only nine parts, left others on the dearer shop or on a guessed price although the Amazon price was known,
-and never looked up the 12 V adapter, fuses, M2 screws, USB cables or jumper wires. Tom noticed because the adapter, already bought on Amazon for $18.14, was still listed at $25.
+and never looked up the 12 V adapter, fuses, M2 screws, USB cables or jumper wires. Tom noticed because the adapter, already bought on Amazon for $18.02, was still listed at $25.
 
 "Elsewhere" is the earlier price for the whole quantity. Shipping there is extra unless noted, and I mostly couldn't see it. The Amazon prices ship free,
 some only on orders over $35.
@@ -34,7 +34,7 @@ The [buying guide](../BUYING_GUIDE.md) uses these, with the earlier shop as the 
 
 | Part | Elsewhere | Amazon |
 | --- | --- | --- |
-| 12 V, 5 A adapter (**ordered**) | $25 Adafruit, $21.99 Walmart | [$18.14, HitLights](https://www.amazon.com/dp/B0FKN57K2Y) |
+| 12 V, 5 A adapter (**ordered**) | $25 Adafruit, $21.99 Walmart | [$18.02 paid, HitLights](https://www.amazon.com/dp/B0FKN57K2Y) |
 | Blade fuses, 8 | $3.12 plus shipping | [$6.59 for 60](https://www.amazon.com/dp/B0FRYF2D4V) |
 | M2x6 and M2x8 screws, steps 1 and 3 | $6.18 plus shipping | [$8.99, 990-piece kit](https://www.amazon.com/dp/B0GRVH63V5) |
 | M2x6 countersunk, 100 | $8 (est.) | [$6.99](https://www.amazon.com/dp/B0CG4SRSB6) |
