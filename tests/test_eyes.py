@@ -105,3 +105,25 @@ def test_a_colour_finder_leaves_out_what_the_robots_own_arm_hides(robot):
     beside = hand + [0.0, -1.0, 0.0]
     clear = f._clear(eye, np.array([behind, beside]))
     assert not clear[0] and clear[1]
+
+
+def test_a_landmark_corrects_the_robots_own_place(ctx):
+    """An item set as the anchor stays where it was first seen; seeing it elsewhere means the base has drifted."""
+    w = ctx.world
+    import belief as bl
+
+    item = "cup"
+    b = w.b.m.body(w.body(item)).id
+    w.finders[item] = lambda frames, i, guess: bl.move(w.b.E, w.b.d.xpos[b], w.b.d.xmat[b].reshape(3, 3))  # a perfect camera
+    w.marks = lambda: type("no", (), {"calibrate": lambda s: None})()
+    w.anchor = item
+    assert w.look(item, turn=False, size=(360, 640))[item]
+    place, off = w.pose(item)[0], w.b.off()
+    w.b.at = w.b.at + [0.05, -0.03, 0.03]
+    w.b.refresh()
+    assert w.miss(item)[0] > 20
+    assert w.look(item, turn=False, size=(360, 640))[item]
+    np.testing.assert_allclose(w.pose(item)[0], place, atol=1e-6)
+    np.testing.assert_allclose(w.b.off()[:2], off[:2], atol=2e-3)
+    assert abs(w.b.off()[2] - off[2]) < 2e-3
+    assert w.miss(item)[0] < 1

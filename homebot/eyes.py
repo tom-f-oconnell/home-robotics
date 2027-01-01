@@ -26,6 +26,7 @@ contacts. A thing that is a `movable` piece of furniture without a joint is shif
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import os
 import sys
 from pathlib import Path
@@ -81,6 +82,7 @@ class HomeBelief(bl.Belief):
         self.known = np.ones(n, bool)
         self.grip = {}  # nth -> (side, pose in that hand)
         self.child = {}  # nth -> (nth of what it moves with, pose in that)
+        self.still = set()  # nth of things that stay where they are though a hand grips a part of them
         robot = {int(b) for b in range(m.nbody) if m.body(int(m.body_rootid[b])).name == "base_link"}
         own = [j for j in range(m.njnt) if int(m.jnt_bodyid[j]) not in robot and m.jnt_type[j] in (2, 3)]
         self.other = {m.joint(j).name: int(m.jnt_qposadr[j]) for j in own}
@@ -145,7 +147,7 @@ class HomeBelief(bl.Belief):
         for k in [k for k in self.grip if k not in self.held]:
             del self.grip[k]
         for k, side in self.held.items():
-            if not self.known[k]:
+            if not self.known[k] or k in self.still:
                 continue
             H = self._hand(self.grip[k][0] if k in self.grip else side)
             if k not in self.grip:
@@ -169,6 +171,7 @@ class SeenWorld(SimpleWorld):
         self.m, self.d = self.b.bm, self.b.bd
         self.finders = {}  # item -> f(frames, item, (pos, R)) -> (pos, R) or None
         self.points = {}  # item -> points on its surface (n, 3) in its own frame, where they come from a picture
+        self.anchor = None  # an item that stands still: once seen, later looks at it correct the robot's own place instead (for rooms without furniture on the map)
         self.seen = {}  # item -> when it was last seen (simulated s)
         self.cameras, self._marks, self._things, self.log, self.seed = {}, None, None, [], seed
 
@@ -194,6 +197,17 @@ class SeenWorld(SimpleWorld):
             p, R = self.pose(item)
             return p + self.points[item] @ R.T
         return super().surface_points(item, per_geom)
+
+    @contextmanager
+    def stays(self, item):
+        """While this is open, the item is taken to stand where it is though a hand grips and pulls a loose part of it,
+        such as the loop of a bag in a can. Otherwise a thing gripped with both fingers moves with the hand."""
+        k = self._nth(item)
+        self.b.still.add(k)
+        try:
+            yield
+        finally:
+            self.b.still.discard(k)
 
     def place(self, item, pos, R, points=None):
         """Put down where an item is: after a look, or after feeling it. points: its surface in the room's axes, if it has
@@ -292,7 +306,7 @@ class SeenWorld(SimpleWorld):
     def look(self, items, cam="head_cam", turn=True, depth=None, sd=(0.04, 0.04, np.radians(12)), size=None) -> dict:
         """Look for the items and correct where they are. Returns {item: True if it was found}. What isn't found stays
         where it was thought to be."""
-        items = [items] if isinstance(items, str) else list(items)
+        items = sorted([items] if isinstance(items, str) else items, key=lambda i: i != self.anchor)
         if cam == "head_cam":
             self.marks().calibrate()
             if turn:
@@ -310,7 +324,10 @@ class SeenWorld(SimpleWorld):
             else:  # close to where it was last seen, or else further off
                 got = self._by_shape(frames[want], i, guess, SEEN_SD) if i in self.seen else None
                 got = self._by_shape(frames[want], i, guess, sd) if got is None else got
-            if got is not None and got is not True:  # True: the finder has put it where it belongs itself
+            if got is not None and got is not True and i == self.anchor and i in self.seen:
+                self._stand_by(i, got)
+                frames = {}  # what comes next is seen from where the robot now knows it stands
+            elif got is not None and got is not True:  # True: the finder has put it where it belongs itself
                 self.place(i, *got)
             out[i] = got is not None
             if out[i]:
@@ -318,10 +335,23 @@ class SeenWorld(SimpleWorld):
             self.log.append(dict(t=round(float(self.b.d.time), 1), item=i, cam=cam, found=out[i], before_mm=before, after_mm=self.miss(i)))
         return out
 
+    def _stand_by(self, item, got):
+        """The landmark shows up at `got`, but it hasn't moved: the robot stands otherwise than it thought."""
+        r, before = self.env.robot, self.env.robot.base_pose()
+        old, a = self.pose(item), [np.arctan2(R[1, 0], R[0, 0]) for _, R in (self.pose(item), got)]
+        x, y, yaw = bl.compose(bl.compose(np.r_[old[0][:2], a[0]], bl.inverse(np.r_[got[0][:2], a[1]])), np.array(before, float))
+        self.b.set_base(x, y, yaw, f"by the {item}")
+        r._carry_plans(before, r.base_pose())
+
     def arrived(self):
         """The base has come somewhere: correct where it thinks it stands by the furniture, if there is any to see."""
         m = self.marks()
-        return bool(m.marks.use.any()) and m(self.env.robot.ctrl)
+        if m.marks.use.any():
+            return m(self.env.robot.ctrl)
+        i = self.anchor
+        if i is None or i not in self.seen or np.linalg.norm(self.pose(i)[0][:2] - np.array(self.env.robot.base_pose()[:2])) > 2.0:
+            return False
+        return self.look(i)[i]
 
     def _by_shape(self, frame, item, guess, sd):
         fix = self.things().find_thing(self.b.bd, frame, self.body(item), sd)

@@ -18,7 +18,8 @@ from homebot.skills.manipulation import (
 
 OFF_WALL = 0.010  # m the scoop stays off the tray's walls: about what a look at the tray is off by
 OVER_RIM = 0.025  # m of room over the tray's rim: a scoop that rests on it is twisted in the fingers, and then slides over the lumps
-TIP_UP = 0.007  # m above the tray's floor the tip's middle is sent to
+TIP_UP = 0.009  # m above the tray's floor the tip's middle is sent to
+JAMMED = 0.012  # m the hand trails by when the tines have caught on something
 HELD_BACK = 0.025  # m the hand trails its orders by when the scoop is caught on something: that lane isn't combed
 
 
@@ -131,15 +132,15 @@ class _Lane:
         along, across = t.cells @ self.u, t.cells @ self.v - side
         self.cells = (along > self.start + 0.015) & (along < self.end + 0.016) & (np.abs(across) < w)
 
-    def poses(self, t, s, sink):
+    def poses(self, t, s, sink, up=0.0):
         """Hand poses: nose down into the bed along the scoop's own axis, which takes the least force; forward
         along the tray's floor; then up (see _rise)."""
-        h = self.h + t.yaw
+        h, low = self.h + t.yaw, t.low + up
         at = lambda along, z: np.append((t.mid + t.R @ np.append(self.u * along + self.v * self.side, 0.0))[:2], z)
-        back = (t.surface + 0.03 - t.low) / np.tan(np.radians(self.steep))
+        back = (t.surface + 0.03 - low) / np.tan(np.radians(self.steep))
         n = max(2, int(np.ceil((self.end - self.start) / 0.10)))
-        dig = [s.hand(at(self.start - back, t.surface + 0.03), h, self.steep), s.hand(at(self.start, t.low), h, self.steep)]
-        dig += [s.hand(at(v, t.low), h, self.steep - 5) for v in np.linspace(self.start, self.end, n + 1)[1:]]
+        dig = [s.hand(at(self.start - back, t.surface + 0.03), h, self.steep), s.hand(at(self.start, low), h, self.steep)]
+        dig += [s.hand(at(v, low), h, self.steep - 5) for v in np.linspace(self.start, self.end, n + 1)[1:]]
         rise, top = _rise(s, dig[-1], h, self.steep - 5, sink)
         return dig, rise, top
 
@@ -192,12 +193,15 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
             for p in seen:
                 t.todo |= np.hypot(*(t.cells - ((p - t.mid) @ t.R)[:2]).T) < 0.03
             continue
+        before = {k: v["peak_n"] for k, v in getattr(r, "other_contact", {}).items()} if hasattr(ctx, "truth") else None
         entry = {"heading_deg": round(float(np.degrees(lane.h))), "side_m": round(float(lane.side), 3), "steep_deg": lane.steep}
         r.big_item = (hand, ctx.world.body(scoop), s.rel)  # plans keep the scoop off the robot, and folding keeps it off the room
         try:
             entry["result"] = _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry)
         finally:
             r.big_item = None
+        if before is not None:  # for the record only
+            entry["truly_touched"] = [str(k) for k, v in r.other_contact.items() if v["peak_n"] > before.get(k, 0.0) + 2.0]
         if entry["result"].startswith("no way t") and "container" not in entry["result"]:
             lanes.remove(lane)
             if "from here" in entry["result"]:
@@ -211,8 +215,11 @@ def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", ma
         entry["combed"] = round(1 - float(t.todo.mean()), 2)
         log.append(entry)
         ctx.note("scoop", **entry)
-        if entry["result"] in ("dropped the scoop", "base stopped"):
+        if entry["result"] == "dropped the scoop" or [e["result"] for e in log[-3:]] == ["base stopped"] * 3:
             break
+        if entry["result"] == "base stopped":  # it touched something: plan again from there, another lane first
+            lanes.remove(lane)
+            later.append(lane)
         if entry["result"] in ("no way to the container", "held back"):  # from another side then
             lanes.remove(lane)
         if [e["result"] for e in log[-3:]] == ["no way to the container"] * 3:
@@ -247,13 +254,14 @@ def lumps_in(ctx, tray):
 
 
 def _brown(rgb):
-    """Lumps are dark and brown; clean litter, its shadows and the blue scoop are not."""
+    """Lumps are dark and brown; clean litter, its shadows, the blue scoop and red tape are not."""
     c = rgb.astype(float)
-    return (c[..., 0] > 1.55 * c[..., 2]) & (c[..., 0] < 130) & (c[..., 0] > 12)
+    return (c[..., 0] > 1.55 * c[..., 2]) & (c[..., 0] < 130) & (c[..., 0] > 12) & (c[..., 1] > 0.5 * c[..., 0])
 
 
-def _on_scoop(ctx, s):
-    """Whether something lies in the basket; None if the camera can't see into it."""
+def _on_scoop(ctx, s, container=None):
+    """Whether something lies in the basket; None if the camera can't see into it, or sees the inside of `container`
+    behind it: what lies in there shows through the slots."""
     w = ctx.world
     if not hasattr(w, "see"):
         return any(w.touching(i, s.item) for i in w.loose_objects())
@@ -266,6 +274,13 @@ def _on_scoop(ctx, s):
     mask = np.zeros(f.rgb.shape[:2], np.uint8)
     cv2.fillConvexPoly(mask, np.round(f.project(quad)).astype(np.int32), 1)
     inside = mask > 0
+    if container:
+        c, hs, R = w.container_opening(container)
+        rim = np.array([c + R @ [hs[0] * np.cos(a), hs[1] * np.sin(a), 0.0] for a in np.linspace(0, 2 * np.pi, 24, endpoint=False)])
+        behind = np.zeros(mask.shape, np.uint8)
+        cv2.fillConvexPoly(behind, np.round(f.project(rim)).astype(np.int32), 1)
+        if (behind[inside] > 0).any():
+            return None
     c = f.rgb.astype(float)
     blue = (c[..., 2] > 1.4 * c[..., 0]) & inside
     brown = _brown(f.rgb) & inside
@@ -385,10 +400,29 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
     h = lane.h + t.yaw
     if hasattr(ctx, "truth") and sees(ctx):  # for the record only
         entry["truly_off_mm_mm_deg"] = {t.item: ctx.world.miss(t.item), scoop: ctx.world.miss(scoop)}
-    lag = 0.0
-    for q, j in zip(dig[1:], js[1:]):  # slowly, and let the hand catch up: the litter can hold a weak wrist back
-        lag = max(lag, r.move_hands({hand: q}, 1.5, steps=3, correct=1, joints={hand: j})[hand])
-        r.wait(0.3)
+    done = []
+    for up in (0.0, 0.006):
+        if up:  # the tines caught on the tray's floor: out the way it came in, look how it sits in the fingers now, a bit higher
+            entry["jammed"] = True
+            for q, j in reversed(done):
+                r.move_hands({hand: q}, 0.8, steps=2, correct=0, joints={hand: j})
+            r.wait(0.5)
+            s.look(ctx)
+            dig, rise, top = lane.poses(t, s, sink, up)
+            q = r.reachable_here({hand: dig + rise + [top]}, ignore=ignore, tol=0.01)
+            if q is None:
+                return "no way there from here"
+            js = q[hand]
+            r.move_hands({hand: dig[0]}, 0.8, steps=3, joints={hand: js[0]})
+        lag, done = 0.0, [(dig[0], js[0])]
+        for q, j in zip(dig[1:], js[1:]):  # slowly, and let the hand catch up: the litter can hold a weak wrist back
+            lag = max(lag, r.move_hands({hand: q}, 1.5, steps=3, correct=1, joints={hand: j})[hand])
+            if lag > JAMMED and not up:
+                break
+            done.append((q, j))
+            r.wait(0.3)
+        if lag <= JAMMED:
+            break
     entry["lag_mm"] = round(1000 * lag, 1)
     for q, j in zip(rise, js[len(dig):]):
         r.move_hands({hand: q}, 1.2, steps=2, correct=0, joints={hand: j})
@@ -442,7 +476,9 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
     r.wait(0.4)
     r.move_hands({hand: over[1]}, 1.5, steps=4, correct=0)
     r.move_hands({hand: over[0]}, 0.8, steps=2, correct=0)
-    left = _on_scoop(ctx, s)
+    # Look only once the scoop is clear of the container: through its slots the camera sees what lies in there
+    _tuck_scoop(ctx, s, hand, ignore)
+    left = _on_scoop(ctx, s, container)
     if sees(ctx):
         entry["truly_left_on_it"] = any(ctx.truth.touching(i, scoop) for i in ctx.truth.loose_objects())
     return "stuck to the scoop" if left else "tipped" if full else "hidden, tipped"
