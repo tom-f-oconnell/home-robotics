@@ -10,7 +10,7 @@ Updated 2026-12-31. This replaces the plan from 2026-12-29, which was written be
 | [1. Handheld gripper](#step-1-handheld-gripper) | $234 | $270 to $290 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
 | [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $756 | $1,010 to $1,110 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
 | [3. Second arm and rail](#step-3-second-arm-and-rail) | $568 | $830 to $930 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
-| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1231 | $1,330 to $1,430 | Driving between places | |
+| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,231 | $1,330 to $1,430 | Driving between places | |
 | **All four** | **$2,789** | **$3,440 to $3,760** | | |
 
 **Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "List" is
