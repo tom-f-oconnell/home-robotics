@@ -15,6 +15,7 @@ import json
 import time
 from pathlib import Path
 
+import mujoco
 import numpy as np
 import unload_onepost as uo
 
@@ -271,6 +272,24 @@ def by_itself(env, ctrl, robot, log=print, seed=0):
     return sc
 
 
+def _can_take(sc, u, name, c, R):
+    """Could the high arm take the end of the knife's handle, level and straight on (the one grip that suits the
+    block on both robots), if the knife lay at c, R on the counter? Beside the open door, one laid askew with
+    its handle towards the door leaves the base nowhere to stand."""
+    m, d2 = sc.model, mujoco.MjData(sc.model)
+    d2.qpos[:] = sc.data.qpos
+    h = al.variants.home(sc.variant)
+    for k in range(1, 7):  # the low arm will be folded back by then
+        d2.qpos[m.joint(f"joint_r{k}").qposadr[0]] = h.get(f"joint_r{k}", 0.0)
+    mujoco.mj_forward(m, d2)
+    p, ways = c - 0.125 * R[:, 0], []
+    for s in (1, -1):
+        Rt = g.tcp_frame(R[:, 0], s * R[:, 1])
+        ways.append([(p - 0.10 * Rt[:, 2], Rt), (p, Rt)])
+    return g.solve_base(m, d2, "l", ways, ignore=[name], tries=80, keep=3, openings=[0.025] * 2,
+                        keep_out=lambda *b: u._footprint_blocked(*b, margin=0.03, counter=True)) is not None
+
+
 def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0), seen=None):
     """The chef knife, in the pulled-out upper rack: the low arm lays it on the counter with its
     handle over the front edge, at one of the x in `spot`. The high arm takes the end of the handle,
@@ -288,6 +307,7 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0), seen=None):
 
     on_counter = d.xpos[b][1] > 0 and abs(d.xpos[b][2] - scene.COUNTER_Z) < 0.05
     if not on_counter:
+        uo.use_arm("r")  # still the high arm after an earlier knife
         a = u.pick(name, seen=seen)
         done(a.stage, a.ok, a.note)
         if not a.ok:
@@ -295,15 +315,23 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0), seen=None):
         u._stow(name)
         rel = g.grasp_transform(m, d, "r", name)
         up = 1.0 if d.xmat[b][8] > 0 else -1.0
-        ways, spots = [], []
-        for x0 in spot:
-            for yaw in np.radians((0, 15, -15, 30, -30)):
-                blade = np.array([np.sin(yaw), np.cos(yaw), 0.0])
-                iR = np.stack([blade, np.cross([0, 0, up], blade), [0, 0, up]], axis=1)
-                at = np.array([x0, 0.0, scene.COUNTER_Z + 0.010]) + 0.075 * blade
-                spots.append(((at + 0.10 * uo.Z, iR), (at, iR)))
-                ways.append([g.tcp_for_item(rel, *pose) for pose in spots[-1]])
-        got = u._plan_any(ways, [name], tries=4000, stats=(st := {}))
+        # As straight as it goes: 30 degrees askew, the knife was once pushed off the edge by the opening fingers.
+        got = None
+        st = "nowhere the high arm could take it from"
+        for turns in ((0, 15, -15), (30, -30)):
+            ways, spots = [], []
+            for x0 in spot:
+                for yaw in np.radians(turns):
+                    blade = np.array([np.sin(yaw), np.cos(yaw), 0.0])
+                    iR = np.stack([blade, np.cross([0, 0, up], blade), [0, 0, up]], axis=1)
+                    at = np.array([x0, 0.0, scene.COUNTER_Z + 0.010]) + 0.075 * blade
+                    if not _can_take(sc, u, name, at - 0.004 * uo.Z, iR):
+                        continue
+                    spots.append(((at + 0.10 * uo.Z, iR), (at, iR)))
+                    ways.append([g.tcp_for_item(rel, *pose) for pose in spots[-1]])
+            got = u._plan_any(ways, [name], tries=3000, stats=(st := {})) if ways else None
+            if got:
+                break
         if not got:  # 45 degrees isn't offered: the high arm then misses the handle or can't reach the block
             return done("plan set-down", False, str(st)[:300])
         if not g.holding(m, d, "r", name):
@@ -350,6 +378,7 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0), seen=None):
         axis, a = R[:, 0] * [1, 1, 0], np.radians(lean)
         return c - axis * back, g.tcp_frame(np.cos(a) * axis + np.sin(a) * uo.Z, s * R[:, 1])
 
+    pick_why = ""  # why the last grip that suits the block couldn't be had
     for grip in range(3):
         got = None
         for _ in range(10):
@@ -364,14 +393,17 @@ def knife_to_block(sc, name, spot=(-0.70, -0.55, -0.85, -1.0), seen=None):
                 fit = u._plan_any(ways, [name], tries=4000, touch_ok=(), stats=(st := {}))
                 if fit:
                     break
-            if not fit:
-                return done("plan block", False, _why(st))
+            if not fit and pick_why:  # what is left doesn't suit the block
+                return done("plan pick, high arm", False, pick_why)
+            if not fit:  # with its middle over about 43 cm from the counter's front edge it's too far back
+                return done("plan block", False, f"{_why(st)}, block {100 * block[1]:.0f} cm from the front edge")
             i = pairs[fit[1]][0]
             back, lean, turn = grips.pop(i)
             p, Rt = hand(back, lean, turn)
             got = u._plan_any([[(p - 0.10 * Rt[:, 2], Rt), (p, Rt)]], [name], openings=[0.025], tries=800, stats=(st := {}))
             if got:
                 break
+            pick_why = _why(st)
             grips = [k for k in grips if k[1:] != (lean, turn)] or grips  # a cm along the handle won't bring it in reach
         if not got:
             return done("plan pick, high arm", False, _why(st))
