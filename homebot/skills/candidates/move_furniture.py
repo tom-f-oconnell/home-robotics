@@ -6,6 +6,7 @@ import numpy as np
 from homebot import coverage
 from homebot.core import Check, SkillResult, skill
 from homebot.eyes import look, sees
+from homebot.skills.candidates.mopping import find_place
 from homebot.skills.manipulation import drive, grasp_tcp, holding_checks, item_bodies, wrists_apart
 
 
@@ -34,6 +35,7 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
     entry = ctx.tools.get(item)
     goal, half = entry["spots"][spot], entry["half_size_m"]
     tolerance = goal.get("tolerance_m", tolerance)
+    find_place(ctx, anyway=True)  # where the robot stands, and then where the item is
     look(ctx, item)
     p, R = ctx.world.pose(item)
     if sees(ctx):
@@ -125,6 +127,7 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
     if fail:
         return fail
     if sees(ctx):  # from here it can be seen well
+        find_place(ctx, anyway=True)
         look(ctx, item)
         pts = wrists_apart(ctx, {"left": grasp_tcp(ctx, item, left_point), "right": grasp_tcp(ctx, item, right_point)})
         targets = {h: [(p + [0, 0, 0.10], R), (p, R)] for h, (p, R) in pts.items()}
@@ -221,7 +224,12 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
     for z in np.linspace(0.0, 0.12, 31)[1:]:  # both hands straight up, in the arm shape they are in
         for h, (q, Rh) in up.items():
             r.stream_hand(h, (q + [0, 0, z], Rh), 0.02)
+    if sees(ctx):  # it stands on the floor again, level, whatever it seemed to do in the hands
+        p, R = ctx.world.pose(item)
+        a = _yaw(R)
+        ctx.world.place(item, np.array([p[0], p[1], p0[2]]), np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1.0]]))
     r._drive_leg(*_back(r.base_pose(), 0.30), speed=0.25)
+    find_place(ctx, anyway=True)
     look(ctx, item)
     p, R = ctx.world.pose(item)
     room.move(item, p[:2], _yaw(R))
