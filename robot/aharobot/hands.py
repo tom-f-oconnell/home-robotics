@@ -114,6 +114,8 @@ def over_floor(pts, vx, vy, turn) -> float:
 
 
 def share(pts, vx, vy, turn, most=None) -> float:
+    if not len(pts):
+        return 1.0
     most = lim.HAND_OUT if most is None else most
     return min(1.0, most / max(over_floor(pts, vx, vy, turn), 1e-9))
 

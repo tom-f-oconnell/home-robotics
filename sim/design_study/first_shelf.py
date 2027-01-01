@@ -468,8 +468,13 @@ def drive_raising(ctrl, base, q, seconds, item=None, opening=None, speed=0.4) ->
 
 def drive_on(ctrl, base, item=None, speed=0.4, **old) -> None:
     """Drive to `base`, the arm as it is, in one go with curves if together.ON; else as g.drive_base with `old`."""
-    if together.ON and ctrl.planner is None and together.go(ctrl, base, al.chassis_blocked, S, held=item, pace=speed / 0.4):
-        return g.look_on_arrival(ctrl, *base)
+    if together.ON and ctrl.planner is None:
+        at = ctrl.d.qpos[g.hands.of(ctrl.m).base]
+        was = g.hands_up(ctrl, float(np.hypot(*(at[:2] - base[:2]))) + 0.5 * abs((at[2] - base[2] + np.pi) % (2 * np.pi) - np.pi))
+        went = together.go(ctrl, base, al.chassis_blocked, S, held=item, pace=speed / 0.4)
+        g.hands_down(ctrl, was)
+        if went:
+            return g.look_on_arrival(ctrl, *base)
     g.drive_base(ctrl, *base, speed=speed, **old)
 
 

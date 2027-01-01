@@ -459,6 +459,73 @@ def base_path(start, x, y, yaw, clear_y: float | None = -1.0, keep_out=None):
     return None
 
 
+def hands_up(ctrl: Controller, far: float, back: bool = True, held=()):
+    """Before a drive of `far` metres: if a hand, or what it holds, is low and out beyond the bumper, the base would have to creep
+    (hands.py). Lifts straight up first if that is quicker and nothing is in the way. back: it will go down again after the drive,
+    which counts too. Returns {side: joint targets} to go back to, or None if nothing was lifted."""
+    if not hands.RULE:
+        return None
+    m, d, H = ctrl.m, ctrl.d, hands.of(ctrl.m)
+    held = H.held(d) | {m.body(b).id if isinstance(b, str) else b for b in held}
+    base = d.qpos[H.base].copy()
+    now, go = {s: np.array([d.ctrl[a] for a in ctrl.aids[s]]) for s in "rl"}, {}
+    geom, both = H.geoms(held), H.most(d, held) < hands.lim.HAND_OUT
+    at = m.geom_bodyid[geom]
+    mine = {s: np.array([m.body(int(b)).name.startswith(f"link_{s}") for b in at]) for s in "rl"}
+    for s in "rl":  # what each hand holds goes with it
+        root = {int(m.body_rootid[b]) for b in held if both or np.linalg.norm(d.xpos[b] - tcp_pose(m, d, s)[0]) < np.linalg.norm(d.xpos[b] - tcp_pose(m, d, "l" if s == "r" else "r")[0])}
+        mine[s] |= np.isin(m.body_rootid[at], list(root))
+    c = H.corners(d, held)
+    for s in "rl":
+        p = c[mine[s]].reshape(-1, 3)
+        bad = H.is_out(p, base)
+        if bad.any():
+            go[s] = hands.lim.LOW + 0.01 - float(p[bad, 2].min())
+    if not go:
+        return None
+    if both:
+        go = dict.fromkeys("rl", max(go.values()))
+    by = max(go.values())
+    secs = max(0.6, by / 0.2)
+    if far / H.most(d, held) < (2 if back else 1) * secs + far / 0.3 or any(now[s][0] + u > m.jnt_range[ctrl.jids[s][0], 1] for s, u in go.items()):
+        return None
+    d2, free = mujoco.MjData(m), [m.jnt_qposadr[m.body_jntadr[m.body_rootid[b]]] for b in held]
+    ours = np.zeros(m.ngeom, bool)
+    ours[geom] = True
+    before = None
+    for k in range(int(np.ceil(by / 0.02)) + 1):
+        d2.qpos[:] = d.qpos
+        for s, u in go.items():
+            d2.qpos[ctrl.qadr[s][0]] += min(u, 0.02 * k)
+        for a in free:
+            d2.qpos[a + 2] += min(by, 0.02 * k)
+        mujoco.mj_kinematics(m, d2)
+        mujoco.mj_collision(m, d2)
+        pairs = {(int(a), int(b)) for (a, b), x in zip(d2.contact.geom, d2.contact.dist) if x < 0 and ours[a] != ours[b]}
+        before = pairs if before is None else before
+        if pairs - before:
+            return None
+    n = max(1, int(secs / 0.02))
+    for k in range(1, n + 1):
+        f = 0.5 - 0.5 * np.cos(np.pi * k / n)
+        for s, u in go.items():
+            d.ctrl[ctrl.aids[s][0]] = now[s][0] + f * u
+        ctrl.run(0.02)
+    return {s: now[s] for s in go}
+
+
+def hands_down(ctrl: Controller, was):
+    """Back to where hands_up() started."""
+    if was:
+        now = {s: float(ctrl.d.ctrl[ctrl.aids[s][0]]) for s in was}
+        n = max(1, int(max(0.6, max(now[s] - q[0] for s, q in was.items()) / 0.2) / 0.02))
+        for k in range(1, n + 1):
+            f = 0.5 - 0.5 * np.cos(np.pi * k / n)
+            for s, q in was.items():
+                ctrl.d.ctrl[ctrl.aids[s][0]] = now[s] + f * (q[0] - now[s])
+            ctrl.run(0.02)
+
+
 def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=0.4, settle=0.3,
                accel=0.5, yaw_accel=1.5, keep_out=None):
     """Drive the planar base to (x, y, yaw); via (·, clear_y) waypoints when clear_y is set.
@@ -475,6 +542,12 @@ def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=
     ctrl.path_blocked = pts is None  # for this drive only (it used to stay set for later drives)
     if pts is None:  # nothing clear: fall back to the default ordering, and say so
         pts = base_path(start, x, y, yaw, clear_y)
+    at, far = start, 0.0
+    for p in pts:
+        to = (p[0], p[1], at[2] if p[2] is None else p[2])
+        far += np.hypot(to[0] - at[0], to[1] - at[1]) + 0.5 * abs((to[2] - at[2] + np.pi) % (2 * np.pi) - np.pi)
+        at = to
+    was = hands_up(ctrl, far)
     aid = {j: m.actuator(j).id for j in ("base_x", "base_y", "base_yaw")}
     dt = m.opt.timestep
     v_prev = np.zeros(3)
@@ -507,6 +580,7 @@ def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=
     for j in aid.values():
         d.ctrl[j] = 0.0
     ctrl.run(settle)
+    hands_down(ctrl, was)
     look_on_arrival(ctrl, x, y, yaw, speed, settle)
 
 
