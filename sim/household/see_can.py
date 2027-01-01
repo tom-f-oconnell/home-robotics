@@ -112,13 +112,13 @@ class CanFinder:
     def __init__(self, size, colours, tab=True, reach=0.02, least=(0.40, 0.25)):
         """colours: item -> what its side looks like (r, g, b, 0 to 1). tab=False: its turn stays as believed, for an
         open can, or a look from a metre away."""
-        self.size, self.colours, self.reach, self.least = size, colours, reach, least
+        self.can_size, self.colours, self.reach, self.least = size, colours, reach, least
         self.rim, self.lid = rim_lines(size), _lid(size) if tab else None
         self.last = None
 
     def near(self):
         """The same finder for a wrist camera right above the can: finds the tab's direction too."""
-        self.lid, self.reach = self.lid or _lid(self.size), 0.02
+        self.lid, self.reach = self.lid or _lid(self.can_size), 0.02
         return self
 
     def __call__(self, frames, item, guess):
@@ -150,7 +150,7 @@ class CanFinder:
         """The food, by the colour of the can's side where it faces the camera. None if it can't be told."""
         if not self.colours:
             return None
-        r, h = food_can.SIZES[self.size]["r"] - food_can.RIM, food_can.SIZES[self.size]["h"]
+        r, h = food_can.SIZES[self.can_size]["r"] - food_can.RIM, food_can.SIZES[self.can_size]["h"]
         got = []
         for f in frames:
             way = math.atan2(*(f.pos - pos)[[1, 0]])
