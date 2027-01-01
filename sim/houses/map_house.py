@@ -183,7 +183,9 @@ def main():
     np.savez_compressed(out / "map.npz", state=st, x0=e.map.x0, start=start, ids=ids, poses=[e.poses.get(k, np.full(3, np.nan)) for k in ids],
                         true=[e.true_at[k] for k in ids], odom=[e.shots[k].odom for k in ids], f=[e.shots[k].f for k in ids], cam_p=[e.shots[k].cam[0] for k in ids],
                         cam_R=[e.shots[k].cam[1] for k in ids], body=b.body, top=e.map.top)
-    print(json.dumps(res))
+    from straighten import straighten
+
+    print(json.dumps(straighten(out, h)))
 
 
 if __name__ == "__main__":
