@@ -97,7 +97,7 @@ class BowlEyes:
             z, what = marks._draw(d, "depth"), marks._draw(d, "segmentation")
         finally:
             d.cam_xpos[c], d.cam_xmat[c] = keep
-        geom = np.where(what[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, what[..., 0], -1)
+        geom = np.where(what[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), what[..., 0], -1)
         return np.where(marks.use[geom], z, 0.0)
 
     def close(self):

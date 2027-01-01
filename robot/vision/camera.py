@@ -88,6 +88,12 @@ class Mounting:
     rot: float = np.radians(0.3)  # rad, 1 sigma per axis
 
 
+def _received(png, steps, f, pos, R):
+    import cv2
+
+    return Frame(cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)[..., ::-1].copy(), steps / 5000.0, f, pos, R)
+
+
 @dataclass
 class Frame:
     rgb: np.ndarray  # h, w, 3 uint8
@@ -96,12 +102,22 @@ class Frame:
     pos: np.ndarray  # where the robot believes the camera is (world)
     R: np.ndarray  # its axes: x right, y down, z forward, as columns
 
+    def to_send(self):
+        """For robot/compute: the picture as a PNG (a JPEG of a fifth of the size put one knife of 25 dishes 27 mm off), and depth in steps of 0.2 mm."""
+        import cv2
+
+        png = cv2.imencode(".png", self.rgb[..., ::-1], [cv2.IMWRITE_PNG_COMPRESSION, 1, cv2.IMWRITE_PNG_STRATEGY, cv2.IMWRITE_PNG_STRATEGY_HUFFMAN_ONLY])[1]
+        steps = np.clip(np.round(self.depth * 5000), 0, 65535).astype(np.uint16)
+        return _received, (png.tobytes(), steps, self.f, self.pos, self.R)
+
     def project(self, p):
         """World points (n, 3) -> pixels (n, 2)."""
         c = (np.asarray(p) - self.pos) @ self.R
         z = np.maximum(c[:, 2], 1e-6)
         h, w = self.depth.shape
-        return np.c_[self.f * c[:, 0] / z + w / 2 - 0.5, self.f * c[:, 1] / z + h / 2 - 0.5]
+        uv = self.f * c[:, :2] / z[:, None]
+        uv += (w / 2 - 0.5, h / 2 - 0.5)
+        return uv
 
     def rays(self, uv):
         """Unit-depth view rays in world axes for pixels (n, 2)."""
@@ -257,7 +273,7 @@ class Camera:
         cam = m.camera(self.name).id
         C = d.cam_xmat[cam].reshape(3, 3)
         seg = self._render(d, "seg")
-        geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
+        geom = np.where(seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 0], -1)
         v, u = np.nonzero((geom >= 0) & (depth < 4))
         gm = geom[v, u]
         rows = (np.arange(h) + 0.5 - h / 2) / f
@@ -378,7 +394,7 @@ class Camera:
 
         m, fa = self.m, self.faults
         seg = self._render(d, "seg")
-        geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
+        geom = np.where(seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 0], -1)
         kind = self.kind[geom]
         behind = depth
         if len(self.clear):

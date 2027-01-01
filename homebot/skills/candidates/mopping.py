@@ -421,10 +421,12 @@ def _elbow(r, hand):
     return float(np.linalg.norm(r.d.xanchor[b.jntadr[0]][:2] - r.d.xanchor[m.body(f"link_{side}2").jntadr[0]][:2])) + 0.06, 0.70
 
 
-def _drive(ctx, route):
+def _drive(ctx, route, button=None):
     """Follow a planned route with moves a differential drive can make. Returns why it
-    stopped, or None."""
+    stopped, or None. button: whose arm is free, and has to keep off the walls."""
     r = ctx.robot
+    if button is not None:
+        button.make_room([r.base_pose(), *route])
     for k, (x, y, yaw) in enumerate(route):
         why = r._drive_leg(x, y, yaw, speed=0.35, accel=0.4)
         if why:
@@ -504,6 +506,11 @@ def tall_walls(m, height=2.5):
         _TALL.clear()
         _TALL[id(m)] = t
     return _TALL[id(m)]
+
+
+# An arm folded in over the back of the base: 30 cm to its side at most, where the elbow sticks out 49 cm otherwise. It sticks out 9 cm
+# behind the base, above 1.2 m.
+FOLDED_BACK = (1.56, 1.53, 0.66, -0.23, 0.0)
 
 
 class _Button:
@@ -640,24 +647,28 @@ class _Button:
                     return True
         return False
 
-    def _near_things(self, path, gap=0.02):
-        """Whether the pressing arm comes closer than `gap` to a wall or furniture along these joint values (or closer
-        than it is now, where the base stands that near). The planner only rules out touching, and the robot's own place is 1 cm off."""
+    def _clearance(self, gap=0.02, walls_only=False):
+        """fn(joint values, base=None) -> distance (up to gap) from the pressing arm to walls and furniture, as if the base stood there."""
         import grasping as g
         import mujoco
 
         r, m, adr = self.r, tall_walls(self.r.m), self.r.ctrl.qadr[self.side]
         solid = (m.geom_contype | m.geom_conaffinity) > 0
-        own = [b for b in g.robot_bodies(m)]
+        own = list(g.robot_bodies(m))
         mine = [b for b in own if m.body(b).name.startswith(f"link_{self.side}")]
         loose = own + list(g.subtree(m, self.ctx.world.body(self.item)))
         arm = np.flatnonzero(solid & np.isin(m.geom_bodyid, mine))
-        rest = np.flatnonzero(solid & ~np.isin(m.geom_bodyid, loose) & (m.geom_type != mujoco.mjtGeom.mjGEOM_PLANE))
+        rest = solid & ~np.isin(m.geom_bodyid, loose) & (m.geom_type != mujoco.mjtGeom.mjGEOM_PLANE)
+        if walls_only:
+            rest &= np.array([m.body(b).name.startswith("wall_") for b in m.geom_bodyid])
+        rest = np.flatnonzero(rest)
         d2 = mujoco.MjData(m)
 
-        def room(q):
+        def room(q, base=None):
             d2.qpos[:] = r.d.qpos
             d2.qpos[adr] = q
+            if base is not None:
+                g._set_base(m, d2, *base)
             mujoco.mj_kinematics(m, d2)
             least = gap
             for k in arm:
@@ -667,12 +678,46 @@ class _Button:
                     least = min(least, mujoco.mj_geomDistance(m, d2, int(k), int(j), gap, None))
             return least
 
-        need = min(gap, room(r.d.qpos[adr])) - 1e-4
+        return room
+
+    def _near_things(self, path, gap=0.02):
+        """Whether the pressing arm comes closer than `gap` to a wall or furniture along these joint values (or closer
+        than it is now, where the base stands that near). The planner only rules out touching, and the robot's own place is 1 cm off."""
+        room = self._clearance(gap)
+        need = min(gap, room(self.r.d.qpos[self.r.ctrl.qadr[self.side]])) - 1e-4
         for a, b in zip(path, path[1:]):
             for u in np.linspace(0, 1, max(2, int(np.abs(np.subtract(b, a)).max() / 0.15) + 1)):
                 if room(np.asarray(a) + u * np.subtract(b, a)) < need:
                     return True
         return False
+
+    def make_room(self, route, gap=0.03):
+        """Before the base goes along `route`: fold the free arm in behind its shoulder if it would come near a wall
+        with the elbow out, as in a doorway, and let it out again where there is room."""
+        if self.side != "l" or self.r.ctrl.pitch_arm:
+            return
+        if self.home is None:
+            self.home = np.array([self.r.d.ctrl[a] for a in self.r.ctrl.aids[self.side]])
+        room = self._clearance(gap, walls_only=True)
+        poses = [tuple(route[0])]
+        for a, b in zip(route, route[1:]):
+            turn = _wrap(b[2] - a[2])
+            n = max(1, int(np.hypot(b[0] - a[0], b[1] - a[1]) / 0.05), int(abs(turn) / 0.08))
+            poses += [(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), a[2] + f * turn) for f in np.linspace(0, 1, n + 1)[1:]]
+        folded = np.r_[self.home[0], FOLDED_BACK]
+        least = {name: min(room(q, b) for b in poses) for name, q in (("out", self.home), ("folded", folded))}
+        want = self.home if least["out"] >= gap or least["out"] >= least["folded"] else folded
+        if min(least[k] for k in ("out", "folded")) < gap and max(least.values()) < gap:
+            self.ctx.note("the free arm comes near a wall either way", mm={k: round(1000 * v) for k, v in least.items()})
+        now = np.array([self.r.d.ctrl[a] for a in self.r.ctrl.aids[self.side]])
+        if np.abs(want - now).max() < 0.05:
+            return
+        path = self.planner.plan(self.side, want)
+        if path is None or self._near_things(path, 0.01):
+            self.ctx.note("the free arm stays as it is", why="no path" if path is None else "a wall is in the way", folding=want is folded)
+            return
+        self._play(path)
+        self.ctx.note("free arm", folded=want is folded)
 
     def _push(self, choice, seconds):
         """Forward in 1.5 mm steps until the button is down, hold, and back."""
@@ -861,9 +906,9 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
         ctx.memory["mop_plans"] = plans
         done = done | plan.done
         ctx.note("mop plan", round=k + 1, **plan.summary())
-        why = _drive(ctx, _turn_go_turn(r.base_pose(), plan.spots[0].route[0]))
+        why = _drive(ctx, _turn_go_turn(r.base_pose(), plan.spots[0].route[0]), button)
         for i, spot in enumerate(plan.spots):
-            why = why or _drive(ctx, _dry_route(ctx, planner, spot.route)[1:])
+            why = why or _drive(ctx, _dry_route(ctx, planner, spot.route)[1:], button)
             if why:
                 break
             spot, back = _dry_spot(ctx, planner, spot)
@@ -885,7 +930,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
                 break
         if why or dropped:
             break
-        why = _drive(ctx, _dry_route(ctx, planner, plan.exit_route)[1:])
+        why = _drive(ctx, _dry_route(ctx, planner, plan.exit_route)[1:], button)
         if why:
             break
         mine = ctx.memory["wet_map"].mopped  # by the robot's own record of where its pad went

@@ -106,7 +106,7 @@ def _camera_points(env, camera: str, h: int = 480, w: int = 640):
     fovy = np.deg2rad(m.cam_fovy[cam])
     f = (h / 2) / np.tan(fovy / 2)
     geom_ids = seg[..., 0]
-    is_geom = seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM
+    is_geom = seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM)
     vv, uu = np.nonzero(is_geom & (geom_ids >= 0))
     gid = geom_ids[vv, uu]
     body = m.geom_bodyid[gid]

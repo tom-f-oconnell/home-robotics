@@ -44,7 +44,7 @@ class Explorer:
         self.map = FloorMap()
         self.shots, self.poses, self.links = {}, {}, []
         self.squint = 0.0  # floor_map.stereo_offset
-        self.off = np.zeros(3)  # the map's frame turned so that the walls run along its axes: then the base fits through narrower gaps
+        self.off = self.off0 = np.zeros(3)  # the map's frame turned so that the walls run along its axes: then the base fits through narrower gaps
         self.fix, self.at_fix = np.zeros(3), self.odom
         self.driven = self.turned = self.total = 0.0
         self.given_up = []  # (x, y, until how many pictures) ends of the known floor that looking at didn't settle
@@ -52,6 +52,7 @@ class Explorer:
         self.bumps = self.second_tries = 0
         self.looked_up = []  # (x, y, heading)
         self.straight, self.shift = {}, np.zeros(3)  # the poses after `straighten`, and what it did to the last one: later ones move along
+        self.see_from = None
         self.hit_at = []  # every place where it bumped into something
         self.aside = None
         if hasattr(base, "set_aside"):
@@ -77,7 +78,7 @@ class Explorer:
             depth = put_right(depth, self.squint)
             p, _ = points(depth, f, cam, step=4)
             clouds.append(p[(p[:, 2] > 0.3) & (p[:, 2] < TOP) & (np.hypot(p[:, 0], p[:, 1]) > 0.7)][:, :2])
-        self.off = np.array([0.0, 0.0, -squareness(clouds)])
+        self.off = self.off0 = np.array([0.0, 0.0, -squareness(clouds)])
         self.fix, self.at_fix = self.odom, self.odom
 
     @property
@@ -113,6 +114,48 @@ class Explorer:
         there, bare = m.stuff[i[:, 1], i[:, 0]], m.bare[i[:, 1], i[:, 0]]
         known = there + bare > 0.3
         return float((there[known] > 0.4 * (there + bare)[known]).mean()) if known.sum() > 15 else 0.0
+
+    def find_again(self, pans=(-1.4, -0.7, 0.0, 0.7, 1.4)):
+        """After much moving about without pictures, such as carrying something off: lay what it sees round about over the walls and furniture
+        of the map, and take that for where it is. Wheels alone have been 3 degrees out, which bends all that is mapped from then on."""
+        import cv2
+
+        m, pts = self.map, []
+        for a in pans:
+            rgb, depth, f, cam = self.b.look(a, 0.0)
+            v = view(put_right(depth, self.squint), f, cam, self.b.body)
+            k = (v.stuff > 0) & (v.top > 0.4) & (np.hypot(*v.xy.T) < 3.5)
+            pts.append(np.c_[v.xy[k], v.stuff[k]])
+        pts = np.concatenate(pts)
+        tall = (m.stuff > 0.4) & (m.stuff > 0.3 * (m.stuff + m.bare)) & (m.top > 0.4)
+        if len(pts) < 150 or not tall.any():
+            return
+        w = pts[:, 2] / pts[:, 2].sum()
+        # a wall is two or three cells thick on the map: its ridge counts most, or anywhere within it would be as good
+        ridge = cv2.GaussianBlur(np.where(tall, np.minimum(m.stuff, 8.0) / 8, 0).astype(np.float32), (0, 0), 1.2)
+        D = np.minimum(cv2.distanceTransform((~tall).astype(np.uint8), cv2.DIST_L2, 5) * CELL, 0.25).astype(np.float32)
+        D = D + 0.05 * (1 - np.minimum(ridge / 0.6, 1)).astype(np.float32)
+
+        def miss(q):
+            c, s = math.cos(q[2]), math.sin(q[2])
+            x, y = q[0] + c * pts[:, 0] - s * pts[:, 1], q[1] + s * pts[:, 0] + c * pts[:, 1]
+            return float(cv2.remap(D, ((x - m.x0) / CELL - 0.5).astype(np.float32)[None], ((y - m.y0) / CELL - 0.5).astype(np.float32)[None], cv2.INTER_LINEAR)[0] @ w) 
+
+        p = best = self.pose
+        low = first = miss(p)
+        for xy, turn in ((0.05, 0.035), (0.02, 0.012), (0.007, 0.004)):
+            mid = best
+            for i in range(-3, 4):
+                for j in range(-3, 4):
+                    for k in range(-3, 4):
+                        q = mid + [i * xy, j * xy, k * turn]
+                        d = miss(q)
+                        if d < low:
+                            low, best = d, q
+        if low < 0.09 and low < first - 0.002:
+            self.off = compose(compose(self.at_fix, compose(inverse(self.fix), best)), inverse(self.b.odom))
+        d = compose(inverse(p), best)
+        self.log(f"  found itself again by the walls: {100 * math.hypot(d[0], d[1]):.0f} cm and {math.degrees(d[2]):.1f} deg from where it thought, misfit {100 * low:.1f}")
 
     def redraw(self):
         new = self.slam.poses()
@@ -508,11 +551,37 @@ class Explorer:
         return st
 
     def _beyond(self, least):
-        """For ClearWay: an end of the known floor to look at on a map with the loose things gone."""
+        """For ClearWay: an end of the known floor to look at on a map with the loose things gone, or else floor of a third of a square metre
+        or more that it could then stand on and can't now."""
+        as_it_is = self.redraw()
+
         def pick(st, r):
+            now = Routes(as_it_is, self.map, self.pose, self.b.body, r.grow)
+            self.see_from = None
             g = self.next_goal(st, r, least)
-            return g and g[1]
+            if g or now.s0 is None:
+                return g and g[1]
+            import cv2
+
+            old = np.isfinite(now.dist3).any(0)
+            new = np.isfinite(r.dist3) & (cv2.distanceTransform((~old).astype(np.uint8), cv2.DIST_L2, 5) * STEP * CELL > 0.35)  # not just a bit beside
+            if new.any(0).sum() * (STEP * CELL) ** 2 < 0.3:
+                return None
+            k = int(np.argmax(np.where(new, r.dist3, -1)))
+            self.see_from = r.pose(k)
+            return k
         return pick
+
+    def _clear_way(self, least) -> bool:
+        """Have something loose out of the way, if that opens up more floor. True if it is worth planning again."""
+        n = len(self.aside.log)
+        if not self.aside.open(self._beyond(least)):
+            return False
+        if self.see_from is not None and any(q.get("moved") for q in self.aside.log[n:]):
+            want = self.see_from
+            self.go(lambda q: q.node(want), "beyond")
+            self.look_round()
+        return True
 
     def explore(self, most_goals, most_pictures, stop, t0, least=0.0):
         """To one end of the known floor after the other, until none is left that it can get to."""
@@ -526,7 +595,7 @@ class Explorer:
                     continue
                 r = Routes(st, self.map, self.pose, self.b.body, grow)
                 goal = goal or self.next_goal(st, r, least)
-            if goal is None and self.second_tries and self.aside and self.aside.open(self._beyond(least)):
+            if goal is None and self.second_tries and self.aside and self._clear_way(least):
                 continue
             if goal is None and self.second_tries < 3:
                 # before it stops: what it bumped into counts as passable again, and it may try again where it couldn't get to
