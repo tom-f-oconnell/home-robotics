@@ -580,6 +580,13 @@ class Adult:
         # two hands 48 or 64 cm apart, took in 4 cm at the drop and sprang back to 0 and 1.5 (adult30 and adult32_narrow_tall).
         # So a strip that is too wide is folded in half along its middle, as trousers are.
         self.halve()
+        # A sleeve that still sticks out is 4 to 7 cm of extra width in the end, and swings out further with every turn (hal, adult54_top_tall).
+        c = self.plan_cloth()
+        ys = np.linspace(*np.quantile(c[:, 1], [0.05, 0.95]), 20)
+        far = float(np.median([self.edge(y, low=False) for y in ys]))
+        if c[:, 0].max() > far + 0.045:
+            self.drive(turn=True)
+        self.sleeve_in(crease=True)
         if np.quantile(self.plan_cloth()[:, 0], [0.02, 0.98]).mean() > MIDDLE:
             self.drive(turn=True)  # the ends are turned over from the side where the strip is nearer
         self.line_up()
