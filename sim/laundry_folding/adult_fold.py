@@ -76,11 +76,15 @@ class Adult:
     SIZE = "adult"
     tip = TIP
 
-    def drive(self, turn=False, along=0.0):
-        """To the other side of the table (`turn`), or `along` metres to the robot's left."""
+    def drive(self, turn=False, along=0.0, swing=0.0):
+        """To the other side of the table (`turn`), or `along` metres to the robot's left, or round the table's middle by `swing` rad, which
+        turns the cloth by as much the other way. The table itself stays straight here: its edge would come nearer on one side, 3 cm at the shoulders for 10 degrees."""
         self.park()
 
         def how(xy):
+            if swing:
+                a, b = np.cos(swing), np.sin(swing)
+                return (np.asarray(xy, float) - [MIDDLE, 0]) @ np.array([[a, -b], [b, a]]) + [MIDDLE, 0]
             return np.asarray(xy, float) * (-1 if turn else 1) + [2 * MIDDLE if turn else 0, -along]
 
         c = self.cloth().copy()
@@ -90,8 +94,19 @@ class Adult:
         if self.eyes is not None:
             self.eyes.moved(how)
         self.drives += 1
-        self.note("drove", to_other_side=turn, along_mm=round(along * 1000), keys=self.keys())
+        self.note("drove", to_other_side=turn, along_mm=round(along * 1000), swing_deg=round(float(np.degrees(swing))), keys=self.keys())
         self.wait(0.3)
+
+    def line_up(self):
+        """Stand square to the strip. Trouser legs laid on each other lie at 5 to 10 degrees to the table, as they are spread; folded like that, the
+        pile came out 6 cm wider than the strip is (hal, adult31_leg_tall: 35 cm along the table, 29 along itself)."""
+        c = self.plan_cloth()[:, :2]
+        by = np.radians(np.arange(-15, 16))
+        wide = [np.ptp(np.quantile(c @ [np.cos(a), np.sin(a)], [0.005, 0.995])) for a in by]
+        a = float(by[int(np.argmin(wide))])
+        self.note("strip", askew_deg=round(float(np.degrees(a))), wide_mm=round(min(wide) * 1000), along_the_table_mm=round(wide[len(by) // 2] * 1000))
+        if abs(a) > np.radians(1.5) and wide[len(by) // 2] - min(wide) > 0.01:
+            self.drive(swing=a)
 
     def start(self):
         """Hands up out of the way while the cloth settles: LeHome's meshes start up to 32 cm high, and one
@@ -520,6 +535,7 @@ class Adult:
         # two hands 48 or 64 cm apart, took in 4 cm at the drop and sprang back to 0 and 1.5 (adult30 and adult32_narrow_tall).
         if np.quantile(self.plan_cloth()[:, 0], [0.02, 0.98]).mean() > MIDDLE:
             self.drive(turn=True)  # the ends are turned over from the side where the strip is nearer
+        self.line_up()
         c = self.plan_cloth()
         lo, hi = np.quantile(c[:, 1], [0.005, 0.995])
         third = (hi - lo) / 3
@@ -580,6 +596,8 @@ class Adult:
         self.fold_ends(quarters)
 
     def fold_ends(self, quarters):
+        if not self.ends_done:
+            self.line_up()
         if quarters:
             for sign in (1, -1) if not self.ends_done else (-1,) * (self.ends_done < 2):
                 c = self.plan_cloth()
