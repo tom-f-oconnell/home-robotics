@@ -43,7 +43,10 @@ None of it reads anything from the simulator. A real robot needs the calls liste
 - **A bump marks only the side that touched.** It used to mark the robot's whole front, which closed gaps that it had only clipped one side of.
 - **Something loose in the way is carried off** (`clear_way.py`). When no end of the floor is left that it can get to, the robot asks whether
   there would be a way if the low, small things on the map were gone, and which of them really has to go. It looks at that one from close by, picks it up and lays
-  it on bare floor that the way doesn't need. The same for something that it has bumped into twice and can't see.
+  it on bare floor that the way doesn't need, at the nearest spot where it shuts nothing off: every place that the robot could get to with the thing gone must
+  stay open, also behind it. The same for something that it has bumped into twice and can't see.
+- **A thing's size helps to name it**: a dishwasher under a worktop is 0.86 m high and 0.6 m wide, a closed litter box about 0.5 m long. Each picture counts as
+  one look: a handle or a corner in the same picture once pulled the clear look at the whole box down.
 - **After carrying something it finds itself again by the walls** (`Explorer.find_again`). Counting on the wheels alone once left it 2.7 degrees out,
   which put the rest of that map off by up to 28 cm.
 
