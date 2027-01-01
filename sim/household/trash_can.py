@@ -128,6 +128,65 @@ def loop_entries(name="trash_can") -> list[dict]:
             for side in ("left", "right")]
 
 
+class Finder:
+    """For ctx.world.finders: where the can and its tape loops are, from the red of the tape in one colour picture.
+    Both loops give the can's place and turn, as long as neither has been pulled."""
+
+    size = (1080, 1920)
+
+    def __init__(self, world, name="trash_can"):
+        self.w, self.name = world, name
+        for item in (name, "bag_loop_left", "bag_loop_right"):
+            world.finders[item] = self
+
+    def _red(self, f, near, z, within):
+        """(place at height z, size in px) of every red patch that lies within that distance of `near`."""
+        import cv2
+
+        c = f.rgb.astype(float)
+        red = ((c[..., 0] > 2.2 * c[..., 1]) & (c[..., 0] > 2.2 * c[..., 2]) & (c[..., 0] > 40)).astype(np.uint8)
+        red = cv2.morphologyEx(red, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))  # the tape itself is a thin line
+        n, _, stat, cen = cv2.connectedComponentsWithStats(red)
+        out = []
+        for k in range(1, n):
+            p = f.on_plane(cen[k][None], z)[0]
+            if stat[k, cv2.CC_STAT_AREA] >= 20 and np.hypot(*(p - near)[:2]) < within:
+                out.append((p, int(stat[k, cv2.CC_STAT_AREA])))
+        return out
+
+    def __call__(self, frames, item, guess):
+        f, w = frames[0], self.w
+        if item == self.name:
+            p, R0 = guess
+            got = self._red(f, p, p[2] + LOOP_Z, LOOP_R + 0.15)
+            best = None
+            for i, (a, _) in enumerate(got):
+                for b, _ in got[i + 1:]:
+                    d = (a - b)[:2]
+                    if abs(np.hypot(*d) - 2 * LOOP_R) < 0.03:
+                        yaw = math.atan2(d[1], d[0]) - math.pi / 2  # the left loop is on the can's +y
+                        old = math.atan2(R0[1, 0], R0[0, 0])
+                        turn = (yaw - old + math.pi / 2) % math.pi - math.pi / 2  # either loop may be the left one
+                        mid = (a + b) / 2
+                        e = np.hypot(*(mid - p)[:2])
+                        if best is None or e < best[0]:
+                            best = e, mid, turn
+            if best is None:
+                return None
+            _, mid, t = best
+            c, s = math.cos(t), math.sin(t)
+            return np.array([mid[0], mid[1], p[2]]), np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]) @ R0
+        got = self._red(f, guess[0], guess[0][2], 0.05)
+        if not got:
+            return None
+        p = max(got, key=lambda q: q[1])[0]
+        side = item.rsplit("_", 1)[1]
+        move = w.pose(self.name)[1].T @ (p - guess[0])
+        for ax, v in zip("xy", move):
+            w.believe_joint(f"loop_{side}_{ax}", w.b.joint[f"loop_{side}_{ax}"] + v)
+        return True
+
+
 class LimpTape:
     """Step hook: a loop sticks out from the hem or lies over the rim, until it is lifted more than 3 cm.
     From then on it is limp tape, which falls when it is let go (its own friction would hold it up in the air)."""
