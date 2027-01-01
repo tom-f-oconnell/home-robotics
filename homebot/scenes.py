@@ -252,7 +252,7 @@ SCENES = {
 SCENE_FILES = {
     "cat_feeding": "sim/cat_feeding/scene.py",
     "cat_wet_food": "sim/cat_wet_food/scene.py",
-    "hand_washing": "sim/hand_washing/scene.py",
+    "hand_washing": "sim/hand_washing/scene.py", "sink_washing": "sim/hand_washing/sink_scene.py",
     "litter_box": "sim/litter_box/scene.py",
     "mop_room": "sim/mopping/scene.py",
     "mop_room_chairs": "sim/mopping/scene_chairs.py",
