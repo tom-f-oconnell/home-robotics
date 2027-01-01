@@ -763,7 +763,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
     robot starts at the far end and works back to the way out: at each spot it stands still,
     sprays, and pushes the mop out and back in a fan of strokes, so its wheels never cross wet
     floor. With rounds > 1 it leaves, waits dry_minutes, and does what it had to leave. catch_up: one
-    more such round for the gaps alone, if by its own record it got less than 92% of what it planned."""
+    more such round for the gaps alone, if by its own record it got less than 95% of what it planned."""
     r = ctx.robot
     if ctx.memory.get("held", {}).get(hand) != item:
         return SkillResult(False, [Check("start_tool_in_hand", False, source="robot")], "start:no_tool")
@@ -829,7 +829,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
         mine = ctx.memory["wet_map"].mopped  # by the robot's own record of where its pad went
         aim = done & planner.want
         got = float((mine & aim).sum() / max(aim.sum(), 1))
-        if catch_up and k + 1 == rounds and got < 0.92:
+        if catch_up and k + 1 == rounds and got < 0.95:
             rounds, catch_up = rounds + 1, False
             done = mine | ~aim  # only the gaps
             ctx.note("goes back for the gaps once the floor is dry", mopped_share=round(got, 3))
