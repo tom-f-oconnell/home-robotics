@@ -57,11 +57,16 @@ With `--camera` (`sight.by_camera` from code) the robot isn't told where anythin
 | dishwasher, door angle, racks | roughly by stereo depth, then by their known edges; a rack that is out holds the door flat |
 | bucket, button, lid | by colour and size, within a few cm of the map |
 | pods in the bucket | two pictures by the wrist camera; corners give places a pod could be, the edges in both pictures decide (`robot/vision/pods.py`) |
-| the detergent cup | its rim, by the wrist camera from 30 cm, to about 1 mm. Looked at again with the pod over it, and before pushing the lid, because the wheels can be a few cm off after a drive |
+| the detergent cup | its rim and the open lid's edges, by the wrist camera from 30 cm, to about 1 mm. Looked at again with the pod over it, and before pushing the lid, because the wheels can be a few cm off after a drive |
 | pod in the cup | by its colour. A white one hardly shows in the white cup: there it counts that it was let go over the cup and none lies beside it |
 | pod in the hand | the gripper stays open by a pod's width |
 | where the hand has moved a rack, the door or the lid | the arm's joints on the way, then another look |
 | button pressed | the arm's motors push 9 N more than it takes to move |
+
+The dishwasher doesn't move, so once the cup has told where it stands, later differences correct the robot's own place.
+
+If a pod leans or stands in the cup, or the lid won't shut, the robot pushes the pod over and presses it down with closed fingers; only a pod
+that lies flat lets them go all the way down. Tried with a pod set on its edge in the cup.
 
 Still taken as known: the shapes and colours of the dishwasher, bucket and pods, the arms' joint angles, where the dishes stand in the racks
 (the robot has loaded them), and when the wash is over. The sizes of the camera and wheel errors are guesses. `run_cycle.py` scores by how things
