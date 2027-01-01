@@ -231,7 +231,7 @@ The [cover, touch switches and status light](docs/safety.md) aren't in this list
 | [StarTech USB 3.0 extension cable, 6 ft](https://www.amazon.com/dp/B0037ECAQ8). Fallback: [Newegg](https://www.newegg.com/blue-startech-6-ft-usb-3-0/p/N82E16812200670), $22 | 1 | $14 | Amazon |
 | Braided cable sleeve, 16 mm (5/8 in), 25 ft, and a roll of double-sided mounting tape. Any hardware store | 1 each | $18 | Est. |
 | [Square aluminium tube, 1-3/4 x 1/8 in wall, 6061, 24 in](https://www.zoro.com/zoro-select-aluminum-square-tube-aluminum-6061-alloy-type-1-12-in-2-ft-l-18017240/i/G903046065): cut to 450 mm for the left arm's post. Not a slotted profile: [why](robot/cad/README.md#the-arms-post) | 1 | $25 | Shop |
-| Brackets for the post. **Don't buy yet**, not designed | 1 set | $10 | Est. |
+| Brackets for the post. **Don't buy yet**, not designed. With the optional [touch sensors](robot/cad/README.md#the-arms-touch-sensors) (about $45 more in all), a different post needs neither this nor the tube above | 1 set | $10 | Est. |
 | Braces for the tall slides, 3030 profile, 1,200 mm, with brackets. **Don't buy yet**, they may not be needed | 2 | $40 | Est. |
 | [Cast iron plates, 4 x 5 lb](https://www.walmart.com/ip/CAP-Barbell-20-lb-Standard-1-Weight-Plate-Set-5-lb-x-4/1971621709), low in the base. **Weigh the robot first** | 1 set | $30 | Shop |
 | [Mount for the battery and plates](docs/base-layout.md#the-mount): steel bar, plywood, strap, screws | 1 set | $55 | Est. |

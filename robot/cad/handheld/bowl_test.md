@@ -19,7 +19,9 @@ The wider hand is the best so far. See [clips of each grip and how it fails](../
 but both arms can't reach into the lower rack together.
 
 **The most useful thing to measure is the real friction**, dry, wet and greasy: 0.8 is enough to grip across a bowl, and 0.5 isn't, because bowls slip up out of the pads. That is the tilt test [below](#before-the-bowls).
-Of the grips, **E and B matter most**. Do them first.
+Of the grips, **do B first**, with the near tips at 20 N (4.5 lbf) a finger, dry and wet. Then E.
+
+The rim pinch scores in the table are probably too low: the simulated fingers pressed thin rims with only 7 to 9 N (1.6 to 2 lbf) each. They are being rerun.
 
 ![The three sets of pads](../../../docs/img/handheld_pads.png)
 
@@ -56,7 +58,7 @@ The tips then swap with five M3 screws each, without touching the rails.
 
 ## The grips
 
-Do each one ten times with each bowl, dry, then wet. Use the stock fingers first, then the near tips. Hold the handle in one hand and move slowly, about 10 cm a second.
+Do each one ten times with each bowl, dry, then wet. Start with B on the near tips, then B on the stock fingers. Hold the handle in one hand and move slowly, about 10 cm a second.
 
 | | Grip | Move | Counts as a pass |
 | --- | --- | --- | --- |
