@@ -656,6 +656,8 @@ class Episode:
         for s in grips or ():
             self.pressing.pop(s, None)
 
+    other_ways = False  # a move that isn't safe isn't the end: carry() has other ways to try
+
     def _safe(self, plan, knots, ends, grips):
         """Raise Refused if the arms would come together, the fingers go into the table, an arm
         jump, or a hand end far from {side: position}, along `plan` ({side: joints} at frames `knots`), the fingers
@@ -684,7 +686,7 @@ class Episode:
         self.grip = grip_now
         self.arm_gap()  # puts the arms in self.d back as they are
         if why:
-            self.note("refused", why=why)
+            self.note("trying another way" if self.other_ways else "refused", why=why)
             raise Refused(why)
 
     def move_joints(self, seconds, targets: dict, grips: dict | None = None, rise=0.0):
@@ -886,6 +888,7 @@ class Episode:
                   fingertips_stop_mm={s: round((drop[s][2] - fn.FINGER_REACH - TT) * 1000) for s in sides})
         leaning = {s: self.lean_sign[s] * tip for s in sides}
         for up in (0.0, 0.06, 0.15, 0.25):  # all joints turning at once can dip a tipped hand into the table
+            self.other_ways = up < 0.25
             try:
                 if up < 0.1:
                     self.move_joints(1.5, q_hover, {s: grip_open for s in sides}, rise=up)
@@ -897,6 +900,8 @@ class Episode:
             except Refused:
                 if up == 0.25:
                     raise
+            finally:
+                self.other_ways = False
         for s in sides:
             self.worst_ik = max(self.worst_ik, float(np.linalg.norm(self.tcp(s) - hover[s])))
         if under_edge:
