@@ -160,7 +160,7 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | | |
 | --- | --- |
 | Weight, battery and computer included | about 56 kg (123 lb), or 63 kg (139 lb) with the cover, rear axle, bigger battery and weight plates, est.; stock is [51 kg (112 lb)](https://arxiv.org/abs/2503.10070) |
-| Base on the floor | 65 x 55 cm, turning on the spot in a 1.23 m circle; with the rear axle and cover 78 x 67 cm and 1.49 m |
+| Base on the floor | 65 x 55 cm, turning on the spot in a 1.23 m circle; with the rear axle and cover 78 x 60 cm and 1.44 m |
 | Width in the ready pose | 91 cm, elbows out |
 | Height | 1.88 m |
 | Shelves it reaches | up to 1.83 m: the empty hand gets 29 cm past the front |
