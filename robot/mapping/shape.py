@@ -121,6 +121,7 @@ class Shape:
             for (s1, this), (s2, that) in (((s, q), turned), (turned, (s, q))):
                 seen = [opening_seen(v[4], v[1], v[2], v[3], this, self.front, self.opening, abs(np.dot(self.front, self.hi[:2])))
                         for v in views if len(v) > 4 and self._faced(this, [v], 50)]
+                seen = [x for x in seen if x is not None]
                 if seen and max(seen) > 2.5 and s1 > 0.35:
                     s, q, rival, sure = s1, this, s2, True
                 elif seen and max(seen) < 1.3 and s2 > 0.35 and self._faced(this, views, 30):
@@ -170,7 +171,7 @@ class Shape:
 def opening_seen(rgb, f, cam, pose, q, front, opening, y):
     """How clearly the outline of an opening stands out in the picture, were the thing at q = (x, y, yaw): the weakest of its two sides and
     its top, in units of the picture's usual contrast there. A see-through hood has no depth to go by, but the edge of its opening shows.
-    opening: (half width, bottom, top), in a wall `y` out from the thing's middle towards `front`."""
+    opening: (half width, bottom, top), in a wall `y` out from the thing's middle towards `front`. None: not all of it is in the picture."""
     import cv2
 
     grey = cv2.GaussianBlur(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY), (0, 0), 1.5).astype(np.float32)
@@ -190,7 +191,7 @@ def opening_seen(rgb, f, cam, pose, q, front, opening, y):
         p = np.array([side * p0[0] + out + [0, 0, p0[1]]]) * (1 - t) + np.array([side * p1[0] + out + [0, 0, p1[1]]]) * t
         e = (p @ R.T + [q[0], q[1], 0] - eye) @ Rw
         if (e[:, 2] < 0.2).any():
-            return 0.0
+            return None
         uv = e[:, :2] / e[:, 2:] * f + [w / 2 - 0.5, h / 2 - 0.5]
         d = uv[-1] - uv[0]
         n = np.array([-d[1], d[0]]) / max(np.hypot(*d), 1e-6)
@@ -200,7 +201,7 @@ def opening_seen(rgb, f, cam, pose, q, front, opening, y):
     x0, y0 = allp.min(0) - near - 2
     x1, y1 = allp.max(0) + near + 2
     if x0 < 0 or y0 < 0 or x1 >= w or y1 >= h:
-        return 0.0
+        return None
     usual = np.median(np.hypot(gx, gy)[int(y0): int(y1), int(x0): int(x1)]) + 1.0
     d = np.arange(-near, near + 1, 2)
     dx, dy = (g.ravel() for g in np.meshgrid(d, d))

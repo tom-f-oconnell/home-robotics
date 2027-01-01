@@ -66,8 +66,8 @@ def line_up(e, shape, middle, tries=3) -> Fit:
         for side in (front, front + math.pi):
             if any(abs(wrap(side - s)) < 0.8 for s in been):
                 continue
-            been.append(side)
-            if e.go(lambda r, side=side: before(r, middle, half, (0.30, 1.1), side), "its front", most=40):
+            been.append(side)  # from further off: close up, the head looks down past the front
+            if e.go(lambda r, side=side: before(r, middle, half, (0.55, 1.3), side), "its front", most=40):
                 break
         else:
             break
