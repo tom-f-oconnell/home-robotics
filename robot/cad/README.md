@@ -6,6 +6,8 @@
 | `tray.py` | The [carrying tray](../../sim/carrying_tray/README.md): parts, cut list, weight and `docs/img/tray_drawing.png`, with the simulated tray's sizes |
 | [`handheld/`](handheld/README.md) | Printed handle and trigger for using the gripper by hand: print files, tags, assembly steps, screw list |
 | [`rear_axle/`](rear_axle/README.md) | Brackets for the optional pivoting rear axle: cutting files, drawing, screw list, assembly steps, fit and strength checks |
+| `base_layout.py`, `balance.py` | [What sits in the base](../../docs/base-layout.md): battery, weight plates and electronics, their mount, fit checks, and how steep a slope the robot stands on |
+| `robot_base.py` | Pictures of the complete robot and its base |
 | `reach.py`, `reach.json` | Searches for the deepest each robot's hand gets onto two high shelves. Robots, lift length and shelf heights are options |
 | `render.py` | The README's robot pictures ([cad-render](https://github.com/tom-f-oconnell/cad-render)), from the simulated models. No GPU or display needed |
 
@@ -13,6 +15,7 @@
 pip install -r robot/cad/requirements.txt
 python -m robot.cad.pitch_arm && python robot/aharobot/build_pitch_arm.py   # after a change to the arm
 python -m robot.cad.reach                                                   # after a change to a robot or the shelves, 3 min
+python -m robot.cad.robot_base                                              # docs/img/robot_base*, 15 s
 python -m robot.cad.render                                                  # docs/img/robot_*, about 30 s
 ```
 
