@@ -280,7 +280,7 @@ the rack. With only the hand's word for it, dishes stood some mm inside the wire
 The five loads are layouts 12 and 14 with both robots, and 13 with one: tall_onepost at ee83ce8, pitch_onepost at fff5f88. So the
 99 isn't on exactly the same loads as the 96. Finding itself no longer seems to cost pieces. A load run twice can differ by two pieces by luck alone.
 In these loads and unloads its own position was typically 1 to 6 mm off after a look, and at worst 34 mm, at a look it wasn't sure of. It now looks round
-in that case (997d6b1, see above), which these runs didn't have yet.
+in that case (997d6b1, see above), which these runs didn't have yet. Three more loads with it: 52 of 55, no unsure look, at most 10 mm off.
 
 Not realistic yet: the map has every piece of furniture in its exact shape, the camera has no lens distortion, the
 size of the wheel errors is a guess, and in these kitchens the robot was put in place, not driven. The simulator still says how far the door, racks

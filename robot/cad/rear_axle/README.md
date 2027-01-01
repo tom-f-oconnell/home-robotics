@@ -45,8 +45,7 @@ By hand you need a saw, a drill press, 6.6, 9 and 21 mm drills (or a step drill)
 
 ## Putting it together
 
-1. Move the electronics box. It sits where the bearings go. There is room beside the centre rail
-   (about 33 to 48 cm behind the front axle), but not above, because of the optional carrying tray.
+1. Move the electronics box. It sits where the bearings go. [The base's layout](../../../docs/base-layout.md) has its contents on boards beside them.
 2. Support the frame and take the casters off.
 3. Put the casters' four screws through each caster plate from above, because the beam will cover their heads.
    Bolt the plates under the beam with the inner screws, then hang the casters on the outer ones.
