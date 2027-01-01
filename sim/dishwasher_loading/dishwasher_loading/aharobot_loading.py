@@ -2355,7 +2355,10 @@ def regrasp_foot(ctrl, env, item, tr) -> bool:
 
 # ------------------------------------------- one hand that opens wider than the bowl
 ROLL_AT_Y = 0.04  # bowl centre this far in from the counter edge for the pick
-DRAG_LAG = {"cup": 0.008, "bowl": 0.015}  # m: pulled along by its rim it tips, and its foot trails this far behind (6 to 22 seen)
+BOWL_AT_Y = 0.03  # the same for a bowl found by camera. From 0.04 on, the hand often met the counter on its way in and missed the
+# bowl, when the robot had the counter 5 mm too low
+DRAG_LAG = {"cup": 0.008, "bowl": 0.0}  # m: pulled along by its rim a cup tips, and its foot trails this far behind. Bowls
+# trailed by 6 to 22 mm with an earlier grip; with the wide flat pads, pulls end -1 to +4 mm from where the robot has them without any
 PAD = (0.030, 0.020, 0.015)  # m the finger pads reach behind and past the TCP, and to each side
 ROLL_BACK = 0.012  # m the TCP stays short of the bowl's centre: the palm is only 5.5 cm behind it
 _PROFILES: dict = {}
@@ -2415,7 +2418,7 @@ def pull_to_edge(ctrl, env, item, t, tr, to_y=ROLL_AT_Y) -> bool:
         item_pose(ctrl, env, item, "pick")
     for k in range(5):
         c = EYES.pos.copy() if EYES is not None else d.xpos[b].copy()
-        if abs(c[1] - to_y) < (0.006 if t == "bowl" and EYES is None else 0.015):  # nudging a cup further only tips it
+        if abs(c[1] - to_y) < ((0.006 if EYES is None else 0.010) if t == "bowl" else 0.015):  # nudging a cup further only tips it
             break
         if k:  # it stops a centimetre or so short: aim past by that much
             aim -= np.clip(c[1] - to_y, -0.02, 0.02)
@@ -2661,7 +2664,7 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
         return tr
     if ITEM_TYPES[t].handle and not turn_handle_away(ctrl, env, it.name, t, tr):
         return tr
-    if not pull_to_edge(ctrl, env, it.name, t, tr):
+    if not pull_to_edge(ctrl, env, it.name, t, tr, BOWL_AT_Y if EYES is not None and t == "bowl" else ROLL_AT_Y):
         return tr
     if EYES is not None and t == "bowl":
         feel_rim(ctrl, env, it.name, t, tr, (-Y,))  # it tips while it's pulled, and lands a bit further back
@@ -2694,7 +2697,8 @@ def roll_over(ctrl, env, it, t, tr) -> Trial:
         q = at + pads @ R.T
         # Over the counter now, and over the rack floor once upside down: share the room. The
         # hand comes in rising, so each corner is lowest where it crosses the counter's edge.
-        low = max((c[2] - q[:, 2] + q[:, 1].clip(0) * a[2] / a[1])[q[:, 1] > -0.005], default=0.0) + 0.003
+        # A robot that goes by its camera has the counter's height some mm wrong: stay further off it.
+        low = max((c[2] - q[:, 2] + q[:, 1].clip(0) * a[2] / a[1])[q[:, 1] > -0.005], default=0.0) + (0.007 if EYES is not None and t == "bowl" else 0.003)
         high = c[2] + h - q[:, 2].max() - 0.003
         if high < low:
             continue
