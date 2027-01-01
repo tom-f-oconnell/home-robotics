@@ -259,3 +259,32 @@ def test_a_good_map_is_left_alone():
     _, drawn, found = _drive(0.002)
     new, used = tighten(None, drawn, found)
     assert used == 0 and all((new[k] == drawn[k]).all() for k in drawn)
+
+
+def test_a_grey_box_the_size_of_a_dishwasher_is_one_and_not_a_trash_can():
+    words = {k: things.WANTED[k] for k in ("dishwasher", "fridge", "trash can")}
+    hit = lambda size: dict(k=0, box=np.zeros(4), p=np.array([0.26, 0.41, 0.44]), lo=np.zeros(3), hi=np.array(size), edge=False, far=2.0)  # noqa: E731
+    first = lambda size: max(things.gather([hit(size)] * 2, words, list(words), words), key=lambda f: f.score).name  # noqa: E731
+    assert first([0.63, 0.62, 0.86]) == "dishwasher"
+    assert first([0.35, 0.35, 0.6]) == "trash can"
+    assert first([0.7, 0.7, 1.7]) == "fridge"
+
+
+def test_wires_in_the_open_dishwasher_dont_count_against_it():
+    """A box with its door down and a rack full of stray depths: found with the rack named as clutter, and turned the way that the map says."""
+    from shape import Shape
+
+    I = np.eye(3)
+    boxes = [(np.array([0, 0.3, 0.45]), np.array([0.3, 0.02, 0.4]), I), (np.array([-0.3, 0.1, 0.45]), np.array([0.02, 0.2, 0.4]), I),
+             (np.array([0.3, 0.1, 0.45]), np.array([0.02, 0.2, 0.4]), I), (np.array([0, -0.45, 0.15]), np.array([0.3, 0.33, 0.03]), I)]
+    rack = (np.array([0, -0.3, 0.32]), np.array([0.25, 0.2, 0.12]), I)
+    real, rng, cam = np.array([1.5, 0.1, -math.pi / 2 + 0.08]), np.random.default_rng(4), camera(1.5, 0.75)
+    c, s = math.cos(real[2]), math.sin(real[2])
+    R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
+    d = cast(boxes, R, real, cam)
+    wire = (cast([*boxes, rack], R, real, cam) < d - 0.01) & (rng.random(SIZE) < 0.5)
+    d = d + rng.normal(0, 0.006, SIZE) - wire * rng.uniform(0.0, 0.2, SIZE)
+    view, rough = [(d, F, cam, np.zeros(3))], real[:2] + [0.1, -0.08]
+    with_it, without = (Shape(boxes, clutter=k).fit(view, rough, least=0.2, facing=real[2] + 0.1) for k in ([rack], []))
+    assert with_it.sure and np.hypot(*(with_it.pose - real)[:2]) < 0.03 and abs(with_it.pose[2] - real[2]) < math.radians(4)
+    assert with_it.score > without.score + 0.03

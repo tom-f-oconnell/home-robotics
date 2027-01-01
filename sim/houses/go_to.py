@@ -31,6 +31,7 @@ from route import Routes  # noqa: E402
 from sim_base import SimBase, free_start  # noqa: E402
 from shape import Shape  # noqa: E402
 from slam import compose, inverse, wrap  # noqa: E402
+from things import look_closer  # noqa: E402
 
 
 def main():
@@ -44,10 +45,10 @@ def main():
     z, poses, shots = load(a.folder)
     start, places = z["start"], Places(shots, poses)
     shots.clear()
-    known = {}
+    known, guess = {}, {}
+    hits = pickle.loads((a.folder / "sightings.pkl").read_bytes())
     for t in yaml.safe_load((a.folder / "house_things.yaml").read_text())["items"]:
-        if t["location"]["known"]:
-            known.setdefault(t["name"], t)
+        (known if t["location"]["known"] else guess).setdefault(t["name"], t)
     h = hs.make_house(run["house"], run["robot"], run["seed"], run["junk_n"])
     at = free_start(h, None, np.random.default_rng(a.seed), clear=0.72)
     b = SimBase(h, at, seed=700 + a.seed)
@@ -71,6 +72,16 @@ def main():
         near[t["name"]] |= bool((np.hypot(*np.maximum(np.abs(floor - t["pos"][:2]) - t["half"][:2], 0).T) < 1.2).any())
     rows = []
     for name in a.names or ITEMS:
+        if name not in known and name in guess:  # it has an idea, but isn't sure: go there and look from close by
+            p = guess[name]["location"]["pos"]
+            half = np.array(guess[name]["size_m"]) / 2
+            if not any(e.go(lambda r: before(r, p, half, gap), f"perhaps {name}", most=70) for gap in ((0.30, 1.0), (0.30, 1.8))):
+                print(f"  can't get near what may be the {name}: {e.last}", flush=True)
+            else:
+                f = look_closer(b, e.pose, p, hits, name)
+                print(f"  {name}: {'it is' if f else 'still not sure'}", f and f.also, flush=True)
+                if f:
+                    known[name] = f.entry(1) | dict(closer=True)
         if name not in known or not any(t["name"] == name for t in real):
             rows.append(dict(name=name, within_reach=near.get(name, False), right=False, why="not found on the map" if name not in known else "not in this house"))
             print(rows[-1], flush=True)
@@ -102,7 +113,7 @@ def main():
             if best is None or gap < best[0]:
                 best = (gap, turn)
         q = compose(inverse(start), b.true)
-        rows.append(dict(name=name, within_reach=near[name], right=bool(best[0] < 1.0 and best[1] < 45), arrived=ok or e.last, gap_cm=round(100 * best[0]), off_deg=round(best[1], 1),
+        rows.append(dict(name=name, looked_closer="closer" in known[name], within_reach=near[name], right=bool(best[0] < 1.0 and best[1] < 45), arrived=ok or e.last, gap_cm=round(100 * best[0]), off_deg=round(best[1], 1),
                          knows_its_place_cm=round(100 * math.hypot(*(e.pose - q)[:2]), 1), driven_m=round(e.total, 1)))
         print(rows[-1], flush=True)
         if name == "litter box" and ok:  # cleaning it needs its place to 3 cm and 8 degrees
