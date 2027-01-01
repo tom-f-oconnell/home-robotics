@@ -499,9 +499,18 @@ class Adult:
             mid = float(np.quantile(b, [0.005, 0.995]).mean())
             line = float(np.median([self.edge(y) for y in np.linspace(*np.quantile(b, [0.05, 0.95]), 20)])) + MIN_FLAP
             line = max(line, hi - self.strip_room() + 0.015)
+            if abs(mid) > 0.05:  # a recording can begin where the robot stood for an end
+                self.drive(along=mid)
+                mid = 0.0
             self.peak_height = 1.5
             try:
                 self.across([mid - NARROW_Y, mid + NARROW_Y], line, narrow=True)
+            except fg.Refused as e:  # a strip a little too wide is no reason to leave the ends
+                if min(self.grip.values()) < 0.5 * fg.GRIP_OPEN:
+                    raise
+                self.note("strip stays wide", why=str(e))
+                self.peak_height = 0.5
+                break
             finally:
                 self.peak_height = 0.5
             self.drive(turn=True)
