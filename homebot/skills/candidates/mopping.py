@@ -9,10 +9,12 @@ import numpy as np
 from homebot import coverage
 from homebot.core import Check, SkillResult, skill
 from homebot.robot import tcp_frame
+from homebot.eyes import sees
 from homebot.skills.manipulation import OTHER, holding_checks, item_bodies
 
 SWEEP = 0.28  # m/s of the hand along a stroke
 RAISE = 0.05  # m the pad hangs above the floor while driving
+LOOK_EVERY, LOOK_SIZE = 0.4, (540, 960)  # s between looks at the mop while it swings; rows, columns
 CAUGHT = 0.2  # rad a joint trails its command when the mop is stuck; at most 0.11 in a free stroke
 SWING_LIMITS = coverage.Mop.swing  # how far round the hand may go when it leads the head
 TICK = 0.04  # s between hand targets
@@ -32,6 +34,7 @@ class _Pole:
         self.at = None  # (angle, rho, z, lean) last commanded
         self.shape = None  # joint values of the carry pose, once chosen
         self.shift = np.zeros(2)  # level correction of the hand, seen from where the tool really is
+        self.looked = -9.0  # when it last looked at the mop (s)
         self.dz = 0.0  # how much higher than planned the hand was when the head touched the floor
 
     def pose(self, ang, rho, z, lean):
@@ -84,16 +87,28 @@ class _Pole:
     def error(self):
         return float(np.linalg.norm(self.r.tcp_pose(self.hand)[0] - self.pose(*self.at)[0]))
 
+    def look(self, every=0.0):
+        """See where the mop is in the hand, unless that was done less than `every` seconds ago. Does nothing if the
+        robot is told where things are."""
+        w = self.ctx.world
+        if hasattr(w, "look") and self.r.d.time - self.looked >= every:
+            self.looked = self.r.d.time
+            w.look([self.item], turn=False, size=LOOK_SIZE)
+
+    def on_floor(self, yes):
+        """Whether the pad lies on the floor, as far as the robot knows: for its finder and its record of wet floor."""
+        self.ctx.memory.get("mop_state", {})["on_floor"] = yes
+
     def head_angle(self):
-        """Where the tool's far end is, as an angle about the shoulder. Real robot: the head
-        camera sees the mop head."""
+        """Where the tool's far end is, as an angle about the shoulder."""
+        self.look(LOOK_EVERY)
         p, _ = self.ctx.world.pose(self.item)
         x, y, yaw = self.r.base_pose()
         c, s = np.cos(yaw), np.sin(yaw)
         sx, sy = self.mop.shoulder
         return _wrap(np.arctan2(p[1] - (y + s * sx + c * sy), p[0] - (x + c * sx - s * sy)) - yaw)
 
-    def swing(self, ang, speed=SWEEP):
+    def swing(self, ang, speed=SWEEP, tries=3):
         """Take the head sideways to `ang`, then the hand. The handle twists in the fingers
         while the pad drags, so the head trails the hand by 15 to 25 degrees: the hand goes
         past until the head has arrived, and comes back (the head then stays)."""
@@ -109,6 +124,10 @@ class _Pole:
             self.r.stream_hand(self.hand, self.pose(a, rho, z, lean), TICK, max_rate=2.0)
         self.at = (float(a), rho, z, lean)
         self.go(ang, rho, z, lean)
+        if tries > 1 and hasattr(self.ctx.world, "look"):  # between looks the head can stop short, or go on
+            self.look()
+            if abs(ang - self.head_angle()) > 0.05:
+                self.swing(ang, speed, tries - 1)
 
     # the moves mopping is made of
     def carry(self):
@@ -180,8 +199,8 @@ class _Pole:
         return False
 
     def held_at(self):
-        """How far up the handle the hand is. It slides by a few centimetres per spot.
-        Real robot: the head camera sees the grip and the hand."""
+        """How far up the handle the hand is. It slides by a few centimetres per spot. By eye that is a few
+        centimetres wrong at worst; touch_floor() then feels it."""
         p, R = self.ctx.world.pose(self.item)
         return float((self.r.tcp_pose(self.hand)[0] - p) @ R[:, 2])
 
@@ -206,16 +225,26 @@ class _Pole:
         tool is held do not turn into pressing. Feels the hand's lag behind its command,
         as servo load would show it."""
         ang, rho, z, lean = self.at
-        z0 = self.held_at() + self.mop.joint_h
-        self.go(ang, rho, z0 + 0.02, 0.0, speed=0.15)
+        seeing = hasattr(self.ctx.world, "look")
+        z0, up = self.held_at() + self.mop.joint_h, 0.05 if seeing else 0.02
+        most = most + 2 * up - 0.04  # by eye it may be that much higher or lower
+        self.go(ang, rho, z0 + up, 0.0, speed=0.15)
         self.r.wait(0.3)
         lag = lambda: float(self.r.tcp_pose(self.hand)[0][2] - self.r.commanded_tcp()[self.hand][2])  # noqa: E731
-        free, z = lag(), z0 + 0.02
+        free, z = lag(), z0 + up
+        was = []
         while z > z0 - most:
             z -= 0.0015
             self.r.stream_hand(self.hand, self.pose(ang, rho, z, 0.0), 0.06)
-            if lag() - free > 0.0015:
+            was.append(lag())
+            # from higher up the arm's own sag changes on the way: then only a sudden lag is the floor
+            if was[-1] - free > 0.0015 if not seeing else len(was) > 5 and was[-1] - was[-4] > 0.0025:
                 break
+        self.on_floor(True)
+        if seeing:  # the handle stands on the floor, so how high the hand is says where on the handle it is
+            p, R = self.ctx.world.pose(self.item)
+            self.ctx.world.place(self.item, p + R[:, 2] * (self.mop.joint_h - p[2]) / max(R[2, 2], 0.5), R)
+            self.look()
         self.dz = z - self.mop.length - self.mop.joint_h
         self.at = (ang, rho, z, 0.0)
 
@@ -314,6 +343,7 @@ class _Pole:
         robot when it comes off the floor."""
         m, ang = self.mop, self.head_angle()
         self.go(ang, m.lift, self.z(0.0), 0.0, speed=0.25)
+        self.on_floor(False)
         self.go(ang, m.lift, self.z(0, RAISE), 0.0, speed=0.15)
         self.go(0.0, m.lift, self.z(0, RAISE), 0.0, speed=0.35)
 
@@ -344,17 +374,45 @@ def _drive(ctx, route):
     """Follow a planned route with moves a differential drive can make. Returns why it
     stopped, or None."""
     r = ctx.robot
-    for x, y, yaw in route:
+    for k, (x, y, yaw) in enumerate(route):
         why = r._drive_leg(x, y, yaw, speed=0.35, accel=0.4)
         if why:
             return why
+        if find_place(ctx):  # wheels drift: put right what the look showed
+            why = r._drive_leg(x, y, yaw, speed=0.1, accel=0.3, timeout=4.0)
+            b = r.base_pose()
+            if why and np.hypot(b[0] - x, b[1] - y) > 0.02:
+                return why
     return None
+
+
+def find_place(ctx, anyway=False):
+    """Look where the robot stands, by the furniture round it, if it has driven some way since the last time, or anyway.
+    True if it has corrected itself."""
+    w = ctx.world
+    if anyway and hasattr(w, "b"):
+        w.b.since = max(w.b.since, 1.0)
+    return bool(hasattr(w, "marks") and w.marks()(ctx.robot.ctrl))
+
+
+def head_up(ctx):
+    """The head straight ahead, where it overlooks the floor and what the hands hold."""
+    if hasattr(ctx.world, "look"):
+        from vision.aim import turn_head
+
+        turn_head(ctx.robot.ctrl, 0.0, 0.0)
+
+
+def look_at(ctx, item):
+    """See where the item is, if the robot goes by its eyes. The head stays as it is: it overlooks what the hands hold."""
+    if hasattr(ctx.world, "look"):
+        ctx.world.look([item], turn=False, size=LOOK_SIZE)
 
 
 def _dry_route(ctx, planner, route):
     """The planned route, or another one if the floor on it got wet: the pad does not land
     exactly where the plan says. Real robot: it knows where its pad and its spray went."""
-    wet = ctx.memory["floor"].wet
+    wet = ctx.memory["wet_map"].wet
     if not planner.crosses(route, wet):
         return route
     other = planner.route(route[0], route[-1], wet)
@@ -420,6 +478,7 @@ class _Button:
         r.close_gripper(self.hand, squeeze=False)
         if self.home is None:
             self.home = np.array([r.d.ctrl[a] for a in c.aids[self.side]])
+        look_at(self.ctx, self.item)
         # what worked before comes first, at this angle and then at others
         order = list(dict.fromkeys(([self.known[key]] if key in self.known else []) + list(self.known.values()) + self.ANGLES))
         blocked = 0
@@ -507,6 +566,84 @@ class _Button:
         self.planner._play(self.side, self.planner.timed(path), path[0], path[-1])
 
 
+@skill(start="the robot stands still", success="it has seen where it stands, and each of the items",
+       recovery="turn a little, or go closer, and look again", hands="none", status="candidate", tags=("look",))
+def look_around(ctx, items=(), tries: int = 2):
+    """Find the robot's own place by the walls and furniture, then where each of these items is. If the robot is
+    told where things are (no eyes), this does nothing."""
+    if not hasattr(ctx.world, "look"):
+        return SkillResult(True, [])
+    sure = any(find_place(ctx, anyway=True) for _ in range(tries))
+    found = {i: any([ctx.world.look([i], size=(1080, 1920))[i] for _ in range(tries)]) for i in items}
+    head_up(ctx)
+    checks = [Check("own_place_found", sure, None, None, "robot")]
+    checks += [Check(f"found_{i}", ok, None, None, "robot") for i, ok in found.items()]
+    return SkillResult.from_checks(checks, "look:")
+
+
+@skill(start="the robot stands where it can drive into the room, hands empty", success="every piece of furniture that matters was seen, and the map has it where it stands",
+       recovery="look again from nearer; what was not found keeps its old place on the map", hands="none", status="candidate", tags=("look", "furniture"))
+def look_over_room(ctx, sure_share: float = 0.75, far: float = 2.4):
+    """Correct the map of the room: chairs, tables and sofas get shifted by a few centimetres. From the hall, from
+    inside the doorway and from the middle of the room, the robot finds its own place by the walls (and what it has found
+    already), then each piece of furniture within `far` metres that it sees well. If the robot is told where things are, this does nothing."""
+    if not sees(ctx):
+        return SkillResult(True, [])
+    from vision.aim import turn_head
+    from vision.landmarks import look as own_place
+
+    w, r, env = ctx.world, ctx.robot, ctx.memory["env"]
+    eyes, b, m, room = w.marks(), w.b, w.m, env.props["room"]
+    names = [f.name for f in room.furniture]
+    of = np.array([m.body(int(k)).name for k in m.geom_bodyid] + [""])
+    fixed = {x.owner for x in room.walls()}
+    found = ctx.memory.setdefault("furniture_seen", {})
+    x, y = -room.length / 2, room.door[0]
+    stops = [None] + [(x + 1.2, y, a) for a in (0.0, 0.7, -0.7)] + [(0.1, y, 0.0), (x + 1.2, y, 0.0)]
+    placed = 0
+    for k, stop in enumerate(stops):
+        if set(names) <= set(found):
+            break
+        if stop and room.keep_out(*stop, margin=0.08):
+            continue
+        if stop and not r.drive_to(*stop):
+            ctx.note("could not get to where it wanted to look", stop=[round(float(v), 2) for v in stop], why=r.last_drive)
+            continue
+        eyes.marks.use = np.isin(of, [*fixed, *(n for n in found if w.b.nth.get(m.body(n).id) is None)])
+        takes = []
+        for pan, tilt in ((0.0, 0.0), (0.9, -0.3), (-0.9, -0.3)):
+            turn_head(r.ctrl, pan, tilt)
+            eyes.calibrate()
+            takes.append(eyes.marks.take(b.bd, eyes.camera.see(b.bd)))
+        turn_head(r.ctrl, 0.0, 0.0)
+        fix = own_place(b, eyes.marks, takes)
+        if not (fix and fix.sure):
+            continue
+        placed += 1
+        frame = eyes.camera.see(b.bd)
+        for n in names:
+            if n in found or np.hypot(*(b.bd.body(n).xpos[:2] - b.at[:2])) > far:
+                continue
+            loose = b.nth.get(m.body(n).id) is not None  # a chair gets turned more than a sofa
+            f = eyes.marks.find_thing(b.bd, frame, n, (0.03, 0.03, np.radians(6)) if loose else (0.02, 0.02, np.radians(2)), step=np.radians(3))
+            if not (f and f.sure and f.share > sure_share and f.second > 1.2):
+                continue
+            if not loose:
+                b.believe(n, f.x, f.y, f.turn)
+            else:
+                p, R = w.pose(n)
+                c, s = np.cos(f.turn), np.sin(f.turn)
+                w.place(n, p + [f.x, f.y, 0], np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]) @ R)
+                w.seen[n] = float(r.d.time)
+            R = b.bd.body(n).xmat.reshape(3, 3)
+            room.move(n, b.bd.body(n).xpos[:2], np.arctan2(R[1, 0], R[0, 0]))
+            found[n] = [round(1e3 * f.x), round(1e3 * f.y), round(float(np.degrees(f.turn)), 1)]
+    eyes.marks.use = np.isin(of, [*fixed, *(n for n in found if b.nth.get(m.body(n).id) is None)])
+    ctx.note("looked over the room", shifted_mm_mm_deg=found, not_found=[n for n in names if n not in found])
+    return SkillResult.from_checks([Check("own_place_found", placed > 0, placed, None, "robot"),
+                                    Check("most_furniture_found", len(found) >= 0.6 * len(names), found, None, "robot")], "look:")
+
+
 @skill(start="the hand holds the mop, hanging clear of the floor, and the robot stands near the way out",
        success="the pad went over the planned floor and the base stands at the way out; no wheel rolled over wet floor",
        recovery="if a spot is out of reach it is skipped and listed; move chairs away for more floor, or run another round "
@@ -536,6 +673,9 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
     ctx.note("arm shape for mopping", self_room_mm=round(room_left * 1000), trouble=why)
     if room_left < 0 or why:
         return SkillResult(False, [Check("arm_can_do_the_strokes", False, round(room_left, 3), 0, "robot", why or "")], "mop:arm_shape")
+    head_up(ctx)
+    find_place(ctx)
+    look_at(ctx, item)  # it has turned in the fingers on the way out of its holder
     plans, skipped, worst, sprays, dropped = [], [], 0.0, 0, None
     done = np.zeros(len(planner.cells), bool)
     for k in range(rounds):
@@ -571,7 +711,8 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
         if why:
             break
         if k + 1 < rounds:
-            ctx.memory["floor"].dry(dry_minutes)
+            for fl in {id(f): f for f in (ctx.memory["floor"], ctx.memory["wet_map"])}.values():
+                fl.dry(dry_minutes)
             ctx.note("waited for the floor to dry", minutes=dry_minutes)
     fl = ctx.memory["floor"]
     planned = np.any([p.done for p in plans], axis=0) & planner.want
@@ -633,7 +774,8 @@ def let_floor_dry(ctx, minutes: float = 10.0):
     """Stay off the floor until it is dry, for a job that goes back in after mopping. In
     simulation the minutes are skipped."""
     fl = ctx.memory["floor"]
-    fl.dry(minutes)
+    for f in {id(f): f for f in (fl, ctx.memory["wet_map"])}.values():
+        f.dry(minutes)
     ctx.note("waited for the floor to dry", minutes=minutes)
     return SkillResult.from_checks([Check("floor_dry", not fl.wet.any(), None, None, "sim_state", real_robot="wait, and look for the wet sheen")], "dry:")
 
@@ -669,30 +811,44 @@ def hang_up_tool(ctx, item: str = "swiffer_wetjet", hand: str = "right", run_in:
     # foot really is, and bring it over its place (real robot: head camera)
     for _ in range(4):
         r.wait(0.4)
+        look_at(ctx, item)
         foot = ctx.world.pose(item)[0][:2]
         pole.shift = pole.shift + 0.6 * (home[:2] - foot)  # it swings a little, so not all at once
         pole.go(0.0, rho, pole.at[2] + 1e-4, 0.0, least=0.6)
     r.wait(0.3)
+    if sees(ctx):
+        pole.touch_floor()  # by eye, how far up the handle the hand is can be 2 cm wrong: feel it
     p, R = ctx.world.pose(item)
     held_at = float((r.tcp_pose(hand)[0] - p) @ R[:, 2])  # along the handle
-    pole.dz = held_at - mop.length
+    pole.dz = pole.dz if sees(ctx) else held_at - mop.length
     pole.go(0.0, rho, pole.z(0, 0.0) - 0.010, 0.0, speed=0.06)  # weight on the foot, so that it stays
     # tip it: the grip goes towards the wall, the foot stays
     r.wait(0.2)
+    look_at(ctx, item)
     p, R = ctx.world.pose(item)
     now = r.tcp_pose(hand)[0]
     goal = p[:2] + np.array([c, s]) * held_at * np.sin(lean + 0.01)
+    if sees(ctx) and "rests_at" in loc:
+        # aim the handle at the holder itself, on the line from the foot to where it leans: a few cm too far and the
+        # holder's back levers the foot away
+        up = np.array(loc["rests_at"]) - [p[0], p[1], mop.joint_h]
+        axis = p + R[:, 2] * held_at  # the handle beside the hand; it can lie against the palm
+        goal = p[:2] + up[:2] / np.linalg.norm(up) * held_at + (now - axis)[:2]
     pole.shift = pole.shift + (goal - now[:2]) @ np.array([-s, c]) * np.array([-s, c])
     tip = rho + float((goal - now[:2]) @ np.array([c, s]))
+    ctx.note("tipping it into the holder", foot=[round(float(v), 3) for v in p], held_at=round(held_at, 3), lean=round(lean, 3), hand=[round(float(v), 3) for v in now], tip=round(tip, 3))
     pole.go(0.0, tip, pole.z(lean) - 0.010, 0.0, speed=0.06)
     r.wait(0.3)
+    look_at(ctx, item)  # the foot has stayed while the hand moved
     w = r.gripper_opening(hand)
     r.set_gripper(hand, min(r.max_opening, w + 0.05), 0.8)
     pole.go(0.0, tip - 0.16, pole.z(lean) - 0.003, 0.0, speed=0.12)
     ctx.memory.get("held", {}).pop(hand, None)
     ctx.memory.get("tool_in_hand", {}).pop(hand, None)
+    pole.on_floor(False)
     why = _drive(ctx, [base_for(run_in)])
     r.wait(0.5)
+    look_at(ctx, item)
     p, R = ctx.world.pose(item)
     off, up = float(np.linalg.norm(p[:2] - home[:2])), float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1))))
     ctx.tools.mark_seen(item, p, place="home")

@@ -1,0 +1,272 @@
+"""Keeping the head camera on a cat, or on anything else on the floor that isn't on the map.
+
+The robot draws the depth its map says it should see from where it thinks its camera is, and compares that with the
+depth its two cameras measure. Whatever stands out in front of the map, has a colour that the map's things thereabouts don't, and is about the
+size of a cat, is taken for the cat. So a dog, a child's leg or a bag put down in the way also stop the robot, which is the safe mistake to make. It
+needs no trained detector; telling a cat from a bag does.
+
+`CatSight` is an animals.CatWatch: it takes a small picture a few times a second while the robot works, turns
+the head after the cat, and looks round for it when it is lost. While it is, the robot only creeps, and only over floor
+it has just seen to be empty. The head turns 90 degrees to either side, so the robot never sees what is behind it.
+"""
+
+from __future__ import annotations
+
+import copy
+
+import mujoco
+import numpy as np
+
+from .animals import CREEP, HIGH, CatWatch
+from .wand_eyes import head_angles
+
+SIZE = (360, 640)
+LOW, TOP = 0.05, 0.60  # m above the floor between which a cat shows
+FAR = 6.0  # m: a cat further off is too few pixels
+THICK = 0.055  # m: thinner things are not taken for a cat
+SIDES = (0.0, 0.9, 1.5, 0.9, 0.0, -0.9, -1.5, -0.9, 0.0)  # rad, to the right: where the head looks for a lost cat, one after the other
+DWELL = 0.5  # s at each
+
+
+class FloorEyes:
+    """One small stereo picture at a time, and what stands on the floor in it that isn't on the map.
+
+    world: a homebot.eyes.SeenWorld. hide: bodies to leave off the map, as the robot doesn't know where they are or they
+    are too thin and quick to subtract."""
+
+    def __init__(self, world, hide=(), size=SIZE):
+        self.world, self.b, self.size = world, world.b, size
+        m = self.b.bm
+        self.cam = world.camera("head_cam", size, "pair")
+        self.map = copy.copy(m)
+        robot = np.array([m.body(int(m.body_rootid[k])).name == "base_link" for k in range(m.nbody)])
+        for k in range(m.nbody):
+            up = k
+            while up and m.body(up).name not in hide:
+                up = int(m.body_parentid[up])
+            if up:
+                n, a = m.body_geomnum[k], m.body_geomadr[k]
+                self.map.geom_group[a: a + n] = 5  # not drawn
+        self.mine = np.append(robot[m.geom_bodyid], False)  # geoms of the robot itself
+        self.floor = m.geom_type == mujoco.mjtGeom.mjGEOM_PLANE
+        self.id = m.camera("head_cam").id
+        smooth, self.map.vis.quality.offsamples = self.map.vis.quality.offsamples, 0
+        self.r, self.ids = mujoco.Renderer(self.map, *size), mujoco.Renderer(self.map, *size)
+        self.map.vis.quality.offsamples = smooth
+        self.r.enable_depth_rendering()
+        self.ids.enable_segmentation_rendering()
+        for r in (self.r, self.ids, self.cam.r, self.cam.ids):  # shadows take a third of the time and change no depth
+            r.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 0
+        px = size[0] / 2 / np.tan(np.radians(m.cam_fovy[self.id]) / 2)
+        self.slack = 1.4 / (px * self.cam.pair.baseline)  # m per m2: depth off by 1.4 pixels between the two pictures
+        self.frame = self.expect = None
+
+    def look(self):
+        """Take a picture. Returns a list of (xy, thickness in m, pixels) of unknown things near the floor, thickest first."""
+        import cv2
+
+        self.b.refresh()
+        d = self.b.bd
+        f = self.frame = self.cam.see(d)
+        keep = d.cam_xpos[self.id].copy(), d.cam_xmat[self.id].copy()
+        try:  # the map, from where the robot believes its camera to be
+            d.cam_xpos[self.id], d.cam_xmat[self.id] = f.pos, (f.R * [1, -1, -1]).ravel()
+            self.r.update_scene(d, "head_cam")
+            self.ids.update_scene(d, "head_cam")
+            z0 = self.expect = self.r.render().astype(np.float32).copy()
+            g = self.ids.render()
+        finally:
+            d.cam_xpos[self.id], d.cam_xmat[self.id] = keep
+        me = self.mine[np.where(g[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, g[..., 0], -1)].astype(np.uint8)
+        # stereo smears the robot's own arms over what is beside them, further the nearer they are
+        me = self.me = cv2.dilate(me, np.ones((9, 25), np.uint8)) > 0
+        geom = np.where(g[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, g[..., 0], -1)
+        z = f.depth
+        # in front of the map, by more than the depth's own error
+        self.new = ((z > 0) & ~me & (z < z0 - np.maximum(0.08, self.slack * z0 ** 2))).astype(np.uint8)
+        # Depth alone sees things at every edge of furniture, every time, so the colour must be new there too
+        self.odd = (self._odd(f.rgb, geom) & ~me & (z0 < 1.5 * FAR)).astype(np.uint8)
+        mask = cv2.morphologyEx(self.odd, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        n, lab = cv2.connectedComponents(mask)
+        inner = cv2.distanceTransform(mask, cv2.DIST_L2, 3)
+        out = []
+        for i in range(1, n):
+            here = lab == i
+            if here.sum() < 20:
+                continue
+            px = 2 * float(inner[here].max())
+            v, u = np.nonzero(here & (self.new > 0))
+            at = None
+            if len(v) >= 0.3 * here.sum():  # depth shows it
+                q = f.pos + f.rays(np.c_[u, v]) * z[v, u][:, None]
+                q = q[(q[:, 2] > LOW) & (q[:, 2] < TOP)]
+                if len(q) >= 8:
+                    xy = np.median(q[:, :2], 0)
+                    away = (xy - f.pos[:2]) / max(np.linalg.norm(xy - f.pos[:2]), 1e-6)
+                    # depth smears towards the floor behind it, so go by the nearer part
+                    at = xy + away * np.percentile((q[:, :2] - xy) @ away, 25)
+            elif px > 4:  # too far for depth, or flat: where its lowest pixels meet the floor
+                v, u = np.nonzero(here)
+                low = v >= np.percentile(v, 95)
+                v, u = int(v[low].mean()), int(u[low].mean())
+                if geom[min(v + 2, len(z) - 1), u] >= 0 and self.floor[geom[min(v + 2, len(z) - 1), u]]:
+                    q = f.on_plane(np.array([[u, v]]), 0.02)[0]
+                    if np.linalg.norm(q - f.pos) > 2.3:  # nearer, depth would have shown anything that stands up: a mark or a rug
+                        at = q[:2]
+            if at is None:
+                continue
+            away = at - f.pos[:2]
+            far = float(np.hypot(np.linalg.norm(away), f.pos[2]))
+            thick = px * far / f.f
+            if px >= 4 and thick >= THICK and far < FAR:
+                out.append((at + 0.05 * away / max(np.linalg.norm(away), 1e-6), thick, int(here.sum())))  # its near side is what shows
+        return sorted(out, key=lambda o: -o[1])
+
+    def _odd(self, rgb, geom):
+        """Pixels of a colour that nothing on the map has within a few pixels of there. Each thing's own colour comes from the
+        picture: what most of it looks like. Darker or lighter is still the same colour."""
+        import cv2
+
+        x = cv2.GaussianBlur(rgb, (3, 3), 0).astype(np.float32)
+        known = geom < 0  # where the map has nothing it can't say
+        for g in np.unique(geom[geom >= 0]):
+            here = geom == g
+            if self.mine[g] or here.sum() < 30:
+                continue
+            base = np.median(x[here], axis=0) + 1
+            v, u = np.nonzero(here)
+            box = np.s_[max(0, v.min() - 5):v.max() + 6, max(0, u.min() - 5):u.max() + 6]
+            px = x[box]
+            k = px @ base / (base @ base)
+            left = np.linalg.norm(px - k[..., None] * base, axis=-1)
+            same = (k > 0.3) & (k < 1.6) & (left < 8 + 0.06 * np.linalg.norm(base) * k)
+            known[box] |= same & (cv2.dilate(here[box].astype(np.uint8), np.ones((9, 9), np.uint8)) > 0)
+        return ~known
+
+    def clear(self, points, margin=0.15):
+        """For floor points (n, 2): True where the last picture shows the floor there, or the map's furniture, with nothing unknown in front."""
+        f, (h, w) = self.frame, self.size
+        out = np.zeros(len(points), bool)
+        if f is None:
+            return out
+        p = np.c_[points, np.full(len(points), 0.10)]
+        zc = ((p - f.pos) @ f.R)[:, 2]
+        uv = np.round(f.project(p)).astype(int)
+        ok = (zc > 0.2) & (uv[:, 0] >= 2) & (uv[:, 1] >= 2) & (uv[:, 0] < w - 2) & (uv[:, 1] < h - 2)
+        u, v = uv[ok].T
+        seen = f.depth[v, u]
+        out[ok] = (seen > zc[ok] - margin - self.slack * zc[ok] ** 2) & (self.new[v, u] == 0) & ~self.me[v, u]
+        return out
+
+    def close(self):
+        self.r.close(), self.ids.close()
+
+
+class CatSight(CatWatch):
+    """A CatWatch that looks. robot: an AhaRobotSim. on_frame(frame): called with each picture, for whatever else is to be
+    followed in it. also: xy of something else worth having in the picture, such as a toy."""
+
+    CELL, FRESH = 0.10, 2.5  # m; s for which floor seen to be empty counts as empty
+
+    def __init__(self, eyes: FloorEyes, robot, rate=5.0, delay=0.15, on_frame=None, half=5.0):
+        self.eyes, self.robot, self.on_frame, self.also = eyes, robot, on_frame, None
+        super().__init__(self._look, lambda: float(robot.d.time), rate=rate, delay=delay, noise=0.0, miss=0.0)
+        self._busy = False
+        self.lost_at = self.clock()  # since when it has been out of sight; None while it is seen
+        self.turned, self._turn_at, self._want, self._maybe = 0, 0.0, None, None
+        self.log = {"looks": 0, "seen": 0, "lost_times": 0, "lost_s": 0.0, "base_waits": 0}
+        self.a = [robot.m.actuator(n).id for n in ("head_pan", "head_tilt")]
+        g = np.arange(-half, half, self.CELL) + self.CELL / 2
+        self.cells = np.stack(np.meshgrid(g, g, indexing="ij"), -1).reshape(-1, 2)
+        self.empty_at = np.full(len(self.cells), -1e9)
+
+    # ---- the head
+    def _aim(self, xy, z=0.1):
+        r = self.robot
+        self._head(*head_angles(r.m, r.d, r.base_pose()[2], (*xy, z)))
+
+    def leaves_head(self, move, *a, **k):
+        """Do move(...), which turns the head to look at something else, without turning it back to the cat meanwhile."""
+        self._busy = True
+        try:
+            return move(*a, **k)
+        finally:
+            self._busy = False
+
+    def _head(self, pan, tilt):
+        d = self.robot.d
+        if self._busy:
+            return
+        d.ctrl[self.a[0]], d.ctrl[self.a[1]] = np.clip(pan, -1.57, 1.57), np.clip(tilt, -0.9, 0.55)
+
+    # ---- one look
+    def _look(self):
+        t = self.clock()
+        found = self.eyes.look()
+        self.empty_at[self.eyes.clear(self.cells)] = t
+        if self.on_frame is not None:
+            self.on_frame(self.eyes.frame)
+        self.log["looks"] += 1
+        if found:
+            last = self.xy
+            if last is not None and t - self.seen[-1][0] < 1.0:  # the same one as before rather than a thicker new one
+                found.sort(key=lambda o: np.linalg.norm(o[0] - last) - o[1])
+            pick = found[0][0]
+            if self.lost_at is not None:  # out of nowhere: believe it once it shows twice
+                before, self._maybe = self._maybe, (t, pick)
+                if before is None or t - before[0] > 0.5 or np.linalg.norm(pick - before[1]) > 0.8:
+                    self._aim(pick)
+                    return None
+            self._maybe = None
+            self.log["seen"] += 1
+            self.lost_at, self.turned = None, 0
+            self._aim(pick if self.also is None else 0.65 * pick + 0.35 * np.asarray(self.also)[:2])
+            return pick
+        if self.lost_at is None:
+            self.lost_at, self._turn_at = t, t + 0.6
+            self.log["lost_times"] += 1
+            if self.xy is not None:  # where it was heading
+                self._aim(self.xy + 0.4 * np.clip(self.velocity, -2, 2))
+        elif t >= self._turn_at:
+            if self._want is not None and self.turned % 2:  # every other time, the way the robot wants to go
+                self._aim(self._want)
+                self._want = None
+            else:
+                self._head(SIDES[self.turned // 2 % len(SIDES)], -0.35)
+            self.turned += 1
+            self._turn_at = t + DWELL
+        self.log["lost_s"] = round(self.log["lost_s"] + 1 / self.rate, 1)
+        return None
+
+    # ---- what may move while it is out of sight
+    def _empty(self, points, share) -> bool:
+        """Whether the floor at these points (n, 2) has just been seen with nothing on it."""
+        n = int(round(np.sqrt(len(self.cells))))
+        k = np.floor((np.asarray(points) - self.cells[0]) / self.CELL + 0.5).astype(int)
+        ok = ((k >= 0) & (k < n)).all(1)
+        k = np.clip(k, 0, n - 1)
+        return float((ok & (self.clock() - self.empty_at[k[:, 0] * n + k[:, 1]] < self.FRESH)).mean()) >= share
+
+    def base_unseen(self, v) -> float:
+        """A creep, if the 40 cm of floor in front of where the base is going are seen to be empty."""
+        r = self.robot
+        if v is None or np.hypot(*v) < 1e-3:  # turning on the spot, which it must be able to do to look behind itself
+            return CREEP
+        x, y, yaw = r.base_pose()
+        mid = np.array([x - 0.257 * np.cos(yaw), y - 0.257 * np.sin(yaw)])
+        u = np.asarray(v, float) / np.hypot(*v)
+        self._want = mid + 0.8 * u
+        ahead = np.stack(np.meshgrid(np.arange(0.40, 0.81, 0.1), np.arange(-0.35, 0.36, 0.1), indexing="ij"), -1).reshape(-1, 2)
+        ok = self._empty(mid + ahead @ np.array([u, [-u[1], u[0]]]), 0.7)
+        self.log["base_waits"] += not ok
+        return CREEP if ok else 0.0
+
+    def arms_unseen(self, points) -> float:
+        """A creep for arms the cat would have to jump for, and for low ones if the floor round the hands is seen to be empty."""
+        low = [p[:2] for p in points if p[2] < HIGH]
+        if not low:
+            return CREEP
+        self._want = np.mean(low, 0)
+        a = np.arange(0, 2 * np.pi, np.pi / 6)
+        ring = np.concatenate([q * np.c_[np.cos(a), np.sin(a)] for q in (0.15, 0.35)])
+        return CREEP if self._empty(np.concatenate([p + ring for p in low]), 0.6) else 0.0

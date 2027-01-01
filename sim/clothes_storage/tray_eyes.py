@@ -223,7 +223,9 @@ class Sight(belief.Belief):
 
         q = least_squares(res, np.zeros(6), x_scale=np.maximum(sd, 1e-3), loss="soft_l1", max_nfev=60).x
         off = float(np.sqrt((res(q)[:-6] ** 2).mean()) * 0.3)
-        return None if off > 1.0 else (*at(q), len(got), off)
+        # One marker in the hand that doesn't fit almost exactly is half hidden, by the drawer or the fold: it put the tray 2 to 5 cm off.
+        # How the hand holds it, from the last good look, is the better guide then.
+        return None if off > (0.15 if held and len(got) == 1 else 1.0) else (*at(q), len(got), off)
 
     def _tray_off(self):
         """For scoring: how far the believed tray is from where it is beside the hand: mm at the handle and at the far end, degrees."""
