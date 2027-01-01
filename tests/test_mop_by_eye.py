@@ -60,6 +60,7 @@ def test_finds_the_mop_it_holds_after_it_has_swung_round(scene):
     b = ctx.world.b
     m, d = b.bm, mujoco.MjData(b.bm)
     d.qpos[:] = b.d.qpos
+    d.qpos[m.joint("base_yaw").qposadr[0]] = 0.0  # it may have turned in the test before
     eye = HeldTool(m)
     x, y, _ = env.robot.base_pose()
 
