@@ -235,6 +235,8 @@ class WandInHand:
         if self.frames is not None:
             self.frames.append(cost)
             return True
+        if self.settled:
+            return False
         got = np.array([cost(q) for q in self.ANGLES])
         if np.isnan(got).all() or np.nanmin(got) > 6.0:
             self.misfits += 1
@@ -293,6 +295,7 @@ class WandInHand:
         return cost
 
     CLEARLY = 1.5  # px
+    settled = False  # measured, and nothing pulls on it any more: single pictures of a rod up beside the head would only spoil it
     misfits = 0  # pictures in a row that show a rod, but not where any small turn would put it
     unsure = False  # the last survey fitted two ways nearly as well
     frames = None  # a list while the head is kept on the lowered rod
@@ -303,22 +306,29 @@ class WandInHand:
         if len(got) < 2 or self.k not in self.w.b.grip:
             return False
 
-        def total(q, lean):
-            v = [g(q, lean) for g in got]
+        def total(q, lean, of=got):
+            v = [g(q, lean) for g in of]
             return 99.0 if np.isnan(v).any() else float(np.mean(v)) + 0.5 * (lean / 0.3) ** 2 + 0.2 * (q / 0.5) ** 2
 
-        def finest(best):
-            for step in (2.0, 1.0):
-                best = min((total(best[1] + i, best[2] + j), best[1] + i, best[2] + j) for i in np.radians([-step, 0, step]) for j in np.radians([-step, 0, step]))
-            return best
+        def finest(tries, n=8):
+            """The best of the n most promising tries, each followed downhill."""
+            out = []
+            for _, q, a in sorted(tries)[:n]:
+                best = (total(q, a), q, a)
+                for step in (2.0, 1.0, 1.0, 0.5):
+                    best = min((total(best[1] + i, best[2] + j), best[1] + i, best[2] + j) for i in np.radians([-step, 0, step]) for j in np.radians([-step, 0, step]))
+                out.append(best)
+            return min(out)
 
-        tries = [(total(q, a), q, a) for q in np.radians(np.arange(-64, 65, 4)) for a in np.radians(np.arange(-32, 33, 4))]
-        best, near = finest(min(tries)), finest(min(t for t in tries if max(abs(t[1]), abs(t[2])) < np.radians(9)))
+        # 2 degrees apart: with 4 the right answer was stepped over (2 degrees off is 8 px at the far end). A few pictures do for that
+        few = got[:: max(1, len(got) // 8)]
+        tries = [(total(q, a, few), q, a) for q in np.radians(np.arange(-64, 65, 2)) for a in np.radians(np.arange(-32, 33, 2))]
+        best, near = finest(tries), finest([t for t in tries if max(abs(t[1]), abs(t[2])) < np.radians(9)])
         # towards the camera and away look much alike, so what was believed stands unless something else fits clearly better
         self.gain = near[0] - best[0]
         self.unsure = 0.4 < self.gain < self.CLEARLY
         if self.gain < self.CLEARLY:
-            best = near
+            best = near if near[0] < 90 else best
         self.fit = best
         if best[0] > 6.0:
             return False
@@ -380,7 +390,7 @@ class WandInHand:
             return False
         # the swinging string hides the thin tip in many pictures. Then the rod looks shorter, as if it leaned further away
         got = got[got[:, 0] > got[:, 0].max() - 0.06]
-        if len(got) < 2:
+        if len(got) < 3 or got.std(axis=0).max() > np.radians(1.5):  # close to the head they can lie 4 to 28 degrees apart
             return False
         c, H = self.w.b._hand(self.w.b.grip[self.k][0])
         self.rest = self._turned(*np.median(got, axis=0))
