@@ -52,7 +52,7 @@ def _goto(ctx, hand, way, ignore, label, facing=None):
     return drive(ctx, plan.base, label)
 
 
-def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), room=0.008, stiff=False):
+def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), room=0.008, stiff=False, refused=()):
     """Like _goto and then on to way[0], for a tool from which something hangs or will hang: stand where the hand does
     the whole way without any joint turning fast (close to the shoulder, or at a joint's end, the hand
     swerves by a centimetre, enough to hit the stand and lose what hangs). `front`: the side
@@ -80,6 +80,8 @@ def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), 
     for turn, b, anew in looks:
         if b != here and r.keep_out is not None and r.keep_out(*b):
             continue
+        if any((not anew or b == here) and np.hypot(b[0] - q[0], b[1] - q[1]) < 0.06 and abs(np.angle(np.exp(1j * (b[2] - q[2])))) < 0.2 for q in refused):
+            continue
         T = rot_about(UP, b[2] - yaw0)
         poses = [(T @ (p - [x0, y0, 0]) + [b[0], b[1], 0], T @ R)] if busy and not anew else []
         z = max(float(p[2]), float(way[0][0][2]))
@@ -101,7 +103,13 @@ def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), 
                     _glide_to(ctx, hand, poses[i])
                     continue
                 leg = np.array([line[i - 1][-1], *line[i]])[:, 1:]  # a quick arm trails off the line that was checked
-                r.move_hands({hand: poses[i]}, max(1.5, float(np.abs(np.diff(leg, axis=0)).sum(0).max()) / 0.6), steps=max(6, len(line[i])))
+                try:
+                    r.move_hands({hand: poses[i]}, max(1.5, float(np.abs(np.diff(leg, axis=0)).sum(0).max()) / 0.6), steps=max(6, len(line[i])))
+                except SelfContactRefused as e:  # the arms would meet from here: try from another spot
+                    if len(refused) > 2:
+                        raise
+                    ctx.note(f"{label}: arms too close", why=str(e))
+                    return _goto_calmly(ctx, hand, way, ignore, label, front, turns, room, stiff, (*refused, r.base_pose()))
         elif not r.swing_to_pose(hand, way[0], carried=item_bodies(ctx, ctx.memory["held"][hand]) if busy else (), joints=line[0][0]):
             continue
         return None

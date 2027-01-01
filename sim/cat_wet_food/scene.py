@@ -214,8 +214,22 @@ def _eyes(ctx, seed, size, cans):
 
     w.lid_moved_to, w.contents = lid_moved_to, contents
     t = ctx.truth
-    for f in ("lid", "food_loose", "lid_open_deg", "amount_in", "beside"):  # listed in PROXIES
+    for f in ("lid", "food_loose", "lid_open_deg", "beside"):  # listed in PROXIES
         setattr(w, f, getattr(t, f))
+
+    def amount_in(item):
+        """Looking in to see how much is there. Food that is no longer in its can is off the map: else it seems to sit
+        between the fingers that hold the empty can."""
+        for c in cans:
+            it = ctx.tools.get(c.name)
+            for f in [f for f in c.food if f in it["attached_bodies"] and not t.inside(f, c.name)]:
+                it["attached_bodies"].remove(f)
+                w.b.child.pop(w._nth(f), None)
+                w.b.hide(w._nth(f))
+        w.b._places()
+        return t.amount_in(item)
+
+    w.amount_in = amount_in
 
 
 def _served(ctx):
