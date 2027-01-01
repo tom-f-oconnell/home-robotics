@@ -45,7 +45,7 @@ Peak force on a cat's body (2 to 5 N/mm, a guess) and on a shin (60 N/mm) held a
 | --- | --- | --- |
 | **Arm lowered at 0.25 m/s**, as the model has it now | 138 to 172 N (31 to 39 lbf), stays | 198 N (45 lbf), stays |
 | Motor turned down to 80 N (18 lbf) | 98 to 102 N (22 to 23 lbf), stays | 119 N (27 lbf), stays |
-| + notices the motor's force | 37 to 51 N (8.3 to 11 lbf) | 119 N (27 lbf) |
+| + notices the motor's force (needs a sensor, the stock lift has none) | 37 to 51 N (8.3 to 11 lbf) | 119 N (27 lbf) |
 | **+ soft strip with switches, 12 mm of give** | **7 to 8 N (1.6 to 1.8 lbf)** | **8 N (1.8 lbf)** |
 | The same at 0.5 m/s | 59 to 103 N (13 to 23 lbf) | 104 N (23 lbf) |
 | **Base at 0.2 m/s**, as now | 228 to 253 N (51 to 57 lbf), stays | 456 N (103 lbf), stays |
@@ -62,7 +62,7 @@ Peak force on a cat's body (2 to 5 N/mm, a guess) and on a shin (60 N/mm) held a
   tell the motor board to brake and back off, and the relay cuts the power half a second later if they are still pressed.
 - **Independent of the computer:** the switches are wired normally closed, so a broken wire counts as a touch, and go to an ESP32 that talks to the
   motor boards itself. It also stops everything if the computer goes quiet for 0.2 s.
-- **AhaRobot's lift firmware has to change.** It slows down at 100 mm/s², which takes 31 cm from 0.25 m/s. On a touch it has to stop at once.
+- **AhaRobot's lift firmware has to change.** It slows down at 100 mm/s², which takes 31 cm from 0.25 m/s. On a touch it has to brake at 10 m/s².
 
 - **The back of the roof has a switch too.** It is one piece with the back skirt, because a cat facing the robot from behind has its head at about 23 cm, above the 20 cm skirt.
 
@@ -92,10 +92,103 @@ The plan needs four more things for these numbers to hold:
 - **The arm has no second line.** Its stepper motor can't feel what it pushes. So the three switches of each strip go on two separate inputs, and before every chore each arm presses its strip against a fixed stop: if a switch doesn't answer, the robot doesn't start.
 - **An arm without power rests on what is under it:** 22 N (4.9 lbf) for the empty right arm and up to 47 N (11 lbf) for the left one with 1.5 kg (3.3 lb), until somebody lifts it. Lift motors with a brake don't help a cat that is already under it.
 
+### Feeling a touch in the lift instead of switches
+
+Strips only feel what is under them. A force sensor in the lift or at the arm's mount feels a touch from below anywhere on the arm. All of this is calculated or simulated
+(`lift_feel.py`, `lift_scheme.py`, `lift_angle.py` and `feel_record.py` in `sim/safety/`), with made-up friction. The cat is 2 to 5 N/mm, pressed against the floor, and the limits are 20 N (4.5 lbf) over 0.1 s and 40 N (9 lbf) at any moment.
+
+**The stock lift feels nothing.** An ESP32 sends step pulses to a stepper driver, 800 a turn for 75 mm of travel. There is no encoder, and the position it reports is only the count of its own pulses. It slips at about 250 N (56 lbf), if its motor is like a common 3 N·m one.
+
+| | What it feels | Arm may come down at | Weak points |
+| --- | --- | --- | --- |
+| Soft strips with switches | Only what is under the strip | 0.24 m/s | Three switches each that can fail unnoticed, so they need a test before every chore |
+| Encoder on the lift motor's shaft | Anything from below on the arm or carriage, through the friction of belt and rail | 0.1 m/s, if friction repeats | 20 N (4.5 lbf) shows as 0.09 degrees. A [cheap magnetic encoder](https://cdn.sparkfun.com/assets/e/d/e/1/d/AS5048_DS000298_4-00.pdf) is up to 0.8 degrees off. Mapped down to a tenth of that, it still reads 11 to 22 N (2.5 to 4.9 lbf) wrong |
+| Force sensor where the belt holds the carriage | The same, without the motor's errors or friction | 0.1 to 0.16 m/s, if friction repeats | Friction of the rail, which changes with how far the arm stretches |
+| **Force sensors between carriage and arm** | Anything from below on the arm, its post or what it holds | **0.16 m/s bare, about 0.35 m/s with 12 mm of plain foam under the arm** | The mount has to carry up to 17 N·m. Nothing felt on the carriage itself |
+
+**Learning the lift's friction and weighing at the start of each move works, if the friction repeats.** What matters is how much it differs from one pass to the next at the same place. The trip is set for at most 1 false alarm in 1,000 moves:
+
+| Friction differs by (standard deviation) | Trips at | Cat over the limit, 0.1 m/s | Cat over the limit, 0.16 m/s |
+| --- | --- | --- | --- |
+| 1 N (0.2 lbf) | 8 N (1.8 lbf) | never | 1 in 1,000 |
+| 2 N (0.4 lbf) | 13 N (2.9 lbf) | 1% | 28% |
+| 3 N (0.7 lbf) | 19 N (4.3 lbf) | 40% | 76% |
+
+- **Weigh by going up 1 cm and back down, not on the way down.** On the way down a cat that is already touching gets weighed as part of the load, and is pressed with about 30 N (6.7 lbf) before the robot notices. Up and down also tells weight and friction apart.
+- **Slow changes of friction** between moves are then taken out. Learn the map only from whole moves without a trip, and never during a move.
+- **A sudden new sticky place** of 15 N (3.4 lbf) trips every time, which is right: stop and call for a person.
+- **The arm's own movement** pulls on the lift with up to 15 N (3.4 lbf) in a recorded glass unloading. It has to be calculated from the joint commands. Worked out to within 20%, there were no false alarms at 10 N (2.2 lbf) and one at 5 N (1.1 lbf).
+- **Putting things down** is a wanted touch. For the last few centimetres over a counter or rack the robot goes slowly and expects it there, and only there.
+- **Sideways pushes don't show** in any of them. The side limits below cover those.
+
+**My pick: force sensors at the mount, plain foam under the arms, and no switches there.** The lift stays limited to 80 N (18 lbf) as the second line. A sensor at the mount also checks itself, because it always has to read the arm's weight: a dead one shows at once.
+
+- **Shape:** two bar load cells an arm, one about 10 cm above the other, lying level from front to back. One end sits on a small shelf from the carriage, the other on one from the arm's plate, and their sum is the vertical force. The pair probably fits
+  with the arm 20 to 25 mm further out (an estimate from AhaRobot's CAD). Not checked: the shelves, the sag at the fingertips, and how much the reading shifts as the arm swings. A "single point" cell, as under shop scales, is made for off-centre loads and could do it alone, but is thicker.
+- **Strength:** 17 N·m over 10 cm is about 170 N (38 lbf) on each cell, along it or across it. Cheap cells [allow only 120%](https://proto-pic.co.uk/wp-content/uploads/2016/05/TAL220_Datasheet.pdf) of their rating, so use 20 to 50 kg (44 to 110 lb) ones and a hard stop beside them.
+- **Speed:** the [NAU7802 amplifier](https://aws.robu.in/wp-content/uploads/2024/04/R101047-NAU7802.pdf) reads 320 times a second, which I expect to be enough for the 12 ms assumed here. The more common HX711 reads 80 times and is too slow for these speeds.
+- **Price:** about $32 an arm: two cells at about [$13](https://www.sparkfun.com/load-cell-10kg-straight-bar-tal220.html) (the 10 kg (22 lb) one; I assume the same for stronger ones) and one [amplifier at $6](https://sparkfun.com/products/15242), before shipping and the bracket.
+- **Mount switch instead of sensors:** a plain switch has to sit above the arm's weight and everything it may carry, 1.5 kg (3.3 lb) or 15 N (3.3 lbf), and the stretched arm's moment changes by more than a touch does. So it would trip late or falsely.
+- **Arm servos:** their ["load"](https://docs.waveshare.com/Memory_Map_Explanation/ST_Servo_Memory_Map_Explanation) is the share of voltage on the motor, not a force. They also report current, in steps of 6.5 mA. Good enough to notice a hand pushed along by the base, if 2 N·m shows, which I haven't tested.
+
+### How long it takes to stop
+
+All estimates until measured. `python -m homebot.limits` prints them, and works out the speed limits from the worst case. Put measured times in `~/.config/homebot/delays.json` and the limits follow.
+
+| From touch to motor | Usually | At worst |
+| --- | --- | --- |
+| Switch settles | 2 ms | 5 ms |
+| ESP32 notices | 1 ms | 2 ms |
+| Message to the motor board (base only) | 0.3 ms | 2 ms |
+| Motor board acts (base only) | 1 ms | 5 ms |
+| Motor current turns round, or the lift motor follows | 2 ms | 5 ms |
+| **Base** | **6 ms** | **19 ms** |
+| **Lift** | **5 ms** | **12 ms** |
+| Base, if the computer had to pass it on | 17 ms | 187 ms |
+
+The fastest that keeps a trapped cat under both limits:
+
+| Delay in all | 5 ms | 10 ms | 20 ms | 30 ms | 50 ms | 100 ms | 200 ms |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Base, m/s | 0.20 | 0.20 | 0.18 | 0.16 | 0.14 | 0.10 | 0.06 |
+| Arm coming down on a strip, lift brakes at 10 m/s² | 0.26 | 0.24 | 0.24 | 0.22 | 0.18 | 0.10 | too slow |
+| The same at 5 m/s² | 0.24 | 0.22 | 0.20 | 0.18 | 0.14 | 0.10 | too slow |
+
+- **So the limits are 0.18 m/s for the base and 0.24 m/s for the arm coming down,** a little less than the 0.2 and 0.25 m/s used in the older tables here.
+- **AhaRobot's lift firmware can't do it.** It brakes at 0.1 m/s², which is too slow at any speed tried. It also has no watchdog: if commands stop, it goes on to the last target.
+- **Standing still needs its own setting on the wheels' motor board:** hold the position with up to about 150 N (34 lbf, an estimate of the tyres' grip). With only the 60 N (13 lbf) for driving, a cat leaning on a back corner turned the standing robot by 50 degrees into a cabinet in simulation. A locked wheel presses on nobody.
+- **The ESP32 has to stop the motors itself.** Through the computer the base would be down to about 0.06 m/s.
+
+From a cat appearing until the base begins to brake, worst case 1 in 1,000, with [estimated](../robot/compute/README.md) camera and computer times and 15% of looks missing the cat:
+
+| | Last sighting is at most this old: usually, 1 in 20, 1 in 1,000 | Cat this far away for the base at 0.4 m/s |
+| --- | --- | --- |
+| OAK-D finds the cat itself, with a Pi 4 or Jetson | 0.24 s, 0.35 s, 0.56 s | 3.0 m (9.8 ft) |
+| Jetson compares pictures with the map | 0.46 s, 0.71 s, 1.1 s | 4.6 m (15 ft) |
+| Raspberry Pi 4 compares pictures with the map | 0.98 s, 1.6 s, 2.6 s | 9.1 m (30 ft) |
+
+**Cameras never make a touch gentler, they only allow more speed.** A Pi 4 without an OAK-D therefore always drives at the touch limits indoors. An OAK-D is worth it for speed, not for force.
+
+### The whole plan in the simulator
+
+`HOMEBOT_PLAN=1` switches it on in any chore: cover, force limits, speed limits from the delays, and stop, back off and wait on a touch ([plan.py](../robot/aharobot/plan.py)). Without a cat, on a spring of 3 N/mm: the base driven at 0.4 m/s presses
+with 16 N (3.6 lbf) over 0.1 s instead of 871 N (196 lbf), and the arm coming down at 0.25 m/s with 8 N (1.8 lbf) instead of 122 N (27 lbf). Simpler than the real thing: the skirt doesn't give, and the strips are felt but aren't there as parts.
+
+### What to measure
+
+| Step | How | Needs |
+| --- | --- | --- |
+| Switch and ESP32 | Strike the switch, log the time from first contact to the output pin with a second ESP32 pin | An ESP32 and a switch |
+| Motor board | ESP32 sends the stop and watches the motor's hall sensors: time until it slows down | Motor board, hub motor with hall sensors, CAN transceiver |
+| Camera | Film a light that the computer switches on, and log when the detector answers. 1,000 times, with the planner running | Camera and the computer |
+| Load cell | Drop 0.5 kg (1.1 lb) on it, time until the ESP32 sees 5 N (1.1 lbf) | Load cell and amplifier |
+| Lift's friction | Raise and lower it 20 times at 0.1 and 0.2 m/s, empty, loaded and with the arm stretched out, with a load cell in the belt. **Decides the encoder and belt options: 2 N (0.4 lbf) from pass to pass is the limit** | A lift |
+| Lift braking | Stop it from 0.25 m/s at 10 m/s², see if it loses steps | A lift |
+| Force on a soft block | Load cell under foam, arm coming down and base driving against it | The robot |
+
 ### How fast, when the robot rarely looks for the cat
 
-A Raspberry Pi 4 alone is expected to manage about 2 looks a second ([computer options](../robot/compute/README.md)). An OAK-D camera that watches by itself might do 10, but would miss more, so plan with 5. Neither is measured.
-Looking faster mainly shortens the distance at which the robot has to slow down:
+Before the numbers above, I planned with regular looks that never fail. Looking faster mainly shortens the distance at which the robot has to slow down:
 
 | Cat in view at least this far away, so a full-speed move can stop before a running cat (3 m/s) arrives | 2 looks a second (Pi 4) | 5 (Pi 4 with OAK-D) | 10 |
 | --- | --- | --- | --- |
@@ -108,8 +201,8 @@ Looking faster mainly shortens the distance at which the robot has to slow down:
 | | At most | Why |
 | --- | --- | --- |
 | Hand or forearm below 75 cm | 0.25 m/s | No strip at the side, but the stock arm is weak there: 15 to 20 N (3.4 to 4.5 lbf) on a cat against a wall, even if it goes on pushing. At 0.5 m/s it's up to 44 N (9.9 lbf) |
-| Arm coming down | 0.25 m/s | The strip under it |
-| Base | 0.2 m/s | The skirt's switches |
+| Arm coming down | 0.24 m/s | The strip under it |
+| Base | 0.18 m/s | The skirt's switches |
 | Base, first 30 cm after every stop | 0.1 m/s | A cat may sit in a blind spot beside or behind it. With the switches: 7 to 8 N (1.6 to 1.8 lbf) |
 | Base with a low hand out beyond the skirt | 0.1 m/s, and stop when the servos' load jumps | Otherwise the hand pushes with up to 83 N (19 lbf), and the skirt doesn't feel it. With the load watched: 9 to 14 N (2 to 3.1 lbf). Better still, lift the hand or fold it in |
 

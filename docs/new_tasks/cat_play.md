@@ -81,7 +81,7 @@ the touch. Against the same collision with the base standing it is right to with
 wall counts fully as the robot's (301 N / 68 lbf without switches or a wheel limit).
 
 With exact positions and bold cats, 12 runs (five layouts on `tall_onepost` with and without the cover, two on `pitch_onepost` with it): the cat made up
-to 186 N (42 lbf) over 0.1 s by itself, and the robot added 0 N in every run, because it was standing still by then.
+to 186 N (42 lbf) over 0.1 s by itself, and the robot added 0 N (0 lbf) in every run, because it was standing still by then.
 
 ### With the whole safety plan
 
@@ -90,7 +90,7 @@ limits that follow from estimated delays of sensing, computing and braking. `tal
 
 | Looks for the cat | Rooms passed | Most the robot added |
 | --- | --- | --- |
-| 10 a second | 8 of 8, six with a bold cat | 0 N |
+| 10 a second | 8 of 8, six with a bold cat | 0 N (0 lbf) |
 | 2 a second (`HOMEBOT_LOOK_S=0.5`, as estimated for a Raspberry Pi 4) | 4 of 4, three with a bold cat | 6 N (1.3 lbf) |
 
 Before one fix only 2 of 4 passed. The 60 N (13 lbf) wheel limit also applied to a robot that stood still, so a cat leaning on a rear corner slowly turned it into the
