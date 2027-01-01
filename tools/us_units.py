@@ -20,7 +20,7 @@ SEP = r" ± | to | and | or |, |/| / |-|–"
 FIGURE = re.compile(rf"(?<![\w.,·^$-])(?P<nums>(?:{NUM})(?:(?:{SEP})(?:{NUM}))*)(?P<gap>\s*)(?P<unit>kg|kN|N)\b"
                     r"(?!\s?[·*/]\s?[a-z]|\s(?:cm|mm|m)\b|-)")
 PER = {"kg": ("lb", 2.204623), "N": ("lbf", 0.2248089), "kN": ("lbf", 224.8089)}
-DONE = re.compile(r"\*{0,2}\s*(?:\(|/ )(?:about |~)?[\d.,]+(?:[^()|]{0,40}?[\d.,]+)?\s*(?:lb|lbf)\b")
+DONE = re.compile(r"\*{0,2}\s*(?:\(|/ |= )(?:about |~)?[\d.,]+(?:[^()|]{0,40}?[\d.,]+)?\s*(?:lb|lbf)\b")
 
 
 def convert(num, unit):
@@ -57,7 +57,7 @@ def figures(text):
     for m in FIGURE.finditer(prose):
         after = prose[m.end():m.end() + 70]
         before = prose[max(0, m.start() - 12):m.start()]
-        if DONE.match(after) or re.search(r"lbf? (?:\(|/ )(?:about )?$", before):
+        if DONE.match(after) or re.search(r"lbf? (?:\(|/ |= )(?:about )?$", before):
             continue
         unit = m["unit"]
         nums = re.sub(NUM, lambda n: convert(n[0], unit), m["nums"])

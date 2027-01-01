@@ -128,6 +128,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `sim/detergent/` | One dose of detergent: press the jug's tap, carry the cup, pour it into the washer (MuJoCo, CPU is fine) |
 | `homebot/` | Learning new tasks: skill library, house tool list, run recorder and reports, MCP server for an LLM |
 | `homebot/practice/` | Grasp practice for the robot with laundry and dishes: self-resetting sessions, recording, learning from the recordings, 3D scans of dishes |
+| `tools/us_units.py` | Adds lb after kg and lbf after N in the docs (`--fix`), or lists where they are missing |
 | `tests/` | Fast tests for `homebot/` and the robot models (`python -m pytest tests -q`) |
 | [`BUYING_GUIDE.md`](BUYING_GUIDE.md) | What to order, one step at a time, with links, sizes and totals |
 | [`docs/custom-arms.md`](docs/custom-arms.md) | The other robot design, with new arms, side by side with this one |
