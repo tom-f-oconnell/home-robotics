@@ -220,10 +220,14 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
             return SkillResult(False, [Check("open_floor", False, source="robot")], "no_room")
         fail = None
         for _, share, b in spots[:6]:
-            fail = drive(ctx, b, "to the open floor")
+            for _ in range(4):  # a cat that stands in the way moves on sooner or later: the rod is up, so there is nothing to play with
+                fail = drive(ctx, b, "to the open floor")
+                if fail is None or "cat in the way" not in str(fail.outputs):
+                    break
+                r.wait(8.0)
             if fail is None:
                 break
-            if "clear route" not in str(fail.outputs):
+            if "clear route" not in str(fail.outputs) and "cat in the way" not in str(fail.outputs):
                 return fail
         if fail is not None:
             return fail

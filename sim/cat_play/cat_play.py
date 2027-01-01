@@ -141,7 +141,7 @@ def setup(seed, run_dir, mood=None):
             break
     mood = mood or os.environ.get("CAT_MOOD") or MOOD_OF_SEED[seed % len(MOOD_OF_SEED)]
     xml = room.mjcf(extra_worldbody=cw.mjcf(wand_at, clip=os.environ.get("CAT_WAND_CLIP", "1") != "0") + Cat.mjcf(xy, yaw=0.0),
-                    extra_top=f"<tendon>{cw.tendon(os.environ.get('CAT_STRING') or 'plain')}</tendon><equality>{Cat.hold_equality('cat_toy')}</equality>")
+                    extra_top=f"<tendon>{cw.tendon(os.environ.get('CAT_STRING') or 'rubber')}</tendon><equality>{Cat.hold_equality('cat_toy')}</equality>")
     os.environ["HOMEBOT_REAR_CAM"] = "1"  # the robot can't turn round everywhere, and the cat likes to sit behind it
     env = SimpleEnv(xml, start=start, robot=robot, seed=seed, keep_out=room.keep_out)
     os.environ.pop("HOMEBOT_REAR_CAM")

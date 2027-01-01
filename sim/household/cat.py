@@ -27,6 +27,8 @@ import numpy as np
 
 MASS = 4.5
 SOFT = 'priority="1" solref="0.08 1" solimp="0.1 0.95 0.06"'  # fur and flesh give a few cm (a guess); rigid, a walking cat "hit" the base with 180 N
+# a tail bends out of the way: as a stiff rod it wedged the cat between a table and the robot. Now it pushes back with a few N
+TAIL = 'priority="1" solref="-0.45 -0.5" solimp="0.5 0.5 0.01"'
 RUN, TROT, STALK = 3.0, 1.0, 0.25  # m/s: burst, walk to somewhere, creep
 REACH = 0.7  # m: it takes no notice of a toy higher than this (a real one would climb after it)
 PUSH = 35.0  # N: the most its feet push with (0.8 of its weight)
@@ -56,7 +58,7 @@ class Cat:
   <joint name="cat_z" type="slide" axis="0 0 1"/><joint name="cat_yaw" type="hinge" axis="0 0 1" damping="0.05"/>
   <geom name="cat_torso" type="capsule" size="0.075" fromto="-0.12 0 0.17 0.13 0 0.17" mass="{MASS - 0.5}" rgba="{rgba}" friction="0.3 0.005 0.0001" {SOFT}/>
   <geom name="cat_head" type="sphere" size="0.05" pos="0.24 0 0.23" mass="0.4" rgba="{rgba}" friction="0.3 0.005 0.0001" {SOFT}/>
-  <geom name="cat_tail" type="capsule" size="0.012" fromto="-0.19 0 0.18 -0.42 0 0.10" mass="0.1" rgba="{rgba}" friction="0.3 0.005 0.0001" {SOFT}/>
+  <geom name="cat_tail" type="capsule" size="0.012" fromto="-0.19 0 0.18 -0.42 0 0.10" mass="0.1" rgba="{rgba}" friction="0.3 0.005 0.0001" {TAIL}/>
   <geom type="sphere" size="0.012" pos="0.225 0.03 0.28" {vis}/><geom type="sphere" size="0.012" pos="0.225 -0.03 0.28" {vis}/>
   <geom type="sphere" size="0.007" pos="0.285 0.018 0.24" contype="0" conaffinity="0" mass="0" rgba="0.1 0.3 0.1 1"/>
   <geom type="sphere" size="0.007" pos="0.285 -0.018 0.24" contype="0" conaffinity="0" mass="0" rgba="0.1 0.3 0.1 1"/>
