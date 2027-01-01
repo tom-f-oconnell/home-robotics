@@ -13,6 +13,8 @@ import dresser as dr  # noqa: E402
 import socks  # noqa: E402
 import storage_map as sm  # noqa: E402
 
+ROBOTS = ("tall_onepost", "pitch_onepost")
+
 
 @pytest.fixture(scope="module", autouse=True)
 def base_limits_put_back():
@@ -159,3 +161,42 @@ def test_neat_pile_starts_untangled(grip):
     import tangle_check as tc
     v, tri, *_ = cb.folded(0.28, 0.25, 0.01, 0.0, grip)
     assert len(tc.crossings(v, tri, tc.edges_of(tri))) == 0
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_finds_tray_and_fold_by_camera(robot):
+    """From printed markers on the tray's handle and from what differs from a picture of the empty tray."""
+    from tray_eyes import Sight
+
+    home = dr.random_home(65)
+    w = dr.World(65, robot, "tshirt", home, tray="back", lies=(0.008, -0.015, np.radians(3)))
+    w.reset(base=(dr.TABLE_X - 0.05, -0.62, np.pi / 2))
+    s = Sight(w, 65)
+    try:
+        s.since = 9.0
+        assert s.eyes(None)
+        assert np.hypot(*s.off()[:2]) < 0.015
+        assert s.look_tray()
+        assert max(s.log[-1]["off"]) < 15
+        assert s.find_garment(s.picture_empty())
+        g, t = w.m.body("garment").id, w.m.body("tray").id
+        true = w.d.xmat[t].reshape(3, 3).T @ (w.d.xpos[g] - w.d.xpos[t])
+        assert np.linalg.norm(s.on_tray[0] - true) < 0.012  # about 1 cm when only one of the markers shows
+    finally:
+        s.close()
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_learns_where_clothes_go_without_labels(robot):
+    _, n, notes = sm.one_home((20, robot, True))
+    assert n["place"] == n["types"] and n["style"] == n["types"], notes
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_pairs_socks_from_the_robots_camera(robot):
+    import socks_eval
+
+    _, _, truth, F, n, pairs = socks_eval.scene(("mixed", 1, 0.5, robot))
+    good, wrong, _, _ = socks_eval.judge(truth, F)
+    assert -1 not in truth and len(truth) == n
+    assert wrong == 0 and good >= 2
