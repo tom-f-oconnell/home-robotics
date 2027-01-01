@@ -96,6 +96,49 @@ def _spot(ctx, W, need=0.9):
     return out, None
 
 
+@skill(start="it is roughly known where the item is kept",
+       success="the item was seen, and the map has it where it was seen",
+       recovery="look from another place; ask where it is", status="candidate", tags=("look",))
+def find_by_camera(ctx: Context, item: str, above: float = 0.0, turn_base_over_deg: float = 60.0):
+    """Look for an item where it is usually kept: turn the base if it is too far to the side for the head, point
+    the head at a place `above` metres over it, and take a picture. Looks a little to either side if it isn't there. Does
+    nothing when the robot is told where things are."""
+    if not hasattr(ctx.world, "look"):
+        return SkillResult(True, [Check("told_where_it_is", None, source="sim_state")])
+    from ..wand_eyes import aim_head
+
+    r, w = ctx.robot, ctx.world
+    w.marks().calibrate()
+    w.marks().b.since = max(w.marks().b.since, 1.0)  # it may have been put down here: make sure of its own place first
+    w.arrived()
+    p0 = w.pose(item)[0]
+    x0, y0, yaw0 = r.base_pose()
+    tries, moved = 0, 0
+    far = [(x0, y0)]  # from here, and if it can't be seen from here, from other places 1.1 to 1.9 m away from it
+    far += sorted(((p0[0] + q * np.cos(a), p0[1] + q * np.sin(a)) for q in (1.2, 1.5, 1.8) for a in np.arange(-np.pi, np.pi, np.pi / 8)),
+                  key=lambda c: np.hypot(c[0] - x0, c[1] - y0))
+    for x, y in far:
+        to = np.arctan2(p0[1] - y, p0[0] - x)
+        if (x, y) != (x0, y0) or abs(_wrap(to - r.base_pose()[2])) > np.radians(turn_base_over_deg):
+            ways = [to + near for near in (0.0, 0.5, -0.5, 1.0, -1.0) if r.keep_out is None or not r.keep_out(x, y, _wrap(to + near))]
+            if not ways or drive(ctx, (x, y, _wrap(ways[0])), "to have a look"):
+                continue
+            moved += 1
+        v = p0[:2] - np.array(r.base_pose()[:2])
+        out = np.array([-v[1], v[0]]) / max(np.linalg.norm(v), 1e-6)
+        for side in (0.0, 0.4, -0.4):
+            aim_head(w, p0 + [*(side * out), above])
+            tries += 1
+            if w.look(item, turn=False)[item]:
+                q, R = w.pose(item)
+                if "pos" in ctx.tools.get(item).get("location", {}):  # so this is where it is kept
+                    ctx.tools.set_location(item, q, float(np.degrees(np.arctan2(R[1, 0], R[0, 0]))))
+                return SkillResult(True, [Check("item_seen", True, tries, source="perception")], None, {"at": w.pose(item)[0].round(3).tolist()})
+        if moved >= 3:
+            break
+    return SkillResult(False, [Check("item_seen", False, tries, source="perception")], "not_seen")
+
+
 @skill(start="the hand holds the wand by its handle; robot.guard is a CatGuard",
        success="the robot kept its limits (base still, rod and toy speeds), ended on a catch or on the cat leaving, "
                "and holds the wand with the toy free",

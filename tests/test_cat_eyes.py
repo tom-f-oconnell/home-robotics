@@ -1,0 +1,98 @@
+"""Following the cat, and finding the wand, in pictures with faults and mounting error (homebot/cat_eyes.py, wand_eyes.py)."""
+import os
+import sys
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(REPO), str(REPO / "sim" / "household")]
+warnings.filterwarnings("ignore")
+os.environ.setdefault("MUJOCO_GL", "egl")
+
+import cat_wand as cw  # noqa: E402
+from cat import Cat  # noqa: E402
+
+from homebot.animals import CREEP, CatGuard  # noqa: E402
+from homebot.cat_eyes import CatSight, FloorEyes  # noqa: E402
+from homebot.simple_env import OPTION, SimpleEnv, make_context  # noqa: E402
+from homebot.wand_eyes import WandFinder, aim_head, head_angles  # noqa: E402
+
+FLOOR = ('<light pos="0 0 3" diffuse="0.7 0.7 0.7"/><light pos="3 0 3" diffuse="0.5 0.5 0.5"/><light pos="0 0 4" dir="0 0 -1" directional="true" diffuse="0.5 0.5 0.5"/><geom name="floor" type="plane" size="6 6 0.1" rgba="0.6 0.5 0.4 1"/>'
+         '<body name="box" pos="2.2 -0.9 0.3"><geom type="box" size="0.2 0.3 0.3" rgba="0.5 0.3 0.2 1"/></body>')
+ROBOTS = ("tall_onepost", "pitch_onepost")
+
+
+def make(robot, xy, seed=1):
+    env = SimpleEnv(f"<mujoco>{OPTION}<worldbody>{FLOOR}{Cat.mjcf(xy)}</worldbody></mujoco>", robot=robot, eyes=True, seed=seed)
+    cat = Cat(env.model, env.data, seed=0, mood="still")
+    ctx = make_context(env)
+    ctx.world.believe_joint("cat_z", -5.0)
+    watch = CatSight(FloorEyes(ctx.world, ("cat",)), env.robot)
+    env.robot.guard = CatGuard(watch, env.robot)
+    return ctx, env, cat, watch
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_the_cat_is_found_by_camera_and_kept_in_the_picture(robot):
+    _, env, cat, watch = make(robot, (1.9, 0.5))
+    assert watch.xy is None
+    env.robot.wait(1.0)
+    assert watch.age < 0.6 and np.linalg.norm(watch.xy - cat.pos[:2]) < 0.20
+    pan = float(env.robot.d.actuator("head_pan").ctrl[0])
+    env.data.qpos[env.model.joint("cat_y").qposadr[0]] -= 0.6  # to the right: the head has to follow
+    env.robot.wait(1.2)
+    assert watch.age < 0.6 and np.linalg.norm(watch.xy - cat.pos[:2]) < 0.25
+    assert env.robot.d.actuator("head_pan").ctrl[0] > pan + 0.1
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_out_of_sight_the_base_creeps_over_seen_floor_only(robot):
+    _, env, _, watch = make(robot, (-2.0, 0.0))  # behind the robot, where the head can't look
+    guard = env.robot.guard
+    env.robot.wait(0.3)
+    assert watch.age == float("inf")
+    assert guard.base_speed((-0.1, 0.0)) == 0.0  # backwards, unseen
+    for _ in range(12):
+        ahead = guard.base_speed((0.1, 0.0))
+        if ahead:
+            break
+        env.robot.wait(0.3)
+    assert ahead == CREEP
+    assert guard.base_speed((-0.1, 0.0)) == 0.0
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_the_wand_is_found_in_its_holder(robot):
+    at = (1.3, 0.4, 0.9 + cw.BLOCK_H + 0.004)
+    shelf = '<body name="shelf" pos="1.4 0.4 0.45"><geom type="box" size="0.2 0.6 0.45" rgba="0.7 0.7 0.7 1"/></body>'
+    env = SimpleEnv(f"<mujoco>{OPTION}<worldbody>{FLOOR}{shelf}{cw.mjcf(at)}</worldbody><tendon>{cw.TENDON}</tendon></mujoco>",
+                    robot=robot, eyes=True, seed=2)
+    item = dict(id="cat_wand", sim_body="cat_wand", attached_bodies=["cat_toy"], location=dict(pos=list(at), known=True),
+                features=dict(tip=dict(pos=[0, 0, cw.LENGTH]), string_m=cw.STRING, toy="cat_toy",
+                              rod=dict(colour=[0.15, 0.35, 0.75], radius=0.004, **{"from": cw.HANDLE_L})))
+    ctx = make_context(env, [item])
+    w = ctx.world
+    env.robot.wait(0.3)
+    p, R = w.pose("cat_wand")
+    w.place("cat_wand", p + [0.02, 0.12, 0], R)
+    w.finders["cat_wand"] = WandFinder(w, "cat_wand", "wand_cup")
+    w.marks().calibrate()
+    aim_head(w, w.pose("cat_wand")[0] + [0, 0, 0.45])
+    assert w.miss("cat_wand")[0] > 80
+    assert w.look("cat_wand", turn=False)["cat_wand"]
+    assert w.miss("cat_wand")[0] < 25
+
+
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_head_angles_point_the_camera(robot):
+    env = SimpleEnv(f"<mujoco>{OPTION}<worldbody>{FLOOR}</worldbody></mujoco>", robot=robot, eyes=False)
+    r = env.robot
+    for goal in ((1.5, 0.8, 0.1), (1.0, -1.2, 0.9)):
+        r.d.actuator("head_pan").ctrl[0], r.d.actuator("head_tilt").ctrl[0] = head_angles(r.m, r.d, r.base_pose()[2], goal)
+        r.wait(1.0)
+        c = r.m.camera("head_cam").id
+        v = np.array(goal) - r.d.cam_xpos[c]
+        assert -r.d.cam_xmat[c].reshape(3, 3)[:, 2] @ v / np.linalg.norm(v) > np.cos(np.radians(6))

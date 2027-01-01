@@ -82,7 +82,8 @@ def item(wall_xy, yaw) -> dict:
     return {
         "id": "swiffer_wetjet", "name": "Swiffer WetJet mop", "kind": "tool", "sim_body": "wetjet",
         "location": {"room": "hall", "place": "fork on the wall beside the doorway", "frame": "world",
-                     "pos": [x, y, z], "yaw_deg": math.degrees(yaw), "lean_deg": math.degrees(LEAN), "known": True},
+                     "pos": [x, y, z], "yaw_deg": math.degrees(yaw), "lean_deg": math.degrees(LEAN), "known": True,
+                     "rests_at": [x + FORK_S * math.sin(LEAN) * math.cos(yaw), y + FORK_S * math.sin(LEAN) * math.sin(yaw), z + FORK_S * math.cos(LEAN)]},
         "size_m": [0.032, 0.028, LENGTH],
         "uses": ["mopping hard floors"],
         "grasp_points": {"grip": {"pos": [0, 0, GRIP_S], "approach": [1, 0, 0], "opening": [0, -1, 0]}},

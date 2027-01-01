@@ -25,9 +25,12 @@ from homebot.core import Check  # noqa: E402
 from homebot.simple_env import SimpleEnv, at_home_check, common_checks, make_context  # noqa: E402
 
 MOOD_OF_SEED = ("playful", "bold", "grabby", "lazy", "playful", "bold")  # a cat's mood goes with the layout, unless $CAT_MOOD
+MISLAID = (0.10, 0.02, np.radians(3))  # m along the cabinet, m, rad, 1 sigma: how far the wand's holder is from where the robot last saw it
+SKEW = np.radians(3)  # 1 sigma: how far from square to the cabinet the holder really stands
 PROXIES = (
     "the cat is a sliding capsule body with made-up rules; whether a real cat would play is not tested",
-    "cat, toy and wand positions come from the simulator (the cat's with 4 cm noise, 0.15 s delay and 10% missed looks), not from a camera",
+    "unless the robot goes by its cameras (HOMEBOT_EYES=1), cat, toy and wand positions come from the simulator (the cat's with 4 cm noise, 0.15 s delay and 10% missed looks)",
+    "by camera: the pictures are drawn, with a plain cat of one strong colour; colours of wand and toy are known; which finger touches what still comes from the simulator",
     "the string is only a length limit: it cannot tangle, wrap round the cat or be bitten through",
     "the wand is already extended; its bend, string length and handle thickness are guesses",
     "a caught toy is pinned to the cat's paws; claws in the string and biting the rod are not simulated",
@@ -131,14 +134,34 @@ def setup(seed, run_dir, mood=None):
         "grasp_points": {# from 25 degrees below level, so that the hand can still tip forward past straight down when
                          # the rod points at the floor; which way round the fingers go decides whether the stock wrist gets there
                          "side": {"pos": [0, 0, cw.GRASP_Z], "approach": [0, -0.906, 0.423], "opening": [-1, 0, 0], "exact_roll": True}},
-        "features": {"tip": {"pos": [0, 0, cw.LENGTH]}, "string_m": cw.STRING, "toy": "cat_toy"},
+        "features": {"tip": {"pos": [0, 0, cw.LENGTH]}, "string_m": cw.STRING, "toy": "cat_toy",
+                     "rod": {"colour": [0.15, 0.35, 0.75], "from": cw.HANDLE_L, "radius": 0.004}, "toy_looks": {"colour": [0.9, 0.15, 0.35], "radius": cw.TOY_R}},
         "limits": ["Put away after play, out of the cat's reach: the string is a swallowing hazard."]}]
     ctx = make_context(env, items, run_dir, cameras=("overview", "top", "head_cam"), video_cams=("overview", "top"),
                        tracked=("cat_wand", "cat_toy", "cat"), contact_bodies={"left": ["cat_wand"], "right": ["cat_wand"]},
                        layout={"seed": seed, "mood": mood, "room": [round(room.length, 2), round(room.width, 2)], "cat_start": [round(float(v), 2) for v in xy]})
     ctx.memory["room"] = room
     env.hooks += [cat.step, meter.step]
-    watch = CatWatch(lambda: cat.pos[:2], lambda: float(d.time), seed=seed)
+    if env.belief is None:
+        watch = CatWatch(lambda: cat.pos[:2], lambda: float(d.time), seed=seed)
+    else:  # the robot goes by its cameras: it has never seen the cat, and only knows roughly where the wand is kept
+        from homebot.cat_eyes import CatSight, FloorEyes
+        from homebot.wand_eyes import WandFinder, WandInHand, aim_head
+
+        w, b = ctx.world, env.belief
+        w.believe_joint("cat_z", -5.0)
+        b.shift_real("wand_cup", 0, 0, SKEW * np.random.default_rng(700 + seed).standard_normal(), ("cat_wand", "cat_toy"))
+        w.place("cat_wand", *ctx.truth.pose("cat_wand"))
+        w.mislay("cat_wand", MISLAID)
+        p, was = w.pose("cat_wand")[0], b.bd.body("wand_cup").xpos.copy()
+        b.believe("wand_cup", *(p - was)[:2], 0.0)
+        items[0]["location"]["pos"] = [round(float(v), 4) for v in (*p[:2], wand_at[2])]
+        w.finders["cat_wand"] = WandFinder(w, "cat_wand", "wand_cup", seed)
+        held = WandInHand(w, "cat_wand", seed)
+        watch = CatSight(FloorEyes(w, ("cat", "cat_toy", "cat_wand")), env.robot, on_frame=held)
+        # look at the middle of the rod's lower half, not at its foot
+        w.turn_to = lambda points, cam="head_cam": aim_head(w, np.reshape(points, (-1, 3)).mean(0) + [0, 0, 0.35])
+        env.props.update(watch=watch, wand_eyes=held)
     env.robot.guard = CatGuard(watch, env.robot)
     env.robot.wait(0.5)
     return ctx, env, ctx.rec
