@@ -1,10 +1,19 @@
 """Candidate: sift lumps out of a tray of loose grains with a slotted scoop."""
 
+import cv2
 import numpy as np
 
 from homebot.core import Check, SkillResult, skill
+from homebot.eyes import look, sees
 from homebot.robot import rot_about
-from homebot.skills.manipulation import _tool_hand_pose, carried_bodies, drive, holding_checks, item_bodies, park_idle
+from homebot.skills.manipulation import (
+    _tool_hand_pose,
+    carried_bodies,
+    drive,
+    holding_checks,
+    item_bodies,
+    park_idle,
+)
 
 
 def _tilt(heading, deg):
@@ -42,72 +51,197 @@ class _Scoop:
         return _tool_hand_pose(self.rel, np.asarray(at, float) - R @ getattr(self, point), R)
 
 
-def _stroke(s, c, size, heading, end, surface, floor, steep=38, sink=0.0):
-    """Hand poses for one scoop: nose down in behind the lump, forward along the tray's floor
-    under it, then turn the nose up through the bed while the hand sinks by `sink` (as far as the arm gets down): level before it
-    leaves the bed, or the lump slides off the front."""
+def _rise(s, last, heading, steep, sink):
+    """Turn the nose up through the bed while the hand sinks by `sink` (as far as the arm gets down): level before
+    it leaves the bed, or a lump slides off the front. Then up over the bed, nose high, to shake it."""
     u = np.array([np.cos(heading), np.sin(heading), 0.0])
-    at = lambda along, z: np.array([c[0], c[1], 0.0]) + u * along + [0, 0, z]  # noqa: E731
-    r, low = float(size[0]), floor + 0.011
-    # In along the scoop's own axis, which takes the least force, as deep as still passes under the
-    # lump's near edge; then the rest of the way along the floor.
-    t = np.tan(np.radians(steep))
-    under = float(np.clip((c[2] - size[2] - 0.003 - low) / t - 0.7 * r, -r - 0.022, end - 0.01))
-    back = (surface + 0.03 - low) / t
-    dig = [s.hand(at(under - back, surface + 0.03), heading, steep), s.hand(at(under, low), heading, steep),
-           s.hand(at((under + end) / 2, low), heading, steep - 5), s.hand(at(end, low), heading, steep - 8)]
-    pivot = dig[-1][0] - _tilt(heading, steep - 8) @ (s.rel[0] - s.tip)  # tip position at the end of the push
-    grip = pivot - _tilt(heading, steep - 8) @ s.tip  # scoop's own origin: stays about where it is while the nose comes up
-    rise = []
-    for deg, up in ((0.6 * steep - 5, 0.012 - sink), (0.3 * steep - 6, 0.005 - sink), (-8, 0.012 - sink)):
+    pivot = last[0] - _tilt(heading, steep) @ (s.rel[0] - s.tip)  # where the tip is at the end of the push
+    grip = pivot - _tilt(heading, steep) @ s.tip  # scoop's own origin: stays about where it is while the nose comes up
+    out = []
+    for deg, up in ((0.6 * steep, 0.012 - sink), (0.3 * steep - 3, 0.005 - sink), (-8, 0.012 - sink)):
         R = _tilt(heading, deg)
         # draw the hand back as the nose comes up, or the tip swings forward into the tray's wall
-        ahead = float((grip + R @ s.tip - pivot) @ u)
-        rise.append(_tool_hand_pose(s.rel, grip + [0, 0, up] - u * max(0.0, ahead), R))
-    # nose up while it is shaken, so that the lump works its way back into the basket
-    top = _tool_hand_pose(s.rel, grip + [0, 0, 0.06 - sink] - u * max(0.0, ahead), _tilt(heading, -18))
-    return dig, rise, top
+        ahead = max(0.0, float((grip + R @ s.tip - pivot) @ u))
+        out.append(_tool_hand_pose(s.rel, grip + [0, 0, up] - u * ahead, R))
+    return out, _tool_hand_pose(s.rel, grip + [0, 0, 0.06 - sink] - u * ahead, _tilt(heading, -18))
+
+
+class _Tray:
+    """Where the tray is, and which parts of its bed the scoop has been through (1 cm cells, in the tray's own axes)."""
+
+    EDGE = 0.02  # nothing worth scooping has its middle closer to a wall than this
+
+    def __init__(self, ctx, item):
+        self.item, self.lit = item, ctx.tools.get(item)["litter"]
+        self.find(ctx)
+        n = np.ceil(2 * (self.hs - self.EDGE) / 0.01).astype(int)
+        ax = [np.linspace(-h + self.EDGE, h - self.EDGE, k) for h, k in zip(self.hs, n)]
+        self.cells = np.stack(np.meshgrid(*ax, indexing="ij"), -1).reshape(-1, 2)
+        self.todo = np.ones(len(self.cells), bool)
+
+    def find(self, ctx):
+        self.mid, self.hs, self.R = ctx.world.container_opening(self.item)
+        z = float(ctx.world.pose(self.item)[0][2])
+        self.surface, self.low = z + self.lit["surface_z"], z + self.lit["floor_z"] + 0.011
+        self.yaw = float(np.arctan2(self.R[1, 0], self.R[0, 0]))
+
+    def fits(self, s, tip, h, deg):
+        """Whether the scoop, and the fingers on it, stay off the walls with its tip there (in the tray's axes)."""
+        q = np.array([*tip, self.low - self.mid[2]]) + (s.corners - s.tip) @ _tilt(h, deg).T
+        return not np.any(np.abs(q[q[:, 2] < 0.008][:, :2]) > self.hs - 0.006)
+
+
+class _Lane:
+    """One straight pass through the bed: heading h in the tray's axes, `side` metres left of its middle."""
+
+    def __init__(self, t, s, h, side, steep):
+        self.h, self.side, self.steep = h, side, steep
+        self.u, self.v = np.array([np.cos(h), np.sin(h)]), np.array([-np.sin(h), np.cos(h)])
+        x = np.arange(-0.32, 0.32, 0.01)
+        ok = [v for v in x if t.fits(s, self.u * v + self.v * side, h, steep)]
+        self.ok = bool(ok)
+        if not ok:
+            return
+        self.start = ok[0]
+        self.end = max([v for v in x if v >= ok[0] and t.fits(s, self.u * v + self.v * side, h, steep - 5)])
+        self.ok = self.end - self.start > 0.05
+        w = s.corners[:, 1].max() - 0.014
+        along, across = t.cells @ self.u, t.cells @ self.v - side
+        self.cells = (along > self.start + 0.015) & (along < self.end) & (np.abs(across) < w)
+
+    def poses(self, t, s, sink):
+        """Hand poses: nose down into the bed along the scoop's own axis, which takes the least force; forward
+        along the tray's floor; then up (see _rise)."""
+        h = self.h + t.yaw
+        at = lambda along, z: np.append((t.mid + t.R @ np.append(self.u * along + self.v * self.side, 0.0))[:2], z)
+        back = (t.surface + 0.03 - t.low) / np.tan(np.radians(self.steep))
+        n = max(2, int(np.ceil((self.end - self.start) / 0.10)))
+        dig = [s.hand(at(self.start - back, t.surface + 0.03), h, self.steep), s.hand(at(self.start, t.low), h, self.steep)]
+        dig += [s.hand(at(v, t.low), h, self.steep - 5) for v in np.linspace(self.start, self.end, n + 1)[1:]]
+        rise, top = _rise(s, dig[-1], h, self.steep - 5, sink)
+        return dig, rise, top
+
+
+def _lanes(t, s):
+    out = []
+    for deg in range(0, 360, 15):
+        h = np.radians(deg)
+        room = abs(np.sin(h)) * t.hs[0] + abs(np.cos(h)) * t.hs[1] - s.corners[:, 1].max() - 0.008
+        for steep in (38, 48):
+            for side in np.linspace(-room, room, int(np.ceil(2 * room / 0.085)) + 1):
+                lane = _Lane(t, s, h, side, steep)
+                if lane.ok:
+                    lane.liking = (1.0 if deg % 90 == 0 else 0.8) * (1.0 if steep == 38 else 0.7)
+                    out.append(lane)
+    return out
 
 
 @skill(start="the hand holds the sifting scoop; the tray is open; the container for the lumps stands next to it",
-       success="no lump is left in the tray and all are in the container; hardly any loose grains left on the scoop when it tips",
-       recovery="look again and scoop what is left; if a lump keeps slipping off, come at it from another side; shake longer "
-                "if clean grains go into the trash", hands="one", status="candidate", tags=("scoop", "sift", "clean"))
-def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", max_scoops: int = 8, shakes: int = 8):
-    """Take every lump out of a tray of loose grains: scoop under one, lift it, shake the loose
-    grains back through the slots, and tip the lump into the container. Looks again after each one."""
+       success="the scoop has been through the whole bed, the last pass through every part brought nothing up, and no lump is to be seen in the tray",
+       recovery="comb the parts it has not been through from another side; shake longer if clean grains go into the trash",
+       hands="one", status="candidate", tags=("scoop", "sift", "clean"))
+def sift_out(ctx, tray: str, scoop: str, container: str, hand: str = "right", max_passes: int = 30, shakes: int = 8, leave: float = 0.02):
+    """Comb a tray of loose grains for lumps, most of which are buried and can't be seen: push the scoop along the
+    floor of the tray in lanes, lift it, shake the loose grains back through the slots, look whether something is
+    left on it, and only then tip it into the container. A lane that brought something up is combed again. Done when at most
+    `leave` (a fraction) of the bed has not been combed."""
     r = ctx.robot
     park_idle(ctx, hand)
     if ctx.memory.get("tool_in_hand", {}).get(hand, {}).get("item") != scoop:
         return SkillResult(False, [Check("start_tool_in_hand", False, source="robot")], "start:no_tool")
     s = _Scoop(ctx, scoop, hand)
-    log, tries = [], {}
-    lumps = lambda: [i for i in ctx.tools.items if i in ctx.world.loose_objects() and ctx.world.inside(i, tray)]  # noqa: E731
-    total = len(lumps())
-    for n in range(max_scoops):
-        left = lumps()
-        if not left:
-            break
-        here = np.array(r.base_pose()[:2])
-        left.sort(key=lambda i: (tries.get(i, 0), float(np.hypot(*(ctx.world.pose(i)[0][:2] - here)))))
-        entry = {"lump": left[0], "at_s": r.d.time if hasattr(r, "d") else None}
-        log.append(entry)
-        s.look(ctx)
+    look(ctx, tray)
+    t = _Tray(ctx, tray)
+    lanes, log, failed, worked, looks, seen = _lanes(t, s), [], {}, set(), 0, []
+    while len(log) < max_passes:
+        gain = lambda q: (q.cells & t.todo).sum() * q.liking * 0.8 ** failed.get(q.h, 0) * (1.3 if q.h in worked else 1.0)
+        lane = max(lanes, key=gain, default=None)
+        if t.todo.mean() <= leave or lane is None or (lane.cells & t.todo).sum() < 15:
+            seen = lumps_in(ctx, tray)  # anything that lies on top now?
+            if not seen or looks >= 2:
+                break
+            looks += 1
+            lanes = _lanes(t, s)
+            for p in seen:
+                t.todo |= np.hypot(*(t.cells - ((p - t.mid) @ t.R)[:2]).T) < 0.03
+            continue
+        entry = {"heading_deg": round(float(np.degrees(lane.h))), "side_m": round(float(lane.side), 3), "steep_deg": lane.steep}
         r.big_item = (hand, ctx.world.body(scoop), s.rel)  # plans keep the scoop off the robot, and folding keeps it off the room
         try:
-            entry["result"] = _one(ctx, s, left[0], tray, scoop, container, hand, shakes, tries.get(left[0], 0), entry)
+            entry["result"] = _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry)
         finally:
             r.big_item = None
-        tries[left[0]] = tries.get(left[0], 0) + 1
+        if entry["result"] == "no way to reach it":
+            lanes.remove(lane)
+            failed[lane.h] = failed.get(lane.h, 0) + 1
+            continue
+        worked.add(lane.h)
+        if entry["result"] in ("nothing on the scoop", "hidden, tipped"):
+            t.todo &= ~lane.cells
+        entry["combed"] = round(1 - float(t.todo.mean()), 2)
+        log.append(entry)
         ctx.note("scoop", **entry)
         if entry["result"] in ("dropped the scoop", "base stopped"):
             break
-    left = lumps()
-    inside = [i for i in ctx.world.loose_objects() if ctx.world.inside(i, container)]
-    checks = [Check("lumps_left_in_tray", not left, left, "none", "sim_state", real_robot="head camera looks into the tray after each scoop"),
-              Check("lumps_in_container", len(inside) >= total, len(inside), total, "sim_state", real_robot="wrist camera sees the lump leave the scoop"),
+        if entry["result"] == "no way to the container":  # it was put back: take it from another side
+            lanes.remove(lane)
+        if [e["result"] for e in log[-3:]] == ["no way to the container"] * 3:
+            break
+    else:
+        seen = lumps_in(ctx, tray)
+    combed = 1 - float(t.todo.mean())
+    checks = [Check("bed_combed", combed >= 1 - leave, round(combed, 3), 1 - leave, "robot", "part of the bed whose last pass brought nothing up"),
+              Check("no_lump_seen_in_tray", not seen, [np.round(p, 3).tolist() for p in seen], "none", "sim_state", real_robot="head camera looks into the tray"),
               ] + holding_checks(ctx, scoop, [hand])
-    return SkillResult.from_checks(checks, "sift:", {"scoops": log})
+    return SkillResult.from_checks(checks, "sift:", {"scoops": log, "no_way": sum(failed.values())})
+
+
+def lumps_in(ctx, tray):
+    """Places of the lumps that can be seen on top of the bed."""
+    if not hasattr(ctx.world, "see"):  # told by the simulator: those with more than a quarter above the bed
+        z = float(ctx.world.pose(tray)[0][2]) + ctx.tools.get(tray)["litter"]["surface_z"]
+        mine = [(i, ctx.world.pose(i)[0]) for i in ctx.tools.items if i in ctx.world.loose_objects() and ctx.world.inside(i, tray)]
+        return [p for i, p in mine if p[2] + 0.25 * ctx.tools.get(i)["size_m"][2] > z]
+    mid, hs, R = ctx.world.container_opening(tray)
+    z = float(ctx.world.pose(tray)[0][2]) + ctx.tools.get(tray)["litter"]["surface_z"]
+    w = ctx.world
+    w.turn_to(mid)
+    f = w.see(size=(1080, 1920))
+    n, _, stat, cen = cv2.connectedComponentsWithStats(_brown(f.rgb).astype(np.uint8))
+    out = []
+    for k in range(1, n):
+        p = f.on_plane(cen[k][None], z)[0]
+        if stat[k, cv2.CC_STAT_AREA] >= 12 and np.all(np.abs(((p - mid) @ R)[:2]) < hs - 0.01):
+            out.append(p)
+    return out
+
+
+def _brown(rgb):
+    """Lumps are dark and brown; clean litter, its shadows and the blue scoop are not."""
+    c = rgb.astype(float)
+    return (c[..., 0] > 1.55 * c[..., 2]) & (c[..., 0] < 130) & (c[..., 0] > 12)
+
+
+def _on_scoop(ctx, s):
+    """Whether something lies in the basket; None if the camera can't see into it."""
+    w = ctx.world
+    if not hasattr(w, "see"):
+        return any(w.touching(i, s.item) for i in w.loose_objects())
+    p, R = w.pose(s.item)
+    b = s.corners[:8]
+    lo, hi = b.min(0), b.max(0)
+    quad = p + np.array([[x, y, lo[2]] for x, y in ((lo[0], lo[1]), (hi[0], lo[1]), (hi[0], hi[1]), (lo[0], hi[1]))]) @ R.T
+    w.turn_to(quad)
+    f = w.see(size=(1080, 1920))
+    mask = np.zeros(f.rgb.shape[:2], np.uint8)
+    cv2.fillConvexPoly(mask, np.round(f.project(quad)).astype(np.int32), 1)
+    inside = mask > 0
+    c = f.rgb.astype(float)
+    blue = (c[..., 2] > 1.4 * c[..., 0]) & inside
+    brown = _brown(f.rgb) & inside
+    if blue.sum() < 0.08 * max(1, inside.sum()) and brown.sum() < 12:
+        return None
+    return bool(brown.sum() >= 12)
 
 
 def _tucked(ctx, s, hand):
@@ -166,62 +300,37 @@ def _way_to_tip(ctx, s, cc, h, hand, ignore, swing=False):
     return None
 
 
-def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
+def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
     r = ctx.robot
-    s.look(ctx)
     ignore = item_bodies(ctx, scoop) + tuple(ctx.world.loose_objects())
-    entry["tucked"] = _tuck_scoop(ctx, s, hand, ignore)
-    s.look(ctx)
-    c, _ = ctx.world.pose(lump)
-    size = np.array(ctx.tools.get(lump)["size_m"], float) / 2
-    half = float(max(size[:2]))
-    mid, hs, Rt = ctx.world.container_opening(tray)
-    base_z = float(ctx.world.pose(tray)[0][2])
-    lit = ctx.tools.get(tray)["litter"]
-    surface, floor = base_z + lit["surface_z"], base_z + lit["floor_z"]
-
-    def fits(h, steep, end):
-        """Whether the scoop, and the fingers on it, stay off the tray's walls while its tip goes from
-        behind the lump to `end` metres past its middle."""
-        u = np.array([np.cos(h), np.sin(h), 0.0])
-        for along, deg in ((-half - 0.022, steep), (0.0, steep - 6), (end / 2, steep - 7), (end, steep - 8)):
-            T = _tilt(h, deg)
-            q = np.array([c[0], c[1], floor + 0.011]) + u * along + (s.corners - s.tip) @ T.T
-            low = q[:, 2] < mid[2] + 0.008
-            if np.any(np.abs(((q - mid) @ Rt)[low][:, :2]) > hs - 0.006):
-                return False
-        return True
-
-    toward = float(np.arctan2(*(c[:2] - np.array(r.base_pose()[:2]))[::-1]))
-    # The basket has to go in behind the lump without its back landing on the tray's rim. It needs less
-    # room the steeper it goes in, but then it pushes the lump ahead of itself more.
-    ways = []
-    for steep in (38, 48, 58):
-        for h in np.radians(np.arange(0, 360, 15)) + float(np.arctan2(Rt[1, 0], Rt[0, 0])):
-            end = next((e for e in np.arange(0.088, 0.3 * half, -0.008) if fits(h, steep, e)), None)
-            if end is not None:
-                ways.append((h, steep, end))
-    # get the whole lump into the basket if there is room; against a wall, the wall holds it in
-    ways.sort(key=lambda w: (w[2] < half + 0.01, w[1], -np.cos(w[0] - toward)))
-    entry["ways"] = len(ways)
     sink = 0.0 if getattr(r, "folding_arms", False) else 0.024
-    k = attempt * 3 % max(1, len(ways))
-    ways = ways[k:] + ways[:k]
-    if getattr(r, "folding_arms", False):  # these hardly ever reach the steeper ones, and it takes long to find that out
-        ways = [w for w in ways if w[1] == 38] + [w for w in ways if w[1] != 38][:4]
-    plan = None
-    for h, steep, end in ways[:36]:
-        dig, rise, top = _stroke(s, c, size, h, end, surface, floor, steep, sink)
-        plan = r.plan({hand: dig + rise + [top]}, near=dig[2][0][:2], ignore=ignore, tol=0.01, carried=carried_bodies(ctx),
-                      radii=(0.38, 0.46, 0.54))
-        if plan is not None:
-            break
+    s.look(ctx)
+    dig, rise, top = lane.poses(t, s, sink)
+    find = lambda: r.plan({hand: dig + rise + [top]}, near=dig[2][0][:2], ignore=ignore, tol=0.01, carried=carried_bodies(ctx),
+                          radii=(0.38, 0.46, 0.54))
+    plan = find()
     if plan is None:
         return "no way to reach it"
-    entry["heading_deg"], entry["steep_deg"] = round(float(np.degrees(h))), steep
+    js = plan.joint_targets[hand]  # the arm's own way of reaching each pose, checked against what stands around
+    entry["tucked"] = _tuck_scoop(ctx, s, hand, ignore)
+    turned = s.look(ctx) > 0.003  # in the fingers
+    if turned or r.path_to(*plan.base, carried=carried_bodies(ctx)) is None:  # the tucked arm may not pass where the other one did
+        dig, rise, top = lane.poses(t, s, sink)
+        q = r.reachable_from(plan.base, {hand: dig + rise + [top]}, ignore=ignore, tol=0.01) if turned else None
+        if q is None:
+            plan = find()
+            if plan is None:
+                return "no way to reach it"
+        js = q[hand] if q is not None else plan.joint_targets[hand]
     if drive(ctx, plan.base, "to the tray"):
         return "base stopped"
-    js = plan.joint_targets[hand]  # the arm's own way of reaching each pose, checked against what stands around
+    look(ctx, t.item)
+    t.find(ctx)
+    if s.look(ctx) > 0.003 or np.linalg.norm(lane.poses(t, s, sink)[0][1][0] - dig[1][0]) > 0.003:  # aim with what it knows now
+        dig, rise, top = lane.poses(t, s, sink)
+        q = r.reachable_here({hand: dig + rise + [top]}, ignore=ignore, tol=0.01)
+        entry["aimed_again"] = q is not None
+        js = q[hand] if q is not None else js
     if r.arm_to(hand, js[0]):
         r.move_hands({hand: dig[0]}, 0.5, joints={hand: js[0]})
     else:
@@ -229,10 +338,9 @@ def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
         level = (np.array([dig[0][0][0], dig[0][0][1], max(dig[0][0][2] + 0.10, float(r.tcp_pose(hand)[0][2]))]), dig[0][1])
         r.move_hands({hand: level}, 1.5, steps=3)
         r.move_hands({hand: dig[0]}, 1.0, steps=3)
-    if s.look(ctx) > 0.003:  # it turned in the fingers on the way here: aim with how it is held now
-        dig, rise, top = _stroke(s, c, size, h, end, surface, floor, steep, sink)
-        r.move_hands({hand: dig[0]}, 0.6, steps=2)
-        entry["regrasp"] = True
+    h = lane.h + t.yaw
+    if hasattr(ctx, "truth") and sees(ctx):  # for the record only
+        entry["truly_off_mm_mm_deg"] = {t.item: ctx.world.miss(t.item), scoop: ctx.world.miss(scoop)}
     lag = 0.0
     for q, j in zip(dig[1:], js[1:]):  # slowly, and let the hand catch up: the litter can hold a weak wrist back
         lag = max(lag, r.move_hands({hand: q}, 1.5, steps=3, correct=1, joints={hand: j})[hand])
@@ -248,8 +356,9 @@ def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
     r.wait(0.4)
     if not holding_checks(ctx, scoop, [hand])[0].passed:
         return "dropped the scoop"
-    if not ctx.world.touching(lump, scoop):
-        return "lump not on the scoop"
+    full = _on_scoop(ctx, s)
+    if full is False:
+        return "nothing on the scoop"
     # over the container: level first, then nose down, so that it slides off the tip
     cc, _, _ = ctx.world.container_opening(container)
     high = (top[0] + [0, 0, 0.30], top[1])
@@ -278,7 +387,6 @@ def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
     if swing:
         r.move_joint_targets({hand: js[0]}, 5.0)
     r.move_hands({hand: over[0]}, 1.5 + 3.0 * float(np.linalg.norm(over[0][0] - r.tcp_pose(hand)[0])), steps=10, correct=1, joints={hand: js[0]})
-    entry["still_on"] = bool(ctx.world.touching(lump, scoop))
     r.move_hands({hand: over[1]}, 1.5, steps=4, correct=1, joints={hand: js[1]})
     r.move_hands({hand: over[2]}, 2.0, steps=6, correct=0, joints={hand: js[2]})  # slowly: it should slide, not fly
     d = over[2][0]
@@ -286,8 +394,7 @@ def _one(ctx, s, lump, tray, scoop, container, hand, shakes, attempt, entry):
         r.move_hands({hand: (d + [0, 0, 0.012], over[2][1])}, 0.12, correct=0)
         r.move_hands({hand: (d, over[2][1])}, 0.12, correct=0)
     r.wait(0.4)
-    ok = ctx.world.inside(lump, container)
-    entry["landed_m"] = [round(float(v), 3) for v in ctx.world.pose(lump)[0] - cc]  # from the middle of the opening
     r.move_hands({hand: over[1]}, 1.5, steps=4, correct=0)
     r.move_hands({hand: over[0]}, 0.8, steps=2, correct=0)
-    return "in the container" if ok else "missed the container" if not ctx.world.touching(lump, scoop) else "stuck to the scoop"
+    left = _on_scoop(ctx, s)
+    return "stuck to the scoop" if left else "tipped" if full else "hidden, tipped"

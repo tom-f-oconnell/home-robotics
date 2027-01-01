@@ -19,7 +19,9 @@ import litter_box as lb  # noqa: E402
 import trash_can as tc  # noqa: E402
 
 from homebot.core import Check  # noqa: E402
+from homebot.eyes import sees  # noqa: E402
 from homebot.simple_env import OPTION, Rect, SimpleEnv, common_checks, make_context  # noqa: E402
+from homebot.skills.manipulation import yaw_of  # noqa: E402
 
 WALL_Y = 0.40  # the wall behind the box, 20 cm from it: closer, the base cannot stand beside the box with its low (right) arm in line with the front of it
 CAN_SPOT = (-0.48, -0.44)  # where the can goes for the job, seen from the box: off its front left corner
@@ -70,7 +72,8 @@ def setup(seed, run_dir=None, robot=None, grains=lb.N_GRAINS):
     items = lb.tool_entries(lay) + tc.loop_entries()
     can_item = tc.tool_entry()
     can_item["location"].update(pos=[can[0], can[1], 0.0], yaw_deg=math.degrees(can[2]))
-    can_item["spots"] = {"by_litter_box": {"pos": [spot[0], spot[1], 0.0]}}
+    can_item["spots"] = {"by_litter_box": {"pos": [spot[0], spot[1], 0.0], "on": "litter_box", "from_it": [*CAN_SPOT, 0.0]}}
+    next(i for i in items if i["id"] == "litter_lid")["location"].update(on="litter_box", from_it=[0.0, 0.0, lb.PAN[2]])
     clumps = [{"id": f"clump{i}", "name": "Clump of used litter", "kind": "waste", "location": {"known": True}, "sim_body": f"clump{i}",
                "size_m": [2 * v for v in q[3]]} for i, q in enumerate(lay.clumps)]
     ctx = make_context(env, items + [can_item] + clumps, run_dir, cameras=("overview", "box_cam", "head_cam"),
@@ -80,6 +83,15 @@ def setup(seed, run_dir=None, robot=None, grains=lb.N_GRAINS):
                        layout={"box": lay.box, "can": can, "start": start, "clumps": [list(q[:3]) + [list(q[3])] for q in lay.clumps]})
     # The robot plans around loose grains as if they were not there.
     env.robot.wait(0.3)
+    if sees(ctx):
+        w = ctx.world
+        for i in ("litter_box", "litter_scoop", "trash_can"):
+            w.mislay(i)
+        p, R = w.pose("litter_box")
+        w.place("litter_lid", p + R @ [0, 0, lb.PAN[2]], R)  # it lies on its box
+        tc.Finder(w)
+        lb.ScoopFinder(w)
+        env.footprints[0] = lambda: Rect(tuple(w.pose("litter_box")[0][:2]), (lb.PAN[0] / 2, lb.PAN[1] / 2), yaw_of(w.pose("litter_box")[1]))
     ctx.memory["grains0"] = grains
     return ctx, env, ctx.rec
 

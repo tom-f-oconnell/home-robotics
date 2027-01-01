@@ -1,0 +1,137 @@
+"""The robot driving round a simulated house: wheels that slip, and the head camera with its faults (robot/vision/camera.py).
+
+It is moved along its path, without the physics of driving: what counts here is what it sees, how wrong its wheels are and
+whether its outline touches anything. Against furniture it stops, and feels it. Loose things on the floor it runs over;
+that is counted in `ran_over`. `true` is for scoring only.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import sys
+from pathlib import Path
+
+import mujoco
+import numpy as np
+
+ROBOT = Path(__file__).resolve().parents[2] / "robot"
+sys.path[:0] = [p for p in (str(ROBOT), str(ROBOT / "aharobot"), str(ROBOT / "mapping")) if p not in sys.path]
+import variants  # noqa: E402
+from belief import Wheels  # noqa: E402
+from slam import compose, inverse  # noqa: E402
+from vision.camera import OAKD, Camera, CameraPair  # noqa: E402
+
+# Arms folded up over the base, inside its outline, for driving round a home. Found by a random search.
+FOLDED = {
+    "scara": dict(r1=0.5, r2=-1.57, r3=1.46, r4=-2.66, r5=0.74, r6=1.17, l1=0.5, l2=1.57, l3=-1.54, l4=1.23, l5=-1.1, l6=0.42),
+    "pitch": dict(r1=0.5, r2=0.0, r3=-1.61, r4=-2.02, r5=1.2, r6=-1.54, l1=0.25, l2=0.0, l3=-1.62, l4=-2.6, l5=-0.57, l6=2.36),
+}
+
+
+class SimBase:
+    def __init__(self, house, start, seed=0, wheels: Wheels | None = None, picture=(720, 960)):
+        self.h, self.m, self.d = house, house.m, house.d
+        m, d = self.m, self.d
+        self.w, self.rng = wheels or Wheels(), np.random.default_rng(4100 + seed)
+        self.scale = 1 + self.w.scale * self.rng.standard_normal()
+        self.tscale = 1 + self.w.turn * self.rng.standard_normal()
+        self.true = np.array(start, float)
+        self.odom = np.zeros(3)
+        for k, v in FOLDED[variants.ROBOTS[house.robot].arms].items():
+            d.qpos[m.joint(f"joint_{k}").qposadr[0]] = v
+        self.adr = [int(m.joint(j).qposadr[0]) for j in ("base_x", "base_y", "base_yaw")]
+        self.head = [int(m.joint(j).qposadr[0]) for j in ("joint_head_pan", "joint_head_tilt")]
+        low = variants._base_points(m)
+        low = low[low[:, 2] < 0.35]
+        self.body = (float(low[:, 0].min()), float(low[:, 0].max()), float(np.abs(low[:, 1]).max()))
+        oak = os.environ.get("HOMEBOT_HEAD") == "oakd"
+        self.cam = Camera(m, "head_cam", size=picture, pair=OAKD if oak else CameraPair(), seed=seed)
+        self.cid = m.camera("head_cam").id
+        root = m.body("base_link").id
+        self.own = np.array([m.body_rootid[b] == root for b in m.geom_bodyid])
+        self.junk = {m.body(t.body).id: t.name for t in house.things if t.kind == "junk"}
+        self.ran_over, self.touched = set(), []
+        self.pictures = 0
+        self._place(self.true)
+
+    def _place(self, p):
+        self.d.qpos[self.adr] = p
+        mujoco.mj_kinematics(self.m, self.d)
+        mujoco.mj_comPos(self.m, self.d)
+        mujoco.mj_camlight(self.m, self.d)
+
+    def _hit(self, p):
+        """The furniture the robot would be in at p; loose things it covers are noted."""
+        self._place(p)
+        mujoco.mj_collision(self.m, self.d)
+        for c in self.d.contact[: self.d.ncon]:
+            a, b = int(c.geom1), int(c.geom2)
+            if self.own[a] == self.own[b] or c.dist > 0:
+                continue
+            o = b if self.own[a] else a
+            if self.m.geom_type[o] == mujoco.mjtGeom.mjGEOM_PLANE:
+                continue
+            body = int(self.m.geom_bodyid[o])
+            if body in self.junk:
+                self.ran_over.add(self.junk[body])
+                continue
+            return self.m.body(body).name
+        return None
+
+    def _move(self, want, n):
+        """want: the whole motion as a pose seen from here, as the wheels measure it."""
+        w, r = self.w, self.rng
+        s, a = want[0], want[2]
+        real = np.array([s * self.scale + w.slip * math.sqrt(abs(s)) * r.standard_normal(), 0.0,
+                         a * self.tscale + (w.slip_turn * math.sqrt(abs(s)) + w.pivot * math.sqrt(abs(a))) * r.standard_normal()])
+        t0, o0 = self.true.copy(), self.odom.copy()
+        for k in range(1, n + 1):
+            q = compose(t0, _part(real, k / n))
+            hit = self._hit(q)
+            if hit:
+                self._place(self.true)
+                self.touched.append(hit)
+                return "bumped"
+            self.true, self.odom = q, compose(o0, _part(np.array(want, float), k / n))
+        return None
+
+    def turn(self, a):
+        return self._move((0, 0, a), max(1, math.ceil(abs(a) / 0.05)))
+
+    def ahead(self, s):
+        return self._move((s, 0, 0), max(1, math.ceil(abs(s) / 0.03)))
+
+    def look(self, pan=0.0, tilt=0.0):
+        self.d.qpos[self.head] = np.clip(pan, -1.57, 1.57), tilt
+        self._place(self.true)
+        fr = self.cam.see(self.d)
+        self.pictures += 1
+        c, s = math.cos(self.true[2]), math.sin(self.true[2])
+        Z = np.array([[c, s, 0], [-s, c, 0], [0, 0, 1.0]])
+        return fr.rgb, fr.depth, fr.f, (Z @ (fr.pos - [*self.true[:2], 0]), Z @ fr.R)
+
+    def close(self):
+        self.cam.close()
+
+
+def _part(q, t):
+    return np.array([q[0] * t, q[1] * t, q[2] * t])
+
+
+def free_start(house, body, rng, room=None, clear=0.75, tries=4000):
+    """A place where somebody could put the robot down: nothing within `clear` of the point it turns about."""
+    tr = house.truth
+    iy, ix = np.nonzero(tr.height < 0.004)
+    gy, gx = np.mgrid[0: tr.height.shape[0], 0: tr.height.shape[1]] * 0.05
+    bad = tr.height >= 0.004
+    for k in rng.permutation(len(iy))[:tries]:
+        x, y = tr.x0 + (ix[k] + 0.5) * 0.05, tr.y0 + (iy[k] + 0.5) * 0.05
+        if room and tr.room_of(x, y) != room:
+            continue
+        if not bad[np.hypot(gx + 0.025 + tr.x0 - x, gy + 0.025 + tr.y0 - y) < clear].any():
+            return np.array([x, y, rng.uniform(-math.pi, math.pi)])
+    raise RuntimeError("no room to put the robot down")
+
+
+__all__ = ["SimBase", "free_start", "inverse"]

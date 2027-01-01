@@ -1,0 +1,190 @@
+"""Names for what stands in a mapped home: the robot's pictures are searched for the things its chores need, and every find
+is put on the map by its depth.
+
+    found = find(shots, poses, WANTED)            # [Found], likeliest first
+    where(found, "dishwasher")                    # the best one
+
+The detector (OWLv2, robot/vision/detector.py) is asked by name and has never been trained on these houses. One picture's
+opinion isn't worth much, so finds in the same place are added up, and a thing is called what most of them say.
+"""
+
+from __future__ import annotations
+
+import math
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+sys.path[:0] = [p for p in (str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])) if p not in sys.path]
+from floor_map import level, points  # noqa: E402
+
+# What to look for, in the detector's words, and about how big it is across (m): (names, smallest, largest)
+WANTED = {
+    "dishwasher": (("a dishwasher", "a stainless steel dishwasher"), 0.35, 1.0),
+    "knife block": (("a knife block", "a knife block with knives"), 0.05, 0.40),
+    "litter box": (("a cat litter box", "an enclosed litter box"), 0.25, 0.75),
+    "cat bowls": (("pet food bowls", "cat bowls on a mat"), 0.10, 0.65),
+    "laundry basket": (("a laundry basket", "a plastic laundry basket"), 0.25, 0.90),
+    "folding table": (("a white folding table", "a plastic table"), 0.50, 1.6),
+    "dresser": (("a dresser", "a chest of drawers"), 0.35, 1.8),
+    "bed": (("a bed",), 0.8, 3.6),
+    "sink": (("a sink", "a bathroom sink"), 0.2, 1.0),
+    "toilet": (("a toilet",), 0.3, 1.0),
+    "fridge": (("a refrigerator",), 0.4, 1.2),
+    "trash can": (("a trash can", "a waste bin"), 0.15, 0.8),
+    "sofa": (("a sofa", "a couch"), 0.8, 3.0),
+}
+# Asked as well, so that a cupboard isn't the best dishwasher in sight
+OTHERS = {k: ((f"a {k}",), 0.0, 9.0) for k in (
+    "chair", "kitchen counter", "dining table", "round table", "television", "door", "window", "house plant", "painting", "box", "garbage bag",
+    "side table", "desk", "shelf", "rug", "towel", "pillow", "sock", "shoe", "toy", "can", "fork", "plunger", "armchair", "lamp", "robot arm")}
+
+
+@dataclass
+class Found:
+    name: str
+    pos: np.ndarray  # middle of what was seen of it, on the map (z: height above the floor)
+    half: np.ndarray
+    score: float  # 0..1, all pictures together
+    seen: list = field(default_factory=list)  # (score, picture, box) best first
+    also: dict = field(default_factory=dict)  # what else it might be
+
+    def entry(self, n: int) -> dict:
+        """As an entry of the house tool list (homebot/data/house_tools.yaml)."""
+        return {"id": f"{self.name.replace(' ', '_')}_{n}", "name": self.name, "kind": "furniture", "uses": [self.name],
+                "location": {"frame": "map", "pos": [round(float(v), 3) for v in self.pos], "known": True},
+                "size_m": [round(float(2 * v), 2) for v in self.half], "seen": {"score": round(self.score, 2), "pictures": len(self.seen)}}
+
+
+def choose(shots, poses, most=70, step=0.5):
+    """Pictures that between them show everything from as many sides as `most` allows: by turns the one that adds the most."""
+    seen = {}
+    sets = {}
+    for k, s in shots.items():
+        if k not in poses:
+            continue
+        p, z = points(s.depth / 1000.0, s.f, s.cam, step=24, far=4.5)
+        q = poses[k]
+        c, n = math.cos(q[2]), math.sin(q[2])
+        x, y = q[0] + c * p[:, 0] - n * p[:, 1], q[1] + n * p[:, 0] + c * p[:, 1]
+        side = np.round(np.arctan2(y - q[1], x - q[0]) / (math.pi / 3)).astype(int) % 6
+        tall = np.where(p[:, 2] > 0.08, 1, 0)
+        near = (z < 2.2).astype(int)
+        a, n_ = np.unique(np.c_[np.round(x / step), np.round(y / step), side, tall, near].astype(int), axis=0, return_counts=True)
+        sets[k] = {tuple(r): (3.0 if r[3] else 0.5) for r, m in zip(a, n_) if m >= 2}
+    out = []
+    while sets and len(out) < most:
+        k = max(sets, key=lambda k: sum(w * 0.35 ** seen.get(c, 0) for c, w in sets[k].items()))
+        if sum(w * 0.35 ** seen.get(c, 0) for c, w in sets[k].items()) < 4:
+            break
+        for c in sets.pop(k):
+            seen[c] = seen.get(c, 0) + 1
+        out.append(k)
+    return out
+
+
+def place(shot, box):
+    """(points of the thing in the box in the robot's frame with z from the floor, part of the box cut off) or None."""
+    h, w = shot.depth.shape
+    x0, y0, x1, y1 = box
+    step = max(1, int(min(x1 - x0, y1 - y0) // 40))
+    d = shot.depth / 1000.0
+    allp, allz = points(d, shot.f, shot.cam, step=8)
+    sub = np.zeros_like(d)
+    a, b, c, e = int(max(y0, 0)), int(min(y1, h)), int(max(x0, 0)), int(min(x1, w))
+    sub[a:b, c:e] = d[a:b, c:e]
+    p, z = points(sub, shot.f, shot.cam, step=step, far=5.5)
+    if len(p) < 15:
+        return None
+    lv = level(np.vstack([allp, p]), np.r_[allz, z])[len(allp):]
+    p = np.c_[p[:, :2], lv]
+    up = p[:, 2] > max(0.02, 0.012 * float(np.median(z)) ** 2)
+    if up.mean() > 0.15 and up.sum() > 12:  # the floor round it isn't part of it
+        p, z = p[up], z[up]
+    # in the box there may be something behind it, or in front: keep the biggest lump along the view
+    r = np.hypot(p[:, 0] - shot.cam[0][0], p[:, 1] - shot.cam[0][1])
+    o = np.sort(r)
+    cut = np.flatnonzero(np.diff(o) > 0.25)
+    if len(cut):
+        ends = np.r_[0, cut + 1, len(o)]
+        i = np.diff(ends).argmax()
+        keep = (r >= o[ends[i]]) & (r <= o[ends[i + 1] - 1])
+        p = p[keep]
+    edge = (x0 < 4) or (y0 < 4) or (x1 > w - 4) or (y1 > h - 4)
+    return p, edge
+
+
+def find(shots, poses, wanted=WANTED, others=OTHERS, pictures=70, least=0.08, log=None) -> list:
+    from vision import detector
+
+    words = wanted | others
+    prompts = {k: v[0] for k, v in words.items()}
+    names, hits = list(words), []
+    for n, k in enumerate(choose(shots, poses, pictures)):
+        s, q = shots[k], poses[k]
+        b, p = detector.boxes(s.rgb, prompts)
+        top = p.max(1)
+        kept = []
+        for i in np.argsort(-top):
+            if top[i] < least:
+                break
+            if kept and detector._iou(b[i], b[kept]).max() > 0.6:
+                continue
+            kept.append(i)
+            got = place(s, b[i])
+            if got is None:
+                continue
+            v, edge = got
+            c, sn = math.cos(q[2]), math.sin(q[2])
+            m = np.c_[q[0] + c * v[:, 0] - sn * v[:, 1], q[1] + sn * v[:, 0] + c * v[:, 1], v[:, 2]]
+            lo, hi = np.percentile(m, 4, 0), np.percentile(m, 96, 0)
+            hits.append(dict(k=k, box=b[i], p=p[i], lo=lo, hi=hi, edge=edge, cut=edge))
+        if log and n % 10 == 9:
+            log(f"  {n + 1} pictures searched, {len(hits)} sightings")
+    return gather(hits, words, names, wanted)
+
+
+def _same(a, b, slack=0.12):
+    """Whether two boxes on the floor plan are the same thing: their overlap is most of the smaller one."""
+    lo, hi = np.maximum(a["lo"], b["lo"]) - slack / 2, np.minimum(a["hi"], b["hi"]) + slack / 2
+    if (hi <= lo).any():
+        return 0.0
+    va, vb = (np.prod(x["hi"] - x["lo"] + slack) for x in (a, b))
+    return float(np.prod(hi - lo) / min(va, vb) * (min(va, vb) / max(va, vb)) ** 0.33)
+
+
+def gather(hits, words, names, wanted) -> list:
+    """Sightings of the same place put together, strongest first."""
+    groups = []
+    for h in sorted(hits, key=lambda h: -h["p"].max() * (0.6 if h["edge"] else 1)):
+        best = max(groups, key=lambda g: _same(g, h), default=None)
+        if best is not None and _same(best, h) > 0.35:
+            best["hits"].append(h)
+            whole = [x for x in best["hits"] if not x["edge"]] or best["hits"]
+            best["lo"], best["hi"] = np.median([x["lo"] for x in whole], 0), np.median([x["hi"] for x in whole], 0)
+        else:
+            groups.append(dict(lo=h["lo"], hi=h["hi"], hits=[h]))
+    out = []
+    for g in groups:
+        size = float(np.max((g["hi"] - g["lo"])[:2]))
+        P = np.array([x["p"] * (0.7 if x["edge"] else 1) for x in g["hits"]])
+        P = np.sort(P, 0)[::-1][:4]  # the best four looks at it, for each name
+        s = 1 - np.prod(1 - P, 0)
+        for i, nm in enumerate(names):
+            lo, hi = words[nm][1:]
+            if size < 0.6 * lo or size > 1.5 * hi:
+                s[i] *= 0.3
+        o = np.argsort(-s)
+        for i in o[:3]:  # it may be listed under a second name, marked down for the better one
+            if names[i] not in wanted or s[i] < 0.10:
+                continue
+            sc = float(s[i] * (1 if i == o[0] else 0.5 * s[i] / s[o[0]]))
+            seen = sorted(((float(x["p"][i]), x["k"], x["box"]) for x in g["hits"]), key=lambda t: -t[0])
+            out.append(Found(names[i], (g["lo"] + g["hi"]) / 2, (g["hi"] - g["lo"]) / 2, sc, seen, {names[j]: round(float(s[j]), 2) for j in o[:4]}))
+    return sorted(out, key=lambda f: -f.score)
+
+
+def where(found, name):
+    return next((f for f in found if f.name == name), None)
