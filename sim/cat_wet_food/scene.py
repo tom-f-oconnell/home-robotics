@@ -98,11 +98,11 @@ def build(lay: dict):
               can_tools.spoon_item("cat_spoon", tools["cat_spoon"], hy), cat_dish.item("cat_dish", lay["dish"]), bin_.item,
               place("fill_spot", "clear counter next to the can holder", lay["fill_spot"]),
               place("feeding_spot", "feeding mat, in front of the bowls", [mx, my - 0.18, 0.0])]
-    # where the robot finds them again once it has seen the stand or the mat: (fixture, place in its frame)
+    # where the robot finds them again once it has seen the stand or the mat: the fixture and the place in its frame
     at = {i["id"]: i["location"] for i in items}
     for n, x in slots.items():
-        at[n]["on"] = ("tool_stand", [float(v) for v in np.subtract(tools[n], lay["stand"])])
-    at["feeding_spot"]["on"] = ("mat", [0.0, -0.13, 0.0])
+        at[n].update(on="tool_stand", from_it=[float(v) for v in np.subtract(tools[n], lay["stand"])], turned_deg=-90.0)
+    at["feeding_spot"].update(on="mat", from_it=[0.0, -0.13, 0.0])
     return xml, cans, bin_, items
 
 

@@ -7,8 +7,8 @@
     wrist(ctx, "right", item, poses)             # hold that hand's camera over the item
     in_hand(ctx, "left", tool, lines)            # how the tool lies in the hand, seen from that hand's own camera
 
-What hangs or stands in a fixed place on something has location.on = (that thing, place in its frame) in the tool list; it is
-found by finding what it is on, see home().
+What hangs or stands in a fixed place on something has location.on = that thing and from_it = its place
+in that thing's frame in the tool list (manipulation.home_of). It is found by finding what it is on.
 """
 
 from __future__ import annotations
@@ -43,9 +43,18 @@ def home(ctx, name):
     a = math.radians(loc.get("yaw_deg", 0.0))
     Z = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1.0]])
     if seeing(ctx) and "on" in loc:
-        q, Q = ctx.world.pose(loc["on"][0])
-        return q + Q @ np.asarray(loc["on"][1], float), Q @ Z
+        q, Q = ctx.world.pose(loc["on"])
+        a = math.radians(loc.get("turned_deg", 0.0))
+        return q + Q @ np.asarray(loc["from_it"], float), Q @ outlines.turned(Q, a)
     return np.array(loc["pos"], float), Z
+
+
+def put_down(ctx, item, z, xy=None):
+    """It has been let go: it stands upright at this height, which the robot knows better than a picture shows. xy: where, if
+    something there has lined it up."""
+    if seeing(ctx):
+        p, R = ctx.world.pose(item)
+        ctx.world.place(item, [*(p if xy is None else xy)[:2], z], outlines.turned(None, math.atan2(R[1, 0], R[0, 0])))
 
 
 def _held(ctx):
@@ -59,7 +68,7 @@ def _under(ctx, names):
         on = ctx.tools.items.get(n, {}).get("location", {}).get("on")
         if n in _held(ctx):
             continue
-        n = on[0] if on else n
+        n = on or n
         if n not in out:
             out.append(n)
     return out
@@ -75,17 +84,24 @@ def _place(ctx, n, pos, R):
         w.place(n, pos, R)
 
 
+def _by_shape(w, frame, n, guess, sd):
+    fix = w.marks().marks.find_thing(w.b.bd, frame, w.body(n), sd)
+    if not (fix and fix.sure):
+        return None
+    return guess[0] + [fix.x, fix.y, 0], outlines.turned(None, fix.turn) @ guess[1]
+
+
 def _find(ctx, frame, n, cam_name):
     w = ctx.world
     guess, before = w.pose(n), w.miss(n)
     fixed = w._nth(n) is None
     sd = (0.02, 0.02, 0.06) if n not in w.seen else (0.01, 0.01, 0.03)
-    got = w.finders[n]([frame], n, guess) if n in w.finders else w._by_shape(frame, n, guess, sd)
+    got = w.finders[n]([frame], n, guess) if n in w.finders else _by_shape(w, frame, n, guess, sd)
     if got is not None:
         _place(ctx, n, *got)
         w.seen[n] = float(w.b.d.time)
         for k, it in ctx.tools.items.items():  # what hangs on it comes along
-            if fixed and it.get("location", {}).get("on", [None])[0] == n and k not in _held(ctx) and w._nth(k) is not None:
+            if fixed and it.get("location", {}).get("on") == n and k not in _held(ctx) and w._nth(k) is not None:
                 w.place(k, *home(ctx, k))
     w.log.append(dict(t=round(float(w.b.d.time), 1), item=n, cam=cam_name, found=got is not None, before_mm=before, after_mm=w.miss(n)))
     if os.environ.get("HOMEBOT_LOOKS"):  # keep the pictures, half size, to see why something wasn't found
@@ -155,7 +171,7 @@ def arriving(ctx, names, way, at=None, times=3):
     if not seeing(ctx):
         return way()
     r, w = ctx.robot, ctx.world
-    drive_to = r.drive_to
+    drive_to, arrived = r.drive_to, w.arrived
     if _under(ctx, names) and _near(ctx, names):
         head(ctx, *names, at=at)
     for k in range(times):
@@ -170,13 +186,13 @@ def arriving(ctx, names, way, at=None, times=3):
                     raise _Moved
             return ok
 
-        r.drive_to = then_look
+        r.drive_to, w.arrived = then_look, lambda: None  # one look places the robot and the things together
         try:
             return way()
         except _Moved:
             continue
         finally:
-            r.drive_to = drive_to
+            r.drive_to, w.arrived = drive_to, arrived
 
 
 def wrist(ctx, hand, item, poses=(), go=None) -> bool:
@@ -209,4 +225,4 @@ def in_hand(ctx, hand, tool, lines, reach=0.006, turn=math.radians(6), least=0.4
     return ok
 
 
-__all__ = ["arriving", "calibrate", "head", "home", "in_hand", "judge", "seeing", "wrist"]
+__all__ = ["arriving", "calibrate", "head", "home", "in_hand", "judge", "put_down", "seeing", "wrist"]

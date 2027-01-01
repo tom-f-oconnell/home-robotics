@@ -281,7 +281,7 @@ def hang_tool(ctx, item, hand="left", lift=0.010, out=0.09):
         return _goto_calmly(ctx, hand, way, item_bodies(ctx, item), "to the tool stand", f)
 
     stand = ctx.tools.get(item)["location"].get("on")
-    fail = looking.arriving(ctx, [stand[0]] if stand else [], go, at=ctx.tools.get(item)["location"]["pos"])
+    fail = looking.arriving(ctx, [stand] if stand else [], go, at=ctx.tools.get(item)["location"]["pos"])
     up = (way[3][0] + UP * 0.09, way[3][1])
     if fail:
         return fail
@@ -376,7 +376,7 @@ def carry_dish(ctx, item, to, hand="right", lift=0.08):
         return fail
 
     on = ctx.tools.get(to)["location"].get("on")
-    fail = looking.arriving(ctx, [on[0]] if on else [], there, at=ctx.tools.get(to)["location"]["pos"])
+    fail = looking.arriving(ctx, [on] if on else [], there, at=ctx.tools.get(to)["location"]["pos"])
     if fail:
         return fail
     r.move_hands({hand: down[1]}, max(0.6, float(down[0][0][2] - down[1][0][2]) / 0.25), steps=6)
@@ -385,6 +385,7 @@ def carry_dish(ctx, item, to, hand="right", lift=0.08):
     r.move_hands({hand: down[3]}, 0.8, steps=3)
     _release(ctx, hand)
     r.wait(0.3)
+    looking.put_down(ctx, item, goal[2])
     q, Q = looking.judge(ctx).pose(item)
     ctx.tools.mark_seen(item, ctx.world.pose(item)[0], place=to)
     e = float(np.linalg.norm(q - _true_home(ctx, to, goal)))
@@ -526,6 +527,7 @@ def put_in_holder(ctx, item, holder, hand="right", point="top", lift=0.08):
     r.move_hands({hand: way[4]}, 0.8, steps=3)
     _release(ctx, hand)
     r.wait(0.2)
+    looking.put_down(ctx, item, seat[2], seat)
     c, C = looking.judge(ctx).pose(item)
     ctx.tools.mark_seen(item, ctx.world.pose(item)[0], place=holder)
     if looking.seeing(ctx):
@@ -580,6 +582,8 @@ def slide_from_holder(ctx, item, holder, hand="right", point="top"):
     r.set_gripper(hand, min(r.max_opening, r.gripper_opening(hand) + 0.03))
     r.move_hands({hand: way[3]}, 0.8, steps=3)
     r.wait(0.2)
+    q, Q = ctx.world.pose(holder)
+    looking.put_down(ctx, item, float((q + Q @ np.array(fx["entry"], float))[2]))
     c, C = looking.judge(ctx).pose(item)
     q, Q = looking.judge(ctx).pose(holder)
     e = float(np.linalg.norm(c - (q + Q @ np.array(fx["entry"], float))))
