@@ -49,7 +49,20 @@ With `--camera` (`sight.by_camera` from code) the robot isn't told where anythin
 0.4 degrees off the map, the bucket up to 5 cm, the button up to 2 cm; the wheels drift, and both cameras sit 3 mm and
 0.3 degrees per axis (1 sigma, one error per run) from where the robot thinks.
 
-@@RESULTS@@
+Whole routine (start, then reopen) on layouts not used before, `run_cycle.py --camera`:
+
+| Layout | Robot | Dishwasher | Button | Result | Tries for the pod | Simulated time |
+| --- | --- | --- | --- | --- | --- | --- |
+| 91 | `pitch_onepost` | realistic | top | passed | 2 | 17 min |
+| 92 | `tall_onepost` | realistic | front | passed | 1 | 12 min |
+| 93 | `pitch_onepost` | simple | front | passed | 2 | 22 min |
+| 94 | `tall_onepost` | simple | top | passed | 1 | 12 min |
+| 95 | `pitch_onepost` | simple | top | passed | 1 | 14 min |
+
+So 5 of 5, no dish fell, one run each. Earlier versions passed 8 of the 10 runs that finished (layouts 61 to 83; an eleventh ran out of
+memory). Both failures were the detergent lid: once the robot pushed beside it, once a pod leaned in the cup. Both were fixed before the runs
+in the table. With exact positions the same routine takes about 8 minutes (layout 12, both robots, simple dishwasher: 2 of 2 with this code);
+most of the extra time goes to finding a pod that can be gripped.
 
 | What | How it is found |
 | --- | --- |
