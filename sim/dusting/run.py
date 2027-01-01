@@ -1,6 +1,6 @@
 """Dust a room.
 
-    python sim/dusting/run.py SEED OUT_DIR [--tops dresser tv_stand ...]
+    python sim/dusting/run.py SEED OUT_DIR [--tops dresser tv_stand ...] [--leave]
 
 Writes dust_seedN.json (every check) and dust_seedN.npz (the motion; film.py makes a video or a picture of it)."""
 
@@ -24,6 +24,7 @@ def main(a):
 
     from homebot import skills
     from homebot.core import plain, run_skill
+    from homebot.home_objects import Home
     from homebot.scenes import SCENES
 
     skills.load_candidates()
@@ -59,8 +60,20 @@ def main(a):
 
     tops, pieces = set(env.props["tops"]), {f.name for f in env.props["room"].furniture}
     env.hooks.append(bumped)
+    ctx.memory["home"] = Home.open(a.out / f"home_{a.seed}")
+    if ctx.world is not ctx.truth:  # by camera: how far off each look leaves it, for the log only
+        find = ctx.world.look
+
+        def look(items, **k):
+            n = len(ctx.world.log)
+            out = find(items, **k)
+            for q in ctx.world.log[n:]:
+                print(f"  {d.time:7.1f} look", q["item"], "found" if q["found"] else "NOT FOUND", "off before", q["before_mm"], "after", q["after_mm"], flush=True)
+            return out
+
+        ctx.world.look = look
     steps = [("pick_tool", dict(item="duster", hand="left", point="handle", lift=0.24, from_above=True)),
-             ("dust_tops", dict(tops=a.tops, hand="left")),
+             ("dust_tops" if a.leave else "dust_and_tidy", dict(tops=a.tops, hand="left")),
              ("put_back_tool", dict(item="duster", hand="left", rise=0.24))]
     rows = []
     for name, args in steps:
@@ -88,5 +101,6 @@ if __name__ == "__main__":
     ap.add_argument("seed", type=int)
     ap.add_argument("out", type=Path)
     ap.add_argument("--tops", nargs="*", default=["dresser", "tv_stand", "coffee_table", "bookcase_2", "bookcase_3", "bookcase_4", "bookcase_5", "bookcase_6"])
+    ap.add_argument("--leave", action="store_true", help="move nothing: dust round everything")
     ap.add_argument("--every", type=float, default=0.25)
     main(ap.parse_args())

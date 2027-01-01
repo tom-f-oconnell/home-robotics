@@ -3,6 +3,10 @@ empty that tub into the hamper. The rags and what is assumed about them: sim/hou
 
 One rag per wipe, none is rinsed or wrung: a rag gets a measured dose of water by how fast it is drawn through a thin stream."""
 
+import json
+from functools import lru_cache
+from pathlib import Path
+
 import numpy as np
 
 from homebot.core import Check, SkillResult, skill
@@ -36,6 +40,17 @@ def _at_counter(ctx, hand, options, near_x, label, ignore=(), gap=0.036, reach=0
     at = c - uy * (t["half_size"][1] + gap + CHASSIS[0][1])
     here = np.array(r.base_pose()[:2])
     side = float(r.shoulder(hand)[1])  # the shoulder is this far to the left of the base's middle line
+    if abs((np.array(r.base_pose()[:2]) - at) @ uy) < 0.15:  # a base that can't go sideways needs room to turn
+        _back_off(ctx, 0.35)
+    goal = at + ux * (near_x - c @ ux + side) - uy * 0.45
+    for _ in range(4):  # far along the counter: in hops, as the route search only looks about 1.5 m
+        v = goal - r.base_pose()[:2]
+        if np.linalg.norm(v) < 1.0:
+            break
+        x, y = r.base_pose()[:2] + v * min(1.0, 0.9 / np.linalg.norm(v))
+        if drive(ctx, (float(x), float(y), float(a + np.pi / 2)), "along the counter"):
+            break
+    here = np.array(r.base_pose()[:2])
     spots = []
     for dx in np.arange(-reach, reach + 0.01, 0.05):
         p = at + ux * (near_x - c @ ux + dx)
@@ -183,3 +198,211 @@ def _shut(ctx, lever, hand):
         if _turn_lever(ctx, lever, -3.0, hand):
             break
     return ctx.world.joint_deg(lever)
+
+
+# ------------------------------------------------------------------ wiping
+PRESS_M = 0.0045  # m the roll of cloth is squeezed (it is 14 mm thick): about 5 N (1.1 lbf) on 3 cm2, 17 kPa
+ROLL_M = (0.022, 0.007)  # the cloth bunched under the fingertips: how far its middle is beyond the TCP, and its radius
+LANE = 0.024  # m between strokes; a fingertip presses 26 mm
+SPEED = 0.22  # m/s
+HANG = 0.12  # m, the fingertips this high keep the hanging rag clear of the top; with the hand straight down the arm gets 1 cm higher at most
+STAND_Y = -0.105  # m: middle of the base to the front edge, standing flat against the counter
+LEAN = (0.30, 0.55, 45.0)
+
+
+def _wipe_pose(S, x, y, z, turn, flip, up=0.0):
+    """TCP pose that lays the rag on the point (x, y) of a top at height z and presses PRESS_M into it. The fingers open away from the robot, so
+    that the two loose ends trail back under the finger nearest to it, as under a flat hand. Near the robot the hand points down; further
+    out than LEAN[0] from the shoulder (S) it leans over, up to LEAN[2] degrees at LEAN[1]: that is what gains the reach. turn: degrees
+    from straight towards the wall, to the right, in which it opens and leans."""
+    near, far, most = LEAN
+    a = np.radians(most) * np.clip((np.hypot(x - S[0], y - S[1]) - near) / (far - near), 0, 1)
+    c, s = np.cos(a), np.sin(a)
+    w = np.array([np.sin(np.radians(turn)), np.cos(np.radians(turn))])
+    R = tcp_frame(np.array([*(s * w), -c]), [*(-c * w), -s])
+    if flip:
+        R = np.column_stack([-R[:, 0], -R[:, 1], R[:, 2]])
+    return np.array([x, y, z + ROLL_M[1] - PRESS_M + up]) - ROLL_M[0] * R[:, 2] + 0.006 * R[:, 0], R
+
+
+def lane_poses(S, x, y0, y1, z, turn, flip, edge=True):
+    """One stroke from y0 out to y1. At the front edge it starts in front of it, so that the loose ends trail from the first centimetre.
+    Returns (poses, how many of them are the way down)."""
+    P = lambda y, up=0.0: _wipe_pose(S, x, y, z, turn, flip, up)  # noqa: E731
+    down = [P(y0 - 0.02, HANG), P(y0 - 0.02, 0.02), P(y0 - 0.002, 0.005)] if edge else [P(y0 - 0.06, HANG), P(y0 - 0.06, 0.05)]
+    n = max(1, int(np.ceil((y1 - y0 - 0.02) / 0.05)))
+    return down + [P(y) for y in np.linspace(y0 + 0.008 if edge else y0, y1, n + 1)], len(down)
+
+
+def _free_spans(blocks, x, lo, hi, side):
+    """The parts of the line at x from lo to hi that stay `side` away from every outline in blocks (x0, x1, y0, y1)."""
+    spans = [(lo, hi)]
+    for x0, x1, y0, y1 in blocks:
+        if x0 - side < x < x1 + side:
+            out = []
+            for a, b in spans:
+                out += [(a, min(b, y0 - 0.018)), (max(a, y1 + 0.018), b)]
+            spans = [(a, b) for a, b in out if b - a > 0.03]
+    return spans
+
+
+def _stands_on(ctx, surface):
+    """Outline (x0, x1, y0, y1) of everything that stands on a top, by id."""
+    t = ctx.tools.get(surface)["top"]
+    c, h = np.array(t["center"], float), np.array(t["half_size"], float)
+    held = ctx.memory.get("held", {}).values()
+    out = {}
+    for i, it in ctx.tools.items.items():
+        if i in held or not (it.get("kind") == "loose" or "stays" in it) or not ctx.world.bodies(i):
+            continue
+        P = ctx.world.surface_points(i)
+        if abs(P[:, 2].min() - c[2]) < 0.03 and P[:, 0].max() > c[0] - h[0] and P[:, 0].min() < c[0] + h[0] and P[:, 1].max() > c[1] - h[1] and P[:, 1].min() < c[1] + h[1]:
+            out[i] = (*np.quantile(P[:, 0], (0, 1)), *np.quantile(P[:, 1], (0, 1)))
+    return out
+
+
+@lru_cache(maxsize=1)
+def _lanes():
+    """Strokes the right arm can make in one go, by how far to the side of its shoulder. Worked out by sim/counter_wiping/lanes.py."""
+    return json.loads((Path(__file__).resolve().parents[2] / "data/wipe_lanes.json").read_text())
+
+
+def _best(dx):
+    return max((g["top"] for g in _lanes() if abs(g["dx"] - dx) < 0.011), default=0.0)
+
+
+def _stands(ctx, hand, xs, edge_y):
+    """Where to stand, one after the other along the counter, so that every stroke in xs is made by the arm shape that gets furthest out."""
+    r = ctx.robot
+    sh = r.shoulder(hand)
+    left, out = list(xs), []
+    spots = [(float(b), edge_y + STAND_Y, np.pi / 2) for b in np.arange(min(xs) - 0.5, max(xs) + 0.5, 0.04)]
+    spots = [b for b in spots if r.keep_out is None or not (r.keep_out(*b) or r.keep_out(b[0], b[1] - 0.35, b[2]))]
+    while left and spots:
+        def worth(b):
+            return sum(max(0.0, _best(x - b[0] + sh[1]) - 0.35) for x in left)
+
+        b = max(spots, key=worth)
+        mine = [x for x in left if _best(x - b[0] + sh[1]) >= 0.45]
+        if not mine:
+            break
+        left = [x for x in left if x not in mine]
+        out.append((b, mine))
+    return sorted(out, key=lambda s: s[0][0]), left
+
+
+@skill(start="a hand holds a damp rag; small things were moved off the top",
+       success="every stroke that is not blocked was made with the rag pressed on the top", recovery="wipe what was missed from another standing place",
+       hands="one", status="candidate", tags=("cloth", "wipe", "clean"))
+def wipe_top(ctx, surface: str, kind: str = "soap", hand: str = "right"):
+    """Wipe a counter in strokes from the front edge out towards the wall, each beside the last. The hand points down near the robot and leans
+    over further out, which gains 10 cm (4 in) of reach. The arm's own joint sensors keep the fingertips at the height that squeezes the rag
+    by a set amount; the top's height has to be known to about a millimetre. What can't be moved is wiped around. kind is only for the
+    record (which pass it is)."""
+    r = ctx.robot
+    rag = _rag_in(ctx, hand)
+    if rag is None or hand != "right":
+        return SkillResult(False, [Check("start_rag_in_right_hand", False, source="robot")], "start:no_rag")
+    env = ctx.memory.get("env")
+    if env is not None and "tally" in env.props:
+        env.props["tally"].kind_of[rag] = kind
+    park_idle(ctx, hand)
+    t = ctx.tools.get(surface)["top"]
+    c, h, z = np.array(t["center"][:2], float), np.array(t["half_size"], float), float(t["center"][2])
+    lo, hi = c - h, c + h
+    blocks = _stands_on(ctx, surface)
+    n = int(np.ceil((hi[0] - lo[0] - 0.026) / LANE))
+    xs = [float(x) for x in np.linspace(lo[0] + 0.013, hi[0] - 0.013, n + 1)]
+    stands, nowhere = _stands(ctx, hand, xs, lo[1])
+    if stands and abs(r.base_pose()[0] - stands[0][0][0]) > abs(r.base_pose()[0] - stands[-1][0][0]):
+        stands.reverse()
+    ignore = item_bodies(ctx, rag)
+    missed = [(x, float(lo[1]), float(hi[1]), "no place to stand") for x in nowhere]
+    errs, done, t0 = [], 0.0, r.d.time
+    for b, mine in stands:
+        if abs(r.base_pose()[1] - b[1]) < 0.15 and abs(r.base_pose()[0] - b[0]) > 0.02:
+            _back_off(ctx, 0.35)
+        fail = None
+        for spot in ((b[0], b[1] - 0.35, b[2]), b):
+            while fail is None and abs(r.base_pose()[0] - spot[0]) > 1.0:  # in hops: the route search looks about 1.5 m far
+                at = r.base_pose()
+                fail = drive(ctx, (at[0] + 0.9 * float(np.sign(spot[0] - at[0])), spot[1], b[2]), "along the counter")
+            fail = fail or drive(ctx, spot, "to wipe")
+        if fail:
+            missed += [(x, float(lo[1]), float(hi[1]), fail.checks[0].value) for x in mine]
+            continue
+        d_, m_ = _strokes(ctx, hand, mine, blocks, lo[1], hi[1], z, ignore, errs)
+        done += d_
+        missed += m_
+        tuck_rag(ctx, hand)  # high enough to pass over what stands there
+    _back_off(ctx, 0.25)
+    want = done + sum(q - p for _, p, q, _ in missed)
+    e = np.abs(errs) * 1000 if errs else np.full(1, 99.0)
+    why = {}
+    for x, p, q, w in missed:
+        why[w] = round(why.get(w, 0) + q - p, 2)
+    checks = holding_checks(ctx, rag, [hand])
+    checks += [Check("strokes_done", done > 0.75 * want, round(done / max(want, 1e-6), 3), 0.75, "robot", f"metres of strokes left out, by reason: {why}"),
+               Check("height_kept_mm", float(np.quantile(e, 0.9)) < 1.5, round(float(np.quantile(e, 0.9)), 2), 1.5, "robot",
+                     "fingertips off the height they should have while wiping, 9 of 10 readings are within this")]
+    return SkillResult.from_checks(checks, "wipe:", {"seconds": round(float(r.d.time - t0)), "metres": round(done, 1), "stands": len(stands), "left_out_m": why, "around": sorted(blocks)})
+
+
+def _strokes(ctx, hand, xs, blocks, y0, y1, z, ignore, errs):
+    """All strokes from one standing place. Returns (metres wiped, [(x, from, to, why) left out]); errs gets the height errors."""
+    r = ctx.robot
+    bx, by, yaw = r.base_pose()
+    sh = r.shoulder(hand)
+    S = np.array([bx + np.cos(yaw) * sh[0] - np.sin(yaw) * sh[1], by + np.sin(yaw) * sh[0] + np.cos(yaw) * sh[1]])
+    dt = 0.04
+
+    def follow(qs, speed, trim, keep):
+        """Along joint waypoints about 2 cm apart at a steady pace; the lift makes good what the height is off by the joint sensors."""
+        prev = r.arm_joints(hand) - np.r_[trim, np.zeros(len(qs[0]) - 1)]
+        for q in qs:
+            n = max(1, int(round(0.02 / speed / dt)), int(np.ceil(np.abs(q - prev)[1:].max() / 1.2 / dt)))  # where a joint has far to turn, slower
+            for k in range(n):
+                w = prev + (q - prev) * (k + 1) / n
+                r._straight({hand: w + np.r_[trim, np.zeros(len(q) - 1)]}, dt)
+                if keep:
+                    e = float(r.commanded_tcp()[hand][2] - trim - r.tcp_pose(hand)[0][2])
+                    trim = float(np.clip(trim + 0.15 * e, -0.006, 0.006))
+                    errs.append(e)
+            prev = q
+        return trim
+
+    def plan(x, a, b):
+        """The furthest stroke from a that the arm makes at x."""
+        rows = sorted((g for g in _lanes() if abs(g["dx"] - (x - S[0])) < 0.031), key=lambda g: (-g["top"], abs(g["dx"] - (x - S[0]))))
+        for g in rows[:5]:
+            top = min(b, y0 + g["top"])
+            if top - a < 0.05:
+                continue
+            W, n_down = lane_poses(S, x, a, top, z, g["turn"], g["flip"], edge=a < y0 + 0.01)
+            got = r.arm_line(hand, W, seed=np.array(g["q"]), ignore=ignore, step=0.02, self_gap=0.012, joint_step=0.5)
+            if got:
+                return got, n_down, top, g
+        return None, 0, a, None
+
+    done, missed = 0.0, []
+    for x in xs:
+        for a, b in _free_spans(blocks.values(), x, y0, y1 - 0.02, 0.027):
+            if abs(r.base_pose()[1] - by) > 0.006 and np.hypot(r.base_pose()[0] - bx, r.base_pose()[1] - by) < 0.05:  # the strokes push the base back bit by bit
+                drive(ctx, (bx, by, yaw), "back up to the counter")
+            got, n_down, top, g = plan(x, a, b)
+            if got is not None and not (r.swing_to(hand, got[0][-1], carried=ignore) or r.swing_to_pose(hand, None, 1.2, carried=ignore, joints=got[0][-1])):
+                got, r.last_unreachable = None, f"no clear way for the arm: {getattr(r, 'arm_block', None)}"
+            if got is None:
+                behind = a > y0 + 0.01
+                missed.append((x, float(a), float(b), "behind something" if behind else "no stroke found"))
+                ctx.note("stroke left out", x=x, start=float(a), why=str(r.last_unreachable))
+                continue
+            trim = follow([q for leg in got[1:n_down] for q in leg], 0.15, 0.0, False)
+            follow([q for leg in got[n_down:] for q in leg], SPEED, trim, True)
+            ctx.note("stroke", turn=g["turn"], flip=g["flip"], x=round(x, 3), dx=round(float(x - S[0]), 3), top=round(float(top), 3), err_mm=[round(1000 * e, 1) for e in errs[-int((top - a) / SPEED / dt)::10]])
+            done += top - a
+            if b - top > 0.01:
+                missed.append((x, float(top), float(b), "out of reach"))
+            q = r.arm_joints(hand)
+            r.move_joint_targets({hand: q + np.r_[HANG - 0.02, np.zeros(len(q) - 1)]}, 0.6)
+    return done, missed

@@ -208,3 +208,38 @@ def test_limits_follow_the_delays():
     late = limits("oakd", {"touch_base": {"switch settles": [20, 80]}, "touch_arm": {"switch settles": [20, 80]}})
     assert late.base < 0.12 and late.arm_down < 0.14
     assert limits("oakd", {"touch_arm": {"switch settles": [20, 900]}}).arm_down == 0 and limits("", {"lift_brake": 0.1}).arm_down == 0
+
+
+@pytest.mark.parametrize("plan", ["0", "1"])
+def test_base_notices_a_hand_it_pushes_into_something(monkeypatch, plan):
+    """The resting right hand, well in front of the skirt, is driven onto something soft (3 N/mm)."""
+    import mujoco
+    import numpy as np
+    from aharobot_utils import Controller
+
+    monkeypatch.setenv("HOMEBOT_COVER", "axle")
+    monkeypatch.setenv("HOMEBOT_PLAN", plan)
+    monkeypatch.setenv("HOMEBOT_DELAYS", "/nowhere")
+    spec = variants.make_spec("tall_onepost")
+    spec.option.timestep = 0.002
+    probe = spec.compile()
+    d = mujoco.MjData(probe)
+    variants.set_home(probe, d, "tall_onepost", lift=0.1)
+    mujoco.mj_kinematics(probe, d)
+    x, y, z = d.site("r_tcp").xpos
+    b = spec.worldbody.add_body(name="soft", pos=[x + 0.15, y, z], gravcomp=1)
+    b.add_joint(name="give", type=mujoco.mjtJoint.mjJNT_SLIDE, axis=[1, 0, 0], stiffness=3000, damping=40)
+    b.add_geom(name="cat", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.03, 0.08, 0.08], mass=1)
+    m = spec.compile()
+    d = mujoco.MjData(m)
+    variants.set_home(m, d, "tall_onepost", lift=0.1)
+    mujoco.mj_forward(m, d)
+    felt = []
+    c = Controller(m, d, on_step=lambda *_: felt.append(3000 * abs(d.qpos[m.joint("give").qposadr[0]])))
+    for _ in range(1000):
+        d.ctrl[m.actuator("base_x").id] = 0.2
+        c.step()
+        if c.plan and c.plan.log["touches"]:
+            break
+    mean = np.convolve(felt, np.ones(50) / 50, "valid").max()
+    assert mean > 40 if plan == "0" else 0 < mean < 20 and c.plan.log["touches"]

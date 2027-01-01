@@ -183,6 +183,12 @@ def plan_down(robot, hand, options, ignore=(), carried=(), max_checks=600, max_r
     failed = {}  # places where the arm hit something: a few tries each, then elsewhere
     d2 = mujoco.MjData(m)
     adr = np.array(c.qadr[s])
+    here, there = (robot.tcp_pose(h)[0] for h in (hand, "left" if hand == "right" else "right"))
+    at = {b: robot.d.xpos[m.body(b).id] for b in carried}
+    along = tuple(b for b in carried if b not in ignore and np.linalg.norm(at[b] - there) < np.linalg.norm(at[b] - here))  # what the other hand holds goes with the base
+    held = tuple(b for b in carried if b not in along)
+    other = {f"link_{SIDE[h]}{k}" for h in SIDE if h != hand for k in ("5", "6", "7l", "7r")}
+    adr_along = robot._moving(along)[1] if along else []
     checks = routes = 0
     start_near = robot.near_things(tuple(b0), carried)
     best = None
@@ -204,12 +210,16 @@ def plan_down(robot, hand, options, ignore=(), carried=(), max_checks=600, max_r
         o, row = options[int(i)], T[int(k)]
         d2.qpos[:] = robot.d.qpos
         g._set_base(m, d2, x, y, yaw)
+        if adr_along:
+            robot._with_base(d2, adr_along, (x, y, yaw))
         d2.qpos[adr[1:]] = row[5:]
         bad = None
         for z in np.linspace(o["z_high"], o["z_low"], 4):
             d2.qpos[adr[0]] = z - row[2]
             mujoco.mj_forward(m, d2)
             hits = g.robot_collisions(m, d2, ignore, touch_ok=(), self_collide=True)
+            if adr_along:
+                hits = [h for h in hits if not (h[0] in other and h[1].startswith(along))]
             if hits:
                 bad = "hits " + " ".join(hits[0])
                 break
@@ -233,7 +243,7 @@ def plan_down(robot, hand, options, ignore=(), carried=(), max_checks=600, max_r
             stats["no room to arrive"] = stats.get("no room to arrive", 0) + 1
             failed[cell] = failed.get(cell, 0) + 1
             continue
-        if robot.arm_way(hand, {"z0": float(row[2]), "q": row[5:]}, o["z_high"], base=base, held=carried) is None:
+        if robot.arm_way(hand, {"z0": float(row[2]), "q": row[5:]}, o["z_high"], base=base, held=held, along=along) is None:
             stats["no way for the arm"] = stats.get("no way for the arm", 0) + 1
             stats["arm met"] = getattr(robot, "arm_block", None)
             failed[cell] = failed.get(cell, 0) + 2
