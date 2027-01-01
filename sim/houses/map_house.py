@@ -14,6 +14,8 @@ import json
 import math
 import sys
 import time
+from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -141,6 +143,26 @@ class Recorder(Explorer):
         cv2.imwrite(str(self.folder / f"{x.id:04d}.png"), s.depth)
         s.rgb = s.depth = None
         return x
+
+    def pictures(self):
+        return OnDisk(self.shots, self.folder)
+
+
+class OnDisk(Mapping):
+    """The pictures that a Recorder has put away, read one at a time."""
+
+    def __init__(self, shots, folder):
+        self.shots, self.folder = shots, folder
+
+    def __getitem__(self, k):
+        s, name = self.shots[k], str(self.folder / f"{k:04d}")
+        return replace(s, rgb=cv2.imread(name + ".jpg")[..., ::-1], depth=cv2.imread(name + ".png", cv2.IMREAD_UNCHANGED))
+
+    def __iter__(self):
+        return iter(self.shots)
+
+    def __len__(self):
+        return len(self.shots)
 
 
 def main():

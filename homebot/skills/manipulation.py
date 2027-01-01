@@ -1085,7 +1085,7 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
     r.close_gripper(hand)
     # found by camera, a handle is some mm beside the middle of the fingers, and closing pulls the hand over. That is made good by
     # where the item then is in the hand, so it only fails for more than such a look is off
-    closed = after_closing_checks(ctx, {hand: p}, limit=0.008 if sees(ctx) else 0.004)
+    closed = after_closing_checks(ctx, {hand: p}, limit=0.012 if sees(ctx) else 0.004)
     z0 = ctx.world.pose(item)[0][2]
     if legs is None:
         r.move_hands({hand: up}, 1.0, steps=3)
@@ -1202,6 +1202,18 @@ def wipe_area(ctx: Context, surface_item: str, hand: str = "left", rows: int = 4
     return SkillResult.from_checks(checks, "wipe:", {"skipped_rows": sorted(skipped)})
 
 
+def back_out(ctx):
+    """Straight out to where there is more room, as far as 0.8 m, without turning. True if it moved."""
+    r, carried = ctx.robot, carried_bodies(ctx)
+    x, y, yaw = r.base_pose()
+    for far in (0.8, 0.5, 0.3):
+        for off in np.radians((180, 165, 195, 150, 210, 120, 240, 90, 270, 60, 300)):
+            to = (x + far * np.cos(yaw + off), y + far * np.sin(yaw + off), yaw)
+            if not (r.keep_out and r.keep_out(*to)) and r.route_clear([to], carried)[0]:
+                return not drive(ctx, to, "out to open floor")
+    return False
+
+
 def _jiggle(r, hand, place, by, down=0.004):
     """Shift and turn a lid a little each way while it rests on its rim, until its edge drops in: a few mm off, it would
     stay lying on top, and a picture shows that badly."""
@@ -1242,7 +1254,7 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
 
     home, home_yaw, targets = aim()
     hp, hR = r.tcp_pose(hand)
-    arrived, legs = True, None
+    arrived, legs, backed = True, None, False
     js = None if back else r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008)
     for _ in range(3):
         if js is not None:
@@ -1257,6 +1269,11 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
         with room_for(ctx, item, home, home_yaw, hand, tool["rel"]):
             plan = r.plan(targets, near=home[:2], ignore=item_bodies(ctx, item), carried=carried_bodies(ctx),
                           straight_in=bool(ctx.tools.get(item).get("footprint")))
+        if plan is None and not backed and not back:  # no way out from between things: again from where there is more room
+            backed = back_out(ctx)
+            if backed:
+                hp, hR = r.tcp_pose(hand)
+                continue
         if plan is None:
             return SkillResult(False, [Check("base_pose_found", False, source="robot")], "no_base_pose")
         if back:
@@ -1284,7 +1301,7 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
     if legs is None:
         r.move_hands({hand: above}, 1.5 if shapes is None else 0.5, steps=4, **way(0))
         if "on" in loc and sees(ctx):  # it must fit: compare the two from close by, as it hangs in the hand now
-            look(ctx, loc["on"], item)
+            look(ctx, loc["on"], item, turned=False)
             tool["rel"] = item_grasp_rel(ctx, item, [hand])[hand]
             home, home_yaw, targets = aim()
             js = r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008)

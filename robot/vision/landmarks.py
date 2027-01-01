@@ -381,6 +381,9 @@ def fixed_furniture(m, skip=("knife_block", "organiser")):
     return out
 
 
+ROUND = ((0.4, 0.0), (-0.4, 0.0), (0.0, -0.4))  # (pan, tilt) of the head, when the usual picture doesn't tell
+
+
 class Eyes:
     """Corrects a Belief's place whenever the robot has come somewhere: b.eyes = Eyes(b)."""
 
@@ -446,30 +449,36 @@ class Eyes:
             return False
         before = b.off()
         self.calibrate()
-        if len(self.ways) == 1:
-            takes = self.camera
-        else:
-            takes = []
-            for pan, tilt in self.ways:
-                turn_head(ctrl, pan, tilt)
+        takes, fix = [], None
+        for ways in (self.ways, ROUND) if ctrl else (((0.0, 0.0),),):  # no clear answer: look to both sides and up too, before going on
+            for pan, tilt in ways:
+                if ctrl:
+                    turn_head(ctrl, pan, tilt)
                 takes.append(self.marks.take(b.bd, self.camera.see(b.bd)))
-            turn_head(ctrl, 0.0, 0.0)
-        fix = look(b, self.marks, takes)
+            if ctrl:
+                turn_head(ctrl, 0.0, 0.0)
+            got = look(b, self.marks, takes, believe=False)
+            if got and (got.sure or not (fix and fix.sure)):
+                fix = got
+            if got and got.sure and got.share > 0.6 and got.second > 1.15:
+                break
+            if not (fix and fix.sure):  # perhaps further off than it thought
+                b.unsure = b.unsure * 1.5
+        if fix and fix.sure:
+            b.set_base(b.at[0] + fix.x, b.at[1] + fix.y, b.at[2] + fix.turn, "furniture")
         self.edges = fix.edges if fix else 0
-        if fix and not fix.sure:  # perhaps further off than it thought
-            b.unsure = b.unsure * 1.5
-        self.log.append(dict(t=round(float(b.d.time), 1), at=b.at.round(2).tolist(), sure=bool(fix and fix.sure),
+        self.log.append(dict(t=round(float(b.d.time), 1), at=b.at.round(2).tolist(), sure=bool(fix and fix.sure), pictures=len(takes),
                              share=fix and round(fix.share, 2), second=fix and round(min(fix.second, 9.9), 2),
                              before=[round(float(v), 1) for v in before * [1e3, 1e3, np.degrees(1)]],
                              after=[round(float(v), 1) for v in b.off() * [1e3, 1e3, np.degrees(1)]]))
         return bool(fix and fix.sure)
 
 
-def look(belief, landmarks, camera, sd=None, why="furniture"):
+def look(belief, landmarks, camera, sd=None, why="furniture", believe=True):
     """Take a picture (or, for camera, a list of Landmarks.take) and correct where the robot thinks it stands. Returns the Fix; nothing changes unless it
     is sure."""
     f = camera if isinstance(camera, list) else camera.see(belief.bd)
     fix = landmarks.find(belief.bd, f, belief.at, np.clip(belief.unsure, (0.005, 0.005, 0.005), (0.04, 0.04, 0.05)) if sd is None else sd)
-    if fix and fix.sure:
+    if believe and fix and fix.sure:
         belief.set_base(belief.at[0] + fix.x, belief.at[1] + fix.y, belief.at[2] + fix.turn, why)
     return fix

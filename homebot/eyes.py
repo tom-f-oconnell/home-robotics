@@ -351,9 +351,11 @@ class SeenWorld(SimpleWorld):
         self.b.refresh()
         return self.camera(cam, size, depth).see(self.b.bd)
 
-    def look(self, items, cam="head_cam", turn=True, depth=None, sd=(0.04, 0.04, np.radians(12)), size=None) -> dict:
+    def look(self, items, cam="head_cam", turn=True, depth=None, sd=(0.04, 0.04, np.radians(12)), size=None,
+             turned=True) -> dict:
         """Look for the items and correct where they are. Returns {item: True if it was found}. What isn't found stays
-        where it was thought to be."""
+        where it was thought to be. turned=False: the robot hasn't turned since it last looked at the anchor, so only how far
+        off it is counts now (something held over it hides its edges, and its turn comes out worse than before)."""
         items = sorted([items] if isinstance(items, str) else items, key=lambda i: i != self.anchor)
         if cam == "head_cam":
             self.calibrate()
@@ -371,9 +373,14 @@ class SeenWorld(SimpleWorld):
                 got = find([frames[want]], i, guess)
             else:  # close to where it was last seen, or else further off
                 got = self._by_shape(frames[want], i, guess, SEEN_SD) if i in self.seen else None
-                got = self._by_shape(frames[want], i, guess, sd) if got is None else got
+                for _ in range(3):  # it came out further off than expected, so the expectation still holds it back: again from there
+                    if got is None or i not in self.seen or i == self.anchor or np.linalg.norm(got[0] - self.pose(i)[0]) < SEEN_SD[0]:
+                        break
+                    self.place(i, *got)
+                    got = self._by_shape(frames[want], i, got, SEEN_SD) or got
+                got = self._by_shape(frames[want], i, self.pose(i), sd) if got is None else got
             if got is not None and got is not True and i == self.anchor and i in self.seen:
-                self._stand_by(i, got)
+                self._stand_by(i, got if turned else (got[0], self.pose(i)[1]))
                 frames = {}  # what comes next is seen from where the robot now knows it stands
             elif got is not None and got is not True:  # True: the finder has put it where it belongs itself
                 self.place(i, *got)
@@ -509,9 +516,12 @@ class ColourFinder:
         heading is a few degrees wrong, which is 10 cm at 2 m) it has to fit twice as well."""
         again = item in self.w.seen and self.w._nth(item) not in self.w.b.grip
         got = self._fit(frames[0], item, guess, again, self.most)
-        return self._fit(frames[0], item, guess, False, self.most / 2) if got is None and again else got
+        for reach in ((self.reach, 0.32) if self.w._nth(item) not in self.w.b.grip else ()):  # m: further and further off
+            if got is None and (again or reach > self.reach):
+                got = self._fit(frames[0], item, guess, False, self.most / 2, reach)
+        return got
 
-    def _fit(self, f, item, guess, again, most):
+    def _fit(self, f, item, guess, again, most, reach=None):
         import cv2
         from scipy.optimize import least_squares
         from scipy.spatial import cKDTree
@@ -528,8 +538,10 @@ class ColourFinder:
         uv = f.project(p + pts @ R.T)
         px = f.f / max(0.2, float((p - f.pos) @ f.R[:, 2]))  # per metre
         h, w = f.rgb.shape[:2]
-        lo = np.maximum(uv.min(0) - self.reach * px, 0).astype(int)
-        hi = np.minimum(uv.max(0) + self.reach * px, [w, h]).astype(int)
+        wide = reach is not None and reach > self.reach
+        reach = reach or self.reach
+        lo = np.maximum(uv.min(0) - reach * px, 0).astype(int)
+        hi = np.minimum(uv.max(0) + reach * px, [w, h]).astype(int)
         if np.any(hi - lo < 10):
             return None
         part = self.colour(f.rgb[lo[1]:hi[1], lo[0]:hi[0]].astype(float)).astype(np.uint8)
@@ -545,7 +557,7 @@ class ColourFinder:
         mask = (np.c_[u, v] + lo)[rng.permutation(len(u))[:600]].astype(float)
         far = cv2.distanceTransform(1 - cv2.copyMakeBorder(part, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=0), cv2.DIST_L2, 5)
         cap = lambda e: self.CAP * np.tanh(e / self.CAP)  # noqa: E731
-        sd = np.r_[np.radians([3.0, 5.0, 5.0]), 0.006, 0.004, 0.003] if held else np.array([0.02, 0.02, 0.1]) if again else np.array([0.05, 0.05, 0.25])
+        sd = np.r_[np.radians([3.0, 5.0, 5.0]), 0.006, 0.004, 0.003] if held else np.array([0.02, 0.02, 0.1]) if again else np.array([0.15, 0.15, 0.25]) if wide else np.array([0.05, 0.05, 0.25])
 
         def pose(q):
             if held:  # turned about its own axes, at the grip, and slid a little
@@ -564,7 +576,7 @@ class ColourFinder:
         if held:
             starts = [np.r_[np.radians([0, a, b]), 0, 0, 0] for a in (-6, 0, 6) for b in (-6, 0, 6)]
         else:
-            far_off = np.arange(-0.03, 0.04, 0.03) if again else np.arange(-0.06, 0.07, 0.03)
+            far_off = np.arange(-0.18, 0.19, 0.04) if wide else np.arange(-0.03, 0.04, 0.03) if again else np.arange(-0.06, 0.07, 0.03)
             starts = [np.array([x, y, a]) for x in far_off for y in far_off for a in (-self.turn, 0, self.turn)]
         starts = sorted(starts, key=lambda q: float((res(q) ** 2).sum()))[:3]
         best = min((least_squares(res, q, x_scale=sd, diff_step=1e-3, max_nfev=25) for q in starts), key=lambda k: k.cost)
