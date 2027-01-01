@@ -110,7 +110,7 @@ Then change one thing at a time: the model, the effort level, more cores or GPUs
 - **No leaks.** The repository holds the answers: skills, task files, tests, write-ups, clips and git history. So does any saved project memory. A new session needs a copy from a fixed commit with
   the task's own files and the history removed, no memory, and no access to the public repository. A newer model may also have seen this repository in training, so at least one task should be new and unpublished.
 - **Two kinds of start, kept apart.** "Has the shared skills, lacks this task" measures the next new task. "Has the robot and simulator only" measures the whole process.
-- **Scoring the session can't touch.** Keep the final checks and a set of unseen layouts outside its copy. Sessions here have changed checks midway, sometimes because the check was wrong. Score the existing solution on the
+- **Scoring by computed checks the session can't see or touch.** Pass or fail is computed from the simulator's state, as in the tasks here, and never judged by eye. Fix the checks beforehand. Keep the final checks and a set of unseen layouts outside its copy. Sessions here have changed checks midway, sometimes because the check was wrong. Score the existing solution on the
   same layouts with the same checks, since its published numbers come from layouts it was tuned on.
 - **The same help.** Write down in advance what the user would answer to likely questions, and count the questions.
 - **The same machine, with nothing else on it.** Otherwise a busy GPU looks like a slow model.
@@ -121,7 +121,8 @@ Then change one thing at a time: the model, the effort level, more cores or GPUs
 - **A curve, not one number:** the score on unseen layouts against wall time, against tokens and against CPU-hours and GPU-hours. Save a commit at every mark, and score them all afterwards.
 - **Times** to the first plausible solution, to the first full pass, and to the existing solution's score.
 - **Where the time went:** model, runs the session waited for, runs in the background, waiting for the user or a GPU, and setting up.
-- **Checks that passed but shouldn't have:** have a person or a second model watch a few videos per run.
+- **Passes that shouldn't be:** a separate reviewer, a person or another model, looks at some of the passing videos. Their finds are reported beside the score and become checks for the next round. This is needed: for the
+  [printer bed](../task-learning.md), 5 of 6 runs passed the checks, and a judge reading the records accepted only 4 of them.
 
 ### How much speed could help
 
