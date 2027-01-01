@@ -22,6 +22,8 @@ been held up for `patience` seconds gives up: it raises CatInTheWay (arms) or st
 
 from __future__ import annotations
 
+import os
+
 import numpy as np
 
 CAT_SPEED = 3.0  # m/s: a house cat's burst across a room (it can run faster in the open)
@@ -44,7 +46,8 @@ class CatWatch:
     robot it is a camera detector (cats are in every common one); nothing here has seen a
     real picture of a cat."""
 
-    def __init__(self, find, clock, rate=10.0, delay=0.15, noise=0.04, miss=0.1, seed=0):
+    def __init__(self, find, clock, rate=None, delay=0.15, noise=0.04, miss=0.1, seed=0):
+        rate = rate or 1 / float(os.environ.get("HOMEBOT_LOOK_S") or 0.1)  # 0.5 s between looks is the estimate for a Raspberry Pi 4
         self.find, self.clock = find, clock
         self.rate, self.delay, self.noise, self.miss = rate, delay, noise, miss
         self.rng = np.random.default_rng(seed)

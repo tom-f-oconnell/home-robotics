@@ -78,6 +78,11 @@ needs are already in those totals, under [base drive](../../README.md#base-drive
   contacts are live only once the robot is there, so a person or cat can't touch live metal.
   Servos and arms go to a resting pose and switch off while docked.
 
+## Battery life
+
+`battery_life.py` estimates the years until the battery is down to 80%: about 4 to 7 with a small computer and 2 to 6 h of chores a day.
+The table and its assumptions are in the [buying guide](../../BUYING_GUIDE.md#battery-life).
+
 ## Not known
 
 The real motor losses (the hub motors' constants, rolling resistance and servo standby are assumed), the
