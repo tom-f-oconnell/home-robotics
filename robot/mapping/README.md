@@ -10,12 +10,13 @@ draws a map, keeps track of where it is on it, and then looks for the things its
 | `floor_map.py` | The floor map: 5 cm squares that are bare, taken or not yet seen |
 | `route.py` | Ways for the base on that map. It drives ahead and turns on the spot |
 | `explore.py` | Where to go next: to the nearest wide place where the known floor ends |
+| `clear_way.py` | Which loose thing shuts it out of a part of the home, and where there is room to put it instead |
 | `tighten.py` | Straightens the map if its parts don't agree, which happens in large homes: before giving up on openings, and after the drive |
 | `places.py` | Finding itself after being switched on in a home it has mapped, and keeping its place there |
 | `things.py` | Names for what stands in the home, from OWLv2, asked for by name and not trained on these things |
 | `shape.py`, `arrive.py` | On arrival: exactly where a thing of known shape stands and which way it faces, for a chore to start from |
 
-None of it reads anything from the simulator. A real robot needs the five calls listed at the top of `explore.py`.
+None of it reads anything from the simulator. A real robot needs the calls listed at the top of `explore.py`.
 
 ## What made the difference
 
@@ -39,3 +40,9 @@ None of it reads anything from the simulator. A real robot needs the five calls 
   works from spots where the robot has been; from four others it never became sure, or matched floor boards. Counters and wallpaper repeat too, so an
   answer is refused when the walls seen all round fit clearly better elsewhere on the map. Where pictures say nothing, the walls decide alone.
 - **It remembers the small moves it has tried near a place.** Planner and freeing moves used to undo each other until time was up.
+- **A bump marks only the side that touched.** It used to mark the robot's whole front, which closed gaps that it had only clipped one side of.
+- **Something loose in the way is carried off** (`clear_way.py`). When no end of the floor is left that it can get to, the robot asks whether
+  there would be a way if the low, small things on the map were gone, and which of them really has to go. It looks at that one from close by, picks it up and lays
+  it on bare floor that the way doesn't need. The same for something that it has bumped into twice and can't see.
+- **After carrying something it finds itself again by the walls** (`Explorer.find_again`). Counting on the wheels alone once left it 2.7 degrees out,
+  which put the rest of that map off by up to 28 cm.
