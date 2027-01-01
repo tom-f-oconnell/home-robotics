@@ -85,6 +85,23 @@ class Slam:
     def add(self, rgb, depth, f, cam, odom, sd=(0.02, 0.02)) -> Fix:
         """cam = (pos, R) of the camera in the robot's frame (R: x right, y down, z ahead); odom: the wheels' (x, y, yaw);
         sd: how far off (m, rad) the wheels may be since the last picture."""
+        before, since = self.odom, self.since
+        odom = np.asarray(odom, float)
+        x = self._add(rgb, depth, f, cam, odom, sd)
+        if self.judge and before is not None:
+            # Two pictures taken one after the other can be matched wrongly too: once by 56 cm and a quarter turn, while it stood still
+            was = compose(before[1], compose(inverse(before[0]), odom))
+            far, turn = math.hypot(*(x.pose - was)[:2]), abs(wrap(x.pose[2] - was[2]))
+            if not x.seen and (far > 0.15 + 0.05 * self.since or turn > math.radians(4) + 0.03 * self.since):
+                self.refused += 1
+                self._ask("undo")
+                self._ask("refine 0")
+                self.odom, self.since = before, since
+                x = self._add(rgb, depth, f, cam, odom, sd)
+                self._ask("refine 1")
+        return x
+
+    def _add(self, rgb, depth, f, cam, odom, sd) -> Fix:
         self.n += 1
         h, w = depth.shape
         L = np.hstack([cam[1], np.asarray(cam[0])[:, None]]).ravel()
@@ -93,7 +110,7 @@ class Slam:
         a = self._ask("add " + " ".join(f"{x:.9g}" for x in nums), np.ascontiguousarray(rgb[..., ::-1]).tobytes(), mm.tobytes())
         self.last = Fix(self.n, np.array([float(x) for x in a[5:8]]), int(a[2]) or int(a[3]), int(a[4]))
         if self.judge:
-            self._judge(np.asarray(odom, float))
+            self._judge(odom)
         return self.last
 
     def _judge(self, odom):

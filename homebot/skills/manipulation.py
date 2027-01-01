@@ -933,19 +933,35 @@ def _bases_near(base):
                 yield (x + r * np.cos(a), y + r * np.sin(a), yaw + t)
 
 
-def shape_then_drive_in(ctx: Context, hand: str, poses, base, back: float, ignore, label: str):
+def _stick_up(ctx: Context, item: str, home):
+    """A tool with something long standing up from where the hand holds it, like the rod of a wand: (bottom, top) of that
+    with the tool at `home`, lifted by 10 cm at most. None for other tools."""
+    tip = ctx.tools.get(item).get("features", {}).get("tip")
+    if tip is None or tip["pos"][2] < 0.5:
+        return None
+    return np.asarray(home, float) + [0, 0, 0.25], np.asarray(home, float) + [0, 0, tip["pos"][2] + 0.10]
+
+
+def shape_then_drive_in(ctx: Context, hand: str, poses, base, back: float, ignore, label: str, stick=None):
     """Stand at `base` (or close to it) with the hand at the first of `poses`, in an arm shape that can
     go on through the others in straight lines (see Robot.arm_line). The arm unfolds up to `back`
     metres short and the base then drives straight in with the arm as it is: an unfolding arm
     sweeps a wide arc (the pitch arm's most of all), and close up that arc goes through whatever
-    stands there. Returns (None or a failed SkillResult, the legs still to go: joint waypoints for each pose)."""
+    stands there. stick: (bottom, top) of something that stands up there, which the rest of the robot, such as
+    the other arm, has to keep clear of. Returns (None or a failed SkillResult, the legs still to go: joint waypoints for each pose)."""
     r = ctx.robot
-    for b in _bases_near(base):
-        if r.keep_out is not None and r.keep_out(*b):
-            continue
-        line = r.arm_line(hand, poses, base=b, ignore=ignore)
+    line = None
+    for picky in ((True, False) if stick is not None else (False,)):
+        for b in _bases_near(base):
+            if r.keep_out is not None and r.keep_out(*b) or picky and not r.clear_of_stick(hand, *stick, b):
+                continue
+            line = r.arm_line(hand, poses, base=b, ignore=ignore, self_gap=0.006 if picky else None)
+            if line is not None:
+                break
         if line is not None:
             break
+        if picky:
+            ctx.note("no place to stand with the other arm clear of it")
     else:
         return SkillResult(False, [Check("one_arm_shape_found", False, r.last_unreachable, source="robot")], "no_arm_line"), None
     x, y, yaw = b
@@ -1025,7 +1041,7 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
                 look(ctx, item)
                 continue
             r.set_gripper(hand, min(r.max_opening, width + 0.03))
-            fail, legs = shape_then_drive_in(ctx, hand, [pre, (p, R), up], plan.base, back, (), "to the tool")
+            fail, legs = shape_then_drive_in(ctx, hand, [pre, (p, R), up], plan.base, back, (), "to the tool", stick=_stick_up(ctx, item, ctx.world.pose(item)[0]))
         else:
             fail = drive(ctx, plan.base, "to the tool")
         if fail:
@@ -1243,7 +1259,13 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
     for _ in range(3):
         if js is not None:
             break
-        r.move_hands({hand: (hp + [0, 0, max(0.0, targets[hand][0][0][2] - hp[2])], hR)}, 1.0, steps=3)
+        higher = (hp + [0, 0, max(0.0, targets[hand][0][0][2] - hp[2])], hR)
+        if back:  # planned, as the arm can be in any shape after work, and straight up can take it into the robot itself
+            q = r.reachable_here({hand: [higher]}, ignore=item_bodies(ctx, item), tol=0.012)
+            if q is None or not r.arm_to(hand, q[hand][0]):
+                ctx.note("put back: not raised first", why=r.last_unreachable)
+        else:
+            r.move_hands({hand: higher}, 1.0, steps=3)
         with room_for(ctx, item, home, home_yaw, hand, tool["rel"]):
             plan = r.plan(targets, near=home[:2], ignore=item_bodies(ctx, item), carried=carried_bodies(ctx),
                           straight_in=bool(ctx.tools.get(item).get("footprint")))
@@ -1255,7 +1277,7 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
         if plan is None:
             return SkillResult(False, [Check("base_pose_found", False, source="robot")], "no_base_pose")
         if back:
-            fail, legs = shape_then_drive_in(ctx, hand, targets[hand], plan.base, back, item_bodies(ctx, item), "to the tool's home")
+            fail, legs = shape_then_drive_in(ctx, hand, targets[hand], plan.base, back, item_bodies(ctx, item), "to the tool's home", stick=_stick_up(ctx, item, home))
         else:
             fail = drive(ctx, plan.base, "to the tool's home")
             js = plan.joint_targets

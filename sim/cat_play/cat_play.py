@@ -144,6 +144,10 @@ def setup(seed, run_dir, mood=None):
                        layout={"seed": seed, "mood": mood, "room": [round(room.length, 2), round(room.width, 2)], "cat_start": [round(float(v), 2) for v in xy]})
     ctx.memory["room"] = room
     env.hooks += [cat.step, meter.step]
+    if getattr(env, "belief", None) is not None:
+        # with eyes, every step of the real simulation takes its applied forces from the robot's copy, so the cat's own
+        # push has to go in there, or it stands frozen, or flies off on a force from some time ago
+        env.hooks.append(lambda m, d: env.belief.bd.qfrc_applied.__setitem__(cat.v, d.qfrc_applied[cat.v]))
     if env.belief is None:
         watch = CatWatch(lambda: cat.pos[:2], lambda: float(d.time), seed=seed)
     else:  # the robot goes by its cameras: it has never seen the cat, and only knows roughly where the wand is kept
@@ -165,7 +169,7 @@ def setup(seed, run_dir, mood=None):
         # look at the middle of the rod's lower half, not at its foot
         w.turn_to = lambda points, cam="head_cam": aim_head(w, np.reshape(points, (-1, 3)).mean(0) + [0, 0, 0.35])
         env.props.update(watch=watch, wand_eyes=held)
-    env.robot.guard = CatGuard(watch, env.robot)
+    env.robot.guard = CatGuard(watch, env.robot, bodies=("cat", "cat_toy"))  # the soft toy hangs against the rod: nothing to plan round
     env.robot.wait(0.5)
     return ctx, env, ctx.rec
 

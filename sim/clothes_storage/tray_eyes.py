@@ -197,10 +197,10 @@ class Sight(belief.Belief):
             q3, i3, _ = KEEN.detectMarkers(near)
             if i3 is not None and len(i3) > 1:  # in the pixels of `part`
                 quads, ids = [(((q + 0.5) / 3 - 0.5 + [a0 - u0, b0 - v0] + 0.5) * 2 - 0.5).astype(np.float32) for q in q3], i3
-        corners = dr.tag_corners(2 * self.bm.geom("tray_g").size[1])
+        corners = dr.tag_corners(2 * self.bm.geom("tray_g").size[:2], self.world.fin_lean)
         got = [(q[0], corners[int(i)]) for q, i in zip(quads, ids.ravel() if ids is not None else []) if int(i) in corners]
-        if not got:
-            return None
+        if len(got) < (2 if held else 1):  # one marker alone put the tray in the hand up to 5 cm off, even where it fitted well:
+            return None  # how the hand held it at the last good look is the better guide then
         g = cv2.GaussianBlur(part, (0, 0), 1.0)
         uv = np.vstack([cv2.cornerSubPix(g, q.reshape(-1, 1, 2).astype(np.float32).copy(), (4, 4), (-1, -1),
                                          (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.01)).reshape(-1, 2) for q, _ in got])
@@ -209,9 +209,7 @@ class Sight(belief.Belief):
         p0, R0 = self.tray_at
         mid = P.mean(0)
         # Lying on the table it is level, and its height is known
-        # (of one small marker alone, two quite different tilts look nearly the same: hold to the tilt it had)
-        tilt = np.radians([3, 2, 4] if len(got) == 1 else [12, 8, 8])
-        sd = np.r_[0.03, 0.03, 0.03, tilt] if held else np.r_[0.03, 0.03, 0.0005, np.radians([0.1, 0.1, 8])]
+        sd = np.r_[0.03, 0.03, 0.03, np.radians([12, 8, 8])] if held else np.r_[0.03, 0.03, 0.0005, np.radians([0.1, 0.1, 8])]
 
         def at(q):
             R = _turn(q[3:]) @ R0
@@ -223,9 +221,7 @@ class Sight(belief.Belief):
 
         q = least_squares(res, np.zeros(6), x_scale=np.maximum(sd, 1e-3), loss="soft_l1", max_nfev=60).x
         off = float(np.sqrt((res(q)[:-6] ** 2).mean()) * 0.3)
-        # One marker in the hand that doesn't fit almost exactly is half hidden, by the drawer or the fold: it put the tray 2 to 5 cm off.
-        # How the hand holds it, from the last good look, is the better guide then.
-        return None if off > (0.15 if held and len(got) == 1 else 1.0) else (*at(q), len(got), off)
+        return None if off > (1.0 if len(got) == 1 else 1.5) else (*at(q), len(got), off)
 
     def _tray_off(self):
         """For scoring: how far the believed tray is from where it is beside the hand: mm at the handle and at the far end, degrees."""

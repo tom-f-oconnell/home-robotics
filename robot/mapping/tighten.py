@@ -18,7 +18,7 @@ from places import LEAST, _features
 from slam import compose, inverse, wrap
 
 APART = 12  # pictures between two visits
-BENT = 0.05  # m by which a tenth of the pairs must disagree with the map: 0.4 to 2.3 cm in eight good maps, 15 and 30 in two bent ones
+BENT = 0.035  # m by which a tenth of the pairs must disagree with the map: 0.4 to 3.1 cm in nine good maps, 4, 15 and 30 in three bent ones
 
 
 def _pair(a, b, f, cam, shape):

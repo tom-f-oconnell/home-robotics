@@ -227,17 +227,48 @@ FIN_LEAN = {False: np.radians(22), True: np.radians(14)}  # its top leans toward
 TAGS, TAG, TAG_STEP, CARD_W = 3, 0.038, 0.046, 0.05  # how many; side of the black square; from one to the next; width of the card
 
 
+# Two small ones on the strip of the tray in front of the fold, left and right (numbers TAGS and TAGS + 1): from a low camera the grip hides
+# those on the handle. Far apart, they also show how the tray is turned.
+RIM_TAG, RIM_CARD = 0.024, 0.029
+
+
+def rim_cards(size):
+    """Middles of the two cards in the tray's frame. size: width and depth of the tray's board."""
+    return [np.array([sx * (size[0] / 2 - 0.004 - RIM_CARD / 2), -size[1] + RIM_CARD / 2 + 0.0005, TRAY_T + 0.001]) for sx in (-1, 1)]
+
+
 def card_y(depth):
     """Middle of the card in the tray's frame. depth: of the tray's board."""
     return -depth - 0.003 - TAGS * TAG_STEP / 2
 
 
-def tag_corners(depth):
-    """marker number -> its four corners in the tray's frame, in the order cv2.aruco finds them."""
+# And two on the face of the grip that looks at the robot (the next two numbers): a fold that lies askew can hide all the others.
+FACE_TAG, FACE_CARD = 0.036, 0.043
+
+
+def face_cards(lean):
+    """(middles of the two cards, their axes) in the tray's frame: the picture's right, up, and out of the card."""
+    c, s = np.cos(lean), np.sin(lean)
+    turn = np.array([[1, 0, 0], [0, c, s], [0, -s, c]])  # the grip leans away from the robot
+    at = np.array([0, -TRAY_LONG, TRAY_T + FIN_GRIP])
+    mid = [at + turn @ [sx * FACE_CARD / 2, -FIN_ROOM / 2 - 0.0125, 0.004 + FIN_H / 2 - FIN_GRIP] for sx in (-1, 1)]
+    return mid, turn @ np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]])
+
+
+def tag_corners(size, lean):
+    """size: width and depth of the tray's board; lean: of its grip. marker number -> its four corners in the tray's frame, in the order cv2.aruco finds them."""
+    depth = size[1]
     out, h = {}, TAG / 2
     for i in range(TAGS):
         y = card_y(depth) + (TAGS / 2 - 0.5 - i) * TAG_STEP
         out[i] = np.array([[-h, y + h, 0], [h, y + h, 0], [h, y - h, 0], [-h, y - h, 0]]) + [0, 0, 0.009]
+    h = RIM_TAG / 2
+    for i, c in enumerate(rim_cards(size)):
+        out[TAGS + i] = np.array([[-h, h, 0], [h, h, 0], [h, -h, 0], [-h, -h, 0]]) + c
+    h = FACE_TAG / 2
+    mid, R = face_cards(lean)
+    for i, c in enumerate(mid):
+        out[TAGS + 2 + i] = np.array([[-h, h, 0.0005], [h, h, 0.0005], [h, -h, 0.0005], [-h, -h, 0.0005]]) @ R.T + c
     return out
 
 
@@ -254,6 +285,18 @@ def card_picture(px=8):
     return np.repeat(sheet[..., None], 3, -1)
 
 
+def small_card(i, tag, card, px=8):
+    """A card with the one marker number i as printed."""
+    import cv2
+
+    side = 6 * px
+    n = round(card / tag * side / 2) * 2
+    sheet = np.full((n, n), 255, np.uint8)
+    e = (n - side) // 2
+    sheet[e:e + side, e:e + side] = cv2.aruco.generateImageMarker(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50), i, side)
+    return np.repeat(sheet[..., None], 3, -1)
+
+
 def tray_xml(size, lean):
     """Origin: middle of its far edge, underside; the handle points to -y. size: footprint of the garment as it lies in the drawer."""
     depth = size[1] - TRAY_BEYOND + TRAY_PAST
@@ -264,6 +307,12 @@ def tray_xml(size, lean):
     g = [_box("tray_g", (size[0] - 0.01, depth, TRAY_T), (0, -depth / 2, TRAY_T / 2), grey, f'mass="{1.5 * size[0] * depth:.3f}" {cloth}'),
          _box("tray_bar", (0.04, bar, 0.008), (0, -depth + 0.02 - bar / 2, 0.004), dark, f'mass="{0.35 * bar:.3f}" friction="0.4 0.005 0.001"'),
          _box("tray_card", (CARD_W, TAGS * TAG_STEP, 0.001), (0, card_y(depth), 0.0085), (1, 1, 1, 1), 'contype="0" conaffinity="0" mass="0"')]
+    for i, c in enumerate(rim_cards((size[0] - 0.01, depth))):
+        g.append(_box(f"tray_rim{i}", (RIM_CARD, RIM_CARD, 0.001), c - [0, 0, 0.0005], (1, 1, 1, 1), 'contype="0" conaffinity="0" mass="0"'))
+    mid, _ = face_cards(lean)
+    a = (np.pi / 2 - lean) / 2
+    for i, c in enumerate(mid):
+        g.append(_box(f"tray_face{i}", (FACE_CARD, FACE_CARD, 0.001), c, (1, 1, 1, 1), f'contype="0" conaffinity="0" mass="0" quat="{np.cos(a):.6f} {np.sin(a):.6f} 0 0"'))
     # the fin and its posts, turned about where the hand grips
     q = f'quat="{np.cos(lean / 2):.6f} {-np.sin(lean / 2):.6f} 0 0"'
     turn = np.array([[np.cos(lean), np.sin(lean)], [-np.sin(lean), np.cos(lean)]])
@@ -339,12 +388,13 @@ class World:
         xml = scene_xml(self.home, kind, self.style, held, shelf, (tray, self.fin_lean) if tray else None)
         spec = variants.attach(xml, robot, gripper=self.gripper) if robot else mujoco.MjSpec.from_string(xml)
         if tray:
-            im = card_picture()
-            t = spec.add_texture(name="tray_card", type=mujoco.mjtTexture.mjTEXTURE_2D, width=im.shape[1], height=im.shape[0], nchannel=3)
-            t.data = im.tobytes()
-            mat = spec.add_material(name="tray_card", specular=0, shininess=0)
-            mat.textures[mujoco.mjtTextureRole.mjTEXROLE_RGB] = "tray_card"
-            spec.geom("tray_card").material = "tray_card"
+            for name, im in [("tray_card", card_picture())] + [(f"tray_rim{i}", small_card(TAGS + i, RIM_TAG, RIM_CARD)) for i in (0, 1)] + [
+                    (f"tray_face{i}", small_card(TAGS + 2 + i, FACE_TAG, FACE_CARD)) for i in (0, 1)]:
+                t = spec.add_texture(name=name, type=mujoco.mjtTexture.mjTEXTURE_2D, width=im.shape[1], height=im.shape[0], nchannel=3)
+                t.data = im.tobytes()
+                mat = spec.add_material(name=name, specular=0, shininess=0)
+                mat.textures[mujoco.mjtTextureRole.mjTEXROLE_RGB] = name
+                spec.geom(name).material = name
         spec.memory = 64 * 2 ** 20  # bytes: a full dresser has some 500 contacts, more than MuJoCo sets aside by itself
         self.m = spec.compile()
         self.d = mujoco.MjData(self.m)
