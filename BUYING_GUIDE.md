@@ -240,7 +240,8 @@ One set of plates, opposite the battery, gets most of the benefit against tippin
   - **Warranty:** 12 months.
   - **Cold:** the page doesn't mention anything that stops it charging below freezing, which damages this kind of battery. That doesn't matter while the robot only charges
     indoors in a living space, which is Tom's plan for now. Look at this again before charging it in a garage or outdoors.
-  - **Not stated:** its highest charging current. Ask the seller to confirm that the 8 A charger is fine.
+  - **Not stated:** its highest charging current. 8 A is probably fine: the Power Queen recommends 10 A and allows 50 A, and [another 24 V, 50 Ah battery](https://electricscooterparts.com/LiFePO4-battery-24V-50Ah-A.html)
+    allows 10 A. Ask the seller anyway. At 5 A instead, recharging after one chore would take about an hour instead of 35 to 45 minutes.
   - **Brand:** I don't know it, and nobody has tested the capacity for us. At least one reviewer got much less than expected, so run a full discharge test while it can still be returned.
 - **Battery:** this is the one suggested by the [battery sizing](sim/power/README.md): about 9 hours with a small computer, or 3 with a gaming PC on board. It isn't decided.
   AhaRobot's own [24 V, 20 Ah battery with a 3 A charger](https://item.taobao.com/item.htm?id=616044134291) (a Chinese shop) is $53 instead of $414 for this battery and charger, and gives about 3.4 hours
