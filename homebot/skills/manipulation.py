@@ -1262,7 +1262,7 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
     if legs is None:
         r.move_hands({hand: above}, 1.5 if shapes is None else 0.5, steps=4, **way(0))
         if "on" in loc and sees(ctx):  # it must fit: compare the two from close by, as it hangs in the hand now
-            look(ctx, loc["on"], item)
+            look(ctx, loc["on"], item, turned=False)
             tool["rel"] = item_grasp_rel(ctx, item, [hand])[hand]
             home, home_yaw, targets = aim()
             js = r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008)

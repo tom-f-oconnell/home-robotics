@@ -351,9 +351,11 @@ class SeenWorld(SimpleWorld):
         self.b.refresh()
         return self.camera(cam, size, depth).see(self.b.bd)
 
-    def look(self, items, cam="head_cam", turn=True, depth=None, sd=(0.04, 0.04, np.radians(12)), size=None) -> dict:
+    def look(self, items, cam="head_cam", turn=True, depth=None, sd=(0.04, 0.04, np.radians(12)), size=None,
+             turned=True) -> dict:
         """Look for the items and correct where they are. Returns {item: True if it was found}. What isn't found stays
-        where it was thought to be."""
+        where it was thought to be. turned=False: the robot hasn't turned since it last looked at the anchor, so only how far
+        off it is counts now (something held over it hides its edges, and its turn comes out worse than before)."""
         items = sorted([items] if isinstance(items, str) else items, key=lambda i: i != self.anchor)
         if cam == "head_cam":
             self.calibrate()
@@ -378,7 +380,7 @@ class SeenWorld(SimpleWorld):
                     got = self._by_shape(frames[want], i, got, SEEN_SD) or got
                 got = self._by_shape(frames[want], i, self.pose(i), sd) if got is None else got
             if got is not None and got is not True and i == self.anchor and i in self.seen:
-                self._stand_by(i, got)
+                self._stand_by(i, got if turned else (got[0], self.pose(i)[1]))
                 frames = {}  # what comes next is seen from where the robot now knows it stands
             elif got is not None and got is not True:  # True: the finder has put it where it belongs itself
                 self.place(i, *got)

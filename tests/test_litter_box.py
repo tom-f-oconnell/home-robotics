@@ -142,3 +142,12 @@ def test_a_jam_marks_the_strips_beside_the_lane_to_be_combed_again():
     lane.u, lane.v, lane.side, lane.start, lane.end, lane.half = np.array([1.0, 0]), np.array([0, 1.0]), 0.0, -0.15, 0.15, 0.05
     got = t.cells[lane.beside(t, 0.04)]
     assert 0.07 < np.abs(got[:, 1]).max() < 0.0901 and got[:, 0].min() > -0.151
+
+
+def test_the_blue_grey_can_is_not_taken_for_the_scoop():
+    """Held in front of the can, the scoop's fit ran off by 50 degrees when the can counted as blue too. Colours from a picture."""
+    import numpy as np
+    from litter_box import _blue
+
+    scoop, can = np.array([[56.0, 138, 220], [56, 140, 223]]), np.array([[52.0, 65, 77], [44, 55, 68], [51, 63, 78]])
+    assert _blue(scoop).all() and not _blue(can).any()

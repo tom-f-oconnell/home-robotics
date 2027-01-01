@@ -200,7 +200,8 @@ def tool_entries(lay: Layout) -> list[dict]:
 
 
 def _blue(c):
-    return (c[..., 2] > 1.5 * c[..., 0]) & (c[..., 2] > 1.1 * c[..., 1]) & (c[..., 2] > 35)
+    """The scoop's plastic. A blue-grey can behind it is 1.5 times as blue as red and 1.25 times as blue as green."""
+    return (c[..., 2] > 1.8 * c[..., 0]) & (c[..., 2] > 1.4 * c[..., 1]) & (c[..., 2] > 35)
 
 
 def _cool_grey(c):
