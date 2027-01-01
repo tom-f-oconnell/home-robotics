@@ -1,5 +1,10 @@
 # Serving the cat wet food
 
+<img src="../clips/wet_food.webp" width="640" alt="The robot opens a can, turns the food out and serves it">
+
+*`tall_onepost` serves a can **by camera**: it finds the can, its tab, the dish and the rest with its head and wrist cameras. Left: the whole kitchen. Right: close up. 20x speed, one whole run of 8 minutes
+(layout 7), which passed every check. What the simulator still tells it is listed [below](#by-camera-follow-up-1-january-2027).*
+
 Simulation only, December 2026. Task: `homebot/tasks/serve_wet_food.json`, 16 steps. The robot puts a
 clean dish out, slides the can into a holder, pulls the lid off with a hook, runs a spoon round the food,
 turns the can over above the dish, throws the can and the lid away in a trash can that it opens with its base, and
@@ -79,7 +84,7 @@ believes. It finds the can, which of two foods it is, the way its tab points, th
   Before that, the robot looks at its own fingers to learn how that camera really sits.
 - **It looks when it arrives, not only once**, and stands again if things are not where it thought.
 
-Full runs by camera without a break, about 7 simulated minutes each, 3 oz can, every step and every final check passed:
+Full runs by camera without a break, about 8 simulated minutes each, 3 oz can, every step and every final check passed:
 
 | Layout | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |

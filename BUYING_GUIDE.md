@@ -10,8 +10,8 @@ Updated 2027-01-01. This replaces the plan from 2026-12-29, which was written be
 | [1. Handheld gripper](#step-1-handheld-gripper) | $340 | $385 to $405 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
 | [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $1,119 | $1,370 to $1,470 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
 | [3. Second arm and rail](#step-3-second-arm-and-rail) | $563 | $825 to $925 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
-| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,389 | $1,490 to $1,590 | Driving between places | |
-| **All four** | **$3,411** | **$4,070 to $4,390** | | |
+| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,467 | $1,570 to $1,670 | Driving between places | |
+| **All four** | **$3,489** | **$4,150 to $4,470** | | |
 
 **Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "List" is
 [AhaRobot's parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) at 7.2 RMB per dollar; I couldn't open those Chinese shops to check today's price or stock.
@@ -39,7 +39,6 @@ so a part there may cost more than the table says. These stay elsewhere:
 | Charger | $146 | Unavailable | The [IP65 model](https://www.amazon.com/dp/B07FGFRMCX) is $143 |
 | M8x30 screws, 50 | $18 | [$168](https://www.amazon.com/dp/B00BNCAJQE) | Dearer. Amazon's small mixed packs hold too few of this length |
 | WAGO connectors, 10 | $12 (est.) | [$22 for 25](https://www.amazon.com/dp/B0107SYYGU) | No price shown for 10 |
-| Square tube for the post | $25 | [$41 for 3 ft](https://www.amazon.com/dp/B0HJYJPC5S) | Dearer, and a softer alloy |
 | Weights, 4 x 5 lb | $30 | [$32](https://www.amazon.com/dp/B00IHM82VW) | The same |
 
 **Not looked up on Amazon:** the capacitors, the dock contacts, the USB cable for the CAN adapter and the brackets. Ring terminals, M8x16 screws and cable sleeve are quicker from a hardware store. The [Amazon price check](docs/amazon-prices.md) has the details.
@@ -205,7 +204,7 @@ Both arms and rails move onto the base.
 
 <img src="docs/img/guide_step4.png" width="600" alt="After step 4: the whole robot">
 
-The [cover, touch switches and status light](docs/safety.md) aren't in this list, so they aren't drawn.
+The [cover, touch switches and status light](docs/safety.md) aren't in this list, so they aren't drawn. The force sensors are, but the picture doesn't show them yet.
 
 ### Frame, wheels and head
 
@@ -230,13 +229,11 @@ The [cover, touch switches and status light](docs/safety.md) aren't in this list
 | [Sabrent HB-UMP3 USB 3.0 hub, 4 ports, with power adapter](https://www.amazon.com/dp/B00TPMEOYM) | 1 | $18 | Amazon |
 | [StarTech USB 3.0 extension cable, 6 ft](https://www.amazon.com/dp/B0037ECAQ8). Fallback: [Newegg](https://www.newegg.com/blue-startech-6-ft-usb-3-0/p/N82E16812200670), $22 | 1 | $14 | Amazon |
 | Braided cable sleeve, 16 mm (5/8 in), 25 ft, and a roll of double-sided mounting tape. Any hardware store | 1 each | $18 | Est. |
-| [Square aluminium tube, 1-3/4 x 1/8 in wall, 6061, 24 in](https://www.zoro.com/zoro-select-aluminum-square-tube-aluminum-6061-alloy-type-1-12-in-2-ft-l-18017240/i/G903046065): cut to 450 mm for the left arm's post. Not a slotted profile: [why](robot/cad/README.md#the-arms-post) | 1 | $25 | Shop |
-| Brackets for the post. **Don't buy yet**, not designed. With the optional [touch sensors](robot/cad/README.md#the-arms-touch-sensors) (about $45 more in all), a different post needs neither this nor the tube above | 1 set | $10 | Est. |
 | Braces for the tall slides, 3030 profile, 1,200 mm, with brackets. **Don't buy yet**, they may not be needed | 2 | $40 | Est. |
 | [Cast iron plates, 4 x 5 lb](https://www.walmart.com/ip/CAP-Barbell-20-lb-Standard-1-Weight-Plate-Set-5-lb-x-4/1971621709), low in the base. **Weigh the robot first** | 1 set | $30 | Shop |
 | [Mount for the battery and plates](docs/base-layout.md#the-mount): steel bar, plywood, strap, screws | 1 set | $55 | Est. |
 | [Pivoting rear axle](README.md#optional-for-either-robot-bigger-casters-and-a-pivoting-rear-axle), uses two of the casters above | 1 | $140 | Mixed |
-| **Total** | | **$805** | |
+| **Total** | | **$770** | |
 
 Cut the profiles like this, which needs a saw with an aluminium blade, a drill press and a tap:
 
@@ -262,6 +259,21 @@ The same pieces come cut, drilled and tapped from the [Chinese shop it uses](htt
 | `LCF8-3060-60.0-TPW` | Block joining the slides, top | 1 | 5.46 RMB |
 
 One set of plates, opposite the battery, gets most of the benefit against tipping, and the pivoting axle helps too: [the base's layout](docs/base-layout.md).
+
+### Force sensors and the left arm's post
+
+They let each lift stop when its arm comes down on something, such as a cat ([why](docs/safety.md#what-the-force-sensors-cost-and-what-they-change)). Designed, not built: [drawings and steps](robot/cad/README.md#the-arms-touch-sensors).
+
+| Part | Qty | Subtotal | Price |
+| --- | --- | --- | --- |
+| [20 kg (44 lb) bar load cells, each with an HX711 amplifier, set of 2](https://www.amazon.com/dp/B0CRDG24R8). Few reviews, and the page doesn't give the holes, so measure them before drilling | 2 sets | $24 | Amazon |
+| [ADS1220 amplifier board](https://www.amazon.com/dp/B0HFBYX6GX), one an arm, faster than the HX711. Fallback: the HX711s above, with a [slower arm](docs/safety.md#which-amplifier) | 2 | $17 | Amazon |
+| [Aluminium angle, 3/4 x 3/4 x 1/8 in, 36 in](https://www.amazon.com/dp/B0FT2LLYQ7) | 1 | $19 | Amazon |
+| [Square aluminium tubes, 1 in, 24 in, set of 2](https://www.amazon.com/dp/B0F98KYFWS), the left arm's post | 1 set | $29 | Amazon |
+| M4 and M5 screws, nuts and washers. Any hardware store | 1 set | $8.00 | Est. |
+| [Plain soft foam, 1/2 in, 4 sheets of 16 x 12 in](https://www.amazon.com/dp/B0G1HBTDFS), under both arms | 1 pack | $15 | Amazon |
+| Filament for 2 small trays | | $1.00 | Est. |
+| **Total** | | **$113** | |
 
 ### Wheel motors' board, battery and charging
 

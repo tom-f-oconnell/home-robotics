@@ -43,7 +43,13 @@ TOUCH = {
     },
 }
 # With force sensors where the arm is mounted on the lift ($HOMEBOT_ARM_FEEL=mount) instead of switch strips under it
-TOUCH["touch_mount"] = {"load cells and amplifier": (4, 10), "ESP32 notices": (1, 2), "lift motor follows": (2, 5)}
+TOUCH["touch_mount"] = {"load cells and amplifier": (30, 50), "ESP32 notices": (1, 2), "lift motor follows": (2, 5)}
+# ms until a push shows, by the amplifier on those cells: $HOMEBOT_AMPLIFIER, or "amplifier": "ads1220" in delays.json. From the datasheets
+AMPLIFIERS = {
+    "hx711": (30, 50),  # comes with the cells, one each, 80 readings a second: 50 ms to settle
+    "nau7802": (13, 19),  # one an arm, both cells wired to one input, 320 readings a second; the datasheet has no settling time: 4 to 6 readings assumed
+    "ads1220": (4, 7),  # one an arm, reads the two cells in turn, 600 readings a second, each of them settled: two rounds at worst
+}
 MOUNT_TRIP = 6.0  # N away from what the arm and its load should weigh
 MOUNT_SLOW, MOUNT_TRIP_SLOW = 0.05, 15.0  # m/s, N: that slowly it stops soon enough to let fingers press on a counter on purpose, and is still gentle
 # What the same touch takes when the computer has to pass it on. Not good enough: here to show why the ESP32 does it
@@ -62,8 +68,8 @@ LATE = (0.005, 0.010, 0.020, 0.030, 0.050, 0.075, 0.100, 0.150, 0.200, 0.300)  #
 BASE_V = (0.20, 0.20, 0.18, 0.16, 0.14, 0.12, 0.10, 0.08, 0.06, 0.04)  # m/s, skirt with 15 mm of give, brakes at 2 m/s2 with 60 N at most
 ARM_LATE = (0.005, 0.010, 0.020, 0.030, 0.050, 0.100, 0.200)
 ARM_V = {10.0: (0.26, 0.24, 0.24, 0.22, 0.18, 0.10, 0.0), 5.0: (0.24, 0.22, 0.20, 0.18, 0.14, 0.10, 0.0)}  # by how hard the lift brakes, m/s2
-MOUNT_LATE = (0.005, 0.010, 0.020, 0.030, 0.050, 0.100)
-MOUNT_V = (0.42, 0.38, 0.30, 0.24, 0.18, 0.10)  # trips at 6 N, with 12 mm of plain foam under the arm, brakes at 10 m/s2 (sim/safety/lift_feel.py)
+MOUNT_LATE = (0.005, 0.010, 0.020, 0.030, 0.050, 0.060, 0.100)
+MOUNT_V = (0.42, 0.38, 0.30, 0.24, 0.18, 0.16, 0.10)  # trips at 6 N, with 12 mm of plain foam under the arm, brakes at 10 m/s2 (sim/safety/lift_feel.py)
 LIFT_BRAKE = 10.0  # m/s2: what the lift's firmware has to do on a touch. AhaRobot's 0.1 m/s2 is too slow at any speed
 
 ARM_SIDE = 0.25  # m/s for a hand or forearm below LOW, whatever the delays: no switch there, and the arm is weak (sim/safety/swing.py)
@@ -122,6 +128,8 @@ def limits(watch: str | None = None, data: dict | None = None) -> Limits:
     data = measured() if data is None else data
     mount = os.environ.get("HOMEBOT_ARM_FEEL", "") == "mount"
     base, arm = ({**TOUCH[k], **data.get(k, {})} for k in ("touch_base", "touch_mount" if mount else "touch_arm"))
+    if mount and "load cells and amplifier" not in data.get("touch_mount", {}):  # a measured delay counts more than the chip's name
+        arm["load cells and amplifier"] = AMPLIFIERS[os.environ.get("HOMEBOT_AMPLIFIER") or data.get("amplifier", "hx711")]
     look = data.get("look", {}).get(watch, LOOK[watch])
     tb, ta = _worst(base), _worst(arm)
     brake = float(data.get("lift_brake", LIFT_BRAKE))
@@ -139,6 +147,8 @@ def main():
         print(f"{name}: usually {sum(v[0] for v in steps.values()):.0f} ms, at worst {1000 * _worst(steps):.0f} ms")
         for k, (a, b) in steps.items():
             print(f"    {k:32} {a:g} to {b:g} ms")
+    print("arm down with force sensors at the mount, by their amplifier:", ", ".join(
+        f"{a} {np.interp((_worst(TOUCH['touch_mount']) - 0.05 + t[1] / 1000), MOUNT_LATE, MOUNT_V):.2f} m/s" for a, t in AMPLIFIERS.items()))
     for w in LOOK:
         L = limits(w)
         print(f"watch {w or 'default'!r}: base {L.base} m/s and arm down {L.arm_down} m/s with the cat near or not in view; sees and reacts within {L.react:.2f} s; "

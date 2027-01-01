@@ -30,6 +30,16 @@ HOOK_OUT = 0.048  # m: the towel's middle in front of the cabinet, so that the f
 TOWEL_N = 0.6  # friction of the fingers on cotton. ASSUMED
 
 
+def soap_bottle(side, bx, by):
+    """A pump bottle of dish soap on the counter, its spout towards the sink."""
+    k = (PUMP_N[1] - PUMP_N[0]) / PUMP_TRAVEL
+    return (f'<body name="soap_bottle" pos="{v(bx, by, sink.TOP)}"><geom name="soap_bottle" type="cylinder" size="0.032 0.07" pos="0 0 0.07" rgba="0.9 0.55 0.15 1"/>'
+            f'<body name="soap_pump" pos="0 0 {v(PUMP_H)}"><joint name="soap_pump" type="slide" axis="0 0 -1" range="0 {v(PUMP_TRAVEL)}" limited="true" stiffness="{k:.1f}" springref="{v(-PUMP_N[0] / k)}" damping="8" armature="0.05"/>'
+            f'<geom name="soap_pump" type="cylinder" size="0.014 0.006" pos="0 0 -0.006" mass="0.01" rgba="0.95 0.95 0.95 1" friction="1 0.01 0.001"/>'
+            f'<geom type="capsule" size="0.005" fromto="0 0 -0.008 {v(-side * 0.065, 0)} -0.012" mass="0.004" rgba="0.95 0.95 0.95 1"/>'
+            f'<geom type="capsule" size="0.005" fromto="0 0 -0.012 0 0 -0.045" mass="0.003" rgba="0.95 0.95 0.95 1" contype="0" conaffinity="0"/></body></body>')
+
+
 def parts(side=1, towel_x=None, soap_dy=0.0, insert=False):
     """side: which side of the stream (+1 = +x) the tub stands on."""
     white = 'rgba="0.93 0.94 0.95 1" friction="0.5 0.005 0.0001"'
@@ -44,12 +54,7 @@ def parts(side=1, towel_x=None, soap_dy=0.0, insert=False):
     if insert:  # two standing tubs, soap and rinse, and the tap isn't used: a person fills them
         tub, tray = ws.station("sink_insert", (side * INSERT_X, INSERT_Y, FLOOR_Z), 0.0, INSERT, GREEN), ""
     bx, by = side * SOAP_X, SOAP_Y + soap_dy
-    k = (PUMP_N[1] - PUMP_N[0]) / PUMP_TRAVEL
-    soap = (f'<body name="soap_bottle" pos="{v(bx, by, sink.TOP)}"><geom name="soap_bottle" type="cylinder" size="0.032 0.07" pos="0 0 0.07" rgba="0.9 0.55 0.15 1"/>'
-            f'<body name="soap_pump" pos="0 0 {v(PUMP_H)}"><joint name="soap_pump" type="slide" axis="0 0 -1" range="0 {v(PUMP_TRAVEL)}" limited="true" stiffness="{k:.1f}" springref="{v(-PUMP_N[0] / k)}" damping="8" armature="0.05"/>'
-            f'<geom name="soap_pump" type="cylinder" size="0.014 0.006" pos="0 0 -0.006" mass="0.01" rgba="0.95 0.95 0.95 1" friction="1 0.01 0.001"/>'
-            f'<geom type="capsule" size="0.005" fromto="0 0 -0.008 {v(-side * 0.065, 0)} -0.012" mass="0.004" rgba="0.95 0.95 0.95 1"/>'
-            f'<geom type="capsule" size="0.005" fromto="0 0 -0.012 0 0 -0.045" mass="0.003" rgba="0.95 0.95 0.95 1" contype="0" conaffinity="0"/></body></body>')
+    soap = soap_bottle(side, bx, by)
     tx = side * HOOK_X if towel_x is None else towel_x
     t = ""
     for i in reversed(range(LINKS)):
@@ -79,8 +84,9 @@ def items(side=1, towel_x=None, soap_dy=0.0, insert=False):
                  location=dict(place="cabinet front", pos=[tx, 0.0, HOOK_Z + 0.012], known=True, on="tap", from_it=[tx, 0.0, HOOK_Z + 0.012]), uses=["dry the inside of the fingers: pinch it and pull down"])]
 
 
-def find_tub(world, item):
-    """Look for a green tub in the sink by its color, leaving out what of it the water, the brushes and its own walls hide."""
+def find_tub(world, item, also=lambda: ()):
+    """Look for a green tub in the sink by its color, leaving out what of it the water, the brushes and its own walls hide.
+    also(): bodies that stand in it now and hide some of it too."""
     from homebot.eyes import ColourFinder
 
     m, d_ = world.m, mujoco.MjData(world.m)
@@ -105,7 +111,7 @@ def find_tub(world, item):
         far = np.linalg.norm(way, axis=1)
         geom, dist = np.full(len(P), -1, np.int32), np.zeros(len(P))
         was = m.geom_group.copy()
-        m.geom_group[:] = np.where(np.isin(m.geom_bodyid, (body, m.body("counter").id)), 0, 5)  # the sink's edge hides some too
+        m.geom_group[:] = np.where(np.isin(m.geom_bodyid, (body, m.body("counter").id, *(m.body(b).id for b in also()))), 0, 5)  # the sink's edge hides some too
         try:
             mujoco.mj_multiRay(m, d_, o + Q @ eye, (way / far[:, None]).ravel(), np.array([1, 0, 0, 0, 0, 0], np.uint8), 1, -1, geom, dist, None, len(P), 10.0)
         finally:

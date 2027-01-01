@@ -1,5 +1,10 @@
 # Clearing the floor for a robot vacuum
 
+<img src="../clips/clear_floor.webp" width="560" alt="The robot picks things up off the living room floor and later puts some back">
+
+*`tall_onepost` clears a room, waits outside for the vacuum, and puts back what has no home. **Exact positions:** the simulator told it where things lay. The whole job is 12 to 18 simulated
+minutes, shown in 22 seconds. This run passed every check; by camera it does less well ([results](#by-camera-2027-01-01)).*
+
 Simulation only, December 2026. Task: `homebot/tasks/clear_floor.json`, scene and code map:
 [sim/clear_floor](../../sim/clear_floor/README.md). The robot lists what lies on the floor, puts away
 what has a home, sets the rest on a cabinet or table, waits outside while the vacuum runs, then puts

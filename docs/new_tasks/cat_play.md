@@ -1,5 +1,10 @@
 # Playing with the cat (wand toy)
 
+<img src="../clips/cat_play.webp" width="560" alt="The robot plays with a made-up cat using a wand toy">
+
+*`tall_onepost` takes the wand, plays with a bold, made-up cat and puts the wand back. **By camera:** it finds the wand, the toy and the cat itself. Fetching and putting back play at
+12x speed, and the 100 seconds of play at 5x; the rest is cut. This run passed every check. The blue part is the cover over the base.*
+
 Simulation only, December 2026. Task: `homebot/tasks/play_with_cat.json`. The robot takes a wand
 toy from a cabinet, drives to open floor, plays for about 90 s, ends on a catch, and puts the wand
 away. No language model was called: Claude wrote the task and the skill by hand.
@@ -204,6 +209,14 @@ cat hit the robot with more than 60 N (13 lbf) 67 times, and 66 of those came fr
 written to jump up at it whatever the toy does. The other came from chasing the toy. Half the time the toy is already 1.1 m or more from the
 middle of the base, about as far as the rod reaches. How often a real cat would jump at the robot isn't known, so nothing was changed.
 A soft top on the cover would make landings gentler.
+
+Layout 1 with the whole safety plan (d5bf04c) failed on a false alarm. With the wand turned 25 degrees in the hand, the wrist felt a pull
+that wasn't there each time the rod went up. After 90 s the robot decided that the cat had the toy and let go of the wand, with the cat
+1.3 m away. Now a small pull counts as the wrist's own error when the cat was seen within the last second more than 0.8 m from both the toy and
+the rod's tip, and the robot doesn't let go then. Tried with exact positions and a made-up error in the wrist reading, layouts 0, 1 and 3: all
+pass before and after, with 3 false pulls down to 0 in layout 1, 6 to 4 in layout 3, and no change (19) in layout 0, where the cat
+stays near the toy. So with a cat close by, a wrist reading that is off can still cost time, and could still end in letting go. A cat that
+really holds on (layout 2) is still given slack as before.
 
 Blind spot: no camera sees the floor beside the back corners of the base. A cat sat there unseen for about 50 s in one run.
 
