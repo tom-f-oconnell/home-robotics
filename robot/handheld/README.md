@@ -27,6 +27,8 @@ python -m robot.handheld.gripper --port /dev/ttyUSB0 run --force 20 --button /de
 
 - **Force:** in newtons a finger, 20 (4.5 lbf) unless told otherwise, and 40 (9 lbf) at most. At full power the servo could push about 109 N (25 lbf) with each finger, and the small carriages are
   only rated for about 44 N (10 lbf) there. The setting ignores friction, so [check it with a scale](../cad/handheld/bowl_test.md#before-the-bowls).
+- **Above 25 N (5.6 lbf) only briefly:** after 10 s the grip drops to 25 N (5.6 lbf), and the full force is back once the gripper has let go. At 40 N (9 lbf) the servo gives about
+  11 kg·cm, a little over the [10 kg·cm it is rated for](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html). The 10 s are a guess: no figure turned up for how fast it heats.
 - **Recording:** one CSV file each, with trigger, opening, force, current and temperature about 50 times a second. Type text and press Enter to add a note, such as "white bowl, wet, slipped".
   Times are the PC's clock, to match with camera pictures later. The cameras aren't recorded yet.
 - **Ctrl-C switches the motor off,** so put down what the gripper holds first.
