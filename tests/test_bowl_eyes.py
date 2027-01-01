@@ -76,6 +76,9 @@ def test_finds_a_bowl_on_the_counter_by_its_outline(robot, up):
     p, R = P.pose(m, d, 0)
     h = np.array([0, 0, shape.h / 2])
     assert f.R[2, 2] * up > 0 and np.linalg.norm(f.pos + f.R @ h - p - R @ h) < 0.02
+    finder = be.BowlFinder(shape.mask, shape.h)  # out of the picture: not seen, and no crash
+    assert finder.again(frames, at + [0, 0, 2.5], np.eye(3)) is None
+    assert finder.level(frames, at[2] + 2.5, (at[0] - 0.24, at[0] + 0.24), (0.02, 0.41)) is None
 
 
 def test_what_the_fingers_feel_goes_on_the_map():

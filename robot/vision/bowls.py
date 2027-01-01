@@ -69,6 +69,12 @@ def _frame(n):
     return np.stack([x, np.cross(n, x), n], 1)
 
 
+def _in_picture(f, uv, least=40) -> bool:
+    """Is at least a strip of `least` pixels of what lies at uv in the picture?"""
+    h, w = f.rgb.shape[:2]
+    return bool((np.minimum(uv.max(0), [w, h]) - np.maximum(uv.min(0), 0) >= least).all())
+
+
 class BowlFinder:
     def __init__(self, mask, height):
         """mask: the bowl cut through its axis, (radius, height) in 1 mm cells, True where there is material."""
@@ -248,6 +254,8 @@ class BowlFinder:
         views, clouds = [], []
         for f in frames:
             uv = f.project(mid + near * np.array([[a, b, c] for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]))
+            if not _in_picture(f, uv):  # a bowl in a hand that the camera doesn't see
+                continue
             v = _View(f, (*(uv.min(0) - 20), *(uv.max(0) + 20)))
             on = np.zeros(f.depth.shape, bool)
             H, W = v.dt.shape[1:]
@@ -259,6 +267,8 @@ class BowlFinder:
             views.append(v)
             clouds.append((X, f.pos))
         self.views, self.clouds = views, clouds
+        if not views:
+            return None
         f = self._judge([self._polish(views, clouds, mid, T @ R) for T in turns])
         return f if f.edges > 0.5 else None
 
@@ -269,8 +279,11 @@ class BowlFinder:
         views = []
         for f in frames:
             uv = f.project(box)
-            views.append(_View(f, (*(uv.min(0) - 60), *(uv.max(0) + 60))))
+            if _in_picture(f, uv):
+                views.append(_View(f, (*(uv.min(0) - 60), *(uv.max(0) + 60))))
         self.views = views
+        if not views:
+            return None
         mid = lambda q: np.array([q[0], q[1], z + self.h / 2])  # noqa: E731
         both = [np.diag([1.0, u, u]) for u in (1.0, -1.0)]
 
