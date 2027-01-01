@@ -758,11 +758,12 @@ def look_over_room(ctx, sure_share: float = 0.75, far: float = 2.4):
        recovery="if a spot is out of reach it is skipped and listed; move chairs away for more floor, or run another round "
                 "once it is dry", hands="two", status="candidate", tags=("floor", "mop", "clean"))
 def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: int = 1, dry_minutes: float = 10.0,
-              spray_seconds: float = 0.5, max_spots: int = 80):
+              spray_seconds: float = 0.5, max_spots: int = 80, catch_up: bool = True):
     """Mop a room with a spray mop held in one hand, pressing its button with the other. The
     robot starts at the far end and works back to the way out: at each spot it stands still,
     sprays, and pushes the mop out and back in a fan of strokes, so its wheels never cross wet
-    floor. With rounds > 1 it leaves, waits dry_minutes, and does what it had to leave."""
+    floor. With rounds > 1 it leaves, waits dry_minutes, and does what it had to leave. catch_up: one
+    more such round for the gaps alone, if by its own record it got less than 92% of what it planned."""
     r = ctx.robot
     if ctx.memory.get("held", {}).get(hand) != item:
         return SkillResult(False, [Check("start_tool_in_hand", False, source="robot")], "start:no_tool")
@@ -787,7 +788,8 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
     look_at(ctx, item)  # it has turned in the fingers on the way out of its holder
     plans, skipped, left_out, worst, sprays, dropped = [], [], [], 0.0, 0, None
     done = np.zeros(len(planner.cells), bool)
-    for k in range(rounds):
+    k = 0
+    while k < rounds:
         # plans are made from the room map before anything moves
         plan = coverage.plan_rounds(planner, r.base_pose(), exit_pose, rounds=1, done=done, min_new=40, max_spots=max_spots)
         if not plan:
@@ -824,7 +826,15 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
         why = _drive(ctx, _dry_route(ctx, planner, plan.exit_route)[1:])
         if why:
             break
-        if k + 1 < rounds:
+        mine = ctx.memory["wet_map"].mopped  # by the robot's own record of where its pad went
+        aim = done & planner.want
+        got = float((mine & aim).sum() / max(aim.sum(), 1))
+        if catch_up and k + 1 == rounds and got < 0.92:
+            rounds, catch_up = rounds + 1, False
+            done = mine | ~aim  # only the gaps
+            ctx.note("goes back for the gaps once the floor is dry", mopped_share=round(got, 3))
+        k += 1
+        if k < rounds:
             for fl in {id(f): f for f in (ctx.memory["floor"], ctx.memory["wet_map"])}.values():
                 fl.dry(dry_minutes)
             ctx.note("waited for the floor to dry", minutes=dry_minutes)
