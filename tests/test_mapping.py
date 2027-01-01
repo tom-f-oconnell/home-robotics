@@ -111,7 +111,7 @@ def test_poses():
 
 def test_sightings_of_one_thing_are_put_together():
     words = {"dishwasher": (("x",), 0.35, 1.0), "knife block": (("x",), 0.05, 0.4)}
-    hit = lambda x, p: dict(k=0, box=np.zeros(4), p=np.array(p), lo=np.array([x, 0, 0]), hi=np.array([x + 0.6, 0.6, 0.85]), edge=False)  # noqa: E731
+    hit = lambda x, p: dict(k=x, box=np.zeros(4), p=np.array(p), lo=np.array([x, 0, 0]), hi=np.array([x + 0.6, 0.6, 0.85]), edge=False)  # noqa: E731
     f = things.gather([hit(0, [0.3, 0.1]), hit(0.05, [0.35, 0.0]), hit(3, [0.4, 0])], words, list(words), words)
     best = things.where(f, "dishwasher")
     assert abs(best.pos[0] - 0.32) < 0.05 and best.score > 0.3 and len(best.seen) == 2
@@ -328,6 +328,43 @@ def test_it_knows_which_loose_thing_is_in_its_way(things, which):
     for x, y, a in spots:
         i = m.cell(np.array([x, y]) + stick @ np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]]))
         assert (got[2][i[:, 1], i[:, 0]] == 10**6).all() and (st[i[:, 1], i[:, 0]] == FREE).all()  # not on the way through, nor in a wall
+
+
+def test_it_lays_a_thing_where_it_shuts_nothing_off():
+    """Two openings, one on the way it is about to go and one that it will need later."""
+    from types import SimpleNamespace
+
+    from clear_way import ClearWay, loose_things
+
+    m, st = room_and_passage([(0.3, 0.7, -0.2, 0.2)])
+    gx, gy = m.centre(*np.meshgrid(np.arange(m.n), np.arange(m.n)))
+    st[(np.abs(gx + 1.5) < 0.1) & (gy > -2) & (gy < 1.05)] = TAKEN  # a wall behind the robot with an opening of 0.95 m at its end
+    st[(np.abs(gx + 1.5) < 0.1) & (gy > 1.95) & (gy < 2)] = TAKEN
+    m.top[(np.abs(gx + 1.5) < 0.1) & (gy < 1.05)] = 2.0
+    w = ClearWay(SimpleNamespace(map=m, pose=np.array([-0.5, 0.0, 0.0]), b=SimpleNamespace(body=BODY)))
+    t = next(t for t in loose_things(m, st) if abs(t.mid[0] - 0.5) < 0.1)
+    w.grow = 0.02
+    free = (st == FREE) & (np.hypot(gx - 0.5, gy) < 3.0) & (np.hypot(gx - 0.5, gy) > 0.3)
+    good = w.harmless(st, t, np.c_[gx[free], gy[free]], enough=100, tries=200)
+    assert len(good) > 5
+    for mid in ((0.5, 0.0), (-1.5, 1.5)):
+        assert np.hypot(*(good - mid).T).min() > 0.35
+
+
+def test_parts_of_one_picture_are_no_second_look():
+    """A whole litter box and, in the same picture, its handle and a corner: these must not pull its name down."""
+    from things import WANTED, gather, where
+
+    names = [*WANTED, "box", "plunger"]
+    words = WANTED | {"box": ((), 0, 9), "plunger": ((), 0, 9)}
+
+    def hit(k, lo, hi, **p):
+        return dict(k=k, lo=np.array(lo), hi=np.array(hi), edge=False, far=1.5, box=None, p=np.array([p.get(n.replace(" ", "_"), 0.01) for n in names]))
+
+    whole = [hit(k, (0, 0, 0.05), (0.47, 0.5, 0.42), box=0.33, litter_box=0.21) for k in (1, 2)]
+    parts = [hit(1, (0.05, 0.05, 0.05), (0.4, 0.45, 0.4), plunger=0.09 + i / 100) for i in range(3)]
+    alone, both = (where(gather(h, words, names, WANTED), "litter box") for h in (whole, whole + parts))
+    assert alone.score > 0.12 and abs(both.score - alone.score) < 0.01
 
 
 def test_what_it_carried_off_is_bare_floor_afterwards():

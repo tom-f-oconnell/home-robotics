@@ -29,6 +29,31 @@ FAR = 6.0  # m: a cat further off is too few pixels
 THICK = 0.055  # m: thinner things are not taken for a cat
 SIDES = (0.0, 0.9, 1.5, 0.9, 0.0, -0.9, -1.5, -0.9, 0.0)  # rad, to the right: where the head looks for a lost cat, one after the other
 DWELL = 0.5  # s at each
+# HOMEBOT_CAT_WATCH: looks a second, and how long after the picture the robot knows (s). Estimates, see robot/compute/README.md
+WATCHES = {
+    "": (5.0, 0.15),  # a Jetson or better, by comparing with the map
+    "pi": (2.0, 0.35),  # a Raspberry Pi 4 alone, the same with smaller pictures
+    "oakd": (10.0, 0.15),  # a detector in the OAK-D, and the map comparison 1.5 to 3 times a second, one camera at a time
+}
+
+
+def which_watch() -> str:
+    kind = os.environ.get("HOMEBOT_CAT_WATCH", "pi" if float(os.environ.get("HOMEBOT_SLOW", 1)) >= 3 else "")
+    if kind not in WATCHES:
+        raise ValueError(f"HOMEBOT_CAT_WATCH is one of {[*WATCHES]}, not {kind!r}")
+    return kind
+
+
+def cat_sight(world, robot, hide, on_frame=None, low=("base_cam", "rear_cam"), seed=0):
+    """The CatSight for the computer and camera the robot has."""
+    kind = which_watch()
+    rate, delay = WATCHES[kind]
+    fast = ()
+    if kind == "oakd":
+        from .cat_detector import BoxEyes, PretendDetector
+
+        fast = tuple(BoxEyes(PretendDetector(world, cam=c, seed=seed), c) for c in ("head_cam", *low))
+    return CatSight(FloorEyes(world, hide), robot, rate=rate, delay=delay, on_frame=on_frame, low=tuple(FloorEyes(world, hide, cam=c) for c in low), fast=fast)
 
 
 def _alike(c, base) -> bool:
@@ -46,7 +71,7 @@ class FloorEyes:
 
     def __init__(self, world, hide=(), size=None, cam="head_cam"):
         if size is None:  # on a Raspberry Pi 4 (robot/compute/README.md) the head's pictures are half as large. The low camera loses the cat like that
-            size = tuple(n // 2 for n in SIZE) if cam == "head_cam" and float(os.environ.get("HOMEBOT_SLOW", 1)) >= 3 else SIZE
+            size = tuple(n // 2 for n in SIZE) if cam == "head_cam" and which_watch() else SIZE
         self.world, self.b, self.size = world, world.b, size
         m = self.b.bm
         self.name, self.stereo = cam, cam == "head_cam"
@@ -242,11 +267,15 @@ class CatSight(CatWatch):
 
     CELL, FRESH = 0.10, 2.5  # m; s for which floor seen to be empty counts as empty
 
-    def __init__(self, eyes: FloorEyes, robot, rate=5.0, delay=0.15, on_frame=None, half=5.0, low: tuple[FloorEyes, ...] = ()):
+    def __init__(self, eyes: FloorEyes, robot, rate=5.0, delay=0.15, on_frame=None, half=5.0, low: tuple[FloorEyes, ...] = (), fast=()):
         """low: more FloorEyes, on the base. The one in front sees under the arms, which hide the cat from the head when they
-        reach out over it, and the floor right in front of the base. One at the back sees where the head can't turn to."""
+        reach out over it, and the floor right in front of the base. One at the back sees where the head can't turn to.
+        fast: cat_detector.BoxEyes for the head and the low cameras. With them every look is theirs, and the comparison with the map is done MAP times a
+        second, or MAP_LOST, one camera at a time (every time by the head if there is an on_frame, which wants its pictures)."""
+        self.fast, self._map_t, self._map_k = fast, -1e9, 0
         self.eyes, self.robot, self.on_frame, self.also, self.low = eyes, robot, on_frame, None, low
         super().__init__(self._look, lambda: float(robot.d.time), rate=rate, delay=delay, noise=0.0, miss=0.0)
+        self.every = 0.45 if fast else 1 / self.rate  # s: with a detector that misses the cat, between the looks that don't
         self._busy = False
         self._goal = self._spare = None
         self.lost_at = self.clock()  # since when it has been out of sight; None while it is seen
@@ -311,6 +340,8 @@ class CatSight(CatWatch):
         t = self.clock()
         if self._goal is not None:  # the arms have moved since
             self._head(*self._goal)
+        if self.fast:
+            return self._pick(t, self._look_fast(t))
         found = self.eyes.look()
         clear = self.eyes.clear(self.cells)
         if not found or self.log["looks"] % 3 == 0:  # not every time while the head sees it, which saves computing
@@ -327,24 +358,63 @@ class CatSight(CatWatch):
         if self.on_frame is not None:
             self.eyes.frame.me = self.eyes.me
             self.on_frame(self.eyes.frame)
+        return self._pick(t, found)
+
+    MAP, MAP_LOST, GRACE = 1.5, 3.0, 0.6  # map comparisons a second while the detector sees the cat, and while it doesn't; s it may miss it before it counts as lost
+
+    def _look_fast(self, t):
+        """The detector on the head's picture and on one of the low ones, and now and then a comparison with the map."""
+        found = self.fast[0].look()
+        if len(self.fast) > 1:
+            by_low = self.fast[1 + self.log["looks"] % (len(self.fast) - 1)].look()
+            if by_low and not found:
+                found = by_low
+                self.log["seen_low_only"] += 1
+        known = list(found)
+        if t - self._map_t >= 1 / (5.0 if self.on_frame is not None else self.MAP if found else self.MAP_LOST) - 1e-3:
+            self._map_t = t
+            k = self._map_k  # twice the head, then one of the low ones
+            which = [self.eyes if k % 3 or not self.low else self.low[k // 3 % len(self.low)]]
+            if self.on_frame is not None and which[0] is not self.eyes:
+                which.append(self.eyes)
+            self._map_k += 1
+            for e in which:
+                more = e.look()
+                clear = e.clear(self.cells)
+                found = found + [o for o in more if all(np.linalg.norm(o[0] - k[0]) > 0.5 for k in known)]
+                for xy, *_ in found:
+                    clear &= np.linalg.norm(self.cells - xy, axis=1) > 0.3
+                self.empty_at[clear] = t
+                if e is self.eyes and self.on_frame is not None:
+                    e.frame.me = e.me
+                    self.on_frame(e.frame)
+        for xy, *_ in known:  # the floor under the cat isn't empty, whenever that was seen
+            self.empty_at[np.linalg.norm(self.cells - xy, axis=1) < 0.3] = -1e9
+        return found
+
+    def _pick(self, t, found):
+        """Which of the things found is the cat, and where the head looks next."""
+        gap = self.every
         self.log["looks"] += 1
         if found:
             last = self.xy
-            if last is not None and t - self.seen[-1][0] < 1.0:  # the same one as before rather than a thicker new one
+            if last is not None and t - self.seen[-1][0] < max(1.0, 2.5 * gap):  # the same one as before rather than a thicker new one
                 found.sort(key=lambda o: np.linalg.norm(o[0] - last) - o[1])
             pick = found[0][0]
             if self.lost_at is not None:  # out of nowhere: believe it once it shows twice
                 before, self._maybe = self._maybe, (t, pick)
-                if before is None or t - before[0] > 0.5 or np.linalg.norm(pick - before[1]) > 0.8:
+                if before is None or t - before[0] > max(0.5, 1.6 * gap) or np.linalg.norm(pick - before[1]) > 0.8:
                     self._aim(pick)
                     return None
             self._maybe = None
             self.log["seen"] += 1
-            self.lost_at, self.turned = None, 0
+            self.lost_at, self.turned, self._last = None, 0, t
             self._aim(pick if self.also is None else 0.65 * pick + 0.35 * np.asarray(self.also)[:2])
             return pick
+        if self.fast and self.lost_at is None and t - self._last < self.GRACE:
+            return None
         if self.lost_at is None:
-            self.lost_at, self._turn_at = t, t + 0.6
+            self.lost_at, self._turn_at = t, t + max(0.6, 1.6 * gap)
             self.log["lost_times"] += 1
             if self.xy is not None:  # where it was heading
                 self._aim(self.xy + 0.4 * np.clip(self.velocity, -2, 2))
@@ -355,7 +425,7 @@ class CatSight(CatWatch):
             else:
                 self._head(SIDES[self.turned // 2 % len(SIDES)], -0.35)
             self.turned += 1
-            self._turn_at = t + DWELL
+            self._turn_at = t + max(DWELL, 1.6 * gap)
         self.log["lost_s"] = round(self.log["lost_s"] + 1 / self.rate, 1)
         return None
 
