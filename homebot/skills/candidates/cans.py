@@ -437,12 +437,13 @@ def carry_dish(ctx, item, to, hand="right", lift=0.08):
         nonlocal goal, down
         goal = looking.home(ctx, to)[0]
         fail = None
-        for turn in np.radians([0, 45, -45, 90, -90, 135, -135, 180]):
+        # the elbow first with 2 cm to spare past the robot's own base: with 8 mm it once touched it on the way
+        for room, turn in [(room, t) for room in (0.02, 0.008) for t in np.radians([0, 45, -45, 90, -90, 135, -135, 180])]:
             H = rot_about(UP, turn) @ H0
             at = lambda q, H=H: _tool_hand_pose(rel, q, H)  # noqa: E731
             high = max(lift, float(ctx.world.pose(item)[0][2] - goal[2]))  # over its place first, as high as it is now
             down = [at(goal + UP * high), at(goal + UP * lift), at(goal + UP * 0.002), at(goal + UP * lift)]
-            fail = _goto_calmly(ctx, hand, down, ign, "to its place", turns=(0.25,))
+            fail = _goto_calmly(ctx, hand, down, ign, "to its place", turns=(0.25,), room=room)
             if not fail or fail.failure == "base_not_arrived":
                 break
         return fail
