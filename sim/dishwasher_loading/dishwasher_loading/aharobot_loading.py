@@ -760,7 +760,8 @@ def _let_be(ctrl, item, tr) -> None:
             return
         p, R = g.tcp_pose(m, d, SIDE)
         way = -R[:, 2] if k % 2 == 0 else Z
-        tr.notes.append(f"{item} is still between the fingers, backing off further")
+        if k == 0:
+            tr.notes.append(f"{item} is still between the fingers, backing off further")
         g.move_tcp_pose(ctrl, SIDE, p + 0.05 * way, R, seconds=0.5)
 
 
@@ -860,6 +861,34 @@ def _carry_clear(ctrl, item, carry, base):
 
 
 COARSE = dict(n_dirs=12, yaw_offsets=(0.0, 0.5, -0.5), aligned_first=True)  # plan_base options for a quick look
+
+
+def _unspun(goal, rel, now):
+    """`goal` (item poses planned with the item held as `rel`), turned about the item's own axis for how it's held `now`.
+    For round things: the camera can't see how far they're turned, so `rel` may be half a turn off, and the hand
+    would go under the plate to turn it to where it makes no difference."""
+    M = rel[1].T @ now[1]
+    T = g.rot_about(Z, np.arctan2(M[1, 0] - M[0, 1], M[0, 0] + M[1, 1]))
+    return [(p, R @ T) for p, R in goal]
+
+
+def _same_way(ctrl, above, down) -> bool:
+    """Whether the arm gets from where it is to `above` and straight on down to `down` without folding over to another
+    way of reaching them, which swings what it holds through everything around."""
+    q, err = ctrl._ik_once(SIDE, above[0], False, 150, None, above[1])
+    return err < 0.01 and ctrl._ik_once(SIDE, down[0], False, 150, ("cmd", q), down[1])[1] < 0.01
+
+
+def _steady(ctrl, pos, R, seconds) -> bool:
+    """move_tcp_pose in short steps, each close to the last. False, and it stays where it is, if that gets it no further."""
+    p0 = g.tcp_pose(ctrl.m, ctrl.d, SIDE)[0]
+    n = max(1, int(np.ceil(np.linalg.norm(pos - p0) / 0.03)))
+    for k in range(1, n + 1):
+        q, err = ctrl._ik_once(SIDE, p0 + (pos - p0) * k / n, False, 150, None, R)
+        if err > 0.012 or np.abs(q - ctrl.d.qpos[ctrl.qadr[SIDE]])[1:].max() > 0.6:
+            return False
+        ctrl.move_joints(SIDE, q, seconds / n, transit=False)
+    return True
 
 
 def lowest_x(t, p, R) -> float:
@@ -1018,8 +1047,11 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
         now = g.grasp_transform(m, d, SIDE, it.name)
         off = np.linalg.norm(d.xpos[m.body(it.name).id] - item_goal[0][0])
         tr.notes.append(f"item {off * 100:.1f} cm off above its place, before lining it up")
+        plate = ITEM_TYPES[item_type].kind == "plate"
+        if plate or item_type in ("bowl", "glass"):
+            item_goal = _unspun(item_goal, rel, now)
         above, down = (g.tcp_for_item(now, *goal) for goal in item_goal)
-        short = max(ctrl.ik_pose(SIDE, *goal)[1] for goal in (above, down)) > 0.01
+        short = max(ctrl.ik_pose(SIDE, *goal)[1] for goal in (above, down)) > 0.01 or plate and not _same_way(ctrl, above, down)
         if short and FREE_SPOTS and not given and not groups:
             # it has turned in the hand since the base was placed: go back and stand where this can be reached
             held = now
@@ -1036,21 +1068,30 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
                 tr.notes.append(f"stood elsewhere for how it hangs now: {off * 100:.1f} cm off")
                 above, down = (g.tcp_for_item(now, *goal) for goal in item_goal)
                 short = max(ctrl.ik_pose(SIDE, *goal)[1] for goal in (above, down)) > 0.01
-        if off < 0.02 and short:
+        if plate:
+            to, aside = above[0], 0.0
+            ok = _steady(ctrl, to, above[1], 1.0)
+            # Its lowest point has 3 mm of room on each side between the tines, and a plate held
+            # 2 degrees off upright has it 5 mm to one side: line up that point, not the middle.
+            for _ in range(2):
+                aside = aside + lowest_x(item_type, *item_goal[0]) - lowest_x(
+                    item_type, d.xpos[m.body(it.name).id], d.xmat[m.body(it.name).id].reshape(3, 3))
+                ok = ok and _steady(ctrl, above[0] + aside * X, above[1], 0.4)
+            for k in range(1, 5):
+                to = above[0] + (down[0] - above[0]) * k / 4 + aside * X
+                ok = ok and _steady(ctrl, to, down[1], 0.4) and np.linalg.norm(g.tcp_pose(m, d, SIDE)[0] - to) < 0.012
+            if not ok:
+                tr.notes.append("a joint reached its limit on the way down, back up and down as planned instead")
+                _steady(ctrl, above[0], above[1], 0.8)
+                ctrl.move_joints(SIDE, plan2.qs[0], 1.0)
+                ctrl.move_joints(SIDE, plan2.qs[1], 2.0)
+        elif off < 0.02 and short:
             tr.notes.append("a joint is at its limit there, going down as planned instead")
             ctrl.move_joints(SIDE, plan2.qs[1], 2.0)
         else:
             g.move_tcp_pose(ctrl, SIDE, *above, seconds=1.0)
-            aside = 0.0
-            if ITEM_TYPES[item_type].kind == "plate":
-                # Its lowest point has 3 mm of room on each side between the tines, and a plate held
-                # 2 degrees off upright has it 5 mm to one side: line up that point, not the middle.
-                for _ in range(2):
-                    aside = aside + lowest_x(item_type, *item_goal[0]) - lowest_x(
-                        item_type, d.xpos[m.body(it.name).id], d.xmat[m.body(it.name).id].reshape(3, 3))
-                    g.move_tcp_pose(ctrl, SIDE, above[0] + aside * X, above[1], seconds=0.4)
             for k in range(1, 5):
-                to = above[0] + (down[0] - above[0]) * k / 4 + aside * X
+                to = above[0] + (down[0] - above[0]) * k / 4
                 g.move_tcp_pose(ctrl, SIDE, to, down[1], seconds=0.4)
                 if np.linalg.norm(g.tcp_pose(m, d, SIDE)[0] - to) > 0.012 and off < 0.02:
                     tr.notes.append("a joint reached its limit on the way down, back up and down as planned instead")
@@ -1060,11 +1101,13 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
                     break
         missed = lambda: float(np.linalg.norm(d.xpos[m.body(it.name).id] - item_goal[1][0]))  # noqa: E731
         small = scene.BASKET_WELLS and item_type in CUTLERY  # has to be let go above the right well
-        plate = ITEM_TYPES[item_type].kind == "plate"  # let go beside its slot, it leans into the others' too
-        most = MISSED_PLATE if plate else MISSED
+        most = MISSED_PLATE if plate else MISSED  # a plate let go beside its slot leans into the others' too
         if (ITEM_TYPES[item_type].kind == "hollow" or small or plate and FREE_SPOTS) and missed() > most:
             tr.notes.append(f"{100 * missed():.0f} cm from its place, back up and down as planned instead")
-            g.move_tcp_pose(ctrl, SIDE, *above, seconds=1.0)
+            if plate:
+                _steady(ctrl, *above, 1.0)
+            else:
+                g.move_tcp_pose(ctrl, SIDE, *above, seconds=1.0)
             ctrl.move_joints(SIDE, plan2.qs[0], 1.5)
             ctrl.move_joints(SIDE, plan2.qs[1], 2.0)
             if missed() > most:
