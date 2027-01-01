@@ -155,4 +155,5 @@ def _clean_hands(ctx):
 
 CHECKS = {"clumps_in_trash": _clumps_out, "clean_litter_kept": _litter_kept, "lid_on": _lid_on, "bag_cinched": _bag, "scoop_home": _scoop_home,
           "hands_off_litter": _clean_hands, **common_checks()}
-PROXIES = lb.PROXIES + tc.PROXIES + ("positions of the box, lid, scoop, can, tape loops and clumps come from the simulator, not from cameras",)
+PROXIES = lb.PROXIES + tc.PROXIES + (
+    "without HOMEBOT_EYES=1, positions of the box, lid, scoop, can and tape loops come from the simulator; with it, from the head camera, by their known shapes and colours",)

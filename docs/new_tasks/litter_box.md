@@ -59,6 +59,27 @@ The last four columns are for the code as it is now. Layouts differ in where the
   within 3 mm and the scoop met at most 3.2 N in the litter. Sifting takes about half the time.
 - One run per layout. As layout 0 shows, tiny differences can change the outcome.
 
+## Finding everything by camera
+
+@@RESULTS@@
+
+How it works (`HOMEBOT_EYES=1`, `homebot/eyes.py`, `sim/household/litter_box.py`, `sim/household/trash_can.py`):
+
+- The robot, its planner and its controller run on a copy of the room that holds only what the robot believes. Box, scoop and can start
+  about 3 cm and 8 degrees (1 sigma) from where it thinks they are, the wheels drift, and the head camera sits up to a few mm and tenths of a degree
+  off (3 mm, 0.3 degrees, 1 sigma). Before the left arm is parked the robot works out the camera's seat from its own arms.
+- It looks before planning and again on arrival. Lid: edges of its known shape. Can and loops: the red tape. Open box: the grey of its walls.
+  Scoop, also while held: its blue.
+- **The clumps are not looked for.** Most are buried and no camera can see them. The scoop combs the whole bed blind in overlapping lanes along the
+  floor of the box, and the robot looks at the scoop after each one. A lane that brought something up is combed again.
+  It stops when at least 92% of the bed has been combed without a find; the corners are out of the scoop's reach. The earlier version was told where each
+  clump lay, so it needed 4 scoops; this one needs about 11 to 15.
+- The box is the robot's landmark: nothing else in this room is on its map, and its idea of its own place drifted by 5 cm until it used the box.
+
+Still passed on from the simulator: the joints, which finger touches what, where the scoop's stand is (fixed), and the shapes and colours
+of everything. The colours were picked to be easy to tell apart (red tape, blue scoop, dark clumps on pale litter). A grey scoop or pale
+clumps would need another way of looking.
+
 ## Tying the bag
 
 Agreed: leave tying out. A knot takes two hands that each hold thin, slippery film and pass it
@@ -97,7 +118,8 @@ The same hands handle dishes. CDC says to change litter daily, because *Toxoplas
   clumps. This leaves unproven: whether clumps break or stick to the pan, how well real litter
   falls through the slots, how much clean litter is thrown away, dust, and scraping the bottom. "No clean litter lost"
   mostly shows that nothing was flung out.
-- **Finding things.** All positions, the clumps' too, come from the simulator. Buried clumps would have to be found by raking.
+- **Finding things**, in the results above: all positions, the buried clumps' too, came from the simulator. See "Finding everything
+  by camera" for the version without that.
 - **The bag.** The hem is 12 points on two tapes. It can't tear, stick or slip under the rim, and the fingers pass through the film.
   It stays shut because of an assumed friction, so whether a real bag springs open again is unproven.
 - The base can move sideways here. AhaRobot's real base can't.
