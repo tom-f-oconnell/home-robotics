@@ -28,7 +28,9 @@ PROXIES = (
     "the food is eight rigid wedges, each stuck to the can until the spoon has been round past it; no smearing, no gravy, nothing left on the spoon or the walls",
     "the pedal can's size, weight and pedal force (35 N) are assumed; so is a 3 cm block taped to the pedal and a wedge bolted to the robot's front",
     "can holder, opener, spoon handle and tool stand are designs, not made yet; the holder is fixed to the counter",
-    "positions of everything, the tab's direction included, come from the simulator, not from cameras; the right kind of can is known, not read from its label",
+    "without HOMEBOT_EYES=1, positions of everything, the tab's direction included, come from the simulator. With it, the robot finds them with its cameras, but the simulator "
+    "still says whether the tab has popped and the lid is off, whether the food is loose or on the dish, how far the trash can's lid is open, and whether a step has worked; "
+    "the map's keep-clear areas for the base are where things really are; the cans are told apart by the colour of their sides, in place of a label",
     "the dish is already clean and out on the counter",
     "fingers grip dishes, cans and the spoon's rubber sleeve with friction 1.5",
     "the opener's handle has a ridge that sits in a groove in the finger pads, modelled as friction 3; with 1.5 it can be pulled out of the hand",

@@ -131,6 +131,16 @@ def head(ctx, *names, at=None) -> dict:
         turn_head(ctx.robot.ctrl, *was)
 
 
+def _back(r, by, step=0.05):
+    """Straight back, as far as there is room."""
+    for _ in range(round(by / step)):
+        x, y, a = r.base_pose()
+        if r.keep_out is not None and r.keep_out(x - step * math.cos(a), y - step * math.sin(a), a) and not r.keep_out(x, y, a):
+            break
+        r.push_ahead(-step)
+    r.push_ahead(0)
+
+
 def _head(ctx, names, at):
     from vision import landmarks
 
@@ -163,6 +173,10 @@ def _head(ctx, names, at):
     if lost:  # most often one of the robot's own arms is in front of it
         held = ctx.memory.get("held", {})
         if len(held) < 2:
+            for h in ctx.robot.hands:  # up and back first: folding over the counter knocks things down
+                if h not in held:
+                    ctx.robot.raise_arm(h, 0.25)
+            _back(ctx.robot, 0.35)
             ctx.robot.retract(keep=tuple(held))
             aim_head(w, pts)
             frame = w.see()
@@ -214,12 +228,8 @@ def arriving(ctx, names, way, at=None, times=3):
                 was, base = {n: w.pose(n) for n in _under(ctx, names)}, np.array(r.base_pose())
                 head(ctx, *names, at=at)
                 unseen = [n for n in was if n not in w.seen]
-                if unseen:  # from further back the arms hide other things
-                    r.push_ahead(-0.25)
-                    r.push_ahead(0)
-                    head(ctx, *names, at=at)
-                    unseen = [n for n in was if n not in w.seen]
-                    raise _Missing(unseen) if unseen or last else _Moved
+                if unseen:
+                    raise _Missing(unseen)
                 off = [(float(np.linalg.norm(w.pose(n)[0] - q)), _turned(Q, w.pose(n)[1])) for n, (q, Q) in was.items()]
                 d = np.array(r.base_pose()) - base
                 if not last and (any(a > ITEM_MOVED[0] or b > ITEM_MOVED[1] for a, b in off) or np.hypot(*d[:2]) > BASE_MOVED[0] or abs(d[2]) > BASE_MOVED[1]):
