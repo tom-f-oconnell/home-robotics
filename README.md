@@ -157,7 +157,7 @@ does the shelves and the low one the dishwasher.
 | Shelves it reaches | up to 1.83 m: the empty hand gets 29 cm past the front |
 | Parts | about $1.14k |
 | Delivered in the US | about $1.8k to $2.0k, est., without computer or sales tax |
-| The same from US shops, with a bigger battery | $3.5k to $3.8k for all four steps of the [buying guide](BUYING_GUIDE.md) |
+| The same from US shops, with a bigger battery | $3.6k to $3.9k for all four steps of the [buying guide](BUYING_GUIDE.md) |
 
 **Will it suit another kitchen?** It is meant for a first shelf from 1.40 m (the usual US
 [54 in cabinet bottom](https://bobvila.com/articles/upper-cabinet-height)) to 1.55 m, and a second up to 1.83 m. One dish at a time, with exact positions, it put
@@ -166,8 +166,9 @@ does the shelves and the low one the dishwasher.
 **The post** is a piece of aluminium profile between the lift carriage and the arm. Only one arm has it, because with two neither hand gets low enough for the
 dishwasher. That arm can't reach the floor. Nobody has designed the bracket yet.
 
-**Tipping:** with 30 kg of battery and computer low in the base, it doesn't tip standing still with both arms stretched out, holding 1.5 kg each. With the arms up like
-that, braking harder than about 2.3 m/s² would tip it, so it should drive slowly or lower its arms first. Without that weight, it's at the point of tipping.
+**Tipping:** with the battery, 9 kg of weight plates and the pivoting rear axle, it stands on a 14 degree slope in the worst case: both arms up and stretched out to
+one side, holding 1.5 kg each. Braking harder than about 2.5 m/s² would tip it like that, so it should drive slowly or lower its arms first (calculated, not tried).
+Where everything sits, and the battery's mount: [the base's layout](docs/base-layout.md).
 
 **Cameras.** The head and both wrist cameras are where AhaRobot has them. The one low on the front of the base is my assumption, for driving.
 How wide each one sees is an estimate. `HOMEBOT_HEAD=oakd` puts Tom's OAK-D on the head instead: [how it compares](robot/vision/README.md#with-the-oak-d).
@@ -322,9 +323,9 @@ Not in the totals above.
 
 ### Optional: bigger casters and a pivoting rear axle
 
-Not in the totals above. **The axle adds about $140 in parts. I'd skip the 6 in casters.** In simulation
+Not in the totals above. **I'd include the axle (about $140 in parts) and skip the 6 in casters.** In simulation
 neither helps the robot over taller thresholds, because the driven front wheels are the limit and the published
-casters are already 5 in. The axle does keep more grip on uneven floor. Details: [sim/base_rolling](sim/base_rolling/README.md).
+casters are already 5 in. The axle does keep more grip on uneven floor, and its casters further back make tipping forwards harder. Details: [sim/base_rolling](sim/base_rolling/README.md).
 
 ![The pivoting rear axle](docs/img/rear_axle.png)
 

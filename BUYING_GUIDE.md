@@ -10,8 +10,8 @@ Updated 2026-12-31. This replaces the plan from 2026-12-29, which was written be
 | [1. Handheld gripper](#step-1-handheld-gripper) | $248 | $285 to $305 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
 | [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $756 | $1,010 to $1,110 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
 | [3. Second arm and rail](#step-3-second-arm-and-rail) | $568 | $830 to $930 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
-| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,231 | $1,330 to $1,430 | Driving between places | |
-| **All four** | **$2,803** | **$3,455 to $3,775** | | |
+| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,396 | $1,495 to $1,595 | Driving between places | |
+| **All four** | **$2,968** | **$3,620 to $3,940** | | |
 
 **Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "List" is
 [AhaRobot's parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) at 7.2 RMB per dollar; I couldn't open those Chinese shops to check today's price or stock.
@@ -20,6 +20,8 @@ They leave out sales tax, shipping within the US, agents' charges, tools and an 
 
 The total is higher than in the [main parts list](README.md#candidate-modifications-and-their-parts-bom), which uses AhaRobot's Chinese prices and the small battery,
 and leaves out what only the steps need.
+
+**Amazon:** [Amazon price check](docs/amazon-prices.md) lists a matching listing for most parts, and the price at which it's the better buy.
 
 ## Parts without a confirmed US match
 
@@ -165,7 +167,7 @@ Both arms and rails move onto the base.
 | [3060 aluminium profile, 500 mm](https://www.amazon.com/100-1200mm-Aluminum-Profiles-Extrusion-Extrusions/dp/B09KRZSPY2) | 2 | $40 | Est., on Amazon |
 | [30120 aluminium profile, 800 mm](https://www.amazon.com/Kwweeoo-Aluminum-Extrusion-Extruded-European/dp/B0DQKK787F) | 1 | $60 | Est., on Amazon |
 | [Flat plates for joining 30-series profile](https://www.amazon.com/ULTECHNOVO-Aluminum-Connector-Industrial-Profiles/dp/B0DJF9L5RW). Check the pack size and that the holes are 30 mm apart | 8 | $20 | Est., on Amazon |
-| [30-series M6 T-nuts, 8 mm slot, 50](https://www.amazon.com/clp/B09B3H4XM1) (28 used) | 1 pack | $12 | Est., on Amazon |
+| [30-series M6 T-nuts, 8 mm slot, 50](https://www.amazon.com/clp/B09B3H4XM1) (44 used) | 1 pack | $12 | Est., on Amazon |
 | **Chinese shop only:** [HB-139 hub motor](https://item.taobao.com/item.htm?id=701653320007), 139 mm. See [Amazon candidates](#parts-without-a-confirmed-us-match) | 2 | $61 | List |
 | **Chinese shop only:** [front fork bracket for the HB-139](https://item.taobao.com/item.htm?id=587475331040) | 2 | $6.77 | List |
 | [5 in swivel plate casters, set of 4](https://www.amazon.com/Service-Caster-Polyurethane-Casters-Non-Marking/dp/B07D4PK7P9) (2 used). Their height sets how level the base sits, so shim or change the mounting to match | 1 set | $60 | Est., on Amazon |
@@ -182,8 +184,10 @@ Both arms and rails move onto the base.
 | [40 x 40 mm aluminium profile, 600 mm, pack of 4](https://www.ebay.com/p/3079358520): cut one to 450 mm for the left arm's post | 1 pack | $40 | Shop |
 | Brackets for the post. **Don't buy yet**, not designed | 1 set | $10 | Est. |
 | Braces for the tall slides, 3030 profile, 1,200 mm, with brackets. **Don't buy yet**, they may not be needed | 2 | $40 | Est. |
-| [Cast iron plates, 4 x 5 lb](https://www.walmart.com/ip/CAP-Barbell-20-lb-Standard-1-Weight-Plate-Set-5-lb-x-4/1971621709), low in the base. **Weigh the robot first** | 2 sets | $60 | Shop |
-| **Total** | | **$638** | |
+| [Cast iron plates, 4 x 5 lb](https://www.walmart.com/ip/CAP-Barbell-20-lb-Standard-1-Weight-Plate-Set-5-lb-x-4/1971621709), low in the base. **Weigh the robot first** | 1 set | $30 | Shop |
+| [Mount for the battery and plates](docs/base-layout.md#the-mount): steel bar, plywood, strap, screws | 1 set | $55 | Est. |
+| [Pivoting rear axle](README.md#optional-for-either-robot-bigger-casters-and-a-pivoting-rear-axle), uses two of the casters above | 1 | $140 | Mixed |
+| **Total** | | **$803** | |
 
 Cut the profiles like this, which needs a saw with an aluminium blade, a drill press and a tap:
 
@@ -208,7 +212,7 @@ The same pieces come cut, drilled and tapped from the [Chinese shop it uses](htt
 | `LCF8-3060-90.0-TPW` | Block joining the slides, middle | 1 | 11.42 RMB |
 | `LCF8-3060-60.0-TPW` | Block joining the slides, top | 1 | 5.46 RMB |
 
-Our tipping check assumed 30 kg low in the base, including the battery (9.6 kg) and computer. The two sets of plates add 18 kg.
+One set of plates, opposite the battery, gets most of the benefit against tipping, and the pivoting axle helps too: [the base's layout](docs/base-layout.md).
 
 ### Wheel motors' board, battery and charging
 
@@ -229,7 +233,7 @@ Our tipping check assumed 30 kg low in the base, including the battery (9.6 kg) 
 | [Spring contacts for the dock, Same Sky CPG-86-TH-B](https://www.digikey.ca/en/product-highlight/s/same-sky/cpg-series-high-current-pogo-pins), 10 A each. **Don't buy yet**, the dock isn't designed | 6 | $10 | Shop |
 | **Total** | | **$593** | |
 
-**Step 4 total: $1231.**
+**Step 4 total: $1396.**
 
 - **Battery:** this is the one suggested by the [battery sizing](sim/power/README.md): about 9 hours with a small computer, or 3 with a gaming PC on board. It isn't decided.
   AhaRobot's own [24 V, 20 Ah battery with a 3 A charger](https://item.taobao.com/item.htm?id=616044134291) (a Chinese shop) is $53 instead of $414 for this battery and charger, and gives about 3.4 hours
