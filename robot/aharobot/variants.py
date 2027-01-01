@@ -217,10 +217,10 @@ def _riser(spec, h: float, arms: str):
         # mass of its own, because the arm's inertia is given explicitly
 
 
-# The cover (m, base frame). The skirts stand COVER_OUT outside the wheels and frame, so that the wheels turn inside them, and
+# The cover (m, base frame). The skirts stand COVER_OUT outside the wheels and frame, so that they can give 15 mm before the wheels, and
 # end COVER_GAP above the floor. The roof is a gable over everything behind the lifts: the brace and the electronics box fit under it,
 # and with sides of 49 degrees a cat can't settle on it. In front of it, under the lifts, the base stays as low as it was.
-COVER_OUT, COVER_GAP, COVER_WALL = 0.015, 0.025, 0.006
+COVER_OUT, COVER_GAP = 0.022, 0.025
 ROOF_FRONT, ROOF_EAVES, ROOF_RIDGE = -0.115, 0.20, 0.535
 COVER_KG = 4.0  # est., see sim/safety/README.md
 COVER_FRICTION = 0.3
@@ -230,7 +230,7 @@ def _cover(spec, roof: bool = True):
     """Skirts on all four sides and, unless there is a tray, the roof."""
     base = spec.body("base_link")
     (x0, x1), y1 = (-0.583 - COVER_OUT, 0.069 + COVER_OUT), 0.276 + COVER_OUT
-    w, z = COVER_WALL, (COVER_GAP, ROOF_EAVES)
+    w, z = COVER_OUT + 0.01, (COVER_GAP, ROOF_EAVES)  # solid as far as the chassis: behind a thin panel, the stand-in cat's head got stuck in the slot
     for name, *spans in (("front", (x1 - w, x1), (-y1, y1), z), ("back", (x0, x0 + w), (-y1, y1), z),
                          ("right", (x0, x1), (-y1, -y1 + w), z), ("left", (x0, x1), (y1 - w, y1), z)):
         a, b = np.array(spans).T

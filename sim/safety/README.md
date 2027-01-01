@@ -1,0 +1,44 @@
+# Keeping the lift from dropping when power is lost
+
+For `tall_onepost`'s two lifts. Simulated and calculated, nothing measured. 2027-01-01.
+
+**Suggestion: a relay per lift that shorts the motor's windings through resistors when power goes. About $25 to $35 for the robot.** The arm
+then sinks slowly instead of falling. Speed while working is unchanged and the two relay coils take about 2 W together.
+
+**Would it drop without?** Probably. The moving parts weigh 2.3 kg (right) and 3.2 kg (left, with its post) in our model, so 22 and 31 N pull down.
+A belt lift turns its motor once per 75 mm ([AhaRobot's lift firmware](https://raw.githubusercontent.com/hilookas/AstraLiftController/24f9b73723adef00dea114c141014fd968ea1413/src/main.cpp), which also
+limits it to 300 mm/s), with no gearing that would hold it. Friction isn't known. With 5 to 15 N the arm falls 1.5 m in about a second and arrives at
+2.8 to 4.8 m/s. It would take more than about 25 N to hold the right arm, 35 N the left one and 50 N the left one with 1.5 kg in the hand.
+**Free test once a slide is here:** hang 3.2 kg and then 4.7 kg on the carriage with the motor unplugged.
+
+| Way | Delivered, both lifts | Empty arms | With 1.5 kg in the hand | Speed and power |
+| --- | --- | --- | --- | --- |
+| Nothing | $0 | falls, 2.8 to 4.6 m/s | falls, 3.9 to 4.8 m/s | |
+| **Relay and 4.7 ohm** | **$25 to $35** | **sinks at 2 to 10 cm/s** | **sinks at 7 to 17 cm/s** | no loss of speed, about 2 W |
+| Relay, windings shorted directly | $20 to $30 | 1 to 2 cm/s, but runs away if it was being lowered at 0.3 m/s | the same | the same |
+| Motor with a [spring brake built in](https://www.omc-stepperonline.com/nema-23-stepper-motor-4-2nm-594-77oz-in-with-24v-4-5w-electromagnetic-brake-23hs45-4204d-b280), 2.8 N·m | $103 plus shipping, less about $20 if the slides come without their bigger motors | stops within about 3 cm | stops within about 4 cm | 4.5 W each while moving. The motors could switch off while the lifts stand still, which would save most of their 40 W |
+| Separate [brake](https://www.omc-stepperonline.com/dc-electromagnetic-brake-24v-2-0nm-283oz-in-for-nema-23-24-stepper-motor-swb-03) (in the buying guide now) | $65 plus shipping, if the motors have a shaft at the back | the same | the same | 11.5 W each while moving, the same saving |
+| Counterweight as heavy as the arm | about $30 (est.) | stays put | may still fall, 2 m/s | 5 to 6 kg more, most of it high up |
+| More friction | about $5 (est.) | stays put | needs 50 N, which wears and varies | the motor has to overcome it both ways |
+| Screw or worm gear | not priced | stays put | stays put | too slow, or a new slide |
+
+**Why resistors.** A stepper with shorted windings holds back best at about 6 cm/s (63 N here). Faster than that it gets weaker, so an arm that is already
+coming down when the power goes can outrun it. With 4.7 ohm added to each winding the best speed is about 40 cm/s. Even with 15% less motor strength and no friction
+at all it caught both arms with 1.5 kg in the hand, started from 0.3 m/s.
+
+**Limits**
+- It slows, it doesn't hold. And it only works up to about 4 kg in the left hand (3 kg to be safe), so not with a 5 kg detergent jug. That needs a brake.
+- An arm that has sunk onto something rests there with its own weight (22 to 47 N), and can be lifted off by hand. One held by a brake can't easily.
+- The motor data are those of [a common motor of the same size](https://www.omc-stepperonline.com/nema-23-bipolar-3nm-425oz-in-4-2a-57x57x114mm-4-wires-stepper-motor-cnc.html), not AhaRobot's.
+
+**Has anyone done this?** Yes, LulzBot sells a [3D printer board](https://download.lulzbot.com/Mini/2.0.5/production_parts/electronics/dolores/KiCad_Files/Z_Brake.pdf) that does it.
+Its relays are too small for these motors. Others found it [slows rather than stops](https://forum.duet3d.com/topic/19206/duet-2-using-z-brake), and one
+[broke a motor driver](https://forum.v1e.com/t/orobs-z-brakes-board-for-the-belted-z-bed/43374?page=2) until they added a resistor and coil. So: the relay must lose power together with the motor driver, not before; varistors across the windings; and
+the driver may only be switched on once the relay has pulled in.
+
+**Parts, per lift:** a 24 V DPDT relay with socket ([$6.91 plus $4.58 shipping](https://www.walmart.com/ip/13082357623), choose 24 V; or [Omron's](https://www.zoro.com/omron-plug-in-general-purpose-relay-square-10-a-8-quick-connect-ly2-dc24/i/G3313362/), $10.69 without socket),
+two 4.7 ohm, 10 W resistors and two varistors (a few dollars, est.). One wire of each winding goes through the relay.
+
+```bash
+python sim/safety/lift_drop.py    # about 40 s
+```
