@@ -227,23 +227,30 @@ class Landmarks:
 
     def find_thing(self, d, frame, body, sd=(0.03, 0.03, np.radians(12)), step=np.radians(8)):
         """Where a thing on the map really stands on its surface, if it has been shifted and turned: a Fix whose
-        x, y and turn are to be applied to it (turned about its own origin). None if too little of it shows."""
+        x, y and turn are to be applied to it (turned about its own origin). None if too little of it shows.
+        Works for furniture and for loose things (with a free joint), once it's roughly known where they are: sd is how roughly."""
         from scipy.optimize import least_squares
 
         m = self.m
         b = m.body(body).id
         use = np.r_[np.array([_under(m, int(k), b) for k in m.geom_bodyid]), False]
-        keep = m.body_pos[b].copy(), m.body_quat[b].copy()
+        free = m.body_jntnum[b] == 1 and m.jnt_type[m.body_jntadr[b]] == mujoco.mjtJoint.mjJNT_FREE
+        if free:  # where it is stands in the joint, not in the map
+            a = m.jnt_qposadr[m.body_jntadr[b]]
+            at, way = d.qpos[a:a + 3], d.qpos[a + 3:a + 7]
+        else:
+            at, way = m.body_pos[b], m.body_quat[b]
+        keep = at.copy(), way.copy()
         o = d.xpos[b].copy()
         sd = np.asarray(sd, float)
         h, w = self.size
         view = None
 
         def put(q):
-            m.body_pos[b] = keep[0] + [q[0], q[1], 0]
+            at[:] = keep[0] + [q[0], q[1], 0]
             t = np.zeros(4)
             mujoco.mju_mulQuat(t, np.array([np.cos(q[2] / 2), 0, 0, np.sin(q[2] / 2)]), keep[1])
-            m.body_quat[b] = t
+            way[:] = t
             _kinematics(m, d)
 
         def fit(q0, wide):
@@ -301,7 +308,7 @@ class Landmarks:
             whole = np.ptp(box, 0).max() > SMALL or bool((uv > 4).all() and (uv < np.array([w, h]) - 4).all())
             return Fix(*q, share, other / cost, n, bool(share > 0.5 and other / cost > 1.04 and whole))
         finally:
-            m.body_pos[b], m.body_quat[b] = keep
+            at[:], way[:] = keep
             _kinematics(m, d)
 
 

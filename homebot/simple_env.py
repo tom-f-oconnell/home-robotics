@@ -58,7 +58,7 @@ class SimpleEnv:
     place for things that simulate themselves (water, a cat) so checks can find them."""
 
     def __init__(self, scene_xml: str, start=(0.0, 0.0, 0.0), footprints=(), robot: str | None = None, seed=0,
-                 margin: float = 0.03, keep_out=None, robot_parts=()):
+                 margin: float = 0.03, keep_out=None, robot_parts=(), eyes: bool | None = None):
         self.robot_name = robot = robot or os.environ.get("HOMEBOT_ROBOT") or "stock"
         self.seed, self.footprints = seed, list(footprints)
         self.model = attach_aharobot(scene_xml, robot=robot, robot_parts=robot_parts)
@@ -70,7 +70,16 @@ class SimpleEnv:
             me = chassis_rect(x, y, yaw)
             return any(rects_overlap(me, f, margin) for f in self.footprints) or bool(keep_out and keep_out(x, y, yaw))
 
-        self.robot = AhaRobotSim(self.model, self.data, on_step=self._on_step, keep_out=blocked)
+        # eyes: the robot runs on what it believes, see eyes.py. model and data stay the real scene
+        from . import eyes as _eyes
+
+        self.belief = None
+        m, d = self.model, self.data
+        if _eyes.wanted() if eyes is None else eyes:
+            mujoco.mj_forward(m, d)
+            self.belief = _eyes.HomeBelief(m, d, seed=seed or 0)
+            m, d = self.belief.bm, self.belief.bd
+        self.robot = AhaRobotSim(m, d, on_step=self._on_step, keep_out=blocked)
 
     def _on_step(self, m, d):
         for h in self.hooks:
@@ -206,11 +215,19 @@ def make_context(env: SimpleEnv, items=(), run_dir=None, cameras=("overview",), 
     tools = ToolDB()
     for it in items:
         tools.items[it["id"]] = it
-    world = SimpleWorld(env, tools, loose)
+    world = truth = SimpleWorld(env, tools, loose)
+    if env.belief is not None:
+        from .eyes import SeenWorld
+
+        world = SeenWorld(env, tools, loose, seed=env.seed or 0)
+        for i in list(tools.items):  # things aren't quite where they were last seen; unknown ones are nowhere yet
+            k = world._nth(i)
+            if k is not None and k not in env.belief.child:
+                (world.mislay if tools.items[i].get("location", {}).get("known") and i not in loose else world.forget)(i)
     rec = None
     if run_dir is not None:
         rec = Recorder(run_dir, env, cameras=cameras, video_cams=video_cams, tracked=tracked, contact_bodies=contact_bodies)
-    ctx = Context(env.robot, world, tools, rec, devices=devices or {})
+    ctx = Context(env.robot, world, tools, rec, devices=devices or {}, truth=truth)
     ctx.memory["env"], ctx.memory["layout"] = env, layout
     return ctx
 

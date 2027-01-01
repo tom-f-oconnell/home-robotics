@@ -141,3 +141,30 @@ def test_finds_itself_and_the_block(scene):
     miss = b.miss("knife_block")
     assert np.hypot(*miss[:2]) < 0.006 and abs(miss[2]) < np.radians(3.5)
     eyes.close()
+
+
+def test_finds_a_loose_thing():
+    """A box that lies loose, where the robot has it in the wrong place: a look puts it right."""
+    sub = mujoco.MjModel.from_xml_string("""<mujoco><worldbody><light pos="0 0 3"/>
+      <geom name="top" type="box" size=".6 .4 .02" pos="0 .7 .8" rgba=".8 .7 .6 1"/>
+      <body name="can" pos=".05 .6 .88"><freejoint/><geom type="box" size=".05 .03 .06" rgba=".2 .4 .7 1"/></body>
+      <body name="base_link" pos="0 0 1.5"><joint name="base_x" type="slide" axis="1 0 0"/><joint name="base_y" type="slide" axis="0 1 0"/>
+        <joint name="base_yaw"/><geom size=".01" mass="1" contype="0" conaffinity="0"/>
+        <camera name="head_cam" pos="0 0 0" xyaxes="1 0 0 0 .7 .7"/>""" + "".join(
+        f'<body name="link_{k}"><geom size=".001" mass=".01" contype="0" conaffinity="0"/></body>' for k in ("r7l", "r7r", "l7l", "l7r")) + """</body></worldbody>
+      <actuator><velocity name="base_x" joint="base_x"/><velocity name="base_y" joint="base_y"/><velocity name="base_yaw" joint="base_yaw"/></actuator></mujoco>""")
+    from vision.camera import Camera
+
+    e = mujoco.MjData(sub)
+    mujoco.mj_forward(sub, e)
+    b = belief.Belief(sub, e, perfect=True)
+    b.believe("can", 0.02, -0.015, np.radians(8))
+    assert np.hypot(*b.off_body("can")[:2]) > 0.02
+    b.mounts["head_cam"] = np.zeros(3), np.zeros(3)  # finding the thing only
+    cam, marks = Camera(b.bm, "head_cam", depth="none"), landmarks.Landmarks(b.bm)
+    fix = marks.find_thing(b.bd, cam.see(b.bd), "can", (0.02, 0.02, np.radians(8)))
+    assert fix.sure
+    b.believe("can", fix.x, fix.y, fix.turn)
+    off = b.off_body("can")
+    assert np.hypot(*off[:2]) < 0.004 and abs(off[2]) < np.radians(2)
+    cam.close(), marks.close()
