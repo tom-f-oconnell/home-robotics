@@ -13,6 +13,8 @@ The gripper bolts on with the same four holes that hold it to the robot's wrist,
 - **Tag box:** five printed AprilTags that let a fixed camera see where the hand is.
 - **For the right hand.** For the left hand, mirror `body`, `trigger` and `cover` left to right in the slicer.
 
+**Bowls:** [the bowl test](bowl_test.md) adds swappable flat pads and a larger palm pad, and says what to try and what counts as a pass. It also lists which parts move to the robot.
+
 ## Print
 
 All in [`print/`](print), already lying the right way up. No supports needed. Total about 280 cm3 of solid volume, so 150 to 250 g depending on infill.
@@ -70,7 +72,7 @@ A **momentary, normally open push button**: it connects while pressed and spring
 9. Screw the servo driver to the cover, the tag plate to the body, and the tag box to the plate. Glue on the tags as labelled in the PDF, with their text upright. The top one has its bottom edge to the front.
 
 **Wiring:** both servos share the driver's servo bus. The driver takes 12 V from the adapter and USB from the PC. The camera has its own USB cable. The button goes between a pin and
-ground of one of the spare ESP32 boards, with the pin's internal pull-up on, because Waveshare's page doesn't say whether the driver has free pins.
+ground of a separate ESP32 board, with the pin's internal pull-up on, because Waveshare's page doesn't say whether the driver has free pins.
 
 ## What was checked
 

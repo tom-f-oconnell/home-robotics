@@ -8,7 +8,7 @@ Two kinds of depth, chosen with Camera(depth=...) or $HOMEBOT_DEPTH:
 - "active": a depth camera that projects its own infrared pattern (RealSense D435 style),
   imitated by spoiling the true depth. See DepthFaults.
 $HOMEBOT_HEAD chooses the head camera: "wide" (default), a pair 12 cm apart with a wide view, assumed before the real
-camera was known, or "oakd", Tom's Luxonis OAK-D: two grey cameras 7.5 cm apart with a colour one between them. See OAKD.
+camera was known, or "oakd", a Luxonis OAK-D: two grey cameras 7.5 cm apart with a colour one between them. See OAKD.
 
 This is the only file in robot/vision that reads the simulator's labels. It uses them to
 decide how each surface looks to the sensor (a glass is see-through, a plate has almost no

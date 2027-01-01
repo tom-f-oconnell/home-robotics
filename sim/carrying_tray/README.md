@@ -96,7 +96,7 @@ the one that loads the tray:
 
 ## Easier ways
 
-- **Tom puts the jug on the tray**, and it can stay there between washes: nothing to lift, any weight up to about 20 kg (44 lb).
+- **A person puts the jug on the tray**, and it can stay there between washes: nothing to lift, any weight up to about 20 kg (44 lb).
 - **A smaller bottle.** 46 fl oz is about 1.5 kg (3.3 lb, est.), the published payload.
 - **A carrier with a handle over the middle** (a small tool caddy) for jugs with a handle to one side.
 - **One cup at a time** from a jug with a tap: [sim/detergent](../detergent/README.md). Tipping a 5 kg (11 lb) jug to pour is far beyond the wrist (3.4 N·m).
