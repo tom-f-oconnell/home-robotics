@@ -152,11 +152,15 @@ RESULTS
 | What | Why | Fix |
 | --- | --- | --- |
 | Tall robot did not find the mop | After moving the chair it faced away from it | It turns towards where the mop should be, then looks from other places |
-| A wheel rolled on wet floor | The handle had slid in the hand, so the wet pad dragged while driving | It shifts its grip before it lifts the mop |
+| A wheel rolled on wet floor | The handle had slid in the hand, so the wet pad dragged while driving | It lifts the hand higher by as much as the handle has slid |
+| A wheel rolled on wet floor again, once | With the mop in the air, the robot took it to hang 4 cm higher than it did | It works out where on the handle its hand is while the head stands on the floor, and keeps that once the mop is lifted |
+| Tall robot lost its hold after 11 spots | Not found out; its fingers had closed beside the handle after a change of grip | It changes its grip less often, and catches a handle it closed beside. That last part has not been needed since, so it is untested |
 | Spray button missed | The mop head looks the same from both sides, so the robot had the handle turned the wrong way; and it could not tell how deep in the hand the handle lay | It knows how far a handle can turn in the fingers, and tries the handle at the palm and at the fingertips |
 | Spray button missed again | A few mm of error made the holding hand seem to cut into the mop, so every way to the button looked blocked | That overlap no longer counts |
 | Pitch-arm robot dropped the mop after 11 to 14 spots | The purple head and the purple grip touched in the picture. It lost the head, then loosened its fingers with the handle leaning | It checks for the grip above the hand too, and only loosens its fingers if it sees the handle upright |
 | Pressing hand hit its own forearm | That pair was left out of the check | It is checked now |
+| Robot missed its grip on the chair in the hall | It took the chair to be 2 cm too high after letting go, and itself to be 2 cm off, since the hall has only bare walls | A chair it let go of stands level on the floor; it finds its own place before it looks for the chair |
+| Robot thought a mop that hung right did not | One look was off | It looks up to three times before it decides |
 
 ### Choices made without asking
 

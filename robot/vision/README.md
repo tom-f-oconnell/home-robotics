@@ -230,6 +230,16 @@ and `sim/dishwasher_loading/scripts/full_load.py`):
   rerun.
 - If the picture fits two places equally well, shows too few edges, or cuts a small thing off, the robot doesn't trust it.
 
+When one picture doesn't tell clearly where the robot stands (fit under 0.6, or another place fits nearly as well), it now turns its
+head left, right and up and uses all four pictures. In 78 stops close to the counter, with the robot put typically 5 cm and up to 11 cm
+off and its arms anywhere, one picture left it 39 to 107 mm off at 6 stops (unsure, or once sure and 39 mm off) and 14 mm at one. With
+four pictures it came within 2 mm at the six that took them, and within 11 mm at the seventh, where a second single picture was clear
+enough. Before this it drove on after an unsure picture, which probably made it pull a bowl off the counter once (pitch_onepost,
+layout 12, fff5f88: one unsure look, up to 34 mm off).
+
+The chef's knife can only be put away if the knife block's middle stands within about 43 cm of the counter's front edge. Further back
+is out of both robots' reach.
+
 Tried in eight [RoboCasa](https://robocasa.ai) kitchens it wasn't built around, both robots, exact map ([kitchen_check.py](kitchen_check.py)).
 The first six were used while fixing the code; the last two were only tried at the end:
 

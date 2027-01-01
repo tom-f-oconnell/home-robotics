@@ -1323,6 +1323,30 @@ class AhaRobotSim(Robot):
                     return line
         return None
 
+    def clear_of_stick(self, hand, low, high, base, room=0.05) -> bool:
+        """Whether the robot, standing at `base` with its arms as they are now but without the arm of `hand`, keeps `room` (m)
+        from an upright stick between the points low and high."""
+        d2 = mujoco.MjData(self.m)
+        d2.qpos[:] = self.d.qpos
+        g._set_base(self.m, d2, *base)
+        mujoco.mj_kinematics(self.m, d2)
+        arm = f"_{SIDE[hand]}"
+        mine = [b for b in g.subtree(self.m, "base_link") if arm not in self.m.body(b).name]
+        flags = np.isin(self.m.geom_bodyid, mine) & ((self.m.geom_contype | self.m.geom_conaffinity) > 0)
+        low, high = np.asarray(low, float), np.asarray(high, float)
+        for k in np.nonzero(flags)[0]:
+            if np.linalg.norm(d2.geom_xpos[k][:2] - low[:2]) > self.m.geom_rbound[k] + room:
+                continue
+            for q in [(0.0, 0.0)] + [(f * room * np.cos(a), f * room * np.sin(a)) for f in (0.5, 1.0) for a in np.arange(0, 2 * np.pi, np.pi / 6)]:
+                at, up = low + [*q, 0], np.array([0, 0, 1.0])
+                if self.m.geom_type[k] == mujoco.mjtGeom.mjGEOM_MESH:
+                    hit = mujoco.mj_rayMesh(self.m, d2, int(k), at, up, None)
+                else:
+                    hit = mujoco.mju_rayGeom(d2.geom_xpos[k], d2.geom_xmat[k], self.m.geom_size[k], at, up, int(self.m.geom_type[k]), None)
+                if 0 <= hit <= high[2] - low[2]:
+                    return False
+        return True
+
     def follow_line(self, hand, qs, seconds, pose=None, correct=2):
         """Joint waypoints from arm_line, at an even pace; then nudge the measured hand onto `pose`,
         still without changing the arm's shape."""

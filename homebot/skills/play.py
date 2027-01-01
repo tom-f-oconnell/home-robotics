@@ -6,6 +6,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..core import Check, Context, SkillResult, skill
+from ..eyes import sees
 from ..robot import rot_about
 from .manipulation import carried_bodies, drive, keeps_roll
 
@@ -228,6 +229,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
     tease_from = np.zeros(2)
     peak = {"tip_speed": 0.0, "tip_min_z": 9.0, "wrist_load": 0.0}
     tip_v, tip_prev, toy_hist = 0.0, W.tip(), []
+    hand_prev, heights = r.tcp_pose(hand), []
     base0 = np.array(r.base_pose())
     log, load, slack_load = [], 0.0, 0.0
 
@@ -374,11 +376,15 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         el += float(np.clip(w_el - el, -el_top * DT, el_top * DT))
         z += float(np.clip(w_z - z, -0.25 * DT, 0.25 * DT))
         stream(az, el, z, rate=max(1.4, 1.3 * top))
-        tip = W.tip()
+        tip, hand_now = W.tip(), r.tcp_pose(hand)
+        if sees(ctx):  # a better look at the rod moves the tip it believes in, which is no motion: only the hand's counts
+            p1, R1 = hand_now
+            tip_prev = hand_prev[0] + hand_prev[1] @ R1.T @ (tip - p1)
         tip_v = 0.5 * tip_v + 0.5 * float(np.linalg.norm(tip - tip_prev)) / DT
-        tip_prev = tip
+        tip_prev, hand_prev = tip, hand_now
+        heights = (heights + [float(tip[2])])[-(int(0.5 / DT) if sees(ctx) else 1):]
         peak["tip_speed"] = max(peak["tip_speed"], tip_v)
-        peak["tip_min_z"] = min(peak["tip_min_z"], float(tip[2]))
+        peak["tip_min_z"] = min(peak["tip_min_z"], float(np.median(heights)))
     base_moved = float(np.linalg.norm(np.array(r.base_pose())[:2] - base0[:2]))
     out = {"ended": end, "played_s": round(t, 1), "catches_counted": caught, "wand_turned_in_hand_deg": round(W.turned_deg(), 1),
            "cat_at_the_robot_s": round(visits, 1), "log": log, "guard": dict(G.log)}
