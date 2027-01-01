@@ -163,7 +163,7 @@ Both arms, cheapest parts that meet the limits. Amazon prices from 2027-01-01, b
 | **More than with switch strips** | **about $51** |
 
 - **No saving on switches:** the strips use 6 of the 19, but the other 13 still take two packs of 10.
-- **With the faster amplifier,** which I'd take, the total is **$113**, or $68 more than with strips.
+- **With the faster amplifier,** the one in the [buying guide](../BUYING_GUIDE.md#force-sensors-and-the-left-arms-post), the total is **$113**, or $68 more than with strips.
 - Each lift's own ESP32 reads its arm's cells, so no extra controller is needed.
 
 #### Which amplifier
@@ -178,7 +178,8 @@ All with foam, calculated from the datasheets, not measured. The force is on a t
 
 - **Two boards are enough,** one an arm. An ADS1220 has two inputs, and [every reading is settled](https://www.ti.com/lit/gpn/ads1220), so it can read the two cells in turn without losing much time.
 - **The NAU7802 also has two inputs,** but after each switch it has to settle again. To keep its speed, wire both cells to one input. That gives their sum, which is what the lift needs, but a fault in a single cell is harder to see. Two cells of 1 kΩ (check with a meter) then draw 6 mA at 3 V, and the chip can give at least 10. All its boards share one address, which doesn't matter with one an arm, because each lift has its own ESP32. With one a cell, put each on its own I2C bus; an ESP32 has two. Four boards cost about $43 with shipping as a [5-pack](https://www.amazon.com/dp/B0GTWBYN17) without reviews.
-- **What the faster one buys** is mostly margin: a third of the force at the same speed. In simulated unloading the slow one cost 2 s a dish at most.
+- **What the faster one buys now** is mostly margin: a third of the force at the same speed. It saves 2 s at most out of the 2 to 4 minutes that a dish takes in simulation, because the chores were written with slow lowering, 0.29 m/s at most and usually less.
+- **What it buys later:** the two arms come down 1.1 to 1.4 m in all for each dish. At full speed that takes about 7 s at 0.17 m/s and 3.5 s at 0.35 m/s, so once the other motions get faster it saves about 3.5 s a dish.
 - **The HX711s aren't wasted:** they do for grip force tests and for weighing. Change over when the cells go on the robot. For 80 readings a second the HX711's RATE pin has to be high; on many boards that means moving a solder link.
 - **Tell the robot which one it has:** `"amplifier": "ads1220"` in `~/.config/homebot/delays.json`, or `HOMEBOT_AMPLIFIER`. Without that it assumes the HX711. A measured delay counts more than either.
 
@@ -312,7 +313,7 @@ The mug stopped because the hand pressed on something in the rack with up to 22 
 | Switch and ESP32 | Strike the switch, log the time from first contact to the output pin with a second ESP32 pin | An ESP32 and a switch |
 | Motor board | ESP32 sends the stop and watches the motor's hall sensors: time until it slows down | Motor board, hub motor with hall sensors, CAN transceiver |
 | Camera | Film a light that the computer switches on, and log when the detector answers. 1,000 times, with the planner running | Camera and the computer |
-| Load cell | Foil on a 0.5 kg (1.1 lb) weight and foil on the cell, each wired to the ESP32. Lower the weight onto the cell quickly, 20 times, and log the time from first contact until the reading passes 90% of its final change. **The slowest counts.** Put it into `delays.json` as `{"touch_mount": {"load cells and amplifier": [usual, slowest]}}`, in ms | A cell, its amplifier, an ESP32. Can be done long before there is a robot, with the cells of a grip force test |
+| Load cell | Foil on a 0.5 kg (1.1 lb) weight and foil on the cell, each wired to the ESP32. Lower the weight onto the cell quickly, 20 times, and log the time from first contact until the reading passes 90% of its final change. **The slowest counts.** Put it into `delays.json` as `{"touch_mount": {"load cells and amplifier": [usual, slowest]}}`, in ms. `python -m robot.handheld.cells --port ... delay` does the timing and prints that line; [steps](../robot/cad/handheld/bowl_test.md). Only tried on a pretend board so far | A cell, its amplifier, an ESP32. Can be done long before there is a robot, with the cells of a grip force test |
 | Lift's friction | Raise and lower it 20 times at 0.1 and 0.2 m/s, empty, loaded and with the arm stretched out, with a load cell in the belt. **Decides the encoder and belt options: 2 N (0.4 lbf) from pass to pass is the limit** | A lift |
 | Lift braking | Stop it from 0.25 m/s at 10 m/s², see if it loses steps | A lift |
 | Force on a soft block | Load cell under foam, arm coming down and base driving against it | The robot |
@@ -462,7 +463,7 @@ On top of the rules above.
 | [Wide camera](https://www.amazon.com/dp/B0CNCSFQC1) for the back of the base, 103 degrees across. | $19 | Amazon |
 | ESP32 board for the switches | $10 | Est. |
 | **Total** | **about $200** | |
-| With [force sensors at the arms' mounts](#what-the-force-sensors-cost-and-what-they-change) instead of the strips. It saves another $35 on the left arm's post, which isn't in this table | **about $285** | |
+| With [force sensors at the arms' mounts](#what-the-force-sensors-cost-and-what-they-change) and the faster amplifier instead of the strips. In the buying guide already. It also saves $35 on the left arm's post, which isn't in this table | **about $300** | |
 
 - Factory-made safety edges start at [$94 each](https://cdn.automationdirect.com/static/specs/asosentiredges15x10assm.pdf) and need 42 N (9.4 lbf) to switch, more than I want on the cat.
 - None of this is certified safety equipment.
