@@ -281,7 +281,10 @@ def hang_tool(ctx, item, hand="left", lift=0.010, out=0.09):
         return _goto_calmly(ctx, hand, way, item_bodies(ctx, item), "to the tool stand", f)
 
     stand = ctx.tools.get(item)["location"].get("on")
-    fail = looking.arriving(ctx, [stand] if stand else [], go, at=ctx.tools.get(item)["location"]["pos"])
+    at_stand = ctx.tools.get(item)["location"]["pos"]
+    fail = looking.arriving(ctx, [stand] if stand else [], go, at=at_stand)
+    if fail and fail.failure == "base_not_arrived" and _fold(ctx) is None:  # the arm stuck out too far for the way there
+        fail = looking.arriving(ctx, [stand] if stand else [], go, at=at_stand)
     up = (way[3][0] + UP * 0.09, way[3][1])
     if fail:
         return fail
@@ -816,15 +819,18 @@ def throw_away(ctx, container, drop=("right",), tip=("left",), things=(), over=0
     nose = 0.069 + 0.060
     fwd = None
 
-    def go():
+    def go(short=0.0):
         nonlocal fwd
         q, Q = ctx.world.pose(container)
         end, out = q + Q @ np.array(ped["end"], float), Q @ np.array(ped["out"], float)
         fwd = -out
-        before = end[:2] + out[:2] * (nose + gap)
+        before = end[:2] + out[:2] * (nose + gap + short)
         return drive(ctx, (float(before[0]), float(before[1]), float(np.arctan2(-out[1], -out[0]))), "in front of the pedal")
 
-    fail = _fold(ctx) or looking.arriving(ctx, [container], go)
+    fail = _fold(ctx)
+    if not fail and looking.seeing(ctx):  # look at it from further off first: in the wrong place there is no room to stand so close
+        fail = looking.arriving(ctx, [container], lambda: go(0.30), times=1)
+    fail = fail or looking.arriving(ctx, [container], go)
     if fail:
         return fail
     push = r.push_ahead(gap + 0.09, force=force, done=lambda: ctx.world.lid_open_deg(container) > 74)

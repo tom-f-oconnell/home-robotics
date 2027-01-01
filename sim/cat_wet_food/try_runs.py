@@ -2,6 +2,7 @@
 Each step is reported on stderr as it ends; one JSON line per run goes to stdout.
 
 python sim/cat_wet_food/try_runs.py --robots tall_onepost pitch_onepost --seeds 0 1 --jobs 4
+HOMEBOT_EYES=1 LOOKS_OUT=out python ...            # the robot goes by its cameras; out/ gets how far off every look was
 """
 
 import argparse
@@ -55,15 +56,23 @@ def one(seed, track=None):
             failed.append(st["id"])
             if st["on_fail"] == "abort" or again:
                 break
+    looks = getattr(ctx.world, "log", [])
+    if hasattr(ctx.world, "look"):  # what counts is where things really are
+        from dataclasses import replace
+
+        ctx = replace(ctx, world=ctx.truth)
     found = {n: scene.final_checks[n](ctx) for n in task["success"]}
     checks = {n: bool(c.passed) for n, c in found.items()}
     if track:
         import numpy as np
 
         np.savez_compressed(track, qpos=np.array(frames), step=np.array(names), seed=seed, robot=os.environ["HOMEBOT_ROBOT"])
+    if looks and os.environ.get("LOOKS_OUT"):
+        Path(os.environ["LOOKS_OUT"]).mkdir(parents=True, exist_ok=True)
+        (Path(os.environ["LOOKS_OUT"]) / f"{os.environ['HOMEBOT_ROBOT']}_{seed}.json").write_text(json.dumps(looks, default=float))
     print("RESULT " + json.dumps(dict(robot=os.environ["HOMEBOT_ROBOT"], seed=seed, can=os.environ.get("CAN_SIZE", "3oz"), ok=not failed and all(checks.values()),
                                       failed_steps=failed, why=tried, failed_checks={n: str(found[n].value)[:700] for n, v in checks.items() if not v},
-                                      peak_pull_n=env.props["cans"]["cat_food"].peak_tab_n, sim_min=round(env.data.time / 60, 1), wall_min=round((time.time() - t0) / 60, 1))), flush=True)
+                                      by_camera=bool(looks), looks=len(looks), not_found=sum(not x["found"] for x in looks), peak_pull_n=env.props["cans"]["cat_food"].peak_tab_n, sim_min=round(env.data.time / 60, 1), wall_min=round((time.time() - t0) / 60, 1))), flush=True)
 
 
 if __name__ == "__main__":
