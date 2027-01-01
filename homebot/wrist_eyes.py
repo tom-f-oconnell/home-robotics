@@ -69,3 +69,25 @@ def calibrate(ctx, hand, openings=(0.05, 0.10), least=0.6):
         R = frames[0].R
         w.b.learned[name] = R.T @ t, R.T @ turn  # in the camera's axes, as vision.camera.Camera.see wants it
     return score
+
+
+def aim_head(world, points, pans=np.radians(np.arange(-90, 91, 6)), tilts=np.radians(np.arange(-50, 46, 5))):
+    """Turn the head so that the middle of `points` is as near the middle of its picture as can be. By trying head
+    positions on the robot's own model: pan and tilt don't move the picture sideways and up, looking down as steeply as here."""
+    from vision.aim import turn_head
+
+    m, d = world.m, world.d
+    p = np.asarray(points, float).reshape(-1, 3).mean(0)
+    e, c = mujoco.MjData(m), m.camera("head_cam").id
+    e.qpos[:] = d.qpos
+    at = [m.joint(j).qposadr[0] for j in ("joint_head_pan", "joint_head_tilt")]
+
+    def off(pan, tilt):
+        e.qpos[at[0]], e.qpos[at[1]] = pan, tilt
+        mujoco.mj_kinematics(m, e)
+        mujoco.mj_camlight(m, e)
+        v = p - e.cam_xpos[c]
+        return float(np.arccos(np.clip(-(e.cam_xmat[c].reshape(3, 3)[:, 2] @ v) / np.linalg.norm(v), -1, 1)) + 0.02 * abs(pan))
+
+    _, pan, tilt = min((off(a, b), a, b) for a in pans for b in tilts)
+    turn_head(world.env.robot.ctrl, float(pan), float(tilt))

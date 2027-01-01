@@ -12,13 +12,14 @@ from pathlib import Path
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
-for p in (REPO, REPO / "sim", REPO / "sim" / "household"):
+for p in (REPO, REPO / "sim", REPO / "sim" / "household", REPO / "robot", REPO / "robot" / "aharobot"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
 from homebot.core import Check  # noqa: E402
 from homebot.scenes import _no_stray_contact  # noqa: E402
 from homebot.simple_env import OPTION, Rect, SimpleEnv, common_checks, make_context  # noqa: E402
+from vision import camera  # noqa: E402
 from household import can_tools, cat_bowls, cat_dish, food_can, pedal_can, sink  # noqa: E402
 
 PROXIES = (
@@ -50,6 +51,8 @@ def layout(seed: int) -> dict:
 def build(lay: dict):
     T, size = sink.TOP, lay["can_size"]
     hy = -math.pi / 2  # the holder opens towards the robot
+    for n in ("cat_food", "cat_food_2"):
+        camera.SURFACES.update({b: "shiny" for b in (f"{n}_tab", *(f"{n}_lid{i}" for i in range(food_can.STRIPS)))})
     cans = [food_can.can(n, size, c[:3], c[3], rgba=col) for n, c, col in zip(("cat_food", "cat_food_2"), lay["cans"], ("0.75 0.35 0.3 1", "0.3 0.45 0.7 1"))]
     slots = {"can_opener": -0.07, "cat_spoon": 0.07}
     tools = {n: can_tools.slot_pose(lay["stand"], x) for n, x in slots.items()}
@@ -75,7 +78,7 @@ def build(lay: dict):
 <body name="can_view" pos="{lay['holder'][0] + .06} {lay['holder'][1] - .04} {T + .07}"/><camera name="can_cam" pos="{lay['holder'][0] + 0.42} {lay['holder'][1] - 0.36} {T + 0.36}" mode="targetbody" target="can_view" fovy="40"/>
 <body name="bin_view" pos="{lay['trash'][0]} {lay['trash'][1] - .12} 0.62"/><camera name="bin_cam" pos="{lay['trash'][0] - .8} {lay['trash'][1] - .15} 1.5" mode="targetbody" target="bin_view" fovy="50"/>
 <body name="mat_view" pos="{mx} {my - .1} 0.08"/><camera name="mat_cam" pos="{mx - .7} {my - 1.0} 0.75" mode="targetbody" target="mat_view" fovy="45"/>
-{cat_bowls.mat("mat", (mx, my - 0.05), half=(0.24, 0.23))}
+<body name="mat" pos="{mx} {my - 0.05} 0">{cat_bowls.mat("mat", (0, 0), half=(0.24, 0.23))}</body>
 {cat_bowls.bowl("water_bowl", (mx - 0.12, my))}
 {cat_bowls.bowl("food_bowl", (mx + 0.12, my), rgba="0.8 0.6 0.55 1")}
 {can_tools.holder("can_holder", size, lay["holder"], hy)}
@@ -92,6 +95,11 @@ def build(lay: dict):
               can_tools.spoon_item("cat_spoon", tools["cat_spoon"], hy), cat_dish.item("cat_dish", lay["dish"]), bin_.item,
               place("fill_spot", "clear counter next to the can holder", lay["fill_spot"]),
               place("feeding_spot", "feeding mat, in front of the bowls", [mx, my - 0.18, 0.0])]
+    # where the robot finds them again once it has seen the stand or the mat: (fixture, place in its frame)
+    at = {i["id"]: i["location"] for i in items}
+    for n, x in slots.items():
+        at[n]["on"] = ("tool_stand", [float(v) for v in np.subtract(tools[n], lay["stand"])])
+    at["feeding_spot"]["on"] = ("mat", [0.0, -0.13, 0.0])
     return xml, cans, bin_, items
 
 
@@ -107,7 +115,7 @@ def setup(seed, run_dir):
     env.robot.keep_shape = True
     phys = {c.name: food_can.CanPhysics(env.model, c, spoon="cat_spoon_tip") for c in cans}
     env.hooks += list(phys.values())
-    env.props.update(cans=phys, can_parts={c.name: c for c in cans}, bin=bin_)
+    env.props.update(cans=phys, can_parts={c.name: c for c in cans}, bin=bin_, home={i["id"]: list(i["location"]["pos"]) for i in items})
     pieces = [f for c in cans for f in c.food]
     ctx = make_context(env, items, run_dir, cameras=("overview", "can_cam", "mat_cam", "bin_cam"), video_cams=("overview", "can_cam", "mat_cam", "bin_cam"),
                        tracked=("cat_food", "cat_food_lid0", "can_opener", "cat_spoon", "cat_dish"),
@@ -155,7 +163,7 @@ def _world_extras(world, env, cans, pieces, bin_):
 
 def _served(ctx):
     n, p = ctx.world.amount_in("cat_dish")["pieces"], ctx.world.pose("cat_dish")[0]
-    goal = np.array(ctx.tools.get("feeding_spot")["location"]["pos"])
+    goal = np.array(ctx.memory["env"].props["home"]["feeding_spot"])
     e = float(np.linalg.norm(p - goal))
     return Check("food_served", n >= 7 and e < 0.05 and ctx.world.pose("cat_dish")[1][2, 2] > 0.99, {"eighths_on_dish": n, "off_by_m": round(e, 3)},
                  "at least 7 of 8 parts of the food on the dish, standing level within 5 cm of its place on the mat", "sim_state", real_robot="head camera")
@@ -173,7 +181,7 @@ def _shut(ctx):
 
 
 def _tools_home(ctx):
-    e = {t: round(float(np.linalg.norm(ctx.world.pose(t)[0] - np.array(ctx.tools.get(t)["location"]["pos"]))), 3) for t in ("can_opener", "cat_spoon")}
+    e = {t: round(float(np.linalg.norm(ctx.world.pose(t)[0] - np.array(ctx.memory["env"].props["home"][t]))), 3) for t in ("can_opener", "cat_spoon")}
     return Check("tools_hung_up", max(e.values()) < 0.02, e, 0.02, "sim_state", real_robot="head camera")
 
 

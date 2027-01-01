@@ -18,23 +18,15 @@ from pathlib import Path
 import food_can
 import numpy as np
 
-sys.path[:0] = [p for p in (str(Path(__file__).resolve().parents[2] / "robot"),) if p not in sys.path]
+sys.path[:0] = [p for p in (str(Path(__file__).resolve().parents[2]),) if p not in sys.path]
+from homebot import outlines  # noqa: E402
 
 UP = np.array([0.0, 0.0, 1.0])
 
 
-def _circle(r, z, n=120):
-    a = np.linspace(0, 2 * np.pi, n, endpoint=False)
-    return np.c_[r * np.cos(a), r * np.sin(a), np.full(n, z)], np.c_[-np.sin(a), np.cos(a), 0 * a]
-
-
-def _join(parts):
-    return tuple(np.concatenate(q) for q in zip(*parts))
-
-
 def rim_lines(size):
     s = food_can.SIZES[size]
-    return _join([_circle(s["r"], s["h"]), _circle(s["r"] - food_can.RIM - food_can.WALL, s["h"])])
+    return outlines.together(outlines.circle(s["r"], s["h"]), outlines.circle(s["r"] - food_can.RIM - food_can.WALL, s["h"]))
 
 
 FINE = 0.0002  # m per pixel of the lid, as if seen from straight above
@@ -114,62 +106,34 @@ class Seen:
 
 class CanFinder:
     def __init__(self, size, colours, tab=True, reach=0.02, least=(0.40, 0.25)):
-        """colours: item -> what its side looks like (r, g, b, 0 to 1). tab=False: the can is open, its turn stays as believed."""
-        self.size, self.colours, self.tab, self.reach, self.least = size, colours, tab, reach, least
+        """colours: item -> what its side looks like (r, g, b, 0 to 1). tab=False: its turn stays as believed, for an
+        open can, or a look from a metre away."""
+        self.size, self.colours, self.reach, self.least = size, colours, reach, least
         self.rim, self.lid = rim_lines(size), _Lid(size) if tab else None
         self.last = None
 
     def __call__(self, frames, item, guess):
-        s = self.find(frames, guess)
-        self.last = s
+        s = self.last = self.find(frames, guess, item)
         if s is None or s.rim < self.least[0] or (s.food is not None and s.food != item):
             return None
-        if self.tab and (s.tab < self.least[1] or s.tab < s.second + 0.10):
+        if self.lid and (s.tab < self.least[1] or s.tab < s.second + 0.10):
             return None
-        c, n = math.cos(s.yaw), math.sin(s.yaw)
-        return s.pos, np.array([[c, -n, 0], [n, c, 0], [0, 0, 1.0]])
+        return s.pos, outlines.turned(guess[1], s.yaw)
 
-    def find(self, frames, guess) -> Seen | None:
-        from scipy.optimize import least_squares
+    def find(self, frames, guess, item=None) -> Seen | None:
+        def judge(p):
+            food = self.which(frames, p)
+            return 0.0 if food is None else 0.3 if food == item else -np.inf
 
-        from vision.leaning import _View
-
-        p0, R0 = np.asarray(guess[0], float), np.asarray(guess[1], float)
-        r, h = food_can.SIZES[self.size]["r"], food_can.SIZES[self.size]["h"]
-        views = []
-        for f in frames:
-            uv = f.project(p0 + np.array([[x, y, h] for x in (-1, 1) for y in (-1, 1)]) * [r + self.reach + .01, r + self.reach + .01, 1])
-            views.append(_View(f, (*(uv.min(0) - 20), *(uv.max(0) + 20))))
-
-        def off(lines, q, thin=1):
-            P, D = lines[0][::thin], lines[1][::thin]
-            c, s = math.cos(q[2]), math.sin(q[2])
-            Z = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
-            return np.concatenate([v.off(p0 + [q[0], q[1], 0] + P @ Z.T, D @ Z.T) for v in views])
-
-        def good(lines, q, s, thin=1):
-            return float(np.exp(-(off(lines, q, thin) / s) ** 2).mean())
-
-        # the place, by the rim alone: it is round
-        g = np.arange(-self.reach, self.reach + 1e-9, 0.002)
-        tries = sorted(((good(self.rim, (x, y, 0), 6.0, 4), x, y) for x in g for y in g), reverse=True)[:6]
-        best = (-1.0, None)
-        for _, x, y in tries:
-            q = np.array([x, y])
-            for s in (6.0, 3.0, 1.5):
-                q = least_squares(lambda u: np.sqrt(1 - np.exp(-(off(self.rim, (*u, 0.0), 2) / s) ** 2)), q, x_scale=1e-3, diff_step=None, max_nfev=15).x
-            k = good(self.rim, (*q, 0.0), 2.0)
-            if k > best[0]:
-                best = (k, q)
-        rim, xy = best
-        share = lambda lines, q: float((off(lines, q) < 2).mean())  # noqa: E731
-        yaw0 = math.atan2(R0[1, 0], R0[0, 0])
-        food = self.which(frames, p0 + [*xy, 0])
-        if not self.tab:
-            return Seen(p0 + [*xy, 0], yaw0, share(self.rim, (*xy, 0)), 0.0, 0.0, food)
-        got = [t for t in (self.lid.turn(f, p0 + [*xy, 0]) for f in frames) if t]
-        yaw, tab, second = max(got, key=lambda t: t[1]) if got else (yaw0, 0.0, 0.0)
-        return Seen(p0 + [*xy, 0], yaw, share(self.rim, (*xy, 0)), tab, second, food)
+        f = outlines.slide(frames, self.rim, *guess, reach=self.reach, judge=judge if item else None)
+        if f is None:
+            return None
+        food = self.which(frames, f.pos)
+        if not self.lid:
+            return Seen(f.pos, f.yaw, f.share, 0.0, 0.0, food)
+        got = [t for t in (self.lid.turn(v, f.pos) for v in frames) if t]
+        yaw, tab, second = max(got, key=lambda t: t[1]) if got else (f.yaw, 0.0, 0.0)
+        return Seen(f.pos, yaw, f.share, tab, second, food)
 
     def which(self, frames, pos):
         """The food, by the colour of the can's side where it faces the camera. None if it can't be told."""
