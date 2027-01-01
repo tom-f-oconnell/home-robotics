@@ -9,17 +9,15 @@ Can the stock 12 cm hand manage real bowls, or is the 18 cm "wider hand", with i
 
 | Hand | Friction 1.5 | 0.8 | 0.5 |
 | --- | --- | --- | --- |
-| Wider hand on 250 mm rails, across an upside-down bowl | 37 | 35 | 16 |
-| Far tips, across | 34 | 20 | 15 |
-| Flat pads, rim pinch, bowl in a printed stand in the rack | 30 | 30 | 15 |
-| Flat pads, rim pinch | 15 | 20 | 13 |
-| Stock fingers, rim pinch | 13 | 17 | 7 |
+| Near tips (flat pads), rim pinch, bowl in a printed stand in the rack | 35 | 33 | 31 |
+| Wider hand on 250 mm rails, across an upside-down bowl | 40 | 35 | 17 |
+| Far tips, across (older run) | 34 | 20 | 15 |
 
-The wider hand is the best so far. See [clips of each grip and how it fails](../../../sim/bowl_placement/README_grips.md). Nearly all the far tips' misses come from pulling the bowl to the counter's edge, which they do badly because they can't pinch its rim. Two palms hold a bowl well,
-but both arms can't reach into the lower rack together.
+So the stock hand with the near tips should do, and it copes best with slippery bowls. See [clips of each grip and how it fails](../../../sim/bowl_placement/README_grips.md). Those runs pinch the rim with 20 N (4.5 lbf) a finger.
+Nearly all the far tips' misses come from pulling the bowl to the counter's edge, which they do badly because they can't pinch its rim. Two palms hold a bowl well, but both arms can't reach into the lower rack together.
 
-**The most useful thing to measure is the real friction**, dry, wet and greasy: 0.8 is enough to grip across a bowl, and 0.5 isn't, because bowls slip up out of the pads. That is the tilt test [below](#before-the-bowls).
-Of the grips, **E and B matter most**. Do them first.
+**The most useful thing to measure is the real friction**, dry, wet and greasy: 0.8 is enough to grip across a bowl, and 0.5 isn't, because bowls slip up out of the pads. A rim pinch manages with 0.5. That is the tilt test [below](#before-the-bowls).
+Of the grips, **B matters most**, with the near tips: the robot is meant to work that way. E comes second, as the fallback.
 
 ![The three sets of pads](../../../docs/img/handheld_pads.png)
 
@@ -56,7 +54,7 @@ The tips then swap with five M3 screws each, without touching the rails.
 
 ## The grips
 
-Do each one ten times with each bowl, dry, then wet. Use the stock fingers first, then the near tips. Hold the handle in one hand and move slowly, about 10 cm a second.
+Do each one ten times with each bowl, dry, then wet. Start with B on the near tips, then B on the stock fingers. Hold the handle in one hand and move slowly, about 10 cm a second.
 
 | | Grip | Move | Counts as a pass |
 | --- | --- | --- | --- |

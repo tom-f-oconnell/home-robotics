@@ -41,3 +41,13 @@ def test_arm_sensors_move_the_arms_outwards_and_keep_them_clear():
     assert at[True][1] - at[False][1] == pytest.approx([0, 0.0153, 0], abs=1e-4)
     assert hits[True] <= hits[False]
     assert kg[True] - kg[False] == pytest.approx(0.6, abs=0.05)
+
+
+def test_arm_sensor_stops_protect_the_cells_without_rubbing():
+    from robot.cad import arm_sensor_stops as s
+    for case in s.FREE.values():
+        assert not s.worst("right", case)["touches"]
+    for case in s.HOLD.values():
+        got = s.worst("right", case)
+        assert got["cell share of rating"] < 1.2 and got["bolt MPa"] < 320
+    assert s.worst("left", ([0, 0, 0], s.POST_TILT, 0))["bolt MPa"] < 320

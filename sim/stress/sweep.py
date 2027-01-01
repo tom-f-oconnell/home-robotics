@@ -124,6 +124,7 @@ CHORES = {
     "bowl": (BOWLS, {}, read_trials),
     "unload": ([DS + "unload_onepost.py", "--robot", R, "--seeds", "{seed}"], {}, read_unload),
     "cycle": (["sim/dishwasher_cycle/run_cycle.py", "--robot", R, "--seeds", "{seed}"], {}, read_cycle),
+    "door": (["sim/dishwasher_cycle/run_cycle.py", "--robot", R, "--empty", "--only", "open", "--seeds", "{seed}"], {}, read_cycle),
     "cycle_cam": (["sim/dishwasher_cycle/run_cycle.py", "--robot", R, "--camera", "--seeds", "{seed}"], {}, read_cycle),
     "cat_water": (["-m", "homebot.run", "refill_cat_water_and_food", "--candidates", "--robot", R, "--seeds", "{seed}", "--out", "{tmp}"], {}, read_task),
     "cat_water_cam": (["-m", "homebot.run", "refill_cat_water_and_food", "--candidates", "--robot", R, "--seeds", "{seed}", "--out", "{tmp}"], EYES, read_task),
