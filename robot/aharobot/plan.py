@@ -124,12 +124,12 @@ class Plan:
             s = self._mount_feels()
             if s:
                 return s, None
-        if not d.ncon:
-            return None
-        way = self._pushed_arm()
+        way = self._pushed_arm()  # before the next line, because it has to know what the servos felt before the touch
         if way is not None:
             self._late = lim.SERVO_LATE
             return "base", way
+        if not d.ncon:
+            return None
         g1, g2 = d.contact.geom1[:d.ncon], d.contact.geom2[:d.ncon]
         other = np.flatnonzero(self.robot[g1] ^ self.robot[g2])
         push, up = [], {"r": 0.0, "l": 0.0}
@@ -158,6 +158,7 @@ class Plan:
         c, d, dt = self.ctrl, self.ctrl.d, self.m.opt.timestep
         t0, want = d.time, d.ctrl[self.base].copy()
         late, self._late = self._late, 0.0
+        d.ctrl[self.base] = want * self.scale  # the script's own speed is in there, which may be much faster than the robot is allowed to go
         for _ in range(int((late + (self.L.touch_base if what == "base" else self.L.touch_arm)) / dt)):
             c._advance(last)
         again = sum(1 for t, w in self._felt_at if w == what and t0 - t < 60.0)
