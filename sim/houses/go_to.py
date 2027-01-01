@@ -89,7 +89,7 @@ def main():
             rows.append(dict(name=name, within_reach=near.get(name, False), right=False, why="not found on the map" if name not in known else "not in this house"))
             print(rows[-1], flush=True)
             continue
-        ok = e.go(lambda r: stand_before(r, e, None, known[name]), name)
+        ok = e.go(lambda r: stand_before(r, e, None, known[name]), name, most=70)
         c = np.array(known[name]["location"]["pos"][:2])
         for _ in range(2):  # face it
             d = c - e.pose[:2]

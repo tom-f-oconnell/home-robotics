@@ -11,11 +11,13 @@ from their depth on the map (PnP), and no answer unless the camera comes out at 
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
 
-from floor_map import level, points, put_right, stereo_offset
+from explore import Explorer
+from floor_map import FloorMap, level, points, put_right, stereo_offset, view
 from slam import Fix, compose, inverse, wrap
 
 UP = -0.45  # head tilt
@@ -94,11 +96,16 @@ class Places:
                 out.append((np.array([at[0], at[1], math.atan2(body[1, 0], body[0, 0])]), len(i)))
         return sorted(out, key=lambda o: -o[1])
 
-    def find_itself(self, base, squint=None, turns=6, enough=45):
-        """(pose on the map, pictures taken); the pose is None if no two pictures agreed."""
+    def find_itself(self, base, squint=None, turns=6, enough=45, moves=3):
+        """(pose on the map, pictures taken); the pose is None if no two pictures agreed. In the middle of a bare room there is little
+        to go by: after a full turn it drives to another spot and looks round again, `moves` times."""
+        floor, at = FloorMap(), {}
+        floor.clear.append((*np.asarray(base.odom)[:2], 0.7))
         said, off = [], [] if squint is None else [squint]
         n = 0
-        for t in range(turns):
+        for t in range(turns * (moves + 1)):
+            if t and t % turns == 0 and not self._elsewhere(base, floor, at):
+                break
             for tilt in (UP, 0.0):
                 for pan in PANS:
                     rgb, depth, f, cam = base.look(pan, tilt)
@@ -107,7 +114,11 @@ class Places:
                         c = stereo_offset(depth, f, cam)
                         off += [c] if c is not None else []
                     self.squint = float(np.median(off)) if off else 0.0
-                    for pose, fits in self.look(rgb, put_right(depth, self.squint), f, cam)[:2]:
+                    depth = put_right(depth, self.squint)
+                    if tilt == 0.0:
+                        floor.add(n, view(depth, f, cam, base.body, rgb=rgb))
+                        at[n] = np.array(base.odom, float)
+                    for pose, fits in self.look(rgb, depth, f, cam)[:2]:
                         said.append((compose(pose, inverse(base.odom)), fits, n))  # where the wheels' zero is on the map: stays put
             best = None
             for s, _, _ in said:
@@ -123,6 +134,17 @@ class Places:
             if base.turn(math.radians(60)):  # something in the way: the other way round
                 base.turn(math.radians(-60))
         return None, n
+
+    @staticmethod
+    def _elsewhere(base, floor, at):
+        """The longest straight drive, up to 1.6 m, over floor it has just seen."""
+        st = floor.draw(at)
+        me = SimpleNamespace(b=base, map=floor)
+        for s in (1.6, 1.2, 0.8):
+            for a in sorted(np.arange(-3.0, 3.1, 0.3), key=abs):
+                if Explorer._fits(me, st, base.odom, a, s, 0.03):
+                    return not (base.turn(a) or base.ahead(s))
+        return False
 
 
 class Follow:

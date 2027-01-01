@@ -23,7 +23,7 @@ python sim/houses/relocate.py outputs/houses/5_tall_onepost_0      # switched on
 python sim/houses/go_to.py outputs/houses/5_tall_onepost_0         # and drive to each thing by name
 ```
 
-@@RESULTS@@
+Results: being measured.
 
 ## What is not real here
 
