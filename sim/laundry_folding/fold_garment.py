@@ -158,6 +158,7 @@ SQUARE_MAX = 0.03  # m a drop is moved at most by each of the two
 SQUARE_OK = 0.005  # m of difference that is left alone
 REPLAY_TOL = 1e-3  # --resume: arm commands may differ this much (rad or m) from the recorded ones
 JUMP_SPEED = 10.0
+ARM_ROOM = 0.02  # m, between the arms on the way to the cloth, if there is such a way
 ARM_OVERLAP_TOL = 0.003  # m, the arms may overlap this much before a run is thrown out
 REACH_MISS = 0.005  # m: a hand ending a move further than this from where it was sent gets a note in the trace
 GRIP_OPEN = 0.02  # per finger: a 4 cm gap; these garments are only 20-50 cm across
@@ -658,6 +659,7 @@ class Episode:
         for s in grips or ():
             self.pressing.pop(s, None)
 
+    arm_room = -ARM_OVERLAP_TOL  # m, arms coming closer than this isn't safe; carry() first looks for a way with more room
     other_ways = False  # a move that isn't safe isn't the end: carry() has other ways to try
 
     def _safe(self, plan, knots, ends, grips):
@@ -674,6 +676,8 @@ class Episode:
             q_prev, k_prev = q, k
             if gap < -ARM_OVERLAP_TOL:
                 why = f"arms would overlap by {-gap * 1000:.0f} mm ({a} and {b})"
+            elif gap < self.arm_room:
+                why = f"arms would pass {gap * 1000:.0f} mm apart ({a} and {b})"
             elif low < -TABLE_TOL:
                 why = f"{finger} would go {-low * 1000:.0f} mm into the table"
             elif fast > JUMP_SPEED:
@@ -893,21 +897,27 @@ class Episode:
                   cloth_at_drop_mm={s: round((top[s] - TT) * 1000) for s in sides},
                   fingertips_stop_mm={s: round((drop[s][2] - fn.FINGER_REACH - TT) * 1000) for s in sides})
         leaning = {s: self.lean_sign[s] * tip for s in sides}
-        for up in (0.0, 0.06, 0.15, 0.25):  # all joints turning at once can dip a tipped hand into the table
-            self.other_ways = up < 0.25
+        ups = (0.0, 0.06, 0.15, 0.25)  # all joints turning at once can dip a tipped hand into the table, or bring the hands together
+        both = [sides]
+        ways = [(0.0, ARM_ROOM, o) for o in (both, [[s] for s in sides], [[s] for s in sides[::-1]])] * (len(sides) > 1)  # together, or one hand after the other
+        ways += [(up, -ARM_OVERLAP_TOL, both) for up in ups]
+        for way_ in ways:
+            up, self.arm_room, order = way_
+            self.other_ways = way_ != ways[-1]
             try:
                 if up < 0.1:
-                    self.move_joints(1.5, q_hover, {s: grip_open for s in sides}, rise=up)
+                    for some in order:
+                        self.move_joints(1.5, {s: q_hover[s] for s in some}, {s: grip_open for s in some}, rise=up)
                 else:  # first get there with the lifts higher, then straight down
                     q_up = {s: np.r_[min(q[0] + up, max(q[0], self.m.joint(au.ARM_JOINTS[s][0]).range[1])), q[1:]] for s, q in q_hover.items()}
                     self.move_joints(1.5, q_up, {s: grip_open for s in sides}, rise=0.06)
                     self.move_joints(0.5, q_hover)
                 break
             except Refused:
-                if up == 0.25:
+                if not self.other_ways:
                     raise
             finally:
-                self.other_ways = False
+                self.other_ways, self.arm_room = False, -ARM_OVERLAP_TOL
         for s in sides:
             self.worst_ik = max(self.worst_ik, float(np.linalg.norm(self.tcp(s) - hover[s])))
         if under_edge:

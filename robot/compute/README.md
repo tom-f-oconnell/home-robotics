@@ -99,11 +99,13 @@ Comparing each picture with the map takes a Pi 4 about 0.2 s a camera. So there 
 | Processor cores it keeps busy on the Pi (est.) | - | 1 to 1.5 | 0.3 to 0.7 |
 | Knew where the cat was to 50 cm (simulated) | 79% of the time, 3 layouts | 64%, 6 layouts | 83%, 6 layouts |
 | The same with the cat within 1 m | 58% | 47% | 88% |
-| Hardest push on the cat by the moving robot | 3.5 N (0.8 lbf) | 40 N (9 lbf) | 43 N (9.7 lbf) |
+| Hardest contact with the cat while the robot moved, no cover | 3.5 N (0.8 lbf) | 40 N (9 lbf) | 43 N (9.7 lbf) |
 
 **Simulated:** a minute of driving round a room with a made-up cat that walks up to the robot and rubs against it. The detector's hits and misses are made up too: as often as it missed real cats of that size in photos, for about a second at a time.
-The two pushes of 40 N (9 lbf) are in the same layout, over [my limit of 20 N](../../docs/safety.md); the Pi alone also had one of 25 N (5.7 lbf). The cat in these runs walks up to the robot by itself, and I didn't trace whether it or the robot did the pushing.
-So watching better doesn't replace the cover and its switches.
+The two pushes of 40 N (9 lbf) are the same event in one layout, and the robot didn't do the pushing: it was driving away at 0.1 m/s when the cat ran into its back at 1 m/s, touched it for about 0.2 s and jumped off. Nothing held the cat in place.
+Counting only moments when the base moved towards the cat, the hardest was 16 N (3.6 lbf) without the cover and 8 N (1.8 lbf) with [the cover and its switches](../../docs/safety.md), in the three layouts looked at again.
+The hardest contacts of all, 92 to 105 N (21 to 24 lbf) over 0.1 s, are the cat jumping onto the robot while it stands still or is stopping. No camera or switch prevents those, and the steep roof makes the cat slide off and land again.
+`sim/cat_play/touches.py` lists every touch in a saved run and makes a clip of it.
 None of this has run on a real OAK-D or Pi.
 
 **Without an OAK-D the Pi 4 is still supported, with limits.** The robot keeps more distance and drives slower, because it knows that it looks less often: `CatGuard` works out its speed from the time between looks.
