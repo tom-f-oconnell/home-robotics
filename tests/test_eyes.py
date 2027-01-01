@@ -133,3 +133,21 @@ def test_a_landmark_corrects_the_robots_own_place(ctx):
     np.testing.assert_allclose(w.b.off()[:2], off[:2], atol=2e-3)
     assert abs(w.b.off()[2] - off[2]) < 2e-3
     assert w.miss(item)[0] < 1
+
+
+def test_a_round_thing_with_a_profile_is_found_by_it(ctx):
+    """No finder needed: its outline in the tool list is enough."""
+    w = ctx.world
+    it = ctx.tools.get("cup")
+    it["profile"], it["size_m"] = [[0.0, 0.04], [0.102, 0.04]], [0.08, 0.08, 0.102]
+    w.calibrate = lambda *a, **k: None
+    p, R = w.pose("cup")
+    foot = [0, 0, 0.051]
+    w.b.mounts["head_cam"] = np.zeros(3), np.zeros(3)  # the camera sits as it should
+    # its own origin is at the bottom for this
+    w.place("cup", p + [0.02, -0.02, 0], R)
+    w.finders["cup"] = lambda f, i, g: (lambda o: o and (o[0] + foot, o[1]))(w._round(f, i, (g[0] - foot, g[1])))
+    w.finders["cup"].size = w._round.size
+    w.shows = lambda *a, **k: 1.0
+    assert w.look("cup")["cup"]
+    assert w.miss("cup")[0] < 8, w.miss("cup")

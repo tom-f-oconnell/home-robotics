@@ -340,7 +340,7 @@ class SeenWorld(SimpleWorld):
         self.b.refresh()
         frames, out = {}, {}
         for i in items:
-            find = self.finders.get(i)
+            find = self.finders.get(i) or (self._round if self.tools.get(i).get("profile") and self._nth(i) not in self.b.grip else None)
             want = size or getattr(find, "size", THING_PICTURE)
             if want not in frames:
                 frames[want] = self.see(cam, want, depth)
@@ -398,6 +398,17 @@ class SeenWorld(SimpleWorld):
             fix = search(self.b, m.marks, m.camera, LOST_SD)
             ok = bool(fix and fix.sure)
         return ok
+
+    def _round(self, frames, item, guess):
+        """A round thing that stands upright, by its `profile` in the tool list ([height, radius] from the bottom up)."""
+        from vision.levels import find_round
+
+        if self.shows(item) < 0.25:
+            return None
+        g = find_round(frames[0], [tuple(s) for s in self.tools.get(item)["profile"]], guess[0], guess[0][2])
+        return (g.pos, guess[1]) if g is not None and g.sure else None
+
+    _round.size = (1080, 1920)  # a pixel is 1 to 2 mm there; half the picture wouldn't do
 
     def _by_shape(self, frame, item, guess, sd):
         fix = self.things().find_thing(self.b.bd, frame, self.body(item), sd)
