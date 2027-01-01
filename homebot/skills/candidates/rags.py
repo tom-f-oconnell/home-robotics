@@ -355,7 +355,7 @@ def _feel_about(ctx, tub):
 def _into_tub(ctx, hand, poses, carried=(), ignore=()):
     """Swing the arm over the tub for the first of poses that it can make. Returns (joint waypoints down in two legs, opening), or None."""
     r = ctx.robot  # the tub rides along, so an arm shape that got into it once does so everywhere: those are tried first
-    for p, F, opening, gap in [(*o, g) for g in (0.012, 0.001, -0.004) for o in poses]:  # the tub counts as part of the robot: near its thin walls, or bending one a little, if there is no better way
+    for p, F, opening, gap in [(*o, g) for g in (0.012, 0.001) for o in poses]:  # the tub counts as part of the robot: close by its walls if there is no better way
         way = dict(ignore=[*carried, *ignore], step=0.03, self_gap=gap, joint_step=0.5)
         line = [(p + [0, 0, 0.22], F), (p + [0, 0, 0.03], F), (p, F)]
         got = next((g for q in ctx.memory.setdefault("tub_shapes", []) for g in [r.arm_line(hand, line, seed=q, **way)] if g), None) or r.arm_line(hand, line, tries=12, **way)
@@ -424,7 +424,7 @@ def empty_used_cloths(ctx, hamper: str = "laundry_hamper", hand: str = "right", 
                 n += 1
                 poses = spots[k:k + 2]
             else:
-                poses = _in_tub_poses(ctx, tub, 0, rag)
+                poses = _in_tub_poses(ctx, tub, 0, rag) + _feel_about(ctx, tub)
             got = _into_tub(ctx, hand, poses, (), there)
             if got is None:
                 q, Q = ctx.world.pose(rag)
@@ -709,7 +709,7 @@ def _flag(ctx, item, surface, code, words, m2):
 def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str = "laundry_hamper"):
     """Wipe counters one after the other. What is small and moves about goes onto the next top meanwhile, and back afterwards. Each pass has its
     own fresh damp rag. What can't or mustn't be moved is wiped around and flagged on the map (ctx.memory["home"], a home_objects.Home)."""
-    from .set_aside import can_move, set_aside, set_back
+    from .set_aside import can_move, put_anywhere, set_aside, set_back
 
     r, checks, rows, moved, flagged = ctx.robot, [], {}, {}, {}
     for n, top in enumerate(tops):
@@ -722,6 +722,8 @@ def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str 
                 res = set_aside(ctx, k, other)
                 if not res.ok and k in _stands_on(ctx, top):
                     res = set_aside(ctx, k, other)
+                if not res.ok and k in ctx.memory.get("held", {}).values():
+                    put_anywhere(ctx, k)
                 if res.ok or k in ctx.memory.get("stood", {}):
                     out.append(k)
                 if res.ok:
@@ -760,9 +762,16 @@ def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str 
                 checks.append(Check(f"{top}_{kind}_rag_ready", False, res.failure, source="robot"))
         t3 = r.d.time
         for k in out[::-1]:
+            _look(ctx, k)
+            goal = np.array(ctx.memory["stood"][k]["pos"], float) if k in ctx.memory.get("stood", {}) else None
             res = set_back(ctx, k)
             if not res.ok:
-                res = set_back(ctx, k)
+                _look(ctx, k)  # where does it really stand?
+                p, R = ctx.world.pose(k)
+                off = 1000 * float(np.linalg.norm((p - goal)[:2])) if goal is not None else 1e3
+                res = SkillResult(True, [], "", {"off_mm": round(off)}) if looking.seeing(ctx) and off < 20 and R[2, 2] > 0.95 else set_back(ctx, k)
+            if not res.ok and k in ctx.memory.get("held", {}).values():
+                put_anywhere(ctx, k)
             moved[k] = res.outputs.get("off_mm") if res.ok else res.failure
             checks.append(Check(f"{k}_back", res.ok, moved[k], source="robot"))
         rows[top]["back_s"] = round(r.d.time - t3)

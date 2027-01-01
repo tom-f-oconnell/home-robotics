@@ -219,6 +219,8 @@ def setup(seed, run_dir=None):
         e = dict(id=k, name=name, kind="loose" if kind == "loose" else "fixture", size_m=list(size), mass_kg=kg, sim_body=k, uses=[name],
                  location=dict(frame="world", known=True, pos=[*lay["at"][k][:2], sink.TOP], yaw_deg=float(np.degrees(lay["at"][k][2]))),
                  looks=dict(rgb=[round(255 * float(c)) for c in rgba.split()[:3]], limp=False, length=None, hollow=k == "mug"))
+        if THINGS[k][3] != "box":
+            e["round"] = True
         if kind != "loose":
             e["stays"] = kind
         entries.append(e)
