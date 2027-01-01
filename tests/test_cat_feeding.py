@@ -1,19 +1,24 @@
 """Water in a carried container, dry food pieces, and the pouring geometry (no full run: that
 is sim/cat_feeding/film.py)."""
 
+import os
 import sys
 from pathlib import Path
 
-import mujoco
-import numpy as np
-import pytest
+os.environ.setdefault("MUJOCO_GL", "egl")  # before mujoco is loaded: the camera tests draw pictures
+
+import mujoco  # noqa: E402
+import numpy as np  # noqa: E402
+import pytest  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO / "sim")]
 
 from homebot import skills  # noqa: E402
+from homebot.amounts import height, volume  # noqa: E402
 from homebot.scenes import SCENES  # noqa: E402
 from homebot.simple_env import OPTION  # noqa: E402
+from homebot.skills.candidates import pouring  # noqa: E402
 from homebot.tasks import load_task, validate  # noqa: E402
 from household import dry_food  # noqa: E402
 
@@ -77,3 +82,46 @@ def test_kibble_stays_in_a_cup_and_pours_out():
         d.ctrl[0] = np.radians(120) * min(1, (d.time - 1) / 2)
         mujoco.mj_step(m, d)
     assert held >= 15 and high() == 0
+
+
+# ------------------------------------------------------------ by camera (homebot/eyes.py)
+def test_amounts_and_heights_agree():
+    steps, top = [(0.006, 0.041), (0.1, 0.035)], 0.24
+    for ml in (50, 400, 700):
+        assert volume(steps, top, height(steps, top, ml)) == pytest.approx(ml, abs=1)
+
+
+@pytest.fixture(scope="module", params=["tall_onepost", "pitch_onepost"])
+def seen(request):
+    mp = pytest.MonkeyPatch()
+    mp.setenv("HOMEBOT_ROBOT", request.param)
+    mp.setenv("HOMEBOT_EYES", "1")
+    skills.load_candidates()
+    yield SCENES["cat_feeding"].setup(3, None)[:2]
+    mp.undo()
+
+
+def test_things_are_found_by_camera(seen):
+    """With the camera's mounting error, the robot's own place a few cm off and the things moved from where the map has them."""
+    ctx, env = seen
+    w = ctx.world
+    wrong = {it: w.miss(it)[0] for it in ("decanter", "water_bowl", "food_bowl")}
+    assert max(wrong.values()) > 15  # it really doesn't know before it looks
+    for it in ("decanter", "dispenser", "food_cup", "water_bowl", "food_bowl"):
+        assert pouring._find(ctx, it), it
+        far = np.linalg.norm(w.b.bd.cam("head_cam").xpos[:2] - w.pose(it)[0][:2]) > 1.3
+        # from across the kitchen a pixel up or down is a centimetre on the counter; the skills look again from close by and take up to 5 cm
+        assert w.miss(it)[0] < (30 if far else 12), (it, far, w.miss(it))
+    assert np.linalg.norm(env.belief.mounts["head_cam"][0]) > 1e-4  # the camera did sit wrong
+
+
+def test_water_line_is_read_in_the_bowl(seen):
+    ctx, env = seen
+    bowl = env.props["water"].bowls["water_bowl"]
+    assert pouring._find(ctx, "water_bowl")
+    for ml in (150, 450):
+        bowl["ml"] = ml
+        env.robot.wait(0.1)
+        ctx.memory["amounts"].summed.clear()
+        got = ctx.world.read_level("water_bowl")
+        assert got is not None and abs(got - ml) < 80, (ml, got)  # 80 ml is 5 mm of water

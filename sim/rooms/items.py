@@ -37,6 +37,7 @@ class Item:
     rgb: tuple = (0.5, 0.5, 0.5)  # its main colour, as someone would put it on the household's list
     limp: bool = False  # cloth, a cable: never lies twice the same
     length: float | None = None  # m, of a cable
+    hollow: bool = False  # an open box
 
     def body(self, x, y, yaw=0.0, z=0.0) -> str:
         return (f'<body name="{self.id}" pos="{x:.4f} {y:.4f} {z + self.z + 0.002:.4f}" '
@@ -130,7 +131,7 @@ ITEMS = {i.id: i for i in (
     Item("remote", "TV remote", 0.10, (0.17, 0.045, 0.020), _TABLE,
          _one(f'type="box" size="0.085 0.0225 0.010" rgba="0.1 0.1 0.1 1" mass="0.10" {HARD}'), 0.010, rgb=(0.1, 0.1, 0.1)),
     Item("cat_mouse", "cat's toy mouse", 0.016, (0.085, 0.042, 0.036), None, _mouse, 0.018, "cat toy", rgb=(0.55, 0.55, 0.6)),
-    Item("cat_box", "cardboard box the cat sits in", 0.12, (0.30, 0.22, 0.11), None, _cat_box, 0.0, "cat's box", rgb=(0.72, 0.53, 0.33)),
+    Item("cat_box", "cardboard box the cat sits in", 0.12, (0.30, 0.22, 0.11), None, _cat_box, 0.0, "cat's box", rgb=(0.72, 0.53, 0.33), hollow=True),
     Item("charger", "phone charger with its cable", 0.124, (0.25, 0.20, 0.03), None, _charger, 0.015, "charging", rgb=(0.95, 0.95, 0.95), limp=True, length=0.6),
     Item("bottle", "full water bottle, lying down", 0.55, (0.20, 0.066, 0.066), None,
          _one(f'type="cylinder" size="0.033 0.10" quat="0.7071 0 0.7071 0" rgba="0.3 0.6 0.85 0.8" mass="0.55" condim="6" friction="0.8 0.01 0.002"'), 0.033, rgb=(0.3, 0.6, 0.85)),
@@ -141,7 +142,7 @@ def entry(item_id: str) -> dict:
     """The house tool list entry of an item (see homebot/data/house_tools.yaml)."""
     it = ITEMS[item_id]
     return {"id": it.id, "name": it.name, "kind": "loose", "size_m": list(it.size), "mass_kg": it.mass, "home": it.home,
-            "looks": {"rgb": [round(255 * v) for v in it.rgb], "limp": it.limp, "length": it.length},
+            "looks": {"rgb": [round(255 * v) for v in it.rgb], "limp": it.limp, "length": it.length, "hollow": it.hollow},
             "location": {"frame": "world", "known": False}, "uses": [it.uses or it.name], "sim_body": it.id}
 
 

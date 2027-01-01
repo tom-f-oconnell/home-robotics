@@ -24,4 +24,8 @@ pytest
 onnxruntime
 huggingface_hub
 tokenizers
+# optional: sim/houses (downloading whole houses)
+zstandard
+pyarrow
+requests
 # optional, only for `--judge anthropic` (Claude API): pip install anthropic
