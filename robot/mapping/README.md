@@ -31,4 +31,6 @@ None of it reads anything from the simulator. A real robot needs the five calls 
 - **The head also looks up**, and once the floor is known the robot goes round to see all furniture from within 2.4 m
   (`Explorer.inspect`). At its usual tilt the head sees the floor, and cuts off dishwashers and counters.
 - **After being switched on, only what stands on the floor counts** for finding itself (`places.py`). RTAB-Map's own recognition
-  works from spots where the robot has been; from four others it never became sure, or matched floor boards.
+  works from spots where the robot has been; from four others it never became sure, or matched floor boards. Counters and wallpaper repeat too, so an
+  answer is refused when the walls seen all round fit clearly better elsewhere on the map. Where pictures say nothing, the walls decide alone.
+- **It remembers the small moves it has tried near a place.** Planner and freeing moves used to undo each other until time was up.

@@ -147,7 +147,12 @@ class Places:
                 w = np.array([q[1] for q in best[1]], float)
                 P = np.array([compose(q[0], base.odom) for q in best[1]])
                 xy = (P[:, :2] * w[:, None]).sum(0) / w.sum()
-                return np.array([*xy, math.atan2((np.sin(P[:, 2]) * w).sum(), (np.cos(P[:, 2]) * w).sum())]), n
+                pose = np.array([*xy, math.atan2((np.sin(P[:, 2]) * w).sum(), (np.cos(P[:, 2]) * w).sum())])
+                two = self.by_walls(seen, compose(pose, inverse(base.odom)))
+                # the same pattern somewhere else: the walls fit clearly better at another place
+                if not two or two[0][1] < two[2][1] + 0.06:
+                    return pose, n
+                said = [q for q in said if not any(q is m for m in best[1])]
             if base.turn(math.radians(60)):  # something in the way: the other way round
                 base.turn(math.radians(-60))
         return None, n
@@ -197,9 +202,9 @@ class Places:
                 best = (float(tot[k]), np.array([*(pose[:2] + g[k]), pose[2] + da]))
         return best[1] if best[0] > 0.35 else None
 
-    def by_walls(self, seen):
+    def by_walls(self, seen, also=None):
         """[(where the wheels' zero is on the map, score 0..1)]: the best place for the walls and floor seen in a full turn, and the best
-        one that is elsewhere. Every 10 cm and 3 degrees, then finer."""
+        one that is elsewhere. Every 10 cm and 3 degrees, then finer. With `also`, a third: how well that place does."""
         W, sharp, F, bare = self._grids()
         m = self.map
         zero = seen[-1][1]  # work round the robot, not round the wheels' zero
@@ -247,6 +252,9 @@ class Places:
             far = np.hypot(*(spots - spots[k]).T) > 0.8
             turned = np.abs(wrap(yaws - yaws[a])) > 0.35
             all_[~turned[:, None] & ~far[None]] = -1
+        if also is not None:
+            at = compose(also, zero)
+            out.append((also, float(score(at[None, :2], at[2], W, 400)[0])))
         return out
 
     @staticmethod
