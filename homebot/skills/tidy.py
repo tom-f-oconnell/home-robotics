@@ -607,7 +607,36 @@ def put_down_nearby(ctx: Context, item: str, within: float = 1.5):
         fail = _put(ctx, item, goals, 0.15, 0.004, "free floor")
         if not fail or _held(ctx, item) is None:
             break
+    if fail and _held(ctx, item) is not None and _lower_here(ctx, item, others):
+        fail = None
     return fail or SkillResult.from_checks([Check("hand_empty", True, source="robot")])
+
+
+def _lower_here(ctx: Context, item: str, others) -> bool:
+    """The last way to have the hand back: down on the lift alone, the arm as it is, if the floor below is free."""
+    r, hand = ctx.robot, _held(ctx, item)
+    r.back_out()
+    p = r.tcp_pose(hand)[0]
+    q = np.array([r.d.ctrl[a] for a in r.ctrl.aids[hand[0]]])
+    plan = {"z0": float(p[2] - q[0]), "q": q[1:]}
+    z = _hangs(ctx, item)[1] + 0.004
+    low = float(r.m.jnt_range[r.ctrl.jids[hand[0]][0]][0])
+    P = ctx.world.surface_points(item)
+    wide = float(np.max(np.hypot(*(P[:, :2] - p[:2]).T)))
+    if z - plan["z0"] < low or (others is not None and len(others) and np.min(np.hypot(*(others[:, :2] - p[:2]).T)) < wide + 0.08):
+        return False
+    if r.arm_way(hand, plan, z, held=item_bodies(ctx, item)) is None:
+        return False
+    ctx.note("lowered where it stood", item=item)
+    r.move_down_up(hand, plan, z, 2.0)
+    r.set_gripper(hand, min(r.max_opening, r.gripper_opening(hand) + 0.03), 0.8)
+    r.wait(0.3)
+    r.move_down_up(hand, plan, z + 0.15, 1.0)
+    ctx.memory["held"].pop(hand, None)
+    arm_for_driving(ctx, hand)
+    if eyes_for(ctx):
+        eyes_for(ctx).let_go(item)
+    return True
 
 
 @skill(start="a hand holds the thing", success="the thing is where it belongs, or on the holding surface if it has no place of its own",

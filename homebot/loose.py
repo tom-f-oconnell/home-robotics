@@ -90,7 +90,7 @@ class LooseEyes:
         self.sight = {}  # item -> the Thing it was last seen as
         self.floor = set()  # cells of floor seen so far
         self.ghosts, self.pictures, self.moved = 0, 0, set()
-        self.doubts = []  # places (x, y) where it saw something that fits no known thing's place: to be looked at again
+        self.doubts = []  # [(x, y), how unlike anything still missing]: where it saw something that fits no known thing's place, to be looked at again
         ctx.memory.setdefault("taken_for", {})
         cat = ctx.memory["catalogue"]
         self.catalogue = {k: {"size": e["size_m"], **e["looks"]} for k, e in cat.items()}
@@ -126,13 +126,17 @@ class LooseEyes:
         r.wait(0.3)
         if at is None:
             turn_head(r.ctrl, 0.0, 0.0)
-        w.marks()(r.ctrl)
+        if not self.pictures and not self.b.looks:
+            self.b.since = 9.0  # it has never made sure where it starts from
+        w.arrived()
         w.marks().calibrate()
         if at is not None:
             w.turn_to(at)
         frame = w.see(depth="pair")
         if "head_cam" not in self.b.learned:
             self._calibrate_twice()
+            self.b.since = 9.0
+            w.arrived()
             frame = w.see(depth="pair")
         if "head_cam" not in self.b.learned:
             frame = self.f.line_up(self.b.bd, frame, self.b.at)
@@ -158,7 +162,7 @@ class LooseEyes:
         cells = {tuple(c) for c in np.unique(np.floor(self.f.seen_floor[::7, :2] / CELL).astype(int), axis=0)}
         self.floor |= cells
         around = lambda q: {tuple(np.floor(q / CELL).astype(int) + [i, j]) for i in (-1, 0, 1) for j in (-1, 0, 1)}
-        self.doubts = [q for q in self.doubts if not around(q) <= cells]  # looked there again: what is there shows now
+        self.doubts = [(q, u) for q, u in self.doubts if not around(q) <= cells]  # looked there again: what is there shows now
         return out
 
     def _calibrate_twice(self):
@@ -187,10 +191,12 @@ class LooseEyes:
         best = None
         for i in among:
             P = self.ctx.truth.surface_points(i)
-            if abs(P[:, 2].min() - t.base) > 0.06:
+            P = P[P[:, 2] > t.base - 0.02]  # a cable may hang over the edge
+            if not len(P) or P[:, 2].min() - t.base > 0.06:
                 continue
-            e = np.hypot(*(t.top[:, None, :2] - P[None, ::6, :2]).transpose(2, 0, 1)).min(1)
-            if np.median(e) < 0.05 and (best is None or np.median(e) < best[0]) and np.hypot(*(t.center - (P[:, :2].min(0) + P[:, :2].max(0)) / 2)) < limit + 0.5 * t.cut:
+            long = 0.3 if self.catalogue.get(i, {}).get("length") else 0.0  # its plug may be all that shows
+            e = np.hypot(*(t.top[:, None, :2] - P[None, ::4, :2]).transpose(2, 0, 1)).min(1)
+            if np.median(e) < 0.05 and (best is None or np.median(e) < best[0]) and np.hypot(*(t.center - (P[:, :2].min(0) + P[:, :2].max(0)) / 2)) < limit + 0.5 * t.cut + long:
                 best = np.median(e), i
         return best and best[1]
 
@@ -202,8 +208,8 @@ class LooseEyes:
             i = self._real(t, [i for i in self.items if i not in held and i not in got])
             if i is None:
                 self.ghosts += 1
-                if all(np.hypot(*(t.center - q)) > 0.25 for q in self.doubts):
-                    self.doubts.append(t.center)
+                if all(np.hypot(*(t.center - q)) > 0.25 for q, _ in self.doubts):
+                    self.doubts.append((t.center, self._unlike(t)))
                 continue
             got[i] = t
             if only is not None and i not in only:
@@ -218,6 +224,14 @@ class LooseEyes:
             if self.sight.get(i) is got[i]:
                 self._place(i, got[i])
         return set(got)
+
+    def _unlike(self, t):
+        """How badly a sighting fits the household's things that it hasn't found yet (0: just like one of them; over 1: like none)."""
+        from vision.floor import mismatch
+
+        a, b, _ = t.outline()
+        have = {self.ctx.memory["taken_for"].get(i) for i in self.sight}
+        return min((mismatch((a, b, t.height), t.rgb, e, t.cut, t.deep) for k, e in self.catalogue.items() if k not in have), default=9.0)
 
     def _name(self):
         """What the robot takes each thing for, all sightings considered together."""
@@ -480,12 +494,15 @@ class LooseEyes:
                 break
             seen |= self.note(self.take())
             used += 1
-        for _ in range(4):  # what it saw somewhere, but not again since
+        for n in range(8):  # what it saw somewhere, but not again since: first what looks most like something in the household
             if not self.doubts:
                 break
-            q = self.doubts.pop(0)
+            self.doubts.sort(key=lambda p: p[1])
+            q, unlike = self.doubts.pop(0)
+            if n >= 3 and unlike > 1.0:
+                break
             seen |= self.note(self.view(np.r_[q, 0.0])[0])
-            self.doubts = [p for p in self.doubts if np.hypot(*(p - q)) > 0.25]
+            self.doubts = [p for p in self.doubts if np.hypot(*(p[0] - q)) > 0.25]
             used += 1
         self.ctx.note("survey", stops=used, seen=sorted(seen), taken_for=dict(self.ctx.memory["taken_for"]), false_finds=self.ghosts,
                       miss_mm={i: self.w.miss_place(i) if hasattr(self.w, "miss_place") else self.off(i) for i in seen})
@@ -571,7 +588,8 @@ class LooseEyes:
             self.shape(item)
         elif not dropped:
             base = max([0.0] + [t["top"]["center"][2] for t in self.ctx.tools.items.values() if "top" in t and self._over(here, t["top"]) and t["top"]["center"][2] < here[2] + 0.02])
-            Q = np.c_[P[:, :2], np.clip(P[:, 2] - P[:, 2].min() + base, base, base + 0.06)]
+            high = self.catalogue.get(self.ctx.memory["taken_for"].get(item), {"size": (0, 0, 0.06)})["size"][2]  # a cable that hung down lies now
+            Q = np.c_[P[:, :2], np.clip(P[:, 2] - P[:, 2].min() + base, base, base + high)]
             w.place(item, [*pose[0][:2], base], pose[1], points=Q)
             self.shape(item)
             self.ctx.note("not seen where it was let go", item=item, clear_view=clear, off_mm=self.off(item))
