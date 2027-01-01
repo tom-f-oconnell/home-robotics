@@ -1,11 +1,9 @@
 """Dusting: where the arm gets the duster, what may be moved, and one short run with a thing moved aside."""
 
-import os
 
 import numpy as np
 import pytest
 
-os.environ.setdefault("HOMEBOT_ROBOT", "tall_onepost")
 mujoco = pytest.importorskip("mujoco")
 
 from homebot import skills  # noqa: E402
