@@ -568,18 +568,26 @@ class Adult:
 
     def draw(self, ys, near):
         """Pull the whole garment nearer by its near side, low over the table, until that side lies at x = `near`. Lying in the middle
-        of the table, the strip's far side is 7 to 9 cm out of reach for both robots."""
+        of the table, the strip's far side is 7 to 9 cm out of reach for both robots. On simulated cloth all of it came along without bunching,
+        but by half as much as the hands moved, and the middle of the side lagged 8 cm behind (hal, adult35_top_tall). So up to twice
+        more, by the middle if that lags."""
         near = max(near, 0.15)  # nearer, the pitch arms miss it by 5 mm
-        grab = {s: np.array([self.edge(y) + self.inset, y, fg.TT]) for s, y in zip("rl", sorted(ys))}
-        drop = {s: np.array([near + self.inset, g[1], fg.TT]) for s, g in grab.items()}
-        if min(g[0] - drop[s][0] for s, g in grab.items()) < 0.02:
-            return
-        self.drawing = True
-        try:
-            self.carry(grab, drop, {s: np.array([1.0, 0, 0]) for s in grab}, lift=0.015, rise=0.0, under_edge=True)
-        finally:
-            self.drawing = False
-        self.note("drawn nearer", near_side_mm=[round(1000 * self.edge(y)) for y in sorted(ys)], wanted_mm=round(near * 1000))
+        mid = 0.5 * sum(ys)
+        for _ in range(3):
+            by = max(ys, [mid - 0.17, mid + 0.17], key=lambda p: sum(self.edge(y) for y in p) - 0.02 * (p is not ys))  # where it lags
+            grab = {s: np.array([self.edge(y) + self.inset, y, fg.TT]) for s, y in zip("rl", sorted(by))}
+            most = min(self.edge(y) for y in np.linspace(*sorted(ys), 15)) - 0.13  # what is nearest already stays within reach
+            drop = {s: np.array([max(near + self.inset, g[0] - most), g[1], fg.TT]) for s, g in grab.items()}
+            lag = float(np.median([self.edge(y) for y in np.linspace(*sorted(ys), 15)])) - near
+            if lag < 0.03 or min(g[0] - drop[s][0] for s, g in grab.items()) < 0.02:
+                break
+            self.drawing = True
+            try:
+                if not self.harder(lambda: self.carry(grab, drop, {s: np.array([1.0, 0, 0]) for s in grab}, lift=0.015, rise=0.0, under_edge=True, soft=True)):
+                    continue
+            finally:
+                self.drawing = False
+            self.note("drawn nearer", near_side_mm=[round(1000 * self.edge(y)) for y in np.linspace(*sorted(ys), 5)], wanted_mm=round(near * 1000))
 
     def fold_legs(self, quarters):
         self.laid = []
