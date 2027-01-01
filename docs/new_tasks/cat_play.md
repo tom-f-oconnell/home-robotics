@@ -54,7 +54,7 @@ HOMEBOT_EYES=1 python -m homebot.run play_with_cat --robot tall_onepost --seeds 
 | --- | --- | --- |
 | Cat | 5 small pictures a second. What has a colour the map doesn't have near there, is thick enough, and by depth (or by standing on the floor) isn't flat. Counts once seen twice. The head turns after it, and two ordinary cameras low on the base, front and back, see under the arms and behind the robot (`homebot/cat_eyes.py`) | robot standing still: usually 5 to 10 cm off, 34 at most. Room without a cat, the robot 1 degree wrong about where it stands: 1 false sighting in 132 pictures, four layouts (an earlier version: 1 in 252) |
 | Wand in its holder | a line of the rod's colour, after lining the picture up on the furniture (`homebot/wand_eyes.py`). Told only: on the cabinet, within about 10 cm (1 sigma) | 36 of 36 looks from 1.0 to 1.2 m, usually under 8 mm off, 18 at most |
-| Rod and toy in play | the same small pictures. Rod: every angle it may have turned to between the fingers is compared with the picture, and many pictures are added up. Toy: by its colour, on the floor or at the string's length | RODNUM |
+| Rod and toy in play | the same small pictures. Rod: every angle it may have turned to between the fingers is compared with the picture, and many pictures are added up. Toy: by its colour, on the floor or at the string's length | small turns: mostly within 2 degrees, up to 5 in single looks. After a turn by 34 degrees in a live try on `pitch_onepost` the robot was 1 degree off some 9 s later, then up to 11. When the rod points towards the camera or away from it, it can stay 20 degrees off until the arm has moved |
 
 While the cat is out of sight the base only creeps, over floor it has just seen to be empty, and low arms likewise. The
 base turns to face the way it is going when it can't see the floor there. Turning on the spot at a creep is allowed, and so
@@ -99,7 +99,17 @@ Other lessons: the robot's own arm hid the cat from the head for a third of the 
 shows whether the rod points towards or away from the camera, and a pulled string bends it, so the best single fit was up to
 30 degrees wrong.
 
-Whole runs by camera: not finished yet.
+A tug can turn the rod by 40 degrees in the hand. The robot now turns its head to the rod after a tug, when the pictures stop fitting,
+when the toy is out of sight for 3 s, and every 20 s, and works out the turn anew.
+
+### Whole runs by camera
+
+`pitch_onepost`, layout 0 (58f6557) is the first to pass every step and every final check: 4 catches by the robot's count, string pull
+at most 7.1 N. Before it, seven whole runs with older code passed none (wand left leaning or dropped, rod touching the cat with 17 N).
+In one of those the made-up cat pressed on the standing robot with up to 348 N; that is allowed, and its cause wasn't examined.
+All 12 runs with the code of b39511b: under way.
+
+Blind spot: no camera sees the floor beside the back corners of the base. A cat sat there unseen for about 50 s in one run.
 
 ## Safety rules
 

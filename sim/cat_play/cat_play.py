@@ -55,7 +55,12 @@ class CatMeter:
         self.base_cmd = [m.actuator(j).id for j in ("base_x", "base_y", "base_yaw")]
         self.toy_dof = int(m.joint("cat_toy_free").dofadr[0])
         self.f6 = np.zeros(6)
-        self.peak = {"robot_on_cat_n": 0.0, "wand_on_cat_n": 0.0, "string_pull_n": 0.0, "string_pull_0.1s_n": 0.0, "toy_speed_near_cat": 0.0, "base_speed_touching": 0.0,
+        self.base_b = m.body("base_link").id
+        # anything fixed the cat can be squeezed against: all but the robot, the wand, the toy, the floor and the cat itself
+        flat = m.geom_type == mujoco.mjtGeom.mjGEOM_PLANE
+        self.fix_g = (m.body_weldid[gb] == 0) & ~flat & ~np.array(["floor" in m.geom(i).name for i in range(m.ngeom)])
+        self.mean = {"robot_on_cat_0.1s_n": 0.0, "moving_robot_on_cat_0.1s_n": 0.0, "squeeze_0.1s_n": 0.0}
+        self.peak = {**self.mean, "robot_on_cat_n": 0.0, "wand_on_cat_n": 0.0, "string_pull_n": 0.0, "string_pull_0.1s_n": 0.0, "toy_speed_near_cat": 0.0, "base_speed_touching": 0.0,
                      "arm_speed_touching": 0.0, "tip_speed": 0.0}
         self.at = {}
         self.touches = self.pushed = 0.0
@@ -72,15 +77,22 @@ class CatMeter:
     def step(self, m, d):
         self.k += 1
         n = d.ncon
+        now = dict.fromkeys(self.mean, 0.0)
+        push, sizes = np.zeros(3), 0.0  # on the cat, by the robot and by what stands fixed
         if n:
             g1, g2 = d.contact.geom1[:n], d.contact.geom2[:n]
             c1, c2 = self.cat_g[g1], self.cat_g[g2]
             for i in np.flatnonzero(c1 ^ c2):
                 o = g2[i] if c1[i] else g1[i]
-                if not (self.rob_g[o] or self.wand_g[o]):
+                if not (self.rob_g[o] or self.wand_g[o] or self.fix_g[o]):
                     continue
                 mujoco.mj_contactForce(m, d, int(i), self.f6)
                 f = abs(float(self.f6[0]))
+                if not self.wand_g[o]:
+                    push += d.contact.frame[i][:3] * (-f if c1[i] else f)
+                    sizes += f
+                    if self.fix_g[o]:
+                        continue
                 if self.wand_g[o]:
                     self._max("wand_on_cat_n", f)
                     continue
@@ -92,6 +104,14 @@ class CatMeter:
                 mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_GEOM, int(o), v, 0)
                 self._max("base_speed_touching", float(np.hypot(*d.ctrl[self.base_cmd[:2]]) + 0.6 * abs(d.ctrl[self.base_cmd[2]])))
                 self._max("arm_speed_touching", float(np.linalg.norm(v[3:])))
+                now["robot_on_cat_0.1s_n"] += f
+                if max(np.abs(d.ctrl[self.base_cmd])) > 0.01 or (np.linalg.norm(v[3:]) > 0.03 and m.geom_bodyid[o] != self.base_b):
+                    now["moving_robot_on_cat_0.1s_n"] += f
+        if now["robot_on_cat_0.1s_n"]:  # held from two sides: what cancels out doesn't move the cat, it presses on it
+            now["squeeze_0.1s_n"] = (sizes - float(np.linalg.norm(push))) / 2
+        for key, v in now.items():
+            self.mean[key] += (v - self.mean[key]) * m.opt.timestep / 0.1
+            self._max(key, self.mean[key])
         pull = cw.string_pull(m, d)
         self._max("string_pull_n", pull)  # one physics step: a snatch on a string that hardly gives
         self.pull = getattr(self, "pull", 0.0) + (pull - getattr(self, "pull", 0.0)) * m.opt.timestep / 0.1
@@ -121,7 +141,7 @@ def setup(seed, run_dir, mood=None):
             break
     mood = mood or os.environ.get("CAT_MOOD") or MOOD_OF_SEED[seed % len(MOOD_OF_SEED)]
     xml = room.mjcf(extra_worldbody=cw.mjcf(wand_at, clip=os.environ.get("CAT_WAND_CLIP", "1") != "0") + Cat.mjcf(xy, yaw=0.0),
-                    extra_top=f"<tendon>{cw.TENDON}</tendon><equality>{Cat.hold_equality('cat_toy')}</equality>")
+                    extra_top=f"<tendon>{cw.tendon(os.environ.get('CAT_STRING') or 'plain')}</tendon><equality>{Cat.hold_equality('cat_toy')}</equality>")
     os.environ["HOMEBOT_REAR_CAM"] = "1"  # the robot can't turn round everywhere, and the cat likes to sit behind it
     env = SimpleEnv(xml, start=start, robot=robot, seed=seed, keep_out=room.keep_out)
     os.environ.pop("HOMEBOT_REAR_CAM")
@@ -182,9 +202,10 @@ def _meter(ctx):
 def _cat_not_hit(ctx):
     k = _meter(ctx)
     p = k.peak
-    ok = p["base_speed_touching"] < 0.12 and k.pushed < 0.3 and p["arm_speed_touching"] < 0.25 and p["wand_on_cat_n"] < 5.0
+    ok = p["base_speed_touching"] < 0.12 and k.pushed < 0.3 and p["arm_speed_touching"] < 0.25 and p["wand_on_cat_n"] < 5.0 \
+        and p["moving_robot_on_cat_0.1s_n"] < 20.0 and p["squeeze_0.1s_n"] < 40.0
     return Check("cat_not_hit", ok, {**{a: round(v, 2) for a, v in p.items()}, "robot_touch_s": round(k.touches, 2), "moving_base_touch_s": round(k.pushed, 2), "at_s": k.at},
-                 "touching the cat: base at a creep at most (0.12 m/s) and stopped within 0.3 s, arm parts under 0.25 m/s, rod under 5 N", "sim_state",
+                 "touching the cat: base at a creep at most (0.12 m/s) and stopped within 0.3 s, arm parts under 0.25 m/s, rod under 5 N; over 0.1 s, a moving part under 20 N, and squeezed between two things under 40 N (the cat itself pushes with up to 35)", "sim_state",
                  "a cat walking into the standing robot is allowed", real_robot="not measurable directly; the speed limits are what is checked")
 
 

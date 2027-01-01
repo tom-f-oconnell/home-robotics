@@ -480,8 +480,13 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
     def by_guess():
         return hasattr(ctx.world, "seen") and float(r.d.time) - ctx.world.seen.get(W.toy, -1e9) > 0.5
 
+    looked = -9.0
     while free < UP_S and k < 90.0:
         k += DT
+        if sees(ctx) and hasattr(watch, "leaves_head") and 0 < back < 1.0 and k - looked > 6.0 and (watch.on_frame.misfits >= 5 or tries > 1):
+            # a rod that has turned in the hand weighs on the wrist like a pull: with the string slack, see how it lies
+            turns.append(("lift", round(k, 1), watch.leaves_head(lambda: _check_rod(ctx, W, watch))))
+            looked, k = k + 1.8, k + 1.8
         W.look()
         load = 0.6 * load + 0.4 * pull()
         x, y, yaw = r.base_pose()

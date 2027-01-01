@@ -126,6 +126,15 @@ class Cat:
         self.state, self.until = state, float(self.d.time) + seconds
         self.log.append((round(float(self.d.time), 2), state))
 
+    def _stands(self, d) -> bool:
+        """Is something under it that carries it: the robot's base, a chair? It then has its feet on that, and can walk off."""
+        n = d.ncon
+        if not n or abs(d.qvel[self.v[2]]) > 0.3:
+            return False
+        b1, b2 = self.m.geom_bodyid[d.contact.geom1[:n]] == self.bid, self.m.geom_bodyid[d.contact.geom2[:n]] == self.bid
+        up = d.contact.frame[:n, 2] * np.where(b1, -1.0, 1.0)  # the normal points from geom1 to geom2
+        return bool(((b1 ^ b2) & (up > 0.5)).any())
+
     def _hop(self, height):
         if self.pos[2] < 0.02:
             self.z_v = math.sqrt(2 * 9.81 * height)
@@ -263,7 +272,7 @@ class Cat:
         if self.state == "hold" and self.p["pull"] > 0:  # tugs in pulses, away from the robot
             f = f * 0.3 + self.pull_dir * self.p["pull"] * (1.0 if math.sin(2 * math.pi * 0.8 * t) > -0.3 else 0.0)
             f -= 4.0 * d.qvel[self.v[:2]]
-        if me[2] > 0.02:
+        if me[2] > 0.02 and not self._stands(d):
             f *= 0.3  # in the air
         n = float(np.linalg.norm(f))
         if n > PUSH:

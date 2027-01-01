@@ -75,8 +75,19 @@ def mjcf(pos, toy_offset=(0.0, 0.10), clip=True) -> str:
 </body>'''
 
 
-TENDON = f'''<spatial name="wand_string" limited="true" range="0 {STRING}" width="0.0025" rgba="0.95 0.95 0.95 1"
-  solreflimit="0.015 1"><site site="wand_tip"/><site site="toy_ring"/></spatial>'''
+# How the string gives when a cat tugs: (N/m, m it gives before it is taut), a guess for parts one can buy.
+#   plain: thin cord. elastic: 30 to 40 cm of thin bungee cord tied into it. reel: a spring reel such as a strong key reel.
+GIVES = {"plain": None, "elastic": (25.0, 0.35), "reel": (9.0, 1.3)}
+
+
+def tendon(kind: str = "plain") -> str:
+    give = GIVES[kind]
+    soft = f'stiffness="{give[0]}" damping="0.6" springlength="0 {STRING}"' if give else ""
+    return f'''<spatial name="wand_string" limited="true" range="0 {STRING + (give[1] if give else 0.0)}" width="0.0025" rgba="0.95 0.95 0.95 1"
+  {soft} solreflimit="0.015 1"><site site="wand_tip"/><site site="toy_ring"/></spatial>'''
+
+
+TENDON = tendon()
 
 
 def string_pull(m, d) -> float:
@@ -86,4 +97,5 @@ def string_pull(m, d) -> float:
     t = m.tendon("wand_string").id
     n = d.nefc
     hit = (d.efc_type[:n] == mujoco.mjtConstraint.mjCNSTR_LIMIT_TENDON) & (d.efc_id[:n] == t)
-    return float(abs(d.efc_force[:n][hit]).sum()) if hit.any() else 0.0
+    taut = float(abs(d.efc_force[:n][hit]).sum()) if hit.any() else 0.0
+    return taut + float(m.tendon_stiffness[t]) * max(0.0, float(d.ten_length[t] - m.tendon_lengthspring[t, 1]))
