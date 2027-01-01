@@ -147,7 +147,8 @@ class FloorEyes:
                 at = f.pos[:2] + away
             far = float(np.hypot(np.linalg.norm(away), f.pos[2]))
             thick = px * far / f.f
-            if px >= 4 and thick >= THICK and far < FAR:
+            legs = not self.stereo and far < 1.0 and here.sum() > 4000  # right in front of the camera its legs are apart from the rest
+            if px >= 4 and (thick >= THICK or legs) and far < FAR:
                 out.append((at + 0.05 * away / max(np.linalg.norm(away), 1e-6), thick, int(here.sum())))  # its near side is what shows
         return sorted(out, key=lambda o: -o[1])
 
@@ -179,8 +180,10 @@ class FloorEyes:
             # parts made of the same stuff share their colours: a shifted table leg covers mostly floor, and the top doesn't
             like.sort(key=lambda o: -o[0])
             # A chair leg with the cat in front of it is mostly cat. So what the stuff looked like when most of it showed counts
-            # (the best view so far), and a part's own colour only if it agrees with that
-            if like[0][0] > self.stuff.get(kind, (0, None))[0]:
+            # (the best view so far), and a part's own colour only if it agrees with that. A new best view has to
+            # agree too, unless the old one was poor: a cat right at the camera covers even the floor
+            old = self.stuff.get(kind, (0, None))
+            if like[0][0] > old[0] and (old[0] < 2000 or _alike(like[0][2], old[1])):
                 self.stuff[kind] = like[0][0], like[0][2]
             usual = self.stuff[kind][1]
             for _, here, own in like:
@@ -200,13 +203,27 @@ class FloorEyes:
         out = np.zeros(len(points), bool)
         if f is None:
             return out
-        p = np.c_[points, np.full(len(points), 0.10)]
-        zc = ((p - f.pos) @ f.R)[:, 2]
-        uv = np.round(f.project(p)).astype(int)
-        ok = (zc > 0.2) & (uv[:, 0] >= 2) & (uv[:, 1] >= 2) & (uv[:, 0] < w - 2) & (uv[:, 1] < h - 2)
-        u, v = uv[ok].T
-        seen = f.depth[v, u] if self.stereo else self.expect[v, u]
-        out[ok] = (seen > zc[ok] - margin - self.slack * zc[ok] ** 2) & ((self.new if self.stereo else self.odd)[v, u] == 0) & ~self.me[v, u]
+        for z in (0.10,) if self.stereo else (0.10, 0.20):
+            # right beside the base the floor is below a base camera's picture, but a cat there would stick up into it
+            p = np.c_[points, np.full(len(points), z)]
+            zc = ((p - f.pos) @ f.R)[:, 2]
+            uv = np.round(f.project(p)).astype(int)
+            ok = (zc > (0.2 if z < 0.15 else 0.05)) & (uv[:, 0] >= 2) & (uv[:, 1] >= 2) & (uv[:, 0] < w - 2) & (uv[:, 1] < h - 2)
+            if z > 0.15:
+                ok &= ~inside
+            inside = ok
+            u, v = uv[ok].T
+            seen = f.depth[v, u] if self.stereo else self.expect[v, u]
+            out[ok] = (seen > zc[ok] - margin - self.slack * zc[ok] ** 2) & ((self.new if self.stereo else self.odd)[v, u] == 0) & ~self.me[v, u]
+        return out
+
+    def inside_furniture(self, points, z=0.10):
+        """For floor points (n, 2): True where the map has something solid (boxes only) at that height."""
+        m, d = self.b.bm, self.b.bd
+        out = np.zeros(len(points), bool)
+        for g in np.nonzero((m.geom_type == mujoco.mjtGeom.mjGEOM_BOX) & (m.geom_contype > 0) & ~self.mine[:m.ngeom])[0]:
+            q = (np.c_[points, np.full(len(points), z)] - d.geom_xpos[g]) @ d.geom_xmat[g].reshape(3, 3)
+            out |= (np.abs(q) < m.geom_size[g]).all(1)
         return out
 
     def close(self):
@@ -232,6 +249,7 @@ class CatSight(CatWatch):
         g = np.arange(-half, half, self.CELL) + self.CELL / 2
         self.cells = np.stack(np.meshgrid(g, g, indexing="ij"), -1).reshape(-1, 2)
         self.empty_at = np.full(len(self.cells), -1e9)
+        self.filled = eyes.inside_furniture(self.cells)
 
     # ---- the head
     def _aim(self, xy, z=0.1):
@@ -310,10 +328,12 @@ class CatSight(CatWatch):
         k = np.floor((np.asarray(points) - self.cells[0]) / self.CELL + 0.5).astype(int)
         ok = ((k >= 0) & (k < n)).all(1)
         k = np.clip(k, 0, n - 1)
-        return float((ok & (self.clock() - self.empty_at[k[:, 0] * n + k[:, 1]] < self.FRESH)).mean()) >= share
+        # no cat fits inside a cabinet, and its front hides the floor there from every camera
+        return float((ok & (self.filled[k[:, 0] * n + k[:, 1]] | (self.clock() - self.empty_at[k[:, 0] * n + k[:, 1]] < self.FRESH))).mean()) >= share
 
     def base_unseen(self, v) -> float:
-        """A creep, if the 40 cm of floor in front of where the base is going are seen to be empty."""
+        """A creep, if the 40 cm of floor in front of where the base is going are seen to be empty. The first 15 cm
+        can't be seen, and neither can its two corners; a cat there would stick out into what is."""
         r = self.robot
         if v is None or np.hypot(*v) < 0.02:  # turning on the spot, which it must be able to do to look behind itself
             return CREEP
@@ -323,8 +343,9 @@ class CatSight(CatWatch):
         mid = np.array([x - 0.257 * np.cos(yaw), y - 0.257 * np.sin(yaw)])
         u = np.asarray(v, float) / np.hypot(*v)
         self._want = mid + 0.8 * u
-        ahead = np.stack(np.meshgrid(np.arange(0.40, 0.81, 0.1), np.arange(-0.35, 0.36, 0.1), indexing="ij"), -1).reshape(-1, 2)
-        ok = self._empty(mid + ahead @ np.array([u, [-u[1], u[0]]]), 0.7)
+        side = np.array([u, [-u[1], u[0]]])
+        ok = any(self._empty(mid + np.stack(np.meshgrid(np.arange(near, 0.81, 0.1), np.arange(-0.35, 0.36, 0.1), indexing="ij"), -1).reshape(-1, 2) @ side, 0.7)
+                 for near in (0.40, 0.50))  # the nearest row shows from the head only
         self.log["base_waits"] += not ok
         return CREEP if ok else 0.0
 

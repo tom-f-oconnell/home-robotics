@@ -110,6 +110,7 @@ class Belief:
         self.bd.ctrl[:] = d.ctrl
         self.bd.qfrc_applied[:] = d.qfrc_applied
         self.bd.xfrc_applied[:] = d.xfrc_applied
+        self.pushed = d.qfrc_applied.copy(), d.xfrc_applied.copy()  # as both sides last had them
         self.refresh()
 
     # ------------------------------------------------------------------ the robot's own place
@@ -172,8 +173,7 @@ class Belief:
         c, s = np.cos(a), np.sin(a)
         vx, vy = bd.ctrl[self.vel[0]], bd.ctrl[self.vel[1]]
         d.ctrl[self.vel[0]], d.ctrl[self.vel[1]] = c * vx - s * vy, s * vx + c * vy
-        d.qfrc_applied[:] = bd.qfrc_applied
-        d.xfrc_applied[:] = bd.xfrc_applied
+        self._push()
         mujoco.mj_step(m, d)
         self._roll()
         if last:
@@ -181,11 +181,23 @@ class Belief:
         else:
             self._places()
 
+    def _push(self):
+        """Hand on the outside forces a script changed on the copy. All others stay as the real
+        simulation has them, so a thing in the scene that pushes itself (a cat, a dragged lid) can
+        write its force to the real data alone."""
+        for real, own, was in ((self.d.qfrc_applied, self.bd.qfrc_applied, self.pushed[0]),
+                               (self.d.xfrc_applied, self.bd.xfrc_applied, self.pushed[1])):
+            new = own != was
+            real[new] = own[new]
+            was[:] = own
+
     def refresh(self):
         """Bring the whole copy up to date, contacts and forces too."""
-        ctrl, q, x = self.bd.ctrl.copy(), self.bd.qfrc_applied.copy(), self.bd.xfrc_applied.copy()
+        self._push()
+        ctrl = self.bd.ctrl.copy()
         mujoco.mj_copyData(self.bd, self.bm, self.d)
-        self.bd.ctrl[:], self.bd.qfrc_applied[:], self.bd.xfrc_applied[:] = ctrl, q, x
+        self.bd.ctrl[:] = ctrl
+        self.pushed[0][:], self.pushed[1][:] = self.bd.qfrc_applied, self.bd.xfrc_applied
         self._grips()
         self._places()
 

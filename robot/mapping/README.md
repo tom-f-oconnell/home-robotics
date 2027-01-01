@@ -27,7 +27,7 @@ None of it reads anything from the simulator. A real robot needs the five calls 
   puts the walls in view somewhere other than on the map's walls, is now refused (`Slam._judge`, `Explorer._fit`).
 - **A large map is straightened at the end.** In a 108 m² house turning errors of a tenth of a degree added up to a map bent by 18 and 35 cm,
   with no single wrong match. Comparing pictures of the same corner taken at different times brings that down to 5 and 12 cm. Maps of smaller homes
-  were fine and got slightly blurred by it, so it only acts when a tenth of those comparisons are off by more than 5 cm (`tighten`).
+  were fine and got slightly blurred by it, so it only acts when a tenth of those comparisons are off by more than 3.5 cm (`tighten`).
 - **Forks and socks are seen by colour.** At 2 m the depth is rougher than a sock is high. A small patch that differs from the floor
   round it counts as a thing; shadows, rugs and the joints between floor boards don't (`odd_coloured`). What has the floor's own colour and
   is lower than about 4 cm is missed.
