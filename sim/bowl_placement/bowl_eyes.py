@@ -7,6 +7,7 @@ hand moves with the hand, and one that was let go of is believed to be where the
 Looks (`BowlEyes`), all with the head camera and robot/vision/bowls.py:
   rack()     three pictures from in front of the door, bowls lying any way round
   counter()  two pictures of the spot on the counter where a bowl was set down
+  LoadEyes   the counter look, for aharobot_loading.roll_over to take a bowl from there to the rack
   held()     one picture of a bowl in the hand, because it turns in the fingers when it is lifted
 
 Still from the simulator: which finger touches what, how far the rack is out, and for the book-keeping which
@@ -30,6 +31,9 @@ from vision.bowls import BowlFinder, right_depth  # noqa: E402
 from vision.camera import Camera  # noqa: E402
 from vision.landmarks import Eyes, _outline  # noqa: E402
 from vision.racks import rack_lines  # noqa: E402
+
+sys.path.insert(0, str(P.REPO / "sim" / "dishwasher_loading"))
+from dishwasher_loading import seeing  # noqa: E402
 
 al, g, scene = uo.al, uo.g, uo.scene
 ASIDE = (0.0, -0.15, 0.15)  # m, where it stands to look into the rack, as in see_racks.py
@@ -192,3 +196,33 @@ class BowlEyes:
         if ok:
             b.see(name, got.pos, got.R)
         return ok
+
+
+class LoadEyes(seeing.Eyes):
+    """Stands in for seeing.Eyes in aharobot_loading.py (al.EYES). That one finds any dish with a neural network; this one only bowls, with
+    the same finder as in the rack. Feeling for the rim and the rest are as they were."""
+
+    def __init__(self, eyes: BowlEyes, seed=0):
+        super().__init__(seed, drive_error=0.0)  # the wheels' errors are in the Belief
+        self.eyes = eyes
+
+    def _look(self, ctrl, env, item, moment):
+        if self.eyes.counter(item) != "level":
+            raise seeing.NotSeen(f"no bowl standing on the counter ({moment})")
+        b = self.eyes.b
+        self.pos, self.R = (x.copy() for x in b.own[b.nth[b.m.body(item).id]])
+        self.fresh, self.fit, self.seen_from = (item, moment), 1.0, None
+        return self.pos.copy(), self.R.copy()
+
+    def closing(self, m, d, side, planned):
+        super().closing(m, d, side, planned)
+        p, R = g.tcp_pose(m, d, side)
+        self.item and self.eyes.b.see(self.item, p + R @ self.rel[0], R @ self.rel[1])
+
+    def look(self, ctrl, env, item, moment):
+        self.item = item
+        return super().look(ctrl, env, item, moment)
+
+    def held(self, m, d, side, item):
+        self.eyes.held(item)
+        return g.grasp_transform(m, d, side, item)

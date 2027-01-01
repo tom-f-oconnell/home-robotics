@@ -520,10 +520,10 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
             t, h, y = SPOTS[bowl]
             spot = (t + AIM, h, XS[h][k], y)
             notes = []
-            P.put(m, d, k, np.array([al.STAGE[0] + spots[k][2] * 0.5, 0.17 + 0.5 * (spots[k][3] - y), scene.COUNTER_Z + 0.002]), np.eye(3))
+            put(k, np.array([al.STAGE[0] + spots[k][2] * 0.5, 0.17 + 0.5 * (spots[k][3] - y), scene.COUNTER_Z + 0.002]), np.eye(3))
             ctrl.run(0.5)
             if place == "down":
-                P.put(m, d, k, np.array([al.STAGE[0], 0.17, scene.COUNTER_Z + 0.002]) + [*np.random.default_rng([seed, k]).uniform([-0.10, -0.04], [0.10, 0.06]), 0], np.eye(3))
+                put(k, np.array([al.STAGE[0], 0.17, scene.COUNTER_Z + 0.002]) + [*np.random.default_rng([seed, k]).uniform([-0.10, -0.04], [0.10, 0.06]), 0], np.eye(3))
                 ctrl.run(0.5)
                 # aharobot_loading.py's way for hands that open wide enough
                 name = f"bowl_{k}"
@@ -535,9 +535,15 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
                 al.PLANNER, ctrl.planner = True, ArmPlanner(ctrl)  # without it the forearm swings into the open fingers
                 ctrl.planner.park("l")
                 al.rack_floor_top = (lambda up=on_tines(env, k, shape, DOWN[k]): up)
+                tr = al.Trial(name, "bowl")
                 try:
-                    tr = al.roll_over(ctrl, env, it, "bowl", al.Trial(name, "bowl"))
+                    if vision:
+                        al.EYES = be.LoadEyes(env.eyes, seed)
+                    al.roll_over(ctrl, env, it, "bowl", tr)
+                except be.seeing.NotSeen if vision else () as e:
+                    tr.notes.append(str(e))
                 finally:
+                    al.EYES = None
                     (al.rack_floor_top, al.PLANNER), ctrl.planner = was, None
                 uo.rest(ctrl, robot, "l")
                 stage, notes = "in" if tr.stage == "done" else tr.stage, [str(n) for n in tr.notes]
@@ -546,14 +552,16 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
                 if not stage.startswith(("no grip", "plan pick", "not held")):
                     break
             uo.rest(ctrl, robot, "r")
-            Rk = d.xmat[m.body(f"bowl_{k}").id].reshape(3, 3)
-            low = d.xpos[m.body(f"bowl_{k}").id][2] < scene.COUNTER_Z - 0.2
-            went_in[f"bowl_{k}"] = dict(load=stage, in_rack=bool(stage == "in" and low), load_tilt=round(P.tilt_of(Rk)), load_notes=notes)
+            q, Rk = real(k)
+            low = q[2] < scene.COUNTER_Z - 0.2
+            went_in[f"bowl_{k}"] = dict(load_looks=env.eyes.log if vision else None, load=stage, in_rack=bool(stage == "in" and low), load_tilt=round(P.tilt_of(Rk)), load_notes=notes)
+            if vision:
+                env.eyes.log = []
             if not went_in[f"bowl_{k}"]["in_rack"]:
-                P.put(m, d, k, np.array([-3.0 - 0.3 * k, -3.0, 0.01]), np.eye(3))
+                away(k)
             print(json.dumps(went_in[f"bowl_{k}"]), flush=True)
         for k in (0, 1):  # as the dishwasher would run
-            went_in[f"bowl_{k}"]["wash_tilt"] = round(P.tilt_of(d.xmat[m.body(f"bowl_{k}").id].reshape(3, 3)))
+            went_in[f"bowl_{k}"]["wash_tilt"] = round(P.tilt_of(real(k)[1]))
     look = lambda: env.eyes.rack([f"bowl_{k}" for k in (0, 1) if k not in gone])  # noqa: E731
     gone = {k for k in (0, 1) if load and not went_in[f"bowl_{k}"]["in_rack"]}
     for name in ("bowl_1", "bowl_0"):  # the one with its open side free first
@@ -642,6 +650,8 @@ def main():
     ap.add_argument("--hook", choices=("side", "back"), help="a lip on a finger of the low hand, to tip upside-down bowls up first")
     ap.add_argument("--aim", type=float, default=AIM)
     a = ap.parse_args()
+    if a.vision and a.load and a.place != "down":
+        ap.error("--vision --load only goes with --place down")
     globals()["AIM"] = a.aim
     variants.HOOK = a.hook
     for s in a.seeds:
