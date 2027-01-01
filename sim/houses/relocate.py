@@ -3,7 +3,7 @@
     python sim/houses/relocate.py outputs/houses/5_tall_onepost_0 [--times 8]
 
 It looks round, turning on the spot, until RTAB-Map recognises a place in the saved map. Then it is scored against where it
-really is. The wheels and the camera have other errors than while mapping. --moved N moves N of the loose things first.
+really is. The wheels and the camera have other errors than while mapping.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [p for p in (str(HERE), str(HERE.parents[1] / "robot" / "mapping")) if p not in sys.path]
 import house as hs  # noqa: E402
+from floor_map import put_right, stereo_offset  # noqa: E402
 from sim_base import SimBase, free_start  # noqa: E402
 from slam import Slam, compose, inverse, wrap  # noqa: E402
 
@@ -28,15 +29,19 @@ PANS = (0.0, math.radians(52), math.radians(-52))
 
 def find_itself(base, slam, turns=6, sure=2):
     """Pose on the map, and how many pictures it took; None if it recognised nothing. It wants `sure` recognitions that agree."""
-    said = []
+    said, squint = [], []
     for t in range(turns):
         for a in PANS:
             rgb, depth, f, cam = base.look(a)
+            c = stereo_offset(depth, f, cam)
+            squint += [c] if c is not None else []
+            depth = put_right(depth, float(np.median(squint)) if squint else 0.0)
             x = slam.add(rgb, depth, f, cam, base.odom, (0.01, 0.02))
             if x.seen:
                 said.append(compose(x.pose, inverse(base.odom)))  # where the wheels' zero is on the map: should stay put
                 near = [s for s in said if math.hypot(*(s - said[-1])[:2]) < 0.15 + 0.1 * t and abs(wrap(s[2] - said[-1][2])) < 0.1]
                 if len(near) >= sure:
+                    base.squint = float(np.median(squint)) if squint else 0.0
                     return x.pose, base.pictures
         if base.turn(math.radians(60)):
             base.turn(math.radians(-60))

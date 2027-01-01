@@ -10,6 +10,7 @@ The wheels' odometry goes in with every picture. Between pictures the robot goes
 
 from __future__ import annotations
 
+import math
 import os
 import subprocess
 from dataclasses import dataclass
@@ -24,7 +25,8 @@ PARAMS = {
     "Reg/Strategy": "0",  # match pictures, not clouds: stereo depth is too rough for the latter
     "RGBD/NeighborLinkRefining": "true",  # correct the wheels by what both pictures show
     "RGBD/ProximityBySpace": "true", "RGBD/ProximityMaxGraphDepth": "0",
-    "RGBD/OptimizeMaxError": "3",  # refuse a recognition that would bend the map more than the wheels allow
+    # a recognition that would bend the map more than the wheels allow counts for little
+    "Optimizer/Robust": "true", "RGBD/OptimizeMaxError": "0", "RGBD/LoopCovLimited": "true",
     "Vis/MinInliers": "25", "Vis/MaxDepth": "5", "Vis/FeatureType": "8", "Kp/DetectorStrategy": "8", "Kp/MaxFeatures": "800",
     "Kp/MaxDepth": "5", "Vis/MaxFeatures": "1500", "Vis/EstimationType": "1", "Vis/PnPReprojError": "2",
     "Mem/STMSize": "10", "Mem/ImagePreDecimation": "1", "Mem/NotLinkedNodesKept": "false",
@@ -68,7 +70,9 @@ class Slam:
             self._ask(f"param {k} {v}")
         self._ask(f"open {db} {how}")
         self.n = 100000 if how != "new" else 0  # numbers of its own for new pictures
-        self.last = None
+        self.last, self.odom, self.since, self.refused = None, None, 0.0, 0
+        self.check = None  # (new pose, the wheels' pose) -> whether what is in view fits the map at least as well from the new one
+        self.judge = how != "locate"
 
     def _ask(self, line, *blobs):
         self.p.stdin.write(line.encode() + b"\n" + b"".join(blobs))
@@ -88,7 +92,27 @@ class Slam:
         nums = [self.n, self.n, w, h, f, f, w / 2 - 0.5, h / 2 - 0.5, *L, *odom, max(sd[0], 1e-3), max(sd[1], 1e-3)]
         a = self._ask("add " + " ".join(f"{x:.9g}" for x in nums), np.ascontiguousarray(rgb[..., ::-1]).tobytes(), mm.tobytes())
         self.last = Fix(self.n, np.array([float(x) for x in a[5:8]]), int(a[2]) or int(a[3]), int(a[4]))
+        if self.judge:
+            self._judge(np.asarray(odom, float))
         return self.last
+
+    def _judge(self, odom):
+        """Floor boards look alike: a recognition can be off by exactly one board. One that would move the robot by more than its
+        wheels can have slipped since it last knew its place is refused, and so is one that `self.check` says doesn't fit the walls."""
+        x = self.last
+        if self.odom is not None:
+            self.since += math.hypot(*(odom - self.odom[0])[:2]) + 0.1 * abs(wrap(odom[2] - self.odom[0][2]))
+            was = compose(self.odom[1], compose(inverse(self.odom[0]), odom))  # where the wheels say it is
+            far, turn = math.hypot(*(x.pose - was)[:2]), abs(wrap(x.pose[2] - was[2]))
+            if x.seen:
+                much = far > 0.15 + 0.05 * self.since or turn > math.radians(4) + 0.03 * self.since
+                if much or (far > 0.06 and self.check is not None and not self.check(x.pose, was)):
+                    self.refused += 1
+                    a = self._ask("reject")
+                    x = self.last = Fix(x.id, np.array([float(v) for v in a[1:4]]), 0, x.inliers)
+                elif x.seen < x.id - 12:
+                    self.since = 0.0
+        self.odom = (odom, x.pose)
 
     def poses(self) -> dict:
         a = self._ask("poses")

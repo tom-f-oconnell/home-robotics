@@ -27,7 +27,7 @@ WANTED = {
     "litter box": (("a cat litter box", "an enclosed litter box"), 0.25, 0.75),
     "cat bowls": (("pet food bowls", "cat bowls on a mat"), 0.10, 0.65),
     "laundry basket": (("a laundry basket", "a plastic laundry basket"), 0.25, 0.90),
-    "folding table": (("a white folding table", "a plastic table"), 0.50, 1.6),
+    "folding table": (("a white plastic folding table with metal legs",), 0.50, 1.6),
     "dresser": (("a dresser", "a chest of drawers"), 0.35, 1.8),
     "bed": (("a bed",), 0.8, 3.6),
     "sink": (("a sink", "a bathroom sink"), 0.2, 1.0),
@@ -36,9 +36,13 @@ WANTED = {
     "trash can": (("a trash can", "a waste bin"), 0.15, 0.8),
     "sofa": (("a sofa", "a couch"), 0.8, 3.0),
 }
+# Where it may stand: its middle between these heights (m)
+HEIGHT = {"litter box": (0.0, 0.4), "cat bowls": (0.0, 0.2), "knife block": (0.5, 1.6), "laundry basket": (0.0, 0.7), "toilet": (0.1, 0.8),
+          "dishwasher": (0.1, 0.9), "folding table": (0.2, 0.9), "dresser": (0.1, 1.0), "bed": (0.1, 0.9), "sink": (0.3, 1.2)}
+
 # Asked as well, so that a cupboard isn't the best dishwasher in sight
 OTHERS = {k: ((f"a {k}",), 0.0, 9.0) for k in (
-    "chair", "kitchen counter", "dining table", "round table", "television", "door", "window", "house plant", "painting", "box", "garbage bag",
+    "chair", "kitchen counter", "wooden table", "toaster", "dining table", "round table", "television", "door", "window", "house plant", "painting", "box", "garbage bag",
     "side table", "desk", "shelf", "rug", "towel", "pillow", "sock", "shoe", "toy", "can", "fork", "plunger", "armchair", "lamp", "robot arm")}
 
 
@@ -73,7 +77,8 @@ def choose(shots, poses, most=70, step=0.5):
         tall = np.where(p[:, 2] > 0.08, 1, 0)
         near = (z < 2.2).astype(int)
         a, n_ = np.unique(np.c_[np.round(x / step), np.round(y / step), side, tall, near].astype(int), axis=0, return_counts=True)
-        sets[k] = {tuple(r): (3.0 if r[3] else 0.5) for r, m in zip(a, n_) if m >= 2}
+        # close up, and not the bare floor
+        sets[k] = {tuple(r): (3.0 if r[4] else 1.0) * (1.0 if r[3] else 0.1) for r, m in zip(a, n_) if m >= 2}
     out = []
     while sets and len(out) < most:
         k = max(sets, key=lambda k: sum(w * 0.35 ** seen.get(c, 0) for c, w in sets[k].items()))
@@ -98,8 +103,8 @@ def place(shot, box):
     p, z = points(sub, shot.f, shot.cam, step=step, far=5.5)
     if len(p) < 15:
         return None
-    lv = level(np.vstack([allp, p]), np.r_[allz, z])[len(allp):]
-    p = np.c_[p[:, :2], lv]
+    a, b, c = level(np.vstack([allp, p]), np.r_[allz, z])
+    p = np.c_[p[:, :2], p[:, 2] - a - b * p[:, 0] - c * p[:, 1]]
     up = p[:, 2] > max(0.02, 0.012 * float(np.median(z)) ** 2)
     if up.mean() > 0.15 and up.sum() > 12:  # the floor round it isn't part of it
         p, z = p[up], z[up]
@@ -140,7 +145,7 @@ def find(shots, poses, wanted=WANTED, others=OTHERS, pictures=70, least=0.08, lo
             c, sn = math.cos(q[2]), math.sin(q[2])
             m = np.c_[q[0] + c * v[:, 0] - sn * v[:, 1], q[1] + sn * v[:, 0] + c * v[:, 1], v[:, 2]]
             lo, hi = np.percentile(m, 4, 0), np.percentile(m, 96, 0)
-            hits.append(dict(k=k, box=b[i], p=p[i], lo=lo, hi=hi, edge=edge, cut=edge))
+            hits.append(dict(k=k, box=b[i], p=p[i], lo=lo, hi=hi, edge=edge, far=float(np.hypot(*((lo + hi) / 2 - [q[0], q[1], 0])[:2]))))
         if log and n % 10 == 9:
             log(f"  {n + 1} pictures searched, {len(hits)} sightings")
     return gather(hits, words, names, wanted)
@@ -163,6 +168,7 @@ def gather(hits, words, names, wanted) -> list:
         if best is not None and _same(best, h) > 0.35:
             best["hits"].append(h)
             whole = [x for x in best["hits"] if not x["edge"]] or best["hits"]
+            whole = sorted(whole, key=lambda x: x.get("far", 0.0))[:4]  # depth gets worse with distance
             best["lo"], best["hi"] = np.median([x["lo"] for x in whole], 0), np.median([x["hi"] for x in whole], 0)
         else:
             groups.append(dict(lo=h["lo"], hi=h["hi"], hits=[h]))
@@ -176,6 +182,9 @@ def gather(hits, words, names, wanted) -> list:
             lo, hi = words[nm][1:]
             if size < 0.6 * lo or size > 1.5 * hi:
                 s[i] *= 0.3
+            a, b = HEIGHT.get(nm, (-1, 9))
+            if not a <= (g["lo"][2] + g["hi"][2]) / 2 <= b:
+                s[i] *= 0.2
         o = np.argsort(-s)
         for i in o[:3]:  # it may be listed under a second name, marked down for the better one
             if names[i] not in wanted or s[i] < 0.10:

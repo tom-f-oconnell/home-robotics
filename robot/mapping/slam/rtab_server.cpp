@@ -35,6 +35,7 @@ int main() {
   out.precision(9);
   ParametersMap par;
   Rtabmap map;
+  Transform last = Transform::getIdentity();  // where the wheels put the last picture
   std::string line;
   while (std::getline(std::cin, line)) {
     std::istringstream in(line);
@@ -71,11 +72,17 @@ int main() {
       cov.at<double>(5, 5) = syaw * syaw;
       Transform odom(x, y, 0, 0, 0, yaw);
       map.process(data, odom, cov);
+      last = odom;
       const Statistics &s = map.getStatistics();
       auto d = s.data();
       auto it = d.find(Statistics::kLoopVisual_inliers());
       out << "add " << s.refImageId() << " " << s.loopClosureId() << " " << s.proximityDetectionId() << " " << (it == d.end() ? 0 : (int)it->second);
       yaw_out(out, map.getMapCorrection() * odom);
+      out << std::endl;
+    } else if (cmd == "reject") {  // forget what the last picture was recognised as
+      map.rejectLastLoopClosure();
+      out << "reject";
+      yaw_out(out, map.getMapCorrection() * last);
       out << std::endl;
     } else if (cmd == "poses") {
       std::map<int, Transform> poses;

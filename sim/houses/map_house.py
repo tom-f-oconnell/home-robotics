@@ -67,7 +67,7 @@ def score(h, e, st, start, body):
     tr = h.truth
     ny, nx = tr.height.shape
     gx, gy = np.meshgrid(tr.x0 + (np.arange(nx) + 0.5) * CELL, tr.y0 + (np.arange(ny) + 0.5) * CELL)
-    inv = inverse(start)
+    inv = inverse(e.start)
     c, s = math.cos(inv[2]), math.sin(inv[2])
     i = e.map.cell(np.stack([inv[0] + c * gx - s * gy, inv[1] + s * gx + c * gy], -1))
     ok = ((i >= 0) & (i < e.map.n)).all(-1)
@@ -143,7 +143,7 @@ def main():
     a.add_argument("--robot", default="tall_onepost")
     a.add_argument("--seed", type=int, default=0)
     a.add_argument("--junk", type=int, default=12)
-    a.add_argument("--pictures", type=int, default=260)
+    a.add_argument("--pictures", type=int, default=360)
     a.add_argument("--out", type=Path, default=Path("outputs/houses"))
     a = a.parse_args()
     out = a.out / f"{a.house}_{a.robot}_{a.seed}"
@@ -159,22 +159,28 @@ def main():
         st = e.run(most_pictures=a.pictures)
     finally:
         e.slam.close()
-    res, got = score(h, e, st, start, b.body)
+    first, start = start, compose(start, inverse(e.off))  # where the map's origin really is
+    e.start = start
+    res, got = score(h, e, st, first, b.body)
     res = dict(house=a.house, robot=a.robot, seed=a.seed, pictures=b.pictures, driven_m=round(e.total, 1), recognised=len(e.links),
-               wheels_alone_off_m=round(float(np.hypot(*(compose(start, b.odom) - b.true)[:2])), 2),
+               wheels_alone_off_m=round(float(np.hypot(*(compose(first, b.odom) - b.true)[:2])), 2),
                bumped_into=b.touched, ran_over=sorted(b.ran_over), minutes=round((time.time() - t0) / 60, 1), missing=h.missing, junk_n=a.junk) | res
     (out / "run.json").write_text(json.dumps(res, indent=1))
     (out / "real.json").write_text(json.dumps([dict(name=t.name, kind=t.kind, pos=t.pos.tolist(), half=t.half.tolist(), yaw=t.yaw, room=t.room)
                                               for t in h.things]))
     picture(h, e, got, out / "map.png")
+    import pickle
+
     import cv2
+
+    (out / "floor.pkl").write_bytes(pickle.dumps(dict(views=e.map.views, clear=e.map.clear, felt=e.map.felt, bold=e.map.bold, poses=e.poses)))
 
     for k, s in e.shots.items():
         cv2.imwrite(str(out / f"shots/{k:04d}.jpg"), s.rgb[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 93])
         cv2.imwrite(str(out / f"shots/{k:04d}.png"), s.depth)
     ids = sorted(e.shots)
     np.savez_compressed(out / "map.npz", state=st, x0=e.map.x0, start=start, ids=ids, poses=[e.poses.get(k, np.full(3, np.nan)) for k in ids],
-                        true=[e.true_at[k] for k in ids], f=[e.shots[k].f for k in ids], cam_p=[e.shots[k].cam[0] for k in ids],
+                        true=[e.true_at[k] for k in ids], odom=[e.shots[k].odom for k in ids], f=[e.shots[k].f for k in ids], cam_p=[e.shots[k].cam[0] for k in ids],
                         cam_R=[e.shots[k].cam[1] for k in ids], body=b.body, top=e.map.top)
     print(json.dumps(res))
 

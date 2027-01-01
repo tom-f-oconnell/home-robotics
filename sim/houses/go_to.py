@@ -1,0 +1,111 @@
+"""The robot is switched on in a house it has mapped and searched, and sent to one thing after another by name.
+
+    python sim/houses/go_to.py outputs/houses/5_tall_onepost_0 [dishwasher "litter box" ...]
+
+Needs map_house.py and find_things.py first. It finds itself on the map, drives up to each thing and turns to face it. Right is:
+the outline of its base stops within 1 m of the real thing, with the real thing's middle less than 15 degrees off straight ahead.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import pickle
+import shutil
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [p for p in (str(HERE), str(HERE.parents[1] / "robot" / "mapping"), str(HERE.parents[1] / "robot")) if p not in sys.path]
+import house as hs  # noqa: E402
+import yaml  # noqa: E402
+from explore import Explorer  # noqa: E402
+from find_things import ITEMS  # noqa: E402
+from relocate import find_itself  # noqa: E402
+from route import HEAD, STEP  # noqa: E402
+from sim_base import SimBase, free_start  # noqa: E402
+from slam import Slam, compose, inverse, wrap  # noqa: E402
+
+
+def stand_before(r, e, st, thing, gap=(0.35, 0.95)):
+    """The reachable place nearest by from which the robot faces the thing, close up, with nothing between."""
+    c, half = np.array(thing["location"]["pos"][:2]), np.array(thing["size_m"][:2]) / 2
+    xs, ys = r.f.centre(np.arange(r.N) * STEP, np.arange(r.N) * STEP)
+    X, Y = np.meshgrid(xs, ys)
+    off = np.hypot(np.maximum(np.abs(X - c[0]) - half[0], 0), np.maximum(np.abs(Y - c[1]) - half[1], 0))
+    best = None
+    for h in range(16):
+        turn = np.abs(wrap(np.arctan2(c[1] - Y, c[0] - X) - HEAD[h]))
+        ok = (off > gap[0]) & (off < gap[1]) & (turn < 0.22) & np.isfinite(r.dist3[h])
+        cost = np.where(ok, r.dist3[h] + 2.0 * off + 3.0 * turn, np.inf)
+        k = int(cost.argmin())
+        if np.isfinite(cost.flat[k]) and (best is None or cost.flat[k] < best[0]):
+            best = (cost.flat[k], np.ravel_multi_index((h, *np.unravel_index(k, cost.shape)), r.dist3.shape))
+    return best and best[1]
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("folder", type=Path)
+    a.add_argument("names", nargs="*")
+    a.add_argument("--seed", type=int, default=3)
+    a = a.parse_args()
+    run = json.loads((a.folder / "run.json").read_text())
+    real = json.loads((a.folder / "real.json").read_text())
+    start = np.load(a.folder / "map.npz")["start"]
+    known = {}
+    for t in yaml.safe_load((a.folder / "house_things.yaml").read_text())["items"]:
+        known.setdefault(t["name"], t)
+    h = hs.make_house(run["house"], run["robot"], run["seed"], run["junk_n"])
+    at = free_start(h, None, np.random.default_rng(a.seed), clear=0.72)
+    b = SimBase(h, at, seed=700 + a.seed)
+    db = a.folder / "go.db"
+    shutil.copy(a.folder / "home.db", db)
+    s = Slam(db, "locate")
+    got, n = find_itself(b, s)
+    if got is None:
+        print("does not know where it is")
+        return
+    e = Explorer(b, s, log=print, keep=False)
+    e.squint = getattr(b, "squint", 0.0)
+    f = pickle.loads((a.folder / "floor.pkl").read_bytes())
+    e.map.views, e.map.clear, e.map.felt, e.poses = f["views"], f["clear"], f["felt"], f["poses"]
+    e.fix, e.at_fix = got, np.array(b.odom, float)
+    e.map.bold = f["bold"]
+    rows = []
+    for name in a.names or ITEMS:
+        if name not in known or not any(t["name"] == name for t in real):
+            rows.append(dict(name=name, right=False, why="not found on the map" if name not in known else "not in this house"))
+            print(rows[-1], flush=True)
+            continue
+        ok = e.go(lambda r: stand_before(r, e, None, known[name]), name)
+        c = np.array(known[name]["location"]["pos"][:2])
+        for _ in range(2):  # face it
+            d = c - e.pose[:2]
+            e.turn(wrap(math.atan2(d[1], d[0]) - e.pose[2]))
+            e.see(add=False)
+        best = None
+        for t in real:
+            if t["name"] != name:
+                continue
+            p, half = np.array(t["pos"][:2]), np.array(t["half"][:2])
+            nose = compose(b.true, (b.body[1], 0, 0))[:2]
+            gap = float(np.hypot(*np.maximum(np.abs(nose - p) - half, 0)))
+            turn = abs(math.degrees(wrap(math.atan2(*(p - b.true[:2])[::-1]) - b.true[2])))
+            if best is None or gap < best[0]:
+                best = (gap, turn)
+        q = compose(inverse(start), b.true)
+        rows.append(dict(name=name, right=bool(ok and best[0] < 1.0 and best[1] < 15), arrived=ok, gap_cm=round(100 * best[0]), off_deg=round(best[1], 1),
+                         knows_its_place_cm=round(100 * math.hypot(*(e.pose - q)[:2]), 1), driven_m=round(e.total, 1)))
+        print(rows[-1], flush=True)
+    s.close()
+    db.unlink()
+    (a.folder / "go_to.json").write_text(json.dumps(dict(started_in=h.truth.room_of(*at[:2]), bumped=b.touched, ran_over=sorted(b.ran_over), trips=rows), indent=1))
+    print(f"{sum(r['right'] for r in rows)} of {len(rows)}; bumped into {b.touched or 'nothing'}, ran over {sorted(b.ran_over) or 'nothing'}")
+
+
+if __name__ == "__main__":
+    main()
