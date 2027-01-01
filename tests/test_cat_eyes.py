@@ -99,6 +99,17 @@ def test_the_wand_is_found_in_its_holder(robot):
     assert w.miss("cat_wand")[0] > 80
     assert w.look("cat_wand", turn=False)["cat_wand"]
     assert w.miss("cat_wand")[0] < 25
+    p, R = w.pose("cat_wand")  # a later look starts from there, and isn't led astray when a hand hides the handle
+    w.place("cat_wand", p + [0.02, -0.02, 0], R)
+    see = w.finders["cat_wand"]
+    import homebot.wand_eyes as we
+    whole = we.of_colour
+    we.of_colour = lambda rgb, c, **k: whole(rgb, c, **k) & (np.arange(len(rgb))[:, None] < np.nonzero(whole(rgb, c, **k))[0].mean())
+    try:
+        w.look("cat_wand", turn=False)
+    finally:
+        we.of_colour = whole
+    assert see.found and w.miss("cat_wand")[0] < 35
 
 
 @pytest.mark.parametrize("robot", ROBOTS)

@@ -321,10 +321,10 @@ class Explorer:
         v = st[i[:, 1], i[:, 0]]
         return not (v[:-4] == TAKEN).any()
 
-    def next_goal(self, st, r: Routes):
+    def next_goal(self, st, r: Routes, least=0.0):
         """The reachable pose from which an end of the known floor can be looked at, for the least driving per width of it."""
         best = None
-        e = self.edges(st)
+        e = [q for q in self.edges(st) if q[2] >= least]
         if not e or r.s0 is None:
             return None
         xs, ys = r.f.centre(np.arange(r.N) * STEP, np.arange(r.N) * STEP)
@@ -421,6 +421,20 @@ class Explorer:
             if not ok or not looks:  # don't ask for the same again
                 self.looked_up += [(*want[:2], a) for a in np.arange(-3, 3.1, 0.8)]
 
+    def back_to_start(self):
+        """The same look round as at the start. Otherwise a large map's first corner may hang on its rest by one short stretch of wheel turns."""
+        if math.hypot(*self.pose[:2]) < 1.0 or len(self.map.views) < 100:
+            return
+        self.redraw()
+        ok = self.go(lambda q: q.node(np.zeros(3)), "start")
+        if math.hypot(*self.pose[:2]) < 1.5:
+            for n in range(4):
+                if n and self.turn(math.pi / 2):
+                    break
+                for a in (-PAN / 2, PAN / 2):
+                    self.see(a)
+        self.log(f"  back at the start: {'ok' if ok else self.last}, {len(self.map.views)} pictures, {self.total:.0f} m")
+
     def run(self, most_goals=60, most_pictures=360, stop=None):
         self.map.clear.append((0.0, 0.0, 0.72))  # somebody put it down with room to turn round
         t0 = time.time()
@@ -429,6 +443,21 @@ class Explorer:
         for side in (1, 1, 1):
             self.turn(side * math.pi / 2)
             self.look_round((-PAN / 2, PAN / 2))
+        self.explore(most_goals, most_pictures, stop, t0)
+        self.inspect(most_pictures=most_pictures)
+        self.back_to_start()
+        # By now it has passed some ends of the floor again that it had given up, and a doorway may look open from here
+        n, self.given_up = len(self.goals), []
+        self.explore(most_goals, most_pictures + 140, stop, t0, least=0.8)
+        if len(self.goals) > n:
+            self.inspect(most_pictures=most_pictures + 140)
+        bold, self.map.bold = self.map.bold, False
+        st = self.redraw()
+        self.map.bold = bold
+        return st
+
+    def explore(self, most_goals, most_pictures, stop, t0, least=0.0):
+        """To one end of the known floor after the other, until none is left that it can get to."""
         for g in range(most_goals):
             if len(self.map.views) > most_pictures or (stop and stop()):
                 break
@@ -438,7 +467,7 @@ class Explorer:
                 if grow < 0 and r.s0 is not None:
                     continue
                 r = Routes(st, self.map, self.pose, self.b.body, grow)
-                goal = goal or self.next_goal(st, r)
+                goal = goal or self.next_goal(st, r, least)
             if goal is None and self.second_tries < 3:
                 # before it stops: what it bumped into counts as passable again, and it may try again where it couldn't get to
                 self.second_tries += 1
@@ -471,8 +500,3 @@ class Explorer:
                 self.given_up.append((x, y, len(self.map.views) + 15 if again else math.inf))
             self.log(f"  {g:2d} ({x:5.1f}, {y:5.1f}) {'ok ' if ok else self.last} +{gain * CELL**2:.1f} m2, {len(self.map.views)} pictures, "
                      f"{self.total:.0f} m, {time.time() - t0:.0f} s")
-        self.inspect(most_pictures=most_pictures)
-        bold, self.map.bold = self.map.bold, False
-        st = self.redraw()
-        self.map.bold = bold
-        return st
