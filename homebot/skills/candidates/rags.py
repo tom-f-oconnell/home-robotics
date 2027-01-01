@@ -1,5 +1,5 @@
-"""Candidates: take a fresh rag, dampen it at the tap without wringing, wipe a flat top with it, drop it in the robot's own tub, and
-empty that tub into the hamper. The rags and what is assumed about them: sim/household/cloth.py.
+"""Candidates: take a fresh rag, dampen it at the tap without wringing, wipe a flat top with it, put it in the tub on
+the robot's tray, and bring the used ones to the hamper. The rags and what is assumed about them: sim/household/cloth.py.
 
 One rag per wipe, none is rinsed or wrung: a rag gets a measured dose of water by how fast it is drawn through a thin stream."""
 
@@ -198,6 +198,135 @@ def _shut(ctx, lever, hand):
         if _turn_lever(ctx, lever, -3.0, hand):
             break
     return ctx.world.joint_deg(lever)
+
+
+# ------------------------------------------------------------------ used rags
+def _in_tub_poses(ctx, tub, k, rag=None):
+    """Hand poses, straight down, as [(position, rotation, opening)], best first. Without rag: where to let go of the k-th one. With it: ways to
+    pinch its gripped part as it lies there, across whichever of its sides are level, with room for the open fingers between the tub's walls."""
+    from household.cloth import GRIP_H, GRIP_T, GRIP_W, USED_HALF
+
+    p, R = ctx.world.pose(tub)
+    down, out = np.array([0, 0, -1.0]), []
+    if rag is None:
+        ways = [(p + R @ [(0.0, 0.020)[k % 2], 0.0, 0.110], R[:, 0], 0.0)]
+    else:
+        q, Q = ctx.world.pose(rag)
+        ways = []
+        for j, wide in sorted(enumerate((GRIP_W, GRIP_T, GRIP_H)), key=lambda a: a[1]):
+            w = Q[:, j] * [1, 1, 0]
+            if np.linalg.norm(w) < 0.6:
+                continue
+            w /= np.linalg.norm(w)
+            wide = float(np.abs(w @ Q) @ [GRIP_W, GRIP_T, GRIP_H])
+            for spare in (0.030, 0.016):  # as wide open as the tub's walls allow, and shifted away from a wall the rag lies against
+                opening = min(wide + spare, 0.066)
+                side = np.abs(R.T @ w)[:2] * (opening / 2 + 0.012) + np.abs(R.T @ np.cross([0, 0, 1.0], w))[:2] * 0.010  # half the room the open fingertips take
+                most = np.array(USED_HALF) - 0.0045 - side
+                off = (R.T @ (q - p))[:2]
+                shift = R[:, :2] @ (np.clip(off, -most, most) - off)
+                if np.all(most > 0) and abs(shift @ w) < spare / 2 - 0.003 and np.linalg.norm(shift) < 0.018:
+                    at = q + shift
+                    ways.append(([at[0], at[1], max(q[2], p[2] + 0.0195)], w, opening))  # the fingers reach 15 mm past the point between them
+                    break
+    for at, w, opening in ways:
+        for off in (0, 20, -20, 40, -40) if rag else (0,):  # the fingers turn a soft thing straight between them
+            for turn in (1, -1):
+                F = tcp_frame(down, turn * (rot_about([0, 0, 1.0], np.radians(off)) @ w))
+                out.append((np.asarray(at) + 0.006 * F[:, 0], F, opening))
+    return out
+
+
+def _into_tub(ctx, hand, poses, carried=(), ignore=()):
+    """Swing the arm over the tub for the first of poses that it can make. Returns (joint waypoints down in two legs, opening), or None."""
+    r = ctx.robot
+    for p, F, opening, gap in [(*o, g) for g in (0.012, 0.001, -0.004) for o in poses]:  # the tub counts as part of the robot: near its thin walls, or bending one a little, if there is no better way
+        got = r.arm_line(hand, [(p + [0, 0, 0.22], F), (p + [0, 0, 0.03], F), (p, F)], ignore=[*carried, *ignore], step=0.03, self_gap=gap, joint_step=0.5, tries=12)
+        if got and (r.swing_to(hand, got[0][-1], carried=carried) or r.swing_to_pose(hand, None, 1.5, carried=carried, joints=got[0][-1])):
+            return got, opening
+    return None
+
+
+@skill(start="a hand holds a used rag", success="the rag lies in the robot's own tub and the hand is empty", recovery="empty the tub first",
+       hands="one", status="candidate", tags=("cloth", "put"))
+def drop_used_cloth(ctx, hand: str = "right", tub: str = "used_rags"):
+    """Put a used rag in the open tub on the robot's tray: straight down until most of it is inside, and let go."""
+    r, rag = ctx.robot, _rag_in(ctx, hand)
+    used = ctx.memory.setdefault("used_rags", [])
+    room = len(used) < ctx.tools.get(tub)["holds"]
+    if rag is None or not room:
+        return SkillResult(False, [Check("start_rag_in_hand", rag is not None, source="robot"), Check("room_in_tub", room, source="robot")], "start:no_rag" if room else "start:tub_full")
+    _back_off(ctx, 0.25)
+    there = [b for u in used for b in item_bodies(ctx, u)] + list(item_bodies(ctx, tub))
+    got = _into_tub(ctx, hand, _in_tub_poses(ctx, tub, len(used)), item_bodies(ctx, rag), there)
+    if got is None:
+        return SkillResult(False, [Check("arm_way_clear", False, str(r.last_unreachable)[:120], source="robot")], "drop_used:no_way")
+    legs = got[0]
+    r.glide(hand, legs[1] + legs[2], 2.0)
+    r.wait(0.5)
+    r.set_gripper(hand, r.gripper_opening(hand) + 0.02, 0.6)
+    r.wait(0.3)
+    ctx.memory["held"].pop(hand, None)
+    used.append(rag)
+    r.aboard = (*r.aboard, *item_bodies(ctx, rag))
+    r.glide(hand, legs[2][::-1] + legs[1][::-1], 1.2)
+    tuck_rag(ctx, hand)
+    return SkillResult.from_checks([Check("in_tub", _in_tub(ctx, rag, tub), rag, None, "sim_state", real_robot="head camera looks into the tub")], "drop_used:")
+
+
+def _in_tub(ctx, rag, tub):
+    from household.cloth import USED_HALF, USED_H
+
+    p, R = ctx.world.pose(tub)
+    v = R.T @ (ctx.world.pose(rag)[0] - p)
+    return bool(np.all(np.abs(v[:2]) < USED_HALF) and 0 < v[2] < USED_H + 0.03)
+
+
+@skill(start="the right hand is empty; used rags lie in the tub", success="every used rag lies in the hamper", recovery="take the rest by hand",
+       hands="one", status="candidate", tags=("cloth", "laundry"))
+def empty_used_cloths(ctx, hamper: str = "laundry_hamper", hand: str = "right", tub: str = "used_rags"):
+    """Take the used rags out of the tub, the last one in first, and drop them into the hamper. A hand that comes up with two at once brings both."""
+    from homebot.skills.tidy import put_in
+
+    r, used, out = ctx.robot, ctx.memory.setdefault("used_rags", []), {}
+    for rag in used[::-1]:
+        if rag not in used:
+            continue  # came along with another
+        for _ in range(3):
+            there = [b for u in used for b in item_bodies(ctx, u)] + list(item_bodies(ctx, tub))
+            if not _in_tub(ctx, rag, tub):
+                out[rag] = "not in the tub"
+                break
+            tuck_rag(ctx, hand)
+            got = _into_tub(ctx, hand, _in_tub_poses(ctx, tub, 0, rag), (), there)
+            if got is None:
+                q, Q = ctx.world.pose(rag)
+                T, B = ctx.world.pose(tub)
+                out[rag] = f"no way: {str(r.last_unreachable)[:100]}, lies at {(1000 * B.T @ (q - T)).round().tolist()} mm, axes {(B.T @ Q).round(1).tolist()}"
+                break
+            legs, opening = got
+            r.set_gripper(hand, opening, 0.3)
+            r.glide(hand, legs[1] + legs[2], 2.0)
+            r.close_gripper(hand)
+            ctx.memory.setdefault("held", {})[hand] = rag
+            r.glide(hand, legs[2][::-1] + legs[1][::-1], 1.5)
+            up = [u for u in used if not _in_tub(ctx, u, tub)]
+            took = [rag] + [u for u in up if u != rag]
+            entry = ctx.tools.get(rag)
+            entry["attached_bodies"] = [b for u in took[1:] for b in item_bodies(ctx, u)]
+            if rag in up and all(c.passed for c in holding_checks(ctx, rag, [hand])):
+                r.aboard = tuple(b for b in r.aboard if not any(b in item_bodies(ctx, u) for u in took))
+                res = put_in(ctx, rag, hamper)
+                for u in took:
+                    out[u] = "in" if ctx.world.inside(u, hamper) else res.failure or "missed the hamper"
+                    used.remove(u)
+                entry.pop("attached_bodies")
+                break
+            entry.pop("attached_bodies")
+            ctx.memory["held"].pop(hand, None)
+            r.set_gripper(hand, 0.06, 0.4)
+            out[rag] = "not gripped"
+    return SkillResult.from_checks([Check("used_rags_in_hamper", all(v == "in" for v in out.values()), out, "all", "sim_state", real_robot="head camera looks into the hamper")], "empty_used:", {"rags": out})
 
 
 # ------------------------------------------------------------------ wiping
