@@ -82,7 +82,7 @@ def straighten(folder, h):
 def main():
     for folder in map(Path, sys.argv[1:]):
         run = json.loads((folder / "run.json").read_text())
-        r = straighten(folder, hs.make_house(run["house"], run["robot"], run["seed"], run["junk_n"]))
+        r = straighten(folder, hs.again(run))
         on = lambda q: sum((j["on_map"] or 0) >= 0.3 for j in q["junk"].values())  # noqa: E731
         for name, q in (("as driven", r.get("as_driven", r)), ("now", r)):
             print(folder.name, name, {k: q[k] for k in SCORES[:-1]}, f"junk on the map {on(q)} of {len(q['junk'])}", flush=True)

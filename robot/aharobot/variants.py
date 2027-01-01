@@ -107,7 +107,8 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
               wrist_limit: float | None = None, riser: float | None = None,
               riser_arms: str | None = None, tray: bool | None = None, cover: bool | None = None) -> mujoco.MjSpec:
     """The robot on its own. `lift_extra`, `gripper`, `riser`, `riser_arms` and `tray` override the named robot's.
-    cover: skirts round the base and a steep roof over the back of it, to keep a cat out (default: $HOMEBOT_COVER == "1").
+    cover: skirts round the base and a steep roof over the back of it, to keep a cat out (default: $HOMEBOT_COVER,
+        "1" for the one that goes with the stock casters, "axle" for the longer one over the pivoting rear axle; only its shape, not the axle).
 
     riser (m) puts the arms in riser_arms ("r", "l" or "rl") that far above their lift
     carriages, on posts.
@@ -134,9 +135,9 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
     with_tray = r.tray if tray is None else tray
     if with_tray:
         _tray(spec)
-    covered = os.environ.get("HOMEBOT_COVER") == "1" if cover is None else cover
+    covered = cover_outline() if cover is None else COVER_OUTLINE if cover is True else cover_outline(cover)
     if covered:
-        _cover(spec, roof=not with_tray)
+        _cover(spec, covered, roof=not with_tray)
     if gripper == "clothes_jaws":
         _pads(spec, "r", size=(0.0125, 0.06, 0.004), tip=0.015, mass=0.02)
     elif gripper != "stock":
@@ -154,7 +155,7 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
             spec.actuator(f"{s}6").ctrlrange = [-wrist_limit, wrist_limit]
     spec.camera("head_cam").fovy = HEAD_FOVY[head_camera()]
     if os.environ.get("HOMEBOT_REAR_CAM") == "1":  # HYPOTHETICAL: a second base camera, at the back, for reversing with a cat about
-        spec.body("base_link").add_camera(name="rear_cam", pos=[COVER_OUTLINE[-1][0] - 0.005 if covered else -0.60, 0, 0.40 if covered and not with_tray else 0.17], xyaxes=[0, 1, 0, -np.sin(0.17), 0, np.cos(0.17)], fovy=60)
+        spec.body("base_link").add_camera(name="rear_cam", pos=[covered[-1][0] - 0.005 if covered else -0.60, 0, 0.40 if covered and not with_tray else 0.17], xyaxes=[0, 1, 0, -np.sin(0.17), 0, np.cos(0.17)], fovy=60)
     return spec
 
 
@@ -222,16 +223,46 @@ def _riser(spec, h: float, arms: str):
 # everything behind the lifts: the brace and the electronics box fit under it, and a cat can't settle on its sides (45 to 49 degrees).
 # In front of it, under the lifts, the base stays as low as it was. Outline: left half, front to back.
 COVER_OUTLINE = ((0.091, 0.298), (-0.30, 0.298), (-0.40, 0.334), (-0.545, 0.334), (-0.605, 0.25))
-COVER_OUTLINE_AXLE = ((0.091, 0.298), (-0.41, 0.298), (-0.51, 0.334), (-0.655, 0.334), (-0.69, 0.285))  # with the pivoting axle of robot/cad/rear_axle
+COVER_OUTLINE_AXLE = ((0.091, 0.298), (-0.63, 0.298), (-0.688, 0.21))  # with the pivoting axle of robot/cad/rear_axle, whose casters are further in
 COVER_GAP, ROOF_FRONT, ROOF_EAVES, ROOF_RIDGE = 0.025, -0.115, 0.20, 0.535
 COVER_KG = 4.0  # est., see docs/safety.md
 COVER_FRICTION = 0.3
 
 
-def _cover(spec, roof: bool = True):
+CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))  # the bare base: x from, to; y from, to (aharobot.xml base_chassis)
+
+
+def cover_outline(which: str | bool | None = None):
+    """The outline of the cover in use (default: $HOMEBOT_COVER), or None without one."""
+    which = os.environ.get("HOMEBOT_COVER") if which is None else which
+    return {"1": COVER_OUTLINE, "axle": COVER_OUTLINE_AXLE}.get(which or "")
+
+
+def base_extent():
+    """((x0, x1), (y0, y1)) of the base with the cover in use: what scripts that plan where it stands have to keep clear."""
+    line = cover_outline()
+    if line is None:
+        return CHASSIS
+    y = max(q[1] for q in line)
+    return (line[-1][0], line[0][0]), (-y, y)
+
+
+def base_points():
+    """(x, y) of points on the base as it is now, close enough together that nothing it stands on is missed."""
+    import numpy as np
+
+    line = cover_outline()
+    if line is None:
+        return tuple(q.ravel() for q in np.meshgrid(np.linspace(*CHASSIS[0], 6), np.linspace(*CHASSIS[1], 5), indexing="ij"))
+    half = np.array([*line, (line[-1][0], 0.0)])
+    half = np.concatenate([np.linspace(a, b, 8) for a, b in zip(half[:-1], half[1:])] + [np.linspace((line[0][0], 0.0), half[0], 4)])
+    return np.r_[half[:, 0], half[:, 0]], np.r_[half[:, 1], -half[:, 1]]
+
+
+def _cover(spec, outline, roof: bool = True):
     """Skirts all round and, unless there is a tray, the roof. Solid inside: behind thin panels the stand-in cat's head got stuck in the slot."""
     base = spec.body("base_link")
-    line = list(COVER_OUTLINE)
+    line = list(outline)
     back = [(ROOF_FRONT, line[0][1])] + [p for p in line if p[0] < ROOF_FRONT]
     both = lambda pts, z: [(x, s * y, z) for x, y in pts for s in (-1, 1)]  # noqa: E731
     solids = {"cover_skirt": both(line, COVER_GAP) + both(line, ROOF_EAVES)}

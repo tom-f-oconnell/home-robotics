@@ -3,10 +3,14 @@
 Is Amazon cheaper for the parts in the [buying guide](../BUYING_GUIDE.md) (`tall_onepost`)? Amazon prices read on 2027-01-01 through SerpApi's Amazon search.
 They were looked up without a login, so yours may differ a little. They leave out sales tax.
 
-**Short answer: it's cheaper for small electrical parts and hardware, about $70 in total, and not for the big items.**
-Servos and the battery cost about the same. The lift slides, wheel motors, cameras and stepper drivers cost more.
+**Short answer:** buy small electrical parts and hardware there, and not the big items. The guide now uses Amazon wherever it's cheaper or about the same.
+The lift slides, wheel motors, wrist cameras and stepper drivers cost more there. Swaps save roughly $80 against the other shops' listed prices, before those shops' shipping, but several prices
+that the guide had guessed were too low, so its total stays about the same.
 
-"Elsewhere" is the guide's price for the whole quantity. Shipping there is extra unless noted, and I mostly couldn't see it. The Amazon prices ship free,
+**Correction, 2027-01-01 18:30 UTC.** The first version of this check wasn't complete. It switched only nine parts, left others on the dearer shop or on a guessed price although the Amazon price was known,
+and never looked up the 12 V adapter, fuses, M2 screws, USB cables or jumper wires. Tom noticed because the adapter, already bought on Amazon for $18.02, was still listed at $25.
+
+"Elsewhere" is the earlier price for the whole quantity. Shipping there is extra unless noted, and I mostly couldn't see it. The Amazon prices ship free,
 some only on orders over $35.
 
 ## Cheaper on Amazon: buy these there
@@ -26,7 +30,20 @@ The [buying guide](../BUYING_GUIDE.md) uses these, with the earlier shop as the 
 | AXK2035 bearings with washers | 8 | $18 | **$13.98** | [4 sets](https://www.amazon.com/dp/B0F4X2QCFP) | Two packs |
 | **Total** | | **$267** | **$193** | | |
 
+## Found in the second pass: also on Amazon now
+
+| Part | Elsewhere | Amazon |
+| --- | --- | --- |
+| 12 V, 5 A adapter (**ordered**) | $25 Adafruit, $21.99 Walmart | [$18.02 paid, HitLights](https://www.amazon.com/dp/B0FKN57K2Y) |
+| Blade fuses, 8 | $3.12 plus shipping | [$6.59 for 60](https://www.amazon.com/dp/B0FRYF2D4V) |
+| M2x6 and M2x8 screws, steps 1 and 3 | $6.18 plus shipping | [$8.99, 990-piece kit](https://www.amazon.com/dp/B0GRVH63V5) |
+| M2x6 countersunk, 100 | $8 (est.) | [$6.99](https://www.amazon.com/dp/B0CG4SRSB6) |
+| USB-C cables, 3 | $15 (est.) | [$4.88 each](https://www.amazon.com/dp/B085SBKFJR) |
+| Jumper wires, 2 packs | $5.90 plus shipping | [$4.59 for 40](https://www.amazon.com/dp/B0BRTJQZRD) |
+
 ## About the same: Amazon saves an order
+
+The guide uses Amazon for these too, except the servos after step 1, the battery and the brake.
 
 | Part | Qty | Elsewhere | Amazon | Listing and notes |
 | --- | --- | --- | --- | --- |
@@ -56,9 +73,9 @@ The [buying guide](../BUYING_GUIDE.md) uses these, with the earlier shop as the 
 | Waveshare servo driver | 3 | $16 each | [$24.99 each](https://www.amazon.com/dp/B09SZ41RJW). For step 1's single board, shipping from Waveshare may cancel the difference |
 | Victron IP22 24 V 8 A charger | 1 | $146 | Unavailable. The [IP65 model](https://www.amazon.com/dp/B07FGFRMCX) is $143.09, which isn't worth switching for |
 | M8x30 screws, 50 | 1 | $18 | [$168.29](https://www.amazon.com/dp/B00BNCAJQE) |
-| XT30 connectors, 10 pairs | 1 | $4.99 | [$8.99](https://www.amazon.com/dp/B07CTRH86M) |
+| XT30 connectors, 10 pairs | 1 | $4.99 plus shipping | [$8.99](https://www.amazon.com/dp/B07CTRH86M). Used anyway, because HobbyKing's shipping probably costs more than the difference |
 
-WAGO 221-415: the 10 pack showed no price; [25 cost $21.99](https://www.amazon.com/dp/B0107SYYGU). Not looked up: the capacitors and dock contacts (DigiKey), single fuses, M2 screws, jumper wires, USB cables and ring terminals, which cost little.
+WAGO 221-415: the 10 pack showed no price; [25 cost $21.99](https://www.amazon.com/dp/B0107SYYGU). Not looked up: the capacitors and dock contacts (DigiKey), the CAN adapter's USB cable and the brackets.
 
 ## Tempting, but check first
 
@@ -70,7 +87,7 @@ WAGO 221-415: the 10 pack showed no price; [25 cost $21.99](https://www.amazon.c
 
 ## Real prices for the guide's Amazon rows
 
-The guide guessed these. Together they come to about $389 instead of $372.
+The guide guessed these at first, and now uses the real prices. Together they come to about $389 instead of $372.
 
 | Part | Guide | Amazon |
 | --- | --- | --- |
@@ -87,16 +104,34 @@ The guide guessed these. Together they come to about $389 instead of $372.
 
 ## Optional parts, not in the guide's total
 
-- [Lift power-loss relays](../sim/safety/README.md), 24 V **DC** coil, with sockets: [2 for $13.99](https://www.amazon.com/dp/B09B1MZKYQ) against $23. Resistors are separate.
 - [Rear axle](../README.md#optional-bigger-casters-and-a-pivoting-rear-axle): cheaper for the small parts, with [2 KP004 bearings at $8.99](https://www.amazon.com/dp/B0BJ68J9S7) against $16 (est.)
   and [2 SHF20 clamps at $11.89](https://www.amazon.com/dp/B07RKZN879) against $14. Dearer for the [6061 bar at $86.69](https://www.amazon.com/dp/B01M10GK4O) against $51, though that listing has sold.
+
+## Safety plan parts
+
+For the [safety plan](safety.md#parts), which now uses the Amazon ones marked "yes". That brings it from about $225 to about $190.
+
+| Part | Elsewhere | Amazon | Swap? | Why |
+| --- | --- | --- | --- | --- |
+| 18 lever switches | $39, [Pololu](https://www.pololu.com/product/1405) | [2 packs of 10, $13.98](https://www.amazon.com/dp/B07NZZXNP9) | **Yes** | Same size and type, 19 mm lever against 18.5 mm, 4.6 stars from 799. Neither page gives the pressing force or the hole spacing, so measure before printing mounts and test every one |
+| 2 lift relays with sockets | $23 delivered | [$12.99](https://www.amazon.com/dp/B07QXXNGHR) | **Yes** | States 10 A at 28 V DC. The [$13.99 pair](https://www.amazon.com/dp/B09B1MZKYQ) I listed here before gives only an AC rating |
+| 4.7 ohm, 10 W resistors | a few dollars, est. | [10 for $6.69](https://www.amazon.com/dp/B0FG25PNPX) | **Yes** | Four are needed |
+| Varistors | a few dollars, est. | [12 for $9.12 delivered](https://www.amazon.com/dp/B0GWCXNKJS) | Not yet | The type has to be chosen first ([why](../sim/safety/README.md)) |
+| 24 V, 40 A relay for the base | $12 | [2 for $8.99](https://www.amazon.com/dp/B089NFSP21) | **Yes** | The same pack as in the buying guide |
+| Rear camera | $25, est. | [$18.99](https://www.amazon.com/dp/B0CNCSFQC1) | **Yes** | 103 degrees across, 1080p, Linux, 4.3 stars from 193. By calculation about 70 degrees up and down, and the plan needs 60 |
+| Tower light with buzzer, 12 V | [$27.50](https://www.adafruit.com/products/2993) | [$22.00](https://www.amazon.com/dp/B086WTFF1D), [$29.99](https://www.amazon.com/dp/B0HQCFQ668) | No | The buzzer must work separately from the lights. Adafruit's page says it does. Here only the $29.99 one says so, and it has no reviews |
+| INA228 current sensor | [$14.95](https://www.sparkfun.com/sparkfun-current-sensor-ina228-qwiic.html) | [$17.99](https://www.amazon.com/dp/B0GX5HM4X3) | No | Dearer, and doesn't mention an external shunt, which SparkFun's has connections for |
+| 50 A, 75 mV shunt | about $10, est. | [$9.39](https://www.amazon.com/dp/B07MKMSXYB) | Same | One left in stock |
+| 2 hardboard sheets, 2 x 4 ft | [Home Depot](https://www.homedepot.com/p/206120948), price not shown | [$60.99 for 2 in ABS](https://www.amazon.com/dp/B0H142CJG2) | No | No full-size hardboard found on Amazon. The plastic alone costs more than the whole $55 cover |
+| Rubber for the flap | part of the $55 | [4 in x 10 ft, $7.99](https://www.amazon.com/dp/B0C6LKPMDL) | Fine | One roll goes round the base (about 2.8 m / 9.2 ft) |
+| Foam under the arms | $10, est. | [2 sheets, 1 in thick, $11.98](https://www.amazon.com/dp/B0GW79PX35) | Not yet | It has to squash by 12 mm under a light touch, and no listing says how soft it is. Feel it in a shop |
 
 ## How the prices were looked up
 
 These steps worked on 2027-01-01 from a Claude Code cloud session, and should work for other projects.
 
 **Why not Amazon directly:** its `robots.txt` refuses Claude's tools by name, and ordinary web search finds listings but not prices. [SerpApi](https://serpapi.com/) sells Amazon search results
-as data. Its free plan gives 250 searches a month, and this check used about 100.
+as data. Its free plan gives 250 searches a month, and this check used about 180 in all.
 
 ### Setup, once
 

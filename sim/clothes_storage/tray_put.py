@@ -29,10 +29,12 @@ HOLD_N = 3, 10  # N, on the garment while the tray is in the air: enough against
 TRACE = False
 HOLD = True  # hold the garment on the tray from before it tilts, where the left arm can
 FINGER_MID = np.array([-0.006, 0, 0])  # the middle of the fingers' width (2 cm), in the hand's frame
+TOO_HARD, LIFTED = 30, -0.8  # N, above this the pressing hand gives way at once: at 80 N and more trousers were pushed 8 to 11 cm sideways; how far up, times REACH_DOWN
 TIPS = 4  # degrees the tray may tip under the fingertips before both hands level it again
+INSIDE_HEAVY = 0.20  # first for trousers and sweaters: pressed near its far end, the tray gives way until they slide off; pressing harder makes that worse
 INSIDE = 0.08, 0.13, 0.03  # m from the tray's far end, where the fingertips may hold the garment
 DEEPER = 0.037  # m the pressing hand can go below where the garment's top should be
-OFF, LOW = 0.07, 0.05  # m
+OFF, OFF_BELOW, LOW = 0.07, 0.10, 0.05  # m; OFF_BELOW: under a drawer whose handles stick out 4.5 cm, which at 7 cm caught the fold's end
 ABOVE = 0.28  # the level tray comes in this far above where it will lie
 
 
@@ -56,6 +58,12 @@ def rx(a):
     return np.array([[1, 0, 0], [0, np.cos(a), np.sin(a)], [0, -np.sin(a), np.cos(a)]])
 
 
+def reaches_over(w):
+    """m the fold on the tray reaches further past the tray's far end than planned, as it lies on the table: folds land up to 1 cm off and askew."""
+    far = max((w.d.geom_xpos[i] + np.abs(w.d.geom_xmat[i].reshape(3, 3)) @ w.m.geom_size[i])[1] for i in range(w.m.ngeom) if (w.m.geom(i).name or "").startswith("garment_g"))
+    return float(np.clip(far - w.d.xpos[w.m.body("tray").id][1] - dr.TRAY_BEYOND, 0, 0.03))
+
+
 def tray_path(w, spot):
     """[(position of the tray's far end, slope)], and the index where it lies in the drawer."""
     o, _ = w.drawer_pose(spot.drawer)
@@ -77,7 +85,7 @@ def tray_path(w, spot):
         if c[1] + half[1] < near + 0.03 and abs(c[0] - o[0] - spot.pos[0]) < half[0] + dr.turned_size(size, spot.facing)[0] / 2:
             over.append((c[1] + half[1], c[2] + half[2] + 0.006))
     slope = lambda y: max(np.arctan2(z - floor, y - at) for at, z in over)  # noqa: E731
-    back = y0 - OFF  # it comes down in front of the closed drawers above, and then goes in under them
+    back = y0 - (OFF_BELOW if spot.drawer else OFF) - reaches_over(w)  # it comes down in front of the closed drawers above, and then goes in under them
     out = [(np.array([x, back, floor + ABOVE]), a) for a in np.linspace(0, slope(back), 5)]
     out += [(np.array([x, back, floor + h]), slope(back)) for h in np.linspace(ABOVE, LOW, 8)[1:]]
     out += [(np.array([x, y, floor + LOW]), slope(y)) for y in np.linspace(back, y0, 4)[1:]]
@@ -283,7 +291,11 @@ def palm_near(w, d2, room=0.035):  # the tray may hang 5 to 10 degrees steeper t
     body = m.body_parentid[m.body(g.FINGERS[P][0]).id]
     hand = [i for i in range(m.ngeom) if m.geom_bodyid[i] == body and m.geom_contype[i] | m.geom_conaffinity[i]]
     ft = np.zeros(6)
-    return any(mujoco.mj_geomDistance(m, d2, i, m.geom(f"garment_g{j}").id, room, ft) < room for i in hand for j in range(dr.SEGMENTS))
+    near = lambda geoms, room: any(mujoco.mj_geomDistance(m, d2, i, j, room, ft) < room for i in hand for j in geoms)  # noqa: E731
+    tray = m.body("tray").id
+    # beside a small piece the hand would meet the tray, before the fingertips reach the cloth
+    return near([m.geom(f"garment_g{j}").id for j in range(dr.SEGMENTS)], room) or near(
+        [j for j in range(m.ngeom) if m.geom_bodyid[j] == tray and m.geom_contype[j] | m.geom_conaffinity[j]], 0.008 + dr.TYPES[w.kind][0][2] + 0.005)
 
 
 def follow(w, d2, c2, base, qs, way, down, put, why=None):
@@ -291,12 +303,16 @@ def follow(w, d2, c2, base, qs, way, down, put, why=None):
     [(on it, pressing) for steps 0 to down], the one above it at step 0, and where on the tray and how the hand is; None if there's no way."""
     why = Counter() if why is None else why
     top = dr.TYPES[w.kind][0][2] + pa.TIP + 0.008
-    for inside in INSIDE:
+    wide = dr.turned_size(dr.TYPES[w.kind][0], w.tray)[0]
+    # a small piece is held in its middle: near an edge the fingertips miss it, or it slips out from under them
+    deep = dr.turned_size(dr.TYPES[w.kind][0], w.tray)[1] - dr.TRAY_BEYOND  # of it on the tray
+    heavy = dr.TYPES[w.kind][2] > 0.3
+    for inside in dict.fromkeys(min(v, deep / 2 if v == INSIDE[0] else deep - 0.03) for v in ((INSIDE_HEAVY, *INSIDE) if heavy else INSIDE)):
         for tip in np.radians((0, 20, 40, 55)):
             far = 0  # hand poses out of reach
             for turn in (0.0, np.pi / 2, np.pi / 4, -np.pi / 4):
                 R0 = g.tcp_frame(np.array([0, np.sin(tip), -np.cos(tip)]), np.cos(turn) * X + np.sin(turn) * Y)
-                for dx in (0, 0.04, -0.04, 0.08, -0.08) if far < 12 else ():
+                for dx in [v for v in (0, 0.04, -0.04, 0.08, -0.08) if abs(v) <= max(0, wide / 2 - 0.02)] if far < 12 else ():  # on the garment, not beside it
                     for turns in (True, False):  # the hand tilts with the tray, or keeps its direction
                         g._set_base(w.m, d2, *base)
                         last, out = None, []
@@ -474,7 +490,7 @@ def at_left(q, deep):
 
 def held(n, deep):
     """How deep to press next, from the force `n` on the garment now."""
-    return float(np.clip(deep + (0.08 if n < HOLD_N[0] else -min(0.3, 0.02 * (n - HOLD_N[1])) if n > HOLD_N[1] else 0.0), -0.3, DEEPEST))
+    return float(np.clip(deep + (0.08 if n < HOLD_N[0] else -min(0.3, 0.02 * (n - HOLD_N[1])) if n > HOLD_N[1] else 0.0), LIFTED, DEEPEST))
 
 
 def both(ctrl, targets, seconds):
@@ -566,6 +582,14 @@ def carry(w, ctrl, tr, p, spot):
     tr.stage = "set it in the drawer"
     p.qs = refit(w, ctrl, p, tr, range(len(p.qs)))
     deep = 0.0  # 0 to 1
+
+    def ease(arm_at, deep):
+        """Let the pressing hand give way until it no longer presses too hard. arm_at(deep): its joints."""
+        while feel(w) > TOO_HARD and deep > LIFTED:
+            deep = max(deep - 0.04, LIFTED)
+            ctrl.move_joints(P, arm_at(deep), 0.05, transit=False)
+        return deep
+
     if p.hold:
         rest = left_above(w, ctrl, tr, p.left[0])
         refit_left(w, ctrl, p, 0, range(p.down + 1))
@@ -583,13 +607,12 @@ def carry(w, ctrl, tr, p, spot):
                 break
         felt, before = [n], on_tray(w)
         for k in range(1, p.down + 1):
-            if k % 3 == 1:  # under the fingertips the tray hangs lower: look again
-                deep = lift_both(w, ctrl, p, tr, k - 1, deep)
+            deep = lift_both(w, ctrl, p, tr, k - 1, deep)  # under the fingertips the tray hangs lower: look again
             for f in (0.25, 0.5, 0.75, 1.0):  # small steps, feeling in between
                 both(ctrl, {S: p.qs[k - 1] + f * (p.qs[k] - p.qs[k - 1]), P: (1 - f) * at_left(p.hold[k - 1], deep) + f * at_left(p.hold[k], deep)}, 0.125)
                 felt.append(n := feel(w))
                 TRACE and print('T', k, f, 'N', round(n, 1), 'deep', round(float(deep), 2), 'tray off mm', (1000 * (d.xpos[m.body('tray').id] - (1 - f) * p.way[k - 1][0] - f * p.way[k][0])).round(), flush=True)
-                deep = held(n, deep)
+                deep = ease(lambda v: (1 - f) * at_left(p.hold[k - 1], v) + f * at_left(p.hold[k], v), held(n, deep))  # noqa: B023
                 for _ in range(12):  # never go on without a firm press: the garment would slide
                     if n >= HOLD_N[0] or deep >= DEEPEST:
                         break
@@ -623,15 +646,17 @@ def carry(w, ctrl, tr, p, spot):
     while (n := feel(w)) < PRESS_N[0] and deep < 1:  # down until it presses
         deep = min(deep + 0.06, 1)
         ctrl.move_joints(P, press(), 0.12, transit=False)
-    tr.result["press_N"] = round(n)
+    deep = ease(lambda v: at_left(left, v), deep)
+    tr.result["press_N"] = round(feel(w))
     lay = pa.body_points(real(w)).mean(0)
     for k in range(p.down + 1, len(p.qs)):
         if off(k - 1) > 0.012:
             p.qs = refit(w, ctrl, p, tr, range(k, len(p.qs)))
         move(p.qs[k], 0.25)
         n = feel(w)
-        deep = np.clip(deep + (0.06 if n < PRESS_N[0] else -0.02 if n > PRESS_N[1] else 0.0), 0, 1)
+        deep = np.clip(deep + (0.06 if n < PRESS_N[0] else -0.02 if n > PRESS_N[1] else 0.0), LIFTED, 1)
         ctrl.move_joints(P, press(), 0.05, transit=False)
+        deep = ease(lambda v: at_left(left, v), deep)
     tr.result["drawing_out_moved_cm"] = round(100 * float(np.linalg.norm((pa.body_points(real(w)).mean(0) - lay)[:2])), 1)
     ctrl.move_joints(P, lifted(left[0], 0.10) if p.hold else p.left[0], 0.8, transit=False)
     move(lifted(p.qs[-1], min(0.08, m.jnt_range[ctrl.jids[S][0], 1] - p.qs[-1][0])), 0.6)
@@ -694,9 +719,9 @@ def put_back(w, ctrl, tr, p):
     return True
 
 
-def run(robot, seed, kind, on_step=None, eyes=False):
+def run(robot, seed, kind, on_step=None, eyes=False, arranged=False):
     tr = pa.Trial(robot, seed, kind)
-    home = dr.random_home(seed)
+    home = dr.random_home(seed, arranged)
     look = dr.World(seed, robot, home=home)
     look.reset(base=pa.sm.LOOK_BASE)
     pa.sm.arms_aside(look)

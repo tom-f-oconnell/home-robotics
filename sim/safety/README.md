@@ -38,8 +38,8 @@ Its relays are too small for these motors. Others found it [slows rather than st
 [broke a motor driver](https://forum.v1e.com/t/orobs-z-brakes-board-for-the-belted-z-bed/43374?page=2) until they added a resistor and coil. So: the relay must lose power together with the motor driver, not before; varistors across the windings; and
 the driver may only be switched on once the relay has pulled in.
 
-**Parts, per lift:** a 24 V DPDT relay with socket ([$6.91 plus $4.58 shipping](https://www.walmart.com/ip/13082357623), choose 24 V; or [Omron's](https://www.zoro.com/omron-plug-in-general-purpose-relay-square-10-a-8-quick-connect-ly2-dc24/i/G3313362/), $10.69 without socket),
-two 4.7 ohm, 10 W resistors and two varistors (a few dollars, est.). One wire of each winding goes through the relay.
+**Parts, per lift:** a 24 V DC DPDT relay with socket, rated 10 A at 28 V DC ([2 for $12.99](https://www.amazon.com/dp/B07QXXNGHR) on Amazon, enough for both lifts; or [$6.91 plus $4.58 shipping](https://www.walmart.com/ip/13082357623), choose 24 V; or [Omron's](https://www.zoro.com/omron-plug-in-general-purpose-relay-square-10-a-8-quick-connect-ly2-dc24/i/G3313362/), $10.69 without socket),
+two 4.7 ohm, 10 W resistors ([10 for $6.69](https://www.amazon.com/dp/B0FG25PNPX)) and two varistors. Their type isn't chosen: a common [47 V one](https://www.amazon.com/dp/B0GWCXNKJS) only limits a spike to 93 V, above the DM542T driver's 50 V supply limit, so settle that first. One wire of each winding goes through the relay.
 
 ```bash
 python sim/safety/lift_drop.py    # about 40 s

@@ -24,11 +24,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aharobot"))
 import variants  # noqa: E402
 
 from . import base_layout as layout  # noqa: E402
+from .rear_axle import build as axle  # noqa: E402
 
 G = 9.81
 PAYLOAD = 1.5
 FRONT_Y = 0.217
-REAR = {"stock": (-0.4725, 0.2125), "axle": (-0.571, 0.2125)}  # where the casters swivel
+REAR = {"stock": (-0.4725, 0.2125), "axle": (axle.AXIS_X / 1000, axle.CASTER_Y / 1000)}  # where the casters swivel
 TRAIL, PIVOT_Z, STOP = 0.035, 0.211, np.radians(4)
 DIRECTIONS = {"forwards": 0, "left": 90, "right": -90, "backwards": 180}
 PLATE_KG, BATTERY_KG = 2.268, 9.6  # a 5 lb plate; the battery's published weight

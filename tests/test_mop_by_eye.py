@@ -96,3 +96,32 @@ def test_shifted_furniture_is_off_the_map_until_it_is_looked_at(scene):
     b = ctx.world.b
     off = [np.hypot(*b.off_body(f.name)[:2]) for f in env.props["room"].furniture]
     assert max(off) > 0.01 and max(off) < 0.06
+
+
+def test_pressing_arm_keeps_off_walls(scene):
+    """An arm swung out to the side is fine in the open, and refused when that brings it to the wall."""
+    import grasping as g
+
+    from homebot.skills.candidates import mopping
+
+    ctx, env = scene
+    r, room = env.robot, env.props["room"]
+    button = mopping._Button(ctx, "left", "swiffer_wetjet")
+    adr = r.ctrl.qadr["l"]
+    was = r.d.qpos.copy()
+    now = r.d.qpos[adr].copy()
+    out = []
+    try:
+        for swing in (-1.0, 1.0):
+            path = [now, now + np.eye(len(now))[1] * swing]
+            for off in np.arange(1.5, 0.3, -0.03):  # towards the wall on the left
+                g._set_base(r.m, r.d, 0.0, room.width / 2 - off, 0.0)
+                mujoco.mj_forward(r.m, r.d)
+                out.append((swing, round(float(off), 2), button._near_things(path), button._near_things([now, now])))
+    finally:
+        r.d.qpos[:] = was
+        mujoco.mj_forward(r.m, r.d)
+    print(out)
+    assert not any(near for _, off, near, _ in out if off > 1.3)
+    assert any(near for *_, near, _ in out)
+    assert not any(still for *_, still in out)  # staying as it is never counts as coming closer

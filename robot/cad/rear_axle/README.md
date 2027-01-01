@@ -12,6 +12,9 @@ A 20 mm shaft turns in two bearings on top of the robot's frame. The beam hangs 
 behind the frame. Two rubber-sleeved screws in the frame sit in big holes in the front plate, which stops
 the beam after 4 degrees each way and holds it up if the shaft fails.
 
+The casters sit 3.6 cm further in on each side than AhaRobot has them (since 2027-01-01). Turned sideways they then stay within the front wheels' width,
+which lets the [cover](../../../docs/safety.md) be 60 cm wide instead of 67 cm. It costs 1.4 degrees of sideways [tipping margin](../../../docs/base-layout.md).
+
 ## Plates
 
 All are straight pieces of 1/4 x 4 in 6061 aluminium bar with round holes. One 3 ft bar makes all five.
@@ -23,13 +26,13 @@ in TPU (2 of them). The DXFs show the countersunk holes as plain 9 mm holes, so 
 countersinks. `rear_axle.step` is the whole assembly.
 
 By hand you need a saw, a drill press, 6.6, 9 and 21 mm drills (or a step drill), a 90° countersink and a
-38 mm (1-1/2 in) hole saw. The hole saw's size sets how far the axle swings.
+35 mm (1-3/8 in) hole saw. The hole saw's size sets how far the axle swings.
 
 ## Other parts
 
 | Part | Qty |
 | --- | --- |
-| 3060 aluminium profile, 8 mm slots, 524 mm | 1 |
+| 3060 aluminium profile, 8 mm slots, 456 mm | 1 |
 | KP004 pillow block, 20 mm bore | 2 |
 | SHF20 shaft clamp | 2 |
 | Steel shaft, 20 mm x 200 mm | 1 |
@@ -61,12 +64,12 @@ By hand you need a saw, a drill press, 6.6, 9 and 21 mm drills (or a step drill)
 | --- | --- |
 | Parts overlapping, 8 caster angles, axle level and tilted 4° both ways | none |
 | Smallest gap from AhaRobot's own caster model to the frame | 7 mm |
-| Shaft bending | 173 of 370 MPa, 2.1x margin |
-| Rear pillow block | 2,180 of 5,050 N (490 of 1,140 lbf), 2.3x margin |
-| Stop screw | 192 of 640 MPa, 3.3x margin |
+| Shaft bending | 195 of 370 MPa, 1.9x margin |
+| Rear pillow block | 2,640 of 5,050 N (1,140 lbf), 1.9x margin |
+| Stop screw | 317 of 640 MPa, 2.0x margin |
 | Beam and plates | over 10x margin |
 
-The loads are hand calculations for a 55 kg (121 lb) robot with three times its normal weight on the casters, plus
+The loads are hand calculations for a 63 kg (139 lb) robot (with battery, weight plates and cover) with three times its normal weight on the casters, plus
 a 300 N (67 lbf) knock backwards on one caster. That load is my guess. There is no finite element analysis.
 
 Check before ordering or cutting:
