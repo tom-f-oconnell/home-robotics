@@ -59,8 +59,8 @@ PADS = (0.25, 0.61, 1.0, 0.61)  # friction: cloth on cloth, table, the fingers' 
 SHORT = 0.03  # m, a long flap is let go this much before its mark, like the long trousers' legs
 CREASE_BACK = 0.025  # m, a T-shirt's first crease ends this much nearer to its edge than planned (4 to 7 cm on hal, adult18): the side springs
 # back a little and the crease is round. Then the second side's place is out of reach
-LIP_STEP = 0.0035  # m, a strip's end counts as all there where it is this much thicker than its outermost part
-STEP_MOST = 0.05  # m, the hand goes at most this much further in for that
+ALL_THERE = 0.7  # a strip's end counts as all there where it is this much of its full thickness (that 6 to 10 cm in)
+STEP_MOST = 0.06  # m, the hand goes at most this much further in for that
 PUSH = 0.06  # m, how far an upright hand pushes an end's edge in first: best of 4, 6 and 8 cm for hems and shirt
 TAUT = 0.03  # m, two hands on a long edge move this much apart each: with less, the middle of a T-shirt's
 # side sagged and stayed behind (hal, adult5; 5 cm of slack in 75 is about 11 cm of sag)
@@ -200,7 +200,6 @@ class Adult:
     ends_done = 0  # --ends-done
     ridges = True  # see ridge()
     pushes = True  # cloth gives way to a finger (not on paper)
-    cloth_layers = True  # what sticks out at an end is worth turning in first (not on paper: its layers have no thickness worth the name)
 
     def flap_edge(self, y):
         """x of the edge that was in the hands last, at this y. A camera can't tell it from the leg below,
@@ -248,8 +247,7 @@ class Adult:
         c = c[np.abs(c[:, 0] - x) < 0.015]
         ys = np.arange(0.0, 0.1, 0.005)
         top = np.array([c[np.abs((out - c[:, 1]) * sign - v - 0.004) < 0.004, 2].max(initial=fg.TT) for v in ys]) - fg.TT
-        thin = float(np.median(top[:3]))
-        thick = np.flatnonzero(top >= max(thin + LIP_STEP, LIP_STEP + 0.001))
+        thick = np.flatnonzero(top >= ALL_THERE * np.median(top[12:]))
         step = float(ys[thick[0]]) if len(thick) else 0.0
         return step if step >= 0.01 else 0.0
 
@@ -296,21 +294,25 @@ class Adult:
         end = float(np.quantile(c[:, 1] * sign, 0.995)) * sign
         near, far = (float(np.quantile(c[np.abs(c[:, 1] - end) < 0.06, 0], q)) for q in (0.02, 0.98))
         mid = 0.5 * (near + far)
-        step = self.end_step(mid, sign) if self.cloth_layers else 0.0
-        if step:
-            self.note("one layer sticks out at the end", mm=round(step * 1000))
-        y0 = end - sign * (self.inset + min(step, STEP_MOST))  # as far in from where most layers start
+
+        def grab_y(x):
+            """As far in as usual from where most layers start at this x: an end is often slanted too (4 cm over a strip's width, hal, adult24_top_tall)."""
+            return self.end_edge(x, sign, r=0.015) - sign * (self.inset + min(self.end_step(x, sign), STEP_MOST))
+
+        y0 = grab_y(mid)
+        self.note("the end", edge_in_mm=round((end - self.end_edge(mid, sign, r=0.015)) * sign * 1000), most_layers_in_mm=round(self.end_step(mid, sign) * 1000))
         y1 = 2 * line - y0 + sign * short
         half = 0.5 * (y0 + y1)
         spread = min(SPREAD, 0.5 * (far - near) - 0.03)
 
         def go(xs, along, tip):
             """xs: {hand: x}. From a place `along` further to the left."""
-            z = {s: np.array([x, 0, fg.TT]) for s, x in xs.items()}
+            z = {s: np.array([x, grab_y(x), fg.TT]) for s, x in xs.items()}  # each hand by the edge in front of it
             if tip == 0.0 and len(xs) == 1 and self.ridges:
                 (s, x), = xs.items()
-                to = np.array([x, 2 * line - end + sign * (0.01 + short) - along, fg.TT])
-                top = self.ridge(s, np.array([x, end - along, fg.TT]), to, sign)
+                edge = self.end_edge(x, sign, r=0.015)
+                to = np.array([x, 2 * (line - along) - edge + sign * (0.01 + short), fg.TT])
+                top = self.ridge(s, np.array([x, edge, fg.TT]), to, sign)
                 if top is None:
                     return False
                 self.peak_height = self.end_lift
@@ -320,7 +322,7 @@ class Adult:
                     self.peak_height = 0.5
             self.peak_height = self.end_lift
             try:
-                return self.carry({s: p + [0, y0 - along, 0] for s, p in z.items()}, {s: p + [0, y1 - along, 0] for s, p in z.items()},
+                return self.carry(z, {s: np.array([p[0], 2 * (line - along) - p[1] + sign * short, fg.TT]) for s, p in z.items()},
                                   {s: np.array([0, -sign, 0.0]) for s in xs}, peak=True, soft=True, under_edge=True, tip=tip,
                                   min_gap=fg.HANDS_CLEAR if len(xs) == 2 else None)
             except fg.Refused:  # on the way to the cloth, which the plan doesn't look at
