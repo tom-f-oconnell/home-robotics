@@ -365,11 +365,15 @@ class Adult:
             self.drive(along=on)
         self.wait(0.5)
 
-    def sleeve_in(self):
+    def sleeve_in(self, crease=False):
         """Turn what sticks out on the near side over the line of the side seam at the hem. False if nothing does."""
         c, k = self.plan_cloth(), self.plan_keys()
         at = k[4:6, 1].mean()  # beside the hem, where no sleeve lies
         line = np.quantile(c[np.abs(c[:, 1] - at) < 0.08, 0], 0.01)
+        if crease:  # the sides are in: the strip's own edge, most of which has no sleeve beside it. It bends, and beside the hem it lay
+            # 3 cm further in, so that up to six tucks were made of nothing (hal, adult18, adult20)
+            ys = np.linspace(*np.quantile(c[:, 1], [0.05, 0.95]), 20)
+            line = float(np.median([self.edge(y) for y in ys]))
         tip = c[c[:, 0].argmin()]
         if tip[0] > line - 0.03:
             return False
@@ -416,7 +420,7 @@ class Adult:
         first = 1
         if self.begin:  # --ends-from
             first = self.begin[1]
-            self.put_cloth(self.recorded(1)[0])
+            self.put_cloth(self.recorded(1)[0] if first < 3 else self.recorded(first)[0])
             k = self.plan_keys()
             strip = min(STRIP, float(np.ptp(k[[0, 1, 4, 5], 0].reshape(2, 2).mean(0))) - 2 * MIN_FLAP)
             self.take_over(first)
@@ -437,7 +441,7 @@ class Adult:
         for _ in range(6):  # sleeves and whatever else sticks out of the strip, from both sides
             if self.strip_room() > MAX_SIZE[0] and np.ptp(np.quantile(self.plan_cloth()[:, 0], [0.01, 0.99])) <= self.strip_room():
                 break
-            clean = 0 if self.sleeve_in() else clean + 1
+            clean = 0 if self.sleeve_in(crease=True) else clean + 1
             if clean == 2:
                 break
             self.drive(turn=True)
