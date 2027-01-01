@@ -2,8 +2,8 @@
 
 **Short answer: wash, don't sanitize everything.** A small station on the kitchen counter (soap tub with brushes, rinse tub, towel) washes
 one hand in about 45 s and both in about 85 s. Washing once after each dirty block of chores, and before the first chore that
-needs clean hands, comes to about 8 minutes on a day with eight chores, a quarter of it an assumed 30 s walk to the counter each time. Slip-on covers that the robot changes itself also work in
-simulation. Keep them for the toilet and raw meat, or leave them out at first.
+needs clean hands, comes to about 8 minutes on a day with eight chores, a quarter of it an assumed 30 s walk to the counter each time. To keep the counter free, two small tubs can
+stand in the sink instead; that takes about 3 min for both hands by camera. Slip-on covers that the robot changes itself also work in simulation. Keep them for the toilet and raw meat, or leave them out at first.
 
 All of this is simulated on the cheaper robot (`tall_onepost`). Nothing has been made, and **germs, grease and splashes are not simulated**.
 
@@ -58,13 +58,51 @@ Tubs in a row: brushes in soapy water, clean water, sanitizer (optional), a towe
 | | Result |
 |---|---|
 | Exact positions, both hands, layouts 0 to 4 | every one passed (layout 0 with sanitizer) |
-| By camera, layouts 1, 2 and 4 | 3 of 3. Station found to within about 2 mm (0.08 in) |
+| By camera, layouts 1, 2 and 4, before the strokes were widened | 3 of 3. Station found to within about 2 mm (0.08 in) |
 | Finger surface scrubbed / rinsed / dried, first 55 mm | 96% / 100% / 90 to 96% |
 | Water line | 62 mm up; 25 mm of air below the palm |
 | Time, one hand / both / both with sanitizer | 43 s / 84 to 91 s / 151 s, with the drive along the counter |
 
 "Scrubbed" means bristles rubbed over that spot, not that it is clean. Brush drag (5 N (1.1 lbf) a finger) is a guess.
 A person changes the water daily and launders the towel. Two tubs of water aren't a running tap: after litter, change them before dishes.
+
+## Washing in the sink instead
+
+The counter station takes counter space all day. Three versions use the kitchen sink instead, and none needs a counter spot except for a soap bottle beside the
+sink in the tap versions. In all three the fingers are dried on a kitchen towel hanging from a hook on the cabinet front, kept for the robot only.
+
+| Version | Both hands, with towel | Worked | Water | Needs |
+|---|---|---|---|---|
+| Counter station, for comparison | 84 to 91 s | 5 of 5 layouts | 1.2 l, changed daily | about 30 cm of counter |
+| **Two-tub insert standing in the sink** (soapy water with brushes, rinse water; no tap) | 138 to 148 s | 6 of 6 | 1.2 l, changed daily | a 17 x 16 cm (7 x 6 in) corner of the sink kept free |
+| Brush tub in the sink, touch-free tap, dish soap from a pump bottle | 181 to 201 s | 4 of 6 | about 6 l a wash | a sensor tap |
+| The same with an ordinary lever tap | 237 to 255 s | 5 of 6 | about 11.5 l a wash | nothing special |
+
+- Exact positions, one run per layout. The layouts were used while building.
+- By camera the insert also works on 6 of 6 layouts, in 163 to 185 s. The two tap versions were not run by camera.
+- The insert is green because the camera could not find a white one on a steel sink.
+- Most of the extra time over the counter station is the towel: 21 to 32 s a hand, against a quick dip in the towel holder.
+- Both tap versions failed on layout 1: a left finger rubbed the tub's wall and 84.5% was scrubbed, where we ask for 95%. The touch-free
+  version also left a quarter of the left hand's gripping faces unwiped on layout 3.
+- The scrubbing and wiping still work with the insert 4 mm (0.16 in) or the towel 8 mm (0.31 in) from where the robot thinks it is.
+- With a lever tap the dirty hand touches the lever. The simulation opens it before the wash and shuts it after.
+- Running water came no closer than 42 mm to the side of the palm with the lever tap and 11 cm with the sensor tap. Splashes are not simulated.
+- The towel dries only the faces that grip, up to 45 mm (1.8 in) from the tips. The rest dries in the air. Its hook stands 5 cm off the cabinet so that
+  the fingers can reach past it. It is modelled as a stiff hanging strip that can't come off the hook.
+- Dishes in the sink block all three. No version has been tried with things in the way.
+
+**How long it could take in a real home** (estimates for the insert, added up from the simulation, not measured):
+
+| | Both hands |
+|---|---|
+| Typical, by camera | about 175 s |
+| Slowest quarter of the camera runs | about 185 s |
+| Very dirty: twice the strokes | + about 30 s |
+| One hand has to be washed and dried again | + about 90 s |
+| Walk from another room | + about 30 s (assumed) |
+| All of these together | about 5.5 minutes |
+
+Water flow doesn't matter for the insert. For the tap versions a tap half as strong would add about 25 s a hand of rinsing.
 
 ## Slip-on covers
 
@@ -101,7 +139,8 @@ afterwards slides back in and lifts. The green drip tray under the rack is also 
 ## Run it
 
     python sim/hand_washing/wash.py 0 1 2 [--sanitize]        # about 10 s a layout
+    python sim/hand_washing/wash.py 0 1 2 --sink --tap none   # the insert; or --tap sensor, --tap lever
     python sim/hand_washing/covers.py 0 1 2 [--off 4]
     HOMEBOT_EYES=1 python sim/hand_washing/covers.py 4        # by camera, about 2 min
 
-Skills: `wash_hand`, `put_on_covers`, `take_off_covers` in `homebot/skills/candidates/clean_hands.py`. Shapes: `sim/household/wash_station.py`, `finger_covers.py`.
+Skills: `wash_hand`, `wash_at_sink`, `press_soap`, `wipe_on_towel`, `put_on_covers`, `take_off_covers` in `homebot/skills/candidates/clean_hands.py`. Shapes: `sim/household/wash_station.py`, `sink_wash.py`, `finger_covers.py`.
