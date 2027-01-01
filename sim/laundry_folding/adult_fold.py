@@ -44,7 +44,7 @@ MIDDLE = 0.5 * sum(TABLE["x"])
 STRIP = 0.28  # m, width of a top with its sides in (fits a drawer 40 cm deep two abreast)
 MAX_SIZE = (0.32, 0.36)  # m, a little over the 30 x 32 cm the drawers were planned for: the trousers are 30 x 32 at best
 FILL = 0.8
-NARROW_Y = 0.24  # m from the strip's middle, where the two hands go for a narrow fold along it
+NARROW_Y = 0.32  # m from the strip's middle, where the two hands go for a narrow fold along it: near its corners, which at 0.24 stayed behind and stuck out (hal, adult29_topends_pitch)
 NARROW_FLAP = 0.08  # m, that fold takes in at least this much: one of 2 cm is smaller than the 3 to 6 cm it lands off (hal, adult28_topends_tall)
 MIN_FLAP = 0.06  # m, a top's side narrower than this can't be turned over: narrow tops get a narrower strip
 FAR = 0.52  # m, no hand lays anything down further away than this
@@ -274,6 +274,10 @@ class Adult:
             self.move(0.5, {s: (a, odir[s])})
             self.move(0.8, {s: (b, odir[s])})
             self.move(0.5, {s: (b + up, odir[s])})
+        except fg.Refused as e:  # on the way, which the plan doesn't look at; the fingers are shut and hold nothing
+            self.note("not tried", why=str(e), pushing=True)
+            self.park()
+            return None
         finally:
             self.way_round = set()
         if not self.pushes:
