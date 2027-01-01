@@ -208,12 +208,13 @@ def _go(ctx, base, arms, label, level=False):
     r = ctx.robot
     fail = None
     for spot in _short_of(ctx, base):
-        fail = drive(ctx, spot, label)
+        held = ctx.memory.get("held", {})
+        swings = [dict(hand=h, q=q, carried=(carried_bodies(ctx) if len(held) == 1 else item_bodies(ctx, held[h])) if h in held else (),
+                       level=level or h in held, slow=_care(ctx, held[h]) if h in held else 1.0) for h, (q, _) in arms.items()]
+        fail = drive(ctx, spot, label, arms=swings)
         if fail:
             continue
-        held = ctx.memory.get("held", {})
-        ok = all([r.swing_to(h, q, carried=(carried_bodies(ctx) if len(held) == 1 else item_bodies(ctx, held[h])) if h in held else (), level=level or h in held,
-                             slow=_care(ctx, held[h]) if h in held else 1.0) for h, (q, _) in arms.items()])
+        ok = all([r.swing_to(**s) for s in swings])
         fail = drive(ctx, base, label + ", straight in") if ok else None
         if ok and fail is None and _eyes(ctx):  # it knows better now where it stands
             if np.hypot(*(np.array(r.base_pose()) - base)[:2]) > 0.004:
@@ -228,11 +229,13 @@ def _go(ctx, base, arms, label, level=False):
     return fail
 
 
-def _back_off(ctx, by=0.35):
-    """Straight back from the furniture, arms as they are."""
+def _back_off(ctx, by=0.35, then=None):
+    """Straight back from the furniture, arms as they are. then: a function of the base pose it backs off to, giving the
+    arm moves that come next, to begin on the way (see drive)."""
     x, y, w = ctx.robot.base_pose()
     for k in (by, by + 0.15, by - 0.15, 0.1):
-        if drive(ctx, (x - k * np.cos(w), y - k * np.sin(w), w), "back off") is None:
+        to = (x - k * np.cos(w), y - k * np.sin(w), w)
+        if drive(ctx, to, "back off", arms=then(to) if then else ()) is None:
             return True
     return False
 
@@ -265,10 +268,11 @@ def _no_spot(why):
     return SkillResult(False, [Check("base_pose_found", False, why, None, "robot", "how often each reason ruled a spot out")], "no_base_pose")
 
 
-def _to_carry(ctx, hand):
-    """Bring a held upright thing in to the carrying place in front of the shoulder, level."""
+def _carry_swings(ctx, hand, base):
+    """Ways (arguments for swing_to) to bring a held upright thing in to the carrying place in front of the
+    shoulder, level, with the base at `base`; one at a time, best first."""
     r = ctx.robot
-    x, y, w = r.base_pose()
+    x, y, w = base
     s = r.shoulder(hand)
     c, sn = np.cos(w), np.sin(w)
     for ahead, z in (CARRY, (0.50, 1.15), (0.44, 1.30), (0.50, 1.35)):
@@ -277,9 +281,22 @@ def _to_carry(ctx, hand):
         # an arm shape with every joint away from its end if there is one: from the others the next skill may find no way on
         ways = [dict(smooth=True)] + [dict(smooth=True, start={hand: a}) for a in r.arm_shapes(hand, 6)] + [{}]
         q = next((q for k in ways if (q := r.reachable_from((x, y, w), {hand: [pose]}, ignore=carried_bodies(ctx), **k)) is not None), None)
-        if q is not None and r.swing_to(hand, q[hand][0], carried=carried_bodies(ctx), level=True, slow=_care(ctx, ctx.memory["held"][hand]) if hand in ctx.memory.get("held", {}) else 1.0):
-            return True
-    return False
+        if q is not None:
+            yield dict(hand=hand, q=q[hand][0], carried=carried_bodies(ctx), level=True, slow=_care(ctx, ctx.memory["held"][hand]) if hand in ctx.memory.get("held", {}) else 1.0)
+
+
+def _back_to_carry(ctx, hand, by=0.35):
+    """Back off and bring the held thing in to the carrying place, at once where there is room."""
+    swing = []
+
+    def then(base):
+        swing[:] = [s for s in [next(_carry_swings(ctx, hand, base), None)] if s]
+        return swing
+
+    off = _back_off(ctx, by, then)
+    if off and swing and ctx.robot.swing_to(**swing[0]):
+        return True
+    return any(ctx.robot.swing_to(**s) for s in _carry_swings(ctx, hand, ctx.robot.base_pose()))
 
 
 def _care(ctx, item):
@@ -357,8 +374,7 @@ def slide_out(ctx, item, hand="right", point="side", out=0.12, lift=0.012, pre_d
     if all(c.passed for c in hold):
         ctx.memory.setdefault("held", {})[hand] = item
         ctx.memory.setdefault("tool_in_hand", {})[hand] = {"item": item, "rel": item_grasp_rel(ctx, item, [hand])[hand]}
-        _back_off(ctx)
-        _to_carry(ctx, hand)
+        _back_to_carry(ctx, hand)
         hold = holding_checks(ctx, item, [hand])
     z, Q = ctx.world.pose(item)
     checks += hold + [Check("upright", Q[2, 2] > 0.94, round(float(Q[2, 2]), 3), 0.94, "sim_state", real_robot="wrist camera, or the hand's own tilt")]
@@ -414,7 +430,7 @@ def slide_back(ctx, item, out=0.20, lift=0.012, unless_in=None, again=False):
     r.set_gripper(hand, min(r.max_opening, r.gripper_opening(hand) + 0.036))
     r.move_hands({hand: way[4]}, 1.0, steps=3)
     _release(ctx, hand)
-    if _back_off(ctx, 0.25) and not ctx.memory.get("held"):
+    if _back_off(ctx, 0.25, None if ctx.memory.get("held") else lambda _: [dict(hand=h, q=r.home_joints(h)) for h in r.hands]) and not ctx.memory.get("held"):
         _fold(ctx)  # or the next skill finds one arm in the other's way
     let_go(ctx, item, float(home[2]))
     if _eyes(ctx):
@@ -614,9 +630,8 @@ def fill_at_tap(ctx, item, tap, ml, open_deg=30.0, gap=0.014):
     r.move_hands({other: _behind(shut[0], 0.14)}, 0.9, steps=3)
     _work_lever(ctx, other, shut, 0.14, lever)
     r.move_hands({other: high}, 0.9, steps=3)
-    _back_off(ctx)
+    _back_to_carry(ctx, hand)
     left, got = ctx.world.joint_deg(lever), ctx.world.fluid_ml(item)
-    _to_carry(ctx, hand)
     checks = holding_checks(ctx, item, [hand])
     checks += [Check("filled_ml", got >= 0.9 * ml, round(got), ml, "sim_state", real_robot="load on the wrist and lift motors, or the level seen by a camera"),
                Check("tap_shut_deg", left < 3, round(left, 1), 3, "sim_state", real_robot="camera: no stream under the outlet")]
@@ -722,8 +737,7 @@ def pour_into(ctx, item, target, fill_to=None, max_deg=95.0, clearance=0.05, slo
                 r.roll_hand(hand, sgn * np.radians(x), 0.2)
     r.roll_hand(hand, -sgn * np.radians(stop), max(0.8, stop / 80))
     r.move_hands({hand: targets[hand][0]}, 0.8, steps=3)
-    _back_off(ctx, 0.25)
-    _to_carry(ctx, hand)
+    _back_to_carry(ctx, hand, 0.25)
     r.wait(0.3)
     checks = holding_checks(ctx, item, [hand])
     if not told:

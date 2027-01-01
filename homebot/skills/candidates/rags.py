@@ -134,6 +134,7 @@ def tuck_rag(ctx, hand, z=1.30):
     r = ctx.robot
     r.raise_arm(hand, max(0.0, z - r.tcp_pose(hand)[0][2]))
     r.swing_to(hand, r.home_joints(hand), carried=carried_bodies(ctx))
+    r.raise_arm(hand, max(0.0, z - r.tcp_pose(hand)[0][2]))  # the stretched arm may not have had room to go up
 
 
 @skill(start="the hand is empty; the box has a fresh rag", success="the hand holds one rag by its fold", recovery="take the next one",
@@ -706,15 +707,15 @@ def _flag(ctx, item, surface, code, words, m2):
 
 @skill(start="both hands are empty; fresh rags in their box, room in the tub", success="every top was wiped with each kind of rag, and what was moved stands where it stood",
        recovery="call it again for the tops that were missed", status="candidate", tags=("cloth", "wipe", "clean", "tidy"))
-def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str = "laundry_hamper"):
-    """Wipe counters one after the other. What is small and moves about goes onto the next top meanwhile, and back afterwards. Each pass has its
+def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str = "laundry_hamper", spare: str | None = None):
+    """Wipe counters one after the other. What is small and moves about goes onto the next top (or `spare`) meanwhile, and back afterwards. Each pass has its
     own fresh damp rag. What can't or mustn't be moved is wiped around and flagged on the map (ctx.memory["home"], a home_objects.Home)."""
     from .set_aside import can_move, put_anywhere, set_aside, set_back
 
     r, checks, rows, moved, flagged = ctx.robot, [], {}, {}, {}
     for n, top in enumerate(tops):
         t0, out = r.d.time, []
-        other = tops[(n + 1) % len(tops)]
+        other = spare or tops[(n + 1) % len(tops)]
         for k, (x0, x1, y0, y1) in sorted(_stands_on(ctx, top).items(), key=lambda q: q[1][2]):  # the front ones first
             _look(ctx, k if k not in OWN else None)
             yes, why = can_move(ctx, k)
@@ -737,7 +738,7 @@ def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str 
         rows[top] = {"moved": out, "aside_s": round(t1 - t0)}
         for kind in kinds:
             if len(ctx.memory.setdefault("used_rags", [])) >= ctx.tools.get("used_rags")["holds"]:
-                checks += empty_used_cloths(ctx, hamper).checks
+                empty_used_cloths(ctx, hamper)  # what stays behind is tried again at the end
             t1 = r.d.time
             for fn in (fetch_cloth, dampen_cloth):
                 res = fn(ctx)

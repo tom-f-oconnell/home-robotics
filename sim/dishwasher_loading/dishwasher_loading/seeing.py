@@ -18,6 +18,7 @@ for p in (REPO / "robot", REPO / "robot" / "aharobot", REPO / "sim" / "dish_unlo
     sys.path.insert(0, str(p))
 import grasping as g  # noqa: E402
 import variants  # noqa: E402
+import together  # noqa: E402
 from dish_unloading import scene  # noqa: E402
 from dish_unloading.items import ITEM_TYPES  # noqa: E402
 from compute import job  # noqa: E402
@@ -241,7 +242,7 @@ class Eyes:
         frame = self.camera.see(d)
         found = think.soon(m=m, d=d, fr=frame, keep=self.keep, base=stood, locator=self.locator, shift=self.shift, **what)
         nod(ctrl, 0.0)
-        self._stand(ctrl, al, 1.0, al.START_BASE + aside)
+        self._stand(ctrl, al, 1.0, al.START_BASE + aside, parked=True)
         if getattr(ctrl, "planner", None) is not None:
             ctrl.planner.park("l" if al.SIDE == "r" else "r")
         if back:
@@ -249,16 +250,24 @@ class Eyes:
             g.drive_base(ctrl, *base, clear_y=al.clear_y(), keep_out=al.chassis_blocked)
         return frame, found  # found: a Job
 
-    def _stand(self, ctrl, al, lift, base):
-        """Back away from the counter, put both arms in the ready pose at `lift`, drive to `base`."""
+    def _stand(self, ctrl, al, lift, base, parked=False):
+        """Back away from the counter, put both arms in the ready pose at `lift`, drive to `base`.
+        All on the way if together.ON. parked: the arm that isn't used goes straight on to the top of its lift."""
         d, m = ctrl.d, ctrl.m
         x, yaw = (d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_yaw"))
         y = d.qpos[m.joint("base_y").qposadr[0]]
+        home = variants.home(al.VARIANT, lift)
+        ready = {s: np.array([home.get(f"joint_{s}{k}", 0.0) for k in range(1, 7)]) for s in "rl"}
+        if together.ON and ctrl.planner is not None:
+            other = together.OTHER[al.SIDE]
+            if parked:
+                ready[other][0] = m.jnt_range[ctrl.jids[other][0], 1]
+            if together.go(ctrl, base, al.chassis_blocked, al.SIDE, first=ready[al.SIDE], other=ready[other]):
+                return
         if y > al.START_BASE[1] + 0.05:
             g.drive_base(ctrl, x, al.START_BASE[1], yaw, clear_y=None)
-        home = variants.home(al.VARIANT, lift)
         for s in "rl":
-            ctrl.move_joints(s, [home.get(f"joint_{s}{k}", 0.0) for k in range(1, 7)], 1.5)
+            ctrl.move_joints(s, ready[s], 1.5)
         g.drive_base(ctrl, *base, clear_y=al.clear_y(), keep_out=al.chassis_blocked)
 
     def closing(self, m, d, side, planned):

@@ -25,6 +25,8 @@ for p in (REPO / "sim" / "dish_unloading", REPO / "robot" / "aharobot"):
         sys.path.insert(0, str(p))
 
 import grasping as g  # noqa: E402
+import hands  # noqa: E402
+import together  # noqa: E402
 import variants  # noqa: E402
 from aharobot_utils import Controller, _turn  # noqa: E402
 from compute import as_done, farm, job  # noqa: E402
@@ -484,6 +486,8 @@ class Mover:
     def drive(self, x, y, yaw):
         """Back out to the lane if needed, turn and drive there, and in. Arms should be folded."""
         lane = min(self.lane(), y)
+        if together.ON and together.go(self.ctrl, (x, y, yaw), self.base_blocked, settle=0.2):
+            return
         g.drive_base(self.ctrl, x, y, yaw, clear_y=lane, speed=0.3, keep_out=self.base_blocked)
         if self.ctrl.path_blocked:
             self.say("  no clear way to drive there; went the default way")
@@ -554,6 +558,22 @@ class Mover:
         B = np.stack([np.interp(smooth, grid, base[:, i]) for i in range(3)], 1)
         A = None if qs is None else np.stack([np.interp(smooth, grid, qs[:, i]) for i in range(6)], 1)
         vb = np.gradient(B, dt, axis=0)
+        H = hands.of(m)
+        if hands.RULE and np.abs(B - B[0]).max() > 0.01:  # no faster than a low hand may go over the floor
+            d2, v, last = mujoco.MjData(m), 0.0, None
+            d2.qpos[:] = d.qpos
+            for k in np.unique(np.linspace(0, n - 1, 25).astype(int)):
+                d2.qpos[self.badr] = B[k]
+                if side:
+                    d2.qpos[ctrl.qadr[side]] = A[k]
+                mujoco.mj_kinematics(m, d2)
+                p = H.corners(d2).reshape(-1, 3)
+                bad = H.is_out(p, B[k])
+                if last is not None and (bad | last[2]).any():
+                    v = max(v, float(np.hypot(*(p - last[1])[bad | last[2], :2].T).max()) / ((k - last[0]) * dt))
+                last = k, p, bad
+            if v > 1.02 * hands.lim.HAND_OUT:
+                return self.follow(side, base, qs, seconds * v / hands.lim.HAND_OUT, until, limit)
         if side:
             aids, adr = ctrl.aids[side], ctrl.qadr[side]
             lag = np.array([d.ctrl[a] for a in aids]) - d.qpos[adr]

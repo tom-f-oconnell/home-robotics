@@ -121,7 +121,7 @@ Strips only feel what is under them. A force sensor in the lift or at the arm's 
 | Soft strips with switches | Only what is under the strip | 0.24 m/s | Three switches each that can fail unnoticed, so they need a test before every chore |
 | Encoder on the lift motor's shaft | Anything from below on the arm or carriage, through the friction of belt and rail | 0.1 m/s, if friction repeats | 20 N (4.5 lbf) shows as 0.09 degrees. A [cheap magnetic encoder](https://cdn.sparkfun.com/assets/e/d/e/1/d/AS5048_DS000298_4-00.pdf) is up to 0.8 degrees off. Mapped down to a tenth of that, it still reads 11 to 22 N (2.5 to 4.9 lbf) wrong |
 | Force sensor where the belt holds the carriage | The same, without the motor's errors or friction | 0.1 to 0.16 m/s, if friction repeats | Friction of the rail, which changes with how far the arm stretches |
-| **Force sensors between carriage and arm** | Anything from below on the arm, its post or what it holds | **0.16 m/s bare, about 0.35 m/s with 12 mm of plain foam under the arm** | The mount has to carry up to 17 N·m. Nothing felt on the carriage itself |
+| **Force sensors between carriage and arm** | Anything from below on the arm, its post or what it holds | **0.17 to 0.35 m/s with 12 mm of plain foam under the arm**, by the amplifier; 0.06 to 0.20 m/s bare | The mount has to carry up to 17 N·m. Nothing felt on the carriage itself |
 
 **Learning the lift's friction and weighing at the start of each move works, if the friction repeats.** What matters is how much it differs from one pass to the next at the same place. The trip is set for at most 1 false alarm in 1,000 moves:
 
@@ -141,8 +141,7 @@ Strips only feel what is under them. A force sensor in the lift or at the arm's 
 **My pick: force sensors at the mount, plain foam under the arms, and no switches there.** The mount is [designed and checked in CAD](../robot/cad/README.md#the-arms-touch-sensors), not built. The strips stay in the parts list as the fallback. The lift motor stays limited to 80 N (18 lbf) downwards as the second line. A sensor at the mount also checks itself, because it always has to read the arm's weight: a dead one shows at once.
 
 - **Shape:** two bar load cells an arm, one above the other, between an aluminium angle on the carriage and one on the arm. Their sum is the vertical force.
-- **Speed:** the cheap HX711 amplifier that comes with the cells is enough, with foam. At 80 readings a second it needs [50 ms to settle](https://evelta.com/content/datasheets/GYRHX711-1-V1.2.pdf), so the arm may come down at 0.17 m/s, against 0.32 m/s with a faster one such as the
-  [NAU7802](https://cdn.sparkfun.com/assets/e/c/8/7/6/NAU7802_Data_Sheet_V1.7.pdf) (about 17 ms). In simulated unloading that cost 2 s a dish at most. Without foam the HX711 would allow only 0.06 m/s. Its RATE pin has to be high for 80 readings; on many boards that means moving a solder link.
+- **Speed** depends on the amplifier, see [the choice below](#which-amplifier). The limits in `homebot/limits.py` follow it.
 - **Price:** about $51 more than the strips for the whole robot, see [the total](#what-the-force-sensors-cost-and-what-they-change).
 - **Mount switch instead of sensors:** a plain switch has to sit above the arm's weight and everything it may carry, 1.5 kg (3.3 lb) or 15 N (3.3 lbf), and the stretched arm's moment changes by more than a touch does. So it would trip late or falsely.
 - **Arm servos:** their ["load"](https://docs.waveshare.com/Memory_Map_Explanation/ST_Servo_Memory_Map_Explanation) is the share of voltage on the motor, not a force. They also report current, in steps of 6.5 mA. Good enough to notice a hand pushed along by the base, if 2 N·m shows, which I haven't tested.
@@ -164,14 +163,31 @@ Both arms, cheapest parts that meet the limits. Amazon prices from 2027-01-01, b
 | **More than with switch strips** | **about $51** |
 
 - **No saving on switches:** the strips use 6 of the 19, but the other 13 still take two packs of 10.
-- **Faster amplifiers** would add about $40 for four channels. Not worth it for 2 s a dish.
-- The ESP32 for the skirt's switches reads the amplifiers as well.
+- **With the faster amplifier,** the one in the [buying guide](../BUYING_GUIDE.md#force-sensors-and-the-left-arms-post), the total is **$113**, or $68 more than with strips.
+- Each lift's own ESP32 reads its arm's cells, so no extra controller is needed.
+
+#### Which amplifier
+
+All with foam, calculated from the datasheets, not measured. The force is on a trapped cat, over 0.1 s, with the arm coming down at 0.17 m/s:
+
+| | Cost for both arms | Push shows after | Arm may come down at | Force at 0.17 m/s |
+| --- | --- | --- | --- | --- |
+| HX711, one a cell, 80 readings a second | $0, comes with the cells | [50 ms](https://evelta.com/content/datasheets/GYRHX711-1-V1.2.pdf) | 0.17 m/s | 21 N (4.7 lbf), right at the limit |
+| [NAU7802](https://www.sparkfun.com/sparkfun-qwiic-scale-nau7802.html), one an arm | $12 and shipping | 19 ms, assumed: [its datasheet](https://cdn.sparkfun.com/assets/e/c/8/7/6/NAU7802_Data_Sheet_V1.7.pdf) doesn't say | 0.26 m/s | 9 N (2 lbf) |
+| **[ADS1220](https://www.amazon.com/dp/B0HFBYX6GX), one an arm** | **$17** | **7 ms** | **0.35 m/s** | **7 N (1.6 lbf)** |
+
+- **Two boards are enough,** one an arm. An ADS1220 has two inputs, and [every reading is settled](https://www.ti.com/lit/gpn/ads1220), so it can read the two cells in turn without losing much time.
+- **The NAU7802 also has two inputs,** but after each switch it has to settle again. To keep its speed, wire both cells to one input. That gives their sum, which is what the lift needs, but a fault in a single cell is harder to see. Two cells of 1 kΩ (check with a meter) then draw 6 mA at 3 V, and the chip can give at least 10. All its boards share one address, which doesn't matter with one an arm, because each lift has its own ESP32. With one a cell, put each on its own I2C bus; an ESP32 has two. Four boards cost about $43 with shipping as a [5-pack](https://www.amazon.com/dp/B0GTWBYN17) without reviews.
+- **What the faster one buys now** is mostly margin: a third of the force at the same speed. It saves 2 s at most out of the 2 to 4 minutes that a dish takes in simulation, because the chores were written with slow lowering, 0.29 m/s at most and usually less.
+- **What it buys later:** the two arms come down 1.1 to 1.4 m in all for each dish. At full speed that takes about 7 s at 0.17 m/s and 3.5 s at 0.35 m/s, so once the other motions get faster it saves about 3.5 s a dish.
+- **The HX711s aren't wasted:** they do for grip force tests and for weighing. Change over when the cells go on the robot. For 80 readings a second the HX711's RATE pin has to be high; on many boards that means moving a solder link.
+- **Tell the robot which one it has:** `"amplifier": "ads1220"` in `~/.config/homebot/delays.json`, or `HOMEBOT_AMPLIFIER`. Without that it assumes the HX711. A measured delay counts more than either.
 
 **Does it make the arms worse?** Calculated by finite elements or simulated, nothing built:
 
 | | Effect |
 | --- | --- |
-| Room | Right arm 20 mm further out, left arm 15 mm. Nothing moves forwards or hangs lower |
+| Room | Right arm 20 mm further out, left arm 15 mm. Nothing moves forwards or hangs lower. Each hand reaches that much less far across to the other side, which may matter for two-handed work |
 | Sag at the hand, 1.5 kg (3.3 lb) at 77 cm | 0.9 mm more from the mount with the arm out sideways, 0.1 mm forwards. The left arm's new post of two thin tubes sags about 2 mm under the arm's own weight, against 0.6 mm for the single tube |
 | Wobble | The left post sways at about 9 times a second instead of 16, by formula. The right arm has no post |
 | Weight | 0.3 kg (0.7 lb) an arm, estimated, which each lift has to carry too: 3 N (0.7 lbf) of the 80 N (18 lbf) it may push with |
@@ -181,7 +197,7 @@ Both arms, cheapest parts that meet the limits. Amazon prices from 2027-01-01, b
 
 - **The hard stops** are four M5 bolts an arm with 0.3 mm of play. They must never rub, because friction there would hide a touch. The robot checks that by picking up a known weight.
 - **What they don't survive:** an arm falling freely from the top, about 3,700 N (840 lbf). So the relays that slow a falling lift stay necessary.
-- **The chores work as well as before** with the arms further out, in simulation without the rest of the plan: 6 of 6 glasses, mugs and bowls unloaded (6 of 6 before), 27 of 30 items loaded (26 of 30), 4 of 4 T-shirts and trousers put into drawers (4 of 4). It is the simulated robot's default now; `HOMEBOT_ARM_SENSORS=0` gives the earlier position.
+- **The chores work as well as before** with the arms further out, in simulation without the rest of the plan: 6 of 6 glasses, mugs and bowls unloaded (6 of 6 before), 27 of 30 items loaded (26 of 30), 4 of 4 T-shirts and trousers put into drawers (4 of 4). Folding, checked without cloth, and the two-corner grip (24 of 24) also work. Whole dishwasher loads and the litter box haven't been checked. It is the simulated robot's default now; `HOMEBOT_ARM_SENSORS=0` gives the earlier position.
 - **Real downsides:** eight pieces of aluminium to cut and drill, a softer post for the left arm, and cells of unknown quality that also take about 145 N (33 lbf) sideways, for which no maker gives a limit. **If that is too much, the switch strips are the alternative:** cheaper and quicker, at 0.24 m/s, but they feel only what is right under them and need a test before every chore.
 
 ### Pushing sideways with an arm
@@ -205,6 +221,7 @@ hand don't disturb them at rest. Simulated against a cat that can't get away (5 
 - **Driving with a low hand out does need the servos,** now that the wheels may push hard.
 - **The blind spot is a push along the arm.** Its line has to pass the shoulder's or elbow's axis by at least 10 cm to show as 2 N·m before it reaches 20 N (4.5 lbf). When driving forwards, a touch on the hand shows in 95% of arm poses, on the forearm in 80% and on the elbow in 59%. When turning it shows in all of them.
 - **So the rule for driving:** both hands behind the skirt or above 75 cm. If one has to be low and in front, bend the elbow so that the hand isn't in line with shoulder or elbow, 0.05 m/s at most, servos watched. Base and arm moving together count as one speed at the hand.
+- **The rule is built into all driving code** (`robot/aharobot/hands.py`), with or without the rest of the plan: the robot lifts the hand first where that is quicker and there's room, and creeps otherwise. [Where it still creeps, and what it costs](../robot/aharobot/README.md#hands-low-in-front-while-driving-handspy). Watching the servos is only on with `HOMEBOT_PLAN=1`.
 - **Something long in the hand** reaches further and may be hard or sharp, so it follows the knife and glass rules.
 - **Thresholds don't set it off.** Their jolts give at most 1.3 N·m at shoulder and elbow. Normal unloading asks for about 1 N·m, and 3 N·m for a short while with a plate in the left arm, so the robot has to expect its own movement. Real touches while placing dishes went up to 17 N·m. So the servos are only watched like this while the base moves.
 - **Still open:** driving backwards with a hand behind (63% of poses at 2 N·m), and a cat between the arm and the robot's own body as the arm folds in. The servos should be weakest there: fold in at 0.1 m/s.
@@ -277,7 +294,7 @@ From a cat appearing until the base begins to brake, worst case 1 in 1,000, with
 `HOMEBOT_PLAN=1` switches it on in any chore: cover, force limits, speed limits from the delays, and stop, back off and wait on a touch ([plan.py](../robot/aharobot/plan.py)). Without a cat, on a spring of 3 N/mm: the base driven at 0.4 m/s presses
 with 16 N (3.6 lbf) over 0.1 s instead of 871 N (196 lbf), and the arm coming down at 0.25 m/s with 8 N (1.8 lbf) instead of 122 N (27 lbf). Simpler than the real thing: the skirt doesn't give, and the strips are felt but aren't there as parts.
 
-**With the sensors at the mount instead of strips** (`HOMEBOT_ARM_FEEL=mount` as well), they trip at 6 N (1.3 lbf), or at 15 N (3.4 lbf) below 0.05 m/s. That slowly, even a late stop stays under 20 N (4.5 lbf), and fingers may press on a counter on purpose. The simulator has no foam and no sensor error.
+**With the sensors at the mount instead of strips** (`HOMEBOT_ARM_FEEL=mount` as well), they trip at 6 N (1.3 lbf), or at 15 N (3.4 lbf) below 0.05 m/s. That slowly, even a late stop stays under 20 N (4.5 lbf), and fingers may press on a counter on purpose. The simulator has no foam and no sensor error. The times below are with 17 ms from push to motor, a little slower than the ADS1220.
 
 Unloading one dish, dishwasher to counter to shelf, one run each, no cat in the room. The glass, mug and bowl took exactly as long with strips when the wheel limit went up and the servos were watched too:
 
@@ -297,7 +314,7 @@ The mug stopped because the hand pressed on something in the rack with up to 22 
 | Switch and ESP32 | Strike the switch, log the time from first contact to the output pin with a second ESP32 pin | An ESP32 and a switch |
 | Motor board | ESP32 sends the stop and watches the motor's hall sensors: time until it slows down | Motor board, hub motor with hall sensors, CAN transceiver |
 | Camera | Film a light that the computer switches on, and log when the detector answers. 1,000 times, with the planner running | Camera and the computer |
-| Load cell | Drop 0.5 kg (1.1 lb) on it, time until the ESP32 sees 5 N (1.1 lbf) | Load cell and amplifier |
+| Load cell | Foil on a 0.5 kg (1.1 lb) weight and foil on the cell, each wired to the ESP32. Lower the weight onto the cell quickly, 20 times, and log the time from first contact until the reading passes 90% of its final change. **The slowest counts.** Put it into `delays.json` as `{"touch_mount": {"load cells and amplifier": [usual, slowest]}}`, in ms. `python -m robot.handheld.cells --port ... delay` does the timing and prints that line; [steps](../robot/cad/handheld/bowl_test.md). Only tried on a pretend board so far | A cell, its amplifier, an ESP32. Can be done long before there is a robot, with the cells of a grip force test |
 | Lift's friction | Raise and lower it 20 times at 0.1 and 0.2 m/s, empty, loaded and with the arm stretched out, with a load cell in the belt. **Decides the encoder and belt options: 2 N (0.4 lbf) from pass to pass is the limit** | A lift |
 | Lift braking | Stop it from 0.25 m/s at 10 m/s², see if it loses steps | A lift |
 | Force on a soft block | Load cell under foam, arm coming down and base driving against it | The robot |
@@ -447,7 +464,7 @@ On top of the rules above.
 | [Wide camera](https://www.amazon.com/dp/B0CNCSFQC1) for the back of the base, 103 degrees across. | $19 | Amazon |
 | ESP32 board for the switches | $10 | Est. |
 | **Total** | **about $200** | |
-| With [force sensors at the arms' mounts](#what-the-force-sensors-cost-and-what-they-change) instead of the strips. It saves another $35 on the left arm's post, which isn't in this table | **about $285** | |
+| With [force sensors at the arms' mounts](#what-the-force-sensors-cost-and-what-they-change) and the faster amplifier instead of the strips. In the buying guide already. It also saves $35 on the left arm's post, which isn't in this table | **about $300** | |
 
 - Factory-made safety edges start at [$94 each](https://cdn.automationdirect.com/static/specs/asosentiredges15x10assm.pdf) and need 42 N (9.4 lbf) to switch, more than I want on the cat.
 - None of this is certified safety equipment.

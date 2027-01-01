@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "robot" / "mapping"))
 import things  # noqa: E402
-from floor_map import CELL, FREE, TAKEN, UNKNOWN, FloorMap, squareness, view  # noqa: E402
+from floor_map import CELL, FREE, TAKEN, UNKNOWN, FloorMap, _no_joints, squareness, view  # noqa: E402
 from route import Routes  # noqa: E402
 from slam import compose, inverse, wrap  # noqa: E402
 
@@ -432,3 +432,19 @@ def test_it_clears_the_way_to_the_goal_that_it_came_for():
     w = ClearWay(e)
     w._aside = lambda st, t, when, entry: done.append(t.mid) or True
     assert w.open(pick) and len(done) == 1 and abs(done[0][0] - 0.5) < 0.1
+
+
+def test_cords_stay_on_the_map_even_when_it_looks_for_any_way_on():
+    """The last resort takes the strip under a door for floor, and what most pictures don't show, but not a ball of cords in the doorway."""
+    low, tall = np.zeros((60, 60), bool), np.zeros((60, 60), bool)
+    tall[30, :20] = tall[30, 40:] = True  # a wall with a door a metre wide
+    share = np.where(tall, 0.0, 1.0)
+    strip, cords, speck = low.copy(), low.copy(), low.copy()
+    strip[30, 20:40] = True
+    cords[20:22, 28:30] = True
+    speck[10, 10:13] = True
+    share[speck] = 0.5
+    every = strip | cords | speck
+    assert (_no_joints(every, tall) & cords).any()
+    left = _no_joints(every, tall, share)
+    assert left[cords].all() and not left[strip].any() and not left[speck].any()

@@ -75,8 +75,13 @@ def places(floor, outline, near, most=40, margin=0.04, cell=CELL, good=None):
             out.append((float(x), float(y), float(turn)))
     out.sort(key=lambda g: math.hypot(g[0] - near[0], g[1] - near[1]))
     if good is not None and len(good):
-        fine = [g for g in out if np.hypot(*(np.asarray(good) - g[:2]).T).min() < 0.09]
-        out = fine or out
+        good = np.asarray(good)
+        d = np.hypot(np.array([g[0] for g in out])[:, None] - good[:, 0], np.array([g[1] for g in out])[:, None] - good[:, 1]) if out else np.zeros((0, len(good)))
+        mine = [[g for g, e, k in zip(out, d.min(1), d.argmin(1)) if k == i and e < 0.09] for i in range(len(good))]
+        some = sum(map(bool, mine))
+        if some:  # some at each: the nearest may all lie behind the doorway that it can't get through with the thing in its hand
+            n = math.ceil(most / some)
+            return sorted((g for m in mine for g in m[:: max(1, len(m) // n)][:n]), key=lambda g: math.hypot(g[0] - near[0], g[1] - near[1]))[:most + some]
     return out[:: max(1, len(out) // (4 * most))][:most]
 
 
@@ -229,7 +234,8 @@ class ClearWay:
         if got is None or math.hypot(*(got[0].mid - t.mid)) > 0.5:
             entry["result"] = "not in the way after a closer look"
             e.log(f"  something low at {t.mid.round(1)}: {entry['result']}")
-            if got is None:  # nor is there a way without it: leave it
+            again = sum(q.get("result") == entry["result"] and math.hypot(q["at"][0] - t.mid[0], q["at"][1] - t.mid[1]) < 0.3 for q in self.log) > 1
+            if got is None or again:  # nor is there a way without it: leave it
                 self.no.append(t.mid)
             return True
         t, way, when = got
