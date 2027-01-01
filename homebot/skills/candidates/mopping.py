@@ -225,8 +225,26 @@ class _Pole:
         a, rho, z, lean = self.at
         self.go(a, rho, z + miss, lean, speed=0.12)
         r.close_gripper(self.hand)
+        for _ in range(3):
+            if self.holds():
+                break
+            self.catch()
         self.ctx.note("moved the grip back up the handle", by_mm=round(miss * 1000), held_at_m=round(self.held_at(), 3))
         self.touch_floor()
+
+    def catch(self):
+        """The fingers closed beside the handle: open them, see where it stands, and close them round it."""
+        r = self.r
+        r.set_gripper(self.hand, 0.06, 0.4)
+        self.look()
+        (q, H), (p, R) = r.tcp_pose(self.hand), self.ctx.world.pose(self.item)
+        gap = H.T @ (p + ((q - p) @ R[:, 2]) * R[:, 2] - q)  # from the hand to the handle; z is where the hand points
+        step = H @ np.array([gap[0], gap[1], gap[2] + 0.03])  # 3 cm in from the fingertips
+        step *= min(1.0, 0.06 / max(np.linalg.norm(step), 1e-6))
+        self.ctx.note("closed beside the handle, trying again", handle_mm=[round(float(v) * 1000) for v in gap])
+        for f in np.linspace(0, 1, 21)[1:]:
+            r.stream_hand(self.hand, (q + f * step, H), 0.05)
+        r.close_gripper(self.hand)
 
     def touch_floor(self, most=0.03):
         """Down until the floor holds the hand up a little, so that errors in how high the
@@ -356,8 +374,12 @@ class _Pole:
                 break
             ang = self.head_angle()  # it was not where it seemed: go over it again
             self.go(ang, m.lift, self.z(0.0), 0.0, speed=0.15)
-        if self.held_at() - m.length > 0.012:  # the hand has slid up the handle: lifted like this, the wet pad would drag on the floor
-            self.regrip()
+        if hasattr(self.ctx.world, "look"):  # the hand has slid up the handle: it has to go higher, or the wet pad would drag on the floor
+            over = self.held_at() - m.length
+            if over > 0.10:
+                self.regrip()
+            else:
+                self.dz = max(self.dz, over)
         self.on_floor(False)
         self.go(ang, m.lift, self.z(0, RAISE), 0.0, speed=0.15)
         self.go(0.0, m.lift, self.z(0, RAISE), 0.0, speed=0.35)
