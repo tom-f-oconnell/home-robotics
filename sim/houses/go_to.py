@@ -34,6 +34,19 @@ from slam import compose, inverse, wrap  # noqa: E402
 from things import look_closer  # noqa: E402
 
 
+def approach(e, thing, label, gap=(0.30, 1.0)):
+    """Drives to where the robot faces a thing of the house list. gap: how far off it may stop, m."""
+    for _ in range(2):
+        if e.go(lambda r: before(r, thing["location"]["pos"], np.array(thing["size_m"]) / 2, gap), label, most=70):
+            return True
+        if e.last == "took too long":
+            break
+        e.map.felt.clear()  # what it bumped into on the last trip may shut it in
+        for pan in (0.0, 0.9, -0.9):  # its place may be some cm off, which puts it inside the furniture on the map
+            e.see(pan, -0.45, add=False)
+    return False
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("folder", type=Path)
@@ -46,7 +59,6 @@ def main():
     start, places = z["start"], Places(shots, poses)
     shots.clear()
     known, guess = {}, {}
-    hits = pickle.loads((a.folder / "sightings.pkl").read_bytes())
     for t in yaml.safe_load((a.folder / "house_things.yaml").read_text())["items"]:
         (known if t["location"]["known"] else guess).setdefault(t["name"], t)
     h = hs.make_house(run["house"], run["robot"], run["seed"], run["junk_n"])
@@ -74,11 +86,10 @@ def main():
     for name in a.names or ITEMS:
         if name not in known and name in guess:  # it has an idea, but isn't sure: go there and look from close by
             p = guess[name]["location"]["pos"]
-            half = np.array(guess[name]["size_m"]) / 2
-            if not any(e.go(lambda r: before(r, p, half, gap), f"perhaps {name}", most=70) for gap in ((0.30, 1.0), (0.30, 1.8))):
+            if not approach(e, guess[name], f"perhaps {name}", (0.30, 1.8)):
                 print(f"  can't get near what may be the {name}: {e.last}", flush=True)
             else:
-                f = look_closer(b, e.pose, p, hits, name)
+                f = look_closer(b, e.pose, p, name)
                 print(f"  {name}: {'it is' if f else 'still not sure'}", f and f.also, flush=True)
                 if f:
                     known[name] = f.entry(1) | dict(closer=True)
@@ -86,13 +97,7 @@ def main():
             rows.append(dict(name=name, within_reach=near.get(name, False), right=False, why="not found on the map" if name not in known else "not in this house"))
             print(rows[-1], flush=True)
             continue
-        for again in range(2):
-            ok = e.go(lambda r: before(r, known[name]["location"]["pos"], np.array(known[name]["size_m"]) / 2), name, most=70)
-            if ok or e.last == "took too long":
-                break
-            e.map.felt.clear()  # what it bumped into on the last trip may shut it in
-            for pan in (0.0, 0.9, -0.9):  # its place may be some cm off, which puts it inside the furniture on the map
-                e.see(pan, -0.45, add=False)
+        ok = approach(e, known[name], name)
         c = np.array(known[name]["location"]["pos"][:2])
         for _ in range(2):  # face it
             d = c - e.pose[:2]
