@@ -122,9 +122,9 @@ class CatGuard:
         fast = self._speed(gap, self.base_brake, self.watch.age)
         if gap > BASE_NEAR:
             return max(fast, CREEP)
-        if v is not None and gap > 0.45 and np.hypot(*v) < 1e-3:  # turning on the spot, which brings the base's edge hardly nearer
+        if v is not None and gap > 0.45 and np.hypot(*v) < 0.02:  # turning on the spot, which brings the base's edge hardly nearer
             return CREEP
-        if v is not None and gap > 0.45 and np.hypot(*v) > 1e-3:
+        if v is not None and gap > 0.45:
             x, y, yaw = self.robot.base_pose()
             to_cat = self.watch.xy - [x - 0.257 * np.cos(yaw), y - 0.257 * np.sin(yaw)]  # from the middle of the base
             if np.dot(v, to_cat) < -0.2 * np.hypot(*v) * np.hypot(*to_cat):

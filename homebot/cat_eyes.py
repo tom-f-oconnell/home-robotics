@@ -279,7 +279,7 @@ class CatSight(CatWatch):
     def base_unseen(self, v) -> float:
         """A creep, if the 40 cm of floor in front of where the base is going are seen to be empty."""
         r = self.robot
-        if v is None or np.hypot(*v) < 1e-3:  # turning on the spot, which it must be able to do to look behind itself
+        if v is None or np.hypot(*v) < 0.02:  # turning on the spot, which it must be able to do to look behind itself
             return CREEP
         if np.hypot(*v) < 0.05:  # the drive asks for twice the distance per second, so these are its last 2.5 cm
             return 0.5 * CREEP

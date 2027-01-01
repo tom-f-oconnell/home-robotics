@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(REPO), str(REPO / "sim" / "household")]
+sys.path[:0] = [str(REPO), str(REPO / "sim" / "household"), str(REPO / "robot")]
 warnings.filterwarnings("ignore")
 os.environ.setdefault("MUJOCO_GL", "egl")
 
@@ -110,3 +110,35 @@ def test_head_angles_point_the_camera(robot):
         c = r.m.camera("head_cam").id
         v = np.array(goal) - r.d.cam_xpos[c]
         assert -r.d.cam_xmat[c].reshape(3, 3)[:, 2] @ v / np.linalg.norm(v) > np.cos(np.radians(6))
+
+
+def test_the_held_rods_turn_is_worked_out_over_several_pictures():
+    """Drawn pictures: a rod that turned 17 degrees between the fingers, pointing partly away from the camera."""
+    import cv2
+    from types import SimpleNamespace as NS
+
+    from vision.camera import Frame
+
+    from homebot.skills.manipulation import rot_about
+    from homebot.wand_eyes import WandInHand
+
+    w = WandInHand.__new__(WandInHand)
+    w.rod, w.tip, w.k, w.item, w.rng = {"colour": [0.15, 0.35, 0.75], "from": 0.3}, 1.0, 1, 0, np.random.default_rng(0)
+    now = {}
+    w.w = NS(pose=lambda i: now["believed"], b=NS(grip={1: ("r",)}, _hand=lambda s: now["hand"], put=lambda k, p, R: now.update(believed=(p, R))))
+    cam, down = np.array([0.0, 0, 1.4]), np.radians(35)
+    look = np.array([[0, -np.sin(down), np.cos(down)], [-1, 0, 0], [0, -np.cos(down), -np.sin(down)]])  # x right, y down, z ahead
+    used = 0
+    for k in range(12):
+        H = rot_about([0, 0, 1.0], 0.5 - 0.1 * k) @ rot_about([0, 1.0, 0], 0.9 + 0.03 * k)  # the arm swings round
+        c = np.array([0.7, 0.0, 1.0])
+        if k == 0:
+            now["believed"] = c, H
+        now["hand"] = c, H
+        ax = (H @ rot_about([0, 1.0, 0], 0.30))[:, 2]
+        f = Frame(np.full((360, 640, 3), 150, np.uint8), np.zeros((360, 640)), 257.0, cam, look)
+        a, b = f.project(c + np.outer([0.3, 1.0], ax)).round().astype(int).tolist()
+        cv2.line(f.rgb, a, b, (38, 89, 191), 2)
+        used += w._rod(f)
+    p, R = now["believed"]
+    assert used >= 8 and np.degrees(np.arccos(R[:, 2] @ ax)) < 3.0
