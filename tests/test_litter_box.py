@@ -131,3 +131,14 @@ def test_brown_is_told_from_litter_shadow_and_scoop():
 
     rgb = np.array([[[92, 69, 46], [40, 30, 20], [235, 230, 214], [120, 114, 102], [38, 115, 190], [184, 168, 148]]], np.uint8)
     assert _brown(rgb).tolist() == [[True, True, False, False, False, False]]
+
+
+def test_a_jam_marks_the_strips_beside_the_lane_to_be_combed_again():
+    from homebot.skills.candidates import sift_out as so
+
+    x, y = np.meshgrid(np.arange(-0.2, 0.2, 0.01), np.arange(-0.15, 0.15, 0.01))
+    t = type("T", (), dict(cells=np.c_[x.ravel(), y.ravel()]))()
+    lane = so._Lane.__new__(so._Lane)
+    lane.u, lane.v, lane.side, lane.start, lane.end, lane.half = np.array([1.0, 0]), np.array([0, 1.0]), 0.0, -0.15, 0.15, 0.05
+    got = t.cells[lane.beside(t, 0.04)]
+    assert 0.07 < np.abs(got[:, 1]).max() < 0.0901 and got[:, 0].min() > -0.151
