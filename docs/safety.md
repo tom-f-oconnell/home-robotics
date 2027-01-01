@@ -12,7 +12,7 @@ in the room until the real one has passed the [checks at the end](#before-it-run
 4. **Keep 63 Wh of battery back** for ending a chore safely, and check it before picking up anything risky.
 5. **Look inside** the washer, dryer, dishwasher and drawers before shutting or starting them.
 
-About **$225 in parts** before shipping and tax, part of it estimated ([list](#parts)).
+About **$190 in parts** before shipping and tax, part of it estimated ([list](#parts)).
 
 ## The biggest hazards
 
@@ -133,20 +133,20 @@ On top of the rules above.
 
 ## Parts
 
-"Shop" prices were read on or from saved copies of the linked pages. "Est." are guesses. Shipping and tax are extra.
+"Shop" prices were read on or from saved copies of the linked pages, "Amazon" ones on 2027-01-01 ([all that were checked](amazon-prices.md#safety-plan-parts)). "Est." are guesses. Shipping and tax are extra.
 
 | Part | Price | |
 | --- | --- | --- |
 | Cover: two 2 x 4 ft sheets of 1/8 in [tempered hardboard](https://www.homedepot.com/p/206120948), printed corners and spring mounts, rubber flap | $55 | Est. |
-| 18 [lever switches](https://www.pololu.com/product/1405): 12 behind the skirts, 3 under each arm | $39 | Shop, at $2.18 |
+| 18 [lever switches](https://www.amazon.com/dp/B07NZZXNP9), 2 packs of 10: 12 behind the skirts, 3 under each arm. Fallback: [Pololu](https://www.pololu.com/product/1405), $39 | $14 | Amazon |
 | Foam strips under the arms | $10 | Est. |
-| Relays, resistors and varistors for both lifts ([details](../sim/safety/README.md)) | $30 | Partly est. |
+| Relays, resistors and varistors for both lifts ([details](../sim/safety/README.md)): [2 relays with sockets](https://www.amazon.com/dp/B07QXXNGHR) $12.99, [10 resistors](https://www.amazon.com/dp/B0FG25PNPX) $6.69, varistors about $9 (type not chosen) | $29 | Amazon, varistors est. |
 | [Tower light with buzzer](https://www.adafruit.com/products/2993), 12 V | $27.50 | Shop |
 | [INA228 current sensor](https://www.sparkfun.com/sparkfun-current-sensor-ina228-qwiic.html) and an external shunt for 50 A (the board alone takes 10 A) | $25 | Partly est. |
-| Second 24 V, 40 A relay, like the emergency stop's, for the base | $12 | Shop |
-| Wide camera for the back of the base. One of Tom's may do | $25 | Est. |
+| Second 24 V, 40 A relay, like the emergency stop's, for the base: [pack of 2](https://www.amazon.com/dp/B089NFSP21), so one spare. Fallback: [eBay](https://www.ebay.com/itm/234848654312), $12 | $9 | Amazon |
+| [Wide camera](https://www.amazon.com/dp/B0CNCSFQC1) for the back of the base, 103 degrees across. One of Tom's may do | $19 | Amazon |
 | ESP32 for the switches | $0 | Tom's third one |
-| **Total** | **about $225** | |
+| **Total** | **about $190** | |
 
 - Factory-made safety edges start at [$94 each](https://cdn.automationdirect.com/static/specs/asosentiredges15x10assm.pdf) and need 42 N (9.4 lbf) to switch, more than I want on the cat.
 - None of this is certified safety equipment.

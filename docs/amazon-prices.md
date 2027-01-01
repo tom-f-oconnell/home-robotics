@@ -87,16 +87,34 @@ The guide guessed these. Together they come to about $389 instead of $372.
 
 ## Optional parts, not in the guide's total
 
-- [Lift power-loss relays](../sim/safety/README.md), 24 V **DC** coil, with sockets: [2 for $13.99](https://www.amazon.com/dp/B09B1MZKYQ) against $23. Resistors are separate.
 - [Rear axle](../README.md#optional-bigger-casters-and-a-pivoting-rear-axle): cheaper for the small parts, with [2 KP004 bearings at $8.99](https://www.amazon.com/dp/B0BJ68J9S7) against $16 (est.)
   and [2 SHF20 clamps at $11.89](https://www.amazon.com/dp/B07RKZN879) against $14. Dearer for the [6061 bar at $86.69](https://www.amazon.com/dp/B01M10GK4O) against $51, though that listing has sold.
+
+## Safety plan parts
+
+For the [safety plan](safety.md#parts), which now uses the Amazon ones marked "yes". That brings it from about $225 to about $190.
+
+| Part | Elsewhere | Amazon | Swap? | Why |
+| --- | --- | --- | --- | --- |
+| 18 lever switches | $39, [Pololu](https://www.pololu.com/product/1405) | [2 packs of 10, $13.98](https://www.amazon.com/dp/B07NZZXNP9) | **Yes** | Same size and type, 19 mm lever against 18.5 mm, 4.6 stars from 799. Neither page gives the pressing force or the hole spacing, so measure before printing mounts and test every one |
+| 2 lift relays with sockets | $23 delivered | [$12.99](https://www.amazon.com/dp/B07QXXNGHR) | **Yes** | States 10 A at 28 V DC. The [$13.99 pair](https://www.amazon.com/dp/B09B1MZKYQ) I listed here before gives only an AC rating |
+| 4.7 ohm, 10 W resistors | a few dollars, est. | [10 for $6.69](https://www.amazon.com/dp/B0FG25PNPX) | **Yes** | Four are needed |
+| Varistors | a few dollars, est. | [12 for $9.12 delivered](https://www.amazon.com/dp/B0GWCXNKJS) | Not yet | The type has to be chosen first ([why](../sim/safety/README.md)) |
+| 24 V, 40 A relay for the base | $12 | [2 for $8.99](https://www.amazon.com/dp/B089NFSP21) | **Yes** | The same pack as in the buying guide |
+| Rear camera | $25, est. | [$18.99](https://www.amazon.com/dp/B0CNCSFQC1) | **Yes** | 103 degrees across, 1080p, Linux, 4.3 stars from 193. By calculation about 70 degrees up and down, and the plan needs 60 |
+| Tower light with buzzer, 12 V | [$27.50](https://www.adafruit.com/products/2993) | [$22.00](https://www.amazon.com/dp/B086WTFF1D), [$29.99](https://www.amazon.com/dp/B0HQCFQ668) | No | The buzzer must work separately from the lights. Adafruit's page says it does. Here only the $29.99 one says so, and it has no reviews |
+| INA228 current sensor | [$14.95](https://www.sparkfun.com/sparkfun-current-sensor-ina228-qwiic.html) | [$17.99](https://www.amazon.com/dp/B0GX5HM4X3) | No | Dearer, and doesn't mention an external shunt, which SparkFun's has connections for |
+| 50 A, 75 mV shunt | about $10, est. | [$9.39](https://www.amazon.com/dp/B07MKMSXYB) | Same | One left in stock |
+| 2 hardboard sheets, 2 x 4 ft | [Home Depot](https://www.homedepot.com/p/206120948), price not shown | [$60.99 for 2 in ABS](https://www.amazon.com/dp/B0H142CJG2) | No | No full-size hardboard found on Amazon. The plastic alone costs more than the whole $55 cover |
+| Rubber for the flap | part of the $55 | [4 in x 10 ft, $7.99](https://www.amazon.com/dp/B0C6LKPMDL) | Fine | One roll goes round the base (about 2.8 m / 9.2 ft) |
+| Foam under the arms | $10, est. | [2 sheets, 1 in thick, $11.98](https://www.amazon.com/dp/B0GW79PX35) | Not yet | It has to squash by 12 mm under a light touch, and no listing says how soft it is. Feel it in a shop |
 
 ## How the prices were looked up
 
 These steps worked on 2027-01-01 from a Claude Code cloud session, and should work for other projects.
 
 **Why not Amazon directly:** its `robots.txt` refuses Claude's tools by name, and ordinary web search finds listings but not prices. [SerpApi](https://serpapi.com/) sells Amazon search results
-as data. Its free plan gives 250 searches a month, and this check used about 100.
+as data. Its free plan gives 250 searches a month, and this check used about 150 in all.
 
 ### Setup, once
 
