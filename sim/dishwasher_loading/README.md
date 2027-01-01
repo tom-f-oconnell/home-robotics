@@ -435,6 +435,8 @@ What a filling rack needed, on top of loading single dishes:
   the hand can't get low enough it lets go up to 5 cm higher.
 - **Free places:** a plate or a piece of cutlery whose place can't be used takes a free slot or compartment; a cup may stand up
   to 10 cm further along its row. Plates stay out of a slot that cutlery leans into; one that landed on a spoon kept the rack from closing.
+  Where every free slot has a neighbour leaning into it, the plate slides in at the same slant, along its own plane (2027-01-01; one trial per robot with
+  such a slot as the only one left, both in, racks closed after). A plate 3 cm or more from its place is carried back and tried again, not let go.
 - **Plates are lined up above their slot** before going down. Without that, a dinner plate on `pitch_onepost` with stock fingers landed beside its slot.
 - **Chef knife before the glasses**, which would be in the hand's way.
 - **Letting go for good:** after backing off, the hand checks that closing it wouldn't touch the dish. Once it was still
