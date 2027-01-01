@@ -22,14 +22,17 @@ These are for the OAK-D on the head, in simulation. Lux is what falls on the cou
 | Find dishes on the counter | 10 lux (16 of 16; at 1 lux 15 of 16, some 2 to 4 cm off) | 1 lux (8 of 8) | fine (8 of 8) |
 | Find plates in the racks | 1 lux (12 of 16; 13 of 16 in good light) | 0.1 lux (5 of 6) | **badly (2 of 11)**, turn on the light |
 | Find its place at a known kitchen's furniture | 0.3 lux (8 of 9) | 0.03 lux (9 of 9) | fine (9 of 9) |
-| Find things on the floor | 30 lux (20 of 21; at 10 lux 14 false finds a look) | 3 lux (20 of 21) | fine (20 of 21) |
-| See the cat | 0.3 lux (8 of 9; at 0.1 lux 4 of 9) | 0.03 lux (8 of 9) | fine (8 of 9) |
+| Find things on the floor | 30 lux (20 of 21; at 10 lux 14 false finds per room) | 3 lux (20 of 21) | fine (20 of 21) |
+| See the cat | 1 lux (8 of 9; the same at 0.3 lux but with more false alarms; at 0.1 lux 4 of 9) | 0.03 lux (8 of 9) | fine (8 of 9) |
 | See what stands in its way | 30 lux | 10 lux | usable with 300 lumens, good with 1000 |
-| Find its place in a mapped house | @FIND1@ | @FIND2@ | @FIND3@ |
+| Find its place in a mapped house | 1 lux, no clear loss (4 of 24 pictures, against 6 in ideal light) | 1 lux (6 of 24; at 0.1 lux 3) | fine (5 of 24) |
 | Find a light switch from 1 m | 1 lux (4 of 4 kinds) | 0.1 lux (1 tried) | fine (13 of 13 rooms) |
 
 "Standing still" takes four pictures of 0.2 s instead of one of 0.033 s, which gathers about 20 times the light. **The levels are right to within a factor
 of 2 or 3, not better**: how sensitive the cameras are is estimated (see [below](#how-brightness-is-tied-to-lux)).
+
+In a mapped house one picture alone seldom settles where the robot is, in any light, so it looks round until one does; a right answer was 3 to 4 cm off. One picture
+each at 10 and 100 lux gave a wrong place. That was one house, too few pictures to rank the levels. Mapping a house from scratch in the dark, folding clothes, and whole chores in real light weren't run.
 
 What follows from this:
 
@@ -54,6 +57,8 @@ At the brightness each of these gives by itself:
 | Low sun straight in | 6 of 6 | 14 of 14, 3 false | 1 of 3, 3 false |
 | Night, all off | 0 of 6 | 0 of 14 | not run |
 
+Dishes on the counter came out 8 of 8 in the evening, in the sun and by the TV (there one was 26 mm off).
+
 Each room also has a mirror, a dark TV and a window that reflect. No task was seen to fail on a reflection, but few looked straight at one. A mirror in the robot's
 path, which looks like open floor, wasn't tested.
 
@@ -68,6 +73,8 @@ With the same dirt on all lenses, at 100 lux:
 | Dust | 6 of 6 | 14 of 14 | 5 of 6 |
 | Grease film | 6 of 6 | 12 of 14, 7 false | 5 of 6 |
 | Fogged up | **0 of 6** | 10 of 14, 6 false | 4 of 6 |
+
+Dishes on the counter came out 8 of 8 through fingerprints and through grease; the others weren't tried on them.
 
 `check_lenses` (`homebot/skills/candidates/lenses.py`) looks four ways, best once a day from the dock, and asks for a wipe through
 [ntfy](../../homebot/alerts.py). It compares the cameras with each other and with how the same view looked right after cleaning
