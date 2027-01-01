@@ -67,7 +67,7 @@ TAUT = 0.03  # m, two hands on a long edge move this much apart each: with less,
 END_FORCE = 25.0  # N on a strip's ends, many layers thick: with 10 N they slid out between closing and the drop (hal, adult29_legends_pitch). grip_bench.py,
 # 8 layers: 10 N holds 1 N of pull and loses 3, 25 N holds 3 and loses 6. The real gripper should do about 40 N
 FEW = 0.01  # a smaller share of the cloth than this isn't fetched: each go pushes the pile about a bit too (hal, adult29_legends_pitch, 141 points)
-CORNERS = 0.24  # m, a strip's end wider than this is turned over in two goes
+CORNERS = 0.18  # m, a strip's end wider than this is turned over in two goes
 
 
 class Adult:
@@ -317,7 +317,9 @@ class Adult:
         collide, on either robot. Ends on the side it began. Returns how far the robot drove for it, m."""
         c = self.plan_cloth()
         end = float(np.quantile(c[:, 1] * sign, 0.995)) * sign
-        near, far = (float(np.quantile(c[np.abs(c[:, 1] - end) < 0.06, 0], q)) for q in (0.02, 0.98))
+        # Within 15 cm of the end: a halved T-shirt's collar end slants by 8 cm, and by its tip alone it looked narrow enough for one hand
+        # in the middle, which left the near half behind in a wad (hal, adult35_top_tall)
+        near, far = (float(np.quantile(c[np.abs(c[:, 1] - end) < 0.15, 0], q)) for q in (0.02, 0.98))
         xs = np.arange(near + 0.01, far - 0.005, 0.01)
         edge = [self.end_edge(x, sign, r=0.015) for x in xs]
         xs, edge = np.array([(x, e) for x, e in zip(xs, edge) if e is not None]).T  # the first corner takes the other one along a bit
