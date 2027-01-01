@@ -135,7 +135,7 @@ Without `--camera` positions come from the simulator. None of these were measure
   [Whirlpool](https://www.whirlpool.com/content/dam/global/documents/202609/cycle-guide-w11800027-reva.pdf)), so the robot
   presses twice and shuts the door in one motion
 - pods are rigid blocks of 42 x 38 x 19 mm, 18 g
-- the gripper can be commanded past closed, so that it presses with its full 40 N (9 lbf) on thin wires and handles
+- the gripper can be commanded past closed, so that it presses with its full 40 N (9 lbf), 20 N (4.5 lbf) a finger, on thin wires and handles. The door needs friction above about 1.2 then, or [twice the force](../stress/README.md#the-dishwashers-door)
 
 ## Later
 

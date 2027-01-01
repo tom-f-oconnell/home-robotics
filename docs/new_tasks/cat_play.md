@@ -1,5 +1,10 @@
 # Playing with the cat (wand toy)
 
+<img src="../clips/cat_play.webp" width="560" alt="The robot plays with a made-up cat using a wand toy">
+
+*`tall_onepost` takes the wand, plays with a bold, made-up cat and puts the wand back. **By camera:** it finds the wand, the toy and the cat itself. Fetching and putting back play at
+12x speed, and the 100 seconds of play at 5x; the rest is cut. This run passed every check. The blue part is the cover over the base.*
+
 Simulation only, December 2026. Task: `homebot/tasks/play_with_cat.json`. The robot takes a wand
 toy from a cabinet, drives to open floor, plays for about 90 s, ends on a catch, and puts the wand
 away. No language model was called: Claude wrote the task and the skill by hand.
@@ -91,7 +96,7 @@ limits that follow from estimated delays of sensing, computing and braking. `tal
 | Looks for the cat | Rooms passed | Most the robot added |
 | --- | --- | --- |
 | 10 a second | 8 of 8, six with a bold cat | 0 N (0 lbf) |
-| 10 a second, with the plan of 8f836b5: wheels drive with up to 175 N (39 lbf), and a push on a shoulder or elbow stops the moving base | 6 of 6, four with a bold cat | 0 N |
+| 10 a second, with the plan of 8f836b5: wheels drive with up to 175 N (39 lbf), and a push on a shoulder or elbow stops the moving base | 6 of 6, four with a bold cat | 0 N (0 lbf) |
 | 2 a second (`HOMEBOT_LOOK_S=0.5`, as estimated for a Raspberry Pi 4) | 4 of 4, three with a bold cat | 6 N (1.3 lbf) |
 
 Before one fix only 2 of 4 passed. The wheel limit, then 60 N (13 lbf), also applied to a robot that stood still, so a cat leaning on a rear corner slowly turned it into the
@@ -188,7 +193,22 @@ the wand pushed on its cup with 170 N (38 lbf), and the arm pressed on itself.
 `pitch_onepost`, layout 0 (58f6557) is the first to pass every step and every final check: 4 catches by the robot's count, string pull
 at most 7.1 N (1.6 lbf). Before it, seven whole runs with older code passed none (wand left leaning or dropped, rod touching the cat with 17 N / 3.8 lbf).
 In one of those the made-up cat pressed on the standing robot with up to 348 N (78 lbf); that is allowed, and its cause wasn't examined.
-With the rubber string, `tall_onepost` has run two layouts (0c7e5a5) and failed both, for the reasons above. Runs with the fixes and the cover are under way.
+
+`tall_onepost`, layout 0 (f0fdf53, with the cover but not the whole safety plan) finished with every final check passed: 19 catches, string
+at most 2.8 N (0.6 lbf), wand back 3 mm from its place after feeling its way into the cup. One step check failed: the rod's tip came down to
+0.42 m, and 0.45 is the lowest allowed. The hand is now held 5 cm higher by camera. Tried so far: three whole runs with exact positions at that
+height (all pass), and one short game by camera (a made-up cat that stays away, rod turned by 25 degrees), where the tip stayed high enough. There the
+wand, believed about 4 degrees off, stuck in its cup at nine places and went in at the tenth: home within 2 mm, leaning 13 degrees.
+With the rubber string, `tall_onepost` has run two layouts (0c7e5a5) and failed both, for the reasons above. Runs with the fixes and the cover are below.
+
+Layout 1 (f0fdf53, a bold cat) passed every step and every final check, the first clean run by camera on `tall_onepost`: 6 catches, string
+at most 3.5 N (0.8 lbf), wand back 2 mm from its place. The cat landed on the standing base once with 425 N (96 lbf) at the peak.
+
+Would playing farther from the base prevent such landings? No. In four runs with bold cats (exact positions, layouts 1, 5, 11, 13) the
+cat hit the robot with more than 60 N (13 lbf) 67 times, and 66 of those came from the made-up cat's own visits to the robot, where it is
+written to jump up at it whatever the toy does. The other came from chasing the toy. Half the time the toy is already 1.1 m or more from the
+middle of the base, about as far as the rod reaches. How often a real cat would jump at the robot isn't known, so nothing was changed.
+A soft top on the cover would make landings gentler.
 
 Blind spot: no camera sees the floor beside the back corners of the base. A cat sat there unseen for about 50 s in one run.
 
@@ -198,7 +218,7 @@ Blind spot: no camera sees the floor beside the back corners of the base. A cat 
   (`homebot/animals.py`). The base stops with the cat within 70 cm, the arms with it within 35 cm. No sighting of the cat for
   0.6 s: nothing moves, or by camera a creep of 10 cm/s over floor just seen to be empty. Turning on the spot at a creep is allowed
   with the cat 45 cm away or more.
-- During play the base stands still, the hand is at 84 cm and the rod's tip aims to stay above 45 cm.
+- During play the base stands still, the hand is at 84 cm (89 cm when it goes by its cameras) and the rod's tip aims to stay above 45 cm.
 - The toy moves away from the cat, not at it. With the cat at the robot, darting stops and the rod goes up.
 - A pull is answered with slack. A pull that goes on for 6 s makes the hand let go.
 - The wand goes back on the cabinet after play, because the string is a swallowing hazard. If the

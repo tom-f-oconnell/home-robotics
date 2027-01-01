@@ -26,6 +26,8 @@ GEAR_R = {"stock": 13.5, "wide": 15.0}  # pitch radius, mm
 TRAVEL = {"stock": 60.0, "wide": 90.0}  # of each finger, mm
 STALL = 2.94                            # N*m, the 12 V STS3215's rated 30 kg*cm
 MAX_FORCE = 40.0                        # N a finger. 44 N at the pads' middle is all the small carriages are rated for
+STEADY = 25.0                           # N a finger for as long as needed: 7 of the 10 kg*cm the servo is rated for, and about half the carriages' limit
+BRIEF = 10.0                            # s above that, such as for pulling a dishwasher open. A guess: no figure found for how fast the servo heats
 SQUEEZE = 10.0                          # mm past closed that a full squeeze asks for, so that thin things are gripped too
 RATE = 50.0                             # readings a second
 SPEED = 200.0                           # mm a second of opening, the fastest the goal moves
@@ -52,7 +54,12 @@ class Gripper:
         self.sign = 1 if settings["open"] > settings["closed"] else -1
         self.share = force_to_share(force, self.hand)
         self.goal = self.last = None
-        self.hot = False
+        self.hot, self.tired, self.hard_since = False, False, None
+
+    def allowed(self):
+        """The torque limit now. A weaker grip rather than a sudden drop: half when hot, and STEADY after BRIEF seconds above it."""
+        share = self.share / 2 if self.hot else self.share
+        return min(share, force_to_share(STEADY, self.hand)) if self.tired else share
 
     def to_mm(self, steps):
         return self.sign * (steps - self.s["closed"]) * mm_per_step(self.hand)
@@ -87,15 +94,25 @@ class Gripper:
         self.last = now
         self.bus.goal(GRIPPER, self.to_steps(self.goal))
         s = self.bus.state(GRIPPER)
-        if s["temp"] >= HOT and not self.hot:
+        was = self.allowed()
+        if s["temp"] >= HOT:
             self.hot = True
-            self.bus.limit(GRIPPER, self.share / 2)     # a weaker grip rather than a sudden drop
-        elif s["temp"] < WARM and self.hot:
+        elif s["temp"] < WARM:
             self.hot = False
-            self.bus.limit(GRIPPER, self.share)
+        steady = force_to_share(STEADY, self.hand)
+        if abs(s["load"]) <= steady * 1.05:
+            self.hard_since = None
+        elif self.hard_since is None:
+            self.hard_since = now
+        elif now - self.hard_since > BRIEF:
+            self.tired = True
+        if abs(s["load"]) < steady / 2:                 # let go, so the full force is there again
+            self.tired = False
+        if self.allowed() != was:
+            self.bus.limit(GRIPPER, self.allowed())
         return dict(time=now, trigger=squeeze, goal_mm=self.goal, opening_mm=self.to_mm(s["position"]), load=s["load"],
                     force_n=abs(s["load"]) * STALL / 2 / GEAR_R[self.hand] * 1000, amps=s["amps"], volts=s["volts"],
-                    temp=s["temp"], faults=s["faults"], hot=self.hot)
+                    temp=s["temp"], faults=s["faults"], hot=self.hot, tired=self.tired)
 
     def stop(self):
         self.bus.torque(GRIPPER, False)
@@ -183,9 +200,9 @@ def loop(grip, button, out, force, lines=typed, sleep=time.sleep, say=print, unt
             if rec:
                 rec.add(row, note)
             note = ""
-            if (row["hot"] or row["faults"]) and began - told > 5:
+            if (row["hot"] or row["faults"] or row["tired"]) and began - told > 5:
                 told = began
-                say("hot: gripping at half force" if row["hot"] else f"servo reports: {', '.join(row['faults'])}")
+                say("hot: gripping at half force" if row["hot"] else f"{BRIEF:.0f} s at high force: down to {STEADY:.0f} N until the gripper opens" if not row["faults"] else f"servo reports: {', '.join(row['faults'])}")
             sleep(max(0.0, 1 / RATE - (time.monotonic() - began)))
     finally:
         if rec:

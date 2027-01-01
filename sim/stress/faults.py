@@ -18,6 +18,11 @@ runs the script with every model it builds changed. The robot isn't told: its pl
               Only in chores by camera, where the robot has a map of its own that can be wrong
     clutter   how many strange things stand about on the counters (can, box, sponge, bottle, jar), at least 4 cm from everything
               the chore uses. The robot isn't told. Spots differ by $STRESS_SEED
+    latch     pull that opens the dishwasher's door, as a multiple (usual: 44 to 50 N at the handle)
+    pads      1: flat 3 x 5 cm pads on the fingers (variants.GRIPPERS, flat_pads), where the chore doesn't choose a hand itself
+    groove    N: a shallow groove across the flat pads for a bar of N mm radius, with pads=1
+    steep     how steep that groove's sides are, degrees (30)
+    light     a room's light with a real camera's noise (robot/vision/lighting.py), such as evening; usual: even light that is always enough
 """
 
 from __future__ import annotations
@@ -29,7 +34,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-USUAL = dict(grip=1.5, press=20.0, firm=0, surface=1.0, weight=1.0, mount=1.0, noise=1.0, wheels=1.0, joints=0.0, clutter=0)
+USUAL = dict(grip=1.5, press=20.0, firm=0, surface=1.0, weight=1.0, mount=1.0, noise=1.0, wheels=1.0, joints=0.0, clutter=0, latch=1.0, pads=0, groove=0, steep=30, light="")
 FINGERS = [f"link_{s}7{e}" for s in "rl" for e in "lr"]
 
 
@@ -104,6 +109,13 @@ def spoil(m, f):
             lim = m.actuator_forcerange[a, 1]
             lim = 2 * f["press"] if lim == 2 * USUAL["press"] else min(2 * f["press"], lim)
             m.actuator_forcerange[a] = -lim, lim
+            if f["press"] > USUAL["press"]:  # the scripts aim a fixed way past shut: a stronger motor must be as much stiffer to press harder
+                k = f["press"] / USUAL["press"]
+                j = [m.joint(f"joint_{s}7{x}").id for x in "rl"]
+                m.jnt_actfrcrange[j] = -lim, lim
+                m.actuator_gainprm[a, 0] *= k
+                m.actuator_biasprm[a, 1] *= k
+                m.actuator_biasprm[a, 2] *= np.sqrt(k)
             if f["firm"]:  # full force 2 mm before shut, for things down to 4 mm
                 k = max(1.0, lim / 0.002 / m.actuator_gainprm[a, 0])
                 m.actuator_gainprm[a, 0] *= k
@@ -136,11 +148,35 @@ def _bend(m, sd, seed):
             m.body_quat[b] = out
 
 
+def _groove(spec, r, steep):
+    """Two sloping sides on each flat pad that a bar of radius r (m), held at the TCP, rests between."""
+    import mujoco
+    import numpy as np
+
+    c, s = np.cos(steep), np.sin(steep)
+    for hand in "rl":
+        for f, sgn in (("r", 1), ("l", -1)):
+            pad = spec.geom(f"{hand}_pad_{f}")
+            for k, way in (("far", 1), ("near", -1)):
+                g = spec.body(f"link_{hand}7{f}").add_geom()
+                g.name, g.type, g.size = f"{hand}_groove_{f}_{k}", mujoco.mjtGeom.mjGEOM_BOX, [0.003, 0.015, 0.001]
+                centre = -sgn * (r + 0.0003)  # the bar's, along the opening direction
+                n, t = np.array([way * s, sgn * c]), np.array([way * c, -sgn * s])
+                at = np.array([0, centre]) + (r + 0.001) * n + 0.001 * t
+                g.pos = [at[0], pad.pos[1], at[1]]
+                turn = np.arctan2(-t[1], t[0])  # about the finger's y, so that the box's x lies along the slope
+                g.quat = [np.cos(turn / 2), 0, np.sin(turn / 2), 0]
+                g.friction, g.condim, g.priority, g.solref, g.solimp = pad.friction, pad.condim, pad.priority, pad.solref, pad.solimp
+                g.rgba, g.mass = pad.rgba, 0.0005
+
+
 def install(given: dict):
     unknown = set(given) - set(USUAL)
     if unknown:
         raise SystemExit(f"no such fault: {sorted(unknown)}")
     f = USUAL | given
+    if f["light"]:
+        os.environ["HOMEBOT_LIGHT"] = f["light"]
     import mujoco
 
     sys.path[:0] = [p for p in (str(ROOT / "robot"), str(ROOT / "robot" / "aharobot")) if p not in sys.path]
@@ -193,6 +229,24 @@ def install(given: dict):
 
         belief.Belief.__init__ = believing
 
+    if f["pads"]:
+        import numpy as np
+        import variants
+
+        spec = variants.make_spec
+
+        def padded(robot="stock", lift_extra=None, gripper=None, *a, **k):
+            made = spec(robot, lift_extra, gripper or "flat_pads", *a, **k)
+            if f["groove"]:
+                _groove(made, f["groove"] / 1000, np.radians(f["steep"]))
+            return made
+
+        variants.make_spec = padded
+    if f["latch"] != 1:
+        sys.path.insert(0, str(ROOT / "sim" / "dish_unloading"))
+        from dish_unloading import working_dishwasher
+
+        working_dishwasher.LATCH_OPEN *= f["latch"]
     if f["clutter"]:  # a robot with a map of its own hasn't got these on it
         init_h = belief.Belief.refresh
 

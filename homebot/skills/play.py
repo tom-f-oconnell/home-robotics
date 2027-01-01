@@ -13,6 +13,7 @@ from .manipulation import carried_bodies, drive, keeps_roll
 DT = 0.05  # s between commands
 ORBIT = 0.35  # m from the shoulder to the hand; the hand swings round the shoulder so that every robot design can follow
 HAND_Z = 0.84  # m: above what a standing cat reaches
+HIGHER = 0.05  # m more when it goes by its cameras: the rod may have turned in the hand by more than it knows, and its tip then hangs lower
 MAX_AZ = np.radians(50)
 LOW, DRAG, HOP = np.radians(-24), np.radians(-17), np.radians(-7)  # rod down for slack, for dragging, up to lift the toy
 UP_S = 5.3  # s of moving up with nothing pulling: 0.8 at the height where the toy leaves the floor, 4.5 from there
@@ -270,6 +271,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
     rng = np.random.default_rng(seed)
     G, watch = r.guard, r.guard.watch
     W = _Wand(ctx, item, hand)
+    hand_z = HAND_Z + (HIGHER if sees(ctx) else 0.0)
 
     # ---- to a spot with open floor, the rod upright and the arm in
     p, R = r.tcp_pose(hand)
@@ -314,7 +316,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         f = 0.5 - 0.5 * np.cos(np.pi * min(1.0, (k + 1) / (3.0 / DT)))
         W.look()
         e = np.pi / 2 + f * (DRAG - np.pi / 2)
-        worst = max(worst, stream(0.0, e, up_z + f * (HAND_Z - up_z)))
+        worst = max(worst, stream(0.0, e, up_z + f * (hand_z - up_z)))
         if e > HOP + 0.1:
             down.append((e, wrist()))
     ctx.note("rod lowered", worst_ik_error=round(worst, 3), rod_in_hand=W.axis_h)
@@ -327,7 +329,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         got = []
         for k in range(int(1.2 / DT)):
             e += float(np.clip(lv - e, -0.6 * DT, 0.6 * DT))
-            stream(0.0, e, HAND_Z)
+            stream(0.0, e, hand_z)
             if k * DT > 0.8:
                 got.append(wrist())
         resting.append({k: float(np.mean([g[k] for g in got])) for k in got[0]})
@@ -342,7 +344,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
 
     # ---- the game
     t0 = t = 0.0
-    az, el, z = 0.0, e, HAND_Z
+    az, el, z = 0.0, e, hand_z
     plan, until, darts, caught, slack_t, pull_t = "pause", 1.0, 0, 0, 0.0, 0.0
     az_goal, last_seen_near, end = 0.0, 0.0, None
     winding, held_t, held, confirmed, felt, visits = False, 0.0, False, False, False, 0.0
@@ -484,7 +486,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         # commands for this tick
         reach = ORBIT + np.cos(el) * (W.tip_len - 0.12)
         top = max_tip_speed / reach * (0.6 if winding else 1.0)
-        w_az, w_el, w_z, tease_el = az, DRAG, HAND_Z, None
+        w_az, w_el, w_z, tease_el = az, DRAG, hand_z, None
         if load > TUG or plan == "dead" or held:
             w_az = float(np.clip(toy_az, -MAX_AZ, MAX_AZ))  # rod over the toy, tip low: as much slack as there is
             w_el, top = LOW, 0.5
@@ -495,7 +497,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         elif plan == "twitch":
             w_az = az_goal + 0.12 * np.sin(2 * np.pi * 1.0 * t)
         elif plan == "hop":
-            w_el, w_z = HOP, HAND_Z + 0.08  # the toy leaves the floor, then crosses
+            w_el, w_z = HOP, hand_z + 0.08  # the toy leaves the floor, then crosses
             if el > HOP - 0.05:
                 w_az = az_goal
             top *= 0.8
@@ -582,11 +584,11 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         if free > 0.8:  # all the way up, slowly, so that the toy is out of reach. The cat may still catch it on the way
             az0 = az if az0 is None else az0
             f = 0.5 - 0.5 * np.cos(np.pi * min(1.0, (free - 0.8) / 4.0))
-            az, el, z = az0 * (1 - f), HOP + f * (np.pi / 2 - HOP), HAND_Z + 0.1 * f
+            az, el, z = az0 * (1 - f), HOP + f * (np.pi / 2 - HOP), hand_z + 0.1 * f
         else:
             fast = 0.6 if back > 0 and el > HOP else 0.25
             el += float(np.clip((LOW if back > 0 else HOP) - el, -fast * DT, fast * DT))
-            z += float(np.clip(HAND_Z - z, -0.25 * DT, 0.25 * DT))
+            z += float(np.clip(hand_z - z, -0.25 * DT, 0.25 * DT))
         stream(az, el, z)
     out["toy_pulled_back"] = tries
     log.append(("pulls", pulls[:12]))

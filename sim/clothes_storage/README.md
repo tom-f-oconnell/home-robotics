@@ -16,7 +16,8 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `carry_bench.py` | Newton cloth: does a finished fold survive being picked up and carried by one hand? |
 | `two_hands_reach.py` | Which drawers both hands can reach while holding a garment together |
 | `two_hands.py` | Both arms carry and lay the garment together (`put_away.py --two-hands`) |
-| `sock_join.py` | Joining a pair of socks: one gripper opens a cuff, the other pushes the second sock in (being tried) |
+| `drop_in.py` | One hand drops socks or underwear loose into their section of the top drawer |
+| `sock_join.py` | Joining a pair of socks: one gripper opens a cuff, the other pushes the second sock in (being tried); `run_socks.sh` on a GPU |
 | `bag.py`, `compare_routes.py`, `base_top_reach.py` | Carrying laundry in the IKEA bag, where to fold, and what the arms reach over the robot's own base |
 | `shelf_bench.py`, `run_shelf.sh`, `plate_bench.py` | Newton cloth: a pull-out shelf, a table leaf or a slippery plate that leaves the fold's edge sticking out |
 | `run_release.sh`, `run_two_hands.sh`, `run_jaws.sh`, `carry_check.py` | `carry_bench.py` on a GPU, and the check that no finger went through the cloth |
@@ -52,6 +53,9 @@ Results in these sizes, on homes 60 to 63, which weren't used before:
 - Four trials with thick standing clothes counted as misses at first, because the scoring added half their thickness to their height. Three were run again and passed. The fourth
   (`tall_onepost`, trousers) is counted as passed from its recorded numbers.
 - These garments can't unfold, and for the jaws that matters, see below.
+
+Checked against real clothes, measured from photos with a tape measure in them (about 5% uncertain): a men's L T-shirt is 58 cm wide and 70 long (here 56 x 73), trousers are 110 cm
+long and 28 wide with one leg on the other (here 113). A button shirt is 52 x 74, shorts 44 long and 26 wide when halved, a thick quilted pullover 69 long with 61 cm sleeves.
 
 **Cloth of this size** (`run_adult.sh` on the 3090, docs/runs/adult_piles_1230: neat four-layer piles, no robot arm, one run each; aim: cover 0.8 or more and spread under 2 cm):
 
@@ -109,15 +113,33 @@ MUJOCO_GL=egl python sim/clothes_storage/put_away.py --tray --arranged --robot t
 No tray: each hand takes the folded side 2 or 4 cm from a corner, carries the fold hanging, and lays it in the drawer with the folded side at the
 front. The hands may tilt up to about 60 degrees while the cloth is laid down, since it hinges where it's held. That's what makes room for the wrists.
 
-| `tall_onepost`, exact positions, arranged dressers | T-shirts | sweaters | trousers | all |
+| `tall_onepost`, exact positions, arranged dressers, drawers that stay open (`--drawer-stays`) | T-shirts | sweaters | trousers | all |
 | --- | --- | --- | --- | --- |
-| two corners, homes 110 to 115 (new) | 6/6 | 5/6 | 6/6 | **17/18** |
-| two corners, homes 100 to 107 | 8/8 | 7/8 | 8/8 | **23/24** |
-| tray, homes 100 to 107 (folded side front or back) | 8/8 | 8/8 | 5/8 | 21/24 |
+| two corners, homes 128 to 135 (never used while adjusting) | 8/8 | 8/8 | 7/8 | **23/24** |
+| two corners, homes 100 to 107 | 8/8 | 8/8 | 8/8 | 24/24 |
+| two corners, homes 110 to 115 | 6/6 | 6/6 | 6/6 | 18/18 |
+| tray, homes 100 to 107 (folded side front or back, drawers that slide easily) | 8/8 | 8/8 | 5/8 | 21/24 |
 
-It takes about 2 minutes a garment in the simulation, drawer included. Both misses are sweaters: after laying them down, the robot pushes them to the back; the other hand
-missed the drawer's edge, the drawer slid shut by 8 cm and the sweater ended 10 cm too far forward. If that happens on a real dresser, a loose wedge that stops the
-drawer would be a way out. Loose tools that can be put away are preferred over fixed ones.
+Other folds, drawers as above (`--fold`; the pullover's height is a guess, the rest follows measured clothes):
+
+| | homes 128 to 135 | homes 136 to 139 |
+| --- | --- | --- |
+| shorts, 26 x 22 x 3 cm, 0.3 kg (0.7 lb) | 7/8 | 4/4 |
+| thick quilted pullover, 30 x 28 x 6.5 cm, 0.65 kg (1.4 lb) | 8/8 | 4/4 |
+| T-shirt and trousers, usual size | 15/16 | 8/8 |
+
+Typically 1.2 cm from the right spot (at most 2.1 cm, the pullover 2.5 cm) and about 2 minutes a garment, drawer included. Both misses (home 131, trousers
+and shorts) had one cause: the robot misread the trousers already there as facing left. Since every fold is stored with its folded side in front, it now takes that as
+given with `--arranged`, and both pieces went in (rerun of that home only; homes 136 to 139 are with this change). Arranged dressers differ little: same dresser, same
+layout, only the contents, their order and a few cm of position change, so the scores say nothing about other dressers.
+
+Three mistakes only showed once the drawers stopped giving way (with easily sliding drawers it was 17/18 and 23/24, partly by luck):
+
+- the hanging fold caught on the handles of the drawers above: the hands now keep 10 cm plus half the fold's thickness away from them;
+- the wrist leaned on the drawer's front while pushing a garment to the back: the whole push is now checked, also 1.5 cm lower;
+- the base crept back by up to 10 cm, because a simulated base told to stand still gives way to a steady push. Here its wheels hold their place (`stand_firm`).
+
+A drawer that does slide on a real dresser could be stopped by a loose wedge. Loose tools that can be put away are preferred over fixed ones.
 
 Limits: these garments are stiff plates on hinges, which can't crumple or lose a layer. On coarse simulated cloth (2 cm mesh, one run each, 28 x 25 cm, the
 fingers already round the edge at the start) a fold held 24 cm apart by its folded side landed 2.7 cm out of shape on average and covered 1.05 of its area, against 5.0 cm and 0.84 with one
@@ -125,8 +147,43 @@ hand in the middle; layers passed through each other in places, so these figures
 a table isn't part of this. Positions are exact: `--eyes` only works with the tray.
 
 ```bash
-MUJOCO_GL=egl python sim/clothes_storage/put_away.py --two-hands --arranged --robot tall_onepost --homes 110-115 --types tshirt sweater trousers --workers 4
+MUJOCO_GL=egl python sim/clothes_storage/put_away.py --two-hands --arranged --drawer-stays --robot tall_onepost --homes 128-135 --types tshirt sweater trousers --workers 4
 ```
+
+## Socks and underwear: dropped in loose, one hand (`drop_in.py`)
+
+These aren't folded or stacked. One hand holds the piece over its section of the top drawer and lets go; the section already holds 3 to 8 loose
+pieces. Good = nothing hangs over the drawer's front, the drawer closes, and the piece is then in its section. `tall_onepost`, exact positions,
+about 100 s each, opening and closing the drawer included:
+
+| piece | put away |
+| --- | --- |
+| underwear, unfolded (33 x 33 cm flat, estimated from a photo), held by its middle | 24 of 24 (homes 100-123) |
+| the same, held by one edge, so that it hangs 33 cm down | 0 of 4 (an end over the front); 1 of 4 if folded over on the way down |
+| socks, 9 x 12 cm | 8 of 8 (homes 101-108) |
+
+- **Pick underwear up by its middle**, not by the waistband or a leg.
+- In 10 of the 24 the piece first stuck up above the drawer's rim, propped against a wall, and closing the drawer pushed it down. By a stricter
+  rule, all of it below the rim before closing, that is 14 of 24.
+- The underwear is a strip of seven hinged plates, which props itself up more than cloth would, and its halves pass through each other.
+  What lies in the drawer already is stiff pieces. Not covered: finding the middle of a rumpled piece and picking it up from a pile (it starts
+  at a table's edge, ready to grip), and the camera.
+
+```bash
+MUJOCO_GL=egl python sim/clothes_storage/drop_in.py --homes 100-123 --types underwear --workers 4
+```
+
+## Joining a pair of socks (`sock_join.py`, being tried)
+
+So that a pair stays together in the drawer, without clips or other parts. One sock stands on the table with its opening up. One gripper goes into
+the cuff and opens to stretch it, then leans away. The other pokes the second sock in, toe first, held 1 cm from the tip. The first
+slides out, and the cuff closes on what's inside.
+
+- Two fingers stretch the cuff into a slit about 12 x 3 cm. A bunched sock doesn't fit in from above, and the first gripper is in the way: 0 inside.
+  Leaning the first gripper away and poking the toe in first left 44% of the second sock inside after both hands let go.
+- Lifted by the first sock alone, the second came along. **Not confirmed**: that was one run on a coarse mesh (1.2 cm), in which cloth passed
+  through cloth, so the two may have hung together by their tangled meshes. `run_socks.sh` repeats it on a fine mesh on a GPU.
+- Not covered: standing the sock up with its cuff open, the arms, and sock sizes other than a men's 8 to 12 ankle sock (estimated dimensions).
 
 ## Going by the camera (`--eyes`)
 

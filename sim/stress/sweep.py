@@ -124,11 +124,13 @@ CHORES = {
     "bowl": (BOWLS, {}, read_trials),
     "unload": ([DS + "unload_onepost.py", "--robot", R, "--seeds", "{seed}"], {}, read_unload),
     "cycle": (["sim/dishwasher_cycle/run_cycle.py", "--robot", R, "--seeds", "{seed}"], {}, read_cycle),
+    "door": (["sim/dishwasher_cycle/run_cycle.py", "--robot", R, "--empty", "--only", "open", "--seeds", "{seed}"], {}, read_cycle),
     "cycle_cam": (["sim/dishwasher_cycle/run_cycle.py", "--robot", R, "--camera", "--seeds", "{seed}"], {}, read_cycle),
     "cat_water": (["-m", "homebot.run", "refill_cat_water_and_food", "--candidates", "--robot", R, "--seeds", "{seed}", "--out", "{tmp}"], {}, read_task),
     "cat_water_cam": (["-m", "homebot.run", "refill_cat_water_and_food", "--candidates", "--robot", R, "--seeds", "{seed}", "--out", "{tmp}"], EYES, read_task),
     "wet_food": (["sim/cat_wet_food/try_runs.py", "--one", "{seed}"], {}, read_wet),
     "wet_food_cam": (["sim/cat_wet_food/try_runs.py", "--one", "{seed}"], EYES, read_wet),
+    "full_load_cam": ([DL + "full_load.py", "--robot", R, "--vision", "--localize", "--seeds", "{seed}"], {}, read_load),
     "full_load_stock": ([DL + "full_load.py", "--robot", R, "--hand", "stock", "--handed", "--seeds", "{seed}"], {}, read_load),  # two 12 cm hands; no bowls
     "full_load": ([DL + "full_load.py", "--robot", R, "--handed", "--seeds", "{seed}"], {}, read_load),
 }
@@ -136,7 +138,7 @@ CHORES = {
 
 def one(chore, fault, seed, tmp, limit):
     cmd, env, read = CHORES[chore]
-    name = "_".join([chore, *(f"{k}{v:g}" for k, v in fault.items()), str(seed)])
+    name = "_".join([chore, *(f"{k}{v}" for k, v in fault.items()), str(seed)])
     folder = tmp / name
     folder.mkdir(parents=True, exist_ok=True)
     argv = [sys.executable, str(ROOT / "sim/stress/faults.py"), json.dumps(fault), *(c.format(seed=seed, tmp=folder) for c in cmd)]
@@ -161,6 +163,13 @@ def read(files):
         if "squeeze" in r["fault"]:
             r["fault"]["press"] = r["fault"].pop("squeeze") / 2
     return rows
+
+
+def value(v):
+    try:
+        return float(v)
+    except ValueError:  # the name of a light
+        return v
 
 
 def table(rows):
@@ -197,10 +206,10 @@ def main():
     faults = [{}]
     for f in a.faults:
         if "+" in f:
-            faults.append({k: float(v) for k, v in (x.split("=") for x in f.split("+"))})
+            faults.append({k: value(v) for k, v in (x.split("=") for x in f.split("+"))})
         else:
             k, vs = f.split("=")
-            faults += [{k: float(v)} for v in vs.split(",")]
+            faults += [{k: value(v)} for v in vs.split(",")]
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     done = {key(x) for x in read([out])} if out.exists() else set()

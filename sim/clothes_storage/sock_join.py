@@ -4,6 +4,9 @@ first one closes a little and slides out, and the cuff closes over what's inside
 
     python sim/clothes_storage/sock_join.py --device cuda:0 --cell 0.005 --out runs/sock_join
 
+At the end one gripper takes hold of the first sock only and lifts: `joined` = the second came along. That only counts if `crossed`
+(cloth edges through other cloth) stays near 0; otherwise the socks may hang together because their meshes are tangled.
+
 Sizes: a low-cut ankle sock for a men's size 8 to 12 (estimates): 24 cm long, 17 cm round, the cuff a little tighter.
 """
 
@@ -24,6 +27,7 @@ import warp as wp
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "laundry_folding"))
 import fold_newton as fn  # noqa: E402
 import grasp_bench as gb  # noqa: E402
+import tangle_check  # noqa: E402
 
 CM, TT = fn.CM, fn.TABLE_TOP
 MID = np.array([0.52, 0.0])  # where the first sock stands
@@ -72,7 +76,7 @@ def cup(cell, depth, mouth=1.0):
     return np.array(v), np.array(tri), np.r_[np.repeat(np.arange(len(rings)), n), len(rings)]
 
 
-def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, bend, lean, lean2):
+def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, bend, lean, lean2, turn, tilt, lead):
     t0 = time.perf_counter()
     urdf, fingers = two_hands(robot)
     fn.au.ROBOT_URDF = urdf
@@ -83,7 +87,7 @@ def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, ben
     v1 = v1 + [*MID, TT + 0.006]
     low = np.array([*MID, TT + press])
     hold = low - 0.17 * way2
-    v2 = (v2 - [0, 0, 0.045]) @ np.array([[np.cos(c), 0, -np.sin(c)], [0, 1, 0], -way2]) + hold
+    v2 = (v2 - [0, 0, lead]) @ np.array([[np.cos(c), 0, -np.sin(c)], [0, 1, 0], -way2]) + hold
     v, tri = np.r_[v1, v2], np.r_[t1, t2 + len(v1)]
 
     def add(builder, prm):
@@ -95,7 +99,7 @@ def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, ben
     a = np.radians(lean)
     way = np.array([np.sin(a), 0, -np.cos(a)])  # the first hand comes in at a slant, so that the second has room above the opening
     tip = np.array([*MID, TT + max(0.018, depth - 0.025)])
-    st = {"bench": dict(p=tip - 0.09 * way, g=0.004, yaw=0.0, lean=-a), "other": dict(p=hold.copy(), g=0.032, yaw=0.0, lean=c)}
+    st = {"bench": dict(p=tip - 0.09 * way, g=0.004, yaw=0.0, lean=-a), "other": dict(p=hold.copy(), g=0.032, yaw=np.radians(turn), lean=c)}
     frames, hands = [], []
 
     def pose():
@@ -124,6 +128,7 @@ def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, ben
                 hands.append([*st["bench"]["p"], st["bench"]["g"], *st["other"]["p"], st["other"]["g"]])
 
     n1 = len(v1)
+    edges = tangle_check.edges_of(tri)
     marks = {}
 
     def mark(name):
@@ -131,7 +136,8 @@ def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, ben
         a, b = c[:n1], c[n1:]
         rim = a[ring1 == 0]
         marks[name] = dict(rim_cm=[round(100 * float(np.ptp(rim[:, i])), 1) for i in (0, 1)], rim_z=round(100 * float(rim[:, 2].mean() - TT), 1),
-                           inside=round(float(inside(a, t1, ring1, b).mean()), 2), other_z=round(100 * float(b[:, 2].mean() - TT), 1), len=len(frames))
+                           inside=round(float(inside(a, t1, ring1, b).mean()), 2), other_z=round(100 * float(b[:, 2].mean() - TT), 1),
+                           crossed=len(tangle_check.crossings(np.asarray(c, float), tri, edges)), len=len(frames))
         print(" ", name, json.dumps(marks[name]), flush=True)
 
     sim.set_robot_pose(pose())
@@ -143,6 +149,12 @@ def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, ben
     go(0.8, bench=dict(p=tip))
     go(0.8, bench=dict(g=open_to / 2))
     mark("opened")
+    if tilt:  # lean the first hand away, its tips staying where they are, then come over the opening and straight down
+        go(0.6, bench=dict(lean=-np.radians(tilt)))
+        way = np.array([np.sin(np.radians(tilt)), 0, -np.cos(np.radians(tilt))])
+        low = low + [0.67 * lead * np.sin(c), 0, 0]  # the sock's end, ahead of the tips, goes in the middle
+        go(0.8, other=dict(p=low + [0, 0, depth + 0.01]))
+        mark("above")
     go(1.2, other=dict(p=low))
     mark("pushed in")
     go(0.5, bench=dict(g=max(0.008, open_to / 2 - 0.012)))  # slacken the cuff
@@ -152,12 +164,24 @@ def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, ben
     go(0.8, other=dict(p=low - 0.15 * way2))
     go(0.5)
     mark("both out")
+    # Joined? Take hold of the first sock only, as far from the second as it gets, and lift: the second has to come along
     c = cloth()
     a, b = c[:n1], c[n1:]
-    r = dict(robot=robot, cell=cell, open_to=open_to, depth=depth, squeeze=squeeze, press=press, stretch=stretch, bend=bend, lean=lean, lean2=lean2, faces=fn.FACES, friction=fn.MU, inside=marks["both out"]["inside"],
-             low=bool(c[:, 2].max() < TT + 0.16), marks=marks, wall_s=round(time.perf_counter() - t0))
+    far = a[np.linalg.norm(a[:, None, :2] - b[None, :, :2], axis=2).min(1).argmax()]
+    at = np.array([*(far[:2] + 0.015 * (a[:, :2].mean(0) - far[:2]) / max(1e-6, np.linalg.norm(a[:, :2].mean(0) - far[:2]))), TT + 0.012])
+    go(0.8, bench=dict(p=at + [0, 0, 0.12], g=0.02, lean=0.0))
+    go(0.6, bench=dict(p=at))
+    go(0.5, bench=dict(g=0.003))
+    go(1.2, bench=dict(p=at + [0, 0, 0.18]))
+    go(0.5)
+    mark("lifted")
+    c = cloth()
+    up = [round(100 * float(x[:, 2].mean() - TT), 1) for x in (c[:n1], c[n1:])]
+    a, b = c[:n1], c[n1:]
+    r = dict(robot=robot, cell=cell, open_to=open_to, depth=depth, squeeze=squeeze, press=press, stretch=stretch, bend=bend, lean=lean, lean2=lean2, turn=turn, tilt=tilt, lead=lead, faces=fn.FACES, friction=fn.MU, inside=marks["both out"]["inside"], lifted_cm=up, joined=bool(min(up) > 5), crossed=max(m["crossed"] for m in marks.values()),
+             marks=marks, wall_s=round(time.perf_counter() - t0))
     out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / f"{robot}_o{100 * open_to:g}_s{100 * squeeze:g}_p{100 * press:g}_k{stretch:g}_b{bend:g}_l{lean:g}_{lean2:g}.npz", cloth=np.array(frames, np.float32), hands=np.array(hands), tris=tri, n1=n1, ring1=ring1,
+    np.savez_compressed(out / f"{robot}_o{100 * open_to:g}_s{100 * squeeze:g}_p{100 * press:g}_k{stretch:g}_b{bend:g}_l{lean:g}_{lean2:g}_t{turn:g}_{tilt:g}_e{100 * lead:g}.npz", cloth=np.array(frames, np.float32), hands=np.array(hands), tris=tri, n1=n1, ring1=ring1,
                         result=json.dumps(r, default=float))
     with open(out / "sock_join.jsonl", "a") as fh:
         fh.write(json.dumps(r, default=float) + "\n")
@@ -184,21 +208,24 @@ def main():
     ap.add_argument("--robot", default="tall_onepost")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--cell", type=float, default=0.01)
-    ap.add_argument("--open", type=nums, default=[0.07], help="m between the fingers that stretch the cuff")
+    ap.add_argument("--open", type=nums, default=[0.06], help="m between the fingers that stretch the cuff")
     ap.add_argument("--depth", type=float, default=0.05, help="m from the cuff down to the table")
     ap.add_argument("--squeeze", type=nums, default=[0.006], help="m between the fingers that hold the second sock")
-    ap.add_argument("--press", type=nums, default=[0.03], help="m above the table to which it is pushed")
+    ap.add_argument("--press", type=nums, default=[0.012], help="m above the table to which it is pushed")
     ap.add_argument("--stretch", type=nums, default=[0.3], help="stiffness of the knit, times that of the other clothes here")
     ap.add_argument("--bend", type=nums, default=[10.0], help="bending stiffness of the knit, times that of the other clothes here: a thick sock's cuff stands by itself")
-    ap.add_argument("--lean", type=nums, default=[20.0], help="degrees from upright of the hand that opens the cuff")
+    ap.add_argument("--lean", type=nums, default=[0.0], help="degrees from upright of the hand that opens the cuff")
     ap.add_argument("--lean2", type=nums, default=[40.0], help="the same for the hand that brings the second sock, from the other side")
+    ap.add_argument("--turn", type=nums, default=[0.0], help="degrees about its own axis of the second hand: 90 = its sock is squeezed flat along the stretched opening")
+    ap.add_argument("--tilt", type=nums, default=[30.0], help="degrees the first hand leans away once the cuff is open, 0 = not at all")
+    ap.add_argument("--lead", type=nums, default=[0.01], help="m of the second sock's toe ahead of the fingertips")
     ap.add_argument("--friction", type=nums, default=[0.4, 0.5, 0.61], help="cloth on cloth, table, fingers")
     ap.add_argument("--radius", type=float, default=0.2)
     ap.add_argument("--out", type=Path, default=Path("runs/sock_join"))
     a = ap.parse_args()
     fn.FACES, fn.CLOTH_RADIUS, fn.MU = True, a.radius, tuple(a.friction)
-    for o, s, p, k, b, le, l2 in itertools.product(a.open, a.squeeze, a.press, a.stretch, a.bend, a.lean, a.lean2):
-        bench(a.robot, a.device, a.cell, o, a.depth, s, p, a.out, k, b, le, l2)
+    for o, s, p, k, b, le, l2, tu, ti, ld in itertools.product(a.open, a.squeeze, a.press, a.stretch, a.bend, a.lean, a.lean2, a.turn, a.tilt, a.lead):
+        bench(a.robot, a.device, a.cell, o, a.depth, s, p, a.out, k, b, le, l2, tu, ti, ld)
 
 
 if __name__ == "__main__":
