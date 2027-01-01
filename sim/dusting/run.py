@@ -61,6 +61,17 @@ def main(a):
     tops, pieces = set(env.props["tops"]), {f.name for f in env.props["room"].furniture}
     env.hooks.append(bumped)
     ctx.memory["home"] = Home.open(a.out / f"home_{a.seed}")
+    if ctx.world is not ctx.truth:  # by camera: how far off each look leaves it, for the log only
+        find = ctx.world.look
+
+        def look(items, **k):
+            n = len(ctx.world.log)
+            out = find(items, **k)
+            for q in ctx.world.log[n:]:
+                print(f"  {d.time:7.1f} look", q["item"], "found" if q["found"] else "NOT FOUND", "off before", q["before_mm"], "after", q["after_mm"], flush=True)
+            return out
+
+        ctx.world.look = look
     steps = [("pick_tool", dict(item="duster", hand="left", point="handle", lift=0.24, from_above=True)),
              ("dust_tops" if a.leave else "dust_and_tidy", dict(tops=a.tops, hand="left")),
              ("put_back_tool", dict(item="duster", hand="left", rise=0.24))]

@@ -10,6 +10,7 @@ from scipy.spatial import Delaunay, QhullError
 from ..core import Check, Context, SkillResult, skill
 from ..robot import rot_about, tcp_frame
 from ..simple_env import CHASSIS
+from ..eyes import look, sees
 from ..loose import eyes_for, home_of
 from .manipulation import carried_bodies, drive as drive_straight_there, holding_checks, item_bodies, park_idle
 
@@ -34,7 +35,7 @@ def drive(ctx: Context, goal, label: str = "base"):
 def _drive(ctx: Context, goal, label: str):
     """Drive to a base pose; None once there. On a long way the wheels can lead the robot 14 cm astray, enough to hit a door
     frame or a table. So when it goes by its own eyes it stops about every 1.2 m to see where it is."""
-    if eyes_for(ctx):
+    if sees(ctx):
         for _ in range(4):
             x, y, _a = ctx.robot.base_pose()
             way = ctx.robot.path_to(*goal, carried=carried_bodies(ctx))
@@ -289,6 +290,14 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
             moved = E.glance(item)
             if moved > 0.01:
                 ctx.note("not quite where it seemed", item=item, mm=round(moved * 1000), off_mm=E.off(item))
+                continue
+        if not E and sees(ctx) and glances < 2:  # a thing of known shape: look at it from here
+            glances += 1
+            was = ctx.world.pose(item)[0].copy()
+            look(ctx, item)
+            moved = float(np.linalg.norm(ctx.world.pose(item)[0] - was))
+            if moved > 0.004:
+                ctx.note("not quite where it seemed", item=item, mm=round(moved * 1000))
                 continue
         grasp = near[plan["option"]]
         pos = grasp["pos"]
