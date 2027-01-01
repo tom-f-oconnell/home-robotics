@@ -2,6 +2,7 @@
 frame as it goes: only joint positions are kept during the run and the film is drawn afterwards.
 
     python sim/litter_box/film.py tall_onepost 0 --out /tmp/litter        # robot, layout
+    HOMEBOT_EYES=1 python sim/litter_box/film.py tall_onepost 1           # finding everything by camera
 
 Writes <robot>_<seed>.json (every step and final check), .npz (positions) and .mp4 (8x speed)."""
 
@@ -55,7 +56,7 @@ def run(robot, seed, out):
     bed = env.props["bed"]
     checks = [{"name": c.name, "passed": None if c.passed is None else bool(c.passed), "value": c.value} for c in SCENES["litter_box"].final_checks_run(ctx, task["success"])]
     rep = {"robot": robot, "seed": seed, "sim_s": round(env.data.time, 1), "wall_s": round(time.time() - t0), "stopped_at": why, "final_checks": checks,
-           "peak_plough_n": round(bed.peak_force, 1), "peak_load_kg": round(bed.peak_load, 3), "steps": steps}
+           "peak_plough_n": round(bed.peak_force, 1), "peak_load_kg": round(bed.peak_load, 3), "steps": steps, "eyes": hasattr(ctx.world, "log"), "looks": getattr(ctx.world, "log", [])}
     (out / f"{robot}_{seed}.json").write_text(json.dumps(rep, indent=1, default=str))
     np.savez_compressed(out / f"{robot}_{seed}.npz", qpos=np.array(film))
     print(robot, seed, "ALL PASS" if all(c["passed"] for c in checks) else [c for c in checks if not c["passed"]], flush=True)
