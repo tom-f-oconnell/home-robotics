@@ -162,10 +162,12 @@ def stand_xml():
         for c, half, A in stand_boxes():
             mujoco.mju_mat2Quat(q, (F @ (np.eye(3) if A is None else A)).ravel())
             txt += box.format(nums(o + F @ c), nums(q), nums(half))
-        for s in (1, -1):  # the rail that joins the feet
-            c = o + g.rot_about(Z, np.radians(h)) @ [-0.011, s * 0.043, 0]
-            mujoco.mju_mat2Quat(q, g.rot_about(Z, np.radians(h)).ravel())
-            txt += box.format(nums([c[0], c[1], 0.0645]), nums(q), nums([0.068, 0.004, 0.0045]))
+    if STAND_AT:  # the rails that join the stands and sit on the tines
+        mujoco.mju_mat2Quat(q := np.zeros(4), np.eye(3).ravel())
+        for s in (1, -1):
+            x = STAND_AT[0][1] + s * 0.043
+            txt += box.format(nums([x, -0.003, 0.0645]), nums(q), nums([0.004, 0.206, 0.0045]))
+            txt += box.format(nums([x, -0.018, 0.066]), nums(q), nums([0.004, 0.020, 0.006]))  # where the two halves are screwed together
     return txt
 
 

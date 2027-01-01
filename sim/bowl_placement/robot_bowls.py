@@ -562,7 +562,7 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     for j in range(chk.n):
         if j != k:
             P.put(chk.m, chk.d, j, *P.pose(m, d, j))
-    grips, aim = [], t
+    ways, aim = [], t  # (tilt, place, attitude, grips that the hand has room for)
     for margin, more in [(mg, da) for mg in (0.008, 0.004) for da in ((0, 6, -6) if P.STAND_AT else (0, -7, 7, -14))]:  # a little further over or less, if the hand needs it
         t = aim + more
         R = P.attitude(t, h)
@@ -579,26 +579,27 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
         mujoco.mj_forward(chk.m, chk.d)
         grips = [q for q in P.clear_grips(chk.m, chk.d, chk.hand, k, shape, margin=margin) if q[3] != "foot"]
         grips = [q for q in grips if (name, q[2], q[3]) not in env.no_way]  # held like that it had no way in
-        grips = [q for q in grips if any(env.set_down(*in_bowl(p, R, q[0], q[1] @ F)) for F in (np.eye(3), FLIP))]
         if grips:
-            break
-    if not grips:
-        return "no grip that works on the counter and in the rack"
+            ways.append((t, p, R, grips))
+            if not P.STAND_AT or margin == 0.004:
+                break
     p0, R0 = d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
     options, keep, which = [], [], []
-    for grip in grips:
-        q, Q, *_, op = grip
-        for F in (np.eye(3), FLIP):
-            rel = in_bowl(p, R, q, Q @ F)
-            if not env.set_down(*rel):
-                continue
-            for a in np.arange(12) * np.pi / 6:  # round bowl: any way round on the counter
-                T = R0 @ g.rot_about(Z, a)
-                q1, Q1 = p0 + T @ rel[0], T @ rel[1]
-                if Q1[2, 2] < -0.1:
-                    options.append([(q1 - 0.10 * Q1[:, 2] + 0.16 * Z, Q1), (q1 - 0.10 * Q1[:, 2], Q1), (q1 - 0.05 * Q1[:, 2], Q1), (q1 - 0.02 * Q1[:, 2], Q1), (q1, Q1), (q1 + 0.15 * Z, Q1)])
-                    keep.append((q, Q @ F, op))
-                    which.append(grip)
+    for way in ways:
+        t, p, R, grips = way
+        for grip in grips:
+            q, Q, *_, op = grip
+            for F in (np.eye(3), FLIP):
+                rel = in_bowl(p, R, q, Q @ F)
+                if not env.set_down(*rel):
+                    continue
+                for a in np.arange(12) * np.pi / 6:  # round bowl: any way round on the counter
+                    T = R0 @ g.rot_about(Z, a)
+                    q1, Q1 = p0 + T @ rel[0], T @ rel[1]
+                    if Q1[2, 2] < -0.1:
+                        options.append([(q1 - 0.10 * Q1[:, 2] + 0.16 * Z, Q1), (q1 - 0.10 * Q1[:, 2], Q1), (q1 - 0.05 * Q1[:, 2], Q1), (q1 - 0.02 * Q1[:, 2], Q1), (q1, Q1), (q1 + 0.15 * Z, Q1)])
+                        keep.append((q, Q @ F, op))
+                        which.append((grip, way))
     if not options:
         return "no grip that works on the counter and in the rack"
     op = keep[0][2]
@@ -608,6 +609,7 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     def fits(opt) -> bool:
         """Once lifted, a slippery bowl swings in the pinch until its middle hangs under it: can the arm still bring it to its place like that?"""
         q, Q = options[opt // 2][4]
+        t, p, *_ = which[opt // 2][1]
         if opt // 2 not in known:
             jaw, v = Q[:, 1], p0 + shape.h / 2 * R0[:, 2] - q
             v, down = v - (v @ jaw) * jaw, -Z + jaw[2] * jaw
@@ -638,7 +640,7 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     g.drive_base(ctrl, *base, clear_y=clear, keep_out=al.chassis_blocked)
     for q, s in zip(qs[:5], (0.5, 1.0, 0.8, 0.6, 0.6)):
         fs.go(ctrl, q, s)
-    grip, picked = which[opt // 2], qs
+    (grip, (t, p, R, grips)), picked = which[opt // 2], qs
     miss = np.linalg.norm(g.tcp_pose(m, d, S)[0] - options[opt // 2][4][0])
     moved = np.linalg.norm(d.xpos[b] - p0)
     g.close_gripper(ctrl, S)
