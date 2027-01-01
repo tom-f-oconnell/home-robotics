@@ -10,9 +10,32 @@ from ..core import Check, Context, SkillResult, skill
 from ..robot import rot_about, tcp_frame
 from ..simple_env import CHASSIS
 from ..loose import eyes_for, home_of
-from .manipulation import carried_bodies, drive, holding_checks, item_bodies, park_idle
+from .manipulation import carried_bodies, drive as drive_straight_there, holding_checks, item_bodies, park_idle
 
 DOWN = np.array([0.0, 0.0, -1.0])
+
+
+def drive(ctx: Context, goal, label: str = "base"):
+    """Drive to a base pose; None once there. On a long way the wheels can lead the robot 14 cm astray, enough to hit a door
+    frame or a table. So when it goes by its own eyes it stops about every 1.2 m to see where it is."""
+    if eyes_for(ctx):
+        for _ in range(4):
+            x, y, _a = ctx.robot.base_pose()
+            way = ctx.robot.path_to(*goal, carried=carried_bodies(ctx))
+            if way is None or np.hypot(goal[0] - x, goal[1] - y) < 1.6:
+                break
+            for wx, wy, wyaw in way:  # the first stretch that is long
+                long = float(np.hypot(wx - x, wy - y))
+                if long > 1.6:
+                    wx, wy = x + 1.2 / long * (wx - x), y + 1.2 / long * (wy - y)
+                if long > 0.5:
+                    break
+                x, y = wx, wy
+            if np.hypot(wx - goal[0], wy - goal[1]) < 0.3 or drive_straight_there(ctx, (wx, wy, wyaw), "part of the way"):
+                break
+    return drive_straight_there(ctx, goal, label)
+
+
 TIP = 0.025  # m the fingertips reach past the TCP
 FINGER_W = 0.024  # m, half the width of a finger along the hand's x
 FINGER_T = 0.040  # m, room a finger needs beside the thing (its thickness and some spare)
@@ -710,22 +733,6 @@ def go_to(ctx: Context, place: str):
         if h not in ctx.memory.get("held", {}):
             ctx.robot.fold_arm(h)  # stays as it is if there is no clear way to fold
     goal = (loc["pos"][0], loc["pos"][1], np.radians(loc.get("yaw_deg", 0.0)))
-    if eyes_for(ctx):  # its wheels lead it 14 cm astray on a long way, enough to hit a door frame: stop on the way to look where it is
-        for _ in range(4):
-            x, y, _a = ctx.robot.base_pose()
-            way = ctx.robot.path_to(*goal)
-            if way is None or np.hypot(goal[0] - x, goal[1] - y) < 1.6:
-                break
-            for wx, wy, wyaw in way:  # the first stretch that is long
-                long = float(np.hypot(wx - x, wy - y))
-                if long > 1.6:
-                    f = 1.2 / long
-                    wx, wy = x + f * (wx - x), y + f * (wy - y)
-                if long > 0.5:
-                    break
-                x, y = wx, wy
-            if np.hypot(wx - goal[0], wy - goal[1]) < 0.3 or drive(ctx, (wx, wy, wyaw), "part of the way"):
-                break
     fail = drive(ctx, goal, f"to {place}")
     if fail and fail.outputs["drive"].get("stopped") == "stalled":  # ran into something: back off a little and look for another way
         ctx.robot.push_ahead(-0.10)
