@@ -430,6 +430,8 @@ class Adult:
         """(The cloth as the recording named in --ends-from has it when this fold was planned, seen from where the robot stood then; True).
         If the recording stops with the fold before: as that left it, seen from there; False."""
         z = np.load(self.begin[0], allow_pickle=False)
+        if z["cloth_mm"].shape[1] != len(self.g.vertices):  # a T-shirt check once ran for a night on another shirt's mesh
+            raise SystemExit(f"{self.begin[0]} is a recording of another garment: see --assets")
         i = np.flatnonzero((z["fold"] == fold) & (z["event"] == "plan"))
         planned = len(i) > 0
         i = i[0] if planned else np.flatnonzero(z["fold"] == fold - 1)[-1]
