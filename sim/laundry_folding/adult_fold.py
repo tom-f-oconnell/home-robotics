@@ -209,7 +209,7 @@ class Adult:
             lip[s] = into - x
         if grab:
             self.pulling = True
-            self.carry(grab, drop, odir, lift=0.03, rise=0.0, under_edge=True)
+            self.harder(lambda: self.carry(grab, drop, odir, lift=0.03, rise=0.0, under_edge=True))
             self.pulling = False
             now = [drop[s][:2] - [lip[s] + self.inset, 0] for s in drop]  # that is where the edge is from here on
             self.laid = [p for p in self.laid if min(abs(p[1] - q[1]) for q in now) > 0.1] + now
@@ -634,6 +634,8 @@ class Adult:
                     self.take_over(i, m - where, turn=back if i == len(parts) + 1 else None)
                 else:
                     self.drive(along=m - where)
+                # With 10 N most of the cloth slid out of the fingers on the way (157 points to 16), the legs stayed 8 cm apart at the hems, and the
+                # ends took one leg at a time (hal, adult31 and adult33_leg_tall). So pull_on() grips harder.
                 self.pull_on([a - m, b - m])
             where = m
         self.drive(along=-where)
