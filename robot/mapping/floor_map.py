@@ -14,6 +14,7 @@ import numpy as np
 CELL = 0.05
 TOP = 1.95  # m: higher things are passed under
 LOW = 0.010  # m: what is lower than this is taken for bare floor, close by; further off it has to be higher
+FORGET = 12  # pictures after which a bump no longer counts
 UNKNOWN, FREE, TAKEN = 0, 1, 2
 
 
@@ -24,6 +25,8 @@ class View:
     bare: np.ndarray  # (n,) weight for "bare floor"
     stuff: np.ndarray  # (n,) weight for "something there"
     top: np.ndarray  # (n,) highest thing seen there, m
+    odd: np.ndarray = None  # (n,) a thing by its colour only
+    close: np.ndarray = None  # (n,) near enough to see a low thing
 
 
 def points(depth, f, cam, step=3, far=4.5):
@@ -37,11 +40,11 @@ def points(depth, f, cam, step=3, far=4.5):
     return p @ cam[1].T + cam[0], z
 
 
-def level(p, z, seed=0):
-    """Heights above the floor in this picture: fits z = a + bx + cy to what is near 0."""
+def level(p, z):
+    """The floor in this picture, as (a, b, c): z = a + bx + cy, fitted to what is near 0."""
     near = (np.abs(p[:, 2]) < 0.06) & (z < 3.5)
     if near.sum() < 400:
-        return p[:, 2]
+        return np.zeros(3)
     q = p[near]
     A, w, x = np.c_[np.ones(len(q)), q[:, :2]], 1 / z[near] ** 2, np.zeros(3)
     for k in range(8):
@@ -49,20 +52,102 @@ def level(p, z, seed=0):
         g = np.abs(r) < (0.04 if k < 2 else 0.018)
         # a light pull towards what the camera's place says, for when only a strip of floor is in view
         x = np.linalg.solve((A[g] * w[g, None]).T @ A[g] + np.diag([1e-1, 30, 30]), (A[g] * w[g, None]).T @ q[g, 2])
-    return p[:, 2] - (x[0] + p[:, :2] @ x[1:])
+    return x
 
 
-def view(depth, f, cam, body, fB=66.0) -> View:
+def stereo_offset(depth, f, cam):
+    """How much the two cameras squint, from the floor: 1/depth is too large by this (1/m) everywhere. The cameras shift a
+    little against each other after they are calibrated, which makes everything look nearer or further, by 5 cm at 2 m in our
+    model of it; the floor's distance is known from the camera's height. None if too little floor is in view."""
+    h, w = depth.shape
+    v, u = np.mgrid[0:h:6, 0:w:6]
+    z = depth[::6, ::6]
+    x, y = (u - w / 2 + 0.5) / f, (v - h / 2 + 0.5) / f
+    down = np.stack([x, y, np.ones_like(x)], -1) @ cam[1][2]
+    ok = (z > 0.3) & (z < 3.5) & (down < -0.2) & (np.abs(z * down + cam[0][2]) < 0.12)
+    if ok.sum() < 1500:
+        return None
+    d = 1 / z[ok] + down[ok] / cam[0][2]
+    A, g = np.c_[np.ones(len(d)), x[ok], y[ok]], np.ones(len(d), bool)  # the slopes take up the camera's tilt
+    for _ in range(6):
+        c = np.linalg.lstsq(A[g], d[g], rcond=None)[0]
+        r = np.abs(d - A @ c)
+        g = r < 2.5 * np.median(r[g]) + 1e-4
+    return float(c[0])
+
+
+def put_right(depth, offset):
+    return np.where(depth > 0, 1 / np.maximum(1 / np.maximum(depth, 0.05) - offset, 0.02), 0.0)
+
+
+def odd_coloured(rgb, depth, f, cam, floor, own):
+    """Pixels of things that stand out from the floor by their colour: a fork or a sock is lower than the depth is rough.
+    A thing is a small patch with bare floor all round. Rugs, shadows and the pattern of the floor itself aren't things."""
+    import cv2
+
+    h, w = depth.shape
+    v, u = np.mgrid[0:h, 0:w].astype(np.float32)
+    q = np.stack([(u - w / 2 + 0.5) / f * depth, (v - h / 2 + 0.5) / f * depth, depth], -1) @ cam[1].T.astype(np.float32) + cam[0].astype(np.float32)
+    hgt = q[..., 2] - floor[0] - q[..., 0] * floor[1] - q[..., 1] * floor[2]
+    flat = (depth > 0.2) & (depth < 3.2) & (np.abs(hgt) < 0.02 + 0.02 * depth) & ~own(q)
+    box = lambda n: np.ones((n, n), np.uint8)  # noqa: E731
+    flat = cv2.morphologyEx(flat.astype(np.uint8), cv2.MORPH_CLOSE, box(5))
+    clear = cv2.erode(flat, box(13), borderValue=1) > 0
+    if clear.sum() < 2000:
+        return np.zeros((0, 2)), np.zeros(0)
+    c = cv2.GaussianBlur(rgb, (3, 3), 0).astype(np.float32)
+    lab = cv2.cvtColor(c / 255, cv2.COLOR_RGB2LAB)
+
+    def mean(x, ok):
+        n = cv2.blur(ok.astype(np.float32), (151, 151))
+        return cv2.blur(np.where(ok[..., None], x, 0), (151, 151)).reshape(x.shape) / np.maximum(n, 1e-4)[..., None], n
+
+    ok = clear
+    for _ in range(3):  # the floor's own colour thereabouts, without what lies on it, and how much it varies
+        ref, n = mean(lab, ok)
+        far = np.linalg.norm((lab - ref) * [0.6, 1, 1], axis=-1)
+        var = mean(np.minimum(far, 30).astype(np.float32)[..., None], ok)[0][..., 0]
+        ok = clear & (far < np.maximum(2.5 * var, 5))
+    base = mean(c, ok)[0]
+    k = (c * base).sum(-1) / np.maximum((base * base).sum(-1), 1)  # a shadow is the floor's colour times a factor
+    shadow = (k > 0.38) & (k < 1.3) & (np.linalg.norm(c - k[..., None] * base, axis=-1) < 9 + 0.03 * np.linalg.norm(base, axis=-1) * k)
+    odd = (clear & (n > 0.02) & (far > np.maximum(11, 3.5 * var)) & ~shadow).astype(np.uint8)
+    lines = cv2.HoughLinesP(odd, 1, np.pi / 360, 50, minLineLength=110, maxLineGap=30)
+    if lines is not None:  # the joints between floor boards: long, straight and thin
+        seam = np.zeros_like(odd)
+        for x0, y0, x1, y1 in lines.reshape(-1, 4):
+            cv2.line(seam, (int(x0), int(y0)), (int(x1), int(y1)), 1, 11)
+        odd[(seam > 0) & (cv2.morphologyEx(odd, cv2.MORPH_OPEN, box(11)) == 0)] = 0
+    cnt, lb, st, _ = cv2.connectedComponentsWithStats(cv2.dilate(odd, box(7)))
+    keep = np.zeros(cnt, bool)
+    for i in range(1, cnt):
+        x, y, a, b = st[i, :4]
+        here = (slice(max(y - 8, 0), y + b + 8), slice(max(x - 8, 0), x + a + 8))
+        m = lb[here] == i
+        px = m & (odd[here] > 0)
+        m2 = np.median(depth[here][px]) ** 2 / f**2  # of floor per pixel, seen square on
+        size = px.sum() * m2
+        (_, _), (e0, e1), _ = cv2.minAreaRect(np.argwhere(px)[:, ::-1].astype(np.float32))
+        if max(e0, e1) * np.sqrt(m2) > 0.25 and min(e0, e1) < 0.12 * max(e0, e1):
+            continue  # a bit of a joint
+        ring = (cv2.dilate(m.astype(np.uint8), box(7)) > 0) & ~m
+        keep[i] = 2e-4 < size < 0.25 and flat[here][ring].mean() > 0.85 and max(a, b) * np.sqrt(m2) < 1.3
+    on = keep[lb] & (odd > 0)
+    return q[on][:, :2], np.maximum(hgt[on], LOW)
+
+
+def view(depth, f, cam, body, fB=66.0, rgb=None) -> View:
     """body: (x0, x1, y) the robot's own outline, whose points are left out. fB: focal length in px times the two
     cameras' distance in m, which sets how rough the depth is."""
     p, z = points(depth, f, cam)
-    hgt = level(p, z)
+    floor = level(p, z)
+    hgt = p[:, 2] - (floor[0] + p[:, :2] @ floor[1:])
     rough = 0.35 * z**2 / fB  # m along the ray, 1 sigma
     down = np.abs(p[:, 2] - cam[0][2]) / np.linalg.norm(p - cam[0], axis=1)
     tol = 0.014 + 3.0 * rough * down
-    own = (p[:, 0] > body[0] - 0.05) & (p[:, 0] < body[1] + 0.05) & (np.abs(p[:, 1]) < body[2] + 0.05)
-    keep = ~own & (hgt < TOP) & (hgt > -3 * tol - 0.03)
-    p, z, hgt, tol = p[keep], z[keep], hgt[keep], tol[keep]
+    own = lambda p: (p[..., 0] > body[0] - 0.05) & (p[..., 0] < body[1] + 0.05) & (np.abs(p[..., 1]) < body[2] + 0.05)  # noqa: E731
+    keep = ~own(p) & (hgt < TOP) & (hgt > -3 * tol - 0.03)
+    p, z, hgt, tol, rough = p[keep], z[keep], hgt[keep], tol[keep], (rough * down)[keep]
     k = np.floor(p[:, :2] / CELL).astype(int)
     key, inv, n = np.unique(k[:, 0] * 10000 + k[:, 1], return_inverse=True, return_counts=True)
     high = hgt > tol
@@ -76,12 +161,61 @@ def view(depth, f, cam, body, fB=66.0) -> View:
     # a few stray points aren't a thing; a cell where a fifth of them stand up is
     is_thing = (nh >= np.maximum(3, 0.2 * n)) & (nh >= 0.15 * full)
     # low things: their points are each within the noise, but together they aren't (the noise of neighbours is alike: n / 6)
-    mean, sd = np.bincount(inv, hgt, len(key)) / n, np.bincount(inv, rough * down, len(key)) / n
+    mean, sd = np.bincount(inv, hgt, len(key)) / n, np.bincount(inv, rough, len(key)) / n
     low = (mean > LOW + 3 * sd / np.sqrt(np.maximum(n / 6, 1))) & (n >= 6) & (n >= 0.4 * full)
     top = np.where(low & ~is_thing, np.maximum(top, mean), top)
     is_thing |= low
     w = np.clip(1.5 / zz, 0.25, 1.5) * np.minimum(n / np.maximum(full, 1), 1)
-    return View(xy, np.where(is_thing, 0, w), np.where(is_thing, w, 0), np.where(is_thing, top, 0))
+    odd = np.zeros(len(key), bool)
+    if rgb is not None:
+        q, hq = odd_coloured(rgb, depth, f, cam, floor, own)
+        kq = np.floor(q / CELL).astype(int)
+        i = np.searchsorted(key, kq[:, 0] * 10000 + kq[:, 1]).clip(0, len(key) - 1)
+        good = key[i] == kq[:, 0] * 10000 + kq[:, 1]
+        m = np.bincount(i[good], minlength=len(key))
+        odd = m >= np.maximum(3, 0.06 * 9 * n)  # n counts every third pixel each way
+        top = np.where(odd & ~is_thing, np.maximum(top, LOW), top)
+        is_thing |= odd
+    return View(xy, np.where(is_thing, 0, w), np.where(is_thing, w, 0), np.where(is_thing, top, 0), odd, zz < 2.6)
+
+
+def squareness(clouds) -> float:
+    """The turn (rad, within 45 degrees) of the walls and furniture against the axes of `clouds` [(n, 2) points on upright things]."""
+    q = np.concatenate(clouds)
+    if len(q) < 500:
+        return 0.0
+    q = q[:: max(1, len(q) // 20000)]
+
+    def sharp(t):
+        c, s = np.cos(t), np.sin(t)
+        return sum((np.bincount(np.floor((v + 10) / 0.03).astype(int).clip(0, 700)).astype(float) ** 2).sum()
+                   for v in (c * q[:, 0] + s * q[:, 1], -s * q[:, 0] + c * q[:, 1]))
+
+    t = np.radians(np.arange(-45, 45, 1.0))
+    return float(t[np.argmax([sharp(a) for a in t])])
+
+
+def _no_joints(low, tall, bold=False):
+    """Cells of low things without the long thin straight rows of them, which are joints between floor boards that got past
+    odd_coloured."""
+    import cv2
+
+    cnt, lab, box, _ = cv2.connectedComponentsWithStats((low & ~tall).astype(np.uint8), connectivity=8)
+    thin = box[:, 4] / np.maximum(box[:, 2], box[:, 3]) <= 1.5  # a can is two cells by two
+    thin[0] = False
+    a = thin[lab].astype(np.uint8)
+    lines = cv2.HoughLinesP(a, 1, np.pi / 180, 7, minLineLength=int(0.7 / CELL), maxLineGap=12)
+    row = np.zeros_like(a)
+    for x0, y0, x1, y1 in (lines.reshape(-1, 4) if lines is not None else ()):
+        cv2.line(row, (int(x0), int(y0)), (int(x1), int(y1)), 1, 1)
+    row = cv2.dilate(row, np.ones((3, 3), np.uint8)) > 0
+    bit = thin & (np.bincount(lab.ravel(), row.ravel(), cnt) / box[:, 4] > 0.85)
+    # joints run along the walls, and so do the map's axes: two thin bits in the same row or column are one joint
+    for at, across in ((1, 3), (0, 2)):
+        k = np.flatnonzero(thin & (box[:, across] == 1) & (box[:, 5 - across] >= 2))
+        for q in k:
+            bit[q] |= (np.abs(box[k, at] - box[q, at]) <= 1).sum() > 1
+    return low & ~(thin if bold else bit)[lab]
 
 
 class FloorMap:
@@ -90,11 +224,14 @@ class FloorMap:
         self.n = int(size / CELL)
         self.views = {}  # number of the picture -> View
         self.clear = []  # (x, y, r) in the map: taken as bare from the start
-        self.felt = []  # (x, y) on the map where the robot ran into something it hadn't seen
+        self.felt = []  # (x, y, pictures on the map then): where the robot ran into something it hadn't seen
+        self.bold = False  # taken for floor: what is thin and has no height, such as a fork, or the strip under a door
         self._done = {}
         self.bare = np.zeros((self.n, self.n), np.float32)
         self.stuff = np.zeros_like(self.bare)
         self.top = np.zeros_like(self.bare)
+        # the same once more for low things only, which far pictures can't tell from bare floor
+        self.low, self.not_low = np.zeros_like(self.bare), np.zeros_like(self.bare)
 
     def cell(self, p):
         return np.floor((np.asarray(p)[..., :2] - [self.x0, self.y0]) / CELL).astype(int)
@@ -110,7 +247,7 @@ class FloorMap:
         poses = {k: p for k, p in poses.items() if k in self.views}
         moved = any(k not in poses or np.hypot(*(poses[k] - q)[:2]) > 0.01 or abs(poses[k][2] - q[2]) > 0.005 for k, q in self._done.items())
         if moved:
-            self.bare[:], self.stuff[:], self.top[:] = 0, 0, 0
+            self.bare[:], self.stuff[:], self.top[:], self.low[:], self.not_low[:] = 0, 0, 0, 0, 0
             self._done = {}
         for k, q in poses.items():
             if k in self._done:
@@ -121,8 +258,13 @@ class FloorMap:
             ok = ((i >= 0) & (i < self.n)).all(1)
             i = i[ok]
             np.add.at(self.bare, (i[:, 1], i[:, 0]), v.bare[ok])
-            np.add.at(self.stuff, (i[:, 1], i[:, 0]), v.stuff[ok])
+            np.add.at(self.stuff, (i[:, 1], i[:, 0]), (v.stuff if v.odd is None else np.where(v.odd, 0, v.stuff))[ok])
             np.maximum.at(self.top, (i[:, 1], i[:, 0]), v.top[ok])
+            lo = ok & (v.stuff > 0) & (v.top < 0.12)
+            no = ok & (v.bare > 0) & v.close
+            for grid, g, x in ((self.low, lo, v.stuff), (self.not_low, no, v.bare)):
+                j = self.cell(xy[g])
+                np.add.at(grid, (j[:, 1], j[:, 0]), x[g])
             self._done[k] = q.copy()
         return self.state()
 
@@ -136,9 +278,14 @@ class FloorMap:
         ring = cv2.boxFilter((st == FREE).astype(np.float32), -1, (3, 3), normalize=False)
         st[(st == UNKNOWN) & (ring >= 6) & (self.stuff < 0.2)] = FREE
         st[(self.stuff > 0.4) & (self.stuff > 0.30 * tot)] = TAKEN
+        st[_no_joints((self.low > 0.6) & (self.low > 0.4 * (self.low + self.not_low)), st == TAKEN, self.bold)] = TAKEN
+        cnt, lab, box, _ = cv2.connectedComponentsWithStats((st == TAKEN).astype(np.uint8), connectivity=8)
+        st[(box[:, 4] == 1)[lab]] = FREE  # a single cell is a speck of bad depth: a fork covers three
         gx, gy = self.centre(*np.meshgrid(np.arange(self.n), np.arange(self.n)))
         for x, y, r in self.clear:
             st[(np.hypot(gx - x, gy - y) < r) & (st == UNKNOWN)] = FREE
-        for x, y in self.felt:
+        for x, y, when in self.felt:
+            if len(self.views) - when > FORGET:
+                continue  # it was where it thought by a few cm only: that mustn't shut a doorway for good
             st[np.hypot(gx - x, gy - y) < 0.06] = TAKEN
         return st

@@ -16,6 +16,7 @@ import sys
 import time
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
@@ -67,7 +68,7 @@ def score(h, e, st, start, body):
     tr = h.truth
     ny, nx = tr.height.shape
     gx, gy = np.meshgrid(tr.x0 + (np.arange(nx) + 0.5) * CELL, tr.y0 + (np.arange(ny) + 0.5) * CELL)
-    inv = inverse(start)
+    inv = inverse(e.start)
     c, s = math.cos(inv[2]), math.sin(inv[2])
     i = e.map.cell(np.stack([inv[0] + c * gx - s * gy, inv[1] + s * gx + c * gy], -1))
     ok = ((i >= 0) & (i < e.map.n)).all(-1)
@@ -127,13 +128,18 @@ def picture(h, e, got, path, title=""):
 class Recorder(Explorer):
     """An Explorer that also notes where it really was, for scoring."""
 
-    def __init__(self, base, slam, start, **k):
+    def __init__(self, base, slam, start, folder, **k):
         super().__init__(base, slam, **k)
+        self.folder = folder
         self.start, self.true_at = np.asarray(start, float), {}
 
     def see(self, *a, **k):
         x = super().see(*a, **k)
         self.true_at[x.id] = self.b.true.copy()
+        s = self.shots[x.id]  # straight to disk: 300 pictures are over a gigabyte
+        cv2.imwrite(str(self.folder / f"{x.id:04d}.jpg"), s.rgb[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 93])
+        cv2.imwrite(str(self.folder / f"{x.id:04d}.png"), s.depth)
+        s.rgb = s.depth = None
         return x
 
 
@@ -143,7 +149,7 @@ def main():
     a.add_argument("--robot", default="tall_onepost")
     a.add_argument("--seed", type=int, default=0)
     a.add_argument("--junk", type=int, default=12)
-    a.add_argument("--pictures", type=int, default=260)
+    a.add_argument("--pictures", type=int, default=360)
     a.add_argument("--out", type=Path, default=Path("outputs/houses"))
     a = a.parse_args()
     out = a.out / f"{a.house}_{a.robot}_{a.seed}"
@@ -154,27 +160,28 @@ def main():
     rng = np.random.default_rng(a.seed)
     start = free_start(h, None, rng)
     b = SimBase(h, start, a.seed)
-    e = Recorder(b, Slam(out / "home.db"), start, log=lambda s: print(s, flush=True))
+    e = Recorder(b, Slam(out / "home.db"), start, out / "shots", log=lambda s: print(s, flush=True))
     try:
         st = e.run(most_pictures=a.pictures)
     finally:
         e.slam.close()
-    res, got = score(h, e, st, start, b.body)
+    first, start = start, compose(start, inverse(e.off))  # where the map's origin really is
+    e.start = start
+    res, got = score(h, e, st, first, b.body)
     res = dict(house=a.house, robot=a.robot, seed=a.seed, pictures=b.pictures, driven_m=round(e.total, 1), recognised=len(e.links),
-               wheels_alone_off_m=round(float(np.hypot(*(compose(start, b.odom) - b.true)[:2])), 2),
+               wheels_alone_off_m=round(float(np.hypot(*(compose(first, b.odom) - b.true)[:2])), 2),
                bumped_into=b.touched, ran_over=sorted(b.ran_over), minutes=round((time.time() - t0) / 60, 1), missing=h.missing, junk_n=a.junk) | res
     (out / "run.json").write_text(json.dumps(res, indent=1))
     (out / "real.json").write_text(json.dumps([dict(name=t.name, kind=t.kind, pos=t.pos.tolist(), half=t.half.tolist(), yaw=t.yaw, room=t.room)
                                               for t in h.things]))
     picture(h, e, got, out / "map.png")
-    import cv2
+    import pickle
 
-    for k, s in e.shots.items():
-        cv2.imwrite(str(out / f"shots/{k:04d}.jpg"), s.rgb[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 93])
-        cv2.imwrite(str(out / f"shots/{k:04d}.png"), s.depth)
+    (out / "floor.pkl").write_bytes(pickle.dumps(dict(views=e.map.views, clear=e.map.clear, felt=e.map.felt, bold=e.map.bold, poses=e.poses)))
+
     ids = sorted(e.shots)
     np.savez_compressed(out / "map.npz", state=st, x0=e.map.x0, start=start, ids=ids, poses=[e.poses.get(k, np.full(3, np.nan)) for k in ids],
-                        true=[e.true_at[k] for k in ids], f=[e.shots[k].f for k in ids], cam_p=[e.shots[k].cam[0] for k in ids],
+                        true=[e.true_at[k] for k in ids], odom=[e.shots[k].odom for k in ids], f=[e.shots[k].f for k in ids], cam_p=[e.shots[k].cam[0] for k in ids],
                         cam_R=[e.shots[k].cam[1] for k in ids], body=b.body, top=e.map.top)
     print(json.dumps(res))
 

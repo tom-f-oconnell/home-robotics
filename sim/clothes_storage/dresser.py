@@ -345,6 +345,7 @@ class World:
             mat = spec.add_material(name="tray_card", specular=0, shininess=0)
             mat.textures[mujoco.mjtTextureRole.mjTEXROLE_RGB] = "tray_card"
             spec.geom("tray_card").material = "tray_card"
+        spec.memory = 64 * 2 ** 20  # bytes: a full dresser has some 500 contacts, more than MuJoCo sets aside by itself
         self.m = spec.compile()
         self.d = mujoco.MjData(self.m)
         self.reset()

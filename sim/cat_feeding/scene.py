@@ -4,24 +4,27 @@ sim/household; this file only places it and adds the final checks."""
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
-for p in (REPO, REPO / "sim"):
+for p in (REPO, REPO / "sim", REPO / "robot", REPO / "robot" / "aharobot"):
     sys.path.insert(0, str(p))
 
 from homebot.core import Check  # noqa: E402
-from homebot.simple_env import OPTION, Rect, SimpleEnv, at_home_check, common_checks, make_context  # noqa: E402
+from homebot.simple_env import OPTION, Rect, SimpleEnv, at_home_check, chassis_rect, common_checks, make_context, rects_overlap  # noqa: E402
+from vision.camera import SURFACES  # noqa: E402
+from homebot.skills.manipulation import home_of  # noqa: E402
 from household import cat_bowls, dry_food, pitcher, sink, water  # noqa: E402
 
 PROXIES = (
     "water is not a simulated fluid: a flat surface that sloshes like a pendulum, running over the rim by a weir formula (sim/household/water.py); no splashing, no drops down the outside",
     "kibble is 0.8 g balls that appear at the spout as the knob turns; the dispenser's paddle wheel is not simulated",
     "decanter waist, knob and spout heights, tap lever force (4 N) and knob torque (0.15 N m) are assumed, not measured",
-    "positions of everything, water levels and kibble counts come from the simulator, not from cameras",
+    "without HOMEBOT_EYES=1, positions and water levels come from the simulator. With it the head camera finds them, but the shapes are known, drawn water and plastic don't bend light, and arm joints and finger contact are exact",
     "fingers grip with friction 1.5 at most 40 N; wet or greasy surfaces are not simulated",
 )
 
@@ -87,12 +90,61 @@ def _world_extras(world, env, n):
     world.kibble_out = out
 
 
+def _by_eye(ctx, env, seed, n):
+    """The robot goes by its cameras: things aren't quite where it has them, and how full they are it has to see."""
+    from homebot.amounts import SeenAmounts
+    from vision.levels import find_flat, find_round
+
+    w, rng = ctx.world, np.random.default_rng([seed, 77])
+    dx, dy, turn = rng.standard_normal(3) * [0.015, 0.015, np.radians(3)]
+    env.belief.shift_real("dispenser", dx, dy, turn, along=["food_cup"] + [f"kibble{i}" for i in range(n)])
+    w.shifts.add("dispenser")
+    knob = env.model.joint("dispenser_knob").qposadr[0]
+    env.data.qpos[knob] = np.radians(rng.uniform(-8, 8))  # not quite as it was left
+    env.props["dispenser"].last = float(env.data.qpos[knob])
+    env.robot.wait(0.3)
+    bowls = ("water_bowl", "food_bowl")
+
+    def finder(frames, item, guess):
+        it = ctx.tools.get(item)
+        prof = [tuple(s) for s in it["profile"]]
+        if w.shows(item) < 0.25:
+            return None
+        other = [w.pose(b)[0] for b in bowls if item in bowls and b != item]
+        g = find_round(frames[0], prof, guess[0], guess[0][2], avoid=other)
+        return (g.pos, guess[1]) if g is not None and g.sure else None
+
+    finder.size = (1080, 1920)  # a pixel is 1 to 2 mm there; half the picture wouldn't do
+
+    def find_dispenser(frames, item, guess):  # by its dark foot on the pale counter
+        (p, R), h = guess, dry_food.HALF
+        yaw = float(np.arctan2(R[1, 0], R[0, 0]))
+        g = find_flat(frames[0], [(-h, -h), (h, -h), (h, h), (-h, h)], 0.008, (p[0], p[1], yaw, p[2]))
+        if g is None or g[3] < 0.7 or g[3] < 1.1 * g[4]:
+            return None
+        env.belief.believe("dispenser", g[0] - p[0], g[1] - p[1], g[2] - yaw)
+        return True
+
+    find_dispenser.size = (1080, 1920)
+    w.finders["dispenser"] = find_dispenser
+    for it in ("decanter", "food_cup", *bowls):
+        w.mislay(it)
+        w.finders[it] = finder
+    ctx.amounts = ctx.memory["amounts"] = SeenAmounts(w, known={"decanter": 0.0})
+
+
 def setup(seed, run_dir):
     lay = layout(seed)
     n = 80
-    env = SimpleEnv(build(lay, n), start=lay["start"], seed=seed,
-                    footprints=[Rect((0, 1.0), (1.2, 1.0)), Rect((-0.5, 1.63), (2.0, 1.0))]
-                    + [Rect(lay[b], (0.08, 0.08)) for b in ("water_bowl", "food_bowl")])
+    SURFACES.update(decanter="clear", water_bowl=os.environ.get("CAT_BOWL", "plain"))  # CAT_BOWL=shiny: polished steel
+    on = {}
+
+    def bowls_in_the_way(x, y, yaw):  # where the robot has them
+        me = chassis_rect(x, y, yaw)
+        return any(rects_overlap(me, Rect(on["world"].pose(b)[0][:2], (0.08, 0.08)), 0.03) for b in ("water_bowl", "food_bowl")) if on else False
+
+    env = SimpleEnv(build(lay, n), start=lay["start"], seed=seed, keep_out=bowls_in_the_way,
+                    footprints=[Rect((0, 1.0), (1.2, 1.0)), Rect((-0.5, 1.63), (2.0, 1.0))])
     # MuJoCo's solver stops when the whole scene's error is small, which next to a 50 kg robot
     # leaves 0.8 g pieces of kibble stuck in an overturned cup
     env.model.opt.tolerance = env.model.opt.noslip_tolerance = 1e-13
@@ -112,8 +164,12 @@ def setup(seed, run_dir):
     ctx = make_context(env, items, run_dir, cameras=("overview", "sink_cam", "bowl_cam", "food_cam"), video_cams=("overview", "sink_cam", "bowl_cam", "food_cam"),
                        tracked=("decanter", "food_cup", "water_bowl", "food_bowl"),
                        contact_bodies={h: ["decanter", "food_cup"] for h in ("left", "right")}, layout=lay, loose=[f"kibble{i}" for i in range(n)])
-    _world_extras(ctx.world, env, n)
-    env.robot.wait(0.3)
+    _world_extras(ctx.truth, env, n)
+    on["world"] = ctx.world
+    if env.belief is None:
+        env.robot.wait(0.3)
+        return ctx, env, ctx.rec
+    _by_eye(ctx, env, seed, n)
     return ctx, env, ctx.rec
 
 
@@ -146,5 +202,11 @@ def _bowls(ctx):
     return Check("bowls_not_moved", max(d.values()) < 0.03, d, 0.03, "sim_state", real_robot="head camera")
 
 
+def _cup_home(ctx):
+    p, R_ = ctx.world.pose("food_cup")
+    e = float(np.linalg.norm(p - home_of(ctx, ctx.tools.get("food_cup")["location"])[0]))
+    return Check("cup_home", e < 0.05 and R_[2, 2] > 0.98, round(e, 3), 0.05, "sim_state", "under the dispenser's spout", real_robot="head camera finds it there")
+
+
 CHECKS = {"water_bowl_full": _water, "food_portion_in_bowl": _food, "nothing_spilled": _clean, "tap_off": _tap, "bowls_not_moved": _bowls,
-          "decanter_home": at_home_check("decanter_home", "decanter"), "cup_home": at_home_check("cup_home", "food_cup"), **common_checks()}
+          "decanter_home": at_home_check("decanter_home", "decanter"), "cup_home": _cup_home, **common_checks()}
