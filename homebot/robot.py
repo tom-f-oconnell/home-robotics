@@ -903,10 +903,13 @@ class AhaRobotSim(Robot):
                     a, b = back(s, d1), back(g_, d2)
                     cands += [[a, (b[0], b[1], s[2]), b, g_], [a, (a[0], a[1], g_[2]), b, g_]]
         cands.sort(key=lambda p: self.path_cost([s] + p))
+        keep = self.keep_out
+        if keep is not None and keep(*s):  # it has just noticed that it stands a little too near something: it may leave
+            keep = lambda *b: np.hypot(b[0] - s[0], b[1] - s[1]) > 0.10 and self.keep_out(*b)  # noqa: E731
         self.last_route_block = None
         checks, known = 0, {}
         for path in cands:
-            if self.keep_out is not None and not g._path_clear(path, s, self.keep_out):
+            if keep is not None and not g._path_clear(path, s, keep):
                 continue
             before = len(known)
             ok, why = self.route_clear(path, carried, known)
@@ -1182,7 +1185,7 @@ class AhaRobotSim(Robot):
                         near, who = x, (f"link_{side}4", f)
         return near, who
 
-    def arm_line(self, hand, poses, base=None, seed=None, ignore=(), step=0.02, tol=0.004, tries=24, joint_step=0.35, self_gap=None):
+    def arm_line(self, hand, poses, base=None, seed=None, ignore=(), step=0.02, tol=0.004, tries=24, joint_step=0.35, self_gap=None, accept=None, parked=()):
         """Joint waypoints that take the hand in straight lines through `poses` without the arm
         ever changing its shape on the way: each step's IK starts from the step before. (Solving
         each pose by itself can jump to another arm shape, and the sweep between the two goes
@@ -1191,10 +1194,15 @@ class AhaRobotSim(Robot):
         line is checked for collisions (fingertips may touch). Returns a list of joint arrays per
         pose, or None. self_gap (m): the least room between the robot's own
         parts on the way. joint_step (rad per `step`): lower keeps away from shapes where a small move of the
-        hand takes a big turn of a joint, and where a real arm trails off the line."""
+        hand takes a big turn of a joint, and where a real arm trails off the line. accept: asked with the joint
+        values at the end of a line; False goes on to the next arm shape. parked: hands to take as parked by then."""
         d2 = mujoco.MjData(self.m)
         d2.qpos[:] = self.d.qpos
         c = Controller(self.m, d2)
+        for h in parked:
+            out = self._home(h, 1.0)
+            out[1] = -PARK_SWING if h == "right" else PARK_SWING
+            d2.qpos[c.qadr[SIDE[h]]] = out
         if base is not None:
             g._set_base(self.m, d2, *base)
         side = SIDE[hand]
@@ -1248,7 +1256,7 @@ class AhaRobotSim(Robot):
                 self.last_unreachable = f"arm line: first pose out of reach (ik err {err:.3f})"
             elif fits(q):
                 line = follow(q)
-                if line is not None:
+                if line is not None and (accept is None or accept(line[-1][-1])):
                     return line
         return None
 
@@ -1332,7 +1340,9 @@ class AhaRobotSim(Robot):
                 if np.linalg.norm(e) < 0.0015:
                     continue
                 aim[h] = aim[h] + np.clip(e, -0.03, 0.03)
-                qs[h] = (self._ik_near(h, aim[h], np.asarray(R)) if self.keep_shape else self._ik(self.ctrl, SIDE[h], aim[h], np.asarray(R)))[0]
+                q, _, jump = (*self._ik_near(h, aim[h], np.asarray(R))[:2], 0.0) if self.keep_shape else self._ik(self.ctrl, SIDE[h], aim[h], np.asarray(R))
+                if jump < 0.4:  # near a joint's end a few mm can ask for another arm shape: folding over there swept a full decanter into the counter
+                    qs[h] = q
             if not qs:
                 break
             self._guard(qs)

@@ -5,6 +5,7 @@ import numpy as np
 
 from homebot import coverage
 from homebot.core import Check, SkillResult, skill
+from homebot.eyes import look, sees
 from homebot.skills.manipulation import drive, grasp_tcp, holding_checks, item_bodies, wrists_apart
 
 
@@ -33,7 +34,10 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
     entry = ctx.tools.get(item)
     goal, half = entry["spots"][spot], entry["half_size_m"]
     tolerance = goal.get("tolerance_m", tolerance)
+    look(ctx, item)
     p, R = ctx.world.pose(item)
+    if sees(ctx):
+        room.move(item, p[:2], _yaw(R))
     if np.hypot(*(p[:2] - np.array(goal["pos"][:2]))) < tolerance and abs(_wrap(_yaw(R) - np.radians(goal.get("yaw_deg", np.degrees(_yaw(R)))))) < np.radians(5):
         return SkillResult.from_checks([Check("item_on_spot", True, "it stood there already", None, "sim_state", real_robot="head camera")], "move:")
     pts = wrists_apart(ctx, {"left": grasp_tcp(ctx, item, left_point), "right": grasp_tcp(ctx, item, right_point)})
@@ -120,6 +124,10 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
     fail = drive(ctx, base, "to the item")
     if fail:
         return fail
+    if sees(ctx):  # from here it can be seen well
+        look(ctx, item)
+        pts = wrists_apart(ctx, {"left": grasp_tcp(ctx, item, left_point), "right": grasp_tcp(ctx, item, right_point)})
+        targets = {h: [(p + [0, 0, 0.10], R), (p, R)] for h, (p, R) in pts.items()}
     qs = r.reachable_here(targets, ignore=item_bodies(ctx, item)) or qs
     for h in r.hands:
         r.set_gripper(h, 0.06, 0.3)
@@ -173,6 +181,8 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
                 why = "a hand came off"
             if why:
                 return why
+            if sees(ctx):  # wheels drift; the legs after this one make up for what the look shows
+                ctx.world.marks()(r.ctrl)
         return None
 
     rel = seen()
@@ -193,6 +203,7 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
         near = [q if np.hypot(q[0] - a[0], q[1] - a[1]) > 0.2 else (a[0], a[1], q[2]) for q in route[1:]]
         for q in [a, *near]:
             why = why or go(q)
+        look(ctx, item)
         for k in range(4):  # then in, looking each time where the item is: it shifts a little in the fingers
             rel = seen()
             at = r.base_pose()
@@ -211,6 +222,7 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
         for h, (q, Rh) in up.items():
             r.stream_hand(h, (q + [0, 0, z], Rh), 0.02)
     r._drive_leg(*_back(r.base_pose(), 0.30), speed=0.25)
+    look(ctx, item)
     p, R = ctx.world.pose(item)
     room.move(item, p[:2], _yaw(R))
     ctx.tools.set_location(item, p, float(np.degrees(_yaw(R))), place=spot)

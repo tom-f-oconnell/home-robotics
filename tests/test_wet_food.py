@@ -82,3 +82,25 @@ def test_base_opens_the_trash_can_with_its_wedge(robot, monkeypatch):
     r.push_ahead(-0.2)
     r.wait(0.8)
     assert ctx.world.lid_open_deg("trash_can") < 5
+
+
+@pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
+def test_finds_the_can_and_its_tab_by_camera(robot, monkeypatch):
+    """From a map that is centimetres out and a can turned any way: the head camera finds things well enough to go there,
+    the camera on the wrist well enough to hook the tab. Both cameras sit a little differently than the robot believes."""
+    monkeypatch.setenv("HOMEBOT_ROBOT", robot)
+    monkeypatch.setenv("HOMEBOT_EYES", "1")
+    from homebot import looking
+    from homebot.scenes import SCENES
+    from homebot.skills.candidates import cans
+
+    skills.load_candidates()
+    ctx, env, _ = SCENES["cat_wet_food"].setup(1, None)
+    w = ctx.world
+    assert w.miss("cat_food")[0] > 15 and w.miss("cat_food")[2] > 20
+    ctx.robot.retract()
+    assert ctx.robot.drive_to(1.25, -0.45, np.pi / 2)
+    assert all(looking.head(ctx, "cat_food", "cat_food_2", "cat_dish").values())
+    assert max(w.miss(i)[0] for i in ("cat_food", "cat_food_2", "cat_dish")) < 12
+    assert cans._see_tab(ctx, "cat_food", "right", "top") is None
+    assert w.miss("cat_food")[0] < 2 and w.miss("cat_food")[2] < 3

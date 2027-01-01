@@ -38,5 +38,6 @@ def inside_points(n: int = 6000, seed: int = 0):
 def item(name: str, pos) -> dict:
     r = 2 * SECTIONS[1][2]
     return dict(id=name, name="1 litre water decanter", kind="tool", sim_body=name, location=dict(place="counter by the sink", pos=list(map(float, pos)), known=True),
-                size_m=[r, r, HEIGHT], mass_kg=MASS, mouth=dict(pos=[0, 0, HEIGHT], radius=SECTIONS[2][2] - WALL),
+                size_m=[r, r, HEIGHT], mass_kg=MASS, profile=[[z, ro] for a, b, ro in SECTIONS for z in (a, b)],
+                inside=[[max(a, WALL), ro - WALL] for a, _, ro in SECTIONS], clear=True, mouth=dict(pos=[0, 0, HEIGHT], radius=SECTIONS[2][2] - WALL),
                 grasp_points=dict(side=dict(pos=[0, 0, GRIP_Z], approach=[0, 1, 0], opening=[1, 0, 0])), uses=["carry and pour water"])

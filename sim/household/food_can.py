@@ -152,7 +152,13 @@ def can(name="cat_food", size="3oz", pos=(0, 0, 0), yaw=0.0, pop_n=POP_N, tear_n
     for i in reversed(range(STRIPS)):
         xm, hx = (edges[i] + edges[i + 1]) / 2, (edges[i + 1] - edges[i]) / 2
         hy = math.sqrt(max(rl**2 - max(abs(edges[i]), abs(edges[i + 1])) ** 2, 0)) * 0.6 + math.sqrt(max(rl**2 - min(abs(edges[i]), abs(edges[i + 1])) ** 2, 0)) * 0.4
-        geom = (f'<geom name="{strips[i]}" type="box" size="{hx - .0003:.5f} {hy:.5f} 0.0004" mass="0.004" friction="0.4 0.005 0.0001" solref="0.004 1" rgba="0.86 0.86 0.88 1"/>')
+        # only the slice is seen, a round lid without seams: gaps between boxes would show a camera which way it peels
+        cut = np.linspace(edges[i], edges[i + 1], 9)
+        half = np.sqrt(np.maximum(rl**2 - cut**2, 1e-8))
+        v = " ".join(f"{x - xm:.5f} {sy * w:.5f} {z}" for x, w in zip(cut, half) for sy in (-1, 1) for z in (-0.0004, 0.0004))
+        assets.append(f'<mesh name="{strips[i]}" vertex="{v}"/>')
+        geom = (f'<geom name="{strips[i]}" type="box" size="{hx - .0003:.5f} {hy:.5f} 0.0004" mass="0.004" friction="0.4 0.005 0.0001" solref="0.004 1" group="3"/>'
+                f'<geom type="mesh" mesh="{strips[i]}" contype="0" conaffinity="0" mass="0" rgba="0.86 0.86 0.88 1"/>')
         if i == 0:
             head = f'<body name="{strips[0]}" pos="{at(xm, 0, zl)}" quat="{_q(yaw)}"><freejoint/>'
             body = head + geom + tab + body + "</body>"

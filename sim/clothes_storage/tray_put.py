@@ -675,11 +675,17 @@ def put_back(w, ctrl, tr, p):
     g.set_gripper(ctrl, S, dr.FIN_T / 2 + 0.015)
     # The posts fit closely: first take the hand to the middle between them, then out along the fin, or it drags the light tray along.
     ctrl.run(0.3)
-    for q, seconds in zip(at_fin(w, ctrl, (0.0, 0.03, 0.06, 0.09), d.qpos[ctrl.qadr[S]].copy()), (0.5, 0.8, 0.6, 0.6)):
+    out = at_fin(w, ctrl, (0.0, 0.03, 0.06, 0.09), d.qpos[ctrl.qadr[S]].copy())
+    for q, seconds in zip(out, (0.5, 0.8, 0.6, 0.6)):
         fs.go(ctrl, q, seconds)
+    if len(out) < 4:  # the arm can't follow the fin all the way: straight up with the lift, or the base would pull the tray off the table
+        tr.notes.append(f"hand followed the tray's grip for {len(out)} of 4 steps")
+        q = d.qpos[ctrl.qadr[S]].copy()
+        q[0] = min(q[0] + 0.03 * (4 - max(len(out), 1)), m.jnt_range[ctrl.jids[S][0], 1])
+        fs.go(ctrl, q, 1.5)
     g.drive_base(ctrl, p.pick_base[0], pa.CLEAR_Y, p.pick_base[2], clear_y=None)
     look_tray(w)
-    off = d.xpos[b] - home
+    off = real(w).d.xpos[b] - home  # for the score: where it really is
     tr.result["tray_back_off_cm"] = round(100 * float(np.linalg.norm(off)), 1)
     tr.result["tray_back_s"] = round(d.time - t0)
     if np.linalg.norm(off) > 0.05:

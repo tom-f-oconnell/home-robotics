@@ -18,10 +18,12 @@ import time
 from dataclasses import dataclass
 
 import numpy as np
-from floor_map import CELL, FREE, TAKEN, UNKNOWN, FloorMap, view
+from floor_map import CELL, FREE, TAKEN, TOP, UNKNOWN, FloorMap, points, put_right, squareness, stereo_offset, view
 from route import HEAD, STEP, Routes
 from slam import compose, inverse, wrap
 
+SIDE = 2.4  # m: from how close furniture should have been looked at
+UP = -0.45  # head tilt for what stands on counters: at 0 the camera looks at the floor in front
 PAN = math.radians(52)  # between the pictures of one look round: they overlap by about 15 degrees
 
 
@@ -40,23 +42,47 @@ class Explorer:
         self.b, self.slam, self.log, self.keep = base, slam, log, keep
         self.map = FloorMap()
         self.shots, self.poses, self.links = {}, {}, []
-        self.fix, self.at_fix = np.zeros(3), np.array(base.odom, float)
+        self.squint = 0.0  # floor_map.stereo_offset
+        self.off = np.zeros(3)  # the map's frame turned so that the walls run along its axes: then the base fits through narrower gaps
+        self.fix, self.at_fix = np.zeros(3), self.odom
         self.driven = self.turned = self.total = 0.0
-        self.given_up = []  # (x, y) ends of the known floor that looking at didn't settle
+        self.given_up = []  # (x, y, until how many pictures) ends of the known floor that looking at didn't settle
         self.goals = []
-        self.bumps = 0
+        self.bumps = self.second_tries = 0
+        self.looked_up = []  # (x, y, heading)
         if known is not None:  # go on with a finished map
             self.map, self.poses = known.map, known.poses
 
     # ------------------------------------------------------------------------ where am I
     @property
+    def odom(self):
+        return compose(self.off, self.b.odom)
+
+    def square_up(self):
+        """Before the first picture goes on the map."""
+        looks = [self.b.look(a, 0.0) for a in (-PAN, 0.0, PAN)]
+        c = [stereo_offset(*q[1:]) for q in looks]
+        c = [x for x in c if x is not None]
+        self.squint = float(np.median(c)) if c else 0.0
+        clouds = []
+        for _, depth, f, cam in looks:
+            depth = put_right(depth, self.squint)
+            p, _ = points(depth, f, cam, step=4)
+            clouds.append(p[(p[:, 2] > 0.3) & (p[:, 2] < TOP) & (np.hypot(p[:, 0], p[:, 1]) > 0.7)][:, :2])
+        self.off = np.array([0.0, 0.0, -squareness(clouds)])
+        self.fix, self.at_fix = self.odom, self.odom
+
+    @property
     def pose(self):
-        return compose(self.fix, compose(inverse(self.at_fix), self.b.odom))
+        return compose(self.fix, compose(inverse(self.at_fix), self.odom))
 
     def see(self, pan=0.0, tilt=0.0, add=True):
         """A picture, and what it says about where the robot is and what the floor is like."""
         rgb, depth, f, cam = self.b.look(pan, tilt)
-        odom = np.array(self.b.odom, float)
+        depth = put_right(depth, self.squint)
+        odom = self.odom
+        now = view(depth, f, cam, self.b.body, rgb=rgb)
+        self.slam.check = lambda new, old: self._fit(now, new) > self._fit(now, old) - 0.03
         x = self.slam.add(rgb, depth, f, cam, odom, (0.004 + 0.015 * self.driven, 0.004 + 0.015 * self.turned + 0.01 * self.driven))
         self.driven = self.turned = 0.0
         self.fix, self.at_fix = x.pose, odom
@@ -65,8 +91,20 @@ class Explorer:
         if add:
             if self.keep:
                 self.shots[x.id] = Shot(x.id, rgb, np.clip(depth * 1000, 0, 65535).astype(np.uint16), f, cam, odom)
-            self.map.add(x.id, view(depth, f, cam, self.b.body))
+            self.map.add(x.id, now)
         return x
+
+    def _fit(self, v, pose):
+        """How well the walls and furniture in view v lie on those of the map if it was seen from `pose`: 0..1."""
+        xy = v.xy[(v.stuff > 0) & (v.top > 0.25)]
+        if len(xy) < 15 or not self.map.stuff.any():
+            return 0.0
+        c, s = math.cos(pose[2]), math.sin(pose[2])
+        m = self.map
+        i = m.cell(np.c_[pose[0] + c * xy[:, 0] - s * xy[:, 1], pose[1] + s * xy[:, 0] + c * xy[:, 1]])
+        there, bare = m.stuff[i[:, 1], i[:, 0]], m.bare[i[:, 1], i[:, 0]]
+        known = there + bare > 0.3
+        return float((there[known] > 0.4 * (there + bare)[known]).mean()) if known.sum() > 15 else 0.0
 
     def redraw(self):
         new = self.slam.poses()
@@ -103,13 +141,62 @@ class Explorer:
             spots = [(xs, y) for y in np.linspace(-w, w, 5)]
         else:  # the corners that were swinging outwards
             spots = [(x0, -math.copysign(w + 0.05, a)), (x1, math.copysign(w + 0.05, a))]
-        self.map.felt += [tuple(compose(p, (*q, 0))[:2]) for q in spots]
+        self.map.felt += [(*compose(p, (*q, 0))[:2], len(self.map.views)) for q in spots]
         self.b.ahead(-math.copysign(0.08, s)) if s else self.b.turn(-math.copysign(0.10, a))
         self.log(f"  bumped at {np.round(p, 2)}")
         return "bumped"
 
+    def _fits(self, st, p, a, s, grow=0.015):
+        """Whether the base stays on bare floor while it turns by a at p and then drives s. What it stands on now is no obstacle."""
+        x0, x1, w = self.b.body
+        u, v = np.meshgrid(np.arange(x0 - grow, x1 + grow + 0.02, 0.03), np.arange(-w - grow, w + grow + 0.02, 0.03))
+        q = np.c_[u.ravel(), v.ravel()]
+        way = [(p[0], p[1], p[2] + a * t) for t in np.linspace(0, 1, 2 + int(abs(a) / 0.08))]
+        h = p[2] + a
+        way += [(p[0] + math.cos(h) * s * t, p[1] + math.sin(h) * s * t, h) for t in np.linspace(0, 1, 2 + int(abs(s) / 0.04))]
+        cells = [self.map.cell(np.c_[x + math.cos(t) * q[:, 0] - math.sin(t) * q[:, 1], y + math.sin(t) * q[:, 0] + math.cos(t) * q[:, 1]]) for x, y, t in way]
+        bad = st != FREE
+        bad[cells[0][:, 1], cells[0][:, 0]] = False
+        i = np.concatenate(cells)
+        return not bad[i[:, 1], i[:, 0]].any()
+
+    def _leg(self, p, q):
+        """Turn and drive that bring it from p to the place of the pose q, backwards if that is what the plan does."""
+        d = q - p
+        h = math.atan2(d[1], d[0])
+        back = abs(wrap(h - p[2])) > math.pi / 2 and abs(wrap(h - q[2])) > math.pi / 2
+        return wrap(h + (math.pi if back else 0) - p[2]), math.hypot(d[0], d[1]) * (-1 if back else 1)
+
+    def _on_to(self, st, p, way):
+        return next((q for q in (self._leg(p, w) for w in way[::-1]) if self._fits(st, p, *q)), None)
+
+    def _shuffle(self, st, p, way):
+        """A small move to where the way on fits."""
+        moves = [(a, s) for a in np.arange(-0.6, 0.61, 0.1) for s in (0.0, -0.1, 0.1, -0.2, 0.2, -0.3, 0.3)]
+        for a, s in sorted(moves, key=lambda m: abs(m[0]) + 2 * abs(m[1])):
+            if abs(a) + abs(s) > 0.05 and self._fits(st, p, a, s, 0.0) and self._on_to(st, compose(compose(p, (0, 0, a)), (s, 0, 0)), way):
+                return a, s
+        return None
+
+    def _get_free(self, st, pick):
+        p, tried = self.pose, []
+        moves = [(a, s) for a in np.arange(-3.0, 3.1, 0.2) for s in (0.0, -0.15, 0.15, -0.3, 0.3, 0.45)]
+        for a, s in sorted(moves, key=lambda m: abs(m[0]) + 2 * abs(m[1])):
+            q = compose(compose(p, (0, 0, a)), (s, 0, 0))
+            if any(math.hypot(*(q - t)[:2]) < 0.12 and abs(wrap(q[2] - t[2])) < 0.5 for t in tried) or not self._fits(st, p, a, s, 0.0):
+                continue
+            tried.append(q)
+            r = Routes(st, self.map, q, self.b.body, 0.02)
+            k = pick(r) if r.s0 is not None else None
+            if k is not None and np.isfinite(r.dist[k]):
+                return a, s
+            if len(tried) > 12:
+                break
+        return None
+
     def go(self, pick, label="", most=40):
         """Drive to pick(routes) -> node, looking and planning again every half metre."""
+        freed = False
         for _ in range(most):
             st = self.redraw()
             r = None
@@ -120,7 +207,15 @@ class Explorer:
                     break
             else:
                 self.last = "boxed in" if r.s0 is None else "no way there"
-                return False
+                # perhaps only from just here: shuffle to where there is a way, once
+                move = None if freed else self._get_free(st, pick)
+                freed = True
+                if move is None:
+                    return False
+                if not (abs(move[0]) > 0.02 and self.turn(move[0])):
+                    self.ahead(move[1])
+                self.see()
+                continue
             way = r.way(k)
             goal = way[-1]
             p = self.pose
@@ -138,13 +233,11 @@ class Explorer:
             while j + 1 < len(way) and math.hypot(*(way[j + 1] - p)[:2]) <= 0.62 and \
                     abs(wrap(math.atan2(way[j + 1][1] - p[1], way[j + 1][0] - p[0]) - h)) < 0.06:
                 j += 1
-            d = way[j] - p
-            h = math.atan2(d[1], d[0])
-            back = abs(wrap(h - p[2])) > math.pi / 2 and abs(wrap(h - way[j][2])) > math.pi / 2
-            a = wrap(h + (math.pi if back else 0) - p[2])
+            # the plan is made on a grid of places and headings; the move that is made must fit as well, from where it really stands
+            leg = self._on_to(st, p, way[i: j + 1]) or self._shuffle(st, p, way[i: j + 1]) or self._leg(p, way[j])
+            a, s = leg
             if abs(a) > 0.02 and self.turn(a):
                 continue
-            s = math.hypot(d[0], d[1]) * (-1 if back else 1)
             hit = self.ahead(s)
             self.see()
             if not hit and math.hypot(*(goal - self.pose)[:2]) < 0.08 and abs(wrap(goal[2] - self.pose[2])) < 0.1:
@@ -155,6 +248,11 @@ class Explorer:
     def look_round(self, pans=(-PAN, 0.0, PAN), tilt=0.0):
         for a in pans:
             self.see(a, tilt)
+        for a in pans[::-1]:  # once from each place, for finding things later
+            p, h = self.pose, wrap(self.pose[2] + a)
+            if all(math.hypot(p[0] - x, p[1] - y) > 0.8 or abs(wrap(h - t)) > 0.8 for x, y, t in self.looked_up):
+                self.see(a, UP)
+                self.looked_up.append((p[0], p[1], h))
 
     # ------------------------------------------------------------------------- exploring
     def edges(self, st):
@@ -186,7 +284,7 @@ class Explorer:
                 mine = pts[near == q]
                 if len(mine) >= 6:
                     mid = mine[np.linalg.norm(mine - mine.mean(0), axis=1).argmin()]
-                    if not any(math.hypot(mid[0] - g[0], mid[1] - g[1]) < 0.35 for g in self.given_up):
+                    if not any(math.hypot(mid[0] - g[0], mid[1] - g[1]) < 0.35 for g in self.given_up if len(self.map.views) < g[2]):
                         out.append((*mid, len(mine) * CELL, mine))
         return sorted(out, key=lambda e: -e[2])
 
@@ -220,9 +318,86 @@ class Explorer:
                         break
         return best and best[1:]
 
-    def run(self, most_goals=60, most_pictures=260, stop=None):
+    def _unseen_sides(self, st):
+        """Spots on the edge of furniture and walls that no upward look has shown from close by: (n, 2)."""
+        import cv2
+
+        edge = (st == TAKEN) & (self.map.top > 0.3) & (cv2.dilate((st == FREE).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+        iy, ix = np.nonzero(edge)
+        if not len(iy):
+            return np.zeros((0, 2))
+        _, first = np.unique((iy // 4) * 10000 + ix // 4, return_index=True)  # one every 20 cm
+        t = np.c_[self.map.centre(ix[first], iy[first])]
+        for x, y, h in self.looked_up:
+            d = t - (x, y)
+            near = (np.hypot(*d.T) < SIDE) & (np.abs(wrap(np.arctan2(d[:, 1], d[:, 0]) - h)) < 0.5)
+            near[near] = self._in_sight(st, np.array([x, y]), t[near])
+            t = t[~near]
+        return t
+
+    def _in_sight(self, st, p, t):
+        """Which of the spots t nothing stands in front of, seen from p (low things can be seen over)."""
+        u = np.linspace(0, 1, 40)[None, :, None]
+        i = self.map.cell(p + (t[:, None] - p) * u)
+        tall = (st == TAKEN) & (self.map.top > 1.1)
+        far = np.hypot(*(t - p).T)[:, None] * (1 - u[..., 0]) > 0.2
+        return ~(tall[i[..., 1], i[..., 0]] & far).any(1)
+
+    def inspect(self, most=8, most_pictures=360):
+        """Once the floor is known: go round and look at everything that stands there from close by, for finding things."""
+        for g in range(most):
+            st = self.redraw()
+            t = self._unseen_sides(st)
+            r = Routes(st, self.map, self.pose, self.b.body, 0.05)
+            if len(t) < 4 or r.s0 is None or len(self.map.views) > most_pictures:
+                break
+            far = r.dist3.min(0)
+            j, i = np.nonzero(np.isfinite(far))
+            k = np.arange(0, len(j), max(1, len(j) // 250))
+            j, i = j[k], i[k]
+            at = np.c_[r.f.centre(i * STEP, j * STEP)]
+            best = None
+            for n in np.argsort(far[j, i]):
+                d = np.hypot(*(t - at[n]).T)
+                near = (d > 0.6) & (d < SIDE - 0.2)
+                if near.sum() < 10 or best and near.sum() - 5.0 * far[j[n], i[n]] < best[0]:
+                    continue
+                near[near] = self._in_sight(st, at[n], t[near])
+                score = near.sum() - 5.0 * far[j[n], i[n]]
+                if near.sum() >= 10 and (best is None or score > best[0]):
+                    best = (score, n, t[near])
+            if best is None:
+                break
+            _, n, mine = best
+            to = mine.mean(0) - at[n]
+            h = int((r.dist3[:, j[n], i[n]] + 2.0 * np.abs(wrap(HEAD - math.atan2(to[1], to[0])))).argmin())  # it can look 90 degrees aside, not behind
+            want = r.pose(np.ravel_multi_index((h, j[n], i[n]), r.dist3.shape))
+            ok = self.go(lambda q: q.node(want), "inspect")
+            p = self.pose
+            left = wrap(np.arctan2(mine[:, 1] - p[1], mine[:, 0] - p[0]) - p[2])
+            looks = 0
+            for turned in range(2):
+                while (np.abs(left) < 1.57).any() and looks < 5:
+                    c = [(np.abs(wrap(left - a)) < 0.45).sum() for a in np.arange(-1.5, 1.51, 0.15)]
+                    a = -1.5 + 0.15 * int(np.argmax(c))
+                    if not max(c):
+                        break
+                    self.see(a, UP)
+                    looks += 1
+                    self.looked_up.append((*self.pose[:2], wrap(self.pose[2] + a)))
+                    left = left[np.abs(wrap(left - a)) >= 0.45]
+                if not len(left) or turned or not self._fits(st, self.pose, math.pi / 2 * np.sign(np.median(left)), 0.0):
+                    break
+                self.turn(math.pi / 2 * float(np.sign(np.median(left))))
+                left = wrap(left + p[2] - self.pose[2])
+            self.log(f"  look {g:2d} at {np.round(p[:2], 1)} {'ok' if ok else self.last}, {looks} pictures of {len(mine)} spots, {len(t)} were left; {len(self.map.views)} pictures, {self.total:.0f} m")
+            if not ok or not looks:  # don't ask for the same again
+                self.looked_up += [(*want[:2], a) for a in np.arange(-3, 3.1, 0.8)]
+
+    def run(self, most_goals=60, most_pictures=360, stop=None):
         self.map.clear.append((0.0, 0.0, 0.72))  # somebody put it down with room to turn round
         t0 = time.time()
+        self.square_up()
         self.look_round((-PAN, 0.0, PAN))
         for side in (1, 1, 1):
             self.turn(side * math.pi / 2)
@@ -235,6 +410,14 @@ class Explorer:
             for grow in (0.05, 0.02):
                 r = Routes(st, self.map, self.pose, self.b.body, grow)
                 goal = goal or self.next_goal(st, r)
+            if goal is None and self.second_tries < 3:
+                # before it stops: what it bumped into counts as passable again, and it may try again where it couldn't get to
+                self.second_tries += 1
+                self.map.felt.clear()
+                # rather over a fork than not into a room; mostly it is the strip under a door anyway
+                self.map.bold = self.second_tries > 1
+                self.given_up = [q for q in self.given_up if q[2] == math.inf]
+                continue
             if goal is None:
                 self.log(f"  nothing left to look at ({len(self.edges(st))} ends out of reach)" if r.s0 is not None else "  boxed in")
                 break
@@ -252,8 +435,15 @@ class Explorer:
             around = st[i[1] - 3: i[1] + 4, i[0] - 3: i[0] + 4]
             gain = (st != UNKNOWN).sum() - n0
             self.goals.append((x, y, ok, int(gain)))
-            if gain < 30 or not ok or (around == UNKNOWN).mean() > 0.25:
-                self.given_up.append((x, y))
+            been = sum(math.hypot(x - q[0], y - q[1]) < 0.5 for q in self.goals)
+            if gain < 30 or not ok or (around == UNKNOWN).mean() > 0.25 or been > 2:
+                # one it couldn't get to may be worth a second try once it has seen more
+                again = not ok and not any(math.hypot(x - q[0], y - q[1]) < 0.35 for q in self.given_up)
+                self.given_up.append((x, y, len(self.map.views) + 15 if again else math.inf))
             self.log(f"  {g:2d} ({x:5.1f}, {y:5.1f}) {'ok ' if ok else self.last} +{gain * CELL**2:.1f} m2, {len(self.map.views)} pictures, "
                      f"{self.total:.0f} m, {time.time() - t0:.0f} s")
-        return self.redraw()
+        self.inspect(most_pictures=most_pictures)
+        bold, self.map.bold = self.map.bold, False
+        st = self.redraw()
+        self.map.bold = bold
+        return st
