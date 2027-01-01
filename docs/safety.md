@@ -160,6 +160,7 @@ hand don't disturb them at rest. Simulated against a cat that can't get away (5 
 | Base drives, hand in front, elbow well bent, 0.1 m/s | 109 to 182 N (25 to 41 lbf) | 9 to 13 N (2 to 2.9 lbf) |
 | **Base drives, arm nearly straight ahead, 0.1 m/s** | **159 N (36 lbf)** | **35 N (7.9 lbf)** |
 
+- **With the whole plan in the simulator,** including the delays for reading the servos (50 ms) and braking, the resting hand driven at 0.1 m/s onto a 3 N/mm spring pressed with 14 N (3.1 lbf) over 0.1 s and 16 N (3.6 lbf) at most.
 - **The arm swinging by itself needs no sensor** if it stays at 0.25 m/s or less, because the stock arm is weak.
 - **Driving with a low hand out does need the servos,** now that the wheels may push hard.
 - **The blind spot is a push along the arm.** Its line has to pass the shoulder's or elbow's axis by at least 10 cm to show as 2 N·m before it reaches 20 N (4.5 lbf). When driving forwards, a touch on the hand shows in 95% of arm poses, on the forearm in 80% and on the elbow in 59%. When turning it shows in all of them.

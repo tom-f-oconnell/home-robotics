@@ -12,6 +12,7 @@ import math
 import numpy as np
 
 from homebot.core import Check, SkillResult, skill
+from homebot.eyes import look, sees
 from homebot.skills.manipulation import _tool_hand_pose, holding_checks, item_bodies, park_idle
 from homebot.skills.tidy import drive
 from homebot.surfaces import Cover, Thing, Tool
@@ -162,6 +163,17 @@ def duster_R(heading):
 
 def hand_R(heading):
     return duster_R(heading)  # the hand is taken to hold it straight; what is really so goes in through the held pose
+
+
+def look_over(ctx, name, seen):
+    """Look at what stands on a top, once from each place to stand, nearest first; the other things a look found stay put."""
+    here = np.array(ctx.robot.base_pose()[:2])
+    todo = [k for k, t in ctx.memory["on_top"].items() if t == name and ctx.world.known(k) and k not in ctx.memory.get("held", {}).values()]
+    for k in sorted(todo, key=lambda k: np.linalg.norm(ctx.world.pose(k)[0][:2] - here)):
+        if look(ctx, k).get(k):
+            seen.add(k)
+    if set(todo) - seen:
+        ctx.note("not seen, taken to stand where it was", top=name, items=sorted(set(todo) - seen))
 
 
 def things_on(ctx, name):
@@ -449,9 +461,9 @@ def _next(strokes, ways, here):
        success="at least 90% of what the plan could reach was stroked with the fluff pressed on it, and the duster is still held",
        recovery="dust again what is left (it remembers); move things aside first if they block much", hands="one", status="candidate",
        tags=("tool", "dust", "clean"))
-def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", only_under: str | None = None, max_stands: int = 6):
+def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", max_stands: int = 6, rest: bool = False):
     """Stroke a fluffy duster over shelves and other flat tops, round whatever stands on them. Keeps the tally of
-    what was dusted per top in memory, so calling it again only does what is left."""
+    what was dusted per top in memory, so calling it again only does what is left. rest: go for small patches too, as where something stood."""
     r = ctx.robot
     D = Duster(ctx, hand)
     covers = ctx.memory.setdefault("dusting", {})
@@ -463,14 +475,27 @@ def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", only_un
         if name in covers:
             cov.done |= covers[name].done
         covers[name] = cov
-        t0, n, failed = r.d.time, 0, 0
-        stay = D.enough_here(top, cov)
+        t0, n, failed, seen = r.d.time, 0, 0, set()
+        small = 0.003 if rest else 0.010
+        stay = None if rest else D.enough_here(top, cov)
         if stay is None:
             D.carry()
-        stands = [((r.base_pose(), stay), 0.0)] if stay is not None else D.stands(top, cov, most=max_stands)
+        stands = [((r.base_pose(), stay), 0.0)] if stay is not None else D.stands(top, cov, most=max_stands, least=small)
         again = True
         for (base, D.reach), _new in stands:
-            f = D.reach_fn(top, base)
+            bad = None
+            if stay is None:
+                D.carry()
+                bad = drive(ctx, base, f"to {name}")
+            if bad:
+                ctx.note("did not get there", top=name, why=bad.failure)
+                continue
+            if sees(ctx):  # everything on it stands a little otherwise than remembered
+                look_over(ctx, name, seen)
+                fresh = Cover(top, things_on(ctx, name))
+                fresh.done = cov.done
+                cov = covers[name] = fresh
+            f = D.reach_fn(top, base if stay is None else r.base_pose())
             D.ways = ways = cov.ways(TOOL, HOVER, f)
             gen, plan = cov.strokes(TOOL, reach=f, least=0.0012), []
             try:
@@ -483,13 +508,6 @@ def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", only_un
             except StopIteration:
                 pass
             if not plan:
-                continue
-            bad = None
-            if stay is None:
-                D.carry()
-                bad = drive(ctx, base, f"to {name}")
-            if bad:
-                ctx.note("did not get there", top=name, why=bad.failure)
                 continue
             here = None
             while plan:
@@ -520,3 +538,69 @@ def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", only_un
     D.carry()
     checks = [Check("strokes_done", all(v["strokes"] and v["left_out"] <= 0.2 * (v["strokes"] + v["left_out"]) for v in rows.values()), rows, "at most 1 in 5 left out", "robot"), *holding_checks(ctx, tool, [hand])]
     return SkillResult.from_checks(checks, "dust:", {"tops": rows})
+
+
+MOVE_FOR = 0.003  # m2 of dust that moving a thing has to free
+
+
+@skill(start="the left hand holds the duster; the tops' places and what stands on them are known",
+       success="every top is dusted, also where small things stood; they stand where they stood, and what was worked round is on the map's list",
+       recovery="call it again: it remembers what is dusted and what still has to go back", hands="both", status="candidate",
+       tags=("tool", "dust", "clean", "tidy"))
+def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
+    """Dust tops with one hand; with the other, move small things aside once the rest is dusted, dust where they stood and put them
+    back. What can't or mustn't be moved is dusted round and flagged in ctx.memory["home"] (home_objects.Home), if there is one."""
+    from .set_aside import can_move, set_aside, set_back
+
+    other = "right" if hand == "left" else "left"
+    checks, rows, flagged, moved = [], {}, {}, {}
+    home, ids = ctx.memory.get("home"), ctx.memory.setdefault("home_ids", {})
+    for name in tops:
+        res = dust_tops(ctx, [name], hand, tool)
+        if res.failure and "dropped" in res.failure:
+            return res
+        cov = ctx.memory["dusting"][name]
+        out, why_not = [], {}
+        for k, m2 in sorted(cov.blocked_by().items(), key=lambda q: -q[1]):
+            if m2 < MOVE_FOR:
+                continue
+            yes, why = can_move(ctx, k, other)
+            if not yes:
+                why_not[k] = why, m2
+                continue
+            # it must not stand where dust still lies, nor where it stands now
+            dirt = cov.top.world(cov.cells[~cov.done][::3]).tolist()
+            r1 = set_aside(ctx, k, name, dirt, other)
+            if r1.ok:
+                out.append(k)
+            else:
+                ctx.note("not moved", item=k, why=r1.failure)
+                why_not[k] = ("no_room" if "no_room" in r1.failure else "out_of_reach" if "stand" in r1.failure else "dropped", r1.failure), m2
+                if k in ctx.memory.get("stood", {}):
+                    out.append(k)  # lifted, and put down or dropped somewhere
+                if other in ctx.memory.get("held", {}):
+                    break  # still in the hand: it goes back next
+        if out:
+            res = dust_tops(ctx, [name], hand, tool, rest=True)
+            if res.failure and "dropped" in res.failure:
+                return res
+        for k in out:
+            r2 = set_back(ctx, k, other)
+            if not r2.ok:
+                r2 = set_back(ctx, k, other)
+            moved[k] = r2.outputs.get("off_mm") if r2.ok else r2.failure
+            checks.append(Check(f"{k}_back", r2.ok, moved[k], source="robot"))
+        cov = ctx.memory["dusting"][name]
+        for k, (why, m2) in why_not.items():
+            flagged[k] = {"on": name, "code": why[0], "why": why[1], "blocked_m2": m2}
+            if home is not None:
+                p, R = ctx.world.pose(k)
+                e = ctx.tools.get(k)
+                if k not in ids:
+                    ids[k] = home.see(e["name"], pos=[float(v) for v in p], size=e["size_m"], yaw=math.atan2(R[1, 0], R[0, 0]), on=name).id
+                if home.may_move(ids[k], default="none") != "no":
+                    home.flag(ids[k], chore="dust_shelves", code=why[0], why=why[1], surface=name, blocked_m2=m2)
+        rows[name] = {"share": round(cov.share(), 3), "moved": out, "left": sorted(why_not)}
+        ctx.note("dusted and tidied", top=name, **rows[name])
+    checks += holding_checks(ctx, tool, [hand])
+    return SkillResult.from_checks(checks, "dust:", {"tops": rows, "moved": moved, "flagged": flagged, "summary": home.summary("dust_shelves") if home is not None else ""})

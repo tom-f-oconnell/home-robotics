@@ -221,10 +221,11 @@ def test_marker_corners_outside_the_picture_are_left_alone():
 
 def test_hands_turn_level_and_reach_the_drawer_with_two_corners():
     """Both hands on two corners of the folded side: rot() is right-handed (it once wasn't, and the hands turned away
-    from the table), and a whole motion into a filled, arranged drawer exists for the cheaper robot."""
+    from the table), a whole motion into a filled, arranged drawer exists for the cheaper robot, and it can push the trousers to
+    the back of a drawer that doesn't give way."""
     import put_away as pa
     import two_hands as th
 
     assert np.allclose(th.rot(np.array([1.0, 0, 0]), np.pi / 2) @ [0, 0, -1], [0, 1, 0])
-    r = pa.run("tall_onepost", 101, "tshirt", two=True, arranged=True)
+    r = pa.run("tall_onepost", 120, "trousers", two=True, arranged=True, stays=True)
     assert r.success and r.result["two_hands"], r

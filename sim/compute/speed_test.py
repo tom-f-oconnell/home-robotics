@@ -1,9 +1,8 @@
 """How fast a computer does what the robot has to do on board: run this on the Raspberry Pi (or Jetson) itself. Takes a few minutes.
 
-    sudo apt install -y git python3-venv libegl1 libgles2
-    git clone https://github.com/tom-f-oconnell/home-robotics && cd home-robotics
-    python3 -m venv ~/hr && . ~/hr/bin/activate
-    pip install mujoco numpy scipy pillow opencv-python-headless ompl cloudpickle onnxruntime huggingface_hub tokenizers pyyaml
+    curl -fsSLO https://raw.githubusercontent.com/tom-f-oconnell/home-robotics/main/robot/compute/setup_pi.sh
+    bash setup_pi.sh                            # on 64-bit Raspberry Pi OS (Trixie): installs what this needs, and checks it. Once
+    cd ~/home-robotics && . ~/hr/bin/activate
     python sim/compute/speed_test.py            # add --vision to also look for dishes, which needs 3 GB of free memory and a 700 MB download
                                                 # add --camera 0 with an ordinary USB camera plugged in, to time that too
 
@@ -80,9 +79,10 @@ def floor_eyes(cam, size):
     from homebot.cat_eyes import FloorEyes
     from homebot.simple_env import OPTION, SimpleEnv, make_context
 
+    LEAN = '<visual><quality shadowsize="256"/></visual>'  # the watch draws no shadows, and room for them takes half a gigabyte in each program
     room = ('<light pos="0 0 3"/><geom name="floor" type="plane" size="6 6 0.1" rgba="0.6 0.5 0.4 1"/>'
             '<body name="wall" pos="4 0 1"><geom type="box" size="0.05 4 1" rgba="0.8 0.8 0.8 1"/></body>')
-    env = SimpleEnv(f"<mujoco>{OPTION}<worldbody>{room}{Cat.mjcf((1.9, 0.3))}</worldbody></mujoco>", robot="tall_onepost", eyes=True, seed=1)
+    env = SimpleEnv(f"<mujoco>{OPTION}{LEAN}<worldbody>{room}{Cat.mjcf((1.9, 0.3))}</worldbody></mujoco>", robot="tall_onepost", eyes=True, seed=1)
     world = make_context(env).world
     world.believe_joint("cat_z", -5.0)
     e = FloorEyes(world, ("cat",), cam=cam, size=size)

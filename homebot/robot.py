@@ -767,6 +767,18 @@ class AhaRobotSim(Robot):
             self._subtrees[key] = (mask, adrs)
         return self._subtrees[key]
 
+    def _with_base(self, dc, adrs, base):
+        """In scratch data: the free bodies whose qpos start at `adrs`, moved as the base goes from where it is to `base`."""
+        d, b0 = self.d, self.base_pose()
+        dyaw = base[2] - b0[2]
+        Rz = g.rot_about([0, 0, 1], dyaw)
+        qz = np.array([np.cos(dyaw / 2), 0.0, 0.0, np.sin(dyaw / 2)])
+        q = np.zeros(4)
+        for a in adrs:
+            dc.qpos[a:a + 3] = Rz @ (d.qpos[a:a + 3] - [b0[0], b0[1], 0.0]) + [base[0], base[1], 0.0]
+            mujoco.mju_mulQuat(q, qz, d.qpos[a + 3:a + 7])
+            dc.qpos[a + 3:a + 7] = q
+
     def near_things(self, base, carried=(), reach=CLEARANCE) -> dict:
         """{(geom, geom): distance} for every pair of (robot, or a body it carries) and
         (anything else but the ground) that would be closer than `reach` with the base
@@ -778,18 +790,9 @@ class AhaRobotSim(Robot):
             mc.geom_margin[:] = np.maximum(self._margins, reach)
             self._reach = reach
         mask, adrs = self._moving(carried)
-        b0 = self.base_pose()
         dc.qpos[:] = d.qpos
         g._set_base(mc, dc, *base)
-        if adrs:
-            dyaw = base[2] - b0[2]
-            Rz = g.rot_about([0, 0, 1], dyaw)
-            qz = np.array([np.cos(dyaw / 2), 0.0, 0.0, np.sin(dyaw / 2)])
-            q = np.zeros(4)
-            for a in adrs:
-                dc.qpos[a:a + 3] = Rz @ (d.qpos[a:a + 3] - [b0[0], b0[1], 0.0]) + [base[0], base[1], 0.0]
-                mujoco.mju_mulQuat(q, qz, d.qpos[a + 3:a + 7])
-                dc.qpos[a + 3:a + 7] = q
+        self._with_base(dc, adrs, base)
         mujoco.mj_kinematics(mc, dc)
         mujoco.mj_collision(mc, dc)
         n = dc.ncon
@@ -1637,7 +1640,7 @@ class AhaRobotSim(Robot):
         self.planned = {}
         return all(self._drive_leg(*q) is None for q in way)
 
-    def arm_way(self, hand, plan, z, base=None, held=(), room=CLEARANCE):
+    def arm_way(self, hand, plan, z, base=None, held=(), room=CLEARANCE, along=()):
         """Joint waypoints to the planned shape with the TCP at height z: up first, then across,
         then down, whichever clear way is lowest; None if none is clear. With `base`, as if
         the base stood there."""
@@ -1649,7 +1652,7 @@ class AhaRobotSim(Robot):
         low = max(cur[0], end[0])
         for up in dict.fromkeys(min(u, top) for u in (low, low + 0.15, low + 0.35, top)):
             way = [np.r_[up, cur[1:]], np.r_[up, end[1:]], end]
-            if self._arm_path_clear(hand, way, n=14, base=base, held=held, room=room):
+            if self._arm_path_clear(hand, way, n=14, base=base, held=held, room=room, along=along):
                 return way
         return None
 
@@ -1802,14 +1805,15 @@ class AhaRobotSim(Robot):
         self.planned.pop(hand, None)
         return True
 
-    def _arm_path_clear(self, hand, waypoints, n=8, base=None, held=(), room=CLEARANCE, self_gap=None):
+    def _arm_path_clear(self, hand, waypoints, n=8, base=None, held=(), room=CLEARANCE, self_gap=None, along=()):
         """Whether one arm can move through joint waypoints (straight lines between them,
         base and the other arm still) without coming within CLEARANCE of anything,
         itself and the other arm included. With `base`, as if the base stood there. `held`:
         the bodies the hand holds, which move with it and are checked too (not against
-        that hand)."""
+        that hand). `along`: what the other hand holds, which goes with the base."""
         m = self.m
         mc, dc = self._checker()
+        with_base = self._moving(tuple(along))[1] if along and base is not None else []
         if not held and self.big_item is not None and self.big_item[0] == hand:
             held = (self.big_item[1],)
         mask, _ = self._moving(())
@@ -1827,6 +1831,7 @@ class AhaRobotSim(Robot):
             dc.qpos[adr] = qa
             if base is not None:
                 g._set_base(mc, dc, *base)
+                self._with_base(dc, with_base, base)
             mujoco.mj_kinematics(mc, dc)
             if adrs:
                 Rm = dc.site_xmat[site].reshape(3, 3) @ T0[1].T

@@ -23,6 +23,9 @@ on the three layouts they share, two wider hands got 21, 20 and 8 of 24, one wid
 **These scores are being redone.** In these runs the simulated fingers pressed on a thin rim with only 2 to 8 N (0.5 to 1.8 lbf) each, not the 20 N (4.5 lbf) the hand's motor can give, so every way
 that holds a bowl by its rim looks worse than it should: both kinds of stock hand, and the last step of the mix. Gripping across a whole bowl wasn't affected.
 
+**A full rack is harder.** These runs have only the two bowls and at most a plate in the lower rack. In whole mixed loads the wider hand got 5 of 10 bowls in: the other five had no free way
+past the mugs, glasses and plates already there, and none was dropped. Bowls will need their own spots, or to go in first. That hasn't been tried yet, nor has the stand in a full rack.
+
 All runs use exact positions from the simulator, not the camera. Each clip is one run, sped up 2 to 6 times.
 
 ## By the rim, on edge between the tines
@@ -51,14 +54,22 @@ The bowl lies upside down, which is best for washing, and only its foot is in re
 
 Two printed cradles (orange) clip onto the lower rack and hold each bowl on edge with the rim free, opening 32 degrees below level.
 
-| Works, with larger pads | Knocked over as the hand leaves | Slippery: dropped while driving | Slides off the fingers while lifting |
-| --- | --- | --- | --- |
-| <img src="../../docs/clips/bowls/stand_works.webp" width="300"> | <img src="../../docs/clips/bowls/stand_caught.webp" width="300"> | <img src="../../docs/clips/bowls/stand_slippery.webp" width="300"> | <img src="../../docs/clips/bowls/stand_carry_drop.webp" width="300"> |
+With the stand as it is now, and fingers that press as hard as the motor can:
+
+| Works, with larger pads | Works even when slippery (friction 0.5) | Slippery: the push further onto the shelf slides over the rim |
+| --- | --- | --- |
+| <img src="../../docs/clips/bowls/stand_works.webp" width="300"> | <img src="../../docs/clips/bowls/stand_slippery_works.webp" width="300"> | <img src="../../docs/clips/bowls/stand_push_slips.webp" width="300"> |
+
+Failures of the first version. It stood so close to a plate that bowls hit it, the forearm rested on the rack's side, the hand opened too far, and the fingers pressed too weakly:
+
+| Knocked over as the hand leaves | Slippery: dropped while driving | Slides off the fingers while lifting |
+| --- | --- | --- |
+| <img src="../../docs/clips/bowls/stand_caught.webp" width="300"> | <img src="../../docs/clips/bowls/stand_slippery.webp" width="300"> | <img src="../../docs/clips/bowls/stand_carry_drop.webp" width="300"> |
 
 - **The best way found for two stock hands**, and it needs the larger pads: with plain stock fingers 21, 14 and 4 of 40.
 - **The widest bowl fails most**: 8 of 20 at friction 1.5 and 0.8, against 52 of 60 for the other three.
 - **Bowls that turn in the stand** end up open side up and don't get washed: 7 of the 30 at friction 1.5.
-- **It takes rack space** that plates could use: the two bowls stand 18 cm (7 in) apart.
+- **It takes rack space** that plates could use: the two bowls stand 17 cm (7 in) apart.
 
 ## Fingers bent outwards on the stock rails
 
