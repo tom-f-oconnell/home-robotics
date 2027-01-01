@@ -387,7 +387,13 @@ def tell_apart(things, catalogue, limit=1.0) -> dict:
         a, b, _ = t.outline()
         for j, k in enumerate(ids):
             C[i, j] = mismatch((a, b, t.height), t.rgb, catalogue[k], t.cut, t.deep)
-    return {int(i): (ids[j], float(C[i, j])) for i, j in zip(*linear_sum_assignment(np.minimum(C, 3.0))) if C[i, j] < limit}
+    pairs = list(zip(*linear_sum_assignment(np.minimum(C, 3.0))))
+    out = {int(i): (ids[j], float(C[i, j])) for i, j in pairs if C[i, j] < limit}
+    for i, j in pairs:  # not quite like anything (in a dark corner, half hidden), but far more like this than like all else still free
+        rest = [C[i, k] for k in range(len(ids)) if ids[k] not in {n for n, _ in out.values()} and C[i, k] > C[i, j] + 0.01]
+        if limit <= C[i, j] < 1.6 * limit and C[i, j] + 0.4 < min(rest, default=9.0):
+            out[int(i)] = ids[j], float(C[i, j])
+    return out
 
 
 def mismatch(size, rgb, entry, cut=False, deep=True) -> float:
