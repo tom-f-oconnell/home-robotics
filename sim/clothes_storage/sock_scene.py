@@ -10,11 +10,16 @@ other way over shows the mirrored outline. Nine in ten are low-cut ankle socks, 
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 import mujoco
 import numpy as np
 from scipy import ndimage
+
+ROBOT = Path(__file__).resolve().parents[2] / "robot"
+sys.path[:0] = [str(ROBOT), str(ROBOT / "aharobot")]
 
 TEX = 256  # texture pixels along the longer side of a sock
 W, H = 1280, 960
@@ -109,11 +114,18 @@ def texture(ds: Design, rng, wear=0.5, stretch=(1.0, 1.0)):
     return np.clip(img, 0, 1), mask
 
 
-def render(designs, rng, wear=0.5, light=0.35, noise=0.012, table_rgb=(0.72, 0.62, 0.50)):
+FAR = 0.45  # m from the table's front edge to the middle of the robot's base
+TABLE_TOP = 0.75  # m, its height
+PX = W / TABLE[0]  # pixels per m, from above
+
+
+def render(designs, rng, wear=0.5, light=0.35, noise=0.012, table_rgb=(0.72, 0.62, 0.50), robot=None, seed=0):
     """Picture (uint8 RGB) of the socks laid out one per slot, and each sock's true mask.
-    designs: one Design per sock (a pair is the same Design twice)."""
+    designs: one Design per sock (a pair is the same Design twice).
+    robot: seen by this robot's head camera (robot/vision/camera.py, faults and mounting error included) as it stands at the
+    table, and turned into a view from above with what the robot believes about its camera; otherwise by one straight above."""
     assert len(designs) <= len(SLOTS)
-    spec = mujoco.MjSpec()
+    spec = _with_robot(robot) if robot else mujoco.MjSpec()
     spec.visual.global_.offwidth, spec.visual.global_.offheight = W, H
     spec.visual.headlight.ambient = [0.45] * 3
     spec.visual.headlight.diffuse = [0.1] * 3
@@ -122,7 +134,8 @@ def render(designs, rng, wear=0.5, light=0.35, noise=0.012, table_rgb=(0.72, 0.6
     side = rng.uniform(-1, 1, 2)
     wb.add_light(pos=[1.2 * side[0], 1.2 * side[1], 1.6], dir=[-side[0], -side[1], -1.4], diffuse=[light + 0.25] * 3,
                  specular=[0] * 3, castshadow=False)
-    wb.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, size=[2, 2, 0.01], pos=[0, 0, -0.01], rgba=[*table_rgb, 1])
+    half = [TABLE[0] / 2, TABLE[1] / 2] if robot else [2, 2]
+    wb.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, size=[*half, 0.01], pos=[0, 0, -0.01], rgba=[*table_rgb, 1])
     wb.add_camera(name="top", pos=[0, 0, CAM_Z], fovy=float(np.degrees(2 * np.arctan(TABLE[1] / 2 / CAM_Z))))
     slots = rng.permutation(len(SLOTS))[: len(designs)]
     for i, (ds, s) in enumerate(zip(designs, slots)):
@@ -170,6 +183,8 @@ def render(designs, rng, wear=0.5, light=0.35, noise=0.012, table_rgb=(0.72, 0.6
     m = spec.compile()
     d = mujoco.MjData(m)
     mujoco.mj_forward(m, d)
+    if robot:
+        return _by_robot(m, d, robot, len(designs), seed)
     r = mujoco.Renderer(m, H, W)
     r.update_scene(d, "top")
     img = r.render().astype(float) / 255
@@ -186,3 +201,37 @@ def render(designs, rng, wear=0.5, light=0.35, noise=0.012, table_rgb=(0.72, 0.6
     img = ndimage.gaussian_filter(img, (0.8, 0.8, 0)) + rng.normal(0, noise, img.shape)
     masks = [seg == m.geom(f"sock{i}").id for i in range(len(designs))]
     return (np.clip(img, 0, 1) * 255).astype(np.uint8), masks
+
+
+def _with_robot(robot):
+    import variants
+
+    return variants.attach('<mujoco><option integrator="implicitfast"/><worldbody><geom type="plane" size="4 4 0.1" pos="0 0 -0.75" rgba="0.78 0.76 0.73 1"/></worldbody></mujoco>', robot)
+
+
+def _by_robot(m, d, robot, n, seed):
+    """The head camera's picture as seen from above, and the true masks there."""
+    import cv2
+    import variants
+    from vision.camera import Camera
+
+    variants.set_home(m, d, robot, base=(0, -TABLE[1] / 2 - FAR, np.pi / 2))
+    # the scene has the table's top at height 0, so the robot stands lower
+    m.body_pos[m.body("base_link").id][2] -= TABLE_TOP
+    pose = {2: 1.5, 3: 0.0} if variants.ROBOTS[robot].arms == "scara" else {2: 2.0}
+    for s, sgn in (("r", -1), ("l", 1)):  # arms out of the picture
+        for j, v in pose.items():
+            d.joint(f"joint_{s}{j}").qpos[0] = sgn * v
+    mujoco.mj_forward(m, d)
+    cam = Camera(m, "head_cam", seed=seed, depth="none")
+    f = cam.see(d)
+    seg = cam._render(d, "seg")[..., 0]
+    cam.close()
+    corners = np.array([[-0.5, -0.3, 0.005], [0.5, -0.3, 0.005], [0.5, 0.3, 0.005], [-0.5, 0.3, 0.005]])
+    size = round(TABLE[0] * PX) - 16, round(TABLE[1] * PX) - 16  # without the table's very edge
+    px = np.c_[corners[:, 0] * PX + size[0] / 2, size[1] / 2 - corners[:, 1] * PX].astype(np.float32)
+
+    H_ = cv2.getPerspectiveTransform(px, f.project(corners).astype(np.float32))
+    flat = cv2.warpPerspective(f.rgb, H_, size, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+    true = cv2.warpPerspective(seg.astype(np.float32), H_, size, flags=cv2.INTER_NEAREST | cv2.WARP_INVERSE_MAP)  # for the score
+    return flat, [true == m.geom(f"sock{i}").id for i in range(n)]

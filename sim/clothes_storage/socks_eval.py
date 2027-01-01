@@ -60,9 +60,9 @@ def pile(kind, seed):
 
 
 def scene(args):
-    kind, seed, wear = args
+    kind, seed, wear, *robot = args
     ds, ids, rng = pile(kind, seed)
-    img, masks = ss.render(ds, rng, wear=wear)
+    img, masks = ss.render(ds, rng, wear=wear, robot=robot[0] if robot else None, seed=seed)
     found = socks.find_socks(img)
     truth = []
     for s in found:  # which true sock each blob is
@@ -107,13 +107,14 @@ def main():
     ap.add_argument("--scenes", type=int, default=20, help="piles of each kind")
     ap.add_argument("--wear", type=float, default=0.5, help="0 = like new, 1 = well worn, each sock differently")
     ap.add_argument("--fit", type=int, default=0, metavar="N", help="refit the weights on N piles of each kind first")
+    ap.add_argument("--robot", help="seen by this robot's own head camera from beside the table, not by a perfect one straight above")
     ap.add_argument("--workers", type=int, default=4)
     a = ap.parse_args()
     with ProcessPoolExecutor(a.workers) as ex:
         w = None
         if a.fit:
             w = fit(list(ex.map(scene, [(k, 10000 + s, (0.2, 0.5, 1.0)[s % 3]) for k in PILES for s in range(a.fit)])))
-        rows = list(ex.map(scene, [(k, s, a.wear) for k in PILES for s in range(a.scenes)]))
+        rows = list(ex.map(scene, [(k, s, a.wear, a.robot) for k in PILES for s in range(a.scenes)]))
     print(f"{'pile':8} {'pairs':>5} {'right':>6} {'wrong':>6} {'unsure':>6} {'missed':>6}   socks found")
     for k in PILES:
         t = dict(pairs=0, right=0, wrong=0, unsure=0, found=0, socks=0)
