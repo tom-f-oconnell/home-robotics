@@ -7,7 +7,7 @@ import 'package:homebot_app/paired.dart';
 import 'package:homebot_app/robot.dart';
 
 const python = String.fromEnvironment('PYTHON', defaultValue: 'python3');
-final ready = Process.runSync(python, ['-c', 'import aiohttp, cryptography, zeroconf, segno, cv2, mujoco'], workingDirectory: '..').exitCode == 0;
+final ready = Process.runSync(python, ['-c', 'import aiohttp, cloudpickle, cryptography, zeroconf, segno, cv2, mujoco'], workingDirectory: '..').exitCode == 0;
 
 Future<void> until(bool Function() done, [String what = '']) async {
   for (var i = 0; i < 150; i++) {
@@ -34,7 +34,7 @@ void main() {
   test('pairs, lets in another phone, comes back, and is thrown out', () async {
     final folder = Directory.systemTemp.createTempSync('homebot');
     final hub = await Process.start(python, ['-u', '-m', 'homebot.app', '--pretend', '--lan', '--port', '18230', '--folder', folder.path], workingDirectory: '..');
-    hub.stderr.drain<void>();
+    hub.stderr.transform(utf8.decoder).listen(printOnFailure);
     addTearDown(() {
       hub.kill();
       folder.deleteSync(recursive: true);
