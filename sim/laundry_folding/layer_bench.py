@@ -100,7 +100,7 @@ def main():
     def pose():
         return dict(bench_x=at[0], bench_y=0.0, bench_z=at[1], bench_yaw=0.0, bench_lean=0.0, joint_r7r=at[2], joint_r7l=-at[2])
 
-    print(f"{a.robot} {a.layers} layers, {a.closed:g} mm, {a.cell:g} mm mesh, {a.substeps} x {a.iterations}, stretch x{a.stretch:g}, press x{a.press:g}, ignoring {a.near:g} cm and {a.rings} rings, {"points" if a.points_only else "faces"} against the fingers, radius {a.radius:g} cm, tips {a.tip:g} mm up, inset {a.inset}: {crossings(v, tri)} at the start", flush=True)
+    print(f"{a.robot} {a.layers} layers, {a.closed:g} mm, {a.cell:g} mm mesh, {a.substeps} x {a.iterations}, stretch x{a.stretch:g}, press x{a.press:g}, ignoring {a.near:g} cm and {a.rings} rings, {'points' if a.points_only else 'faces'} against the fingers, radius {a.radius:g} cm, tips {a.tip:g} mm up, inset {a.inset}: {crossings(v, tri)} at the start", flush=True)
     sim.set_robot_pose(pose())
     edge = np.unique(np.sort(np.r_[tri[:, :2], tri[:, 1:], tri[:, ::2]], 1), axis=0)
     rest = np.linalg.norm(v[edge[:, 0]] - v[edge[:, 1]], axis=1)

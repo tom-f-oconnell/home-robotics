@@ -1,0 +1,5 @@
+{"t": "2027-01-02T00:44:22Z", "kind": "mark", "session": "session_01KkvQguz36FdorRuCidpr1w", "name": "asked"}
+{"t": "2027-01-02T00:44:22Z", "kind": "setup", "session": "session_01KkvQguz36FdorRuCidpr1w", "guide": "1.1", "commit": "eb245f4", "machine": "cloud", "cores": 4, "threads": 4, "effort": "medium", "prompt_sha256": null}
+{"t": "2027-01-02T00:44:22Z", "kind": "step", "session": "session_01KkvQguz36FdorRuCidpr1w", "name": "camera"}
+{"t": "2027-01-02T00:44:22Z", "kind": "run_start", "session": "session_01KkvQguz36FdorRuCidpr1w", "id": "1a2d3dacf71-8117", "step": "camera", "label": "batch.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 2.6}
+{"t": "2027-01-02T01:23:17Z", "kind": "run_end", "session": "session_01KkvQguz36FdorRuCidpr1w", "id": "1a2d3dacf71-8117", "step": "camera", "wall_s": 2335.1, "cpu_s": 5324.1, "exit": 1}

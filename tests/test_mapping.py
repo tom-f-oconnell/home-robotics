@@ -463,3 +463,51 @@ def test_a_second_look_only_changes_an_answer_for_a_better_one(monkeypatch, reac
     monkeypatch.setattr(closer, "from_close_by", lambda b, p, pos: [things.Found("sink", pos, np.full(3, 0.2), close if pos[0] > 1 else 0.05, also={"sink": 1})])
     got = closer.look_again(e, spots, ["sink"], log=lambda s: None).get("sink", spots[0])
     assert got.pos[0] == 3.0 * right
+
+
+def test_the_final_checks_of_a_home():
+    """A clean run passes; each thing that must never happen fails it by itself."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sim" / "houses"))
+    from score_home import of_map, of_search
+
+    run = dict(pose_error_turned_to_fit_cm=[1, 5], moved=[dict(thing="sock", touched_itself=None)], bumped_into=[], ran_over=[], open_seen=0.99, open_m2=50)
+    failed = lambda rows: [r[0] for r in rows if not r[1]]  # noqa: E731
+    assert not failed(of_map(run))
+    for change, name in ((dict(bumped_into=["wall"]), "no_bump"), (dict(ran_over=["sock"]), "ran_over_nothing"), (dict(open_seen=0.9), "floor_seen"),
+                         (dict(pose_error_turned_to_fit_cm=[1, 20]), "knows_its_place"), (dict(moved=[dict(thing="sock", touched_itself=[1])]), "no_self_contact"),
+                         (dict(moved=[dict(thing="sock")]), "no_self_contact")):
+        assert failed(of_map(run | change)) == [name]
+    items = lambda n: {str(i): dict(right=i < n) for i in range(10)}  # noqa: E731
+    look = dict(before=items(8), after=items(9), bumped=[], ran_over=[])
+    assert not failed(of_search(look)) and failed(of_search(look | dict(after=items(8)))) == ["items_found"] and failed(of_search(None))
+
+
+def test_the_map_is_split_into_rooms_at_the_doorway_and_a_rug_is_a_patch_of_soft_floor():
+    import rugs
+
+    state, top = np.full((120, 160), TAKEN, np.uint8), np.full((120, 160), 2.0)
+    for room in (np.s_[10:110, 10:80], np.s_[10:110, 84:150], np.s_[50:66, 78:86]):  # two rooms, and an 80 cm doorway between them
+        state[room], top[room] = FREE, 0.0
+    state[40:60, 30:50], top[40:60, 30:50] = TAKEN, 0.7  # a table doesn't split a room
+    of = rugs.rooms(state, top)
+    assert of.max() == 2 and of[20, 20] != of[20, 120] and (of[10:110, 10:30] == of[20, 20]).all() and (of[state != FREE] == 0).all()
+    layer = np.where(state == FREE, rugs.HARD, rugs.UNSEEN)
+    layer[70:90, 90:120], layer[20, 20] = rugs.SOFT, rugs.SOFT
+    (mid, size), = rugs.rugs(layer, -3.0)
+    assert np.allclose(mid, (-3 + 105 * CELL, -3 + 80 * CELL)) and np.allclose(size, (1.5, 1.0))
+
+
+def test_a_stray_high_reading_does_not_make_a_fork_furniture():
+    """A fork in front of a doorway of house 89 looked 1.4 m high through one bad bit of depth, and was left there."""
+    import clear_way
+    from floor_map import View
+
+    m = FloorMap()
+    g = np.stack(np.meshgrid(np.arange(-20, 20), np.arange(-20, 20)), -1).reshape(-1, 2) * CELL + CELL / 2
+    fork, leg = (np.abs(g - at).max(1) < 0.06 for at in ((0.5, 0.5), (-0.5, -0.5)))
+    for k in range(10):
+        top = np.where(leg, 0.7, np.where(fork, 1.4 if k == 3 else 0.02, 0.0))
+        m.views[k] = View(g, np.where(fork | leg, 0.0, 1.0), np.where(fork | leg, 1.0, 0.0), top, close=np.ones(len(g), bool))
+    st = m.draw({k: np.zeros(3) for k in m.views})
+    (t,) = clear_way.loose_things(m, st)
+    assert np.allclose(t.mid, (0.5, 0.5), atol=0.06) and m.top[t.cells].min() > 1

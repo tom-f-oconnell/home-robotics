@@ -1,0 +1,40 @@
+{
+ "name": "home_mapping",
+ "date": "2027-01-02",
+ "commit": "3e79d3f",
+ "target": 0.9,
+ "asked": 3,
+ "ran": 3,
+ "passed": 0,
+ "stopped_early": null,
+ "page": "failures_home_mapping.html",
+ "groups": [
+  {
+   "check": "floor_seen",
+   "step": "mapping",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    89
+   ]
+  },
+  {
+   "check": "ran_over_nothing",
+   "step": "mapping",
+   "parts": "crumpled towel",
+   "runs": 1,
+   "seeds": [
+    91
+   ]
+  },
+  {
+   "check": "no reason noted",
+   "step": "exit 1",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    100
+   ]
+  }
+ ]
+}
