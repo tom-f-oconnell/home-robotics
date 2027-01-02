@@ -10,7 +10,8 @@ Real contact and friction, nothing is welded. Assumed or left out:
 
 * the jug is a rigid box with a bar centred over it, 25 mm thick, to hold from above. Real jugs have the handle
   to one side (--offset moves the weight sideways), or a grip moulded into the bottle;
-* up to 40 N per finger, a friction of 1.0 on the handle, and 150 N per lift, all estimates (robot/aharobot/README.md);
+* 20 N per finger (the gripper's 40 N, shared), a friction of 1.5 between finger and handle, and 150 N per lift, all estimates
+  (robot/aharobot/README.md). So a hand holds 60 N at most, and a full jug weighs 51 N;
 * the arm's bearings, brackets and printed parts can't bend or break here. That is what limits the real arm,
   so the script also prints the bending moment at the shoulder, to compare with the one at the published 1.5 kg;
 * the simulator says where the jug is, and the base slides on a plane, so it can't tip (see tipping.py).
@@ -32,6 +33,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1] / "robot" / "aharobot")]
 warnings.filterwarnings("ignore")
 import grasping as g  # noqa: E402
+import hands  # noqa: E402
 import variants  # noqa: E402
 from self_check import judge  # noqa: E402
 from jug import HANDLE_Z, SHAPES  # noqa: E402
@@ -39,7 +41,11 @@ from jug import HANDLE_Z, SHAPES  # noqa: E402
 X, Y, Z = np.eye(3)
 IN = 0.03  # m, from the storage's front edge to the jug
 ROBOTS = "tall_onepost_tray,pitch_onepost_tray"
-WING = {"l": np.array([-0.085, 0.234])}  # where the jug stands in the tray
+# Where the jug stands in the tray: as far out as it stands safely (its middle 2 cm inside the wing's edge), and far enough forward that a jug
+# that hangs a little turned misses the stop behind it. Nearer to the
+# column the arm has to fold so far that its forearm meets its shoulder.
+WING = {"l": np.array([-0.062, 0.253])}
+OUT = 0.07  # m, how far beside its place in the tray the jug comes in and goes out
 GO = np.array([1.5, 0.0])  # from the first surface to the second
 
 
@@ -74,7 +80,7 @@ def scene(robot, size, kg, h, h2, along_edge=True, offset=0.0, headroom=None, tr
 
 
 def stiff_fingers(m):
-    for s in "rl":  # as in clothes_storage/bag.py: the fingers push until the motor stalls, at 40 N each
+    for s in "rl":  # as in clothes_storage/bag.py: the fingers push until the motor stalls
         i = m.actuator(g.GRIPPER[s]).id
         k = 20000.0 / m.actuator_gainprm[i, 0]
         m.actuator_gainprm[i, 0] *= k
@@ -166,6 +172,7 @@ class Trip:
         from planning import ArmPlanner
 
         self.c.planner = ArmPlanner(self.c, timeout=8.0)
+        self.c.planner.HELD_SPEED = 0.25  # half the usual: a full jug is 51 N, and the fingers hold 60 N at most (2 x 20 N, friction 1.5)
 
     def jug(self):
         return self.d.body("jug").xpos.copy(), self.d.body("jug").xmat.reshape(3, 3).copy()
@@ -187,14 +194,45 @@ class Trip:
         p = np.array([x, y, 0]) + R @ np.r_[WING[self.side], 0]
         return p + (variants.TRAY_Z + HANDLE_Z(self.a["size"]) + up) * Z, R
 
-    def reach(self, options, seconds, what):
-        """The arm to the first of these hand poses it can take, base standing still."""
+    def room(self, q, p, R, way):
+        """Least room (m) between the arm and the rest of the robot at q and along `way` (moves of the hand, one after the other, as
+        straight() does them). -1 if it can't go that way."""
+        m, s = self.m, self.side
+        d2 = mujoco.MjData(m)
+        d2.qpos[:] = self.d.qpos
+        c2 = g.Controller(m, d2)
+        least = g.SELF_ROOM
+        for v in [np.zeros(3), *way]:
+            n = max(1, int(np.ceil(np.linalg.norm(v) / 0.03)))
+            for k in range(1, n + 1):
+                if np.any(v):
+                    q, e = c2._ik_once(s, p + v * k / n, False, 120, None, R)
+                    if e > 0.008:
+                        return -1.0
+                d2.qpos[c2.qadr[s]] = q
+                mujoco.mj_forward(m, d2)
+                least = min(least, g.self_gap(m, d2, s))
+            p = p + v
+        return least
+
+    def reach(self, options, seconds, what, way=(-0.10 * Z,)):
+        """The arm to one of these hand poses, base standing still: the nearest way to hold the arm that leaves room between its own
+        parts, also on the straight `way` it goes from there."""
         c, s = self.c, self.side
-        best = min(((*c.ik_pose(s, p, R), p, R) for p, R in options), key=lambda v: v[1])
-        if best[1] > 0.008:
+        now = np.array([self.d.ctrl[i] for i in c.aids[s]])
+        rng = np.random.default_rng(0)
+        lo, hi = self.m.jnt_range[c.jids[s]].T
+        found = []
+        for p, R in options:
+            for seed in [None] + [("full", rng.uniform(lo, hi)) for _ in range(12)]:
+                q, e = c.ik_pose(s, p, R) if seed is None else c._ik_once(s, p, False, 150, seed, R)
+                if e < 0.006:
+                    found.append((-round(self.room(q, p, R, way), 3), float(np.abs(q - now)[1:].max()), len(found), q, p, R))
+        if not found or min(found)[0] > -0.004:
             raise RuntimeError(f"no reach: {what}")
-        c.move_joints(s, best[0], seconds)
-        return best[2], best[3]
+        _, _, _, q, p, R = min(found)
+        c.move_joints(s, q, seconds)
+        return p, R
 
     def straight(self, p, R, seconds):
         """The hand along a straight line, in the arm pose it is in."""
@@ -229,6 +267,16 @@ class Trip:
         self.note(what)
         return R
 
+    def up_for_driving(self):
+        """The jug slowly up to where the base may drive at full speed with it (hands.py). Else drive_base lifts it, and lowers it again
+        too fast for this grip."""
+        c, s = self.c, self.side
+        up = hands.lim.LOW + 0.03 - self.jug()[0][2]
+        if up > 0:
+            q = np.array([self.d.ctrl[i] for i in c.aids[s]])
+            c.move_joints(s, q + np.r_[min(up, self.m.jnt_range[c.jids[s][0], 1] - q[0]), np.zeros(5)], max(1.0, up / 0.08), transit=False)
+            c.run(0.5)
+
     def let_go(self, R):
         c, s = self.c, self.side
         c.run(0.3)
@@ -255,11 +303,18 @@ class Trip:
         c.move_joints(s, got[1].qs[0] + np.r_[0.0, np.zeros(5)], 3.0)
         g.drive_base(c, *base, clear_y=None, speed=0.2)
         self.take("off the storage")
+        self.up_for_driving()
         g.drive_base(c, *back, base[2], clear_y=None, speed=0.3)
         self.held("backing off")
-        # into the tray
+        # into the tray: to beside the wing, in over it, down. Straight there it would brush the post under the arm
         p, Rb = self.over_tray(0.09)
-        _, R = self.reach([gr[1] for gr in grips(p, Rb)], 4.0, "over the tray")
+        out = OUT * Rb[:, 1]
+        _, R = self.reach([gr[1] for gr in grips(p + out, Rb)], 4.0, "beside the tray", way=(-out, -0.10 * Z))
+        self.held("beside the tray")
+        # the jug hangs up to 1.5 cm off in the hand, and it tips over on the drive when it stands that far out: put the jug, not the hand, in place
+        off = self.jug()[0] - p
+        off[2] = 0
+        self.straight(g.tcp_pose(m, d, s)[0] - off, R, 1.5)
         self.held("over the tray")
         self.note("over the tray")
         self.lower(R, variants.TRAY_Z)
@@ -272,6 +327,7 @@ class Trip:
         self.in_tray("after the drive")
         # out again and onto the goal
         R = self.take("out of the tray")
+        self.straight(g.tcp_pose(m, d, s)[0] + OUT * g.rot_about(Z, self.base()[2])[:, 1], R, 1.5)
         q_free = got[1].qs[0].copy()
         q_free[0] = min(q_free[0] + (a["h2"] - a["h"]) + 0.02, m.jnt_range[c.jids[s][0], 1])
         c.move_joints(s, q_free, 4.0)

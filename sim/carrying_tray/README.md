@@ -1,6 +1,6 @@
 # A carrying tray on the base, and detergent for the laundry
 
-A tray for either candidate design, and what the arms can put on it. Simulated 2026-12-30, second version.
+A tray for either candidate design, and what the arms can put on it. Simulated 2026-12-30, second version; the jug runs were redone on 2027-01-02.
 
 ![Both designs with the tray and two cups of detergent](../../docs/img/robot_tray.png)
 
@@ -40,7 +40,7 @@ A tray for either candidate design, and what the arms can put on it. Simulated 2
 | The bowl alone, 4 more layouts | not rerun / 4 of 4 | 8 of 8 (other layouts too) / 4 of 4 |
 
 **Tipping** (`tipping.py`, static, 30 kg / 66 lb of battery and computer low in the base): a full jug in the wing hardly changes
-anything: braking up to 4.4 m/s² instead of 4.6 to 5.0. Even 20 kg (44 lb) there leaves 15 cm to spare sideways. With only 10 kg (22 lb) in
+anything: braking up to 4.4 m/s² instead of 4.6 to 5.0. Even 20 kg (44 lb) there leaves 14 cm to spare sideways. With only 10 kg (22 lb) in
 the base it's still 3.0 m/s². Holding the full jug far out ahead is what brings it close: 2.1 to 2.4 m/s² with 30 kg (66 lb) in the
 base, 0.5 to 0.7 with 10 kg (22 lb). So a jug belongs on the tray, not in the hand, while driving.
 
@@ -55,13 +55,28 @@ again, onto a 90 cm high surface (about a washer).
 
 | Handle | Jug | `tall_onepost_tray` | `pitch_onepost_tray` |
 | --- | --- | --- | --- |
-| Centred over the jug, from 0.15, 0.45, 0.75, 1.10, 1.55 m | 5.1 kg (11 lb), full | 5 of 5 | 5 of 5 |
-| | 2.5 kg (5.5 lb) | 5 of 5 | 5 of 5 |
-| 3 cm to one side, from 0.45, 0.75, 1.10 m | 5.1 kg (11 lb) | 0 of 3 | 3 of 3 |
-| | 2.5 kg (5.5 lb) | 3 of 3 | 1 of 3 |
+| Centred over the jug, from 0.15, 0.45, 0.75, 1.10, 1.55 m | 5.1 kg (11 lb), full | 5 of 5, and 4 of 4 heights in between | 5 of 5 |
+| | 2.5 kg (5.5 lb) | 5 of 5, and 4 of 4 in between | 5 of 5 |
+| Weight 3 cm towards one end of the handle, same five heights | 5.1 kg (11 lb) | 5 of 5 | not rerun |
+| | 2.5 kg (5.5 lb) | 5 of 5 | not rerun |
+| 3 cm towards the other end, from 0.45, 0.75, 1.10 m | 5.1 kg (11 lb) | 2 of 3 | not rerun |
+| | 2.5 kg (5.5 lb) | 3 of 3 | not rerun |
 
-One run each. With an off-centre handle the jug hangs tilted (about 10 degrees in the misses looked at) and doesn't come to stand in the wing, which is narrower than in the
-first version (13 cm instead of 18; that one took 3 cm off-centre every time). Use a jug with a centred handle, or put it on by hand.
+One run each, and nothing varies but what the table says: the jug always starts in the same place, and many heights use the same arm pose.
+So this shows that the heights work, not how often. The miss: from 1.10 m the jug stood 5 cm too far forward in the wing,
+and the left forearm touched the shoulder (8.4 N / 1.9 lbf) when the hand took it out again. A centred handle is still the safer choice.
+
+**What changed on 2027-01-02.** With more exact arm shapes and the rule that no two parts of the robot may touch, `tall_onepost_tray` failed: with the jug
+close to the column, the left forearm met the shoulder (14 to 15 N / 3.1 to 3.4 lbf). No check was loosened. Instead:
+
+- The jug stands 2 cm further out and forward. It now sticks out 5.5 cm (2.2 in) past the robot's left side, so with a jug on board the robot needs that much more room.
+- The arm pose over the tray is picked for the room it leaves between the robot's own parts, on the whole straight way down.
+- The jug comes in from beside the wing. Straight in, it brushed the post under the arm and turned in the hand.
+- The hand corrects for how far off the jug hangs before it lowers it. That uses the jug's exact position from the simulator; the real robot would need its camera for it.
+- The arm moves the jug more slowly, and lifts it before the base drives off.
+
+**A full jug is close to what the gripper can hold:** 51 N (11.5 lbf) of at most 60 N (13 lbf), with a friction of 1.5 between finger and handle.
+By calculation it slips out below a friction of about 1.3, so a smooth, wet or soapy handle would be too much. Half full there is twice that to spare.
 
 **So is a full jug too optimistic? On paper no, on the real robot perhaps.** The simulation has bearings, brackets and
 printed parts that can't bend or break. Compare the bending moment at the shoulder with the one the published payload makes
@@ -69,12 +84,12 @@ with the arm stretched out, 11 N·m (if that is how it was rated):
 
 | | Full jug, 5.1 kg (11 lb) | Half full, 2.5 kg (5.5 lb) |
 | --- | --- | --- |
-| Taking it from a surface up to about 75 cm high (hand 28 to 31 cm from the lift) | 14 to 16 N·m | 7 to 8 N·m |
+| Taking it from a surface up to about 100 cm (39 in) high (hand 28 to 31 cm from the lift) | 14 to 16 N·m | 7 to 8 N·m |
 | From higher up, or with a worse grip (up to 51 cm, first version's runs) | 18 to 26 N·m | 9 to 13 N·m |
 | Over the tray (about 15 cm) | 8 N·m | 4 N·m |
 | Force on the lift, the arm's own weight included | 82 to 90 N (18 to 20 lbf) | 56 to 64 N (13 to 14 lbf) |
 
-The lift's 150 N (34 lbf) is my estimate, not a published number, and so are the gripper's 40 N (9 lbf), shared by its two fingers, and the friction of 1.0 on the handle.
+The lift's 150 N (34 lbf) is my estimate, not a published number, and so are the gripper's 40 N (9 lbf), shared by its two fingers, and the friction of 1.5 on the handle.
 Before trusting a full jug to it, hang 5 kg (11 lb) from the real hand close to the column and look for flex.
 
 ## Where the detergent can be stored
@@ -85,7 +100,7 @@ the one that loads the tray:
 | | `tall_onepost_tray` | `pitch_onepost_tray` |
 | --- | --- | --- |
 | **Works from / to** | **15 to 155 cm (6 to 61 in)** | **0 to 165 cm (floor to 65 in)** |
-| Easiest on the arm | 15 to 75 cm (6 to 30 in) | up to about 110 cm (43 in) |
+| Easiest on the arm | 15 to 100 cm (6 to 39 in) | up to about 110 cm (43 in) |
 | Free height needed above the surface (28 cm jug included) | 70 cm (28 in) | 65 cm (26 in) |
 
 - The hand comes from above, so a normal cupboard shelf with another one 30 to 40 cm over it doesn't work. The top of
@@ -109,7 +124,7 @@ aren't tested, and neither are doors or lifts on the way to a laundry room.
 ```bash
 python sim/carrying_tray/reach_map.py              # 2 to 3 min
 python sim/carrying_tray/carry_jug.py --heights    # 1 min
-python sim/carrying_tray/carry_jug.py --kg 5.14,2.5 --from-h 0.45,0.75,1.1 --offset 0.03
+python sim/carrying_tray/carry_jug.py --robot tall_onepost_tray --kg 5.14,2.5 --from-h 0.45,0.75,1.1 --offset 0.03   # or -0.03
 python sim/carrying_tray/tipping.py
 MUJOCO_GL=egl python sim/carrying_tray/picture.py    # the picture above
 python -m robot.cad.tray                              # cut list and drawing; needs robot/cad/requirements.txt
