@@ -135,7 +135,7 @@ class SimBase:
                 return dict(moved=False, why="the simulation failed: " + r.stderr.strip()[-200:])
             got = json.loads(f.with_suffix(".json").read_text())
         name = self.m.body(b).name
-        self.moved.append({"thing": name, **{k: got.get(k) for k in ("picked", "put", "why", "moved_m", "kg", "simulated_s", "took_s")}})
+        self.moved.append({"thing": name, **{k: got.get(k) for k in ("picked", "put", "why", "moved_m", "kg", "simulated_s", "took_s", "touched_itself")}})
         to = self._carried(b, job["pieces"], got)
         # its wheels have measured the way it went while it did this, no better than on any other way
         rel = compose(inverse(self.true), got["base"])

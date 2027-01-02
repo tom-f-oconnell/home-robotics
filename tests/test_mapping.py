@@ -463,3 +463,20 @@ def test_a_second_look_only_changes_an_answer_for_a_better_one(monkeypatch, reac
     monkeypatch.setattr(closer, "from_close_by", lambda b, p, pos: [things.Found("sink", pos, np.full(3, 0.2), close if pos[0] > 1 else 0.05, also={"sink": 1})])
     got = closer.look_again(e, spots, ["sink"], log=lambda s: None).get("sink", spots[0])
     assert got.pos[0] == 3.0 * right
+
+
+def test_the_final_checks_of_a_home():
+    """A clean run passes; each thing that must never happen fails it by itself."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sim" / "houses"))
+    from score_home import of_map, of_search
+
+    run = dict(pose_error_turned_to_fit_cm=[1, 5], moved=[dict(thing="sock", touched_itself=None)], bumped_into=[], ran_over=[], open_seen=0.99, open_m2=50)
+    failed = lambda rows: [r[0] for r in rows if not r[1]]  # noqa: E731
+    assert not failed(of_map(run))
+    for change, name in ((dict(bumped_into=["wall"]), "no_bump"), (dict(ran_over=["sock"]), "ran_over_nothing"), (dict(open_seen=0.9), "floor_seen"),
+                         (dict(pose_error_turned_to_fit_cm=[1, 20]), "knows_its_place"), (dict(moved=[dict(thing="sock", touched_itself=[1])]), "no_self_contact"),
+                         (dict(moved=[dict(thing="sock")]), "no_self_contact")):
+        assert failed(of_map(run | change)) == [name]
+    items = lambda n: {str(i): dict(right=i < n) for i in range(10)}  # noqa: E731
+    look = dict(before=items(8), after=items(9), bumped=[], ran_over=[])
+    assert not failed(of_search(look)) and failed(of_search(look | dict(after=items(8)))) == ["items_found"] and failed(of_search(None))
