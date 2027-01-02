@@ -50,6 +50,12 @@ The arms' shapes are stand-ins until `robot/cad/arm` has its own. It has the nam
 
 **Estimated, not measured:** position gains, damping and rotor inertia of the motors, friction of the fingers (1.5, rubbery pads), and every weight marked as a budget.
 
+**What the first runs showed:**
+
+- **The wrist's bend motor is the weakest link.** With the arm stretched out level the robot holds 1.3 kg (2.9 lb), not the 1.5 kg (3.3 lb) asked for: the hand is heavier than the earlier one (0.48 against 0.27 kg; 1.1 and 0.6 lb), and the
+  motor gives 2.94 N·m by its data sheet where the earlier model assumed 3.4. `python robot/aharobot/check_model.py --robot own`
+- **The point between the fingers is 15 mm behind their tips** on every hand, and `variants.FINGER_X` says where the middle of their width is. Chores take both from there.
+
 ## Why two lifts
 
 One motor for both arms would be cheaper. Read from the chores' code and a few recorded runs, without simulating it:

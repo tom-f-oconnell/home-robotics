@@ -389,8 +389,11 @@ def _gather(ctrl, arms, plan, rng, see):
             turn_head(ctrl, *h)
             ctrl.run(0.4)
             f = see()
-            cs, ids, _ = find.detectMarkers(cv2.cvtColor(f.rgb, cv2.COLOR_RGB2GRAY))
-            found = {int(i): c.reshape(4, 2).astype(float) for c, i in zip(cs, ids.ravel())} if ids is not None else {}
+            grey = cv2.cvtColor(f.rgb, cv2.COLOR_RGB2GRAY)
+            found = {}
+            for im in (np.uint8(255 * np.sqrt(grey / 255)), grey):  # brighter first, for tags in the shade; where both find a tag the picture as it is counts
+                cs, ids, _ = find.detectMarkers(im)
+                found |= {int(i): c.reshape(4, 2).astype(float) for c, i in zip(cs, ids.ravel())} if ids is not None else {}
             found = {i: c for i, c in found.items() if i // len(FACES) == (side == "l")}
             if found:
                 p, R = _base(d)
