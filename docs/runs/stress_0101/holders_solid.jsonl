@@ -1,0 +1,16 @@
+{"chore": "covers_cam", "fault": {}, "seed": 1, "parts": {"run": true}, "why": {}, "wall_s": 92}
+{"chore": "covers_cam", "fault": {}, "seed": 2, "parts": {"run": true}, "why": {}, "wall_s": 107}
+{"chore": "covers_cam", "fault": {}, "seed": 3, "parts": {"run": true}, "why": {}, "wall_s": 112}
+{"chore": "covers_cam", "fault": {}, "seed": 4, "parts": {"run": true}, "why": {}, "wall_s": 133}
+{"chore": "covers_cam", "fault": {"joints": 1.0, "play": 0.5, "sag": 2.5, "calibrated": 1.0}, "seed": 1, "parts": {"run": true}, "why": {}, "wall_s": 376}
+{"chore": "covers_cam", "fault": {"joints": 1.0, "play": 0.5, "sag": 2.5, "calibrated": 1.0}, "seed": 2, "parts": {"run": true}, "why": {}, "wall_s": 400}
+{"chore": "covers_cam", "fault": {"joints": 1.0, "play": 0.5, "sag": 2.5, "calibrated": 1.0}, "seed": 4, "parts": {"run": false}, "why": {"run": "4 FAIL ('take_off_covers', False, 'covers:covers_in_rack_mm', [('covers_in_rack_mm', {'cover_left': 106.3, 'cover_right': 17.2}), ('hand_free_mm', 1.1)], 9.5, '') [] 49 s of robot time, 75 s to run"}, "wall_s": 76}
+{"chore": "covers_cam", "fault": {"joints": 1.0, "play": 0.5, "sag": 2.5, "calibrated": 1.0}, "seed": 3, "parts": {"run": true}, "why": {}, "wall_s": 116}
+{"chore": "wash_cam", "fault": {}, "seed": 1, "parts": {"run": true}, "why": {}, "wall_s": 66}
+{"chore": "wash_cam", "fault": {}, "seed": 2, "parts": {"run": true}, "why": {}, "wall_s": 72}
+{"chore": "wash_cam", "fault": {}, "seed": 3, "parts": {"run": true}, "why": {}, "wall_s": 78}
+{"chore": "wash_cam", "fault": {}, "seed": 4, "parts": {"run": true}, "why": {}, "wall_s": 87}
+{"chore": "wash_cam", "fault": {"joints": 1.0, "play": 0.5, "sag": 2.5, "calibrated": 1.0}, "seed": 3, "parts": {"run": true}, "why": {}, "wall_s": 357}
+{"chore": "wash_cam", "fault": {"joints": 1.0, "play": 0.5, "sag": 2.5, "calibrated": 1.0}, "seed": 4, "parts": {"run": true}, "why": {}, "wall_s": 365}
+{"chore": "wash_cam", "fault": {"joints": 1.0, "play": 0.5, "sag": 2.5, "calibrated": 1.0}, "seed": 2, "parts": {"run": true}, "why": {}, "wall_s": 88}
+{"chore": "wash_cam", "fault": {"joints": 1.0, "play": 0.5, "sag": 2.5, "calibrated": 1.0}, "seed": 1, "parts": {"run": true}, "why": {}, "wall_s": 90}

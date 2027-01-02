@@ -113,6 +113,25 @@ def test_arm_poses_keep_room_to_the_robot():
         assert g.self_gap(m, d, "r") >= g.SELF_ROOM
 
 
+def test_an_end_pose_where_it_touches_itself_is_refused():
+    m, d, ctrl = setup("tall_onepost")
+    mujoco.mj_forward(m, d)
+    start, probe = d.qpos[ctrl.qadr["r"]].copy(), mujoco.MjData(m)
+    low, high = (m.jnt_range[m.joint(f"joint_r{k}").id] for k in (3, 4))
+    probe.qpos[:] = d.qpos
+    gaps = {}
+    for a in np.linspace(*low, 15):
+        for b in np.linspace(*high, 15):
+            probe.qpos[[m.joint("joint_r3").qposadr[0], m.joint("joint_r4").qposadr[0]]] = a, b
+            gap = g.self_gap(m, probe, "r")
+            if -0.010 < gap < -0.001:  # just touching: what a hand on a counter may do, but not two parts of the robot
+                gaps[gap] = probe.qpos[ctrl.qadr["r"]].copy()
+    assert gaps
+    for q in list(gaps.values())[:3]:
+        assert ctrl.planner.plan("r", q, q_start=start) is None
+        assert ctrl.planner.last["why"].startswith("end pose hits")
+
+
 def test_a_wrist_folded_into_its_own_housing_is_refused():
     """That pair has no collision shapes that meet, so it goes by the angles in self_check.py."""
     m, d, ctrl = setup("tall_onepost")
@@ -123,3 +142,30 @@ def test_a_wrist_folded_into_its_own_housing_is_refused():
         hits = [h for h in g.robot_collisions(m, d, self_collide=True) if set(h) == {"link_r4", "link_r6"}]
         assert bool(hits) == touches == (g.wrist_gap(m, d, "r") < 0)
         assert (g.self_gap(m, d, "r") < g.SELF_ROOM) == (deg > 90)
+
+
+@pytest.mark.parametrize("planner", [False, True])
+def test_an_unplanned_move_stops_short_of_the_robot_itself(planner):
+    """Folding the elbow right up ends with the gripper on the upper arm: the arm stops before, and can go back out."""
+    m, d, ctrl = setup("tall_onepost")
+    if planner:
+        ctrl.planner = ArmPlanner(ctrl)
+    adr = ctrl.qadr["r"]
+    start = d.qpos[adr].copy()
+    lo, hi = m.jnt_range[ctrl.jids["r"]].T
+    probe, into = mujoco.MjData(m), None
+    for a in np.linspace(lo[2], hi[2], 9):
+        for b in np.linspace(lo[3], hi[3], 9):
+            q = start.copy()
+            q[2:4] = a, b
+            probe.qpos[:] = d.qpos
+            probe.qpos[adr] = q
+            if g.self_gap(m, probe, "r") < -0.005:
+                into = q
+    assert into is not None
+    least = []
+    ctrl.on_step = lambda m, d: least.append(g.self_gap(m, d, "r"))
+    ctrl.move_joints("r", into, 1.5, transit=False)
+    assert min(least) > 0.002 and not ctrl.self_check.touched
+    ctrl.move_joints("r", start, 1.5, transit=False)
+    assert np.abs(d.qpos[adr] - start).max() < 0.03

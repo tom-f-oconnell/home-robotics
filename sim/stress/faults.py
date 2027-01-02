@@ -194,6 +194,12 @@ def _calibrate(f, seed):
 
     given = {k: v for k, v in f.items() if k in ("joints", "play", "sag", "preload", "mount", "noise")}
     code = [(ROOT / "robot" / "vision" / "arm_calibration.py").read_bytes(), Path(__file__).read_bytes()]
+    sys.path.insert(0, str(ROOT / "robot" / "aharobot"))
+    import variants
+
+    spec = variants.make_spec(os.environ.get("HOMEBOT_ROBOT", "tall_onepost"))  # any change to the robot needs a new one
+    spec.compile()
+    code.append(spec.to_xml().encode())
     key = hashlib.sha1(json.dumps([given, seed, os.environ.get("HOMEBOT_ROBOT")]).encode() + b"".join(code)).hexdigest()[:12]
     out = Path(tempfile.gettempdir()) / "arm_calibrations" / f"{key}.json"
     if out.exists():  # the same robot has been through it for another chore

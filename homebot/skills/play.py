@@ -17,6 +17,7 @@ HIGHER = 0.05  # m more when it goes by its cameras: the rod may have turned in 
 MAX_AZ = np.radians(50)
 LOW, DRAG, HOP = np.radians(-24), np.radians(-17), np.radians(-7)  # rod down for slack, for dragging, up to lift the toy
 UP_S = 5.3  # s of moving up with nothing pulling: 0.8 at the height where the toy leaves the floor, 4.5 from there
+HOLDS = 0.45  # m from the middle of the cat to the toy: closer, it may have hold of it (0.13 to 0.29 in 17 pulls)
 CAT_REACH = 0.8  # m from the middle of a cat to a toy that it can't be holding: 0.3 to its paws, and the rest for errors in both places
 TUG = 0.45  # share of a wrist motor's limit beyond its resting load that counts as the cat pulling
 
@@ -554,7 +555,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
     # raised against its pull bends, and once snapped up at 10 m/s when the cat let go
     k = free = back = 0.0
     az0 = None
-    tries, pulls, not_cat = 0, [], 0
+    tries, hung, pulls, not_cat = 0, 0, [], 0
 
     def by_guess():
         return hasattr(ctx.world, "seen") and float(r.d.time) - ctx.world.seen.get(W.toy, -1e9) > 0.5
@@ -584,6 +585,8 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
                 out["scale_was_off"] = pulls[-1][1]
             else:
                 back, tries = 2.5, tries + 1
+                near = watch.xy is not None and watch.age < 1.0 and float(np.linalg.norm(np.asarray(watch.xy)[:2] - toy[:2])) < HOLDS
+                hung += not near
         if back > 0:
             back -= DT
             over = float(np.clip(_wrap(np.arctan2(*(toy[:2] - s)[::-1]) - yaw), -MAX_AZ, MAX_AZ))
@@ -594,9 +597,9 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
             free, az0 = 0.0, None
         elif el > HOP - 0.02 and G.arm_speed() > 0.05:  # only while the cat leaves the arm room to move
             free += DT
-        # the toy may hang on furniture instead (it came up under the edge of a table 15 times): after two tries, go up from
-        # further and further to the other side
-        up_az = None if tries < 2 or back > 0 else float(np.clip(over - np.copysign(0.45 * (tries // 2), over), -MAX_AZ, MAX_AZ))
+        # with no cat at the toy it hangs on furniture instead (it came up under the edge of a table 15 times): after two such tries,
+        # go up from further and further to the other side. Not with the cat at it: dragged along the floor, the toy is chased again
+        up_az = None if hung < 2 or back > 0 else float(np.clip(over - np.copysign(0.45 * (hung // 2), over), -MAX_AZ, MAX_AZ))
         if up_az is not None and 0 < free <= 0.8 and abs(az - up_az) > 0.03:
             az += float(np.clip(up_az - az, -0.5 * DT, 0.5 * DT))
             free = min(free, 0.7)
@@ -609,7 +612,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
             el += float(np.clip((LOW if back > 0 else HOP) - el, -fast * DT, fast * DT))
             z += float(np.clip(hand_z - z, -0.25 * DT, 0.25 * DT))
         stream(az, el, z)
-    out["toy_pulled_back"] = tries
+    out["toy_pulled_back"], out["of_those_no_cat_at_the_toy"] = tries, hung
     out["pulls_with_the_cat_far_off"] = not_cat
     log.append(("pulls", pulls[:12]))
     if free < UP_S and tries and not too_far_to_pull(ctx.world.pose(W.toy)[0]):  # it won't give it back: as when it pulls for long

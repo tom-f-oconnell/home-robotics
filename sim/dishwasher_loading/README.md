@@ -88,7 +88,7 @@ the old side-grasp-only plan.
 
 ### With and without the motion planner (2026-12-29)
 
-`--planner` plans the big arm moves (`robot/aharobot/planning.py`), rejects arm poses that press
+`--planner` (on by default since 2027-01-02; `--no-planner` for the old way) plans the big arm moves (`robot/aharobot/planning.py`), rejects arm poses that press
 on the robot itself, and parks the idle arm at the top of its lift. Every kind of dish except
 bowls, starts moved by up to 6 cm (`--item-jitter 0.06`):
 
