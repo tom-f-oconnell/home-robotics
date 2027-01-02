@@ -111,3 +111,15 @@ def test_arm_poses_keep_room_to_the_robot():
     for q in plan.qs:
         d.qpos[ctrl.qadr["r"]] = q
         assert g.self_gap(m, d, "r") >= g.SELF_ROOM
+
+
+def test_a_wrist_folded_into_its_own_housing_is_refused():
+    """That pair has no collision shapes that meet, so it goes by the angles in self_check.py."""
+    m, d, ctrl = setup("tall_onepost")
+    bend, turn = (m.joint(f"joint_r{k}").qposadr[0] for k in (5, 6))
+    for deg, touches in ((60, False), (95, False), (110, True)):
+        d.qpos[bend], d.qpos[turn] = -np.radians(50), np.radians(50 - deg)
+        mujoco.mj_forward(m, d)
+        hits = [h for h in g.robot_collisions(m, d, self_collide=True) if set(h) == {"link_r4", "link_r6"}]
+        assert bool(hits) == touches == (g.wrist_gap(m, d, "r") < 0)
+        assert (g.self_gap(m, d, "r") < g.SELF_ROOM) == (deg > 90)
