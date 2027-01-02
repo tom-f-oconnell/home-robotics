@@ -264,6 +264,9 @@ def _by_eye(ctx, env):
     w.mislay("swiffer_wetjet")
 
 
+LEAST_OPEN = 0.15  # of the open hard floor. Less means the robot hardly got into the room, and then its plan was worth nothing
+
+
 def _mopped(ctx):
     fl, plans = ctx.memory["floor"], ctx.memory.get("mop_plans", [])
     if not plans:
@@ -274,13 +277,13 @@ def _mopped(ctx):
     got = fl.mopped & want
     share = float((got & planned).sum() / max(planned.sum(), 1))
     a = fl.size ** 2
-    return Check("floor_mopped", share >= 0.9,
+    return Check("floor_mopped", share >= 0.9 and got.sum() >= LEAST_OPEN * want.sum(),
                  {"of_planned": round(share, 3), "of_open_floor": round(float(got.sum() / want.sum()), 3),
                   "planned_of_open_floor": round(float(planned.sum() / want.sum()), 3),
                   "sprayed_of_mopped": round(float((fl.sprayed & got).sum() / max(got.sum(), 1)), 3),
                   "mopped_m2": round(float(got.sum() * a), 2), "open_floor_m2": round(float(want.sum() * a), 2),
                   "spray_seconds": round(fl.spray_s, 1), "presses": fl.presses},
-                 0.9, "sim_state", "share of the planned floor that the pad went over, flat and pressing",
+                 0.9, "sim_state", f"share of the planned floor that the pad went over, flat and pressing; and at least {LEAST_OPEN:.0%} of the open hard floor",
                  real_robot="look for the wet sheen with the head camera, or a pad gone dirty; mostly not measurable")
 
 

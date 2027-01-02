@@ -12,8 +12,9 @@ How it works and how to run it: [sim/mopping/README.md](../../sim/mopping/README
 
 **Stage 4, `camera`**, of [the instructions for new tasks](developing_a_new_task.md), not passed yet: see [the unseen layouts](#add-on-keeping-off-carpets-and-rugs-asked-for-2027-01-01-2224-utc).
 
-**Final checks** of `mop_room_rugs`, all from the simulator's exact state: at least 90% of the floor it planned mopped; no wheel on wet floor; no carpet wet; mop back in its holder; no two parts of the
-robot touching; nothing pressed on that shouldn't be; chair back within 5 cm and 5 degrees (also if it never moved). The share of the whole open floor is reported, not checked, because furniture limits it.
+**Final checks** of `mop_room_rugs`, all from the simulator's exact state: at least 90% of the floor it planned mopped, and (since 2027-01-02) at least 15% of the open hard floor; no wheel on wet floor; no carpet wet; mop back in its holder; no two parts of the
+robot touching; nothing pressed on that shouldn't be; chair back within 5 cm and 5 degrees (also if it never moved). The share of the whole open floor is otherwise only reported, because furniture limits it.
+The 15% is there because through a 76 cm (30 in) doorway the robot planned only 3% of the room, and passed. **Such narrow doorways aren't solved:** with the mop in its right hand it folds only the left arm. All results here are with a 1.0 m (39 in) doorway.
 
 **What the simulator still does or knows for the robot,** the most doubtful first:
 
@@ -302,7 +303,7 @@ in the first try of layout 12 (see below). Layouts 1 and 2 were used while build
 | Layout 2 | 9% | under 90% | no: lost the mop, touched itself |
 | Layouts 21, 22, 23 | 0% | nothing planned | 0 of 3: took the whole floor for carpet, or stopped after seeing 79% of it |
 | Layouts 24, 25, 26, after fixing that | 8, 21, 18% | 90, 62, 97% | 0 of 3: 89.8% where 90 are needed; lost the mop twice |
-NEWROWS
+| Layouts 27, 28, 29, with every fix | running | | |
 
 By camera the robot plans far less floor, because all that is doubtful, and a margin round it, stays dry. It also finds few places where a spray is sure to miss every doubtful patch, so much of
 what it mops gets only the liquid that is in the pad: in layout 1 the spray itself reached a fifth of the mopped floor.
