@@ -187,7 +187,7 @@ All with foam, calculated from the datasheets, not measured. The force is on a t
 
 | | Effect |
 | --- | --- |
-| Room | Right arm 20 mm further out, left arm 15 mm. Nothing moves forwards or hangs lower |
+| Room | Right arm 20 mm further out, left arm 15 mm. Nothing moves forwards or hangs lower. Each hand reaches that much less far across to the other side, which may matter for two-handed work |
 | Sag at the hand, 1.5 kg (3.3 lb) at 77 cm | 0.9 mm more from the mount with the arm out sideways, 0.1 mm forwards. The left arm's new post of two thin tubes sags about 2 mm under the arm's own weight, against 0.6 mm for the single tube |
 | Wobble | The left post sways at about 9 times a second instead of 16, by formula. The right arm has no post |
 | Weight | 0.3 kg (0.7 lb) an arm, estimated, which each lift has to carry too: 3 N (0.7 lbf) of the 80 N (18 lbf) it may push with |
@@ -197,7 +197,7 @@ All with foam, calculated from the datasheets, not measured. The force is on a t
 
 - **The hard stops** are four M5 bolts an arm with 0.3 mm of play. They must never rub, because friction there would hide a touch. The robot checks that by picking up a known weight.
 - **What they don't survive:** an arm falling freely from the top, about 3,700 N (840 lbf). So the relays that slow a falling lift stay necessary.
-- **The chores work as well as before** with the arms further out, in simulation without the rest of the plan: 6 of 6 glasses, mugs and bowls unloaded (6 of 6 before), 27 of 30 items loaded (26 of 30), 4 of 4 T-shirts and trousers put into drawers (4 of 4). It is the simulated robot's default now; `HOMEBOT_ARM_SENSORS=0` gives the earlier position.
+- **The chores work as well as before** with the arms further out, in simulation without the rest of the plan: 6 of 6 glasses, mugs and bowls unloaded (6 of 6 before), 27 of 30 items loaded (26 of 30), 4 of 4 T-shirts and trousers put into drawers (4 of 4). Folding, checked without cloth, and the two-corner grip (24 of 24) also work. Unloading the whole dishwasher works too: 47 of 47 dishes in four layouts, once the robot stopped picking bowls up with its hand too steep to get them onto the shelf. Loading whole dishwashers isn't fully checked, and the litter box not at all. It is the simulated robot's default now; `HOMEBOT_ARM_SENSORS=0` gives the earlier position.
 - **Real downsides:** eight pieces of aluminium to cut and drill, a softer post for the left arm, and cells of unknown quality that also take about 145 N (33 lbf) sideways, for which no maker gives a limit. **If that is too much, the switch strips are the alternative:** cheaper and quicker, at 0.24 m/s, but they feel only what is right under them and need a test before every chore.
 
 ### Pushing sideways with an arm
@@ -221,6 +221,8 @@ hand don't disturb them at rest. Simulated against a cat that can't get away (5 
 - **Driving with a low hand out does need the servos,** now that the wheels may push hard.
 - **The blind spot is a push along the arm.** Its line has to pass the shoulder's or elbow's axis by at least 10 cm to show as 2 N·m before it reaches 20 N (4.5 lbf). When driving forwards, a touch on the hand shows in 95% of arm poses, on the forearm in 80% and on the elbow in 59%. When turning it shows in all of them.
 - **So the rule for driving:** both hands behind the skirt or above 75 cm. If one has to be low and in front, bend the elbow so that the hand isn't in line with shoulder or elbow, 0.05 m/s at most, servos watched. Base and arm moving together count as one speed at the hand.
+- **The rule is built into all driving code** (`robot/aharobot/hands.py`), with or without the rest of the plan: the robot lifts the hand first where that is quicker and there's room, and creeps otherwise. [Where it still creeps, and what it costs](../robot/aharobot/README.md#hands-low-in-front-while-driving-handspy). Watching the servos is only on with `HOMEBOT_PLAN=1`.
+- **A mop is the exception:** hanging upright from the fingers it gives way, with under 17 N (3.8 lbf) at up to 0.35 m/s (`sim/safety/mop_push.py`), until it touches the skirt.
 - **Something long in the hand** reaches further and may be hard or sharp, so it follows the knife and glass rules.
 - **Thresholds don't set it off.** Their jolts give at most 1.3 N·m at shoulder and elbow. Normal unloading asks for about 1 N·m, and 3 N·m for a short while with a plate in the left arm, so the robot has to expect its own movement. Real touches while placing dishes went up to 17 N·m. So the servos are only watched like this while the base moves.
 - **Still open:** driving backwards with a hand behind (63% of poses at 2 N·m), and a cat between the arm and the robot's own body as the arm folds in. The servos should be weakest there: fold in at 0.1 m/s.

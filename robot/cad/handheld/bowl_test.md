@@ -70,7 +70,8 @@ Do each one ten times with each bowl, dry, then wet. Start with B on the near ti
 
 ## The stand for the dishwasher rack
 
-B ends with the bowl on edge, and a rack alone rarely holds it at the right angle. This printed stand does. It slips over the tips of four tines in the lower rack.
+B ends with the bowl on edge, and a rack alone rarely holds it at the right angle. This printed stand does, for three bowls, one behind the other at the rack's right.
+That leaves room for about 7 plates beside them. Its sides slip over the tips of the tines.
 **Drawn and checked in CAD only.** It is needed for the last move of B, not for the friction and grip tests.
 
 ![The bowl stand](../../../docs/img/bowl_stand.png)
@@ -79,22 +80,28 @@ B ends with the bowl on edge, and a rack alone rarely holds it at the right angl
 
 | Measure | Option | In the files |
 | --- | --- | --- |
+| For each row of tines: where the tips are from front to back, their height above the rack's wires, and how far they lean to the back (minus: to the front) | `--row`, once for each row | -200.3 mm, 59.2 mm, -26 degrees |
+| | | -50.8 mm, 59 mm, 26 degrees |
+| | | 73.1 mm, 59 mm, 26 degrees |
+| | | 140.7 mm, 65.5 mm, -12 degrees |
 | From one tine to the next along a row | `--pitch` | 28.6 mm |
-| From the front row's tips to the back row's | `--rows` | 124 mm |
 | Thickness of a tine, with its coating | `--tine` | 2.0 mm |
-| How far the tines lean towards the back | `--lean` | 26 degrees |
-| Height of the tips above the rack's wires | `--tip` | 59 mm |
+| Where the middle bowl's rim rests, on the same scale as the rows | `--middle` | 30 mm |
 
-  Then run `python -m robot.cad.handheld.bowl_stand` with those numbers, and it writes new files and checks them. If the front row isn't about 5 cm in front of where
-  the rim should rest, set `--front` too. Keep the sides 80 to 90 mm apart with `--apart` (3 tines here).
-- **Print:** `bowl_stand_v` once and `bowl_stand_side` twice, flat as they lie, no supports. About 71 cm3 in all, if solid.
+  Then run `python -m robot.cad.handheld.bowl_stand` with those numbers, and it writes new files and checks them. Two rows have to lean the same way: they hold the stand, and the others only carry it.
+  If it reports a collision, shift `--middle` a little. Keep the sides 80 to 90 mm apart with `--apart` (3 tines here).
+- **Fewer bowls:** `--bowls 2` or `--bowls 1`. For two, the rear two of the three places are used.
+- **Bowls deeper than 83 mm (3.3 in)** need more than the 130 mm between them: `--spacing`.
+- **Print:** `bowl_stand_v` three times, `bowl_stand_side_front` and `bowl_stand_side_back` twice each, flat as they lie, no supports. The longest is 24 cm, so it needs a 25 cm bed.
+  About 205 cm3 in all, if solid.
 - **Material:** plain PETG or something more heat resistant, no carbon fibre, because it touches dishes. PETG goes soft at
   [about 75 to 85 °C, and under load is best kept below 65 °C](https://www.snapmaker.com/blog/petg-glass-transition-temperature/) (167 to 185 °F, and 149 °F).
   Home dishwashers rinse at [about 65 to 70 °C](https://qidi3d.com/blogs/print-lab/3d-print-dishwasher-rack-clips-petg-guide), so the arms of the V may slowly bend:
   use no sanitize cycle or heated drying, and compare the V with a flat table after a few washes.
-- **Put together:** slide the V down into both sides' slots, and hold it with two stainless M3x16 screws and nuts, heads at the front.
-- **Where:** midway between two tines. Two stands fit side by side 6 tines (17 cm) apart.
-- **In CAD:** the parts clear each other and the tines, and the four bowls from the simulation rest within about 1 mm of where the simulated stand held them.
+- **Put together:** screw each side's front and back piece together with two stainless M3x16 screws and nuts. Slide each V down into both sides' slots, and hold it with two more,
+  heads at the front. That makes 10 screws and nuts.
+- **Where:** at the rack's right, midway between two tines: 158 mm right of the rack's middle in the simulated one. Press it straight down along the tines of the two middle rows.
+- **In CAD:** the parts clear each other and the tines, also on the way down, and plain model bowls up to 83 mm (3.3 in) deep clear the stand and each other.
 
 ## Optional addendum: load cells and lined-up recordings
 

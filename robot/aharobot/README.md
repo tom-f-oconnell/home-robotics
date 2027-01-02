@@ -109,8 +109,85 @@ already quick on one CPU core, on any robot in `variants.py` and any scene. cuRo
 NVIDIA GPUs newer than Turing with at least 4 GB (so a 3060 or 3090, but not a 2070). It becomes
 interesting on the real robot, for replanning many times a second against a depth camera.
 
-Not covered: the base and both arms moving together, and planning for two hands on one object.
-The base still drives with `drive_base`, which checks the chassis but not the arms.
+Not covered: planning for two hands on one object.
+
+## Moving several things at once (`together.py`, `homebot/meanwhile.py`)
+
+The base, the lift, an arm and the fingers work at the same time where there is room:
+
+* **`together.py`** (loading and unloading dishes, rack moves): plans one drive plus the arm move that comes after it. The base follows a
+  route that two driven wheels can really do, without sliding sideways. The arm starts as early as the whole robot, with what it holds,
+  stays clear of everything for the whole way. `together.ON`, or `--one-at-a-time` in `full_load.py` and `unload_full.py` for the old way.
+* **`homebot/meanwhile.py`** (tasks in `homebot/`): `drive_to(..., arms=...)` plays the next arm move during the drive. These drives still
+  take the older routes, which may slide sideways. `HOMEBOT_TOGETHER=0` turns it off.
+* **`activity.py SCRIPT`** counts how long each combination of base, lift and arms moved.
+
+What can't overlap: the last few centimetres at a dish and letting go (the base's position error is larger than the room there), camera looks
+for an exact position, and two hands on one thing, which move as one.
+
+Motor speed limits are the same as before. Simulated on `tall_onepost`, minutes of robot time:
+
+| Chore | One at a time | Together | Together, with the low-hand rule below |
+| --- | --- | --- | --- |
+| Load 16 dishes, exact positions, layout 0 | 40.7 (14 loaded) | 17.5 (14) | 18.8 (16) |
+| Load 19, layout 1 | 44.2 (18) | 19.6 (18) | 19.8 (18) |
+| Load 21, layout 2 | 46.7 (21) | 18.6 (21) | |
+| Load 22, layout 3 | 51.3 (22) | 21.9 (22) | |
+| Load 16 by camera, layout 0 | 53.3 (14) | 34.4 (16) | |
+| Load 19 by camera, layout 1 | 58.7 (18) | 38.4 (19) | |
+| Put 9 dishes on the shelves, layout 2 | 21.8 (9) | 17.4 (9) | 18.0 (9) |
+| Mop a room, layout 0 | 42.3 | 39.7 | 39.2 |
+| Clear the floor, layout 0 | 15.2 | | 11.0 |
+| Empty the litter box, layout 1 | 11.8 | 10.9 | 13.1 |
+| Cat's water and food, layout 7 | 4.5 | 3.8 | 4.1 |
+| Cat's wet food, layout 0 | 6.3 | 5.6 | 5.6 |
+
+These are with the arms where they were before the [touch sensors' mounts](../../docs/safety.md) moved them 15 to 20 mm outwards. In the new position, with the
+low-hand rule, layout 0 takes 18.3 min (15 of 16), the shelves 18.3 min (8 of 9) and the cat's water and food 4.1 min. The bowl missing from the shelf had been gripped at
+too steep a tilt. Since that was fixed, 47 of 47 dishes in 4 layouts reach the shelf.
+
+Part of the gain isn't overlap: the routes are shorter, and very small arm moves no longer take up to 20 s.
+
+### Hands low in front while driving (`hands.py`)
+
+A cat that meets an arm in front of the bumper isn't felt by the skirt ([why](../../docs/safety.md#pushing-sideways-with-an-arm)). So
+while the base drives or turns, each hand and forearm and everything they hold stays behind the bumper or above 75 cm (30 in). Every base drive goes by it:
+
+1. **Lift first** if that is quicker than creeping and there's room, and come down after the drive.
+2. **Creep otherwise:** nothing low and out moves over the floor faster than 0.05 m/s, or 0.03 m/s if both hands hold it. Driving, turning and
+   the arm's own movement count together, at the corner that moves fastest.
+
+The speeds come from `homebot/limits.py`. What is held counts as part of the hand, including a dish lying in another or a load in both hands.
+The servos' current is only watched with the whole safety plan on (`HOMEBOT_PLAN=1`). `HOMEBOT_LOW_HANDS=1` turns the rule off for comparison.
+
+Where the robot still creeps, because the work itself is low and in front:
+
+| Where | What is low in front | What it costs |
+| --- | --- | --- |
+| Emptying the litter box | scoop and lid | about 2 min, 22 s of it creeping |
+| Carrying a laundry bag by both handles | the bag, at 0.03 m/s | 49 to 104 s in the [bag test](../../sim/clothes_storage/README.md) |
+| Dishwasher racks, pushed and pulled, and its door | the hand on them | 80 to 110 s in a whole start and reopen |
+| Backing out of the dishwasher's racks | the hand, or a dish just taken | 80 s in a load of 16, 7 s when unloading 9 |
+| Clearing the floor | the hand that just put something down | 24 s in a room |
+| Cat's water and food | the jug or cup | 21 s |
+| Pulling drawers open | the hand on the handle | a few seconds each, not timed |
+
+**A mop needs no creeping.** It hangs upright from the fingers and swings out of the way when it's pushed: under 17 N (3.8 lbf) at up to 0.35 m/s, from the front, at
+one end of its head, on the handle and sideways (`sim/safety/mop_push.py`). After 12 to 22 cm it reaches the skirt, whose switches stop the base. With
+the creep, mopping the room took 52 min. Simulated with a guessed grip and weight, so pull a real mop's head with a luggage scale to check.
+Skills that carry such a thing add it to `hands.of(m).hangs`. It counts only while it leans less than 15 degrees.
+
+**A load that hides the floor ahead** from the camera needs no rule of its own: with the safety plan on, the base only goes faster than the skirt alone
+allows (about 0.18 m/s) while the cat is seen far away, and a cat hidden behind the load isn't seen.
+
+**Tipping with a load held high:** with both arms stretched out at the top and 1.5 kg (3.3 lb) in each hand the robot tips at a slope of
+[13 degrees](../../docs/base-layout.md#does-it-stand). These drives speed up and brake at 0.5 m/s², the same as a slope of 3 degrees. Heavier loads aren't checked.
+
+### A parked base holds its place
+
+After 0.3 s at a commanded speed of zero the base holds against pushes up to 150 N (34 lbf), as motors do that hold an angle. Before, the
+simulated base crept away from any steady push, 10 cm in one drawer job. Racks, door and buttons of the dishwasher (2 layouts) and 3 garments put into
+drawers were rerun with it, all done.
 
 ## What I changed from upstream, and what is estimated
 
