@@ -121,7 +121,9 @@ By camera: three layouts so far, see [whole runs by camera](#whole-runs-by-camer
 - **A touch that wasn't there.** In layout 2 the robot backed into the coffee table five times and then called for a person, with nothing in its way. The plan compared the load
   on shoulder and elbow with an old reading that was never renewed after the load had changed at standstill. Fixed in `robot/aharobot/plan.py`; the forces of real touches stay as they were.
 
-After the fixes for the unseen layouts [below](#whole-runs-by-camera), **18 of 18 layouts pass** with exact positions (0 to 14 and 20 to 22). Before them:
+After the fixes for the unseen layouts [below](#whole-runs-by-camera), **17 of 18 layouts pass** with exact positions (0 to 14 and 20 to 22). In layout 2 the rod's tip came down to 0.44 m, and 0.45 m is the
+lowest allowed. That run was first counted as a pass, because until then only the final checks decided and a failed play step didn't. Now a failed play step fails the run (`must_pass` in the task), so passes counted with exact
+positions before 2027-01-02 may be too many. Before those fixes:
 with these changes and the more exact arm shapes, **12 of 12 layouts pass** (0 to 11), exact positions, whole plan, no two robot parts touching. None of the 12 had the toy hang for long,
 so they don't test that fix much.
 
@@ -263,7 +265,8 @@ parts touched and the base stood still. Layout 22 passed with 23 catches. What w
 - **Layout 20, a fault of the robot:** it then didn't dare to back away from the cabinet. The cover had moved the rear camera up to 40 cm, and from there it saw the floor only from 30 cm behind the base. Pointed 35 degrees
   down instead of 10, it sees enough, and a cat sitting right behind still stops the robot (`tests/test_cat_eyes.py`).
 - **Layout 21:** while lifting the toy, the robot took its wrist's own error for a pulling cat 17 times and ran out of time. For a small pull with no cat seen at the toy it now holds the rod still for 1.6 s: a toy that swings
-  about the point under the tip is free. It works with a made-up wrist error and exact positions (two games), and hasn't been run by camera yet.
+  about the point under the tip is free. It works with a made-up wrist error and exact positions (two games). By camera, one short game in this layout (play only, not a whole run) ended with the toy
+  up, lowest tip 0.6 m, but the robot counted no catch.
 - **Layout 21 with exact positions failed differently:** the simulated cat sat down under the arm that wasn't moving, which stopped the other one for good. Now only the arm that moves has to keep away from it.
 
 Blind spot: no camera sees the floor beside the back corners of the base. A cat sat there unseen for about 50 s in one run.
@@ -292,6 +295,9 @@ Blind spot: no camera sees the floor beside the back corners of the base. A cat 
   calls fix that and are open to other tasks: `arm_line` (straight lines in one arm shape) and
   `arm_to` (a planned big move). `pick_tool(back=...)` and `put_back_tool(back=...)` use them.
 - The wrist feels its own starts and stops about as strongly as a light tug, so it has to test for a held toy slowly.
+
+**A programming mistake** ended play early in the first camera runs with these fixes (638a311): a wrong name in a line that only runs by camera, so the runs with exact positions passed. `tests/test_names.py` now looks for such names in all the
+chore code in a few seconds.
 
 ## Still open
 

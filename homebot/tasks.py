@@ -5,6 +5,7 @@ write one and the runner can check it before anything moves.
      "success": [names of the scene's final checks]}
 
 on_fail: "abort" (default), "continue", or {"retry": n}.
+must_pass: true, beside on_fail "continue": the task goes on (to put things away), but the run has failed.
 
 A step can also be a loop over a list an earlier step made (ctx.memory[for_each]), for
 work whose amount isn't known when the task is written:
@@ -216,6 +217,8 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
         ended = end_early(ctx, task, str(why), tell=lambda text: link and link.alert("alarm", text, "put down"))
         if link:
             link.alert("needs you" if str(why) == "battery" else "note", ("The battery is low. " if str(why) == "battery" else "") + "Ended early. " + said(ended), "put down")
+    last = {x["id"]: x["ok"] for x in steps_out}  # a later try counts, not the first
+    missed = [st["id"] for st in task["steps"] if st.get("must_pass") and not last.get(st["id"], False)]
     early = str(aborted)[13:] if ended is not None else "sent home" if sent_home() and len(steps_out) and steps_out[-1]["id"] != task["steps"][-1]["id"] else None
     if early == "sent home":
         link.alert("note", "Went home before the chore was finished", "sent home")
@@ -226,7 +229,8 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
     report = {"task": task["name"], "task_version": task.get("version"), "author": task.get("author"),
               "seed": seed, "robot": getattr(env, "robot_name", "stock"), "scene": task["scene"], "layout": ctx.memory.get("layout"), "overrides": overrides or {},
               "stopped_after": stop_after, "aborted_at": aborted, "ended_early": ended, "steps": steps_out, "final_checks": final,
-              "success": all(c["passed"] is True for c in final) and aborted is None and not stop_after,
+              "success": all(c["passed"] is True for c in final) and aborted is None and not missed and not stop_after,
+              "failed_steps_that_count": missed,
               "proxies": list(scene.proxies), "files": rec_out, "sim_time_s": round(float(env.data.time), 1),
               "run_dir": str(run_dir)}
     write_report(run_dir, report)

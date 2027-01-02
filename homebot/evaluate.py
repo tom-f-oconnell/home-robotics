@@ -98,6 +98,7 @@ def report_markdown(r: dict) -> str:
     L = [f"# Run report: {r['task']} (seed {r['seed']})", ""]
     L.append(f"**Measured result: {'SUCCESS' if r['success'] else 'FAILED'}**"
              + (f", aborted at step `{r['aborted_at']}`" if r["aborted_at"] else "")
+             + (f", because of step `{'`, `'.join(r['failed_steps_that_count'])}`" if r.get("failed_steps_that_count") else "")
              + (f", stopped on request after step `{r['stopped_after']}` (so not a full run)" if r.get("stopped_after") else "")
              + f". Sim time {r['sim_time_s']} s. Task author: {r.get('author')}.")
     L += ["", "Every number below is measured (robot sensors, simulator state or device APIs). "

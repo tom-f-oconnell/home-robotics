@@ -968,3 +968,24 @@ def scene_half_depth_sin(deg):
     from print_bed import scene
 
     return scene.SHEET_D / 2 * np.sin(np.radians(deg))
+
+
+@pytest.mark.parametrize("must, tries, success", ((False, (False,), True), (True, (False,), False), (True, (False, True), True)))
+def test_a_step_that_must_pass_fails_the_run_though_the_task_goes_on(must, tries, success, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from homebot import scenes
+
+    left = list(tries)
+    done = []
+    fake = lambda ctx, skill, args: done.append(skill) or SkillResult(left.pop(0) if skill == "play_with_wand" else True, [], "")  # noqa: E731
+    monkeypatch.setattr(tasks, "run_skill", fake)
+    monkeypatch.setattr(tasks, "note_failure", lambda *a: None)
+    env = SimpleNamespace(data=SimpleNamespace(time=0.0))
+    ctx = SimpleNamespace(robot=SimpleNamespace(), memory={})
+    scene = SimpleNamespace(setup=lambda seed, d: (ctx, env, None), final_checks={}, final_checks_run=lambda c, n: [], proxies=())
+    monkeypatch.setitem(scenes.SCENES, "fake", scene)
+    step = {"id": "play", "skill": "play_with_wand", "args": {"item": "cat_wand"}, "on_fail": "continue" if len(tries) == 1 else {"retry": 1}, "must_pass": must}
+    report = tasks.run_task({"name": "t", "scene": "fake", "steps": [step, {"id": "tuck", "skill": "tuck_arms"}]}, run_dir=tmp_path, record=False)
+    assert report["success"] is success and done[-1] == "tuck_arms"
+    assert report["failed_steps_that_count"] == ([] if success else ["play"])
