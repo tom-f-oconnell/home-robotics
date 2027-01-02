@@ -20,6 +20,8 @@ export MUJOCO_GL=egl HOMEBOT_HEAD=oakd
 python sim/houses/map_house.py --house 5 --robot tall_onepost      # map it: about 25 minutes on a CPU, 3 GB of memory
 python sim/houses/straighten.py outputs/houses/5_tall_onepost_0    # map_house.py already does this; for maps made before it did
 python sim/houses/find_things.py outputs/houses/5_tall_onepost_0   # name what is in it: 12 s a picture on one CPU core
+python sim/houses/look_again.py outputs/houses/5_tall_onepost_0    # switched on in the mapped house: drive up to what it isn't sure of
+python sim/houses/score_home.py --house 5                          # all of that in one go, with the final checks
 python sim/houses/relocate.py outputs/houses/5_tall_onepost_0      # switched on anywhere: does it know where it is?
 python sim/houses/go_to.py outputs/houses/5_tall_onepost_0         # and drive to each thing by name
 python sim/houses/start_chore.py tall_onepost 3                     # the whole litter chore, started from where the camera finds the box
@@ -52,6 +54,8 @@ first mapped; its bent map then led to the straightening step, so its rows are n
 | 65, tall_onepost | 99.3% of 100.4 m² | 1.9 / 4.3 cm | 11 of 12 | 5 (bat 3) / 0 | 7 of 10 | 6 of 10 |
 | 67, tall_onepost, three things in doorways | 99.9% of 62.6 m² | 1.7 / 4.8 cm | 13 of 15 | 0 / ball of cords | 8 of 10 | not run |
 | 77, tall_onepost, three things in doorways | 99.7% of 62.6 m² † | 3.0 / 4.6 cm | 13 of 15 | 15 (one armchair) / ball of cords | 9 of 10 | not run |
+| 77, tall_onepost, three things in doorways, newest code | 100% of 48.8 m² † | 3.1 / 21.7 cm | 11 of 13 | 3 / grey sock | 9 of 10 | not run |
+| 86, tall_onepost, three things in doorways | 66.9% of 61.1 m² † | 3.6 / 13.1 cm | 12 of 13 | 0 / 0 | 5 of 10 | not run |
 | 85, tall_onepost, three things in doorways | 97.2% of 66.2 m² † | 1.2 / 4.4 cm | 13 of 15 | 0 / 0 | 8 of 10 | not run |
 
 † Of what could be reached with nothing on the floor; the first try saw 67.9%, see below.
@@ -72,6 +76,9 @@ first mapped; its bent map then led to the straightening step, so its rows are n
   two it had only been seen once, from 3 m. In houses 63 and 65, new to it, it was found both times (0.13 and 0.40).
 - **Not sure? Go and look.** `go_to.py` now drives up to the best guess for a thing it hasn't found and names it again by three pictures from there.
   In house 60 (tall_onepost) that found the dishwasher, which it had missed, and took the trips from 7 to 8 of 10.
+- **A second look** (`look_again.py`): switched on again in the mapped house, it drives up to what it isn't sure of and looks from about 1.5 m. House 85 went from 8 to 9 of 10
+  (dishwasher and folding table found, but it gave up a right sink for a worse one; now an answer it couldn't get near is kept unless it finds a better one). Houses 67 and 77 stayed at 9 and
+  house 86 at 5, as what it missed there was wrong from close by too or out of reach. These drives were 12 to 49 m, without a bump and running over nothing.
 - **A thing on the floor can shut off half a home**, and the robot now sets it aside: it finds which loose thing bars the way, picks it up by camera
   with the floor-clearing chore's code, and lays it on bare floor nearby. All on tall_onepost:
   - House 65, a baseball bat just inside the bedroom door: bumped into it twice, then moved it 42 cm. It saw 99.0% of 100.4 m², up from
@@ -92,8 +99,13 @@ first mapped; its bent map then led to the straightening step, so its rows are n
   - House 85, never used before, three things in doorways: 15.4 of 66.2 m² could be reached. It set aside one sock, saw 97.2% and bumped into nothing. Mapped
     once more, with longer trips allowed: two socks and a ball of cords set aside, 97.9%, no bumps, one sock run over. In both, a towel in the
     doorway kept it out of the bathroom, which it saw from the door only (86% and 88%): it slipped from the hand, and then no grasp fitted it.
+  - Since then it goes round cords, socks and the like with some room to spare. Before, once it saw no more floor to explore, it took every thin thing for a mark on the
+    floor and drove over it. It also clears a thing only if at least 1 m² of floor or a wide unseen stretch lies behind it. House 77 with that: cords and a toy mouse set aside, all four
+    rooms and all the floor seen in 25 minutes and 56 m. It ran over a dark grey sock on a dark grey floor that it had never seen from nearer than 1.9 m.
+  - House 86, never used before, with the same code: shut in by an extension cord, which it set aside. Nothing bumped or run over. A wooden-handled fork just behind a narrow doorway
+    (0.8 m) had no place to stand for picking it up, so the bathroom and half the bedroom stayed unseen, and with them five of the ten items.
   - Of nine kinds tried one by one, a teddy bear slipped from the hand; a can, sock, paper, two toy mice, fork, slipper and the bat went well. A crumpled
-    garment wasn't tried properly: cloth is a stiff lump here.
+    garment has its real shape now, but is stiff: jeans went well, a towel (house 85) slips, as the arm stops 7 cm too high on it.
 - In house 43 the robot can't get near six of the ten items, and in house 45 it hardly gets into the bathroom. A house without a
   knife block on the counter isn't scored on it.
 - **Drove to** means it ended within 1 m, facing it. It starts at an unknown place and does all items one after another. Misses are items
