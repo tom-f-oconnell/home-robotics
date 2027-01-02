@@ -382,6 +382,10 @@ def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=Fa
                 ok = False
                 bump(f"hit at pose {i}: {hits[0][0]} on {hits[0][1]}")
                 break
+            if any(near_itself(ctrl, d2, qi) for qi in path):
+                ok = False
+                bump(f"arm folds into itself at pose {i}")
+                break
             touched = [h for h in (near_shelf(qi, i <= first) for qi in path) if h]
             if touched:
                 ok = False
@@ -476,6 +480,12 @@ def drive_on(ctrl, base, item=None, speed=0.4, **old) -> None:
         if went:
             return g.look_on_arrival(ctrl, *base)
     g.drive_base(ctrl, *base, speed=speed, **old)
+
+
+def near_itself(ctrl, d2, q, spare=0.006) -> bool:
+    """Whether two parts of the robot are within `spare` m of each other with the arm at q and everything else as in d2 (scratch data)."""
+    d2.qpos[ctrl.qadr[S]] = q
+    return ctrl.self_check is not None and ctrl.self_check.gap(d2)[0] < spare
 
 
 def folds_into_itself(ctrl, q, spare=0.006) -> bool:

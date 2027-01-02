@@ -28,6 +28,7 @@ PROXIES = (
     "things on the counter are plain shapes of ordinary sizes and weights",
 )
 N_RAGS = 4
+STAND = (0.050, 0.13)  # m, half: the stand for the box of fresh rags
 RAGS = tuple(f"rag_{i + 1}" for i in range(N_RAGS))
 SIDE = dict(left=(-1.2, -sink.SINK_X), right=(sink.SINK_X, 1.2))  # the two stretches of counter beside the sink
 ENDS = dict(left=-1.2, right=1.2)
@@ -52,7 +53,7 @@ def layout(seed: int) -> dict:
     rng = np.random.default_rng(seed)
     j = (lambda s: 0.0) if seed == 0 else (lambda s: float(rng.uniform(-s, s)))
     lever = 1 if seed % 2 == 0 else -1
-    box = [lever * (1.13 + j(0.01)), 0.27 + j(0.04), sink.TOP]
+    box = [lever * (1.285 + j(0.01)), 0.27 + j(0.04), sink.TOP]  # on a narrow stand beside the counter: on the counter it kept 6% of it from being wiped
     at = {"toaster": [-lever * (0.95 + j(0.06)), 0.50 + j(0.02), j(0.1)], "knife_block": [lever * (0.50 + j(0.05)), 0.51 + j(0.02), j(0.1)]}
     if seed == 0:
         at |= {"mug": [-0.55, 0.20, 0.0], "salt": [0.80, 0.40, 0.0], "pepper": [0.72, 0.42, 0.0], "oil": [-0.45, 0.45, 0.0], "spice_tin": [0.60, 0.18, 0.3]}
@@ -62,7 +63,7 @@ def layout(seed: int) -> dict:
                 x = float(rng.uniform(0.38, 1.08) * rng.choice((-1, 1)))
                 p = [x, float(rng.uniform(0.10, 0.48)), float(rng.uniform(-np.pi, np.pi))]
                 gap = lambda q, a: np.hypot(p[0] - q[0], p[1] - q[1]) - max(THINGS[a][2][:2]) / 2 - max(THINGS[k][2][:2]) / 2  # noqa: E731,B023
-                if all(gap(q, a) > 0.045 for a, q in at.items()) and not (abs(x - box[0]) < 0.14) and np.hypot(x + lever * sink_wash.SOAP_X, p[1] - sink_wash.SOAP_Y) > 0.13:
+                if all(gap(q, a) > 0.045 for a, q in at.items()) and not (abs(x - lever * 1.13) < 0.14) and np.hypot(x + lever * sink_wash.SOAP_X, p[1] - sink_wash.SOAP_Y) > 0.13:
                     at[k] = p
                     break
     return dict(lever_side=lever, soap_side=-lever, rag_box=box, at=at, start=[j(0.4), -1.1 + j(0.15), np.pi / 2 + j(0.4)], hamper=[-2.1, -0.6, 0.0])
@@ -95,6 +96,7 @@ def build(lay, more="") -> str:
 <geom name="floor" type="plane" size="5 5 0.1" material="floor" friction="1 0.01 0.001"/>
 <geom name="wall" type="box" size="2.2 0.03 1.2" pos="0 {sink.DEPTH + 0.03} 1.2" rgba="0.9 0.9 0.87 1"/>
 {sink.counter(lever_side=lay["lever_side"])}
+<geom name="rag_stand" type="box" size="{v(STAND[0], STAND[1], b[2] / 2)}" pos="{v(b[0], b[1], b[2] / 2)}" rgba="0.75 0.72 0.66 1"/>
 {cloth.box("rag_box", b, 0.0, N_RAGS, rgb=sink_wash.GREEN)}
 {"".join(cloth.rag(r, cloth.in_slot(b, 0.0, N_RAGS, i), rgba=cloth.COLOURS["soap" if i % 2 == 0 else "water"]) for i, r in enumerate(RAGS))}
 {"".join(_thing(k, *p) for k, p in lay["at"].items())}
@@ -196,7 +198,7 @@ class Tally:
 def setup(seed, run_dir=None, extra=None):
     """extra: more furniture in the same room, as sim/dusting/damp.py has it: dict(xml, footprints, entries, loose, start)."""
     lay, extra = layout(seed), extra or {}
-    env = SimpleEnv(build(lay, extra.get("xml", "")), start=lay["start"], seed=seed, robot_parts=[cloth.used_tub], footprints=[Rect((0, 1.0), (1.2, 1.0)), Rect((0, 1.63), (2.2, 1.0)), Rect(lay["hamper"][:2], (0.20, 0.17)), *extra.get("footprints", ())])
+    env = SimpleEnv(build(lay, extra.get("xml", "")), start=lay["start"], seed=seed, robot_parts=[cloth.used_tub], footprints=[Rect((0, 1.0), (1.2, 1.0)), Rect((0, 1.63), (2.2, 1.0)), Rect(lay["hamper"][:2], (0.20, 0.17)), Rect(lay["rag_box"][:2], STAND), *extra.get("footprints", ())])
     q = env.model.joint("tap_lever").qposadr[0]
 
     def flow():

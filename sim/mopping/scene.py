@@ -240,6 +240,15 @@ def _by_eye(ctx, env):
         if hand is not None:  # how far up the handle the hand is shows well with the head on the floor, and badly in the air, where it can't change
             at = float((r.tcp_pose(hand)[0] - pos) @ got.R[:, 2])
             if state["on_floor"]:
+                # a hand slides a few cm per spot, not more at once, and never past the end: such a picture was misread. Only if several agree
+                # did the handle really slip. A change of grip starts afresh (Pole.regrip)
+                was, odd = state.get("held"), state.setdefault("odd", [])
+                if at > wetjet.LENGTH or (was is not None and abs(at - was) > 0.07):
+                    odd.append(at)
+                    if at > wetjet.LENGTH or len(odd) < 4 or np.ptp(odd[-4:]) > 0.03:
+                        state["misread"] = state.get("misread", 0) + 1
+                        return None
+                odd.clear()
                 state["held"] = at
             elif "held" in state:
                 state["in_air"] = at

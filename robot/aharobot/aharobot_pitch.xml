@@ -23,15 +23,19 @@
     <mesh name="link_r1_vis" file="visual/link_r1.stl" />
     <mesh name="link_r1_col" file="collision/link_r1.stl" />
     <mesh name="link_r2_vis" file="visual/link_r2.stl" />
-    <mesh name="link_r2_col" file="collision/link_r2.stl" />
     <mesh name="link_r3_vis" file="visual/link_r3.stl" />
-    <mesh name="link_r3_col" file="collision/link_r3.stl" />
     <mesh name="link_r4_vis" file="visual/link_r4.stl" />
-    <mesh name="link_r4_col" file="collision/link_r4.stl" />
     <mesh name="link_r5_vis" file="visual/link_r5.stl" />
     <mesh name="link_r5_col" file="collision/link_r5.stl" />
     <mesh name="link_r6_vis" file="visual/link_r6.stl" />
-    <mesh name="link_r6_col" file="collision/link_r6.stl" />
+    <mesh name="link_r6_0_col" file="collision/link_r6_0.stl" />
+    <mesh name="link_r6_1_col" file="collision/link_r6_1.stl" />
+    <mesh name="link_r6_2_col" file="collision/link_r6_2.stl" />
+    <mesh name="link_r6_3_col" file="collision/link_r6_3.stl" />
+    <mesh name="link_r6_4_col" file="collision/link_r6_4.stl" />
+    <mesh name="link_r6_5_col" file="collision/link_r6_5.stl" />
+    <mesh name="link_r6_6_col" file="collision/link_r6_6.stl" />
+    <mesh name="link_r6_7_col" file="collision/link_r6_7.stl" />
     <mesh name="link_r7r_vis" file="visual/link_r7r.stl" />
     <mesh name="link_r7r_0_col" file="collision/link_r7r_0.stl" />
     <mesh name="link_r7r_1_col" file="collision/link_r7r_1.stl" />
@@ -53,15 +57,19 @@
     <mesh name="link_l1_vis" file="visual/link_l1.stl" />
     <mesh name="link_l1_col" file="collision/link_l1.stl" />
     <mesh name="link_l2_vis" file="visual/link_l2.stl" />
-    <mesh name="link_l2_col" file="collision/link_l2.stl" />
     <mesh name="link_l3_vis" file="visual/link_l3.stl" />
-    <mesh name="link_l3_col" file="collision/link_l3.stl" />
     <mesh name="link_l4_vis" file="visual/link_l4.stl" />
-    <mesh name="link_l4_col" file="collision/link_l4.stl" />
     <mesh name="link_l5_vis" file="visual/link_l5.stl" />
     <mesh name="link_l5_col" file="collision/link_l5.stl" />
     <mesh name="link_l6_vis" file="visual/link_l6.stl" />
-    <mesh name="link_l6_col" file="collision/link_l6.stl" />
+    <mesh name="link_l6_0_col" file="collision/link_l6_0.stl" />
+    <mesh name="link_l6_1_col" file="collision/link_l6_1.stl" />
+    <mesh name="link_l6_2_col" file="collision/link_l6_2.stl" />
+    <mesh name="link_l6_3_col" file="collision/link_l6_3.stl" />
+    <mesh name="link_l6_4_col" file="collision/link_l6_4.stl" />
+    <mesh name="link_l6_5_col" file="collision/link_l6_5.stl" />
+    <mesh name="link_l6_6_col" file="collision/link_l6_6.stl" />
+    <mesh name="link_l6_7_col" file="collision/link_l6_7.stl" />
     <mesh name="link_l7r_vis" file="visual/link_l7r.stl" />
     <mesh name="link_l7r_0_col" file="collision/link_l7r_0.stl" />
     <mesh name="link_l7r_1_col" file="collision/link_l7r_1.stl" />
@@ -155,7 +163,14 @@
                   <body name="link_r6" pos="0 0 0.072" quat="0.707107 0 0.707107 0">
                     <inertial pos="0.038451 4.6462e-05 0.063125" mass="0.13935" fullinertia="9.6304e-05 7.1049e-05 8.241e-05 -3.781e-10 -1.7516e-05 -1.065e-09" />
                     <geom class="visual" mesh="link_r6_vis" />
-                    <geom class="collision" name="link_r6" mesh="link_r6_col" />
+                    <geom class="collision" name="link_r6_0" mesh="link_r6_0_col" />
+                    <geom class="collision" name="link_r6_1" mesh="link_r6_1_col" />
+                    <geom class="collision" name="link_r6_2" mesh="link_r6_2_col" />
+                    <geom class="collision" name="link_r6_3" mesh="link_r6_3_col" />
+                    <geom class="collision" name="link_r6_4" mesh="link_r6_4_col" />
+                    <geom class="collision" name="link_r6_5" mesh="link_r6_5_col" />
+                    <geom class="collision" name="link_r6_6" mesh="link_r6_6_col" />
+                    <geom class="collision" name="link_r6_7" mesh="link_r6_7_col" />
                     <body name="link_r7r" pos="0.078 0 0.195" quat="0.499998 0.5 -0.5 0.500002">
                       <inertial pos="-0.083182 0.0061024 0.0093037" mass="0.046957" fullinertia="7.5505e-06 9.4772e-05 8.8929e-05 2.8052e-06 5.9927e-06 -5.5999e-07" />
                       <joint name="joint_r7r" type="slide" axis="0 0 1" range="0 0.06" damping="20.0" armature="0.0" actuatorfrcrange="-40 40" />
@@ -232,7 +247,14 @@
                   <body name="link_l6" pos="0 0 0.072" quat="0.707107 0 0.707107 0">
                     <inertial pos="0.038451 4.6462e-05 0.063125" mass="0.13935" fullinertia="9.6304e-05 7.1049e-05 8.241e-05 -3.781e-10 -1.7516e-05 -1.065e-09" />
                     <geom class="visual" mesh="link_l6_vis" />
-                    <geom class="collision" name="link_l6" mesh="link_l6_col" />
+                    <geom class="collision" name="link_l6_0" mesh="link_l6_0_col" />
+                    <geom class="collision" name="link_l6_1" mesh="link_l6_1_col" />
+                    <geom class="collision" name="link_l6_2" mesh="link_l6_2_col" />
+                    <geom class="collision" name="link_l6_3" mesh="link_l6_3_col" />
+                    <geom class="collision" name="link_l6_4" mesh="link_l6_4_col" />
+                    <geom class="collision" name="link_l6_5" mesh="link_l6_5_col" />
+                    <geom class="collision" name="link_l6_6" mesh="link_l6_6_col" />
+                    <geom class="collision" name="link_l6_7" mesh="link_l6_7_col" />
                     <body name="link_l7r" pos="0.078 0 0.195" quat="0.499998 0.5 -0.5 0.500002">
                       <inertial pos="-0.083182 0.0061024 0.0093037" mass="0.046957" fullinertia="7.5505e-06 9.4772e-05 8.8929e-05 2.8052e-06 5.9927e-06 -5.5999e-07" />
                       <joint name="joint_l7r" type="slide" axis="0 0 1" range="0 0.06" damping="20.0" armature="0.0" actuatorfrcrange="-40 40" />

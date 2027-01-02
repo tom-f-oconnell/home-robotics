@@ -248,4 +248,73 @@ def test_base_notices_a_hand_it_pushes_into_something(monkeypatch, plan):
         if c.plan and c.plan.log["touches"]:
             break
     mean = np.convolve(felt, np.ones(50) / 50, "valid").max()
+    if c.plan:  # it has backed off: standing and driving away are no second touch
+        for v in (0.0, -0.05):
+            for _ in range(750):
+                d.ctrl[m.actuator("base_x").id] = v
+                c.step()
+        assert len(c.plan.log["touches"]) == 1
     assert mean > 40 if plan == "0" else 0 < mean < 20 and c.plan.log["touches"]
+
+
+def test_an_old_reading_of_the_arm_is_not_a_touch(monkeypatch):
+    """Something loads the arm while the base stands and is then gone. The next drive once felt a touch there, for good, and backed into a table."""
+    import mujoco
+    from aharobot_utils import Controller
+
+    monkeypatch.setenv("HOMEBOT_COVER", "axle")
+    monkeypatch.setenv("HOMEBOT_PLAN", "1")
+    monkeypatch.setenv("HOMEBOT_DELAYS", "/nowhere")
+    spec = variants.make_spec("tall_onepost")
+    spec.option.timestep = 0.002
+    m = spec.compile()
+    d = mujoco.MjData(m)
+    variants.set_home(m, d, "tall_onepost", lift=0.1)
+    mujoco.mj_forward(m, d)
+    c = Controller(m, d)
+    c.step()  # the plan is made here
+    load, dof = 0.0, c.dadr["r"][2]
+    monkeypatch.setattr(type(c.plan), "_pushed_arm", _loaded(type(c.plan)._pushed_arm, dof, lambda: load))
+    for load in (3.0, 0.0):
+        for _ in range(750):  # 1.5 s
+            c.step()
+    for _ in range(500):
+        d.ctrl[m.actuator("base_x").id] = 0.2
+        c.step()
+    assert not c.plan.log["touches"]
+
+
+def _loaded(feel, dof, load):
+    def f(self):
+        was = self.ctrl.d.qfrc_constraint[dof]
+        self.ctrl.d.qfrc_constraint[dof] = was + load()
+        out = feel(self)
+        self.ctrl.d.qfrc_constraint[dof] = was
+        return out
+    return f
+
+
+@pytest.mark.parametrize("by_camera", [False, True])
+def test_the_plan_locks_the_wheels_of_a_standing_robot(monkeypatch, by_camera):
+    """100 N on the base. By camera the robot works on its own copy of the scene, and for a while only the copy's wheels were locked."""
+    import mujoco
+    import numpy as np
+    from aharobot_utils import Controller
+    from belief import Belief
+
+    monkeypatch.setenv("HOMEBOT_COVER", "axle")
+    monkeypatch.setenv("HOMEBOT_PLAN", "1")
+    monkeypatch.setenv("HOMEBOT_DELAYS", "/nowhere")
+    spec = variants.make_spec("tall_onepost")
+    spec.option.timestep = 0.002
+    m = spec.compile()
+    d = mujoco.MjData(m)
+    variants.set_home(m, d, "tall_onepost", lift=0.1)
+    mujoco.mj_forward(m, d)
+    b = Belief(m, d) if by_camera else None
+    c = Controller(b.bm, b.bd) if b else Controller(m, d)
+    c.run(0.5)
+    was = d.qpos[m.joint("base_x").qposadr[0]]
+    d.xfrc_applied[m.body("base_link").id, 0] = 100.0
+    c.run(3.0)
+    assert abs(d.qpos[m.joint("base_x").qposadr[0]] - was) < 0.002

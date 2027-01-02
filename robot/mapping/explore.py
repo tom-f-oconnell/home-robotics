@@ -28,6 +28,8 @@ SIDE = 2.4  # m: from how close furniture should have been looked at
 UP = -0.45  # head tilt for what stands on counters: at 0 the camera looks at the floor in front
 WORTH = 1.0  # m2 of floor, or from WIDE_END m of an end of the known floor: for less it doesn't clear anything away
 WIDE_END = 0.8
+SPECKS = 40  # cells of bare floor within 0.75 x 0.75 m: noise behind a real wall gives fewer
+FAR = 3.0  # m: what was only seen from further off than this may not be what it looks like
 PAN = math.radians(52)  # between the pictures of one look round: they overlap by about 15 degrees
 
 
@@ -298,9 +300,14 @@ class Explorer:
     def go(self, pick, label="", most=40):
         """Drive to pick(routes) -> node, looking and planning again every half metre. most: steps, on top of what the length of the way takes."""
         freed, tried, hits = False, [], []
-        steps, far, roomy = 0, 0, True
+        steps, far, roomy, been = 0, 0, True, []
         while steps < most + far:
             steps += 1
+            p = self.pose
+            been.append(p)
+            if sum(math.hypot(*(q - p)[:2]) < 0.1 and abs(wrap(q[2] - p[2])) < 0.15 for q in been) > 6:
+                self.last = "to and fro"  # two plans that undo each other, each time it looks (house 89: 100 pictures on one spot)
+                return False
             st = self.redraw()
             r = None
             plain = st
@@ -417,6 +424,25 @@ class Explorer:
         nu, lu, su, _ = cv2.connectedComponentsWithStats(unk.astype(np.uint8), connectivity=4)
         small = np.isin(lu, np.flatnonzero(su[:, 4] * CELL**2 < 0.25)) & unk  # a shadow behind a table leg isn't worth a trip
         edge &= cv2.dilate((unk & ~small).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+        return self._pieces(edge)
+
+    def far_walls(self, st):
+        """Stretches of what looks like wall, like edges(), that may be an open doorway: only seen from afar, where depth is rough, and with a
+        scatter of bare floor going on behind it. From 4 m the doorway of house 100 looked like that."""
+        import cv2
+
+        _, lab = cv2.connectedComponents((st == FREE).astype(np.uint8), connectivity=4)
+        main = lab == np.bincount(lab[st == FREE]).argmax() if (st == FREE).any() else st == FREE
+        beyond = cv2.distanceTransform((~main).astype(np.uint8), cv2.DIST_L2, 5) * CELL
+        specks = ((self.map.bare > 0.25) & ~main & (beyond > 0.4) & (beyond < 1.3)).astype(np.float32)
+        many = cv2.boxFilter(specks, -1, (15, 15), normalize=False) >= SPECKS
+        wall = (st == TAKEN) & (self.map.near > FAR) & (cv2.dilate(main.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+        return [q for q in self._pieces(cv2.morphologyEx((wall & (cv2.dilate(many.astype(np.uint8), np.ones((15, 15), np.uint8)) > 0)).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0)
+                if q[2] >= 0.4]
+
+    def _pieces(self, edge):
+        import cv2
+
         n, lab = cv2.connectedComponents(edge.astype(np.uint8), connectivity=8)
         out = []
         for i in range(1, n):
@@ -444,10 +470,10 @@ class Explorer:
         v = st[i[:, 1], i[:, 0]]
         return not (v[:-4] == TAKEN).any()
 
-    def next_goal(self, st, r: Routes, least=0.0):
+    def next_goal(self, st, r: Routes, least=0.0, edges=None):
         """The reachable pose from which an end of the known floor can be looked at, for the least driving per width of it."""
         best = None
-        e = [q for q in self.edges(st) if q[2] >= least]
+        e = [q for q in (self.edges(st) if edges is None else edges) if q[2] >= least]
         if not e or r.s0 is None:
             return None
         xs, ys = r.f.centre(np.arange(r.N) * STEP, np.arange(r.N) * STEP)
@@ -630,6 +656,8 @@ class Explorer:
                 goal = goal or self.next_goal(st, r, least)
             if goal is None and self.second_tries and self.aside and self._clear_way(least):
                 continue
+            if goal is None and r.s0 is not None:
+                goal = self.next_goal(st, r, edges=self.far_walls(st))
             if goal is None and self.second_tries < 3:
                 # before it stops: what it bumped into counts as passable again, and it may try again where it couldn't get to
                 self.second_tries += 1

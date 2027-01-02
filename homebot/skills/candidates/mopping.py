@@ -232,6 +232,7 @@ class _Pole:
         r.set_gripper(self.hand, w + 0.010, 0.4)
         a, rho, z, lean = self.at
         self.go(a, rho, z + miss, lean, speed=0.12)
+        self.ctx.memory.get("mop_state", {}).pop("held", None)  # the hand is somewhere else on the handle now
         r.close_gripper(self.hand)
         for _ in range(3):
             if self.holds():
@@ -470,6 +471,35 @@ def find_place(ctx, anyway=False):
     if anyway and hasattr(w, "b"):
         w.b.since = max(w.b.since, 1.0)
     return bool(hasattr(w, "marks") and w.marks()(ctx.robot.ctrl))
+
+
+def _narrow(ctx, on=True):
+    """Fold the left arm in front of the base, or back out to its usual place. With both elbows out to the sides the robot is 98 cm wide,
+    which no doorway has room for. Folded, the arm hides some of the floor ahead from the head camera. It stays folded beside a wall.
+    Only for the SCARA arms, whose elbows swing out level."""
+    r = ctx.robot
+    if r.ctrl.pitch_arm:
+        return
+    room = ctx.memory["env"].props["room"]
+    if not on:
+        x, y, yaw = r.base_pose()
+        (sx, sy), c, s = _shoulder(r, "left"), np.cos(yaw), np.sin(yaw)
+        for b in room.walls():
+            d, cb, sb = np.array([x + c * sx - s * sy, y + s * sx + c * sy]) - b.center[:2], np.cos(b.yaw), np.sin(b.yaw)
+            if np.hypot(*np.maximum(np.abs([cb * d[0] + sb * d[1], -sb * d[0] + cb * d[1]]) - b.half[:2], 0)) < _elbow(r, "left")[0] + 0.03:
+                return
+    from planning import ArmPlanner  # robot/aharobot (OMPL)
+
+    now = np.array([r.d.ctrl[a] for a in r.ctrl.aids["l"]])
+    want = np.r_[now[0], FOLDED] if on else np.array(r._home("left", now[0]))
+    if np.abs(want - now).max() < 0.02:
+        return
+    planner = ArmPlanner(r.ctrl)
+    path = planner.plan("l", want)
+    if path is None:
+        ctx.note("the left arm stays as it is: no way to " + ("fold it" if on else "unfold it"))
+        return
+    planner._play("l", planner.timed(path), path[0], path[-1])
 
 
 def head_up(ctx):
@@ -831,7 +861,11 @@ def look_over_room(ctx, sure_share: float = 0.75, far: float = 2.4):
             if not near:
                 continue
             stop = tuple(float(v) for v in min(near, key=lambda q: np.hypot(q[0] - stop[0], q[1] - stop[1])))
-        if stop and not r.drive_to(*stop):
+        if stop:
+            _narrow(ctx)
+        there = not stop or r.drive_to(*stop)
+        _narrow(ctx, False)
+        if not there:
             ctx.note("could not get to where it wanted to look", stop=[round(float(v), 2) for v in stop], why=r.last_drive)
             continue
         eyes.marks.use = np.isin(of, [*fixed, *(n for n in found if w.b.nth.get(m.body(n).id) is None)])
@@ -890,9 +924,11 @@ def _keep_dry(ctx, room):
 
 @skill(start="the robot stands where it can drive into the room, hands empty, floor dry", success="nearly all of the floor was seen well enough to tell carpet from hard floor",
        recovery="look again from nearer; what was not seen counts as carpet and stays dry", hands="none", status="candidate", tags=("look", "floor", "rug"))
-def look_over_floor(ctx, enough: float = 0.93, max_stops: int = 14):
+def look_over_floor(ctx, enough: float = 0.93, max_stops: int = 14, main_floor: str | None = None):
     """Find out which floor is hard and which is carpet, a rug or a mat, before anything wet goes on it: the robot drives about until it
-    has seen `enough` of the floor from within 1.7 m. What it isn't sure of counts as carpet. If the robot is told where things are, this does nothing."""
+    has seen `enough` of the floor from within 1.7 m. What it isn't sure of or didn't see counts as carpet, so
+    seeing little costs floor mopped, not a wet rug: it only fails if it saw less than half. main_floor: "hard" if the map says that most of
+    this room has a hard floor; otherwise a floor that looks like cloth stays dry altogether. If the robot is told where things are, this does nothing."""
     if not sees(ctx):
         return SkillResult(True, [])
     from vision.aim import turn_head
@@ -900,8 +936,8 @@ def look_over_floor(ctx, enough: float = 0.93, max_stops: int = 14):
 
     w, r, env = ctx.world, ctx.robot, ctx.memory["env"]
     room = env.props["room"]
-    planner = coverage.FloorPlanner(room, hall=env.props["hall"], strokes=False)
-    kinds = ctx.memory["floor_kind"] = FloorKind((planner.x0, planner.y0), (planner.nx, planner.ny), planner.size)
+    planner = coverage.FloorPlanner(room, coverage.Mop(shoulder=_shoulder(r, "right"), elbow=_elbow(r, "right")), hall=env.props["hall"], strokes=False)
+    kinds = ctx.memory["floor_kind"] = FloorKind((planner.x0, planner.y0), (planner.nx, planner.ny), planner.size, main=main_floor)
     want, tried = planner.want.copy(), np.zeros(len(planner.cells), int)
     poses, pts = planner.poses[planner.reachable(r.base_pose())], planner.cells[want]
     poses = poses[poses[:, 0] > -room.length / 2][::3]
@@ -935,15 +971,19 @@ def look_over_floor(ctx, enough: float = 0.93, max_stops: int = 14):
                 way = way or planner.route(here, poses[k])
         if not way:
             break
+        _narrow(ctx)
         why = _drive(ctx, way[1:])
+        _narrow(ctx, False)
         if why:
             ctx.note("could not get to where it wanted to look", why=why)
             break
     hard = kinds.hard() & want
     ctx.note("looked over the floor", stops=stops + 1, seen=round(share, 3), hard=round(float(hard.sum() / want.sum()), 3))
     way = planner.route(r.base_pose(), env.props["exit_pose"])
+    _narrow(ctx)
     why = _drive(ctx, way[1:]) if way else "no way back"
-    return SkillResult.from_checks([Check("floor_seen", share >= 0.8, round(share, 3), 0.8, "robot"), Check("back_at_the_door", not why, why, None, "robot")], "look:")
+    _narrow(ctx, False)
+    return SkillResult.from_checks([Check("floor_seen", share >= 0.5, round(share, 3), 0.5, "robot"), Check("back_at_the_door", not why, why, None, "robot")], "look:")
 
 
 def _ahead(base, pts, side=np.radians(95)):
@@ -1028,7 +1068,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
                 left_out.append({"round": k + 1, "spot": i + 1})  # the share mopped tells whether that matters
                 ctx.note("left out a spot: the floor to step in on is wet", spot=f"{i + 1}/{len(plan.spots)}")
                 continue
-            n, bad = _work_spot(ctx, pole, button, spot, spray_seconds, planner.sprays(spot.base, spot.strokes))
+            n, bad = _work_spot(ctx, pole, button, spot, spray_seconds, planner)
             sprays += n
             worst = max(worst, pole.error())
             ctx.note("spot done", spot=f"{i + 1}/{len(plan.spots)}", sprays=n, trouble=bad, held_at=round(pole.held_at(), 3),
@@ -1103,21 +1143,22 @@ def _dry_spot(ctx, planner, spot):
     return None, None
 
 
-def _work_spot(ctx, pole, button, spot, spray_seconds, sprays):
-    """Spray at each of the angles `sprays`, and mop, from where the base stands. Returns (sprays fired, trouble)."""
+def _work_spot(ctx, pole, button, spot, spray_seconds, planner):
+    """Spray where the plan has it, and mop, from where the base stands. Returns (sprays fired, trouble)."""
     m = pole.mop
     todo = sorted(spot.strokes, key=lambda q: -q.angle)
     first = min((q for q in todo if q.down), key=lambda q: abs(q.angle - 0.1))  # where the head can be set down
     why = pole.set_down(first.angle, spot.base)
     fired, trouble, off = 0, why, 0.0
     if spray_seconds > 0:
-        for a in sprays:
+        for a in planner.sprays(spot.base, spot.strokes):
             pole.swing(a)
             got, _ = button.press(spray_seconds, round(a, 2))
             if not got:  # the other hand can't get there: a little further round to its side
                 near = a + 0.2 if a < 0.3 else 0.6 * a
-                pole.swing(near)
-                got, _ = button.press(spray_seconds, round(near, 2))
+                if planner.may_spray(spot.base, near):  # there may be a rug there
+                    pole.swing(near)
+                    got, _ = button.press(spray_seconds, round(near, 2))
                 button.failed -= 1  # one spray, tried twice
             fired += got > 0
     pole.swing(todo[0].angle)

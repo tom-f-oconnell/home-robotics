@@ -17,6 +17,7 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `two_hands_reach.py` | Which drawers both hands can reach while holding a garment together |
 | `two_hands.py` | Both arms carry and lay the garment together (`put_away.py --two-hands`) |
 | `drop_in.py` | One hand drops socks or underwear loose into their section of the top drawer |
+| `sock_slide.py` | The same by sliding one flat sock into the other (set aside) |
 | `sock_join.py` | Joining a pair of socks: one gripper opens a cuff, the other pushes the second sock in (being tried); `run_socks.sh` on a GPU |
 | `bag.py`, `compare_routes.py`, `base_top_reach.py` | Carrying laundry in the IKEA bag, where to fold, and what the arms reach over the robot's own base |
 | `shelf_bench.py`, `run_shelf.sh`, `plate_bench.py` | Newton cloth: a pull-out shelf, a table leaf or a slippery plate that leaves the fold's edge sticking out |
@@ -113,6 +114,18 @@ MUJOCO_GL=egl python sim/clothes_storage/put_away.py --tray --arranged --robot t
 No tray: each hand takes the folded side 2 or 4 cm from a corner, carries the fold hanging, and lays it in the drawer with the folded side at the
 front. The hands may tilt up to about 60 degrees while the cloth is laid down, since it hinges where it's held. That's what makes room for the wrists.
 
+**No two parts of the robot may touch** (checked since 2027-01-02). With that check, homes 128 to 135 and, never used before, 140 to 142: **33 of 33**
+(11 each of T-shirts, sweaters and trousers), at most 3.2 cm from the right spot, 1.8 cm typically, about 190 s a garment with the drawer.
+Before, 2 of the first 3 dressers failed it: the arms leaned on each other with up to 63 N (14 lbf). What it took:
+
+- planned motions keep 1 cm between any two parts of the robot, and the left arm is folded away before the right one pushes the garment back and closes the drawer;
+- a fold that lands on others turns both wrists by up to 0.5 rad, far more than that 1 cm, so the plan leaves room for turned wrists;
+- the plan had looked at closed fingers. Around a fold, and opening to let go of it, they are wider and pushed the drawer shut by 10 cm.
+
+**The thick pullover fails for now: 0 of 3.** It hangs so close to the drawers above that it leans on them, and its weight turns the wrists by up to 0.9 rad. Shorts haven't been run again.
+
+The tables below are from before the check, so their runs include some in which the arms touched each other. They don't count as passes:
+
 | `tall_onepost`, exact positions, arranged dressers, drawers that stay open (`--drawer-stays`) | T-shirts | sweaters | trousers | all |
 | --- | --- | --- | --- | --- |
 | two corners, homes 128 to 135 (never used while adjusting) | 8/8 | 8/8 | 7/8 | **23/24** |
@@ -154,10 +167,18 @@ Since the arms moved 15 to 20 mm out to make room for touch sensors, homes 128 t
 | 30 x 28 cm, 26 cm apart | 2.0 cm, 0.87 | 1.3 cm, 0.93 |
 | 28 x 29 cm, 24 cm apart | 2.0 cm, 0.85 | 1.7 cm, 0.99 |
 
-**These figures are provisional**: the cloth stretched far too easily (a fault found on 2027-01-01, see `carry_bench.py --stretch`). `CASES=main run_corners.sh` repeats the main cases with
-stiffer cloth.
+In those runs the cloth stretched far too easily. The main cases again with stiffer cloth (`CASES=main run_corners.sh`, one run each,
+[results](../../docs/runs/corners_0102/corners_stiff_24cc5be_carry.csv)):
 
-So two hands near the corners keep a fold together and one hand doesn't. Holding the open side, with all its edges, is a little neater, but the drawer trials hold the folded side.
+| stiffer cloth | opened, covers | places where cloth passed through cloth |
+| --- | --- | --- |
+| 28 x 25 cm, one hand, folded side | 11.1 cm, 0.64 | 213 |
+| 28 x 25 cm, two hands 24 cm apart, folded side | 2.0 cm, 0.96 | 19 |
+| the same, open side | 2.1 cm, 1.06 | 6 |
+| 30 x 28 cm, two hands 26 cm apart, folded side | 2.2 cm, 0.89 | 22 |
+| 28 x 29 cm, two hands 24 cm apart, folded side | 1.8 cm, 0.92 | 5 |
+
+So two hands near the corners keep a fold together and one hand doesn't. Which side they hold makes little difference; the drawer trials hold the folded side.
 The folded sides stay within 0.3 cm in the fingers. Cloth passed through cloth in about 200 places with one hand and 2 to 59 with two, so the one-hand figures are the least certain.
 
 Limits: in the drawer trials the garments are stiff plates on hinges, which can't crumple or lose a layer, and on cloth there is no drawer. The fingers start round the edge:
@@ -192,6 +213,8 @@ about 100 s each, opening and closing the drawer included:
 MUJOCO_GL=egl python sim/clothes_storage/drop_in.py --homes 100-123 --types underwear --workers 4
 ```
 
+**To be run again** with the check that no two parts of the robot touch (none did in the first 20 pieces), on slightly moved arms: a few pieces jammed the drawer or hung over its front.
+
 ## Joining a pair of socks (`sock_join.py`, being tried)
 
 So that a pair stays together in the drawer, without clips or other parts. One sock stands on the table with its opening up. One gripper goes into
@@ -202,6 +225,10 @@ slides out, and the cuff closes on what's inside.
   Leaning the first gripper away and poking the toe in first left 44% of the second sock inside after both hands let go.
 - Lifted by the first sock alone, the second came along. **Not confirmed**: that was one run on a coarse mesh (1.2 cm), in which cloth passed
   through cloth, so the two may have hung together by their tangled meshes. `run_socks.sh` repeats it on a fine mesh on a GPU.
+- **Repeated on finer meshes with cloth that stretches less, it failed every time.** An error in the first fine runs (the first sock floated) explains six of
+  them. Without it, a third of the second sock goes in with no cloth passing through cloth, but it comes out again with the hand that brought it: when the
+  first hand leaves first, when the cuff is kept stretched until the second hand is out (`--stays`), and when the first hand holds both socks from outside meanwhile (`--pinch`).
+  Sliding one flat sock into the other (`sock_slide.py`) got 31 to 44% in, but with the cloth tangled.
 - Not covered: standing the sock up with its cuff open, the arms, and sock sizes other than a men's 8 to 12 ankle sock (estimated dimensions).
 
 ## Going by the camera (`--eyes`)

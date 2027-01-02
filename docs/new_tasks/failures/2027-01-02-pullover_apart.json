@@ -1,0 +1,32 @@
+{
+ "name": "pullover_apart",
+ "date": "2027-01-02",
+ "commit": "7710fc3",
+ "target": 0.9,
+ "asked": 8,
+ "ran": 3,
+ "passed": 0,
+ "stopped_early": "3 failures: 90% of 8 can't be reached any more",
+ "page": "failures_pullover_apart.html",
+ "groups": [
+  {
+   "check": "no_self_contact",
+   "step": "done",
+   "parts": "link_l3 + link_l6",
+   "runs": 2,
+   "seeds": [
+    128,
+    129
+   ]
+  },
+  {
+   "check": "done",
+   "step": "done",
+   "parts": "sweater",
+   "runs": 1,
+   "seeds": [
+    130
+   ]
+  }
+ ]
+}

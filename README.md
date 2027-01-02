@@ -74,7 +74,7 @@ closes its own fingers and holds things by friction.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/dust.webp" width="100%" alt="The robot dusts a dresser with a duster"><br><b>Dust a dresser</b>, exact positions (24x speed)<br>87% of the top dusted. The other hand moves small things aside and puts them back</td>
-<td width="50%"></td>
+<td width="50%" valign="top"><img src="docs/clips/wipe_counters.webp" width="100%" alt="The robot wipes a kitchen counter with two damp rags"><br><b>Wipe a kitchen counter</b>, exact positions (60x speed)<br>A soapy rag, then a plain damp one. Small things are moved aside and put back</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/clear_print_bed.webp" width="100%" alt="Clear a 3D printer's bed: sheet off, print into the bin, sheet back, wipe"><br><b>Clear a 3D printer's bed</b>, exact positions, stock robot (15x speed)<br>5 of 6 room layouts pass every check</td>
@@ -180,7 +180,7 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | Base on the floor | 65 x 55 cm, turning on the spot in a 1.23 m circle; with the rear axle and cover 78 x 60 cm and 1.44 m |
 | Width in the ready pose | 91 cm, elbows out |
 | Height | 1.88 m |
-| Shelves it reaches | up to 1.83 m: the empty hand gets 29 cm past the front |
+| Shelves it reaches | up to 1.83 m: the empty hand gets 30 cm past the front |
 | Parts | about $1.14k |
 | Delivered in the US | about $1.8k to $2.0k, est., without sales tax or [the computer](#the-robots-computer-two-options) ($150 or $450) |
 | The same from US shops, with a bigger battery, depth camera and the bench parts | $4.2k to $4.5k for all four steps of the [buying guide](BUYING_GUIDE.md) |

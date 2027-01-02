@@ -247,6 +247,7 @@ class FloorMap:
         self.top = np.zeros_like(self.bare)
         # the same once more for low things only, which far pictures can't tell from bare floor
         self.low, self.not_low, self.tall = (np.zeros_like(self.bare) for _ in range(3))
+        self.near = np.full_like(self.bare, np.inf)  # m: from how near each cell was seen
 
     def cell(self, p):
         return np.floor((np.asarray(p)[..., :2] - [self.x0, self.y0]) / CELL).astype(int)
@@ -276,7 +277,7 @@ class FloorMap:
         poses = {k: p for k, p in poses.items() if k in self.views}
         moved = any(k not in poses or np.hypot(*(poses[k] - q)[:2]) > 0.01 or abs(poses[k][2] - q[2]) > 0.005 for k, q in self._done.items())
         if moved:
-            self.bare[:], self.stuff[:], self.top[:], self.low[:], self.not_low[:], self.tall[:] = 0, 0, 0, 0, 0, 0
+            self.bare[:], self.stuff[:], self.top[:], self.low[:], self.not_low[:], self.tall[:], self.near[:] = 0, 0, 0, 0, 0, 0, np.inf
             self._done = {}
         for k, q in poses.items():
             if k in self._done:
@@ -289,6 +290,7 @@ class FloorMap:
             np.add.at(self.bare, (i[:, 1], i[:, 0]), v.bare[ok])
             np.add.at(self.stuff, (i[:, 1], i[:, 0]), (v.stuff if v.odd is None else np.where(v.odd, 0, v.stuff))[ok])
             np.maximum.at(self.top, (i[:, 1], i[:, 0]), v.top[ok])
+            np.minimum.at(self.near, (i[:, 1], i[:, 0]), np.hypot(*v.xy[ok].T))
             lo = ok & (v.stuff > 0) & (v.top < 0.12)
             no = ok & (v.bare > 0) & v.close
             hi = ok & (v.stuff > 0) & (v.top > TALL) & (True if v.odd is None else ~v.odd)

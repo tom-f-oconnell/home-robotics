@@ -444,6 +444,7 @@ On top of the rules above.
 | Clear the floor | Hands at cat height, tail or paw in the gripper | Arms stop with the cat within 35 cm. Gripper at low force until it knows what it holds |
 | Mop | Cat walks on wet cleaner and licks its paws; trailing handle | Cat shut out until dry, door shut by a person |
 | Litter box | Cat inside the box | Don't start unless the cat is in view elsewhere. Leave the box whenever it comes near |
+| Wipe counters | Tub of used rags carried to the hamper | Damp rags only, no open cleaner, so nothing in the tub is dangerous. If stopped on the way, keep the hand closed, hold the tub level, then put it back on the tray or on the nearest clear counter. Planned, not built or tested |
 | Water and dry food | Running tap, crowding at the bowl | Turn off the tap first in any abort. Put the bowl down before the cat is called |
 | Wet food | Sharp can and lid, excited cat | Can and lid go into a closed bin before the bowl goes down |
 | Play | String, tugging | Wand put away or a person told. Let go of a long pull |
@@ -470,7 +471,7 @@ On top of the rules above.
 - Factory-made safety edges start at [$94 each](https://cdn.automationdirect.com/static/specs/asosentiredges15x10assm.pdf) and need 42 N (9.4 lbf) to switch, more than I want on the cat.
 - None of this is certified safety equipment.
 - **The cover and the carrying tray don't go together.** The tray is a flat seat for a cat. Fit the tray only for chores that need it.
-- **The tub for used rags rides on that tray,** so wiping counters is one of those chores. It is 16.5 x 11.5 cm, 8.5 cm high, with its top 41.5 cm above the floor. Only damp rags go in, no open cleaning liquid, and it has to be held so that a cat can't knock it off. That hold isn't designed yet.
+- **The tub for used rags rides on that tray,** so wiping counters is one of those chores. It is 12 x 11.5 cm and 7.5 cm high, with a handle the right hand lifts it by. Only damp rags go in, no open cleaning liquid. Two magnets or a shallow recess are planned to keep a cat from knocking it off; in simulation it is simply fixed there, so no holding force has been tested.
 
 **Does the cover get in the way?** Not for loading the simple dishwasher: `tall_onepost` got 27 of 30 items in, missing one bowl in each of three layouts, and it misses the same bowls without the cover.
 [Cat play](new_tasks/cat_play.md) passes 16 of 18 layouts with the first version of the cover and 16 of 18 without.

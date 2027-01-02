@@ -1,0 +1,12 @@
+{
+ "name": "cat_exact_b",
+ "date": "2027-01-02",
+ "commit": "8054b03",
+ "target": 0.9,
+ "asked": 6,
+ "ran": 6,
+ "passed": 6,
+ "stopped_early": null,
+ "page": "failures_cat_exact_b.html",
+ "groups": []
+}

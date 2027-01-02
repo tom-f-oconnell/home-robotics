@@ -166,6 +166,7 @@ class SetDown:
         self.ctrl, self.known = ctrl, {}
         self.d2 = mujoco.MjData(ctrl.m)
         self.c2 = al.Controller(ctrl.m, self.d2)
+        self.bowls = [n for n in (ctrl.m.body(b).name for b in range(ctrl.m.nbody)) if n.startswith("bowl_")]  # a whole load may have only one
 
     def __call__(self, q, Q, up=True) -> bool:
         a = np.arctan2(q[1], q[0])
@@ -191,7 +192,7 @@ class SetDown:
             b, err, good = fs.base_arm_ik(self.c2, self.d2, np.array([al.STAGE[0], 0.17, scene.COUNTER_Z + 0.004]) + Rz @ q, Rz @ Q, rng, iters=80)
             if err < 0.004 and good and not al.chassis_blocked(*b[:3]):
                 mujoco.mj_forward(self.ctrl.m, self.d2)
-                if not g.robot_collisions(self.ctrl.m, self.d2, ["bowl_0", "bowl_1"], self_collide=True):
+                if not g.robot_collisions(self.ctrl.m, self.d2, self.bowls, self_collide=True):
                     return True
         return False
 
@@ -236,9 +237,20 @@ def take_out(ctrl, env, name, shape, notes, seed=0, kinds=("across", "rim", "foo
         o = mine[0][4]
         g.set_gripper(ctrl, S, o)  # so that the plan is checked with the fingers this far apart
         options = [[(q - 0.10 * Q[:, 2] + 0.12 * Z, Q), (q - 0.10 * Q[:, 2], Q), (q, Q), *([(q + rise(0.10), Q)] if P.STAND_AT else []), (q + rise(UP), Q)] for q, Q, *_ in mine]
+        tight = []
+
+        def fine(base, qs, opt) -> bool:
+            if opt % 2 and kind != "foot":
+                return False
+            if not P.STAND_AT:
+                return True
+            tight.append((free := room(ctrl, base, qs[1:3]), base.copy(), [None if q is None else q.copy() for q in qs], opt))
+            return free > ROOM  # else the forearm can catch the rack on the way in
+
         for ignore in ([name], [i.name for i in env.layout.to_unload]):
-            pl = fs.plan(ctrl, options, 2, ignore, stats := {}, tries=3000 if P.STAND_AT else 1500, anywhere=True, seed=seed,
-                         accept=(lambda base, qs, opt: opt % 2 == 0) if kind != "foot" else None)
+            pl = fs.plan(ctrl, options, 2, ignore, stats := {}, tries=3000 if P.STAND_AT else 1500, anywhere=True, seed=seed, accept=fine)
+            if pl is None and tight:  # none with that much room: the one with most
+                pl = max(tight, key=lambda f: f[0])[1:]
             if pl:
                 break
         if pl is None:
@@ -255,6 +267,8 @@ def take_out(ctrl, env, name, shape, notes, seed=0, kinds=("across", "rim", "foo
             fs.go(ctrl, q, s)
         if np.linalg.norm(g.tcp_pose(m, d, S)[0] - want) > 0.02:
             stage = "a finger landed on something"
+            at = g.tcp_pose(m, d, S)[0] - want
+            notes.append(f"{1000 * room(ctrl, base, qs[1:3]):.0f} mm from the rack as planned, stopped {np.round(1000 * at).astype(int).tolist()} mm off by {[x for f in g.FINGERS[S] for x in touched(m, d, f)]}")
         else:
             g.close_gripper(ctrl, S)
             stage = "fingers not both on it"
@@ -707,7 +721,14 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     notes.append(f"in: hand {miss * 1000:.0f} mm off, bowl pushed {moved * 1000:.0f} mm, {'closed on it' if was else 'not on it'}")
     if not g.holding(m, d, S, name):
         return "not held (loading)"
-    last = 4
+    last = 2 if P.STAND_AT and seed < 3 else 4  # there's another grip to try
+
+    def give_up() -> str:
+        """Back to the counter with it, to hold it another way next time."""
+        g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None, speed=0.10)
+        env.grip, env.no_way = "rim", env.no_way | {(name, q[2], q[3]) for q in grips if q[3] == grip[3] and abs(q[2] - grip[2]) < 16}
+        return "no way in" if to_counter(ctrl, env, name, notes) == "on counter" else "plan putting in"
+
     for again in range(last + 1):
         options, turned, cost = [], [], []
         rel = g.grasp_transform(m, d, S, name)  # it has swung in the pinch, so any way round that the arm can reach will do
@@ -720,8 +741,8 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
                     options.append([*poses, (poses[-1][0] - 0.10 * poses[-1][1][:, 2], poses[-1][1])])
                     turned.append((there, iR))
                     cost.append(max(0.0, P.STAND_TILT - t2) if P.STAND_AT else 0 if t2 == t else 1.5)  # rad of arm travel
-        if not options:
-            return "the hand would point up (loading)"
+        if not options:  # it has swung so far that no way of holding it there is left
+            return give_up() if again else "the hand would point up (loading)"
         tight = []
 
         def roomy(base, qs, opt):
@@ -745,9 +766,7 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
                 fs.go(ctrl, picked[0], 1.0)
                 ctrl.run(0.5)
                 return "no way in"
-            g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None, speed=0.10)
-            env.grip, env.no_way = "rim", env.no_way | {(name, q[2], q[3]) for q in grips if q[3] == grip[3] and abs(q[2] - grip[2]) < 16}
-            return "no way in" if to_counter(ctrl, env, name, notes) == "on counter" else "plan putting in"
+            return give_up()
         base, qs, opt = pl
         g.drive_base(ctrl, base[0], clear, base[2], speed=0.10, clear_y=clear, keep_out=al.chassis_blocked)
         fs.raise_to(ctrl, qs[0], max(3.0, np.abs(qs[0][1:] - d.qpos[ctrl.qadr[S]][1:]).max() / 0.5))
@@ -764,6 +783,8 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
         q2, Q2 = g.tcp_for_item(g.grasp_transform(m, d, S, name), turned[opt][0] + 0.001 * Z, turned[opt][1])
         goal = q2 - off, turn.T @ Q2
         path = fs.follow(al.Controller(m, d2), d2, qs[1], goal)
+        if path and any(fs.near_itself(ctrl, d2, q) for q in path):
+            path = None
         free = room(ctrl, base, path[-1:]) if path else -1.0
         if free > 0.008 or again == last:
             fs.go(ctrl, path[-1] if path else qs[2], 1.8)
@@ -772,12 +793,14 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
             there = np.linalg.norm(was[1]) < 14
             if not there:
                 notes.append(f"in: {np.linalg.norm(was[1]):.0f} mm from its place, stopped by {touched(m, d, name)}")
-            if there or again == last or not g.holding(m, d, S, name):
+            if there or not g.holding(m, d, S, name) or again == last and last == 4:
                 break
             fs.go(ctrl, qs[1], 1.0)
         # the bowl has swung in the fingers, and straightening it would turn the hand into the rack, or something was in the way: plan anew from how it hangs
         fs.go(ctrl, qs[0], 1.0)
         g.drive_base(ctrl, base[0], clear, base[2], speed=0.10, clear_y=None)
+        if again == last:  # let go here, it would lie where the next one goes
+            return give_up()
     g.open_slowly(ctrl, S, min(op + 0.004, al.hand_open(m)), seconds=1.5)
     ctrl.run(0.5)
     then = P.tilt_of(d.xmat[b].reshape(3, 3))
@@ -954,7 +977,7 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
         if vision:
             uo.rest(ctrl, robot, "r")
             look()
-        for again in range(3):
+        for again in range(5 if P.STAND_AT else 3):
             if vision and np.linalg.norm(P.pose(m, d, k)[0][:2]) > 3:
                 stage = "not seen"
                 break
