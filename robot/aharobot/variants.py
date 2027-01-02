@@ -45,7 +45,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.append(str(HERE.parent / "own"))
 OWN = os.environ.get("HOMEBOT_OWN", "0") == "1"  # our own robot in place of tall_onepost
-GRIPPERS = ("stock", "flat_pads", "grooved_pads", "wide_flat_pads", "wide_250", "wide_low", "far_tips", "clothes_jaws")
+GRIPPERS = ("stock", "flat_pads", "grooved_pads", "wide_flat_pads", "wide_250", "wide_low", "far_tips", "clothes_jaws", "belt_hand")
 WIDE = ("wide_flat_pads", "wide_250", "wide_low", "far_tips")  # those that go round a bowl
 GRIP_MU = float(os.environ.get("HOMEBOT_GRIP_MU", 0)) or None  # friction of all fingers and pads on everything, e.g. 0.5 for wet ones
 # A small lip on one finger of the right hand, to reach under the rim of an upside-down bowl and tip it up
@@ -140,13 +140,16 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
     "far_tips" keeps the stock 20 cm rails: the fingers' front 8 cm stand 3 cm further out, so they open from 6 to 18 cm and can't pinch.
     "clothes_jaws" (HYPOTHETICAL) puts a 12 cm wide, 2.5 cm deep, 8 mm thick bar on each finger of the
     right hand, to hold a folded garment along its edge; the left hand stays stock.
+    "belt_hand" is our own design (robot/cad/belt_hand), with none of the stock hand in it: opens to 126 mm, the same pads and force.
+    $HOMEBOT_HAND chooses the hand where neither the script nor the robot's name asks for another than the stock one, so it also reaches the homebot chores.
     wrist_limit (rad) widens the last joint of the stock arms from the URDF's 90 degrees.
     """
     if robot not in ROBOTS:
         raise ValueError(f"robot must be one of {tuple(ROBOTS)}, not {robot!r}")
     r = ROBOTS[robot]
     lift_extra = r.lift_extra if lift_extra is None else lift_extra
-    gripper = r.gripper if gripper is None else gripper
+    if gripper is None:
+        gripper = r.gripper if r.gripper != "stock" else os.environ.get("HOMEBOT_HAND") or "stock"
     riser = r.riser if riser is None else riser
     if gripper not in GRIPPERS:
         raise ValueError(f"gripper must be one of {GRIPPERS}")
@@ -154,7 +157,10 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
         if lift_extra or riser:
             raise ValueError("the own robot's lifts and post are in robot/own/sizes.toml")
         import model as own_model  # robot/own
+        if gripper in WIDE:
+            raise ValueError("the own robot's hands open to 126 mm; there is no wider one yet")
         spec, arm_sensors, hand_tags = own_model.spec(), False, False
+        gripper = "stock" if gripper in ("belt_hand", "flat_pads") else gripper  # its own hands, which have such pads
     else:
         spec = mujoco.MjSpec.from_file(str(HERE / r.xml))
     if lift_extra:
@@ -167,7 +173,7 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
         _arm_sensors(spec, riser, r.riser_arms if riser_arms is None else riser_arms)
     if hand_tags is None:
         hand_tags = os.environ.get("HOMEBOT_HAND_TAGS", str(int(robot.startswith("tall_onepost")))) == "1"
-    if hand_tags:
+    if hand_tags and gripper != "belt_hand":  # that one carries the markers on its own body
         _tag_holders(spec)
     with_tray = r.tray if tray is None else tray
     if with_tray:
@@ -179,6 +185,8 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
         _pads(spec, "r", size=(0.0125, 0.06, 0.004), tip=0.015, mass=0.02)
     elif gripper == "far_tips":
         _far_tips(spec)
+    elif gripper == "belt_hand":
+        _belt_hand(spec)
     elif gripper != "stock":
         _pads(spec, "r" if gripper == "wide_low" else "rl")
     if gripper == "grooved_pads":
@@ -461,6 +469,21 @@ def _pads(spec, hands="rl", size=(0.025, 0.015, 0.002), tip=0.015, mass=0.005):
             g.solimp = [0.95, 0.99, 0.001, 0.5, 2]
             g.rgba = [0.1, 0.1, 0.1, 1]
             g.mass = mass
+
+
+def _belt_hand(spec):
+    """Our own hand in place of the stock one: robot/cad/belt_hand/sim.py. Its working point, and so every chore's reach, is where the stock one's is."""
+    import importlib.util
+
+    at = importlib.util.spec_from_file_location("belt_hand_sim", HERE.parent / "cad" / "belt_hand" / "sim.py")
+    sim = importlib.util.module_from_spec(at)
+    at.loader.exec_module(sim)
+    travel = sim.data()["travel"]
+    for s in "rl":
+        sim.put_on(spec, s, f"link_{s}6", (f"link_{s}7r", f"link_{s}7l"), frame=(np.diag([-1.0, -1.0, 1.0]), [sim.data()["roll_axis_x"], 0, 0]))
+        spec.joint(f"joint_{s}7r").range = [0, travel]
+        spec.joint(f"joint_{s}7l").range = [-travel, 0]
+        spec.actuator(f"{s}_gripper").ctrlrange = [0, travel]
 
 
 def _groove(spec, middle=-0.0225, half=0.0055, deep=0.003):

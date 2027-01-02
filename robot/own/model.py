@@ -1,9 +1,9 @@
-"""The simulated model of our own robot, written from plain shapes: no meshes, and nothing of AhaRobot's.
+"""The simulated model of our own robot, written from plain shapes, with nothing of AhaRobot's.
 
     python robot/own/model.py            # weights, outsides, and how often its own parts are in each other's way
     python robot/own/model.py --picture robot.png
 
-Places, ranges and weights come from sizes.toml, the base's shapes from robot/cad/mast/sizes.py. robot/aharobot/variants.py knows this robot
+Places, ranges and weights come from sizes.toml, the base's shapes from robot/cad/mast/sizes.py, the hand from robot/cad/belt_hand. robot/aharobot/variants.py knows this robot
 as "own", with the same names of joints, actuators, cameras and bodies as the others, so that every chore takes it.
 
 Each part is drawn twice: what collides (group 3, simple and a little too big) and what is seen (group 2).
@@ -325,32 +325,15 @@ def _to6(w):
 FINGER_AT = (0.078, 0.0, 0.195)  # the finger bodies' own zero in link 6, where the older hands have it, so that pads and hooks fit any of them
 
 
-def plain_hand(spec, body, s):
-    """A stand-in until the drawn hand is ready: a box with two straight fingers, its rails across, the wrist camera above."""
-    h, m = Z.hand, Z.mass
-    f = Z.wrist.face_z
-    w, t, long = Z.room.hand_body
-    p = Part(body, f"link_{s}6")
-    p.box((-22, -22, f), (50, 22, f + 8), PRINT)
-    p.box((46, -w / 2, f + 4), (46 + t - 12, w / 2, f + 52), PRINT)
-    p.box((40, -30, f + 4), (46 + t - 12, 30, f + long - 10), PRINT)
-    p.box((h.camera_x - 26, -19, h.camera_z - 44), (h.camera_x + 4, 19, h.camera_z - 6), DARK)
-    p.weigh(m.hand - 2 * m.finger)
-    tip = h.tcp_z + 15
+def belt_hand(spec, body, s):
+    """The drawn hand, with the shapes, pads and weights of robot/cad/belt_hand."""
+    from cad.belt_hand import sim
+
+    q = sim.data()
     for k, sgn in (("r", 1), ("l", -1)):
         b = body.add_body(name=f"link_{s}7{k}", pos=FINGER_AT, quat=frame((0, 0, 1), (-1, 0, 0), (0, -1, 0)))
-        slide(b, f"joint_{s}7{k}", [0, h.open_each * MM] if sgn > 0 else [-h.open_each * MM, 0], FINGER, 40.0)
-        q = Part(b, f"link_{s}7{k}", FINGER_FRICTION)
-        o = FINGER_AT[2] / MM  # finger axes: x out of the hand, y up (away from the roll axis is down), z the way this pair opens
-        mid = (FINGER_AT[0] / MM) - h.tcp_x  # y of the fingers' middle
-        root = f + 60 - o
-        for name, x0, x1, t0, t1 in (("root", root, root + 40, 14, 14), ("blade", root + 40, tip - o - 12, 14, 8), ("tip", tip - o - 12, tip - o, 8, 3)):
-            pts = [(x, mid + e * 10, sgn * z_) for x, th in ((x0, t0), (x1, t1)) for e in (-1, 1) for z_ in (0, th)]
-            q.hull(spec, pts, (0.25, 0.27, 0.30, 1), name=f"link_{s}7{k}_{name}")
-        q.spec = spec
-        for g in q.solid:
-            g.condim, g.priority, g.solref, g.solimp = 4, 1, [0.004, 1], [0.95, 0.99, 0.001, 0.5, 2]
-        q.weigh(m.finger)
+        slide(b, f"joint_{s}7{k}", [0, q["travel"]] if sgn > 0 else [-q["travel"], 0], FINGER, 40.0)
+    sim.put_on(spec, s, body.name, (f"link_{s}7r", f"link_{s}7l"), frame=(np.diag([-1.0, -1.0, 1.0]), [q["roll_axis_x"], 0, 0]), friction=FINGER_FRICTION)
 
 
 def _hand_common(spec, body, s):
@@ -389,7 +372,7 @@ def _head(base):
 
 
 # ---------------------------------------------------------------------- everything
-def spec(hand=plain_hand) -> mujoco.MjSpec:
+def spec(hand=belt_hand) -> mujoco.MjSpec:
     """The robot, standing where its base's joints put it. hand(spec, body, side) draws one hand on link 6."""
     s = mujoco.MjSpec()
     s.modelname = "own"
