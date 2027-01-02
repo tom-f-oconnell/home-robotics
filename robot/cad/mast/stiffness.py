@@ -16,7 +16,7 @@ G = 9.81
 P3060 = Section(5.83e-4, 5.43e-8, 19.7e-8, 0.9e-8, kg_m=1.49)  # Iz: strong way, here with the beam's y up. J is a guess
 P3030 = Section(3.15e-4, 2.75e-8, 2.75e-8, 0.4e-8, kg_m=0.85)
 P2020 = Section(1.6e-4, 0.7e-8, 0.7e-8, 0.1e-8, kg_m=0.45)
-STEEL_RAIL = 1.45  # kg per m, each
+STEEL_RAIL = S.RAIL_KG_M  # kg per m, each
 PAYLOAD = 1.5  # kg in the hand
 JOINT = 2.0e4  # N m/rad, a bolted corner of T-slot bars with plates: a guess
 TYRE, CASTER = 3.0e5, 6.0e5  # N/m up and down, guesses for solid rubber

@@ -464,13 +464,13 @@ On top of the rules above.
 | Cover: two 2 x 4 ft sheets of 1/8 in [tempered hardboard](https://www.homedepot.com/p/206120948), printed corners and spring mounts, rubber flap | $55 | Est. |
 | 19 [lever switches](https://www.amazon.com/dp/B07NZZXNP9), 2 packs of 10: 13 behind the skirts and the roof's back, 3 under each arm. Fallback: [Pololu](https://www.pololu.com/product/1405), $39 | $14 | Amazon |
 | Foam strips under the arms | $10 | Est. |
-| Relays, resistors and varistors for both lifts ([details](../sim/safety/README.md)): [2 relays with sockets](https://www.amazon.com/dp/B07QXXNGHR) $12.99, [10 resistors](https://www.amazon.com/dp/B0FG25PNPX) $6.69, varistors about $9 (type not chosen) | $29 | Amazon, varistors est. |
+| Relays, resistors and varistors for both lifts ([details](../sim/safety/README.md)): [2 relays with sockets](https://www.amazon.com/dp/B07QXXNGHR) $12.99, [10 resistors](https://www.amazon.com/dp/B0FG25PNPX) $6.69, varistors about $9 (type not chosen). In the buying guide already | $29 | Amazon, varistors est. |
 | [Tower light with buzzer](https://www.adafruit.com/products/2993), 12 V | $27.50 | Shop |
 | [INA228 current sensor](https://www.sparkfun.com/sparkfun-current-sensor-ina228-qwiic.html) and an external shunt for 50 A (the board alone takes 10 A) | $25 | Partly est. |
 | Second 24 V, 40 A relay, like the emergency stop's, for the base: [pack of 2](https://www.amazon.com/dp/B089NFSP21), so one spare. Fallback: [eBay](https://www.ebay.com/itm/234848654312), $12 | $9 | Amazon |
 | [Wide camera](https://www.amazon.com/dp/B0CNCSFQC1) for the back of the base, 103 degrees across. It sits 40 cm up and looks 35 degrees down, so that it sees the floor from about 20 cm behind the base on | $19 | Amazon |
 | ESP32 board for the switches | $10 | Est. |
-| **Total** | **about $200** | |
+| **Total** | **about $200**, $170 of it not in the buying guide | |
 | With [force sensors at the arms' mounts](#what-the-force-sensors-cost-and-what-they-change) and the faster amplifier instead of the strips. In the buying guide already. It also saves $35 on the left arm's post, which isn't in this table | **about $300** | |
 
 - Factory-made safety edges start at [$94 each](https://cdn.automationdirect.com/static/specs/asosentiredges15x10assm.pdf) and need 42 N (9.4 lbf) to switch, more than I want on a pet.

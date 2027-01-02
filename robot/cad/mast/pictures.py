@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import multiprocessing
 from concurrent.futures import ProcessPoolExecutor
 
 import cad_render as cr
@@ -194,7 +195,7 @@ def job(name):
 
 
 def main():
-    with ProcessPoolExecutor() as pool:
+    with ProcessPoolExecutor(4, multiprocessing.get_context("spawn")) as pool:  # a fork of build.py can hang: it already has threads
         list(pool.map(job, ("robot", "behind", "front", "foot", "carriage", "the_head", "drawing")))
 
 

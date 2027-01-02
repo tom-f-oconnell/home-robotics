@@ -187,8 +187,8 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | Width in the ready pose | 91 cm, elbows out |
 | Height | 1.88 m |
 | Shelves it reaches | up to 1.83 m: the empty hand gets 30 cm past the front |
-| **What it costs, starting from nothing** | **$4,150 to $4,470 delivered**, est., for all four steps of the [buying guide](BUYING_GUIDE.md): $3,489 in parts, mostly at US prices, with a bigger battery, a depth camera and the parts for bench tests |
-| Not in that price | Sales tax, [the computer](#the-robots-computer-two-options) ($150 or $450), and the [cover, switches and light](docs/safety.md#parts) (about $200) |
+| **What it costs, starting from nothing** | **$3,970 to $4,090 delivered**, est., for all four steps of the [buying guide](BUYING_GUIDE.md): $3,545 in parts from shops that sell to the US, with [our own base and lifts](robot/cad/mast/README.md), not built yet, a bigger battery, a depth camera and the parts for bench tests |
+| Not in that price | Sales tax, [the computer](#the-robots-computer-two-options) ($150 or $450), and the [cover, switches and light](docs/safety.md#parts) (about $170) |
 | Low end | about $1.14k in parts at AhaRobot's Chinese prices, or $1.8k to $2.0k delivered, est., with its small battery and none of those extras |
 
 **Will it suit another kitchen?** It is meant for a first shelf from 1.40 m (the usual US
@@ -222,7 +222,7 @@ The pictures are drawn from the simulated model with [cad-render](https://github
 
 ## Parts and prices
 
-**This section is the low end:** AhaRobot's own Chinese prices and its small battery. Expect to pay more than twice as much, [$4,150 to $4,470 delivered](BUYING_GUIDE.md), when buying mostly
+**This section is the low end:** AhaRobot's own Chinese prices and its small battery. Expect to pay more than twice as much, [$3,970 to $4,090 delivered](BUYING_GUIDE.md), when buying mostly
 from US shops with the recommended extras.
 
 Stock AhaRobot costs about $990 without the computer, by its own

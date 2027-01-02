@@ -57,7 +57,7 @@ BASES = {
 # What the arm-only models leave out (kg), at 25 cm behind the front axle and 30 cm up.
 # "full" brings the stock robot, with wheels, to the paper's 51 kg (1 kWh power station, PC, battery).
 # "light" is a guess at a robot with only the 24 V battery and a small computer.
-CARGO = {"full": 22.5, "light": 6.0, "own": 32.5}  # own: brings tall_onepost to our own base's 69 kg
+CARGO = {"full": 22.5, "light": 6.0, "own": 37.5}  # own: brings tall_onepost to our own base's 74 kg
 CARGO_POS = (-0.25, 0.0, 0.30)
 TALL_EXTRA = (4.0, (-0.015, 0.0, 1.0))  # estimate: longer lift modules 2 kg, column braces 2 kg
 

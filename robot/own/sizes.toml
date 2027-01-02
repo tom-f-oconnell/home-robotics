@@ -5,11 +5,11 @@
 
 [base]
 mast_x = { v = 0.0, by = "base", why = "middle of the mast and of both lifts; robot/cad/mast/sizes.py" }
-carriage_face_y = { v = 72.45, by = "base", why = "the carriage plate's outer face, left and right; CARRIAGE_FACE there" }
+carriage_face_y = { v = 74.45, by = "base", why = "the carriage plate's outer face, left and right; CARRIAGE_FACE there" }
 carriage_z0 = { v = 245.0, by = "base", why = "the carriage plate's middle at the bottom; CARRIAGE_Z0 there" }
 lift_travel = { v = 1490.0, by = "base", why = "TRAVEL there" }
 lift_force = { v = 150.0, by = "base", why = "N, limit in the simulation so far; the motor gives more, sim/lift_drive" }
-carriage_plate = { v = [101.6, 127.0, 6.35], by = "base", why = "along x, along z, thick" }
+carriage_plate = { v = [101.6, 140.0, 6.35], by = "base", why = "along x, along z, thick" }
 carriage_bolts = { v = { x = [-42.0, 42.0], z = [-40.0, -20.0, 0.0, 20.0, 40.0], thread = "M5" }, by = "base", why = "from the plate's middle" }
 mast = { v = [76.2, 76.2, 1806.0], by = "base", why = "square tube, and its top" }
 front_x = { v = 84.0, by = "base", why = "front of the drive wheels' tyres" }
@@ -77,7 +77,7 @@ hand_body = { v = [158.0, 36.0, 93.0], by = "hands", why = "as drawn: along the 
 
 [mass]
 # What the simulated robot weighs. The sum on a carriage has to stay below the base's 2.3 kg right and 3.2 kg left (robot/cad/mast/requirements.md)
-carriage = { v = 0.75, by = "base", why = "plate, two rail blocks, belt block and screws, robot/cad/mast/tipping.py" }
+carriage = { v = 1.0, by = "base", why = "plate, two rail blocks, belt block and screws, robot/cad/mast/tipping.py" }
 sensor_mount = { v = 0.3, by = "arms", why = "robot/cad/arm_sensor.py" }
 post = { v = 0.9, by = "arms", why = "two 1 in square tubes, 24 in long" }
 upper_arm = { v = 0.80, by = "arms", why = "budget: 4 servos of 55 g, 0.2 kg of profile, prints, bearings" }
@@ -87,5 +87,5 @@ wrist_5 = { v = 0.08, by = "arms", why = "the same" }
 hand = { v = 0.483, by = "hands", why = "as drawn, with the camera (15 g), markers and both fingers: 223 g are bought parts. Above the 0.28 first guessed. Its middle is 94 mm along from the wrist. Each 100 g costs the wrist about 0.1 N·m" }
 finger = { v = 0.058, by = "hands", why = "each with its two carriages, part of the hand's" }
 head = { v = 0.30, by = "base", why = "OAK-D 115 g, two servos, bracket" }
-base = { v = 61.6, by = "base", why = "everything but arms, carriages and head: robot/cad/mast/tipping.py lists it part by part. 9.1 of it are weight plates, 9.6 the battery" }
-base_centre = { v = [-212.0, 0.0, 329.0], by = "base", why = "its centre of mass, lifts not counted" }
+base = { v = 66.5, by = "base", why = "everything but arms, carriages and head: robot/cad/mast/tipping.py lists it part by part. 9.1 of it are weight plates, 9.6 the battery, 7.3 the two lift rails" }
+base_centre = { v = [-212.0, 0.0, 348.0], by = "base", why = "its centre of mass, lifts not counted" }

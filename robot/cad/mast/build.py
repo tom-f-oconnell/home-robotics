@@ -64,12 +64,12 @@ def plates():
     p["wheel_plate"] = (wheel, 2, "y", (S.RAIL_Y + 15, -S.RAIL_Y - 15 - T), [], "drill the axle's hole to YOUR motor's axle")
     c, half = S.CARRIAGE_W / 2, S.CARRIAGE_L / 2
     mid = (S.BLOCK_GAP + S.BLOCK_L) / 2
-    b = S.BLOCK_HOLES / 2
-    block = [(i * b, k * mid + j * b, M4) for k in (-1, 1) for i in (-1, 1) for j in (-1, 1)]
+    b, c2 = S.BLOCK_HOLES[0] / 2, S.BLOCK_HOLES[1] / 2
+    block = [(S.RAIL_X + i * b, k * mid + j * c2, M5) for k in (-1, 1) for i in (-1, 1) for j in (-1, 1)]
     arm = [(s * S.ARM_X, k * S.ARM_DZ, 4.2) for s in (-1, 1) for k in (-2, -1, 0, 1, 2)]
     belt = [(33.0, k * 10.0, M5) for k in (-1, 1)]
     car = Flat("carriage_plate", -c, c, -half, half, T, holes=block + arm + belt)
-    p["carriage_plate"] = (car, 2, "y", (S.CARRIAGE_IN, -S.CARRIAGE_IN - T), [(x, z) for x, z, _ in block + belt], "tap the ten outer holes M5; sink the M4 and the two belt holes on the arm's side: on this face of one plate and on the back of the other")
+    p["carriage_plate"] = (car, 2, "y", (S.CARRIAGE_IN, -S.CARRIAGE_IN - T), [(x, z) for x, z, _ in block + belt], "tap the ten outer holes M5; sink the ten others on the arm's side: on this face of one plate and on the back of the other")
     return p
 
 
@@ -161,17 +161,17 @@ def carriage(side, lift=0.0):
     s = stand(f, "y", y, zc)
     outer = side * S.CARRIAGE_FACE
     n = 8
-    s = sink(s, "y", outer, [(x, z + zc) for x, z in sunk[:n]], M4 / 2, RING["M4"], -side)
+    s = sink(s, "y", outer, [(x, z + zc) for x, z in sunk[:n]], M5 / 2, RING["M5"], -side)
     s = sink(s, "y", outer, [(x, z + zc) for x, z in sunk[n:]], M5 / 2, RING["M5"], -side)
     out = {"carriage plate": ("plate", s)}
     for k in (-1, 1):
         z = zc + k * (S.BLOCK_GAP + S.BLOCK_L) / 2
-        a, b = sorted((side * (HALF + 4.3), side * S.CARRIAGE_IN))
+        a, b = sorted((side * (HALF + S.BLOCK_UNDER), side * S.CARRIAGE_IN))
         g, h = sorted((side * HALF, side * (HALF + S.RAIL_H + 0.5)))
-        out[f"rail block {'upper' if k > 0 else 'lower'}"] = ("bought", box(-17, 17, a, b, z - S.BLOCK_L / 2, z + S.BLOCK_L / 2) - box(-S.RAIL_W / 2 - 0.3, S.RAIL_W / 2 + 0.3, g, h, z - 60, z + 60))
+        out[f"rail block {'upper' if k > 0 else 'lower'}"] = ("bought", box(S.RAIL_X - S.BLOCK_W / 2, S.RAIL_X + S.BLOCK_W / 2, a, b, z - S.BLOCK_L / 2, z + S.BLOCK_L / 2) - box(S.RAIL_X - S.RAIL_W / 2 - 0.3, S.RAIL_X + S.RAIL_W / 2 + 0.3, g, h, z - 60, z + 60))
     back = S.MOTOR_Y + S.PULLEY_R + 1.0  # the belt's smooth side
     a, b = sorted((side * back, side * S.CARRIAGE_IN))
-    lump = box(19.5, 46, a, b, zc - 30, zc + 30)
+    lump = box(20.5, 45.9, a, b, zc - 30, zc + 30)
     for k in (-1, 1):
         lump -= cyl_y(2.1, min(a, b) - 1, max(a, b) + 1, 33, zc + k * 10)
     out["belt block"] = ("make", lump)
@@ -229,7 +229,9 @@ def parts(lifts=(0.0, 0.0), plates_on=S.PLATES, pan=0.0, tilt=0.0):
     add("mast", t, "tube", "mast")
     for s, n in ((1, "left"), (-1, "right")):
         a, b = sorted((s * HALF, s * (HALF + S.RAIL_H)))
-        add(f"rail {n}", box(-S.RAIL_W / 2, S.RAIL_W / 2, a, b, S.MRAIL_Z0, S.MRAIL_Z1), "rail", "mast")
+        add(f"rail {n}", box(S.RAIL_X - S.RAIL_W / 2, S.RAIL_X + S.RAIL_W / 2, a, b, S.MRAIL_Z0, S.MRAIL_Z1), "rail", "mast")
+        a, b = sorted((s * (HALF + 0.2), s * (HALF + 28)))
+        add(f"home switch {n}", box(-30, -20, a, b, 130, 146), "bought", "mast")  # a lever switch on a printed angle, pressed by the carriage at its lowest place
         for k, (kind, shape) in belt_parts(s, 0).items():
             add(f"{k} {n}", shape, kind, "mast")
         for k, (kind, shape) in carriage(s, lifts[0 if s > 0 else 1]).items():
@@ -292,6 +294,8 @@ def parts(lifts=(0.0, 0.0), plates_on=S.PLATES, pan=0.0, tilt=0.0):
         for i in range(k):
             a, b = sorted((s * (inner - i * S.PLATE_T), s * (inner - (i + 1) * S.PLATE_T + 0.3)))
             add(f"weight plate {n} {i + 1}", cyl_y(S.PLATE_D / 2, a, b, S.PLATE_X, S.PLATE_Z) - cyl_y(12.7, a - 1, b + 1, S.PLATE_X, S.PLATE_Z), "weight", "battery")
+    dx, dy, dz = S.BALLAST
+    add("steel bar", box(S.BALLAST_X - dx / 2, S.BALLAST_X + dx / 2, -dy / 2, dy / 2, z1 - dz, z1) - cyl_z(4.1, z1 - 20, z1 + 1, S.BALLAST_X, -20) - cyl_z(4.1, z1 - 20, z1 + 1, S.BALLAST_X, 20), "steel", "battery")
     # electronics, on three boards
     ply = 9.0
     e = S.ELECTRONICS
@@ -381,13 +385,14 @@ def cut_list():
         ("Middle and rear beam", "3030 T-slot bar, 500 mm", 2, f"{S.CROSS_L:.0f}", "tap both ends M8, 25 deep"),
         ("Front beam", "3060 T-slot bar, 500 mm", 1, f"{S.CROSS_L:.0f}", "tap both holes of both ends M8, 25 deep"),
         ("Rear axle's beam", "3060 T-slot bar, 500 mm", 1, "456", "see rear_axle"),
-        ("Mast", "3 x 3 x 1/8 in square tube, 6 ft", 1, f"{S.TUBE_Z1 - S.TUBE_Z0:.0f}", "holes for the plates: drill through the plates; M4 threads for the rails: drill through the rails"),
+        ("Mast", "3 x 3 x 1/8 in square tube, 6 ft", 1, f"{S.TUBE_Z1 - S.TUBE_Z0:.0f}", "holes for the plates: drill through the plates; M5 threads for the rails: drill through the rails"),
         ("Struts' bracket", "the mast's offcut", 1, "60", "saw in half along its length, one U is enough; 6.6 mm hole through both sides, 24.9 mm from the base and in the middle"),
         ("Strut", "2020 T-slot bar, 600 mm", 2, f"{strut_bar:.0f}", "tap both ends M6, 25 deep"),
-        ("Linear rail HGR15", "1,700 or 1,800 mm", 2, f"{S.MRAIL_Z1 - S.MRAIL_Z0:.0f}", "abrasive disc; take the same amount off both"),
+        ("Linear rail HGR20", "2,000 mm", 2, f"{S.MRAIL_Z1 - S.MRAIL_Z0:.0f}", "abrasive disc; take the same amount off both"),
         ("Axle clamp", "1 x 2 in 6061 bar", 2, f"{BLOCK_Z1 - WHEEL_PLATE[2]:.0f}", "axle hole to your motor, 28 mm from the bottom; saw a slit from the bottom into it; 6.6 mm hole across below the axle; M8 threads for the plate"),
-        ("Belt block", "5/8 x 1-1/4 in 6061 bar", 2, "60", "two M5 threads and two M4 threads"),
+        ("Belt block", "3/4 x 1 in 6061 bar", 2, "60", "two M5 threads and two M4 threads"),
         ("Hanger", "1/8 x 1-1/2 in steel bar, 3 ft", 2, f"{hanger:.0f}", f"bend to a U, {(S.CROSS_X[0] - 15) - (S.CROSS_X[1] + 15):.0f} wide and {S.RAIL_Z1 - 2 - S.FOOT_Z0:.0f} high outside"),
+        ("Steel bar at the back", "1-1/2 x 1 in hot-rolled steel bar", 1, f"{S.BALLAST[1]:.0f}", "two M8 threads 20 mm either side of the middle; hangs under the rear axle's bearing plate"),
         ("Foot sleeve", "12 mm tube, 8.4 mm or more inside", 6, f"{S.TUBE - 2 * S.WALL:.1f}", "file to length so that it just slides into the mast"),
         ("Foot spacer", "12 mm tube", 1, f"{S.TUBE:.1f}", ""),
         ("Wheel plate's spacer", "16 mm tube, 8.4 mm inside", 2, "30", ""),

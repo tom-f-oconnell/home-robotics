@@ -23,7 +23,7 @@ The wheeled base, the mast with both arms' lifts, and the camera's head, drawn f
 | Height, lifts down, camera level | 1.92 m (1.94 m when it looks up) | at most 1.95 m |
 | Lift travel | 1,490 mm | 1,550 mm was asked: see [below](#what-is-different-from-before) |
 | Air under it | 50 mm | 50 mm |
-| Weight, with battery, weight plates and estimated arms | 69 kg (152 lb) | |
+| Weight, with battery, weight plates and estimated arms | 74 kg (163 lb) | |
 
 ### Does it stand?
 
@@ -31,11 +31,11 @@ The slope at which it falls over, both arms stretched out at the top with 1.5 kg
 
 | Weight plates | Forwards | Left | Right | Backwards | Driving, arms folded |
 | --- | --- | --- | --- | --- | --- |
-| none, 60 kg (132 lb) | 10 | 12 | 12 | 25 | 23 |
-| two of 5 lb | 12 | 12 | 13 | 26 | 25 |
-| **four of 5 lb (chosen)** | **13** | **13** | **14** | **27** | **27** |
+| none, 65 kg (143 lb) | 11 | 12 | 12 | 25 | 23 |
+| two of 5 lb | 12 | 13 | 13 | 26 | 25 |
+| **four of 5 lb (chosen)** | **14** | **13** | **14** | **27** | **26** |
 
-That is as good as the [earlier base](../../../docs/base-layout.md). It is a static sum for a rigid robot: soft tyres, swaying and a push from a person aren't in it. Weigh the real robot before trusting it, and lower the arms before driving.
+A steel bar of 2.3 kg (5.1 lb) between the two rear beams makes up for the rails high up; without it, it falls forwards at under 13. That is as good as the [earlier base](../../../docs/base-layout.md). It is a static sum for a rigid robot: soft tyres, swaying and a push from a person aren't in it. Weigh the real robot before trusting it, and lower the arms before driving.
 
 ### How stiff is it?
 
@@ -43,12 +43,12 @@ Beams, with both arms stretched and the lifts at the top. The arms themselves an
 
 | On a hard floor | This mast | Two bought 45 mm belt slides, tied together, with the same struts (sections guessed) |
 | --- | --- | --- |
-| Hand moves under 1.5 kg (3.3 lb), arms forwards / sideways | 1.3 / 2.1 mm | 2.5 / 1.5 mm |
+| Hand moves under 1.5 kg (3.3 lb), arms forwards / sideways | 1.3 / 2.2 mm | 2.5 / 1.5 mm |
 | Hand moves when pushed sideways with 20 N (4.5 lbf) | 3.9 mm | 27.5 mm |
-| Hands move when braking at 2.2 m/s² | 2.1 mm | 3.2 mm |
-| Slowest sway | 4.1 Hz | 2.0 Hz |
+| Hands move when braking at 2.2 m/s² | 2.3 mm | 3.3 mm |
+| Slowest sway | 4.0 Hz | 2.0 Hz |
 
-On tyres (stiffness guessed) the mast sways at 3.0 Hz, and 20 N (4.5 lbf) moves the hand 6.5 mm.
+On tyres (stiffness guessed) the mast sways at 2.9 Hz, and 20 N (4.5 lbf) moves the hand 6.5 mm.
 
 ### Is it strong enough?
 
@@ -61,20 +61,20 @@ By hand formulas. A crash is 200 N (45 lbf) level at the left hand, as high as i
 | Foot plate's T-nuts, crash | 1.7x | **Their hold in a light profile is a guess: test one.** The robot would tip before this load is reached |
 | Axle clamp, motor at its peak | 1.9x | The flat on the axle against a set screw adds to it |
 | Wheel motor's axle, jolt | 2.3x | Its steel is a guess |
-| Rails' M4 screws, arm hits something | 2.7x | |
-| Everything else | 2.9x or more | Mast 17x, struts 17x, belt 4.5x |
+| Rails' M5 screws, arm hits something | 2.7x | |
+| Everything else | 2.8x or more | Mast 17x, struts 17x, belt 4.5x |
 
 `python -m robot.cad.mast.strength` prints all of them.
 
 ### Thresholds and mats
 
-Driven over common thresholds in [simulation](../../../sim/base_rolling/README.md#our-own-base), at 69 kg (152 lb) and with the earlier robot's arms on top. What decides is how hard the wheel motors turn:
+Driven over common thresholds in [simulation](../../../sim/base_rolling/README.md#our-own-base), at 74 kg (163 lb) and with the earlier robot's arms on top. What decides is how hard the wheel motors turn:
 
 | Each motor gives | Tallest square edge at 0.3 m/s, and at 0.1 m/s | 1/2 in oak or bevelled | 3/4 in bevelled |
 | --- | --- | --- | --- |
 | 5 N·m | 13 mm, none | only at 0.3 m/s | stuck forwards |
-| 7.5 N·m | 18 mm, 11 mm | only at 0.3 m/s | only at 0.3 m/s |
-| **10 N·m** | **22 mm, 14 mm** | **yes** | **yes** |
+| 7.5 N·m | 17 mm, 10 mm | only at 0.3 m/s | only at 0.3 m/s |
+| **10 N·m** | **21 mm, 14 mm** | **yes** | **yes** |
 
 **So the motor board has to allow 10 N·m for a moment**, about 20 A in the winding at the 0.52 N·m per amp that ODrive's guide gives for these motors. A new one states 5 N·m for long and 10 at its peak. Measure it with a spring scale on the first wheel.
 A 1-1/16 in outside threshold stops it in every case. The smaller wheels on the lighter earlier base reached 17 to 18 mm.
@@ -84,7 +84,7 @@ A 1-1/16 in outside threshold stops it in every case. The smaller wheels on the 
 ![The head](../../../docs/img/mast_head.png)
 
 The camera sits in front of the mast, not on it, so it can look down to the floor right in front of the cover. It nods from 75 degrees down to 30 up and turns 90 degrees each way without touching the mast.
-With both hands working at a counter, a table or the floor, the arms hide 4 to 5% of the picture, and at most 8% at any two lift heights. Turned more than about 40 degrees left, the left arm's post can stand in the way while that lift is high.
+With both hands working at a counter, a table or the floor, the arms hide 4 to 5% of the picture, and at most 7% at any two lift heights. Turned more than about 40 degrees left, the left arm's post can stand in the way while that lift is high.
 
 ## Making it
 
@@ -99,13 +99,14 @@ With both hands working at a counter, a table or the floor, the arms hide 4 to 5
 | Middle and rear beam | 3030 T-slot bar, 500 mm | 2 | 360 | tap both ends M8, 25 deep |
 | Front beam | 3060 T-slot bar, 500 mm | 1 | 360 | tap both holes of both ends M8, 25 deep |
 | Rear axle's beam | 3060 T-slot bar, 500 mm | 1 | 456 | see rear_axle |
-| Mast | 3 x 3 x 1/8 in square tube, 6 ft | 1 | 1706 | holes for the plates: drill through the plates; M4 threads for the rails: drill through the rails |
+| Mast | 3 x 3 x 1/8 in square tube, 6 ft | 1 | 1706 | holes for the plates: drill through the plates; M5 threads for the rails: drill through the rails |
 | Struts' bracket | the mast's offcut | 1 | 60 | saw in half along its length, one U is enough; 6.6 mm hole through both sides, 24.9 mm from the base and in the middle |
 | Strut | 2020 T-slot bar, 600 mm | 2 | 588 | tap both ends M6, 25 deep |
-| Linear rail HGR15 | 1,700 or 1,800 mm | 2 | 1634 | abrasive disc; take the same amount off both |
+| Linear rail HGR20 | 2,000 mm | 2 | 1655 | abrasive disc; take the same amount off both |
 | Axle clamp | 1 x 2 in 6061 bar | 2 | 88 | axle hole to your motor, 28 mm from the bottom; saw a slit from the bottom into it; 6.6 mm hole across below the axle; M8 threads for the plate |
-| Belt block | 5/8 x 1-1/4 in 6061 bar | 2 | 60 | two M5 threads and two M4 threads |
+| Belt block | 3/4 x 1 in 6061 bar | 2 | 60 | two M5 threads and two M4 threads |
 | Hanger | 1/8 x 1-1/2 in steel bar, 3 ft | 2 | 556 | bend to a U, 323 wide and 123 high outside |
+| Steel bar at the back | 1-1/2 x 1 in hot-rolled steel bar | 1 | 305 | two M8 threads 20 mm either side of the middle; hangs under the rear axle's bearing plate |
 | Foot sleeve | 12 mm tube, 8.4 mm or more inside | 6 | 69.9 | file to length so that it just slides into the mast |
 | Foot spacer | 12 mm tube | 1 | 76.2 |  |
 | Wheel plate's spacer | 16 mm tube, 8.4 mm inside | 2 | 30 |  |
@@ -115,7 +116,7 @@ With both hands working at a counter, a table or the floor, the arms hide 4 to 5
 | Foot front | 1/4 in 6061 plate | 1 | 101.6 x 205.0 | cut the two upper corners off |
 | Top plate | 1/4 in 6061 plate | 2 | 101.6 x 108.0 | cut the two lower corners off |
 | Wheel plate | 1/4 in 6061 plate | 2 | 101.6 x 119.0 | drill the axle's hole to YOUR motor's axle |
-| Carriage plate | 1/4 in 6061 plate | 2 | 101.6 x 127.0 | tap the ten outer holes M5; sink the M4 and the two belt holes on the arm's side: on this face of one plate and on the back of the other |
+| Carriage plate | 1/4 in 6061 plate | 2 | 101.6 x 140.0 | tap the ten outer holes M5; sink the ten others on the arm's side: on this face of one plate and on the back of the other |
 
 **Check two things on your own parts before drilling:** the axle of your wheel motors (makers differ; drawn for 16 mm) and the head's servos and camera (their boxes are from drawings, the camera's thickness is a guess).
 
@@ -128,15 +129,16 @@ With both hands working at a counter, a table or the floor, the arms hide 4 to 5
 | [3030 T-slot bar, 500 mm, pack of 4](https://www.amazon.com/dp/B0DP27149R) | 1 | $39 | Seen |
 | [3060 T-slot bar, 500 mm, pack of 2](https://www.amazon.com/dp/B0FKB7XRXG), one for the rear axle | 1 | $40 | Seen |
 | Square tube, 6061-T6, 3 x 3 x 1/8 in, 6 ft, the mast. OnlineMetals, product 18020, $12.24 a foot | 1 | $73 | Seen |
-| HGR15 rails, 1,700 or 1,800 mm in one piece, with four HGH15CA blocks. **Find these first:** the cheap sets I saw priced stop short or were [out of stock](https://www.ebay.com/itm/402754263172) at this length | 1 set | $110 | Est. |
+| **Order first:** [HGR20 rails, 2,000 mm, two with four HGH20CA blocks](https://www.vevor.com/linear-guide-rail-c_10531/vevor-linear-rail-guide-kit-hgr20-2pcs-2000-mm-78-74-inch-linear-motion-rails-and-4pcs-bearing-slide-blocks-anti-rust-and-high-precision-kit-for-diy-cnc-routers-lathes-mills-3d-printers-p_010347443641). In stock on 2027-01-02 | 1 set | $130 | Seen |
+| Two small lever switches, the lifts' home position | 1 set | $7 | Est. |
 | [NEMA 23 stepper, 3 N·m, 4.2 A, 10 mm shaft](https://www.omc-stepperonline.com/nema-23-stepper-motor/e-series-nema-23-bipolar-1-8deg-3-0-nm-425oz-in-4-2a-57x57x113mm-4-wires.html) (23HE45-4204S), from the US warehouse | 2 | $55 | Seen |
 | HTD 5M pulley, 15 teeth, 10 mm wide, 10 mm bore | 2 | $24 | Seen |
 | HTD 5M belt, 10 mm, polyurethane, 2 x 3.7 m; two smooth idlers on M8; two rigid 10 to 10 mm couplings; two KFL000 bearings | 1 set | $59 | Est. |
 | 2020 bar, 600 mm (2), M6 rod ends, 2 left-hand and 2 right-hand if you can | 1 set | $27 | Est. |
 | 6.5 in hoverboard motors with hall sensors, 36 V, used, from eBay | 2 | $80 | Seen, $24 to $40 each |
-| 1/4 in 6061 plate and 1 x 2 in bar, small tube, 10 mm rod, steel bar, plywood | 1 set | $95 | Est., uncut |
+| 1/4 in 6061 plate and 1 x 2 in bar, small tube, 10 mm rod, steel bar, plywood | 1 set | $103 | Est., uncut |
 | M4 to M8 screws, nuts and T-nuts, corner brackets | 1 set | $45 | Est. |
-| **Total** | | **about $650** | |
+| **Total** | | **about $680** | |
 | [Rear axle](../rear_axle/README.md) and its casters, [weight plates](../../../BUYING_GUIDE.md#frame-wheels-and-head), battery strap | | as before | |
 
 **What it replaces:** the two belt slides, the wheel motors and forks, all profile, and the braces, $540 before freight, or about $650 with the 40% duty on the $280 of it that only Chinese shops sell. So the price is
@@ -155,7 +157,7 @@ about the same, as far as estimates can tell. What changes is that nothing has t
 | --- | --- | --- | --- | --- |
 | 24 V 50 Ah | $189 to $268 | 9 / 13 h | 50 A | 13 degrees |
 | [Two 12 V 30 Ah](https://www.dchousepower.com/products/12v-30ah-deep-cycle-lifepo4-low-temp-protection-battery) | $180 | 5.4 / 8 h | 30 A | 12, or 13.5 with two more plates ($16) |
-| [Two 12 V 20 Ah](https://www.ebay.com/itm/389364698531) | $90 | 3.6 / 5.3 h | 20 A by similar ones | 11, or 13 with two more plates |
+| [Two 12 V 20 Ah](https://www.ebay.com/itm/389364698531) | $90 | 3.6 / 5.3 h | 20 A by similar ones | 12, or 13 with two more plates |
 
   The motors may pull 30 A for a moment ([estimate](../../../sim/power/README.md)), so the 20 Ah pair could switch itself off. `python -m robot.cad.mast.cheaper` has the sums.
 
@@ -163,16 +165,16 @@ about the same, as far as estimates can tell. What changes is that nothing has t
 
 1. **Frame.** Drill the side rails, tap the cross beams' ends, and screw them together: front beam on edge. Measure both diagonals; they must agree within 1 mm.
 2. **Wheels.** Bolt an axle clamp to each wheel plate, push the motor's axle in and close the clamp. Each plate is held by one T-nut in the side rail and two screws into the front beam's end.
-3. **Mast.** Lay the tube on a table. Clamp a rail to one face, 72 mm above the tube's lower end, and line it up with the tube's edge within 0.2 mm all along. Drill and tap M4 through its holes, a few at a time, from the middle outwards.
+3. **Mast.** Lay the tube on a table. Clamp a rail to one face, 60 mm above the tube's lower end and 3 mm behind the face's middle, and line it up with the tube's edge within 0.2 mm all along. Drill and tap M5 through its holes, a few at a time, from the middle outwards.
    Do the other side the same way. The blocks must run with one finger.
 4. **Foot.** Put the sleeves inside the tube and bolt the two foot plates on, with the spacer at the bottom. The front plate carries the two bearings, the back one the motors.
-5. **Lift drives.** Coupling, pulley and shaft go between the plates. The pulley sits 26 mm in front of the mast's middle, so half the belt runs inside the tube.
+5. **Lift drives.** Coupling, pulley and shaft go between the plates. A lever switch on a printed angle sits below each rail, so that the carriage presses it at its lowest place. The pulley sits 26 mm in front of the mast's middle, so half the belt runs inside the tube.
 6. **Carriages and belts.** Screw a plate to its two blocks. Lay the belt round the pulley, up the tube, over the idler, and clamp both ends to the block on the carriage. Push the idler's bolt up in its slot until the belt gives about 15 mm when you press halfway up with 0.5 kg (1.1 lb), then tighten. That is about 130 N (29 lbf).
 7. **Stand it up.** Bolt the back foot plate to the front beam with four M8 T-nuts. Hold the mast while you fit both struts, then turn their rod ends until a level says plumb both ways. Lock the nuts.
-8. **Rear axle,** as on [its page](../rear_axle/README.md): its two bearings sit on the rear and middle beams.
+8. **Rear axle,** as on [its page](../rear_axle/README.md): its two bearings sit on the rear and middle beams. Screw the steel bar under its bearing plate.
 9. **Battery and weight plates.** Bend the two hangers and hang them between front and middle beam, then floor, cleat, battery and strap. Two weight plates go on the inside of each side rail on a long M8 bolt with a T-nut and a wide washer.
 10. **Boards, wiring, cover.** Then the head: the socket slides into the top of the mast with the pan servo in it.
-11. **Before an arm goes on:** lift each carriage to the top by hand, hold it, switch the power off, and lower 5 kg (11 lb) on a rope once to see that the relay slows it.
+11. **Before an arm goes on:** lift each carriage to the top by hand, hold it, switch the power off, and load it with 5 kg (11 lb) and something soft below, to see that the relay slows it.
 
 ![The base from behind](../../../docs/img/mast_base.png)
 ![The lifts' drive](../../../docs/img/mast_foot.png)
@@ -192,7 +194,8 @@ about the same, as far as estimates can tell. What changes is that nothing has t
 | Cover | 13 switches, front and rear cameras: [safety plan](../../../docs/safety.md). The roof needs a hump where the struts go through |
 
 - **Cables to the head** go up inside the tube, between the belts, in a sleeve tied to the back wall. Cables to the arms hang in a loop from the top, as before.
-- **Resistors when power goes:** with the heavier parts here, 4.7 ohm still slows either arm to 0.32 m/s or less, loaded. One case fails in the calculation: a lift without any friction whose motor is also 15% weaker than its data sheet, with the left arm loaded. Hence step 11.
+- **Resistors when power goes:** 4.7 ohm slows either arm to 0.2 m/s, loaded. **Little is to spare with the left arm:** if its motor is 15% weaker than its data sheet, the arm falls with 1.5 kg (3.3 lb) in the hand, unless the lift has about 9 N (2.0 lbf) of friction
+  (seals, belt and bearings may give 5 to 10, a guess). Hence step 11. If it falls there, take a stronger motor.
 
 ## What is different from before
 
@@ -205,7 +208,8 @@ about the same, as far as estimates can tell. What changes is that nothing has t
 - Whether cheap 3030 profile holds a T-nut at 3,000 N (674 lbf), as assumed.
 - The stiffness of tyres, blocks and bolted corners, so the sway is only roughly right.
 - How much play the head's servos have. If the picture jumps, an elastic band pulling the head to one side takes it out.
-- HGR15 rails are sold in many qualities. Ask for 1,800 mm in one piece.
+- The rails' shop doesn't give the blocks' size. The drawing uses HIWIN's: 77.5 x 44 mm, 30 mm high with the rail, M5 holes 32 x 36 mm apart. Measure yours before drilling.
+- The chores on this base: they are being tried on a model of it.
 
 ## Sources, tries and choices
 
@@ -213,11 +217,12 @@ about the same, as far as estimates can tell. What changes is that nothing has t
   The rear axle, battery mount, cover and foam are our own earlier designs, now fitted to this frame.
 - **Makers' data:** HIWIN's catalogue for rails and blocks, Gates' tables for the belt's strength, StepperOnline for the motor, Luxonis for the camera, Feetech for the servo, and [ODrive's guide](https://docs.odriverobotics.com/v/0.5.5/hoverboard.html) for hoverboard motors.
 - **Nothing was taken** from other open robot designs.
-- **Tried and dropped:** two bought slides (they twist, and the only US ones were $392 to $732 each, the cheapest too short), two 40 mm profiles side by side (4.6 times less stiff, heavier), a mast without struts, side rails on edge (3060: a little stiffer, but a turned caster would hit them), lower struts (they hit the battery),
+- **Tried and dropped:** 15 mm rails, which are 2.5 kg (5.5 lb) lighter and strong enough, but cost [$406 for the pair](https://motionconstrained.com/store/hiwin-linear-guides/hiwin-hg-series-linear-guides/hg-rails-only/hiwin-hg15-linear-guides/) with blocks, cut to length in the US (the cheap sets stop short or were sold out); two bought slides (they twist, and the only US ones were $392 to $732 each, the cheapest too short), two 40 mm profiles side by side (4.6 times less stiff, heavier), a mast without struts, side rails on edge (3060: a little stiffer, but a turned caster would hit them), lower struts (they hit the battery),
   two weight plates instead of four (falls at 12 degrees), and a camera on top of the mast (the mast hides the floor).
 
 ```bash
 python -m robot.cad.mast.build --pictures   # parts, check, cut/, mast.step, pictures
+python -m robot.cad.mast.steps              # the buying guide's pictures of steps 2 to 4
 python -m robot.cad.mast.stiffness          # also strength, tipping, cover, view, cheaper
 python -m pytest tests/test_mast.py
 ```

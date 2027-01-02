@@ -17,7 +17,7 @@ G = 9.81
 AXLE_X, TRAIL = S.AXIS_X / 1000, 0.035
 CASTER_Y, PIVOT_Z, STOP = S.CASTER_Y / 1000, S.SHAFT_Z / 1000, np.radians(4)
 TRACK = S.WHEEL_Y / 1000
-CARRIAGE_KG = 0.75  # plate, two rail blocks, belt block, screws
+CARRIAGE_KG = 1.0  # plate, two rail blocks, belt block, screws; 0.6 of it the blocks
 WAYS = {"forwards": 0, "left": 90, "right": -90, "backwards": 180}
 
 
@@ -45,7 +45,7 @@ def parts(plates=S.PLATES):
     bx = (S.BATTERY_X1 - S.BATTERY[0] / 2) / 1000
     out = {
         "mast tube": (2.504 * L, (0, 0, mid)),  # c
-        "two rails": (2 * 1.45 * (S.MRAIL_Z1 - S.MRAIL_Z0) / 1000, (0, 0, z(S.MRAIL_Z0, S.MRAIL_Z1))),  # m, 1.45 kg/m
+        "two rails": (2 * S.RAIL_KG_M * (S.MRAIL_Z1 - S.MRAIL_Z0) / 1000, (0, 0, z(S.MRAIL_Z0, S.MRAIL_Z1))),  # m, 2.21 kg/m
         "belts and cables on the mast": (0.9, (0, 0, mid)),  # e
         "mast top, idlers, head, camera, light": (1.6, (0, 0, 1.85)),  # e
         "foot plates, shafts, bearings": (2.2, (0, 0, 0.15)),  # c and e
@@ -61,6 +61,7 @@ def parts(plates=S.PLATES):
         "computer, drivers, converter, fuses, wires": (4.0, (-0.33, 0, 0.30)),  # e
         "cover": (4.0, (-0.28, 0, 0.22)),  # e
     }
+    out["steel bar at the back"] = (S.BALLAST_KG, (S.BALLAST_X / 1000, 0, (S.RAIL_Z1 - S.BALLAST[2] / 2) / 1000))  # c
     if plates:
         out[f"{plates} weight plates"] = (plates * S.PLATE_KG, (S.PLATE_X / 1000, 0, S.PLATE_Z / 1000))
     return out
