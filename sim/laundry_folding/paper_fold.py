@@ -113,6 +113,9 @@ class PaperEpisode(fg.Episode):
         self._edges = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
         self.states = [self.cloth().copy()]
 
+    highest = 0.12  # m. Every turn doubles a pile's height, but the lower layers give way: on cloth a T-shirt turned over twice was 13 cm high where
+    # it was worst (hal, adult56b_top_tall), and this check had trousers 88 cm high, which the camera took for twice as long as they were
+
     def _make_sim(self, v, device, substeps, bend):
         return PaperSim(v, self._given.triangles)
 
@@ -144,6 +147,9 @@ class PaperEpisode(fg.Episode):
         top = v[:, 2].max()
         v[move, :2] -= 2 * far[move, None] * n
         v[move, 2] = 2 * (top + LAYER / 2) - v[move, 2]
+        high = v[:, 2].max() - fg.TT
+        if high > self.highest:
+            v[:, 2] = fg.TT + (v[:, 2] - fg.TT) * self.highest / high
         self.states.append(v.copy())
         super().release(at, floor, **kw)
 

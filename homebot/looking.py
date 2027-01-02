@@ -265,12 +265,13 @@ def wrist(ctx, hand, item, poses=(), go=None) -> bool:
 
 
 def in_hand(ctx, hand, tool, lines, reach=0.006, turn=math.radians(6), least=0.45) -> bool:
-    """Correct how the tool lies in the hand, from that hand's own camera. lines: outlines of it that show there."""
+    """Correct how the tool lies in the hand, from that hand's own camera. lines: outlines of it that show there.
+    The fingers closed on it, so it can't be far off: a place some mm away has to fit clearly better (once a wrong one 6 mm away won)."""
     if not seeing(ctx):
         return True
     w = ctx.world
     before, (p, R) = w.miss(tool), w.pose(tool)
-    f = outlines.slide([w.see(cam(hand))], lines, p, R, reach=reach, turn=turn, step=0.001)
+    f = outlines.slide([w.see(cam(hand))], lines, p, R, reach=reach, turn=turn, step=0.001, judge=lambda q: -60.0 * float(np.linalg.norm(q - p)))
     ok = f is not None and f.share > least
     if ok:
         w.place(tool, f.pos, outlines.turned(R, f.yaw))

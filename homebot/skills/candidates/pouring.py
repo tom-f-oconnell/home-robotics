@@ -16,6 +16,7 @@ from homebot.skills.manipulation import carried_bodies, drive, grasp_tcp, holdin
 UP = np.array([0.0, 0.0, 1.0])
 OTHER = {"left": "right", "right": "left"}
 DISTS = (0.55, 0.50, 0.60, 0.45, 0.65, 0.70, 0.40)  # shoulder to work, in the order tried
+SPARE = 0.008  # m: how much lower than it goes the turning hand must still clear everything
 OVERSHOOT = 0.04  # how far past the rim water and kibble land (seen in simulation, from 10 to 15 cm up)
 CARRY = (0.44, 1.15)  # where a held thing is carried: ahead of the shoulder, and height (m)
 
@@ -665,7 +666,8 @@ def pour_into(ctx, item, target, fill_to=None, max_deg=95.0, clearance=0.05, slo
     # The hand turns about its last motor's axis, which on AhaRobot's own arm runs 7 cm beside
     # the fingers, so the held container swings round it: plan with that.
     off = r.roll_axis(hand)
-    degs = [0, 30, 60, 90] + ([max_deg] if max_deg > 90 else [])
+    # what sticks out of the hand swings past the target's rim on the way, so every 15 degrees is checked, and a little lower than it will be
+    degs = [*range(0, 91, 15), *np.linspace(90, max_deg, 1 + int(np.ceil((max_deg - 90) / 15)))[1:]] if max_deg > 90 else [*range(0, 91, 15)]
     wide, wide_t = max(it["size_m"][:2]) / 2 + 0.008, max(ctx.tools.get(target)["size_m"][:2]) / 2
     aim = np.radians(max_deg if fill_to is None else 85.0)  # the tilt at which most comes out
 
@@ -697,7 +699,7 @@ def pour_into(ctx, item, target, fill_to=None, max_deg=95.0, clearance=0.05, slo
                 p = np.r_[xy, z + high]
                 if not _clear_of_others(ctx, item, target, p, grip, _dir(yaw)):
                     continue
-                way = [(p + UP * 0.12, _hand(yaw))] + [(p + swung(yaw, sgn * t), _hand(yaw, sgn * t)) for t in rolled]
+                way = [(p + UP * 0.12, _hand(yaw))] + [(p + swung(yaw, sgn * t) - UP * (SPARE if t else 0), _hand(yaw, sgn * t)) for t in rolled]
                 opts.append((hand, p, float(yaw), {hand: way}, sgn))
     for opts in tiers:
         got = _stand(ctx, [o[:4] for o in opts], ignore=item_bodies(ctx, item), tol=0.008, room=0.006, turns=(0, 20, -20, 40, -40))
