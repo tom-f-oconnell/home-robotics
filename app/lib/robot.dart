@@ -61,6 +61,67 @@ class Thing {
   bool get waiting => flags.isNotEmpty;
 }
 
+class Room {
+  Room(Map<String, dynamic> j)
+      : id = j['id'] as int,
+        name = j['name'] as String,
+        named = j['named'] == true,
+        colour = j['colour'] as int,
+        m2 = (j['m2'] as num).toDouble(),
+        x = (j['at'][0] as num).toDouble(),
+        y = (j['at'][1] as num).toDouble();
+  final int id, colour;
+  final String name;
+  final bool named;
+  final double m2, x, y; // where its name goes
+}
+
+/// Which room each square of the floor belongs to: 0 for none.
+class RoomGrid {
+  RoomGrid(Map<String, dynamic> j)
+      : rooms = [for (final r in j['rooms'] as List) Room(r as Map<String, dynamic>)],
+        undo = j['undo'] == true,
+        cell = (j['map']['cell'] as num).toDouble(),
+        x0 = (j['map']['x0'] as num).toDouble(),
+        y0 = (j['map']['y0'] as num).toDouble(),
+        w = j['map']['w'] as int,
+        h = j['map']['h'] as int,
+        of = Int32List((j['map']['w'] as int) * (j['map']['h'] as int)) {
+    final runs = j['map']['runs'] as List;
+    var at = 0;
+    for (var i = 0; i + 1 < runs.length; i += 2) {
+      final to = math.min(of.length, at + (runs[i + 1] as int));
+      of.fillRange(at, to, runs[i] as int);
+      at = to;
+    }
+  }
+  final List<Room> rooms;
+  final bool undo;
+  final double cell, x0, y0;
+  final int w, h;
+  final Int32List of;
+
+  Room? at(double x, double y) {
+    final i = ((x - x0) / cell).floor(), j = ((y - y0) / cell).floor();
+    if (i < 0 || j < 0 || i >= w || j >= h) return null;
+    final id = of[j * w + i];
+    return rooms.where((r) => r.id == id).firstOrNull;
+  }
+}
+
+/// Where the robot mustn't go: a line of two points, or an outline.
+class Zone {
+  Zone(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        kind = j['kind'] as String,
+        name = j['name'] as String,
+        sure = j['sure'] == true,
+        shape = [for (final p in j['shape'] as List) (x: (p[0] as num).toDouble(), y: (p[1] as num).toDouble())];
+  final String id, kind, name;
+  final bool sure;
+  final List<({double x, double y})> shape;
+}
+
 class PathPoint {
   PathPoint(List p)
       : x = (p[0] as num).toDouble(),
@@ -116,6 +177,8 @@ class Robot extends ChangeNotifier {
   List<Map<String, dynamic>> icons = const [];
   List<Alert> alerts = const [];
   List<Chore> chores = const [];
+  RoomGrid? rooms;
+  List<Zone> zones = const [];
   int pathVersion = 0, mapVersion = 0;
 
   /// Whether the robot has been heard of within the last seconds.
@@ -264,6 +327,11 @@ class Robot extends ChangeNotifier {
       case 'map':
         map = v == null ? null : FloorGrid(v as Map<String, dynamic>);
         mapVersion++;
+      case 'rooms':
+        rooms = v == null ? null : RoomGrid(v as Map<String, dynamic>);
+        mapVersion++;
+      case 'zones':
+        zones = [for (final z in v as List) Zone(z as Map<String, dynamic>)];
       case 'things':
         things = [for (final t in v as List) Thing(t as Map<String, dynamic>)];
       case 'path':

@@ -34,6 +34,7 @@ STEP_M, STEP_RAD = 0.05, np.radians(5)  # a new point of the path
 PUSHED_M = 0.10  # m: shoved further than this while paused, it has to look where it is before it goes on
 LONG_PAUSE_S = 600.0  # s with something in the hand, after which the person is told
 CALL_S = 1.0  # s between tries to reach the hub
+AHEAD_S, LOOK_S = 0.3, 0.05  # s: if the base would be too near to a zone this long from now, it brakes; and how often it looks
 
 
 class Link:
@@ -61,6 +62,8 @@ class Link:
         self.used_hands = False
         self.home = None  # the folder of the home, for app/feed.py
         self.called = None  # item of the task -> what a person calls it
+        self.zones = None  # app/zones.py, Guard: where the base may never be. Routes keep away from it; this is the second look, just before the wheels
+        self._looked = -1e9
 
     # ------------------------------------------------------------------ from the hub
     def tell(self, msg: dict):
@@ -88,17 +91,17 @@ class Link:
             why = self.may_resume(ctrl)
             if why:
                 return False, why
-            self.pause = False
+            self.pause, self.why = False, None
             return True, ""
         if what == "abort":
             if self.phase is None and self.ending is None:
                 self.end("asked", ctrl)
-            self.pause = False
+            self.pause, self.why = False, None
             return True, ""
         if what == "dock":
             if self.phase == "putting down":
                 return False, "it is still putting things down"
-            self.go_home, self.pause = True, False
+            self.go_home, self.pause, self.why = True, False, None
             return True, ""
         if what == "quit":  # another chore is to start
             self.quit = True
@@ -139,6 +142,9 @@ class Link:
                 self.phase, self.pause, self._told = "putting down", False, -1e9
                 d.ctrl[self._wheels(ctrl)] = 0.0
                 raise StopChore(self.ending)
+            if self.zones is not None and not self.pause and not 0 <= d.time - self._looked < LOOK_S:
+                self._looked = d.time
+                self._look_out(ctrl)
             want = 0.0 if self.pause or stop else 1.0
             if self.wh < RESERVE_WH and self.ending is None and self.phase is None and getattr(ctrl, "safety", None) is None:
                 self.end("battery", ctrl)  # what is left is for putting things down and driving home
@@ -163,6 +169,23 @@ class Link:
                 self.credit -= 1.0
                 return
 
+    def _look_out(self, ctrl):
+        """Brakes if the base is on its way into a zone. Half of the zone's margin counts here, so that a route along its edge is left in peace."""
+        from .app.zones import MARGIN
+
+        p = self.pose(ctrl)
+        v = self.speed(ctrl)
+        if np.abs(v).max() < 0.02:
+            return
+        now = self.zones.room(*p)[0]
+        for t in (AHEAD_S / 2, AHEAD_S):
+            room, zone = self.zones.room(*(p + v * t))
+            if room < -MARGIN[zone["kind"]] / 2 and room < now:  # on its way out of one it may go on
+                self._do("pause", ctrl)
+                self.why = f"at the edge of \"{zone['name']}\""
+                self.alert("needs you", f"Stopped {self.why}", "zone")
+                return
+
     def _long_pause(self, dt):
         """Somebody has forgotten it, perhaps, with a mug in its hand."""
         self._paused_s += dt
@@ -175,6 +198,11 @@ class Link:
             self.alert("needs you", "The battery is running out while it is paused: it puts down what it holds", "pause")
             self.pause = False
             self.end("battery", self.ctrl)
+
+    def alert_at(self, ctrl, *alert):
+        """alert(), for when the chore hasn't moved yet."""
+        self.ctrl = ctrl
+        self.alert(*alert)
 
     def alert(self, level, text, key=None):
         p = self._at_pause if self._at_pause is not None else self.pose(self.ctrl)
@@ -228,6 +256,10 @@ class Link:
     def pose(self, ctrl) -> np.ndarray:
         self._wheels(ctrl)
         return ctrl.d.qpos[self._w[2]].copy()
+
+    def speed(self, ctrl) -> np.ndarray:
+        """Of the base, in the home's frame: m/s, m/s, rad/s."""
+        return ctrl.d.qvel[[int(ctrl.m.joint(j).dofadr[0]) for j in ("base_x", "base_y", "base_yaw")]]
 
     def held(self, ctrl) -> dict:
         """{"left": "mug"}: by which fingers touch what."""

@@ -17,7 +17,7 @@ class FakeHub extends StreamChannelMixin implements WebSocketChannel {
   int n = 0;
 
   void say(Map<String, dynamic> m) => _out.add(jsonEncode(m));
-  void everything(Map<String, dynamic> robot, {Map<String, dynamic>? map, List things = const []}) => say({
+  void everything(Map<String, dynamic> robot, {Map<String, dynamic>? map, List things = const [], List zones = const []}) => say({
         'n': n,
         'now': 100.0,
         'all': {
@@ -25,6 +25,8 @@ class FakeHub extends StreamChannelMixin implements WebSocketChannel {
           'hub': {'simulated': true},
           'map': map,
           'things': things,
+          'rooms': map == null ? null : rooms,
+          'zones': zones,
           'path': {'points': [], 'icons': []},
           'alerts': [],
           'chores': [
@@ -72,6 +74,22 @@ const room = {
   'w': 4,
   'h': 3,
   'runs': [3, 4, 1, 4, 3, 4]
+};
+
+const rooms = {
+  'rooms': [
+    {'id': 1, 'name': 'Kitchen', 'named': true, 'colour': 0, 'm2': 0.5, 'at': [0.5, 0.75]},
+    {'id': 7, 'name': 'Room 7', 'named': false, 'colour': 1, 'm2': 0.5, 'at': [1.5, 0.75]},
+  ],
+  'undo': false,
+  'map': {
+    'cell': 0.5,
+    'x0': 0.0,
+    'y0': 0.0,
+    'w': 4,
+    'h': 3,
+    'runs': [0, 4, 1, 2, 7, 2, 0, 4]
+  }
 };
 
 Future<(Robot, FakeHub)> show(WidgetTester t, Map<String, dynamic> robot, {Map<String, dynamic>? map, List things = const []}) async {
@@ -199,6 +217,84 @@ void main() {
     await t.tap(find.text('Always work around it'));
     await t.pump();
     expect(hub.heard.last, containsPair('answer', 'work_around'));
+    hub.say({'id': hub.heard.last['id'], 'ok': true});
+    await t.pump();
+  });
+
+  test('which room a place is in', () {
+    final g = RoomGrid(rooms);
+    expect(g.at(0.6, 0.7)?.name, 'Kitchen');
+    expect(g.at(1.9, 0.7)?.id, 7);
+    expect(g.at(0.6, 0.2), isNull);
+    expect(g.at(-3, 9), isNull);
+  });
+
+  Future<(FakeHub, MapFrame, Offset)> edit(WidgetTester t) async {
+    final (_, hub) = await show(t, docked, map: room);
+    await t.tap(find.byTooltip('Edit map'));
+    await t.pumpAndSettle();
+    final box = t.getRect(find.byType(MapView).last);
+    return (hub, MapFrame(FloorGrid(room), box.size), box.topLeft);
+  }
+
+  testWidgets('a room is split by a line drawn across it', (t) async {
+    final (hub, f, o) = await edit(t);
+    await t.tapAt(o + f.at(0.5, 0.75));
+    await t.pump();
+    expect(find.textContaining('Kitchen, 0.5 m²'), findsOneWidget);
+    await t.tap(find.text('Split'));
+    await t.pump();
+    await t.timedDragFrom(o + f.at(0.5, 0.52), f.at(0.5, 0.98) - f.at(0.5, 0.52), const Duration(milliseconds: 300));
+    await t.pump();
+    final m = hub.heard.last;
+    expect(m, containsPair('edit', 'split'));
+    expect(m['room'], 1);
+    expect(m['line'], hasLength(2));
+    expect(m['line'][1][0], closeTo(0.5, 0.05));
+    expect(m['line'][1][1], closeTo(0.98, 0.05));
+    hub.say({'id': m['id'], 'ok': false, 'why': "The line doesn't cut this room in two"});
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining("doesn't cut"), findsOneWidget);
+  });
+
+  testWidgets('two rooms are merged, and never more than two are picked', (t) async {
+    final (hub, f, o) = await edit(t);
+    await t.tapAt(o + f.at(0.5, 0.75));
+    await t.pump();
+    await t.tapAt(o + f.at(1.5, 0.75));
+    await t.pump();
+    await t.tap(find.text('Merge'));
+    await t.pump();
+    expect(hub.heard.last['rooms'], [1, 7]);
+    hub.say({'id': hub.heard.last['id'], 'ok': true, 'room': 1});
+    await t.pump();
+  });
+
+  testWidgets('a zone is drawn as a rectangle, and one the robot found is confirmed', (t) async {
+    final (hub, f, o) = await edit(t);
+    await t.tap(find.text('Zones'));
+    await t.pump();
+    await t.tap(find.text('Add'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Rectangle').first);
+    await t.pumpAndSettle();
+    await t.timedDragFrom(o + f.at(0.3, 0.55), f.at(0.9, 0.95) - f.at(0.3, 0.55), const Duration(milliseconds: 300));
+    await t.pump();
+    final m = hub.heard.last;
+    expect(m, containsPair('kind', 'drop'));
+    expect(m['shape'], hasLength(4));
+    final xs = [for (final p in m['shape'] as List) p[0] as double];
+    expect(xs.reduce((a, b) => a > b ? a : b), closeTo(0.9, 0.05));
+    hub.say({'id': m['id'], 'ok': true, 'zone': 'za'});
+    hub.set('zones', [
+      {'id': 'za', 'kind': 'drop', 'name': 'Stairs', 'by': 'robot', 'sure': false, 'shape': m['shape']}
+    ]);
+    await t.pump();
+    expect(find.textContaining('Is it right?'), findsOneWidget);
+    await t.tap(find.text("It's right"));
+    await t.pump();
+    expect(hub.heard.last, containsPair('edit', 'change'));
     hub.say({'id': hub.heard.last['id'], 'ok': true});
     await t.pump();
   });

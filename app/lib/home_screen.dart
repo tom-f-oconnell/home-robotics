@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'edit_screen.dart';
 import 'look.dart';
 import 'map_view.dart';
 import 'robot.dart';
@@ -81,6 +82,8 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  void _edit([String? zone]) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => EditScreen(r, zone: zone)));
+
   void _icon(Map<String, dynamic> i) {
     final c = r.chore(i['chore'] as String?);
     final result = switch (i['result']) { 'done' => 'Finished', 'partly' => 'Finished, but not everything worked', 'crashed' => 'Its program crashed', 'aborted' => 'Ended early', _ => 'Under way' };
@@ -98,7 +101,7 @@ class _HomeScreenState extends State<HomeScreen> {
             bottom: false,
             child: Column(children: [
               _top(context),
-              Expanded(child: MapView(r, onThing: _thing, onIcon: _icon, picked: _picked, look: _look)),
+              Expanded(child: MapView(r, onThing: _thing, onIcon: _icon, onZone: (z) => _edit(z.id), picked: _picked, look: _look)),
               _bottom(context),
             ]),
           ),
@@ -117,6 +120,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ]),
         ),
         if (r.everReached) BatteryChip(r.battery, r.charging),
+        if (r.map != null) IconButton(tooltip: 'Edit map', onPressed: _edit, icon: const Icon(Icons.edit_location_alt_outlined)),
         IconButton(
           tooltip: 'Alerts',
           onPressed: _alerts,
@@ -140,7 +144,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'starting' => ('Getting ready', chore),
       'working' => (chore, step),
       'pausing' => ('Pausing', held),
-      'paused' => ('Paused', [chore, if (held.isNotEmpty) held].join('. ')),
+      'paused' => (r.robot['why'] == null ? 'Paused' : 'Stopped ${r.robot['why']}', [chore, if (held.isNotEmpty) held].join('. ')),
       'resuming' => ('Going on', chore),
       'aborting' => ('Stopping', held),
       'putting down' => ('Ending the chore', held.isEmpty ? 'Folding its arms' : '$held, looking for a clear place'),

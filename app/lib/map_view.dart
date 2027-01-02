@@ -59,11 +59,15 @@ class MapFrame {
   double get homeWidth => _w;
 }
 
-Future<ui.Image> floorImage(FloorGrid g, MapLook look) {
+Future<ui.Image> floorImage(FloorGrid g, MapLook look, RoomGrid? rooms, Brightness b) {
   final px = Uint8List(g.w * g.h * 4);
   final of = [const Color(0x00000000), look.floor, look.taken, look.wall];
+  final same = rooms != null && rooms.w == g.w && rooms.h == g.h;
+  final tint = {for (final r in rooms?.rooms ?? const <Room>[]) r.id: roomColor(r.colour, b)};
+  final dark = {for (final e in tint.entries) e.key: Color.lerp(e.value, look.taken, 0.7)!};
   for (var i = 0; i < g.cells.length; i++) {
-    final c = of[g.cells[i] & 3], a = (c.a * 255).round();
+    final k = g.cells[i] & 3;
+    final c = (same && (k == FloorGrid.floor || k == FloorGrid.taken) ? (k == FloorGrid.floor ? tint : dark)[rooms.of[i]] : null) ?? of[k], a = (c.a * 255).round();
     px[4 * i] = (c.r * a).round();
     px[4 * i + 1] = (c.g * a).round();
     px[4 * i + 2] = (c.b * a).round();
@@ -74,13 +78,25 @@ Future<ui.Image> floorImage(FloorGrid g, MapLook look) {
   return done.future;
 }
 
+/// What a finger draws on the map, while it is being edited.
+enum Pen { none, line, box, outline }
+
 class MapView extends StatefulWidget {
-  const MapView(this.robot, {super.key, this.onThing, this.onIcon, this.picked, this.look});
+  const MapView(this.robot,
+      {super.key, this.onThing, this.onIcon, this.picked, this.look, this.onZone, this.onPlace, this.pen = Pen.none, this.onDrawn, this.rooms = const {}, this.zone, this.plain = false, this.ink = amber});
   final Robot robot;
   final void Function(Thing)? onThing;
   final void Function(Map<String, dynamic>)? onIcon;
   final String? picked;
   final ({double x, double y})? look; // a place to point out
+  final void Function(Zone)? onZone;
+  final void Function(double x, double y)? onPlace; // a tap anywhere on the floor
+  final Pen pen;
+  final void Function(List<List<double>>)? onDrawn;
+  final Set<int> rooms; // the picked ones
+  final String? zone; // the picked one
+  final bool plain; // only the floor, rooms and zones
+  final Color ink; // of what is being drawn
 
   @override
   State<MapView> createState() => _MapViewState();
@@ -95,6 +111,29 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
   MapFrame? _frame;
   Size? _size;
   List<double>? _from, _to;
+  List<Offset> _drawn = [];
+
+  /// The corners of what has been drawn so far, on the screen.
+  List<Offset> get _shape {
+    if (_drawn.length < 2) return _drawn;
+    final a = _drawn.first, b = _drawn.last;
+    return switch (widget.pen) { Pen.line => [a, b], Pen.box => [a, Offset(b.dx, a.dy), b, Offset(a.dx, b.dy)], _ => _drawn };
+  }
+
+  void _done() {
+    final f = _frame, p = _shape;
+    setState(() => _drawn = []);
+    if (f == null || p.length < 2) return;
+    var size = 0.0;
+    for (final q in p) {
+      size = math.max(size, (q - p.first).distance);
+    }
+    if (size < 8 / _zoom.value.getMaxScaleOnAxis()) return; // a slip of the finger
+    widget.onDrawn?.call([
+      for (final q in p)
+        if (f.world(q) case final w) [w.dx, w.dy]
+    ]);
+  }
 
   Robot get r => widget.robot;
 
@@ -135,7 +174,8 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
   void _tap(TapUpDetails d) {
     final f = _frame;
     if (f == null) return;
-    final reach = 26 / _zoom.value.getMaxScaleOnAxis();
+    final reach = 26 / _zoom.value.getMaxScaleOnAxis(), here = f.world(d.localPosition);
+    if (widget.onPlace != null) return widget.onPlace!(here.dx, here.dy);
     for (final i in r.icons) {
       final p = f.at((i['at'][0] as num).toDouble(), (i['at'][1] as num).toDouble());
       if ((p - d.localPosition).distance < reach * 0.8) return widget.onIcon?.call(i);
@@ -146,7 +186,11 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
       final d0 = (f.at(t.x, t.y) - d.localPosition).distance;
       if (d0 < near) (best, near) = (t, d0);
     }
-    if (best != null) widget.onThing?.call(best);
+    if (best != null) return widget.onThing?.call(best);
+    for (final z in r.zones) {
+      if (z.sure || widget.onZone == null) continue;
+      if (zonePath(f, z).getBounds().inflate(reach / 2).contains(d.localPosition)) return widget.onZone!(z);
+    }
   }
 
   @override
@@ -160,7 +204,7 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
       _of = r.mapVersion;
       _in = b;
       _frame = null;
-      floorImage(g, look).then((im) {
+      floorImage(g, look, r.rooms, b).then((im) {
         if (mounted) setState(() => _floor = im);
       });
     }
@@ -175,8 +219,22 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
         minScale: 0.8,
         maxScale: 10,
         boundaryMargin: const EdgeInsets.all(160),
+        panEnabled: widget.pen == Pen.none,
+        scaleEnabled: widget.pen == Pen.none,
         child: GestureDetector(
           onTapUp: _tap,
+          onPanStart: widget.pen == Pen.none ? null : (d) => setState(() => _drawn = [d.localPosition]),
+          onPanUpdate: widget.pen == Pen.none
+              ? null
+              : (d) {
+                  final gap = (_drawn.last - d.localPosition).distance * _zoom.value.getMaxScaleOnAxis();
+                  if (widget.pen != Pen.outline) {
+                    setState(() => _drawn = [_drawn.first, d.localPosition]);
+                  } else if (gap > 6 && _drawn.length < 390) {
+                    setState(() => _drawn = [..._drawn, d.localPosition]);
+                  }
+                },
+          onPanEnd: widget.pen == Pen.none ? null : (_) => _done(),
           child: RepaintBoundary(
             child: CustomPaint(
               size: size,
@@ -188,6 +246,8 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
     });
   }
 }
+
+Path zonePath(MapFrame f, Zone z) => Path()..addPolygon([for (final p in z.shape) f.at(p.x, p.y)], z.shape.length > 2);
 
 class _MapPainter extends CustomPainter {
   _MapPainter(this.s, this.f, this.look, this.scheme, Listenable again) : super(repaint: again);
@@ -208,13 +268,23 @@ class _MapPainter extends CustomPainter {
       canvas.drawImage(im, Offset.zero, Paint()..filterQuality = FilterQuality.none);
       canvas.restore();
     }
-    _path(canvas, r, z);
-    _things(canvas, r, z);
-    for (final i in r.icons) {
-      _icon(canvas, i, z);
+    _rooms(canvas, r, z);
+    _zones(canvas, r, z);
+    if (!s.widget.plain) {
+      _path(canvas, r, z);
+      _things(canvas, r, z);
+      for (final i in r.icons) {
+        _icon(canvas, i, z);
+      }
     }
     final at = s._shown;
-    if (at != null) _robot(canvas, at, r, z);
+    if (at != null && !s.widget.plain) _robot(canvas, at, r, z);
+    final p = s._shape;
+    if (p.length > 1) {
+      final d = Path()..addPolygon(p, s.widget.pen != Pen.line), c = s.widget.ink;
+      if (s.widget.pen != Pen.line) canvas.drawPath(d, Paint()..color = c.withValues(alpha: 0.2));
+      canvas.drawPath(d, _line(c, 3 / z));
+    }
     final l = s.widget.look;
     if (l != null) {
       final p = f.at(l.x, l.y);
@@ -229,6 +299,68 @@ class _MapPainter extends CustomPainter {
     ..strokeWidth = w
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round;
+
+  void _rooms(Canvas canvas, Robot r, double z) {
+    final g = r.rooms;
+    if (g == null || g.rooms.length < 2 && !s.widget.plain && !(g.rooms.firstOrNull?.named ?? false)) return;
+    if (s.widget.rooms.isNotEmpty) {
+      // the picked ones get an edge: every side between a square of theirs and one that isn't
+      final edge = Path();
+      for (var j = 0; j < g.h; j++) {
+        for (var i = 0; i < g.w; i++) {
+          if (!s.widget.rooms.contains(g.of[j * g.w + i])) continue;
+          final x = g.x0 + i * g.cell, y = g.y0 + j * g.cell;
+          void side(int di, int dj, double x0, double y0, double x1, double y1) {
+            final a = i + di, b = j + dj;
+            if (a < 0 || b < 0 || a >= g.w || b >= g.h || !s.widget.rooms.contains(g.of[b * g.w + a])) {
+              final p = f.at(x0, y0), q = f.at(x1, y1);
+              edge
+                ..moveTo(p.dx, p.dy)
+                ..lineTo(q.dx, q.dy);
+            }
+          }
+
+          side(-1, 0, x, y, x, y + g.cell);
+          side(1, 0, x + g.cell, y, x + g.cell, y + g.cell);
+          side(0, -1, x, y, x + g.cell, y);
+          side(0, 1, x, y + g.cell, x + g.cell, y + g.cell);
+        }
+      }
+      canvas.drawPath(edge, _line(scheme.primary, 3 / z));
+    }
+    for (final q in g.rooms) {
+      final on = s.widget.rooms.contains(q.id);
+      _label(canvas, f.at(q.x, q.y), q.name, z, back: on ? scheme.primary : look.back.withValues(alpha: 0.82), ink: on ? scheme.onPrimary : look.ink);
+    }
+  }
+
+  void _label(Canvas canvas, Offset p, String text, double z, {required Color back, required Color ink}) {
+    final t = TextPainter(text: TextSpan(text: text, style: TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w500, fontSize: 12 / z, color: ink)), textDirection: TextDirection.ltr, maxLines: 1, ellipsis: '…')
+      ..layout(maxWidth: 130 / z);
+    final box = Rect.fromCenter(center: p, width: t.width + 14 / z, height: t.height + 7 / z);
+    canvas.drawRRect(RRect.fromRectAndRadius(box, Radius.circular(box.height / 2)), Paint()..color = back);
+    t.paint(canvas, p - Offset(t.width / 2, t.height / 2));
+    t.dispose();
+  }
+
+  void _zones(Canvas canvas, Robot r, double z) {
+    for (final q in r.zones) {
+      final c = zoneKinds[q.kind]?.$3 ?? amber, on = q.id == s.widget.zone, p = zonePath(f, q);
+      if (q.shape.length > 2) {
+        canvas.drawPath(p, Paint()..color = c.withValues(alpha: on ? 0.38 : 0.2));
+        canvas.save();
+        canvas.clipPath(p);
+        final b = p.getBounds(), gap = 9 / z;
+        for (var x = b.left - b.height; x < b.right; x += gap) {
+          canvas.drawLine(Offset(x, b.bottom), Offset(x + b.height, b.top), _line(c.withValues(alpha: 0.45), 1.4 / z));
+        }
+        canvas.restore();
+      }
+      canvas.drawPath(p, _line(c, (on ? 4 : q.shape.length > 2 ? 2 : 4) / z));
+      if (!q.sure) _label(canvas, p.getBounds().center, '${q.name}?', z, back: amber, ink: Colors.white);
+      if (on) _label(canvas, p.getBounds().center, q.name, z, back: c, ink: Colors.white);
+    }
+  }
 
   void _path(Canvas canvas, Robot r, double z) {
     if (r.path.isEmpty) return;

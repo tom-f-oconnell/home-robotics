@@ -340,3 +340,165 @@ def test_low_battery_starts_nothing(folder):
             assert not a["ok"] and "battery" in a["why"]
 
     asyncio.run(go())
+
+
+# ---------------------------------------------------------------- rooms and zones
+def made_up_home(seed):
+    sys.path[:0] = [p for p in (str(REPO / "robot" / "mapping"),) if p not in sys.path]
+    import made_up
+
+    free, walls, true, _ = made_up.plan(seed)
+    from scipy.ndimage import binary_dilation
+
+    a = np.where(free, FLOOR, np.where(walls, WALL, TAKEN)).astype(np.uint8)
+    a[~binary_dilation(free | ~walls, iterations=3)] = UNSEEN  # nobody sees what is behind a wall
+    return Grid(-1.0, -1.0, a), true
+
+
+def test_most_rooms_are_found():
+    """479 of 514 in 75 homes that nothing was tuned on. These 15 are among the harder ones: 89 of 99."""
+    sys.path[:0] = [p for p in (str(REPO / "robot" / "mapping"),) if p not in sys.path]
+    import made_up
+    import rooms
+
+    right = np.zeros(2, int)
+    for s in range(200, 215):
+        free, walls, true, _ = made_up.plan(s)
+        right += made_up.score(rooms.split(free, walls), true)
+    assert right[1] > 70 and right[0] / right[1] >= 0.85
+
+
+def test_rooms_are_named_split_merged_and_kept(tmp_path):
+    from homebot.app.rooms import Rooms
+
+    g, _ = made_up_home(3)
+    r = Rooms.open(tmp_path)
+    r.fit(g)
+    n = len(r.list)
+    big = max(r.packed()["rooms"], key=lambda q: q["m2"])
+    r.rename(big["id"], "  Living   room ")
+    with pytest.raises(ValueError, match="already"):
+        r.rename(next(i for i in r.list if i != big["id"]), "living room")
+    x, y = big["at"]
+    new = r.split(big["id"], [[x, y - 0.3], [x, y + 0.3]])
+    assert len(r.list) == n + 1 and r.at(x - 0.5, y)["id"] != r.at(x + 0.5, y)["id"]
+    parts = {q["id"]: q["m2"] for q in r.packed()["rooms"]}
+    assert abs(parts[big["id"]] + parts[new] - big["m2"]) < 0.2
+    r.give(big["id"], [[x - 0.4, y - 0.4], [x + 0.4, y - 0.4], [x + 0.4, y + 0.4], [x - 0.4, y + 0.4]])  # the boundary moves
+    assert r.at(x + 0.3, y)["id"] == r.at(x - 0.3, y)["id"] == big["id"]
+    assert r.merge(new, big["id"]) == big["id"] and r.list[big["id"]]["name"] == "Living room"  # the named one stays
+    r.undo()
+    assert new in r.list
+    with pytest.raises(ValueError):
+        r.split(big["id"], [[x + 50, y], [x + 51, y]])
+
+    # mapped once more: other noise, a bit more floor, the same frame
+    again = Rooms.open(tmp_path)
+    before = {q["id"]: (q["name"], q["at"]) for q in again.packed()["rooms"]}
+    b = g.a.copy()
+    b[np.random.default_rng(1).random(b.shape) < 0.01] = TAKEN
+    again.fit(Grid(g.x0 - 0.5, g.y0 - 0.25, np.pad(b, ((5, 3), (10, 2)))))
+    after = {q["id"]: (q["name"], q["at"]) for q in again.packed()["rooms"]}
+    assert before.keys() == after.keys()
+    assert all(before[i][0] == after[i][0] and again.at(*before[i][1])["id"] == i for i in before)
+
+
+def test_a_new_map_is_laid_on_the_old_one():
+    from homebot.app.align import match, moved
+
+    old, _ = made_up_home(1)
+    a = old.a.copy()
+    a[60:75, 60:80] = np.where(a[60:75, 60:80] == FLOOR, TAKEN, a[60:75, 60:80])  # furniture has moved
+    a[:, -40:] = UNSEEN  # and a part wasn't seen
+    new = moved(Grid(old.x0, old.y0, a), (1.3, -0.7, 2.1))
+    x, y, t = match(old, new)
+    p = np.array([3.0, 2.0])
+    turn = lambda v, a: np.array([np.cos(a) * v[0] - np.sin(a) * v[1], np.sin(a) * v[0] + np.cos(a) * v[1]])  # noqa: E731
+    there = turn(p, 2.1) + [1.3, -0.7]
+    assert np.hypot(*(turn(there, t) + [x, y] - p)) < 0.05
+    assert match(old, made_up_home(2)[0]) is None  # another home
+
+
+def test_zones_keep_their_distance(tmp_path):
+    from homebot.app.zones import Zones, distance
+
+    square = [[0, 0], [1, 0], [1, 1], [0, 1]]
+    assert np.allclose(distance(square, np.array([[0.5, 0.5], [2, 0], [1.5, 1.5]])), [0, 1, np.sqrt(0.5)])
+    z = Zones.open(tmp_path)
+    assert z.guard((-0.585, 0.07, 0.277)) is None
+    z.add(square, "drop")
+    front = z.add([[3, -1], [3, 2]], "keep_out", "Front door")
+    z.add([[5, 5], [6, 5], [6, 6]], "keep_dry")
+    no = Zones.open(tmp_path).guard((-0.585, 0.07, 0.277))
+    assert no(1.95, 0.5, 0.0) is None and no(1.85, 0.5, 0.0)["name"] == "Stairs"  # its back is 30 cm from the edge at 1.885
+    assert no(2.82, 0.5, 0.0) is None and no(2.85, 0.5, 0.0)["name"] == "Front door"
+    assert no(5.5, 5.2, 0.0) is None and z.dry(np.array([[5.8, 5.3], [5.1, 5.8]])).tolist() == [True, False]
+    z.remove(front["id"])
+    assert z.guard((-0.585, 0.07, 0.277))(2.95, 0.5, 0.0) is None
+    assert z.suggest([[0.9, 0.2], [1.2, 0.2], [1.2, 0.8], [0.9, 0.8]]) is None  # known already
+    found = z.suggest([[8, 8], [9, 8], [9, 9]])
+    assert found["by"] == "robot" and not found["sure"] and z.change(found["id"], name="Cellar stairs")["sure"]
+    for bad in ([[0, 0]], [[0, 0], [0.01, 0]], [[0, 0], [float("nan"), 1]], "x"):
+        with pytest.raises(ValueError):
+            z.add(bad, "drop")
+
+
+def test_the_base_brakes_before_a_zone(robot_model):
+    """The second look, when a route is wrong: it drives straight at the stairs."""
+    import mujoco
+    import variants
+    from aharobot_utils import Controller
+    from homebot.app.zones import Zones, distance, outline_of
+
+    m = robot_model
+    d = mujoco.MjData(m)
+    variants.set_home(m, d, "tall_onepost", (0.0, 0.0, 0.0))
+    mujoco.mj_forward(m, d)
+    edge = outline_of(m, d, (0.0, 0.0, 0.0))
+    stairs = [[1.0, -1], [2, -1], [2, 1], [1.0, 1]]
+    link, told = control.Link(real_time=False), []
+    link.send = told.append
+    link.zones = Zones(zones=[{"id": "a", "kind": "drop", "name": "Stairs", "shape": stairs}]).guard(edge)
+    c = Controller(m, d)
+    c.link = link
+
+    class Enough(Exception):
+        pass
+
+    def each(m_, d_):
+        if d_.time > 6:
+            raise Enough
+
+    c.on_step = each
+    with pytest.raises(Enough):
+        for k in range(3000):
+            c.set("base_x", 0.3 * m.opt.timestep * k)
+            c.step()
+    x = link.pose(c)[0]
+    room = distance(stairs, edge + [x, 0]).min()
+    assert link.state == "paused" and "Stairs" in link.why and 0.1 < room < 0.35
+    assert any("alert" in t for t in told)
+
+
+def test_rooms_and_zones_from_a_phone(folder):
+    async def go():
+        h = hubs.Hub(folder, pretend=True)
+        h.home = folder / "homes" / "pretend-0"
+        from homebot.app.pretend import flat
+
+        h.home.mkdir(parents=True)
+        flat().save(h.home / "map.json")
+        h.read_home()
+        rooms = h.state["rooms"]["rooms"]
+        assert len(rooms) == 4
+        i = rooms[0]["id"]
+        assert (await h.do({"do": "room", "edit": "rename", "room": i, "name": "Den"}))["ok"]
+        assert h.state["rooms"]["rooms"][0]["name"] == "Den" and h.state["rooms"]["undo"]
+        assert "two" in (await h.do({"do": "room", "edit": "split", "room": i, "line": [[-5, -5], [-5, -6]]}))["why"]
+        z = (await h.do({"do": "zone", "edit": "add", "shape": [[1, 1], [2, 1], [2, 2]], "kind": "drop"}))["zone"]
+        assert h.state["zones"][0]["id"] == z
+        assert (await h.do({"do": "zone", "edit": "remove", "zone": z}))["ok"] and not h.state["zones"]
+        assert not (await h.do({"do": "zone", "edit": "add", "shape": "x", "kind": "drop"}))["ok"]
+        assert not (await h.do({"do": "room", "edit": "__init__"}))["ok"]
+
+    asyncio.run(go())

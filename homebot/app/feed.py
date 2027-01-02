@@ -13,9 +13,15 @@ import numpy as np
 
 from ..home_objects import Home
 from .maps import Grid
+from .zones import Zones, outline_of
 
 EVERY = 1.0  # s (simulated) between looks at where things are
 MOVED = 0.03  # m
+
+
+def link_zone(link, ctrl):
+    """The zone that the base is too near to now, or None."""
+    return link.zones(*link.pose(ctrl)) if link.zones is not None else None
 
 
 class Feed:
@@ -39,7 +45,9 @@ class Feed:
                 link.names[root] = self.home[id].name
         link.called = lambda item: self.home[self.ids[item]].name if item in self.ids else None
         link.dock = tuple(ctx.robot.base_pose())  # a simulated chore starts there
-        ctx.memory["leave_alone"] = lambda item: item in self.ids and Home.open(self.folder).may_move(self.ids[item], "yes") == "no"
+        self.outline, self._zones_at, self.zones = outline_of(m, env.data, link.pose(ctx.robot.ctrl)), None, Zones()
+        self._read_zones()
+        ctx.memory["leave_alone"] = self.leave_alone
         link.send({"home": "changed"})
         link.watchers.append(self)
 
@@ -96,6 +104,25 @@ class Feed:
                 r.update_scene(d, cam, opt)
                 t.picture = self.home._picture(t.id, r.render())
 
+    def leave_alone(self, item):
+        """Because the person said so, or because it lies in a zone."""
+        return item in self.ids and (Home.open(self.folder).may_move(self.ids[item], "yes") == "no" or self.zones.holds(self.ctx.world.pose(item)[0]) is not None)
+
+    def _read_zones(self):
+        """Also while the chore runs: a zone that the person draws counts from then on."""
+        f = self.folder / "zones.json"
+        at = f.stat().st_mtime_ns if f.exists() else None
+        if at == self._zones_at:
+            return
+        self._zones_at, self.zones = at, Zones.open(self.folder)
+        type(self.ctx.robot).no_go = self.link.zones = self.zones.guard(self.outline)
+        inside = link_zone(self.link, self.ctx.robot.ctrl)
+        if inside:
+            self.link.alert_at(self.ctx.robot.ctrl, "needs you", f"It stands in or too near to \"{inside['name']}\". Push it out, or change the zone", "zone")
+        nav = getattr(self.ctx.robot, "navigator", None)
+        if nav is not None:
+            nav._now = None  # look for ways again
+
     # ------------------------------------------------------------------ while it runs
     def again(self):
         """The hub is new: it reads the folder by itself."""
@@ -106,6 +133,7 @@ class Feed:
         if t < self._next:
             return
         self._next = t + EVERY
+        self._read_zones()
         held = {id for id in self.ids.values() if self.home[id].name in link.held(ctrl).values()}
         new = [i for i in self._items() if i not in self.ids]
         moved = []

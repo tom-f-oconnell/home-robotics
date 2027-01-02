@@ -19,9 +19,11 @@ from .. import control
 from ..home_objects import Home
 from ..safe_state import StopChore
 from .maps import FLOOR, TAKEN, WALL, Grid
+from .zones import Zones
 
 DT = 0.02  # s
 SPEED, TURN = 0.35, 1.2  # m/s, rad/s
+OUTLINE = (-0.585, 0.07, 0.277)  # of the base, m
 DOCK = (0.7, 4.3, 0.0)
 # a flat of 9 x 6.5 m: (x0, y0, x1, y1)
 WALLS = [(0, 0, 9, 0.1), (0, 6.4, 9, 6.5), (0, 0, 0.1, 6.5), (8.9, 0, 9, 6.5),
@@ -62,6 +64,9 @@ def way(a, b):
     raise KeyError(b)
 
 
+NOWHERE = object()  # no zones
+
+
 class PretendLink(control.Link):
     """The Link with a made-up robot behind it."""
 
@@ -71,8 +76,16 @@ class PretendLink(control.Link):
     def pose(self, ctrl):
         return ctrl.at.copy()
 
+    def speed(self, ctrl):
+        return ctrl.d.ctrl * self.scale
+
     def held(self, ctrl):
         return dict(ctrl.holds)
+
+    def _look_out(self, ctrl):
+        self.zones = Zones.open(self.home).guard(OUTLINE) or NOWHERE  # the person may have drawn one just now
+        if self.zones is not NOWHERE:
+            super()._look_out(ctrl)
 
 
 class Dot:
@@ -115,7 +128,8 @@ def main():
     asked = json.loads(os.environ["HOMEBOT_LINK"])
     link = PretendLink(wh=asked.get("wh", 1000.0), real_time=float(os.environ.get("PRETEND_SPEED", 1)), chore="pretend")
     control._link = link
-    folder = Path(asked["home"])
+    folder = link.home = Path(asked["home"])
+    link.zones = NOWHERE
     home = Home.open(folder)
     flat().save(folder / "map.json")
     ids = {}

@@ -25,6 +25,9 @@ from pathlib import Path
 from aiohttp import WSMsgType, web
 
 from ..home_objects import ANSWERS, Home
+from .maps import Grid
+from .rooms import Rooms
+from .zones import Zones
 
 REPO = Path(__file__).resolve().parents[2]
 CHORES = Path(__file__).with_name("chores.json")
@@ -79,6 +82,9 @@ class Hub:
         self.put("path", kept.get("path") or {"points": [], "icons": []})
         self.put("map", None)
         self.put("things", [])
+        self.put("rooms", None)
+        self.put("zones", [])
+        self.rooms = self.zones = None
         self.read_home()
 
     # ------------------------------------------------------------------ what the phones see
@@ -113,8 +119,11 @@ class Hub:
         if self.home is None:
             return
         g = read(self.home / "map.json")
-        if g is not None:
+        if g is not None and (g != self.state["map"] or self.rooms is None):
+            self.rooms, self.zones = Rooms.open(self.home), Zones.open(self.home)
+            self.rooms.fit(Grid.of(g))
             self.put("map", g)
+            self.show_edits()
         if not (self.home / "objects.json").exists():
             return
         home = Home.open(self.home)
@@ -124,6 +133,10 @@ class Hub:
             out.append({"id": t.id, "name": t.name, "pos": t.pos, "size": t.size, "yaw": t.yaw, "photo": bool(t.picture), "seen": round(t.last_seen), "answer": t.answer,
                         "flags": [{"chore": f.chore, "why": f.reason} for f in waiting.get(t.id, [])]})
         self.put("things", out)
+
+    def show_edits(self):
+        self.put("rooms", {**self.rooms.packed(), "undo": bool(self.rooms.back)})
+        self.put("zones", [dict(z) for z in self.zones.list])
 
     def alert(self, level, text, at=None, key=None):
         """level: "alarm", "needs you" or "note"."""
@@ -212,6 +225,34 @@ class Hub:
     async def do_rename(self, msg):
         Home.open(self.home).rename(msg["thing"], str(msg["name"]))
         self.read_home()
+
+    async def do_room(self, msg):
+        """edit: rename, merge, split, give or undo (rooms.py)."""
+        if self.rooms is None:
+            raise Refused("There is no map yet")
+        r, what = self.rooms, msg["edit"]
+        out = {"rename": lambda: r.rename(msg["room"], msg["name"]), "merge": lambda: r.merge(*msg["rooms"]), "split": lambda: r.split(msg["room"], msg["line"]),
+               "give": lambda: r.give(msg["room"], msg["outline"]), "undo": r.undo}[what]
+        try:
+            new = out()
+        except ValueError as e:
+            raise Refused(str(e)) from None
+        self.show_edits()
+        return {"room": new}
+
+    async def do_zone(self, msg):
+        """edit: add, change or remove (zones.py)."""
+        if self.zones is None:
+            raise Refused("There is no map yet")
+        z, what = self.zones, msg["edit"]
+        out = {"add": lambda: z.add(msg["shape"], msg["kind"], msg.get("name")), "change": lambda: z.change(msg["zone"], msg.get("shape"), msg.get("kind"), msg.get("name")),
+               "remove": lambda: z.remove(msg["zone"])}[what]
+        try:
+            new = out()
+        except ValueError as e:
+            raise Refused(str(e)) from None
+        self.show_edits()
+        return {"zone": new["id"] if new else None}
 
     async def do_photo(self, msg):
         t = Home.open(self.home)[msg["thing"]]

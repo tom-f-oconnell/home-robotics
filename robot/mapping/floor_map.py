@@ -16,6 +16,8 @@ TOP = 1.95  # m: higher things are passed under
 LOW = 0.010  # m: what is lower than this is taken for bare floor, close by; further off it has to be higher
 FORGET = 12  # pictures after which a bump no longer counts
 TALL = 0.40  # m: higher things are furniture
+DROP = 0.05  # m: floor this far below the rest is an edge to fall over. From further off it has to be lower, as the depth is rougher
+DROP_ROOM = 0.25  # m round a drop that counts as taken, beside the room that every route keeps anyway
 SURE_LOW = 0.6  # of what the near pictures say of a cell, for a low thing that it mustn't drive over even if that shuts it out
 UNKNOWN, FREE, TAKEN = 0, 1, 2
 
@@ -29,6 +31,7 @@ class View:
     top: np.ndarray  # (n,) highest thing seen there, m
     odd: np.ndarray = None  # (n,) a thing by its colour only
     close: np.ndarray = None  # (n,) near enough to see a low thing
+    drop: np.ndarray = None  # (m, 3): x, y and weight of cells that lie clearly below the floor
 
 
 def points(depth, f, cam, step=3, far=4.5):
@@ -138,6 +141,20 @@ def odd_coloured(rgb, depth, f, cam, floor, own):
     return q[on][:, :2], np.maximum(hgt[on], LOW)
 
 
+def drops(p, z, hgt, rough) -> np.ndarray:
+    """Cells of stairs going down, or of the floor below a step: (m, 3) of x, y, weight. The noise of neighbouring points is alike, so that a cell's mean
+    is only as good as a sixth of its points."""
+    if not len(p):
+        return np.zeros((0, 3))
+    k = np.floor(p[:, :2] / CELL).astype(int)
+    key, inv, n = np.unique(k[:, 0] * 10000 + k[:, 1], return_inverse=True, return_counts=True)
+    mean, sd, zz = (np.bincount(inv, v, len(key)) / n for v in (hgt, rough, z))
+    low = (n >= 5) & (mean < -np.maximum(DROP, 4 * sd / np.sqrt(np.maximum(n / 6, 1)) + 0.012 * zz))
+    cx = np.round(key / 10000).astype(int)
+    xy = np.c_[cx, key - cx * 10000] * CELL + CELL / 2
+    return np.c_[xy, np.clip(1.5 / zz, 0.25, 1.5)][low]
+
+
 def view(depth, f, cam, body, fB=66.0, rgb=None) -> View:
     """body: (x0, x1, y) the robot's own outline, whose points are left out. fB: focal length in px times the two
     cameras' distance in m, which sets how rough the depth is."""
@@ -148,7 +165,9 @@ def view(depth, f, cam, body, fB=66.0, rgb=None) -> View:
     down = np.abs(p[:, 2] - cam[0][2]) / np.linalg.norm(p - cam[0], axis=1)
     tol = 0.014 + 3.0 * rough * down
     own = lambda p: (p[..., 0] > body[0] - 0.05) & (p[..., 0] < body[1] + 0.05) & (np.abs(p[..., 1]) < body[2] + 0.05)  # noqa: E731
-    keep = ~own(p) & (hgt < TOP) & (hgt > -3 * tol - 0.03)
+    mine = own(p)
+    below = drops(p[~mine], z[~mine], hgt[~mine], (rough * down)[~mine])
+    keep = ~mine & (hgt < TOP) & (hgt > -3 * tol - 0.03)
     p, z, hgt, tol, rough = p[keep], z[keep], hgt[keep], tol[keep], (rough * down)[keep]
     k = np.floor(p[:, :2] / CELL).astype(int)
     key, inv, n = np.unique(k[:, 0] * 10000 + k[:, 1], return_inverse=True, return_counts=True)
@@ -178,7 +197,10 @@ def view(depth, f, cam, body, fB=66.0, rgb=None) -> View:
         odd = m >= np.maximum(3, 0.06 * 9 * n)  # n counts every third pixel each way
         top = np.where(odd & ~is_thing, np.maximum(top, LOW), top)
         is_thing |= odd
-    return View(xy, np.where(is_thing, 0, w), np.where(is_thing, w, 0), np.where(is_thing, top, 0), odd, zz < 2.6)
+    if len(below):  # not bare floor, however flat it looks
+        ids = lambda q: np.floor(q[:, 0] / CELL).astype(int) * 10000 + np.floor(q[:, 1] / CELL).astype(int)  # noqa: E731
+        w = np.where(np.isin(ids(xy), ids(below)), 0, w)
+    return View(xy, np.where(is_thing, 0, w), np.where(is_thing, w, 0), np.where(is_thing, top, 0), odd, zz < 2.6, below)
 
 
 def squareness(clouds) -> float:
@@ -248,6 +270,7 @@ class FloorMap:
         # the same once more for low things only, which far pictures can't tell from bare floor
         self.low, self.not_low, self.tall = (np.zeros_like(self.bare) for _ in range(3))
         self.near = np.full_like(self.bare, np.inf)  # m: from how near each cell was seen
+        self.drop = np.zeros_like(self.bare)  # stairs going down
 
     def cell(self, p):
         return np.floor((np.asarray(p)[..., :2] - [self.x0, self.y0]) / CELL).astype(int)
@@ -277,7 +300,7 @@ class FloorMap:
         poses = {k: p for k, p in poses.items() if k in self.views}
         moved = any(k not in poses or np.hypot(*(poses[k] - q)[:2]) > 0.01 or abs(poses[k][2] - q[2]) > 0.005 for k, q in self._done.items())
         if moved:
-            self.bare[:], self.stuff[:], self.top[:], self.low[:], self.not_low[:], self.tall[:], self.near[:] = 0, 0, 0, 0, 0, 0, np.inf
+            self.bare[:], self.stuff[:], self.top[:], self.low[:], self.not_low[:], self.tall[:], self.near[:], self.drop[:] = 0, 0, 0, 0, 0, 0, np.inf, 0
             self._done = {}
         for k, q in poses.items():
             if k in self._done:
@@ -291,6 +314,11 @@ class FloorMap:
             np.add.at(self.stuff, (i[:, 1], i[:, 0]), (v.stuff if v.odd is None else np.where(v.odd, 0, v.stuff))[ok])
             np.maximum.at(self.top, (i[:, 1], i[:, 0]), v.top[ok])
             np.minimum.at(self.near, (i[:, 1], i[:, 0]), np.hypot(*v.xy[ok].T))
+            if getattr(v, "drop", None) is not None and len(v.drop):
+                e = v.drop
+                j = self.cell(np.c_[q[0] + c * e[:, 0] - s * e[:, 1], q[1] + s * e[:, 0] + c * e[:, 1]])
+                in_ = ((j >= 0) & (j < self.n)).all(1)
+                np.add.at(self.drop, (j[in_, 1], j[in_, 0]), e[in_, 2])
             lo = ok & (v.stuff > 0) & (v.top < 0.12)
             no = ok & (v.bare > 0) & v.close
             hi = ok & (v.stuff > 0) & (v.top > TALL) & (True if v.odd is None else ~v.odd)
@@ -304,6 +332,27 @@ class FloorMap:
         """Cells with nothing taller than TALL on them. One stray reading of depth in hundreds of pictures makes a fork 1.4 m high by `top`, so
         most of what the pictures say of the cell counts."""
         return (self.top < TALL) | (self.tall < 0.2 * (self.tall + self.low + self.not_low))
+
+    def falls(self) -> np.ndarray:
+        """Cells of stairs or steps going down. One clear look is enough, and it takes several of bare floor to outweigh it."""
+        import cv2
+
+        a = ((self.drop > 0.3) & (self.drop > 0.25 * self.bare)).astype(np.uint8)
+        a = cv2.morphologyEx(a, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+        cnt, lab, box, _ = cv2.connectedComponentsWithStats(a, connectivity=8)
+        return (a > 0) & (box[:, 4] >= 6)[lab]  # fewer are specks of bad depth
+
+    def drop_outlines(self) -> list:
+        """An outline [(x, y), ...] round each of them, to show to the person as a zone."""
+        import cv2
+
+        a = cv2.morphologyEx(self.falls().astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+        out = []
+        for c in cv2.findContours(a, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]:
+            if cv2.contourArea(c) * CELL**2 >= 0.02:
+                box = cv2.boxPoints(cv2.minAreaRect(c[:, 0].astype(np.float32)))
+                out.append([tuple(float(v) for v in self.centre(x, y)) for x, y in box])
+        return out
 
     def state(self) -> np.ndarray:
         import cv2
@@ -319,6 +368,9 @@ class FloorMap:
         st[_no_joints((self.low > 0.6) & (share > 0.4), st == TAKEN, share if self.bold else None)] = TAKEN
         cnt, lab, box, _ = cv2.connectedComponentsWithStats((st == TAKEN).astype(np.uint8), connectivity=8)
         st[(box[:, 4] == 1)[lab]] = FREE  # a single cell is a speck of bad depth: a fork covers three
+        if (self.drop > 0).any():
+            r = int(round(DROP_ROOM / CELL))
+            st[cv2.dilate(self.falls().astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))) > 0] = TAKEN
         gx, gy = self.centre(*np.meshgrid(np.arange(self.n), np.arange(self.n)))
         for x, y, r in self.clear:
             st[(np.hypot(gx - x, gy - y) < r) & (st == UNKNOWN)] = FREE

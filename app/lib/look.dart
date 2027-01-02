@@ -18,6 +18,16 @@ class MapLook {
   static MapLook of(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? dark : light;
 }
 
+/// One for each room, light enough for dark letters and dark enough to tell from its neighbour.
+const _rooms = [Color(0xFFBFDCD2), Color(0xFFF0D9B5), Color(0xFFC8D5EE), Color(0xFFE6C9D6), Color(0xFFD9E3B4), Color(0xFFD6CCEB), Color(0xFFF2CDBD), Color(0xFFBCDDE6)];
+Color roomColor(int i, Brightness b) => b == Brightness.light ? _rooms[i % 8] : Color.lerp(_rooms[i % 8], const Color(0xFF101614), 0.66)!;
+
+const zoneKinds = <String, (String, IconData, Color, String)>{
+  'drop': ('Stairs', Icons.stairs_outlined, Color(0xFFC62F2F), 'The robot stays 30 cm away. Open stairs also need a gate until the robot has drop sensors.'),
+  'keep_out': ('Keep out', Icons.do_not_disturb_on_outlined, Color(0xFFB3470F), 'The robot never drives in.'),
+  'keep_dry': ('Keep dry', Icons.water_drop_outlined, Color(0xFF2E6FB7), 'The robot may drive there, but doesn\'t mop.'),
+};
+
 /// Each chore's line on the map and its icon.
 const _chores = <String, (IconData, Color)>{
   'floor': (Icons.checkroom_outlined, Color(0xFF2E6FB7)),
