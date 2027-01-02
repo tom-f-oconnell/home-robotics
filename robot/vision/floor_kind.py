@@ -102,7 +102,9 @@ def bare_floor(world, frame, lying=()):
     key = id(m), frame.rgb.shape[:2]
     if key not in _maps:
         _maps.clear()
+        smooth, m.vis.quality.offsamples = m.vis.quality.offsamples, 0  # some graphics drivers blend the numbers of parts that meet at an edge
         _maps[key] = mujoco.Renderer(m, *key[1], max_geom=20000)
+        m.vis.quality.offsamples = smooth
     r, c = _maps[key], m.camera("head_cam").id
     flat = [m.geom("floor").id, *(m.geom(f"cover_{x.name}").id for x in lying)]
     keep = d.cam_xpos[c].copy(), d.cam_xmat[c].copy()

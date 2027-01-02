@@ -25,7 +25,7 @@ Models that the scripts make from these (`variants.py`, `build_model.py`) are un
 in its CAD, such as the places of screw holes, but none of its shapes:
 
 - `robot/cad/handheld/`: `build.py`, `pads.py`, `wide_hand.py`, `hand_tags.py`, `light_arm.py`, with their print files. `force_block.py` and `bowl_stand.py` don't depend on AhaRobot
-- `robot/cad/`: `arm_sensor.py` and `arm_sensor/`, `rear_axle/`, `base_layout.py`, `tray.py`, `safety.py`
+- `robot/cad/`: `arm_sensor.py` and `arm_sensor/`, `rear_axle/old_frame.py`, `base_layout.py`, `tray.py`, `safety.py`
 - `robot/aharobot/`: all `.py` files, and `meshes/pitch/`, our drawing of other arms
 - `sim/base_rolling/wheeled.py`, and a few numbers from AhaRobot's control programs in `sim/dishwasher_loading/dishwasher_loading/aharobot_loading.py` and `sim/safety/lift_drop.py`
 

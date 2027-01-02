@@ -1,0 +1,13 @@
+{
+ "name": "corners_eyes4_trousers",
+ "date": "2027-01-02",
+ "at": "2027-01-02 07:30 +0000",
+ "commit": "0e04cc0",
+ "target": 0.9,
+ "asked": 8,
+ "ran": 8,
+ "passed": 8,
+ "stopped_early": null,
+ "page": "failures_corners_eyes4_trousers.html",
+ "groups": []
+}
