@@ -253,7 +253,6 @@ def run(robot, seed, kind, divided=False, eyes=False, on_step=None):
     if sight:
         closed = closed and truth.d.qpos[truth.m.joint(f"drawer{r.drawer}").qposadr[0]] < 0.03
         tr.result |= {k: v for k, v in sight.summary().items() if "tray" not in k}
-        sight.deep.close()
         sight.close()
     inside = not over_front and not over_after and r.x[0] - 0.01 < mid[0] < r.x[1] + 0.01
     tr.result.update(in_section=bool(inside), over_front=over_front, spill_cm=round(100 * float(spill), 1),

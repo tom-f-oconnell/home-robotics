@@ -66,6 +66,7 @@ class Sight(belief.Belief):
         self.tray = m.body("tray").id if real.tray else None
         self.garment = m.body("garment").id if real.kind else None
         self.tray_at = self.in_hand = self.on_tray = None  # the tray in the room; in the hand, if that holds it; the garment on it
+        self.deep, self.half_sure = None, {}  # the same camera with depth, if somebody opened it; drawer: how far open at an unsure look
         self.on_table = None  # without a tray: (position, axes) of the garment's first plate on the table or where the hand left it; None: told
         self.log, self.last_look = [], -1.0
         bm.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_MIDPHASE  # boxes get other sizes in put_items
@@ -85,6 +86,9 @@ class Sight(belief.Belief):
 
     def close(self):
         self.eyes.close()
+        if self.deep:
+            self.deep.close()
+            self.deep = None
 
     def _fold(self, mid, yaw, rests=dr.TRAY_T):
         """(position, axes) of the garment's first plate in the tray's frame, for a fold whose middle is at `mid`. rests: how high it lies."""
@@ -165,6 +169,7 @@ class Sight(belief.Belief):
     def pulled(self, i, amount):
         """The hand has moved drawer i; about how far it is open now."""
         self.opened[i] = float(np.clip(amount, 0, dr.OPEN))
+        self.half_sure.pop(i, None)
         self._trust(i, False)
         self._places()
 
@@ -346,6 +351,9 @@ class Sight(belief.Belief):
         self.eyes.calibrate()
         fix = self.eyes.marks.find_thing(self.bd, self.photo.see(self.bd), f"drawer{i}", (0.002, sd, np.radians(0.5)), step=np.radians(2))
         ok = bool(fix and fix.share > 0.5)
+        if fix and fix.share > 0.35:  # half sure: believed if it's the second time that it looks like this
+            ok = ok or abs(self.half_sure.get(i, 9.0) - (about - fix.y)) < 0.004
+            self.half_sure[i] = about - fix.y
         if ok:
             self.opened[i] = float(np.clip(about - fix.y, 0, dr.OPEN))
             self._trust(i, True)

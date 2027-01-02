@@ -423,7 +423,7 @@ class FoldSim:
         link = [m.body_label[b].split("/")[-1] if b >= 0 else "" for b in m.shape_body.numpy()]
         finger = np.array([x.startswith("link_") and x.endswith(("7r", "7l")) for x in link])
         assert finger.any(), "no fingers found"
-        flags = m.shape_flags.numpy()
+        flags = m.shape_flags.numpy().copy()
         some = flags.copy()
         some[~finger] &= ~int(newton.ShapeFlags.COLLIDE_PARTICLES)
         m.shape_flags.assign(some)  # Newton prepares face contact for the meshes that collide with cloth at this moment

@@ -96,9 +96,10 @@ def turned_size(size, facing):
     return (w, l) if facing in ("front", "back") else (l, w)
 
 
-def random_home(seed: int, arranged: bool = False) -> Home:
+def random_home(seed: int, arranged: bool = False, top: str | None = None) -> Home:
     """arranged: the way that suits the robot with a tray. Everything lies flat with its folded edge to the front, what is small lies
-    in the top drawer beside the T-shirts, trousers and sweaters have the middle of a drawer each below it, and the bottom drawer isn't used."""
+    in the top drawer beside the T-shirts, trousers and sweaters have the middle of a drawer each below it, and the bottom drawer isn't used.
+    top: the drawer of this kind changes places with the top one, for what is thick: nothing is above it there to lean on."""
     rng = np.random.default_rng(seed)
     home = Home([])
     types = [str(t) for t in rng.permutation(list(TYPES))]
@@ -147,6 +148,10 @@ def random_home(seed: int, arranged: bool = False) -> Home:
                                            np.array([cx + rng.normal(0, 0.005), y + rng.normal(0, 0.003), (i + 0.5) * flat[2] + 0.001 * (i + 1)]),
                                            FACING[r.facing] + rng.normal(0, 0.04), k, COLORS[rng.integers(len(COLORS))]))
                     n += 1
+    if top:
+        k = next(r.drawer for r in home.regions if r.type == top)
+        for r in home.regions:
+            r.drawer = {0: k, k: 0}.get(r.drawer, r.drawer)
     return home
 
 

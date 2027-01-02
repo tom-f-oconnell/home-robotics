@@ -134,9 +134,10 @@ def open_drawer(w, ctrl, i, tr):
     x, y, yaw = (d.qpos[m.joint(j).qposadr[0]] for j in ("base_x", "base_y", "base_yaw"))
     g.drive_base(ctrl, x, min(y - 0.12, CLEAR_Y), yaw, clear_y=None)
     seen = not sight or sight.find_drawer(i, q())
-    if not seen:  # once more from a little further back
-        g.drive_base(ctrl, x, min(y - 0.12, CLEAR_Y) - 0.06, yaw, clear_y=None)
-        seen = sight.find_drawer(i, q())
+    for back in (0.06, 0.12):  # again from a little further back
+        if not seen:
+            g.drive_base(ctrl, x, min(y - 0.12, CLEAR_Y) - back, yaw, clear_y=None)
+            seen = sight.find_drawer(i, q())
     if not seen:
         tr.notes.append("can't see the drawer open")
         return False
@@ -833,11 +834,11 @@ def look_first(w, seed, view, spot, on_step=None):
     return b, ctrl
 
 
-def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, from_fold=False, shelf=False, arranged=False, stays=False, fold=None, eyes=False):
+def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, from_fold=False, shelf=False, arranged=False, stays=False, fold=None, eyes=False, top=False):
     """fold: (width, length, thickness, kg) of the piece to put away, if not the usual one of its kind; what's in the drawers stays as it is."""
     warnings.filterwarnings("ignore")
     tr = Trial(robot, seed, kind)
-    home = dr.random_home(seed, arranged)
+    home = dr.random_home(seed, arranged, kind if top else None)
     if fold:
         was = dr.TYPES[kind]
         dr.TYPES[kind] = (tuple(fold[:3]), (fold[0], fold[1] / 2, was[1][2] * fold[2] / was[0][2]), fold[3])
@@ -896,6 +897,8 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
         tr.notes.append(f"no way to lay it there: {dict(sorted(st.items(), key=lambda kv: -kv[1])[:4])}")
         return tr
     edge = both.edge if both else plan[0]
+    if eyes:
+        w.sight.close()  # the pictures take a lot of memory, and the next one has its own
     lies = None
     if from_fold:  # where a finished fold may lie: up to 18 cm in from the table's edge, a little turned
         r = np.random.default_rng([seed, list(dr.TYPES).index(kind)])
@@ -951,6 +954,7 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
     if eyes:
         closed = closed and truth.d.qpos[truth.m.joint(f"drawer{spot.drawer}").qposadr[0]] < 0.03
         tr.result |= {k: v for k, v in w.sight.summary().items() if "tray" not in k}
+        w.sight.close()
     tr.result["closed"] = bool(closed)
     if shelf:
         t0 = w.d.time
@@ -984,7 +988,7 @@ def job(a):
 
             tr = tray_put.run(robot, seed, kind, on_step, eyes, arranged)
         else:
-            tr = run(robot, seed, kind, on_step, hold, gripper, two, from_fold, shelf, arranged, stays, fold, eyes)
+            tr = run(robot, seed, kind, on_step, hold, gripper, two, from_fold, shelf, arranged, stays, fold, eyes, bool(len(more) > 8 and more[8]))
     except Exception as e:  # a crash is a failed trial, not the end of the batch
         import traceback
 
@@ -1009,6 +1013,7 @@ def main():
     ap.add_argument("--from-fold", action="store_true", help="start with the fold lying flat on the table, no edge sticking out")
     ap.add_argument("--tray", action="store_true", help="the garment was folded on a tray with a long handle: see tray_put.py")
     ap.add_argument("--eyes", action="store_true", help="with --tray: the robot goes by its head camera, not by the simulator: see tray_eyes.py")
+    ap.add_argument("--top", action="store_true", help="this kind's drawer is the top one, as thick clothes need it")
     ap.add_argument("--fold", type=float, nargs=4, metavar=("WIDTH", "LENGTH", "THICK", "KG"), help="size of the piece to put away, e.g. 0.30 0.28 0.065 0.65, a thick pullover; use with one --types and not with --tray")
     ap.add_argument("--drawer-stays", action="store_true", help="the open drawer stays where it is when it's pushed, up to 60 N")
     ap.add_argument("--arranged", action="store_true", help="drawers arranged to suit the robot: see dresser.random_home")
@@ -1019,7 +1024,7 @@ def main():
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
     seeds = [s for part in a.homes.split(",") for s in (range(int(part.split("-")[0]), int(part.split("-")[-1]) + 1))]
-    jobs = [(r, s, t, a.mp4, not a.one_hand, a.gripper, a.two_hands, a.from_fold or a.shelf, a.press_friction, a.shelf, a.tray, a.eyes, a.arranged, a.drawer_stays, a.fold) for r in a.robot.split(",") for s in seeds for t in a.types]
+    jobs = [(r, s, t, a.mp4, not a.one_hand, a.gripper, a.two_hands, a.from_fold or a.shelf, a.press_friction, a.shelf, a.tray, a.eyes, a.arranged, a.drawer_stays, a.fold, a.top) for r in a.robot.split(",") for s in seeds for t in a.types]
     done = []
     with ProcessPoolExecutor(a.workers) as ex:
         for r in (f.result() for f in as_completed([ex.submit(job, j) for j in jobs])):
