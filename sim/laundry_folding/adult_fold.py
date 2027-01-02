@@ -148,6 +148,8 @@ class Adult:
         fn.TABLE.update(x=(x0, x0 + y1 - y0), y=((x0 - x1) / 2, (x1 - x0) / 2))
         if hasattr(self.sim, "turn_table"):
             self.sim.turn_table()
+        if self.eyes is not None:
+            self.eyes.new_table()
 
     def put_cloth(self, c):
         if len(self.qpos_frames) < self.replay_until:
@@ -609,6 +611,7 @@ class Adult:
         for _ in range(8):
             c = self.plan_cloth()
             long = float(np.ptp(np.quantile(c[:, 0], [0.005, 0.995])))
+            self.note("pile", long_mm=round(1000 * long), really_mm=round(1000 * float(np.ptp(np.quantile(self.cloth()[:, 0], [0.005, 0.995])))))
             if long <= MAX_SIZE[1] - 0.02:
                 break
             lo, hi = np.quantile(c[c[:, 0] < np.quantile(c[:, 0], 0.005) + 0.1, 1], [0.01, 0.99])
@@ -895,6 +898,10 @@ def main():
                     " the silicone pads of the parts list on the fingers' inner faces")
     ap.add_argument("--out", type=Path, default=Path("fold_runs/adult"))
     a = ap.parse_args()
+    if a.ends_from and a.garment == "pant_long" and 1 < int(a.ends_from[1]) <= 4:  # which points are which leg's shows only before the first fold
+        cut = a.before or a.ends_from[0]
+        if 1 not in np.load(cut, allow_pickle=False)["fold"]:
+            ap.error(f"{cut} doesn't have the trousers' first fold, which folds 2 to 4 need: name a recording that does with --before")
     fg.au.use_robot(a.robot, a.hand)
     lay_out()
     fg.GRIP_CLOSED = a.grip / 2
@@ -920,7 +927,8 @@ def main():
             ok = fg.run(a.garment, a.seed, a.device, a.vertices, a.substeps, a.out if a.out.name == a.robot else a.out / a.robot, asset=n, episode=AdultEpisode, eyes=a.eyes, stop_after=a.folds)["success"]
         good += ok
     print(f"{good}/{len(names)} passed")
+    return good == len(names)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(0 if main() else 1)

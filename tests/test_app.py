@@ -647,7 +647,7 @@ def test_the_driver_keeps_off_everything(robot_model):
             p = p + np.array(v) * dt
             assert min(room(p).values()) > 0.005 and guard.room(*p)[0] > -0.005 and np.abs(p[:2]).max() < 1.91
             why.add(d.why)
-    assert {"\"stairs\"", "furniture or a wall"} <= why and any("box" in str(x) for x in why)
+    assert {"\"stairs\"", "the edge of the room"} <= why and any("box" in str(x) for x in why)
     d.near, d.edge = lambda p: {}, lambda p: False
     for k in range(100):  # at full speed, and then the phone is gone
         now[0] += dt
@@ -660,6 +660,50 @@ def test_the_driver_keeps_off_everything(robot_model):
     assert now[0] - t < SILENT_S + 0.3 and np.hypot(*(p - at)[:2]) < 0.09
     d.tell(float("nan"), 5)
     assert d.want == (0.0, 1.0)
+
+
+def test_what_is_near_the_lens_is_drawn():
+    """In a big room MuJoCo leaves out what is nearer than 1 percent of it: the robot's own arms came out torn. The chore's pictures stay as they are."""
+    import mujoco
+
+    from homebot.app.cameras import see_near
+
+    m = mujoco.MjModel.from_xml_string("""<mujoco><statistic extent="18"/><worldbody><light pos="0 0 3"/><camera name="c" pos="0 0 1"/>
+        <geom type="box" size=".02 .02 .01" pos="0 0 .9" rgba="1 0 0 1"/><geom type="plane" size="9 9 .1" rgba="0 0 1 1"/></worldbody></mujoco>""")
+    d = mujoco.MjData(m)
+    mujoco.mj_forward(m, d)
+    with mujoco.Renderer(m, 60, 80) as r:
+        r.update_scene(d, "c")
+        before = r.render().copy()
+        see_near(r.scene)
+        near = r.render().copy()
+        r.update_scene(d, "c")
+        assert (r.render() == before).all()
+    (r0, _, b0), (r1, _, b1) = before[30, 40].astype(int), near[30, 40].astype(int)
+    assert b0 > r0 and r1 > b1 and (before[2, 2] == near[2, 2]).all()
+
+
+def test_the_floor_chore_waits_for_the_vacuum(folder):
+    """It asks the phones, waits, and only then goes on. An abort while it waits ends the question too."""
+    async def go():
+        async with Running(folder) as r:
+            p = await r.phone()
+            await p.ask("start", chore="pretend")
+            await p.until(lambda s: (p.state["vacuum"]["now"] or {}).get("state") == "asks", 90)
+            await p.until(lambda s: p.state["robot"]["step"] == "Waiting for the vacuum")
+            assert p.state["alerts"][0]["level"] == "needs you"
+            assert not (await p.ask("vacuum", press="start"))["ok"]  # nobody knows how to
+            assert (await p.ask("vacuum", press="done"))["ok"]
+            await p.until(lambda s: p.state["robot"]["state"] in ("going home", "docked"), 30)
+            assert p.state["vacuum"]["now"] is None and [a for a in p.state["alerts"] if a["text"] == "Vacuumed"]
+
+            await p.until(lambda s: p.state["robot"]["state"] == "docked", 60)
+            await p.ask("start", chore="pretend")
+            await p.until(lambda s: p.state["vacuum"]["now"], 90)
+            await p.ask("abort")
+            await p.until(lambda s: p.state["vacuum"]["now"] is None, 20)
+
+    asyncio.run(go())
 
 
 def test_look_and_drive(folder):

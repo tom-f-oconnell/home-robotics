@@ -13,6 +13,7 @@ import 'look.dart';
 import 'map_view.dart';
 import 'pair_screen.dart';
 import 'robot.dart';
+import 'vacuum_sheet.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen(this.robot, {this.onForget, super.key});
@@ -147,8 +148,8 @@ class _HomeScreenState extends State<HomeScreen> {
         if (widget.onForget != null)
           PopupMenuButton<String>(
             tooltip: 'More',
-            onSelected: (v) => switch (v) { 'phones' => _sheet<void>((_) => PhonesSheet(r)), 'helper' => _sheet<void>((_) => HelperSheet(r)), _ => _forget() },
-            itemBuilder: (_) => const [PopupMenuItem(value: 'phones', child: Text('Phones')), PopupMenuItem(value: 'helper', child: Text('Helper and connection')), PopupMenuItem(value: 'forget', child: Text('Forget this robot'))],
+            onSelected: (v) => switch (v) { 'phones' => _sheet<void>((_) => PhonesSheet(r)), 'helper' => _sheet<void>((_) => HelperSheet(r)), 'vacuum' => _sheet<void>((_) => VacuumSheet(r)), _ => _forget() },
+            itemBuilder: (_) => const [PopupMenuItem(value: 'phones', child: Text('Phones')), PopupMenuItem(value: 'helper', child: Text('Helper and connection')), PopupMenuItem(value: 'vacuum', child: Text('Robot vacuum')), PopupMenuItem(value: 'forget', child: Text('Forget this robot'))],
           ),
       ]),
     );
@@ -195,6 +196,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(head, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
             SizedBox(height: 20, child: Text(more, style: t.bodyMedium?.copyWith(color: s.onSurfaceVariant), maxLines: 1, overflow: TextOverflow.ellipsis)),
+            if (r.reachable && r.vacuum['now'] != null) VacuumCard(r, _ask),
             const SizedBox(height: 12),
             Row(children: _buttons(context)),
             const SizedBox(height: 8),

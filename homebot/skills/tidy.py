@@ -824,8 +824,13 @@ def put_away(ctx: Context, item: str, no_home: list = ("cabinet",)):
 @skill(start="the floor was surveyed", success="the vacuum took the start command, ran into nothing and could cover most of the open floor",
        recovery="pick up what it ran into and start it again", status="candidate", tags=("device", "floor"))
 def run_vacuum(ctx: Context, min_cover: float = 0.95):
-    """Start the robot vacuum. The robot should be out of its way first."""
-    out = ctx.devices["vacuum"].start()
+    """Start the robot vacuum. The robot should be out of its way first. With the phone app's hub, that asks the person or Home Assistant, and the robot
+    waits until it is over (app/vacuum.py); what the simulated vacuum would have met is worked out either way."""
+    from .. import control
+
+    came = control.vacuum(ctx.robot.wait, lambda: [(i, *ctx.world.pose(i)[0][:2]) for i in ctx.world.loose_objects()
+                                                   if ctx.world.surface_points(i)[:, 2].min() < 0.15 and not is_home(ctx, i)])
+    out = {**ctx.devices["vacuum"].start(), **(came or {})}
     return SkillResult.from_checks([Check("ran_into_nothing", not out["ran_into"], out["ran_into"], "nothing", "sim_state", real_robot="the vacuum reports itself stuck"),
                                     Check("floor_covered", out["covered"] >= min_cover, out["covered"], min_cover, "sim_state",
                                           "share of the open floor its body can pass over", real_robot="the vacuum's own map")], "vacuum:", out)

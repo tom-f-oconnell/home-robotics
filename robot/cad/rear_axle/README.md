@@ -1,5 +1,7 @@
 # Pivoting rear axle: brackets
 
+> **Experimental, at your own risk.** Nobody has built this, tested it under load or checked it for safety, and a robot can badly hurt people and animals. No warranty: [license](../../../README.md#license).
+
 Five flat plates that hang the robot's two rear casters on a beam that rocks about its middle, so all
 four wheels stay on uneven floor. It fits both robot designs, because they share AhaRobot's base. Nothing
 has been built or load-tested. What it does for driving is in [sim/base_rolling](../../../sim/base_rolling/README.md),

@@ -29,6 +29,30 @@ HUNG = 25  # cells of 4 x 4 mm. Recorded hands with cloth on them showed 20 to 2
 LOOK_TIME = 1.5  # s for the arms to get out of the picture, and again to come back
 
 
+def upper_side(seen, high, cam, z):
+    """World x, y and z of the cloth's upper side: one point per pixel of its outline `seen`, which is drawn as if all of it lay at the table's
+    height `z`. What lies higher looks further from the camera (at `cam`) than it is: a folded T-shirt 10 cm thick came out 2 cm too long, one 20 cm
+    thick more than twice as long as it was. So each pixel is followed down its line of sight to where that meets the heights `high`.
+    Where the depth has a gap, as beside a steep edge, the height is that of the nearest place that has none."""
+    from scipy.ndimage import distance_transform_edt, median_filter
+
+    v, u = np.nonzero(seen > 0)
+    x, y = garment.SPAN[1] - v * garment.RES, garment.SPAN[3] - u * garment.RES
+    gap = ~np.isfinite(high)
+    h = high[tuple(distance_transform_edt(gap, return_distances=False, return_indices=True))] if not gap.all() else np.zeros(seen.shape)
+    h = median_filter(h, 9)  # single wrong depths, more of them 1 m away, made a strip 3 cm shorter
+    up = np.zeros(len(x))
+    left = np.ones(len(x), bool)
+    for lv in np.arange(float(np.clip(h[v, u].max(initial=0.0), 0.0, 0.3)), 0.0, -0.004):
+        a = cam[:2] + (np.c_[x, y] - cam[:2]) * (1 - lv / (cam[2] - z))
+        i = np.clip(np.rint((garment.SPAN[1] - a[:, 0]) / garment.RES).astype(int), 0, h.shape[0] - 1)
+        k = np.clip(np.rint((garment.SPAN[3] - a[:, 1]) / garment.RES).astype(int), 0, h.shape[1] - 1)
+        hit = left & (h[i, k] >= lv)
+        up[hit], left = lv, left & ~hit
+    a = cam[:2] + (np.c_[x, y] - cam[:2]) * (1 - up / (cam[2] - z))[:, None]
+    return np.c_[a, z + np.maximum(up, 0.001)]
+
+
 class Eyes:
     def __init__(self, ep, seed=0):
         rng = np.random.default_rng(900 + seed)
@@ -37,18 +61,28 @@ class Eyes:
             if np.linalg.norm(c - [0.55, 0.42, 0.30]) > 0.25:
                 break
         self.kind = ep.kind
-        self.scene = garment_scene.GarmentScene(ep.cloth(), ep.g.triangles, seed=seed, cloth=c, depth="pair")
+        self.build = lambda: garment_scene.GarmentScene(ep.cloth(), ep.g.triangles, seed=seed, cloth=c, depth="pair")
         # which arms these are shows in their joints' limits: the pitch arms' second joint turns further
         self.pose = garment_scene.look_pose("pitch" if ep.m.joint("joint_r2").range[1] > 2 else "tall")
         self.pose = {s: np.array(q) for s, q in self.pose.items()}
-        self.scene.pose({n: x for s in "rl" for n, x in zip(au.ARM_JOINTS[s], self.pose[s])})
-        self.table = garment.Table(self.scene.look(), self.scene.table, self.scene.z)
+        self.scene = None
+        self.new_table()
         self.last, self.at = None, None
         # The robot laid the garment down itself, so it knows roughly which way the collar or waistband points
         a = fg.BASE_YAW[ep.kind] + (np.pi if ep.edge_out and ep.kind == "top_long" else 0.0)
         self.up = np.array([-np.sin(a), np.cos(a)])
         self.before = None  # the points at the look before, on the outline
         self.hung = HUNG
+
+    def new_table(self):
+        """The robot stands at another side of the table than before. What the empty table looks like from there it has to have seen before
+        the garment was laid on it."""
+        if self.scene is not None:
+            self.scene.close()
+        self.scene = self.build()
+        self.scene.pose({n: x for s in "rl" for n, x in zip(au.ARM_JOINTS[s], self.pose[s])})
+        self.table = garment.Table(self.scene.look(), self.scene.table, self.scene.z)
+        self.at = None
 
     def _arms(self, ep):
         self.scene.pose({n: x for s in "rl" for n, x in zip(au.ARM_JOINTS[s], ep.q[s])})
@@ -125,15 +159,8 @@ class Eyes:
         return p
 
     def cloth(self):
-        """World x, y and z of the cloth's upper side, one point per 4 mm inside the outline, as last seen. Where the depth has a gap, as
-        beside a steep edge, the height is that of the nearest place that has none."""
-        from scipy.ndimage import distance_transform_edt
-
-        on = self.last.seen > 0
-        gap = ~(np.isfinite(self.high) & on)
-        h = self.high[tuple(distance_transform_edt(gap, return_distances=False, return_indices=True))] if not gap.all() else np.zeros(on.shape)
-        v, u = np.nonzero(on)
-        return np.c_[garment.SPAN[1] - v * garment.RES, garment.SPAN[3] - u * garment.RES, fn.TABLE_TOP + np.maximum(h[v, u], 0.001)]
+        """World x, y and z of the cloth's upper side, one point per 4 mm inside the outline, as last seen."""
+        return upper_side(self.last.seen, self.high, self.scene.d.cam("head_cam").xpos, self.scene.z)
 
     def hanging(self, ep, xy, floor, r=0.05):
         """Cloth within r of `xy` that is higher than `floor`, in cells of 4 x 4 mm, in a picture taken with the hands where they are."""

@@ -139,11 +139,11 @@ Motor speed limits are the same as before. Simulated on `tall_onepost`, minutes 
 | Mop a room, layout 0 | 42.3 | 39.7 | 39.2 |
 | Clear the floor, layout 0 | 15.2 | | 11.0 |
 | Empty the litter box, layout 1 | 11.8 | 10.9 | 13.1 |
-| Cat's water and food, layout 7 | 4.5 | 3.8 | 4.1 |
-| Cat's wet food, layout 0 | 6.3 | 5.6 | 5.6 |
+| A pet's water and food, layout 7 | 4.5 | 3.8 | 4.1 |
+| A pet's wet food, layout 0 | 6.3 | 5.6 | 5.6 |
 
 These are with the arms where they were before the [touch sensors' mounts](../../docs/safety.md) moved them 15 to 20 mm outwards. In the new position, with the
-low-hand rule, layout 0 takes 18.3 min with exact positions and 34.5 min by camera (15 of 16 both times: one bowl finds no way into the upper rack), the shelves 18.3 min (8 of 9) and the cat's water and food 4.1 min. The bowl missing from the shelf had been gripped at
+low-hand rule, layout 0 takes 18.3 min with exact positions and 34.5 min by camera (15 of 16 both times: one bowl finds no way into the upper rack), the shelves 18.3 min (8 of 9) and a pet's water and food 4.1 min. The bowl missing from the shelf had been gripped at
 too steep a tilt. Since that was fixed, 47 of 47 dishes in 4 layouts reach the shelf.
 
 The bowl isn't the new arm position's doing: with the same code, old and new position each load 15 of 16 and 18 of 19 dishes in layouts 0 and 1, and both lose
@@ -179,7 +179,7 @@ One simulated doorway, exact positions, 2 cm kept to the frame and 3 cm round th
 
 ### Hands low in front while driving (`hands.py`)
 
-A cat that meets an arm in front of the bumper isn't felt by the skirt ([why](../../docs/safety.md#pushing-sideways-with-an-arm)). So
+A pet that meets an arm in front of the bumper isn't felt by the skirt ([why](../../docs/safety.md#pushing-sideways-with-an-arm)). So
 while the base drives or turns, each hand and forearm and everything they hold stays behind the bumper or above 75 cm (30 in). Every base drive goes by it:
 
 1. **Lift first** if that is quicker than creeping and there's room, and come down after the drive.
@@ -198,7 +198,7 @@ Where the robot still creeps, because the work itself is low and in front:
 | Dishwasher racks, pushed and pulled, and its door | the hand on them | 80 to 110 s in a whole start and reopen |
 | Backing out of the dishwasher's racks | the hand, or a dish just taken | 80 s in a load of 16, 7 s when unloading 9 |
 | Clearing the floor | the hand that just put something down | 24 s in a room |
-| Cat's water and food | the jug or cup | 21 s |
+| A pet's water and food | the jug or cup | 21 s |
 | Pulling drawers open | the hand on the handle | a few seconds each, not timed |
 
 **A mop needs no creeping.** It hangs upright from the fingers and swings out of the way when it's pushed: under 17 N (3.8 lbf) at up to 0.35 m/s, from the front, at
@@ -207,7 +207,7 @@ the creep, mopping the room took 52 min. Simulated with a guessed grip and weigh
 Skills that carry such a thing add it to `hands.of(m).hangs`. It counts only while it leans less than 15 degrees.
 
 **A load that hides the floor ahead** from the camera needs no rule of its own: with the safety plan on, the base only goes faster than the skirt alone
-allows (about 0.18 m/s) while the cat is seen far away, and a cat hidden behind the load isn't seen.
+allows (about 0.18 m/s) while any pet is seen to be far away, and one hidden behind the load isn't seen.
 
 **Tipping with a load held high:** with both arms stretched out at the top and 1.5 kg (3.3 lb) in each hand the robot tips at a slope of
 [13 degrees](../../docs/base-layout.md#does-it-stand). These drives speed up and brake at 0.5 m/s², the same as a slope of 3 degrees. Heavier loads aren't checked.
@@ -278,7 +278,9 @@ Edit `build_model.py`, not the generated `aharobot.xml` / `aharobot.urdf` / `sce
 
 ## License
 
-The upstream hardware design is GPL-3.0 with an added **non-commercial** restriction (see
-`LICENSE.upstream` and the upstream README). Everything in this folder is derived from it
-and carries the same terms. That's fine for personal research; it would matter if this ever
-became a product.
+**Not for commercial use:** `meshes/visual/`, `meshes/collision/`, the robot's `.xml` files and `aharobot.urdf`. They are derived from AhaRobot's hardware files, which are GPL-3.0
+([`LICENSE.upstream`](LICENSE.upstream)) with added restrictions in [the README there](https://github.com/hilookas/astra_hardwares#license): no commercial use, and changed versions must forbid it too. The same goes for
+any model the scripts make from them.
+
+The Python files and `meshes/pitch/` are this project's own, under the [AGPL](../../README.md#license), with an extra permission to combine them with AhaRobot's files.
+[NOTICES.md](../../NOTICES.md) has the whole list.

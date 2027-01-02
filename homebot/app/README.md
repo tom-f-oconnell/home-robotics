@@ -73,14 +73,26 @@ the assumed camera and 69 for an OAK-D, not how far it sees. The rear camera of 
 - **The cameras** ([cameras.py](cameras.py)): head, front and both hands, up to 8 pictures a second. A slow phone gets fewer, always the newest. Each comes with its number, its time and where the lens was, so that
   a touched point can be turned into a line in the home (`line_of`).
 - **Driving** ([drive.py](drive.py)): 0.15 m/s ahead, 0.10 back. The phone says ten times a second that the button is held. If that stops, for whatever reason, the base stands still within 0.7 s and 9 cm.
-- **It stops by itself** before zones, walls, furniture and everything else the robot knows of, arms and what they hold included. It doesn't see what has come since: a cat, a new bag.
+- **It stops by itself** before zones, walls, furniture and everything else the robot knows of, arms and what they hold included. It doesn't see what has come since: a pet, a new bag.
 - **When:** while a chore is paused, or none runs. A paused chore can go on only from within 3 cm of where it paused. One phone drives at a time.
-- **Wake it up** starts the robot's program without a chore. It folds its arms in front so that it fits through doors, which hides a part of the head camera's view.
+- **Wake it up** starts the robot's program without a chore. It folds its arms in front so that it fits through doors, and takes them low (hands at about 1.0 and 0.6 m), where they hide 4% of the head camera's view instead of 34%. An arm that holds something, or has something under it, stays up. They are then below a counter's top and ahead of the base. Chores keep their own arm heights.
 
 ### The helper
 
 [helper.py](helper.py) links the home's helper computer by a code from the app, looks every 15 s whether it is there, finds it again at a new address, and hands it to the chores' programs.
 The line is encrypted ([wire.py](../../robot/compute/wire.py)). Robot and helper need the same commit; the app says so if they differ.
+
+### The robot vacuum
+
+Once the floor chore has picked up what it can, the robot leaves the room and waits while the floor is vacuumed. Then it puts things back. [vacuum.py](vacuum.py) looks after that.
+
+- **With any vacuum:** the app says that the floor is clear. The person starts the vacuum and taps **The vacuum is done**.
+- **With [Home Assistant](https://www.home-assistant.io):** under **Robot vacuum** in the app, give its address and a long-lived access token from the profile page there. The robot asks, starts the vacuum, and sees when it is back on its dock.
+  If allowed, it starts it without asking: only with a clear floor, never in the quiet hours, and never twice.
+- **Single rooms:** if all clear rooms have the same names as the areas in Home Assistant, it cleans just those. The vacuum's own rooms have to be matched to the areas there first. If that is missing, the robot asks before it sends the vacuum through the whole home.
+- **Charging halfway** isn't taken for the end, as long as the battery's level is known. If the vacuum gets stuck or can't be reached, the app says so, and **The vacuum is done** always works.
+
+The token stays on the robot, in a file that only the hub's user can read, and is never sent to a phone. Anybody with it can control everything in Home Assistant, so a user of its own there, without administrator rights, is better.
 
 ### Rooms and zones
 
@@ -108,6 +120,8 @@ Not an emergency stop: that is the button on the robot, which needs none of this
 | A new map laid on the old one, 30 made-up homes with moved furniture | 26 right, 4 "not sure", none wrong. Never took another home for it |
 
 ## What is made up
+
+- **The vacuum.** Tried with Home Assistant 2026.12 and a made-up vacuum in it, not with a real one. In simulation, where a vacuum could have driven is worked out at once.
 
 - **The map and the things** come from the simulated scene, as a mapping run would have left them, and so do the photos. Each simulated chore has a room of its own, so the map changes with the chore.
 - **The battery** is counted from the average power in [sim/power](../../sim/power/README.md), and charges by the clock.
