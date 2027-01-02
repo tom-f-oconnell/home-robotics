@@ -1,0 +1,41 @@
+{
+ "name": "camera",
+ "date": "2027-01-02",
+ "at": "2027-01-02 01:44 +0000",
+ "commit": "57f7ca6",
+ "target": 0.9,
+ "asked": 3,
+ "ran": 3,
+ "passed": 0,
+ "stopped_early": null,
+ "page": "failures_camera.html",
+ "groups": [
+  {
+   "check": "floor_mopped",
+   "step": "look_floor",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    20
+   ]
+  },
+  {
+   "check": "floor_mopped",
+   "step": "chair_out",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    21
+   ]
+  },
+  {
+   "check": "floor_mopped",
+   "step": "mop",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    22
+   ]
+  }
+ ]
+}
