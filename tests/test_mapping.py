@@ -480,3 +480,18 @@ def test_the_final_checks_of_a_home():
     items = lambda n: {str(i): dict(right=i < n) for i in range(10)}  # noqa: E731
     look = dict(before=items(8), after=items(9), bumped=[], ran_over=[])
     assert not failed(of_search(look)) and failed(of_search(look | dict(after=items(8)))) == ["items_found"] and failed(of_search(None))
+
+
+def test_the_map_is_split_into_rooms_at_the_doorway_and_a_rug_is_a_patch_of_soft_floor():
+    import rugs
+
+    state, top = np.full((120, 160), TAKEN, np.uint8), np.full((120, 160), 2.0)
+    for room in (np.s_[10:110, 10:80], np.s_[10:110, 84:150], np.s_[50:66, 78:86]):  # two rooms, and an 80 cm doorway between them
+        state[room], top[room] = FREE, 0.0
+    state[40:60, 30:50], top[40:60, 30:50] = TAKEN, 0.7  # a table doesn't split a room
+    of = rugs.rooms(state, top)
+    assert of.max() == 2 and of[20, 20] != of[20, 120] and (of[10:110, 10:30] == of[20, 20]).all() and (of[state != FREE] == 0).all()
+    layer = np.where(state == FREE, rugs.HARD, rugs.UNSEEN)
+    layer[70:90, 90:120], layer[20, 20] = rugs.SOFT, rugs.SOFT
+    (mid, size), = rugs.rugs(layer, -3.0)
+    assert np.allclose(mid, (-3 + 105 * CELL, -3 + 80 * CELL)) and np.allclose(size, (1.5, 1.0))
