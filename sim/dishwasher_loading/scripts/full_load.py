@@ -348,7 +348,7 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
         if not tr.success and not al.result(judge, it.name).correct_zone:
             put(m, d, it.name, wait[it.name], [1, 0, 0, 0])  # given up on: taken away, from the counter or the floor
         rows[it.name] = dict(item=it.name, ok=bool(tr.success and al.result(judge, it.name).success), stage=tr.stage, tries=attempt)
-        spoilt = sorted(n for n in good if not al.result(judge, n).success)
+        spoilt = sorted(good - fine())
         tell = not tr.success or notes[0].startswith("already")
         log(json.dumps(dict(robot=robot, hand=hand, seed=seed) | rows[it.name] | dict(
             spoilt=spoilt, notes=notes if tell else [], looks=eyes.log if eyes else [], sim_s=round(d.time),

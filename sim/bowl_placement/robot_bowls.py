@@ -124,11 +124,11 @@ class HandCheck:
         scene.set_cupboard_height(1.55, 0.28)
         self.n = n
 
-    def grips(self, m, d, k, shape):
+    def grips(self, m, d, k, shape, rims=(None,), margin=0.0):
         for j in range(self.n):
             P.put(self.m, self.d, j, *P.pose(m, d, j))
         mujoco.mj_forward(self.m, self.d)
-        return P.clear_grips(self.m, self.d, self.hand, k, shape)
+        return [q for rim in rims for q in P.clear_grips(self.m, self.d, self.hand, k, shape, rim=rim, margin=margin)]
 
     def easy(self, grips, k):
         """Of the grips() just found, those where the fingers can also close without meeting a wire, even if the hand is 4 mm too deep
@@ -203,13 +203,21 @@ def rise(dz) -> np.ndarray:
     return dz * Z - (min(dz, 0.10) / np.tan(np.radians(180 - P.STAND_TILT)) * Y if P.STAND_AT else 0.0)
 
 
+def rims(depths) -> list:
+    """More ways than usual to pinch a rim, for the little room in a stand: how deep the rim is between the pads (m), every 5 degrees round it, the hand leaning in steps of 10."""
+    return [dict(n=72, depth=u, lean=tuple(range(-90, 91, 10))) for u in depths]
+
+
 def take_out(ctrl, env, name, shape, notes, seed=0, kinds=("across", "rim", "foot")):
     """Any grip that the hand has room for and that the arm can go on with, one kind after the other."""
     m, d, S = env.model, env.data, fs.S
     b = m.body(name).id
     stage = "no room for the hand"
     p, R = d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
-    grips = env.check.grips(m, d, int(name[-1]), shape)
+    for margin in (0.006, 0.003, 0.0) if P.STAND_AT else (0.0,):  # the arm ends a few mm off, and a finger may land on the bowl or the stand
+        grips = env.check.grips(m, d, int(name[-1]), shape, rims((0.020, 0.014)) if P.STAND_AT else (None,), margin)
+        if len([q for q in grips if q[3] != "foot"]) >= 4:
+            break
     # not the same again that has just failed, and rather one with room to close
     new = [q for q in grips if not any(np.linalg.norm(q[0] - f) < 0.015 and np.trace(q[1].T @ F) > 1 + 2 * np.cos(np.radians(12)) for f, F in env.failed.get(name, ()))]
     grips = new or grips
@@ -228,7 +236,7 @@ def take_out(ctrl, env, name, shape, notes, seed=0, kinds=("across", "rim", "foo
         g.set_gripper(ctrl, S, o)  # so that the plan is checked with the fingers this far apart
         options = [[(q - 0.10 * Q[:, 2] + 0.12 * Z, Q), (q - 0.10 * Q[:, 2], Q), (q, Q), *([(q + rise(0.10), Q)] if P.STAND_AT else []), (q + rise(UP), Q)] for q, Q, *_ in mine]
         for ignore in ([name], [i.name for i in env.layout.to_unload]):
-            pl = fs.plan(ctrl, options, 2, ignore, stats := {}, tries=1500, anywhere=True, seed=seed,
+            pl = fs.plan(ctrl, options, 2, ignore, stats := {}, tries=3000 if P.STAND_AT else 1500, anywhere=True, seed=seed,
                          accept=(lambda base, qs, opt: opt % 2 == 0) if kind != "foot" else None)
             if pl:
                 break
@@ -610,8 +618,7 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
             continue
         P.put(chk.m, chk.d, k, p, R)
         mujoco.mj_forward(chk.m, chk.d)
-        rims = [dict(n=72, depth=u, lean=tuple(range(-90, 91, 10))) for u in ((0.020, 0.014) if seed else (0.020,))] if P.STAND_AT else [None]
-        grips = [q for rim in rims for q in P.clear_grips(chk.m, chk.d, chk.hand, k, shape, margin=margin, rim=rim) if q[3] != "foot"]
+        grips = [q for rim in (rims((0.020, 0.014) if seed else (0.020,)) if P.STAND_AT else [None]) for q in P.clear_grips(chk.m, chk.d, chk.hand, k, shape, margin=margin, rim=rim) if q[3] != "foot"]
         grips = [q for q in grips if (name, q[2], q[3]) not in env.no_way]  # held like that it had no way in
         if grips:
             ways.append((t, p, R, grips))
@@ -737,7 +744,9 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
                 fs.go(ctrl, picked[0], 1.0)
                 ctrl.run(0.5)
                 return "no way in"
-            return "plan putting in"
+            g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None, speed=0.10)
+            env.grip, env.no_way = "rim", env.no_way | {(name, q[2], q[3]) for q in grips if q[3] == grip[3] and abs(q[2] - grip[2]) < 16}
+            return "no way in" if to_counter(ctrl, env, name, notes) == "on counter" else "plan putting in"
         base, qs, opt = pl
         g.drive_base(ctrl, base[0], clear, base[2], speed=0.10, clear_y=clear, keep_out=al.chassis_blocked)
         fs.raise_to(ctrl, qs[0], max(3.0, np.abs(qs[0][1:] - d.qpos[ctrl.qadr[S]][1:]).max() / 0.5))
