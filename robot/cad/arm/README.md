@@ -203,7 +203,7 @@ Turn every joint by hand over its whole range before the first power-up, and wat
   At full reach more than 1.2 kg (2.6 lb) passes the 20 N·m that the mount's stops were set for, so they may touch and hide a light push. A slightly wider gap should cure that, but hasn't been worked out.
 - **Left post:** the shoulder's screws go through both tubes at 62 mm above and below the shoulder's middle.
 - **Hand:** unchanged, but its four screws become M3 x 30.
-- **Simulation:** [our own model](../../own/README.md) has the new weights and the wrist's second servo, but still simple stand-in shapes. [`sim/arm.json`](sim/arm.json) has each link's weight, middle, inertia and convex shapes, all within 3 mm outside or inside of the drawing, and the joints' limits.
+- **Simulation:** [our own model](../../own/README.md) takes its arms from here. [`sim/arm.json`](sim/arm.json) has each link's weight, middle, inertia and convex shapes, all within 3 mm outside or inside of the drawing, and the joints' limits.
 
 ## Not known
 

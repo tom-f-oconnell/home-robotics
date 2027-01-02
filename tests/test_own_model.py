@@ -20,7 +20,8 @@ def robot():
 
 
 def test_needs_no_file_of_the_earlier_robot(robot):
-    assert not [f.file for f in variants.make_spec("own").meshes if f.file]
+    files = {Path(f.file).resolve().parent for f in variants.make_spec("own").meshes if f.file}
+    assert files <= {REPO / "robot" / "cad" / k / "sim" for k in ("arm", "belt_hand")}, files
 
 
 def test_joints_are_where_the_sizes_say(robot):
@@ -58,6 +59,6 @@ def test_weighs_what_the_parts_add_up_to(robot):
     k = sizes.mass
     on = {s: m.body_subtreemass[m.body(f"link_{s}1").id] for s in "rl"}
     arm = k.carriage + k.sensor_mount + k.bracket + k.upper_arm + k.forearm + k.wrist_4 + k.wrist_5 + k.hand
-    assert on["r"] == pytest.approx(arm, abs=0.01) and on["l"] == pytest.approx(arm + k.post, abs=0.01)
+    assert on["r"] == pytest.approx(arm, abs=0.02) and on["l"] == pytest.approx(arm + k.post, abs=0.02)  # the sizes are rounded to 5 g each
     whole = variants.make_spec("own", cover=True).compile().body_subtreemass[1]
     assert whole == pytest.approx(k.base + sum(on.values()) + k.head, abs=1.0)

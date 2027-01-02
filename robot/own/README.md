@@ -41,8 +41,8 @@ The axes of joints 4, 5 and 6 cross in one point, the wrist's middle.
 
 ## The simulated robot
 
-[`model.py`](model.py) builds it from boxes, rods and a few corner lists, with the base's shapes from [`robot/cad/mast`](../cad/mast) and the hand from [`robot/cad/belt_hand`](../cad/belt_hand).
-The arms' shapes are still stand-ins. The drawn ones are in `robot/cad/arm/sim/arm.json`. It has the names of joints, motors, cameras and bodies that the chores use.
+[`model.py`](model.py) builds it: the base from boxes and rods with the sizes of [`robot/cad/mast`](../cad/mast), the arms from the shapes, weights and meshes in `robot/cad/arm/sim`, the hand from [`robot/cad/belt_hand`](../cad/belt_hand).
+It has the names of joints, motors, cameras and bodies that the chores use.
 
 - As a robot of its own: `--robot own`, or `own_tray` with the tray, in everything that takes the names in [`variants.py`](../aharobot/variants.py).
 - In place of `tall_onepost` everywhere, sizes written into the chores included: `HOMEBOT_OWN=1`. **Not the default yet:** the chores are being compared on both first.

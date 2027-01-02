@@ -2,7 +2,8 @@
 
     python robot/own/model.py            # weights, outsides, and how often its own parts are in each other's way
 
-Places, ranges and weights come from sizes.toml, the base's shapes from robot/cad/mast/sizes.py, the hand from robot/cad/belt_hand. robot/aharobot/variants.py knows this robot
+Places, ranges and weights come from sizes.toml, the base's shapes from robot/cad/mast/sizes.py, the arms from
+robot/cad/arm/sim, the hand from robot/cad/belt_hand. robot/aharobot/variants.py knows this robot
 as "own", with the same names of joints, actuators, cameras and bodies as the others, so that every chore takes it.
 
 Each part is drawn twice: what collides (group 3, simple and a little too big) and what is seen (group 2).
@@ -11,6 +12,7 @@ Lengths here are in metres unless a name ends in _mm.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -218,18 +220,30 @@ T_ = B.T
 
 
 # ---------------------------------------------------------------------- arms
-def _servo(p, at, axis, length, hit=False):
-    """An STS3215 by its output axis: at: middle of its body along `axis` (0, 1, 2), length: the way the long side goes from the axis, +-(axis)."""
-    lo, hi = np.array(at, float), np.array(at, float)
-    lo[axis] -= B.SERVO[2] / 2
-    hi[axis] += B.SERVO[2] / 2
-    way, sgn = length
-    lo[way] += min(-sgn * B.SERVO_AXIS, sgn * (B.SERVO[0] - B.SERVO_AXIS))
-    hi[way] += max(-sgn * B.SERVO_AXIS, sgn * (B.SERVO[0] - B.SERVO_AXIS))
-    k = 3 - axis - way
-    lo[k] -= B.SERVO[1] / 2
-    hi[k] += B.SERVO[1] / 2
-    p.box(lo, hi, DARK, hit=hit)
+ARM_SIM = HERE.parent / "cad" / "arm" / "sim"
+ARM = json.loads((ARM_SIM / "arm.json").read_text())  # each link's convex shapes, weight and inertia, in axes of its own
+
+
+def _drawn(spec, p, link, axes, at, side, weighs=False):
+    """Puts a link of robot/cad/arm on a body: its axes and origin (mm) in the body's own. side: -1 as drawn, 1 mirrored in y (bracket, upper
+    and fore fold the other way on the left arm)."""
+    q, R = ARM["links"][link], np.column_stack(axes).astype(float)
+    flip = np.array([1, -side if link in ("bracket", "upper", "fore") else 1, 1.0])
+    at = np.array(at, float) * MM
+    p.spec = spec
+    for name, points in q["shapes"].items():
+        p.hull(spec, ((np.array(points) * flip) @ R.T + at) / MM, seen=False, name=f"{p.name}_{name}")
+    mesh = spec.add_mesh()
+    mesh.name, mesh.file, mesh.scale = f"{p.name}_seen", str(ARM_SIM / f"{link}.stl"), flip * MM
+    mesh.inertia = mujoco.mjtMeshInertia.mjMESH_INERTIA_SHELL
+    quat = np.zeros(4)
+    mujoco.mju_mat2Quat(quat, R.ravel())
+    p._add(G.mjGEOM_MESH, [], at, quat, PRINT, False, True, None, mesh.name)
+    if weighs:
+        inertia = R @ (np.array(q["inertia"]) * np.outer(flip, flip)) @ R.T
+        p.b.explicitinertial, p.b.mass, p.b.ipos = True, q["kg"], (np.array(q["centre"]) * flip) @ R.T + at
+        p.b.fullinertia = [inertia[0, 0], inertia[1, 1], inertia[2, 2], inertia[0, 1], inertia[0, 2], inertia[1, 2]]
+    return p
 
 
 def _arm(spec, base, s, hand):
@@ -238,7 +252,7 @@ def _arm(spec, base, s, hand):
     w, out = Z.side(s), np.array([0, Z.side(s), 0])
     arm, hb, m = Z.arm, Z.base, Z.mass
     up = np.array([0, 0, 1])
-    face, _ = Z.arm_face(s), None
+    face = Z.arm_face(s)
     x0, _, z = Z.shoulder(s)
     l1 = base.add_body(name=f"link_{s}1", pos=np.array([x0, face, z]) * MM, quat=frame(out, np.cross(up, out), up))
     top = hb.lift_travel * MM
@@ -255,64 +269,34 @@ def _arm(spec, base, s, hand):
     if s == "l":
         for k, name in ((1, "l_riser"), (-1, "l_riser_2")):
             p.box((-arm.post_thick, k * 30 - 12.7, down - 85), (0, k * 30 + 12.7, 75), METAL, name=name)
-    p.box((0, -40, -55), (6, 40, 55), PRINT)
-    for k in (-1, 1):  # the fork that holds the shoulder's axis
-        p.box((6, -22, k * 51 - 4), (arm.shoulder_out, 22, k * 51 + 4), PRINT)
-        p.rod((arm.shoulder_out, 0, k * 51 - 4), (arm.shoulder_out, 0, k * 51 + 4), 22, PRINT)
+    X, Y, Z_ = np.eye(3)
+    _drawn(spec, p, "bracket", (X, Y, Z_), (arm.shoulder_out, 0, 0), w)
     p.weigh(m.carriage + m.sensor_mount + m.bracket + (m.post if s == "l" else 0))
 
     a = np.radians(arm.upper_zero)  # the right arm turns to the left, the left one to the right
     l2 = l1.add_body(name=f"link_{s}2", pos=[arm.shoulder_out * MM, 0, 0], quat=[np.cos(a / 2), 0, 0, -w * np.sin(a / 2)])
     hinge(l2, f"joint_{s}2", arm.range_2, TWO, arm.torque_2)
-    p = Part(l2, f"link_{s}2")
-    L = arm.upper
-    p.rod((0, 0, -46), (0, 0, 46), 24, PRINT)
-    _servo(p, (0, 0, 24), 2, (0, 1))
-    _servo(p, (0, 0, -24), 2, (0, 1))
-    p.box((0, -16, -44), (62, 16, 44), PRINT)
-    p.box((36, -10, -20), (L - 36, 10, 20), METAL)
-    p.box((L - 62, -16, -44), (L - 30, 16, 44), PRINT)
-    for k in (-1, 1):
-        p.box((L - 62, -16, k * 48 - 4), (L, 16, k * 48 + 4), PRINT)
-        p.rod((L, 0, k * 48 - 4), (L, 0, k * 48 + 4), 18, PRINT)
-    p.weigh(m.upper_arm)
+    _drawn(spec, Part(l2, f"link_{s}2"), "upper", (X, Y, Z_), (0, 0, 0), w, weighs=True).box((50, -12.8, -25.5), (arm.upper - 50, 12.8, 25.5), METAL, hit=False)
 
     a = np.radians(arm.fore_zero)
-    l3 = l2.add_body(name=f"link_{s}3", pos=[L * MM, 0, 0], quat=[np.cos(a / 2), 0, 0, -w * np.sin(a / 2)])
+    l3 = l2.add_body(name=f"link_{s}3", pos=[arm.upper * MM, 0, 0], quat=[np.cos(a / 2), 0, 0, -w * np.sin(a / 2)])
     hinge(l3, f"joint_{s}3", arm.range_3, TWO, arm.torque_3)
-    p = Part(l3, f"link_{s}3")
-    L = arm.fore
-    p.rod((0, 0, -43), (0, 0, 43), 22, PRINT)
-    p.box((0, -15, -40), (56, 15, 40), PRINT)
-    _servo(p, (0, 0, 21), 2, (0, 1))
-    _servo(p, (0, 0, -21), 2, (0, 1))
-    p.box((40, -10, -20), (L - 24, 10, 20), METAL)
-    p.box((L - 48, -17, -26), (L + 16, 17, 26), PRINT)
-    _servo(p, (L, 0, -3), 2, (0, -1))
-    p.weigh(m.forearm)
+    p = _drawn(spec, Part(l3, f"link_{s}3"), "fore", (X, Y, Z_), (0, 0, 0), w, weighs=True)
+    y = sorted((w * 6.7, w * 32.3))  # the tube stands to the outside of the fold
+    p.box((70, y[0], -25.5), (213, y[1], 25.5), METAL, hit=False)
 
-    drop = arm.wrist_drop
-    l4 = l3.add_body(name=f"link_{s}4", pos=[L * MM, 0, -drop * MM], quat=frame((1, 0, 0), (0, -1, 0), (0, 0, -1)))
+    l4 = l3.add_body(name=f"link_{s}4", pos=[arm.fore * MM, 0, -arm.wrist_drop * MM], quat=frame((1, 0, 0), (0, -1, 0), (0, 0, -1)))
     hinge(l4, f"joint_{s}4", arm.range_4, ONE, arm.torque_456)
-    p = Part(l4, f"link_{s}4")
-    roof = -drop + 30  # z (down) of the fork's upper side, below the forearm
-    p.rod((0, 0, roof), (0, 0, roof + 8), 20, PRINT)
-    p.box((-16, -46, roof + 4), (16, 46, roof + 10), PRINT)
-    p.box((-15, 26, roof + 4), (15, 31, 15), PRINT)  # the leg with the bend servo on its outside, which lies to the back
-    p.box((-15, -46, roof + 4), (15, -41, 15), PRINT)
-    p.box((w * 36, 31, -13), (-w * 12, 66, 13), DARK)
-    p.weigh(m.wrist_4)
+    _drawn(spec, Part(l4, f"link_{s}4"), "yoke", (-w * X, w * Y, -Z_), (0, 0, 0), 1, weighs=True)
 
     l5 = l4.add_body(name=f"link_{s}5", quat=frame((0, 0, 1), (-1, 0, 0), (0, -1, 0)))
     hinge(l5, f"joint_{s}5", arm.range_5, TWO, arm.torque_5)
-    p = Part(l5, f"link_{s}5")
-    f = Z.wrist.face_z
-    p.box((-15, w * (f - 1), -23), (15, -w * 8, 38), PRINT)  # holds the roll servo: its axis points to the hand, its body lies along the bend axis
-    _servo(p, (0, w * (f - 4.5 - B.SERVO[2] / 2), 0), 1, (2, 1))
-    p.weigh(m.wrist_5)
+    _drawn(spec, Part(l5, f"link_{s}5"), "tilt", (w * Y, -w * Z_, -X), (0, 0, 0), 1, weighs=True)
+    l5.mass += ARM["links"]["hand"]["kg"]  # the hub, which rolls with the hand: the hand brings its own weight and no more
 
     l6 = l5.add_body(name=f"link_{s}6", quat=_to6(w))
     hinge(l6, f"joint_{s}6", arm.range_6, ONE, arm.torque_456)
+    _drawn(spec, Part(l6, f"link_{s}6"), "hand", (Z_, Y, -X), (0, 0, 0), 1)
     hand(spec, l6, s)
 
 
