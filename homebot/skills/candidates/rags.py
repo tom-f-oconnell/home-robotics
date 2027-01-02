@@ -435,9 +435,9 @@ def empty_used_cloths(ctx, hamper: str = "laundry_hamper", hand: str = "right", 
     judge = looking.judge(ctx)
     if used:
         _by_the_hamper(ctx, hamper)  # room to swing the arm over the tub, which there isn't beside a counter
-    for rag in used[::-1]:
+    for rag in [*used[::-1], *used[::-1]]:  # twice: reaching for one rag may bring up another instead
         if rag not in used:
-            continue  # came along with another
+            continue
         for k in range(8):
             there = [b for u in used for b in item_bodies(ctx, u)] + list(item_bodies(ctx, tub))
             if not _in_tub(ctx, rag, tub):
@@ -459,9 +459,7 @@ def empty_used_cloths(ctx, hamper: str = "laundry_hamper", hand: str = "right", 
                 q, Q = ctx.world.pose(rag)
                 T, B = ctx.world.pose(tub)
                 out[rag] = f"no way: {str(r.last_unreachable)[:100]}, lies at {(1000 * B.T @ (q - T)).round().tolist()} mm, axes {(B.T @ Q).round(1).tolist()}"
-                if blind:
-                    continue
-                break
+                continue  # the search for an arm shape starts at random: the next try often finds one
             legs, opening = got
             r.set_gripper(hand, opening, 0.3)
             r.glide(hand, legs[1] + legs[2], 2.0)
@@ -509,6 +507,7 @@ PRESS_M = 0.0045  # m the roll of cloth is squeezed (it is 14 mm thick): about 3
 ROLL_M = (0.022, 0.007)  # the cloth bunched under the fingertips: how far its middle is beyond the TCP, and its radius
 LANE = 0.024  # m between strokes; a fingertip presses 26 mm
 SPEED = 0.22  # m/s
+BESIDE = 0.042  # m from the middle of a stroke to what stands there: half the rag's width. Nearer, its loose ends jammed and pulled it out of the fingers
 HANG = 0.12  # m, the fingertips this high keep the hanging rag clear of the top; with the hand straight down the arm gets 1 cm higher at most
 STAND_Y = -0.105  # m: middle of the base to the front edge, standing flat against the counter
 LEAN = (0.30, 0.55, 45.0)
@@ -588,16 +587,17 @@ def _stands(ctx, hand, xs, edge_y, near=None):
         dx = x - b[0] + sh[1]
         return _best(dx) if near is None or near[0] <= dx <= near[1] else 0.0
 
-    while left and spots:
-        def worth(b):
-            return sum(max(0.0, top(x, b) - 0.35) for x in left)
+    for least in (0.52, 0.45):  # first only strokes that get nearly as far as any do, then what that leaves over
+        while left and spots:
+            def worth(b):
+                return sum(max(0.0, top(x, b) - 0.35) for x in left if top(x, b) >= least)
 
-        b = max(spots, key=worth)
-        mine = [x for x in left if top(x, b) >= 0.45]
-        if not mine:
-            break
-        left = [x for x in left if x not in mine]
-        out.append((b, mine))
+            b = max(spots, key=worth)
+            mine = [x for x in left if top(x, b) >= least]
+            if len(mine) < (4 if least > 0.5 else 1):  # not worth driving there just for a few cm more
+                break
+            left = [x for x in left if x not in mine]
+            out.append((b, mine))
     return sorted(out, key=lambda s: s[0][0]), left
 
 
@@ -655,6 +655,10 @@ def wipe_top(ctx, surface: str, kind: str = "soap", hand: str = "right"):
             done += d_
             missed += m_
             tuck_rag(ctx, hand)  # high enough to pass over what stands there
+            if r.gripper_opening(hand) < 0.003:
+                break
+        if r.gripper_opening(hand) < 0.003:
+            break
     _back_off(ctx, 0.25)
     want = done + sum(q - p for _, p, q, _ in missed)
     e = np.abs(errs) * 1000 if errs else np.full(1, 99.0)
@@ -706,7 +710,7 @@ def _strokes(ctx, hand, xs, blocks, y0, y1, z, ignore, errs):
 
     done, missed = 0.0, []
     for x in xs:
-        for a, b in _free_spans(blocks.values(), x, y0, y1 - 0.02, 0.027):
+        for a, b in _free_spans(blocks.values(), x, y0, y1 - 0.02, BESIDE):
             if abs(r.base_pose()[1] - by) > 0.006 and np.hypot(r.base_pose()[0] - bx, r.base_pose()[1] - by) < 0.05:  # the strokes push the base back bit by bit
                 drive(ctx, (bx, by, yaw), "back up to the counter")
             got, n_down, top, g = plan(x, a, b)
@@ -725,6 +729,9 @@ def _strokes(ctx, hand, xs, blocks, y0, y1, z, ignore, errs):
                 missed.append((x, float(top), float(b), "out of reach"))
             q = r.arm_joints(hand)
             r.move_joint_targets({hand: q + np.r_[HANG - 0.02, np.zeros(len(q) - 1)]}, 0.6)
+            if r.gripper_opening(hand) < 0.003:  # shut on nothing: the rag has slipped out
+                ctx.note("rag lost", x=round(x, 3))
+                return done, missed + [(q, float(y0), float(y1), "rag lost") for q in xs if q > x]
     return done, missed
 
 
