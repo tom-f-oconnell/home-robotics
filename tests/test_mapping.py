@@ -469,7 +469,7 @@ def test_a_second_look_only_changes_an_answer_for_a_better_one(monkeypatch, reac
 
     spots = [things.Found("sink", np.array([3.0 * i, 0, 0.8]), np.full(3, 0.2), s, thing=i, alone=s) for i, s in enumerate((0.24, 0.10))]
     at = []
-    e = N(b=None, pose=None, last="no way there", go=lambda pick, *a, **k: reach or at[-1] > 0)
+    e = N(b=None, pose=None, last="no way there", go=lambda pick, *a, **k: reach or at[-1] > 0, carefully=lambda do: do())
     monkeypatch.setattr(closer, "candidates", lambda *a: (at.append(i) or c for i, c in enumerate(spots)))
     monkeypatch.setattr(closer, "from_close_by", lambda b, p, pos: [things.Found("sink", pos, np.full(3, 0.2), close if pos[0] > 1 else 0.05, also={"sink": 1})])
     got = closer.look_again(e, spots, ["sink"], log=lambda s: None).get("sink", spots[0])
@@ -592,3 +592,15 @@ def test_it_looks_over_a_teddy_bear_in_a_doorway(high, seen):
     e.map, e.given_up, e.b = m, [], SimpleNamespace(body=BODY)
     end = [(0.0, 1.45, 0.9, None)]  # the end of the floor behind it
     assert bool(e.next_goal(st, Routes(st, m, np.array([0.0, -1.0, math.pi / 2]), BODY, 0.05), edges=end)) is seen
+
+
+def test_it_takes_faint_marks_for_floor_only_if_there_is_no_other_way():
+    from types import SimpleNamespace
+
+    from explore import Explorer
+
+    for works_carefully, tries in ((True, [False]), (False, [False, True])):
+        e, had = Explorer.__new__(Explorer), []
+        e.map, e.redraw = SimpleNamespace(bold=True), lambda: None
+        assert e.carefully(lambda: had.append(e.map.bold) or e.map.bold or works_carefully)
+        assert had == tries and e.map.bold

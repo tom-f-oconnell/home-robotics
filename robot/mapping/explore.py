@@ -574,12 +574,25 @@ class Explorer:
             if not ok or not looks:  # don't ask for the same again
                 self.looked_up += [(*want[:2], a) for a in np.arange(-3, 3.1, 0.8)]
 
+    def carefully(self, do):
+        """Once all rooms are open there is no need to take faint marks for bare floor: on its way back it once drove over a sock that it had on
+        its map. Only what can't be done without that is then done the bold way."""
+        bold, self.map.bold = self.map.bold, False
+        try:
+            self.redraw()
+            ok = do()
+        finally:
+            self.map.bold = bold
+        if not ok and bold:
+            self.redraw()
+            ok = do()
+        return ok
+
     def back_to_start(self):
         """The same look round as at the start. Otherwise a large map's first corner may hang on its rest by one short stretch of wheel turns."""
         if math.hypot(*self.pose[:2]) < 1.0 or len(self.map.views) < 100:
             return
-        self.redraw()
-        ok = self.go(lambda q: q.node(np.zeros(3)), "start")
+        ok = self.carefully(lambda: self.go(lambda q: q.node(np.zeros(3)), "start"))
         if math.hypot(*self.pose[:2]) < 1.5:
             for n in range(4):
                 if n and self.turn(math.pi / 2):
@@ -597,15 +610,17 @@ class Explorer:
             self.turn(side * math.pi / 2)
             self.look_round((-PAN / 2, PAN / 2))
         self.explore(most_goals, most_pictures, stop, t0)
-        self.inspect(most_pictures=most_pictures)
+        self.carefully(lambda: self.inspect(most_pictures=most_pictures))
         self.back_to_start()
         # It may have given up a doorway that looked too narrow on a bent map
         if len(self.map.views) > 100:
             self.straighten()
         n, self.given_up = len(self.goals), []
+        if self.map.bold:  # carefully again, and boldly only if there is no other way on
+            self.map.bold, self.second_tries = False, 1
         self.explore(most_goals, most_pictures + 140, stop, t0, least=0.8)
         if len(self.goals) > n:
-            self.inspect(most_pictures=most_pictures + 140)
+            self.carefully(lambda: self.inspect(most_pictures=most_pictures + 140))
         bold, self.map.bold = self.map.bold, False
         st = self.redraw()
         self.map.bold = bold
