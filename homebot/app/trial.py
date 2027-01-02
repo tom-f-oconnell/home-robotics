@@ -84,7 +84,8 @@ class Aborter:
                     self.children.discard(os.wait()[0])
                 os._exit(0)  # nothing more to learn from the rest of the run
             return
-        self.child, self.t, self.before = True, t, self._world()
+        self.child, self.t, self.step, self.held = True, t, self.link.task_step, {}  # first of all, so that a copy that fails says so
+        self.before = self._world()
         self.step, self.held = self.link.task_step, self.link.held(self.link.ctrl)
         self.touched = dict(self.ctx.robot.self_contact)
         self.wet = self._spilled()
@@ -93,8 +94,9 @@ class Aborter:
     def _world(self):
         m, d = self.env.model, self.env.data
         out = {}
-        for i in self.ctx.truth.loose_objects() or [i for i in self.ctx.tools.items if self.ctx.truth.bodies(i)]:
-            b = m.body(self.ctx.truth.bodies(i)[0]).id if self.ctx.truth.bodies(i) else None
+        truth = self.ctx.truth or self.ctx.world
+        for i in truth.loose_objects() or [i for i in self.ctx.tools.items if truth.bodies(i)]:
+            b = m.body(truth.bodies(i)[0]).id if truth.bodies(i) else None
             if b is not None and m.body_jntnum[b] and m.jnt_type[m.body_jntadr[b]] == 0:
                 out[i] = d.xpos[b].copy(), float(d.xmat[b][8]), d.xmat[b].reshape(3, 3).copy(), int(m.body_rootid[b])
         return out
@@ -110,7 +112,7 @@ class Aborter:
 
     def judge(self, told):
         """In the copy, once the hands should be empty."""
-        from ..put_down import held_now, said, tops
+        from ..put_down import Held, held_now, said, tops
 
         ctx, t_end = self.ctx, float(self.env.data.time)
         ctx.robot.wait(1.0)
@@ -129,7 +131,7 @@ class Aborter:
             if i in mine:
                 where = mine[i]["where"]
                 top = next((q for q in tops(ctx) if q[0] == where), None)
-                P = ctx.truth.surface_points(i)
+                P = ctx.truth.surface_points(i) if ctx.truth is not None else Held(ctx, root, ()).points()
                 if top is not None and not (abs(P[:, 2].min() - top[1][2]) < 0.03 and (np.abs(P.mean(0)[:2] - top[1][:2]) < np.hypot(*top[2])).all()):
                     bad.append(f"the {name} isn't on the {where}")
                 if where == "the floor" and P[:, 2].min() > 0.03:

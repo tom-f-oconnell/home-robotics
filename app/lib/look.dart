@@ -31,6 +31,9 @@ const zoneKinds = <String, (String, IconData, Color, String)>{
 /// The charging dock, on buttons and on the map.
 const dockIcon = Icons.bolt_rounded, dockColor = Color(0xFF2B3A67);
 
+/// The edges of what the robot's cameras see.
+const viewColor = Color(0xFF9C27B0);
+
 /// Each chore's line on the map and its icon.
 const _chores = <String, (IconData, Color)>{
   'floor': (Icons.checkroom_outlined, Color(0xFF2E6FB7)),

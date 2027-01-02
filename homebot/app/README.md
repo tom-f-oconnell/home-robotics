@@ -62,6 +62,11 @@ Worth trying on purpose: switch the helper off and on, restart the router, walk 
 Home is the charging dock. It has its own marker on both maps, behind the place where the robot parks, and every chore starts and can end there. The place is kept in `dock.json` in the home's folder. A simulated chore's dock is where its
 robot starts; the real dock isn't designed yet.
 
+### The robot on the map
+
+It is drawn to scale: the outline of everything fixed to its base, 65 x 55 cm. The solid violet lines are the left and right edges of what the head camera sees, and turn with the head. They show its angle across, 102 degrees for
+the assumed camera and 69 for an OAK-D, not how far it sees. A rear camera, which only some versions have (`HOMEBOT_REAR_CAM=1`), gets faint dashed ones.
+
 ### The helper
 
 [helper.py](helper.py) links the home's helper computer by a code from the app, looks every 15 s whether it is there, finds it again at a new address, and hands it to the chores' programs.

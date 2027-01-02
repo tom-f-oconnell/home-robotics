@@ -200,7 +200,9 @@ FACE_GAP = 0.2  # cm, with FACES: how far beyond CLOTH_RADIUS contacts are looke
 SHAPE_PRESS = 1.0  # times PRESS, for fingers and table only
 CLOTH_RADIUS = 0.8  # cm: cloth is kept this far from fingers and table
 IGNORE_RINGS = 2  # no contact between cloth this many mesh neighbours apart
-IGNORE_NEAR = 0.0  # cm: nor between cloth closer than this in the starting shape. That includes the other layers of a flat garment
+IGNORE_NEAR = 0.2  # cm: nor between cloth closer than this in the starting shape, which is the distance at which layers push each other apart. At 0, where a
+# garment's mesh has points closer than that, they pushed for ever and the cloth crept: a 7 cm patch at one hem of the trousers (36 such pairs of
+# points) 2 mm every 0.6 s, and not at 0.2. Not more: at 0.5 it includes the other layer of a flat garment, which then goes through the first.
 
 
 @wp.kernel
@@ -423,7 +425,7 @@ class FoldSim:
         link = [m.body_label[b].split("/")[-1] if b >= 0 else "" for b in m.shape_body.numpy()]
         finger = np.array([x.startswith("link_") and x.endswith(("7r", "7l")) for x in link])
         assert finger.any(), "no fingers found"
-        flags = m.shape_flags.numpy()
+        flags = m.shape_flags.numpy().copy()  # on a CPU numpy() is a view
         some = flags.copy()
         some[~finger] &= ~int(newton.ShapeFlags.COLLIDE_PARTICLES)
         m.shape_flags.assign(some)  # Newton prepares face contact for the meshes that collide with cloth at this moment
