@@ -12,10 +12,12 @@ module only calls it).
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 
 import mujoco
 import numpy as np
@@ -25,7 +27,7 @@ sys.path.insert(0, str(REPO / "robot" / "aharobot"))
 import grasping as g  # noqa: E402
 import hands  # noqa: E402
 import variants  # noqa: E402
-from . import meanwhile  # noqa: E402
+from . import meanwhile, narrow  # noqa: E402
 from .meanwhile import toward  # noqa: E402
 from aharobot_utils import Controller  # noqa: E402
 
@@ -815,6 +817,8 @@ class AhaRobotSim(Robot):
         dc.qpos[:] = d.qpos
         g._set_base(mc, dc, *base)
         self._with_base(dc, adrs, base)
+        if self._folded:
+            self._fold(dc, *self._folded)
         mujoco.mj_kinematics(mc, dc)
         mujoco.mj_collision(mc, dc)
         n = dc.ncon
@@ -829,6 +833,83 @@ class AhaRobotSim(Robot):
             k = (int(g1[i]), int(g2[i]))
             out[k] = min(out.get(k, 1.0), float(dist[i]))
         return out
+
+    _folded = None  # (shapes, grips): near_things looks at the robot with its arms like that, for planning
+    _way_folded = None  # the arm shapes that the last path_to needs on its way
+
+    def _fold(self, dc, shapes, grips):
+        """In scratch data: the arms at joint targets `shapes` {hand: q}, and what they hold (`grips` {name: (hand, grasp transform)}) in them."""
+        m = self.m
+        for h, q in shapes.items():
+            dc.qpos[self.ctrl.qadr[SIDE[h]]] = q
+        mujoco.mj_kinematics(m, dc)
+        for n, (h, (rp, rR)) in grips.items():
+            p, R = g.tcp_pose(m, dc, SIDE[h])
+            a = m.jnt_qposadr[m.body_jntadr[m.body(n).id]]
+            dc.qpos[a:a + 3] = p + R @ rp
+            mujoco.mju_mat2Quat(dc.qpos[a + 3:a + 7], (R @ rR).ravel())
+
+    @contextlib.contextmanager
+    def folded(self, carried=()):
+        """Plan as if the arms were folded in front of the robot (narrow.py): near_things sees them so, and self.navigator is one of its own
+        that keeps the survey with the arms as they are. Yields None if the arms can't be folded, else .shapes, .carried and .navigator."""
+        key = (round(float(self.d.time), 4), tuple(carried))
+        if getattr(self, "_fold_known", (None,))[0] != key:
+            shapes = narrow.shapes(self, carried)
+            grips = {} if shapes is None else {n: (h, g.grasp_transform(self.m, self.d, SIDE[h], n))
+                                               for h, ns in narrow.held_by(self, carried).items() for n in ns}
+            self._fold_known = key, shapes, grips
+        _, shapes, grips = self._fold_known
+        if shapes is None:
+            yield None
+            return
+        nav = self.navigator
+        if nav is not None:
+            if self._nav_folded is None:
+                self._nav_folded = copy.copy(nav)
+                self._nav_folded._now = self._nav_folded.door = self._nav_folded.inner = None
+            for k in ("bounds", "touch", "room", "turn_cost", "reverse_cost", "origin"):
+                setattr(self._nav_folded, k, getattr(nav, k))
+            self.navigator = self._nav_folded
+        self._folded = shapes, grips
+        try:
+            yield SimpleNamespace(shapes=shapes, carried=tuple(dict.fromkeys((*carried, *grips))), navigator=self.navigator)
+        finally:
+            self.navigator, self._folded = nav, None
+
+    _nav_folded = None
+
+    def _folded_way(self, goal, carried, find):
+        """A route with the arms folded, when with the arms as they are they're what is in the way. None if there is none."""
+        blocked = self.last_route_block
+        if "link_" not in str(blocked) and not any(n in str(blocked) for n in carried):
+            return None
+        with self.folded(carried) as fold:
+            route = find(*goal, fold.carried) if fold else None
+        if route is None:
+            self.last_route_block = blocked
+        else:
+            self._way_folded = fold.shapes
+        return route
+
+    def _fold_arms(self, shapes, carried=()) -> bool:
+        """Arms to the joint targets in `shapes`, one after the other, each keeping what it holds level. False if one can't get there."""
+        held = narrow.held_by(self, carried) or {h: () for h in self.hands}
+        left = dict(shapes)
+        for _ in range(2):  # the second arm may have to move out of the first one's way
+            for h in list(left):
+                if self.swing_to(h, left[h], carried=tuple(held[h]), level=bool(held[h])) or not held[h] and self._plan_arm_to(h, left[h]):
+                    del left[h]
+        return not left
+
+    def _plan_arm_to(self, hand, q) -> bool:
+        from planning import ArmPlanner  # robot/aharobot (OMPL)
+
+        ok = ArmPlanner(self.ctrl).move(SIDE[hand], np.asarray(q, float))
+        if ok:
+            self.parked.discard(hand)
+            self.planned[hand] = self.tcp_pose(hand)
+        return ok
 
     def arm_near(self, d, ignore=(), room=0.015):
         """(link, thing): a part of an arm or hand, fingers aside, that would be closer than `room` to something with the robot posed as in d; None if none is."""
@@ -927,7 +1008,13 @@ class AhaRobotSim(Robot):
         go then turn, either via one detour point, or straight back, along and straight in. The cheapest one is returned whose
         chassis footprint stays out of keep_out and whose full collision shapes, with
         whatever is carried, stay clear (route_clear). None if nothing clear was found.
-        Not a real navigation planner."""
+        Not a real navigation planner.
+        When the arms are what is in the way, such as in a doorway, the route may be one for folded arms: drive_to folds them first."""
+        self._way_folded = None
+        route = self._path_to(x, y, yaw, carried, grid, reach, max_checks)
+        return route if route is not None else self._folded_way((x, y, yaw), carried, self._path_to)
+
+    def _path_to(self, x, y, yaw, carried=(), grid=0.25, reach=1.6, max_checks=60):
         if self.navigator is not None:
             route = self.navigator(self, (x, y, yaw), carried)
             self.last_route_block = None if route is not None else dict(self.navigator.last)
@@ -1152,6 +1239,14 @@ class AhaRobotSim(Robot):
         if path is None:
             self.last_drive.update(stopped="no clear route", blocked_by=self.last_route_block)
             return False
+        folded, before = self._way_folded, None
+        if folded:
+            before = {h: np.array([self.d.ctrl[a] for a in self.ctrl.aids[SIDE[h]]]) for h in folded}
+            self.last_drive["arms_folded"] = True
+            if not self._fold_arms(folded, carried):
+                self._fold_arms(before, carried)
+                self.last_drive.update(stopped="no room to fold the arms", blocked_by=self.last_route_block)
+                return False
         self._carrying = tuple(self.m.body(n).id for n in carried)
         lowered = self._raise_hands(path, arms)
         along = self._along(path, arms, carried)
@@ -1165,6 +1260,8 @@ class AhaRobotSim(Robot):
         self._carrying = ()
         if lowered:
             self.move_joint_targets(*lowered)
+        if folded:  # out again, unless the arm goes somewhere else now anyway, or there is no room
+            self._fold_arms({h: q for h, q in before.items() if h not in {a["hand"] for a in arms}}, carried)
         b1 = self.base_pose()
         self._carry_plans(b0, b1)
         arrived = bool(np.hypot(b1[0] - x, b1[1] - y) < 0.01 and abs(_wrap(b1[2] - yaw)) < 0.02)

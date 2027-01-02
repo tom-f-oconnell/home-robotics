@@ -260,6 +260,7 @@ class Around:
         for s, w in (grip or {}).items():  # as wide as the fingers get on the way
             g.open_fingers(m, self.pd, s, max(w, abs(d.qpos[m.joint(f"joint_{s}7r").qposadr[0]])))
         mine = set(g.robot_bodies(m))
+        self.robot = frozenset(mine)
         self.held = held
         if held is not None:
             mine |= set(g.subtree(m, m.body(held).name))
@@ -322,7 +323,8 @@ class Around:
 
     def free(self, base, q, other=None) -> bool:
         for k, dist in self.near(base, q, other).items():
-            if dist < min(self.clear, self.ends.get(k, 9.0) - 0.002):
+            spare = 0.0005 if k[0] in self.robot and k[1] in self.robot else 0.002  # its own parts come no nearer than they do at the ends
+            if dist < min(self.clear, self.ends.get(k, 9.0) - spare):
                 self.blocker = " near ".join(self.m.body(b).name for b in k)
                 return False
         return True
@@ -566,15 +568,32 @@ def _schedule(ctrl, goal, keep_out, side, first=None, then=None, grip=None, held
     return f"no clear way for the base: {see.blocker}" + (f" {np.round(start, 2).tolist()} to {np.round(goal, 2).tolist()}" if see.blocker == "keep_out" else "")
 
 
+def _fingers_from(ctrl, side, arm, to) -> int:
+    """From which step of the arm's way on the fingers can go to `to` without hitting the robot itself: closed they may fit
+    beside the upper arm, and open too, but not half open. The start if that is never so."""
+    d2 = mujoco.MjData(ctrl.m)
+    d2.qpos[:] = ctrl.d.qpos
+    now = abs(d2.qpos[ctrl.m.joint(f"joint_{side}7r").qposadr[0]])
+    for k in range(0, 1 if arm is None else len(arm), 20):
+        if arm is not None:
+            d2.qpos[ctrl.qadr[side]] = arm[k]
+        for w in np.linspace(now, to, 6):
+            g.open_fingers(ctrl.m, d2, side, w)
+            if g.self_gap(ctrl.m, d2, side) < g.SELF_STOP:
+                break
+        else:
+            return k
+    return 0
+
+
 def play(ctrl, side, todo, grip=None, settle=0.3):
     """Carry it out, one step of the simulation at a time."""
     m, d = ctrl.m, ctrl.d
     dt = m.opt.timestep
     adr = [m.joint(j).qposadr[0] for j in JOINTS]
     act = [m.actuator(j).id for j in JOINTS]
-    for s, w in (grip or {}).items():
-        ctrl.set(g.GRIPPER[s], w)
     base, arm = todo["base"], todo["arm"]
+    fingers = {s: (_fingers_from(ctrl, s, arm if s == side else None, w), w) for s, w in (grip or {}).items()}
     v = np.gradient(base, dt, axis=0) if len(base) > 1 else np.zeros_like(base)
     if arm is not None:
         aids = ctrl.aids[side]
@@ -590,6 +609,9 @@ def play(ctrl, side, todo, grip=None, settle=0.3):
         lead2 = ctrl.planner.lead[OTHER[side]] if ctrl.planner is not None else 0.0
         far = np.clip(far + off2 * np.linspace(1, 0, len(far))[:, None] + np.gradient(far, dt, axis=0) * lead2, *m.actuator_ctrlrange[oids].T)
     for k in range(len(base)):
+        for s, (at, w) in fingers.items():
+            if k == min(at, len(base) - 1):
+                ctrl.set(g.GRIPPER[s], w)
         e = base[k] - d.qpos[adr]
         h = d.qpos[adr[2]]
         u, w = np.array([np.cos(h), np.sin(h)]), np.array([-np.sin(h), np.cos(h)])

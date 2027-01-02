@@ -9,6 +9,7 @@ from homebot.skills.manipulation import drive, item_bodies, park_idle, shape_the
 
 TIP = 0.015  # m the closed fingertips reach beyond the tool centre (stock gripper)
 TIP_MID, TIP_HALF = -0.006, 0.010  # m along the tool's x axis: middle and half of their thickness
+TOUCH = 0.0015  # m the hand is held back when it has touched the plate
 MOST = 0.006  # m the switch may hold the hand back before it stops pushing
 BRIGHTER = 1.6  # times as much light: it was this lamp
 
@@ -35,17 +36,26 @@ def _face(ctx, item):
 
 
 def _look_for(ctx, item, along, updown):
-    """Find the plate near where it is noted down; correct its place and kind. The Found, or None."""
+    """Find the plate near where it is noted down; correct its place and kind. The Found, or None. A switch it has worked before is known by its
+    kind, which then only has to be told from an outlet (a dimmer pushed to the top looks much like a rocker). When it isn't sure, it looks
+    straight at what comes nearest to a switch."""
     from vision import switches
 
     p, n = _face(ctx, item)
+    known = ctx.memory.get("switch_kinds", {}).get(item)
     ctx.world.calibrate()
-    ctx.world.turn_to([p])
-    f = ctx.world.see("head_cam", (1080, 1920))
-    got = switches.find(f, p, n, along=along, updown=updown)
-    ctx.note("looked for the switch", lux=round(f.light.lux, 2) if f.light else None,
-             seen=[(g.kind, round(g.plate, 2), round(g.like, 2), round(g.ahead, 2), np.round(g.pos - p, 3).tolist()) for g in got[:4]])
-    good = [g for g in got if g.sure]
+    at, good = p, []
+    for _ in range(2):
+        ctx.world.turn_to([at])
+        f = ctx.world.see("head_cam", (1080, 1920))
+        got = switches.find(f, p, n, kinds=known and [known], along=along, updown=updown)
+        ctx.note("looked for the switch", lux=round(f.light.lux, 2) if f.light else None,
+                 seen=[(g.kind, round(g.plate, 2), round(g.like, 2), round(g.ahead, 2), np.round(g.pos - p, 3).tolist()) for g in got[:4]])
+        good = [g for g in got if g.sure]
+        maybe = [g for g in got if g.kind in switches.SWITCHES and g.like > 0.25]
+        if good or not maybe:
+            break
+        at = max(maybe, key=lambda g: g.like).pos
     if not good:
         return None
     g = min(good, key=lambda g: np.linalg.norm(g.pos - p))
@@ -55,14 +65,35 @@ def _look_for(ctx, item, along, updown):
     return g
 
 
-def _stand(ctx, p, n, dist):
+def _lost(ctx) -> bool:
+    """By camera: whether it has driven some way since it last was sure of where it stands."""
+    b = getattr(ctx.world, "b", None)
+    return b is not None and bool(ctx.world.marks().marks.use.any()) and b.since >= ctx.world.marks().every
+
+
+def _settle(ctx, at):
+    """Close to a wall little of the door and the walls is in the picture, in dim light less still. If it isn't sure where it stands, it steps
+    back to where it sees more, and comes again. Wheels alone were 10 cm off after 1.5 m, and a finger then presses beside the switch."""
+    x, y, yaw = at
+    for back in (0.4, 0.8):
+        if not _lost(ctx):
+            return None
+        if not drive(ctx, (x - back * np.cos(yaw), y - back * np.sin(yaw), yaw), "back to see where it is"):
+            ctx.note("looked where it is", sure=not _lost(ctx))
+        fail = drive(ctx, at, "before the switch")
+        if fail:
+            return fail
+    return SkillResult(False, [Check("knows_its_place", False, source="perception")], "lost") if _lost(ctx) else None
+
+
+def _stand(ctx, p, n, dist, sides=(0, 0.15, -0.15, 0.3, -0.3)):
     yaw = float(np.arctan2(-n[1], -n[0]))
     side = np.cross([0, 0, 1.0], n)
     for d in (dist, dist + 0.15, dist - 0.1, dist + 0.3):
-        for s in (0, 0.15, -0.15, 0.3, -0.3):
+        for s in sides:
             b = p + d * n + s * side
             if not (ctx.robot.keep_out and ctx.robot.keep_out(b[0], b[1], yaw)) and ctx.robot.path_to(b[0], b[1], yaw) is not None:
-                return drive(ctx, (b[0], b[1], yaw), "before the switch")
+                return drive(ctx, (b[0], b[1], yaw), "before the switch") or _settle(ctx, (b[0], b[1], yaw))
     return SkillResult(False, [Check("room_before_switch", False, source="robot")], "no_room")
 
 
@@ -86,6 +117,10 @@ def flip_switch(ctx, item: str, on: bool = True, hand: str = "right", within: fl
     if seeing:
         got = _look_for(ctx, item, within, 0.10)
         got = got and (_look_for(ctx, item, 0.06, 0.06) or got)  # its place from a picture with it in the middle
+        # from closer by, then from either side: the edge of a plate in the wall's own colour hardly shows from straight ahead
+        for dist, sides in ((0.70, (0, 0.15, -0.15)), (0.80, (0.35, 0.25)), (0.80, (-0.35, -0.25))):
+            if got is None and not _stand(ctx, p, n, dist, sides):
+                got = _look_for(ctx, item, within, 0.10)
         if got is None:
             return SkillResult(False, [Check("switch_found", False, source="perception")], "switch_not_found")
         kind = got.kind
@@ -109,17 +144,10 @@ def flip_switch(ctx, item: str, on: bool = True, hand: str = "right", within: fl
     out = 0.06
     poses = [at(0, out), at(0.045 if slide else 0.026, out), at(-0.045 if slide else -0.026, out), at(-0.045 if slide else -0.026, 0.010), at(0.0, 0.010)]
     ignore = item_bodies(ctx, item)
-    fail = None
-    for radii in ((0.30, 0.38, 0.46, 0.54, 0.62), (0.46, 0.54, 0.62), (0.54, 0.62, 0.70)):
-        plan = r.plan({hand: poses[:1] + poses[-1:]}, near=p[:2], ignore=ignore, heading=float(np.arctan2(-n[1], -n[0])), heading_tol=0.7, radii=radii)
-        if plan is None:
-            fail = fail or SkillResult(False, checks + [Check("base_pose_found", False, r.last_unreachable, source="robot")], "no_base_pose")
-            continue
-        fail, _ = shape_then_drive_in(ctx, hand, poses, plan.base, 0.20, ignore, "to the switch")
-        if not fail or fail.failure != "base_not_arrived":
-            break
-        # the plan lets the arm come close to the switch, the drive doesn't: stand further off
-        ctx.note("no way to that place before the switch", stands=plan.base, why=getattr(r, "last_drive", None))
+    plan = r.plan({hand: poses[:1] + poses[-1:]}, near=p[:2], ignore=ignore, heading=float(np.arctan2(-n[1], -n[0])), heading_tol=0.7)
+    if plan is None:
+        return SkillResult(False, checks + [Check("base_pose_found", False, r.last_unreachable, source="robot")], "no_base_pose")
+    fail, _ = shape_then_drive_in(ctx, hand, poses, plan.base, 0.20, ignore, "to the switch")
     if fail:
         return fail
 
@@ -139,12 +167,26 @@ def flip_switch(ctx, item: str, on: bool = True, hand: str = "right", within: fl
                 break
         return round(1000 * top, 1)
 
+    def off_the_plate(z):
+        """Touch the plate beside the lever lightly, and say how far out to slide along it: after driving up, the robot knows the wall to some
+        5 mm only, and fingertips pressed on the plate stick instead of moving the lever."""
+        r.move_hands({hand: at(z, 0.022)}, 1.0, steps=3, correct=2, fold=False)
+        free, off = lag() @ -n, 0.022
+        while off > -0.008:
+            off -= 0.001
+            r.move_hands({hand: at(z, off)}, 0.12, correct=0, fold=False)
+            if lag() @ -n - free > TOUCH:
+                off += TOUCH
+                break
+        r.move_hands({hand: at(z, off + 0.004)}, 0.4, correct=0, fold=False)
+        return off + 0.004
+
     for w in ways:
         z = near[w]
         r.move_hands({hand: at(z, out)}, 0.8, correct=2, fold=False)
         if lever or slide:
-            r.move_hands({hand: at(z, 0.010)}, 1.0, steps=3, correct=2, fold=False)
-            feel[w] = press(z, (-0.006 if lever else 0.012) * w, 0.010, 0.010, MOST)
+            off = off_the_plate(z)
+            feel[w] = press(z, (-0.006 if lever else 0.012) * w, off, off, MOST)
         else:
             r.move_hands({hand: at(z, 0.022)}, 0.8, steps=2, correct=2, fold=False)
             feel[w] = press(z, z, 0.022, 0.004, MOST)
@@ -154,6 +196,7 @@ def flip_switch(ctx, item: str, on: bool = True, hand: str = "right", within: fl
         ctx.note("worked the switch", way=w, switch=kind, lux=(round(before, 2), round(after, 2)), held_back_mm=feel[w])
         checked = after > BRIGHTER * before if on else after < before / BRIGHTER
         if checked:
+            ctx.memory.setdefault("switch_kinds", {})[item] = kind
             break
     r.move_hands({hand: at(0, out)}, 0.6, correct=0, fold=False)
     x, y, yaw = r.base_pose()

@@ -21,7 +21,22 @@ What is too heavy, hot or plugged in stays. The robot wipes around it and flags 
 
 ## Results
 
-RESULTS
+**Exact positions, whole chore** (both sides of the sink, two passes, four rags, everything back, rags in the hamper):
+
+| Runs | Passed every check |
+| --- | --- |
+| **Layouts that nobody had looked at** | **3 of 3** |
+| Layouts used while building it | 4 of 4. One of them only after a fix: a loose end of the rag had jammed between the countertop and the cabinet, as the simulated cloth is made of stiff plates. The edge is now one solid block to it |
+| Two of those, with everything 3 mm (0.1 in) away from where the robot is told | 2 of 2 |
+| One of those with a third less grip, of the finger pads and on the rag | 1 of 1 |
+
+| | Measured in the runs that passed |
+| --- | --- |
+| Free counter wiped, soapy and plain | 75 to 78% each. The rest is mostly the last 8 cm (3 in) at the wall and the strip behind the sink, which the arm can't reach |
+| Pressure | about 3 N (0.7 lbf) on the rag |
+| Things put back | within 4 mm (0.2 in) with exact positions, 6 mm (0.2 in) when told 3 mm off. All upright |
+| Water outside the sink | none |
+| Time | 41 minutes of the robot's time |
 
 ## Which wipe, and in what order
 
@@ -38,7 +53,7 @@ RESULTS
 
 ## Stage and final checks
 
-Stage 2 (`exact`) of [the five](developing_a_new_task.md). These checks were written down on 2 January 2027. One was loosened since: the right hand's fingers may touch the rag tub, as it is now lifted by its handle.
+Stage 4 (`camera`) of [the five](developing_a_new_task.md). These checks were written down on 2 January 2027. One was loosened since: the right hand's fingers may touch the rag tub, as it is now lifted by its handle.
 
 A run passes only if all of these hold, computed from the simulator's state:
 
