@@ -143,7 +143,7 @@ Motor speed limits are the same as before. Simulated on `tall_onepost`, minutes 
 | Cat's wet food, layout 0 | 6.3 | 5.6 | 5.6 |
 
 These are with the arms where they were before the [touch sensors' mounts](../../docs/safety.md) moved them 15 to 20 mm outwards. In the new position, with the
-low-hand rule, layout 0 takes 18.3 min (15 of 16), the shelves 18.3 min (8 of 9) and the cat's water and food 4.1 min. The bowl missing from the shelf had been gripped at
+low-hand rule, layout 0 takes 18.3 min with exact positions and 34.5 min by camera (15 of 16 both times: one bowl finds no place in the rack), the shelves 18.3 min (8 of 9) and the cat's water and food 4.1 min. The bowl missing from the shelf had been gripped at
 too steep a tilt. Since that was fixed, 47 of 47 dishes in 4 layouts reach the shelf.
 
 Part of the gain isn't overlap: the routes are shorter, and very small arm moves no longer take up to 20 s.
