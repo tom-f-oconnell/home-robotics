@@ -478,6 +478,21 @@ def drive_on(ctrl, base, item=None, speed=0.4, **old) -> None:
     g.drive_base(ctrl, *base, speed=speed, **old)
 
 
+def folds_into_itself(ctrl, q, spare=0.006) -> bool:
+    """Whether the arm's straight joint move to q (the lift first, if it goes up) brings two parts of the robot within `spare` m of each other."""
+    d2 = mujoco.MjData(ctrl.m)
+    d2.qpos[:] = ctrl.d.qpos
+    adr = ctrl.qadr[S]
+    a = d2.qpos[adr].copy()
+    b = np.r_[max(q[0], a[0]) if q[0] > a[0] + 0.05 else a[0], a[1:]]
+    for q0, q1 in ((a, b), (b, np.asarray(q))):
+        for t in np.linspace(0, 1, 2 + int(np.abs(q1 - q0).max() / 0.06))[1:]:
+            d2.qpos[adr] = q0 + t * (q1 - q0)
+            if ctrl.self_check.gap(d2)[0] < spare:
+                return True
+    return False
+
+
 def raise_to(ctrl, q, seconds):
     """Big move through free space, planned if there is a planner; then wait for the lift: it
     climbs only about 0.2 m/s, and driving in early puts the dish under the shelf."""
@@ -492,6 +507,8 @@ def raise_to(ctrl, q, seconds):
     if np.abs(np.array([ctrl.d.ctrl[a] for a in ctrl.aids[S]]) - q).max() < 0.02:  # done on the way (drive_raising)
         return wait()
     if ctrl.planner and ctrl.planner.move(S, q):
+        return wait()
+    if ctrl.planner is None and folds_into_itself(ctrl, q) and ArmPlanner(ctrl).move(S, q):
         return wait()
     if q[0] > ctrl.d.qpos[lift] + 0.05:  # lift first, arm still: a folding arm can catch under the head's mount
         q1 = ctrl.d.qpos[ctrl.qadr[S]].copy()
