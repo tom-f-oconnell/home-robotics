@@ -36,6 +36,7 @@ class Base:
     front_r: float = FRONT_R
     y: float = 0.2125  # m, swivel axis to the middle
     torque: float = 7.0  # N·m, most each front motor gives (published for a similar 5.5 in one)
+    front_y: float = FRONT_Y
 
 
 # The pivoting axle is as designed in robot/cad/rear_axle. With 6 in casters it needs the robot's
@@ -49,12 +50,14 @@ BASES = {
     # not asked for, for comparison: 6.5 in (170 mm) hub motors in front, stock casters
     "front_170": Base(0.0625, 0.033, 0.035, -0.4725, front_r=0.085, torque=18.0),
     "front_170_both": Base(0.0762, 0.032, 0.041, -0.571, pivot=True, y=0.1765, front_r=0.085, torque=18.0),
+    # our own base, robot/cad/mast: 6.5 in hoverboard motors. Use it with cargo="own"; the arms on top are still the earlier robot's
+    "own": Base(0.0625, 0.033, 0.035, -0.54835, pivot=True, y=0.1765, front_r=0.084, torque=10.0, front_y=0.25),
 }
 
 # What the arm-only models leave out (kg), at 25 cm behind the front axle and 30 cm up.
 # "full" brings the stock robot, with wheels, to the paper's 51 kg (1 kWh power station, PC, battery).
 # "light" is a guess at a robot with only the 24 V battery and a small computer.
-CARGO = {"full": 22.5, "light": 6.0}
+CARGO = {"full": 22.5, "light": 6.0, "own": 32.5}  # own: brings tall_onepost to our own base's 69 kg
 CARGO_POS = (-0.25, 0.0, 0.30)
 TALL_EXTRA = (4.0, (-0.015, 0.0, 1.0))  # estimate: longer lift modules 2 kg, column braces 2 kg
 
@@ -112,7 +115,7 @@ def build(robot: str, base: str, terrain=(), cargo="full", mu=0.7, torque=None, 
                     friction=[mu, 0.002, 0.0001], condim=4, solref=solref, solimp=solimp, rgba=[.1, .1, .1, 1])
 
     up = b.front_r  # height of the front axle; the body frame has its floor at z = 0
-    for n, y in (("fr", -FRONT_Y), ("fl", FRONT_Y)):
+    for n, y in (("fr", -b.front_y), ("fl", b.front_y)):
         tyre(body, n, [0, y, FRONT_R], b.front_r, FRONT_W, 2.0, 200e3)
         act(f"{n}_motor", f"{n}_roll")
     rear = body

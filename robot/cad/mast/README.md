@@ -68,8 +68,16 @@ By hand formulas. A crash is 200 N (45 lbf) level at the left hand, as high as i
 
 ### Thresholds and mats
 
-In [simulation](../../../sim/base_rolling/README.md), front wheels of this size cross a square edge of about 27 mm at 0.3 m/s, against 17 to 18 mm with the smaller wheels. So 1/2 in and bevelled 3/4 in thresholds, and mats, should be fine.
-That was a 170 mm motor of 18 N·m on the earlier base. The motors below state 5 to 10 N·m, and **this base hasn't been driven in simulation yet**.
+Driven over common thresholds in [simulation](../../../sim/base_rolling/README.md#our-own-base), at 69 kg (152 lb) and with the earlier robot's arms on top. What decides is how hard the wheel motors turn:
+
+| Each motor gives | Tallest square edge at 0.3 m/s, and at 0.1 m/s | 1/2 in oak or bevelled | 3/4 in bevelled |
+| --- | --- | --- | --- |
+| 5 N·m | 13 mm, none | only at 0.3 m/s | stuck forwards |
+| 7.5 N·m | 18 mm, 11 mm | only at 0.3 m/s | only at 0.3 m/s |
+| **10 N·m** | **22 mm, 14 mm** | **yes** | **yes** |
+
+**So the motor board has to allow 10 N·m for a moment**, about 20 A in the winding at the 0.52 N·m per amp that ODrive's guide gives for these motors. A new one states 5 N·m for long and 10 at its peak. Measure it with a spring scale on the first wheel.
+A 1-1/16 in outside threshold stops it in every case. The smaller wheels on the lighter earlier base reached 17 to 18 mm.
 
 ### What the camera sees
 
