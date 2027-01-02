@@ -765,7 +765,9 @@ def close_gripper(ctrl: Controller, side, seconds=1.2):
 
 
 def tip_past(m, side) -> float:
-    """How far the fingertips reach past the TCP (m): 2 cm with any of the larger pads, 1.5 cm with the stock fingers."""
+    """How far the fingertips reach past the TCP (m): 2 cm with any of the larger pads, 1.5 cm with the stock fingers and with our own hand."""
+    if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, f"{side}_hand_box") >= 0:  # robot/cad/belt_hand, whose pads are always on
+        return 0.015
     return 0.020 if any(m.geom(k).name.startswith(f"{side}_pad") for k in range(m.ngeom)) else 0.015
 
 
