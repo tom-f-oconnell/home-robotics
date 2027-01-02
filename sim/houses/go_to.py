@@ -37,7 +37,7 @@ from things import look_closer  # noqa: E402
 def approach(e, thing, label, gap=(0.30, 1.0)):
     """Drives to where the robot faces a thing of the house list. gap: how far off it may stop, m."""
     for _ in range(2):
-        if e.go(lambda r: before(r, thing["location"]["pos"], np.array(thing["size_m"]) / 2, gap), label, most=70):
+        if e.carefully(lambda: e.go(lambda r: before(r, thing["location"]["pos"], np.array(thing["size_m"]) / 2, gap), label, most=70)):
             return True
         if e.last == "took too long":
             break

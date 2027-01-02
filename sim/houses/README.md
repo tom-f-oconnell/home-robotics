@@ -59,9 +59,13 @@ first mapped; its bent map then led to the straightening step, so its rows are n
 | 89, tall_onepost, three things in doorways, first run | 27.1% of 84.4 m² † | 0.8 / 3.3 cm ‡ | not counted | 0 / 0 | 3 of 10 | not run |
 | 91, tall_onepost, three things in doorways, first run | 99.9% of 57.8 m² † | 0.5 / 3.1 cm ‡ | 14 of 15 | 0 / towel | 9 of 10 | not run |
 | 100, tall_onepost, three things in doorways, first run | 78.7% of 84.2 m² † | 1.2 / 4.3 cm ‡ | not counted | 0 / 0 | 6 of 9 | not run |
+| 102, tall_onepost, three things in doorways, first run | 31.4% of 60.5 m² † | 2.4 / 4.2 cm ‡ | not counted | 0 / 0 | 3 of 10 | not run |
+| 102, the same with the fix for the teddy bear | 98.3% of 60.5 m² † | 1.0 / 5.6 cm ‡ | not counted | 0 / 0 | 9 of 10 | not run |
+| 107, tall_onepost, three things in doorways, first run | 100% of 80.1 m² † | 1.7 / 7.2 cm ‡ | not counted | 1 / red sock | 9 of 10 | not run |
+| 101, tall_onepost, three things in doorways, first run | 99.8% of 90.5 m² † | 1.4 / 5.4 cm ‡ | not counted | 0 / jeans | 9 of 10 | not run |
 | 85, tall_onepost, three things in doorways | 97.2% of 66.2 m² † | 1.2 / 4.4 cm | 13 of 15 | 0 / 0 | 8 of 10 | not run |
 
-Houses 89, 91 and 100 were scored by the final checks, and none passed: [home mapping](../../docs/new_tasks/home_mapping.md) has why, and what was changed.
+Houses 89, 91, 100, 101, 102 and 107 were scored by the final checks, and none passed at the first run (102 did after a fix): [home mapping](../../docs/new_tasks/home_mapping.md) has why, and what was changed.
 
 ‡ With the whole map laid on the house as well as it goes.
 
@@ -76,7 +80,12 @@ Houses 89, 91 and 100 were scored by the final checks, and none passed: [home ma
   in seventeen searches. It may also say "not found". The drives are older.
 - **The litter box** was missed most, found in 7 of 16: the detector would rather call it a box, and its handle or a plunger behind it counted as more looks at the same
   thing. Now each name takes its best box from each picture, and the size counts (a closed box is about 0.5 m long): 12 of 17. These searches were used to find that out;
-  in house 85, a fresh test, it was found too.
+  in house 85, a fresh test, it was found too. Then the height was counted as well, as a low laundry basket was often the better "litter box": over 21 newer searches
+  (207 items) the litter box went from 12 to 16, the laundry basket from 14 to 20, the folding table from 17 to 18, and all items from 165 to 176. Two of the
+  baskets were the house's own hamper in 57 and 89, which the truth had left out, so that a right answer counted as wrong. Three of the five litter boxes still
+  missed never came into view. These searches were used to find this out.
+- **A second opinion** from CLIP on close crops, tried on 15 of them, told baskets from bins well (9 of 11 by itself) but took the litter box for a cardboard box and the
+  dishwasher for a fridge. Mixed into the score it changed 122 right answers of 148 to between 112 and 123, so it isn't used.
 - **The dishwasher** was found in 5 of 12 runs until its size was counted as evidence: it is a plain grey box that the detector calls a trash can or a
   fridge, but its top is at 0.86 m and it is 0.6 m wide. Now it is found in 10 of 12, scoring 0.15 to 0.46. With the real one's sightings taken out, the
   best wrong answer scores 0.09, under the 0.12 that it takes to be believed. These runs were used to find that out, so they are no fresh test. In the other

@@ -26,7 +26,7 @@ ROOM = 0.06  # m round the thing that has to be free
 ABOVE = 0.08  # m over the top while driving to it
 SPEED = 0.06  # m/s downwards, the last bit
 FAR = 4.0  # m: no further than this
-OWN_WAY = ("put_back_tool", "hang_up_tool", "hang_tool", "slide_back", "drop_used_cloth")  # steps that put a thing into its holder
+OWN_WAY = ("put_back_tool", "hang_up_tool", "hang_tool", "slide_back", "drop_used_cloth", "seat_on_fixture")  # steps that put a thing into its holder
 HIGHEST, LOWEST = 1.35, 0.25  # m: tops between these
 NOT_ON = ("chair", "stool",  # small, easily pushed, and somebody sits down on them: a bottle rolled off one
           "printer", "heatbed", "stove", "cooktop", "burner")  # hot, or moving
