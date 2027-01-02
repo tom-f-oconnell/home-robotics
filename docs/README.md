@@ -8,6 +8,7 @@
   [clearing the floor](new_tasks/clear_floor.md), [mopping](new_tasks/wetjet_mopping.md), [dusting](new_tasks/dusting.md), [wiping counters](new_tasks/wipe_counters.md),
   [clearing a 3D printer's bed](new_tasks/clear_print_bed.md)
 - [Mapping a home and finding things in it](new_tasks/home_mapping.md): final checks, unseen homes, shortcuts
+- Phone app: [the app](../app/README.md), and [the hub](../homebot/app/README.md) on the robot that it talks to
 - [Buying guide](../BUYING_GUIDE.md): what to order, one step at a time
 - [Starter setups for collecting real grasps](starter-grasping-setups.md): a handheld gripper or one arm on a table, with prices
 

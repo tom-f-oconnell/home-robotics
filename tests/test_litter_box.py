@@ -151,3 +151,62 @@ def test_the_blue_grey_can_is_not_taken_for_the_scoop():
 
     scoop, can = np.array([[56.0, 138, 220], [56, 140, 223]]), np.array([[52.0, 65, 77], [44, 55, 68], [51, 63, 78]])
     assert _blue(scoop).all() and not _blue(can).any()
+
+
+def test_a_push_stops_when_the_scoop_is_caught():
+    from homebot.skills.candidates import sift_out as so
+
+    class Stuck:
+        """A hand that can't get further than x = 1 cm."""
+        sent = 0
+
+        def move_hands(self, targets, seconds, correct=0, joints=None):
+            self.sent, self.to = self.sent + 1, targets["right"][0]
+            return {"right": float(np.linalg.norm(self.to - self.tcp_pose("right")[0]))}
+
+        def tcp_pose(self, hand):
+            return np.array([min(self.to[0], 0.01), 0.0, 0.0]), np.eye(3)
+
+        def wait(self, seconds):
+            pass
+
+    pose = lambda x: ((np.array([x, 0.0, 0.0]), np.eye(3)), np.zeros(6))  # noqa: E731
+    r = Stuck()
+    assert so._push(r, "right", pose(0.0), pose(0.3)) > so.HELD_BACK and r.sent == 1
+    r = Stuck()
+    assert so._push(r, "right", pose(0.0), pose(0.009)) < 1e-6 and r.sent == 3
+
+
+@pytest.fixture(scope="module")
+def robot_with_low_hand():
+    _, env, _ = SCENES["litter_box"].setup(0, None, robot="tall_onepost")
+    return env.robot
+
+
+def _stand(r, base, q):
+    import grasping
+
+    grasping._set_base(r.m, r.d, *base)
+    r.d.qpos[r.ctrl.qadr["r"]] = q
+    r.d.ctrl[r.ctrl.aids["r"]] = q
+    mujoco.mj_forward(r.m, r.d)
+
+
+def test_no_spinning_wrist_with_a_loose_load(robot_with_low_hand):
+    """In a run, the wrist came to its end stop on the way to the can and went round the other way: the clump flew off."""
+    r, base = robot_with_low_hand, (1.5, -0.8, 2.171)
+    _stand(r, base, [0.43, -0.09, 0.54, -0.52, 0.39, 0.0])
+    goal = r.tcp_pose("right")
+    _stand(r, base, [0.47, 0.60, -0.07, 2.95, 0.21, 0.0])
+    assert r.reachable_here({"right": [goal]}, tol=0.012, straight_in=True) is not None
+    assert r.reachable_here({"right": [goal]}, tol=0.012, straight_in="steady") is None
+
+
+def test_what_is_dragged_stays_on_the_floor(robot_with_low_hand):
+    r = robot_with_low_hand
+    _stand(r, (1.5, -0.8, 0.0), [0.30, 0.3, -0.3, 0.0, 0.3, 0.0])
+    low, there = r.tcp_pose("right")[0][2], [(3.5, -0.8, 0.0)]
+    r.dragging = True
+    assert r._raise_hands(there, ()) is None and abs(r.tcp_pose("right")[0][2] - low) < 0.01
+    r.dragging = False
+    assert r._raise_hands(there, ()) is not None and r.tcp_pose("right")[0][2] > low + 0.2

@@ -8,7 +8,7 @@ import numpy as np
 
 from homebot.core import Check, SkillResult, skill
 from homebot.eyes import look, sees
-from homebot.robot import rot_about
+from homebot.robot import rot_about, slerp
 from homebot.skills.manipulation import (
     _tool_hand_pose,
     back_out,
@@ -360,7 +360,7 @@ def _tuck_level(ctx, s, hand, ignore):
     """The same with a lump on the scoop, so in a straight line and level all the way."""
     r = ctx.robot
     for pose in _tucked(ctx, s, hand):
-        q = r.reachable_here({hand: [pose]}, ignore=ignore, tol=0.012, straight_in=True)
+        q = r.reachable_here({hand: [pose]}, ignore=ignore, tol=0.012, straight_in="steady")
         if q is not None:
             r.move_hands({hand: pose}, 1.5 + 3.0 * float(np.linalg.norm(pose[0] - r.tcp_pose(hand)[0])), steps=10, joints={hand: q[hand][0]})
             return True
@@ -377,11 +377,11 @@ def _way_to_tip(ctx, s, cc, h, hand, ignore, swing=False):
         tip = cc - 0.05 * np.array([np.cos(hd), np.sin(hd), 0.0])
         over = [s.hand(tip + [0, 0, 0.12], hd, -8), s.hand(tip + [0, 0, 0.03], hd, 20), s.hand(tip - [0, 0, 0.03], hd, 57)]
         # straight_in: an arm that folds over on the way would throw the lump off
-        q = None if swing else r.reachable_here({hand: over}, ignore=ignore, tol=0.012, straight_in=True)
+        q = None if swing else r.reachable_here({hand: over}, ignore=ignore, tol=0.012, straight_in="steady")
         if q is not None:
             return over, q[hand], None
         plan = r.plan({hand: over}, near=over[0][0][:2], ignore=ignore, tol=0.012, carried=carried_bodies(ctx),
-                      radii=(0.38, 0.46, 0.54), straight_in=not swing)
+                      radii=(0.38, 0.46, 0.54), straight_in=False if swing else "steady")
         if plan is not None and (not swing or r.level_swing(hand, plan.joint_targets[hand][0], s.rel[1], plan.base)):
             return over, plan.joint_targets[hand], plan
     return None
@@ -406,6 +406,22 @@ def _ease(r, hand, pose, js):
         return False
     r.move_hands({hand: pose}, 0.8, steps=3, joints={hand: js})
     return True
+
+
+def _push(r, hand, last, to, seconds=1.5, parts=3):
+    """Slowly from one pose (hand pose, joints) to the next. Stops at once when the hand is held back on the way. Returns how far
+    it trails its orders in the end (m)."""
+    (q0, j0), (q1, j1) = last, to
+    for k in range(1, parts + 1):
+        f = k / parts
+        q = (q0[0] + f * (q1[0] - q0[0]), slerp(q0[1], q1[1], f))
+        lag = r.move_hands({hand: q}, seconds / parts, correct=int(k == parts), joints={hand: np.asarray(j0) + f * (np.asarray(j1) - j0)})[hand]
+        if lag > HELD_BACK and k < parts:
+            r.wait(0.3)  # only slow, or stuck?
+            lag = float(np.linalg.norm(q[0] - r.tcp_pose(hand)[0]))
+            if lag > HELD_BACK:
+                return lag
+    return lag
 
 
 def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
@@ -489,13 +505,18 @@ def _pass(ctx, s, t, lane, scoop, container, hand, shakes, entry):
                 return "no way there from here"
         lag, done = 0.0, [(dig[0], js[0])]
         for q, j in zip(dig[1:], js[1:]):  # slowly, and let the hand catch up: the litter can hold a weak wrist back
-            lag = max(lag, r.move_hands({hand: q}, 1.5, steps=3, correct=1, joints={hand: j})[hand])
-            if lag > JAMMED and not up:
+            lag = max(lag, _push(r, hand, done[-1], (q, j)))
+            if lag > (HELD_BACK if up else JAMMED):
                 break
             done.append((q, j))
             r.wait(0.3)
         if lag <= JAMMED:
             break
+    if lag > HELD_BACK:  # caught again. Pushing on would bend the scoop round in the fingers and press the hand on the tray: out the way it came in
+        entry["lag_mm"] = round(1000 * lag, 1)
+        for q, j in reversed(done):
+            r.move_hands({hand: q}, 1.0, steps=2, correct=0, joints={hand: j})
+        return "held back" if holding_checks(ctx, scoop, [hand])[0].passed else "dropped the scoop"
     entry["lag_mm"] = round(1000 * lag, 1)
     for q, j in zip(rise, js[len(dig):]):
         r.move_hands({hand: q}, 1.2, steps=2, correct=0, joints={hand: j})

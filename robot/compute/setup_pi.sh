@@ -70,7 +70,7 @@ check() {
     echo "Python packages"
     [ -x "$py" ] || { no "$ENV is missing. Run this without --check"; return; }
     [ -f "$CODE/sim/compute/speed_test.py" ] || { no "the code is not in $CODE. Run this without --check"; return; }
-    for m in mujoco numpy scipy cv2 PIL ompl onnxruntime tokenizers huggingface_hub cloudpickle yaml depthai; do
+    for m in mujoco numpy scipy cv2 PIL ompl onnxruntime tokenizers huggingface_hub cloudpickle yaml depthai aiohttp cryptography segno zeroconf; do
         out=$("$py" -c "import $m" 2>&1) || no "$m: $(echo "$out" | tail -n 1)"
     done
     [ "$bad" -eq "$before" ] && ok "all there"
@@ -98,6 +98,8 @@ check() {
 Ready. The tests, each ending in one line to send back:
   cd $CODE && $py sim/compute/speed_test.py
   cd $CODE && $py robot/vision/oak_cat.py        # with the OAK-D plugged in
+The phone app's hub with a made-up robot, to try the network with a phone and a helper (homebot/app/README.md):
+  cd $CODE && $py -m homebot.app --pretend --lan
 END
     else
         echo "$bad problem(s), see above. Running this script again is safe."
