@@ -52,7 +52,8 @@ Run later the same day, after the fixes above and with the litter box, laundry b
 | --- | --- | --- | --- | --- | --- | --- |
 | 102 | first | 31% of 60.5 m² | 0 / 0 | 2.4 / 4.2 cm | 3 of 10; in the second look it didn't know where it was | `floor_seen`, `items_found` |
 | 107 | first | 100% of 80.1 m² | 1 / sock | 1.7 / 7.2 cm | 9 of 10 | `no_bump`, `ran_over_nothing` |
-| 101 | first | ROW101
+| 101 | first | 99.8% of 90.5 m² | 0 / jeans | 1.4 / 5.4 cm | 9 of 10 | `ran_over_nothing` |
+| 107 | with the fixes for the sock, no fresh test | 100% of 80.1 m² | 1 / 0 | 1.4 / 5.8 cm | 7 of 10 | `no_bump` |
 | 102 | with the fix for the teddy bear, no fresh test | 98% of 60.5 m² | 0 / 0 | 1.0 / 5.6 cm | 9 of 10 | none, it passed every check |
 
 - **102:** a teddy bear sat in the doorway of the bathroom it started in. On the map it counted as hiding all that lies behind it, so that there was nothing to look at and no reason to
@@ -60,8 +61,11 @@ Run later the same day, after the fixes above and with the litter box, laundry b
 - **107:** on its way back to the start, after about 55 m of driving, the map was bent: what it had seen at the start was marked 23 cm beside where it now was. So it drove over a
   sock that it had on its map, and that its last ten pictures showed in the right place, as the many older ones outvoted them. Now small low things within 1.8 m go where the last ten
   pictures show them as well. On the stored pictures that puts the sock right, and it adds a thing that isn't there at 12 of 70 places in four homes, which costs a detour. On the same
-  trip it clipped the side of a doorway; it noticed and drove on. That isn't fixed.
+  trip it clipped the side of a doorway; it noticed and drove on. Run again it kept off the sock, but
+  clipped the dishwasher, again on turning. Now it keeps 10 cm clear of everything where there is room, and 5 cm when it turns. That came too late for the runs above.
 - 101 was cut off twice as the computer ran out of memory, once after 34 m and once after 45 m. The third start, in the table, already had both fixes, which came from the other two houses.
+  While turning in the living room it stood with up to 10 cm of its base on the edge of a pair of jeans, which it picked up and moved a minute later. Why isn't known: what the map
+  said of the jeans at the time is wiped when they are moved.
 
 ## Shortcuts
 

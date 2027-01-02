@@ -11,9 +11,9 @@
  "page": "failures_home_mapping_2.html",
  "groups": [
   {
-   "check": "no reason noted",
-   "step": "exit 1",
-   "parts": "",
+   "check": "ran_over_nothing",
+   "step": "mapping",
+   "parts": "jeans",
    "runs": 1,
    "seeds": [
     101
@@ -37,5 +37,6 @@
     107
    ]
   }
- ]
+ ],
+ "note": "101 was cut off twice for lack of memory; the entry is its third start, with the fixes from 102 and 107"
 }
