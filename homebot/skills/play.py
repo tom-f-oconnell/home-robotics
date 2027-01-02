@@ -361,6 +361,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
 
     hand_prev, heights = from_base(), []
     base0 = np.array(r.base_pose())
+    base_true = ctx.world.b.d.xpos[ctx.world.b.m.body("base_link").id].copy() if sees(ctx) else None
     log, load, slack_load = [], 0.0, 0.0
 
     def go(name, secs):
@@ -539,7 +540,11 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         peak["tip_speed"] = max(peak["tip_speed"], tip_v)
         peak["tip_min_z"] = min(peak["tip_min_z"], float(np.median(heights)))
     base_moved = float(np.linalg.norm(np.array(r.base_pose())[:2] - base0[:2]))
-    out = {"ended": end, "played_s": round(t, 1), "catches_counted": caught, "wand_turned_in_hand_deg": round(W.turned_deg(), 1),
+    shoved = None
+    if sees(ctx):  # for scoring only: whether the base really moved, or the robot only changed its mind about where it stands
+        b = ctx.world.b
+        shoved = round(float(np.linalg.norm(b.d.xpos[b.m.body("base_link").id][:2] - base_true[:2])), 3)
+    out = {"base_really_moved_m": shoved, "ended": end, "played_s": round(t, 1), "catches_counted": caught, "wand_turned_in_hand_deg": round(W.turned_deg(), 1),
            "cat_at_the_robot_s": round(visits, 1), "log": log, "guard": dict(G.log), "rod_checks_deg": turns}
     if end == "cat_took_the_toy":
         return SkillResult(False, [Check("wand_still_held", False, source="robot", detail="a person has to get the wand and its string back from the cat now")],
