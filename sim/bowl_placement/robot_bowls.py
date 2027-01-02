@@ -31,6 +31,7 @@ import unload_onepost as uo  # noqa: E402
 variants = P.variants
 fs, al, g, scene, st = uo.fs, uo.al, uo.g, uo.scene, uo.st
 from planning import ArmPlanner  # noqa: E402
+from self_check import judge  # noqa: E402
 
 X, Y, Z = np.eye(3)
 
@@ -882,7 +883,7 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
             continue
         row = dict(robot=robot, bowl=bowl, hand=hand, hook=variants.HOOK, mu=variants.GRIP_MU, place=place, vision=vision, seed=seed, item=name, tilt=round(P.tilt_of(real(k)[1]))) | went_in.get(name, {})
         if load and not row["in_rack"]:
-            rows.append(row | dict(ok=False, stage="loading: " + row["load"]))
+            rows.append(judge(row | dict(ok=False, stage="loading: " + row["load"]), parts=["bowl"]))
             print(json.dumps(rows[-1]), flush=True)
             continue
         uo.use_arm("r")
@@ -945,7 +946,7 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
         if vision:
             row["looks"], env.eyes.log = env.eyes.log, []
         away(k)  # each has the shelf to itself
-        rows.append(row | dict(ok=ok, stage=stage, notes=notes, wall_s=round(time.time() - t0)))
+        rows.append(judge(row | dict(ok=ok, stage=stage, notes=notes, wall_s=round(time.time() - t0)), parts=["bowl"]))
         print(json.dumps(rows[-1]), flush=True)
     return rows
 

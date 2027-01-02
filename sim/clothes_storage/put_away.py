@@ -41,6 +41,7 @@ import dresser as dr  # noqa: E402
 import first_shelf as fs  # noqa: E402  (its base + arm planner)
 import storage_map as sm  # noqa: E402
 from planning import ArmPlanner  # noqa: E402
+from self_check import judge as judge_self  # noqa: E402
 
 g, al = fs.g, fs.al
 S = fs.S  # the right arm
@@ -849,7 +850,8 @@ def job(a):
 
         Path(mp4).mkdir(parents=True, exist_ok=True)
         imageio.mimsave(str(Path(mp4) / f"{robot}_{seed}_{kind}.mp4"), frames, fps=20)
-    return dict(robot=robot, gripper=gripper, home=seed, type=kind, success=bool(tr.success), stage=tr.stage, **tr.result, notes=tr.notes, wall_s=round(time.time() - t0))
+    return judge_self(dict(robot=robot, gripper=gripper, home=seed, type=kind, success=bool(tr.success), stage=tr.stage, **tr.result, notes=tr.notes,
+                           wall_s=round(time.time() - t0)), "success", parts=[kind])
 
 
 def main():

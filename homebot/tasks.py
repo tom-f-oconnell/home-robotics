@@ -125,6 +125,7 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
     ctx, env, rec = scene.setup(seed, run_dir if record else None)
     steps_out = []
     aborted = None
+    check = getattr(getattr(ctx.robot, "ctrl", None), "self_check", None)
     def run_step(st, sid, item=None):
         """One plain step, with its retries. Returns whether it passed."""
         args = dict(st.get("args", {}))
@@ -136,16 +137,18 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
             if rec:
                 rec.step_begin(name, st["skill"], args)
             t0 = env.data.time
+            if check:
+                check.step = sid
             res = run_skill(ctx, st["skill"], args)
             if rec:
                 rec.step_end(name, res)
             steps_out.append({"id": sid, "skill": st["skill"], "args": args, "attempt": attempt + 1, "ok": res.ok,
                               "failure": res.failure, "checks": [c.to_dict() for c in res.checks],
-                              "outputs": plain(res.outputs), "sim_s": round(env.data.time - t0, 2),
+                              "outputs": plain(res.outputs), "sim_s": round(env.data.time - t0, 2), "end_s": round(float(env.data.time), 2),
                               "frames": rec.frames.get(name, []) if rec else [],
                               "contacts": rec.contacts.get(name, []) if rec else [],
                               "effort": rec.effort.get(name, []) if rec else []})
-            if res.ok:
+            if res.ok or check and check.over:
                 break
         return res.ok
 
@@ -168,6 +171,9 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
 
     for st in task["steps"]:
         ok = run_loop(st) if "for_each" in st else run_step(st, st["id"])
+        if check and check.over:  # with $HOMEBOT_SELF_CHECK=stop: it has failed, whatever comes next
+            aborted = st["id"]
+            break
         if not ok and st.get("on_fail", "abort") != "continue":
             aborted = st["id"]
             break
@@ -184,4 +190,24 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
               "proxies": list(scene.proxies), "files": rec_out, "sim_time_s": round(float(env.data.time), 1),
               "run_dir": str(run_dir)}
     write_report(run_dir, report)
+    if not report["success"] and not stop_after and not (check and check.over):  # self_check has noted that one already
+        note_failure(report)
     return report
+
+
+def note_failure(report: dict):
+    """The first thing that went wrong, for grouping runs (robot/aharobot/failures.py)."""
+    import failures
+
+    touched = next((c for c in report["final_checks"] if c["name"] == "no_self_contact" and c["passed"] is False), None)
+    step = next((s for s in reversed(report["steps"]) if not s["ok"]), None) if report["aborted_at"] else None
+    bad = [c for c in report["final_checks"] if c["passed"] is not True]
+    if touched:
+        first = touched["value"][0]
+        return failures.note("no_self_contact", None, first["links"], at_s=first["first_s"], peak_n=first["peak_n"])
+    if step:
+        c = next((c for c in step["checks"] if c["passed"] is False), None)
+        why = c["name"] if c else str(step["failure"] or "failed").split(":")[0]
+        return failures.note(why, step["id"], [str(v) for k, v in step["args"].items() if k in ("item", "object", "tool", "target", "hand")], at_s=step["end_s"], exact=False, why=step["failure"])
+    if bad:
+        return failures.note(bad[0]["name"], "at the end", [], failed=[c["name"] for c in bad])

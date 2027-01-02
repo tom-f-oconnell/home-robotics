@@ -14,6 +14,8 @@ import mujoco
 import numpy as np
 
 from belief import of as belief_of
+from self_check import SelfCheck
+import failures
 
 MODEL_DIR = Path(__file__).resolve().parent
 ROBOT_XML = MODEL_DIR / "aharobot.xml"
@@ -99,6 +101,7 @@ class Controller:
         self.plan = None  # the whole of docs/safety.md, with HOMEBOT_PLAN=1 (plan.py)
         self.guard = None  # a CatGuard, which the plan asks where the cat is
         self._planned = os.environ.get("HOMEBOT_PLAN", "0") not in ("", "0")
+        self._self_check = None
 
     def set(self, actuator: str, value: float):
         self.d.ctrl[self.m.actuator(actuator).id] = value
@@ -136,15 +139,26 @@ class Controller:
             m.dof_solimp[self._wheels[1], :2] = 0.9999  # stiff: with the usual 0.9 it gives way by 4 mm/s under 100 N
             m.dof_frictionloss[self._wheels[1]] = (HOLD_N, HOLD_N, HOLD_N * 0.24) if hold else 0.0
 
+    @property
+    def self_check(self) -> SelfCheck:
+        """What touched or came too close to what on the robot itself. Made at the first step: many a Controller never moves."""
+        if self._self_check is None:
+            self._self_check = SelfCheck(self)
+        return self._self_check
+
     def _advance(self, last=True):
+        self.self_check.before()
         if self._wheels and self.plan is None:  # the plan does this itself
             self._park()
         if self.belief is None:
             mujoco.mj_step(self.m, self.d)
         else:
             self.belief.step(last)
+        real = (self.m, self.d) if self.belief is None else (self.belief.m, self.belief.d)
+        failures.track(*real)  # does nothing unless a batch asks for it
+        self.self_check.after(*real)
         if self.on_step:
-            self.on_step(*((self.m, self.d) if self.belief is None else (self.belief.m, self.belief.d)))
+            self.on_step(*real)
 
     def ik(self, side: str, pos, down: bool = False, iters: int = 200, tol: float = 2e-3) -> np.ndarray:
         """Joint targets putting `{side}_tcp` at `pos` (and pointing down if `down`).

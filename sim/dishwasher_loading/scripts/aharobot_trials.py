@@ -80,6 +80,7 @@ def main():
         args.out += "" if args.dishwasher == "simple" else f"_{args.dishwasher}_dishwasher"
     from dishwasher_loading.aharobot_loading import WRIST_CONTROLLER
     from planning import Bumps  # noqa: E402  (aharobot_loading puts robot/aharobot on the path)
+    from self_check import judge
     aharobot_loading.WIRE_RACK = args.wire_rack
     aharobot_loading.BOWL_JITTER = args.bowl_jitter
     aharobot_loading.ITEM_JITTER = args.item_jitter
@@ -136,6 +137,8 @@ def main():
         row["wire_rack"] = args.wire_rack
         row["wrist"] = "full" if args.wide_wrist else "controller" if args.controller_wrist else "urdf"
         row["wall_s"] = round(time.time() - t0, 1)
+        if row["success"] is not None:
+            judge(row, "success", parts=[t])
         print(json.dumps(row), flush=True)
         rows.append(row)
         if frames:
