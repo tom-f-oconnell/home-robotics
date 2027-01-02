@@ -32,6 +32,7 @@ from homebot import limits as lim  # noqa: E402
 RULE = os.environ.get("HOMEBOT_LOW_HANDS", "") != "1"  # HOMEBOT_LOW_HANDS=1: drive at full speed with low hands, to compare
 SIDEWAYS = 0.10  # m (sim/safety/side_feel.py)
 BEYOND = 0.03  # m past the edge of the base that still counts as behind the bumper
+HANGS_UPRIGHT = np.cos(np.radians(15))
 CORNERS = np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], float)
 JOINTS = ("base_x", "base_y", "base_yaw")
 
@@ -44,6 +45,7 @@ class Hands:
         self.arm = np.array([i for i in range(m.ngeom) if solid[i] and name(i).startswith(("link_r", "link_l")) and name(i)[6:7] in "34567"], int)
         self.fingers = {s: [m.body(f"link_{s}7l").id, m.body(f"link_{s}7r").id] for s in "rl"}
         self.base = [m.joint(j).qposadr[0] for j in JOINTS]
+        self.hangs = set()  # body ids of things that dangles() is for: skills that carry one add it
         self.solid, self._geoms = solid, {}
         self.root = int(m.body_rootid[m.body("link_r7l").id])
         self.axes = [[m.joint(f"joint_{s}{k}").id for k in (2, 3)] for s in "rl"]  # shoulder and elbow
@@ -98,9 +100,15 @@ class Hands:
             self._geoms[key] = np.r_[self.arm, np.flatnonzero(self.solid & np.isin(self.m.geom_bodyid, [b for b in range(self.m.nbody) if int(self.m.body_rootid[b]) in roots]))].astype(int)
         return self._geoms[key]
 
+    def dangles(self, d, body) -> bool:
+        """A light long thing that hangs upright from the fingers, such as a mop. It gives way when it's pushed, by turning in the fingers, so it
+        needs no creeping: under 17 N up to 0.35 m/s (sim/safety/mop_push.py), until it touches the skirt, whose switches then stop the base."""
+        root = int(self.m.body_rootid[body])
+        return root in self.hangs and float(d.xmat[root][8]) > HANGS_UPRIGHT
+
     def corners(self, d, held=()):
         """World places of the corners of the boxes round the hands, forearms and what is held; d with up to date kinematics."""
-        i = self.geoms(held)
+        i = self.geoms([b for b in held if not self.dangles(d, b)])
         box = self.m.geom_aabb[i]
         local = box[:, None, :3] + CORNERS[None] * box[:, None, 3:]
         return d.geom_xpos[i][:, None] + np.einsum("nij,nkj->nki", d.geom_xmat[i].reshape(-1, 3, 3), local)

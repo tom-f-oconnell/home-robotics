@@ -8,7 +8,7 @@ import numpy as np
 
 from homebot import coverage
 from homebot.core import Check, SkillResult, skill
-from homebot.robot import tcp_frame
+from homebot.robot import hands, tcp_frame
 from homebot.eyes import look, sees
 from homebot.skills.manipulation import OTHER, item_bodies
 
@@ -35,6 +35,7 @@ class _Pole:
         self.shape = None  # joint values of the carry pose, once chosen
         self.shift = np.zeros(2)  # level correction of the hand, seen from where the tool really is
         self.looked = -9.0  # when it last looked at the mop (s)
+        hands.of(self.r.m).hangs.add(int(self.r.m.body_rootid[self.r.m.body(ctx.world.body(item)).id]))  # it gives way, so the base needn't creep with it
         self.dz = 0.0  # how much higher than planned the hand was when the head touched the floor
 
     def pose(self, ang, rho, z, lean):
