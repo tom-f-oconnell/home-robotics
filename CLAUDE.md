@@ -29,7 +29,7 @@ Work that was already going keeps its own way; only the rules below apply to it.
 
 - `pip install -r requirements.txt`, and on a computer without a screen `apt-get install libegl1 libgl1-mesa-dri` and `export MUJOCO_GL=egl`.
 - While working, run only the tests of what changed: `python -m pytest -q tests/test_X.py`. Before pushing, run all of them once.
-- A homebot task: `python -m homebot.run TASK --robot tall_onepost --candidates --seeds 0`. Many layouts: `tools/batch.py`.
+- A homebot task: `python -m homebot.run TASK --robot tall_onepost --candidates --seeds 0`. Many layouts: `tools/batch.py`. `HOMEBOT_VIDEO=0` skips the videos, which without a GPU take most of the time; failures in a batch still get clips.
 - The GPU is only needed for cloth, and is shared. Ask before stopping a job that isn't yours.
 
 ## Traps in the simulators

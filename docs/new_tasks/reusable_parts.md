@@ -47,7 +47,8 @@ For whoever develops a new task. Checked against the code on 2 January 2027. Aft
 | To know what the robot pressed on | The same file, and `no_stray_contact` in homebot tasks | What the hand holds is only reported |
 | Why runs failed, in one form, with the motion | [`failures.py`](../../robot/aharobot/failures.py) | New |
 | Many layouts, stopped early, failures grouped and with clips | [`tools/batch.py`](../../tools/batch.py) | New |
-| Worse guesses: joints, friction, force, weight | [`sim/stress`](../../sim/stress/README.md) | Dishes, dishwasher, detergent, hand washing, the cat's water and food |
+| Learn how the arms are really put together | [`arm_calibration.py`](../../robot/vision/arm_calibration.py) | Simulation only. For chores by camera |
+| Worse guesses: joints, friction, force, weight, a sagging arm | [`sim/stress`](../../sim/stress/README.md) | Dishes, dishwasher, detergent, hand washing, the cat's water and food |
 | Limits near people and the cat | `HOMEBOT_PLAN=1`, see [safety](../safety.md) | Built into the shared control |
 | Time, compute and tokens of a task | [`tools/devlog.py`](new_task_dev-time_benchmarking.md#logging-a-task) | New |
 

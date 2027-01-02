@@ -40,7 +40,7 @@ class _Scene:
         _state["n"] += 1
 
 
-_state = dict(n=0, scene=None, pid=None)
+_state = dict(n=0, scene=None, pid=None, step=None)
 
 
 def _log():
@@ -86,8 +86,13 @@ def _at_the_end():
         signal.signal(signal.SIGTERM, _told_to_stop)
 
 
+def step(name):
+    """What the chore is doing now, for a run that is stopped because it takes too long."""
+    _state["step"] = name
+
+
 def _told_to_stop(*_):
-    note("took too long")
+    note("took too long", _state["step"])
     sys.exit(143)
 
 

@@ -137,6 +137,7 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
             if rec:
                 rec.step_begin(name, st["skill"], args)
             t0 = env.data.time
+            note_step(sid)
             if check:
                 check.step = sid
             res = run_skill(ctx, st["skill"], args)
@@ -193,6 +194,12 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
     if not report["success"] and not stop_after and not (check and check.over):  # self_check has noted that one already
         note_failure(report)
     return report
+
+
+def note_step(name):
+    import failures  # on the path once the robot is loaded
+
+    failures.step(name)
 
 
 def note_failure(report: dict):

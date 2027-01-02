@@ -1,6 +1,6 @@
 # Developing a new task: instructions
 
-**Version 1.0, 2 January 2027.** For tasks started from now on. Change the version with every edit, since each task's log records it. The user may change anything here.
+**Version 1.1, 2 January 2027.** For tasks started from now on. Change the version with every edit, since each task's log records it. The user may change anything here.
 
 The aim is a chore that would plausibly work on the real robot, in as little time as possible. Work on `tall_onepost`. A stage ends at its "good enough", not when it's perfect.
 
@@ -21,7 +21,7 @@ The aim is a chore that would plausibly work on the real robot, in as little tim
 | 2. `exact` | The whole chore in one go, with exact positions and real contact. Nothing in the robot's path moves by itself | One full run passes every check. **This is the prototype:** mark it, and show a clip |
 | 3. `varied` | Move everything about. Look at some runs by eye ([which](#which-runs-to-look-at)). Then, before polishing: take the camera pictures the chore needs and see whether the things can be found in them, and try a few full runs with the hand 3 mm off and with less grip | The three unseen layouts pass, or the reason is known and written down |
 | 4. `camera` | The robot finds itself and every object by its own cameras, with realistic noise and light. The [safety limits](../safety.md) are on from here (`HOMEBOT_PLAN=1`) | Three new unseen layouts pass, or the reason is known. What is still told by the simulator is on the shortcut list |
-| 5. `stress` | Make the guesses worse one at a time with [`sim/stress`](../../sim/stress/README.md), an arm that sags included. A simulated cat only for the safety tests and for chores about the cat | It's known which guess fails first, and at what value |
+| 5. `stress` | Make the guesses worse one at a time with [`sim/stress`](../../sim/stress/README.md), an arm that sags included (`sag=2.5`, in mm). A simulated cat only for the safety tests and for chores about the cat | It's known which guess fails first, and at what value |
 
 **All along**
 
@@ -58,6 +58,16 @@ writes a page with a clip of one or two failures per group. `python tools/batch.
 - of those that passed, the first two, the ones nearest a limit, and two at random. All of them if there are five or fewer.
 
 Look before the camera stage, and at a few again at the end. Best by someone who didn't write the code: a fresh session, or the user. Turn what is found into a check; the look itself never changes a score.
+
+## Joining partway
+
+For work that was already going. At its next stopping point, without redoing finished stages:
+
+1. Its stage is the first one whose "good enough" it hasn't met. Write that on its page.
+2. Before stage 4: follow this page from there on. In stage 4 or 5: take only what saves time or keeps the score honest, which is the rest of this list.
+3. Write down its final checks and its shortcut list as they are now. Results from before the self-contact check don't count as passes until run again.
+4. Set aside three layouts nobody has looked at, and score on those.
+5. Run many layouts only through `tools/batch.py`, and log from now on with `tools/devlog.py`. Don't reconstruct earlier times.
 
 ## Where this comes from
 

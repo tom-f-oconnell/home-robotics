@@ -111,7 +111,7 @@ def clip(run: Path, row: dict, out: Path, at=None, before=None, after=None):
             img = Image.fromarray(r.render())
             g = ImageDraw.Draw(img, "RGBA")
             g.rectangle((0, 0, W, 54), fill=(0, 0, 0, 150))
-            g.text((8, 4), f"{row['check']}: {what}"[:62], fill="white", font=font)
+            g.text((8, 4), ": ".join(x for x in (row["check"], what) if x)[:62], fill="white", font=font)
             left = s - when
             g.text((8, 31), f"{row.get('step') or ''}   {s:.1f} s" + (f" ({left:+.1f} s)" if exact else "   6x speed, moment not known"), fill=(255, 120, 110) if exact and abs(left) < 0.25 else "white", font=small)
             video.append_data(np.asarray(img))
