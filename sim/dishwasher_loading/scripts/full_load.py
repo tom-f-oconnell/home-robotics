@@ -38,6 +38,7 @@ import unload_cycle  # noqa: E402
 from unload_full import find, slide_racks  # noqa: E402
 
 from belief import of as belief_of  # noqa: E402  (its folder is on the path once al is there)
+import self_check  # noqa: E402
 
 g, scene = al.g, al.scene
 FIRST = {"cutlery": 0, "plate": 1, "hollow": 2}  # lower rack: the plates would be in the way of the basket
@@ -292,7 +293,7 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
         ok = bowl_washed(judge, it.name)
         if not ok and not stage == "in":
             put(m, d, it.name, wait[it.name], [1, 0, 0, 0])
-        rows[it.name] = dict(item=it.name, ok=ok, stage=stage, tries=1)
+        rows[it.name] = self_check.judge(dict(item=it.name, ok=ok, stage=stage, tries=1), parts=[it.type])
         log(json.dumps(dict(robot=robot, hand=hand, seed=seed) | rows[it.name] | dict(
             spoilt=sorted(good - fine()), notes=notes, sim_s=round(d.time), wall_s=round(time.time() - t0))))
 
@@ -347,7 +348,7 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
         al.keep_awake(m, d, env._item_names, False)
         if not tr.success and not al.result(judge, it.name).correct_zone:
             put(m, d, it.name, wait[it.name], [1, 0, 0, 0])  # given up on: taken away, from the counter or the floor
-        rows[it.name] = dict(item=it.name, ok=bool(tr.success and al.result(judge, it.name).success), stage=tr.stage, tries=attempt)
+        rows[it.name] = self_check.judge(dict(item=it.name, ok=bool(tr.success and al.result(judge, it.name).success), stage=tr.stage, tries=attempt), parts=[it.type])
         spoilt = sorted(n for n in good if not al.result(judge, n).success)
         tell = not tr.success or notes[0].startswith("already")
         log(json.dumps(dict(robot=robot, hand=hand, seed=seed) | rows[it.name] | dict(
@@ -409,6 +410,7 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
         r = al.result(env, it.name)
         if stand and it.type == "bowl":
             r.success = bowl_washed(env, it.name)
+        r.success = bool(r.success and not rows.get(it.name, {}).get("touched_itself"))
         done[it.type] += r.success
         if not r.success:
             row = rows.get(it.name, dict(stage="never found", ok=False))
@@ -434,6 +436,7 @@ def run(robot, hand, seed, bowls=True, on_step=None, log=print, push_racks=True,
         right = [n for n, k in cells.items() if k is not None and scene.basket_kind(k) == kind[n]]
         extra |= dict(cutlery_among_its_kind=len(right), and_alone_in_its_place=sum(list(cells.values()).count(cells[n]) == 1 for n in right),
                      astray=sorted(set(cells) - set(right)))
+    extra |= {k: v for k, v in self_check.judge(dict(ok=True, stage="racks")).items() if k == "touched_itself"}  # with no dish in hand
     jammed = [k for k in ("lower", "upper") if racks and abs(racks[k]) > 0.03 and (door or k == "lower")]  # can't be shut then
     return dict(robot=robot, hand=hand, dishwasher=scene.DISHWASHER, seed=seed,
                 racks_not_in=jammed, loaded=[sum(done.values()), sum(total.values())],
