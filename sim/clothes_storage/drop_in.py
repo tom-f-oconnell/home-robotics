@@ -58,6 +58,7 @@ def loose_home(seed):
     return home
 
 
+STICKS_UP = 0.14  # m above the drawer's floor: its front is 16 cm high
 PAT = 0.11  # m above the drawer's floor to which the open fingers go down after letting go; its walls are 15 cm high
 
 
@@ -89,10 +90,40 @@ def pat(w, ctrl, z):
     return steps
 
 
-def run(robot, seed, kind, on_step=None):
+def pat_at(w, ctrl, xy, z):
+    """Moves the open hand sideways over xy and pats there. False if it can't get there."""
+    m, d = w.m, w.d
+    d2 = mujoco.MjData(m)
+    d2.qpos[:] = d.qpos
+    p, R = g.tcp_pose(m, d, S)
+    loose = ["garment", *(it.name for it in w.home.items)]
+    path = fs.follow(al.Controller(m, d2), d2, d.ctrl[ctrl.aids[S]].copy(), (np.r_[xy, p[2]], R), 0.02)
+    for q in path or []:
+        d2.qpos[ctrl.qadr[S]] = q
+        mujoco.mj_forward(m, d2)
+        if g.robot_collisions(m, d2, loose, self_collide=True):
+            return False
+    for q in path or []:
+        ctrl.move_joints(S, q, 0.2, transit=False)
+    if path:
+        pat(w, ctrl, z)
+    return bool(path)
+
+
+def qs_xy(w, ctrl, q):
+    """Where the hand is with arm targets q."""
+    d2 = mujoco.MjData(w.m)
+    d2.qpos[:] = w.d.qpos
+    d2.qpos[ctrl.qadr[S]] = q
+    mujoco.mj_kinematics(w.m, d2)
+    return g.tcp_pose(w.m, d2, S)[0][:2]
+
+
+def run(robot, seed, kind, divided=False, on_step=None):
     warnings.filterwarnings("ignore")
     tr = pa.Trial(robot, seed, kind)
     home = loose_home(seed)
+    home.divided = divided
     r = next(x for x in home.regions if x.type == kind)
     if kind in HANGING:
         dr.TYPES[kind] = (HANGING[kind], *dr.TYPES[kind][1:])
@@ -113,7 +144,7 @@ def run(robot, seed, kind, on_step=None):
     for tilt in np.radians((0, 25, 45)):
         a = -np.cos(tilt) * Z + np.sin(tilt) * Y
         pairs = [[(q, R) for q in (at + [0, 0, low], at, at + [0, 0, 0.10])]
-                 for s in (1, -1) for R in (g.tcp_frame(a, s * X), g.tcp_frame(a, s * np.cross(a, X)))]
+                 for s in (1, -1) for R in [g.tcp_frame(a, s * np.cross(a, X))]]  # a piece held by its middle opens out the way the fingers do: front to back, where there's room, not into the next section
         pl = fs.plan(ctrl, pairs, 1, ["garment"], st := {}, tries=300, keep=2)
         if pl:
             break
@@ -136,13 +167,27 @@ def run(robot, seed, kind, on_step=None):
     ctrl.move_joints(S, qs[0], 3.0, transit=False)
     g.drive_base(ctrl, *base, clear_y=None, speed=0.25)
     stand_firm(w.m, base)
-    fs.go(ctrl, qs[1], 1.0)
     if not pa.held(w):
         tr.notes.append("dropped while carrying")
         return tr
+    fs.go(ctrl, qs[1], 1.0)
+    if np.linalg.norm(w.d.body("garment").xpos - g.tcp_pose(w.m, w.d, S)[0]) > 0.10:  # touching down in the drawer may already take it out of one finger
+        tr.notes.append("dropped while carrying")
+        return tr
     g.set_gripper(ctrl, S, thick / 2 + 0.03, seconds=0.5)
-    tr.result["patted_cm"] = pat(w, ctrl, o[2] + PAT)
-    fs.go(ctrl, qs[-1], 1.2)
+    fs.go(ctrl, qs[-1], 1.0)
+    ctrl.run(0.5)
+    here = qs_xy(w, ctrl, qs[-1])
+    for n in range(4):  # push down what sticks up, from above. A camera would tell where that is; here it's the simulator, to about 1 cm
+        high = max((w.d.geom(f"garment_g{i}").xpos.copy() for i in range(dr.SEGMENTS)), key=lambda x: x[2])
+        if high[2] - o[2] < STICKS_UP:
+            break
+        aside = np.random.default_rng([seed, n]).normal(0, 0.01, 2)
+        if not any(pat_at(w, ctrl, high[:2] + f * (here - high[:2]) + aside, o[2] + PAT) for f in (0.0, 0.5)):
+            pat(w, ctrl, o[2] + PAT)  # the arm can't reach sideways from here; the open fingers are 8 cm wide
+        tr.result["pats"] = n + 1
+        fs.go(ctrl, qs[-1], 1.0)
+        ctrl.run(0.3)
     stand_firm(w.m, None)
     w.m.dof_frictionloss[dof] = slides
     g.drive_base(ctrl, base[0], CLEAR_Y, base[2], clear_y=None)
@@ -172,11 +217,12 @@ def main():
     ap.add_argument("--robot", default="tall_onepost")
     ap.add_argument("--homes", default="100-107")
     ap.add_argument("--types", nargs="+", default=list(KINDS))
+    ap.add_argument("--dividers", action="store_true", help="boards 10 cm high between the drawer's sections")
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
     lo, _, hi = a.homes.partition("-")
-    jobs = [(a.robot, s, t) for s in range(int(lo), int(hi or lo) + 1) for t in a.types]
+    jobs = [(a.robot, s, t, a.dividers) for s in range(int(lo), int(hi or lo) + 1) for t in a.types]
     good = 0
     with mp.get_context("spawn").Pool(a.workers, maxtasksperchild=1) as pool:
         for r in pool.imap_unordered(job, jobs):

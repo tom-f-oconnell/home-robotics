@@ -143,6 +143,20 @@ def test_switches_are_told_apart_and_from_an_outlet(kind, dist):
         assert np.linalg.norm(got[0].pos - s.pos) < 0.02
 
 
+@pytest.mark.parametrize("kind", ["button", "rocker"])
+def test_a_plate_in_the_walls_own_colour_is_found_from_a_little_aside(kind):
+    """Its outline is too faint by itself, so the clear inside has to make up for it."""
+    s = ls.Switch("s", kind, (1.95, 0.05, 1.2), np.pi, rgb=(0.85, 0.85, 0.8))  # as the wall in ROOM
+    m, d = room(s.mjcf())
+    s.set(m, d, True)
+    m.cam_pos[0] = [1.15, 0.2, 1.55]
+    mujoco.mj_forward(m, d)
+    cam = Camera(m, "head_cam", size=(1080, 1920), depth="none")
+    got = [f for f in switches.find(cam.see(d), np.array([1.95, 0.0, 1.2]), [-1, 0, 0]) if f.sure]
+    cam.close()
+    assert [f.kind for f in got] == [kind]
+
+
 def test_the_robot_finds_the_switch_and_turns_the_light_on_and_off(monkeypatch):
     """By camera, the whole skill, on a rocker. In the simulator's light, as real light takes minutes: for that see sim/lighting/README.md."""
     monkeypatch.delenv("HOMEBOT_LIGHT", raising=False)

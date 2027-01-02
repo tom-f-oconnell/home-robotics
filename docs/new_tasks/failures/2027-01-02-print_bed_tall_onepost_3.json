@@ -1,0 +1,25 @@
+{
+ "name": "print_bed_tall_onepost_3",
+ "date": "2027-01-02",
+ "at": "2027-01-02 02:08 +0000",
+ "commit": "b0aca2b",
+ "target": 0.8,
+ "asked": 10,
+ "ran": 10,
+ "passed": 7,
+ "stopped_early": null,
+ "page": "failures_print_bed_tall_onepost_3.html",
+ "groups": [
+  {
+   "check": "no_stray_contact",
+   "step": "at the end",
+   "parts": "",
+   "runs": 3,
+   "seeds": [
+    71,
+    77,
+    78
+   ]
+  }
+ ]
+}

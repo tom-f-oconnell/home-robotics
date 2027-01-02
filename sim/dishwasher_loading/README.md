@@ -431,7 +431,12 @@ them.) The lower rack slid back in every time. These are the simple dish shapes,
 
 What a filling rack needed, on top of loading single dishes:
 
-- **Cutlery** aims its lower end at the middle of a basket compartment, turned any way, and avoids the pieces already there. If
+- **Cutlery** aims its lower end at the middle of a basket compartment, turned any way, and avoids the pieces already there. In the real dishwasher's open basket it is
+  let go so that it falls towards the rack's middle: falling outwards, a table knife ended up past the rack's side and caught on the dishwasher's edge
+  (`leans_out`; the slotted basket doesn't need it).
+- **A plate rubbing on a tine** just above its slot is let go if it's within 3 cm (1.2 in) of its place. Before, the robot took it out again, and folded its arm into
+  itself while putting it back on the counter; now the whole robot backs away if the arm lacks the room. Layouts 2 to 4 (stock hand, no bowls, `--handed`, one run each):
+  56 of 58 in place, no robot part touching another (54 of 58 before, one self-contact in each load). The two misses are side plates with no free slot left. If
   the hand can't get low enough it lets go up to 5 cm higher.
 - **Free places:** a plate or a piece of cutlery whose place can't be used takes a free slot or compartment; a cup may stand up
   to 10 cm further along its row. Plates stay out of a slot that cutlery leans into; one that landed on a spoon kept the rack from closing.
