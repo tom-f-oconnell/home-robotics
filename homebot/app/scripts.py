@@ -214,7 +214,7 @@ def main():
     ended, ok, out = None, False, {}
     try:
         ok, out = CHORES[a.chore](a.seed)
-        if link.ending or (not ok and run.ctx is not None and link.held(run.ctrl)):  # it finished something first, or gave up with something in its hand
+        if not ok and (link.ending or run.ctx is not None and link.held(run.ctrl)):  # it gave up, perhaps with something in its hand. If it is all done, an Abort came too late
             raise StopChore(link.ending or "blocked")
     except StopChore as why:
         ended, link.phase = str(why), link.phase or "putting down"
@@ -264,7 +264,7 @@ def aborts(a):
             failed(f"{type(e).__name__}: {e}", traceback.format_exc())
     if p.child:
         try:
-            p.judge(run.end(link.ending or "asked"))  # it finished something first
+            p.judge([] if ok else run.end(link.ending or "asked"))  # it was all done, or it gave up
         except BaseException as e:  # noqa: BLE001
             failed(f"{type(e).__name__}: {e}", traceback.format_exc())
     while p.children:

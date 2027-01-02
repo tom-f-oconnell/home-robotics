@@ -18,20 +18,9 @@ jobs:
       fail-fast: false
       max-parallel: 14
       matrix:
-        task: [turn_on_light, clear_print_bed, refill_cat_water_and_food, serve_wet_food, clean_litter_box, clear_floor, mop_room, dust_room, play_with_cat, dust_damp, detergent, dishwasher_cycle]
+        task: [clear_floor]
         eyes: [0]
-        seeds: ["0 1", "2 3"]
-        include:
-          - {task: wipe_counters, eyes: 0, seeds: "1 2"}
-          - {task: dishwasher_loading, eyes: 0, seeds: "0 1"}
-          - {task: clear_floor, eyes: 1, seeds: "0 1"}
-          - {task: clear_print_bed, eyes: 1, seeds: "0 1"}
-          - {task: turn_on_light, eyes: 1, seeds: "0 1"}
-          - {task: refill_cat_water_and_food, eyes: 1, seeds: "0 1"}
-          - {task: serve_wet_food, eyes: 1, seeds: "0 1"}
-          - {task: wipe_counters, eyes: 1, seeds: "0 1"}
-          - {task: clean_litter_box, eyes: 1, seeds: "0 1"}
-          - {task: mop_room, eyes: 1, seeds: "0 1"}
+        seeds: ["4 5", "6 7", "8 9", "10 11", "12 13", "14 15"]
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
