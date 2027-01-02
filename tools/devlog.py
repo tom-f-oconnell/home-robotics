@@ -8,7 +8,8 @@
     python tools/devlog.py run  --task wash_windows -- python -m homebot.run wash_windows --seeds 0 1
     python tools/devlog.py llm  --task wash_windows --transcript ~/.claude/projects/X/SESSION.jsonl   # where the transcript is on disk
     python tools/devlog.py llm  --task wash_windows --result result.json           # elsewhere: a session's newest "result" event
-    python tools/devlog.py work --task wash_windows --transcript SESSION.jsonl     # sort the model's work by activity and subject, afterwards
+    python tools/devlog.py work                                                    # sort this session's model work by task, activity and subject. In a terminal, step and mark do it too
+    python tools/devlog.py tasks                                                   # the names in use
     python tools/devlog.py report wash_windows
     python tools/devlog.py transcript SESSION.jsonl OUT_DIR                        # a copy with keys and personal details taken out
 
@@ -100,9 +101,32 @@ def current_step(task):
     return (mine or steps or [{"name": None}])[-1]["name"]
 
 
+def names():
+    """{task: its log files} here and on main, as far as the network lets us look."""
+    got = defaultdict(set)
+    for f in LOGS.glob("*/*.jsonl"):
+        got[f.parent.name].add(f.name)
+    if LOGS.is_relative_to(ROOT):
+        git = lambda *x: subprocess.run(["git", "-C", str(ROOT), *x], capture_output=True, text=True, timeout=30, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"}).stdout
+        try:
+            git("fetch", "-q", "origin", "main")
+            for p in git("ls-tree", "-r", "--name-only", "origin/main", str(LOGS.relative_to(ROOT)) + "/").splitlines():
+                if len(Path(p).relative_to(LOGS.relative_to(ROOT)).parts) == 2:
+                    got[Path(p).parent.name].add(Path(p).name)
+        except (OSError, subprocess.TimeoutExpired):
+            print("devlog: couldn't look on main for names in use", file=sys.stderr)
+    return got
+
+
 def start(a):
     """The request's time, and what the session began with. The request's own words stay out: only their fingerprint is kept."""
     at = unix(a.at) if a.at else None
+    own, same = log_file(a.task).name, lambda s: s.lower().replace("-", "_")
+    used = {t: f for t, f in names().items() if same(t) == same(a.task) and f - {own}}
+    if used and not (a.join and a.task in used):
+        sys.exit(f"the name {next(iter(used))} is taken. For a new task choose another (devlog.py tasks lists them). To work on that same task, add --join --task {next(iter(used))}")
+    if a.join and not used:
+        sys.exit(f"there is no task {a.task} to join; there are: {', '.join(sorted(names()))}")
     version = re.search(r"\*\*Version ([\w.-]+)", GUIDE.read_text()) if GUIDE.exists() else None
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
     write(a.task, "mark", at, name="asked")
@@ -291,23 +315,43 @@ def llm(a):
 
 # ---- what kind of work the model did
 
-def work(a):
-    """Sort a session's work by activity and subject, and log it. Written anew each time, so it can be run again as the session goes on."""
+def work(a, quiet=False):
+    """Sort a session's work by activity and subject, and log it under the tasks it was for. Written anew each time, so it can be run again as the session goes on."""
     import work_kinds as W
 
     if a.score:
         for name, r in W.score(a.score).items():
             print(f"{name}: {r['agree']} of {r['of']} agree" + "".join(f"\n  {n} x {k}" for k, n in r["wrong"].items()))
         return
+    own = not (a.transcript or a.events)
+    a.transcript = a.transcript or own and own_transcript()
+    a.events = a.events or own and not a.transcript and own_events()
     if not (a.transcript or a.events):
-        sys.exit("give --transcript FILE or --events FOLDER")
+        sys.exit("This session's transcript isn't on disk. In the cloud, call the list_events tool on the session itself first, as in docs/new_tasks/new_task_dev-time_benchmarking.md#cloud-sessions. "
+                 "Else give --transcript FILE or --events FOLDER")
     replies, info = W.from_transcript(a.transcript) if a.transcript else W.from_events(a.events, a.model)
+    older = info.pop("before_id", None)
+    if older:
+        print(f"these events don't go back to the session's start. If its tasks began earlier, call list_events again with before_id {older}, then this again")
+    if info.get("lost"):
+        print(f"{info['lost']} replies are missing between the saved events: page back from the newest ones without leaving any out")
     if not replies:
         sys.exit("no replies of the model in there")
     if not any(r.model for r in replies):
         sys.exit("the events don't name the model: give --model, as get_session shows it")
     for r in replies:
         r.effort = r.effort or a.effort or (os.environ.get("CLAUDE_EFFORT") if a.events else None)
+    who = a.session or (Path(a.transcript).stem if a.transcript and not own else session()) or "session"
+    if not a.sheet:
+        mine = {who, session()} if own or who == os.environ.get("CLAUDE_CODE_SESSION_ID") else {who}
+        records, asked = tasks_of(mine)
+        if a.whole or a.task and not records:
+            for r in replies:
+                r.task = a.task
+        elif not records:
+            sys.exit("this session has logged no step, so nothing says which task it was for: log one, or give --task")
+        else:
+            W.divide(replies, records, asked)
     fixes = W.label(replies)
     if a.ask:
         info["asked"], spent = W.ask(replies, a.ask, a.max_usd, scrub)
@@ -317,16 +361,67 @@ def work(a):
             sys.exit(f"{a.sheet} is inside a git repository. The sheet quotes commands: give a place outside.")
         W.sheet(replies, a.sheet, a.sample, scrub)
         return print(f"label columns C and D of {a.sheet} by hand, then: devlog.py work --score {a.sheet}")
+    found = dict.fromkeys(r.task for r in replies if r.task)
+    if a.task and a.task not in found:
+        sys.exit(f"this session logged no work on {a.task}, only on {', '.join(found) or 'nothing'}. --whole books all of it there anyway")
     recs, user = W.stretches(replies)
-    who = a.session or (Path(a.transcript).stem if a.transcript else session() or "session")
-    f = log_file(a.task).parent / "work" / f"{re.sub(r'[^A-Za-z0-9]', '', who)[-12:]}.jsonl"
-    f.parent.mkdir(parents=True, exist_ok=True)
-    info.update(user_s=round(user), unpriced=sum(r.pop("unpriced") for r in recs))
-    with open(f, "w") as out:
-        for kind, rows in (("session", [dict(at=replies[0].start, of=who, **info)]), ("work", recs), ("fix", [dict(at=x["first"], **{k: x[k] for k in ("name", "subject", "tries", "passed")}, usd=round(x["usd"], 4)) for x in fixes])):
-            for r in rows:
-                out.write(json.dumps(dict(t=iso(r.pop("at")), kind=kind, **r)) + "\n")
-    print(f"{len(replies)} replies in {len(recs)} stretches, {len(fixes)} fixes: {f}")
+    for task in [a.task] if a.task else found:
+        part = [r for r in replies if r.task == task]
+        of = [{k: v for k, v in r.items() if k != "task"} for r in recs if r["task"] == task]
+        fixed = [x for x in fixes if x["task"] == task]
+        about = dict(info, user_s=round(user[task]), unpriced=sum(r.pop("unpriced") for r in of))
+        if len(part) < len(replies):  # the session's own counter knows nothing of tasks
+            about = {k: v for k, v in about.items() if k not in ("counter_usd", "same_time_usd")}
+            about.update(part_of_session=True, **(dict(guessed=sum(r.guessed for r in part)) if "guessed" in info else {}))
+        f = log_file(task).parent / "work" / f"{re.sub(r'[^A-Za-z0-9]', '', who)[-12:]}.jsonl"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        lines = []
+        for kind, rows in (("session", [dict(at=part[0].start, of=who, **about)]), ("work", of), ("fix", [dict(at=x["first"], **{k: x[k] for k in ("name", "subject", "tries", "passed")}, usd=round(x["usd"], 4)) for x in fixed])):
+            lines += [json.dumps(dict(t=iso(r.pop("at")), kind=kind, **r)) + "\n" for r in rows]
+        f.write_text("".join(lines))
+        if not quiet:
+            print(f"{task}: {len(part)} replies in {len(of)} stretches, {len(fixed)} fixes: {f}")
+    left = sum(r.task is None for r in replies)
+    if left and not quiet:
+        print(f"{left} replies before or after these tasks left out")
+
+
+def own_transcript():
+    """This session's transcript, where Claude Code keeps one on this disk."""
+    me = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    base = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    return next(iter(base.glob(f"projects/*/{me}.jsonl")), None) if me else None
+
+
+def own_events():
+    """In the cloud: this session's answers of the list_events tool that were too long for the model, which Claude Code saves to files. Other sessions' are left out."""
+    import work_kinds as W
+
+    me = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    base = Path(os.environ.get("DEVLOG_TOOL_RESULTS", "/tmp/claude-tool-results"))
+    return [f for f in base.glob(f"{me}/*list_events*") if me in W.whose(f)] if me else []
+
+
+def tasks_of(ids):
+    """What a session logged about its tasks: [(time, task, whether that ended it)] and {task: when the user asked}."""
+    records, asked = [], {}
+    for d in LOGS.glob("*/"):
+        for r in read(d.name):
+            if r["session"] in ids and r["kind"] in ("setup", "step", "mark"):
+                if r.get("name") == "asked":
+                    asked.setdefault(d.name, r["at"])
+                else:
+                    records.append((r["at"], d.name, r.get("name") == "done"))
+    return records, asked
+
+
+def sort_along():
+    """After each step and mark: sort this session's work so far, where its transcript is on disk. Never in the way of the work itself."""
+    try:
+        if own_transcript():
+            work(argparse.Namespace(**dict.fromkeys(("score", "transcript", "events", "session", "model", "effort", "ask", "sheet", "task")), whole=False), quiet=True)
+    except (Exception, SystemExit) as e:
+        print(f"devlog: the step is logged, but sorting the model's work failed: {type(e).__name__}: {e}", file=sys.stderr)
 
 
 def work_report(task, end):
@@ -501,6 +596,7 @@ def main():
     p.add_argument("--task", **task)
     p.add_argument("--at", help="UTC time the user asked, if not now")
     p.add_argument("--prompt", help="a file with the exact request and instructions: its fingerprint is logged, not its text. Keep the file with the transcript")
+    p.add_argument("--join", action="store_true", help="the task exists already, and this session goes on with it")
     p.add_argument("--no-guide", action="store_true", help="the session wasn't given developing_a_new_task.md")
     for what in ("mark", "step"):
         p = sub.add_parser(what)
@@ -530,6 +626,7 @@ def main():
     g = p.add_mutually_exclusive_group()
     g.add_argument("--transcript", help="the session's .jsonl file, as Claude Code in a terminal keeps it")
     g.add_argument("--events", help="a folder with saved answers of the list_events tool, for a cloud session")
+    p.add_argument("--whole", action="store_true", help="book the whole session to --task, whatever it logged")
     p.add_argument("--session", help="whose work, if not this session's")
     p.add_argument("--model", help="the model, where the events don't say")
     p.add_argument("--effort", help="the effort level, where the records don't say")
@@ -538,6 +635,7 @@ def main():
     p.add_argument("--sheet", help="instead of logging, write a random sample to this .csv file, to label by hand")
     p.add_argument("--sample", type=int, default=60)
     p.add_argument("--score", metavar="SHEET", help="how often the rules agree with a sheet labelled by hand")
+    sub.add_parser("tasks", help="the names in use, here and on main")
     p = sub.add_parser("report")
     p.add_argument("task")
     p.add_argument("--until", help="stop at this mark, such as prototype")
@@ -546,10 +644,13 @@ def main():
     p.add_argument("out")
     p.add_argument("--remove", nargs="*", default=[], help="more words to take out, such as names")
     a = ap.parse_args()
-    if a.what != "transcript" and not a.task and not getattr(a, "score", None) and not getattr(a, "sheet", None):
+    if a.what == "tasks":
+        return print("\n".join(sorted(names())))
+    if a.what not in ("transcript", "work") and not a.task or a.what == "work" and a.whole and not a.task:
         ap.error("give --task, or set DEVLOG_TASK")
     if a.what in ("mark", "step"):
         write(a.task, a.what, unix(a.at) if a.at else None, name=a.name)
+        sort_along()
     else:
         dict(start=start, run=run, llm=llm, work=work, report=report, transcript=transcript)[a.what](a)
 

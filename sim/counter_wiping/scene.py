@@ -28,6 +28,7 @@ PROXIES = (
     "things on the counter are plain shapes of ordinary sizes and weights",
 )
 N_RAGS = 4
+CABINET = 0.02  # m: the cabinet's front lies this far behind the top's edge. The base and its cover are low: they would meet the cabinet, not the top
 STAND = (0.050, 0.13)  # m, half: the stand for the box of fresh rags
 RAGS = tuple(f"rag_{i + 1}" for i in range(N_RAGS))
 SIDE = dict(left=(-1.2, -sink.SINK_X), right=(sink.SINK_X, 1.2))  # the two stretches of counter beside the sink
@@ -200,7 +201,7 @@ class Tally:
 def setup(seed, run_dir=None, extra=None):
     """extra: more furniture in the same room, as sim/dusting/damp.py has it: dict(xml, footprints, entries, loose, start)."""
     lay, extra = layout(seed), extra or {}
-    env = SimpleEnv(build(lay, extra.get("xml", "")), start=lay["start"], seed=seed, robot_parts=[cloth.used_tub], footprints=[Rect((0, 1.0), (1.2, 1.0)), Rect((0, 1.63), (2.2, 1.0)), Rect(lay["hamper"][:2], (0.20, 0.17)), Rect(lay["rag_box"][:2], STAND), *extra.get("footprints", ())])
+    env = SimpleEnv(build(lay, extra.get("xml", "")), start=lay["start"], seed=seed, robot_parts=[cloth.used_tub], footprints=[Rect((0, 1.0 + CABINET / 2), (1.2, 1.0 - CABINET / 2)), Rect((0, 1.63), (2.2, 1.0)), Rect(lay["hamper"][:2], (0.20, 0.17)), Rect(lay["rag_box"][:2], STAND), *extra.get("footprints", ())])
     q = env.model.joint("tap_lever").qposadr[0]
 
     def flow():
@@ -274,7 +275,8 @@ def _looks_like(rgba):
 
 def _again(w, find):
     """What the robot's own arms hide of a thing depends on where it is: fit it again from where it was found, until it stays put. Then
-    its edges, which say more exactly how far away it is than a patch of colour does, if they can be made out."""
+    from close by its edges, which say more exactly how far away it is than a patch of colour does, if they can be made out and agree with it. From
+    1.8 m they moved a mug that the colour had within 1 mm (0.04 in) by 26 mm (1 in)."""
     def fn(frames, item, guess):
         got = find(frames, item, guess)
         for _ in range(4):
@@ -285,7 +287,10 @@ def _again(w, find):
         if got is None:
             return None
         w.place(item, *got)  # the edges are compared with the robot's map
-        edges = w._by_shape(frames[0], item, got, (0.02, 0.02, np.radians(6)))
+        near = np.linalg.norm(got[0] - frames[0].pos) < 1.0
+        edges = w._by_shape(frames[0], item, got, (0.02, 0.02, np.radians(6))) if near else None
+        if edges is not None and np.linalg.norm(edges[0] - got[0]) > 0.012:
+            edges = None
         find.log.append("edges" if edges is not None else "no edges")
         return edges or got
 
@@ -345,7 +350,7 @@ def _back(ctx):
     for k, (p, R) in ctx.memory["stood_at"].items():
         q, Q = ctx.truth.pose(k)
         out[k] = dict(mm=round(1e3 * float(np.linalg.norm(q - p))), upright=bool(Q[2, 2] > 0.95))
-    return Check("things_back", all(o["mm"] < 30 and o["upright"] for o in out.values()), out, 30, "sim_state", "distance from where each loose thing stood, and standing", real_robot="head camera")
+    return Check("things_back", all(o["mm"] < 20 and o["upright"] for o in out.values()), out, 20, "sim_state", "distance from where each loose thing stood, and standing", real_robot="head camera")
 
 
 def _water(ctx):

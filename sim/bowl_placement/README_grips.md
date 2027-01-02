@@ -7,6 +7,20 @@ Why bowls are hard: they are 15 to 17 cm wide, so the stock hand can't close acr
 
 **Recommended: two stock hands with larger printed pads, and a printed stand in the rack.** That did as well as two wider hands or better, and needs no new rails.
 
+**Newest test, with stricter rules:** any two parts of the robot touching fails the run, the finished three-bowl stand, lower friction (0.35 to 0.8), two layouts not used before, at 0a8c6cd on 2027-01-02.
+
+| Two stock hands, bowls in the stand | Friction 0.8 | 0.5 | 0.35 | All |
+| --- | --- | --- | --- | --- |
+| Larger flat pads | **22 of 22** | **21 of 22** | 21 of 23 | **64 of 67** |
+| Plain stock fingers | 18 of 24 | 19 of 24 | **23 of 24** | 60 of 72 |
+
+- Five more bowls with larger pads weren't scored: their runs hit the time limit. All were of the white, roundest kind, which is also behind all three misses (10 of 13, against 10 of 18 with plain fingers).
+  Twice the bowl went in well, but the arm then had no way to take it out past the rack; once it found no way in.
+- Plain fingers mostly push the bowl away as they close and run out of tries. Two of their 24 runs had the robot touch itself.
+- The wider hand has no fair score here yet. The simulated base now stands firm, as a real one would, and the hand wasn't centring itself on the bowl. That is being fixed.
+
+**The first test, all ways on the same layouts (8 to 12).** It didn't check whether the robot touched itself.
+
 **Each score is bowls that made the whole trip, of 40**: 4 kinds of bowl, 5 layouts, 2 bowls each. Friction is between finger and bowl: 1.5 is clean rubber on dry glaze,
 0.5 a slippery wet bowl. The real value hasn't been measured.
 
@@ -23,9 +37,17 @@ With the stand or the wider hand, all but one of the bowls that made the trip al
 
 [Fingers bent outwards](#fingers-bent-outwards-on-the-stock-rails) got 34, 20 and 15 of 40 in an earlier run on other layouts, and weren't run again.
 
-**A full rack is harder.** These runs have only the two bowls and at most a plate in the lower rack. In whole mixed loads, with bowls last and in the upper rack, the wider hand got 5 of 10 bowls in: the other five had no free way
-past the mugs and glasses already there, and none was dropped. With [the stand](#a-printed-stand-in-the-rack) bowls go into the lower rack before the cups: in six mixed loads an early version
-got 12 of 17 bowls and 102 of 117 pieces in, and two loads since have gone 16 of 16 and 17 of 18, with all four bowls. More loads are running.
+**A full rack is harder.** The runs above have only the bowls and at most a plate in the lower rack. In whole mixed loads the wider hand, with bowls last and in the upper rack, got 5 of 10 bowls in: the other five had no free way
+past the mugs and glasses already there, and none was dropped. With [the stand](#a-printed-stand-in-the-rack) bowls go into the lower rack before the cups. Two stock hands with larger pads, at friction 1.5:
+
+| The same three whole loads (layouts 23, 25, 26) | Bowls in | All pieces in |
+| --- | --- | --- |
+| Before 2027-01-02: pads counted 5 mm too short, so the fingers were planned into the counter | 1 of 7 | 41 of 57 |
+| With their real length | 6 of 7 | 54 of 57 |
+
+One bowl rolled over after the hand let go, and two side plates missed. A fourth load (layout 24) doesn't count: a cup started inside a bowl, and the simulator pushed dishes across the counter and onto the floor. That fault in the starting layout
+was in 2 of 40 layouts and is fixed.
+More loads are running, also with slippery fingers.
 The price is room for plates: beside three bowls the robot reliably gets about five in, two dinner plates with three side plates or three with two.
 
 All runs use exact positions from the simulator, not the camera. Each clip is one run, sped up 2 to 6 times.

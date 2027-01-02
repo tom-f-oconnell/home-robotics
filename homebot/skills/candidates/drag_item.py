@@ -110,7 +110,7 @@ def _drag_once(ctx, item, spot, hand, tolerance, unload):
         ctx.memory.setdefault("held", {})[hand] = item
         r.move_hands({hand: (r.tcp_pose(hand)[0] + [0, 0, unload], R)}, 0.6, correct=0)
         arrived = Check("route", False)
-        r.pace = 0.4
+        r.pace, r.dragging = 0.4, True
         slipped = False
         for _ in range(2):  # the item turns a little in the fingers on the way: look again and correct
             way = next(_ways(ctx, r.base_pose(), ends(r.base_pose())), None)
@@ -122,7 +122,7 @@ def _drag_once(ctx, item, spot, hand, tolerance, unload):
                     break
             if way is None or slipped or (arrived is None and np.hypot(*(ctx.world.pose(item)[0] - g)[:2]) < tolerance):
                 break
-        r.pace = 1.0
+        r.pace, r.dragging = 1.0, False
         checks += holding_checks(ctx, item, [hand])
         ctx.memory["held"].pop(hand, None)
         hp, hR = r.tcp_pose(hand)

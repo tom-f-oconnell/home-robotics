@@ -39,6 +39,7 @@ BUMP_TWIST = 40.0  # N m at the wheels that count as much as AhaRobotSim.bump_fo
 CLEARANCE = 0.02  # m kept between the robot (and what it carries) and everything else while the base drives
 SELF_ROOM = 0.012  # m a planned pose keeps between the robot's own parts (a pose that only just clears gets pushed into)
 SELF_GUARD = 0.004  # m: move_hands refuses a commanded pose that leaves less than this between the robot's own parts
+WHIP = 1.2  # rad: a joint turning more than this within 5 cm or 17 degrees of the hand's way throws off what lies loose on a tool
 REFOLD = 0.8  # rad: a pitch arm's joint turning more than this in one short move means it changes how it is folded
 NEARLY = (0.010, 0.02)  # m, rad: near enough to a waypoint to go on to the next one
 TURN_COST = 0.3  # a radian of turning on the spot counts like this many metres of driving
@@ -148,6 +149,20 @@ SIDE = {"right": "r", "left": "l"}
 class AhaRobotSim(Robot):
     """AhaRobot in a MuJoCo scene that already contains it (see attach_aharobot)."""
 
+    no_go = None  # (x, y, yaw) -> what is there, where the base may never be: stairs and the zones drawn in the phone app (app/zones.py)
+
+    @property
+    def keep_out(self):
+        """(x, y, yaw) -> True if the base may not stand there, or None."""
+        own, zones = self._keep_out, self.no_go
+        if zones is None:
+            return own
+        return lambda *b: zones(*b) is not None or bool(own and own(*b))
+
+    @keep_out.setter
+    def keep_out(self, test):
+        self._keep_out = test
+
     def __init__(self, m: mujoco.MjModel, d: mujoco.MjData, on_step=None, keep_out=None):
         self.m, self.d = m, d
         self._user_step = on_step
@@ -162,6 +177,7 @@ class AhaRobotSim(Robot):
         self.planned: dict[str, Pose] = {}  # last commanded TCP pose per hand (for planned vs actual)
         self.last_drive: dict = {}  # what the last drive_to did, and why it stopped if it did
         self.bump_force = None  # N: a drive stops when something pushes the base harder than this (on hardware: wheel motor current)
+        self.dragging = False  # True: what the hand holds stands on the floor and stays there, so the hands don't go up for a drive
         self.navigator = None  # homebot.nav.Navigator(): routes for a base that can't move sideways, round clutter
 
     def _on_step(self, m, d):
@@ -438,7 +454,9 @@ class AhaRobotSim(Robot):
         hands will go there in a straight line from where they are now, as seen from the
         base: most skills get to their first pose another way (up, over and down). With
         smooth, a pose within 0.15 rad of a joint's end is refused: from there, a base standing
-        3 mm off leaves the arm only another shape."""
+        3 mm off leaves the arm only another shape. straight_in="steady": as straight_in, and no joint of any arm may whip
+        round on the way, as a wrist does that comes to its end stop and has to go on from the other end: for loose loads."""
+        whips = lambda h, q: fine and straight_in == "steady" and float(np.abs(q[1:] - d2.qpos[c.qadr[SIDE[h]]][1:]).max()) > WHIP  # noqa: E731
         lim = {h: self.m.jnt_range[c.jids[SIDE[h]][1:5]] for h in targets}
 
         def at_end(h, q):
@@ -461,7 +479,7 @@ class AhaRobotSim(Robot):
                     for h in targets:
                         pos = prev[h][0] + j / k * (np.asarray(goal[h][0], float) - prev[h][0])
                         q, err, jump = self._ik(c, SIDE[h], pos, _slerp(prev[h][1], np.asarray(goal[h][1], float), j / k), iters=100)
-                        if jump > REFOLD:
+                        if jump > REFOLD or whips(h, q):
                             return None, f"path: {h} arm would have to fold over on the way to pose {i}"
                         if err > max(0.01, 2 * tol):
                             return None, f"path: {h} hand cannot follow the line to pose {i} (ik err {err:.3f})"
@@ -482,7 +500,7 @@ class AhaRobotSim(Robot):
             for h in targets:
                 pos, R = goal[h]
                 q, err, jump = self._ik(c, SIDE[h], pos, R)
-                if fine and (i > 0 or straight_in) and jump > REFOLD:
+                if fine and (i > 0 or straight_in) and jump > REFOLD or whips(h, q):
                     return None, f"path: {h} arm would have to fold over on the way to pose {i}"
                 if err > tol:
                     return None, f"ik pose {i} {h} err {err:.3f}"
@@ -1039,7 +1057,8 @@ class AhaRobotSim(Robot):
         cands.sort(key=lambda p: self.path_cost([s] + p))
         keep = self.keep_out
         if keep is not None and keep(*s):  # it has just noticed that it stands a little too near something: it may leave
-            keep = lambda *b: np.hypot(b[0] - s[0], b[1] - s[1]) > 0.10 and self.keep_out(*b)  # noqa: E731
+            out, never = self.keep_out, self.no_go  # but never any nearer to the stairs
+            keep = lambda *b: np.hypot(b[0] - s[0], b[1] - s[1]) > 0.10 and out(*b) or never is not None and never(*b) is not None  # noqa: E731
         self.last_route_block = None
         checks, known = 0, {}
         for path in cands:
@@ -1152,7 +1171,7 @@ class AhaRobotSim(Robot):
                 extra = float(np.hypot(*(d.actuator_force[aid[:2]] - mass * dv[:2] / dt)))
                 twist = abs(float(d.actuator_force[aid[2]]) - inertia * dv[2] / dt) * self.bump_force / BUMP_TWIST
                 self.felt = max(getattr(self, "felt", 0.0), extra, twist)
-                pushed = pushed + dt if max(extra, twist) > self.bump_force else 0.0
+                pushed = pushed + dt if max(extra, twist) > self.bump_force and (self.ctrl.link is None or self.ctrl.link.scale == 1.0) else 0.0  # braking for a pause isn't a bump
                 if pushed > 0.04:
                     why = "bumped"
                     break
@@ -1267,7 +1286,7 @@ class AhaRobotSim(Robot):
     def _raise_hands(self, path, arms):
         """Hands, or things in them, that are low and out beyond the bumper would make this drive a creep (hands.py). If going up first,
         and down again after it, takes less time and there is room, they go up now. Returns the way back down: (joint targets, seconds), or None."""
-        if not hands.RULE or not path:
+        if not hands.RULE or not path or self.dragging:
             return None
         H, d, c = hands.of(self.m), self.d, self.ctrl
         with_it = H.held(d) | set(self._carrying)
@@ -1290,6 +1309,11 @@ class AhaRobotSim(Robot):
                 or not all(self._arm_path_clear(h, [q], held=tuple(self.m.body(b).name for b in self._carrying)) for h, q in up.items()):
             return None
         self.move_joint_targets(up, secs)
+        clear, why = self.route_clear(path, tuple(self.m.body(b).name for b in self._carrying))
+        if not clear:  # the route was planned with the hands where they were; up here the arm would meet something, such as a shelf
+            self.move_joint_targets({h: q0[h] for h in low}, secs)
+            self.last_drive["hands_stay_low"] = why
+            return None
         self.last_drive["hands_raised_m"] = round(by, 2)
         return None if staying else ({h: q0[h] for h in low}, secs)
 

@@ -55,7 +55,7 @@ def test_strokes_planned_for_every_top_keep_off_things(room):
                 assert cov.fits(du.TOOL, s.angle, [np.asarray(s.a) + t * np.subtract(s.b, s.a)])[0]
             cov.tick(s)
             n += 1
-        assert n > 3 and cov.share() > 0.7
+        assert n > 3 and cov.share() > 0.68  # was 0.70: strokes now end 10 mm further from the back of a shelf, where the tip got stuck and turned the duster
 
 
 def test_the_left_arm_gets_the_duster_over_low_and_high_tops(room):

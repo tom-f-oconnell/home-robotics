@@ -416,6 +416,9 @@ def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=Fa
                     bump("dish turned over on the way")
                     continue
                 travel += 2 * dq.sum()
+            if any(near_itself(ctrl, d2, a + t * (b - a)) for a, b in zip(seq[:-1], seq[1:]) for t in (0.2, 0.4, 0.6, 0.8)):
+                bump("arm folds into itself between poses")  # go() turns the joints evenly, which isn't quite the straight line that was checked
+                continue
             if ctrl.planner and not way_there(ctrl, base, qs[0], m.body(ignore[0]).id if held else None):
                 bump("no clear way there")
                 continue

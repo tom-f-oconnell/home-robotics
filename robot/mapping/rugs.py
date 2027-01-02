@@ -16,11 +16,10 @@ import numpy as np
 
 sys.path[:0] = [p for p in (str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])) if p not in sys.path]
 from floor_map import CELL, FREE, TAKEN, level, points
+from rooms import split
 from slam import compose
 
 UNSEEN, HARD, SOFT = 0, 1, 2
-DOOR = 0.52  # m: floor nearer to a wall than this on both sides is a doorway, not part of a room
-SMALLEST_ROOM = 1.5  # m2
 NEAR = 2.0  # m: no picture from further off says anything
 EVERY = 2  # of the finder's pieces of floor, 12 cm apart, every second one each way: a quarter of the work, and they still overlap
 MOST = 0.15, 12.0  # m2: what is called a rug; larger soft floor is a carpeted room
@@ -28,20 +27,7 @@ MOST = 0.15, 12.0  # m2: what is called a rug; larger soft floor is a carpeted r
 
 def rooms(state, top, wall=1.6):
     """Each free cell's room, 1, 2, ..., by where the walls come close together: 0 for what isn't free. top: highest thing seen in each cell."""
-    from scipy import ndimage as nd
-
-    free = state == FREE
-    walls = (state == TAKEN) & (top > wall)
-    wide = nd.distance_transform_edt(~walls) * CELL
-    core, n = nd.label((free | (state == TAKEN)) & ~walls & (wide > DOOR))
-    size = nd.sum(np.ones_like(core), core, np.arange(n + 1)) * CELL**2
-    core[(size < SMALLEST_ROOM)[core]] = 0
-    if not core.any():
-        return free.astype(int)
-    i = nd.distance_transform_edt(core == 0, return_distances=False, return_indices=True)
-    out = core[tuple(i)]
-    out[~free] = 0
-    return np.unique(out, return_inverse=True)[1].reshape(out.shape) if (out == 0).any() else out
+    return split(state == FREE, (state == TAKEN) & (top > wall))
 
 
 def frame_of(shot, pose):
