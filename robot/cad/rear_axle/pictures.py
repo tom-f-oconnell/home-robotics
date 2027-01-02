@@ -32,7 +32,7 @@ def assembly():
     poses = [meshes(a["fixed"] + b.tilted(a["axle"], t)) for t in (0, b.SWING - 0.1)]
     shot = cr.Shot(poses, view_dir=(1.0, -0.75, -0.62), size=(1300, 850))
     img = shot.draw(poses[0], "Pivoting rear axle, seen from behind", "Orange: the five plates to cut. Blue: bought parts", [
-        ("front plate", (b.PLATE_X, 120, 225)), ("rear plate", (b.BEAM_X[0] - b.T, -40, 190)), ("bearing plate", (-440, 47, 183)),
+        ("front plate", (b.PLATE_X, 120, 225)), ("rear plate", (b.BEAM_X[0] - b.T, -40, 190)), ("bearing plate", (sum(b.PILLOWS) / 2, 47, 183)),
         ("caster plate", (b.AXIS_X - 30, -b.CASTER_Y - 50, 153)), ("shaft in two pillow blocks", (b.PILLOWS[1], 0, 235)), ("60 x 30 beam", (b.AXIS_X, 200, 186))])
     cr.save(img, b.IMG / "rear_axle.png")
     back = cr.Shot(poses, view_dir=(1, 0, 0), size=(1300, 520))

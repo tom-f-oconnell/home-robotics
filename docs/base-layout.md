@@ -1,5 +1,7 @@
 # What is in the base, and how it is held
 
+**This is the earlier base, with AhaRobot's frame, which the simulated robot still has.** [Our own base](../robot/cad/mast/README.md) replaces it: battery, weight plates and electronics sit differently there.
+
 Where the battery, weight plates and electronics go in `tall_onepost`, with the [pivoting rear axle](../robot/cad/rear_axle/README.md).
 Designed on 2027-01-01. Nothing has been built, and every weight but the battery's is an estimate.
 

@@ -207,6 +207,8 @@ Measure how much one arm and lift really draw before ordering. The converter giv
 
 Both arms and rails move onto the base.
 
+**Before you buy steps 2 to 4's slides, frame or wheel motors:** [our own base and lifts](robot/cad/mast/README.md) replace them with parts from US shops for about the same money. It is designed, not built, and its arms and hands are still being drawn.
+
 <img src="docs/img/guide_step4.png" width="600" alt="After step 4: the whole robot">
 
 The [cover, touch switches and status light](docs/safety.md) aren't in this list, so they aren't drawn. The force sensors are, but the picture doesn't show them yet.
