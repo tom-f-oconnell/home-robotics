@@ -58,6 +58,12 @@ class TouchedItself(RuntimeError):
     """Two parts of the robot touched: the run has failed, and there is no point in going on."""
 
 
+def hides_wrist(m) -> bool:
+    """Whether the model leaves the gripper's base and the wrist's housing out of collision, so that WRISTS has to stand in for it."""
+    a, b = m.body("link_r4").id, m.body("link_r6").id
+    return any({int(x) >> 16, int(x) & 0xFFFF} == {a, b} for x in m.exclude_signature)
+
+
 def wrist_angle(bend, turn) -> float:
     """How far a wrist is towards the corner where its gripper meets the housing (rad); 0 where it can't."""
     return bend - turn if bend > WRIST_BEND else 0.0
@@ -75,8 +81,8 @@ class SelfCheck:
         self.steps, self.looked, self.floor, self.good = 0, -1.0, None, None
         self._seen = {}  # key -> the last step it was noted in
         self.scratch = None
-        self.stock = not ctrl.pitch_arm  # WRISTS is measured on the stock arm
         m = ctrl.m
+        self.stock = not ctrl.pitch_arm and hides_wrist(m)  # WRISTS is measured on the stock arm
         self.mine = self._robot(m)
         self.part = [m.body(b).name for b in range(m.nbody)]
         self.hand = {m.body(f"link_{s}7{f}").id: s for s in "rl" for f in "rl"}

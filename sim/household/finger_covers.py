@@ -11,17 +11,31 @@ hand comes in with y along the rack's x. Cover frame: x as the hand's, z up."""
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import mujoco
 import numpy as np
 
 from .shapes import v
 
+sys.path.append(str(Path(__file__).resolve().parents[2] / "robot" / "aharobot"))
+import variants  # noqa: E402  (which hand the robot has)
+
 OPEN = 0.064  # m between the fingers while they change covers
 T = 0.0015  # wall
 X0, X1, Y0, Y1 = -0.0180, 0.0062, -0.0016, 0.0306  # inside of the pocket in the hand's frame, y measured from the closed position
 TIP, MOUTH = 0.0165, -0.050  # z of the pocket's floor and mouth in the hand's frame
+REST, TONGUE, FACE = 0.002, 0.010, ((-0.006, 0.0150, -0.0225), (0.010, 0.0145, 0.0375))  # where the finger's side is when it lies against the pocket's other wall; half the tongue's length; middle and half sizes of the plain box it presses on
 FLANGE_Z, FLANGE_T, FLANGE_W = -0.038, 0.003, 0.011  # middle, thickness, how far it stands out
+FLANGE_Y = Y1 + T  # how far the flange goes outwards, from the same place. A short one tilts and jams in the channel
 SLOPE = ((-0.034, 0.0302), (-0.020, 0.0272), (-0.010, 0.0235), (0.0, 0.0190), (0.0160, 0.0105))  # (z, y) of the pocket's outer side, 1.5 to 2 mm off the finger
+if variants.OWN_HAND:  # the blade of robot/cad/belt_hand: 31 mm wide, 12 mm thick at its root, 5 at its tip
+    X0, X1, Y0, Y1 = -0.0170, 0.0182, -0.0016, 0.0147
+    FLANGE_Y = 0.0321
+    MOUTH = -0.048  # clear of the other finger's root when the hand is shut
+    SLOPE = ((-0.034, 0.0136), (0.0, 0.0106), (0.0160, 0.0090))  # 0.5 mm less and the finger wedges, 0.9 more and the covers fall off
+    REST, TONGUE, FACE = 0.0140, 0.0035, ((0.0005, 0.0062, -0.0225), (0.0155, 0.0075, 0.0375))
 SPRING_N, SPRING_K = 12.0, 4000.0  # N the tongue presses with, N/m. ASSUMED
 PLAY_Z, PLAY_Y = 0.0012, 0.0022  # m between flange and channel
 RAIL_T, RAIL_W = 0.004, 0.0080
@@ -52,19 +66,20 @@ def _cover(name, side, pos, rgba, yaw=0.0):
         cy, cz = side * (oa + oc) / 2 + n_[0] * 0.002, -(za + zc) / 2 - abs(n_[1]) * 0.002
         g.append(f'<geom type="box" size="{v(hx, 0.002, half)}" pos="{v(xm, cy, cz)}" quat="{np.cos(ang / 2):.6f} {-np.sin(ang / 2):.6f} 0 0" {inner}/>')
     f = f'{soft} friction="0.3 0.005 0.0001" priority="2" mass="0.0015"'
+    fy, fh = side * (FLANGE_Y + Y0 - T) / 2, (FLANGE_Y - Y0 + T) / 2
     for s, x in ((-1, X0), (1, X1)):
-        g.append(f'<geom name="{name}_flange{s}" type="box" size="{v(FLANGE_W / 2, hy + T, FLANGE_T / 2)}" pos="{v(x + s * (T + FLANGE_W / 2), ym, -FLANGE_Z)}" {f}/>')
+        g.append(f'<geom name="{name}_flange{s}" type="box" size="{v(FLANGE_W / 2, fh, FLANGE_T / 2)}" pos="{v(x + s * (T + FLANGE_W / 2), fy, -FLANGE_Z)}" {f}/>')
     for dx, dy, px, py in ((1, 0, X1, ym), (-1, 0, X0, ym), (0, side, xm, yout)):  # flared mouth, but not between the fingers: it would keep them apart
         a = np.radians(30) * (dx if dx else -dy)
         q = f"{np.cos(a / 2):.6f} {np.sin(a / 2) if dy else 0:.6f} {np.sin(a / 2) if dx else 0:.6f} 0"
         size = v(T / 2, hy, 0.005) if dx else v(hx, T / 2, 0.005)
         g.append(f'<geom type="box" size="{size}" pos="{v(px + dx * (T / 2 + .0024), py + dy * (T / 2 + .0024), zt + .0040)}" quat="{q}" {inner}/>')
     r0 = 0.0035  # the tongue: a round bar across the pocket, pushed towards the finger by a spring
-    rest = 0.002 - SPRING_N / SPRING_K  # where its face would be without a finger (which then lies against the other wall, its near face at x = 2 mm)
+    rest = REST - SPRING_N / SPRING_K  # where its face would be without a finger
     tongue = (f'<body name="{name}_tongue" pos="{v(rest + r0, ym, 0.020)}"><joint name="{name}_tongue" type="slide" axis="1 0 0" range="-0.0005 0.0095" limited="true" stiffness="{SPRING_K}" damping="3" armature="0.002"/>'
-              f'<geom type="capsule" size="{r0}" fromto="0 {v(-0.010)} 0 0 {v(0.010)} 0" mass="0.001" rgba="0.9 0.5 0.2 1" friction="0.9 0.005 0.0001" priority="3" solref="0.005 1" contype="0" conaffinity="8"/>'
+              f'<geom type="capsule" size="{r0}" fromto="0 {v(-TONGUE)} 0 0 {v(TONGUE)} 0" mass="0.001" rgba="0.9 0.5 0.2 1" friction="0.9 0.005 0.0001" priority="3" solref="0.005 1" contype="0" conaffinity="8"/>'
               # a ramp that leads the fingertip past it
-              f'<geom type="box" size="0.004 0.010 0.012" pos="{v(0.0049, 0, 0.0121)}" euler="0 20 0" mass="0.0005" rgba="0.9 0.5 0.2 1" friction="0.25 0.005 0.0001" priority="3" solref="0.005 1" contype="0" conaffinity="8"/></body>')
+              f'<geom type="box" size="0.004 {TONGUE} 0.012" pos="{v(0.0049, 0, 0.0121)}" euler="0 20 0" mass="0.0005" rgba="0.9 0.5 0.2 1" friction="0.25 0.005 0.0001" priority="3" solref="0.005 1" contype="0" conaffinity="8"/></body>')
     return f'<body name="{name}" pos="{v(pos)}" quat="{np.cos(yaw / 2):.6f} 0 0 {np.sin(yaw / 2):.6f}"><freejoint/>{"".join(g)}{tongue}</body>'
 
 
@@ -95,11 +110,11 @@ def add_faces(child):
             b = m.body(f"link_{s}7{f}").id
             X, q = d.xmat[b].reshape(3, 3), d.xpos[b]
             inner = float(((d.xipos[b] - p) @ S)[1])
-            y = np.sign(inner) * 0.0150  # as wide as the tongue, or the tongue gets beside it and wedges the finger. The fingers are shut in this pose
+            y = np.sign(inner) * FACE[0][1]  # as wide as the tongue, or the tongue gets beside it and wedges the finger. The fingers are shut in this pose
             quat = np.zeros(4)
             mujoco.mju_mat2Quat(quat, (X.T @ S).ravel())
-            child.body(f"link_{s}7{f}").add_geom(name=f"{s}7{f}_face", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.010, 0.0145, 0.0375],
-                                                 pos=X.T @ (p + S @ [-0.006, y, -0.0225] - q), quat=quat, contype=8, conaffinity=0, mass=0, group=4, rgba=[0, 0, 0, 0])
+            child.body(f"link_{s}7{f}").add_geom(name=f"{s}7{f}_face", type=mujoco.mjtGeom.mjGEOM_BOX, size=FACE[1],
+                                                 pos=X.T @ (p + S @ [FACE[0][0], y, FACE[0][2]] - q), quat=quat, contype=8, conaffinity=0, mass=0, group=4, rgba=[0, 0, 0, 0])
 
 
 def exclude(names=("cover_left", "cover_right"), rack="cover_rack"):
@@ -147,7 +162,7 @@ def rack(name="cover_rack", pos=(0, 0, 0), yaw=0.0):
     """Fixed to the counter or a wall. One channel, open at -x."""
     w = 'rgba="0.3 0.32 0.36 1" friction="0.3 0.005 0.0001" priority="1" solref="0.005 1"'
     g = []
-    end = OPEN / 2 + Y1 + T + 0.0008
+    end = OPEN / 2 + FLANGE_Y + 0.0008
     x0, x1 = -end - 0.003, end
     lip, top = 0.018, HEIGHT + 0.0075  # flared lead-in at the open end
     for out, edge in ((-1, X0 - T), (1, X1 + T)):  # the two sides; the channel's back wall is FLANGE_W + PLAY_Y from the pocket's wall

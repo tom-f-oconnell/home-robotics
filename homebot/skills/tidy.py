@@ -473,7 +473,26 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
         if not all(c.passed for c in holding_checks(ctx, item, [hand])):
             return lost()
         if r.shape_arm(hand, plan, o["z_high"], seconds=2.5, held=bodies):
-            break
+            # the thing may have shifted in the hand on the way: aim it, not the hand
+            want = np.array(goals[plan["option"]][:2]) - (_hangs(ctx, item)[0] - r.tcp_pose(hand)[0])[:2]
+            want = want if np.linalg.norm(want - o["xy"]) < 0.08 else o["xy"]
+            if eyes_for(ctx) or not sees(ctx) or limp:
+                break
+            # By camera the base stops a cm or two off, and aiming makes up for that: no longer quite the way down that was
+            # planned. A wrist came down on the bottle next door, stuck there, and the hand let go 10 cm up. So look again first.
+            r.move_down_up(hand, plan, o["z_high"], 0.3, goal=want)
+            plan = _as_aimed(r, hand, plan, o["z_high"])
+            if r._arm_path_clear(hand, [np.r_[o["z_low"] + 0.03 - plan["z0"], plan["q"]]], held=bodies, room=0.008):
+                # aimed before it touches down: once it stands, friction holds it, aiming winds the arm up, and the
+                # opening hand springs aside (10 cm, measured) and knocks it over
+                r.move_down_up(hand, plan, o["z_low"] + 0.03, 1.2, goal=want)
+                plan = _as_aimed(r, hand, plan, o["z_low"] + 0.03)
+                r.move_down_up(hand, plan, o["z_low"], 0.5)
+                high = float(r.tcp_pose(hand)[0][2]) - o["z_low"]
+                if high < 0.02:
+                    break
+                ctx.note("didn't get down", item=item, where=label, still_up_mm=round(1000 * high))
+                r.move_down_up(hand, plan, o["z_high"], 0.8)
         ctx.note("arm blocked", by=getattr(r, "arm_block", None), at=[round(v, 3) for v in plan["base"]], where=label)
         avoid.append(plan["base"])
         r.back_out()
@@ -481,16 +500,7 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
         return SkillResult(False, [Check("arm_way_clear", False, source="robot")], "put:arm_blocked")
     if not all(c.passed for c in holding_checks(ctx, item, [hand])):
         return lost()
-    # the thing may have shifted in the hand on the way: aim it, not the hand
-    want = np.array(goals[plan["option"]][:2]) - (_hangs(ctx, item)[0] - r.tcp_pose(hand)[0])[:2]
-    want = want if np.linalg.norm(want - o["xy"]) < 0.08 else o["xy"]
-    if not eyes_for(ctx) and sees(ctx) and not limp:
-        # aimed before it touches down: once it stands, friction holds it, aiming winds the arm up, and the
-        # opening hand springs aside (10 cm, measured) and knocks it over
-        r.move_down_up(hand, plan, o["z_low"] + 0.03, 1.2, goal=want)
-        plan = _as_aimed(r, hand, plan, o["z_low"] + 0.03)
-        r.move_down_up(hand, plan, o["z_low"], 0.5)
-    else:
+    if eyes_for(ctx) or not sees(ctx) or limp:
         r.move_down_up(hand, plan, o["z_low"], 1.2, goal=want)
     r.set_gripper(hand, min(r.max_opening, r.gripper_opening(hand) + open_extra), 0.8)
     r.wait(0.3)

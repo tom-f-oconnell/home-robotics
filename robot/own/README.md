@@ -39,9 +39,37 @@ All joint names are the same as before, so that chores, planning and the phone a
 
 The axes of joints 4, 5 and 6 cross in one point, the wrist's middle.
 
+## The simulated robot
+
+[`model.py`](model.py) builds it from boxes, rods and a few corner lists, with the base's shapes from [`robot/cad/mast`](../cad/mast) and the hand from [`robot/cad/belt_hand`](../cad/belt_hand).
+The arms' shapes are stand-ins until `robot/cad/arm` has its own. It has the names of joints, motors, cameras and bodies that the chores use.
+
+- As a robot of its own: `--robot own`, or `own_tray` with the tray, in everything that takes the names in [`variants.py`](../aharobot/variants.py).
+- In place of `tall_onepost` everywhere, sizes written into the chores included: `HOMEBOT_OWN=1`. **Not the default yet:** the chores are being compared on both first.
+- `python robot/own/model.py` prints its weight and which of its parts can get in each other's way.
+
+**Estimated, not measured:** position gains, damping and rotor inertia of the motors, friction of the fingers (1.5, rubbery pads), and every weight marked as a budget.
+
+**What the first runs showed:**
+
+- **The wrist's bend motor is the weakest link.** With the arm stretched out level the robot holds 1.3 kg (2.9 lb), not the 1.5 kg (3.3 lb) asked for: the hand weighs 0.48 kg (1.1 lb) where the earlier one weighed 0.27 kg (0.6 lb), and the
+  motor gives 2.94 N·m by its data sheet where the earlier model assumed 3.4. `python robot/aharobot/check_model.py --robot own`
+- **The point between the fingers is 15 mm behind their tips** on every hand, and `variants.FINGER_X` says where the middle of their width is. Chores take both from there.
+
+## Why two lifts
+
+One motor for both arms would be cheaper. Read from the chores' code and a few recorded runs, without simulating it:
+
+| One lift for both, and | What is lost |
+| --- | --- |
+| the left arm stays on its 45 cm post | Everything that two level hands do to one thing: the flexible sheet of the print bed, moving a chair, folding laundry, a garment laid into a drawer with two hands, big bowls |
+| no post, both arms level | The high shelves: shoulders end at 1.74 m instead of 2.19 m. Dishes go to shelves at 1.55 and 1.83 m, which were chosen for the high arm |
+
+Chores that use one hand at a time need neither, but the idle arm would rise and fall with the working one and have to stay clear of everything at each height.
+
 ## Where the numbers come from
 
-- **Kept because chores count on them:** joint names, zeros, ranges, the reach from the wrist to the fingertips (190 and 72 mm), heights. These say what the robot does, not what its parts look like.
+- **Kept because chores count on them:** joint names, zeros, ranges, the reach from the wrist to the point between the fingers (195 and 72 mm; the tips are 15 mm further), heights. These say what the robot does, not what its parts look like.
 - **Chosen here:** the lengths of the arm from whole pieces of bought profile and the reach that shelves and dishwasher racks need; outsides from the bought parts inside.
 - **Bought parts:** servo 45.2 x 24.7 x 35 mm, 55 g, 30 kg·cm stalled and 10 rated at 12 V ([data sheet](https://core-electronics.com.au/attachments/uploads/sts3215-smart-servo-datasheet-translated.pdf), [Seeed](https://files.seeedstudio.com/Bazaar/product_pdf/108090003.pdf)). The older model used 35 kg·cm.
 - **Not used:** AhaRobot's CAD, meshes or pictures of its parts.

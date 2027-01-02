@@ -4,7 +4,7 @@ import numpy as np
 
 from homebot import looking
 from homebot.core import Check, SkillResult, skill
-from homebot.robot import tcp_frame
+from homebot.robot import tcp_frame, variants
 from homebot.skills.manipulation import carried_bodies, drive, item_bodies, park_idle
 
 DOWN = np.array([0, 0, -1.0])
@@ -293,7 +293,7 @@ def _soap(ctx, hand, bottle):
         opts = []
         for o in (R[:, 0], -R[:, 0], R[:, 1], -R[:, 1]):
             Rh = tcp_frame(DOWN, o)
-            at = top + Rh[:, 0] * 0.006  # the finger's middle is 6 mm beside the TCP
+            at = top + Rh[:, 0] * -variants.FINGER_X  # the finger's middle is a little beside the TCP
             opts.append([(at + [0, 0, 0.04], Rh), (at - [0, 0, sw.PUMP_TRAVEL], Rh), (at + [0, 0, 0.04], Rh)])
         if ctx.memory.get("at_sink", hand) != hand:
             _leave(ctx)
