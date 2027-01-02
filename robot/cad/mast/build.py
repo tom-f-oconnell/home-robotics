@@ -18,6 +18,7 @@ from cad_build import checks
 from cad_build.flat import Flat
 from cad_build.geom import box, cyl_x, cyl_y, cyl_z, reframe, rod
 
+from . import head
 from . import sizes as S
 
 HERE = Path(__file__).resolve().parent
@@ -29,7 +30,7 @@ RING = {"M4": 4.5, "M5": 5.6, "M8": 8.7}  # radius of a flat head's countersink
 
 TUBE_BOLTS = [(s * 13.0, z) for z in (118.0, 238.0) for s in (-1, 1)]  # M8 right through the tube, in sleeves; the lower heads sunk
 BEAM_BOLTS = [(s * 57.0, z) for z in (130.0, 160.0) for s in (-1, 1)]
-TOP_Z0, TOP_Z1, TOP_STEP = 1742.0, 1862.0, 1804.0
+TOP_Z0, TOP_Z1, TOP_STEP = 1742.0, 1850.0, 1804.0
 TOP_BOLTS = [(s * 13.0, 1762.0) for s in (-1, 1)]
 SPACER = (0.0, 60.0)
 KFL_BOLTS = 45.0  # KFL000 flange bearing, 10 mm bore
@@ -56,7 +57,7 @@ def plates():
                  + [(y, z, M8) for y, z in TUBE_BOLTS] + [(*SPACER, M6)])
     p["foot_front"] = (front, 1, "x", HALF, [], "cut the two upper corners off")
     slots = [(s * S.MOTOR_Y - 4.2, s * S.MOTOR_Y + 4.2, S.IDLER_Z - 4.2, S.IDLER_Z + S.IDLER_SLOT + 4.2) for s in (-1, 1)]
-    top = Flat("top_plate", -f, f, TOP_Z0, TOP_Z1, T, holes=[(y, z, M8) for y, z in TOP_BOLTS] + [(s * 20.0, 1854.0, M4) for s in (-1, 1)], slots=slots)
+    top = Flat("top_plate", -f, f, TOP_Z0, TOP_Z1, T, holes=[(y, z, M8) for y, z in TOP_BOLTS] + [(y, head.SCREW_Z, M4) for y in (-15.0, 15.0)], slots=slots)
     p["top_plate"] = (top, 2, "x", (-HALF - T, HALF), [], "cut the two lower corners off")
     x0, x1, z0, z1 = WHEEL_PLATE
     wheel = Flat("wheel_plate", x0, x1, z0, z1, T, holes=[(0, S.WHEEL_R, S.AXLE_D + 0.3)] + [(x, z, M8) for x, z in WHEEL_BOLTS] + [(x, z, M8) for x, z in CLAMP_BOLTS])
@@ -174,8 +175,8 @@ def carriage(side, lift=0.0):
 
 
 # ---------------------------------------------------------------------- everything
-def parts(lifts=(0.0, 0.0), plates_on=S.PLATES):
-    """[NS(name, shape, kind, group)]; lifts: mm above the lowest place, left and right."""
+def parts(lifts=(0.0, 0.0), plates_on=S.PLATES, pan=0.0, tilt=0.0):
+    """[NS(name, shape, kind, group)]; lifts: mm above the lowest place, left and right. pan, tilt: degrees to the left and up."""
     out = []
     add = lambda name, shape, kind, group: out.append(NS(name=name, shape=shape, kind=kind, group=group))  # noqa: E731
     z0, z1 = S.RAIL_Z0, S.RAIL_Z1
@@ -254,6 +255,8 @@ def parts(lifts=(0.0, 0.0), plates_on=S.PLATES):
     for y, z in TOP_BOLTS:
         add(f"top bolt {y:+.0f}", cyl_x(3.95, -HALF - T - 7, HALF + T + 9, y, z), "screw", "mast")
         add(f"top sleeve {y:+.0f}", cyl_x(6, -HALF + S.WALL, HALF - S.WALL, y, z) - cyl_x(4.2, -50, 50, y, z), "make", "mast")
+    for name, shape, kind in head.parts(pan, tilt):
+        add(name, shape, kind, "head")
     # drive wheels
     f, _, ax, ats, _, _ = p["wheel_plate"]
     for s, n, at in ((1, "left", ats[0]), (-1, "right", ats[1])):
@@ -299,26 +302,52 @@ def parts(lifts=(0.0, 0.0), plates_on=S.PLATES):
     return out
 
 
-def check(quick=False):
-    for name, (f, *_ ) in plates().items():
+THROUGH_ROOF = {"mast", "rail left", "rail right", "belt left", "belt right", "strut left", "strut right", "rod ends left", "rod ends right", "struts' bracket",
+                "top plate, back", "top plate, front", "idler left", "idler right", "idler bolt left", "idler bolt right", "strut top washer +1", "strut top washer -1",
+                *[f"top {k} {y}" for k in ("bolt", "sleeve") for y in ("+13", "-13")]}
+
+
+def mated(x, y):
+    """Pairs that are meant to touch: belts on pulleys and in clamps, screws in threads, rod ends in their struts."""
+    one = lambda *w: any(k in x for k in w), lambda *w: any(k in y for k in w)  # noqa: E731
+    both = lambda p, q: (one[0](*p) and one[1](*q)) or (one[0](*q) and one[1](*p))  # noqa: E731
+    return both(["belt"], ["pulley", "idler", "belt block", "belt clamp"]) or both(["strut"], ["rod ends"]) or both(["end screw"], ["rail", "beam"])
+
+
+def check():
+    """Nothing runs into anything: lifts at both ends, the head turned every way, the rear axle swung and its casters turned."""
+    from ..rear_axle import build as axle
+
+    for name, (f, *_) in plates().items():
         bad = f.problems(web=2.0)
         assert not bad, (name, bad)
-    hits = {}
-    for lifts in ((0, 0), (S.TRAVEL, S.TRAVEL)) if not quick else ((0, 0),):
-        a = parts(lifts, plates_on=4)
-        for x, y, v in checks.interferences(a, tolerance=3.0):
-            # belts lie on pulleys and in clamps; screws sit in threads; the wheel turns on its axle
-            pair = {x.rsplit(" ", 1)[0], y.rsplit(" ", 1)[0]}
-            if pair & {"belt"} and pair & {"pulley", "idler", "belt block", "belt clamp"}:
-                continue
-            if "strut" in x and "rod ends" in y or "side rail" in x and "end screw" in y or "beam" in x and "end screw" in y:
-                continue
-            hits[(x, y)] = round(v)
-    return hits
+    low = parts((0, 0), plates_on=4)
+    hit = [(x, y, round(v)) for x, y, v in checks.interferences(low, tolerance=3.0) if not mated(x, y)]
+    assert not hit, hit
+    still = [i for i in low if i.group not in ("carriage", "head")]
+    top = [i for i in parts((S.TRAVEL, S.TRAVEL), plates_on=4) if i.group == "carriage"]
+    hit = [h for h in checks.cross_interferences(top, still, tolerance=3.0) if not mated(*h[:2])]
+    assert not hit, hit
+    near = [i for i in still if i.shape.bounding_box().max.Z > 1700] + top
+    for pan in (0, 20, 45, 90):  # the same to the right
+        for tilt in (S.TILT_RANGE[0], 0, S.TILT_RANGE[1]):
+            h = [NS(name=n, shape=s) for n, s, _ in head.parts(pan, tilt)]
+            hit = checks.interferences(h, 1.0) + checks.cross_interferences(h, near, tolerance=1.0)
+            assert not hit, (pan, tilt, hit)
+    frame = [i for i in still if i.shape.bounding_box().min.X < -330]
+    assert not checks.cross_interferences([i for i in axle.parts()["fixed"] if i.kind != "frame"], [i for i in frame if "beam" not in i.name], tolerance=3.0)
+    for swivel in (0, 45, 90, 135, 180, 225, 270, 315):
+        moving = axle.parts((swivel, swivel))["axle"]
+        for deg in (-axle.SWING, 0, axle.SWING):
+            hit = checks.cross_interferences(frame, axle.tilted(moving, deg), tolerance=1.0)
+            assert not hit, (swivel, deg, hit)
+    lowest = min(i.shape.bounding_box().min.Z for i in low if i.group != "wheel")
+    assert lowest >= 49.9, lowest
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pictures", action="store_true")
     a = ap.parse_args()
-    print(check())
+    check()
+    print('fit: nothing touches')
