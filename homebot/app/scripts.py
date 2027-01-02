@@ -162,6 +162,7 @@ class Run:
     def __init__(self, link, chore):
         self.link, self.chore = link, chore
         self.ctx = self.env = self.feed = self.ctrl = None
+        self.held_at = -9.0
         self.ready = []  # called once it has begun
         step = link.step
 
@@ -174,7 +175,9 @@ class Run:
     def watch(self, link, ctrl):
         """From the Link, a few times a second: the script's robot moves."""
         if self.chore in FIRST and link.phase is None and self.env is not None and ctrl.d is self.env.data:
-            link.finish = FIRST[self.chore] if link.held(ctrl) else None
+            if link.held(ctrl):
+                self.held_at = float(ctrl.d.time)
+            link.finish = FIRST[self.chore] if ctrl.d.time - self.held_at < 2.0 else None  # fingers that slide out from under it touch it now and then
         if self.env is not None and ctrl.d is self.env.data:
             return
         self.ctx, self.env = context(ctrl, self.chore)

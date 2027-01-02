@@ -1072,6 +1072,22 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
     find_place(ctx)
     look_at(ctx, item)  # it has turned in the fingers on the way out of its holder
     plans, skipped, left_out, worst, sprays, dropped = [], [], [], 0.0, 0, None
+    safe = ctx.memory.setdefault("make_safe", {})
+
+    def out_to_the_hall():
+        """If the chore is ended in the middle: the wet mop comes off the floor, and the robot drives out on dry floor, if there is a way. Then it can hang it up."""
+        safe.pop("mop", None)
+        if not pole.holds():
+            return
+        button.fold()
+        pole.at, pole.shift = pole._measure(), np.zeros(2)
+        if ctx.world.pose(item)[0][2] < mop.joint_h + 0.02:
+            pole.lift_off()
+        pole.carry()
+        way = planner.route(r.base_pose(), exit_pose, ctx.memory["wet_map"].wet) or planner.route(r.base_pose(), exit_pose)
+        ctx.note("ended early, goes out to the hall", trouble=_drive(ctx, way[1:]) if way else "no way out found")
+
+    safe["mop"] = out_to_the_hall
     done = np.zeros(len(planner.cells), bool)  # what needs no more mopping
     aimed = done.copy()
     k = 0
@@ -1130,6 +1146,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
         way = planner.route(r.base_pose(), exit_pose, ctx.memory["wet_map"].wet) or planner.route(r.base_pose(), exit_pose)
         out = _drive(ctx, way[1:]) if way else "no way out found"
         ctx.note("stopped early, goes out to the hall", because=why or dropped, trouble=out)
+    safe.pop("mop", None)
     fl = ctx.memory["floor"]
     planned = np.any([p.done for p in plans], axis=0) & planner.want
     share = float((fl.mopped & planned).sum() / max(planned.sum(), 1))

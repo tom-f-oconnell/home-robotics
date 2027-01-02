@@ -22,7 +22,7 @@ import numpy as np
 
 from .core import SKILLS, run_skill
 
-ROOM = 0.06  # m round the thing that has to be free
+ROOM, TIGHT = 0.06, 0.025  # m round the thing that has to be free, at first and if there is no such place
 ABOVE = 0.08  # m over the top while driving to it
 SPEED = 0.06  # m/s downwards, the last bit
 FAR = 4.0  # m: no further than this
@@ -119,7 +119,7 @@ def _others(ctx, mine):
     return np.vstack([np.zeros((0, 3)), *(q @ d.geom_xmat[g].reshape(3, 3).T + d.geom_xpos[g] for g, q in r._all_points.items() if g not in mine and len(q))])
 
 
-def spots(ctx, held: Held, step=0.06):
+def spots(ctx, held: Held, step=0.06, about=ROOM):
     """[(name, height, move (3,), turn)]: where the thing could go, nearest first. move and turn take the thing (and with it the robot) there from where it
     is now, turning about the thing's middle."""
     r = ctx.robot
@@ -147,7 +147,7 @@ def spots(ctx, held: Held, step=0.06):
         co, si = np.cos(turn), np.sin(turn)
         Q = flat @ np.array([[co, si], [-si, co]]) + c
         ij = np.floor((Q - [bx - FAR - 2, by - FAR - 2]) / 0.02).astype(int).clip(0, room.shape[0] - 1)
-        return Q, bool((room[ij[:, 0], ij[:, 1]] > ROOM).all())
+        return Q, bool((room[ij[:, 0], ij[:, 1]] > about).all())
 
     places = [(n, c, h, y) for n, c, h, y in tops(ctx)]
     for name, c, half, yaw in places:
@@ -164,7 +164,7 @@ def spots(ctx, held: Held, step=0.06):
                     if ok and (np.abs(L) < half - 0.015).all():
                         found.append((float(np.hypot(xy[0] - bx, xy[1] - by)), name, float(c[2]), xy, turn))
         found.sort(key=lambda f: f[0])
-        out += found[:: max(1, len(found) // 60)][:60]
+        out += found[:: max(1, len(found) // 200)][:200]
     out.sort(key=lambda f: f[0])
     floor, room = [], clearance(0.0)
     for rad in np.arange(0.4, 2.6, 0.2):
@@ -243,14 +243,14 @@ def _forget_plans(ctx):
     r.wait(0.2)
 
 
-def put_down(ctx, held: Held, tries=40):
-    """Onto the nearest clear top, or the floor. Returns where, or None."""
+def put_down(ctx, held: Held, tries=40, about=ROOM):
+    """Onto the nearest clear top, or the floor, with so much room about it. Returns where, or None."""
     r, hands = ctx.robot, held.hands
     P = held.points()
     need = 0.0
-    found = spots(ctx, held)
+    found = spots(ctx, held, about=about)
     for name in dict.fromkeys(n for n, *_ in found):
-        there = [s for s in found if s[0] == name][:tries]
+        there, tried = [s for s in found if s[0] == name], 0
         z = there[0][1]
         bottom = float(held.points()[:, 2].min())
         need = z + ABOVE - bottom
@@ -269,6 +269,9 @@ def put_down(ctx, held: Held, tries=40):
                 continue
             if any(v < 0.01 for v in r.near_things(goal, held.names).values()):
                 continue
+            tried += 1
+            if tried > tries:  # what comes now is slow to work out
+                break
             down = bottom - z
             qs = {h: r.arm_joints(h) for h in hands}
             if any(q[0] - down + 0.02 < float(r.m.jnt_range[r.ctrl.jids[h[0]][0]][0]) for h, q in qs.items()):
@@ -377,6 +380,8 @@ def end_early(ctx, task=None, why="asked", tell=lambda text: None) -> list:
         where = _patiently(ctx, put_down, h, tell=tell)
         if where is None and _patiently(ctx, _draw_in, h, tell=tell):
             where = _patiently(ctx, put_down, h, tell=tell)
+        if where is None:  # a full counter: closer to what stands there
+            where = _patiently(ctx, put_down, h, 40, TIGHT, tell=tell)
         while where is None:
             tell(f"There is no clear place for the {h.name}")
             r.wait(10.0)
