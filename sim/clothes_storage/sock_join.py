@@ -94,7 +94,7 @@ def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, ben
         builder.add_cloth_mesh(vertices=[wp.vec3(*(p * CM)) for p in v], indices=tri.reshape(-1).tolist(), rot=wp.quat_identity(), pos=wp.vec3(0.0, 0.0, 0.0),
                                vel=wp.vec3(0.0, 0.0, 0.0), density=0.03, scale=1.0, **{**prm, "tri_ke": prm["tri_ke"] * stretch, "tri_ka": prm["tri_ka"] * stretch, "edge_ke": prm["edge_ke"] * bend})
 
-    sim = fn.FoldSim("socks", device, add_cloth=add)
+    sim = fn.FoldSim("socks", device, substeps=20, add_cloth=add)
     sim.prismatic |= {f"{h}_{a}" for h in ("bench", "other") for a in "xyz"}
     a = np.radians(lean)
     way = np.array([np.sin(a), 0, -np.cos(a)])  # the first hand comes in at a slant, so that the second has room above the opening
@@ -141,10 +141,20 @@ def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, ben
         print(" ", name, json.dumps(marks[name]), flush=True)
 
     sim.set_robot_pose(pose())
-    earth, sim.gravity_earth = sim.gravity_earth, sim.gravity_zero  # weightless until the second sock is held
+    # The second sock is carried until it is held. Only that one: made weightless too, the first sock rose 13 cm off the table on a fine mesh
+    carry = np.zeros((len(v), 3), np.float32)
+    carry[n1:, 2] = 9.81 * CM * sim.model.particle_mass.numpy()[n1:]
+    carry = wp.array(carry, dtype=wp.vec3, device=device)
+    held = []
+    for s in (sim.state_0, sim.state_1):
+        def clear(s=s, was=s.clear_forces):
+            was()
+            if not held:
+                wp.copy(s.particle_f, carry)
+        s.clear_forces = clear
     go(0.3, other=dict(g=squeeze / 2))
     go(0.1)
-    sim.gravity_earth = earth
+    held.append(True)
     mark("bunched")
     go(0.8, bench=dict(p=tip))
     go(0.8, bench=dict(g=open_to / 2))
@@ -181,7 +191,7 @@ def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, ben
     r = dict(robot=robot, cell=cell, open_to=open_to, depth=depth, squeeze=squeeze, press=press, stretch=stretch, bend=bend, lean=lean, lean2=lean2, turn=turn, tilt=tilt, lead=lead, faces=fn.FACES, friction=fn.MU, inside=marks["both out"]["inside"], lifted_cm=up, joined=bool(min(up) > 5), crossed=max(m["crossed"] for m in marks.values()),
              marks=marks, wall_s=round(time.perf_counter() - t0))
     out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / f"{robot}_o{100 * open_to:g}_s{100 * squeeze:g}_p{100 * press:g}_k{stretch:g}_b{bend:g}_l{lean:g}_{lean2:g}_t{turn:g}_{tilt:g}_e{100 * lead:g}.npz", cloth=np.array(frames, np.float32), hands=np.array(hands), tris=tri, n1=n1, ring1=ring1,
+    np.savez_compressed(out / f"{robot}_o{100 * open_to:g}_s{100 * squeeze:g}_p{100 * press:g}_k{stretch:g}_b{bend:g}_l{lean:g}_{lean2:g}_t{turn:g}_{tilt:g}_e{100 * lead:g}_f{fn.MU[0]:g}.npz", cloth=np.array(frames, np.float32), hands=np.array(hands), tris=tri, n1=n1, ring1=ring1,
                         result=json.dumps(r, default=float))
     with open(out / "sock_join.jsonl", "a") as fh:
         fh.write(json.dumps(r, default=float) + "\n")
@@ -212,7 +222,7 @@ def main():
     ap.add_argument("--depth", type=float, default=0.05, help="m from the cuff down to the table")
     ap.add_argument("--squeeze", type=nums, default=[0.006], help="m between the fingers that hold the second sock")
     ap.add_argument("--press", type=nums, default=[0.012], help="m above the table to which it is pushed")
-    ap.add_argument("--stretch", type=nums, default=[0.3], help="stiffness of the knit, times that of the other clothes here")
+    ap.add_argument("--stretch", type=nums, default=[3.0], help="stiffness of the knit, times 27 N/m; with 0.3 and 10 substeps, as until 2027-01-01, it stretched far too easily")
     ap.add_argument("--bend", type=nums, default=[10.0], help="bending stiffness of the knit, times that of the other clothes here: a thick sock's cuff stands by itself")
     ap.add_argument("--lean", type=nums, default=[0.0], help="degrees from upright of the hand that opens the cuff")
     ap.add_argument("--lean2", type=nums, default=[40.0], help="the same for the hand that brings the second sock, from the other side")
