@@ -34,7 +34,7 @@ The eleven misses:
 | The arm would have folded to within 3 mm of itself while putting the sheet back, so the robot stopped | 88 |
 | The sheet bent 7.4 and 7.5 degrees where the step asks for 7.6. The print still came off and the rest of the chore went well | 76, 85 |
 
-Layout 18, looked at earlier, fails too: the printer stands so far back that the left wrist can't clear the table. **Most of this is about the table's edge.** Standing the printer a few cm nearer the edge, or on a 2 cm (0.8 in) board, should help. Neither has been tried.
+Layout 18, looked at earlier, fails too: the printer stands so far back that the left wrist can't clear the table. **The most common cause is the table's edge** (5 of the 11, and layout 18). Standing the printer a few cm nearer the edge, or on a 2 cm (0.8 in) board, should help. Neither has been tried.
 
 ## What changed for `tall_onepost`
 
