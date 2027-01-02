@@ -194,11 +194,16 @@ def _base(spec):
     p.box((-B.BLOCK_W / 2, -half - B.RAIL_H, z1), (B.BLOCK_W / 2, half + B.RAIL_H, B.MRAIL_Z1), seen=False, name="base_rails")
     p.box((-half - T_, -B.FOOT_W / 2, B.FOOT_Z0), (-half, B.FOOT_W / 2, B.FOOT_STEP), METAL, hit=False)
     p.box((half, -B.FRONT_W / 2, B.FOOT_Z0), (half + T_, B.FRONT_W / 2, B.FOOT_STEP), METAL, hit=False)
-    top0, top1 = 1742.0, 1862.0  # the two plates that carry the belts' idlers
+    top0, top1 = 1742.0, 1850.0  # the two plates that carry the belts' idlers, as in robot/cad/mast/build.py
     for x in (-half - T_, half):
         p.box((x, -B.FRONT_W / 2, B.TUBE_Z1), (x + T_, B.FRONT_W / 2, top1), METAL, hit=False)
         p.box((x, -half, top0), (x + T_, half, B.TUBE_Z1), METAL, hit=False)
-    p.box((-half - T_ - 8, -B.FRONT_W / 2, B.TUBE_Z1), (half + T_ + 8, B.FRONT_W / 2, top1 + 2), seen=False, name="base_head_mount")
+    for side, x in (("back", -half - T_), ("front", half)):  # as they are: a camera that looks down to one side passes 3 mm from them
+        p.box((x, -B.FRONT_W / 2, B.TUBE_Z1), (x + T_, B.FRONT_W / 2, top1), seen=False, name=f"base_head_mount_{side}")
+    zi = B.IDLER_Z + B.IDLER_SLOT / 2
+    p.box((-half - T_ - 6, -B.FRONT_W / 2, zi - 20), (half, B.FRONT_W / 2, zi + 20), seen=False, name="base_idlers")
+    for y in (-B.MOTOR_Y, B.MOTOR_Y):
+        p.rod((half, y, zi), (half + T_ + 8, y, zi), 6.5, METAL, name=f"base_idler_bolt_{'l' if y > 0 else 'r'}")
     b.add_camera(name="base_cam", pos=[0.087, 0, 0.17], xyaxes=[0, -1, 0, 0.169182, 0, 0.985585], fovy=60)
     b.add_site(name="base_center", pos=[-0.25, 0, 0.02], size=[0.01] * 3, group=4)
     parts = {k: v for k, v in tipping.parts().items() if k != "cover"}  # the cover brings its own weight
