@@ -196,3 +196,4 @@
 {"t": "2027-01-02T03:44:55Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d465b273-30722", "step": "varied", "wall_s": 1731.3, "cpu_s": 1711.7, "exit": 0}
 {"t": "2027-01-02T03:44:56Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d480208d-31569", "step": "varied", "label": "wipe_eyes1", "machine": "cloud", "cores": 4, "threads": 4, "load": 5.0}
 {"t": "2027-01-02T03:45:26Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d464b1a3-30476", "step": "varied", "wall_s": 1827.6, "cpu_s": 1805.9, "exit": 0}
+{"t": "2027-01-02T04:01:37Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d480208d-31569", "step": "varied", "wall_s": 1000.7, "cpu_s": 0.7, "exit": -15}
