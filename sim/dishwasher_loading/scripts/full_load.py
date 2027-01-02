@@ -129,12 +129,15 @@ def make_room(lay, bowl):
         it.name = t.name = f"bowl_{k}"
         t.where, t.pos = "dishwasher_lower", np.array([*rb.P.stand_spot(shape, *rb.STANDS[k]), 0.1])
         targets[it.name] = t
+    last = scene.PLATE_ROWS["dinner_plate"][0] + 3 * scene.PLATE_PITCH
     for t, to in PLATES_TO.items():
         x0, _ = scene.PLATE_ROWS[t]
         mine = [targets[i.name] for i in lay.items if i.type == t]
         free = [x for x in (x0 + scene.PLATE_PITCH * k for k in range(5)) if x < to and all(abs(x - q.pos[0]) > 0.01 for q in mine)]
+        if t == "dinner_plate":  # the slot nearest the bowls last: a plate there is in the hand's way when side plates go in front of it
+            free.sort(key=lambda x: abs(x - last) < 0.01)
         for q in mine:
-            if q.pos[0] > to:
+            if q.pos[0] > to or t == "dinner_plate" and abs(q.pos[0] - last) < 0.01 and free:
                 if free:
                     q.pos = np.array([free.pop(0), *q.pos[1:]])
                 else:

@@ -14,6 +14,9 @@ python -m homebot.run play_with_cat --robot tall_onepost --seeds 0      # or pit
 CAT_MOOD=grabby python -m homebot.run play_with_cat --robot tall_onepost --seeds 0
 ```
 
+**Stage:** 4, `camera`, of [the instructions for new tasks](developing_a_new_task.md), joined on 2 January 2027. Layouts 0 to 17 have been used for fixing. 20, 21 and 22 are kept for scoring.
+The final checks are `cat_not_hit`, `string_gentle`, `cat_played`, `toy_put_away`, `wand_home`, `no_self_contact` and `no_stray_contact`. The shortcut list is [what is faked](#what-is-faked).
+
 ## Time and input
 
 | | |
@@ -107,7 +110,16 @@ In the six runs with the newer plan nothing touched the robot hard enough, while
 wheel limit does in a collision; `sim/safety` does.
 
 Still simpler than the real thing: no delay has been measured, the skirt doesn't give, and the cat's place comes late and noisy but is never mistaken.
-By camera: not run with the plan yet.
+By camera: three layouts so far, see [whole runs by camera](#whole-runs-by-camera).
+
+**With the check that two parts of the robot never touch** (2 January 2027): in layouts 0 to 5 they never did. Layout 3 failed for another reason, and layout 2 in the next round:
+
+- **The toy hung on furniture.** In layout 3 it came up under the edge of the coffee table 15 times. After two tries the robot now lifts it from further and further to the other side.
+- **A touch that wasn't there.** In layout 2 the robot backed into the coffee table five times and then called for a person, with nothing in its way. The plan compared the load
+  on shoulder and elbow with an old reading that was never renewed after the load had changed at standstill. Fixed in `robot/aharobot/plan.py`; the forces of real touches stay as they were.
+
+After both fixes 7 of 8 layouts pass (0 to 7). In layout 3, a lazy cat, the wand now goes back at the first try, but the cat caught the toy only once in 150 s of play, and two catches
+are asked for. That is the made-up cat's chance, and the check stays as it is.
 
 On 2026-12-30, in all 12 runs the base never touched the cat while moving and no
 arm part touched it faster than 5 cm/s. The cat walking into the standing robot is allowed.
@@ -218,6 +230,21 @@ pass before and after, with 3 false pulls down to 0 in layout 1, 6 to 4 in layou
 stays near the toy. So with a cat close by, a wrist reading that is off can still cost time, and could still end in letting go. A cat that
 really holds on (layout 2) is still given slack as before.
 
+With that fix, two more layouts ran by camera with the whole plan (6e6ec3e):
+
+- **Layout 1 passed every step and every final check:** 8 catches, string at most 3.0 N (0.7 lbf), wand back 3 mm from its place, at most 1 N (0.2 lbf) added by the robot.
+- **Layout 5 passed every final check, but the base moved 14 cm during play** (5 is allowed).
+- **Layout 1, run again with a stiffer wheel lock (1463551), did the same:** 13 cm, and every final check passed.
+
+The cause was in the simulation. By camera the robot works on its own copy of the scene, and the safety plan locked only the copy's wheels, so the real ones gave way whenever the cat pushed.
+A steady push of 100 N (22 lbf) for 3 s moved the base by 10 cm. Now it moves less than 2 mm, by camera as with exact positions. So in every earlier camera run with the whole plan
+the base was easier to push than it should have been.
+
+Layout 0 with the whole plan (d5bf04c) passed every final check too, but the rod's tip came down to 0.23 m (0.45 allowed) and moved at 2.0 m/s (1.87 allowed). The robot had misjudged how far the
+rod was turned in its hand, by 20 degrees and more: in pictures of 640 x 360 the thin end of the rod drops out. For the rod it now takes pictures of 1280 x 720, two a second. On the
+same recorded views it was then 0.1 to 1.5 degrees off in a fresh look, instead of up to 8.5. In one live game (layout 0, play only) half the readings were within 1 degree, the worst was 5.6 off, and
+the tip stayed above 0.53 m. Whole runs with this are under way.
+
 Blind spot: no camera sees the floor beside the back corners of the base. A cat sat there unseen for about 50 s in one run.
 
 ## Safety rules
@@ -259,7 +286,7 @@ Blind spot: no camera sees the floor beside the back corners of the base. A cat 
 - By camera: pictures are drawn. The cat is one plain strong orange, which the floor isn't; a tabby on a brown rug is harder, and a real robot would use a trained
   cat detector as well. The wand's and toy's colours are in the tool list. The furniture is on the robot's map. Finger contacts come from the simulator.
 - The wand is already extended, stands in a cup, and has the clip on.
-- The simulated base has no brakes, so a tugging cat drags it up to 13 cm.
+- The base stands on a simulated wheel lock that holds up to 150 N (34 lbf). That is an estimate, not a measurement.
 
 ## Choices made instead of asking
 

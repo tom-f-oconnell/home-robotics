@@ -111,7 +111,8 @@ Whole loads, pieces in place, layouts 2 to 5:
 - **Flat pads on the stock width fail the same way** (one layout). It is the pads, not the width.
 - **With 40 N (9 lbf) a finger the padded hand got the rack out** at 0.35, on the second try (one run). Hooking a finger behind the rack's front instead of pinching it should need hardly any friction; that isn't built.
 - **Bowls slip by themselves:** at 0.5 five of six were dropped while driving, and at 0.35 five of six slipped while being picked up.
-- **The other misses are nearly all "no free way to put it there".** One stock run lost 8 of 20 that way, so a few pieces more or less say little.
+- **Sometimes the lower rack doesn't go in, whatever the friction.** In two of eight logs at 0.35 the first push stopped after about 10 cm, 42 to 43 cm short. The padded hand got it in on its second try. The stock hand, on layout 3, failed three times, so the upper rack never came out, the same kinds of pieces were lost, and the run hit its 3 hour limit (it isn't in the table). The stock run on layout 3 at normal friction lost the same kinds of pieces (12 of 20 in place), perhaps for the same reason; its log hasn't been checked. **Cause unknown:** replayed three times on that layout, and in four pushes of empty racks, the lower rack went in every time.
+- **The other misses are nearly all "no free way to put it there".**
 
 ## Running it
 
