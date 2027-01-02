@@ -570,7 +570,11 @@ def hold_over(ctx: Context, item: str, container: str, point: str = "far_edge_fr
         lvl = {h: [(np.array([xy[0], xy[1], 0]) + Ry @ (Rb.T @ (cur[h][0] - [bx, by, 0])) + [0, 0, dz],
                     Ry @ Rb.T @ cur[h][1])] for h in hands}
         base = (float(xy[0]), float(xy[1]), float(yaw))
-        if r.reachable_from(base, {h: lvl[h] + tg[h] for h in hands}, ignore=ignore, tol=0.008) is not None:
+        way = {h: lvl[h] + tg[h] for h in hands}
+        # also from 15 mm off either way, as the base stops a few mm off: an arm that just clears a table there hits it
+        if r.reachable_from(base, way, ignore=ignore, tol=0.008) is not None and all(
+                r.reachable_from((base[0] + ox, base[1] + oy, yaw), {h: [(p + [ox, oy, 0], R) for p, R in way[h]] for h in hands},
+                                 ignore=ignore, tol=0.008) is not None for ox, oy in ((0.015, 0), (-0.015, 0), (0, 0.015), (0, -0.015))):
             cands.append((float(np.hypot(xy[0] - bx, xy[1] - by) + 0.2 * abs(dyaw)), base))
     if not cands:
         return SkillResult(False, [Check("base_pose_found", False, source="robot")], "no_base_pose")
@@ -849,12 +853,14 @@ def _same_poses_from(poses: dict, base_from, base_to) -> dict:
                 "again. If it sits skewed: grasp it again (two_hand_grasp), peel it off and seat it again",
        hands="two", tags=("sheet", "place", "pins"))
 def seat_on_fixture(ctx: Context, item: str, fixture: str, edge: str = "rear_edge", tilt_deg: float = 12.0,
-                    above: float = 0.012, pull: float = 0.06, stage: float = 0.30, release_opening: float = 0.012):
+                    above: float = 0.012, pull: float = 0.06, stage: float = 0.30, release_opening: float = 0.012,
+                    let_fall_m: float = 0.0):
     """Put a held flat item back on a pinned/magnetic fixture. The robot shapes its arms
     for the approach while still away from the fixture, stops `stage` metres short of its
     standing spot (square on to the fixture when it can reach from there), drives straight
     in, measures again where the item sits in its hands, then holds the item front-up,
-    slides its back edge onto the pins, lowers it flat, lets go and backs the hands out."""
+    slides its back edge onto the pins, lowers it flat, lets go and backs the hands out.
+    let_fall_m: let go with the held side still that far up, where the wrists would otherwise rest on a table."""
     r = ctx.robot
     hands = held_hands(ctx, item)
     if len(hands) != 2:
@@ -938,7 +944,9 @@ def seat_on_fixture(ctx: Context, item: str, fixture: str, edge: str = "rear_edg
     e.append(r.move_hands(lifted, 1.2, steps=4))
     e.append(r.move_hands(tilted, 0.8, steps=3))
     st = {h: r.planned[h] for h in hands}
-    e.append(move_rigid(ctx, st, lambda s, t: rotate(s, edge_c, edge_ax, -ang * t), max(1, int(tilt_deg)), 0.4 * tilt_deg))
+    # stop with the held side let_fall_m above its seat: it drops that far when the fingers open
+    down = ang - np.sign(ang) * let_fall_m / max(0.05, np.mean([np.linalg.norm(np.cross(st[h][0] - edge_c, edge_ax)) for h in hands]))
+    e.append(move_rigid(ctx, st, lambda s, t: rotate(s, edge_c, edge_ax, -down * t), max(1, int(tilt_deg)), 0.4 * tilt_deg))
     r.wait(0.3)
     for h in hands:  # open just enough to let go: a wide-open finger can reach the hand's own arm
         r.set_gripper(h, release_opening)

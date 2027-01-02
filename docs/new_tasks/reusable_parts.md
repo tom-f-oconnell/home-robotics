@@ -65,17 +65,17 @@ Library skills load by themselves. Candidates only with `--candidates`, until a 
 | `printer_gcode` | Send G-code lines to the printer through OctoPrint (e.g. ["G1 Z150 F600"] to raise the print head out of the robot's way) | devices.py | library | clear_print_bed |
 | `printer_status` | Read the printer's state and temperatures from OctoPrint | devices.py | library | clear_print_bed |
 | `start_print` | Select a G-code file on OctoPrint and start printing it | devices.py | library | clear_print_bed |
-| `back_away` | Drive the base straight backwards (keeps the arms still). at_least: where there is no room for all of `distance`, go less far, but no less than this (0: ... | manipulation.py | library | 4 tasks |
+| `back_away` | Drive the base straight backwards (keeps the arms still). at_least: where there is no room for all of `distance`, go less far, but no less than this (0: ... | manipulation.py | library | 5 tasks |
 | `flex_held` | Bow a two-hand-held flexible sheet: each hand rolls about the sheet's bend line so the outer edges move away from the print side (top surface stretched), then ... | manipulation.py | library |  |
 | `hold_over` | Carry a two-hand-held item over a container and tilt it about the line between the hands so that `point` (a feature of the item, its low edge once tilted) ... | manipulation.py | library | clear_print_bed |
 | `level_held` | Undo the last hold_over tilt, about the line between the hands | manipulation.py | library | clear_print_bed |
 | `peel_about_edge` | Peel a held flat item off a magnetic or pinned fixture by rotating it about one edge (lifting the side the hands hold), then lift it clear of the pins and pull ... | manipulation.py | library | clear_print_bed |
-| `pick_tool` | Pick a tool from the tool database at one of its grasp points, and lift it | manipulation.py | library | 6 tasks |
+| `pick_tool` | Pick a tool from the tool database at one of its grasp points, and lift it | manipulation.py | library | 7 tasks |
 | `press_over_edge` | Bow a two-hand-held flexible sheet by laying its bend line on a bar or edge and pushing both hands down `depth` metres past contact (three-point bending: ... | manipulation.py | library | clear_print_bed |
 | `put_back_tool` | Put a held tool back at its home position from the tool database (same orientation it was picked up in) and update its last-seen entry | manipulation.py | library | 4 tasks |
 | `seat_on_fixture` | Put a held flat item back on a pinned/magnetic fixture | manipulation.py | library | clear_print_bed |
 | `stand_clear` | Move the base, arms as they are, to the nearest spot where the whole robot is outside the space a machine needs while it runs (its keep_clear box in the house ... | manipulation.py | library | clear_print_bed |
-| `tuck_arms` | Raise both hands straight up and fold the arms to the carry pose (safe for driving) | manipulation.py | library | 10 tasks |
+| `tuck_arms` | Raise both hands straight up and fold the arms to the carry pose (safe for driving) | manipulation.py | library | 12 tasks |
 | `two_hand_grasp` | Grasp an item with both hands at two named grasp points from the tool database (e.g. a sheet's front corner tabs) | manipulation.py | library | clear_print_bed |
 | `wipe_area` | Wipe a flat rectangular surface (the tool database's `surface` feature of an item) with the tool in `hand`, in side-to-side rows from front to back | manipulation.py | library | clear_print_bed |
 | `inspect_surface` | Photograph a surface and check whether anything is on it; with on_fixture, also that the surface item itself is where it belongs (e.g. the steel sheet on the ... | perception.py | library | clear_print_bed |
@@ -108,17 +108,19 @@ Library skills load by themselves. Candidates only with `--candidates`, until a 
 | `wipe_on_towel` | Dry one hand's gripping faces on a hanging towel: pinch it and pull down, twice | candidates/clean_hands.py | candidate |  |
 | `drag_item` | Slide a thing that stands on the floor to one of its `spots` in the tool list: pinch its rim, ease it up by a few mm to take some weight off the floor, and ... | candidates/drag_item.py | candidate | clean_litter_box |
 | `dust_and_tidy` | Dust tops with one hand; with the other, move small things aside once the rest is dusted, dust where they stood and put them back | candidates/dusting.py | candidate | dust_room |
+| `dust_damp` | Dust open tops with a slightly damp rag from the sink, a fresh one for each | candidates/dusting.py | candidate | dust_damp |
 | `dust_tops` | Stroke a fluffy duster over shelves and other flat tops, round whatever stands on them | candidates/dusting.py | candidate |  |
 | `check_lenses` | Look four ways and compare the cameras with each other and, at a place it always stands the same way (at="dock"), with how the same view looked right after ... | candidates/lenses.py | candidate |  |
 | `flip_switch` | Find a wall switch by camera, see what kind it is, work it with the closed fingertips, and check by the light itself | candidates/lights.py | candidate |  |
 | `lights_back_off` | After the work: turn off what need_light turned on, and nothing else | candidates/lights.py | candidate |  |
 | `need_light` | Before work that needs light: measure it, and only if it is too dark turn on the light | candidates/lights.py | candidate | turn_on_light |
-| `hang_up_tool` | Put a long-handled tool back in an open holder on the wall: come in square to the wall with the tool hanging, lower its foot to the floor, tip the handle into ... | candidates/mopping.py | candidate | mop_room, mop_room_chairs |
-| `let_floor_dry` | Stay off the floor until it is dry, for a job that goes back in after mopping | candidates/mopping.py | candidate | mop_room_chairs |
-| `look_around` | Find the robot's own place by the walls and furniture, then where each of these items is | candidates/mopping.py | candidate | mop_room, mop_room_chairs |
-| `look_over_room` | Correct the map of the room: chairs, tables and sofas get shifted by a few centimetres | candidates/mopping.py | candidate | mop_room, mop_room_chairs |
-| `mop_floor` | Mop a room with a spray mop held in one hand, pressing its button with the other | candidates/mopping.py | candidate | mop_room, mop_room_chairs |
-| `move_furniture` | Take a chair by the top edge of its back with both hands, pull it straight out, drive it to one of its `spots` in the tool list (facing any way, if the spot ... | candidates/move_furniture.py | candidate | mop_room_chairs |
+| `hang_up_tool` | Put a long-handled tool back in an open holder on the wall: come in square to the wall with the tool hanging, lower its foot to the floor, tip the handle into ... | candidates/mopping.py | candidate | mop_room, mop_room_chairs, mop_room_rugs |
+| `let_floor_dry` | Stay off the floor until it is dry, for a job that goes back in after mopping | candidates/mopping.py | candidate | mop_room_chairs, mop_room_rugs |
+| `look_around` | Find the robot's own place by the walls and furniture, then where each of these items is | candidates/mopping.py | candidate | mop_room, mop_room_chairs, mop_room_rugs |
+| `look_over_floor` | Find out which floor is hard and which is carpet, a rug or a mat, before anything wet goes on it: the robot drives about until it has seen `enough` of the ... | candidates/mopping.py | candidate | mop_room_rugs |
+| `look_over_room` | Correct the map of the room: chairs, tables and sofas get shifted by a few centimetres | candidates/mopping.py | candidate | mop_room, mop_room_chairs, mop_room_rugs |
+| `mop_floor` | Mop a room with a spray mop held in one hand, pressing its button with the other | candidates/mopping.py | candidate | mop_room, mop_room_chairs, mop_room_rugs |
+| `move_furniture` | Take a chair by the top edge of its back with both hands, pull it straight out, drive it to one of its `spots` in the tool list (facing any way, if the spot ... | candidates/move_furniture.py | candidate | mop_room_chairs, mop_room_rugs |
 | `fill_at_tap` | Fill a held container at a tap | candidates/pouring.py | candidate | refill_cat_water_and_food |
 | `pour_into` | Pour from a held round container into another one by rolling the hand, beside the target so that the rim comes out over its middle | candidates/pouring.py | candidate | refill_cat_water_and_food, serve_wet_food |
 | `set_lever` | Move a hinged lever (a tap, a machine's handle) to `deg` from its rest position: grip its end, carry it round its hinge, let go | candidates/pouring.py | candidate |  |

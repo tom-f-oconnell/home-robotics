@@ -23,7 +23,7 @@
     {"id": "over_bin", "skill": "hold_over", "args": {"item": "steel_sheet", "container": "waste_bin", "tilt_deg": 70}, "on_fail": "continue",
      "why": "tip the loose print into the bin; if it misses or stays on the sheet, still put the sheet back: check_clear decides whether a print may start, and prints_removed fails the task"},
     {"id": "level", "skill": "level_held", "args": {"item": "steel_sheet"}, "on_fail": "abort"},
-    {"id": "reseat", "skill": "seat_on_fixture", "args": {"item": "steel_sheet", "fixture": "heatbed_seat"}, "on_fail": "abort"},
+    {"id": "reseat", "skill": "seat_on_fixture", "args": {"item": "steel_sheet", "fixture": "heatbed_seat", "let_fall_m": 0.004}, "on_fail": "abort"},
     {"id": "tuck", "skill": "tuck_arms", "args": {}, "on_fail": "continue"},
     {"id": "get_pad", "skill": "pick_tool", "args": {"item": "wipe_pad", "hand": "left", "point": "side"}, "on_fail": {"retry": 1}},
     {"id": "wipe", "skill": "wipe_area", "args": {"surface_item": "steel_sheet", "hand": "left"}, "on_fail": "continue"},
