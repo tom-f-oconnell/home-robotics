@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import put_away as pa  # noqa: E402
 import two_hands as th  # noqa: E402
 import variants  # noqa: E402
+from self_check import judge  # noqa: E402
 
 dr, g, al, S = pa.dr, pa.g, pa.al, pa.S
 X, _, Z = np.eye(3)
@@ -230,7 +231,7 @@ def job(a):
 
         Path(mp4).mkdir(parents=True, exist_ok=True)
         imageio.mimsave(str(Path(mp4) / f"bag_{robot}_{load:g}kg.mp4"), frames, fps=30)
-    return r | dict(wall_s=round(time.time() - t0))
+    return judge(r | dict(wall_s=round(time.time() - t0)), "carried")
 
 
 def main():

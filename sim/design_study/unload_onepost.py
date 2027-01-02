@@ -21,6 +21,7 @@ warnings.filterwarnings("ignore")
 import first_shelf as fs  # noqa: E402
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
+from self_check import judge  # noqa: E402
 
 st, al, g, scene = fs.st, fs.al, fs.g, fs.scene
 X, Y, Z = np.array([1.0, 0, 0]), fs.Y, fs.Z
@@ -446,6 +447,9 @@ def main():
 
             t0 = time.time()
             r = run(args.robot, seed, t, args.shelf, on_step if args.gif else None, args.counter_only)
+            r["ok"] = bool(r["counter"] and (r["shelf"] or args.counter_only))
+            if judge(r, parts=[t]).get("touched_itself"):
+                r["counter"] = r["shelf"] = False
             print(json.dumps(dict(robot=args.robot, seed=seed, type=t) | r | dict(wall_s=round(time.time() - t0))),
                   flush=True)
             if frames:

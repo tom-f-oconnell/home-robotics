@@ -6,6 +6,7 @@ thinner than depth cameras see, so it is found as a line of its colour in the pi
 
 from __future__ import annotations
 
+import mujoco
 import numpy as np
 
 from .robot import rot_about
@@ -135,8 +136,6 @@ class WandFinder:
 
     def _own_part_at(self, f, px, way) -> bool:
         """Whether a part of the robot itself is in the picture right where the rod seems to end, so that it may only be hidden."""
-        import mujoco
-
         m, d = self.w.b.bm, self.w.b.bd
         head = m.body("link_head_tilt").id
         t = way / max(np.linalg.norm(way), 1e-6)
@@ -229,14 +228,14 @@ class WandInHand:
             if got is not None:
                 self.careful.append(got)
             return got is not None
-        cost = self._cost(f)
+        if self.frames is None and (self.settled or hasattr(f, "me") and float(self.w.b.d.time) - self._large_at < self.EVERY):
+            return False
+        cost = self._cost(self._larger(f))
         if cost is None:
             return False
         if self.frames is not None:
             self.frames.append(cost)
             return True
-        if self.settled:
-            return False
         got = np.array([cost(q) for q in self.ANGLES])
         if np.isnan(got).all() or np.nanmin(got) > 6.0:
             self.misfits += 1
@@ -255,13 +254,33 @@ class WandInHand:
         self.w.b.put(self.k, c + H @ p, H @ R)
         return True
 
+    LARGE, EVERY = (720, 1280), 0.5  # its size, and s between two of them, except when the head is kept on the rod for it
+    _large_at = -1e9
+
+    def _larger(self, f):
+        """The same view, in colour only, with more pixels. In the cat watch's 640 x 360 the rod's thin end drops out, and a rod that looks
+        shorter seems to point more towards the camera or away from it: up to 20 degrees off, against 2 with the larger one."""
+        import cv2
+
+        if f.depth.shape[0] >= self.LARGE[0]:
+            return f
+        cam = self.w.camera("head_cam", self.LARGE)
+        for r in (cam.r, cam.ids):  # shadows take most of the time, and the rod's colour doesn't need them
+            r.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 0
+        g = self.w.see("head_cam", self.LARGE)
+        self._large_at = float(self.w.b.d.time)
+        me = getattr(f, "me", None)
+        g.me = None if me is None else cv2.resize(me.astype(np.uint8), self.LARGE[::-1], interpolation=cv2.INTER_NEAREST) > 0
+        return g
+
     def _cost(self, f):
-        """A function of (turn, lean) in rad that says how badly a rod lying so in the hand would fit this picture (px), or None
+        """A function of (turn, lean) in rad that says how badly a rod lying so in the hand would fit this picture (px of a 640 x 360 one), or None
         if the picture shows no rod."""
         import cv2
 
         mask = of_colour(f.rgb, self.rod["colour"])
-        px = line_of(mask, self.rng, near=3.0, tries=60, least=15)
+        k = mask.shape[0] / 360  # all limits are in pixels of a 640 x 360 picture
+        px = line_of(mask, self.rng, near=3.0 * k, tries=60, least=15 * k)
         if px is None:
             return None
         h, w = mask.shape
@@ -287,10 +306,10 @@ class WandInHand:
                 show[show] = ~me[j[show], i[show]]
             if show.sum() < 5:
                 return np.nan
-            miss = np.average(np.minimum(far[j[show], i[show]], 12), weights=weight[show])
+            miss = np.average(np.minimum(far[j[show], i[show]] / k, 12), weights=weight[show])
             e, t = uv[0], uv[-1] - uv[0]
             s = np.clip((px - e) @ t / max(t @ t, 1e-6), 0, 1)
-            return miss + np.minimum(np.linalg.norm(px - e - s[:, None] * t, axis=1), 12).mean()
+            return miss + np.minimum(np.linalg.norm(px - e - s[:, None] * t, axis=1) / k, 12).mean()
 
         return cost
 

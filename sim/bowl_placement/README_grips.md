@@ -52,9 +52,10 @@ The bowl lies upside down, which is best for washing, and only its foot is in re
 
 ## A printed stand in the rack
 
-Two printed cradles (orange) clip onto the lower rack and hold each bowl on edge with the rim free, opening 32 degrees below level.
+A printed stand on the tines of the lower rack holds each bowl on edge with the rim free, its opening 35 degrees below level ([how to print it](../../robot/cad/handheld/bowl_test.md#the-stand-for-the-dishwasher-rack)).
+It now holds three bowls, one behind the other at the rack's right. The scores above and the clips (orange cradles) are from the version before, with two bowls side by side.
 
-With the stand as it is now, and fingers that press as hard as the motor can:
+With fingers that press as hard as the motor can:
 
 | Works, with larger pads | Works even when slippery (friction 0.5) | Slippery: the push further onto the shelf slides over the rim |
 | --- | --- | --- |
@@ -70,7 +71,9 @@ Failures of the first version. It stood so close to a plate that bowls hit it, t
 - **Most misses were at the shelf**: 14 of 21. Eight were the widest bowl at friction 0.5, where the fingers slid over the rim instead of pushing it further back. They now push lower:
   in tests of that step alone at friction 0.5, 38 of 42 bowls ended up well on the shelf.
 - **The larger pads help, the stand helps more**: with the stand, plain stock fingers got 88 of 120, and 61 or fewer made it without the stand. Plain fingers lose the roundest bowl most (15 of 30).
-- **It takes rack space** that plates could use: the two bowls stand 17 cm (7 in) apart.
+- **It takes rack space**: three bowls leave room for 7 of the 10 plates that the simulated rack holds otherwise (4 dinner, 3 side).
+- **A bowl must be lowered right to where it rests.** Let go 1 to 3 cm too high, or more upright than it rests, it rolls out of the stand. The robot now works out the resting place for each shape,
+  picks only grips that can reach it, and tries again if the bowl stopped short.
 
 ## Fingers bent outwards on the stock rails
 

@@ -20,7 +20,7 @@ python tools/devlog.py mark all_pass                         # first run that pa
 python tools/devlog.py report wash_windows --until prototype
 ```
 
-Use the stages of [Developing a new task](developing_a_new_task.md) (a draft) as steps: `feasible`, `exact`, `varied`, `camera`, `stress`. Add `write-up` and the waits. `start` also logs the version
+Use the stages of [Developing a new task](developing_a_new_task.md) as steps: `feasible`, `exact`, `varied`, `camera`, `stress`. Add `write-up` and the waits. `start` also logs the version
 of those instructions, the commit, and a fingerprint of the request. The request's own words belong with the transcript, outside this repository. Commit the log with the work. It goes to
 `docs/new_tasks/dev_time/TASK/`, one file per session, so sessions on several machines can log the same task.
 

@@ -1,0 +1,45 @@
+# For agents working here
+
+Simulated household chores for a low-cost robot with two arms on a lift. Everything here has run only in simulation.
+
+**Developing a new task?** Follow [developing_a_new_task.md](docs/new_tasks/developing_a_new_task.md), and look in [reusable_parts.md](docs/new_tasks/reusable_parts.md) before writing anything new.
+Work that was already going keeps its own way; only the rules below apply to it.
+
+## Where things are
+
+| Folder | What |
+| --- | --- |
+| `robot/aharobot` | The robot, its control, planning and checks. `variants.py` has every version by name |
+| `robot/vision` | Cameras, and finding things in pictures |
+| `homebot` | Skills, tasks as lists of skills, scenes, checks. The usual place for a new chore |
+| `sim/CHORE` | Older chores as scripts, and the scenes of homebot tasks. Each README has the results and what is assumed |
+| `sim/household`, `sim/rooms` | Things and rooms for any scene |
+| `docs/new_tasks` | One page per newer chore: results, lessons, what is faked |
+
+## Rules
+
+- Work on `tall_onepost`. Other robots only where the user asks.
+- Commit to `main`, no pull requests. Fetch first: others push there too.
+- Two parts of the robot touching fails a run. Never loosen a check to make a run pass: say what was changed and why.
+- Report what was measured, on how many layouts, and what the simulator did for the robot.
+- **Docs are for any reader:** write "the user", no names, nothing about what somebody owns. Give lb after kg and lbf after N (`python tools/us_units.py --fix`). Link new pages from `docs/README.md`.
+- The repository is public: no keys, addresses or transcripts.
+
+## Running
+
+- `pip install -r requirements.txt`, and on a computer without a screen `apt-get install libegl1 libgl1-mesa-dri` and `export MUJOCO_GL=egl`.
+- While working, run only the tests of what changed: `python -m pytest -q tests/test_X.py`. Before pushing, run all of them once.
+- A homebot task: `python -m homebot.run TASK --robot tall_onepost --candidates --seeds 0`. Many layouts: `tools/batch.py`. `HOMEBOT_VIDEO=0` skips the videos, which without a GPU take most of the time; failures in a batch still get clips.
+- The GPU is only needed for cloth, and is shared. Ask before stopping a job that isn't yours.
+
+## Traps in the simulators
+
+- **Held things creep out of closed fingers** unless MuJoCo's `noslip_iterations` is about 10.
+- **Shapes are simplified** to their convex hull: a mug is solid unless built from pieces, and a hand can touch where the real one wouldn't.
+- **The base can slide sideways.** The real one can't. `homebot/nav.py` and `together.py` only use what it can do.
+- **A bare speed command of zero doesn't hold the base.** `Controller` does.
+- **Both fingers share the gripper's 40 N (9 lbf):** 20 N (4.5 lbf) each.
+- **The robot knows its joints exactly,** the real one to perhaps 0.5 degrees, or 7 mm at the hand.
+- **Same seed, same grasp:** check that layouts really differ, and that a changed setting took effect.
+- **Cloth:** layers pass through each other if the step is too coarse, stretch too easily and start sliding late. Test the cloth alone first.
+- **Sleeping objects** can hang in the air. Wake them before judging.
