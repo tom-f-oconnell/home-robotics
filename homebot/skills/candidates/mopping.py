@@ -927,6 +927,14 @@ SOFT_ROOM = 0.03  # m the pad and the spray stay away from what may be carpet, o
 
 
 def _keep_dry(ctx, room):
+    """_carpet, and the zones that the person drew to keep dry, if the phone app knows of any."""
+    soft, drawn = _carpet(ctx, room), ctx.memory.get("keep_dry")
+    if soft is None or drawn is None:
+        return soft or drawn
+    return lambda p: soft(p) | drawn(np.asarray(p))
+
+
+def _carpet(ctx, room):
     """For FloorPlanner(soft=): which floor is carpet, or may be. By eye: everything that look_over_floor did not find to be hard.
     Told by the simulator: where the rugs are. None if there are none."""
     kinds = ctx.memory.get("floor_kind")

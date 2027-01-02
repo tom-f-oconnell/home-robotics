@@ -114,3 +114,27 @@ def test_plan_keeps_pad_and_spray_off_the_rugs():
         for a in np.linspace(-0.5, 0.35, 9):
             if plan.may_spray(s.base, a):
                 assert not room.soft(plan.cells[plan.stroke_cells(s.base, coverage.Stroke(a, 0.9, plan.mop.spray[0]), shrink=0.0, half=plan.mop.spray[1])]).any()
+
+
+def test_mopping_keeps_out_of_a_zone_to_keep_dry():
+    """Drawn on the phone: the same planner leaves it dry, and still does most of the rest."""
+    from types import SimpleNamespace
+
+    from homebot import coverage, skills
+    from homebot.app.zones import Zones
+    from room import make_room
+
+    skills.load_candidates()
+    from homebot.skills.candidates.mopping import _keep_dry
+
+    room, z = make_room(0), Zones()
+    z.add([[0.2, -0.4], [1.0, -0.4], [1.0, 0.4], [0.2, 0.4]], "keep_dry")
+    ctx = SimpleNamespace(memory={"keep_dry": lambda p: z.dry(p, 0.06)})
+    assert _keep_dry(SimpleNamespace(memory={}), SimpleNamespace(coverings=[])) is None
+    L, y = room.length / 2, room.door[0]
+    plan = coverage.FloorPlanner(room, coverage.Mop(), soft=_keep_dry(ctx, SimpleNamespace(coverings=[])))
+    rounds = coverage.plan_rounds(plan, (-L - 0.6, y, 0.0), (-L - 0.6, y, 0.0), rounds=1, min_new=40)
+    wet = np.any([plan.wet_cells(s.base, s.strokes) for r in rounds for s in r.spots], axis=0)
+    dry = z.dry(plan.cells)
+    assert (dry & room.free_cells(plan.cells, 0.0, legs=True)).sum() > 50 and not (wet & dry).any()  # floor that it would have mopped
+    assert wet.sum() > 500

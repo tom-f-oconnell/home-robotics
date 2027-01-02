@@ -97,12 +97,12 @@ class Zones:
             return None
         return Guard(zs, outline, sure)
 
-    def dry(self, p):
-        """Which of the points (n, 2) lie in a zone to keep dry."""
+    def dry(self, p, near=0.0):
+        """Which of the points (n, 2) lie in a zone to keep dry, or within `near` metres of one. The mopping chore asks when it plans its strokes."""
         out = np.zeros(len(p), bool)
         for z in self.list:
             if z["kind"] == "keep_dry":
-                out |= distance(z["shape"], p) <= 0
+                out |= distance(z["shape"], p) <= near
         return out
 
     def holds(self, p):

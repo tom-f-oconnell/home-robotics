@@ -53,6 +53,8 @@ class Feed:
         self.outline, self._zones_at, self.zones = outline_of(m, env.data, link.pose(ctx.robot.ctrl)), None, Zones()
         self._read_zones()
         ctx.memory["leave_alone"] = self.leave_alone
+        if any(z["kind"] == "keep_dry" for z in self.zones.list):
+            ctx.memory["keep_dry"] = lambda p: self.zones.dry(p, 0.06)  # the pad ends up to 5 cm off its plan
         link.drive = Driver(ctx.robot, names=link.names)
         link.cameras = Cameras(m, env.data, link.send, (3, 4) if os.environ.get("HOMEBOT_HEAD") == "oakd" else (9, 16))
         link.send({"home": "changed"})
