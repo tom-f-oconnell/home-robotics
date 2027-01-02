@@ -1,0 +1,8 @@
+{"chore": "cycle", "fault": {"press": 40.0, "grip": 0.7}, "seed": 1, "parts": {"run": true}, "why": {}, "wall_s": 898}
+{"chore": "cycle", "fault": {}, "seed": 1, "parts": {"run": true}, "why": {}, "wall_s": 1019}
+{"chore": "cycle", "fault": {}, "seed": 2, "parts": {"run": true}, "why": {}, "wall_s": 597}
+{"chore": "wet_food", "fault": {}, "seed": 1, "parts": {"run": true}, "why": {}, "wall_s": 1973}
+{"chore": "wet_food", "fault": {"press": 40.0, "grip": 0.7}, "seed": 1, "parts": {"run": true}, "why": {}, "wall_s": 2121}
+{"chore": "wet_food", "fault": {}, "seed": 2, "parts": {"run": false}, "why": {"run": "{\"failed_steps\": [\"throw_away\"], \"why\": {\"throw_away\": \"throw_away:things_inside\"}, \"failed_checks\": {\"food_served\": \"{'eighths_on_dish': 8, 'off_by_m': 1.9}\", \"can_and_lid_in_trash\": \"{'can': True, 'lid': False}\", \"tools_hung_up\": \"{'can_opener': 1.768, 'cat_spoon': 0.001}\", \"lid_not_lying_about\": \"lying about\"}}"}, "wall_s": 1443}
+{"chore": "cycle", "fault": {"press": 40.0, "grip": 0.7}, "seed": 2, "parts": {"run": true}, "why": {}, "wall_s": 633}
+{"chore": "wet_food", "fault": {"press": 40.0, "grip": 0.7}, "seed": 2, "parts": {"run": true}, "why": {}, "wall_s": 1693}
