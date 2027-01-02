@@ -11,11 +11,14 @@ Why bowls are hard: they are 15 to 17 cm wide, so the stock hand can't close acr
 
 | Two stock hands, bowls in the stand | Friction 0.8 | 0.5 | 0.35 | All |
 | --- | --- | --- | --- | --- |
-| Larger flat pads | **22 of 22** | **21 of 22** | 21 of 23 | **64 of 67** |
+| Larger flat pads | **22 of 24** | **21 of 24** | 21 of 24 | **64 of 72** |
 | Plain stock fingers | 18 of 24 | 19 of 24 | **23 of 24** | 60 of 72 |
 
-- Five more bowls with larger pads weren't scored: their runs hit the time limit. All were of the white, roundest kind, which is also behind all three misses (10 of 13, against 10 of 18 with plain fingers).
-  Twice the bowl went in well, but the arm then had no way to take it out past the rack; once it found no way in.
+- With larger pads 71 of 72 went into the rack, none slipped and none was dropped. All eight misses are the white, roundest bowl (10 of 18, the same as with plain fingers): seven times the arm or hand
+  had no room to take it out again past the rack or a plate, and once it found no way in. The other three kinds got 54 of 54, against 50 of 54 with plain fingers.
+- **Changed since, in the program only:** the fingers open further before they go round a rim (the white bowl's wall curves in, and the inner finger met it), a bowl comes down 8 mm further from the stand's V
+  until the last 3 cm, and on a second try the robot lets go up to 26 mm short, from where bowls slide into the stand by themselves.
+  The four white runs of this test that failed (6, 10, 18, 22) then got 12 of 12 bowls all the way. Layouts not used for these changes are being run next.
 - Plain fingers mostly push the bowl away as they close and run out of tries. Two of their 24 runs had the robot touch itself.
 - The wider hand has no fair score here yet. The simulated base now stands firm, as a real one would, and the hand wasn't centring itself on the bowl. That is being fixed.
 

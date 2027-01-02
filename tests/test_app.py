@@ -173,16 +173,21 @@ def test_a_scene_becomes_a_map():
 # ---------------------------------------------------------------- the hub, with a made-up robot
 class Phone:
     def __init__(self, ws):
+        self.pictures = []
         self.ws, self.state, self.n, self._id, self.now = ws, {}, None, 0, 0.0
         self.answers = {}
 
     async def hear(self, seconds=0.05):
         try:
-            j = json.loads((await self.ws.receive(timeout=seconds)).data)
+            m = await self.ws.receive(timeout=seconds)
+            if m.type is aiohttp.WSMsgType.BINARY:
+                self.pictures.append(m.data)
+                return
+            j = json.loads(m.data)
         except (asyncio.TimeoutError, TypeError):
             return
-        self.now = j.get("now", self.now)
-        self.heard = time.monotonic()
+        if "now" in j:
+            self.now, self.heard = j["now"], time.monotonic()
         if "all" in j:
             self.state, self.n = j["all"], j["n"]
         elif "n" in j:
@@ -194,6 +199,17 @@ class Phone:
                 self.state["path"]["points"] += j["v"]
         elif "id" in j:
             self.answers[j["id"]] = j
+
+    async def drive(self, ahead, turn, seconds, late=0.0):
+        """Holds the button: a word every 0.1 s. Returns the refusals."""
+        before, end = set(self.answers), time.monotonic() + seconds
+        while time.monotonic() < end:
+            self._id += 1
+            await self.ws.send_json({"id": self._id, "do": "drive", "ahead": ahead, "turn": turn, "at": self.now + time.monotonic() - self.heard - late})
+            t = time.monotonic() + 0.1
+            while time.monotonic() < t:
+                await self.hear(0.02)
+        return [a["why"] for i, a in self.answers.items() if i not in before]
 
     async def until(self, ok, seconds=10):
         end = time.monotonic() + seconds
@@ -593,6 +609,144 @@ async def serving(h):
     for s in sites:
         await s.start()
     return runner, [s._server.sockets[0].getsockname()[1] for s in sites]
+
+
+# ---------------------------------------------------------------- looking through its cameras, and driving by hand
+def test_the_driver_keeps_off_everything(robot_model):
+    """Random driving among blocks with the real robot model: nothing is ever touched, no zone entered, and silence stops it."""
+    from homebot.app.drive import AHEAD, ROOM, SILENT_S, Driver
+    from homebot.app.zones import Zones
+
+    boxes = [(1.2, 0.0), (-0.3, 1.5), (-1.6, -0.2), (0.4, -1.4)]
+    edge, half = np.array([[x, y] for x in np.linspace(-0.585, 0.07, 9) for y in np.linspace(-0.277, 0.277, 9)]), 0.15
+
+    def room(p):
+        q = edge @ np.array([[np.cos(p[2]), np.sin(p[2])], [-np.sin(p[2]), np.cos(p[2])]]) + np.asarray(p)[:2]
+        return {f"box {k}": float(np.hypot(*np.maximum(np.abs(q - b) - half, 0).T).min()) for k, b in enumerate(boxes)}
+
+    now = [0.0]
+    z = Zones()
+    z.add([[0.8, 0.9], [2.0, 0.9], [2.0, 2.0], [0.8, 2.0]], "drop", "stairs")
+    guard = z.guard(edge)
+    d = Driver(None, near=lambda p: {k: v for k, v in room(p).items() if v < ROOM}, edge=lambda p: bool(np.abs(p[:2]).max() > 1.9), clock=lambda: now[0])
+    p, dt, rng, why = np.zeros(3), 0.01, np.random.default_rng(1), set()
+    for n in range(400):
+        if n % 20 == 0:  # elsewhere, in the clear
+            d.v = d.w = 0.0
+            while True:
+                p = np.r_[rng.uniform(-1.8, 1.8, 2), rng.uniform(-3, 3)]
+                if min(room(p).values()) > 0.05 and guard.room(*p)[0] > 0.05:
+                    break
+        a, w = rng.uniform(-1, 1, 2) * rng.integers(0, 2, 2)
+        for k in range(150):
+            now[0] += dt
+            if k % 10 == 0:
+                d.tell(a, w)
+            v = d.speed(p, now[0], dt, guard)
+            assert np.hypot(*v[:2]) <= AHEAD + 1e-9
+            p = p + np.array(v) * dt
+            assert min(room(p).values()) > 0.005 and guard.room(*p)[0] > -0.005 and np.abs(p[:2]).max() < 1.91
+            why.add(d.why)
+    assert {"\"stairs\"", "furniture or a wall"} <= why and any("box" in str(x) for x in why)
+    d.near, d.edge = lambda p: {}, lambda p: False
+    for k in range(100):  # at full speed, and then the phone is gone
+        now[0] += dt
+        d.tell(1, 0)
+        p = p + np.array(d.speed(p, now[0], dt)) * dt
+    t, at = now[0], p
+    while d.moving:
+        now[0] += dt
+        p = p + np.array(d.speed(p, now[0], dt)) * dt
+    assert now[0] - t < SILENT_S + 0.3 and np.hypot(*(p - at)[:2]) < 0.09
+    d.tell(float("nan"), 5)
+    assert d.want == (0.0, 1.0)
+
+
+def test_look_and_drive(folder):
+    async def go():
+        async with Running(folder) as r:
+            p, q = await r.phone(), await r.phone()
+            assert "switched on" in (await p.drive(1, 0, 0.2))[0]  # nothing runs yet
+            assert (await p.ask("wake"))["ok"]
+            await p.until(lambda s: s["robot"]["state"] == "standing")
+            # pictures come only to the phone that watches
+            assert (await p.ask("watch", cam="head_cam"))["ok"]
+            await p.hear(1.0), await p.drive(0, 0, 1.0)
+            assert len(p.pictures) >= 4 and not q.pictures
+            head, jpg = p.pictures[-1].split(b"\n", 1)
+            head = json.loads(head)
+            assert jpg[:2] == b"\xff\xd8" and head["cam"] == "head_cam" and head["n"] == r.hub.pictures[-1]["n"] and "picture" not in json.dumps(r.hub.state)
+            await p.ask("watch", cam=None)
+            await p.drive(0, 0, 0.3)
+            n = len(p.pictures)
+            await p.drive(0, 0, 0.5)
+            assert len(p.pictures) == n
+
+            # it drives while the button is held, and not after
+            x = p.state["robot"]["at"][0]
+            assert await p.drive(1, 0, 1.0) == [] and p.state["robot"]["at"][0] > x + 0.1 and p.state["robot"]["driving"]
+            assert "Another phone" in (await q.drive(-1, 0, 0.3))[0]
+            await p.until(lambda s: not s["robot"]["driving"], 2)
+            at = p.state["robot"]["at"]
+            await p.drive(0, 0, 0.5)
+            assert p.state["robot"]["at"] == at
+            assert "too slow" in (await p.drive(1, 0, 0.5, late=2.0))[0]  # words that were held up on the way
+            assert p.state["robot"]["at"] == at
+            await p.drive(1, 0, 6.0)
+            assert p.state["robot"]["blocked"] == "a wall"
+
+            # a chore that moves can't be steered, one that is paused can, and goes on only from where it was
+            assert (await p.ask("start", chore="pretend"))["ok"]
+            await p.until(lambda s: s["robot"]["state"] == "working")
+            assert "Pause the chore first" in (await p.drive(1, 0, 0.3))[0]
+            await p.ask("pause")
+            await p.until(lambda s: s["robot"]["state"] == "paused")
+            at = np.array(p.state["robot"]["at"])
+            while (e := np.abs(np.array(p.state["robot"]["at"]) - at).max()) < 0.06:
+                await p.drive(-1, 0, 0.2)
+                await p.drive(0, 1, 0.1)
+            await p.until(lambda s: not s["robot"]["driving"], 2)
+            no = await p.ask("resume")
+            assert e > 0.05 and not no["ok"] and "You drove it away" in no["why"]
+            assert (await p.ask("abort"))["ok"]
+            await p.until(lambda s: s["robot"]["state"] == "standing")
+            assert (await p.ask("dock"))["ok"]
+            await p.until(lambda s: s["robot"]["state"] == "docked", 40)
+
+    asyncio.run(go())
+
+
+def test_strangers_neither_look_nor_drive(folder):
+    """The open page in the Wi-Fi, which anybody there can load."""
+    async def go():
+        h = hubs.Hub(folder, pretend=True)
+        assert not (await h.do({"do": "wake"}, None))["ok"]
+        with pytest.raises(hubs.Refused, match="paired"):
+            h.steer({"ahead": 1, "turn": 0, "at": h.clock()}, object(), None)
+        assert "watch" not in hubs.OPEN and "drive" not in hubs.OPEN
+
+    asyncio.run(go())
+
+
+def test_a_touched_point_is_a_line_in_the_home(robot_model):
+    import mujoco
+
+    from homebot.app.cameras import Cameras, line_of
+
+    m, d = robot_model, mujoco.MjData(robot_model)
+    mujoco.mj_forward(m, d)
+    out = []
+    c = Cameras(m, d, out.append)
+    assert {"head_cam", "base_cam", "r_wrist_cam", "l_wrist_cam"} <= set(c.names)
+    c.ask("head_cam"), c.look()
+    for _ in range(200):
+        if out:
+            break
+        time.sleep(0.05)
+    pic = out[0]["picture"]
+    lens, way = line_of(pic, 0.5, 0.5)
+    assert np.allclose(lens, d.camera("head_cam").xpos, atol=1e-3) and np.allclose(way, -d.camera("head_cam").xmat.reshape(3, 3)[:, 2], atol=1e-3)
+    assert pic["w"] == 640 and line_of(pic, 0.5, 0.0)[1][2] > way[2]  # the upper edge looks higher
 
 
 def test_camera_lines_follow_the_head(monkeypatch):

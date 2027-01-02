@@ -147,8 +147,8 @@ def chair_item(room, name) -> dict:
         "location": {"room": "dining", "place": "at the table", "frame": "world", "pos": [*map(float, f.xy), 0.0], "yaw_deg": math.degrees(f.yaw), "known": True},
         "spots": {"hall": {"pos": [*at, 0.0], "tolerance_m": 0.12}, "home": {"pos": [*map(float, f.xy), 0.0], "yaw_deg": math.degrees(f.yaw)}},
         "uses": ["sitting"], "half_size_m": [0.212, 0.21],
-        "grasp_points": {"back_left": {"pos": [-0.20, 0.13, 0.870], "approach": [0, 0, -1], "opening": [1, 0, 0]},
-                         "back_right": {"pos": [-0.20, -0.13, 0.870], "approach": [0, 0, -1], "opening": [1, 0, 0]}},
+        "grasp_points": {"back_left": {"pos": [-0.20, 0.13, 0.870], "approach": [0, 0, -1], "opening": [1, 0, 0], "thickness_m": 0.024},
+                         "back_right": {"pos": [-0.20, -0.13, 0.870], "approach": [0, 0, -1], "opening": [1, 0, 0], "thickness_m": 0.024}},
         "limits": ["Look that nobody and nothing (a cat) is on it or under it before moving it."],
     }
 
