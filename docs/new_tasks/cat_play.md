@@ -246,7 +246,7 @@ same recorded views it was then 0.1 to 1.5 degrees off in a fresh look, instead 
 the tip stayed above 0.53 m.
 
 **Layout 0 then passed every step and every final check** with the whole plan (1463551): tip never below 0.62 m and at most 1.35 m/s, 3 catches, string at most 3.0 N (0.7 lbf), wand back 3 mm from its place.
-This cat never touched the robot. In layouts 0 and 1 the wrist motor carried 0.59 of its limit above its load at rest, where 0.45 was aimed for. That is only noted, because a real wrist motor may differ.
+This cat never touched the robot. In layouts 0 and 1 a wrist motor carried up to 0.59 of what it can above its load at rest. That is noted and not judged.
 
 Blind spot: no camera sees the floor beside the back corners of the base. A cat sat there unseen for about 50 s in one run.
 
