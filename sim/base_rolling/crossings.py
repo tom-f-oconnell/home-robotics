@@ -126,7 +126,7 @@ def rug(robot, base, sink, edge, turn=False):
         return r["result"], r["torque"]
     m, d = w.build(robot, base, sink=sink)
     motors = [m.actuator(n).id for n in ("fr_motor", "fl_motor")]
-    v = 0.5 * w.FRONT_Y / w.BASES[base].front_r  # half a radian a second
+    v = 0.5 * w.BASES[base].front_y / w.BASES[base].front_r  # half a radian a second
     d.ctrl[motors] = [v, -v]
     mujoco.mj_step(m, d, 3000)
     t = []

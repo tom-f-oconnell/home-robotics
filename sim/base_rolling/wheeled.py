@@ -36,6 +36,7 @@ class Base:
     front_r: float = FRONT_R
     y: float = 0.2125  # m, swivel axis to the middle
     torque: float = 7.0  # N·m, most each front motor gives (published for a similar 5.5 in one)
+    front_y: float = FRONT_Y
 
 
 # The pivoting axle is as designed in robot/cad/rear_axle. With 6 in casters it needs the robot's
@@ -48,6 +49,8 @@ BASES = {
     "both_8in": Base(0.1016, 0.051, 0.067, -0.571, pivot=True, y=0.1765, k=50e3),  # 8 in air-filled
     # not asked for, for comparison: 6.5 in (170 mm) hub motors in front, stock casters
     "front_170": Base(0.0625, 0.033, 0.035, -0.4725, front_r=0.085, torque=18.0),
+    # our own base (robot/cad/mast): 6.5 in hub motors, 5 in casters on a pivoting beam. Its robot has the battery and the rest in its own weight
+    "own": Base(0.0625, 0.033, 0.035, -0.5484, pivot=True, y=0.1765, front_r=0.084, torque=18.0, front_y=0.25),
     "front_170_both": Base(0.0762, 0.032, 0.041, -0.571, pivot=True, y=0.1765, front_r=0.085, torque=18.0),
 }
 
@@ -82,7 +85,10 @@ def build(robot: str, base: str, terrain=(), cargo="full", mu=0.7, torque=None, 
     body = s.body("base_link")
     body.add_freejoint(name="base")
 
-    extra = [(CARGO[cargo], ((CARGO_POS[0] if cargo_x is None else cargo_x),) + CARGO_POS[1:], 0.15)]
+    own = variants.ROBOTS[robot].own
+    if own:
+        body.mass -= 11.4  # its wheels, casters and axle, which are added below
+    extra = [] if own else [(CARGO[cargo], ((CARGO_POS[0] if cargo_x is None else cargo_x),) + CARGO_POS[1:], 0.15)]
     if variants.ROBOTS[robot].lift_extra:
         extra.append((*TALL_EXTRA, 0.15))
     for i, (mass, pos, size) in enumerate(extra):
@@ -112,8 +118,8 @@ def build(robot: str, base: str, terrain=(), cargo="full", mu=0.7, torque=None, 
                     friction=[mu, 0.002, 0.0001], condim=4, solref=solref, solimp=solimp, rgba=[.1, .1, .1, 1])
 
     up = b.front_r  # height of the front axle; the body frame has its floor at z = 0
-    for n, y in (("fr", -FRONT_Y), ("fl", FRONT_Y)):
-        tyre(body, n, [0, y, FRONT_R], b.front_r, FRONT_W, 2.0, 200e3)
+    for n, y in (("fr", -b.front_y), ("fl", b.front_y)):
+        tyre(body, n, [0, y, b.front_r if own else FRONT_R], b.front_r, FRONT_W, 2.7 if own else 2.0, 200e3)
         act(f"{n}_motor", f"{n}_roll")
     rear = body
     if b.pivot:
@@ -121,7 +127,7 @@ def build(robot: str, base: str, terrain=(), cargo="full", mu=0.7, torque=None, 
         rear.add_joint(name="axle_pivot", axis=[1, 0, 0], range=[-AXLE_STOP, AXLE_STOP], limited=True,
                        damping=1.0, frictionloss=0.3, armature=0, solref_limit=[0.02, 1])
         rear.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, size=[.03, .26, .015], mass=2.5, contype=0, conaffinity=0)
-    drop = up - FRONT_R  # bigger front wheels lift the front only
+    drop = 0.0 if own else up - FRONT_R  # bigger front wheels lift the front only
     off = np.array([b.x, 0, 0.211]) if b.pivot else np.zeros(3)
     for n, y in (("rr", -b.y), ("rl", b.y)):
         fork = rear.add_body(name=f"{n}_fork", pos=np.array([b.x, y, b.caster_r]) - off)
