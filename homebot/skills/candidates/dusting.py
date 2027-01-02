@@ -611,6 +611,12 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
                 r2 = set_back(ctx, k, other)
             moved[k] = r2.outputs.get("off_mm") if r2.ok else r2.failure
             checks.append(Check(f"{k}_back", r2.ok, moved[k], source="robot"))
+        cov = ctx.memory["dusting"][name]
+        waited = sum(m2 for k, m2 in cov.blocked_by().items() if k in out)  # dust under the things where they waited
+        if waited >= 0.01 and other not in ctx.memory.get("held", {}):
+            res = dust_tops(ctx, [name], hand, tool, rest=True)
+            if res.failure and "dropped" in res.failure:
+                return res
         tuck(ctx, hand)
         cov = ctx.memory["dusting"][name]
         for k, (why, m2) in why_not.items():
