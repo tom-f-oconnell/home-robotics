@@ -147,6 +147,10 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
         for h in r.hands:
             r.close_gripper(h)
         checks = holding_checks(ctx, item, r.hands)
+        for h, name in (("left", left_point), ("right", right_point)):  # fingers that feel the item but closed further than it is thick have only its edge, and slip off
+            thick, wide = entry["grasp_points"][name].get("thickness_m"), float(r.gripper_opening(h))
+            if thick:
+                checks.append(Check(f"{h}_grips_all_of_it", wide > 0.6 * thick, round(wide, 3), thick, "robot", "how far apart the fingers stopped (m)"))
         if all(c.passed for c in checks):
             break
         ctx.note("a hand missed it", again=again, missed=[c.name for c in checks if not c.passed])
