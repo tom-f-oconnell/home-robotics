@@ -58,7 +58,7 @@ bolts = { v = { circle = 14.0, n = 4, thread = "M3" }, by = "arms", why = "the S
 
 [hand]
 # From the wrist's middle; x points down when the hand is level and joint 6 reads 0
-tcp_z = { v = 190.0, by = "hands", why = "the point between the fingertips that the chores aim; they have always used this reach" }
+tcp_z = { v = 195.0, by = "hands", why = "the point between the fingers that the chores aim. The tips reach 15 mm beyond it, as in every hand so far: many chores count on that" }
 tcp_x = { v = 72.0, by = "hands", why = "how far it sits to the side of joint 6's axis: room for the wrist camera above the fingers" }
 open_each = { v = 63.0, by = "hands", why = "travel of each finger, as drawn. Mugs need 120 mm in all, the thickest book 118" }
 force_each = { v = 20.0, by = "hands", why = "N, for hours; 40 for a few seconds" }

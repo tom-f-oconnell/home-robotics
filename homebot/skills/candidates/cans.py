@@ -10,12 +10,12 @@ import numpy as np
 
 from homebot import looking, outlines
 from homebot.core import Check, SkillResult, skill
-from homebot.robot import SelfContactRefused, rot_about, slerp, tcp_frame
+from homebot.robot import SelfContactRefused, rot_about, slerp, tcp_frame, variants
 from homebot.skills.manipulation import (_tool_hand_pose, after_closing_checks, carried_bodies, drive, grasp_tcp, holding_checks,
                                          item_bodies, item_grasp_rel, park_idle)
 
 UP = np.array([0.0, 0.0, 1.0])
-FINGER_MIDDLE = 0.006  # m: the fingertips are not centred on the grasp point; so far off, along the hand's x
+FINGER_MIDDLE = -variants.FINGER_X  # m: the fingertips are not centred on the grasp point; so far off, along the hand's x
 RADII = (0.38, 0.46, 0.54, 0.62, 0.70)
 
 
@@ -220,7 +220,6 @@ def _tip_ways(r, h, spot, R, toe, fwd, deg, base):
 
 def _front() -> float:
     """m from the base's origin to its front"""
-    import variants
     return variants.CHASSIS[0][1]
 
 

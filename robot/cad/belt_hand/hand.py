@@ -30,8 +30,8 @@ OUT = HERE / "print"
 IMG = HERE.parents[2] / "docs" / "img"
 
 # --- where things have to be (requirements.md) ----------------------------------------------------
-TCP_Z, ROLL_X = 190.0, 72.0
-TIP_Z = TCP_Z + 20.0
+TCP_Z, ROLL_X = 195.0, 72.0
+TIP_Z = TCP_Z + 15.0                                # the chores count on fingertips 15 mm beyond the point they aim
 OPEN = 126.0                                        # between the pads, fully open
 WRIST_Z, NECK = 30.0, 14.0                           # the wrist horn's outer face, which the arm has to bring here, and the room above it
 

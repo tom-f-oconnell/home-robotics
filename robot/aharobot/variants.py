@@ -46,6 +46,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.append(str(HERE.parent / "own"))
 OWN = os.environ.get("HOMEBOT_OWN", "0") == "1"  # our own robot in place of tall_onepost
 GRIPPERS = ("stock", "flat_pads", "grooved_pads", "wide_flat_pads", "wide_250", "wide_low", "far_tips", "clothes_jaws", "belt_hand")
+OWN_HAND = OWN or os.environ.get("HOMEBOT_HAND") == "belt_hand"
+TIP = 0.015  # m the fingertips reach beyond the TCP, on every hand
+FINGER_X, FINGER_HALF = (0.0005, 0.0155) if OWN_HAND else (-0.006, 0.010)  # m, along the TCP's x: middle of the fingers' width, and half of it
 WIDE = ("wide_flat_pads", "wide_250", "wide_low", "far_tips")  # those that go round a bowl
 GRIP_MU = float(os.environ.get("HOMEBOT_GRIP_MU", 0)) or None  # friction of all fingers and pads on everything, e.g. 0.5 for wet ones
 # A small lip on one finger of the right hand, to reach under the rim of an upside-down bowl and tip it up
@@ -94,8 +97,8 @@ ROBOTS = {
     "tall_onepost_tray": Robot("aharobot.xml", lift_extra=0.35, riser=0.45, riser_arms="l", tray=True),
     "pitch_onepost_tray": Robot("aharobot_pitch.xml", arms="pitch", riser=0.45, riser_arms="l", tray=True),
     "pitch_noyaw": Robot("aharobot_pitch_noyaw.xml", arms="pitch"),
-    "own": Robot("", own=True),
-    "own_tray": Robot("", own=True, tray=True),
+    "own": Robot("", own=True, riser=0.45, riser_arms="l"),
+    "own_tray": Robot("", own=True, riser=0.45, riser_arms="l", tray=True),
 }
 if OWN:
     ROBOTS |= {"tall_onepost": ROBOTS["own"], "tall_onepost_tray": ROBOTS["own_tray"]}
@@ -154,8 +157,9 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
     if gripper not in GRIPPERS:
         raise ValueError(f"gripper must be one of {GRIPPERS}")
     if r.own:
-        if lift_extra or riser:
+        if (lift_extra, riser, riser_arms or "l") != (0.0, r.riser, "l"):
             raise ValueError("the own robot's lifts and post are in robot/own/sizes.toml")
+        riser = 0.0  # its model has it already
         import model as own_model  # robot/own
         if gripper in WIDE:
             raise ValueError("the own robot's hands open to 126 mm; there is no wider one yet")

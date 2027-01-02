@@ -63,7 +63,7 @@ Chores that use one hand at a time need neither, but the idle arm would rise and
 
 ## Where the numbers come from
 
-- **Kept because chores count on them:** joint names, zeros, ranges, the reach from the wrist to the fingertips (190 and 72 mm), heights. These say what the robot does, not what its parts look like.
+- **Kept because chores count on them:** joint names, zeros, ranges, the reach from the wrist to the point between the fingers (195 and 72 mm; the tips are 15 mm further), heights. These say what the robot does, not what its parts look like.
 - **Chosen here:** the lengths of the arm from whole pieces of bought profile and the reach that shelves and dishwasher racks need; outsides from the bought parts inside.
 - **Bought parts:** servo 45.2 x 24.7 x 35 mm, 55 g, 30 kg·cm stalled and 10 rated at 12 V ([data sheet](https://core-electronics.com.au/attachments/uploads/sts3215-smart-servo-datasheet-translated.pdf), [Seeed](https://files.seeedstudio.com/Bazaar/product_pdf/108090003.pdf)). The older model used 35 kg·cm.
 - **Not used:** AhaRobot's CAD, meshes or pictures of its parts.

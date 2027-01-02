@@ -3,12 +3,12 @@
  "tcp": [
   0,
   0,
-  0.19
+  0.195
  ],
  "roll_axis_x": 0.072,
  "wrist_face_z": 0.03,
  "travel": 0.063,
- "tip_past_tcp": 0.02,
+ "tip_past_tcp": 0.015,
  "wrist_bolts": {
   "screw": "M3",
   "count": 4,

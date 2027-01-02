@@ -28,7 +28,7 @@ fingertips are from the wrist. All chore numbers come from simulation, not from 
 | Thin tips | at most about 9 mm with the pad, chamfered | 27 mm between plates, 11 mm behind a real dishwasher handle |
 | Narrow across the opening | as narrow as the travel allows | Two hands side by side when folding, things near walls on the floor |
 | Slim the other way | within about 40 mm of the hand's middle | Sinks, and low things taken from the front |
-| Fingertips from the wrist | 190 mm out, 72 mm to the side of the roll axis | Every chore's reach was planned with this. The offset isn't useful in itself and could go with a new arm |
+| Fingertips from the wrist | 195 mm out to the point that chores aim, and 15 mm more to the tips; 72 mm to the side of the roll axis | The chores count on the 15 mm. The offset isn't useful in itself and could go with a new arm |
 
 ## Weight, camera, markers
 
