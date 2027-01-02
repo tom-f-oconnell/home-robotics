@@ -294,7 +294,7 @@ in the first try of layout 12 (see below). Layouts 1 and 2 were used while build
 
 | Told where things and rugs are | Of the open hard floor | Passed every check |
 | --- | --- | --- |
-| Layouts 14, 15, 16 | 57, 41, 51% | 3 of 3 |
+| Layouts 14, 15, 16 | 57, 41, 51% | 3 of 3, one of them (15) at the second try, with the fix for the elbow below |
 
 | By camera | Of the open hard floor | Of the planned floor | Passed every check |
 | --- | --- | --- | --- |
@@ -303,7 +303,7 @@ in the first try of layout 12 (see below). Layouts 1 and 2 were used while build
 | Layout 2 | 9% | under 90% | no: lost the mop, touched itself |
 | Layouts 21, 22, 23 | 0% | nothing planned | 0 of 3: took the whole floor for carpet, or stopped after seeing 79% of it |
 | Layouts 24, 25, 26, after fixing that | 8, 21, 18% | 90, 62, 97% | 0 of 3: 89.8% where 90 are needed; lost the mop twice |
-| Layouts 27, 28, 29, with every fix | running | | |
+| Layouts 30, 31, 32, new again, after fixing what 21 to 29 turned up | 25% and 21% in layouts 30 and 32, layout 31 not known | 93 and 95% | **2 of 3.** In layout 31 the left hand pressed on the right arm in the second round. That run was cut off 1 spot before its end, when the computer ran out of memory |
 
 By camera the robot plans far less floor, because all that is doubtful, and a margin round it, stays dry. It also finds few places where a spray is sure to miss every doubtful patch, so much of
 what it mops gets only the liquid that is in the pad: in layout 1 the spray itself reached a fifth of the mopped floor.
@@ -331,6 +331,8 @@ Two batches of layouts that hadn't been looked at before, all fixed since:
 | By camera the hand pressed on a wall with 83 N (19 lbf), which pushed it up the handle to the end, and nothing worked after that (layout 27) | The simulated walls were made solid up to 2.4 m that day, and the plan still took them to end at 1 m, just below the hand | The plan has full-height walls too. The share of the floor stays about the same |
 | The hand swept through the wall behind the mop with 183 N (41 lbf) on its way to the grip (exact positions, layout 29) | The same wall, and a straight line from the folded arm | The arm takes a planned way, as it already did by camera |
 | A chair tipped over while it was pulled (by camera, layout 29) | One hand had only the edge of its back: both fingers felt it, but had closed to 7 mm on a board of 24 | It checks how far the fingers closed, and grips again |
+| An elbow pressed on the door frame with 20 N (4.5 lbf) while the chair came back (exact positions, layout 15) | The route kept room for base, chair and hands, not for the elbows | It keeps the elbows clear of walls too |
+| "Mop hung up" and "chair back" in camera runs were judged by what the robot believed | `film.py` called the checks without the switch to the simulator's state | Fixed, and the saved runs scored again from where things really ended: no verdict of a whole run changed, except that layout 32 passes. Floor, wheels and carpet were always judged on the real state |
 | A chair dragged along by one hand | The other had missed it | It lets go, looks again and tries once more |
 | A chair left half way | Turning with a chair in both hands takes longer since hands that stick out move slowly | More time |
 
