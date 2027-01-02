@@ -382,6 +382,10 @@ def plan(ctrl, options, first, ignore, stats, tries=600, keep=5, seed=0, held=Fa
                 ok = False
                 bump(f"hit at pose {i}: {hits[0][0]} on {hits[0][1]}")
                 break
+            if any(near_itself(ctrl, d2, qi) for qi in path):
+                ok = False
+                bump(f"arm folds into itself at pose {i}")
+                break
             touched = [h for h in (near_shelf(qi, i <= first) for qi in path) if h]
             if touched:
                 ok = False
@@ -478,6 +482,27 @@ def drive_on(ctrl, base, item=None, speed=0.4, **old) -> None:
     g.drive_base(ctrl, *base, speed=speed, **old)
 
 
+def near_itself(ctrl, d2, q, spare=0.006) -> bool:
+    """Whether two parts of the robot are within `spare` m of each other with the arm at q and everything else as in d2 (scratch data)."""
+    d2.qpos[ctrl.qadr[S]] = q
+    return ctrl.self_check is not None and ctrl.self_check.gap(d2)[0] < spare
+
+
+def folds_into_itself(ctrl, q, spare=0.006) -> bool:
+    """Whether the arm's straight joint move to q (the lift first, if it goes up) brings two parts of the robot within `spare` m of each other."""
+    d2 = mujoco.MjData(ctrl.m)
+    d2.qpos[:] = ctrl.d.qpos
+    adr = ctrl.qadr[S]
+    a = d2.qpos[adr].copy()
+    b = np.r_[max(q[0], a[0]) if q[0] > a[0] + 0.05 else a[0], a[1:]]
+    for q0, q1 in ((a, b), (b, np.asarray(q))):
+        for t in np.linspace(0, 1, 2 + int(np.abs(q1 - q0).max() / 0.06))[1:]:
+            d2.qpos[adr] = q0 + t * (q1 - q0)
+            if ctrl.self_check.gap(d2)[0] < spare:
+                return True
+    return False
+
+
 def raise_to(ctrl, q, seconds):
     """Big move through free space, planned if there is a planner; then wait for the lift: it
     climbs only about 0.2 m/s, and driving in early puts the dish under the shelf."""
@@ -492,6 +517,8 @@ def raise_to(ctrl, q, seconds):
     if np.abs(np.array([ctrl.d.ctrl[a] for a in ctrl.aids[S]]) - q).max() < 0.02:  # done on the way (drive_raising)
         return wait()
     if ctrl.planner and ctrl.planner.move(S, q):
+        return wait()
+    if ctrl.planner is None and folds_into_itself(ctrl, q) and ArmPlanner(ctrl).move(S, q):
         return wait()
     if q[0] > ctrl.d.qpos[lift] + 0.05:  # lift first, arm still: a folding arm can catch under the head's mount
         q1 = ctrl.d.qpos[ctrl.qadr[S]].copy()

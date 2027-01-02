@@ -98,15 +98,21 @@ Exact positions, arms in the position they had before the touch sensor mounts. R
 
 **With 40 N (9 lbf) a finger, friction 0.7 is enough** for the dishwasher (2 of 2) and the wet food (2 of 2).
 
-Whole loads, pieces in place, over the layouts run so far (not the same ones in every row, so don't compare rows closely):
+Whole loads, pieces in place, layouts 2 to 5:
 
-| Hand | Unchanged | Full finger force | And friction 0.5 | And 0.35 |
+| Hand | Unchanged | 20 N (4.5 lbf) a finger | And friction 0.5 | And 0.35 |
 | --- | --- | --- | --- | --- |
-| Wider | 76 of 80 | 55 of 62 | 57 of 62 | 16 of 21 |
-| Two stock, no bowls | 72 of 74 | 66 of 74 | 57 of 58 | 38 of 38 |
+| 18 cm wider, flat pads, without its bowls | 74 of 74 | 69 of 74 | 73 of 74 | 57 of 74 |
+| The same hand's bowls | 2 of 6 | 4 of 6 | 1 of 6 | 0 of 6 |
+| Two stock | 72 of 74 | 66 of 74 | 73 of 74 | 54 of 54 (three layouts) |
 
-- **Nearly all misses are "no free way to put it there"** and not slips. One stock run lost 8 of 20 that way, so a few pieces more or less say little.
-- **The slips are bowls:** at friction 0.5 the wider hand dropped four while driving, over three layouts.
+- **At friction 0.35 the flat pads can't pull the upper rack out.** They failed in all four layouts, and 16 of the 17 lost pieces were meant for that rack. Two fingers at 20 N (4.5 lbf) and friction 0.35 hold 14 N (3.1 lbf) at most; the simulated rack takes 15 N (3.4 lbf) to roll.
+- **The stock fingers are at the same limit** and got by on their shape: one presses on the rim's wire at a slant and so partly hooks it, where the pad lies flat on it. With an empty dishwasher and other ways to hold the rack, they failed at 0.35 too. Every layout here pulls the rack the same way, so these four layouts are one test and not four.
+- **Flat pads on the stock width fail the same way** (one layout). It is the pads, not the width.
+- **With 40 N (9 lbf) a finger the padded hand got the rack out** at 0.35, on the second try (one run). Hooking a finger behind the rack's front instead of pinching it should need hardly any friction; that isn't built.
+- **Bowls slip by themselves:** at 0.5 five of six were dropped while driving, and at 0.35 five of six slipped while being picked up.
+- **Sometimes the lower rack doesn't go in, whatever the friction.** In two of eight logs at 0.35 the first push stopped after about 10 cm, 42 to 43 cm short. The padded hand got it in on its second try. The stock hand, on layout 3, failed three times, so the upper rack never came out, the same kinds of pieces were lost, and the run hit its 3 hour limit (it isn't in the table). The stock run on layout 3 at normal friction lost the same kinds of pieces (12 of 20 in place), perhaps for the same reason; its log hasn't been checked. **Cause unknown:** replayed three times on that layout, and in four pushes of empty racks, the lower rack went in every time.
+- **The other misses are nearly all "no free way to put it there".**
 
 ## Running it
 

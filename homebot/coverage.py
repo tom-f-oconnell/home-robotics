@@ -51,7 +51,8 @@ class Mop:
     set_down_angles: float = math.radians(13)  # the hand can only reach that far out within this much of straight ahead
     near: float = 0.66  # the last sweeps pull the head in to about here (pulling cannot jam)
     spray: tuple = (1.50, 0.24)  # how far from the shoulder a spray lands, and half its width there
-    short: float = 0.07  # the head ends up this much short of where a stroke aims (the handle gives in the fingers)
+    short: float = 0.025  # the head may end up this much short of where a stroke aims, after the robot has looked and leant further
+    past: float = 0.05  # ...or this much past it: kept in mind for wet floor and carpet
     carry: tuple = (0.07, 0.42, -0.30, 0.28)  # what is in front of the base while driving (x0, x1, y0, y1)
     lead: float = 0.50  # how far the hand may go past a stroke's angle to bring the head round to it (rad)...
     swing: tuple = (math.radians(-74), math.radians(41))  # ...but never beyond these angles
@@ -124,10 +125,11 @@ def wheel_points(base) -> np.ndarray:
 
 class FloorPlanner:
     def __init__(self, room, mop: Mop | None = None, size: float = 0.05, hall: float = 1.6, margin: float = 0.05,
-                 zone=None, wet_margin: float = 0.02, strokes: bool = True):
+                 zone=None, wet_margin: float = 0.02, strokes: bool = True, soft=None):
         """zone: optional fn(points (n, 2)) -> mask of the floor to do (default: the whole
         room). hall: how far out through the doorway (metres past the wall) the base may go.
-        strokes=False: only for route(), which is much quicker to set up."""
+        strokes=False: only for route(), which is much quicker to set up. soft: optional fn(points (n, 2)) -> mask of
+        the floor that must stay dry (carpet, rugs, and whatever may be): no stroke or spray comes near, and the base goes round it if it can."""
         self.room, self.mop, self.size = room, mop or Mop(), size
         self.margin, self.wet_margin = margin, wet_margin
         self.boxes = room.boxes()
@@ -143,6 +145,8 @@ class FloorPlanner:
         self.want = room.free_cells(self.cells, 0.0, legs=True)
         if zone is not None:
             self.want &= zone(self.cells)
+        self.soft = np.zeros(len(self.cells), bool) if soft is None else np.asarray(soft(self.cells), bool) & (self.want | (self.cells[:, 0] < -room.length / 2 - 0.05))
+        self.want &= ~self.soft  # (what furniture stands on is neither)
         self._lattice(x0, x1, y0, y1)
         if strokes:
             self._stations()
@@ -217,6 +221,8 @@ class FloorPlanner:
                         cols += cells
         self.ea, self.eb, self.ec = np.array(a), np.array(b), np.array(cost)
         self.E = sp.csr_matrix((np.ones(len(rows), np.float32), (rows, cols)), shape=(len(a), len(self.cells)))
+        if self.soft.any():  # the wet pad hangs over what the base drives over, and a loose rug can bunch up
+            self.ec = self.ec * (1 + 2 * ((self.E @ self.soft.astype(np.float32)) > 0))
 
     def _graph(self, wet):
         dry = (self.E @ wet.astype(np.float32)) == 0 if wet.any() else np.ones(len(self.ea), bool)
@@ -228,6 +234,12 @@ class FloorPlanner:
         d = np.hypot(self.poses[:, 0] - pose[0], self.poses[:, 1] - pose[1])
         d = d + 0.3 * np.abs((self.poses[:, 2] - pose[2] + np.pi) % (2 * np.pi) - np.pi) + 1e3 * ~self.ok
         return int(d.argmin())
+
+    def reachable(self, start) -> np.ndarray:
+        """Mask of the lattice poses there is a way to, with the floor dry."""
+        out = np.zeros(len(self.poses), bool)
+        out[breadth_first_order(self._graph(np.zeros(len(self.cells), bool)), self.node(start), directed=False, return_predecessors=False)] = True
+        return out
 
     def route(self, start, goal, wet=None):
         """Waypoints from start to goal with moves a differential drive can make, or None.
@@ -341,6 +353,8 @@ class FloorPlanner:
             for ang in m.fan:
                 ok = self._tool_clear(base, ang, rs)
                 n = len(rs) if ok.all() else int(np.argmin(ok))  # clear from the nearest point out to here
+                while n and self._wets_soft(base, ang, rs[n - 1]):
+                    n -= 1
                 if n and rs[n - 1] >= m.set_down + 0.05:
                     down = abs(ang) <= m.set_down_angles and self._upright_clear(base, [(ang, f) for f in np.arange(m.set_down, m.hand_near + m.step_in, -0.1)])
                     runs[-1].append(Stroke(float(ang), float(rs[0]), float(rs[n - 1]), down))
@@ -383,13 +397,25 @@ class FloorPlanner:
         self.S = S @ sp.diags(self.want.astype(np.float32))
         self.st_node = np.array(self.st_node)
 
+    def _wets_soft(self, base, ang, far) -> bool:
+        return self.soft.any() and bool(self.soft[self.stroke_cells(base, Stroke(ang, 0.50, far + self.mop.past), shrink=-0.08)].any())
+
+    def sprays(self, base, strokes) -> list:
+        """Mop.spray_angles, without those that could land on carpet."""
+        return [a for a in self.mop.spray_angles(strokes) if self.may_spray(base, a)]
+
+    def may_spray(self, base, angle) -> bool:
+        """Whether a spray at this angle from this spot stays clear of carpet."""
+        r, half = self.mop.spray
+        return not (self.soft.any() and self.soft[self.stroke_cells(base, Stroke(angle, 0.9, r + 0.05), shrink=0.0, half=half + 0.05)].any())
+
     def wet_cells(self, base, strokes) -> np.ndarray:
         """Mask of the floor that may be wet after working a spot: the strokes with some room for
         error, what the last sweeps drag in, and the spray, which lands beyond the strokes."""
         m, wet = self.mop, np.zeros(len(self.cells), bool)
         for q in strokes:
-            wet[self.stroke_cells(base, Stroke(q.angle, 0.50, q.far + m.short), shrink=-0.08)] = True
-        for a in m.spray_angles(strokes):
+            wet[self.stroke_cells(base, Stroke(q.angle, 0.50, q.far + m.past), shrink=-0.08)] = True
+        for a in self.sprays(base, strokes):
             wet[self.stroke_cells(base, Stroke(a, 0.9, m.spray[0]), shrink=0.0, half=m.spray[1])] = True
         return wet
 

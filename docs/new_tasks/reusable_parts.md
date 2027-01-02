@@ -22,6 +22,7 @@ For whoever develops a new task. Checked against the code on 2 January 2027. Aft
 | --- | --- | --- |
 | Pictures with the faults of real depth cameras | [`robot/vision/camera.py`](../../robot/vision/camera.py) | All camera runs. Real light and lenses only with `HOMEBOT_LIGHT` |
 | A robot that goes by what it has seen | [`homebot/eyes.py`](../../homebot/eyes.py) for skills, [`belief.py`](../../robot/aharobot/belief.py) for scripts | Cat chores, floor, washing, dishes, dishwasher. Its arm joints are known exactly unless [`sim/stress`](../../sim/stress/README.md) says otherwise |
+| The map of a home, and where things are in it | [`robot/mapping`](../../robot/mapping/README.md), [`homebot/home_objects.py`](../../homebot/home_objects.py) | Whole simulated houses: [home mapping](home_mapping.md). Lasting names such as `toaster-1`, notes on what couldn't be moved; `rugs.py` says which floor is soft |
 | Where the robot stands | [`robot/vision/landmarks.py`](../../robot/vision/landmarks.py) | Most camera runs. Needs a map of the furniture |
 | Dishes: on a counter, in a rack, bowls, leaning cutlery | [`locate.py`](../../robot/vision/locate.py), [`racks.py`](../../robot/vision/racks.py), [`bowls.py`](../../robot/vision/bowls.py), [`leaning.py`](../../robot/vision/leaning.py) | Known shapes only |
 | Loose things of unknown shape | [`robot/vision/floor.py`](../../robot/vision/floor.py) | Floor chore only |
@@ -35,6 +36,8 @@ For whoever develops a new task. Checked against the code on 2 January 2027. Aft
 | A scene for a homebot task | [`homebot/simple_env.py`](../../homebot/simple_env.py) | Most homebot tasks |
 | A furnished room, and things on its floor | [`sim/rooms`](../../sim/rooms) | Floor chores, mopping |
 | Household things: bowls, cans, sink, tap, trash can, switches, rags, cat | [`sim/household`](../../sim/household) | Each was made for one or two chores. Many sizes and frictions are guesses, named in the file |
+| Damp rags: taken from a box, dampened at the tap, soaped, wiped with, dropped in a tub on the tray, emptied into the hamper | [`rags.py`](../../homebot/skills/candidates/rags.py), with the rag in [`cloth.py`](../../sim/household/cloth.py) | Counters and dusting. The rag is a stiff fold with loose ends, and how much water it holds is a guess |
+| Small things moved aside and put back | [`set_aside.py`](../../homebot/skills/candidates/set_aside.py) | Counters and dusting. Only things listed as ones that move about |
 | A dishwasher with door, racks and button | [`sim/dishwasher_cycle`](../../sim/dishwasher_cycle/README.md) | Dish chores. The force to open the door is assumed |
 | Water | [`sim/household/water.py`](../../sim/household/water.py) | A count, not a fluid: no splashes |
 | Cloth that folds | [`sim/laundry_folding`](../../sim/laundry_folding/README.md) | **Least.** Seven faults found so far. The last: cloth stretched about ten times too easily (use `--stretch 10 --substeps 20`), so folding results on cloth are unconfirmed |
@@ -43,7 +46,7 @@ For whoever develops a new task. Checked against the code on 2 January 2027. Aft
 
 | If you need | Use | How far to trust it |
 | --- | --- | --- |
-| A failure when the robot touches itself | [`self_check.py`](../../robot/aharobot/self_check.py), built in | Every chore with a `Controller`. Simplified shapes: it may call a near miss a touch |
+| A failure when the robot touches itself | [`self_check.py`](../../robot/aharobot/self_check.py), built in | Every chore with a `Controller`. Shapes within about 15 mm, mostly 2: it may call a near miss a touch |
 | To know what the robot pressed on | The same file, and `no_stray_contact` in homebot tasks | What the hand holds is only reported |
 | Why runs failed, in one form, with the motion | [`failures.py`](../../robot/aharobot/failures.py) | New |
 | Many layouts, stopped early, failures grouped and with clips | [`tools/batch.py`](../../tools/batch.py) | New |
