@@ -165,7 +165,7 @@ def hand_R(heading):
     return duster_R(heading)  # the hand is taken to hold it straight; what is really so goes in through the held pose
 
 
-BENT = 0.2  # rad: a straighter elbow can fold to the other side on the way, and then the arm is stuck
+BENT = 0.1  # rad: with a straighter elbow to start from, the arm often can't follow the way in, and 0.2 reaches less far
 UNSEEN = 0.05  # m more room round a thing the camera hasn't found yet: it may stand that far from where it was
 
 
@@ -197,6 +197,7 @@ def things_on(ctx, name):
         p, R = ctx.world.pose(k)
         e, yaw = ctx.tools.get(k), math.atan2(R[1, 0], R[0, 0])
         room = UNSEEN if k not in getattr(ctx.world, "seen", {k: 0}) else 0.012 if e["kg"] < 0.3 else 0.006
+        room += 0.02 * (k in ctx.memory.get("put_back", ()))  # it stands where it belongs: a brush now would spoil that
         c, s = math.cos(yaw), math.sin(yaw)
         for (dx, dy), half, height, low in e.get("outlines") or [((0, 0), e["half_size_m"], e["height_m"], 0.0)]:
             tall = height + (0.02 if e["kg"] < 0.3 else 0.0)  # nor pass so low over a light thing that a sagging handle drags it along
@@ -666,9 +667,11 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
         cov = ctx.memory["dusting"][name]
         waited = sum(m2 for k, m2 in cov.blocked_by().items() if k in out)  # dust under the things where they waited
         if waited >= 0.01 and other not in ctx.memory.get("held", {}):
+            ctx.memory["put_back"] = set(out)
             res = dust_tops(ctx, [name], hand, tool, rest=True)
             if res.failure and "dropped" in res.failure:
                 return res
+        ctx.memory.pop("put_back", None)
         tuck(ctx, hand)
         cov = ctx.memory["dusting"][name]
         for k, (why, m2) in why_not.items():
