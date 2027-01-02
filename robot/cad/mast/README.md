@@ -23,7 +23,7 @@ The wheeled base, the mast with both arms' lifts, and the camera's head, drawn f
 | Height, lifts down, camera level | 1.92 m (1.94 m when it looks up) | at most 1.95 m |
 | Lift travel | 1,490 mm | 1,550 mm was asked: see [below](#what-is-different-from-before) |
 | Air under it | 50 mm | 50 mm |
-| Weight, with battery, weight plates and estimated arms | 74 kg (163 lb) | |
+| Weight, with battery, weight plates and [our arms](../arm/README.md) as drawn | 80 kg (176 lb) | |
 
 ### Does it stand?
 
@@ -31,11 +31,15 @@ The slope at which it falls over, both arms stretched out at the top with 1.5 kg
 
 | Weight plates | Forwards | Left | Right | Backwards | Driving, arms folded |
 | --- | --- | --- | --- | --- | --- |
-| none, 65 kg (143 lb) | 11 | 12 | 12 | 25 | 23 |
-| two of 5 lb | 12 | 13 | 13 | 26 | 25 |
-| **four of 5 lb (chosen)** | **14** | **13** | **14** | **27** | **26** |
+| none, 66 kg (146 lb) | 10 | 11 | 12 | 25 | 22 |
+| two of 5 lb | 11 | 12 | 13 | 25 | 24 |
+| four of 5 lb | 12.6 | 12.7 | 13 | 26 | 26 |
+| **six of 5 lb (chosen)** | **14** | **13** | **14** | **27** | **27** |
 
-A steel bar of 2.3 kg (5.1 lb) between the two rear beams makes up for the rails high up; without it, it falls forwards at under 13. That is as good as the [earlier base](../../../docs/base-layout.md). It is a static sum for a rigid robot: soft tyres, swaying and a push from a person aren't in it. Weigh the real robot before trusting it, and lower the arms before driving.
+**Four were enough** until [our own arms and hands](../arm/README.md) were drawn: each is about 0.35 kg (0.8 lb) heavier than what was assumed. The pictures here still show four.
+
+
+A steel bar of 2.3 kg (5.1 lb) between the two rear beams makes up for the rails high up. That is as good as the [earlier base](../../../docs/base-layout.md). It is a static sum for a rigid robot: soft tyres, swaying and a push from a person aren't in it. Weigh the real robot before trusting it, and lower the arms before driving.
 
 ### How stiff is it?
 
@@ -43,12 +47,12 @@ Beams, with both arms stretched and the lifts at the top. The arms themselves an
 
 | On a hard floor | This mast | Two bought 45 mm belt slides, tied together, with the same struts (sections guessed) |
 | --- | --- | --- |
-| Hand moves under 1.5 kg (3.3 lb), arms forwards / sideways | 1.3 / 2.2 mm | 2.5 / 1.5 mm |
-| Hand moves when pushed sideways with 20 N (4.5 lbf) | 3.9 mm | 27.5 mm |
-| Hands move when braking at 2.2 m/s² | 2.3 mm | 3.3 mm |
-| Slowest sway | 4.0 Hz | 2.0 Hz |
+| Hand moves under 1.5 kg (3.3 lb), arms forwards / sideways | 1.4 / 2.2 mm | 2.6 / 1.5 mm |
+| Hand moves when pushed sideways with 20 N (4.5 lbf) | 4.1 mm | 27.9 mm |
+| Hands move when braking at 2.2 m/s² | 2.5 mm | 3.7 mm |
+| Slowest sway | 3.8 Hz | 1.9 Hz |
 
-On tyres (stiffness guessed) the mast sways at 2.9 Hz, and 20 N (4.5 lbf) moves the hand 6.5 mm.
+On tyres (stiffness guessed) the mast sways at 2.8 Hz, and 20 N (4.5 lbf) moves the hand 6.7 mm.
 
 ### Is it strong enough?
 
@@ -60,15 +64,15 @@ By hand formulas. A crash is 200 N (45 lbf) level at the left hand, as high as i
 | Battery's hangers, jolt | 1.6x | Then they bend, they don't snap |
 | Foot plate's T-nuts, crash | 1.7x | **Their hold in a light profile is a guess: test one.** The robot would tip before this load is reached |
 | Axle clamp, motor at its peak | 1.9x | The flat on the axle against a set screw adds to it |
-| Wheel motor's axle, jolt | 2.3x | Its steel is a guess |
+| Wheel motor's axle, jolt | 2.2x | Its steel is a guess |
 | Rails' M5 screws, arm hits something | 2.7x | |
-| Everything else | 2.8x or more | Mast 17x, struts 17x, belt 4.5x |
+| Everything else | 2.6x or more | Mast 17x, struts 17x, belt 4.5x |
 
 `python -m robot.cad.mast.strength` prints all of them.
 
 ### Thresholds and mats
 
-Driven over common thresholds in [simulation](../../../sim/base_rolling/README.md#our-own-base), at 74 kg (163 lb) and with the earlier robot's arms on top. What decides is how hard the wheel motors turn:
+Driven over common thresholds in [simulation](../../../sim/base_rolling/README.md#our-own-base), at 74 kg (163 lb) and with the earlier robot's arms on top, not yet again at the 80 kg (176 lb) above. What decides is how hard the wheel motors turn:
 
 | Each motor gives | Tallest square edge at 0.3 m/s, and at 0.1 m/s | 1/2 in oak or bevelled | 3/4 in bevelled |
 | --- | --- | --- | --- |
@@ -173,7 +177,7 @@ about the same, as far as estimates can tell. What changes is that nothing has t
 6. **Carriages and belts.** Screw a plate to its two blocks. Lay the belt round the pulley, up the tube, over the idler, and clamp both ends to the block on the carriage. Push the idler's bolt up in its slot until the belt gives about 15 mm when you press halfway up with 0.5 kg (1.1 lb), then tighten. That is about 130 N (29 lbf).
 7. **Stand it up.** Bolt the back foot plate to the front beam with four M8 T-nuts. Hold the mast while you fit both struts, then turn their rod ends until a level says plumb both ways. Lock the nuts.
 8. **Rear axle,** as on [its page](../rear_axle/README.md): its two bearings sit on the rear and middle beams. Screw the steel bar under its bearing plate.
-9. **Battery and weight plates.** Bend the two hangers and hang them between front and middle beam, then floor, cleat, battery and strap. Two weight plates go on the inside of each side rail on a long M8 bolt with a T-nut and a wide washer.
+9. **Battery and weight plates.** Bend the two hangers and hang them between front and middle beam, then floor, cleat, battery and strap. Three weight plates go on the inside of each side rail on a long M8 bolt with a T-nut and a wide washer.
 10. **Boards, wiring, cover.** Then the head: the socket slides into the top of the mast with the pan servo in it.
 11. **Before an arm goes on:** lift each carriage to the top by hand, hold it, switch the power off, and load it with 5 kg (11 lb) and something soft below, to see that the relay slows it. On the left one, hold the brake's button for that, then let go of it: the brake has to stop it.
 
@@ -196,7 +200,7 @@ about the same, as far as estimates can tell. What changes is that nothing has t
 | Cover | 13 switches, front and rear cameras: [safety plan](../../../docs/safety.md). The roof needs a hump where the struts go through |
 
 - **Cables to the head** go up inside the tube, between the belts, in a sleeve tied to the back wall. Cables to the arms hang in a loop from the top, as before.
-- **When the power goes,** the relays and 4.7 ohm let the right arm sink at 0.15 m/s, loaded, and a brake in the left lift's motor stops that arm within 3 cm. The left arm is the heavier one with its post, and on the relay alone it would fall with a motor 15% weaker than its data sheet.
+- **When the power goes,** the relays and 4.7 ohm let the right arm sink at 0.2 m/s, loaded, and a brake in the left lift's motor stops that arm within 3 cm. On the relay alone both arms would fall with a motor 15% weaker than its data sheet, if the lift has little friction. **That was found for the right arm only once [our own arm](../arm/README.md) was drawn:** it needs the same motor with a brake, $24 more, or no more than 1 kg (2.2 lb) in the hand.
   With the brake, one part gone bad isn't enough to drop it. [What was compared](../../../sim/safety/README.md#our-own-base-a-brake-on-the-left-lift), and the test the robot should do at every start.
 
 ## What is different from before
@@ -220,7 +224,7 @@ about the same, as far as estimates can tell. What changes is that nothing has t
 - **Makers' data:** HIWIN's catalogue for rails and blocks, Gates' tables for the belt's strength, StepperOnline for the motor, Luxonis for the camera, Feetech for the servo, and [ODrive's guide](https://docs.odriverobotics.com/v/0.5.5/hoverboard.html) for hoverboard motors.
 - **Nothing was taken** from other open robot designs.
 - **Tried and dropped:** 15 mm rails, which are 2.5 kg (5.5 lb) lighter and strong enough, but cost [$406 for the pair](https://motionconstrained.com/store/hiwin-linear-guides/hiwin-hg-series-linear-guides/hg-rails-only/hiwin-hg15-linear-guides/) with blocks, cut to length in the US (the cheap sets stop short or were sold out); two bought slides (they twist, and the only US ones were $392 to $732 each, the cheapest too short), two 40 mm profiles side by side (4.6 times less stiff, heavier), a mast without struts, side rails on edge (3060: a little stiffer, but a turned caster would hit them), lower struts (they hit the battery),
-  two weight plates instead of four (falls at 12 degrees), and a camera on top of the mast (the mast hides the floor).
+  two weight plates instead of six (falls at 11 degrees), and a camera on top of the mast (the mast hides the floor).
 
 ```bash
 python -m robot.cad.mast.build --pictures   # parts, check, cut/, mast.step, pictures

@@ -27,7 +27,7 @@ def arm_parts(s, way, lift, payload):
     m, a = own.mass, own.arm
     face = np.array([0, own.side(s) * S.CARRIAGE_FACE, S.CARRIAGE_Z0 + lift * S.TRAVEL]) / 1000
     sh = np.array(own.shoulder(s, lift * S.TRAVEL)) / 1000
-    out = [(CARRIAGE_KG, face - np.array([0, own.side(s) * 0.02, 0])), (m.sensor_mount, face + np.array([0, own.side(s) * 0.01, 0]))]
+    out = [(CARRIAGE_KG, face - np.array([0, own.side(s) * 0.02, 0])), (m.sensor_mount, face + np.array([0, own.side(s) * 0.01, 0])), (m.bracket, sh - np.array([0, own.side(s) * 0.04, 0]))]
     if s == "l":
         out.append((m.post, face + np.array([0, 0.03, own.post(s) / 2000])))
     d = np.array([0.15, 0, 0]) if way is None else np.array([np.cos(np.radians(way)), np.sin(np.radians(way)), 0])
@@ -132,7 +132,7 @@ def table(plates=S.PLATES):
 def main():
     for name, (kg, c) in parts().items():
         print(f"{name:45} {kg:5.1f} kg  x {c[0] * 1000:5.0f}  z {c[2] * 1000:5.0f} mm")
-    for n in (0, 2, 4):
+    for n in (0, 2, 4, 6):
         t = table(n)
         print(f"{n} plates: {robot(None, n)[0]:.0f} kg, falls at (front wheel lifts at): " + ", ".join(f"{k} {b:.0f} ({a:.0f})" for k, (a, b) in t.items()))
     M, c = robot()

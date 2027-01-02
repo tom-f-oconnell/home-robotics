@@ -8,7 +8,7 @@ places of the joints, their zeros and ranges, where each part bolts to the next,
 | Part | Folder | `by` |
 | --- | --- | --- |
 | Base, mast, lifts, head | [`robot/cad/mast`](../cad/mast) | `base` |
-| Arms, from the lift's carriage to the wrist's turning face | `robot/cad/arm` | `arms` |
+| Arms, from the lift's carriage to the wrist's turning face | [`robot/cad/arm`](../cad/arm) | `arms` |
 | Hands, from the wrist's face on | `robot/cad/belt_hand` | `hands` |
 | Simulation model, and what stored poses count on | this folder | `model` |
 
@@ -42,7 +42,7 @@ The axes of joints 4, 5 and 6 cross in one point, the wrist's middle.
 ## The simulated robot
 
 [`model.py`](model.py) builds it from boxes, rods and a few corner lists, with the base's shapes from [`robot/cad/mast`](../cad/mast) and the hand from [`robot/cad/belt_hand`](../cad/belt_hand).
-The arms' shapes are stand-ins until `robot/cad/arm` has its own. It has the names of joints, motors, cameras and bodies that the chores use.
+The arms' shapes are still stand-ins. The drawn ones are in `robot/cad/arm/sim/arm.json`. It has the names of joints, motors, cameras and bodies that the chores use.
 
 - As a robot of its own: `--robot own`, or `own_tray` with the tray, in everything that takes the names in [`variants.py`](../aharobot/variants.py).
 - In place of `tall_onepost` everywhere, sizes written into the chores included: `HOMEBOT_OWN=1`. **Not the default yet:** the chores are being compared on both first.
@@ -52,8 +52,7 @@ The arms' shapes are stand-ins until `robot/cad/arm` has its own. It has the nam
 
 **What the first runs showed:**
 
-- **The wrist's bend motor is the weakest link.** With the arm stretched out level the robot holds 1.3 kg (2.9 lb), not the 1.5 kg (3.3 lb) asked for: the hand weighs 0.48 kg (1.1 lb) where the earlier one weighed 0.27 kg (0.6 lb), and the
-  motor gives 2.94 N·m by its data sheet where the earlier model assumed 3.4. `python robot/aharobot/check_model.py --robot own`
+- **One servo was too weak to bend the wrist,** so the drawn arm has two. Stretched out level it held 1.3 kg (2.9 lb) before, and holds the 1.5 kg (3.3 lb) asked for now, with 3.3 of 5.9 N·m. `python robot/aharobot/check_model.py --robot own`
 - **The point between the fingers is 15 mm behind their tips** on every hand, and `variants.FINGER_X` says where the middle of their width is. Chores take both from there.
 
 ## Why two lifts

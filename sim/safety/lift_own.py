@@ -15,7 +15,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lift_drop as d  # noqa: E402
 
-LEFT, RIGHT, HAND = 4.05, 3.15, 1.5  # kg moving, and what the hand may hold
+LEFT, RIGHT, HAND = 4.55, 3.65, 1.5  # kg moving, and what the hand may hold
 PLAIN = dict(nm=3.0, L=3.4e-3, R=0.88)  # 23HE45-4204S, both lifts at first
 BRAKED = dict(nm=4.2, L=3.6e-3, R=0.90, brake=2.8)  # 23HS45-4204D-B280: 4.2 N m by its page, and a spring brake of 2.8 N m
 WAYS = {

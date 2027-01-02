@@ -36,26 +36,27 @@ at all it caught both arms with 1.5 kg (3.3 lb) in the hand, started from 0.3 m/
 
 ## Our own base: a brake on the left lift
 
-[Our own base](../../robot/cad/mast/README.md) has heavier carriages than the table above: 3.15 kg (6.9 lb) right and 4.05 kg (8.9 lb) left, with its post. So the left arm has little to spare, and a motor or relay can also go bad later, after any test.
+[Our own base](../../robot/cad/mast/README.md) has heavier carriages than the table above: 3.65 kg (8.0 lb) right and 4.55 kg (10.0 lb) left, with its post, since [our own arms](../../robot/cad/arm/README.md) are drawn. So neither has anything to spare, and a motor or relay can also go bad later, after any test.
 **Chosen: a [motor with a spring brake built in](https://www.omc-stepperonline.com/nema-23-stepper-motor-4-2nm-594-77oz-in-with-24v-4-5w-electromagnetic-brake-23hs45-4204d-b280) for the left lift, and the relay and resistors stay as the second line.** $24 more than the plain motor, plus duty and freight from China. Calculated 2027-01-02 with `lift_own.py`: 1.5 kg (3.3 lb) in the hand, being lowered at 0.3 m/s, and only 3 N (0.7 lbf) of friction.
 
 | Way, left arm | More money and weight | All good | Motor 30% weak | Relay stuck |
 | --- | --- | --- | --- | --- |
 | Relay and 4.7 ohm only | | sinks, 0.2 m/s | falls, 4 m/s (from 15% weak on) | falls, 5 m/s |
-| Another resistor, 2.2 or 10 ohm | $0 | falls / sinks, 0.4 m/s | falls | falls |
-| Smaller pulley, 12 teeth | about $0, but too small for a 10 mm shaft | sinks, 0.1 m/s | falls (holds at 15%) | falls |
+| Another resistor, 2.2 or 10 ohm | $0 | falls / sinks, 0.5 m/s | falls | falls |
+| Smaller pulley, 12 teeth | about $0, but too small for a 10 mm shaft | sinks, 0.1 m/s | falls (from 15% on) | falls |
 | Post 0.4 kg (0.9 lb) lighter | not designed | sinks, 0.2 m/s | falls (from 15% on) | falls |
-| Counterweight, 2 kg (4.4 lb), in the tube | about $15 (est.) | sinks, 0.1 m/s | sinks, 0.4 m/s | falls, 3.4 m/s |
-| Spring that carries 26 N (5.8 lbf) | about $20 (est.) and a drum on the mast's top. Those [long enough](https://www.mcmaster.com/products/constant-force-springs) start at 39 N (8.7 lbf), and would throw an empty carriage upwards | sinks, 0.1 m/s | sinks, 0.2 m/s | falls, 3.5 m/s |
+| Counterweight, 2 kg (4.4 lb), in the tube | about $15 (est.) | sinks, 0.1 m/s | falls, 2.3 m/s (holds at 15%) | falls, 3.6 m/s |
+| Spring that carries 26 N (5.8 lbf) | about $20 (est.) and a drum on the mast's top. Those [long enough](https://www.mcmaster.com/products/constant-force-springs) start at 39 N (8.7 lbf), and would throw an empty carriage upwards | sinks, 0.1 m/s | sinks, 0.3 m/s | falls, 3.7 m/s |
 | Separate 2 N·m brake on the lift's shaft | $33 and a bracket, 0.4 kg (0.9 lb) | stops in 3 cm | stops in 3 cm | stops in 4 cm |
-| **Motor with a 2.8 N·m brake** | **$24, about 0.5 kg (1.1 lb) low in the base** | **stops in 2 cm** | **stops in 3 cm** | **stops in 3 cm** |
-| The same, its brake worn out | | sinks, 0.1 m/s | sinks, 0.2 m/s | falls, 5 m/s |
+| **Motor with a 2.8 N·m brake** | **$24, about 0.5 kg (1.1 lb) low in the base** | **stops in 2 cm** | **stops in 3 cm** | **stops in 4 cm** |
+| The same, its brake worn out | | sinks, 0.1 m/s | sinks, 0.3 m/s | falls, 5 m/s |
 
-- **Margin:** the brake holds 234 N (53 lbf) at the belt by its page, 4 times the loaded arm's 54 N (12 lbf). It takes two faults at once for the arm to fall: a worn brake and a stuck relay. **Nothing here catches a torn belt.**
+- **Margin:** the brake holds 234 N (53 lbf) at the belt by its page, 4 times the loaded arm's 59 N (13 lbf). It takes two faults at once for the arm to fall: a worn brake and a stuck relay. **Nothing here catches a torn belt.**
 - **The motor is stronger too,** 4.2 N·m by its page. With shorted windings it then holds back 116 N (26 lbf) instead of 63 N (14 lbf). It is slower at the top, 0.4 m/s loaded instead of 0.5, still above the 0.3 m/s used. Its driver needs a lower current for the same push.
-- **The right arm keeps the plain motor.** Loaded, it still sinks with a motor 15% weak, but falls at 30%, or with a stuck relay. The same brake motor there would also be $24 more.
+- **The right arm has the plain motor, and that is no longer enough.** Before our own arm was drawn it was 0.5 kg (1.1 lb) lighter and sank with a motor 15% weak. Now it falls then, with 1.5 kg (3.3 lb) in the hand and only 3 N (0.7 lbf) of friction; with 10 N (2.2 lbf) of friction, or with 1 kg (2.2 lb) in the hand, it sinks.
+  **Advised: the same brake motor there too,** $24 more. Until then, no more than 1 kg (2.2 lb) in the right hand.
 - **Lifting the left arm off something:** the brake holds it where it stopped, so it doesn't sink further onto a pet, but it can't be pushed up by hand either. So a push button next to the emergency stop opens the brake while it's held, straight from the battery's side of the stop. The arm then sinks slowly on its relay, or can be lifted. With an empty battery this doesn't work.
-- **Test at every start, by the robot itself (software not written):** with an empty hand, let each lift go 3 cm above its home switch and time it, the left one with its brake held open. Under 0.2 s means a stuck relay or a weak motor: don't run. All good takes 0.3 to 0.6 s. Then let the left one go on its brake alone: it has to stay. So the relay and the brake each need an output of their own on the ESP32.
+- **Test at every start, by the robot itself (software not written):** with an empty hand, let each lift go 3 cm above its home switch and time it, the left one with its brake held open. Less than 0.2 s on the right or 0.25 s on the left means a stuck relay or a weak motor: don't run. All good takes 0.26 to 0.5 s. Then let the left one go on its brake alone: it has to stay. So the relay and the brake each need an output of their own on the ESP32.
 
 **Has anyone done this?** Yes, LulzBot sells a [3D printer board](https://download.lulzbot.com/Mini/2.0.5/production_parts/electronics/dolores/KiCad_Files/Z_Brake.pdf) that does it.
 Its relays are too small for these motors. Others found it [slows rather than stops](https://forum.duet3d.com/topic/19206/duet-2-using-z-brake), and one
