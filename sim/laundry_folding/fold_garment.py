@@ -41,6 +41,7 @@ import garments as G  # noqa: E402
 au = fn.au
 sys.path.insert(0, str(fn.ROOT / "robot" / "aharobot"))
 import grasping as gr  # noqa: E402
+from self_check import WRIST_TOUCH  # noqa: E402
 
 CM = fn.CM
 TT = fn.TABLE_TOP
@@ -367,6 +368,7 @@ class Episode:
         # the cloth, so nothing stops one wrist passing through the other. Measure it.
         self.arm_pairs = arm_pairs(self.m)
         self.min_arm_gap, self.min_arm_gap_at = 1.0, (0.0, "", "")
+        self.min_self_gap, self.touched_itself = 1.0, None  # any two parts of the robot, see robot/aharobot/self_check.py
         self.events, self.samples = [], []  # the run's trace (see run())
         self.stop_after = None  # debugging: stop after this many folds
         self.only_folds = None  # debugging: do only these folds (numbered from 1)
@@ -448,6 +450,12 @@ class Episode:
             gap, a, b = self.arm_gap()
             if gap < self.min_arm_gap:
                 self.min_arm_gap, self.min_arm_gap_at = gap, (self.now(), a, b)
+            near, who = self.ctrl.self_check.gap(self.d)
+            bend, s = self.ctrl.self_check.wrist(self.d.qpos)
+            if self.touched_itself is None and (near <= 0 or bend > WRIST_TOUCH):
+                a, b = who if near <= 0 else (f"link_{s}4", f"link_{s}6")
+                self.touched_itself = dict(between=[a, b], at_s=self.now())
+            self.min_self_gap = min(self.min_self_gap, near)
             # arm_gap() has just run the kinematics for the current pose
             low, bn = fingers_lowest(self.d, self.finger_meshes, TT)
             if low < self.min_table_gap:
@@ -1681,6 +1689,10 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
     if not arms_clear:
         t_, a_, b_ = ep.min_arm_gap_at
         err = (err + "; " if err else "") + f"arms overlap by {-gap_mm} mm ({a_} and {b_} at {t_} s)"
+    # No two parts of the robot may touch at all.
+    touched = ep.touched_itself
+    if touched and arms_clear:
+        err = (err + "; " if err else "") + f"{' and '.join(touched['between'])} touched at {touched['at_s']} s"
     # Nor can its fingers go into the table.
     table_mm = round(ep.min_table_gap * 1000, 1)
     fingers_clear = ep.min_table_gap >= -TABLE_TOL
@@ -1697,7 +1709,7 @@ def run(kind, seed, device, vertices, substeps, out: Path, settle=1.5, bend=BEND
         t_, s_ = ep.max_joint_speed_at
         err = (err + "; " if err else "") + f"{'right' if s_ == 'r' else 'left'} arm jumped ({speed} rad/s at {t_} s)"
     row = dict(garment=kind, asset=ep.g.name, seed=seed, vertices=len(ep.g.vertices), device=device or "default",
-               success=bool(ok and arms_clear and fingers_clear and hands_steady and not ep.most_sunk and not refused), refused=refused, frames=len(ep.qpos_frames),
+               success=bool(ok and arms_clear and not touched and fingers_clear and hands_steady and not ep.most_sunk and not refused), refused=refused, frames=len(ep.qpos_frames),
                sim_seconds=round(len(ep.qpos_frames) / ep.sim.fps, 1),
                wall_seconds=round(wall, 1), worst_ik_mm=round(ep.worst_ik * 1000, 1), grip="assumed" if ep.firm else "simulated",
                footprint_ratio=round(area_ratio, 2), pile_cm=round(pile_cm, 1),

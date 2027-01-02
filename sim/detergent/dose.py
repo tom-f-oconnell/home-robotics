@@ -32,6 +32,7 @@ sys.path[:0] = [str(HERE.parents[1] / "robot" / "aharobot")]
 warnings.filterwarnings("ignore")
 import grasping as g  # noqa: E402
 import variants  # noqa: E402
+from self_check import judge  # noqa: E402
 
 X, Y, Z = np.eye(3)
 S, O = "r", "l"  # the hand for the cup, the hand for the button
@@ -844,7 +845,7 @@ def job(j):
 
         Path(mp4).mkdir(parents=True, exist_ok=True)
         imageio.mimsave(str(Path(mp4) / f"dose_{a['robot']}_{a['washer']}{'_holder' if a['holder'] else ''}.mp4"), frames, fps=30)
-    return r.res
+    return judge(r.res, parts=["cup"])
 
 
 def main():

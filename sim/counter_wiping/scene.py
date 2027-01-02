@@ -244,9 +244,52 @@ def setup(seed, run_dir=None):
     return ctx, env, ctx.rec
 
 
+def _looks_like(rgba):
+    """A test for pixels of a thing of this colour, in light or in shade: by its hue if it has one, else by how dark or how neutral it is."""
+    import cv2
+
+    lab = lambda x: cv2.cvtColor(np.asarray(x, np.float32) / 255, cv2.COLOR_RGB2LAB)  # noqa: E731
+    L, *ab = lab(255 * np.array([[[float(q) for q in rgba.split()[:3]]]]))[0, 0]
+    ab, strong = np.array(ab), np.hypot(*ab)
+
+    def colour(rgb):
+        q = lab(rgb)
+        c = np.hypot(q[..., 1], q[..., 2])
+        if L < 25:  # nearly black
+            return q[..., 0] < 22
+        if strong > 20:
+            along = (q[..., 1] * ab[0] + q[..., 2] * ab[1]) / strong
+            return (along > 0.45 * strong) & (along > 0.94 * c) & (q[..., 0] < L + 15)
+        return (np.hypot(q[..., 1] - ab[0], q[..., 2] - ab[1]) < 4.5) & (q[..., 0] > 0.55 * L)
+
+    return colour
+
+
+def _again(w, find):
+    """What the robot's own arms hide of a thing depends on where it is: fit it again from where it was found, until it stays put. Then
+    its edges, which say more exactly how far away it is than a patch of colour does, if they can be made out."""
+    def fn(frames, item, guess):
+        got = find(frames, item, guess)
+        for _ in range(4):
+            if got is None or np.linalg.norm(got[0] - guess[0]) < 0.003:
+                break
+            guess = got
+            got = find(frames, item, guess)
+        if got is None:
+            return None
+        w.place(item, *got)  # the edges are compared with the robot's map
+        edges = w._by_shape(frames[0], item, got, (0.02, 0.02, np.radians(6)))
+        find.log.append("edges" if edges is not None else "no edges")
+        return edges or got
+
+    fn.size, fn.log = find.size, find.log
+    return fn
+
+
 def _by_camera(ctx, env, seed, loose):
     """The robot starts from a map that is some cm out: the rag box and the soap by 1.5 cm, loose things by 3 cm. Then it has to look."""
     from homebot import looking
+    from homebot.eyes import ColourFinder
 
     w, lay = ctx.world, ctx.memory["layout"]
     w.joint_deg = lambda item: float(np.degrees(w.b.joint[ctx.tools.get(item)["sim_joint"]]))  # where its own hand left it
@@ -269,6 +312,8 @@ def _by_camera(ctx, env, seed, loose):
         return p + R @ slot[item], R
 
     rag_by_its_box.size = green_box.size
+    for k in loose:  # too few edges to go by when they stand 5 cm off, but the household's list says what colour they are
+        w.finders[k] = _again(w, ColourFinder(w, k, _looks_like(THINGS[k][4]), most_px=6.0, reach=0.16))
     for name in ("rag_box", "soap_bottle"):
         w.b.believe(name, *(np.array((0.015, 0.015, 0.03)) * rng.standard_normal(3)))
     p, R = w.pose("rag_box")

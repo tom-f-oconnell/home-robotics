@@ -19,6 +19,7 @@ word for it, dishes stood some mm inside the racks' wires on the robot's map, an
 from __future__ import annotations
 
 import copy
+import os
 import weakref
 from dataclasses import dataclass
 
@@ -102,8 +103,7 @@ class Belief:
         self.driven = 0.0  # m, in all
         self.mounts, self.learned = {}, {}  # per camera: how wrong it is about where that sits, and what it has worked out about it
         self.hang = {}  # side -> f(arm's six joints) -> m the hand hangs because its mount gives; from vision/arm_calibration.py
-        self._arms = {s: (np.array([m.joint(f"joint_{s}{k}").qposadr[0] for k in range(1, 7)]), m.actuator(f"{s}1").id) for s in "rl"}
-        self._hung, self._hung_at = {}, {}
+        self._arm, self._hung, self._hung_at = {}, {}, {}
         self.seed = seed
         self.eyes = None  # called on arrival by grasping.drive_base: eyes(ctrl), see vision/landmarks.py
         self.looking = False
@@ -114,6 +114,10 @@ class Belief:
         self.bd.qfrc_applied[:] = d.qfrc_applied
         self.bd.xfrc_applied[:] = d.xfrc_applied
         self.pushed = d.qfrc_applied.copy(), d.xfrc_applied.copy()  # as both sides last had them
+        if os.environ.get("HOMEBOT_ARM") and mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, "joint_r1") >= 0:
+            from vision import arm_calibration  # what the robot has found out about its arms
+
+            arm_calibration.use(arm_calibration.load(os.environ["HOMEBOT_ARM"]), self)
         self.refresh()
 
     # ------------------------------------------------------------------ the robot's own place
@@ -177,7 +181,7 @@ class Belief:
         vx, vy = bd.ctrl[self.vel[0]], bd.ctrl[self.vel[1]]
         d.ctrl[self.vel[0]], d.ctrl[self.vel[1]] = c * vx - s * vy, s * vx + c * vy
         for s_ in self.hang:  # the lift makes up for what the hand hangs
-            d.ctrl[self._arms[s_][1]] -= self._hangs(s_)
+            d.ctrl[self._arms(s_)[1]] -= self._hangs(s_)
         self._push()
         mujoco.mj_step(m, d)
         self._roll()
@@ -186,9 +190,16 @@ class Belief:
         else:
             self._places()
 
+    def _arms(self, s):
+        """(where the six joints of the arm on side s are in qpos, the number of its lift's motor)"""
+        if s not in self._arm:
+            m = self.m
+            self._arm[s] = np.array([m.joint(f"joint_{s}{k}").qposadr[0] for k in range(1, 7)]), m.actuator(f"{s}1").id
+        return self._arm[s]
+
     def _hangs(self, s):
         """m the hand on side s is higher than its lift and joints say. Worked out again when the arm has moved by half a degree."""
-        q = self.d.qpos[self._arms[s][0]]
+        q = self.d.qpos[self._arms(s)[0]]
         if s not in self._hung or np.abs(q - self._hung_at[s]).max() > 0.01:
             self._hung[s], self._hung_at[s] = self.hang[s](q), q.copy()
         return self._hung[s]
@@ -254,7 +265,7 @@ class Belief:
         bd.time = d.time
         bd.qpos[self.base] = self.at
         for s_ in self.hang:
-            bd.qpos[self._arms[s_][0][0]] += self._hangs(s_)
+            bd.qpos[self._arms(s_)[0][0]] += self._hangs(s_)
         if len(self.adr):
             e = self.err.copy()
             if self.held:
@@ -280,7 +291,7 @@ class Belief:
         q = bd.qpos.copy()
         q[self.base] = d.qpos[self.base]
         for s_ in self.hang:
-            q[self._arms[s_][0][0]] -= self._hangs(s_)
+            q[self._arms(s_)[0][0]] -= self._hangs(s_)
         t = np.zeros(4)
         for k, r in enumerate(self.adr):
             e = inverse(self.err[k])

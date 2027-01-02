@@ -1,7 +1,7 @@
 # Finding dishes with the robot's head camera
 
 Optional: without `--vision`, every task still reads positions from the simulator.
-Clothes: see [README_garments.md](README_garments.md).
+Clothes: see [README_garments.md](README_garments.md). Arms: [README_arms.md](README_arms.md).
 
 
 ![What the head camera sees, with what it found, next to the simulated depth](../../docs/img/vision_dishes.png)

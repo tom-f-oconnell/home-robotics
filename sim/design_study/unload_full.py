@@ -33,6 +33,7 @@ import unload_onepost as uo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "robot"))
 from vision.aim import nod  # noqa: E402
+from self_check import judge  # noqa: E402
 
 fs, al, g, scene = uo.fs, uo.al, uo.g, uo.scene
 SHELF = {"dinner_plate": "shelf_0_0", "side_plate": "shelf_0_0", "mug": "shelf_1_0", "glass": "shelf_0_1", "bowl": "shelf_1_1"}
@@ -147,7 +148,7 @@ def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=
                                     and np.all(d.xpos[m.body(n).id] > here[0].lo - 0.02) and np.all(d.xpos[m.body(n).id] < here[0].hi)]
     here.append(None)
     where = {n: SHELF[t] for n, t in types.items()}
-    history = []
+    history, touched = [], {}  # dish -> which parts of the robot touched each other meanwhile
     eyes = None
     if vision:
         from see_racks import RackEyes
@@ -216,8 +217,11 @@ def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=
                     break
                 if out:
                     left.remove(n)
-                history.append((n, ok, stage))
-                log(json.dumps(dict(robot=robot, seed=seed, item=n, attempt=again, ok=ok, stage=stage, notes=notes,
+                row = judge(dict(ok=ok, stage=stage), parts=[t])
+                if row.get("touched_itself"):
+                    touched[n] = row["touched_itself"]
+                history.append((n, row["ok"], stage))
+                log(json.dumps(dict(robot=robot, seed=seed, item=n, attempt=again, **row, notes=notes,
                                     sim_s=round(d.time), wall_s=round(time.time() - t0))))
             if not left:
                 break
@@ -236,9 +240,12 @@ def run(robot, seed, on_step=None, log=print, cutlery=False, door=False, vision=
     first = {n: on_shelf(m, d, n, where[n]) for n in types}, uc.score(sc) if cutlery else {}
     fs.run_awake(ctrl, 2.0)
     good = {n: on_shelf(m, d, n, where[n]) for n in types}
+    good = {n: bool(ok and n not in touched) for n, ok in good.items()}
     small = dict(cutlery=uc.score(sc)) if cutlery else {}
+    if rest := judge(dict(ok=True, stage="door, racks and cutlery")).get("touched_itself"):
+        small["touched_itself"] = rest
     # did anything only look put away because it was asleep?
-    small["changed_awake"] = [n for n in types if good[n] != first[0][n]] + [t for t, v in small.get("cutlery", {}).items() if v != first[1][t]]
+    small["changed_awake"] = [n for n in types if good[n] != first[0][n] and n not in touched] + [t for t, v in small.get("cutlery", {}).items() if v != first[1][t]]
     done, total = Counter(), Counter(types.values())
     for n, ok in good.items():
         done[types[n]] += ok
