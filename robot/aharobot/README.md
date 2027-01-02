@@ -278,7 +278,9 @@ Edit `build_model.py`, not the generated `aharobot.xml` / `aharobot.urdf` / `sce
 
 ## License
 
-The upstream hardware design is GPL-3.0 with an added **non-commercial** restriction (see
-`LICENSE.upstream` and the upstream README). Everything in this folder is derived from it
-and carries the same terms. That's fine for personal research; it would matter if this ever
-became a product.
+**Not for commercial use:** `meshes/visual/`, `meshes/collision/`, the robot's `.xml` files and `aharobot.urdf`. They are derived from AhaRobot's hardware files, which are GPL-3.0
+([`LICENSE.upstream`](LICENSE.upstream)) with added restrictions in [the README there](https://github.com/hilookas/astra_hardwares#license): no commercial use, and changed versions must forbid it too. The same goes for
+any model the scripts make from them.
+
+The Python files and `meshes/pitch/` are this project's own, under the [AGPL](../../README.md#license), with an extra permission to combine them with AhaRobot's files.
+[NOTICES.md](../../NOTICES.md) has the whole list.

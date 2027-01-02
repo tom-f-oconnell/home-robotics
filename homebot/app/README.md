@@ -75,7 +75,7 @@ the assumed camera and 69 for an OAK-D, not how far it sees. The rear camera of 
 - **Driving** ([drive.py](drive.py)): 0.15 m/s ahead, 0.10 back. The phone says ten times a second that the button is held. If that stops, for whatever reason, the base stands still within 0.7 s and 9 cm.
 - **It stops by itself** before zones, walls, furniture and everything else the robot knows of, arms and what they hold included. It doesn't see what has come since: a cat, a new bag.
 - **When:** while a chore is paused, or none runs. A paused chore can go on only from within 3 cm of where it paused. One phone drives at a time.
-- **Wake it up** starts the robot's program without a chore. It folds its arms in front so that it fits through doors, which hides a part of the head camera's view.
+- **Wake it up** starts the robot's program without a chore. It folds its arms in front so that it fits through doors, and takes them low (hands at about 1.0 and 0.6 m), where they hide 4% of the head camera's view instead of 34%. An arm that holds something, or has something under it, stays up. They are then below a counter's top and ahead of the base. Chores keep their own arm heights.
 
 ### The helper
 

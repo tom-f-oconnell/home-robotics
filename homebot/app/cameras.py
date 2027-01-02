@@ -20,6 +20,7 @@ import numpy as np
 NAMES = {"head_cam": "Head", "base_cam": "Front", "r_wrist_cam": "Right hand", "l_wrist_cam": "Left hand", "rear_cam": "Rear"}
 HEIGHT = 360  # rows
 QUALITY = 70
+NEAR, FAR = 0.005, 60.0  # m: how close to the lens and how far away things are drawn
 
 
 def line_of(picture: dict, x: float, y: float):
@@ -28,6 +29,18 @@ def line_of(picture: dict, x: float, y: float):
     t = np.tan(np.radians(picture["fovy"]) / 2)
     d = R @ np.array([(2 * x - 1) * t * picture["w"] / picture["h"], (1 - 2 * y) * t, -1.0])
     return np.asarray(picture["pos"], float), d / np.linalg.norm(d)
+
+
+def see_near(scene):
+    """Draws from NEAR on. MuJoCo's own limit grows with the room, to about 18 cm in an 18 m one, which cuts the robot's own arms open in front of the lens. It
+    changes this drawing alone: the setting for it in the model is shared with the chore, whose pictures have to stay as they were."""
+    for c in scene.camera:
+        if c.frustum_near > NEAR:
+            k = NEAR / c.frustum_near
+            c.frustum_near = NEAR
+            for side in ("bottom", "top", "center", "width"):
+                setattr(c, f"frustum_{side}", getattr(c, f"frustum_{side}") * k)
+        c.frustum_far = min(c.frustum_far, FAR)
 
 
 def jpeg(a) -> bytes:
@@ -86,6 +99,7 @@ class Cameras:
                     pens[h, w] = mujoco.Renderer(self.m, h, w)
                 i, d = self.m.camera(cam).id, self._copy
                 pens[h, w].update_scene(d, cam)
+                see_near(pens[h, w].scene)
                 a = pens[h, w].render()
                 self.n += 1
                 base = [float(d.qpos[int(self.m.joint(j).qposadr[0])]) for j in ("base_x", "base_y", "base_yaw")]
