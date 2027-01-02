@@ -1,0 +1,13 @@
+{
+ "name": "wipe_grip",
+ "date": "2027-01-02",
+ "at": "2027-01-02 03:44 +0000",
+ "commit": "d026401",
+ "target": 0.9,
+ "asked": 1,
+ "ran": 1,
+ "passed": 1,
+ "stopped_early": null,
+ "page": "failures_wipe_grip.html",
+ "groups": []
+}

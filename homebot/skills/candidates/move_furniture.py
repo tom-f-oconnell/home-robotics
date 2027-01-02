@@ -6,7 +6,7 @@ import numpy as np
 from homebot import coverage
 from homebot.core import Check, SkillResult, skill
 from homebot.eyes import look, sees
-from homebot.skills.candidates.mopping import _narrow, find_place
+from homebot.skills.candidates.mopping import find_place
 from homebot.skills.manipulation import drive, grasp_tcp, holding_checks, item_bodies, wrists_apart
 
 
@@ -129,11 +129,9 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
         home = np.array(r._home(h, now[0]))
         if h not in r.parked and np.abs(home - now).max() > 0.02 and not r.arm_to(h, home):
             return SkillResult(False, [Check("arm_way_found", False, r.last_unreachable, None, "robot", h)], "move:no_arm_way")
-    _narrow(ctx)  # there may be a doorway on the way
     fail = drive(ctx, base, "to the item")
     if fail:
         return fail
-    _narrow(ctx, False)
     if sees(ctx):  # from here it can be seen well
         find_place(ctx, anyway=True)
         look(ctx, item)
