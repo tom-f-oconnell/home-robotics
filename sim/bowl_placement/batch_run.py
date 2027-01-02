@@ -8,7 +8,7 @@ import json
 import os
 import sys
 
-BOWLS, FRICTION = ("bowl_patterned", "simple", "bowl_white", "bowl_turquoise"), (0.5, 1.5, 0.8)
+BOWLS, FRICTION = ("bowl_patterned", "simple", "bowl_white", "bowl_turquoise"), (0.5, 0.35, 0.8)  # on wet ceramic it is unknown; at 1.5 every hand does well
 
 
 def main(hand, place, n, first_layout=18):
