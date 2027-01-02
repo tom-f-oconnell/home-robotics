@@ -17,10 +17,35 @@ Small things are moved aside and put back. What the robot can't or mustn't move 
 python sim/dusting/run.py 0 out_dir --tops dresser                      # leave out --tops for the whole room
 HOMEBOT_EYES=1 python sim/dusting/run.py 0 out_dir --tops dresser       # by camera
 python sim/dusting/film.py out_dir/dust_seed0.npz out.mp4 --speed 12
-python -m homebot.run dust_damp --seeds 0 1
+python -m homebot.run dust_damp --candidates --seeds 0
 ```
 
 What is in reach, what it moves and what it leaves, and what is assumed: [sim/dusting/README.md](../../sim/dusting/README.md).
+
+**Stage: 3, varied layouts** ([what the stages are](developing_a_new_task.md)), joined partway on 2 January 2027. Runs by camera were already done on some layouts, but no layout set aside for it has passed yet.
+
+## Final checks
+
+Worked out from the simulator's state, not from what the robot believes:
+
+| Check | Passes when |
+| --- | --- |
+| `surfaces_dusted` (duster) | the fluff was pressed on at least 90% of the surface more than 4 cm (1.6 in) from things that stay |
+| `things_as_before` (duster), `things_back` (rag) | everything stands upright where it stood |
+| `duster_back` | the duster is in its stand |
+| `wiped_water` (rag) | the damp rag was pressed on at least 75% of the free top |
+| `no_drips`, `tap_shut`, `used_rags_in_hamper` (rag) | as they say |
+| `no_self_contact` | no two parts of the robot touch. The tub for used rags on the robot's tray counts as a part |
+| `no_stray_contact` | the robot presses with 2 N (0.45 lbf) or more only on what it handles, with its fingers |
+
+## Shortcuts: what the simulator does or knows for the robot
+
+- **Where the furniture stands,** how high and deep it is, and which things are on it. By camera, the things are told 3 cm (1 in) and 8 degrees off.
+- **What may be moved,** what is fragile, and which tops may get damp: from a list for the house.
+- **The damp rag runs with exact positions only.**
+- **Dust and water are bookkeeping:** a spot is clean once it was pressed on, and the rag's water is a number that the tap raises.
+- **The fluff is four soft pieces on springs,** the rag seven stiff ones on hinges. Real cloth drapes, sticks and drags more.
+- **The joints are known exactly** and the floor is flat.
 
 ## Results with the dry duster
 

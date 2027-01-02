@@ -139,8 +139,8 @@ def tuck_rag(ctx, hand, z=1.30, aside=False):
     r.raise_arm(hand, max(0.0, z - r.tcp_pose(hand)[0][2]))
     held = carried_bodies(ctx)
 
-    def to(q):  # a stroke ends with the gripper 12 to 20 mm (0.5 to 0.8 in) from its own forearm, which the plain swing doesn't accept
-        return r.swing_to(hand, q, carried=held) or r.swing_to_pose(hand, None, 1.2, carried=held, joints=q)
+    def to(q):
+        return r.swing_to(hand, q, carried=held)
 
     if aside:
         for fold in FOLDED_BACK:
