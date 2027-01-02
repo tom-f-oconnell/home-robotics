@@ -1232,7 +1232,11 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
     if groups and item_type == "bowl":  # a cup could be pushed over
         _step_clear(ctrl, it.name, tr)
     back = g.tcp_pose(m, d, SIDE)
-    g.move_tcp_pose(ctrl, SIDE, back[0] - 0.10 * back[1][:, 2] + 0.05 * Z, back[1], seconds=1.0)
+    if groups and plan2 is not None:  # out the way it came in: straight back, the wrist catches the rack's front wall and the cups fall
+        for k in range(1, 5):
+            g.move_tcp_pose(ctrl, SIDE, back[0] + pre_height() * k / 4 * Z, back[1], seconds=0.35)
+    else:
+        g.move_tcp_pose(ctrl, SIDE, back[0] - 0.10 * back[1][:, 2] + 0.05 * Z, back[1], seconds=1.0)
     if FREE_SPOTS:
         _let_be(ctrl, it.name, tr)
     ctrl.run(1.5)
