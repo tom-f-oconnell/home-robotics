@@ -550,6 +550,13 @@ MUJOCO_GL=egl python sim/dishwasher_loading/scripts/full_load.py --robot pitch_o
 With these options each piece goes alone into an empty slot of the compartment for its kind. By camera on unused layouts, both robots got 116 of 120 pieces there
 ([details](../design_study/README.md#without-slots-in-the-basket-and-loading-the-slotted-one-2027-01-01)). `--only` loads just some kinds and `--save FILE` keeps where the cutlery stands.
 
+### Plates with slippery fingers
+
+Plates are slid to the counter's edge by pressing on them with the closed fingertips, with 12 N (2.7 lbf). With slippery fingers (friction 0.5 or less) the
+fingertips skid, whatever the kind, and nearly every plate of a load failed. The robot then pulls the plate by its far edge (`_pull_by_far_edge`).
+Plates alone, layouts 22 to 28, friction 0.35 and 0.5: 26 of 26 in the rack with the larger pads, 18 of 24 with the stock fingers, in which heavy plates droop.
+The simulated plates are flat discs; a real one's raised rim should be easier to get behind. Not yet done when the plates are found by camera.
+
 ### Bowls in a sink, and why a low object under the rim doesn't help
 
 The optional sink (`SINK`, `scene.SINK`) is a 45 x 40 cm basin left of the counter, 20 cm
