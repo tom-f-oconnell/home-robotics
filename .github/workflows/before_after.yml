@@ -1,0 +1,57 @@
+# The chores with the code of an older commit and with this one, and all tests in parts. Only for a change that all chores share.
+name: before_after
+on:
+  push:
+    branches: [claude/project-thread-lg29fl]
+    paths: [".github/workflows/before_after.yml", "tools/ci/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  OLD: 7fb6785
+jobs:
+  chores:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 14
+      matrix:
+        task: [turn_on_light, clear_print_bed, refill_cat_water_and_food, serve_wet_food, clean_litter_box, clear_floor, mop_room, dust_room, play_with_cat, dust_damp, detergent, dishwasher_cycle]
+        eyes: [0]
+        seeds: ["0 1", "2 3"]
+        include:
+          - {task: wipe_counters, eyes: 0, seeds: "1 2"}
+          - {task: dishwasher_loading, eyes: 0, seeds: "0 1"}
+          - {task: clear_floor, eyes: 1, seeds: "0 1"}
+          - {task: clear_print_bed, eyes: 1, seeds: "0 1"}
+          - {task: turn_on_light, eyes: 1, seeds: "0 1"}
+          - {task: refill_cat_water_and_food, eyes: 1, seeds: "0 1"}
+          - {task: serve_wet_food, eyes: 1, seeds: "0 1"}
+          - {task: wipe_counters, eyes: 1, seeds: "0 1"}
+          - {task: clean_litter_box, eyes: 1, seeds: "0 1"}
+          - {task: mop_room, eyes: 1, seeds: "0 1"}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libegl1 libgl1-mesa-dri libgles2 libopengl0 && pip install -q -r requirements.txt
+      - run: bash tools/ci/before_after.sh $OLD ${{ matrix.task }} ${{ matrix.eyes }} ${{ matrix.seeds }}
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libegl1 libgl1-mesa-dri libgles2 libopengl0 && pip install -q -r requirements.txt
+      - run: |
+          export MUJOCO_GL=egl; bad=0
+          ls tests/test_*.py | awk 'NR % 6 == ${{ matrix.part }}' | xargs -P 2 -I{} sh -c 'python -m pytest -q --no-header {} > /tmp/$(basename {}).log 2>&1; r=$?; echo "TEST $r {} $(tail -1 /tmp/$(basename {}).log)"; if [ $r != 0 ] && [ $r != 5 ]; then grep -E "^(E |FAILED|ERROR)" /tmp/$(basename {}).log | head -30; touch /tmp/failed; fi'
+          [ ! -e /tmp/failed ]
