@@ -304,7 +304,11 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
         if not E and sees(ctx) and glances < 2:  # a thing of known shape: look at it from here
             glances += 1
             was = ctx.world.pose(item)[0].copy()
-            look(ctx, item)
+            if not look(ctx, item).get(item) and getattr(ctx.world, "shifted", {}).get(item, 1.0) > 0.015:
+                # not seen now, and never seen twice in the same place: no reaching in on that
+                log.append({"why": "not seen from close by"})
+                ctx.note("not seen from close by", item=item)
+                continue
             moved = float(np.linalg.norm(ctx.world.pose(item)[0] - was))
             if moved > 0.004:
                 ctx.note("not quite where it seemed", item=item, mm=round(moved * 1000))
@@ -324,6 +328,12 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
             log.append({"why": "the hand stays beside it", "off_mm": round(off * 1000)})
             ctx.note("the hand stays beside it", item=item, off_mm=round(off * 1000), base_off=[round(a - b, 3) for a, b in zip(r.base_pose(), plan["base"])])
             r.move_down_up(hand, plan, pos[2] + 0.30, 0.8)
+            r.fold_arm(hand)
+            continue
+        if r.tcp_pose(hand)[0][2] > pos[2] + 0.08 + 0.015:  # it stands on something, which isn't where it was thought to be: no pressing on
+            log.append({"why": "something under the hand"})
+            ctx.note("something under the hand", item=item, short_mm=round(1000 * float(r.tcp_pose(hand)[0][2] - pos[2] - 0.08)))
+            r.move_down_up(hand, plan, pos[2] + 0.35, 1.0)
             r.fold_arm(hand)
             continue
         r.move_down_up(hand, plan, pos[2] + 0.02, 0.6)  # the last bit slowly: the hand dips a little as it stops

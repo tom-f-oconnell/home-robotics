@@ -210,6 +210,7 @@ class SeenWorld(SimpleWorld):
         self.points = {}  # item -> points on its surface (n, 3) in its own frame, where they come from a picture
         self.anchor = None  # an item that stands still: once seen, later looks at it correct the robot's own place instead (for rooms without furniture on the map)
         self.seen = {}  # item -> when it was last seen (simulated s)
+        self.shifted = {}  # item -> how far that look moved it from where it was thought to be (m)
         self.cameras, self._marks, self._things, self.log, self.seed = {}, None, {}, [], seed
         self.shifts = set()  # items that are furniture but get pushed about: the robot doesn't go by them to find its own place
 
@@ -406,6 +407,7 @@ class SeenWorld(SimpleWorld):
             out[i] = got is not None
             if out[i]:
                 self.seen[i] = float(self.b.d.time)
+                self.shifted[i] = float(np.linalg.norm(self.pose(i)[0] - guess[0]))
             self.log.append(dict(t=round(float(self.b.d.time), 1), item=i, cam=cam, found=out[i], before_mm=before, after_mm=self.miss(i)))
         return out
 

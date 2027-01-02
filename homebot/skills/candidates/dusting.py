@@ -639,7 +639,7 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
                 out.append(k)
             else:
                 ctx.note("not moved", item=k, why=r1.failure)
-                why_not[k] = ("no_room" if "no_room" in r1.failure else "out_of_reach" if "stand" in r1.failure else "dropped", r1.failure), m2
+                why_not[k] = ("no_room" if "no_room" in r1.failure else "not_seen" if "not seen" in r1.failure else "out_of_reach" if "stand" in r1.failure else "dropped", r1.failure), m2
                 if k in ctx.memory.get("stood", {}):
                     out.append(k)  # lifted, and put down or dropped somewhere
                 if other in ctx.memory.get("held", {}):
