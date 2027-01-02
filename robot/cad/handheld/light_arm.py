@@ -14,9 +14,9 @@ from .build import OUT, box
 
 SIDE = 18.0                                     # the body's side face
 FOOT = ((SIDE, SIDE + 3), (12, 32), (48, 84))   # 20 x 36 mm of double-sided tape
-LENS = np.array([0, 25.5, 83.0])                # the wrist camera, as in the robot's model
+LENS = np.array([0, 25.5, 87.8])                # the wrist camera, as in the robot's model
 LOOK, UP = np.array([0, -.5, .866]), np.array([0, .866, .5])
-TIP = np.array([21.5, 24.0, 113.0])             # front of the LED
+TIP = np.array([21.5, 24.0, 117.8])             # front of the LED
 LED = 5.2                                       # hole for a 5 mm LED
 VIEW = (43.5, 33.5)                             # degrees to the picture's side and top: 100 across corners at 4:3
 
@@ -27,7 +27,7 @@ def aim():
 
 
 def arm():
-    a = box(*FOOT) + box((SIDE, SIDE + 3), (16, 32), (80, 124)) + box((SIDE, SIDE + 11), (16, 32), (108, 124))
+    a = box(*FOOT) + box((SIDE, SIDE + 3), (16, 32), (80, 129)) + box((SIDE, SIDE + 11), (16, 32), (113, 129))
     d = aim()
     hole = Plane(origin=tuple(TIP + 20 * d), z_dir=tuple(-d)).location * Pos(0, 0, 25) * Cylinder(LED / 2, 50)
     return a - hole

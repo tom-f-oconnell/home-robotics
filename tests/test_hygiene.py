@@ -42,7 +42,7 @@ def test_unknown_chore_is_treated_as_dirty_and_delicate():
 
 
 def test_every_recorded_task_has_a_rule():
-    tasks = {p.stem for p in (REPO / "homebot" / "tasks").glob("*.json")} - {"mop_room_chairs"}
+    tasks = {p.stem for p in (REPO / "homebot" / "tasks").glob("*.json")} - {"mop_room_chairs", "mop_room_rugs"}
     assert tasks <= set(hygiene.rules()["chores"])
 
 

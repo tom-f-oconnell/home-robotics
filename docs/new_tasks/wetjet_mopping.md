@@ -213,3 +213,52 @@ Layout 1 has not been run from start to end since the last fix. A short run ther
 - The simulated walls are 1 m high, so that one can look in. An arm higher than that could pass through them unnoticed. The pressing arm plans
   with full-height walls; the other moves do not. In the last two whole rooms (tall_onepost) nothing would have touched a full-height wall.
 - Plain colours and even light. No glare from a wet floor, and no clutter.
+
+## Add-on: mopping more of the floor (started 2027-01-01 22:11 UTC)
+
+Before this, the robot mopped 52 to 58% of the open floor by camera and 54 to 62% with exact positions (`tall_onepost`).
+The "90% of the planned floor" check passed all the same, because it only compares with the plan.
+
+Where the rest was, worked out on paper for one round (`tall_onepost`, chair moved out):
+
+| | Layout 1 | Layout 2 |
+| --- | --- | --- |
+| Planned | 58% | 54% |
+| Within reach, but left so that the robot has a dry way out | 15% | 25% |
+| The base or the arm can't get near: strips of 10 to 15 cm along walls, behind the dining table, between sofa and coffee table | 19% | 14% |
+| Under tables | 7% | 6% |
+| Too narrow for the pad | 1% | 1% |
+
+Two changes, neither needs new hardware:
+
+- **A second round** after the floor has dried, for what the first had to leave.
+- **Strokes end by eye.** The handle gives in the fingers, so the mop's head stopped 4 to 5.5 cm short of where the stroke aimed.
+  The robot now looks, and leans the handle further until the head is there: 0 to 2.5 cm short.
+
+Whole rooms with both, exact positions, `tall_onepost`, chair moved out (task `mop_room_chairs`). Every check passed in both:
+
+| Layout | Of the open floor, before | Now | Of the planned floor | Robot time |
+| --- | --- | --- | --- | --- |
+| 1 | 62% | 69% | 97% | 79 min |
+| 2 | 55% | 70% | 99% | 82 min |
+
+On paper a third round adds 1 to 2 points, and moving the second chair too adds nothing. The strips along walls and the floor under tables
+would need a base or an arm that gets closer, or moving the tables.
+
+Layout 1 by camera was also rerun from start to end with the fix for the chair, before these changes: every check passed, 93% of the planned
+floor, 58% of the open floor, chair back within 4 mm.
+
+## What is missing to use a map the robot made itself
+
+The robot can already [map a home](../../robot/mapping/README.md) by driving round it. Mopping still gets a drawn plan of the room. To use the robot's own map:
+
+| Needed by mopping | What the robot's map has | Missing |
+| --- | --- | --- |
+| The room as one area with its doorway, and dry floor outside it to wait on | One floor map of the whole home | Cutting out one room and its doorway |
+| Which floor is bare, to 5 cm | The same, 5 cm squares | Nothing |
+| How high and how low furniture reaches: the base stops at any of it, the mop's head (10 cm tall) only at what stands on the floor, the handle and arms at table tops | Only the highest thing above each square | The lowest as well, or a few layers of height |
+| Walls and furniture within 2 to 4 cm, for the strokes beside them | Typically 1 to 3 cm off, at worst 2 to 12 cm | A second look at each piece's edges from close by, or more room in the plan, which costs coverage |
+| Furniture of known shape, from which the robot finds its place within about 1 cm while it mops | It finds its place by the whole picture, within 5 to 12 cm | The edges of walls and door frames from the map as marks to go by |
+| Where the mop hangs | A register of things and their places | An entry for the mop's holder |
+
+The carpet finder needs no plan of the room, only which pixels show floor, which the map can tell. Carpets it finds could be kept on the map as floor to keep dry.

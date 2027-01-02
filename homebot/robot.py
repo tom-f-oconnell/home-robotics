@@ -1456,6 +1456,23 @@ class AhaRobotSim(Robot):
                     return line
         return None
 
+    def arm_room(self, hand, qs, bodies, most=0.05) -> float:
+        """The least room (m, up to `most`) between an arm, fingers included, and some bodies, over a list of joint values. For what a
+        line of arm_line passes: that only makes sure that nothing touches, and an arm that presses on something bends a little."""
+        m, d2, side = self.m, mujoco.MjData(self.m), SIDE[hand]
+        d2.qpos[:] = self.d.qpos
+        solid = (m.geom_contype | m.geom_conaffinity) > 0
+        arm = [k for k in range(m.ngeom) if solid[k] and m.body(m.geom_bodyid[k]).name.startswith(f"link_{side}")]
+        them = [k for k in range(m.ngeom) if solid[k] and m.body(m.geom_bodyid[k]).name in set(bodies)]
+        for q in qs:
+            d2.qpos[self.ctrl.qadr[side]] = q
+            mujoco.mj_kinematics(m, d2)
+            for a in arm:
+                for b in them:
+                    if np.linalg.norm(d2.geom_xpos[a] - d2.geom_xpos[b]) < m.geom_rbound[a] + m.geom_rbound[b] + most:
+                        most = min(most, mujoco.mj_geomDistance(m, d2, a, b, most, None))
+        return float(most)
+
     def clear_of_stick(self, hand, low, high, base, room=0.05) -> bool:
         """Whether the robot, standing at `base` with its arms as they are now but without the arm of `hand`, keeps `room` (m)
         from an upright stick between the points low and high."""

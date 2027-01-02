@@ -1,0 +1,12 @@
+{
+  "name": "dust_damp",
+  "version": 1,
+  "author": "claude (project thread)",
+  "scene": "dust_damp",
+  "description": "Dust the dresser with a slightly damp rag: small things onto the kitchen counter, a fresh rag from its box, a little water at the tap, wipe, rag into the tub and then the hamper, things back.",
+  "steps": [
+    {"id": "wipe", "skill": "dust_damp", "args": {"tops": ["dresser"]}, "on_fail": "continue", "why": "A damp rag holds the dust that a dry one pushes about. Only for tops that may get damp."},
+    {"id": "tuck", "skill": "tuck_arms", "args": {}, "why": "Safe to drive."}
+  ],
+  "success": ["wiped_water", "things_back", "no_drips", "used_rags_in_hamper", "tap_shut", "no_self_contact"]
+}
