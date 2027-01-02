@@ -31,7 +31,14 @@ The chores already learned the camera's place from the robot's own arms. With a 
 ## What it needs on the real robot
 
 - **The tags' holders** are [drawn, with print files](../cad/README.md#markers-on-the-hands), two a hand. `FACES` is where they put the tags. They may be up to about 0.5 mm and 0.5 degrees off.
-  The results above are from earlier places further out. With the holders' places, three simulated robots with the same faults came out as well: 1.7 to 2.9 mm off after calibrating, against 1.4 to 3.6 mm before the move (each hand, servos not set against each other). Chores with them: covers 3 of 3, washing 5 of 6. In the failed one the left hand wasn't dried all over and a finger touched the wash station for a moment; the same robot passed with the earlier places, which may be chance.
+  The table above is from before the holders were drawn, with the tags further out. Since then, without the paired servos set against each other:
+
+  | | Covers | Washing | Hand off by, middle |
+  | --- | --- | --- | --- |
+  | Tags where the holders put them | 3 of 3 | 5 of 6 | 1.3 to 2.2 mm |
+  | Holders in the robot model too, layouts 1 to 4 | 3 of 4 | 4 of 4 | 1.6 to 2.2 mm |
+
+  The two failures: a hand not dried all over after a finger touched the wash station, and a cover that came off 10 cm beside its place in the rack, on the robot with the largest error left (2.2 mm). So about 1 run in 10 still fails after calibrating (26 of 29 in all worked), and both chores have little room beyond 2 mm. Setting the paired servos against each other is worth doing; it hasn't been rerun with the holders.
 - **The servo driver** has to send the lift a little higher when the arm reaches out, as `Belief` does here.
 - **Setting the paired servos against each other** isn't in the robot's code. In simulation it is assumed to leave 0.05 degrees of play. It costs gear wear ([Robonine's experience](https://dev.to/robonine/development-of-a-budget-6dof-manipulator-3nhg)).
 
