@@ -364,6 +364,10 @@ def test_it_lays_a_thing_where_it_shuts_nothing_off():
     assert len(good) > 5
     for mid in ((0.5, 0.0), (-1.5, 1.5)):
         assert np.hypot(*(good - mid).T).min() > 0.35
+    when = np.full((m.n, m.n), 10**6)  # and clear of the way it is going to take, while there is room elsewhere
+    when[np.hypot(gx - good[0][0], gy - good[0][1]) < 0.1] = 3
+    off = np.hypot(*(w.harmless(st, t, np.c_[gx[free], gy[free]], when, enough=100, tries=200) - good[0]).T)
+    assert off.min() > t.size / 2 + 0.1
 
 
 def test_parts_of_one_picture_are_no_second_look():
