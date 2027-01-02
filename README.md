@@ -4,6 +4,10 @@ Planning and simulation for a low-cost home robot that folds laundry and loads a
 unloads a dishwasher, and that can be taught further tasks, such as clearing a 3D printer's
 bed, mopping, or feeding a cat. Nothing here targets real hardware yet.
 
+> **Safety: experimental, build and use at your own risk.** Everything here has run only in simulation. Nobody has built this version, tested it under load or checked it for safety.
+> A robot like this is heavy and strong enough to crush, hit or fall on people and animals, and can damage property or start a fire. Keep people and animals away from
+> anything you build from it, and an emergency stop within reach. It comes [without any warranty, and its authors accept no liability](#license), as far as the law allows.
+
 The work is on **one robot**: an [AhaRobot](https://aha-robot.github.io/) with a 35 cm taller lift, its stock arms, and one arm on a 45 cm post,
 about $1.8k to $2.0k delivered ([looks and parts](#robot)). In the code it is `tall_onepost`. All results on this page are for it unless noted.
 
@@ -157,7 +161,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 
 [AhaRobot](https://aha-robot.github.io/) ([paper](https://arxiv.org/abs/2503.10070)):
 wheeled base, two arms each on its own vertical lift, parallel grippers, pan/tilt head.
-Its hardware files are GPL-3.0 with a non-commercial restriction, see [the note there](robot/aharobot/README.md#license).
+Its files [may not be used commercially](#license).
 
 Ours keeps its base and arms. Three things change: a 35 cm taller lift, a 45 cm post under the left arm, and an optional wider hand. The high arm
 does the shelves and the low one the dishwasher.
@@ -398,3 +402,23 @@ Cheaper or more useful for tall thresholds: a [3/4 in rubber ramp](https://www.w
 ($41.49 per side), or 6.5 in (170 mm) hub motors in front, which climbed 27 mm square edges in simulation
 instead of 17 to 20 mm at 0.3 m/s. Those motors aren't priced here.
 
+## License
+
+The project's own code, documents and design files are under the [GNU Affero General Public License, version 3](LICENSE) only. Whoever passes on a changed copy, or runs one
+as a service for others, has to offer those people its source.
+
+**Others' parts stay under their own terms**, listed in [NOTICES.md](NOTICES.md). The important one: the robot's model, its meshes and the pictures of it come from
+[AhaRobot](https://github.com/hilookas/astra_hardwares), whose authors add to the GPL 3.0 that **nobody may use them commercially**. So nobody can sell
+a robot based on AhaRobot's files without its authors' permission, whatever license they have from this project.
+
+**Commercial licenses.** To use the project's own parts in a product or service without the AGPL's terms (keeping your changes private, for one), ask about a commercial
+license through a GitHub issue. It can't include anything that belongs to others. So that this stays possible, contributions are accepted only with permission to license them the same way.
+
+**Additional permission under GNU AGPL version 3 section 7.** If you modify this Program, or any covered work, by linking or combining it with the design files, robot description,
+firmware or control software of [AhaRobot](https://github.com/hilookas/astra_hardwares) (or a modified version of any of them, including those in this repository), containing parts
+covered by the terms of their own licenses, the licensors of this Program grant you additional permission to convey the resulting work. Corresponding Source for a non-source form of
+such a combination shall include the source for the parts of AhaRobot used as well as that of the covered work. This permission covers only the project's own parts:
+AhaRobot's own terms still apply to AhaRobot's, its ban on commercial use included.
+
+**No warranty, no liability.** Everything here, designs, instructions and prices included, is provided as it is, under [sections 15 to 17](LICENSE) of the AGPL.
+Whoever builds or runs something from it is responsible for checking that it is safe.
