@@ -1,10 +1,13 @@
-# Keeping the cat and people safe around the robot
+# Keeping pets and people safe around the robot
 
 > **Experimental, at your own risk.** Nobody has built this, tested it under load or checked it for safety, and a robot can badly hurt people and animals. No warranty: [license](../README.md#license).
 
-A plan for `tall_onepost`, for every chore simulated so far. 2027-01-01. The cat comes first, then people.
-**Nothing here is built or measured**, and no standard for cats was found, so the limits are my choices. The robot should only run with somebody
-in the room until the real one has passed the [checks at the end](#before-it-runs-near-the-cat).
+A plan for `tall_onepost`, for every chore simulated so far. 2027-01-01. Pets come first, then people.
+**Nothing here is built or measured**, and no standard with force limits for pets was found, so the limits are my choices. The robot should only run with somebody
+in the room until the real one has passed the [checks at the end](#before-it-runs-near-pets).
+
+**Worked out for cats only.** The forces, sizes, speeds and simulations here assume a cat of about 4.5 kg (10 lb), and where a number depends on that, the text says "cat". Nobody has checked them for dogs,
+or for smaller animals, which could be hurt by less. The rules on what to do are meant for any pet.
 
 ## Short version
 
@@ -20,18 +23,18 @@ About **$200 in parts** before shipping and tax, part of it estimated ([list](#p
 
 | Hazard | What was found | Answer |
 | --- | --- | --- |
-| Cat in or on the base | The real frame is open from below and above, with the wheels inside. In simulation a cat's body dropped on it stayed there in 25 of 60 tries, and in 45 to 47 of 60 on the flat carrying tray | Cover with skirts and a steep roof: 1 to 4 of 60 |
-| Arm comes down on the cat | Pushes with 172 N (39 lbf) and keeps pushing | Lift motors turned down to 80 N (18 lbf), a soft strip with switches under each arm: about 8 N (1.8 lbf), then it backs off |
-| Base drives into the cat or a shin against a wall | 200 N (45 lbf) for as long as the wheels push. At 0.3 m/s the first hit on a shin is over 600 N (135 lbf) | Sprung skirt with switches that check themselves, 0.18 m/s |
+| Pet in or on the base | The real frame is open from below and above, with the wheels inside. In simulation a cat's body dropped on it stayed there in 25 of 60 tries, and in 45 to 47 of 60 on the flat carrying tray | Cover with skirts and a steep roof: 1 to 4 of 60 |
+| Arm comes down on a pet | Pushes with 172 N (39 lbf) and keeps pushing | Lift motors turned down to 80 N (18 lbf), a soft strip with switches under each arm: about 8 N (1.8 lbf), then it backs off |
+| Base drives into a pet or a shin against a wall | 200 N (45 lbf) for as long as the wheels push. At 0.3 m/s the first hit on a shin is over 600 N (135 lbf) | Sprung skirt with switches that check themselves, 0.18 m/s |
 | Power lost | Arms probably fall 1.5 m in about a second | Relay and resistors on each lift |
-| Cat inside a machine | [Two cats trapped in washing machines](https://pmc.ncbi.nlm.nih.gov/articles/PMC2920156); the kitten died | Look inside, shut the door, look around for the cat, then start |
+| Pet inside a machine | [Two cats trapped in washing machines](https://pmc.ncbi.nlm.nih.gov/articles/PMC2920156); the kitten died | Look inside, shut the door, look around for pets, then start |
 | String | Swallowed string can [cut through the gut](https://vcahospitals.com/know-your-pet/foreign-body-in-cats) | The wand goes away after every game, and a person is told if it can't |
 | Tipping over | With the [battery and one 9 kg (20 lb) set of weights](base-layout.md) in the base it tips at a slope of 14 degrees with both arms stretched out and loaded. With 30 kg (66 lb) low in the base, 72 N (16 lbf) sideways at 1.5 m tipped it | Keep the weight in the base. Arms in and low while driving. Nobody leans on it, and no small children alone with it |
 
 A cat standing on an outstretched hand is fine with 30 kg (66 lb) low in the base; the lighter layout wasn't tried (44 N / 9.9 lbf against the 135 N / 30 lbf that tips it). A hard landing could come close.
 
-**A correction:** I first described the 341 N (77 lbf) in a cat play run as the robot crushing the cat. In repeats of two such layouts the robot was standing still, and the peaks were
-the cat landing or wedging itself. That exact run wasn't traced.
+**A correction:** I first described the 341 N (77 lbf) in a cat play run as the robot crushing the simulated cat. In repeats of two such layouts the robot was standing still, and the peaks were
+it landing or wedging itself. That exact run wasn't traced.
 
 ## What the switches do
 
@@ -57,10 +60,10 @@ Peak force on a cat's body (2 to 5 N/mm, a guess) and on a shin (60 N/mm) held a
 | The same at 0.3 m/s | 42 to 93 N (9.4 to 21 lbf) | 520 N (117 lbf) |
 | 0.3 m/s with 30 mm of give | 24 to 29 N (5.4 to 6.5 lbf) | 193 N (43 lbf) |
 
-- **Only what the robot adds counts:** pushing, pressing, squeezing, or still moving when it should have stopped. A cat that runs into the robot or jumps onto it isn't held against it.
-- **My limits for the cat** (shared with the cat play checks): 20 N (4.5 lbf) from a moving part, 40 N (9 lbf) squeezed between two things, over 0.1 s. A cat weighs about 45 N (10 lbf). For scale, elevator doors may
+- **Only what the robot adds counts:** pushing, pressing, squeezing, or still moving when it should have stopped. A pet that runs into the robot or jumps onto it isn't held against it.
+- **My limits for a cat** (shared with the checks for cat play): 20 N (4.5 lbf) from a moving part, 40 N (9 lbf) squeezed between two things, over 0.1 s. A cat weighs about 45 N (10 lbf). For scale, elevator doors may
   close with up to [135 N](https://elevatorworld.com/article/elevator-door-force) (30 lbf).
-- **Cutting the power isn't a good way to stop the wheels.** The base rolls on: 43 to 74 N (9.7 to 17 lbf) on the cat at 0.2 m/s, against 14 to 24 N (3.1 to 5.4 lbf) when it brakes. So the switches
+- **Cutting the power isn't a good way to stop the wheels.** The base rolls on: 43 to 74 N (9.7 to 17 lbf) on a cat at 0.2 m/s, against 14 to 24 N (3.1 to 5.4 lbf) when it brakes. So the switches
   tell the motor board to brake and back off, and the relay cuts the power half a second later if they are still pressed.
 - **Independent of the computer:** the switches are wired normally closed, so a broken wire counts as a touch, and go to an ESP32 that talks to the
   motor boards itself. It also stops everything if the computer goes quiet for 0.2 s.
@@ -96,7 +99,7 @@ A cat that can't get away, between the base and a wall or between the arm and th
 | Oak saddle 1/2 in | **175 N (39 lbf)** |
 | Marble with a square edge, 5/8 in | not at this speed even with the motors' full 200 N (45 lbf); at 0.3 m/s with 175 N (39 lbf) |
 
-With the switches working, the limit makes no difference to the cat: 12 to 14 N (2.7 to 3.1 lbf) either way. With every switch on a side dead it does: 198 to 221 N (45 to 50 lbf) instead of 95 to 125 N (21 to 28 lbf). Starting at 0.1 m/s hardly helps then: 165 to 180 N (37 to 40 lbf).
+With the switches working, the limit makes no difference to a cat: 12 to 14 N (2.7 to 3.1 lbf) either way. With every switch on a side dead it does: 198 to 221 N (45 to 50 lbf) instead of 95 to 125 N (21 to 28 lbf). Starting at 0.1 m/s hardly helps then: 165 to 180 N (37 to 40 lbf).
 So the switches have to show when they fail:
 
 - **Wiring:** use both contacts of each switch, the one that opens and the one that closes, with a resistor at the far end. Then a broken wire, a short and a stuck contact each read differently from "not pressed", and the robot stops.
@@ -109,12 +112,12 @@ The plan needs four more things for these numbers to hold:
 - **The relays only stay closed while the ESP32 keeps sending pulses.** If it dies, the power goes within 0.5 s. Otherwise a dead ESP32 would leave the switches useless without anybody noticing.
 - **The base stops when its wheels turn at less than half the speed asked for 0.3 s.** That is the second line behind the skirt.
 - **The arm has no second line.** Its stepper motor can't feel what it pushes. So the three switches of each strip go on two separate inputs, and before every chore each arm presses its strip against a fixed stop: if a switch doesn't answer, the robot doesn't start.
-- **An arm without power rests on what is under it:** 22 N (4.9 lbf) for the empty right arm and up to 47 N (11 lbf) for the left one with 1.5 kg (3.3 lb), until somebody lifts it. Lift motors with a brake don't help a cat that is already under it.
+- **An arm without power rests on what is under it:** 22 N (4.9 lbf) for the empty right arm and up to 47 N (11 lbf) for the left one with 1.5 kg (3.3 lb), until somebody lifts it. Lift motors with a brake don't help a pet that is already under it.
 
 ### Feeling a touch in the lift instead of switches
 
 Strips only feel what is under them. A force sensor in the lift or at the arm's mount feels a touch from below anywhere on the arm. All of this is calculated or simulated
-(`lift_feel.py`, `lift_scheme.py`, `lift_angle.py` and `feel_record.py` in `sim/safety/`), with made-up friction. The cat is 2 to 5 N/mm, pressed against the floor, and the limits are 20 N (4.5 lbf) over 0.1 s and 40 N (9 lbf) at any moment.
+(`lift_feel.py`, `lift_scheme.py`, `lift_angle.py` and `feel_record.py` in `sim/safety/`), with made-up friction. The simulated cat is 2 to 5 N/mm, pressed against the floor, and the limits are 20 N (4.5 lbf) over 0.1 s and 40 N (9 lbf) at any moment.
 
 **The stock lift feels nothing.** An ESP32 sends step pulses to a stepper driver, 800 a turn for 75 mm of travel. There is no encoder, and the position it reports is only the count of its own pulses. It slips at about 250 N (56 lbf), if its motor is like a common 3 N·m one.
 
@@ -133,7 +136,7 @@ Strips only feel what is under them. A force sensor in the lift or at the arm's 
 | 2 N (0.4 lbf) | 13 N (2.9 lbf) | 1% | 28% |
 | 3 N (0.7 lbf) | 19 N (4.3 lbf) | 40% | 76% |
 
-- **Weigh by going up 1 cm and back down, not on the way down.** On the way down a cat that is already touching gets weighed as part of the load, and is pressed with about 30 N (6.7 lbf) before the robot notices. Up and down also tells weight and friction apart.
+- **Weigh by going up 1 cm and back down, not on the way down.** On the way down a pet that is already touching gets weighed as part of the load, and is pressed with about 30 N (6.7 lbf) before the robot notices. Up and down also tells weight and friction apart.
 - **Slow changes of friction** between moves are then taken out. Learn the map only from whole moves without a trip, and never during a move.
 - **A sudden new sticky place** of 15 N (3.4 lbf) trips every time, which is right: stop and call for a person.
 - **The arm's own movement** pulls on the lift with up to 15 N (3.4 lbf) in a recorded glass unloading. It has to be calculated from the joint commands. Worked out to within 20%, there were no false alarms at 10 N (2.2 lbf) and one at 5 N (1.1 lbf).
@@ -227,8 +230,8 @@ hand don't disturb them at rest. Simulated against a cat that can't get away (5 
 - **A mop is the exception:** hanging upright from the fingers it gives way, with under 17 N (3.8 lbf) at up to 0.35 m/s (`sim/safety/mop_push.py`), until it touches the skirt.
 - **Something long in the hand** reaches further and may be hard or sharp, so it follows the knife and glass rules.
 - **Thresholds don't set it off.** Their jolts give at most 1.3 N·m at shoulder and elbow. Normal unloading asks for about 1 N·m, and 3 N·m for a short while with a plate in the left arm, so the robot has to expect its own movement. Real touches while placing dishes went up to 17 N·m. So the servos are only watched like this while the base moves.
-- **Still open:** driving backwards with a hand behind (63% of poses at 2 N·m), and a cat between the arm and the robot's own body as the arm folds in. The servos should be weakest there: fold in at 0.1 m/s.
-- **Grippers stay as they are:** closing on a cat's paw or tail isn't covered by any sensor here. They should only close on what the camera sees between the fingers.
+- **Still open:** driving backwards with a hand behind (63% of poses at 2 N·m), and a pet between the arm and the robot's own body as the arm folds in. The servos should be weakest there: fold in at 0.1 m/s.
+- **Grippers stay as they are:** closing on a pet's paw or tail isn't covered by any sensor here. They should only close on what the camera sees between the fingers.
 - **Mount sensors for sideways pushes too?** Not a small change. In the two-cell mount, the directions that aren't measured are the ones that carry the arm's moment. It would take at least two more cells and another mount, and a push straight along the arm is the only case it would add.
 
 **Bench test with one servo,** before relying on any of this. About an hour, with a spare STS3215, its USB adapter, a 30 cm stick and a luggage scale:
@@ -269,37 +272,37 @@ The fastest that keeps a trapped cat under both limits:
 - **Standing still needs its own setting on the wheels' motor board:** hold the position with up to about 150 N (34 lbf, an estimate of the tyres' grip). With a limit of 60 N (13 lbf), a cat leaning on a back corner turned the standing robot by 50 degrees into a cabinet in simulation. A locked wheel presses on nobody.
 - **The ESP32 has to stop the motors itself.** Through the computer the base would be down to about 0.06 m/s.
 
-From a cat appearing until the base begins to brake, worst case 1 in 1,000, with [estimated](../robot/compute/README.md) camera and computer times and 15% of looks missing the cat:
+From a cat appearing until the base begins to brake, worst case 1 in 1,000, with [estimated](../robot/compute/README.md) camera and computer times and 15% of looks missing it:
 
 | | Last sighting is at most this old: usually, 1 in 20, 1 in 1,000 | Cat this far away for the base at 0.4 m/s |
 | --- | --- | --- |
-| OAK-D finds the cat itself, with a Pi 4 or Jetson | 0.24 s, 0.35 s, 0.56 s | 3.0 m (9.8 ft) |
+| OAK-D finds pets itself, with a Pi 4 or Jetson | 0.24 s, 0.35 s, 0.56 s | 3.0 m (9.8 ft) |
 | Jetson compares pictures with the map | 0.46 s, 0.71 s, 1.1 s | 4.6 m (15 ft) |
 | Raspberry Pi 4 compares pictures with the map | 0.98 s, 1.6 s, 2.6 s | 9.1 m (30 ft) |
 
 **Cameras never make a touch gentler, they only allow more speed.** A Pi 4 without an OAK-D therefore always drives at the touch limits indoors. An OAK-D is worth it for speed, not for force.
 
-**In the dark, too bright sun or hard shadows the cat watch gets worse** ([simulated](../sim/lighting/README.md), levels right to a factor of 2 or 3, no motion blur):
+**In the dark, too bright sun or hard shadows the watch for pets gets worse** ([simulated](../sim/lighting/README.md), levels right to a factor of 2 or 3, no motion blur):
 
-| Light | Looks that see the cat |
+| Light | Looks that see a cat |
 | --- | --- |
 | Down to 1 lux, about a candle 1 m away | 8 of 9 |
 | 0.1 lux | 4 of 9 |
 | Dark room, 300 lumen lamp on the robot | 8 of 9 |
 | Low sun straight into the room | 1 of 3 |
 
-- Below 1 lux without a lamp, or looking into low sun, the robot counts the cat as not in view and keeps the touch limits. The switches and the servos don't need light.
+- Below 1 lux without a lamp, or looking into low sun, the robot takes it that no pet is in view and keeps the touch limits. The switches and the servos don't need light.
 - One table lamp or a TV makes about one false cat in most looks, so the robot stops or slows for nothing.
 - Seeing obstacles needs more: about 30 lux while driving, or a lamp of about 1000 lumens. No lamp is in the parts list yet.
 
 ### The whole plan in the simulator
 
-`HOMEBOT_PLAN=1` switches it on in any chore: cover, force limits, speed limits from the delays, and stop, back off and wait on a touch ([plan.py](../robot/aharobot/plan.py)). Without a cat, on a spring of 3 N/mm: the base driven at 0.4 m/s presses
+`HOMEBOT_PLAN=1` switches it on in any chore: cover, force limits, speed limits from the delays, and stop, back off and wait on a touch ([plan.py](../robot/aharobot/plan.py)). Without a pet, on a spring of 3 N/mm: the base driven at 0.4 m/s presses
 with 16 N (3.6 lbf) over 0.1 s instead of 871 N (196 lbf), and the arm coming down at 0.25 m/s with 8 N (1.8 lbf) instead of 122 N (27 lbf). Simpler than the real thing: the skirt doesn't give, and the strips are felt but aren't there as parts.
 
 **With the sensors at the mount instead of strips** (`HOMEBOT_ARM_FEEL=mount` as well), they trip at 6 N (1.3 lbf), or at 15 N (3.4 lbf) below 0.05 m/s. That slowly, even a late stop stays under 20 N (4.5 lbf), and fingers may press on a counter on purpose. The simulator has no foam and no sensor error. The times below are with 17 ms from push to motor, a little slower than the ADS1220.
 
-Unloading one dish, dishwasher to counter to shelf, one run each, no cat in the room. The glass, mug and bowl took exactly as long with strips when the wheel limit went up and the servos were watched too:
+Unloading one dish, dishwasher to counter to shelf, one run each, no pet in the room. The glass, mug and bowl took exactly as long with strips when the wheel limit went up and the servos were watched too:
 
 | | Without the plan | Plan with strips | Plan with sensors at the mount |
 | --- | --- | --- | --- |
@@ -322,27 +325,27 @@ The mug stopped because the hand pressed on something in the rack with up to 22 
 | Lift braking | Stop it from 0.25 m/s at 10 m/s², see if it loses steps | A lift |
 | Force on a soft block | Load cell under foam, arm coming down and base driving against it | The robot |
 
-### How fast, when the robot rarely looks for the cat
+### How fast, when the robot rarely looks for pets
 
 Before the numbers above, I planned with regular looks that never fail. Looking faster mainly shortens the distance at which the robot has to slow down:
 
-| Cat in view at least this far away, so a full-speed move can stop before a running cat (3 m/s) arrives | 2 looks a second (Pi 4) | 5 (Pi 4 with OAK-D) | 10 |
+| Pet in view at least this far away, so a full-speed move can stop before a running cat (3 m/s) arrives | 2 looks a second (Pi 4) | 5 (Pi 4 with OAK-D) | 10 |
 | --- | --- | --- | --- |
 | Hand at 0.5 m/s | 2.9 m (9.5 ft) | 2.0 m (6.6 ft) | 1.7 m (5.6 ft) |
 | Base at 0.5 m/s | 3.4 m (11 ft) | 2.5 m (8.2 ft) | 2.2 m (7.2 ft) |
 | Base at 0.2 m/s | 2.8 m (9.2 ft) | 1.9 m (6.2 ft) | 1.6 m (5.2 ft) |
 
-**When the cat is nearer, or wasn't in the last look,** these limits don't rely on seeing it. They keep a touch gentle instead:
+**When a pet is nearer, or wasn't in the last look,** these limits don't rely on seeing it. They keep a touch gentle instead:
 
 | | At most | Why |
 | --- | --- | --- |
 | Hand or forearm below 75 cm | 0.25 m/s | No strip at the side, but the stock arm is weak there: 15 to 20 N (3.4 to 4.5 lbf) on a cat against a wall, even if it goes on pushing. At 0.5 m/s it's up to 44 N (9.9 lbf) |
 | Arm coming down | 0.24 m/s | The strip under it |
 | Base | 0.18 m/s | The skirt's switches |
-| Base, first 30 cm after every stop | 0.1 m/s | A cat may sit in a blind spot beside or behind it. With the switches: 7 to 8 N (1.6 to 1.8 lbf) |
+| Base, first 30 cm after every stop | 0.1 m/s | A pet may sit in a blind spot beside or behind it. With the switches: 7 to 8 N (1.6 to 1.8 lbf) |
 | Base with a low hand out beyond the skirt | 0.05 m/s, 0.03 m/s with something in both hands, and stop when the servos' load jumps | Otherwise the hand pushes with up to 182 N (41 lbf), and the skirt doesn't feel it. With the load watched: [17 to 21 N (3.8 to 4.7 lbf)](#pushing-sideways-with-an-arm) |
 
-**What it costs,** if the cat is never seen during the whole chore. Recorded simulated runs, stretched by calculation. The last three rows are only the first minutes of the chore:
+**What it costs,** if no pet is seen during the whole chore. Recorded simulated runs, stretched by calculation. The last three rows are only the first minutes of the chore:
 
 | | As recorded | With the limits |
 | --- | --- | --- |
@@ -352,24 +355,24 @@ Before the numbers above, I planned with regular looks that never fail. Looking 
 | Clear the floor | 6.0 min | 7.2 min (21% more) |
 | Wet food | 3.0 min | 3.5 min (17% more) |
 
-With the cat out of the room, or in view and far enough away, it costs nothing. Waiting for a cat that comes close isn't in these numbers.
+With every pet out of the room, or in view and far enough away, it costs nothing. Waiting for one that comes close isn't in these numbers.
 
 **Which chores a Pi 4 without an OAK-D can do:**
 
 | | Chores |
 | --- | --- |
-| With these limits, cat anywhere | Driving, clearing the floor, putting clothes away, water and dry food, litter box. Looking into a machine or drawer before shutting it is one look while standing still, so a slow computer is no problem |
-| With the cat shut out of the room | Knives, glasses and other breakables, so most of the dishwasher; opening cans; mopping; anything hot, heavy or chemical. At 2 looks a second a running cat covers 2.1 m (6.9 ft) before the robot reacts, more than the 1 m kept around a knife |
-| Not yet | Play. In simulation it passed 6 of 6 rooms with 2 looks a second, but with the cat's position given to it. It needs a test with the slow cameras first |
+| With these limits, pets anywhere | Driving, clearing the floor, putting clothes away, water and dry food, litter box. Looking into a machine or drawer before shutting it is one look while standing still, so a slow computer is no problem |
+| With pets shut out of the room | Knives, glasses and other breakables, so most of the dishwasher; opening cans; mopping; anything hot, heavy or chemical. At 2 looks a second a running cat covers 2.1 m (6.9 ft) before the robot reacts, more than the 1 m kept around a knife |
+| Not yet | Play. In simulation it passed 6 of 6 rooms with 2 looks a second, but with the simulated cat's position given to it. It needs a test with the slow cameras first |
 
-With an OAK-D the same table holds until it has been measured how often it misses the cat. These limits aren't built into the chores yet: today's code holds still or creeps when it loses sight of the cat.
+With an OAK-D the same table holds until it has been measured how often it misses a pet. These limits aren't built into the chores yet: today's code holds still or creeps when it loses sight of one.
 
 ## Battery margin and ending a chore
 
 **The goal:** reach a safe state before the battery runs out, refuse or abort tasks, plan how to abort, and have two alert levels.
 
 **Is it only about heavy or dangerous things?** Mostly, yes. Empty arms can always be lowered slowly and stop on a touch. Four other things can't just be left:
-a running tap, a string toy, an open machine or can, and standing in the cat's or a person's only way out. And a blown fuse or loose plug leaves no time for anything, hence the relays on the lifts.
+a running tap, a string toy, an open machine or can, and standing in a pet's or a person's only way out. And a blown fuse or loose plug leaves no time for anything, hence the relays on the lifts.
 
 **Battery kept back: 63 Wh.** That is 15 minutes holding still with the alarm on, 4 minutes of moving, and half as much again. It's 5% of the suggested 1,280 Wh battery and 13% of AhaRobot's own if it really holds 480 Wh.
 LiFePO4 voltage hardly changes until the end, so the charge has to be counted with a current sensor.
@@ -382,7 +385,7 @@ LiFePO4 voltage hardly changes until the end, so the charge has to be counted wi
 
 **Before picking up something risky** it needs the battery above, a weight of 1.5 kg (3.3 lb) or less, and a place to put the thing down that it has checked is free. Then, if it has to stop:
 
-1. Put it down at the quickest place where nobody is near the hand or on the way: 1 m for knives and hot things, 80 cm for chemicals, 60 cm for glass and anything over 1 kg (2.2 lb), 35 cm otherwise. People's and the cat's movement is counted 1 s ahead.
+1. Put it down at the quickest place where nobody is near the hand or on the way: 1 m for knives and hot things, 80 cm for chemicals, 60 cm for glass and anything over 1 kg (2.2 lb), 35 cm otherwise. People's and pets' movement is counted 1 s ahead.
 2. If nowhere is clear, hold still, sound the alarm, and keep looking.
 3. Never throw, drop or swing it away.
 
@@ -397,10 +400,10 @@ LiFePO4 voltage hardly changes until the end, so the charge has to be counted wi
 | Knife | the same, but everybody stays put for 2 minutes at a time | 39% | 68% |
 
 With three places to put it down on different sides instead of one, that last row becomes 42% and 74%, and the others change by 1 to 2 points. So **one checked place and the patience to hold still are enough**. I wouldn't
-build elaborate escape plans: people who are asked to step back will, and the cat leaves sooner or later. In that last row 4% ended with the knife being lowered in place,
+build elaborate escape plans: people who are asked to step back will, and a pet leaves sooner or later. In that last row 4% ended with the knife being lowered in place,
 so **carry knives only when no person is within 1 m to start with**.
 
-**Not covered:** a cat that jumps onto a moving arm or runs into it from behind something, somebody grabbing the robot, a servo or gripper that fails or lets go, a fire, and two faults at once. Against the first, only low speed, soft edges and the
+**Not covered:** a pet that jumps onto a moving arm or runs into it from behind something, somebody grabbing the robot, a servo or gripper that fails or lets go, a fire, and two faults at once. Against the first, only low speed, soft edges and the
 switches help.
 
 ### Tried in the dishwasher chores
@@ -415,23 +418,23 @@ It is off unless a script switches it on (`robot/aharobot/safe_stop.py`).
 | The same with 2 looks a second instead of 10, as estimated for a [Raspberry Pi 4](../robot/compute/README.md): knife and glass only | 15 of 15 | The same |
 
 - Near somebody the robot slows down and then holds still. A passer-by only costs time: when unloading, the dish always still reached the shelf. Somebody who stays 20 s in the way ends the chore, unless the dish is already half in the rack or on the shelf.
-- When unloading, a moving hand came no nearer than 79 cm to the middle of a person or the cat.
+- When unloading, a moving hand came no nearer than 79 cm to the middle of a person or the simulated cat.
 - **Battery nearly empty and somebody still close** is the weak spot. The arm then goes down where it is, and in one try a bowl fell in front of the shelf. That is what the reserve is for.
 - A glass whose loading stops while the robot turns it over may end up lying on the counter.
-- People and the cat are only points here that the robot is told about, a little late and 4 cm off. Nobody bumps into it and nobody goes unseen. A real camera detector has to replace that.
+- People and pets are only points here that the robot is told about, a little late and 4 cm off. Nobody bumps into it and nobody goes unseen. A real camera detector has to replace that.
 - Not in it yet: whole loads, the dishwasher's door and racks, and all other chores.
 
 ## Two alert levels
 
 | | When | Light | Sound |
 | --- | --- | --- | --- |
-| **Notice** | holding something risky, or arms moving with the cat within 1 m | steady amber | one soft, low chime when it starts, nothing after that |
+| **Notice** | holding something risky, or arms moving with a pet within 1 m | steady amber | one soft, low chime when it starts, nothing after that |
 | **Alarm** | putting something risky down early, blocked while holding it, or stopped by a switch | flashing red | a beep every 2 s that gets louder over 10 s, and a phone message after 1 min, or at once if the battery is nearly empty or something fell |
 
 Phone messages go through [ntfy](https://ntfy.sh) (`homebot/alerts.py`): an alarm repeats every 5 minutes until it is over, and a chore that ended early or didn't start sends one normal message. Nothing is sent until that is switched on (`python -m homebot.alerts new` says how).
 The robot's own light and sound don't wait for the phone or the internet.
 
-The notice stays quiet on purpose: one that sounds all day gets ignored, and could teach the cat to fear the robot. Play both to the cat at low volume before the robot ever moves. If the cat panics, use light and phone only.
+The notice stays quiet on purpose: one that sounds all day gets ignored, and could teach pets to fear the robot. Play both to each pet at low volume before the robot ever moves. If one panics, use light and phone only.
 
 ## Chore by chore
 
@@ -439,16 +442,16 @@ On top of the rules above.
 
 | Chore | Particular risk | Extra rule |
 | --- | --- | --- |
-| Any | Cat under the arms, or asleep by the wheels | Look under and behind before the first move. A camera low at the back of the base is needed for that |
+| Any | Pet under the arms, or asleep by the wheels | Look under and behind before the first move. A camera low at the back of the base is needed for that |
 | Load or unload the dishwasher | Knives and glass in the hand, open door to trip on, detergent pod | Knives point down and go first, with nobody within 1 m. Pod goes straight from its closed box into the machine. Look inside before shutting. Shut the door when leaving |
-| Start the washer, dose detergent | Cat in the drum; detergent is [dangerous to cats](https://www.aspca.org/news/animal-poison-control-alert-keep-laundry-detergent-pods-away-pets) | Move the clothes aside and look in, shut the door, and see the cat elsewhere or ask a person before pressing start. A spill is a person's job: stop, alarm, stay there |
-| Fold, put clothes away | Cat in the bag, pile or drawer | Look and press gently before gripping the pile. Shut drawers at a creep with the force watched |
-| Clear the floor | Hands at cat height, tail or paw in the gripper | Arms stop with the cat within 35 cm. Gripper at low force until it knows what it holds |
-| Mop | Cat walks on wet cleaner and licks its paws; trailing handle | Cat shut out until dry, door shut by a person |
-| Litter box | Cat inside the box | Don't start unless the cat is in view elsewhere. Leave the box whenever it comes near |
+| Start the washer, dose detergent | Pet in the drum; detergent is [dangerous to pets](https://www.aspca.org/news/animal-poison-control-alert-keep-laundry-detergent-pods-away-pets) | Move the clothes aside and look in, shut the door, and see every pet elsewhere or ask a person before pressing start. A spill is a person's job: stop, alarm, stay there |
+| Fold, put clothes away | Pet in the bag, pile or drawer | Look and press gently before gripping the pile. Shut drawers at a creep with the force watched |
+| Clear the floor | Hands at pet height, tail or paw in the gripper | Arms stop with a pet within 35 cm. Gripper at low force until it knows what it holds |
+| Mop | Pet walks on wet cleaner and licks its paws; trailing handle | Pets shut out until dry, door shut by a person |
+| Litter box | Cat inside the box | Don't start unless every cat is in view elsewhere. Leave the box whenever one comes near |
 | Wipe counters | Tub of used rags carried to the hamper | Damp rags only, no open cleaner, so nothing in the tub is dangerous. If stopped on the way, keep the hand closed, hold the tub level, then put it back on the tray or on the nearest clear counter. Planned, not built or tested |
-| Water and dry food | Running tap, crowding at the bowl | Turn off the tap first in any abort. Put the bowl down before the cat is called |
-| Wet food | Sharp can and lid, excited cat | Can and lid go into a closed bin before the bowl goes down |
+| Water and dry food | Running tap, crowding at the bowl | Turn off the tap first in any abort. Put the bowl down before a pet is called |
+| Wet food | Sharp can and lid, excited pet | Can and lid go into a closed bin before the bowl goes down |
 | Play | String, tugging | Wand put away or a person told. Let go of a long pull |
 | Clear the 3D printer's bed | Hot bed and nozzle | Start below 40 °C only |
 
@@ -470,14 +473,14 @@ On top of the rules above.
 | **Total** | **about $200** | |
 | With [force sensors at the arms' mounts](#what-the-force-sensors-cost-and-what-they-change) and the faster amplifier instead of the strips. In the buying guide already. It also saves $35 on the left arm's post, which isn't in this table | **about $300** | |
 
-- Factory-made safety edges start at [$94 each](https://cdn.automationdirect.com/static/specs/asosentiredges15x10assm.pdf) and need 42 N (9.4 lbf) to switch, more than I want on the cat.
+- Factory-made safety edges start at [$94 each](https://cdn.automationdirect.com/static/specs/asosentiredges15x10assm.pdf) and need 42 N (9.4 lbf) to switch, more than I want on a pet.
 - None of this is certified safety equipment.
-- **The cover and the carrying tray don't go together.** The tray is a flat seat for a cat. Fit the tray only for chores that need it.
-- **The tub for used rags rides on that tray,** so wiping counters is one of those chores. It is 12 x 11.5 cm and 7.5 cm high, with a handle the right hand lifts it by. Only damp rags go in, no open cleaning liquid. Two magnets or a shallow recess are planned to keep a cat from knocking it off; in simulation it is simply fixed there, so no holding force has been tested.
+- **The cover and the carrying tray don't go together.** The tray is a flat seat for a pet. Fit the tray only for chores that need it.
+- **The tub for used rags rides on that tray,** so wiping counters is one of those chores. It is 12 x 11.5 cm and 7.5 cm high, with a handle the right hand lifts it by. Only damp rags go in, no open cleaning liquid. Two magnets or a shallow recess are planned to keep a pet from knocking it off; in simulation it is simply fixed there, so no holding force has been tested.
 
 **Does the cover get in the way?** Not for loading the simple dishwasher: `tall_onepost` got 27 of 30 items in, missing one bowl in each of three layouts, and it misses the same bowls without the cover.
 [Cat play](new_tasks/cat_play.md) passes 16 of 18 layouts with the first version of the cover and 16 of 18 without.
-In the two that fail with it, the cat wedges itself beside the base, once against a wall. So the robot should stand at least a cat's width (30 cm) from walls and furniture while it plays or waits; it doesn't do that yet.
+In the two that fail with it, the simulated cat wedges itself beside the base, once against a wall. So the robot should stand at least a cat's width (30 cm) from walls and furniture while it plays or waits; it doesn't do that yet.
 The newer cover is narrower at the back and goes with the [pivoting rear axle](../robot/cad/rear_axle/README.md), whose casters were moved inwards for it. The base is then 78 x 60 cm and turns in a 1.44 m circle, against 65 x 55 cm and 1.23 m bare.
 
 | Opening it needs, with 2 cm of air on each side | Bare | With the axle | With cover and axle |
@@ -511,14 +514,16 @@ The strip under the lifts stays open to a cat, about 18 cm on each side, because
 The back of the roof gets air slots for the electronics, up to 8 mm wide so that no paw fits.
 The right lift has to stop 6 cm above its lowest point, to leave room for the strip under it.
 
-## Before it runs near the cat
+<a id="before-it-runs-near-the-cat"></a>
+
+## Before it runs near pets
 
 1. Press every switch by hand with the robot driving into a cardboard box: it backs off each time.
 2. Lower each arm, and drive the base, onto a kitchen scale: under 20 N (4.5 lbf) while moving, under 40 N (9 lbf) at rest (2.0 and 4.1 kg / 4.4 and 9 lb on the scale).
 3. Pull the battery plug with the arms up, first empty and then with 1.5 kg (3.3 lb): they sink slowly.
 4. Stop the computer's program while the robot is moving: everything stops.
 5. Drag a stuffed toy the size of a cat into every chore at the worst moments.
-6. Two weeks with a person watching, and the cat free to leave every room the robot is in.
+6. Two weeks with a person watching, and pets free to leave every room the robot is in.
 
 ## Try it
 

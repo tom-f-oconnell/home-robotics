@@ -160,7 +160,7 @@ def setup(seed, run_dir):
     dx, dy, dz = lay["dispenser"]
     items = (sink.items(lay["lever_side"]) + [pitcher.item("decanter", lay["decanter"])]
              + dry_food.items("dispenser", lay["dispenser"], "food_cup", [dx, dy, dz + 0.008])
-             + [cat_bowls.item("water_bowl", "cat's water bowl", lay["water_bowl"]), cat_bowls.item("food_bowl", "cat's dry food bowl", lay["food_bowl"])])
+             + [cat_bowls.item("water_bowl", "pet's water bowl", lay["water_bowl"]), cat_bowls.item("food_bowl", "pet's dry food bowl", lay["food_bowl"])])
     ctx = make_context(env, items, run_dir, cameras=("overview", "sink_cam", "bowl_cam", "food_cam"), video_cams=("overview", "sink_cam", "bowl_cam", "food_cam"),
                        tracked=("decanter", "food_cup", "water_bowl", "food_bowl"),
                        contact_bodies={h: ["decanter", "food_cup"] for h in ("left", "right")}, layout=lay, loose=[f"kibble{i}" for i in range(n)])

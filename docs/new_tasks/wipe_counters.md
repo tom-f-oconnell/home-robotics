@@ -73,7 +73,7 @@ A run passes only if all of these hold, computed from the simulator's state:
 | The rag is a stiff fold between the fingers with two loose ends. It can't crease or stretch | a full cloth simulation is far slower |
 | Water is counted, not simulated as a fluid. How much a rag holds before it drips (4 times its weight) and leaves behind (about 5 g per m²) are guesses | see the real test below |
 | The soap pump gives 1 ml a press | |
-| The tub is fixed in place while it stands on the tray, and let go when the hand has the handle. It always stands at exactly the same place | the real one needs magnets or a recess that center it and keep a cat from knocking it off |
+| The tub is fixed in place while it stands on the tray, and let go when the hand has the handle. It always stands at exactly the same place | the real one needs magnets or a recess that center it and keep a pet from knocking it off |
 | A damp rag slides out of the tub when tipped and shaken. Sticking to the plastic is not simulated | needs a real try; a few ribs on the walls would help |
 | The box of rags doesn't slide, and stands on a narrow stand beside the counter | it is taken to be weighted. On the counter it would keep about 6% of it from being wiped |
 

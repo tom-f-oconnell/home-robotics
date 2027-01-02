@@ -116,7 +116,7 @@ One head camera per run, so that there is one mounting error, and score with the
 
 Trust a `Fix` only if it is `sure`. A part narrower than about 2 cm is under 15 pixels at 1 m: go closer, with the wrist camera. Stereo depth smears the
 robot's own arm over what is beside it, and see-through or shiny things barely show in depth, so find those by their outline in the colour picture.
-Try every finder on scenes without the thing too: one for the cat looked perfect until it also saw a cat at furniture edges in nearly every empty
+Try every finder on scenes without the thing too: one for cats looked perfect until it also saw a cat at furniture edges in nearly every empty
 picture. `joint_head_pan` is positive to the robot's right, `joint_head_tilt` is negative upwards.
 
 ## Commands
@@ -297,7 +297,7 @@ and drawer are open.
 - `rise(before, frame, ...)`: water climbing in a clear container held still, from what has changed since the first picture. Within 3 mm.
 
 Simulated water and plastic don't bend light. Reading a level through a real decanter will be harder than these figures suggest. `homebot/amounts.py`
-turns levels into millilitres, and follows a pour by the container's tilt. The cat feeding task uses all of it.
+turns levels into millilitres, and follows a pour by the container's tilt. The feeding chores for pets use all of it.
 
 ## With the OAK-D
 

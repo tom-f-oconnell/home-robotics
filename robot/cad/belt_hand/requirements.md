@@ -8,10 +8,10 @@ fingertips are from the wrist. All chore numbers come from simulation, not from 
 
 | Need | Number | Comes from |
 | --- | --- | --- |
-| Opening | 0 to at least 120 mm, better 125 | Mugs 104 to 120, a 106 mm paperback 118, thick sweaters 121, a cat water jug 114. [`items.py`](../../../sim/rooms/items.py), [`dresser.py`](../../../sim/clothes_storage/dresser.py), [`pitcher.py`](../../../sim/household/pitcher.py) |
+| Opening | 0 to at least 120 mm, better 125 | Mugs 104 to 120, a 106 mm paperback 118, thick sweaters 121, a pet's water jug 114. [`items.py`](../../../sim/rooms/items.py), [`dresser.py`](../../../sim/clothes_storage/dresser.py), [`pitcher.py`](../../../sim/household/pitcher.py) |
 | Not needed | 180 mm, only for gripping across a bowl | Bowls by the rim work with a printed stand in the rack: [`README_grips.md`](../../../sim/bowl_placement/README_grips.md) |
 | Closes fully, and keeps pressing | 0 mm; the thinnest thing is a 1.1 mm steel sheet, then 3 to 5 mm rims | [`print_bed`](../../../sim/print_bed/README.md), dishes |
-| Steady force | 20 N (4.5 lbf) a finger | [Stress test](../../../sim/stress/README.md): at 10 N (2.2 lbf) the dishwasher door and the cat's water fail |
+| Steady force | 20 N (4.5 lbf) a finger | [Stress test](../../../sim/stress/README.md): at 10 N (2.2 lbf) the dishwasher door and a pet's water fail |
 | Short force | 40 N (9 lbf) a finger for some seconds | Same: needed for the door and the can opener if the pads grip less well than hoped (friction 0.7) |
 | Gentle force | 2.5 N (0.6 lbf) a finger | Detergent pods, which must not burst |
 | Speed | 5 cm/s a finger | [`homebot/robot.py`](../../../homebot/robot.py) |
