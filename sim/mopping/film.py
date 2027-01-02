@@ -64,7 +64,7 @@ def main(robot, seed, out, max_spots=80, job="mop_room", every=2.0):
             break
     t, q, wet, mopped = map(np.array, zip(*shots))
     np.savez_compressed(out / f"{name}.npz", t=t, q=q, wet=wet, mopped=mopped, robot=robot, seed=seed, job=job, eyes=os.environ.get("HOMEBOT_EYES", "0"))
-    final = {n: spec.final_checks[n](ctx) for n in task["success"]}
+    final = dict(zip(task["success"], spec.final_checks_run(ctx, task["success"])))  # on the truth, not on what the robot believes
     for n, c in final.items():
         print("FINAL", n, c.passed, str(c.value)[:700])
     import failures

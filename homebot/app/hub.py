@@ -352,6 +352,7 @@ class Hub:
         self.pause_early = False
         env = {**os.environ, "HOMEBOT_LINK": json.dumps({"socket": str(self.socket), "home": str(self.home), "wh": self.wh, "run": id, "stand by": stand_by}), "PYTHONUNBUFFERED": "1"}
         env.setdefault("HOMEBOT_VIDEO", "0")
+        env.setdefault("HOMEBOT_REAR_CAM", "1")  # the robot that is planned has one (docs/safety.md); simulated chores elsewhere leave it out
         env.update(self.helper.env() if self.helper else {})
         log = open(out / "log.txt", "wb")
         # a session of its own, and not asyncio's subprocess, which ends its children with itself: the chore outlives the hub

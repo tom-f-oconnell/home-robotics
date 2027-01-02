@@ -209,6 +209,7 @@ def main():
     ap.add_argument("--out", type=Path, default=Path("runs/sock_slide"))
     a = ap.parse_args()
     fn.FACES, fn.CLOTH_RADIUS, fn.MU = True, a.radius, tuple(a.friction)
+    fn.IGNORE_NEAR = 0.0  # `cup` leaves no points that start too close, and the two socks' layers must not pass through each other
     bench(a.robot, a.device, a.cell, a.lift, a.deep, a.strokes, a.stretch, a.bend, a.out, a.pull, a.pin, a.press)
 
 

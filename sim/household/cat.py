@@ -73,8 +73,9 @@ class Cat:
         return f'<connect name="cat_hold" body1="cat" body2="{toy_body}" anchor="{PAW[0]} {PAW[1]} {PAW[2]}" active="false" solref="0.02 1"/>'
 
     def __init__(self, m, d, seed: int = 0, mood: str = "playful", toy: str | None = None, robot_base: str = "base_link",
-                 roam=None):
-        """toy: the body it plays with. roam: fn(x, y) -> True where its middle may go (default: anywhere)."""
+                 roam=None, way=None):
+        """toy: the body it plays with. roam: fn(x, y) -> True where its middle may go (default: anywhere).
+        way: fn(from, to) -> where to go first, such as a doorway between the two (default: straight there)."""
         self.m, self.d = m, d
         self.rng = np.random.default_rng(1000 + seed)
         self.mood, self.p = mood, MOODS[mood]
@@ -88,6 +89,7 @@ class Cat:
             m.eq_data[self.eq, 0:3], m.eq_data[self.eq, 3:6] = PAW, 0.0
         self.origin = m.body_pos[self.bid][:2].copy()
         self.roam = roam or (lambda x, y: True)
+        self.way = way or (lambda a, b: b)
         self.state, self.until = "watch", 1.0
         self.goal = None
         self.z_v = 0.0
@@ -247,12 +249,13 @@ class Cat:
         look = toy if toy is not None and self.state != "visit" else None
         v = np.zeros(2)
         if want and self.goal is not None:
-            e = np.asarray(self.goal[:2]) - me[:2]
+            to = np.asarray(self.way(me[:2], np.asarray(self.goal[:2])))
+            e = to - me[:2]
             n = float(np.linalg.norm(e))
-            stop = PAW[0] if self.state in ("stalk", "chase", "pounce") else 0.05  # it is the paws that should get there
+            stop = PAW[0] if self.state in ("stalk", "chase", "pounce") and np.allclose(to, self.goal[:2]) else 0.05  # it is the paws that should get there
             if n > stop:
                 v = e / n * min(want, 6.0 * (n - stop) + 0.05)
-                look = np.r_[self.goal[:2], 0]
+                look = np.r_[to, 0]
         if self.toy is not None and not self.holding and self.state in ("chase", "pounce"):
             gap = float(np.linalg.norm(self.paw() - toy))
             if gap < 0.09:

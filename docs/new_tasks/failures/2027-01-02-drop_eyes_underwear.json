@@ -1,0 +1,13 @@
+{
+ "name": "drop_eyes_underwear",
+ "date": "2027-01-02",
+ "at": "2027-01-02 03:29 +0000",
+ "commit": "7036d50",
+ "target": 0.9,
+ "asked": 10,
+ "ran": 10,
+ "passed": 10,
+ "stopped_early": null,
+ "page": "failures_drop_eyes_underwear.html",
+ "groups": []
+}
