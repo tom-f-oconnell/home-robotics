@@ -70,7 +70,7 @@ closes its own fingers and holds things by friction.
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/clear_floor.webp" width="100%" alt="The robot picks things up off the living room floor"><br><b>Clear the floor for a vacuum</b>, exact positions (sped up)<br>By camera, 2 of 4 new rooms passed every check</td>
-<td width="50%" valign="top"><img src="docs/clips/mop.webp" width="100%" alt="The robot mops a room, with the wet floor in blue"><br><b>Mop a room</b>, exact positions (about 155x speed)<br>Blue is wet floor. It moves a chair out of the way first</td>
+<td width="50%" valign="top"><img src="docs/clips/mop_rugs.webp" width="100%" alt="The robot mops round three rugs, with the wet floor in blue"><br><b>Mop a room</b>, by camera (about 60x speed)<br>Blue is wet floor. It keeps the mop off the rugs, and off any floor it isn't sure of</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/dust.webp" width="100%" alt="The robot dusts a dresser with a duster"><br><b>Dust a dresser</b>, exact positions (24x speed)<br>87% of the top dusted. The other hand moves small things aside and puts them back</td>
