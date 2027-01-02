@@ -300,7 +300,10 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
             return fail
         ctx.note("play spot", base=b, clear_share=round(share, 2))
 
+    last = [0.0, np.pi / 2, 0.0]  # where the rod was last told to point, and how high the hand
+
     def stream(az, el, z, rate=1.2):
+        last[:] = az, el, z
         return r.stream_hand(hand, W.hand_pose(az, el, z), DT, max_rate=rate)
 
     if sees(ctx) and getattr(getattr(r.guard, "watch", None), "on_frame", None) is not None:
@@ -312,6 +315,16 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         return SkillResult(False, [Check("play_pose_reachable", False, getattr(r, "last_unreachable", None), source="robot")], "play_pose_unreachable")
     if not r.arm_to(hand, q_goal[hand][0]):
         return SkillResult(False, [Check("arm_path_found", False, r.last_unreachable, source="robot")], "no_arm_path")
+
+    def rod_up():
+        """If the play is ended early: the rod straight up and the arm in, as at its end. With the rod held out there is no room to drive to its holder."""
+        az, el, z = last[0], last[1], float(r.tcp_pose(hand)[0][2])
+        for f in np.linspace(0, 1, int(4.0 / DT)):
+            f = 0.5 - 0.5 * np.cos(np.pi * f)
+            stream(az * min(1.0, 2 - 2 * f), el + f * (np.pi / 2 - el), z + f * (up_z - z))
+
+    safe = ctx.memory.setdefault("make_safe", {})
+    safe["wand"] = rod_up
 
     def wrist():
         return {k: v for k, v in r.joint_effort().items() if k.startswith(hand) and "wrist" in k}
@@ -552,6 +565,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
     out = {"base_really_moved_m": shoved, "ended": end, "played_s": round(t, 1), "catches_counted": caught, "wand_turned_in_hand_deg": round(W.turned_deg(), 1),
            "cat_at_the_robot_s": round(visits, 1), "log": log, "guard": dict(G.log), "rod_checks_deg": turns}
     if end == "cat_took_the_toy":
+        safe.pop("wand", None)
         return SkillResult(False, [Check("wand_still_held", False, source="robot", detail="a person has to get the wand and its string back from the cat now")],
                            "cat_took_the_toy", out)
 
@@ -644,6 +658,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
         r.set_gripper(hand, 0.06, 0.4)
         ctx.memory.get("held", {}).pop(hand, None)
         ctx.memory.get("tool_in_hand", {}).pop(hand, None)
+        safe.pop("wand", None)
         return SkillResult(False, [Check("wand_still_held", False, source="robot", detail="a person has to get the wand and its string back from the cat now")],
                            "cat_took_the_toy", out)
 
@@ -667,4 +682,5 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
               Check("wand_still_held", all(r.touching(hand, ctx.world.body(item))), source="robot"),
               Check("rod_up", free >= UP_S, source="robot", detail="the toy is off the floor, out of the cat's reach"),
               Check("cat_let_go", end != "cat_not_seen" and not held, end, source="perception")]
+    safe.pop("wand", None)
     return SkillResult.from_checks(checks, "play:", out)

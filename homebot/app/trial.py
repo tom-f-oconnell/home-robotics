@@ -87,7 +87,10 @@ class Aborter:
         self.child, self.t, self.step, self.held = True, t, self.link.task_step, {}  # first of all, so that a copy that fails says so
         self.before = self._world()
         self.step, self.held = self.link.task_step, self.link.held(self.link.ctrl)
-        self.touched = dict(self.ctx.robot.self_contact)
+        from ..put_down import held_now
+
+        self.carried = set(held_now(self.ctx))
+        self.touched, self.riding = dict(self.ctx.robot.self_contact), self._riding()
         self.wet = self._spilled()
         self.link.tell({"do": "abort", "id": 1})
 
@@ -100,6 +103,31 @@ class Aborter:
             if b is not None and m.body_jntnum[b] and m.jnt_type[m.body_jntadr[b]] == 0:
                 out[i] = d.xpos[b].copy(), float(d.xmat[b][8]), d.xmat[b].reshape(3, 3).copy(), int(m.body_rootid[b])
         return out
+
+    def _riding(self):
+        """The loose things that lie on what the hands held, like a print on its sheet."""
+        m, d, held = self.env.model, self.env.data, self.carried
+        pairs = m.body_rootid[m.geom_bodyid[d.contact.geom[:d.ncon]]]
+        return {int(b) for p in pairs for a, b in (p, p[::-1]) if int(a) in held and int(b) not in held}
+
+    def _on_a_top(self, root):
+        from ..put_down import Held, tops
+
+        P = Held(self.ctx, root, ()).points()
+        return any(abs(P[:, 2].min() - c[2]) < 0.03 and (np.abs(P.mean(0)[:2] - c[:2]) < np.hypot(*half)).all() for _, c, half, _ in tops(self.ctx))
+
+    def _in_something(self, p, root):
+        """Whether it lies inside a bin, a cup or a bowl now."""
+        m, d = self.env.model, self.env.data
+        for i, t in self.ctx.tools.items.items():
+            o, names = t.get("opening"), (self.ctx.truth or self.ctx.world).bodies(i) if t.get("sim_body") else ()
+            if o is None or not names or "center" not in o:
+                continue
+            b = m.body(names[0]).id
+            q = d.xmat[b].reshape(3, 3).T @ (p - d.xpos[b]) - np.asarray(o["center"], float)
+            if int(m.body_rootid[b]) != root and (np.abs(q[:2]) < np.asarray(o["half_size"][:2], float) + 0.005).all() and q[2] < 0.01:
+                return True
+        return False
 
     def _spilled(self):
         """What the scene counts as spilled, if it counts anything."""
@@ -116,12 +144,12 @@ class Aborter:
 
         ctx, t_end = self.ctx, float(self.env.data.time)
         ctx.robot.wait(1.0)
-        bad, now = [], self._world()
+        bad, now, slid = [], self._world(), []
         if held_now(ctx):
             bad.append("still holds something")
         mine = {h["item"]: h for h in told}
         for h in told:
-            if h["how"] in ("dropped", "taken or dropped"):
+            if h["how"] in ("dropped", "taken or dropped") or str(h["where"]).startswith("fell "):
                 bad.append(f"dropped the {h['thing']}")
         for i, (p0, up0, R0, root) in self.before.items():
             p, up, R, _ = now[i]
@@ -134,20 +162,24 @@ class Aborter:
                 top = next((q for q in tops(ctx) if q[0] == where), None)
                 P = ctx.truth.surface_points(i) if ctx.truth is not None else Held(ctx, root, ()).points()
                 if top is not None and not (abs(P[:, 2].min() - top[1][2]) < 0.03 and (np.abs(P.mean(0)[:2] - top[1][:2]) < np.hypot(*top[2])).all()):
-                    bad.append(f"the {name} isn't on the {where}")
+                    bad.append(f"the {name} isn't on the {where}: lowest {P[:, 2].min():.3f} of {top[1][2]:.3f}, middle {np.round(P.mean(0)[:2] - top[1][:2], 2).tolist()} of {np.round(top[2], 2).tolist()}")
                 if where == "the floor" and P[:, 2].min() > 0.03:
                     bad.append(f"the {name} isn't on the floor")
                 if tipped and tool.get("opening") is not None:
                     bad.append(f"the {name} fell over")
+            elif self._in_something(p, root):  # a print in the bin, food in its cup: wherever that has gone
+                continue
+            elif root in self.riding and (root in self._riding() or self._on_a_top(root)):  # a print that is still on its sheet, or slid off it onto the table
+                slid += [] if root in self._riding() else [f"the {name}"]
             elif p[2] < p0[2] - 0.05 or (tipped and p0[2] > 0.3):
-                bad.append(f"knocked down the {name}")
+                bad.append(f"knocked down the {name}, now at {np.round(p, 2).tolist()}")
         new = [k for k, v in ctx.robot.self_contact.items() if k not in self.touched or v["last_s"] > self.t and v != self.touched[k]]
         new = [k for k in new if ctx.robot.self_contact[k]["last_s"] > self.t]
         if new:
             bad.append(f"touched itself: {new}")
         if self._spilled() > self.wet + 1e-6:
             bad.append("spilled")
-        row = {"at": round(self.t, 1), "step": self.step, "held": self.held, "said": said(told), "told": told, "took_s": round(t_end - self.t, 1), "bad": bad}
+        row = {"at": round(self.t, 1), "step": self.step, "held": self.held, "said": said(told), "told": told, "took_s": round(t_end - self.t, 1), "bad": bad, "slid_off": slid}
         (self.out / f"abort_{self.t:07.2f}.json").write_text(json.dumps(row, indent=1))
         os._exit(0)
 
@@ -193,7 +225,7 @@ def tally(folder):
     good = [r for r in rows if not r["bad"]]
     print(f"{len(good)} of {len(rows)} aborts went well; {sum(bool(r['held']) for r in rows)} with something in the hand")
     for r in rows:
-        print(f"  {r['at']:7.1f} s  {str(r['step'])[:44]:44}  {', '.join(r['held'].values())[:20]:20}  {r.get('took_s', '-'):>6} s  {r.get('said', '')[:60]:60}  {'; '.join(r['bad'])}")
+        print(f"  {r['at']:7.1f} s  {str(r['step'])[:44]:44}  {', '.join(r['held'].values())[:20]:20}  {r.get('took_s', '-'):>6} s  {r.get('said', '')[:60]:60}  {'; '.join(r['bad'])}{' slid off: ' + ', '.join(r['slid_off']) if r.get('slid_off') else ''}")
 
 
 def main():

@@ -48,6 +48,13 @@ def held_now(ctx) -> dict:
     return out
 
 
+def _bodies(ctx, item):
+    try:
+        return ctx.world.bodies(item)
+    except KeyError:  # a place, not a thing
+        return []
+
+
 class Held:
     """A thing in one or both hands, as points that move with the hand."""
 
@@ -56,7 +63,7 @@ class Held:
         self.m, self.d = ctx.robot.m, ctx.robot.d
         self.bodies = [b for b in range(self.m.nbody) if int(self.m.body_rootid[b]) == root]
         self.geoms = [i for i in range(self.m.ngeom) if int(self.m.geom_bodyid[i]) in self.bodies and (self.m.geom_contype[i] or self.m.geom_conaffinity[i])]
-        item = next((i for i in ctx.tools.items if root in {int(self.m.body_rootid[self.m.body(n).id]) for n in ctx.world.bodies(i)}), None)
+        item = next((i for i in ctx.tools.items if root in {int(self.m.body_rootid[self.m.body(n).id]) for n in _bodies(ctx, i)}), None)
         self.item = item
         self.name = (ctx.tools.get(item).get("name") if item else None) or " ".join(w for w in self.m.body(root).name.split("_") if not w.isdigit())
 
@@ -91,7 +98,8 @@ def tops(ctx) -> list:
             continue
         c = np.array([p[0], p[1], p[2] + s[2]])
         if not any(abs(c[2] - q[1][2]) < 0.01 and np.hypot(*(c - q[1])[:2]) < 0.1 for q in out):
-            name = m.body(b).name or m.geom(g).name or "surface"
+            name = (b and m.body(b).name) or m.geom(g).name or "surface"  # body 0 is the "world"
+            name = ctx.memory.get("top_names", {}).get(name, name)
             out.append((" ".join(w for w in name.split("_") if not w.isdigit()), c, s[:2].copy(), float(np.arctan2(R[1, 0], R[0, 0]))))
     return [t for t in out if LOWEST < t[1][2] < HIGHEST and not any(w in t[0].lower() for w in NOT_ON)]
 
@@ -133,6 +141,7 @@ def spots(ctx, held: Held, step=0.06):
         return distance_transform_edt(grid) * 0.02 if len(near) else np.full(grid.shape, 9.0)
 
     flat = low[:: max(1, len(low) // 150), :2] - mid[:2]
+    whole = P[:: max(1, len(P) // 150), :2] - mid[:2]  # all of it has to be over a top: what sticks out past the edge, such as a long handle, tips it off
 
     def free(room, c, turn):
         co, si = np.cos(turn), np.sin(turn)
@@ -151,7 +160,7 @@ def spots(ctx, held: Held, step=0.06):
                 xy = c[:2] + np.array([u, v]) @ ax
                 for turn in np.arange(8) * np.pi / 4:
                     Q, ok = free(room, xy, turn)
-                    L = (Q - c[:2]) @ ax.T
+                    L = (whole @ np.array([[np.cos(turn), np.sin(turn)], [-np.sin(turn), np.cos(turn)]]) + xy - c[:2]) @ ax.T
                     if ok and (np.abs(L) < half - 0.015).all():
                         found.append((float(np.hypot(xy[0] - bx, xy[1] - by)), name, float(c[2]), xy, turn))
         found.sort(key=lambda f: f[0])
@@ -271,26 +280,62 @@ def put_down(ctx, held: Held, tries=40):
             _lower(ctx, hands, float(held.points()[:, 2].min()) - z)
             top = float(held.points()[:, 2].max())
             _let_go(ctx, hands, max(0.12, top - min(r.tcp_pose(h)[0][2] for h in hands) + 0.08))
+            r.wait(0.7)
+            if z > 0 and float(held.points()[:, 2].min()) < z - 0.05:
+                return "the floor" if float(held.points()[:, 2].min()) < 0.05 else f"fell off the {name}"
             return name
     return None
+
+
+def _still_stands(ctx, root) -> bool:
+    """Whether the hand has only just closed on it: it is where it was when the chore began, and something holds it up."""
+    m, d = ctx.robot.m, ctx.robot.d
+    j = m.body_jntadr[root]
+    if j < 0 or m.jnt_type[j] != 0:
+        return False
+    q0, q = (a[m.jnt_qposadr[j]:][:7] for a in (m.qpos0, d.qpos))
+    if np.linalg.norm(q[:3] - q0[:3]) > 0.008 or abs(float(q[3:] @ q0[3:])) < np.cos(np.radians(4) / 2):
+        return False
+    for g in d.contact.geom[:d.ncon]:
+        a, b = (int(m.body_rootid[m.geom_bodyid[x]]) for x in g)
+        if root in (a, b) and ctx.robot.describe_body(b if a == root else a) is None:
+            return True
+    return False
+
+
+def _patiently(ctx, f, *args, tell=lambda text: None):
+    """Does f, and again as often as an animal keeps the arms from moving."""
+    from .animals import CatInTheWay
+
+    while True:
+        try:
+            return f(ctx, *args)
+        except CatInTheWay:
+            tell("A pet is in the way of the arms")
+            ctx.robot.wait(5.0)
 
 
 def end_early(ctx, task=None, why="asked", tell=lambda text: None) -> list:
     """Make things safe, empty the hands, fold the arms."""
     _forget_plans(ctx)
     for name, f in list(ctx.memory.get("make_safe", {}).items()):
-        f()
+        _patiently(ctx, lambda ctx, f=f: f(), tell=tell)
     out, r = [], ctx.robot
     for root, hands in held_now(ctx).items():
         h = Held(ctx, root, hands)
         low = float(h.points()[:, 2].min())
-        if low < 0.02 and len(hands) == 2:  # a chair that is being moved: it stands on the floor
+        if low < 0.02 and len(hands) == 2 or _still_stands(ctx, root):  # a chair that is being moved stands on the floor
             _let_go(ctx, hands, 0.05)
             out.append({"thing": h.name, "item": h.item, "where": "where it stood", "how": "let go"})
             continue
         step = own_way(ctx, task, h)
         if step is not None:
-            res = run_skill(ctx, step["skill"], dict(step.get("args", {})))
+            again = step.get("on_fail")
+            for _ in range(1 + (again.get("retry", 0) if isinstance(again, dict) else 0)):
+                res = run_skill(ctx, step["skill"], dict(step.get("args", {})))
+                if res.ok or root not in held_now(ctx):
+                    break
+                _forget_plans(ctx)
             if res.ok and root not in held_now(ctx):
                 out.append({"thing": h.name, "item": h.item, "where": "in its place", "how": step["skill"]})
                 continue
@@ -299,20 +344,22 @@ def end_early(ctx, task=None, why="asked", tell=lambda text: None) -> list:
                 out.append({"thing": h.name, "item": h.item, "where": None, "how": "dropped"})
                 continue
         r.wait(0.1)
-        _raise(ctx, hands, 0.10)  # out of whatever it is in
-        where = put_down(ctx, h)
+        _patiently(ctx, _raise, hands, 0.10, tell=tell)  # out of whatever it is in
+        where = _patiently(ctx, put_down, h, tell=tell)
         while where is None:
             tell(f"There is no clear place for the {h.name}")
             r.wait(10.0)
             if root not in held_now(ctx):
                 break
-            where = put_down(ctx, h)
+            where = _patiently(ctx, put_down, h, tell=tell)
         out.append({"thing": h.name, "item": h.item, "where": where, "how": "put down" if where else "taken or dropped"})
     for h in r.hands:  # a handle, a door, a lid: let go of it
         if r.gripper_opening(h) < 0.02:
             r.set_gripper(h, 0.04, 0.5)
     ctx.memory["held"] = {}
-    run_skill(ctx, "tuck_arms", {})
+    if not run_skill(ctx, "tuck_arms", {}).ok:  # something is in the way: a bit back, as chores do before they fold them
+        run_skill(ctx, "back_away", {"distance": 0.35, "at_least": 0.0})
+        run_skill(ctx, "tuck_arms", {"planned": True})
     return out
 
 
@@ -334,7 +381,7 @@ def said(told) -> str:
     parts = []
     for t in told:
         name = t["thing"][:1].upper() + t["thing"][1:]
-        parts.append(f"{name} {t['where'] if t['where'] and t['where'].startswith(('in ', 'where ')) else 'on ' + _the(t['where']) if t['where'] else 'was dropped or taken: look before you walk there'}.")
+        parts.append(f"{name} {t['where'] if t['where'] and t['where'].startswith(('in ', 'where ', 'fell ')) else 'on ' + _the(t['where']) if t['where'] else 'was dropped or taken: look before you walk there'}.")
     return " ".join(parts) or "Its hands were empty."
 
 

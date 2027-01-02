@@ -1,3 +1,16 @@
 [
-  {"id": "clear_floor", "title": "Clear the floor", "icon": "floor", "task": "clear_floor", "minutes": 25, "wh": 50, "by": "room"}
+  {"id": "clear_floor", "title": "Clear the floor", "icon": "floor", "task": "clear_floor", "by": "room", "minutes": 25, "wh": 50},
+  {"id": "mop_room", "title": "Mop the floor", "icon": "mop", "task": "mop_room", "minutes": 30, "wh": 60, "args": ["--candidates"]},
+  {"id": "dust_room", "title": "Dust", "icon": "dust", "task": "dust_room", "minutes": 15, "wh": 30, "args": ["--candidates"]},
+  {"id": "wipe_counters", "title": "Wipe the counters", "icon": "wipe", "task": "wipe_counters", "minutes": 41, "wh": 82, "args": ["--candidates"]},
+  {"id": "load_dishes", "title": "Load the dishwasher", "icon": "dishes", "script": "load_dishes", "minutes": 60, "wh": 120},
+  {"id": "dishwasher", "title": "Run the dishwasher", "icon": "dishes", "script": "dishwasher", "minutes": 12, "wh": 24},
+  {"id": "detergent", "title": "Put detergent in the washer", "icon": "laundry", "script": "detergent", "minutes": 4, "wh": 8},
+  {"id": "clothes", "title": "Put clothes away", "icon": "laundry", "script": "clothes", "minutes": 5, "wh": 10},
+  {"id": "clean_litter_box", "title": "Clean the litter box", "icon": "litter", "task": "clean_litter_box", "minutes": 15, "wh": 30, "args": ["--candidates"]},
+  {"id": "refill_cat_water_and_food", "title": "Refill water and dry food", "icon": "feed", "task": "refill_cat_water_and_food", "minutes": 5, "wh": 10, "args": ["--candidates"]},
+  {"id": "serve_wet_food", "title": "Serve wet food", "icon": "feed", "task": "serve_wet_food", "minutes": 6, "wh": 12, "args": ["--candidates"]},
+  {"id": "play_with_cat", "title": "Play with the wand", "icon": "play", "task": "play_with_cat", "minutes": 4, "wh": 8, "args": ["--candidates"]},
+  {"id": "clear_print_bed", "title": "Clear the print bed", "icon": "print", "task": "clear_print_bed", "minutes": 4, "wh": 8, "args": ["--candidates"]},
+  {"id": "turn_on_light", "title": "Turn on a light", "icon": "light", "task": "turn_on_light", "minutes": 1, "wh": 2, "args": ["--candidates"]}
 ]

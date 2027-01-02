@@ -1,5 +1,6 @@
 """The phone app's hub and its link to a chore, without the app itself (that has its own tests in app/test)."""
 import asyncio
+import contextlib
 import json
 import os
 import signal
@@ -88,6 +89,32 @@ def test_pause_stops_within_half_a_second_and_resume_finishes(robot_model):
     assert np.abs(a - b).max() < 0.02  # it got to the same place
     assert [m for m in told if "ack" in m] == [{"ack": 1, "ok": True, "why": ""}, {"ack": 2, "ok": True, "why": ""}]
     assert [m["robot"]["state"] for m in told if "robot" in m and 1.2 < m["robot"]["t"] < 2.9] == ["paused"] * len([m for m in told if "robot" in m and 1.2 < m["robot"]["t"] < 2.9])
+
+
+@pytest.mark.parametrize("first", [None, "pouring it out first"])
+def test_an_older_script_can_be_ended_from_the_phone(robot_model, tmp_path, monkeypatch, first):
+    """It is wrapped (homebot/app/scripts.py): Abort reaches it in the middle of any move, or at the end of what has to be finished, and the arms are folded."""
+    from homebot.app import scripts
+
+    at, done, went = {1.0: {"do": "abort", "id": 1}}, [], []
+
+    def script(seed):
+        for _ in range(3):
+            with control.finish_first(first) if first else contextlib.nullcontext():
+                chore(robot_model, control._link, lambda d: [control._link.tell(at.pop(t)) for t in list(at) if d.time >= t])
+                done.append(1)
+            went.append(1)
+        return True, {}
+
+    monkeypatch.setitem(scripts.CHORES, "detergent", script)
+    monkeypatch.setattr(sys, "argv", ["scripts", "detergent", "--out", str(tmp_path)])
+    try:
+        scripts.main()
+    finally:
+        control.use(None)
+    r = json.loads((tmp_path / "report.json").read_text())
+    assert r["ended"] == "asked" and r["ended_early"] == [] and not r["success"]
+    assert len(done) == (1 if first else 0) and not went  # nothing after the stretch
 
 
 @pytest.mark.parametrize("how", ["back", "finish", "lift"])
@@ -268,6 +295,21 @@ def folder(tmp_path, monkeypatch):
     run = hubs.read(tmp_path / "hub" / "running.json")
     if run:
         end(run["pid"])
+
+
+def test_every_chore_in_the_list_can_be_started(tmp_path):
+    from homebot.app import scripts
+    from homebot.tasks import load_task
+
+    h = hubs.Hub.__new__(hubs.Hub)
+    h.robot = "tall_onepost"
+    for c in json.loads(hubs.CHORES.read_text()):
+        assert {"id", "title", "icon", "minutes", "wh"} <= set(c)
+        cmd = h._command(c, 0, tmp_path)
+        if "script" in c:
+            assert cmd[2] == "homebot.app.scripts" and c["script"] in scripts.CHORES
+        else:
+            assert load_task(c["task"])["steps"]
 
 
 def test_start_pause_resume_from_a_phone(folder):
@@ -692,8 +734,10 @@ def test_every_picture_shows_the_robots_own_arms():
         assert m.vis.map.znear * m.stat.extent < 0.02
 
 
-def test_the_floor_chore_waits_for_the_vacuum(folder):
+def test_the_floor_chore_waits_for_the_vacuum(folder, monkeypatch):
     """It asks the phones, waits, and only then goes on. An abort while it waits ends the question too."""
+    monkeypatch.setenv("PRETEND_SPEED", "15")
+
     async def go():
         async with Running(folder) as r:
             p = await r.phone()

@@ -63,6 +63,7 @@ class Link:
         self._held_at_pause = self._at_pause = None
         self._lately = []  # what it held at the last few reports: one finger can lose touch for a moment
         self._wall = None
+        self.finish = None  # what an Abort lets the chore finish first, in words. See finish_first()
         self.watchers = []  # called with (link, ctrl) at every report
         self.used_hands = False
         self.home = None  # the folder of the home, for app/feed.py
@@ -138,7 +139,7 @@ class Link:
         if what == "abort":
             if self.phase is None and self.ending is None:
                 self.end("asked", ctrl)
-            self.pause, self.why = False, None
+            self.pause, self.why = False, self.finish
             return True, ""
         if what == "dock":
             if self.phase == "putting down":
@@ -187,7 +188,7 @@ class Link:
             self._report(ctrl)
             if self.cameras is not None:
                 self.cameras.look()
-            stop = self.ending and self.phase is None and getattr(ctrl, "safety", None) is None
+            stop = self.ending and not self.finish and self.phase is None and getattr(ctrl, "safety", None) is None
             if self.scale == 0.0 and self.section is not None and (self.section.away is None) == bool(self.pause or stop):
                 self.section.step_away(self, ctrl, bool(self.pause or stop))
                 continue
@@ -456,6 +457,24 @@ def section(words, back=False, lift=0.0, hands=("right", "left")):
             _link.section = None
             if _link.why == words:
                 _link.why = None
+
+
+@contextlib.contextmanager
+def finish_first(words):
+    """Around a stretch that an Abort doesn't cut short, because what the hand holds has one good place to go, like detergent for the washer. Pause holds still
+    in it as anywhere."""
+    if _link is None:
+        yield
+        return
+    was, _link.finish = _link.finish, words
+    try:
+        yield
+    finally:
+        if _link.why == words:
+            _link.why = None
+        _link.finish = was
+    if _link.ending and was is None and _link.phase is None:
+        raise StopChore(_link.ending)
 
 
 class Call(threading.Thread):

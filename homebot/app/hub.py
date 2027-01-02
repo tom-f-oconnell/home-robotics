@@ -222,7 +222,7 @@ class Hub:
         """The robot's program without any chore, to look through its cameras and drive it by hand. A real robot has it running all the time."""
         if self.state["robot"]["state"] not in ("docked", "standing", "crashed") or self.line is not None:
             return
-        c = next(iter(self.chores.values()))
+        c = next(c for c in self.chores.values() if "task" in c)
         await self.start({**c, "home": c.get("home", c["task"]), "id": "by hand", "args": []}, stand_by=True)
 
     def steer(self, msg, ws, phone):
@@ -366,6 +366,8 @@ class Hub:
 
     # ------------------------------------------------------------------ the chore's program
     def _command(self, chore, seed, out):
+        if "script" in chore:  # one of the older chores, see scripts.py
+            return [sys.executable, "-m", "homebot.app.scripts", chore["script"], "--seed", str(seed), "--out", str(out)]
         return [sys.executable, "-m", "homebot.run", chore["task"], "--robot", self.robot, "--seeds", str(seed), "--out", str(out), *chore.get("args", [])]
 
     def _pretend(self, chore, seed, out):
@@ -379,7 +381,7 @@ class Hub:
         id = f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2)}"
         out = self.folder / "runs" / id
         out.mkdir(parents=True)
-        self.home = self.folder / "homes" / (f"{chore.get('home', chore['task'])}-{self.seed}" if not self.real_motors else "home")
+        self.home = self.folder / "homes" / (f"{chore.get('home') or chore.get('task') or chore['script']}-{self.seed}" if not self.real_motors else "home")
         self.home.mkdir(parents=True, exist_ok=True)
         self.run = {"run": id, "chore": chore["id"], "out": str(out), "home": str(self.home), "started": time.time()}
         self.pause_early = False
