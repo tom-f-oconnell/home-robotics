@@ -1,0 +1,23 @@
+{
+ "name": "wipe_exact4",
+ "date": "2027-01-02",
+ "at": "2027-01-02 02:55 +0000",
+ "commit": "93c95e2",
+ "target": 0.9,
+ "asked": 3,
+ "ran": 3,
+ "passed": 2,
+ "stopped_early": null,
+ "page": "failures_wipe_exact4.html",
+ "groups": [
+  {
+   "check": "counter_right_water_right_holds_rag_4",
+   "step": "wipe",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    1
+   ]
+  }
+ ]
+}

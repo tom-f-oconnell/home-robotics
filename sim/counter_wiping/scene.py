@@ -96,6 +96,8 @@ def build(lay, more="") -> str:
 <geom name="floor" type="plane" size="5 5 0.1" material="floor" friction="1 0.01 0.001"/>
 <geom name="wall" type="box" size="2.2 0.03 1.2" pos="0 {sink.DEPTH + 0.03} 1.2" rgba="0.9 0.9 0.87 1"/>
 {sink.counter(lever_side=lay["lever_side"])}
+<body name="counter_inside">{cloth.solid_front(-1.2, -sink.SINK_X, sink.TOP, sink.DEPTH, "inside_left")}{cloth.solid_front(sink.SINK_X, 1.2, sink.TOP, sink.DEPTH, "inside_right")}
+{cloth.solid_front(-sink.SINK_X, sink.SINK_X, sink.TOP, sink.SINK_Y[0], "inside_front")}</body>
 <geom name="rag_stand" type="box" size="{v(STAND[0], STAND[1], b[2] / 2)}" pos="{v(b[0], b[1], b[2] / 2)}" rgba="0.75 0.72 0.66 1"/>
 {cloth.box("rag_box", b, 0.0, N_RAGS, rgb=sink_wash.GREEN)}
 {"".join(cloth.rag(r, cloth.in_slot(b, 0.0, N_RAGS, i), rgba=cloth.COLOURS["soap" if i % 2 == 0 else "water"]) for i, r in enumerate(RAGS))}
@@ -206,7 +208,7 @@ def setup(seed, run_dir=None, extra=None):
         return float(f * sink.FLOW_MAX)
 
     cloth.Grip(env, RAGS)
-    cloth.meets_room(env.model, "base_link")
+    cloth.meets_room(env.model, "base_link", blocks=[f"{p}_{s}" for p in ("counter", "cabinet") for s in ("left", "right", "front")])
     w = cloth.Water(env, RAGS, outlet=sink.OUTLET, flow=flow, sink_z=sink.TOP - sink.SINK_DEPTH)
     cloth.Soap(env, w, "soap_pump", [-lay["soap_side"] * 0.065, 0.0, -0.045])
     w.in_sink = lambda p: abs(p[0]) < sink.SINK_X and sink.SINK_Y[0] < p[1] < sink.SINK_Y[1]
