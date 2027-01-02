@@ -15,7 +15,7 @@ differential drive can (straight along its heading, or turning on the spot).
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import scipy.sparse as sp
@@ -132,7 +132,8 @@ class FloorPlanner:
         the floor that must stay dry (carpet, rugs, and whatever may be): no stroke or spray comes near, and the base goes round it if it can."""
         self.room, self.mop, self.size = room, mop or Mop(), size
         self.margin, self.wet_margin = margin, wet_margin
-        self.boxes = room.boxes()
+        # walls reach higher than they are drawn (rooms.room.ROOM_H): the hand works above a metre, where it used to seem to have room
+        self.boxes = [replace(b, center=np.r_[b.center[:2], 1.2], half=np.r_[b.half[:2], 1.2]) if b.owner.startswith("wall_") else b for b in room.boxes()]
         c = self.mop.carry
         self._carry = ((c[0], c[1]), (c[2], c[3]))
         x0, x1 = -room.length / 2 - hall, room.length / 2
