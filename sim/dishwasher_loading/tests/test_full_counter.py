@@ -127,3 +127,24 @@ def test_cutlery_in_a_slotted_basket_goes_to_an_empty_well_of_its_kind(kind, mon
     spots = al.free_spots(env, "teaspoon_1")
     assert len(spots) == 3
     assert all(np.hypot(*(s - pos[1])[:2]) > 0.02 for s in spots)
+
+
+def test_slippery_fingers_pull_a_plate_by_its_far_edge(monkeypatch):
+    """At friction 0.35 the fingertips skid over a plate (0.4 on what it lies on), however hard they press."""
+    monkeypatch.setattr(fl.al.variants, "GRIP_MU", 0.35)
+    monkeypatch.setattr(fl.al, "VARIANT", "tall_onepost")
+    monkeypatch.setattr(fl.al, "GRIPPER", "flat_pads")
+    monkeypatch.setattr(fl.al, "EYES", None)
+    lay = fl.al.loading_layout(22)
+    lay.items = [i for i in lay.items if i.type == "side_plate"][:2]
+    lay.rack_targets = {i.name: lay.rack_targets[i.name] for i in lay.items}
+    fl.on_the_counter(lay, lay.items, 22)
+    env = fl.al.make_env(lay, False, fl.al.WRIST_CONTROLLER, sleep=False, glaze=True)
+    ctrl = fl.al.Controller(env.model, env.data)
+    ctrl.run(0.5)
+    top, below = lay.items[0].name, lay.items[1].name
+    was = env.data.body(below).xpos.copy()
+    tr = fl.al.Trial(top, "side_plate")
+    assert fl.al.slide_plate_out(ctrl, env, top, "side_plate", tr), tr.notes
+    assert "pulled by its far edge" in tr.notes
+    assert abs(env.data.body(below).xpos - was).max() < 0.02
