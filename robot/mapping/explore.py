@@ -300,9 +300,14 @@ class Explorer:
     def go(self, pick, label="", most=40):
         """Drive to pick(routes) -> node, looking and planning again every half metre. most: steps, on top of what the length of the way takes."""
         freed, tried, hits = False, [], []
-        steps, far, roomy = 0, 0, True
+        steps, far, roomy, been = 0, 0, True, []
         while steps < most + far:
             steps += 1
+            p = self.pose
+            been.append(p)
+            if sum(math.hypot(*(q - p)[:2]) < 0.1 and abs(wrap(q[2] - p[2])) < 0.15 for q in been) > 6:
+                self.last = "to and fro"  # two plans that undo each other, each time it looks (house 89: 100 pictures on one spot)
+                return False
             st = self.redraw()
             r = None
             plain = st

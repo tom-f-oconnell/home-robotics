@@ -538,3 +538,27 @@ def test_a_doorway_that_looks_like_wall_from_afar_is_worth_a_closer_look():
     assert got and all(abs(q[0] - 1) < 1 and abs(q[1] - 2) < 0.2 for q in got)
     m.near[:] = 2.0  # seen from nearer, it is what it looks like
     assert not e.far_walls(st)
+
+
+def test_it_gives_up_a_trip_that_goes_to_and_fro():
+    from types import SimpleNamespace
+
+    from explore import Explorer
+
+    class Undecided(Explorer):
+        def __init__(self):
+            self.map, self.b, self.at, self.moves = FloorMap(12), SimpleNamespace(body=BODY), np.zeros(3), 0
+
+        pose = property(lambda self: self.at.copy())
+        redraw = lambda self: np.where(np.hypot(*self.map.centre(*np.meshgrid(np.arange(self.map.n), np.arange(self.map.n)))) < 4, FREE, UNKNOWN)  # noqa: E731
+        wider = lambda self, st: st  # noqa: E731
+        _on_to = lambda self, st, p, way: (0.0, 0.14 if p[0] < 0.1 else -0.14)  # noqa: E731
+        _hits = lambda self, p, a: False  # noqa: E731
+        see = lambda self, *a: None  # noqa: E731
+
+        def ahead(self, s):
+            self.at[0] += s
+            self.moves += 1
+
+    e = Undecided()
+    assert not e.go(lambda r: r.node(np.array([2.5, 0.0, 0.0]))) and e.last == "to and fro" and e.moves < 15
