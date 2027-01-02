@@ -463,7 +463,7 @@ On top of the rules above.
 | [Tower light with buzzer](https://www.adafruit.com/products/2993), 12 V | $27.50 | Shop |
 | [INA228 current sensor](https://www.sparkfun.com/sparkfun-current-sensor-ina228-qwiic.html) and an external shunt for 50 A (the board alone takes 10 A) | $25 | Partly est. |
 | Second 24 V, 40 A relay, like the emergency stop's, for the base: [pack of 2](https://www.amazon.com/dp/B089NFSP21), so one spare. Fallback: [eBay](https://www.ebay.com/itm/234848654312), $12 | $9 | Amazon |
-| [Wide camera](https://www.amazon.com/dp/B0CNCSFQC1) for the back of the base, 103 degrees across. | $19 | Amazon |
+| [Wide camera](https://www.amazon.com/dp/B0CNCSFQC1) for the back of the base, 103 degrees across. It sits 40 cm up and looks 35 degrees down, so that it sees the floor from about 20 cm behind the base on | $19 | Amazon |
 | ESP32 board for the switches | $10 | Est. |
 | **Total** | **about $200** | |
 | With [force sensors at the arms' mounts](#what-the-force-sensors-cost-and-what-they-change) and the faster amplifier instead of the strips. In the buying guide already. It also saves $35 on the left arm's post, which isn't in this table | **about $300** | |
