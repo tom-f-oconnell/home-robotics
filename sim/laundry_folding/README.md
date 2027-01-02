@@ -76,6 +76,20 @@ in `fold_garment.py` below.
 
 ## Clothes in adult sizes (`adult_fold.py`), the main test from now on
 
+**State on 2027-01-02 (code of that day; the notes further down are the history).** No whole garment has passed on simulated cloth yet. Without cloth, on `tall_onepost`:
+T-shirt Seen_8 and Seen_0 pass, long trousers Seen_8 and Seen_5 pass and Unseen_0 misses (79.4% filled, 80 needed), shorts pass 4 of 5 (Seen_0: 77.1% filled). The shorts are
+44 cm long now instead of 52.
+
+- **A run fails if** the finished pile is over 32 x 36 cm or fills less than 80% of its rectangle; cloth is inside the table; a joint jumps; fingers go into the table; or
+  **two parts of the robot touch**. Until now a gripper's base ran up to 16 mm into the lift's carriage or the base whenever both hands reached for an edge close in front of the
+  robot. The pile is now turned over 19 cm from the robot's middle instead of 17, planning wants 8 mm between the robot's parts, and a move that leaves less than 4 mm is refused.
+- **The cloth stretched far too much** in every run before 2027-01-02: 6 cm on a 70 cm strip drawn 10 cm over the table, where cotton would give about 1 mm. It was set ten times softer than
+  the softest measured cotton, and the solver didn't finish its work. Now 4 mm (`--stretch 10 --substeps 20`, the new defaults, twice the time). `drag_bench.py` checks it in 4 minutes;
+  run it before long runs. T-shirt jersey may be softer than that; no measurement found.
+- **What the simulator still does or knows for the robot:** where the cloth's edges and layers are and how thick they are (`--eyes` takes some of it from the camera, not tried with these
+  folds on cloth); where the robot stands after each drive; that the garment starts flat; arms that reach each commanded joint angle exactly. Friction between layers (0.25) is a guess.
+- **Kept for scoring, not to be looked at on cloth before:** T-shirts Seen_5 and Unseen_0, long trousers Seen_2, Seen_7 and Unseen_1, all with `--seed 7`. The folds are tuned on Seen_8.
+
 LeHome's garments are doll-sized. `garments.load(..., size="adult")` scales the same meshes to a men's L
 (chest 56 cm flat, 72 cm long) and to trousers 32 x 34 (waist 43 cm flat, 113 cm long), with a finer mesh
 (about 40,000 points). The doll sizes stay as a quick check.
