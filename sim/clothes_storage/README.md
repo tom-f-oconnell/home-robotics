@@ -233,8 +233,8 @@ slides out, and the cuff closes on what's inside.
 
 **With a short loose tube** (`sock_tube.py`; 4 cm wide inside, 6 cm long, 3 mm wall): the second sock waits in the tube, the tube's end stands 3 cm deep in the
 cuff, closed fingers push the sock through, and the tube is pulled up over the fingers. First run (10 mm mesh): all of the second sock inside, no cloth through
-cloth, and it came along when the first was lifted by its cuff. But this skips the hard parts: the cuff stands open by itself, the sock is in the tube
-already, and it is a small stand-in for a bunched sock. One run, no arms.
+cloth (4 places at most, at the very end), and the pair stayed together when lifted by the first sock's cuff and by its toe (where the fingers may pinch both socks). But this skips the hard parts: the cuff stands open by itself, the sock is in the tube
+already, and it is a small stand-in for a bunched sock. One set-up, no arms.
 
 - Not covered: standing the sock up with its cuff open, the arms, and sock sizes other than a men's 8 to 12 ankle sock (estimated dimensions).
 
