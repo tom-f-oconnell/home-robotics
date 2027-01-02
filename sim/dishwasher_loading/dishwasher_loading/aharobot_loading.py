@@ -1008,21 +1008,29 @@ def lowest_x(t, p, R) -> float:
     return float(p[0] + ITEM_TYPES[t].dims[0] * v[0] / np.linalg.norm(v))
 
 
-def _way_back(ctrl, p, R):
-    """Where the open hand goes after letting go: 10 cm back and 5 cm up, or less far back and higher if the arm would fold into itself."""
+def _way_back(ctrl, p, R, opening, up_first=False):
+    """Where the open hand goes after letting go: 10 cm back and 5 cm up, or less far back and higher if the arm would fold into itself.
+    The first way on which the arm keeps g.SELF_ROOM from the rest of the robot, else the one with most room.
+    opening: what the fingers were told (m each); in the cutlery basket they only get there once they're out of it.
+    up_first: straight up if that will do. Pulled back inside the basket, the hand gets caught and the arm bends."""
     d2, adr = mujoco.MjData(ctrl.m), ctrl.qadr[SIDE]
     q0 = ctrl.d.qpos[adr].copy()
-    for out, up in ((0.10, 0.05), (0.07, 0.05), (0.05, 0.05), (0.03, 0.08), (0.0, 0.12)):
+    best = None
+    ways = ((0.10, 0.05), (0.07, 0.05), (0.05, 0.05), (0.03, 0.08), (0.0, 0.12), (0.0, 0.08))
+    for out, up in ways[4:] + ways[:4] if up_first else ways:
         to = p - out * R[:, 2] + up * Z
         q = ctrl.ik_pose(SIDE, to, R)[0]
         d2.qpos[:] = ctrl.d.qpos
+        room = np.inf
         for t in np.linspace(0, 1, 9)[1:]:
             d2.qpos[adr] = q0 + t * (q - q0)
-            if ctrl.self_check.gap(d2)[0] < 0.006:
-                break
-        else:
+            g.open_fingers(ctrl.m, d2, SIDE, opening)
+            room = min(room, ctrl.self_check.gap(d2)[0])
+        if best is None or room > best[0] + 1e-4:
+            best = room, to
+        if room >= g.SELF_ROOM:
             break
-    return to
+    return best[1]
 
 
 def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.05,
@@ -1257,7 +1265,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
         for k in range(1, 5):
             g.move_tcp_pose(ctrl, SIDE, back[0] + pre_height() * k / 4 * Z, back[1], seconds=0.35)
     else:
-        g.move_tcp_pose(ctrl, SIDE, _way_back(ctrl, *back), back[1], seconds=1.0)
+        g.move_tcp_pose(ctrl, SIDE, _way_back(ctrl, *back, release, up_first=item_type in CUTLERY), back[1], seconds=1.0)
     if FREE_SPOTS:
         _let_be(ctrl, it.name, tr)
     ctrl.run(1.5)

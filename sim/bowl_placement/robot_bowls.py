@@ -166,6 +166,7 @@ class SetDown:
         self.ctrl, self.known = ctrl, {}
         self.d2 = mujoco.MjData(ctrl.m)
         self.c2 = al.Controller(ctrl.m, self.d2)
+        self.bowls = [n for n in (ctrl.m.body(b).name for b in range(ctrl.m.nbody)) if n.startswith("bowl_")]  # a whole load may have only one
 
     def __call__(self, q, Q, up=True) -> bool:
         a = np.arctan2(q[1], q[0])
@@ -191,7 +192,7 @@ class SetDown:
             b, err, good = fs.base_arm_ik(self.c2, self.d2, np.array([al.STAGE[0], 0.17, scene.COUNTER_Z + 0.004]) + Rz @ q, Rz @ Q, rng, iters=80)
             if err < 0.004 and good and not al.chassis_blocked(*b[:3]):
                 mujoco.mj_forward(self.ctrl.m, self.d2)
-                if not g.robot_collisions(self.ctrl.m, self.d2, ["bowl_0", "bowl_1"], self_collide=True):
+                if not g.robot_collisions(self.ctrl.m, self.d2, self.bowls, self_collide=True):
                     return True
         return False
 
@@ -764,6 +765,8 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
         q2, Q2 = g.tcp_for_item(g.grasp_transform(m, d, S, name), turned[opt][0] + 0.001 * Z, turned[opt][1])
         goal = q2 - off, turn.T @ Q2
         path = fs.follow(al.Controller(m, d2), d2, qs[1], goal)
+        if path and any(fs.near_itself(ctrl, d2, q) for q in path):
+            path = None
         free = room(ctrl, base, path[-1:]) if path else -1.0
         if free > 0.008 or again == last:
             fs.go(ctrl, path[-1] if path else qs[2], 1.8)
