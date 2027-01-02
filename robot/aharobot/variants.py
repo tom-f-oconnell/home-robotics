@@ -108,13 +108,15 @@ def home(robot: str, lift: float = 1.0, opening: float = 0.03) -> dict[str, floa
 def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: str | None = None,
               wrist_limit: float | None = None, riser: float | None = None,
               riser_arms: str | None = None, tray: bool | None = None, cover: bool | None = None,
-              arm_sensors: bool | None = None) -> mujoco.MjSpec:
+              arm_sensors: bool | None = None, hand_tags: bool | None = None) -> mujoco.MjSpec:
     """The robot on its own. `lift_extra`, `gripper`, `riser`, `riser_arms` and `tray` override the named robot's.
     cover: skirts round the base and a steep roof over the back of it, to keep a cat out (default: $HOMEBOT_COVER,
         "1" for the one that goes with the stock casters, "axle" for the longer one over the pivoting rear axle; only its shape, not the axle).
     arm_sensors: load cells between each lift carriage and its arm (robot/cad/arm_sensor.py), which put a bare arm 20 mm further outwards and
         one on a post 15 mm (default since 2027-01-01: on for tall_onepost and its versions, off for the others; $HOMEBOT_ARM_SENSORS=0 or 1 decides
         for all). Only the place, size and weight; nothing is measured.
+    hand_tags: the printed holders for the calibration markers on both hands (robot/cad/handheld/hand_tags.py), without the markers. On for
+        tall_onepost and its versions, off for the others; $HOMEBOT_HAND_TAGS=0 or 1 decides for all.
 
     riser (m) puts the arms in riser_arms ("r", "l" or "rl") that far above their lift
     carriages, on posts.
@@ -146,6 +148,10 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
         arm_sensors = os.environ.get("HOMEBOT_ARM_SENSORS", str(int(robot.startswith("tall_onepost")))) == "1"
     if arm_sensors:
         _arm_sensors(spec, riser, r.riser_arms if riser_arms is None else riser_arms)
+    if hand_tags is None:
+        hand_tags = os.environ.get("HOMEBOT_HAND_TAGS", str(int(robot.startswith("tall_onepost")))) == "1"
+    if hand_tags:
+        _tag_holders(spec)
     with_tray = r.tray if tray is None else tray
     if with_tray:
         _tray(spec)
@@ -269,6 +275,26 @@ def _arm_sensors(spec, riser: float, riser_arms: str):
         g.name, g.type, g.rgba = f"{s}_sensor_mount", mujoco.mjtGeom.mjGEOM_BOX, [0.93, 0.55, 0.2, 1]
         g.size, g.pos = [SENSOR_OUT / 2, *SENSOR_HALF], [face - SENSOR_OUT / 2, 0, z]
         b.mass += SENSOR_KG
+
+
+# The marker holders beside each gripper's body, as convex shapes: mm, in the axes of robot/cad/handheld/hand_tags.py, outline in (x, y) and z from, to.
+# Mirrored in x for the other one. The faces with markers lie 0.5 mm further in, so that the markers show. tests/test_arm_calibration.py compares them.
+TAG_HOLDER = {"box": (((18.2, 1.7), (59.5, 1.7), (59.5, 31.6), (51.1, 39.0), (18.2, 39.0)), (18.5, 49.5)),
+              "leg": (((18.2, -1.2), (21.2, -1.2), (21.2, 58.0), (18.2, 58.0)), (2.0, 19.5)),
+              "lug": (((13.0, 48.0), (19.2, 48.0), (19.2, 58.0), (13.0, 58.0)), (10.1, 19.0))}
+TAG_HOLDER_KG = 0.019  # solid PETG
+
+
+def _tag_holders(spec):
+    for s in "rl":
+        b = spec.body(f"link_{s}6")
+        for name, (line, zs) in TAG_HOLDER.items():
+            for k, way in (("a", 1), ("b", -1)):
+                mesh, g = spec.add_mesh(), b.add_geom()
+                mesh.name = f"{s}_tags_{k}_{name}"
+                mesh.uservert = [c / 1000 for x, y in line for z in zs for c in (60.0 - y, way * x, z + 28.0)]  # to link_r6's axes
+                g.name, g.type, g.meshname, g.rgba = mesh.name, mujoco.mjtGeom.mjGEOM_MESH, mesh.name, [0.93, 0.55, 0.2, 1]
+        b.mass += 2 * TAG_HOLDER_KG
 
 
 # The cover (m, base frame). The skirts stand about 2 cm outside everything that moves inside them, so that they can give 15 mm, and end
