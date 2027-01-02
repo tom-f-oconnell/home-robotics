@@ -25,6 +25,7 @@ Work that was already going keeps its own way; only the rules below apply to it.
 - Report what was measured, on how many layouts, and what the simulator did for the robot.
 - **Docs are for any reader:** write "the user", no names, nothing about what somebody owns. Give lb after kg and lbf after N (`python tools/us_units.py --fix`). Link new pages from `docs/README.md`.
 - The repository is public: no keys, addresses or transcripts.
+- **Borrowed files, models or training data** go into [NOTICES.md](NOTICES.md) with their license, read at the source. Take nothing that forbids commercial use.
 
 ## Running
 

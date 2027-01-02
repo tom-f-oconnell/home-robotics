@@ -1,5 +1,7 @@
 # Keeping the cat and people safe around the robot
 
+> **Experimental, at your own risk.** Nobody has built this, tested it under load or checked it for safety, and a robot can badly hurt people and animals. No warranty: [license](../README.md#license).
+
 A plan for `tall_onepost`, for every chore simulated so far. 2027-01-01. The cat comes first, then people.
 **Nothing here is built or measured**, and no standard for cats was found, so the limits are my choices. The robot should only run with somebody
 in the room until the real one has passed the [checks at the end](#before-it-runs-near-the-cat).
