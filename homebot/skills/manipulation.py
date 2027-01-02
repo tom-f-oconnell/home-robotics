@@ -1004,6 +1004,14 @@ def _roomy_line(r, hand, poses, seed, ignore):
     return None
 
 
+def _can_roll_in(r, hand, q, base) -> bool:
+    """Whether the last 4 cm to `base`, with the arm already in shape `q`, keep the room every drive keeps."""
+    if not hasattr(r, "way_in_clear"):
+        return True
+    x, y, yaw = base
+    return r.way_in_clear((x - 0.04 * np.cos(yaw), y - 0.04 * np.sin(yaw), yaw), base, {hand: q}, n=2)
+
+
 def shape_then_drive_in(ctx: Context, hand: str, poses, base, back: float, ignore, label: str, stick=None):
     """Stand at `base` (or close to it) with the hand at the first of `poses`, in an arm shape that can
     go on through the others in straight lines (see Robot.arm_line). The arm unfolds up to `back`
@@ -1012,15 +1020,19 @@ def shape_then_drive_in(ctx: Context, hand: str, poses, base, back: float, ignor
     stands there. stick: (bottom, top) of something that stands up there, which the rest of the robot, such as
     the other arm, has to keep clear of. Returns (None or a failed SkillResult, the legs still to go: joint waypoints for each pose)."""
     r = ctx.robot
-    line = None
+    line = tight = None
     for picky in ((True, False) if stick is not None else (False,)):
         for b in _bases_near(base):
             if r.keep_out is not None and r.keep_out(*b) or picky and not r.clear_of_stick(hand, *stick, b):
                 continue
             line = r.arm_line(hand, poses, base=b, ignore=ignore, self_gap=0.006 if picky else None)
-            if line is not None:
+            if line is not None and _can_roll_in(r, hand, line[0][0], b):
                 break
+            tight, line = tight or (line and (b, line)), None  # the arm fits there, but the base would find no clear route in
         if line is not None:
+            break
+        if tight:  # nowhere better: the drive decides
+            b, line = tight
             break
         if picky:
             ctx.note("no place to stand with the other arm clear of it")
