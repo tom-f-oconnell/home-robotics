@@ -252,6 +252,7 @@ class Recorder:
         self.snapshot(f"{step_id}_start")
 
     def step_end(self, step_id: str, result):
+        result.outputs = _str_keys(result.outputs)
         frames = self.snapshot(f"{step_id}_end")
         self.step_marks.append((self._step_t0, float(self.d.time), step_id, bool(result.ok)))
         rows = [r for r in self._rows[self._step_row0:] if "effort" in r]
@@ -343,6 +344,13 @@ def _has_camera(m, name):
         return True
     except KeyError:
         return False
+
+
+def _str_keys(o):
+    """JSON takes no tuples as keys, and a failed drive reports what blocked it by pairs of parts."""
+    if isinstance(o, dict):
+        return {k if isinstance(k, (str, int, float, bool)) or k is None else str(k): _str_keys(v) for k, v in o.items()}
+    return [_str_keys(v) for v in o] if isinstance(o, (list, tuple)) else o
 
 
 def _jsonable(o):

@@ -2,6 +2,7 @@
 
     python -m homebot.app.trial clear_floor --seed 0 --pauses 20
     python -m homebot.app.trial clear_floor --seed 0 --pauses 0        # the same run without any, to compare with
+    python -m homebot.app.trial clear_floor --seed 0 --pauses 0 --nudge 1   # and with a push of a few micrometres at the start: how much luck is in a run?
     python -m homebot.app.trial clear_floor --seed 0 --aborts 20       # Abort instead, at 20 random moments of one run
 
 For Abort the program is forked at each moment: the copy ends the chore there and is judged, while the run itself goes on. Judged from the simulator's
@@ -196,6 +197,7 @@ def main():
     ap.add_argument("task")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--pauses", type=int, default=20)
+    ap.add_argument("--nudge", type=int, default=0, help="a number for a different tiny push at the start")
     ap.add_argument("--span", type=float, default=400.0, help="s (simulated) over which the pauses are spread")
     ap.add_argument("--robot", default="tall_onepost")
     ap.add_argument("--candidates", action="store_true")
@@ -231,6 +233,8 @@ def main():
             p.wheels = [int(m.joint(j).dofadr[0]) for j in ("base_x", "base_y", "base_yaw")]
             p.arms = np.r_[ctx.robot.ctrl.dadr["r"], ctx.robot.ctrl.dadr["l"]]
             env.hooks.append(p)
+        if a.nudge:
+            env.data.qvel[:] += np.random.default_rng(a.nudge).normal(0, 1e-5, env.model.nv)
         return ctx, env, rec
 
     scene.setup = and_pauses

@@ -28,6 +28,7 @@ SPEED = 0.06  # m/s downwards, the last bit
 FAR = 4.0  # m: no further than this
 OWN_WAY = ("put_back_tool", "hang_up_tool", "hang_tool", "slide_back", "drop_used_cloth")  # steps that put a thing into its holder
 HIGHEST, LOWEST = 1.35, 0.25  # m: tops between these
+SEATS = "chair", "stool"  # small, easily pushed, and somebody sits down on them: a bottle rolled off one
 
 
 def held_now(ctx) -> dict:
@@ -91,7 +92,7 @@ def tops(ctx) -> list:
         if not any(abs(c[2] - q[1][2]) < 0.01 and np.hypot(*(c - q[1])[:2]) < 0.1 for q in out):
             name = m.body(b).name or m.geom(g).name or "surface"
             out.append((" ".join(w for w in name.split("_") if not w.isdigit()), c, s[:2].copy(), float(np.arctan2(R[1, 0], R[0, 0]))))
-    return [t for t in out if LOWEST < t[1][2] < HIGHEST]
+    return [t for t in out if LOWEST < t[1][2] < HIGHEST and not any(w in t[0].lower() for w in SEATS)]
 
 
 def _others(ctx, mine):
