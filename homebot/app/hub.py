@@ -29,6 +29,7 @@ from ..home_objects import ANSWERS, Home
 from .files import read, write
 from .helper import Helper
 from .maps import Grid
+from .push import Push
 from .rooms import Rooms
 from .vacuum import Trouble, Vacuum
 from .zones import Zones
@@ -57,6 +58,7 @@ class Hub:
         self.real_motors, self.pairing = real_motors, pairing  # pairing.Pairing, for the encrypted line
         self.helper = Helper(self.folder, lambda v: self.put("helper", v)) if pairing is not None else None
         self.vacuum = Vacuum(self.folder, lambda v: self.put("vacuum", v), lambda level, text: self.alert(level, text, key="vacuum"))
+        self.push = Push(self.folder, lambda: pairing.phones if pairing else ())
         self.where = []  # addresses for the codes that let a phone in
         self.chores = {c["id"]: c for c in json.loads(CHORES.read_text())}
         if pretend:
@@ -150,6 +152,7 @@ class Hub:
         new = {"id": secrets.token_hex(4), "level": level, "text": text, "at": at, "time": round(time.time()), "key": key, "over": False, "read": False}
         self.put("alerts", [new, *old][:100])
         write(self.folder / "alerts.json", self.state["alerts"])
+        self.push.send(level, text, key or new["id"])
 
     def keep(self):
         write(self.folder / "hub.json", {"wh": round(self.wh, 1), "home": str(self.home) if self.home else None, "path": self.state["path"]})
@@ -168,7 +171,7 @@ class Hub:
                 at = msg.get("at")
                 if not isinstance(at, (int, float)) or not -1.0 < self.clock() - at < FRESH_S:
                     raise Refused("That took too long to reach the robot. Press again")
-            return {"ok": True, **(await f(msg) or {})}
+            return {"ok": True, **(await f({**msg, "from": phone}) or {})}
         except (Refused, Trouble) as why:
             return {"ok": False, "why": str(why)}
         except (KeyError, ValueError, TypeError) as e:
@@ -344,7 +347,14 @@ class Hub:
             raise Refused("There is no photo of it")
         return {"jpeg": base64.b64encode((self.home / t.picture).read_bytes()).decode()}
 
+    async def do_push(self, msg):
+        """A paired phone asks how it can be reached while the app is shut, and tells its address once it has one (push.py)."""
+        if "token" in msg and self.push.google:
+            self.push.add(msg["from"], msg["token"])
+        return {"app": self.push.app if self.push.google else None}
+
     async def do_read(self, msg):
+        self.push.read([a["key"] or a["id"] for a in self.state["alerts"] if not a["read"]])
         self.put("alerts", [{**a, "read": True} for a in self.state["alerts"]])
         write(self.folder / "alerts.json", self.state["alerts"])
 

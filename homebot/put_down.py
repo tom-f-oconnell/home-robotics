@@ -331,7 +331,9 @@ def end_early(ctx, task=None, why="asked", tell=lambda text: None) -> list:
         step = own_way(ctx, task, h)
         if step is not None:
             again = step.get("on_fail")
-            for _ in range(1 + (again.get("retry", 0) if isinstance(again, dict) else 0)):
+            for k in range(2 + (again.get("retry", 0) if isinstance(again, dict) else 0)):
+                if k == 1:  # it may have begun in the middle of something, too low or too near to get past
+                    _patiently(ctx, _raise, hands, 0.10, tell=tell)
                 res = run_skill(ctx, step["skill"], dict(step.get("args", {})))
                 if res.ok or root not in held_now(ctx):
                     break

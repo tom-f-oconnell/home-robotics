@@ -988,3 +988,63 @@ def test_helper_from_the_app(folder, tmp_path, monkeypatch):
         asyncio.run(go())
     finally:
         p.kill()
+
+
+def test_alerts_reach_a_locked_phone_through_google(tmp_path):
+    """Against a stand-in for Google's servers, which checks the signature as they do."""
+    import base64
+    import threading
+    import urllib.parse
+    from functools import partial
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+    from homebot.app.push import Google, Push
+
+    key = rsa.generate_private_key(65537, 2048)
+    got, asked = [], []
+
+    class Server(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            if self.path == "/token":
+                head, claims, sign = urllib.parse.parse_qs(body.decode())["assertion"][0].split(".")
+                un = lambda t: base64.urlsafe_b64decode(t + "=" * (-len(t) % 4))  # noqa: E731
+                key.public_key().verify(un(sign), f"{head}.{claims}".encode(), padding.PKCS1v15(), hashes.SHA256())
+                asked.append(json.loads(un(claims)))
+                code, out = 200, {"access_token": "pass", "expires_in": 3600}
+            else:
+                m = json.loads(body)["message"]
+                assert self.path == "/v1/projects/p1/messages:send" and self.headers["Authorization"] == "Bearer pass"
+                code, out = (404, {"error": {"details": [{"errorCode": "UNREGISTERED"}]}}) if m["token"].startswith("gone") else (200, {})
+                got.append(m)
+            self.send_response(code)
+            self.end_headers()
+            self.wfile.write(json.dumps(out).encode())
+
+        def log_message(self, *a):
+            pass
+
+    web_ = HTTPServer(("127.0.0.1", 0), Server)
+    threading.Thread(target=web_.serve_forever, daemon=True).start()
+    at = f"http://127.0.0.1:{web_.server_port}"
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+    hubs.write(tmp_path / "c" / "server.json", {"project_id": "p1", "client_email": "r@x", "private_key": pem, "token_uri": "http://elsewhere.example"})
+    hubs.write(tmp_path / "c" / "app.json", {"projectId": "p1"})
+    phones = {"a": 1, "b": 1, "c": 1}
+    p = Push(tmp_path, lambda: phones, config=tmp_path / "c", google=partial(Google, sign_in=at + "/token", send=at))
+    for id, token in (("a", "a" * 30), ("b", "gone" + "b" * 30), ("c", "c" * 30)):
+        p.add(id, token)
+    del phones["c"]  # no longer paired
+    p.send("note", "Finished", "n")
+    p.send("alarm", "There is no clear place for the knife", "k")
+    assert p.alerts.flush(5)
+    assert [m["token"][0] for m in got] == ["a", "g"] and got[0]["notification"]["body"].startswith("There is no") and got[0]["android"]["priority"] == "HIGH"
+    assert asked[0]["iss"] == "r@x" and asked[0]["aud"].startswith("https://oauth2.googleapis.com")
+    p.read(["k"])
+    assert p.alerts.flush(5) and [m["token"][0] for m in got[2:]] == ["a"]  # the all-clear; the phone without the app is forgotten
+    assert len(asked) == 1 and (tmp_path / "push.json").stat().st_mode & 0o077 == 0
+    web_.shutdown()
+    assert Push(tmp_path, lambda: phones, config=tmp_path / "none").google is None
