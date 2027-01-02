@@ -6,10 +6,10 @@
   "description": "Take the wand toy from the cabinet, play with the cat on open floor, and put the wand away again.",
   "steps": [
     {"id": "find_wand", "skill": "find_by_camera", "args": {"item": "cat_wand", "above": 0.45}, "on_fail": {"retry": 1}},
-    {"id": "get_wand", "skill": "pick_tool", "args": {"item": "cat_wand", "hand": "right", "point": "side", "lift": 0.1, "pre_distance": 0.16, "back": 0.35, "park_other": false}, "on_fail": {"retry": 1}},
+    {"id": "get_wand", "skill": "pick_tool", "args": {"item": "cat_wand", "hand": "right", "point": "side", "lift": 0.12, "pre_distance": 0.16, "back": 0.35, "park_other": false}, "on_fail": {"retry": 1}},
     {"id": "back_off", "skill": "back_away", "args": {"distance": 0.35, "at_least": 0.0}, "on_fail": "continue", "why": "room to turn with a metre of rod"},
     {"id": "play", "skill": "play_with_wand", "args": {"item": "cat_wand", "hand": "right", "seconds": 90}, "on_fail": "continue", "why": "if the cat walks off or play fails, the wand still has to be put away"},
-    {"id": "return_wand", "skill": "put_back_tool", "args": {"item": "cat_wand", "hand": "right", "rise": 0.1, "park_other": false, "out_distance": 0.16, "back": 0.35}, "on_fail": {"retry": 4}, "why": "the string is a swallowing hazard: never leave it out"},
+    {"id": "return_wand", "skill": "put_back_tool", "args": {"item": "cat_wand", "hand": "right", "rise": 0.12, "park_other": false, "out_distance": 0.16, "back": 0.35}, "on_fail": {"retry": 4}, "why": "the string is a swallowing hazard: never leave it out"},
     {"id": "back_off2", "skill": "back_away", "args": {"distance": 0.35, "at_least": 0.0}, "on_fail": "continue", "why": "fold the arm away from the wand, not beside it"},
     {"id": "tuck", "skill": "tuck_arms", "args": {"planned": true}, "on_fail": "continue"}
   ],
