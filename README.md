@@ -9,7 +9,7 @@ bed, mopping, or feeding a cat. Nothing here targets real hardware yet.
 > anything you build from it, and an emergency stop within reach. It comes [without any warranty, and its authors accept no liability](#license), as far as the law allows.
 
 The work is on **one robot**: an [AhaRobot](https://aha-robot.github.io/) with a 35 cm taller lift, its stock arms, and one arm on a 45 cm post,
-about $1.8k to $2.0k delivered ([looks and parts](#robot)). In the code it is `tall_onepost`. All results on this page are for it unless noted.
+about $4.2k to $4.5k delivered if you start from nothing, before sales tax and the computer ([looks and parts](#robot)). In the code it is `tall_onepost`. All results on this page are for it unless noted.
 
 - **Thinking of buying parts?** Start with the [buying guide](BUYING_GUIDE.md): what to order, one step at a time, from a
   handheld gripper to the full robot.
@@ -187,9 +187,9 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | Width in the ready pose | 91 cm, elbows out |
 | Height | 1.88 m |
 | Shelves it reaches | up to 1.83 m: the empty hand gets 30 cm past the front |
-| Parts | about $1.14k |
-| Delivered in the US | about $1.8k to $2.0k, est., without sales tax or [the computer](#the-robots-computer-two-options) ($150 or $450) |
-| The same from US shops, with a bigger battery, depth camera and the bench parts | $4.2k to $4.5k for all four steps of the [buying guide](BUYING_GUIDE.md) |
+| **What it costs, starting from nothing** | **$4,150 to $4,470 delivered**, est., for all four steps of the [buying guide](BUYING_GUIDE.md): $3,489 in parts, mostly at US prices, with a bigger battery, a depth camera and the parts for bench tests |
+| Not in that price | Sales tax, [the computer](#the-robots-computer-two-options) ($150 or $450), and the [cover, switches and light](docs/safety.md#parts) (about $200) |
+| Low end | about $1.14k in parts at AhaRobot's Chinese prices, or $1.8k to $2.0k delivered, est., with its small battery and none of those extras |
 
 **Will it suit another kitchen?** It is meant for a first shelf from 1.40 m (the usual US
 [54 in cabinet bottom](https://bobvila.com/articles/upper-cabinet-height)) to 1.55 m, and a second up to 1.83 m. One dish at a time, with exact positions, it put
@@ -222,6 +222,9 @@ The pictures are drawn from the simulated model with [cad-render](https://github
 
 ## Parts and prices
 
+**This section is the low end:** AhaRobot's own Chinese prices and its small battery. Expect to pay more than twice as much, [$4,150 to $4,470 delivered](BUYING_GUIDE.md), when buying mostly
+from US shops with the recommended extras.
+
 Stock AhaRobot costs about $990 without the computer, by its own
 [parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) (7,132.57 RMB). The changes add about $150:
 
@@ -240,7 +243,7 @@ are converted at 7.2 RMB per USD, the rate that parts list uses. "Est." means I 
 not confirm a price for that exact part. No table includes shipping, sales tax or import
 duties, and the Taobao parts need a forwarding agent outside China.
 
-**The delivered price** leaves out the optional and recommended extras, the computer and sales tax. It assumes 40% duty on
+**The low-end delivered price** ($1.8k to $2.0k) leaves out the optional and recommended extras, the computer and sales tax. It assumes 40% duty on
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
 the exact rate depends on each part's customs code) and $200 to $400 of freight (a guess).
 

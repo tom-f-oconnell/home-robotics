@@ -178,7 +178,11 @@ an unknown future kitchen, so the target is a range: a first shelf from 1.40 m (
 [54 in cabinet bottom](https://bobvila.com/articles/upper-cabinet-height)) to 1.55 m (6 in
 higher), and a second shelf up to 1.83 m. Details: [sim/design_study/README.md](../sim/design_study/README.md).
 
-| Option | Parts | Landed in the US (est.) | Column height | Dishes onto shelves at 1.40 / 1.55 / 1.68 / 1.83 m | Into the simple dishwasher, one at a time | Dishwasher to a 1.55 m shelf |
+**The prices in this table are the low end,** good for comparing the options but not for planning a purchase: AhaRobot's Chinese prices, its small battery and none of the recommended extras.
+Starting from nothing and buying mostly from US shops, `tall_onepost` comes to **$4,150 to $4,470 delivered** ([buying guide](../BUYING_GUIDE.md)), before sales tax and the computer.
+Nobody has priced `pitch_onepost` that way. Adding the $1.2k difference gives very roughly $5.4k to $5.7k.
+
+| Option | Parts, low end | Landed in the US, low end (est.) | Column height | Dishes onto shelves at 1.40 / 1.55 / 1.68 / 1.83 m | Into the simple dishwasher, one at a time | Dishwasher to a 1.55 m shelf |
 | --- | --- | --- | --- | --- | --- | --- |
 | Stock AhaRobot | $990 | $1.5k to $1.7k | 1.53 m | none at 1.40 m | 29 of 30 | can't reach the shelf |
 | 1. Lift 35 cm taller | about $1.12k | $1.7k to $1.9k | 1.88 m | 5 / 2 / 0 / 0 of 5 | not rerun | not run |
