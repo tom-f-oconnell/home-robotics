@@ -34,12 +34,13 @@ def upper_side(seen, high, cam, z):
     height `z`. What lies higher looks further from the camera (at `cam`) than it is: a folded T-shirt 10 cm thick came out 2 cm too long, one 20 cm
     thick more than twice as long as it was. So each pixel is followed down its line of sight to where that meets the heights `high`.
     Where the depth has a gap, as beside a steep edge, the height is that of the nearest place that has none."""
-    from scipy.ndimage import distance_transform_edt
+    from scipy.ndimage import distance_transform_edt, median_filter
 
     v, u = np.nonzero(seen > 0)
     x, y = garment.SPAN[1] - v * garment.RES, garment.SPAN[3] - u * garment.RES
     gap = ~np.isfinite(high)
     h = high[tuple(distance_transform_edt(gap, return_distances=False, return_indices=True))] if not gap.all() else np.zeros(seen.shape)
+    h = median_filter(h, 9)  # single wrong depths, more of them 1 m away, made a strip 3 cm shorter
     up = np.zeros(len(x))
     left = np.ones(len(x), bool)
     for lv in np.arange(float(np.clip(h[v, u].max(initial=0.0), 0.0, 0.3)), 0.0, -0.004):

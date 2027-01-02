@@ -25,6 +25,8 @@ def head_for(above):
         return (0.05, (0.35, -0.35)) if above > 0.85 else (-0.05, (0.65, -0.65))
     return (0.35, (0.0,)) if above > 0.85 else (0.05, (0.45, -0.45))
 
+FURTHER = 0.45  # rad, how much higher the head looks for the far part of a deep table
+
 # Joint angles that keep both arms out of the head camera's view of the table (random ones near the
 # parked ones, that the arms reach from there without touching anything)
 LOOK_POSE = {
@@ -53,7 +55,11 @@ class GarmentScene:
         self.d = mujoco.MjData(m)
         mujoco.mj_resetDataKeyframe(m, self.d, m.key("home").id)
         mujoco.mj_forward(m, self.d)
-        self.d.joint("joint_head_tilt").qpos[0], self.pans = head_for(self.d.cam("head_cam").xpos[2] - z)
+        tilt, self.pans = head_for(self.d.cam("head_cam").xpos[2] - z)
+        self.d.joint("joint_head_tilt").qpos[0] = tilt
+        self.tilts = [tilt]
+        if table[1] > 1.3:  # from the table's short end: a second look further on. The first ends about 1.2 m away, and the rest of a pair of
+            self.tilts.append(tilt - FURTHER)  # trousers 1.2 m long was taken to go on to the table's end
         for s in "rl":
             self.d.joint(f"joint_{s}1").qpos[0] = 0.9
         # size None: the camera's own, which for the OAK-D also brings its own pair of grey cameras
@@ -77,12 +83,14 @@ class GarmentScene:
         """Pictures of the table with the cloth on it (verts None: without), as garment.Table wants them: [(Frame, own)]."""
         self.m.geom("cloth").group = 0 if verts is not None else 5  # 5 isn't drawn
         views = []
-        for pan in self.pans:
-            self.d.joint("joint_head_pan").qpos[0] = pan
+        for tilt, pan in [(t, p) for t in self.tilts for p in self.pans]:
+            self.d.joint("joint_head_tilt").qpos[0], self.d.joint("joint_head_pan").qpos[0] = tilt, pan
             mujoco.mj_forward(self.m, self.d)
             if verts is not None:
                 for r in self.cam.renderers():  # each has its own copy of the cloth
                     self.mesh.update(self.m, r, verts)
                 self.cam.changed()
             views.append((self.cam.see(self.d), self.own()))
+        self.d.joint("joint_head_tilt").qpos[0], self.d.joint("joint_head_pan").qpos[0] = self.tilts[0], self.pans[0]
+        mujoco.mj_forward(self.m, self.d)
         return views
