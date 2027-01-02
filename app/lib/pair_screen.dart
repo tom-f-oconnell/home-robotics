@@ -11,6 +11,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'paired.dart';
 import 'robot.dart';
+import 'wifi.dart';
 
 /// Reads one QR code of ours with the camera, or from text that was pasted. Calls [onCode] once for each new text.
 class CodeReader extends StatefulWidget {
@@ -71,7 +72,8 @@ class _CodeReaderState extends State<CodeReader> {
 }
 
 class PairScreen extends StatefulWidget {
-  const PairScreen(this.onPaired, {this.opener, super.key});
+  const PairScreen(this.onPaired, {this.opener, this.near = findNear, super.key});
+  final Future<Near> Function(String id) near;
   final void Function(Robot) onPaired;
   final Future<WebSocketChannel> Function(Paired)? opener;
 
@@ -84,6 +86,7 @@ class _PairScreenState extends State<PairScreen> {
   Robot? _trying;
   Timer? _patience;
   String? _why;
+  Code? _far; // a robot that isn't in this Wi-Fi, as far as we can tell
 
   @override
   void dispose() {
@@ -103,8 +106,14 @@ class _PairScreenState extends State<PairScreen> {
     if (r != null) WidgetsBinding.instance.addPostFrameCallback((_) => r.dispose());
   }
 
+  Future<void> _setWifi(Code c) async {
+    final at = await showDialog<List<String>>(context: context, barrierDismissible: false, builder: (_) => _WifiDialog(c, widget.near));
+    if (at != null && mounted) _pair(c.where(at), '');
+  }
+
   void _pair(Code c, String _) {
     if (_trying != null) return;
+    _far = null;
     final p = Paired.fresh(c, _name.text.trim().isEmpty ? 'Phone' : _name.text.trim());
     late final Robot r;
     r = Robot.paired(p, opener: widget.opener == null ? null : () => widget.opener!(p), onIn: (p) async {
@@ -121,7 +130,10 @@ class _PairScreenState extends State<PairScreen> {
       _trying = r;
       _why = null;
     });
-    _patience = Timer(const Duration(seconds: 25), () => _stop('The robot can\'t be reached. Is this phone in the same Wi-Fi? Guest networks often keep devices apart.'));
+    _patience = Timer(Duration(seconds: c.at.isEmpty ? 6 : 25), () {
+      _far = c;
+      _stop(c.at.isEmpty ? 'This robot isn\'t in a Wi-Fi yet.' : 'The robot can\'t be reached. Is this phone in the same Wi-Fi? Guest networks often keep devices apart.');
+    });
     r.start();
   }
 
@@ -156,12 +168,90 @@ class _PairScreenState extends State<PairScreen> {
                   padding: const EdgeInsets.only(top: 16),
                   child: Text(_why!, style: t.bodyMedium?.copyWith(color: s.error)),
                 ),
+              if (_why != null && _far != null && _trying == null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: OutlinedButton.icon(onPressed: () => _setWifi(_far!), icon: const Icon(Icons.bluetooth), label: const Text('Set up its Wi-Fi')),
+                ),
             ]),
           ),
         ),
       ),
     );
   }
+}
+
+class _WifiDialog extends StatefulWidget {
+  const _WifiDialog(this.code, this.near);
+  final Code code;
+  final Future<Near> Function(String id) near;
+
+  @override
+  State<_WifiDialog> createState() => _WifiDialogState();
+}
+
+class _WifiDialogState extends State<_WifiDialog> {
+  final _ssid = TextEditingController(), _password = TextEditingController();
+  bool _busy = false, _shown = false;
+  String? _why;
+
+  @override
+  void dispose() {
+    _ssid.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go() async {
+    setState(() {
+      _busy = true;
+      _why = null;
+    });
+    String why;
+    try {
+      final at = await setWifi(widget.code, _ssid.text, _password.text, find: widget.near);
+      if (mounted) Navigator.pop(context, at);
+      return;
+    } on WifiTrouble catch (e) {
+      why = e.why;
+    } catch (_) {
+      why = 'The Bluetooth connection broke off. Go nearer to the robot and try again';
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _why = why;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text('Wi-Fi for ${widget.code.name}'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('Stand near the robot. This goes to it over Bluetooth, encrypted, and stays on it.'),
+          const SizedBox(height: 16),
+          TextField(key: const Key('ssid'), controller: _ssid, enabled: !_busy, autocorrect: false, decoration: const InputDecoration(labelText: 'Name of the Wi-Fi', border: OutlineInputBorder()), onChanged: (_) => setState(() {})),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('password'),
+            controller: _password,
+            enabled: !_busy,
+            obscureText: !_shown,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+                labelText: 'Its password',
+                border: const OutlineInputBorder(),
+                suffixIcon: IconButton(tooltip: _shown ? 'Hide' : 'Show', onPressed: () => setState(() => _shown = !_shown), icon: Icon(_shown ? Icons.visibility_off_outlined : Icons.visibility_outlined))),
+          ),
+          if (_busy) const Padding(padding: EdgeInsets.only(top: 20), child: LinearProgressIndicator()),
+          if (_why != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text('$_why.', style: TextStyle(color: Theme.of(context).colorScheme.error))),
+        ]),
+        actions: [
+          TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: _busy || _ssid.text.isEmpty ? null : _go, child: const Text('Connect it')),
+        ],
+      );
 }
 
 /// A QR code, always dark on white: scanners want it that way.

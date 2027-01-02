@@ -57,6 +57,14 @@ Worth trying on purpose: switch the helper off and on, restart the router, walk 
 - **A phone can be taken away** in the app, under Phones. **All phones lost:** `python -m homebot.app pair` on the robot's computer.
 - **Finding it again** after its address has changed: the robot announces itself like a printer does ([network.py](network.py)). Guest networks and some mesh routers block that.
 
+### Into the Wi-Fi by Bluetooth
+
+A robot without a network offers this by itself for 10 minutes after it starts with `--lan`. Scan its code in the app, and choose **Set up its Wi-Fi**. [wifi_setup.py](wifi_setup.py) says how.
+
+- **Encrypted** with a key made from the QR code's secret, for that one time. Bluetooth is off again once the robot has joined.
+- **By the Raspberry Pi's own Bluetooth,** not an ESP32, because the Pi is what needs the password. It needs `pip install dbus-fast` and a system with NetworkManager, such as Raspberry Pi OS.
+- **After a new router:** `python -m homebot.app wifi` on the robot's computer.
+
 ### The dock
 
 Home is the charging dock. It has its own marker on both maps, behind the place where the robot parks, and every chore starts and can end there. The place is kept in `dock.json` in the home's folder. A simulated chore's dock is where its
@@ -136,6 +144,8 @@ Not an emergency stop: that is the button on the robot, which needs none of this
 
 ## What is made up
 
+- **Bluetooth.** The robot's side has talked to a made-up Bluetooth service, and the app's side to a made-up robot, with the same test numbers in both. No radio, Pi or phone has been tried.
+- **Push messages** through Google have only reached a stand-in for its servers.
 - **The vacuum.** Tried with Home Assistant 2026.12 and a made-up vacuum in it, not with a real one. In simulation, where a vacuum could have driven is worked out at once.
 
 - **The map and the things** come from the simulated scene, as a mapping run would have left them, and so do the photos. Each simulated chore has a room of its own, so the map changes with the chore.

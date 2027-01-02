@@ -27,6 +27,7 @@ aiohttp
 cryptography
 segno
 zeroconf
+dbus-fast
 # optional: robot/vision's neural detector
 onnxruntime
 huggingface_hub

@@ -35,6 +35,8 @@ class Code {
   final String what, id, name, fingerprint, secret;
   final List<String> at;
 
+  Code where(List<String> at) => Code(what, id, name, fingerprint, secret, at);
+
   /// Null if the text is something else.
   static Code? read(String text) {
     final u = Uri.tryParse(text.trim());
