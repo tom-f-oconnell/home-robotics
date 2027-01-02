@@ -65,6 +65,27 @@ def _look_for(ctx, item, along, updown):
     return g
 
 
+def _lost(ctx) -> bool:
+    """By camera: whether it has driven some way since it last was sure of where it stands."""
+    b = getattr(ctx.world, "b", None)
+    return b is not None and bool(ctx.world.marks().marks.use.any()) and b.since >= ctx.world.marks().every
+
+
+def _settle(ctx, at):
+    """Close to a wall little of the door and the walls is in the picture, in dim light less still. If it isn't sure where it stands, it steps
+    back to where it sees more, and comes again. Wheels alone were 10 cm off after 1.5 m, and a finger then presses beside the switch."""
+    x, y, yaw = at
+    for back in (0.4, 0.8):
+        if not _lost(ctx):
+            return None
+        if not drive(ctx, (x - back * np.cos(yaw), y - back * np.sin(yaw), yaw), "back to see where it is"):
+            ctx.note("looked where it is", sure=not _lost(ctx))
+        fail = drive(ctx, at, "before the switch")
+        if fail:
+            return fail
+    return SkillResult(False, [Check("knows_its_place", False, source="perception")], "lost") if _lost(ctx) else None
+
+
 def _stand(ctx, p, n, dist, sides=(0, 0.15, -0.15, 0.3, -0.3)):
     yaw = float(np.arctan2(-n[1], -n[0]))
     side = np.cross([0, 0, 1.0], n)
@@ -72,7 +93,7 @@ def _stand(ctx, p, n, dist, sides=(0, 0.15, -0.15, 0.3, -0.3)):
         for s in sides:
             b = p + d * n + s * side
             if not (ctx.robot.keep_out and ctx.robot.keep_out(b[0], b[1], yaw)) and ctx.robot.path_to(b[0], b[1], yaw) is not None:
-                return drive(ctx, (b[0], b[1], yaw), "before the switch")
+                return drive(ctx, (b[0], b[1], yaw), "before the switch") or _settle(ctx, (b[0], b[1], yaw))
     return SkillResult(False, [Check("room_before_switch", False, source="robot")], "no_room")
 
 
