@@ -95,6 +95,7 @@ def bench(robot, device, cell, inner, length, depth, push, stretch, bend, slip, 
         c = cloth()
         a, b = c[:n1], c[n1:]
         marks[name] = dict(inside=round(float(sj.inside(a, t1, ring1, b).mean()), 2), z=[round(100 * float(x[:, 2].mean() - TT), 1) for x in (a, b)],
+                           slid=round(100 * float(np.linalg.norm(a[:, :2].mean(0) - MID)), 1),  # cm, the first sock along the table
                            crossed=len(sj.tangle_check.crossings(np.asarray(c, float), tri, edges)), len=len(frames))
         print(" ", name, json.dumps(marks[name]), flush=True)
 
@@ -109,6 +110,7 @@ def bench(robot, device, cell, inner, length, depth, push, stretch, bend, slip, 
                 wp.copy(s.particle_f, carry)
         s.clear_forces = clear
     go(0.3)
+    mark("at rest")
     low = depth - 0.03  # the tube's end goes 3 cm into the cuff
     go(0.8, tube=low, p=st["p"] + [0, 0, low - up0])
     mark("tube in the cuff")
@@ -166,6 +168,7 @@ def main():
     ap.add_argument("--out", type=Path, default=Path("runs/sock_tube"))
     a = ap.parse_args()
     fn.FACES, fn.CLOTH_RADIUS, fn.MU = True, 0.2, a.friction
+    fn.IGNORE_NEAR = 0.0  # `cup` leaves no points that start too close, and the two socks' layers must not pass through each other
     bench(a.robot, a.device, a.cell, a.inner, a.length, a.depth, a.push, a.stretch, a.bend, a.slip, a.out)
 
 

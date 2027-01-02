@@ -35,6 +35,7 @@ DOWN_S, UP_S = 0.25, 0.5  # s to slow to a stop, and back to full speed
 TELL_S = 0.2  # s (simulated) between reports
 STEP_M, STEP_RAD = 0.05, np.radians(5)  # a new point of the path
 PUSHED_M = 0.10  # m: shoved further than this while paused, it has to look where it is before it goes on
+DRIVEN_M, DRIVEN_RAD = 0.03, 0.05  # m, rad: how near it has to be driven back before a paused chore can go on
 LONG_PAUSE_S = 600.0  # s with something in the hand, after which the person is told
 AWAY_LIFT, AWAY_ARM = 0.10, 0.8  # m/s and rad/s, for getting to where it may hold still
 CALL_S = 1.0  # s between tries to reach the hub
@@ -65,9 +66,13 @@ class Link:
         self.watchers = []  # called with (link, ctrl) at every report
         self.used_hands = False
         self.home = None  # the folder of the home, for app/feed.py
+        self.only_stand_by = False  # no chore: the robot is to be driven by hand
         self.called = None  # item of the task -> what a person calls it
         self.zones = None  # app/zones.py, Guard: where the base may never be. Routes keep away from it; this is the second look, just before the wheels
         self._looked = -1e9
+        self.drive, self.driven = None, False  # app/drive.py, Driver; whether it was driven by hand since it paused
+        self.cameras = None  # app/cameras.py
+        self._rolled = 0.0
         self.vacuum, self.asked_vacuum = None, None  # what the hub said of the vacuum's round, and what it was asked
         self.section = None  # Section: what has to happen before it may hold still
 
@@ -84,15 +89,43 @@ class Link:
             if msg.get("do") == "vacuum over":
                 self.vacuum, self.asked_vacuum = msg["came"], None
                 continue
+            if msg.get("do") == "drive":  # many a second, so without an answer
+                if self.drive is not None and self.may_drive:
+                    self.drive.tell(msg["ahead"], msg["turn"])
+                continue
+            if msg.get("do") == "picture":
+                if self.cameras is not None:
+                    self.cameras.ask(msg["cam"])
+                continue
             ok, why = self._do(msg.get("do"), ctrl)
             self.send({"ack": msg.get("id"), "ok": ok, "why": why})
             self._told = -1e9  # the phone wants to see it at once
 
+    @property
+    def may_drive(self) -> bool:
+        """By hand, from the phone: only while the chore holds still or is over."""
+        return self.phase == "standing" or (self.phase is None and self.pause and self.scale == 0.0 and not (self.section is not None and self.section.moving))
+
+    def _roll(self, ctrl):
+        """Drives by hand for one step. Returns whether there was anything to do: afterwards the base has half a second to come to rest."""
+        r, d, dt = self.drive, ctrl.d, ctrl.m.opt.timestep
+        if r is None or not (r.moving or self._rolled > 0):
+            return False
+        self._rolled = 0.5 if r.moving else self._rolled - dt
+        d.ctrl[self._wheels(ctrl)] = r.speed(self.pose(ctrl), float(d.time), dt, self.zones if hasattr(self.zones, "room") else None) if r.moving else 0.0
+        self.driven = True
+        self.wh -= (MOVE_W - HOLD_W) * dt / 3600
+        ctrl._step(True)
+        return True
+
     def _do(self, what, ctrl):
+        if self.drive is not None:
+            self.drive.stop()  # whatever was pressed now, it isn't the button for driving
         if what == "pause":
             if not self.pause:
                 self.pause, self._held_at_pause, self._at_pause = True, self.held(ctrl), None
                 self._paused_s, self._told_long = 0.0, False
+                self.driven = False
             return True, ""
         if what == "resume":
             if not self.pause:
@@ -136,8 +169,12 @@ class Link:
         lost = [s for s, x in (self._held_at_pause or {}).items() if all(h.get(s) != x for h in now)]
         if lost:
             return f"it no longer holds the {self._held_at_pause[lost[0]]}"
-        if self._at_pause is not None and np.hypot(*(self.pose(ctrl)[:2] - self._at_pause[:2])) > PUSHED_M:
-            return "it was pushed while it was paused"
+        if self._at_pause is not None:
+            e = self.pose(ctrl) - self._at_pause
+            if self.driven and (np.hypot(*e[:2]) > DRIVEN_M or abs((e[2] + np.pi) % (2 * np.pi) - np.pi) > DRIVEN_RAD):
+                return "you drove it away from where it paused. Drive it back there, or end the chore"
+            if np.hypot(*e[:2]) > PUSHED_M:
+                return "it was pushed while it was paused"
         return ""
 
     # ------------------------------------------------------------------ inside Controller.step
@@ -148,6 +185,8 @@ class Link:
         while True:
             self._commands(ctrl)
             self._report(ctrl)
+            if self.cameras is not None:
+                self.cameras.look()
             stop = self.ending and self.phase is None and getattr(ctrl, "safety", None) is None
             if self.scale == 0.0 and self.section is not None and (self.section.away is None) == bool(self.pause or stop):
                 self.section.step_away(self, ctrl, bool(self.pause or stop))
@@ -177,7 +216,8 @@ class Link:
             wheels = self._wheels(ctrl)
             v = d.ctrl[wheels].copy()
             d.ctrl[wheels] = v * self.scale
-            ctrl._step(last)
+            if not (self.may_drive and self._roll(ctrl)):
+                ctrl._step(last)
             d.ctrl[wheels] = v
             self.wh -= (MOVE_W if self.scale > 0.05 else HOLD_W) * dt / 3600
             self.credit += self.scale
@@ -259,6 +299,11 @@ class Link:
         while not self.quit:
             self._commands(ctrl)
             self._report(ctrl)
+            if self.cameras is not None:
+                self.cameras.look()
+            if self._roll(ctrl):
+                self._wait_for_the_clock(ctrl.d.time)
+                continue
             if self.go_home:
                 self.go_home, self.phase = False, "going home"
                 self.phase = "docked" if home() else "standing"
@@ -305,12 +350,12 @@ class Link:
         m, d, out = ctrl.m, ctrl.d, []
         x, y, yaw = self.pose(ctrl)
         c, s = np.cos(yaw), np.sin(yaw)
-        wide = {"head_cam": 4 / 3 if os.environ.get("HOMEBOT_HEAD") == "oakd" else 16 / 9, "rear_cam": 4 / 3}  # width of their pictures (robot/vision/camera.py)
+        wide = {"head_cam": 4 / 3 if os.environ.get("HOMEBOT_HEAD") == "oakd" else 16 / 9, "rear_cam": None}  # width of their pictures (robot/vision/camera.py)
         for i in range(m.ncam):
             n = m.camera(i).name
             if n in wide:
                 f, p = -d.cam_xmat[i].reshape(3, 3)[:, 2], d.cam_xpos[i] - [x, y, 0.0]
-                half = np.arctan(np.tan(np.radians(m.cam_fovy[i]) / 2) * wide[n])
+                half = np.arctan(np.tan(np.radians(m.cam_fovy[i]) / 2) * wide[n]) if wide[n] else np.radians(103) / 2  # the one in docs/safety.md
                 a = (np.arctan2(f[1], f[0]) - yaw + np.pi) % (2 * np.pi) - np.pi
                 out.append([round(float(c * p[0] + s * p[1]), 2), round(float(c * p[1] - s * p[0]), 2), round(float(a), 2), round(float(half), 3), n != "rear_cam"])
         return out
@@ -333,7 +378,8 @@ class Link:
             self._path_at = p
             self.send({"path": [*point, round(t, 1)]})
         self.send({"robot": {"at": point, "state": self.state, "step": self.task_step, "held": held, "wh": round(self.wh, 1), "t": round(t, 1), "why": self.why,
-                             "views": self.views(ctrl)}})
+                             "views": self.views(ctrl), "driving": bool(self.drive is not None and self.drive.moving), "blocked": self.drive.why if self.drive is not None and self.drive.asked else None,
+                             "can_drive": self.drive is not None and self.may_drive, "cameras": self.cameras.names if self.cameras is not None else {}}})
         for w in self.watchers:
             w(self, ctrl)
 
@@ -497,7 +543,7 @@ def from_environment(chore: str, **hello) -> Link | None:
         return _link
     asked = json.loads(asked)
     link = use(Link(wh=asked.get("wh", 1000.0), chore=chore))
-    link.home = asked.get("home")
+    link.home, link.only_stand_by = asked.get("home"), bool(asked.get("stand by"))
     _call = Call(link, asked["socket"], {"chore": chore, "pid": os.getpid(), "run": asked.get("run"), **hello})
     _call.start()
     return link
@@ -523,13 +569,13 @@ def step(name, skill=None, args=None, count=None):
     _link.task_step = text + (f", {count[0]} of {count[1]}" if count else "")
 
 
-def vacuum(wait, left=()) -> dict | None:
+def vacuum(wait, left=tuple) -> dict | None:
     """Has the hub look after the vacuum (app/vacuum.py), and returns what came of it when that is over. None without a hub.
-    wait(seconds): has the robot stand there. left: [(name, x, y)] of what still lies on the floor."""
+    wait(seconds): has the robot stand there. left() -> [(thing, x, y)] of what still lies on the floor."""
     if _link is None or _call is None:
         return None
     _link.vacuum = None
-    _link.asked_vacuum = {"left": [[n, round(float(x), 2), round(float(y), 2)] for n, x, y in left]}
+    _link.asked_vacuum = {"left": [[_link.called and _link.called(n) or n.replace("_", " "), round(float(x), 2), round(float(y), 2)] for n, x, y in left()]}
     _link.send({"vacuum": _link.asked_vacuum})
     while _link.vacuum is None:
         wait(0.5)

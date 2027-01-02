@@ -18,6 +18,7 @@ import numpy as np
 from .. import control
 from ..home_objects import Home
 from ..safe_state import StopChore
+from .drive import Driver
 from .files import write
 from .maps import FLOOR, TAKEN, WALL, Grid
 from .zones import Zones
@@ -92,6 +93,64 @@ class PretendLink(control.Link):
             super()._look_out(ctrl)
 
 
+def room_round(g: Grid):
+    """near(pose), for drive.Driver: how close the dot's outline would be to a wall or a piece of furniture."""
+    from scipy.ndimage import distance_transform_edt
+
+    from .drive import ROOM
+
+    far = {n: distance_transform_edt(g.a != v) * g.cell for n, v in (("a wall", WALL), ("the furniture", TAKEN))}
+    back, front, half = OUTLINE
+    edge = np.array([(x, y) for x in np.linspace(back, front, 12) for y in (-half, half)] + [(x, y) for x in (back, front) for y in np.linspace(-half, half, 10)])
+
+    def near(p):
+        c, s = math.cos(p[2]), math.sin(p[2])
+        q = edge @ np.array([[c, s], [-s, c]]) + p[:2]
+        j, i = (((q[:, k] - o) / g.cell).astype(int).clip(0, g.a.shape[1 - k] - 1) for k, o in ((1, g.y0), (0, g.x0)))
+        return {n: d for n, f in far.items() if (d := float(f[j, i].min()) - g.cell) < ROOM}
+
+    return near
+
+
+class PretendCameras:
+    """Pictures drawn from the made-up map, with walls and furniture as plain blocks. The same questions and answers as cameras.Cameras."""
+
+    names = {"head_cam": "Head", "rear_cam": "Rear"}
+
+    def __init__(self, link, g: Grid):
+        self.link, self.g, self.n, self.wanted = link, g, 0, None
+
+    def ask(self, cam):
+        self.wanted = cam
+
+    def look(self):
+        if self.wanted is None:
+            return
+        import base64
+
+        from .cameras import jpeg
+
+        cam, self.wanted, self.n = self.wanted, None, self.n + 1
+        (x, y, yaw), g, w, h = self.link.ctrl.at, self.g, 320, 180
+        yaw = yaw + (math.pi if cam == "rear_cam" else 0.0)
+        side = np.linspace(1, -1, w) * math.tan(0.89)
+        r = np.arange(1, 260) * 0.04  # m, along the middle
+        px, py = (o + r[:, None] * (f - side * s) for o, f, s in ((x, math.cos(yaw), math.sin(yaw)), (y, math.sin(yaw), -math.cos(yaw))))
+        j, i = ((py - g.y0) / g.cell).astype(int).clip(0, g.a.shape[0] - 1), ((px - g.x0) / g.cell).astype(int).clip(0, g.a.shape[1] - 1)
+        hit = g.a[j, i] >= TAKEN
+        k = np.where(hit.any(0), hit.argmax(0), len(r) - 1)
+        wall, far = g.a[j, i][k, np.arange(w)] == WALL, r[k]
+        f, eye = h / 2 / math.tan(math.radians(35)), 1.3  # m: as high as the made-up camera is
+        top, low = h / 2 - f * (np.where(wall, 2.4, 0.8) - eye) / far, h / 2 + f * eye / far
+        v = np.arange(h)[:, None]
+        a = np.where(v[..., None] < h / 2, [232, 236, 240], [206, 190, 168]).repeat(w, 1).astype(float)
+        on = (v >= top) & (v < low)
+        a[on] = (np.where(wall[:, None], [190, 200, 196], [120, 146, 138])[None].repeat(h, 0) * (0.55 + 0.45 * np.exp(-far / 4))[None, :, None])[on]
+        out = {"n": self.n, "cam": cam, "t": round(self.link.ctrl.d.time, 3), "w": w, "h": h, "fovy": 70.0, "pos": [float(x), float(y), eye],
+               "mat": [math.sin(yaw), 0, -math.cos(yaw), -math.cos(yaw), 0, -math.sin(yaw), 0, 1, 0], "base": [float(v) for v in self.link.ctrl.at]}
+        self.link.send({"picture": out, "jpeg": base64.b64encode(jpeg(a.astype(np.uint8))).decode()})
+
+
 class Dot:
     """What the Link takes for a Controller."""
 
@@ -128,6 +187,10 @@ class Dot:
         self.d.ctrl[:] = 0
 
 
+def nearest(p):
+    return min(NODES, key=lambda k: np.hypot(*(np.array(NODES[k]) - p[:2])))
+
+
 def main():
     asked = json.loads(os.environ["HOMEBOT_LINK"])
     link = PretendLink(wh=asked.get("wh", 1000.0), real_time=float(os.environ.get("PRETEND_SPEED", 1)), chore="pretend")
@@ -144,19 +207,29 @@ def main():
         home.see("table", (*TABLE, 0.4), (1.0, 0.6, 0.8))
     call = control.Call(link, asked["socket"], {"chore": "pretend", "pid": os.getpid(), "run": asked.get("run")})
     call.start()
+    link.drive = Driver(None, near=room_round(flat()), edge=lambda p: False)
     link.send({"home": "changed"})
     control._call = call
     dot, at = Dot(link), ["dock"]
     dock = dot.at.copy()
     write(folder / "dock.json", {"at": dock.round(3).tolist()})
 
+    link.ctrl, link.cameras = dot, PretendCameras(link, flat())
+
     def home_again():
         link.task_step = None
+        if link.driven:
+            at[0] = nearest(dot.at)
         for p in way(at[0], "dock"):
             dot.go(p)
         dot.turn(dock[2])
         return True
 
+    if asked.get("stand by"):
+        link.phase = "standing"
+        link.rest(dot, home_again)
+        call.finish({"bye": True})
+        return
     try:
         chore(link, dot, at, home, ids)
         ended = "sent home" if link.go_home else None
@@ -171,7 +244,7 @@ def main():
             link.send({"home": "changed"})
         link.alert("note", f"Ended early. {n.capitalize()} on the floor." if n else "Ended early. Its hands were empty.", "put down")
         # the nearest place that the ways are known from
-        at[0] = min(NODES, key=lambda k: np.hypot(*(np.array(NODES[k]) - dot.at[:2])))
+        at[0] = nearest(dot.at)
     link.phase = "standing"
     link.send({"done": {"success": ended is None, "ended": ended}})
     link.rest(dot, home_again)
@@ -200,6 +273,13 @@ def chore(link, dot, at, home, ids):
         dot.holds.clear()
         home.moved(ids[n], (TABLE[0] - 0.35 + 0.17 * k, TABLE[1], 0.82), on="table-1")
         link.send({"home": "changed"})
+    link.task_step = "Making way for the vacuum"
+    for p in way(at[0], "dock"):
+        dot.go(p)
+    at[0] = "dock"
+    dot.turn(DOCK[2])
+    link.task_step = "Waiting for the vacuum"
+    control.vacuum(dot.run)
 
 
 if __name__ == "__main__":

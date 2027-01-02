@@ -25,7 +25,7 @@ WANTED = {
     "dishwasher": (("a dishwasher", "a stainless steel dishwasher"), 0.35, 1.0),
     "knife block": (("a knife block", "a knife block with knives"), 0.05, 0.40),
     "litter box": (("a cat litter box", "an enclosed litter box"), 0.25, 0.75),
-    "cat bowls": (("pet food bowls", "cat bowls on a mat"), 0.10, 0.65),
+    "pet bowls": (("pet food bowls", "cat bowls on a mat"), 0.10, 0.65),
     "laundry basket": (("a laundry basket", "a plastic laundry basket"), 0.25, 0.90),
     "folding table": (("a white plastic folding table with metal legs",), 0.50, 1.6),
     "dresser": (("a dresser", "a chest of drawers"), 0.35, 1.8),
@@ -37,7 +37,7 @@ WANTED = {
     "sofa": (("a sofa", "a couch"), 0.8, 3.0),
 }
 # Where it may stand: its middle between these heights (m)
-HEIGHT = {"litter box": (0.0, 0.4), "cat bowls": (0.0, 0.2), "knife block": (0.5, 1.6), "laundry basket": (0.0, 0.7), "toilet": (0.1, 0.8),
+HEIGHT = {"litter box": (0.0, 0.4), "pet bowls": (0.0, 0.2), "knife block": (0.5, 1.6), "laundry basket": (0.0, 0.7), "toilet": (0.1, 0.8),
           "dishwasher": (0.1, 0.9), "folding table": (0.2, 0.9), "dresser": (0.1, 1.0), "bed": (0.1, 0.9), "sink": (0.3, 1.2)}
 # How high its top is (m). A dishwasher is made to fit under a worktop, so its top is at 0.82 to 0.88 m; by its looks alone the
 # detector calls a plain grey one a trash can or a fridge. The household's litter box is a covered one, 0.42 m high: by looks it is

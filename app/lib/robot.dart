@@ -136,6 +136,22 @@ class CameraView {
   final bool front;
 }
 
+/// One picture from a camera of the robot, as the hub sends it: a line of JSON, then the JPEG (homebot/app/cameras.py).
+class CameraPicture {
+  CameraPicture._(this.about, this.jpeg);
+  static CameraPicture? read(List<int> raw) {
+    final end = raw.indexOf(10);
+    if (end < 0) return null;
+    return CameraPicture._(jsonDecode(utf8.decode(raw.sublist(0, end))) as Map<String, dynamic>, Uint8List.fromList(raw.sublist(end + 1)));
+  }
+
+  final Map<String, dynamic> about; // n, cam, t, w, h and where the lens was
+  final Uint8List jpeg;
+  final Stopwatch age = Stopwatch()..start();
+  String get cam => about['cam'] as String;
+  double get shape => (about['w'] as num) / (about['h'] as num);
+}
+
 class PathPoint {
   PathPoint(List p)
       : x = (p[0] as num).toDouble(),
@@ -207,10 +223,15 @@ class Robot extends ChangeNotifier {
   List<Zone> zones = const [];
   List<({String id, String name, DateTime since})> phones = const [];
   Map<String, dynamic>? helper; // name, at, state: looking, ready, away or refused; why
+  Map<String, dynamic> vacuum = const {}; // name, by_itself, quiet: [from, to], now: {state, words, buttons, loud} while the robot waits for it
   String? out; // why the robot doesn't let this phone in
   List<double>? dock; // where the base stands on its charging dock: x, y, yaw
   String? check; // why the person has to look at the map before the robot drives
   int pathVersion = 0, mapVersion = 0;
+
+  /// The newest picture of the camera that `watch` asked for. Apart from the rest, so that only the picture is drawn anew.
+  final picture = ValueNotifier<CameraPicture?>(null);
+  String? noDriving; // why the robot didn't do what a button for driving asked
 
   /// Whether the robot has been heard of within the last seconds.
   bool reachable = false;
@@ -223,6 +244,7 @@ class Robot extends ChangeNotifier {
   bool get busy => const ['starting', 'working', 'pausing', 'paused', 'resuming', 'aborting', 'putting down', 'going home'].contains(state);
   List<double>? get at => (robot['at'] as List?)?.map((v) => (v as num).toDouble()).toList();
   List<CameraView> get views => [for (final v in robot['views'] as List? ?? const []) CameraView(v as List)];
+  Map<String, String> get cameras => {for (final e in (robot['cameras'] as Map<String, dynamic>? ?? const {}).entries) e.key: e.value as String};
   Map<String, dynamic> get held => robot['held'] as Map<String, dynamic>? ?? const {};
   Chore? chore(String? id) => chores.where((c) => c.id == id).firstOrNull;
   int get unread => alerts.where((a) => !a.read && !a.over).length;
@@ -251,6 +273,7 @@ class Robot extends ChangeNotifier {
     _beat?.cancel();
     _sub?.cancel();
     _ws?.sink.close();
+    picture.dispose();
     super.dispose();
   }
 
@@ -265,7 +288,7 @@ class Robot extends ChangeNotifier {
       }
       await ws.ready.timeout(const Duration(seconds: 5));
       _wait = 1;
-      _sub = ws.stream.listen((m) => _hear(m as String), onDone: () => _again(ws), onError: (_) => _again(ws), cancelOnError: true);
+      _sub = ws.stream.listen((m) => m is String ? _hear(m) : picture.value = CameraPicture.read(m as List<int>), onDone: () => _again(ws), onError: (_) => _again(ws), cancelOnError: true);
     } catch (_) {
       _again(_ws);
     }
@@ -316,6 +339,15 @@ class Robot extends ChangeNotifier {
     });
   }
 
+  /// No pictures any more: without waiting for an answer.
+  void lookAway() => _post({'id': ++_id, 'do': 'watch', 'cam': null});
+
+  /// To be said ten times a second while a button is held: -1 to 1 ahead and to the left. Without it the robot stops by itself (homebot/app/drive.py).
+  void drive(double ahead, double turn) {
+    if (ahead != 0 || turn != 0) noDriving = null;
+    _post({'id': ++_id, 'do': 'drive', 'at': _hubNow, 'ahead': ahead, 'turn': turn});
+  }
+
   void _hear(String text) {
     final j = jsonDecode(text) as Map<String, dynamic>;
     if (j.containsKey('hello')) {
@@ -354,7 +386,13 @@ class Robot extends ChangeNotifier {
       (j['all'] as Map<String, dynamic>).forEach(_set);
       notifyListeners();
     } else if (j.containsKey('id')) {
-      _asked.remove(j['id'])?.complete((ok: j['ok'] == true, why: j['why'] as String? ?? '', more: j));
+      final asked = _asked.remove(j['id']);
+      if (asked != null) {
+        asked.complete((ok: j['ok'] == true, why: j['why'] as String? ?? '', more: j));
+      } else if (j['ok'] == false && j['why'] != null) {
+        noDriving = j['why'] as String;
+        notifyListeners();
+      }
     } else if (j.containsKey('n')) {
       final n = j['n'] as int;
       if (_n < 0 || n <= _n) return;
@@ -391,6 +429,8 @@ class Robot extends ChangeNotifier {
         dock = (v as List?)?.map((n) => (n as num).toDouble()).toList();
       case 'helper':
         helper = v as Map<String, dynamic>?;
+      case 'vacuum':
+        vacuum = v as Map<String, dynamic>? ?? const {};
       case 'phones':
         phones = [for (final p in v as List) (id: p['id'] as String, name: p['name'] as String, since: DateTime.fromMillisecondsSinceEpoch((p['since'] as num).round() * 1000))];
       case 'check':

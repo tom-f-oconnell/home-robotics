@@ -11,7 +11,7 @@ and lets the ESP32 set the motor's force at any moment. Brushless motors work, b
 | --- | --- |
 | Hold | 3.2 kg (6.9 lb) left arm with its post, plus 1.5 kg (3.3 lb) in the hand: 46 N (10 lbf), or 0.54 N·m at the pulley (75 mm a turn) |
 | Go up | About 56 N (13 lbf) with 10 N (2.2 lbf) of friction (guessed) |
-| Speed | AhaRobot's firmware allows 0.3 m/s. Near a cat, [0.24 to 0.35 m/s down](../../docs/safety.md#feeling-a-touch-in-the-lift-instead-of-switches) is the limit whatever the motor |
+| Speed | AhaRobot's firmware allows 0.3 m/s. Near a pet (worked out for a cat), [0.24 to 0.35 m/s down](../../docs/safety.md#feeling-a-touch-in-the-lift-instead-of-switches) is the limit whatever the motor |
 | Supply | 24 V LiFePO4: about 26.5 V at rest, 28.8 V while charging |
 
 In a recorded glass unloading (142 s, one run) each lift moved 7 to 9% of the time, and either one went faster than 0.2 m/s for only 2% of it. **So a faster lift would save almost no time.** Most of what the motor does is hold still.
@@ -30,7 +30,7 @@ Prices are for both lifts, without shipping or tax, seen on 2027-01-01 or in sav
 | Brushless, [RobStride 05](https://aifitlab.com/products/robstride-05-motor), 7.75:1 gears, driver built in | $220, plus brakes | Not stated | 0.3 m/s at most | Yes, 15 to 60 V | Gear friction hides touches, and the geared rotor hits like several extra kilograms |
 | Brushless, two [6374 skateboard motors](https://www.amazon.com/dp/B07PNMYHFT) straight on the pulleys, a second [56 V ODrive copy](https://www.newegg.com/p/2TP-005J-00J22) like the base's, two encoders | $186, plus mounts | 7.5 W at 11 A | 5 m/s | Yes | Magnets pull it from step to step (cogging), and I found no figure for this. Mounts to design |
 
-- **Smaller drone motors** need gearing of about 3:1 to 5:1 to hold the arm. Gearing multiplies the rotor's felt weight by its square: a 6374 behind a 3:1 belt would feel like 22 kg (49 lb) more on a cat (rotor guessed). Straight on the pulley is the gentle way, and needs a big motor.
+- **Smaller drone motors** need gearing of about 3:1 to 5:1 to hold the arm. Gearing multiplies the rotor's felt weight by its square: a 6374 behind a 3:1 belt would feel like 22 kg (49 lb) more on a pet (rotor guessed). Straight on the pulley is the gentle way, and needs a big motor.
 - **SimpleFOC** on ST's small [B-G431B-ESC1](https://www.st.com/en/evaluation-tools/b-g431b-esc1.html) is out: it's made for up to 6 lithium cells, 25.2 V. SimpleFOC can also [drive a stepper](https://community.simplefoc.com/t/driving-two-phase-bilpolar-steppers-with-three-phase-bldc-driver-hybrid-stepper-motor/5043?page=3) from a brushless board with current sensing, but its author called that only quickly tested.
 - **When power is lost,** a stepper with [relay and resistors](../safety/README.md) sinks at up to 0.17 m/s, loaded. A 6374 with its windings shorted would do the same without resistors. The two with built-in drivers need a brake, $33 or more a lift.
 - **Noise:** brushless motors and the TMC5160's quiet mode should both be quieter than the DM542T. I found no measurements to compare.

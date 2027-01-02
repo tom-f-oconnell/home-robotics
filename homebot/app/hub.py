@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import collections
+import contextlib
 import json
 import os
 import secrets
@@ -28,6 +30,7 @@ from .files import read, write
 from .helper import Helper
 from .maps import Grid
 from .rooms import Rooms
+from .vacuum import Trouble, Vacuum
 from .zones import Zones
 
 REPO = Path(__file__).resolve().parents[2]
@@ -36,8 +39,10 @@ FRESH_S = 3.0  # s: an order to move that is older than this is dropped
 FULL_WH = 1280.0  # Wh of the battery in BUYING_GUIDE.md
 CHARGE_W = 200.0
 BUSY = ("starting", "working", "pausing", "paused", "resuming", "aborting", "putting down", "going home")
+PICTURES = 8  # a second, at most
+STEER_S = 0.6  # s: older words from a driving phone don't count
 MOVES = ("start", "resume", "dock")  # what starts motion
-OPEN = ("pause", "abort", "photo", "read", "ping")  # what a phone may do that isn't paired, on the plain page with a simulated robot
+OPEN = ("pause", "abort", "photo", "read")  # what a phone may do that isn't paired, on the plain page with a simulated robot
 
 
 class Refused(Exception):
@@ -51,11 +56,15 @@ class Hub:
         self.command = command or (self._pretend if pretend else self._command)  # (chore, seed, run folder) -> what to run
         self.real_motors, self.pairing = real_motors, pairing  # pairing.Pairing, for the encrypted line
         self.helper = Helper(self.folder, lambda v: self.put("helper", v)) if pairing is not None else None
+        self.vacuum = Vacuum(self.folder, lambda v: self.put("vacuum", v), lambda level, text: self.alert(level, text, key="vacuum"))
         self.where = []  # addresses for the codes that let a phone in
         self.chores = {c["id"]: c for c in json.loads(CHORES.read_text())}
         if pretend:
             self.chores = {"pretend": {"id": "pretend", "title": "Clear a made-up floor", "icon": "floor", "task": "pretend", "minutes": 3, "wh": 5}}
         self.n, self.state, self.phones = 0, {}, {}
+        self.watch, self.slot, self.drawn = {}, {}, asyncio.Event()  # connection -> the camera it watches; its next picture, as bytes
+        self.pictures = collections.deque(maxlen=60)  # when, where and by which camera the last ones were taken, for whoever gets a place touched in one (cameras.line_of)
+        self.driver = (None, -1e9)  # the connection that drives by hand, and since when it was last heard
         self.who = {}  # connection -> id of the paired phone, "here" or None
         self.proc = self.line = self.pid = None
         self.run = read(self.folder / "running.json")  # the chore that was going on when the hub stopped
@@ -76,6 +85,7 @@ class Hub:
         self.put("dock", None)
         self.show_phones()
         self.put("helper", self.helper.section() if self.helper else None)
+        self.put("vacuum", self.vacuum.section())
         self.put("rooms", None)
         self.put("zones", [])
         self.rooms = self.zones = None
@@ -159,7 +169,7 @@ class Hub:
                 if not isinstance(at, (int, float)) or not -1.0 < self.clock() - at < FRESH_S:
                     raise Refused("That took too long to reach the robot. Press again")
             return {"ok": True, **(await f(msg) or {})}
-        except Refused as why:
+        except (Refused, Trouble) as why:
             return {"ok": False, "why": str(why)}
         except (KeyError, ValueError, TypeError) as e:
             return {"ok": False, "why": f"The robot didn't understand that ({type(e).__name__})"}
@@ -208,6 +218,49 @@ class Hub:
             raise Refused("The chore is still starting. Press again in a moment")
         await self.pass_on({"do": "abort"})
 
+    async def do_wake(self, msg):
+        """The robot's program without any chore, to look through its cameras and drive it by hand. A real robot has it running all the time."""
+        if self.state["robot"]["state"] not in ("docked", "standing", "crashed") or self.line is not None:
+            return
+        c = next(iter(self.chores.values()))
+        await self.start({**c, "home": c.get("home", c["task"]), "id": "by hand", "args": []}, stand_by=True)
+
+    def steer(self, msg, ws, phone):
+        """One word from a phone that drives by hand. They come ten times a second while a button is held, and the robot stops when they don't (drive.py)."""
+        ahead, turn, now = float(msg.get("ahead", 0)), float(msg.get("turn", 0)), self.clock()
+        if phone is None:
+            raise Refused("Only a paired phone can drive the robot")
+        who, heard = self.driver
+        mine = who is ws or who is None or now - heard > 1.0
+        if ahead or turn:
+            if not isinstance(msg.get("at"), (int, float)) or not -1.0 < now - msg["at"] < STEER_S:
+                raise Refused("The connection is too slow to drive")  # held up on the way
+            if not mine:
+                raise Refused("Another phone is driving")
+            if self.line is None or not self.state["robot"].get("can_drive"):
+                raise Refused("It can't be driven now. Let it finish its way first" if self.state["robot"]["state"] == "paused" else "Pause the chore first" if self.state["robot"]["state"] in BUSY else "The robot isn't switched on for driving")
+            self.driver = ws, now
+        elif not mine or self.line is None:
+            return
+        self.line.write(json.dumps({"do": "drive", "ahead": ahead, "turn": turn}).encode() + b"\n")
+
+    async def see(self):
+        """Fetches pictures for the phones that watch: one at a time, and no faster than the quickest of them takes them."""
+        k = 0
+        while True:
+            cams = sorted(set(self.watch.values()))
+            if not cams or self.line is None:
+                await asyncio.sleep(0.1)
+                continue
+            began, k = self.clock(), k + 1
+            self.drawn.clear()
+            self.line.write(json.dumps({"do": "picture", "cam": cams[k % len(cams)]}).encode() + b"\n")
+            with contextlib.suppress(asyncio.TimeoutError, TimeoutError):
+                await asyncio.wait_for(self.drawn.wait(), 1.5)
+            while self.watch and len(self.slot) >= len(self.watch) and self.clock() - began < 2.0:
+                await asyncio.sleep(0.01)
+            await asyncio.sleep(max(0.01, 1 / PICTURES - (self.clock() - began)))
+
     async def do_dock(self, msg):
         if self.state["robot"]["state"] == "docked":
             return
@@ -255,14 +308,41 @@ class Hub:
         self.show_edits()
         return {"zone": new["id"] if new else None}
 
+    async def do_vacuum(self, msg):
+        """press: a button of the round that goes on. Or edit: link, choose, set or forget (vacuum.py)."""
+        v, what = self.vacuum, msg.get("edit")
+        if "press" in msg:
+            v.press(msg["press"])
+        elif what == "link":
+            return {"found": [{k: f[k] for k in ("entity", "name", "rooms")} for f in await v.link(msg["url"], msg["token"])]}
+        elif what == "choose":
+            await v.choose(msg["entity"])
+        elif what == "set":
+            v.set(msg.get("by_itself"), msg.get("quiet"))
+        elif what == "forget":
+            v.forget()
+        else:
+            raise ValueError(what)
+
+    def start_vacuum(self, left):
+        """The floor chore is out of the way and asks for it. left: [[name, x, y]] of what it had to leave on the floor."""
+        where = {q["id"] for _, x, y in left if (q := self.rooms.at(x, y))} if self.rooms else set()
+        clear = [q for i, q in self.rooms.list.items() if i not in where and (self.rooms.of == i).any()] if self.rooms else []
+        names = [q["name"] for q in clear if q.get("named")]
+        whole = not left
+
+        def over(came):
+            if self.line is not None and self.run is not None:
+                self.line.write(json.dumps({"do": "vacuum over", "came": came}).encode() + b"\n")
+            self.alert("needs you" if came["result"] == "stuck" else "note", came["words"], key="vacuum")
+
+        self.vacuum.begin(over, clear=whole, left=[n for n, *_ in left], rooms=names if len(names) == len(clear) else [], everywhere=whole)
+
     async def do_photo(self, msg):
         t = Home.open(self.home)[msg["thing"]]
         if not t.picture:
             raise Refused("There is no photo of it")
         return {"jpeg": base64.b64encode((self.home / t.picture).read_bytes()).decode()}
-
-    async def do_ping(self, msg):
-        """So that a phone knows that the line lives, and how fast it is."""
 
     async def do_read(self, msg):
         self.put("alerts", [{**a, "read": True} for a in self.state["alerts"]])
@@ -295,7 +375,7 @@ class Hub:
     def socket(self):
         return self.folder / "chore.sock"
 
-    async def start(self, chore):
+    async def start(self, chore, stand_by=False):
         id = f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2)}"
         out = self.folder / "runs" / id
         out.mkdir(parents=True)
@@ -303,8 +383,9 @@ class Hub:
         self.home.mkdir(parents=True, exist_ok=True)
         self.run = {"run": id, "chore": chore["id"], "out": str(out), "home": str(self.home), "started": time.time()}
         self.pause_early = False
-        env = {**os.environ, "HOMEBOT_LINK": json.dumps({"socket": str(self.socket), "home": str(self.home), "wh": self.wh, "run": id}), "PYTHONUNBUFFERED": "1"}
+        env = {**os.environ, "HOMEBOT_LINK": json.dumps({"socket": str(self.socket), "home": str(self.home), "wh": self.wh, "run": id, "stand by": stand_by}), "PYTHONUNBUFFERED": "1"}
         env.setdefault("HOMEBOT_VIDEO", "0")
+        env.setdefault("HOMEBOT_REAR_CAM", "1")  # the robot that is planned has one (docs/safety.md); simulated chores elsewhere leave it out
         env.update(self.helper.env() if self.helper else {})
         log = open(out / "log.txt", "wb")
         # a session of its own, and not asyncio's subprocess, which ends its children with itself: the chore outlives the hub
@@ -342,10 +423,20 @@ class Hub:
             writer.close()
 
     def heard(self, msg):
-        if "robot" in msg:
+        if "picture" in msg:
+            p = msg["picture"]
+            self.pictures.append(p)
+            b = json.dumps(p).encode() + b"\n" + base64.b64decode(msg["jpeg"])
+            for ws, cam in self.watch.items():
+                if cam == p["cam"]:
+                    if ws not in self.slot:
+                        self.phones[ws].put_nowait(None)
+                    self.slot[ws] = b  # a slow phone gets the newest, not all
+            self.drawn.set()
+        elif "robot" in msg:
             r = msg["robot"]
             self.wh = r["wh"]
-            self.set_robot(**{k: r[k] for k in ("at", "state", "step", "held", "why", "views")}, battery=self._percent(), charging=r["state"] == "docked", stands_by=True)
+            self.set_robot(**{k: r[k] for k in ("at", "state", "step", "held", "why", "views", "driving", "blocked", "can_drive", "cameras")}, battery=self._percent(), charging=r["state"] == "docked", stands_by=True)
         elif "path" in msg:
             p = self.state["path"]
             p["points"].append([*msg["path"], self.run["chore"]])
@@ -359,6 +450,8 @@ class Hub:
             self.put("path", {**p, "icons": [*p["icons"], {"chore": self.run["chore"], "at": msg["at"], "started": self.run["started"]}]})
         elif msg.get("home"):
             self.read_home()
+        elif "vacuum" in msg:
+            self.start_vacuum(msg["vacuum"]["left"])
         elif "alert" in msg:
             self.alert(**msg["alert"])
         elif "done" in msg:
@@ -370,6 +463,7 @@ class Hub:
         """The chore's program has ended, or is about to."""
         if self.run is None or self.run.get("over"):
             return
+        self.vacuum.stop()
         chore = self.chores.get(self.run["chore"], {"title": self.run["chore"]})
         ok = result.get("success")
         how = "done" if ok else "crashed" if result.get("crashed") else "aborted" if result.get("ended") else "partly"
@@ -392,7 +486,7 @@ class Hub:
         self.run = self.pid = None
         (self.folder / "running.json").unlink(missing_ok=True)
         state = state or ("docked" if r["state"] == "docked" else "standing")
-        self.set_robot(state=state, chore=None, step=None, held=r["held"] if state == "crashed" else {}, charging=state == "docked", stands_by=False)
+        self.set_robot(state=state, chore=None, step=None, held=r["held"] if state == "crashed" else {}, charging=state == "docked", stands_by=False, driving=False, blocked=None, can_drive=False, cameras={})
         self.keep()
 
     def _alive(self):
@@ -504,7 +598,10 @@ class Hub:
 
         async def send():
             while True:
-                await ws.send_str(await out.get())
+                if (msg := await out.get()) is not None:
+                    await ws.send_str(msg)
+                elif b := self.slot.pop(ws, None):
+                    await ws.send_bytes(b)
 
         sender, busy = asyncio.create_task(send()), set()
 
@@ -524,13 +621,27 @@ class Hub:
                     out.put_nowait(self.everything())
                 elif msg.get("do") == "ping":
                     out.put_nowait(json.dumps({"id": msg.get("id"), "ok": True, "now": round(self.clock(), 2)}))
+                elif msg.get("do") in ("drive", "watch"):
+                    try:
+                        if msg["do"] == "drive":
+                            self.steer(msg, ws, phone)
+                            continue
+                        if phone is None:
+                            raise Refused("Only a paired phone can look through the cameras")
+                        self.watch.pop(ws, None)
+                        if msg.get("cam"):
+                            self.watch[ws] = str(msg["cam"])
+                        out.put_nowait(json.dumps({"id": msg.get("id"), "ok": True}))
+                    except (Refused, ValueError, TypeError) as e:
+                        out.put_nowait(json.dumps({"id": msg.get("id"), "ok": False, "why": str(e)}))
                 else:
                     t = asyncio.create_task(answer(msg))  # not one after the other: a Pause mustn't wait for a photo
                     busy.add(t)
                     t.add_done_callback(busy.discard)
         finally:
             del self.phones[ws]
-            self.who.pop(ws, None)
+            for x in (self.who, self.watch, self.slot):
+                x.pop(ws, None)
             sender.cancel()
         return ws
 
@@ -556,7 +667,7 @@ class Hub:
             self.socket.unlink(missing_ok=True)
             server = await asyncio.start_unix_server(self.chore_calls, path=str(self.socket), limit=1 << 22)
             os.chmod(self.socket, 0o600)
-            tasks = [asyncio.create_task(self.look_after())]
+            tasks = [asyncio.create_task(self.look_after()), asyncio.create_task(self.see())]
             if self.helper is not None:
                 tasks.append(asyncio.create_task(self.helper.watch()))
             yield

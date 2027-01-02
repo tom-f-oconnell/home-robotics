@@ -103,7 +103,7 @@ class Aborter:
 
     def _spilled(self):
         """What the scene counts as spilled, if it counts anything."""
-        for p in self.env.props.values():
+        for p in getattr(self.env, "props", {}).values():
             for name in ("spilled", "spilled_ml", "spilt", "spilt_g"):
                 v = getattr(p, name, None)
                 if v is not None and not callable(v):
@@ -125,7 +125,8 @@ class Aborter:
                 bad.append(f"dropped the {h['thing']}")
         for i, (p0, up0, R0, root) in self.before.items():
             p, up, R, _ = now[i]
-            name = ctx.tools.get(i).get("name", i)
+            tool = ctx.tools.items.get(i, {})  # crumbs and kibbles aren't in the list of things
+            name = tool.get("name", i)
             turned = float(np.degrees(np.arccos(np.clip((np.trace(R0.T @ R) - 1) / 2, -1, 1))))
             tipped = abs(up0) > 0.9 and abs(up) < 0.8
             if i in mine:
@@ -136,7 +137,7 @@ class Aborter:
                     bad.append(f"the {name} isn't on the {where}")
                 if where == "the floor" and P[:, 2].min() > 0.03:
                     bad.append(f"the {name} isn't on the floor")
-                if tipped and ctx.tools.get(i).get("opening") is not None:
+                if tipped and tool.get("opening") is not None:
                     bad.append(f"the {name} fell over")
             elif p[2] < p0[2] - 0.05 or (tipped and p0[2] > 0.3):
                 bad.append(f"knocked down the {name}")
@@ -167,20 +168,21 @@ def aborts(a):
 
     def judged(ctx, *k, **kw):
         try:
-            told = end(ctx, *k, **kw)
+            p.judge(end(ctx, *k, **kw))
         except BaseException as e:  # noqa: BLE001  (a copy that fails has to say so, and must not run on)
             import traceback
 
             (p.out / f"abort_{p.t:07.2f}.json").write_text(json.dumps({"at": p.t, "step": p.step, "held": p.held, "bad": [f"{type(e).__name__}: {e}"], "trace": traceback.format_exc()}, indent=1))
             os._exit(1)
-        p.judge(told)
 
     scene.setup, put_down.end_early = and_abort, judged
     try:
         tasks.run_task(a.task, seed=a.seed, run_dir=a.out, record=False)
     finally:
         if p.child:
-            (p.out / f"abort_{p.t:07.2f}.json").write_text(json.dumps({"at": p.t, "step": p.step, "held": p.held, "bad": ["the chore didn't end"]}))
+            import traceback
+
+            (p.out / f"abort_{p.t:07.2f}.json").write_text(json.dumps({"at": p.t, "step": p.step, "held": p.held, "bad": ["the chore didn't end"], "trace": traceback.format_exc()}, indent=1))
             os._exit(1)
         while p.children:
             p.children.discard(os.wait()[0])

@@ -7,6 +7,7 @@ import 'package:homebot_app/look.dart';
 import 'package:homebot_app/main.dart';
 import 'package:homebot_app/map_view.dart';
 import 'package:homebot_app/robot.dart';
+import 'package:homebot_app/vacuum_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -313,6 +314,122 @@ void main() {
     hub.set('robot', {...at, 'views': []});
     await t.pumpAndSettle();
     expect(edges(), isEmpty);
+  });
+
+  testWidgets('the robot is driven only while a finger is on the button', (t) async {
+    t.view
+      ..physicalSize = const Size(824, 1784)
+      ..devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final awake = {...working, 'state': 'standing', 'chore': null, 'stands_by': true, 'can_drive': true, 'cameras': {'head_cam': 'Head', 'rear_cam': 'Rear'}};
+    final (r, hub) = await show(t, awake, map: room);
+    List<(num, num)> said() => [
+          for (final m in hub.heard)
+            if (m['do'] == 'drive') (m['ahead'] as num, m['turn'] as num)
+        ];
+    await t.tap(find.byTooltip('Camera and driving'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    final watch = hub.heard.lastWhere((m) => m['do'] == 'watch');
+    expect(watch['cam'], 'head_cam');
+    hub.say({'id': watch['id'], 'ok': true});
+    await t.pump();
+
+    final finger = await t.startGesture(t.getCenter(find.byKey(const Key('Ahead'))));
+    await t.pump(const Duration(milliseconds: 450));
+    expect(said(), [for (var i = 0; i < 5; i++) (1, 0)]);
+    final second = await t.startGesture(t.getCenter(find.byKey(const Key('Turn left'))), pointer: 7);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(said().last, (1, 1));
+    await second.up();
+    await finger.up();
+    await t.pump();
+    expect(said().last, (0, 0));
+    final n = said().length;
+    await t.pump(const Duration(milliseconds: 500));
+    expect(said().length, n);
+
+    // the app goes to the background with the finger still down
+    final held = await t.startGesture(t.getCenter(find.byKey(const Key('Back'))));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(said().last, (-1, 0));
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(said().last, (0, 0));
+    expect(hub.heard.lastWhere((m) => m['do'] == 'watch')['cam'], isNull);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await held.up();
+    await t.pump(const Duration(milliseconds: 100));
+    expect(said().last, (0, 0));
+
+    // a chore that runs can't be driven, and the screen says what to do
+    hub.set('robot', {...awake, 'state': 'working', 'can_drive': false});
+    await t.pump();
+    final m = said().length;
+    final no = await t.startGesture(t.getCenter(find.byKey(const Key('Ahead'))));
+    await t.pump(const Duration(milliseconds: 300));
+    await no.up();
+    expect(said().length, m);
+    expect(find.textContaining('Pause it to drive'), findsOneWidget);
+    hub.set('robot', {...awake, 'blocked': 'the side cabinet'});
+    await t.pump();
+    expect(find.textContaining('the side cabinet'), findsNothing); // only while somebody tries
+    await t.pump(const Duration(seconds: 7)); // the questions that the made-up hub never answers
+  });
+
+  testWidgets('the vacuum: a question with its buttons while the robot waits, and linking one', (t) async {
+    final (r, hub) = await show(t, {...working, 'step': 'Waiting for the vacuum'});
+    expect(find.text('The vacuum is done'), findsNothing);
+    hub.set('vacuum', {
+      'name': null,
+      'by_itself': false,
+      'quiet': [21, 8],
+      'now': {
+        'state': 'asks',
+        'words': 'The floor is clear. Start the vacuum, and tap here when it is done.',
+        'buttons': [
+          ['done', 'The vacuum is done'],
+          ['skip', 'Skip the vacuum']
+        ],
+        'loud': true
+      }
+    });
+    await t.pump();
+    await t.tap(find.text('The vacuum is done'));
+    await t.pump();
+    final press = hub.heard.lastWhere((m) => m['do'] == 'vacuum');
+    expect(press, containsPair('press', 'done'));
+    hub.say({'id': press['id'], 'ok': true});
+    hub.set('vacuum', {'name': null, 'by_itself': false, 'quiet': [21, 8], 'now': null});
+    await t.pumpAndSettle();
+    expect(find.text('The vacuum is done'), findsNothing);
+
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: VacuumSheet(r))));
+    await t.enterText(find.byType(TextField).last, 'secret');
+    await t.pump();
+    await t.tap(find.text('Link'));
+    await t.pump();
+    expect(hub.heard.last, allOf(containsPair('edit', 'link'), containsPair('token', 'secret')));
+    hub.say({
+      'id': hub.heard.last['id'],
+      'ok': true,
+      'found': [
+        {'entity': 'vacuum.a', 'name': 'Up', 'rooms': true},
+        {'entity': 'vacuum.b', 'name': 'Down', 'rooms': false}
+      ]
+    });
+    await t.pumpAndSettle();
+    await t.tap(find.text('Down'));
+    await t.pump();
+    expect(hub.heard.last, containsPair('entity', 'vacuum.b'));
+    hub.say({'id': hub.heard.last['id'], 'ok': true});
+    hub.set('vacuum', {'name': 'Down', 'by_itself': false, 'quiet': [21, 8], 'now': null});
+    await t.pumpAndSettle();
+    await t.tap(find.byType(Switch));
+    await t.pump();
+    expect(hub.heard.last, containsPair('by_itself', true));
+    hub.say({'id': hub.heard.last['id'], 'ok': true});
+    await t.pumpAndSettle();
   });
 
   testWidgets('a zone is drawn as a rectangle, and one the robot found is confirmed', (t) async {

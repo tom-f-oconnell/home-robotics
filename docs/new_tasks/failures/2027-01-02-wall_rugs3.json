@@ -1,0 +1,13 @@
+{
+ "name": "wall_rugs3",
+ "date": "2027-01-02",
+ "at": "2027-01-02 05:54 +0000",
+ "commit": "6416860",
+ "target": 0.9,
+ "asked": 1,
+ "ran": 1,
+ "passed": 1,
+ "stopped_early": null,
+ "page": "failures_wall_rugs3.html",
+ "groups": []
+}

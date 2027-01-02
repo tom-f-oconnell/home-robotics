@@ -24,7 +24,10 @@ Work that was already going keeps its own way; only the rules below apply to it.
 - Two parts of the robot touching fails a run. Never loosen a check to make a run pass: say what was changed and why.
 - Report what was measured, on how many layouts, and what the simulator did for the robot.
 - **Docs are for any reader:** write "the user", no names, nothing about what somebody owns. Give lb after kg and lbf after N (`python tools/us_units.py --fix`). Link new pages from `docs/README.md`.
+- **Pets in docs:** write "pet", not "cat", except in the litter box and wand play, and where a figure was only worked out for a cat (then say so). Never "the cat" or "the pet", since not every reader
+  has one: "a pet", "pets", or "the simulated cat" for the one in the simulator. Names of files, folders and code stay.
 - The repository is public: no keys, addresses or transcripts.
+- **Borrowed files, models or training data** go into [NOTICES.md](NOTICES.md) with their license, read at the source. Take nothing that forbids commercial use.
 
 ## Running
 

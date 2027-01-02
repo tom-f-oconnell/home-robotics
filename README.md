@@ -2,10 +2,14 @@
 
 Planning and simulation for a low-cost home robot that folds laundry and loads and
 unloads a dishwasher, and that can be taught further tasks, such as clearing a 3D printer's
-bed, mopping, or feeding a cat. Nothing here targets real hardware yet.
+bed, mopping, or feeding a pet. Nothing here targets real hardware yet.
+
+> **Safety: experimental, build and use at your own risk.** Everything here has run only in simulation. Nobody has built this version, tested it under load or checked it for safety.
+> A robot like this is heavy and strong enough to crush, hit or fall on people and animals, and can damage property or start a fire. Keep people and animals away from
+> anything you build from it, and an emergency stop within reach. It comes [without any warranty, and its authors accept no liability](#license), as far as the law allows.
 
 The work is on **one robot**: an [AhaRobot](https://aha-robot.github.io/) with a 35 cm taller lift, its stock arms, and one arm on a 45 cm post,
-about $1.8k to $2.0k delivered ([looks and parts](#robot)). In the code it is `tall_onepost`. All results on this page are for it unless noted.
+about $4.2k to $4.5k delivered if you start from nothing, before sales tax and the computer ([looks and parts](#robot)). In the code it is `tall_onepost`. All results on this page are for it unless noted.
 
 - **Thinking of buying parts?** Start with the [buying guide](BUYING_GUIDE.md): what to order, one step at a time, from a
   handheld gripper to the full robot.
@@ -23,21 +27,21 @@ closes its own fingers and holds things by friction.
 | [Load the dishwasher](sim/dishwasher_loading/README.md) from a full counter | **works** | 57 of 60 pieces, three layouts | by camera |
 | [Unload dishes](sim/design_study/README.md) onto high shelves | **works** | 32 of 32 dishes, three layouts. Filmed again on one of them, 10 of 11 | by camera |
 | [Put cutlery away](sim/design_study/README.md#a-slotted-basket-for-teaspoons---insert-3---sorted---wells-2026-12-31) in its drawer | partly | 17 of 25 pieces from a plain basket; 45 of 52 from a slotted, sorted one (40 of 52 plain on the same layouts) | by camera |
-| [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with [larger pads and a stand in the rack](sim/bowl_placement/README_grips.md#a-printed-stand-in-the-rack) | 64 of 67, all at low friction | exact |
+| [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with [larger pads and a stand in the rack](sim/bowl_placement/README_grips.md#a-printed-stand-in-the-rack) | 64 of 72, all at low friction | exact |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md#by-camera) | **works** | 2 of 2 runs on new layouts | by camera |
 | [Dose laundry detergent](sim/detergent/README.md) from a jug with a tap | **works** | 6 of 6 runs on new layouts | by camera |
 | [Wash its own fingers](sim/hand_washing/README.md), or slip covers on and off | **works** | Wash in two small tubs in the sink 6 of 6 layouts, on the counter 3 of 3, covers 9 of 9, most used while building. Germs aren't simulated | by camera |
-| [Refill the cat's water and dry food](docs/new_tasks/water_and_dry_food.md) | **works** | 7 of 7 layouts, three of them new; 6 to 8 minutes each | by camera |
-| [Serve wet cat food](docs/new_tasks/wet_food.md) | **works** | 8 of 8 layouts, four of them new; about 8 minutes each | by camera |
+| [Refill a pet's water and dry food](docs/new_tasks/water_and_dry_food.md) | **works** | 7 of 7 layouts, three of them new; 6 to 8 minutes each | by camera |
+| [Serve wet pet food](docs/new_tasks/wet_food.md) | **works** | 8 of 8 layouts, four of them new; about 8 minutes each | by camera |
 | [Clean the litter box](docs/new_tasks/litter_box.md) | mostly | 3 of 4 layouts, all used while building it. The miss: one clump left and the lid not seated | by camera |
 | [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | partly | floor clear in 3 of 4 new rooms; every check passed in 2 | by camera |
-| [Mop a room](docs/new_tasks/wetjet_mopping.md) | partly | all checks passed in 4 of 4 runs, covering 54 to 62% of the open floor. By camera, 4 of 7 whole runs got at least 90% of the planned floor, and a few more stopped early | exact |
+| [Mop a room](docs/new_tasks/wetjet_mopping.md) round rugs | partly | By camera 2 of 3 new rooms passed every check and no rug got wet, but only 21 to 25% of the open hard floor got mopped, as it stays off all floor it isn't sure of. Told where things are: 68 to 72% without rugs, 41 to 57% with | by camera |
 | [Dust shelves and furniture](docs/new_tasks/dusting.md) | partly | dresser by camera: 2 of 3 new layouts (1 of the 6 before them). Dresser with a damp rag: 3 of 3 new layouts. The whole room falls short: shelves between boards come out 42 to 93% dusted, for a goal of 90% | duster on a dresser: by camera; whole room and damp rag: exact |
 | [Wipe the kitchen counters](docs/new_tasks/wipe_counters.md) with soapy, then plain damp rags | **works** | 7 of 7 layouts, three of them new; about 41 minutes each. Wipes 75 to 78% of the free counter; the rest is mostly out of reach at the wall | exact |
 | [Clear a 3D printer's bed](docs/task-learning.md) | mostly | 5 of 6 layouts, with the stock robot | exact |
 | [Find its way in a home](robot/mapping/README.md) it has never seen | mostly | seven simulated houses: maps at least 99% of the floor it can reach in six; in the seventh a baseball bat in a doorway kept it out of over a third. Finds 49 of 69 things its chores need. Switched off and on, it knew its place within 12 cm in 47 of 48 tries (both designs) | by camera |
 | [Put folded clothes in drawers](sim/clothes_storage/README.md) | partly | 36 of 40 garments, if the drawers are [arranged for the robot](sim/clothes_storage/README.md#arranging-the-drawers-for-the-robot---arranged); 29 of 120 in ordinary ones | exact |
-| [Play with the cat](docs/new_tasks/cat_play.md) | mostly | 16 of 18 layouts, with a rubber cord in place of the string. By camera, two games so far: one passed every check, the other missed one by 3 cm | exact |
+| [Play with a cat](docs/new_tasks/cat_play.md) | mostly | 16 of 18 layouts, with a rubber cord in place of the string. By camera, two games so far: one passed every check, the other missed one by 3 cm | exact |
 | [Fold clothes](sim/laundry_folding/README.md) in adult sizes | **not yet** | no garment has passed on simulated cloth | exact |
 
 ### Dishes
@@ -53,11 +57,11 @@ closes its own fingers and holds things by friction.
 </tr>
 </table>
 
-### The cat
+### Pets
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/clips/cat_water_food.webp" width="100%" alt="The robot refills the cat's water and dry food"><br><b>Refill water and dry food</b>, by camera (21x speed)<br>Left: the whole kitchen. Right: close up</td>
+<td width="50%" valign="top"><img src="docs/clips/cat_water_food.webp" width="100%" alt="The robot refills a pet's water and dry food"><br><b>Refill water and dry food</b>, by camera (21x speed)<br>Left: the whole kitchen. Right: close up</td>
 <td width="50%" valign="top"><img src="docs/clips/litter_box.webp" width="100%" alt="The robot scoops the litter box"><br><b>Clean the litter box</b>, by camera (33x speed)<br>It can't see buried clumps, so it combs the whole bed. This run passed every check</td>
 </tr>
 <tr>
@@ -91,9 +95,10 @@ closes its own fingers and holds things by friction.
   [unconfirmed](sim/laundry_folding/README.md), because of simulator faults found on 2026-12-31. That's why there is no folding clip here.
 - **Putting clothes away in ordinary drawers.** The tray can only lay things flat, and the bottom drawer is out of reach. It works when everything lies
   flat in the upper three drawers. Trousers still slip most often, and by camera those arranged drawers haven't been tried.
-- **Playing with the cat by camera** has only been done twice with the current version. The misses with exact positions are mostly a bold cat that lands on the robot or wedges
+- **Playing with a cat by camera** has only been done twice with the current version. The misses with exact positions are mostly a bold simulated cat that lands on the robot or wedges
   itself beside it. It also needs a camera at the back of the base, which isn't in the parts list.
-- **Mopping by camera** still leaves gaps or stops early in about half of the runs. This is being worked on.
+- **Mopping by camera** only does a fifth to a quarter of the hard floor in a room with rugs: much of a tiled, stone or wooden floor looks doubtful to it, and then it stays dry.
+  A carpet sensor under the base, as mopping robots on sale have, may be the easier way. Doorways of 76 cm (30 in) are too narrow for it with the mop in hand.
 - **Teaspoons** are the cutlery it misses most. The slotted basket helps.
 - **Clearing the floor by camera:** it overlooked a bottle in one room, and the base sometimes brushes things.
 
@@ -103,7 +108,7 @@ closes its own fingers and holds things by friction.
 - **Friction is assumed:** mostly 1.5 for the fingers, as for rubbery pads. [A stress test](sim/stress/README.md) shows which guesses break the chores first: the arm's accuracy, finger friction and finger force.
 - **Even by camera, some things are given:** the shapes of furniture, dishes and tools, the arms' exact joint angles, and for loading what is in the
   load. The camera's errors are guesses, and the scenes are evenly lit and tidy. What dim light, a glaring TV and dirty lenses do to it is [measured separately](sim/lighting/README.md), one look at a time, not over whole chores. The dishwasher, counter and the robot's own place are found by camera in the results above, but that is an option (`--localize`).
-- **Water, litter, food and the cat are simplified.** Folded clothes in the drawer task can't unfold. Each write-up lists what is faked.
+- **Water, litter, food and the simulated cat are simplified.** Folded clothes in the drawer task can't unfold. Each write-up lists what is faked.
 - The motions are scripted, not learned. In clips, "x speed" is relative to simulated time.
 
 How the camera part works: [robot/vision](robot/vision/README.md).
@@ -130,9 +135,9 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `sim/lighting/` | Optional [real light, camera noise and dirty lenses](sim/lighting/README.md), how dark it may be for each task, and turning on the light |
 | `sim/clear_floor/` | Picking loose things up off the floor for a robot vacuum, putting them away, and putting the rest back (MuJoCo, CPU is fine) |
 | `sim/print_bed/` | A Prusa MK3S with its magnetic sheet, a stuck print, a bin and a wiping pad (MuJoCo, CPU is fine) |
-| `sim/cat_play/` | A living room with a wand toy and a made-up cat, for [playing with the cat](docs/new_tasks/cat_play.md); the cat and the rules that keep the robot safe around it (`homebot/animals.py`) can be added to any scene |
+| `sim/cat_play/` | A living room with a wand toy and a made-up cat, for [playing with a cat](docs/new_tasks/cat_play.md); that cat and the rules that keep the robot safe around it (`homebot/animals.py`) can be added to any scene |
 | `sim/litter_box/` | A litter corner with a covered box, scoop and small trash can with a drawstring bag, for [cleaning the litter box](docs/new_tasks/litter_box.md) |
-| `sim/cat_feeding/` | A sink, tap, pitcher, dry food dispenser and bowls on the floor, for [refilling the cat's water and dry food](docs/new_tasks/water_and_dry_food.md) (MuJoCo, CPU is fine) |
+| `sim/cat_feeding/` | A sink, tap, pitcher, dry food dispenser and bowls on the floor, for [refilling a pet's water and dry food](docs/new_tasks/water_and_dry_food.md) (MuJoCo, CPU is fine) |
 | `sim/cat_wet_food/` | Opening a can and [serving wet food](docs/new_tasks/wet_food.md), (MuJoCo, CPU is fine) |
 | `docs/new_tasks/` | One page for each of the newer chores, with a clip, results and what is faked: [cat play](docs/new_tasks/cat_play.md), [litter box](docs/new_tasks/litter_box.md), [water and dry food](docs/new_tasks/water_and_dry_food.md), [wet food](docs/new_tasks/wet_food.md), [clearing the floor](docs/new_tasks/clear_floor.md), [mopping](docs/new_tasks/wetjet_mopping.md), [dusting](docs/new_tasks/dusting.md), [wiping counters](docs/new_tasks/wipe_counters.md) |
 | `sim/mopping/` | [Mopping a room with a Swiffer WetJet](docs/new_tasks/wetjet_mopping.md), (MuJoCo, CPU is fine) |
@@ -156,7 +161,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 
 [AhaRobot](https://aha-robot.github.io/) ([paper](https://arxiv.org/abs/2503.10070)):
 wheeled base, two arms each on its own vertical lift, parallel grippers, pan/tilt head.
-Its hardware files are GPL-3.0 with a non-commercial restriction, see [the note there](robot/aharobot/README.md#license).
+Its files [may not be used commercially](#license).
 
 Ours keeps its base and arms. Three things change: a 35 cm taller lift, a 45 cm post under the left arm, and an optional wider hand. The high arm
 does the shelves and the low one the dishwasher.
@@ -182,9 +187,9 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | Width in the ready pose | 91 cm, elbows out |
 | Height | 1.88 m |
 | Shelves it reaches | up to 1.83 m: the empty hand gets 30 cm past the front |
-| Parts | about $1.14k |
-| Delivered in the US | about $1.8k to $2.0k, est., without sales tax or [the computer](#the-robots-computer-two-options) ($150 or $450) |
-| The same from US shops, with a bigger battery, depth camera and the bench parts | $4.2k to $4.5k for all four steps of the [buying guide](BUYING_GUIDE.md) |
+| **What it costs, starting from nothing** | **$4,150 to $4,470 delivered**, est., for all four steps of the [buying guide](BUYING_GUIDE.md): $3,489 in parts, mostly at US prices, with a bigger battery, a depth camera and the parts for bench tests |
+| Not in that price | Sales tax, [the computer](#the-robots-computer-two-options) ($150 or $450), and the [cover, switches and light](docs/safety.md#parts) (about $200) |
+| Low end | about $1.14k in parts at AhaRobot's Chinese prices, or $1.8k to $2.0k delivered, est., with its small battery and none of those extras |
 
 **Will it suit another kitchen?** It is meant for a first shelf from 1.40 m (the usual US
 [54 in cabinet bottom](https://bobvila.com/articles/upper-cabinet-height)) to 1.55 m, and a second up to 1.83 m. One dish at a time, with exact positions, it put
@@ -197,7 +202,7 @@ dishwasher. That arm can't reach the floor. Nobody has designed the bracket yet.
 one side, holding 1.5 kg (3.3 lb) each. Braking harder than about 2.2 m/s² would tip it like that, so it should drive slowly or lower its arms first (calculated, not tried).
 Where everything sits, and the battery's mount: [the base's layout](docs/base-layout.md).
 
-**Cameras.** The head and both wrist cameras are where AhaRobot has them. The two low on the base are my assumption: the front one for driving, the rear one for reversing and for the cat.
+**Cameras.** The head and both wrist cameras are where AhaRobot has them. The two low on the base are my assumption: the front one for driving, the rear one for reversing and for spotting pets.
 How wide each one sees is an estimate. `HOMEBOT_HEAD=oakd` puts a Luxonis OAK-D on the head instead: [how it compares](robot/vision/README.md#with-the-oak-d).
 
 **Optional carrying tray.** A deck behind the lifts with a wing on each side, no wider than the robot; about $75 and 3 kg (6.6 lb, est.), not in the parts lists. Shown with two
@@ -217,6 +222,9 @@ The pictures are drawn from the simulated model with [cad-render](https://github
 
 ## Parts and prices
 
+**This section is the low end:** AhaRobot's own Chinese prices and its small battery. Expect to pay more than twice as much, [$4,150 to $4,470 delivered](BUYING_GUIDE.md), when buying mostly
+from US shops with the recommended extras.
+
 Stock AhaRobot costs about $990 without the computer, by its own
 [parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) (7,132.57 RMB). The changes add about $150:
 
@@ -235,7 +243,7 @@ are converted at 7.2 RMB per USD, the rate that parts list uses. "Est." means I 
 not confirm a price for that exact part. No table includes shipping, sales tax or import
 duties, and the Taobao parts need a forwarding agent outside China.
 
-**The delivered price** leaves out the optional and recommended extras, the computer and sales tax. It assumes 40% duty on
+**The low-end delivered price** ($1.8k to $2.0k) leaves out the optional and recommended extras, the computer and sales tax. It assumes 40% duty on
 Chinese parts (my reading of the [current layers](https://chinalandedcost.com/import-duty-from-china-to-us/);
 the exact rate depends on each part's customs code) and $200 to $400 of freight (a guess).
 
@@ -247,9 +255,9 @@ the exact rate depends on each part's customs code) and $200 to $400 of freight 
 | Needs | A desktop with a 6 GB graphics card, on while the robot works | Nothing else |
 | Loading ten dishes by camera, est. from simulation | 37 min, of which 3 min standing still to think | 37 min, 2.5 min of it thinking |
 | Desktop off, or no Wi-Fi | Carries on alone, in about an hour | No change |
-| [Watching for a cat](robot/compute/README.md#watching-for-the-cat) | By the OAK-D's own chip. Without an OAK-D: 2 looks a second, so slower driving and no cat play | 5 looks a second, with any camera |
+| [Watching for pets](robot/compute/README.md#watching-for-the-cat) | By the OAK-D's own chip. Without an OAK-D: 2 looks a second, so slower driving and no cat play | 5 looks a second, with any camera |
 
-Both run the same code. The emergency stop, the motors, putting things down and watching for the cat never depend on the network. Neither board has been tried yet.
+Both run the same code. The emergency stop, the motors, putting things down and watching for pets never depend on the network. Neither board has been tried yet.
 How it works and was measured: [robot/compute](robot/compute/README.md). Parts: [buying guide](BUYING_GUIDE.md#the-robots-computer).
 
 <a id="base-drive-for-either-robot-about-80"></a><a id="base-drive-for-either-robot-about-66"></a>
@@ -397,3 +405,23 @@ Cheaper or more useful for tall thresholds: a [3/4 in rubber ramp](https://www.w
 ($41.49 per side), or 6.5 in (170 mm) hub motors in front, which climbed 27 mm square edges in simulation
 instead of 17 to 20 mm at 0.3 m/s. Those motors aren't priced here.
 
+## License
+
+The project's own code, documents and design files are under the [GNU Affero General Public License, version 3](LICENSE) only. Whoever passes on a changed copy, or runs one
+as a service for others, has to offer those people its source.
+
+**Others' parts stay under their own terms**, listed in [NOTICES.md](NOTICES.md). The important one: the robot's model, its meshes and the pictures of it come from
+[AhaRobot](https://github.com/hilookas/astra_hardwares), whose authors add to the GPL 3.0 that **nobody may use them commercially**. So nobody can sell
+a robot based on AhaRobot's files without its authors' permission, whatever license they have from this project.
+
+**Commercial licenses.** To use the project's own parts in a product or service without the AGPL's terms (keeping your changes private, for one), ask about a commercial
+license through a GitHub issue. It can't include anything that belongs to others. So that this stays possible, contributions are accepted only with permission to license them the same way.
+
+**Additional permission under GNU AGPL version 3 section 7.** If you modify this Program, or any covered work, by linking or combining it with the design files, robot description,
+firmware or control software of [AhaRobot](https://github.com/hilookas/astra_hardwares) (or a modified version of any of them, including those in this repository), containing parts
+covered by the terms of their own licenses, the licensors of this Program grant you additional permission to convey the resulting work. Corresponding Source for a non-source form of
+such a combination shall include the source for the parts of AhaRobot used as well as that of the covered work. This permission covers only the project's own parts:
+AhaRobot's own terms still apply to AhaRobot's, its ban on commercial use included.
+
+**No warranty, no liability.** Everything here, designs, instructions and prices included, is provided as it is, under [sections 15 to 17](LICENSE) of the AGPL.
+Whoever builds or runs something from it is responsible for checking that it is safe.

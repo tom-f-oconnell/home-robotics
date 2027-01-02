@@ -6,9 +6,9 @@ Furnished houses of several rooms, with the things the chores need and junk on t
 RoboCasa has kitchens only, no whole homes. These houses are from [MolmoSpaces](https://github.com/allenai/molmospaces) (Allen
 Institute for AI): 1000 ProcTHOR houses ready for MuJoCo, of which we have used a few with four rooms. Doors inside stand open.
 
-Added to each house (`catalogue.py`): dishwasher, knife block on the counter, litter box, cat bowls, laundry basket, folding table.
+Added to each house (`catalogue.py`): dishwasher, knife block on the counter, litter box, pet bowls, laundry basket, folding table.
 Dresser, bed, sink, toilet and fridge come with the houses. On the floor: 12 of 16 loose things, such as socks, jeans, towels, toy mice,
-forks, a cat food can, cords, a slipper. They are realistic models from Objaverse, scaled to real size. Everything is fixed in place.
+forks, a pet food can, cords, a slipper. They are realistic models from Objaverse, scaled to real size. Everything is fixed in place.
 
 ## Use
 
@@ -126,7 +126,7 @@ Houses 89, 91, 100, 101, 102 and 107 were scored by the final checks, and none p
   knife block on the counter isn't scored on it.
 - **Drove to** means it ended within 1 m, facing it. It starts at an unknown place and does all items one after another. Misses are items
   it didn't find or took for another, no way through a tight spot, or stopping 1.2 to 1.5 m away. On these trips it also touches furniture now and then and
-  ran over paper, a towel, a slipper, jeans and a cat food can.
+  ran over paper, a towel, a slipper, jeans and a pet food can.
 - **Which floor is soft** (`robot/mapping/rugs.py`, with the mopping chore's finder): the map is split into rooms at the doorways, right in house 77, and each is judged from the pictures
   taken while mapping. The houses have no rugs, and their floors look like no real floor (one is bright orange), so photographed marble, tiles and rugs of 1.0 x 1.5 m were painted into the
   stored pictures of house 77. All four rugs were found. Of the hard floor that was judged, 8% was called soft, 6 to 7% away from the rugs' edges, which a mop would then leave dry. Of the floor, 19 to 84% by room was seen from near enough to judge.
