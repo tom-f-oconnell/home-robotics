@@ -917,9 +917,23 @@ class AhaRobotSim(Robot):
         return not left
 
     def fold_narrow(self) -> bool:
-        """Arms in front of the robot, so that it is about as wide as its base: for driving by hand, where nobody plans the way through a door."""
+        """Arms in front of the robot, so that it is about as wide as its base, and out of the head camera's view: for driving by hand, where nobody
+        plans the way through a door."""
         shapes = narrow.shapes(self)
-        return shapes is None or self._fold_arms(shapes)
+        ok = shapes is None or self._fold_arms(shapes)
+        held = narrow.held_by(self)
+        if held is None:  # one thing in both hands
+            return ok
+        for h in (*self.hands, *self.hands):  # one may have to make way for the other first
+            q = self.arm_joints(h)
+            top = float(narrow._points(self.m, self.d, narrow._solid(self.m, g.subtree(self.m, f"link_{SIDE[h]}1")))[:, 2].max())
+            if q[0] <= 0.7 or held[h]:
+                continue
+            for z in (0.5, 0.6, 0.7, 1.35, 1.25):  # m up the lift; at 1 m an arm can hide 40 percent of the picture, at these heights 6 or less
+                if top + z - q[0] <= narrow.TOP and self._arm_path_clear(h, [np.r_[z, q[1:]]], n=20):
+                    self.move_joint_targets({h: np.r_[z, q[1:]]}, 1.6 * max(abs(z - q[0]), 0.1) / 0.2)
+                    break
+        return ok
 
     def _plan_arm_to(self, hand, q) -> bool:
         from planning import ArmPlanner  # robot/aharobot (OMPL)
