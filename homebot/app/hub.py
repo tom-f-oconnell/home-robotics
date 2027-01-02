@@ -73,6 +73,7 @@ class Hub:
         self.put("path", kept.get("path") or {"points": [], "icons": []})
         self.put("map", None)
         self.put("things", [])
+        self.put("dock", None)
         self.show_phones()
         self.put("helper", self.helper.section() if self.helper else None)
         self.put("rooms", None)
@@ -117,6 +118,7 @@ class Hub:
             self.rooms.fit(Grid.of(g))
             self.put("map", g)
             self.show_edits()
+        self.put("dock", (read(self.home / "dock.json") or {}).get("at"))  # where the base stands on it: x, y, yaw
         if not (self.home / "objects.json").exists():
             return
         home = Home.open(self.home)
@@ -201,7 +203,7 @@ class Hub:
         if r not in BUSY or r in ("putting down", "aborting"):
             return
         if r == "going home":
-            raise Refused("It is on its way home with empty hands. Press Pause to stop it")
+            raise Refused("It is on its way to the dock with empty hands. Press Pause to stop it")
         if self.line is None:
             raise Refused("The chore is still starting. Press again in a moment")
         await self.pass_on({"do": "abort"})
@@ -210,7 +212,7 @@ class Hub:
         if self.state["robot"]["state"] == "docked":
             return
         if self.line is None:
-            raise Refused("It can't drive home by itself now. Look at the robot first")
+            raise Refused("It can't drive to the dock by itself now. Look at the robot first")
         await self.pass_on({"do": "dock"})
         if self.state["robot"]["state"] in ("working", "paused", "pausing", "resuming"):
             return {"note": "It finishes what is in its hand and then goes home"}

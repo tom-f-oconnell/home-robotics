@@ -247,6 +247,9 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
   }
 }
 
+/// The middle of the dock's station, which stands behind the parked robot.
+Offset dockPlace(MapFrame f, List<double> at) => f.at(at[0] - 0.70 * math.cos(at[2]), at[1] - 0.70 * math.sin(at[2]));
+
 Path zonePath(MapFrame f, Zone z) => Path()..addPolygon([for (final p in z.shape) f.at(p.x, p.y)], z.shape.length > 2);
 
 class _MapPainter extends CustomPainter {
@@ -277,7 +280,8 @@ class _MapPainter extends CustomPainter {
         _icon(canvas, i, z);
       }
     }
-    final at = s._shown;
+    final at = s._shown, dock = r.dock;
+    if (dock != null) _dock(canvas, dock, z);
     if (at != null && !s.widget.plain) _robot(canvas, at, r, z);
     final p = s._shape;
     if (p.length > 1) {
@@ -429,6 +433,28 @@ class _MapPainter extends CustomPainter {
       ..layout();
     t.paint(canvas, p - Offset(t.width / 2, t.height / 2));
     t.dispose();
+  }
+
+  /// The charging dock: a station behind the place where the robot parks, so that both show while it charges.
+  void _dock(Canvas canvas, List<double> at, double z) {
+    final p = f.at(at[0], at[1]), k = f.scale;
+    canvas.save();
+    canvas.translate(p.dx, p.dy);
+    canvas.rotate(f.angle(at[2]));
+    final station = RRect.fromLTRBR(-0.80 * k, -0.24 * k, -0.60 * k, 0.24 * k, Radius.circular(0.05 * k));
+    canvas.drawRRect(station, Paint()..color = dockColor);
+    canvas.drawRRect(station, _line(Colors.white, 1.4 / z));
+    canvas.restore();
+    final c = dockPlace(f, at), a = 11 / z;
+    canvas.drawCircle(c, a + 1.6 / z, Paint()..color = Colors.white);
+    canvas.drawCircle(c, a, Paint()..color = dockColor);
+    const data = dockIcon;
+    final t = TextPainter(
+        text: TextSpan(text: String.fromCharCode(data.codePoint), style: TextStyle(fontFamily: data.fontFamily, package: data.fontPackage, fontSize: a * 1.6, color: Colors.white)), textDirection: TextDirection.ltr)
+      ..layout();
+    t.paint(canvas, c - Offset(t.width / 2, t.height / 2));
+    t.dispose();
+    _label(canvas, c + Offset(0, (c.dy <= p.dy ? -22 : 22) / z), 'Dock', z, back: dockColor, ink: Colors.white);
   }
 
   void _robot(Canvas canvas, List<double> at, Robot r, double z) {

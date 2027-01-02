@@ -46,7 +46,7 @@ def take(folder, g: Grid, drops=()) -> dict:
     if old is not None:
         keep = folder / "maps" / time.strftime("%Y%m%d-%H%M%S")
         keep.mkdir(parents=True, exist_ok=True)
-        for f in ("map.json", "rooms.json", "zones.json"):
+        for f in ("map.json", "rooms.json", "zones.json", "dock.json"):
             if (folder / f).exists():
                 shutil.copy(folder / f, keep / f)
         for f in sorted((folder / "maps").iterdir())[:-KEEP]:
@@ -55,6 +55,7 @@ def take(folder, g: Grid, drops=()) -> dict:
         q = match(was, g)
         if q is None:  # its rooms and zones are of another frame, as far as anybody can tell
             rooms = Rooms(folder)
+            (folder / "dock.json").unlink(missing_ok=True)
             write(folder / "check.json", {"why": "The new map doesn't fit the old one" + (", so the zones may be in the wrong place" if zones.list else ""), "since": time.time()})
         else:
             g = moved(g, q, was)

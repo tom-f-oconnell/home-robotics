@@ -196,6 +196,7 @@ class Robot extends ChangeNotifier {
   List<({String id, String name, DateTime since})> phones = const [];
   Map<String, dynamic>? helper; // name, at, state: looking, ready, away or refused; why
   String? out; // why the robot doesn't let this phone in
+  List<double>? dock; // where the base stands on its charging dock: x, y, yaw
   String? check; // why the person has to look at the map before the robot drives
   int pathVersion = 0, mapVersion = 0;
 
@@ -373,6 +374,8 @@ class Robot extends ChangeNotifier {
         mapVersion++;
       case 'zones':
         zones = [for (final z in v as List) Zone(z as Map<String, dynamic>)];
+      case 'dock':
+        dock = (v as List?)?.map((n) => (n as num).toDouble()).toList();
       case 'helper':
         helper = v as Map<String, dynamic>?;
       case 'phones':

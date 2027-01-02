@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homebot_app/look.dart';
 import 'package:homebot_app/main.dart';
 import 'package:homebot_app/map_view.dart';
 import 'package:homebot_app/robot.dart';
@@ -269,6 +270,22 @@ void main() {
     expect(hub.heard.last['rooms'], [1, 7]);
     hub.say({'id': hub.heard.last['id'], 'ok': true, 'room': 1});
     await t.pump();
+  });
+
+  testWidgets('the charging dock has a marker of its own on both maps, wherever the robot is', (t) async {
+    final (r, hub) = await show(t, {...working, 'at': [1.5, 0.75, 0.0]}, map: room);
+    final marked = paints..something((m, a) => m == #drawCircle && (a[2] as Paint).color.toARGB32() == dockColor.toARGB32());
+    Finder chart() => find.descendant(of: find.byType(MapView), matching: find.byType(CustomPaint)).last;
+    expect(chart(), isNot(marked));
+    hub.set('dock', [0.9, 0.75, 0.0]);
+    await t.pumpAndSettle();
+    expect(r.dock, [0.9, 0.75, 0.0]);
+    expect(chart(), marked);
+    final f = MapFrame(r.map!, const Size(400, 400)), robot = f.at(0.9, 0.75);
+    expect((dockPlace(f, r.dock!) - robot).distance, closeTo(0.7 * f.scale, 0.01)); // beside the parked robot, not under it
+    await t.tap(find.byTooltip('Edit map'));
+    await t.pumpAndSettle();
+    expect(chart(), marked);
   });
 
   testWidgets('a zone is drawn as a rectangle, and one the robot found is confirmed', (t) async {

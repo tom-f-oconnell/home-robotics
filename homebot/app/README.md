@@ -57,6 +57,11 @@ Worth trying on purpose: switch the helper off and on, restart the router, walk 
 - **A phone can be taken away** in the app, under Phones. **All phones lost:** `python -m homebot.app pair` on the robot's computer.
 - **Finding it again** after its address has changed: the robot announces itself like a printer does ([network.py](network.py)). Guest networks and some mesh routers block that.
 
+### The dock
+
+Home is the charging dock. It has its own marker on both maps, behind the place where the robot parks, and every chore starts and can end there. The place is kept in `dock.json` in the home's folder. A simulated chore's dock is where its
+robot starts; the real dock isn't designed yet.
+
 ### The helper
 
 [helper.py](helper.py) links the home's helper computer by a code from the app, looks every 15 s whether it is there, finds it again at a new address, and hands it to the chores' programs.

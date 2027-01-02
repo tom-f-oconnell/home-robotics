@@ -10,5 +10,5 @@ def go_home(ctx, link) -> bool:
     run_skill(ctx, "tuck_arms", {})
     fail = drive(ctx, link.dock, "home")
     if fail:
-        link.alert("needs you", "It didn't find a clear way home", "home")
+        link.alert("needs you", "It didn't find a clear way to its dock", "home")
     return fail is None

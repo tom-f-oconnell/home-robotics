@@ -18,13 +18,14 @@ import numpy as np
 from .. import control
 from ..home_objects import Home
 from ..safe_state import StopChore
+from .files import write
 from .maps import FLOOR, TAKEN, WALL, Grid
 from .zones import Zones
 
 DT = 0.02  # s
 SPEED, TURN = 0.35, 1.2  # m/s, rad/s
 OUTLINE = (-0.585, 0.07, 0.277)  # of the base, m
-DOCK = (0.7, 4.3, 0.0)
+DOCK = (0.95, 4.3, 0.0)
 # a flat of 9 x 6.5 m: (x0, y0, x1, y1)
 WALLS = [(0, 0, 9, 0.1), (0, 6.4, 9, 6.5), (0, 0, 0.1, 6.5), (8.9, 0, 9, 6.5),
          (5.2, 0, 5.3, 1.5), (5.2, 2.4, 5.3, 4.2), (5.2, 5.1, 5.3, 6.5),  # living room | kitchen and bedroom, two doors
@@ -44,7 +45,7 @@ def flat() -> Grid:
 
 
 # The ways between places, by hand: every stretch keeps clear of walls and furniture
-NODES = {"dock": (0.7, 4.3), "hall": (1.5, 4.2), "hall_door": (1.45, 2.9), "living": (3.9, 2.2), "table": (3.75, 1.25), "k_door": (5.25, 1.95), "kitchen": (6.4, 1.9),
+NODES = {"dock": (0.95, 4.3), "hall": (1.5, 4.2), "hall_door": (1.45, 2.9), "living": (3.9, 2.2), "table": (3.75, 1.25), "k_door": (5.25, 1.95), "kitchen": (6.4, 1.9),
          "b_way": (4.3, 4.65), "b_door": (5.25, 4.65), "bedroom": (6.1, 4.7)}
 WAYS = [("dock", "hall"), ("hall", "hall_door"), ("hall_door", "living"), ("living", "table"), ("living", "k_door"), ("k_door", "kitchen"), ("living", "b_way"), ("b_way", "b_door"), ("b_door", "bedroom")]
 NEAR = {"sock": "living", "toy brick": "table", "towel": "kitchen", "slipper": "bedroom", "book": "hall_door"}
@@ -143,11 +144,14 @@ def main():
     link.send({"home": "changed"})
     control._call = call
     dot, at = Dot(link), ["dock"]
+    dock = dot.at.copy()
+    write(folder / "dock.json", {"at": dock.round(3).tolist()})
 
     def home_again():
         link.task_step = None
         for p in way(at[0], "dock"):
             dot.go(p)
+        dot.turn(dock[2])
         return True
 
     try:

@@ -171,8 +171,8 @@ class _HomeScreenState extends State<HomeScreen> {
       'resuming' => ('Going on', chore),
       'aborting' => ('Stopping', held),
       'putting down' => ('Ending the chore', held.isEmpty ? 'Folding its arms' : '$held, looking for a clear place'),
-      'going home' => ('Going home', ''),
-      'standing' => ('Standing still', 'Ready for a chore, or to go home'),
+      'going home' => ('Going to its dock', ''),
+      'standing' => ('Standing still', 'Ready for a chore, or to go to its dock'),
       'crashed' => ('The chore stopped by itself', held.isEmpty ? 'Its program crashed. The robot stands where it was.' : '$held. Look at the robot before you go on.'),
       _ => (r.state, ''),
     };
@@ -215,8 +215,8 @@ class _HomeScreenState extends State<HomeScreen> {
               style: warn ? OutlinedButton.styleFrom(foregroundColor: amber, side: const BorderSide(color: amber)) : null, onPressed: can ? go : null, icon: Icon(icon), label: Text(label)),
         );
     const gap = SizedBox(width: 12);
-    final dock = small('Dock', Icons.home_outlined, 'dock', () => _ask('dock'));
-    if (r.state == 'standing' && r.robot['stands_by'] == true) return [big('Go to dock', Icons.home_outlined, 'dock', () => _ask('dock')), gap, small('Chores', Icons.list_rounded, 'start', _chores)];
+    final dock = small('Dock', dockIcon, 'dock', () => _ask('dock'));
+    if (r.state == 'standing' && r.robot['stands_by'] == true) return [big('Go to dock', dockIcon, 'dock', () => _ask('dock')), gap, small('Chores', Icons.list_rounded, 'start', _chores)];
     if (!r.busy) return [big('Start a chore', Icons.play_arrow_rounded, 'start', _chores, on: r.chores.isNotEmpty && r.state != 'unknown')];
     return [
       if (r.state == 'paused')

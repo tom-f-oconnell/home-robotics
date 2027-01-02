@@ -304,6 +304,7 @@ def test_abort_and_dock(folder):
             assert (await p.ask("resume"))["ok"]
             await p.until(lambda s: s["robot"]["state"] == "docked", 40)
             assert p.state["robot"]["charging"]
+            assert np.allclose(p.state["robot"]["at"], p.state["dock"], atol=0.05), "home is the charging dock, and the map shows where that is"
             await p.until(lambda s: not r.hub.run)
             assert (await p.ask("start", chore="pretend"))["ok"]
             await p.until(lambda s: s["robot"]["state"] == "working")

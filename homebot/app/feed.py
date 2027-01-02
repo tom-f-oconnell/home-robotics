@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from ..home_objects import Home
+from .files import write
 from .maps import Grid
 from .zones import Zones, outline_of
 
@@ -45,6 +46,7 @@ class Feed:
                 link.names[root] = self.home[id].name
         link.called = lambda item: self.home[self.ids[item]].name if item in self.ids else None
         link.dock = tuple(ctx.robot.base_pose())  # a simulated chore starts there
+        write(self.folder / "dock.json", {"at": [round(float(v), 3) for v in link.dock]})
         self.outline, self._zones_at, self.zones = outline_of(m, env.data, link.pose(ctx.robot.ctrl)), None, Zones()
         self._read_zones()
         ctx.memory["leave_alone"] = self.leave_alone
