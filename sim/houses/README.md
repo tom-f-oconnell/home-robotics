@@ -111,6 +111,10 @@ first mapped; its bent map then led to the straightening step, so its rows are n
 - **Drove to** means it ended within 1 m, facing it. It starts at an unknown place and does all items one after another. Misses are items
   it didn't find or took for another, no way through a tight spot, or stopping 1.2 to 1.5 m away. On these trips it also touches furniture now and then and
   ran over paper, a towel, a slipper, jeans and a cat food can.
+- **Which floor is soft** (`robot/mapping/rugs.py`, with the mopping chore's finder): the map is split into rooms at the doorways, right in house 77, and each is judged from the pictures
+  taken while mapping. The houses have no rugs, and their floors look like no real floor (one is bright orange), so photographed marble, tiles and rugs of 1.0 x 1.5 m were painted into the
+  stored pictures of house 77. All four rugs were found. Of the hard floor that was judged, 8% was called soft, 6 to 7% away from the rugs' edges, which a mop would then leave dry. Of the floor, 19 to 84% by room was seen from near enough to judge.
+  Only one house and two kinds of floor were tried, with lighting copied from the simulator.
 - **Switched on somewhere in a mapped house**, it found its place to within 12 cm in all 24 starts in the first four houses, and within 5 cm in all 8 in house
   53. In houses 57 and 60 it was 15 of 16, within 12 cm; the other time it said it didn't know. It looks round and, if need be, drives to another spot.
 - **Large homes bend.** In house 57 small turning errors added up to a map bent by 18 cm (tall_onepost) and 35 cm (pitch_onepost) at worst.
