@@ -149,6 +149,8 @@ def set_aside(ctx, item: str, surface: str, keep_clear: list | None = None, hand
     res = _lift(ctx, item, hand, here)
     if not res.ok:
         return res
+    p0, R0 = ctx.memory["picked_from"][item]  # seen from close by, so better than what it knew before
+    yaw0 = math.atan2(R0[1, 0], R0[0, 0])
     ctx.memory.setdefault("handled", []).append(item)
     ctx.memory.setdefault("stood", {}).setdefault(item, {"pos": [float(v) for v in p0], "yaw": yaw0, "top": here.name})
     fail = _to(ctx, item, spots[:20], yaw0, top, f"aside on {surface}", turns=(0.0, math.pi, 0.25, -0.25))

@@ -355,6 +355,7 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
         ctx.note("grasp", item=item, **entry)
         if ok:
             ctx.memory.setdefault("held", {})[hand] = item
+            ctx.memory.setdefault("picked_from", {})[item] = (lay[0].copy(), lay[1].copy())  # by the last look before the hand closed on it
             if E:
                 if item in ctx.memory.get("found_at", {}):  # where the part that is in the fingers lay at first
                     ctx.memory["found_at"][item].setdefault("gripped", [float(v) for v in pos])
