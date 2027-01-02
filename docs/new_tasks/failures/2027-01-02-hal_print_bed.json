@@ -1,0 +1,32 @@
+{
+ "name": "hal_print_bed",
+ "date": "2027-01-02",
+ "commit": "25f5a2d",
+ "target": 0.9,
+ "asked": 3,
+ "ran": 3,
+ "passed": 0,
+ "stopped_early": null,
+ "page": "failures_hal_print_bed.html",
+ "groups": [
+  {
+   "check": "surface_clear",
+   "step": "check_clear",
+   "parts": "steel_sheet",
+   "runs": 2,
+   "seeds": [
+    0,
+    2
+   ]
+  },
+  {
+   "check": "clear_of_fixture",
+   "step": "peel_sheet",
+   "parts": "steel_sheet",
+   "runs": 1,
+   "seeds": [
+    1
+   ]
+  }
+ ]
+}
