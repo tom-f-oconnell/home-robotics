@@ -559,7 +559,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
     def by_guess():
         return hasattr(ctx.world, "seen") and float(r.d.time) - ctx.world.seen.get(W.toy, -1e9) > 0.5
 
-    looked = -9.0
+    looked, over = -9.0, 0.0
     while free < UP_S and k < (100.0 if free > 0 else 90.0):  # once it is on its way up, let it finish
         k += DT
         if sees(ctx) and hasattr(watch, "leaves_head") and 0 < back < 1.0 and k - looked > 6.0 and (watch.on_frame.misfits >= 5 or tries > 1):
@@ -594,10 +594,16 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
             free, az0 = 0.0, None
         elif el > HOP - 0.02 and G.arm_speed() > 0.05:  # only while the cat leaves the arm room to move
             free += DT
-        if free > 0.8:  # all the way up, slowly, so that the toy is out of reach. The cat may still catch it on the way
+        # the toy may hang on furniture instead (it came up under the edge of a table 15 times): after two tries, go up from
+        # further and further to the other side
+        up_az = None if tries < 2 or back > 0 else float(np.clip(over - np.copysign(0.45 * (tries // 2), over), -MAX_AZ, MAX_AZ))
+        if up_az is not None and 0 < free <= 0.8 and abs(az - up_az) > 0.03:
+            az += float(np.clip(up_az - az, -0.5 * DT, 0.5 * DT))
+            free = min(free, 0.7)
+        if free > 0.8:  # all the way up, slowly, so that the toy is out of reach, and sideways only when it is high. The cat may still catch it on the way
             az0 = az if az0 is None else az0
             f = 0.5 - 0.5 * np.cos(np.pi * min(1.0, (free - 0.8) / 4.0))
-            az, el, z = az0 * (1 - f), HOP + f * (np.pi / 2 - HOP), hand_z + 0.1 * f
+            az, el, z = az0 * min(1.0, 2 - 2 * f), HOP + f * (np.pi / 2 - HOP), hand_z + 0.1 * f
         else:
             fast = 0.6 if back > 0 and el > HOP else 0.25
             el += float(np.clip((LOW if back > 0 else HOP) - el, -fast * DT, fast * DT))
