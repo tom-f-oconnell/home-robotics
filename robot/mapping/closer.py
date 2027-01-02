@@ -23,7 +23,7 @@ GOOD = (0.8, 1.5)  # m, for a small and for a large one: from a hand's width off
 def candidates(found, name, most=3) -> list:
     """Different places, likeliest first."""
     out = []
-    for f in sorted((f for f in found if f.name == name), key=lambda f: -max(f.score, f.alone)):
+    for f in sorted((f for f in found if f.name == name and max(f.score, f.alone) > 0.04), key=lambda f: -max(f.score, f.alone)):
         if all(np.hypot(*(f.pos[:2] - g.pos[:2])) > 0.6 for g in out):
             out.append(f)
     return out[:most]
@@ -36,12 +36,13 @@ def look_again(e, found, names, log=print, most=3) -> dict:
         first = where(found, name)
         if first is not None and first.score >= CLEAR:
             continue
-        best = None
+        best, unseen = None, False
         for c in candidates(found, name, most):
             there = next((got for at, got in seen if math.hypot(*(at - c.pos[:2])) < 0.3), None)
             if there is None:
                 if not e.go(lambda r, c=c: _view(e, r, c), f"perhaps {name}", most=60):
                     log(f"  {name}? can't get near {np.round(c.pos[:2], 1)}: {e.last}")
+                    unseen |= c.thing == first.thing
                     continue
                 there = from_close_by(e.b, e.pose, c.pos)
                 seen.append((np.array(c.pos[:2]), there))
@@ -52,7 +53,8 @@ def look_again(e, found, names, log=print, most=3) -> dict:
                 best = got
             if best and best.score >= CLEAR:
                 break
-        if best:
+        # what it couldn't get near for a look only gives way to something that looks better
+        if best and not (unseen and first.score >= SURE and best.score < first.score):
             out[name] = best
     return out
 
