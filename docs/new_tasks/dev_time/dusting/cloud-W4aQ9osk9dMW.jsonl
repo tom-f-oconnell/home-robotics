@@ -39,3 +39,7 @@
 {"t": "2027-01-02T00:33:40Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3d10502-1188", "step": "varied", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 2.9}
 {"t": "2027-01-02T00:33:40Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3d10502-1190", "step": "varied", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 2.9}
 {"t": "2027-01-02T00:33:40Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3d10503-1191", "step": "varied", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 2.9}
+{"t": "2027-01-02T00:35:13Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3d26e00-1510", "step": "varied", "label": "damp.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 3.2}
+{"t": "2027-01-02T00:37:47Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3d10502-1190", "step": "varied", "wall_s": 247.0, "cpu_s": 237.3, "exit": 0}
+{"t": "2027-01-02T00:38:28Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3d567fd-1694", "step": "varied", "label": "damp.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 4.0}
+{"t": "2027-01-02T00:42:57Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3d26e00-1510", "step": "varied", "wall_s": 464.4, "cpu_s": 464.6, "exit": 0}

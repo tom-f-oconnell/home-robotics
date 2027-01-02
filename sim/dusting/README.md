@@ -12,7 +12,9 @@ flagged in the home's list of objects for the person to look at.
 | `set_aside`, `set_back` (candidate skills), and what may be moved | `homebot/skills/candidates/set_aside.py` |
 | The duster and its stand | `sim/household/duster.py` |
 | The living room, the things in it, what the dust remembers, final checks | `scene.py`, `decor.py` here |
-| The task | `homebot/tasks/dust_room.json` |
+| The tasks | `homebot/tasks/dust_room.json`, `homebot/tasks/dust_damp.json` |
+| `dust_damp`: one slightly damp rag per top, over the shared wiping skills in `rags.py` | `homebot/skills/candidates/dusting.py` |
+| The dresser in the kitchen scene, for the damp rag | `damp.py` here, on `../counter_wiping/scene.py` |
 | Flags for the person | `homebot/home_objects.py` |
 
 ```
@@ -20,6 +22,7 @@ python sim/dusting/run.py 0 /tmp/dust                       # whole room, layout
 python sim/dusting/run.py 2 /tmp/dust --tops dresser        # one piece of furniture
 HOMEBOT_EYES=1 python sim/dusting/run.py 2 /tmp/dust --tops dresser    # finding things by camera
 python sim/dusting/film.py --help                           # video
+python -m homebot.run dust_damp --seeds 0 1                             # the damp rag: kitchen sink, rags, hamper and a dresser
 python -m pytest tests/test_dusting.py tests/test_surfaces.py
 ```
 
@@ -50,7 +53,7 @@ rows of books. For now that comes from a list for the house. An answer given in 
   likewise keeps wet pads off screens, unsealed wood and stone, and finds a fresh dry duster fine for a screen.
 - The robot doesn't dust the screen itself, or anything else that stands on a top, only the tops.
 
-RESULTS_TABLE_TODO
+Results are in [docs/new_tasks/dusting.md](../../docs/new_tasks/dusting.md).
 
 ## What is assumed
 

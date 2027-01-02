@@ -195,7 +195,7 @@ def things_on(ctx, name):
             continue
         p, R = ctx.world.pose(k)
         e, yaw = ctx.tools.get(k), math.atan2(R[1, 0], R[0, 0])
-        room = UNSEEN if k not in getattr(ctx.world, "seen", {k: 0}) else 0.012 if e["kg"] < 0.3 and e["height_m"] > 0.04 else 0.0
+        room = UNSEEN if k not in getattr(ctx.world, "seen", {k: 0}) else 0.012 if e["kg"] < 0.3 else 0.0
         c, s = math.cos(yaw), math.sin(yaw)
         for (dx, dy), half, height, low in e.get("outlines") or [((0, 0), e["half_size_m"], e["height_m"], 0.0)]:
             out.append(Thing(k, (p[0] + c * dx - s * dy, p[1] + s * dx + c * dy), tuple(half), yaw, height, low, room))
@@ -504,9 +504,9 @@ def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", max_sta
                 continue
             if sees(ctx):  # everything on it stands a little otherwise than remembered
                 look_over(ctx, name, seen)
-                fresh = Cover(top, things_on(ctx, name))
-                fresh.done = cov.done
-                cov = covers[name] = fresh
+            fresh = Cover(top, things_on(ctx, name))  # a light thing may have been brushed a little to the side since
+            fresh.done = cov.done
+            cov = covers[name] = fresh
             f = D.reach_fn(top, base if stay is None else r.base_pose())
             D.ways = ways = cov.ways(TOOL, HOVER, f)
             gen, plan = cov.strokes(TOOL, reach=f, least=0.0012), []
