@@ -30,7 +30,7 @@ def main():
                     help="a robot from robot/aharobot/variants.py")
     a = ap.parse_args()
     os.environ["HOMEBOT_ROBOT"] = a.robot
-    from . import skills
+    from . import control, skills
     from .tasks import RUNS_DIR, load_task, run_task
 
     if a.candidates:
@@ -46,12 +46,15 @@ def main():
             r = run_task(a.task, seed=s, stop_after=a.stop_after, overrides=a.overrides, run_dir=run_dir)
         except Exception:
             status.write_text(json.dumps({"state": "crashed", "seed": s, "traceback": traceback.format_exc()}))
+            control.done(crashed=True)
+            control.hang_up()
             raise
         status.write_text(json.dumps({"state": "finished", "seed": s, "success": r["success"]}))
         ok_all &= r["success"]
         steps = " ".join(f"{x['id']}:{'ok' if x['ok'] else 'FAIL'}" for x in r["steps"])
         fin = " ".join(f"{c['name']}={'PASS' if c['passed'] else 'FAIL'}" for c in r["final_checks"])
         print(f"seed {s}: {'SUCCESS' if r['success'] else 'FAILED'} | {steps} | {fin} | {r['run_dir']}")
+    control.hang_up()
     raise SystemExit(0 if ok_all else 1)
 
 

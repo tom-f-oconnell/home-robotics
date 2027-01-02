@@ -1,0 +1,41 @@
+{
+ "name": "dust_dresser_camera2",
+ "date": "2027-01-02",
+ "at": "2027-01-02 03:15 +0000",
+ "commit": "35bdf27",
+ "target": 0.9,
+ "asked": 3,
+ "ran": 3,
+ "passed": 0,
+ "stopped_early": null,
+ "page": "failures_dust_dresser_camera2.html",
+ "groups": [
+  {
+   "check": "duster_back",
+   "step": "at the end",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    29
+   ]
+  },
+  {
+   "check": "things_as_before",
+   "step": "at the end",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    30
+   ]
+  },
+  {
+   "check": "no_stray_contact",
+   "step": "at the end",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    31
+   ]
+  }
+ ]
+}

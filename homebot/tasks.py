@@ -26,8 +26,9 @@ import re
 import time
 from pathlib import Path
 
-from . import skills  # noqa: F401  (registers the library)
-from .core import SKILLS, plain, run_skill
+from . import control, skills  # noqa: F401  (skills registers the library)
+from .core import SKILLS, SkillResult, plain, run_skill
+from .safe_state import StopChore
 
 TASK_DIR = Path(__file__).resolve().parent / "tasks"
 RUNS_DIR = Path(os.environ.get("HOMEBOT_RUNS") or Path(__file__).resolve().parents[1] / "runs")
@@ -123,11 +124,17 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "task.json").write_text(json.dumps(task, indent=2))
     scene = SCENES[task["scene"]]
+    link = control.from_environment(task["name"], seed=seed)  # None unless the phone app's hub started this
     ctx, env, rec = scene.setup(seed, run_dir if record else None)
+    feed = None
+    if link is not None and link.home:
+        from .app.feed import Feed
+
+        feed = Feed(link, ctx, env, task["name"])
     steps_out = []
-    aborted = None
+    aborted = ended = None
     check = getattr(getattr(ctx.robot, "ctrl", None), "self_check", None)
-    def run_step(st, sid, item=None):
+    def run_step(st, sid, item=None, count=None):
         """One plain step, with its retries. Returns whether it passed."""
         args = dict(st.get("args", {}))
         args.update((overrides or {}).get(st["id"], {}))
@@ -139,6 +146,7 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
                 rec.step_begin(name, st["skill"], args)
             t0 = env.data.time
             note_step(sid)
+            control.step(sid, st["skill"], args, count)
             if check:
                 check.step = sid
             res = run_skill(ctx, st["skill"], args)
@@ -158,40 +166,67 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
         left = list(ctx.memory.get(st["for_each"], []))
         for k in range(st.get("passes", 1)):
             todo, left = left, []
-            while todo:
+            of = len(todo)
+            while todo and not sent_home():
                 if st.get("order") == "nearest":
                     b = ctx.robot.base_pose()
                     todo.sort(key=lambda i: float(((ctx.world.pose(i)[0][:2] - b[:2]) ** 2).sum()))
                 item = todo.pop(0)
+                count = of - len(todo), of
                 for x in st["steps"]:
                     sid = f"{st['id']}.{item}{f'.{k + 1}' if k else ''}.{x['id']}"
-                    if not run_step({**x, "id": f"{st['id']}.{x['id']}"}, sid, item) and x.get("on_fail") != "continue":
+                    if not run_step({**x, "id": f"{st['id']}.{x['id']}"}, sid, item, count) and x.get("on_fail") != "continue":
                         left.append(item)
                         break
         ctx.memory[f"failed_{st['id']}"] = left
         return not left
 
-    for st in task["steps"]:
-        ok = run_loop(st) if "for_each" in st else run_step(st, st["id"])
-        if check and check.over:  # with $HOMEBOT_SELF_CHECK=stop: it has failed, whatever comes next
-            aborted = st["id"]
-            break
-        if not ok and st.get("on_fail", "abort") != "continue":
-            aborted = st["id"]
-            break
-        if stop_after and st["id"] == stop_after:
-            break
+    def sent_home():
+        """Dock was pressed, and nothing is in its hands any more."""
+        return link is not None and link.go_home and not link.held(ctx.robot.ctrl)
+
+    def run_all():
+        """Every step. Returns where it stopped, if it did."""
+        for st in task["steps"]:
+            ok = run_loop(st) if "for_each" in st else run_step(st, st["id"])
+            if check and check.over:  # with $HOMEBOT_SELF_CHECK=stop: it has failed, whatever comes next
+                return st["id"]
+            if not ok and st.get("on_fail", "abort") != "continue":
+                return st["id"]
+            if stop_after and st["id"] == stop_after or sent_home():
+                return None  # sent home: not with something in its hand
+        return None
+
+    try:
+        aborted = run_all()
+    except StopChore as why:  # Abort in the phone app, or the battery
+        from .put_down import end_early, said
+
+        aborted = f"ended early: {why}"
+        if rec and rec.step_id:
+            rec.step_end(rec.step_id, SkillResult(False, [], aborted))
+        control.say("Putting down what it holds")
+        ended = end_early(ctx, task, str(why), tell=lambda text: link and link.alert("alarm", text, "put down"))
+        if link:
+            link.alert("needs you" if str(why) == "battery" else "note", ("The battery is low. " if str(why) == "battery" else "") + "Ended early. " + said(ended), "put down")
+    early = str(aborted)[13:] if ended is not None else "sent home" if sent_home() and len(steps_out) and steps_out[-1]["id"] != task["steps"][-1]["id"] else None
+    if early == "sent home":
+        link.alert("note", "Went home before the chore was finished", "sent home")
     final = [c.to_dict() for c in scene.final_checks_run(ctx, task.get("success", []))]
     if rec:
         rec.snapshot("final")
     rec_out = rec.finish() if rec else {}
     report = {"task": task["name"], "task_version": task.get("version"), "author": task.get("author"),
               "seed": seed, "robot": getattr(env, "robot_name", "stock"), "scene": task["scene"], "layout": ctx.memory.get("layout"), "overrides": overrides or {},
-              "stopped_after": stop_after, "aborted_at": aborted, "steps": steps_out, "final_checks": final,
+              "stopped_after": stop_after, "aborted_at": aborted, "ended_early": ended, "steps": steps_out, "final_checks": final,
               "success": all(c["passed"] is True for c in final) and aborted is None and not stop_after,
               "proxies": list(scene.proxies), "files": rec_out, "sim_time_s": round(float(env.data.time), 1),
               "run_dir": str(run_dir)}
     write_report(run_dir, report)
+    if feed:
+        feed.finish(report)
+        control.done(success=report["success"], ended=early)
+        feed.rest(ended is None)
     if not report["success"] and not stop_after and not (check and check.over):  # self_check has noted that one already
         note_failure(report, ctx)
     return report

@@ -8,6 +8,7 @@ both arm types: AhaRobot's own arms and arms that only swing up and down."""
 
 import numpy as np
 
+from homebot import control
 from homebot.core import Check, SkillResult, skill
 from homebot.robot import rot_about, tcp_frame
 from homebot.skills.manipulation import carried_bodies, drive, grasp_tcp, holding_checks, home_of, item_bodies, item_grasp_rel, let_go, park_idle
@@ -608,27 +609,28 @@ def fill_at_tap(ctx, item, tap, ml, open_deg=30.0, gap=0.014):
         return fail
     r.set_gripper(other, 0.05, 0.3)
     r.move_hands({other: pre}, 0.9, steps=3)
-    _work_lever(ctx, other, way, 0.14, lever)
-    r.move_hands({other: high}, 0.9, steps=3)
-    opened = ctx.world.joint_deg(lever)
-    r.move_hands({hand: up}, 1.0, steps=4)
-    r.move_hands({hand: low}, 0.4, steps=1)
-    r.move_hands({hand: under}, 0.8, steps=4)
-    waited, most = 0.0, 30.0
-    if _eyes(ctx):
-        look, most = ctx.world.watch(item, t["flow_ml_s"]), 2.2 * ml / t["flow_ml_s"]
-    while ctx.world.fluid_ml(item) < ml and waited < most and opened > 5:
-        r.wait(0.1)
-        waited += 0.1
+    with control.section("turning the tap off"):
+        _work_lever(ctx, other, way, 0.14, lever)
+        r.move_hands({other: high}, 0.9, steps=3)
+        opened = ctx.world.joint_deg(lever)
+        r.move_hands({hand: up}, 1.0, steps=4)
+        r.move_hands({hand: low}, 0.4, steps=1)
+        r.move_hands({hand: under}, 0.8, steps=4)
+        waited, most = 0.0, 30.0
         if _eyes(ctx):
-            look.look() if round(waited / 0.1) % 4 == 0 else look.now()
-    k = _care(ctx, item)
-    r.move_hands({hand: low}, 0.8 * k, steps=4)
-    r.move_hands({hand: up}, 0.4 * k, steps=2)
-    r.move_hands({hand: wait}, 1.0 * k, steps=4)
-    shut = _arc(ctx, lever, float(np.arctan2(way[0][1][1, 2], way[0][1][0, 2])), -ctx.world.joint_deg(lever) - 3)
-    r.move_hands({other: _behind(shut[0], 0.14)}, 0.9, steps=3)
-    _work_lever(ctx, other, shut, 0.14, lever)
+            look, most = ctx.world.watch(item, t["flow_ml_s"]), 2.2 * ml / t["flow_ml_s"]
+        while ctx.world.fluid_ml(item) < ml and waited < most and opened > 5:
+            r.wait(0.1)
+            waited += 0.1
+            if _eyes(ctx):
+                look.look() if round(waited / 0.1) % 4 == 0 else look.now()
+        k = _care(ctx, item)
+        r.move_hands({hand: low}, 0.8 * k, steps=4)
+        r.move_hands({hand: up}, 0.4 * k, steps=2)
+        r.move_hands({hand: wait}, 1.0 * k, steps=4)
+        shut = _arc(ctx, lever, float(np.arctan2(way[0][1][1, 2], way[0][1][0, 2])), -ctx.world.joint_deg(lever) - 3)
+        r.move_hands({other: _behind(shut[0], 0.14)}, 0.9, steps=3)
+        _work_lever(ctx, other, shut, 0.14, lever)
     r.move_hands({other: high}, 0.9, steps=3)
     _back_to_carry(ctx, hand)
     left, got = ctx.world.joint_deg(lever), ctx.world.fluid_ml(item)
@@ -713,29 +715,30 @@ def pour_into(ctx, item, target, fill_to=None, max_deg=95.0, clearance=0.05, slo
     before, beside0 = (ctx.world.amount_in(target), ctx.world.beside()) if told else (None, None)
 
     r.move_hands({hand: (p, _hand(yaw))}, 1.0 * _care(ctx, item), steps=3)
-    if fill_to is None:
-        stop = np.degrees(abs(r.roll_steadily(hand, sgn * np.radians(40), lambda: False, np.radians(max_deg))))
-    else:
-        lead = 0.04  # stop this much early: some still runs out while the hand turns back
+    with control.section("levelling what it pours from", back=True):  # in the phone app: Pause
+        if fill_to is None:
+            stop = np.degrees(abs(r.roll_steadily(hand, sgn * np.radians(40), lambda: False, np.radians(max_deg))))
+        else:
+            lead = 0.04  # stop this much early: some still runs out while the hand turns back
 
-        def enough():
-            if _eyes(ctx):
-                ctx.world.pouring(item, target)
-                return ctx.world.fullness(target) >= fill_to
-            return ctx.world.fullness(target) >= fill_to - lead
+            def enough():
+                if _eyes(ctx):
+                    ctx.world.pouring(item, target)
+                    return ctx.world.fullness(target) >= fill_to
+                return ctx.world.fullness(target) >= fill_to - lead
 
-        stop = np.degrees(abs(r.roll_steadily(hand, sgn * np.radians(20), enough, np.radians(45))))
-        stop += np.degrees(abs(r.roll_steadily(hand, sgn * np.radians(slow_deg_s), enough, np.radians(max_deg - stop))))
-        if _eyes(ctx):  # the sum is for what has run out once it stands still at this tilt
-            r.wait(3.0)
-    if fill_to is None and shake:
-        for _ in range(3):  # wait, look, shake if some is left
-            r.wait(0.6)
-            if told and ctx.world.amount_in(item)["pieces"] == 0:
-                break
-            for x in (-15, 15) * 2:
-                r.roll_hand(hand, sgn * np.radians(x), 0.2)
-    r.roll_hand(hand, -sgn * np.radians(stop), max(0.8, stop / 80))
+            stop = np.degrees(abs(r.roll_steadily(hand, sgn * np.radians(20), enough, np.radians(45))))
+            stop += np.degrees(abs(r.roll_steadily(hand, sgn * np.radians(slow_deg_s), enough, np.radians(max_deg - stop))))
+            if _eyes(ctx):  # the sum is for what has run out once it stands still at this tilt
+                r.wait(3.0)
+        if fill_to is None and shake:
+            for _ in range(3):  # wait, look, shake if some is left
+                r.wait(0.6)
+                if told and ctx.world.amount_in(item)["pieces"] == 0:
+                    break
+                for x in (-15, 15) * 2:
+                    r.roll_hand(hand, sgn * np.radians(x), 0.2)
+        r.roll_hand(hand, -sgn * np.radians(stop), max(0.8, stop / 80))
     r.move_hands({hand: targets[hand][0]}, 0.8, steps=3)
     _back_to_carry(ctx, hand, 0.25)
     r.wait(0.3)

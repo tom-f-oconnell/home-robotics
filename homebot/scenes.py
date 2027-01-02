@@ -184,7 +184,7 @@ def _clear_floor_setup(seed, run_dir):
     lay = scene.make_layout(seed)
     env = SimpleEnv(lay.xml, start=lay.start, keep_out=lay.room.keep_out, seed=seed)
     L, W = lay.room.length / 2, lay.room.width / 2
-    env.robot.navigator = Navigator(bounds=(-L - 0.75, L, -W, W))
+    env.robot.navigator = Navigator(bounds=(-L - 0.75, L, -W, W), origin=(0.0, lay.room.door[0]), door=(-L, lay.room.door[0], 0.0))
     x, y, yaw = lay.start
     places = [{"id": "doorway", "name": "outside the room's doorway", "kind": "place", "uses": ["wait out of the way"],
                "location": {"frame": "world", "pos": [x, y, 0.0], "yaw_deg": np.degrees(yaw), "known": True}}]
@@ -223,7 +223,8 @@ def _floor_vacuumed(ctx):
 
 
 def _things_home(ctx):
-    where = {i: bool(scene_home(ctx, i)) for i in ctx.world.loose_objects() if ctx.tools.get(i).get("home")}
+    leave = ctx.memory.get("leave_alone", lambda i: False)  # the person wants the robot to work round these
+    where = {i: bool(scene_home(ctx, i)) for i in ctx.world.loose_objects() if ctx.tools.get(i).get("home") and not leave(i)}
     return Check("things_home", all(where.values()), where, "every thing with a home is in it", "sim_state", real_robot="head camera")
 
 

@@ -45,8 +45,10 @@ def rag(name, pos, yaw=0.0, rgba=COLOURS["plain"]) -> str:
     kg = DRY_G / 1000
     share = kg / (2 * GRIP_H + 2 * LINKS * LINK)  # per metre of strip
     soft = f'rgba="{rgba}" friction="{MU} 0.005 0.0001" {HARD} condim="4"'
+    grip = soft.replace(f'friction="{MU}', f'friction="{MU_GRIP}').replace(HARD, TIGHT)  # not inside the f-strings below: Python 3.11 can't read that
+    loose = soft.replace(f'friction="{MU}', 'priority="1" friction="0.15').replace(HARD, LIMP)
     look = f'rgba="{rgba}" contype="0" conaffinity="0" mass="0" group="1"'
-    out = [f'<geom name="{name}_grip" type="box" size="{v(GRIP_W / 2, GRIP_T / 2, GRIP_H / 2 - 0.0015)}" pos="0 0 0.0015" mass="{share * 2 * GRIP_H:.5g}" {soft.replace(f'friction="{MU}', f'friction="{MU_GRIP}').replace(HARD, TIGHT)}/>']
+    out = [f'<geom name="{name}_grip" type="box" size="{v(GRIP_W / 2, GRIP_T / 2, GRIP_H / 2 - 0.0015)}" pos="0 0 0.0015" mass="{share * 2 * GRIP_H:.5g}" {grip}/>']
     out.append(f'<geom name="{name}_bunch" type="capsule" size="{BUNCH_R} {PRESSED_W / 2 - BUNCH_R / 2}" pos="{v(0, 0, LOOSE - DROP)}" quat="0.7071068 0 0.7071068 0" mass="0" '
                f'contype="{ROOM_BIT}" conaffinity="0" {soft.replace(HARD, SQUASH)}/>')
     for s in (-1, 1):  # the strip's edges, beyond the fingers
@@ -61,7 +63,7 @@ def rag(name, pos, yaw=0.0, rgba=COLOURS["plain"]) -> str:
                 out.append(f'<joint name="{name}_{side}{k}t" type="hinge" axis="0 0 1" range="-35 35" limited="true" damping="0.0006" armature="2e-6"/>')
             out.append(f'<joint name="{name}_{side}{k}" type="hinge" axis="1 0 0" range="{-160 if k == 0 else -115} {160 if k == 0 else 115}" limited="true" damping="0.0006" armature="2e-6" '
                        f'stiffness="0.0008" springref="{s * 12 if k == 0 else 0}"/>'
-                       f'<geom name="{name}_{side}{k}" type="box" size="{v(WIDTH / 2, T / 2, LINK / 2 - 0.001)}" pos="{v(0, 0, -LINK / 2)}" mass="{share * LINK:.5g}" contype="{LOOSE_BIT}" conaffinity="0" {soft.replace(f'friction="{MU}', 'priority="1" friction="0.15').replace(HARD, LIMP)}/>')
+                       f'<geom name="{name}_{side}{k}" type="box" size="{v(WIDTH / 2, T / 2, LINK / 2 - 0.001)}" pos="{v(0, 0, -LINK / 2)}" mass="{share * LINK:.5g}" contype="{LOOSE_BIT}" conaffinity="0" {loose}/>')
             end += "</body>"
         out.append(end)
     a = yaw / 2
