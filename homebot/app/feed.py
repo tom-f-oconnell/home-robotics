@@ -7,11 +7,14 @@ afterwards is what the robot believes: a thing it holds goes with it, and one it
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
 
 from ..home_objects import Home
+from .cameras import Cameras
+from .drive import Driver
 from .files import write
 from .maps import Grid
 from .zones import Zones, outline_of
@@ -50,6 +53,8 @@ class Feed:
         self.outline, self._zones_at, self.zones = outline_of(m, env.data, link.pose(ctx.robot.ctrl)), None, Zones()
         self._read_zones()
         ctx.memory["leave_alone"] = self.leave_alone
+        link.drive = Driver(ctx.robot, names=link.names)
+        link.cameras = Cameras(m, env.data, link.send, (3, 4) if os.environ.get("HOMEBOT_HEAD") == "oakd" else (9, 16))
         link.send({"home": "changed"})
         link.watchers.append(self)
 

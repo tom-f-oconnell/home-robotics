@@ -14,7 +14,8 @@ python -m homebot.run play_with_cat --robot tall_onepost --seeds 0      # or pit
 CAT_MOOD=grabby python -m homebot.run play_with_cat --robot tall_onepost --seeds 0
 ```
 
-**Stage:** 4, `camera`, of [the instructions for new tasks](developing_a_new_task.md), joined on 2 January 2027. Layouts 0 to 17 have been used for fixing. 20, 21 and 22 are kept for scoring.
+**Stage:** 4, `camera`, of [the instructions for new tasks](developing_a_new_task.md), joined on 2 January 2027. Layouts 0 to 17 and 20 to 22 have been used for fixing.
+**Score by camera on layouts nobody had looked at: 1 of 3** (20 to 22, 608aad2). 23, 24 and 25 are kept for the next score.
 The final checks are `cat_not_hit`, `string_gentle`, `cat_played`, `toy_put_away`, `wand_home`, `no_self_contact` and `no_stray_contact`. The shortcut list is [what is faked](#what-is-faked).
 
 ## Time and input
@@ -120,7 +121,8 @@ By camera: three layouts so far, see [whole runs by camera](#whole-runs-by-camer
 - **A touch that wasn't there.** In layout 2 the robot backed into the coffee table five times and then called for a person, with nothing in its way. The plan compared the load
   on shoulder and elbow with an old reading that was never renewed after the load had changed at standstill. Fixed in `robot/aharobot/plan.py`; the forces of real touches stay as they were.
 
-With these changes and the more exact arm shapes, **12 of 12 layouts pass** (0 to 11), exact positions, whole plan, no two robot parts touching. None of the 12 had the toy hang for long,
+After the fixes for the unseen layouts [below](#whole-runs-by-camera), **18 of 18 layouts pass** with exact positions (0 to 14 and 20 to 22). Before them:
+with these changes and the more exact arm shapes, **12 of 12 layouts pass** (0 to 11), exact positions, whole plan, no two robot parts touching. None of the 12 had the toy hang for long,
 so they don't test that fix much.
 
 On 2026-12-30, in all 12 runs the base never touched the cat while moving and no
@@ -252,6 +254,17 @@ the tip stayed above 0.53 m.
 
 **Layout 0 then passed every step and every final check** with the whole plan (1463551): tip never below 0.62 m and at most 1.35 m/s, 3 catches, string at most 3.0 N (0.7 lbf), wand back 3 mm from its place.
 This cat never touched the robot. In layouts 0 and 1 a wrist motor carried up to 0.59 of what it can above its load at rest. That is noted and not judged.
+
+Layouts 0 and 3 passed every step and check as well, so 4 of 4 of the layouts used for fixing. **Three unseen layouts then gave 1 of 3** (608aad2). In all three the robot added no force to the cat, no two of its
+parts touched and the base stood still. Layout 22 passed with 23 catches. What went wrong in the other two:
+
+- **Layout 20, a fault of the made-up cat:** it ran out through the doorway and then pushed at the wall from outside, where nobody sees it. The robot ended the game after 40 s without a cat and put the wand back, which
+  is right, but the cat had caught the toy once and two catches are asked for. It now comes back through the doorway. A real cat may leave too.
+- **Layout 20, a fault of the robot:** it then didn't dare to back away from the cabinet. The cover had moved the rear camera up to 40 cm, and from there it saw the floor only from 30 cm behind the base. Pointed 35 degrees
+  down instead of 10, it sees enough, and a cat sitting right behind still stops the robot (`tests/test_cat_eyes.py`).
+- **Layout 21:** while lifting the toy, the robot took its wrist's own error for a pulling cat 17 times and ran out of time. For a small pull with no cat seen at the toy it now holds the rod still for 1.6 s: a toy that swings
+  about the point under the tip is free. It works with a made-up wrist error and exact positions (two games), and hasn't been run by camera yet.
+- **Layout 21 with exact positions failed differently:** the cat sat down under the arm that wasn't moving, which stopped the other one for good. Now only the arm that moves has to keep away from the cat.
 
 Blind spot: no camera sees the floor beside the back corners of the base. A cat sat there unseen for about 50 s in one run.
 

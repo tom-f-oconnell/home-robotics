@@ -23,7 +23,7 @@ closes its own fingers and holds things by friction.
 | [Load the dishwasher](sim/dishwasher_loading/README.md) from a full counter | **works** | 57 of 60 pieces, three layouts | by camera |
 | [Unload dishes](sim/design_study/README.md) onto high shelves | **works** | 32 of 32 dishes, three layouts. Filmed again on one of them, 10 of 11 | by camera |
 | [Put cutlery away](sim/design_study/README.md#a-slotted-basket-for-teaspoons---insert-3---sorted---wells-2026-12-31) in its drawer | partly | 17 of 25 pieces from a plain basket; 45 of 52 from a slotted, sorted one (40 of 52 plain on the same layouts) | by camera |
-| [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with [larger pads and a stand in the rack](sim/bowl_placement/README_grips.md#a-printed-stand-in-the-rack) | 64 of 67, all at low friction | exact |
+| [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with [larger pads and a stand in the rack](sim/bowl_placement/README_grips.md#a-printed-stand-in-the-rack) | 64 of 72, all at low friction | exact |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md#by-camera) | **works** | 2 of 2 runs on new layouts | by camera |
 | [Dose laundry detergent](sim/detergent/README.md) from a jug with a tap | **works** | 6 of 6 runs on new layouts | by camera |
 | [Wash its own fingers](sim/hand_washing/README.md), or slip covers on and off | **works** | Wash in two small tubs in the sink 6 of 6 layouts, on the counter 3 of 3, covers 9 of 9, most used while building. Germs aren't simulated | by camera |
@@ -31,7 +31,7 @@ closes its own fingers and holds things by friction.
 | [Serve wet cat food](docs/new_tasks/wet_food.md) | **works** | 8 of 8 layouts, four of them new; about 8 minutes each | by camera |
 | [Clean the litter box](docs/new_tasks/litter_box.md) | mostly | 3 of 4 layouts, all used while building it. The miss: one clump left and the lid not seated | by camera |
 | [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | partly | floor clear in 3 of 4 new rooms; every check passed in 2 | by camera |
-| [Mop a room](docs/new_tasks/wetjet_mopping.md) | partly | all checks passed in 4 of 4 runs, covering 54 to 62% of the open floor. By camera, 4 of 7 whole runs got at least 90% of the planned floor, and a few more stopped early | exact |
+| [Mop a room](docs/new_tasks/wetjet_mopping.md) round rugs | partly | By camera 2 of 3 new rooms passed every check and no rug got wet, but only 21 to 25% of the open hard floor got mopped, as it stays off all floor it isn't sure of. Told where things are: 68 to 72% without rugs, 41 to 57% with | by camera |
 | [Dust shelves and furniture](docs/new_tasks/dusting.md) | partly | dresser by camera: 2 of 3 new layouts (1 of the 6 before them). Dresser with a damp rag: 3 of 3 new layouts. The whole room falls short: shelves between boards come out 42 to 93% dusted, for a goal of 90% | duster on a dresser: by camera; whole room and damp rag: exact |
 | [Wipe the kitchen counters](docs/new_tasks/wipe_counters.md) with soapy, then plain damp rags | **works** | 7 of 7 layouts, three of them new; about 41 minutes each. Wipes 75 to 78% of the free counter; the rest is mostly out of reach at the wall | exact |
 | [Clear a 3D printer's bed](docs/task-learning.md) | mostly | 5 of 6 layouts, with the stock robot | exact |
@@ -93,7 +93,8 @@ closes its own fingers and holds things by friction.
   flat in the upper three drawers. Trousers still slip most often, and by camera those arranged drawers haven't been tried.
 - **Playing with the cat by camera** has only been done twice with the current version. The misses with exact positions are mostly a bold cat that lands on the robot or wedges
   itself beside it. It also needs a camera at the back of the base, which isn't in the parts list.
-- **Mopping by camera** still leaves gaps or stops early in about half of the runs. This is being worked on.
+- **Mopping by camera** only does a fifth to a quarter of the hard floor in a room with rugs: much of a tiled, stone or wooden floor looks doubtful to it, and then it stays dry.
+  A carpet sensor under the base, as mopping robots on sale have, may be the easier way. Doorways of 76 cm (30 in) are too narrow for it with the mop in hand.
 - **Teaspoons** are the cutlery it misses most. The slotted basket helps.
 - **Clearing the floor by camera:** it overlooked a bottle in one room, and the base sometimes brushes things.
 

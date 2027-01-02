@@ -52,6 +52,7 @@ class Plan:
     pick: tuple = ()  # (right, left) with the hands at the garment's edge on the table
     aside: np.ndarray | None = None  # where the left arm waits while the right one drags
     drag: list = field(default_factory=list)  # the right arm's targets for dragging
+    into: tuple = (0.0, 1.0)  # the way the hands go in, on the table
     hold: tuple | None = None  # the left arm's targets: above the drawer's edge, at it
 
 
@@ -335,7 +336,8 @@ def plan(w, ctrl, spot, edges, tries=1000, seed=0):
                     way_there += path
                 lower = np.r_[DEEPER, np.zeros(len(prev) - 1)]
                 if ok:
-                    pl.aside = out_of_the_way(w, c2, d2, [x - low for x in way_there[1:-1] for low in (0 * lower, lower)], at_pose[0][1])
+                    going = [*way_there, *(x - lower for x in way_there[1:-1])]  # coming down and backing off count too
+                    pl.aside = out_of_the_way(w, c2, d2, going, at_pose[0][1])
                     if pl.aside is not None:
                         break
                 ok = False
@@ -419,6 +421,14 @@ def swing(w, ctrl, qr, ql, seconds=2.5, ignore=("garment",)):
     return best[0]
 
 
+def shift_pick(w, pl, off):
+    """The fold lies `off` (x, y, turn about its middle) from where the plan has it: stand that much elsewhere to pick it up."""
+    mid = w.sight.usual[:2]
+    A = rot(Z, off[2])[:2, :2]
+    pl.pick_base = np.r_[mid + off[:2] + A @ (pl.pick_base[:2] - mid), pl.pick_base[2] + off[2]]
+    pl.into = tuple(A @ [0.0, 1.0])
+
+
 def holds(w):
     return [g.holding(w.m, w.d, s, "garment") for s in (R_, L_)]
 
@@ -434,8 +444,9 @@ def pick(w, ctrl, tr, pl):
         tr.notes.append(f"arms touched something on the way to the table ({n})")
     for s in (R_, L_):
         g.set_gripper(ctrl, s, size[2] / 2 + 0.018, seconds=0.3)
+    into = pl.into
     g.drive_base(ctrl, x, min(pa.CLEAR_Y, y - 0.10), yaw, clear_y=None)
-    g.drive_base(ctrl, x, y - 0.10, yaw, clear_y=None)
+    g.drive_base(ctrl, x - 0.10 * into[0], y - 0.10 * into[1], yaw, clear_y=None)
     g.drive_base(ctrl, x, y, yaw, clear_y=None, speed=0.15)
     ctrl.set(g.GRIPPER[L_], 0.0)
     g.close_gripper(ctrl, R_)
@@ -449,9 +460,13 @@ def pick(w, ctrl, tr, pl):
     return True
 
 
-def stand_firm(m, base):
+def stand_firm(w, base):
     """The wheels hold the base where it is meant to stand (None: no longer). With nothing but a commanded speed of zero, the
     simulated base creeps away from a steady push, 10 cm while a fold is laid down. Motors that hold their angle don't."""
+    sight = getattr(w, "sight", None)
+    m = sight.m if sight else w if isinstance(w, mujoco.MjModel) else w.m
+    if sight and base is not None:  # the wheels hold it where it is, which isn't quite where it thinks
+        base = sight.d.qpos[sight.base]
     for j, v, k in zip(("base_x", "base_y", "base_yaw"), (0.0, 0.0, 0.0) if base is None else base, (8000.0, 8000.0, 3000.0)):
         i = m.joint(j).id
         m.jnt_stiffness[i], m.qpos_spring[m.jnt_qposadr[i]] = (0.0, 0.0) if base is None else (k, v)
@@ -481,7 +496,7 @@ def place(w, ctrl, spot, tr, pl):
     base = pl.base
     g.drive_base(ctrl, base[0], pa.CLEAR_Y, base[2], clear_y=pa.CLEAR_Y)
     g.drive_base(ctrl, *base, clear_y=None, speed=0.25)
-    stand_firm(m, base)
+    stand_firm(w, base)
     ctrl.run(0.5)
     if not all(holds(w)):
         tr.notes.append(f"lost hold while carrying (right, left: {holds(w)})")
@@ -522,7 +537,7 @@ def place(w, ctrl, spot, tr, pl):
     tr.result["drawer_slid_cm"] = round(100 * float(was - q_drawer()), 1)
     q = [raised(d.qpos[ctrl.qadr[s]], 0.12, ctrl, s) for s in (R_, L_)]
     play(ctrl, [tuple(q)], 1.0)
-    stand_firm(m, None)
+    stand_firm(w, None)
     g.drive_base(ctrl, base[0], pa.CLEAR_Y, base[2], clear_y=None)
     # the left arm has nothing more to do, and the right one closes the drawer
     if n := swing(w, ctrl, d.qpos[ctrl.qadr[R_]].copy(), w.rest_left, 1.5):

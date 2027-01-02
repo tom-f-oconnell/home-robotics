@@ -65,7 +65,17 @@ robot starts; the real dock isn't designed yet.
 ### The robot on the map
 
 It is drawn to scale: the outline of everything fixed to its base, 65 x 55 cm. The solid violet lines are the left and right edges of what the head camera sees, and turn with the head. They show its angle across, 102 degrees for
-the assumed camera and 69 for an OAK-D, not how far it sees. A rear camera, which only some versions have (`HOMEBOT_REAR_CAM=1`), gets faint dashed ones.
+the assumed camera and 69 for an OAK-D, not how far it sees. The rear camera of the [safety plan](../../docs/safety.md) gets faint dashed ones, 103 degrees apart.
+
+### Looking through its cameras, and driving it by hand
+
+- **Who:** paired phones only. The open page in the Wi-Fi gets neither. Pictures go from the camera to the phones that watch, and are never written to a file or a log.
+- **The cameras** ([cameras.py](cameras.py)): head, front and both hands, up to 8 pictures a second. A slow phone gets fewer, always the newest. Each comes with its number, its time and where the lens was, so that
+  a touched point can be turned into a line in the home (`line_of`).
+- **Driving** ([drive.py](drive.py)): 0.15 m/s ahead, 0.10 back. The phone says ten times a second that the button is held. If that stops, for whatever reason, the base stands still within 0.7 s and 9 cm.
+- **It stops by itself** before zones, walls, furniture and everything else the robot knows of, arms and what they hold included. It doesn't see what has come since: a cat, a new bag.
+- **When:** while a chore is paused, or none runs. A paused chore can go on only from within 3 cm of where it paused. One phone drives at a time.
+- **Wake it up** starts the robot's program without a chore. It folds its arms in front so that it fits through doors, which hides a part of the head camera's view.
 
 ### The helper
 
@@ -93,6 +103,7 @@ Not an emergency stop: that is the button on the robot, which needs none of this
 | Without pauses | The same two rooms passed. Started a few micrometres differently, both failed in the same way: so it is the chore, not the pause |
 | 20 aborts at random moments of one `clear_floor` run, 11 with something in the hand | 19 went well. A bottle laid on a chair rolled off: chairs aren't used any more |
 | Nothing connected, or a hub that nobody presses anything on | The same motion to the last bit |
+| Driven at random by hand among four blocks, a drop and the edge of a room, 400 stretches of 1.5 s | Touched nothing, entered nothing |
 | Rooms found in 75 made-up homes that nothing was tuned on | 479 of 514 |
 | A new map laid on the old one, 30 made-up homes with moved furniture | 26 right, 4 "not sure", none wrong. Never took another home for it |
 

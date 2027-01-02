@@ -1,0 +1,23 @@
+{
+ "name": "corners_eyes_tshirt",
+ "date": "2027-01-02",
+ "at": "2027-01-02 04:53 +0000",
+ "commit": "09c3c3f",
+ "target": 0.9,
+ "asked": 8,
+ "ran": 8,
+ "passed": 7,
+ "stopped_early": null,
+ "page": "failures_corners_eyes_tshirt.html",
+ "groups": [
+  {
+   "check": "open drawer",
+   "step": "open drawer",
+   "parts": "tshirt",
+   "runs": 1,
+   "seeds": [
+    216
+   ]
+  }
+ ]
+}
