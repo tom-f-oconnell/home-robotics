@@ -56,7 +56,10 @@ def view(m, d, ids, pose, moments):
     size = max(np.linalg.norm(d.xipos[i] - aim()) + (min(m.geom_rbound[m.geom_bodyid == i].max(initial=0.0), 0.3) if i < m.nbody else 0) for i in at)
     cam.distance = 0.7 + 2.0 * size if ids else 2.5
     scores = {}
-    with mujoco.Renderer(m, 120, 160) as r:
+    smooth, m.vis.quality.offsamples = m.vis.quality.offsamples, 0  # some graphics drivers blend the numbers of parts that meet at an edge
+    r = mujoco.Renderer(m, 120, 160)
+    m.vis.quality.offsamples = smooth
+    with r:
         r.enable_segmentation_rendering()
         for k, s in enumerate(moments):
             pose(s)
