@@ -26,8 +26,11 @@ from ..safe_state import StopChore
 REPO = Path(__file__).resolve().parents[2]
 
 
+# While the hand holds something, an Abort lets the chore go on until it doesn't: a folded garment that is laid anywhere else slides off or comes undone
+FIRST = {"clothes": "laying it into the drawer"}
+
 # What the scenes call their things, and what a person would
-WORDS = {"clothes": {"garment": "piece of clothing", "top": "dresser"}, "detergent": {"cup": "detergent cup"}}
+WORDS = {"clothes": {"garment": "piece of clothing", "top": "dresser", "c": "stored clothes"}, "detergent": {"cup": "detergent cup"}}
 
 
 class Loose:
@@ -38,7 +41,7 @@ class Loose:
 
         self.m, self.d = m, d
         base = d.body("base_link").xpos
-        self.names = {m.body(b).name: " ".join(w for w in m.body(b).name.split("_") if not w.isdigit()) for b in range(1, m.nbody)
+        self.names = {m.body(b).name: " ".join(w for w in m.body(b).name.rstrip("0123456789").split("_") if w and not w.isdigit()) for b in range(1, m.nbody)
                       if m.body_jntnum[b] and m.jnt_type[m.body_jntadr[b]] == mujoco.mjtJoint.mjJNT_FREE and np.hypot(*(d.xpos[b] - base)[:2]) < far
                       and not m.body(b).name.startswith("ball")}
         self._points = {}
@@ -76,7 +79,7 @@ def context(ctrl, chore) -> tuple:
     r = AhaRobotSim(m, d)
     d.ctrl[:] = was  # a new Controller holds still where it is, and the script is in the middle of something
     w, words = Loose(m, d), WORDS.get(chore, {})
-    items = {i: {"id": i, "name": words.get(i, n), "sim_body": i} for i, n in w.names.items()}
+    items = {i: {"id": i, "name": words.get(i) or words.get(n, n), "sim_body": i} for i, n in w.names.items()}
     ctx = Context(r, w, SimpleNamespace(items=items, get=items.__getitem__), truth=w)
     ctx.memory["top_names"] = words
     return ctx, SimpleNamespace(model=m, data=d, hooks=[], props={})
@@ -127,7 +130,7 @@ def detergent(seed):
 
     def take_from_tap(*a):
         r.take_from_tap = take  # it may call itself again
-        full.enter_context(control.finish_first("pouring the detergent into the washer first"))  # from here on the cup has one good place to go
+        full.enter_context(control.finish_first("pouring the detergent into the washer"))  # from here on the cup has one good place to go
         return take(*a)
 
     r.take_from_tap = take_from_tap
@@ -170,6 +173,8 @@ class Run:
 
     def watch(self, link, ctrl):
         """From the Link, a few times a second: the script's robot moves."""
+        if self.chore in FIRST and link.phase is None and self.env is not None and ctrl.d is self.env.data:
+            link.finish = FIRST[self.chore] if link.held(ctrl) else None
         if self.env is not None and ctrl.d is self.env.data:
             return
         self.ctx, self.env = context(ctrl, self.chore)

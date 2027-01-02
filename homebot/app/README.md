@@ -98,7 +98,7 @@ An alarm comes again every 5 minutes until somebody has looked at the list.
 ### The older chores
 
 The dishwasher, loading the dishes, the detergent and putting clothes away are scripts of their own under `sim/`. [scripts.py](scripts.py) starts them for the hub. Pause, Abort, the map, the cameras and the way home
-work as in the others, and the scripts themselves are unchanged. **Abort with detergent in the cup** first pours it into the washer and puts the cup back.
+work as in the others, and the scripts themselves are unchanged. **Abort with detergent in the cup** first pours it into the washer and puts the cup back. **With a folded garment in the hand** it first lays it into the drawer.
 
 ### The helper
 

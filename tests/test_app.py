@@ -91,7 +91,7 @@ def test_pause_stops_within_half_a_second_and_resume_finishes(robot_model):
     assert [m["robot"]["state"] for m in told if "robot" in m and 1.2 < m["robot"]["t"] < 2.9] == ["paused"] * len([m for m in told if "robot" in m and 1.2 < m["robot"]["t"] < 2.9])
 
 
-@pytest.mark.parametrize("first", [None, "pouring it out first"])
+@pytest.mark.parametrize("first", [None, "pouring it out"])
 def test_an_older_script_can_be_ended_from_the_phone(robot_model, tmp_path, monkeypatch, first):
     """It is wrapped (homebot/app/scripts.py): Abort reaches it in the middle of any move, or at the end of what has to be finished, and the arms are folded."""
     from homebot.app import scripts

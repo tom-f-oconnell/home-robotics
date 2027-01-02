@@ -167,6 +167,9 @@ class Aborter:
                     bad.append(f"the {name} isn't on the floor")
                 if tipped and tool.get("opening") is not None:
                     bad.append(f"the {name} fell over")
+            elif root in self.carried:  # the chore put it where it belongs first (control.finish_first)
+                if Held(ctx, root, ()).points()[:, 2].min() < 0.03:
+                    bad.append(f"the {name} is on the floor")
             elif self._in_something(p, root):  # a print in the bin, food in its cup: wherever that has gone
                 continue
             elif root in self.riding and (root in self._riding() or self._on_a_top(root)):  # a print that is still on its sheet, or slid off it onto the table

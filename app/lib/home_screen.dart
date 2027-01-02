@@ -33,13 +33,13 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Abort holds the robot still first, and only then asks.
   Future<void> _abort() async {
     if (r.state != 'paused') _ask('pause');
-    final held = r.held.values.toSet().join(' and the ');
+    final held = r.held.values.toSet().join(' and the '), finish = r.robot['finish'] as String?;
     final go = await showDialog<String>(
         context: context,
         builder: (context) => AlertDialog(
               icon: const Icon(Icons.stop_circle_outlined),
               title: const Text('End the chore?'),
-              content: Text('${held.isEmpty ? 'It folds its arms' : 'It puts the $held down on the nearest clear place'} and stays where it is. The chore can\'t be resumed after that.'),
+              content: Text('${finish != null ? 'It finishes $finish first, folds its arms' : held.isEmpty ? 'It folds its arms' : 'It puts the $held down on the nearest clear place'} and stays where it is. The chore can\'t be resumed after that.'),
               actionsOverflowButtonSpacing: 4,
               actions: [
                 TextButton(onPressed: () => Navigator.pop(context, 'resume'), child: const Text('Go on')),
@@ -172,6 +172,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'pausing' => ('Pausing', held),
       'paused' => (r.robot['why'] == null ? 'Paused' : 'Stopped ${r.robot['why']}', [chore, if (held.isNotEmpty) held].join('. ')),
       'resuming' => ('Going on', chore),
+      'aborting' when r.robot['finish'] != null => ('Ending the chore', 'First ${r.robot['finish']}'),
       'aborting' => ('Stopping', held),
       'putting down' => ('Ending the chore', held.isEmpty ? 'Folding its arms' : '$held, looking for a clear place'),
       'going home' => ('Going to its dock', ''),

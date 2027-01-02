@@ -139,7 +139,7 @@ class Link:
         if what == "abort":
             if self.phase is None and self.ending is None:
                 self.end("asked", ctrl)
-            self.pause, self.why = False, self.finish
+            self.pause, self.why = False, self.finish and f"{self.finish} first"
             return True, ""
         if what == "dock":
             if self.phase == "putting down":
@@ -193,7 +193,7 @@ class Link:
                 self.section.step_away(self, ctrl, bool(self.pause or stop))
                 continue
             if stop and self.scale == 0.0:
-                self.phase, self.pause, self._told = "putting down", False, -1e9
+                self.phase, self.pause, self.why, self._told = "putting down", False, None, -1e9
                 d.ctrl[self._wheels(ctrl)] = 0.0
                 raise StopChore(self.ending)
             if self.zones is not None and not self.pause and not 0 <= d.time - self._looked < LOOK_S:
@@ -378,7 +378,7 @@ class Link:
         if self._path_at is None or np.hypot(*(p[:2] - self._path_at[:2])) > STEP_M or abs((p[2] - self._path_at[2] + np.pi) % (2 * np.pi) - np.pi) > STEP_RAD:
             self._path_at = p
             self.send({"path": [*point, round(t, 1)]})
-        self.send({"robot": {"at": point, "state": self.state, "step": self.task_step, "held": held, "wh": round(self.wh, 1), "t": round(t, 1), "why": self.why,
+        self.send({"robot": {"at": point, "state": self.state, "step": self.task_step, "held": held, "wh": round(self.wh, 1), "t": round(t, 1), "why": self.why, "finish": self.finish,
                              "views": self.views(ctrl), "driving": bool(self.drive is not None and self.drive.moving), "blocked": self.drive.why if self.drive is not None and self.drive.asked else None,
                              "can_drive": self.drive is not None and self.may_drive, "cameras": self.cameras.names if self.cameras is not None else {}}})
         for w in self.watchers:
@@ -462,7 +462,7 @@ def section(words, back=False, lift=0.0, hands=("right", "left")):
 @contextlib.contextmanager
 def finish_first(words):
     """Around a stretch that an Abort doesn't cut short, because what the hand holds has one good place to go, like detergent for the washer. Pause holds still
-    in it as anywhere."""
+    in it as anywhere. words: "pouring the detergent into the washer"."""
     if _link is None:
         yield
         return
@@ -470,7 +470,7 @@ def finish_first(words):
     try:
         yield
     finally:
-        if _link.why == words:
+        if _link.why == f"{words} first":
             _link.why = None
         _link.finish = was
     if _link.ending and was is None and _link.phase is None:
