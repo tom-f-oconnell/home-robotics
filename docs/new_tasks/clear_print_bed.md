@@ -15,14 +15,14 @@ Simulation only, January 2027. Task: `homebot/tasks/clear_print_bed.json`. Scene
 | --- | --- | --- |
 | `tall_onepost` | 30 to 44 | 13 of 15 |
 | `tall_onepost` | 50 to 69, after fixing what those showed | 17 of 20 |
-| `tall_onepost` | 70 to 79, after one more fix | 7 of 10 |
-| `tall_onepost` | 80 to 89, same chore code with the finer arm shapes of 2 January | 9 of 10 |
+| `tall_onepost` | 70 to 79, after one more fix | 6 of 10 |
+| `tall_onepost` | 80 to 89, same chore code with the finer arm shapes of 2 January | 8 of 10 |
 | stock | 30 to 37, same code as the first row | 7 of 8 |
 | stock | 0, 40, 70, final code | 3 of 3 |
 
-Nobody had looked at a layout before it was scored: 46 of 55 for `tall_onepost` in all. The last two rows ran on the final code for this chore: 16 of 20, so expect about 8 in 10. The stock robot hasn't been run with the finer arm shapes. The print came off in every run that got as far as bending the sheet.
+Nobody had looked at a layout before it was scored: 44 of 55 for `tall_onepost` in all. The last two rows ran on the final code for this chore: 14 of 20, so expect about 7 in 10. Two runs were first counted as passes although a step had failed its check (layouts 76 and 85). The stock robot hasn't been run with the finer arm shapes. The print came off in every run that got as far as bending the sheet.
 
-The nine misses:
+The eleven misses:
 
 | What went wrong | Layouts |
 | --- | --- |
@@ -32,8 +32,9 @@ The nine misses:
 | No clear way straight back from the printer | 56 |
 | No place to stand from which the sheet can be put back | 60 |
 | The arm would have folded to within 3 mm of itself while putting the sheet back, so the robot stopped | 88 |
+| The sheet bent 7.4 and 7.5 degrees where the step asks for 7.6. The print still came off and the rest of the chore went well | 76, 85 |
 
-Layout 18, looked at earlier, fails too: the printer stands so far back that the left wrist can't clear the table. **Most of this is about the table's edge.** Standing the printer a few cm nearer the edge, or on a 2 cm (0.8 in) board, should help. Neither has been tried.
+Layout 18, looked at earlier, fails too: the printer stands so far back that the left wrist can't clear the table. **The most common cause is the table's edge** (5 of the 11, and layout 18). Standing the printer a few cm nearer the edge, or on a 2 cm (0.8 in) board, should help. Neither has been tried.
 
 ## What changed for `tall_onepost`
 
