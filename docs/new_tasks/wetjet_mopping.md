@@ -288,11 +288,24 @@ On 17 floors with materials it was not fitted to, 13 of them bare with two mats 
 
 **The hardest case is not solved:** of a plain grey mat on plain grey stone, an eighth still passes for floor in the test made for it.
 
-Whole rooms, one run each, `tall_onepost`, chair moved out if there is a way:
+Whole rooms, one run each, `tall_onepost`, chair moved out if there is a way. **No carpet got wet and no wheel rolled on wet floor in any of them**, except
+in the first try of layout 12 (see below). Layouts 1 and 2 were used while building; the others hadn't been looked at before:
 
-| Layout | Told where things and rugs are: open hard floor mopped | Carpet wet | By camera: open hard floor mopped | Carpet wet |
-| --- | --- | --- | --- | --- |
-CAMERAROWS
+| Told where things and rugs are | Of the open hard floor | Passed every check |
+| --- | --- | --- |
+| Layouts 14, 15, 16 | 57, 41, 51% | 3 of 3 |
+
+| By camera | Of the open hard floor | Of the planned floor | Passed every check |
+| --- | --- | --- | --- |
+| Layout 1 | 22% | 95% | yes |
+| Layout 1, with the last fixes, but the look over the floor taken from a saved run and the chair left alone | 26% | 97% | yes |
+| Layout 2 | 9% | under 90% | no: lost the mop, touched itself |
+| Layouts 21, 22, 23 | 0% | nothing planned | 0 of 3: took the whole floor for carpet, or stopped after seeing 79% of it |
+| Layouts 24, 25, 26, after fixing that | 8, 21, 18% | 90, 62, 97% | 0 of 3: 89.8% where 90 are needed; lost the mop twice |
+NEWROWS
+
+By camera the robot plans far less floor, because all that is doubtful, and a margin round it, stays dry. It also finds few places where a spray is sure to miss every doubtful patch, so much of
+what it mops gets only the liquid that is in the pad: in layout 1 the spray itself reached a fifth of the mopped floor.
 
 What it costs: the margin round every rug, and doubtful floor beside table legs and in shadow. Wall-to-wall carpet that begins in a doorway, 3 mm mats, and tiles, planks and marble
 that must not pass for rugs are in `tests/test_floor_kind.py`.
@@ -312,7 +325,7 @@ Two batches of layouts that hadn't been looked at before, all fixed since:
 | By camera the robot mopped nothing in three of three rooms | It took a parquet of wide planks for carpet: 35 cm of it shows no seam. Of a dotted tile it was sure of a third. In the third room it stopped because it had seen 79% of the floor, and a guessed limit said 80% | The map may say that a room's main floor is hard (`main_floor`), and rugs are then told from that. It goes on if it has seen half: what it didn't see stays dry anyway |
 | A grey mat on grey stone passed for floor (stored pictures) | One colour limit for all rooms | The limit goes by how even the room's own floor is |
 | The robot lost the mop (by camera, layout 2, failed) | One misread picture put its hand 27 cm further up the handle, past the end, and it changed its grip with the mop in the air | It doesn't believe a place more than 8 cm from where the hand was when it last felt the floor with the mop, and never past the handle's end |
-| The robot lost the mop twice more (by camera, layouts 24 and 25) | By eye, how far up the handle the hand sits is up to 7 cm wrong while the handle leans. The head then hung in the air while the robot took it to stand on the floor, and it changed its grip there | Before it lifts the mop off, it feels for the floor with it: the hand stops following. Two looks at how the arm lags were needed to tell the floor from an arm that is still settling |
+| The robot lost the mop twice more (by camera, layouts 25 and 26) | By eye, how far up the handle the hand sits is up to 7 cm wrong while the handle leans. The head then hung in the air while the robot took it to stand on the floor, and it changed its grip there | Before it lifts the mop off, it feels for the floor with it: the hand stops following. Two looks at how the arm lags were needed to tell the floor from an arm that is still settling. In three rooms it was then right 66 times out of 67; the miss came from a stale look, which it now ignores |
 | The left upper arm would have cut a full-height door frame | With both elbows out the robot is 98 cm wide since its arms were moved outwards | It folds the left arm to drive (75 cm) |
 | A chair dragged along by one hand | The other had missed it | It lets go, looks again and tries once more |
 | A chair left half way | Turning with a chair in both hands takes longer since hands that stick out move slowly | More time |
