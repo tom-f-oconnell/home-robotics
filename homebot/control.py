@@ -350,12 +350,12 @@ class Link:
         m, d, out = ctrl.m, ctrl.d, []
         x, y, yaw = self.pose(ctrl)
         c, s = np.cos(yaw), np.sin(yaw)
-        wide = {"head_cam": 4 / 3 if os.environ.get("HOMEBOT_HEAD") == "oakd" else 16 / 9, "rear_cam": 4 / 3}  # width of their pictures (robot/vision/camera.py)
+        wide = {"head_cam": 4 / 3 if os.environ.get("HOMEBOT_HEAD") == "oakd" else 16 / 9, "rear_cam": None}  # width of their pictures (robot/vision/camera.py)
         for i in range(m.ncam):
             n = m.camera(i).name
             if n in wide:
                 f, p = -d.cam_xmat[i].reshape(3, 3)[:, 2], d.cam_xpos[i] - [x, y, 0.0]
-                half = np.arctan(np.tan(np.radians(m.cam_fovy[i]) / 2) * wide[n])
+                half = np.arctan(np.tan(np.radians(m.cam_fovy[i]) / 2) * wide[n]) if wide[n] else np.radians(103) / 2  # the one in docs/safety.md
                 a = (np.arctan2(f[1], f[0]) - yaw + np.pi) % (2 * np.pi) - np.pi
                 out.append([round(float(c * p[0] + s * p[1]), 2), round(float(c * p[1] - s * p[0]), 2), round(float(a), 2), round(float(half), 3), n != "rear_cam"])
         return out

@@ -65,7 +65,7 @@ robot starts; the real dock isn't designed yet.
 ### The robot on the map
 
 It is drawn to scale: the outline of everything fixed to its base, 65 x 55 cm. The solid violet lines are the left and right edges of what the head camera sees, and turn with the head. They show its angle across, 102 degrees for
-the assumed camera and 69 for an OAK-D, not how far it sees. A rear camera, which only some versions have (`HOMEBOT_REAR_CAM=1`), gets faint dashed ones.
+the assumed camera and 69 for an OAK-D, not how far it sees. The rear camera of the [safety plan](../../docs/safety.md) gets faint dashed ones, 103 degrees apart.
 
 ### Looking through its cameras, and driving it by hand
 
