@@ -91,7 +91,11 @@ T-shirt Seen_8 and Seen_0 pass, long trousers Seen_8 and Seen_5 pass and Unseen_
 - **Turning the ends over on cloth, so far:** the T-shirt becomes a neat strip of 26 x 78 cm, and its first end lies flat, 3 cm from its mark. The trousers' second turn bunches
   round each hand and leaves a corner sticking out; tucking that corner in (`corner_in`) worked once and brought the strip back to 26 cm.
 - **What the simulator still does or knows for the robot:** where the cloth's edges and layers are and how thick they are (`--eyes` takes some of it from the camera, not tried with these
-  folds on cloth; on recorded piles up to 10 cm thick it measures the length to about 1 cm); where the robot stands after each drive; that the garment starts flat; arms that reach each commanded joint angle exactly. Friction between layers (0.25) is a guess.
+  folds on cloth; on recorded piles up to 10 cm thick it measures the length to about 1 cm); where the robot stands after each drive; that the garment starts flat; arms that reach each commanded joint angle exactly. Friction between layers (0.25) is a guess. Measured values found: kinetic, about 0.28 to 0.40 for [cotton single jersey](https://dergipark.org.tr/tr/download/article-file/218065)
+  (read off a figure's axis; what it was rubbed on isn't clear) and 0.51 to 0.65 for [woven bandages on themselves](https://www.degruyterbrill.com/document/doi/10.2478/aut-2019-0050/pdf). So 0.25 is on the slippery side.
+- **The T-shirt's second turn failed on cloth** (adult56b_top_tall, fold 8): the left hand closed on 136 points, lifted 48 and had 9 left at the drop. On such a light corner the hand also
+  pushes the edge up to 5 cm ahead of itself. `--second-bite 0.02` opens again, goes 2 cm further in and closes once more; off by default, not yet tried on cloth.
+- **With the camera (`--eyes`), without cloth:** the T-shirt passes from flat (24.7 x 28.4 cm, 90% filled). From the table's short end the head looks twice, because one picture ends 1.2 m away.
 - **Kept for scoring, not to be looked at on cloth before:** T-shirts Seen_5 and Unseen_0, long trousers Seen_2, Seen_7 and Unseen_1, all with `--seed 7`. The folds are tuned on Seen_8.
 
 LeHome's garments are doll-sized. `garments.load(..., size="adult")` scales the same meshes to a men's L

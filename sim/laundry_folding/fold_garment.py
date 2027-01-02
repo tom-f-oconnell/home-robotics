@@ -668,6 +668,21 @@ class Episode:
         self.pressing.update(push)
         self.note("stopped closing", gap_mm={s: round(self.grip[s] * 2000, 1) for s in at}, push_N={s: round(push[s], 2) for s in at})
 
+    second_bite = 0.0  # m, see bite_again(); adult_fold.py --second-bite
+
+    def bite_again(self, grab, drop, entry, above, odir, tip, grip_open):
+        """Open once more, go further in and close again. On a strip's light corner (two layers) the hand pushed the edge 5 cm ahead of
+        itself instead of going under it, and closed on its last centimetre; on the next turn the layers slid out (hal, adult56b_top_tall)."""
+        on = {s: np.r_[(drop[s] - grab[s])[:2], 0.0] for s in grab}
+        on = {s: self.second_bite * v / (np.linalg.norm(v) + 1e-9) for s, v in on.items()}
+        try:
+            self.move(0.5, {s: (entry[s], odir[s]) for s in grab}, {s: grip_open for s in grab})
+            self.move(0.5, {s: (entry[s] + on[s], odir[s]) for s in grab})
+        except Refused:  # no room further in: close where it is
+            on = dict.fromkeys(grab, 0.0)
+        self.note("second bite", further_in_mm={s: round(1000 * float(np.linalg.norm(on[s]))) for s in grab})
+        self.close({s: (grab[s] + on[s] + [0, 0, above[s] - self.below_tcp(s, tip, GRIP_CLOSED)], odir[s]) for s in grab}, tip)
+
     def _command(self, grips):
         """A hand told how far to open stops pressing on."""
         for s in grips or ():
@@ -833,6 +848,7 @@ class Episode:
 
         `min_gap` (m): don't start, and return False, if the arms would come closer to each
         other than this."""
+        call = {k: v for k, v in locals().items() if k != "self"}
         if not again and self.only_folds and self.folds_done + 1 not in self.only_folds:
             self.folds_done += 1
             return True
@@ -933,7 +949,15 @@ class Episode:
                 break
             except Refused:
                 if not self.other_ways:
-                    raise
+                    # A hand can be at its parking place with the arm folded another way than it usually is there. From there the left arm
+                    # would have touched itself on every way to the next grab (hal, adult59_leg_tall).
+                    other = {s: self.q_park[s] for s in "rl" if np.abs(self.q[s][1:] - self.q_park[s][1:]).max() > 0.3}
+                    if not other:
+                        raise
+                    self.note("back to the usual pose", sides="".join(other))
+                    self.arm_room = -ARM_OVERLAP_TOL
+                    self.move_joints(1.5, other)
+                    return self.carry(**call)
             finally:
                 self.other_ways, self.arm_room = False, -ARM_OVERLAP_TOL
         for s in sides:
@@ -952,6 +976,8 @@ class Episode:
         # a tipped hand comes down a little as its lower finger rises, which so stays on the table
         if under_edge:
             self.close({s: (grab[s] + [0, 0, above[s] - self.below_tcp(s, tip, GRIP_CLOSED)], odir[s]) for s in sides}, tip)
+            if self.second_bite and peak:
+                self.bite_again(grab, drop, entry, above, odir, tip, grip_open)
         else:
             self.move(0.8, {}, {s: GRIP_CLOSED for s in sides})
         held = {s: self.held_ids(s) for s in sides}

@@ -76,6 +76,27 @@ usually partly sunk between floors, so the real lip is often lower), and the
 existing, bevelled 1:2 above 1/4 in. Homes don't have to follow those limits. The 1/4 in strip is a typical size I
 assumed, and the side slopes of the wooden ones are guesses.
 
+## Our own base
+
+[Our own base](../../robot/cad/mast/README.md) has 168 mm wheels and weighs 69 kg (152 lb). Here it carries the earlier robot's arms. `python crossings.py own`, one run a case, seconds of computing each:
+
+| Motors give, each | Tallest square edge forwards at 0.3 m/s | at 0.1 m/s | backwards at 0.3 m/s |
+| --- | --- | --- | --- |
+| 5 N·m | 13 mm | 0 | 16 |
+| 7.5 N·m | 18 | 11 | 18 |
+| 10 N·m | 22 | 14 | 21 |
+
+| Threshold | 5 N·m | 7.5 N·m | 10 N·m |
+| --- | --- | --- | --- |
+| transition strip 1/4 in, oak saddle 3/8 in | stuck at 0.1 m/s | yes | yes |
+| oak saddle 1/2 in, ADA bevelled 1/2 in | stuck at 0.1 m/s | stuck at 0.1 m/s | yes |
+| ADA bevelled 3/4 in | stuck forwards | stuck at 0.1 m/s | yes |
+| marble 5/8 in, square edge | stuck forwards | stuck at 0.1 m/s | stuck at 0.1 m/s |
+| marble 3/4 in, square edge | stuck | stuck | stuck at 0.1 m/s |
+| exterior oak 1-1/16 in | stuck | stuck | stuck |
+
+"Yes" is forwards at both speeds and backwards. It climbs less than `front_170` below because its motors are weaker and it is heavier.
+
 ## Tallest square edge, mm
 
 tall_onepost: tallest square edge crossed, mm

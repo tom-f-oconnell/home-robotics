@@ -1,4 +1,4 @@
-# Serving the cat wet food
+# Serving wet pet food
 
 <img src="../clips/wet_food.webp" width="640" alt="The robot opens a can, turns the food out and serves it">
 
@@ -67,7 +67,7 @@ The strongest pull on the tab was 50 to 55 N (11 to 12 lbf). The larger can (`CA
 ### What went wrong on the way, and what fixed it
 
 - **The hook landed on the tab instead of in its ring.** It had 0.9 mm of clearance on one side and 2.9 mm on the other. It is now centred, checks that it reached the lid, and tries again if not.
-- **The arm sprang up when the tab popped**, tore the lid and threw it off the hook. Under a 50 N (11 lbf) pull the pitch arm gives about 14 mm. The arm now brakes as soon as the pull is gone. A real arm will do this too, so test it with a cheap can and no cat.
+- **The arm sprang up when the tab popped**, tore the lid and threw it off the hook. Under a 50 N (11 lbf) pull the pitch arm gives about 14 mm. The arm now brakes as soon as the pull is gone. A real arm will do this too, so test it with a cheap can and no pets around.
 - **The can jammed in its holder** when the hand moved fast, trailed its commands and tilted by 2 degrees. It now slides slowly.
 - **The pitch arm hit its own base at the trash can.** It can only tilt a hand in the upright plane through its shoulder, so the skill now works that angle out, and lets go of the can with the hand pointing down.
 - **On one layout the lid stayed on the hook**, tilted by only 60 degrees, and the task went on to serve the dish. The hook now tilts further, and the task stops if the lid is not in the trash can.
@@ -140,7 +140,7 @@ were used to find the faults, three (11, 12 and 13) had never been tried. `pitch
 - The dish is 17 cm across. On a 14 cm one the food lay where the inner finger has to go.
 - 3 oz can (85 g of food, 6.4 cm across). `CAN_SIZE=5.5oz` builds the larger one.
 - Dish on the mat in front of the water and food bowls.
-- The can and the lid go in the trash before the dish goes to the floor, so the sharp lid is gone before the cat comes to eat.
+- The can and the lid go in the trash before the dish goes to the floor, so the sharp lid is gone before a pet comes to eat.
   This also saves two steps, because the hand never has to put the empty can down.
 
 ## What is still faked
@@ -151,10 +151,10 @@ were used to find the faults, three (11, 12 and 13) had never been tried. `pitch
   the base keeps clear of. The two foods are told apart by the colour of the can's side, in place of a label. Pictures are drawn, so real light, reflections and clutter are untested.
 - Finding the can in a cupboard is not done: it stands on the counter.
 - The clean dish is already on the counter. Washing the spoon, and rinsing the can, are left out.
-- No cat is about. A real one will be at the robot's wheels when a can opens; `homebot/animals.py` can slow the robot down but is not switched on here.
+- No pet is about. A real one will be at the robot's wheels when a can opens; `homebot/animals.py` can slow the robot down but is not switched on here.
 - The trash can's size, weight and pedal force are assumed.
 
 ## Before a real robot does this
 
-- Watch the lid. If it falls off the hook or does not end up in the trash can the task stops, and a person has to pick it up. Keep the cat out until the lid is in the trash.
+- Watch the lid. If it falls off the hook or does not end up in the trash can the task stops, and a person has to pick it up. Keep pets out until the lid is in the trash.
 - Measure the pull on the user's own cans with a luggage scale through the tab, and the pedal with a kitchen scale.

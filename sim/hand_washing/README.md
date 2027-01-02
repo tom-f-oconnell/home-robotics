@@ -36,7 +36,7 @@ The rules are in `homebot/data/hygiene.yaml`; `python -m homebot.hygiene <chores
 | Between two dirty jobs (litter, then trash) | nothing |
 | Floors, cat play | nothing, until a job that needs clean hands |
 
-Example: dishes, wet food, loading, cat water, litter, trash, mopping, folding takes 4 washes, 7.7 minutes in all.
+Example: dishes, wet food, loading, pet water, litter, trash, mopping, folding takes 4 washes, 7.7 minutes in all.
 Doing litter and trash last saves a wash. Only the low right hand reaches the floor, so the left one can stay the clean hand for taps and handles.
 
 **Never put bleach on fingers straight from the litter box or toilet.** Urine holds ammonia, and with bleach

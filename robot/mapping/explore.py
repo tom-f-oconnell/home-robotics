@@ -19,7 +19,7 @@ import time
 from dataclasses import dataclass
 
 import numpy as np
-from clear_way import ClearWay, loose_things
+from clear_way import ClearWay, just_seen, loose_things
 from floor_map import CELL, FREE, TAKEN, TOP, UNKNOWN, FloorMap, points, put_right, squareness, stereo_offset, view
 from route import HEAD, STEP, Routes
 from slam import compose, inverse, wrap
@@ -252,7 +252,8 @@ class Explorer:
         return wrap(h + (math.pi if back else 0) - p[2]), math.hypot(d[0], d[1]) * (-1 if back else 1)
 
     def _on_to(self, st, p, way):
-        return next((q for q in (self._leg(p, w) for w in way[::-1]) if self._fits(st, p, *q)), None)
+        # with a hand's breadth to spare if it can: its tail has clipped a doorway and a dishwasher on turning, where there was room enough
+        return next((q for grow in (0.05, 0.015) for q in (self._leg(p, w) for w in way[::-1]) if self._fits(st, p, *q, grow)), None)
 
     def _shuffle(self, st, p, way, tried):
         """A small move to where the way on fits, and not one it has made from here before: it used to go to and fro until time was up."""
@@ -300,7 +301,7 @@ class Explorer:
     def go(self, pick, label="", most=40):
         """Drive to pick(routes) -> node, looking and planning again every half metre. most: steps, on top of what the length of the way takes."""
         freed, tried, hits = False, [], []
-        steps, far, roomy, been = 0, 0, True, []
+        steps, far, tighter, been = 0, 0, 0, []
         while steps < most + far:
             steps += 1
             p = self.pose
@@ -310,17 +311,18 @@ class Explorer:
                 return False
             st = self.redraw()
             r = None
-            plain = st
-            # first with a cell more round all that is loose: its place is a few cm off, and a sock's edge is thin. The last
-            # only if it stands closer to something than it should
-            for grow, st in ([(0.05, self.wider(plain))] if roomy else []) + [(0.05, plain), (0.02, plain), (-0.02, plain)]:
-                if grow < 0 and r.s0 is not None:
+            plain, st = st, just_seen(self.map, st, self.poses)
+            # first well clear of everything, then with a cell more round all that is loose: its place is a few cm off, and a sock's edge is
+            # thin. The last only if it stands closer to something than it should
+            loose = self.wider(st) if tighter < 2 else None
+            for n, (grow, st) in enumerate(((0.10, loose), (0.05, loose), (0.05, st), (0.02, st), (0.05, plain), (0.02, plain), (-0.02, plain))):
+                if n < tighter or grow < 0 and r.s0 is not None:
                     continue
                 r = Routes(st, self.map, self.pose, self.b.body, grow)
                 k = pick(r) if r.s0 is not None else None
                 if k is not None and np.isfinite(r.dist[k]):
                     break
-                roomy = False  # for the rest of this trip: or it turns round for the long way each time that the short one looks too narrow
+                tighter = max(tighter, min(n + 1, 2))  # for the rest of this trip: or it turns round for the long way each time that the short one looks too narrow
             else:
                 self.last = "boxed in" if r.s0 is None else "no way there"
                 # perhaps only from just here: shuffle to where there is a way, once
@@ -464,15 +466,19 @@ class Explorer:
                         out.append((*mid, len(mine) * CELL, mine))
         return sorted(out, key=lambda e: -e[2])
 
-    def _clear_line(self, st, a, b):
+    def _clear_line(self, hides, a, b):
         n = max(2, int(np.hypot(*(b - a)) / (CELL / 2)))
         i = self.map.cell(a + (b - a) * np.linspace(0, 1, n)[:, None])
-        v = st[i[:, 1], i[:, 0]]
-        return not (v[:-4] == TAKEN).any()
+        return not hides[i[:, 1], i[:, 0]][:-4].any()
 
     def next_goal(self, st, r: Routes, least=0.0, edges=None):
         """The reachable pose from which an end of the known floor can be looked at, for the least driving per width of it."""
+        import cv2
+
         best = None
+        # the head sees over a low thing: a teddy bear in a doorway doesn't hide the floor behind it
+        tall = cv2.dilate(((st == TAKEN) & ~self.map.is_low()).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        hides = (st == TAKEN) & tall
         e = [q for q in (self.edges(st) if edges is None else edges) if q[2] >= least]
         if not e or r.s0 is None:
             return None
@@ -487,7 +493,7 @@ class Explorer:
                     j, i = np.unravel_index(k, c.shape)
                     if not np.isfinite(c[j, i]):
                         break
-                    if self._clear_line(st, np.array([xs[i], ys[j]]), np.array([x, y])):
+                    if self._clear_line(hides, np.array([xs[i], ys[j]]), np.array([x, y])):
                         score = c[j, i] - 3.0 * min(wide, 1.2)
                         if best is None or score < best[0]:
                             best = (score, (x, y), np.ravel_multi_index((h, j, i), r.dist3.shape))
@@ -570,12 +576,25 @@ class Explorer:
             if not ok or not looks:  # don't ask for the same again
                 self.looked_up += [(*want[:2], a) for a in np.arange(-3, 3.1, 0.8)]
 
+    def carefully(self, do):
+        """Once all rooms are open there is no need to take faint marks for bare floor. Only what can't be done without that is then done the
+        bold way."""
+        bold, self.map.bold = self.map.bold, False
+        try:
+            self.redraw()
+            ok = do()
+        finally:
+            self.map.bold = bold
+        if not ok and bold:
+            self.redraw()
+            ok = do()
+        return ok
+
     def back_to_start(self):
         """The same look round as at the start. Otherwise a large map's first corner may hang on its rest by one short stretch of wheel turns."""
         if math.hypot(*self.pose[:2]) < 1.0 or len(self.map.views) < 100:
             return
-        self.redraw()
-        ok = self.go(lambda q: q.node(np.zeros(3)), "start")
+        ok = self.carefully(lambda: self.go(lambda q: q.node(np.zeros(3)), "start"))
         if math.hypot(*self.pose[:2]) < 1.5:
             for n in range(4):
                 if n and self.turn(math.pi / 2):
@@ -593,15 +612,17 @@ class Explorer:
             self.turn(side * math.pi / 2)
             self.look_round((-PAN / 2, PAN / 2))
         self.explore(most_goals, most_pictures, stop, t0)
-        self.inspect(most_pictures=most_pictures)
+        self.carefully(lambda: self.inspect(most_pictures=most_pictures))
         self.back_to_start()
         # It may have given up a doorway that looked too narrow on a bent map
         if len(self.map.views) > 100:
             self.straighten()
         n, self.given_up = len(self.goals), []
+        if self.map.bold:  # carefully again, and boldly only if there is no other way on
+            self.map.bold, self.second_tries = False, 1
         self.explore(most_goals, most_pictures + 140, stop, t0, least=0.8)
         if len(self.goals) > n:
-            self.inspect(most_pictures=most_pictures + 140)
+            self.carefully(lambda: self.inspect(most_pictures=most_pictures + 140))
         bold, self.map.bold = self.map.bold, False
         st = self.redraw()
         self.map.bold = bold

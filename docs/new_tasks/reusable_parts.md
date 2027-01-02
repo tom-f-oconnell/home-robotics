@@ -22,13 +22,13 @@ For whoever develops a new task. Checked against the code on 2 January 2027. Aft
 | If you need | Use | How far to trust it |
 | --- | --- | --- |
 | Pictures with the faults of real depth cameras | [`robot/vision/camera.py`](../../robot/vision/camera.py) | All camera runs. Real light and lenses only with `HOMEBOT_LIGHT` |
-| A robot that goes by what it has seen | [`homebot/eyes.py`](../../homebot/eyes.py) for skills, [`belief.py`](../../robot/aharobot/belief.py) for scripts | Cat chores, floor, washing, dishes, dishwasher. Its arm joints are known exactly unless [`sim/stress`](../../sim/stress/README.md) says otherwise |
+| A robot that goes by what it has seen | [`homebot/eyes.py`](../../homebot/eyes.py) for skills, [`belief.py`](../../robot/aharobot/belief.py) for scripts | Chores for pets, floor, washing, dishes, dishwasher. Its arm joints are known exactly unless [`sim/stress`](../../sim/stress/README.md) says otherwise |
 | The map of a home, and where things are in it | [`robot/mapping`](../../robot/mapping/README.md), [`homebot/home_objects.py`](../../homebot/home_objects.py) | Whole simulated houses: [home mapping](home_mapping.md). Lasting names such as `toaster-1`, notes on what couldn't be moved; `rugs.py` says which floor is soft |
 | Where the robot stands | [`robot/vision/landmarks.py`](../../robot/vision/landmarks.py) | Most camera runs. Needs a map of the furniture |
 | Dishes: on a counter, in a rack, bowls, leaning cutlery | [`locate.py`](../../robot/vision/locate.py), [`racks.py`](../../robot/vision/racks.py), [`bowls.py`](../../robot/vision/bowls.py), [`leaning.py`](../../robot/vision/leaning.py) | Known shapes only |
 | Loose things of unknown shape | [`robot/vision/floor.py`](../../robot/vision/floor.py) | Floor chore only |
 | Which floor is hard and which is carpet or a rug | [`robot/vision/floor_kind.py`](../../robot/vision/floor_kind.py) | Mopping and home mapping. Photographed materials in simulation only. Judge one room at a time. Doubtful floor counts as carpet, about a fifth of the hard floor |
-| How full something is | [`robot/vision/levels.py`](../../robot/vision/levels.py) | Cat's water and food |
+| How full something is | [`robot/vision/levels.py`](../../robot/vision/levels.py) | A pet's water and food |
 | A garment and its corners | [`robot/vision/garment.py`](../../robot/vision/garment.py) | Folding plans, not yet with the whole routine on cloth |
 
 ## Scenes and things
@@ -39,7 +39,7 @@ For whoever develops a new task. Checked against the code on 2 January 2027. Aft
 | A furnished room, and things on its floor | [`sim/rooms`](../../sim/rooms) | Floor chores, mopping |
 | Real-looking floors, carpets, rugs and mats | [`sim/rooms/floors.py`](../../sim/rooms/floors.py) | They only show: wheels don't climb them, nothing bunches up |
 | A way to cover a floor round furniture from spots where the base stands still | [`homebot/coverage.py`](../../homebot/coverage.py) | Mopping. Keeps the wheels off what was done |
-| Household things: bowls, cans, sink, tap, trash can, switches, rags, cat | [`sim/household`](../../sim/household) | Each was made for one or two chores. Many sizes and frictions are guesses, named in the file |
+| Household things: bowls, cans, sink, tap, trash can, switches, rags, a cat | [`sim/household`](../../sim/household) | Each was made for one or two chores. Many sizes and frictions are guesses, named in the file |
 | Damp rags: taken from a box, dampened at the tap, soaped, wiped with, dropped in a tub on the tray, emptied into the hamper | [`rags.py`](../../homebot/skills/candidates/rags.py), with the rag in [`cloth.py`](../../sim/household/cloth.py) | Counters and dusting. The rag is a stiff fold with loose ends, and how much water it holds is a guess |
 | Small things moved aside and put back | [`set_aside.py`](../../homebot/skills/candidates/set_aside.py) | Counters and dusting. Only things listed as ones that move about |
 | A dishwasher with door, racks and button | [`sim/dishwasher_cycle`](../../sim/dishwasher_cycle/README.md) | Dish chores. The force to open the door is assumed |
@@ -55,8 +55,8 @@ For whoever develops a new task. Checked against the code on 2 January 2027. Aft
 | Why runs failed, in one form, with the motion | [`failures.py`](../../robot/aharobot/failures.py) | New |
 | Many layouts, stopped early, failures grouped and with clips | [`tools/batch.py`](../../tools/batch.py) | New |
 | Learn how the arms are really put together | [`arm_calibration.py`](../../robot/vision/arm_calibration.py) | Simulation only. For chores by camera |
-| Worse guesses: joints, friction, force, weight, a sagging arm | [`sim/stress`](../../sim/stress/README.md) | Dishes, dishwasher, detergent, hand washing, the cat's water and food |
-| Limits near people and the cat | `HOMEBOT_PLAN=1`, see [safety](../safety.md) | Built into the shared control |
+| Worse guesses: joints, friction, force, weight, a sagging arm | [`sim/stress`](../../sim/stress/README.md) | Dishes, dishwasher, detergent, hand washing, a pet's water and food |
+| Limits near people and pets | `HOMEBOT_PLAN=1`, see [safety](../safety.md) | Built into the shared control |
 | Time, compute and tokens of a task | [`tools/devlog.py`](new_task_dev-time_benchmarking.md#logging-a-task) | New |
 
 ## Skills
@@ -84,7 +84,7 @@ Library skills load by themselves. Candidates only with `--candidates`, until a 
 | `wipe_area` | Wipe a flat rectangular surface (the tool database's `surface` feature of an item) with the tool in `hand`, in side-to-side rows from front to back | manipulation.py | library | clear_print_bed |
 | `inspect_surface` | Photograph a surface and check whether anything is on it; with on_fixture, also that the surface item itself is where it belongs (e.g. the steel sheet on the ... | perception.py | library | clear_print_bed |
 | `find_by_camera` | Look for an item where it is usually kept: turn the base if it is too far to the side for the head, point the head at a place `above` metres over it, and take ... | play.py | library | play_with_cat |
-| `play_with_wand` | Play with a cat with a wand toy held in one hand: stand still in open floor, make the toy dart away from the cat, twitch, hop and pause, let the cat catch it ... | play.py | library | play_with_cat |
+| `play_with_wand` | Play with a cat with a wand toy held in one hand: stand still in open floor, make the toy dart away from it, twitch, hop and pause, let it catch the toy ... | play.py | library | play_with_cat |
 | `go_to` | Drive the base to a named place from the house tool list (kind `place`), arms folded first | tidy.py | library | clear_floor |
 | `pick_up` | Pick up a loose thing from wherever it lies, pinching it from above | tidy.py | library | clear_floor |
 | `plan_put_back` | Order the things that wait to be put back | tidy.py | library | clear_floor |

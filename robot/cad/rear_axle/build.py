@@ -3,8 +3,8 @@
     python -m robot.cad.rear_axle.build               # cutting files, STEP and the checks, 20 s
     python -m robot.cad.rear_axle.build --pictures    # also docs/img/rear_axle_*.png
 
-Frame: the robot's base (mm; x forward, y left, z up, origin on the floor between the driven
-wheels). Everything is the same for both robot designs, because they share the base.
+Axes: the robot's base (mm; x forward, y left, z up, origin on the floor between the driven
+wheels). It hangs behind our own frame, whose sizes are in ../mast/sizes.py.
 
 How it works: a beam of 3060 profile lying flat behind the frame carries both casters. Two
 plates clamp it to a 20 mm shaft, which turns in two pillow blocks on top of the frame. Two
@@ -25,15 +25,16 @@ from cad_build import checks
 from cad_build.flat import Flat
 from cad_build.geom import box, cyl_x, cyl_z, reframe
 
+from ..mast import sizes as S
+
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "cut"
 IMG = HERE.parents[2] / "docs" / "img"
 
-# --- the frame, measured in AhaRobot's CAD (astra_description/meshes/base_link.STL) ------
-FRAME_Z = (147.0, 177.0)
-CROSS_X = (-525.0, -495.0)      # rear cross-member, 3030, over the full 500 mm
-BRACE_X = -403.6                # nearest point of the column's diagonal brace at the shaft's height
-CASTER_Y = 176.5                # AhaRobot has them at 212.5; further in, a caster turned sideways stays within the front wheels' width
+# --- the frame: our own, ../mast/sizes.py -------------------------------------------------
+FRAME_Z = (S.RAIL_Z0, S.RAIL_Z1)
+CROSS_X = (S.RAIL_X0, S.RAIL_X0 + 30)   # the rear cross beam, between the side rails
+CASTER_Y = S.CASTER_Y                   # a caster turned sideways stays within the drive wheels' width
 CASTER_HOLES = (22.5, 37.5)     # half spacing across and along the beam (the plate is turned 90 degrees)
 CASTER_PLATE = (32.5, 47.5)     # half size
 CASTER_H, CASTER_R, CASTER_TRAIL, CASTER_W = 150.0, 62.5, 35.0, 33.0
@@ -57,8 +58,8 @@ PLATE_X = CROSS_X[0] - GAP      # front face of the front plate
 BEAM_X = (PLATE_X - T - 60, PLATE_X - T)
 AXIS_X = sum(BEAM_X) / 2        # where the casters swivel
 SHAFT_Z = FRAME_Z[1] + T + KP_H
-PILLOWS = ((CROSS_X[0] + CROSS_X[1]) / 2, -425.0)
-SHAFT_X = (-610.0, -610.0 + SHAFT_L)
+PILLOWS = (S.CROSS_X[2], S.CROSS_X[1])  # one on each of the two rear beams
+SHAFT_X = (BEAM_X[0] - 20.0, BEAM_X[0] - 20.0 + SHAFT_L)
 STOP_Z = sum(FRAME_Z) / 2       # the slot in the back of the cross-member
 STOP_MOVE = math.hypot(STOP_Y, SHAFT_Z - STOP_Z) * math.radians(SWING)
 STOP_HOLE = 2 * (SLEEVE_R + STOP_MOVE)
@@ -75,8 +76,8 @@ def plates():
     front = Flat("front_plate", -half, half, z0, z0 + BAR, T, holes=shaft + [(s * y, BEAM_MID, M8) for y in (35, 62) for s in (-1, 1)]
                  + [(s * STOP_Y, STOP_Z, round(STOP_HOLE, 1)) for s in (-1, 1)])
     rear = Flat("rear_plate", -BAR / 2, BAR / 2, BEAM_Z[0], rear_top, T, holes=shaft + [(s * y, BEAM_MID, M8) for y in (16, 40) for s in (-1, 1)])
-    bearing = Flat("bearing_plate", CROSS_X[0] + 1, -410, -BAR / 2, BAR / 2, T, z=FRAME_Z[1],
-                   holes=[(x, s * KP_E / 2, M8) for x in PILLOWS for s in (-1, 1)] + [(-467.0, s * 15.0, M8) for s in (-1, 1)])
+    bearing = Flat("bearing_plate", CROSS_X[0] + 1, S.CROSS_X[1] + 14, -BAR / 2, BAR / 2, T, z=FRAME_Z[1],
+                   holes=[(x, s * KP_E / 2, M8) for x in PILLOWS for s in (-1, 1)])
     a = Flat("caster_plate", AXIS_X - 35, AXIS_X + 35, CASTER_Y - BAR / 2, CASTER_Y + BAR / 2, T, z=ADAPTER_Z)
     a.holes = [(AXIS_X + i * CASTER_HOLES[0], CASTER_Y + j * CASTER_HOLES[1], M8) for i in (-1, 1) for j in (-1, 1)]
     a.holes += [(AXIS_X + i * 15, CASTER_Y + j * 12, M8) for i in (-1, 1) for j in (-1, 1)]
@@ -126,8 +127,7 @@ def screws():
     for s in (-1, 1):
         n = "left" if s > 0 else "right"
         fixed[f"rear pillow screw {n}"] = screw((PILLOWS[0], s * KP_E / 2, top + 9), "-z", 24, 13, 8)
-        fixed[f"front pillow screw {n}"] = screw((PILLOWS[1], s * KP_E / 2, top + 9), "-z", 30, 13, 8, nut=9 + T)
-        fixed[f"rail screw {n}"] = screw((-467.0, s * 15, top), "-z", 15, 14, 4.4)
+        fixed[f"front pillow screw {n}"] = screw((PILLOWS[1], s * KP_E / 2, top + 9), "-z", 24, 13, 8)
         fixed[f"stop screw {n}"] = screw((CROSS_X[0] - SLEEVE_L + 5, s * STOP_Y, STOP_Z), "x", 17.5, 14, 4.4)
         for x, ax, where in ((PLATE_X, "-x", "front"), (BEAM_X[0] - T, "x", "rear")):
             axle[f"clamp screw {where} {n}"] = screw((x, s * SHF_B / 2, SHAFT_Z), ax, 25, 10, 6, d=6, nut=T + SHF_T)
@@ -176,11 +176,10 @@ def parts(swivel=(0.0, 0.0)):
     p = plates()
     up = lambda f, x: Pos(x, 0, 0) * reframe(f.solid(), (0, 1, 0), (1, 0, 0))  # noqa: E731
     frame = [
-        ("rear cross-member", profile_y(*CROSS_X, -250, 250, *FRAME_Z)),
-        ("centre rail", box(CROSS_X[1], 5, -30, 30, *FRAME_Z) - box(CROSS_X[1] - 1, 6, 10.9, 19.1, 168, 178) - box(CROSS_X[1] - 1, 6, -19.1, -10.9, 168, 178)),
-        ("left rail", box(CROSS_X[1], 5, 220, 250, *FRAME_Z)),
-        ("right rail", box(CROSS_X[1], 5, -250, -220, *FRAME_Z)),
-        ("column brace", box(BRACE_X, -360, -30, 30, FRAME_Z[1], 240)),
+        ("rear cross-member", profile_y(*CROSS_X, -S.CROSS_L / 2, S.CROSS_L / 2, *FRAME_Z)),
+        ("middle cross-member", profile_y(S.CROSS_X[1] - 15, S.CROSS_X[1] + 15, -S.CROSS_L / 2, S.CROSS_L / 2, *FRAME_Z)),
+        ("left rail", box(CROSS_X[0], -5, S.RAIL_Y - 15, S.RAIL_Y + 15, *FRAME_Z)),
+        ("right rail", box(CROSS_X[0], -5, -S.RAIL_Y - 15, -S.RAIL_Y + 15, *FRAME_Z)),
     ]
     fixed = [NS(name=n, shape=s, kind="frame") for n, s in frame]
     fixed.append(NS(name="bearing_plate", shape=p["bearing_plate"].solid(), kind="plate"))

@@ -44,13 +44,14 @@ FIRST = {"cutlery": 0, "plate": 1, "hollow": 2}  # lower rack: the plates would 
 
 
 def order(items, targets):
-    """Lower rack first; there cutlery, then plates; in the upper rack the back row first."""
+    """Lower rack first; there cutlery, then plates; in the upper rack the back row first. Plates go in from left to right, dinner and side
+    plates in turn: each one settles leaning left, and would close the slot for a side plate to its left."""
     def key(it):
         t = targets[it.name]
         upper = t.where == "dishwasher_upper"
         kind = al.ITEM_TYPES[it.type].kind
         # the chef knife lies flat in front of the glasses, which would be in the hand's way
-        return upper, it.type != "chef_knife" if upper else FIRST[kind], -round(t.pos[1], 2), t.pos[0]
+        return upper, it.type != "chef_knife" if upper else FIRST[kind], t.pos[0] if kind == "plate" else -round(t.pos[1], 2), t.pos[0]
     return sorted(items, key=key)
 
 

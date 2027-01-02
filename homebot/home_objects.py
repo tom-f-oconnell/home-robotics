@@ -95,6 +95,9 @@ def _slug(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "thing"
 
 
+RENAMED = {"cat bowls": "pet bowls"}  # names that homes saved earlier still have
+
+
 def _of(cls, d):
     known = {f.name for f in fields(cls)}
     return cls(**{k: v for k, v in d.items() if k in known})
@@ -144,7 +147,7 @@ class Home:
             d = json.loads((self.folder / "objects.json").read_text())
         except FileNotFoundError:
             return
-        self.things = {t["id"]: _of(Thing, t) for t in d["things"]}
+        self.things = {t["id"]: _of(Thing, {**t, "name": RENAMED.get(t["name"], t["name"])}) for t in d["things"]}
         self.flags = [_of(Flag, f) for f in d["flags"]]
         self.numbers, self.plan = d["numbers"], d.get("plan")
 
