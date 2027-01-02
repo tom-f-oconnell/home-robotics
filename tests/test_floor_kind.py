@@ -99,3 +99,10 @@ def test_plan_keeps_pad_and_spray_off_the_rugs():
     wet = np.any([plan.wet_cells(s.base, s.strokes) for r in rounds for s in r.spots], axis=0)
     assert wet.sum() > 500
     assert not (wet & room.soft(plan.cells)).any()
+    # where the button is out of reach the robot sprays a little further round: that has to be asked for too
+    spots = [s for r in rounds for s in r.spots]
+    assert any(not plan.may_spray(s.base, a) for s in spots for a in np.linspace(-0.5, 0.35, 9))
+    for s in spots:
+        for a in np.linspace(-0.5, 0.35, 9):
+            if plan.may_spray(s.base, a):
+                assert not room.soft(plan.cells[plan.stroke_cells(s.base, coverage.Stroke(a, 0.9, plan.mop.spray[0]), shrink=0.0, half=plan.mop.spray[1])]).any()

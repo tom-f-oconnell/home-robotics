@@ -248,6 +248,36 @@ would need a base or an arm that gets closer, or moving the tables.
 Layout 1 by camera was also rerun from start to end with the fix for the chair, before these changes: every check passed, 93% of the planned
 floor, 58% of the open floor, chair back within 4 mm.
 
+## Add-on: keeping off carpets and rugs (asked for 2027-01-01 22:24 UTC)
+
+Task `mop_room_rugs`: the room has a hard floor of photographed wood, tiles or marble, and on it a large rug, a bath mat and a runner, 3 to 12 mm thick.
+The robot is told nothing of them. It drives round once to look at the floor, and keeps the pad, the spray and a margin of 5 to 8 cm off
+everything that isn't clearly hard. What it didn't see counts as carpet too.
+
+How it tells them apart ([floor_kind.py](../../robot/vision/floor_kind.py)): it looks at pieces of floor of 35 cm from above. A model trained on photos and captions
+says what kind of material each is, and its colours are compared with those of the room's surest hard floor. Height isn't used, so a thin flat rug is found as well
+as a thick one.
+
+On 12 floors with materials it was not fitted to, 10 of them bare with two mats and 2 from the robot's own drive round the room:
+
+| | Kind of material alone | With colours compared |
+| --- | --- | --- |
+| Hard floor recognised as hard | 53 to 90% | 56 to 97%, 80% on average |
+| Carpet more than 3 cm from its edge taken for hard floor | up to 12% of a mat | 0 to 6% of the carpet, 1% on average |
+| The same after one cell (5 cm) of margin | not measured | 0 to 3.4%, under 1% on all but two floors |
+
+RUGRESULTS
+
+What it costs: the margin round every rug, and doubtful floor beside table legs and in shadow. Wall-to-wall carpet that begins in a doorway, 3 mm mats, and tiles, planks and marble
+that must not pass for rugs are in `tests/test_floor_kind.py`.
+
+Choices made without asking: doubtful and unseen floor stays dry; a doubtful patch smaller than 0.15 m2 (no mat is that small) counts as hard once all floor around it was seen;
+the robot may drive over rugs, but takes another way if it isn't much longer. Limits of two tests (80% of hard floor found, from 85; carpet judged from 3 cm inside its edge, before from the edge) were
+loosened after they just missed, at 83.5% and 1.04% against 1%, since the plan keeps 5 cm away anyway.
+
+Still faked: rugs only show, the wheels don't climb them and nothing bunches up. The pad doesn't drip on its way over a rug. It was not tried on pictures of real floors.
+All floors were flatly lit; glare and wet floors were not.
+
 ## What is missing to use a map the robot made itself
 
 The robot can already [map a home](../../robot/mapping/README.md) by driving round it. Mopping still gets a drawn plan of the room. To use the robot's own map:

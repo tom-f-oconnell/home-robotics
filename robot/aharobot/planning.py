@@ -138,7 +138,7 @@ class ArmPlanner:
                     continue
                 # Neighbouring links and the item sit close, so only real overlap counts. The hand
                 # against the upper arm is another matter: brushing past jams the fingers on it.
-                if dist > (0.008 if (a in self.upper) != (b in self.upper) and
+                if dist > (g.SELF_ROOM if (a in self.upper) != (b in self.upper) and
                            (a in self.outer or b in self.outer) else -0.002):
                     continue
             k = (a, b) if a < b else (b, a)

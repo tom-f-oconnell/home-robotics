@@ -871,15 +871,17 @@ def _let_be(ctrl, item, tr) -> None:
         g.move_tcp_pose(ctrl, SIDE, p + 0.05 * way, R, seconds=0.5)
 
 
-def _clear_pose(ctrl, q, item) -> bool:
+def _clear_pose(ctrl, q, item, room=False) -> bool:
     """Whether the arm at `q` touches nothing, itself and the item it holds included (the
-    hand may touch the item)."""
+    hand may touch the item). room: and keeps g.SELF_ROOM from the rest of the robot."""
     m = ctrl.m
     rel = g.grasp_transform(m, ctrl.d, SIDE, item)
     d2 = mujoco.MjData(m)
     d2.qpos[:] = ctrl.d.qpos
     d2.qpos[ctrl.qadr[SIDE]] = q
     mujoco.mj_forward(m, d2)
+    if room and g.self_gap(m, d2, SIDE) < g.SELF_ROOM:
+        return False
     p, R = g.tcp_pose(m, d2, SIDE)
     a = m.jnt_qposadr[m.body(item).jntadr[0]]
     d2.qpos[a:a + 3] = p + R @ rel[0]
@@ -944,13 +946,15 @@ def _carry_clear(ctrl, item, carry, base):
     shifts = sorted(itertools.product((0, -0.1, -0.2, 0.1, 0.2), (0, 0.1), (0, 0.1, -0.1, 0.2, -0.2)),
                     key=lambda o: sum(map(abs, o)))
     q0 = d.qpos[ctrl.qadr[SIDE]].copy()
-    for turn in (R, now):
+    for turn, room in ((R, g.SELF_ROOM), (now, g.SELF_ROOM), (R, -1.0), (now, -1.0)):  # with room to the robot itself if there's a way
         found = []
         for out, up, left in shifts:
             q, err = ctrl.ik_pose(SIDE, p + out * fwd + up * Z + left * np.cross(Z, fwd), turn)
             if err > 0.02:
                 continue
             d2.qpos[ctrl.qadr[SIDE]] = q
+            if room > 0 and g.self_gap(m, d2, SIDE) < room:
+                continue
             for at in (here, base):
                 for j, v in zip(("base_x", "base_y", "base_yaw"), at):
                     d2.qpos[m.joint(j).qposadr[0]] = v
@@ -1132,14 +1136,14 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
     elif err > 0.02:
         q_carry = ctrl.ik_pose(SIDE, *tcp_carry(m, d))[0]
         tr.notes.append("couldn't reorient before driving")
-    elif ctrl.planner is not None and not _clear_pose(ctrl, q_carry, it.name):
+    elif ctrl.planner is not None and not _clear_pose(ctrl, q_carry, it.name, room=True):
         # folded onto itself: hold it a bit further out, higher or to the side instead
         fwd = p_now[:2] - d.xpos[m.body("base_link").id][:2]
         fwd = np.r_[fwd / np.linalg.norm(fwd), 0]
-        for out, up, left in sorted(itertools.product((-0.1, 0, 0.1, 0.2), (0, 0.1), (0, 0.1, -0.1, 0.2, -0.2)),
-                                    key=lambda o: sum(map(abs, o))):
+        for room, (out, up, left) in itertools.product((True, False), sorted(
+                itertools.product((-0.1, 0, 0.1, 0.2), (0, 0.1), (0, 0.1, -0.1, 0.2, -0.2)), key=lambda o: sum(map(abs, o)))):
             q, err = ctrl.ik_pose(SIDE, carry[0] + out * fwd + up * Z + left * np.cross(Z, fwd), carry[1])
-            if err < 0.02 and _clear_pose(ctrl, q, it.name):
+            if err < 0.02 and _clear_pose(ctrl, q, it.name, room):
                 q_carry = q
                 break
         else:
@@ -1249,7 +1253,11 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
     if groups and item_type == "bowl":  # a cup could be pushed over
         _step_clear(ctrl, it.name, tr)
     back = g.tcp_pose(m, d, SIDE)
-    g.move_tcp_pose(ctrl, SIDE, _way_back(ctrl, *back), back[1], seconds=1.0)
+    if groups and plan2 is not None:  # out the way it came in: straight back, the wrist catches the rack's front wall and the cups fall
+        for k in range(1, 5):
+            g.move_tcp_pose(ctrl, SIDE, back[0] + pre_height() * k / 4 * Z, back[1], seconds=0.35)
+    else:
+        g.move_tcp_pose(ctrl, SIDE, _way_back(ctrl, *back), back[1], seconds=1.0)
     if FREE_SPOTS:
         _let_be(ctrl, it.name, tr)
     ctrl.run(1.5)
