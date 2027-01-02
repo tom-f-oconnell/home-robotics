@@ -72,8 +72,12 @@ def read_trials(out):
 
 
 def read_pass(out):
-    ok = re.search(r"^\d+ PASS\b", out, re.M)
-    bad = [line[:300] for line in out.splitlines() if " False " in line or "FAIL" in line]
+    """PASS of the final checks, and every step on the way done too. Nothing where the run didn't get to its end."""
+    if not re.search(r"^\d+ (PASS|FAIL)\b", out, re.M):
+        return {}, {}
+    bad = [line[:300] for line in out.splitlines() if re.match(r"\d+ \w+ False\b|\d+ (right|left) (?!ok\b)", line)]
+    ok = re.search(r"^\d+ PASS\b", out, re.M) and not bad
+    bad += [line[:300] for line in out.splitlines() if (" False " in line or "FAIL" in line) and line[:300] not in bad]
     return {"run": bool(ok)}, {} if ok else {"run": " | ".join(bad)[:600]}
 
 
@@ -91,10 +95,13 @@ def read_cycle(out):
 
 
 def read_task(out):
+    """Every step and every final check: a step that failed counts, also where the final checks passed."""
     m = re.search(r"^seed \d+: (SUCCESS|FAILED) \| (.*)$", out, re.M)
     if not m:
         return {}, {}
-    return {"run": m[1] == "SUCCESS"}, {} if m[1] == "SUCCESS" else {"run": " ".join(w for w in m[2].split() if "FAIL" in w)[:500]}
+    bad = [w for w in m[2].split(" | ")[0].split() + m[2].split() if re.search(r"[:=]FAIL", w)]
+    ok = m[1] == "SUCCESS" and not bad
+    return {"run": ok}, {} if ok else {"run": " ".join(dict.fromkeys(bad))[:500] or "FAILED"}
 
 
 def read_wet(out):
@@ -155,6 +162,23 @@ def one(chore, fault, seed, tmp, limit):
     return dict(chore=chore, fault=fault, seed=seed, parts=parts, why=why, wall_s=round(time.time() - t), **({} if parts else dict(crashed=code, end=out[-600:])))
 
 
+def recount(files, tmp):
+    """Read the logs in tmp again with today's rules and correct the results in files. Says what changed."""
+    for f in files:
+        rows = [json.loads(line) for line in Path(f).read_text().splitlines() if line.strip()]
+        found = 0
+        for r in rows:
+            log = tmp / "_".join([r["chore"], *(f"{k}{v}" for k, v in r["fault"].items()), str(r["seed"])]) / "log"
+            if r["parts"] and log.exists():
+                found += 1
+                parts, why = CHORES[r["chore"]][2](log.read_text(errors="replace"))
+                if parts and parts != r["parts"]:
+                    print(f"{f}: {r['chore']} {r['fault']} {r['seed']}: {r['parts']} -> {parts} {why}")
+                    r["parts"], r["why"] = parts, why
+        Path(f).write_text("".join(json.dumps(r) + "\n" for r in rows))
+        print(f"{f}: {found} of {len(rows)} logs found")
+
+
 def key(r):
     return r["chore"], json.dumps(r["fault"], sort_keys=True), r["seed"]
 
@@ -202,7 +226,12 @@ def main():
     r.add_argument("--tmp", default="/tmp/stress")
     t = sub.add_parser("table")
     t.add_argument("files", nargs="+")
+    c = sub.add_parser("recount", help="read the logs of runs again with today's rules, and correct their results")
+    c.add_argument("files", nargs="+")
+    c.add_argument("--tmp", default="/tmp/stress")
     a = ap.parse_args()
+    if a.do == "recount":
+        return recount(a.files, Path(a.tmp))
     if a.do == "table":
         return table(read(a.files))
     faults = [{}]
