@@ -37,6 +37,7 @@ BUMP_TWIST = 40.0  # N m at the wheels that count as much as AhaRobotSim.bump_fo
 CLEARANCE = 0.02  # m kept between the robot (and what it carries) and everything else while the base drives
 SELF_ROOM = 0.012  # m a planned pose keeps between the robot's own parts (a pose that only just clears gets pushed into)
 SELF_GUARD = 0.004  # m: move_hands refuses a commanded pose that leaves less than this between the robot's own parts
+WHIP = 1.2  # rad: a joint turning more than this within 5 cm or 17 degrees of the hand's way throws off what lies loose on a tool
 REFOLD = 0.8  # rad: a pitch arm's joint turning more than this in one short move means it changes how it is folded
 NEARLY = (0.010, 0.02)  # m, rad: near enough to a waypoint to go on to the next one
 TURN_COST = 0.3  # a radian of turning on the spot counts like this many metres of driving
@@ -160,6 +161,7 @@ class AhaRobotSim(Robot):
         self.planned: dict[str, Pose] = {}  # last commanded TCP pose per hand (for planned vs actual)
         self.last_drive: dict = {}  # what the last drive_to did, and why it stopped if it did
         self.bump_force = None  # N: a drive stops when something pushes the base harder than this (on hardware: wheel motor current)
+        self.dragging = False  # True: what the hand holds stands on the floor and stays there, so the hands don't go up for a drive
         self.navigator = None  # homebot.nav.Navigator(): routes for a base that can't move sideways, round clutter
 
     def _on_step(self, m, d):
@@ -436,7 +438,9 @@ class AhaRobotSim(Robot):
         hands will go there in a straight line from where they are now, as seen from the
         base: most skills get to their first pose another way (up, over and down). With
         smooth, a pose within 0.15 rad of a joint's end is refused: from there, a base standing
-        3 mm off leaves the arm only another shape."""
+        3 mm off leaves the arm only another shape. straight_in="steady": as straight_in, and no joint of any arm may whip
+        round on the way, as a wrist does that comes to its end stop and has to go on from the other end: for loose loads."""
+        whips = lambda h, q: fine and straight_in == "steady" and float(np.abs(q[1:] - d2.qpos[c.qadr[SIDE[h]]][1:]).max()) > WHIP  # noqa: E731
         lim = {h: self.m.jnt_range[c.jids[SIDE[h]][1:5]] for h in targets}
 
         def at_end(h, q):
@@ -459,7 +463,7 @@ class AhaRobotSim(Robot):
                     for h in targets:
                         pos = prev[h][0] + j / k * (np.asarray(goal[h][0], float) - prev[h][0])
                         q, err, jump = self._ik(c, SIDE[h], pos, _slerp(prev[h][1], np.asarray(goal[h][1], float), j / k), iters=100)
-                        if jump > REFOLD:
+                        if jump > REFOLD or whips(h, q):
                             return None, f"path: {h} arm would have to fold over on the way to pose {i}"
                         if err > max(0.01, 2 * tol):
                             return None, f"path: {h} hand cannot follow the line to pose {i} (ik err {err:.3f})"
@@ -480,7 +484,7 @@ class AhaRobotSim(Robot):
             for h in targets:
                 pos, R = goal[h]
                 q, err, jump = self._ik(c, SIDE[h], pos, R)
-                if fine and (i > 0 or straight_in) and jump > REFOLD:
+                if fine and (i > 0 or straight_in) and jump > REFOLD or whips(h, q):
                     return None, f"path: {h} arm would have to fold over on the way to pose {i}"
                 if err > tol:
                     return None, f"ik pose {i} {h} err {err:.3f}"
@@ -1170,7 +1174,7 @@ class AhaRobotSim(Robot):
     def _raise_hands(self, path, arms):
         """Hands, or things in them, that are low and out beyond the bumper would make this drive a creep (hands.py). If going up first,
         and down again after it, takes less time and there is room, they go up now. Returns the way back down: (joint targets, seconds), or None."""
-        if not hands.RULE or not path:
+        if not hands.RULE or not path or self.dragging:
             return None
         H, d, c = hands.of(self.m), self.d, self.ctrl
         with_it = H.held(d) | set(self._carrying)
