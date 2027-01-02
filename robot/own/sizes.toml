@@ -87,5 +87,5 @@ wrist_5 = { v = 0.08, by = "arms", why = "the same" }
 hand = { v = 0.483, by = "hands", why = "as drawn, with the camera (15 g), markers and both fingers: 223 g are bought parts. Above the 0.28 first guessed. Its middle is 94 mm along from the wrist. Each 100 g costs the wrist about 0.1 N·m" }
 finger = { v = 0.058, by = "hands", why = "each with its two carriages, part of the hand's" }
 head = { v = 0.30, by = "base", why = "OAK-D 115 g, two servos, bracket" }
-base = { v = 66.5, by = "base", why = "everything but arms, carriages and head: robot/cad/mast/tipping.py lists it part by part. 9.1 of it are weight plates, 9.6 the battery, 7.3 the two lift rails" }
-base_centre = { v = [-212.0, 0.0, 348.0], by = "base", why = "its centre of mass, lifts not counted" }
+base = { v = 67.0, by = "base", why = "everything but arms, carriages and head: robot/cad/mast/tipping.py lists it part by part. 9.1 of it are weight plates, 9.6 the battery, 7.3 the two lift rails" }
+base_centre = { v = [-212.0, 0.0, 346.0], by = "base", why = "its centre of mass, lifts not counted" }

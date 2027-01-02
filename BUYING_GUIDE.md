@@ -14,9 +14,9 @@ Updated 2027-01-02: **the frame, both lifts and the head are now [our own design
 | --- | --- | --- | --- | --- |
 | [1. Handheld gripper](#step-1-handheld-gripper) | $340 | $385 to $405 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
 | [2. One arm on the mast](#step-2-one-arm-on-the-mast) | $1,504 | $1,700 to $1,760 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
-| [3. Second arm](#step-3-second-arm) | $464 | $600 to $620 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
+| [3. Second arm](#step-3-second-arm) | $488 | $655 to $685 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
 | [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,237 | $1,285 to $1,305 | Driving between places | |
-| **All four** | **$3,545** | **$3,970 to $4,090** | | |
+| **All four** | **$3,569** | **$4,025 to $4,155** | | |
 
 **Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "Amazon" was looked up there on 2027-01-01. "Est." is a guess. Delivered prices add 40% duty to parts that probably ship from China, such as Seeed's servos, and a guess for freight from there.
 They leave out sales tax, shipping within the US, agents' charges, tools and [the robot's computer](#the-robots-computer), which adds about $150 or $450.
@@ -172,8 +172,8 @@ The gripper, wrist camera, servo driver and two of the arm's servos come from st
 - <a id="lift-driver"></a>**Lift driver:** the ESP32 sets the TMC5160's current over SPI, so the motor's force can follow the load. [Chosen by calculation](sim/lift_drive/README.md), nothing measured. AhaRobot's lift firmware only sends
   steps, so it needs new code, which isn't written yet, and so does the wiring. Its page didn't show whether the price is for one board or two. Buy one and test it here before ordering step 3's. The DM542T has screw terminals and works with AhaRobot's firmware as it is,
   so take that one to get going sooner.
-- **Falling arm:** the relays and resistors slow it, they don't hold it. By calculation the loaded arm then sinks at 0.2 m/s. A motor 15% weaker than its data sheet, on a lift with less than about 9 N (2 lbf) of friction, would let the left arm fall with 1.5 kg (3.3 lb) in its hand. So
-  before the arm goes on, load the carriage with 5 kg (11 lb) and [switch the power off](robot/cad/mast/README.md#putting-it-together) with something soft below. Don't leave it running alone before that.
+- **Falling arm:** the relays and resistors slow it, they don't hold it. By calculation this arm then sinks at 0.15 m/s, loaded, also with a motor 15% weaker than its data sheet. With one 30% weaker or a stuck relay it would fall. So before the arm goes on, load the carriage with 5 kg (11 lb)
+  and [switch the power off](robot/cad/mast/README.md#putting-it-together) with something soft below, and don't leave it running alone before that. Step 3's arm is heavier and gets a [brake as well](sim/safety/README.md#our-own-base-a-brake-on-the-left-lift); the same motor here would cost $24 more.
 - **Why no bought slide:** the ones sold in the US cost $392 to $732 each, and two of them side by side twist more than this mast.
 
 **Before ordering:**
@@ -189,7 +189,7 @@ A second copy of the arm, on the mast's left side. The rail, belt and plates for
 
 | Part | Qty | Subtotal | Price | Used in the robot |
 | --- | --- | --- | --- | --- |
-| NEMA 23 stepper, as in step 2 | 1 | $28 | Shop | Yes |
+| [NEMA 23 stepper with a spring brake, 4.2 A, 10 mm shaft](https://www.omc-stepperonline.com/nema-23-stepper-motor-4-2nm-594-77oz-in-with-24v-4-5w-electromagnetic-brake-23hs45-4204d-b280) (23HS45-4204D-B280). It fits like step 2's. This arm is the heavier one, and the brake keeps it from dropping if its motor or relay goes bad. From China | 1 | $52 | Shop | Yes |
 | HTD 5M pulley, as in step 2 | 1 | $12 | Shop | Yes |
 | [Feetech STS3215 servo, **12 V, 30 kg·cm** (ST3215-C047)](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html), horns and screws in the box. Amazon: [6 for $137.99](https://www.amazon.com/dp/B0HSRMH2BR), $23 each with free shipping, so compare with Seeed's total at checkout | 12 | $264 | Shop | Yes |
 | [MGN7 rails, 200 mm, each with one MGN7C carriage, pack of 2](https://www.amazon.com/dp/B085LMKM79). Fallback: [Walmart](https://www.walmart.com/ip/19999150725), $18 each | 1 pack | $34 | Amazon | Yes |
@@ -204,7 +204,8 @@ A second copy of the arm, on the mast's left side. The rail, belt and plates for
 | [USB-C to USB-A cable, 3 ft, carries data](https://www.amazon.com/dp/B085SBKFJR) | 1 | $4.88 | Amazon | Yes |
 | Blade fuses, 7.5 A (second lift), from step 2's kit | 2 | $0 | In step 2 | Yes |
 | ESP32 board with its breakout board, from step 1's pack | 1 | $0 | In step 1 | Yes |
-| **Total** | | **$464** | | |
+| Push button that opens the brake while it's held, from step 1's pack | 1 | $0 | In step 1 | Yes |
+| **Total** | | **$488** | | |
 
 Measure how much one arm and lift really draw before ordering. The converter gives 30 A for both arms' servos.
 
