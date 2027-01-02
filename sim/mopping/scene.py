@@ -240,15 +240,11 @@ def _by_eye(ctx, env):
         if hand is not None:  # how far up the handle the hand is shows well with the head on the floor, and badly in the air, where it can't change
             at = float((r.tcp_pose(hand)[0] - pos) @ got.R[:, 2])
             if state["on_floor"]:
-                # a hand slides a few cm per spot, not more at once, and never past the end: such a picture was misread. Only if several agree
-                # did the handle really slip. A change of grip starts afresh (Pole.regrip)
-                was, odd = state.get("held"), state.setdefault("odd", [])
-                if at > wetjet.LENGTH or (was is not None and abs(at - was) > 0.07):
-                    odd.append(at)
-                    if at > wetjet.LENGTH or len(odd) < 4 or np.ptp(odd[-4:]) > 0.03:
-                        state["misread"] = state.get("misread", 0) + 1
-                        return None
-                odd.clear()
+                # a hand slides a few cm per spot, and never past the end: a picture that says more since the floor was last felt was misread.
+                # Only feeling the floor again can show a longer slide (Pole.touch_floor)
+                if at > wetjet.LENGTH or abs(at - state.get("felt", at)) > 0.08:
+                    state["misread"] = state.get("misread", 0) + 1
+                    return None
                 state["held"] = at
             elif "held" in state:
                 state["in_air"] = at
@@ -268,6 +264,9 @@ def _by_eye(ctx, env):
     w.mislay("swiffer_wetjet")
 
 
+LEAST_OPEN = 0.15  # of the open hard floor. Less means the robot hardly got into the room, and then its plan was worth nothing
+
+
 def _mopped(ctx):
     fl, plans = ctx.memory["floor"], ctx.memory.get("mop_plans", [])
     if not plans:
@@ -278,13 +277,13 @@ def _mopped(ctx):
     got = fl.mopped & want
     share = float((got & planned).sum() / max(planned.sum(), 1))
     a = fl.size ** 2
-    return Check("floor_mopped", share >= 0.9,
+    return Check("floor_mopped", share >= 0.9 and got.sum() >= LEAST_OPEN * want.sum(),
                  {"of_planned": round(share, 3), "of_open_floor": round(float(got.sum() / want.sum()), 3),
                   "planned_of_open_floor": round(float(planned.sum() / want.sum()), 3),
                   "sprayed_of_mopped": round(float((fl.sprayed & got).sum() / max(got.sum(), 1)), 3),
                   "mopped_m2": round(float(got.sum() * a), 2), "open_floor_m2": round(float(want.sum() * a), 2),
                   "spray_seconds": round(fl.spray_s, 1), "presses": fl.presses},
-                 0.9, "sim_state", "share of the planned floor that the pad went over, flat and pressing",
+                 0.9, "sim_state", f"share of the planned floor that the pad went over, flat and pressing; and at least {LEAST_OPEN:.0%} of the open hard floor",
                  real_robot="look for the wet sheen with the head camera, or a pad gone dirty; mostly not measurable")
 
 

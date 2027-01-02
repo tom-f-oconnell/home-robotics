@@ -21,13 +21,14 @@ What is too heavy, hot or plugged in stays. The robot wipes around it and flags 
 
 ## Results
 
-**Exact positions, whole chore** (both sides of the sink, two passes, four rags, everything back, rags in the hamper). All layouts in this table were used while building it:
+**Exact positions, whole chore** (both sides of the sink, two passes, four rags, everything back, rags in the hamper):
 
 | Runs | Passed every check |
 | --- | --- |
-| As it is | 4 of 4 layouts. One of them only after a fix: a loose end of the rag had jammed between the countertop and the cabinet, as the simulated cloth is made of stiff plates. The edge is now one solid block to it |
-| Everything stands 3 mm (0.1 in) from where the robot is told | 2 of 2 |
-| A third less grip, of the finger pads and on the rag | 1 of 1 |
+| **Layouts that nobody had looked at** | **3 of 3** |
+| Layouts used while building it | 4 of 4. One of them only after a fix: a loose end of the rag had jammed between the countertop and the cabinet, as the simulated cloth is made of stiff plates. The edge is now one solid block to it |
+| Two of those, with everything 3 mm (0.1 in) away from where the robot is told | 2 of 2 |
+| One of those with a third less grip, of the finger pads and on the rag | 1 of 1 |
 
 | | Measured in the runs that passed |
 | --- | --- |
@@ -52,7 +53,7 @@ What is too heavy, hot or plugged in stays. The robot wipes around it and flags 
 
 ## Stage and final checks
 
-Stage 3 (`varied`) of [the five](developing_a_new_task.md). These checks were written down on 2 January 2027. One was loosened since: the right hand's fingers may touch the rag tub, as it is now lifted by its handle.
+Stage 4 (`camera`) of [the five](developing_a_new_task.md). These checks were written down on 2 January 2027. One was loosened since: the right hand's fingers may touch the rag tub, as it is now lifted by its handle.
 
 A run passes only if all of these hold, computed from the simulator's state:
 

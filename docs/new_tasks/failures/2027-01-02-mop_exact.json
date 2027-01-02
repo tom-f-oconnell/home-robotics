@@ -1,0 +1,12 @@
+{
+ "name": "exact",
+ "date": "2027-01-02",
+ "commit": "4a1e347",
+ "target": 0.9,
+ "asked": 3,
+ "ran": 3,
+ "passed": 3,
+ "stopped_early": null,
+ "page": "failures_exact.html",
+ "groups": []
+}
