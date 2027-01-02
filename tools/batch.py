@@ -67,7 +67,8 @@ def run(cmd, seed, out, ok, limit):
     folder = out / f"seed_{seed}"
     folder.mkdir(parents=True, exist_ok=True)
     why = folder / "failures.jsonl"
-    why.unlink(missing_ok=True)
+    for old in [why, *folder.glob("motion_*")]:  # of an earlier batch of the same name
+        old.unlink(missing_ok=True)
     t = time.time()
     with open(folder / "log", "w") as f:
         p = subprocess.Popen([c.replace("{seed}", str(seed)).replace("{out}", str(folder)) for c in cmd], stdout=f, stderr=subprocess.STDOUT,
@@ -158,12 +159,19 @@ def tally_text():
 
 def keep_numbers(name, rows, asked, stopped, target):
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
-    date = time.strftime("%Y-%m-%d", time.gmtime())
+    date = time.strftime("%Y-%m-%d")
     TALLY.mkdir(parents=True, exist_ok=True)
     f = TALLY / f"{date}-{name}.json"
-    f.write_text(json.dumps(dict(name=name, date=date, commit=commit, target=target, asked=asked, ran=len(rows), passed=sum(r["passed"] for r in rows), stopped_early=stopped, page=f"failures_{name}.html",
+    f.write_text(json.dumps(dict(name=name, date=date, at=time.strftime("%Y-%m-%d %H:%M %z"), commit=commit, target=target, asked=asked, ran=len(rows), passed=sum(r["passed"] for r in rows), stopped_early=stopped, page=f"failures_{name}.html",
                                  groups=[dict(check=c, step=s, parts=p, runs=len(x), seeds=x) for (c, s, p), x in groups(rows)]), indent=1) + "\n")
     return f
+
+
+def about(row):
+    """What else the program noted about a failure, for under its clip."""
+    n = row["why"] or {}
+    return html.escape("".join([f", at {n['at_s']} s" if n.get("at_s") is not None else "", f". {n['detail'][:1].upper()}{n['detail'][1:]}" if n.get("detail") else "",
+                                f". Failed after that: {', '.join(n['then'])}" if n.get("then") else ""]))
 
 
 def page(name, rows, asked, stopped, drawn):
@@ -174,7 +182,7 @@ def page(name, rows, asked, stopped, drawn):
            "<style>body{font:16px/1.45 system-ui,sans-serif;max-width:1000px;margin:1.5rem auto;padding:0 1rem;color:#1c1c1c;background:#fff}h2{margin-top:2rem;border-top:1px solid #ccc;padding-top:1rem}"
            ".clips{display:flex;flex-wrap:wrap;gap:1rem}figure{margin:0;flex:1 1 320px;max-width:480px}video{width:100%;background:#000}figcaption,.small{font-size:.875rem;color:#555}"
            ".scroll{overflow-x:auto}table{border-collapse:collapse}td,th{text-align:left;padding:.3rem .8rem .3rem 0;border-bottom:1px solid #ddd;vertical-align:top}</style>",
-           f"<h1>{e(name)}: {good} of {len(rows)} passed</h1><p class=small>{time.strftime('%Y-%m-%d %H:%M', time.gmtime())} UTC."
+           f"<h1>{e(name)}: {good} of {len(rows)} passed</h1><p class=small>{time.strftime('%Y-%m-%d %H:%M %Z')}."
            + (f" {asked - len(rows)} of {asked} layouts not run: {e(stopped or '')}." if asked > len(rows) else "") + "</p>"]
     for (c, s, p), seeds in groups(rows):
         out.append(f"<h2>{len(seeds)} &times; {e(c)}</h2><p>{e(' during ' + s if s else '').strip().capitalize()}{'. ' if s else ''}{'Parts: ' + e(p) + '. ' if p else ''}Seeds {' '.join(map(str, seeds))}.</p><div class=clips>")
@@ -182,7 +190,7 @@ def page(name, rows, asked, stopped, drawn):
             if x in drawn:
                 got = drawn[x]
                 out.append("<figure>" + (f"<video controls loop muted playsinline src='data:video/mp4;base64,{base64.b64encode(got.read_bytes()).decode()}'></video>" if isinstance(got, Path) else f"<p>{e(got)}</p>")
-                           + f"<figcaption>Seed {x}</figcaption></figure>")
+                           + f"<figcaption>Seed {x}{about(next(r for r in rows if r['seed'] == x))}</figcaption></figure>")
         out.append("</div>")
     rows_ = "".join(f"<tr><td>{e(c)}<td>{e(p)}<td>{n}<td>{e(', '.join(t))}<td>{d}" for c, p, n, t, d in tally())
     out.append(f"<h2>All batches so far</h2><div class=scroll><table><tr><th>First failed check<th>Parts<th>Runs<th>Batches<th>Last seen{rows_}</table></div>")
@@ -230,6 +238,8 @@ def main():
     if not a.no_log:
         print("numbers:", keep_numbers(a.out.name, rows, len(seeds), stopped, a.target))
     text = page(a.out.name, rows, len(seeds), stopped, {} if a.no_clips else clips(rows, a.out))
+    if not SHARED.is_dir() and not a.no_log:
+        print(f"NOT copied to the shared folder, since there is no {SHARED} here. Copy the page below there by hand as failures_{a.out.name}.html, or set $HOMEBOT_SHARED")
     for f in [a.out / "index.html"] + ([SHARED / f"failures_{a.out.name}.html"] if SHARED.is_dir() and not a.no_log else []):
         f.write_text(text)
         print("page:", f)

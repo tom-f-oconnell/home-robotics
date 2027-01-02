@@ -796,6 +796,7 @@ class Loader:
     def __init__(self, ctrl, env, robot, bowl, hand, n):
         kept = scene.CAB_Z
         env.check, env.failed, env.no_way, env.hand, env.robot = HandCheck(bowl, hand, n), {}, set(), hand, robot
+        env.high_hand = "stock" if hand == "wide_low" else hand  # to_counter needs it when a bowl has no way in
         scene.CAB_Z = kept
         self.ctrl, self.env, self.robot, self.shape = ctrl, env, robot, P.Shape(bowl)
         env.set_down = SetDown(ctrl)
