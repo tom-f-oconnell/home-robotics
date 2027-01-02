@@ -303,6 +303,33 @@ def _still_stands(ctx, root) -> bool:
     return False
 
 
+def _draw_in(ctx, held, tries=24) -> bool:
+    """One arm that is stretched out to the side or behind the robot has hardly any way down from there. So the hand comes round to the front, with the thing
+    turned only about the upright axis: what is level stays level."""
+    import mujoco
+    from aharobot_utils import Controller
+    from grasping import rot_about
+
+    r, hand = ctx.robot, held.hands[0]
+    if len(held.hands) != 1:
+        return False
+    d2 = mujoco.MjData(r.m)
+    d2.qpos[:] = r.d.qpos
+    mujoco.mj_kinematics(r.m, d2)
+    c, (bx, by, yaw), (p, R) = Controller(r.m, d2), r.base_pose(), r.tcp_pose(hand)
+    lo, hi = r.m.jnt_range[r.ctrl.jids[hand[0]]].T
+    now, out = r.arm_joints(hand), []
+    side = -1 if hand == "right" else 1
+    for seed in r.arm_shapes(hand, 4):
+        for turn in np.arange(12) * np.pi / 6:
+            for x, y in ((0.40, 0.10), (0.50, 0.20)):
+                at = np.array([bx, by, 0.0]) + rot_about([0, 0, 1.0], yaw) @ [x, side * y, p[2]]
+                q, e = c._ik_once(hand[0], at, False, 60, ("cmd", np.asarray(seed, float)), rot_about([0, 0, 1.0], turn) @ R)
+                if e < 0.01 and (q >= lo).all() and (q <= hi).all():
+                    out.append((float(np.abs(q[1:] - now[1:]).sum()), q))
+    return any(r.arm_to(hand, q, timeout=2.0) for _, q in sorted(out, key=lambda o: o[0])[:tries:3])
+
+
 def _patiently(ctx, f, *args, tell=lambda text: None):
     """Does f, and again as often as an animal keeps the arms from moving."""
     from .animals import CatInTheWay
@@ -348,6 +375,8 @@ def end_early(ctx, task=None, why="asked", tell=lambda text: None) -> list:
         r.wait(0.1)
         _patiently(ctx, _raise, hands, 0.10, tell=tell)  # out of whatever it is in
         where = _patiently(ctx, put_down, h, tell=tell)
+        if where is None and _patiently(ctx, _draw_in, h, tell=tell):
+            where = _patiently(ctx, put_down, h, tell=tell)
         while where is None:
             tell(f"There is no clear place for the {h.name}")
             r.wait(10.0)
