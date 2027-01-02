@@ -306,6 +306,8 @@ def _roomy(m, gap=0.015):
 
     c = copy.copy(m)
     c.geom_margin[:] = gap
+    for s in "rl":  # a wrist's own parts are closer together than that whatever the arm does
+        c.geom_margin[c.geom_bodyid == c.body(f"link_{s}4").id] = 0
     return c
 
 
