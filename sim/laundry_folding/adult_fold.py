@@ -885,7 +885,7 @@ def main():
         if a.paper:
             ep, ok, d, err = paper(a.garment, n, a.seed, a.eyes)
             print(f"== {a.robot} {a.garment} {n} seed {a.seed}: {'ok' if ok else 'NO'}  " + "  ".join(f"{k} {v['cm']} ({v['rule']})" for k, v in d.items())
-                  + f"  arms {ep.min_arm_gap * 1000:.0f} mm apart, touched itself: {ep.touched_itself or "no"} (nearest {ep.min_self_gap * 1000:.0f} mm), fingers {ep.min_table_gap * 1000:.0f} mm above the table, {ep.folds_done} folds, "
+                  + f"  arms {ep.min_arm_gap * 1000:.0f} mm apart, touched itself: {ep.touched_itself or 'no'} (nearest {ep.min_self_gap * 1000:.0f} mm), fingers {ep.min_table_gap * 1000:.0f} mm above the table, {ep.folds_done} folds, "
                   + f"{ep.drives} drives, {len(ep.qpos_frames) / ep.sim.fps:.0f} s  {err}", flush=True)
         else:
             ok = fg.run(a.garment, a.seed, a.device, a.vertices, a.substeps, a.out if a.out.name == a.robot else a.out / a.robot, asset=n, episode=AdultEpisode, eyes=a.eyes, stop_after=a.folds)["success"]
