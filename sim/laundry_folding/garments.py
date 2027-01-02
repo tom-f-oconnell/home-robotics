@@ -77,9 +77,9 @@ KEY_NAMES = {
 # (men's L, trousers 32 x 34; 2026-12-30). Length: shoulder to hem or waistband to leg end along the side. Width: chest or
 # waistband laid flat, that is half its girth. Sources: T-shirts of size L are 22 in across and 30 in from the collar
 # (customink.com, Gildan Ultra Cotton), so about 72 cm from the tip of the shoulder. Trousers: 34 in of inseam plus an estimated 10 to 11 in of
-# rise; a 32 in waist usually measures an inch or two more. Shorts: a guess.
+# rise; a 32 in waist usually measures an inch or two more. Shorts: one pair with an elastic waist, measured off a photo.
 SIZES = ("doll", "adult")
-ADULT_LENGTH = {"top_long": 0.72, "top_short": 0.72, "pant_long": 1.13, "pant_short": 0.52}
+ADULT_LENGTH = {"top_long": 0.72, "top_short": 0.72, "pant_long": 1.13, "pant_short": 0.44}
 ADULT_WIDTH = {"top_long": 0.56, "top_short": 0.56, "pant_long": 0.43, "pant_short": 0.43}
 # Garments whose cut makes no sense at that size: a cropped top
 NOT_ADULT = {"top_short": ("Seen_3",)}

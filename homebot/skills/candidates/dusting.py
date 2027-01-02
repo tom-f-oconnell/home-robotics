@@ -195,7 +195,7 @@ def things_on(ctx, name):
             continue
         p, R = ctx.world.pose(k)
         e, yaw = ctx.tools.get(k), math.atan2(R[1, 0], R[0, 0])
-        room = UNSEEN if k not in getattr(ctx.world, "seen", {k: 0}) else 0.012 if e["kg"] < 0.3 and e["height_m"] > 0.04 else 0.0
+        room = UNSEEN if k not in getattr(ctx.world, "seen", {k: 0}) else 0.012 if e["kg"] < 0.3 else 0.0
         c, s = math.cos(yaw), math.sin(yaw)
         for (dx, dy), half, height, low in e.get("outlines") or [((0, 0), e["half_size_m"], e["height_m"], 0.0)]:
             out.append(Thing(k, (p[0] + c * dx - s * dy, p[1] + s * dx + c * dy), tuple(half), yaw, height, low, room))
@@ -437,12 +437,12 @@ class Duster:
         self.glide(legs[-1], 0.3)
         return True
 
-    def carry(self):
-        """Fluff hanging down close to the robot, for driving."""
+    def carry(self, z=1.05):
+        """Fluff hanging down close to the robot, for driving. z: how high the hand is then (m)."""
         shape = self.r.carry_shape(self.hand, 0.06)
         if shape is None:
             return False
-        q = np.r_[np.clip(1.05 - shape["z0"], 0, 1.5), shape["q"]]
+        q = np.r_[np.clip(z - shape["z0"], 0, 1.5), shape["q"]]
         for up in (0.0, 0.10, 0.25):  # from close beside something the planner sees no way: a little higher first
             if up and not self.r.raise_hand(self.hand, up):
                 continue
@@ -504,9 +504,9 @@ def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", max_sta
                 continue
             if sees(ctx):  # everything on it stands a little otherwise than remembered
                 look_over(ctx, name, seen)
-                fresh = Cover(top, things_on(ctx, name))
-                fresh.done = cov.done
-                cov = covers[name] = fresh
+            fresh = Cover(top, things_on(ctx, name))  # a light thing may have been brushed a little to the side since
+            fresh.done = cov.done
+            cov = covers[name] = fresh
             f = D.reach_fn(top, base if stay is None else r.base_pose())
             D.ways = ways = cov.ways(TOOL, HOVER, f)
             gen, plan = cov.strokes(TOOL, reach=f, least=0.0012), []
@@ -566,6 +566,12 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
 
     other = "right" if hand == "left" else "left"
     checks, rows, flagged, moved = [], {}, {}, {}
+
+    def make_room(top):
+        """The duster's arm above the other one while that moves things: at the same height, what it lifts meets the duster's forearm."""
+        if ctx.memory["tops"][top].center[2] < 1.0:
+            Duster(ctx, hand).carry(1.5)
+
     home, ids = ctx.memory.get("home"), ctx.memory.setdefault("home_ids", {})
     for name in tops:
         res = dust_tops(ctx, [name], hand, tool)
@@ -573,6 +579,7 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
             return res
         cov = ctx.memory["dusting"][name]
         out, why_not = [], {}
+        make_room(name)
         for k, m2 in sorted(cov.blocked_by().items(), key=lambda q: -q[1]):
             if m2 < MOVE_FOR:
                 continue
@@ -596,12 +603,20 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
             res = dust_tops(ctx, [name], hand, tool, rest=True)
             if res.failure and "dropped" in res.failure:
                 return res
+        if out:
+            make_room(name)
         for k in out:
             r2 = set_back(ctx, k, other)
             if not r2.ok:
                 r2 = set_back(ctx, k, other)
             moved[k] = r2.outputs.get("off_mm") if r2.ok else r2.failure
             checks.append(Check(f"{k}_back", r2.ok, moved[k], source="robot"))
+        cov = ctx.memory["dusting"][name]
+        waited = sum(m2 for k, m2 in cov.blocked_by().items() if k in out)  # dust under the things where they waited
+        if waited >= 0.01 and other not in ctx.memory.get("held", {}):
+            res = dust_tops(ctx, [name], hand, tool, rest=True)
+            if res.failure and "dropped" in res.failure:
+                return res
         tuck(ctx, hand)
         cov = ctx.memory["dusting"][name]
         for k, (why, m2) in why_not.items():
@@ -617,3 +632,36 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
         ctx.note("dusted and tidied", top=name, **rows[name])
     checks += holding_checks(ctx, tool, [hand])
     return SkillResult.from_checks(checks, "dust:", {"tops": rows, "moved": moved, "flagged": flagged, "summary": home.summary("dust_shelves") if home is not None else ""})
+
+
+PASS_UNDER = 1.12  # m: a rag hanging from the raised hand passes above this
+
+
+@skill(start="both hands are empty; fresh rags in their box, room in the tub", success="every open top that may get damp was wiped with a fresh, slightly damp rag, and what was moved stands where it stood",
+       recovery="call it again for the tops that were missed", status="candidate", tags=("dust", "cloth", "wipe"))
+def dust_damp(ctx, tops: list, spare: str | None = None, hamper: str = "laundry_hamper"):
+    """Dust open tops with a slightly damp rag from the sink, a fresh one for each. Small things wait on `spare` meanwhile (default: another
+    top, not the one with the rag box, where the arm works). Only for tops the household's list says may get damp (damp_ok): not bare or waxed
+    wood, paper, electronics. Shelves with a board above, and tops with a tall thing that stays (a table lamp), are for the dry duster: the arm
+    can't pass over that with a rag hanging down."""
+    from .rags import _stands_on, wipe_counters
+    from .set_aside import can_move
+
+    why = {}
+    for t in tops:
+        e = ctx.tools.get(t)
+        tall = [k for k in _stands_on(ctx, t) if not can_move(ctx, k)[0] and ctx.world.surface_points(k)[:, 2].max() > PASS_UNDER]
+        if not e.get("damp_ok"):
+            why[t] = "must not get damp"
+        elif e["top"].get("ceiling"):
+            why[t] = "a board above it"
+        elif tall:
+            why[t] = f"{tall[0]} is too tall to pass over"
+    yes, no = [t for t in tops if t not in why], why
+    if spare is None:
+        spare = next((t for t, e in ctx.tools.items.items() if "top" in e and t not in tops and "rag_box" not in _stands_on(ctx, t)), None)
+    if not yes:
+        return SkillResult(False, [Check("start_may_get_damp", False, no, source="robot")], "start:not_for_damp", {"dry_duster": no})
+    res = wipe_counters(ctx, yes, ("water",), hamper, wetness="slightly damp", spare=spare, chore="dust_shelves")
+    res.outputs["dry_duster"] = no
+    return res

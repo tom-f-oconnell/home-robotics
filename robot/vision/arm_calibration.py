@@ -34,9 +34,9 @@ if __name__ == "__main__":
 
 TAG, CARD = 0.024, 0.030  # m: side of the black square, and of the card with its white border
 # Where the cards sit on a hand, in the frame of its TCP (z out of the fingers, y the way they open): middle, and the way it faces.
-# Just outside the hand's plastic in the robot's model; no holder for them is drawn yet.
-FACES = (((0.106, 0.030, -0.140), (1, 0, 0)), ((0.106, -0.030, -0.140), (1, 0, 0)), ((-0.030, 0.0, -0.130), (-1, 0, 0)),
-         ((0.040, 0.103, -0.125), (0, 1, 0)), ((0.040, -0.103, -0.125), (0, -1, 0)))
+# On the printed holders of robot/cad/handheld/hand_tags.py, which prints these numbers. They stay within the hand's outline in the model.
+FACES = (((0.0515, -0.036, -0.128), (1, 0, 0)), ((0.0515, 0.036, -0.128), (1, 0, 0)), ((0.0132, -0.0448, -0.128), (-1, 0, 0)),
+         ((0.0285, 0.06, -0.128), (0, 1, 0)), ((0.0285, -0.06, -0.128), (0, -1, 0)))
 HEADS = ((0.0, 0.0), (0.4, 0.2), (-0.4, 0.2), (0.0, 0.45))  # where the head looks: pan, tilt (rad)
 SPEED = np.array([0.15, 0.8, 0.8, 1.0, 1.0, 1.0])  # m/s of the lift, rad/s of the joints
 # what each number may be off by, 1 sigma: joint zeros; lean of the arm's foot about x and y, and its height; the same lean per N*m the arm

@@ -22,6 +22,7 @@ For whoever develops a new task. Checked against the code on 2 January 2027. Aft
 | --- | --- | --- |
 | Pictures with the faults of real depth cameras | [`robot/vision/camera.py`](../../robot/vision/camera.py) | All camera runs. Real light and lenses only with `HOMEBOT_LIGHT` |
 | A robot that goes by what it has seen | [`homebot/eyes.py`](../../homebot/eyes.py) for skills, [`belief.py`](../../robot/aharobot/belief.py) for scripts | Cat chores, floor, washing, dishes, dishwasher. Its arm joints are known exactly unless [`sim/stress`](../../sim/stress/README.md) says otherwise |
+| The map of a home, and where things are in it | [`robot/mapping`](../../robot/mapping/README.md), [`homebot/home_objects.py`](../../homebot/home_objects.py) | Whole simulated houses: [home mapping](home_mapping.md). Lasting names such as `toaster-1`, notes on what couldn't be moved; `rugs.py` says which floor is soft |
 | Where the robot stands | [`robot/vision/landmarks.py`](../../robot/vision/landmarks.py) | Most camera runs. Needs a map of the furniture |
 | Dishes: on a counter, in a rack, bowls, leaning cutlery | [`locate.py`](../../robot/vision/locate.py), [`racks.py`](../../robot/vision/racks.py), [`bowls.py`](../../robot/vision/bowls.py), [`leaning.py`](../../robot/vision/leaning.py) | Known shapes only |
 | Loose things of unknown shape | [`robot/vision/floor.py`](../../robot/vision/floor.py) | Floor chore only |
