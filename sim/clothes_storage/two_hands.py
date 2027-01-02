@@ -336,7 +336,8 @@ def plan(w, ctrl, spot, edges, tries=1000, seed=0):
                     way_there += path
                 lower = np.r_[DEEPER, np.zeros(len(prev) - 1)]
                 if ok:
-                    pl.aside = out_of_the_way(w, c2, d2, [x - low for x in way_there[1:-1] for low in (0 * lower, lower)], at_pose[0][1])
+                    going = [*way_there, *(x - lower for x in way_there[1:-1])]  # coming down and backing off count too
+                    pl.aside = out_of_the_way(w, c2, d2, going, at_pose[0][1])
                     if pl.aside is not None:
                         break
                 ok = False
