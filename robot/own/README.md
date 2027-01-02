@@ -39,6 +39,28 @@ All joint names are the same as before, so that chores, planning and the phone a
 
 The axes of joints 4, 5 and 6 cross in one point, the wrist's middle.
 
+## The simulated robot
+
+[`model.py`](model.py) builds it from boxes, rods and a few corner lists, with the base's shapes from [`robot/cad/mast`](../cad/mast) and the hand from [`robot/cad/belt_hand`](../cad/belt_hand).
+The arms' shapes are stand-ins until `robot/cad/arm` has its own. It has the names of joints, motors, cameras and bodies that the chores use.
+
+- As a robot of its own: `--robot own`, or `own_tray` with the tray, in everything that takes the names in [`variants.py`](../aharobot/variants.py).
+- In place of `tall_onepost` everywhere, sizes written into the chores included: `HOMEBOT_OWN=1`. **Not the default yet:** the chores are being compared on both first.
+- `python robot/own/model.py` prints its weight and which of its parts can get in each other's way.
+
+**Estimated, not measured:** position gains, damping and rotor inertia of the motors, friction of the fingers (1.5, rubbery pads), and every weight marked as a budget.
+
+## Why two lifts
+
+One motor for both arms would be cheaper. Read from the chores' code and a few recorded runs, without simulating it:
+
+| One lift for both, and | What is lost |
+| --- | --- |
+| the left arm stays on its 45 cm post | Everything that two level hands do to one thing: the flexible sheet of the print bed, moving a chair, folding laundry, a garment laid into a drawer with two hands, big bowls |
+| no post, both arms level | The high shelves: shoulders end at 1.74 m instead of 2.19 m. Dishes go to shelves at 1.55 and 1.83 m, which were chosen for the high arm |
+
+Chores that use one hand at a time need neither, but the idle arm would rise and fall with the working one and have to stay clear of everything at each height.
+
 ## Where the numbers come from
 
 - **Kept because chores count on them:** joint names, zeros, ranges, the reach from the wrist to the fingertips (190 and 72 mm), heights. These say what the robot does, not what its parts look like.
