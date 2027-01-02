@@ -916,6 +916,11 @@ class AhaRobotSim(Robot):
                     del left[h]
         return not left
 
+    def fold_narrow(self) -> bool:
+        """Arms in front of the robot, so that it is about as wide as its base: for driving by hand, where nobody plans the way through a door."""
+        shapes = narrow.shapes(self)
+        return shapes is None or self._fold_arms(shapes)
+
     def _plan_arm_to(self, hand, q) -> bool:
         from planning import ArmPlanner  # robot/aharobot (OMPL)
 
