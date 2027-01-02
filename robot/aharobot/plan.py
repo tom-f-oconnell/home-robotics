@@ -81,8 +81,9 @@ class Plan:
         if np.abs(d.ctrl[self.base]).max() > 0.002:
             self._told = d.time
         n = lim.HOLD_N if d.time - self._told > 0.3 else 0.0
-        self.m.dof_solimp[self.bd, :2] = 0.9999  # stiff: with the usual 0.9 it gives way by 4 mm/s under 100 N
-        self.m.dof_frictionloss[self.bd] = n, n, n * 0.24
+        m = self.m if self.ctrl.belief is None else self.ctrl.belief.m  # the real wheels, not those of the robot's own copy
+        m.dof_solimp[self.bd, :2] = 0.9999  # stiff: with the usual 0.9 it gives way by 4 mm/s under 100 N
+        m.dof_frictionloss[self.bd] = n, n, n * 0.24
 
     def _mount_feels(self):
         """The arm whose load cells read MOUNT_TRIP (or MOUNT_TRIP_SLOW) less than 0.3 to 1 s ago while it comes down, or None. What the arm's own movement adds

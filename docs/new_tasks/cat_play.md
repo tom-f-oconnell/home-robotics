@@ -233,8 +233,12 @@ really holds on (layout 2) is still given slack as before.
 With that fix, two more layouts ran by camera with the whole plan (6e6ec3e):
 
 - **Layout 1 passed every step and every final check:** 8 catches, string at most 3.0 N (0.7 lbf), wand back 3 mm from its place, at most 1 N (0.2 lbf) added by the robot.
-- **Layout 5 passed every final check, but the base moved 14 cm during play** (5 is allowed). The simulated wheel lock gave way by about 4 mm/s whenever the cat pushed. It is stiffer since c3220e7:
-  0 to 4 mm with exact positions. Not rerun by camera yet.
+- **Layout 5 passed every final check, but the base moved 14 cm during play** (5 is allowed).
+- **Layout 1, run again with a stiffer wheel lock (1463551), did the same:** 13 cm, and every final check passed.
+
+The cause was in the simulation. By camera the robot works on its own copy of the scene, and the safety plan locked only the copy's wheels, so the real ones gave way whenever the cat pushed.
+A steady push of 100 N (22 lbf) for 3 s moved the base by 10 cm. Now it moves less than 2 mm, by camera as with exact positions. So in every earlier camera run with the whole plan
+the base was easier to push than it should have been.
 
 Layout 0 with the whole plan (d5bf04c) passed every final check too, but the rod's tip came down to 0.23 m (0.45 allowed) and moved at 2.0 m/s (1.87 allowed). The robot had misjudged how far the
 rod was turned in its hand, by 20 degrees and more: in pictures of 640 x 360 the thin end of the rod drops out. For the rod it now takes pictures of 1280 x 720, two a second. On the
