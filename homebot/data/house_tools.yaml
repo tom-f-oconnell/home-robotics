@@ -70,12 +70,21 @@ items:
     kind: container
     location: {room: unknown, place: floor left of the printer table, frame: world, pos: [-0.60, -0.45, 0.0], known: true}
     opening: {center: [0.0, 0.0, 0.32], half_size: [0.15, 0.15]}
-    features:
-      # a bar across the top of the bin (would be a printed or bolted-on part): flexible
-      # sheets are bowed by pressing them down over it
-      bend_bar: {pos: [0.0, 0.0, 0.38], axis: [1, 0, 0], half_length: 0.15}
-    uses: ["finished prints wait here (sim stand-in for a parts tray)", "rubbish", "bar for flexing the steel sheet"]
+    uses: ["finished prints wait here (sim stand-in for a parts tray)", "rubbish"]
     sim_body: bin
+
+  - id: press_stand
+    name: Loose stand with a bar on top, for bowing sheets over
+    kind: fixture
+    location: {room: unknown, place: printer table right of the printer, frame: world, pos: [0.55, 0.13, 0.75], known: true}
+    size_m: [0.14, 0.24, 0.17]
+    mass_kg: 1.0
+    features:
+      # flexible sheets are bowed by pressing them down over the bar. Nothing holds the stand but its
+      # weight: press straight down, on both sides at once
+      bend_bar: {pos: [0.0, 0.0, 0.17], axis: [0, 1, 0], half_length: 0.12}
+    uses: ["bar for flexing the steel sheet"]
+    sim_body: press_stand
 
   - id: wipe_pad
     name: Lint-free wiping pad (with IPA) on its stand
