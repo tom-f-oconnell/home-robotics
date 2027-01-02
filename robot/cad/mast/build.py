@@ -134,7 +134,7 @@ def belt_parts(side, lift):
     out = {}
     m = S.MOTOR / 2
     face = -HALF - T
-    out["motor"] = ("bought", box(face - S.MOTOR_L, face, y - m, y + m, z - m, z + m) + cyl_x(S.MOTOR_PILOT / 2, face, face + 1.6, y, z) + cyl_x(5, face, face + 24, y, z))
+    out["motor"] = ("bought", box(face - (S.MOTOR_L_LEFT if side > 0 else S.MOTOR_L), face, y - m, y + m, z - m, z + m) + cyl_x(S.MOTOR_PILOT / 2, face, face + 1.6, y, z) + cyl_x(5, face, face + 24, y, z))
     out["coupling"] = ("bought", cyl_x(10, -34, -6, y, z) - cyl_x(5, -35, -5, y, z))
     out["shaft"] = ("bought", cyl_x(5, -19.5, 62, y, z))
     out["pulley"] = ("bought", cyl_x(S.PULLEY_R - 0.6, x0 - 1, x1 + 1, y, z) + cyl_x(S.FLANGE_R, x0 - 2.5, x0 - 1, y, z) + cyl_x(S.FLANGE_R, x1 + 1, x1 + 2.5, y, z)

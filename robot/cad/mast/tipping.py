@@ -49,7 +49,7 @@ def parts(plates=S.PLATES):
         "belts and cables on the mast": (0.9, (0, 0, mid)),  # e
         "mast top, idlers, head, camera, light": (1.6, (0, 0, 1.85)),  # e
         "foot plates, shafts, bearings": (2.2, (0, 0, 0.15)),  # c and e
-        "two lift motors": (3.6, (-0.10, 0, S.MOTOR_Z / 1000)),  # m, 1.8 each
+        "two lift motors": (4.1, (-0.11, 0, S.MOTOR_Z / 1000)),  # m, 1.8, and e, 2.3 with the brake
         "struts and bracket": (0.9, (-0.23, 0, 0.42)),  # c
         "frame": (0.85 * (2 * S.RAIL_L + 2 * S.CROSS_L) / 1000 + 1.49 * S.CROSS_L / 1000 + 0.9, (-0.27, 0, 0.16)),  # m, and e for the joints
         "drive wheels": (2 * S.WHEEL_KG, (0, 0, S.WHEEL_R / 1000)),  # e

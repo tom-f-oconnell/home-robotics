@@ -40,3 +40,13 @@ def test_nothing_touches():
     from robot.cad.mast import build, cover
     build.check()
     assert min(gap for gap, *_ in cover.room()) > 0
+
+
+def test_left_arm_stays_up_with_any_one_part_gone_bad():
+    """Motor 30% weak, or relay stuck, or brake worn out, with 1.5 kg in the hand and little friction."""
+    from sim.safety import lift_own as q
+
+    for fault in ({}, {"weak": 0.7}, {"stuck": True}, {"brake": 0.0}):
+        *_, end = q.fall((q.LEFT + q.HAND, 3.0, 0.3, 1.49, {**q.BRAKED, **fault}))
+        assert end < 0.3, fault
+    assert q.LEFT == pytest.approx(own.on_carriage("l") + own.mass.carriage, abs=0.02) and q.RIGHT == pytest.approx(own.on_carriage("r") + own.mass.carriage, abs=0.02)

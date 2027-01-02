@@ -26,7 +26,7 @@ About **$200 in parts** before shipping and tax, part of it estimated ([list](#p
 | Pet in or on the base | The real frame is open from below and above, with the wheels inside. In simulation a cat's body dropped on it stayed there in 25 of 60 tries, and in 45 to 47 of 60 on the flat carrying tray | Cover with skirts and a steep roof: 1 to 4 of 60 |
 | Arm comes down on a pet | Pushes with 172 N (39 lbf) and keeps pushing | Lift motors turned down to 80 N (18 lbf), a soft strip with switches under each arm: about 8 N (1.8 lbf), then it backs off |
 | Base drives into a pet or a shin against a wall | 200 N (45 lbf) for as long as the wheels push. At 0.3 m/s the first hit on a shin is over 600 N (135 lbf) | Sprung skirt with switches that check themselves, 0.18 m/s |
-| Power lost | Arms probably fall 1.5 m in about a second | Relay and resistors on each lift |
+| Power lost | Arms probably fall 1.5 m in about a second | Relay and resistors on each lift, and a [brake on the left one](../sim/safety/README.md#our-own-base-a-brake-on-the-left-lift), which carries more |
 | Pet inside a machine | [Two cats trapped in washing machines](https://pmc.ncbi.nlm.nih.gov/articles/PMC2920156); the kitten died | Look inside, shut the door, look around for pets, then start |
 | String | Swallowed string can [cut through the gut](https://vcahospitals.com/know-your-pet/foreign-body-in-cats) | The wand goes away after every game, and a person is told if it can't |
 | Tipping over | With the [battery and one 9 kg (20 lb) set of weights](base-layout.md) in the base it tips at a slope of 14 degrees with both arms stretched out and loaded. With 30 kg (66 lb) low in the base, 72 N (16 lbf) sideways at 1.5 m tipped it | Keep the weight in the base. Arms in and low while driving. Nobody leans on it, and no small children alone with it |
@@ -113,6 +113,7 @@ The plan needs four more things for these numbers to hold:
 - **The base stops when its wheels turn at less than half the speed asked for 0.3 s.** That is the second line behind the skirt.
 - **The arm has no second line.** Its stepper motor can't feel what it pushes. So the three switches of each strip go on two separate inputs, and before every chore each arm presses its strip against a fixed stop: if a switch doesn't answer, the robot doesn't start.
 - **An arm without power rests on what is under it:** 22 N (4.9 lbf) for the empty right arm and up to 47 N (11 lbf) for the left one with 1.5 kg (3.3 lb), until somebody lifts it. Lift motors with a brake don't help a pet that is already under it.
+- **The left lift also has a brake,** in its motor. So a weak motor or a stuck relay no longer lets the loaded arm drop: by calculation it stops within 3 cm. A button next to the emergency stop opens the brake, to free whatever is under the arm. The robot tests both lifts at every start. [How, and what else was compared](../sim/safety/README.md#our-own-base-a-brake-on-the-left-lift).
 
 ### Feeling a touch in the lift instead of switches
 

@@ -131,14 +131,15 @@ With both hands working at a counter, a table or the floor, the arms hide 4 to 5
 | Square tube, 6061-T6, 3 x 3 x 1/8 in, 6 ft, the mast. OnlineMetals, product 18020, $12.24 a foot | 1 | $73 | Seen |
 | **Order first:** [HGR20 rails, 2,000 mm, two with four HGH20CA blocks](https://www.vevor.com/linear-guide-rail-c_10531/vevor-linear-rail-guide-kit-hgr20-2pcs-2000-mm-78-74-inch-linear-motion-rails-and-4pcs-bearing-slide-blocks-anti-rust-and-high-precision-kit-for-diy-cnc-routers-lathes-mills-3d-printers-p_010347443641). In stock on 2027-01-02 | 1 set | $130 | Seen |
 | Two small lever switches, the lifts' home position | 1 set | $7 | Est. |
-| [NEMA 23 stepper, 3 N·m, 4.2 A, 10 mm shaft](https://www.omc-stepperonline.com/nema-23-stepper-motor/e-series-nema-23-bipolar-1-8deg-3-0-nm-425oz-in-4-2a-57x57x113mm-4-wires.html) (23HE45-4204S), from the US warehouse | 2 | $55 | Seen |
+| [NEMA 23 stepper, 3 N·m, 4.2 A, 10 mm shaft](https://www.omc-stepperonline.com/nema-23-stepper-motor/e-series-nema-23-bipolar-1-8deg-3-0-nm-425oz-in-4-2a-57x57x113mm-4-wires.html) (23HE45-4204S), from the US warehouse, right lift | 1 | $28 | Seen |
+| [NEMA 23 stepper with a spring brake, 4.2 A, 10 mm shaft](https://www.omc-stepperonline.com/nema-23-stepper-motor-4-2nm-594-77oz-in-with-24v-4-5w-electromagnetic-brake-23hs45-4204d-b280) (23HS45-4204D-B280), left lift. From China, so duty and freight come on top | 1 | $52 | Seen |
 | HTD 5M pulley, 15 teeth, 10 mm wide, 10 mm bore | 2 | $24 | Seen |
 | HTD 5M belt, 10 mm, polyurethane, 2 x 3.7 m; two smooth idlers on M8; two rigid 10 to 10 mm couplings; two KFL000 bearings | 1 set | $59 | Est. |
 | 2020 bar, 600 mm (2), M6 rod ends, 2 left-hand and 2 right-hand if you can | 1 set | $27 | Est. |
 | 6.5 in hoverboard motors with hall sensors, 36 V, used, from eBay | 2 | $80 | Seen, $24 to $40 each |
 | 1/4 in 6061 plate and 1 x 2 in bar, small tube, 10 mm rod, steel bar, plywood | 1 set | $103 | Est., uncut |
 | M4 to M8 screws, nuts and T-nuts, corner brackets | 1 set | $45 | Est. |
-| **Total** | | **about $680** | |
+| **Total** | | **about $700** | |
 | [Rear axle](../rear_axle/README.md) and its casters, [weight plates](../../../BUYING_GUIDE.md#frame-wheels-and-head), battery strap | | as before | |
 
 **What it replaces:** the two belt slides, the wheel motors and forks, all profile, and the braces, $540 before freight, or about $650 with the 40% duty on the $280 of it that only Chinese shops sell. So the price is
@@ -148,7 +149,7 @@ about the same, as far as estimates can tell. What changes is that nothing has t
 
 - **Used wheel motors** are as good here and $80 instead of $210 to $290 for new ones. A hoverboard motor's magnets and bearings wear little; check that it turns smoothly and that the hall sensors answer.
 - **Saw and drill the plates yourself** instead of a cutting shop: only the two foot plates have to line up with each other, so drill them clamped together.
-- **Don't save on:** the front bearings, the struts, the weight plates, and the relays and resistors that slow a falling arm.
+- **Don't save on:** the front bearings, the struts, the weight plates, the left lift's brake, and the relays and resistors that slow a falling arm.
 - **One lift for both arms** would save about $80 to $130 (estimated) but isn't worth it: the hands would always be 45 cm apart in height, or level and unable to reach a 72 in shelf. Loaded, both arms
   weigh 9.5 kg (21 lb) on one belt, which is more than the relay and resistors can slow (about 63 N / 14 lbf), so it would need a real brake, about $33.
 - **A smaller battery** saves nothing useful:
@@ -167,14 +168,14 @@ about the same, as far as estimates can tell. What changes is that nothing has t
 2. **Wheels.** Bolt an axle clamp to each wheel plate, push the motor's axle in and close the clamp. Each plate is held by one T-nut in the side rail and two screws into the front beam's end.
 3. **Mast.** Lay the tube on a table. Clamp a rail to one face, 60 mm above the tube's lower end and 3 mm behind the face's middle, and line it up with the tube's edge within 0.2 mm all along. Drill and tap M5 through its holes, a few at a time, from the middle outwards.
    Do the other side the same way. The blocks must run with one finger.
-4. **Foot.** Put the sleeves inside the tube and bolt the two foot plates on, with the spacer at the bottom. The front plate carries the two bearings, the back one the motors.
+4. **Foot.** Put the sleeves inside the tube and bolt the two foot plates on, with the spacer at the bottom. The front plate carries the two bearings, the back one the motors, the one with the brake on the left.
 5. **Lift drives.** Coupling, pulley and shaft go between the plates. A lever switch on a printed angle sits below each rail, so that the carriage presses it at its lowest place. The pulley sits 26 mm in front of the mast's middle, so half the belt runs inside the tube.
 6. **Carriages and belts.** Screw a plate to its two blocks. Lay the belt round the pulley, up the tube, over the idler, and clamp both ends to the block on the carriage. Push the idler's bolt up in its slot until the belt gives about 15 mm when you press halfway up with 0.5 kg (1.1 lb), then tighten. That is about 130 N (29 lbf).
 7. **Stand it up.** Bolt the back foot plate to the front beam with four M8 T-nuts. Hold the mast while you fit both struts, then turn their rod ends until a level says plumb both ways. Lock the nuts.
 8. **Rear axle,** as on [its page](../rear_axle/README.md): its two bearings sit on the rear and middle beams. Screw the steel bar under its bearing plate.
 9. **Battery and weight plates.** Bend the two hangers and hang them between front and middle beam, then floor, cleat, battery and strap. Two weight plates go on the inside of each side rail on a long M8 bolt with a T-nut and a wide washer.
 10. **Boards, wiring, cover.** Then the head: the socket slides into the top of the mast with the pan servo in it.
-11. **Before an arm goes on:** lift each carriage to the top by hand, hold it, switch the power off, and load it with 5 kg (11 lb) and something soft below, to see that the relay slows it.
+11. **Before an arm goes on:** lift each carriage to the top by hand, hold it, switch the power off, and load it with 5 kg (11 lb) and something soft below, to see that the relay slows it. On the left one, hold the brake's button for that, then let go of it: the brake has to stop it.
 
 ![The base from behind](../../../docs/img/mast_base.png)
 ![The lifts' drive](../../../docs/img/mast_foot.png)
@@ -186,6 +187,7 @@ about the same, as far as estimates can tell. What changes is that nothing has t
 | --- | --- |
 | Front board, between the mast and the battery | Computer, 12 V converter, motor board, fuse block, stop relay and base relay |
 | Left rear board | Lift drivers, the two lift relays and their resistors |
+| Next to the emergency stop | Push button that opens the left lift's brake while it's held |
 | Right rear board | ESP32 for the cover's switches, current sensor |
 | Back of the mast, 30 to 37 cm up, under the roof | Main battery switch |
 | Back of the mast, 1.05 m up | Emergency stop |
@@ -194,8 +196,8 @@ about the same, as far as estimates can tell. What changes is that nothing has t
 | Cover | 13 switches, front and rear cameras: [safety plan](../../../docs/safety.md). The roof needs a hump where the struts go through |
 
 - **Cables to the head** go up inside the tube, between the belts, in a sleeve tied to the back wall. Cables to the arms hang in a loop from the top, as before.
-- **Resistors when power goes:** 4.7 ohm slows either arm to 0.2 m/s, loaded. **Little is to spare with the left arm:** if its motor is 15% weaker than its data sheet, the arm falls with 1.5 kg (3.3 lb) in the hand, unless the lift has about 9 N (2.0 lbf) of friction
-  (seals, belt and bearings may give 5 to 10, a guess). Hence step 11. If it falls there, take a stronger motor.
+- **When the power goes,** the relays and 4.7 ohm let the right arm sink at 0.15 m/s, loaded, and a brake in the left lift's motor stops that arm within 3 cm. The left arm is the heavier one with its post, and on the relay alone it would fall with a motor 15% weaker than its data sheet.
+  With the brake, one part gone bad isn't enough to drop it. [What was compared](../../../sim/safety/README.md#our-own-base-a-brake-on-the-left-lift), and the test the robot should do at every start.
 
 ## What is different from before
 

@@ -95,7 +95,8 @@ T-shirt Seen_8 and Seen_0 pass, long trousers Seen_8 and Seen_5 pass and Unseen_
   (read off a figure's axis; what it was rubbed on isn't clear) and 0.51 to 0.65 for [woven bandages on themselves](https://www.degruyterbrill.com/document/doi/10.2478/aut-2019-0050/pdf). So 0.25 is on the slippery side.
 - **The T-shirt's second turn failed on cloth** (adult56b_top_tall, fold 8): the left hand closed on 136 points, lifted 48 and had 9 left at the drop. On such a light corner the hand also
   pushes the edge up to 5 cm ahead of itself. `--second-bite 0.02` opens again, goes 2 cm further in and closes once more; off by default, not yet tried on cloth.
-- **With the camera (`--eyes`), without cloth:** the T-shirt passes from flat (24.7 x 28.4 cm, 90% filled). From the table's short end the head looks twice, because one picture ends 1.2 m away.
+- **With the camera (`--eyes`), without cloth:** the T-shirt passes from flat (24.7 x 28.4 cm, 90% filled). The trousers pass from a strip already turned over twice
+  on cloth (20.6 x 34.0 cm, 87% filled); from flat their lengths were right until the last turn, where this check had piled the layers 88 cm high (fixed since, not yet repeated from flat). From the table's short end the head looks twice, because one picture ends 1.2 m away.
 - **Kept for scoring, not to be looked at on cloth before:** T-shirts Seen_5 and Unseen_0, long trousers Seen_2, Seen_7 and Unseen_1, all with `--seed 7`. The folds are tuned on Seen_8.
 
 LeHome's garments are doll-sized. `garments.load(..., size="adult")` scales the same meshes to a men's L
