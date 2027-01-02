@@ -31,6 +31,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import cv2
 import mujoco
 import numpy as np
 
@@ -547,6 +548,7 @@ def hand_y(w, ctrl, q):
 def pressing(w):
     """N with which the closed fingers press on the garment being put away. On the robot, the
     lift's and the arm's motor currents would have to tell; here it is the simulator's contact force."""
+    w = getattr(w, "real", w)
     m, d, total, f = w.m, w.d, 0.0, np.zeros(6)
     parts = {"garment", *(f"garment_{i}" for i in range(1, dr.SEGMENTS))}
     for i in range(d.ncon):
@@ -606,6 +608,73 @@ class Press:
             self.feel()
 
 
+def still_to_go(w, ctrl, spot, tr):
+    """How far (m) the garment in the drawer still has to go to the back, from the head camera's picture; or None."""
+    size = dr.TYPES[w.kind][0]
+    d = w.d
+    at = [float(d.qpos[w.m.joint(j).qposadr[0]]) for j in ("base_x", "base_y", "base_yaw")]
+    th_ = sys.modules["two_hands"]
+    th_.stand_firm(w, None)
+    arms = [th_.raised(d.qpos[ctrl.qadr[s]], 0.12, ctrl, s) for s in (S, Holder.side)]
+    th_.play(ctrl, [tuple(arms)], 1.0)  # out over the drawer's front, not into it
+    g.drive_base(ctrl, at[0], CLEAR_Y, at[2], clear_y=None)
+    out = [np.r_[q[0], sg * 1.5, 0.0, rest[3:]] for q, sg, rest in zip(arms, (-1, 1), (w.rest_right, w.rest_left))]  # as for learning where things go
+    if n := th_.swing(w, ctrl, *out, 1.5):
+        tr.notes.append(f"arms were close to something when making way for the camera ({n})")
+    f = w.sight.photo.see(w.sight.bd)
+    th_.swing(w, ctrl, *arms, 1.5)
+    g.drive_base(ctrl, *at, clear_y=None, speed=0.25)
+    th_.stand_firm(w, at)
+    got = where_in_drawer(f, w.drawer_pose(spot.drawer)[0], w.sight.looks_like, size, spot)
+    tr.result.setdefault("fold_match", []).append(round(got[2], 2))
+    return float(spot.pos[1] - got[1]) if got[2] < 0.5 else None
+
+
+def from_above(f, points):
+    """Colour without brightness, and a little of the brightness, of the picture at `points` (..., 3) of the room: (..., 4)."""
+    from drawer_eyes import hue_of
+
+    uv = f.project(points.reshape(-1, 3)).astype(np.float32).reshape(*points.shape[:-1], 2) - 0.5
+    hue, light = hue_of(np.ascontiguousarray(f.rgb))
+    return cv2.remap(np.dstack([hue, 0.25 * np.log(light + 8)]).astype(np.float32), uv[..., 0], uv[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def grid(size, step=0.005):
+    """Points on the top of a fold, from its middle: x, y."""
+    return np.stack(np.meshgrid(*(np.arange(-v / 2 + step / 2, v / 2, step) for v in size[:2]), indexing="ij"), -1)
+
+
+def where_in_drawer(f, o, like, size, spot):
+    """(x, y, misfit) of the middle of the fold just laid at about `spot`, in the drawer's frame `o`: where the picture looks most like it did on the
+    table (`like`, from_above of grid(size)). What the drawer's front hides isn't counted."""
+    step, z = 0.005, spot.z + size[2]
+    p = grid(size)
+    xs, ys = np.arange(-dr.IN_W / 2, dr.IN_W / 2, step), np.arange(-dr.IN_D / 2, dr.IN_D / 2, step)
+    G = np.stack([*np.meshgrid(xs, ys, indexing="ij"), np.full((len(xs), len(ys)), z)], -1)
+    I = from_above(f, G + o)  # noqa: E741
+    eye = f.pos - o
+    k = (-dr.IN_D / 2 - eye[1]) / (G[..., 1] - eye[1] + 1e-9)
+    seen = eye[2] + k * (z - eye[2]) > dr.WALL_H + 0.01  # the line of sight passes over the drawer's front
+    best = (np.inf,)
+    for yaw in np.radians(np.arange(-9, 10, 3)):
+        c, s = np.cos(yaw), np.sin(yaw)
+        q = p @ np.array([[c, s], [-s, c]])
+        for x in np.arange(spot.pos[0] - 0.05, spot.pos[0] + 0.051, 0.01):
+            for y in np.arange(spot.pos[1] - 0.15, spot.pos[1] + 0.041, step):
+                a = np.round((q + [x - xs[0], y - ys[0]]) / step).astype(int)
+                ok = (a >= 0).all(-1) & (a < [len(xs), len(ys)]).all(-1)
+                a = np.where(ok[..., None], a, 0)
+                ok &= seen[a[..., 0], a[..., 1]]
+                if ok.mean() < 0.4:
+                    continue
+                d = (I[a[..., 0], a[..., 1]] - like)[ok]
+                d[:, 3] -= np.median(d[:, 3])  # another light
+                e = float(np.minimum(np.linalg.norm(d, axis=-1) / 0.3, 1).mean())
+                if e < best[0]:
+                    best = e, x, y
+    return best[1], best[2], best[0]
+
+
 def drag_back(w, ctrl, spot, tr, qs):
     """The closed right hand drags the garment to the back, again and again until it is there."""
     press = Press(w, ctrl)
@@ -616,7 +685,15 @@ def drag_back(w, ctrl, spot, tr, qs):
     for n in range(6):
         # How far it still has to go. A camera would tell; here it's the simulator, with
         # an error of about 0.7 cm.
-        left = o[1] + spot.pos[1] - body_points(w)[:, 1].mean() + rng.normal(0, 0.007)
+        if getattr(w, "sight", None):
+            left = full  # at first it's where the hands laid it
+            if n:
+                left = still_to_go(w, ctrl, spot, tr)
+                tr.result.setdefault("saw_left_cm", []).append(None if left is None else round(100 * left, 1))
+                if left is None:
+                    break
+        else:
+            left = o[1] + spot.pos[1] - body_points(w)[:, 1].mean() + rng.normal(0, 0.007)
         if left < 0.01:
             break
         part = min(1.0, (left + 0.01) / full)  # the last part of the same stroke
@@ -731,7 +808,32 @@ def judge(w, spot, before, tr):
     return bool(inside and off < 0.04 and turn < (15 if w.style == "flat" else 25) and flat and top < dr.WALL_H + 0.01 and moved < 0.03)
 
 
-def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, from_fold=False, shelf=False, arranged=False, stays=False, fold=None):
+def size_of(kind, spot):
+    return dr.TYPES[kind][0 if spot.style == "flat" else 1]
+
+
+def OVER(size):  # noqa: N802
+    return min(dr.OVERHANG, 0.4 * size[1])
+
+
+def look_first(w, seed, view, spot, on_step=None):
+    """(what the robot believes, its controller): it has found its own place, and knows the drawer from when it learnt where things go."""
+    from tray_eyes import Sight
+    from vision.camera import Camera
+
+    sight = Sight(w, seed)
+    sight.deep = Camera(sight.bm, "head_cam", seed=seed)
+    sight.expect_on_table(size_of(w.kind, spot), OVER(size_of(w.kind, spot)))
+    b = sight.world
+    ctrl = al.Controller(b.m, b.d, on_step=on_step and (lambda *_: on_step(w.m, w.d)))
+    ctrl.run(0.5)
+    sight.since = 9.0  # it has only a rough idea where it is: look whatever the way driven
+    sight.eyes(ctrl)
+    sight.put_items(spot.drawer, view.seen)
+    return b, ctrl
+
+
+def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, from_fold=False, shelf=False, arranged=False, stays=False, fold=None, eyes=False):
     """fold: (width, length, thickness, kg) of the piece to put away, if not the usual one of its kind; what's in the drawers stays as it is."""
     warnings.filterwarnings("ignore")
     tr = Trial(robot, seed, kind)
@@ -742,7 +844,7 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
     look = dr.World(seed, robot, home=home, gripper=gripper)
     look.reset(base=sm.LOOK_BASE)
     sm.arms_aside(look)
-    smap = sm.learn(look)
+    smap = sm.learn(look, eyes=seed if eyes else None)
     if arranged:  # every fold is stored with its folded side in front, so there is nothing to read off the clothes, which can go wrong
         for h in smap.homes.values():
             h.facing = "front" if h.style == "flat" else h.facing
@@ -750,6 +852,9 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
     if spot is None:
         tr.stage, tr.notes = "choose spot", [why]
         return tr
+    if eyes and spot.on == "stack":  # single points of the depth picture are up to 2 cm off; the top of the stack as a whole isn't
+        tops = [x.top for x in smap.views[spot.drawer].seen if x.type == kind and np.abs(x.centre - spot.pos).max() < 0.06]
+        spot.z = min([spot.z, *(max(tops) + 0.003 for _ in tops[:1])])
     # the hand should end at the near side, or at whichever side is freer; if the wrist or the
     # base would hit something that way, take the other edge or open the drawer less far
     edges = ("spine", "open")
@@ -764,19 +869,27 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
         return tr
     w.stays = stays
     w.reset(base=(0.0, CLEAR_Y, np.pi / 2))
+    if eyes:
+        w = look_first(w, seed, smap.views[spot.drawer], spot)[0]
+        w.sight.opened[spot.drawer] = dr.OPEN
+        w.sight._places()
     ctrl = al.Controller(w.m, w.d)
     g.close_gripper(ctrl, S)  # as it will be with the garment in it
-    w.open_now(spot.drawer)
+    if not eyes:
+        w.open_now(spot.drawer)
     both = plan = None
     if two:
         import two_hands as th
 
         rest = w.rest_left = w.d.qpos[ctrl.qadr["l" if S == "r" else "r"]].copy()
+        rest_right = w.d.qpos[ctrl.qadr[S]].copy()
         both, st = th.plan(w, ctrl, spot, edges)
         if both is None:
             tr.notes.append(f"one hand, because with two: {st}")
         else:
             tr.result["plan_tries"] = st["tries"]
+    if eyes and both is None:
+        return tr  # only two hands go by the camera
     if both is None:
         plan, st = plan_place(w, ctrl, spot, hold, edges)
     if both is None and plan is None:
@@ -789,15 +902,34 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
         lies = (r.uniform(-0.05, 0.05), r.uniform(0.06, 0.18), np.radians(r.uniform(-6, 6)))
     if shelf:  # the fold's edge lands on the shelf, 4 to 9 cm in front of the table top: folds of real garments vary that much
         lies = (lies[0], -min(r.uniform(0.04, 0.09), 0.5 * dr.TYPES[kind][0 if spot.style == "flat" else 1][1]), lies[2])
+    if eyes:  # the fold isn't quite where it was planned for
+        r = np.random.default_rng([seed, list(dr.TYPES).index(kind)])
+        lies = (r.uniform(-0.02, 0.02), -OVER(size_of(kind, spot)) + r.uniform(-0.01, 0.01), np.radians(r.uniform(-4, 4)))
     w = dr.World(seed, robot, kind, home, held=edge, gripper=gripper, lies=lies, shelf=shelf)
-    w.reset(base=(0.0, CLEAR_Y, np.pi / 2))
-    ctrl = al.Controller(w.m, w.d, on_step=on_step)
+    w.reset(base=(dr.TABLE_X - 0.05, -0.62, np.pi / 2) if eyes else (0.0, CLEAR_Y, np.pi / 2))  # by camera: at the table, as after folding
+    if eyes:
+        w, ctrl = look_first(w, seed, smap.views[spot.drawer], spot, on_step)
+        empty = w.sight.picture_empty()
+        off = w.sight.find_on_table(empty)
+        if off is None:
+            tr.stage, tr.notes = "look at the fold", ["can't see the fold"]
+            return tr
+        th.shift_pick(w, both, off)
+        size, (p, R) = size_of(kind, spot), w.sight.on_table  # what it looks like from above, to know it again in the drawer
+        xy = grid(size)
+        top = np.concatenate([xy + [0, size[1] / 2 - size[1] / dr.SEGMENTS / 2], np.full((*xy.shape[:2], 1), size[2] / 2)], -1)
+        w.sight.looks_like = from_above(w.sight.photo.see(w.sight.bd), p + top @ R.T)
+    else:
+        ctrl = al.Controller(w.m, w.d, on_step=on_step)
+    truth = getattr(w, "real", w)
     if both:
-        w.rest_left = rest
+        w.rest_left, w.rest_right = rest, rest_right
     ctrl.run(0.5)
     if not open_drawer(w, ctrl, spot.drawer, tr):
         return tr
-    before = (others(w), w.d.qpos[w.m.joint(f"drawer{spot.drawer}").qposadr[0]])
+    before = (others(truth), truth.d.qpos[w.m.joint(f"drawer{spot.drawer}").qposadr[0]])
+    if eyes:  # not quite as far out as planned for
+        both.base = both.base + [0, dr.OPEN - w.sight.opened[spot.drawer], 0]
     t0 = w.d.time
     if from_fold and not (free_edge(w, ctrl, tr) if shelf else pull_out(w, ctrl, tr)):
         return tr
@@ -806,16 +938,19 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
     if not (th.pick(w, ctrl, tr, both) if both else pick(w, ctrl, tr)):
         return tr
     tr.result.update(edge=edge, spot=[round(float(v), 3) for v in (*spot.pos, spot.z)], style=spot.style, facing=spot.facing, on=spot.on)
-    slides = w.m.dof_frictionloss[w.m.joint(f"drawer{spot.drawer}").dofadr[0]]
+    slides = truth.m.dof_frictionloss[w.m.joint(f"drawer{spot.drawer}").dofadr[0]]
     if stays:
-        w.m.dof_frictionloss[w.m.joint(f"drawer{spot.drawer}").dofadr[0]] = STAYS_N
+        truth.m.dof_frictionloss[w.m.joint(f"drawer{spot.drawer}").dofadr[0]] = STAYS_N
     put = th.place(w, ctrl, spot, tr, both) if both else place(w, ctrl, spot, tr, plan)
-    w.m.dof_frictionloss[w.m.joint(f"drawer{spot.drawer}").dofadr[0]] = slides
+    truth.m.dof_frictionloss[w.m.joint(f"drawer{spot.drawer}").dofadr[0]] = slides
     if not put:
         return tr
     ctrl.run(0.5)
-    ok = judge(w, spot, before, tr)
+    ok = judge(truth, spot, before, tr)
     closed = close_drawer(w, ctrl, spot.drawer, tr)
+    if eyes:
+        closed = closed and truth.d.qpos[truth.m.joint(f"drawer{spot.drawer}").qposadr[0]] < 0.03
+        tr.result |= {k: v for k, v in w.sight.summary().items() if "tray" not in k}
     tr.result["closed"] = bool(closed)
     if shelf:
         t0 = w.d.time
@@ -849,7 +984,7 @@ def job(a):
 
             tr = tray_put.run(robot, seed, kind, on_step, eyes, arranged)
         else:
-            tr = run(robot, seed, kind, on_step, hold, gripper, two, from_fold, shelf, arranged, stays, fold)
+            tr = run(robot, seed, kind, on_step, hold, gripper, two, from_fold, shelf, arranged, stays, fold, eyes)
     except Exception as e:  # a crash is a failed trial, not the end of the batch
         import traceback
 

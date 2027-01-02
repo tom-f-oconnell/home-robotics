@@ -66,6 +66,7 @@ class Sight(belief.Belief):
         self.tray = m.body("tray").id if real.tray else None
         self.garment = m.body("garment").id if real.kind else None
         self.tray_at = self.in_hand = self.on_tray = None  # the tray in the room; in the hand, if that holds it; the garment on it
+        self.on_table = None  # without a tray: (position, axes) of the garment's first plate on the table or where the hand left it; None: told
         self.log, self.last_look = [], -1.0
         bm.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_MIDPHASE  # boxes get other sizes in put_items
         w = self.world = copy.copy(real)
@@ -85,12 +86,12 @@ class Sight(belief.Belief):
     def close(self):
         self.eyes.close()
 
-    def _fold(self, mid, yaw):
-        """(position, axes) of the garment's first plate in the tray's frame, for a fold whose middle is at `mid`."""
+    def _fold(self, mid, yaw, rests=dr.TRAY_T):
+        """(position, axes) of the garment's first plate in the tray's frame, for a fold whose middle is at `mid`. rests: how high it lies."""
         _, l, t = self.size
         c, s = np.cos(yaw), np.sin(yaw)
         x, y = np.asarray(mid) + (l / 2 - l / dr.SEGMENTS / 2) * np.array([s, -c])
-        return np.array([x, y, dr.TRAY_T + t / 2]), np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
+        return np.array([x, y, rests + t / 2]), np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
 
     def _places(self):
         if not getattr(self, "_ready", False):
@@ -109,6 +110,18 @@ class Sight(belief.Belief):
                 bd.qpos[a:a + 7] = [*(o + p), np.cos(yaw / 2), 0, 0, np.sin(yaw / 2)]
         if self.tray is None:
             belief.kinematics(self.bm, bd)
+            if self.on_table is not None:
+                if self.nth[self.garment] in self.held:
+                    p, R = self.hand()
+                    if self.in_hand is None:  # just closed on it
+                        self.in_hand = R.T @ (self.on_table[0] - p), R.T @ self.on_table[1]
+                    self.on_table = p + R @ self.in_hand[0], R @ self.in_hand[1]
+                else:
+                    self.in_hand = None
+                self._set(self.garment, *self.on_table)
+                for j in GARMENT:
+                    bd.qpos[m.joint(j).qposadr[0]] = 0
+                belief.kinematics(self.bm, bd)
         else:
             if self.nth[self.tray] in self.held:
                 belief.kinematics(self.bm, bd)
@@ -259,20 +272,45 @@ class Sight(belief.Belief):
 
     def find_garment(self, empty):
         """Where the fold lies on the tray (its middle and turn in the tray's frame), from what differs from `empty`."""
+        best = self._find_fold(empty, self.tray_at, [0, dr.TRAY_BEYOND - dr.turned_size(self.size, self.world.tray)[1] / 2, dr.FACING[self.world.tray]], dr.TRAY_T)
+        if best:
+            self.on_tray = self._fold(best[1][:2], best[1][2])
+            self._places()
+        return best
+
+    def expect_on_table(self, size, over):
+        """A fold of this size is thought to lie square to the table, `over` beyond its front edge."""
+        self.size = size
+        self.usual = np.array([dr.TABLE_X, dr.TABLE_Y - over + size[1] / 2, 0.0])
+        self.on_table = self._fold(self.usual[:2], 0.0, dr.TABLE_Z)
+        self._places()
+
+    def find_on_table(self, empty):
+        """Where the fold lies on the table: how far from where it was expected (x, y, turn), or None. Notes how wrong that is."""
+        T = np.array([0, 0, dr.TABLE_Z]), np.eye(3)
+        best = self._find_fold(empty, T, self.usual, 0.0)
+        if best is None:
+            self.log.append(dict(fold="not seen"))
+            return None
+        self.on_table = self._fold(best[1][:2], best[1][2], dr.TABLE_Z)
+        self._places()
+        err = belief.move(self.E, self.d.xpos[self.garment])[:2] - self.on_table[0][:2]  # beside the robot, which is what counts
+        self.log.append(dict(fold=[round(1e3 * float(v), 1) for v in err]))
+        return best[1] - self.usual
+
+    def _find_fold(self, empty, T, q0, rests):
         f = self.photo.see(self.bd)
         h, w = f.depth.shape
-        T = self.tray_at
         sx, sy, t = self.size
 
         def outline(q):
             """Pixels (n, 2) of the fold's hull with its middle at q[:2], turned by q[2]."""
             c, s = np.cos(q[2]), np.sin(q[2])
             box = np.array([[x, y, z] for x in (-sx / 2, sx / 2) for y in (-sy / 2, sy / 2) for z in (0, t)])
-            p = np.c_[box[:, 0] * c - box[:, 1] * s + q[0], box[:, 0] * s + box[:, 1] * c + q[1], box[:, 2] + dr.TRAY_T]
+            p = np.c_[box[:, 0] * c - box[:, 1] * s + q[0], box[:, 0] * s + box[:, 1] * c + q[1], box[:, 2] + rests]
             return cv2.convexHull(f.project(T[0] + p @ T[1].T).astype(np.float32))[:, 0]
 
-        depth = dr.turned_size(self.size, self.world.tray)[1]
-        q0 = np.array([0, dr.TRAY_BEYOND - depth / 2, dr.FACING[self.world.tray]])
+        q0 = np.array(q0, float)
         uv = outline(q0)
         lo, hi = np.maximum(uv.min(0) - 60, 0).astype(int), np.minimum(uv.max(0) + 60, [w, h]).astype(int)
         cut = slice(lo[1], hi[1]), slice(lo[0], hi[0])
@@ -298,11 +336,7 @@ class Sight(belief.Belief):
                 best = new[0], np.array(new[1])
             else:
                 step = step / 2
-        if best[0] > 0.15:
-            return None
-        self.on_tray = self._fold(best[1][:2], best[1][2])
-        self._places()
-        return best
+        return best if best[0] <= 0.15 else None
 
     # ------------------------------------------------------------------ the drawer
     def find_drawer(self, i, about=dr.OPEN, sd=0.015):
@@ -325,6 +359,7 @@ class Sight(belief.Belief):
         own = [float(np.hypot(*l["after"][:2])) for l in self.eyes.log if "at" in l and l["sure"]]
         two = lambda v: [round(float(np.median(v)), 1), round(float(max(v)), 1)] if v else None  # noqa: E731
         return dict(tray_looks=len(seen), tray_not_seen=sum(l.get("tray") == "not seen" for l in self.log), tray_mm=two(seen), own_place_mm=two(own),
+                    fold_mm=next((l["fold"] for l in self.log if "fold" in l), None),
                     unsure=sum(not l["sure"] for l in self.eyes.log if "at" in l), drawer_mm=[l["off_mm"] for l in self.log if "drawer" in l])
 
 
