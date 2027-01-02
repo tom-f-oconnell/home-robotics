@@ -129,6 +129,13 @@ def test_one_clear_look_beats_many_vague_ones_and_a_guess_says_so():
     assert not things.where(f, "litter box") or not things.where(f, "litter box").entry(1)["location"]["known"]
 
 
+def test_a_low_basket_is_no_litter_box():
+    words = {k: things.WANTED[k] for k in ("litter box", "laundry basket")} | {"box": (("x",), 0.0, 9.0)}
+    hit = lambda x, top, p: dict(k=0, box=np.zeros(4), p=np.array(p), lo=np.array([x, 0, 0]), hi=np.array([x + 0.5, 0.4, top]), edge=False, far=1.5)  # noqa: E731
+    f = things.gather([hit(0, 0.23, [0.6, 0.45, 0.4]), hit(3, 0.42, [0.25, 0.1, 0.5])], words, list(words), things.WANTED)
+    assert things.where(f, "litter box").pos[0] > 3 and things.where(f, "laundry basket").pos[0] < 1
+
+
 def test_a_flat_thing_is_seen_by_its_colour_and_a_board_joint_is_not():
     cam = camera()
     d = picture_of([], cam, rng=np.random.default_rng(2))

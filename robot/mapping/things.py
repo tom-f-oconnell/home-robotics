@@ -40,8 +40,9 @@ WANTED = {
 HEIGHT = {"litter box": (0.0, 0.4), "cat bowls": (0.0, 0.2), "knife block": (0.5, 1.6), "laundry basket": (0.0, 0.7), "toilet": (0.1, 0.8),
           "dishwasher": (0.1, 0.9), "folding table": (0.2, 0.9), "dresser": (0.1, 1.0), "bed": (0.1, 0.9), "sink": (0.3, 1.2)}
 # How high its top is (m). A dishwasher is made to fit under a worktop, so its top is at 0.82 to 0.88 m; by its looks alone the
-# detector calls a plain grey one a trash can or a fridge.
-TOP = {"dishwasher": (0.72, 0.95), "fridge": (1.1, 2.3), "trash can": (0.15, 0.8), "litter box": (0.08, 0.65)}
+# detector calls a plain grey one a trash can or a fridge. The household's litter box is a covered one, 0.42 m high: by looks it is
+# a "box", and a low laundry basket is the better "litter box". For another litter box, put its own height here.
+TOP = {"dishwasher": (0.72, 0.95), "fridge": (1.1, 2.3), "trash can": (0.15, 0.8), "litter box": (0.32, 0.52), "folding table": (0.62, 0.85)}
 # A thing with its top there and this long a side on the floor plan (m; the longer one, turned by up to 45 degrees) is likelier to be one
 FITS = {"dishwasher": (0.5, 0.95), "litter box": (0.38, 0.75)}
 LIKE = 1.6
@@ -199,8 +200,8 @@ def _same(a, b, slack=0.12):
     return float(np.prod(hi - lo) / min(va, vb) * (min(va, vb) / max(va, vb)) ** 0.33)
 
 
-def gather(hits, words, names, wanted) -> list:
-    """Sightings of the same place put together, strongest first."""
+def _places(hits) -> list:
+    """Sightings of the same place put together."""
     groups = []
     for h in sorted(hits, key=lambda h: -h["p"].max() * (0.6 if h["edge"] else 1)):
         best = max(groups, key=lambda g: _same(g, h), default=None)
@@ -211,8 +212,13 @@ def gather(hits, words, names, wanted) -> list:
             best["lo"], best["hi"] = np.median([x["lo"] for x in whole], 0), np.median([x["hi"] for x in whole], 0)
         else:
             groups.append(dict(lo=h["lo"], hi=h["hi"], hits=[h]))
+    return groups
+
+
+def gather(hits, words, names, wanted) -> list:
+    """What stands where, strongest first."""
     out, scores = [], []
-    for g in groups:
+    for g in _places(hits):
         size = float(np.max((g["hi"] - g["lo"])[:2]))
         # the four clearest looks, and how much they say for each name on average. Adding up the best looks for each name on its own
         # made a hamper seen fifty times a certain litter box, a certain bin and a certain hamper at once
