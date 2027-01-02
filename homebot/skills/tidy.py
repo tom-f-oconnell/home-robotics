@@ -153,6 +153,16 @@ def _held(ctx: Context, item: str):
     return next((h for h, it in ctx.memory.get("held", {}).items() if it == item), None)
 
 
+def fold_way_out(ctx: Context, enough: int = 300) -> bool:
+    """Boxed in only because of how far the arms stick out (beside a doorway it drove through with them folded): fold them again."""
+    r, held = ctx.robot, carried_bodies(ctx)
+    if r.navigator is None or r.navigator.count(r, held) >= enough:
+        return False
+    with r.folded(held) as fold:
+        ok = fold is not None and fold.navigator.count(r, fold.carried) >= enough
+    return ok and r._fold_arms(fold.shapes, held)
+
+
 def arm_for_driving(ctx: Context, hand: str, enough: int = 300):
     """Fold the empty arm. If the folded arm leaves the base boxed in where it stands (between
     furniture an elbow can be what sticks out), use the drawn-in shape it carries things in instead."""
@@ -165,7 +175,7 @@ def arm_for_driving(ctx: Context, hand: str, enough: int = 300):
     shape = r.carry_shape(hand)
     if shape is not None and r.shape_arm(hand, shape, 1.0) and nav.count(r) <= first:
         r.fold_arm(hand)
-    if nav.count(r) < enough:
+    if nav.count(r) < enough and not fold_way_out(ctx):
         r.back_out()
     ctx.note("boxed in", places_folded=first, places_now=nav.count(r))
 
@@ -180,6 +190,8 @@ def raise_until_free(ctx: Context, hand: str, enough: int = 300):
     start = z = r.tcp_pose(hand)[0][2]
     while now < enough and r.raise_hand(hand, 0.1):
         now, z = nav.count(r, carried_bodies(ctx)), r.tcp_pose(hand)[0][2]
+    if now < enough and fold_way_out(ctx, enough):
+        now = nav.count(r, carried_bodies(ctx))
     if first < enough:
         ctx.note("held thing boxed in", places=first, places_now=now, raised_m=round(float(z - start), 2))
 
@@ -292,7 +304,7 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
         options = [{"xy": c["pos"][:2], "yaw": float(np.arctan2(c["R"][1, 1], c["R"][0, 1])), "z_low": c["pos"][2], "z_high": c["pos"][2] + 0.25,
                     "cost": (80 if choosy else 12) * (c["cost"] - near[0]["cost"])} for c in near]
         plan = r.plan_down(hand, options, ignore=item_bodies(ctx, item), carried=carried_bodies(ctx), stats=stats, floor_points=_floor_points(ctx, item))
-        if plan is None and r.back_out():  # it stands so close to something that no way out is clear
+        if plan is None and (fold_way_out(ctx) or r.back_out()):  # it stands so close to something that no way out is clear
             plan = r.plan_down(hand, options, ignore=item_bodies(ctx, item), carried=carried_bodies(ctx), stats=stats, floor_points=_floor_points(ctx, item))
         if plan is None:
             ctx.note("no place to stand", item=item, **{k: str(v) for k, v in stats.items()})
@@ -460,7 +472,7 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
             bodies = []  # a cable end that brushes over the table does no harm; don't let it rule out every place
         stats = {}
         plan = r.plan_down(hand, options, ignore=item_bodies(ctx, item), carried=carried_bodies(ctx), stats=stats, floor_points=_floor_points(ctx, item), avoid=avoid)
-        if plan is None and not avoid and r.back_out():  # boxed in where the last step ended
+        if plan is None and not avoid and (fold_way_out(ctx) or r.back_out()):  # boxed in where the last step ended
             plan = r.plan_down(hand, options, ignore=item_bodies(ctx, item), carried=carried_bodies(ctx), stats=stats, floor_points=_floor_points(ctx, item))
         if plan is None:
             ctx.note("no place to put it from", item=item, where=label, places=len(goals), **{k: str(v) for k, v in stats.items()})

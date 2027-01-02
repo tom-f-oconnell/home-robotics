@@ -607,6 +607,7 @@ class _Button:
         self.last = None
         self.home = None
         self._line = []  # joint values from in front of the button onto it
+        self.way = None  # the way to the button, while it is on it
 
     def _poses(self, choice, back):
         p, R = self.ctx.world.pose(self.item)
@@ -650,10 +651,12 @@ class _Button:
                 blocked += 1
                 continue
             self.known[key] = choice
+            self.way = path
             self._play(path)
             with control.section("letting go of the spray button"):
                 got = self._push(choice, seconds)
             self._play(path[::-1])  # back the way it came: the mop has not moved, so it is still clear
+            self.way = None
             if got > 0:
                 return got, choice
             self.why[choice] = "pushed, but the button did not go down"
@@ -757,6 +760,14 @@ class _Button:
                 if room(np.asarray(a) + u * np.subtract(b, a)) < need:
                     return True
         return False
+
+    def back_off(self):
+        """Ended on the way to the button or back: first back along that way, past the arm that holds the mop."""
+        if self.way is not None:
+            way, self.way = np.array(self.way), None
+            q = np.array([self.r.d.ctrl[a] for a in self.r.ctrl.aids[self.side]])
+            k = int(np.argmin(np.abs(way - q).max(axis=1)))
+            self._play([q, *way[:k + 1][::-1]])
 
     def fold(self):
         """The free arm in over the front of the base, where it clears the sides of a doorway and a wall beside the base,
@@ -1079,6 +1090,7 @@ def mop_floor(ctx, item: str = "swiffer_wetjet", hand: str = "right", rounds: in
         safe.pop("mop", None)
         if not pole.holds():
             return
+        button.back_off()
         button.fold()
         pole.at, pole.shift = pole._measure(), np.zeros(2)
         if ctx.world.pose(item)[0][2] < mop.joint_h + 0.02:

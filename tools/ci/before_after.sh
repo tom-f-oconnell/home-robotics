@@ -13,6 +13,8 @@ one() {
   esac > $O/log 2>&1
   echo "exit $? after $(( $(date +%s) - a )) s" >> $O/log
 }
+# the first run makes the files that all runs share (the dishes' shapes), so nothing else starts before they are there
+if [ $T = dishwasher_loading ]; then (cd /tmp/new; timeout 90 python -W ignore sim/dishwasher_loading/scripts/full_load.py --seeds $1 > /dev/null 2>&1); fi
 for S in "$@"; do one old $S & one new $S & done; wait
 python - <<'P'
 import glob, json, os
