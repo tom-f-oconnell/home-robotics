@@ -243,7 +243,10 @@ the base was easier to push than it should have been.
 Layout 0 with the whole plan (d5bf04c) passed every final check too, but the rod's tip came down to 0.23 m (0.45 allowed) and moved at 2.0 m/s (1.87 allowed). The robot had misjudged how far the
 rod was turned in its hand, by 20 degrees and more: in pictures of 640 x 360 the thin end of the rod drops out. For the rod it now takes pictures of 1280 x 720, two a second. On the
 same recorded views it was then 0.1 to 1.5 degrees off in a fresh look, instead of up to 8.5. In one live game (layout 0, play only) half the readings were within 1 degree, the worst was 5.6 off, and
-the tip stayed above 0.53 m. Whole runs with this are under way.
+the tip stayed above 0.53 m.
+
+**Layout 0 then passed every step and every final check** with the whole plan (1463551): tip never below 0.62 m and at most 1.35 m/s, 3 catches, string at most 3.0 N (0.7 lbf), wand back 3 mm from its place.
+This cat never touched the robot. In layouts 0 and 1 the wrist motor carried 0.59 of its limit above its load at rest, where 0.45 was aimed for. That is only noted, because a real wrist motor may differ.
 
 Blind spot: no camera sees the floor beside the back corners of the base. A cat sat there unseen for about 50 s in one run.
 
