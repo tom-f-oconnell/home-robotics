@@ -330,13 +330,20 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
             r.move_down_up(hand, plan, pos[2] + 0.30, 0.8)
             r.fold_arm(hand)
             continue
-        if r.tcp_pose(hand)[0][2] > pos[2] + 0.08 + 0.015:  # it stands on something, which isn't where it was thought to be: no pressing on
+        blocked = False
+        for above, secs in ((0.08, 0.0), (0.02, 0.6)):  # the last bit slowly: the hand dips a little as it stops
+            if secs:
+                r.move_down_up(hand, plan, pos[2] + above, secs)
+            short_by = float(r.tcp_pose(hand)[0][2] - pos[2] - above)
+            if short_by > 0.015:  # it stands on something, which isn't where it was thought to be: no pressing on
+                ctx.note("something under the hand", item=item, short_mm=round(1000 * short_by))
+                blocked = True
+                break
+        if blocked:
             log.append({"why": "something under the hand"})
-            ctx.note("something under the hand", item=item, short_mm=round(1000 * float(r.tcp_pose(hand)[0][2] - pos[2] - 0.08)))
             r.move_down_up(hand, plan, pos[2] + 0.35, 1.0)
             r.fold_arm(hand)
             continue
-        r.move_down_up(hand, plan, pos[2] + 0.02, 0.6)  # the last bit slowly: the hand dips a little as it stops
         err = r.move_down_up(hand, plan, pos[2], 0.4, goal=pos[:2])
         gap = r.close_gripper(hand)
         if E:

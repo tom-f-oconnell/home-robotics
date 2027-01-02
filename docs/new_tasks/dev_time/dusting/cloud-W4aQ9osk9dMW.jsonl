@@ -80,3 +80,7 @@
 {"t": "2027-01-02T02:18:06Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d4223153-7223", "step": "varied", "wall_s": 945.7, "cpu_s": 1052.0, "exit": 1}
 {"t": "2027-01-02T02:18:08Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d4145201-6634", "step": "varied", "wall_s": 1856.9, "cpu_s": 3262.1, "exit": 1}
 {"t": "2027-01-02T02:18:17Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d430cc2d-7457", "step": "varied", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 2.0}
+{"t": "2027-01-02T02:29:55Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d430cc2d-7457", "step": "varied", "wall_s": 697.7, "cpu_s": 768.8, "exit": -15}
+{"t": "2027-01-02T02:29:55Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d43b71c2-8082", "step": "varied", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 2.8}
+{"t": "2027-01-02T02:29:55Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d43b71c5-8083", "step": "varied", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 2.8}
+{"t": "2027-01-02T02:38:10Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d43b71c2-8082", "step": "varied", "wall_s": 495.4, "cpu_s": 526.0, "exit": -15}

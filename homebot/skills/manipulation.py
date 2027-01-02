@@ -1350,6 +1350,10 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
     hp, hR = r.tcp_pose(hand)
     arrived, legs, backed = True, None, False
     js = None if back else r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008)
+    stood = False  # it has found the stand that the tool goes into
+    if js is not None and "stand" in loc and sees(ctx):  # no drive needed, so it looks from here
+        stood = ctx.world.stand_by_fixed(loc["stand"])
+        js = r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008) if stood else None
     for _ in range(3):
         if js is not None:
             break
@@ -1377,9 +1381,18 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
             js = plan.joint_targets
         if fail:
             return fail
-        if not back and "stand" in loc and sees(ctx) and ctx.world.stand_by_fixed(loc["stand"]):  # its home is where the stand is
-            js = r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008)
-            continue
+        if not back and "stand" in loc and sees(ctx):  # its home is where the stand is
+            if ctx.world.stand_by_fixed(loc["stand"]):
+                stood, js = True, r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008)
+                continue
+            if not stood and back_out(ctx):  # what it holds hides the stand: a look from further back, and there again
+                stood = ctx.world.stand_by_fixed(loc["stand"])
+                ctx.note("put back: looked for the stand from further back", stand=loc["stand"], found=stood)
+                if stood:
+                    js = None
+                    continue
+            elif not stood:
+                ctx.note("put back: its stand doesn't show well enough", stand=loc["stand"])
         if back or "on" not in loc or not sees(ctx):
             break
         moved, turned = look_again(ctx, loc["on"])
