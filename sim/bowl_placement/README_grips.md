@@ -7,6 +7,20 @@ Why bowls are hard: they are 15 to 17 cm wide, so the stock hand can't close acr
 
 **Recommended: two stock hands with larger printed pads, and a printed stand in the rack.** That did as well as two wider hands or better, and needs no new rails.
 
+**Newest test, with stricter rules:** any two parts of the robot touching fails the run, the finished three-bowl stand, lower friction (0.35 to 0.8), two layouts not used before, at 0a8c6cd on 2027-01-02.
+
+| Two stock hands, bowls in the stand | Friction 0.8 | 0.5 | 0.35 | All |
+| --- | --- | --- | --- | --- |
+| Larger flat pads | **22 of 22** | **21 of 22** | 21 of 23 | **64 of 67** |
+| Plain stock fingers | 18 of 24 | 19 of 24 | **23 of 24** | 60 of 72 |
+
+- Five more bowls with larger pads weren't scored: their runs hit the time limit. All were of the white, roundest kind, which is also behind all three misses (10 of 13, against 10 of 18 with plain fingers).
+  Twice the bowl went in well, but the arm then had no way to take it out past the rack; once it found no way in.
+- Plain fingers mostly push the bowl away as they close and run out of tries. Two of their 24 runs had the robot touch itself.
+- The wider hand has no fair score here yet. The simulated base now stands firm, as a real one would, and the hand wasn't centring itself on the bowl. That is being fixed.
+
+**The first test, all ways on the same layouts (8 to 12).** It didn't check whether the robot touched itself.
+
 **Each score is bowls that made the whole trip, of 40**: 4 kinds of bowl, 5 layouts, 2 bowls each. Friction is between finger and bowl: 1.5 is clean rubber on dry glaze,
 0.5 a slippery wet bowl. The real value hasn't been measured.
 

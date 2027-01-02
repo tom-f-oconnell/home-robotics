@@ -617,7 +617,10 @@ def seats_in_stand(chk, k, shape, o, t, h, x, y) -> dict:
     m, d, b = chk.m, chk.d, chk.m.body(f"bowl_{k}").id
     for j in range(chk.n):
         P.put(m, d, j, np.array([3.0 + j, 3.0, 1.0]), np.eye(3))
-    P.put(m, d, k, P.lower(m, d, k, o[:2] + [x, y], R := P.attitude(t, h), shape.h, o[2] + 0.30), R)
+    top = P.lower(m, d, k, o[:2] + [x, y], R := P.attitude(t, h), shape.h, o[2] + 0.30)
+    if top is None:  # something is in the way right above, such as the upper rack
+        return {}
+    P.put(m, d, k, top, R)
     P.run(m, d, 1.0)  # it finds its own place
     rest, R = P.pose(m, d, k)
     out, least = {}, {}
