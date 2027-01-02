@@ -51,7 +51,8 @@ class Mop:
     set_down_angles: float = math.radians(13)  # the hand can only reach that far out within this much of straight ahead
     near: float = 0.66  # the last sweeps pull the head in to about here (pulling cannot jam)
     spray: tuple = (1.50, 0.24)  # how far from the shoulder a spray lands, and half its width there
-    short: float = 0.07  # the head ends up this much short of where a stroke aims (the handle gives in the fingers)
+    short: float = 0.025  # the head may end up this much short of where a stroke aims, after the robot has looked and leant further
+    past: float = 0.05  # ...or this much past it: kept in mind for wet floor and carpet
     carry: tuple = (0.07, 0.42, -0.30, 0.28)  # what is in front of the base while driving (x0, x1, y0, y1)
     lead: float = 0.50  # how far the hand may go past a stroke's angle to bring the head round to it (rad)...
     swing: tuple = (math.radians(-74), math.radians(41))  # ...but never beyond these angles
@@ -397,7 +398,7 @@ class FloorPlanner:
         self.st_node = np.array(self.st_node)
 
     def _wets_soft(self, base, ang, far) -> bool:
-        return self.soft.any() and bool(self.soft[self.stroke_cells(base, Stroke(ang, 0.50, far + self.mop.short), shrink=-0.08)].any())
+        return self.soft.any() and bool(self.soft[self.stroke_cells(base, Stroke(ang, 0.50, far + self.mop.past), shrink=-0.08)].any())
 
     def sprays(self, base, strokes) -> list:
         """Mop.spray_angles, without those that could land on carpet."""
@@ -410,7 +411,7 @@ class FloorPlanner:
         error, what the last sweeps drag in, and the spray, which lands beyond the strokes."""
         m, wet = self.mop, np.zeros(len(self.cells), bool)
         for q in strokes:
-            wet[self.stroke_cells(base, Stroke(q.angle, 0.50, q.far + m.short), shrink=-0.08)] = True
+            wet[self.stroke_cells(base, Stroke(q.angle, 0.50, q.far + m.past), shrink=-0.08)] = True
         for a in self.sprays(base, strokes):
             wet[self.stroke_cells(base, Stroke(a, 0.9, m.spray[0]), shrink=0.0, half=m.spray[1])] = True
         return wet

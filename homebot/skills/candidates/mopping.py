@@ -104,6 +104,13 @@ class _Pole:
         """Whether the pad lies on the floor, as far as the robot knows: for its finder and its record of wet floor."""
         self.ctx.memory.get("mop_state", {})["on_floor"] = yes
 
+    def head_out(self):
+        """How far the head is from the shoulder."""
+        x, y, yaw = self.r.base_pose()
+        c, s = np.cos(yaw), np.sin(yaw)
+        (sx, sy), p = self.mop.shoulder, self.ctx.world.pose(self.item)[0]
+        return float(np.hypot(p[0] - (x + c * sx - s * sy), p[1] - (y + s * sx + c * sy)))
+
     def head_angle(self):
         """Where the tool's far end is, as an angle about the shoulder."""
         self.look(LOOK_EVERY)
@@ -407,6 +414,15 @@ class _Pole:
         near = (m.hand_near, self.z(m.lean_at(m.set_down)), m.lean_at(m.set_down))
         out = far - m.length * np.sin(lean)
         free = self.go(ang, out, self.z(lean), lean, feel=True)
+        more = far
+        for _ in range(2):  # the handle gives in the fingers, so the head stays behind: lean further until it is there
+            self.look()
+            behind = far - self.head_out()
+            if not free or behind < 0.015:
+                break
+            more += min(behind, 0.08)
+            lean = np.arcsin(np.clip((more - out) / m.length, 0, np.sin(MOST_LEAN)))
+            free = self.go(ang, out, self.z(lean), lean, feel=True)
         self.go(ang, *near)
         return free
 
@@ -852,6 +868,7 @@ def look_over_room(ctx, sure_share: float = 0.75, far: float = 2.4):
                                     Check("most_furniture_found", len(found) >= 0.6 * len(names), found, None, "robot")], "look:")
 
 
+MOST_LEAN = np.radians(46)  # of the handle at the end of a stroke
 SOFT_ROOM = 0.03  # m the pad and the spray stay away from what may be carpet, on top of what the finder and the planner allow
 
 

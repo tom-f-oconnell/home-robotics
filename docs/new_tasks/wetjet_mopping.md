@@ -213,3 +213,18 @@ Layout 1 has not been run from start to end since the last fix. A short run ther
 - The simulated walls are 1 m high, so that one can look in. An arm higher than that could pass through them unnoticed. The pressing arm plans
   with full-height walls; the other moves do not. In the last two whole rooms (tall_onepost) nothing would have touched a full-height wall.
 - Plain colours and even light. No glare from a wet floor, and no clutter.
+
+## What is missing to use a map the robot made itself
+
+The robot can already [map a home](../../robot/mapping/README.md) by driving round it. Mopping still gets a drawn plan of the room. To use the robot's own map:
+
+| Needed by mopping | What the robot's map has | Missing |
+| --- | --- | --- |
+| The room as one area with its doorway, and dry floor outside it to wait on | One floor map of the whole home | Cutting out one room and its doorway |
+| Which floor is bare, to 5 cm | The same, 5 cm squares | Nothing |
+| How high and how low furniture reaches: the base stops at any of it, the mop's head (10 cm tall) only at what stands on the floor, the handle and arms at table tops | Only the highest thing above each square | The lowest as well, or a few layers of height |
+| Walls and furniture within 2 to 4 cm, for the strokes beside them | Typically 1 to 3 cm off, at worst 2 to 12 cm | A second look at each piece's edges from close by, or more room in the plan, which costs coverage |
+| Furniture of known shape, from which the robot finds its place within about 1 cm while it mops | It finds its place by the whole picture, within 5 to 12 cm | The edges of walls and door frames from the map as marks to go by |
+| Where the mop hangs | A register of things and their places | An entry for the mop's holder |
+
+The carpet finder needs no plan of the room, only which pixels show floor, which the map can tell. Carpets it finds could be kept on the map as floor to keep dry.
