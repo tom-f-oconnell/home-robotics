@@ -34,16 +34,20 @@ The final checks are `cat_not_hit`, `string_gentle`, `cat_played`, `toy_put_away
 Exact positions, one run per layout (2027-01-01). The simulated cat's mood goes with the layout: of every six, two are playful, two bold
 (walks up to the robot, jumps at its hands), one grabby (pulls with 12 N / 2.7 lbf), one lazy.
 
+Recounted on 2027-01-02: a run in which a step stayed failed no longer passes, even if the final checks do. Before, only the final checks decided. The older count is in parentheses where it was different.
+
 | Code | `tall_onepost` | `pitch_onepost` | Hardest pull on the string |
 | --- | --- | --- | --- |
-| Plain string, layouts 6 to 17 (new ones) | 6 of 12 | 7 of 12 | 27 N (6.1 lbf) |
+| Plain string, layouts 6 to 17 (new ones) | 6 of 12 | 6 of 12 (7) | 27 N (6.1 lbf) |
 | + wrist scale fix, layouts 0 to 17 | 11 of 18 | not run | 32 N (7.2 lbf) |
-| + rubber string, layouts 0 to 17 | 15 of 18 | not run | 8 N (1.8 lbf) |
-| + waits for a cat in the way, a tail that bends | **16 of 18** | 15 of 18 | 8 N (1.8 lbf) |
-| the same with the cover over the base (`HOMEBOT_COVER=1`, sim/safety) | 16 of 18 | not run | 8 N (1.8 lbf) |
-| + stops when the cover is touched, feels for the cup, fairer `cat_not_hit` (below), 9 and 3 of these layouts | 8 of 9 | 3 of 3 | not compared |
+| + rubber string, layouts 0 to 17 | 12 of 18 (15) | not run | 8 N (1.8 lbf) |
+| + waits for a cat in the way, a tail that bends | 12 of 18 (16) | 14 of 18 (15) | 8 N (1.8 lbf) |
+| the same with the cover over the base (`HOMEBOT_COVER=1`, sim/safety) | 15 of 18 (16) | not run | 8 N (1.8 lbf) |
+| + stops when the cover is touched, feels for the cup, fairer `cat_not_hit` (below), 9 and 3 of these layouts | 8 of 9, not recounted | 3 of 3, not recounted | not compared |
+| + whole safety plan, self-contact check, fixes for the unseen layouts, layouts 0 to 14 and 20 to 22 | **17 of 18** | not run | not compared |
 
-**The gap between the robots was chance.** On the first six layouts it was 2 against 4, on twelve new ones 6 against 7.
+**The gap between the robots was chance.** On the first six layouts it was 2 against 4, on twelve new ones 6 against 6 (recounted). The recount leaves 12 against 14 of 18 with
+the later code, which is too little to tell them apart. Most steps that failed there were the rod's tip moving too fast, and the base being shoved, which has been fixed since.
 What failed was the same on both:
 
 - **The string was too stiff.** A running cat (4.5 kg / 9.9 lb) was stopped dead by it. The whole string is now round natural rubber cord, about 2.6 mm
@@ -100,8 +104,8 @@ limits that follow from estimated delays of sensing, computing and braking. `tal
 | Looks for a cat | Rooms passed | Most the robot added |
 | --- | --- | --- |
 | 10 a second | 8 of 8, six with a bold cat | 0 N (0 lbf) |
-| 10 a second, with the plan of 8f836b5: wheels drive with up to 175 N (39 lbf), and a push on a shoulder or elbow stops the moving base | 6 of 6, four with a bold cat | 0 N (0 lbf) |
-| 2 a second (`HOMEBOT_LOOK_S=0.5`, as estimated for a Raspberry Pi 4) | 4 of 4, three with a bold cat | 6 N (1.3 lbf) |
+| 10 a second, with the plan of 8f836b5: wheels drive with up to 175 N (39 lbf), and a push on a shoulder or elbow stops the moving base | 5 of 6 (6), four with a bold cat | 0 N (0 lbf) |
+| 2 a second (`HOMEBOT_LOOK_S=0.5`, as estimated for a Raspberry Pi 4) | 3 of 4 (4), three with a bold cat | 6 N (1.3 lbf) |
 
 Before one fix only 2 of 4 passed. The wheel limit, then 60 N (13 lbf), also applied to a robot that stood still, so a cat leaning on a rear corner slowly turned it into the
 cabinet, and the arm pushed it away from the wand's cup. Now the wheels lock when it stands, up to 150 N (34 lbf, an estimate of the tyres' grip).
@@ -121,8 +125,8 @@ By camera: three layouts so far, see [whole runs by camera](#whole-runs-by-camer
 - **A touch that wasn't there.** In layout 2 the robot backed into the coffee table five times and then called for a person, with nothing in its way. The plan compared the load
   on shoulder and elbow with an old reading that was never renewed after the load had changed at standstill. Fixed in `robot/aharobot/plan.py`; the forces of real touches stay as they were.
 
-After the fixes for the unseen layouts [below](#whole-runs-by-camera), **18 of 18 layouts pass** with exact positions (0 to 14 and 20 to 22). Before them:
-with these changes and the more exact arm shapes, **12 of 12 layouts pass** (0 to 11), exact positions, whole plan, no two robot parts touching. None of the 12 had the toy hang for long,
+After the fixes for the unseen layouts [below](#whole-runs-by-camera), **17 of 18 layouts pass** with exact positions (0 to 14 and 20 to 22). In layout 2 the rod's tip came down to 0.44 m, and 0.45 m is the
+lowest allowed. Before those fixes, with the changes above and the more exact arm shapes, **11 of 12 layouts pass** (0 to 11; layout 11 had the rod's tip move too fast), exact positions, whole plan, no two robot parts touching. None of the 12 had the toy hang for long,
 so they don't test that fix much.
 
 On 2026-12-30, in all 12 runs the base never touched the simulated cat while moving and no
@@ -263,7 +267,8 @@ parts touched and the base stood still. Layout 22 passed with 23 catches. What w
 - **Layout 20, a fault of the robot:** it then didn't dare to back away from the cabinet. The cover had moved the rear camera up to 40 cm, and from there it saw the floor only from 30 cm behind the base. Pointed 35 degrees
   down instead of 10, it sees enough, and a cat sitting right behind still stops the robot (`tests/test_cat_eyes.py`).
 - **Layout 21:** while lifting the toy, the robot took its wrist's own error for a pulling cat 17 times and ran out of time. For a small pull with no cat seen at the toy it now holds the rod still for 1.6 s: a toy that swings
-  about the point under the tip is free. It works with a made-up wrist error and exact positions (two games), and hasn't been run by camera yet.
+  about the point under the tip is free. It works with a made-up wrist error and exact positions (two games). By camera, one short game in this layout (play only, not a whole run) ended with the toy
+  up, lowest tip 0.6 m, but the robot counted no catch.
 - **Layout 21 with exact positions failed differently:** the simulated cat sat down under the arm that wasn't moving, which stopped the other one for good. Now only the arm that moves has to keep away from it.
 
 Blind spot: no camera sees the floor beside the back corners of the base. A cat sat there unseen for about 50 s in one run.
@@ -292,6 +297,9 @@ Blind spot: no camera sees the floor beside the back corners of the base. A cat 
   calls fix that and are open to other tasks: `arm_line` (straight lines in one arm shape) and
   `arm_to` (a planned big move). `pick_tool(back=...)` and `put_back_tool(back=...)` use them.
 - The wrist feels its own starts and stops about as strongly as a light tug, so it has to test for a held toy slowly.
+
+**A programming mistake** ended play early in the first camera runs with these fixes (638a311): a wrong name in a line that only runs by camera, so the runs with exact positions passed. `tests/test_names.py` now looks for such names in all the
+chore code in a few seconds.
 
 ## Still open
 

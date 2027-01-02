@@ -268,6 +268,9 @@ def main():
         got = json.loads(log.read_text())
         rows, lost = recount(got["rows"], a.out, a.ok)
         print(f"{a.out.name}: {sum(r['passed'] for r in got['rows'])} of {len(rows)} counted as passed, {sum(r['passed'] for r in rows)} by today's rules")
+        blind = [r["seed"] for r in rows if not steps_of(a.out / f"seed_{r['seed']}", (a.out / f"seed_{r['seed']}/log").read_text(errors="replace"))[0]]
+        if blind:
+            print(f"  No steps found in the logs of seeds {blind}: a step that failed there can't be seen, so check these in another way")
         for r in rows:
             if r["seed"] in lost:
                 print(f"  seed {r['seed']}: {r['why']['check']}, {r['why'].get('step')}: {r['why'].get('detail') or ''}")

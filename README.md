@@ -41,7 +41,7 @@ closes its own fingers and holds things by friction.
 | [Clear a 3D printer's bed](docs/task-learning.md) | mostly | 5 of 6 layouts, with the stock robot | exact |
 | [Find its way in a home](robot/mapping/README.md) it has never seen | mostly | seven simulated houses: maps at least 99% of the floor it can reach in six; in the seventh a baseball bat in a doorway kept it out of over a third. Finds 49 of 69 things its chores need. Switched off and on, it knew its place within 12 cm in 47 of 48 tries (both designs) | by camera |
 | [Put folded clothes in drawers](sim/clothes_storage/README.md) | partly | 36 of 40 garments, if the drawers are [arranged for the robot](sim/clothes_storage/README.md#arranging-the-drawers-for-the-robot---arranged); 29 of 120 in ordinary ones | exact |
-| [Play with a cat](docs/new_tasks/cat_play.md) | mostly | 16 of 18 layouts, with a rubber cord in place of the string. By camera, two games so far: one passed every check, the other missed one by 3 cm | exact |
+| [Play with a cat](docs/new_tasks/cat_play.md) | mostly | 17 of 18 layouts, with a rubber cord in place of the string. By camera, 4 of 4 layouts used for fixing and 1 of 3 new ones | exact, and by camera |
 | [Fold clothes](sim/laundry_folding/README.md) in adult sizes | **not yet** | no garment has passed on simulated cloth | exact |
 
 ### Dishes

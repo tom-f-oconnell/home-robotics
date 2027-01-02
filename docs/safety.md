@@ -479,7 +479,7 @@ On top of the rules above.
 - **The tub for used rags rides on that tray,** so wiping counters is one of those chores. It is 12 x 11.5 cm and 7.5 cm high, with a handle the right hand lifts it by. Only damp rags go in, no open cleaning liquid. Two magnets or a shallow recess are planned to keep a pet from knocking it off; in simulation it is simply fixed there, so no holding force has been tested.
 
 **Does the cover get in the way?** Not for loading the simple dishwasher: `tall_onepost` got 27 of 30 items in, missing one bowl in each of three layouts, and it misses the same bowls without the cover.
-[Cat play](new_tasks/cat_play.md) passes 16 of 18 layouts with the first version of the cover and 16 of 18 without.
+[Cat play](new_tasks/cat_play.md) passes 15 of 18 layouts with the first version of the cover and 12 of 18 without (recounted: a failed step now fails the run).
 In the two that fail with it, the simulated cat wedges itself beside the base, once against a wall. So the robot should stand at least a cat's width (30 cm) from walls and furniture while it plays or waits; it doesn't do that yet.
 The newer cover is narrower at the back and goes with the [pivoting rear axle](../robot/cad/rear_axle/README.md), whose casters were moved inwards for it. The base is then 78 x 60 cm and turns in a 1.44 m circle, against 65 x 55 cm and 1.23 m bare.
 
