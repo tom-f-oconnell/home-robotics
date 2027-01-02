@@ -1,6 +1,6 @@
 # Developing a new task: instructions
 
-**Version 1.2, 2 January 2027.** For tasks started from now on. Change the version with every edit, since each task's log records it. The user may change anything here.
+**Version 1.3, 2 January 2027.** For tasks started from now on. Change the version with every edit, since each task's log records it. The user may change anything here.
 
 The aim is a chore that would plausibly work on the real robot, in as little time as possible. Work on `tall_onepost`. A stage ends at its "good enough", not when it's perfect.
 
@@ -51,6 +51,11 @@ The aim is a chore that would plausibly work on the real robot, in as little tim
 - **Pressing on other things,** with the arm or with what it holds: only reported for now (`HOMEBOT_CONTACT_LOG=FILE`), until each chore has its own limits.
 
 The cloth simulation of folding moves the arms itself and has the same check in `fold_garment.py`, but no batches or clips.
+
+## What counts as passed
+
+A run passes only if its final checks pass **and** no step stayed failed or crashed, even one with `"on_fail": "continue"`. A later try of the same step makes up for it, and so does a later step that says so with `"recovers": ["tidy"]`.
+`tools/batch.py` applies the same rule to scripts, by their log and notes. `python tools/batch.py --out FOLDER --recount` goes over an old batch again (with the same `--ok`, if it had one).
 
 ## Which runs to look at
 

@@ -27,7 +27,7 @@ closes its own fingers and holds things by friction.
 | [Load the dishwasher](sim/dishwasher_loading/README.md) from a full counter | **works** | 57 of 60 pieces, three layouts | by camera |
 | [Unload dishes](sim/design_study/README.md) onto high shelves | **works** | 32 of 32 dishes, three layouts. Filmed again on one of them, 10 of 11 | by camera |
 | [Put cutlery away](sim/design_study/README.md#a-slotted-basket-for-teaspoons---insert-3---sorted---wells-2026-12-31) in its drawer | partly | 17 of 25 pieces from a plain basket; 45 of 52 from a slotted, sorted one (40 of 52 plain on the same layouts) | by camera |
-| [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with [larger pads and a stand in the rack](sim/bowl_placement/README_grips.md#a-printed-stand-in-the-rack) | 64 of 72, all at low friction | exact |
+| [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with [larger pads and a stand in the rack](sim/bowl_placement/README_grips.md#a-printed-stand-in-the-rack) | 70 of 72, friction 0.35 to 0.8 | exact |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md#by-camera) | **works** | 2 of 2 runs on new layouts | by camera |
 | [Dose laundry detergent](sim/detergent/README.md) from a jug with a tap | **works** | 6 of 6 runs on new layouts | by camera |
 | [Wash its own fingers](sim/hand_washing/README.md), or slip covers on and off | **works** | Wash in two small tubs in the sink 6 of 6 layouts, on the counter 3 of 3, covers 9 of 9, most used while building. Germs aren't simulated | by camera |
@@ -41,7 +41,7 @@ closes its own fingers and holds things by friction.
 | [Clear a 3D printer's bed](docs/task-learning.md) | mostly | 5 of 6 layouts, with the stock robot | exact |
 | [Find its way in a home](robot/mapping/README.md) it has never seen | mostly | seven simulated houses: maps at least 99% of the floor it can reach in six; in the seventh a baseball bat in a doorway kept it out of over a third. Finds 49 of 69 things its chores need. Switched off and on, it knew its place within 12 cm in 47 of 48 tries (both designs) | by camera |
 | [Put folded clothes in drawers](sim/clothes_storage/README.md) | partly | 36 of 40 garments, if the drawers are [arranged for the robot](sim/clothes_storage/README.md#arranging-the-drawers-for-the-robot---arranged); 29 of 120 in ordinary ones | exact |
-| [Play with a cat](docs/new_tasks/cat_play.md) | mostly | 16 of 18 layouts, with a rubber cord in place of the string. By camera, two games so far: one passed every check, the other missed one by 3 cm | exact |
+| [Play with a cat](docs/new_tasks/cat_play.md) | mostly | 17 of 18 layouts, with a rubber cord in place of the string. By camera, 4 of 4 layouts used for fixing and 1 of 3 new ones | exact, and by camera |
 | [Fold clothes](sim/laundry_folding/README.md) in adult sizes | **not yet** | no garment has passed on simulated cloth | exact |
 
 ### Dishes
@@ -82,7 +82,7 @@ closes its own fingers and holds things by friction.
 <td width="50%" valign="top"><img src="docs/clips/wipe_counters.webp" width="100%" alt="The robot wipes a kitchen counter with two damp rags"><br><b>Wipe a kitchen counter</b>, exact positions (60x speed)<br>A soapy rag, then a plain damp one. Small things are moved aside and put back</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/clips/clear_print_bed.webp" width="100%" alt="Clear a 3D printer's bed: sheet off, print into the bin, sheet back, wipe"><br><b>Clear a 3D printer's bed</b>, exact positions (13x speed)<br>46 of 55 new room layouts passed every check. Most misses were an arm touching the table. [More](docs/new_tasks/clear_print_bed.md)</td>
+<td width="50%" valign="top"><img src="docs/clips/clear_print_bed.webp" width="100%" alt="Clear a 3D printer's bed: sheet off, print into the bin, sheet back, wipe"><br><b>Clear a 3D printer's bed</b>, exact positions (13x speed)<br>44 of 55 new room layouts passed every check. The most common miss was an arm touching the table (5 of 11). [More](docs/new_tasks/clear_print_bed.md)</td>
 <td width="50%" valign="top"><img src="docs/clips/tshirt_to_drawer.webp" width="100%" alt="The robot carries a folded T-shirt on a tray to a drawer"><br><b>Put a folded T-shirt in its drawer</b>, exact positions (sped up)<br>36 of 40 garments in drawers arranged for it, 29 of 120 in ordinary ones. This is one that worked; the garment here can't unfold</td>
 </tr>
 </table>
@@ -344,7 +344,7 @@ It opens to 18 cm instead of 12, with flat 3 x 5 cm pads. That takes more than n
 - **Drawback:** opened wide, the hand is at least 5 cm wider, which matters between dishes in a rack.
 
 **Is it needed?** Not in simulation. From the counter to the rack and on to a high shelf, over three levels of slipperiness, two stock hands with larger printed pads and a printed stand in the rack
-got 99 of 120 bowls there, two wider hands 92, and one of each 90. [Clips of each way and how it fails](sim/bowl_placement/README_grips.md). The [bowl test](robot/cad/handheld/bowl_test.md) will check the grip with real bowls.
+got 99 of 120 bowls there, two wider hands 92, and one of each 90. Since improved, the two stock hands got 70 of 72 on new layouts, at friction 0.35 to 0.8. [Clips of each way and how it fails](sim/bowl_placement/README_grips.md). The [bowl test](robot/cad/handheld/bowl_test.md) will check the grip with real bowls.
 Plates come out the same and cups load with either hand. Clothes give no clear reason either way: the wider hand carried
 7 of 12 folded towels and the stock one 5 of 12 ([run](docs/runs/release_1229/README.md)), which could be chance. With at least the extra 40 g and
 at most 37 N (8.3 lbf) instead of 40 N (9 lbf), shared by the two fingers, bowls and cups still load (4 bowls and 2 to 4 cups, one try each; see "Bowls with one

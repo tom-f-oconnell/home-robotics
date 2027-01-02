@@ -6,7 +6,7 @@
  "target": 0.8,
  "asked": 10,
  "ran": 10,
- "passed": 7,
+ "passed": 6,
  "stopped_early": null,
  "page": "failures_print_bed_tall_onepost_3.html",
  "groups": [
@@ -20,6 +20,16 @@
     77,
     78
    ]
+  },
+  {
+   "check": "sheet_bend_deg",
+   "step": "flex",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    76
+   ]
   }
- ]
+ ],
+ "recounted": "2027-01-02: a run with a failed step no longer counts as passed"
 }

@@ -246,3 +246,25 @@ def test_with_the_plan_a_standing_base_keeps_its_place_and_lets_go_to_drive(robo
     assert r.drive_to(-0.4, 0.0, 0.0)  # and it lets go to drive
     x = m.actuator("base_x").id
     assert m.actuator_forcerange[x][1] == 175.0 and m.dof_frictionloss[m.joint("base_x").dofadr[0]] in (0.0, 150.0)
+
+
+@pytest.mark.parametrize("cat_seen", (None, 1.0))
+def test_holding_the_rod_out_to_look_at_it_swings_it_there_and_back(cat_seen, monkeypatch):
+    """Only done by camera, so the runs with exact positions never get to these lines."""
+    from types import SimpleNamespace
+
+    from homebot.skills import play
+    from vision import aim
+
+    monkeypatch.setattr(aim, "turn_head", lambda *a: None)
+    import homebot.wand_eyes as wand_eyes
+    monkeypatch.setattr(wand_eyes, "head_angles", lambda *a: (0.0, 0.0))
+    asked, went = [], []
+    guard = None if cat_seen is None else SimpleNamespace(arm_speed=lambda hands=None: asked.append(hands) or cat_seen)
+    robot = SimpleNamespace(guard=guard, m=None, d=None, ctrl=None, tcp_pose=lambda h: (np.zeros(3), np.eye(3)), base_pose=lambda: (0, 0, 0), wait=lambda s: None)
+    ctx = SimpleNamespace(robot=robot, world=SimpleNamespace(pose=lambda i: (np.zeros(3), np.eye(3))))
+    W = SimpleNamespace(hand="right", item="cat_wand", tip_len=1.0, axis_h=None, look=lambda: None)
+    watch = SimpleNamespace(on_frame=SimpleNamespace(survey=lambda: True, unsure=False, frames=None, settled=False), _clear_of_arms=lambda *a: a)
+    assert play._look_held_out(ctx, W, watch, lambda az, el, z: went.append((az, el)), 0.2, 1.5, 0.9) == "held out"
+    assert min(e for _, e in went) == pytest.approx(np.radians(45)) and went[-1] == pytest.approx((0.2, 1.5))
+    assert set(asked) == (set() if guard is None else {("right",)})

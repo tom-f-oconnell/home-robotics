@@ -52,6 +52,7 @@
     },
     {
       "id": "tidy_again",
+      "recovers": ["tidy", "check"],
       "for_each": "left_over",
       "order": "nearest",
       "passes": 2,
