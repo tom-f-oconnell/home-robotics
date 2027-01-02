@@ -298,7 +298,7 @@ class Explorer:
     def go(self, pick, label="", most=40):
         """Drive to pick(routes) -> node, looking and planning again every half metre. most: steps, on top of what the length of the way takes."""
         freed, tried, hits = False, [], []
-        steps = far = 0
+        steps, far, roomy = 0, 0, True
         while steps < most + far:
             steps += 1
             st = self.redraw()
@@ -306,13 +306,14 @@ class Explorer:
             plain = st
             # first with a cell more round all that is loose: its place is a few cm off, and a sock's edge is thin. The last
             # only if it stands closer to something than it should
-            for grow, st in ((0.05, self.wider(plain)), (0.05, plain), (0.02, plain), (-0.02, plain)):
+            for grow, st in ([(0.05, self.wider(plain))] if roomy else []) + [(0.05, plain), (0.02, plain), (-0.02, plain)]:
                 if grow < 0 and r.s0 is not None:
                     continue
                 r = Routes(st, self.map, self.pose, self.b.body, grow)
                 k = pick(r) if r.s0 is not None else None
                 if k is not None and np.isfinite(r.dist[k]):
                     break
+                roomy = False  # for the rest of this trip: or it turns round for the long way each time that the short one looks too narrow
             else:
                 self.last = "boxed in" if r.s0 is None else "no way there"
                 # perhaps only from just here: shuffle to where there is a way, once
