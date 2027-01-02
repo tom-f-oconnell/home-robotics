@@ -52,12 +52,17 @@ BOND_BREAK_DEG = 6.0
 # Bend stiffness of the hinge. A 0.5 mm steel sheet 241 mm deep has D = E t^3 / 12 * depth
 # ~ 0.5 N*m^2; bowing it 10 deg over ~0.2 m takes ~0.44 N*m, i.e. ~2.5 N*m/rad.
 HINGE_K = 2.5
-BAR_Z = 0.38  # top of the bend bar across the bin (6 cm above the rim)
-MAGNET_N = 30.0  # adhesion gain (N) of the magnetic heatbed
+# A loose stand on the table that the sheet is bowed over: a foot, an upright plate, and a bar along its top.
+# High enough for the lower half of a hand (10 cm below its fingers) to pass over the table, and for the arm on
+# the 45 cm post, whose hand can't get a level grip lower than 60 cm above the floor.
+STAND_FOOT, STAND_H, STAND_MASS = (0.14, 0.24), 0.17, 1.0
+MAGNET_N = 30.0  # adhesion gain (N) of the magnetic heatbed, with the sheet flat on it
+MAGNET_REACH = 0.003  # m: the pull on a piece of the sheet falls by a factor e over this much gap (a guess)
 WIPE_FORCE_N = 2.0
 PROXIES = (
     "sheet bends only at its centre line (two rigid halves on a sprung hinge, 2.5 N*m/rad)",
     f"print adhesion is a weld that breaks when the sheet is bent past {BOND_BREAK_DEG} deg",
+    f"magnet: {MAGNET_N:.0f} N on the flat sheet, falling by e per {MAGNET_REACH * 1000:.0f} mm of gap (both guesses)",
     "dirt is virtual spots, cleaned when the pad presses on them",
     "printer axes are not simulated; gantry height comes from the mock OctoPrint state",
 )
@@ -88,6 +93,8 @@ class Layout:
     pad_xy: tuple[float, float] = (float(PAD_HOME[0]), float(PAD_HOME[1]))
     pad_yaw: float = 0.0
     start_base: tuple[float, float, float] = (0.0, -1.0, np.pi / 2)  # robot x, y, heading
+    stand_xy: tuple[float, float] = (0.55, 0.13)  # the press stand, on the table right of the printer
+    stand_yaw: float = 0.0
 
     def printer_R(self) -> np.ndarray:
         return _rz(self.printer_yaw)
@@ -112,6 +119,8 @@ class Layout:
                 "bin_yaw_deg": round(float(np.degrees(self.bin_yaw)), 1),
                 "pad_xy_m": [round(float(v), 3) for v in self.pad_xy],
                 "pad_yaw_deg": round(float(np.degrees(self.pad_yaw)), 1),
+                "stand_xy_m": [round(float(v), 3) for v in self.stand_xy],
+                "stand_yaw_deg": round(float(np.degrees(self.stand_yaw)), 1),
                 "robot_start": [round(float(self.start_base[0]), 3), round(float(self.start_base[1]), 3),
                                 round(float(np.degrees(self.start_base[2])), 1)],
                 "print_size_mm": [round(float(v) * 1000) for v in p.size],
@@ -175,6 +184,9 @@ def layout(seed: int | None = 0, vary: bool = True) -> Layout:
                           float(np.pi / 2 + rng.uniform(-0.4, 0.4)))
         if not chassis_blocked(lay, *lay.start_base, margin=0.08):
             break
+    # the press stand: right of the printer, with room for the sheet between them, and near the front edge
+    lay.stand_xy = (float(rng.uniform(max(0.50, lay.printer_xy[0] + 0.43), 0.62)), float(rng.uniform(0.125, 0.15)))
+    lay.stand_yaw = float(np.radians(rng.uniform(-8, 8)))
     return lay
 
 
@@ -238,13 +250,9 @@ def build_mjcf(lay: Layout) -> str:
         f'<geom type="box" size="{b["w"]/2} {wall/2} {b["h"]/2}" pos="0 {-b["d"]/2} {b["h"]/2}"/>',
         f'<geom type="box" size="{b["w"]/2} {wall/2} {b["h"]/2}" pos="0 {b["d"]/2} {b["h"]/2}"/>',
     ])
-    bar_h = BAR_Z - b["h"]
-    bin_geoms += f'''
-      <geom name="bend_bar" type="box" size="{b["w"]/2} 0.006 0.006" pos="0 0 {BAR_Z - 0.006}" rgba="0.9 0.8 0.2 1" friction="0.4 0.01 0.001"/>
-      <geom type="box" size="{wall/2} 0.006 {bar_h/2}" pos="{-b["w"]/2} 0 {b["h"] + bar_h/2}" rgba="0.9 0.8 0.2 1"/>
-      <geom type="box" size="{wall/2} 0.006 {bar_h/2}" pos="{b["w"]/2} 0 {b["h"] + bar_h/2}" rgba="0.9 0.8 0.2 1"/>'''
+    fx, fy = STAND_FOOT
     return f'''<mujoco model="print bed">
-  <option timestep="0.002" integrator="implicitfast" cone="elliptic" impratio="10" noslip_iterations="3"/>
+  <option timestep="0.002" integrator="implicitfast" cone="elliptic" impratio="10" noslip_iterations="10"/>
   <statistic center="0 0.2 0.9" extent="1.4"/>
   <visual>
     <headlight diffuse="0.6 0.6 0.6" ambient="0.35 0.35 0.35" specular="0 0 0"/>
@@ -309,6 +317,12 @@ def build_mjcf(lay: Layout) -> str:
       <!-- looks straight down into the bin and at the floor around it (a ceiling or shelf camera) -->
       <camera name="bin_cam" pos="0 0 1.30" xyaxes="1 0 0 0 1 0" fovy="46"/>
       {bin_geoms}
+    </body>
+    <body name="press_stand" pos="{lay.stand_xy[0]:.5f} {lay.stand_xy[1]:.5f} {TABLE_Z}" quat="{_q(lay.stand_yaw)}">
+      <freejoint name="stand_free"/>
+      <geom name="stand_foot" type="box" size="{fx/2} {fy/2} 0.006" pos="0 0 0.006" mass="{0.6*STAND_MASS}" rgba="0.9 0.8 0.2 1" friction="0.5 0.01 0.001"/>
+      <geom name="stand_plate" type="box" size="0.006 {fy/2} {(STAND_H-0.024)/2}" pos="0 0 {STAND_H/2}" mass="{0.3*STAND_MASS}" rgba="0.9 0.8 0.2 1"/>
+      <geom name="bend_bar" type="box" size="0.006 {fy/2} 0.006" pos="0 0 {STAND_H-0.006}" mass="{0.1*STAND_MASS}" rgba="0.9 0.8 0.2 1" friction="0.4 0.01 0.001"/>
     </body>
     <geom name="pad_stand" type="box" size="0.025 0.04 {PAD_STAND_H/2}" pos="{lay.pad_xy[0]:.5f} {lay.pad_xy[1]:.5f} {TABLE_Z + PAD_STAND_H/2}" quat="{_q(lay.pad_yaw)}" rgba="0.4 0.4 0.4 1" friction="0.9 0.01 0.001"/>
     <body name="wipe_pad" pos="{_v(lay.pad_home())}" quat="{_q(lay.pad_yaw)}">

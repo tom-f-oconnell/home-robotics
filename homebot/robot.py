@@ -2078,9 +2078,11 @@ def _slerp(R0, R1, t):
     """Rotation interpolation via axis-angle of R0^T R1."""
     Rd = R0.T @ R1
     ang = np.arccos(np.clip((np.trace(Rd) - 1) / 2, -1, 1))
-    if ang < 1e-6:
+    ax = np.array([Rd[2, 1] - Rd[1, 2], Rd[0, 2] - Rd[2, 0], Rd[1, 0] - Rd[0, 1]])
+    # A pose reached by many small turns is off by rounding: its trace can then tell of a tiny angle where
+    # there is no axis to turn about, and dividing by that gave commands that were not numbers.
+    if ang < 1e-6 or np.linalg.norm(ax) < 1e-9:
         return R1 if t >= 1 else R0
-    ax = np.array([Rd[2, 1] - Rd[1, 2], Rd[0, 2] - Rd[2, 0], Rd[1, 0] - Rd[0, 1]]) / (2 * np.sin(ang))
     return R0 @ g.rot_about(ax, t * ang)
 
 

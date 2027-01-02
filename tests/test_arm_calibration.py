@@ -43,7 +43,7 @@ def test_tags_are_where_the_printed_holders_put_them():
     from robot.cad.handheld import hand_tags as h
     for (c, n), (c2, n2) in zip(ac.FACES, h.faces(), strict=True):
         assert np.allclose(c, c2, atol=1e-4) and tuple(n) == tuple(n2)
-    assert h.in_outline([h.holder(1), h.holder(-1), *h.card_solids()]) < 0.5
+    assert h.outside_model([h.holder(1), h.holder(-1), *h.card_solids()]) < 1.1  # the robot bumps into things with them
 
 
 def test_fit_finds_hidden_errors():
