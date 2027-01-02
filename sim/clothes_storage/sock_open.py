@@ -100,7 +100,7 @@ def bench(robot, device, cell, wide, press, back, yaw, lift, stretch, bend, ente
         mark("entered")
         go(0.7, g2=0.028)
         mark("stretched")
-        go(0.4, g=0.012)
+        go(0.4, g=0.022)  # wide: at 0.012 a slippery sock stayed on the fingers and went along
         go(0.5, p=st["p"] + [-0.03, 0, 0.08])
         mark("let go")
     r = dict(robot=robot, cell=cell, wide=wide, press=press, back=back, yaw=round(float(np.degrees(yaw))), stretch=stretch, bend=bend, friction=fn.MU,

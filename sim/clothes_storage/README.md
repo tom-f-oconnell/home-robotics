@@ -244,8 +244,8 @@ already, and it is a small stand-in for a bunched sock. One set-up, no arms.
 
 **Opening a limp cuff** (`sock_open.py`): the sock lies flat. Two fingers 4 cm apart press on it 2 cm from the cuff, 5 mm above the table, close and lift 4.5 cm. That gathers some of both layers,
 and the cuff still hangs open 2.7 cm. The other hand, lying level, goes in with closed fingers and opens. When the first hand leaves, the cuff stays stretched, 7.4 cm wide (7 mm mesh, at most 7 places with cloth through cloth; 10 mm alike).
-At 6 mm above the table, or with the fingers 2.5 cm apart, they gathered nothing, so a real hand has to go down until it feels the sock. With slippery cloth (0.25) it opened as well, but the first hand then took the
-sock along as it left. Floating hands, no arms, one sock.
+Pinched 3 cm from the cuff instead, the other hand did not get it stretched (2.5 cm wide at the end). At 6 mm above the table, or with the fingers 2.5 cm apart, they gathered nothing, so a real hand has to go down until it feels the sock. With slippery cloth (0.25) it opened as well, and stayed
+stretched 9 cm wide once the first hand opened 4.4 cm to let go; at 2.4 cm it had taken the sock along. Floating hands, no arms, one sock.
 
 - Not covered: getting the second sock into the tube, putting the tube into the stretched cuff, the arms, and sock sizes other than a men's 8 to 12 ankle sock (estimated dimensions).
 
@@ -260,7 +260,7 @@ Arranged dressers with the tray, by camera (homes 100 to 107, from before the ch
 | trousers by two corners, homes 231 to 238 | **8 of 8** |
 | T-shirts by two corners, homes 211 to 218 | 7 of 8 (the miss is fixed) |
 | sweaters by two corners, homes 241 to 248 | 7 of 8; before, 3 of 5 on homes 231 to 235, because the arms touched when the right one backed off after pushing (fixed) |
-| **all three with every fix below, homes 251 to 258** | **24 of 24**, at about 4 to 5 minutes a garment with the drawer |
+| **all three with every fix below, homes 251 to 258** | **24 of 24**, at most 2.9 cm from the right spot and turned 13 degrees; 2.5 to 5 minutes a garment with the drawer |
 - **What it sees for itself:** its own place, how far the drawer is open, what lies in the drawers and how high, the fold on the table (within about 1 mm in x and y beside the robot), what
   sticks up out of the drawer, and how far a fold still has to go to the back.
 - **A fold in the drawer is found by its looks.** The robot remembers the fold as seen from above on the table and looks for the same picture in the drawer: at most 1 cm off in 54 views.
