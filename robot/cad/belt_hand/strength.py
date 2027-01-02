@@ -149,7 +149,7 @@ def arm_case(size=1.5):
         q, w = p[far] - c, u[far]
         t = np.linalg.lstsq(np.vstack([np.concatenate([np.cross(np.eye(3)[k], q).ravel() for k in range(3)]).reshape(3, -1)]).T, (w - w.mean(0)).ravel(), rcond=None)[0]
         tip = w.mean(0) + np.cross(t, [0, 0, h.TCP_Z] - c)
-        out[f"wrist arm, 3 kg (6.6 lb) at the tips, {name}"] = (float(np.percentile(vm[mid[:, 0] > h.SHELL + 6], 99.9)), float(abs(tip[axis])))
+        out[f"wrist arm, 3 kg (6.6 lb) at the tips, {name}"] = (float(np.percentile(vm[(mid[:, 0] > h.SHELL + 6) & (mid[:, 2] > h.WRIST_Z + 3)], 99.9)), float(abs(tip[axis])))
     return out
 
 

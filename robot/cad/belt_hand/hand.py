@@ -33,7 +33,7 @@ IMG = HERE.parents[2] / "docs" / "img"
 TCP_Z, ROLL_X = 190.0, 72.0
 TIP_Z = TCP_Z + 20.0
 OPEN = 126.0                                        # between the pads, fully open
-WRIST_Z = 47.0                                      # the wrist horn's outer face; the arm has to bring it here
+WRIST_Z, NECK = 24.0, 17.0                           # the wrist horn's outer face, which the arm has to bring here, and the room above it
 
 # --- bought parts, from their makers' drawings ------------------------------------------------------
 RAIL_L, RAIL_W, RAIL_H, RAIL_PITCH = 150.0, 7.0, 4.8, 15.0          # MGN7
@@ -73,8 +73,9 @@ BOLTS_END = ((66.0, 53.0), (66.0, 68.0))            # M3 through the shells and 
 TAG_Y, TAG_Z = 44.6, 65.3
 TENSION_Z = 78.5
 CAMERA = (37.0, 116.0, 30.0, 20.0)                  # lens x and z, its lean towards the tips (degrees), and the lens in front of its board
-CAMERA_HOLES = (28.0, 34.0)
+CAMERA_HOLES, CAMERA_SCREW = (28.0, 34.0), (38.0, 56.0)
 COVER_Y, COVER_Z = (-69.5, 71.5), 77.5
+RISER = (48.0, 60.5, 64.0)                          # the step in the wrist arm: x from, to, and its top
 M2, M3 = 2.4, 3.4                                   # clearance holes
 M2_INSERT, M3_INSERT = 3.2, 4.0                     # holes for heat-set inserts, 3 and 4 mm long
 
@@ -171,22 +172,23 @@ def side_cover():
 
 
 def wrist_arm():
-    """From the wrist's horn to the body. With an arm whose roll axis goes through the hand this becomes a flat plate."""
-    x1 = ROLL_X
-    a = box(SHELL, SHELL + 4.5, -25.5, 29.4, Z0, Z1)
-    plate = box(SHELL, x1, -16, 16, WRIST_Z, WRIST_Z + 5) + cyl_z(16, WRIST_Z, WRIST_Z + 5, x1)
-    beam = prism_xz([(SHELL, WRIST_Z), (x1, WRIST_Z), (x1, WRIST_Z + 13), (SHELL + 4.5, Z1), (SHELL, Z1)], -16, 16)     # closed all round: twist is its worst load
-    plate += beam - cyl_z(13.0, WRIST_Z + 5, 200, x1)
-    plate += (cyl_z(16, WRIST_Z, WRIST_Z + 13, x1) - cyl_z(13.0, WRIST_Z, WRIST_Z + 20, x1)) & box(x1, x1 + 30, -20, 20, 0, 200)
-    a += plate
+    """From the wrist's horn to the body. Low near the roll axis and high beside it, so that the wrist can bend far without its housing
+    meeting it. With an arm whose roll axis goes through the hand this becomes a short block. The one part that needs supports."""
+    x1, t = ROLL_X, NECK
+    top = WRIST_Z + t
+    # closed all round, because twist is its worst load
+    a = prism_xz([(SHELL, Z0), (RISER[0], Z0), (RISER[0], WRIST_Z), (x1, WRIST_Z), (x1, top), (RISER[1], top), (RISER[1], RISER[2]), (SHELL + 4.5, Z1), (SHELL, Z1)], -16, 16)
+    a += box(SHELL, SHELL + 4.5, -25.5, 29.4, Z0, Z1)
+    a += cyl_z(16, WRIST_Z, top, x1)
+    a -= (cyl_z(13.0, WRIST_Z + 6, top + 60, x1) & box(RISER[1] + 1, 200, -50, 50, 0, 200)) + box(RISER[1], x1, -10.2, 10.2, WRIST_Z + 6, top + 60)
     a -= cyl_z(4.0, 0, 200, x1)                     # the horn's own screw
     for k in range(4):
         t = math.pi / 4 + k * math.pi / 2
         a -= cyl_z(M3 / 2, 0, 200, x1 + HORN_PCD / 2 * math.cos(t), HORN_PCD / 2 * math.sin(t))
     for y, z in BOLTS:
-        a -= cyl_x(M3 / 2, 0, 40, y, z)
+        a -= cyl_x(M3 / 2, 0, SHELL + 5, y, z) + cyl_x(3.2, SHELL + 4.5, 60, y, z)
     for s in (-1, 1):                               # the camera mount's screws, into inserts
-        a -= cyl_y(M3_INSERT / 2, *sorted((s * 11, s * 18)), 38.0, 62.0)
+        a -= cyl_y(M3_INSERT / 2, *sorted((s * 11, s * 18)), *CAMERA_SCREW)
     return a
 
 
@@ -201,8 +203,8 @@ def camera_mount():
             for u in (-1, 1):
                 p -= at * cyl_z(1.1, -9, 0, u * h / 2, s * h / 2)
         y = sorted((s * 16.2, s * 19.2))
-        p += box(31, 45, *y, 56, 86) + (at * box(-13, 9, *y, -24, -5) & box(0, 100, -30, 30, 76, 200)) - at * box(-40, 40, -40, 40, -5, 60)
-        p -= cyl_y(M3 / 2, *sorted((s * 16, s * 22)), 38.0, 62.0)
+        p += box(31, 45, *y, 50, 86) + (at * box(-13, 9, *y, -24, -5) & box(0, 100, -30, 30, 76, 200)) - at * box(-40, 40, -40, 40, -5, 60)
+        p -= cyl_y(M3 / 2, *sorted((s * 16, s * 22)), *CAMERA_SCREW)
     return p
 
 

@@ -17,7 +17,7 @@ from . import hand as h
 
 PETG_CF, SILICONE, STEEL = 1.29e-3, 1.15e-3, 7.85e-3       # g/mm3
 WALLS, INFILL = 1.8, 0.35                                   # printed: 3 lines of 0.6 mm all round, 35% inside
-BOUGHT = {"servo": 55.0, "rail": 0.22 * h.RAIL_L, "carriage": 10.0, "bearing": 1.8, "belt": 10.0, "tag": 1.0}      # g, makers' figures; belt and tags weighed by area
+BOUGHT = {"servo": 55.0, "rail": 0.22 * h.RAIL_L, "carriage": 10.0, "bearing": 1.8, "belt": 10.0, "tag": 1.0, "camera": 15.0}     # g, makers' figures; belt, tags and camera estimated
 # print: (which way is up, how many, name)
 PRINT = {"spine": ("x", 1), "shell_plain": ("x", 1), "shell_wrist": ("-x", 1), "wrist_arm": ("z", 1), "camera_mount": (None, 1), "drive_pulley": ("z", 1),
          "flange_ring": ("z", 1), "idler": ("z", 1), "idler_slide": ("-y", 1), "palm_strip": ("z", 1), "side_cover +x": ("-x", 2), "finger": ("-x", 2), "clamp_bar": ("x", 2)}
@@ -80,18 +80,91 @@ def weigh(p):
 def weights():
     """{"body": (grams, centre), "finger": (grams, centre with the pad's face at y = 0)} and a list per part."""
     F, G = h.fixed_parts(), h.finger_parts()
-    rows, out = [], {}
+    rows, out, groups = [], {}, {}
     for name, group in (("body", F), ("finger", G)):
         w = [weigh(p) for p in group]
         if name == "body":
-            e, s = h.END + h.WALL, h.SHELL
-            tags = [(-s, h.TAG_Y), (-s, -46.0), (s, h.TAG_Y), (0, e), (0, -e)]
-            w += [(BOUGHT["tag"], np.array([x, y, h.TAG_Z])) for x, y in tags]
-            group = group + [NS(name=f"tag {k}", kind="bought") for k in range(5)]
+            w += [(BOUGHT["tag"], np.array(c)) for c, _ in tag_places()]
+            t = math.radians(h.CAMERA[2])
+            w.append((BOUGHT["camera"], np.array([h.CAMERA[0] + h.CAMERA[3] * math.sin(t) * 0.7, 0, h.CAMERA[1] - h.CAMERA[3] * math.cos(t) * 0.7])))
+            group = group + [NS(name=f"tag {k}", kind="bought") for k in range(5)] + [NS(name="camera", kind="bought")]
         m = sum(q for q, _ in w)
         out[name] = (m, sum(q * c for q, c in w) / m)
+        groups[name] = (group, w)
         rows += [(name, p.name, p.kind, q) for p, (q, _) in zip(group, w)]
-    return out, rows
+    return out, rows, groups
+
+
+def _inertia(group, masses, centre):
+    """(3, 3) kg m2 about `centre`, each part taken as the box round it."""
+    out = np.zeros((3, 3))
+    for p, (m, c) in zip(group, masses):
+        b = p.shape.bounding_box().size if hasattr(p, "shape") else NS(X=1, Y=1, Z=1)
+        sq = np.array([b.X, b.Y, b.Z]) ** 2 / 12
+        r = np.asarray(c) - centre
+        out += m * (np.diag(sq.sum() - sq) + (r @ r) * np.eye(3) - np.outer(r, r))
+    return out * 1e-9
+
+
+def _corners(x, y, z):
+    return [[a, b, c] for a in x for b in y for c in z]
+
+
+def simple_shapes():
+    """Convex shapes for the simulation, as corner points (mm). The covers close the sides, so what moves inside them is left out."""
+    e, t = h.END + h.WALL, math.radians(h.CAMERA[2])
+    lx, lz, back = h.CAMERA[0], h.CAMERA[1], h.CAMERA[3]
+    plate = [[lx + back * math.sin(t) + u * math.cos(t) - n * math.sin(t), y, lz - back * math.cos(t) + u * math.sin(t) + n * math.cos(t)]
+             for u in (-20, 21) for y in (-20.5, 20.5) for n in (-8, 4)]                     # with a camera board on it
+    ring = [[h.ROLL_X + 16 * math.cos(a), 16 * math.sin(a), z] for a in np.linspace(-math.pi / 2, math.pi / 2, 9) for z in (h.WRIST_Z, h.WRIST_Z + h.NECK)]
+    x, top = h.SHELL + 4.5, h.WRIST_Z + h.NECK
+    body = {"box": _corners((-h.SHELL, h.SHELL), (-e, e), (h.Z0, h.Z1)), "covers": _corners((-h.SHELL - 1.9, h.SHELL + 1.9), (-e, e), (h.Z1, h.PALM - 0.4)),
+            "flange": _corners((h.SHELL, x), (-25.5, 29.4), (h.Z0, h.Z1)), "neck": ring + _corners((h.RISER[0],), (-16, 16), (h.WRIST_Z, top)),
+            "riser": _corners(h.RISER[:2], (-16, 16), (h.WRIST_Z, h.RISER[2])),
+            "beam": [[a, y, z] for y in (-16, 16) for a, z in ((x, h.Z0), (h.RISER[1], h.Z0), (h.RISER[1], h.RISER[2]), (x, h.Z1))],
+            "camera": plate, "camera_legs": _corners((31, 45), (-19.2, 19.2), (50, 88))}
+    (z0, t0), (z1, t1), (z2, t2) = h.BLADE
+    p = h.PAD_T
+    blade = [[x, y, z] for x in (h.BLADE_X0, h.OUTER) for y, z in ((p, z0), (p + t0, z0), (p + t1, z1))]
+    for z, over in ((z2 - 5, 0), (z2, 5)):          # the tip's cut corners
+        half = p + t2 + (z2 - z) * (t1 - t2) / (z2 - z1) if z < z2 else p + 1.4
+        blade += [[x, y, z] for x in (h.BLADE_X0 + over, h.OUTER - over) for y in (p, half)]
+    fillet = [[x, y, z] for x in (h.FACE, h.OUTER) for y, z in ((-13, 123), (p, 123), (p, 136))]
+    return body, {"blade": blade, "fillet": fillet}
+
+
+def write_sim(w, groups):
+    """sim/hand.json and the meshes to look at: everything a simulation needs, in metres and kilograms. sim.py puts it on a robot."""
+    folder = h.HERE / "sim"
+    folder.mkdir(exist_ok=True)
+    F, G = h.fixed_parts(), h.finger_parts()
+    for name, group in (("body", [p for p in F if p.name.startswith(("shell", "wrist", "camera", "side", "palm"))]), ("finger", [p for p in G if p.kind in ("finger", "print")]), ("pad", [p for p in G if p.kind == "pad"])):
+        vs, ts, n = [], [], 0
+        for p in group:
+            v, t = checks.print_mesh(p.shape, 0.15, 0.5)
+            vs.append(v)
+            ts.append(np.asarray(t) + n)
+            n += len(v)
+        checks.write_stl(folder / f"{name}.stl", np.vstack(vs), np.vstack(ts))
+    m = lambda q: [round(float(v) / 1000, 5) for v in q]  # noqa: E731
+    body, finger = simple_shapes()
+    out = {"note": "Made by build.py. Metres, kilograms. Axes as in hand.py: origin where the wrist's axes meet, z out through the fingers, y the way they open, "
+                   "x towards the roll axis. Finger: with its pad's face at y = 0; the other one is turned half round about z.",
+           "tcp": [0, 0, h.TCP_Z / 1000], "roll_axis_x": h.ROLL_X / 1000, "wrist_face_z": h.WRIST_Z / 1000, "travel": h.OPEN / 2000, "tip_past_tcp": (h.TIP_Z - h.TCP_Z) / 1000,
+           "wrist_bolts": {"screw": "M3", "count": 4, "circle": h.HORN_PCD / 1000, "turned_deg": 45},
+           "pad": {"middle": m((0, h.PAD_T / 2, h.TIP_Z - h.PAD_L / 2)), "half": m((h.PAD_W / 2, h.PAD_T / 2, h.PAD_L / 2))},
+           "camera": {"lens": m((h.CAMERA[0], 0, h.CAMERA[1])), "lean_deg": h.CAMERA[2]},
+           "tags": [{"middle": m(c), "faces": n} for c, n in tag_places()], "bodies": {}}
+    for name, shapes in (("body", body), ("finger", finger)):
+        g, c = w[name]
+        out["bodies"][name] = {"kg": round(float(g) / 1000, 4), "centre": m(c), "inertia": np.round(_inertia(*groups[name], c), 8).tolist(), "shapes": {k: [m(q) for q in v] for k, v in shapes.items()}}
+    (folder / "hand.json").write_text(json.dumps(out, indent=1) + "\n")
+
+
+def tag_places():
+    """(middle of the marker, which way it faces) for the five markers, glued flat on the body."""
+    e, s, z = h.END + h.WALL + h.TAG_T, h.SHELL + h.TAG_T, h.TAG_Z
+    return [((-s, h.TAG_Y, z), [-1, 0, 0]), ((-s, -46.0, z), [-1, 0, 0]), ((s, h.TAG_Y, z), [1, 0, 0]), ((0, e, z), [0, 1, 0]), ((0, -e, z), [0, -1, 0])]
 
 
 def _one(job):
@@ -142,16 +215,18 @@ def main():
         v, t = checks.print_mesh(p.shape, 0.02, 0.15)
         checks.write_stl(h.OUT / f"{name}.stl", v, t)
         print(f"{name:14} x{p.n}  {p.size[0]:5.0f} x {p.size[1]:4.0f} x {p.size[2]:4.0f} mm   {p.over}")
-    w, rows = weights()
+    w, rows, groups = weights()
     for _, name, kind, g in rows:
         if kind != "screw":
             print(f"   {name:16} {g:6.1f} g")
     whole = w["body"][0] + 2 * w["finger"][0]
     print(f"screws {sum(r[3] * (2 if r[0] == 'finger' else 1) for r in rows if r[2] == 'screw'):.0f} g;  body {w['body'][0]:.0f} g, each finger {w['finger'][0]:.0f} g, "
           f"whole hand {whole:.0f} g")
+    at = (w["body"][0] * w["body"][1] + w["finger"][0] * 2 * np.array([0, 0, w["finger"][1][2]])) / whole
+    print(f"its middle is {at[2]:.0f} mm from the wrist, {h.ROLL_X - at[0]:.0f} mm beside the roll axis")
     everything = h.fixed_parts() + h.placed(h.finger_parts(), 60) + h.placed(h.finger_parts(), 60, True)
     export_step(Compound(children=[Compound(children=p.shape.solids(), label=p.name) for p in everything]), str(h.HERE / "belt_hand.step"))
-    (h.HERE / "weights.json").write_text(json.dumps({k: {"kg": round(float(m) / 1000, 4), "centre_mm": [round(float(x), 1) for x in c]} for k, (m, c) in w.items()}, indent=1) + "\n")
+    write_sim(w, groups)
     if a.pictures:
         from . import pictures
         pictures.main()
