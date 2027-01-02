@@ -1,4 +1,4 @@
-# Cat feeding corner
+# Pet feeding corner
 
 Counter with a sink and tap, a dry food dispenser with its cup, a decanter, and two bowls on a mat. Results, containers and
 what is faked: [docs/new_tasks/water_and_dry_food.md](../../docs/new_tasks/water_and_dry_food.md).

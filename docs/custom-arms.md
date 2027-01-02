@@ -4,7 +4,7 @@ The project works on the cheaper robot, in the [main README](../README.md): a ta
 This page covers the other candidate, `pitch_onepost`: the stock lift, **new arms that swing up and down**, and the same post, for about $1.2k more delivered. Since 2027-01-01
 it is only worked on for tasks where the new arms might matter, and so far no task needs them.
 
-**In short:** at the dishwasher and with the cat they do about equally well. The new arms make the robot narrower and reach deeper into high shelves. The stock arms cost much less, did better at the litter box,
+**In short:** at the dishwasher and in the chores for pets they do about equally well. The new arms make the robot narrower and reach deeper into high shelves. The stock arms cost much less, did better at the litter box,
 and can tilt a hand under cloth, which folding needs.
 
 ## Task by task
@@ -21,12 +21,12 @@ difference of one or two means little.
 | The same from a slotted, sorted basket, other layouts | 45 of 52 | 49 of 52 | by camera |
 | Bowls, with the 18 cm wider hand | 31 of 32 | 29 of 32 | by camera |
 | Start and reopen the dishwasher | 2 of 2 | 3 of 3 | by camera |
-| Cat's water and dry food, new layouts | 3 of 3 | 2 of 3; the third passed after a fix | by camera |
-| Wet cat food, first try on new layouts | 4 of 4 | 2 of 4; both passed when run again | by camera |
+| A pet's water and dry food, new layouts | 3 of 3 | 2 of 3; the third passed after a fix | by camera |
+| Wet pet food, first try on new layouts | 4 of 4 | 2 of 4; both passed when run again | by camera |
 | Litter box, latest run of each layout | 3 of 4 | 0 of 4; all clumps out on three | by camera |
 | Clear the floor, new rooms, every check | 2 of 4 | 1 of 4 | by camera |
 | Mop a room, chair moved first: share of open floor | 62 and 55% | 66 and 69% | exact |
-| Play with the cat, rubber cord | 16 of 18 | 15 of 18 | exact |
+| Play with a cat, rubber cord | 16 of 18 | 15 of 18 | exact |
 | Put clothes away with the tray | 29 of 120 | 30 of 120 | exact |
 | Fold adult clothes | no pass yet, in progress | stopped, see below | |
 
@@ -35,7 +35,7 @@ difference of one or two means little.
 - **Folding:** the new arms can't tilt a hand to get a finger under the cloth, and their two hands have less room beside each other at the end of a folded strip: 28 mm
   between the arms, against 110 mm.
 - **Seeing:** the new-arm robot's camera is lower, so a 120 cm shelf is nearly edge-on to it, and a sweater on the tray hides the tray's markers.
-- **Cat play:** an earlier gap in favour of the new arms was chance. The remaining misses are the same on both: a bold cat that gets onto or against the robot.
+- **Cat play:** an earlier gap in favour of the new arms was chance. The remaining misses are the same on both: a bold simulated cat that gets onto or against the robot.
 
 ## Clips side by side
 
@@ -56,25 +56,25 @@ difference of one or two means little.
 <td valign="top"><img src="clips/start_dishwasher.webp" width="100%" alt="Start the dishwasher and open it again, exact positions: taller lift"><br>19x speed</td>
 <td valign="top"><img src="clips/custom_arms/start_dishwasher.webp" width="100%" alt="Start the dishwasher and open it again, exact positions: new arms"><br>21x speed</td>
 </tr>
-<tr><td colspan="2"><b>Refill the cat's water and dry food, by camera</b></td></tr>
+<tr><td colspan="2"><b>Refill a pet's water and dry food, by camera</b></td></tr>
 <tr>
-<td valign="top"><img src="clips/cat_water_food.webp" width="100%" alt="Refill the cat's water and dry food, by camera: taller lift"><br>21x speed</td>
-<td valign="top"><img src="clips/custom_arms/cat_water_food.webp" width="100%" alt="Refill the cat's water and dry food, by camera: new arms"><br>19x speed</td>
+<td valign="top"><img src="clips/cat_water_food.webp" width="100%" alt="Refill a pet's water and dry food, by camera: taller lift"><br>21x speed</td>
+<td valign="top"><img src="clips/custom_arms/cat_water_food.webp" width="100%" alt="Refill a pet's water and dry food, by camera: new arms"><br>19x speed</td>
 </tr>
-<tr><td colspan="2"><b>Serve wet cat food, exact positions</b></td></tr>
+<tr><td colspan="2"><b>Serve wet pet food, exact positions</b></td></tr>
 <tr>
-<td valign="top"><img src="clips/custom_arms/wet_food_tall_exact.webp" width="100%" alt="Serve wet cat food, exact positions: taller lift"><br>17x speed</td>
-<td valign="top"><img src="clips/custom_arms/wet_food.webp" width="100%" alt="Serve wet cat food, exact positions: new arms"><br>17x speed</td>
+<td valign="top"><img src="clips/custom_arms/wet_food_tall_exact.webp" width="100%" alt="Serve wet pet food, exact positions: taller lift"><br>17x speed</td>
+<td valign="top"><img src="clips/custom_arms/wet_food.webp" width="100%" alt="Serve wet pet food, exact positions: new arms"><br>17x speed</td>
 </tr>
 <tr><td colspan="2"><b>Clean the litter box, by camera</b></td></tr>
 <tr>
 <td valign="top"><img src="clips/litter_box.webp" width="100%" alt="Clean the litter box, by camera: taller lift"><br>passed every check</td>
 <td valign="top"><img src="clips/custom_arms/litter_box.webp" width="100%" alt="Clean the litter box, by camera: new arms"><br>got every clump out, but an elbow brushed the box</td>
 </tr>
-<tr><td colspan="2"><b>Play with the cat, exact positions</b></td></tr>
+<tr><td colspan="2"><b>Play with a cat, exact positions</b></td></tr>
 <tr>
-<td valign="top"><img src="clips/custom_arms/cat_play_tall_exact.webp" width="100%" alt="Play with the cat, exact positions: taller lift"><br>older version, plain string</td>
-<td valign="top"><img src="clips/custom_arms/cat_play.webp" width="100%" alt="Play with the cat, exact positions: new arms"><br>older version, plain string</td>
+<td valign="top"><img src="clips/custom_arms/cat_play_tall_exact.webp" width="100%" alt="Play with a cat, exact positions: taller lift"><br>older version, plain string</td>
+<td valign="top"><img src="clips/custom_arms/cat_play.webp" width="100%" alt="Play with a cat, exact positions: new arms"><br>older version, plain string</td>
 </tr>
 <tr><td colspan="2"><b>Clear the floor, exact positions, same room</b></td></tr>
 <tr>
@@ -178,7 +178,11 @@ an unknown future kitchen, so the target is a range: a first shelf from 1.40 m (
 [54 in cabinet bottom](https://bobvila.com/articles/upper-cabinet-height)) to 1.55 m (6 in
 higher), and a second shelf up to 1.83 m. Details: [sim/design_study/README.md](../sim/design_study/README.md).
 
-| Option | Parts | Landed in the US (est.) | Column height | Dishes onto shelves at 1.40 / 1.55 / 1.68 / 1.83 m | Into the simple dishwasher, one at a time | Dishwasher to a 1.55 m shelf |
+**The prices in this table are the low end,** good for comparing the options but not for planning a purchase: AhaRobot's Chinese prices, its small battery and none of the recommended extras.
+Starting from nothing and buying mostly from US shops, `tall_onepost` comes to **$4,150 to $4,470 delivered** ([buying guide](../BUYING_GUIDE.md)), before sales tax and the computer.
+Nobody has priced `pitch_onepost` that way. Adding the $1.2k difference gives very roughly $5.4k to $5.7k.
+
+| Option | Parts, low end | Landed in the US, low end (est.) | Column height | Dishes onto shelves at 1.40 / 1.55 / 1.68 / 1.83 m | Into the simple dishwasher, one at a time | Dishwasher to a 1.55 m shelf |
 | --- | --- | --- | --- | --- | --- | --- |
 | Stock AhaRobot | $990 | $1.5k to $1.7k | 1.53 m | none at 1.40 m | 29 of 30 | can't reach the shelf |
 | 1. Lift 35 cm taller | about $1.12k | $1.7k to $1.9k | 1.88 m | 5 / 2 / 0 / 0 of 5 | not rerun | not run |

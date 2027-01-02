@@ -1,4 +1,4 @@
-# Serving wet cat food
+# Serving wet pet food
 
 One corner of a kitchen: cans, a dish, a can holder, an opener and a spoon in a stand, a feeding mat
 on the floor, and a pedal trash can. The task is `homebot/tasks/serve_wet_food.json` (16 steps), its

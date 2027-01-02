@@ -75,7 +75,7 @@ needs are already in those totals, under [base drive](../../README.md#base-drive
   From nearly empty takes 6 to 8 hours. The stock 3 A charger (about 75 W) would barely keep up with a robot left switched on.
 - **Dock:** two flat metal strips on the back of the base press on sprung contacts. The robot lines up with an AprilTag;
   Nav2 has a [docking server](https://docs.nav2.org/tutorials/docs/using_docking.html) for this. The strips on the robot sit behind a relay, and the dock's
-  contacts are live only once the robot is there, so a person or cat can't touch live metal.
+  contacts are live only once the robot is there, so a person or pet can't touch live metal.
   Servos and arms go to a resting pose and switch off while docked.
 
 ## Battery life

@@ -7,7 +7,7 @@ Whatever goes wrong stops it: a finger lifted, an app in the background, a phone
 SILENT_S without one the base brakes. Before each bit of the way it looks at where it would be AHEAD_S from now: zones, the edge of the room, and whatever the
 robot knows to stand there, with the arms as they are and what they hold. What it is already too near to it may only leave.
 
-Not an emergency stop, and it knows only what the map and its own plans know: a cat or a bag put down a moment ago is for the person to see.
+Not an emergency stop, and it knows only what the map and its own plans know: a pet or a bag put down a moment ago is for the person to see.
 """
 
 from __future__ import annotations
