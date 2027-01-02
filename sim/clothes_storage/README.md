@@ -143,7 +143,7 @@ A drawer that does slide on a real dresser could be stopped by a loose wedge. Lo
 
 Since the arms moved 15 to 20 mm out to make room for touch sensors, homes 128 to 135 give 24/24 (with the facing fix above).
 
-**On cloth** (`run_corners.sh` on a 3090, fine 5 mm mesh, one run each, folds 28 x 25 cm unless stated; 1.00 would be landing on just its own area):
+**On cloth** (`run_corners.sh` on a 3090, 7 mm mesh, one run each, folds 28 x 25 cm unless stated; 1.00 would be landing on just its own area):
 
 | | held by the folded side: opened, covers | held by the open side: opened, covers |
 | --- | --- | --- |
@@ -153,6 +153,9 @@ Since the arms moved 15 to 20 mm out to make room for touch sensors, homes 128 t
 | the same, grippier cloth | 2.6 cm, 0.89 | 1.7 cm, 0.95 |
 | 30 x 28 cm, 26 cm apart | 2.0 cm, 0.87 | 1.3 cm, 0.93 |
 | 28 x 29 cm, 24 cm apart | 2.0 cm, 0.85 | 1.7 cm, 0.99 |
+
+**These figures are provisional**: the cloth stretched far too easily (a fault found on 2027-01-01, see `carry_bench.py --stretch`). `CASES=main run_corners.sh` repeats the main cases with
+stiffer cloth.
 
 So two hands near the corners keep a fold together and one hand doesn't. Holding the open side, with all its edges, is a little neater, but the drawer trials hold the folded side.
 The folded sides stay within 0.3 cm in the fingers. Cloth passed through cloth in about 200 places with one hand and 2 to 59 with two, so the one-hand figures are the least certain.
