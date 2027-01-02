@@ -52,7 +52,7 @@ def _goto(ctx, hand, way, ignore, label, facing=None):
     return drive(ctx, plan.base, label)
 
 
-def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), room=0.008, stiff=False, refused=(), fits=None):
+def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), room=0.008, stiff=False, refused=(), fits=None, tol=0.005):
     """Like _goto and then on to way[0], for a tool from which something hangs or will hang: stand where the hand does
     the whole way without any joint turning fast (close to the shoulder, or at a joint's end, the hand
     swerves by a centimetre, enough to hit the stand and lose what hangs). `front`: the side
@@ -96,7 +96,7 @@ def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), 
         z = max(float(p[2]), float(way[0][0][2]))
         poses += [(np.array([*way[0][0][:2], z]), way[0][1]), *way] if busy and not anew else list(way)
         seed = r.arm_joints(hand) if busy and not anew else None
-        line = r.arm_line(hand, poses, base=b, seed=seed, ignore=ignore, tol=0.005, tries=6 if fits is None else 16, joint_step=turn, self_gap=room, accept=fits and fit)
+        line = r.arm_line(hand, poses, base=b, seed=seed, ignore=ignore, tol=tol, tries=6 if fits is None else 16, joint_step=turn, self_gap=room, accept=fits and fit)
         if line is None:
             continue
         if b != here:
@@ -118,7 +118,7 @@ def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), 
                     if len(refused) > 2:
                         raise
                     ctx.note(f"{label}: arms too close", why=str(e))
-                    return _goto_calmly(ctx, hand, way, ignore, label, front, turns, room, stiff, (*refused, r.base_pose()), fits)
+                    return _goto_calmly(ctx, hand, way, ignore, label, front, turns, room, stiff, (*refused, r.base_pose()), fits, tol)
         elif not r.swing_to_pose(hand, way[0], carried=item_bodies(ctx, ctx.memory["held"][hand]) if busy else (), joints=line[0][0]):
             continue
         return None
@@ -472,12 +472,12 @@ PEEK = 0.12  # m the fingertips are above a can's grasp point while the camera o
 
 
 @contextmanager
-def _with_tab(ctx, item):
-    """While this is open, looks for the can also find which way its tab points: for a wrist camera right above it."""
+def _with_tab(ctx, item, tab=True):
+    """While this is open, looks for the can also find which way its tab points: for a wrist camera right above it. tab=False: it is open."""
     from copy import copy
 
     far = ctx.world.finders[item]
-    ctx.world.finders[item] = copy(far).near()
+    ctx.world.finders[item] = copy(far).near() if tab else copy(far).above()
     try:
         yield
     finally:
@@ -648,7 +648,8 @@ def slide_from_holder(ctx, item, holder, hand="right", point="top"):
     _rise_to(ctx, hand, way[0])
     if looking.seeing(ctx):
         p = ctx.world.pose(item)[0]
-        looking.wrist(ctx, hand, item)
+        with _with_tab(ctx, item, tab=False):
+            looking.wrist(ctx, hand, item)
         way = [(w + ctx.world.pose(item)[0] - p, G) for w, G in way]
     r.move_hands({hand: way[1]}, 0.8, steps=3)
     r.close_gripper(hand)
@@ -837,11 +838,12 @@ def stir_round(ctx, item, tool, hand="left", turns=1.15, gap=0.002, above_bottom
         c = ctx.world.pose(item)[0]
         H = rot_about(UP, np.arctan2(*ctx.world.pose(tool)[1][[1, 0], 0]))
         rel = item_grasp_rel(ctx, tool, [hand])[hand]
-        way = [at(a0, top + 0.06, 0)] + [at(a0 + t, above_bottom) for t in np.linspace(0, 2 * np.pi, 5)[:-1]]
+        # the whole round, with the spoon against the wall: where a joint nears its end, the hand cuts the corner and the spoon jams
+        way = [at(a0, top + 0.06, 0), at(a0, above_bottom, 0)] + [at(a0 + t, above_bottom, 1.0 + 2.5 * gap / rad) for t in np.linspace(0, turns * 2 * np.pi, 15)]
 
     def go():
         measure()
-        return _goto(ctx, hand, way, item_bodies(ctx, item) + item_bodies(ctx, tool), "to the can")
+        return _goto_calmly(ctx, hand, way, item_bodies(ctx, item) + item_bodies(ctx, tool), "to the can", tol=0.0015)
 
     fail = looking.arriving(ctx, [item], go)
     if fail:
@@ -850,7 +852,8 @@ def stir_round(ctx, item, tool, hand="left", turns=1.15, gap=0.002, above_bottom
     if looking.seeing(ctx):
         r.wait(0.3)
         looking.in_hand(ctx, hand, tool, outlines.path(*tip["seen"], closed=False))
-        looking.wrist(ctx, hand, item)
+        with _with_tab(ctx, item, tab=False):
+            looking.wrist(ctx, hand, item)
         measure()
         r.move_hands({hand: way[0]}, 0.5)
     r.wait(0.2)
