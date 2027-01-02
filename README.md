@@ -74,7 +74,7 @@ closes its own fingers and holds things by friction.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/dust.webp" width="100%" alt="The robot dusts a dresser with a duster"><br><b>Dust a dresser</b>, exact positions (24x speed)<br>87% of the top dusted. The other hand moves small things aside and puts them back</td>
-<td width="50%"></td>
+<td width="50%" valign="top"><img src="docs/clips/wipe_counters.webp" width="100%" alt="The robot wipes a kitchen counter with two damp rags"><br><b>Wipe a kitchen counter</b>, exact positions (60x speed)<br>A soapy rag, then a plain damp one. Small things are moved aside and put back</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/clear_print_bed.webp" width="100%" alt="Clear a 3D printer's bed: sheet off, print into the bin, sheet back, wipe"><br><b>Clear a 3D printer's bed</b>, exact positions, stock robot (15x speed)<br>5 of 6 room layouts pass every check</td>
@@ -133,7 +133,7 @@ How the camera part works: [robot/vision](robot/vision/README.md).
 | `sim/litter_box/` | A litter corner with a covered box, scoop and small trash can with a drawstring bag, for [cleaning the litter box](docs/new_tasks/litter_box.md) |
 | `sim/cat_feeding/` | A sink, tap, pitcher, dry food dispenser and bowls on the floor, for [refilling the cat's water and dry food](docs/new_tasks/water_and_dry_food.md) (MuJoCo, CPU is fine) |
 | `sim/cat_wet_food/` | Opening a can and [serving wet food](docs/new_tasks/wet_food.md), (MuJoCo, CPU is fine) |
-| `docs/new_tasks/` | One page for each of the newer chores, with a clip, results and what is faked: [cat play](docs/new_tasks/cat_play.md), [litter box](docs/new_tasks/litter_box.md), [water and dry food](docs/new_tasks/water_and_dry_food.md), [wet food](docs/new_tasks/wet_food.md), [clearing the floor](docs/new_tasks/clear_floor.md), [mopping](docs/new_tasks/wetjet_mopping.md), [dusting](docs/new_tasks/dusting.md) |
+| `docs/new_tasks/` | One page for each of the newer chores, with a clip, results and what is faked: [cat play](docs/new_tasks/cat_play.md), [litter box](docs/new_tasks/litter_box.md), [water and dry food](docs/new_tasks/water_and_dry_food.md), [wet food](docs/new_tasks/wet_food.md), [clearing the floor](docs/new_tasks/clear_floor.md), [mopping](docs/new_tasks/wetjet_mopping.md), [dusting](docs/new_tasks/dusting.md), [wiping counters](docs/new_tasks/wipe_counters.md) |
 | `sim/mopping/` | [Mopping a room with a Swiffer WetJet](docs/new_tasks/wetjet_mopping.md), (MuJoCo, CPU is fine) |
 | `sim/compute/` | How long chores spend thinking, and what they'd take on other computers and over bad Wi-Fi; a [speed test](sim/compute/speed_test.py) for a real Raspberry Pi |
 | `sim/power/` | Battery energy and peak power of the dishwasher chores, with a suggested battery and charging dock |

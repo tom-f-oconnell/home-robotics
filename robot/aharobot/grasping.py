@@ -25,6 +25,7 @@ Typical use (see sim/dishwasher_loading/dishwasher_loading/aharobot_loading.py):
 
 from __future__ import annotations
 
+import copy
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -138,6 +139,32 @@ def can_open(m, d2, side, opening) -> bool:
     return free
 
 
+SELF_ROOM = 0.010  # m between an arm and the rest of the robot where there's a choice: a hand is some mm off before calibration
+MORE = 12  # directions or solutions looked through for that, once there is a plan with less
+_SELF: dict = {}
+
+
+def self_gap(m, d, side) -> float:
+    """Least room (m, at most SELF_ROOM) between the arm of `side` and the robot's other parts with the joints at d.qpos. Joints
+    next to each other and the links of one hand sit together by design and don't count."""
+    if _SELF.get("m") is not m:
+        mine = np.isin(m.geom_bodyid, list(robot_bodies(m))) & ((m.geom_contype | m.geom_conaffinity) > 0)
+        pm = copy.copy(m)
+        pm.geom_contype[:] = pm.geom_conaffinity[:] = mine
+        pm.geom_margin[:] = np.where(mine, SELF_ROOM, 0.0)
+        pm.opt.enableflags &= ~int(mujoco.mjtEnableBit.mjENBL_SLEEP)
+        _SELF.update(m=m, pm=pm, pd=mujoco.MjData(pm), arm={s: subtree(m, f"link_{s}1") for s in "rl"},
+                     hand={m.body(f"link_{s}{k}").id: s for s in "rl" for k in ("4", "5", "6", "7l", "7r")})
+    pm, pd, arm, hand = _SELF["pm"], _SELF["pd"], _SELF["arm"][side], _SELF["hand"]
+    pd.qpos[:] = d.qpos
+    mujoco.mj_kinematics(pm, pd)
+    mujoco.mj_comPos(pm, pd)
+    mujoco.mj_collision(pm, pd)
+    n = pd.ncon
+    return min([SELF_ROOM] + [dist for (a, b), dist in zip(m.geom_bodyid[pd.contact.geom[:n]].tolist(), pd.contact.dist[:n].tolist())
+                              if (a in arm or b in arm) and not (a in hand and hand[a] == hand.get(b))])
+
+
 # ------------------------------------------------------------------- base placement
 @dataclass
 class BasePlan:
@@ -180,7 +207,8 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
     other = "l" if side == "r" else "r"
     other_lift = float(d.qpos[ctrl.qadr[other][0]])
     other_lift = other_lift if other_lift > 1.05 else 1.0  # parked higher up (planning.py), or as usual
-    best = None
+    best = thin = None  # thin: the best with less than SELF_ROOM between the robot's own parts
+    left = MORE
     near = np.asarray(near, float)[:2]
     # rings of groups of candidate ((x, y), yaw): one group per direction around `near`, its
     # yaw offsets inside; the search stops after a group once a good enough plan is found
@@ -213,7 +241,7 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
                             stats.setdefault("hits", {}).setdefault(str(h), 0)
                             stats["hits"][str(h)] += 1
                     continue
-                qs, tot, ok = [], 0.0, True
+                qs, tot, ok, room = [], 0.0, True, SELF_ROOM
                 for i, (pos, R) in enumerate(tcp_poses):
                     q, err = ctrl.ik_pose(side, pos, R, iters=150)
                     if err > tol:
@@ -243,13 +271,22 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
                         break
                     qs.append(q)
                     tot += err
-                if ok and (best is None or tot < best.err):
+                    if self_collide:
+                        room = min(room, self_gap(m, d2, side))
+                if ok and room < SELF_ROOM:
+                    if thin is None or (room, -tot) > thin[0]:
+                        thin = (room, -tot), BasePlan((bx, by, yaw), qs, tot)
+                elif ok and (best is None or tot < best.err):
                     best = BasePlan((bx, by, yaw), qs, tot)
             if best is not None and best.err < 2 * tol:
                 return best
+            if thin is not None:
+                left -= 1
+                if left < 0:
+                    return best or thin[1]
         if best is not None:
             return best
-    return best
+    return best or (thin and thin[1])
 
 
 def _solve_base_arm(ctrl, d2, side, pos, R, base, rng, keep_out=None, iters=80):
@@ -314,7 +351,7 @@ def solve_base(m, d, side, options, ignore=(), keep_out=None, path_blocked=None,
     other = "l" if side == "r" else "r"
     other_lift = max(float(d.qpos[ctrl.qadr[other][0]]), 1.0)
     stats = {} if stats is None else stats
-    found = []
+    found, thin = [], []  # thin: less than SELF_ROOM between the robot's own parts
 
     def bump(k, hits=()):
         stats[k] = stats.get(k, 0) + 1
@@ -344,7 +381,7 @@ def solve_base(m, d, side, options, ignore=(), keep_out=None, path_blocked=None,
             return bump("keep_out")
         if ctrl.pitch_arm and q[6] < 0:
             return bump("elbow the other way")
-        qs, prev = [None] * len(poses), q[3:]
+        qs, prev, room = [None] * len(poses), q[3:], SELF_ROOM
         for i in range(len(poses) - 1, -1, -1):
             path = [prev]
             if i < len(poses) - 1:
@@ -365,19 +402,23 @@ def solve_base(m, d, side, options, ignore=(), keep_out=None, path_blocked=None,
                                         self_collide=self_collide)
                 if hits:
                     return bump(f"collide_pose{i}", hits)
+                if self_collide:
+                    room = min(room, self_gap(m, d2, side))
             if i == len(poses) - 1 and open_to is not None and not can_open(m, d2, side, open_to):
                 return bump("fingers can't open")
             qs[i] = path[-1]
         if path_blocked is not None and path_blocked(*base):
             return bump("path_blocked")
         travel = np.abs(qs[0][1:] - d.qpos[ctrl.qadr[side]][1:]).sum()
-        found.append((travel, BasePlan(tuple(float(v) for v in base), qs, err), opt))
+        (found if room >= SELF_ROOM else thin).append((travel, BasePlan(tuple(float(v) for v in base), qs, err), opt, room))
 
     for k in range(tries):
         solve(k)
-        if len(found) >= keep:
+        if len(found) >= keep or len(found) + len(thin) >= keep + MORE:
             break
-    return min(found, key=lambda f: f[0])[1:] if found else None
+    if found:
+        return min(found, key=lambda f: f[0])[1:3]
+    return max(thin, key=lambda f: f[3])[1:3] if thin else None
 
 
 def _pitch_aligned_bases(m, d2, ctrl, side, pose, dists=(0.40, 0.35, 0.45, 0.30, 0.50, 0.55, 0.25, 0.60, 0.20, 0.65),
