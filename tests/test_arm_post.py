@@ -28,6 +28,8 @@ def test_two_tubes_for_the_sensor_mount_are_strong_and_stiff():
 
 def test_arm_sensors_move_the_arms_outwards_and_keep_them_clear():
     import mujoco
+    if p.variants.ROBOTS["tall_onepost"].own:
+        pytest.skip("our own arms always have them")
     at, hits, kg = {}, {}, {}
     for on in (False, True):
         m = p.variants.make_spec("tall_onepost", cover=False, arm_sensors=on).compile()
