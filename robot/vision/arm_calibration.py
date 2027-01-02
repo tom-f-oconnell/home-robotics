@@ -247,13 +247,20 @@ def candidates(m, d, arms, rng, n=250):
 
     wide = head_size()[1] / head_size()[0]
     head = m.jnt_qposadr[[m.joint(f"joint_head_{k}").id for k in ("pan", "tilt")]]
+    turns = m.jnt_range[[m.joint(f"joint_head_{k}").id for k in ("pan", "tilt")]].T
     usual = touching(cm, d.qpos)
+
+    def clear(eye, p):
+        far = np.linalg.norm(p - eye)
+        hit = mujoco.mj_ray(m, e, eye, (p - eye) / far, None, 1, m.cam_bodyid[cam], np.zeros(1, np.int32))
+        return hit < 0 or hit > far - 0.004
+
     for side, arm in arms.items():
         span = m.jnt_range[arm.j] * np.r_[1, np.full(5, 0.9)][:, None]
         got, tries = 0, 0
         while got < n and tries < 60000:
             tries += 1
-            q, h = rng.uniform(span[:, 0], span[:, 1]), HEADS[rng.integers(len(HEADS))]
+            q, h = rng.uniform(span[:, 0], span[:, 1]), tuple(np.clip(HEADS[rng.integers(len(HEADS))], *turns))
             e.qpos[:] = d.qpos
             e.qpos[head], e.qpos[arm.adr] = h, q
             mujoco.mj_kinematics(m, e)
@@ -263,12 +270,15 @@ def candidates(m, d, arms, rng, n=250):
             v = (e.site_xpos[k] - eye) @ R
             if not 0.35 < v[2] < 0.85:
                 continue
-            show = []
+            show, at = [], e.site_xpos[k].copy()
             for i, (c, way) in enumerate(FACES):
-                p, a = e.site_xpos[k] + H @ c, H @ np.array(way, float)
+                p, a = at + H @ c, H @ np.array(way, float)
                 u = (p - eye) @ R
-                if u[2] > 0.25 and abs(u[0]) * f / u[2] < 0.45 * wide and abs(u[1]) * f / u[2] < 0.45 and a @ (eye - p) > 0.5 * np.linalg.norm(eye - p):
-                    show.append(i + len(FACES) * (side == "l"))
+                far = np.linalg.norm(eye - p)
+                if u[2] > 0.25 and abs(u[0]) * f / u[2] < 0.45 * wide and abs(u[1]) * f / u[2] < 0.45 and a @ (eye - p) > 0.5 * far:
+                    tag = i + len(FACES) * (side == "l")
+                    if all(clear(eye, at + H @ (c + (q_ - c) * CARD / TAG)) for q_ in C[tag]):  # the arm isn't in front of it
+                        show.append(tag)
             if not show or touching(cm, e.qpos) - usual:
                 continue
             bp, bR = _base(e)

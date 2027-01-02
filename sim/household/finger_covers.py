@@ -11,11 +11,16 @@ hand comes in with y along the rack's x. Cover frame: x as the hand's, z up."""
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import mujoco
 import numpy as np
-import variants
 
 from .shapes import v
+
+sys.path.append(str(Path(__file__).resolve().parents[2] / "robot" / "aharobot"))
+import variants  # noqa: E402  (which hand the robot has)
 
 OPEN = 0.064  # m between the fingers while they change covers
 T = 0.0015  # wall
