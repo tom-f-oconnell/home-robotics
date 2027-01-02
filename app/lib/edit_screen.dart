@@ -211,6 +211,14 @@ class _EditScreenState extends State<EditScreen> {
                   _take(null, Pen.none);
                 },
               ),
+              if (r.check != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  child: Row(children: [
+                    Expanded(child: Text('${r.check}. Put them right, and it may drive again.', style: const TextStyle(color: amber))),
+                    TextButton(onPressed: can ? () => _ask('zone', {'edit': 'checked'}) : null, child: const Text('The map is right')),
+                  ]),
+                ),
               Expanded(
                 child: ClipRect(
                   child: MapView(r,

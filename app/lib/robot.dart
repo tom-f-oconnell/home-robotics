@@ -179,6 +179,7 @@ class Robot extends ChangeNotifier {
   List<Chore> chores = const [];
   RoomGrid? rooms;
   List<Zone> zones = const [];
+  String? check; // why the person has to look at the map before the robot drives
   int pathVersion = 0, mapVersion = 0;
 
   /// Whether the robot has been heard of within the last seconds.
@@ -332,6 +333,8 @@ class Robot extends ChangeNotifier {
         mapVersion++;
       case 'zones':
         zones = [for (final z in v as List) Zone(z as Map<String, dynamic>)];
+      case 'check':
+        check = v == null ? null : v['why'] as String;
       case 'things':
         things = [for (final t in v as List) Thing(t as Map<String, dynamic>)];
       case 'path':
