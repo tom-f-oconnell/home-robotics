@@ -87,6 +87,48 @@ def test_pause_stops_within_half_a_second_and_resume_finishes(robot_model):
     assert [m["robot"]["state"] for m in told if "robot" in m and 1.2 < m["robot"]["t"] < 2.9] == ["paused"] * len([m for m in told if "robot" in m and 1.2 < m["robot"]["t"] < 2.9])
 
 
+@pytest.mark.parametrize("how", ["back", "finish", "lift"])
+def test_what_has_to_happen_before_it_may_hold_still(robot_model, how):
+    """A jug is levelled the way it was tilted, a tap is shut first, a mop is lifted: and after Resume the motion ends where it would have."""
+    import mujoco
+    import variants
+    from aharobot_utils import Controller
+
+    def run(press):
+        m = robot_model
+        d = mujoco.MjData(m)
+        variants.set_home(m, d, "tall_onepost", (0.0, 0.0, 0.0))
+        mujoco.mj_forward(m, d)
+        link, told, seen = control.Link(real_time=False), [], []
+        link.send = told.append
+        control._link = link
+        c = Controller(m, d, on_step=lambda m_, d_: seen.append((d_.time, *d_.qpos[c.qadr["r"]])) or [link.tell(at.pop(t)) for t in list(at) if d_.time >= t])
+        c.link, at = link, dict(press)
+        q = np.array([d.ctrl[a] for a in c.aids["r"]])
+        c.run(0.2)
+        try:
+            with control.section("levelling the jug", back=how == "back", lift=0.06 if how == "lift" else 0.0, hands=("right",)):
+                c.move_joints("r", q + [0, 0, 0, 0, 0, 1.2], 2.0)
+                mid = d.time
+                c.move_joints("r", q, 1.0)
+            c.run(0.5)
+        finally:
+            control._link = None
+        return d.qpos.copy(), np.array(seen), told, mid, q
+
+    a, _, _, _, _ = run({})
+    b, seen, told, mid, q = run({1.5: {"do": "pause", "id": 1}, 8.0: {"do": "resume", "id": 2}})
+    assert np.abs(a - b).max() < 0.02
+    held = seen[(seen[:, 0] > 7.0) & (seen[:, 0] < 7.9)]
+    assert np.ptp(held[:, 1:], 0).max() < 0.02  # it holds still
+    states = [m["robot"]["state"] for m in told if "robot" in m and 7.0 < m["robot"]["t"] < 7.9]
+    assert states and set(states) == {"paused"}
+    if how in ("back", "finish"):
+        assert abs(held[0, 6] - q[5]) < 0.03  # level
+    else:
+        assert abs(held[0, 1] - q[0] - 0.06) < 0.01 and abs(held[0, 6] - q[5]) > 0.3
+
+
 def test_no_resume_without_the_thing_it_held():
     link = control.Link(real_time=False)
     now = {"right": "mug"}
@@ -500,5 +542,40 @@ def test_rooms_and_zones_from_a_phone(folder):
         assert (await h.do({"do": "zone", "edit": "remove", "zone": z}))["ok"] and not h.state["zones"]
         assert not (await h.do({"do": "zone", "edit": "add", "shape": "x", "kind": "drop"}))["ok"]
         assert not (await h.do({"do": "room", "edit": "__init__"}))["ok"]
+
+    asyncio.run(go())
+
+
+def test_mapped_again(folder):
+    """Edits survive another mapping run, and a map that doesn't fit stops the robot until the person has looked."""
+    from homebot.app.align import moved
+    from homebot.app.new_map import take
+    from homebot.app.rooms import Rooms
+    from homebot.app.zones import Zones
+
+    home = folder / "homes" / "pretend-0"
+    first, _ = made_up_home(4)
+    stairs = np.array([[2.0, 2.0], [3.0, 2.0], [3.0, 2.6], [2.0, 2.6]])
+    assert len(take(home, first, [stairs])["drops"]) == 1
+    r = Rooms.open(home)
+    i = r.packed()["rooms"][1]["id"]
+    r.rename(i, "Kitchen")
+    at = next(q["at"] for q in r.packed()["rooms"] if q["id"] == i)
+    q = (0.8, -1.1, 0.7)
+    turn = np.array([[np.cos(0.7), np.sin(0.7)], [-np.sin(0.7), np.cos(0.7)]])
+    got = take(home, moved(first, q), [stairs @ turn + q[:2]])
+    assert got["frame"] is not None and got["drops"] == []  # the same stairs
+    assert Rooms.open(home).at(*at)["name"] == "Kitchen"
+    assert not (home / "check.json").exists()
+    assert take(home, made_up_home(6)[0])["frame"] is None
+    assert len(Zones.open(home).list) == 1
+
+    async def go():
+        h = hubs.Hub(folder, pretend=True)
+        h.home = home
+        h.read_home()
+        why = await h.do({"do": "start", "chore": "pretend", "at": h.clock()})
+        assert not why["ok"] and "doesn't fit" in why["why"]
+        assert (await h.do({"do": "zone", "edit": "checked"}))["ok"] and h.state["check"] is None
 
     asyncio.run(go())

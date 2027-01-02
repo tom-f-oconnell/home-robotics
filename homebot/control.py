@@ -9,6 +9,8 @@ what it did before. With it, every step of the script asks the Link first:
   notice: its next step just comes later. Resume speeds it up again.
 - Abort slows down the same way and then raises StopChore out of Controller.step. The chore's program puts down what the hands hold (put_down.py), folds
   the arms and stays where it is until somebody sends it home.
+- Where holding still would do harm, the chore says so beforehand (`section`): a tap that runs is shut first, a jug that pours is levelled first and a mop is
+  lifted off the floor. Then it holds still.
 - About 5 times a second the hub hears where the robot is and what it holds, from what the robot itself believes.
 
 If the hub goes away the chore carries on and looks for it again every second. The app's buttons are NOT an emergency stop: they need this program,
@@ -17,6 +19,7 @@ the hub and the Wi-Fi to work. The real stop button goes to the ESP32s (docs/saf
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import queue
@@ -33,6 +36,7 @@ TELL_S = 0.2  # s (simulated) between reports
 STEP_M, STEP_RAD = 0.05, np.radians(5)  # a new point of the path
 PUSHED_M = 0.10  # m: shoved further than this while paused, it has to look where it is before it goes on
 LONG_PAUSE_S = 600.0  # s with something in the hand, after which the person is told
+AWAY_LIFT, AWAY_ARM = 0.10, 0.8  # m/s and rad/s, for getting to where it may hold still
 CALL_S = 1.0  # s between tries to reach the hub
 AHEAD_S, LOOK_S = 0.3, 0.05  # s: if the base would be too near to a zone this long from now, it brakes; and how often it looks
 
@@ -64,6 +68,7 @@ class Link:
         self.called = None  # item of the task -> what a person calls it
         self.zones = None  # app/zones.py, Guard: where the base may never be. Routes keep away from it; this is the second look, just before the wheels
         self._looked = -1e9
+        self.section = None  # Section: what has to happen before it may hold still
 
     # ------------------------------------------------------------------ from the hub
     def tell(self, msg: dict):
@@ -138,6 +143,9 @@ class Link:
             self._commands(ctrl)
             self._report(ctrl)
             stop = self.ending and self.phase is None and getattr(ctrl, "safety", None) is None
+            if self.scale == 0.0 and self.section is not None and (self.section.away is None) == bool(self.pause or stop):
+                self.section.step_away(self, ctrl, bool(self.pause or stop))
+                continue
             if stop and self.scale == 0.0:
                 self.phase, self.pause, self._told = "putting down", False, -1e9
                 d.ctrl[self._wheels(ctrl)] = 0.0
@@ -145,12 +153,17 @@ class Link:
             if self.zones is not None and not self.pause and not 0 <= d.time - self._looked < LOOK_S:
                 self._looked = d.time
                 self._look_out(ctrl)
-            want = 0.0 if self.pause or stop else 1.0
+            first = self.section is not None and not self.section.back and not self.section.lift and (self.pause or stop)
+            if first and self.why is None:
+                self.why = self.section.words
+            want = 0.0 if (self.pause or stop) and not first else 1.0
             if self.wh < RESERVE_WH and self.ending is None and self.phase is None and getattr(ctrl, "safety", None) is None:
                 self.end("battery", ctrl)  # what is left is for putting things down and driving home
                 continue
             if self.scale == want == 1.0:
                 self.wh -= MOVE_W * dt / 3600
+                if self.section is not None:
+                    self.section.note(ctrl)
                 return ctrl._step(last)
             self.scale = max(want, self.scale - dt / DOWN_S) if want < self.scale else min(want, self.scale + dt / UP_S)
             if self.scale == 0.0 and self._at_pause is None:
@@ -167,6 +180,8 @@ class Link:
                 self._long_pause(dt)
             if self.credit >= 1.0:
                 self.credit -= 1.0
+                if self.section is not None:
+                    self.section.note(ctrl)
                 return
 
     def _look_out(self, ctrl):
@@ -222,6 +237,8 @@ class Link:
     @property
     def state(self):
         if self.scale == 0.0:
+            if self.section is not None and self.section.moving:
+                return "pausing" if self.pause else "aborting" if self.ending else "resuming"
             return "paused" if self.pause else "aborting"
         if self.ending and self.phase is None:
             return "aborting"
@@ -296,6 +313,80 @@ class Link:
         self.send({"robot": {"at": point, "state": self.state, "step": self.task_step, "held": held, "wh": round(self.wh, 1), "t": round(t, 1), "why": self.why}})
         for w in self.watchers:
             w(self, ctrl)
+
+
+class Section:
+    """A stretch of a chore in which holding still would do harm. See section()."""
+
+    def __init__(self, words, back=False, lift=0.0, hands=("right", "left")):
+        self.words, self.back, self.lift, self.hands = words, back, lift, hands
+        self.trace = []  # the arms' targets since it began, for the way back
+        self.away = None  # the targets it left, while it holds still somewhere safer
+        self.moving = False
+
+    @staticmethod
+    def arms(ctrl):
+        return [*ctrl.aids["r"], *ctrl.aids["l"]]
+
+    def note(self, ctrl):
+        if self.back:
+            self.trace.append(ctrl.d.ctrl[self.arms(ctrl)].copy())
+
+    def step_away(self, link, ctrl, away):
+        """To where it may hold still, or from there back to where it was."""
+        ids, d = self.arms(ctrl), ctrl.d
+        if away:
+            self.away = d.ctrl[ids].copy()
+            if self.back:
+                self.way = [self.away, *self.trace[::-1]]
+            else:
+                up = self.away.copy()
+                for h, k in (("right", 0), ("left", len(ctrl.aids["r"]))):
+                    if h in self.hands:
+                        j = ctrl.jids[h[0]][0]
+                        up[k] = max(up[k], min(up[k] + self.lift, ctrl.m.jnt_range[j][1] - 0.005))
+                self.way = [self.away + (up - self.away) * t for t in np.linspace(0, 1, 80)]
+            way = self.way
+        else:
+            way = self.way[::-1]
+        wheels, dt = link._wheels(ctrl), ctrl.m.opt.timestep
+        fast = np.tile(np.r_[AWAY_LIFT, np.full(len(ctrl.aids["r"]) - 1, AWAY_ARM)], 2) * dt  # lift first, on both sides
+        self.moving, at = True, d.ctrl[ids].copy()
+        link._told = -1e9
+        for q in way:
+            n = int(np.floor((np.abs(q - at) / fast).max()))
+            for k in range(1, n + 1):
+                d.ctrl[ids] = at + (q - at) * k / n
+                d.ctrl[wheels] = 0.0
+                link._commands(ctrl)
+                link._report(ctrl)
+                ctrl._step(True)
+            if n:
+                at = q
+        d.ctrl[ids] = way[-1]
+        self.moving = False
+        if not away:
+            self.away = None
+
+
+@contextlib.contextmanager
+def section(words, back=False, lift=0.0, hands=("right", "left")):
+    """Around a stretch of a skill in which the robot mustn't just stop. On Pause or Abort it first
+      - goes on to the end of the stretch, which has to be short: `with section("turning the tap off"):`
+      - or with back=True moves the arms back the way they came since it began, as for a jug that pours. The base must stand still in it
+      - or with lift=0.06 raises these hands by so much (m), as for a mop on a wet floor.
+    After Resume it goes back to where it was. Nothing happens without the phone app."""
+    if _link is None or _link.section is not None:
+        yield
+        return
+    _link.section = s = Section(words, back, lift, hands)
+    try:
+        yield
+    finally:
+        if _link is not None and _link.section is s:
+            _link.section = None
+            if _link.why == words:
+                _link.why = None
 
 
 class Call(threading.Thread):

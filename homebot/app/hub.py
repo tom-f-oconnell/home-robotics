@@ -137,6 +137,7 @@ class Hub:
     def show_edits(self):
         self.put("rooms", {**self.rooms.packed(), "undo": bool(self.rooms.back)})
         self.put("zones", [dict(z) for z in self.zones.list])
+        self.put("check", read(self.home / "check.json"))
 
     def alert(self, level, text, at=None, key=None):
         """level: "alarm", "needs you" or "note"."""
@@ -179,6 +180,8 @@ class Hub:
                 await asyncio.sleep(0.1)
             else:
                 raise Refused("The last chore's program doesn't end")
+        if self.state.get("check"):
+            raise Refused(f"{self.state['check']['why']}. Look at the map, and then press \"The map is right\"")
         need = c.get("wh", 50) * 1.2 + 63
         if self.wh < need:
             raise Refused(f"The battery is too low for this: {self._percent()}%, and it takes about {100 * need / FULL_WH:.0f}%")
@@ -246,7 +249,7 @@ class Hub:
             raise Refused("There is no map yet")
         z, what = self.zones, msg["edit"]
         out = {"add": lambda: z.add(msg["shape"], msg["kind"], msg.get("name")), "change": lambda: z.change(msg["zone"], msg.get("shape"), msg.get("kind"), msg.get("name")),
-               "remove": lambda: z.remove(msg["zone"])}[what]
+               "remove": lambda: z.remove(msg["zone"]), "checked": lambda: (self.home / "check.json").unlink(missing_ok=True)}[what]
         try:
             new = out()
         except ValueError as e:
