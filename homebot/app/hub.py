@@ -345,7 +345,7 @@ class Hub:
         if "robot" in msg:
             r = msg["robot"]
             self.wh = r["wh"]
-            self.set_robot(**{k: r[k] for k in ("at", "state", "step", "held", "why")}, battery=self._percent(), charging=r["state"] == "docked", stands_by=True)
+            self.set_robot(**{k: r[k] for k in ("at", "state", "step", "held", "why", "views")}, battery=self._percent(), charging=r["state"] == "docked", stands_by=True)
         elif "path" in msg:
             p = self.state["path"]
             p["points"].append([*msg["path"], self.run["chore"]])

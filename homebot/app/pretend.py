@@ -80,6 +80,9 @@ class PretendLink(control.Link):
     def speed(self, ctrl):
         return ctrl.d.ctrl * self.scale
 
+    def views(self, ctrl):
+        return [[0.05, 0.0, 0.0, 0.89, True]]
+
     def held(self, ctrl):
         return dict(ctrl.holds)
 
