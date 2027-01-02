@@ -119,7 +119,7 @@ Two limits were eased for runs by camera: the can may sit 6 mm off in its holder
 ### Changed robot, 2 January 2027
 
 The simulated robot changed: the arms moved outward, the hands got holders for calibration tags, and contact between robot parts now fails a run. By camera,
-`tall_onepost` then failed on all seven layouts that ran to the end (1, 2, 6, 7, 8, 9, 10; runs on 3 and 4 ended when the computer ran out of memory). Five causes, all fixed:
+`tall_onepost` then failed on all seven layouts that ran to the end (1, 2, 6, 7, 8, 9, 10; runs on 3 and 4 ended when the computer ran out of memory). Six causes were found and fixed:
 
 - **The tag holders on the hand hit the dish** while it turned the can over, with 62 to 340 N (14 to 76 lbf), on layouts 2, 8 and 9. The path is now checked every 15 degrees of the turn, with 8 mm to spare.
 - **An arm joint ran out of travel partway round the can**, so the spoon jammed (layouts 1 and 6). The robot now picks a place to stand from which the arm can do the whole round.
@@ -127,8 +127,11 @@ The simulated robot changed: the arms moved outward, the hands got holders for c
 - **The hand hangs about 1.5 mm lower than it is told**, which pressed the can onto its rail, where it stuck (layout 10). The robot now makes up for that. It may also be why the can once got stuck on `pitch_onepost`; that was not checked.
 - **The hook sat up to 2 degrees askew in the hand**, so its toe landed on the tab (layout 7). It now touches more gently, so a touch no longer turns it further. If it misses, it also feels over a wider area, but
   that search did not save the one run in which the aim was put 4 mm off on purpose. A hook that is far off will still stop the task.
+- **The dish was put down 37 mm beside its place** (layout 8, after the other fixes; 30 mm is allowed). Its look on arrival showed the robot that it stood 1 cm off its plan. At the end of the arm's reach, the hand
+  then stopped short, and the robot did not notice. It now checks that the hand got there, and if not, stands somewhere else.
 
-Whole runs after the fixes, all with the same code, `tall_onepost` by camera: @@RES@@ These are the layouts used to find the faults, not new ones. `pitch_onepost` was not run again.
+Whole runs after the fixes, all with the same code (46f89f2), `tall_onepost` by camera: **12 of 12 layouts** passed every step and every check, in 7.0 to 7.8 simulated minutes each. Nine of them (1 to 4 and 6 to 10)
+were used to find the faults, three (11, 12 and 13) had never been tried. `pitch_onepost` was not run again, nor were runs with exact places. The clip at the top is from before the robot changed.
 
 ## Choices Claude made without asking
 
