@@ -9,7 +9,9 @@ It runs 3 layouts, then up to 10, then the rest. After each of these it stops if
 would happen less than 1 time in 100 to a chore that does reach it. Layouts not run are counted in the result: "4 of 10 passed, 40 not run".
 Options that are compared get the same seeds, and the same order.
 
-A run passes if its command ends with 0 and, with --ok, prints something that matches. {out} in the command is a folder of the run's own. Failures are
+A run passes if its command ends with 0 and, with --ok, prints something that matches. It fails all the same if a step of it failed, or crashed, and nothing
+later made up for that (failures.unrecovered), if the robot touched itself, if the log has an exception in it, or, without --ok, if the program noted any failure.
+--recount goes by these rules again over the runs in --out, without running anything. {out} in the command is a folder of the run's own. Failures are
 grouped by what the program noted (robot/aharobot/failures.py): the first failed check, the step, and the parts involved. For looking at by eye it
 names one or two runs of every group, every run that gave no reason, and a few that passed.
 
@@ -33,12 +35,16 @@ import random
 import re
 import signal
 import subprocess
+import sys
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "robot/aharobot"))
+import failures  # noqa: E402
+
 TALLY = Path(os.environ.get("HOMEBOT_TALLY", ROOT / "docs/new_tasks/failures"))
 SHARED = Path(os.environ.get("HOMEBOT_SHARED", "/mnt/project-files"))
 FIRST = (3, 10)
@@ -67,7 +73,7 @@ def run(cmd, seed, out, ok, limit):
     folder = out / f"seed_{seed}"
     folder.mkdir(parents=True, exist_ok=True)
     why = folder / "failures.jsonl"
-    for old in [why, *folder.glob("motion_*")]:  # of an earlier batch of the same name
+    for old in [why, folder / "too_long", *folder.glob("motion_*")]:  # of an earlier batch of the same name
         old.unlink(missing_ok=True)
     t = time.time()
     with open(folder / "log", "w") as f:
@@ -76,6 +82,7 @@ def run(cmd, seed, out, ok, limit):
         try:
             code = p.wait(limit)
         except subprocess.TimeoutExpired:
+            (folder / "too_long").touch()  # tells failures.py why
             os.killpg(p.pid, signal.SIGTERM)  # only what this run started. It gets a moment to save its motion
             try:
                 p.wait(30)
@@ -83,9 +90,45 @@ def run(cmd, seed, out, ok, limit):
                 os.killpg(p.pid, signal.SIGKILL)
                 p.wait()
             code = "too long"
-    passed = code == 0 and (not ok or bool(re.search(ok, (folder / "log").read_text(errors="replace"))))
+    return dict(seed=seed, exit=code, wall_s=round(time.time() - t), **verdict(folder, code, ok))
+
+
+def steps_of(folder, text):
+    """The steps of a homebot run, or of a script that prints them like one: [{"id", "ok", "failure"}], and which make up for which."""
+    for f in sorted(folder.rglob("report.json")):
+        r = json.loads(f.read_text())
+        if isinstance(r, dict) and r.get("steps") and "final_checks" in r:
+            task = f.parent / "task.json"
+            now = ROOT / "homebot/tasks" / f"{r.get('task')}.json"  # a run from before tasks could say "recovers"
+            plans = [json.loads(t.read_text()).get("steps", []) for t in (now, task) if t.exists()]
+            return r["steps"], {s["id"]: s["recovers"] for plan in plans for s in plan if s.get("recovers")}
+    if line := re.search(r"^seed \d+: (?:SUCCESS|FAILED) \| ([^|]*)\|", text, re.M):  # homebot.run without {out}
+        return [dict(id=a, ok=b == "ok", failure=None) for a, b in re.findall(r"(\S+):(ok|FAIL)\b", line[1])], {}
+    return [dict(id=a, ok=b == "True", failure=c) for a, b, c in re.findall(r"^([\w.]+) (True|False) (.*?) [\d.]+ s simulated", text, re.M)], {}
+
+
+def verdict(folder, code, ok):
+    """Whether a run passed, and if not, why: by how it ended, and by what is in its folder."""
+    text, why = (folder / "log").read_text(errors="replace"), folder / "failures.jsonl"
     notes = [json.loads(x) for x in why.read_text().splitlines()] if why.exists() else []
-    return dict(seed=seed, passed=passed, exit=code, wall_s=round(time.time() - t), why=None if passed else notes[0] if notes else None, more=notes[1:])
+    passed = code == 0 and (not ok or bool(re.search(ok, text)))
+    found = []
+    for s in failures.unrecovered(*steps_of(folder, text)):
+        found.append(dict(check="exception" if str(s["failure"]).startswith("exception") else "step_failed", step=s["id"], parts=[], why=s["failure"], detail=str(s["failure"] or "")))
+    # the last line of a traceback says what it was. A pool of workers that is ended shows SystemExit, and nothing is wrong,
+    # either, nor one that Python ignored while it was closing down
+    for what in re.findall(r"^Traceback \(most recent call last\):\n(?:[ \t].*\n|\n)*(\S.*)", re.sub(r"^Exception ignored .*\nTraceback.*", "", text, flags=re.M), re.M):
+        if not what.startswith(("SystemExit", "KeyboardInterrupt")):
+            found.append(dict(check="exception", step=None, parts=[], why=what[:200], detail=what[:200]))
+    if found or any(n["check"] == "no_self_contact" for n in notes) or notes and not ok:
+        passed = False
+    return dict(passed=passed, why=None if passed else (notes + found + [None])[0], more=[] if passed else (notes + found)[1:])
+
+
+def recount(rows, out, ok):
+    """The same runs by today's rules. Returns the rows, and the seeds that no longer count as passed."""
+    new = [{**r, **verdict(out / f"seed_{r['seed']}", r["exit"], ok)} for r in rows]
+    return new, [r["seed"] for r, was in zip(new, rows) if was["passed"] and not r["passed"]]
 
 
 def groups(rows):
@@ -209,6 +252,7 @@ def main():
     ap.add_argument("--no-clips", action="store_true")
     ap.add_argument("--no-log", action="store_true", help="don't write the numbers into docs/new_tasks/failures: for trying things out")
     ap.add_argument("--tally", action="store_true", help="only print the failures of all batches")
+    ap.add_argument("--recount", action="store_true", help="go over the runs in --out again by today's rules for what counts as passed. Give the same --ok")
     ap.add_argument("--report", action="store_true", help="only print the table of a batch that was run before")
     ap.add_argument("command", nargs=argparse.REMAINDER)
     a = ap.parse_args()
@@ -220,6 +264,17 @@ def main():
     if a.report:
         got = json.loads(log.read_text())
         return print(report(got["rows"], got["asked"], got["stopped"]))
+    if a.recount:
+        got = json.loads(log.read_text())
+        rows, lost = recount(got["rows"], a.out, a.ok)
+        print(f"{a.out.name}: {sum(r['passed'] for r in got['rows'])} of {len(rows)} counted as passed, {sum(r['passed'] for r in rows)} by today's rules")
+        blind = [r["seed"] for r in rows if not steps_of(a.out / f"seed_{r['seed']}", (a.out / f"seed_{r['seed']}/log").read_text(errors="replace"))[0]]
+        if blind:
+            print(f"  No steps found in the logs of seeds {blind}: a step that failed there can't be seen, so check these in another way")
+        for r in rows:
+            if r["seed"] in lost:
+                print(f"  seed {r['seed']}: {r['why']['check']}, {r['why'].get('step')}: {r['why'].get('detail') or ''}")
+        return None
     cmd = a.command[1:] if a.command[:1] == ["--"] else a.command
     if not cmd or "{seed}" not in " ".join(cmd):
         ap.error("give a command with {seed} in it, after --")
