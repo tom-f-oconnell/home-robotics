@@ -22,7 +22,7 @@ python sim/dusting/run.py 0 /tmp/dust                       # whole room, layout
 python sim/dusting/run.py 2 /tmp/dust --tops dresser        # one piece of furniture
 HOMEBOT_EYES=1 python sim/dusting/run.py 2 /tmp/dust --tops dresser    # finding things by camera
 python sim/dusting/film.py --help                           # video
-python -m homebot.run dust_damp --candidates --seeds 0                             # the damp rag: kitchen sink, rags, hamper and a dresser
+python -m homebot.run dust_damp --candidates --robot tall_onepost_tray --seeds 0                             # the damp rag: kitchen sink, rags, hamper and a dresser
 python -m pytest tests/test_dusting.py tests/test_surfaces.py
 ```
 

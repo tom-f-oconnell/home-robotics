@@ -1,0 +1,23 @@
+{
+ "name": "dust_dresser_camera3",
+ "date": "2027-01-02",
+ "at": "2027-01-02 03:55 +0000",
+ "commit": "b863df8",
+ "target": 0.9,
+ "asked": 3,
+ "ran": 3,
+ "passed": 2,
+ "stopped_early": null,
+ "page": "failures_dust_dresser_camera3.html",
+ "groups": [
+  {
+   "check": "things_as_before",
+   "step": "at the end",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    32
+   ]
+  }
+ ]
+}

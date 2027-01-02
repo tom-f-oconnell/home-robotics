@@ -1,0 +1,32 @@
+{
+ "name": "wipe_eyes3",
+ "date": "2027-01-02",
+ "at": "2027-01-02 04:27 +0000",
+ "commit": "f83400d",
+ "target": 0.9,
+ "asked": 2,
+ "ran": 2,
+ "passed": 0,
+ "stopped_early": null,
+ "page": "failures_wipe_eyes3.html",
+ "groups": [
+  {
+   "check": "exception",
+   "step": "wipe",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    1
+   ]
+  },
+  {
+   "check": "no reason noted",
+   "step": "exit -9",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    2
+   ]
+  }
+ ]
+}

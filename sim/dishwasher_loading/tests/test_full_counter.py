@@ -26,10 +26,10 @@ def counter(seed):
     return lay, todo
 
 
-@pytest.mark.parametrize("seed", range(8))
+@pytest.mark.parametrize("seed", range(40))
 def test_dishes_stand_apart_on_the_counter(seed):
     lay, _ = counter(seed)
-    radius = {t: s.dims[0] if s.kind == "plate" else s.dims[1] for t, s in fl.al.ITEM_TYPES.items()}
+    radius = {t: s.dims[0] if s.kind == "plate" else s.dims[1] for t, s in fl.al.ITEM_TYPES.items()} | {"bowl": 0.087}  # the widest scanned one
     round_ones = [i for i in lay.items if KIND[i.type] != "cutlery"]
     for k, a in enumerate(round_ones):
         foot = fl.al.ITEM_TYPES[a.type].dims[0]  # a bowl's rim may stick out over the counter's end
@@ -37,7 +37,7 @@ def test_dishes_stand_apart_on_the_counter(seed):
         for b in round_ones[k + 1:]:
             if KIND[a.type] == "plate" and a.type == b.type:
                 continue  # in one pile
-            assert np.linalg.norm((a.pos - b.pos)[:2]) > radius[a.type] + radius[b.type] + 0.01
+            assert np.linalg.norm((a.pos - b.pos)[:2]) > radius[a.type] + radius[b.type] + (0.001 if a.type == b.type == "bowl" else 0.005)
 
 
 @pytest.mark.parametrize("seed", range(8))

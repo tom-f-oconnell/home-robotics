@@ -16,7 +16,7 @@ spec.loader.exec_module(devlog)
 
 
 def call(tmp, *args, ok=True, **env):
-    r = subprocess.run([sys.executable, str(TOOL), *args], capture_output=True, text=True, env={**os.environ, "DEVLOG_DIR": str(tmp / "log"), "DEVLOG_HOST": "box", **env})
+    r = subprocess.run([sys.executable, str(TOOL), *args], capture_output=True, text=True, env={**os.environ, "DEVLOG_DIR": str(tmp / "log"), "DEVLOG_HOST": "box", "CLAUDE_CONFIG_DIR": str(tmp), **env})
     assert not ok or r.returncode == 0, r.stderr
     return r
 
@@ -145,3 +145,16 @@ def test_start_keeps_the_request_out(tmp_path):
 @pytest.mark.parametrize("task", ["../x", "a/b", ""])
 def test_task_names(tmp_path, task):
     assert call(tmp_path, "mark", "asked", "--task", task, ok=False).returncode != 0
+
+
+def test_a_task_name_is_used_once(tmp_path):
+    one, two = dict(CLAUDE_CODE_REMOTE_SESSION_ID="cse_one"), dict(CLAUDE_CODE_REMOTE_SESSION_ID="cse_two")
+    call(tmp_path, "start", "--task", "wash_windows", **one)
+    call(tmp_path, "start", "--task", "wash_windows", **one)  # the same session may
+    for name in ("wash_windows", "Wash-Windows"):
+        r = call(tmp_path, "start", "--task", name, ok=False, **two)
+        assert r.returncode and "the name wash_windows is taken" in r.stderr
+    assert call(tmp_path, "tasks").stdout.split() == ["wash_windows"]
+    assert "no task wash_doors to join" in call(tmp_path, "start", "--task", "wash_doors", "--join", ok=False, **two).stderr
+    call(tmp_path, "start", "--task", "wash_windows", "--join", **two)
+    assert len(list((tmp_path / "log/wash_windows").glob("*.jsonl"))) == 2
