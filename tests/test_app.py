@@ -683,6 +683,15 @@ def test_what_is_near_the_lens_is_drawn():
     assert b0 > r0 and r1 > b1 and (before[2, 2] == near[2, 2]).all()
 
 
+def test_every_picture_shows_the_robots_own_arms():
+    """Whatever size the room has: nothing that is more than 2 cm from a lens is left out."""
+    import variants
+
+    for half in (3, 15):
+        m = variants.attach(f"<mujoco><worldbody><geom type='plane' size='{half} {half} .1'/><geom type='box' size='.1 .1 1' pos='{half} 0 1'/></worldbody></mujoco>", "tall_onepost").compile()
+        assert m.vis.map.znear * m.stat.extent < 0.02
+
+
 def test_look_and_drive(folder):
     async def go():
         async with Running(folder) as r:

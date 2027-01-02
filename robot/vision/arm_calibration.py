@@ -302,7 +302,7 @@ def _roomy(m, gap=0.015):
     import copy
 
     c = copy.copy(m)
-    c.geom_margin[:] = gap
+    c.geom_margin[:] = c.body_margin[:] = gap  # the second for the whole bodies that are looked at first
     return c
 
 

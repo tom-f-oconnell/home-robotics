@@ -315,7 +315,7 @@ class Around:
     def begin(self, clear, ends):
         """Keep `clear` metres, but for what is nearer already at one of `ends` [(base, q)]: that may stay so near."""
         self.clear = clear
-        self.pm.geom_margin[:] = np.where(self.mine, clear, 0.0)
+        g.see_from(self.pm, np.where(self.mine, clear, 0.0))
         self.ends = {}
         for base, q in ends:
             for k, dist in self.near(base, q).items():

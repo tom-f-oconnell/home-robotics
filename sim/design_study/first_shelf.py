@@ -117,7 +117,7 @@ class Shelf:
         self.base = [m.joint(j).qposadr[0] for j in ("base_x", "base_y", "base_yaw")]
         self.robot = g.robot_bodies(m)
         self.pm = copy.copy(m)
-        self.pm.geom_margin[:] = np.where(np.isin(m.geom_bodyid, list(self.others)), NEAR, 0.0)
+        together.g.see_from(self.pm, np.where(np.isin(m.geom_bodyid, list(self.others)), NEAR, 0.0))
 
     def carry(self, d2):
         """Put the item where the hand holds it."""

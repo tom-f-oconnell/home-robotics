@@ -162,6 +162,14 @@ def wrist_gap(m, d, side) -> float:
     return WRIST_ARM * float(self_check.WRIST_TOUCH - angle) if angle else 9.0
 
 
+def see_from(m, margin):
+    """Contacts in the model m are noticed from `margin` (m) away: one number, or one for each geom. Use this and not geom_margin alone: MuJoCo skips two bodies
+    whose boxes don't overlap before it looks at their geoms, and goes by body_margin there, which only the compiler sets."""
+    m.geom_margin[:] = margin
+    m.body_margin[:] = 0.0
+    np.maximum.at(m.body_margin, m.geom_bodyid, m.geom_margin)
+
+
 def self_gap(m, d, side) -> float:
     """Least room (m, at most SELF_ROOM) between the arm of `side` and the robot's other parts with the joints at d.qpos. Parts
     that sit together by design, such as the two fingers, don't count."""
@@ -169,7 +177,7 @@ def self_gap(m, d, side) -> float:
         mine = np.isin(m.geom_bodyid, list(robot_bodies(m))) & ((m.geom_contype | m.geom_conaffinity) > 0)
         pm = copy.copy(m)
         pm.geom_contype[:] = pm.geom_conaffinity[:] = mine
-        pm.geom_margin[:] = np.where(mine, SELF_ROOM, 0.0)
+        see_from(pm, np.where(mine, SELF_ROOM, 0.0))
         pm.opt.enableflags &= ~int(mujoco.mjtEnableBit.mjENBL_SLEEP)
         _SELF.update(m=m, pm=pm, pd=mujoco.MjData(pm), arm={s: subtree(m, f"link_{s}1") for s in "rl"},
                      hand={m.body(f).id: s for s, fs in FINGERS.items() for f in fs})
@@ -639,12 +647,14 @@ def hands_up(ctrl: Controller, far: float, to=None, held=()):
         return None
     if to is not None:
         own = {(a, b) for a, b in before if m.body_rootid[m.geom_bodyid[a]] == H.root and m.body_rootid[m.geom_bodyid[b]] == H.root}
-        m.geom_margin[geom] = 0.01
+        wide = margin.copy()
+        wide[geom] = 0.01
+        see_from(m, wide)
         try:
             if any(p for k in ks for p in touched(k, to) - own if m.body_rootid[m.geom_bodyid[p[0]]] != H.root or m.body_rootid[m.geom_bodyid[p[1]]] != H.root):
                 return None
         finally:
-            m.geom_margin[:] = margin
+            see_from(m, margin)
     n = max(1, int(secs / 0.02))
     for k in range(1, n + 1):
         f = 0.5 - 0.5 * np.cos(np.pi * k / n)

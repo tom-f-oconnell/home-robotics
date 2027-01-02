@@ -775,7 +775,7 @@ class AhaRobotSim(Robot):
         route check sees near misses and not only overlaps."""
         if not hasattr(self, "_mc"):
             self._mc = copy.copy(self.m)
-            self._mc.geom_margin[:] = np.maximum(self._mc.geom_margin, CLEARANCE)
+            g.see_from(self._mc, np.maximum(self._mc.geom_margin, CLEARANCE))
             self._margins, self._reach = self._mc.geom_margin.copy(), CLEARANCE
             self._dc = mujoco.MjData(self._mc)
             self._robot_ids = g.robot_bodies(self.m)
@@ -825,7 +825,7 @@ class AhaRobotSim(Robot):
         d = self.d
         mc, dc = self._checker()
         if reach != self._reach:
-            mc.geom_margin[:] = np.maximum(self._margins, reach)
+            g.see_from(mc, np.maximum(self._margins, reach))
             self._reach = reach
         mask, adrs = self._moving(carried)
         dc.qpos[:] = d.qpos
@@ -948,7 +948,8 @@ class AhaRobotSim(Robot):
         """(link, thing): a part of an arm or hand, fingers aside, that would be closer than `room` to something with the robot posed as in d; None if none is."""
         mc, dc = self._checker()
         if self._reach < room:
-            mc.geom_margin[:], self._reach = np.maximum(self._margins, room), room
+            g.see_from(mc, np.maximum(self._margins, room))
+            self._reach = room
         dc.qpos[:] = d.qpos
         mujoco.mj_kinematics(mc, dc)
         mujoco.mj_collision(mc, dc)
@@ -969,7 +970,8 @@ class AhaRobotSim(Robot):
         Computed from joint positions alone (forward kinematics), so the real robot can
         do the same from its encoders, wheel odometry and its own model."""
         mc, dc = self._checker()
-        mc.geom_margin[:], self._reach = self._margins, CLEARANCE
+        g.see_from(mc, self._margins)
+        self._reach = CLEARANCE
         gid = mujoco.mj_name2id(mc, mujoco.mjtObj.mjOBJ_GEOM, PROBE)
         if gid < 0:
             raise RuntimeError("the model has no probe geom (build it with attach_aharobot)")
@@ -2243,6 +2245,7 @@ def attach_aharobot(scene_xml: str, wrist_limit: float | None = 0.875 * np.pi, p
         child.actuator(a).ctrlrange = [-SQUEEZE, child.actuator(a).ctrlrange[1]]
     parent = mujoco.MjSpec.from_string(scene_xml)
     parent.worldbody.add_frame().attach_body(child.body("base_link"), "", "")
+    variants.draw_near(parent)
     # A box that touches nothing and is not drawn, added last so that no other body or geom
     # changes its number. clearance_to_box resizes and places it to measure distances.
     if probe:

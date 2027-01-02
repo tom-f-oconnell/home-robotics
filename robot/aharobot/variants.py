@@ -52,6 +52,7 @@ COLUMN_CUT = 1.0  # m: the taller column is the stock one with everything above 
 # How far the head camera sees up and down, degrees. "wide": the assumed pair. "oakd": the colour camera of a Luxonis OAK-D
 # (55 by its data sheet; robot/vision/camera.py has the rest). $HOMEBOT_HEAD chooses.
 HEAD_FOVY = {"wide": 70.0, "oakd": 55.0}
+NEAR = 0.0005  # of the scene's size: 7 mm in a room of 14 m (draw_near)
 
 
 def head_camera() -> str:
@@ -201,7 +202,14 @@ def attach(scene_xml: str, robot: str = "stock", **options) -> mujoco.MjSpec:
     when it attaches a robot, and with the default one the base drifts away."""
     parent = mujoco.MjSpec.from_string(scene_xml)
     parent.worldbody.add_frame().attach_body(make_spec(robot, **options).body("base_link"), "", "")
+    draw_near(parent)
     return parent
+
+
+def draw_near(spec):
+    """Every picture shows what is more than about 1 cm from the lens: the robot's own arms and fingers, above all. MuJoCo leaves out whatever is nearer than
+    `znear` times the size of the scene, 14 cm in a room of 14 m, and cuts open what is partly nearer. Its depth stays good to 0.1 mm."""
+    spec.visual.map.znear = min(spec.visual.map.znear, NEAR)
 
 
 def set_home(m, d, robot: str = "stock", base=(0.0, 0.0, 0.0), lift: float = 1.0):

@@ -113,7 +113,7 @@ class Mover:
         # the open lid is easily dragged shut in passing: racks are moved with some room to it
         self.fixed = {m.body("pod_bucket").id} if scene.BUCKET else set()
         self.lid = m.body("pod_lid").id
-        pm.geom_margin[m.geom_bodyid == self.lid] = LID_ROOM
+        g.see_from(pm, np.where(m.geom_bodyid == self.lid, LID_ROOM, m.geom_margin))
         self.pd = mujoco.MjData(pm)
         self.hand = {s: g.subtree(m, f"link_{s}6") for s in "rl"}
         self.fingers = {s: {m.body(f).id for f in g.FINGERS[s]} for s in "rl"}

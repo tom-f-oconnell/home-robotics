@@ -95,7 +95,7 @@ class ArmPlanner:
         # a pair is checked when a contype bit meets a conaffinity bit: moving parts against all
         pm.geom_contype[:] = np.where(self.solid & moving, 1, 0)
         pm.geom_conaffinity[:] = np.where(self.solid, 1, 0)
-        pm.geom_margin[:] = np.where(moving, clearance, 0.0)
+        g.see_from(pm, np.where(moving, clearance, 0.0))
         self.group = np.zeros(m.nbody, int)  # 1 = arm, 2 = held item
         self.group[list(arm)] = 1
         self.robot = g.robot_bodies(m)

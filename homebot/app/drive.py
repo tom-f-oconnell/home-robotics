@@ -30,24 +30,13 @@ class Driver:
     def __init__(self, robot, near=None, edge=None, clock=time.monotonic, names=None):
         """near(pose) -> {what: distance (m)} of what would be nearer than ROOM; edge(pose) -> whether the base would be off the known floor."""
         self.robot, self.clock, self.names = robot, clock, names or {}  # root body -> what the person calls it
-        self.near = near or (lambda p: self._within(p, ROOM))
-        self.around = near or (lambda p: self._within(p, AROUND))
+        self.near = near or (lambda p: robot.near_things(p, tuple(self._held()), ROOM))
+        self.around = near or (lambda p: robot.near_things(p, tuple(self._held()), AROUND))
         self.edge = edge or (lambda p: getattr(robot, "_keep_out", None) is not None and robot._keep_out(*p))
         self.want, self.heard = (0.0, 0.0), -1e9
         self.v = self.w = 0.0
         self._looked, self._may = -1e9, (0.0, 0.0)
         self.why = None  # what is in the way, for the phone
-
-    def _within(self, p, reach):
-        """near_things, and sure to hold everything within reach. MuJoCo first skips whole bodies whose boxes don't overlap, by a margin of their own, which the
-        planner leaves at 0: for it a thing can then be missing until it is nearly touched."""
-        mc, _ = self.robot._checker()
-        was = mc.body_margin.copy()
-        mc.body_margin[:] = reach
-        try:
-            return self.robot.near_things(p, tuple(self._held()), reach)
-        finally:
-            mc.body_margin[:] = was
 
     def _held(self):
         import types

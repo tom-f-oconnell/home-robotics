@@ -56,3 +56,39 @@ def test_arms_that_bend_upright_are_only_lowered():
     for h, q in (narrow.shapes(r) or {}).items():
         assert q[0] < now[h][0] and np.allclose(q[1:], now[h][1:], atol=0.02)
     assert r.drive_to(*inside) and not r.other_contact
+
+
+def test_what_is_near_is_never_left_out():
+    """An arm within the clearance of a wall is always found: MuJoCo skips whole bodies first, by a margin of their own (grasping.see_from)."""
+    import mujoco
+
+    xml = """<mujoco><option integrator="implicitfast"/><worldbody><geom type="plane" size="9 9 .1"/><body name="wall" pos="2 0 1.2"><geom type="box" size=".05 2 1.2"/></body></worldbody></mujoco>"""
+    r = SimpleEnv(xml, robot="tall_onepost", start=(0.0, 0.0, 0.0)).robot
+    m, (_, dc) = r.m, r._checker()
+    wall = next(i for i in range(m.ngeom) if m.body(m.geom_bodyid[i]).name == "wall")
+    arms = [i for i in range(m.ngeom) if m.geom_bodyid[i] in r._robot_ids and m.geom_contype[i] and m.geom_type[i] == mujoco.mjtGeom.mjGEOM_MESH]
+    rng, n = np.random.default_rng(0), 0
+    for _ in range(600):
+        near = r.near_things((float(rng.uniform(1.0, 1.6)), 0.0, float(rng.uniform(-3.1, 3.1))))
+        real = {i for i in arms if 0 < mujoco.mj_geomDistance(m, dc, i, wall, 0.1, None) < 0.019}
+        assert real <= {i for k in near for i in k}
+        n += len(real)
+    assert n > 20
+
+
+def test_near_parts_of_the_robot_itself_are_never_left_out():
+    import mujoco
+
+    r, _ = at_door(1.4)
+    d, rng, n = mujoco.MjData(r.m), np.random.default_rng(1), 0
+    lo, hi = r.m.jnt_range[r.ctrl.jids["r"]].T
+    for _ in range(600):
+        d.qpos[:] = r.d.qpos
+        d.qpos[r.ctrl.qadr["r"]] = rng.uniform(lo, hi)
+        gap = g.self_gap(r.m, d, "r")
+        pm = g._SELF["pm"]
+        pm.body_margin[:] = 1.0  # nothing is skipped
+        assert abs(gap - g.self_gap(r.m, d, "r")) < 1e-6
+        g.see_from(pm, pm.geom_margin.copy())
+        n += 0 <= gap < g.SELF_ROOM
+    assert n > 20
