@@ -16,26 +16,28 @@ Simulation only, January 2027. Task: `homebot/tasks/clear_print_bed.json`. Scene
 | `tall_onepost` | 30 to 44 | 13 of 15 |
 | `tall_onepost` | 50 to 69, after fixing what those showed | 17 of 20 |
 | `tall_onepost` | 70 to 79, after one more fix | 7 of 10 |
+| `tall_onepost` | 80 to 89, same chore code with the finer arm shapes of 2 January | 9 of 10 |
 | stock | 30 to 37, same code as the first row | 7 of 8 |
 | stock | 0, 40, 70, final code | 3 of 3 |
 
-Nobody had looked at a layout before it was scored: 37 of 45 for `tall_onepost` in all. Only the last ten ran on the final code, and the misses there are as frequent as before, so expect about 8 in 10. The print came off in every run that got as far as bending the sheet.
+Nobody had looked at a layout before it was scored: 46 of 55 for `tall_onepost` in all. The last two rows ran on the final code for this chore: 16 of 20, so expect about 8 in 10. The stock robot hasn't been run with the finer arm shapes. The print came off in every run that got as far as bending the sheet.
 
-The eight misses:
+The nine misses:
 
 | What went wrong | Layouts |
 | --- | --- |
-| A wrist rests on the table while the sheet goes back (15 to 19 N, 3.3 to 4.3 lbf) | 30, 40 (both pass since), 71 |
-| An upper arm hits the table's edge beside the bin (70 to 197 N, 16 to 44 lbf) | 53 (passes since), 77 |
+| A wrist rests on the table while the sheet goes back (15 to 20 N / 3.4 to 4.5 lbf) | 30, 40 (both pass since), 71 |
+| An upper arm hits the table's edge beside the bin (70 to 197 N / 16 to 44 lbf) | 53 (passes since), 77 |
 | The gripper knocks the printer's frame while wiping | 78 |
 | No clear way straight back from the printer | 56 |
 | No place to stand from which the sheet can be put back | 60 |
+| The arm would have folded to within 3 mm of itself while putting the sheet back, so the robot stopped | 88 |
 
 Layout 18, looked at earlier, fails too: the printer stands so far back that the left wrist can't clear the table. **Most of this is about the table's edge.** Standing the printer a few cm nearer the edge, or on a 2 cm (0.8 in) board, should help. Neither has been tried.
 
 ## What changed for `tall_onepost`
 
-- **A loose stand instead of a bar on the bin.** The left arm sits on a 45 cm post, so its lowest level grip is 60 cm above the floor, and the bar was at 38 cm. The stand is 17 cm (6.7 in) high, weighs 1 kg (2.2 lb), is held only by its own weight and can be put away. It moved 0.2 mm at most in the runs looked at.
+- **A loose stand instead of a bar on the bin.** The left arm sits on a 45 cm post, so its lowest level grip is 60 cm above the floor, and the bar was at 38 cm. The stand is 17 cm (6.7 in) high, weighs 1 kg (2.2 lb), is held only by its own weight and can be put away. It moved 0.2 mm at most in the first 45 runs.
 - **Fingers 5 degrees down at the sheet,** which lifts the wrist off the table. At 7 degrees and more the sheet turned in the fingers and its back edge stayed on the magnet.
 - **The sheet drops the last 4 mm** onto its magnet, so the wrists stay higher.
 - **Wiping:** it stands where it has 15 mm of reach to spare, and wipes a row that is still out of reach from a second spot.

@@ -94,7 +94,7 @@ def test_saved_task_is_valid_and_bad_tasks_are_caught(tmp_path, monkeypatch):
     t = tasks.load_task("clear_print_bed")
     assert tasks.validate(t) == []
     ids = [st["id"] for st in t["steps"]]
-    assert len(ids) == 18 and ids.index("tuck2") < ids.index("stand_clear") < ids.index("print")
+    assert len(ids) == 19 and ids.index("tuck2") < ids.index("stand_clear") < ids.index("print")
     assert {"robot_clear", "no_self_contact", "no_stray_contact"} <= set(t["success"])
     bad = {"name": "x", "scene": "print_bed", "success": ["prints_removed", "floor_is_lava"], "steps": [
         {"id": "a", "skill": "teleport", "args": {}},
