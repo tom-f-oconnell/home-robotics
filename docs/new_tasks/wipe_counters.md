@@ -36,14 +36,31 @@ RESULTS
 - **Damp without wringing:** the tap opens to a trickle and the rag passes through it at a speed that gives about 27 ml, its own weight. Nothing dripped outside the sink in any run.
 - **Pressure** is about 3 N (0.7 lbf) on a fingertip's width, roughly 10 kPa. [Wiping tests](https://eprints.whiterose.ac.uk/125493/3/TRJ%20Paper%20-%20no%20track%20changes.pdf) use 0.7 to 14 kPa.
 
-## What is assumed
+## Final checks
 
-- **Dirt and germs are not simulated.** A spot counts as wiped once a rag was pressed on it with at least 2 N (0.4 lbf). Dried-on spills would need scrubbing, which the robot doesn't do.
-- **The rag** is a stiff fold between the fingers with two loose ends. It can't crease, slip or stretch.
-- **Water** is counted, not simulated as a fluid. How much a rag holds before it drips (4 times its weight), and how much it leaves behind (about 5 g per m²), are guesses. Weighing a few real rags dry, damp and after wiping would settle both.
-- **The soap pump** gives 1 ml a press.
-- **The counter** is flat and its height known to about 1 mm. By camera, the robot is told what each thing looks like and roughly where it was. A thing it has never heard of would be missed.
-- **Not done:** the backsplash, the sink, the stove, and the strip along the wall.
+A run passes only if all of these hold, computed from the simulator's state:
+
+- At least 75% of the counter that nothing fixed stands on was pressed by the soapy rag with 2 N (0.4 lbf) or more, and again by the plain one.
+- Everything that was moved stands upright within 2 cm (0.8 in) of where it was.
+- No water outside the sink, and the tap is shut.
+- Every used rag is in the hamper.
+- No two parts of the robot touched. The rag tub counts as part of the robot.
+
+## Shortcuts and guesses
+
+| What the simulator does for the robot | Why it is still there |
+| --- | --- |
+| Positions are exact in the runs marked so; in camera runs the robot is told what each thing looks like and roughly where it was | a thing it has never heard of would be missed |
+| The counter is flat and its height known to about 1 mm | a real one has to be felt with the arm's touch sensor first |
+| Dirt and germs are not simulated: pressed once counts as wiped | dried-on spills need scrubbing, which the robot doesn't do |
+| The rag is a stiff fold between the fingers with two loose ends. It can't crease or stretch | a full cloth simulation is far slower |
+| Water is counted, not simulated as a fluid. How much a rag holds before it drips (4 times its weight) and leaves behind (about 5 g per m²) are guesses | see the real test below |
+| The soap pump gives 1 ml a press | |
+| The box of rags doesn't slide | it is taken to be weighted |
+
+**Not done:** the backsplash, the sink, the stove, and the strip along the wall.
+
+**One cheap real test:** weigh a few rags dry, after a pass through a trickle, and after wiping a square meter. A kitchen scale is enough, and it settles whether rags are damp enough without wringing.
 
 ## Time and input
 

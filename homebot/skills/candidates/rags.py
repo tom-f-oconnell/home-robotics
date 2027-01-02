@@ -11,7 +11,7 @@ import numpy as np
 
 from homebot import looking
 from homebot.core import Check, SkillResult, skill
-from homebot.robot import rot_about, tcp_frame
+from homebot.robot import SelfContactRefused, rot_about, tcp_frame
 from homebot.skills.manipulation import carried_bodies, drive, holding_checks, item_bodies, item_grasp_rel, park_idle, pick_tool
 
 from .pouring import _arc, _back_off, _behind, _feel, _find, _go, _no_spot, _short_of, see_from
@@ -275,7 +275,12 @@ def soap_cloth(ctx, hand: str = "right", bottle: str = "soap_bottle", presses: i
             if q is None:
                 why[f"{dx:+.2f} both"] = str(r.last_unreachable)[:70]
                 continue
-            fail = _go(ctx, b, {hand: (q[hand][0], u[0]), other: (q[other][0], o[0])}, "to the soap")
+            try:
+                fail = _go(ctx, b, {hand: (q[hand][0], u[0]), other: (q[other][0], o[0])}, "to the soap")
+            except SelfContactRefused as e:  # the last bit would bring the two arms together
+                fail = SkillResult(False, [Check("arms_apart", False, str(e), source="robot")], "arms_meet")
+                _back_off(ctx, 0.35)
+                r.retract(keep=(hand,))
             there = fail is None
             if there:
                 break
@@ -318,6 +323,9 @@ def _shut(ctx, lever, hand):
 
 
 # ------------------------------------------------------------------ used rags
+FINGER_OUT = 0.029  # m from a finger's inside face to the outside of its thick part, 4 cm above the tip, which goes into the tub with it
+
+
 def _in_tub_poses(ctx, tub, k, rag=None):
     """Hand poses, straight down, as [(position, rotation, opening)], best first. Without rag: where to let go of the k-th one. With it: ways to
     pinch its gripped part as it lies there, across whichever of its sides are level, with room for the open fingers between the tub's walls."""
@@ -336,9 +344,9 @@ def _in_tub_poses(ctx, tub, k, rag=None):
                 continue
             w /= np.linalg.norm(w)
             wide = float(np.abs(w @ Q) @ [GRIP_W, GRIP_T, GRIP_H])
-            for spare in (0.030, 0.016, 0.008):  # as wide open as the tub's walls allow, and shifted away from a wall the rag lies against
+            for spare in (0.030, 0.022, 0.016, 0.008):  # as wide open as the tub's walls allow, and shifted away from a wall the rag lies against
                 opening = min(wide + spare, 0.066)
-                side = np.abs(R.T @ w)[:2] * (opening / 2 + 0.012) + np.abs(R.T @ np.cross([0, 0, 1.0], w))[:2] * 0.010  # half the room the open fingertips take
+                side = np.abs(R.T @ w)[:2] * (opening / 2 + FINGER_OUT) + np.abs(R.T @ np.cross([0, 0, 1.0], w))[:2] * 0.010  # half the room the open fingertips take
                 most = np.array(USED_HALF) - 0.0045 - side
                 off = (R.T @ (q - p))[:2]
                 shift = R[:, :2] @ (np.clip(off, -most, most) - off)
@@ -360,20 +368,20 @@ def _feel_about(ctx, tub):
 
     p, R = ctx.world.pose(tub)
     out = []
-    for z in (0.052, 0.030):
+    for z in (0.052, 0.030, 0.021):  # 15 mm less is where the fingertips are: the last is just off the bottom, for a rag lying flat
         for x in (0.0, 0.025, -0.025):
-            for w, opening in ((R[:, 0], 0.066), (R[:, 1], 0.060)):
+            for w, opening in ((R[:, 0], 0.066), (R[:, 0], 0.045), (R[:, 1], 0.045)):
                 for turn in (1, -1):
                     F = tcp_frame(np.array([0, 0, -1.0]), turn * w)
-                    if abs(x) + (opening / 2 + 0.012) * abs(w @ R[:, 0]) < USED_HALF[0] - 0.004:
+                    if abs(x) + (opening / 2 + FINGER_OUT) * abs(w @ R[:, 0]) < USED_HALF[0] - 0.002:
                         out.append((p + R @ [x, 0.0, z] + 0.006 * F[:, 0], F, opening))
     return out
 
 
-def _into_tub(ctx, hand, poses, carried=(), ignore=()):
+def _into_tub(ctx, hand, poses, carried=(), ignore=(), tight_last=True):
     """Swing the arm over the tub for the first of poses that it can make. Returns (joint waypoints down in two legs, opening), or None."""
     r = ctx.robot  # the tub rides along, so an arm shape that got into it once does so everywhere: those are tried first
-    for p, F, opening, gap in [(*o, g) for g in (0.012, 0.001) for o in poses]:  # the tub counts as part of the robot: close by its walls if there is no better way
+    for p, F, opening, gap in [(*o, g) for g in (0.012, 0.001) for o in poses] if tight_last else [(*o, g) for o in poses for g in (0.012, 0.001)]:  # the tub counts as part of the robot: close by its walls if there is no better way
         way = dict(ignore=[*carried, *ignore], step=0.03, self_gap=gap, joint_step=0.5)
         line = [(p + [0, 0, 0.22], F), (p + [0, 0, 0.03], F), (p, F)]
         got = next((g for q in ctx.memory.setdefault("tub_shapes", []) for g in [r.arm_line(hand, line, seed=q, **way)] if g), None) or r.arm_line(hand, line, tries=12, **way)
@@ -467,11 +475,13 @@ def empty_used_cloths(ctx, hamper: str = "laundry_hamper", hand: str = "right", 
                 n += 1
                 poses = spots[at:at + 2]
             else:
-                z, grope = ctx.world.pose(rag)[0][2], _feel_about(ctx, tub)
-                grope.sort(key=lambda o: abs(o[0][2] - z) > 0.025)  # at the height it lies at first
-                at = 2 * max(0, k - 1) % len(grope)  # somewhere else each time
-                poses = (_in_tub_poses(ctx, tub, 0, rag) if k < 2 else []) + grope[at:] + grope[:at]
-            got = _into_tub(ctx, hand, poses, (), there)
+                q, grope = ctx.world.pose(rag)[0], _feel_about(ctx, tub)
+                grope.sort(key=lambda o: round(float(np.linalg.norm(o[0] - [0, 0, 0.010] - q)), 2))  # where it lies first
+                poses = _in_tub_poses(ctx, tub, 0, rag) + grope
+                if k > 1:  # somewhere else each time, near where it lies
+                    near = poses[:-len(grope) // 2]
+                    poses = [near[i] for i in np.random.default_rng(k).permutation(len(near))] + poses[len(near):]
+            got = _into_tub(ctx, hand, poses, (), there, tight_last=k < 2)
             if got is None:
                 q, Q = ctx.world.pose(rag)
                 T, B = ctx.world.pose(tub)
@@ -828,7 +838,13 @@ def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str 
                 left = _shut(ctx, ctx.tools.get("tap")["lever"], "left")
                 checks.append(Check("tap_shut_deg", left < 3, round(left, 1), 3, "sim_state", real_robot="camera: no stream under the outlet"))
             if kind == "soap" and "right" in ctx.memory.get("held", {}):
-                res = soap_cloth(ctx)
+                try:
+                    res = soap_cloth(ctx)
+                except SelfContactRefused as e:
+                    res = SkillResult(False, [], f"arms_meet: {e}")
+                    _back_off(ctx, 0.35)
+                    r.retract(keep=("right",))
+                    tuck_rag(ctx, "right")
                 if not res.ok:  # damp microfiber alone still takes off most of the dirt
                     checks.append(Check(f"{top}_soap", False, res.failure, source="robot"))
             if "right" in ctx.memory.get("held", {}):  # a rag that got a bit more or less water than asked for still wipes

@@ -36,6 +36,8 @@ For whoever develops a new task. Checked against the code on 2 January 2027. Aft
 | A scene for a homebot task | [`homebot/simple_env.py`](../../homebot/simple_env.py) | Most homebot tasks |
 | A furnished room, and things on its floor | [`sim/rooms`](../../sim/rooms) | Floor chores, mopping |
 | Household things: bowls, cans, sink, tap, trash can, switches, rags, cat | [`sim/household`](../../sim/household) | Each was made for one or two chores. Many sizes and frictions are guesses, named in the file |
+| Damp rags: taken from a box, dampened at the tap, soaped, wiped with, dropped in a tub on the tray, emptied into the hamper | [`rags.py`](../../homebot/skills/candidates/rags.py), with the rag in [`cloth.py`](../../sim/household/cloth.py) | Counters and dusting. The rag is a stiff fold with loose ends, and how much water it holds is a guess |
+| Small things moved aside and put back | [`set_aside.py`](../../homebot/skills/candidates/set_aside.py) | Counters and dusting. Only things listed as ones that move about |
 | A dishwasher with door, racks and button | [`sim/dishwasher_cycle`](../../sim/dishwasher_cycle/README.md) | Dish chores. The force to open the door is assumed |
 | Water | [`sim/household/water.py`](../../sim/household/water.py) | A count, not a fluid: no splashes |
 | Cloth that folds | [`sim/laundry_folding`](../../sim/laundry_folding/README.md) | **Least.** Seven faults found so far. The last: cloth stretched about ten times too easily (use `--stretch 10 --substeps 20`), so folding results on cloth are unconfirmed |
