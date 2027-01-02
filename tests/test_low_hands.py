@@ -78,3 +78,13 @@ def test_a_parked_base_holds_its_place(ctrl):
     g.drive_base(ctrl, b[0], b[1] - 0.2, b[2], clear_y=None)  # and it still drives off
     assert abs(d.qpos[H.base[1]] - b[1] + 0.2) < 0.01
     assert u.HOLD_N == hands.lim.HOLD_N
+
+
+@pytest.mark.parametrize("way, part", [("ahead", "head"), ("ahead", "handle"), ("side", "handle")])
+def test_a_carried_mop_gives_way(way, part):
+    """So the base needn't creep with it (Hands.dangles)."""
+    sys.path.insert(0, str(ROOT / "sim" / "safety"))
+    from mop_push import case
+
+    newton, _, held, _, hit, _ = case((way, part, 0.35))
+    assert hit and held and newton < 20

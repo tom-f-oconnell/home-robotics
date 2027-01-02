@@ -737,8 +737,9 @@ class AhaRobotSim(Robot):
             for z in (max(cur[0], q[0]), min(max(cur[0], q[0]) + 0.3, top), top):
                 home = self._home(hand, z)
                 ways.append([np.r_[z, cur[1:]], home, np.r_[z, q[1:]], q])
-        for way in ways:
-            if self._arm_path_clear(hand, way, n=12, held=carried, base=base):
+        # its own parts are where it thinks they are: if the room's clearance can't be had between them, the planner's own margin will do
+        for way, own in [(w, None) for w in ways] + [(w, SELF_ROOM) for w in ways]:
+            if self._arm_path_clear(hand, way, n=12, held=carried, base=base, self_gap=own):
                 steps, at = [], cur
                 for w in way:
                     far = max(abs(w[0] - at[0]) / 0.35, float(np.abs(w[1:] - at[1:]).max()) / 1.0)
