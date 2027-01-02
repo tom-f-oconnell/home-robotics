@@ -40,7 +40,7 @@ A tray for either candidate design, and what the arms can put on it. Simulated 2
 | The bowl alone, 4 more layouts | not rerun / 4 of 4 | 8 of 8 (other layouts too) / 4 of 4 |
 
 **Tipping** (`tipping.py`, static, 30 kg / 66 lb of battery and computer low in the base): a full jug in the wing hardly changes
-anything: braking up to 4.4 m/s² instead of 4.6 to 5.0. Even 20 kg (44 lb) there leaves 15 cm to spare sideways. With only 10 kg (22 lb) in
+anything: braking up to 4.4 m/s² instead of 4.6 to 5.0. Even 20 kg (44 lb) there leaves 14 cm to spare sideways. With only 10 kg (22 lb) in
 the base it's still 3.0 m/s². Holding the full jug far out ahead is what brings it close: 2.1 to 2.4 m/s² with 30 kg (66 lb) in the
 base, 0.5 to 0.7 with 10 kg (22 lb). So a jug belongs on the tray, not in the hand, while driving.
 
