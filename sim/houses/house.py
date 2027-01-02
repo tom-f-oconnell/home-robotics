@@ -314,7 +314,8 @@ class House:
 
 
 # What the house may already have that the chores use: its category -> our name for it
-ALREADY = {"Dresser": "dresser", "Bed": "bed", "Sink": "sink", "Fridge": "fridge", "Toilet": "toilet", "Sofa": "sofa", "GarbageCan": "trash can"}
+ALREADY = {"Dresser": "dresser", "Bed": "bed", "Sink": "sink", "Fridge": "fridge", "Toilet": "toilet", "Sofa": "sofa", "GarbageCan": "trash can",
+           "LaundryHamper": "laundry basket"}
 
 
 def _box_of(m, d, body):

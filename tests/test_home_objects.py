@@ -136,3 +136,15 @@ def test_page_and_buttons(home, capsys):
     assert Home.open(home.folder)["toaster-1"].answer == "work_around"
     assert main(["list", str(home.folder)]) == 0 and "work_around" in capsys.readouterr().out
     assert main(["answer", str(home.folder), "toaster-1", "ask"]) == 0 and main(["answer", str(home.folder), "no-1", "ask"]) == 1
+
+
+def test_a_home_saved_under_an_earlier_name(tmp_path):
+    """Bowls saved as "cat bowls" are found as "pet bowls", and seeing them again doesn't make a second set."""
+    import json
+
+    home = Home.open(tmp_path)
+    old = home.see("cat bowls", (1, 2, 0.05), (0.3, 0.2, 0.1)).id
+    assert json.loads((tmp_path / "objects.json").read_text())["things"][0]["name"] == "cat bowls"
+    home = Home.open(tmp_path)
+    assert [t.id for t in home.find("pet bowls")] == [old]
+    assert home.see("pet bowls", (1.02, 2, 0.05), (0.3, 0.2, 0.1)).id == old and len(home) == 1

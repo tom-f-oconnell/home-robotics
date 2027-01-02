@@ -35,7 +35,7 @@ Six rooms per robot, nine loose things in each (six with a home, three without),
 | 1 | pass | pass |
 | 2 | pass | pass |
 | 3 | one sock out of reach, left on the floor | same sock; the base also bumped the bottle |
-| 4 | cat's box not put back, one shoe not on its mat | cat's box not put back |
+| 4 | cardboard box not put back, one shoe not on its mat | cardboard box not put back |
 | 5 | upper arm leaned on the coffee table (61 N / 14 lbf) | charger not put back |
 
 | Over all 12 runs | |
@@ -59,7 +59,7 @@ What changed:
 - `plan_put_back` orders the things before the first is fetched: those with a home first, while the floor is
   clear, then the ones that go back on the floor, from the far end towards the door. Before each choice it checks
   that a thing lying in its place would not cut off what is still to be fetched or put down.
-- The final route is checked every 2 cm. The search checks every 12 cm, and the base brushed the cat's box (16 N / 3.6 lbf) in between.
+- The final route is checked every 2 cm. The search checks every 12 cm, and the base brushed the cardboard box (16 N / 3.6 lbf) in between.
 - A hanging cable that boxes the robot in is lifted higher; if it still can't be set down anywhere, its loose end may brush the table.
 - Things on a surface get 10 cm between them if there is room. One shoe had pushed the other off its mat.
 - What ended up somewhere unplanned is put back too.
@@ -71,7 +71,7 @@ Six rooms not used before (6 to 11), full runs, nine things each, before the las
 
 | Room | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
-| 6 | pass | cat's mouse left on the cabinet: three slips pushed it to the back |
+| 6 | pass | toy mouse left on the cabinet: three slips pushed it to the back |
 | 7 | pass | pass |
 | 8 | pass | couldn't set the charger down, so two things stayed on the floor |
 | 9 | pass | forearm leaned on the coffee table (11 N / 2.5 lbf) |
@@ -129,10 +129,10 @@ Whole runs, one per robot and room, nine things each. The code changed in betwee
 
 | Room | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
-| 6, first round | pass | charger on the low table, its cable hung to the floor and the vacuum met it; cat's mouse not put back |
+| 6, first round | pass | charger on the low table, its cable hung to the floor and the vacuum met it; toy mouse not put back |
 | 7, first round | all done, but the base brushed things on the floor (up to 5 N / 1.1 lbf) | paperback missed, then no grasp fitted; base drove into the door frame (644 N / 145 lbf) |
 | 8, later code | all done, but the arm leaned on a table (37 N / 8.3 lbf) and the base hit the door frame (206 N / 46 lbf) | all done, but the hand knocked the cabinet (115 N / 26 lbf) |
-| 9, later code | cat's mouse slipped, was lost sight of and met by the vacuum | floor clear, one shoe not on its mat; base bumped a chair (554 N / 125 lbf) |
+| 9, later code | toy mouse slipped, was lost sight of and met by the vacuum | floor clear, one shoe not on its mat; base bumped a chair (554 N / 125 lbf) |
 | 7, last code | floor clear and all homes right, charger lost on the way back; while turning, the base hit a chair, was pushed 60 cm along it and ended against the dining table, 17 s in all (over 4,000 N / 899 lbf in the simulation, so a real collision) | floor clear, then the hand got stuck holding the T-shirt: five things not put back |
 | 9, last code | all done, but the base brushed a shoe and the charger (11 N / 2.5 lbf) | all done, but the base pushed a shoe (91 N / 20 lbf) |
 
@@ -190,8 +190,8 @@ Whole runs in rooms not used before, without the simulator's help on false sight
 | Room | `tall_onepost` | `pitch_onepost` |
 | --- | --- | --- |
 | 12 | toy brick set down by the cabinet where the hand couldn't get at it again, and a real bottle not believed in, so the vacuum met both; base touched the bottle (51 N / 11 lbf) | floor clear, everything home or back; the base pushed the T-shirt along (73 N / 16 lbf), no furniture hit |
-| 13 | floor clear; cat's mouse carried off in the box; base turned into the toy basket (110 N / 25 lbf) and stopped within 0.3 s | floor clear; cat's mouse not put back, the fingers pressed on the cabinet twice reaching for it (91 N / 20 lbf); base brushed a door frame (10 N / 2.2 lbf) |
-| 14 | pass | floor clear, everything home; cat's mouse missed on the cabinet and not put back; fingers knocked the cabinet (116 N / 26 lbf, under 0.2 s) |
+| 13 | floor clear; toy mouse carried off in the box; base turned into the toy basket (110 N / 25 lbf) and stopped within 0.3 s | floor clear; toy mouse not put back, the fingers pressed on the cabinet twice reaching for it (91 N / 20 lbf); base brushed a door frame (10 N / 2.2 lbf) |
+| 14 | pass | floor clear, everything home; toy mouse missed on the cabinet and not put back; fingers knocked the cabinet (116 N / 26 lbf, under 0.2 s) |
 | 15 | pass | pass; a sock missed in the first look round was found in the last one and put away |
 
 | | By camera before (rooms 6 to 9, 12 runs) | Rooms 12 and 13 | Rooms 14 and 15 |
@@ -217,7 +217,7 @@ Finished 11:38 UTC, 2 h 31 min after it was asked.
 | Choice | Why |
 | --- | --- |
 | "Non organized" things are those without a home in the house tool list; they go back within 10 cm of where they lay | the likeliest reading of the request |
-| Homes: hamper (socks, T-shirt), shoe mat, toy basket, coffee table (book, remote). No home: cat's toy mouse, cat's box, charger, bottle | ordinary guesses; the user's real list goes in the house tool list |
+| Homes: hamper (socks, T-shirt), shoe mat, toy basket, coffee table (book, remote). No home: a pet's toy mouse and cardboard box, charger, bottle | ordinary guesses; the user's real list goes in the house tool list |
 | Things without a home wait on the side cabinet, or a table when it is full | no carrying tray needed |
 | One thing at a time, nearest first | simplest; see next steps |
 | The robot waits outside the doorway while the vacuum runs | it is in the vacuum's way too |
@@ -242,7 +242,7 @@ Finished 11:38 UTC, 2 h 31 min after it was asked.
 - Socks and the T-shirt are chains of soft blocks, not cloth.
 - The vacuum doesn't drive. The floor its body could cover is worked out on a grid, and "start" goes to a stand-in.
 - Furniture, hamper and basket can't be pushed over.
-- Nobody walks through, and there is no cat (its guard, `homebot/animals.py`, is not switched on here).
+- Nobody walks through, and there are no pets (the guard for them, `homebot/animals.py`, is not switched on here).
 
 ## Still open
 
@@ -254,6 +254,6 @@ Finished 11:38 UTC, 2 h 31 min after it was asked.
 4. Things wider than 12 cm and flat (a large book, a magazine) can't be pinched from above. They would have to be slid or picked by an edge.
 5. Round things on the cabinet can be knocked and roll off: a full bottle once rolled onto the base.
 6. By camera (`HOMEBOT_EYES=1`): close to the cabinet the robot's own hand hides a small thing it is about to grasp. It then goes by a look from
-   over a metre away, which can be 4 cm off; it misses, and the fingers press on the cabinet (about 90 N / 20 lbf). The cat's mouse was not put back in three of the last eight runs: once for this reason, once because of the open box (fixed), and once after a missed grasp that wasn't looked into. It should look with the arm out of the way.
+   over a metre away, which can be 4 cm off; it misses, and the fingers press on the cabinet (about 90 N / 20 lbf). The toy mouse was not put back in three of the last eight runs: once for this reason, once because of the open box (fixed), and once after a missed grasp that wasn't looked into. It should look with the arm out of the way.
    A T-shirt hanging from the hand can leave the robot with no way to move or set it down.
 7. What it can't reach or grasp should be reported to a person before the vacuum starts. Now it is only listed in the run's report and the vacuum starts anyway.
