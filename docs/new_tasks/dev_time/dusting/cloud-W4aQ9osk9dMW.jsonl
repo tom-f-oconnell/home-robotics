@@ -1,0 +1,19 @@
+{"t": "2027-01-01T19:28:00Z", "kind": "mark", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "name": "asked"}
+{"t": "2027-01-01T23:46:35Z", "kind": "setup", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "guide": "0.2-draft", "commit": "3bd2587", "machine": "cloud", "cores": 4, "threads": 4, "effort": "medium", "prompt_sha256": null}
+{"t": "2027-01-01T23:46:35Z", "kind": "step", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "name": "camera"}
+{"t": "2027-01-01T23:47:31Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3a6c5ae-31711", "step": "camera", "label": "damp.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 0.6}
+{"t": "2027-01-01T23:47:31Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3a6c5ae-31712", "step": "camera", "label": "damp.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 0.6}
+{"t": "2027-01-01T23:49:02Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3a6c5ae-31711", "step": "camera", "wall_s": 90.7, "cpu_s": 91.2, "exit": 0}
+{"t": "2027-01-01T23:49:43Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3a6c5ae-31712", "step": "camera", "wall_s": 132.0, "cpu_s": 132.5, "exit": 0}
+{"t": "2027-01-01T23:54:37Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3ad4297-32035", "step": "camera", "label": "damp.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 0.1}
+{"t": "2027-01-01T23:54:37Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3ad4298-32034", "step": "camera", "label": "damp.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 0.1}
+{"t": "2027-01-01T23:56:16Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3ad4297-32035", "step": "camera", "wall_s": 99.1, "cpu_s": 99.5, "exit": 0}
+{"t": "2027-01-01T23:56:26Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3ad4298-32034", "step": "camera", "wall_s": 109.9, "cpu_s": 110.3, "exit": -15}
+{"t": "2027-01-01T23:59:04Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3b158f4-32128", "step": "camera", "label": "damp.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 0.9}
+{"t": "2027-01-01T23:59:04Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3b158f5-32127", "step": "camera", "label": "damp.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 0.9}
+{"t": "2027-01-02T00:00:59Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3b158f4-32128", "step": "camera", "wall_s": 114.7, "cpu_s": 115.2, "exit": 0}
+{"t": "2027-01-02T00:01:39Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3b158f5-32127", "step": "camera", "wall_s": 154.9, "cpu_s": 155.5, "exit": 0}
+{"t": "2027-01-02T00:02:35Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3b48d7e-32354", "step": "camera", "label": "damp.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 1.1}
+{"t": "2027-01-02T00:02:35Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3b48d7e-32353", "step": "camera", "label": "damp.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 1.1}
+{"t": "2027-01-02T00:06:37Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3b48d7e-32353", "step": "camera", "wall_s": 242.9, "cpu_s": 243.4, "exit": 0}
+{"t": "2027-01-02T00:06:39Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3b48d7e-32354", "step": "camera", "wall_s": 244.7, "cpu_s": 245.2, "exit": 0}

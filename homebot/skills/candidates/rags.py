@@ -129,7 +129,7 @@ def _rag_in(ctx, hand):
     return it if it and "rag" in ctx.tools.get(it).get("name", "") else None
 
 
-FOLDED_BACK = (-0.2, 1.0, -1.5)  # rad: shoulder, elbow, wrist; the hand is then within 14 cm of the base's middle
+FOLDED_BACK = ((-0.2, 1.0, -1.5), (-0.6, 1.2, -1.0), (-0.8, 1.0, -1.5))  # rad: shoulder, elbow, wrist; the hand is then within 14 cm of the base's middle
 
 
 def tuck_rag(ctx, hand, z=1.30, aside=False):
@@ -137,12 +137,20 @@ def tuck_rag(ctx, hand, z=1.30, aside=False):
     base, where it doesn't meet the wall behind a shallow top."""
     r = ctx.robot
     r.raise_arm(hand, max(0.0, z - r.tcp_pose(hand)[0][2]))
+    held = carried_bodies(ctx)
+
+    def to(q):  # a stroke ends with the gripper 12 to 20 mm (0.5 to 0.8 in) from its own forearm, which the plain swing doesn't accept
+        return r.swing_to(hand, q, carried=held) or r.swing_to_pose(hand, None, 1.2, carried=held, joints=q)
+
     if aside:
-        q = np.array(r.home_joints(hand))
-        q[1:4] = FOLDED_BACK if hand == "right" else np.negative(FOLDED_BACK)
-        if r.swing_to(hand, q, carried=carried_bodies(ctx)):
-            return
-    r.swing_to(hand, r.home_joints(hand), carried=carried_bodies(ctx))
+        for fold in FOLDED_BACK:
+            q = np.array(r.home_joints(hand))
+            q[0] = r.arm_joints(hand)[0]
+            q[1:4] = fold if hand == "right" else np.negative(fold)
+            if np.abs(r.arm_joints(hand) - q)[1:4].max() < 0.1 or to(q):
+                return
+        ctx.note("rag not folded back", by=getattr(r, "arm_block", None), joints=r.arm_joints(hand).round(2).tolist())
+    to(r.home_joints(hand))
     r.raise_arm(hand, max(0.0, z - r.tcp_pose(hand)[0][2]))  # the stretched arm may not have had room to go up
 
 
@@ -483,12 +491,12 @@ STAND_Y = -0.105  # m: middle of the base to the front edge, standing flat again
 LEAN = (0.30, 0.55, 45.0)
 
 
-def _wipe_pose(S, x, y, z, turn, flip, up=0.0):
+def _wipe_pose(S, x, y, z, turn, flip, up=0.0, most=LEAN[2]):
     """TCP pose that lays the rag on the point (x, y) of a top at height z and presses PRESS_M into it. The fingers open away from the robot, so
     that the two loose ends trail back under the finger nearest to it, as under a flat hand. Near the robot the hand points down; further
-    out than LEAN[0] from the shoulder (S) it leans over, up to LEAN[2] degrees at LEAN[1]: that is what gains the reach. turn: degrees
+    out than LEAN[0] from the shoulder (S) it leans over, up to `most` degrees at LEAN[1]: that is what gains the reach. turn: degrees
     from straight towards the wall, to the right, in which it opens and leans."""
-    near, far, most = LEAN
+    near, far, _ = LEAN
     a = np.radians(most) * np.clip((np.hypot(x - S[0], y - S[1]) - near) / (far - near), 0, 1)
     c, s = np.cos(a), np.sin(a)
     w = np.array([np.sin(np.radians(turn)), np.cos(np.radians(turn))])
@@ -498,10 +506,10 @@ def _wipe_pose(S, x, y, z, turn, flip, up=0.0):
     return np.array([x, y, z + ROLL_M[1] - PRESS_M + up]) - ROLL_M[0] * R[:, 2] + 0.006 * R[:, 0], R
 
 
-def lane_poses(S, x, y0, y1, z, turn, flip, edge=True):
+def lane_poses(S, x, y0, y1, z, turn, flip, edge=True, most=LEAN[2]):
     """One stroke from y0 out to y1. At the front edge it starts in front of it, so that the loose ends trail from the first centimetre.
     Returns (poses, how many of them are the way down)."""
-    P = lambda y, up=0.0: _wipe_pose(S, x, y, z, turn, flip, up)  # noqa: E731
+    P = lambda y, up=0.0: _wipe_pose(S, x, y, z, turn, flip, up, most)  # noqa: E731
     down = [P(y0 - 0.02, HANG), P(y0 - 0.02, 0.02), P(y0 - 0.002, 0.005)] if edge else [P(y0 - 0.06, HANG), P(y0 - 0.06, 0.05)]
     n = max(1, int(np.ceil((y1 - y0 - 0.02) / 0.05)))
     return down + [P(y) for y in np.linspace(y0 + 0.008 if edge else y0, y1, n + 1)], len(down)
@@ -621,6 +629,8 @@ def wipe_top(ctx, surface: str, kind: str = "soap", hand: str = "right"):
                     at = r.base_pose()
                     fail = drive(ctx, (at[0] + 0.9 * float(np.sign(spot[0] - at[0])), spot[1], b[2]), "along the counter")
                 fail = fail or drive(ctx, spot, "to wipe")
+                if shallow and not fail and spot is not b:  # here there is room for it
+                    tuck_rag(ctx, hand, aside=True)
             if fail:
                 missed += [(x, float(lo[1]), float(hi[1]), fail.checks[0].value) for x in mine]
                 continue
@@ -671,10 +681,11 @@ def _strokes(ctx, hand, xs, blocks, y0, y1, z, ignore, errs):
             top = min(b, y0 + g["top"])
             if top - a < 0.05:
                 continue
-            W, n_down = lane_poses(S, x, a, top, z, g["turn"], g["flip"], edge=a < y0 + 0.01)
-            got = r.arm_line(hand, W, seed=np.array(g["q"]), ignore=ignore, step=0.02, self_gap=0.012, joint_step=0.5)
-            if got:
-                return got, n_down, top, g
+            for most in ((33.0, LEAN[2]) if y1 - y0 < 0.55 else (LEAN[2],)):  # on a shallow top less lean will do, and the wrist stays well off it
+                W, n_down = lane_poses(S, x, a, top, z, g["turn"], g["flip"], edge=a < y0 + 0.01, most=most)
+                got = r.arm_line(hand, W, seed=np.array(g["q"]), ignore=ignore, step=0.02, self_gap=0.012, joint_step=0.5)
+                if got:
+                    return got, n_down, top, {**g, "lean": most}
         return None, 0, a, None
 
     done, missed = 0.0, []
@@ -692,7 +703,7 @@ def _strokes(ctx, hand, xs, blocks, y0, y1, z, ignore, errs):
                 continue
             trim = follow([q for leg in got[1:n_down] for q in leg], 0.15, 0.0, False)
             follow([q for leg in got[n_down:] for q in leg], SPEED, trim, True)
-            ctx.note("stroke", turn=g["turn"], flip=g["flip"], x=round(x, 3), dx=round(float(x - S[0]), 3), top=round(float(top), 3), err_mm=[round(1000 * e, 1) for e in errs[-int((top - a) / SPEED / dt)::10]])
+            ctx.note("stroke", turn=g["turn"], flip=g["flip"], lean=g["lean"], x=round(x, 3), dx=round(float(x - S[0]), 3), top=round(float(top), 3), err_mm=[round(1000 * e, 1) for e in errs[-int((top - a) / SPEED / dt)::10]])
             done += top - a
             if b - top > 0.01:
                 missed.append((x, float(top), float(b), "out of reach"))
