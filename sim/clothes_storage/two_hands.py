@@ -19,7 +19,9 @@ import mujoco
 import numpy as np
 
 import put_away as pa
-from two_hands_reach import L_, R_, both_ik, follow, hit, toed
+import self_check
+from two_hands_reach import L_, R_, both_ik, follow, toed
+from two_hands_reach import hit as hit_room
 
 dr, fs, g, al = pa.dr, pa.fs, pa.g, pa.al
 X, Y, Z = np.eye(3)
@@ -28,6 +30,9 @@ NARROW = 0.09  # closer together than this, the hands don't fit side by side
 TILTS, LOWS = (0, 25, 45, 60), (0.022, 0.045, 0.08, 0.12)  # for lay_paths: from above to nearly level, and letting go from higher up
 FAR = np.array([0.0, -4.0, 0.0])  # where nothing is in the way, for checking the arms against each other
 LIFT = 0.10
+LET_GO = 0.010  # m that each finger opens
+WRIST_GIVES = 0.55  # rad
+APART = 0.010  # m that planned motions keep between any two parts of the robot: arms under load sag and lag behind by some mm
 DEEPER = 0.015  # m: a pressing hand may end up this much lower than planned
 BACK_OFF = np.array([[0, 0, 0.10], [0, -0.06, 0.08], [0, -0.05, 0.04], [0, 0, 0.05]])
 COME_FROM = np.array([[0, -0.08, 0], [0, -0.15, -0.03]])
@@ -45,6 +50,7 @@ class Plan:
     turn: list = field(default_factory=list)  # arm targets from level to lay[0]
     pick_base: np.ndarray | None = None
     pick: tuple = ()  # (right, left) with the hands at the garment's edge on the table
+    aside: np.ndarray | None = None  # where the left arm waits while the right one drags
     drag: list = field(default_factory=list)  # the right arm's targets for dragging
     hold: tuple | None = None  # the left arm's targets: above the drawer's edge, at it
 
@@ -112,10 +118,57 @@ def reach_out(c2, d2, turned, base, h, step=0.03, most=10):
             yield out, x[:3] - np.r_[move, 0]
 
 
+def near_self(c2, d2, least=APART):
+    """Which two parts of the robot are closer together than this, for the joints in d2 (None: none)."""
+    if not hasattr(c2, "gaps"):
+        c2.gaps = self_check.SelfCheck(c2)
+    gap, who = c2.gaps.gap(d2)
+    return who if gap < least else None
+
+
 def hit_self(c2, d2, qr, ql):
     d2.qpos[c2.qadr[R_]], d2.qpos[c2.qadr[L_]] = qr, ql
     mujoco.mj_forward(c2.m, d2)
-    return bool(g.robot_collisions(c2.m, d2, ["garment"], touch_ok=g.FINGERS[R_] + g.FINGERS[L_], touch_tol=0.006, self_collide=True))
+    return bool(g.robot_collisions(c2.m, d2, ["garment"], touch_ok=g.FINGERS[R_] + g.FINGERS[L_], touch_tol=0.006, self_collide=True) or near_self(c2, d2))
+
+
+def hit(w, c2, d2, qr, ql):
+    """What a pose of both arms would touch, or that two parts of the robot would be too close together."""
+    if bad := hit_room(w, c2, d2, qr, ql):
+        return bad
+    d2.qpos[c2.qadr[R_]], d2.qpos[c2.qadr[L_]] = qr, ql
+    if who := near_self(c2, d2):
+        return f"{who[0]} too close to {who[1]}"
+    return None
+
+
+def gives_way(c2, d2, qr, ql):
+    """Which parts of the robot would meet if the wrists were pushed aside: a fold that lands on others or on the drawer's edge turns
+    the 5th joint of both arms by up to 0.5 rad, more than the distance that planned poses keep."""
+    for a in (WRIST_GIVES, -WRIST_GIVES):
+        for s, q, sg in ((R_, qr, -1), (L_, ql, 1)):
+            d2.qpos[c2.qadr[s]] = q
+            d2.qpos[c2.qadr[s][4]] += sg * a
+        if who := near_self(c2, d2, 0.003):
+            return f"{who[0]} on {who[1]} once the wrists are pushed"
+    return None
+
+
+def on_drawer(w, d2):
+    """Whether fingers press on a drawer, for the joints that hit() has just looked at. It lets fingertips go 6 mm into things, as on a
+    table top, but two hands like that push the drawer shut with 130 N (29 lbf)."""
+    hits = g.robot_collisions(w.m, d2, ["garment"], tol=0.001)
+    return next((f"{a} presses on {b}" for a, b in hits if b.startswith("drawer")), None)
+
+
+def out_of_the_way(w, c2, d2, rights, lays):
+    """Where the left arm waits while the right one works alone (rights: its targets): as it stands after laying, higher, or folded up."""
+    top = c2.m.jnt_range[c2.jids[L_][0], 1]
+    rest = np.asarray(w.rest_left, float)
+    for q in (lays, raised(lays, 0.15, c2, L_), np.r_[top, lays[1:]], *(np.r_[z, rest[1:]] for z in (rest[0], top, (rest[0] + top) / 2, 0.1))):
+        if not any(hit(w, c2, d2, x, q) for x in rights):
+            return q
+    return None
 
 
 def place_for_pick(w, c2, d2, base, level, mid, h, grasp):
@@ -150,7 +203,7 @@ def plan(w, ctrl, spot, edges, tries=1000, seed=0):
     if not aparts:
         return None, {"garment too narrow for two hands": 1}
     garment = w.d.body("garment").xpos.copy()
-    g.close_gripper(ctrl, L_)  # as it will be with the garment in it
+    fingers = lambda opening: [g.open_fingers(m, d2, s, opening) for s in (R_, L_)]  # noqa: E731
     d2 = mujoco.MjData(m)
     c2 = al.Controller(m, d2)
     rng = np.random.default_rng(seed)
@@ -184,6 +237,7 @@ def plan(w, ctrl, spot, edges, tries=1000, seed=0):
         off = s * apart / 2 * along
         R = rot(off / np.linalg.norm(off), rng.uniform(-0.6, 0.6)) @ R0
         d2.qpos[:] = w.d.qpos
+        fingers(size[2] / 2 + LET_GO)  # around the garment, and a little wider to let go of it: closed ones would seem to fit where these don't
         g._set_base(m, d2, *xy, yaw)
         # Solve with the hands leaning towards level first. Straight down, the arm can turn the hand
         # about its axis in two ways, and most answers then have the wrist where it can't lean.
@@ -205,7 +259,7 @@ def plan(w, ctrl, spot, edges, tries=1000, seed=0):
             continue
         base = q[:3].copy()
         g._set_base(m, d2, *base)
-        at_pose, segs, bad = {first: (q[3:9], q[9:])}, {}, hit(w, c2, d2, q[3:9], q[9:])
+        at_pose, segs, bad = {first: (q[3:9], q[9:])}, {}, hit(w, c2, d2, q[3:9], q[9:]) or on_drawer(w, d2) or gives_way(c2, d2, q[3:9], q[9:])
         lat = off / np.linalg.norm(off)
         leans = {first: 0.0}
         for order in (range(first + 1, len(lay)), range(first - 1, -1, -1)):
@@ -226,7 +280,7 @@ def plan(w, ctrl, spot, edges, tries=1000, seed=0):
                         bad = f"an arm can't follow to pose {i} of {len(lay)}, way {way}"
                         continue
                     both = list(zip(*a))
-                    bad = next((x for x in (hit(w, c2, d2, *b) for b in both) if x), None)
+                    bad = next((x for x in (hit(w, c2, d2, *b) or on_drawer(w, d2) or gives_way(c2, d2, *b) for b in both) if x), None)
                     if not bad:
                         leans[i] = lean_i
                         break
@@ -262,7 +316,7 @@ def plan(w, ctrl, spot, edges, tries=1000, seed=0):
         drag = poses[at + 2:]
         if drag:  # by the right hand alone
             g._set_base(m, d2, *base)
-            d2.qpos[c2.qadr[L_]] = at_pose[0][1]
+            fingers(0.0)
             # Like it was while laying, or steeper, whichever keeps the wrist off the drawer's front all the way, also pressed further down
             for RR in [drag[0][1]] + [g.tcp_frame(-np.cos(x) * Z + np.sin(x) * Y, sg * X) for x in np.radians((0, 20, 40)) for sg in (1, -1)]:
                 d2.qpos[c2.qadr[L_]] = at_pose[0][1]
@@ -280,8 +334,10 @@ def plan(w, ctrl, spot, edges, tries=1000, seed=0):
                     pl.drag.append(prev)
                     way_there += path
                 lower = np.r_[DEEPER, np.zeros(len(prev) - 1)]
-                if ok and not any(hit(w, c2, d2, x - low, at_pose[0][1]) for x in way_there[1:-1] for low in (0 * lower, lower)):
-                    break
+                if ok:
+                    pl.aside = out_of_the_way(w, c2, d2, [x - low for x in way_there[1:-1] for low in (0 * lower, lower)], at_pose[0][1])
+                    if pl.aside is not None:
+                        break
                 ok = False
             if not ok:
                 why["can't push it to the back from there"] += 1
@@ -290,7 +346,7 @@ def plan(w, ctrl, spot, edges, tries=1000, seed=0):
                 return pl, {**why, "tries": t + 1}
             if holder(base, pl.drag, 0):
                 pl.hold = holder.found[tuple(base)]
-            elif any(hit(w, c2, d2, x, at_pose[0][1]) for x in pl.drag):
+            elif any(hit(w, c2, d2, x, pl.aside) for x in pl.drag):
                 why["left arm in the way of dragging"] += 1
                 continue
         return pl, {**why, "tries": t + 1}
@@ -347,7 +403,7 @@ def swing(w, ctrl, qr, ql, seconds=2.5, ignore=("garment",)):
                 for s, a, b in zip((R_, L_), prev, q):
                     d2.qpos[ctrl.qadr[s]] = a + f * (b - a)
                 mujoco.mj_forward(m, d2)
-                n += bool(g.robot_collisions(m, d2, ignore, touch_ok=g.FINGERS[R_] + g.FINGERS[L_], touch_tol=0.006, self_collide=True))
+                n += bool(g.robot_collisions(m, d2, ignore, touch_ok=g.FINGERS[R_] + g.FINGERS[L_], touch_tol=0.006, self_collide=True) or near_self(ctrl, d2))
             prev = q
         return n
 
@@ -441,7 +497,7 @@ def place(w, ctrl, spot, tr, pl):
         tr.notes.append(f"lost it while laying it down (right, left: {holds(w)})")
     lies = pa.body_points(w).mean(0)
     size = dr.TYPES[w.kind][0 if spot.style == "flat" else 1]
-    opened = size[2] / 2 + 0.012 if spot.style == "filed" else 0.035
+    opened = size[2] / 2 + LET_GO
     ctrl.set(g.GRIPPER[L_], opened)
     g.set_gripper(ctrl, R_, opened, seconds=0.6)
     play(ctrl, pl.lay[pl.at + 1], 1.2)
@@ -449,7 +505,7 @@ def place(w, ctrl, spot, tr, pl):
     tr.result["drawer_slid_laying_cm"] = round(100 * float(was - q_drawer()), 1)
     if pl.drag:
         above = pl.drag[0]
-        aside = pl.hold[0] if pl.hold else start[1]
+        aside = pl.hold[0] if pl.hold else pl.aside
         g.close_gripper(ctrl, R_, seconds=0.5)
         if n := swing(w, ctrl, above, aside, 1.5):
             tr.notes.append(f"arms touched something before dragging ({n})")
@@ -468,4 +524,7 @@ def place(w, ctrl, spot, tr, pl):
     play(ctrl, [tuple(q)], 1.0)
     stand_firm(m, None)
     g.drive_base(ctrl, base[0], pa.CLEAR_Y, base[2], clear_y=None)
+    # the left arm has nothing more to do, and the right one closes the drawer
+    if n := swing(w, ctrl, d.qpos[ctrl.qadr[R_]].copy(), w.rest_left, 1.5):
+        tr.notes.append(f"arms were close to something on the way back ({n})")
     return True
