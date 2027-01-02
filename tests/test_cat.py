@@ -83,6 +83,34 @@ def test_arm_holds_while_the_cat_is_at_it(robot):
     assert r.guard.log["arms_held_s"] > 2.5
 
 
+@pytest.mark.parametrize("robot", ROBOTS)
+def test_a_cat_under_the_other_arm_does_not_hold_up_the_one_that_moves(robot):
+    env, cat = make(robot, (-3.0, 0.0))
+    r = env.robot
+    other = r.tcp_pose("left")[0]
+    cat.d.qpos[cat.q[0]], cat.d.qpos[cat.q[1]] = other[0] + 0.15 - cat.origin[0], other[1] + 0.15 - cat.origin[1]
+    r.wait(0.6)
+    assert r.guard.arm_speed() == r.guard.arm_speed(("left",)) == 0.0 < r.guard.arm_speed(("right",))
+
+
+def test_the_made_up_cat_comes_back_in_through_the_doorway():
+    from types import SimpleNamespace
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sim" / "cat_play"))
+    import cat_play
+
+    room = SimpleNamespace(length=4.4, door=(0.3, 0.9))
+    me, goal = np.array([-2.9, -1.5]), np.array([-1.0, -1.5])  # outside, with the wall in between
+    for _ in range(200):
+        to = cat_play.through_the_door(room, me, goal)
+        step = np.asarray(to) - me
+        new = me + step * min(1.0, 0.05 / max(np.linalg.norm(step), 1e-9))
+        if (me[0] < -2.2) != (new[0] < -2.2):
+            assert abs(new[1] - 0.3) < 0.45 - 0.1
+        me = new
+    assert np.linalg.norm(me - goal) < 0.01
+
+
 def test_an_unseen_cat_stops_the_robot():
     env, _ = make("tall_onepost", (-3.0, 0.0))
     env.robot.guard.watch.miss = 1.1

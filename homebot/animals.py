@@ -189,13 +189,14 @@ class CatGuard:
         n = 0.0 if v is None else float(np.hypot(*v))
         return n < 0.02 or max(float(np.dot(u, v)) for u in self._felt[1]) > -0.3 * n
 
-    def arm_speed(self) -> float:
-        """Metres per second a hand may do now, by the level distance from the cat to the nearest hand
+    def arm_speed(self, hands=None) -> float:
+        """Metres per second these hands (default: both) may do now. Name only those that move: a cat under an arm that
+        stays where it is doesn't have to stop the other one. Worked out by the level distance from the cat to the nearest hand
         or wrist, whatever its height, because cats jump. Nothing within 35 cm. Further off,
         never less than a creep, too slow for a kilogram or two of arm to hurt; and arms that are
         both above HIGH may go at HIGH_SPEED, since a cat has to jump to get there."""
         self.watch.update()
-        pts = self.robot.arm_points()
+        pts = self.robot.arm_points() if hands is None else self.robot.arm_points(hands)
         if self.watch.age > self.stale:
             return self.watch.arms_unseen(pts)
         xy = self.watch.xy

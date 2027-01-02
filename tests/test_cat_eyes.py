@@ -203,18 +203,20 @@ def test_a_camera_at_the_back_sees_the_cat_behind(robot, monkeypatch):
     assert env.robot.guard.base_speed((-0.1, 0.0)) >= CREEP  # backwards, with the cat in view over a metre away
 
 
-@pytest.mark.parametrize("robot", ROBOTS)
-def test_a_cat_right_behind_the_base_stops_it_and_empty_floor_does_not(robot, monkeypatch):
-    """The back camera can't see the first 15 cm of floor behind the base, but it sees a cat sticking up there."""
+@pytest.mark.parametrize("robot, cover", [*((r, "") for r in ROBOTS), ("tall_onepost", "axle")])
+def test_a_cat_right_behind_the_base_stops_it_and_empty_floor_does_not(robot, cover, monkeypatch):
+    """The back camera can't see the first 15 cm of floor behind the base, but it sees a cat sticking up there. With the cover it sits
+    higher, and once saw too little floor to ever back up."""
+    monkeypatch.setenv("HOMEBOT_COVER", cover)
     monkeypatch.setenv("HOMEBOT_REAR_CAM", "1")
     monkeypatch.setattr(sys.modules[__name__], "FLOOR", FLOOR + '<body name="back" pos="-4 0 1"><geom type="box" size="0.05 4 1" rgba="0.8 0.8 0.8 1"/></body>')
     ctx, env, cat, watch = make(robot, (3.0, 1.5))
     watch.low = (FloorEyes(ctx.world, ("cat",), cam="rear_cam"),)
     x, y, _ = env.robot.base_pose()
     jx, jy = (env.model.joint(j).qposadr[0] for j in ("cat_x", "cat_y"))
-    for back, side, free in ((None, 0, True), (0.55, 0.3, False), (0.7, 0.0, False), (0.9, -0.3, False)):
+    for back, side, free in ((None, 0, True), (0.5, 0.0, False), (0.55, 0.3, False), (0.7, 0.0, False), (0.9, -0.3, False)):
         if back is not None:
-            env.data.qpos[jx], env.data.qpos[jy] = x - 0.257 - back - cat.origin[0], y + side - cat.origin[1]
+            env.data.qpos[jx], env.data.qpos[jy] = x - 0.257 - back - (0.06 if cover else 0.0) - cat.origin[0], y + side - cat.origin[1]
             mujoco.mj_forward(env.model, env.data)
         watch.empty_at[:] = -1e9  # what it saw before doesn't count
         found = watch.low[0].look()

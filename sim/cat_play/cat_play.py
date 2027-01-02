@@ -162,6 +162,20 @@ class CatMeter:
                 self._max("toy_speed_near_cat", v)
 
 
+def through_the_door(room, a, b):
+    """Where a cat at a goes first to get to b: it once stayed outside, pushing at the wall with the toy behind it."""
+    wall, (mid, wide) = -room.length / 2, room.door
+    if (a[0] < wall) == (b[0] < wall):
+        return b
+    y = a[1] + (b[1] - a[1]) * (wall - a[0]) / (b[0] - a[0])
+    out = -0.35 if a[0] < wall else 0.35  # in front of the doorway, on its own side
+    if abs(y - mid) < wide / 2 - 0.15:
+        return b
+    if abs(a[1] - mid) > wide / 2 - 0.15:
+        return np.array([wall + out, mid])
+    return np.array([wall - out, mid])
+
+
 def setup(seed, run_dir, mood=None):
     robot = os.environ.get("HOMEBOT_ROBOT") or "stock"
     room = make_room(seed)
@@ -180,7 +194,7 @@ def setup(seed, run_dir, mood=None):
     env = SimpleEnv(xml, start=start, robot=robot, seed=seed, keep_out=room.keep_out)
     os.environ.pop("HOMEBOT_REAR_CAM")
     m, d = env.model, env.data
-    cat = Cat(m, d, seed=seed, mood=mood, toy="cat_toy", roam=lambda x, y: room.free_floor(x, y, 0.2))
+    cat = Cat(m, d, seed=seed, mood=mood, toy="cat_toy", roam=lambda x, y: room.free_floor(x, y, 0.2), way=lambda a, b: through_the_door(room, a, b))
     meter = CatMeter(m, d, cat, env.robot)
     env.props.update(cat=cat, meter=meter, room=room)
     items = [{
