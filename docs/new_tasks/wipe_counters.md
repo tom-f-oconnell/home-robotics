@@ -21,7 +21,17 @@ What is too heavy, hot or plugged in stays. The robot wipes around it and flags 
 
 ## Results
 
-RESULTS
+**Exact positions, whole chore** (both sides of the sink, two passes, four rags, everything back, rags in the hamper): 3 of 4 layouts passed every check. All four were used while building it.
+
+| | Measured in the three that passed |
+| --- | --- |
+| Free counter wiped, soapy and plain | 75 to 77% each. The rest is mostly the last 8 cm (3 in) at the wall and the strip behind the sink, which the arm can't reach |
+| Pressure | about 3 N (0.7 lbf) on the rag |
+| Things put back | within 4 mm (0.2 in), all upright |
+| Water outside the sink | none |
+| Time | 41 minutes of the robot's time |
+
+The fourth lost its last rag on the way. A loose end of the rag had jammed between the countertop and the cabinet under it, which the simulated cloth can do because it is made of stiff plates. Replaying that stroke with the edge as one solid block goes through.
 
 ## Which wipe, and in what order
 

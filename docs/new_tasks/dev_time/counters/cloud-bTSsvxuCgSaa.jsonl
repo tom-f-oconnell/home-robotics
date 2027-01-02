@@ -186,3 +186,8 @@
 {"t": "2027-01-02T02:56:53Z", "kind": "mark", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "name": "prototype"}
 {"t": "2027-01-02T02:56:53Z", "kind": "step", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "name": "varied"}
 {"t": "2027-01-02T03:04:10Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d4400be0-29554", "step": "exact", "wall_s": 1753.6, "cpu_s": 1654.0, "exit": 0}
+{"t": "2027-01-02T03:14:58Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d464b1a3-30476", "step": "varied", "label": "wipe_varied1", "machine": "cloud", "cores": 4, "threads": 4, "load": 0.9}
+{"t": "2027-01-02T03:14:59Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d464b58c-30495", "step": "varied", "label": "wipe_off3", "machine": "cloud", "cores": 4, "threads": 4, "load": 0.9}
+{"t": "2027-01-02T03:15:00Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d464b986-30536", "step": "varied", "label": "wipe_grip07", "machine": "cloud", "cores": 4, "threads": 4, "load": 1.6}
+{"t": "2027-01-02T03:16:03Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d464b986-30536", "step": "varied", "wall_s": 62.6, "cpu_s": 0.1, "exit": -15}
+{"t": "2027-01-02T03:16:04Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d465b273-30722", "step": "varied", "label": "wipe_grip", "machine": "cloud", "cores": 4, "threads": 4, "load": 3.2}

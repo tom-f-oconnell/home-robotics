@@ -24,7 +24,25 @@ in picking up, so none of them counts as a full pass.
 
 ## Unseen homes
 
-Houses 89, 91 and 100, first used for this, are being run.
+Houses 89, 91 and 100, first used for this on 2 January 2027. **None of the three passed.** Each showed a new fault, which was then fixed, so the second runs are no fresh test.
+
+| House | Run | Floor seen | Bumps / ran over | Own place, typical / worst | Items found, second look included | Failed |
+| --- | --- | --- | --- | --- | --- | --- |
+| 89 | first | 27% of 84.4 m² | 0 / 0 | 0.8 / 3.3 cm | 3 of 10, no second look | `floor_seen`, `items_found` |
+| 91 | first | 99.9% of 57.8 m² | 1, in the second look / towel | 0.5 / 3.1 cm | 9 of 10 | `ran_over_nothing`, `no_bump` |
+| 100 | first | 79% of 84.2 m² | 0 / 0 | 1.2 / 4.3 cm | 6 of 9 (no room for a knife block) | `floor_seen`, `items_found` |
+| 89 | with the first fix | 99.7% of 84.4 m² | 0 / slipper, and jeans in the second look | 2.6 / 7.5 cm | 7 of 10 | `ran_over_nothing`, `items_found` |
+| 100 | with all fixes | 100% of 84.2 m² | 0 / 0 | 1.1 / 3.7 cm | 7 of 9 | `items_found` |
+
+What was wrong, and is changed:
+
+- **89:** a fork lay before the doorway out of the kitchen. One stray reading of depth among hundreds of pictures made it 1.4 m high on the map, so it counted as furniture and was never moved. Now most readings decide.
+- **91, and 89's second run:** it ran over the towel, and the slipper, that it had just laid aside, as it had put them right beside its own base. Now they are laid a hand's width clear of the way it will take.
+- **100:** the open doorway of the bathroom was only seen from 3.6 m or more, where depth is so rough that it was filled in like a wall. Now it goes nearer to such a stretch of wall if there are specks of floor behind it.
+- **89's second run** spent 100 pictures going to and fro on one spot. Now it gives up such a trip.
+
+Parts of these runs were started again as the computer had run out of memory or a file was being changed: house 100's first run, which then already had the fix for the fork, the searches of 91 and the second look in 89.
+No batch may run from a folder that is being worked in.
 
 ## Shortcuts
 

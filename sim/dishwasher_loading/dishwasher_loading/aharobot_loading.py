@@ -436,6 +436,18 @@ def basket_cell(env, name) -> int | None:
     return next((k for k, (x0, x1, y0, y1) in enumerate(scene.basket_cells()) if x0 <= p[0] <= x1 and y0 <= p[1] <= y1), None)
 
 
+def _room_on_way(ctrl, points, R) -> float:
+    """The least room between the robot's own parts while the hand goes straight from point to point, turned as R."""
+    d2 = mujoco.MjData(ctrl.m)
+    d2.qpos[:] = ctrl.d.qpos
+    mujoco.mj_forward(ctrl.m, d2)
+    room = np.inf
+    for q in ik_chain(Controller(ctrl.m, d2), d2, SIDE, densify([g.tcp_pose(ctrl.m, d2, SIDE), *((p, R) for p in points)])[1:])[0]:
+        d2.qpos[ctrl.qadr[SIDE]] = q
+        room = min(room, ctrl.self_check.gap(d2)[0])
+    return room
+
+
 def put_back(ctrl, item, tr) -> bool:
     """Put a held item down again where it was picked up."""
     m, d = ctrl.m, ctrl.d
@@ -459,7 +471,12 @@ def put_back(ctrl, item, tr) -> bool:
     g.set_gripper(ctrl, SIDE, 0.05 if ITEM_TYPES[tr.type].kind != "hollow" else hand_open(m), seconds=0.8)
     if ITEM_TYPES[tr.type].kind == "plate":  # level, out from under it: going up, the lower finger flips it off the counter
         clear = g.tcp_pose(m, d, SIDE)[0] - 0.12 * Y
-        straight(ctrl, (clear, at[1]), 1.5)
+        if _room_on_way(ctrl, [clear, clear + 0.10 * Z], at[1]) >= g.SELF_ROOM:
+            straight(ctrl, (clear, at[1]), 1.5)
+        else:  # the arm would fold into itself: the whole robot goes back instead
+            x, y, yaw = (float(d.qpos[m.joint(j).qposadr[0]]) for j in ("base_x", "base_y", "base_yaw"))
+            g.drive_base(ctrl, x, y - 0.12, yaw, clear_y=None)
+            clear = g.tcp_pose(m, d, SIDE)[0]
         straight(ctrl, (clear + 0.10 * Z, at[1]), 1.0)
     else:
         straight(ctrl, pre, 1.0)
@@ -1247,7 +1264,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
             for k in range(1, 5):
                 to = above[0] + (down[0] - above[0]) * k / 4 + aside * X
                 ok = ok and _steady(ctrl, to, down[1], 0.4) and np.linalg.norm(g.tcp_pose(m, d, SIDE)[0] - to) < 0.012
-            if not ok:
+            if not ok and np.linalg.norm(d.xpos[m.body(it.name).id] - item_goal[1][0]) > MISSED_PLATE:  # else its edge rubs on a tine, just above its place
                 tr.notes.append("a joint reached its limit on the way down, back up and down as planned instead")
                 _steady(ctrl, above[0], above[1], 0.8)
                 ctrl.move_joints(SIDE, plan2.qs[0], 1.0)

@@ -56,7 +56,14 @@ first mapped; its bent map then led to the straightening step, so its rows are n
 | 77, tall_onepost, three things in doorways | 99.7% of 62.6 m² † | 3.0 / 4.6 cm | 13 of 15 | 15 (one armchair) / ball of cords | 9 of 10 | not run |
 | 77, tall_onepost, three things in doorways, newest code | 100% of 48.8 m² † | 3.1 / 21.7 cm | 11 of 13 | 3 / grey sock | 9 of 10 | not run |
 | 86, tall_onepost, three things in doorways | 66.9% of 61.1 m² † | 3.6 / 13.1 cm | 12 of 13 | 0 / 0 | 5 of 10 | not run |
+| 89, tall_onepost, three things in doorways, first run | 27.1% of 84.4 m² † | 0.8 / 3.3 cm ‡ | not counted | 0 / 0 | 3 of 10 | not run |
+| 91, tall_onepost, three things in doorways, first run | 99.9% of 57.8 m² † | 0.5 / 3.1 cm ‡ | 14 of 15 | 0 / towel | 9 of 10 | not run |
+| 100, tall_onepost, three things in doorways, first run | 78.7% of 84.2 m² † | 1.2 / 4.3 cm ‡ | not counted | 0 / 0 | 6 of 9 | not run |
 | 85, tall_onepost, three things in doorways | 97.2% of 66.2 m² † | 1.2 / 4.4 cm | 13 of 15 | 0 / 0 | 8 of 10 | not run |
+
+Houses 89, 91 and 100 were scored by the final checks, and none passed: [home mapping](../../docs/new_tasks/home_mapping.md) has why, and what was changed.
+
+‡ With the whole map laid on the house as well as it goes.
 
 † Of what could be reached with nothing on the floor; the first try saw 67.9%, see below.
 
