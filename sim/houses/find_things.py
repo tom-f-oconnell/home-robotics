@@ -12,8 +12,8 @@ import json
 import math
 import pickle
 import sys
+from functools import lru_cache
 from pathlib import Path
-from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -26,13 +26,31 @@ from things import SURE  # noqa: E402
 ITEMS = ("dishwasher", "knife block", "litter box", "cat bowls", "laundry basket", "folding table", "dresser", "bed", "sink", "toilet")
 
 
+@lru_cache(24)
+def _read(path, flags):
+    return cv2.imread(path, flags)
+
+
+class Stored:
+    """A picture on disk, read when it is looked at: 500 of them together are 2 GB."""
+
+    def __init__(self, name, f, cam):
+        self.name, self.f, self.cam = name, f, cam
+
+    @property
+    def rgb(self):
+        return _read(self.name + ".jpg", cv2.IMREAD_COLOR)[..., ::-1]
+
+    @property
+    def depth(self):
+        return _read(self.name + ".png", cv2.IMREAD_UNCHANGED)
+
+
 def load(folder):
     z = np.load(folder / "map.npz")
     ids = [int(i) for i in z["ids"]]
     poses = {k: p for k, p in zip(ids, z["poses"]) if np.isfinite(p).all()}
-    shots = {k: SimpleNamespace(rgb=cv2.imread(str(folder / f"shots/{k:04d}.jpg"))[..., ::-1],
-                                depth=cv2.imread(str(folder / f"shots/{k:04d}.png"), cv2.IMREAD_UNCHANGED), f=float(f), cam=(p, R))
-             for k, f, p, R in zip(ids, z["f"], z["cam_p"], z["cam_R"])}
+    shots = {k: Stored(str(folder / f"shots/{k:04d}"), float(f), (p, R)) for k, f, p, R in zip(ids, z["f"], z["cam_p"], z["cam_R"])}
     return z, poses, shots
 
 

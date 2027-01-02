@@ -70,6 +70,34 @@ def test_chair_can_be_moved_and_the_room_knows():
     assert len(room.without("chair_1").furniture) == len(room.furniture) - 1
 
 
+def test_a_hand_that_misses_the_chair_tries_again(monkeypatch):
+    monkeypatch.setenv("HOMEBOT_ROBOT", "tall_onepost")
+    pytest.importorskip("ompl")
+    from homebot import skills
+    from homebot.core import Check, run_skill
+    from homebot.scenes import SCENES
+    from homebot.skills.candidates import move_furniture as mf
+
+    skills.load_candidates()
+    ctx, env, _ = SCENES["mop_room_chairs"].setup(1, None)
+    before, tries, real = ctx.world.pose("chair_1")[0].copy(), [], mf.holding_checks
+    misses = [2]  # how many times it is told that a hand missed
+
+    def check(ctx, item, hands):
+        tries.append(1)
+        return [Check("left_holds_chair_1", False)] if len(tries) <= misses[0] else real(ctx, item, hands)
+
+    monkeypatch.setattr(mf, "holding_checks", check)
+    res = run_skill(ctx, "move_furniture", {"item": "chair_1", "spot": "hall"})
+    assert not res.ok and len(tries) == 2 and not ctx.memory.get("held")
+    assert np.hypot(*(ctx.world.pose("chair_1")[0] - before)[:2]) < 0.03  # let go, not dragged along
+    tries.clear()
+    misses[0] = 1
+    res = run_skill(ctx, "move_furniture", {"item": "chair_1", "spot": "hall"})
+    assert res.ok, res.failure
+    assert not env.robot.self_contact
+
+
 @pytest.mark.parametrize("robot", ["tall_onepost", "pitch_onepost"])
 def test_robot_takes_the_chair_out(robot, monkeypatch):
     monkeypatch.setenv("HOMEBOT_ROBOT", robot)
