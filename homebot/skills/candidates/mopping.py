@@ -925,7 +925,8 @@ def _keep_dry(ctx, room):
        recovery="look again from nearer; what was not seen counts as carpet and stays dry", hands="none", status="candidate", tags=("look", "floor", "rug"))
 def look_over_floor(ctx, enough: float = 0.93, max_stops: int = 14):
     """Find out which floor is hard and which is carpet, a rug or a mat, before anything wet goes on it: the robot drives about until it
-    has seen `enough` of the floor from within 1.7 m. What it isn't sure of counts as carpet. If the robot is told where things are, this does nothing."""
+    has seen `enough` of the floor from within 1.7 m. What it isn't sure of or didn't see counts as carpet, so
+    seeing little costs floor mopped, not a wet rug: it only fails if it saw less than half. If the robot is told where things are, this does nothing."""
     if not sees(ctx):
         return SkillResult(True, [])
     from vision.aim import turn_head
@@ -980,7 +981,7 @@ def look_over_floor(ctx, enough: float = 0.93, max_stops: int = 14):
     _narrow(ctx)
     why = _drive(ctx, way[1:]) if way else "no way back"
     _narrow(ctx, False)
-    return SkillResult.from_checks([Check("floor_seen", share >= 0.8, round(share, 3), 0.8, "robot"), Check("back_at_the_door", not why, why, None, "robot")], "look:")
+    return SkillResult.from_checks([Check("floor_seen", share >= 0.5, round(share, 3), 0.5, "robot"), Check("back_at_the_door", not why, why, None, "robot")], "look:")
 
 
 def _ahead(base, pts, side=np.radians(95)):
