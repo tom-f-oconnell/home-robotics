@@ -263,6 +263,11 @@ The same pieces come cut, drilled and tapped from the [Chinese shop it uses](htt
 
 One set of plates, opposite the battery, gets most of the benefit against tipping, and the pivoting axle helps too: [the base's layout](docs/base-layout.md).
 
+### Markers on the hands
+
+Nothing to buy. The robot calibrates its arms by looking at printed markers on its hands: [holders and tags to print](robot/cad/README.md#markers-on-the-hands), about 60 cm3 of filament for both hands,
+and 8 M3x10 screws from step 1's kit. Designed, not built.
+
 ### Force sensors and the left arm's post
 
 They let each lift stop when its arm comes down on something, such as a cat ([why](docs/safety.md#what-the-force-sensors-cost-and-what-they-change)). Designed, not built: [drawings and steps](robot/cad/README.md#the-arms-touch-sensors).
