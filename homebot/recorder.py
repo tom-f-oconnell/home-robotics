@@ -238,6 +238,8 @@ class Recorder:
 
     # ------------------------------------------------------------------ events
     def event(self, kind: str, **data):
+        if self._events.closed:  # the report is written, and the robot drives home
+            return
         rec = {"kind": kind, "sim_t": round(float(self.d.time), 3), "step": self.step_id, **data}
         self._events.write(json.dumps(rec, default=_jsonable) + "\n")
         self._events.flush()

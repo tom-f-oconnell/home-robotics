@@ -110,7 +110,7 @@ class _EditScreenState extends State<EditScreen> {
               title: Text(title),
               content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 TextField(controller: c, autofocus: true, maxLength: 40, onSubmitted: (v) => Navigator.pop(context, v)),
-                Wrap(spacing: 8, children: [for (final i in ideas) ActionChip(label: Text(i), onPressed: () => Navigator.pop(context, i))]),
+                Wrap(spacing: 8, runSpacing: 8, children: [for (final i in ideas) ActionChip(label: Text(i), onPressed: () => Navigator.pop(context, i))]),
               ]),
               actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')), TextButton(onPressed: () => Navigator.pop(context, c.text), child: const Text('Save'))],
             ));
@@ -177,7 +177,7 @@ class _EditScreenState extends State<EditScreen> {
     if (_pen == Pen.line) return _zones ? 'Draw a line with one finger. It works like a wall.' : 'Draw a line across the room.';
     if (_pen == Pen.box) return 'Drag from one corner to the other.';
     if (_pen == Pen.outline) return _zones ? 'Draw round the place with one finger.' : 'Draw round the part that belongs to this room too.';
-    if (_zones) return z == null ? 'Tap a zone, or add one.' : '${z.name}: ${zoneKinds[z.kind]?.$1 ?? z.kind}${z.sure ? '' : '. The robot found this by camera. Is it right?'}';
+    if (_zones) return z == null ? 'Tap a zone, or add one.' : '${z.name}${z.name == zoneKinds[z.kind]?.$1 ? '' : ': ${zoneKinds[z.kind]?.$1.toLowerCase() ?? z.kind}'}${z.sure ? '' : '. The robot found this by camera. Is it right?'}';
     return switch (_rooms.length) { 0 => 'Tap a room. Tap a second one to merge them.', 1 => '${r.rooms?.rooms.where((q) => q.id == _rooms.first).firstOrNull?.name ?? ''}, ${r.rooms?.rooms.where((q) => q.id == _rooms.first).firstOrNull?.m2.toStringAsFixed(1) ?? ''} m²', _ => 'Two rooms picked.' };
   }
 
