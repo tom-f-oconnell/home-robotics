@@ -93,3 +93,12 @@
 {"t": "2027-01-02T03:15:14Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d464f127-9735", "step": "new layouts by camera, whole room", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 3.9}
 {"t": "2027-01-02T03:15:14Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d464f124-9734", "step": "new layouts by camera, whole room", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 3.9}
 {"t": "2027-01-02T03:15:50Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d44a6ed1-8843", "step": "new layouts by camera, whole room", "wall_s": 1772.5, "cpu_s": 4426.7, "exit": 1}
+{"t": "2027-01-02T03:48:28Z", "kind": "step", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "name": "reruns"}
+{"t": "2027-01-02T03:48:28Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d4835d06-11095", "step": "reruns", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 2.8}
+{"t": "2027-01-02T03:48:28Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d4835d7a-11096", "step": "reruns", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 2.8}
+{"t": "2027-01-02T03:56:40Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d48adffa-12270", "step": "reruns", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 7.5}
+{"t": "2027-01-02T03:56:40Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d48ae027-12267", "step": "reruns", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 7.5}
+{"t": "2027-01-02T04:09:57Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d48adffa-12270", "step": "reruns", "wall_s": 796.6, "cpu_s": 542.9, "exit": 1}
+{"t": "2027-01-02T04:15:27Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d4835d06-11095", "step": "reruns", "wall_s": 1619.1, "cpu_s": 1060.9, "exit": 1}
+{"t": "2027-01-02T04:24:01Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d4835d7a-11096", "step": "reruns", "wall_s": 2132.4, "cpu_s": 1527.3, "exit": 0}
+{"t": "2027-01-02T04:33:28Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d48ae027-12267", "step": "reruns", "wall_s": 2207.4, "cpu_s": 1902.7, "exit": 1}

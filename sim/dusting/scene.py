@@ -252,8 +252,8 @@ def _nothing_knocked(ctx):
         p, R = ctx.truth.pose(k)
         cos = (np.trace(R0.T @ R) - 1) / 2
         out[k] = {"moved_mm": round(1000 * float(np.linalg.norm(p - p0))), "turned_deg": round(math.degrees(math.acos(np.clip(cos, -1, 1)))), "upright": bool(R[2, 2] > 0.95)}
-    bad = [k for k, v in out.items() if not v["upright"] or v["moved_mm"] > 20 or v["turned_deg"] > 15]
-    return Check("things_as_before", not bad, {"wrong": bad, **{k: v for k, v in out.items() if v["moved_mm"] > 2}}, "20 mm, 15 deg, upright", "sim_state",
+    bad = [k for k, v in out.items() if not v["upright"] or v["moved_mm"] > 20 or (v["turned_deg"] > 15 and not ctx.tools.get(k).get("round"))]  # a round candle looks the same however it is turned
+    return Check("things_as_before", not bad, {"wrong": bad, **{k: v for k, v in out.items() if v["moved_mm"] > 2}}, "20 mm, 15 deg unless round, upright", "sim_state",
                  real_robot="head camera compares with the picture from before")
 
 
