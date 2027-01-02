@@ -230,7 +230,7 @@ def _tip_ways(r, h, spot, R, toe, fwd, deg, base):
     return ways
 
 
-def _fingers_front() -> float:
+def _base_front() -> float:
     """m from the base's origin to its front"""
     return variants.CHASSIS[0][1]
 
@@ -240,7 +240,7 @@ def _pedal_stand(ctx, container, gap=0.0):
     q, Q = ctx.world.pose(container)
     ped = ctx.tools.get(container)["pedal"]
     end, out = q + Q @ np.array(ped["end"], float), Q @ np.array(ped["out"], float)
-    at = end[:2] + out[:2] * (_fingers_front() + 0.060 + gap)
+    at = end[:2] + out[:2] * (_base_front() + 0.060 + gap)
     return (float(at[0]), float(at[1]), float(np.arctan2(-out[1], -out[0]))), -out
 
 
