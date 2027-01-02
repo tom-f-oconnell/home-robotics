@@ -23,9 +23,9 @@ TRAY = variants.TRAY_Z
 # name, [(kg, place)], jug in the left hand
 CASES = [
     ("empty tray", [], False),
-    ("full jug in the wing", [(JUG, (-0.09, 0.24, TRAY + 0.12))], False),
-    ("10 kg of laundry on the back, jug in the wing", [(10, (-0.35, 0, TRAY + 0.18)), (JUG, (-0.09, 0.24, TRAY + 0.12))], False),
-    ("20 kg in the wing", [(20, (-0.09, 0.24, TRAY + 0.15))], False),
+    ("full jug in the wing", [(JUG, (-0.062, 0.253, TRAY + 0.12))], False),
+    ("10 kg of laundry on the back, jug in the wing", [(10, (-0.35, 0, TRAY + 0.18)), (JUG, (-0.062, 0.253, TRAY + 0.12))], False),
+    ("20 kg in the wing", [(20, (-0.062, 0.253, TRAY + 0.15))], False),
     ("full jug held out ahead, tray empty", [], True),
 ]
 
