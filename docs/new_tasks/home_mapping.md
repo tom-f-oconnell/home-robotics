@@ -44,7 +44,7 @@ What was wrong, and is changed:
 Parts of these runs were started again as the computer had run out of memory or a file was being changed: house 100's first run, which then already had the fix for the fork, the searches of 91 and the second look in 89.
 No batch may run from a folder that is being worked in.
 
-### Three more: 101, 102 and 107
+### Four more: 101, 102, 107 and 110
 
 Run later the same day, after the fixes above and with the litter box, laundry basket and folding table told by their height as well.
 
@@ -53,6 +53,7 @@ Run later the same day, after the fixes above and with the litter box, laundry b
 | 102 | first | 31% of 60.5 m² | 0 / 0 | 2.4 / 4.2 cm | 3 of 10; in the second look it didn't know where it was | `floor_seen`, `items_found` |
 | 107 | first | 100% of 80.1 m² | 1 / sock | 1.7 / 7.2 cm | 9 of 10 | `no_bump`, `ran_over_nothing` |
 | 101 | first | 99.8% of 90.5 m² | 0 / jeans | 1.4 / 5.4 cm | 9 of 10 | `ran_over_nothing` |
+| 110 | first, with all fixes | 100% of 65.6 m² | 0 / 0 | 1.0 / 6.5 cm | 10 of 10 | none, it passed every check |
 | 107 | with the fixes for the sock, no fresh test | 100% of 80.1 m² | 1 / 0 | 1.4 / 5.8 cm | 7 of 10 | `no_bump` |
 | 102 | with the fix for the teddy bear, no fresh test | 98% of 60.5 m² | 0 / 0 | 1.0 / 5.6 cm | 9 of 10 | none, it passed every check |
 
@@ -62,10 +63,13 @@ Run later the same day, after the fixes above and with the litter box, laundry b
   sock that it had on its map, and that its last ten pictures showed in the right place, as the many older ones outvoted them. Now small low things within 1.8 m go where the last ten
   pictures show them as well. On the stored pictures that puts the sock right, and it adds a thing that isn't there at 12 of 70 places in four homes, which costs a detour. On the same
   trip it clipped the side of a doorway; it noticed and drove on. Run again it kept off the sock, but
-  clipped the dishwasher, again on turning. Now it keeps 10 cm clear of everything where there is room, and 5 cm when it turns. That came too late for the runs above.
+  clipped the dishwasher, again on turning. Now it keeps 10 cm clear of everything where there is room, and 5 cm when it turns. Only house 110 was run with that.
 - 101 was cut off twice as the computer ran out of memory, once after 34 m and once after 45 m. The third start, in the table, already had both fixes, which came from the other two houses.
   While turning in the living room it stood with up to 10 cm of its base on the edge of a pair of jeans, which it picked up and moved a minute later. Why isn't known: what the map
   said of the jeans at the time is wiped when they are moved.
+
+- **110** is the first home to pass every check without anything having been changed for it. One home is no proof that the next ones pass. An earlier start of it was cut off for lack of
+  memory after 52 m, without a bump until then; nothing was changed in between.
 
 ## Shortcuts
 
