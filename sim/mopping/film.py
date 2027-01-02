@@ -1,12 +1,14 @@
 """Run the whole mopping task, save how everything moved, and film that afterwards, with the floor's state drawn on top.
 
     python sim/mopping/film.py tall_onepost 0 out_dir [max_spots] [task]
+    HOMEBOT_VIDEO=0 python tools/batch.py --seeds 10-12 --out outputs/mop -- python sim/mopping/film.py tall_onepost {seed} {out} 80 mop_room_rugs
     python sim/mopping/film.py draw out_dir/tall_onepost_seed0.npz         # only the film, from a saved run
 
 task: mop_room (default), mop_room_chairs, which first moves a chair out of the way and puts it back after, or mop_room_rugs, with rugs to
 stay off. HOMEBOT_EYES=1 in front: the robot goes by its camera.
 
-Writes <robot>_<seed>.npz (the motion), .json (every check) and .mp4 (60x speed)."""
+Writes <robot>_<seed>.npz (the motion), .json (every check) and .mp4 (60x speed; not with HOMEBOT_VIDEO=0). Ends with 0 if
+every check passed, and notes the first failure for tools/batch.py if not."""
 
 from __future__ import annotations
 
@@ -27,7 +29,7 @@ def main(robot, seed, out, max_spots=80, job="mop_room", every=2.0):
     from homebot import skills
     from homebot.core import run_skill
     from homebot.scenes import SCENES
-    from homebot.tasks import load_task
+    from homebot.tasks import load_task, note_step
 
     skills.load_candidates()
     spec = SCENES[job]
@@ -50,6 +52,7 @@ def main(robot, seed, out, max_spots=80, job="mop_room", every=2.0):
         a = dict(st["args"])
         if st["id"] == "mop":
             a["max_spots"] = max_spots
+        note_step(st["id"])
         t, t0 = time.time(), d.time
         r = run_skill(ctx, st["skill"], a)
         rows.append({"step": st["id"], "ok": r.ok, "failure": r.failure, "sim_s": round(d.time - t0, 1),
@@ -64,8 +67,18 @@ def main(robot, seed, out, max_spots=80, job="mop_room", every=2.0):
     final = {n: spec.final_checks[n](ctx) for n in task["success"]}
     for n, c in final.items():
         print("FINAL", n, c.passed, str(c.value)[:700])
+    import failures
+
+    bad = [n for n, c in final.items() if not c.passed]
+    if (c := final.get("no_self_contact")) and not c.passed:
+        first = c.value[0]
+        failures.note("no_self_contact", None, first["links"], at_s=first["first_s"], peak_n=first.get("peak_n"))
+    elif bad:  # the step that went wrong says more than the checks at the end
+        step = next((r for r in rows if not r["ok"]), None)
+        failures.note(bad[0], step["step"] if step else "at the end", [], failed=bad, why=step and step["failure"])
     (out / f"{name}.json").write_text(json.dumps({"robot": robot, "seed": seed, "sim_s": round(d.time, 1), "steps": rows,
                                                   "final": {n: [c.passed, c.value] for n, c in final.items()}}, indent=1, default=str))
+    return not bad
 
 
 def draw(saved):
@@ -111,6 +124,8 @@ if __name__ == "__main__":
     if sys.argv[1] == "draw":
         draw(sys.argv[2])
     else:
-        main(sys.argv[1], int(sys.argv[2]), sys.argv[3], *(int(v) for v in sys.argv[4:5]), *sys.argv[5:6])
-        name = f"{sys.argv[1]}_seed{sys.argv[2]}" + "".join("_" + j.removeprefix("mop_room_") for j in sys.argv[5:6] if j != "mop_room")
-        draw(Path(sys.argv[3]) / f"{name}.npz")
+        good = main(sys.argv[1], int(sys.argv[2]), sys.argv[3], *(int(v) for v in sys.argv[4:5]), *sys.argv[5:6])
+        if os.environ.get("HOMEBOT_VIDEO", "1") != "0":
+            name = f"{sys.argv[1]}_seed{sys.argv[2]}" + "".join("_" + j.removeprefix("mop_room_") for j in sys.argv[5:6] if j != "mop_room")
+            draw(Path(sys.argv[3]) / f"{name}.npz")
+        sys.exit(0 if good else 1)
