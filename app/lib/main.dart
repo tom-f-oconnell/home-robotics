@@ -5,6 +5,7 @@ import 'home_screen.dart';
 import 'look.dart';
 import 'pair_screen.dart';
 import 'paired.dart';
+import 'push.dart';
 import 'robot.dart';
 
 /// Where the plain line goes: as a page, to where the page came from; else with --dart-define=HUB=127.0.0.1:8130, for trying things out. Null: only a paired robot will do.
@@ -38,11 +39,30 @@ class HomebotApp extends StatefulWidget {
 
 class _HomebotAppState extends State<HomebotApp> {
   late Robot? _robot = widget.robot;
+  Push? _push;
+
+  @override
+  void initState() {
+    super.initState();
+    _reach();
+  }
+
+  void _reach() {
+    _push?.dispose();
+    _push = _robot?.paired == null ? null : Push(_robot!);
+  }
+
+  @override
+  void dispose() {
+    _push?.dispose();
+    super.dispose();
+  }
 
   Future<void> _forget() async {
     await KeyDrawer.forget();
     final old = _robot;
     setState(() => _robot = null);
+    _reach();
     WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
   }
 
@@ -52,6 +72,9 @@ class _HomebotAppState extends State<HomebotApp> {
         debugShowCheckedModeBanner: false,
         theme: theme(Brightness.light),
         darkTheme: theme(Brightness.dark),
-        home: _robot == null ? PairScreen((r) => setState(() => _robot = r)) : HomeScreen(_robot!, key: ObjectKey(_robot), onForget: _robot!.paired == null ? null : _forget),
+        home: _robot == null ? PairScreen((r) {
+                setState(() => _robot = r);
+                _reach();
+              }) : HomeScreen(_robot!, key: ObjectKey(_robot), onForget: _robot!.paired == null ? null : _forget),
       );
 }

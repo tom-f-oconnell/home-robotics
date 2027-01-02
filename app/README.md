@@ -19,6 +19,18 @@ flutter run -d linux --dart-define=HUB=127.0.0.1:8130   # in a window on a Linux
 Without Flutter: GitHub builds the page and an Android app at every change, [under "app"](https://github.com/tom-f-oconnell/home-robotics/actions/workflows/app.yml). Downloading them needs a GitHub account.
 Unpack the page to `app/build/web`.
 
+### On an iPhone
+
+`.github/workflows/iphone.yml` signs the app on GitHub's computers and sends it to TestFlight. It hasn't been run yet, because it needs a paid Apple developer account:
+
+1. In App Store Connect, register an identifier of your own (with Push Notifications) and make a new app with it.
+2. Make an API key there, and put it and the team's id into the repository's secrets. The file's first lines name all four.
+3. On GitHub: Actions > iphone > Run workflow, with the identifier. The app then shows up in TestFlight.
+
+### Alerts on a locked phone
+
+The Android and the iPhone app get them through Google's push service, once the robot has a Google project: [homebot/app/README.md](../homebot/app/README.md#alerts). Nothing of a project is built into the app.
+
 ## Files
 
 | File | What |
@@ -29,6 +41,7 @@ Unpack the page to `app/build/web`.
 | `lib/paired.dart`, `lib/pinned_io.dart` | The encrypted line, keys, and finding the robot in the Wi-Fi |
 | `lib/pair_screen.dart`, `lib/helper_sheet.dart` | Scanning codes, phones, the helper, timing the connection |
 | `lib/vacuum_sheet.dart` | The question after the floor is clear, and linking Home Assistant |
+| `lib/push.dart` | Alerts while the app is shut |
 | `lib/edit_screen.dart` | Rooms and zones |
 | `lib/look.dart` | Colours, icons, words |
 

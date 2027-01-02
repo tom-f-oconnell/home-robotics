@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:homebot_app/look.dart';
 import 'package:homebot_app/main.dart';
 import 'package:homebot_app/map_view.dart';
+import 'package:homebot_app/push.dart';
 import 'package:homebot_app/robot.dart';
 import 'package:homebot_app/vacuum_sheet.dart';
 import 'package:material_ui/material_ui.dart';
@@ -50,6 +51,17 @@ class FakeHub extends StreamChannelMixin implements WebSocketChannel {
   String? get closeReason => null;
   @override
   String? get protocol => null;
+}
+
+class _Way extends Way {
+  Map<String, dynamic>? app;
+  @override
+  bool get possible => true;
+  @override
+  Future<String?> token(Map<String, dynamic> app) async {
+    this.app = app;
+    return 'an address';
+  }
 }
 
 class _Sink implements WebSocketSink {
@@ -458,5 +470,22 @@ void main() {
     expect(hub.heard.last, containsPair('edit', 'change'));
     hub.say({'id': hub.heard.last['id'], 'ok': true});
     await t.pump();
+  });
+
+  testWidgets('tells the robot where alerts reach it while the app is shut', (t) async {
+    final (r, hub) = await show(t, {'state': 'docked'});
+    final way = _Way(), push = Push(r, way: way);
+    await t.pump();
+    expect(hub.heard.last['do'], 'push');
+    hub.say({'id': hub.heard.last['id'], 'ok': true, 'app': {'projectId': 'p'}});
+    await t.pump();
+    expect(way.app, {'projectId': 'p'});
+    expect(hub.heard.last, containsPair('token', 'an address'));
+    hub.say({'id': hub.heard.last['id'], 'ok': true, 'app': {'projectId': 'p'}});
+    final n = hub.heard.length;
+    hub.set('robot', {'state': 'working'});
+    await t.pump();
+    expect(hub.heard.length, n); // once is enough
+    push.dispose();
   });
 }

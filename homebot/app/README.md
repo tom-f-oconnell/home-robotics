@@ -42,7 +42,7 @@ Worth trying on purpose: switch the helper off and on, restart the router, walk 
 - **Resume and Start expire after 3 s,** so that one stuck in bad Wi-Fi can't move the robot later. A late Pause always counts.
 - **Resume is refused** if the hand no longer holds what it held, or the robot was pushed more than 10 cm.
 - **Abort** slows down the same way. Then one shared routine ([put_down.py](../put_down.py)) puts what the hands hold into its own holder if the chore has one, else
-  onto the nearest clear top, else onto the floor, and folds the arms. The robot stays where it is, and the app says what lies where. **Dock** finishes what is in the hand first.
+  onto the nearest clear top, else onto the floor, and folds the arms. What the hand has only just closed on stays where it stands. The robot stays where it is, and the app says what lies where. **Dock** finishes what is in the hand first.
 - **Before it holds still,** a chore can have something finished or undone first ([control.section](../control.py)): a running tap is shut, a jug that pours is levelled the way it
   was tilted, a cat toy on its string is lifted.
 - **"Always work around it"** keeps the floor chore's hands off a thing from the next look round.
@@ -77,6 +77,21 @@ the assumed camera and 69 for an OAK-D, not how far it sees. The rear camera of 
 - **When:** while a chore is paused, or none runs. A paused chore can go on only from within 3 cm of where it paused. One phone drives at a time.
 - **Wake it up** starts the robot's program without a chore. It folds its arms in front so that it fits through doors, and takes them low (hands at about 1.0 and 0.6 m), where they hide 4% of the head camera's view instead of 34%. An arm that holds something, or has something under it, stays up. They are then below a counter's top and ahead of the base. Chores keep their own arm heights.
 
+### Alerts
+
+Everything the robot wants to tell is in the app's list. What needs somebody also reaches a locked phone, in one of two ways. Without setting one up, nothing leaves the home:
+
+- **ntfy,** with [its app](https://ntfy.sh) on the phone and no account: [homebot/alerts.py](../alerts.py) says how.
+- **This app,** through Google's push service ([push.py](push.py), which says what goes into the two files). It needs a free Firebase project in the user's own Google account, and for an iPhone also a push key from Apple in that project.
+  Google sees the title and text of each alert, but no map, pictures or address.
+
+An alarm comes again every 5 minutes until somebody has looked at the list.
+
+### The older chores
+
+The dishwasher, loading the dishes, the detergent and putting clothes away are scripts of their own under `sim/`. [scripts.py](scripts.py) starts them for the hub. Pause, Abort, the map, the cameras and the way home
+work as in the others, and the scripts themselves are unchanged. **Abort with detergent in the cup** first pours it into the washer and puts the cup back.
+
 ### The helper
 
 [helper.py](helper.py) links the home's helper computer by a code from the app, looks every 15 s whether it is there, finds it again at a new address, and hands it to the chores' programs.
@@ -97,7 +112,7 @@ The token stays on the robot, in a file that only the hub's user can read, and i
 ### Rooms and zones
 
 - **Rooms** ([rooms.py](rooms.py)) are split at the doorways by [robot/mapping/rooms.py](../../robot/mapping/rooms.py). Names, merged and split rooms and moved boundaries are kept, and always win.
-- **Zones** ([zones.py](zones.py)): "drop" keeps the whole base 30 cm away, "keep out" 10 cm. Routes keep away from them, things inside aren't picked up, and just before the wheels a second
+- **Zones** ([zones.py](zones.py)): "drop" keeps the whole base 30 cm away, "keep out" 10 cm. "Keep dry" is only left out when it mops. Routes keep away from them, things inside aren't picked up, and just before the wheels a second
   look brakes the base if it would be over half of that margin 0.3 s from now.
 - **Stairs going down** are found by the head camera while mapping, and count as a zone at once. Only the person can take one away. **Open stairs need drop sensors or a gate all the same.**
 - **Mapped again:** [new_map.py](new_map.py) lays the new map on the old one by its walls. If that doesn't clearly fit, no chore starts until the person has looked at the map.
