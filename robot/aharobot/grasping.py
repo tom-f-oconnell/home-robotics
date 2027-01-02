@@ -64,6 +64,9 @@ def quat_to_R(q) -> np.ndarray:
 
 
 # ------------------------------------------------------------------------ collisions
+LIFTS_OFF = ("used_rags",)  # bodies that ride on the robot and go where it goes, but that a hand can take: to the planner they are things, not robot
+
+
 def robot_bodies(m) -> set[int]:
     root = m.body("base_link").id
     out = set()
@@ -71,7 +74,7 @@ def robot_bodies(m) -> set[int]:
         p = b
         while p not in (0, root):
             p = m.body_parentid[p]
-        if p == root:
+        if p == root and m.body(b).name not in LIFTS_OFF:
             out.add(b)
     return out
 
