@@ -232,6 +232,7 @@ class _Pole:
         r.set_gripper(self.hand, w + 0.010, 0.4)
         a, rho, z, lean = self.at
         self.go(a, rho, z + miss, lean, speed=0.12)
+        self.ctx.memory.get("mop_state", {}).pop("held", None)  # the hand is somewhere else on the handle now
         r.close_gripper(self.hand)
         for _ in range(3):
             if self.holds():
@@ -923,10 +924,11 @@ def _keep_dry(ctx, room):
 
 @skill(start="the robot stands where it can drive into the room, hands empty, floor dry", success="nearly all of the floor was seen well enough to tell carpet from hard floor",
        recovery="look again from nearer; what was not seen counts as carpet and stays dry", hands="none", status="candidate", tags=("look", "floor", "rug"))
-def look_over_floor(ctx, enough: float = 0.93, max_stops: int = 14):
+def look_over_floor(ctx, enough: float = 0.93, max_stops: int = 14, main_floor: str | None = None):
     """Find out which floor is hard and which is carpet, a rug or a mat, before anything wet goes on it: the robot drives about until it
     has seen `enough` of the floor from within 1.7 m. What it isn't sure of or didn't see counts as carpet, so
-    seeing little costs floor mopped, not a wet rug: it only fails if it saw less than half. If the robot is told where things are, this does nothing."""
+    seeing little costs floor mopped, not a wet rug: it only fails if it saw less than half. main_floor: "hard" if the map says that most of
+    this room has a hard floor; otherwise a floor that looks like cloth stays dry altogether. If the robot is told where things are, this does nothing."""
     if not sees(ctx):
         return SkillResult(True, [])
     from vision.aim import turn_head
@@ -935,7 +937,7 @@ def look_over_floor(ctx, enough: float = 0.93, max_stops: int = 14):
     w, r, env = ctx.world, ctx.robot, ctx.memory["env"]
     room = env.props["room"]
     planner = coverage.FloorPlanner(room, coverage.Mop(shoulder=_shoulder(r, "right"), elbow=_elbow(r, "right")), hall=env.props["hall"], strokes=False)
-    kinds = ctx.memory["floor_kind"] = FloorKind((planner.x0, planner.y0), (planner.nx, planner.ny), planner.size)
+    kinds = ctx.memory["floor_kind"] = FloorKind((planner.x0, planner.y0), (planner.nx, planner.ny), planner.size, main=main_floor)
     want, tried = planner.want.copy(), np.zeros(len(planner.cells), int)
     poses, pts = planner.poses[planner.reachable(r.base_pose())], planner.cells[want]
     poses = poses[poses[:, 0] > -room.length / 2][::3]
