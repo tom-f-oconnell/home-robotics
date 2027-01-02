@@ -119,6 +119,11 @@ def _goto_calmly(ctx, hand, way, ignore, label, front=None, turns=(0.16, 0.30), 
                         raise
                     ctx.note(f"{label}: arms too close", why=str(e))
                     return _goto_calmly(ctx, hand, way, ignore, label, front, turns, room, stiff, (*refused, r.base_pose()), fits, tol)
+            # the look on arrival can show that the robot stands a centimetre off its plan, and at the end of the arm's reach the hand then stops short
+            short = float(np.linalg.norm(r.commanded_tcp()[hand] - way[0][0]))
+            if short > max(0.008, 2 * tol) and len(refused) < 3:
+                ctx.note(f"{label}: the hand stops short", mm=round(short * 1e3))
+                return _goto_calmly(ctx, hand, way, ignore, label, front, turns, room, stiff, (*refused, r.base_pose()), fits, tol)
         elif not r.swing_to_pose(hand, way[0], carried=item_bodies(ctx, ctx.memory["held"][hand]) if busy else (), joints=line[0][0]):
             continue
         return None
