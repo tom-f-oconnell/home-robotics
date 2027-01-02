@@ -1,5 +1,7 @@
 # Buying guide, one step at a time
 
+> **Experimental, at your own risk.** Nobody has built this, tested it under load or checked it for safety, and a robot can badly hurt people and animals. No warranty: [license](README.md#license).
+
 What to order to build up to the robot with the taller lift and stock arms (`tall_onepost`). Each step works by itself and adds
 to the one before, so you can stop after any of them. Nothing has been built. The totals assume you start with nothing but the [tools](#tools) and a PC.
 

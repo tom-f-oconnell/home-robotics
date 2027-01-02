@@ -1,5 +1,7 @@
 # Handle and trigger for the handheld gripper
 
+> **Experimental, at your own risk.** Nobody has built this, tested it under load or checked it for safety, and a robot can badly hurt people and animals. No warranty: [license](../../../README.md#license).
+
 A printed pistol grip that holds AhaRobot's own gripper, for [step 1 of the buying guide](../../../BUYING_GUIDE.md#step-1-handheld-gripper).
 The gripper bolts on with the same four holes that hold it to the robot's wrist, so it moves to either robot unchanged.
 

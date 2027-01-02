@@ -2723,10 +2723,14 @@ def slide_plate_out(ctrl, env, item, t, tr) -> bool:
     lift = ctrl.aids[SIDE][0]
     reach = finger_reach(m)
     c = item_pose(ctrl, env, item, "pick")[0].copy()
+    slips = False  # the fingertips slid over the plate
     for k in range(4):
         go = to_y - c[1]
         if go > (-0.012 if EYES is None else -0.018):
             break
+        if slips and _pull_by_far_edge(ctrl, env, item, c, r, th, go, tr):
+            c = item_pose(ctrl, env, item, "pick")[0].copy()
+            continue
         # press a little behind the middle, so that the plate can't tip over the edge
         at = c + np.array([0.0, 0.02, th / 2 + reach + (0.004 if EYES is None else 0.012)])
         cands = [[(at + 0.10 * Z, R), (at, R), (at + go * Y, R)]
@@ -2783,13 +2787,49 @@ def slide_plate_out(ctrl, env, item, t, tr) -> bool:
         if EYES is not None:  # look for it there, not where the plate below it is
             EYES.fresh = None
             EYES.expected[item] = np.array([c[0], felt, c[2]])
+        was = c
         c = item_pose(ctrl, env, item, "pick")[0].copy()
+        slips = EYES is None and c[1] - was[1] > 0.6 * go  # with the camera, a slip can't yet be told from a wrong look
         if EYES is not None:
             # The camera is about a centimetre off to and fro. When it's further off than that it has
             # taken the plate below for this one: plates pressed like this don't slip in the hand.
             c[1] = EYES.pos[1] = (c[1] + felt) / 2 if abs(c[1] - felt) < 0.02 else felt
     tr.notes.append(f"slid out to {100 * (r - c[1]):.1f} cm over the edge in {k} goes")
     return abs(c[1] - to_y) < 0.02
+
+
+def _pull_by_far_edge(ctrl, env, item, c, r, th, go, tr) -> bool:
+    """Slide a plate towards the robot with the closed fingertips behind its far edge. That takes no friction, only what the plate
+    itself has on what it lies on (about 2 N), so it also works with wet fingers. The tips go down past half of this plate's edge,
+    not to the one below. False if the hand can't get there; then nothing has moved."""
+    R0 = g.tcp_frame(-Z, X)
+    go = go + 0.007  # where a plate ends up that came along under the fingertips, which the next steps are tuned to
+    tip = 0.016  # m from the TCP's line to the front of the closed fingers
+    at = c + np.array([0.0, r + tip + 0.012, finger_reach(ctrl.m)])  # tips level with the plate's middle
+    cands = [[(at + 0.08 * Z, R), (at, R), (at + (go - 0.012) * Y, R)] for R in (R0, g.tcp_frame(-Z, Y))]
+    got = _reach_any(ctrl, env, cands, item, tr, "behind the plate's far edge", from_here=False)
+    if got is None:
+        return False
+    i, qs = got
+    R = cands[i][0][1]
+    g.set_gripper(ctrl, SIDE, 0.0)
+    ctrl.move_joints(SIDE, _higher(ctrl, qs[0], item), 1.5)
+    ctrl.move_joints(SIDE, qs[0], 1.0)
+    straight(ctrl, (at, R), 1.0)
+    if g.tcp_pose(ctrl.m, ctrl.d, SIDE)[0][2] - at[2] > 0.006:  # it came down on the plate
+        straight(ctrl, (at + 0.08 * Z, R), 1.0)
+        straight(ctrl, (at + 0.08 * Z + 0.012 * Y, R), 0.5)
+        straight(ctrl, (at + 0.012 * Y, R), 1.0)
+    for _ in range(2):  # until the plate is there, not the hand: how far off the plate's edge it came down isn't known
+        y = item_pose(ctrl, env, item, "pick")[0][1] if EYES is None else c[1]
+        p = g.tcp_pose(ctrl.m, ctrl.d, SIDE)[0]
+        left = c[1] + go - y
+        if left > -0.006:
+            break
+        straight(ctrl, (p + (left - (p[1] - tip - y - r if y == c[1] else 0.0)) * Y, R), 3.0)
+    straight(ctrl, (g.tcp_pose(ctrl.m, ctrl.d, SIDE)[0] + 0.10 * Z, R), 1.0)
+    tr.notes.append("pulled by its far edge")
+    return True
 
 
 def straight(ctrl, pose, seconds):
