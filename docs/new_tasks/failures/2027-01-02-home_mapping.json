@@ -13,9 +13,10 @@
    "check": "floor_seen",
    "step": "mapping",
    "parts": "",
-   "runs": 1,
+   "runs": 2,
    "seeds": [
-    89
+    89,
+    100
    ]
   },
   {
@@ -25,15 +26,6 @@
    "runs": 1,
    "seeds": [
     91
-   ]
-  },
-  {
-   "check": "no reason noted",
-   "step": "exit 1",
-   "parts": "",
-   "runs": 1,
-   "seeds": [
-    100
    ]
   }
  ]
