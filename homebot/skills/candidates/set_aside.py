@@ -17,7 +17,7 @@ import math
 import numpy as np
 
 from homebot.core import Check, SkillResult, skill
-from homebot.skills.tidy import _hangs, _held, _put, pick_up
+from homebot.skills.tidy import _hangs, _held, _put, closing_in, pick_up
 from homebot.surfaces import Thing, Top
 
 MAX_KG = 0.8  # one pinched hand, with friction 0.5 and some margin. An estimate
@@ -126,8 +126,8 @@ def _to(ctx, item, spots, yaw, top, label, turns=(0.0,)):
     return _put(ctx, item, goals, min(0.06 + tall, 0.25), 0.003, label)
 
 
-def _lift(ctx, item, hand, top):
-    return pick_up(ctx, item, hand, carry_height=max(0.9, float(top.center[2]) + 0.30), choosy=True)
+def _lift(ctx, item, hand, top, avoid=None):
+    return pick_up(ctx, item, hand, carry_height=max(0.9, float(top.center[2]) + 0.30), choosy=True, avoid=avoid)
 
 
 @skill(start="one hand is empty and the thing stands on a known top", success="the thing stands elsewhere on a top, upright, where it is not in the way",
@@ -149,6 +149,8 @@ def set_aside(ctx, item: str, surface: str, keep_clear: list | None = None, hand
     res = _lift(ctx, item, hand, here)
     if not res.ok:
         return res
+    p0, R0 = ctx.memory["picked_from"][item]  # seen from close by, so better than what it knew before
+    yaw0 = math.atan2(R0[1, 0], R0[0, 0])
     ctx.memory.setdefault("handled", []).append(item)
     ctx.memory.setdefault("stood", {}).setdefault(item, {"pos": [float(v) for v in p0], "yaw": yaw0, "top": here.name})
     fail = _to(ctx, item, spots[:20], yaw0, top, f"aside on {surface}", turns=(0.0, math.pi, 0.25, -0.25))
@@ -168,12 +170,15 @@ def set_back(ctx, item: str, hand: str = "right"):
         return SkillResult(False, [Check("start_was_set_aside", False, source="robot")], "start:unknown_place")
     top = tops(ctx)[f["top"]]
     if _held(ctx, item) is None:
-        res = _lift(ctx, item, hand, top_of(ctx, item) or top)
+        res = _lift(ctx, item, hand, top_of(ctx, item) or top, f.get("no_use"))
         if not res.ok:
             return res
     round_ = ctx.tools.get(item).get("round")  # then any turn is as good, and the arm may only manage some of them
     fail = _to(ctx, item, [f["pos"][:2]], f["yaw"], top, "where it stood", turns=[k * math.pi / 6 for k in (0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6)] if round_ else (0.0,))
-    if fail:
+    if fail:  # held like this it doesn't go back: put it down turned as it belongs, so that the next try can hold it another way
+        if _held(ctx, item) is not None:
+            f.setdefault("no_use", []).append(closing_in(ctx.robot.tcp_pose(hand)[1], 1) - closing_in(ctx.world.pose(item)[1]))
+            put_anywhere(ctx, item)
         return fail
     res = _placed(ctx, item, top, f, "back:")
     if res.ok:

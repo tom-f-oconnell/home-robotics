@@ -759,6 +759,11 @@ def close_gripper(ctrl: Controller, side, seconds=1.2):
     return float(ctrl.d.qpos[ctrl.m.joint(f"joint_{side}7r").qposadr[0]])
 
 
+def tip_past(m, side) -> float:
+    """How far the fingertips reach past the TCP (m): 2 cm with any of the larger pads, 1.5 cm with the stock fingers."""
+    return 0.020 if any(m.geom(k).name.startswith(f"{side}_pad") for k in range(m.ngeom)) else 0.015
+
+
 def finger_contacts(m, d, side, body) -> tuple[bool, bool]:
     """Whether the left / right finger touches `body` (or any body in its subtree)."""
     target = subtree(m, body)
