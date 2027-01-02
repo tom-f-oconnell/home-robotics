@@ -103,6 +103,7 @@ class ArmPlanner:
         self.hand = self.fingers | {m.body(f"link_{side}6").id}
         self.upper = {m.body(f"link_{side}{i}").id for i in (1, 2, 3)}
         self.outer = self.hand | item
+        self.wrist = tuple(sorted(m.body(f"link_{side}{i}").id for i in (4, 6)))
         if self.held is not None:
             self.rel = g.grasp_transform(m, self.d, side, m.body(self.held).name)
             self.item_adr = m.jnt_qposadr[m.body_jntadr[self.held]]
@@ -126,6 +127,8 @@ class ArmPlanner:
         mujoco.mj_comPos(pm, pd)
         mujoco.mj_collision(pm, pd)
         out = {}
+        if (wrist := g.wrist_gap(pm, pd, self.side)) < self.clearance:
+            out[self.wrist] = wrist
         n = pd.ncon
         if not n:
             return out
@@ -138,8 +141,9 @@ class ArmPlanner:
                     continue
                 # Neighbouring links and the item sit close, so only real overlap counts. The hand
                 # against the upper arm is another matter: brushing past jams the fingers on it.
-                if dist > (g.SELF_ROOM if (a in self.upper) != (b in self.upper) and
-                           (a in self.outer or b in self.outer) else -0.002):
+                near = (a in self.upper) != (b in self.upper) and (a in self.outer or b in self.outer) or \
+                    self.wrist[0] in (a, b) and (a in self.fingers or b in self.fingers)
+                if dist > (g.SELF_ROOM if near else -0.002):
                     continue
             k = (a, b) if a < b else (b, a)
             out[k] = min(dist, out.get(k, 9.0))
