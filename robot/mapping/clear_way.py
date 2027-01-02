@@ -51,6 +51,24 @@ def loose_things(fm, st):
     return out
 
 
+def just_seen(fm, st, poses, last=10, near=1.8, least=2):
+    """`st` with the small low things near the robot where the last few pictures show them. After a long drive the map may be bent: a sock that it
+    had seen from elsewhere was marked 23 cm beside its place, and the many old pictures outvoted the new ones that had it right."""
+    from floor_map import FloorMap
+
+    late = [k for k in sorted(poses) if k in fm.views][-last:]
+    if not late:
+        return st
+    new = FloorMap(fm.n * CELL)
+    new.views = {k: fm.views[k] for k in late}
+    seen = new.draw({k: poses[k] for k in late})
+    here, out = poses[late[-1]], st.copy()
+    for t in loose_things(new, seen):
+        if len(t.cells[0]) >= least and math.hypot(*(t.mid - here[:2])) < near:
+            out[t.cells] = np.where(st[t.cells] == FREE, TAKEN, st[t.cells])
+    return out
+
+
 def places(floor, outline, near, most=40, margin=0.04, cell=CELL, good=None):
     """good: points (k, 2) near which it does no harm; anywhere else only if it fits at none of them. Where a thing fits on the floor cells `floor` (n, 2): [(x, y, turn)], nearest to `near` first. outline: points (m, 2) on it,
     from its middle, as it is held now; turn is from there."""

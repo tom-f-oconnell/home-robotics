@@ -49,6 +49,8 @@ None of it reads anything from the simulator. A real robot needs the calls liste
 - **Cords and socks are gone round.** When no way on is left, the robot takes some low marks on the map for floor: those that most near pictures don't show,
   and the strip under a door from post to post. It used to take every thin thing for that, and drove over cords it had seen well. It also
   plans with 5 cm more room round all that is loose, where there is such a way.
+- **Close by, the last ten pictures count too** (`clear_way.just_seen`): after a long drive the map may be bent, and a sock on it 23 cm beside its place.
+- **It sees over low things**: a teddy bear in a doorway doesn't hide the floor behind it (`Explorer.next_goal`). It once thought so, and saw only one room.
 - **It clears only what is worth it**: 1 m² of floor that it could then stand on, or 0.8 m of unseen floor edge.
 - **When unsure of an item it goes and looks again** (`closer.py`): up to three likely places for a name that has no answer or a weak one. It looks from about 1.5 m
   off, 0.8 m for small things, with nothing tall in between. From a hand's width off, a dishwasher is a grey slab seen from above. Its first answer stands unless another

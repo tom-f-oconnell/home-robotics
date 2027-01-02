@@ -554,7 +554,7 @@ def test_it_gives_up_a_trip_that_goes_to_and_fro():
 
     class Undecided(Explorer):
         def __init__(self):
-            self.map, self.b, self.at, self.moves = FloorMap(12), SimpleNamespace(body=BODY), np.zeros(3), 0
+            self.map, self.b, self.at, self.moves, self.poses = FloorMap(12), SimpleNamespace(body=BODY), np.zeros(3), 0, {}
 
         pose = property(lambda self: self.at.copy())
         redraw = lambda self: np.where(np.hypot(*self.map.centre(*np.meshgrid(np.arange(self.map.n), np.arange(self.map.n)))) < 4, FREE, UNKNOWN)  # noqa: E731
@@ -604,3 +604,18 @@ def test_it_takes_faint_marks_for_floor_only_if_there_is_no_other_way():
         e.map, e.redraw = SimpleNamespace(bold=True), lambda: None
         assert e.carefully(lambda: had.append(e.map.bold) or e.map.bold or works_carefully)
         assert had == tries and e.map.bold
+
+
+def test_on_a_bent_map_a_small_thing_is_where_the_last_pictures_show_it():
+    import clear_way
+
+    cam = camera()
+    v = view(picture_of([(1.5, 1.6, -0.05, 0.05, 0.045)], cam, rng=np.random.default_rng(0)), F, cam, BODY)
+    m, poses = FloorMap(12), {}
+    for k in range(50):  # the map has the place where the first 40 pictures were taken 25 cm beside where it was
+        m.add(k, v)
+        poses[k] = np.array([0.0, 0.25 if k < 40 else 0.0, 0.0])
+    st = m.draw(poses)
+    got = clear_way.just_seen(m, st, poses)
+    x, y = m.cell((1.525, 0.0))
+    assert st[y, x] == FREE and got[y, x] == TAKEN and (got != st).sum() < 20

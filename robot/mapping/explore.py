@@ -19,7 +19,7 @@ import time
 from dataclasses import dataclass
 
 import numpy as np
-from clear_way import ClearWay, loose_things
+from clear_way import ClearWay, just_seen, loose_things
 from floor_map import CELL, FREE, TAKEN, TOP, UNKNOWN, FloorMap, points, put_right, squareness, stereo_offset, view
 from route import HEAD, STEP, Routes
 from slam import compose, inverse, wrap
@@ -310,10 +310,10 @@ class Explorer:
                 return False
             st = self.redraw()
             r = None
-            plain = st
+            plain, st = st, just_seen(self.map, st, self.poses)
             # first with a cell more round all that is loose: its place is a few cm off, and a sock's edge is thin. The last
             # only if it stands closer to something than it should
-            for grow, st in ([(0.05, self.wider(plain))] if roomy else []) + [(0.05, plain), (0.02, plain), (-0.02, plain)]:
+            for grow, st in ([(0.05, self.wider(st))] if roomy else []) + [(0.05, st), (0.02, st), (0.05, plain), (0.02, plain), (-0.02, plain)]:
                 if grow < 0 and r.s0 is not None:
                     continue
                 r = Routes(st, self.map, self.pose, self.b.body, grow)
@@ -575,8 +575,8 @@ class Explorer:
                 self.looked_up += [(*want[:2], a) for a in np.arange(-3, 3.1, 0.8)]
 
     def carefully(self, do):
-        """Once all rooms are open there is no need to take faint marks for bare floor: on its way back it once drove over a sock that it had on
-        its map. Only what can't be done without that is then done the bold way."""
+        """Once all rooms are open there is no need to take faint marks for bare floor. Only what can't be done without that is then done the
+        bold way."""
         bold, self.map.bold = self.map.bold, False
         try:
             self.redraw()

@@ -1,0 +1,41 @@
+{
+ "name": "home_mapping_2",
+ "date": "2027-01-02",
+ "at": "2027-01-02 04:51 +0000",
+ "commit": "19a9ad0",
+ "target": 0.9,
+ "asked": 3,
+ "ran": 3,
+ "passed": 0,
+ "stopped_early": null,
+ "page": "failures_home_mapping_2.html",
+ "groups": [
+  {
+   "check": "no reason noted",
+   "step": "exit 1",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    101
+   ]
+  },
+  {
+   "check": "floor_seen",
+   "step": "mapping",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    102
+   ]
+  },
+  {
+   "check": "no_bump",
+   "step": "mapping",
+   "parts": "doorway_fee6ea5c4766fbf3fb30edadd9ddd22a_1_2_4",
+   "runs": 1,
+   "seeds": [
+    107
+   ]
+  }
+ ]
+}
