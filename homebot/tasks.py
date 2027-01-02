@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -192,7 +193,7 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
               "run_dir": str(run_dir)}
     write_report(run_dir, report)
     if not report["success"] and not stop_after and not (check and check.over):  # self_check has noted that one already
-        note_failure(report)
+        note_failure(report, ctx)
     return report
 
 
@@ -202,19 +203,33 @@ def note_step(name):
     failures.step(name)
 
 
-def note_failure(report: dict):
-    """The first thing that went wrong, for grouping runs (robot/aharobot/failures.py)."""
+def note_failure(report: dict, ctx=None):
+    """The first thing that went wrong, for grouping runs (robot/aharobot/failures.py): also a step that the task went on without, since what comes
+    after it often fails because of it. A step that worked on a later try doesn't count."""
     import failures
 
-    touched = next((c for c in report["final_checks"] if c["name"] == "no_self_contact" and c["passed"] is False), None)
-    step = next((s for s in reversed(report["steps"]) if not s["ok"]), None) if report["aborted_at"] else None
+    def same(s):  # a loop's second pass is another try: "tidy.mug.2.pick" is "tidy.mug.pick"
+        return re.sub(r"\.\d+(?=\.[^.]+$)", "", s["id"])
+
+    last = {same(s): s["ok"] for s in report["steps"]}
+    failed = [s for s in report["steps"] if not s["ok"] and not last[same(s)]]
+    touched = next((c["value"][0] for c in report["final_checks"] if c["name"] == "no_self_contact" and c["passed"] is False), None)
     bad = [c for c in report["final_checks"] if c["passed"] is not True]
-    if touched:
-        first = touched["value"][0]
-        return failures.note("no_self_contact", None, first["links"], at_s=first["first_s"], peak_n=first["peak_n"])
-    if step:
+    then = [s["id"] for s in failed[1:]] + [c["name"] for c in bad]
+    if touched and (not failed or touched["first_s"] <= failed[0]["end_s"]):
+        at = next((s["id"] for s in report["steps"] if touched["first_s"] <= s["end_s"]), None)
+        return failures.note("no_self_contact", at, touched["links"], at_s=touched["first_s"], peak_n=touched["peak_n"])
+    if failed:
+        step = failed[0]
         c = next((c for c in step["checks"] if c["passed"] is False), None)
         why = c["name"] if c else str(step["failure"] or "failed").split(":")[0]
-        return failures.note(why, step["id"], [str(v) for k, v in step["args"].items() if k in ("item", "object", "tool", "target", "hand")], at_s=step["end_s"], exact=False, why=step["failure"])
+        parts = [f"link_{v[0]}6" if k == "hand" and v in ("left", "right") else str(v) for k, v in step["args"].items()
+                 if k in ("item", "object", "tool", "target", "surface_item", "container", "hand")]
+        bodies = []  # the same things by their names in the simulator, for the clip's camera
+        for p in parts:
+            it = ctx.tools.items.get(p) if ctx else None
+            bodies += [ctx.world.body(p)] if it else [p] if p.startswith("link_") else []
+        return failures.note(why, step["id"], parts, at_s=step["end_s"], exact=False, bodies=bodies, from_s=round(step["end_s"] - step["sim_s"], 2), why=step["failure"],
+                             detail=(c or {}).get("detail") or "", then=then)
     if bad:
-        return failures.note(bad[0]["name"], "at the end", [], failed=[c["name"] for c in bad])
+        return failures.note(bad[0]["name"], "at the end", [], then=then[1:])

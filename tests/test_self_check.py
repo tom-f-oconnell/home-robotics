@@ -125,3 +125,16 @@ def test_batch_stops_groups_and_names_runs_to_look_at(tmp_path):
     assert "| dropped | mug | 5 | o |" in t
     assert go("--seeds", "0,2,6", "--target", "1").returncode == 0
     assert "the test itself may be wrong" in go("--seeds", "1,3,5").stdout
+
+
+def test_a_task_is_grouped_by_the_first_step_that_stayed_failed(monkeypatch):
+    from homebot import tasks
+
+    def step(name, ok, end, **args):
+        return dict(id=name, ok=ok, failure=None if ok else "x:why", checks=[] if ok else [dict(name=name + "_check", passed=False, detail="")], args=args, sim_s=2.0, end_s=end)
+
+    steps = [step("grasp", False, 2.0), step("grasp", True, 4.0), step("flex", False, 6.0, item="sheet", hand="left"), step("look", False, 9.0)]
+    got = tasks.note_failure(dict(steps=steps, aborted_at="look", final_checks=[dict(name="clean", passed=False, value=None)]))
+    assert (got["check"], got["step"], got["parts"], got["from_s"], got["then"]) == ("flex_check", "flex", ["link_l6", "sheet"], 4.0, ["look", "clean"])
+    touch = dict(name="no_self_contact", passed=False, value=[dict(links=["link_l1", "link_l6"], first_s=3.0, peak_n=5.0)])
+    assert tasks.note_failure(dict(steps=steps, aborted_at="look", final_checks=[touch]))["step"] == "grasp"

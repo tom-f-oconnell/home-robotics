@@ -6,8 +6,8 @@
     python tools/failure_clips.py outputs/mugs/seed_7 --at 30 --before 10 --after 5 --out x.mp4      # any other moment
 
 The camera aims at the parts involved, from the side from which most of them shows at that moment. The reason and the time are written on the picture. When the
-program knew the moment, the clip shows the 4 s before and 1 s after it, at half speed near it. When it only knew at which step's end the check failed, it shows the
-last 30 s at six times the speed. tools/batch.py calls this for one or two runs of each group.
+program knew the moment, the clip shows the 4 s before and 1 s after it, at half speed near it. When a whole step failed, it shows that step, faster if it was long, and
+marks where it was given up. When only a check at the end failed, it shows the last 30 s at six times the speed. tools/batch.py calls this for one or two runs of each group.
 """
 
 from __future__ import annotations
@@ -41,31 +41,38 @@ def bodies_of(m, parts):
     return [i for i in ids if i > 0]
 
 
-def view(m, d, ids):
-    """A camera on the parts: of 16 places round them, the one from which most of them shows."""
+def view(m, d, ids, pose, moments):
+    """A camera on the parts: of 24 places round them, the one from which most of them shows, over a few moments of the clip. Returns it, and aim(), which
+    gives where the parts are in the pose at hand."""
     import mujoco
 
     cam = mujoco.MjvCamera()
     at = ids or [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, b) for b in ("link_r6", "link_l6")]
-    cam.lookat[:] = np.mean([d.xipos[i] for i in at], axis=0)
-    spread = max(np.linalg.norm(d.xipos[i] - cam.lookat) for i in at)
-    cam.distance = 0.9 + 2.0 * spread if ids else 2.5
-    best = (-1.0, 0.0, -25.0)
+
+    def aim():
+        return np.mean([d.xipos[i] for i in at], axis=0)
+
+    pose(moments[-1])
+    size = max(np.linalg.norm(d.xipos[i] - aim()) + (min(m.geom_rbound[m.geom_bodyid == i].max(initial=0.0), 0.3) if i < m.nbody else 0) for i in at)
+    cam.distance = 0.7 + 2.0 * size if ids else 2.5
+    scores = {}
     with mujoco.Renderer(m, 120, 160) as r:
         r.enable_segmentation_rendering()
-        for el in (-20.0, -50.0):
-            for az in range(0, 360, 45):
-                cam.azimuth, cam.elevation = az, el
-                r.update_scene(d, cam)
-                seg = r.render()
-                geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
-                body = np.where(geom >= 0, m.geom_bodyid[geom], -1)
-                seen = [int((body == i).sum()) for i in at]
-                score = min(seen) + 0.1 * sum(seen)  # all of the parts, not just one
-                if score > best[0]:
-                    best = (score, az, el)
-    cam.azimuth, cam.elevation = best[1:]
-    return cam
+        for k, s in enumerate(moments):
+            pose(s)
+            cam.lookat[:] = aim()
+            for el in (-20.0, -50.0, -75.0):
+                for az in range(0, 360, 45):
+                    cam.azimuth, cam.elevation = az, el
+                    r.update_scene(d, cam)
+                    seg = r.render()
+                    geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
+                    body = np.where(geom >= 0, m.geom_bodyid[geom], -1)
+                    seen = [int((body == i).sum()) for i in at]
+                    # all of the parts, not just one, and the last moment counts as much as the others together
+                    scores[az, el] = scores.get((az, el), 0.0) + (min(seen) + 0.1 * sum(seen)) * (1.0 if k == len(moments) - 1 else 1.0 / max(len(moments) - 1, 1))
+    cam.azimuth, cam.elevation = max(scores, key=scores.get)
+    return cam, aim
 
 
 def clip(run: Path, row: dict, out: Path, at=None, before=None, after=None):
@@ -80,8 +87,10 @@ def clip(run: Path, row: dict, out: Path, at=None, before=None, after=None):
     d = mujoco.MjData(m)
     exact = at is not None or row.get("exact_time")
     when = at if at is not None else row["at_s"]
-    a, b = when - (before or (4.0 if exact else 30.0)), when + (1.0 if after is None else after)
+    step = not exact and row.get("from_s") is not None  # a whole step failed, and was given up at its end
+    a, b = when - (before or (4.0 if exact else min(max(when - row["from_s"] + 1.0, 4.0), 60.0) if step else 30.0)), when + (1.0 if after is None else after)
     a, b = max(a, t[0]), min(b, t[-1])
+    fast = 1.0 if exact else max(1.0, round((b - a) / 10.0)) if step else 6.0
 
     def pose(s):
         k = int(np.clip(np.searchsorted(t, s) - 1, 0, max(len(t) - 2, 0)))
@@ -94,26 +103,30 @@ def clip(run: Path, row: dict, out: Path, at=None, before=None, after=None):
         mujoco.mj_forward(m, d)
 
     m.vis.global_.offwidth, m.vis.global_.offheight = max(W, m.vis.global_.offwidth), max(H, m.vis.global_.offheight)
-    pose(min(max(when, t[0]), t[-1]))
-    ids = bodies_of(m, row.get("parts", []))
-    cam = view(m, d, ids)
+    now = min(max(when, t[0]), t[-1])
+    ids = bodies_of(m, row.get("bodies") or row.get("parts", []))
+    cam, aim = view(m, d, ids, pose, [now] if exact else [a + (now - a) * k / 3 for k in range(4)])
     font, small = ImageFont.load_default(20), ImageFont.load_default(15)
     what = " + ".join(map(plain, row.get("parts", [])))
     times, s = [], a
     while s <= b:
         times.append(s)
-        s += (0.5 if exact and abs(s - when) < 0.5 else 1.0 if exact else 6.0) / FPS
+        s += (0.5 if exact and abs(s - when) < 0.5 else fast) / FPS
     out.parent.mkdir(parents=True, exist_ok=True)
     with mujoco.Renderer(m, H, W) as r, imageio.get_writer(out, fps=FPS, codec="libx264", quality=6, macro_block_size=8) as video:
         for s in times + [b] * (FPS // 2):
             pose(s)
+            cam.lookat[:] += (aim() - cam.lookat) * (1.0 if s == a else 0.1)  # follows the parts, smoothly
             r.update_scene(d, cam)
             img = Image.fromarray(r.render())
             g = ImageDraw.Draw(img, "RGBA")
             g.rectangle((0, 0, W, 54), fill=(0, 0, 0, 150))
-            g.text((8, 4), ": ".join(x for x in (row["check"], what) if x)[:62], fill="white", font=font)
+            g.text((8, 4), ("Failed: " + ", ".join(x for x in (row["check"], what) if x))[:62], fill="white", font=font)
             left = s - when
-            g.text((8, 31), f"{row.get('step') or ''}   {s:.1f} s" + (f" ({left:+.1f} s)" if exact else "   6x speed, moment not known"), fill=(255, 120, 110) if exact and abs(left) < 0.25 else "white", font=small)
+            hit = abs(left) < 0.25 if exact else step and left >= 0
+            speed = f"   {fast:g}x speed" if fast > 1 else ""
+            g.text((8, 31), f"{row.get('step') or ''}   {s:.1f} s" + (f" ({left:+.1f} s)" if exact else f"{speed}   step given up at {when:.1f} s" if step else f"{speed}   the check failed at the end"),
+                   fill=(255, 120, 110) if hit else "white", font=small)
             video.append_data(np.asarray(img))
     return out
 
