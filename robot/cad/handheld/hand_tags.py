@@ -4,7 +4,7 @@
     python -m robot.cad.handheld.hand_tags --hand Astra.STEP    # also the fit on the hand, and a picture
 
 One holder on each side of the gripper's body, screwed to its thick floor. Both hands are the same, apart from the tags' numbers.
-Everything stays within the outline that the robot's model already keeps clear round the hand, so no chore has to change.
+The robot's model carries them too, as TAG_HOLDER in robot/aharobot/variants.py: change both together.
 Frame and units as in build.py: x the way the fingers open, y towards the wrist camera, z along the fingers.
 """
 import argparse
@@ -67,30 +67,32 @@ def card_solids():
     return out
 
 
-def in_outline(parts):
-    """How far (mm) the parts stick out of the convex outline that the robot's model collides with; below 0 is inside."""
+def outside_model(parts):
+    """How far (mm) the parts stick out of the robot model's collision shapes: of its marker holders or the gripper's body, whichever is nearer."""
     import sys
 
     import mujoco
     from scipy.spatial import ConvexHull
+
     from .build import HERE
     sys.path.insert(0, str(HERE.parents[1] / "aharobot"))
     import variants
-    m = variants.make_spec("tall_onepost").compile()
-    b = m.body("link_r6").id
-    g = next(i for i in range(m.ngeom) if m.geom_bodyid[i] == b and m.geom_contype[i] and m.geom_type[i] == mujoco.mjtGeom.mjGEOM_MESH)
-    k, R = m.geom_dataid[g], np.zeros(9)
-    mujoco.mju_quat2Mat(R, m.geom_quat[g])
-    v = m.mesh_vert[m.mesh_vertadr[k]:m.mesh_vertadr[k] + m.mesh_vertnum[k]] @ R.reshape(3, 3).T + m.geom_pos[g]
-    site = m.site("r_tcp")
-    Q = np.zeros(9)
+    m = variants.make_spec("tall_onepost", hand_tags=True).compile()
+    b, site, Q = m.body("link_r6").id, m.site("r_tcp"), np.zeros(9)
     mujoco.mju_quat2Mat(Q, site.quat)
-    t = (v - site.pos) @ Q.reshape(3, 3) * 1000                             # in the TCP's axes
-    hull = ConvexHull(np.c_[-t[:, 1], t[:, 0], t[:, 2]] + TCP)
     pts = np.array([tuple(p) for s in parts for p in s.tessellate(.2, .3)[0]])
-    out = (pts @ hull.equations[:, :3].T + hull.equations[:, 3]).max(1)
-    print("furthest out at", pts[out.argmax()].round(1))
-    return float(out.max())
+    best = np.full(len(pts), np.inf)
+    for g in range(m.ngeom):
+        if m.geom_bodyid[g] != b or not m.geom_contype[g] or m.geom_type[g] != mujoco.mjtGeom.mjGEOM_MESH:
+            continue
+        k, R = m.geom_dataid[g], np.zeros(9)
+        mujoco.mju_quat2Mat(R, m.geom_quat[g])
+        v = m.mesh_vert[m.mesh_vertadr[k]:m.mesh_vertadr[k] + m.mesh_vertnum[k]] @ R.reshape(3, 3).T + m.geom_pos[g]
+        t = (v - site.pos) @ Q.reshape(3, 3) * 1000                         # in the TCP's axes
+        hull = ConvexHull(np.c_[-t[:, 1], t[:, 0], t[:, 2]] + TCP)
+        best = np.minimum(best, (pts @ hull.equations[:, :3].T + hull.equations[:, 3]).max(1))
+    print("furthest out at", pts[best.argmax()].round(1))
+    return float(best.max())
 
 
 def check(path):
@@ -177,7 +179,7 @@ def main():
         print(name, [round(v) for v in b.size], f"{h.volume / 1000:.0f} cm3")
     sheet()
     print("FACES =", tuple(faces()))
-    print(f"out of the model's outline by {in_outline([holder(1), holder(-1), *card_solids()]):.1f} mm (below 0: inside)")
+    print(f"out of the model's shapes by {outside_model([holder(1), holder(-1), *card_solids()]):.1f} mm")
     if a.hand:
         check(a.hand)
         picture(a.hand)
