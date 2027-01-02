@@ -138,4 +138,6 @@ instead of wringing them out, carry used ones on the robot and put them all in t
 | about 21:58 | 2:30 | The same by camera |
 | about 00:20 | 4:52 | Damp rag: the whole chore on two layouts, from the tap to the hamper; the wrist still touched the dresser |
 
-`dev_time/dusting/` has processor hours and wall time by step, but only from about 23:45 on: that kind of log didn't exist before. Tokens weren't recorded.
+`dev_time/dusting/` has processor hours and wall time by step, but only from about 23:45 on: that kind of log didn't exist before. The model's work was sorted afterwards from the session's events and covers all of it, from 19:28 to 04:44:
+399 replies, 1 h 08 min of the model's own time, about $41 at list price. Building took 35% of the price, looking things up 26%, and starting and waiting for runs 19%. Output tokens are estimates, for 310 of the replies a rough guess.
+`python tools/devlog.py report dusting` shows the rest.
