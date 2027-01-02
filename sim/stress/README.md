@@ -87,7 +87,7 @@ The gripper's 40 N (9 lbf) is the motor's, shared by both fingers, so each press
 
 ## Longer chores and whole loads
 
-Exact positions, arms in the position they had before the touch sensor mounts. Runs that worked:
+**These rows are from an older robot and older code** (1 January 2027, `0b3e3b6` and `d029456`): arms in the position they had before the touch sensor mounts, coarser arm shapes, no marker holders. The wet food chore has been fixed for today's robot since and hasn't been rerun here. Exact positions. Runs that worked:
 
 | | Unchanged | Friction 1.0 | 0.7 | 0.5 | 0.35 | 10 N (2.2 lbf) a finger | Everything else 2x as rough | Weight 2x |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

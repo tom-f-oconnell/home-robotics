@@ -65,6 +65,8 @@ def test_no_lip_unless_asked():
 def test_wide_hand_turns_a_bowl_up_for_the_stock_hand():
     import robot_bowls as rb
 
+    if P.variants.ROBOTS["tall_onepost"].own:
+        pytest.skip("our own hand doesn't open wide enough for a bowl")
     env, _ = rb.build("tall_onepost", "bowl_white", 1, [(180, 0, 0.0, 0.0)], "wide_low", False)
     env.robot, env.high_hand, env.eyes = "tall_onepost", "stock", None
     m, d = env.model, env.data

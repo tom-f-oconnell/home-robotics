@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 import mujoco
 import numpy as np
-from motions import TORQUE_SHARE, Mover, Option, Way, X, Y, Z, along, g, hand, scene, wd
+from motions import TORQUE_SHARE, Mover, Option, Way, X, Y, Z, along, g, hand, scene, variants, wd
 
 SHUT_TIME = 3.0  # s from the second press on a top-edge button to the door being shut
 PRESS_SPEED = 0.015  # m/s, by camera: slow enough to stop when the button does
@@ -23,7 +23,7 @@ NO_POD = "no pod lies in a way it can be grasped"
 POD_TRIES = 8  # a miss in the bucket costs only time: stir and try again
 POD_GRIP = 5.0  # N, shared by the two fingers, to hold a pod with; a real one bursts when squeezed hard
 CLOSE_FORCE = 20.0  # N the gripper may use until both fingers touch it, to shove neighbours aside
-FINGER_X = -0.006  # m from the TCP to the middle of the fingers' width, along its x
+FINGER_X = variants.FINGER_X  # m from the TCP to the middle of the fingers' width, along its x
 RACK_SPEED = 0.10  # m/s
 RACK_FORCE = wd.RACK_FRICTION + 40.0 * RACK_SPEED + 1.0  # N to move a rack: friction, damping, and a little
 PUSH_LOAD = 0.92  # share of the joints' torque that racks and door may take; their forces already have something to spare

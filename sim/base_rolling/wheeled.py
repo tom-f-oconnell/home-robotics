@@ -50,14 +50,14 @@ BASES = {
     # not asked for, for comparison: 6.5 in (170 mm) hub motors in front, stock casters
     "front_170": Base(0.0625, 0.033, 0.035, -0.4725, front_r=0.085, torque=18.0),
     "front_170_both": Base(0.0762, 0.032, 0.041, -0.571, pivot=True, y=0.1765, front_r=0.085, torque=18.0),
-    # our own base, robot/cad/mast: 6.5 in hoverboard motors. Use it with cargo="own"; the arms on top are still the earlier robot's
+    # our own base, robot/cad/mast: 6.5 in hoverboard motors. The robot "own" weighs what it should; under tall_onepost's arms use it with cargo="own"
     "own": Base(0.0625, 0.033, 0.035, -0.54835, pivot=True, y=0.1765, front_r=0.084, torque=10.0, front_y=0.25),
 }
 
 # What the arm-only models leave out (kg), at 25 cm behind the front axle and 30 cm up.
 # "full" brings the stock robot, with wheels, to the paper's 51 kg (1 kWh power station, PC, battery).
 # "light" is a guess at a robot with only the 24 V battery and a small computer.
-CARGO = {"full": 22.5, "light": 6.0, "own": 32.5}  # own: brings tall_onepost to our own base's 69 kg
+CARGO = {"full": 22.5, "light": 6.0, "own": 37.5}  # own: brings tall_onepost to our own base's 74 kg
 CARGO_POS = (-0.25, 0.0, 0.30)
 TALL_EXTRA = (4.0, (-0.015, 0.0, 1.0))  # estimate: longer lift modules 2 kg, column braces 2 kg
 
@@ -85,7 +85,10 @@ def build(robot: str, base: str, terrain=(), cargo="full", mu=0.7, torque=None, 
     body = s.body("base_link")
     body.add_freejoint(name="base")
 
-    extra = [(CARGO[cargo], ((CARGO_POS[0] if cargo_x is None else cargo_x),) + CARGO_POS[1:], 0.15)]
+    own = variants.ROBOTS[robot].own
+    if own:
+        body.mass -= 11.4  # its wheels, casters and axle, which are added below
+    extra = [] if own else [(CARGO[cargo], ((CARGO_POS[0] if cargo_x is None else cargo_x),) + CARGO_POS[1:], 0.15)]
     if variants.ROBOTS[robot].lift_extra:
         extra.append((*TALL_EXTRA, 0.15))
     for i, (mass, pos, size) in enumerate(extra):
@@ -94,7 +97,6 @@ def build(robot: str, base: str, terrain=(), cargo="full", mu=0.7, torque=None, 
                       mass=mass, contype=0, conaffinity=0, rgba=[.4, .4, .4, .4])
 
     side = [np.sqrt(.5), np.sqrt(.5), 0, 0]  # cylinder axis along y
-    weight = 9.81 * 51
     solref, solimp = [0.004, 1], [0.95, 0.99, 0.001, 0.5, 2]
     act = lambda n, j: s.add_actuator(  # noqa: E731
         name=n, target=j, trntype=mujoco.mjtTrn.mjTRN_JOINT, gaintype=mujoco.mjtGain.mjGAIN_FIXED,
@@ -104,7 +106,7 @@ def build(robot: str, base: str, terrain=(), cargo="full", mu=0.7, torque=None, 
     def tyre(parent, name, pos, r, w, mass, k):
         """A wheel on a very stiff vertical spring (the give of the tyre and frame)."""
         t = parent.add_body(name=f"{name}_tyre", pos=pos)
-        load = weight * (0.33 if parent is body else 0.17)
+        load = load_on(base)[parent is not body]
         t.add_joint(name=f"{name}_give", type=mujoco.mjtJoint.mjJNT_SLIDE, axis=[0, 0, 1], stiffness=k,
                     damping=2 * 0.2 * np.sqrt(k * 12), frictionloss=0, armature=0, springref=-load / k)
         t.add_geom(type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.01, 0, 0], mass=0.2, contype=0, conaffinity=0)
@@ -116,7 +118,7 @@ def build(robot: str, base: str, terrain=(), cargo="full", mu=0.7, torque=None, 
 
     up = b.front_r  # height of the front axle; the body frame has its floor at z = 0
     for n, y in (("fr", -b.front_y), ("fl", b.front_y)):
-        tyre(body, n, [0, y, FRONT_R], b.front_r, FRONT_W, 2.0, 200e3)
+        tyre(body, n, [0, y, b.front_r if own else FRONT_R], b.front_r, FRONT_W, 2.7 if own else 2.0, 200e3)
         act(f"{n}_motor", f"{n}_roll")
     rear = body
     if b.pivot:
@@ -124,7 +126,7 @@ def build(robot: str, base: str, terrain=(), cargo="full", mu=0.7, torque=None, 
         rear.add_joint(name="axle_pivot", axis=[1, 0, 0], range=[-AXLE_STOP, AXLE_STOP], limited=True,
                        damping=1.0, frictionloss=0.3, armature=0, solref_limit=[0.02, 1])
         rear.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, size=[.03, .26, .015], mass=2.5, contype=0, conaffinity=0)
-    drop = up - FRONT_R  # bigger front wheels lift the front only
+    drop = 0.0 if own else up - FRONT_R  # bigger front wheels lift the front only
     off = np.array([b.x, 0, 0.211]) if b.pivot else np.zeros(3)
     for n, y in (("rr", -b.y), ("rl", b.y)):
         fork = rear.add_body(name=f"{n}_fork", pos=np.array([b.x, y, b.caster_r]) - off)
@@ -172,11 +174,16 @@ def wheel_loads(m, d) -> dict[str, float]:
     return out
 
 
+def load_on(base):
+    """What one front wheel and one caster carry, N."""
+    return (218, 97) if base == "own" else (9.81 * 51 * 0.33, 9.81 * 51 * 0.17)
+
+
 def drag(sink=0.0, crr=0.015, base="stock"):
     """By hand: the torque each front motor needs to keep rolling, N·m. Checks the model."""
-    b, w_ = BASES[base], 9.81 * 51
+    b, (front, rear) = BASES[base], load_on(base)
     per = lambda r: crr + 0.75 * np.sqrt(sink / 2 / r)  # noqa: E731
-    return w_ * b.front_r * (0.33 * per(b.front_r) + 0.17 * per(b.caster_r))
+    return b.front_r * (front * per(b.front_r) + rear * per(b.caster_r))
 
 
 def com(m, d):

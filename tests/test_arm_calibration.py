@@ -38,6 +38,8 @@ def test_geometry_and_use():
 
 def test_tags_are_where_the_printed_holders_put_them():
     import pytest
+    if variants.OWN:
+        pytest.skip("our own hand has no holders: robot/cad/belt_hand/build.py writes where the cards are")
     pytest.importorskip("build123d")
     sys.path.insert(0, str(ROOT))
     from robot.cad.handheld import hand_tags as h

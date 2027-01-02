@@ -150,12 +150,17 @@ WRIST_ARM = 0.05  # m from the wrist's joints to where the gripper's base meets 
 BETWEEN = 4  # places checked per step (4 cm at most) of a straight way: a wire of the rack is thinner than the step
 MORE = 12  # directions or solutions looked through for that, once there is a plan with less
 _SELF: dict = {}
+_HIDES: dict = {}
 
 
 def wrist_gap(m, d, side) -> float:
     """About how far (m) the base of the gripper is from the wrist's housing: collision shapes leave this pair out, and
     self_check.py goes by the two wrist angles instead. 9.0 where they can't meet, and for the pitch arm."""
     if np.allclose(m.jnt_axis[m.joint(f"joint_{side}3").id], [0, 1, 0]):  # as Controller.pitch_arm
+        return 9.0
+    if _HIDES.get("m") is not m:
+        _HIDES.update(m=m, hides=self_check.hides_wrist(m))
+    if not _HIDES["hides"]:
         return 9.0
     bend, turn = (d.qpos[m.joint(f"joint_{side}{k}").qposadr[0]] for k in (5, 6))
     angle = self_check.wrist_angle(self_check.WRISTS[side] * bend, turn)
@@ -760,7 +765,9 @@ def close_gripper(ctrl: Controller, side, seconds=1.2):
 
 
 def tip_past(m, side) -> float:
-    """How far the fingertips reach past the TCP (m): 2 cm with any of the larger pads, 1.5 cm with the stock fingers."""
+    """How far the fingertips reach past the TCP (m): 2 cm with any of the larger pads, 1.5 cm with the stock fingers and with our own hand."""
+    if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, f"{side}_hand_box") >= 0:  # robot/cad/belt_hand, whose pads are always on
+        return 0.015
     return 0.020 if any(m.geom(k).name.startswith(f"{side}_pad") for k in range(m.ngeom)) else 0.015
 
 

@@ -58,6 +58,7 @@ def test_nothing_of_the_stock_hand_is_left(robot):
             assert m.body_mass[i] == pytest.approx(kg)
 
 
+@pytest.mark.skipif(variants.ROBOTS["tall_onepost"].own, reason="our own robot always has it")
 def test_environment_chooses_it_but_a_script_wins(monkeypatch):
     monkeypatch.setenv("HOMEBOT_HAND", "belt_hand")
     assert variants.make_spec("tall_onepost").geom("r_hand_box")

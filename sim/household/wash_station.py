@@ -76,24 +76,29 @@ def _finger_points(m, side, n, below):
     rng = np.random.default_rng(0)
     for f in "rl":
         b = m.body(f"link_{side}7{f}").id
-        g = next(i for i in range(m.ngeom) if m.geom_bodyid[i] == b and m.geom_contype[i] == 0 and m.geom_dataid[i] >= 0)
-        k = m.geom_dataid[g]
-        V = m.mesh_vert[m.mesh_vertadr[k]:][: m.mesh_vertnum[k]].astype(float)
-        F = m.mesh_face[m.mesh_faceadr[k]:][: m.mesh_facenum[k]]
+        X, q = d.xmat[b].reshape(3, 3), d.xpos[b]
+        V, F, looks = [], [], [i for i in range(m.ngeom) if m.geom_bodyid[i] == b and m.geom_contype[i] == 0 and m.geom_dataid[i] >= 0]
+        for g in looks:  # a finger may be drawn in several pieces
+            k = m.geom_dataid[g]
+            F.append(m.mesh_face[m.mesh_faceadr[k]:][: m.mesh_facenum[k]] + sum(map(len, V)))
+            V.append(m.mesh_vert[m.mesh_vertadr[k]:][: m.mesh_vertnum[k]].astype(float) @ d.geom_xmat[g].reshape(3, 3).T + d.geom_xpos[g])
+        V, F = np.concatenate(V), np.concatenate(F)
         A, B, C = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
         N = np.cross(B - A, C - A)
         area = np.linalg.norm(N, axis=1)
         pick = rng.choice(len(F), 12 * n, p=area / area.sum())
         u, w = rng.uniform(size=(2, len(pick), 1))
         u, w = np.where(u + w > 1, 1 - u, u), np.where(u + w > 1, 1 - w, w)
-        P = A[pick] + u * (B - A)[pick] + w * (C - A)[pick]
+        W = A[pick] + u * (B - A)[pick] + w * (C - A)[pick]
         N = N[pick] / area[pick, None]
-        G, o = d.geom_xmat[g].reshape(3, 3), d.geom_xpos[g]
-        W = P @ G.T + o
         up = TIP - (W - p) @ S[:, 2]  # m from the fingertips
-        keep = np.flatnonzero(up < below)[:n]
-        X, q = d.xmat[b].reshape(3, 3), d.xpos[b]
-        out.append((b, (W[keep] - q) @ X, N[keep] @ G.T @ X, up[keep]))
+        keep = np.flatnonzero(up < below)
+        if len(looks) > 1:  # where one piece lies on another there is nothing to wash
+            own = np.repeat(looks, [m.mesh_facenum[m.geom_dataid[g]] for g in looks])[pick]
+            under = lambda i: any(0 <= mujoco.mj_rayMesh(m, d, g, W[i] + 2e-4 * N[i], N[i], None) < 0.013 for g in looks if g != own[i])  # noqa: E731
+            keep = np.array([i for i in keep[:3 * n] if not under(i)])
+        keep = keep[:n]
+        out.append((b, (W[keep] - q) @ X, N[keep] @ X, up[keep]))
     return out
 
 

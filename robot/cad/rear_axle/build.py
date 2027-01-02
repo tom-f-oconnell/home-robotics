@@ -77,7 +77,7 @@ def plates():
                  + [(s * STOP_Y, STOP_Z, round(STOP_HOLE, 1)) for s in (-1, 1)])
     rear = Flat("rear_plate", -BAR / 2, BAR / 2, BEAM_Z[0], rear_top, T, holes=shaft + [(s * y, BEAM_MID, M8) for y in (16, 40) for s in (-1, 1)])
     bearing = Flat("bearing_plate", CROSS_X[0] + 1, S.CROSS_X[1] + 14, -BAR / 2, BAR / 2, T, z=FRAME_Z[1],
-                   holes=[(x, s * KP_E / 2, M8) for x in PILLOWS for s in (-1, 1)])
+                   holes=[(x, s * KP_E / 2, M8) for x in PILLOWS for s in (-1, 1)] + [(S.BALLAST_X, s * 20.0, M8) for s in (-1, 1)])  # the last two hold the steel bar
     a = Flat("caster_plate", AXIS_X - 35, AXIS_X + 35, CASTER_Y - BAR / 2, CASTER_Y + BAR / 2, T, z=ADAPTER_Z)
     a.holes = [(AXIS_X + i * CASTER_HOLES[0], CASTER_Y + j * CASTER_HOLES[1], M8) for i in (-1, 1) for j in (-1, 1)]
     a.holes += [(AXIS_X + i * 15, CASTER_Y + j * 12, M8) for i in (-1, 1) for j in (-1, 1)]
@@ -128,6 +128,7 @@ def screws():
         n = "left" if s > 0 else "right"
         fixed[f"rear pillow screw {n}"] = screw((PILLOWS[0], s * KP_E / 2, top + 9), "-z", 24, 13, 8)
         fixed[f"front pillow screw {n}"] = screw((PILLOWS[1], s * KP_E / 2, top + 9), "-z", 24, 13, 8)
+        fixed[f"steel bar screw {n}"] = screw((S.BALLAST_X, s * 20.0, FRAME_Z[1] + T), "-z", 20, 14, 4.4)
         fixed[f"stop screw {n}"] = screw((CROSS_X[0] - SLEEVE_L + 5, s * STOP_Y, STOP_Z), "x", 17.5, 14, 4.4)
         for x, ax, where in ((PLATE_X, "-x", "front"), (BEAM_X[0] - T, "x", "rear")):
             axle[f"clamp screw {where} {n}"] = screw((x, s * SHF_B / 2, SHAFT_Z), ax, 25, 10, 6, d=6, nut=T + SHF_T)

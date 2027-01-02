@@ -15,7 +15,7 @@ import sys
 
 import mujoco
 import numpy as np
-from motions import REPO, Option, Way, X, Y, Z, g, scene, wd
+from motions import REPO, Option, Way, X, Y, Z, g, scene, variants, wd
 
 for p in (REPO / "robot", REPO / "robot" / "aharobot"):
     if str(p) not in sys.path:
@@ -871,7 +871,7 @@ class Sight:
             self._cmap = (f, colour_map(f.rgb))
         c = self._cmap[1]
         for side in (-1, 1):
-            pts = [pos + TIP_Z * R[:, 2] + side * (half + e) * R[:, 1] + a * R[:, 0] for e in (0.008, 0.014) for a in (-0.014, -0.006, 0.002)]
+            pts = [pos + TIP_Z * R[:, 2] + side * (half + e) * R[:, 1] + a * R[:, 0] for e in (0.008, 0.014) for a in (variants.FINGER_X - 0.008, variants.FINGER_X, variants.FINGER_X + 0.008)]
             uv = np.round(f.project(np.array(pts))).astype(int)
             ok = (uv >= 0).all(1) & (uv[:, 0] < c.shape[1]) & (uv[:, 1] < c.shape[0])
             n += int((c[uv[ok][:, 1], uv[ok][:, 0]] > 0).sum())

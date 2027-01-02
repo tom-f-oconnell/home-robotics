@@ -78,13 +78,13 @@ assumed, and the side slopes of the wooden ones are guesses.
 
 ## Our own base
 
-[Our own base](../../robot/cad/mast/README.md) has 168 mm wheels and weighs 69 kg (152 lb). Here it carries the earlier robot's arms. `python crossings.py own`, one run a case, seconds of computing each:
+[Our own base](../../robot/cad/mast/README.md) has 168 mm wheels and weighs 74 kg (163 lb). Here it carries the earlier robot's arms. `python crossings.py own`, one run a case, seconds of computing each:
 
 | Motors give, each | Tallest square edge forwards at 0.3 m/s | at 0.1 m/s | backwards at 0.3 m/s |
 | --- | --- | --- | --- |
 | 5 N·m | 13 mm | 0 | 16 |
-| 7.5 N·m | 18 | 11 | 18 |
-| 10 N·m | 22 | 14 | 21 |
+| 7.5 N·m | 17 | 10 | 18 |
+| 10 N·m | 21 | 14 | 19 |
 
 | Threshold | 5 N·m | 7.5 N·m | 10 N·m |
 | --- | --- | --- | --- |

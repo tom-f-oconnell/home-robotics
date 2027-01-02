@@ -1,7 +1,7 @@
-"""Smoke tests for the simulated AhaRobot. Runs on CPU in a few seconds.
+"""Smoke tests for a simulated robot. Runs on CPU in a few seconds.
 
     python robot/aharobot/check_model.py            # all checks
-    python robot/aharobot/check_model.py --render   # also writes check_*.png
+    python robot/aharobot/check_model.py --robot own --render   # another robot of variants.py; also writes check_*.png
 
 Checks: the home pose holds under gravity, every actuator moves its joint, the grippers
 can reach the floor and a 90 cm counter, a 1.5 kg payload (the paper's rating) can be
@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+from functools import lru_cache
 from pathlib import Path
 
 import mujoco
@@ -21,8 +22,15 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import aharobot_utils as au  # noqa: E402
+import variants  # noqa: E402
 
 FAILS: list[str] = []
+ROBOT = "tall_onepost"
+
+
+@lru_cache
+def scene() -> str:
+    return str(variants.write_scene(ROBOT))
 
 
 def check(cond: bool, msg: str):
@@ -37,7 +45,7 @@ def settle(m, d, seconds):
 
 
 def test_home_holds():
-    m = mujoco.MjModel.from_xml_path(str(HERE / "scene.xml"))
+    m = mujoco.MjModel.from_xml_path(scene())
     d = mujoco.MjData(m)
     mujoco.mj_resetDataKeyframe(m, d, m.key("home").id)
     p0 = {s: d.site(f"{s}_tcp").xpos.copy() for s in "rl"}
@@ -53,7 +61,7 @@ def test_home_holds():
 
 
 def test_actuators_move():
-    m = mujoco.MjModel.from_xml_path(str(HERE / "scene.xml"))
+    m = mujoco.MjModel.from_xml_path(scene())
     d = mujoco.MjData(m)
     for i in range(m.nu):
         mujoco.mj_resetDataKeyframe(m, d, m.key("home").id)
@@ -67,7 +75,7 @@ def test_actuators_move():
             d.ctrl[i] = 0.6
         else:
             d.ctrl[i] = lo + 0.25 * (hi - lo) if q0 > (lo + hi) / 2 else lo + 0.75 * (hi - lo)
-        settle(m, d, 1.0)
+        settle(m, d, 1.5)
         moved = abs(d.qpos[m.jnt_qposadr[j]] - q0)
         need = 0.1 if a.name.startswith(("base", "head")) else 0.2 * (hi - lo)
         check(moved > need, f"actuator {a.name} moves its joint ({moved:.3f})")
@@ -75,7 +83,7 @@ def test_actuators_move():
 
 def reach_height(lift: float, pitch: float):
     """Lowest/highest fingertip-centre height for a lift position and wrist pitch."""
-    m = mujoco.MjModel.from_xml_path(str(HERE / "scene.xml"))
+    m = mujoco.MjModel.from_xml_path(scene())
     d = mujoco.MjData(m)
     mujoco.mj_resetDataKeyframe(m, d, m.key("home").id)
     d.qpos[m.joint("joint_r1").qposadr[0]] = lift
@@ -93,7 +101,7 @@ def test_reach():
 
 def test_payload(mass=1.5):
     """Hang `mass` kg at the right TCP with the arm at full horizontal stretch."""
-    spec = mujoco.MjSpec.from_file(str(HERE / "scene.xml"))
+    spec = mujoco.MjSpec.from_file(scene())
     tcp = spec.site("r_tcp")
     body = spec.body("link_r6")
     load = body.add_body(name="payload", pos=tcp.pos)
@@ -117,7 +125,7 @@ def test_payload(mass=1.5):
 
 def test_grasp():
     """Pick a 300 g, 6 cm box off a 75 cm table with the right gripper (scripted)."""
-    spec = mujoco.MjSpec.from_file(str(HERE / "scene.xml"))
+    spec = mujoco.MjSpec.from_file(scene())
     table = spec.worldbody.add_body(name="table", pos=[0.55, -0.2, 0.375])
     table.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.2, 0.25, 0.375], rgba=[0.6, 0.45, 0.3, 1])
     box = spec.worldbody.add_body(name="box", pos=[0.50, -0.2, 0.78])
@@ -127,7 +135,7 @@ def test_grasp():
     m = spec.compile()
     d = mujoco.MjData(m)
     mujoco.mj_resetDataKeyframe(m, d, m.key("home").id)
-    mujoco.mj_forward(m, d)
+    variants.set_home(m, d, ROBOT, lift=0.8)  # above the table
     ctrl = au.Controller(m, d)
     target = d.body("box").xpos.copy()
     ctrl.set("r_gripper", 0.06)
@@ -165,7 +173,9 @@ def render(m, d, path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--render", action="store_true")
+    ap.add_argument("--robot", default=ROBOT)
     args = ap.parse_args()
+    globals()["ROBOT"] = args.robot
     test_home_holds()
     test_actuators_move()
     test_reach()

@@ -62,8 +62,10 @@ def head_angles(m, d, yaw, xyz, down=np.radians(55)):
     joint_head_pan turns to the right when positive."""
     v = np.asarray(xyz, float) - d.xpos[m.body("link_head_pan").id]
     pan = (yaw - np.arctan2(v[1], v[0]) + np.pi) % (2 * np.pi) - np.pi
-    tilt = np.arctan2(-v[2], max(np.hypot(v[0], v[1]), 0.05)) - down
-    return float(np.clip(pan, -1.57, 1.57)), float(np.clip(tilt, -1.4, 0.55))
+    nod = m.body("link_head_tilt").id
+    ahead = float(np.hypot(*m.body_pos[nod][:2]))  # the head nods about an axis this far in front of the one it turns about
+    tilt = np.arctan2(-v[2], max(np.hypot(v[0], v[1]) - ahead, 0.05)) - down
+    return float(np.clip(pan, -1.57, 1.57)), float(np.clip(tilt, -1.4, min(0.55, m.joint("joint_head_tilt").range[1])))
 
 
 class WandFinder:

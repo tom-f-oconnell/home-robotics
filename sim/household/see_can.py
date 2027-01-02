@@ -115,6 +115,12 @@ class CanFinder:
         self.can_size, self.colours, self.reach, self.least = size, colours, reach, least
         self.rim, self.lid = rim_lines(size), _lid(size) if tab else None
         self.last = None
+        self.side_must_show = True  # from afar many round things look like a can
+
+    def above(self):
+        """The same finder for a wrist camera right above an open can: no tab to find, and its side hardly shows from there."""
+        self.side_must_show, self.reach = False, 0.015
+        return self
 
     def near(self):
         """The same finder for a wrist camera right above the can: finds the tab's direction too."""
@@ -125,8 +131,8 @@ class CanFinder:
         s = self.last = self.find(frames, guess, item)
         if s is None or s.rim < self.least[0] or (s.food is not None and s.food != item):
             return None
-        if not self.lid and self.colours and item in self.colours and s.food is None:
-            return None  # from afar many round things look like a can: its side has to show
+        if self.side_must_show and not self.lid and self.colours and item in self.colours and s.food is None:
+            return None
         if self.lid and (s.tab < self.least[1] or s.tab < s.second + 0.10):
             return None
         return s.pos, outlines.turned(guess[1], s.yaw)

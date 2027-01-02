@@ -64,6 +64,8 @@ The guide uses Amazon for these too, except the servos after step 1, the battery
 
 ## Dearer on Amazon: buy elsewhere
 
+Since 2027-01-02 the guide no longer needs the belt slides, the 139 mm hub motors, the 30120 profile, the M8x30 screws or the lift brakes: [our own base](../robot/cad/mast/README.md) replaces them.
+
 | Part | Qty | Elsewhere | Amazon |
 | --- | --- | --- | --- |
 | Belt slide for the lift | 2 | $106 each before duty and freight, perhaps $250 to $350 each delivered (a guess) | [$391.53 each](https://www.amazon.com/dp/B07SSLVJQB) with shipping for 1,500 mm, 50 mm short and **without a motor**. [$732 each](https://www.amazon.com/dp/B0G48P8CZD) for a FUYU FBL60 with 1,600 mm |

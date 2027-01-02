@@ -13,6 +13,7 @@ import robot_bowls as rb  # noqa: E402  (puts the other folders on the path)
 import bowl_eyes as be  # noqa: E402
 import placements as P  # noqa: E402
 
+pytestmark = pytest.mark.skipif(rb.variants.ROBOTS["tall_onepost"].own, reason="our own hand doesn't open wide enough for a bowl")
 
 
 @pytest.mark.parametrize("robot,place", [("tall_onepost", "careless"), ("pitch_onepost", "edge")])

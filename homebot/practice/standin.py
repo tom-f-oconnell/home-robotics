@@ -565,8 +565,10 @@ def dish_stand_in(home, item, robot, seed=0, start=None):
 
 def _kitchen_keep_out(scene):
     """Where the chassis may not stand: under the counter's front or over the open door."""
+    import variants
+
     door = (scene.DW_X[0] - 0.03, scene.DW_X[1] + 0.03, -0.64)
-    a, b = np.meshgrid(np.linspace(-0.583, 0.069, 6), np.linspace(-0.276, 0.276, 5))
+    a, b = np.meshgrid(np.linspace(*variants.CHASSIS[0], 6), np.linspace(*variants.CHASSIS[1], 5))
 
     def blocked(x, y, yaw):
         px = x + np.cos(yaw) * a - np.sin(yaw) * b

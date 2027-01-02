@@ -4,11 +4,10 @@ import numpy as np
 
 from homebot import alerts
 from homebot.core import Check, SkillResult, skill
-from homebot.robot import tcp_frame
+from homebot.robot import tcp_frame, variants
 from homebot.skills.manipulation import drive, item_bodies, park_idle, shape_then_drive_in
 
-TIP = 0.015  # m the closed fingertips reach beyond the tool centre (stock gripper)
-TIP_MID, TIP_HALF = -0.006, 0.010  # m along the tool's x axis: middle and half of their thickness
+TIP, TIP_MID = variants.TIP, variants.FINGER_X  # m: how far the closed fingertips reach beyond the tool centre; the middle of their width along its x
 TOUCH = 0.0015  # m the hand is held back when it has touched the plate
 MOST = 0.006  # m the switch may hold the hand back before it stops pushing
 BRIGHTER = 1.6  # times as much light: it was this lamp

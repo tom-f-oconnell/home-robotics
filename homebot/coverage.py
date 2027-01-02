@@ -15,15 +15,20 @@ differential drive can (straight along its heading, or turning on the spot).
 from __future__ import annotations
 
 import math
+import sys
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import breadth_first_order, dijkstra
 
+sys.path.append(str(Path(__file__).resolve().parents[1] / "robot" / "aharobot"))
+import variants  # noqa: E402
+
 # Ground contacts in the base frame: two driven front wheels, two rear casters. The casters
 # trail, so their contact wanders by CASTER_TRAIL around the pivot.
-WHEELS = ((0.0, 0.237), (0.0, -0.237), (-0.51, 0.19), (-0.51, -0.19))
+WHEELS = variants.CONTACTS
 WHEEL_R = (0.03, 0.03, 0.07, 0.07)
 GRID = 0.10  # m between base positions
 DIRS = [(1, 0), (2, 1), (1, 1), (1, 2), (0, 1), (-1, 2), (-1, 1), (-2, 1),
@@ -36,7 +41,7 @@ class Mop:
     """Tool and arm geometry the plan needs. Distances are measured from the shoulder axis
     of the arm that holds it, along a stroke's direction."""
 
-    shoulder: tuple = (-0.04, -0.133)  # in the base frame
+    shoulder: tuple = variants.SHOULDER  # in the base frame
     pad: tuple = (0.14, 0.064)  # half sizes: across the stroke, along it
     length: float = 0.90  # floor joint to the hand, along the handle
     joint_h: float = 0.045  # that joint's height

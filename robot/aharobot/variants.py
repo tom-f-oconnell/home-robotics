@@ -16,6 +16,9 @@
     tall_onepost_tray   HYPOTHETICAL: the same robots with a tray over the base, behind the column and forward
     pitch_onepost_tray  along its left side (sim/carrying_tray)
 
+    own                 our own robot, drawn without AhaRobot's files (robot/own): one mast for both lifts, one arm on a post.
+                        $HOMEBOT_OWN=1 builds it wherever "tall_onepost" is asked for, tray and cover included
+
 Joint, actuator, site and camera names are the same on all of them, so scripts take any.
 
     import variants
@@ -29,6 +32,7 @@ Joint, actuator, site and camera names are the same on all of them, so scripts t
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -39,7 +43,12 @@ import mujoco
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent / "own"))
+OWN = os.environ.get("HOMEBOT_OWN", "0") == "1"  # our own robot in place of tall_onepost
 GRIPPERS = ("stock", "flat_pads", "grooved_pads", "wide_flat_pads", "wide_250", "wide_low", "far_tips", "clothes_jaws", "belt_hand")
+OWN_HAND = OWN or os.environ.get("HOMEBOT_HAND") == "belt_hand"
+TIP = 0.015  # m the fingertips reach beyond the TCP, on every hand
+FINGER_X, FINGER_HALF = (0.0005, 0.0155) if OWN_HAND else (-0.006, 0.010)  # m, along the TCP's x: middle of the fingers' width, and half of it
 WIDE = ("wide_flat_pads", "wide_250", "wide_low", "far_tips")  # those that go round a bowl
 GRIP_MU = float(os.environ.get("HOMEBOT_GRIP_MU", 0)) or None  # friction of all fingers and pads on everything, e.g. 0.5 for wet ones
 # A small lip on one finger of the right hand, to reach under the rim of an upside-down bowl and tip it up
@@ -73,6 +82,7 @@ class Robot:
     riser: float = 0.0  # m, post between lift carriage and arm
     riser_arms: str = "rl"  # which arms have one
     tray: bool = False  # behind the column and along its left side
+    own: bool = False  # robot/own/model.py, which has its lifts, post and touch sensors built in
 
 
 ROBOTS = {
@@ -87,7 +97,11 @@ ROBOTS = {
     "tall_onepost_tray": Robot("aharobot.xml", lift_extra=0.35, riser=0.45, riser_arms="l", tray=True),
     "pitch_onepost_tray": Robot("aharobot_pitch.xml", arms="pitch", riser=0.45, riser_arms="l", tray=True),
     "pitch_noyaw": Robot("aharobot_pitch_noyaw.xml", arms="pitch"),
+    "own": Robot("", own=True, riser=0.45, riser_arms="l"),
+    "own_tray": Robot("", own=True, riser=0.45, riser_arms="l", tray=True),
 }
+if OWN:
+    ROBOTS |= {"tall_onepost": ROBOTS["own"], "tall_onepost_tray": ROBOTS["own_tray"]}
 
 # Ready poses (lift is given separately): scara = grippers level, pointing forward;
 # pitch = arms folded up.
@@ -142,7 +156,17 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
     riser = r.riser if riser is None else riser
     if gripper not in GRIPPERS:
         raise ValueError(f"gripper must be one of {GRIPPERS}")
-    spec = mujoco.MjSpec.from_file(str(HERE / r.xml))
+    if r.own:
+        if (lift_extra, riser, riser_arms or "l") != (0.0, r.riser, "l"):
+            raise ValueError("the own robot's lifts and post are in robot/own/sizes.toml")
+        riser = 0.0  # its model has it already
+        import model as own_model  # robot/own
+        if gripper in WIDE:
+            raise ValueError("the own robot's hands open to 126 mm; there is no wider one yet")
+        spec, arm_sensors, hand_tags = own_model.spec(), False, False
+        gripper = "stock" if gripper in ("belt_hand", "flat_pads") else gripper  # its own hands, which have such pads
+    else:
+        spec = mujoco.MjSpec.from_file(str(HERE / r.xml))
     if lift_extra:
         _taller(spec, lift_extra)
     if riser:
@@ -317,6 +341,14 @@ COVER_FRICTION = 0.3
 
 
 CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))  # the bare base: x from, to; y from, to (aharobot.xml base_chassis)
+CONTACTS = ((0.0, 0.237), (0.0, -0.237), (-0.51, 0.19), (-0.51, -0.19))  # (x, y) where its wheels stand, driven ones first, casters trailing a little
+SHOULDER = (-0.04, -0.133)  # (x, y) of the right arm's first axis, without the touch sensors' mount
+if OWN:  # with the casters trailing, and the cover of robot/cad/mast, which is the same with and without the whole safety plan
+    import model as _own
+
+    CHASSIS, CONTACTS, SHOULDER = _own.extent(), _own.CONTACTS, _own.SHOULDER
+    COVER_OUTLINE = COVER_OUTLINE_AXLE = _own.COVER
+    ROOF_FRONT, ROOF_EAVES, ROOF_RIDGE = _own.ROOF
 
 
 def cover_outline(which: str | bool | None = None):
@@ -543,6 +575,29 @@ def _read_stl(path: Path):
 # ---------------------------------------------------------------------------------------
 # Files, for tools that load a path (the laundry scripts, Newton, Isaac Lab, the viewer)
 # ---------------------------------------------------------------------------------------
+EMPTY_FLOOR = """<mujoco model="robot on an empty floor">
+  <include file="robot.xml"/>
+  <statistic center="0 0 0.8" extent="1.6"/>
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <global azimuth="150" elevation="-20" offwidth="1280" offheight="960"/>
+  </visual>
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.3 0.5 0.7" rgb2="0 0 0" width="512" height="3072"/>
+    <texture type="2d" name="groundplane" builtin="checker" mark="edge" rgb1="0.2 0.3 0.4" rgb2="0.1 0.2 0.3" markrgb="0.8 0.8 0.8" width="300" height="300"/>
+    <material name="groundplane" texture="groundplane" texuniform="true" texrepeat="5 5" reflectance="0.2"/>
+  </asset>
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1" directional="true"/>
+    <geom name="floor" size="0 0 0.05" type="plane" material="groundplane"/>
+  </worldbody>
+  <keyframe>
+    <key name="home" qpos="{qpos}" ctrl="{ctrl}"/>
+  </keyframe>
+</mujoco>
+"""
+
+
 def write_scene(robot: str, folder: Path | None = None, gripper: str | None = None) -> Path:
     """An MJCF file of the robot on an empty floor with a "home" key, as scene.xml is for
     the stock robot. Written to `folder` (default: a new temporary one); it refers to this
@@ -555,13 +610,9 @@ def write_scene(robot: str, folder: Path | None = None, gripper: str | None = No
     d = mujoco.MjData(m)
     set_home(m, d, robot, lift=0.5)
     (folder / "robot.xml").write_text(spec.to_xml())
-    root = ET.parse(HERE / "scene.xml").getroot()
-    root.find("include").set("file", "robot.xml")
-    key = root.find("keyframe/key")
-    key.set("qpos", " ".join(f"{v:.6g}" for v in d.qpos))
-    key.set("ctrl", " ".join(f"{v:.6g}" for v in d.ctrl))
     out = folder / "scene.xml"
-    ET.ElementTree(root).write(out)
+    line = lambda a: " ".join(f"{v:.6g}" for v in a)  # noqa: E731
+    out.write_text(EMPTY_FLOOR.format(qpos=line(d.qpos), ctrl=line(d.ctrl)))
     return out
 
 
@@ -660,9 +711,29 @@ def footprint(m, d) -> dict[str, float]:
                 turning_circle=2 * np.hypot(low[:, 0], low[:, 1]).max(), height=v[:, 2].max())
 
 
+def _corners(m, g):
+    """Points round one shape (m), in its body's frame."""
+    R, s = np.zeros(9), m.geom_size[g]
+    mujoco.mju_quat2Mat(R, m.geom_quat[g])
+    if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
+        i = m.geom_dataid[g]
+        v = m.mesh_vert[m.mesh_vertadr[i]:][: m.mesh_vertnum[i]]
+    elif m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX:
+        v = np.array([(a, b, c) for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]) * s
+    else:
+        t = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+        v = np.concatenate([np.c_[s[0] * np.cos(t), s[0] * np.sin(t), np.full(24, z)] for z in (-s[1], s[1])])
+    return v @ R.reshape(3, 3).T + m.geom_pos[g]
+
+
 def _base_points(m, d=None):
     """Vertices of the drawn base (m): in the world, or in the base's own frame without d."""
-    gid = next(g for g in range(m.ngeom) if m.geom_bodyid[g] == m.body("base_link").id and m.geom_group[g] == 2)
+    base = m.body("base_link").id
+    drawn = [g for g in range(m.ngeom) if m.geom_bodyid[g] == base and m.geom_group[g] == 2]
+    if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_MESH, "base_link_vis") < 0:
+        v = np.concatenate([_corners(m, g) for g in drawn])
+        return v if d is None else v @ d.xmat[base].reshape(3, 3).T + d.xpos[base]
+    gid = drawn[0]
     i = m.geom_dataid[gid]
     v = m.mesh_vert[m.mesh_vertadr[i]:][: m.mesh_vertnum[i]]
     if d is not None:
