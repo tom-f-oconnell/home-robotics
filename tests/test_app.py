@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -592,6 +593,32 @@ async def serving(h):
     for s in sites:
         await s.start()
     return runner, [s._server.sockets[0].getsockname()[1] for s in sites]
+
+
+def test_camera_lines_follow_the_head(monkeypatch):
+    """The edges that the app draws start at the camera and turn with the head and the base. Only a robot with a rear camera gets the dashed ones."""
+    import mujoco
+    import variants
+
+    monkeypatch.delenv("HOMEBOT_HEAD", raising=False)
+    link = control.Link(real_time=False)
+    for rear in ("0", "1"):
+        monkeypatch.setenv("HOMEBOT_REAR_CAM", rear)
+        m = variants.make_spec("tall_onepost").compile()
+        d = mujoco.MjData(m)
+        x, y, yaw = 0.3, -0.2, 1.0
+        d.qpos[[int(m.joint(j).qposadr[0]) for j in ("base_x", "base_y", "base_yaw")]] = x, y, yaw
+        for pan in (0.0, 0.5):
+            d.qpos[int(m.joint("joint_head_pan").qposadr[0])] = pan
+            mujoco.mj_forward(m, d)
+            views = link.views(SimpleNamespace(m=m, d=d))
+            assert [v[4] for v in views].count(False) == int(rear) and len(views) == 1 + int(rear)
+            front = next(v for v in views if v[4])
+            way = np.sign(d.xaxis[m.joint("joint_head_pan").id][2])  # of the joint: this one turns to the right
+            assert abs(front[2] - way * pan) < 0.02 and abs(np.degrees(front[3]) * 2 - 102.5) < 0.5
+            p = d.cam_xpos[m.camera("head_cam").id][:2] - [x, y]
+            assert np.allclose(front[:2], [np.cos(yaw) * p[0] + np.sin(yaw) * p[1], np.cos(yaw) * p[1] - np.sin(yaw) * p[0]], atol=0.01)
+            assert all(abs(abs(v[2]) - np.pi) < 0.02 for v in views if not v[4])
 
 
 def test_pairing(folder):

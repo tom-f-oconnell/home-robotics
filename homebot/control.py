@@ -68,6 +68,7 @@ class Link:
         self.called = None  # item of the task -> what a person calls it
         self.zones = None  # app/zones.py, Guard: where the base may never be. Routes keep away from it; this is the second look, just before the wheels
         self._looked = -1e9
+        self.vacuum, self.asked_vacuum = None, None  # what the hub said of the vacuum's round, and what it was asked
         self.section = None  # Section: what has to happen before it may hold still
 
     # ------------------------------------------------------------------ from the hub
@@ -80,6 +81,9 @@ class Link:
                 msg = self.inbox.get_nowait()
             except queue.Empty:
                 return
+            if msg.get("do") == "vacuum over":
+                self.vacuum, self.asked_vacuum = msg["came"], None
+                continue
             ok, why = self._do(msg.get("do"), ctrl)
             self.send({"ack": msg.get("id"), "ok": ok, "why": why})
             self._told = -1e9  # the phone wants to see it at once
@@ -115,6 +119,8 @@ class Link:
             self._path_at = None
             for w in self.watchers:
                 getattr(w, "again", lambda: None)()
+            if self.asked_vacuum:
+                self.send({"vacuum": self.asked_vacuum})
             return True, ""
         return False, f"this chore doesn't know how to {what}"
 
@@ -293,6 +299,22 @@ class Link:
                     out["right" if side == "r" else "left"] = self.name(m, min(mine))
         return out
 
+    def views(self, ctrl) -> list:
+        """Which way the cameras for driving look, in the base's own frame: [[x, y, direction, half the angle across, facing forward?], ...], m and rad. The
+        head's turns with the head. A rear camera is there only on robots that have one."""
+        m, d, out = ctrl.m, ctrl.d, []
+        x, y, yaw = self.pose(ctrl)
+        c, s = np.cos(yaw), np.sin(yaw)
+        wide = {"head_cam": 4 / 3 if os.environ.get("HOMEBOT_HEAD") == "oakd" else 16 / 9, "rear_cam": 4 / 3}  # width of their pictures (robot/vision/camera.py)
+        for i in range(m.ncam):
+            n = m.camera(i).name
+            if n in wide:
+                f, p = -d.cam_xmat[i].reshape(3, 3)[:, 2], d.cam_xpos[i] - [x, y, 0.0]
+                half = np.arctan(np.tan(np.radians(m.cam_fovy[i]) / 2) * wide[n])
+                a = (np.arctan2(f[1], f[0]) - yaw + np.pi) % (2 * np.pi) - np.pi
+                out.append([round(float(c * p[0] + s * p[1]), 2), round(float(c * p[1] - s * p[0]), 2), round(float(a), 2), round(float(half), 3), n != "rear_cam"])
+        return out
+
     def name(self, m, root) -> str:
         return self.names.get(root) or " ".join(w for w in m.body(root).name.split("_") if not w.isdigit())
 
@@ -310,7 +332,8 @@ class Link:
         if self._path_at is None or np.hypot(*(p[:2] - self._path_at[:2])) > STEP_M or abs((p[2] - self._path_at[2] + np.pi) % (2 * np.pi) - np.pi) > STEP_RAD:
             self._path_at = p
             self.send({"path": [*point, round(t, 1)]})
-        self.send({"robot": {"at": point, "state": self.state, "step": self.task_step, "held": held, "wh": round(self.wh, 1), "t": round(t, 1), "why": self.why}})
+        self.send({"robot": {"at": point, "state": self.state, "step": self.task_step, "held": held, "wh": round(self.wh, 1), "t": round(t, 1), "why": self.why,
+                             "views": self.views(ctrl)}})
         for w in self.watchers:
             w(self, ctrl)
 
@@ -482,7 +505,7 @@ def from_environment(chore: str, **hello) -> Link | None:
 
 # What the phone shows while a skill runs; others show their own name
 WORDS = {"survey_loose": "Looking round", "pick_up": "Picking up the {item}", "put_away": "Putting away the {item}", "restore": "Putting the {item} back",
-         "go_to": "Driving to the {place}", "run_vacuum": "Starting the vacuum", "plan_put_back": "Planning", "tuck_arms": "Folding its arms",
+         "go_to": "Driving to the {place}", "run_vacuum": "Waiting for the vacuum", "plan_put_back": "Planning", "tuck_arms": "Folding its arms",
          "back_away": "Driving back", "look_around": "Looking round", "look_over_room": "Looking round"}
 
 
@@ -498,6 +521,19 @@ def step(name, skill=None, args=None, count=None):
     except KeyError:
         text = skill.replace("_", " ").capitalize()
     _link.task_step = text + (f", {count[0]} of {count[1]}" if count else "")
+
+
+def vacuum(wait, left=()) -> dict | None:
+    """Has the hub look after the vacuum (app/vacuum.py), and returns what came of it when that is over. None without a hub.
+    wait(seconds): has the robot stand there. left: [(name, x, y)] of what still lies on the floor."""
+    if _link is None or _call is None:
+        return None
+    _link.vacuum = None
+    _link.asked_vacuum = {"left": [[n, round(float(x), 2), round(float(y), 2)] for n, x, y in left]}
+    _link.send({"vacuum": _link.asked_vacuum})
+    while _link.vacuum is None:
+        wait(0.5)
+    return _link.vacuum
 
 
 def say(text):

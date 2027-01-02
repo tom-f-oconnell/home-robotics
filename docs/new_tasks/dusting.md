@@ -78,7 +78,8 @@ With the robot as it is now, and the check that no two parts of it touch:
 | Bookcase 0 again, with all fixes | exact | 83% | 73% | 9 min | coverage fails |
 
 **By camera on new layouts: 1 of 6 passed at first (23 to 25, 29 to 31), then 2 of 3 (32 to 34) with the faults of the first six fixed.** All nine were dusted enough.
-Only the rows marked "again" and the whole-room run below used the code as it is now; the others are from before the last fixes.
+Only the rows marked "again" and the whole-room run below used the final dusting code; the others are from before the last fixes. All runs by camera are from before two later fixes to the shared
+pick-up and put-down steps (`homebot/skills/tidy.py`, 2 January), and haven't been run again since.
 
 - **The fix for dresser 22:** the robot set a clock aside, then had gripped it in a way in which it couldn't put it back. It now puts such a thing down and grips it another way. So that layout isn't a blind test any more.
 - **What layouts 23 and 25 led to.** The photo frame was one dark color all over, so that the camera step took its front edge for its foot: it now has a photo in it, as a real one does, and is found within 3 mm (0.12 in). The robot also
