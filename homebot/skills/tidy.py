@@ -7,6 +7,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.spatial import Delaunay, QhullError
 
+from ..robot import SIDE
 from ..core import Check, Context, SkillResult, skill
 from ..robot import rot_about, tcp_frame
 from ..simple_env import CHASSIS
@@ -195,9 +196,10 @@ def survey_loose(ctx: Context, on: str = "floor", save_as: str = "to_pick", belo
     if E:
         E.survey()
     memory = ctx.memory.setdefault("found_at", {})
+    leave = ctx.memory.get("leave_alone", lambda i: False)  # things the person wants the robot to work around
     for i in ctx.world.loose_objects():
         P = ctx.world.surface_points(i)
-        if P[:, 2].min() > below or is_home(ctx, i):
+        if P[:, 2].min() > below or is_home(ctx, i) or leave(i):
             continue
         found.append(i)
         if i not in memory:
@@ -230,6 +232,12 @@ def on_top(ctx: Context, item: str, surface: str) -> bool:
 
 
 # ----------------------------------------------------------------------------- picking
+def _as_aimed(r, hand, plan, z):
+    """The plan with the arm as it was aimed just now, with the hand at height z: further moves go straight up or down from there."""
+    now = [float(r.d.ctrl[a]) for a in r.ctrl.aids[SIDE[hand]]]
+    return {**plan, "q": np.array(now[1:]), "z0": z - now[0]}
+
+
 @skill(start="the hand is empty", success="the hand holds the thing and lifted it to carrying height",
        recovery="look again and try the next grasp; if none reaches, come back once other things are out of the way, or ask a person",
        hands="one", status="candidate", tags=("pick", "floor", "tidy"))
@@ -325,13 +333,15 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
             r.fold_arm(hand)
             continue
         off = r.move_down_up(hand, plan, pos[2] + 0.08, 0.8, goal=pos[:2])
-        if E and off > 0.02 and short < 2:  # plan again from where it stands now, rather than close beside it
+        if (E and off > 0.02 or not E and sees(ctx) and off > 0.012) and short < 2:  # plan again from where it stands now, rather than close beside it
             short += 1
             log.append({"why": "the hand stays beside it", "off_mm": round(off * 1000)})
             ctx.note("the hand stays beside it", item=item, off_mm=round(off * 1000), base_off=[round(a - b, 3) for a, b in zip(r.base_pose(), plan["base"])])
             r.move_down_up(hand, plan, pos[2] + 0.30, 0.8)
             r.fold_arm(hand)
             continue
+        if not E and sees(ctx):  # go down from where it was aimed just now, not back to where the plan had it
+            plan = _as_aimed(r, hand, plan, pos[2] + 0.08)
         blocked = False
         for above, secs in ((0.08, 0.0), (0.02, 0.6)):  # the last bit slowly: the hand dips a little as it stops
             if secs:
@@ -473,7 +483,15 @@ def _put(ctx: Context, item: str, goals, rise: float, low_gap: float, label: str
         return lost()
     # the thing may have shifted in the hand on the way: aim it, not the hand
     want = np.array(goals[plan["option"]][:2]) - (_hangs(ctx, item)[0] - r.tcp_pose(hand)[0])[:2]
-    r.move_down_up(hand, plan, o["z_low"], 1.2, goal=want if np.linalg.norm(want - o["xy"]) < 0.08 else o["xy"])
+    want = want if np.linalg.norm(want - o["xy"]) < 0.08 else o["xy"]
+    if not eyes_for(ctx) and sees(ctx) and not limp:
+        # aimed before it touches down: once it stands, friction holds it, aiming winds the arm up, and the
+        # opening hand springs aside (10 cm, measured) and knocks it over
+        r.move_down_up(hand, plan, o["z_low"] + 0.03, 1.2, goal=want)
+        plan = _as_aimed(r, hand, plan, o["z_low"] + 0.03)
+        r.move_down_up(hand, plan, o["z_low"], 0.5)
+    else:
+        r.move_down_up(hand, plan, o["z_low"], 1.2, goal=want)
     r.set_gripper(hand, min(r.max_opening, r.gripper_opening(hand) + open_extra), 0.8)
     r.wait(0.3)
     r.move_down_up(hand, plan, o["z_low"] + 0.10, 0.8)

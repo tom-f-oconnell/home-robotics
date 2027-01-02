@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 import mujoco
 import numpy as np
-from motions import TIP, TORQUE_SHARE, Mover, Option, Way, X, Y, Z, along, g, hand, scene, wd
+from motions import TORQUE_SHARE, Mover, Option, Way, X, Y, Z, along, g, hand, scene, wd
 
 SHUT_TIME = 3.0  # s from the second press on a top-edge button to the door being shut
 PRESS_SPEED = 0.015  # m/s, by camera: slow enough to stop when the button does
@@ -77,7 +77,7 @@ class Cycle:
     def __init__(self, mover: Mover, side: str = "r", tries: int = 3, plan_seconds: float = 25.0, sight=None):
         self.mv, self.side, self.tries, self.plan_seconds = mover, side, tries, plan_seconds
         self.m, self.d, self.machine, self.ctrl = mover.m, mover.d, mover.machine, mover.ctrl
-        self.shape = wd.shape()
+        self.shape, self.tip = wd.shape(), g.tip_past(mover.m, side)
         self.steps: list[Step] = []
         self.pod_force = 0.0  # largest squeeze on a pod (N)
         self.pod_peak = 0.0  # and while closing on one
@@ -164,7 +164,7 @@ class Cycle:
                         def way(s, R=R, x=x, front=front, z=z):
                             q = q0 * (1 - s)
                             p = np.array([x, scene.RACK_IN_Y + q + front - 0.001, z0 + z])
-                            return Way(p - TIP * R[:, 2], R, {rack: q}, RACK_FORCE * Y)
+                            return Way(p - self.tip * R[:, 2], R, {rack: q}, RACK_FORCE * Y)
 
                         for moves in (True, False):
                             opts.append(Option(along(way, 21), (f"{rack}_rack",), -0.06 * Y, -0.10 * Y, moves))
@@ -289,7 +289,7 @@ class Cycle:
                             continue  # held this crookedly, few arm poses bring it to the cup
                         # fingertips to 3 mm above its underside, in the middle of its side; or higher, or off centre
                         for raised, aside in ((0, 0), (0.005, 0), (0, 0.007), (0, -0.007), (0.005, 0.007), (0.005, -0.007), *HIGHER):
-                            pos = d.xpos[p] - w * (TIP - wd.POD[v] + 0.003 + raised) + (aside - FINGER_X) * Rt[:, 0]
+                            pos = d.xpos[p] - w * (self.tip - wd.POD[v] + 0.003 + raised) + (aside - FINGER_X) * Rt[:, 0]
                             out.append((m.body(p).name, pos, Rt, wd.POD[k], (p, k, flip, lean)))
         return out
 
@@ -302,7 +302,7 @@ class Cycle:
     def stir(self):
         """Run closed fingers through the pods in a circle, so that they come to lie differently."""
         s, m, d = self.side, self.m, self.d
-        c = d.xpos[m.body("pod_bucket").id] + (wd.POD[2] * 2 + 0.02 + TIP) * Z
+        c = d.xpos[m.body("pod_bucket").id] + (wd.POD[2] * 2 + 0.02 + self.tip) * Z
         pods = tuple(m.body(b).name for b in self.machine.pods)
         opts = []
         for yaw in np.linspace(-np.pi, np.pi, 12, endpoint=False):
@@ -612,7 +612,7 @@ class Cycle:
                     def way(t, R=R, half=half):
                         z = ridge + lid0 * (1 - t) + 0.012 * t  # further than needed: the fingers are not square
                         tip = wd.door_point(q, 0.0, sh.inner + 0.0055, z)
-                        return Way(tip - TIP * R[:, 2] - (half + 0.001) * way_shut, R, {}, 16.0 * way_shut)
+                        return Way(tip - self.tip * R[:, 2] - (half + 0.001) * way_shut, R, {}, 16.0 * way_shut)
 
                     # by camera start a little further behind the ridge
                     back = 0.009 if self.sight else 0.004
@@ -732,7 +732,7 @@ class Cycle:
                             q = q0 * (1 - s)
                             # where the outer face is at that height
                             y = wd.door_point(q, 0, sh.front, (up - np.sin(q) * sh.front) / np.cos(q), sh)[1]
-                            return Way(np.array([x, y - 0.001, sh.hinge[1] + up]) - TIP * R[:, 2], R, {"door": q}, 45.0 * Y)
+                            return Way(np.array([x, y - 0.001, sh.hinge[1] + up]) - self.tip * R[:, 2], R, {"door": q}, 45.0 * Y)
 
                         for moves in (True, True, False):
                             opts.append(Option(along(way, 12), ("dw_door_body",), -0.06 * Y, -0.10 * Y, moves))
@@ -795,7 +795,7 @@ class Cycle:
                                 q = q0 + (flat + 0.02 - q0) * s  # a little further, to lean on it
                                 into = np.array([0, -np.cos(q), -np.sin(q)])  # toward the outside of the door
                                 p = wd.door_point(q, x, sh.inner, sh.height - back, sh)
-                                return Way(p - 0.001 * into - TIP * R[:, 2] - 0.012 * (1 - s) * into, R, {"door": min(q, flat)}, 10.0 * into)
+                                return Way(p - 0.001 * into - self.tip * R[:, 2] - 0.012 * (1 - s) * into, R, {"door": min(q, flat)}, 10.0 * into)
 
                             for moves in (True, False):
                                 opts.append(Option(along(way, 14), ("dw_door_body",), 0.10 * Z, 0.10 * Z, moves))
@@ -824,7 +824,7 @@ class Cycle:
                 for roll in (0.0, np.pi / 2, np.pi, -np.pi / 2):
                     R = hand(tilt, yaw, roll)
                     c = -FINGER_X * R[:, 0]
-                    opts.append(Option(along(lambda a, R=R, c=c: Way(face + c + (a * (t + deep) - 0.012 * (1 - a)) * Y - TIP * R[:, 2], R,
+                    opts.append(Option(along(lambda a, R=R, c=c: Way(face + c + (a * (t + deep) - 0.012 * (1 - a)) * Y - self.tip * R[:, 2], R,
                                                                      {}, 8.0 * Y), 3),
                                        ("start_button",), -0.05 * Y, -0.08 * Y))
         pl = self._find(opts, stats := {})
@@ -887,7 +887,7 @@ class Cycle:
                             tips += [(a + (goal - a) * k / n, q0) for k in range(1, n + 1)]
                         for q in np.linspace(q0, 0, 12):
                             tips.append((wd.door_point(q, wd.BUTTON_X, sh.front - 0.001, sh.height - low), q))
-                        ways = [Way(p - TIP * R[:, 2], R, {"door": q}, -8.0 * up if k == 1 else (32.0 if q < 0.08 else 15.0) * Y if k > 10 else None)
+                        ways = [Way(p - self.tip * R[:, 2], R, {"door": q}, -8.0 * up if k == 1 else (32.0 if q < 0.08 else 15.0) * Y if k > 10 else None)
                                 for k, (p, q) in enumerate(tips)]
                         opts.append(Option(ways, ("start_button", "dw_door_body"), 0.05 * up, -0.10 * Y, True))
         pl = self._find(opts, stats := {}, max_load=PUSH_LOAD)
@@ -962,7 +962,7 @@ class Cycle:
             for way in (1, -1):
                 tips = [mouth + 0.0085 * up + a * way * flat for a in (-0.055, -0.035, -0.015, 0.005, 0.015)] if stands else []
                 tips += [mouth + 0.03 * up + 0.015 * way * flat * bool(stands), mouth + 0.03 * up, mouth - (wd.CUP_DEPTH - 2 * wd.POD[2] - 0.001) * up]
-                opts.append(Option([Way(p - TIP * R[:, 2] - FINGER_X * R[:, 0], R) for p in tips], (*pods, "dw_door_body", "pod_lid"), 0.07 * up, 0.10 * up))
+                opts.append(Option([Way(p - self.tip * R[:, 2] - FINGER_X * R[:, 0], R) for p in tips], (*pods, "dw_door_body", "pod_lid"), 0.07 * up, 0.10 * up))
         pl = self._find(opts, stats := {})
         if pl is None:
             return self._why("no way to press on it", stats)

@@ -223,7 +223,8 @@ def _floor_vacuumed(ctx):
 
 
 def _things_home(ctx):
-    where = {i: bool(scene_home(ctx, i)) for i in ctx.world.loose_objects() if ctx.tools.get(i).get("home")}
+    leave = ctx.memory.get("leave_alone", lambda i: False)  # the person wants the robot to work round these
+    where = {i: bool(scene_home(ctx, i)) for i in ctx.world.loose_objects() if ctx.tools.get(i).get("home") and not leave(i)}
     return Check("things_home", all(where.values()), where, "every thing with a home is in it", "sim_state", real_robot="head camera")
 
 

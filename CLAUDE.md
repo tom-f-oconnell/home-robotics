@@ -12,6 +12,7 @@ Work that was already going keeps its own way; only the rules below apply to it.
 | `robot/aharobot` | The robot, its control, planning and checks. `variants.py` has every version by name |
 | `robot/vision` | Cameras, and finding things in pictures |
 | `homebot` | Skills, tasks as lists of skills, scenes, checks. The usual place for a new chore |
+| `homebot/app`, `app` | The phone app's hub, and the app itself (Flutter). `homebot/control.py` is the link to a running chore |
 | `sim/CHORE` | Older chores as scripts, and the scenes of homebot tasks. Each README has the results and what is assumed |
 | `sim/household`, `sim/rooms` | Things and rooms for any scene |
 | `docs/new_tasks` | One page per newer chore: results, lessons, what is faked |

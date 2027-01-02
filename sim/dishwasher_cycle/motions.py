@@ -35,7 +35,6 @@ from dish_unloading import working_dishwasher as wd  # noqa: E402
 
 X, Y, Z = np.eye(3)
 CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))
-TIP = 0.015  # m the fingertips reach beyond the TCP
 LID_ROOM = 0.012  # m
 FIXED_BASE = 0.8  # share of tries that stay on the base position picked at random
 STEP = 0.03  # m of hand travel between checked poses

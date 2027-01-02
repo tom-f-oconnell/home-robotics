@@ -1,0 +1,3 @@
+{"t": "2027-01-02T05:40:00Z", "kind": "mark", "session": "session_01KkvQguQ7QKJEVkLZSrcT9X", "name": "asked"}
+{"t": "2027-01-02T05:42:27Z", "kind": "setup", "session": "session_01KkvQguQ7QKJEVkLZSrcT9X", "guide": "1.2", "commit": "c0b6362", "machine": "cloud", "cores": 4, "threads": 4, "effort": "high", "prompt_sha256": "4571fa512d4dcd94de3e3aaec1a849694697fa54c211fdc5d007c6744bad6672"}
+{"t": "2027-01-02T05:42:27Z", "kind": "step", "session": "session_01KkvQguQ7QKJEVkLZSrcT9X", "name": "feasible"}
