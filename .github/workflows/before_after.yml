@@ -11,6 +11,7 @@ env:
   OLD: 7fb6785
 jobs:
   chores:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[chores]')
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:
@@ -55,3 +56,12 @@ jobs:
           export MUJOCO_GL=egl; bad=0
           ls tests/test_*.py | awk 'NR % 6 == ${{ matrix.part }}' | xargs -P 2 -I{} sh -c 'python -m pytest -q --no-header {} > /tmp/$(basename {}).log 2>&1; r=$?; echo "TEST $r {} $(tail -1 /tmp/$(basename {}).log)"; if [ $r != 0 ] && [ $r != 5 ]; then grep -E "^(E |FAILED|ERROR)" /tmp/$(basename {}).log | head -30; touch /tmp/failed; fi'
           [ ! -e /tmp/failed ]
+  the-same-test-before:  # a test that fails here but not elsewhere: did it fail before as well?
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libegl1 libgl1-mesa-dri libgles2 libopengl0 && pip install -q -r requirements.txt
+      - run: git checkout -q $OLD && MUJOCO_GL=egl python -m pytest -q --no-header tests/test_clothes_storage.py -k robots_camera; echo "BEFORE exit $?"
