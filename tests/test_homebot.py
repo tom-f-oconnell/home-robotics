@@ -968,3 +968,34 @@ def scene_half_depth_sin(deg):
     from print_bed import scene
 
     return scene.SHEET_D / 2 * np.sin(np.radians(deg))
+
+
+def test_a_step_that_crashed_fails_the_run_though_the_task_went_on(tmp_path, monkeypatch):
+    from types import SimpleNamespace as Like
+
+    from homebot import core, scenes, tasks
+
+    def crash(ctx):
+        """Crash."""
+        raise NameError("play")
+
+    def fine(ctx):
+        """Work."""
+        return core.SkillResult(True, [])
+
+    for f in (crash, fine):
+        monkeypatch.setitem(core.SKILLS, f.__name__, core.Skill(f.__name__, f, "", "", "", "", "any", "tested", ()))
+    env = Like(data=Like(time=0.0), robot_name="x")
+    scene = Like(setup=lambda *a: (core.Context(robot=Like(), world=None, tools=None), env, None), final_checks={"calm": None}, proxies=[],
+                 final_checks_run=lambda ctx, names: [core.Check("calm", True)])
+    monkeypatch.setitem(scenes.SCENES, "nowhere", scene)
+    monkeypatch.setattr(tasks, "validate", lambda t: [])
+
+    def run(*steps, n=iter(range(9))):
+        return tasks.run_task(dict(name="t", scene="nowhere", steps=list(steps), success=["calm"]), run_dir=tmp_path / str(next(n)), record=False)
+
+    play, tuck = dict(id="play", skill="crash", on_fail="continue"), dict(id="tuck", skill="fine")
+    r = run(play, tuck)
+    assert not r["success"] and r["failed_steps"] == ["play"] and r["steps"][0]["failure"].startswith("exception:NameError") and r["steps"][1]["ok"]
+    assert run(play, {**tuck, "recovers": ["play"]})["success"]
+    assert run(tuck)["success"]
