@@ -3,7 +3,7 @@
 > **Experimental, at your own risk.** Nobody has built this, tested it under load or checked it for safety, and a robot can badly hurt people and animals. No warranty: [license](../../../README.md#license).
 
 Five flat plates that hang the robot's two rear casters on a beam that rocks about its middle, so all
-four wheels stay on uneven floor. It fits both robot designs, because they share AhaRobot's base. Nothing
+four wheels stay on uneven floor. It hangs on [our own frame](../mast/README.md), whose sizes it takes. Nothing
 has been built or load-tested. What it does for driving is in [sim/base_rolling](../../../sim/base_rolling/README.md),
 and prices are in the [main README](../../../README.md#optional-for-either-robot-bigger-casters-and-a-pivoting-rear-axle).
 
@@ -14,8 +14,11 @@ A 20 mm shaft turns in two bearings on top of the robot's frame. The beam hangs 
 behind the frame. Two rubber-sleeved screws in the frame sit in big holes in the front plate, which stops
 the beam after 4 degrees each way and holds it up if the shaft fails.
 
-The casters sit 3.6 cm further in on each side than AhaRobot has them (since 2027-01-01). Turned sideways they then stay within the front wheels' width,
-which lets the [cover](../../../docs/safety.md) be 60 cm wide instead of 67 cm. It costs 1.4 degrees of sideways [tipping margin](../../../docs/base-layout.md).
+The casters sit 17.7 cm to each side. Turned sideways they then stay within the front wheels' width, which lets the [cover](../../../docs/safety.md) be 60 cm wide.
+Further out the robot would stand a little better sideways, but fit through fewer doors.
+
+Since 2027-01-02 the axle is drawn for our own frame: the bearings sit on its rear and middle beams, 75 mm apart instead of 85, and the bearing plate needs no screws of its own.
+The plates for the earlier frame are in the history before that day. The robot in the simulator still has that one.
 
 ## Plates
 
@@ -41,23 +44,20 @@ By hand you need a saw, a drill press, 6.6, 9 and 21 mm drills (or a step drill)
 | M8 x 16 button head: front and rear plates to the beam | 8 |
 | M8 x 16 flat head: caster plates to the beam | 8 |
 | M8 x 25 flat head and lock nut: casters to their plates | 8 |
-| M8 x 25: rear pillow block | 2 |
-| M8 x 30 and lock nut: front pillow block | 2 |
-| M8 x 16 button head: bearing plate to the centre rail | 2 |
+| M8 x 25: both pillow blocks, through the bearing plate into the beams | 4 |
 | M8 x 20 button head: stops | 2 |
 | M6 x 25 and lock nut: shaft clamps | 4 |
-| M8 T-nuts for 30-series profile | 22 |
+| M8 T-nuts for 30-series profile | 20 |
 
 ## Putting it together
 
-1. Move the electronics box. It sits where the bearings go. [The base's layout](../../../docs/base-layout.md) has its contents on boards beside them.
-2. Support the frame and take the casters off.
-3. Put the casters' four screws through each caster plate from above, because the beam will cover their heads.
+1. Support the frame so that it stands level.
+2. Put the casters' four screws through each caster plate from above, because the beam will cover their heads.
    Bolt the plates under the beam with the inner screws, then hang the casters on the outer ones.
-4. Bolt the front and rear plates to the beam, with a shaft clamp on each, and slide the shaft through.
-5. Bolt the bearing plate and both pillow blocks to the frame. The rear block's screws go through the plate into the frame.
-6. Fit the stop screws and sleeves to the back of the frame now, because the beam will cover them.
-7. Push the whole axle on from behind: the shaft goes into the bearings and the front plate's big holes go over
+3. Bolt the front and rear plates to the beam, with a shaft clamp on each, and slide the shaft through.
+4. Bolt the bearing plate and both pillow blocks to the rear and middle beams.
+5. Fit the stop screws and sleeves to the back of the frame now, because the beam will cover them.
+6. Push the whole axle on from behind: the shaft goes into the bearings and the front plate's big holes go over
    the sleeves. Check that the beam swings freely, then tighten the clamps and the bearings' set screws.
 
 ## Checks
@@ -65,9 +65,8 @@ By hand you need a saw, a drill press, 6.6, 9 and 21 mm drills (or a step drill)
 | Check | Result |
 | --- | --- |
 | Parts overlapping, 8 caster angles, axle level and tilted 4° both ways | none |
-| Smallest gap from AhaRobot's own caster model to the frame | 7 mm |
-| Shaft bending | 195 of 370 MPa, 1.9x margin |
-| Rear pillow block | 2,640 of 5,050 N (1,140 lbf), 1.9x margin |
+| Shaft bending | 194 of 370 MPa, 1.9x margin |
+| Rear pillow block | 2,870 of 5,050 N (1,140 lbf), 1.8x margin |
 | Stop screw | 317 of 640 MPa, 2.0x margin |
 | Beam and plates | over 10x margin |
 
@@ -77,11 +76,10 @@ a 300 N (67 lbf) knock backwards on one caster. That load is my guess. There is 
 Check before ordering or cutting:
 
 - **Pillow blocks:** KP004 sizes vary by maker. The plate assumes the shaft 28 mm above the foot and holes 80 mm apart.
-- **T-nuts:** the rear pillow block's two see about 1,000 N (225 lbf) each. I haven't found a rating for AhaRobot's
+- **T-nuts:** the rear pillow block's two see about 1,000 N (225 lbf) each. I haven't found a rating for
   light profile, so test that joint first.
 - **6 in casters don't fit as the robot stands.** They would hit the frame when it backs up. They use the
-  same plates and holes, but the front of the robot must come up 39 mm, with spacers at the front wheels that
-  aren't designed.
+  same plates and holes, but the frame would have to sit higher.
 
 ## Change it
 

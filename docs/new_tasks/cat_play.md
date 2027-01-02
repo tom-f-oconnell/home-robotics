@@ -34,16 +34,20 @@ The final checks are `cat_not_hit`, `string_gentle`, `cat_played`, `toy_put_away
 Exact positions, one run per layout (2027-01-01). The simulated cat's mood goes with the layout: of every six, two are playful, two bold
 (walks up to the robot, jumps at its hands), one grabby (pulls with 12 N / 2.7 lbf), one lazy.
 
+Recounted on 2027-01-02: a run in which a step stayed failed no longer passes, even if the final checks do. Before, only the final checks decided. The older count is in parentheses where it was different.
+
 | Code | `tall_onepost` | `pitch_onepost` | Hardest pull on the string |
 | --- | --- | --- | --- |
-| Plain string, layouts 6 to 17 (new ones) | 6 of 12 | 7 of 12 | 27 N (6.1 lbf) |
+| Plain string, layouts 6 to 17 (new ones) | 6 of 12 | 6 of 12 (7) | 27 N (6.1 lbf) |
 | + wrist scale fix, layouts 0 to 17 | 11 of 18 | not run | 32 N (7.2 lbf) |
-| + rubber string, layouts 0 to 17 | 15 of 18 | not run | 8 N (1.8 lbf) |
-| + waits for a cat in the way, a tail that bends | **16 of 18** | 15 of 18 | 8 N (1.8 lbf) |
-| the same with the cover over the base (`HOMEBOT_COVER=1`, sim/safety) | 16 of 18 | not run | 8 N (1.8 lbf) |
-| + stops when the cover is touched, feels for the cup, fairer `cat_not_hit` (below), 9 and 3 of these layouts | 8 of 9 | 3 of 3 | not compared |
+| + rubber string, layouts 0 to 17 | 12 of 18 (15) | not run | 8 N (1.8 lbf) |
+| + waits for a cat in the way, a tail that bends | 12 of 18 (16) | 14 of 18 (15) | 8 N (1.8 lbf) |
+| the same with the cover over the base (`HOMEBOT_COVER=1`, sim/safety) | 15 of 18 (16) | not run | 8 N (1.8 lbf) |
+| + stops when the cover is touched, feels for the cup, fairer `cat_not_hit` (below), 9 and 3 of these layouts | 8 of 9, not recounted | 3 of 3, not recounted | not compared |
+| + whole safety plan, self-contact check, fixes for the unseen layouts, layouts 0 to 14 and 20 to 22 | **17 of 18** | not run | not compared |
 
-**The gap between the robots was chance.** On the first six layouts it was 2 against 4, on twelve new ones 6 against 7.
+**The gap between the robots was chance.** On the first six layouts it was 2 against 4, on twelve new ones 6 against 6 (recounted). The recount leaves 12 against 14 of 18 with
+the later code, which is too little to tell them apart. Most steps that failed there were the rod's tip moving too fast, and the base being shoved, which has been fixed since.
 What failed was the same on both:
 
 - **The string was too stiff.** A running cat (4.5 kg / 9.9 lb) was stopped dead by it. The whole string is now round natural rubber cord, about 2.6 mm
@@ -100,8 +104,8 @@ limits that follow from estimated delays of sensing, computing and braking. `tal
 | Looks for a cat | Rooms passed | Most the robot added |
 | --- | --- | --- |
 | 10 a second | 8 of 8, six with a bold cat | 0 N (0 lbf) |
-| 10 a second, with the plan of 8f836b5: wheels drive with up to 175 N (39 lbf), and a push on a shoulder or elbow stops the moving base | 6 of 6, four with a bold cat | 0 N (0 lbf) |
-| 2 a second (`HOMEBOT_LOOK_S=0.5`, as estimated for a Raspberry Pi 4) | 4 of 4, three with a bold cat | 6 N (1.3 lbf) |
+| 10 a second, with the plan of 8f836b5: wheels drive with up to 175 N (39 lbf), and a push on a shoulder or elbow stops the moving base | 5 of 6 (6), four with a bold cat | 0 N (0 lbf) |
+| 2 a second (`HOMEBOT_LOOK_S=0.5`, as estimated for a Raspberry Pi 4) | 3 of 4 (4), three with a bold cat | 6 N (1.3 lbf) |
 
 Before one fix only 2 of 4 passed. The wheel limit, then 60 N (13 lbf), also applied to a robot that stood still, so a cat leaning on a rear corner slowly turned it into the
 cabinet, and the arm pushed it away from the wand's cup. Now the wheels lock when it stands, up to 150 N (34 lbf, an estimate of the tyres' grip).
@@ -122,9 +126,7 @@ By camera: three layouts so far, see [whole runs by camera](#whole-runs-by-camer
   on shoulder and elbow with an old reading that was never renewed after the load had changed at standstill. Fixed in `robot/aharobot/plan.py`; the forces of real touches stay as they were.
 
 After the fixes for the unseen layouts [below](#whole-runs-by-camera), **17 of 18 layouts pass** with exact positions (0 to 14 and 20 to 22). In layout 2 the rod's tip came down to 0.44 m, and 0.45 m is the
-lowest allowed. That run was first counted as a pass, because until then only the final checks decided and a failed play step didn't. Now a failed play step fails the run (`must_pass` in the task), so passes counted with exact
-positions before 2027-01-02 may be too many. Before those fixes:
-with these changes and the more exact arm shapes, **12 of 12 layouts pass** (0 to 11), exact positions, whole plan, no two robot parts touching. None of the 12 had the toy hang for long,
+lowest allowed. Before those fixes, with the changes above and the more exact arm shapes, **11 of 12 layouts pass** (0 to 11; layout 11 had the rod's tip move too fast), exact positions, whole plan, no two robot parts touching. None of the 12 had the toy hang for long,
 so they don't test that fix much.
 
 On 2026-12-30, in all 12 runs the base never touched the simulated cat while moving and no

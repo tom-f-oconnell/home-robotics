@@ -33,6 +33,7 @@ LIFT = 0.10
 LET_GO = 0.010  # m that each finger opens
 WRIST_GIVES = 0.55  # rad
 APART = 0.010  # m that planned motions keep between any two parts of the robot: arms under load sag and lag behind by some mm
+PALM_CLEAR = 0.02  # m: a hand that presses on a garment keeps its palm this much higher than its fingertips
 DEEPER = 0.015  # m: a pressing hand may end up this much lower than planned
 BACK_OFF = np.array([[0, 0, 0.10], [0, -0.06, 0.08], [0, -0.05, 0.04], [0, 0, 0.05]])
 COME_FROM = np.array([[0, -0.08, 0], [0, -0.15, -0.03]])
@@ -160,6 +161,25 @@ def on_drawer(w, d2):
     table top, but two hands like that push the drawer shut with 130 N (29 lbf)."""
     hits = g.robot_collisions(w.m, d2, ["garment"], tol=0.001)
     return next((f"{a} presses on {b}" for a, b in hits if b.startswith("drawer")), None)
+
+
+def lowest(m, d2, bodies):
+    """z (m) of the lowest point of these bodies' meshes that can touch things."""
+    low = []
+    for b in bodies:
+        b = m.body(b)
+        for i in range(b.geomadr[0], b.geomadr[0] + b.geomnum[0]):
+            if m.geom_contype[i] and m.geom_type[i] == mujoco.mjtGeom.mjGEOM_MESH:
+                a, n = m.mesh_vertadr[m.geom_dataid[i]], m.mesh_vertnum[m.geom_dataid[i]]
+                low.append(d2.geom_xpos[i][2] + (m.mesh_vert[a:a + n] @ d2.geom_xmat[i].reshape(3, 3)[2]).min())
+    return min(low)
+
+
+def on_its_palm(w, c2, d2, q):
+    """Whether the right hand at q leans so far that its palm would lie on the garment, and not only the fingertips. The palm then pushes too, to one side, and turns the garment."""
+    d2.qpos[c2.qadr[R_]] = q
+    mujoco.mj_kinematics(w.m, d2)
+    return lowest(w.m, d2, ["link_r5", "link_r6"]) < lowest(w.m, d2, g.FINGERS[R_]) + PALM_CLEAR
 
 
 def out_of_the_way(w, c2, d2, rights, lays):
@@ -335,7 +355,7 @@ def plan(w, ctrl, spot, edges, tries=1000, seed=0):
                     pl.drag.append(prev)
                     way_there += path
                 lower = np.r_[DEEPER, np.zeros(len(prev) - 1)]
-                if ok:
+                if ok and not on_its_palm(w, c2, d2, prev):
                     going = [*way_there, *(x - lower for x in way_there[1:-1])]  # coming down and backing off count too
                     pl.aside = out_of_the_way(w, c2, d2, going, at_pose[0][1])
                     if pl.aside is not None:

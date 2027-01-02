@@ -848,6 +848,7 @@ class Episode:
 
         `min_gap` (m): don't start, and return False, if the arms would come closer to each
         other than this."""
+        call = {k: v for k, v in locals().items() if k != "self"}
         if not again and self.only_folds and self.folds_done + 1 not in self.only_folds:
             self.folds_done += 1
             return True
@@ -948,7 +949,15 @@ class Episode:
                 break
             except Refused:
                 if not self.other_ways:
-                    raise
+                    # A hand can be at its parking place with the arm folded another way than it usually is there. From there the left arm
+                    # would have touched itself on every way to the next grab (hal, adult59_leg_tall).
+                    other = {s: self.q_park[s] for s in "rl" if np.abs(self.q[s][1:] - self.q_park[s][1:]).max() > 0.3}
+                    if not other:
+                        raise
+                    self.note("back to the usual pose", sides="".join(other))
+                    self.arm_room = -ARM_OVERLAP_TOL
+                    self.move_joints(1.5, other)
+                    return self.carry(**call)
             finally:
                 self.other_ways, self.arm_room = False, -ARM_OVERLAP_TOL
         for s in sides:

@@ -970,22 +970,32 @@ def scene_half_depth_sin(deg):
     return scene.SHEET_D / 2 * np.sin(np.radians(deg))
 
 
-@pytest.mark.parametrize("must, tries, success", ((False, (False,), True), (True, (False,), False), (True, (False, True), True)))
-def test_a_step_that_must_pass_fails_the_run_though_the_task_goes_on(must, tries, success, tmp_path, monkeypatch):
-    from types import SimpleNamespace
+def test_a_step_that_crashed_fails_the_run_though_the_task_went_on(tmp_path, monkeypatch):
+    from types import SimpleNamespace as Like
 
-    from homebot import scenes
+    from homebot import core, scenes, tasks
 
-    left = list(tries)
-    done = []
-    fake = lambda ctx, skill, args: done.append(skill) or SkillResult(left.pop(0) if skill == "play_with_wand" else True, [], "")  # noqa: E731
-    monkeypatch.setattr(tasks, "run_skill", fake)
-    monkeypatch.setattr(tasks, "note_failure", lambda *a: None)
-    env = SimpleNamespace(data=SimpleNamespace(time=0.0))
-    ctx = SimpleNamespace(robot=SimpleNamespace(), memory={})
-    scene = SimpleNamespace(setup=lambda seed, d: (ctx, env, None), final_checks={}, final_checks_run=lambda c, n: [], proxies=())
-    monkeypatch.setitem(scenes.SCENES, "fake", scene)
-    step = {"id": "play", "skill": "play_with_wand", "args": {"item": "cat_wand"}, "on_fail": "continue" if len(tries) == 1 else {"retry": 1}, "must_pass": must}
-    report = tasks.run_task({"name": "t", "scene": "fake", "steps": [step, {"id": "tuck", "skill": "tuck_arms"}]}, run_dir=tmp_path, record=False)
-    assert report["success"] is success and done[-1] == "tuck_arms"
-    assert report["failed_steps_that_count"] == ([] if success else ["play"])
+    def crash(ctx):
+        """Crash."""
+        raise NameError("play")
+
+    def fine(ctx):
+        """Work."""
+        return core.SkillResult(True, [])
+
+    for f in (crash, fine):
+        monkeypatch.setitem(core.SKILLS, f.__name__, core.Skill(f.__name__, f, "", "", "", "", "any", "tested", ()))
+    env = Like(data=Like(time=0.0), robot_name="x")
+    scene = Like(setup=lambda *a: (core.Context(robot=Like(), world=None, tools=None), env, None), final_checks={"calm": None}, proxies=[],
+                 final_checks_run=lambda ctx, names: [core.Check("calm", True)])
+    monkeypatch.setitem(scenes.SCENES, "nowhere", scene)
+    monkeypatch.setattr(tasks, "validate", lambda t: [])
+
+    def run(*steps, n=iter(range(9))):
+        return tasks.run_task(dict(name="t", scene="nowhere", steps=list(steps), success=["calm"]), run_dir=tmp_path / str(next(n)), record=False)
+
+    play, tuck = dict(id="play", skill="crash", on_fail="continue"), dict(id="tuck", skill="fine")
+    r = run(play, tuck)
+    assert not r["success"] and r["failed_steps"] == ["play"] and r["steps"][0]["failure"].startswith("exception:NameError") and r["steps"][1]["ok"]
+    assert run(play, {**tuck, "recovers": ["play"]})["success"]
+    assert run(tuck)["success"]

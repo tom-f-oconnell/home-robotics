@@ -32,6 +32,6 @@ def test_old_frame_matches_the_simulation():
 
 
 def test_strength_margins():
-    # The rear pillow block has 1.76 on our own frame (1.9 on the earlier one): the two sit 75 mm apart instead of 95, because the
+    # The rear pillow block has 1.76 on our own frame (1.9 on the earlier one): the two sit 75 mm apart instead of 85, because the
     # battery now lies between the beams. Its limit is a static rating, which ends in a small dent, not a break.
     assert all(limit / value > (1.7 if name.startswith("Pillow") else 1.8) for name, value, limit, _, _ in b.strength().rows)

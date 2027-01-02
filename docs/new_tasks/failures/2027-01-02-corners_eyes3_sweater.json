@@ -1,0 +1,23 @@
+{
+ "name": "corners_eyes3_sweater",
+ "date": "2027-01-02",
+ "at": "2027-01-02 06:30 +0000",
+ "commit": "5346b9c",
+ "target": 0.9,
+ "asked": 8,
+ "ran": 8,
+ "passed": 7,
+ "stopped_early": null,
+ "page": "failures_corners_eyes3_sweater.html",
+ "groups": [
+  {
+   "check": "done",
+   "step": "done",
+   "parts": "sweater",
+   "runs": 1,
+   "seeds": [
+    242
+   ]
+  }
+ ]
+}

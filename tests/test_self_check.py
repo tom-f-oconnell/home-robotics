@@ -127,6 +127,43 @@ def test_batch_stops_groups_and_names_runs_to_look_at(tmp_path):
     assert "the test itself may be wrong" in go("--seeds", "1,3,5").stdout
 
 
+def steps(*those):
+    return [dict(id=i, ok=ok, failure=None if ok else "x") for i, ok in those]
+
+
+@pytest.mark.parametrize("ran, lost", [
+    ([("play", False), ("tuck", True)], ["play"]),
+    ([("play", False), ("play", True)], []),
+    ([("play", True), ("play", False)], ["play"]),
+    ([("tidy.mug.pick", False), ("tidy.mug.2.pick", True)], []),
+    ([("tidy.mug.pick", False), ("tidy_again.sock.pick", True)], ["tidy.mug.pick"]),
+    ([("tidy.mug.pick", False), ("check", False), ("tidy_again.mug.pick", True)], []),
+    ([("check", False), ("tidy_again.mug.pick", True), ("tidy_again.mug.put", False)], ["check", "tidy_again.mug.put"]),
+    ([("check", False)], ["check"]),
+])
+def test_a_failed_step_counts_unless_something_later_made_up_for_it(ran, lost):
+    assert [s["id"] for s in failures.unrecovered(steps(*ran), {"tidy_again": ["tidy", "check"]})] == lost
+
+
+@pytest.mark.parametrize("log, notes, ok, passed", [
+    ("fine\n", "", None, True),
+    ("seed 21: SUCCESS | back_off:ok play:FAIL tuck:ok | calm=PASS | x\n", "", None, False),
+    ("seed 21: SUCCESS | play:FAIL play:ok | calm=PASS | x\n", "", None, True),
+    ("play False exception:NameError: x 3.0 s simulated, 2 s to run\n", "", None, False),
+    ("Traceback (most recent call last):\n  File x\n    y\nNameError: y\ndone\n", "", "done", False),
+    ("Exception ignored in: <f>\nTraceback (most recent call last):\n  File x\n    y\nEGLError: y\ndone\n", "", None, True),
+    ("done\n", '{"check": "dropped"}', None, False),
+    ("done\n", '{"check": "dropped"}', "done", True),
+    ("done\n", '{"check": "no_self_contact"}', "done", False),
+])
+def test_exit_code_0_is_not_enough_to_pass(tmp_path, log, notes, ok, passed):
+    (tmp_path / "log").write_text(log)
+    if notes:
+        (tmp_path / "failures.jsonl").write_text(notes + "\n")
+    got = batch.verdict(tmp_path, 0, ok)
+    assert got["passed"] is passed and (got["why"] is None) is passed
+
+
 def test_a_task_is_grouped_by_the_first_step_that_stayed_failed(monkeypatch):
     from homebot import tasks
 
