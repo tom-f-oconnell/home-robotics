@@ -9,7 +9,7 @@ bed, mopping, or feeding a pet. Nothing here targets real hardware yet.
 > anything you build from it, and an emergency stop within reach. It comes [without any warranty, and its authors accept no liability](#license), as far as the law allows.
 
 The work is on **one robot**: an [AhaRobot](https://aha-robot.github.io/) with a 35 cm taller lift, its stock arms, and one arm on a 45 cm post,
-about $4.0k to $4.1k delivered if you start from nothing, before sales tax and the computer ([looks and parts](#robot)). In the code it is `tall_onepost`. All results on this page are for it unless noted.
+about $4.0k to $4.2k delivered if you start from nothing, before sales tax and the computer ([looks and parts](#robot)). In the code it is `tall_onepost`. All results on this page are for it unless noted.
 
 - **Thinking of buying parts?** Start with the [buying guide](BUYING_GUIDE.md): what to order, one step at a time, from a
   handheld gripper to the full robot.
