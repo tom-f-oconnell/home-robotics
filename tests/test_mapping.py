@@ -364,6 +364,10 @@ def test_it_lays_a_thing_where_it_shuts_nothing_off():
     assert len(good) > 5
     for mid in ((0.5, 0.0), (-1.5, 1.5)):
         assert np.hypot(*(good - mid).T).min() > 0.35
+    when = np.full((m.n, m.n), 10**6)  # and clear of the way it is going to take, while there is room elsewhere
+    when[np.hypot(gx - good[0][0], gy - good[0][1]) < 0.1] = 3
+    off = np.hypot(*(w.harmless(st, t, np.c_[gx[free], gy[free]], when, enough=100, tries=200) - good[0]).T)
+    assert off.min() > t.size / 2 + 0.1
 
 
 def test_parts_of_one_picture_are_no_second_look():
@@ -511,3 +515,50 @@ def test_a_stray_high_reading_does_not_make_a_fork_furniture():
     st = m.draw({k: np.zeros(3) for k in m.views})
     (t,) = clear_way.loose_things(m, st)
     assert np.allclose(t.mid, (0.5, 0.5), atol=0.06) and m.top[t.cells].min() > 1
+
+
+def test_a_doorway_that_looks_like_wall_from_afar_is_worth_a_closer_look():
+    """House 100: from 4 m the depth is so rough that an open doorway was filled in, with specks of floor behind it."""
+    from types import SimpleNamespace
+
+    from explore import Explorer
+
+    m = FloorMap(12)
+    gx, gy = m.centre(*np.meshgrid(np.arange(m.n), np.arange(m.n)))
+    st = np.zeros((m.n, m.n), np.uint8)
+    st[(np.abs(gx) < 2) & (np.abs(gy) < 2)] = FREE
+    st[(np.abs(gx) < 2.1) & (np.abs(gy - 2.05) < 0.1)] = TAKEN
+    m.top[st == TAKEN], m.near[:] = 1.4, 4.0
+    e = Explorer.__new__(Explorer)
+    e.map, e.given_up, e.b = m, [], SimpleNamespace(body=BODY)
+    assert not e.far_walls(st)
+    specks = (np.abs(gx - 1) < 0.5) & (gy > 2.2) & (gy < 3.2) & (np.random.default_rng(0).random(gx.shape) < 0.4)
+    st[specks], m.bare[specks] = FREE, 0.4
+    got = e.far_walls(st)
+    assert got and all(abs(q[0] - 1) < 1 and abs(q[1] - 2) < 0.2 for q in got)
+    m.near[:] = 2.0  # seen from nearer, it is what it looks like
+    assert not e.far_walls(st)
+
+
+def test_it_gives_up_a_trip_that_goes_to_and_fro():
+    from types import SimpleNamespace
+
+    from explore import Explorer
+
+    class Undecided(Explorer):
+        def __init__(self):
+            self.map, self.b, self.at, self.moves = FloorMap(12), SimpleNamespace(body=BODY), np.zeros(3), 0
+
+        pose = property(lambda self: self.at.copy())
+        redraw = lambda self: np.where(np.hypot(*self.map.centre(*np.meshgrid(np.arange(self.map.n), np.arange(self.map.n)))) < 4, FREE, UNKNOWN)  # noqa: E731
+        wider = lambda self, st: st  # noqa: E731
+        _on_to = lambda self, st, p, way: (0.0, 0.14 if p[0] < 0.1 else -0.14)  # noqa: E731
+        _hits = lambda self, p, a: False  # noqa: E731
+        see = lambda self, *a: None  # noqa: E731
+
+        def ahead(self, s):
+            self.at[0] += s
+            self.moves += 1
+
+    e = Undecided()
+    assert not e.go(lambda r: r.node(np.array([2.5, 0.0, 0.0]))) and e.last == "to and fro" and e.moves < 15
