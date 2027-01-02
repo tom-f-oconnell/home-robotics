@@ -26,6 +26,9 @@ Unpack the page to `app/build/web`.
 | `lib/robot.dart` | What the app knows, and the line to the hub |
 | `lib/map_view.dart` | The map |
 | `lib/home_screen.dart` | The main screen and its sheets |
+| `lib/paired.dart`, `lib/pinned_io.dart` | The encrypted line, keys, and finding the robot in the Wi-Fi |
+| `lib/pair_screen.dart`, `lib/helper_sheet.dart` | Scanning codes, phones, the helper, timing the connection |
+| `lib/edit_screen.dart` | Rooms and zones |
 | `lib/look.dart` | Colours, icons, words |
 
 Roboto in `fonts/` is from Google, under the Apache licence 2.0.

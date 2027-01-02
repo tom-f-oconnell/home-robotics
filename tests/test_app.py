@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -18,6 +19,7 @@ sys.path[:0] = [str(REPO), str(REPO / "robot" / "aharobot")]
 
 from homebot import control  # noqa: E402
 from homebot.app import hub as hubs  # noqa: E402
+from homebot.app.phone import Phone as AppPhone  # noqa: E402
 from homebot.app.maps import FLOOR, TAKEN, UNSEEN, WALL, Grid, pack, unpack  # noqa: E402
 
 
@@ -582,34 +584,6 @@ def test_mapped_again(folder):
 
 
 # ---------------------------------------------------------------- pairing
-class AppPhone:
-    """What the app does to get in, in Python."""
-
-    def __init__(self, uri=None):
-        from urllib.parse import parse_qs, urlparse
-
-        self.code = {k: v[0] for k, v in parse_qs(urlparse(uri).query).items()} if uri else {}
-        self.key, self.id = os.urandom(32), None
-
-    async def connect(self, session, port, login=None):
-        """The first words of the line. Returns (websocket, the hub's answer)."""
-        import hashlib
-
-        from homebot.app.pairing import b64, code, unb64
-
-        ws = await session.ws_connect(f"https://127.0.0.1:{port}/ws", ssl=aiohttp.Fingerprint(unb64(self.code["fp"])))
-        nonce = (await ws.receive_json())["hello"]["nonce"]
-        assert hashlib  # (the fingerprint is the certificate's SHA-256)
-        if self.id and login is not False:
-            await ws.send_json({"login": {"phone": self.id, "code": code(self.key, "login", nonce, self.code["fp"])}})
-        else:
-            k = b64(self.key)
-            await ws.send_json({"pair": {"name": "Test phone", "key": k, "code": code(unb64(self.code["s"]), "pair", nonce, self.code["fp"], "Test phone", k)}})
-        got = await ws.receive_json()
-        self.id = got.get("in", self.id)
-        return ws, got
-
-
 async def serving(h):
     runner = web.AppRunner(h.app())
     await runner.setup()
@@ -697,3 +671,41 @@ def test_who_may_do_what(folder):
         await runner.cleanup()
 
     asyncio.run(go())
+
+
+def test_helper_from_the_app(folder, tmp_path, monkeypatch):
+    """A phone scans the code that the helper shows: the robot is linked, times the line, notices when the helper goes, and hands it to the chores."""
+    pytest.importorskip("cloudpickle")
+    import re
+    import socket
+
+    from homebot.app.pairing import Pairing
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    p = subprocess.Popen([sys.executable, "-u", "robot/compute/helper.py", "--pair", "--port", str(port), "--at", "127.0.0.1", "--name", "desk"], cwd=REPO,
+                         env=os.environ | {"HOMEBOT_HELPER_KEY": str(tmp_path / "key")}, stdout=subprocess.PIPE, text=True)
+    try:
+        code = next(line for line in p.stdout if line.startswith("homebot://helper")).strip()
+
+        async def go():
+            h = hubs.Hub(folder, pretend=True, pairing=Pairing(folder))
+            assert h.helper.env() == {} and h.state["helper"] is None
+            bad = await h.do({"do": "helper", "code": re.sub("&s=.", "&s=_", code)})
+            assert not bad["ok"] and "doesn't know that code" in bad["why"]
+            assert (await h.do({"do": "helper", "code": code}))["ok"]
+            await asyncio.to_thread(lambda: next(line for line in p.stdout if line.startswith("listening")))
+            got = (await h.do({"do": "helper", "test": True}))["test"]
+            assert got["ok"] and got["mb_s"] > 1 and (h.state["helper"]["name"], h.state["helper"]["state"]) == ("desk", "ready")
+            assert h.helper.env()["HOMEBOT_HELPER"].endswith(f":{port}")
+            assert (tmp_path / "key").read_text() not in json.dumps(h.state)
+            again = hubs.Hub(folder, pretend=True, pairing=Pairing(folder))  # the robot was switched off and on
+            assert again.helper.env() == h.helper.env()
+            p.kill(), p.wait()
+            assert not (await h.do({"do": "helper", "test": True}))["test"]["ok"] and h.state["helper"]["state"] == "away"
+            assert (await h.do({"do": "helper", "forget": True}))["ok"] and h.state["helper"] is None and h.helper.env() == {}
+
+        asyncio.run(go())
+    finally:
+        p.kill()

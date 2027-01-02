@@ -24,14 +24,30 @@ bash setup_pi.sh
 
 ## Setting up the helper
 
-Both computers need this repository at the same commit, the same Python version (3.13, say) and the same MuJoCo version; the helper refuses to work otherwise and says why.
+**With Docker,** on Linux or Windows. It brings the newest code at every start, so restart it when the robot gets new code:
 
 ```bash
-# on the desktop, once: makes a key, and prints where it is. Copy that file to the same place on the robot
-python robot/compute/helper.py --make-key
+git clone --depth 1 https://github.com/tom-f-oconnell/home-robotics && docker build -t homebot-helper home-robotics/robot/compute/docker
+# Linux
+docker run -it --rm --network host -v homebot-helper:/key homebot-helper --pair
+# Windows, with this computer's address in the home network (ipconfig shows it)
+docker run -it --rm -p 7410:7410 -p 7411:7411 -v homebot-helper:/key homebot-helper --pair --at 192.168.1.30
+```
+
+`--pair` shows a QR code for 2 minutes: scan it in the phone app, under **Helper and connection**. After that, start it without `--pair`. The image uses the processor only, not the graphics card yet.
+
+**Without Docker,** both computers need this repository at the same commit, the same Python version (3.13, say) and the same MuJoCo version; the helper refuses to work otherwise and says why.
+
+```bash
+# on the desktop, once: shows the QR code, then goes on working
+python robot/compute/helper.py --pair
 # on the desktop, whenever the robot works. --nice 10 lets the desktop's other programs go first
 python robot/compute/helper.py --nice 10
-# on the robot
+```
+
+**Without the app:** `--make-key` instead of `--pair`, and copy the file it names to the same place on the robot. Then on the robot:
+
+```bash
 export HOMEBOT_HELPER=desktop:7410  HOMEBOT_SLOW=5   # a Pi 4; 2 for a Pi 5
 ```
 
@@ -43,8 +59,7 @@ export HOMEBOT_HELPER=desktop:7410  HOMEBOT_SLOW=5   # a Pi 4; 2 for a Pi 5
 | `HOMEBOT_CAT_WATCH` | How the robot watches for the cat: `oakd`, `pi` or empty, [see below](#watching-for-the-cat). If it isn't set: `pi` when `HOMEBOT_SLOW` is 3 or more, otherwise empty |
 | `HOMEBOT_HELPER_KEY` | Where the key is, if not in `~/.config/home-robotics/helper.key` |
 
-**Safety of the helper itself.** Whoever has the key can run any program on the desktop, so keep it private, and don't open the port to the internet. Every message is checked against the key, but nothing is
-encrypted: somebody already on the Wi-Fi could see the pictures.
+**Safety of the helper itself.** Whoever has the key can run any program on the desktop, so keep it private, and don't open the port to the internet. Every message is encrypted and checked against the key.
 
 ## What runs where
 

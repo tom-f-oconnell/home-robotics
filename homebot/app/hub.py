@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import contextlib
 import json
 import os
 import secrets
@@ -26,6 +25,7 @@ from aiohttp import WSMsgType, web
 
 from ..home_objects import ANSWERS, Home
 from .files import read, write
+from .helper import Helper
 from .maps import Grid
 from .rooms import Rooms
 from .zones import Zones
@@ -37,7 +37,7 @@ FULL_WH = 1280.0  # Wh of the battery in BUYING_GUIDE.md
 CHARGE_W = 200.0
 BUSY = ("starting", "working", "pausing", "paused", "resuming", "aborting", "putting down", "going home")
 MOVES = ("start", "resume", "dock")  # what starts motion
-OPEN = ("pause", "abort", "photo", "read")  # what a phone may do that isn't paired, on the plain page with a simulated robot
+OPEN = ("pause", "abort", "photo", "read", "ping")  # what a phone may do that isn't paired, on the plain page with a simulated robot
 
 
 class Refused(Exception):
@@ -50,6 +50,7 @@ class Hub:
         self.page = Path(page) if page else REPO / "app" / "build" / "web"
         self.command = command or (self._pretend if pretend else self._command)  # (chore, seed, run folder) -> what to run
         self.real_motors, self.pairing = real_motors, pairing  # pairing.Pairing, for the encrypted line
+        self.helper = Helper(self.folder, lambda v: self.put("helper", v)) if pairing is not None else None
         self.where = []  # addresses for the codes that let a phone in
         self.chores = {c["id"]: c for c in json.loads(CHORES.read_text())}
         if pretend:
@@ -73,6 +74,7 @@ class Hub:
         self.put("map", None)
         self.put("things", [])
         self.show_phones()
+        self.put("helper", self.helper.section() if self.helper else None)
         self.put("rooms", None)
         self.put("zones", [])
         self.rooms = self.zones = None
@@ -257,6 +259,9 @@ class Hub:
             raise Refused("There is no photo of it")
         return {"jpeg": base64.b64encode((self.home / t.picture).read_bytes()).decode()}
 
+    async def do_ping(self, msg):
+        """So that a phone knows that the line lives, and how fast it is."""
+
     async def do_read(self, msg):
         self.put("alerts", [{**a, "read": True} for a in self.state["alerts"]])
         write(self.folder / "alerts.json", self.state["alerts"])
@@ -298,6 +303,7 @@ class Hub:
         self.pause_early = False
         env = {**os.environ, "HOMEBOT_LINK": json.dumps({"socket": str(self.socket), "home": str(self.home), "wh": self.wh, "run": id}), "PYTHONUNBUFFERED": "1"}
         env.setdefault("HOMEBOT_VIDEO", "0")
+        env.update(self.helper.env() if self.helper else {})
         log = open(out / "log.txt", "wb")
         # a session of its own, and not asyncio's subprocess, which ends its children with itself: the chore outlives the hub
         self.proc = subprocess.Popen(self.command(chore, self.seed, out), env=env, cwd=REPO, stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
@@ -464,6 +470,20 @@ class Hub:
             await ws.close()
         self.show_phones()
 
+    async def do_helper(self, msg):
+        """Link a helper, forget it, or time the line to it."""
+        if self.helper is None:
+            raise Refused("This only works on the encrypted line")
+        if "code" in msg:
+            try:
+                await self.helper.add(str(msg["code"]), self.pairing.name)
+            except (ValueError, PermissionError, OSError) as e:
+                raise Refused(str(e)) from e
+        elif msg.get("forget"):
+            self.helper.forget()
+        elif msg.get("test"):
+            return {"test": await self.helper.look(test=True)}
+
     async def ws(self, request):
         secure = request.secure
         if not secure and not self.own(request):
@@ -534,15 +554,17 @@ class Hub:
             self.socket.unlink(missing_ok=True)
             server = await asyncio.start_unix_server(self.chore_calls, path=str(self.socket), limit=1 << 22)
             os.chmod(self.socket, 0o600)
-            task = asyncio.create_task(self.look_after())
+            tasks = [asyncio.create_task(self.look_after())]
+            if self.helper is not None:
+                tasks.append(asyncio.create_task(self.helper.watch()))
             yield
-            task.cancel()
+            for t in tasks:
+                t.cancel()
             server.close()
             if self.line:
                 self.line.close()  # the chore looks for the next hub
             self.keep()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+            await asyncio.gather(*tasks, return_exceptions=True)
 
         app.cleanup_ctx.append(life)
         return app

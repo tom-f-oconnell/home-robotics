@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 
 import 'edit_screen.dart';
+import 'helper_sheet.dart';
 import 'look.dart';
 import 'map_view.dart';
 import 'pair_screen.dart';
@@ -144,8 +145,8 @@ class _HomeScreenState extends State<HomeScreen> {
         if (widget.onForget != null)
           PopupMenuButton<String>(
             tooltip: 'More',
-            onSelected: (v) => v == 'phones' ? _sheet<void>((_) => PhonesSheet(r)) : _forget(),
-            itemBuilder: (_) => const [PopupMenuItem(value: 'phones', child: Text('Phones')), PopupMenuItem(value: 'forget', child: Text('Forget this robot'))],
+            onSelected: (v) => switch (v) { 'phones' => _sheet<void>((_) => PhonesSheet(r)), 'helper' => _sheet<void>((_) => HelperSheet(r)), _ => _forget() },
+            itemBuilder: (_) => const [PopupMenuItem(value: 'phones', child: Text('Phones')), PopupMenuItem(value: 'helper', child: Text('Helper and connection')), PopupMenuItem(value: 'forget', child: Text('Forget this robot'))],
           ),
       ]),
     );

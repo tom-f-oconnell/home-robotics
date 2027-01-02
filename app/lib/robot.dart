@@ -194,6 +194,7 @@ class Robot extends ChangeNotifier {
   RoomGrid? rooms;
   List<Zone> zones = const [];
   List<({String id, String name, DateTime since})> phones = const [];
+  Map<String, dynamic>? helper; // name, at, state: looking, ready, away or refused; why
   String? out; // why the robot doesn't let this phone in
   String? check; // why the person has to look at the map before the robot drives
   int pathVersion = 0, mapVersion = 0;
@@ -290,12 +291,12 @@ class Robot extends ChangeNotifier {
   double get _hubNow => _clock.elapsedMicroseconds / 1e6 + (_hubAhead ?? 0);
 
   /// Ask the robot for something. It has done it only when the answer says so.
-  Future<Answer> ask(String what, [Map<String, dynamic> more = const {}]) async {
+  Future<Answer> ask(String what, [Map<String, dynamic> more = const {}, Duration patience = const Duration(seconds: 6)]) async {
     if (!reachable) return (ok: false, why: "The robot can't be reached", more: const <String, dynamic>{});
     final id = ++_id, c = Completer<Answer>();
     _asked[id] = c;
     _post({'id': id, 'do': what, 'at': _hubNow, ...more});
-    return c.future.timeout(const Duration(seconds: 6), onTimeout: () {
+    return c.future.timeout(patience, onTimeout: () {
       _asked.remove(id);
       return (ok: false, why: 'No answer from the robot. Look what it does before you press again', more: const <String, dynamic>{});
     });
@@ -372,6 +373,8 @@ class Robot extends ChangeNotifier {
         mapVersion++;
       case 'zones':
         zones = [for (final z in v as List) Zone(z as Map<String, dynamic>)];
+      case 'helper':
+        helper = v as Map<String, dynamic>?;
       case 'phones':
         phones = [for (final p in v as List) (id: p['id'] as String, name: p['name'] as String, since: DateTime.fromMillisecondsSinceEpoch((p['since'] as num).round() * 1000))];
       case 'check':

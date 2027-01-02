@@ -1,0 +1,35 @@
+# The network between the robot's computer, the helper and a phone: the programs that run on them, without the robot.
+name: network
+on:
+  push:
+    branches: [main]
+    paths: ["robot/compute/**", "homebot/app/*.py", "homebot/control.py", ".github/workflows/network.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  like-a-pi:  # the processor type and the system of a Raspberry Pi, with the packages that setup_pi.sh installs there
+    runs-on: ubuntu-24.04-arm
+    container: python:3.13-slim-trixie
+    steps:
+      - run: apt-get update && apt-get install -y -q git libegl1 libgles2 libopengl0 libgl1 libgl1-mesa-dri
+      - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory '*'
+      - run: pip install -q --only-binary=:all: -r robot/compute/requirements-pi.txt && pip install -q pytest
+      - run: python -m pytest -q tests/test_app.py -k "pairing or may_do or helper or hub or abort_and_dock"
+  helper-in-docker:  # the helper in its container, the hub and the phone beside it
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install -q --only-binary=:all: -r robot/compute/requirements-pi.txt
+      - run: docker build -q -t homebot-helper robot/compute/docker
+      - name: Link and time them
+        run: |
+          docker run -d --name helper --network host -e HOMEBOT_COMMIT=$GITHUB_SHA -v homebot-helper:/key homebot-helper --pair
+          python -u -m homebot.app --pretend --lan > hub.log 2>&1 &
+          for i in $(seq 60); do docker logs helper 2>&1 | grep -q '^homebot://helper' && grep -q '^homebot://robot' hub.log && break; sleep 1; done
+          python -m homebot.app.phone "$(grep '^homebot://robot' hub.log)" --helper "$(docker logs helper 2>&1 | grep '^homebot://helper')"
+      - if: failure()
+        run: cat hub.log; docker logs helper

@@ -42,11 +42,12 @@ class Code {
     final Map<String, String> q;
     try {
       q = u.queryParameters;
-      if (unb64(q['fp'] ?? '').length != 32 || unb64(q['s'] ?? '').length < 16 || (q['id'] ?? '').isEmpty) return null;
+      // a helper has no certificate: its line is encrypted with a key that only the robot gets (robot/compute/link.py)
+      if ((u.host == 'robot' && unb64(q['fp'] ?? '').length != 32) || unb64(q['s'] ?? '').length < 16 || (q['id'] ?? '').isEmpty) return null;
     } catch (_) {
       return null;
     }
-    return Code(u.host, q['id']!, q['n'] ?? 'Robot', q['fp']!, q['s']!, [
+    return Code(u.host, q['id']!, q['n'] ?? 'Robot', q['fp'] ?? '', q['s']!, [
       for (final a in (q['at'] ?? '').split(','))
         if (a.isNotEmpty) a
     ]);

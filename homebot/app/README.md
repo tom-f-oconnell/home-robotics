@@ -18,6 +18,17 @@ With `--lan`, phones in the same Wi-Fi get in too:
 - **The app** scans the QR code that the hub prints, and then may do everything.
 - **The page** may only watch, pause and abort there, as anybody in the Wi-Fi can open it. The hub won't serve it at all once there are real motors.
 
+## Try the network without the robot
+
+The real programs for all three, with a dot instead of a robot. Nothing else needs to be connected to the Raspberry Pi.
+
+1. **The robot's computer,** a Raspberry Pi 4 or 5: [set it up](../../robot/compute/README.md#setting-up-the-pi). Then, in `~/home-robotics`, `~/hr/bin/python -m homebot.app --pretend --lan`. It shows a QR code.
+2. **The phone:** install the [Android app](../../app/README.md#build-it) and scan that code. Without the app, `python -m homebot.app.phone 'homebot://...'` on any third computer does the same in text.
+3. **The helper,** a Linux or Windows computer: [start it in Docker](../../robot/compute/README.md#setting-up-the-helper) with `--pair`. In the app, under **Helper and connection**, scan its code.
+4. **Test the connection** in the same place. It times phone to robot, robot to helper, and a picture of 4 MB. To look for drop-outs, `python -m homebot.app.phone --watch 30` asks once a second for half an hour.
+
+Worth trying on purpose: switch the helper off and on, restart the router, walk out of the Wi-Fi and back, and start, pause and abort the made-up chore from the phone.
+
 ## How it fits together
 
 ```
@@ -45,6 +56,11 @@ With `--lan`, phones in the same Wi-Fi get in too:
 - **The code on the robot** works for 10 minutes after the robot was switched on, and only while no phone is paired. After that a paired phone lets in the next one, with a code that works once.
 - **A phone can be taken away** in the app, under Phones. **All phones lost:** `python -m homebot.app pair` on the robot's computer.
 - **Finding it again** after its address has changed: the robot announces itself like a printer does ([network.py](network.py)). Guest networks and some mesh routers block that.
+
+### The helper
+
+[helper.py](helper.py) links the home's helper computer by a code from the app, looks every 15 s whether it is there, finds it again at a new address, and hands it to the chores' programs.
+The line is encrypted ([wire.py](../../robot/compute/wire.py)). Robot and helper need the same commit; the app says so if they differ.
 
 ### Rooms and zones
 

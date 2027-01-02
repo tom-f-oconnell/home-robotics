@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import socket
+import sys
 
 
 def addresses() -> list:
@@ -23,9 +24,9 @@ def addresses() -> list:
         except OSError:
             pass
     try:
-        from zeroconf import get_all_addresses
+        import ifaddr  # comes with zeroconf
 
-        more = get_all_addresses()
+        more = [i.ip for a in ifaddr.get_adapters() for i in a.ips if i.is_IPv4]
     except (ImportError, OSError):
         more = []
     for x in more:
@@ -76,3 +77,15 @@ async def find(kind, seconds=3.0) -> list:
     await b.async_cancel()
     await z.async_close()
     return out
+
+
+async def _say_until_closed(kind, name, port, *facts):
+    """For robot/compute/link.py: announces something until the program that started this one ends."""
+    a = Announce(kind, name, int(port), dict(f.split("=", 1) for f in facts))
+    await a.start()
+    await asyncio.to_thread(sys.stdin.read)
+    await a.stop()
+
+
+if __name__ == "__main__":
+    asyncio.run(_say_until_closed(*sys.argv[1:]))
