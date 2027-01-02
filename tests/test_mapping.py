@@ -495,3 +495,19 @@ def test_the_map_is_split_into_rooms_at_the_doorway_and_a_rug_is_a_patch_of_soft
     layer[70:90, 90:120], layer[20, 20] = rugs.SOFT, rugs.SOFT
     (mid, size), = rugs.rugs(layer, -3.0)
     assert np.allclose(mid, (-3 + 105 * CELL, -3 + 80 * CELL)) and np.allclose(size, (1.5, 1.0))
+
+
+def test_a_stray_high_reading_does_not_make_a_fork_furniture():
+    """A fork in front of a doorway of house 89 looked 1.4 m high through one bad bit of depth, and was left there."""
+    import clear_way
+    from floor_map import View
+
+    m = FloorMap()
+    g = np.stack(np.meshgrid(np.arange(-20, 20), np.arange(-20, 20)), -1).reshape(-1, 2) * CELL + CELL / 2
+    fork, leg = (np.abs(g - at).max(1) < 0.06 for at in ((0.5, 0.5), (-0.5, -0.5)))
+    for k in range(10):
+        top = np.where(leg, 0.7, np.where(fork, 1.4 if k == 3 else 0.02, 0.0))
+        m.views[k] = View(g, np.where(fork | leg, 0.0, 1.0), np.where(fork | leg, 1.0, 0.0), top, close=np.ones(len(g), bool))
+    st = m.draw({k: np.zeros(3) for k in m.views})
+    (t,) = clear_way.loose_things(m, st)
+    assert np.allclose(t.mid, (0.5, 0.5), atol=0.06) and m.top[t.cells].min() > 1
