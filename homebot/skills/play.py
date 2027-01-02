@@ -380,7 +380,7 @@ def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float 
 
     hard_stop = seconds + 60.0
     checked, tugged, turns = 0.0, False, []
-    with control.section("holding the string up, out of the cat's reach", lift=0.5, hands=(hand,)):
+    with control.section("holding the string up, out of a cat's reach", lift=0.5, hands=(hand,)):
         while True:
             t += DT
             W.look()

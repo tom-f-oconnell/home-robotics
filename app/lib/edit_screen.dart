@@ -256,7 +256,7 @@ class _EditScreenState extends State<EditScreen> {
                         b('Name', Icons.edit_outlined, z == null
                             ? null
                             : () async {
-                                final n = await _name('What is there?', z.name, const ['Stairs', 'Front door', 'Balcony', 'Cat bowls']);
+                                final n = await _name('What is there?', z.name, const ['Stairs', 'Front door', 'Balcony', 'Pet bowls']);
                                 if (n != null && n.trim().isNotEmpty) await _ask('zone', {'edit': 'change', 'zone': z.id, 'name': n});
                               }),
                         b('Take away', Icons.delete_outline, z == null ? null : () => _remove(z)),

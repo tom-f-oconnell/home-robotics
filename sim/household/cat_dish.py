@@ -29,7 +29,7 @@ def rim_grasp(angle: float, depth=0.012):
     return [r * c, r * s, WALL_H - depth], [0, 0, -1], [c, s, 0]
 
 
-def item(name, pos, label="clean dish for wet cat food") -> dict:
+def item(name, pos, label="clean dish for wet pet food") -> dict:
     pts = {}
     for k in range(8):
         # The simulated finger is made of blocks, with a joint 5 mm up from the grip point. A rim that reaches it gets wedged there and the dish hangs on the finger.

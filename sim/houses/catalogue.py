@@ -24,7 +24,7 @@ KNIFE_BLOCK = Thing("knife block", "make:knife_block")
 LITTER_BOX = Thing("litter box", "make:litter_box")
 FOLDING_TABLE = Thing("folding table", "make:folding_table")
 HAMPERS = (Thing("laundry basket", "926e2afa1d5c4bf6ab1ab1e7460ff62c", size=0.60), Thing("laundry basket", "d3816d262be141ad9bcbce8993a7c1ca"))
-CAT_BOWLS = Thing("cat bowls", "make:cat_bowls")
+CAT_BOWLS = Thing("pet bowls", "make:cat_bowls")
 
 JUNK = (
     Thing("grey sock", "106392791a1849199d167a99bcd4bd0c", "x", 0.28, 0.5),

@@ -261,7 +261,7 @@ class _DriveScreenState extends State<DriveScreen> with WidgetsBindingObserver {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
               child: Text(
-                'It keeps to your zones and stays clear of what it knows. It doesn\'t know of a cat or a new bag: watch the way. Not an emergency stop. That is the button on the robot.',
+                'It keeps to your zones and stays clear of what it knows. It doesn\'t know of a pet or a new bag: watch the way. Not an emergency stop. That is the button on the robot.',
                 textAlign: TextAlign.center,
                 style: t.bodySmall?.copyWith(color: s.onSurfaceVariant),
               ),
