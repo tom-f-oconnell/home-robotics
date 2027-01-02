@@ -82,6 +82,21 @@ def _standing(ctx, top, but):
     return out
 
 
+def _over(ctx, top, most=0.27):
+    """How high the things rise that stay where they are on a top and are low enough to be carried over. Taller ones are gone round."""
+    if top.ceiling is not None:
+        return 0.0
+    loose, tall = set(ctx.world.loose_objects()), 0.0
+    for k, e in ctx.tools.items.items():
+        if k in loose or "stays" not in e or not ctx.world.bodies(k):
+            continue
+        P = ctx.world.surface_points(k)
+        h = float(P[:, 2].max() - top.center[2])
+        if abs(P[:, 2].min() - top.center[2]) < 0.05 and h <= most and (np.abs(top.local(P[:, :2]).mean(0)) < top.half).all():
+            tall = max(tall, h)
+    return tall
+
+
 def places(ctx, item, top, keep_clear=None, gap=0.05, step=0.03, margin=0.015):
     """[(x, y)] of the thing's middle where it stands free, turned as it is now, best first: away from the cells that
     still need work (keep_clear: points in the world), and not in front of them, where the tool comes in."""
@@ -123,11 +138,14 @@ def _to(ctx, item, spots, yaw, top, label, turns=(0.0,)):
         c, s = math.cos(turn), math.sin(turn)
         goals += [(x + c * m0[0] - s * m0[1], y + s * m0[0] + c * m0[1], float(top.center[2]), turn) for x, y in spots]
     tall = max([t.height for t in _standing(ctx, top, item)] or [0.0])
-    return _put(ctx, item, goals, min(0.06 + tall, 0.25), 0.003, label)
+    # the thing is swung in on the way there: a mug came in exactly as high as a knife block and pushed against it
+    return _put(ctx, item, goals, max(min(0.06 + tall, 0.25), 0.06 + _over(ctx, top)), 0.003, label)
 
 
 def _lift(ctx, item, hand, top, avoid=None):
-    return pick_up(ctx, item, hand, carry_height=max(0.9, float(top.center[2]) + 0.30), choosy=True, avoid=avoid)
+    over = _over(ctx, top)
+    up = max(0.30, over + 0.06 + ctx.tools.get(item)["size_m"][2] if over else 0.0)
+    return pick_up(ctx, item, hand, carry_height=max(0.9, float(top.center[2]) + up), choosy=True, avoid=avoid)
 
 
 @skill(start="one hand is empty and the thing stands on a known top", success="the thing stands elsewhere on a top, upright, where it is not in the way",
