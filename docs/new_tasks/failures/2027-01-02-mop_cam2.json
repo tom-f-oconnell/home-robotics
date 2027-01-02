@@ -1,0 +1,23 @@
+{
+ "name": "cam2",
+ "date": "2027-01-02",
+ "at": "2027-01-02 02:04 +0000",
+ "commit": "57f7ca6",
+ "target": 0.9,
+ "asked": 1,
+ "ran": 1,
+ "passed": 0,
+ "stopped_early": null,
+ "page": "failures_cam2.html",
+ "groups": [
+  {
+   "check": "no_self_contact",
+   "step": "",
+   "parts": "link_l7l + link_r3",
+   "runs": 1,
+   "seeds": [
+    1
+   ]
+  }
+ ]
+}

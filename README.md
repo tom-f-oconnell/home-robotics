@@ -33,6 +33,7 @@ closes its own fingers and holds things by friction.
 | [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | partly | floor clear in 3 of 4 new rooms; every check passed in 2 | by camera |
 | [Mop a room](docs/new_tasks/wetjet_mopping.md) | partly | all checks passed in 4 of 4 runs, covering 54 to 62% of the open floor. By camera, 4 of 7 whole runs got at least 90% of the planned floor, and a few more stopped early | exact |
 | [Dust shelves and furniture](docs/new_tasks/dusting.md) | partly | tables and shelves mostly 75 to 95% dusted. By camera it's being tested, one piece of furniture at a time | exact |
+| [Wipe the kitchen counters](docs/new_tasks/wipe_counters.md) with soapy, then plain damp rags | **works** | 7 of 7 layouts, three of them new; about 41 minutes each. Wipes 75 to 78% of the free counter; the rest is mostly out of reach at the wall | exact |
 | [Clear a 3D printer's bed](docs/task-learning.md) | mostly | 5 of 6 layouts, with the stock robot | exact |
 | [Find its way in a home](robot/mapping/README.md) it has never seen | mostly | seven simulated houses: maps at least 99% of the floor it can reach in six; in the seventh a baseball bat in a doorway kept it out of over a third. Finds 49 of 69 things its chores need. Switched off and on, it knew its place within 12 cm in 47 of 48 tries (both designs) | by camera |
 | [Put folded clothes in drawers](sim/clothes_storage/README.md) | partly | 36 of 40 garments, if the drawers are [arranged for the robot](sim/clothes_storage/README.md#arranging-the-drawers-for-the-robot---arranged); 29 of 120 in ordinary ones | exact |
@@ -70,7 +71,7 @@ closes its own fingers and holds things by friction.
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/clear_floor.webp" width="100%" alt="The robot picks things up off the living room floor"><br><b>Clear the floor for a vacuum</b>, exact positions (sped up)<br>By camera, 2 of 4 new rooms passed every check</td>
-<td width="50%" valign="top"><img src="docs/clips/mop.webp" width="100%" alt="The robot mops a room, with the wet floor in blue"><br><b>Mop a room</b>, exact positions (about 155x speed)<br>Blue is wet floor. It moves a chair out of the way first</td>
+<td width="50%" valign="top"><img src="docs/clips/mop_rugs.webp" width="100%" alt="The robot mops round three rugs, with the wet floor in blue"><br><b>Mop a room</b>, by camera (about 60x speed)<br>Blue is wet floor. It keeps the mop off the rugs, and off any floor it isn't sure of</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/dust.webp" width="100%" alt="The robot dusts a dresser with a duster"><br><b>Dust a dresser</b>, exact positions (24x speed)<br>87% of the top dusted. The other hand moves small things aside and puts them back</td>

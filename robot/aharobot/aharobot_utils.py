@@ -356,6 +356,15 @@ class Controller:
     STOW = (0.0, -1.3, 2.5, 0.4)  # pitch variant: yaw, shoulder, elbow, wrist pitch, arm folded up
     CLEAR = 0.30  # pitch variant: how far above the goal big moves unfold (m)
 
+    def _short_of_itself(self, side, q_target):
+        """q_target, or the last place on the straight joint way there before the arm would touch the robot itself."""
+        import grasping as g
+
+        q0 = self.d.qpos[self.qadr[side]].copy()
+        way = q0 + np.linspace(0, 1, 21)[1:, None] * (q_target - q0)
+        k = g.own_way(self.m, self.d, side, way)
+        return q_target if k == len(way) else way[k - 1] if k else q0
+
     def is_big_move(self, side: str, q_target) -> bool:
         """Whether a move goes through free space, as against the short straight ones that
         end in contact: the hand travels NEAR or further, or turns by more than 20 degrees."""
@@ -429,6 +438,7 @@ class Controller:
                     self.move_joints(side, qk, max(0.1, seconds * 0.3 / n), transit=False)
                 return self.move_joints(side, qt, max(0.2, seconds * 0.3 / n), transit=False)
         q0 = np.array([self.d.ctrl[a] for a in self.aids[side]])
+        q_target = self._short_of_itself(side, np.asarray(q_target, float))
         n = max(1, int(seconds / self.m.opt.timestep))
         for i in range(n):
             a = 0.5 - 0.5 * np.cos(np.pi * (i + 1) / n)  # smooth start/stop
