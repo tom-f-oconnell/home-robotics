@@ -328,13 +328,20 @@ def held_hands(ctx: Context, item: str):
        recovery="re-plan the base pose and retry once; if fingers touch only on one side, shift the grasp 5 mm deeper",
        hands="two", tags=("grasp", "sheet", "tray"))
 def two_hand_grasp(ctx: Context, item: str, left_point: str, right_point: str, pre_distance: float = 0.07,
-                   opening: float = 0.07, keep_reachable_rotation: dict | None = None):
+                   opening: float = 0.07, keep_reachable_rotation: dict | None = None, wrists_up_deg: float = 0.0,
+                   short_of_m: float = 0.0):
     """Grasp an item with both hands at two named grasp points from the tool database
     (e.g. a sheet's front corner tabs). Plans one base pose for both hands; with
     keep_reachable_rotation={"feature": "rear_edge", "deg": 12} the base is chosen so the
-    hands can also rotate the item that far about that feature afterwards."""
+    hands can also rotate the item that far about that feature afterwards.
+    wrists_up_deg and short_of_m: point the fingers down that much and pinch that much nearer the
+    item's edge, for a grasp point low over a table, where the wrist would rest on the table."""
     r = ctx.robot
     pts = wrists_apart(ctx, {"left": grasp_tcp(ctx, item, left_point), "right": grasp_tcp(ctx, item, right_point)})
+    for h, (p, R) in pts.items():
+        side = np.cross(R[:, 2], [0, 0, 1.0])
+        R = R if not wrists_up_deg else rot_about(side / np.linalg.norm(side), -np.radians(wrists_up_deg)) @ R
+        pts[h] = (p - R[:, 2] * short_of_m, R)
     targets = {h: [(p - R[:, 2] * pre_distance, R), (p, R)] for h, (p, R) in pts.items()}
     if keep_reachable_rotation:
         c, ax = _feature_line(ctx, item, keep_reachable_rotation["feature"])
@@ -1205,19 +1212,40 @@ def wipe_area(ctx: Context, surface_item: str, hand: str = "left", rows: int = 4
     def row_poses(y):
         return [hand_at(xs[0], y, 0.03), hand_at(xs[0], y, -max_press), hand_at(xs[1], y, -max_press), hand_at(xs[1], y, 0.03)]
 
+    def spot_for(ys_, tol):
+        """Where to stand for these rows: first with 15 mm of reach to spare at both ends of a row, as the base
+        stops a few mm off and a hand at the edge of its reach then falls short."""
+        for spare in (0.015, 0.0):
+            want = []
+            for y in ys_:
+                want += [hand_at(xs[0] - spare, y, 0.03), hand_at(xs[0] - spare, y, -max_press), hand_at(xs[1] + spare, y, -max_press)]
+            p = r.plan({hand: want}, near=c[:2], ignore=ignore, tol=tol, carried=carried_bodies(ctx))
+            if p is not None:
+                return p
+        return None
+
     def held_up():  # how far the measured hand is above where the commands put it
         return float(r.tcp_pose(hand)[0][2] - r.commanded_tcp()[hand][2])
 
-    plan = r.plan({hand: row_poses(ys[0])[:3] + row_poses(ys[-1])[:3]}, near=c[:2], ignore=ignore, tol=0.008,
-                  carried=carried_bodies(ctx))
+    plan = spot_for((ys[0], ys[-1]), 0.008)
     if plan is not None:
         fail = drive(ctx, plan.base, "to the surface")
         if fail:
             return fail
     done_rows, skipped, pressed = 0, {}, []
-    for _ in range(passes):
-        for i, y in enumerate(ys):
+    for n in range(passes + 1):  # the last time round: only rows out of reach so far, each from a spot of its own
+        again, skipped = (sorted(skipped), {}) if n == passes else (range(rows), skipped)
+        for i in again:
+            y = ys[i]
             a_up, a, b, b_up = row_poses(y)
+            if n == passes:
+                spot = spot_for((y,), 0.005)
+                if spot is None:
+                    skipped[i] = "no standing spot for this row alone"
+                    continue
+                fail = drive(ctx, spot.base, f"to wipe row {i}")
+                if fail:
+                    return fail
             if r.reachable_here({hand: [a_up, a, b]}, ignore=ignore, tol=0.008) is None:
                 skipped[i] = getattr(r, "last_unreachable", None)
                 continue

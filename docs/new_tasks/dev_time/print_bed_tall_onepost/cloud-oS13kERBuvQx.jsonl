@@ -1,0 +1,3 @@
+{"t": "2027-01-02T01:02:00Z", "kind": "mark", "session": "session_01KkvQgvaaUooS13kERBuvQx", "name": "asked"}
+{"t": "2027-01-02T01:04:48Z", "kind": "setup", "session": "session_01KkvQgvaaUooS13kERBuvQx", "guide": "1.1", "commit": "f9edf86", "machine": "cloud", "cores": 4, "threads": 4, "effort": "medium", "prompt_sha256": null}
+{"t": "2027-01-02T01:04:48Z", "kind": "step", "session": "session_01KkvQgvaaUooS13kERBuvQx", "name": "varied"}

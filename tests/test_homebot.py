@@ -71,7 +71,7 @@ def test_tool_database_lookups(tmp_path):
     pos, approach, opening = db.grasp("steel_sheet", "tab_left")
     assert pos.shape == approach.shape == opening.shape == (3,)
     assert abs(approach @ opening) < 1e-9
-    assert db.feature("waste_bin", "bend_bar")["axis"] == [1, 0, 0]
+    assert db.feature("press_stand", "bend_bar")["axis"] == [0, 1, 0]
     assert db.get("cat_wand")["location"]["known"] is False  # placeholder until the user fills it in
     assert db.keep_clear("waste_bin") is None and db.keep_clear("cat_wand") is None
     db.set_location("prusa_mk3s", [1.0, 2.0, 0.75], yaw_deg=90)  # the box turns and moves with the printer
@@ -935,3 +935,36 @@ def test_mcp_tools_through_a_client(tmp_path, monkeypatch):
             assert r.is_error and "no such step id" in r.content[0].text
 
     asyncio.run(go())
+
+
+def test_slerp_between_poses_that_differ_only_by_rounding():
+    from homebot.robot import _slerp, rot_about
+
+    R = rot_about([0.3, -0.5, 0.8], 1.1)
+    for eps in (1e-12, 1e-10):  # not quite a rotation any more, and no axis to turn about
+        out = _slerp(R, R * (1 - eps), 0.5)
+        assert np.isfinite(out).all() and np.allclose(out, R, atol=1e-6)
+    half = _slerp(np.eye(3), rot_about([0, 0, 1], 0.8), 0.5)
+    assert np.allclose(half, rot_about([0, 0, 1], 0.4))
+
+
+def test_magnet_lets_go_of_a_peeled_sheet():
+    from print_bed.env import PrintBedEnv
+
+    env = PrintBedEnv(0)
+    a, q = env.model.actuator("magnet").id, env.model.joint("sheet_free").qposadr[0]
+    assert env.data.ctrl[a] > 0.9  # flat on the bed
+    import mujoco
+
+    env.data.qpos[q + 2] += scene_half_depth_sin(12)
+    w = np.radians(12) / 2
+    mujoco.mju_mulQuat(env.data.qpos[q + 3:q + 7], env.data.qpos[q + 3:q + 7].copy(), np.array([np.cos(w), -np.sin(w), 0, 0]))
+    mujoco.mj_kinematics(env.model, env.data)
+    env._update_magnet()
+    assert 0.02 < env.data.ctrl[a] < 0.12
+
+
+def scene_half_depth_sin(deg):
+    from print_bed import scene
+
+    return scene.SHEET_D / 2 * np.sin(np.radians(deg))
