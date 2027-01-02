@@ -464,15 +464,19 @@ class Explorer:
                         out.append((*mid, len(mine) * CELL, mine))
         return sorted(out, key=lambda e: -e[2])
 
-    def _clear_line(self, st, a, b):
+    def _clear_line(self, hides, a, b):
         n = max(2, int(np.hypot(*(b - a)) / (CELL / 2)))
         i = self.map.cell(a + (b - a) * np.linspace(0, 1, n)[:, None])
-        v = st[i[:, 1], i[:, 0]]
-        return not (v[:-4] == TAKEN).any()
+        return not hides[i[:, 1], i[:, 0]][:-4].any()
 
     def next_goal(self, st, r: Routes, least=0.0, edges=None):
         """The reachable pose from which an end of the known floor can be looked at, for the least driving per width of it."""
+        import cv2
+
         best = None
+        # the head sees over a low thing: a teddy bear in a doorway doesn't hide the floor behind it
+        tall = cv2.dilate(((st == TAKEN) & ~self.map.is_low()).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        hides = (st == TAKEN) & tall
         e = [q for q in (self.edges(st) if edges is None else edges) if q[2] >= least]
         if not e or r.s0 is None:
             return None
@@ -487,7 +491,7 @@ class Explorer:
                     j, i = np.unravel_index(k, c.shape)
                     if not np.isfinite(c[j, i]):
                         break
-                    if self._clear_line(st, np.array([xs[i], ys[j]]), np.array([x, y])):
+                    if self._clear_line(hides, np.array([xs[i], ys[j]]), np.array([x, y])):
                         score = c[j, i] - 3.0 * min(wide, 1.2)
                         if best is None or score < best[0]:
                             best = (score, (x, y), np.ravel_multi_index((h, j, i), r.dist3.shape))

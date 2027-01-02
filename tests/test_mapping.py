@@ -569,3 +569,26 @@ def test_it_gives_up_a_trip_that_goes_to_and_fro():
 
     e = Undecided()
     assert not e.go(lambda r: r.node(np.array([2.5, 0.0, 0.0]))) and e.last == "to and fro" and e.moves < 15
+
+
+@pytest.mark.parametrize("high,seen", [(0.34, True), (1.5, False)])
+def test_it_looks_over_a_teddy_bear_in_a_doorway(high, seen):
+    from types import SimpleNamespace
+
+    from explore import Explorer
+    from route import Routes
+
+    m = FloorMap(12)
+    gx, gy = m.centre(*np.meshgrid(np.arange(m.n), np.arange(m.n)))
+    st = np.where((np.abs(gx) < 2) & (gy > -2) & (gy < 1.2), FREE, UNKNOWN)
+    wall = (np.abs(gx) < 2) & (np.abs(gy - 1.0) < 0.08) & (np.abs(gx) > 0.4)
+    thing = (np.abs(gx) < 0.38) & (np.abs(gy - 1.0) < 0.15)
+    st[(np.abs(gx) > 0.4) & (gy > 1.0)] = UNKNOWN  # beyond the doorway it has seen a bit of floor
+    st[wall | thing] = TAKEN
+    m.top[:], m.top[wall], m.top[thing] = 0.0, 2.0, high
+    m.tall[wall], m.low[~wall], m.tall[thing] = 1, 1, float(high > 1)
+    m.near[:] = 1.0
+    e = Explorer.__new__(Explorer)
+    e.map, e.given_up, e.b = m, [], SimpleNamespace(body=BODY)
+    end = [(0.0, 1.45, 0.9, None)]  # the end of the floor behind it
+    assert bool(e.next_goal(st, Routes(st, m, np.array([0.0, -1.0, math.pi / 2]), BODY, 0.05), edges=end)) is seen

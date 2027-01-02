@@ -76,7 +76,12 @@ Houses 89, 91 and 100 were scored by the final checks, and none passed: [home ma
   in seventeen searches. It may also say "not found". The drives are older.
 - **The litter box** was missed most, found in 7 of 16: the detector would rather call it a box, and its handle or a plunger behind it counted as more looks at the same
   thing. Now each name takes its best box from each picture, and the size counts (a closed box is about 0.5 m long): 12 of 17. These searches were used to find that out;
-  in house 85, a fresh test, it was found too.
+  in house 85, a fresh test, it was found too. Then the height was counted as well, as a low laundry basket was often the better "litter box": over 21 newer searches
+  (207 items) the litter box went from 12 to 16, the laundry basket from 14 to 20, the folding table from 17 to 18, and all items from 165 to 176. Two of the
+  baskets were the house's own hamper in 57 and 89, which the truth had left out, so that a right answer counted as wrong. Three of the five litter boxes still
+  missed never came into view. These searches were used to find this out.
+- **A second opinion** from CLIP on close crops, tried on 15 of them, told baskets from bins well (9 of 11 by itself) but took the litter box for a cardboard box and the
+  dishwasher for a fridge. Mixed into the score it changed 122 right answers of 148 to between 112 and 123, so it isn't used.
 - **The dishwasher** was found in 5 of 12 runs until its size was counted as evidence: it is a plain grey box that the detector calls a trash can or a
   fridge, but its top is at 0.86 m and it is 0.6 m wide. Now it is found in 10 of 12, scoring 0.15 to 0.46. With the real one's sightings taken out, the
   best wrong answer scores 0.09, under the 0.12 that it takes to be believed. These runs were used to find that out, so they are no fresh test. In the other
