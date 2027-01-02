@@ -94,7 +94,10 @@ T-shirt Seen_8 and Seen_0 pass, long trousers Seen_8 and Seen_5 pass and Unseen_
   folds on cloth; on recorded piles up to 10 cm thick it measures the length to about 1 cm); where the robot stands after each drive; that the garment starts flat; arms that reach each commanded joint angle exactly. Friction between layers (0.25) is a guess. Measured values found: kinetic, about 0.28 to 0.40 for [cotton single jersey](https://dergipark.org.tr/tr/download/article-file/218065)
   (read off a figure's axis; what it was rubbed on isn't clear) and 0.51 to 0.65 for [woven bandages on themselves](https://www.degruyterbrill.com/document/doi/10.2478/aut-2019-0050/pdf). So 0.25 is on the slippery side.
 - **The T-shirt's second turn failed on cloth** (adult56b_top_tall, fold 8): the left hand closed on 136 points, lifted 48 and had 9 left at the drop. On such a light corner the hand also
-  pushes the edge up to 5 cm ahead of itself. `--second-bite 0.02` opens again, goes 2 cm further in and closes once more; off by default, not yet tried on cloth.
+  pushes the edge up to 5 cm ahead of itself. `--second-bite 0.02` opens again, goes 2 cm further in and closes once more; off by default. On cloth (adult60_bite_tall)
+  both hands then held to the drop (left 174, 60 and 56 points), but the turned part sprang back about 6 cm after the hands opened and landed 9 to 10 cm short. Bending stiffness isn't the
+  cause: a 2 cm slice of the pile sinks alike at 5.0 and 0.5. The pile is full of loose wrinkles, about 5 mm a layer where contact holds layers 2 mm apart. Going on from there without
+  cloth, one more pull and turn give 28.2 x 33.2 cm, 78% filled (80 needed).
 - **With the camera (`--eyes`), without cloth:** the T-shirt passes from flat (24.7 x 28.4 cm, 90% filled). The trousers pass from a strip already turned over twice
   on cloth (20.6 x 34.0 cm, 87% filled); from flat their lengths were right until the last turn, where this check had piled the layers 88 cm high (fixed since, not yet repeated from flat). From the table's short end the head looks twice, because one picture ends 1.2 m away.
 - **Kept for scoring, not to be looked at on cloth before:** T-shirts Seen_5 and Unseen_0, long trousers Seen_2, Seen_7 and Unseen_1, all with `--seed 7`. The folds are tuned on Seen_8.
