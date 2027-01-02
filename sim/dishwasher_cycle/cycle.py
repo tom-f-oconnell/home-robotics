@@ -174,10 +174,26 @@ class Cycle:
             return self._why("no way to push it", stats)
         self.mv.go_to_start(self.side, pl)
         self.mv.run(self.side, pl, RACK_SPEED, self._until(pl, lambda: self.machine.rack(rack) > -0.002), over=0.03)
+        caught = self._caught(rack) if self.machine.rack(rack) < -0.01 else ""
         self.mv.back_off(self.side, pl)
         self._look()
         q = self.machine.rack(rack)
-        return None if q > (-0.02 if self.sight else -0.01) else f"stopped {-100 * q:.1f} cm short"
+        return None if q > (-0.02 if self.sight else -0.01) else f"stopped {-100 * q:.1f} cm short{caught}"
+
+    def _caught(self, rack) -> str:
+        """For the log only, by the simulator's word: what of a rack or its load presses on the dishwasher or the room."""
+        m, d, f, out = self.m, self.d, np.zeros(6), {}
+        fixed = {"world", "dishwasher", "dw_door_body", "pod_lid", "upper_rack" if rack == "lower" else "lower_rack"}
+        loose = {m.body(m.jnt_bodyid[j]).name for j in range(m.njnt) if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE}
+        in_rack = lambda b: abs(d.body(b).xpos - d.body(f"{rack}_rack").xpos)[:2].max() < scene.RACK_HALF + 0.05  # noqa: E731
+        for i in range(d.ncon):
+            c = d.contact[i]
+            a, b = sorted((m.body(m.geom_bodyid[g]).name for g in c.geom), key=lambda n: n not in fixed)
+            if a in fixed and b in loose and in_rack(b):
+                mujoco.mj_contactForce(m, d, i, f)
+                if f[0] > 1:
+                    out[f"{b} on {a}"] = out.get(f"{b} on {a}", 0.0) + f[0]
+        return "".join(f", {k} {v:.0f} N" for k, v in sorted(out.items(), key=lambda kv: -kv[1])[:3])
 
     def pull_rack(self, rack: str):
         """Pull a rack out by its front, driving back."""

@@ -123,10 +123,17 @@ def flip_switch(ctx, item: str, on: bool = True, hand: str = "right", within: fl
     out = 0.06
     poses = [at(0, out), at(0.045 if slide else 0.026, out), at(-0.045 if slide else -0.026, out), at(-0.045 if slide else -0.026, 0.010), at(0.0, 0.010)]
     ignore = item_bodies(ctx, item)
-    plan = r.plan({hand: poses[:1] + poses[-1:]}, near=p[:2], ignore=ignore, heading=float(np.arctan2(-n[1], -n[0])), heading_tol=0.7)
-    if plan is None:
-        return SkillResult(False, checks + [Check("base_pose_found", False, r.last_unreachable, source="robot")], "no_base_pose")
-    fail, _ = shape_then_drive_in(ctx, hand, poses, plan.base, 0.20, ignore, "to the switch")
+    fail = None
+    for radii in ((0.30, 0.38, 0.46, 0.54, 0.62), (0.46, 0.54, 0.62), (0.54, 0.62, 0.70)):
+        plan = r.plan({hand: poses[:1] + poses[-1:]}, near=p[:2], ignore=ignore, heading=float(np.arctan2(-n[1], -n[0])), heading_tol=0.7, radii=radii)
+        if plan is None:
+            fail = fail or SkillResult(False, checks + [Check("base_pose_found", False, r.last_unreachable, source="robot")], "no_base_pose")
+            continue
+        fail, _ = shape_then_drive_in(ctx, hand, poses, plan.base, 0.20, ignore, "to the switch")
+        if not fail or fail.failure != "base_not_arrived":
+            break
+        # the plan lets the arm come close to the switch, the drive doesn't: stand further off
+        ctx.note("no way to that place before the switch", stands=plan.base, why=getattr(r, "last_drive", None))
     if fail:
         return fail
 

@@ -1,0 +1,49 @@
+{
+ "name": "drop_in_pat",
+ "date": "2027-01-02",
+ "commit": "7710fc3",
+ "target": 0.9,
+ "asked": 11,
+ "ran": 10,
+ "passed": 6,
+ "stopped_early": "4 failures: 90% of 11 can't be reached any more",
+ "page": "failures_drop_in_pat.html",
+ "groups": [
+  {
+   "check": "drop",
+   "step": "drop",
+   "parts": "underwear",
+   "runs": 1,
+   "seeds": [
+    104
+   ]
+  },
+  {
+   "check": "plan place",
+   "step": "plan place",
+   "parts": "underwear",
+   "runs": 1,
+   "seeds": [
+    105
+   ]
+  },
+  {
+   "check": "done",
+   "step": "done",
+   "parts": "underwear",
+   "runs": 1,
+   "seeds": [
+    107
+   ]
+  },
+  {
+   "check": "crash",
+   "step": "crash",
+   "parts": "underwear",
+   "runs": 1,
+   "seeds": [
+    141
+   ]
+  }
+ ]
+}

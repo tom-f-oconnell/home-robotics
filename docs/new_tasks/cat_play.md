@@ -233,13 +233,20 @@ really holds on (layout 2) is still given slack as before.
 With that fix, two more layouts ran by camera with the whole plan (6e6ec3e):
 
 - **Layout 1 passed every step and every final check:** 8 catches, string at most 3.0 N (0.7 lbf), wand back 3 mm from its place, at most 1 N (0.2 lbf) added by the robot.
-- **Layout 5 passed every final check, but the base moved 14 cm during play** (5 is allowed). The simulated wheel lock gave way by about 4 mm/s whenever the cat pushed. It is stiffer since c3220e7:
-  0 to 4 mm with exact positions. Not rerun by camera yet.
+- **Layout 5 passed every final check, but the base moved 14 cm during play** (5 is allowed).
+- **Layout 1, run again with a stiffer wheel lock (1463551), did the same:** 13 cm, and every final check passed.
+
+The cause was in the simulation. By camera the robot works on its own copy of the scene, and the safety plan locked only the copy's wheels, so the real ones gave way whenever the cat pushed.
+A steady push of 100 N (22 lbf) for 3 s moved the base by 10 cm. Now it moves less than 2 mm, by camera as with exact positions. So in every earlier camera run with the whole plan
+the base was easier to push than it should have been.
 
 Layout 0 with the whole plan (d5bf04c) passed every final check too, but the rod's tip came down to 0.23 m (0.45 allowed) and moved at 2.0 m/s (1.87 allowed). The robot had misjudged how far the
 rod was turned in its hand, by 20 degrees and more: in pictures of 640 x 360 the thin end of the rod drops out. For the rod it now takes pictures of 1280 x 720, two a second. On the
 same recorded views it was then 0.1 to 1.5 degrees off in a fresh look, instead of up to 8.5. In one live game (layout 0, play only) half the readings were within 1 degree, the worst was 5.6 off, and
-the tip stayed above 0.53 m. Whole runs with this are under way.
+the tip stayed above 0.53 m.
+
+**Layout 0 then passed every step and every final check** with the whole plan (1463551): tip never below 0.62 m and at most 1.35 m/s, 3 catches, string at most 3.0 N (0.7 lbf), wand back 3 mm from its place.
+This cat never touched the robot. In layouts 0 and 1 a wrist motor carried up to 0.59 of what it can above its load at rest. That is noted and not judged.
 
 Blind spot: no camera sees the floor beside the back corners of the base. A cat sat there unseen for about 50 s in one run.
 

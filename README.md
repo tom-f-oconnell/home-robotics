@@ -180,7 +180,7 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | Base on the floor | 65 x 55 cm, turning on the spot in a 1.23 m circle; with the rear axle and cover 78 x 60 cm and 1.44 m |
 | Width in the ready pose | 91 cm, elbows out |
 | Height | 1.88 m |
-| Shelves it reaches | up to 1.83 m: the empty hand gets 29 cm past the front |
+| Shelves it reaches | up to 1.83 m: the empty hand gets 30 cm past the front |
 | Parts | about $1.14k |
 | Delivered in the US | about $1.8k to $2.0k, est., without sales tax or [the computer](#the-robots-computer-two-options) ($150 or $450) |
 | The same from US shops, with a bigger battery, depth camera and the bench parts | $4.2k to $4.5k for all four steps of the [buying guide](BUYING_GUIDE.md) |

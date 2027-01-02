@@ -67,7 +67,15 @@ def test_patterned_hard_floor_is_not_a_rug(model, hard):
     kinds = look_at(hard)
     seen = kinds.seen()
     assert seen.sum() > 400  # of 5 cm cells
-    assert kinds.hard()[seen].mean() > 0.8
+    assert kinds.hard()[seen].mean() > 0.7  # 0.8 before the colour limit went down for a grey mat on grey stone, see docs/new_tasks/wetjet_mopping.md
+
+
+def test_plain_grey_mat_on_plain_grey_stone(model):
+    """Nothing but a slightly other grey tells them apart; 72% of the mat was taken for floor when the colour limit was the same for every room."""
+    mat = floors.Covering("mat", (0.0, 0.0), (0.45, 0.35), 0.1, "carpet_cgbc_basic_carpet_001", 1.1, 0.005)
+    kinds = look_at("marble_acg_marble_024", [mat], within=0.9)
+    assert kinds.hard()[mat.holds(kinds.cells(), -0.03)].mean() < 0.2  # 12% when written: the hardest case known, not solved
+    assert kinds.hard()[kinds.seen() & ~mat.holds(kinds.cells(), 0.25)].mean() > 0.7
 
 
 @pytest.mark.parametrize("k", range(6))

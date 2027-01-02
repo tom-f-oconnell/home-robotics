@@ -5,7 +5,7 @@
   "scene": "mop_room_rugs",
   "steps": [
     {"id": "look_room", "skill": "look_over_room", "args": {}, "why": "Furniture gets shifted. Does nothing if the simulator tells the robot where things are."},
-    {"id": "look_floor", "skill": "look_over_floor", "args": {}, "why": "Carpet, rugs and mats must stay dry, and so must any floor it isn't sure of. Does nothing if the simulator tells the robot where they are."},
+    {"id": "look_floor", "skill": "look_over_floor", "args": {"main_floor": "hard"}, "why": "The map says that most of this room has a hard floor, but nothing of the rugs. Carpet, rugs and mats must stay dry, and so must any floor it isn't sure of. Does nothing if the simulator tells the robot where they are."},
     {"id": "chair_out", "skill": "move_furniture", "args": {"item": "chair_1", "spot": "hall"}, "on_fail": "continue", "why": "The mop then gets at the floor the chair stood on and the floor it kept the robot from. If the robot can't get to it, it mops around it."},
     {"id": "tuck_1", "skill": "tuck_arms", "args": {}, "why": "Safe to drive."},
     {"id": "look", "skill": "look_around", "args": {"items": ["swiffer_wetjet"]}, "why": "Where the robot stands, and the mop. Does nothing if the simulator tells it."},
