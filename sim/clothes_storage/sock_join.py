@@ -56,10 +56,10 @@ def two_hands(robot):
     return out, fingers
 
 
-def cup(cell, depth, mouth=1.0):
+def cup(cell, depth, mouth=1.0, around=ROUND):
     """A sock standing on its bunched foot, as a cup: a tube closed at the bottom, opening up. (vertices, triangles, ring of each)."""
-    n = max(12, round(ROUND / cell))
-    r = ROUND / 2 / np.pi
+    n = max(12, round(around / cell))
+    r = around / 2 / np.pi
     down = max(1, round(depth / cell))
     inner = max(1, round(r / cell))
     rings = [(r * (mouth if k <= 1 else 1.0), depth * (1 - k / down)) for k in range(down + 1)] + [(r * (1 - k / (inner + 1)), 0.0) for k in range(1, inner + 1)]
@@ -76,12 +76,12 @@ def cup(cell, depth, mouth=1.0):
     return np.array(v), np.array(tri), np.r_[np.repeat(np.arange(len(rings)), n), len(rings)]
 
 
-def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, bend, lean, lean2, turn, tilt, lead, stays=False, pinch=0.0):
+def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, bend, lean, lean2, turn, tilt, lead, stays=False, pinch=0.0, round2=ROUND, pokes=0):
     t0 = time.perf_counter()
     urdf, fingers = two_hands(robot)
     fn.au.ROBOT_URDF = urdf
     v1, t1, ring1 = cup(cell, depth, 0.93)
-    v2, t2, _ = cup(cell, 0.07)
+    v2, t2, _ = cup(cell, 0.07, around=round2)
     c = np.radians(lean2)
     way2 = np.array([-np.sin(c), 0, -np.cos(c)])  # the second hand comes from the other side, closed end of its sock first
     v1 = v1 + [*MID, TT + 0.006]
@@ -168,9 +168,14 @@ def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, ben
     go(1.2, other=dict(p=low))
     mark("pushed in")
     if stays:  # the second hand leaves while the cuff is still stretched, so that nothing presses the sock against its fingers
-        go(0.4, other=dict(g=squeeze / 2 + 0.014))
+        go(0.4, other=dict(g=squeeze / 2 + (0.006 if turn else 0.014)))
         go(0.8, other=dict(p=low - 0.15 * way2))
         mark("second hand out")
+        for k in range(pokes):  # closed, it can push the sock further in without pulling it out again
+            go(0.3, other=dict(g=0.003))
+            go(0.8, other=dict(p=low))
+            go(0.6, other=dict(p=low - 0.15 * way2))
+            mark(f"poked {k + 1}")
         go(0.5, bench=dict(g=max(0.008, open_to / 2 - 0.012)))
         go(0.8, bench=dict(p=tip - 0.10 * way))
         go(0.5)
@@ -206,10 +211,10 @@ def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, ben
     c = cloth()
     up = [round(100 * float(x[:, 2].mean() - TT), 1) for x in (c[:n1], c[n1:])]
     a, b = c[:n1], c[n1:]
-    r = dict(robot=robot, cell=cell, open_to=open_to, depth=depth, squeeze=squeeze, press=press, stretch=stretch, bend=bend, lean=lean, lean2=lean2, turn=turn, tilt=tilt, lead=lead, faces=fn.FACES, friction=fn.MU, inside=marks["both out"]["inside"], lifted_cm=up, stays=stays, pinch=pinch, press_depth=[press, depth], joined=bool(min(up) > 5), crossed=max(m["crossed"] for m in marks.values()),
+    r = dict(robot=robot, cell=cell, open_to=open_to, depth=depth, squeeze=squeeze, press=press, stretch=stretch, bend=bend, lean=lean, lean2=lean2, turn=turn, tilt=tilt, lead=lead, faces=fn.FACES, friction=fn.MU, inside=marks["both out"]["inside"], lifted_cm=up, stays=stays, pinch=pinch, round2=round2, pokes=pokes, press_depth=[press, depth], joined=bool(min(up) > 5), crossed=max(m["crossed"] for m in marks.values()),
              marks=marks, wall_s=round(time.perf_counter() - t0))
     out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / f"{robot}_o{100 * open_to:g}_s{100 * squeeze:g}_p{100 * press:g}_k{stretch:g}_b{bend:g}_l{lean:g}_{lean2:g}_t{turn:g}_{tilt:g}_e{100 * lead:g}_f{fn.MU[0]:g}{'_stays' if stays else ''}{f'_pinch{100 * pinch:g}' if pinch else ''}.npz", cloth=np.array(frames, np.float32), hands=np.array(hands), tris=tri, n1=n1, ring1=ring1,
+    np.savez_compressed(out / f"{robot}_o{100 * open_to:g}_s{100 * squeeze:g}_p{100 * press:g}_k{stretch:g}_b{bend:g}_l{lean:g}_{lean2:g}_t{turn:g}_{tilt:g}_e{100 * lead:g}_f{fn.MU[0]:g}{'_stays' if stays else ''}{f'_pinch{100 * pinch:g}' if pinch else ''}_d{100 * depth:g}_r{100 * round2:g}_n{pokes}.npz", cloth=np.array(frames, np.float32), hands=np.array(hands), tris=tri, n1=n1, ring1=ring1,
                         result=json.dumps(r, default=float))
     with open(out / "sock_join.jsonl", "a") as fh:
         fh.write(json.dumps(r, default=float) + "\n")
@@ -249,13 +254,15 @@ def main():
     ap.add_argument("--lead", type=nums, default=[0.01], help="m of the second sock's toe ahead of the fingertips")
     ap.add_argument("--stays", action="store_true", help="the first hand keeps the cuff stretched until the second one is out")
     ap.add_argument("--pinch", type=float, default=0.0, help="m from the middle at which the first hand then holds both socks from outside while the second one leaves, 0 = it doesn't")
+    ap.add_argument("--round2", type=float, default=ROUND, help="m round the second sock: 0.09 = folded in half lengthwise first (a stand-in: narrower, not thicker)")
+    ap.add_argument("--pokes", type=int, default=0, help="with --stays: how often the closed second hand then pushes its sock further in")
     ap.add_argument("--friction", type=nums, default=[0.4, 0.5, 0.61], help="cloth on cloth, table, fingers")
     ap.add_argument("--radius", type=float, default=0.2)
     ap.add_argument("--out", type=Path, default=Path("runs/sock_join"))
     a = ap.parse_args()
     fn.FACES, fn.CLOTH_RADIUS, fn.MU = True, a.radius, tuple(a.friction)
     for o, s, p, k, b, le, l2, tu, ti, ld in itertools.product(a.open, a.squeeze, a.press, a.stretch, a.bend, a.lean, a.lean2, a.turn, a.tilt, a.lead):
-        bench(a.robot, a.device, a.cell, o, a.depth, s, p, a.out, k, b, le, l2, tu, ti, ld, a.stays, a.pinch)
+        bench(a.robot, a.device, a.cell, o, a.depth, s, p, a.out, k, b, le, l2, tu, ti, ld, a.stays, a.pinch, a.round2, a.pokes)
 
 
 if __name__ == "__main__":

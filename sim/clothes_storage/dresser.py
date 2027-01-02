@@ -35,6 +35,7 @@ import variants  # noqa: E402
 IN_W, IN_D, WALL_H, T = 0.74, 0.40, 0.15, 0.012  # drawer inside: width, depth, wall height; board thickness
 FLOORS = (0.80, 0.58, 0.36, 0.14)  # height of each drawer's floor, top drawer first
 OPEN = 0.40  # how far a drawer slides out (full-extension slides)
+DIVIDER_H = 0.10  # dividers between the sections of a drawer, where home.divided
 Y_IN = 0.02  # closed: the inside starts this far behind the front
 TABLE_X, TABLE_W, TABLE_D, TABLE_Z = -0.95, 0.70, 0.50, 0.75  # the side table
 OVERHANG = 0.06  # how far the folded edge sticks out over the table's front edge (less for short ones)
@@ -368,6 +369,8 @@ def scene_xml(home: Home, kind: str | None, style: str = "flat", held: str = "sp
             g.append(_box(f"d{i}_handle_{h}", (0.10, 0.010, 0.012), (hx, yh - HANDLE_OUT, 0.09), (0.25, 0.25, 0.27, 1), 'mass="0.05" friction="1 0.01 0.001"'))
             for e in (-0.045, 0.045):
                 g.append(_box(None, (0.008, HANDLE_OUT, 0.008), (hx + e, yh - HANDLE_OUT / 2, 0.09), (0.25, 0.25, 0.27, 1), 'mass="0.01"'))
+        if getattr(home, "divided", False) and (ends := sorted(x.x for x in home.regions if x.drawer == i)):
+            g += [_box(f"d{i}_divider{n}", (0.004, IN_D, DIVIDER_H), ((a[1] + c[0]) / 2, 0, DIVIDER_H / 2), WOOD, 'mass="0.05"') for n, (a, c) in enumerate(zip(ends, ends[1:]))]
         b.append(f'<body name="drawer{i}" pos="0 {Y_IN + IN_D / 2:.4f} {z}"><joint name="drawer{i}" type="slide" axis="0 -1 0" '
                  f'range="0 {OPEN}" limited="true" damping="6" frictionloss="4"/>{"".join(g)}</body>')
     b.append(_box("table", (TABLE_W, TABLE_D, 0.03), (TABLE_X, TABLE_Y + TABLE_D / 2, TABLE_Z - 0.015), (0.70, 0.60, 0.48, 1), SOFT))
