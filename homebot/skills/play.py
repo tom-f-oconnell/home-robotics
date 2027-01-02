@@ -260,8 +260,8 @@ def find_by_camera(ctx: Context, item: str, above: float = 0.0, turn_base_over_d
 @keeps_roll
 def play_with_wand(ctx: Context, item: str, hand: str = "right", seconds: float = 90.0, max_tip_speed: float = 1.1,
                    catches_every: int = 3, bored_after: float = 40.0, seed: int = 0):
-    """Play with a cat with a wand toy held in one hand: stand still in open floor, make the toy dart away
-    from the cat, twitch, hop and pause, let the cat catch it regularly, go slack when it holds on, and
+    """Play with a cat with a wand toy held in one hand: stand still in open floor, make the toy dart
+    away from it, twitch, hop and pause, let it catch the toy regularly, go slack when it holds on, and
     finish on a catch.
 
     The base does not move during play. The hand stays above 90 cm, the rod's tip above 50 cm and
