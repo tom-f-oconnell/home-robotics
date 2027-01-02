@@ -8,6 +8,7 @@
     python tools/devlog.py run  --task wash_windows -- python -m homebot.run wash_windows --seeds 0 1
     python tools/devlog.py llm  --task wash_windows --transcript ~/.claude/projects/X/SESSION.jsonl   # where the transcript is on disk
     python tools/devlog.py llm  --task wash_windows --result result.json           # elsewhere: a session's newest "result" event
+    python tools/devlog.py work --task wash_windows --transcript SESSION.jsonl     # sort the model's work by activity and subject, afterwards
     python tools/devlog.py report wash_windows
     python tools/devlog.py transcript SESSION.jsonl OUT_DIR                        # a copy with keys and personal details taken out
 
@@ -288,6 +289,58 @@ def llm(a):
     print(json.dumps(got))
 
 
+# ---- what kind of work the model did
+
+def work(a):
+    """Sort a session's work by activity and subject, and log it. Written anew each time, so it can be run again as the session goes on."""
+    import work_kinds as W
+
+    if a.score:
+        for name, r in W.score(a.score).items():
+            print(f"{name}: {r['agree']} of {r['of']} agree" + "".join(f"\n  {n} x {k}" for k, n in r["wrong"].items()))
+        return
+    if not (a.transcript or a.events):
+        sys.exit("give --transcript FILE or --events FOLDER")
+    replies, info = W.from_transcript(a.transcript) if a.transcript else W.from_events(a.events, a.model)
+    if not replies:
+        sys.exit("no replies of the model in there")
+    if not any(r.model for r in replies):
+        sys.exit("the events don't name the model: give --model, as get_session shows it")
+    for r in replies:
+        r.effort = r.effort or a.effort or (os.environ.get("CLAUDE_EFFORT") if a.events else None)
+    fixes = W.label(replies)
+    if a.ask:
+        info["asked"], spent = W.ask(replies, a.ask, a.max_usd, scrub)
+        print(f"{a.ask} labelled {info['asked']} replies for ${spent:.4f}")
+    if a.sheet:
+        if in_git(Path(a.sheet).resolve()):
+            sys.exit(f"{a.sheet} is inside a git repository. The sheet quotes commands: give a place outside.")
+        W.sheet(replies, a.sheet, a.sample, scrub)
+        return print(f"label columns C and D of {a.sheet} by hand, then: devlog.py work --score {a.sheet}")
+    recs, user = W.stretches(replies)
+    who = a.session or (Path(a.transcript).stem if a.transcript else session() or "session")
+    f = log_file(a.task).parent / "work" / f"{re.sub(r'[^A-Za-z0-9]', '', who)[-12:]}.jsonl"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    info.update(user_s=round(user), unpriced=sum(r.pop("unpriced") for r in recs))
+    with open(f, "w") as out:
+        for kind, rows in (("session", [dict(at=replies[0].start, of=who, **info)]), ("work", recs), ("fix", [dict(at=x["first"], **{k: x[k] for k in ("name", "subject", "tries", "passed")}, usd=round(x["usd"], 4)) for x in fixes])):
+            for r in rows:
+                out.write(json.dumps(dict(t=iso(r.pop("at")), kind=kind, **r)) + "\n")
+    print(f"{len(replies)} replies in {len(recs)} stretches, {len(fixes)} fixes: {f}")
+
+
+def work_report(task, end):
+    """The tables about the kind of work, up to a time."""
+    import work_kinds as W
+
+    recs = [json.loads(x) for f in sorted((LOGS / task / "work").glob("*.jsonl")) for x in f.read_text().splitlines()]
+    recs = [r for r in recs if unix(r["t"]) <= end]
+    if any(r["kind"] == "work" for r in recs):
+        print("\n## What kind of work the model did")
+        for line in W.report(*([r for r in recs if r["kind"] == k] for k in ("work", "fix", "session")), hm):
+            print(line)
+
+
 # ---- the report
 
 def union(spans):
@@ -348,6 +401,8 @@ def summarise(task, until=None):
 
 
 def report(a):
+    if not read(a.task):  # sorted work only, without a log of steps and runs
+        return work_report(a.task, float("inf"))
     s = summarise(a.task, a.until)
     wall = s["end"] - s["begin"]
     print(f"{a.task}: {iso(s['begin'])} to {iso(s['end'])}{' (' + a.until + ')' if a.until else ''}, {hm(wall)}\n")
@@ -384,6 +439,7 @@ def report(a):
             print(f"| {who[-8:]} | {m}, {r.get('effort') or '?'} | {extra[0]} | {u['output']:,} ({u['thinking']:,}) | {u['input'] + u['cache_write']:,} | {u['cache_read']:,} | {extra[1]} | {extra[2]} |")
     print(f"\nMost that faster or more parallel runs could save: {hm(min(going, max(wall - api, 0)))} of {hm(wall)}"
           f"{'' if api else ' (no model time logged, so this may be too high)'}.")
+    work_report(a.task, s["end"] if a.until else float("inf"))
 
 
 # ---- transcripts
@@ -417,9 +473,13 @@ def scrub_all(x, words=()):
     return x
 
 
+def in_git(path):
+    return any((d / ".git").exists() for d in (path, *path.parents))
+
+
 def transcript(a):
     src, out = Path(a.source).expanduser(), Path(a.out).resolve()
-    if any((d / ".git").exists() for d in (out, *out.parents)):
+    if in_git(out):
         sys.exit(f"{out} is inside a git repository. Transcripts stay out of those: give another folder.")
     out.mkdir(parents=True, exist_ok=True)
     for f in [src, *sorted(src.with_suffix("").glob("subagents/**/*.jsonl"))]:
@@ -465,6 +525,19 @@ def main():
     p.add_argument("--session", help="whose totals, if not this session's")
     p.add_argument("--at", help="UTC time of these totals, if not now")
     p.add_argument("--baseline", action="store_true", help="totals from before this task, to take off: for a session that did other work first")
+    p = sub.add_parser("work", help="sort a session's work by activity and subject")
+    p.add_argument("--task", **task)
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--transcript", help="the session's .jsonl file, as Claude Code in a terminal keeps it")
+    g.add_argument("--events", help="a folder with saved answers of the list_events tool, for a cloud session")
+    p.add_argument("--session", help="whose work, if not this session's")
+    p.add_argument("--model", help="the model, where the events don't say")
+    p.add_argument("--effort", help="the effort level, where the records don't say")
+    p.add_argument("--ask", metavar="MODEL", help="let a small model label what the rules leave open, through the claude command. This costs a little")
+    p.add_argument("--max-usd", type=float, default=0.05, help="stop asking at this cost (default: %(default)s)")
+    p.add_argument("--sheet", help="instead of logging, write a random sample to this .csv file, to label by hand")
+    p.add_argument("--sample", type=int, default=60)
+    p.add_argument("--score", metavar="SHEET", help="how often the rules agree with a sheet labelled by hand")
     p = sub.add_parser("report")
     p.add_argument("task")
     p.add_argument("--until", help="stop at this mark, such as prototype")
@@ -473,12 +546,12 @@ def main():
     p.add_argument("out")
     p.add_argument("--remove", nargs="*", default=[], help="more words to take out, such as names")
     a = ap.parse_args()
-    if a.what != "transcript" and not a.task:
+    if a.what != "transcript" and not a.task and not getattr(a, "score", None) and not getattr(a, "sheet", None):
         ap.error("give --task, or set DEVLOG_TASK")
     if a.what in ("mark", "step"):
         write(a.task, a.what, unix(a.at) if a.at else None, name=a.name)
     else:
-        dict(start=start, run=run, llm=llm, report=report, transcript=transcript)[a.what](a)
+        dict(start=start, run=run, llm=llm, work=work, report=report, transcript=transcript)[a.what](a)
 
 
 if __name__ == "__main__":

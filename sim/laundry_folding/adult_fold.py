@@ -629,7 +629,9 @@ class Adult:
     def corner_in(self):
         """Tuck in what sticks out sideways of the end next to the robot, with the one hand on that side. Turned over, one trouser cuff landed
         askew, and 4 cm of it stayed outside the strip at every later step (hal, adult56_leg_tall)."""
-        near = float(np.quantile(self.plan_cloth()[:, 0], 0.005))
+        near, far = np.quantile(self.plan_cloth()[:, 0], [0.005, 0.995])
+        if far - near < 0.5:  # too short to tell its width from, and thick by now: one more turn and it is done
+            return
         for s, sign in (("r", -1), ("l", 1)):
             xs = np.arange(near + 0.03, near + 0.22, 0.01)
             side = np.array([sign * self.end_edge(x, sign) for x in xs])
