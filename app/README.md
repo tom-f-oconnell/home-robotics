@@ -28,6 +28,7 @@ Unpack the page to `app/build/web`.
 | `lib/home_screen.dart` | The main screen and its sheets |
 | `lib/paired.dart`, `lib/pinned_io.dart` | The encrypted line, keys, and finding the robot in the Wi-Fi |
 | `lib/pair_screen.dart`, `lib/helper_sheet.dart` | Scanning codes, phones, the helper, timing the connection |
+| `lib/vacuum_sheet.dart` | The question after the floor is clear, and linking Home Assistant |
 | `lib/edit_screen.dart` | Rooms and zones |
 | `lib/look.dart` | Colours, icons, words |
 
