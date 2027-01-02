@@ -62,10 +62,11 @@ first mapped; its bent map then led to the straightening step, so its rows are n
 | 102, tall_onepost, three things in doorways, first run | 31.4% of 60.5 m² † | 2.4 / 4.2 cm ‡ | not counted | 0 / 0 | 3 of 10 | not run |
 | 102, the same with the fix for the teddy bear | 98.3% of 60.5 m² † | 1.0 / 5.6 cm ‡ | not counted | 0 / 0 | 9 of 10 | not run |
 | 107, tall_onepost, three things in doorways, first run | 100% of 80.1 m² † | 1.7 / 7.2 cm ‡ | not counted | 1 / red sock | 9 of 10 | not run |
+| 110, tall_onepost, three things in doorways, first run | 100% of 65.6 m² † | 1.0 / 6.5 cm ‡ | not counted | 0 / 0 | 10 of 10 | not run |
 | 101, tall_onepost, three things in doorways, first run | 99.8% of 90.5 m² † | 1.4 / 5.4 cm ‡ | not counted | 0 / jeans | 9 of 10 | not run |
 | 85, tall_onepost, three things in doorways | 97.2% of 66.2 m² † | 1.2 / 4.4 cm | 13 of 15 | 0 / 0 | 8 of 10 | not run |
 
-Houses 89, 91, 100, 101, 102 and 107 were scored by the final checks, and none passed at the first run (102 did after a fix): [home mapping](../../docs/new_tasks/home_mapping.md) has why, and what was changed.
+Houses 89, 91, 100, 101, 102 and 107 were scored by the final checks, and none passed at the first run (102 did after a fix). House 110, run last with all fixes, passed every check at once: [home mapping](../../docs/new_tasks/home_mapping.md) has why, and what was changed.
 
 ‡ With the whole map laid on the house as well as it goes.
 

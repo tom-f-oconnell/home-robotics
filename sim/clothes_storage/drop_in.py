@@ -116,7 +116,10 @@ def in_drawer(sight, r):
     f = sight.deep.see(sight.bd)
     m = sight.bm  # its own arms are in the picture: it knows where they are, so leave those pixels out
     m.vis.global_.offheight, m.vis.global_.offwidth = np.maximum((m.vis.global_.offheight, m.vis.global_.offwidth), f.depth.shape)
-    with mujoco.Renderer(m, *f.depth.shape) as rend:
+    smooth, m.vis.quality.offsamples = m.vis.quality.offsamples, 0  # some graphics drivers blend the numbers of parts that meet at an edge
+    rend = mujoco.Renderer(m, *f.depth.shape)
+    m.vis.quality.offsamples = smooth
+    with rend:
         rend.enable_segmentation_rendering()
         rend.update_scene(sight.bd, "head_cam")
         seg = rend.render()

@@ -6,6 +6,7 @@
     python crossings.py uneven         # one wheel on a bump: grip, lean, hand movement
     python crossings.py tipping        # how far each base can lean before it falls
     python crossings.py sensitivity    # the same with other grip, torque and weight guesses
+    python crossings.py own            # our own base (robot/cad/mast) with weaker and stronger wheel motors, 1 min
 """
 
 from __future__ import annotations
@@ -126,7 +127,7 @@ def rug(robot, base, sink, edge, turn=False):
         return r["result"], r["torque"]
     m, d = w.build(robot, base, sink=sink)
     motors = [m.actuator(n).id for n in ("fr_motor", "fl_motor")]
-    v = 0.5 * w.FRONT_Y / w.BASES[base].front_r  # half a radian a second
+    v = 0.5 * w.BASES[base].front_y / w.BASES[base].front_r  # half a radian a second
     d.ctrl[motors] = [v, -v]
     mujoco.mj_step(m, d, 3000)
     t = []
@@ -191,6 +192,22 @@ def table(head, rows):
     for r in rows:
         print("| " + " | ".join(str(x) for x in r) + " |")
     print()
+
+
+def own():
+    """What our own base crosses, by what its motors give. 3 cm/s slower or faster changes little; the motor does."""
+    ways = {"forwards at 0.3 m/s": {}, "at 0.1 m/s": dict(speed=0.1), "backwards": dict(reverse=True)}
+    motors = (5.0, 7.5, 10.0)
+    kw = dict(cargo="own")
+    jobs = [("cross", ("tall_onepost", "own", t), {**kw, **way, "torque": q}) for t in THRESHOLDS.values() for q in motors for way in ways.values()]
+    edges = [("tallest_square", ("tall_onepost", "own"), {**kw, **way, "torque": q}) for q in motors for way in ways.values()]
+    res = pool(edges + jobs)
+    print("our own base: tallest square edge crossed, mm")
+    table(["Motors give, each"] + list(ways), [[f"{q:g} N·m"] + res[3 * i:3 * i + 3] for i, q in enumerate(motors)])
+    res = iter(res[len(edges):])
+    rows = [[t] + [(lambda bad: "yes" if not bad else "stuck " + ", ".join(bad))([n for n, r in zip(ways, [next(res) for _ in ways]) if r["result"] != "ok"]) for _ in motors] for t in THRESHOLDS]
+    print("our own base: crossed every way?")
+    table(["Threshold"] + [f"{q:g} N·m" for q in motors], rows)
 
 
 def thresholds():
@@ -285,4 +302,4 @@ def sensitivity():
 if __name__ == "__main__":
     np.set_printoptions(precision=2)
     {"thresholds": thresholds, "square": square_edges, "rugs": rugs, "uneven": uneven, "tipping": tipping,
-     "sensitivity": sensitivity}[sys.argv[1]]()
+     "sensitivity": sensitivity, "own": own}[sys.argv[1]]()
