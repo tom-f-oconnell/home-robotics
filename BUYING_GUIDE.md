@@ -185,7 +185,7 @@ The gripper, wrist camera, servo driver and two of the arm's servos come from st
 
 <img src="docs/img/guide_step3.png" width="600" alt="After step 3: both arms on the mast, on the stand">
 
-A second copy of the arm, on the mast's left side. The rail, belt and plates for it came with step 2.
+A second copy of the arm, on the mast's left side. The rail, belt and plates for it came with step 2. The picture already shows the 45 cm post under this arm, which is in step 4's list.
 
 | Part | Qty | Subtotal | Price | Used in the robot |
 | --- | --- | --- | --- | --- |
