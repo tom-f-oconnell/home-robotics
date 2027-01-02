@@ -1,0 +1,41 @@
+# Builds the phone app. The results are under "Artifacts" of each run: an APK for Android (not for the store), and the page that the hub serves.
+# The iPhone build here is only a check that it compiles: to install it, it has to be signed (app/README.md).
+name: app
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  FLUTTER: 3.50.4
+jobs:
+  android-and-page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git clone -q --depth 1 -b $FLUTTER https://github.com/flutter/flutter.git $HOME/flutter
+          echo "$HOME/flutter/bin" >> $GITHUB_PATH
+      - run: flutter config --no-analytics && flutter pub get
+        working-directory: app
+      - run: flutter analyze && flutter test
+        working-directory: app
+      - run: flutter build web --release --no-web-resources-cdn
+        working-directory: app
+      - run: flutter build apk --debug
+        working-directory: app
+      - uses: actions/upload-artifact@v4
+        with: {name: page, path: app/build/web}
+      - uses: actions/upload-artifact@v4
+        with: {name: android-debug-apk, path: app/build/app/outputs/flutter-apk/app-debug.apk}
+  iphone:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git clone -q --depth 1 -b $FLUTTER https://github.com/flutter/flutter.git $HOME/flutter
+          echo "$HOME/flutter/bin" >> $GITHUB_PATH
+      - run: flutter config --no-analytics && flutter pub get && flutter build ios --release --no-codesign
+        working-directory: app

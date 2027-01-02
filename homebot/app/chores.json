@@ -1,0 +1,3 @@
+[
+  {"id": "clear_floor", "title": "Clear the floor", "icon": "floor", "task": "clear_floor", "minutes": 25, "wh": 50, "by": "room"}
+]

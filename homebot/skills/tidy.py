@@ -190,9 +190,10 @@ def survey_loose(ctx: Context, on: str = "floor", save_as: str = "to_pick", belo
     if E:
         E.survey()
     memory = ctx.memory.setdefault("found_at", {})
+    leave = ctx.memory.get("leave_alone", lambda i: False)  # things the person wants the robot to work around
     for i in ctx.world.loose_objects():
         P = ctx.world.surface_points(i)
-        if P[:, 2].min() > below or is_home(ctx, i):
+        if P[:, 2].min() > below or is_home(ctx, i) or leave(i):
             continue
         found.append(i)
         if i not in memory:

@@ -1065,7 +1065,7 @@ class AhaRobotSim(Robot):
                 extra = float(np.hypot(*(d.actuator_force[aid[:2]] - mass * dv[:2] / dt)))
                 twist = abs(float(d.actuator_force[aid[2]]) - inertia * dv[2] / dt) * self.bump_force / BUMP_TWIST
                 self.felt = max(getattr(self, "felt", 0.0), extra, twist)
-                pushed = pushed + dt if max(extra, twist) > self.bump_force else 0.0
+                pushed = pushed + dt if max(extra, twist) > self.bump_force and (self.ctrl.link is None or self.ctrl.link.scale == 1.0) else 0.0  # braking for a pause isn't a bump
                 if pushed > 0.04:
                     why = "bumped"
                     break

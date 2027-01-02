@@ -1,0 +1,279 @@
+/// What the app knows of the robot, and the line to its hub (homebot/app/hub.py has the other end).
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+/// The floor in squares, packed by rows; row 0 has the lowest y.
+class FloorGrid {
+  FloorGrid(Map<String, dynamic> j)
+      : cell = (j['cell'] as num).toDouble(),
+        x0 = (j['x0'] as num).toDouble(),
+        y0 = (j['y0'] as num).toDouble(),
+        w = j['w'] as int,
+        h = j['h'] as int,
+        cells = _unpack(j['runs'] as List, (j['w'] as int) * (j['h'] as int));
+
+  static const unseen = 0, floor = 1, taken = 2, wall = 3;
+  final double cell, x0, y0;
+  final int w, h;
+  final Uint8List cells;
+
+  double get width => w * cell;
+  double get height => h * cell;
+
+  static Uint8List _unpack(List runs, int n) {
+    final out = Uint8List(n);
+    var at = 0;
+    for (var i = 0; i + 1 < runs.length; i += 2) {
+      final to = math.min(n, at + (runs[i + 1] as int));
+      out.fillRange(at, to, runs[i] as int);
+      at = to;
+    }
+    return out;
+  }
+}
+
+class Thing {
+  Thing(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        name = j['name'] as String,
+        x = (j['pos'][0] as num).toDouble(),
+        y = (j['pos'][1] as num).toDouble(),
+        length = (j['size'][0] as num).toDouble(),
+        width = (j['size'][1] as num).toDouble(),
+        yaw = (j['yaw'] as num).toDouble(),
+        photo = j['photo'] == true,
+        seen = DateTime.fromMillisecondsSinceEpoch((j['seen'] as num).round() * 1000),
+        answer = j['answer'] as String?,
+        flags = [for (final f in j['flags'] as List) (chore: f['chore'] as String, why: f['why'] as String)];
+
+  final String id, name;
+  final double x, y, length, width, yaw;
+  final bool photo;
+  final DateTime seen;
+  final String? answer;
+  final List<({String chore, String why})> flags;
+  bool get waiting => flags.isNotEmpty;
+}
+
+class PathPoint {
+  PathPoint(List p)
+      : x = (p[0] as num).toDouble(),
+        y = (p[1] as num).toDouble(),
+        chore = p[4] as String;
+  final double x, y;
+  final String chore;
+}
+
+class Alert {
+  Alert(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        level = j['level'] as String,
+        text = j['text'] as String,
+        time = DateTime.fromMillisecondsSinceEpoch((j['time'] as num).round() * 1000),
+        x = (j['at'] as List?)?[0] == null ? null : (j['at'][0] as num).toDouble(),
+        y = (j['at'] as List?)?[1] == null ? null : (j['at'][1] as num).toDouble(),
+        over = j['over'] == true,
+        read = j['read'] == true;
+  final String id, level, text;
+  final DateTime time;
+  final double? x, y;
+  final bool over, read;
+}
+
+class Chore {
+  Chore(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        title = j['title'] as String,
+        icon = j['icon'] as String? ?? 'floor',
+        minutes = (j['minutes'] as num?)?.round(),
+        wh = (j['wh'] as num?)?.toDouble();
+  final String id, title, icon;
+  final int? minutes;
+  final double? wh;
+}
+
+/// What a command came to. `why` is for the person.
+typedef Answer = ({bool ok, String why, Map<String, dynamic> more});
+
+class Robot extends ChangeNotifier {
+  Robot(this.url, {this.connector});
+
+  final Uri url;
+  final WebSocketChannel Function(Uri)? connector;
+
+  // ---- what the hub last said
+  Map<String, dynamic> robot = const {};
+  Map<String, dynamic> hub = const {};
+  FloorGrid? map;
+  List<Thing> things = const [];
+  List<PathPoint> path = [];
+  List<Map<String, dynamic>> icons = const [];
+  List<Alert> alerts = const [];
+  List<Chore> chores = const [];
+  int pathVersion = 0, mapVersion = 0;
+
+  /// Whether the robot has been heard of within the last seconds.
+  bool reachable = false;
+  bool everReached = false;
+  DateTime? lostAt;
+
+  String get state => robot['state'] as String? ?? 'unknown';
+  int get battery => (robot['battery'] as num?)?.round() ?? 0;
+  bool get charging => robot['charging'] == true;
+  bool get busy => const ['starting', 'working', 'pausing', 'paused', 'resuming', 'aborting', 'putting down', 'going home'].contains(state);
+  List<double>? get at => (robot['at'] as List?)?.map((v) => (v as num).toDouble()).toList();
+  Map<String, dynamic> get held => robot['held'] as Map<String, dynamic>? ?? const {};
+  Chore? chore(String? id) => chores.where((c) => c.id == id).firstOrNull;
+  int get unread => alerts.where((a) => !a.read && !a.over).length;
+
+  WebSocketChannel? _ws;
+  StreamSubscription? _sub;
+  Timer? _beat;
+  final _heard = Stopwatch();
+  final _clock = Stopwatch()..start();
+  double? _hubAhead; // the hub's clock minus ours, s: at least this much
+  int _n = -1, _id = 0, _wait = 1;
+  bool _closed = false;
+  final Map<int, Completer<Answer>> _asked = {};
+
+  void start() {
+    _connect();
+    _beat = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_heard.elapsed.inSeconds >= 2) _post({'do': 'ping', 'id': ++_id});
+      if (reachable && _heard.elapsed.inMilliseconds > 6000) _lost();
+    });
+  }
+
+  @override
+  void dispose() {
+    _closed = true;
+    _beat?.cancel();
+    _sub?.cancel();
+    _ws?.sink.close();
+    super.dispose();
+  }
+
+  Future<void> _connect() async {
+    if (_closed) return;
+    try {
+      final ws = _ws = (connector ?? WebSocketChannel.connect)(url);
+      await ws.ready.timeout(const Duration(seconds: 5));
+      _wait = 1;
+      _sub = ws.stream.listen((m) => _hear(m as String), onDone: () => _again(ws), onError: (_) => _again(ws), cancelOnError: true);
+    } catch (_) {
+      _again(_ws);
+    }
+  }
+
+  void _again(WebSocketChannel? ws) {
+    if (_closed || ws != _ws) return;
+    _ws = null;
+    _sub?.cancel();
+    ws?.sink.close();
+    _lost();
+    Timer(Duration(seconds: _wait), _connect);
+    _wait = math.min(8, _wait * 2);
+  }
+
+  void _lost() {
+    for (final c in _asked.values) {
+      c.complete((ok: false, why: "The robot can't be reached", more: const <String, dynamic>{}));
+    }
+    _asked.clear();
+    if (reachable) lostAt = DateTime.now();
+    reachable = false;
+    if (!_closed) notifyListeners();
+    final ws = _ws;
+    if (ws != null && _heard.elapsed.inSeconds > 12) _again(ws);
+  }
+
+  void _post(Map<String, dynamic> m) {
+    try {
+      _ws?.sink.add(jsonEncode(m));
+    } catch (_) {
+      // the stream's end tells
+    }
+  }
+
+  /// The hub's clock, as far as we know: never ahead of it, so that an order is at most taken for too old.
+  double get _hubNow => _clock.elapsedMicroseconds / 1e6 + (_hubAhead ?? 0);
+
+  /// Ask the robot for something. It has done it only when the answer says so.
+  Future<Answer> ask(String what, [Map<String, dynamic> more = const {}]) async {
+    if (!reachable) return (ok: false, why: "The robot can't be reached", more: const <String, dynamic>{});
+    final id = ++_id, c = Completer<Answer>();
+    _asked[id] = c;
+    _post({'id': id, 'do': what, 'at': _hubNow, ...more});
+    return c.future.timeout(const Duration(seconds: 6), onTimeout: () {
+      _asked.remove(id);
+      return (ok: false, why: 'No answer from the robot. Look what it does before you press again', more: const <String, dynamic>{});
+    });
+  }
+
+  void _hear(String text) {
+    final j = jsonDecode(text) as Map<String, dynamic>;
+    _heard
+      ..reset()
+      ..start();
+    final now = (j['now'] as num?)?.toDouble();
+    if (now != null) {
+      final ahead = now - _clock.elapsedMicroseconds / 1e6;
+      // messages come late, never early: the largest difference is the nearest to the truth. A smaller clock is a hub that has restarted
+      if (_hubAhead == null || ahead > _hubAhead! || ahead < _hubAhead! - 30) _hubAhead = ahead;
+    }
+    if (!reachable) {
+      reachable = everReached = true;
+      notifyListeners();
+    }
+    if (j.containsKey('all')) {
+      _n = j['n'] as int;
+      (j['all'] as Map<String, dynamic>).forEach(_set);
+      notifyListeners();
+    } else if (j.containsKey('id')) {
+      _asked.remove(j['id'])?.complete((ok: j['ok'] == true, why: j['why'] as String? ?? '', more: j));
+    } else if (j.containsKey('n')) {
+      final n = j['n'] as int;
+      if (_n < 0 || n <= _n) return;
+      if (n != _n + 1) {
+        _n = -1; // something got lost
+        _post({'do': 'everything'});
+        return;
+      }
+      _n = n;
+      if (j.containsKey('set')) _set(j['set'] as String, j['v']);
+      if (j['add'] == 'path') {
+        path.addAll([for (final p in j['v'] as List) PathPoint(p as List)]);
+        pathVersion++;
+      }
+      notifyListeners();
+    }
+  }
+
+  void _set(String section, dynamic v) {
+    switch (section) {
+      case 'robot':
+        robot = v as Map<String, dynamic>;
+      case 'hub':
+        hub = v as Map<String, dynamic>;
+      case 'map':
+        map = v == null ? null : FloorGrid(v as Map<String, dynamic>);
+        mapVersion++;
+      case 'things':
+        things = [for (final t in v as List) Thing(t as Map<String, dynamic>)];
+      case 'path':
+        path = [for (final p in v['points'] as List) PathPoint(p as List)];
+        icons = [for (final i in v['icons'] as List) i as Map<String, dynamic>];
+        pathVersion++;
+      case 'alerts':
+        alerts = [for (final a in v as List) Alert(a as Map<String, dynamic>)];
+      case 'chores':
+        chores = [for (final c in v as List) Chore(c as Map<String, dynamic>)];
+    }
+  }
+}
