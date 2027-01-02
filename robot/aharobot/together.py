@@ -268,8 +268,11 @@ class Around:
         mine = np.isin(m.geom_bodyid, list(mine))
         solid = (m.geom_contype | m.geom_conaffinity) > 0
         plane = m.geom_type == mujoco.mjtGeom.mjGEOM_PLANE
-        self.pm.geom_contype[:] = solid & mine
-        self.pm.geom_conaffinity[:] = solid & ~mine & ~plane
+        self.pm.geom_contype[:] = np.where(solid & mine, 3, 0)  # 1 meets the rest of the world, 2 its own other parts
+        self.pm.geom_conaffinity[:] = np.where(solid & mine, 2, solid & ~mine & ~plane)
+        self.hand = {m.body(f"link_{s}{k}").id: s for s in "rl" for k in ("4", "5", "6", "7l", "7r")}  # one hand's links sit together by design
+        if held is not None:
+            self.hand |= {b: side for b in g.subtree(m, m.body(held).name)}
         self.pm.opt.enableflags &= ~int(mujoco.mjtEnableBit.mjENBL_SLEEP)
         self.mine = mine
         self.base = [m.joint(j).qposadr[0] for j in JOINTS]
@@ -299,6 +302,8 @@ class Around:
         mujoco.mj_collision(pm, pd)
         out, n = {}, pd.ncon
         for (a, b), dist in zip(pm.geom_bodyid[pd.contact.geom[:n]].tolist(), pd.contact.dist[:n].tolist()):
+            if a in self.hand and self.hand[a] == self.hand.get(b):
+                continue
             out[(a, b)] = min(dist, out.get((a, b), 9.0))
         return out
 

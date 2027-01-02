@@ -542,9 +542,12 @@ def pick(ctrl, env, it, t, tr):
         turned["mug"] = [a for a in (0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.57, -1.57)
                          if (g.rot_about(Z, a) @ grasp[1][:, 2]) @ handle > -0.5]
     ways_round = ((0.0,), turned[t]) if t in turned else ((0.0,),)
-    for seed, turns in [(k, a) for k in range(2) for a in ways_round]:  # second time: a longer search
+    searches = [(k, a, False) for k in range(2) for a in ways_round]  # second time: a longer search
+    if t == "bowl" and d.xmat[b][8] < 0:  # last resort: held at the steepest tilt, the bowl doesn't go onto the first shelf
+        searches.append((1, ways_round[0] + ways_round[1], True))
+    for seed, turns, steep in searches:
         if pl is None:  # a round dish can be held from other sides, if the front is out of reach
-            ways = tilted if t == "bowl" and d.xmat[b][8] < 0 else [(pre, grasp)]
+            ways = (tilted[:1] if steep else tilted[1:]) if t == "bowl" and d.xmat[b][8] < 0 else [(pre, grasp)]
             grips = [[(c + g.rot_about(Z, a) @ (p - c), g.rot_about(Z, a) @ R) for p, R in way] for way in ways for a in turns]
             pl = plan(ctrl, [[(p[0] + 0.12 * Z, p[1]), p, q, (q[0] + 0.15 * Z, q[1])] for p, q in grips], 2,
                       [it.name], stats, tries=1200 * (1 + 2 * seed), seed=seed)
