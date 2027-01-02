@@ -62,7 +62,7 @@ One motor for both arms would be cheaper. Read from the chores' code and a few r
 
 | One lift for both, and | What is lost |
 | --- | --- |
-| the left arm stays on its 45 cm post | Everything that two level hands do to one thing: the flexible sheet of the print bed, moving a chair, folding laundry, a garment laid into a drawer with two hands, big bowls |
+| the left arm stays on its post | Everything that two level hands do to one thing: the flexible sheet of the print bed, moving a chair, folding laundry, a garment laid into a drawer with two hands, big bowls |
 | no post, both arms level | The high shelves: shoulders end at 1.74 m instead of 2.19 m. Dishes go to shelves at 1.55 and 1.83 m, which were chosen for the high arm |
 
 Chores that use one hand at a time need neither, but the idle arm would rise and fall with the working one and have to stay clear of everything at each height.

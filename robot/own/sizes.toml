@@ -32,7 +32,7 @@ tilt_range = { v = [-75.0, 30.0], by = "base", why = "from looking level, up is 
 
 [arm]
 sensor_out = { v = 19.9, by = "arms", why = "touch sensors between carriage and arm: robot/cad/arm_sensor.py" }
-post_height = { v = 450.0, by = "arms", why = "the left arm stands this much higher on its carriage, for shelves up to 1.83 m (72 in)" }
+post_height = { v = 490.0, by = "arms", why = "the left arm stands this much higher on its carriage, for shelves up to 1.83 m (72 in). With 450 a bowl found no way onto that shelf: the lifts end 40 mm lower than the earlier robot's" }
 post_thick = { v = 25.4, by = "arms", why = "1 in square tubes, behind the left arm's plate" }
 plane_dz = { v = 0.0, by = "arms", why = "the middle of the upper arm, above the carriage plate's middle" }
 shoulder_out = { v = 60.0, by = "arms", why = "the shoulder's axis, out from the plate the arm is bolted to" }
