@@ -198,6 +198,11 @@ class SetDown:
 UP = 0.24  # m straight up out of the rack
 
 
+def rise(dz) -> np.ndarray:
+    """From a bowl's place to dz above it on its way in or out: the first 10 cm along its rim's plane if it's in a stand, or it would meet the bowl behind."""
+    return dz * Z - (min(dz, 0.10) / np.tan(np.radians(180 - P.STAND_TILT)) * Y if P.STAND_AT else 0.0)
+
+
 def take_out(ctrl, env, name, shape, notes, seed=0, kinds=("across", "rim", "foot")):
     """Any grip that the hand has room for and that the arm can go on with, one kind after the other."""
     m, d, S = env.model, env.data, fs.S
@@ -221,7 +226,7 @@ def take_out(ctrl, env, name, shape, notes, seed=0, kinds=("across", "rim", "foo
             continue
         o = mine[0][4]
         g.set_gripper(ctrl, S, o)  # so that the plan is checked with the fingers this far apart
-        options = [[(q - 0.10 * Q[:, 2] + 0.12 * Z, Q), (q - 0.10 * Q[:, 2], Q), (q, Q), (q + UP * Z, Q)] for q, Q, *_ in mine]
+        options = [[(q - 0.10 * Q[:, 2] + 0.12 * Z, Q), (q - 0.10 * Q[:, 2], Q), (q, Q), *([(q + rise(0.10), Q)] if P.STAND_AT else []), (q + rise(UP), Q)] for q, Q, *_ in mine]
         for ignore in ([name], [i.name for i in env.layout.to_unload]):
             pl = fs.plan(ctrl, options, 2, ignore, stats := {}, tries=1500, anywhere=True, seed=seed,
                          accept=(lambda base, qs, opt: opt % 2 == 0) if kind != "foot" else None)
@@ -245,7 +250,8 @@ def take_out(ctrl, env, name, shape, notes, seed=0, kinds=("across", "rim", "foo
             g.close_gripper(ctrl, S)
             stage = "fingers not both on it"
             if g.holding(m, d, S, name):
-                fs.go(ctrl, qs[3], 2.5)
+                for q in qs[3:]:
+                    fs.go(ctrl, q, 2.5 / len(qs[3:]))
                 ctrl.run(0.3)
                 stage = "held" if g.holding(m, d, S, name) and d.xpos[b][2] > z0 + UP - 0.10 else "slipped while lifting"
         notes.append(f"{kind}: {len(mine)} clear, {stage}")
@@ -348,7 +354,7 @@ def to_counter(ctrl, env, name, notes):
     return turn_up(ctrl, env, name, notes) if done == "on counter" and d.xmat[b][8] < 0 else done
 
 
-TURN_AT_Y = 0.045  # m from the counter's front edge to the bowl's middle, so that the hand can come from below the edge
+TURN_AT_Y = 0.040  # m from the counter's front edge to the bowl's middle, so that the hand can come from below the edge. Worked from 36 to 45 mm, not from 47
 
 
 def turn_up(ctrl, env, name, notes) -> str:
@@ -544,6 +550,35 @@ def touched(m, d, name) -> list:
     return sorted(f"{a} on {b}" for a, b in pairs if mine(a) != mine(b))[:5]
 
 
+def about_rim(shape, t, t2, h):
+    """How far the bowl's origin moves when it is turned from tilt t to t2 about the rim's lowest point."""
+    def low(t):  # from the origin
+        R, a = P.attitude(t, h), np.linspace(0, 2 * np.pi, 361)
+        ring = np.c_[shape.ro[-1] * np.cos(a), shape.ro[-1] * np.sin(a), np.full(361, shape.h)] @ R.T
+        return ring[ring[:, 2].argmin()]
+    return low(t) - low(t2)
+
+
+def seats_in_stand(chk, k, shape, o, t, h, x, y) -> dict:
+    """{tilt: the bowl's place} for the tilts at which it can slide down to its rest in the stand at x, y. The other bowls are taken away: it slides in past them."""
+    m, d, b = chk.m, chk.d, chk.m.body(f"bowl_{k}").id
+    for j in range(chk.n):
+        P.put(m, d, j, np.array([3.0 + j, 3.0, 1.0]), np.eye(3))
+    P.put(m, d, k, P.lower(m, d, k, o[:2] + [x, y], R := P.attitude(t, h), shape.h, o[2] + 0.30), R)
+    P.run(m, d, 1.0)  # it finds its own place
+    rest, R = P.pose(m, d, k)
+    out, least = {}, {}
+    for t2 in (t, t + 3, t - 3, t + 6, t - 6):
+        p = rest + about_rim(shape, P.tilt_of(R), t2, h)
+        for up in np.arange(0.001, 0.04, 0.002):  # up along the stand's slope until it's free; it slides, so a light touch is fine
+            P.put(m, d, k, p + rise(up), P.attitude(t2, h))
+            mujoco.mj_fwdPosition(m, d)
+            if not P.touches(m, d, b, tol=0.0015):
+                break
+        out[t2], least[t2] = p + rise(up), up
+    return {t2: p for t2, p in out.items() if least[t2] < 0.01} or {min(least, key=least.get): out[min(least, key=least.get)]}
+
+
 def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     """The low arm takes a bowl that stands the right way up on the counter and puts it in the rack at `spot`
     (tilt, heading, x, y), with a grip that the hand has room for there, so that it can let go and later take it out again."""
@@ -556,39 +591,95 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     for j in range(chk.n):
         if j != k:
             P.put(chk.m, chk.d, j, *P.pose(m, d, j))
-    grips, aim = [], t
-    for margin, more in [(mg, da) for mg in (0.008, 0.004) for da in ((0, 6, -6) if P.STAND_AT else (0, -7, 7, -14))]:  # a little further over or less, if the hand needs it
-        t = aim + more
+    ways, aim = [], t  # (tilt, place, attitude, grips that the hand has room for)
+    seats = seats_in_stand(chk, k, shape, o, t, h, x, y) if P.STAND_AT else {}
+    near = [t for t in seats if t > P.STAND_TILT - 3.5] if seed < 1 else []
+    near = near or list(seats)  # let go much more upright than it rests, a bowl can roll out on a finger that sticks
+    for margin, t in [(mg, t) for mg in (0.008, 0.004) for t in (near if P.STAND_AT else (aim, aim - 7, aim + 7, aim - 14))]:  # a little further over or less, if the hand needs it
         R = P.attitude(t, h)
-        p = P.lower(chk.m, chk.d, k, o[:2] + [x, y], R, shape.h, o[2] + 0.30)
+        if P.STAND_AT:
+            for j in range(chk.n):
+                P.put(chk.m, chk.d, j, np.array([3.0 + j, 3.0, 1.0]), np.eye(3))
+            p = seats[t]
+        else:
+            p = P.lower(chk.m, chk.d, k, o[:2] + [x, y], R, shape.h, o[2] + 0.30)
+        for j in range(chk.n):
+            if j != k:
+                P.put(chk.m, chk.d, j, *P.pose(m, d, j))
         if p is None:
             continue
         P.put(chk.m, chk.d, k, p, R)
         mujoco.mj_forward(chk.m, chk.d)
-        grips = [q for q in P.clear_grips(chk.m, chk.d, chk.hand, k, shape, margin=margin) if q[3] != "foot"]
-        grips = [q for q in grips if any(env.set_down(*in_bowl(p, R, q[0], q[1] @ F)) for F in (np.eye(3), FLIP))]
+        rims = [dict(n=72, depth=u, lean=tuple(range(-90, 91, 10))) for u in ((0.020, 0.014) if seed else (0.020,))] if P.STAND_AT else [None]
+        grips = [q for rim in rims for q in P.clear_grips(chk.m, chk.d, chk.hand, k, shape, margin=margin, rim=rim) if q[3] != "foot"]
+        grips = [q for q in grips if (name, q[2], q[3]) not in env.no_way]  # held like that it had no way in
         if grips:
-            break
-    if not grips:
-        return "no grip that works on the counter and in the rack"
+            ways.append((t, p, R, grips))
+            if not P.STAND_AT or margin == 0.004:
+                break
     p0, R0 = d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
-    options, keep = [], []
-    for q, Q, *_, op in grips:
-        for F in (np.eye(3), FLIP):
-            rel = in_bowl(p, R, q, Q @ F)
-            if not env.set_down(*rel):
-                continue
-            for a in np.arange(12) * np.pi / 6:  # round bowl: any way round on the counter
-                T = R0 @ g.rot_about(Z, a)
-                q1, Q1 = p0 + T @ rel[0], T @ rel[1]
-                if Q1[2, 2] < -0.1:
-                    options.append([(q1 - 0.10 * Q1[:, 2] + 0.16 * Z, Q1), (q1 - 0.10 * Q1[:, 2], Q1), (q1 - 0.05 * Q1[:, 2], Q1), (q1 - 0.02 * Q1[:, 2], Q1), (q1, Q1), (q1 + 0.15 * Z, Q1)])
-                    keep.append((q, Q @ F, op))
+    options, keep, which = [], [], []
+    for way in ways:
+        t, p, R, grips = way
+        for grip in grips:
+            q, Q, *_, op = grip
+            for F in (np.eye(3), FLIP):
+                rel = in_bowl(p, R, q, Q @ F)
+                if not env.set_down(*rel):
+                    continue
+                for a in np.arange(12) * np.pi / 6:  # round bowl: any way round on the counter
+                    T = R0 @ g.rot_about(Z, a)
+                    q1, Q1 = p0 + T @ rel[0], T @ rel[1]
+                    if Q1[2, 2] < -0.1:
+                        options.append([(q1 - 0.10 * Q1[:, 2] + 0.16 * Z, Q1), (q1 - 0.10 * Q1[:, 2], Q1), (q1 - 0.05 * Q1[:, 2], Q1), (q1 - 0.02 * Q1[:, 2], Q1), (q1, Q1), (q1 + 0.15 * Z, Q1)])
+                        keep.append((q, Q @ F, op))
+                        which.append((grip, way, F[0, 0]))
     if not options:
-        return "no grip that works on the counter and in the rack"
+        return "no way in" if P.STAND_AT and seed < 1 else "no grip that works on the counter and in the rack"
     op = keep[0][2]
+    d2, known = mujoco.MjData(m), {}
+    c2 = al.Controller(m, d2)
+
+    def fits(opt) -> bool:
+        """Can the arm still bring the bowl to its place, held as it was picked and also once it has swung in slippery fingers until its middle hangs under the pinch?"""
+        q, Q = options[opt // 2][4]
+        grip, (t, *_), flip = which[opt // 2]
+        key = t, *grip[0], grip[2], grip[3], flip  # the same whichever way round the bowl stands on the counter
+        if key not in known:
+            jaw, v = Q[:, 1], p0 + shape.h / 2 * R0[:, 2] - q
+            v, down = v - (v @ jaw) * jaw, -Z + jaw[2] * jaw
+            rng = np.random.default_rng(0)
+
+            def reaches(a) -> bool:
+                T = g.rot_about(jaw, a)
+                rel = Q.T @ (T @ (p0 - q)), Q.T @ T @ R0
+                for i in range(72):
+                    t1 = near[i // 24 % len(near)]
+                    at, Q1 = g.tcp_for_item(rel, seats[t1] + rise(0.006), P.attitude(t1, h) @ g.rot_about(Z, i * np.pi / 12))
+                    if Q1[2, 2] > -P.STEEPEST:
+                        continue
+                    d2.qpos[:] = d.qpos
+                    b_, err, good = fs.base_arm_ik(c2, d2, at, Q1, rng, iters=80, anywhere=True)
+                    if err < 0.004 and good and not al.chassis_blocked(*b_[:3]):
+                        return True
+                return False
+
+            known[key] = reaches(np.arctan2(np.cross(v, down) @ jaw, v @ down)) and reaches(0.0)
+        return known[key]
+
+    if P.STAND_AT:  # first find some grips that work in the rack, then how to take the bowl like that
+        good = []
+        for i in np.random.default_rng(seed).permutation(len(which)):
+            if fits(2 * i):
+                good.append(i)
+            if sum(known.values()) == 6:
+                break
+        notes.append(f"in: {sum(known.values())} of {len(known)} grips tried reach the stand")
+        if not good:
+            return "no way in"
+        options, keep, which = [options[i] for i in good], [keep[i] for i in good], [which[i] for i in good]
     g.set_gripper(ctrl, S, op)
-    pl = fs.plan(ctrl, options, 4, [], stats := {}, tries=3000, anywhere=True, seed=seed, accept=lambda base, qs, opt: opt % 2 == 0)  # not ignoring the bowl: the arm is low here
+    pl = fs.plan(ctrl, options, 4, [], stats := {}, tries=3000, anywhere=True, seed=seed, cost=[max(0.0, P.STAND_TILT - w[1][0]) if P.STAND_AT else 0.0 for w in which for _ in range(2)], accept=lambda base, qs, opt: opt % 2 == 0 and (not P.STAND_AT or fits(opt)))  # not ignoring the bowl: the arm is low here
     if pl is None:
         notes.append(f"in: no pose picks it {dict(sorted(stats.items(), key=lambda kv: -kv[1])[:4])}")
         return "plan pick (loading)"
@@ -599,6 +690,7 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     g.drive_base(ctrl, *base, clear_y=clear, keep_out=al.chassis_blocked)
     for q, s in zip(qs[:5], (0.5, 1.0, 0.8, 0.6, 0.6)):
         fs.go(ctrl, q, s)
+    (grip, (t, p, R, grips), _), picked = which[opt // 2], qs
     miss = np.linalg.norm(g.tcp_pose(m, d, S)[0] - options[opt // 2][4][0])
     moved = np.linalg.norm(d.xpos[b] - p0)
     g.close_gripper(ctrl, S)
@@ -607,28 +699,44 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     notes.append(f"in: hand {miss * 1000:.0f} mm off, bowl pushed {moved * 1000:.0f} mm, {'closed on it' if was else 'not on it'}")
     if not g.holding(m, d, S, name):
         return "not held (loading)"
-    for again in range(3):
+    last = 4
+    for again in range(last + 1):
         options, turned, cost = [], [], []
         rel = g.grasp_transform(m, d, S, name)  # it has swung in the pinch, so any way round that the arm can reach will do
-        for lean in np.radians([0, 5, -5, -10] if P.STAND_AT else [0, 10, -10]):
-            if P.STAND_AT and not -8 <= t + np.degrees(lean) - P.STAND_TILT <= 6:
-                continue  # let go too upright, a bowl rolls back out of the stand
+        for t2 in (near if seed < 2 and again == 0 else seats) if P.STAND_AT else (t, t + 10, t - 10):
             for a in np.arange(24) * np.pi / 12:
-                iR = P.attitude(t + np.degrees(lean), h) @ g.rot_about(Z, a)
-                poses = [g.tcp_for_item(rel, p + dz * Z, iR) for dz in (UP + 0.02, 0.10, 0.006)]
+                iR = P.attitude(t2, h) @ g.rot_about(Z, a)
+                there = seats[t2] if P.STAND_AT else p
+                poses = [g.tcp_for_item(rel, there + rise(dz), iR) for dz in (UP + 0.02, 0.10, 0.006)]
                 if poses[-1][1][2, 2] < -P.STEEPEST:
                     options.append([*poses, (poses[-1][0] - 0.10 * poses[-1][1][:, 2], poses[-1][1])])
-                    turned.append(iR)
-                    cost.append(0 if lean == 0 else 1.5)  # rad of arm travel
+                    turned.append((there, iR))
+                    cost.append(max(0.0, P.STAND_TILT - t2) if P.STAND_AT else 0 if t2 == t else 1.5)  # rad of arm travel
         if not options:
             return "the hand would point up (loading)"
-        for need in (ROOM, 0.01, -1.0):
-            roomy = lambda base, qs, opt, need=need: room(ctrl, base, qs[1:3]) > need  # noqa: E731
-            pl = fs.plan(ctrl, options, 2, [name], stats := {}, held=True, tries=4000, may_turn=True, anywhere=True, accept=roomy, cost=cost, seed=seed + again)
-            if pl:
+        tight = []
+
+        def roomy(base, qs, opt):
+            tight.append((free := room(ctrl, base, qs[1:3]), base.copy(), [None if q is None else q.copy() for q in qs], opt))
+            return free > ROOM
+
+        for tries in (1200, 3000) if seed >= 2 or again else (1200,):  # at first rather hold it another way; the second time only if an arm can hold it there at all
+            pl = fs.plan(ctrl, options, 2, [name], stats := {}, held=True, tries=tries, may_turn=True, anywhere=True, accept=roomy, cost=cost, seed=seed + 10 * again + tries)
+            if pl or tight or stats.get("no reach", 0) > 0.995 * tries:
                 break
+        if pl is None and tight:  # none with that much room: the one with most
+            pl = max(tight, key=lambda f: f[0])[1:]
         if pl is None:
             notes.append(f"in: no pose puts it in {dict(sorted(stats.items(), key=lambda kv: -kv[1])[:4])}")
+            if again == 0:  # back onto the counter, to hold it another way
+                env.no_way |= {(name, q[2], q[3]) for q in grips if q[3] == grip[3] and abs(q[2] - grip[2]) < 16}
+                fs.go(ctrl, picked[4], 1.5)
+                g.open_slowly(ctrl, S, op)
+                for q in picked[3:0:-1]:
+                    fs.go(ctrl, q, 0.6)
+                fs.go(ctrl, picked[0], 1.0)
+                ctrl.run(0.5)
+                return "no way in"
             return "plan putting in"
         base, qs, opt = pl
         g.drive_base(ctrl, base[0], clear, base[2], speed=0.10, clear_y=clear, keep_out=al.chassis_blocked)
@@ -641,21 +749,25 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
         ctrl.run(0.3)
         d2 = mujoco.MjData(m)  # what the hand is off by, and how the bowl hangs now: correct both on the way down
         mujoco.mj_copyData(d2, m, d)
-        off = g.tcp_pose(m, d, S)[0] - options[opt][1][0]
-        q2, Q2 = g.tcp_for_item(g.grasp_transform(m, d, S, name), p + 0.006 * Z, turned[opt])
-        goal = q2 - off, Q2
+        at, turn = g.tcp_pose(m, d, S)
+        off, turn = at - options[opt][1][0], turn @ options[opt][1][1].T
+        q2, Q2 = g.tcp_for_item(g.grasp_transform(m, d, S, name), turned[opt][0] + 0.001 * Z, turned[opt][1])
+        goal = q2 - off, turn.T @ Q2
         path = fs.follow(al.Controller(m, d2), d2, qs[1], goal)
         free = room(ctrl, base, path[-1:]) if path else -1.0
-        if free > 0.008:
-            break
-        if again < 2:  # the bowl has swung in the fingers, and straightening it would turn the hand into the rack: plan anew from how it hangs
-            fs.go(ctrl, qs[0], 1.0)
-            g.drive_base(ctrl, base[0], clear, base[2], speed=0.10, clear_y=None)
-    fs.go(ctrl, path[-1] if path else qs[2], 1.8)
-    notes.append(f"in: hand {1000 * np.linalg.norm(off):.0f} mm off above the rack, {f'corrected, {1000 * free:.0f} mm from the rack' if path else 'not corrected'}")
-    was = P.tilt_of(d.xmat[b].reshape(3, 3)), 1000 * (d.xpos[b] - p)
-    if np.linalg.norm(was[1]) > 15:
-        notes.append(f"in: stopped by {touched(m, d, name)}")
+        if free > 0.008 or again == last:
+            fs.go(ctrl, path[-1] if path else qs[2], 1.8)
+            notes.append(f"in: hand {1000 * np.linalg.norm(off):.0f} mm and {np.degrees(np.arccos(np.clip((np.trace(turn) - 1) / 2, -1, 1))):.0f} deg off above the rack, {f'corrected, {1000 * free:.0f} mm from the rack' if path else 'not corrected'}")
+            was = P.tilt_of(d.xmat[b].reshape(3, 3)), 1000 * (d.xpos[b] - turned[opt][0])
+            there = np.linalg.norm(was[1]) < 14
+            if not there:
+                notes.append(f"in: {np.linalg.norm(was[1]):.0f} mm from its place, stopped by {touched(m, d, name)}")
+            if there or again == last or not g.holding(m, d, S, name):
+                break
+            fs.go(ctrl, qs[1], 1.0)
+        # the bowl has swung in the fingers, and straightening it would turn the hand into the rack, or something was in the way: plan anew from how it hangs
+        fs.go(ctrl, qs[0], 1.0)
+        g.drive_base(ctrl, base[0], clear, base[2], speed=0.10, clear_y=None)
     g.open_slowly(ctrl, S, min(op + 0.004, al.hand_open(m)), seconds=1.5)
     ctrl.run(0.5)
     then = P.tilt_of(d.xmat[b].reshape(3, 3))
@@ -663,9 +775,48 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     notes.append(f"in: hand leaves along the wall: {off_rim}")
     fs.go(ctrl, qs[3], 1.5 if off_rim else 2.5)
     ctrl.run(0.8)
-    notes.append(f"in: aimed at {t}, tilt {was[0]:.0f} and off by {was[1].round().astype(int).tolist()} mm before letting go, "
+    notes.append(f"in: aimed at {P.tilt_of(turned[opt][1]):.0f}, tilt {was[0]:.0f} and off by {was[1].round().astype(int).tolist()} mm before letting go, "
                  f"{then:.0f} after, {P.tilt_of(d.xmat[b].reshape(3, 3)):.0f} with the hand away")
     return "in"
+
+
+class Loader:
+    """Puts bowls in their stands as part of a whole load (sim/dishwasher_loading/scripts/full_load.py --stand)."""
+
+    def __init__(self, ctrl, env, robot, bowl, hand, n):
+        kept = scene.CAB_Z
+        env.check, env.failed, env.no_way, env.hand, env.robot = HandCheck(bowl, hand, n), {}, set(), hand, robot
+        scene.CAB_Z = kept
+        self.ctrl, self.env, self.robot, self.shape = ctrl, env, robot, P.Shape(bowl)
+        env.set_down = SetDown(ctrl)
+        m = ctrl.m
+        servo = lambda: [(m.actuator(f"{s}_gripper").gainprm.copy(), m.actuator(f"{s}_gripper").biasprm.copy()) for s in "rl"]  # noqa: E731
+        self.soft = servo()
+        press(m)
+        self.firm = servo()
+        self._servo(self.soft)
+
+    def _servo(self, v):
+        for s, (gain, bias) in zip("rl", v):
+            a = self.ctrl.m.actuator(f"{s}_gripper")
+            a.gainprm[:], a.biasprm[:] = gain, bias
+
+    def put(self, name) -> tuple[str, list]:
+        """Takes bowl_k from the counter to stand k."""
+        k, notes, planner = int(name[-1]), [], self.ctrl.planner
+        uo.use_arm("r")
+        self._servo(self.firm)
+        self.ctrl.planner = None
+        try:
+            for again in range(4):
+                stage = put_in(self.ctrl, self.env, name, self.shape, (P.STAND_TILT, STANDS[k][0], *P.stand_spot(self.shape, *STANDS[k])), notes, again)
+                if not stage.startswith(("plan pick", "not held", "no way in")):
+                    break
+            uo.rest(self.ctrl, self.robot, "r")
+        finally:
+            self.ctrl.planner = planner
+            self._servo(self.soft)
+        return stage, notes
 
 
 def on_tines(env, k, shape, xy) -> float:
@@ -687,7 +838,7 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
     P.STAND_AT = STANDS if place == "stand" else ()
     env, shape = build(robot, bowl, seed, spots := starts(bowl, place, seed), hand, not load, {"plates": 0.05, "stand": 0.06}.get(place, -0.10))
     n = len(spots)
-    env.check, env.hook, env.hand, env.failed = HandCheck(bowl, hand, n), None, hand, {}
+    env.check, env.hook, env.hand, env.failed, env.no_way = HandCheck(bowl, hand, n), None, hand, {}, set()
     env.robot, env.high_hand = robot, "stock" if hand == "wide_low" else hand
     env.check_high = env.check if env.high_hand == hand else HandCheck(bowl, env.high_hand, n)
     m, d = env.model, env.data
@@ -762,9 +913,9 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
                     if stage != "side pick":
                         break
                     uo.rest(ctrl, robot, "r")
-            for again in range(2 if place != "down" else 0):
+            for again in range(4 if place != "down" else 0):
                 stage = put_in(ctrl, env, f"bowl_{k}", shape, spot, notes, again)
-                if not stage.startswith(("no grip", "plan pick", "not held")):
+                if not stage.startswith(("plan pick", "not held", "no way in")):
                     break
             uo.rest(ctrl, robot, "r")
             q, Rk = real(k)

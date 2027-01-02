@@ -35,6 +35,7 @@ import numpy as np
 from aharobot_utils import GRIPPER, GRIPPER_OPEN, Controller  # noqa: F401
 
 sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
+import hands  # noqa: E402
 from compute import job  # noqa: E402  (the heavy searches may run on another computer: robot/compute)
 
 FINGERS = {s: (f"link_{s}7l", f"link_{s}7r") for s in "rl"}
@@ -458,6 +459,97 @@ def base_path(start, x, y, yaw, clear_y: float | None = -1.0, keep_out=None):
     return None
 
 
+def hands_up(ctrl: Controller, far: float, to=None, held=()):
+    """Before a drive of `far` metres: if a hand, or what it holds, is low and out beyond the bumper, the base would have to creep
+    (hands.py). Lifts straight up first if that is quicker and nothing is in the way. to: the base pose where it goes down again,
+    with hands_down(); that takes time too, and needs 1 cm of room all the way down. Where the fingers drive in around something
+    there isn't, and they stay low and creep. Returns {side: joint targets} to go back to, or None if nothing was lifted."""
+    if not hands.RULE:
+        return None
+    m, d, H = ctrl.m, ctrl.d, hands.of(ctrl.m)
+    held = H.held(d) | {m.body(b).id if isinstance(b, str) else b for b in held}
+    base = d.qpos[H.base].copy()
+    if H.touching(d, {int(m.body_rootid[b]) for b in held}):  # it has hold of a drawer, or leans on something
+        return None
+    now, go = {s: np.array([d.ctrl[a] for a in ctrl.aids[s]]) for s in "rl"}, {}
+    geom, both = H.geoms(held), H.most(d, held) < hands.lim.HAND_OUT
+    at = m.geom_bodyid[geom]
+    mine = {s: np.array([m.body(int(b)).name.startswith(f"link_{s}") for b in at]) for s in "rl"}
+    for s in "rl":  # what each hand holds goes with it
+        root = {int(m.body_rootid[b]) for b in held if both or np.linalg.norm(d.xpos[b] - tcp_pose(m, d, s)[0]) < np.linalg.norm(d.xpos[b] - tcp_pose(m, d, "l" if s == "r" else "r")[0])}
+        mine[s] |= np.isin(m.body_rootid[at], list(root))
+    c = H.corners(d, held)
+    for s in "rl":
+        p = c[mine[s]].reshape(-1, 3)
+        bad = H.is_out(p, base)
+        if bad.any():
+            go[s] = hands.lim.LOW + 0.01 - float(p[bad, 2].min())
+    if not go:
+        return None
+    if both:
+        go = dict.fromkeys("rl", max(go.values()))
+    by = max(go.values())
+    secs = max(0.6, by / 0.2)
+    if far / H.most(d, held) < (1 if to is None else 2) * secs + far / 0.3 or any(now[s][0] + u > m.jnt_range[ctrl.jids[s][0], 1] for s, u in go.items()):
+        return None
+    d2, free = mujoco.MjData(m), [m.jnt_qposadr[m.body_jntadr[m.body_rootid[b]]] for b in held]
+    ours = np.zeros(m.ngeom, bool)
+    ours[geom] = True
+    b0, margin = base, m.geom_margin.copy()
+
+    def touched(k, there):
+        """What the hands and what they hold are on, 2k cm up, with the base here or there."""
+        d2.qpos[:] = d.qpos
+        for s, u in go.items():
+            d2.qpos[ctrl.qadr[s][0]] += min(u, 0.02 * k)
+        for a in free:
+            d2.qpos[a + 2] += min(by, 0.02 * k)
+        if there is not None:
+            turn = there[2] - b0[2]
+            c, s, q = np.cos(turn), np.sin(turn), np.zeros(4)
+            d2.qpos[H.base] = there
+            for a in free:
+                x, y = d.qpos[a:a + 2] - b0[:2]
+                d2.qpos[a:a + 2] = there[0] + c * x - s * y, there[1] + s * x + c * y
+                mujoco.mju_mulQuat(q, np.array([np.cos(turn / 2), 0, 0, np.sin(turn / 2)]), d.qpos[a + 3:a + 7])
+                d2.qpos[a + 3:a + 7] = q
+        mujoco.mj_kinematics(m, d2)
+        mujoco.mj_collision(m, d2)
+        return {(int(a), int(b)) for a, b in d2.contact.geom[:d2.ncon] if ours[a] != ours[b]}
+
+    ks = range(int(np.ceil(by / 0.02)) + 1)
+    before = touched(0, None)
+    if any(touched(k, None) - before for k in ks):
+        return None
+    if to is not None:
+        own = {(a, b) for a, b in before if m.body_rootid[m.geom_bodyid[a]] == H.root and m.body_rootid[m.geom_bodyid[b]] == H.root}
+        m.geom_margin[geom] = 0.01
+        try:
+            if any(p for k in ks for p in touched(k, to) - own if m.body_rootid[m.geom_bodyid[p[0]]] != H.root or m.body_rootid[m.geom_bodyid[p[1]]] != H.root):
+                return None
+        finally:
+            m.geom_margin[:] = margin
+    n = max(1, int(secs / 0.02))
+    for k in range(1, n + 1):
+        f = 0.5 - 0.5 * np.cos(np.pi * k / n)
+        for s, u in go.items():
+            d.ctrl[ctrl.aids[s][0]] = now[s][0] + f * u
+        ctrl.run(0.02)
+    return {s: now[s] for s in go}
+
+
+def hands_down(ctrl: Controller, was):
+    """Back to where hands_up() started."""
+    if was:
+        now = {s: float(ctrl.d.ctrl[ctrl.aids[s][0]]) for s in was}
+        n = max(1, int(max(0.6, max(now[s] - q[0] for s, q in was.items()) / 0.2) / 0.02))
+        for k in range(1, n + 1):
+            f = 0.5 - 0.5 * np.cos(np.pi * k / n)
+            for s, q in was.items():
+                ctrl.d.ctrl[ctrl.aids[s][0]] = now[s] + f * (q[0] - now[s])
+            ctrl.run(0.02)
+
+
 def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=0.4, settle=0.3,
                accel=0.5, yaw_accel=1.5, keep_out=None):
     """Drive the planar base to (x, y, yaw); via (·, clear_y) waypoints when clear_y is set.
@@ -474,6 +566,12 @@ def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=
     ctrl.path_blocked = pts is None  # for this drive only (it used to stay set for later drives)
     if pts is None:  # nothing clear: fall back to the default ordering, and say so
         pts = base_path(start, x, y, yaw, clear_y)
+    at, far = start, 0.0
+    for p in pts:
+        to = (p[0], p[1], at[2] if p[2] is None else p[2])
+        far += np.hypot(to[0] - at[0], to[1] - at[1]) + 0.5 * abs((to[2] - at[2] + np.pi) % (2 * np.pi) - np.pi)
+        at = to
+    was = hands_up(ctrl, far, at)
     aid = {j: m.actuator(j).id for j in ("base_x", "base_y", "base_yaw")}
     dt = m.opt.timestep
     v_prev = np.zeros(3)
@@ -481,7 +579,7 @@ def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=
         tyaw = q("base_yaw") if tyaw is None else tyaw
         # unwrap yaw target to the nearest equivalent angle
         tyaw = q("base_yaw") + (tyaw - q("base_yaw") + np.pi) % (2 * np.pi) - np.pi
-        for _ in range(int(15.0 / m.opt.timestep)):
+        for _ in range(int((15.0 if not hands.RULE else 15.0 + np.hypot(tx - q("base_x"), ty - q("base_y")) / hands.lim.HANDS_OUT) / m.opt.timestep)):
             e = np.array([tx - q("base_x"), ty - q("base_y"), tyaw - q("base_yaw")])
             if np.linalg.norm(e[:2]) < 0.004 and abs(e[2]) < 0.006:
                 break
@@ -493,6 +591,7 @@ def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=
             if n > vmax:
                 v[:2] *= vmax / n
             v[2] = np.clip(v[2], -min(1.0, np.sqrt(2 * yaw_accel * abs(e[2]))), min(1.0, np.sqrt(2 * yaw_accel * abs(e[2]))))
+            v *= hands.share_now(ctrl, v)
             dv = v - v_prev
             lim = np.array([accel, accel, yaw_accel]) * dt
             dv[:2] *= min(1.0, lim[0] / max(np.linalg.norm(dv[:2]), 1e-12))
@@ -505,9 +604,15 @@ def drive_base(ctrl: Controller, x, y, yaw, clear_y: float | None = -1.0, speed=
     for j in aid.values():
         d.ctrl[j] = 0.0
     ctrl.run(settle)
-    b = ctrl.belief
+    hands_down(ctrl, was)
+    look_on_arrival(ctrl, x, y, yaw, speed, settle)
+
+
+def look_on_arrival(ctrl: Controller, x, y, yaw, speed=0.4, settle=0.3):
+    """It has only come where its wheels say: look, if it has eyes for that, and make up for what that was off by."""
+    b, m, d = ctrl.belief, ctrl.m, ctrl.d
+    q = lambda j: d.qpos[m.joint(j).qposadr[0]]  # noqa: E731
     if b and b.eyes and not b.looking:
-        # it has only come where its wheels say: look, and make up for what that was off by
         b.looking = True
         try:
             if b.eyes(ctrl) and np.hypot(x - q("base_x"), y - q("base_y")) + 0.5 * abs(
