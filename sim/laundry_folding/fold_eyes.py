@@ -67,7 +67,7 @@ class Eyes:
         self.pose = {s: np.array(q) for s, q in self.pose.items()}
         self.scene = None
         self.new_table()
-        self.last, self.at = None, None
+        self.last, self.at, self.top = None, None, None
         # The robot laid the garment down itself, so it knows roughly which way the collar or waistband points
         a = fg.BASE_YAW[ep.kind] + (np.pi if ep.edge_out and ep.kind == "top_long" else 0.0)
         self.up = np.array([-np.sin(a), np.cos(a)])
@@ -160,7 +160,9 @@ class Eyes:
 
     def cloth(self):
         """World x, y and z of the cloth's upper side, one point per 4 mm inside the outline, as last seen."""
-        return upper_side(self.last.seen, self.high, self.scene.d.cam("head_cam").xpos, self.scene.z)
+        if self.top is None or self.top[0] is not self.last:  # once per picture: it takes 0.4 s, and plans ask for it many times
+            self.top = self.last, upper_side(self.last.seen, self.high, self.scene.d.cam("head_cam").xpos, self.scene.z)
+        return self.top[1].copy()
 
     def hanging(self, ep, xy, floor, r=0.05):
         """Cloth within r of `xy` that is higher than `floor`, in cells of 4 x 4 mm, in a picture taken with the hands where they are."""
