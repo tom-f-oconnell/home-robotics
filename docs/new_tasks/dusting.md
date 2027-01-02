@@ -63,9 +63,16 @@ With the robot as it is now, and the check that no two parts of it touch:
 | TV stand 1 | exact | 91% | 81% | 7 min | all pass |
 | Bookcase 0, all five shelves | exact | 85% | 75% | 8 min | coverage fails |
 | Dresser 0 | camera | 94% | 92% | 11 min | all pass |
-@@CAM@@
+| Dresser 23, new to it | camera | 96% | 88% | 9 min | pressed on a photo frame it saw 33 mm (1.3 in) off |
+| Dresser 24, new to it | camera | 92% | 90% | 10 min | all pass |
+| Dresser 25, new to it | camera | 92% | 88% | 11 min | the duster tipped out of its stand |
+@@CAM2@@
 
 - **The fix for dresser 22:** the robot set a clock aside, then had gripped it in a way in which it couldn't put it back. It now puts such a thing down and grips it another way. So that layout isn't a blind test any more.
+- **What layouts 23 and 25 led to.** The photo frame was one dark color all over, so that the camera step took its front edge for its foot: it now has a photo in it, as a real one does, and is found within 3 mm (0.12 in). The robot also
+  lifts its hand when something is under it that shouldn't be, looks for the duster's stand before putting the duster back (stepping back when the duster hides it), and the stand is 2 cm (0.8 in) wider, because squeezed fluff pushed the
+  duster out. The fluff is also damped more than before, which is a guess: nobody has measured how much real fluff springs back.
+- **Elbow:** in layout 31 the arm skipped 18 strokes because it started them with its elbow almost straight, which can then fold the wrong way. It now starts with the elbow bent.
 - **Bookshelves are the weak spot,** 57 to 93% a shelf. Between boards the arm has little room beside books and a plant.
 - **Whole room in one go** (layout 0): every thing ended where it stood, but the duster had turned 27 degrees in the hand from brushing against books, and fell on the way back to its stand. Since then it keeps 6 mm (0.24 in) more
   away from things, and it sets the duster back in its stand for a fresh grip once that has turned 8 degrees. The bookcase alone passes everything but coverage now. In that run the duster never turned that far, so the fresh grip itself

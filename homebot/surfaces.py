@@ -25,6 +25,9 @@ from dataclasses import dataclass, field
 import numpy as np
 
 
+BACK = 0.010  # m more room to the back of a shelf: a tip pressed against it turns the tool in the hand
+
+
 @dataclass
 class Top:
     name: str
@@ -134,7 +137,7 @@ class Cover:
             if "right" in top.closed:
                 ok &= ~(over & (q[:, 0] + r > hx - tool.room))
             if "back" in top.closed:
-                ok &= q[:, 1] + r < hy - tool.room
+                ok &= q[:, 1] + r < hy - tool.room - BACK * (top.ceiling is not None)
             for c, yaw, th in self._at:
                 if h - t < th.height + tool.room and h + t > th.low - tool.room:
                     ok &= _gap(self._into(q, c, yaw), th.half) > r + tool.room + th.room

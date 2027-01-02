@@ -277,7 +277,8 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
             break
         if avoid:
             own = closing_in(ctx.world.pose(item)[1])
-            cands = [c for c in cands if all(abs(np.sin(closing_in(c["R"], 1) - own - a)) > 0.7 for a in avoid)] or cands
+            good = [c for c in cands if c["cost"] < cands[0]["cost"] + 0.02]  # not for a grip near its edge, which tips it over
+            cands = [c for c in good if all(abs(np.sin(closing_in(c["R"], 1) - own - a)) > 0.7 for a in avoid)] or cands
         near = [c for c in cands if c["cost"] < cands[0]["cost"] + (0.02 if choosy else 0.08)][:10]
         stats = {}
         options = [{"xy": c["pos"][:2], "yaw": float(np.arctan2(c["R"][1, 1], c["R"][0, 1])), "z_low": c["pos"][2], "z_high": c["pos"][2] + 0.25,
@@ -306,6 +307,7 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
             was = ctx.world.pose(item)[0].copy()
             if not look(ctx, item).get(item) and getattr(ctx.world, "shifted", {}).get(item, 1.0) > 0.015:
                 # not seen now, and never seen twice in the same place: no reaching in on that
+                glances -= 1  # it has to be seen before the hand goes in
                 log.append({"why": "not seen from close by"})
                 ctx.note("not seen from close by", item=item)
                 continue
