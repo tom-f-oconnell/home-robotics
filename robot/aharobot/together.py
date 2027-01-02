@@ -270,14 +270,15 @@ class Around:
         plane = m.geom_type == mujoco.mjtGeom.mjGEOM_PLANE
         self.pm.geom_contype[:] = np.where(solid & mine, 3, 0)  # 1 meets the rest of the world, 2 its own other parts
         self.pm.geom_conaffinity[:] = np.where(solid & mine, 2, solid & ~mine & ~plane)
-        self.hand = {m.body(f"link_{s}{k}").id: s for s in "rl" for k in ("4", "5", "6", "7l", "7r")}  # one hand's links sit together by design
+        self.hand = {m.body(f"link_{s}{k}").id: s for s in "rl" for k in ("7l", "7r")}  # the two fingers of a hand
         if held is not None:
-            self.hand |= {b: side for b in g.subtree(m, m.body(held).name)}
+            self.hand |= {b: side for b in [*g.subtree(m, m.body(held).name), *(m.body(f"link_{side}{k}").id for k in "456")]}
         self.pm.opt.enableflags &= ~int(mujoco.mjtEnableBit.mjENBL_SLEEP)
         self.mine = mine
         self.base = [m.joint(j).qposadr[0] for j in JOINTS]
         self.now = d.qpos[ctrl.qadr[side]].copy()
-        self.ends, self.blocker = {}, "keep_out"
+        self.ends, self.blocker, self.clear = {}, "keep_out", 0.0
+        self.wrists = {s: tuple(m.body(f"link_{s}{k}").id for k in "46") for s in "rl"}
 
     def place(self, base, q, other=None):
         """The robot, and what it holds, as they will be."""
@@ -305,6 +306,9 @@ class Around:
             if a in self.hand and self.hand[a] == self.hand.get(b):
                 continue
             out[(a, b)] = min(dist, out.get((a, b), 9.0))
+        for s, pair in self.wrists.items():
+            if (dist := g.wrist_gap(pm, pd, s)) < self.clear:
+                out[pair] = dist
         return out
 
     def begin(self, clear, ends):

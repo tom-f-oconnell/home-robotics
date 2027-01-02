@@ -1,0 +1,12 @@
+{
+ "name": "two_corners_apart",
+ "date": "2027-01-02",
+ "commit": "7710fc3",
+ "target": 0.9,
+ "asked": 11,
+ "ran": 11,
+ "passed": 11,
+ "stopped_early": null,
+ "page": "failures_two_corners_apart.html",
+ "groups": []
+}

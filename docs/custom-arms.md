@@ -116,7 +116,7 @@ Modification 1 is the robot in the [main README](../README.md).
 | Height | 1.88 m | 1.53 m, arms can go higher |
 | Deepest the empty hand gets past the front of a 1.55 m shelf (simulated) | 27 cm | 30 cm |
 | Same for a 1.83 m shelf | can't reach it: the hand stops at 1.73 m | 17 cm |
-| Same with one arm on a 45 cm post (`tall_onepost`, `pitch_onepost`), 1.55 m / 1.83 m | 29 / 29 cm | 33 / 33 cm |
+| Same with one arm on a 45 cm post (`tall_onepost`, `pitch_onepost`), 1.55 m / 1.83 m | 30 / 30 cm | 33 / 33 cm |
 
 For reference, **stock AhaRobot weighs 51 kg (112 lb)**, by its paper, with its battery, computer
 and power station. The two estimates start from that, and could be off by about 3 kg (7 lb):

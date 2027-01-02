@@ -76,8 +76,12 @@ def main(robot, seed, out, max_spots=80, job="mop_room", every=2.0):
     elif bad:  # the step that went wrong says more than the checks at the end
         step = next((r for r in rows if not r["ok"]), None)
         failures.note(bad[0], step["step"] if step else "at the end", [], failed=bad, why=step and step["failure"])
-    (out / f"{name}.json").write_text(json.dumps({"robot": robot, "seed": seed, "sim_s": round(d.time, 1), "steps": rows,
-                                                  "final": {n: [c.passed, c.value] for n, c in final.items()}}, indent=1, default=str))
+    def plain(x):  # keys of some notes are pairs of names
+        return {k if isinstance(k, str) else " + ".join(map(str, k)) if isinstance(k, tuple) else str(k): plain(v) for k, v in x.items()} if isinstance(x, dict) else \
+            [plain(v) for v in x] if isinstance(x, (list, tuple)) else x
+
+    (out / f"{name}.json").write_text(json.dumps(plain({"robot": robot, "seed": seed, "sim_s": round(d.time, 1), "steps": rows,
+                                                  "final": {n: [c.passed, c.value] for n, c in final.items()}}), indent=1, default=str))
     return not bad
 
 
