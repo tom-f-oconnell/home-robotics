@@ -35,7 +35,7 @@ MU_GRIP = 1.0  # cloth in the fingers' rubber pads. ASSUMED
 TIGHT = 'solref="0.006 1" solimp="0.98 0.995 0.0005"'
 MU = 0.5  # wet cloth on a counter. ASSUMED
 SPREAD = 0.003  # m: how far beyond a fingertip's sides the folded rag still presses
-ROOM_BIT = 2  # see meets_room
+ROOM_BIT, LOOSE_BIT = 2, 4  # the soft roll and the loose ends, see meets_room
 PRESSED_W = 0.020 + 2 * SPREAD  # m wiped by one stroke outwards
 COLOURS = {"soap": "0.25 0.55 0.85 1", "water": "0.95 0.8 0.35 1", "plain": "0.75 0.75 0.78 1"}
 
@@ -61,28 +61,38 @@ def rag(name, pos, yaw=0.0, rgba=COLOURS["plain"]) -> str:
                 out.append(f'<joint name="{name}_{side}{k}t" type="hinge" axis="0 0 1" range="-35 35" limited="true" damping="0.0006" armature="2e-6"/>')
             out.append(f'<joint name="{name}_{side}{k}" type="hinge" axis="1 0 0" range="{-160 if k == 0 else -115} {160 if k == 0 else 115}" limited="true" damping="0.0006" armature="2e-6" '
                        f'stiffness="0.0008" springref="{s * 12 if k == 0 else 0}"/>'
-                       f'<geom name="{name}_{side}{k}" type="box" size="{v(WIDTH / 2, T / 2, LINK / 2 - 0.001)}" pos="{v(0, 0, -LINK / 2)}" mass="{share * LINK:.5g}" contype="{ROOM_BIT}" conaffinity="0" {soft.replace(f'friction="{MU}', 'priority="1" friction="0.15').replace(HARD, LIMP)}/>')
+                       f'<geom name="{name}_{side}{k}" type="box" size="{v(WIDTH / 2, T / 2, LINK / 2 - 0.001)}" pos="{v(0, 0, -LINK / 2)}" mass="{share * LINK:.5g}" contype="{LOOSE_BIT}" conaffinity="0" {soft.replace(f'friction="{MU}', 'priority="1" friction="0.15').replace(HARD, LIMP)}/>')
             end += "</body>"
         out.append(end)
     a = yaw / 2
     return f'<body name="{name}" pos="{v(pos)}" quat="{np.cos(a):.6f} 0 0 {np.sin(a):.6f}"><freejoint name="{name}_free"/>{"".join(out)}</body>'
 
 
+def solid_front(x0, x1, top, depth, name) -> str:
+    """A counter as the loose ends of rags meet it: one solid block in place of the parts it is made of (meets_room, blocks). As stiff plates they
+    slip under the overhang of the top and ride along jammed between it and the cabinet, which pulled a rag out of the fingers once. Cloth would bend
+    over the edge."""
+    za, zb = top - 0.15, top
+    return (f'<geom name="{name}" type="box" size="{v((x1 - x0) / 2, depth / 2, (zb - za) / 2)}" pos="{v((x0 + x1) / 2, depth / 2, (za + zb) / 2)}" '
+            f'contype="0" conaffinity="{LOOSE_BIT}" group="4" mass="0"/>')
+
+
 def links(name) -> list[str]:
     return [name] + [f"{name}_{s}{k}" for s in "ab" for k in range(LINKS)]
 
 
-def meets_room(m, robot_root, also=("used_rags",)):
+def meets_room(m, robot_root, also=("used_rags",), blocks=()):
     """Lets the soft roll and the loose ends of every rag touch everything but the robot (body robot_root and what hangs on it). Real loose ends give
-    way; as stiff plates they would get jammed between a finger and the top."""
+    way; as stiff plates they would get jammed between a finger and the top. blocks: geoms that the loose ends pass through, as a solid_front stands in for them."""
     rob = m.body_rootid[m.body(robot_root).id]
     also = {mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, a) for a in also}  # parts on the robot that rags go into
     for g in range(m.ngeom):
-        if m.geom_contype[g] == ROOM_BIT or m.geom(g).name.endswith("_grip"):
+        if m.geom_contype[g] in (ROOM_BIT, LOOSE_BIT) or m.geom(g).name.endswith("_grip"):
             continue  # another rag: loose ends pass through each other. As stiff plates they hook into each other in a heap
         if m.geom_contype[g] and m.body_rootid[m.geom_bodyid[g]] != rob or m.geom_bodyid[g] in also and m.geom_contype[g]:
-            m.geom_conaffinity[g] |= ROOM_BIT
-            m.body_conaffinity[m.geom_bodyid[g]] |= ROOM_BIT  # MuJoCo looks here first
+            bits = ROOM_BIT if m.geom(g).name in blocks else ROOM_BIT | LOOSE_BIT
+            m.geom_conaffinity[g] |= bits
+            m.body_conaffinity[m.geom_bodyid[g]] |= bits  # MuJoCo looks here first
 
 
 def no_self_contact(names) -> str:
@@ -123,24 +133,40 @@ def in_slot(pos, yaw, n, k):
     return [pos[0] - np.sin(yaw) * y, pos[1] + np.cos(yaw) * y, pos[2] + FLOOR + HEIGHT - GRIP_H / 2 + 0.002]
 
 
-USED_AT = (-0.022, -0.211, 0.330)  # m, base frame: on the right wing of the tray (robot/aharobot/variants.py), which has an edge all round
-USED_HALF, USED_H = (0.082, 0.057), 0.085  # m, outside. A hand 6 cm open still fits in
+USED_AT = (-0.002, -0.211, 0.330)  # m, base frame: at the front of the tray's right wing (robot/aharobot/variants.py), which has an edge all round
+USED_HALF, USED_H = (0.060, 0.057), 0.075  # m, outside
+TAB = (0.018, 0.004, 0.0175)  # m, half: a flat handle standing on the tub's outer wall, for the gripper
+TAB_TCP = (0.0, -(USED_HALF[1] - TAB[1]), USED_H + 0.022)  # where the point between the fingertips goes, in the tub's frame
 USED_N = 2
 
 
 def used_tub(spec):
-    """An open, tight tub on the robot's tray for used rags, so that drips stay in it. 16.5 x 11.5 x 8.5 cm (6.5 x 4.5 x 3.3 in), lifts out for
-    washing. A rack with a slot for each rag was tried first: limp ends often land on a slot's rim. Pass to SimpleEnv as robot_parts=[used_tub]."""
+    """An open, tight tub on the robot's tray for used rags, so that drips stay in it. 12 x 11.5 x 7.5 cm (4.7 x 4.5 x 3 in) with a handle on its outer
+    wall: the robot tips it out over the hamper. Until the gripper has it, it is held in its place (ASSUMED: two magnets under it, or a snug recess).
+    Reaching in for the rags was tried first, in tubs of four shapes: one that lay flat or leaned on a wall was often missed. Pass to SimpleEnv as
+    robot_parts=[used_tub]. seat() holds and frees it."""
     body = spec.body("base_link").add_body(name="used_rags", pos=list(USED_AT))
+    for n, ax in (("x", [1, 0, 0]), ("y", [0, 1, 0]), ("z", [0, 0, 1])):
+        body.add_joint(name=f"used_rags_{n}", type=mujoco.mjtJoint.mjJNT_SLIDE, axis=ax)
+    body.add_joint(name="used_rags_turn", type=mujoco.mjtJoint.mjJNT_BALL)
     t, (x, y), h = 0.0025, USED_HALF, USED_H
 
-    def wall(name, size, pos):
-        body.add_geom(name=f"used_{name}", type=mujoco.mjtGeom.mjGEOM_BOX, size=size, pos=pos, rgba=[0.45, 0.6, 0.55, 1], friction=[0.4, 0.005, 0.0001], mass=0.03)
+    def wall(name, size, pos, friction=0.4, mass=0.02):
+        body.add_geom(name=f"used_{name}", type=mujoco.mjtGeom.mjGEOM_BOX, size=size, pos=pos, rgba=[0.45, 0.6, 0.55, 1], friction=[friction, 0.005, 0.0001], mass=mass)
 
     wall("floor", [x, y, t / 2], [0, 0, t / 2])
     for s in (-1, 1):
         wall(f"x{s}", [t / 2, y, h / 2], [s * (x - t / 2), 0, h / 2])
         wall(f"y{s}", [x, t / 2, h / 2], [0, s * (y - t / 2), h / 2])
+    wall("tab", TAB, [0, -(y - TAB[1]), h + TAB[2]], friction=1.0, mass=0.01)
+    e = spec.add_equality(name="used_rags_seat", type=mujoco.mjtEq.mjEQ_WELD, name1="base_link", name2="used_rags", objtype=mujoco.mjtObj.mjOBJ_BODY)
+    e.solref = [0.006, 1]
+    e.data[:3] = 0
+
+
+def seat(m, d, on: bool):
+    """Hold the tub in its place on the tray, or let the hand take it."""
+    d.eq_active[m.equality("used_rags_seat").id] = on
 
 
 def item(name, **more) -> dict:

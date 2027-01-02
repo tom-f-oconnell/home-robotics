@@ -114,12 +114,14 @@ By camera: three layouts so far, see [whole runs by camera](#whole-runs-by-camer
 
 **With the check that two parts of the robot never touch** (2 January 2027): in layouts 0 to 5 they never did. Layout 3 failed for another reason, and layout 2 in the next round:
 
-- **The toy hung on furniture.** In layout 3 it came up under the edge of the coffee table 15 times. After two tries the robot now lifts it from further and further to the other side.
+- **The toy hung on furniture.** In layout 3 it came up under the edge of the coffee table 15 times. After two tries the robot now lifts it from further and further to the other side. Only when the cat is away from the toy, though:
+  otherwise the toy, dragged along the floor, was chased again, until the robot gave the wand up to a cat that holds on hard (layout 2). In the version where the toy used to hang, it now comes free
+  after 13 tries, 6 of them with the cat at the toy. That is slow, and a few seconds from giving up.
 - **A touch that wasn't there.** In layout 2 the robot backed into the coffee table five times and then called for a person, with nothing in its way. The plan compared the load
   on shoulder and elbow with an old reading that was never renewed after the load had changed at standstill. Fixed in `robot/aharobot/plan.py`; the forces of real touches stay as they were.
 
-After both fixes 7 of 8 layouts pass (0 to 7). In layout 3, a lazy cat, the wand now goes back at the first try, but the cat caught the toy only once in 150 s of play, and two catches
-are asked for. That is the made-up cat's chance, and the check stays as it is.
+With these changes and the more exact arm shapes, **12 of 12 layouts pass** (0 to 11), exact positions, whole plan, no two robot parts touching. None of the 12 had the toy hang for long,
+so they don't test that fix much.
 
 On 2026-12-30, in all 12 runs the base never touched the cat while moving and no
 arm part touched it faster than 5 cm/s. The cat walking into the standing robot is allowed.
@@ -239,6 +241,9 @@ With that fix, two more layouts ran by camera with the whole plan (6e6ec3e):
 The cause was in the simulation. By camera the robot works on its own copy of the scene, and the safety plan locked only the copy's wheels, so the real ones gave way whenever the cat pushed.
 A steady push of 100 N (22 lbf) for 3 s moved the base by 10 cm. Now it moves less than 2 mm, by camera as with exact positions. So in every earlier camera run with the whole plan
 the base was easier to push than it should have been.
+
+**With the real wheels locked (e545932), layouts 1 and 5 passed every step and every final check:** 5 and 6 catches, the base moved 1 mm or not at all, wand back within 3 mm.
+In layout 5 the rod's tip reached 1.81 m/s, close to the 1.87 allowed.
 
 Layout 0 with the whole plan (d5bf04c) passed every final check too, but the rod's tip came down to 0.23 m (0.45 allowed) and moved at 2.0 m/s (1.87 allowed). The robot had misjudged how far the
 rod was turned in its hand, by 20 degrees and more: in pictures of 640 x 360 the thin end of the rod drops out. For the rod it now takes pictures of 1280 x 720, two a second. On the

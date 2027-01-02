@@ -1,0 +1,41 @@
+{
+ "name": "print_bed_tall_onepost_2",
+ "date": "2027-01-02",
+ "at": "2027-01-02 01:59 +0000",
+ "commit": "b0aca2b",
+ "target": 0.8,
+ "asked": 20,
+ "ran": 20,
+ "passed": 17,
+ "stopped_early": null,
+ "page": "failures_print_bed_tall_onepost_2.html",
+ "groups": [
+  {
+   "check": "no_stray_contact",
+   "step": "at the end",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    53
+   ]
+  },
+  {
+   "check": "base_arrived",
+   "step": "back_off",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    56
+   ]
+  },
+  {
+   "check": "base_pose_found",
+   "step": "reseat",
+   "parts": "steel_sheet",
+   "runs": 1,
+   "seeds": [
+    60
+   ]
+  }
+ ]
+}

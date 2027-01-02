@@ -1,13 +1,14 @@
 # Print bed scene
 
 A Prusa MK3S-like printer on a table with its removable magnetic steel sheet, a finished
-print stuck to the sheet, a waste bin with a bar across it, and a wiping pad on a stand.
+print stuck to the sheet, a waste bin, a loose stand to bend the sheet over, and a wiping pad on a stand.
 Plain MuJoCo from primitives, CPU only. It exists to try the task-learning code in
 `homebot/` on a first new task ("clear the print bed, wipe it, start the next print");
-see [docs/task-learning.md](../../docs/task-learning.md).
+see [docs/task-learning.md](../../docs/task-learning.md). Results:
+[docs/new_tasks/clear_print_bed.md](../../docs/new_tasks/clear_print_bed.md).
 
 ```
-python -m homebot.run clear_print_bed --seeds 0 1 2     # from the repository root
+python -m homebot.run clear_print_bed --robot tall_onepost --candidates --seeds 0 1 2     # from the repository root
 ```
 
 | File | What |
@@ -20,15 +21,15 @@ python -m homebot.run clear_print_bed --seeds 0 1 2     # from the repository ro
 
 Every seed is a different room: where the printer stands on the table (about +-12 cm)
 and how it is turned (+-10 deg), where the bin is (35 x 25 cm area) and how it is turned
-(+-20 deg), where the pad's stand is, where the robot starts (70 x 35 cm area, +-23 deg),
+(+-20 deg), where the pad's stand and the press stand are, where the robot starts (70 x 35 cm area, +-23 deg),
 the print's size (25-60 mm wide, 10-40 mm tall), mass and spot on the sheet, and the dirt
 spots. `scene.layout(None)` gives the nominal room for debugging.
 
 ## What is physical and what is faked
 
 Physical: the sheet's mass and friction, the heatbed's magnet (an adhesion actuator,
-30 N / 6.7 lbf), the two rear locating pins and the sheet's notches, the loose print, the gantry as
-an obstacle, the bin and its bar, the pad.
+30 N / 6.7 lbf with the sheet flat, weaker as the gap grows), the two rear locating pins and the sheet's notches, the loose print, the gantry as
+an obstacle, the bin, the press stand (1 kg / 2.2 lb, held only by its weight), the pad.
 
 Faked (the same list is printed into every run report):
 
@@ -44,7 +45,8 @@ Faked (the same list is printed into every run report):
   sheet as 242 mm wide and 252 mm deep, so the model has width and depth swapped (about
   1 cm each), and the real sheet has no such tabs: its front edge overhangs the bed.
   Measure the real sheet before trusting the grasp points.
-- The bar across the bin (to bow the sheet over) and the pad's stand do not exist in
+- The magnet's pull falls to about a third for every 3 mm of gap. The 3 mm is a guess.
+- The press stand (to bow the sheet over) and the pad's stand do not exist in
   a real house. They are what the simulation says the robot would want.
 - The base can move sideways, and each drive is a turn on the spot or a straight move.
   AhaRobot's real base is differential drive, so real routes need turn, drive, turn.

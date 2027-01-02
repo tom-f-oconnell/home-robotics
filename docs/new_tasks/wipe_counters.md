@@ -14,14 +14,24 @@ One side of the sink at a time:
 1. **Clear:** small things that do move about (mug, oil bottle, salt, pepper, spice tin) go to the other side.
 2. **Soapy pass:** take a fresh rag, draw it through a trickle from the tap, give it one press of the soap pump, wipe.
 3. **Plain pass:** the same with a second rag and no soap.
-4. **Used rags** go into an open tub on the robot's tray, which holds two. When it is full, they go into the laundry hamper.
+4. **Used rags** go into an open tub on the robot's tray, which holds two. When it is full, they go into the laundry hamper. The robot lifts the tub by a handle, carries it level over the hamper, tips it well past upside down, shakes it and puts it back. Reaching in for each rag failed too often: rags lay flat or leaned on a wall where the fingers couldn't get at them.
 5. **Put back** what was moved.
 
 What is too heavy, hot or plugged in stays. The robot wipes around it and flags it on the household map with its place, size and the reason, so that somebody can say whether it may be moved.
 
 ## Results
 
-RESULTS
+**Exact positions, whole chore** (both sides of the sink, two passes, four rags, everything back, rags in the hamper): 3 of 4 layouts passed every check. All four were used while building it.
+
+| | Measured in the three that passed |
+| --- | --- |
+| Free counter wiped, soapy and plain | 75 to 77% each. The rest is mostly the last 8 cm (3 in) at the wall and the strip behind the sink, which the arm can't reach |
+| Pressure | about 3 N (0.7 lbf) on the rag |
+| Things put back | within 4 mm (0.2 in), all upright |
+| Water outside the sink | none |
+| Time | 41 minutes of the robot's time |
+
+The fourth lost its last rag on the way. A loose end of the rag had jammed between the countertop and the cabinet under it, which the simulated cloth can do because it is made of stiff plates. Replaying that stroke with the edge as one solid block goes through.
 
 ## Which wipe, and in what order
 
@@ -36,7 +46,9 @@ RESULTS
 - **Damp without wringing:** the tap opens to a trickle and the rag passes through it at a speed that gives about 27 ml, its own weight. Nothing dripped outside the sink in any run.
 - **Pressure** is about 3 N (0.7 lbf) on a fingertip's width, roughly 10 kPa. [Wiping tests](https://eprints.whiterose.ac.uk/125493/3/TRJ%20Paper%20-%20no%20track%20changes.pdf) use 0.7 to 14 kPa.
 
-## Final checks
+## Stage and final checks
+
+Stage 2 (`exact`) of [the five](developing_a_new_task.md). These checks were written down on 2 January 2027. One was loosened since: the right hand's fingers may touch the rag tub, as it is now lifted by its handle.
 
 A run passes only if all of these hold, computed from the simulator's state:
 
@@ -44,7 +56,7 @@ A run passes only if all of these hold, computed from the simulator's state:
 - Everything that was moved stands upright within 2 cm (0.8 in) of where it was.
 - No water outside the sink, and the tap is shut.
 - Every used rag is in the hamper.
-- No two parts of the robot touched. The rag tub counts as part of the robot.
+- No two parts of the robot touched. The rag tub counts as part of the robot, with one exception: the right hand's fingers may touch it, because they lift it by its handle.
 
 ## Shortcuts and guesses
 
@@ -56,7 +68,9 @@ A run passes only if all of these hold, computed from the simulator's state:
 | The rag is a stiff fold between the fingers with two loose ends. It can't crease or stretch | a full cloth simulation is far slower |
 | Water is counted, not simulated as a fluid. How much a rag holds before it drips (4 times its weight) and leaves behind (about 5 g per m²) are guesses | see the real test below |
 | The soap pump gives 1 ml a press | |
-| The box of rags doesn't slide | it is taken to be weighted |
+| The tub is fixed in place while it stands on the tray, and let go when the hand has the handle. It always stands at exactly the same place | the real one needs magnets or a recess that center it and keep a cat from knocking it off |
+| A damp rag slides out of the tub when tipped and shaken. Sticking to the plastic is not simulated | needs a real try; a few ribs on the walls would help |
+| The box of rags doesn't slide, and stands on a narrow stand beside the counter | it is taken to be weighted. On the counter it would keep about 6% of it from being wiped |
 
 **Not done:** the backsplash, the sink, the stove, and the strip along the wall.
 

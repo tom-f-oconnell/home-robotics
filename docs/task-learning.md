@@ -226,6 +226,8 @@ hint from outside the tools, and says so (layout 2, below).
 
 ## Results so far
 
+**Newer results, with `tall_onepost` and a loose stand instead of the bar on the bin, are in [clear_print_bed.md](new_tasks/clear_print_bed.md).** What follows is the stock robot in December 2026.
+
 All in simulation, task "clear the print bed": raise the head, lift the magnetic sheet
 off, bow it over a bar to release the print, tip the print into the bin, put the sheet
 back on its pins, wipe it, return the pad, fold the arms, back out of the printer's
