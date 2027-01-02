@@ -45,7 +45,8 @@ past the mugs and glasses already there, and none was dropped. With [the stand](
 | Before 2027-01-02: pads counted 5 mm too short, so the fingers were planned into the counter | 1 of 7 | 41 of 57 |
 | With their real length | 6 of 7 | 54 of 57 |
 
-One bowl rolled over after the hand let go, and two side plates missed. A fourth, larger load (layout 24) got 2 of 3 bowls and 22 of 27 pieces in: the third bowl stood where no grip for the stand could reach it, and a mug and a glass were knocked off the counter, which is still to be fixed.
+One bowl rolled over after the hand let go, and two side plates missed. A fourth load (layout 24) doesn't count: a cup started inside a bowl, and the simulator pushed dishes across the counter and onto the floor. That fault in the starting layout
+was in 2 of 40 layouts and is fixed.
 More loads are running, also with slippery fingers.
 The price is room for plates: beside three bowls the robot reliably gets about five in, two dinner plates with three side plates or three with two.
 

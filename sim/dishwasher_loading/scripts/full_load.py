@@ -80,9 +80,12 @@ def on_the_counter(lay, todo, seed) -> None:
     cups = [i for i in todo if i.type in ("mug", "glass")]
     for k, it in enumerate([cups[k] for k in rng.permutation(len(cups))]):
         it.pos = np.array([1.12 + 0.16 * (k % 4) + near(0.01), (0.10 if k < 4 else 0.24) + near(0.015), z0 + 0.001])
+        if k == 5 and sum(i.type == "bowl" for i in todo) > 2:  # the third bowl stands there
+            it.pos[0] += 0.38 - 1.28  # between the dishwasher and the plates instead
+            it.pos[1] += 0.12 - 0.24
         it.quat = turned(near(np.pi))
     for k, it in enumerate([i for i in todo if i.type == "bowl"]):
-        it.pos = np.array([1.62 - 0.18 * k + near(0.01), 0.27 + near(0.015), z0 + 0.001])
+        it.pos = np.array([1.635 - 0.19 * k + near(0.005), 0.27 + near(0.015), z0 + 0.001])  # the widest scanned bowls are 17.4 cm
         it.quat = turned(near(np.pi))
 
 
