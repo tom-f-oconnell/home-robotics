@@ -34,6 +34,20 @@ estimates. Two things showed up while drawing it:
 - The shoulder's motor doesn't fit beside the column, so it is drawn inside the upper arm,
   8.5 cm out, walking round a fixed pulley. The simulation puts its 0.36 kg (0.79 lb) at the shoulder.
 
+## Markers on the hands
+
+![The marker holders](../../docs/img/hand_tags.png)
+
+Each hand carries five printed AprilTags, 24 mm wide, by which the robot [calibrates its own arms](../vision/README_arms.md) with the head camera. They sit on two small holders beside the gripper's body.
+**Drawn and checked in CAD only.** `python -m robot.cad.handheld.hand_tags` makes the files.
+
+- **Print for each hand:** [`hand_tags_a`](handheld/print/hand_tags_a.stl) and [`hand_tags_b`](handheld/print/hand_tags_b.stl), as they lie, no supports, about 15 cm3 each. Both hands use the same two. With the wrist camera towards you and the fingertips up, a goes on the left.
+- **Print once:** [the tags](handheld/print/hand_tags.pdf), at 100 percent on matte paper. Check that a black square measures 24.0 mm.
+- **Fit:** push each holder against the body's side until it rests on the floor of the body and its small lip touches the front. Drill 2.5 mm holes, 7 mm deep, through the two screw holes, and screw it on with two M3x10. That makes 4 a hand.
+- **Glue the tags** with a thin glue stick, edge to edge with the 30 mm faces, top towards the fingertips. The sheet says which goes where: 0 to 4 on the right hand, 5 to 9 on the left. A tag may be 0.5 mm and 0.5 degrees off.
+- **Clear of everything in CAD:** rails, racks, fingers from closed to fully open, flat, far and grooved pads, and the wrist camera. Finger covers sit further out on the fingers. The holders stay within the outline that the simulated hand already collides with, to within 0.2 mm, so the chores don't change.
+- **One tag looks out past the fingers** on one side only, because a rack is in the way on the other.
+
 ## The arm's post
 
 `python -m robot.cad.arm_post` checks the 45 cm post under the left arm, with the arm stretched out and 1.5 kg (3.3 lb) in the hand. By hand

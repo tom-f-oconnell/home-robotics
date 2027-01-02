@@ -82,7 +82,7 @@ def _thing(k, x, y, yaw):
     return f'<body name="{k}" pos="{x:.4f} {y:.4f} {sink.TOP + (0.0005 if free else 0)}" quat="{np.cos(yaw / 2):.6f} 0 0 {np.sin(yaw / 2):.6f}">{free}{g}</body>'
 
 
-def build(lay) -> str:
+def build(lay, more="") -> str:
     b, h = lay["rag_box"], lay["hamper"]
     return f"""<mujoco model="counter_wiping">
 <compiler angle="degree"/>{OPTION}
@@ -100,6 +100,7 @@ def build(lay) -> str:
 {"".join(_thing(k, *p) for k, p in lay["at"].items())}
 {sink_wash.soap_bottle(lay["soap_side"], lay["soap_side"] * sink_wash.SOAP_X, sink_wash.SOAP_Y)}
 {rooms.container_xml("laundry_hamper", h[0], h[1], h[2], (0.20, 0.17), 0.50)}
+{more}
 <body name="view" pos="0 0.3 0.9"/>
 <camera name="overview" pos="-1.4 -2.0 2.1" mode="targetbody" target="view" fovy="55"/>
 <camera name="above" pos="0 0.1 2.6" mode="targetbody" target="view" fovy="58"/>
@@ -119,7 +120,7 @@ class Tally:
         self.top = ~((np.abs(self.X) < sink.SINK_X) & (self.Y > sink.SINK_Y[0]) & (self.Y < sink.SINK_Y[1]))  # the sink is no counter
         self.wiped = {k: np.zeros(self.X.shape, bool) for k in kinds}
         self.film = np.zeros(self.X.shape)  # g/m2 left
-        self.kinds = kinds
+        self.kinds, self.z = kinds, sink.TOP
         self.kind_of = {}  # rag -> which pass it does, set when it is made wet
         self.rag_of = {m.body(b).id: r for r in RAGS for b in cloth.links(r)}
         self.pressed = {m.geom(f"{r}_bunch").id for r in RAGS}  # the part under the fingertips
@@ -144,7 +145,7 @@ class Tally:
                 continue
             o = g2 if g1 in self.counter else g1
             b = m.geom_bodyid[o]
-            if o not in self.pressed or abs(c.frame[2]) < 0.7 or c.pos[2] < sink.TOP - 0.01:
+            if o not in self.pressed or abs(c.frame[2]) < 0.7 or c.pos[2] < self.z - 0.01:
                 continue
             mujoco.mj_contactForce(m, d, i, f6)
             F, P = got.get(self.rag_of[b], (0.0, []))
@@ -192,9 +193,10 @@ class Tally:
         return out | (np.hypot(self.X - p[0], self.Y - p[1]) < 0.032)
 
 
-def setup(seed, run_dir=None):
-    lay = layout(seed)
-    env = SimpleEnv(build(lay), start=lay["start"], seed=seed, robot_parts=[cloth.used_tub], footprints=[Rect((0, 1.0), (1.2, 1.0)), Rect((0, 1.63), (2.2, 1.0)), Rect(lay["hamper"][:2], (0.20, 0.17))])
+def setup(seed, run_dir=None, extra=None):
+    """extra: more furniture in the same room, as sim/dusting/damp.py has it: dict(xml, footprints, entries, loose, start)."""
+    lay, extra = layout(seed), extra or {}
+    env = SimpleEnv(build(lay, extra.get("xml", "")), start=lay["start"], seed=seed, robot_parts=[cloth.used_tub], footprints=[Rect((0, 1.0), (1.2, 1.0)), Rect((0, 1.63), (2.2, 1.0)), Rect(lay["hamper"][:2], (0.20, 0.17)), *extra.get("footprints", ())])
     q = env.model.joint("tap_lever").qposadr[0]
 
     def flow():
@@ -231,7 +233,8 @@ def setup(seed, run_dir=None):
     side, sw = lay["soap_side"], sink_wash
     entries.append(dict(id="soap_bottle", name="pump bottle of dish soap", kind="fixture", sim_body="soap_bottle", stays="fixed", size_m=[0.064, 0.064, sw.PUMP_H],
                         location=dict(known=True, pos=[side * sw.SOAP_X, sw.SOAP_Y, sink.TOP]), spout=[-side * 0.065, 0.0, sw.PUMP_H - 0.045], pump_h=sw.PUMP_H, pump_travel=sw.PUMP_TRAVEL, uses=["a squirt of soap"]))
-    loose = [k for k, q in THINGS.items() if q[5] == "loose"]
+    loose = [k for k, q in THINGS.items() if q[5] == "loose"] + list(extra.get("loose", ()))
+    entries += extra.get("entries", ())
     ctx = make_context(env, sink.items(lay["lever_side"]) + tops + entries, run_dir, cameras=("overview", "above", "sink_cam"), video_cams=("overview", "above", "sink_cam"),
                        loose=loose, layout=lay, tracked=loose)
     env.props["held"] = ctx.memory.setdefault("held", {})
