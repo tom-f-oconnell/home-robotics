@@ -168,6 +168,7 @@ def main():
     ap.add_argument("--out", type=Path, default=Path("runs/sock_tube"))
     a = ap.parse_args()
     fn.FACES, fn.CLOTH_RADIUS, fn.MU = True, 0.2, a.friction
+    fn.IGNORE_NEAR = 0.0  # `cup` leaves no points that start too close, and the two socks' layers must not pass through each other
     bench(a.robot, a.device, a.cell, a.inner, a.length, a.depth, a.push, a.stretch, a.bend, a.slip, a.out)
 
 

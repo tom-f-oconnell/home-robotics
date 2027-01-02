@@ -457,15 +457,36 @@ class _MapPainter extends CustomPainter {
     _label(canvas, c + Offset(0, (c.dy <= p.dy ? -22 : 22) / z), 'Dock', z, back: dockColor, ink: Colors.white);
   }
 
+  /// The edges of what the cameras see, already in the robot's frame: solid for the front camera, faint and dashed for one that looks back.
+  void _views(Canvas canvas, Robot r, double k, double z) {
+    for (final v in r.views) {
+      final from = Offset(v.x * k, -v.y * k), long = (v.front ? 1.5 : 1.0) * k;
+      for (final side in const [-1, 1]) {
+        final to = Offset.fromDirection(-(v.direction + side * v.half), long);
+        final ink = _line(viewColor, (v.front ? 2.4 : 1.6) / z)
+          ..shader = ui.Gradient.linear(from, from + to, [viewColor.withValues(alpha: v.front ? 1 : 0.5), viewColor.withValues(alpha: v.front ? 0.25 : 0.1)]);
+        if (v.front) {
+          canvas.drawLine(from, from + to, ink);
+        } else {
+          final dash = 5 / z, n = (long / (2 * dash)).floor();
+          for (var i = 0; i < n; i++) {
+            canvas.drawLine(from + to * (2 * i * dash / long), from + to * ((2 * i + 1) * dash / long), ink);
+          }
+        }
+      }
+    }
+  }
+
   void _robot(Canvas canvas, List<double> at, Robot r, double z) {
     // its place is the middle of the front axle; the body reaches 58 cm back from there
-    const back = -0.585, front = 0.07, half = 0.277;
+    const back = -0.583, front = 0.069, half = 0.276; // to scale: everything fixed to the base, as outline_of in homebot/app/zones.py measures it
     final p = f.at(at[0], at[1]);
     canvas.save();
     canvas.translate(p.dx, p.dy);
     canvas.rotate(f.angle(at[2]));
     final k = f.scale, body = RRect.fromLTRBR(back * k, -half * k, front * k, half * k, Radius.circular(0.09 * k));
     final c = !r.reachable ? Colors.grey : r.state == 'paused' ? amber : scheme.primary;
+    if (r.reachable) _views(canvas, r, k, z);
     canvas.drawRRect(body.shift(Offset(0, 1.5 / z)), Paint()
       ..color = const Color(0x55000000)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));

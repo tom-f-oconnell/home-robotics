@@ -350,7 +350,7 @@ def _back(ctx):
     for k, (p, R) in ctx.memory["stood_at"].items():
         q, Q = ctx.truth.pose(k)
         out[k] = dict(mm=round(1e3 * float(np.linalg.norm(q - p))), upright=bool(Q[2, 2] > 0.95))
-    return Check("things_back", all(o["mm"] < 30 and o["upright"] for o in out.values()), out, 30, "sim_state", "distance from where each loose thing stood, and standing", real_robot="head camera")
+    return Check("things_back", all(o["mm"] < 20 and o["upright"] for o in out.values()), out, 20, "sim_state", "distance from where each loose thing stood, and standing", real_robot="head camera")
 
 
 def _water(ctx):

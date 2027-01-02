@@ -269,6 +269,7 @@ def main():
     ap.add_argument("--out", type=Path, default=Path("runs/sock_join"))
     a = ap.parse_args()
     fn.FACES, fn.CLOTH_RADIUS, fn.MU = True, a.radius, tuple(a.friction)
+    fn.IGNORE_NEAR = 0.0  # `cup` leaves no points that start too close, and the two socks' layers must not pass through each other
     for o, s, p, k, b, le, l2, tu, ti, ld in itertools.product(a.open, a.squeeze, a.press, a.stretch, a.bend, a.lean, a.lean2, a.turn, a.tilt, a.lead):
         bench(a.robot, a.device, a.cell, o, a.depth, s, p, a.out, k, b, le, l2, tu, ti, ld, a.stays, a.pinch, a.round2, a.pokes)
 

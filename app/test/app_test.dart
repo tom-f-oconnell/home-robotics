@@ -288,6 +288,33 @@ void main() {
     expect(chart(), marked);
   });
 
+  testWidgets('the front camera has solid edges that turn with the head, a rear one dashed ones, and the robot is to scale', (t) async {
+    final at = {...working, 'at': [1.0, 0.75, 0.0]};
+    final (r, hub) = await show(t, {...at, 'views': [[0.05, 0.0, 0.5, 0.89, true], [-0.6, 0.0, 3.14, 0.7, false]]}, map: room);
+    await t.pumpAndSettle();
+    expect([for (final v in r.views) v.front], [true, false]);
+    RenderObject chart() => t.renderObject(find.descendant(of: find.byType(MapView), matching: find.byType(CustomPaint)).last);
+    List<(Offset, Offset)> edges() {
+      final out = <(Offset, Offset)>[];
+      expect(chart(), paints..everything((m, a) {
+        if (m == #drawLine && (a[2] as Paint).shader != null) out.add((a[0] as Offset, a[1] as Offset));
+        return true;
+      }));
+      return out;
+    }
+
+    final e = edges();
+    final front = e.take(2).map((x) => (x.$2 - x.$1).direction).toList()..sort();
+    expect(front[0], closeTo(-0.5 - 0.89, 0.01)); // the screen's y goes down
+    expect(front[1], closeTo(-0.5 + 0.89, 0.01));
+    expect(e.length, greaterThan(6)); // the rear one's dashes
+    final scale = (e[0].$2 - e[0].$1).distance / 1.5;
+    expect(chart(), paints..something((m, a) => m == #drawRRect && ((a[0] as RRect).width - 0.652 * scale).abs() < 0.01 && ((a[0] as RRect).height - 0.552 * scale).abs() < 0.01));
+    hub.set('robot', {...at, 'views': []});
+    await t.pumpAndSettle();
+    expect(edges(), isEmpty);
+  });
+
   testWidgets('a zone is drawn as a rectangle, and one the robot found is confirmed', (t) async {
     final (hub, f, o) = await edit(t);
     await t.tap(find.text('Zones'));

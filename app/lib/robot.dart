@@ -124,6 +124,18 @@ class Zone {
   final List<({double x, double y})> shape;
 }
 
+/// Which way a camera looks, in the robot's own frame: from where, the direction and half the angle across.
+class CameraView {
+  CameraView(List v)
+      : x = (v[0] as num).toDouble(),
+        y = (v[1] as num).toDouble(),
+        direction = (v[2] as num).toDouble(),
+        half = (v[3] as num).toDouble(),
+        front = v[4] == true;
+  final double x, y, direction, half;
+  final bool front;
+}
+
 class PathPoint {
   PathPoint(List p)
       : x = (p[0] as num).toDouble(),
@@ -210,6 +222,7 @@ class Robot extends ChangeNotifier {
   bool get charging => robot['charging'] == true;
   bool get busy => const ['starting', 'working', 'pausing', 'paused', 'resuming', 'aborting', 'putting down', 'going home'].contains(state);
   List<double>? get at => (robot['at'] as List?)?.map((v) => (v as num).toDouble()).toList();
+  List<CameraView> get views => [for (final v in robot['views'] as List? ?? const []) CameraView(v as List)];
   Map<String, dynamic> get held => robot['held'] as Map<String, dynamic>? ?? const {};
   Chore? chore(String? id) => chores.where((c) => c.id == id).firstOrNull;
   int get unread => alerts.where((a) => !a.read && !a.over).length;
