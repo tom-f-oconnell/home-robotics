@@ -107,7 +107,7 @@ class Robot:
     guard = None  # an animals.CatGuard, asked for the allowed speed during every drive and arm move
     def base_gap(self, xy) -> float: ...  # level distance (m) from a point to the base's outline, 0 inside it
     def shoulder(self, hand) -> np.ndarray: ...  # where the arm turns from, in the base's own frame (level position)
-    def arm_points(self) -> list: ...  # world positions of hands and elbows
+    def arm_points(self, hands=("right", "left")) -> list: ...  # world positions of these hands and elbows
     def swing_to_pose(self, hand, pose, seconds=2.5, carried=(), joints=None, look_only=False) -> bool: ...  # joint by joint, tilts what it holds; False = way not clear, did not move
     def arm_shapes(self, hand, n=8) -> list: ...  # other arm shapes to start looking from (reachable_here's start)
     def raise_arm(self, hand, by, speed=0.2) -> float: ...  # straight up with the lift alone, as far as is clear; returns how far (m)
@@ -916,6 +916,25 @@ class AhaRobotSim(Robot):
                     del left[h]
         return not left
 
+    def fold_narrow(self) -> bool:
+        """Arms in front of the robot, so that it is about as wide as its base, and out of the head camera's view: for driving by hand, where nobody
+        plans the way through a door."""
+        shapes = narrow.shapes(self)
+        ok = shapes is None or self._fold_arms(shapes)
+        held = narrow.held_by(self)
+        if held is None:  # one thing in both hands
+            return ok
+        for h in (*self.hands, *self.hands):  # one may have to make way for the other first
+            q = self.arm_joints(h)
+            top = float(narrow._points(self.m, self.d, narrow._solid(self.m, g.subtree(self.m, f"link_{SIDE[h]}1")))[:, 2].max())
+            if q[0] <= 0.7 or held[h]:
+                continue
+            for z in (0.5, 0.6, 0.7, 1.35, 1.25):  # m up the lift; at 1 m an arm can hide 40 percent of the picture, at these heights 6 or less
+                if top + z - q[0] <= narrow.TOP and self._arm_path_clear(h, [np.r_[z, q[1:]]], n=20):
+                    self.move_joint_targets({h: np.r_[z, q[1:]]}, 1.6 * max(abs(z - q[0]), 0.1) / 0.2)
+                    break
+        return ok
+
     def _plan_arm_to(self, hand, q) -> bool:
         from planning import ArmPlanner  # robot/aharobot (OMPL)
 
@@ -1428,9 +1447,10 @@ class AhaRobotSim(Robot):
                 pts[h] = p
         i, k, held, rate, want = 0.0, 0, 0.0, 0.0, 0.0
         dt = m.opt.timestep
+        moving = tuple(h for h, q in qs.items() if np.abs(np.asarray(q) - q0[h]).max() > 1e-4) or tuple(qs)
         while i < n:
             if k % 25 == 0:
-                want = min(1.0, G.arm_speed() / max(top, 1e-3))
+                want = min(1.0, G.arm_speed(moving) / max(top, 1e-3))
             k += 1
             rate += np.clip(want - rate, -dt / 0.1, dt / 0.1)  # full stop and full start within 0.1 s
             held = held + dt if want < 0.02 else 0.0
@@ -1462,8 +1482,8 @@ class AhaRobotSim(Robot):
         p = self.d.xpos[self.m.body(f"link_{SIDE[hand]}2").id] - [x, y, 0.0]
         return g.rot_about([0, 0, 1], -yaw) @ p
 
-    def arm_points(self):
-        return [p for s in "rl" for p in (g.tcp_pose(self.m, self.d, s)[0], self.d.xpos[self.m.body(f"link_{s}4").id].copy())]
+    def arm_points(self, hands=("right", "left")):
+        return [p for s in (SIDE[h] for h in hands) for p in (g.tcp_pose(self.m, self.d, s)[0], self.d.xpos[self.m.body(f"link_{s}4").id].copy())]
 
     def stream_hand(self, hand, pose, dt, max_rate=1.5):
         """One tick of a continuous motion: IK for `pose` from where the arm is commanded now (no
@@ -1476,7 +1496,7 @@ class AhaRobotSim(Robot):
         step[0] = np.clip(q[0] - now[0], -0.25 * dt, 0.25 * dt)
         if self.guard is not None:
             fast = float(np.linalg.norm(np.asarray(pose[0], float) - self.commanded_tcp()[hand])) / dt
-            step *= min(1.0, self.guard.arm_speed() / max(fast, 1e-6))
+            step *= min(1.0, self.guard.arm_speed((hand,)) / max(fast, 1e-6))
         n = max(1, int(round(dt / self.m.opt.timestep)))
         for i in range(n):
             for aid, v in zip(c.aids[side], now + step * (i + 1) / n):

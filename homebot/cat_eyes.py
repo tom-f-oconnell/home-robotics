@@ -21,6 +21,7 @@ import mujoco
 import numpy as np
 
 from .animals import CREEP, HIGH, CatWatch
+from .robot import variants
 from .wand_eyes import head_angles
 
 SIZE = (360, 640)
@@ -452,8 +453,11 @@ class CatSight(CatWatch):
         u = np.asarray(v, float) / np.hypot(*v)
         self._want = mid + 0.8 * u
         side = np.array([u, [-u[1], u[0]]])
-        ok = any(self._empty(mid + np.stack(np.meshgrid(np.arange(near, 0.81, 0.1), np.arange(-0.35, 0.36, 0.1), indexing="ij"), -1).reshape(-1, 2) @ side, 0.7)
-                 for near in (0.40, 0.50))  # the nearest row shows from the head only
+        (x0, x1), (y0, y1) = variants.base_extent()  # with the cover, if it has one
+        a = np.array([u @ [np.cos(yaw), np.sin(yaw)], u @ [-np.sin(yaw), np.cos(yaw)]])
+        edge = min((x1 + 0.257 if a[0] > 0 else -x0 - 0.257) / max(abs(a[0]), 1e-6), (y1 if a[1] > 0 else -y0) / max(abs(a[1]), 1e-6))  # from the middle to its outline that way
+        ok = any(self._empty(mid + np.stack(np.meshgrid(np.arange(edge + near, edge + 0.48, 0.1), np.arange(-0.35, 0.36, 0.1), indexing="ij"), -1).reshape(-1, 2) @ side, 0.7)
+                 for near in (0.07, 0.17))  # the nearest row shows from the head only
         self.log["base_waits"] += not ok
         return CREEP if ok else 0.0
 

@@ -17,6 +17,7 @@ import time
 import warnings
 from pathlib import Path
 
+import cv2
 import mujoco
 import numpy as np
 import put_away as pa
@@ -110,6 +111,33 @@ def pat_at(w, ctrl, xy, z):
     return bool(path)
 
 
+def in_drawer(sight, r):
+    """Points in the open drawer (its frame), from the head camera's depth picture, without the robot's own arms and the drawer's walls."""
+    f = sight.deep.see(sight.bd)
+    m = sight.bm  # its own arms are in the picture: it knows where they are, so leave those pixels out
+    m.vis.global_.offheight, m.vis.global_.offwidth = np.maximum((m.vis.global_.offheight, m.vis.global_.offwidth), f.depth.shape)
+    with mujoco.Renderer(m, *f.depth.shape) as rend:
+        rend.enable_segmentation_rendering()
+        rend.update_scene(sight.bd, "head_cam")
+        seg = rend.render()
+    geom = np.where(seg[..., 1] == mujoco.mjtObj.mjOBJ_GEOM, seg[..., 0], -1)
+    own = np.append(m.body_rootid[m.geom_bodyid] == m.body_rootid[m.jnt_bodyid[m.joint("base_x").id]], False)
+    clear = cv2.dilate(own[geom].astype(np.uint8), np.ones((41, 41), np.uint8)) == 0
+    o, _ = sight.world.drawer_pose(r.drawer)
+    q = f.points(clear) - o
+    return q[(np.abs(q[:, 0]) < dr.IN_W / 2 - 0.015) & (q[:, 1] > -dr.IN_D / 2 + 0.015) & (q[:, 1] < dr.IN_D / 2) & (q[:, 2] > 0.02) & (q[:, 2] < 0.40)]
+
+
+def sight_of_top(sight, r):
+    """The highest thing in the open drawer, from the head camera's depth picture: (x, y, z) in the room, or None."""
+    q = in_drawer(sight, r)
+    q = q[q[:, 1] < sight.opened[r.drawer] - dr.IN_D / 2 - 0.07]  # the last 7 cm are under the dresser's edge and the handles above
+    if len(q) < 200:
+        return None
+    top = np.sort(q[:, 2])[-40]  # single wrong readings don't count
+    return sight.world.drawer_pose(r.drawer)[0] + np.r_[np.median(q[q[:, 2] > top - 0.01, :2], axis=0), top]
+
+
 def qs_xy(w, ctrl, q):
     """Where the hand is with arm targets q."""
     d2 = mujoco.MjData(w.m)
@@ -119,7 +147,7 @@ def qs_xy(w, ctrl, q):
     return g.tcp_pose(w.m, d2, S)[0][:2]
 
 
-def run(robot, seed, kind, divided=False, on_step=None):
+def run(robot, seed, kind, divided=False, eyes=False, on_step=None):
     warnings.filterwarnings("ignore")
     tr = pa.Trial(robot, seed, kind)
     home = loose_home(seed)
@@ -151,22 +179,41 @@ def run(robot, seed, kind, divided=False, on_step=None):
     if pl is None:
         tr.notes.append(f"no way to hold it over the section: {st}")
         return tr
-    w = dr.World(seed, robot, kind, home, held="open")
+    w = truth = dr.World(seed, robot, kind, home, held="open")
     w.reset(base=(0.0, CLEAR_Y, np.pi / 2))
-    w.stays = True
-    ctrl = al.Controller(w.m, w.d, on_step=on_step)
-    ctrl.run(0.5)
+    sight = None
+    if eyes:  # from here on w is what the robot believes, and truth the real scene
+        from tray_eyes import Sight
+        from vision.camera import Camera
+
+        sight = Sight(w, seed)
+        sight.deep = Camera(sight.bm, "head_cam", seed=seed)  # the same camera, with depth
+        w = sight.world
+        ctrl = al.Controller(w.m, w.d, on_step=on_step and (lambda *_: on_step(truth.m, truth.d)))
+        ctrl.run(0.5)
+        sight.since = 9.0  # it has only a rough idea where it is: look whatever the way driven
+        sight.eyes(ctrl)
+    else:
+        ctrl = al.Controller(w.m, w.d, on_step=on_step)
+        ctrl.run(0.5)
+    w.stays = truth.stays = True
+
+    def firm():
+        stand_firm(truth.m, [truth.d.qpos[truth.m.joint(j).qposadr[0]] for j in ("base_x", "base_y", "base_yaw")])
+
     tr.stage = "open drawer"
     if not pa.open_drawer(w, ctrl, r.drawer, tr) or not pa.pick(w, ctrl, tr):
         return tr
     dof = w.m.joint(f"drawer{r.drawer}").dofadr[0]
-    slides, w.m.dof_frictionloss[dof] = w.m.dof_frictionloss[dof], pa.STAYS_N
+    slides, truth.m.dof_frictionloss[dof] = truth.m.dof_frictionloss[dof], pa.STAYS_N
     tr.stage = "drop"
     base, qs, _ = pl
+    if sight:  # not quite as far out as planned for
+        base = np.asarray(base, float) + [0, dr.OPEN - sight.opened[r.drawer], 0]
     g.drive_base(ctrl, base[0], CLEAR_Y, base[2], clear_y=CLEAR_Y)
     ctrl.move_joints(S, qs[0], 3.0, transit=False)
     g.drive_base(ctrl, *base, clear_y=None, speed=0.25)
-    stand_firm(w.m, base)
+    firm()
     if not pa.held(w):
         tr.notes.append("dropped while carrying")
         return tr
@@ -178,22 +225,35 @@ def run(robot, seed, kind, divided=False, on_step=None):
     fs.go(ctrl, qs[-1], 1.0)
     ctrl.run(0.5)
     here = qs_xy(w, ctrl, qs[-1])
-    for n in range(4):  # push down what sticks up, from above. A camera would tell where that is; here it's the simulator, to about 1 cm
-        high = max((w.d.geom(f"garment_g{i}").xpos.copy() for i in range(dr.SEGMENTS)), key=lambda x: x[2])
-        if high[2] - o[2] < STICKS_UP:
+    for n in range(5):  # push down what sticks up, from above
+        if sight:  # the arm would be in the picture: back off first
+            stand_firm(truth.m, None)
+            g.drive_base(ctrl, base[0], CLEAR_Y, base[2], clear_y=None)
+            high = sight_of_top(sight, r)
+            tr.result.setdefault("saw_top_cm", []).append(None if high is None else round(100 * float(high[2] - o[2])))
+        else:  # told where, to about 1 cm
+            high = max((w.d.geom(f"garment_g{i}").xpos.copy() for i in range(dr.SEGMENTS)), key=lambda x: x[2])
+            high[:2] += np.random.default_rng([seed, n]).normal(0, 0.01, 2)
+        if high is None or high[2] - o[2] < STICKS_UP or n == 4:
             break
-        aside = np.random.default_rng([seed, n]).normal(0, 0.01, 2)
-        if not any(pat_at(w, ctrl, high[:2] + f * (here - high[:2]) + aside, o[2] + PAT) for f in (0.0, 0.5)):
+        if sight:
+            g.drive_base(ctrl, base[0] + np.clip(high[0] - here[0], -0.06, 0.06), *base[1:], clear_y=None, speed=0.25)
+            firm()
+        if not any(pat_at(w, ctrl, high[:2] + f * (here - high[:2]), o[2] + PAT) for f in (0.0, 0.5)):
             pat(w, ctrl, o[2] + PAT)  # the arm can't reach sideways from here; the open fingers are 8 cm wide
         tr.result["pats"] = n + 1
         fs.go(ctrl, qs[-1], 1.0)
         ctrl.run(0.3)
-    stand_firm(w.m, None)
-    w.m.dof_frictionloss[dof] = slides
+    stand_firm(truth.m, None)
+    truth.m.dof_frictionloss[dof] = slides
     g.drive_base(ctrl, base[0], CLEAR_Y, base[2], clear_y=None)
-    _, _, over_front, top = lies(w, r)
+    _, _, over_front, top = lies(truth, r)
     closed = pa.close_drawer(w, ctrl, r.drawer, tr)
-    mid, spill, over_after, _ = lies(w, r)
+    mid, spill, over_after, _ = lies(truth, r)
+    if sight:
+        closed = closed and truth.d.qpos[truth.m.joint(f"drawer{r.drawer}").qposadr[0]] < 0.03
+        tr.result |= {k: v for k, v in sight.summary().items() if "tray" not in k}
+        sight.close()
     inside = not over_front and not over_after and r.x[0] - 0.01 < mid[0] < r.x[1] + 0.01
     tr.result.update(in_section=bool(inside), over_front=over_front, spill_cm=round(100 * float(spill), 1),
                      from_middle_cm=round(100 * float(mid[0] - sum(r.x) / 2), 1), top_before_closing_cm=round(100 * float(top), 1),
@@ -218,11 +278,12 @@ def main():
     ap.add_argument("--homes", default="100-107")
     ap.add_argument("--types", nargs="+", default=list(KINDS))
     ap.add_argument("--dividers", action="store_true", help="boards 10 cm high between the drawer's sections")
+    ap.add_argument("--eyes", action="store_true", help="the robot finds its own place, the drawer and what sticks up with its head camera")
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
     lo, _, hi = a.homes.partition("-")
-    jobs = [(a.robot, s, t, a.dividers) for s in range(int(lo), int(hi or lo) + 1) for t in a.types]
+    jobs = [(a.robot, s, t, a.dividers, a.eyes) for s in range(int(lo), int(hi or lo) + 1) for t in a.types]
     good = 0
     with mp.get_context("spawn").Pool(a.workers, maxtasksperchild=1) as pool:
         for r in pool.imap_unordered(job, jobs):

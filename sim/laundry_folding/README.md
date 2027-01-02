@@ -86,8 +86,12 @@ T-shirt Seen_8 and Seen_0 pass, long trousers Seen_8 and Seen_5 pass and Unseen_
 - **The cloth stretched far too much** in every run before 2027-01-02: 6 cm on a 70 cm strip drawn 10 cm over the table, where cotton would give about 1 mm. It was set ten times softer than
   the softest measured cotton, and the solver didn't finish its work. Now 4 mm (`--stretch 10 --substeps 20`, the new defaults, twice the time). `drag_bench.py` checks it in 4 minutes;
   run it before long runs. T-shirt jersey may be softer than that; no measurement found.
+- **One hem of the trousers crept by itself**, 1 to 2 mm in 0.6 s, because 39 pairs of its mesh points lie closer together than the 2 mm at which layers push each other apart.
+  Points that are less than 2 mm apart in the flat garment now ignore each other.
+- **Turning the ends over on cloth, so far:** the T-shirt becomes a neat strip of 26 x 78 cm, and its first end lies flat, 3 cm from its mark. The trousers' second turn bunches
+  round each hand and leaves a corner sticking out; tucking that corner in (`corner_in`) worked once and brought the strip back to 26 cm.
 - **What the simulator still does or knows for the robot:** where the cloth's edges and layers are and how thick they are (`--eyes` takes some of it from the camera, not tried with these
-  folds on cloth); where the robot stands after each drive; that the garment starts flat; arms that reach each commanded joint angle exactly. Friction between layers (0.25) is a guess.
+  folds on cloth; on recorded piles up to 10 cm thick it measures the length to about 1 cm); where the robot stands after each drive; that the garment starts flat; arms that reach each commanded joint angle exactly. Friction between layers (0.25) is a guess.
 - **Kept for scoring, not to be looked at on cloth before:** T-shirts Seen_5 and Unseen_0, long trousers Seen_2, Seen_7 and Unseen_1, all with `--seed 7`. The folds are tuned on Seen_8.
 
 LeHome's garments are doll-sized. `garments.load(..., size="adult")` scales the same meshes to a men's L

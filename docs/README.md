@@ -11,5 +11,6 @@
 - Phone app: [the app](../app/README.md), and [the hub](../homebot/app/README.md) on the robot that it talks to
 - [Buying guide](../BUYING_GUIDE.md): what to order, one step at a time
 - [Starter setups for collecting real grasps](starter-grasping-setups.md): a handheld gripper or one arm on a table, with prices
+- [License](../README.md#license), and [what is borrowed from others](../NOTICES.md)
 
 **Units:** masses in kg also get lb, and forces in N also get lbf. `python tools/us_units.py` lists the figures without them, and `--fix` adds them.

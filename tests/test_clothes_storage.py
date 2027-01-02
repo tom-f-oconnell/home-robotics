@@ -246,3 +246,14 @@ def test_drop_underwear_in():
         dr.BY_MIDDLE.clear()
         dr.LIMP.clear()
     assert r.success, (r.result, r.notes)
+
+
+def test_sock_mesh_is_closed_and_evenly_spaced():
+    """Points crowded together at the closed end made a simulated sock glide off the table by itself."""
+    pytest.importorskip("newton")
+    import sock_join
+
+    v, t, _ = sock_join.cup(0.005, 0.08, 0.93)
+    edges = np.vstack([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+    assert np.linalg.norm(v[edges[:, 0]] - v[edges[:, 1]], axis=1).min() > 0.0025
+    assert len(np.unique(edges, axis=0)) == len(edges)  # every triangle faces the same way as its neighbours
