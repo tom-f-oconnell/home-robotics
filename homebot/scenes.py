@@ -250,6 +250,7 @@ SCENES = {
 # loaded when first asked for. Add a line here to register one.
 SCENE_FILES = {
     "dust_room": "sim/dusting/scene.py",
+    "dust_damp": "sim/dusting/damp.py",
     "cat_feeding": "sim/cat_feeding/scene.py",
     "cat_wet_food": "sim/cat_wet_food/scene.py",
     "hand_washing": "sim/hand_washing/scene.py",
