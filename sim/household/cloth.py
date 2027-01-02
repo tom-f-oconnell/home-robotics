@@ -123,24 +123,40 @@ def in_slot(pos, yaw, n, k):
     return [pos[0] - np.sin(yaw) * y, pos[1] + np.cos(yaw) * y, pos[2] + FLOOR + HEIGHT - GRIP_H / 2 + 0.002]
 
 
-USED_AT = (-0.022, -0.211, 0.330)  # m, base frame: on the right wing of the tray (robot/aharobot/variants.py), which has an edge all round
-USED_HALF, USED_H = (0.082, 0.057), 0.085  # m, outside. A hand 6 cm open still fits in
+USED_AT = (-0.002, -0.211, 0.330)  # m, base frame: at the front of the tray's right wing (robot/aharobot/variants.py), which has an edge all round
+USED_HALF, USED_H = (0.060, 0.057), 0.075  # m, outside
+TAB = (0.018, 0.004, 0.0175)  # m, half: a flat handle standing on the tub's outer wall, for the gripper
+TAB_TCP = (0.0, -(USED_HALF[1] - TAB[1]), USED_H + 0.022)  # where the point between the fingertips goes, in the tub's frame
 USED_N = 2
 
 
 def used_tub(spec):
-    """An open, tight tub on the robot's tray for used rags, so that drips stay in it. 16.5 x 11.5 x 8.5 cm (6.5 x 4.5 x 3.3 in), lifts out for
-    washing. A rack with a slot for each rag was tried first: limp ends often land on a slot's rim. Pass to SimpleEnv as robot_parts=[used_tub]."""
+    """An open, tight tub on the robot's tray for used rags, so that drips stay in it. 12 x 11.5 x 7.5 cm (4.7 x 4.5 x 3 in) with a handle on its outer
+    wall: the robot tips it out over the hamper. Until the gripper has it, it is held in its place (ASSUMED: two magnets under it, or a snug recess).
+    Reaching in for the rags was tried first, in tubs of four shapes: one that lay flat or leaned on a wall was often missed. Pass to SimpleEnv as
+    robot_parts=[used_tub]. seat() holds and frees it."""
     body = spec.body("base_link").add_body(name="used_rags", pos=list(USED_AT))
+    for n, ax in (("x", [1, 0, 0]), ("y", [0, 1, 0]), ("z", [0, 0, 1])):
+        body.add_joint(name=f"used_rags_{n}", type=mujoco.mjtJoint.mjJNT_SLIDE, axis=ax)
+    body.add_joint(name="used_rags_turn", type=mujoco.mjtJoint.mjJNT_BALL)
     t, (x, y), h = 0.0025, USED_HALF, USED_H
 
-    def wall(name, size, pos):
-        body.add_geom(name=f"used_{name}", type=mujoco.mjtGeom.mjGEOM_BOX, size=size, pos=pos, rgba=[0.45, 0.6, 0.55, 1], friction=[0.4, 0.005, 0.0001], mass=0.03)
+    def wall(name, size, pos, friction=0.4, mass=0.02):
+        body.add_geom(name=f"used_{name}", type=mujoco.mjtGeom.mjGEOM_BOX, size=size, pos=pos, rgba=[0.45, 0.6, 0.55, 1], friction=[friction, 0.005, 0.0001], mass=mass)
 
     wall("floor", [x, y, t / 2], [0, 0, t / 2])
     for s in (-1, 1):
         wall(f"x{s}", [t / 2, y, h / 2], [s * (x - t / 2), 0, h / 2])
         wall(f"y{s}", [x, t / 2, h / 2], [0, s * (y - t / 2), h / 2])
+    wall("tab", TAB, [0, -(y - TAB[1]), h + TAB[2]], friction=1.0, mass=0.01)
+    e = spec.add_equality(name="used_rags_seat", type=mujoco.mjtEq.mjEQ_WELD, name1="base_link", name2="used_rags", objtype=mujoco.mjtObj.mjOBJ_BODY)
+    e.solref = [0.006, 1]
+    e.data[:3] = 0
+
+
+def seat(m, d, on: bool):
+    """Hold the tub in its place on the tray, or let the hand take it."""
+    d.eq_active[m.equality("used_rags_seat").id] = on
 
 
 def item(name, **more) -> dict:

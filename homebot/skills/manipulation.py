@@ -328,13 +328,20 @@ def held_hands(ctx: Context, item: str):
        recovery="re-plan the base pose and retry once; if fingers touch only on one side, shift the grasp 5 mm deeper",
        hands="two", tags=("grasp", "sheet", "tray"))
 def two_hand_grasp(ctx: Context, item: str, left_point: str, right_point: str, pre_distance: float = 0.07,
-                   opening: float = 0.07, keep_reachable_rotation: dict | None = None):
+                   opening: float = 0.07, keep_reachable_rotation: dict | None = None, wrists_up_deg: float = 0.0,
+                   short_of_m: float = 0.0):
     """Grasp an item with both hands at two named grasp points from the tool database
     (e.g. a sheet's front corner tabs). Plans one base pose for both hands; with
     keep_reachable_rotation={"feature": "rear_edge", "deg": 12} the base is chosen so the
-    hands can also rotate the item that far about that feature afterwards."""
+    hands can also rotate the item that far about that feature afterwards.
+    wrists_up_deg and short_of_m: point the fingers down that much and pinch that much nearer the
+    item's edge, for a grasp point low over a table, where the wrist would rest on the table."""
     r = ctx.robot
     pts = wrists_apart(ctx, {"left": grasp_tcp(ctx, item, left_point), "right": grasp_tcp(ctx, item, right_point)})
+    for h, (p, R) in pts.items():
+        side = np.cross(R[:, 2], [0, 0, 1.0])
+        R = R if not wrists_up_deg else rot_about(side / np.linalg.norm(side), -np.radians(wrists_up_deg)) @ R
+        pts[h] = (p - R[:, 2] * short_of_m, R)
     targets = {h: [(p - R[:, 2] * pre_distance, R), (p, R)] for h, (p, R) in pts.items()}
     if keep_reachable_rotation:
         c, ax = _feature_line(ctx, item, keep_reachable_rotation["feature"])
@@ -563,7 +570,11 @@ def hold_over(ctx: Context, item: str, container: str, point: str = "far_edge_fr
         lvl = {h: [(np.array([xy[0], xy[1], 0]) + Ry @ (Rb.T @ (cur[h][0] - [bx, by, 0])) + [0, 0, dz],
                     Ry @ Rb.T @ cur[h][1])] for h in hands}
         base = (float(xy[0]), float(xy[1]), float(yaw))
-        if r.reachable_from(base, {h: lvl[h] + tg[h] for h in hands}, ignore=ignore, tol=0.008) is not None:
+        way = {h: lvl[h] + tg[h] for h in hands}
+        # also from 15 mm off either way, as the base stops a few mm off: an arm that just clears a table there hits it
+        if r.reachable_from(base, way, ignore=ignore, tol=0.008) is not None and all(
+                r.reachable_from((base[0] + ox, base[1] + oy, yaw), {h: [(p + [ox, oy, 0], R) for p, R in way[h]] for h in hands},
+                                 ignore=ignore, tol=0.008) is not None for ox, oy in ((0.015, 0), (-0.015, 0), (0, 0.015), (0, -0.015))):
             cands.append((float(np.hypot(xy[0] - bx, xy[1] - by) + 0.2 * abs(dyaw)), base))
     if not cands:
         return SkillResult(False, [Check("base_pose_found", False, source="robot")], "no_base_pose")
@@ -842,12 +853,14 @@ def _same_poses_from(poses: dict, base_from, base_to) -> dict:
                 "again. If it sits skewed: grasp it again (two_hand_grasp), peel it off and seat it again",
        hands="two", tags=("sheet", "place", "pins"))
 def seat_on_fixture(ctx: Context, item: str, fixture: str, edge: str = "rear_edge", tilt_deg: float = 12.0,
-                    above: float = 0.012, pull: float = 0.06, stage: float = 0.30, release_opening: float = 0.012):
+                    above: float = 0.012, pull: float = 0.06, stage: float = 0.30, release_opening: float = 0.012,
+                    let_fall_m: float = 0.0):
     """Put a held flat item back on a pinned/magnetic fixture. The robot shapes its arms
     for the approach while still away from the fixture, stops `stage` metres short of its
     standing spot (square on to the fixture when it can reach from there), drives straight
     in, measures again where the item sits in its hands, then holds the item front-up,
-    slides its back edge onto the pins, lowers it flat, lets go and backs the hands out."""
+    slides its back edge onto the pins, lowers it flat, lets go and backs the hands out.
+    let_fall_m: let go with the held side still that far up, where the wrists would otherwise rest on a table."""
     r = ctx.robot
     hands = held_hands(ctx, item)
     if len(hands) != 2:
@@ -931,7 +944,9 @@ def seat_on_fixture(ctx: Context, item: str, fixture: str, edge: str = "rear_edg
     e.append(r.move_hands(lifted, 1.2, steps=4))
     e.append(r.move_hands(tilted, 0.8, steps=3))
     st = {h: r.planned[h] for h in hands}
-    e.append(move_rigid(ctx, st, lambda s, t: rotate(s, edge_c, edge_ax, -ang * t), max(1, int(tilt_deg)), 0.4 * tilt_deg))
+    # stop with the held side let_fall_m above its seat: it drops that far when the fingers open
+    down = ang - np.sign(ang) * let_fall_m / max(0.05, np.mean([np.linalg.norm(np.cross(st[h][0] - edge_c, edge_ax)) for h in hands]))
+    e.append(move_rigid(ctx, st, lambda s, t: rotate(s, edge_c, edge_ax, -down * t), max(1, int(tilt_deg)), 0.4 * tilt_deg))
     r.wait(0.3)
     for h in hands:  # open just enough to let go: a wide-open finger can reach the hand's own arm
         r.set_gripper(h, release_opening)
@@ -1205,19 +1220,40 @@ def wipe_area(ctx: Context, surface_item: str, hand: str = "left", rows: int = 4
     def row_poses(y):
         return [hand_at(xs[0], y, 0.03), hand_at(xs[0], y, -max_press), hand_at(xs[1], y, -max_press), hand_at(xs[1], y, 0.03)]
 
+    def spot_for(ys_, tol):
+        """Where to stand for these rows: first with 15 mm of reach to spare at both ends of a row, as the base
+        stops a few mm off and a hand at the edge of its reach then falls short."""
+        for spare in (0.015, 0.0):
+            want = []
+            for y in ys_:
+                want += [hand_at(xs[0] - spare, y, 0.03), hand_at(xs[0] - spare, y, -max_press), hand_at(xs[1] + spare, y, -max_press)]
+            p = r.plan({hand: want}, near=c[:2], ignore=ignore, tol=tol, carried=carried_bodies(ctx))
+            if p is not None:
+                return p
+        return None
+
     def held_up():  # how far the measured hand is above where the commands put it
         return float(r.tcp_pose(hand)[0][2] - r.commanded_tcp()[hand][2])
 
-    plan = r.plan({hand: row_poses(ys[0])[:3] + row_poses(ys[-1])[:3]}, near=c[:2], ignore=ignore, tol=0.008,
-                  carried=carried_bodies(ctx))
+    plan = spot_for((ys[0], ys[-1]), 0.008)
     if plan is not None:
         fail = drive(ctx, plan.base, "to the surface")
         if fail:
             return fail
     done_rows, skipped, pressed = 0, {}, []
-    for _ in range(passes):
-        for i, y in enumerate(ys):
+    for n in range(passes + 1):  # the last time round: only rows out of reach so far, each from a spot of its own
+        again, skipped = (sorted(skipped), {}) if n == passes else (range(rows), skipped)
+        for i in again:
+            y = ys[i]
             a_up, a, b, b_up = row_poses(y)
+            if n == passes:
+                spot = spot_for((y,), 0.005)
+                if spot is None:
+                    skipped[i] = "no standing spot for this row alone"
+                    continue
+                fail = drive(ctx, spot.base, f"to wipe row {i}")
+                if fail:
+                    return fail
             if r.reachable_here({hand: [a_up, a, b]}, ignore=ignore, tol=0.008) is None:
                 skipped[i] = getattr(r, "last_unreachable", None)
                 continue

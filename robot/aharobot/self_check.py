@@ -41,7 +41,8 @@ GUARD = 0.004  # m kept between two parts of the robot, as homebot.robot.SELF_GU
 LOOK = 0.02  # s between looks at the commanded pose
 SEE = 0.03  # m up to which distances are worked out; further apart reads as this
 OTHER_EVERY = 5  # physics steps between looks at what else is touched
-ALLOWED: dict[frozenset, str] = {}  # {frozenset((link, link)): why}: pairs that may touch. None so far
+ALLOWED: dict[frozenset, str] = {  # {frozenset((link, link)): why}: pairs that may touch
+    frozenset((f"link_r7{f}", "used_rags")): "the right hand lifts the rag tub off the robot's tray by its handle" for f in "rl"}
 # The model leaves the gripper's base and the wrist's housing (links 4 and 6) out of collision, because their simplified shapes overlap where the real
 # parts don't. The detailed meshes do cross when the wrist is bent and turned towards one corner: bend - turn of 105 degrees or more, with the bend 30
 # or more (checked every 15 degrees; nothing crosses elsewhere). So that pair goes by its two angles.

@@ -516,10 +516,20 @@ def grasp_poses(m, d, name: str, t: str, pose=None, other_end: bool = False):
     return (pos + 0.10 * Z, Rt), (pos, Rt), 0.03
 
 
+LEAN_IN = 0.012  # m: cutlery whose middle stands this far inwards of its lower end falls towards the rack's middle
+
+
+def leans_out() -> bool:
+    """Can cutlery fall outwards over the basket's wall? In the real dishwasher's narrow open basket long pieces then
+    end up past the rack's side, where they catch on the dishwasher's front edge and stop the rack."""
+    return scene.DISHWASHER == "real" and not scene.BASKET_WELLS
+
+
 def place_candidates(env, name, t, rel, regrasped: bool = False, any_turn: bool = False, lean: bool = False):
     """TCP (pre-place, place) pairs for the item's rack target, spun about symmetry axes.
     any_turn: cutlery may stand in its compartment turned any way about the vertical.
-    lean: where another dish leans into a plate's slot, lean it the same way and slide it in along its own plane."""
+    lean: where another dish leans into a plate's slot, lean it the same way and slide it in along its own plane.
+    Cutlery: only ways that make it fall towards the rack's middle (see leans_out)."""
     m, d = env.model, env.data
     tgt = env.layout.rack_targets[name]
     rack = "lower_rack" if tgt.where == "dishwasher_lower" else "upper_rack"
@@ -562,6 +572,9 @@ def place_candidates(env, name, t, rel, regrasped: bool = False, any_turn: bool 
             mid = [np.mean(b[max(0, min(len(b) - 2, np.searchsorted(b, e) - 1)):][:2])
                    for b, e in zip((np.array(scene.BASKET_X), np.array(scene.BASKET_Y)), end)]
             beside = ((0, 0), (0.018, 0), (-0.018, 0), (0, 0.02), (0, -0.02))
+            inwards = (-low * Ri[:, 0]) @ Rr[:, 0] * -np.sign(np.mean(scene.BASKET_X))  # its middle from its lower end
+            if lean and inwards < LEAN_IN:
+                continue
             if scene.BASKET_WELLS:
                 c = min(scene.basket_cells(), key=lambda c: abs(end[0] - (c[0] + c[1]) / 2) + abs(end[1] - (c[2] + c[3]) / 2))
                 mid, beside = [(c[0] + c[1]) / 2, (c[2] + c[3]) / 2], ((0, 0), (0.005, 0), (-0.005, 0), (0, 0.005), (0, -0.005))
@@ -1091,6 +1104,8 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
     else:
         cands = place_candidates(env, it.name, item_type, rel, regrasped=regrasped)
         tries = [(c, {}) for c in cands[:6]]
+    if item_type in CUTLERY and leans_out():
+        tries = []  # as the target has it, it may fall either way
     def all_at_once():
         nonlocal plan2, item_goal
         got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats, open_to=room, placing=True)
@@ -1115,7 +1130,8 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
         own = env.layout.rack_targets[it.name].pos
         spots = [own] + (free_spots(env, it.name) if FREE_SPOTS else [])
         plate = ITEM_TYPES[item_type].kind == "plate"
-        for lean, spot in itertools.product((False, True) if plate and FREE_SPOTS else (False,), spots):
+        leans = (False, True) if plate and FREE_SPOTS else (True, False) if item_type in CUTLERY and leans_out() else (False,)
+        for lean, spot in itertools.product(leans, spots):
             if plan2 is not None:
                 break
             env.layout.rack_targets[it.name].pos = spot
@@ -1124,7 +1140,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
                 all_at_once()
             if plan2 is not None and spot is not own:
                 tr.notes.append(f"its own place can't be reached, taking the free one at {np.round(spot[:2], 2).tolist()}")
-            if plan2 is not None and lean:
+            if plan2 is not None and lean and plate:
                 tr.notes.append("leaning like the plate beside it")
     if plan2 is None:
         if tried:

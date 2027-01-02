@@ -17,6 +17,7 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `two_hands_reach.py` | Which drawers both hands can reach while holding a garment together |
 | `two_hands.py` | Both arms carry and lay the garment together (`put_away.py --two-hands`) |
 | `drop_in.py` | One hand drops socks or underwear loose into their section of the top drawer |
+| `sock_tube.py` | Joining a pair of socks with a short loose tube (being tried) |
 | `sock_slide.py` | The same by sliding one flat sock into the other (set aside) |
 | `sock_join.py` | Joining a pair of socks: one gripper opens a cuff, the other pushes the second sock in (being tried); `run_socks.sh` on a GPU |
 | `bag.py`, `compare_routes.py`, `base_top_reach.py` | Carrying laundry in the IKEA bag, where to fold, and what the arms reach over the robot's own base |
@@ -122,7 +123,7 @@ Before, 2 of the first 3 dressers failed it: the arms leaned on each other with 
 - a fold that lands on others turns both wrists by up to 0.5 rad, far more than that 1 cm, so the plan leaves room for turned wrists;
 - the plan had looked at closed fingers. Around a fold, and opening to let go of it, they are wider and pushed the drawer shut by 10 cm.
 
-**The thick pullover fails for now: 0 of 3.** It hangs so close to the drawers above that it leans on them, and its weight turns the wrists by up to 0.9 rad. Shorts haven't been run again.
+**The thick pullover fails for now: 0 of 3.** It hangs so close to the drawers above that it leans on them, and its weight turns the wrists by up to 0.9 rad. Shorts (26 x 22 x 3 cm) on homes 128 to 135: 8 of 8 with the check.
 
 The tables below are from before the check, so their runs include some in which the arms touched each other. They don't count as passes:
 
@@ -194,26 +195,25 @@ These aren't folded or stacked. One hand holds the piece over its section of the
 pieces. Good = nothing hangs over the drawer's front, the drawer closes, and the piece is then in its section. `tall_onepost`, exact positions,
 about 100 s each, opening and closing the drawer included:
 
-| piece | put away |
+| no two parts of the robot touching, no dividers in the drawer, homes 161 to 180 (never used before) | put away |
 | --- | --- |
-| underwear, unfolded (33 x 33 cm flat, estimated from a photo), held by its middle | 24 of 24 (homes 100-123) |
-| the same, held by one edge, so that it hangs 33 cm down | 0 of 4 (an end over the front); 1 of 4 if folded over on the way down |
-| socks, 9 x 12 cm | 8 of 8 (homes 101-108) |
+| underwear, unfolded (33 x 33 cm flat, estimated from a photo), held by its middle | **20 of 20** |
+| socks, 9 x 12 cm | **20 of 20** |
 
-- With the arms 15 to 20 mm further out, as they now sit: underwear 8 of 8, socks 7 of 8 (homes 100-107). In the miss (home 107) the socks slid down the heap
-  into the next section, 10 cm off. The simulated drawer has no dividers; one would have stopped them.
-- **Pick underwear up by its middle**, not by the waistband or a leg.
-- In 10 of the 24 the piece first stuck up above the drawer's rim, propped against a wall, and closing the drawer pushed it down. By a stricter
-  rule, all of it below the rim before closing, that is 14 of 24.
+- **How it is held decides it.** By one edge, it hangs 33 cm down and ends up over the front (0 of 4). By the middle it opens out as it lands, the way the
+  fingers open. Sideways, that is into the next section: on homes 146 to 160 only 7 of 15 pieces were put away. Front to back, where there is room, all were.
+  An earlier 24 of 24 here (homes 100 to 123) mixed both ways and was partly luck.
+- **What sticks up is pushed down** with the open fingers before the drawer is closed, up to four times. Before, a piece propped up against a wall could jam the drawer.
+  Where it sticks up is taken from the simulator, to about 1 cm.
+- Dividers between the sections (`--dividers`, boards 10 cm high) didn't reliably help a piece that opens out sideways: both pieces put away on 12 of 15 dressers, then on
+  7 of 14. With the better hold they weren't needed.
 - The underwear is a strip of seven hinged plates, which props itself up more than cloth would, and its halves pass through each other.
   What lies in the drawer already is stiff pieces. Not covered: finding the middle of a rumpled piece and picking it up from a pile (it starts
   at a table's edge, ready to grip), and the camera.
 
 ```bash
-MUJOCO_GL=egl python sim/clothes_storage/drop_in.py --homes 100-123 --types underwear --workers 4
+MUJOCO_GL=egl python sim/clothes_storage/drop_in.py --homes 161-180 --workers 4
 ```
-
-**To be run again** with the check that no two parts of the robot touch (none did in the first 20 pieces), on slightly moved arms: a few pieces jammed the drawer or hung over its front.
 
 ## Joining a pair of socks (`sock_join.py`, being tried)
 
@@ -229,9 +229,19 @@ slides out, and the cuff closes on what's inside.
   them. Without it, a third of the second sock goes in with no cloth passing through cloth, but it comes out again with the hand that brought it: when the
   first hand leaves first, when the cuff is kept stretched until the second hand is out (`--stays`), and when the first hand holds both socks from outside meanwhile (`--pinch`).
   Sliding one flat sock into the other (`sock_slide.py`) got 31 to 44% in, but with the cloth tangled.
+- Sock folded narrower, pushed deeper and then poked: 13% in.
+
+**With a short loose tube** (`sock_tube.py`; 4 cm wide inside, 6 cm long, 3 mm wall): the second sock waits in the tube, the tube's end stands 3 cm deep in the
+cuff, closed fingers push the sock through, and the tube is pulled up over the fingers. First run (10 mm mesh): all of the second sock inside, no cloth through
+cloth (4 places at most, at the very end), and the pair stayed together when lifted by the first sock's cuff and by its toe (where the fingers may pinch both socks). But this skips the hard parts: the cuff stands open by itself, the sock is in the tube
+already, and it is a small stand-in for a bunched sock. One set-up, no arms.
+
 - Not covered: standing the sock up with its cuff open, the arms, and sock sizes other than a men's 8 to 12 ankle sock (estimated dimensions).
 
 ## Going by the camera (`--eyes`)
+
+Arranged dressers with the tray, by camera (homes 100 to 107, from before the check that no two parts of the robot touch): 29 of 40, T-shirts and sweaters 16 of 16, underwear 6 of 8, trousers 5 of 8, socks 2 of 8
+(mostly no reachable motion with the tray). The ways that replaced the tray, two corners and dropping in, don't use the camera yet.
 
 ```bash
 python sim/clothes_storage/put_away.py --tray --eyes --robot tall_onepost,pitch_onepost --homes 60-71

@@ -431,7 +431,9 @@ them.) The lower rack slid back in every time. These are the simple dish shapes,
 
 What a filling rack needed, on top of loading single dishes:
 
-- **Cutlery** aims its lower end at the middle of a basket compartment, turned any way, and avoids the pieces already there. If
+- **Cutlery** aims its lower end at the middle of a basket compartment, turned any way, and avoids the pieces already there. In the real dishwasher's open basket it is
+  let go so that it falls towards the rack's middle: falling outwards, a table knife ended up past the rack's side and caught on the dishwasher's edge
+  (`leans_out`; the slotted basket doesn't need it). If
   the hand can't get low enough it lets go up to 5 cm higher.
 - **Free places:** a plate or a piece of cutlery whose place can't be used takes a free slot or compartment; a cup may stand up
   to 10 cm further along its row. Plates stay out of a slot that cutlery leans into; one that landed on a spoon kept the rack from closing.

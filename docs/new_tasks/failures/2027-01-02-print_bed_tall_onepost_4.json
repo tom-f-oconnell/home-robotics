@@ -1,0 +1,23 @@
+{
+ "name": "print_bed_tall_onepost_4",
+ "date": "2027-01-02",
+ "at": "2027-01-02 02:25 +0000",
+ "commit": "378ffcd",
+ "target": 0.5,
+ "asked": 10,
+ "ran": 10,
+ "passed": 9,
+ "stopped_early": null,
+ "page": "failures_print_bed_tall_onepost_4.html",
+ "groups": [
+  {
+   "check": "exception",
+   "step": "reseat",
+   "parts": "steel_sheet",
+   "runs": 1,
+   "seeds": [
+    88
+   ]
+  }
+ ]
+}

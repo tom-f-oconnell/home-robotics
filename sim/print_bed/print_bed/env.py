@@ -41,11 +41,27 @@ class PrintBedEnv:
                 for i in range(len(self.layout.prints)):
                     d.eq_active[m.equality(f"bond{i}").id] = 0
                 self.bond_broken_at = float(d.time)
+        self._update_magnet()
         self._update_dirt()
         for h in self.hooks:
             h(m, d)
         if self._user_step:
             self._user_step(m, d)
+
+    def _update_magnet(self):
+        """MuJoCo's adhesion pulls with all its force as long as anything touches, so a sheet peeled up by
+        12 degrees was still held by its back edge with 30 N. Here the pull is the mean over the sheet of
+        exp(-gap / MAGNET_REACH): all of it lying flat, about 6% at 12 degrees."""
+        m, d = self.model, self.data
+        if not hasattr(self, "_mag"):
+            g = np.linspace(-0.5, 0.5, 21)
+            x, y = np.meshgrid(g[g < 0] * scene.SHEET_W, g * scene.SHEET_D)
+            left = np.c_[x.ravel(), y.ravel(), np.zeros(x.size)]
+            self._mag = (m.actuator("magnet").id, [(m.body("sheet_l").id, left), (m.body("sheet_r").id, left * [-1, 1, 1])])
+        a, halves = self._mag
+        seat = self.layout.seat_pose()[0][2]
+        gaps = np.concatenate([d.xpos[b][2] + pts @ d.xmat[b][6:9] - seat for b, pts in halves])
+        d.ctrl[a] = float(np.exp(-np.maximum(gaps - 0.0005, 0.0) / scene.MAGNET_REACH).mean())  # it rests 0.4 mm up
 
     def _update_dirt(self):
         m, d = self.model, self.data

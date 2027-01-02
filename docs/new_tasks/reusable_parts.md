@@ -134,7 +134,7 @@ Library skills load by themselves. Candidates only with `--candidates`, until a 
 | `pull_loops_shut` | Cinch a drawstring bag in its can: take each tape loop in turn and pull it up and in over the middle of the can, until it is `height` above the rim or holds ... | candidates/pull_loops_shut.py | candidate | clean_litter_box |
 | `dampen_cloth` | Open the tap to a trickle with the free hand, go and draw the rag through the stream, at the speed that gives the dose | candidates/rags.py | candidate |  |
 | `drop_used_cloth` | Put a used rag in the open tub on the robot's tray: straight down until most of it is inside, and let go | candidates/rags.py | candidate |  |
-| `empty_used_cloths` | Take the used rags out of the tub, the last one in first, and drop them into the hamper | candidates/rags.py | candidate |  |
+| `empty_used_cloths` | Drive up to the hamper, lift the tub off the tray by its handle, carry it level over the hamper, tip it out, shake it, and put it back | candidates/rags.py | candidate |  |
 | `fetch_cloth` | Take the next fresh rag out of its box: fingers down on both sides of the fold, pinch, lift it straight out | candidates/rags.py | candidate |  |
 | `soap_cloth` | Hold the rag under the soap bottle's spout with one hand and press the pump with the shut fingertips of the other | candidates/rags.py | candidate |  |
 | `wipe_counters` | Wipe counters one after the other | candidates/rags.py | candidate | wipe_counters |

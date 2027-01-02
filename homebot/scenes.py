@@ -60,12 +60,13 @@ def _print_bed_setup(seed, run_dir):
     tools.set_location("prusa_mk3s", lay.to_world([0.0, 0.22, scene.TABLE_Z]), np.degrees(lay.printer_yaw))
     tools.set_location("waste_bin", [lay.bin_xy[0], lay.bin_xy[1], 0.0], np.degrees(lay.bin_yaw))
     tools.set_location("wipe_pad", lay.pad_home(), np.degrees(lay.pad_yaw))
+    tools.set_location("press_stand", [*lay.stand_xy, scene.TABLE_Z], np.degrees(lay.stand_yaw))
     world = PrintBedWorld(env, tools)
     mock = MockOctoPrint(on_z=lambda z_mm: env.set_gantry_z(scene.BED_TOP + z_mm / 1000 + 0.012))
     op = OctoPrintClient("http://sim-octoprint", "sim", transport=mock)
     rec = None
     if run_dir is not None:
-        rec = Recorder(run_dir, env, tracked=["sheet_l", "print0", "wipe_pad"],
+        rec = Recorder(run_dir, env, tracked=["sheet_l", "print0", "wipe_pad", "press_stand"],
                        contact_bodies={"left": ["sheet_l", "wipe_pad"], "right": ["sheet_r"]})
     ctx = Context(env.robot, world, tools, rec, devices={"octoprint": op})
     ctx.memory["env"] = env
@@ -145,6 +146,15 @@ def _no_stray_contact(ctx):
                  "sim_state", "each entry: the robot's part and link, what it touched and where, when they first and last "
                  "touched (s), for how long in all (s), and the largest force (N) with its time (s)",
                  real_robot="jumps in motor current while nothing is being grasped; a bumper or skin sensor on the hand")
+
+
+def _stand_in_place(ctx):
+    p, R = ctx.world.pose("press_stand")
+    moved = float(np.linalg.norm(p - np.array(ctx.tools.get("press_stand")["location"]["pos"])))
+    tilt = float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1))))
+    return Check("stand_in_place", moved < 0.02 and tilt < 2, {"moved_m": round(moved, 4), "tilt_deg": round(tilt, 2)},
+                 "< 2 cm, < 2 deg", "sim_state", "the loose stand the sheet is pressed over still stands where it was",
+                 real_robot="head camera finds the stand")
 
 
 def _printing(ctx):
@@ -241,7 +251,7 @@ SCENES = {
     "print_bed": Scene("print_bed", _print_bed_setup,
                        {"prints_removed": _prints_removed, "sheet_seated": _sheet_seated, "sheet_clean": _sheet_clean,
                         "tool_home": _tool_home, "robot_clear": _robot_clear, "no_self_contact": _no_self_contact,
-                        "no_stray_contact": _no_stray_contact,
+                        "no_stray_contact": _no_stray_contact, "stand_in_place": _stand_in_place,
                         "printing": _printing},
                        _print_bed_proxies()),
 }
