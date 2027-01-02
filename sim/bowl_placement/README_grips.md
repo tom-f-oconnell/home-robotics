@@ -37,9 +37,16 @@ With the stand or the wider hand, all but one of the bowls that made the trip al
 
 [Fingers bent outwards](#fingers-bent-outwards-on-the-stock-rails) got 34, 20 and 15 of 40 in an earlier run on other layouts, and weren't run again.
 
-**A full rack is harder.** These runs have only the two bowls and at most a plate in the lower rack. In whole mixed loads, with bowls last and in the upper rack, the wider hand got 5 of 10 bowls in: the other five had no free way
-past the mugs and glasses already there, and none was dropped. With [the stand](#a-printed-stand-in-the-rack) bowls go into the lower rack before the cups: in six mixed loads an early version
-got 12 of 17 bowls and 102 of 117 pieces in, and two loads since have gone 16 of 16 and 17 of 18, with all four bowls. More loads are running.
+**A full rack is harder.** The runs above have only the bowls and at most a plate in the lower rack. In whole mixed loads the wider hand, with bowls last and in the upper rack, got 5 of 10 bowls in: the other five had no free way
+past the mugs and glasses already there, and none was dropped. With [the stand](#a-printed-stand-in-the-rack) bowls go into the lower rack before the cups. Two stock hands with larger pads, at friction 1.5:
+
+| The same three whole loads (layouts 23, 25, 26) | Bowls in | All pieces in |
+| --- | --- | --- |
+| Before 2027-01-02: pads counted 5 mm too short, so the fingers were planned into the counter | 1 of 7 | 41 of 57 |
+| With their real length | 6 of 7 | 54 of 57 |
+
+One bowl rolled over after the hand let go, and two side plates missed. A fourth, larger load (layout 24) got 2 of 3 bowls and 22 of 27 pieces in: the third bowl stood where no grip for the stand could reach it, and a mug and a glass were knocked off the counter, which is still to be fixed.
+More loads are running, also with slippery fingers.
 The price is room for plates: beside three bowls the robot reliably gets about five in, two dinner plates with three side plates or three with two.
 
 All runs use exact positions from the simulator, not the camera. Each clip is one run, sped up 2 to 6 times.
