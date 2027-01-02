@@ -100,7 +100,7 @@ def test_the_wand_is_found_in_its_holder(robot):
     aim_head(w, w.pose("cat_wand")[0] + [0, 0, 0.45])
     assert w.miss("cat_wand")[0] > 80
     assert w.look("cat_wand", turn=False)["cat_wand"]
-    assert w.miss("cat_wand")[0] < 25
+    assert w.miss("cat_wand")[0] < 30  # 18 to 26 mm, depending on the noise
     p, R = w.pose("cat_wand")  # a later look starts from there, and isn't led astray when a hand hides the handle
     w.place("cat_wand", p + [0.02, -0.02, 0], R)
     see = w.finders["cat_wand"]

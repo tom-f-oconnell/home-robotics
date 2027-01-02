@@ -47,6 +47,7 @@ import tangle_check as tc  # noqa: E402
 CM, TT = fn.CM, fn.TABLE_TOP
 X_TABLE = fn.TABLE["x"][0]
 
+SUBSTEPS = [20]
 
 def folded(width, length, cell, over, grip, gap=0.004):
     """(vertices, triangles, layer of each vertex, (row, column) of each vertex)."""
@@ -100,7 +101,7 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
                                rot=wp.quat_identity(), pos=wp.vec3(0.0, 0.0, 0.0), vel=wp.vec3(0.0, 0.0, 0.0),
                                density=0.02, scale=1.0, **{**prm, "edge_ke": gb.fg.BEND_KE})
 
-    sim = fn.FoldSim("bench", device, add_cloth=add)
+    sim = fn.FoldSim("bench", device, substeps=SUBSTEPS[0], add_cloth=add)
     sim.prismatic |= {"bench_x", "bench_y", "bench_z"}
     st = dict(p=np.array([X_TABLE - over - 0.08, 0, TT + 0.015]), lean=90.0, g=0.03)
     if pick != "front":
@@ -259,7 +260,7 @@ def bench(robot, pick, grip, closed, tilt, width, length, cell, over, inset, spe
              # shifted from just before the hand opened
              stabbed_held=stab0, stabbed_laid=stab1, came_along_cm=round(100 * along, 1), still_up=int((c[:, 2] - laid[:, 2] > 0.03).sum()),
              shifted_cm=round(100 * float(np.linalg.norm((c.mean(0) - laid.mean(0))[:2])), 1),
-             on_table=bool(c[:, 2].min() > TT - 0.02), wall_s=round(time.perf_counter() - t0))
+             on_table=bool(c[:, 2].min() > TT - 0.02), stretch=fn.STRETCH, substeps=SUBSTEPS[0], cell_mm=round(1000 * cell, 1), wall_s=round(time.perf_counter() - t0))
     out.mkdir(parents=True, exist_ok=True)
     name = f"{robot}_{pick}_{grip}_o{100 * over:g}_i{1000 * inset:g}_c{closed * 1000:g}_t{tilt:g}_{r['size_cm']}_v{speed:g}" + ("" if tip_gap is None else f"_l{1000 * tip_gap:g}") + f"_op{1000 * opened:g}" + (f"_a{100 * apart:g}" if apart else "")
     r["crossed"] = crossed(frames, tri)
@@ -310,7 +311,10 @@ def main():
     ap.add_argument("--faces", action="store_true", help="keep the cloth's faces out of the fingers too, not only its corners; use it with --pad-backing 0")
     ap.add_argument("--ready", action="store_true", help="start with the fingers already round the edge, before it can sag")
     ap.add_argument("--radius", type=float, default=0.2, help="cm, with --faces: how far cloth is kept from everything else")
+    ap.add_argument("--stretch", type=float, default=10.0, help="stiffness against stretching, times 27 N/m; runs until 2027-01-01 had 1 and 10 substeps, with which cloth stretches far too easily")
+    ap.add_argument("--substeps", type=int, default=20)
     a = ap.parse_args()
+    fn.STRETCH, SUBSTEPS[0] = a.stretch, a.substeps
     if a.faces:
         fn.FACES, fn.CLOTH_RADIUS = True, a.radius
     fn.MU = tuple(a.friction) if a.friction else None

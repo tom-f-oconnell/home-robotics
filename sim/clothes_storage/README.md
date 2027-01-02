@@ -141,10 +141,27 @@ Three mistakes only showed once the drawers stopped giving way (with easily slid
 
 A drawer that does slide on a real dresser could be stopped by a loose wedge. Loose tools that can be put away are preferred over fixed ones.
 
-Limits: these garments are stiff plates on hinges, which can't crumple or lose a layer. On coarse simulated cloth (2 cm mesh, one run each, 28 x 25 cm, the
-fingers already round the edge at the start) a fold held 24 cm apart by its folded side landed 2.7 cm out of shape on average and covered 1.05 of its area, against 5.0 cm and 0.84 with one
-hand in the middle; layers passed through each other in places, so these figures are provisional. `run_corners.sh` repeats them finer. Getting hold of a fold lying flat on
-a table isn't part of this. Positions are exact: `--eyes` only works with the tray.
+Since the arms moved 15 to 20 mm out to make room for touch sensors, homes 128 to 135 give 24/24 (with the facing fix above).
+
+**On cloth** (`run_corners.sh` on a 3090, 7 mm mesh, one run each, folds 28 x 25 cm unless stated; 1.00 would be landing on just its own area):
+
+| | held by the folded side: opened, covers | held by the open side: opened, covers |
+| --- | --- | --- |
+| one hand in the middle | 6.9 cm, 0.55 | 6.4 cm, 0.62 |
+| two hands 14 cm apart | 4.0 cm, 0.87 | 2.5 cm, 0.92 |
+| two hands 24 cm apart, near the corners | 3.2 cm, 0.91 | 1.7 cm, 0.99 |
+| the same, grippier cloth | 2.6 cm, 0.89 | 1.7 cm, 0.95 |
+| 30 x 28 cm, 26 cm apart | 2.0 cm, 0.87 | 1.3 cm, 0.93 |
+| 28 x 29 cm, 24 cm apart | 2.0 cm, 0.85 | 1.7 cm, 0.99 |
+
+**These figures are provisional**: the cloth stretched far too easily (a fault found on 2027-01-01, see `carry_bench.py --stretch`). `CASES=main run_corners.sh` repeats the main cases with
+stiffer cloth.
+
+So two hands near the corners keep a fold together and one hand doesn't. Holding the open side, with all its edges, is a little neater, but the drawer trials hold the folded side.
+The folded sides stay within 0.3 cm in the fingers. Cloth passed through cloth in about 200 places with one hand and 2 to 59 with two, so the one-hand figures are the least certain.
+
+Limits: in the drawer trials the garments are stiff plates on hinges, which can't crumple or lose a layer, and on cloth there is no drawer. The fingers start round the edge:
+getting hold of a fold lying flat on a table isn't part of this. Positions are exact: `--eyes` only works with the tray.
 
 ```bash
 MUJOCO_GL=egl python sim/clothes_storage/put_away.py --two-hands --arranged --drawer-stays --robot tall_onepost --homes 128-135 --types tshirt sweater trousers --workers 4
@@ -162,6 +179,8 @@ about 100 s each, opening and closing the drawer included:
 | the same, held by one edge, so that it hangs 33 cm down | 0 of 4 (an end over the front); 1 of 4 if folded over on the way down |
 | socks, 9 x 12 cm | 8 of 8 (homes 101-108) |
 
+- With the arms 15 to 20 mm further out, as they now sit: underwear 8 of 8, socks 7 of 8 (homes 100-107). In the miss (home 107) the socks slid down the heap
+  into the next section, 10 cm off. The simulated drawer has no dividers; one would have stopped them.
 - **Pick underwear up by its middle**, not by the waistband or a leg.
 - In 10 of the 24 the piece first stuck up above the drawer's rim, propped against a wall, and closing the drawer pushed it down. By a stricter
   rule, all of it below the rim before closing, that is 14 of 24.

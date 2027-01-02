@@ -134,6 +134,7 @@ def tuck_rag(ctx, hand, z=1.30):
     r = ctx.robot
     r.raise_arm(hand, max(0.0, z - r.tcp_pose(hand)[0][2]))
     r.swing_to(hand, r.home_joints(hand), carried=carried_bodies(ctx))
+    r.raise_arm(hand, max(0.0, z - r.tcp_pose(hand)[0][2]))  # the stretched arm may not have had room to go up
 
 
 @skill(start="the hand is empty; the box has a fresh rag", success="the hand holds one rag by its fold", recovery="take the next one",
@@ -401,6 +402,29 @@ def _in_tub(ctx, rag, tub):
     return bool(np.all(np.abs(v[:2]) < USED_HALF) and 0 < v[2] < USED_H + 0.03)
 
 
+def _by_the_hamper(ctx, hamper):
+    """Arms folded, stand in the open about a metre from the hamper, facing it. Stays where it is if there is no way."""
+    r = ctx.robot
+    h = ctx.world.pose(hamper)[0][:2]
+    x, y, w = r.base_pose()
+    tops = [t["top"] for i, t in ctx.tools.items.items() if i.startswith("counter_") and "top" in t]
+    room = lambda p: min((float(np.linalg.norm(np.maximum(np.abs(p - t["center"][:2]) - t["half_size"][:2], 0))) for t in tops), default=9.0)  # noqa: E731
+    spots = [h + d * np.array([np.cos(a), np.sin(a)]) for d in (1.0, 1.2, 0.85) for a in np.radians(range(0, 360, 20))]
+    spots = [p for p in spots if room(p) > 0.75]
+    _back_off(ctx, 0.25)
+    for p in sorted(spots, key=lambda p: np.hypot(*(p - [x, y]))):
+        b = (float(p[0]), float(p[1]), float(np.arctan2(*(h - p)[::-1])))
+        if r.keep_out is not None and r.keep_out(*b):
+            continue
+        for _ in range(4):  # in hops: the route search looks about 1.5 m far
+            at = np.array(r.base_pose()[:2])
+            if np.linalg.norm(p - at) < 1.0 or drive(ctx, (*(at + 0.9 * (p - at) / np.linalg.norm(p - at)).tolist(), b[2]), "towards the hamper"):
+                break
+        if drive(ctx, b, "by the hamper") is None:
+            return True
+    return False
+
+
 @skill(start="the right hand is empty; used rags lie in the tub", success="every used rag lies in the hamper", recovery="take the rest by hand",
        hands="one", status="candidate", tags=("cloth", "laundry"))
 def empty_used_cloths(ctx, hamper: str = "laundry_hamper", hand: str = "right", tub: str = "used_rags"):
@@ -408,11 +432,13 @@ def empty_used_cloths(ctx, hamper: str = "laundry_hamper", hand: str = "right", 
     from homebot.skills.tidy import put_in
 
     r, used, out, blind, n = ctx.robot, ctx.memory.setdefault("used_rags", []), {}, looking.seeing(ctx), 0
-    judge, spots = looking.judge(ctx), _feel_about(ctx, tub) if blind else None
+    judge = looking.judge(ctx)
+    if used:
+        _by_the_hamper(ctx, hamper)  # room to swing the arm over the tub, which there isn't beside a counter
     for rag in used[::-1]:
         if rag not in used:
             continue  # came along with another
-        for _ in range(8 if blind else 3):
+        for k in range(8):
             there = [b for u in used for b in item_bodies(ctx, u)] + list(item_bodies(ctx, tub))
             if not _in_tub(ctx, rag, tub):
                 out[rag] = "not in the tub"
@@ -420,11 +446,14 @@ def empty_used_cloths(ctx, hamper: str = "laundry_hamper", hand: str = "right", 
             tuck_rag(ctx, hand)
             if blind:  # a different place each time; both ways round of it
                 spots = _feel_about(ctx, tub)
-                k = 2 * (n % (len(spots) // 2))
+                at = 2 * (n % (len(spots) // 2))
                 n += 1
-                poses = spots[k:k + 2]
+                poses = spots[at:at + 2]
             else:
-                poses = _in_tub_poses(ctx, tub, 0, rag) + _feel_about(ctx, tub)
+                z, grope = ctx.world.pose(rag)[0][2], _feel_about(ctx, tub)
+                grope.sort(key=lambda o: abs(o[0][2] - z) > 0.025)  # at the height it lies at first
+                at = 2 * max(0, k - 1) % len(grope)  # somewhere else each time
+                poses = (_in_tub_poses(ctx, tub, 0, rag) if k < 2 else []) + grope[at:] + grope[:at]
             got = _into_tub(ctx, hand, poses, (), there)
             if got is None:
                 q, Q = ctx.world.pose(rag)
@@ -450,7 +479,19 @@ def empty_used_cloths(ctx, hamper: str = "laundry_hamper", hand: str = "right", 
                     p, F = r.tcp_pose(hand)
                     for u in took:
                         ctx.world.place(u, p, np.column_stack([F[:, 0], -F[:, 1], -F[:, 2]]))  # it hangs from the fingers
+                tuck_rag(ctx, hand)
                 res = put_in(ctx, first, hamper)
+                if not res.ok and first in ctx.memory["held"].values():  # the way there was shut from here: from further off
+                    _back_off(ctx, 0.35)
+                    tuck_rag(ctx, hand)
+                    res = put_in(ctx, first, hamper)
+                if first in ctx.memory["held"].values():  # back into the tub, or the hand stays full for the rest of the chore
+                    entry.pop("attached_bodies")
+                    used[:] = [u for u in used if u not in took]
+                    if len(used) < ctx.tools.get(tub)["holds"]:
+                        drop_used_cloth(ctx, hand, tub)
+                    out[rag] = res.failure
+                    break
                 for u in took:
                     out[u] = "in" if judge.inside(u, hamper) else res.failure or "missed the hamper"
                     used.remove(u)
@@ -706,15 +747,17 @@ def _flag(ctx, item, surface, code, words, m2):
 
 @skill(start="both hands are empty; fresh rags in their box, room in the tub", success="every top was wiped with each kind of rag, and what was moved stands where it stood",
        recovery="call it again for the tops that were missed", status="candidate", tags=("cloth", "wipe", "clean", "tidy"))
-def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str = "laundry_hamper"):
-    """Wipe counters one after the other. What is small and moves about goes onto the next top meanwhile, and back afterwards. Each pass has its
+def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str = "laundry_hamper", spare: str | None = None):
+    """Wipe counters one after the other. What is small and moves about goes onto the next top (or `spare`) meanwhile, and back afterwards. Each pass has its
     own fresh damp rag. What can't or mustn't be moved is wiped around and flagged on the map (ctx.memory["home"], a home_objects.Home)."""
+    from homebot.skills.tidy import put_in
+
     from .set_aside import can_move, put_anywhere, set_aside, set_back
 
     r, checks, rows, moved, flagged = ctx.robot, [], {}, {}, {}
     for n, top in enumerate(tops):
         t0, out = r.d.time, []
-        other = tops[(n + 1) % len(tops)]
+        other = spare or tops[(n + 1) % len(tops)]
         for k, (x0, x1, y0, y1) in sorted(_stands_on(ctx, top).items(), key=lambda q: q[1][2]):  # the front ones first
             _look(ctx, k if k not in OWN else None)
             yes, why = can_move(ctx, k)
@@ -737,7 +780,7 @@ def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str 
         rows[top] = {"moved": out, "aside_s": round(t1 - t0)}
         for kind in kinds:
             if len(ctx.memory.setdefault("used_rags", [])) >= ctx.tools.get("used_rags")["holds"]:
-                checks += empty_used_cloths(ctx, hamper).checks
+                empty_used_cloths(ctx, hamper)  # what stays behind is tried again at the end
             t1 = r.d.time
             for fn in (fetch_cloth, dampen_cloth):
                 res = fn(ctx)
@@ -757,6 +800,10 @@ def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str 
                 res = wipe_top(ctx, top, kind)
                 rows[top][kind] = {k: res.outputs.get(k) for k in ("seconds", "metres", "left_out_m")} | {"rag_s": round(t2 - t1), "strokes_done": next((c.value for c in res.checks if c.name == "strokes_done"), None)}
                 drop = drop_used_cloth(ctx)
+                if not drop.ok and _rag_in(ctx, "right"):  # no room in the tub, or no way into it: then straight to the hamper
+                    used = _rag_in(ctx, "right")
+                    _by_the_hamper(ctx, hamper)
+                    drop = put_in(ctx, used, hamper)
                 checks += [Check(f"{top}_{kind}_{c.name}", c.passed, c.value, c.threshold, c.source) for c in res.checks + drop.checks]
             else:
                 checks.append(Check(f"{top}_{kind}_rag_ready", False, res.failure, source="robot"))
