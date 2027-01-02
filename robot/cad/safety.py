@@ -85,7 +85,7 @@ def parts(rear_axle: bool = True) -> list[Part]:
             box(f"strip {side} {name}", (xa, a, z - 0.015), (xb, b, z), "strip", "gives 12 mm", on + str(link))
     # cameras, light, boxes
     box("front camera", (x1, -0.015, 0.155), (x1 + 0.012, 0.015, 0.185), "camera", "base_cam, through the front skirt; 60 degrees up and down")
-    box("rear camera", (x0 - 0.012, -0.015, 0.385), (x0, 0.015, 0.415), "camera", "rear_cam, on the back gable; 60 degrees up and down")
+    box("rear camera", (x0 - 0.012, -0.015, 0.385), (x0, 0.015, 0.415), "camera", "rear_cam, on the back gable, on a wedge that tilts it 35 degrees down; 60 degrees up and down")
     box("light and buzzer", (-0.095, -0.025, 1.70), (-0.045 - 0.02, 0.025, 1.86), "light", "red, amber, green; on the back of the column, seen from every side above the arms")
     box("stop button", (-0.10, -0.03, 1.02), (-0.066, 0.03, 1.08), "box", "on the back of the column, within an adult's reach")
     box("switch controller (ESP32)", (-0.46, -0.16, 0.265), (-0.4, -0.1, 0.287), "box", "")
