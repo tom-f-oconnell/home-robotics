@@ -238,8 +238,8 @@ cloth (4 places at most, at the very end), and the pair stayed together when lif
 already, and it is a small stand-in for a bunched sock. One set-up, no arms.
 
 > **Two errors in the simulated socks, found 2027-01-02.** On a CPU, cloth had no friction with the table when fingers met its faces (`flags` in `fold_newton._pipeline`). And the sock's closed end
-> had points crowded together, which pushed each other as if they were two layers: at 5 mm the sock glided off the table by itself. Both are fixed. The tube run on a 10 mm mesh was repeated
-> with friction and came out the same. All other sock runs above, those without a tube too, are from before and have to be repeated.
+> had points crowded together, which pushed each other as if they were two layers: at 5 mm the sock glided off the table by itself. Both are fixed. The tube run was repeated with both
+> fixed on a 6 mm mesh: joined, all of the second sock inside, and still together when lifted by the first sock's cuff and by its toe (2 places where cloth crossed cloth). All other sock runs above, those without a tube too, are from before and have to be repeated.
 
 - Not covered: standing the sock up with its cuff open, the arms, and sock sizes other than a men's 8 to 12 ankle sock (estimated dimensions).
 
@@ -251,7 +251,9 @@ Arranged dressers with the tray, by camera (homes 100 to 107, from before the ch
 | `tall_onepost`, by camera, no two parts of the robot touching, homes never used before | put away |
 | --- | --- |
 | underwear and socks dropped in with one hand, homes 201 to 210 | **20 of 20** |
-| folds by two corners | being scored |
+| trousers by two corners, homes 231 to 238 | **8 of 8** |
+| T-shirts by two corners, homes 211 to 218 | 7 of 8 (the miss is fixed) |
+| sweaters by two corners, homes 231 to 235 | 3 of 5: the arms touched when the right one backed off after pushing. Fixed; being scored again |
 - **What it sees for itself:** its own place, how far the drawer is open, what lies in the drawers and how high, the fold on the table (within about 1 mm in x and y beside the robot), what
   sticks up out of the drawer, and how far a fold still has to go to the back.
 - **A fold in the drawer is found by its looks.** The robot remembers the fold as seen from above on the table and looks for the same picture in the drawer: at most 1 cm off in 54 views.
