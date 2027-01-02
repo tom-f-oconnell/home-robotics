@@ -10,6 +10,7 @@ Work that was already going keeps its own way; only the rules below apply to it.
 | Folder | What |
 | --- | --- |
 | `robot/aharobot` | The robot, its control, planning and checks. `variants.py` has every version by name |
+| `robot/own` | Sizes that the parts of our own robot share, to replace AhaRobot's. Design its parts without opening AhaRobot's CAD, meshes or pictures |
 | `robot/vision` | Cameras, and finding things in pictures |
 | `homebot` | Skills, tasks as lists of skills, scenes, checks. The usual place for a new chore |
 | `homebot/app`, `app` | The phone app's hub, and the app itself (Flutter). `homebot/control.py` is the link to a running chore |

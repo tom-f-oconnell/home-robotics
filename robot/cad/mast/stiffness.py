@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import numpy as np
 
+from ...own import sizes as own
 from . import sizes as S
+from . import tipping
 from .beams import Frame, Section, square_tube
 
 G = 9.81
@@ -15,8 +17,7 @@ P3060 = Section(5.83e-4, 5.43e-8, 19.7e-8, 0.9e-8, kg_m=1.49)  # Iz: strong way,
 P3030 = Section(3.15e-4, 2.75e-8, 2.75e-8, 0.4e-8, kg_m=0.85)
 P2020 = Section(1.6e-4, 0.7e-8, 0.7e-8, 0.1e-8, kg_m=0.45)
 STEEL_RAIL = 1.45  # kg per m, each
-ARM = {"left": (3.2, 0.45), "right": (2.3, 0.0)}  # kg that rides on the carriage, and the post's height (m)
-REACH, PAYLOAD = 0.70, 1.5  # from the carriage's face, m; kg in the hand
+PAYLOAD = 1.5  # kg in the hand
 JOINT = 2.0e4  # N m/rad, a bolted corner of T-slot bars with plates: a guess
 TYRE, CASTER = 3.0e5, 6.0e5  # N/m up and down, guesses for solid rubber
 
@@ -92,23 +93,18 @@ def robot(kind="mast", struts=True, lift=1.0, way=(0, 1), floor="tyres", payload
         for s, name in ((1, "left"), (-1, "right")):
             f.beam(cols[name][round(S.STRUT_TOP[2] * m, 4)], side[s][S.STRUT_FOOT[0]], P2020, pins=True)
     way = np.array(way, float) / np.linalg.norm(way)
-    for name, s in (("left", 1), ("right", -1)):
-        kg, post = ARM[name]
+    for name, s in (("left", "l"), ("right", "r")):
         c = cols[name][round(zc, 4)]
-        face = f.node(0, s * S.CARRIAGE_FACE * m, zc)
-        f.rigid(c, face)
-        sh = face
-        if post:
-            sh = f.node(0, s * S.CARRIAGE_FACE * m, zc + post)
-            f.rigid(face, sh)
-        h = f.node(way[0] * REACH, s * S.CARRIAGE_FACE * m + way[1] * REACH, zc + post)
-        f.rigid(sh, h)  # the arm itself is the arms' task: taken as stiff here
-        f.mass[sh] = (kg * 0.6, 0.01)
-        f.mass[h] = (kg * 0.15 + payload, 0.001)
-        mid = f.node(way[0] * REACH * 0.4, s * S.CARRIAGE_FACE * m + way[1] * REACH * 0.4, zc + post)
-        f.rigid(sh, mid)
-        f.mass[mid] = (kg * 0.25, 0.005)
-        hands[name] = h
+        deg = float(np.degrees(np.arctan2(way[1], way[0])))
+        items = tipping.arm_parts(s, deg, lift, payload)  # the arm itself is the arms' task: taken as stiff here
+        for kg, at in items:
+            if kg:
+                q = f.node(*at)
+                f.rigid(c, q)
+                f.mass[q] = (kg, 0.002)
+        sh = np.array(own.shoulder(s, lift * S.TRAVEL)) * m
+        hands[name] = f.node(*(sh + np.array([*way, 0]) * (own.arm.upper + own.arm.fore + own.hand.tcp_z) * m))
+        f.rigid(c, hands[name])
     return f, hands
 
 

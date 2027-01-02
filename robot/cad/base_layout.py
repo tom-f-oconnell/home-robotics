@@ -20,7 +20,7 @@ from types import SimpleNamespace as NS
 from cad_build import checks
 from cad_build.geom import box, cyl_y, cyl_z
 
-from .rear_axle import build as axle
+from .rear_axle import old_frame as axle
 
 RAIL_Z = axle.FRAME_Z
 BAY_Y = (30.0, 220.0)            # between the centre rail and a side rail
