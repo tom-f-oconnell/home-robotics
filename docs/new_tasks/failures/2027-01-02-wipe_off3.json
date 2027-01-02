@@ -1,0 +1,13 @@
+{
+ "name": "wipe_off3",
+ "date": "2027-01-02",
+ "at": "2027-01-02 03:43 +0000",
+ "commit": "d026401",
+ "target": 0.9,
+ "asked": 2,
+ "ran": 2,
+ "passed": 2,
+ "stopped_early": null,
+ "page": "failures_wipe_off3.html",
+ "groups": []
+}
