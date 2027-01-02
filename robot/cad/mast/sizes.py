@@ -35,16 +35,20 @@ BATTERY_Z0 = 62.2
 PLATE_D, PLATE_T, PLATE_KG, PLATES = 158.8, 20.3, 2.268, 4  # with two it falls 2 degrees sooner
 PLATE_X = -288.0
 PLATE_Z = 160.0  # their bolts go into the rails' inner slots
+BALLAST = (38.1, 304.8, 25.4)  # steel bar, 1-1/2 x 1 x 12 in, between the two rear beams: the 20 mm rails make the top heavy
+BALLAST_X, BALLAST_KG = (CROSS_X[1] + CROSS_X[2]) / 2, 2.3
 HANGER_Y, HANGER_W, HANGER_T = 100.0, 38.1, 3.2  # two U-shaped hangers of 1/8 x 1-1/2 in steel bar, front to back
 
 # --- mast: one square tube, a rail on its left and right face
 TUBE, WALL = 76.2, 3.175  # 3 x 1/8 in, 6061-T6
 TUBE_Z0, TUBE_Z1 = 100.0, 1806.0  # out of one 6 ft piece; the rest makes the struts' bracket
-RAIL_W, RAIL_H, RAIL_PITCH = 15.0, 15.0, 60.0  # HGR15
-MRAIL_Z0, MRAIL_Z1 = 172.0, 1806.0
-BLOCK_L, BLOCK_W, BLOCK_H, BLOCK_HOLES = 61.4, 34.0, 28.0, 26.0  # HGH15CA; H is from the tube to the block's top
+RAIL_W, RAIL_H, RAIL_PITCH, RAIL_KG_M = 20.0, 17.5, 60.0, 2.21  # HGR20: 15 mm ones would do, but only 20 mm ones are sold cheaply in this length
+RAIL_X = -3.0  # its middle, a little behind the mast's, so that the blocks clear the belt
+MRAIL_Z0, MRAIL_Z1 = 160.0, 1815.0  # 9 mm more than the tube at the top
+BLOCK_L, BLOCK_W, BLOCK_H, BLOCK_UNDER = 77.5, 44.0, 30.0, 4.6  # HGH20CA; H is from the tube to the block's top
+BLOCK_HOLES = (32.0, 36.0)  # M5, across and along
 BLOCK_GAP = 4.0
-CARRIAGE_W, CARRIAGE_L = 101.6, 127.0  # 1/4 x 4 in bar
+CARRIAGE_W, CARRIAGE_L = 101.6, 140.0  # 1/4 x 4 in bar
 CARRIAGE_IN = TUBE / 2 + BLOCK_H  # the plate's inner face, from the robot's middle
 CARRIAGE_FACE = CARRIAGE_IN + T  # the face the arm bolts to
 CARRIAGE_Z0, TRAVEL = 245.0, 1490.0  # its middle at the bottom, and how far up it goes
@@ -56,7 +60,7 @@ MOTOR, MOTOR_L, MOTOR_HOLES, MOTOR_PILOT = 57.0, 114.0, 47.14, 38.1
 PULLEY_R, FLANGE_R, BELT_X, BELT_W, BELT_T = 11.94, 14.0, 26.0, 10.0, 3.6  # pitch radius; the belt's middle
 IDLER_Z, IDLER_SLOT = 1828.0, 12.0  # idlers at their lowest, and how far up they can go to tighten the belts
 FOOT_Z0, FOOT_Z1, FOOT_W = 50.0, 255.0, 152.4  # the back plate; above FOOT_STEP it is only as wide as the tube
-FOOT_STEP = 178.0
+FOOT_STEP = 173.0
 FRONT_W = 101.6
 
 STRUT_TOP = (-63.0, 46.0, 660.0)  # the two struts' rod ends, on a bracket on the tube's back

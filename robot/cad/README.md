@@ -7,11 +7,10 @@
 | `pitch_arm.py`, `params.toml` | Concept CAD ([build123d](https://github.com/gumyr/build123d), [cad-build](https://github.com/tom-f-oconnell/cad-build)) of the swinging arms of modification 2. Writes `robot/aharobot/meshes/pitch/`, which the simulation shows |
 | `tray.py` | The [carrying tray](../../sim/carrying_tray/README.md): parts, cut list, weight and `docs/img/tray_drawing.png`, with the simulated tray's sizes |
 | [`handheld/`](handheld/README.md) | Printed handle and trigger for using the gripper by hand: print files, tags, assembly steps, screw list |
-| [`mast/`](mast/README.md) | **Our own base, both lifts and the head:** drawings, cut list, parts, steps, and checks of stiffness, strength and tipping |
+| [`mast/`](mast/README.md) | **Our own base, both lifts and the head:** drawings, cut list, parts, steps, and checks of stiffness, strength and tipping. `steps.py` there draws the [buying guide](../../BUYING_GUIDE.md)'s pictures of steps 2 to 4 |
 | [`rear_axle/`](rear_axle/README.md) | Brackets for the pivoting rear axle: cutting files, drawing, screw list, assembly steps, fit and strength checks |
 | `base_layout.py`, `balance.py` | The earlier frame: [what sits in the base](../../docs/base-layout.md): battery, weight plates and electronics, their mount, fit checks, and how steep a slope the robot stands on |
 | `robot_base.py` | Pictures of the complete robot and its base |
-| `steps.py` | Pictures of each step in the [buying guide](../../BUYING_GUIDE.md): `docs/img/guide_step*.png` |
 | `reach.py`, `reach.json` | Searches for the deepest each robot's hand gets onto two high shelves. Robots, lift length and shelf heights are options |
 | `render.py` | The README's robot pictures ([cad-render](https://github.com/tom-f-oconnell/cad-render)), from the simulated models. No GPU or display needed |
 

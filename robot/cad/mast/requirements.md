@@ -46,5 +46,5 @@ lift, load cell amplifiers, current sensor, tower light with buzzer, a rear came
 ## Making and buying
 
 - A saw, a drill press, a tap and files, or a laser shop for the flat plates. No welding, no milling.
-- Parts from shops that sell to the US. So far the belt slides, wheel motors and forks were the two things without a confirmed US shop: [buying guide](../../../BUYING_GUIDE.md#parts-without-a-confirmed-us-match).
+- Parts from shops that sell to the US. Until now the belt slides, wheel motors and forks had no confirmed one. What to buy first: [buying guide](../../../BUYING_GUIDE.md#order-or-test-these-first).
 - Cheaper where it's as good, but never the safety parts.

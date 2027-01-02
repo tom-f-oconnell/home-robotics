@@ -5,23 +5,24 @@
 What to order to build up to the robot with the taller lift and stock arms (`tall_onepost`). Each step works by itself and adds
 to the one before, so you can stop after any of them. Nothing has been built. The totals assume you start with nothing but the [tools](#tools) and a PC.
 
-Updated 2027-01-01. This replaces the plan from 2026-12-29, which was written before the [battery sizing](sim/power/README.md).
+Updated 2027-01-02: **the frame, both lifts and the head are now [our own design](robot/cad/mast/README.md)**, and every part comes from a shop that sells to the US. Before, the lifts, wheel motors and forks came from Chinese shops.
+
+- **The chores haven't run on this base yet.** They ran in simulation on the earlier one, whose lifts go 6 cm higher. They are being tried on a model of this one, so wait for that before buying step 2.
+- **The arms and hands are being redrawn too,** so the small parts for them in steps 1 to 3 may still change.
 
 | Step | New parts | Delivered (est.) | What it teaches | Move on when |
 | --- | --- | --- | --- | --- |
 | [1. Handheld gripper](#step-1-handheld-gripper) | $340 | $385 to $405 | Where and how to grab laundry and dishes | The fingers hold your clothes and dishes reliably |
-| [2. One arm on a fixed rail](#step-2-one-arm-on-a-fixed-rail) | $1,119 | $1,370 to $1,470 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
-| [3. Second arm and rail](#step-3-second-arm-and-rail) | $563 | $825 to $925 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
-| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,467 | $1,570 to $1,670 | Driving between places | |
-| **All four** | **$3,489** | **$4,150 to $4,470** | | |
+| [2. One arm on the mast](#step-2-one-arm-on-the-mast) | $1,504 | $1,700 to $1,760 | Unattended practice at real bed, counter and dishwasher heights | It runs for an hour without help |
+| [3. Second arm](#step-3-second-arm) | $464 | $600 to $620 | Two-handed folding, bowls | Two-handed folds work on your own clothes |
+| [4. Wheeled base, head and battery](#step-4-wheeled-base-head-and-battery) | $1,237 | $1,285 to $1,305 | Driving between places | |
+| **All four** | **$3,545** | **$3,970 to $4,090** | | |
 
-**Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "List" is
-[AhaRobot's parts list](https://aharobot.readthedocs.io/en/latest/get_parts.html) at 7.2 RMB per dollar; I couldn't open those Chinese shops to check today's price or stock.
-"Amazon" was looked up there on 2027-01-01. "Est." is a guess. Delivered prices add 40% duty to parts that probably ship from China and a guess for freight from there.
+**Prices.** "Shop" was read from the linked page or a recently saved copy of it, so check it before paying. "Amazon" was looked up there on 2027-01-01. "Est." is a guess. Delivered prices add 40% duty to parts that probably ship from China, such as Seeed's servos, and a guess for freight from there.
 They leave out sales tax, shipping within the US, agents' charges, tools and [the robot's computer](#the-robots-computer), which adds about $150 or $450.
 The part most likely to need regular replacing is [the battery](#battery-life): allow about $40 to $60 a year, or up to about $135 with heavy use and a gaming PC on board.
 
-The total is higher than in the [main parts list](README.md#candidate-modifications-and-their-parts-bom), which uses AhaRobot's Chinese prices and the small battery,
+Step 2 is the biggest because the robot's frame and mast are in it. The total is higher than in the [main parts list](README.md#candidate-modifications-and-their-parts-bom), which uses AhaRobot's Chinese prices and the small battery,
 and leaves out what only the steps need.
 
 **Where to buy:** Amazon, whenever it's cheaper or about the same once the other shop's shipping is counted. Its prices mostly include shipping, on orders over $35. Other shops' shipping mostly couldn't be seen,
@@ -33,31 +34,21 @@ so a part there may cost more than the table says. These stay elsewhere:
 | Wrist camera | $56 | [$73](https://www.amazon.com/dp/B07ZRJDTBQ) | Dearer |
 | Waveshare servo driver | $16 | [$25](https://www.amazon.com/dp/B09SZ41RJW) | Dearer, unless Waveshare charges over $9 for shipping |
 | DM542T stepper driver (the fallback) | $24 | [$33](https://www.amazon.com/dp/B06Y5VPSFN) | Dearer |
-| Lift brake | $33 | $33 | Amazon's has no brand and one 1-star review |
-| Belt slides | $106 before freight and duty | [$392](https://www.amazon.com/dp/B07SSLVJQB) to [$732](https://www.amazon.com/dp/B0G48P8CZD) | Dearer, and the $392 one is 50 mm short and has no motor |
-| Hub motors | $30 each before freight and duty | [$92 each](https://www.amazon.com/dp/B07GF4VF3Q) | Dearer, and another size |
 | Motor board, 56 V | $66 | [$58](https://www.amazon.com/dp/B0FXXQ12PC) | Unknown seller and brand, and the firmware has to fit |
 | Battery | $268 | [$260](https://www.amazon.com/dp/B0DC6TKLPJ), or [$189](#cheaper-battery) | The $260 one is another brand; the $189 one is the [cheaper option](#cheaper-battery) |
 | Charger | $146 | Unavailable | The [IP65 model](https://www.amazon.com/dp/B07FGFRMCX) is $143 |
-| M8x30 screws, 50 | $18 | [$168](https://www.amazon.com/dp/B00BNCAJQE) | Dearer. Amazon's small mixed packs hold too few of this length |
 | WAGO connectors, 10 | $12 (est.) | [$22 for 25](https://www.amazon.com/dp/B0107SYYGU) | No price shown for 10 |
 | Weights, 4 x 5 lb | $30 | [$32](https://www.amazon.com/dp/B00IHM82VW) | The same |
 
-**Not looked up on Amazon:** the capacitors, the dock contacts, the USB cable for the CAN adapter and the brackets. Ring terminals, M8x16 screws and cable sleeve are quicker from a hardware store. The [Amazon price check](docs/amazon-prices.md) has the details.
+**Not looked up on Amazon:** the capacitors, the dock contacts, the USB cable for the CAN adapter and the brackets. Ring terminals, screws and cable sleeve are quicker from a hardware store. The [Amazon price check](docs/amazon-prices.md) has the details.
 
-## Parts without a confirmed US match
+## Order or test these first
 
-Almost everything links to Amazon or another shop that sells to the US. Two kinds of part don't have a match I could confirm, and are marked **Chinese shop only** in the tables.
-Amazon sells similar ones, but they cost more ([price check](docs/amazon-prices.md#dearer-on-amazon-buy-elsewhere)), and sizes and loads need checking there:
+Two parts decide whether the rest fits, so get them before the others of their step:
 
-| Part | On Amazon | Check before buying |
-| --- | --- | --- |
-| Belt slide for each lift (steps 2, 3) | [FUYU FPB45](https://www.amazon.com/FUYU-Linear-Actuator-Motorized-Stepper/dp/B0BKSJ28NT), choosing 1,600 mm if offered, or [FUYU FBL60, 1,700 mm](https://www.amazon.com/FUYU-Driven-Linear-Actuator-High-Speed/dp/B0G48T3TSH). [Another seller](https://www.amazon.com/clp/B0DJV5VXG8) has 1,500 mm, 50 mm short of the plan | How much it can lift **vertically**, whether the length is travel or total length, and whether the arm's mount fits its carriage. VXB lists the FPB45 at [$345](https://vxb.com/products/fpb45-linear-stage-with-belt-drive-for-cnc-machine) without saying the travel, against $106 in this guide |
-| Hub motors and their forks (step 4) | [5 in, 24 V, gearless, with hall sensors](https://www.amazon.com/L-faster-Scooter-Brushless-Gearless-Sensor/dp/B07GF89WHW), a [5.5 in one](https://www.amazon.com/Inch-Brushless-Motor-Electric-Scooter/dp/B0B81RKWZP), or a [6.5 in one](https://www.amazon.com/24V36V48V-Scooter-Sensor-Diameter-Brushless/dp/B08R9T98QG), which climbs taller thresholds in simulation. [Brackets for 10 or 12 mm shafts](https://www.amazon.com/mounting-Bracket-Motors-shafts-2-piece/dp/B0HGRKLZJX) | The shaft size, so that the bracket fits. AhaRobot's wheel is 139 mm, so another size changes the base's height and its software settings |
-
-If you'd rather have AhaRobot's exact parts, a buying agent should be able to order them. With [Superbuy](https://www.superbuy.com/en/page/noviceguide/) you paste the Taobao, Tmall or JD link, pay, and it buys
-the part, then ships it to you. It says it charges [no service fee](https://ex.superbuy.com/en/page/guide/feecomposition) for those shops, only freight and customs. I haven't used it.
-**Ask about the slides before paying for anything**, because a box about 1.9 m long may be refused or cost a lot to send.
+- **The lift rails (step 2).** Few US shops sell 20 mm rails in 2 m lengths, and the whole mast is drawn round them. [VEVOR had a set for $129.90](https://www.vevor.com/linear-guide-rail-c_10531/vevor-linear-rail-guide-kit-hgr20-2pcs-2000-mm-78-74-inch-linear-motion-rails-and-4pcs-bearing-slide-blocks-anti-rust-and-high-precision-kit-for-diy-cnc-routers-lathes-mills-3d-printers-p_010347443641) in stock on 2027-01-02.
+  Its page doesn't give the blocks' size, so measure them before drilling: the drawing has 77.5 x 44 mm, 30 mm high with the rail, and M5 holes 32 x 36 mm apart.
+- **One wheel motor (step 4).** In simulation the base only crosses 3/4 in bevelled thresholds if each motor turns with 10 N·m (7.4 lbf·ft) for a moment. Buy one and [measure it with a spring scale](#test-one-wheel-motor) before the second.
 
 ## Tools
 
@@ -117,25 +108,39 @@ stock hand is enough, with larger pads and a [printed stand in the dishwasher](s
 - **From home:** a small rubber band and two cable ties.
 - **Lamp:** skip it unless pictures inside a laundry bag turn out too dark.
 
-## Step 2: one arm on a fixed rail
+## Step 2: one arm on the mast
 
-<img src="docs/img/guide_step2.png" width="650" alt="After step 2: one arm on a slide on the wall">
+<img src="docs/img/guide_step2.png" width="600" alt="After step 2: one arm on the mast, on a stand">
 
-The wall mount and where the electronics go are only a suggestion so far.
+The robot's real frame and mast, standing on four pieces of 2x6 instead of wheels, with the first arm on its right side. Everything but the blocks, the plywood, the tie and the bench supply stays on the robot.
+Drawings, cut list and steps: [base and lifts](robot/cad/mast/README.md#making-it), steps 1 and 3 to 7 there, then step 11. The stand is only a suggestion so far.
 
-In our model the hand, pointing down, reaches from 2 cm to 1.46 m above the floor and up to 60 cm out from the shoulder. That covers a bag, bed, counter
+**Don't leave out the tie.** One arm pulls sideways on a mast 1.8 m (6 ft) tall. Screw the blocks to a sheet of plywood, about 4 ft x 32 in, and tie the mast's top to the wall's studs with two bars that spread apart.
+
+By the shared sizes the hand, pointing down, reaches from the floor to 1.45 m and up to 60 cm out from the shoulder. That covers a bag, bed, counter
 or open dishwasher beside it. The check covers the bare arm only, with no furniture in the way.
 
 The gripper, wrist camera, servo driver and two of the arm's servos come from step 1.
 
 | Part | Qty | Subtotal | Price | Used in the robot |
 | --- | --- | --- | --- | --- |
-| **Chinese shop only:** [GT45 belt slide, **1,550 mm travel**](https://item.taobao.com/item.htm?id=802774996256), with 57115 stepper and photoelectric switch, motor on the left | 1 | $106 | Est., needs a quote | Yes |
+| **Order first:** [HGR20 rails, 2,000 mm, 2 rails with 4 HGH20CA blocks](https://www.vevor.com/linear-guide-rail-c_10531/vevor-linear-rail-guide-kit-hgr20-2pcs-2000-mm-78-74-inch-linear-motion-rails-and-4pcs-bearing-slide-blocks-anti-rust-and-high-precision-kit-for-diy-cnc-routers-lathes-mills-3d-printers-p_010347443641), for both lifts. [Measure them](#order-or-test-these-first) before drilling | 1 set | $130 | Shop | Yes |
+| Square tube, 6061-T6, 3 x 3 x 1/8 in, 6 ft, the mast. OnlineMetals, product 18020, $12.24 a foot. Shipping for this length may cost a lot, so ask a local metal shop too | 1 | $73 | Shop | Yes |
+| [3030 aluminium profile, 500 mm, pack of 4](https://www.amazon.com/dp/B0DP27149R), 8 mm slots | 1 pack | $39 | Amazon | Yes |
+| [3060 aluminium profile, 500 mm, pack of 2](https://www.amazon.com/dp/B0FKB7XRXG). The second one is for step 4's rear axle | 1 pack | $40 | Amazon | Yes |
+| [NEMA 23 stepper, 3 N·m, 4.2 A, 10 mm shaft](https://www.omc-stepperonline.com/nema-23-stepper-motor/e-series-nema-23-bipolar-1-8deg-3-0-nm-425oz-in-4-2a-57x57x113mm-4-wires.html) (23HE45-4204S), from the US warehouse | 1 | $28 | Shop | Yes |
+| HTD 5M pulley, 15 teeth, 10 mm wide, 10 mm bore | 1 | $12 | Shop | Yes |
+| For both lifts: HTD 5M belt, 10 mm, polyurethane, 2 x 3.7 m; two smooth idlers on M8; two rigid 10 to 10 mm couplings; two KFL000 bearings | 1 set | $59 | Est. | Yes |
+| Struts: 2020 bar, 600 mm (2), and M6 rod ends, 2 left-hand and 2 right-hand if you can | 1 set | $27 | Est. | Yes |
+| 1/4 in 6061 plate for the foot, top and carriages, 3/4 x 1 in bar, 12 mm tube, 10 mm steel rod. Uncut | 1 set | $70 | Est. | Yes |
+| M4 to M8 screws, nuts and T-nuts, corner brackets, for the frame and mast | 1 set | $35 | Est. | Yes |
+| For both lifts, so that an arm sinks instead of falling when the power goes ([how](sim/safety/README.md)): [2 relays with sockets](https://www.amazon.com/dp/B07QXXNGHR) $12.99, [10 resistors, 4.7 ohm](https://www.amazon.com/dp/B0FG25PNPX) $6.69, varistors about $9 (type not chosen) | 1 set | $29 | Amazon, varistors est. | Yes |
+| Small lever switches, the lifts' home position | 2 | $7 | Est. | Yes |
 | [Feetech STS3215 servo, **12 V, 30 kg·cm** (ST3215-C047)](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html), horns and screws in the box (10, plus 1 spare). Amazon: [6 for $137.99](https://www.amazon.com/dp/B0HSRMH2BR), $23 each with free shipping, so compare with Seeed's total at checkout | 11 | $242 | Shop | Yes |
 | [BIGTREETECH TMC5160T Plus stepper driver](https://www.amazon.com/dp/B0CHFK7VBL), 8 to 60 V. A bare board that needs [wiring and new lift firmware](#lift-driver). Fallback: [DM542T](https://www.omc-stepperonline.com/digital-stepper-driver-1-0-4-2a-20-50vdc-for-nema-17-23-24-stepper-motor-dm542t), $24 | 1 | $26 | Amazon | Yes |
 | Carrier for that driver: perfboard, sockets and screw terminals | 1 | $5 | Est. | Yes |
 | ESP32 board with its breakout board, from step 1's pack | 1 | $0 | In step 1 | Yes |
-| [Mean Well LRS-600-24 supply, 24 V, 25 A](https://bravoelectro.com/lrs-600-24.html), on the wall, for this step and the next. Amazon: [$70](https://www.amazon.com/dp/B0FNRY45DL) | 1 | $62 | Shop | Bench use |
+| [Mean Well LRS-600-24 supply, 24 V, 25 A](https://bravoelectro.com/lrs-600-24.html), for this step and the next. Amazon: [$70](https://www.amazon.com/dp/B0FNRY45DL) | 1 | $62 | Shop | Bench use |
 | [3-prong power cord, 16 AWG, bare ends](https://www.superbrightleds.com/pwrc3-16-2m), for that supply | 1 | $9 | Shop | Bench use |
 | [Emergency stop in a box, one normally open and one normally closed contact](https://www.amazon.com/dp/B00NTT91Y0) | 1 | $8.99 | Amazon | Yes |
 | [Luxonis OAK-D depth camera](https://shop.luxonis.com/products/oak-d), looking at the work area. It becomes the robot's head camera in step 4. Check what's in the box: it needs a 5 V, 3 A supply | 1 | $329 | Shop | Yes |
@@ -156,9 +161,8 @@ The gripper, wrist camera, servo driver and two of the arm's servos come from st
 | [XT30 connectors, 10 male and female pairs](https://www.amazon.com/dp/B07CTRH86M) (3 pairs used). Fallback: [HobbyKing](https://hobbyking.com/en_us/10-pair-xt30-plug-connectors-male-and-female.html), $4.99 plus shipping | 1 pack | $8.99 | Amazon | Yes |
 | [WAGO 221-415 lever connectors](https://www.walmart.com/ip/5338736329), 5 wires each, 24 to 12 AWG, to split 12 V and 24 V. About 10; the wiring diagram will settle the number | 10 | $12 | Est. | Yes |
 | Crimp ring terminals for 14 AWG wire: 10 for #8 studs and 2 for #10 studs, sized for the Powerwerx fuse block. Measure the Amazon one's screws before buying these. Any hardware store | 12 | $5.00 | Est. | Yes |
-| [SWB-03 power-off brake, 24 V, 2 N·m, NEMA 23](https://www.omc-stepperonline.com/dc-electromagnetic-brake-24v-2-0nm-283oz-in-for-nema-23-24-stepper-motor-swb-03). **Ask the slide seller first** for a motor with a brake built in | 1 | $33 | Shop | Yes |
-| Wall mount: 3/4 in plywood, about 2 x 5 ft, with 1/4 x 3 in lag screws into studs. **Don't buy yet**, not designed | 1 | $50 | Est. | No |
-| **Total** | | **$1,119** | | |
+| The stand: 2x6, 2 ft; 3/4 in plywood, about 4 ft x 32 in; two bars and lag screws for the tie. **Don't buy yet**, not designed in detail | 1 set | $25 | Est. | No |
+| **Total** | | **$1,504** | | |
 
 - **Mains wiring:** the supply has open screw terminals at wall voltage. Connect the earth wire, cover the terminals and clamp the cord before plugging it in.
 - **Power:** the supply feeds the fuse block. One output runs the lift, the other runs the converter for the 12 V servos. All of it except the supply moves to the robot later.
@@ -168,23 +172,25 @@ The gripper, wrist camera, servo driver and two of the arm's servos come from st
 - <a id="lift-driver"></a>**Lift driver:** the ESP32 sets the TMC5160's current over SPI, so the motor's force can follow the load. [Chosen by calculation](sim/lift_drive/README.md), nothing measured. AhaRobot's lift firmware only sends
   steps, so it needs new code, which isn't written yet, and so does the wiring. Its page didn't show whether the price is for one board or two. Buy one and test it here before ordering step 3's. The DM542T has screw terminals and works with AhaRobot's firmware as it is,
   so take that one to get going sooner.
-- **Brake:** the lift may drop when power is cut, so don't leave it running alone without one. The separate brake only fits a motor with a shaft at the back.
-- **Slide:** get a quote for the slide, a motor with a brake, and shipping together. The [FUYU one on Amazon](#parts-without-a-confirmed-us-match) costs $732 for 1,600 mm, but avoids shipping it from China.
+- **Falling arm:** the relays and resistors slow it, they don't hold it. By calculation the loaded arm then sinks at 0.2 m/s. A motor 15% weaker than its data sheet, on a lift with less than about 9 N (2 lbf) of friction, would let the left arm fall with 1.5 kg (3.3 lb) in its hand. So
+  before the arm goes on, load the carriage with 5 kg (11 lb) and [switch the power off](robot/cad/mast/README.md#putting-it-together) with something soft below. Don't leave it running alone before that.
+- **Why no bought slide:** the ones sold in the US cost $392 to $732 each, and two of them side by side twist more than this mast.
 
 **Before ordering:**
 - Choose the robot design. The other one (`pitch_onepost`) has different arms and a shorter lift, so most of this step wouldn't carry over.
 - Check the number of servos per arm against AhaRobot's CAD. Its list has 24 for two arms.
-- Still missing: a wiring diagram, the wall mount design, the software for the real motors, and practice code for one arm.
+- Still missing: a wiring diagram, a tested stand, the software for the real motors, and practice code for one arm.
 
-## Step 3: second arm and rail
+## Step 3: second arm
 
-<img src="docs/img/guide_step3.png" width="650" alt="After step 3: two arms on slides on the wall">
+<img src="docs/img/guide_step3.png" width="600" alt="After step 3: both arms on the mast, on the stand">
 
-A second copy of the arm. Design the step 2 mount to hold both rails, spaced as on the robot, or you'll pay for a second mount.
+A second copy of the arm, on the mast's left side. The rail, belt and plates for it came with step 2. The picture already shows the 45 cm post under this arm, which is in step 4's list.
 
 | Part | Qty | Subtotal | Price | Used in the robot |
 | --- | --- | --- | --- | --- |
-| **Chinese shop only:** [GT45 belt slide, **1,550 mm travel**](https://item.taobao.com/item.htm?id=802774996256), with 57115 stepper and photoelectric switch, motor on the right | 1 | $106 | Est., needs a quote | Yes |
+| NEMA 23 stepper, as in step 2 | 1 | $28 | Shop | Yes |
+| HTD 5M pulley, as in step 2 | 1 | $12 | Shop | Yes |
 | [Feetech STS3215 servo, **12 V, 30 kg·cm** (ST3215-C047)](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html), horns and screws in the box. Amazon: [6 for $137.99](https://www.amazon.com/dp/B0HSRMH2BR), $23 each with free shipping, so compare with Seeed's total at checkout | 12 | $264 | Shop | Yes |
 | [MGN7 rails, 200 mm, each with one MGN7C carriage, pack of 2](https://www.amazon.com/dp/B085LMKM79). Fallback: [Walmart](https://www.walmart.com/ip/19999150725), $18 each | 1 pack | $34 | Amazon | Yes |
 | [MGN7C carriages, pack of 2](https://www.amazon.com/dp/B078M5B1XZ), so each rail has two | 1 pack | $11 | Amazon | Yes |
@@ -197,37 +203,28 @@ A second copy of the arm. Design the step 2 mount to hold both rails, spaced as 
 | Plug with screw terminals, 5.5 x 2.1 mm, from step 2's pack | 1 | $0 | In step 2 | Yes |
 | [USB-C to USB-A cable, 3 ft, carries data](https://www.amazon.com/dp/B085SBKFJR) | 1 | $4.88 | Amazon | Yes |
 | Blade fuses, 7.5 A (second lift), from step 2's kit | 2 | $0 | In step 2 | Yes |
-| [SWB-03 power-off brake, 24 V, 2 N·m, NEMA 23](https://www.omc-stepperonline.com/dc-electromagnetic-brake-24v-2-0nm-283oz-in-for-nema-23-24-stepper-motor-swb-03), or a motor with a brake built in, as in step 2 | 1 | $33 | Shop | Yes |
 | ESP32 board with its breakout board, from step 1's pack | 1 | $0 | In step 1 | Yes |
-| **Total** | | **$563** | | |
+| **Total** | | **$464** | | |
 
 Measure how much one arm and lift really draw before ordering. The converter gives 30 A for both arms' servos.
 
 ## Step 4: wheeled base, head and battery
 
-Both arms and rails move onto the base.
+The frame comes off its blocks and gets wheels, the head, and its own power. Steps 2 and 8 to 10 on [its page](robot/cad/mast/README.md#putting-it-together).
 
-**Before you buy steps 2 to 4's slides, frame or wheel motors:** [our own base and lifts](robot/cad/mast/README.md) replace them with parts from US shops for about the same money. It is designed, not built, and its arms and hands are still being drawn.
+<img src="docs/img/guide_step4.png" width="600" alt="After step 4: the whole robot without its cover">
 
-<img src="docs/img/guide_step4.png" width="600" alt="After step 4: the whole robot">
-
-The [cover, touch switches and status light](docs/safety.md) aren't in this list, so they aren't drawn. The force sensors are, but the picture doesn't show them yet.
+The [cover, touch switches and status light](docs/safety.md) aren't in this list, so they aren't drawn, and neither are the force sensors.
 
 ### Frame, wheels and head
 
 | Part | Qty | Subtotal | Price |
 | --- | --- | --- | --- |
-| [3030 aluminium profile, 500 mm, pack of 4](https://www.amazon.com/dp/B0DP27149R), 8 mm slots. Cut as listed below | 2 packs | $78 | Amazon |
-| [3060 aluminium profile, 500 mm, pack of 2](https://www.amazon.com/dp/B0FKB7XRXG) | 1 pack | $40 | Amazon |
-| [30120 aluminium profile, 800 mm](https://www.amazon.com/dp/B0C6FFBRXZ) | 1 | $77 | Amazon |
-| [Flat plates for joining 30-series profile, pack of 10](https://www.amazon.com/dp/B0FQB9CN4D) (8 used). Check that the holes are 30 mm apart | 1 pack | $14 | Amazon |
-| [30-series M6 T-nuts, 8 mm slot, 50](https://www.amazon.com/dp/B09B3H4XM1) (44 used) | 1 pack | $6.99 | Amazon |
-| **Chinese shop only:** [HB-139 hub motor](https://item.taobao.com/item.htm?id=701653320007), 139 mm. See [Amazon candidates](#parts-without-a-confirmed-us-match) | 2 | $61 | List |
-| **Chinese shop only:** [front fork bracket for the HB-139](https://item.taobao.com/item.htm?id=587475331040) | 2 | $6.77 | List |
-| [5 in swivel plate casters, set of 4](https://www.amazon.com/dp/B07D4PK7P9) (2 used). Their height sets how level the base sits, so shim or change the mounting to match | 1 set | $77 | Amazon |
-| [M8x30 socket head screws, 50](https://www.zoro.com/zoro-select-m8-125-socket-head-cap-screw-plain-stainless-steel-30-mm-length-50-pk-m510400800030/i/G1723220/) (20 used) | 1 pack | $18 | Shop |
-| [M6x12 socket head screws, 50](https://www.amazon.com/dp/B07X1RVVC1) (40 used) | 1 pack | $8.99 | Amazon |
-| M8x16 socket head screws, head bracket. Any hardware store | 2 | $2.00 | Est. |
+| **Test one first:** 6.5 in hoverboard motors with hall sensors, 36 V, used, from eBay, $24 to $40 each. Measure the axle too: the clamp's hole is drilled to it | 2 | $80 | Shop |
+| 1/4 in 6061 plate and 1 x 2 in bar for the wheel plates and axle clamps | 1 set | $25 | Est. |
+| Steel bar, 1-1/2 x 1 x 12 in, 2.3 kg (5.1 lb), at the back against tipping | 1 | $8.00 | Est. |
+| [5 in swivel plate casters, set of 4](https://www.amazon.com/dp/B07D4PK7P9) (2 used). The frame's height is drawn for a 125 mm wheel, so measure them | 1 set | $77 | Amazon |
+| M8 screws and T-nuts for the wheels, weights and head. Any hardware store | 1 set | $10 | Est. |
 | [Feetech STS3215 servo, **12 V, 30 kg·cm** (ST3215-C047)](https://www.seeedstudio.com/STS3215-30KG-Serial-Servo-p-6340.html), horns and screws in the box, head pan and tilt | 2 | $44 | Shop |
 | [Waveshare Servo Driver with ESP32](https://www.waveshare.com/servo-driver-with-esp32.htm), head | 1 | $16 | Shop |
 | Head camera, from step 2 | 1 | $0 | In step 2 |
@@ -236,36 +233,15 @@ The [cover, touch switches and status light](docs/safety.md) aren't in this list
 | [Sabrent HB-UMP3 USB 3.0 hub, 4 ports, with power adapter](https://www.amazon.com/dp/B00TPMEOYM) | 1 | $18 | Amazon |
 | [StarTech USB 3.0 extension cable, 6 ft](https://www.amazon.com/dp/B0037ECAQ8). Fallback: [Newegg](https://www.newegg.com/blue-startech-6-ft-usb-3-0/p/N82E16812200670), $22 | 1 | $14 | Amazon |
 | Braided cable sleeve, 16 mm (5/8 in), 25 ft, and a roll of double-sided mounting tape. Any hardware store | 1 each | $18 | Est. |
-| Braces for the tall slides, 3030 profile, 1,200 mm, with brackets. **Don't buy yet**, they may not be needed | 2 | $40 | Est. |
-| [Cast iron plates, 4 x 5 lb](https://www.walmart.com/ip/CAP-Barbell-20-lb-Standard-1-Weight-Plate-Set-5-lb-x-4/1971621709), low in the base. **Weigh the robot first** | 1 set | $30 | Shop |
-| [Mount for the battery and plates](docs/base-layout.md#the-mount): steel bar, plywood, strap, screws | 1 set | $55 | Est. |
+| [Cast iron plates, 4 x 5 lb](https://www.walmart.com/ip/CAP-Barbell-20-lb-Standard-1-Weight-Plate-Set-5-lb-x-4/1971621709), low in the base. Without them it falls over 2 degrees sooner | 1 set | $30 | Shop |
+| [Mount for the battery](robot/cad/mast/README.md#making-it) and the boards for the electronics: steel bar, plywood, strap, screws | 1 set | $55 | Est. |
 | [Pivoting rear axle](README.md#optional-for-either-robot-bigger-casters-and-a-pivoting-rear-axle), uses two of the casters above | 1 | $140 | Mixed |
-| **Total** | | **$770** | |
+| **Total** | | **$540** | |
 
-Cut the profiles like this, which needs a saw with an aluminium blade, a drill press and a tap:
+<a id="test-one-wheel-motor"></a>**Test one wheel motor.** Clamp its axle in the axle clamp, tie a cord to the tyre and hook a spring scale to it, 84 mm from the axle. Raise the motor board's current limit slowly.
+It should pull 119 N (27 lbf), which is 10 N·m, at about 20 A for a second or two without getting hot. By calculation a weaker one still drives, but gets stuck at [thresholds](robot/cad/mast/README.md#thresholds-and-mats).
 
-| Bar | Pieces |
-| --- | --- |
-| 3030, 6 of the 8 bars | 500, 500, 380, 380, 230 + 230, and 290 mm |
-| 3060, 2 bars | 380 + 90, and 260 + 60 mm |
-| 30120, 1 bar | 330 + 330 mm |
-
-The holes are in AhaRobot's model codes below. TPW appears to mean that both ends are tapped, for M8 judging by the screws on its list; check that against its CAD first.
-The same pieces come cut, drilled and tapped from the [Chinese shop it uses](https://www.jlcfa.com/serial/1874267829433.html), for $34 before shipping, if you can order there.
-
-| Model code | Use | Qty | Each |
-| --- | --- | --- | --- |
-| `LCF8-3030-500.0-Z8-XA15.0-XB235.0-XC265.0-XD485.0-YA120.0-YB205.0-YC295.0-YD380.0` | Base, across | 2 | 22.6 RMB |
-| `LCF8-3030-380.0-TPW` | Base, front to back | 2 | 11.59 RMB |
-| `LCF8-3060-380.0-TPW` | Base, front to back | 1 | 18.48 RMB |
-| `LCF8-3030-230.0-TPW` | Computer frame, upright | 2 | 8.2 RMB |
-| `LCF8-3030-290.0-Z8-XA15.0-XB275.0-YA130.0-YB160.0` | Computer frame, across | 1 | 13.33 RMB |
-| `LCF8-3060-260.0-TPW` | Computer frame, front to back | 1 | 13.59 RMB |
-| `LCF8-30120-330.0-TPW-Z8-YA15.0` | Upright supports for the slides | 2 | 48.43 RMB |
-| `LCF8-3060-90.0-TPW` | Block joining the slides, middle | 1 | 11.42 RMB |
-| `LCF8-3060-60.0-TPW` | Block joining the slides, top | 1 | 5.46 RMB |
-
-One set of plates, opposite the battery, gets most of the benefit against tipping, and the pivoting axle helps too: [the base's layout](docs/base-layout.md).
+All profile is cut already in step 2, except the [rear axle's beam](robot/cad/rear_axle/README.md). With this list the robot falls over at [13 degrees](robot/cad/mast/README.md#does-it-stand) at the earliest, by calculation.
 
 ### Markers on the hands
 
@@ -307,10 +283,10 @@ They let each lift stop when its arm comes down on something, such as a pet ([wh
 | [Spring contacts for the dock, Same Sky CPG-86-TH-B](https://www.digikey.ca/en/product-highlight/s/same-sky/cpg-series-high-current-pogo-pins), 10 A each. **Don't buy yet**, the dock isn't designed | 6 | $10 | Shop |
 | **Total** | | **$585** | |
 
-**Step 4 total: $1,467.**
+**Step 4 total: $1,237.**
 
 - <a id="cheaper-battery"></a>**Cheaper battery:** [LGECOLFP 24 V, 50 Ah LiFePO4](https://www.amazon.com/dp/B0FPFZ7XNF) is $189 with shipping ($179 + $10, seen 2027-01-01), $79 less. It isn't in the totals.
-  Its page gives the same 50 A continuous current and M8 terminals, and practically the same size, so it should fit the [mount](docs/base-layout.md). 4.5 stars from 168 reviews. Its limits:
+  Its page gives the same 50 A continuous current and M8 terminals, and practically the same size, so it should fit the [mount](robot/cad/mast/README.md). 4.5 stars from 168 reviews. Its limits:
   - **Warranty:** 12 months.
   - **Cold:** the page doesn't mention anything that stops it charging below freezing, which damages this kind of battery. That doesn't matter while the robot only charges
     indoors in a living space. Don't charge it in an unheated garage or outdoors.
