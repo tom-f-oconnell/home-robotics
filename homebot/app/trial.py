@@ -103,7 +103,7 @@ class Aborter:
 
     def _spilled(self):
         """What the scene counts as spilled, if it counts anything."""
-        for p in self.env.props.values():
+        for p in getattr(self.env, "props", {}).values():
             for name in ("spilled", "spilled_ml", "spilt", "spilt_g"):
                 v = getattr(p, name, None)
                 if v is not None and not callable(v):
@@ -180,7 +180,9 @@ def aborts(a):
         tasks.run_task(a.task, seed=a.seed, run_dir=a.out, record=False)
     finally:
         if p.child:
-            (p.out / f"abort_{p.t:07.2f}.json").write_text(json.dumps({"at": p.t, "step": p.step, "held": p.held, "bad": ["the chore didn't end"]}))
+            import traceback
+
+            (p.out / f"abort_{p.t:07.2f}.json").write_text(json.dumps({"at": p.t, "step": p.step, "held": p.held, "bad": ["the chore didn't end"], "trace": traceback.format_exc()}, indent=1))
             os._exit(1)
         while p.children:
             p.children.discard(os.wait()[0])

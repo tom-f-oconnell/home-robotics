@@ -49,6 +49,8 @@ None of it reads anything from the simulator. A real robot needs the calls liste
 - **Cords and socks are gone round.** When no way on is left, the robot takes some low marks on the map for floor: those that most near pictures don't show,
   and the strip under a door from post to post. It used to take every thin thing for that, and drove over cords it had seen well. It also
   plans with 5 cm more room round all that is loose, where there is such a way.
+- **Close by, the last ten pictures count too** (`clear_way.just_seen`): after a long drive the map may be bent, and a sock on it 23 cm beside its place.
+- **It sees over low things**: a teddy bear in a doorway doesn't hide the floor behind it (`Explorer.next_goal`). It once thought so, and saw only one room.
 - **It clears only what is worth it**: 1 m² of floor that it could then stand on, or 0.8 m of unseen floor edge.
 - **When unsure of an item it goes and looks again** (`closer.py`): up to three likely places for a name that has no answer or a weak one. It looks from about 1.5 m
   off, 0.8 m for small things, with nothing tall in between. From a hand's width off, a dishwasher is a grey slab seen from above. Its first answer stands unless another
@@ -56,7 +58,9 @@ None of it reads anything from the simulator. A real robot needs the calls liste
 - **Most readings decide how high a thing is** (`FloorMap.is_low`). One stray reading once made a fork 1.4 m high, and so furniture.
 - **A wall only seen from 3 m or more is looked at again from nearer** if there are specks of floor behind it (`Explorer.far_walls`): an open doorway was once taken for wall.
 - **Rugs** (`rugs.py`): each room's floor is split into hard and soft by the mopping chore's detector, and `remember.py --floor` lists the rugs as things on the map.
-- **A thing's size helps to name it**: a dishwasher under a worktop is 0.86 m high and 0.6 m wide, a closed litter box about 0.5 m long. Each picture counts as
+- **A thing's size helps to name it**: a dishwasher under a worktop is 0.86 m high and 0.6 m wide, a covered litter box 0.42 m
+  high, twice as high as a low laundry basket. By its looks the detector would call it a box, and the basket the litter box. An open litter box needs its own
+  height in `things.TOP`. Each picture counts as
   one look: a handle or a corner in the same picture once pulled the clear look at the whole box down.
 - **After carrying something it finds itself again by the walls** (`Explorer.find_again`). Counting on the wheels alone once left it 2.7 degrees out,
   which put the rest of that map off by up to 28 cm.

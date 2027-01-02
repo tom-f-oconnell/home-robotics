@@ -115,10 +115,13 @@ class Frame:
     def modes(self, n=4):
         """The lowest sway frequencies (Hz) and their shapes."""
         K, M, free = self._assemble()
-        w, v = eigh(K[np.ix_(free, free)], np.diag(M[free]), subset_by_index=[0, n - 1])
+        r, N = np.sqrt(M[free]), len(free)
+        # by way of how far things give (the inverse): that keeps the slow modes exact beside the very stiff links
+        give = r[:, None] * np.linalg.solve(K[np.ix_(free, free)], np.diag(r))
+        w, v = eigh((give + give.T) / 2, subset_by_index=[N - n, N - 1])
         full = np.zeros((len(M), n))
-        full[free] = v
-        return np.sqrt(np.maximum(w, 0)) / 2 / np.pi, full.T.reshape(n, -1, 6)
+        full[free] = v[:, ::-1] / r[:, None]
+        return 1 / np.sqrt(w[::-1]) / 2 / np.pi, full.T.reshape(n, -1, 6)
 
 
 def square_tube(a, t, E=69e9, rho=2700):
