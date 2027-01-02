@@ -9,11 +9,13 @@ import 'package:material_ui/material_ui.dart';
 import 'edit_screen.dart';
 import 'look.dart';
 import 'map_view.dart';
+import 'pair_screen.dart';
 import 'robot.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen(this.robot, {super.key});
+  const HomeScreen(this.robot, {this.onForget, super.key});
   final Robot robot;
+  final VoidCallback? onForget; // null on the plain page, which isn't paired
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -84,6 +86,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _edit([String? zone]) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => EditScreen(r, zone: zone)));
 
+  Future<void> _forget() async {
+    final yes = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: const Text('Forget this robot?'),
+              content: const Text('To steer it again, this phone needs a new code from another paired phone, or the one on the robot if no other phone is paired.'),
+              actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Keep it')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Forget it'))],
+            ));
+    if (yes != true) return;
+    if (r.reachable) await r.ask('remove_phone', {'phone': r.paired!.phone});
+    widget.onForget!();
+  }
+
   void _icon(Map<String, dynamic> i) {
     final c = r.chore(i['chore'] as String?);
     final result = switch (i['result']) { 'done' => 'Finished', 'partly' => 'Finished, but not everything worked', 'crashed' => 'Its program crashed', 'aborted' => 'Ended early', _ => 'Under way' };
@@ -115,7 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Row(children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Robot', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+            Text(r.paired?.name ?? 'Robot', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
             if (r.hub['simulated'] == true) Text('Simulated', style: t.bodySmall?.copyWith(color: s.onSurfaceVariant)),
           ]),
         ),
@@ -126,6 +141,12 @@ class _HomeScreenState extends State<HomeScreen> {
           onPressed: _alerts,
           icon: Badge(isLabelVisible: r.unread > 0, label: Text('${r.unread}'), backgroundColor: amber, child: const Icon(Icons.notifications_outlined)),
         ),
+        if (widget.onForget != null)
+          PopupMenuButton<String>(
+            tooltip: 'More',
+            onSelected: (v) => v == 'phones' ? _sheet<void>((_) => PhonesSheet(r)) : _forget(),
+            itemBuilder: (_) => const [PopupMenuItem(value: 'phones', child: Text('Phones')), PopupMenuItem(value: 'forget', child: Text('Forget this robot'))],
+          ),
       ]),
     );
   }
@@ -135,6 +156,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final chore = r.chore(r.robot['chore'] as String?)?.title ?? '';
     final step = r.robot['step'] as String? ?? '';
     final held = r.held.isEmpty ? '' : 'Holding the ${r.held.values.toSet().join(' and the ')}';
+    if (r.out != null) return ('Not let in', '${r.out}.');
     if (!r.reachable) {
       if (!r.everReached) return ('Looking for the robot', 'Is this phone in the same Wi-Fi?');
       return ('Out of reach${r.lostAt == null ? '' : ' since ${clock(r.lostAt!)}'}', 'A chore that was running carries on without the phone.');

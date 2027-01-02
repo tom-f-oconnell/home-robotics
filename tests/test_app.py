@@ -579,3 +579,121 @@ def test_mapped_again(folder):
         assert (await h.do({"do": "zone", "edit": "checked"}))["ok"] and h.state["check"] is None
 
     asyncio.run(go())
+
+
+# ---------------------------------------------------------------- pairing
+class AppPhone:
+    """What the app does to get in, in Python."""
+
+    def __init__(self, uri=None):
+        from urllib.parse import parse_qs, urlparse
+
+        self.code = {k: v[0] for k, v in parse_qs(urlparse(uri).query).items()} if uri else {}
+        self.key, self.id = os.urandom(32), None
+
+    async def connect(self, session, port, login=None):
+        """The first words of the line. Returns (websocket, the hub's answer)."""
+        import hashlib
+
+        from homebot.app.pairing import b64, code, unb64
+
+        ws = await session.ws_connect(f"https://127.0.0.1:{port}/ws", ssl=aiohttp.Fingerprint(unb64(self.code["fp"])))
+        nonce = (await ws.receive_json())["hello"]["nonce"]
+        assert hashlib  # (the fingerprint is the certificate's SHA-256)
+        if self.id and login is not False:
+            await ws.send_json({"login": {"phone": self.id, "code": code(self.key, "login", nonce, self.code["fp"])}})
+        else:
+            k = b64(self.key)
+            await ws.send_json({"pair": {"name": "Test phone", "key": k, "code": code(unb64(self.code["s"]), "pair", nonce, self.code["fp"], "Test phone", k)}})
+        got = await ws.receive_json()
+        self.id = got.get("in", self.id)
+        return ws, got
+
+
+async def serving(h):
+    runner = web.AppRunner(h.app())
+    await runner.setup()
+    sites = [web.TCPSite(runner, "127.0.0.1", 0, ssl_context=h.pairing.tls()), web.TCPSite(runner, "127.0.0.1", 0)]
+    for s in sites:
+        await s.start()
+    return runner, [s._server.sockets[0].getsockname()[1] for s in sites]
+
+
+def test_pairing(folder):
+    from homebot.app.pairing import OPEN_S, Pairing
+
+    now = [1e9]
+    p = Pairing(folder, clock=lambda: now[0])
+    assert all((f.stat().st_mode & 0o077) == 0 for f in (folder / "keys").iterdir())
+
+    async def go():
+        h = hubs.Hub(folder, pretend=True, pairing=p)
+        runner, (tls, plain) = await serving(h)
+        async with aiohttp.ClientSession() as s:
+            a = AppPhone(p.sticker())
+            ws, got = await a.connect(s, tls)
+            assert "in" in got and (await ws.receive_json())["all"]["phones"][0]["name"] == "Test phone"
+            from homebot.app.pairing import b64
+
+            assert b64(a.key) not in json.dumps(h.state)
+
+            # the sticker is worth nothing now, neither to a visitor nor after another start
+            _, got = await AppPhone(p.sticker()).connect(s, tls)
+            assert "isn't letting anybody in" in got["out"]
+            assert Pairing(folder, clock=lambda: now[0]).secrets_now() == []
+
+            # the paired phone comes back with its own key, and lets in another
+            ws2, got = await a.connect(s, tls)
+            assert got == {"in": a.id}
+            await ws2.receive_json()
+            await ws2.send_json({"id": 1, "do": "let_in"})
+            m = await ws2.receive_json()
+            while m.get("id") != 1:
+                m = await ws2.receive_json()
+            b = AppPhone(m["code"])
+            wrong = AppPhone(m["code"])
+            wrong.code["s"] = "x" * 32
+            assert "isn't right" in (await wrong.connect(s, tls))[1]["out"]
+            assert "in" in (await b.connect(s, tls))[1]
+            assert "isn't letting" in (await AppPhone(m["code"]).connect(s, tls))[1]["out"]  # each code once
+
+            # a phone that is removed is thrown out at once and can't come back
+            await ws2.send_json({"id": 2, "do": "remove_phone", "phone": b.id})
+            await asyncio.sleep(0.2)
+            assert "isn't paired" in (await b.connect(s, tls))[1]["out"]
+
+            # a code that nobody used in time
+            late = AppPhone(p.let_in())
+            now[0] += OPEN_S + 1
+            assert "isn't letting" in (await late.connect(s, tls))[1]["out"]
+        await runner.cleanup()
+
+    asyncio.run(go())
+
+
+def test_who_may_do_what(folder):
+    """Nothing is told before the phone has shown who it is; somebody else's certificate is refused; with real motors there is no page at all."""
+    from homebot.app.pairing import Pairing
+
+    async def go():
+        h = hubs.Hub(folder, pretend=True, pairing=Pairing(folder))
+        runner, (tls, plain) = await serving(h)
+        async with aiohttp.ClientSession() as s:
+            ws = await s.ws_connect(f"https://127.0.0.1:{tls}/ws", ssl=False)
+            assert set(await ws.receive_json()) == {"hello"}
+            await ws.send_json({"id": 1, "do": "start", "chore": "pretend", "at": h.clock()})
+            assert set(await ws.receive_json()) == {"out"}
+            assert (await ws.receive()).type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED) and h.run is None
+
+            other = AppPhone(Pairing(folder / "other").sticker())
+            with pytest.raises(aiohttp.ServerFingerprintMismatch):
+                await other.connect(s, tls)
+            for what in ("start", "zone", "room", "let_in", "answer"):
+                assert "pair this phone" in (await h.do({"do": what, "at": h.clock()}, None))["why"]
+            assert (await h.do({"do": "pause"}, None))["ok"]
+            h.real_motors = True
+            for path in ("/", "/ws"):
+                assert (await s.get(f"http://127.0.0.1:{plain}{path}")).status == 403
+        await runner.cleanup()
+
+    asyncio.run(go())

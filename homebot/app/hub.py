@@ -25,6 +25,7 @@ from pathlib import Path
 from aiohttp import WSMsgType, web
 
 from ..home_objects import ANSWERS, Home
+from .files import read, write
 from .maps import Grid
 from .rooms import Rooms
 from .zones import Zones
@@ -36,20 +37,7 @@ FULL_WH = 1280.0  # Wh of the battery in BUYING_GUIDE.md
 CHARGE_W = 200.0
 BUSY = ("starting", "working", "pausing", "paused", "resuming", "aborting", "putting down", "going home")
 MOVES = ("start", "resume", "dock")  # what starts motion
-
-
-def write(path: Path, value):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    new = path.with_name(path.name + ".new")
-    new.write_text(json.dumps(value))
-    os.replace(new, path)
-
-
-def read(path: Path, default=None):
-    try:
-        return json.loads(path.read_text())
-    except (OSError, ValueError):
-        return default
+OPEN = ("pause", "abort", "photo", "read")  # what a phone may do that isn't paired, on the plain page with a simulated robot
 
 
 class Refused(Exception):
@@ -57,15 +45,17 @@ class Refused(Exception):
 
 
 class Hub:
-    def __init__(self, folder, robot="tall_onepost", seed=0, page=None, clock=time.monotonic, command=None, real_motors=False, pretend=False):
+    def __init__(self, folder, robot="tall_onepost", seed=0, page=None, clock=time.monotonic, command=None, real_motors=False, pretend=False, pairing=None):
         self.folder, self.robot, self.seed, self.clock = Path(folder).resolve(), robot, seed, clock
         self.page = Path(page) if page else REPO / "app" / "build" / "web"
         self.command = command or (self._pretend if pretend else self._command)  # (chore, seed, run folder) -> what to run
-        self.real_motors = real_motors
+        self.real_motors, self.pairing = real_motors, pairing  # pairing.Pairing, for the encrypted line
+        self.where = []  # addresses for the codes that let a phone in
         self.chores = {c["id"]: c for c in json.loads(CHORES.read_text())}
         if pretend:
             self.chores = {"pretend": {"id": "pretend", "title": "Clear a made-up floor", "icon": "floor", "task": "pretend", "minutes": 3, "wh": 5}}
         self.n, self.state, self.phones = 0, {}, {}
+        self.who = {}  # connection -> id of the paired phone, "here" or None
         self.proc = self.line = self.pid = None
         self.run = read(self.folder / "running.json")  # the chore that was going on when the hub stopped
         self.waiting = {}  # id of a command passed on -> future
@@ -82,6 +72,7 @@ class Hub:
         self.put("path", kept.get("path") or {"points": [], "icons": []})
         self.put("map", None)
         self.put("things", [])
+        self.show_phones()
         self.put("rooms", None)
         self.put("zones", [])
         self.rooms = self.zones = None
@@ -150,9 +141,12 @@ class Hub:
         write(self.folder / "hub.json", {"wh": round(self.wh, 1), "home": str(self.home) if self.home else None, "path": self.state["path"]})
 
     # ------------------------------------------------------------------ what the phones ask
-    async def do(self, msg: dict) -> dict:
+    async def do(self, msg: dict, phone="here") -> dict:
+        """phone: the id of a paired one, "here" for a browser on the robot's own computer, None for anybody in the home network."""
         what = msg.get("do")
         try:
+            if phone is None and what not in OPEN:
+                raise Refused("This page can only watch, pause and abort. For the rest, pair this phone: that needs the app")
             f = getattr(self, f"do_{what}", None) if isinstance(what, str) else None
             if f is None:
                 raise Refused(f"The robot doesn't know {what!r}")
@@ -435,11 +429,54 @@ class Hub:
         origin = request.headers.get("Origin")
         return origin is None or origin.split("://", 1)[-1] == request.headers.get("Host")
 
+    async def enter(self, ws):
+        """The encrypted line: who is it? Nothing is told before that. Returns the phone's id, or None."""
+        nonce = secrets.token_hex(16)
+        await ws.send_str(json.dumps({"hello": {"id": self.pairing.id, "nonce": nonce}}))
+        try:
+            m = await ws.receive(timeout=10.0)
+            msg = json.loads(m.data) if m.type == WSMsgType.TEXT else {}
+            id = self.pairing.enter(nonce, msg)
+        except (asyncio.TimeoutError, ValueError, AttributeError, TypeError, KeyError):
+            return None
+        except PermissionError as why:
+            await asyncio.sleep(0.5)
+            await ws.send_str(json.dumps({"out": str(why)}))
+            return None
+        await ws.send_str(json.dumps({"in": id}))
+        if "pair" in msg:
+            self.show_phones()
+            self.alert("note", f"{self.pairing.phones[id]['name']} can steer the robot now")
+        return id
+
+    def show_phones(self):
+        self.put("phones", self.pairing.listed() if self.pairing else [])
+
+    async def do_let_in(self, msg):
+        """A code for one more phone, for the asking phone to show."""
+        if self.pairing is None:
+            raise Refused("This only works on the encrypted line")
+        return {"code": self.pairing.let_in(self.where)}
+
+    async def do_remove_phone(self, msg):
+        self.pairing.remove(msg["phone"])
+        for ws in [w for w, p in self.who.items() if p == msg["phone"]]:
+            await ws.close()
+        self.show_phones()
+
     async def ws(self, request):
-        if not self.own(request):
+        secure = request.secure
+        if not secure and not self.own(request):
             raise web.HTTPForbidden()
+        if not secure and self.real_motors:
+            raise web.HTTPForbidden(text="With real motors only paired phones get in")
         ws = web.WebSocketResponse(heartbeat=5.0, max_msg_size=1 << 20)
         await ws.prepare(request)
+        phone = await self.enter(ws) if secure else "here" if request.remote in ("127.0.0.1", "::1") else None
+        if secure and phone is None:
+            await ws.close()
+            return ws
+        self.who[ws] = phone
         out = self.phones[ws] = asyncio.Queue()
         out.put_nowait(self.everything())
 
@@ -450,7 +487,7 @@ class Hub:
         sender, busy = asyncio.create_task(send()), set()
 
         async def answer(msg):
-            out.put_nowait(json.dumps({"id": msg.get("id"), **(await self.do(msg))}))
+            out.put_nowait(json.dumps({"id": msg.get("id"), **(await self.do(msg, phone))}))
 
         try:
             async for m in ws:
@@ -471,12 +508,13 @@ class Hub:
                     t.add_done_callback(busy.discard)
         finally:
             del self.phones[ws]
+            self.who.pop(ws, None)
             sender.cancel()
         return ws
 
     async def files(self, request):
-        """The app as a page."""
-        if not self.own(request):
+        """The app as a page. Not with real motors: it isn't encrypted, and anybody could open it."""
+        if not self.own(request) or self.real_motors or request.secure:
             raise web.HTTPForbidden()
         name = request.match_info["name"] or "index.html"
         path = (self.page / name).resolve()

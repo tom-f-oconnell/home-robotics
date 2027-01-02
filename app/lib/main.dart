@@ -3,21 +3,48 @@ import 'package:material_ui/material_ui.dart';
 
 import 'home_screen.dart';
 import 'look.dart';
+import 'pair_screen.dart';
+import 'paired.dart';
 import 'robot.dart';
 
-/// Where the hub is: as a page, where the page came from; else from --dart-define=HUB=192.168.1.20:8130.
-Uri hubAddress() {
+/// Where the plain line goes: as a page, to where the page came from; else with --dart-define=HUB=127.0.0.1:8130, for trying things out. Null: only a paired robot will do.
+Uri? plainHub() {
   const given = String.fromEnvironment('HUB');
   if (given != '') return Uri.parse('ws://$given/ws');
   if (kIsWeb) return Uri.base.replace(scheme: Uri.base.scheme == 'https' ? 'wss' : 'ws', path: '/ws', query: '', fragment: '');
-  return Uri.parse('ws://127.0.0.1:8130/ws');
+  return null;
 }
 
-void main() => runApp(HomebotApp(Robot(hubAddress())..start()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final plain = plainHub();
+  final known = plain == null ? await KeyDrawer.load() : null;
+  runApp(HomebotApp(plain != null
+      ? (Robot(plain)..start())
+      : known != null
+          ? (Robot.paired(known, onIn: KeyDrawer.save)..start())
+          : null));
+}
 
-class HomebotApp extends StatelessWidget {
+class HomebotApp extends StatefulWidget {
   const HomebotApp(this.robot, {super.key});
-  final Robot robot;
+
+  /// Null: this phone isn't paired yet.
+  final Robot? robot;
+
+  @override
+  State<HomebotApp> createState() => _HomebotAppState();
+}
+
+class _HomebotAppState extends State<HomebotApp> {
+  late Robot? _robot = widget.robot;
+
+  Future<void> _forget() async {
+    await KeyDrawer.forget();
+    final old = _robot;
+    setState(() => _robot = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -25,6 +52,6 @@ class HomebotApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: theme(Brightness.light),
         darkTheme: theme(Brightness.dark),
-        home: HomeScreen(robot),
+        home: _robot == null ? PairScreen((r) => setState(() => _robot = r)) : HomeScreen(_robot!, key: ObjectKey(_robot), onForget: _robot!.paired == null ? null : _forget),
       );
 }

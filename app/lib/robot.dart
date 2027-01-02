@@ -8,6 +8,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'paired.dart';
+
 /// The floor in squares, packed by rows; row 0 has the lowest y.
 class FloorGrid {
   FloorGrid(Map<String, dynamic> j)
@@ -163,10 +165,22 @@ class Chore {
 typedef Answer = ({bool ok, String why, Map<String, dynamic> more});
 
 class Robot extends ChangeNotifier {
-  Robot(this.url, {this.connector});
+  /// The plain line, for the page and for trying things out.
+  Robot(Uri this.url, {this.connector})
+      : paired = null,
+        onIn = null,
+        opener = null;
 
-  final Uri url;
+  /// The encrypted line. [onIn] is told when the robot has let this phone in, and its address may be new.
+  Robot.paired(Paired this.paired, {this.onIn, this.opener})
+      : url = null,
+        connector = null;
+
+  final Uri? url;
   final WebSocketChannel Function(Uri)? connector;
+  final Paired? paired;
+  final void Function(Paired)? onIn;
+  final Future<WebSocketChannel> Function()? opener;
 
   // ---- what the hub last said
   Map<String, dynamic> robot = const {};
@@ -179,6 +193,8 @@ class Robot extends ChangeNotifier {
   List<Chore> chores = const [];
   RoomGrid? rooms;
   List<Zone> zones = const [];
+  List<({String id, String name, DateTime since})> phones = const [];
+  String? out; // why the robot doesn't let this phone in
   String? check; // why the person has to look at the map before the robot drives
   int pathVersion = 0, mapVersion = 0;
 
@@ -226,7 +242,12 @@ class Robot extends ChangeNotifier {
   Future<void> _connect() async {
     if (_closed) return;
     try {
-      final ws = _ws = (connector ?? WebSocketChannel.connect)(url);
+      final p = paired;
+      final ws = _ws = p == null ? (connector ?? WebSocketChannel.connect)(url!) : await (opener ?? p.open)();
+      if (_closed) {
+        ws.sink.close();
+        return;
+      }
       await ws.ready.timeout(const Duration(seconds: 5));
       _wait = 1;
       _sub = ws.stream.listen((m) => _hear(m as String), onDone: () => _again(ws), onError: (_) => _again(ws), cancelOnError: true);
@@ -282,6 +303,24 @@ class Robot extends ChangeNotifier {
 
   void _hear(String text) {
     final j = jsonDecode(text) as Map<String, dynamic>;
+    if (j.containsKey('hello')) {
+      if (paired != null) _post(paired!.greet(j['hello'] as Map<String, dynamic>));
+      return;
+    }
+    if (j.containsKey('out')) {
+      out = j['out'] as String;
+      _wait = 8;
+      notifyListeners();
+      return;
+    }
+    if (j.containsKey('in')) {
+      paired!
+        ..phone = j['in'] as String
+        ..code = null;
+      out = null;
+      onIn?.call(paired!);
+      return;
+    }
     _heard
       ..reset()
       ..start();
@@ -333,6 +372,8 @@ class Robot extends ChangeNotifier {
         mapVersion++;
       case 'zones':
         zones = [for (final z in v as List) Zone(z as Map<String, dynamic>)];
+      case 'phones':
+        phones = [for (final p in v as List) (id: p['id'] as String, name: p['name'] as String, since: DateTime.fromMillisecondsSinceEpoch((p['since'] as num).round() * 1000))];
       case 'check':
         check = v == null ? null : v['why'] as String;
       case 'things':

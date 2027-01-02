@@ -30,12 +30,12 @@ class Zones:
 
     @classmethod
     def open(cls, folder):
-        from .hub import read
+        from .files import read
 
         return cls(folder, read(Path(folder) / "zones.json", []))
 
     def save(self):
-        from .hub import write
+        from .files import write
 
         if self.folder:
             write(self.folder / "zones.json", self.list)

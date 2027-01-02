@@ -20,6 +20,7 @@ jobs:
           echo "$HOME/flutter/bin" >> $GITHUB_PATH
       - run: flutter config --no-analytics && flutter pub get
         working-directory: app
+      - run: pip install aiohttp cryptography zeroconf segno numpy pillow opencv-python-headless mujoco scipy  # the hub, for the test of pairing
       - run: flutter analyze && flutter test
         working-directory: app
       - run: flutter build web --release --no-web-resources-cdn

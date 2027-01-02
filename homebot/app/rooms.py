@@ -32,7 +32,7 @@ class Rooms:
 
     @classmethod
     def open(cls, folder):
-        from .hub import read
+        from .files import read
 
         r = cls(folder)
         if s := read(r.folder / "rooms.json"):
@@ -58,7 +58,7 @@ class Rooms:
         return {"rooms": rooms, "next": self.next, "map": {"cell": cell, "x0": x0, "y0": y0, "w": w, "h": h, "runs": pack(self.of)}}
 
     def save(self):
-        from .hub import write
+        from .files import write
 
         write(self.folder / "rooms.json", self.packed())
 

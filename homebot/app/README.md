@@ -11,8 +11,12 @@ python -m homebot.app --pretend     # a dot drives round a made-up flat. Needs n
 python -m homebot.app               # the simulated robot clears a simulated room
 ```
 
-Then open the address it prints. The page has to be [built](../../app/README.md#build-it) first. With `--lan` phones in the same Wi-Fi can open it too, and so can anybody else there, which is why the hub won't serve this page
-once there are real motors.
+Then open the address it prints. The page has to be [built](../../app/README.md#build-it) first.
+
+With `--lan`, phones in the same Wi-Fi get in too:
+
+- **The app** scans the QR code that the hub prints, and then may do everything.
+- **The page** may only watch, pause and abort there, as anybody in the Wi-Fi can open it. The hub won't serve it at all once there are real motors.
 
 ## How it fits together
 
@@ -31,6 +35,16 @@ once there are real motors.
 - **Before it holds still,** a chore can have something finished or undone first ([control.section](../control.py)): a running tap is shut, a jug that pours is levelled the way it
   was tilted, a cat toy on its string is lifted.
 - **"Always work around it"** keeps the floor chore's hands off a thing from the next look round.
+
+### Pairing
+
+[pairing.py](pairing.py) and the app's [paired.dart](../../app/lib/paired.dart):
+
+- **The QR code** holds the fingerprint of the robot's own certificate and a secret. The app talks only to a server with that certificate, so nobody in between can listen or answer. It proves that it
+  knows the secret, and leaves a key of its own, which the phone keeps in its key store.
+- **The code on the robot** works for 10 minutes after the robot was switched on, and only while no phone is paired. After that a paired phone lets in the next one, with a code that works once.
+- **A phone can be taken away** in the app, under Phones. **All phones lost:** `python -m homebot.app pair` on the robot's computer.
+- **Finding it again** after its address has changed: the robot announces itself like a printer does ([network.py](network.py)). Guest networks and some mesh routers block that.
 
 ### Rooms and zones
 
