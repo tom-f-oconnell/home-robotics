@@ -1,12 +1,16 @@
 # Developing a new task: instructions
 
-**Version 1.1, 2 January 2027.** For tasks started from now on. Change the version with every edit, since each task's log records it. The user may change anything here.
+**Version 1.2, 2 January 2027.** For tasks started from now on. Change the version with every edit, since each task's log records it. The user may change anything here.
 
 The aim is a chore that would plausibly work on the real robot, in as little time as possible. Work on `tall_onepost`. A stage ends at its "good enough", not when it's perfect.
 
 **Before starting**
 
 - Log the request, every stage and every run with [`tools/devlog.py`](new_task_dev-time_benchmarking.md#logging-a-task).
+  - **One name for the task, which no other task has:** `python tools/devlog.py tasks` lists those in use. `start` refuses a name that's taken. To go on with that same task in another session, use `start --join`. Push the log right after `start`, so that
+    others see the name.
+  - **The model's work is sorted from the same log.** In a terminal this happens by itself at every `step` and `mark`. In the cloud, do it once at the end, which takes [a few calls](new_task_dev-time_benchmarking.md#cloud-sessions).
+  - `mark done` at the end, and before going on to another task in the same session. Commit the log with the work.
 - Look up what there is to reuse in [reusable_parts.md](reusable_parts.md). At the end, add what the next task could reuse.
 - **Test the simulator for the things at hand,** alone and before the chore: does it slide, stretch, weigh, and grip as the real thing would, and is gravity on? Write down what was compared with what.
 - Write the final checks now, **computed from the simulator's state**: what must be true at the end, and what must never happen (spills, hard contact, touching the cat). They alone decide pass or fail. **Two

@@ -130,9 +130,11 @@ CHORES = {
     "cat_water_cam": (["-m", "homebot.run", "refill_cat_water_and_food", "--candidates", "--robot", R, "--seeds", "{seed}", "--out", "{tmp}"], EYES, read_task),
     "wet_food": (["sim/cat_wet_food/try_runs.py", "--one", "{seed}"], {}, read_wet),
     "wet_food_cam": (["sim/cat_wet_food/try_runs.py", "--one", "{seed}"], EYES, read_wet),
-    "full_load_cam": ([DL + "full_load.py", "--robot", R, "--vision", "--localize", "--seeds", "{seed}"], {}, read_load),
+    "full_load_cam": ([DL + "full_load.py", "--robot", R, "--hand", "wide_flat_pads", "--vision", "--localize", "--seeds", "{seed}"], {}, read_load),
+    "full_load_pads": ([DL + "full_load.py", "--robot", R, "--hand", "flat_pads", "--stand", "bowl_white", "--handed", "--seeds", "{seed}"], {}, read_load),  # two stock hands with pads, bowls in a stand
+    "full_load_pads_cam": ([DL + "full_load.py", "--robot", R, "--hand", "flat_pads", "--stand", "bowl_white", "--vision", "--localize", "--seeds", "{seed}"], {}, read_load),
     "full_load_stock": ([DL + "full_load.py", "--robot", R, "--hand", "stock", "--handed", "--seeds", "{seed}"], {}, read_load),  # two 12 cm hands; no bowls
-    "full_load": ([DL + "full_load.py", "--robot", R, "--handed", "--seeds", "{seed}"], {}, read_load),
+    "full_load": ([DL + "full_load.py", "--robot", R, "--hand", "wide_flat_pads", "--handed", "--seeds", "{seed}"], {}, read_load),
 }
 
 

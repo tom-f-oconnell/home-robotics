@@ -50,7 +50,7 @@ ANSWERS = {"work_around": "Always work around it", "may_move": "May be moved", "
 MOVE = {"work_around": "no", "may_move": "yes", "ask": "ask", "this_time": "yes"}
 # Short codes for why, for the program; `why` is for the person. Others are allowed.
 CODES = {"fixed": "fixed in place", "too_heavy": "too heavy", "too_wide": "too wide for the hand", "fragile": "fragile",
-         "hot_or_plugged_in": "hot or plugged in", "out_of_reach": "out of reach", "no_room": "no room to put it", "dropped": "slipped from the hand"}
+         "hot_or_plugged_in": "hot or plugged in", "out_of_reach": "out of reach", "not_seen": "not seen well enough to reach for it", "no_room": "no room to put it", "dropped": "slipped from the hand"}
 NEAR = 0.15  # m: a thing of the same name this close to where it was, or overlapping it, is the same one
 
 

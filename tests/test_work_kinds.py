@@ -119,7 +119,7 @@ def test_time_and_money_add_up(tmp_path):
     s.reply(text="Any time.", takes=5)
     s.labels()
     recs, user = W.stretches(s.replies)
-    assert user == 1000
+    assert user == {None: 1000}
     assert sum(r["tool_s"] for r in recs if r["activity"] == "run") == 290 and sum(r["tool_s"] for r in recs) == 290
     assert sum(r["model_s"] for r in recs) == 20
     each = (2 * 4 + 600 * 5 + 400 * 8 + 50_000 * .20 + 100 * 20) / 1e6
@@ -128,7 +128,7 @@ def test_time_and_money_add_up(tmp_path):
 
 
 def page(events, more=False):
-    return 'Some words first\n    {"ccr":' + json.dumps(dict(data=[dict(created_at=a, **{k: dict(uuid=f"{a}{k}", internal_anthropic_catchall=d)}) for a, k, d in events], has_more=more)) + "}\n</other-session>"
+    return 'Some words first\n    {"ccr":' + json.dumps(dict(data=[dict(created_at=a, **{k: dict(uuid=f"{a}{k}", internal_anthropic_catchall=d)}) for a, k, d in events], has_more=more, first_id="e1")) + "}\n</other-session>"
 
 
 def test_cloud_events(tmp_path):
@@ -146,12 +146,14 @@ def test_cloud_events(tmp_path):
     assert m1.tokens["output"] + m2.tokens["output"] == pytest.approx(4000, abs=2) and m1.tokens["output"] > 6 * m2.tokens["output"]
     assert m1.tokens["thinking"] == 800 and m1.tokens["cache_read"] == 1000  # the same usage twice counts once
     assert sub.agent == "c9" and sub.tokens["output"] > 100 and info["guessed"] == 1
-    assert info["older_missing"] and info["counter_usd"] == 0.5
+    assert info["older_missing"] and info["before_id"] == "e1" and info["counter_usd"] == 0.5 and info["lost"] == 0
+    (tmp_path / "b.txt").write_text(page(one[:2]))  # m1 left out, as when a page is skipped
+    assert W.from_events(tmp_path)[1]["lost"] == 1
     assert all(r.estimated and r.model == "claude-opus-5-6" for r in rs)
 
 
 def devlog(tmp, *args, ok=True, **env):
-    r = subprocess.run([sys.executable, str(ROOT / "tools/devlog.py"), *args], capture_output=True, text=True, env={**os.environ, "DEVLOG_DIR": str(tmp / "log"), "DEVLOG_HOST": "box", **env})
+    r = subprocess.run([sys.executable, str(ROOT / "tools/devlog.py"), *args], capture_output=True, text=True, env={**os.environ, "DEVLOG_DIR": str(tmp / "log"), "DEVLOG_HOST": "box", "CLAUDE_CONFIG_DIR": str(tmp), **env})
     assert not ok or r.returncode == 0, r.stderr
     return r
 
@@ -168,6 +170,96 @@ def test_the_log_holds_numbers_and_labels_only(tmp_path):
     assert SECRET not in log and log.count('"kind": "session"') == 1 and log.count('"kind": "fix"') == 1
     out = devlog(tmp_path, "report", "t").stdout
     assert "| task logic | 1 | 1 | 0 | - |" in out and "| build | 1 |" in out
+
+
+def logged(tmp, task, *rows, who="abc"):
+    f = tmp / f"log/{task}/box-{who}.jsonl"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text("".join(json.dumps(dict(t=at(t), kind=kind, session=who, name=name)) + "\n" for t, kind, name in rows))
+
+
+def sorted_work(tmp, task, kind="work"):
+    return [r for f in (tmp / f"log/{task}/work").glob("*.jsonl") for r in map(json.loads, f.read_text().splitlines()) if r["kind"] == kind]
+
+
+def two_tasks(tmp):
+    """A chat, then one task, a chat, and two tasks from one message, the last with a subagent that outlives it. 10 s a reply."""
+    s, edit = Session(tmp), lambda f: ("Edit", dict(file_path=f"/x/repo/{f}", new_string="b"))
+    s.user("hello")
+    s.reply(text="Hi.")                        # 0-10: no task
+    s.user("dust", wait=20)                    # 30
+    s.reply(edit("homebot/nav.py"))            # 30-40: logs its step at 45, but began with the message
+    s.reply(edit("homebot/nav.py"), tools=5)   # 40-50
+    s.reply(text="Done.")                      # 55-65: done at 60
+    s.user("nice weather", wait=35)            # 100
+    s.reply(text="Yes.")                       # 100-110: no task
+    s.user("mop, then wipe", wait=40)          # 150
+    s.reply(edit("robot/vision/rugs.py"))      # 150-160: mop
+    s.reply(edit("robot/vision/rugs.py"))      # 160-170: mop, whose end is logged at 165
+    s.reply(edit("homebot/tasks/wipe.json"))   # 170-180: wipe, logged at 175
+    sub = tmp / "abc/subagents/agent-1.jsonl"
+    sub.parent.mkdir(parents=True)
+    sub.write_text("\n".join(json.dumps(dict(uuid=f"s{t}", type="assistant", timestamp=at(t), message=dict(id=f"s{t}", model="claude-opus-5-6", usage=dict(output_tokens=7), content=[]))) for t in (162, 178)))
+    logged(tmp, "dust", (45, "step", "exact"), (60, "mark", "done"))
+    logged(tmp, "mop", (152, "step", "exact"), (165, "mark", "done"))
+    logged(tmp, "wipe", (175, "step", "exact"))
+    logged(tmp, "other", (35, "step", "exact"), who="someone-else")
+    return s
+
+
+def test_a_session_is_split_by_task(tmp_path):
+    s = two_tasks(tmp_path)
+    out = devlog(tmp_path, "work", "--transcript", str(s.file)).stdout
+    count = lambda t, sub=False: sum(r["replies"] for r in sorted_work(tmp_path, t) if r["subagent"] == sub)
+    assert (count("dust"), count("mop"), count("mop", True), count("wipe"), count("wipe", True)) == (3, 2, 2, 1, 0) and "2 replies before or after these tasks left out" in out
+    assert {r["subject"] for r in sorted_work(tmp_path, "mop") if not r["subagent"]} == {"sensing"} and not (tmp_path / "log/other/work").exists()
+    assert all(r["user_s"] == 0 for t in ("dust", "mop", "wipe") for r in sorted_work(tmp_path, t, "session"))  # the waits were between tasks
+    before = (tmp_path / "log/mop/work/abc.jsonl").read_text()
+    devlog(tmp_path, "work", "--task", "mop", "--transcript", str(s.file))
+    assert (tmp_path / "log/mop/work/abc.jsonl").read_text() == before
+    assert "only on dust, mop, wipe" in devlog(tmp_path, "work", "--task", "dusting", "--transcript", str(s.file), ok=False).stderr
+    devlog(tmp_path, "work", "--task", "all", "--whole", "--transcript", str(s.file))
+    assert count("all") == 8
+
+
+def test_when_the_user_asked_counts(tmp_path):
+    s = Session(tmp_path)
+    s.user("dust")
+    s.reply(text="Which room?")
+    s.user("this one", wait=50)
+    s.reply(text="Going.")
+    logged(tmp_path, "dust", (0, "mark", "asked"), (65, "setup", None))
+    devlog(tmp_path, "work", "--transcript", str(s.file))
+    assert sum(r["replies"] for r in sorted_work(tmp_path, "dust")) == 2 and sorted_work(tmp_path, "dust", "session")[0]["user_s"] == 50
+
+
+def test_steps_sort_by_themselves_where_the_transcript_is(tmp_path):
+    home = tmp_path / "claude/projects/-x-repo"
+    home.mkdir(parents=True)
+    s = Session(home)
+    s.user("dust")
+    s.reply(("Read", dict(file_path="/x/repo/homebot/nav.py")))
+    me = dict(CLAUDE_CODE_SESSION_ID="abc", CLAUDE_CODE_REMOTE_SESSION_ID="", CLAUDE_CONFIG_DIR=str(tmp_path / "claude"))
+    devlog(tmp_path, "step", "--task", "dust", "exact", **me)
+    assert [r["activity"] for r in sorted_work(tmp_path, "dust")] == ["look up"]
+    s.file.write_text('{"type": "assistant", "message": {"usage": {"input_tokens": 1}}}')  # a format that changed
+    r = devlog(tmp_path, "mark", "--task", "dust", "done", **me)
+    assert "the step is logged, but sorting" in r.stderr and '"done"' in "".join(f.read_text() for f in (tmp_path / "log/dust").glob("*.jsonl"))
+    r = devlog(tmp_path, "step", "--task", "dust", "exact", **{**me, "CLAUDE_CODE_SESSION_ID": "elsewhere"})
+    assert not r.stderr  # the cloud: nothing on disk, nothing to say
+
+
+def test_cloud_session_finds_its_own_saved_events(tmp_path):
+    saved = tmp_path / "results/local"
+    saved.mkdir(parents=True)
+    say = lambda i, who: (at(10), "assistant", dict(session_id=who, timestamp=at(10), message=dict(id=i, model="claude-opus-5-6", usage=dict(output_tokens=3), content=[])))
+    (saved / "mcp-claude-code-remote-list_events-1.txt").write_text(page([say("m1", "local")]))
+    (saved / "mcp-claude-code-remote-list_events-2.txt").write_text(page([say("m2", "another"), say("m3", "another")]))
+    logged(tmp_path, "dust", (12, "step", "exact"), who="session_9")
+    me = dict(CLAUDE_CODE_SESSION_ID="local", CLAUDE_CODE_REMOTE_SESSION_ID="cse_9", CLAUDE_CONFIG_DIR=str(tmp_path), DEVLOG_TOOL_RESULTS=str(tmp_path / "results"))
+    devlog(tmp_path, "work", **me)
+    assert sum(r["replies"] for r in sorted_work(tmp_path, "dust")) == 1
+    assert "call the list_events tool" in devlog(tmp_path, "work", ok=False, **{**me, "CLAUDE_CODE_SESSION_ID": "fresh"}).stderr
 
 
 def test_sheet_and_score(tmp_path):

@@ -275,7 +275,8 @@ def _looks_like(rgba):
 
 def _again(w, find):
     """What the robot's own arms hide of a thing depends on where it is: fit it again from where it was found, until it stays put. Then
-    its edges, which say more exactly how far away it is than a patch of colour does, if they can be made out."""
+    from close by its edges, which say more exactly how far away it is than a patch of colour does, if they can be made out and agree with it. From
+    1.8 m they moved a mug that the colour had within 1 mm (0.04 in) by 26 mm (1 in)."""
     def fn(frames, item, guess):
         got = find(frames, item, guess)
         for _ in range(4):
@@ -286,7 +287,10 @@ def _again(w, find):
         if got is None:
             return None
         w.place(item, *got)  # the edges are compared with the robot's map
-        edges = w._by_shape(frames[0], item, got, (0.02, 0.02, np.radians(6)))
+        near = np.linalg.norm(got[0] - frames[0].pos) < 1.0
+        edges = w._by_shape(frames[0], item, got, (0.02, 0.02, np.radians(6))) if near else None
+        if edges is not None and np.linalg.norm(edges[0] - got[0]) > 0.012:
+            edges = None
         find.log.append("edges" if edges is not None else "no edges")
         return edges or got
 
@@ -346,7 +350,7 @@ def _back(ctx):
     for k, (p, R) in ctx.memory["stood_at"].items():
         q, Q = ctx.truth.pose(k)
         out[k] = dict(mm=round(1e3 * float(np.linalg.norm(q - p))), upright=bool(Q[2, 2] > 0.95))
-    return Check("things_back", all(o["mm"] < 30 and o["upright"] for o in out.values()), out, 30, "sim_state", "distance from where each loose thing stood, and standing", real_robot="head camera")
+    return Check("things_back", all(o["mm"] < 20 and o["upright"] for o in out.values()), out, 20, "sim_state", "distance from where each loose thing stood, and standing", real_robot="head camera")
 
 
 def _water(ctx):

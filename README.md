@@ -23,7 +23,7 @@ closes its own fingers and holds things by friction.
 | [Load the dishwasher](sim/dishwasher_loading/README.md) from a full counter | **works** | 57 of 60 pieces, three layouts | by camera |
 | [Unload dishes](sim/design_study/README.md) onto high shelves | **works** | 32 of 32 dishes, three layouts. Filmed again on one of them, 10 of 11 | by camera |
 | [Put cutlery away](sim/design_study/README.md#a-slotted-basket-for-teaspoons---insert-3---sorted---wells-2026-12-31) in its drawer | partly | 17 of 25 pieces from a plain basket; 45 of 52 from a slotted, sorted one (40 of 52 plain on the same layouts) | by camera |
-| [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with [larger pads and a stand in the rack](sim/bowl_placement/README_grips.md#a-printed-stand-in-the-rack) | 99 of 120, a third of them slippery | exact |
+| [Bowls](sim/bowl_placement/README.md), rack and high shelf | **works** with [larger pads and a stand in the rack](sim/bowl_placement/README_grips.md#a-printed-stand-in-the-rack) | 64 of 67, all at low friction | exact |
 | [Start and reopen the dishwasher](sim/dishwasher_cycle/README.md#by-camera) | **works** | 2 of 2 runs on new layouts | by camera |
 | [Dose laundry detergent](sim/detergent/README.md) from a jug with a tap | **works** | 6 of 6 runs on new layouts | by camera |
 | [Wash its own fingers](sim/hand_washing/README.md), or slip covers on and off | **works** | Wash in two small tubs in the sink 6 of 6 layouts, on the counter 3 of 3, covers 9 of 9, most used while building. Germs aren't simulated | by camera |
@@ -32,7 +32,7 @@ closes its own fingers and holds things by friction.
 | [Clean the litter box](docs/new_tasks/litter_box.md) | mostly | 3 of 4 layouts, all used while building it. The miss: one clump left and the lid not seated | by camera |
 | [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | partly | floor clear in 3 of 4 new rooms; every check passed in 2 | by camera |
 | [Mop a room](docs/new_tasks/wetjet_mopping.md) | partly | all checks passed in 4 of 4 runs, covering 54 to 62% of the open floor. By camera, 4 of 7 whole runs got at least 90% of the planned floor, and a few more stopped early | exact |
-| [Dust shelves and furniture](docs/new_tasks/dusting.md) | partly | tables and shelves mostly 75 to 95% dusted. By camera it's being tested, one piece of furniture at a time | exact |
+| [Dust shelves and furniture](docs/new_tasks/dusting.md) | partly | dresser by camera: 2 of 3 new layouts (1 of the 6 before them). Dresser with a damp rag: 3 of 3 new layouts. The whole room falls short: shelves between boards come out 42 to 93% dusted, for a goal of 90% | duster on a dresser: by camera; whole room and damp rag: exact |
 | [Wipe the kitchen counters](docs/new_tasks/wipe_counters.md) with soapy, then plain damp rags | **works** | 7 of 7 layouts, three of them new; about 41 minutes each. Wipes 75 to 78% of the free counter; the rest is mostly out of reach at the wall | exact |
 | [Clear a 3D printer's bed](docs/task-learning.md) | mostly | 5 of 6 layouts, with the stock robot | exact |
 | [Find its way in a home](robot/mapping/README.md) it has never seen | mostly | seven simulated houses: maps at least 99% of the floor it can reach in six; in the seventh a baseball bat in a doorway kept it out of over a third. Finds 49 of 69 things its chores need. Switched off and on, it knew its place within 12 cm in 47 of 48 tries (both designs) | by camera |
@@ -74,7 +74,7 @@ closes its own fingers and holds things by friction.
 <td width="50%" valign="top"><img src="docs/clips/mop_rugs.webp" width="100%" alt="The robot mops round three rugs, with the wet floor in blue"><br><b>Mop a room</b>, by camera (about 60x speed)<br>Blue is wet floor. It keeps the mop off the rugs, and off any floor it isn't sure of</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/clips/dust.webp" width="100%" alt="The robot dusts a dresser with a duster"><br><b>Dust a dresser</b>, exact positions (24x speed)<br>87% of the top dusted. The other hand moves small things aside and puts them back</td>
+<td width="50%" valign="top"><img src="docs/clips/dust.webp" width="100%" alt="The robot dusts a dresser with a duster"><br><b>Dust a dresser</b>, positions by camera (24x speed)<br>92% of the top dusted. The other hand moves small things aside and puts them back</td>
 <td width="50%" valign="top"><img src="docs/clips/wipe_counters.webp" width="100%" alt="The robot wipes a kitchen counter with two damp rags"><br><b>Wipe a kitchen counter</b>, exact positions (60x speed)<br>A soapy rag, then a plain damp one. Small things are moved aside and put back</td>
 </tr>
 <tr>

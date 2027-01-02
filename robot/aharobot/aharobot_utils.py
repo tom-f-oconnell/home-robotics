@@ -73,6 +73,8 @@ HOLD_N = 150.0  # N a parked base holds against; homebot/limits.py has the same
 class Controller:
     """Scripted joint-space interpolation with IK targets for the TCP sites."""
 
+    link = None  # homebot.control.Link while the phone app's hub is listening: it can pause the script
+
     def __init__(self, m: mujoco.MjModel, d: mujoco.MjData, on_step=None):
         self.m, self.d = m, d
         self.on_step = on_step
@@ -114,9 +116,19 @@ class Controller:
     def step(self, last=True):
         """One step of the simulation. If m and d are a robot's belief (belief.py), the real one behind it
         is stepped; last=False then skips bringing everything but positions up to date."""
+        if self.link is not None:
+            self.link.step(self, last)
+        else:
+            self._step(last)
+
+    def _step(self, last=True):
         if self.safety is not None:
             self.safety.step(last)
-        elif self._planned:
+        else:
+            self._move(last)
+
+    def _move(self, last=True):
+        if self._planned:
             if self.plan is None:  # only now: many a Controller just works out joint angles and never moves
                 from plan import Plan
                 self.plan = Plan(self)

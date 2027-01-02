@@ -84,6 +84,8 @@ class Reply:
     estimated: bool = False  # output tokens shared out over the turn's replies
     after: str | None = None  # what came before it: None (tool results), "user" or "notice" (a background run ended)
     gap: float = 0.0  # from the end of the reply before, in the same agent
+    guessed: bool = False  # not even the turn's total output is known
+    task: str | None = None  # see divide()
 
 
 def unix(s):
@@ -180,22 +182,22 @@ def from_transcript(path):
 
 
 def page(path):
-    """The events in one saved answer of the list_events tool, oldest first, and whether older ones exist."""
+    """The events in one saved answer of the list_events tool, oldest first, and the id to ask for older ones with, or None when there are none."""
     s = Path(path).read_text()
     if s.lstrip().startswith("["):  # saved as the tool's content blocks
         s = "".join(b.get("text", "") for b in json.loads(s))
     at = s.find('{"ccr"')
     if at < 0:
-        return [], False
+        return [], None
     c = json.JSONDecoder().raw_decode(s[at:])[0]["ccr"]
-    return c.get("data") or [], bool(c.get("has_more"))
+    return c.get("data") or [], (c.get("first_id") or "?") if c.get("has_more") else None
 
 
-def from_events(folder, model=None):
-    """The same from a cloud session's events: answers of the list_events tool, saved in a folder, any order. Output tokens are known per turn and shared out."""
-    events, oldest = {}, (None, False)
-    for f in sorted(Path(folder).iterdir()):
-        data, more = page(f) if f.is_file() else ([], False)
+def from_events(files, model=None):
+    """The same from a cloud session's events: answers of the list_events tool, as a folder or a list of files, any order. Output tokens are known per turn and shared out."""
+    events, oldest = {}, (None, None)
+    for f in sorted(files if isinstance(files, list) else Path(files).iterdir()):
+        data, more = page(f) if f.is_file() else ([], None)
         if data and (oldest[0] is None or data[0]["created_at"] < oldest[0]):
             oldest = data[0]["created_at"], more
         for e in data:
@@ -226,10 +228,12 @@ def from_events(folder, model=None):
     rs = R.done()
     for r in rs:
         r.estimated, r.model = True, r.model or model
-        if r.id not in known:  # a subagent's, or of a turn that is still going: nothing says how long the output was
+        r.guessed = r.id not in known
+        if r.guessed:  # a subagent's, or of a turn that is still going: nothing says how long the output was
             r.tokens["thinking"] = round(r.think_s * speed)
             r.tokens["output"] = max(r.tokens["output"], round(written(r) / 3.5 + r.think_s * speed))
-    info = dict(source="events", older_missing=oldest[1], guessed=sum(r.id not in known for r in rs))
+    lost = {i for d in turns[bool(oldest[1]):] for i in d.get("begun_message_ids") or []} - set(R.replies)
+    info = dict(source="events", older_missing=bool(oldest[1]), before_id=oldest[1], lost=len(lost), guessed=sum(r.guessed for r in rs))
     if len(ends) > 1:  # what the session's own counter says for the time these events cover, to compare with
         (t0, c0), (t1, c1) = ends[0], ends[-1]
         info.update(counter_usd=round(c1 - c0, 2), same_time_usd=round(sum(usd(r) or 0 for r in rs if t0 < r.start <= t1), 2))
@@ -258,6 +262,41 @@ def usd(r):
     else:
         p = next((v for k, v in PRICES if k.search(r.model or "")), None)
     return p and sum(t.get(k, 0) * x for k, x in zip(("input", "cache_5m", "cache_1h", "cache_read", "output"), p)) / 1e6
+
+
+def whose(path):
+    """The ids of the sessions that the events in one saved answer name."""
+    return {(e[k].get("internal_anthropic_catchall") or {}).get("session_id") for e in page(path)[0] for k in e if k != "created_at"}
+
+
+# ---- which task a reply was for
+
+def divide(replies, records, asked):
+    """Give every reply .task, from what the session logged: records is [(time, task, whether that ended it)], asked is {task: when the user asked}.
+
+    A task begins with the user's message before its first record, or right after the last record of the task before, whichever is later. It lasts until
+    another task's record, or until the user's next message after its end. A subagent's replies all go to the task that was going when it began."""
+    main = [r for r in replies if r.agent is None]
+    told = [r.start for r in main if r.after == "user"]
+    bounds, now, before, over = [], None, float("-inf"), None  # over: when the user wrote next after the task's end
+    for t, task, ends in sorted(records):
+        if over is not None and over <= t + 1:
+            bounds.append((over, None))
+            now = None
+        over = None
+        if task != now:
+            begin = max([x for x in told if x <= t + 1] or [main[0].start if main else t])
+            bounds.append((max(before, min(begin, asked.get(task, begin))), task))
+            now = task
+        before = t
+        if ends:
+            over = min((x for x in told if x > t + 1), default=None)
+    if over is not None:
+        bounds.append((over, None))
+    first = {}
+    for r in replies:
+        t = r.start if r.agent is None else first.setdefault(r.agent, r.start)
+        r.task = next((task for at, task in reversed(bounds) if at <= t), None)
 
 
 # ---- labels
@@ -538,7 +577,7 @@ def label(replies):
             if f and s["edits"] > f["edits"]:
                 f.update(tries=f["tries"] + 1, edits=s["edits"], last=r.start)
             if ok is False and not f:
-                s["open"][name] = dict(name=name.split()[0], subject=s["subject"], tries=0, edits=s["edits"], first=c.end or r.end, last=r.start, agent=r.agent, passed=False)
+                s["open"][name] = dict(name=name.split()[0], subject=s["subject"], tries=0, edits=s["edits"], first=c.end or r.end, last=r.start, agent=r.agent, task=r.task, passed=False)
             elif ok and f:
                 s["open"].pop(name)
                 if f["tries"]:
@@ -546,7 +585,7 @@ def label(replies):
             s["failing"] = not ok
     fixes += [f for s in state.values() for f in s["open"].values() if f["tries"]]
     for f in fixes:
-        f["usd"] = sum(usd(r) or 0 for r in replies if r.agent == f["agent"] and f["first"] <= r.start <= f["last"])
+        f["usd"] = sum(usd(r) or 0 for r in replies if (r.agent, r.task) == (f["agent"], f["task"]) and f["first"] <= r.start <= f["last"])
     return sorted(fixes, key=lambda f: f["first"])
 
 
@@ -554,15 +593,15 @@ def label(replies):
 
 def stretches(replies):
     """Replies in a row with the same labels, as records: numbers and labels only. Time in tools is booked on "run" when something was run.
-    Waiting for a run in the background between turns counts as running too. Also returns the seconds spent waiting for the user."""
+    Waiting for a run in the background between turns counts as running too. Also returns {task: seconds spent waiting for the user}."""
     out, now = [], {}
-    user = 0.0
+    user = defaultdict(float)
 
-    def add(r, at, act, subject, **n):
+    def add(r, at, act, subject, task, **n):
         cur = now.get(r.agent)
-        key = (act, subject, r.model, r.effort)
+        key = (act, subject, r.model, r.effort, task)
         if not cur or cur["key"] != key:
-            cur = now[r.agent] = dict(key=key, at=at, activity=act, subject=subject, model=r.model, effort=r.effort, subagent=r.agent is not None, replies=0, by_eye=0, unpriced=0, estimated=False,
+            cur = now[r.agent] = dict(key=key, at=at, task=task, activity=act, subject=subject, model=r.model, effort=r.effort, subagent=r.agent is not None, replies=0, by_eye=0, unpriced=0, estimated=False,
                                       model_s=0.0, tool_s=0.0, usd=0.0, **dict.fromkeys(("input", "cache_write", "cache_read", "output", "thinking"), 0))
             out.append(cur)
         for k, v in n.items():
@@ -573,11 +612,12 @@ def stretches(replies):
     for r in replies:
         p = last.get(r.agent)
         if r.gap and r.after == "user":
-            user += r.gap if r.agent is None else 0
+            if p and r.agent is None and p.task == r.task:  # a wait between two tasks belongs to neither
+                user[r.task] += r.gap
         elif p and r.gap:
-            add(p, p.end, "run" if r.after == "notice" else p.waits, p.subject, tool_s=r.gap)
+            add(p, p.end, "run" if r.after == "notice" else p.waits, p.subject, p.task, tool_s=r.gap)
         t = r.tokens
-        cur = add(r, r.start, r.activity, r.subject, replies=1, by_eye=int(r.by_eye), model_s=r.end - r.start, usd=usd(r), input=t.get("input"), cache_read=t.get("cache_read"),
+        cur = add(r, r.start, r.activity, r.subject, r.task, replies=1, by_eye=int(r.by_eye), model_s=r.end - r.start, usd=usd(r), input=t.get("input"), cache_read=t.get("cache_read"),
                   cache_write=t.get("cache_5m", 0) + t.get("cache_1h", 0), output=t.get("output"), thinking=t.get("thinking"))
         cur["estimated"] |= r.estimated
         cur["unpriced"] += usd(r) is None
@@ -710,6 +750,7 @@ def report(recs, fixes, infos, hm):
                 notes.append(f"{i['guessed']} replies, of subagents or of turns still going, have no total at all: a rougher guess")
             if i.get("counter_usd"):
                 notes.append(f"over the same time the session's own counter rose by ${i['counter_usd']:.2f}, these replies add up to ${i['same_time_usd']:.2f}")
+            notes += [f"{i['lost']} replies are missing between the saved events"] * bool(i.get("lost"))
             notes += ["older events are missing"] * bool(i.get("older_missing"))
         if i.get("unpriced"):
             notes.append(f"{i['unpriced']} replies without a known price")

@@ -528,7 +528,7 @@ def grasp_poses(m, d, name: str, t: str, pose=None, other_end: bool = False):
     L = spec.dims[0]
     ax = -R[:, 0] if other_end else R[:, 0]
     pos = p - ax * ((0.20 if other_end else 0.30) * L)  # clear of a spoon's bowl
-    pos[2] = max(pos[2], scene.COUNTER_Z + (0.014 if hand_open(m) > 0.08 else 0.008))
+    pos[2] = max(pos[2], scene.COUNTER_Z + (0.014 if finger_reach(m) > 0.018 else 0.008))
     Rt = g.tcp_frame(-Z, np.cross(Z, ax))
     return (pos + 0.10 * Z, Rt), (pos, Rt), 0.03
 
@@ -2635,8 +2635,8 @@ def hand_open(m) -> float:
 
 
 def finger_reach(m) -> float:
-    """How far the fingertips are past the TCP: 2 cm with "wide_flat_pads", else 1.5 cm."""
-    return 0.020 if hand_open(m) > 0.08 else 0.015
+    """How far the fingertips are past the TCP."""
+    return g.tip_past(m, SIDE)
 
 
 def lower_onto_rim(ctrl, grasp, inward, tr) -> bool:

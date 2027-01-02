@@ -1,9 +1,9 @@
 """What goes over the network between the robot and its helper: who may talk, how messages are framed, and how a function
 call with a whole MuJoCo scene in it becomes a small message.
 
-Both ends must know the same secret key. Every message carries a code made with it, and is checked before it is unpacked, so
-nobody without the key can make the other end do anything. Nothing is encrypted: pictures can be read by somebody
-already on the network.
+Both ends must know the same secret key. Every message is encrypted (ChaCha20-Poly1305, which is quick on a Raspberry Pi too) and checked before it
+is unpacked, so nobody without the key can read anything or make the other end do anything. Each connection has keys of its own, which are
+forgotten when it ends: whoever gets hold of the secret later can't read what was recorded before.
 """
 
 from __future__ import annotations
@@ -40,7 +40,11 @@ class Channel:
         sock.settimeout(quiet)
         self.sock, self.sent, self.got = sock, 0, 0
         self.up = self.down = 0  # bytes
-        mine = os.urandom(32)
+        from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
+        from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+
+        once = X25519PrivateKey.generate()
+        mine = once.public_key().public_bytes_raw()
         try:
             sock.sendall(mine)
             yours = self._read(32)
@@ -53,7 +57,11 @@ class Channel:
                 raise
             raise Lost(str(e)) from e
         # a key for each direction of this connection only, so that no message can be played back later or the other way
-        self.out, self.into = (hmac.new(key, b"talk" + a + b, hashlib.sha256).digest() for a, b in ((mine, yours), (yours, mine)))
+        try:
+            shared = once.exchange(X25519PublicKey.from_public_bytes(yours))
+        except ValueError as e:
+            raise PermissionError("the other end sent no proper key") from e
+        self.out, self.into = (ChaCha20Poly1305(hmac.new(key, b"talk" + a + b + shared, hashlib.sha256).digest()) for a, b in ((mine, yours), (yours, mine)))
 
     def _read(self, n):
         buf = bytearray()
@@ -67,12 +75,10 @@ class Channel:
             buf += x
         return bytes(buf)
 
-    def _code(self, key, count, body):
-        return hmac.new(key, struct.pack(">Q", count) + body, hashlib.sha256).digest()
-
     def send(self, body: bytes = b""):
         """An empty message means "still here"."""
-        msg = struct.pack(">Q", len(body)) + self._code(self.out, self.sent, body) + body
+        size = struct.pack(">Q", len(body) + 16)
+        msg = size + self.out.encrypt(struct.pack(">IQ", 0, self.sent), body, size)  # numbered: each can come only once, and in order
         self.sent += 1
         try:
             view = memoryview(msg)
@@ -83,15 +89,18 @@ class Channel:
         self.up += len(msg)
 
     def receive(self) -> bytes:
-        n = struct.unpack(">Q", self._read(8))[0]
-        if n > MOST:
+        from cryptography.exceptions import InvalidTag
+
+        size = self._read(8)
+        n = struct.unpack(">Q", size)[0]
+        if not 16 <= n <= MOST:
             raise Lost("message too long")
-        code = self._read(32)
-        body = self._read(n)
-        if not hmac.compare_digest(code, self._code(self.into, self.got, body)):
-            raise Lost("a message with a wrong code")
+        try:
+            body = self.into.decrypt(struct.pack(">IQ", 0, self.got), self._read(n), size)
+        except InvalidTag as e:
+            raise Lost("a message that wasn't made by the other end") from e
         self.got += 1
-        self.down += n + 40
+        self.down += n + 8
         return body
 
     def close(self):

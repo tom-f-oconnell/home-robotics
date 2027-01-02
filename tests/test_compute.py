@@ -157,6 +157,42 @@ def test_changed_messages_are_refused():
         ch["b"].receive()
 
 
+def test_nobody_can_read_along():
+    a, b = socket.socketpair()
+    ch = {}
+    t = [threading.Thread(target=lambda s=s, n=n: ch.__setitem__(n, wire.Channel(s, KEY))) for s, n in ((a, "a"), (b, "b"))]
+    [x.start() for x in t], [x.join() for x in t]
+    sent = []
+    ch["a"].sock = type("S", (), {"send": lambda self, x: sent.append(bytes(x)) or len(x)})()
+    ch["a"].send(b"a picture of the kitchen" * 3)
+    ch["a"].send(b"a picture of the kitchen" * 3)
+    assert b"kitchen" not in b"".join(sent) and sent[0][8:] != sent[1][8:]
+
+
+def test_linking_by_a_code(tmp_path, helper):
+    """The robot gets the helper's key for a code that works once, and then reaches it."""
+    from compute import link
+
+    shown, done = [], []
+    t = threading.Thread(target=lambda: done.append(link.let_in(KEY, "desktop", 0, at="127.0.0.1", seconds=20, show=shown.append)))
+    t.start()
+    while not shown:
+        time.sleep(0.02)
+    wrong = shown[0].replace("&s=", "&s=x")
+    with pytest.raises(PermissionError):
+        link.join(wrong, tmp_path / "no")
+    with pytest.raises(ValueError):
+        link.join("https://example.org", tmp_path / "no")
+    got = link.join(shown[0], tmp_path / "robot.key")
+    t.join()
+    assert done == [True] and (tmp_path / "robot.key").read_bytes() == KEY and (tmp_path / "robot.key").stat().st_mode & 0o077 == 0
+    assert got["id"] == link.name_of(KEY) and not (tmp_path / "no").exists()
+    with pytest.raises(ConnectionError):
+        link.join(shown[0], tmp_path / "no")
+    there = link.reach(f"127.0.0.1:{helper.port}", KEY, test=True)
+    assert there["ok"] and there["small_ms"] < 100 and there["mb_s"] > 1, there
+
+
 def test_without_a_helper_nothing_changes(clean):
     clean.delenv("HOMEBOT_HELPER", raising=False)
     j = g.plan_base.soon(**ask())

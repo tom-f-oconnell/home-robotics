@@ -64,6 +64,7 @@ class Navigator:
         if k not in self._seen:
             r = self._r
             good = not (r.keep_out is not None and r.keep_out(*p)) or (self._tight and math.hypot(p[0] - self._s[0], p[1] - self._s[1]) < 0.3)
+            good = good and (getattr(r, "no_go", None) is None or r.no_go(*p) is None)  # a zone is never left "a little"
             if good:
                 near = r.near_things(p, self._carried, self.room or CLEARANCE)
                 self._near[k] = min(near.values(), default=self.room or CLEARANCE)

@@ -6,7 +6,7 @@ Picking the mop up needs nothing new: pick_tool and back_away do it."""
 
 import numpy as np
 
-from homebot import coverage
+from homebot import control, coverage
 from homebot.core import Check, SkillResult, skill
 from homebot.robot import hands, tcp_frame
 from homebot.eyes import look, sees
@@ -651,7 +651,8 @@ class _Button:
                 continue
             self.known[key] = choice
             self._play(path)
-            got = self._push(choice, seconds)
+            with control.section("letting go of the spray button"):
+                got = self._push(choice, seconds)
             self._play(path[::-1])  # back the way it came: the mop has not moved, so it is still clear
             if got > 0:
                 return got, choice

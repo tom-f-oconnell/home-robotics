@@ -1123,6 +1123,8 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
             return fail
         if back or not sees(ctx):
             break
+        if "stand" in ctx.tools.get(item)["location"]:  # the stand hasn't moved: if it shows up elsewhere, the robot stands otherwise than it thought
+            ctx.world.stand_by_fixed(ctx.tools.get(item)["location"]["stand"])
         moved, turned = look_again(ctx, item)
         p, R, pre, up = aim()
         straight = not from_above  # the way in is a straight line then: an arm that must fold over on it would hit what is there
@@ -1370,13 +1372,13 @@ LAG_RAD = 0.10  # measured: 0.001 to 0.04 in free air, 0.13 and more with the wa
        recovery="if it fell, pick it up again (pick_tool) and retry", hands="one", tags=("tool", "place"))
 @keeps_roll
 def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.06, park_other: bool = True,
-                  out_distance: float = 0.08, back: float = 0.0, spot: str = ""):
+                  out_distance: float = 0.08, back: float = 0.0, spot: str = "", again_from_further: bool = False):
     """Put a held tool back at its home position from the tool database (same orientation
     it was picked up in) and update its last-seen entry. It comes down from `rise` metres above
     (more than the depth of a cup it stands in). back > 0: the arm takes its shape that far short
     of the place and the base drives in (for a tall tool, or things standing round its place).
     With `spot`, put it at that one of the item's `spots` instead (say, a lid on the floor for
-    now); its home stays the same."""
+    now); its home stays the same. again_from_further: set by itself on a second try."""
     r = ctx.robot
     if park_other:
         park_idle(ctx, hand)
@@ -1398,6 +1400,10 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
     hp, hR = r.tcp_pose(hand)
     arrived, legs, backed = True, None, False
     js = None if back else r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008)
+    stood = False  # it has found the stand that the tool goes into
+    if js is not None and "stand" in loc and sees(ctx):  # no drive needed, so it looks from here
+        stood = ctx.world.stand_by_fixed(loc["stand"])
+        js = r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008) if stood else None
     for _ in range(3):
         if js is not None:
             break
@@ -1425,9 +1431,18 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
             js = plan.joint_targets
         if fail:
             return fail
-        if not back and "stand" in loc and sees(ctx) and ctx.world.stand_by_fixed(loc["stand"]):  # its home is where the stand is
-            js = r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008)
-            continue
+        if not back and "stand" in loc and sees(ctx):  # its home is where the stand is
+            if ctx.world.stand_by_fixed(loc["stand"]):
+                stood, js = True, r.reachable_here(targets, ignore=item_bodies(ctx, item), tol=0.008)
+                continue
+            if not stood and back_out(ctx):  # what it holds hides the stand: a look from further back, and there again
+                stood = ctx.world.stand_by_fixed(loc["stand"])
+                ctx.note("put back: looked for the stand from further back", stand=loc["stand"], found=stood)
+                if stood:
+                    js = None
+                    continue
+            elif not stood:
+                ctx.note("put back: its stand doesn't show well enough", stand=loc["stand"])
         if back or "on" not in loc or not sees(ctx):
             break
         moved, turned = look_again(ctx, loc["on"])
@@ -1441,7 +1456,13 @@ def put_back_tool(ctx: Context, item: str, hand: str = "left", rise: float = 0.0
     shapes = js[hand] if legs is None and getattr(r, "folding_arms", False) and r.arm_to(hand, js[hand][0]) else None
     way = lambda i: {} if shapes is None else {"joints": {hand: shapes[i]}}  # noqa: E731
     if legs is None:
-        r.move_hands({hand: above}, 1.5 if shapes is None else 0.5, steps=4, **way(0))
+        try:
+            r.move_hands({hand: above}, 1.5 if shapes is None else 0.5, steps=4, **way(0))
+        except SelfContactRefused as e:  # the straight way there leads through the robot itself: once more from further back
+            ctx.note("put back: the arm would meet the robot itself", why=str(e))
+            if again_from_further or not back_out(ctx):
+                return SkillResult(False, [Check("way_to_home_clear", False, str(e), source="robot")], "put_back:own_parts_in_the_way")
+            return put_back_tool(ctx, item, hand, rise, park_other, out_distance, back, spot, again_from_further=True)
         if "on" in loc and sees(ctx):  # it must fit: compare the two from close by, as it hangs in the hand now
             look(ctx, loc["on"], item, turned=False)
             tool["rel"] = item_grasp_rel(ctx, item, [hand])[hand]
