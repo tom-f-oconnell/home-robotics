@@ -115,8 +115,9 @@ def _no_self_contact(ctx):
     seen = getattr(ctx.robot, "self_contact", {}) or {}
     rows = sorted(seen.values(), key=lambda v: v["first_s"])
     ctrl = getattr(ctx.robot, "ctrl", None)
-    if ctrl is not None:  # the pair that the model leaves out of collision (see robot/aharobot/self_check.py)
-        rows += [dict(parts=list(k), links=list(k), **v) for k, v in ctrl.self_check.touched.items() if "wrist_deg" in v]
+    if ctrl is not None:  # what only the shared check saw (robot/aharobot/self_check.py): the pair that the model leaves out of collision, and the touch that ended the run
+        known = {frozenset(r["links"]) for r in rows}
+        rows += [dict(parts=list(k), links=list(k), **v) for k, v in ctrl.self_check.touched.items() if frozenset(k) not in known]
     return Check("no_self_contact", not rows, rows, "no two parts of the robot touch, however lightly; only the two fingers of one hand may",
                  "sim_state", "each entry: the two parts and links, when they first and last touched (s), for how long in all (s), "
                  "and the largest force (N) with its time (s)",
