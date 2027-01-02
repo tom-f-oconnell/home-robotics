@@ -111,14 +111,13 @@ def _robot_clear(ctx):
     return c
 
 
-SELF_CONTACT_N = 2.0  # a brush between two of the robot's own parts below this force is listed but not failed
-
-
 def _no_self_contact(ctx):
     seen = getattr(ctx.robot, "self_contact", {}) or {}
     rows = sorted(seen.values(), key=lambda v: v["first_s"])
-    hard = [r for r in rows if r["peak_n"] >= SELF_CONTACT_N]
-    return Check("no_self_contact", not hard, rows, f"no two parts of the robot pressing on each other with {SELF_CONTACT_N} N or more",
+    ctrl = getattr(ctx.robot, "ctrl", None)
+    if ctrl is not None:  # the pair that the model leaves out of collision (see robot/aharobot/self_check.py)
+        rows += [dict(parts=list(k), links=list(k), **v) for k, v in ctrl.self_check.touched.items() if "wrist_deg" in v]
+    return Check("no_self_contact", not rows, rows, "no two parts of the robot touch, however lightly; only the two fingers of one hand may",
                  "sim_state", "each entry: the two parts and links, when they first and last touched (s), for how long in all (s), "
                  "and the largest force (N) with its time (s)",
                  real_robot="self-collision check on the robot's own joint readings, and jumps in motor current")

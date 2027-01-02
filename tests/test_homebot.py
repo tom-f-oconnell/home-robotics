@@ -527,8 +527,8 @@ def test_the_robot_notices_when_its_own_arms_press_on_each_other():
     r.self_contact.clear()
     r.self_contact[("link_r3", "link_r7r")] = {"parts": ["right arm", "right gripper"], "links": ["link_r3", "link_r7r"],
                                                "first_s": 1.0, "last_s": 1.1, "peak_n": 0.4, "peak_s": 1.0, "contact_s": 0.1}
-    chk = _no_self_contact(ctx)  # a brush is listed, but does not fail the run
-    assert chk.passed is True and chk.value[0]["peak_n"] == 0.4
+    chk = _no_self_contact(ctx)  # a brush fails the run too
+    assert chk.passed is False and chk.value[0]["peak_n"] == 0.4
 
 
 def test_the_robot_notices_what_it_presses_on_besides_its_work():

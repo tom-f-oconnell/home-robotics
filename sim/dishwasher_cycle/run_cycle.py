@@ -19,6 +19,7 @@ import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 from cycle import Cycle, let_sleep, run_awake  # noqa: E402
 from motions import Controller, Mover, scene, variants, wd  # noqa: E402
+from self_check import judge  # noqa: E402
 
 START_BASE = (-0.9, -1.45, np.pi / 2)
 ONLY = ("racks", "pod", "lid", "door", "press", "open", "pull", "start")
@@ -156,10 +157,11 @@ def run(robot, seed, on_step=None, dishes=True, only=None, say=print, tries=3, p
     fallen = upset(m, d, lay, before) if dishes else []
     if sight:
         sight.close()
-    return dict(robot=robot, seed=seed, dishwasher=scene.DISHWASHER, ok=bool(ok), started=bool(started), reopened=reopened,
+    failed = next((s.name for s in cy.steps[::-1] if not s.ok), None)
+    return judge(dict(robot=robot, seed=seed, dishwasher=scene.DISHWASHER, ok=bool(ok), started=bool(started), reopened=reopened,
                 steps=[dict(name=s.name, ok=s.ok, tries=s.tries, sim_s=s.sim_s, notes=s.notes) for s in cy.steps],
                 fallen=fallen, n_dishes=len(lay.items), pod_squeeze_N=round(float(cy.pod_force), 1), machine=machine.log,
-                sim_s=round(float(d.time), 1), **(dict(looks=sight.log) if sight else {}))
+                sim_s=round(float(d.time), 1), **(dict(looks=sight.log) if sight else {})), step=failed)
 
 
 def main():
