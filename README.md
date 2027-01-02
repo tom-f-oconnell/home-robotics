@@ -77,7 +77,7 @@ closes its own fingers and holds things by friction.
 <td width="50%" valign="top"><img src="docs/clips/wipe_counters.webp" width="100%" alt="The robot wipes a kitchen counter with two damp rags"><br><b>Wipe a kitchen counter</b>, exact positions (60x speed)<br>A soapy rag, then a plain damp one. Small things are moved aside and put back</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/clips/clear_print_bed.webp" width="100%" alt="Clear a 3D printer's bed: sheet off, print into the bin, sheet back, wipe"><br><b>Clear a 3D printer's bed</b>, exact positions, stock robot (15x speed)<br>5 of 6 room layouts pass every check</td>
+<td width="50%" valign="top"><img src="docs/clips/clear_print_bed.webp" width="100%" alt="Clear a 3D printer's bed: sheet off, print into the bin, sheet back, wipe"><br><b>Clear a 3D printer's bed</b>, exact positions (13x speed)<br>46 of 55 new room layouts passed every check. Most misses were an arm touching the table. [More](docs/new_tasks/clear_print_bed.md)</td>
 <td width="50%" valign="top"><img src="docs/clips/tshirt_to_drawer.webp" width="100%" alt="The robot carries a folded T-shirt on a tray to a drawer"><br><b>Put a folded T-shirt in its drawer</b>, exact positions (sped up)<br>36 of 40 garments in drawers arranged for it, 29 of 120 in ordinary ones. This is one that worked; the garment here can't unfold</td>
 </tr>
 </table>
@@ -180,7 +180,7 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | Base on the floor | 65 x 55 cm, turning on the spot in a 1.23 m circle; with the rear axle and cover 78 x 60 cm and 1.44 m |
 | Width in the ready pose | 91 cm, elbows out |
 | Height | 1.88 m |
-| Shelves it reaches | up to 1.83 m: the empty hand gets 29 cm past the front |
+| Shelves it reaches | up to 1.83 m: the empty hand gets 30 cm past the front |
 | Parts | about $1.14k |
 | Delivered in the US | about $1.8k to $2.0k, est., without sales tax or [the computer](#the-robots-computer-two-options) ($150 or $450) |
 | The same from US shops, with a bigger battery, depth camera and the bench parts | $4.2k to $4.5k for all four steps of the [buying guide](BUYING_GUIDE.md) |

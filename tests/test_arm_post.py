@@ -44,6 +44,7 @@ def test_arm_sensors_move_the_arms_outwards_and_keep_them_clear():
 
 
 def test_arm_sensor_stops_protect_the_cells_without_rubbing():
+    pytest.importorskip("build123d")
     from robot.cad import arm_sensor_stops as s
     for case in s.FREE.values():
         assert not s.worst("right", case)["touches"]

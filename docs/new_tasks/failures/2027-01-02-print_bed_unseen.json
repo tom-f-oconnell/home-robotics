@@ -1,0 +1,31 @@
+{
+ "name": "print_bed_unseen",
+ "date": "2027-01-02",
+ "commit": "f9edf86",
+ "target": 0.9,
+ "asked": 3,
+ "ran": 3,
+ "passed": 1,
+ "stopped_early": null,
+ "page": "failures_print_bed_unseen.html",
+ "groups": [
+  {
+   "check": "base_pose_found",
+   "step": "grasp_sheet",
+   "parts": "steel_sheet",
+   "runs": 1,
+   "seeds": [
+    21
+   ]
+  },
+  {
+   "check": "sheet_clean",
+   "step": "at the end",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    22
+   ]
+  }
+ ]
+}
