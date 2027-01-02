@@ -30,10 +30,12 @@ class Found:
 
     @property
     def sure(self) -> bool:
-        return self.kind in SWITCHES and self.plate > 0.14 and self.like > 0.35 and self.ahead > 0.06
+        """A faint outline (a plate in the wall's own colour, seen from straight ahead) will do if the inside is very clearly a switch."""
+        clear = self.plate > 0.14 and self.like > 0.35 and self.ahead > 0.06
+        return self.kind in SWITCHES and (clear or self.like > 0.45 and self.ahead > 0.10)
 
 
-LEAST_PLATE = 0.12  # nothing below is looked at
+LEAST_PLATE = 0.08  # nothing below is looked at
 
 
 def _lines(kind, state=None):
