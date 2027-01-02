@@ -88,3 +88,26 @@ def test_line_is_straight(robot):
     u = (p1 - p0) / np.linalg.norm(p1 - p0)
     off = np.array(track) - p0
     assert np.linalg.norm(off - np.outer(off @ u, u), axis=1).max() < 0.008
+
+
+def test_arm_poses_keep_room_to_the_robot():
+    """Of the ways to reach something, one with SELF_ROOM between the arm and the rest of the robot comes first."""
+    m, d, ctrl = setup("tall_onepost")
+    mujoco.mj_forward(m, d)
+    assert g.self_gap(m, d, "r") == g.SELF_ROOM
+    low, high = (m.jnt_range[m.joint(f"joint_r{k}").id] for k in (3, 4))
+    gaps = []
+    for a in np.linspace(*low, 9):
+        for b in np.linspace(*high, 9):
+            d.qpos[[m.joint("joint_r3").qposadr[0], m.joint("joint_r4").qposadr[0]]] = a, b
+            gaps.append(g.self_gap(m, d, "r"))
+    assert min(gaps) < 0 and max(gaps) == g.SELF_ROOM  # folded up it touches itself, stretched out it doesn't
+    d.qpos[:] = m.qpos0
+    variants.set_home(m, d, "tall_onepost", lift=1.0)
+    at, R = np.array([1.5, 1.0, 0.9]), g.tcp_frame(np.array([0, 1.0, 0]), np.array([1.0, 0, 0]))
+    plan = g.plan_base(m, d, "r", [(at - [0, 0.1, 0], R), (at, R)], near=at, self_collide=True)
+    assert plan is not None
+    g._set_base(m, d, *plan.base)
+    for q in plan.qs:
+        d.qpos[ctrl.qadr["r"]] = q
+        assert g.self_gap(m, d, "r") >= g.SELF_ROOM
