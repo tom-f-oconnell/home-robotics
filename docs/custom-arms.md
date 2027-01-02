@@ -26,7 +26,7 @@ difference of one or two means little.
 | Litter box, latest run of each layout | 3 of 4 | 0 of 4; all clumps out on three | by camera |
 | Clear the floor, new rooms, every check | 2 of 4 | 1 of 4 | by camera |
 | Mop a room, chair moved first: share of open floor | 62 and 55% | 66 and 69% | exact |
-| Play with a cat, rubber cord | 16 of 18 | 15 of 18 | exact |
+| Play with a cat, rubber cord, same version | 12 of 18 | 14 of 18 | exact |
 | Put clothes away with the tray | 29 of 120 | 30 of 120 | exact |
 | Fold adult clothes | no pass yet, in progress | stopped, see below | |
 

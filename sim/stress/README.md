@@ -96,6 +96,8 @@ Exact positions, arms in the position they had before the touch sensor mounts. R
 | Start the dishwasher and open it again | 5 of 5 | 0 of 5 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 4 of 4 | 4 of 4 |
 | A pet's wet food | 3 of 4 | 4 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 2 of 4 | 0 of 4 | 4 of 4 |
 
+A run now counts as failed if any step failed, even where the final checks pass. The table above was recounted that way from all 149 logs and nothing changed. Covers and washing were recounted where the logs were left, without a change either.
+
 **With 40 N (9 lbf) a finger, friction 0.7 is enough** for the dishwasher (2 of 2) and the wet food (2 of 2).
 
 Whole loads, pieces in place, layouts 2 to 5:

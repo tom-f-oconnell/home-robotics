@@ -72,8 +72,12 @@ def read_trials(out):
 
 
 def read_pass(out):
-    ok = re.search(r"^\d+ PASS\b", out, re.M)
-    bad = [line[:300] for line in out.splitlines() if " False " in line or "FAIL" in line]
+    """PASS of the final checks, and every step on the way done too. Nothing where the run didn't get to its end."""
+    if not re.search(r"^\d+ (PASS|FAIL)\b", out, re.M):
+        return {}, {}
+    bad = [line[:300] for line in out.splitlines() if re.match(r"\d+ \w+ False\b|\d+ (right|left) (?!ok\b)", line)]
+    ok = re.search(r"^\d+ PASS\b", out, re.M) and not bad
+    bad += [line[:300] for line in out.splitlines() if (" False " in line or "FAIL" in line) and line[:300] not in bad]
     return {"run": bool(ok)}, {} if ok else {"run": " | ".join(bad)[:600]}
 
 
@@ -91,10 +95,13 @@ def read_cycle(out):
 
 
 def read_task(out):
+    """Every step and every final check: a step that failed counts, also where the final checks passed."""
     m = re.search(r"^seed \d+: (SUCCESS|FAILED) \| (.*)$", out, re.M)
     if not m:
         return {}, {}
-    return {"run": m[1] == "SUCCESS"}, {} if m[1] == "SUCCESS" else {"run": " ".join(w for w in m[2].split() if "FAIL" in w)[:500]}
+    bad = [w for w in m[2].split(" | ")[0].split() + m[2].split() if re.search(r"[:=]FAIL", w)]
+    ok = m[1] == "SUCCESS" and not bad
+    return {"run": ok}, {} if ok else {"run": " ".join(dict.fromkeys(bad))[:500] or "FAILED"}
 
 
 def read_wet(out):
@@ -155,6 +162,39 @@ def one(chore, fault, seed, tmp, limit):
     return dict(chore=chore, fault=fault, seed=seed, parts=parts, why=why, wall_s=round(time.time() - t), **({} if parts else dict(crashed=code, end=out[-600:])))
 
 
+def folders(chore, fault, seed):
+    """The folder names a run may have: numbers as 1.0 or 1, and the finger force by its old name, which was for both fingers together."""
+    old = {("squeeze" if k == "press" else k): (2 * v if k == "press" else v) for k, v in fault.items()}
+    short = lambda v: int(v) if isinstance(v, float) and v.is_integer() else v  # noqa: E731
+    return list(dict.fromkeys("_".join([chore, *(f"{k}{w(v)}" for k, v in f.items()), str(seed)]) for f in (fault, old) for w in (lambda v: v, short)))
+
+
+def recount(files, tmp, partly=False):
+    """Read the logs in tmp again with today's rules and correct the results in files. Says what changed.
+    Changes nothing if a log is missing or has no result, unless partly is set."""
+    new, missing = {}, []
+    for f in files:
+        rows = new[f] = [json.loads(line) for line in Path(f).read_text().splitlines() if line.strip()]
+        for r in rows:
+            if not r["parts"]:
+                continue  # gave no result then either
+            log = next((x for n in folders(r["chore"], r["fault"], r["seed"]) if (x := tmp / n / "log").exists()), None)
+            parts, why = CHORES[r["chore"]][2](log.read_text(errors="replace")) if log else ({}, {})
+            if not parts:
+                missing.append(f"{f}: {r['chore']} {r['fault']} {r['seed']}: {'no result in ' + str(log) if log else 'no log'}")
+            elif parts != r["parts"]:
+                print(f"{f}: {r['chore']} {r['fault']} {r['seed']}: {r['parts']} -> {parts} {why}")
+                r["parts"], r["why"] = parts, why
+    if missing:
+        print("\n".join(missing), file=sys.stderr)
+        if not partly:
+            sys.exit(f"ERROR: {len(missing)} of {sum(map(len, new.values()))} runs can't be recounted, listed above. Nothing was written; --partly corrects the others.")
+        print(f"WARNING: {len(missing)} of {sum(map(len, new.values()))} runs were NOT recounted, listed above", file=sys.stderr)
+    for f, rows in new.items():
+        Path(f).write_text("".join(json.dumps(r) + "\n" for r in rows))
+    print(f"recounted {sum(map(len, new.values())) - len(missing)} runs")
+
+
 def key(r):
     return r["chore"], json.dumps(r["fault"], sort_keys=True), r["seed"]
 
@@ -202,7 +242,13 @@ def main():
     r.add_argument("--tmp", default="/tmp/stress")
     t = sub.add_parser("table")
     t.add_argument("files", nargs="+")
+    c = sub.add_parser("recount", help="read the logs of runs again with today's rules, and correct their results")
+    c.add_argument("files", nargs="+")
+    c.add_argument("--tmp", default="/tmp/stress")
+    c.add_argument("--partly", action="store_true", help="go on where logs are missing")
     a = ap.parse_args()
+    if a.do == "recount":
+        return recount(a.files, Path(a.tmp), a.partly)
     if a.do == "table":
         return table(read(a.files))
     faults = [{}]

@@ -4,7 +4,8 @@ write one and the runner can check it before anything moves.
     {"name": ..., "scene": "print_bed", "steps": [{"id", "skill", "args", "on_fail", "why"}],
      "success": [names of the scene's final checks]}
 
-on_fail: "abort" (default), "continue", or {"retry": n}.
+on_fail: "abort" (default), "continue", or {"retry": n}. "continue" only says what to do next: a step that failed still fails the run, whatever the final
+checks say, unless a later try of it worked, or a later step that makes up for it did and says so: "recovers": ["tidy", "check"].
 
 A step can also be a loop over a list an earlier step made (ctx.memory[for_each]), for
 work whose amount isn't known when the task is written:
@@ -22,7 +23,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import time
 from pathlib import Path
 
@@ -89,6 +89,11 @@ def validate(task: dict) -> list[str]:
         of = st.get("on_fail", "abort")
         if not (of in ("abort", "continue") or (isinstance(of, dict) and isinstance(of.get("retry"), int))):
             errs.append(f"{sid}: bad on_fail {of!r}")
+    before = []
+    for st in task.get("steps", []):
+        if missing := [x for x in st.get("recovers", []) if x not in before]:
+            errs.append(f"{st.get('id')}: recovers {missing}, but no step before it is called that")
+        before.append(st.get("id"))
     if task.get("scene") in SCENES:
         known = SCENES[task["scene"]].final_checks
         for s in task.get("success", []):
@@ -223,10 +228,12 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
     if rec:
         rec.snapshot("final")
     rec_out = rec.finish() if rec else {}
+    lost = unrecovered(steps_out, task)
     report = {"task": task["name"], "task_version": task.get("version"), "author": task.get("author"),
               "seed": seed, "robot": getattr(env, "robot_name", "stock"), "scene": task["scene"], "layout": ctx.memory.get("layout"), "overrides": overrides or {},
               "stopped_after": stop_after, "aborted_at": aborted, "ended_early": ended, "steps": steps_out, "final_checks": final,
-              "success": all(c["passed"] is True for c in final) and aborted is None and not stop_after,
+              "failed_steps": [s["id"] for s in lost],
+              "success": all(c["passed"] is True for c in final) and aborted is None and not stop_after and not lost,
               "proxies": list(scene.proxies), "files": rec_out, "sim_time_s": round(float(env.data.time), 1),
               "run_dir": str(run_dir)}
     write_report(run_dir, report)
@@ -235,8 +242,15 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
         control.done(success=report["success"], ended=early)
         feed.rest(ended is None)
     if not report["success"] and not stop_after and not (check and check.over):  # self_check has noted that one already
-        note_failure(report, ctx)
+        note_failure(report, ctx, task)
     return report
+
+
+def unrecovered(steps: list[dict], task: dict | None = None) -> list[dict]:
+    """The steps that failed and that nothing later made up for (robot/aharobot/failures.py)."""
+    import failures
+
+    return failures.unrecovered(steps, {s["id"]: s["recovers"] for s in (task or {}).get("steps", []) if s.get("recovers")})
 
 
 def note_step(name):
@@ -245,16 +259,13 @@ def note_step(name):
     failures.step(name)
 
 
-def note_failure(report: dict, ctx=None):
+def note_failure(report: dict, ctx=None, task=None):
     """The first thing that went wrong, for grouping runs (robot/aharobot/failures.py): also a step that the task went on without, since what comes
     after it often fails because of it. A step that worked on a later try doesn't count."""
     import failures
 
-    def same(s):  # a loop's second pass is another try: "tidy.mug.2.pick" is "tidy.mug.pick"
-        return re.sub(r"\.\d+(?=\.[^.]+$)", "", s["id"])
-
-    last = {same(s): s["ok"] for s in report["steps"]}
-    failed = [s for s in report["steps"] if not s["ok"] and not last[same(s)]]
+    lost = {failures.same_step(s["id"]) for s in unrecovered(report["steps"], task)}
+    failed = [s for s in report["steps"] if not s["ok"] and failures.same_step(s["id"]) in lost]
     touched = next((c["value"][0] for c in report["final_checks"] if c["name"] == "no_self_contact" and c["passed"] is False), None)
     bad = [c for c in report["final_checks"] if c["passed"] is not True]
     then = [s["id"] for s in failed[1:]] + [c["name"] for c in bad]

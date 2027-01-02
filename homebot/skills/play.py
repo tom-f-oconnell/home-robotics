@@ -153,7 +153,7 @@ def _look_held_out(ctx, W, watch, stream, az, el, z):
         a0, e0, k, waited = az, el, 0.0, 0.0
         while k < seconds and waited < 30.0:
             W.look()
-            if G is None or G.arm_speed((hand,)) > 0.05:
+            if G is None or G.arm_speed((W.hand,)) > 0.05:
                 k += DT
             else:
                 waited += DT
