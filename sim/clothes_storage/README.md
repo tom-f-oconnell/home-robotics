@@ -18,6 +18,7 @@ Only `carry_bench.py` needs the Newton environment from `sim/laundry_folding`.
 | `two_hands.py` | Both arms carry and lay the garment together (`put_away.py --two-hands`) |
 | `drop_in.py` | One hand drops socks or underwear loose into their section of the top drawer |
 | `sock_tube.py` | Joining a pair of socks with a short loose tube (being tried) |
+| `sock_open.py` | Opening the cuff of a sock that lies flat, for the tube |
 | `sock_slide.py` | The same by sliding one flat sock into the other (set aside) |
 | `sock_join.py` | Joining a pair of socks: one gripper opens a cuff, the other pushes the second sock in (being tried); `run_socks.sh` on a GPU |
 | `bag.py`, `compare_routes.py`, `base_top_reach.py` | Carrying laundry in the IKEA bag, where to fold, and what the arms reach over the robot's own base |
@@ -241,7 +242,12 @@ already, and it is a small stand-in for a bunched sock. One set-up, no arms.
 > had points crowded together, which pushed each other as if they were two layers: at 5 mm the sock glided off the table by itself. Both are fixed. The tube run was repeated with both
 > fixed on a 6 mm mesh: joined, all of the second sock inside, and still together when lifted by the first sock's cuff and by its toe (2 places where cloth crossed cloth). All other sock runs above, those without a tube too, are from before and have to be repeated.
 
-- Not covered: standing the sock up with its cuff open, the arms, and sock sizes other than a men's 8 to 12 ankle sock (estimated dimensions).
+**Opening a limp cuff** (`sock_open.py`): the sock lies flat. Two fingers 4 cm apart press on it 2 cm from the cuff, 5 mm above the table, close and lift 4.5 cm. That gathers some of both layers,
+and the cuff still hangs open 2.7 cm. The other hand, lying level, goes in with closed fingers and opens. When the first hand leaves, the cuff stays stretched, 7.4 cm wide (7 mm mesh, at most 7 places with cloth through cloth; 10 mm alike).
+At 6 mm above the table, or with the fingers 2.5 cm apart, they gathered nothing, so a real hand has to go down until it feels the sock. With slippery cloth (0.25) it opened as well, but the first hand then took the
+sock along as it left. Floating hands, no arms, one sock.
+
+- Not covered: getting the second sock into the tube, putting the tube into the stretched cuff, the arms, and sock sizes other than a men's 8 to 12 ankle sock (estimated dimensions).
 
 ## Going by the camera (`--eyes`)
 
@@ -253,13 +259,16 @@ Arranged dressers with the tray, by camera (homes 100 to 107, from before the ch
 | underwear and socks dropped in with one hand, homes 201 to 210 | **20 of 20** |
 | trousers by two corners, homes 231 to 238 | **8 of 8** |
 | T-shirts by two corners, homes 211 to 218 | 7 of 8 (the miss is fixed) |
-| sweaters by two corners, homes 231 to 235 | 3 of 5: the arms touched when the right one backed off after pushing. Fixed; being scored again |
+| sweaters by two corners, homes 241 to 248 | 7 of 8; before, 3 of 5 on homes 231 to 235, because the arms touched when the right one backed off after pushing (fixed) |
+| **all three with every fix below, homes 251 to 258** | **24 of 24**, at about 4 to 5 minutes a garment with the drawer |
 - **What it sees for itself:** its own place, how far the drawer is open, what lies in the drawers and how high, the fold on the table (within about 1 mm in x and y beside the robot), what
   sticks up out of the drawer, and how far a fold still has to go to the back.
 - **A fold in the drawer is found by its looks.** The robot remembers the fold as seen from above on the table and looks for the same picture in the drawer: at most 1 cm off in 54 views.
   Its far edge is often hidden by the dresser and its near one by the drawer's front, and the depth picture is up to 3 cm out on dark cloth, so measuring edges was 2 to 4 cm off in
   about one view in four. The simulated folds have a light band and lines on them, which makes this easier than a plain dark T-shirt would.
 - **The arms have to get out of the picture,** up and over the drawer's front first: backing off with low hands, they caught on it, and the fold stayed 5 cm short.
+- **Only fingertips may push.** A hand that leaned far pushed with its palm too, beside the fingertips and with up to 84 N (19 lbf), which turned a sweater by 16 degrees in five pushes.
+  With the palm 2 cm above the fingertips: 3 degrees, two pushes.
 - **One picture of the open drawer isn't always enough.** It was sure of 41% of the drawer's edges and needed 50%, though it had the place right within 2 mm. Two looks that agree within 4 mm now count too.
 
 ### What is still taken for granted, and when a run counts
