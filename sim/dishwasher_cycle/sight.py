@@ -141,7 +141,9 @@ class PartFinder:
             k = next((k for k, i in ids.items() if _under(m, int(body), i)), "tub")
             self.use[k][g] = True
 
+        smooth, m.vis.quality.offsamples = m.vis.quality.offsamples, 0  # some graphics drivers blend the numbers of parts that meet at an edge
         self.small = mujoco.Renderer(m, h // THIN, w // THIN)
+        m.vis.quality.offsamples = smooth
 
     def close(self):
         self.fine.close(), self.coarse.close(), self.small.close()

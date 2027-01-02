@@ -69,7 +69,7 @@ def plates():
     arm = [(s * S.ARM_X, k * S.ARM_DZ, 4.2) for s in (-1, 1) for k in (-2, -1, 0, 1, 2)]
     belt = [(33.0, k * 10.0, M5) for k in (-1, 1)]
     car = Flat("carriage_plate", -c, c, -half, half, T, holes=block + arm + belt)
-    p["carriage_plate"] = (car, 2, "y", (S.CARRIAGE_IN, -S.CARRIAGE_IN - T), [(x, z) for x, z, _ in block + belt], "tap the ten outer holes M5; sink the M4 and the two belt holes from the arm's side")
+    p["carriage_plate"] = (car, 2, "y", (S.CARRIAGE_IN, -S.CARRIAGE_IN - T), [(x, z) for x, z, _ in block + belt], "tap the ten outer holes M5; sink the M4 and the two belt holes on the arm's side: on this face of one plate and on the back of the other")
     return p
 
 
@@ -299,6 +299,7 @@ def parts(lifts=(0.0, 0.0), plates_on=S.PLATES, pan=0.0, tilt=0.0):
         add(f"{name} board", box(x0, x1, y0, y1, z1, z1 + ply), "wood", "electronics")
     for name, (board, x, y, size) in e["things"].items():
         add(name, box(x - size[0] / 2, x + size[0] / 2, y - size[1] / 2, y + size[1] / 2, z1 + ply, z1 + ply + size[2]), "box", "electronics")
+    add("main switch", box(-HALF - 75, -HALF, -35, 35, 300, 370), "stop", "electronics")  # between battery and fuses, by hand once the roof is up
     # safety parts on the mast's back: a stop button within an adult's reach, and the light with its buzzer above the arms' carriages
     add("stop button", box(-HALF - 62, -HALF, -34, 34, 1020, 1090) + cyl_x(20, -HALF - 85, -HALF - 62, 0, 1055), "stop", "safety")
     add("light and buzzer", box(-HALF - T - 75, -HALF - T - 7.2, -28, 28, 1690, 1840) - box(-HALF - 30, 0, -40, 40, 1740, 1900), "stop", "safety")

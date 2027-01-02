@@ -10,6 +10,7 @@
 - [Mapping a home and finding things in it](new_tasks/home_mapping.md): final checks, unseen homes, shortcuts
 - Phone app: [the app](../app/README.md), and [the hub](../homebot/app/README.md) on the robot that it talks to
 - [Our own robot](../robot/own/README.md): the sizes that its base, arms, hands and simulation model share, while they are being redrawn to need nothing of AhaRobot's
+  - [Base, lifts and head](../robot/cad/mast/README.md): drawings, parts and steps
 - [Buying guide](../BUYING_GUIDE.md): what to order, one step at a time
 - [Starter setups for collecting real grasps](starter-grasping-setups.md): a handheld gripper or one arm on a table, with prices
 - [License](../README.md#license), and [what is borrowed from others](../NOTICES.md)

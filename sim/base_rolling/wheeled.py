@@ -49,15 +49,15 @@ BASES = {
     "both_8in": Base(0.1016, 0.051, 0.067, -0.571, pivot=True, y=0.1765, k=50e3),  # 8 in air-filled
     # not asked for, for comparison: 6.5 in (170 mm) hub motors in front, stock casters
     "front_170": Base(0.0625, 0.033, 0.035, -0.4725, front_r=0.085, torque=18.0),
-    # our own base (robot/cad/mast): 6.5 in hub motors, 5 in casters on a pivoting beam. Its robot has the battery and the rest in its own weight
-    "own": Base(0.0625, 0.033, 0.035, -0.5484, pivot=True, y=0.1765, front_r=0.084, torque=18.0, front_y=0.25),
     "front_170_both": Base(0.0762, 0.032, 0.041, -0.571, pivot=True, y=0.1765, front_r=0.085, torque=18.0),
+    # our own base, robot/cad/mast: 6.5 in hoverboard motors. The robot "own" weighs what it should; under tall_onepost's arms use it with cargo="own"
+    "own": Base(0.0625, 0.033, 0.035, -0.54835, pivot=True, y=0.1765, front_r=0.084, torque=10.0, front_y=0.25),
 }
 
 # What the arm-only models leave out (kg), at 25 cm behind the front axle and 30 cm up.
 # "full" brings the stock robot, with wheels, to the paper's 51 kg (1 kWh power station, PC, battery).
 # "light" is a guess at a robot with only the 24 V battery and a small computer.
-CARGO = {"full": 22.5, "light": 6.0}
+CARGO = {"full": 22.5, "light": 6.0, "own": 32.5}  # own: brings tall_onepost to our own base's 69 kg
 CARGO_POS = (-0.25, 0.0, 0.30)
 TALL_EXTRA = (4.0, (-0.015, 0.0, 1.0))  # estimate: longer lift modules 2 kg, column braces 2 kg
 

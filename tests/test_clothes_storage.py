@@ -257,3 +257,20 @@ def test_sock_mesh_is_closed_and_evenly_spaced():
     edges = np.vstack([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
     assert np.linalg.norm(v[edges[:, 0]] - v[edges[:, 1]], axis=1).min() > 0.0025
     assert len(np.unique(edges, axis=0)) == len(edges)  # every triangle faces the same way as its neighbours
+
+
+def test_a_pushing_hand_keeps_its_palm_off_the_garment():
+    """A hand that leaned too far pushed with its palm too, beside the fingertips, which turned a sweater by 16 degrees."""
+    from types import SimpleNamespace
+
+    import mujoco
+    import two_hands as th
+    import variants
+
+    m = variants.make_spec("tall_onepost").compile()
+    d2 = mujoco.MjData(m)
+    arm = SimpleNamespace(qadr={"r": [m.joint(f"joint_r{k}").qposadr[0] for k in range(1, 7)]})
+    leaning = np.array([0.465, 0.543, 0.41, 1.462, 0.764, 1.572])  # the one that turned the sweater
+    assert th.on_its_palm(SimpleNamespace(m=m), arm, d2, leaning)
+    wrists = [np.r_[leaning[:4], a, b] for a in np.linspace(-1.5, 1.5, 7) for b in np.linspace(-1.5, 1.5, 7)]
+    assert not all(th.on_its_palm(SimpleNamespace(m=m), arm, d2, q) for q in wrists)  # some way of holding the hand there is fine
