@@ -177,3 +177,30 @@
 {"t": "2027-01-02T02:25:02Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d434deb4-28237", "step": "exact", "wall_s": 138.3, "cpu_s": 78.4, "exit": 0}
 {"t": "2027-01-02T02:25:11Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d434de5b-28233", "step": "exact", "wall_s": 147.3, "cpu_s": 87.3, "exit": 0}
 {"t": "2027-01-02T02:25:32Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d43770c7-28490", "step": "exact", "label": "wipe_exact4", "machine": "cloud", "cores": 4, "threads": 4, "load": 2.8}
+{"t": "2027-01-02T02:34:56Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d4400be0-29554", "step": "exact", "label": "wipe_exact5", "machine": "cloud", "cores": 4, "threads": 4, "load": 3.9}
+{"t": "2027-01-02T02:35:45Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d440cbc7-29656", "step": "exact", "label": "tip_tub_eyes", "machine": "cloud", "cores": 4, "threads": 4, "load": 4.0}
+{"t": "2027-01-02T02:40:25Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d440cbc7-29656", "step": "exact", "wall_s": 279.8, "cpu_s": 205.5, "exit": -15}
+{"t": "2027-01-02T02:40:29Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d4452023-29691", "step": "exact", "label": "tip_tub_eyes", "machine": "cloud", "cores": 4, "threads": 4, "load": 5.8}
+{"t": "2027-01-02T02:45:57Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d4452023-29691", "step": "exact", "wall_s": 328.0, "cpu_s": 244.7, "exit": 0}
+{"t": "2027-01-02T02:55:51Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d43770c7-28490", "step": "exact", "wall_s": 1819.0, "cpu_s": 4880.3, "exit": 1}
+{"t": "2027-01-02T02:56:53Z", "kind": "mark", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "name": "prototype"}
+{"t": "2027-01-02T02:56:53Z", "kind": "step", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "name": "varied"}
+{"t": "2027-01-02T03:04:10Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d4400be0-29554", "step": "exact", "wall_s": 1753.6, "cpu_s": 1654.0, "exit": 0}
+{"t": "2027-01-02T03:14:58Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d464b1a3-30476", "step": "varied", "label": "wipe_varied1", "machine": "cloud", "cores": 4, "threads": 4, "load": 0.9}
+{"t": "2027-01-02T03:14:59Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d464b58c-30495", "step": "varied", "label": "wipe_off3", "machine": "cloud", "cores": 4, "threads": 4, "load": 0.9}
+{"t": "2027-01-02T03:15:00Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d464b986-30536", "step": "varied", "label": "wipe_grip07", "machine": "cloud", "cores": 4, "threads": 4, "load": 1.6}
+{"t": "2027-01-02T03:16:03Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d464b986-30536", "step": "varied", "wall_s": 62.6, "cpu_s": 0.1, "exit": -15}
+{"t": "2027-01-02T03:16:04Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d465b273-30722", "step": "varied", "label": "wipe_grip", "machine": "cloud", "cores": 4, "threads": 4, "load": 3.2}
+{"t": "2027-01-02T03:43:30Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d464b58c-30495", "step": "varied", "wall_s": 1711.1, "cpu_s": 3394.7, "exit": 0}
+{"t": "2027-01-02T03:43:45Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d47f0b81-31420", "step": "varied", "label": "wipe_unseen_exact", "machine": "cloud", "cores": 4, "threads": 4, "load": 3.5}
+{"t": "2027-01-02T03:44:55Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d465b273-30722", "step": "varied", "wall_s": 1731.3, "cpu_s": 1711.7, "exit": 0}
+{"t": "2027-01-02T03:44:56Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d480208d-31569", "step": "varied", "label": "wipe_eyes1", "machine": "cloud", "cores": 4, "threads": 4, "load": 5.0}
+{"t": "2027-01-02T03:45:26Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d464b1a3-30476", "step": "varied", "wall_s": 1827.6, "cpu_s": 1805.9, "exit": 0}
+{"t": "2027-01-02T04:01:37Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d480208d-31569", "step": "varied", "wall_s": 1000.7, "cpu_s": 0.7, "exit": -15}
+{"t": "2027-01-02T04:06:45Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d4941888-619", "step": "varied", "label": "wipe_eyes2", "machine": "cloud", "cores": 4, "threads": 4, "load": 3.2}
+{"t": "2027-01-02T04:12:58Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d47f0b81-31420", "step": "varied", "wall_s": 1753.1, "cpu_s": 5057.7, "exit": 0}
+{"t": "2027-01-02T04:13:25Z", "kind": "step", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "name": "camera"}
+{"t": "2027-01-02T04:13:25Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d49a3630-826", "step": "camera", "label": "wipe_eyes3", "machine": "cloud", "cores": 4, "threads": 4, "load": 3.1}
+{"t": "2027-01-02T04:27:53Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d49a3630-826", "step": "camera", "wall_s": 867.6, "cpu_s": 1418.3, "exit": 1}
+{"t": "2027-01-02T04:31:06Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d4aa647b-1788", "step": "camera", "label": "wipe_eyes4", "machine": "cloud", "cores": 4, "threads": 4, "load": 3.5}
+{"t": "2027-01-02T04:49:56Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d4bba32f-2684", "step": "camera", "label": "wipe_eyes5", "machine": "cloud", "cores": 4, "threads": 4, "load": 3.9}

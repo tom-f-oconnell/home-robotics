@@ -24,8 +24,9 @@ TAIL, FORK, HEAD = -0.035, 0.155, (0.165, 0.345)  # along z: the handle's end, w
 R = 0.04  # m, the fluff's radius
 N = 4
 SPRING = 18.0  # N/m for each of the four pieces: 72 N/m together
+DAMPING = 0.8  # N s/m for each piece: fluff doesn't bounce. With a third of this it threw the duster out of its stand when it was let go
 GIVE = 0.022
-CUP = (0.046, 0.150)  # inner half width and depth of the stand
+CUP = (0.056, 0.175)  # inner half width and depth of the stand: nearly all of the fluff, or the duster tips out over the front edge when let go
 MASS = 0.07
 
 
@@ -63,10 +64,10 @@ def mjcf(pos, yaw=0.0) -> str:
     v = lambda p: " ".join(f"{q:.5f}" for q in p)  # noqa: E731
     fluff = ""
     for i in range(N):
-        j = f'type="slide" stiffness="{SPRING}" damping="0.25" range="{-GIVE} {GIVE}" armature="0.002"'
+        j = f'type="slide" stiffness="{SPRING}" damping="{DAMPING}" range="{-GIVE} {GIVE}" armature="0.002"'
         # the last piece has a round end, like the real one, and slides off an edge it meets
         end = f'type="ellipsoid" size="{R} {R} 0.030" pos="0 0 -0.0075"' if i == N - 1 else f'type="cylinder" size="{R} {L / 2 - 0.001:.4f}"'
-        fluff += (f'<body name="duster_fluff{i}" pos="{v(along(HEAD[0] + (i + 0.5) * L))}" quat="{cb:.6f} 0 {sb:.6f} 0"><joint name="duster_x{i}" axis="1 0 0" {j}/><joint name="duster_y{i}" axis="0 1 0" {j}/><joint name="duster_z{i}" axis="0 0 1" type="slide" stiffness="60" damping="0.5" range="-0.012 0.012" armature="0.002"/>'
+        fluff += (f'<body name="duster_fluff{i}" pos="{v(along(HEAD[0] + (i + 0.5) * L))}" quat="{cb:.6f} 0 {sb:.6f} 0"><joint name="duster_x{i}" axis="1 0 0" {j}/><joint name="duster_y{i}" axis="0 1 0" {j}/><joint name="duster_z{i}" axis="0 0 1" type="slide" stiffness="60" damping="{2 * DAMPING}" range="-0.012 0.012" armature="0.002"/>'
                   f'<geom name="duster_fluff{i}" {end} mass="0.006" rgba="0.55 0.75 0.95 0.9" friction="0.35 0.005 0.0001" priority="1" solref="0.01 1"/></body>')
     grip = 'friction="1.0 0.02 0.0002" condim="4" solref="0.01 1" solimp="0.9 0.97 0.003"'
     at, Rd, Rs = parked_pose(pos, yaw)

@@ -28,6 +28,7 @@ PROXIES = (
     "things on the counter are plain shapes of ordinary sizes and weights",
 )
 N_RAGS = 4
+CABINET = 0.02  # m: the cabinet's front lies this far behind the top's edge. The base and its cover are low: they would meet the cabinet, not the top
 STAND = (0.050, 0.13)  # m, half: the stand for the box of fresh rags
 RAGS = tuple(f"rag_{i + 1}" for i in range(N_RAGS))
 SIDE = dict(left=(-1.2, -sink.SINK_X), right=(sink.SINK_X, 1.2))  # the two stretches of counter beside the sink
@@ -96,6 +97,8 @@ def build(lay, more="") -> str:
 <geom name="floor" type="plane" size="5 5 0.1" material="floor" friction="1 0.01 0.001"/>
 <geom name="wall" type="box" size="2.2 0.03 1.2" pos="0 {sink.DEPTH + 0.03} 1.2" rgba="0.9 0.9 0.87 1"/>
 {sink.counter(lever_side=lay["lever_side"])}
+<body name="counter_inside">{cloth.solid_front(-1.2, -sink.SINK_X, sink.TOP, sink.DEPTH, "inside_left")}{cloth.solid_front(sink.SINK_X, 1.2, sink.TOP, sink.DEPTH, "inside_right")}
+{cloth.solid_front(-sink.SINK_X, sink.SINK_X, sink.TOP, sink.SINK_Y[0], "inside_front")}</body>
 <geom name="rag_stand" type="box" size="{v(STAND[0], STAND[1], b[2] / 2)}" pos="{v(b[0], b[1], b[2] / 2)}" rgba="0.75 0.72 0.66 1"/>
 {cloth.box("rag_box", b, 0.0, N_RAGS, rgb=sink_wash.GREEN)}
 {"".join(cloth.rag(r, cloth.in_slot(b, 0.0, N_RAGS, i), rgba=cloth.COLOURS["soap" if i % 2 == 0 else "water"]) for i, r in enumerate(RAGS))}
@@ -198,7 +201,7 @@ class Tally:
 def setup(seed, run_dir=None, extra=None):
     """extra: more furniture in the same room, as sim/dusting/damp.py has it: dict(xml, footprints, entries, loose, start)."""
     lay, extra = layout(seed), extra or {}
-    env = SimpleEnv(build(lay, extra.get("xml", "")), start=lay["start"], seed=seed, robot_parts=[cloth.used_tub], footprints=[Rect((0, 1.0), (1.2, 1.0)), Rect((0, 1.63), (2.2, 1.0)), Rect(lay["hamper"][:2], (0.20, 0.17)), Rect(lay["rag_box"][:2], STAND), *extra.get("footprints", ())])
+    env = SimpleEnv(build(lay, extra.get("xml", "")), start=lay["start"], seed=seed, robot_parts=[cloth.used_tub], footprints=[Rect((0, 1.0 + CABINET / 2), (1.2, 1.0 - CABINET / 2)), Rect((0, 1.63), (2.2, 1.0)), Rect(lay["hamper"][:2], (0.20, 0.17)), Rect(lay["rag_box"][:2], STAND), *extra.get("footprints", ())])
     q = env.model.joint("tap_lever").qposadr[0]
 
     def flow():
@@ -206,7 +209,7 @@ def setup(seed, run_dir=None, extra=None):
         return float(f * sink.FLOW_MAX)
 
     cloth.Grip(env, RAGS)
-    cloth.meets_room(env.model, "base_link")
+    cloth.meets_room(env.model, "base_link", blocks=[f"{p}_{s}" for p in ("counter", "cabinet") for s in ("left", "right", "front")])
     w = cloth.Water(env, RAGS, outlet=sink.OUTLET, flow=flow, sink_z=sink.TOP - sink.SINK_DEPTH)
     cloth.Soap(env, w, "soap_pump", [-lay["soap_side"] * 0.065, 0.0, -0.045])
     w.in_sink = lambda p: abs(p[0]) < sink.SINK_X and sink.SINK_Y[0] < p[1] < sink.SINK_Y[1]
@@ -272,7 +275,8 @@ def _looks_like(rgba):
 
 def _again(w, find):
     """What the robot's own arms hide of a thing depends on where it is: fit it again from where it was found, until it stays put. Then
-    its edges, which say more exactly how far away it is than a patch of colour does, if they can be made out."""
+    from close by its edges, which say more exactly how far away it is than a patch of colour does, if they can be made out and agree with it. From
+    1.8 m they moved a mug that the colour had within 1 mm (0.04 in) by 26 mm (1 in)."""
     def fn(frames, item, guess):
         got = find(frames, item, guess)
         for _ in range(4):
@@ -283,7 +287,10 @@ def _again(w, find):
         if got is None:
             return None
         w.place(item, *got)  # the edges are compared with the robot's map
-        edges = w._by_shape(frames[0], item, got, (0.02, 0.02, np.radians(6)))
+        near = np.linalg.norm(got[0] - frames[0].pos) < 1.0
+        edges = w._by_shape(frames[0], item, got, (0.02, 0.02, np.radians(6))) if near else None
+        if edges is not None and np.linalg.norm(edges[0] - got[0]) > 0.012:
+            edges = None
         find.log.append("edges" if edges is not None else "no edges")
         return edges or got
 

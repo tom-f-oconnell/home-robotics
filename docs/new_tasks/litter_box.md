@@ -95,7 +95,37 @@ clumps out on three. Runs, their looks and two videos: `/mnt/project-files/home-
 All four layouts were used while building this, so none of them is a fair test of a new room, and one run each says little
 about how often it works. With exact positions (above) each robot passed three of four.
 
-How it works (`HOMEBOT_EYES=1`, `homebot/eyes.py`, `sim/household/litter_box.py`, `sim/household/trash_can.py`):
+### 2027-01-02: after the finer arm shapes and the rule for low hands
+
+A batch of six layouts on another computer, meant to be by camera, had run with exact positions: the files say `"eyes": false`. Layout 2 failed in it. Three faults, two of them
+new with that day's other changes, on `tall_onepost`:
+
+- **The can was carried, not dragged.** Hands that are low now go up before a drive, so that they needn't creep. The hand on the can's rim did too, and lifted the can 76 cm;
+  it came down 10 cm off its place. This failed layouts 2 and 3. `robot.dragging` now keeps hand and can down, and the robot creeps.
+- **The hand pressed on the box's edge (up to 202 N / 45 lbf).** The scoop's side had caught on a clump. The robot went back and tried again a little higher,
+  caught again, and this time pushed on, until the arm was 28 cm behind its orders and the scoop had turned in the fingers. Each push is now checked every 3 cm, and a scoop that is caught twice goes
+  out the way it came in. That lane is dropped, and the bed around it is combed again from elsewhere.
+- **A clump flew off on the way to the can.** A wrist joint came to its end stop and went round a full turn the other way in about a second, still holding the scoop level.
+  Ways to the can are now refused if any joint has to turn that fast (`straight_in="steady"`).
+
+Afterwards, exact positions, `tall_onepost` with the load cell mounts (arms 20 mm further out, the default now), one run per layout (`7996c88`):
+
+| Layout | Clumps out | Checks passed | Scoops | Robot time |
+|---|---|---|---|---|
+| 0 | 4 of 4 | **8 of 8** | 11 | 11 min |
+| 1 | 4 of 4 | **8 of 8** | 12 | 12 min |
+| 2 | 4 of 4 | **8 of 8** | 12 | 12 min |
+| 3 | 4 of 4 | **8 of 8** | 10 | 10 min |
+| 4 | 4 of 4 | **8 of 8** | 10 | 10 min |
+| 5 | 4 of 4 | **8 of 8** | 13 | 13 min |
+
+The batch before the fixes (`ae3dea2`) passed four of these six: layout 2 failed as above, and on layout 5 the fingers brushed the box's edge (13 N / 2.9 lbf). On layout 5 the new way out was
+used once, and the clump came out on a later pass. Layouts 4 and 5 were not used for building, but layout 5's failure was known by the time it was run again. **By camera this code has not had a full run yet.** One run on
+layout 2 took all the sifting and put the lid back on, and was then stopped by a memory shortage on the computer, before the bag.
+
+### How it works
+
+(`HOMEBOT_EYES=1`, `homebot/eyes.py`, `sim/household/litter_box.py`, `sim/household/trash_can.py`):
 
 - The robot, its planner and its controller run on a copy of the room that holds only what the robot believes. Box, scoop and can start
   about 3 cm and 8 degrees (1 sigma) from where it thinks they are, the wheels drift, and the head camera sits up to a few mm and tenths of a degree

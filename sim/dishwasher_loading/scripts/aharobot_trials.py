@@ -44,7 +44,7 @@ def main():
                     "stock, tall, tall_stock_gripper, tall_riser, tall_onepost, pitch, pitch_riser, pitch_onepost, pitch_noyaw")
     ap.add_argument("--riser", type=float, default=None, help="post between lift carriage and arm (m)")
     ap.add_argument("--riser-arms", default=None, choices=["r", "l", "rl"], help="which arms have that post")
-    ap.add_argument("--planner", action="store_true", help="plan big arm moves around obstacles "
+    ap.add_argument("--planner", action=argparse.BooleanOptionalAction, default=True, help="plan big arm moves around obstacles "
                     "(robot/aharobot/planning.py; needs pip install ompl)")
     ap.add_argument("--item-jitter", type=float, default=0.0,
                     help="move the item's start by up to this many metres, and turn cutlery up to 25 degrees")

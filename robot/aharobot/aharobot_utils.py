@@ -73,6 +73,8 @@ HOLD_N = 150.0  # N a parked base holds against; homebot/limits.py has the same
 class Controller:
     """Scripted joint-space interpolation with IK targets for the TCP sites."""
 
+    link = None  # homebot.control.Link while the phone app's hub is listening: it can pause the script
+
     def __init__(self, m: mujoco.MjModel, d: mujoco.MjData, on_step=None):
         self.m, self.d = m, d
         self.on_step = on_step
@@ -114,9 +116,19 @@ class Controller:
     def step(self, last=True):
         """One step of the simulation. If m and d are a robot's belief (belief.py), the real one behind it
         is stepped; last=False then skips bringing everything but positions up to date."""
+        if self.link is not None:
+            self.link.step(self, last)
+        else:
+            self._step(last)
+
+    def _step(self, last=True):
         if self.safety is not None:
             self.safety.step(last)
-        elif self._planned:
+        else:
+            self._move(last)
+
+    def _move(self, last=True):
+        if self._planned:
             if self.plan is None:  # only now: many a Controller just works out joint angles and never moves
                 from plan import Plan
                 self.plan = Plan(self)
@@ -344,6 +356,15 @@ class Controller:
     STOW = (0.0, -1.3, 2.5, 0.4)  # pitch variant: yaw, shoulder, elbow, wrist pitch, arm folded up
     CLEAR = 0.30  # pitch variant: how far above the goal big moves unfold (m)
 
+    def _short_of_itself(self, side, q_target):
+        """q_target, or the last place on the straight joint way there before the arm would touch the robot itself."""
+        import grasping as g
+
+        q0 = self.d.qpos[self.qadr[side]].copy()
+        way = q0 + np.linspace(0, 1, 21)[1:, None] * (q_target - q0)
+        k = g.own_way(self.m, self.d, side, way)
+        return q_target if k == len(way) else way[k - 1] if k else q0
+
     def is_big_move(self, side: str, q_target) -> bool:
         """Whether a move goes through free space, as against the short straight ones that
         end in contact: the hand travels NEAR or further, or turns by more than 20 degrees."""
@@ -417,6 +438,7 @@ class Controller:
                     self.move_joints(side, qk, max(0.1, seconds * 0.3 / n), transit=False)
                 return self.move_joints(side, qt, max(0.2, seconds * 0.3 / n), transit=False)
         q0 = np.array([self.d.ctrl[a] for a in self.aids[side]])
+        q_target = self._short_of_itself(side, np.asarray(q_target, float))
         n = max(1, int(seconds / self.m.opt.timestep))
         for i in range(n):
             a = 0.5 - 0.5 * np.cos(np.pi * (i + 1) / n)  # smooth start/stop

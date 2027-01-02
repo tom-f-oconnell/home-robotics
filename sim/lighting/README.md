@@ -26,7 +26,7 @@ These are for the OAK-D on the head, in simulation. Lux is what falls on the cou
 | See the cat | 1 lux (8 of 9; the same at 0.3 lux but with more false alarms; at 0.1 lux 4 of 9) | 0.03 lux (8 of 9) | fine (8 of 9) |
 | See what stands in its way | 30 lux | 10 lux | usable with 300 lumens, good with 1000 |
 | Find its place in a mapped house | 1 lux, no clear loss (4 of 24 pictures, against 6 in ideal light) | 1 lux (6 of 24; at 0.1 lux 3) | fine (5 of 24) |
-| Find a light switch from 1 m | 1 lux (4 of 4 kinds) | 0.1 lux (1 tried) | fine (13 of 13 rooms) |
+| Find a light switch from 1 m | 1 lux (4 of 4 kinds) | 0.1 lux (1 tried) | fine (12 of 13 rooms) |
 
 "Standing still" takes four pictures of 0.2 s instead of one of 0.033 s, which gathers about 20 times the light. **The levels are right to within a factor
 of 2 or 3, not better**: how sensitive the cameras are is estimated (see [below](#how-brightness-is-tied-to-lux)).
@@ -88,12 +88,16 @@ the wrists can be checked against their own past only, which hasn't been tried.
 
 - It knows four kinds: toggle, rocker, slide dimmer and push button, in the usual US plate. It looks for the plate near where the map has it (within about 25 cm),
   tells its kind by the edges inside, and never touches an outlet or a thermostat.
-- It works the switch with closed fingertips and stops if the hand is held back by 6 mm.
+- If it isn't sure, it looks again straight at the likeliest place, then from closer by and from either side: the edge of a plate in the wall's own colour hardly
+  shows from straight ahead. It remembers what kind a switch is once it has worked it.
+- It works the switch with closed fingertips and stops if the hand is held back by 6 mm. At a lever or slide it first touches the plate beside it lightly, because
+  after driving up it knows the wall only to some 5 mm, and fingertips pressed on the plate stick.
 - It checks by the light itself, and tries the other way if nothing changed, as up needn't mean on where two switches work one lamp.
-- If that fails it asks the user through ntfy to turn on a light.
+- If that fails, or it isn't sure where it stands, it asks the user through ntfy to turn on a light.
 
-In a dark room with its own 300 lumen lamp it turned on the light in 13 of 13 rooms, each on the first push, in about 30 s. Seven of these weren't used while
-building it. All have one switch on a plate by a door; two on one plate, other countries' switches, and pull chains aren't handled. How hard the switches are to
+It turned the light on and off again in all 27 rooms tried in even light. In the dark with its own 300 lumen lamp it did so in 12 of 13. In the other one
+it couldn't tell where it stood from the door frame in its own lamp's light (the wheels alone were 10 cm off), stepped back twice to look, then stopped and asked for light. Most rooms
+were used while fixing it; four weren't, and it worked in those the first time. For an instant it can press with up to 75 N (17 lbf), at the dimmers, far more than a switch needs. All have one switch on a plate by a door; two on one plate, other countries' switches, and pull chains aren't handled. How hard the switches are to
 push is a guess (2 to 6 N / 0.4 to 1.3 lbf). A smart bulb or plug avoids all this where the robot often works at night.
 
 ## How brightness is tied to lux

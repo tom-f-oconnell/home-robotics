@@ -12,6 +12,7 @@ Two things are here:
 ```bash
 export DEVLOG_TASK=wash_windows
 python tools/devlog.py start --at 2027-01-02T10:00Z --prompt request.txt   # when the user asked, and a file with the exact request
+python tools/devlog.py tasks                                 # names in use, here and on main. start refuses them, unless given --join
 python tools/devlog.py step exact                            # a stage starts, and the one before it ends
 python tools/devlog.py run -- python sim/windows/run.py 0    # put this in front of every simulation, render, test or training run
 python tools/devlog.py step wait:user                        # waiting is a step too: wait:user, wait:gpu
@@ -21,7 +22,7 @@ python tools/devlog.py report wash_windows --until prototype
 ```
 
 Use the stages of [Developing a new task](developing_a_new_task.md) as steps: `feasible`, `exact`, `varied`, `camera`, `stress`. Add `write-up` and the waits. `start` also logs the version
-of those instructions, the commit, and a fingerprint of the request. The request's own words belong with the transcript, outside this repository. Commit the log with the work. It goes to
+of those instructions, the commit, and a fingerprint of the request. The request's own words belong with the transcript, outside this repository. Commit the log with the work, and once right after `start`, which takes the name. It goes to
 `docs/new_tasks/dev_time/TASK/`, one file per session, so sessions on several machines can log the same task.
 
 | What | How it is measured |
@@ -55,6 +56,78 @@ echo '{"modelUsage": {"MODEL": {"inputTokens": 0, "cacheCreationInputTokens": 0,
 - **Effort** comes from `$CLAUDE_EFFORT`. If a session changes effort or model midway, log once before the change.
 - **A session that did other work first:** log once with `--baseline` at the start. The report takes that off.
 
+### What kind of work
+
+**A draft.** Every reply of the model is sorted by task, by activity and by subject, by fixed rules that read the session's own record. No model is asked.
+
+- **Claude Code in a terminal:** it happens by itself at every `step` and `mark`. Work after the last `mark` is added by `python tools/devlog.py work`.
+- **Cloud sessions:** once at the end, [as below](#cloud-sessions).
+- **By hand, for any session:** `python tools/devlog.py work --transcript ~/.claude/projects/PROJECT/SESSION.jsonl`. For a session that logged nothing, add `--task NAME`, and all of it goes there.
+
+**Which task a reply was for** comes from what the session logged:
+
+- A task begins with the user's message before its first `step`, or at the time given to `start --at`, but never before the last record of the task before it.
+- It ends with the first record of another task, or with the user's next message after `mark done`. Logging a step again reopens it.
+- A subagent counts for the task that was going when it started. Two tasks worked on at the same time in one session can't be told apart.
+- Several sessions can work on one task: each writes its own file, and the report adds them up.
+
+The report adds tables by activity, by subject and by model and effort: replies, the model's time, time in tools, tokens, and list price. The log gets numbers and labels only, in `dev_time/TASK/work/`. Running the command again replaces the session's file.
+
+| Activity | Told by |
+| --- | --- |
+| plan | Plan mode, briefs for subagents, and replies that were nearly all thinking |
+| look up | Reading, searching, the web, throwaway scripts outside the repository |
+| build | Changes to the repository's files |
+| diagnose | Reading a run's results, looking at pictures, and any reading after a failed run until the next change |
+| run | Starting a run, waiting for it, looking whether it still goes. Time in tools is booked here, also the wait between turns for a run in the background |
+| write up | Changes to docs, commits, merges, messages, answers |
+
+**Subject** is motion, sensing, task logic, scene and simulator, checks, tool CAD, shared code, or none, by the files touched (`FILES` in [`work_kinds.py`](../../tools/work_kinds.py)). A run counts for what was changed before it. "Mixed" and "unknown" are left as they are.
+
+**A try** is a change followed by the same run again, counted from a failure until that run passes. Two things can mislead it: a run whose failure isn't in its exit code or in words such as FAILED, and a change that loosens the check.
+
+#### How far to trust it
+
+- **Tokens, time and price:** taken from the record. With a transcript, the price came out the same to the cent as Claude Code's own total, in one made-up session.
+- **Activity:** on 34 replies labelled by hand that weren't used to write the rules, 24 agreed (71%).
+- **Subject:** 23 of 31 there, but most of those were "none". The files of 43 commits gave the same subject as the commit message in only 24 (56%). The older chores keep motion, sensing and logic in one script, so "task logic" holds some of each.
+- **Not tested on ordinary robot coding.** The replies came from a session running batches and from sessions reading and writing about this repository. No fix with several tries was among them, so that count is only tested on made-up records.
+
+Check it on the first real task: `work --sheet FILE.csv` writes 60 random replies to label by hand, and `work --score FILE.csv` counts how often the rules agree.
+
+`work --ask claude-haiku-5-5 --max-usd 0.05` lets a small model label what is mixed, unknown or "task logic", through the `claude` command. It is off unless asked for, sees shortened commands and code with known kinds of keys removed, and hasn't been tried with a real model yet.
+
+#### Cloud sessions
+
+| | Terminal | Cloud session with one repository | Thread of a cloud project |
+| --- | --- | --- | --- |
+| Transcript on disk | Yes | Not checked | No |
+| Tools, files and times of each reply | Yes | From its events | From its events |
+| Input and cache tokens of each reply | Yes | From its events | From its events |
+| Output tokens of each reply | Yes | Estimated. Exact for a turn | Estimated. Exact for a turn |
+| Subagents' output | Yes | Rough guess | Rough guess |
+| Effort | Each reply | One level for the session | One level for the session |
+| Hooks in `.claude/settings.json` | [Yes](https://code.claude.com/docs/en/hooks) | [Yes](https://code.claude.com/docs/en/cloud-environments#what-carries-over-from-your-setup) | [No](https://code.claude.com/docs/en/claude-projects#what-threads-pick-up-from-your-repositories) |
+
+**At the end of the work, before the last commit:**
+
+1. Call the `list_events` tool with this session's own id (`get_session` without an id shows it), `kinds: ["user", "assistant", "result", "system"]` and `limit: 100`. The answer is too long for the model, so it's saved to a file under
+   `/tmp/claude-tool-results`, for under 1,000 tokens. Don't read the file.
+2. Run `python tools/devlog.py work`. It finds this session's files there and leaves out those of other sessions.
+3. If it says that the events don't go back to the start, call `list_events` again with the `before_id` it names, and repeat.
+
+- **Only the session can do this.** The tool belongs to the model, so a script can't fetch the events. A session without that tool leaves this out. Leave no page out: `work` says when replies are missing in between.
+- **A page that is short comes back in full** and isn't saved. Ask for 100 events at once, so that this only happens in very short sessions.
+- **How good the estimate is:** in two sessions the replies added up to 89% and 95% of what the session's own cost counter rose by ($7.16 of $8.06, $2.83 of $2.98). The rest is probably calls that the events don't show.
+- **A hook isn't needed.** One could log tool, file and time, but project threads don't run a repository's hooks, and the events hold the same.
+- **Exact numbers in the cloud** would need Claude Code's [telemetry](https://code.claude.com/docs/en/monitoring-usage#telemetry-from-cloud-sessions-and-claude-tag), set in the environment's variables. It gives tokens, time and effort for each request, but needs a collector that the sessions can reach. Not tried.
+
+#### What it can and can't decide
+
+- **Can:** where the money and time go; which separate jobs (finding data, tool CAD, looking at clips) are large enough to hand to a cheaper model; whether waiting for runs or the model is the larger part.
+- **Can't:** whether a cheaper model or lower effort would have done as well. That takes the same work done both ways, which is the benchmark below. Comparing different tasks would mostly compare the tasks.
+- **Expect little from effort alone.** For cat play below, thinking was about 5% of the list price and all output about 21%. The rest is reading the conversation again with every reply, so fewer replies and shorter conversations save more. A cheaper model lowers all of it.
+
 ### Transcripts
 
 Transcripts stay out of this repository, which is public. They hold everything a session read, which can include keys and personal details.
@@ -62,12 +135,11 @@ Transcripts stay out of this repository, which is public. They hold everything a
 - **On disk:** `python tools/devlog.py transcript SESSION.jsonl FOLDER --remove NAME` saves a copy without common kinds of keys, email addresses, home folder names and the words given.
   It refuses a folder inside a git repository. It can't know every kind of secret, so read a copy before sharing it. Claude Code deletes transcripts after
   [30 days](https://code.claude.com/docs/en/sessions) unless `cleanupPeriodDays` is set higher.
-- **Cloud sessions:** the transcript stays with the session on claude.ai. Every commit's `Claude-Session` line links to it. A session can read the events a page at a time, but each page passes through
-  the model, so copying a whole transcript that way is slow and costly. No way to download one in bulk was found.
+- **Cloud sessions:** the transcript stays with the session on claude.ai. Every commit's `Claude-Session` line links to it. A session can save its events a page at a time, [as above](#cloud-sessions). No way to download one in bulk was found.
 
 ### What can't be logged
 
-- How much of a turn was spent thinking about what, or which step a token belongs to. Tokens are split by when they were logged.
+- What the model was thinking about. `work` sorts a reply by what it did next, and the other token counts are split only by when they were logged.
 - Load on the model's servers. It is part of the model's own time.
 - What a subscription is charged. The cost in the logs is the list price.
 

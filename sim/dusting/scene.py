@@ -203,7 +203,7 @@ def setup(seed, run_dir, robot=None):
 
     env, room, item = build(seed, robot or "tall_onepost")
     L, W = room.length / 2, room.width / 2
-    env.robot.navigator = Navigator(bounds=(-L - 0.95, L, -W, W))
+    env.robot.navigator = Navigator(bounds=(-L - 0.95, L, -W, W), origin=(0.0, room.door[0]), door=(-L, room.door[0], 0.0))
     used = env.props["used"]
     ctx = make_context(env, [item, *(DECOR[k].entry() for k in used)], run_dir, cameras=("overview", "top"), video_cams=("overview",), tracked=("duster",), loose=tuple(used),
                        contact_bodies={"left": ["duster"], "right": ["duster"]}, layout={"length": room.length, "width": room.width, "things": used})
@@ -211,7 +211,7 @@ def setup(seed, run_dir, robot=None):
     ctx.memory["on_top"] = {k: v[0] for k, v in used.items()}
     env.robot.wait(0.5)
     p, R = ctx.truth.pose("duster")  # its fluff gives, so it hangs a little lower in the stand than drawn
-    ctx.tools.get("duster")["location"].update(pos=p.tolist(), R=R.tolist())
+    ctx.tools.get("duster")["location"].update(pos=p.tolist(), R=R.tolist(), stand="duster_stand")  # by camera: looks for the stand before it puts the duster in
     ctx.memory["stood_at"] = {k: tuple(v.copy() for v in ctx.truth.pose(k)) for k in used}
     if ctx.world is not ctx.truth:  # by camera: the robot remembers where each thing was, to within a few cm, and has to look
         for k, (p, R) in {"duster": (p, R), **ctx.memory["stood_at"]}.items():
@@ -252,8 +252,8 @@ def _nothing_knocked(ctx):
         p, R = ctx.truth.pose(k)
         cos = (np.trace(R0.T @ R) - 1) / 2
         out[k] = {"moved_mm": round(1000 * float(np.linalg.norm(p - p0))), "turned_deg": round(math.degrees(math.acos(np.clip(cos, -1, 1)))), "upright": bool(R[2, 2] > 0.95)}
-    bad = [k for k, v in out.items() if not v["upright"] or v["moved_mm"] > 20 or v["turned_deg"] > 15]
-    return Check("things_as_before", not bad, {"wrong": bad, **{k: v for k, v in out.items() if v["moved_mm"] > 2}}, "20 mm, 15 deg, upright", "sim_state",
+    bad = [k for k, v in out.items() if not v["upright"] or v["moved_mm"] > 20 or (v["turned_deg"] > 15 and not ctx.tools.get(k).get("round"))]  # a round candle looks the same however it is turned
+    return Check("things_as_before", not bad, {"wrong": bad, **{k: v for k, v in out.items() if v["moved_mm"] > 2}}, "20 mm, 15 deg unless round, upright", "sim_state",
                  real_robot="head camera compares with the picture from before")
 
 

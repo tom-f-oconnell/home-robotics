@@ -405,9 +405,9 @@ class FloorPlanner:
         return [a for a in self.mop.spray_angles(strokes) if self.may_spray(base, a)]
 
     def may_spray(self, base, angle) -> bool:
-        """Whether a spray at this angle from this spot stays clear of carpet."""
+        """Whether a spray at this angle from this spot stays clear of carpet: 2 cm, and the 5 to 6 cm that `soft` has round it already."""
         r, half = self.mop.spray
-        return not (self.soft.any() and self.soft[self.stroke_cells(base, Stroke(angle, 0.9, r + 0.05), shrink=0.0, half=half + 0.05)].any())
+        return not (self.soft.any() and self.soft[self.stroke_cells(base, Stroke(angle, 0.9, r + 0.02), shrink=0.0, half=half + 0.02)].any())
 
     def wet_cells(self, base, strokes) -> np.ndarray:
         """Mask of the floor that may be wet after working a spot: the strokes with some room for

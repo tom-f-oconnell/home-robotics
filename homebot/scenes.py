@@ -60,12 +60,13 @@ def _print_bed_setup(seed, run_dir):
     tools.set_location("prusa_mk3s", lay.to_world([0.0, 0.22, scene.TABLE_Z]), np.degrees(lay.printer_yaw))
     tools.set_location("waste_bin", [lay.bin_xy[0], lay.bin_xy[1], 0.0], np.degrees(lay.bin_yaw))
     tools.set_location("wipe_pad", lay.pad_home(), np.degrees(lay.pad_yaw))
+    tools.set_location("press_stand", [*lay.stand_xy, scene.TABLE_Z], np.degrees(lay.stand_yaw))
     world = PrintBedWorld(env, tools)
     mock = MockOctoPrint(on_z=lambda z_mm: env.set_gantry_z(scene.BED_TOP + z_mm / 1000 + 0.012))
     op = OctoPrintClient("http://sim-octoprint", "sim", transport=mock)
     rec = None
     if run_dir is not None:
-        rec = Recorder(run_dir, env, tracked=["sheet_l", "print0", "wipe_pad"],
+        rec = Recorder(run_dir, env, tracked=["sheet_l", "print0", "wipe_pad", "press_stand"],
                        contact_bodies={"left": ["sheet_l", "wipe_pad"], "right": ["sheet_r"]})
     ctx = Context(env.robot, world, tools, rec, devices={"octoprint": op})
     ctx.memory["env"] = env
@@ -147,6 +148,15 @@ def _no_stray_contact(ctx):
                  real_robot="jumps in motor current while nothing is being grasped; a bumper or skin sensor on the hand")
 
 
+def _stand_in_place(ctx):
+    p, R = ctx.world.pose("press_stand")
+    moved = float(np.linalg.norm(p - np.array(ctx.tools.get("press_stand")["location"]["pos"])))
+    tilt = float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1))))
+    return Check("stand_in_place", moved < 0.02 and tilt < 2, {"moved_m": round(moved, 4), "tilt_deg": round(tilt, 2)},
+                 "< 2 cm, < 2 deg", "sim_state", "the loose stand the sheet is pressed over still stands where it was",
+                 real_robot="head camera finds the stand")
+
+
 def _printing(ctx):
     st = ctx.devices["octoprint"].job()["state"]
     return Check("printing", st == "Printing", st, "Printing", "device")
@@ -174,7 +184,7 @@ def _clear_floor_setup(seed, run_dir):
     lay = scene.make_layout(seed)
     env = SimpleEnv(lay.xml, start=lay.start, keep_out=lay.room.keep_out, seed=seed)
     L, W = lay.room.length / 2, lay.room.width / 2
-    env.robot.navigator = Navigator(bounds=(-L - 0.75, L, -W, W))
+    env.robot.navigator = Navigator(bounds=(-L - 0.75, L, -W, W), origin=(0.0, lay.room.door[0]), door=(-L, lay.room.door[0], 0.0))
     x, y, yaw = lay.start
     places = [{"id": "doorway", "name": "outside the room's doorway", "kind": "place", "uses": ["wait out of the way"],
                "location": {"frame": "world", "pos": [x, y, 0.0], "yaw_deg": np.degrees(yaw), "known": True}}]
@@ -213,7 +223,8 @@ def _floor_vacuumed(ctx):
 
 
 def _things_home(ctx):
-    where = {i: bool(scene_home(ctx, i)) for i in ctx.world.loose_objects() if ctx.tools.get(i).get("home")}
+    leave = ctx.memory.get("leave_alone", lambda i: False)  # the person wants the robot to work round these
+    where = {i: bool(scene_home(ctx, i)) for i in ctx.world.loose_objects() if ctx.tools.get(i).get("home") and not leave(i)}
     return Check("things_home", all(where.values()), where, "every thing with a home is in it", "sim_state", real_robot="head camera")
 
 
@@ -241,7 +252,7 @@ SCENES = {
     "print_bed": Scene("print_bed", _print_bed_setup,
                        {"prints_removed": _prints_removed, "sheet_seated": _sheet_seated, "sheet_clean": _sheet_clean,
                         "tool_home": _tool_home, "robot_clear": _robot_clear, "no_self_contact": _no_self_contact,
-                        "no_stray_contact": _no_stray_contact,
+                        "no_stray_contact": _no_stray_contact, "stand_in_place": _stand_in_place,
                         "printing": _printing},
                        _print_bed_proxies()),
 }

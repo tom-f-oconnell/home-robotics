@@ -10,8 +10,7 @@ over in the rack stays that way. Only a dish that was given up on is taken away.
 Dish positions come from the simulator, or with --vision from the robot's two cameras.
 --handed and --slide-racks bring back the help from the simulator that earlier results had.
 
-    MUJOCO_GL=egl python sim/dishwasher_loading/scripts/full_load.py --robot tall_onepost --hand wide_flat_pads \\
-        --dishwasher real --seeds 0 1 [--vision]
+    MUJOCO_GL=egl python sim/dishwasher_loading/scripts/full_load.py --robot tall_onepost --dishwasher real --seeds 0 1 [--vision]
 """
 
 from __future__ import annotations
@@ -81,9 +80,12 @@ def on_the_counter(lay, todo, seed) -> None:
     cups = [i for i in todo if i.type in ("mug", "glass")]
     for k, it in enumerate([cups[k] for k in rng.permutation(len(cups))]):
         it.pos = np.array([1.12 + 0.16 * (k % 4) + near(0.01), (0.10 if k < 4 else 0.24) + near(0.015), z0 + 0.001])
+        if k == 5 and sum(i.type == "bowl" for i in todo) > 2:  # the third bowl stands there
+            it.pos[0] += 0.38 - 1.28  # between the dishwasher and the plates instead
+            it.pos[1] += 0.12 - 0.24
         it.quat = turned(near(np.pi))
     for k, it in enumerate([i for i in todo if i.type == "bowl"]):
-        it.pos = np.array([1.62 - 0.18 * k + near(0.01), 0.27 + near(0.015), z0 + 0.001])
+        it.pos = np.array([1.635 - 0.19 * k + near(0.005), 0.27 + near(0.015), z0 + 0.001])  # the widest scanned bowls are 17.4 cm
         it.quat = turned(near(np.pi))
 
 
@@ -455,7 +457,7 @@ def together_log() -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--robot", default="tall_onepost")
-    ap.add_argument("--hand", default="wide_flat_pads", help="with the stock hand, bowls are left out")
+    ap.add_argument("--hand", help="by default flat_pads with --stand bowl_white; a 12 cm hand without --stand leaves bowls out")
     ap.add_argument("--seeds", type=int, nargs="+", default=[0])
     ap.add_argument("--dishwasher", default="real", choices=["simple", "real"])
     ap.add_argument("--handed", action="store_true", help="the simulator hands the robot one dish at a time")
@@ -471,6 +473,8 @@ def main():
     ap.add_argument("--insert", type=float, default=0.0, metavar="CM", help="raised floor in the basket; with --sorted only under the teaspoons")
     ap.add_argument("--stand", metavar="BOWL", help="bowls of this kind (e.g. bowl_white) go into printed stands in the lower rack (sim/bowl_placement); for --hand flat_pads")
     args = ap.parse_args()
+    if args.hand is None:
+        args.hand, args.stand = "flat_pads", args.stand or "bowl_white"
     al.together.ON = not args.one_at_a_time
     scene.use_dishwasher(args.dishwasher)
     scene.BASKET_INSERT, scene.BASKET_SORTED, scene.BASKET_WELLS = args.insert / 100, args.sorted, args.wells
