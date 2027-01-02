@@ -62,7 +62,7 @@ def test_files_match_the_model(robot, tmp_path):
         assert np.allclose(d.body(b).xmat, du.body(b).xmat, atol=1e-5)
 
 
-@pytest.mark.parametrize("robot", ["tall_onepost_tray", "pitch_onepost_tray"])
+@pytest.mark.parametrize("robot", ["tall_onepost_tray", "pitch_onepost_tray", "own_tray"])
 def test_tray_clears_the_arms_at_every_lift_height(robot):
     m = variants.attach(SCENE, robot).compile()
     d = mujoco.MjData(m)
@@ -74,6 +74,7 @@ def test_tray_clears_the_arms_at_every_lift_height(robot):
 
 
 @pytest.mark.parametrize("gripper, least, most", [("wide_250", 0.0, 0.18), ("wide_low", 0.0, 0.18), ("far_tips", 0.06, 0.18)])
+@pytest.mark.skipif(variants.OWN, reason="our own robot has one kind of hand")
 def test_hands_that_go_round_a_bowl(gripper, least, most):
     """The pads stand as far apart as the gripper's command says."""
     m = variants.make_spec("tall_onepost", gripper=gripper).compile()
@@ -87,6 +88,7 @@ def test_hands_that_go_round_a_bowl(gripper, least, most):
         assert abs(gap - want) < 0.006
 
 
+@pytest.mark.skipif(variants.OWN, reason="our own robot has one kind of hand")
 def test_wide_low_leaves_the_high_hand_stock():
     m = variants.make_spec("tall_onepost", gripper="wide_low").compile()
     assert m.actuator("r_gripper").ctrlrange[1] == 0.09 and m.actuator("l_gripper").ctrlrange[1] == 0.06

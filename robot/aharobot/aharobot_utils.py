@@ -18,7 +18,6 @@ from self_check import SelfCheck
 import failures
 
 MODEL_DIR = Path(__file__).resolve().parent
-ROBOT_XML = MODEL_DIR / "aharobot.xml"
 SCENE_XML = MODEL_DIR / "scene.xml"
 ROBOT_URDF = MODEL_DIR / "aharobot.urdf"
 

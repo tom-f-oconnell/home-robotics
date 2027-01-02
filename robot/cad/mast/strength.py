@@ -40,9 +40,9 @@ def rows():
     add("Front beam, bending", "crash, sideways", M / S.CROSS_L * (S.CROSS_L / 2 - 57) / 6550, ALU_BAR, "MPa", "3060 on edge")
     pair = (S.BLOCK_L + S.BLOCK_GAP) / 1000
     rail = 80 / pair / 2
-    add("Rail screws M4, pulled out of the tube's wall", "80 N m on a carriage", rail, 4500, "N", "two screws share it; thread in 3.2 mm of 6061")
+    add("Rail screws M5, pulled out of the tube's wall", "80 N m on a carriage", rail, 4500, "N", "two screws share it; thread in 3.2 mm of 6061")
     roll = 30 / 0.006 / 3
-    add("Rail screws M4, arm pushed forwards", "30 N m, a crash", roll, 4500, "N", "three screws share it")
+    add("Rail screws M5, arm pushed forwards", "30 N m, a crash", roll, 4500, "N", "three screws share it")
     add("Tube's wall under the rail", "30 N m, a crash", 6 * (30 / 0.15 / 2) / (S.WALL / 1000) ** 2 / 1e6, ALU, "MPa", "a strip 150 mm long, clamped at the corners")
     wheel = m * G * 0.67 / 2 * JOLT
     arm = S.WHEEL_Y - (S.RAIL_Y + 15 + S.T)

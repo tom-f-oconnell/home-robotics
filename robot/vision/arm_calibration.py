@@ -37,6 +37,9 @@ TAG, CARD = 0.024, 0.030  # m: side of the black square, and of the card with it
 # On the printed holders of robot/cad/handheld/hand_tags.py, which prints these numbers. They stay within the hand's outline in the model.
 FACES = (((0.0515, -0.036, -0.128), (1, 0, 0)), ((0.0515, 0.036, -0.128), (1, 0, 0)), ((0.0132, -0.0448, -0.128), (-1, 0, 0)),
          ((0.0285, 0.06, -0.128), (0, 1, 0)), ((0.0285, -0.06, -0.128), (0, -1, 0)))
+if os.environ.get("HOMEBOT_OWN") == "1" or os.environ.get("HOMEBOT_HAND") == "belt_hand":  # glued flat on the body of our own hand, whose axes are the TCP's
+    _hand = json.loads((ROOT / "robot" / "cad" / "belt_hand" / "sim" / "hand.json").read_text())
+    FACES = tuple((tuple(np.round(np.subtract(t["middle"], _hand["tcp"]), 5).tolist()), tuple(t["faces"])) for t in _hand["tags"])
 HEADS = ((0.0, 0.0), (0.4, 0.2), (-0.4, 0.2), (0.0, 0.45))  # where the head looks: pan, tilt (rad)
 SPEED = np.array([0.15, 0.8, 0.8, 1.0, 1.0, 1.0])  # m/s of the lift, rad/s of the joints
 # what each number may be off by, 1 sigma: joint zeros; lean of the arm's foot about x and y, and its height; the same lean per N*m the arm
@@ -244,13 +247,20 @@ def candidates(m, d, arms, rng, n=250):
 
     wide = head_size()[1] / head_size()[0]
     head = m.jnt_qposadr[[m.joint(f"joint_head_{k}").id for k in ("pan", "tilt")]]
+    turns = m.jnt_range[[m.joint(f"joint_head_{k}").id for k in ("pan", "tilt")]].T
     usual = touching(cm, d.qpos)
+
+    def clear(eye, p):
+        far = np.linalg.norm(p - eye)
+        hit = mujoco.mj_ray(m, e, eye, (p - eye) / far, None, 1, m.cam_bodyid[cam], np.zeros(1, np.int32))
+        return hit < 0 or hit > far - 0.004
+
     for side, arm in arms.items():
         span = m.jnt_range[arm.j] * np.r_[1, np.full(5, 0.9)][:, None]
         got, tries = 0, 0
         while got < n and tries < 60000:
             tries += 1
-            q, h = rng.uniform(span[:, 0], span[:, 1]), HEADS[rng.integers(len(HEADS))]
+            q, h = rng.uniform(span[:, 0], span[:, 1]), tuple(np.clip(HEADS[rng.integers(len(HEADS))], *turns))
             e.qpos[:] = d.qpos
             e.qpos[head], e.qpos[arm.adr] = h, q
             mujoco.mj_kinematics(m, e)
@@ -260,12 +270,15 @@ def candidates(m, d, arms, rng, n=250):
             v = (e.site_xpos[k] - eye) @ R
             if not 0.35 < v[2] < 0.85:
                 continue
-            show = []
+            show, at = [], e.site_xpos[k].copy()
             for i, (c, way) in enumerate(FACES):
-                p, a = e.site_xpos[k] + H @ c, H @ np.array(way, float)
+                p, a = at + H @ c, H @ np.array(way, float)
                 u = (p - eye) @ R
-                if u[2] > 0.25 and abs(u[0]) * f / u[2] < 0.45 * wide and abs(u[1]) * f / u[2] < 0.45 and a @ (eye - p) > 0.5 * np.linalg.norm(eye - p):
-                    show.append(i + len(FACES) * (side == "l"))
+                far = np.linalg.norm(eye - p)
+                if u[2] > 0.25 and abs(u[0]) * f / u[2] < 0.45 * wide and abs(u[1]) * f / u[2] < 0.45 and a @ (eye - p) > 0.5 * far:
+                    tag = i + len(FACES) * (side == "l")
+                    if all(clear(eye, at + H @ (c + (q_ - c) * CARD / TAG)) for q_ in C[tag]):  # the arm isn't in front of it
+                        show.append(tag)
             if not show or touching(cm, e.qpos) - usual:
                 continue
             bp, bR = _base(e)
@@ -303,6 +316,8 @@ def _roomy(m, gap=0.015):
 
     c = copy.copy(m)
     c.geom_margin[:] = c.body_margin[:] = gap  # the second for the whole bodies that are looked at first
+    for s in "rl":  # a wrist's own parts are closer together than that whatever the arm does
+        c.geom_margin[c.geom_bodyid == c.body(f"link_{s}4").id] = 0
     return c
 
 
@@ -374,8 +389,11 @@ def _gather(ctrl, arms, plan, rng, see):
             turn_head(ctrl, *h)
             ctrl.run(0.4)
             f = see()
-            cs, ids, _ = find.detectMarkers(cv2.cvtColor(f.rgb, cv2.COLOR_RGB2GRAY))
-            found = {int(i): c.reshape(4, 2).astype(float) for c, i in zip(cs, ids.ravel())} if ids is not None else {}
+            grey = cv2.cvtColor(f.rgb, cv2.COLOR_RGB2GRAY)
+            found = {}
+            for im in (np.uint8(255 * np.sqrt(grey / 255)), grey):  # brighter first, for tags in the shade; where both find a tag the picture as it is counts
+                cs, ids, _ = find.detectMarkers(im)
+                found |= {int(i): c.reshape(4, 2).astype(float) for c, i in zip(cs, ids.ravel())} if ids is not None else {}
             found = {i: c for i, c in found.items() if i // len(FACES) == (side == "l")}
             if found:
                 p, R = _base(d)

@@ -27,11 +27,11 @@ from pathlib import Path
 import numpy as np
 
 # The robot's base in its own frame (x forward, origin midway between the driven front
-# wheels), from variants.footprint(): the same for every AhaRobot variant, and bigger with the cover ($HOMEBOT_COVER).
+# wheels), from variants.footprint(): the same for every variant on that base, and bigger with the cover ($HOMEBOT_COVER).
 sys.path.append(str(Path(__file__).resolve().parents[2] / "robot/aharobot"))
 import variants  # noqa: E402
 
-CHASSIS = variants.base_extent() if variants.cover_outline() else ((-0.585, 0.070), (-0.277, 0.277))
+CHASSIS = variants.base_extent() if variants.cover_outline() else ((variants.CHASSIS[0][0] - 0.002, variants.CHASSIS[0][1] + 0.001), (variants.CHASSIS[1][0] - 0.001, variants.CHASSIS[1][1] + 0.001))
 WALL_H = 1.0  # m: as far as walls are drawn, so that one can look in
 ROOM_H = 2.4  # m: as far as they go, unseen: arms and posts reach above WALL_H
 DOOR_H = 2.03  # m: height of the doorway (80 in)

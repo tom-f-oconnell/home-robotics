@@ -9,9 +9,6 @@ import mujoco
 
 REPO = Path(__file__).resolve().parents[3]
 AHAROBOT_DIR = REPO / "robot" / "aharobot"
-# Base origin to front of chassis, from aharobot.xml (base_chassis box)
-CHASSIS_FRONT = -0.257 + 0.326
-CHASSIS_HALF_WIDTH = 0.276
 
 
 def aharobot_controller():
@@ -29,6 +26,9 @@ def robot_variants():
     import variants
 
     return variants
+
+
+(CHASSIS_BACK, CHASSIS_FRONT), (_, CHASSIS_HALF_WIDTH) = robot_variants().CHASSIS
 
 
 def scene_with_aharobot(scene_xml: str, lift_extra: float | None = None, gripper: str | None = None,

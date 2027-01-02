@@ -94,12 +94,14 @@ def outline(pos, yaw):
 NOSE = dict(out=0.060, z_front=0.075, z_back=0.032, half_width=0.04)
 
 
-def add_nose(spec, base_body="base_link", front=0.069):
+def add_nose(spec, base_body="base_link", front=None):
     """HYPOTHETICAL part on the robot: a wedge on the front of the base, its underside sloping from 7.5 cm above
     the floor at its tip to 3.2 cm at the base, which itself clears the floor by 3 cm. So it costs no ground
     clearance. Driving onto a pedal pushes it down. `spec` is the robot's MjSpec."""
     import mujoco
+    import variants
 
+    front = variants.CHASSIS[0][1] if front is None else front
     n = NOSE
     dz, out = n["z_front"] - n["z_back"], n["out"]
     a = math.atan2(dz, out)

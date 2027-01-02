@@ -5,7 +5,7 @@
 
 Each line of the file is one run: which chore, what was changed, the layout, and each part of it (a dish, or a check) that worked
 or not. Runs already in the file are skipped, so a sweep can be stopped and started again. The same layouts are used for every
-value, and for none changed, so that they can be compared one to one.
+value, and for none changed, so that they can be compared one to one. Another robot: run the same with HOMEBOT_OWN=1 and another --out.
 """
 
 from __future__ import annotations
@@ -118,6 +118,8 @@ TRIALS = [DL + "aharobot_trials.py", "--robot", R, "--dishwasher", "real", "--co
 BOWLS = [DL + "aharobot_trials.py", "--robot", R, "--dishwasher", "real", "--controller-wrist", "--bowl-mode", "roll_over", "--hand", "wide_flat_pads",
          "--item-jitter", "0.02", "--types", "bowl", "mug", "dinner_plate", "fork", "--seeds", "{seed}", "--out", "{tmp}"]  # the 18 cm hand
 EYES = {"HOMEBOT_EYES": "1"}
+TASKS = {"print_bed": ("clear_print_bed", ""), "light": ("turn_on_light", ""), "floor": ("clear_floor", ""), "litter": ("clean_litter_box", ""), "mop": ("mop_room", ""),
+         "play": ("play_with_cat", ""), "dust": ("dust_room", ""), "dust_damp": ("dust_damp", "_tray"), "counters": ("wipe_counters", "_tray")}  # homebot tasks: name, and which robot
 # name: (command after faults.py, environment, reader). "_cam": the robot goes by its cameras; else it is told where things are
 CHORES = {
     "covers": ([HAND + "covers.py", "{seed}"], {}, read_pass),
@@ -141,8 +143,12 @@ CHORES = {
     "full_load_pads": ([DL + "full_load.py", "--robot", R, "--hand", "flat_pads", "--stand", "bowl_white", "--handed", "--seeds", "{seed}"], {}, read_load),  # two stock hands with pads, bowls in a stand
     "full_load_pads_cam": ([DL + "full_load.py", "--robot", R, "--hand", "flat_pads", "--stand", "bowl_white", "--vision", "--localize", "--seeds", "{seed}"], {}, read_load),
     "full_load_stock": ([DL + "full_load.py", "--robot", R, "--hand", "stock", "--handed", "--seeds", "{seed}"], {}, read_load),  # two 12 cm hands; no bowls
+    "full_unload": ([DS + "unload_full.py", "--robot", R, "--door", "--cutlery", "--seeds", "{seed}"], {}, read_unload),
     "full_load": ([DL + "full_load.py", "--robot", R, "--hand", "wide_flat_pads", "--handed", "--seeds", "{seed}"], {}, read_load),
 }
+for _name, (_task, _tray) in TASKS.items():
+    _cmd = ["-m", "homebot.run", _task, "--candidates", "--robot", R + _tray, "--seeds", "{seed}", "--out", "{tmp}"]
+    CHORES |= {_name: (_cmd, {"HOMEBOT_ROBOT": R + _tray}, read_task), f"{_name}_cam": (_cmd, {**EYES, "HOMEBOT_ROBOT": R + _tray}, read_task)}
 
 
 def one(chore, fault, seed, tmp, limit):

@@ -125,12 +125,15 @@ def simple_shapes():
             "camera": plate, "camera_legs": _corners((31, 45), (-19.2, 19.2), (50, 88))}
     (z0, t0), (z1, t1), (z2, t2) = h.BLADE
     p = h.PAD_T
-    blade = [[x, y, z] for x in (h.BLADE_X0, h.OUTER) for y, z in ((p, z0), (p + t0, z0), (p + t1, z1))]
+    zc = 137.5                                      # below this the blade is cut away on one side, for the other finger's fillet when the hand is shut
+    tc = t0 + (zc - z0) * (t1 - t0) / (z1 - z0)
+    root = [[x, y, z] for x in (-h.FACE + 0.6, h.OUTER) for y, z in ((p, z0), (p + t0, z0), (p, zc), (p + tc, zc))]
+    blade = [[x, y, z] for x in (h.BLADE_X0, h.OUTER) for y, z in ((p, zc), (p + tc, zc), (p + t1, z1))]
     for z, over in ((z2 - 5, 0), (z2, 5)):          # the tip's cut corners
         half = p + t2 + (z2 - z) * (t1 - t2) / (z2 - z1) if z < z2 else p + 1.4
         blade += [[x, y, z] for x in (h.BLADE_X0 + over, h.OUTER - over) for y in (p, half)]
     fillet = [[x, y, z] for x in (h.FACE, h.OUTER) for y, z in ((-13, 123), (p, 123), (p, 136))]
-    return body, {"blade": blade, "fillet": fillet}
+    return body, {"blade": blade, "root": root, "fillet": fillet}
 
 
 def write_sim(w, groups):
