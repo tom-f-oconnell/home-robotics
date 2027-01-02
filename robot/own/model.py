@@ -321,7 +321,7 @@ def _to6(w):
 
 
 # ---------------------------------------------------------------------- hands
-FINGER_AT = (0.078, 0.0, 0.195)  # the finger bodies' own zero in link 6, where the older hands have it, so that pads and hooks fit any of them
+FINGER_AT = (0.078, 0.0, 0.200)  # the finger bodies' own zero in link 6, where the older hands have it, so that pads and hooks fit any of them
 
 
 def belt_hand(spec, body, s):
