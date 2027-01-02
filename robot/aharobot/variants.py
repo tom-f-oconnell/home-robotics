@@ -186,7 +186,10 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
                     q.friction, q.condim, q.priority = [GRIP_MU, GRIP_MU / 75, GRIP_MU / 1500], 4, 1
     spec.camera("head_cam").fovy = HEAD_FOVY[head_camera()]
     if os.environ.get("HOMEBOT_REAR_CAM") == "1":  # HYPOTHETICAL: a second base camera, at the back, for reversing with a cat about
-        spec.body("base_link").add_camera(name="rear_cam", pos=[covered[-1][0] - 0.005 if covered else -0.60, 0, 0.40 if covered and not with_tray else 0.17], xyaxes=[0, 1, 0, -np.sin(0.17), 0, np.cos(0.17)], fovy=60)
+        high = covered and not with_tray  # on the cover it sits 40 cm up, and looks down steeply to see the floor from 15 cm behind itself
+        down = 0.61 if high else 0.17
+        spec.body("base_link").add_camera(name="rear_cam", pos=[covered[-1][0] - 0.005 if covered else -0.60, 0, 0.40 if high else 0.17],
+                                          xyaxes=[0, 1, 0, -np.sin(down), 0, np.cos(down)], fovy=60)
     return spec
 
 

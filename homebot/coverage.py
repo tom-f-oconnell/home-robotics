@@ -15,7 +15,7 @@ differential drive can (straight along its heading, or turning on the spot).
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import scipy.sparse as sp
@@ -57,6 +57,7 @@ class Mop:
     lead: float = 0.50  # how far the hand may go past a stroke's angle to bring the head round to it (rad)...
     swing: tuple = (math.radians(-74), math.radians(41))  # ...but never beyond these angles
     lift: float = 0.60  # the hand's distance when it lifts the head off, handle upright
+    arms: tuple | None = None  # ((x0, x1), (y0, y1)): how far both arms reach out round the base, where they pass over furniture but not through walls
     elbow: tuple = (0.0, 0.70)  # an elbow that swings out level: how far from the shoulder, and its lowest height
     wrist: float = 0.10  # the gripper's housing reaches this far to the side of the handle's plane
     clear: float = 0.04  # m kept between the tool or hand and furniture
@@ -132,7 +133,8 @@ class FloorPlanner:
         the floor that must stay dry (carpet, rugs, and whatever may be): no stroke or spray comes near, and the base goes round it if it can."""
         self.room, self.mop, self.size = room, mop or Mop(), size
         self.margin, self.wet_margin = margin, wet_margin
-        self.boxes = room.boxes()
+        # walls reach higher than they are drawn (rooms.room.ROOM_H): the hand works above a metre, where it used to seem to have room
+        self.boxes = [replace(b, center=np.r_[b.center[:2], 1.2], half=np.r_[b.half[:2], 1.2]) if b.owner.startswith("wall_") else b for b in room.boxes()]
         c = self.mop.carry
         self._carry = ((c[0], c[1]), (c[2], c[3]))
         x0, x1 = -room.length / 2 - hall, room.length / 2
@@ -154,6 +156,8 @@ class FloorPlanner:
     # ---------------------------------------------------------------- base motion
     def _base_blocked(self, p, margin) -> bool:
         """The chassis, or the mop and arms carried in front of it, too close to something."""
+        if self.mop.arms and self.room.keep_out(*p, margin=0.02, outline=self.mop.arms, only_walls=True):
+            return True
         return self._elbow_blocked(p) or self.room.keep_out(*p, margin=margin) or self.room.keep_out(*p, margin=margin - 0.02, outline=self._carry)
 
     def _elbow_blocked(self, p) -> bool:

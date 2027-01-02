@@ -1,0 +1,13 @@
+{
+ "name": "wall_chairs",
+ "date": "2027-01-02",
+ "at": "2027-01-02 04:52 +0000",
+ "commit": "1cb76e8",
+ "target": 0.9,
+ "asked": 2,
+ "ran": 2,
+ "passed": 2,
+ "stopped_early": null,
+ "page": "failures_wall_chairs.html",
+ "groups": []
+}

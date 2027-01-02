@@ -267,7 +267,9 @@ def views(looks):
                 R = np.array([[np.cos(q.yaw), -np.sin(q.yaw)], [np.sin(q.yaw), np.cos(q.yaw)]])
                 gx, gy = np.meshgrid((np.arange(sm.NX) + 0.5) * sm.CELL - dr.IN_W / 2, (np.arange(sm.NY) + 0.5) * sm.CELL - dr.IN_D / 2, indexing="ij")
                 u = np.abs((np.stack([gx, gy], -1) - q.centre) @ R)
-                on = (u < q.size / 2).all(-1) & ~(height > q.top + 0.012)
+                # single readings on dark cloth are up to 3 cm too high: what is of one piece with the rest of it counts as level with it
+                mine = np.bincount(cells[q.mask[ok]], minlength=sm.NX * sm.NY) > 0.5 * np.bincount(cells, minlength=sm.NX * sm.NY)
+                on = (u < q.size / 2).all(-1) & ~((height > q.top + 0.012) & ~mine.reshape(sm.NX, sm.NY))
                 owner[on], height[on] = kind, q.top
                 if e >= WORST:
                     continue  # mostly hidden: no telling which way it faces

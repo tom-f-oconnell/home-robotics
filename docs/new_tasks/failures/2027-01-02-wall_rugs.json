@@ -1,0 +1,24 @@
+{
+ "name": "wall_rugs",
+ "date": "2027-01-02",
+ "at": "2027-01-02 05:03 +0000",
+ "commit": "1cb76e8",
+ "target": 0.9,
+ "asked": 2,
+ "ran": 2,
+ "passed": 0,
+ "stopped_early": null,
+ "page": "failures_wall_rugs.html",
+ "groups": [
+  {
+   "check": "no_stray_contact",
+   "step": "at the end",
+   "parts": "",
+   "runs": 2,
+   "seeds": [
+    28,
+    13
+   ]
+  }
+ ]
+}

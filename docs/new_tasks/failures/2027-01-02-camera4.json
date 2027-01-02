@@ -1,0 +1,32 @@
+{
+ "name": "camera4",
+ "date": "2027-01-02",
+ "at": "2027-01-02 06:07 +0000",
+ "commit": "13e0550",
+ "target": 0.9,
+ "asked": 3,
+ "ran": 3,
+ "passed": 1,
+ "stopped_early": null,
+ "page": "failures_camera4.html",
+ "groups": [
+  {
+   "check": "no reason noted",
+   "step": "exit -9",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    30
+   ]
+  },
+  {
+   "check": "chair_back_in_place",
+   "step": "chair_out",
+   "parts": "",
+   "runs": 1,
+   "seeds": [
+    31
+   ]
+  }
+ ]
+}
