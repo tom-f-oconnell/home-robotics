@@ -18,9 +18,19 @@ Why bowls are hard: they are 15 to 17 cm wide, so the stock hand can't close acr
   had no room to take it out again past the rack or a plate, and once it found no way in. The other three kinds got 54 of 54, against 50 of 54 with plain fingers.
 - **Changed since, in the program only:** the fingers open further before they go round a rim (the white bowl's wall curves in, and the inner finger met it), a bowl comes down 8 mm further from the stand's V
   until the last 3 cm, and on a second try the robot lets go up to 26 mm short, from where bowls slide into the stand by themselves.
-  The four white runs of this test that failed (6, 10, 18, 22) then got 12 of 12 bowls all the way. Layouts not used for these changes are being run next.
+  The four white runs of this test that failed (6, 10, 18, 22) then got 12 of 12 bowls all the way.
 - Plain fingers mostly push the bowl away as they close and run out of tries. Two of their 24 runs had the robot touch itself.
 - The wider hand has no fair score here yet. The simulated base now stands firm, as a real one would, and the hand wasn't centring itself on the bowl. That is being fixed.
+
+**With those changes, on two layouts not used for them** (20 and 21, 24 runs of three bowls for each kind of pad, at 39afa25, no run touched itself):
+
+| Two stock hands, bowls in the stand | Friction 0.8 | 0.5 | 0.35 | All |
+| --- | --- | --- | --- | --- |
+| Larger flat pads | **24 of 24** | **23 of 24** | **23 of 24** | **70 of 72** |
+| The same with a groove across for a dishwasher's handle | 23 of 24 | 22 of 24 | 19 of 24 | 64 of 72 |
+
+So print the flat ones. Two layouts are too few to prove the groove harmful, but it doesn't help bowls, not even slippery ones. Five of its eight misses are the white bowl, four of them on the way into the stand.
+Plain stock fingers are still to be run on these layouts.
 
 **The first test, all ways on the same layouts (8 to 12).** It didn't check whether the robot touched itself.
 
@@ -50,10 +60,10 @@ past the mugs and glasses already there, and none was dropped. With [the stand](
 
 One bowl rolled over after the hand let go, and two side plates missed. A fourth load (layout 24) doesn't count: a cup started inside a bowl, and the simulator pushed dishes across the counter and onto the floor. That fault in the starting layout
 was in 2 of 40 layouts and is fixed.
-More loads are running, also with slippery fingers.
+Then 18 whole loads (layouts 22 to 30, friction 0.8 and 0.5, at be99f8a): all 34 bowls in, and 285 of 354 pieces. Nearly all the misses were plates.
 Two changes for plates came after those loads. Plates go in from left to right, dinner and side plates in turn: each settles leaning left, and a dinner plate that went in first
 closed a side plate's slot. And when slippery fingers skid over a plate, the robot pulls it by its far edge. With both, plates and bowls alone: 60 of 60 in the rack, one run each on
-eight layouts (22 to 26 and 28 to 30), friction 0.8 and 0.5.
+eight layouts (22 to 26 and 28 to 30), friction 0.8 and 0.5. The whole loads are being run again with them.
 The price is room for plates: beside the bowl stands there are slots for three or four dinner plates and three side plates.
 
 All runs use exact positions from the simulator, not the camera. Each clip is one run, sped up 2 to 6 times.
