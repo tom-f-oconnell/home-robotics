@@ -159,9 +159,11 @@ def test_the_phone_hears_of_an_alarm_after_a_minute_and_when_it_is_over():
 
 
 def soft(monkeypatch, plan, arm=False):
-    """The base drives, or the arm comes down, 2 s at a script's own speed onto something soft (3 N/mm). Returns N over 0.1 s and the plan."""
+    """The base drives, or the arm comes down, 2 s at a script's own speed onto something soft (3 N/mm). Returns N over 0.1 s and the plan.
+    The soft thing never goes away, so the plan may also end by calling for a person, after GIVE_UP touches."""
     import mujoco
     import numpy as np
+    import plan as safety_plan
     from aharobot_utils import Controller
 
     monkeypatch.setenv("HOMEBOT_COVER", "axle")
@@ -185,7 +187,11 @@ def soft(monkeypatch, plan, arm=False):
             d.ctrl[c.aids["r"][0]] = max(0.0, 0.25 - 0.4 * i * 0.002)
         else:
             d.ctrl[m.actuator("base_x").id] = 0.4
-        c.step()
+        try:
+            c.step()
+        except safety_plan.Blocked:
+            assert len(c.plan.log["touches"]) == safety_plan.GIVE_UP
+            break
         if c.plan and c.plan.log["touches"]:
             break
     return np.convolve(felt, np.ones(50) / 50, "valid").max(), c.plan

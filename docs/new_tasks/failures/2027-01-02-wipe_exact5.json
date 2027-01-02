@@ -1,0 +1,13 @@
+{
+ "name": "wipe_exact5",
+ "date": "2027-01-02",
+ "at": "2027-01-02 03:04 +0000",
+ "commit": "93c95e2",
+ "target": 0.9,
+ "asked": 1,
+ "ran": 1,
+ "passed": 1,
+ "stopped_early": null,
+ "page": "failures_wipe_exact5.html",
+ "groups": []
+}

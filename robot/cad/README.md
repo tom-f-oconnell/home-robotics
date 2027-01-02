@@ -45,7 +45,20 @@ Each hand carries five printed AprilTags, 24 mm wide, by which the robot [calibr
 - **Print once:** [the tags](handheld/print/hand_tags.pdf), at 100 percent on matte paper. Check that a black square measures 24.0 mm.
 - **Fit:** push each holder against the body's side until it rests on the floor of the body and its small lip touches the front. Drill 2.5 mm holes, 7 mm deep, through the two screw holes, and screw it on with two M3x10. That makes 4 a hand.
 - **Glue the tags** with a thin glue stick, edge to edge with the 30 mm faces, top towards the fingertips. The sheet says which goes where: 0 to 4 on the right hand, 5 to 9 on the left. A tag may be 0.5 mm and 0.5 degrees off.
-- **Clear of everything in CAD:** rails, racks, fingers from closed to fully open, flat, far and grooved pads, and the wrist camera. Finger covers sit further out on the fingers. The holders stay within the outline that the simulated hand already collides with, to within 0.2 mm, so the chores don't change.
+- **Clear of everything in CAD:** rails, racks, fingers from closed to fully open, flat, far and grooved pads, and the wrist camera. Finger covers sit further out on the fingers. The simulated robot carries the holders, with their shape and weight, so a run fails if one hits another part of the robot (`HOMEBOT_HAND_TAGS=0` takes them off). They block 2 to 3% of random arm poses, nearly all with the wrist bent far over towards the upper arm.
+
+Chores on the same layouts, without and with the holders:
+
+| Chore | Layouts | Without | With |
+| --- | --- | --- | --- |
+| Finger covers, washing the fingers, dishwasher door | 3 each | 9 of 9 | 9 of 9 |
+| Unloading dishes | 3 | 13 of 15 | 15 of 15 |
+| Loading, 8 kinds of item | 3 | 13 of 24 | 12 of 24 |
+| Loading with the wider hand, 4 kinds | 9 | 25 of 36 | 24 of 36 |
+| Damp rag into its tub and the hamper | 5 | 5 of 5 | 4 of 5 |
+
+The differences look like chance. The mug failed on three layouts where it had worked, and never the other way, but the holders touched nothing in the two that were rerun, and their 38 g (0.08 lb) a hand lower the hand by only 0.07 mm. On one of the two layouts 2 g was already enough to make it fail, and on the other it worked with 2 and 30 g but not with 5 or 10. The push that tips the mug over is that close to its limit: without the holders it failed on 5 of 9 layouts. The rag slipped out of the first grip, and the old way of trying again kept missing it. Refilling the cat's water and food wasn't compared. One calibration with the holders in the picture left the hands 1.6 and 3.2 mm (0.06 and 0.13 in) off.
+
 - **One tag looks out past the fingers** on one side only, because a rack is in the way on the other.
 
 ## The arm's post
