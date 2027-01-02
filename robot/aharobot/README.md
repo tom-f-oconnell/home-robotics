@@ -149,7 +149,8 @@ too steep a tilt. Since that was fixed, 47 of 47 dishes in 4 layouts reach the s
 The bowl isn't the new arm position's doing: with the same code, old and new position each load 15 of 16 and 18 of 19 dishes in layouts 0 and 1, and both lose
 bowls. Turned over into the upper rack with mugs right behind its place, a bowl often leaves the hand around it no way in. A
 [printed stand in the lower rack](../../sim/bowl_placement/README.md) is meant to avoid that. Mugs also fell over now and then, as the wrist caught the rack's front wall
-when the hand pulled back; it now leaves upwards, the way it came in.
+when the hand pulled back; it now leaves upwards, the way it came in. It does so from the cutlery
+basket too, where pulling back with the fingers still inside bent the arm to within 2 mm of itself.
 
 **Room between the robot's own parts.** `plan_base`, `solve_base`, the arm planner and the poses for carrying dishes look for poses with at least 10 mm between an arm and the rest of the robot (`SELF_ROOM` and `self_gap` in
 `grasping.py`), and take less only if they find none. The least in a dish load went from 3 mm to 8 mm, when picking up plates, where a wider search finds nothing better.
