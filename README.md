@@ -74,7 +74,7 @@ closes its own fingers and holds things by friction.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/dust.webp" width="100%" alt="The robot dusts a dresser with a duster"><br><b>Dust a dresser</b>, exact positions (24x speed)<br>87% of the top dusted. The other hand moves small things aside and puts them back</td>
-<td width="50%"></td>
+<td width="50%" valign="top"><img src="docs/clips/wipe_counters.webp" width="100%" alt="The robot wipes a kitchen counter with two damp rags"><br><b>Wipe a kitchen counter</b>, exact positions (60x speed)<br>A soapy rag, then a plain damp one. Small things are moved aside and put back</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/clips/clear_print_bed.webp" width="100%" alt="Clear a 3D printer's bed: sheet off, print into the bin, sheet back, wipe"><br><b>Clear a 3D printer's bed</b>, exact positions, stock robot (15x speed)<br>5 of 6 room layouts pass every check</td>
