@@ -310,7 +310,7 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
             r.fold_arm(hand)
             continue
         off = r.move_down_up(hand, plan, pos[2] + 0.08, 0.8, goal=pos[:2])
-        if E and off > 0.02 and short < 2:  # plan again from where it stands now, rather than close beside it
+        if (E and off > 0.02 or not E and sees(ctx) and off > 0.012) and short < 2:  # plan again from where it stands now, rather than close beside it
             short += 1
             log.append({"why": "the hand stays beside it", "off_mm": round(off * 1000)})
             ctx.note("the hand stays beside it", item=item, off_mm=round(off * 1000), base_off=[round(a - b, 3) for a, b in zip(r.base_pose(), plan["base"])])
