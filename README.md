@@ -32,7 +32,7 @@ closes its own fingers and holds things by friction.
 | [Dose laundry detergent](sim/detergent/README.md) from a jug with a tap | **works** | 6 of 6 runs on new layouts | by camera |
 | [Wash its own fingers](sim/hand_washing/README.md), or slip covers on and off | **works** | Wash in two small tubs in the sink 6 of 6 layouts, on the counter 3 of 3, covers 9 of 9, most used while building. Germs aren't simulated | by camera |
 | [Refill a pet's water and dry food](docs/new_tasks/water_and_dry_food.md) | **works** | 7 of 7 layouts, three of them new; 6 to 8 minutes each | by camera |
-| [Serve wet pet food](docs/new_tasks/wet_food.md) | **works** | 8 of 8 layouts, four of them new; about 8 minutes each | by camera |
+| [Serve wet pet food](docs/new_tasks/wet_food.md) | **works** | 12 of 12 layouts, three of them new; about 7.5 minutes each | by camera |
 | [Clean the litter box](docs/new_tasks/litter_box.md) | mostly | 3 of 4 layouts, all used while building it. The miss: one clump left and the lid not seated | by camera |
 | [Clear the floor for a vacuum](docs/new_tasks/clear_floor.md) | partly | floor clear in 3 of 4 new rooms; every check passed in 2 | by camera |
 | [Mop a room](docs/new_tasks/wetjet_mopping.md) round rugs | partly | By camera 2 of 3 new rooms passed every check; in the third a rug got wet and the arms touched. Only 21 to 25% of the open hard floor got mopped in the two that passed, as it stays off all floor it isn't sure of. Told where things are: 68 to 72% without rugs, 41 to 57% with | by camera |
