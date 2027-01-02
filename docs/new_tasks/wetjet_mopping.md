@@ -289,8 +289,8 @@ On 17 floors with materials it was not fitted to, 13 of them bare with two mats 
 
 **The hardest case is not solved:** of a plain grey mat on plain grey stone, an eighth still passes for floor in the test made for it.
 
-Whole rooms, one run each, `tall_onepost`, chair moved out if there is a way. **No carpet got wet and no wheel rolled on wet floor in any of them**, except
-in the first try of layout 12 (see below). Layouts 1 and 2 were used while building; the others hadn't been looked at before:
+Whole rooms, one run each, `tall_onepost`, chair moved out if there is a way. No wheel rolled on wet floor in any of them. **Carpet got wet in two:**
+250 cm² (39 sq in) by camera in layout 31, and a 25 cm² (4 sq in) corner in the first try of layout 12 (see below). Until 2027-01-02, 08:10 UTC this page said that layout 31's rugs stayed dry; that run had been cut off before its checks, so it wasn't known. Layouts 1 and 2 were used while building; the others hadn't been looked at before:
 
 | Told where things and rugs are | Of the open hard floor | Passed every check |
 | --- | --- | --- |
@@ -303,7 +303,7 @@ in the first try of layout 12 (see below). Layouts 1 and 2 were used while build
 | Layout 2 | 9% | under 90% | no: lost the mop, touched itself |
 | Layouts 21, 22, 23 | 0% | nothing planned | 0 of 3: took the whole floor for carpet, or stopped after seeing 79% of it |
 | Layouts 24, 25, 26, after fixing that | 8, 21, 18% | 90, 62, 97% | 0 of 3: 89.8% where 90 are needed; lost the mop twice |
-| Layouts 30, 31, 32, new again, after fixing what 21 to 29 turned up | 25% and 21% in layouts 30 and 32, layout 31 not known | 93 and 95% | **2 of 3.** In layout 31 the left hand pressed on the right arm in the second round. That run was cut off 1 spot before its end, when the computer ran out of memory |
+| Layouts 30, 31, 32, new again, after fixing what 21 to 29 turned up | 25% and 21% in layouts 30 and 32, layout 31 not known | 93 and 95% | **2 of 3.** In layout 31 the wet pad went onto a rug at the first spot, and in the second round the left hand pressed on the right arm. The first run was cut off when the computer ran out of memory; this is from repeating it |
 
 By camera the robot plans far less floor, because all that is doubtful, and a margin round it, stays dry. It also finds few places where a spray is sure to miss every doubtful patch, so much of
 what it mops gets only the liquid that is in the pad: in layout 1 the spray itself reached a fifth of the mopped floor.

@@ -40,7 +40,7 @@ def look_again(e, found, names, log=print, most=3) -> dict:
         for c in candidates(found, name, most):
             there = next((got for at, got in seen if math.hypot(*(at - c.pos[:2])) < 0.3), None)
             if there is None:
-                if not e.go(lambda r, c=c: _view(e, r, c), f"perhaps {name}", most=60):
+                if not e.carefully(lambda c=c: e.go(lambda r: _view(e, r, c), f"perhaps {name}", most=60)):
                     log(f"  {name}? can't get near {np.round(c.pos[:2], 1)}: {e.last}")
                     unseen |= c.thing == first.thing
                     continue

@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aharobot"))
 import variants  # noqa: E402
 
 from . import base_layout as layout  # noqa: E402
-from .rear_axle import build as axle  # noqa: E402
+from .rear_axle import old_frame as axle  # noqa: E402
 
 G = 9.81
 PAYLOAD = 1.5
