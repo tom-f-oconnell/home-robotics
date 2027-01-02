@@ -19,12 +19,14 @@ deck_z = { v = 175.0, by = "base", why = "top of the frame" }
 wheel = { v = [168.0, 50.0, 250.0], by = "base", why = "diameter, width, distance of its middle from the robot's middle" }
 
 [head]
-pan_x = { v = 0.0, by = "base", why = "first guess: the pan servo sits in the top of the mast" }
-camera_x = { v = 50.0, by = "base", why = "first guess: the colour lens, looking level straight ahead" }
-camera_z = { v = 1870.0, by = "base", why = "first guess" }
-tilt_x = { v = 50.0, by = "base", why = "first guess: the tilt axis runs through the lens" }
+pan_x = { v = 2.0, by = "base", why = "the pan servo sits in the top of the mast; PAN_X in robot/cad/mast/sizes.py" }
+tilt_x = { v = 80.0, by = "base", why = "the tilt axis; TILT_X there" }
+tilt_z = { v = 1890.0, by = "base", why = "TILT_Z there" }
+lens_ahead = { v = 56.0, by = "base", why = "from the tilt axis to the front of the camera: CAMERA_BACK and CAMERA[0] there" }
+camera = { v = [33.0, 110.0, 54.5], by = "base", why = "the OAK-D: deep, wide, high" }
 height = { v = 1920.0, by = "base", why = "top of the robot with the lifts down" }
-pan_range = { v = [-90.0, 90.0], by = "base", why = "as the chores use it" }
+pan_range = { v = [-100.0, 100.0], by = "base", why = "PAN_RANGE there" }
+tilt_range = { v = [-65.0, 30.0], by = "base", why = "from level, down and up; TILT_RANGE there" }
 tilt_down = { v = 55.0, by = "model", why = "where joint_head_tilt reads 0: the camera looks this far down, at a counter. Stored poses count on it" }
 
 [arm]

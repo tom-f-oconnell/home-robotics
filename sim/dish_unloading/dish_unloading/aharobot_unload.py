@@ -23,7 +23,7 @@ from .env import DishUnloadingEnv
 from .grasp_choices import grasp_poses, tight_grasp_poses
 from .items import CUTLERY, ITEM_TYPES
 from .perception import StorageMap, infer_storage_map_vision
-from .robot import CHASSIS_FRONT, CHASSIS_HALF_WIDTH, aharobot_controller, scene_with_aharobot
+from .robot import CHASSIS_BACK, CHASSIS_FRONT, CHASSIS_HALF_WIDTH, aharobot_controller, scene_with_aharobot
 
 aharobot_controller()  # puts robot/aharobot on sys.path
 import grasping as G  # noqa: E402
@@ -160,7 +160,7 @@ class AhaRobotUnloader:
             front = scene.DRAWER_CLOSED_Y + dq - 0.30
             keep.append((scene.DRAWER_X[0] - 0.01, scene.DRAWER_X[1] + 0.01, front, 0.0))
         keep.append((scene.DW_X[0] - 0.02, scene.DW_X[1] + 0.02, scene.DOOR_FRONT_Y - 0.02, 0.0))  # door, always open
-        xs = np.linspace(-0.583 - margin, CHASSIS_FRONT + margin, 12)
+        xs = np.linspace(CHASSIS_BACK - margin, CHASSIS_FRONT + margin, 12)
         ys = np.linspace(-CHASSIS_HALF_WIDTH - margin, CHASSIS_HALF_WIDTH + margin, 8)
         c, sn = np.cos(yaw), np.sin(yaw)
         lx, ly = (a.ravel() for a in np.meshgrid(xs, ys))

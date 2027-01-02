@@ -106,7 +106,7 @@ def shoulder(m, d, side):
 def keep_out(x, y, yaw):
     """Frame and tray stay 2 cm off the front edge at y = 0."""
     c, s = np.cos(yaw), np.sin(yaw)
-    return max(s * a + c * b for a in (-0.583, 0.075) for b in (-0.28, 0.31)) + y > -0.02
+    return max(s * a + c * b for a in (variants.CHASSIS[0][0], variants.CHASSIS[0][1] + 0.006) for b in (-0.28, 0.31)) + y > -0.02
 
 
 def plan_pick(m, d, side, tries, seed=0, keep=6, stats=None):

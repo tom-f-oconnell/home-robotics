@@ -814,7 +814,7 @@ def drive_k(run, options):
 def front(x, y, w):
     """How far the base's front-most point is towards the shelf and washer (m, y)."""
     c, s = np.cos(w), np.sin(w)
-    return y + max(s * a + c * b for a in (-0.583, 0.069) for b in (-0.276, 0.276))
+    return y + max(s * a + c * b for a in variants.CHASSIS[0] for b in variants.CHASSIS[1])
 
 
 def job(j):

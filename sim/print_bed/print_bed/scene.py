@@ -26,9 +26,14 @@ What is a proxy (see PROXIES, printed into every run report):
 from __future__ import annotations
 
 import math
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / "robot" / "aharobot"))
+import variants  # noqa: E402
 
 TABLE_Z = 0.75  # table top
 TABLE_X = (-0.70, 0.70)
@@ -44,7 +49,7 @@ NOTCH_W, NOTCH_D = 0.010, 0.008
 BED_W, BED_D = 0.254, 0.236
 GANTRY_Y = SHEET_FRONT + SHEET_D - 0.035  # x-axis rods cross over the rear of the bed
 BIN = dict(x=-0.60, y=-0.45, w=0.30, d=0.30, h=0.32)  # on the floor, front-left of the table (nominal spot)
-CHASSIS = ((-0.583, 0.069), (-0.276, 0.276))  # robot base footprint in its own frame (aharobot.xml base_chassis)
+CHASSIS = variants.CHASSIS  # robot base footprint in its own frame
 PAD_SIZE = (0.06, 0.09, 0.04)
 PAD_STAND_H = 0.06  # the pad sits on a small stand so a level gripper can take it by its sides
 PAD_HOME = np.array([-0.38, 0.10, TABLE_Z + PAD_STAND_H + PAD_SIZE[2] / 2])
