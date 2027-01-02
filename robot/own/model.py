@@ -1,7 +1,6 @@
 """The simulated model of our own robot, written from plain shapes, with nothing of AhaRobot's.
 
     python robot/own/model.py            # weights, outsides, and how often its own parts are in each other's way
-    python robot/own/model.py --picture robot.png
 
 Places, ranges and weights come from sizes.toml, the base's shapes from robot/cad/mast/sizes.py, the hand from robot/cad/belt_hand. robot/aharobot/variants.py knows this robot
 as "own", with the same names of joints, actuators, cameras and bodies as the others, so that every chore takes it.
@@ -19,10 +18,10 @@ import mujoco
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path[1:1] = [str(p) for p in (HERE, HERE.parent) if str(p) not in sys.path]
+sys.path[1:1] = [str(p) for p in (HERE, HERE.parent, HERE.parents[1]) if str(p) not in sys.path]
 import sizes as Z  # noqa: E402
-from cad.mast import sizes as B  # noqa: E402
-from cad.mast import tipping  # noqa: E402
+from robot.cad.mast import sizes as B  # noqa: E402
+from robot.cad.mast import tipping  # noqa: E402
 
 G = mujoco.mjtGeom
 MM = 0.001
@@ -346,11 +345,11 @@ def _hand_common(spec, body, s):
 # ---------------------------------------------------------------------- head
 def _head(base):
     h = Z.head
-    pan = base.add_body(name="link_head_pan", pos=[h.pan_x * MM, 0, h.tilt_z * MM], quat=frame((1, 0, 0), (0, -1, 0), (0, 0, -1)))
+    pan = base.add_body(name="link_head_pan", pos=[h.pan_x * MM, 0, h.camera_z * MM], quat=frame((1, 0, 0), (0, -1, 0), (0, 0, -1)))
     hinge(pan, "joint_head_pan", h.pan_range, HEAD, SERVO_NM)
     p = Part(pan, "link_head_pan")
     x = h.tilt_x - h.pan_x
-    p.rod((0, 0, 26), (0, 0, h.tilt_z - 1809), 17, PRINT, hit=False)
+    p.rod((0, 0, 26), (0, 0, h.camera_z - 1809), 17, PRINT, hit=False)
     p.box((x + B.SERVO_AXIS - B.SERVO[0] - 6, -21, -13), (x + B.SERVO_AXIS, 21, 13), DARK)
     p.box((-15, -21, 13), (68, 21, 24), PRINT)
     p.weigh(Z.mass.head * 0.5)
@@ -360,8 +359,8 @@ def _head(base):
     j = np.radians(-np.array([hi, lo])) - zero  # positive is down
     hinge(tilt, "joint_head_tilt", np.degrees(j), HEAD, SERVO_NM)
     ahead, above = np.array([np.cos(zero), np.sin(zero), 0]), np.array([np.sin(zero), -np.cos(zero), 0])  # with the joint at 0
-    d, w, t = h.camera
-    lens = h.lens_ahead
+    d, w, t = B.CAMERA
+    lens = h.camera_x - h.tilt_x
     p = Part(tilt, "link_head_tilt")
     side = np.array([0, 0, 1.0])
     q = frame(ahead, np.cross(side, ahead), side)
@@ -442,8 +441,7 @@ if __name__ == "__main__":
     import argparse
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--picture")
-    a = ap.parse_args()
+    ap.parse_args()
     m = spec().compile()
     print(f"{m.nbody - 1} bodies, {sum(m.geom_contype > 0)} collision shapes, {m.body_subtreemass[1]:.1f} kg")
     for s in "rl":

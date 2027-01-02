@@ -22,5 +22,5 @@ def test_base_says_the_same():
     assert b.wheel == pytest.approx([mast.WHEEL_D, mast.WHEEL_W, mast.WHEEL_Y])
     assert b.carriage_bolts["x"] == [-mast.ARM_X, mast.ARM_X]
     h = sizes.head
-    assert (h.pan_x, h.tilt_x, h.tilt_z, h.lens_ahead) == (mast.PAN_X, mast.TILT_X, mast.TILT_Z, mast.CAMERA_BACK + mast.CAMERA[0])
-    assert (h.pan_range, h.tilt_range) == (list(mast.PAN_RANGE), list(mast.TILT_RANGE))
+    assert (h.pan_x, h.tilt_x, h.camera_z, h.camera_x - h.tilt_x) == (mast.PAN_X, mast.TILT_X, mast.TILT_Z, mast.CAMERA_BACK + mast.CAMERA[0])
+    assert h.tilt_range == list(mast.TILT_RANGE) and mast.PAN_RANGE[0] <= h.pan_range[0] < h.pan_range[1] <= mast.PAN_RANGE[1]

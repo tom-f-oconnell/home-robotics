@@ -10,15 +10,31 @@ from __future__ import annotations
 
 import numpy as np
 
+from ...own import sizes as own
 from . import sizes as S
 
 G = 9.81
 AXLE_X, TRAIL = S.AXIS_X / 1000, 0.035
 CASTER_Y, PIVOT_Z, STOP = S.CASTER_Y / 1000, S.SHAFT_Z / 1000, np.radians(4)
 TRACK = S.WHEEL_Y / 1000
+CARRIAGE_KG = 0.75  # plate, two rail blocks, belt block, screws
 WAYS = {"forwards": 0, "left": 90, "right": -90, "backwards": 180}
-REACH = 0.70  # m from the carriage's face to the hand, arm straight
-ARMS = {1: (3.2, 0.45), -1: (2.3, 0.0)}  # left and right: kg on the carriage, height of the post
+
+
+def arm_parts(s, way, lift, payload):
+    """[(kg, centre)] of what rides on a lift, from the sizes all our parts share (robot/own). s: "l" or "r"; way: degrees that the
+    straight arm points to, or None for folded."""
+    m, a = own.mass, own.arm
+    face = np.array([0, own.side(s) * S.CARRIAGE_FACE, S.CARRIAGE_Z0 + lift * S.TRAVEL]) / 1000
+    sh = np.array(own.shoulder(s, lift * S.TRAVEL)) / 1000
+    out = [(CARRIAGE_KG, face - np.array([0, own.side(s) * 0.02, 0])), (m.sensor_mount, face + np.array([0, own.side(s) * 0.01, 0]))]
+    if s == "l":
+        out.append((m.post, face + np.array([0, 0.03, own.post(s) / 2000])))
+    d = np.array([0.15, 0, 0]) if way is None else np.array([np.cos(np.radians(way)), np.sin(np.radians(way)), 0])
+    L1, L2, L3 = a.upper / 1000, a.fore / 1000, own.hand.tcp_z / 1000
+    for kg, at in ((m.upper_arm, L1 / 2), (m.forearm, L1 + L2 / 2), (m.wrist_4 + m.wrist_5, L1 + L2), (m.hand, L1 + L2 + 0.09), (payload, L1 + L2 + L3)):
+        out.append((kg, sh + d * at))
+    return out
 
 
 def parts(plates=S.PLATES):
@@ -58,14 +74,8 @@ def total(items):
 def robot(way=None, plates=S.PLATES, payload=1.5, lift=1.0):
     """(kg, centre of mass). way: degrees both arms point to, at the top of the lifts; None: folded and low, for driving."""
     items = list(parts(plates).values())
-    z = (S.CARRIAGE_Z0 + lift * S.TRAVEL) / 1000 if way is not None else 0.45
-    for side, (kg, post) in ARMS.items():
-        root = np.array([0, side * S.CARRIAGE_FACE / 1000, z + post])
-        d = np.array([np.cos(np.radians(way)), np.sin(np.radians(way)), 0]) if way is not None else np.array([0.15, 0, 0])
-        items.append((kg * 0.55, root + 0.05 * np.array([0, side, 0])))
-        items.append((kg * 0.45, root + d * REACH * (0.55 if way is not None else 1)))
-        if way is not None:
-            items.append((payload, root + d * REACH))
+    for side in "lr":
+        items += arm_parts(side, way, lift if way is not None else 0.15, payload if way is not None else 0.0)
     return total(items)
 
 

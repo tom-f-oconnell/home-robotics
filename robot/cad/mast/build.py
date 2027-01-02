@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import numpy as np
-from build123d import Compound, Cone, ExportDXF, Pos, Rot, Unit, export_step
+from build123d import Compound, Cone, ExportDXF, Pos, Rot, Unit, export_step, export_stl
 from cad_build import checks
 from cad_build.flat import Flat
 from cad_build.geom import box, cyl_x, cyl_y, cyl_z, reframe, rod
@@ -37,7 +37,7 @@ KFL_BOLTS = 45.0  # KFL000 flange bearing, 10 mm bore
 WHEEL_PLATE = (-75.6, 26.0, 56.0, 175.0)  # x and z
 BLOCK_Y = (184.6, 210.0)  # the axle's clamp, 1 x 2 in bar
 BLOCK_Z1 = 144.0
-WHEEL_BOLTS = [(-20.0, 160.0), (S.CROSS_X[0], 160.0), (S.CROSS_X[0], 130.0)]  # two in the rail's slot, one into the front beam's end
+WHEEL_BOLTS = [(-20.0, 160.0), (S.CROSS_X[0], 160.0), (S.CROSS_X[0], 130.0)]  # one in the rail's slot; the other two go into the front beam's end, the upper one through the rail
 CLAMP_BOLTS = [(-17.0, 125.0), (17.0, 125.0)]
 
 
@@ -90,6 +90,12 @@ def sink(shape, axis, face, at, r_hole, r_head, sign, mirror=1):
         else:
             shape -= Pos(u, face + sign * (d / 2 - 0.1), z) * Rot(-90 if sign > 0 else 90, 0, 0) * c
     return shape
+
+
+def off(shape, name, at):
+    """The stood-up plate at x = `at` without its cut-off corners."""
+    y, z0, z1 = corners(name)
+    return shape - box(at - 1, at + T + 1, -100, y, z0, z1) - box(at - 1, at + T + 1, -y, 100, z0, z1)
 
 
 # ---------------------------------------------------------------------- bought profile
@@ -204,15 +210,11 @@ def parts(lifts=(0.0, 0.0), plates_on=S.PLATES, pan=0.0, tilt=0.0):
     # foot
     f, _, ax, at, sunk, _ = p["foot_back"]
     s = stand(f, ax, at)
-    for k in (1, -1):
-        a, b = sorted((k * HALF, k * 100))
-        s -= box(at - 1, at + T + 1, a, b, S.FOOT_STEP, 300)
+    s = off(s, "foot_back", at)
     add("foot plate, back", sink(s, "x", at, sunk, M8 / 2, RING["M8"], 1), "plate", "mast")
     f, _, ax, at, _, _ = p["foot_front"]
     s = stand(f, ax, at)
-    for k in (1, -1):
-        a, b = sorted((k * HALF, k * 100))
-        s -= box(at - 1, at + T + 1, a, b, S.FOOT_STEP, 300)
+    s = off(s, "foot_back", at)
     add("foot plate, front", s, "plate", "mast")
     add("spacer", cyl_x(6, -HALF, HALF, *SPACER) - cyl_x(3.3, -50, 50, *SPACER), "make", "mast")
     for y, z in TUBE_BOLTS:
@@ -248,9 +250,7 @@ def parts(lifts=(0.0, 0.0), plates_on=S.PLATES, pan=0.0, tilt=0.0):
     f, _, ax, ats, _, _ = p["top_plate"]
     for at, n in zip(ats, ("back", "front")):
         s = stand(f, ax, at)
-        for k in (1, -1):
-            a, b = sorted((k * HALF, k * 100))
-            s -= box(at - 1, at + T + 1, a, b, 1700, TOP_STEP)
+        s = off(s, "top_plate", at)
         add(f"top plate, {n}", s, "plate", "mast")
     for y, z in TOP_BOLTS:
         add(f"top bolt {y:+.0f}", cyl_x(3.95, -HALF - T - 7, HALF + T + 9, y, z), "screw", "mast")
@@ -299,10 +299,13 @@ def parts(lifts=(0.0, 0.0), plates_on=S.PLATES, pan=0.0, tilt=0.0):
         add(f"{name} board", box(x0, x1, y0, y1, z1, z1 + ply), "wood", "electronics")
     for name, (board, x, y, size) in e["things"].items():
         add(name, box(x - size[0] / 2, x + size[0] / 2, y - size[1] / 2, y + size[1] / 2, z1 + ply, z1 + ply + size[2]), "box", "electronics")
+    # safety parts on the mast's back: a stop button within an adult's reach, and the light with its buzzer above the arms' carriages
+    add("stop button", box(-HALF - 62, -HALF, -34, 34, 1020, 1090) + cyl_x(20, -HALF - 85, -HALF - 62, 0, 1055), "stop", "safety")
+    add("light and buzzer", box(-HALF - T - 75, -HALF - T - 7.2, -28, 28, 1690, 1840) - box(-HALF - 30, 0, -40, 40, 1740, 1900), "stop", "safety")
     return out
 
 
-THROUGH_ROOF = {"mast", "rail left", "rail right", "belt left", "belt right", "strut left", "strut right", "rod ends left", "rod ends right", "struts' bracket",
+THROUGH_ROOF = {"stop button", "light and buzzer", "mast", "rail left", "rail right", "belt left", "belt right", "strut left", "strut right", "rod ends left", "rod ends right", "struts' bracket",
                 "top plate, back", "top plate, front", "idler left", "idler right", "idler bolt left", "idler bolt right", "strut top washer +1", "strut top washer -1",
                 *[f"top {k} {y}" for k in ("bolt", "sleeve") for y in ("+13", "-13")]}
 
@@ -345,9 +348,90 @@ def check():
     assert lowest >= 49.9, lowest
 
 
-if __name__ == "__main__":
+def cut_shape(name):
+    """The outline to cut, corners off, lying flat with its lower left corner at 0."""
+    f, _, _, _, _, note = plates()[name]
+    s = Pos(-f.x0, -f.y0, -f.z) * f.solid()
+    w, h = f.size
+    cut = corners(name)
+    if cut:
+        (x, z0, z1) = cut
+        s -= box(-1, x - f.x0 if x < 0 else 0, z0 - f.y0, z1 - f.y0, -1, 20) + box(-x - f.x0, w + 1, z0 - f.y0, z1 - f.y0, -1, 20)
+    return s
+
+
+def corners(name):
+    """(y where the cut-off corner starts, from z, to z) for the plates that aren't rectangles."""
+    return {"foot_back": (-HALF, S.FOOT_STEP, 300), "foot_front": (-HALF, S.FOOT_STEP, 300), "top_plate": (-HALF, 1700, TOP_STEP)}.get(name)
+
+
+def weight(p):
+    """kg of a part that we make or buy as bar, from its volume."""
+    steel = p.kind in ("rail", "steel", "screw", "weight")
+    return p.shape.volume * {"print": 1.27e-6, "wood": 6.8e-7}.get(p.kind, 7.85e-6 if steel else 2.7e-6)
+
+
+def cut_list():
+    """[(what, from what stock, how many, size, what to do)], mm"""
+    strut_bar = strut(1)[2] - 2 * 30
+    hanger = (S.CROSS_X[0] - 15) - (S.CROSS_X[1] + 15) + 2 * (S.RAIL_Z1 - 2 - S.FOOT_Z0) - 4 * S.HANGER_T
+    rows = [
+        ("Side rail", "3030 T-slot bar, 500 mm", 2, f"{S.RAIL_L:.0f}, uncut", f"9 mm holes right through, side to side, 15 mm up: {S.RAIL_X1 - S.CROSS_X[0]:.1f}, {S.RAIL_X1 - S.CROSS_X[1]:.0f} and {S.RAIL_X1 - S.CROSS_X[2]:.0f} mm from the front end"),
+        ("Middle and rear beam", "3030 T-slot bar, 500 mm", 2, f"{S.CROSS_L:.0f}", "tap both ends M8, 25 deep"),
+        ("Front beam", "3060 T-slot bar, 500 mm", 1, f"{S.CROSS_L:.0f}", "tap both holes of both ends M8, 25 deep"),
+        ("Rear axle's beam", "3060 T-slot bar, 500 mm", 1, "456", "see rear_axle"),
+        ("Mast", "3 x 3 x 1/8 in square tube, 6 ft", 1, f"{S.TUBE_Z1 - S.TUBE_Z0:.0f}", "holes for the plates: drill through the plates; M4 threads for the rails: drill through the rails"),
+        ("Struts' bracket", "the mast's offcut", 1, "60", "saw in half along its length, one U is enough; 6.6 mm hole through both sides, 24.9 mm from the base and in the middle"),
+        ("Strut", "2020 T-slot bar, 600 mm", 2, f"{strut_bar:.0f}", "tap both ends M6, 25 deep"),
+        ("Linear rail HGR15", "1,700 or 1,800 mm", 2, f"{S.MRAIL_Z1 - S.MRAIL_Z0:.0f}", "abrasive disc; take the same amount off both"),
+        ("Axle clamp", "1 x 2 in 6061 bar", 2, f"{BLOCK_Z1 - WHEEL_PLATE[2]:.0f}", "axle hole to your motor, 28 mm from the bottom; saw a slit from the bottom into it; 6.6 mm hole across below the axle; M8 threads for the plate"),
+        ("Belt block", "5/8 x 1-1/4 in 6061 bar", 2, "60", "two M5 threads and two M4 threads"),
+        ("Hanger", "1/8 x 1-1/2 in steel bar, 3 ft", 2, f"{hanger:.0f}", f"bend to a U, {(S.CROSS_X[0] - 15) - (S.CROSS_X[1] + 15):.0f} wide and {S.RAIL_Z1 - 2 - S.FOOT_Z0:.0f} high outside"),
+        ("Foot sleeve", "12 mm tube, 8.4 mm or more inside", 6, f"{S.TUBE - 2 * S.WALL:.1f}", "file to length so that it just slides into the mast"),
+        ("Foot spacer", "12 mm tube", 1, f"{S.TUBE:.1f}", ""),
+        ("Wheel plate's spacer", "16 mm tube, 8.4 mm inside", 2, "30", ""),
+        ("Lift shaft", "10 mm ground steel rod", 2, "82", ""),
+        ("Boards", "9 mm plywood", 1, "132 x 410, two of 102 x 78, 177 x 276", "front, rear, battery floor"),
+    ]
+    for name, (f, n, _, _, _, note) in plates().items():
+        w, h = f.size
+        rows.append((name.replace("_", " ").capitalize(), "1/4 in 6061 plate", n, f"{w:.1f} x {h:.1f}", note))
+    return rows
+
+
+def write():
+    OUT.mkdir(exist_ok=True)
+    for name in plates():
+        dxf = ExportDXF(unit=Unit.MM)
+        dxf.add_shape(cut_shape(name).faces().sort_by(lambda s: s.center().Z)[0])
+        dxf.write(str(OUT / f"{name}.dxf"))
+    for name, shape in (("head_socket", head.socket()), ("head_neck", head.neck()), ("camera_yoke", Rot(0, 90, 0) * head.yoke()), ("belt_clamp", belt_clamp())):
+        b = shape.bounding_box()
+        export_stl(Pos(0, 0, -b.min.Z) * shape, str(OUT / f"{name}.stl"), 0.05, 0.3)
+    export_step(Compound(children=[Compound(children=i.shape.solids(), label=i.name) for i in parts((600, 200))]), str(HERE / "mast.step"))
+
+
+def belt_clamp():
+    """Printed toothed jaw, teeth up, 26 mm of belt: HTD 5M teeth are about 2.06 mm high and 3 mm wide, every 5 mm."""
+    s = box(0, 26, 0, 26, 0, 4) + box(0, 1.4, 0, 26, 4, 7.4) + box(15, 26, 0, 26, 4, 7.4)
+    for k in range(6):
+        s -= cyl_x(1.6, 1.4, 13, 0.5 + 5 * k, 4.0)
+    return s - cyl_z(2.2, -1, 9, 19, 13)
+
+
+def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pictures", action="store_true")
     a = ap.parse_args()
     check()
-    print('fit: nothing touches')
+    print("fit: nothing touches, with the lifts at both ends, the head turned every way and the rear axle swung")
+    for row in cut_list():
+        print(" | ".join(str(c) for c in row))
+    write()
+    if a.pictures:
+        from . import pictures
+        pictures.main()
+
+
+if __name__ == "__main__":
+    main()
