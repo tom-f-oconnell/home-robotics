@@ -28,6 +28,7 @@ PROXIES = (
     "things on the counter are plain shapes of ordinary sizes and weights",
 )
 N_RAGS = 4
+CABINET = 0.02  # m: the cabinet's front lies this far behind the top's edge. The base and its cover are low: they would meet the cabinet, not the top
 STAND = (0.050, 0.13)  # m, half: the stand for the box of fresh rags
 RAGS = tuple(f"rag_{i + 1}" for i in range(N_RAGS))
 SIDE = dict(left=(-1.2, -sink.SINK_X), right=(sink.SINK_X, 1.2))  # the two stretches of counter beside the sink
@@ -200,7 +201,7 @@ class Tally:
 def setup(seed, run_dir=None, extra=None):
     """extra: more furniture in the same room, as sim/dusting/damp.py has it: dict(xml, footprints, entries, loose, start)."""
     lay, extra = layout(seed), extra or {}
-    env = SimpleEnv(build(lay, extra.get("xml", "")), start=lay["start"], seed=seed, robot_parts=[cloth.used_tub], footprints=[Rect((0, 1.0), (1.2, 1.0)), Rect((0, 1.63), (2.2, 1.0)), Rect(lay["hamper"][:2], (0.20, 0.17)), Rect(lay["rag_box"][:2], STAND), *extra.get("footprints", ())])
+    env = SimpleEnv(build(lay, extra.get("xml", "")), start=lay["start"], seed=seed, robot_parts=[cloth.used_tub], footprints=[Rect((0, 1.0 + CABINET / 2), (1.2, 1.0 - CABINET / 2)), Rect((0, 1.63), (2.2, 1.0)), Rect(lay["hamper"][:2], (0.20, 0.17)), Rect(lay["rag_box"][:2], STAND), *extra.get("footprints", ())])
     q = env.model.joint("tap_lever").qposadr[0]
 
     def flow():
