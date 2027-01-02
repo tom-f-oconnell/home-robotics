@@ -95,6 +95,8 @@ def test_the_wand_is_found_in_its_holder(robot):
     w.place("cat_wand", p + [0.02, 0.12, 0], R)
     w.finders["cat_wand"] = WandFinder(w, "cat_wand", "wand_cup")
     w.marks().calibrate()
+    w.b.since = max(w.b.since, 1.0)
+    assert w.arrived()  # its own place first, as find_by_camera does: the wand's place on the map is no better than that
     aim_head(w, w.pose("cat_wand")[0] + [0, 0, 0.45])
     assert w.miss("cat_wand")[0] > 80
     assert w.look("cat_wand", turn=False)["cat_wand"]
@@ -148,9 +150,9 @@ def test_the_held_rods_turn_is_worked_out_over_several_pictures():
             now["believed"] = c, H
         now["hand"] = c, H
         ax = (H @ rot_about([0, 1.0, 0], 0.30))[:, 2]
-        f = Frame(np.full((360, 640, 3), 150, np.uint8), np.zeros((360, 640)), 257.0, cam, look)
+        f = Frame(np.full((720, 1280, 3), 150, np.uint8), np.zeros((720, 1280)), 514.0, cam, look)
         a, b = f.project(c + np.outer([0.3, 1.0], ax)).round().astype(int).tolist()
-        cv2.line(f.rgb, a, b, (38, 89, 191), 2)
+        cv2.line(f.rgb, a, b, (38, 89, 191), 4)
         used += w._rod(f)
     p, R = now["believed"]
     assert used >= 8 and np.degrees(np.arccos(R[:, 2] @ ax)) < 3.0
@@ -181,11 +183,11 @@ def test_a_big_turn_of_the_held_rod_is_found_by_a_survey(turned, lean):
         now["hand"] = c, H
         if k == 0:
             now["believed"] = c, H
-            w._rod(Frame(np.full((360, 640, 3), 150, np.uint8), np.zeros((360, 640)), 257.0, cam, look))
+            w._rod(Frame(np.full((720, 1280, 3), 150, np.uint8), np.zeros((720, 1280)), 514.0, cam, look))
         ax = H @ w._turned(np.radians(turned), np.radians(lean))[1][:, 2]
-        f = Frame(np.full((360, 640, 3), 150, np.uint8), np.zeros((360, 640)), 257.0, cam, look)
+        f = Frame(np.full((720, 1280, 3), 150, np.uint8), np.zeros((720, 1280)), 514.0, cam, look)
         a, b = f.project(c + np.outer([0.3, 1.0], ax)).round().astype(int).tolist()
-        cv2.line(f.rgb, a, b, (38, 89, 191), 2)
+        cv2.line(f.rgb, a, b, (38, 89, 191), 4)
         w._rod(f)
     assert w.survey() and np.degrees(np.arccos(min(1.0, now["believed"][1][:, 2] @ ax))) < 4.0
 
