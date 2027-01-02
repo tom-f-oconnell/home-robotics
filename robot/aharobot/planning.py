@@ -189,6 +189,10 @@ class ArmPlanner:
             return out
         return path
 
+    def _own(self, pair):
+        """Both are parts of the robot, neither is what it holds."""
+        return all(self.group[b] != 2 and b in self.robot for b in pair)
+
     def _plan(self, side, q_goal, q_start, held):
         t0 = time.time()
         q_goal = np.asarray(q_goal, float)
@@ -205,16 +209,20 @@ class ArmPlanner:
             # the counter, an item standing on it), but no closer
             ends = {}
             Rs = []
+            deep = {}
             for q in (q_start, q_goal):
                 for k, dist in self.distances(q).items():
+                    # an end pose where it touches itself is refused, unless it stands like that already
+                    if q is q_goal and dist < 0 and dist < ends.get(k, 9.0) - 1e-4 and self._own(k):
+                        deep[k] = dist
                     ends[k] = min(dist, ends.get(k, 9.0))
                 Rs.append(g.tcp_pose(self.pm, self.pd, side)[1])
-            deep = {k: v for k, v in ends.items() if v < -0.012}
+            deep.update({k: v for k, v in ends.items() if v < -0.012})
             if deep:
                 self.last["why"] = "end pose hits: " + ", ".join(
                     f"{self.m.body(a).name}/{self.m.body(b).name} {-1000 * v:.0f} mm" for (a, b), v in deep.items())
                 break
-            own = {k for k in ends if all(self.group[b] != 2 and b in self.robot for b in k)}  # its own parts come no nearer than they start or end
+            own = {k for k in ends if self._own(k)}  # its own parts come no nearer than they start or end
             self.allow = {k: min(clearance, v - (0.0003 if k in own else 0.001)) for k, v in ends.items()}
             if limit_turn:
                 self.turn_ends, self.turn_max = Rs, _angle(*Rs) + EXTRA_TURN
