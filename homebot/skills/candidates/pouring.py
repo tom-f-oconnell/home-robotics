@@ -537,7 +537,8 @@ def turn_knob(ctx, control, deg, hand="right", stroke=90.0):
         r.move_hands({hand: _behind((p, _hand(yaw, np.radians(s0))), 0.0)}, 0.7, steps=3)
         r.close_gripper(hand)
         R0 = r.tcp_pose(hand)[1]
-        r.roll_hand(hand, np.radians(step), 1.5)
+        for s in np.linspace(s0, s0 + step, 7)[1:]:  # the wrist's last motor sits beside the fingers: the whole arm has to go with it, or the fingers swing off the knob
+            r.move_hands({hand: (p, _hand(yaw, np.radians(s)))}, 0.25, steps=1, correct=0)
         r.wait(0.2)
         if _eyes(ctx):  # the knob goes with the hand
             o = r.tcp_pose(hand)[1][:, 1]
