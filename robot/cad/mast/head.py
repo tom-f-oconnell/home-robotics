@@ -53,8 +53,8 @@ def neck():
         s -= cyl_z(1.7, z0 - 1, z0 + 6, S.PAN_X + 7 * math.cos(a), 7 * math.sin(a))
     back = TX + S.SERVO_AXIS - L
     wide = H / 2 + GAP + 3.5
-    s += box(-15, 70, -wide, wide, 1866, top)
-    s += box(back - 6, 64, -wide, wide, top - 1, TZ + W / 2 + 0.5)
+    s += box(-15, TX - 15, -wide, wide, 1866, top)
+    s += box(back - 6, TX - 17, -wide, wide, top - 1, TZ + W / 2 + 0.5)
     s -= box(back - GAP, 200, -H / 2 - GAP, H / 2 + GAP, top, TZ + 30)
     s -= cyl_z(11.5, z0 + 5, 1900, S.PAN_X, 0)
     for y in (-10, 10):

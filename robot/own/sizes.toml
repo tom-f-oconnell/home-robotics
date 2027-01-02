@@ -17,15 +17,18 @@ rear_x = { v = -502.0, by = "base", why = "end of the frame; the pivoting axle's
 half_width = { v = 275.0, by = "base", why = "outside of the tyres" }
 deck_z = { v = 175.0, by = "base", why = "top of the frame" }
 wheel = { v = [168.0, 50.0, 250.0], by = "base", why = "diameter, width, distance of its middle from the robot's middle" }
+casters = { v = [-548.35, 176.5], by = "base", why = "x and +-y of the two swivels on the pivoting rear axle; its shaft is 209.35 mm up. robot/cad/rear_axle" }
+cover = { v = [[105.0, 300.0], [-598.0, 300.0], [-672.0, 217.0]], by = "base", why = "x and +-y of the cover's corners, front to back; skirts up to 205, gable roof from x -76 back with its ridge at 545. robot/cad/mast/cover.py" }
 
 [head]
-pan_x = { v = 0.0, by = "base", why = "first guess: the pan servo sits in the top of the mast" }
-camera_x = { v = 50.0, by = "base", why = "first guess: the colour lens, looking level straight ahead" }
-camera_z = { v = 1870.0, by = "base", why = "first guess" }
-tilt_x = { v = 50.0, by = "base", why = "first guess: the tilt axis runs through the lens" }
-height = { v = 1920.0, by = "base", why = "top of the robot with the lifts down" }
-pan_range = { v = [-90.0, 90.0], by = "base", why = "as the chores use it" }
+pan_x = { v = 2.0, by = "base", why = "PAN_X in robot/cad/mast/sizes.py: the pan servo sits inside the top of the mast" }
+camera_x = { v = 142.0, by = "base", why = "the colour lens, looking level straight ahead. It sits 56 mm in front of the tilt axis, and has to: a camera over the mast couldn't look down" }
+camera_z = { v = 1890.0, by = "base", why = "the same" }
+tilt_x = { v = 86.0, by = "base", why = "the tilt axis, at camera_z; robot/cad/mast/head.py turns everything" }
+height = { v = 1917.0, by = "base", why = "top of the camera, looking level; 1,940 looking 30 degrees up" }
+pan_range = { v = [-90.0, 90.0], by = "base", why = "as the chores use it; clear of the mast to 100. With the left lift high, its post is in the way beyond about 40 to the left" }
 tilt_down = { v = 55.0, by = "model", why = "where joint_head_tilt reads 0: the camera looks this far down, at a counter. Stored poses count on it" }
+tilt_range = { v = [-75.0, 30.0], by = "base", why = "from looking level, up is positive; clear of the mast at every pan" }
 
 [arm]
 sensor_out = { v = 19.9, by = "arms", why = "touch sensors between carriage and arm: robot/cad/arm_sensor.py" }
@@ -74,7 +77,7 @@ hand_body = { v = [150.0, 62.0, 90.0], by = "hands", why = "across the fingers' 
 
 [mass]
 # What the simulated robot weighs. The sum on a carriage has to stay below the base's 2.3 kg right and 3.2 kg left (robot/cad/mast/requirements.md)
-carriage = { v = 0.9, by = "base", why = "plate, two rail blocks, belt clamp: from sizes" }
+carriage = { v = 0.75, by = "base", why = "plate, two rail blocks, belt block and screws, robot/cad/mast/tipping.py" }
 sensor_mount = { v = 0.3, by = "arms", why = "robot/cad/arm_sensor.py" }
 post = { v = 0.9, by = "arms", why = "two 1 in square tubes, 24 in long" }
 upper_arm = { v = 0.80, by = "arms", why = "budget: 4 servos of 55 g, 0.2 kg of profile, prints, bearings" }
@@ -84,3 +87,5 @@ wrist_5 = { v = 0.08, by = "arms", why = "the same" }
 hand = { v = 0.28, by = "hands", why = "budget, with the camera, markers and both fingers. Each 100 g more costs the wrist 0.11 N·m" }
 finger = { v = 0.045, by = "hands", why = "each, part of the hand's" }
 head = { v = 0.30, by = "base", why = "OAK-D 115 g, two servos, bracket" }
+base = { v = 61.6, by = "base", why = "everything but arms, carriages and head: robot/cad/mast/tipping.py lists it part by part. 9.1 of it are weight plates, 9.6 the battery" }
+base_centre = { v = [-212.0, 0.0, 329.0], by = "base", why = "its centre of mass, lifts not counted" }

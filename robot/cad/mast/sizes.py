@@ -32,7 +32,7 @@ SHAFT_Z = RAIL_Z1 + T + 28.0  # a 1/4 in plate and a pillow block on top of the 
 BATTERY = (168.0, 260.0, 210.0)  # as it stands: x, y, z
 BATTERY_X1 = -222.0  # its front
 BATTERY_Z0 = 62.2
-PLATE_D, PLATE_T, PLATE_KG, PLATES = 158.8, 20.3, 2.268, 2  # two are enough, there is room for four
+PLATE_D, PLATE_T, PLATE_KG, PLATES = 158.8, 20.3, 2.268, 4  # with two it falls 2 degrees sooner
 PLATE_X = -288.0
 PLATE_Z = 160.0  # their bolts go into the rails' inner slots
 HANGER_Y, HANGER_W, HANGER_T = 100.0, 38.1, 3.2  # two U-shaped hangers of 1/8 x 1-1/2 in steel bar, front to back
@@ -85,15 +85,15 @@ SERVO = (45.3, 24.8, 34.0)  # length, width, and along its axis without horns; M
 SERVO_AXIS = 10.8  # from the nearer short end to the axis
 HORN_R, HORN_H = 10.0, 3.5
 PAN_X, PAN_Z0 = 2.0, 1770.0
-TILT_X, TILT_Z = 80.0, 1890.0  # the tilt axis, far enough forward that the camera can look down in front of the top plates
+TILT_X, TILT_Z = 86.0, 1890.0  # the tilt axis, far enough forward that the camera can look down in front of the top plates
 CAMERA = (33.0, 110.0, 54.5)  # OAK-D: deep, wide, high. Not in the data sheet's text: MEASURE YOURS
 CAMERA_BACK = 23.0  # from the tilt axis to the camera's back
 CAMERA_HOLES = 75.0  # two M4 on its back
-TILT_RANGE = (-65.0, 30.0)  # degrees, down and up
+TILT_RANGE = (-75.0, 30.0)  # degrees, down and up
 PAN_RANGE = (-100.0, 100.0)
 
 # --- cover: sprung skirts round the base, a gable roof behind the mast, and a hump over the two struts
 SKIRT_T, GIVE, SKIRT_Z0, EAVES, RIDGE = 4.0, 15.0, 25.0, 205.0, 545.0
-OUTLINE = ((105.0, 300.0), (-598.0, 300.0), (-671.0, 214.0))  # left half, front to back
+OUTLINE = ((105.0, 300.0), (-598.0, 300.0), (-672.0, 217.0))  # left half, front to back
 ROOF_FRONT = -76.0  # the roof starts behind the mast; in front of it only flat lids over the wheels
 LID_Z = 180.0

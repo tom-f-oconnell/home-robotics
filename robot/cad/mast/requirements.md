@@ -9,7 +9,7 @@ cut list of AhaRobot's base was used for these sizes.** Everything is calculated
 | --- | --- | --- |
 | Width with cover | at most 60 cm (24 in) | A 28 in door leaves about 66 cm: [safety plan](../../../docs/safety.md#parts) |
 | Turns in | a circle of at most 1.44 m, in a 1 m aisle | The same |
-| Height with the lifts down | at most 1.90 m | Ordinary doors are 2.03 m (80 in); what the chores were planned with |
+| Height with the lifts down | at most 1.95 m | Ordinary doors are 2.03 m (80 in); what the chores were planned with |
 | Thresholds | 1/2 in, and bevelled 3/4 in; higher is better | [Base rolling](../../../sim/base_rolling/README.md): bigger front wheels do more than anything else |
 | Air under the base | 50 mm | The same, with a tilted base |
 | Wheel force | 175 N (39 lbf) in all | Crossing a 1/2 in saddle at 0.18 m/s: [safety plan](../../../docs/safety.md#worst-case-how-hard-and-for-how-long) |
