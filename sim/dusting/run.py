@@ -27,6 +27,8 @@ def main(a):
     from homebot.home_objects import Home
     from homebot.scenes import SCENES
 
+    import failures  # on the path once the robot is loaded
+
     skills.load_candidates()
     spec = SCENES["dust_room"]
     ctx, env, _ = spec.setup(a.seed, None)
@@ -78,15 +80,21 @@ def main(a):
     rows = []
     for name, args in steps:
         t, t0 = time.time(), d.time
+        failures.step(name)
         r = run_skill(ctx, name, args)
         rows.append({"skill": name, "ok": r.ok, "failure": r.failure, "sim_s": round(d.time - t0, 1), "outputs": plain({k: v for k, v in r.outputs.items()}),
                      "checks": {c.name: [c.passed, plain(c.value)] for c in r.checks}})
         print(name, r.ok, r.failure, round(d.time - t0, 1), "s simulated,", round(time.time() - t), "s to run", r.outputs.get("traceback", ""), flush=True)
         if not r.ok and name == "pick_tool":
+            failures.note(r.failure, name, ["duster"])
             break
     final = {n: f(ctx) for n, f in spec.final_checks.items()} if hasattr(spec, "final_checks") else {n: f(ctx) for n, f in spec.checks.items()}
     for n, c in final.items():
         print(" ", n, c.passed, str(plain(c.value))[:600])
+    bad = [n for n, c in final.items() if not c.passed]
+    if bad and rows[0]["ok"]:
+        why = next((r["failure"] for r in rows if not r["ok"]), None)
+        failures.note(bad[0], "at the end", [], failed=bad, why=why)
     f = np.array(dust.forces or [0])
     press = {"median_n": round(float(np.median(f)), 2), "p95_n": round(float(np.percentile(f, 95)), 2), "peak_n": round(float(f.max()), 2)}
     print("  touched (first time s, most N):", {f"{k} by {b}": v for (k, b), v in bumps.items()})
@@ -94,6 +102,7 @@ def main(a):
     (a.out / f"dust_seed{a.seed}.json").write_text(json.dumps({"seed": a.seed, "robot_s": round(d.time, 1), "press": press, "steps": rows, "touched": {f"{k} by {b}": v for (k, b), v in bumps.items()},
                                                               "checks": {n: [c.passed, plain(c.value)] for n, c in final.items()}}, indent=1))
     np.savez_compressed(a.out / f"dust_seed{a.seed}.npz", seed=a.seed, t=[f[0] for f in frames], qpos=np.array([f[1] for f in frames]), done=np.array([f[2] for f in frames]))
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":
@@ -103,4 +112,4 @@ if __name__ == "__main__":
     ap.add_argument("--tops", nargs="*", default=["dresser", "tv_stand", "coffee_table", "bookcase_2", "bookcase_3", "bookcase_4", "bookcase_5", "bookcase_6"])
     ap.add_argument("--leave", action="store_true", help="move nothing: dust round everything")
     ap.add_argument("--every", type=float, default=0.25)
-    main(ap.parse_args())
+    sys.exit(main(ap.parse_args()))

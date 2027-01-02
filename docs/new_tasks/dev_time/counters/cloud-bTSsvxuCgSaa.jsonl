@@ -58,3 +58,11 @@
 {"t": "2027-01-02T00:59:29Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d3e54b9e-22626", "step": "exact", "wall_s": 220.0, "cpu_s": 218.0, "exit": 0}
 {"t": "2027-01-02T00:59:31Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d3e54ba1-22630", "step": "exact", "wall_s": 222.4, "cpu_s": 220.6, "exit": 0}
 {"t": "2027-01-02T00:59:42Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d3e54b9d-22625", "step": "exact", "wall_s": 233.2, "cpu_s": 231.3, "exit": 0}
+{"t": "2027-01-02T01:00:57Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d3e9fea2-22825", "step": "exact", "label": "empty_tub", "machine": "cloud", "cores": 4, "threads": 4, "load": 0.8}
+{"t": "2027-01-02T01:00:57Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d3e9fea2-22821", "step": "exact", "label": "empty_tub", "machine": "cloud", "cores": 4, "threads": 4, "load": 0.8}
+{"t": "2027-01-02T01:00:57Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d3e9fea2-22826", "step": "exact", "label": "empty_tub", "machine": "cloud", "cores": 4, "threads": 4, "load": 0.8}
+{"t": "2027-01-02T01:00:57Z", "kind": "run_start", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d3e9fea3-22828", "step": "exact", "label": "empty_tub", "machine": "cloud", "cores": 4, "threads": 4, "load": 0.8}
+{"t": "2027-01-02T01:00:58Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d3e9fea2-22826", "step": "exact", "wall_s": 1.1, "cpu_s": 0.9, "exit": 1}
+{"t": "2027-01-02T01:00:58Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d3e9fea2-22825", "step": "exact", "wall_s": 1.1, "cpu_s": 0.9, "exit": 1}
+{"t": "2027-01-02T01:00:58Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d3e9fea3-22828", "step": "exact", "wall_s": 1.1, "cpu_s": 0.9, "exit": 1}
+{"t": "2027-01-02T01:00:58Z", "kind": "run_end", "session": "session_01KkvQgw8VcwbTSsvxuCgSaa", "id": "1a2d3e9fea2-22821", "step": "exact", "wall_s": 1.2, "cpu_s": 0.9, "exit": 1}
