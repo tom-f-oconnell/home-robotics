@@ -448,3 +448,18 @@ def test_cords_stay_on_the_map_even_when_it_looks_for_any_way_on():
     assert (_no_joints(every, tall) & cords).any()
     left = _no_joints(every, tall, share)
     assert left[cords].all() and not left[strip].any() and not left[speck].any()
+
+
+@pytest.mark.parametrize("reach, close, right", [(True, 0.5, 1), (True, 0.0, 0), (False, 0.14, 0), (False, 0.5, 1)])
+def test_a_second_look_only_changes_an_answer_for_a_better_one(monkeypatch, reach, close, right):
+    """Its first answer for the sink is at 0; a second candidate at 1 scores `close` from close by. reach: whether it got a look at the first."""
+    import closer
+    from types import SimpleNamespace as N
+
+    spots = [things.Found("sink", np.array([3.0 * i, 0, 0.8]), np.full(3, 0.2), s, thing=i, alone=s) for i, s in enumerate((0.24, 0.10))]
+    at = []
+    e = N(b=None, pose=None, last="no way there", go=lambda pick, *a, **k: reach or at[-1] > 0)
+    monkeypatch.setattr(closer, "candidates", lambda *a: (at.append(i) or c for i, c in enumerate(spots)))
+    monkeypatch.setattr(closer, "from_close_by", lambda b, p, pos: [things.Found("sink", pos, np.full(3, 0.2), close if pos[0] > 1 else 0.05, also={"sink": 1})])
+    got = closer.look_again(e, spots, ["sink"], log=lambda s: None).get("sink", spots[0])
+    assert got.pos[0] == 3.0 * right

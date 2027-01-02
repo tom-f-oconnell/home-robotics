@@ -14,6 +14,7 @@ draws a map, keeps track of where it is on it, and then looks for the things its
 | `tighten.py` | Straightens the map if its parts don't agree, which happens in large homes: before giving up on openings, and after the drive |
 | `places.py` | Finding itself after being switched on in a home it has mapped, and keeping its place there |
 | `things.py` | Names for what stands in the home, from OWLv2, asked for by name and not trained on these things |
+| `closer.py` | A second look, from a good distance, at what it isn't sure of |
 | `shape.py`, `arrive.py` | On arrival: exactly where a thing of known shape stands and which way it faces, for a chore to start from |
 
 None of it reads anything from the simulator. A real robot needs the calls listed at the top of `explore.py`.
@@ -45,6 +46,13 @@ None of it reads anything from the simulator. A real robot needs the calls liste
   there would be a way if the low, small things on the map were gone, and which of them really has to go. It looks at that one from close by, picks it up and lays
   it on bare floor that the way doesn't need, at the nearest spot where it shuts nothing off: every place that the robot could get to with the thing gone must
   stay open, also behind it. The same for something that it has bumped into twice and can't see.
+- **Cords and socks are gone round.** When no way on is left, the robot takes some low marks on the map for floor: those that most near pictures don't show,
+  and the strip under a door from post to post. It used to take every thin thing for that, and drove over cords it had seen well. It also
+  plans with 5 cm more room round all that is loose, where there is such a way.
+- **It clears only what is worth it**: 1 m² of floor that it could then stand on, or 0.8 m of unseen floor edge.
+- **When unsure of an item it goes and looks again** (`closer.py`): up to three likely places for a name that has no answer or a weak one. It looks from about 1.5 m
+  off, 0.8 m for small things, with nothing tall in between. From a hand's width off, a dishwasher is a grey slab seen from above. Its first answer stands unless another
+  place turns out to be the thing.
 - **A thing's size helps to name it**: a dishwasher under a worktop is 0.86 m high and 0.6 m wide, a closed litter box about 0.5 m long. Each picture counts as
   one look: a handle or a corner in the same picture once pulled the clear look at the whole box down.
 - **After carrying something it finds itself again by the walls** (`Explorer.find_again`). Counting on the wheels alone once left it 2.7 degrees out,
