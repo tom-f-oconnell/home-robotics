@@ -147,11 +147,11 @@ class HandCheck:
         scene.set_cupboard_height(1.55, 0.28)
         self.n = n
 
-    def grips(self, m, d, k, shape, rims=(None,), margin=0.0):
+    def grips(self, m, d, k, shape, rims=(None,), margin=0.0, opens=(0.022,)):
         for j in range(self.n):
             P.put(self.m, self.d, j, *P.pose(m, d, j))
         mujoco.mj_forward(self.m, self.d)
-        return [q for rim in rims for q in P.clear_grips(self.m, self.d, self.hand, k, shape, rim=rim, margin=margin)]
+        return [q for rim in rims for q in P.clear_grips(self.m, self.d, self.hand, k, shape, rim=rim, margin=margin, opens=opens)]
 
     def easy(self, grips, k):
         """Of the grips() just found, those where the fingers can also close without meeting a wire, even if the hand is 4 mm too deep
@@ -227,6 +227,11 @@ def rise(dz) -> np.ndarray:
     return dz * Z - (min(dz, 0.10) / np.tan(np.radians(180 - P.STAND_TILT)) * Y if P.STAND_AT else 0.0)
 
 
+def beside(heading) -> np.ndarray:
+    """On its way in a bowl keeps this much further from the V that its rim will lean against, until the last 3 cm: a few degrees or mm off, it would catch on the V."""
+    return -0.008 * P.stand_frame(heading)[:, 0] if P.STAND_AT else np.zeros(3)
+
+
 def rims(depths) -> list:
     """More ways than usual to pinch a rim, for the little room in a stand: how deep the rim is between the pads (m), every 5 degrees round it, the hand leaning in steps of 10."""
     return [dict(n=72, depth=u, lean=tuple(range(-90, 91, 10))) for u in depths]
@@ -239,16 +244,27 @@ def take_out(ctrl, env, name, shape, notes, seed=0, kinds=("across", "rim", "foo
     stage = "no room for the hand"
     p, R = d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
     for margin in (0.006, 0.003, 0.0) if P.STAND_AT else (0.0,):  # the arm ends a few mm off, and a finger may land on the bowl or the stand
-        grips = env.check.grips(m, d, int(name[-1]), shape, rims((0.020, 0.014)) if P.STAND_AT else (None,), margin)
-        if len([q for q in grips if q[3] != "foot"]) >= 4:
-            break
+        for opens in ((0.022,), (0.032, 0.040)) if P.STAND_AT else ((0.022,),):  # the inner finger of a narrow hand soon meets the wall of a round bowl
+            grips = env.check.grips(m, d, int(name[-1]), shape, rims((0.020, 0.014)) if P.STAND_AT else (None,), margin, opens)
+            if len([q for q in grips if q[3] != "foot"]) >= (20 if P.STAND_AT and opens[0] < 0.03 else 4):
+                break
+        else:
+            continue
+        break
     # not the same again that has just failed, and rather one with room to close
     new = [q for q in grips if not any(np.linalg.norm(q[0] - f) < 0.015 and np.trace(q[1].T @ F) > 1 + 2 * np.cos(np.radians(12)) for f, F in env.failed.get(name, ()))]
     grips = new or grips
     easy = env.check.easy(grips, int(name[-1]))
     notes.append(f"{len(grips)} grips, {len(easy)} with room to close")
     found = grips
-    for kind, grips in [(k, easy if s else found) for k in kinds for s in ((1, 0) if k == "across" and easy else (0,))]:
+    at_rim = [q for q in found if not isinstance(q[3], str)]
+    sets = []
+    for k in kinds:
+        if k == "rim" and at_rim:  # one opening of the fingers after the other
+            sets += [(k, [q for q in at_rim if q[4] == o]) for o in sorted({q[4] for q in at_rim})]
+        else:
+            sets += [(k, easy)] * (k == "across" and bool(easy)) + [(k, found)]
+    for kind, grips in sets:
         mine = [q for q in grips if (q[3] if isinstance(q[3], str) else "rim") == kind]
         if kind != "foot":  # held by the rim a bowl can only be let go the right way up; held across, either way
             mine = [(q, Q @ F, a, how, o) for q, Q, a, how, o in mine for F in (np.eye(3), FLIP)
@@ -651,7 +667,9 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     seats = seats_in_stand(chk, k, shape, o, t, h, x, y) if P.STAND_AT else {}
     near = [t for t in seats if t > P.STAND_TILT - 3.5] if seed < 1 else []
     near = near or list(seats)  # let go much more upright than it rests, a bowl can roll out on a finger that sticks
-    for margin, t in [(mg, t) for mg in (0.008, 0.004) for t in (near if P.STAND_AT else (aim, aim - 7, aim + 7, aim - 14))]:  # a little further over or less, if the hand needs it
+    for opens, margin, t in [(o, mg, t) for o in (((0.022, 0.032), (0.032, 0.022))[seed % 2] if P.STAND_AT else (0.022,)) for mg in (0.008, 0.004) for t in (near if P.STAND_AT else (aim, aim - 7, aim + 7, aim - 14))]:  # a little further over or less, if the hand needs it
+        if ways and ways[0][4] != opens:
+            break  # the other opening of the fingers only if there's no way with this one, or on the next try
         R = P.attitude(t, h)
         if P.STAND_AT:
             for j in range(chk.n):
@@ -666,16 +684,16 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
             continue
         P.put(chk.m, chk.d, k, p, R)
         mujoco.mj_forward(chk.m, chk.d)
-        grips = [q for rim in (rims((0.020, 0.014) if seed else (0.020,)) if P.STAND_AT else [None]) for q in P.clear_grips(chk.m, chk.d, chk.hand, k, shape, margin=margin, rim=rim) if q[3] != "foot"]
+        grips = [q for rim in (rims((0.020, 0.014) if seed else (0.020,)) if P.STAND_AT else [None]) for q in P.clear_grips(chk.m, chk.d, chk.hand, k, shape, margin=margin, rim=rim, opens=(opens,)) if q[3] != "foot"]
         grips = [q for q in grips if (name, q[2], q[3]) not in env.no_way]  # held like that it had no way in
         if grips:
-            ways.append((t, p, R, grips))
+            ways.append((t, p, R, grips, opens))
             if not P.STAND_AT or margin == 0.004:
                 break
     p0, R0 = d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
     options, keep, which = [], [], []
     for way in ways:
-        t, p, R, grips = way
+        t, p, R, grips, _ = way
         for grip in grips:
             q, Q, *_, op = grip
             for F in (np.eye(3), FLIP):
@@ -745,7 +763,7 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
     g.drive_base(ctrl, *base, clear_y=clear, keep_out=al.chassis_blocked)
     for q, s in zip(qs[:5], (0.5, 1.0, 0.8, 0.6, 0.6)):
         fs.go(ctrl, q, s)
-    (grip, (t, p, R, grips), _), picked = which[opt // 2], qs
+    (grip, (t, p, R, grips, _), _), picked = which[opt // 2], qs
     miss = np.linalg.norm(g.tcp_pose(m, d, S)[0] - options[opt // 2][4][0])
     moved = np.linalg.norm(d.xpos[b] - p0)
     g.close_gripper(ctrl, S)
@@ -769,7 +787,7 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
             for a in np.arange(24) * np.pi / 12:
                 iR = P.attitude(t2, h) @ g.rot_about(Z, a)
                 there = seats[t2] if P.STAND_AT else p
-                poses = [g.tcp_for_item(rel, there + rise(dz), iR) for dz in (UP + 0.02, 0.10, 0.006)]
+                poses = [g.tcp_for_item(rel, there + rise(dz) + (beside(h) if dz > 0.03 else 0), iR) for dz in (UP + 0.02, 0.10, 0.006)]
                 if poses[-1][1][2, 2] < -P.STEEPEST:
                     options.append([*poses, (poses[-1][0] - 0.10 * poses[-1][1][:, 2], poses[-1][1])])
                     turned.append((there, iR))
@@ -813,17 +831,24 @@ def put_in(ctrl, env, name, shape, spot, notes, seed=0) -> str:
         mujoco.mj_copyData(d2, m, d)
         at, turn = g.tcp_pose(m, d, S)
         off, turn = at - options[opt][1][0], turn @ options[opt][1][1].T
-        q2, Q2 = g.tcp_for_item(g.grasp_transform(m, d, S, name), turned[opt][0] + 0.001 * Z, turned[opt][1])
-        goal = q2 - off, turn.T @ Q2
-        path = fs.follow(al.Controller(m, d2), d2, qs[1], goal)
+        path, now = [], g.grasp_transform(m, d, S, name)
+        for to in ([rise(0.03) + beside(h)] if P.STAND_AT else []) + [0.001 * Z]:
+            q2, Q2 = g.tcp_for_item(now, turned[opt][0] + to, turned[opt][1])
+            leg = fs.follow(al.Controller(m, d2), d2, path[-1] if path else qs[1], (q2 - off, turn.T @ Q2))
+            if not leg:
+                path = None
+                break
+            path, bend = path + leg, len(path)
         if path and any(fs.near_itself(ctrl, d2, q) for q in path):
             path = None
         free = room(ctrl, base, path[-1:]) if path else -1.0
         if free > 0.008 or again == last:
-            fs.go(ctrl, path[-1] if path else qs[2], 1.8)
+            if path and bend:
+                fs.go(ctrl, path[bend - 1], 1.5)
+            fs.go(ctrl, path[-1] if path else qs[2], 0.8 if path and bend else 1.8)
             notes.append(f"in: hand {1000 * np.linalg.norm(off):.0f} mm and {np.degrees(np.arccos(np.clip((np.trace(turn) - 1) / 2, -1, 1))):.0f} deg off above the rack, {f'corrected, {1000 * free:.0f} mm from the rack' if path else 'not corrected'}")
             was = P.tilt_of(d.xmat[b].reshape(3, 3)), 1000 * (d.xpos[b] - turned[opt][0])
-            there = np.linalg.norm(was[1]) < 14
+            there = np.linalg.norm(was[1]) < (26 if P.STAND_AT and again else 14)  # let go 14 to 26 mm short, 69 of 73 slid into the stand by themselves; but rather without
             if not there:
                 notes.append(f"in: {np.linalg.norm(was[1]):.0f} mm from its place, stopped by {touched(m, d, name)}")
             if there or not g.holding(m, d, S, name) or again == last and last == 4:
@@ -877,7 +902,7 @@ class Loader:
         try:
             for again in range(4):
                 stage = put_in(self.ctrl, self.env, name, self.shape, (P.STAND_TILT, STANDS[k][0], *P.stand_spot(self.shape, *STANDS[k])), notes, again)
-                if not stage.startswith(("plan pick", "not held", "no way in")):
+                if not stage.startswith(("plan pick", "not held", "no way in", "no grip")):
                     break
             uo.rest(self.ctrl, self.robot, "r")
         finally:
@@ -982,7 +1007,7 @@ def unload(robot, bowl, place, seed, hand="stock", counter_only=False, on_step=N
                     uo.rest(ctrl, robot, "r")
             for again in range(4 if place != "down" else 0):
                 stage = put_in(ctrl, env, f"bowl_{k}", shape, spot, notes, again)
-                if not stage.startswith(("plan pick", "not held", "no way in")):
+                if not stage.startswith(("plan pick", "not held", "no way in", "no grip")):
                     break
             uo.rest(ctrl, robot, "r")
             q, Rk = real(k)

@@ -131,6 +131,13 @@ def run_task(task: dict | str, seed: int = 0, run_dir: str | Path | None = None,
         from .app.feed import Feed
 
         feed = Feed(link, ctx, env, task["name"])
+        if link.only_stand_by:  # switched on to be driven by hand, with its arms out of the way of doors
+            control.say("Folding its arms")
+            run_skill(ctx, "tuck_arms", {})
+            if hasattr(ctx.robot, "fold_narrow"):
+                ctx.robot.fold_narrow()
+            feed.rest(False)
+            return {"task": task["name"], "success": True, "steps": [], "final_checks": [], "run_dir": str(run_dir)}
     steps_out = []
     aborted = ended = None
     check = getattr(getattr(ctx.robot, "ctrl", None), "self_check", None)

@@ -1145,14 +1145,14 @@ def pick_tool(ctx: Context, item: str, hand: str = "left", point: str = "side", 
             reach_from_above(ctx, {hand: pre})
         else:
             # in the arm shape that can go straight on from there: any other shape for the same pose may have to fold over on
-            # the way in, and the pitch robot once did, into the wall behind a mop
-            if sees(ctx):
-                want, skip = {hand: [pre, (p, R), up]}, item_bodies(ctx, item)
-                near = r.reachable_here(want, ignore=skip)
-                for start in [None] + ([near[hand][0]] if near else []) + r.arm_shapes(hand):
-                    shapes = r.reachable_here(want, straight_in=True, ignore=skip, **({} if start is None else {"start": {hand: start}}))
-                    if shapes:
-                        break
+            # the way in, and the pitch robot once did, into the wall behind a mop. A straight line there from the carry pose
+            # can sweep the hand through that wall too
+            want, skip = {hand: [pre, (p, R), up]}, item_bodies(ctx, item)
+            near = r.reachable_here(want, ignore=skip)
+            for start in [None] + ([near[hand][0]] if near else []) + r.arm_shapes(hand):
+                shapes = r.reachable_here(want, straight_in=True, ignore=skip, **({} if start is None else {"start": {hand: start}}))
+                if shapes:
+                    break
             if shapes is None or not r.arm_to(hand, shapes[hand][0]):
                 shapes = None
                 r.move_hands({hand: pre}, 2.0, steps=6)

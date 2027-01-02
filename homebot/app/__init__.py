@@ -7,7 +7,7 @@ def go_home(ctx, link) -> bool:
     from ..core import run_skill
     from ..skills.tidy import drive
 
-    run_skill(ctx, "tuck_arms", {})
+    run_skill(ctx, "tuck_arms", {"planned": True} if link.only_stand_by else {})
     fail = drive(ctx, link.dock, "home")
     if fail:
         link.alert("needs you", "It didn't find a clear way to its dock", "home")

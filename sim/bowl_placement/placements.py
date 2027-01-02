@@ -387,15 +387,15 @@ def touching(m, d, tol=0.001) -> bool:
 STEEPEST = 0.17  # the hand points at least 10 degrees down: level ones put the arm through the rack's wall
 
 
-def clear_grips(m, d, hand, k, shape, rim=None, margin=0.0) -> list:
+def clear_grips(m, d, hand, k, shape, rim=None, margin=0.0, opens=(0.022,)) -> list:
     """Grips the open hand reaches, straight in along its own axis from 10 cm out, touching nothing, also when it is
-    `margin` off to either finger's side. Steepest first."""
+    `margin` off to either finger's side. Steepest first. `opens`: how far each finger may be open round a rim (m)."""
     d2 = mujoco.MjData(m)
     mujoco.mj_copyData(d2, m, d)
     h2 = hb.Hand(m, d2)
     p, R = pose(m, d, k)
     rb, rt, h, w = items.ITEM_TYPES["bowl"].dims
-    cands = [(p + R @ q, R @ Q, a, b, o) for q, Q, a, b in rim_grips(shape, **(rim or {})) for o in (0.022,)]
+    cands = [(p + R @ q, R @ Q, a, b, o) for q, Q, a, b in rim_grips(shape, **(rim or {})) for o in opens]
     cands += [(*c, min(rb + 0.02, hand.max_open)) for c in foot_grips(p, R, rb)]
     if hand.max_open > rt + 0.004:
         cands += [(*c, hand.max_open) for c in across_grips(p, R, shape)]
