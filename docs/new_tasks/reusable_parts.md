@@ -49,7 +49,7 @@ For whoever develops a new task. Checked against the code on 2 January 2027. Aft
 
 | If you need | Use | How far to trust it |
 | --- | --- | --- |
-| A failure when the robot touches itself | [`self_check.py`](../../robot/aharobot/self_check.py), built in | Every chore with a `Controller`. Simplified shapes: it may call a near miss a touch |
+| A failure when the robot touches itself | [`self_check.py`](../../robot/aharobot/self_check.py), built in | Every chore with a `Controller`. Shapes within about 15 mm, mostly 2: it may call a near miss a touch |
 | To know what the robot pressed on | The same file, and `no_stray_contact` in homebot tasks | What the hand holds is only reported |
 | Why runs failed, in one form, with the motion | [`failures.py`](../../robot/aharobot/failures.py) | New |
 | Many layouts, stopped early, failures grouped and with clips | [`tools/batch.py`](../../tools/batch.py) | New |

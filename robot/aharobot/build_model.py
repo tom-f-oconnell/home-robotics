@@ -24,12 +24,14 @@ from __future__ import annotations
 
 import argparse
 import math
+import re
 import shutil
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
 import trimesh
+from scipy.spatial import ConvexHull, QhullError
 
 HERE = Path(__file__).resolve().parent
 
@@ -53,6 +55,7 @@ HEAD_SPEC = (STS3215_NM, 4.0, 20.0, 0.3, 0.02)
 
 VISUAL_TOLERANCE = 0.0005  # m, how far simplifying may move a visual mesh's surface
 FINGER_SLICES = 8
+HOLLOW, ARM_PIECES = "2346", 8  # arm parts whose collision shape is made of pieces (shoulder, upper arm, forearm, gripper base), and of how many
 
 # Collision boxes for base_link, from slicing the upstream mesh (min xyz, max xyz).
 BASE_BOXES = {
@@ -200,6 +203,68 @@ def finger_slices(mesh: trimesh.Trimesh, n: int):
     return hulls
 
 
+def pieces(mesh: trimesh.Trimesh, n: int = ARM_PIECES, lap: float = 0.001):
+    """Convex pieces that together follow a hollow part, as a list of meshes.
+
+    One hull round a bent or hollow part fills it in: 79 mm off the real surface at most on the shoulder part, 58 on the upper arm, 45 on the
+    gripper base, so the arm "touched itself" with 2 cm to spare. Here the part's surface points are cut along x, y or z, again and again, each
+    time where the hulls' total volume shrinks most. With 8 pieces, 99% of their surface is within 13 mm of the real one, and half within 2 mm.
+    """
+    pts = np.vstack([trimesh.sample.sample_surface(mesh, 15000, seed=0)[0], mesh.vertices])
+
+    def volume(p):
+        try:
+            return ConvexHull(p).volume
+        except QhullError:  # flat
+            return 0.0
+
+    def best_cut(p):
+        whole, best = volume(p), (0.0, None)
+        for ax in range(3):
+            for c in p[:, ax].min() + np.ptp(p[:, ax]) * np.linspace(0.06, 0.94, 23):
+                a, b = p[p[:, ax] < c + lap], p[p[:, ax] >= c - lap]
+                if min(len(a), len(b)) >= 20 and (gain := whole - volume(a) - volume(b)) > best[0]:
+                    best = (gain, (a, b))
+        return best
+
+    parts = [(pts, best_cut(pts))]
+    while len(parts) < n:
+        i = max(range(len(parts)), key=lambda i: parts[i][1][0])
+        if parts[i][1][1] is None:
+            break
+        parts += [(p, best_cut(p)) for p in parts.pop(i)[1][1]]
+    return [trimesh.convex.convex_hull(p) for p, _ in parts]
+
+
+def pieces_only():
+    """Cut the arm parts' collision shapes anew from the visual meshes, in the model files as they are: needs no upstream files."""
+    names = [f"link_{s}{k}" for s in "rl" for k in HOLLOW]
+    files = {}
+    for name in names:
+        for old in (HERE / "meshes/collision").glob(f"{name}*.stl"):
+            old.unlink()
+        files[name] = []
+        for k, h in enumerate(pieces(trimesh.load(HERE / f"meshes/visual/{name}.stl", force="mesh"))):
+            h.export(HERE / f"meshes/collision/{name}_{k}.stl")
+            files[name].append(f"{name}_{k}")
+    for model in (*HERE.glob("aharobot*.xml"), HERE / "aharobot.urdf"):
+        text = model.read_text()
+        for name in names:
+            geom = re.compile(rf'^ *<geom [^>]*mesh="{name}(?:_\d+)?_col"[^>]*>\n', re.M)
+            used = geom.search(text)  # the pitch arm has capsules for some parts
+            for pattern, new in (
+                (re.compile(rf'^ *<mesh name="{name}(?:_\d+)?_col"[^>]*>\n', re.M), lambda old, f: re.sub(rf"{name}(?:_\d+)?(?=_col|\.stl)", f, old)),
+                (geom, lambda old, f: re.sub(rf'"{name}(?:_\d+)?(?="|_col)', f'"{f}', old)),
+                (re.compile(rf"^    <collision>\n(?:(?!</collision>).)*collision/{name}(?:_\d+)?\.stl.*?</collision>\n", re.M | re.S), lambda old, f: re.sub(rf"{name}(?:_\d+)?(?=\.stl)", f, old)),
+            ):
+                found = list(pattern.finditer(text))
+                if found:
+                    put = "".join(new(found[0].group(0), f) for f in files[name]) if used or model.suffix == ".urdf" else ""
+                    text = text[: found[0].start()] + put + text[found[-1].end():]
+        model.write_text(text)
+        print("wrote", model)
+
+
 def build_meshes(upstream: Path, links):
     src = upstream / "astra_description" / "meshes"
     vis_dir = HERE / "meshes" / "visual"
@@ -220,6 +285,11 @@ def build_meshes(upstream: Path, links):
                 h.export(col_dir / f)
                 files.append(f)
             collision[name] = files
+        elif name[-1] in HOLLOW and name[:-1] in ("link_r", "link_l"):
+            collision[name] = []
+            for k, h in enumerate(pieces(mesh)):
+                h.export(col_dir / f"{name}_{k}.stl")
+                collision[name].append(f"{name}_{k}.stl")
         else:
             f = f"{name}.stl"
             mesh.convex_hull.export(col_dir / f)
@@ -504,8 +574,13 @@ def write_scene(path: Path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("upstream", type=Path, help="path to a clone of hilookas/Astra_Hardwares")
+    ap.add_argument("upstream", type=Path, nargs="?", help="path to a clone of hilookas/Astra_Hardwares")
+    ap.add_argument("--pieces-only", action="store_true", help="only cut the arm parts' collision shapes anew")
     args = ap.parse_args()
+    if args.pieces_only:
+        return pieces_only()
+    if not args.upstream:
+        ap.error("give the path of the upstream clone, or --pieces-only")
     links, joints = load_upstream(args.upstream)
     collision = build_meshes(args.upstream, links)
     write_urdf(links, joints, collision, HERE / "aharobot.urdf")

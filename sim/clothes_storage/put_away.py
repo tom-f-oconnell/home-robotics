@@ -157,7 +157,12 @@ def close_drawer(w, ctrl, i, tr):
     base, qs, _ = pl
     g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], CLEAR_Y, base[2], clear_y=None)
     g.close_gripper(ctrl, S, seconds=0.5)
-    ctrl.move_joints(S, qs[0], 2.5, transit=False)
+    if hasattr(w, "rest_left"):  # with two hands: also the arms clear of each other
+        import two_hands as th
+
+        th.swing(w, ctrl, qs[0], w.rest_left)
+    else:
+        ctrl.move_joints(S, qs[0], 2.5, transit=False)
     g.drive_base(ctrl, base[0], CLEAR_Y, base[2], clear_y=None)
     g.drive_base(ctrl, *base, clear_y=None)
     fs.go(ctrl, qs[1], 0.6)
@@ -325,6 +330,7 @@ def pull_out(w, ctrl, tr):
         if hook:
             fs.go(ctrl, qs[1], 0.8)
             fs.go(ctrl, qs[2], max(1.0, pull / 0.06))
+            fs.go(ctrl, qs[2] + 0.35 * (qs[1] - qs[2]), 0.6)  # let go of it first: lifted while it still pulled, the hand flung the fold off the table
         else:
             usual = w.m.geom_friction.copy()
             slippery(w, PRESS_FRICTION[0])
@@ -765,6 +771,7 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
     if two:
         import two_hands as th
 
+        rest = w.rest_left = w.d.qpos[ctrl.qadr["l" if S == "r" else "r"]].copy()
         both, st = th.plan(w, ctrl, spot, edges)
         if both is None:
             tr.notes.append(f"one hand, because with two: {st}")
@@ -785,6 +792,8 @@ def run(robot, seed, kind, on_step=None, hold=True, gripper=None, two=False, fro
     w = dr.World(seed, robot, kind, home, held=edge, gripper=gripper, lies=lies, shelf=shelf)
     w.reset(base=(0.0, CLEAR_Y, np.pi / 2))
     ctrl = al.Controller(w.m, w.d, on_step=on_step)
+    if both:
+        w.rest_left = rest
     ctrl.run(0.5)
     if not open_drawer(w, ctrl, spot.drawer, tr):
         return tr

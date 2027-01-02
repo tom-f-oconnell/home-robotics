@@ -143,8 +143,18 @@ Motor speed limits are the same as before. Simulated on `tall_onepost`, minutes 
 | Cat's wet food, layout 0 | 6.3 | 5.6 | 5.6 |
 
 These are with the arms where they were before the [touch sensors' mounts](../../docs/safety.md) moved them 15 to 20 mm outwards. In the new position, with the
-low-hand rule, layout 0 takes 18.3 min with exact positions and 34.5 min by camera (15 of 16 both times: one bowl finds no place in the rack), the shelves 18.3 min (8 of 9) and the cat's water and food 4.1 min. The bowl missing from the shelf had been gripped at
+low-hand rule, layout 0 takes 18.3 min with exact positions and 34.5 min by camera (15 of 16 both times: one bowl finds no way into the upper rack), the shelves 18.3 min (8 of 9) and the cat's water and food 4.1 min. The bowl missing from the shelf had been gripped at
 too steep a tilt. Since that was fixed, 47 of 47 dishes in 4 layouts reach the shelf.
+
+The bowl isn't the new arm position's doing: with the same code, old and new position each load 15 of 16 and 18 of 19 dishes in layouts 0 and 1, and both lose
+bowls. Turned over into the upper rack with mugs right behind its place, a bowl often leaves the hand around it no way in. A
+[printed stand in the lower rack](../../sim/bowl_placement/README.md) is meant to avoid that. Mugs also fell over now and then, as the wrist caught the rack's front wall
+when the hand pulled back; it now leaves upwards, the way it came in. It does so from the cutlery
+basket too, where pulling back with the fingers still inside bent the arm to within 2 mm of itself.
+
+**Room between the robot's own parts.** `plan_base`, `solve_base`, the arm planner and the poses for carrying dishes look for poses with at least 10 mm between an arm and the rest of the robot (`SELF_ROOM` and `self_gap` in
+`grasping.py`), and take less only if they find none. They also keep the gripper's base off the wrist's housing, which goes by the wrist's two angles (`wrist_gap`), as in `self_check.py`. With the arms' exact shapes the least was 10 mm in two
+dish loads (layouts 0 and 1: 16 of 16 and 18 of 19 dishes) and 36 mm in one unload (layout 2), and no part touched another. 10 mm is more than the 5 to 7 mm a hand is expected to be off before calibration.
 
 Part of the gain isn't overlap: the routes are shorter, and very small arm moves no longer take up to 20 s.
 
