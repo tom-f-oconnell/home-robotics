@@ -68,7 +68,7 @@ class Plan:
         self._v = np.zeros((2, 3))
         self.f6 = np.zeros(6)
         self.mount = os.environ.get("HOMEBOT_ARM_FEEL", "") == "mount"  # load cells where the arm is mounted, instead of switches under it
-        self._late = 0.0
+        self._late, self._busy = 0.0, False
         self._torque = {(s, i): [] for s in "rl" for i in (1, 2)}
         self._pushed = {(s, i): 0 for s in "rl" for i in (1, 2)}
         self._weighed, self._down = {"r": [], "l": []}, {"r": 0.0, "l": 0.0}
@@ -81,8 +81,9 @@ class Plan:
         if np.abs(d.ctrl[self.base]).max() > 0.002:
             self._told = d.time
         n = lim.HOLD_N if d.time - self._told > 0.3 else 0.0
-        self.m.dof_solimp[self.bd, :2] = 0.9999  # stiff: with the usual 0.9 it gives way by 4 mm/s under 100 N
-        self.m.dof_frictionloss[self.bd] = n, n, n * 0.24
+        m = self.m if self.ctrl.belief is None else self.ctrl.belief.m  # the real wheels, not those of the robot's own copy
+        m.dof_solimp[self.bd, :2] = 0.9999  # stiff: with the usual 0.9 it gives way by 4 mm/s under 100 N
+        m.dof_frictionloss[self.bd] = n, n, n * 0.24
 
     def _mount_feels(self):
         """The arm whose load cells read MOUNT_TRIP (or MOUNT_TRIP_SLOW) less than 0.3 to 1 s ago while it comes down, or None. What the arm's own movement adds
@@ -105,11 +106,13 @@ class Plan:
         On the robot that is the servos' current. Nothing shows when the push goes straight along the arm (sim/safety/side_feel.py)."""
         d = self.ctrl.d
         v = d.ctrl[self.base]
-        hit = False
+        hit, stands = False, np.abs(v).max() <= 0.002 and not self._busy
         for s in "rl":
             for i in (1, 2):
                 seen = self._torque[s, i]
                 now = float(d.qfrc_constraint[self.ctrl.dadr[s][i]])
+                if stands and len(seen) > 30 and abs(now - float(np.median(seen[-100:-30]))) > lim.SERVO_FEEL:
+                    seen.clear()  # the arm moved or put something down: without this the old reading stayed, and every later drive felt a touch
                 before = float(np.median(seen[-100:-30])) if len(seen) > 30 else now
                 if abs(now - before) > lim.SERVO_FEEL:
                     self._pushed[s, i] += 1  # twice in a row: a real servo doesn't show the knock of a first contact, which lasts a millisecond or two
@@ -270,7 +273,9 @@ class Plan:
                 self._watch()
                 hit = self.touched()
                 if hit and (hit[0] != "base" or float(d.ctrl[self.base[:2]] @ hit[1]) > 0.01 or abs(d.ctrl[self.base[2]]) > 0.02):
+                    self._busy = True
                     self._reflex(*hit, last)
+                    self._busy = False
                 self._want = self.allowed()
             want = getattr(self, "_want", 1.0)
             self.scale = max(want, self.scale - dt / 0.1) if want < self.scale else min(want, self.scale + dt / 0.3)

@@ -37,6 +37,7 @@ from aharobot_utils import GRIPPER, GRIPPER_OPEN, Controller  # noqa: F401
 
 sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
 import hands  # noqa: E402
+import self_check  # noqa: E402
 from compute import job  # noqa: E402  (the heavy searches may run on another computer: robot/compute)
 
 FINGERS = {s: (f"link_{s}7l", f"link_{s}7r") for s in "rl"}
@@ -116,6 +117,8 @@ def robot_collisions(m, d, ignore=(), tol=0.003, touch_ok=(), touch_tol=0.012, s
         if other in ign or (mine in ok and c.dist > -touch_tol):
             continue
         hits.append((m.body(b1 if r1 else b2).name, m.body(other).name))
+    if self_collide:
+        hits += [(f"link_{s}4", f"link_{s}6") for s in "rl" if wrist_gap(m, d, s) < 0]
     return hits
 
 
@@ -140,13 +143,24 @@ def can_open(m, d2, side, opening) -> bool:
 
 
 SELF_ROOM = 0.010  # m between an arm and the rest of the robot where there's a choice: a hand is some mm off before calibration
+WRIST_ARM = 0.05  # m from the wrist's joints to where the gripper's base meets the housing, roughly
 MORE = 12  # directions or solutions looked through for that, once there is a plan with less
 _SELF: dict = {}
 
 
+def wrist_gap(m, d, side) -> float:
+    """About how far (m) the base of the gripper is from the wrist's housing: collision shapes leave this pair out, and
+    self_check.py goes by the two wrist angles instead. 9.0 where they can't meet, and for the pitch arm."""
+    if np.allclose(m.jnt_axis[m.joint(f"joint_{side}3").id], [0, 1, 0]):  # as Controller.pitch_arm
+        return 9.0
+    bend, turn = (d.qpos[m.joint(f"joint_{side}{k}").qposadr[0]] for k in (5, 6))
+    angle = self_check.wrist_angle(self_check.WRISTS[side] * bend, turn)
+    return WRIST_ARM * float(self_check.WRIST_TOUCH - angle) if angle else 9.0
+
+
 def self_gap(m, d, side) -> float:
-    """Least room (m, at most SELF_ROOM) between the arm of `side` and the robot's other parts with the joints at d.qpos. Joints
-    next to each other and the links of one hand sit together by design and don't count."""
+    """Least room (m, at most SELF_ROOM) between the arm of `side` and the robot's other parts with the joints at d.qpos. Parts
+    that sit together by design, such as the two fingers, don't count."""
     if _SELF.get("m") is not m:
         mine = np.isin(m.geom_bodyid, list(robot_bodies(m))) & ((m.geom_contype | m.geom_conaffinity) > 0)
         pm = copy.copy(m)
@@ -154,14 +168,14 @@ def self_gap(m, d, side) -> float:
         pm.geom_margin[:] = np.where(mine, SELF_ROOM, 0.0)
         pm.opt.enableflags &= ~int(mujoco.mjtEnableBit.mjENBL_SLEEP)
         _SELF.update(m=m, pm=pm, pd=mujoco.MjData(pm), arm={s: subtree(m, f"link_{s}1") for s in "rl"},
-                     hand={m.body(f"link_{s}{k}").id: s for s in "rl" for k in ("4", "5", "6", "7l", "7r")})
+                     hand={m.body(f).id: s for s, fs in FINGERS.items() for f in fs})
     pm, pd, arm, hand = _SELF["pm"], _SELF["pd"], _SELF["arm"][side], _SELF["hand"]
     pd.qpos[:] = d.qpos
     mujoco.mj_kinematics(pm, pd)
     mujoco.mj_comPos(pm, pd)
     mujoco.mj_collision(pm, pd)
     n = pd.ncon
-    return min([SELF_ROOM] + [dist for (a, b), dist in zip(m.geom_bodyid[pd.contact.geom[:n]].tolist(), pd.contact.dist[:n].tolist())
+    return min([SELF_ROOM, wrist_gap(m, d, side)] + [dist for (a, b), dist in zip(m.geom_bodyid[pd.contact.geom[:n]].tolist(), pd.contact.dist[:n].tolist())
                               if (a in arm or b in arm) and not (a in hand and hand[a] == hand.get(b))])
 
 

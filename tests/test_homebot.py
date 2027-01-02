@@ -595,11 +595,11 @@ def test_planning_and_moving_keep_the_robots_own_parts_apart(monkeypatch):
     assert np.allclose(out["right"][1][:, 2], pts["right"][1][:, 2])  # same approach direction, rolled half a turn
     assert gap(out) == pytest.approx(gap(pts) + 0.144, abs=0.005)  # the wrists end up 14 cm further apart
 
-    # The last line of defence: an arm command that would fold the gripper into its own upper arm is refused.
+    # The last line of defence: an arm command that would fold the forearm into its own shoulder is refused.
     r._guard({"right": r._home("right")})
     with pytest.raises(SelfContactRefused):
         r._guard({"right": np.array([1.0, 0.236, 1.5, -2.75, 0.0, 0.0])})
-    assert r.refused["between"] == ["link_r2", "link_r6"] and r.refused["room_mm"] < SELF_GUARD * 1000
+    assert r.refused["between"] == ["link_r2", "link_r4"] and r.refused["room_mm"] < SELF_GUARD * 1000
     asked = []
     with monkeypatch.context() as mp:  # and every pose move_hands commands goes through that check
         mp.setattr(r, "_guard", lambda qs: asked.append(sorted(qs)))

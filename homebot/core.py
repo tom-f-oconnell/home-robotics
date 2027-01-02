@@ -145,7 +145,7 @@ class Context:
 
     def note(self, msg: str, **data):
         if self.rec is not None:
-            self.rec.event("note", msg=msg, **data)
+            self.rec.event("note", msg=msg, **plain(data))
 
 
 def run_skill(ctx: Context, name: str, args: dict) -> SkillResult:

@@ -46,6 +46,7 @@ MAX_SIZE = (0.32, 0.36)  # m, a little over the 30 x 32 cm the drawers were plan
 FILL = 0.8
 MIN_FLAP = 0.06  # m, a top's side narrower than this can't be turned over: narrow tops get a narrower strip
 NEAR_END = 0.19  # m, the end of a strip lies this far away to be turned over from the table's short end. Nearer, a gripper's base meets the robot's base or lift (0.18: 2 mm apart)
+STICKS_OUT = 0.03  # m, a corner of a turned-over end that is this far outside the strip's side is tucked in
 FAR = 0.52  # m, no hand lays anything down further away than this
 SIDE_Y = 0.42  # m, nor grabs a long side further to the left or right than this
 HAND_Y = 0.20  # m, a hand working alone covers y from -0.15 to 0.55 on its own side: the middle of that
@@ -614,8 +615,34 @@ class Adult:
             out = float(np.clip((hi - lo - 0.14) / 2, 0.015, 0.045))  # closer than 14 cm the pitch arms meet
             ys = [lo + out, hi - out]
             self.draw(ys, NEAR_END)
+            self.corner_in()
+            lo, hi = self.end_sides()
+            ys = [lo + out, hi - out]
             near = float(np.median([self.edge(y) for y in np.linspace(*ys, 9)]))
             self.harder(self.across, ys, min(0.5 * (near + self.inset + FAR), near + long / 2))
+
+    def end_sides(self):
+        """The y of the strip's two sides next to the robot."""
+        c = self.plan_cloth()
+        return np.quantile(c[c[:, 0] < np.quantile(c[:, 0], 0.005) + 0.1, 1], [0.01, 0.99])
+
+    def corner_in(self):
+        """Tuck in what sticks out sideways of the end next to the robot, with the one hand on that side. Turned over, one trouser cuff landed
+        askew, and 4 cm of it stayed outside the strip at every later step (hal, adult56_leg_tall)."""
+        near = float(np.quantile(self.plan_cloth()[:, 0], 0.005))
+        for s, sign in (("r", -1), ("l", 1)):
+            xs = np.arange(near + 0.03, near + 0.22, 0.01)
+            side = np.array([sign * self.end_edge(x, sign) for x in xs])
+            body = float(np.median([sign * self.end_edge(x, sign) for x in np.arange(near + 0.22, near + 0.5, 0.02) if x < self.plan_cloth()[:, 0].max() - 0.02] or side))
+            i = int(side.argmax())
+            out = side[i] - body
+            if out < STICKS_OUT:
+                continue
+            x = float(np.median(xs[side > side[i] - 0.01]))  # the middle of the tip, not one end of it
+            grab = {s: np.array([x, sign * (side[i] - self.inset), fg.TT])}
+            drop = {s: grab[s] - [0.0, sign * 2 * (out + 0.005 - self.inset / 2), 0.0]}
+            self.note("sticks out", side=s, by_mm=round(1000 * out), at_mm=round(1000 * x))
+            self.carry(grab, drop, {s: np.array([0.0, -sign, 0.0])}, peak=True, soft=True, under_edge=True, grip_open=self.wide_enough(grab))
 
     def halve(self):
         """Fold a strip that is wider than the pass rule allows in half along its length, both hands at its near side."""

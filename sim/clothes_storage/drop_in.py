@@ -17,6 +17,7 @@ import time
 import warnings
 from pathlib import Path
 
+import mujoco
 import numpy as np
 import put_away as pa
 from put_away import CLEAR_Y, S, X, Y, Z, al, dr, fs, g
@@ -57,6 +58,9 @@ def loose_home(seed):
     return home
 
 
+PAT = 0.11  # m above the drawer's floor to which the open fingers go down after letting go; its walls are 15 cm high
+
+
 def lies(w, r):
     """Middle of the piece in the drawer's frame, how far it reaches past its section's sides, whether any of it is outside the drawer's
     front or back, and its highest point above the drawer's floor."""
@@ -64,6 +68,25 @@ def lies(w, r):
     pts = pa.body_points(w) - o
     top = max(w.d.geom(f"garment_g{i}").xpos[2] for i in range(dr.SEGMENTS)) - o[2]
     return pts.mean(0), max(0.0, r.x[0] - pts[:, 0].min(), pts[:, 0].max() - r.x[1]), bool((np.abs(pts[:, 1]) > dr.IN_D / 2).any()), top
+
+
+def pat(w, ctrl, z):
+    """The open fingers push down what stays propped up against a wall, straight down to height z: closing the drawer on it can jam. They stop
+    above the drawer itself, or when something holds them up. Returns how far they went (cm)."""
+    m, d, side = w.m, w.d, ctrl.qadr[S]
+    d2 = mujoco.MjData(m)
+    loose = ["garment", *(it.name for it in w.home.items)]
+    q = d.ctrl[ctrl.aids[S]].copy()
+    steps = int(max(0.0, g.tcp_pose(m, d, S)[0][2] - z) / 0.01)
+    for n in range(steps):
+        lower = q - np.r_[0.01 * (n + 1), np.zeros(len(q) - 1)]
+        d2.qpos[:] = d.qpos
+        d2.qpos[side] = lower
+        mujoco.mj_forward(m, d2)
+        if g.robot_collisions(m, d2, loose, tol=-0.005, self_collide=True) or abs(d.qpos[side][0] - d.ctrl[ctrl.aids[S]][0]) > 0.015:
+            return n
+        ctrl.move_joints(S, lower, 0.15, transit=False)
+    return steps
 
 
 def run(robot, seed, kind, on_step=None):
@@ -118,7 +141,8 @@ def run(robot, seed, kind, on_step=None):
         tr.notes.append("dropped while carrying")
         return tr
     g.set_gripper(ctrl, S, thick / 2 + 0.03, seconds=0.5)
-    fs.go(ctrl, qs[-1], 1.0)
+    tr.result["patted_cm"] = pat(w, ctrl, o[2] + PAT)
+    fs.go(ctrl, qs[-1], 1.2)
     stand_firm(w.m, None)
     w.m.dof_frictionloss[dof] = slides
     g.drive_base(ctrl, base[0], CLEAR_Y, base[2], clear_y=None)
