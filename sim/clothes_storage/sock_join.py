@@ -23,6 +23,7 @@ from pathlib import Path
 
 import numpy as np
 import warp as wp
+from scipy.spatial import Delaunay
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "laundry_folding"))
 import fold_newton as fn  # noqa: E402
@@ -61,19 +62,26 @@ def cup(cell, depth, mouth=1.0, around=ROUND):
     n = max(12, round(around / cell))
     r = around / 2 / np.pi
     down = max(1, round(depth / cell))
-    inner = max(1, round(r / cell))
-    rings = [(r * (mouth if k <= 1 else 1.0), depth * (1 - k / down)) for k in range(down + 1)] + [(r * (1 - k / (inner + 1)), 0.0) for k in range(1, inner + 1)]
     v, tri = [], []
-    for k, (rad, z) in enumerate(rings):
-        a = 2 * np.pi * (np.arange(n) + 0.5 * (k % 2)) / n
-        v += np.c_[rad * np.cos(a), rad * np.sin(a), np.full(n, z)].tolist()
-    for k, i in itertools.product(range(len(rings) - 1), range(n)):
+    for k in range(down + 1):
+        a, rad = 2 * np.pi * (np.arange(n) + 0.5 * (k % 2)) / n, r * (mouth if k <= 1 else 1.0)
+        v += np.c_[rad * np.cos(a), rad * np.sin(a), np.full(n, depth * (1 - k / down))].tolist()
+    for k, i in itertools.product(range(down), range(n)):
         a, b, c, e = k * n + i, k * n + (i + 1) % n, (k + 1) * n + i, (k + 1) * n + (i + 1) % n
         tri += [(a, c, b), (b, c, e)] if k % 2 == 0 else [(a, c, e), (a, e, b)]
-    v.append([0, 0, 0.0])
-    last = (len(rings) - 1) * n
-    tri += [(last + i, len(v) - 1, last + (i + 1) % n) for i in range(n)]
-    return np.array(v), np.array(tri), np.r_[np.repeat(np.arange(len(rings)), n), len(rings)]
+    # The bottom has points as far apart as the rest. Rings of n points each, closer and closer together, pushed each other apart as if they
+    # were different layers of cloth, and at 5 mm the whole sock glided off the table by that (2027-01-02).
+    x, y = np.meshgrid(np.arange(-r, r, cell), np.arange(-r, r, cell * 0.866))
+    x = x + (np.arange(len(x)) % 2)[:, None] * cell / 2
+    flat = np.c_[x.ravel(), y.ravel()]
+    flat = flat[np.hypot(*flat.T) < r - 0.7 * cell]
+    last = down * n
+    disc = np.vstack([np.array(v)[last:, :2], flat])
+    for a, b, c in Delaunay(disc).simplices:
+        up = np.cross(np.r_[disc[b] - disc[a], 0], np.r_[disc[c] - disc[a], 0])[2] > 0
+        tri.append((last + a, last + (c if up else b), last + (b if up else c)))  # facing down, as the wall faces out
+    v += np.c_[flat, np.zeros(len(flat))].tolist()
+    return np.array(v), np.array(tri), np.r_[np.repeat(np.arange(down + 1), n), np.full(len(flat), down + 1)]
 
 
 def bench(robot, device, cell, open_to, depth, squeeze, press, out, stretch, bend, lean, lean2, turn, tilt, lead, stays=False, pinch=0.0, round2=ROUND, pokes=0):

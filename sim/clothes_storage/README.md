@@ -123,7 +123,8 @@ Before, 2 of the first 3 dressers failed it: the arms leaned on each other with 
 - a fold that lands on others turns both wrists by up to 0.5 rad, far more than that 1 cm, so the plan leaves room for turned wrists;
 - the plan had looked at closed fingers. Around a fold, and opening to let go of it, they are wider and pushed the drawer shut by 10 cm.
 
-**The thick pullover fails for now: 0 of 3.** It hangs so close to the drawers above that it leans on them, and its weight turns the wrists by up to 0.9 rad. Shorts (26 x 22 x 3 cm) on homes 128 to 135: 8 of 8 with the check.
+**A thick pullover belongs in the top drawer.** There, with nothing above it to lean on: 10 of 10 (`--top`, homes 221 to 230, never used before, exact positions). In a lower
+drawer 0 of 3: it leans on the drawers above, and its weight turns the wrists by up to 0.9 rad. Shorts (26 x 22 x 3 cm) on homes 128 to 135: 8 of 8 with the check.
 
 The tables below are from before the check, so their runs include some in which the arms touched each other. They don't count as passes:
 
@@ -204,12 +205,12 @@ about 100 s each, opening and closing the drawer included:
   fingers open. Sideways, that is into the next section: on homes 146 to 160 only 7 of 15 pieces were put away. Front to back, where there is room, all were.
   An earlier 24 of 24 here (homes 100 to 123) mixed both ways and was partly luck.
 - **What sticks up is pushed down** with the open fingers before the drawer is closed, up to four times. Before, a piece propped up against a wall could jam the drawer.
-  Where it sticks up is taken from the simulator, to about 1 cm.
+  Without `--eyes`, where it sticks up is taken from the simulator, to about 1 cm.
 - Dividers between the sections (`--dividers`, boards 10 cm high) didn't reliably help a piece that opens out sideways: both pieces put away on 12 of 15 dressers, then on
   7 of 14. With the better hold they weren't needed.
 - The underwear is a strip of seven hinged plates, which props itself up more than cloth would, and its halves pass through each other.
   What lies in the drawer already is stiff pieces. Not covered: finding the middle of a rumpled piece and picking it up from a pile (it starts
-  at a table's edge, ready to grip), and the camera.
+  at a table's edge, ready to grip).
 
 ```bash
 MUJOCO_GL=egl python sim/clothes_storage/drop_in.py --homes 161-180 --workers 4
@@ -236,12 +237,35 @@ cuff, closed fingers push the sock through, and the tube is pulled up over the f
 cloth (4 places at most, at the very end), and the pair stayed together when lifted by the first sock's cuff and by its toe (where the fingers may pinch both socks). But this skips the hard parts: the cuff stands open by itself, the sock is in the tube
 already, and it is a small stand-in for a bunched sock. One set-up, no arms.
 
+> **Two errors in the simulated socks, found 2027-01-02.** On a CPU, cloth had no friction with the table when fingers met its faces (`flags` in `fold_newton._pipeline`). And the sock's closed end
+> had points crowded together, which pushed each other as if they were two layers: at 5 mm the sock glided off the table by itself. Both are fixed. The tube run on a 10 mm mesh was repeated
+> with friction and came out the same. All other sock runs above, those without a tube too, are from before and have to be repeated.
+
 - Not covered: standing the sock up with its cuff open, the arms, and sock sizes other than a men's 8 to 12 ankle sock (estimated dimensions).
 
 ## Going by the camera (`--eyes`)
 
 Arranged dressers with the tray, by camera (homes 100 to 107, from before the check that no two parts of the robot touch): 29 of 40, T-shirts and sweaters 16 of 16, underwear 6 of 8, trousers 5 of 8, socks 2 of 8
-(mostly no reachable motion with the tray). The ways that replaced the tray, two corners and dropping in, don't use the camera yet.
+(mostly no reachable motion with the tray). The ways that replaced the tray:
+
+| `tall_onepost`, by camera, no two parts of the robot touching, homes never used before | put away |
+| --- | --- |
+| underwear and socks dropped in with one hand, homes 201 to 210 | **20 of 20** |
+| folds by two corners | being scored |
+- **What it sees for itself:** its own place, how far the drawer is open, what lies in the drawers and how high, the fold on the table (within about 1 mm in x and y beside the robot), what
+  sticks up out of the drawer, and how far a fold still has to go to the back.
+- **A fold in the drawer is found by its looks.** The robot remembers the fold as seen from above on the table and looks for the same picture in the drawer: at most 1 cm off in 54 views.
+  Its far edge is often hidden by the dresser and its near one by the drawer's front, and the depth picture is up to 3 cm out on dark cloth, so measuring edges was 2 to 4 cm off in
+  about one view in four. The simulated folds have a light band and lines on them, which makes this easier than a plain dark T-shirt would.
+- **The arms have to get out of the picture,** up and over the drawer's front first: backing off with low hands, they caught on it, and the fold stayed 5 cm short.
+- **One picture of the open drawer isn't always enough.** It was sure of 41% of the drawer's edges and needed 50%, though it had the place right within 2 mm. Two looks that agree within 4 mm now count too.
+
+### What is still taken for granted, and when a run counts
+
+Counts: the piece is within 4 cm and 15 degrees of its place (dropped pieces: in their section), lies flat, nothing else moved 3 cm, the drawer is shut within 3 cm, no two parts of the robot touched.
+
+Taken for granted: folds can't come undone; the fold lies at the table's edge, ready to grip, and its kind and size are known; the drawer stays where it is against 60 N (13 lbf); whether the
+fingers hold something and how hard they press; the arms' angles; the furniture's shape; the drawers are slid open without the robot when it first learns what is where; for dropped pieces, which section is theirs.
 
 ```bash
 python sim/clothes_storage/put_away.py --tray --eyes --robot tall_onepost,pitch_onepost --homes 60-71
