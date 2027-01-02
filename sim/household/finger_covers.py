@@ -26,10 +26,10 @@ FLANGE_Z, FLANGE_T, FLANGE_W = -0.038, 0.003, 0.011  # middle, thickness, how fa
 FLANGE_Y = Y1 + T  # how far the flange goes outwards, from the same place. A short one tilts and jams in the channel
 SLOPE = ((-0.034, 0.0302), (-0.020, 0.0272), (-0.010, 0.0235), (0.0, 0.0190), (0.0160, 0.0105))  # (z, y) of the pocket's outer side, 1.5 to 2 mm off the finger
 if variants.OWN_HAND:  # the blade of robot/cad/belt_hand: 31 mm wide, 12 mm thick at its root, 5 at its tip
-    X0, X1, Y0, Y1 = -0.0170, 0.0182, -0.0016, 0.0141
+    X0, X1, Y0, Y1 = -0.0170, 0.0182, -0.0016, 0.0147
     FLANGE_Y = 0.0321
     MOUTH = -0.048  # clear of the other finger's root when the hand is shut
-    SLOPE = ((-0.034, 0.0131), (0.0, 0.0100), (0.0160, 0.0084))
+    SLOPE = ((-0.034, 0.0136), (0.0, 0.0106), (0.0160, 0.0090))  # 0.5 mm less and the finger wedges, 0.9 more and the covers fall off
     REST, TONGUE, FACE = 0.0140, 0.0035, ((0.0005, 0.0062, -0.0225), (0.0155, 0.0075, 0.0375))
 SPRING_N, SPRING_K = 12.0, 4000.0  # N the tongue presses with, N/m. ASSUMED
 PLAY_Z, PLAY_Y = 0.0012, 0.0022  # m between flange and channel
