@@ -127,6 +127,14 @@ class Room:
     door: tuple  # (y centre, width) of the doorway in the wall at x = -length/2
     furniture: list
     extra: dict = field(default_factory=dict)  # name -> (xy, (hx, hy), yaw), things a task adds
+    floor_photo: str | None = None  # floors.lay_floor sets these; None: plain boards, nothing on them
+    floor_tile: float = 1.5
+    coverings: list = field(default_factory=list)  # carpets, rugs and mats
+
+    def soft(self, pts, more: float = 0.0) -> np.ndarray:
+        """Which points (n, 2) lie on a carpet, rug or mat, or within `more` metres of one."""
+        pts = np.asarray(pts, float)
+        return np.any([np.zeros(len(pts), bool), *(c.holds(pts, more) for c in self.coverings)], axis=0)
 
     # ---------------------------------------------------------------- geometry
     def boxes(self, walls: bool = True) -> list[Box]:
@@ -243,17 +251,22 @@ class Room:
             out.append(f'<body name="{b.owner}" pos="{v(b.center)}"><geom type="box" size="{v(b.half)}" rgba="0.93 0.92 0.88 1"/></body>')
         L, W = self.length / 2, self.width / 2
         far = 1.15 * max(L, W * 1.3)
+        looks, lying = "", ""
+        if self.floor_photo or self.coverings:
+            import floors
+
+            looks, lying = floors.mjcf(self)
         return f"""<mujoco model="room">
 <option timestep="{timestep}" integrator="implicitfast" cone="{cone}" impratio="10" noslip_iterations="{noslip}"/>
 <visual><global offwidth="{offscreen[0]}" offheight="{offscreen[1]}"/><quality shadowsize="4096"/>
 <headlight ambient="0.35 0.35 0.35" diffuse="0.35 0.35 0.35" specular="0 0 0"/></visual>
 <asset><texture name="boards" type="2d" builtin="checker" rgb1="0.80 0.70 0.57" rgb2="0.77 0.67 0.54" width="256" height="256"/>
-<material name="boards" texture="boards" texrepeat="6 2" texuniform="true" reflectance="0.03"/></asset>
+<material name="boards" texture="boards" texrepeat="6 2" texuniform="true" reflectance="0.03"/>{looks}</asset>
 {extra_top}
 <worldbody>
 <light pos="0 0 3.5" dir="0 0 -1" diffuse="0.5 0.5 0.5" castshadow="true"/>
 <light pos="{-L} {-W} 3" dir="0.5 0.5 -1" diffuse="0.25 0.25 0.25" castshadow="false"/>
-<geom name="floor" type="plane" size="{L + 3} {W + 3} 0.1" material="boards" friction="{floor_friction} 0.005 0.0001"/>
+<geom name="floor" type="plane" size="{L + 3} {W + 3} 0.1" material="{self.floor_photo or "boards"}" friction="{floor_friction} 0.005 0.0001"/>{lying}
 <camera name="overview" pos="{-L - 0.2:.3f} {-W - 1.1:.3f} {far + 0.9:.3f}" xyaxes="0.80 -0.60 0 0.42 0.56 0.714" fovy="55"/>
 <camera name="top" pos="0 0 {2.2 * far:.3f}" xyaxes="1 0 0 0 1 0" fovy="50"/>
 {"".join(out)}

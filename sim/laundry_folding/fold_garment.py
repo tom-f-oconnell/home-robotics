@@ -41,7 +41,7 @@ import garments as G  # noqa: E402
 au = fn.au
 sys.path.insert(0, str(fn.ROOT / "robot" / "aharobot"))
 import grasping as gr  # noqa: E402
-from self_check import WRIST_TOUCH  # noqa: E402
+from self_check import GUARD, WRIST_GUARD, WRIST_TOUCH  # noqa: E402
 
 CM = fn.CM
 TT = fn.TABLE_TOP
@@ -160,7 +160,8 @@ SQUARE_OK = 0.005  # m of difference that is left alone
 REPLAY_TOL = 1e-3  # --resume: arm commands may differ this much (rad or m) from the recorded ones
 JUMP_SPEED = 10.0
 ARM_ROOM = 0.02  # m, between the arms on the way to the cloth, if there is such a way
-ARM_OVERLAP_TOL = 0.003  # m, the arms may overlap this much before a run is thrown out
+ARM_OVERLAP_TOL = 0.0  # m, the arms may overlap this much before a run is thrown out
+SELF_CLEAR = 0.008  # m, wanted between any two parts of the robot at the points a fold is planned from; on the way it may be self_check.GUARD
 REACH_MISS = 0.005  # m: a hand ending a move further than this from where it was sent gets a note in the trace
 GRIP_OPEN = 0.02  # per finger: a 4 cm gap; these garments are only 20-50 cm across
 GRIP_CLOSED = fn.GRIP_CLOSED
@@ -509,11 +510,11 @@ class Episode:
 
     def widest_and_shut(self, sides, q):
         """arm_gap() for `q` with these hands' fingers wide open and closed, the smaller one: a
-        finger can touch the other arm either way."""
+        finger can touch the other arm either way. Less than HANDS_CLEAR if an arm comes closer than SELF_CLEAR to the robot's body."""
         now, out = self.grip, []
         for g in (max(GRIP_OPEN, GRIP_RELEASE), GRIP_CLOSED):
             self.grip = {**now, **{s: g for s in sides}}
-            out.append(self.arm_gap(q)[0])
+            out += [self.arm_gap(q)[0], self.self_gap()[0] + HANDS_CLEAR - SELF_CLEAR]
         self.grip = now
         return min(out)
 
@@ -527,6 +528,11 @@ class Episode:
                 self.d.qpos[self.m.joint(f"joint_{s}7{f}").qposadr[0]] = sg * self.grip[s]
         mujoco.mj_kinematics(self.m, self.d)
         return arms_closest(self.m, self.d, self.arm_pairs)
+
+    def self_gap(self):
+        """The same for any two parts of the robot, for the pose arm_gap() was last asked about; a wrist bent too far counts as touching."""
+        bend, s = self.ctrl.self_check.wrist(self.d.qpos)
+        return (0.0, (f"link_{s}4", f"link_{s}6")) if bend > WRIST_GUARD else self.ctrl.self_check.gap(self.d)
 
     def _sample(self):
         """One line of the trace: time, stage, key points, both hands (mm and degrees)."""
@@ -675,6 +681,8 @@ class Episode:
         jump, or a hand end far from {side: position}, along `plan` ({side: joints} at frames `knots`), the fingers
         going to `grips` meanwhile, as move() does it."""
         why, q_prev, k_prev, grip_now = "", self.q, 0, self.grip
+        self.arm_gap()
+        room = min(GUARD, self.self_gap()[0])  # a pose that is too close may be left, but not made worse
         for q, k in zip(plan, knots):
             f = 0.5 - 0.5 * np.cos(np.pi * k / knots[-1])
             self.grip = {s: grip_now[s] + f * (grips[s] - grip_now[s]) for s in "rl"}
@@ -686,6 +694,8 @@ class Episode:
                 why = f"arms would overlap by {-gap * 1000:.0f} mm ({a} and {b})"
             elif gap < self.arm_room:
                 why = f"arms would pass {gap * 1000:.0f} mm apart ({a} and {b})"
+            elif (own := self.self_gap())[0] < room - 0.0005:
+                why = f"{own[1][0]} and {own[1][1]} would be {own[0] * 1000:.0f} mm apart"
             elif low < -TABLE_TOL:
                 why = f"{finger} would go {-low * 1000:.0f} mm into the table"
             elif fast > JUMP_SPEED:

@@ -1,6 +1,7 @@
 """What the camera found in a mapped home, put into the register of things (homebot/home_objects.py).
 
     python robot/mapping/remember.py MAPPED_FOLDER HOME_FOLDER      # a folder that find_things.py has searched
+    python robot/mapping/remember.py MAPPED_FOLDER HOME_FOLDER --floor      # also which floor is soft (rugs.py), a few minutes more
 
 Every thing with a sure name goes in, not only those that a chore looks for: a chore or a person may want to point at any of them. The
 next search of the same map finds the same things again and keeps their ids. A new map has its own origin, so it needs its own folder,
@@ -88,10 +89,16 @@ def main():
     searched = (mapped / "sightings.pkl").stat().st_mtime
     if max(f.stat().st_mtime for f in (mapped / "shots").iterdir()) > searched:
         sys.exit(f"{mapped}: the pictures are newer than the search, so its boxes may lie in other pictures. Run find_things.py again.")
-    z, _, shots = load(mapped)
+    z, poses, shots = load(mapped)
     home = Home.open(folder)
     got = remember(home, found_things(pickle.loads((mapped / "sightings.pkl").read_bytes())), shots)
     plan(home, z["state"], float(z["x0"]))
+    if "--floor" in sys.argv[3:]:
+        import rugs
+
+        layer = rugs.soft_floor(shots, poses, z["state"], float(z["x0"]), z["top"], print)
+        np.save(mapped / "soft_floor.npy", layer)
+        got += [home.see("rug", (*mid, 0.0), (*size, 0.01)) for mid, size in rugs.rugs(layer, float(z["x0"]))]
     print(f"{len(got)} things, {len(home)} in the home: {', '.join(sorted(t.id for t in got))}")
 
 

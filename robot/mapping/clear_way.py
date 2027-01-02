@@ -20,7 +20,7 @@ from floor_map import CELL, FREE, TAKEN
 from route import HEAD, STEP, Routes
 from slam import compose, inverse, wrap
 
-LOW, WIDE = 0.40, 1.1  # m: higher or wider things are furniture to it
+WIDE = 1.1  # m: wider things are furniture to it, as are those higher than floor_map.TALL
 
 
 @dataclass
@@ -31,7 +31,7 @@ class Loose:
 
 
 def loose_things(fm, st):
-    low = (st == TAKEN) & (fm.top < LOW)
+    low = (st == TAKEN) & fm.is_low()
     n, lab, box, _ = cv2.connectedComponentsWithStats((st == TAKEN).astype(np.uint8), connectivity=8)
     for i in range(1, n):  # a thing by itself may have a stray high point: one bad bit of depth in any of the pictures
         x, y, w, h, a = box[i]
