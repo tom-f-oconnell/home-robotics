@@ -260,6 +260,7 @@ SCENE_FILES = {
     "litter_box": "sim/litter_box/scene.py",
     "mop_room": "sim/mopping/scene.py",
     "mop_room_chairs": "sim/mopping/scene_chairs.py",
+    "mop_room_rugs": "sim/mopping/scene_rugs.py",
 }
 
 
