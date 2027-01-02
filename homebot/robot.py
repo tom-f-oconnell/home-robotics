@@ -1294,6 +1294,11 @@ class AhaRobotSim(Robot):
                 or not all(self._arm_path_clear(h, [q], held=tuple(self.m.body(b).name for b in self._carrying)) for h, q in up.items()):
             return None
         self.move_joint_targets(up, secs)
+        clear, why = self.route_clear(path, tuple(self.m.body(b).name for b in self._carrying))
+        if not clear:  # the route was planned with the hands where they were; up here the arm would meet something, such as a shelf
+            self.move_joint_targets({h: q0[h] for h in low}, secs)
+            self.last_drive["hands_stay_low"] = why
+            return None
         self.last_drive["hands_raised_m"] = round(by, 2)
         return None if staying else ({h: q0[h] for h in low}, secs)
 

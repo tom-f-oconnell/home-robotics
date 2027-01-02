@@ -12,6 +12,7 @@ Two things are here:
 ```bash
 export DEVLOG_TASK=wash_windows
 python tools/devlog.py start --at 2027-01-02T10:00Z --prompt request.txt   # when the user asked, and a file with the exact request
+python tools/devlog.py tasks                                 # names in use, here and on main. start refuses them, unless given --join
 python tools/devlog.py step exact                            # a stage starts, and the one before it ends
 python tools/devlog.py run -- python sim/windows/run.py 0    # put this in front of every simulation, render, test or training run
 python tools/devlog.py step wait:user                        # waiting is a step too: wait:user, wait:gpu
@@ -21,7 +22,7 @@ python tools/devlog.py report wash_windows --until prototype
 ```
 
 Use the stages of [Developing a new task](developing_a_new_task.md) as steps: `feasible`, `exact`, `varied`, `camera`, `stress`. Add `write-up` and the waits. `start` also logs the version
-of those instructions, the commit, and a fingerprint of the request. The request's own words belong with the transcript, outside this repository. Commit the log with the work. It goes to
+of those instructions, the commit, and a fingerprint of the request. The request's own words belong with the transcript, outside this repository. Commit the log with the work, and once right after `start`, which takes the name. It goes to
 `docs/new_tasks/dev_time/TASK/`, one file per session, so sessions on several machines can log the same task.
 
 | What | How it is measured |
@@ -57,13 +58,18 @@ echo '{"modelUsage": {"MODEL": {"inputTokens": 0, "cacheCreationInputTokens": 0,
 
 ### What kind of work
 
-**A draft.** One command after the work sorts every reply of the model by activity and by subject. The session doing the task has nothing extra to do.
+**A draft.** Every reply of the model is sorted by task, by activity and by subject, by fixed rules that read the session's own record. No model is asked.
 
-```bash
-python tools/devlog.py work --transcript ~/.claude/projects/PROJECT/SESSION.jsonl            # Claude Code in a terminal
-python tools/devlog.py work --events FOLDER --model claude-opus-5-6 --effort medium           # a cloud session, see below
-python tools/devlog.py report wash_windows
-```
+- **Claude Code in a terminal:** it happens by itself at every `step` and `mark`. Work after the last `mark` is added by `python tools/devlog.py work`.
+- **Cloud sessions:** once at the end, [as below](#cloud-sessions).
+- **By hand, for any session:** `python tools/devlog.py work --transcript ~/.claude/projects/PROJECT/SESSION.jsonl`. For a session that logged nothing, add `--task NAME`, and all of it goes there.
+
+**Which task a reply was for** comes from what the session logged:
+
+- A task begins with the user's message before its first `step`, or at the time given to `start --at`, but never before the last record of the task before it.
+- It ends with the first record of another task, or with the user's next message after `mark done`. Logging a step again reopens it.
+- A subagent counts for the task that was going when it started. Two tasks worked on at the same time in one session can't be told apart.
+- Several sessions can work on one task: each writes its own file, and the report adds them up.
 
 The report adds tables by activity, by subject and by model and effort: replies, the model's time, time in tools, tokens, and list price. The log gets numbers and labels only, in `dev_time/TASK/work/`. Running the command again replaces the session's file.
 
@@ -103,9 +109,16 @@ Check it on the first real task: `work --sheet FILE.csv` writes 60 random replie
 | Effort | Each reply | One level for the session | One level for the session |
 | Hooks in `.claude/settings.json` | [Yes](https://code.claude.com/docs/en/hooks) | [Yes](https://code.claude.com/docs/en/cloud-environments#what-carries-over-from-your-setup) | [No](https://code.claude.com/docs/en/claude-projects#what-threads-pick-up-from-your-repositories) |
 
-- **To get the events:** the session calls `list_events` on itself with `kinds: ["user", "assistant", "result", "system"]` and `limit: 100`, then again with `before_id` until `has_more` is gone. In the sessions tried, an answer too long
-  for the model was saved to a file under `/tmp/claude-tool-results` and cost it under 1,000 tokens. Short answers still come back in full. Copy the files of one session into a folder of their own.
-- **How good the estimate is:** in one session the replies added up to 89% of what its own cost counter rose by ($7.16 of $8.06). The rest is probably calls that the events don't show.
+**At the end of the work, before the last commit:**
+
+1. Call the `list_events` tool with this session's own id (`get_session` without an id shows it), `kinds: ["user", "assistant", "result", "system"]` and `limit: 100`. The answer is too long for the model, so it's saved to a file under
+   `/tmp/claude-tool-results`, for under 1,000 tokens. Don't read the file.
+2. Run `python tools/devlog.py work`. It finds this session's files there and leaves out those of other sessions.
+3. If it says that the events don't go back to the start, call `list_events` again with the `before_id` it names, and repeat.
+
+- **Only the session can do this.** The tool belongs to the model, so a script can't fetch the events. A session without that tool leaves this out. Leave no page out: `work` says when replies are missing in between.
+- **A page that is short comes back in full** and isn't saved. Ask for 100 events at once, so that this only happens in very short sessions.
+- **How good the estimate is:** in two sessions the replies added up to 89% and 95% of what the session's own cost counter rose by ($7.16 of $8.06, $2.83 of $2.98). The rest is probably calls that the events don't show.
 - **A hook isn't needed.** One could log tool, file and time, but project threads don't run a repository's hooks, and the events hold the same.
 - **Exact numbers in the cloud** would need Claude Code's [telemetry](https://code.claude.com/docs/en/monitoring-usage#telemetry-from-cloud-sessions-and-claude-tag), set in the environment's variables. It gives tokens, time and effort for each request, but needs a collector that the sessions can reach. Not tried.
 

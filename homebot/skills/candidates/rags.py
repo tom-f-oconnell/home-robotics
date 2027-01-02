@@ -779,13 +779,15 @@ def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str 
     for n, top in enumerate(tops):
         t0, out = r.d.time, []
         other = spare or tops[(n + 1) % len(tops)]
+        soap = ctx.world.pose("soap_bottle")[0][:2] if "soap_bottle" in ctx.tools.items else None  # both hands work in front of it, one with a rag hanging down
+        free = None if soap is None else [soap + [dx, 0.0] for dx in (-0.12, -0.04, 0.04, 0.12)]
         for k, (x0, x1, y0, y1) in sorted(_stands_on(ctx, top).items(), key=lambda q: q[1][2]):  # the front ones first
             _look(ctx, k if k not in OWN else None)
             yes, why = can_move(ctx, k)
             if yes:
-                res = set_aside(ctx, k, other)
+                res = set_aside(ctx, k, other, free)
                 if not res.ok and k in _stands_on(ctx, top):
-                    res = set_aside(ctx, k, other)
+                    res = set_aside(ctx, k, other, free)
                 if not res.ok and k in ctx.memory.get("held", {}).values():
                     put_anywhere(ctx, k)
                 if res.ok or k in ctx.memory.get("stood", {}):
