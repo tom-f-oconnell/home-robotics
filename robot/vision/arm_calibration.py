@@ -37,6 +37,9 @@ TAG, CARD = 0.024, 0.030  # m: side of the black square, and of the card with it
 # On the printed holders of robot/cad/handheld/hand_tags.py, which prints these numbers. They stay within the hand's outline in the model.
 FACES = (((0.0515, -0.036, -0.128), (1, 0, 0)), ((0.0515, 0.036, -0.128), (1, 0, 0)), ((0.0132, -0.0448, -0.128), (-1, 0, 0)),
          ((0.0285, 0.06, -0.128), (0, 1, 0)), ((0.0285, -0.06, -0.128), (0, -1, 0)))
+if os.environ.get("HOMEBOT_OWN") == "1" or os.environ.get("HOMEBOT_HAND") == "belt_hand":  # glued flat on the body of our own hand, whose axes are the TCP's
+    _hand = json.loads((ROOT / "robot" / "cad" / "belt_hand" / "sim" / "hand.json").read_text())
+    FACES = tuple((tuple(np.round(np.subtract(t["middle"], _hand["tcp"]), 5).tolist()), tuple(t["faces"])) for t in _hand["tags"])
 HEADS = ((0.0, 0.0), (0.4, 0.2), (-0.4, 0.2), (0.0, 0.45))  # where the head looks: pan, tilt (rad)
 SPEED = np.array([0.15, 0.8, 0.8, 1.0, 1.0, 1.0])  # m/s of the lift, rad/s of the joints
 # what each number may be off by, 1 sigma: joint zeros; lean of the arm's foot about x and y, and its height; the same lean per N*m the arm
