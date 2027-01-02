@@ -23,7 +23,7 @@ These are for the OAK-D on the head, in simulation. Lux is what falls on the cou
 | Find plates in the racks | 1 lux (12 of 16; 13 of 16 in good light) | 0.1 lux (5 of 6) | **badly (2 of 11)**, turn on the light |
 | Find its place at a known kitchen's furniture | 0.3 lux (8 of 9) | 0.03 lux (9 of 9) | fine (9 of 9) |
 | Find things on the floor | 30 lux (20 of 21; at 10 lux 14 false finds per room) | 3 lux (20 of 21) | fine (20 of 21) |
-| See the cat | 1 lux (8 of 9; the same at 0.3 lux but with more false alarms; at 0.1 lux 4 of 9) | 0.03 lux (8 of 9) | fine (8 of 9) |
+| See a pet (tested with a cat) | 1 lux (8 of 9; the same at 0.3 lux but with more false alarms; at 0.1 lux 4 of 9) | 0.03 lux (8 of 9) | fine (8 of 9) |
 | See what stands in its way | 30 lux | 10 lux | usable with 300 lumens, good with 1000 |
 | Find its place in a mapped house | 1 lux, no clear loss (4 of 24 pictures, against 6 in ideal light) | 1 lux (6 of 24; at 0.1 lux 3) | fine (5 of 24) |
 | Find a light switch from 1 m | 1 lux (4 of 4 kinds) | 0.1 lux (1 tried) | fine (12 of 13 rooms) |
@@ -36,12 +36,12 @@ each at 10 and 100 lux gave a wrong place. That was one house, too few pictures 
 
 What follows from this:
 
-- **Driving in the dark needs a lamp on the robot, not the room's light.** One of 300 lumens (a 3 W LED) is enough to see the cat and find the kitchen. Obstacles
+- **Driving in the dark needs a lamp on the robot, not the room's light.** One of 300 lumens (a 3 W LED) is enough to see a cat and find the kitchen. Obstacles
   come out best with 1000 lumens (about 10 W). 50 lumens is too little. Without one, seeing what is in the way ends at 10 to 30 lux, so a dark hallway would stop it. The
   contact cover of the [safety plan](../../docs/safety.md) works in any light.
 - **Chores need the room's light, or a stop for each look.** In dim light the robot now takes the longer exposure by itself when it looks (`homebot/eyes.py`; the
   dishwasher scripts need `HOMEBOT_EXPOSURE`). Below about 10 lux, and for the racks whenever only its own lamp is on, it should turn on the light. `need_light` does that.
-- **Cat in the dark.** Without the lamp, black shadows under furniture are taken for a cat, about one a look, in hard light from a single lamp. That stops the robot
+- **Pets in the dark.** Without the lamp, black shadows under furniture are taken for a cat, about one a look, in hard light from a single lamp. That stops the robot
   for nothing, which is the safe mistake. With its own lamp there were none in 12 looks.
 
 ## What else goes wrong

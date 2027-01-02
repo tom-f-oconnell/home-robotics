@@ -7,6 +7,7 @@ import 'package:homebot_app/look.dart';
 import 'package:homebot_app/main.dart';
 import 'package:homebot_app/map_view.dart';
 import 'package:homebot_app/robot.dart';
+import 'package:homebot_app/vacuum_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -374,6 +375,61 @@ void main() {
     await t.pump();
     expect(find.textContaining('the side cabinet'), findsNothing); // only while somebody tries
     await t.pump(const Duration(seconds: 7)); // the questions that the made-up hub never answers
+  });
+
+  testWidgets('the vacuum: a question with its buttons while the robot waits, and linking one', (t) async {
+    final (r, hub) = await show(t, {...working, 'step': 'Waiting for the vacuum'});
+    expect(find.text('The vacuum is done'), findsNothing);
+    hub.set('vacuum', {
+      'name': null,
+      'by_itself': false,
+      'quiet': [21, 8],
+      'now': {
+        'state': 'asks',
+        'words': 'The floor is clear. Start the vacuum, and tap here when it is done.',
+        'buttons': [
+          ['done', 'The vacuum is done'],
+          ['skip', 'Skip the vacuum']
+        ],
+        'loud': true
+      }
+    });
+    await t.pump();
+    await t.tap(find.text('The vacuum is done'));
+    await t.pump();
+    final press = hub.heard.lastWhere((m) => m['do'] == 'vacuum');
+    expect(press, containsPair('press', 'done'));
+    hub.say({'id': press['id'], 'ok': true});
+    hub.set('vacuum', {'name': null, 'by_itself': false, 'quiet': [21, 8], 'now': null});
+    await t.pumpAndSettle();
+    expect(find.text('The vacuum is done'), findsNothing);
+
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: VacuumSheet(r))));
+    await t.enterText(find.byType(TextField).last, 'secret');
+    await t.pump();
+    await t.tap(find.text('Link'));
+    await t.pump();
+    expect(hub.heard.last, allOf(containsPair('edit', 'link'), containsPair('token', 'secret')));
+    hub.say({
+      'id': hub.heard.last['id'],
+      'ok': true,
+      'found': [
+        {'entity': 'vacuum.a', 'name': 'Up', 'rooms': true},
+        {'entity': 'vacuum.b', 'name': 'Down', 'rooms': false}
+      ]
+    });
+    await t.pumpAndSettle();
+    await t.tap(find.text('Down'));
+    await t.pump();
+    expect(hub.heard.last, containsPair('entity', 'vacuum.b'));
+    hub.say({'id': hub.heard.last['id'], 'ok': true});
+    hub.set('vacuum', {'name': 'Down', 'by_itself': false, 'quiet': [21, 8], 'now': null});
+    await t.pumpAndSettle();
+    await t.tap(find.byType(Switch));
+    await t.pump();
+    expect(hub.heard.last, containsPair('by_itself', true));
+    hub.say({'id': hub.heard.last['id'], 'ok': true});
+    await t.pumpAndSettle();
   });
 
   testWidgets('a zone is drawn as a rectangle, and one the robot found is confirmed', (t) async {

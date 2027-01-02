@@ -101,7 +101,7 @@ degrees, because the pinched tabs turn in the fingers. Its recovery note points 
 `press_over_edge`, which is what a model should find when it searches for "flex".
 
 For the two other tasks: cat play needs one new skill (move a held tool's tip along a
-path under a speed limit) and a way to see the cat; mopping with the WetJet needs
+path under a speed limit) and a way to see a cat; mopping with the WetJet needs
 "push a held tool along a floor path", which is now the candidate skills `mop_floor` and
 `hang_up_tool` (see [new_tasks/wetjet_mopping.md](new_tasks/wetjet_mopping.md)).
 

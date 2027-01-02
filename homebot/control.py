@@ -569,13 +569,13 @@ def step(name, skill=None, args=None, count=None):
     _link.task_step = text + (f", {count[0]} of {count[1]}" if count else "")
 
 
-def vacuum(wait, left=()) -> dict | None:
+def vacuum(wait, left=tuple) -> dict | None:
     """Has the hub look after the vacuum (app/vacuum.py), and returns what came of it when that is over. None without a hub.
-    wait(seconds): has the robot stand there. left: [(name, x, y)] of what still lies on the floor."""
+    wait(seconds): has the robot stand there. left() -> [(thing, x, y)] of what still lies on the floor."""
     if _link is None or _call is None:
         return None
     _link.vacuum = None
-    _link.asked_vacuum = {"left": [[n, round(float(x), 2), round(float(y), 2)] for n, x, y in left]}
+    _link.asked_vacuum = {"left": [[_link.called and _link.called(n) or n.replace("_", " "), round(float(x), 2), round(float(y), 2)] for n, x, y in left()]}
     _link.send({"vacuum": _link.asked_vacuum})
     while _link.vacuum is None:
         wait(0.5)

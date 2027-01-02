@@ -170,6 +170,8 @@ def fetch_cloth(ctx, hand: str = "right", box: str = "rag_box"):
         if rag in used:
             continue
         used.append(rag)
+        if sum(OTHER[h] not in ctx.memory.get("held", {}) for h in OTHER) == 2:
+            ctx.robot.retract(lift=1.2, seconds=1.5)  # folded at the usual height, the hand swings through the tops of the rags on arrival
         _look(ctx, rag)
         stood = ctx.world.pose(rag)[0]
         last = pick_tool(ctx, rag, hand=hand, point="top", lift=0.17)
@@ -260,6 +262,10 @@ def soap_cloth(ctx, hand: str = "right", bottle: str = "soap_bottle", presses: i
     r, rag, other, t0 = ctx.robot, _rag_in(ctx, hand), OTHER[hand], ctx.robot.d.time
     if rag is None or other in ctx.memory.get("held", {}):
         return SkillResult(False, [Check("start_rag_in_one_hand", False, source="robot")], "start:hands")
+    if looking.seeing(ctx):  # from the other side of the room its edges say too little: measured up to 3 cm off from 2 m, 3 mm from 1.2 m
+        p, at = ctx.world.pose(bottle)[0], r.base_pose()
+        if np.hypot(p[0] - at[0], p[1] - at[1]) > 1.25:
+            drive(ctx, (float(p[0]), -0.60, np.pi / 2), f"where {bottle} can be seen from near")
     _look(ctx, bottle)
     it = ctx.tools.get(bottle)
     p, R = ctx.world.pose(bottle)
@@ -271,7 +277,7 @@ def soap_cloth(ctx, hand: str = "right", bottle: str = "soap_bottle", presses: i
             for yaw in yaw0 + np.radians((0, 20, -20, 40)):
                 for roll in (np.pi / 2, -np.pi / 2):
                     Q = _pointing(yaw, pitch, roll)
-                    at = (tip - [0, 0, low] - 0.013 * Q[:, 2], Q)
+                    at = (tip - [0, 0, low], Q)  # the middle of what the fingers hold: 2 cm of rag to either side of the spout
                     under.append([_behind(at, 0.12, 0.13), _behind(at, 0.12), at])  # in over the counter's edge high, then down and under
     for a in (0, 90, 45, -45, 180, -90):
         F = tcp_frame(np.array([0, 0, -1.0]), [np.cos(np.radians(a)), np.sin(np.radians(a)), 0.0])
@@ -776,6 +782,10 @@ def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str 
     from .set_aside import can_move, put_anywhere, set_aside, set_back
 
     r, checks, rows, moved, flagged = ctx.robot, [], {}, {}, {}
+    if looking.seeing(ctx):  # all of them before the first is moved: an arm swung a mug into a bottle that stood 3 cm from where the map had it
+        for k in [k for top in tops for k in _stands_on(ctx, top)]:
+            if k not in OWN and ctx.world._nth(k) is not None and k not in ctx.world.seen:
+                _look(ctx, k)
     for n, top in enumerate(tops):
         t0, out = r.d.time, []
         other = spare or tops[(n + 1) % len(tops)]

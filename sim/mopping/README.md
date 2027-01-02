@@ -7,7 +7,7 @@ At the end it leans the mop back in the fork.
 
 | Part | Where |
 | --- | --- |
-| Room with furniture (shared with the floor clearing and cat tasks) | `sim/rooms/` |
+| Room with furniture (shared with the floor clearing and pet tasks) | `sim/rooms/` |
 | The mop and its wall fork | `sim/household/wetjet.py` |
 | Scene, what the floor remembers, final checks | `scene.py` here |
 | Where to stand and in which order | `homebot/coverage.py` |

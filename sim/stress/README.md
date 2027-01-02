@@ -9,12 +9,12 @@ The chores are simulated with guessed friction, forces, weights and camera error
 | Guess | Assumed | Fails from | What fails first |
 | --- | --- | --- | --- |
 | **How exactly the arm's joints are known** | Exactly | 0.25 to 0.5 degrees a joint | Washing the fingers, then putting on finger covers. That is 5 to 7 mm at the hand |
-| **Finger friction** | 1.5 | 1.2 | The dishwasher's door. At 0.7 also a bowl held by its foot and opening a can of cat food. At 0.35 dinner plates |
-| **Finger force** | 20 N (4.5 lbf) each | 10 N (2.2 lbf) | The dishwasher's door and filling the cat's water. At 5 N (1.1 lbf) dinner plates |
+| **Finger friction** | 1.5 | 1.2 | The dishwasher's door. At 0.7 also a bowl held by its foot and opening a can of pet food. At 0.35 dinner plates |
+| **Finger force** | 20 N (4.5 lbf) each | 10 N (2.2 lbf) | The dishwasher's door and filling a pet's water. At 5 N (1.1 lbf) dinner plates |
 | Camera mounting error | 1x | 6x | Finger covers (0 of 3). 3x is fine |
 | Camera noise | 1x | Perhaps 3x | Washing (2 of 3), only just |
 | Weight | 1x | 2x | Only dinner plates, and only with the weak pinch [below](#a-fault-this-found) |
-| Friction of everything else | 1x | 2x | Pouring dry cat food and turning out wet food, which then stick. Half is fine |
+| Friction of everything else | 1x | 2x | Pouring dry pet food and turning out wet food, which then stick. Half is fine |
 | Wheel slip, clutter, evening light | | Nothing yet | 3x, 8 things on the counter, and lamps only |
 
 Carrying detergent and putting on covers (given exact positions) worked at every friction, force and weight tried, down to friction 0.35 and 0.25.
@@ -92,9 +92,9 @@ Exact positions, arms in the position they had before the touch sensor mounts. R
 | | Unchanged | Friction 1.0 | 0.7 | 0.5 | 0.35 | 10 N (2.2 lbf) a finger | Everything else 2x as rough | Weight 2x |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Measure and carry detergent | all | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 |
-| Cat's water and dry food | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | 0 of 4 | 0 of 4 | 4 of 4 |
+| A pet's water and dry food | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | 0 of 4 | 0 of 4 | 4 of 4 |
 | Start the dishwasher and open it again | 5 of 5 | 0 of 5 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 4 of 4 | 4 of 4 |
-| Cat's wet food | 3 of 4 | 4 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 2 of 4 | 0 of 4 | 4 of 4 |
+| A pet's wet food | 3 of 4 | 4 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 2 of 4 | 0 of 4 | 4 of 4 |
 
 **With 40 N (9 lbf) a finger, friction 0.7 is enough** for the dishwasher (2 of 2) and the wet food (2 of 2).
 

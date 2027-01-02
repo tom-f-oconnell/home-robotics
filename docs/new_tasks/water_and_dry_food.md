@@ -1,6 +1,6 @@
-# Refilling the cat's water and dry food
+# Refilling a pet's water and dry food
 
-<img src="../clips/cat_water_food.webp" width="640" alt="The robot refills the cat's water and dry food">
+<img src="../clips/cat_water_food.webp" width="640" alt="The robot refills a pet's water and dry food">
 
 *`tall_onepost` refills both bowls. Left: the whole kitchen. Right: close up. **By camera:** it finds the pitcher, tap, dispenser and bowls itself. 21x speed.*
 
@@ -97,7 +97,7 @@ food. Things to check on a real one: how hard the knob is with your kibble, and 
 
 - A person still has to refill it, about every 9 days at 57 g a day.
 - A Van Ness 4 lb pour container ($8.48 at Chewy) is cheaper but needs its lid opened and the amount judged while pouring.
-- If the aim is only a fed cat, an automatic feeder does this better: PETLIBRO Granary, listed at $69.99, measures 20 ml portions
+- If the aim is only a fed pet, an automatic feeder does this better: PETLIBRO Granary, listed at $69.99, measures 20 ml portions
   on a timer. The robot, or a person, then only refills it every few weeks.
 
 **Water: a narrow decanter without a handle.** The fingers go round the waist near its centre of mass, so turning the wrist
@@ -140,7 +140,7 @@ Spilling when tipped starts at about 72 degrees with 600 ml.
 - With it, simulated water and plastic still don't bend light, so reading a level through a real decanter will be harder. The shapes of things and furniture are known exactly,
   the arms' joints and finger contact are exact, and the robot doesn't look for kibble left in the cup or beside the bowl: it always shakes three times.
 - The bowls are only topped up. Old water isn't emptied and bowls aren't washed.
-- Wet hands or a wet decanter, a sink full of dishes and a cat in the way aren't simulated. The cat guard (`homebot/animals.py`) can be switched on but wasn't tested here.
+- Wet hands or a wet decanter, a sink full of dishes and a pet in the way aren't simulated. The guard for pets (`homebot/animals.py`) can be switched on but wasn't tested here.
 - The base moves sideways in simulation; the real one can't.
 
 ## Choices made instead of asking
@@ -148,7 +148,7 @@ Spilling when tipped starts at about 72 degrees with 600 ml.
 | Choice | Why |
 | --- | --- |
 | Top the bowl up to 80% | full enough for days, low enough not to slop over |
-| Two twists, about 57 g of dry food | a usual day's amount for one cat; change `deg` in the task |
+| Two twists, about 57 g of dry food | a usual day's amount for one cat, so other pets need their own; change `deg` in the task |
 | Pitcher and dispenser live on the counter by the sink, bowls on a mat on the floor beside it | shortest route, nothing to open |
 | Ordinary counter, sink and tap sizes | the kitchen isn't known yet |
 | Decanter without a handle, dispenser over a cup | see above |

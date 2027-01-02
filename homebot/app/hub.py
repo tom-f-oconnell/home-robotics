@@ -30,6 +30,7 @@ from .files import read, write
 from .helper import Helper
 from .maps import Grid
 from .rooms import Rooms
+from .vacuum import Trouble, Vacuum
 from .zones import Zones
 
 REPO = Path(__file__).resolve().parents[2]
@@ -55,6 +56,7 @@ class Hub:
         self.command = command or (self._pretend if pretend else self._command)  # (chore, seed, run folder) -> what to run
         self.real_motors, self.pairing = real_motors, pairing  # pairing.Pairing, for the encrypted line
         self.helper = Helper(self.folder, lambda v: self.put("helper", v)) if pairing is not None else None
+        self.vacuum = Vacuum(self.folder, lambda v: self.put("vacuum", v), lambda level, text: self.alert(level, text, key="vacuum"))
         self.where = []  # addresses for the codes that let a phone in
         self.chores = {c["id"]: c for c in json.loads(CHORES.read_text())}
         if pretend:
@@ -83,6 +85,7 @@ class Hub:
         self.put("dock", None)
         self.show_phones()
         self.put("helper", self.helper.section() if self.helper else None)
+        self.put("vacuum", self.vacuum.section())
         self.put("rooms", None)
         self.put("zones", [])
         self.rooms = self.zones = None
@@ -166,7 +169,7 @@ class Hub:
                 if not isinstance(at, (int, float)) or not -1.0 < self.clock() - at < FRESH_S:
                     raise Refused("That took too long to reach the robot. Press again")
             return {"ok": True, **(await f(msg) or {})}
-        except Refused as why:
+        except (Refused, Trouble) as why:
             return {"ok": False, "why": str(why)}
         except (KeyError, ValueError, TypeError) as e:
             return {"ok": False, "why": f"The robot didn't understand that ({type(e).__name__})"}
@@ -305,6 +308,36 @@ class Hub:
         self.show_edits()
         return {"zone": new["id"] if new else None}
 
+    async def do_vacuum(self, msg):
+        """press: a button of the round that goes on. Or edit: link, choose, set or forget (vacuum.py)."""
+        v, what = self.vacuum, msg.get("edit")
+        if "press" in msg:
+            v.press(msg["press"])
+        elif what == "link":
+            return {"found": [{k: f[k] for k in ("entity", "name", "rooms")} for f in await v.link(msg["url"], msg["token"])]}
+        elif what == "choose":
+            await v.choose(msg["entity"])
+        elif what == "set":
+            v.set(msg.get("by_itself"), msg.get("quiet"))
+        elif what == "forget":
+            v.forget()
+        else:
+            raise ValueError(what)
+
+    def start_vacuum(self, left):
+        """The floor chore is out of the way and asks for it. left: [[name, x, y]] of what it had to leave on the floor."""
+        where = {q["id"] for _, x, y in left if (q := self.rooms.at(x, y))} if self.rooms else set()
+        clear = [q for i, q in self.rooms.list.items() if i not in where and (self.rooms.of == i).any()] if self.rooms else []
+        names = [q["name"] for q in clear if q.get("named")]
+        whole = not left
+
+        def over(came):
+            if self.line is not None and self.run is not None:
+                self.line.write(json.dumps({"do": "vacuum over", "came": came}).encode() + b"\n")
+            self.alert("needs you" if came["result"] == "stuck" else "note", came["words"], key="vacuum")
+
+        self.vacuum.begin(over, clear=whole, left=[n for n, *_ in left], rooms=names if len(names) == len(clear) else [], everywhere=whole)
+
     async def do_photo(self, msg):
         t = Home.open(self.home)[msg["thing"]]
         if not t.picture:
@@ -417,6 +450,8 @@ class Hub:
             self.put("path", {**p, "icons": [*p["icons"], {"chore": self.run["chore"], "at": msg["at"], "started": self.run["started"]}]})
         elif msg.get("home"):
             self.read_home()
+        elif "vacuum" in msg:
+            self.start_vacuum(msg["vacuum"]["left"])
         elif "alert" in msg:
             self.alert(**msg["alert"])
         elif "done" in msg:
@@ -428,6 +463,7 @@ class Hub:
         """The chore's program has ended, or is about to."""
         if self.run is None or self.run.get("over"):
             return
+        self.vacuum.stop()
         chore = self.chores.get(self.run["chore"], {"title": self.run["chore"]})
         ok = result.get("success")
         how = "done" if ok else "crashed" if result.get("crashed") else "aborted" if result.get("ended") else "partly"
