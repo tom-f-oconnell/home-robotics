@@ -174,7 +174,7 @@ reached by another path left the mouth 13 cm open.
 ## Keeping the hands clean
 
 The same hands handle dishes. CDC says to change litter daily, because *Toxoplasma* only becomes infectious
-[1 to 5 days after the cat sheds it](https://www.cdc.gov/toxoplasmosis/prevention/).
+[1 to 5 days after a cat sheds it](https://www.cdc.gov/toxoplasmosis/prevention/).
 
 - The hands only touch the lid's handle, the scoop's handle, the can's rim and the bag's loops. The final check
   `hands_off_litter` fails a run in which any part of the robot touches litter, a clump or the pan. It can't see dust.
@@ -205,7 +205,7 @@ The same hands handle dishes. CDC says to change litter daily, because *Toxoplas
 - **The bag.** The hem is 12 points on two tapes. It can't tear, stick or slip under the rim, and the fingers pass through the film.
   It stays shut because of an assumed friction, so whether a real bag springs open again is unproven.
 - The base can move sideways here. AhaRobot's real base can't.
-- The cat is not there. `homebot/animals.py` has a guard for that, not switched on in these runs.
+- There is no cat in the room. `homebot/animals.py` has a guard for that, not switched on in these runs.
 
 ## What was learned
 

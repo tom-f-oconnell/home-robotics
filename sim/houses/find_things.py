@@ -23,7 +23,7 @@ sys.path[:0] = [p for p in (str(HERE), str(HERE.parents[1] / "robot" / "mapping"
 from slam import compose  # noqa: E402
 from things import SURE  # noqa: E402
 
-ITEMS = ("dishwasher", "knife block", "litter box", "cat bowls", "laundry basket", "folding table", "dresser", "bed", "sink", "toilet")
+ITEMS = ("dishwasher", "knife block", "litter box", "pet bowls", "laundry basket", "folding table", "dresser", "bed", "sink", "toilet")
 
 
 @lru_cache(24)

@@ -273,6 +273,13 @@ def chore(link, dot, at, home, ids):
         dot.holds.clear()
         home.moved(ids[n], (TABLE[0] - 0.35 + 0.17 * k, TABLE[1], 0.82), on="table-1")
         link.send({"home": "changed"})
+    link.task_step = "Making way for the vacuum"
+    for p in way(at[0], "dock"):
+        dot.go(p)
+    at[0] = "dock"
+    dot.turn(DOCK[2])
+    link.task_step = "Waiting for the vacuum"
+    control.vacuum(dot.run)
 
 
 if __name__ == "__main__":

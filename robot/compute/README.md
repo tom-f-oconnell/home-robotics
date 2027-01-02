@@ -4,7 +4,7 @@ The robot can be built with either of two computers. The chores' code is the sam
 
 | | Raspberry Pi 4 with a helper | Jetson Orin Nano Super, 8 GB |
 | --- | --- | --- |
-| On the robot | Motors, camera, cat watch, short plans. Needs 4 GB: with less it can't look for dishes alone, and holds still until the helper is back | Everything |
+| On the robot | Motors, camera, watching for pets, short plans. Needs 4 GB: with less it can't look for dishes alone, and holds still until the helper is back | Everything |
 | On the home network | A desktop with a graphics card of 6 GB or more, switched on while the robot works | Nothing needed. A desktop helps if there is one |
 | Price | about $150 with its converter, card and case, [parts](../../BUYING_GUIDE.md#the-robots-computer) | about $450 |
 | Without the network | Carries on alone: a 37 minute dish load takes about an hour (est.) | No change |
@@ -55,8 +55,8 @@ export HOMEBOT_HELPER=desktop:7410  HOMEBOT_SLOW=5   # a Pi 4; 2 for a Pi 5
 | --- | --- |
 | `HOMEBOT_HELPER` | `name:port` of the helper; `local` to use the robot's own other cores (the Jetson); empty for one thing after another, as in the simulations so far |
 | `HOMEBOT_WORKERS` | How many searches to run side by side (4) |
-| `HOMEBOT_SLOW` | How many times as long as on a desktop a search on this computer may take: 5 on a Pi 4, 2 on a Pi 5 or the Jetson. From 3 up, the cat watch also uses smaller head pictures |
-| `HOMEBOT_CAT_WATCH` | How the robot watches for the cat: `oakd`, `pi` or empty, [see below](#watching-for-the-cat). If it isn't set: `pi` when `HOMEBOT_SLOW` is 3 or more, otherwise empty |
+| `HOMEBOT_SLOW` | How many times as long as on a desktop a search on this computer may take: 5 on a Pi 4, 2 on a Pi 5 or the Jetson. From 3 up, the watch for pets also uses smaller head pictures |
+| `HOMEBOT_CAT_WATCH` | How the robot watches for pets: `oakd`, `pi` or empty, [see below](#watching-for-the-cat). If it isn't set: `pi` when `HOMEBOT_SLOW` is 3 or more, otherwise empty |
 | `HOMEBOT_HELPER_KEY` | Where the key is, if not in `~/.config/home-robotics/helper.key` |
 
 **Safety of the helper itself.** Whoever has the key can run any program on the desktop, so keep it private, and don't open the port to the internet. Every message is encrypted and checked against the key.
@@ -67,7 +67,7 @@ export HOMEBOT_HELPER=desktop:7410  HOMEBOT_SLOW=5   # a Pi 4; 2 for a Pi 5
 | --- | --- | --- |
 | Emergency stop, bump switches, stopping when the computer hangs | The ESP32s, [never the computer](../../docs/safety.md) | Must work with everything else dead |
 | Motor commands, arm and wheel control, putting a dish down | Always on the robot | Must go on without Wi-Fi |
-| Watching for the cat | Always on the robot, and inside the OAK-D if it has one ([how](#watching-for-the-cat)) | The same, and it can't wait |
+| Watching for pets | Always on the robot, and inside the OAK-D if it has one ([how](#watching-for-the-cat)) | The same, and it can't wait |
 | Depth from the head camera | The OAK-D itself | It has a chip for it. With two plain USB cameras instead, the robot's computer needs about 3 s a picture on a Pi 4 (est.) |
 | Moving an arm round things | Helper, or the robot if that's quicker | Short, asked for often |
 | Where to stand, where a glass fits in the rack | Helper, several at once | Seconds to a minute of searching |
@@ -109,37 +109,41 @@ The percentages are of the moving time.
 - **Ordinary looks and moves cost at most about 1.5 s.** The pauses of 10 to 24 s, about five a load, come when it works out where a glass or mug fits in the rack. They are as long on the Jetson, because that search runs on the processor and not on the graphics chip.
 - **If a Pi 4 is slower than assumed** (7 times slower than the recording computer instead of 5), the load with a desktop takes 38.4 min.
 - **Real runs with a helper, simulated robot:** with good Wi-Fi, all ten dishes of this load were put in by camera (10 of 10 without a helper too). With exact dish positions over a connection that dropped for 12 s every 40 s, with the helper switched off for good while a glass was in the hand, 5 of 6 dishes were loaded. The sixth, a glass, fell over in the same run without a helper too.
-- **Watching for the cat:** [below](#watching-for-the-cat).
+- **Watching for pets:** [below](#watching-for-the-cat).
 
 To measure a real Pi: [set it up](#setting-up-the-pi), then run `sim/compute/speed_test.py`. To repeat the table: [trace.py](../../sim/compute/trace.py) records a chore, [replay.py](../../sim/compute/replay.py) replays it.
 
-## Watching for the cat
+<a id="watching-for-the-cat"></a>
 
-The robot can look for the cat in three ways, chosen with `HOMEBOT_CAT_WATCH`. **Use `oakd` on both computers if the robot has an OAK-D**, on the Jetson too: it knows soonest and leaves the processor alone.
+## Watching for pets
 
-| | `oakd`: the OAK-D finds the cat | Empty: Jetson without it | `pi`: Pi 4 without it |
+**Only tried with cats:** every test and figure here is for a made-up cat, or photos of real ones. The OAK-D's detector also knows dogs, but nobody has checked how well it finds them.
+
+The robot can look for pets in three ways, chosen with `HOMEBOT_CAT_WATCH`. **Use `oakd` on both computers if the robot has an OAK-D**, on the Jetson too: it knows soonest and leaves the processor alone.
+
+| | `oakd`: the OAK-D finds pets | Empty: Jetson without it | `pi`: Pi 4 without it |
 | --- | --- | --- | --- |
 | How | A trained detector inside the camera, and the map comparison beside it | Compares every picture with the map | The same, with smaller pictures |
 | Looks a second | 10, and 5 each through the front and rear base cameras | 5 | 2 |
 | From light to answer: usual, 1 in 20 | 0.11 s, 0.15 s | 0.21 s, 0.31 s | 0.4 s, 0.63 s |
 | Age of the last sighting just before the next: usual, 1 in 20 | 0.24 s, 0.35 s | 0.46 s, 0.71 s | 0.98 s, 1.6 s |
-| Cat comes into view until it counts, which takes two looks: usual, 1 in 20 | 0.3 s, 0.6 s | 0.6 s, 1.2 s | 1.3 s, 2.6 s |
-| Knew where the cat was to 50 cm, with it within 1 m (simulated, 6 layouts) | 71% | 56% | 36% |
+| A cat comes into view until it counts, which takes two looks: usual, 1 in 20 | 0.3 s, 0.6 s | 0.6 s, 1.2 s | 1.3 s, 2.6 s |
+| Knew where the simulated cat was to 50 cm, with it within 1 m (simulated, 6 layouts) | 71% | 56% | 36% |
 
 The times are estimates by [cat_delay.py](../../sim/compute/cat_delay.py), which lists each step and where its figure comes from, for a robot that is also busy planning. They end when the robot has decided; [the safety plan](../../docs/safety.md) has the motors.
 
 **Two rules for the real robot's software.** Each camera's watch runs as a program of its own, and planning runs at a lower priority (`nice 10`). With every core planning at the same priority, a comparison took twice as long; at a lower one, 15% longer for the head camera.
 
-**Is that fast enough?** For driving, yes, with [the cover and its switches](../../docs/safety.md), and with answers arriving as late as the worst estimate (0.25, 0.35 and 0.70 s). Two tests in simulation, counting only what the robot does and not the cat running into it or jumping on it:
+**Is that fast enough?** For driving, yes, with [the cover and its switches](../../docs/safety.md), and with answers arriving as late as the worst estimate (0.25, 0.35 and 0.70 s). Two tests in simulation, counting only what the robot does and not a cat running into it or jumping on it:
 
-- **A cat suddenly sits in front of the driving robot**, 30 to 80 cm from its edge (12 times each). It stopped before the cat every time with `oakd` and `pi`. With the Jetson's map comparison it touched the cat twice, with at most 2.3 N (0.5 lbf). With the switches alone and no looking at all, at 0.2 m/s, it touched the cat every time and pushed the cat with at most 3 N (0.7 lbf).
+- **A cat suddenly sits in front of the driving robot**, 30 to 80 cm from its edge (12 times each). It stopped in time every time with `oakd` and `pi`. With the Jetson's map comparison it touched it twice, with at most 2.3 N (0.5 lbf). With the switches alone and no looking at all, at 0.2 m/s, it touched it every time and pushed with at most 3 N (0.7 lbf).
 - **A minute of driving with a cat that keeps walking up** (6 layouts each). The robot never pushed it with more than 4.3 N (1 lbf).
 
-It works even at 2 looks a second because the base creeps at 0.1 m/s whenever it doesn't know where the cat is. In those tests the cat could slide away; the safety plan has the forces on one held against a wall.
+It works even at 2 looks a second because the base creeps at 0.1 m/s whenever it doesn't know where a pet is. In those tests the simulated cat could slide away; the safety plan has the forces on one held against a wall.
 
-**For hands, no, not without the OAK-D.** A `pi` watch can need 2.6 s to notice a cat that walks up, and nothing on the hands feels a paw. So without an OAK-D, don't play with the cat, and carry knives or work near the floor only with the cat shut out of the room.
+**For hands, no, not without the OAK-D.** A `pi` watch can need 2.6 s to notice a cat that walks up, and nothing on the hands feels a paw. So without an OAK-D, don't play with a cat, and carry knives or work near the floor only with pets shut out of the room.
 
-None of this has run on a real OAK-D, Pi or Jetson. The cat is made up, and so are the detector's hits and misses: as often as it missed real cats of that size in photos, for about a second at a time.
+None of this has run on a real OAK-D, Pi or Jetson. The simulated cat is made up, and so are the detector's hits and misses: as often as it missed real cats of that size in photos, for about a second at a time.
 
 **Can the OAK-D do this beside the depth?** Probably. Its maker lists 64 looks a second for [this detector](https://models.luxonis.com/luxonis/yolov6-nano/face58c4-45ab-42a0-bafc-19f9fee8a034) with the chip to itself, and
 [30 or more depth pictures a second](https://docs.luxonis.com/overview/toplevel-features/depth.md) at 640 x 400, and its own examples run both at once. The robot asks for 30 looks and 10 depth pictures. The base's cameras cost the Pi only a smaller copy of each
@@ -147,14 +151,14 @@ picture, which it sends to the OAK-D. I found no published figure for all of it 
 
 **What a detector misses.** On the 184 photos with cats in COCO's 2017 validation set (202 cats), YOLOv6-nano found in one look:
 
-| Size of the cat in the picture (root of its area) | Found | Distance, whole picture | Distance, zoomed |
+| How big a cat is in the picture (root of its area) | Found | Distance, whole picture | Distance, zoomed |
 | --- | --- | --- | --- |
 | 160 pixels or more | 97% of 155 | under 0.8 m | under 1.5 m |
 | 100 to 160 | 85% of 27 | 0.8 to 1.2 m | 1.5 to 2.5 m |
 | 60 to 100 | 85% of 13 | 1.2 to 2 m | 2.5 to 4 m |
 | under 60 | 4 of 7 | over 2 m | over 4 m |
 
-So the robot looks twice at each picture: whole, and a quarter of it twice as large, around where the cat was last. It took something else for an animal in 10 of 300 photos of rooms without one, which only makes the robot wait.
+So the robot looks twice at each picture: whole, and a quarter of it twice as large, around where it last saw one. It took something else for an animal in 10 of 300 photos of rooms without one, which only makes the robot wait.
 Smaller detectors that a Pi 4 could run itself (NanoDet, YOLOX-nano) would take [0.1 to 0.2 s on all four cores](https://github.com/Qengineering/YoloV8-ncnn-Raspberry-Pi-4), so they'd be no faster than the map comparison.
 A detector also knows only what it was trained on. The map comparison still runs 1.5 to 3 times a second, for a bag or a child's leg, and for which floor is empty.
 
