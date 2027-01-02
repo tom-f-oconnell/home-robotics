@@ -515,3 +515,26 @@ def test_a_stray_high_reading_does_not_make_a_fork_furniture():
     st = m.draw({k: np.zeros(3) for k in m.views})
     (t,) = clear_way.loose_things(m, st)
     assert np.allclose(t.mid, (0.5, 0.5), atol=0.06) and m.top[t.cells].min() > 1
+
+
+def test_a_doorway_that_looks_like_wall_from_afar_is_worth_a_closer_look():
+    """House 100: from 4 m the depth is so rough that an open doorway was filled in, with specks of floor behind it."""
+    from types import SimpleNamespace
+
+    from explore import Explorer
+
+    m = FloorMap(12)
+    gx, gy = m.centre(*np.meshgrid(np.arange(m.n), np.arange(m.n)))
+    st = np.zeros((m.n, m.n), np.uint8)
+    st[(np.abs(gx) < 2) & (np.abs(gy) < 2)] = FREE
+    st[(np.abs(gx) < 2.1) & (np.abs(gy - 2.05) < 0.1)] = TAKEN
+    m.top[st == TAKEN], m.near[:] = 1.4, 4.0
+    e = Explorer.__new__(Explorer)
+    e.map, e.given_up, e.b = m, [], SimpleNamespace(body=BODY)
+    assert not e.far_walls(st)
+    specks = (np.abs(gx - 1) < 0.5) & (gy > 2.2) & (gy < 3.2) & (np.random.default_rng(0).random(gx.shape) < 0.4)
+    st[specks], m.bare[specks] = FREE, 0.4
+    got = e.far_walls(st)
+    assert got and all(abs(q[0] - 1) < 1 and abs(q[1] - 2) < 0.2 for q in got)
+    m.near[:] = 2.0  # seen from nearer, it is what it looks like
+    assert not e.far_walls(st)
