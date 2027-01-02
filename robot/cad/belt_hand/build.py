@@ -16,7 +16,7 @@ from scipy import ndimage
 from . import hand as h
 
 PETG_CF, SILICONE, STEEL = 1.29e-3, 1.15e-3, 7.85e-3       # g/mm3
-WALLS, INFILL = 1.8, 0.35                                   # printed: 3 lines of 0.6 mm all round, 35% inside
+WALLS, INFILL = 1.8, 0.20                                   # printed: 3 lines of 0.6 mm all round, 20% inside
 BOUGHT = {"servo": 55.0, "rail": 0.22 * h.RAIL_L, "carriage": 10.0, "bearing": 1.8, "belt": 10.0, "tag": 1.0, "camera": 15.0}     # g, makers' figures; belt, tags and camera estimated
 # print: (which way is up, how many, name)
 PRINT = {"spine": ("x", 1), "shell_plain": ("x", 1), "shell_wrist": ("-x", 1), "wrist_arm": ("z", 1), "camera_mount": (None, 1), "drive_pulley": ("z", 1),

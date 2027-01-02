@@ -33,7 +33,7 @@ IMG = HERE.parents[2] / "docs" / "img"
 TCP_Z, ROLL_X = 190.0, 72.0
 TIP_Z = TCP_Z + 20.0
 OPEN = 126.0                                        # between the pads, fully open
-WRIST_Z, NECK = 24.0, 17.0                           # the wrist horn's outer face, which the arm has to bring here, and the room above it
+WRIST_Z, NECK = 30.0, 14.0                           # the wrist horn's outer face, which the arm has to bring here, and the room above it
 
 # --- bought parts, from their makers' drawings ------------------------------------------------------
 RAIL_L, RAIL_W, RAIL_H, RAIL_PITCH = 150.0, 7.0, 4.8, 15.0          # MGN7
@@ -72,7 +72,7 @@ BOLTS = ((-21.0, 53.0), (-21.0, 77.0), (25.0, 53.0), (25.0, 77.0))   # M3 right 
 BOLTS_END = ((66.0, 53.0), (66.0, 68.0))            # M3 through the shells and the spine only
 TAG_Y, TAG_Z = 44.6, 65.3
 TENSION_Z = 78.5
-CAMERA = (37.0, 116.0, 30.0, 20.0)                  # lens x and z, its lean towards the tips (degrees), and the lens in front of its board
+CAMERA = (37.5, 116.0, 30.0, 20.0)                  # lens x and z, its lean towards the tips (degrees), and the lens in front of its board
 CAMERA_HOLES, CAMERA_SCREW = (28.0, 34.0), (38.0, 56.0)
 COVER_Y, COVER_Z = (-69.5, 71.5), 77.5
 RISER = (48.0, 60.5, 64.0)                          # the step in the wrist arm: x from, to, and its top
@@ -120,6 +120,8 @@ def spine():
     s -= box(-9, 9, -END - 1, -AXIS_Y + FLANGE_R + 1.0, SERVO_Z + SERVO_H / 2 - 1, BELT_Z + 11.5)
     s -= box(-9, 9, 44.5, END + 1, 73.5, BELT_Z + 11.5)                     # the idler's slide
     s -= box(-9, 9, -15, 19, 54.5, 79.5) + box(-9, 9, 31, 60, Z0, 65.5)      # only weight: the shells carry here
+    for y in (-32.0, 2.0):
+        s -= prism_yz([(y - 9, 86), (y + 9, 86), (y + 9, 92), (y + 3, 98), (y - 3, 98), (y - 9, 92)], -9, 9)
     for y, z in BOLTS + BOLTS_END:
         s -= cyl_x(M3 / 2, -9, 9, y, z)
     for y in (-45.0, 45.0):                         # the palm strip's screws
@@ -134,7 +136,7 @@ def shell(side):
     x = lambda a, b: sorted((side * a, side * b))  # noqa: E731
     e = END + WALL
     s = box(*x(SPINE, SHELL), -e, e, Z0, Z1)
-    s -= box(*x(SPINE - 1, SHELL - 2.2), -END, END, Z0 + 2.2, Z1 + 1)       # open towards the spine and the belt
+    s -= box(*x(SPINE - 1, SHELL - 1.8), -END, END, Z0 + 1.8, Z1 + 1)       # open towards the spine and the belt
     for f in (-1, 1):                               # half of each end wall, up past the carriages, which it stops
         s += box(*x(0.1, SHELL), *sorted((f * END, f * e)), Z0, PALM - 2.0)
     y0 = -AXIS_Y - SERVO_AXIS

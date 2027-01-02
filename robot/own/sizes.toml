@@ -57,7 +57,7 @@ bolts = { v = { circle = 14.0, n = 4, thread = "M3" }, by = "arms", why = "the S
 # From the wrist's middle; x points down when the hand is level and joint 6 reads 0
 tcp_z = { v = 190.0, by = "hands", why = "the point between the fingertips that the chores aim; they have always used this reach" }
 tcp_x = { v = 72.0, by = "hands", why = "how far it sits to the side of joint 6's axis: room for the wrist camera above the fingers" }
-open_each = { v = 60.0, by = "hands", why = "travel of each finger at least. Mugs need 120 mm in all, the thickest book 118" }
+open_each = { v = 63.0, by = "hands", why = "travel of each finger, as drawn. Mugs need 120 mm in all, the thickest book 118" }
 force_each = { v = 20.0, by = "hands", why = "N, for hours; 40 for a few seconds" }
 camera_z = { v = 116.0, by = "hands", why = "the wrist camera's lens, along joint 6's axis" }
 camera_x = { v = 34.5, by = "hands", why = "the lens, to the same side as the fingers" }
@@ -70,7 +70,7 @@ shoulder = { v = [72.0, 110.0], by = "arms", why = "diameter and height about it
 elbow = { v = [72.0, 110.0], by = "arms", why = "the same" }
 forearm = { v = [56.0, 64.0], by = "arms", why = "wide, high" }
 wrist_radius = { v = 48.0, by = "arms", why = "of everything that turns with joints 4 and 5, from the wrist's middle" }
-hand_body = { v = [150.0, 62.0, 90.0], by = "hands", why = "across the fingers' way of opening, thick, and along the hand from the wrist's face" }
+hand_body = { v = [158.0, 36.0, 93.0], by = "hands", why = "as drawn: along the fingers' way of opening, thick, and along the hand from the wrist's face to the palm. Round joint 6's axis the hand has only a neck, 32 mm wide and 14 mm high from the face, and a step from 11 to 24 mm beside the axis. Exact shapes: robot/cad/belt_hand/sim/hand.json" }
 
 [mass]
 # What the simulated robot weighs. The sum on a carriage has to stay below the base's 2.3 kg right and 3.2 kg left (robot/cad/mast/requirements.md)
@@ -81,6 +81,6 @@ upper_arm = { v = 0.80, by = "arms", why = "budget: 4 servos of 55 g, 0.2 kg of 
 forearm = { v = 0.40, by = "arms", why = "budget: one servo, 0.13 kg of profile, prints" }
 wrist_4 = { v = 0.09, by = "arms", why = "budget: one servo and its bracket" }
 wrist_5 = { v = 0.08, by = "arms", why = "the same" }
-hand = { v = 0.28, by = "hands", why = "budget, with the camera, markers and both fingers. Each 100 g more costs the wrist 0.11 N·m" }
-finger = { v = 0.045, by = "hands", why = "each, part of the hand's" }
+hand = { v = 0.483, by = "hands", why = "as drawn, with the camera (15 g), markers and both fingers: 223 g are bought parts. Above the 0.28 first guessed. Its middle is 94 mm along from the wrist. Each 100 g costs the wrist about 0.1 N·m" }
+finger = { v = 0.058, by = "hands", why = "each with its two carriages, part of the hand's" }
 head = { v = 0.30, by = "base", why = "OAK-D 115 g, two servos, bracket" }

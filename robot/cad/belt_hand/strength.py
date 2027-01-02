@@ -16,7 +16,7 @@ from . import hand as h
 from .build import voxels
 
 G = 9.81
-E, NU = 3500.0, 0.35            # MPa, printed PETG-CF with 35% infill and three walls: an estimate, makers give 4,000 to 5,000 for solid
+E, NU = 3500.0, 0.35            # MPa, printed PETG-CF with 20% infill and three walls: an estimate, makers give 4,000 to 5,000 for solid
 STRONG = 30.0                   # MPa along the layers that a part may see once; makers give 45 to 60. Across the layers about half
 STEADY, BRIEF = 20.0, 40.0      # N a finger
 RATED, STALL = 10 * G / 100, 30 * G / 100       # N m, STS3215 at 12 V
