@@ -272,7 +272,7 @@ and 8 M3x10 screws from step 1's kit. Designed, not built.
 
 ### Force sensors and the left arm's post
 
-They let each lift stop when its arm comes down on something, such as a cat ([why](docs/safety.md#what-the-force-sensors-cost-and-what-they-change)). Designed, not built: [drawings and steps](robot/cad/README.md#the-arms-touch-sensors).
+They let each lift stop when its arm comes down on something, such as a pet ([why](docs/safety.md#what-the-force-sensors-cost-and-what-they-change)). Designed, not built: [drawings and steps](robot/cad/README.md#the-arms-touch-sensors).
 
 | Part | Qty | Subtotal | Price |
 | --- | --- | --- | --- |
@@ -305,7 +305,7 @@ They let each lift stop when its arm comes down on something, such as a cat ([wh
 | [Spring contacts for the dock, Same Sky CPG-86-TH-B](https://www.digikey.ca/en/product-highlight/s/same-sky/cpg-series-high-current-pogo-pins), 10 A each. **Don't buy yet**, the dock isn't designed | 6 | $10 | Shop |
 | **Total** | | **$585** | |
 
-**Step 4 total: $1,389.**
+**Step 4 total: $1,467.**
 
 - <a id="cheaper-battery"></a>**Cheaper battery:** [LGECOLFP 24 V, 50 Ah LiFePO4](https://www.amazon.com/dp/B0FPFZ7XNF) is $189 with shipping ($179 + $10, seen 2027-01-01), $79 less. It isn't in the totals.
   Its page gives the same 50 A continuous current and M8 terminals, and practically the same size, so it should fit the [mount](docs/base-layout.md). 4.5 stars from 168 reviews. Its limits:
@@ -356,7 +356,7 @@ The chores' code is the same for both, and you can change later. How they compar
 | Cost | about $150, of which the Pi is $100 | about $450 |
 | Also needs | A desktop with a 6 GB graphics card on the home network, on while the robot works | Nothing |
 | A 37 minute dish load (est.) | 37 min; about an hour if the desktop is off | 37 min |
-| Gives up | Slow without the desktop or Wi-Fi. [Watches for the cat](robot/compute/README.md#watching-for-the-cat) well only with the OAK-D from step 2, which isn't tested on a real one yet; without it, it drives slower, and the cat has to be shut out while it handles knives or works near the floor | $300 more |
+| Gives up | Slow without the desktop or Wi-Fi. [Watches for pets](robot/compute/README.md#watching-for-the-cat) well only with the OAK-D from step 2, which isn't tested on a real one yet; without it, it drives slower, and pets have to be shut out while it handles knives or works near the floor | $300 more |
 
 **Option A: Raspberry Pi 4**
 

@@ -269,7 +269,7 @@ class CanPhysics:
         return [f for f, e in self.stick.items() if not d.eq_active[e]]
 
 
-def item(c: Can, pos, yaw, label="can of wet cat food") -> dict:
+def item(c: Can, pos, yaw, label="can of wet pet food") -> dict:
     """Its entry for the house tool list. The tab's direction is part of the pose: a camera above sees it."""
     d = c.dim
     grip = dict(approach=[0, 0, -1], opening=[1, 0, 0])

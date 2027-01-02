@@ -13,7 +13,7 @@ The aim is a chore that would plausibly work on the real robot, in as little tim
   - `mark done` at the end, and before going on to another task in the same session. Commit the log with the work.
 - Look up what there is to reuse in [reusable_parts.md](reusable_parts.md). At the end, add what the next task could reuse.
 - **Test the simulator for the things at hand,** alone and before the chore: does it slide, stretch, weigh, and grip as the real thing would, and is gravity on? Write down what was compared with what.
-- Write the final checks now, **computed from the simulator's state**: what must be true at the end, and what must never happen (spills, hard contact, touching the cat). They alone decide pass or fail. **Two
+- Write the final checks now, **computed from the simulator's state**: what must be true at the end, and what must never happen (spills, hard contact, touching a pet). They alone decide pass or fail. **Two
   parts of the robot touching, however lightly, always fails a run** (built in, see [below](#checks-that-are-built-in)). Say what else the robot may press on, and how hard. The checks may use exact
   positions at every stage; the robot's own decisions may not from stage 4. If a check turns out wrong later, say so in the log and score older runs again.
 - Set aside three layouts for stage 3 and three more for stage 4. Don't look at them until then.
@@ -25,7 +25,7 @@ The aim is a chore that would plausibly work on the real robot, in as little tim
 | 2. `exact` | The whole chore in one go, with exact positions and real contact. Nothing in the robot's path moves by itself | One full run passes every check. **This is the prototype:** mark it, and show a clip |
 | 3. `varied` | Move everything about. Look at some runs by eye ([which](#which-runs-to-look-at)). Then, before polishing: take the camera pictures the chore needs and see whether the things can be found in them, and try a few full runs with the hand 3 mm off and with less grip | The three unseen layouts pass, or the reason is known and written down |
 | 4. `camera` | The robot finds itself and every object by its own cameras, with realistic noise and light. The [safety limits](../safety.md) are on from here (`HOMEBOT_PLAN=1`) | Three new unseen layouts pass, or the reason is known. What is still told by the simulator is on the shortcut list |
-| 5. `stress` | Make the guesses worse one at a time with [`sim/stress`](../../sim/stress/README.md), an arm that sags included (`sag=2.5`, in mm). A simulated cat only for the safety tests and for chores about the cat | It's known which guess fails first, and at what value |
+| 5. `stress` | Make the guesses worse one at a time with [`sim/stress`](../../sim/stress/README.md), an arm that sags included (`sag=2.5`, in mm). A simulated pet, so far always a cat, only for the safety tests and for chores about pets | It's known which guess fails first, and at what value |
 
 **All along**
 
