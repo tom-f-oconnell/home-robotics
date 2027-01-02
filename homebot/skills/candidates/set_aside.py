@@ -173,7 +173,9 @@ def set_back(ctx, item: str, hand: str = "right"):
             return res
     round_ = ctx.tools.get(item).get("round")  # then any turn is as good, and the arm may only manage some of them
     fail = _to(ctx, item, [f["pos"][:2]], f["yaw"], top, "where it stood", turns=[k * math.pi / 6 for k in (0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6)] if round_ else (0.0,))
-    if fail:
+    if fail:  # held like this it doesn't go back: put it down turned as it belongs, so that the next try can hold it another way
+        if _held(ctx, item) is not None:
+            put_anywhere(ctx, item)
         return fail
     res = _placed(ctx, item, top, f, "back:")
     if res.ok:

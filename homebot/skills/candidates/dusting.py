@@ -452,6 +452,21 @@ class Duster:
         return False
 
 
+def _ends_free(cov, s):
+    """The stroke without the bits at its ends where the raised head, its fluff hanging down, would meet something; None if little is left."""
+    a, b = np.asarray(s.a, float), np.asarray(s.b, float)
+    n = max(1, math.ceil(s.length / 0.01))
+    t = np.linspace(0, 1, n + 1)
+    solid = Cover(cov.top, [k for k in cov.things if k.low <= 0.005])  # brushing what hangs above (a TV's screen) with the fluff is no harm
+    ok = np.flatnonzero(solid.fits(TOOL, s.angle, a + t[:, None] * (b - a), HOVER))
+    if not len(ok) or (ok[-1] - ok[0]) < 0.3 * n and s.length > 0.005:
+        return None
+    if len(ok) == n + 1:
+        return s
+    a, b = tuple(a + t[ok[0]] * (b - a)), tuple(a + t[ok[-1]] * (b - a))
+    return dataclasses.replace(s, a=a, b=b, mask=cov.swept(TOOL, s.angle, a, b))
+
+
 def _half(cover, s):
     """The first half of a stroke, where the arm can't do all of it."""
     b = tuple((np.array(s.a) + s.b) / 2)
@@ -513,7 +528,8 @@ def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", max_sta
             try:
                 s = next(gen)
                 while True:
-                    fits = ways.edge(s.angle, s.a) is not None or D.above(top, cov, s.angle, s.a)  # it can get there
+                    s = _ends_free(cov, s)
+                    fits = s is not None and (ways.edge(s.angle, s.a) is not None or D.above(top, cov, s.angle, s.a))  # it can get there
                     if fits:
                         plan.append(s)
                     s = gen.send(fits)
@@ -606,9 +622,10 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
         if out:
             make_room(name)
         for k in out:
-            r2 = set_back(ctx, k, other)
-            if not r2.ok:
+            for _ in range(3):
                 r2 = set_back(ctx, k, other)
+                if r2.ok:
+                    break
             moved[k] = r2.outputs.get("off_mm") if r2.ok else r2.failure
             checks.append(Check(f"{k}_back", r2.ok, moved[k], source="robot"))
         cov = ctx.memory["dusting"][name]
