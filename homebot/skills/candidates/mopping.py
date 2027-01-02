@@ -267,7 +267,12 @@ class _Pole:
         as servo load would show it."""
         ang, rho, z, lean = self.at
         seeing = hasattr(self.ctx.world, "look")
-        z0, up = self.held_at() + self.mop.joint_h, 0.05 if seeing else 0.02
+        at = self.held_at()
+        felt = self.ctx.memory.get("mop_state", {}).get("felt", at)
+        if seeing and abs(at - felt) > 0.08:  # no hand slides that far between two touches: a stale look, and going by it would push the handle over
+            self.ctx.note("doesn't believe where the hand seems to be on the handle", seems=round(at, 3), felt=round(felt, 3))
+            at = felt
+        z0, up = at + self.mop.joint_h, 0.05 if seeing else 0.02
         most = most + 2 * up - 0.04  # by eye it may be that much higher or lower
         self.go(ang, rho, z0 + up, 0.0, speed=0.15)
         self.r.wait(0.3)
@@ -287,6 +292,9 @@ class _Pole:
             if was[-1] - free > 0.0015 if not seeing else len(was) > 10 and was[-1] - was[-3] > 0.0025:  # the first 1.5 cm are the arm getting going
                 felt = True
                 break
+        if seeing and not felt:  # not down there with the hand, where the handle would lean over
+            z = z0
+            self.go(ang, rho, z, 0.0, speed=0.15)
         self.on_floor(True)
         if seeing:  # the handle stands on the floor, so how high the hand is says where on the handle it is
             self.stand()

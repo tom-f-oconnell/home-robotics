@@ -124,6 +124,11 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
     if found is None:
         return SkillResult(False, [Check("base_pose_found", False, tried, None, "robot")], "no_base_pose")
     base, qs = found
+    for h in r.hands:  # an arm still held out, as after a grip that failed, leaves the other too little room to fold
+        now = np.array([r.d.ctrl[a] for a in r.ctrl.aids[{"left": "l", "right": "r"}[h]]])
+        home = np.array(r._home(h, now[0]))
+        if h not in r.parked and np.abs(home - now).max() > 0.02 and not r.arm_to(h, home):
+            return SkillResult(False, [Check("arm_way_found", False, r.last_unreachable, None, "robot", h)], "move:no_arm_way")
     _narrow(ctx)  # there may be a doorway on the way
     fail = drive(ctx, base, "to the item")
     if fail:
