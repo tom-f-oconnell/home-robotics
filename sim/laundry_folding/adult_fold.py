@@ -890,6 +890,7 @@ def main():
     ap.add_argument("--stretch", type=float, default=10.0, help="times fold_newton's stretch stiffness; 10 is the soft end of cotton, see drag_bench.py")
     ap.add_argument("--iterations", type=int, default=fn.ITERATIONS, help="of the cloth solver; more are needed for stiffer cloth")
     ap.add_argument("--firm", action="store_true", help="what the fingers have closed on can't slip out until they open")
+    ap.add_argument("--second-bite", type=float, default=0.0, metavar="M", help="after closing on an edge that is to be turned over, open, go this much further in and close again")
     ap.add_argument("--folds", type=int, default=None, help="stop after this many; 0 only lets the garment settle")
     ap.add_argument("--device", default=None)
     ap.add_argument("--vertices", type=int, default=None, help="simplify the mesh (crash tests only)")
@@ -909,7 +910,7 @@ def main():
         fg.GRIP_FORCE = a.force
     fn.MU = tuple(a.friction) if a.friction else None
     names = [n for n in G.ASSETS[a.garment] if n not in G.NOT_ADULT.get(a.garment, ())] if a.assets == "all" else a.assets.split(",")
-    Adult.end_lift = a.end_lift
+    Adult.end_lift, Adult.second_bite = a.end_lift, a.second_bite
     AdultEpisode.firm = a.firm
     fn.STRETCH, fn.ITERATIONS = a.stretch, a.iterations
     Adult.first_cut, Adult.ends_done = a.before, a.ends_done
