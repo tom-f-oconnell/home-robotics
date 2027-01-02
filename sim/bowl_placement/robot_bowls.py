@@ -78,6 +78,28 @@ def press(m, firm=FIRM):
             a.gainprm[0], a.biasprm[1] = k, -k
 
 
+def centre(ctrl, side, times=4) -> np.ndarray:
+    """The closed hand gives way sideways (in the fingers' opening direction) to where the bowl has pushed it, as its joints tell, so that both fingers
+    press alike. Else the one that came first pushes the stiff arm, and the bowl slips out on the way up. Returns how far the target moved (m)."""
+    m, d, d2 = ctrl.m, ctrl.d, mujoco.MjData(ctrl.m)
+    adr, c2 = ctrl.qadr[side], al.Controller(ctrl.m, d2)
+    moved = np.zeros(3)
+    for _ in range(times):
+        d2.qpos[:] = d.qpos
+        d2.qpos[adr] = told = np.array([d.ctrl[a] for a in ctrl.aids[side]])
+        mujoco.mj_kinematics(m, d2)
+        p, R = g.tcp_pose(m, d2, side)
+        off = (g.tcp_pose(m, d, side)[0] - p) @ R[:, 1] * R[:, 1]
+        if np.linalg.norm(off) < 0.0005:
+            break
+        q, err = c2._ik_once(side, p + off, False, 80, None, R)
+        if err > 0.004 or np.abs(q - told).max() > 0.15:
+            break
+        ctrl.move_joints(side, q, 0.2)
+        moved += off
+    return moved
+
+
 def build(robot, bowl, seed, poses, hand="stock", place=True, plates_to=-0.10):
     """unload_onepost.py's scene with the lower rack out, bowls set down in it (or parked on the counter)."""
     P.use_bowl(bowl)
@@ -271,8 +293,14 @@ def take_out(ctrl, env, name, shape, notes, seed=0, kinds=("across", "rim", "foo
             notes.append(f"{1000 * room(ctrl, base, qs[1:3]):.0f} mm from the rack as planned, stopped {np.round(1000 * at).astype(int).tolist()} mm off by {[x for f in g.FINGERS[S] for x in touched(m, d, f)]}")
         else:
             g.close_gripper(ctrl, S)
+            if kind == "across":
+                by = centre(ctrl, S)
+                notes.append(f"gave way {1000 * np.linalg.norm(by):.0f} mm to centre the hand")
             stage = "fingers not both on it"
             if g.holding(m, d, S, name):
+                if kind == "across":
+                    al.SIDE = S
+                    al.straight(ctrl, (g.tcp_pose(m, d, S)[0] + 0.05 * Z, g.tcp_pose(m, d, S)[1]), 0.8)  # out of the tines from where it is now
                 for q in qs[3:]:
                     fs.go(ctrl, q, 2.5 / len(qs[3:]))
                 ctrl.run(0.3)
@@ -499,6 +527,8 @@ def pick_high(ctrl, env, name, shape, notes, seed=0) -> bool:
         for q, s in zip(qs[1:3], (1.0, 1.2)):
             fs.go(ctrl, q, s)
         g.close_gripper(ctrl, S)
+        if kind == "across":
+            centre(ctrl, S)
         fs.go(ctrl, qs[3], 1.2)
         ctrl.run(0.3)
         if g.holding(m, d, S, name) and d.xpos[b][2] > z0 + 0.05:
