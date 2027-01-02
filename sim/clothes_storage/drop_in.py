@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 import put_away as pa
 from put_away import CLEAR_Y, S, X, Y, Z, al, dr, fs, g
+from self_check import judge
 from two_hands import stand_firm
 
 KINDS = ("socks", "underwear")
@@ -139,7 +140,7 @@ def job(a):
         r = dict(robot=a[0], home=a[1], type=a[2], success=tr.success, stage=tr.stage, **tr.result, notes=tr.notes)
     except Exception as e:  # noqa: BLE001
         r = dict(robot=a[0], home=a[1], type=a[2], success=False, stage="crash", notes=[repr(e)])
-    return r | dict(wall_s=round(time.time() - t))
+    return judge(r | dict(wall_s=round(time.time() - t)), "success", parts=[a[2]])
 
 
 def main():

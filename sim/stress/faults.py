@@ -18,6 +18,7 @@ runs the script with every model it builds changed. The robot isn't told: its pl
               Only in chores by camera, where the robot has a map of its own that can be wrong
     play      degrees from one side to the other of each gearbox (0), only for chores by camera. The joint's sensor is taken not to see it
     sag       mm the hand hangs lower with the arm stretched sideways because its mount gives (0); forwards a third of that
+    preload   1: the two servos of each shoulder and elbow are set against each other, which leaves those joints 0.05 degrees of the play
     calibrated  1: the robot first finds out about all that by itself (robot/vision/arm_calibration.py), then does the chore
     clutter   how many strange things stand about on the counters (can, box, sponge, bottle, jar), at least 4 cm from everything
               the chore uses. The robot isn't told. Spots differ by $STRESS_SEED
@@ -38,7 +39,7 @@ from pathlib import Path
 
 os.environ.setdefault("MUJOCO_GL", "egl")  # before mujoco is imported
 ROOT = Path(__file__).resolve().parents[2]
-USUAL = dict(grip=1.5, press=20.0, firm=0, surface=1.0, weight=1.0, mount=1.0, noise=1.0, wheels=1.0, joints=0.0, clutter=0, latch=1.0, pads=0, groove=0, steep=30, play=0.0, sag=0.0, calibrated=0, light="")
+USUAL = dict(grip=1.5, press=20.0, firm=0, surface=1.0, weight=1.0, mount=1.0, noise=1.0, wheels=1.0, joints=0.0, clutter=0, latch=1.0, pads=0, groove=0, steep=30, play=0.0, sag=0.0, preload=0, calibrated=0, light="")
 FINGERS = [f"link_{s}7{e}" for s in "rl" for e in "lr"]
 
 
@@ -141,7 +142,7 @@ class Hidden:
     def __init__(self, m, d, f, seed):
         import mujoco
         import numpy as np
-        from vision.arm_calibration import Arm, shift_ends
+        from vision.arm_calibration import Arm, lean, shift_ends
 
         self.m, self.d, self.n, rng = m, d, 0, np.random.default_rng([9900, seed])
         self.arms, self.zero = [Arm(m, s) for s in "rl"], [np.radians(f["joints"]) * rng.standard_normal(5) for _ in "rl"]
@@ -149,7 +150,9 @@ class Hidden:
             assert np.allclose(m.jnt_pos[a.j[1:]], 0)
         for a, z in zip(self.arms, self.zero):
             shift_ends(m, a, z)
-        self.h = np.radians(f["play"]) / 2
+        self.h = np.full(5, np.radians(f["play"]) / 2)
+        if f["preload"]:
+            self.h[:2] = np.minimum(self.h[:2], np.radians(0.05) / 2)
         self.to = [d.qpos[a.adr[1:]] + self.h * rng.uniform(-1, 1, 5) for a in self.arms]  # where the gears have left each link
         far = []
         for a in self.arms:  # N*m with the arm straight out to its side, and how far out the hand is then
@@ -160,6 +163,7 @@ class Hidden:
             far.append(f["sag"] / 1000 / (abs(pull[k, 0]) * abs(p[k, 1] - a.pos[0][1])))
         self.give = [np.array([g, g / 3]) for g in far]  # rad per N*m, about the base's x and y
         self._quat, self._mul = mujoco.mju_axisAngle2Quat, mujoco.mju_mulQuat
+        self._lean = lean
         self.update()
 
     def update(self):
@@ -170,16 +174,11 @@ class Hidden:
             at = self.d.qpos[a.adr]
             self.to[k] = np.clip(self.to[k], at[1:] - self.h, at[1:] + self.h)  # the link stays until the gears push it
             e = self.zero[k] + self.to[k] - at[1:]
-            for i in range(5):
+            for i in range(1, 5):
                 self._quat(q, a.axis[i + 1], e[i])
                 self._mul(out, a.quat[i + 1], q)
                 self.m.body_quat[a.b[i + 1]] = out
-            w = np.r_[self.give[k] * a.pull(at)[0, :2], 0]
-            n = np.linalg.norm(w)
-            if n > 1e-9:
-                self._quat(q, w / n, n)
-                self._mul(out, q, a.quat[0])
-                self.m.body_quat[a.b[0]] = out
+            self._lean(self.m, a, np.r_[self.give[k] * a.pull(at)[0, :2], 0], e[0])
 
     def step(self):
         self.n += 1
@@ -193,7 +192,7 @@ def _calibrate(f, seed):
     import subprocess
     import tempfile
 
-    given = {k: v for k, v in f.items() if k in ("joints", "play", "sag", "mount", "noise")}
+    given = {k: v for k, v in f.items() if k in ("joints", "play", "sag", "preload", "mount", "noise")}
     code = [(ROOT / "robot" / "vision" / "arm_calibration.py").read_bytes(), Path(__file__).read_bytes()]
     key = hashlib.sha1(json.dumps([given, seed, os.environ.get("HOMEBOT_ROBOT")]).encode() + b"".join(code)).hexdigest()[:12]
     out = Path(tempfile.gettempdir()) / "arm_calibrations" / f"{key}.json"

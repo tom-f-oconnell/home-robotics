@@ -51,9 +51,9 @@ By camera, with the joints' zeros off and nothing done about it (runs that worke
 | Putting on finger covers | 6 of 6 | 6 of 6 | 5 of 6 | 1 of 3 | 0 of 3 |
 | Washing the fingers | 6 of 6 | 6 of 6 | 3 of 6 | 1 of 3 | 0 of 3 |
 
-0.13 degrees puts the hand off by about as much as calibration alone leaves (1.5 mm), so calibrating should be enough for these two. That is an inference: the calibration itself hasn't been run inside a chore. Washing fails narrowly at 0.25, with the fingers not quite dried or scrubbed all over.
+Washing fails narrowly at 0.25, with the fingers not quite dried or scrubbed all over.
 
-None of this is in the robot's code yet.
+**The robot can calibrate its arms by itself now,** in about 2.5 minutes: [how, and what it needs](../../robot/vision/README_arms.md). With zeros 1 degree off, 0.5 degrees of play, a mount that gives 2.5 mm and the camera slightly off, covers and washing together worked in 0 of 12 runs without it, 11 of 12 with it, and 12 of 12 with the paired servos set against each other as well. Always coming from the same side, and looking just before each grasp, aren't in the code.
 
 ### Measuring one servo
 
@@ -85,18 +85,28 @@ The model's door takes 45 N (10 lbf) at the handle, which is a guess. No publish
 
 The gripper's 40 N (9 lbf) is the motor's, shared by both fingers, so each presses with 20 N (4.5 lbf). And scripts that only tell the gripper to shut press by a spring: 2.4 N (0.5 lbf) a finger on a 5 mm rim. Loading and unloading dishes did that, so their older results with thin rims are too pessimistic. The bowl scripts are corrected. With the full force, the two stock hands loaded 20 of 20 pieces even at friction 0.35 (one layout).
 
-## Whole loads
+## Longer chores and whole loads
 
-One run each. Pieces in place, of 19 to 21:
+Exact positions, arms in the position they had before the touch sensor mounts. Runs that worked:
 
-| Hand | Layout | Setting | In place |
-| --- | --- | --- | --- |
-| Wider | 1 | Unchanged; friction 1.0, 0.7, 0.5, 0.35 | 18; 18, 17, 18, 12 of 19 |
-| Wider | 1 | 10 and 5 N (2.2 and 1.1 lbf) a finger | 17, 17 of 19 |
-| Wider | 2 | Unchanged; full force; full force and friction 0.5 | 20; 18; 20 of 21 |
-| Two stock, no bowls | 2 | Unchanged; full force at friction 1.5, 0.5 and 0.35 | 20, 20, 20, 20 of 20 |
+| | Unchanged | Friction 1.0 | 0.7 | 0.5 | 0.35 | 10 N (2.2 lbf) a finger | Everything else 2x as rough | Weight 2x |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Measure and carry detergent | all | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 |
+| Cat's water and dry food | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | 0 of 4 | 0 of 4 | 4 of 4 |
+| Start the dishwasher and open it again | 5 of 5 | 0 of 5 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 4 of 4 | 4 of 4 |
+| Cat's wet food | 3 of 4 | 4 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 2 of 4 | 0 of 4 | 4 of 4 |
 
-Differences of one or two pieces can be chance.
+**With 40 N (9 lbf) a finger, friction 0.7 is enough** for the dishwasher (2 of 2) and the wet food (2 of 2).
+
+Whole loads, pieces in place, over the layouts run so far (not the same ones in every row, so don't compare rows closely):
+
+| Hand | Unchanged | Full finger force | And friction 0.5 | And 0.35 |
+| --- | --- | --- | --- | --- |
+| Wider | 76 of 80 | 55 of 62 | 57 of 62 | 16 of 21 |
+| Two stock, no bowls | 72 of 74 | 66 of 74 | 57 of 58 | 38 of 38 |
+
+- **Nearly all misses are "no free way to put it there"** and not slips. One stock run lost 8 of 20 that way, so a few pieces more or less say little.
+- **The slips are bowls:** at friction 0.5 the wider hand dropped four while driving, over three layouts.
 
 ## Running it
 

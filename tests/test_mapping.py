@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "robot" / "mapping"))
 import things  # noqa: E402
-from floor_map import CELL, FREE, TAKEN, UNKNOWN, FloorMap, squareness, view  # noqa: E402
+from floor_map import CELL, FREE, TAKEN, UNKNOWN, FloorMap, _no_joints, squareness, view  # noqa: E402
 from route import Routes  # noqa: E402
 from slam import compose, inverse, wrap  # noqa: E402
 
@@ -432,3 +432,34 @@ def test_it_clears_the_way_to_the_goal_that_it_came_for():
     w = ClearWay(e)
     w._aside = lambda st, t, when, entry: done.append(t.mid) or True
     assert w.open(pick) and len(done) == 1 and abs(done[0][0] - 0.5) < 0.1
+
+
+def test_cords_stay_on_the_map_even_when_it_looks_for_any_way_on():
+    """The last resort takes the strip under a door for floor, and what most pictures don't show, but not a ball of cords in the doorway."""
+    low, tall = np.zeros((60, 60), bool), np.zeros((60, 60), bool)
+    tall[30, :20] = tall[30, 40:] = True  # a wall with a door a metre wide
+    share = np.where(tall, 0.0, 1.0)
+    strip, cords, speck = low.copy(), low.copy(), low.copy()
+    strip[30, 20:40] = True
+    cords[20:22, 28:30] = True
+    speck[10, 10:13] = True
+    share[speck] = 0.5
+    every = strip | cords | speck
+    assert (_no_joints(every, tall) & cords).any()
+    left = _no_joints(every, tall, share)
+    assert left[cords].all() and not left[strip].any() and not left[speck].any()
+
+
+@pytest.mark.parametrize("reach, close, right", [(True, 0.5, 1), (True, 0.0, 0), (False, 0.14, 0), (False, 0.5, 1)])
+def test_a_second_look_only_changes_an_answer_for_a_better_one(monkeypatch, reach, close, right):
+    """Its first answer for the sink is at 0; a second candidate at 1 scores `close` from close by. reach: whether it got a look at the first."""
+    import closer
+    from types import SimpleNamespace as N
+
+    spots = [things.Found("sink", np.array([3.0 * i, 0, 0.8]), np.full(3, 0.2), s, thing=i, alone=s) for i, s in enumerate((0.24, 0.10))]
+    at = []
+    e = N(b=None, pose=None, last="no way there", go=lambda pick, *a, **k: reach or at[-1] > 0)
+    monkeypatch.setattr(closer, "candidates", lambda *a: (at.append(i) or c for i, c in enumerate(spots)))
+    monkeypatch.setattr(closer, "from_close_by", lambda b, p, pos: [things.Found("sink", pos, np.full(3, 0.2), close if pos[0] > 1 else 0.05, also={"sink": 1})])
+    got = closer.look_again(e, spots, ["sink"], log=lambda s: None).get("sink", spots[0])
+    assert got.pos[0] == 3.0 * right

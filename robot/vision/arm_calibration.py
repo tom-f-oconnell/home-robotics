@@ -45,11 +45,8 @@ ZERO, LEAN, HEIGHT, GIVE, AT, TURN = np.radians(2.0), np.radians(0.3), 0.003, 5e
 PIXELS = 0.4  # how well a corner is found
 PLAY = np.radians(0.15)  # which way the gears happen to lie: half a degree of play from side to side is 0.14 to the 1 sigma
 GLUED = 0.0005, np.radians(0.5)  # m and rad: how exactly the cards sit on the hand
+AGAIN = 4.0  # mm in `still_good`: time to calibrate anew
 GOOD = 0.005  # m; worse than this on the poses kept for checking, in the middle, and the result isn't used
-
-
-# an arm reaching over the counter in front: lift and five joints (the lean it has there is used for all poses)
-MIDDLING = {"r": np.array([0.5, 0.236, 0.863, 1.099, 0, 0]), "l": np.array([0.5, -0.236, -0.864, 2.041, 0, 0])}
 
 
 def card_axes(n):
@@ -359,29 +356,18 @@ class Mover:
         return True
 
 
-def calibrate(ctrl, poses=14, checks=4, seed=0, see=None, log=print):
-    """Do it all: {"r", "l", "camera", "check_mm", ...} as `fit` gives them, or None if the robot can't see enough or it doesn't come out.
-    see: takes a picture; by default with the head camera, as sharp as it gets."""
+def _gather(ctrl, arms, plan, rng, see):
+    """Go to the poses of plan ({side: [(candidate, list its look goes into)]}), the nearest first, take a picture at each, and go home."""
     import cv2
     from vision.aim import turn_head
-    from vision.camera import Camera
 
-    m, d, rng = ctrl.m, ctrl.d, np.random.default_rng(seed)
-    camera = None
-    if see is None:
-        camera = Camera(m, depth="none", seed=seed)
-        see = lambda: camera.see(d)
-    arms, find, move = {s: Arm(m, s) for s in "rl"}, detector(), Mover(ctrl, rng)
-    t0, home, looks, tests = float(d.time), {s: np.array([d.ctrl[i] for i in ctrl.aids[s]]) for s in "rl"}, [], []
-    cands = candidates(m, d, arms, rng)
-    for side in "rl":
-        mine = [c for c in cands if c[0] == side]
-        pick = choose(mine, poses + 4)  # in some the arm itself will be in the way
-        rest = [c for c in mine if not any(c is p for p in pick)]
-        pick = [(c, looks) for c in pick] + [(rest[i], tests) for i in rng.permutation(len(rest))[:checks]]
-        while pick:  # the nearest first
-            now = np.array([d.ctrl[i] for i in ctrl.aids[side]])
-            k = min(range(len(pick)), key=lambda k: move._time(now, pick[k][0][2]) + 0.5 * (pick[k][0][1] != (d.actuator("head_pan").ctrl[0], d.actuator("head_tilt").ctrl[0])))
+    d, find, move = ctrl.d, detector(), Mover(ctrl, rng)
+    home = {s: np.array([d.ctrl[i] for i in ctrl.aids[s]]) for s in plan}
+    for side, pick in plan.items():
+        pick = list(pick)
+        while pick:
+            now, head = np.array([d.ctrl[i] for i in ctrl.aids[side]]), (d.actuator("head_pan").ctrl[0], d.actuator("head_tilt").ctrl[0])
+            k = min(range(len(pick)), key=lambda k: move._time(now, pick[k][0][2]) + 0.5 * (pick[k][0][1] != head))
             (_, h, q, _), to = pick.pop(k)
             if not move.go(side, q):
                 continue
@@ -389,24 +375,42 @@ def calibrate(ctrl, poses=14, checks=4, seed=0, see=None, log=print):
             ctrl.run(0.4)
             f = see()
             cs, ids, _ = find.detectMarkers(cv2.cvtColor(f.rgb, cv2.COLOR_RGB2GRAY))
-            mine_ids = range(len(FACES)) if side == "r" else range(len(FACES), 2 * len(FACES))
             found = {int(i): c.reshape(4, 2).astype(float) for c, i in zip(cs, ids.ravel())} if ids is not None else {}
-            found = {i: c for i, c in found.items() if i in mine_ids}
+            found = {i: c for i, c in found.items() if i // len(FACES) == (side == "l")}
             if found:
                 p, R = _base(d)
                 to.append(Look(side, d.qpos[ctrl.qadr[side]].copy(), R.T @ (f.pos - p), R.T @ f.R, f.f, f.depth.shape, found))
         move.go(side, home[side])
     turn_head(ctrl, 0.0, 0.0)
-    if camera:
-        camera.close()
+
+
+def _eye(ctrl, see, seed):
+    from vision.camera import Camera
+
+    if see is not None:
+        return see, lambda: None
+    c = Camera(ctrl.m, depth="none", seed=seed)
+    return lambda: c.see(ctrl.d), c.close
+
+
+def calibrate(ctrl, poses=14, checks=4, seed=0, see=None, log=print):
+    """Do it all: {"r", "l", "camera", "check_mm", ...} as `fit` gives them, or None if the robot can't see enough or it doesn't come out.
+    see: takes a picture; by default with the head camera, as sharp as it gets."""
+    m, d, rng = ctrl.m, ctrl.d, np.random.default_rng(seed)
+    see, close = _eye(ctrl, see, seed)
+    arms, t0, looks, tests, plan = {s: Arm(m, s) for s in "rl"}, float(d.time), [], [], {}
+    cands = candidates(m, d, arms, rng)
+    for side in "rl":
+        mine = [c for c in cands if c[0] == side]
+        pick = choose(mine, poses + 4)  # in some the arm itself will be in the way
+        rest = [c for c in mine if not any(c is p for p in pick)]
+        plan[side] = [(c, looks) for c in pick] + [(rest[i], tests) for i in rng.permutation(len(rest))[:checks]]
+    _gather(ctrl, arms, plan, rng, see)
+    close()
     n = {s: sum(l.side == s for l in looks) for s in "rl"}
     if min(n.values()) < 6 or len(tests) < 2:
         log(f"too few poses in which the tags were found: {n}, {len(tests)} to check")
         return None
-    if os.environ.get("ARM_LOOKS"):  # for working on `fit` without taking the pictures again
-        import pickle
-
-        Path(os.environ["ARM_LOOKS"]).write_bytes(pickle.dumps((looks, tests)))
     got, e = fit(arms, looks)
     before, after = (check(arms, tests, x) for x in ({k: np.zeros(len(v)) for k, v in got.items()}, got))
     got |= dict(pixels=float(np.median(e)), poses=n, check_before_mm=[round(1000 * v, 1) for v in before], check_mm=[round(1000 * v, 1) for v in after],
@@ -415,6 +419,20 @@ def calibrate(ctrl, poses=14, checks=4, seed=0, see=None, log=print):
         log(f"not used: the hand is still {1000 * np.median(after):.1f} mm off in the poses kept for checking")
         return None
     return got
+
+
+def still_good(ctrl, got=None, poses=3, seed=0, see=None):
+    """Is the calibration still right? Looks at each hand in a few poses: {"r": mm, "l": mm} in the middle, and the seconds it took. None
+    for a hand it couldn't see. got: what `calibrate` gave, if the robot doesn't use it yet. Above AGAIN: calibrate anew."""
+    m, rng, looks = ctrl.m, np.random.default_rng([77, seed]), []
+    see, close = _eye(ctrl, see, seed)
+    arms, t0 = {s: Arm(m, s) for s in "rl"}, float(ctrl.d.time)
+    cands = candidates(m, ctrl.d, arms, rng, 40)
+    _gather(ctrl, arms, {s: [(c, looks) for c in choose([c for c in cands if c[0] == s], poses + 1)] for s in "rl"}, rng, see)
+    close()
+    x = got or {"r": np.zeros(10), "l": np.zeros(10), "camera": np.zeros(6)}
+    off = {s: check(arms, [l for l in looks if l.side == s], x) for s in "rl"}
+    return {s: round(1000 * float(np.median(v)), 1) if v else None for s, v in off.items()} | {"seconds": round(float(ctrl.d.time) - t0, 1)}
 
 
 def check(arms, looks, x):
@@ -440,6 +458,20 @@ def load(path):
     return {k: np.array(v) if k in ("r", "l", "camera") else v for k, v in got.items()}
 
 
+def _quat(R):
+    q = np.zeros(4)
+    mujoco.mju_mat2Quat(q, np.asarray(R).ravel())
+    return q
+
+
+def lean(m, arm, w, turn=0.0):
+    """Lean an arm by w (rad, about the base's axes) where it is bolted to the lift's carriage; the carriage itself runs as straight as
+    before. turn: of its first turning joint besides, rad. arm: as it was."""
+    W = arm.rot[0].T @ _rot(w) @ arm.rot[0]
+    m.body_pos[arm.b[1]] = W @ arm.pos[1]
+    m.body_quat[arm.b[1]] = _quat(W @ arm.rot[1] @ _rot(arm.axis[1] * turn))
+
+
 def shift_ends(m, arm, zeros):
     """A joint's end stops are plastic and stay where they are: with its zero off by this much, its sensor reads that much less there."""
     for k, z in enumerate(zeros, 1):
@@ -448,19 +480,18 @@ def shift_ends(m, arm, zeros):
 
 
 def use(got, belief):
-    """Correct the robot's own model (belief.bm), and what it takes its camera's place to be. The lean is taken for a middling reach."""
+    """Correct the robot's own model (belief.bm), and what it takes its camera's place to be. How far the hand hangs because the mount gives
+    depends on the arm's pose: the robot takes the lift to be that much lower, and sends it that much higher (Belief.hang)."""
     m = belief.bm
     for s in "rl":
         arm, x = Arm(m, s), got[s]
-        x = _flat(arm, belief, x)  # the foot's lean changes with the reach; the model has one
-        w = np.array([x[5], x[6], 0.0])
-        for k, b in enumerate(arm.b):
-            R = arm.rot[k] @ _rot(arm.axis[k] * x[k - 1]) if k else _rot(w) @ arm.rot[0]
-            quat = np.zeros(4)
-            mujoco.mju_mat2Quat(quat, R.ravel())
-            m.body_quat[b] = quat
+        nominal = Arm(m, s)
+        for k in range(1, 6):
+            m.body_quat[arm.b[k]] = _quat(arm.rot[k] @ _rot(arm.axis[k] * x[k - 1]))
+        lean(m, nominal, np.array([x[5], x[6], 0.0]), x[0])
         m.body_pos[arm.b[0], 2] += x[7]
         shift_ends(m, arm, x[:5])
+        belief.hang[s] = lambda q, arm=nominal, x=x: lift_for(arm, x, q)
     belief.learned["head_cam"] = got["camera"][:3].copy(), got["camera"][3:].copy()
 
 
@@ -487,7 +518,9 @@ def true_error(b, got, n=60, seed=5):
         bp, bR = real.body("base_link").xpos, real.body("base_link").xmat.reshape(3, 3)
         row = []
         for x in (None, got):
-            p = nominal[side].hand(q, np.zeros(10) if x is None else _flat(nominal[side], b, x[side]))[0][0]
+            p = nominal[side].hand(q, np.zeros(10) if x is None else _stiff(x[side]))[0][0]
+            if x is not None:
+                p = p + [0, 0, lift_for(nominal[side], x[side], q)]
             P, A = real.cam_xpos[cam] + R @ dp, R @ _rot(dr)
             if x is not None:
                 P, A = P + A @ x["camera"][:3], A @ _rot(x["camera"][3:])
@@ -496,10 +529,14 @@ def true_error(b, got, n=60, seed=5):
     return {k: [round(float(np.percentile(v, c)), 1) for c in (50, 90)] for k, v in zip(("before", "after"), np.array(out).T)}
 
 
-def _flat(arm, b, x):
-    """What `use` makes of ten numbers: one lean for all poses."""
-    pull = arm.pull(MIDDLING[arm.side])[0]
-    return np.r_[x[:5], x[5] + x[8] * pull[0], x[6] + x[9] * pull[1], x[7], 0, 0]
+def _stiff(x):
+    """The same ten numbers with a mount that doesn't give."""
+    return np.r_[x[:8], 0, 0]
+
+
+def lift_for(arm, x, q):
+    """m the hand is higher than a mount that doesn't give would have it (below zero: it hangs), with the arm at q (6)."""
+    return float(arm.hand(q, x)[0][0, 2] - arm.hand(q, _stiff(x))[0][0, 2])
 
 
 def main():
@@ -508,6 +545,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--poses", type=int, default=14, help="per arm")
     ap.add_argument("--out")
+    ap.add_argument("--knocks", type=float, nargs="+", help="afterwards try `still_good`: as it is, and with the right elbow's zero this many degrees further off")
     ap.add_argument("--picture", help="save the last view here")
     a = ap.parse_args()
     import variants
@@ -534,6 +572,14 @@ def main():
     got = calibrate(c, poses=a.poses, seed=a.seed)
     if got is None:
         raise SystemExit("calibration failed")
+    if a.knocks:
+        was = b.hidden.zero[0][1]  # only under sim/stress/faults.py
+        for k in (0.0, *a.knocks):
+            b.hidden.zero[0][1] = was + np.radians(k)
+            b.hidden.update()
+            c.run(0.2)
+            print(f"elbow {k} degrees further off:", still_good(c, got, seed=a.seed), flush=True)
+        b.hidden.zero[0][1] = was
     got["true_mm"] = true_error(b, got)
     got["real_s"] = round(time.time() - t)
     print(json.dumps({k: np.round(np.degrees(v[:5]), 2).tolist() if k in "rl" else v for k, v in got.items() if k != "camera"}))

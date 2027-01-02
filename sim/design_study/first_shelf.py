@@ -25,7 +25,8 @@ from pathlib import Path
 import mujoco
 import numpy as np
 import shelf_trials as st
-from planning import ArmPlanner, Bumps  # shelf_trials puts robot/aharobot on the path
+import together  # shelf_trials puts robot/aharobot on the path
+from planning import ArmPlanner, Bumps
 
 al, g, scene = st.al, st.g, st.scene
 from dish_unloading.items import MESHES  # noqa: E402
@@ -453,6 +454,30 @@ def go(ctrl, q, seconds):
         ctrl.move_joints(S, qk, max(seconds / len(path), 0.05), transit=False)
 
 
+def drive_raising(ctrl, base, q, seconds, item=None, opening=None, speed=0.4) -> bool:
+    """Drive to `base`, out on the open floor, and unfold the arm to q as raise_to does as soon as there is room for it
+    on the way. False, without moving, if that isn't possible."""
+    if not together.ON or ctrl.planner is not None or speed < 0.15:
+        return False
+    now = np.array([ctrl.d.ctrl[a] for a in ctrl.aids[S]])
+    up = np.r_[q[0], now[1:]]
+    steps = [(up, max(1.0, (q[0] - now[0]) / 0.2))] if q[0] > now[0] + 0.05 else []
+    return together.go(ctrl, base, al.chassis_blocked, S, then=[*steps, (np.asarray(q, float), max(seconds, (now[0] - q[0]) / 0.2))], held=item,
+                       grip=None if opening is None else {S: opening}, pace=speed / 0.4, settle=0.1)
+
+
+def drive_on(ctrl, base, item=None, speed=0.4, **old) -> None:
+    """Drive to `base`, the arm as it is, in one go with curves if together.ON; else as g.drive_base with `old`."""
+    if together.ON and ctrl.planner is None:
+        at = ctrl.d.qpos[g.hands.of(ctrl.m).base]
+        was = g.hands_up(ctrl, float(np.hypot(*(at[:2] - base[:2]))) + 0.5 * abs((at[2] - base[2] + np.pi) % (2 * np.pi) - np.pi), base)
+        went = together.go(ctrl, base, al.chassis_blocked, S, held=item, pace=speed / 0.4)
+        g.hands_down(ctrl, was)
+        if went:
+            return g.look_on_arrival(ctrl, *base)
+    g.drive_base(ctrl, *base, speed=speed, **old)
+
+
 def raise_to(ctrl, q, seconds):
     """Big move through free space, planned if there is a planner; then wait for the lift: it
     climbs only about 0.2 m/s, and driving in early puts the dish under the shelf."""
@@ -464,6 +489,8 @@ def raise_to(ctrl, q, seconds):
                 return
             ctrl.run(0.25)
 
+    if np.abs(np.array([ctrl.d.ctrl[a] for a in ctrl.aids[S]]) - q).max() < 0.02:  # done on the way (drive_raising)
+        return wait()
     if ctrl.planner and ctrl.planner.move(S, q):
         return wait()
     if q[0] > ctrl.d.qpos[lift] + 0.05:  # lift first, arm still: a folding arm can catch under the head's mount
@@ -515,9 +542,12 @@ def pick(ctrl, env, it, t, tr):
         turned["mug"] = [a for a in (0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.57, -1.57)
                          if (g.rot_about(Z, a) @ grasp[1][:, 2]) @ handle > -0.5]
     ways_round = ((0.0,), turned[t]) if t in turned else ((0.0,),)
-    for seed, turns in [(k, a) for k in range(2) for a in ways_round]:  # second time: a longer search
+    searches = [(k, a, False) for k in range(2) for a in ways_round]  # second time: a longer search
+    if t == "bowl" and d.xmat[b][8] < 0:  # last resort: held at the steepest tilt, the bowl doesn't go onto the first shelf
+        searches.append((1, ways_round[0] + ways_round[1], True))
+    for seed, turns, steep in searches:
         if pl is None:  # a round dish can be held from other sides, if the front is out of reach
-            ways = tilted if t == "bowl" and d.xmat[b][8] < 0 else [(pre, grasp)]
+            ways = (tilted[:1] if steep else tilted[1:]) if t == "bowl" and d.xmat[b][8] < 0 else [(pre, grasp)]
             grips = [[(c + g.rot_about(Z, a) @ (p - c), g.rot_about(Z, a) @ R) for p, R in way] for way in ways for a in turns]
             pl = plan(ctrl, [[(p[0] + 0.12 * Z, p[1]), p, q, (q[0] + 0.15 * Z, q[1])] for p, q in grips], 2,
                       [it.name], stats, tries=1200 * (1 + 2 * seed), seed=seed)
@@ -526,10 +556,13 @@ def pick(ctrl, env, it, t, tr):
         return False
     base, qs, _ = pl
     tr.stage = "grasp"
-    g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=-1.1, keep_out=al.chassis_blocked)
-    raise_to(ctrl, qs[0], 3.0)  # unfold away from the counter, then drive in over the item
-    g.set_gripper(ctrl, S, opening)
-    g.drive_base(ctrl, *base, clear_y=None)
+    if drive_raising(ctrl, (base[0], -1.1, base[2]), qs[0], 3.0, opening=opening):
+        raise_to(ctrl, qs[0], 3.0)
+    else:
+        g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=-1.1, keep_out=al.chassis_blocked)
+        raise_to(ctrl, qs[0], 3.0)  # unfold away from the counter, then drive in over the item
+        g.set_gripper(ctrl, S, opening)
+    drive_on(ctrl, base, clear_y=None)
     go(ctrl, qs[1], 1.0)
     go(ctrl, qs[2], 1.2)  # the planned arm poses; solving again here could flip the hand over next to the dish
     g.close_gripper(ctrl, S)
@@ -651,11 +684,12 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, 
     tr.notes.append(f"set down with its centre {where[opt]:.0f} cm behind the shelf edge, "
                     f"base heading {np.degrees(base[2]) - 90:+.0f} deg off straight")
     tr.stage = "carry"
-    g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.1, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
-    g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
+    if not drive_raising(ctrl, (base[0], -1.1, base[2]), qs[0], 3.0, it.name):
+        g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.1, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
+        g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
     # raise in front of the cupboard, away from the counter; no folding with a dish in hand
     raise_to(ctrl, qs[0], 3.0)
-    g.drive_base(ctrl, *base, clear_y=None)
+    drive_on(ctrl, base, it.name, clear_y=None)
     go(ctrl, qs[0], 0.5)
     if not g.holding(m, d, S, it.name):
         tr.notes.append("dropped while carrying")
@@ -675,7 +709,7 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, 
         pass
     elif planned or (not push and abs(base[2] - np.pi / 2) > STRAIGHT):
         go(ctrl, qs[0], 1.5)  # arm out of the cupboard before the base moves
-    g.drive_base(ctrl, d.qpos[m.joint("base_x").qposadr[0]], -1.1, d.qpos[m.joint("base_yaw").qposadr[0]], clear_y=None)
+    drive_on(ctrl, (d.qpos[m.joint("base_x").qposadr[0]], -1.1, d.qpos[m.joint("base_yaw").qposadr[0]]), clear_y=None)
     if push or nudge:
         tr.notes.append(f"after letting go: centre y {d.xpos[b][1] - edge:+.3f} from edge, z.up {d.xmat[b][8]:.2f}")
         r = spec.dims[0] if plate else spec.dims[1]
@@ -706,9 +740,10 @@ def put_on_shelf(ctrl, env, it, t, tr, shelf, clear=0.008, aside=False, seed=0, 
             done += 1
             base, qs, _ = pl
             tr.stage = "push in"
-            g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
+            if not drive_raising(ctrl, (base[0], -1.1, base[2]), qs[0], 2.5):
+                g.drive_base(ctrl, base[0], -1.1, base[2], clear_y=None)
             raise_to(ctrl, qs[0], 2.5)
-            g.drive_base(ctrl, *base, clear_y=None)
+            drive_on(ctrl, base, clear_y=None)
             go(ctrl, qs[1], 2.0)
             go(ctrl, qs[0], 1.0)
             ctrl.run(0.5)

@@ -14,6 +14,8 @@ import mujoco
 import numpy as np
 
 from belief import of as belief_of
+from self_check import SelfCheck
+import failures
 
 MODEL_DIR = Path(__file__).resolve().parent
 ROBOT_XML = MODEL_DIR / "aharobot.xml"
@@ -65,6 +67,9 @@ def _turn(Rc, R):
                            (0 + (a * s - d * p)) + (b * t - e * q) + (c * u - f * r)])
 
 
+HOLD_N = 150.0  # N a parked base holds against; homebot/limits.py has the same
+
+
 class Controller:
     """Scripted joint-space interpolation with IK targets for the TCP sites."""
 
@@ -90,9 +95,13 @@ class Controller:
         for s in "rl":
             for a, q in zip(self.aids[s], self.qadr[s]):
                 d.ctrl[a] = d.qpos[q]
+        bases = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, j) for j in ("base_x", "base_y", "base_yaw")]
+        self._wheels = None if min(bases) < 0 else (bases, [m.joint(j).dofadr[0] for j in ("base_x", "base_y", "base_yaw")])
+        self._told, self._held = float(d.time), None
         self.plan = None  # the whole of docs/safety.md, with HOMEBOT_PLAN=1 (plan.py)
         self.guard = None  # a CatGuard, which the plan asks where the cat is
         self._planned = os.environ.get("HOMEBOT_PLAN", "0") not in ("", "0")
+        self._self_check = None
 
     def set(self, actuator: str, value: float):
         self.d.ctrl[self.m.actuator(actuator).id] = value
@@ -116,13 +125,40 @@ class Controller:
         else:
             self._advance(last)
 
+    def _park(self):
+        """A parked base holds its position, as motors do that are told to hold an angle: after 0.3 s of being told to stand still it gives
+        way to nothing under HOLD_N, like dry friction. With a commanded speed of zero alone it crept away from any steady push,
+        10 cm while a fold was laid in a drawer."""
+        d, a = self.d, self._wheels[0]
+        if abs(d.ctrl[a[0]]) > 0.002 or abs(d.ctrl[a[1]]) > 0.002 or abs(d.ctrl[a[2]]) > 0.002 or d.time < self._told:
+            self._told = d.time
+        hold = d.time - self._told > 0.3
+        if hold != self._held:
+            self._held = hold
+            m = self.m if self.belief is None else self.belief.m
+            m.dof_solimp[self._wheels[1], :2] = 0.9999  # stiff: with the usual 0.9 it gives way by 4 mm/s under 100 N
+            m.dof_frictionloss[self._wheels[1]] = (HOLD_N, HOLD_N, HOLD_N * 0.24) if hold else 0.0
+
+    @property
+    def self_check(self) -> SelfCheck:
+        """What touched or came too close to what on the robot itself. Made at the first step: many a Controller never moves."""
+        if self._self_check is None:
+            self._self_check = SelfCheck(self)
+        return self._self_check
+
     def _advance(self, last=True):
+        self.self_check.before()
+        if self._wheels and self.plan is None:  # the plan does this itself
+            self._park()
         if self.belief is None:
             mujoco.mj_step(self.m, self.d)
         else:
             self.belief.step(last)
+        real = (self.m, self.d) if self.belief is None else (self.belief.m, self.belief.d)
+        failures.track(*real)  # does nothing unless a batch asks for it
+        self.self_check.after(*real)
         if self.on_step:
-            self.on_step(*((self.m, self.d) if self.belief is None else (self.belief.m, self.belief.d)))
+            self.on_step(*real)
 
     def ik(self, side: str, pos, down: bool = False, iters: int = 200, tol: float = 2e-3) -> np.ndarray:
         """Joint targets putting `{side}_tcp` at `pos` (and pointing down if `down`).
