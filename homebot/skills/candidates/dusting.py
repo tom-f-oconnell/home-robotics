@@ -195,10 +195,11 @@ def things_on(ctx, name):
             continue
         p, R = ctx.world.pose(k)
         e, yaw = ctx.tools.get(k), math.atan2(R[1, 0], R[0, 0])
-        room = UNSEEN if k not in getattr(ctx.world, "seen", {k: 0}) else 0.012 if e["kg"] < 0.3 else 0.0
+        room = UNSEEN if k not in getattr(ctx.world, "seen", {k: 0}) else 0.012 if e["kg"] < 0.3 else 0.006
         c, s = math.cos(yaw), math.sin(yaw)
         for (dx, dy), half, height, low in e.get("outlines") or [((0, 0), e["half_size_m"], e["height_m"], 0.0)]:
-            out.append(Thing(k, (p[0] + c * dx - s * dy, p[1] + s * dx + c * dy), tuple(half), yaw, height, low, room))
+            tall = height + (0.02 if e["kg"] < 0.3 else 0.0)  # nor pass so low over a light thing that a sagging handle drags it along
+            out.append(Thing(k, (p[0] + c * dx - s * dy, p[1] + s * dx + c * dy), tuple(half), yaw, tall, low, room))
     return out
 
 
@@ -568,6 +569,29 @@ def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", max_sta
     return SkillResult.from_checks(checks, "dust:", {"tops": rows})
 
 
+TURNED = math.radians(8)  # a duster turned this far in the fingers is set back in its stand and gripped again
+
+
+def turned_in_hand(ctx, hand, item):
+    """How far a tool has turned in the fingers since it was gripped (rad), from where it is seen to be now."""
+    from ..manipulation import item_grasp_rel
+
+    was, now = ctx.memory["tool_in_hand"][hand]["rel"][1], item_grasp_rel(ctx, item, [hand])[hand][1]
+    return float(math.acos(np.clip((np.trace(was.T @ now) - 1) / 2, -1, 1)))
+
+
+def straighten(ctx, hand, item):
+    """Back into its stand as it hangs in the hand now, and a fresh grip. Returns the failed result, or None."""
+    from ..manipulation import item_grasp_rel, pick_tool, put_back_tool
+
+    ctx.note("the duster has turned in the hand", deg=round(math.degrees(turned_in_hand(ctx, hand, item)), 1))
+    ctx.memory["tool_in_hand"][hand]["rel"] = item_grasp_rel(ctx, item, [hand])[hand]
+    res = put_back_tool(ctx, item, hand, rise=0.24)
+    if res.ok:
+        res = pick_tool(ctx, item, hand, point="handle", lift=0.24, from_above=True)
+    return None if res.ok else res
+
+
 MOVE_FOR = 0.003  # m2 of dust that moving a thing has to free
 
 
@@ -578,6 +602,7 @@ MOVE_FOR = 0.003  # m2 of dust that moving a thing has to free
 def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
     """Dust tops with one hand; with the other, move small things aside once the rest is dusted, dust where they stood and put them
     back. What can't or mustn't be moved is dusted round and flagged in ctx.memory["home"] (home_objects.Home), if there is one."""
+    from ..manipulation import item_grasp_rel
     from .set_aside import can_move, set_aside, set_back
 
     other = "right" if hand == "left" else "left"
@@ -590,6 +615,10 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
 
     home, ids = ctx.memory.get("home"), ctx.memory.setdefault("home_ids", {})
     for name in tops:
+        if turned_in_hand(ctx, hand, tool) > TURNED:
+            bad = straighten(ctx, hand, tool)
+            if bad:
+                return bad
         res = dust_tops(ctx, [name], hand, tool)
         if res.failure and "dropped" in res.failure:
             return res
@@ -648,6 +677,8 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
         rows[name] = {"share": round(cov.share(), 3), "moved": out, "left": sorted(why_not)}
         ctx.note("dusted and tidied", top=name, **rows[name])
     checks += holding_checks(ctx, tool, [hand])
+    if turned_in_hand(ctx, hand, tool) > math.radians(3):  # so that it goes back into its stand upright
+        ctx.memory["tool_in_hand"][hand]["rel"] = item_grasp_rel(ctx, tool, [hand])[hand]
     return SkillResult.from_checks(checks, "dust:", {"tops": rows, "moved": moved, "flagged": flagged, "summary": home.summary("dust_shelves") if home is not None else ""})
 
 

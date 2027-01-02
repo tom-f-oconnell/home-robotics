@@ -53,6 +53,11 @@ def _drive(ctx: Context, goal, label: str, arms=()):
     return drive_straight_there(ctx, goal, label, arms)
 
 
+def closing_in(R, axis=0) -> float:
+    """Which way one axis of a pose points, seen from above (rad). Axis 1 of a hand is the direction its fingers close in."""
+    return float(np.arctan2(R[1, axis], R[0, axis]))
+
+
 TIP = 0.025  # m the fingertips reach past the TCP
 FINGER_W = 0.024  # m, half the width of a finger along the hand's x
 FINGER_T = 0.040  # m, room a finger needs beside the thing (its thickness and some spare)
@@ -228,11 +233,12 @@ def on_top(ctx: Context, item: str, surface: str) -> bool:
 @skill(start="the hand is empty", success="the hand holds the thing and lifted it to carrying height",
        recovery="look again and try the next grasp; if none reaches, come back once other things are out of the way, or ask a person",
        hands="one", status="candidate", tags=("pick", "floor", "tidy"))
-def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 1.0, tries: int = 3, choosy: bool = False):
+def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 1.0, tries: int = 3, choosy: bool = False, avoid: list | None = None):
     """Pick up a loose thing from wherever it lies, pinching it from above. Works out where to
     hold it from its shape, tries the next best grasp when one slips, and lifts it straight up
     to carry_height. choosy: only near its middle and straight across, so that it goes down again
-    as it was; otherwise an end or corner that is less far to drive to will do."""
+    as it was; otherwise an end or corner that is less far to drive to will do. avoid: ways of holding it that were no use
+    (the direction the fingers close in, rad from the thing's own x axis): others are taken if there are any."""
     r = ctx.robot
     held = ctx.memory.get("held", {})
     if hand in held and held[hand] != item:  # left over from a step that went wrong
@@ -269,6 +275,9 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
         if not cands:
             log.append({"why": "no grasp fits its shape"})
             break
+        if avoid:
+            own = closing_in(ctx.world.pose(item)[1])
+            cands = [c for c in cands if all(abs(np.sin(closing_in(c["R"], 1) - own - a)) > 0.7 for a in avoid)] or cands
         near = [c for c in cands if c["cost"] < cands[0]["cost"] + (0.02 if choosy else 0.08)][:10]
         stats = {}
         options = [{"xy": c["pos"][:2], "yaw": float(np.arctan2(c["R"][1, 1], c["R"][0, 1])), "z_low": c["pos"][2], "z_high": c["pos"][2] + 0.25,

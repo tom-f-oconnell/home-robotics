@@ -17,12 +17,12 @@ Small things are moved aside and put back. What the robot can't or mustn't move 
 python sim/dusting/run.py 0 out_dir --tops dresser                      # leave out --tops for the whole room
 HOMEBOT_EYES=1 python sim/dusting/run.py 0 out_dir --tops dresser       # by camera
 python sim/dusting/film.py out_dir/dust_seed0.npz out.mp4 --speed 12
-python -m homebot.run dust_damp --candidates --seeds 0
+python -m homebot.run dust_damp --candidates --robot tall_onepost_tray --seeds 0
 ```
 
 What is in reach, what it moves and what it leaves, and what is assumed: [sim/dusting/README.md](../../sim/dusting/README.md).
 
-**Stage: 3, varied layouts** ([what the stages are](developing_a_new_task.md)), joined partway on 2 January 2027. Runs by camera were already done on some layouts, but no layout set aside for it has passed yet.
+**Stage: 3, varied layouts** ([what the stages are](developing_a_new_task.md)), joined partway on 2 January 2027. Runs by camera were already done on some layouts, @@STAGE@@
 
 ## Final checks
 
@@ -50,35 +50,53 @@ Worked out from the simulator's state, not from what the robot believes:
 ## Results with the dry duster
 
 "Away from things" is the surface more than 4 cm (1.6 in) from anything that stays; the goal there is 90%. "All" counts the edge round such things too. Nothing was knocked over in any of these runs. The duster presses with about
-1 to 1.4 N (0.22 to 0.31 lbf), at most 4.4 N (0.99 lbf).
+1.1 to 1.4 N (0.25 to 0.31 lbf), at most 4.8 N (1.1 lbf).
+
+With the robot as it is now, and the check that no two parts of it touch:
 
 | Furniture, layout | Positions | Away from things | All | Robot time | Checks |
 | --- | --- | --- | --- | --- | --- |
-| Dresser 0 | exact | 93% | 89% | 11 min | all pass |
-| Dresser 1 | exact | 84% | 80% | 11 min | coverage fails |
-| Dresser 2 | exact | 94% | 87% | 10 min | all pass |
-| TV stand 1 | exact | 95% | 85% | 7 min | all pass |
-| Coffee table 0 | camera | 93% | 91% | 9 min | all pass |
+| Dresser 20, new to it | exact | 93% | 90% | 8 min | all pass |
+| Dresser 21, new to it | exact | 94% | 92% | 9 min | all pass |
+| Dresser 22, new to it | exact | 95% | 90% | 9 min | failed at first, all pass after a fix |
+| Coffee table and TV stand 20 | exact | 90% | 82% | 7 min | all pass |
+| TV stand 1 | exact | 91% | 81% | 7 min | all pass |
+| Bookcase 0, all five shelves | exact | 85% | 75% | 8 min | coverage fails |
 | Dresser 0 | camera | 94% | 92% | 11 min | all pass |
-| Dresser 1 | camera | 83% | 82% | 11 min | coverage fails |
-| TV stand 1 | camera | 95% | 81% | 7 min | all pass |
-| Two bookshelves, 1 | camera | 87% | 71% | 4 min | coverage fails |
+@@CAM@@
 
-- **Bookshelves are the weak spot.** With exact positions, single shelves came out between 65 and 97%. Between boards the arm has little room beside books and vases.
-- **By camera,** things went back within 8 to 13 mm (0.3 to 0.5 in) of where they stood; on the coffee table within 5 mm.
-- **A later change to the shared code broke the dresser run:** a lifted candle met the arm that holds the duster. That arm now goes up while the other one moves things. @@RERUN@@
+- **The fix for dresser 22:** the robot set a clock aside, then had gripped it in a way in which it couldn't put it back. It now puts such a thing down and grips it another way. So that layout isn't a blind test any more.
+- **Bookshelves are the weak spot,** 57 to 93% a shelf. Between boards the arm has little room beside books and a plant.
+- **Whole room in one go** (layout 0): every thing ended where it stood, but the duster had turned 27 degrees in the hand from brushing against books, and fell on the way back to its stand. Since then it keeps 6 mm (0.24 in) more
+  away from things, and it sets the duster back in its stand for a fresh grip once that has turned 8 degrees. The bookcase alone passes everything but coverage now. In that run the duster never turned that far, so the fresh grip itself
+  hasn't been tried, and the whole room hasn't been run again.
+- **By camera,** things went back within about 11 mm (0.43 in) of where they stood.
+
+Before the arm mounts changed and before the check for touching parts, so only a hint: dresser 1 with 84% and two bookshelves by camera with 87% fell short of the 90%; coffee table 0 by camera had 93% and passed.
 
 ## Results with the damp rag
 
-A dresser top 1.0 x 0.45 m (39 x 18 in), 0.82 m (32 in) high, with a vase that stays and a candle, a photo frame and a box that wait on the kitchen counter meanwhile. Exact positions only.
+A dresser top 1.0 x 0.45 m (39 x 18 in), 0.82 m (32 in) high, with a vase that stays and a candle, a photo frame and a box that wait on the kitchen counter meanwhile. Exact positions only. Three layouts that nobody had looked at, each run once:
 
-@@DAMP@@
+| Layout | Free top wiped | Things back within | Robot time | Checks |
+| --- | --- | --- | --- | --- |
+| 20 | 88% | 2 mm (0.08 in) | 12 min | all pass |
+| 21 | 89% | 2 mm (0.08 in) | 12 min | all pass |
+| 22 | 87% | 1 mm (0.04 in) | 12 min | all pass |
 
 - The rag presses with about 2.7 N (0.61 lbf).
 - **Not for:** screens and anything plugged in, bare or waxed wood, paper, books. It refuses a top that isn't marked as safe to get damp, shelves with a board above, and tops with something taller
   than 1.12 m (44 in) above the floor that stays, such as a table lamp: the arm can't pass over it with a rag hanging down.
 
+- **Water and the gripper,** agreed with the work on [washing the robot's fingers](../../sim/hand_washing/README.md): water only lands on the cloth past the fingertips, 9 cm (4 in) from the palm, and a hand with a wet rag never
+  points above level, so that nothing runs towards the motors. Measured on layout 20: the hand was level or lower all the way. Water running along the fingers isn't simulated. Afterwards a dry-off on a towel is enough, except before dishes, food
+  or clean clothes, which need a full wash (`homebot/data/hygiene.yaml`).
+- **Cheapest real test:** weigh a few rags dry, damp, and after wiping a table, and look at the table for streaks. That settles how much water a rag takes and leaves.
+
 ## What isn't done
+
+- Coverage between boards, and the whole room in one go since the last changes.
+- A hand that is 3 mm (0.12 in) off or grips less firmly, and the speed limits and distances of the plan for people and pets.
 
 - The damp rag by camera, and on a table or TV stand.
 - Dust itself: a spot counts as clean once the fluff or the rag was pressed on it. How much dust a pass really picks up isn't simulated.

@@ -60,3 +60,17 @@
 {"t": "2027-01-02T01:18:40Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3fa3784-5378", "step": "varied", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 2.7}
 {"t": "2027-01-02T01:18:46Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3f2a80a-5149", "step": "varied", "wall_s": 501.6, "cpu_s": 501.8, "exit": 1}
 {"t": "2027-01-02T01:19:45Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3fb36d4-5419", "step": "varied", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 2.3}
+{"t": "2027-01-02T01:20:02Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3fb7747-5603", "step": "varied", "label": "batch.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 2.4}
+{"t": "2027-01-02T01:27:00Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d401d75b-5907", "step": "varied", "label": "batch.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 6.4}
+{"t": "2027-01-02T01:27:38Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3fb36d4-5419", "step": "varied", "wall_s": 473.0, "cpu_s": 460.1, "exit": 1}
+{"t": "2027-01-02T01:28:56Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d4039d1c-6019", "step": "varied", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 7.1}
+{"t": "2027-01-02T01:29:05Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3fb7747-5603", "step": "varied", "wall_s": 543.1, "cpu_s": 489.1, "exit": 1}
+{"t": "2027-01-02T01:32:24Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d406c890-6169", "step": "varied", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 5.2}
+{"t": "2027-01-02T01:33:28Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3fa3784-5378", "step": "varied", "wall_s": 888.1, "cpu_s": 793.6, "exit": 1}
+{"t": "2027-01-02T01:37:15Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d3ee33f0-4995", "step": "varied", "wall_s": 1902.5, "cpu_s": 1768.9, "exit": 1}
+{"t": "2027-01-02T01:37:40Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d4039d1c-6019", "step": "varied", "wall_s": 523.7, "cpu_s": 424.7, "exit": 0}
+{"t": "2027-01-02T01:39:03Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d40cdfbd-6388", "step": "varied", "label": "run.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 2.5}
+{"t": "2027-01-02T01:42:37Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d401d75b-5907", "step": "varied", "wall_s": 937.1, "cpu_s": 1255.8, "exit": 0}
+{"t": "2027-01-02T01:44:32Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d406c890-6169", "step": "varied", "wall_s": 728.2, "cpu_s": 677.9, "exit": 0}
+{"t": "2027-01-02T01:46:54Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d40cdfbd-6388", "step": "varied", "wall_s": 471.1, "cpu_s": 472.1, "exit": 1}
+{"t": "2027-01-02T01:47:11Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d4145201-6634", "step": "varied", "label": "batch.py", "machine": "cloud", "cores": 4, "threads": 4, "load": 0.8}
