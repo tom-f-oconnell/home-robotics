@@ -82,6 +82,18 @@ the assumed camera and 69 for an OAK-D, not how far it sees. The rear camera of 
 [helper.py](helper.py) links the home's helper computer by a code from the app, looks every 15 s whether it is there, finds it again at a new address, and hands it to the chores' programs.
 The line is encrypted ([wire.py](../../robot/compute/wire.py)). Robot and helper need the same commit; the app says so if they differ.
 
+### The robot vacuum
+
+Once the floor chore has picked up what it can, the robot leaves the room and waits while the floor is vacuumed. Then it puts things back. [vacuum.py](vacuum.py) looks after that.
+
+- **With any vacuum:** the app says that the floor is clear. The person starts the vacuum and taps **The vacuum is done**.
+- **With [Home Assistant](https://www.home-assistant.io):** under **Robot vacuum** in the app, give its address and a long-lived access token from the profile page there. The robot asks, starts the vacuum, and sees when it is back on its dock.
+  If allowed, it starts it without asking: only with a clear floor, never in the quiet hours, and never twice.
+- **Single rooms:** if all clear rooms have the same names as the areas in Home Assistant, it cleans just those. The vacuum's own rooms have to be matched to the areas there first. If that is missing, the robot asks before it sends the vacuum through the whole home.
+- **Charging halfway** isn't taken for the end, as long as the battery's level is known. If the vacuum gets stuck or can't be reached, the app says so, and **The vacuum is done** always works.
+
+The token stays on the robot, in a file that only the hub's user can read, and is never sent to a phone. Anybody with it can control everything in Home Assistant, so a user of its own there, without administrator rights, is better.
+
 ### Rooms and zones
 
 - **Rooms** ([rooms.py](rooms.py)) are split at the doorways by [robot/mapping/rooms.py](../../robot/mapping/rooms.py). Names, merged and split rooms and moved boundaries are kept, and always win.
@@ -108,6 +120,8 @@ Not an emergency stop: that is the button on the robot, which needs none of this
 | A new map laid on the old one, 30 made-up homes with moved furniture | 26 right, 4 "not sure", none wrong. Never took another home for it |
 
 ## What is made up
+
+- **The vacuum.** Tried with Home Assistant 2026.12 and a made-up vacuum in it, not with a real one. In simulation, where a vacuum could have driven is worked out at once.
 
 - **The map and the things** come from the simulated scene, as a mapping run would have left them, and so do the photos. Each simulated chore has a room of its own, so the map changes with the chore.
 - **The battery** is counted from the average power in [sim/power](../../sim/power/README.md), and charges by the clock.

@@ -692,6 +692,29 @@ def test_every_picture_shows_the_robots_own_arms():
         assert m.vis.map.znear * m.stat.extent < 0.02
 
 
+def test_the_floor_chore_waits_for_the_vacuum(folder):
+    """It asks the phones, waits, and only then goes on. An abort while it waits ends the question too."""
+    async def go():
+        async with Running(folder) as r:
+            p = await r.phone()
+            await p.ask("start", chore="pretend")
+            await p.until(lambda s: (p.state["vacuum"]["now"] or {}).get("state") == "asks", 90)
+            await p.until(lambda s: p.state["robot"]["step"] == "Waiting for the vacuum")
+            assert p.state["alerts"][0]["level"] == "needs you"
+            assert not (await p.ask("vacuum", press="start"))["ok"]  # nobody knows how to
+            assert (await p.ask("vacuum", press="done"))["ok"]
+            await p.until(lambda s: p.state["robot"]["state"] in ("going home", "docked"), 30)
+            assert p.state["vacuum"]["now"] is None and [a for a in p.state["alerts"] if a["text"] == "Vacuumed"]
+
+            await p.until(lambda s: p.state["robot"]["state"] == "docked", 60)
+            await p.ask("start", chore="pretend")
+            await p.until(lambda s: p.state["vacuum"]["now"], 90)
+            await p.ask("abort")
+            await p.until(lambda s: p.state["vacuum"]["now"] is None, 20)
+
+    asyncio.run(go())
+
+
 def test_look_and_drive(folder):
     async def go():
         async with Running(folder) as r:
