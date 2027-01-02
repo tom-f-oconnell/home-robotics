@@ -22,15 +22,16 @@ Why bowls are hard: they are 15 to 17 cm wide, so the stock hand can't close acr
 - Plain fingers mostly push the bowl away as they close and run out of tries. Two of their 24 runs had the robot touch itself.
 - The wider hand has no fair score here yet. The simulated base now stands firm, as a real one would, and the hand wasn't centring itself on the bowl. That is being fixed.
 
-**With those changes, on two layouts not used for them** (20 and 21, 24 runs of three bowls for each kind of pad, at 39afa25, no run touched itself):
+**With those changes, on two layouts not used for them** (20 and 21, 24 runs of three bowls for each kind of finger, at 39afa25):
 
 | Two stock hands, bowls in the stand | Friction 0.8 | 0.5 | 0.35 | All |
 | --- | --- | --- | --- | --- |
 | Larger flat pads | **24 of 24** | **23 of 24** | **23 of 24** | **70 of 72** |
 | The same with a groove across for a dishwasher's handle | 23 of 24 | 22 of 24 | 19 of 24 | 64 of 72 |
+| Plain stock fingers | **24 of 24** | 21 of 24 | 19 of 24 | 64 of 72 |
 
 So print the flat ones. Two layouts are too few to prove the groove harmful, but it doesn't help bowls, not even slippery ones. Five of its eight misses are the white bowl, four of them on the way into the stand.
-Plain stock fingers are still to be run on these layouts.
+Plain stock fingers do as well as the pads at friction 0.8 and fall behind on slippery bowls and on the white one (12 of 18, against 17 with flat pads). In one of their 24 runs the robot touched itself, with the pads in none.
 
 **The first test, all ways on the same layouts (8 to 12).** It didn't check whether the robot touched itself.
 
