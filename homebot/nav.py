@@ -32,10 +32,15 @@ def _wrap(a):
 
 
 class Navigator:
-    def __init__(self, turn_cost: float = 0.3, reverse_cost: float = 1.2, bounds=None):
-        """bounds (x0, x1, y0, y1): the part of the world worth searching (a room and just outside its door)."""
+    def __init__(self, turn_cost: float = 0.3, reverse_cost: float = 1.2, bounds=None, origin=(0.0, 0.0), door=None):
+        """bounds (x0, x1, y0, y1): the part of the world worth searching (a room and just outside its door).
+        origin: a place the lattice goes through, best the middle of a narrow doorway.
+        door (x, y, yaw): the middle of the way in, and the way into the room. Seen from outside, a room whose door is too narrow for the
+        arms as they are counts as reached all the same if the robot fits with them folded (AhaRobotSim.folded): drive_to folds them."""
+        self.origin = tuple(map(float, origin))
         self.turn_cost, self.reverse_cost, self.bounds = turn_cost, reverse_cost, bounds or (-6, 6, -6, 6)
         self.last, self._now = {}, None
+        self.door, self.inner = door, None  # inner: the survey with the arms folded, where that is the one to go by
         self.touch = TOUCH
         self.room = None  # m: prefer ways and places that keep this far from everything, for a robot that isn't sure where it stands
 
@@ -107,9 +112,8 @@ class Navigator:
             p = q
         return True
 
-    @staticmethod
-    def _pose(n):
-        return n[0] * CELL, n[1] * CELL, HEAD[n[2]]
+    def _pose(self, n):
+        return self.origin[0] + n[0] * CELL, self.origin[1] + n[1] * CELL, HEAD[n[2]]
 
     def survey(self, robot, carried=()):
         """Everywhere the base can get to from here (kept until something moves)."""
@@ -124,6 +128,16 @@ class Navigator:
         self._tight = robot.keep_out is not None and bool(robot.keep_out(*s))
         self._cut = set()  # moves that a closer look ruled out
         self._search()
+        self.inner = None
+        if self.door is not None:
+            x, y, yaw = self.door
+            inside = [(x + d * math.cos(yaw), y + d * math.sin(yaw)) for d in (0.7, 0.9)]
+            out = (s[0] - x) * math.cos(yaw) + (s[1] - y) * math.sin(yaw) < 0
+            if out and not any(math.isfinite(self.lower_bound(*p, yaw)) for p in inside) and "link_" in str(self.last.get("by")):
+                with robot.folded(carried) as fold:
+                    if fold:
+                        fold.navigator.survey(robot, fold.carried)
+                        self.inner = fold.navigator
 
     def _search(self):
         s = self._s
@@ -140,7 +154,7 @@ class Navigator:
             if len(heap) > 30:
                 break
             o = out[-1] if out else s
-            i0, j0 = round(o[0] / CELL), round(o[1] / CELL)
+            i0, j0 = round((o[0] - self.origin[0]) / CELL), round((o[1] - self.origin[1]) / CELL)
             for i in range(i0 - 2, i0 + 3):
                 for j in range(j0 - 2, j0 + 3):
                     for h in range(16):
@@ -181,12 +195,16 @@ class Navigator:
 
     def nodes(self):
         """The lattice poses the last survey reached: (keys, poses (n, 3), how far each is to drive)."""
+        if self.inner is not None:
+            return self.inner.nodes()
         keys = list(self.dist)
         return keys, np.array([self._pose(n) for n in keys]).reshape(-1, 3), np.array([self.dist[n] for n in keys])
 
     def still_reached(self, blocked) -> set:
         """Which of the lattice poses the base could still get to if it could not stand in
         `blocked` (a set of keys): for asking what would be cut off before putting something down."""
+        if self.inner is not None:
+            return self.inner.still_reached(blocked)
         todo = [n for n, frm in self.parent.items() if isinstance(frm, list) and n not in blocked]
         got = set(todo)
         while todo:
@@ -200,7 +218,9 @@ class Navigator:
 
     def lower_bound(self, x, y, yaw):
         """About how far it is to drive to a place; infinite if no lattice pose near it was reached."""
-        i, j, best = math.floor(x / CELL), math.floor(y / CELL), math.inf
+        if self.inner is not None:
+            return self.inner.lower_bound(x, y, yaw)
+        i, j, best = math.floor((x - self.origin[0]) / CELL), math.floor((y - self.origin[1]) / CELL), math.inf
         for a in (i, i + 1):
             for b in (j, j + 1):
                 for c, h in self._by.get((a, b), ()):
@@ -255,7 +275,7 @@ class Navigator:
             if self._clear(s, way) and not self._brushes(s, way):
                 best = (self._way_cost(s, way), None, way)
                 break
-        i0, j0, cands = round(goal[0] / CELL), round(goal[1] / CELL), []
+        i0, j0, cands = round((goal[0] - self.origin[0]) / CELL), round((goal[1] - self.origin[1]) / CELL), []
         for i in range(i0 - 4, i0 + 5):
             for j in range(j0 - 4, j0 + 5):
                 for c, h in self._by.get((i, j), ()):

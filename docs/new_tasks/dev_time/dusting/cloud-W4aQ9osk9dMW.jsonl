@@ -102,3 +102,5 @@
 {"t": "2027-01-02T04:15:27Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d4835d06-11095", "step": "reruns", "wall_s": 1619.1, "cpu_s": 1060.9, "exit": 1}
 {"t": "2027-01-02T04:24:01Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d4835d7a-11096", "step": "reruns", "wall_s": 2132.4, "cpu_s": 1527.3, "exit": 0}
 {"t": "2027-01-02T04:33:28Z", "kind": "run_end", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d48ae027-12267", "step": "reruns", "wall_s": 2207.4, "cpu_s": 1902.7, "exit": 1}
+{"t": "2027-01-02T04:35:42Z", "kind": "run_start", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "id": "1a2d4ae998b-19486", "step": "reruns", "label": "homebot.run", "machine": "cloud", "cores": 4, "threads": 4, "load": 1.3}
+{"t": "2027-01-02T04:39:28Z", "kind": "step", "session": "session_01KkvQgwEM5uW4aQ9osk9dMW", "name": "write-up"}

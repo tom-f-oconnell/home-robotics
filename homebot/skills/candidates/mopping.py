@@ -232,7 +232,8 @@ class _Pole:
         r.set_gripper(self.hand, w + 0.010, 0.4)
         a, rho, z, lean = self.at
         self.go(a, rho, z + miss, lean, speed=0.12)
-        self.ctx.memory.get("mop_state", {}).pop("held", None)  # the hand is somewhere else on the handle now
+        for k in ("held", "felt"):  # the hand is somewhere else on the handle now
+            self.ctx.memory.get("mop_state", {}).pop(k, None)
         r.close_gripper(self.hand)
         for _ in range(3):
             if self.holds():
@@ -266,23 +267,41 @@ class _Pole:
         as servo load would show it."""
         ang, rho, z, lean = self.at
         seeing = hasattr(self.ctx.world, "look")
-        z0, up = self.held_at() + self.mop.joint_h, 0.05 if seeing else 0.02
+        at = self.held_at()
+        felt = self.ctx.memory.get("mop_state", {}).get("felt", at)
+        if seeing and abs(at - felt) > 0.08:  # no hand slides that far between two touches: a stale look, and going by it would push the handle over
+            self.ctx.note("doesn't believe where the hand seems to be on the handle", seems=round(at, 3), felt=round(felt, 3))
+            at = felt
+        z0, up = at + self.mop.joint_h, 0.05 if seeing else 0.02
         most = most + 2 * up - 0.04  # by eye it may be that much higher or lower
         self.go(ang, rho, z0 + up, 0.0, speed=0.15)
         self.r.wait(0.3)
         lag = lambda: float(self.r.tcp_pose(self.hand)[0][2] - self.r.commanded_tcp()[self.hand][2])  # noqa: E731
+        for _ in range(30 if seeing else 0):  # an arm that still settles looks like one that is held up
+            was = lag()
+            self.r.wait(0.1)
+            if abs(lag() - was) < 0.0002:
+                break
         free, z = lag(), z0 + up
-        was = []
+        was, felt = [], False
         while z > z0 - most:
             z -= 0.0015
             self.r.stream_hand(self.hand, self.pose(ang, rho, z, 0.0), 0.06)
             was.append(lag())
             # from higher up the arm's own sag changes on the way: then only a sudden lag is the floor
-            if was[-1] - free > 0.0015 if not seeing else len(was) > 5 and was[-1] - was[-4] > 0.0025:
+            if was[-1] - free > 0.0015 if not seeing else len(was) > 10 and was[-1] - was[-3] > 0.0025:  # the first 1.5 cm are the arm getting going
+                felt = True
                 break
+        if seeing and not felt:  # not down there with the hand, where the handle would lean over
+            z = z0
+            self.go(ang, rho, z, 0.0, speed=0.15)
         self.on_floor(True)
         if seeing:  # the handle stands on the floor, so how high the hand is says where on the handle it is
             self.stand()
+            if felt:
+                self.ctx.memory["mop_state"]["felt"] = self.held_at()
+            else:
+                self.ctx.note("did not feel the floor", z=round(z, 3))
             self.look()
         self.dz = z - self.mop.length - self.mop.joint_h
         self.at = (ang, rho, z, 0.0)
@@ -383,20 +402,19 @@ class _Pole:
         m, ang = self.mop, self.head_angle()
         seeing = hasattr(self.ctx.world, "look")
         if seeing:  # as high as the hand is on the handle now: it slides while mopping, and the head must stay down until the handle is upright
-            self.dz = self.held_at() - m.length - 0.003
+            # by eye that is up to 7 cm wrong while the handle leans, and then the head would hang and swing: no more than a usual slide
+            self.dz = min(self.held_at(), self.ctx.memory["mop_state"].get("felt", m.length) + 0.03) - m.length - 0.003
         self.go(ang, m.lift, self.z(0.0), 0.0, speed=0.25)
         for _ in range(3 if seeing else 0):
             if self.look() and self.upright():
                 break
-            ang = self.head_angle()  # it was not where it seemed: go over it again
+            ang = float(np.clip(self.head_angle(), ang - 0.2, ang + 0.2))  # it was not where it seemed: go over it again
             self.go(ang, m.lift, self.z(0.0), 0.0, speed=0.15)
         if seeing:  # the hand has slid up the handle: it has to go higher, or the wet pad would drag on the floor
-            self.stand()
-            over = self.held_at() - m.length
-            if over > 0.10:
-                self.regrip()
-            else:
-                self.dz = max(over, 0.0) + 0.02  # never lower than for a hand where it should be: a dragged pad wets the floor the wheels need
+            self.at = (ang, m.lift, self.z(0.0), 0.0)
+            self.touch_floor()  # feel it, since what the eyes say of that is not good enough
+            at = self.held_at()
+            self.dz = max(at - m.length, 0.0) + 0.02  # never lower than for a hand where it should be: a dragged pad wets the floor the wheels need
         self.on_floor(False)
         self.go(ang, m.lift, self.z(0, RAISE), 0.0, speed=0.15)
         if seeing and self.look():

@@ -32,7 +32,7 @@ Worked out from the simulator's state, not from what the robot believes:
 | Check | Passes when |
 | --- | --- |
 | `surfaces_dusted` (duster) | the fluff was pressed on at least 90% of the surface more than 4 cm (1.6 in) from things that stay |
-| `things_as_before` (duster), `things_back` (rag) | everything stands upright within 20 mm (0.8 in) and 15 degrees of where it stood. Changed on 2 January: how far a round thing is turned no longer counts for the duster (it never did for the rag), because a round candle looks the same. That changes one result, the rerun of layout 31 |
+| `things_as_before` (duster), `things_back` (rag) | everything stands upright within 20 mm (0.8 in) and 15 degrees of where it stood. Changed on 2 January: how far a round thing is turned no longer counts for the duster (it never did for the rag), because a round candle looks the same. That changes two results, the rerun of layout 31 and the candle in the last whole-room run |
 | `duster_back` | the duster is in its stand |
 | `wiped_water` (rag) | the damp rag was pressed on at least 75% of the free top |
 | `no_drips`, `tap_shut`, `used_rags_in_hamper` (rag) | as they say |
@@ -50,8 +50,8 @@ Worked out from the simulator's state, not from what the robot believes:
 
 ## Results with the dry duster
 
-"Away from things" is the surface more than 4 cm (1.6 in) from anything that stays; the goal there is 90%. "All" counts the edge round such things too. Nothing was knocked over in any of these runs. The duster presses with about
-1.1 to 1.4 N (0.25 to 0.31 lbf), at most 4.8 N (1.1 lbf).
+"Away from things" is the surface more than 4 cm (1.6 in) from anything that stays; the goal there is 90%. "All" counts the edge round such things too. Nothing was knocked over except the candle in layout 30. The duster presses with about
+1.1 to 1.4 N (0.25 to 0.31 lbf), at most 4.9 N (1.1 lbf).
 
 With the robot as it is now, and the check that no two parts of it touch:
 
@@ -78,7 +78,7 @@ With the robot as it is now, and the check that no two parts of it touch:
 | Bookcase 0 again, with all fixes | exact | 83% | 73% | 9 min | coverage fails |
 
 **By camera on new layouts: 1 of 6 passed at first (23 to 25, 29 to 31), then 2 of 3 (32 to 34) with the faults of the first six fixed.** All nine were dusted enough.
-
+Only the rows marked "again" and the whole-room run below used the code as it is now; the others are from before the last fixes.
 
 - **The fix for dresser 22:** the robot set a clock aside, then had gripped it in a way in which it couldn't put it back. It now puts such a thing down and grips it another way. So that layout isn't a blind test any more.
 - **What layouts 23 and 25 led to.** The photo frame was one dark color all over, so that the camera step took its front edge for its foot: it now has a photo in it, as a real one does, and is found within 3 mm (0.12 in). The robot also
@@ -89,7 +89,12 @@ With the robot as it is now, and the check that no two parts of it touch:
 - **What layouts 31 and 32 led to.** A candle couldn't go back turned exactly as it had stood. Round things may now go back at any turn. And while the robot dusts where things had waited, it keeps 2 cm (0.8 in) more away from what it has just put back.
 - **What layouts 29 to 31 led to.** The robot takes its own place from the duster's stand when it fetches the duster (it thought it stood about 2 cm (0.8 in) off, hence the wall). It doesn't grip round things near their edge, steps back
   and tries again if the arm can't get to the stand, and doesn't reach for anything it hasn't seen from close by.
-@@ROOM@@
+- **Bookshelves are the weak spot:** 42 to 93% a shelf, and the same shelf differs from run to run. Between boards the arm has little room beside books and a plant, and some strokes start out of its reach.
+- **Whole room in one go** (layout 0, exact positions, 29 minutes): 81% away from things, so coverage fails; everything else passes. Dresser 84%, TV stand 74%, coffee table 93%, shelves from the lowest up 58, 68, 76, 59 and 42%. Nothing was
+  knocked over, and the duster is back in its stand. An earlier run ended with the duster on the floor: it had turned 27 degrees in the hand from brushing against books. It now keeps more away from things and from the back of a shelf, and takes
+  a fresh grip at the stand once the duster has turned 8 degrees.
+- **An arm against the bookcase:** one whole-room run pressed on it with 286 N (64 lbf). The robot plans its way first and then lifts its arms a little so that it may drive faster, and up there an upper arm met a shelf. It now checks the way
+  again with the arms up, and leaves them low if that isn't clear. This is in the shared driving code, so other chores get it too.
 - **By camera,** things went back within about 11 mm (0.43 in) of where they stood.
 
 Before the arm mounts changed and before the check for touching parts, so only a hint: dresser 1 with 84% and two bookshelves by camera with 87% fell short of the 90%; coffee table 0 by camera had 93% and passed.

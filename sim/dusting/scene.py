@@ -203,7 +203,7 @@ def setup(seed, run_dir, robot=None):
 
     env, room, item = build(seed, robot or "tall_onepost")
     L, W = room.length / 2, room.width / 2
-    env.robot.navigator = Navigator(bounds=(-L - 0.95, L, -W, W))
+    env.robot.navigator = Navigator(bounds=(-L - 0.95, L, -W, W), origin=(0.0, room.door[0]), door=(-L, room.door[0], 0.0))
     used = env.props["used"]
     ctx = make_context(env, [item, *(DECOR[k].entry() for k in used)], run_dir, cameras=("overview", "top"), video_cams=("overview",), tracked=("duster",), loose=tuple(used),
                        contact_bodies={"left": ["duster"], "right": ["duster"]}, layout={"length": room.length, "width": room.width, "things": used})

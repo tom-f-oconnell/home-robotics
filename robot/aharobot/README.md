@@ -156,7 +156,26 @@ basket too, where pulling back with the fingers still inside bent the arm to wit
 `grasping.py`), and take less only if they find none. They also keep the gripper's base off the wrist's housing, which goes by the wrist's two angles (`wrist_gap`), as in `self_check.py`. With the arms' exact shapes the least was 10 mm in two
 dish loads (layouts 0 and 1: 16 of 16 and 18 of 19 dishes) and 36 mm in one unload (layout 2), and no part touched another. 10 mm is more than the 5 to 7 mm a hand is expected to be off before calibration.
 
+**Moves that aren't planned** (straight lines, pushes, short joint moves) stop 5 mm before the arm would reach the robot itself (`own_way`, `SELF_STOP`), and can still move away from there.
+Things that stop a hand from outside can press the arm together all the same: a finger on the rim of the cutlery basket did, and the gripper's base behind a wire of the rack. So plans for
+putting something down check the whole way down every centimetre, fingers included (`placing`, `way_down_clear`), and a dish that is over 15 cm from above its place isn't lowered or let go.
+
 Part of the gain isn't overlap: the routes are shorter, and very small arm moves no longer take up to 20 s.
+
+### Through doorways (`homebot/narrow.py`)
+
+With both elbows out `tall_onepost` is 97 cm wide, its base 55 cm. In homebot tasks `drive_to` folds both arms in front of the robot when they are what is in the way, and opens them again after the
+drive if there's room. The robot is then as wide as its base. What a hand holds stays as level as it is, but something held in both hands can't be folded in.
+
+| Doorway | Empty hands | Cup in one hand |
+| --- | --- | --- |
+| 76 cm (30 in) | in and out | in and out |
+| 76 cm (30 in), with the safety cover | | in and out |
+| 71 cm (28 in) | a route found, not driven | |
+| 71 cm (28 in), with the safety cover | no way | |
+
+One simulated doorway, exact positions, 2 cm kept to the frame and 3 cm round the base. Folding and unfolding take about 7 s a drive. The walls in `sim/rooms` are 2.4 m high and the doorway 2.03 m, but are only drawn up to 1 m.
+`HOMEBOT_DOOR_WIDTH=0.76` makes the doorway of a room that wide (default 1.0). Arms that are higher than 1.96 m are lowered as well. That's all it does to arms that bend upright (`pitch_onepost`): an elbow of those is at 2.0 m.
 
 ### Hands low in front while driving (`hands.py`)
 
