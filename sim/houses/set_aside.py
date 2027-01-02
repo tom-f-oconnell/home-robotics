@@ -7,7 +7,7 @@ boxes from the house's own heights (5 cm cells), and the thing itself from its m
 that clear a floor for the vacuum (homebot/skills/tidy.py), by camera (homebot/loose.py): the robot finds the thing in its own
 pictures and works the grasp out from what they show. It hasn't got the thing on any list.
 
-Not real: the head has the floor-clearing chore's camera pair here instead of the OAK-D, cloth is a stiff lump of the model's shape, a thing's weight is a guess from its size, the floor is plain, and the
+Not real: the head has the floor-clearing chore's camera pair here instead of the OAK-D, cloth has the model's real shape but is stiff, a thing's weight is a guess from its size, the floor is plain, and the
 robot knows the furniture round it exactly.
 """
 
@@ -198,6 +198,8 @@ def run(job, run_dir=None):
     from homebot.simple_env import SimpleEnv, make_context
     from homebot.skills import tidy
 
+    import self_check  # the one that Controller notes in, not a second copy
+
     t0 = time.time()
     xml, kg = scene(job["boxes"], job["pieces"], job["mid"])
     o = np.array([*job["mid"][:2], 0.0])
@@ -243,6 +245,7 @@ def run(job, run_dir=None):
     out |= {"turn": R.tolist(), "from": [*o[:2].tolist(), float(low)], "to": (p + o).tolist(), "moved_m": round(float(np.hypot(*(p - was[0])[:2])), 2),
             "base": [round(float(env.data.qpos[env.model.joint(j).qposadr[0]] + q), 4) for j, q in zip(("base_x", "base_y", "base_yaw"), o)],
             "simulated_s": round(float(env.data.time)), "took_s": round(time.time() - t0)}
+    out["touched_itself"] = self_check.judge({"ok": True}, step="setting a thing aside").get("touched_itself")
     if ctx.rec:
         ctx.rec.finish()
     return out

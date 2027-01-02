@@ -45,7 +45,7 @@ STRIP = 0.28  # m, width of a top with its sides in (fits a drawer 40 cm deep tw
 MAX_SIZE = (0.32, 0.36)  # m, a little over the 30 x 32 cm the drawers were planned for: the trousers are 30 x 32 at best
 FILL = 0.8
 MIN_FLAP = 0.06  # m, a top's side narrower than this can't be turned over: narrow tops get a narrower strip
-NEAR_END = 0.17  # m, the end of a strip lies this far away to be turned over from the table's short end; at 0.15 the pitch arms, close together, dip into the table
+NEAR_END = 0.19  # m, the end of a strip lies this far away to be turned over from the table's short end. Nearer, a gripper's base meets the robot's base or lift (0.18: 2 mm apart)
 FAR = 0.52  # m, no hand lays anything down further away than this
 SIDE_Y = 0.42  # m, nor grabs a long side further to the left or right than this
 HAND_Y = 0.20  # m, a hand working alone covers y from -0.15 to 0.55 on its own side: the middle of that
@@ -855,13 +855,13 @@ def main():
                     " the one that has the first fold")
     ap.add_argument("--ends-done", type=int, default=0, help="with --ends-from: this many ends (long trousers 0 to 2, T-shirt 0 or 1) are over already in that recording")
     ap.add_argument("--end-lift", type=float, default=Adult.end_lift, help="how high the ends are carried, as a share of how far")
-    ap.add_argument("--stretch", type=float, default=1.0, help="times the cloth's usual stretch stiffness")
+    ap.add_argument("--stretch", type=float, default=10.0, help="times fold_newton's stretch stiffness; 10 is the soft end of cotton, see drag_bench.py")
     ap.add_argument("--iterations", type=int, default=fn.ITERATIONS, help="of the cloth solver; more are needed for stiffer cloth")
     ap.add_argument("--firm", action="store_true", help="what the fingers have closed on can't slip out until they open")
     ap.add_argument("--folds", type=int, default=None, help="stop after this many; 0 only lets the garment settle")
     ap.add_argument("--device", default=None)
     ap.add_argument("--vertices", type=int, default=None, help="simplify the mesh (crash tests only)")
-    ap.add_argument("--substeps", type=int, default=10)
+    ap.add_argument("--substeps", type=int, default=20)
     ap.add_argument("--friction", type=float, nargs="+", default=PADS, help="see fold_garment.py; the default has"
                     " the silicone pads of the parts list on the fingers' inner faces")
     ap.add_argument("--out", type=Path, default=Path("fold_runs/adult"))
@@ -885,7 +885,7 @@ def main():
         if a.paper:
             ep, ok, d, err = paper(a.garment, n, a.seed, a.eyes)
             print(f"== {a.robot} {a.garment} {n} seed {a.seed}: {'ok' if ok else 'NO'}  " + "  ".join(f"{k} {v['cm']} ({v['rule']})" for k, v in d.items())
-                  + f"  arms {ep.min_arm_gap * 1000:.0f} mm apart, touched itself: {ep.touched_itself or "no"} (nearest {ep.min_self_gap * 1000:.0f} mm), fingers {ep.min_table_gap * 1000:.0f} mm above the table, {ep.folds_done} folds, "
+                  + f"  arms {ep.min_arm_gap * 1000:.0f} mm apart, touched itself: {ep.touched_itself or 'no'} (nearest {ep.min_self_gap * 1000:.0f} mm), fingers {ep.min_table_gap * 1000:.0f} mm above the table, {ep.folds_done} folds, "
                   + f"{ep.drives} drives, {len(ep.qpos_frames) / ep.sim.fps:.0f} s  {err}", flush=True)
         else:
             ok = fg.run(a.garment, a.seed, a.device, a.vertices, a.substeps, a.out if a.out.name == a.robot else a.out / a.robot, asset=n, episode=AdultEpisode, eyes=a.eyes, stop_after=a.folds)["success"]

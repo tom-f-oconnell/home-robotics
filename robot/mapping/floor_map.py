@@ -15,6 +15,7 @@ CELL = 0.05
 TOP = 1.95  # m: higher things are passed under
 LOW = 0.010  # m: what is lower than this is taken for bare floor, close by; further off it has to be higher
 FORGET = 12  # pictures after which a bump no longer counts
+TALL = 0.40  # m: higher things are furniture
 SURE_LOW = 0.6  # of what the near pictures say of a cell, for a low thing that it mustn't drive over even if that shuts it out
 UNKNOWN, FREE, TAKEN = 0, 1, 2
 
@@ -245,7 +246,7 @@ class FloorMap:
         self.stuff = np.zeros_like(self.bare)
         self.top = np.zeros_like(self.bare)
         # the same once more for low things only, which far pictures can't tell from bare floor
-        self.low, self.not_low = np.zeros_like(self.bare), np.zeros_like(self.bare)
+        self.low, self.not_low, self.tall = (np.zeros_like(self.bare) for _ in range(3))
 
     def cell(self, p):
         return np.floor((np.asarray(p)[..., :2] - [self.x0, self.y0]) / CELL).astype(int)
@@ -275,7 +276,7 @@ class FloorMap:
         poses = {k: p for k, p in poses.items() if k in self.views}
         moved = any(k not in poses or np.hypot(*(poses[k] - q)[:2]) > 0.01 or abs(poses[k][2] - q[2]) > 0.005 for k, q in self._done.items())
         if moved:
-            self.bare[:], self.stuff[:], self.top[:], self.low[:], self.not_low[:] = 0, 0, 0, 0, 0
+            self.bare[:], self.stuff[:], self.top[:], self.low[:], self.not_low[:], self.tall[:] = 0, 0, 0, 0, 0, 0
             self._done = {}
         for k, q in poses.items():
             if k in self._done:
@@ -290,11 +291,17 @@ class FloorMap:
             np.maximum.at(self.top, (i[:, 1], i[:, 0]), v.top[ok])
             lo = ok & (v.stuff > 0) & (v.top < 0.12)
             no = ok & (v.bare > 0) & v.close
-            for grid, g, x in ((self.low, lo, v.stuff), (self.not_low, no, v.bare)):
+            hi = ok & (v.stuff > 0) & (v.top > TALL) & (True if v.odd is None else ~v.odd)
+            for grid, g, x in ((self.low, lo, v.stuff), (self.not_low, no, v.bare), (self.tall, hi, v.stuff)):
                 j = self.cell(xy[g])
                 np.add.at(grid, (j[:, 1], j[:, 0]), x[g])
             self._done[k] = q.copy()
         return self.state()
+
+    def is_low(self) -> np.ndarray:
+        """Cells with nothing taller than TALL on them. One stray reading of depth in hundreds of pictures makes a fork 1.4 m high by `top`, so
+        most of what the pictures say of the cell counts."""
+        return (self.top < TALL) | (self.tall < 0.2 * (self.tall + self.low + self.not_low))
 
     def state(self) -> np.ndarray:
         import cv2
