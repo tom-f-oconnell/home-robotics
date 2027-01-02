@@ -19,6 +19,7 @@ import hashlib
 import json
 import multiprocessing
 import os
+import re
 import signal
 import sys
 import threading
@@ -91,7 +92,36 @@ def step(name):
     _state["step"] = name
 
 
+def same_step(sid: str) -> str:
+    """A loop's second pass is another try: "tidy.mug.2.pick" is "tidy.mug.pick"."""
+    return re.sub(r"\.\d+(?=\.[^.]+$)", "", sid)
+
+
+def unrecovered(steps, recovers=None) -> list:
+    """The steps of a run that failed and were never made good. steps: dicts with "id" and "ok", in the order they ran, as in a homebot report.
+
+    A step is made good by a later try of the same step that works, or by a later step that the task says does so: recovers = {"tidy_again": ["tidy",
+    "check"]}, from "recovers" in the task's steps. In two loops that goes by the thing: "tidy.mug.pick" needs "tidy_again.mug.pick"."""
+    last, at = {}, {}
+    for k, s in enumerate(steps):
+        last[same_step(s["id"])], at[same_step(s["id"])] = s, k
+
+    def good(name):
+        loop, _, rest = name.partition(".")
+        for by, what in (recovers or {}).items():
+            if loop in what:
+                # the same thing in the later loop; for a plain step, all that the later step did
+                redone = [x for x in last if (x == f"{by}.{rest}" if rest else x == by or x.startswith(by + ".")) and at[x] > at[name]]
+                if redone and all(last[x]["ok"] for x in redone):
+                    return True
+        return False
+
+    return [s for name, s in last.items() if not s["ok"] and not good(name)]
+
+
 def _told_to_stop(*_):
+    if multiprocessing.parent_process() is not None and not (_log() and (_log().parent / "too_long").exists()):
+        os._exit(143)  # a pool that is done ends its workers this way: nothing failed
     note("took too long", _state["step"])
     sys.exit(143)
 

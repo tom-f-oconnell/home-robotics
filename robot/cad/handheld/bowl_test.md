@@ -13,6 +13,8 @@ Can the stock 12 cm hand manage real bowls, or is the 18 cm "wider hand", with i
 | Wider hand on 250 mm rails, across an upside-down bowl | 40 | 35 | 17 |
 | Far tips, across (older run) | 34 | 20 | 15 |
 
+The near tips have since got 70 of 72 on new layouts, at friction 0.8, 0.5 and 0.35.
+
 So the stock hand with the near tips should do, and it copes best with slippery bowls. See [clips of each grip and how it fails](../../../sim/bowl_placement/README_grips.md). Those runs pinch the rim with 20 N (4.5 lbf) a finger.
 Nearly all the far tips' misses come from pulling the bowl to the counter's edge, which they do badly because they can't pinch its rim. Two palms hold a bowl well, but both arms can't reach into the lower rack together.
 
@@ -238,7 +240,7 @@ Record every try with [the gripper's program](../../handheld/README.md), and typ
 | Worst carriage, handle near the pads' inner end | 85%. **So hold a handle as deep in the hand as it goes** |
 
 - **Grooved tips** (`pad_tip_groove_l`, `_r`) are near tips with a groove for a 14 mm bar at the pads' inner end, 3 mm deep with 45 degree sides. In one simulated run a groove opened the
-  door at friction 0.7 with 20 N (4.5 lbf). **Don't print them yet:** whether the groove spoils the grip on bowls hasn't been tested. Glue the silicone in strips: one on each flat and one on each slope.
+  door at friction 0.7 with 20 N (4.5 lbf). **Print the flat near tips first:** in simulation the grooved ones got 64 of 72 bowls against 70, and help only with a slippery door handle. They fit the same base, so they can be added later. Glue the silicone in strips: one on each flat and one on each slope.
 
 ![Grooved tips on a handle](../../../docs/img/handheld_groove.png)
 
