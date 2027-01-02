@@ -1,0 +1,86 @@
+# Sizes that our own base, arms, hands and simulation model share. README.md in this folder explains them.
+# mm, degrees, kg, N, N·m. Axes: x forwards, y to the robot's left, z up from the floor; 0 is midway between the drive wheels.
+# by = who may change it: base, arms, hands or model (the folders are in README.md). Everyone else reads it from here.
+# A number with "first guess" in `why` is waiting for its owner. Change a number together with your own drawing, and push.
+
+[base]
+mast_x = { v = 0.0, by = "base", why = "middle of the mast and of both lifts; robot/cad/mast/sizes.py" }
+carriage_face_y = { v = 72.45, by = "base", why = "the carriage plate's outer face, left and right; CARRIAGE_FACE there" }
+carriage_z0 = { v = 245.0, by = "base", why = "the carriage plate's middle at the bottom; CARRIAGE_Z0 there" }
+lift_travel = { v = 1490.0, by = "base", why = "TRAVEL there" }
+lift_force = { v = 150.0, by = "base", why = "N, limit in the simulation so far; the motor gives more, sim/lift_drive" }
+carriage_plate = { v = [101.6, 127.0, 6.35], by = "base", why = "along x, along z, thick" }
+carriage_bolts = { v = { x = [-42.0, 42.0], z = [-40.0, -20.0, 0.0, 20.0, 40.0], thread = "M5" }, by = "base", why = "from the plate's middle" }
+mast = { v = [76.2, 76.2, 1806.0], by = "base", why = "square tube, and its top" }
+front_x = { v = 84.0, by = "base", why = "front of the drive wheels' tyres" }
+rear_x = { v = -502.0, by = "base", why = "end of the frame; the pivoting axle's casters swing further back" }
+half_width = { v = 275.0, by = "base", why = "outside of the tyres" }
+deck_z = { v = 175.0, by = "base", why = "top of the frame" }
+wheel = { v = [168.0, 50.0, 250.0], by = "base", why = "diameter, width, distance of its middle from the robot's middle" }
+
+[head]
+pan_x = { v = 0.0, by = "base", why = "first guess: the pan servo sits in the top of the mast" }
+camera_x = { v = 50.0, by = "base", why = "first guess: the colour lens, looking level straight ahead" }
+camera_z = { v = 1870.0, by = "base", why = "first guess" }
+tilt_x = { v = 50.0, by = "base", why = "first guess: the tilt axis runs through the lens" }
+height = { v = 1920.0, by = "base", why = "top of the robot with the lifts down" }
+pan_range = { v = [-90.0, 90.0], by = "base", why = "as the chores use it" }
+tilt_down = { v = 55.0, by = "model", why = "where joint_head_tilt reads 0: the camera looks this far down, at a counter. Stored poses count on it" }
+
+[arm]
+sensor_out = { v = 19.9, by = "arms", why = "touch sensors between carriage and arm: robot/cad/arm_sensor.py" }
+post_height = { v = 450.0, by = "arms", why = "the left arm stands this much higher on its carriage, for shelves up to 1.83 m (72 in)" }
+post_thick = { v = 25.4, by = "arms", why = "1 in square tubes, behind the left arm's plate" }
+plane_dz = { v = 0.0, by = "arms", why = "the middle of the upper arm, above the carriage plate's middle" }
+shoulder_out = { v = 60.0, by = "arms", why = "the shoulder's axis, out from the plate the arm is bolted to" }
+upper = { v = 300.0, by = "arms", why = "shoulder to elbow axis: half of a 600 mm bar of 2040 profile. With the forearm and hand that reaches 75 cm, as shelves and dishwasher racks need" }
+fore = { v = 265.0, by = "arms", why = "elbow axis to the wrist's turning axis" }
+wrist_drop = { v = 85.0, by = "arms", why = "the wrist's middle below the arm's middle, so that the hand can turn under the forearm. The low hand has to reach the floor pointing down: 245 - 85 - 190 is 30 to spare" }
+upper_zero = { v = 10.6, by = "model", why = "joint 2 at 0: the upper arm points outwards and this much forwards. Stored poses count on it" }
+fore_zero = { v = 79.4, by = "model", why = "joint 3 at 0: bent this much further forwards, so the forearm points straight ahead" }
+range_2 = { v = [-90.0, 90.0], by = "arms", why = "as the chores use it" }
+range_3 = { v = [-90.0, 90.0], by = "arms", why = "the same" }
+range_4 = { v = [-180.0, 180.0], by = "arms", why = "the same" }
+range_5 = { v = [-90.0, 90.0], by = "arms", why = "the same" }
+range_6 = { v = [-90.0, 90.0], by = "arms", why = "the same" }
+torque_2 = { v = 5.88, by = "arms", why = "two STS3215 at 12 V, 30 kg·cm (2.94 N·m) each stalled, by their data sheet. Rated: a third" }
+torque_3 = { v = 5.88, by = "arms", why = "the same" }
+torque_456 = { v = 2.94, by = "arms", why = "one STS3215 each" }
+payload = { v = 1.5, by = "arms", why = "in the hand, arm stretched" }
+
+[wrist]
+# Where the arm ends and the hand begins: the face of joint 6's output. z is joint 6's axis, pointing out of the hand; 0 is where the axes of joints 4, 5 and 6 cross.
+face_z = { v = 30.0, by = "arms", why = "first guess: the turning face that the hand is screwed to" }
+bolts = { v = { circle = 14.0, n = 4, thread = "M3" }, by = "arms", why = "the STS3215's own horn, 20 mm across (Feetech's drawing). A wider plate may be better: agree with the hands" }
+
+[hand]
+# From the wrist's middle; x points down when the hand is level and joint 6 reads 0
+tcp_z = { v = 190.0, by = "hands", why = "the point between the fingertips that the chores aim; they have always used this reach" }
+tcp_x = { v = 72.0, by = "hands", why = "how far it sits to the side of joint 6's axis: room for the wrist camera above the fingers" }
+open_each = { v = 60.0, by = "hands", why = "travel of each finger at least. Mugs need 120 mm in all, the thickest book 118" }
+force_each = { v = 20.0, by = "hands", why = "N, for hours; 40 for a few seconds" }
+camera_z = { v = 116.0, by = "hands", why = "the wrist camera's lens, along joint 6's axis" }
+camera_x = { v = 34.5, by = "hands", why = "the lens, to the same side as the fingers" }
+camera_tilt = { v = 30.0, by = "hands", why = "it leans this much towards the fingertips" }
+
+[room]
+# Outsides that the planning counts on. Stay inside them, or change them here. First guesses, from the bought parts inside plus 5 to 10 mm
+upper_arm = { v = [56.0, 84.0], by = "arms", why = "wide, high: 2040 profile on edge with two servos at each joint" }
+shoulder = { v = [72.0, 110.0], by = "arms", why = "diameter and height about its axis" }
+elbow = { v = [72.0, 110.0], by = "arms", why = "the same" }
+forearm = { v = [56.0, 64.0], by = "arms", why = "wide, high" }
+wrist_radius = { v = 48.0, by = "arms", why = "of everything that turns with joints 4 and 5, from the wrist's middle" }
+hand_body = { v = [150.0, 62.0, 90.0], by = "hands", why = "across the fingers' way of opening, thick, and along the hand from the wrist's face" }
+
+[mass]
+# What the simulated robot weighs. The sum on a carriage has to stay below the base's 2.3 kg right and 3.2 kg left (robot/cad/mast/requirements.md)
+carriage = { v = 0.9, by = "base", why = "plate, two rail blocks, belt clamp: from sizes" }
+sensor_mount = { v = 0.3, by = "arms", why = "robot/cad/arm_sensor.py" }
+post = { v = 0.9, by = "arms", why = "two 1 in square tubes, 24 in long" }
+upper_arm = { v = 0.80, by = "arms", why = "budget: 4 servos of 55 g, 0.2 kg of profile, prints, bearings" }
+forearm = { v = 0.40, by = "arms", why = "budget: one servo, 0.13 kg of profile, prints" }
+wrist_4 = { v = 0.09, by = "arms", why = "budget: one servo and its bracket" }
+wrist_5 = { v = 0.08, by = "arms", why = "the same" }
+hand = { v = 0.28, by = "hands", why = "budget, with the camera, markers and both fingers. Each 100 g more costs the wrist 0.11 N·m" }
+finger = { v = 0.045, by = "hands", why = "each, part of the hand's" }
+head = { v = 0.30, by = "base", why = "OAK-D 115 g, two servos, bracket" }
