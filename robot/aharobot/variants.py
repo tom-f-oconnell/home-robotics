@@ -571,6 +571,29 @@ def _read_stl(path: Path):
 # ---------------------------------------------------------------------------------------
 # Files, for tools that load a path (the laundry scripts, Newton, Isaac Lab, the viewer)
 # ---------------------------------------------------------------------------------------
+EMPTY_FLOOR = """<mujoco model="robot on an empty floor">
+  <include file="robot.xml"/>
+  <statistic center="0 0 0.8" extent="1.6"/>
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <global azimuth="150" elevation="-20" offwidth="1280" offheight="960"/>
+  </visual>
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.3 0.5 0.7" rgb2="0 0 0" width="512" height="3072"/>
+    <texture type="2d" name="groundplane" builtin="checker" mark="edge" rgb1="0.2 0.3 0.4" rgb2="0.1 0.2 0.3" markrgb="0.8 0.8 0.8" width="300" height="300"/>
+    <material name="groundplane" texture="groundplane" texuniform="true" texrepeat="5 5" reflectance="0.2"/>
+  </asset>
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1" directional="true"/>
+    <geom name="floor" size="0 0 0.05" type="plane" material="groundplane"/>
+  </worldbody>
+  <keyframe>
+    <key name="home" qpos="{qpos}" ctrl="{ctrl}"/>
+  </keyframe>
+</mujoco>
+"""
+
+
 def write_scene(robot: str, folder: Path | None = None, gripper: str | None = None) -> Path:
     """An MJCF file of the robot on an empty floor with a "home" key, as scene.xml is for
     the stock robot. Written to `folder` (default: a new temporary one); it refers to this
@@ -583,13 +606,9 @@ def write_scene(robot: str, folder: Path | None = None, gripper: str | None = No
     d = mujoco.MjData(m)
     set_home(m, d, robot, lift=0.5)
     (folder / "robot.xml").write_text(spec.to_xml())
-    root = ET.parse(HERE / "scene.xml").getroot()
-    root.find("include").set("file", "robot.xml")
-    key = root.find("keyframe/key")
-    key.set("qpos", " ".join(f"{v:.6g}" for v in d.qpos))
-    key.set("ctrl", " ".join(f"{v:.6g}" for v in d.ctrl))
     out = folder / "scene.xml"
-    ET.ElementTree(root).write(out)
+    line = lambda a: " ".join(f"{v:.6g}" for v in a)  # noqa: E731
+    out.write_text(EMPTY_FLOOR.format(qpos=line(d.qpos), ctrl=line(d.ctrl)))
     return out
 
 
