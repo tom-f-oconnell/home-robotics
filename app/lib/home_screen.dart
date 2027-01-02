@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'drive_screen.dart';
 import 'edit_screen.dart';
 import 'helper_sheet.dart';
 import 'look.dart';
@@ -136,6 +137,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ]),
         ),
         if (r.everReached) BatteryChip(r.battery, r.charging),
+        IconButton(tooltip: 'Camera and driving', onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => DriveScreen(r))), icon: const Icon(Icons.videocam_outlined)),
         if (r.map != null) IconButton(tooltip: 'Edit map', onPressed: _edit, icon: const Icon(Icons.edit_location_alt_outlined)),
         IconButton(
           tooltip: 'Alerts',
@@ -172,6 +174,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'aborting' => ('Stopping', held),
       'putting down' => ('Ending the chore', held.isEmpty ? 'Folding its arms' : '$held, looking for a clear place'),
       'going home' => ('Going to its dock', ''),
+      'standing' when r.robot['driving'] == true => ('Driven by hand', ''),
       'standing' => ('Standing still', 'Ready for a chore, or to go to its dock'),
       'crashed' => ('The chore stopped by itself', held.isEmpty ? 'Its program crashed. The robot stands where it was.' : '$held. Look at the robot before you go on.'),
       _ => (r.state, ''),

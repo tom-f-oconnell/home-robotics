@@ -315,6 +315,67 @@ void main() {
     expect(edges(), isEmpty);
   });
 
+  testWidgets('the robot is driven only while a finger is on the button', (t) async {
+    t.view
+      ..physicalSize = const Size(824, 1784)
+      ..devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final awake = {...working, 'state': 'standing', 'chore': null, 'stands_by': true, 'can_drive': true, 'cameras': {'head_cam': 'Head', 'rear_cam': 'Rear'}};
+    final (r, hub) = await show(t, awake, map: room);
+    List<(num, num)> said() => [
+          for (final m in hub.heard)
+            if (m['do'] == 'drive') (m['ahead'] as num, m['turn'] as num)
+        ];
+    await t.tap(find.byTooltip('Camera and driving'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    final watch = hub.heard.lastWhere((m) => m['do'] == 'watch');
+    expect(watch['cam'], 'head_cam');
+    hub.say({'id': watch['id'], 'ok': true});
+    await t.pump();
+
+    final finger = await t.startGesture(t.getCenter(find.byKey(const Key('Ahead'))));
+    await t.pump(const Duration(milliseconds: 450));
+    expect(said(), [for (var i = 0; i < 5; i++) (1, 0)]);
+    final second = await t.startGesture(t.getCenter(find.byKey(const Key('Turn left'))), pointer: 7);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(said().last, (1, 1));
+    await second.up();
+    await finger.up();
+    await t.pump();
+    expect(said().last, (0, 0));
+    final n = said().length;
+    await t.pump(const Duration(milliseconds: 500));
+    expect(said().length, n);
+
+    // the app goes to the background with the finger still down
+    final held = await t.startGesture(t.getCenter(find.byKey(const Key('Back'))));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(said().last, (-1, 0));
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(said().last, (0, 0));
+    expect(hub.heard.lastWhere((m) => m['do'] == 'watch')['cam'], isNull);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await held.up();
+    await t.pump(const Duration(milliseconds: 100));
+    expect(said().last, (0, 0));
+
+    // a chore that runs can't be driven, and the screen says what to do
+    hub.set('robot', {...awake, 'state': 'working', 'can_drive': false});
+    await t.pump();
+    final m = said().length;
+    final no = await t.startGesture(t.getCenter(find.byKey(const Key('Ahead'))));
+    await t.pump(const Duration(milliseconds: 300));
+    await no.up();
+    expect(said().length, m);
+    expect(find.textContaining('Pause it to drive'), findsOneWidget);
+    hub.set('robot', {...awake, 'blocked': 'the side cabinet'});
+    await t.pump();
+    expect(find.textContaining('the side cabinet'), findsNothing); // only while somebody tries
+    await t.pump(const Duration(seconds: 7)); // the questions that the made-up hub never answers
+  });
+
   testWidgets('a zone is drawn as a rectangle, and one the robot found is confirmed', (t) async {
     final (hub, f, o) = await edit(t);
     await t.tap(find.text('Zones'));
