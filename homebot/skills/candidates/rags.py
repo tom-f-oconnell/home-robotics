@@ -430,7 +430,7 @@ def empty_used_cloths(ctx, hamper: str = "laundry_hamper", hand: str = "right", 
     for rag in used[::-1]:
         if rag not in used:
             continue  # came along with another
-        for _ in range(8 if blind else 3):
+        for k in range(8):
             there = [b for u in used for b in item_bodies(ctx, u)] + list(item_bodies(ctx, tub))
             if not _in_tub(ctx, rag, tub):
                 out[rag] = "not in the tub"
@@ -438,11 +438,14 @@ def empty_used_cloths(ctx, hamper: str = "laundry_hamper", hand: str = "right", 
             tuck_rag(ctx, hand)
             if blind:  # a different place each time; both ways round of it
                 spots = _feel_about(ctx, tub)
-                k = 2 * (n % (len(spots) // 2))
+                at = 2 * (n % (len(spots) // 2))
                 n += 1
-                poses = spots[k:k + 2]
+                poses = spots[at:at + 2]
             else:
-                poses = _in_tub_poses(ctx, tub, 0, rag) + _feel_about(ctx, tub)
+                z, grope = ctx.world.pose(rag)[0][2], _feel_about(ctx, tub)
+                grope.sort(key=lambda o: abs(o[0][2] - z) > 0.025)  # at the height it lies at first
+                at = 2 * max(0, k - 1) % len(grope)  # somewhere else each time
+                poses = (_in_tub_poses(ctx, tub, 0, rag) if k < 2 else []) + grope[at:] + grope[:at]
             got = _into_tub(ctx, hand, poses, (), there)
             if got is None:
                 q, Q = ctx.world.pose(rag)
@@ -468,7 +471,19 @@ def empty_used_cloths(ctx, hamper: str = "laundry_hamper", hand: str = "right", 
                     p, F = r.tcp_pose(hand)
                     for u in took:
                         ctx.world.place(u, p, np.column_stack([F[:, 0], -F[:, 1], -F[:, 2]]))  # it hangs from the fingers
+                tuck_rag(ctx, hand)
                 res = put_in(ctx, first, hamper)
+                if not res.ok and first in ctx.memory["held"].values():  # the way there was shut from here: from further off
+                    _back_off(ctx, 0.35)
+                    tuck_rag(ctx, hand)
+                    res = put_in(ctx, first, hamper)
+                if first in ctx.memory["held"].values():  # back into the tub, or the hand stays full for the rest of the chore
+                    entry.pop("attached_bodies")
+                    used[:] = [u for u in used if u not in took]
+                    if len(used) < ctx.tools.get(tub)["holds"]:
+                        drop_used_cloth(ctx, hand, tub)
+                    out[rag] = res.failure
+                    break
                 for u in took:
                     out[u] = "in" if judge.inside(u, hamper) else res.failure or "missed the hamper"
                     used.remove(u)
