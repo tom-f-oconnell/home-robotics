@@ -252,7 +252,8 @@ class Explorer:
         return wrap(h + (math.pi if back else 0) - p[2]), math.hypot(d[0], d[1]) * (-1 if back else 1)
 
     def _on_to(self, st, p, way):
-        return next((q for q in (self._leg(p, w) for w in way[::-1]) if self._fits(st, p, *q)), None)
+        # with a hand's breadth to spare if it can: its tail has clipped a doorway and a dishwasher on turning, where there was room enough
+        return next((q for grow in (0.05, 0.015) for q in (self._leg(p, w) for w in way[::-1]) if self._fits(st, p, *q, grow)), None)
 
     def _shuffle(self, st, p, way, tried):
         """A small move to where the way on fits, and not one it has made from here before: it used to go to and fro until time was up."""
@@ -300,7 +301,7 @@ class Explorer:
     def go(self, pick, label="", most=40):
         """Drive to pick(routes) -> node, looking and planning again every half metre. most: steps, on top of what the length of the way takes."""
         freed, tried, hits = False, [], []
-        steps, far, roomy, been = 0, 0, True, []
+        steps, far, tighter, been = 0, 0, 0, []
         while steps < most + far:
             steps += 1
             p = self.pose
@@ -311,16 +312,17 @@ class Explorer:
             st = self.redraw()
             r = None
             plain, st = st, just_seen(self.map, st, self.poses)
-            # first with a cell more round all that is loose: its place is a few cm off, and a sock's edge is thin. The last
-            # only if it stands closer to something than it should
-            for grow, st in ([(0.05, self.wider(st))] if roomy else []) + [(0.05, st), (0.02, st), (0.05, plain), (0.02, plain), (-0.02, plain)]:
-                if grow < 0 and r.s0 is not None:
+            # first well clear of everything, then with a cell more round all that is loose: its place is a few cm off, and a sock's edge is
+            # thin. The last only if it stands closer to something than it should
+            loose = self.wider(st) if tighter < 2 else None
+            for n, (grow, st) in enumerate(((0.10, loose), (0.05, loose), (0.05, st), (0.02, st), (0.05, plain), (0.02, plain), (-0.02, plain))):
+                if n < tighter or grow < 0 and r.s0 is not None:
                     continue
                 r = Routes(st, self.map, self.pose, self.b.body, grow)
                 k = pick(r) if r.s0 is not None else None
                 if k is not None and np.isfinite(r.dist[k]):
                     break
-                roomy = False  # for the rest of this trip: or it turns round for the long way each time that the short one looks too narrow
+                tighter = max(tighter, min(n + 1, 2))  # for the rest of this trip: or it turns round for the long way each time that the short one looks too narrow
             else:
                 self.last = "boxed in" if r.s0 is None else "no way there"
                 # perhaps only from just here: shuffle to where there is a way, once
