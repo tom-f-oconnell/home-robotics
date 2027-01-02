@@ -19,6 +19,7 @@ word for it, dishes stood some mm inside the racks' wires on the robot's map, an
 from __future__ import annotations
 
 import copy
+import os
 import weakref
 from dataclasses import dataclass
 
@@ -113,6 +114,10 @@ class Belief:
         self.bd.qfrc_applied[:] = d.qfrc_applied
         self.bd.xfrc_applied[:] = d.xfrc_applied
         self.pushed = d.qfrc_applied.copy(), d.xfrc_applied.copy()  # as both sides last had them
+        if os.environ.get("HOMEBOT_ARM") and mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, "joint_r1") >= 0:
+            from vision import arm_calibration  # what the robot has found out about its arms
+
+            arm_calibration.use(arm_calibration.load(os.environ["HOMEBOT_ARM"]), self)
         self.refresh()
 
     # ------------------------------------------------------------------ the robot's own place

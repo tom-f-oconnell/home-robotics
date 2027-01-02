@@ -402,6 +402,29 @@ def _in_tub(ctx, rag, tub):
     return bool(np.all(np.abs(v[:2]) < USED_HALF) and 0 < v[2] < USED_H + 0.03)
 
 
+def _by_the_hamper(ctx, hamper):
+    """Arms folded, stand in the open about a metre from the hamper, facing it. Stays where it is if there is no way."""
+    r = ctx.robot
+    h = ctx.world.pose(hamper)[0][:2]
+    x, y, w = r.base_pose()
+    tops = [t["top"] for i, t in ctx.tools.items.items() if i.startswith("counter_") and "top" in t]
+    room = lambda p: min((float(np.linalg.norm(np.maximum(np.abs(p - t["center"][:2]) - t["half_size"][:2], 0))) for t in tops), default=9.0)  # noqa: E731
+    spots = [h + d * np.array([np.cos(a), np.sin(a)]) for d in (1.0, 1.2, 0.85) for a in np.radians(range(0, 360, 20))]
+    spots = [p for p in spots if room(p) > 0.75]
+    _back_off(ctx, 0.25)
+    for p in sorted(spots, key=lambda p: np.hypot(*(p - [x, y]))):
+        b = (float(p[0]), float(p[1]), float(np.arctan2(*(h - p)[::-1])))
+        if r.keep_out is not None and r.keep_out(*b):
+            continue
+        for _ in range(4):  # in hops: the route search looks about 1.5 m far
+            at = np.array(r.base_pose()[:2])
+            if np.linalg.norm(p - at) < 1.0 or drive(ctx, (*(at + 0.9 * (p - at) / np.linalg.norm(p - at)).tolist(), b[2]), "towards the hamper"):
+                break
+        if drive(ctx, b, "by the hamper") is None:
+            return True
+    return False
+
+
 @skill(start="the right hand is empty; used rags lie in the tub", success="every used rag lies in the hamper", recovery="take the rest by hand",
        hands="one", status="candidate", tags=("cloth", "laundry"))
 def empty_used_cloths(ctx, hamper: str = "laundry_hamper", hand: str = "right", tub: str = "used_rags"):
@@ -409,7 +432,9 @@ def empty_used_cloths(ctx, hamper: str = "laundry_hamper", hand: str = "right", 
     from homebot.skills.tidy import put_in
 
     r, used, out, blind, n = ctx.robot, ctx.memory.setdefault("used_rags", []), {}, looking.seeing(ctx), 0
-    judge, spots = looking.judge(ctx), _feel_about(ctx, tub) if blind else None
+    judge = looking.judge(ctx)
+    if used:
+        _by_the_hamper(ctx, hamper)  # room to swing the arm over the tub, which there isn't beside a counter
     for rag in used[::-1]:
         if rag not in used:
             continue  # came along with another
@@ -725,6 +750,8 @@ def _flag(ctx, item, surface, code, words, m2):
 def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str = "laundry_hamper", spare: str | None = None):
     """Wipe counters one after the other. What is small and moves about goes onto the next top (or `spare`) meanwhile, and back afterwards. Each pass has its
     own fresh damp rag. What can't or mustn't be moved is wiped around and flagged on the map (ctx.memory["home"], a home_objects.Home)."""
+    from homebot.skills.tidy import put_in
+
     from .set_aside import can_move, put_anywhere, set_aside, set_back
 
     r, checks, rows, moved, flagged = ctx.robot, [], {}, {}, {}
@@ -773,6 +800,10 @@ def wipe_counters(ctx, tops: list, kinds: list = ("soap", "water"), hamper: str 
                 res = wipe_top(ctx, top, kind)
                 rows[top][kind] = {k: res.outputs.get(k) for k in ("seconds", "metres", "left_out_m")} | {"rag_s": round(t2 - t1), "strokes_done": next((c.value for c in res.checks if c.name == "strokes_done"), None)}
                 drop = drop_used_cloth(ctx)
+                if not drop.ok and _rag_in(ctx, "right"):  # no room in the tub, or no way into it: then straight to the hamper
+                    used = _rag_in(ctx, "right")
+                    _by_the_hamper(ctx, hamper)
+                    drop = put_in(ctx, used, hamper)
                 checks += [Check(f"{top}_{kind}_{c.name}", c.passed, c.value, c.threshold, c.source) for c in res.checks + drop.checks]
             else:
                 checks.append(Check(f"{top}_{kind}_rag_ready", False, res.failure, source="robot"))
