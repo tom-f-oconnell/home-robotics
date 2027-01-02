@@ -58,6 +58,7 @@ ARM_X, ARM_DZ = 42.0, 20.0  # M5 threads for the arm: at +-ARM_X, every ARM_DZ u
 MOTOR_Z, MOTOR_Y = 82.0, 36.0  # both shafts run front to back, one each side of the middle; 50 mm of air under the motors
 MOTOR, MOTOR_L, MOTOR_HOLES, MOTOR_PILOT = 57.0, 114.0, 47.14, 38.1
 PULLEY_R, FLANGE_R, BELT_X, BELT_W, BELT_T = 11.94, 14.0, 26.0, 10.0, 3.6  # pitch radius; the belt's middle
+MOTOR_L_LEFT = 152.0  # the left one has a spring brake built in: that arm carries the post, and could drop if its motor or relay went bad
 IDLER_Z, IDLER_SLOT = 1828.0, 12.0  # idlers at their lowest, and how far up they can go to tighten the belts
 FOOT_Z0, FOOT_Z1, FOOT_W = 50.0, 255.0, 152.4  # the back plate; above FOOT_STEP it is only as wide as the tube
 FOOT_STEP = 173.0

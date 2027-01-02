@@ -179,8 +179,8 @@ an unknown future kitchen, so the target is a range: a first shelf from 1.40 m (
 higher), and a second shelf up to 1.83 m. Details: [sim/design_study/README.md](../sim/design_study/README.md).
 
 **The prices in this table are the low end,** good for comparing the options but not for planning a purchase: AhaRobot's Chinese prices, its small battery and none of the recommended extras.
-Starting from nothing and buying mostly from US shops, `tall_onepost` comes to **$3,970 to $4,090 delivered** ([buying guide](../BUYING_GUIDE.md)), before sales tax and the computer.
-Nobody has priced `pitch_onepost` that way. Adding the $1.2k difference gives very roughly $5.2k to $5.3k.
+Starting from nothing and buying mostly from US shops, `tall_onepost` comes to **$4,025 to $4,155 delivered** ([buying guide](../BUYING_GUIDE.md)), before sales tax and the computer.
+Nobody has priced `pitch_onepost` that way. Adding the $1.2k difference gives very roughly $5.2k to $5.4k.
 
 | Option | Parts, low end | Landed in the US, low end (est.) | Column height | Dishes onto shelves at 1.40 / 1.55 / 1.68 / 1.83 m | Into the simple dishwasher, one at a time | Dishwasher to a 1.55 m shelf |
 | --- | --- | --- | --- | --- | --- | --- |

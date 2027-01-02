@@ -9,7 +9,7 @@ bed, mopping, or feeding a pet. Nothing here targets real hardware yet.
 > anything you build from it, and an emergency stop within reach. It comes [without any warranty, and its authors accept no liability](#license), as far as the law allows.
 
 The work is on **one robot**: an [AhaRobot](https://aha-robot.github.io/) with a 35 cm taller lift, its stock arms, and one arm on a 45 cm post,
-about $4.0k to $4.1k delivered if you start from nothing, before sales tax and the computer ([looks and parts](#robot)). In the code it is `tall_onepost`. All results on this page are for it unless noted.
+about $4.0k to $4.2k delivered if you start from nothing, before sales tax and the computer ([looks and parts](#robot)). In the code it is `tall_onepost`. All results on this page are for it unless noted.
 
 - **Thinking of buying parts?** Start with the [buying guide](BUYING_GUIDE.md): what to order, one step at a time, from a
   handheld gripper to the full robot.
@@ -187,7 +187,7 @@ Everything proposed so far, with the [battery and electronics](docs/base-layout.
 | Width in the ready pose | 91 cm, elbows out |
 | Height | 1.88 m |
 | Shelves it reaches | up to 1.83 m: the empty hand gets 30 cm past the front |
-| **What it costs, starting from nothing** | **$3,970 to $4,090 delivered**, est., for all four steps of the [buying guide](BUYING_GUIDE.md): $3,545 in parts from shops that sell to the US, with [our own base and lifts](robot/cad/mast/README.md), not built yet, a bigger battery, a depth camera and the parts for bench tests |
+| **What it costs, starting from nothing** | **$4,025 to $4,155 delivered**, est., for all four steps of the [buying guide](BUYING_GUIDE.md): $3,569 in parts from shops that sell to the US, with [our own base and lifts](robot/cad/mast/README.md), not built yet, a bigger battery, a depth camera and the parts for bench tests |
 | Not in that price | Sales tax, [the computer](#the-robots-computer-two-options) ($150 or $450), and the [cover, switches and light](docs/safety.md#parts) (about $170) |
 | Low end | about $1.14k in parts at AhaRobot's Chinese prices, or $1.8k to $2.0k delivered, est., with its small battery and none of those extras |
 
@@ -222,7 +222,7 @@ The pictures are drawn from the simulated model with [cad-render](https://github
 
 ## Parts and prices
 
-**This section is the low end:** AhaRobot's own Chinese prices and its small battery. Expect to pay more than twice as much, [$3,970 to $4,090 delivered](BUYING_GUIDE.md), when buying mostly
+**This section is the low end:** AhaRobot's own Chinese prices and its small battery. Expect to pay more than twice as much, [$4,025 to $4,155 delivered](BUYING_GUIDE.md), when buying mostly
 from US shops with the recommended extras.
 
 Stock AhaRobot costs about $990 without the computer, by its own
