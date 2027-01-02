@@ -13,7 +13,7 @@ import numpy as np
 
 from homebot.core import Check, SkillResult, skill
 from homebot.eyes import look, sees
-from homebot.skills.manipulation import _tool_hand_pose, holding_checks, item_bodies, park_idle
+from homebot.skills.manipulation import _tool_hand_pose, holding_checks, item_bodies, item_grasp_rel, park_idle
 from homebot.skills.tidy import drive
 from homebot.surfaces import Cover, Thing, Tool
 from sim.household import duster as dg  # the duster's sizes, as the household's list would have them
@@ -121,7 +121,7 @@ class Reach:
         total = up @ q0[1:4] + turn
         z, best = None, {}
         for q2 in np.linspace(*lim[1], 91):
-            for q3 in np.linspace(*((0, lim[2][1]) if self.elbow else (lim[2][0], 0)), 46):
+            for q3 in np.linspace(*((BENT, lim[2][1]) if self.elbow else (lim[2][0], -BENT)), 46):
                 q4 = (total - up[0] * q2 - up[1] * q3) * up[2]
                 q4 = (q4 + math.pi) % (2 * math.pi) - math.pi
                 if not lim[3][0] + 0.05 < q4 < lim[3][1] - 0.05:
@@ -165,6 +165,7 @@ def hand_R(heading):
     return duster_R(heading)  # the hand is taken to hold it straight; what is really so goes in through the held pose
 
 
+BENT = 0.1  # rad: with a straighter elbow to start from, the arm often can't follow the way in, and 0.2 reaches less far
 UNSEEN = 0.05  # m more room round a thing the camera hasn't found yet: it may stand that far from where it was
 
 
@@ -195,10 +196,12 @@ def things_on(ctx, name):
             continue
         p, R = ctx.world.pose(k)
         e, yaw = ctx.tools.get(k), math.atan2(R[1, 0], R[0, 0])
-        room = UNSEEN if k not in getattr(ctx.world, "seen", {k: 0}) else 0.012 if e["kg"] < 0.3 else 0.0
+        room = UNSEEN if k not in getattr(ctx.world, "seen", {k: 0}) else 0.012 if e["kg"] < 0.3 else 0.006
+        room += 0.02 * (k in ctx.memory.get("put_back", ()))  # it stands where it belongs: a brush now would spoil that
         c, s = math.cos(yaw), math.sin(yaw)
         for (dx, dy), half, height, low in e.get("outlines") or [((0, 0), e["half_size_m"], e["height_m"], 0.0)]:
-            out.append(Thing(k, (p[0] + c * dx - s * dy, p[1] + s * dx + c * dy), tuple(half), yaw, height, low, room))
+            tall = height + (0.02 if e["kg"] < 0.3 else 0.0)  # nor pass so low over a light thing that a sagging handle drags it along
+            out.append(Thing(k, (p[0] + c * dx - s * dy, p[1] + s * dx + c * dy), tuple(half), yaw, tall, low, room))
     return out
 
 
@@ -452,6 +455,21 @@ class Duster:
         return False
 
 
+def _ends_free(cov, s):
+    """The stroke without the bits at its ends where the raised head, its fluff hanging down, would meet something; None if little is left."""
+    a, b = np.asarray(s.a, float), np.asarray(s.b, float)
+    n = max(1, math.ceil(s.length / 0.01))
+    t = np.linspace(0, 1, n + 1)
+    solid = Cover(cov.top, [k for k in cov.things if k.low <= 0.005])  # brushing what hangs above (a TV's screen) with the fluff is no harm
+    ok = np.flatnonzero(solid.fits(TOOL, s.angle, a + t[:, None] * (b - a), HOVER))
+    if not len(ok) or (ok[-1] - ok[0]) < 0.3 * n and s.length > 0.005:
+        return None
+    if len(ok) == n + 1:
+        return s
+    a, b = tuple(a + t[ok[0]] * (b - a)), tuple(a + t[ok[-1]] * (b - a))
+    return dataclasses.replace(s, a=a, b=b, mask=cov.swept(TOOL, s.angle, a, b))
+
+
 def _half(cover, s):
     """The first half of a stroke, where the arm can't do all of it."""
     b = tuple((np.array(s.a) + s.b) / 2)
@@ -487,6 +505,8 @@ def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", max_sta
         if name in covers:
             cov.done |= covers[name].done
         covers[name] = cov
+        if not sees(ctx):  # how it hangs in the hand by now; by camera the robot doesn't know that yet
+            ctx.memory["tool_in_hand"][hand]["rel"] = item_grasp_rel(ctx, tool, [hand])[hand]
         t0, n, failed, seen = r.d.time, 0, 0, set()
         small = 0.003 if rest else 0.010
         stay = None if rest else D.enough_here(top, cov)
@@ -513,7 +533,8 @@ def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", max_sta
             try:
                 s = next(gen)
                 while True:
-                    fits = ways.edge(s.angle, s.a) is not None or D.above(top, cov, s.angle, s.a)  # it can get there
+                    s = _ends_free(cov, s)
+                    fits = s is not None and (ways.edge(s.angle, s.a) is not None or D.above(top, cov, s.angle, s.a))  # it can get there
                     if fits:
                         plan.append(s)
                     s = gen.send(fits)
@@ -552,6 +573,32 @@ def dust_tops(ctx, tops: list, hand: str = "left", tool: str = "duster", max_sta
     return SkillResult.from_checks(checks, "dust:", {"tops": rows})
 
 
+TURNED = math.radians(8)  # a duster turned this far in the fingers is set back in its stand and gripped again
+
+
+def turned_in_hand(ctx, hand, item):
+    """How far a tool has turned in the fingers since it was gripped (rad), from where it is seen to be now."""
+    was, now = ctx.memory["straight_in_hand"], item_grasp_rel(ctx, item, [hand])[hand][1]
+    return float(math.acos(np.clip((np.trace(was.T @ now) - 1) / 2, -1, 1)))
+
+
+def straighten(ctx, hand, item):
+    """Back into its stand as it hangs in the hand now, and a fresh grip. Returns the failed result, or None."""
+    from ..manipulation import pick_tool, put_back_tool
+
+    ctx.note("the duster has turned in the hand", deg=round(math.degrees(turned_in_hand(ctx, hand, item)), 1))
+    ctx.memory["tool_in_hand"][hand]["rel"] = item_grasp_rel(ctx, item, [hand])[hand]
+    res = put_back_tool(ctx, item, hand, rise=0.24)
+    if not res.ok and all(c.passed for c in holding_checks(ctx, item, [hand])):
+        ctx.note("not straightened, going on as it hangs", why=res.failure)
+        return None
+    if res.ok:
+        res = pick_tool(ctx, item, hand, point="handle", lift=0.24, from_above=True)
+    if res.ok:
+        ctx.memory["straight_in_hand"] = ctx.memory["tool_in_hand"][hand]["rel"][1]
+    return None if res.ok else res
+
+
 MOVE_FOR = 0.003  # m2 of dust that moving a thing has to free
 
 
@@ -566,6 +613,7 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
 
     other = "right" if hand == "left" else "left"
     checks, rows, flagged, moved = [], {}, {}, {}
+    ctx.memory["straight_in_hand"] = ctx.memory["tool_in_hand"][hand]["rel"][1]
 
     def make_room(top):
         """The duster's arm above the other one while that moves things: at the same height, what it lifts meets the duster's forearm."""
@@ -574,6 +622,10 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
 
     home, ids = ctx.memory.get("home"), ctx.memory.setdefault("home_ids", {})
     for name in tops:
+        if turned_in_hand(ctx, hand, tool) > TURNED:
+            bad = straighten(ctx, hand, tool)
+            if bad:
+                return bad
         res = dust_tops(ctx, [name], hand, tool)
         if res.failure and "dropped" in res.failure:
             return res
@@ -594,7 +646,7 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
                 out.append(k)
             else:
                 ctx.note("not moved", item=k, why=r1.failure)
-                why_not[k] = ("no_room" if "no_room" in r1.failure else "out_of_reach" if "stand" in r1.failure else "dropped", r1.failure), m2
+                why_not[k] = ("no_room" if "no_room" in r1.failure else "not_seen" if "not seen" in r1.failure else "out_of_reach" if "stand" in r1.failure else "dropped", r1.failure), m2
                 if k in ctx.memory.get("stood", {}):
                     out.append(k)  # lifted, and put down or dropped somewhere
                 if other in ctx.memory.get("held", {}):
@@ -606,17 +658,20 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
         if out:
             make_room(name)
         for k in out:
-            r2 = set_back(ctx, k, other)
-            if not r2.ok:
+            for _ in range(3):
                 r2 = set_back(ctx, k, other)
+                if r2.ok:
+                    break
             moved[k] = r2.outputs.get("off_mm") if r2.ok else r2.failure
             checks.append(Check(f"{k}_back", r2.ok, moved[k], source="robot"))
         cov = ctx.memory["dusting"][name]
         waited = sum(m2 for k, m2 in cov.blocked_by().items() if k in out)  # dust under the things where they waited
         if waited >= 0.01 and other not in ctx.memory.get("held", {}):
+            ctx.memory["put_back"] = set(out)
             res = dust_tops(ctx, [name], hand, tool, rest=True)
             if res.failure and "dropped" in res.failure:
                 return res
+        ctx.memory.pop("put_back", None)
         tuck(ctx, hand)
         cov = ctx.memory["dusting"][name]
         for k, (why, m2) in why_not.items():
@@ -631,6 +686,8 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
         rows[name] = {"share": round(cov.share(), 3), "moved": out, "left": sorted(why_not)}
         ctx.note("dusted and tidied", top=name, **rows[name])
     checks += holding_checks(ctx, tool, [hand])
+    if not sees(ctx):  # so that it goes back into its stand upright
+        ctx.memory["tool_in_hand"][hand]["rel"] = item_grasp_rel(ctx, tool, [hand])[hand]
     return SkillResult.from_checks(checks, "dust:", {"tops": rows, "moved": moved, "flagged": flagged, "summary": home.summary("dust_shelves") if home is not None else ""})
 
 

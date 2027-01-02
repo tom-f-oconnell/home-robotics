@@ -32,8 +32,8 @@ class Decor:
 
     def entry(self) -> dict:
         return {"id": self.id, "name": self.name, "kind": "decor", "sim_body": self.id, "uses": [], "size_m": [2 * self.half[0], 2 * self.half[1], self.height],
-                "kg": self.kg, "grip_m": self.grip_m, "fragile": self.fragile, "plugged": self.plugged, "height_m": self.height, "half_size_m": list(self.half),
-                "look": {"size": [1080, 1920], "foot": True, "any_turn": all(t == "cylinder" for t, *_ in self.geoms)},  # small, seen from 1 to 2 m away
+                "kg": self.kg, "grip_m": self.grip_m, "fragile": self.fragile, "plugged": self.plugged, "height_m": self.height, "half_size_m": list(self.half), "round": all(t == "cylinder" for t, *_ in self.geoms),
+                "look": {"size": [1080, 1920], "foot": True, "any_turn": all(t == "cylinder" for t, *_ in self.geoms), "twice": self.id == "photo_frame"},  # small, seen from 1 to 2 m away
                 **({"outlines": [list(o) for o in self.outlines]} if self.outlines else {})}
 
 
@@ -47,7 +47,7 @@ def _cyl(r, h, rgba):
 
 DECOR = {d.id: d for d in (
     Decor("photo_frame", "photo frame", (0.065, 0.035), 0.18, 0.30,
-          (("box", (0.065, 0.008, 0.088), (0, 0, 0.092), "0.3 0.2 0.15 1", 0.5), ("box", (0.065, 0.035, 0.004), (0, 0, 0.004), "0.3 0.2 0.15 1", 0.5)), 0.016),
+          (("box", (0.065, 0.008, 0.088), (0, 0, 0.092), "0.3 0.2 0.15 1", 0.45), ("box", (0.052, 0.0085, 0.070), (0, 0, 0.097), "0.85 0.82 0.75 1", 0.05), ("box", (0.065, 0.035, 0.004), (0, 0, 0.004), "0.3 0.2 0.15 1", 0.5)), 0.016),
     Decor("candle", "candle", (0.035, 0.035), 0.10, 0.35, _cyl(0.035, 0.10, "0.95 0.9 0.75 1"), 0.07),
     Decor("small_box", "small wooden box", (0.065, 0.045), 0.07, 0.20, _box(0.065, 0.045, 0.07, "0.6 0.4 0.25 1"), 0.09),
     Decor("remote", "TV remote", (0.085, 0.022), 0.02, 0.10, _box(0.085, 0.022, 0.02, "0.1 0.1 0.12 1"), 0.044),

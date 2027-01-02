@@ -210,6 +210,8 @@ class SeenWorld(SimpleWorld):
         self.points = {}  # item -> points on its surface (n, 3) in its own frame, where they come from a picture
         self.anchor = None  # an item that stands still: once seen, later looks at it correct the robot's own place instead (for rooms without furniture on the map)
         self.seen = {}  # item -> when it was last seen (simulated s)
+        self.doubt = {}  # item -> where one look put it, far from where it was; see _how
+        self.shifted = {}  # item -> how far that look moved it from where it was thought to be (m)
         self.cameras, self._marks, self._things, self.log, self.seed = {}, None, {}, [], seed
         self.shifts = set()  # items that are furniture but get pushed about: the robot doesn't go by them to find its own place
 
@@ -398,6 +400,11 @@ class SeenWorld(SimpleWorld):
                     self.place(i, *got)
                     got = self._by_shape(frames[want], i, got, SEEN_SD) or got
                 got = self._by_shape(frames[want], i, self.pose(i), sd) if got is None else got
+            if got is not None and got is not True and i in self.seen and self._how(i).get("twice"):
+                far, last = np.linalg.norm(got[0] - guess[0]), self.doubt.pop(i, None)
+                if far > 0.015 and (last is None or np.linalg.norm(got[0] - last) > 0.010):
+                    self.doubt[i], self.shifted[i], got = got[0].copy(), float(far), None  # one of the two is wrong: as it was, until another look
+                    self.place(i, *guess)
             if got is not None and got is not True and i == self.anchor and i in self.seen:
                 self._stand_by(i, got if turned else (got[0], self.pose(i)[1]))
                 frames = {}  # what comes next is seen from where the robot now knows it stands
@@ -406,6 +413,7 @@ class SeenWorld(SimpleWorld):
             out[i] = got is not None
             if out[i]:
                 self.seen[i] = float(self.b.d.time)
+                self.shifted[i] = float(np.linalg.norm(self.pose(i)[0] - guess[0]))
             self.log.append(dict(t=round(float(self.b.d.time), 1), item=i, cam=cam, found=out[i], before_mm=before, after_mm=self.miss(i)))
         return out
 
@@ -478,11 +486,12 @@ class SeenWorld(SimpleWorld):
     _round.size = (1080, 1920)  # a pixel is 1 to 2 mm there; half the picture wouldn't do
 
     def _how(self, item):
-        """The tool list's "look" for an item: picture size, and what find_thing takes (any_turn, foot)."""
+        """The tool list's "look" for an item: picture size, and what find_thing takes (any_turn, foot). twice: a look that shifts
+        it over 15 mm only counts once a second one agrees, for thin things that fit in two places."""
         return self.tools.get(item).get("look") or {}
 
     def _by_shape(self, frame, item, guess, sd):
-        how = {k: v for k, v in self._how(item).items() if k != "size"}
+        how = {k: v for k, v in self._how(item).items() if k not in ("size", "twice")}
         fix = self.things(frame.rgb.shape[:2]).find_thing(self.b.bd, frame, self.body(item), sd, **how)
         # a few edges of something mostly hidden can be fitted far off
         if not (fix and fix.sure) or (fix.edges < 120 and np.hypot(fix.x, fix.y) > 1.5 * max(sd[:2])):
