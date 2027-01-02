@@ -51,7 +51,10 @@ past the mugs and glasses already there, and none was dropped. With [the stand](
 One bowl rolled over after the hand let go, and two side plates missed. A fourth load (layout 24) doesn't count: a cup started inside a bowl, and the simulator pushed dishes across the counter and onto the floor. That fault in the starting layout
 was in 2 of 40 layouts and is fixed.
 More loads are running, also with slippery fingers.
-The price is room for plates: beside three bowls the robot reliably gets about five in, two dinner plates with three side plates or three with two.
+Two changes for plates came after those loads. Plates go in from left to right, dinner and side plates in turn: each settles leaning left, and a dinner plate that went in first
+closed a side plate's slot. And when slippery fingers skid over a plate, the robot pulls it by its far edge. With both, plates and bowls alone: 60 of 60 in the rack, one run each on
+eight layouts (22 to 26 and 28 to 30), friction 0.8 and 0.5.
+The price is room for plates: beside the bowl stands there are slots for three or four dinner plates and three side plates.
 
 All runs use exact positions from the simulator, not the camera. Each clip is one run, sped up 2 to 6 times.
 

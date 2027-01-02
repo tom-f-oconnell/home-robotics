@@ -148,3 +148,11 @@ def test_slippery_fingers_pull_a_plate_by_its_far_edge(monkeypatch):
     assert fl.al.slide_plate_out(ctrl, env, top, "side_plate", tr), tr.notes
     assert "pulled by its far edge" in tr.notes
     assert abs(env.data.body(below).xpos - was).max() < 0.02
+
+
+@pytest.mark.parametrize("seed", range(22, 31))
+def test_plates_go_in_from_left_to_right(seed):
+    """Each settles leaning left: a dinner plate that goes in first closes the slot of the side plate to its left."""
+    lay = fl.al.loading_layout(seed)
+    x = [lay.rack_targets[i.name].pos[0] for i in fl.order(lay.items, lay.rack_targets) if KIND[i.type] == "plate"]
+    assert x == sorted(x)
