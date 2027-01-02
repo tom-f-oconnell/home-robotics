@@ -8,6 +8,7 @@ The simulated counter for [wiping down the kitchen counters](../../docs/new_task
 | `film.py` | Films one side, with the wiped surface tinted |
 | `lanes.py` | Works out which strokes the arm can make, for `homebot/data/wipe_lanes.json`. **It currently finds no strokes**; the table in use is from an earlier version and is checked again before every stroke |
 | `../household/cloth.py` | The rags, the water in them, and the open tub for used ones on the robot's tray |
+| `tipping.py` | Works out once how the arm lifts the tub and tips it out, and writes `homebot/data/tip_tub.json`. Run it again if the tub, its place, the arm or the hand changes |
 | `../../homebot/skills/candidates/rags.py` | The skills: take a rag, dampen, soap, wipe, drop it in the tub, empty the tub, and the whole chore |
 
 ```bash

@@ -335,7 +335,7 @@ def _cover(spec, outline, roof: bool = True):
 # The tray (m, base frame: x forward, y left, from the point between the driven wheels). Its top is 3 cm above
 # the box at the back of the frame. Nothing sticks out past the wheels and frame, so the robot can stand wherever it
 # could without it. The wing beside the left lift passes the lift's carriage with about 1.5 cm to spare. It is open in
-# front and at the side: a jug slides on from the front, and may hang over the side by 3 cm.
+# front and at the side: a jug slides on from the front, and may hang over the side by 5.5 cm.
 TRAY_Z = 0.33
 TRAY_BACK, TRAY_FRONT, TRAY_COLUMN = -0.583, 0.069, -0.11  # the deck goes across the robot behind TRAY_COLUMN
 TRAY_SIDE, TRAY_IN, TRAY_STOP = 0.276, 0.145, -0.215  # the wing: from y = TRAY_IN outwards, and forward of TRAY_STOP

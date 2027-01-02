@@ -32,7 +32,10 @@ COARSE = 4.5  # mm of floor per pixel, the long way: coarser than that says too 
 SHOWS = 0.8  # a piece must show this much floor; what stands in front of the rest is painted over
 ALIKE = 0.01  # how much (1 - cosine) two pieces may differ and still be judged together
 GROUP = 0.085  # how unlike the pieces of one group may be, on average
-OTHER, TOO_OTHER = 0.40, 0.60  # floor counts as carpet if its kind (log odds) + 10 (other colours - OTHER) is above 0, or its colours are TOO_OTHER
+SLOPE = 20  # floor counts as carpet if its kind (log odds) + SLOPE (other colours - a limit) is above 0, or its colours are TOO_OTHER above
+OTHER, TOO_OTHER = (0.10, 0.40), 0.25  # the limit. Where it lies in between goes by how alike the room's own hard floor is: a grey mat on plain
+# grey stone differs by 0.3, and so do two places of a patterned tile floor
+CLEAR = 2.0  # how surely hard (log odds) the main floor counts, if the map says it is hard
 SMALLEST = 0.15  # m2: no mat is smaller, as it would show here with its edges (a 40 x 50 cm one shows as 0.2)
 BLUR = 0.10  # m: a cell goes by the pieces over it, the nearest counting most
 
@@ -116,7 +119,9 @@ def bare_floor(world, frame, lying=()):
 
 
 class FloorKind:
-    def __init__(self, xy0, shape, size=0.05):
+    def __init__(self, xy0, shape, size=0.05, main=None):
+        """main: "hard" if the map says that most of this room has a hard floor. Without it a room whose floor looks like cloth is left dry."""
+        self.main = main
         self.xy0, self.shape, self.size = np.asarray(xy0, float), tuple(shape), size
         n = np.ceil(np.array(shape) * size / STEP).astype(int) + 1
         self.at = self.xy0 + STEP * np.stack(np.meshgrid(*map(np.arange, n), indexing="ij"), -1).reshape(-1, 2)  # middles of the pieces
@@ -187,11 +192,17 @@ class FloorKind:
         np.fill_diagonal(D, 0)
         g = fcluster(linkage(squareform((D + D.T) / 2, checks=False), "average"), GROUP, "distance") - 1
         n = np.bincount(g)
+        kind = k @ z / k.sum(1)
+        if self.main == "hard":  # the least carpet-like of the larger groups must come out as hard, and the rest is judged against it
+            most = g == np.argmin(np.where(n >= 0.15 * len(i), np.bincount(g, z) / n, np.inf)) if (n >= 0.15 * len(i)).any() else g == np.argmax(n)
+            kind = kind - max(0.0, float(np.median(kind[most])) + CLEAR)
+        else:
+            most = g == np.argmax(n * np.maximum(-np.bincount(g, z) / n, 0))
         sure = np.zeros(len(self.at), bool)
-        sure[i[g == np.argmax(n * np.maximum(-np.bincount(g, z) / n, 0))]] = True
+        sure[i[most]] = True
         of = np.concatenate(self.of)
         other = _colours_apart(np.concatenate(self.small), sure[of])
-        return k @ z / k.sum(1), (np.bincount(of, other, len(self.at)) / np.maximum(np.bincount(of, minlength=len(self.at)), 1))[i]
+        return kind, (np.bincount(of, other, len(self.at)) / np.maximum(np.bincount(of, minlength=len(self.at)), 1))[i]
 
     def hard(self, edge=None, fill=STEP, floor=None) -> np.ndarray:
         """Cells that are surely hard. edge: cells beside walls and furniture, where no whole piece fits: those count too if all
@@ -207,8 +218,11 @@ class FloorKind:
             lone = (w.sum(1) == 0) & edge
             w[lone] = near[lone] <= SPAN / 2 + fill
         total = w.sum(1)
-        kind, other = (w @ x / np.maximum(total, 1e-9) for x in self.soft_pieces())
-        out = (total > 0) & (kind + 10 * (other - OTHER) <= 0) & (other <= TOO_OTHER)
+        kind, other = self.soft_pieces()
+        own = other[kind < 0]
+        most = float(np.clip(2.0 * np.median(own) + 0.04, *OTHER)) if len(own) else OTHER[0]
+        kind, other = (w @ x / np.maximum(total, 1e-9) for x in (kind, other))
+        out = (total > 0) & (kind + SLOPE * (other - most) <= 0) & (other <= most + TOO_OTHER)
         if floor is not None:
             import cv2
 

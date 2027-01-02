@@ -26,6 +26,7 @@ For whoever develops a new task. Checked against the code on 2 January 2027. Aft
 | Where the robot stands | [`robot/vision/landmarks.py`](../../robot/vision/landmarks.py) | Most camera runs. Needs a map of the furniture |
 | Dishes: on a counter, in a rack, bowls, leaning cutlery | [`locate.py`](../../robot/vision/locate.py), [`racks.py`](../../robot/vision/racks.py), [`bowls.py`](../../robot/vision/bowls.py), [`leaning.py`](../../robot/vision/leaning.py) | Known shapes only |
 | Loose things of unknown shape | [`robot/vision/floor.py`](../../robot/vision/floor.py) | Floor chore only |
+| Which floor is hard and which is carpet or a rug | [`robot/vision/floor_kind.py`](../../robot/vision/floor_kind.py) | Mopping and home mapping. Photographed materials in simulation only. Judge one room at a time. Doubtful floor counts as carpet, about a fifth of the hard floor |
 | How full something is | [`robot/vision/levels.py`](../../robot/vision/levels.py) | Cat's water and food |
 | A garment and its corners | [`robot/vision/garment.py`](../../robot/vision/garment.py) | Folding plans, not yet with the whole routine on cloth |
 
@@ -35,6 +36,8 @@ For whoever develops a new task. Checked against the code on 2 January 2027. Aft
 | --- | --- | --- |
 | A scene for a homebot task | [`homebot/simple_env.py`](../../homebot/simple_env.py) | Most homebot tasks |
 | A furnished room, and things on its floor | [`sim/rooms`](../../sim/rooms) | Floor chores, mopping |
+| Real-looking floors, carpets, rugs and mats | [`sim/rooms/floors.py`](../../sim/rooms/floors.py) | They only show: wheels don't climb them, nothing bunches up |
+| A way to cover a floor round furniture from spots where the base stands still | [`homebot/coverage.py`](../../homebot/coverage.py) | Mopping. Keeps the wheels off what was done |
 | Household things: bowls, cans, sink, tap, trash can, switches, rags, cat | [`sim/household`](../../sim/household) | Each was made for one or two chores. Many sizes and frictions are guesses, named in the file |
 | Damp rags: taken from a box, dampened at the tap, soaped, wiped with, dropped in a tub on the tray, emptied into the hamper | [`rags.py`](../../homebot/skills/candidates/rags.py), with the rag in [`cloth.py`](../../sim/household/cloth.py) | Counters and dusting. The rag is a stiff fold with loose ends, and how much water it holds is a guess |
 | Small things moved aside and put back | [`set_aside.py`](../../homebot/skills/candidates/set_aside.py) | Counters and dusting. Only things listed as ones that move about |
@@ -130,7 +133,7 @@ Library skills load by themselves. Candidates only with `--candidates`, until a 
 | `pull_loops_shut` | Cinch a drawstring bag in its can: take each tape loop in turn and pull it up and in over the middle of the can, until it is `height` above the rim or holds ... | candidates/pull_loops_shut.py | candidate | clean_litter_box |
 | `dampen_cloth` | Open the tap to a trickle with the free hand, go and draw the rag through the stream, at the speed that gives the dose | candidates/rags.py | candidate |  |
 | `drop_used_cloth` | Put a used rag in the open tub on the robot's tray: straight down until most of it is inside, and let go | candidates/rags.py | candidate |  |
-| `empty_used_cloths` | Take the used rags out of the tub, the last one in first, and drop them into the hamper | candidates/rags.py | candidate |  |
+| `empty_used_cloths` | Drive up to the hamper, lift the tub off the tray by its handle, carry it level over the hamper, tip it out, shake it, and put it back | candidates/rags.py | candidate |  |
 | `fetch_cloth` | Take the next fresh rag out of its box: fingers down on both sides of the fold, pinch, lift it straight out | candidates/rags.py | candidate |  |
 | `soap_cloth` | Hold the rag under the soap bottle's spout with one hand and press the pump with the shut fingertips of the other | candidates/rags.py | candidate |  |
 | `wipe_counters` | Wipe counters one after the other | candidates/rags.py | candidate | wipe_counters |

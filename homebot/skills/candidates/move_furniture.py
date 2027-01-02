@@ -189,7 +189,7 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
             far, turn = float(np.hypot(g[0] - at[0], g[1] - at[1])), abs(_wrap(g[2] - at[2]))
             if far < 0.004 and turn < np.radians(0.5):
                 continue
-            why = r._drive_leg(*g, speed=speed, accel=0.25, yaw_accel=0.12, timeout=1.5 * far / speed + 5.0 * turn + 6.0)
+            why = r._drive_leg(*g, speed=speed, accel=0.25, yaw_accel=0.12, timeout=1.5 * far / speed + 20.0 * turn + 6.0)  # with both hands out it turns slowly
             at = r.base_pose()
             if why and np.hypot(g[0] - at[0], g[1] - at[1]) < 0.03 and abs(_wrap(g[2] - at[2])) < np.radians(3):
                 why = None  # the drag of the item holds the base a little off
