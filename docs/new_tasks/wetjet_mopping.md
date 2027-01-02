@@ -258,10 +258,10 @@ Whole rooms with both, exact positions, `tall_onepost`, chair moved out (task `m
 
 | Layout | Of the open floor, before | Now | Of the planned floor | Robot time |
 | --- | --- | --- | --- | --- |
-| 1 | 62% | 70% | 97% | 71 min, and 20 min of drying |
-| 2 | 55% | 68% | 98% | 74 min, and 20 min of drying |
+| 1 | 62% | 72% | 98% | 81 min, and 20 min of drying |
+| 2 | 55% | 68% | 98% | 73 min, and 20 min of drying |
 
-These are from 2027-01-02, after the check that fails a run if two parts of the robot touch became stricter.
+These are from 2027-01-02, with walls that are solid up to 2.4 m (they used to end at 1 m, where the hand works) and the stricter check for the robot touching itself.
 
 On paper a third round adds 1 to 2 points, and moving the second chair too adds nothing. The strips along walls and the floor under tables
 would need a base or an arm that gets closer, or moving the tables.
@@ -328,6 +328,9 @@ Two batches of layouts that hadn't been looked at before, all fixed since:
 | The robot lost the mop (by camera, layout 2, failed) | One misread picture put its hand 27 cm further up the handle, past the end, and it changed its grip with the mop in the air | It doesn't believe a place more than 8 cm from where the hand was when it last felt the floor with the mop, and never past the handle's end |
 | The robot lost the mop twice more (by camera, layouts 25 and 26) | By eye, how far up the handle the hand sits is up to 7 cm wrong while the handle leans. The head then hung in the air while the robot took it to stand on the floor, and it changed its grip there | Before it lifts the mop off, it feels for the floor with it: the hand stops following. Two looks at how the arm lags were needed to tell the floor from an arm that is still settling. In three rooms it was then right 66 times out of 67; the miss came from a stale look, which it now ignores |
 | The left upper arm would have cut a full-height door frame | With both elbows out the robot is 98 cm wide since its arms were moved outwards | It folds the left arm to drive (75 cm) |
+| By camera the hand pressed on a wall with 83 N (19 lbf), which pushed it up the handle to the end, and nothing worked after that (layout 27) | The simulated walls were made solid up to 2.4 m that day, and the plan still took them to end at 1 m, just below the hand | The plan has full-height walls too. The share of the floor stays about the same |
+| The hand swept through the wall behind the mop with 183 N (41 lbf) on its way to the grip (exact positions, layout 29) | The same wall, and a straight line from the folded arm | The arm takes a planned way, as it already did by camera |
+| A chair tipped over while it was pulled (by camera, layout 29) | One hand had only the edge of its back: both fingers felt it, but had closed to 7 mm on a board of 24 | It checks how far the fingers closed, and grips again |
 | A chair dragged along by one hand | The other had missed it | It lets go, looks again and tries once more |
 | A chair left half way | Turning with a chair in both hands takes longer since hands that stick out move slowly | More time |
 

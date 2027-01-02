@@ -210,7 +210,12 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
 
     rel = seen()
     mop = coverage.Mop()
+    names = {r.m.body(i).name for i in range(r.m.nbody)}
     mop.carry = carry_box(rel)
+    x, y, yaw = r.base_pose()  # the elbows stand out further than the item, and high enough to meet only walls
+    joints = np.array([r.d.body(f"link_{side}{k}").xpos[:2] for side in "lr" for k in range(2, 8) if f"link_{side}{k}" in names]) - [x, y]
+    joints = joints @ np.array([[np.cos(yaw), -np.sin(yaw)], [np.sin(yaw), np.cos(yaw)]])
+    mop.arms = tuple((float(lo) - 0.06, float(hi) + 0.06) for lo, hi in zip(joints.min(0), joints.max(0)))
     ctx.note("holding it", item=[round(v, 3) for v in rel], base=[round(v, 2) for v in r.base_pose()])
     route, end = None, None
     for less in (0.0, 0.01, 0.02):  # gripped a little to one side, the item can be too wide for the usual room

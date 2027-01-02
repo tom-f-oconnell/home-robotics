@@ -57,6 +57,7 @@ class Mop:
     lead: float = 0.50  # how far the hand may go past a stroke's angle to bring the head round to it (rad)...
     swing: tuple = (math.radians(-74), math.radians(41))  # ...but never beyond these angles
     lift: float = 0.60  # the hand's distance when it lifts the head off, handle upright
+    arms: tuple | None = None  # ((x0, x1), (y0, y1)): how far both arms reach out round the base, where they pass over furniture but not through walls
     elbow: tuple = (0.0, 0.70)  # an elbow that swings out level: how far from the shoulder, and its lowest height
     wrist: float = 0.10  # the gripper's housing reaches this far to the side of the handle's plane
     clear: float = 0.04  # m kept between the tool or hand and furniture
@@ -155,6 +156,8 @@ class FloorPlanner:
     # ---------------------------------------------------------------- base motion
     def _base_blocked(self, p, margin) -> bool:
         """The chassis, or the mop and arms carried in front of it, too close to something."""
+        if self.mop.arms and self.room.keep_out(*p, margin=0.02, outline=self.mop.arms, only_walls=True):
+            return True
         return self._elbow_blocked(p) or self.room.keep_out(*p, margin=margin) or self.room.keep_out(*p, margin=margin - 0.02, outline=self._carry)
 
     def _elbow_blocked(self, p) -> bool:

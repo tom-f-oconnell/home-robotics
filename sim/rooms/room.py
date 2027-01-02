@@ -187,10 +187,11 @@ class Room:
             out[n] = [v]
         return out
 
-    def keep_out(self, x, y, yaw, margin: float = 0.03, outline=CHASSIS) -> bool:
+    def keep_out(self, x, y, yaw, margin: float = 0.03, outline=CHASSIS, only_walls: bool = False) -> bool:
         """True if the robot's chassis at base pose (x, y, yaw) comes within `margin` of
         furniture, a wall or an extra footprint. Being out in the doorway is allowed.
-        outline: another rectangle in the base's frame, e.g. something it carries."""
+        outline: another rectangle in the base's frame, e.g. something it carries. only_walls: for what is
+        held higher than any furniture here."""
         (x0, x1), (y0, y1) = outline
         c, s = math.cos(yaw), math.sin(yaw)
         lx, ly = (x0 + x1) / 2, (y0 + y1) / 2
@@ -201,6 +202,8 @@ class Room:
             self._fp += [(tuple(b.center[:2]), tuple(b.half[:2]), 0.0) for b in self.walls()]
             self._fp_n = len(self.extra)
         reach = math.hypot(*half)
+        if only_walls:
+            return any(_overlap(ctr, half, yaw, tuple(b.center[:2]), tuple(b.half[:2]), b.yaw) for b in self.walls())
         return any(_overlap(ctr, half, yaw, *r) for r in self._fp
                    if math.hypot(r[0][0] - ctr[0], r[0][1] - ctr[1]) < reach + math.hypot(*r[1]))
 
