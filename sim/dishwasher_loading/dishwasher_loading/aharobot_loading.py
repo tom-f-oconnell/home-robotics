@@ -264,13 +264,13 @@ def feel_rim(ctrl, env, item, t, tr, ways) -> bool:
     return True
 
 
-def solve_base(ctrl, options, ignore, stats=None, tries=1500, open_to=None):
+def solve_base(ctrl, options, ignore, stats=None, tries=1500, open_to=None, placing=False):
     """For when plan_base's rings found nothing: solve base and arm together, for any of
     `options` (lists of TCP poses). Returns (plan, option index) or None."""
-    return g.solve_base(**_to_solve(ctrl, options, ignore, stats, tries, open_to))
+    return g.solve_base(**_to_solve(ctrl, options, ignore, stats, tries, open_to, placing))
 
 
-def _to_solve(ctrl, options, ignore, stats, tries, open_to=None) -> dict:
+def _to_solve(ctrl, options, ignore, stats, tries, open_to=None, placing=False) -> dict:
     m, d = ctrl.m, ctrl.d
     start = [float(d.qpos[m.joint(j).qposadr[0]]) for j in ("base_x", "base_y", "base_yaw")]
     there = together.reachable(start, chassis_blocked) if together.ON else lambda *b: False
@@ -279,7 +279,7 @@ def _to_solve(ctrl, options, ignore, stats, tries, open_to=None) -> dict:
         return g.base_path(start, *b, clear_y(), chassis_blocked) is None and not there(*b)
 
     return dict(m=m, d=d, side=SIDE, options=options, ignore=ignore, keep_out=chassis_blocked, tries=tries, stats=stats, open_to=open_to,
-                path_blocked=blocked)
+                path_blocked=blocked, placing=placing)
 
 
 @dataclass
@@ -443,8 +443,14 @@ def put_back(ctrl, item, tr) -> bool:
         return False
     pre, at = [(p + 0.004 * Z, R) for p, R in tr.picked]
     room = ROOM_TO_LET_GO if ITEM_TYPES[tr.type].kind == "plate" else None
-    plan = g.plan_base(m, d, SIDE, [pre, at], near=at[0], ignore=[item], keep_out=chassis_blocked, self_collide=True, open_to=room)
-    if plan is None:
+    ways = [[pre, at]]
+    if room is not None:  # stand where the hand can also come back out from under the plate without folding the arm up
+        ways.insert(0, [pre, at, (at[0] - 0.12 * Y, at[1]), (at[0] - 0.12 * Y + 0.10 * Z, at[1])])
+    for way in ways:
+        plan = g.plan_base(m, d, SIDE, way, near=at[0], ignore=[item], keep_out=chassis_blocked, self_collide=True, open_to=room)
+        if plan is not None:
+            break
+    else:
         plan = (solve_base(ctrl, [[pre, at]], [item], open_to=room) or (None,))[0]
     if plan is None:
         return False
@@ -909,6 +915,7 @@ def _patient_move(ctrl, q, seconds, tr, exact=False) -> None:
     ctrl.move_joints(SIDE, q, seconds)
 
 
+FAR_OFF = 0.15  # m from above its place: more than this isn't the item turning in the hand, the arm didn't arrive
 LEANS = (12, 18, 0, 25, 32)  # degrees a cup or bowl may lean when it goes in behind a high rack wall, best first
 def _step_clear(ctrl, item, tr, step=0.012, most=4):
     """After letting go: a bowl may lean on one of the open fingers, which would lift it out
@@ -1064,7 +1071,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
                 if not group:
                     continue
             asked.append((k, group))
-            how = _to_solve(ctrl, [list(c) for c in group], [it.name], stats, tries)
+            how = _to_solve(ctrl, [list(c) for c in group], [it.name], stats, tries, placing=True)
             stand = _to_stand(env, it.name, None, None, loose) if FREE_SPOTS else None
             yield place_there, dict(how=how, stand=stand, rel=rel, handle=bool(ITEM_TYPES[item_type].handle), m=m, d=d, tried=tried, stats=stats)
 
@@ -1086,7 +1093,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
         tries = [(c, {}) for c in cands[:6]]
     def all_at_once():
         nonlocal plan2, item_goal
-        got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats, open_to=room)
+        got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats, open_to=room, placing=True)
         if got is not None:
             plan2 = got[0]
             plan2_R.R = cands[got[1]][1][1]
@@ -1099,7 +1106,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
         else:
             plan2_R.R = cand[1][1]
             plan2 = g.plan_base(m, d, SIDE, list(cand), near=cand[1][0], ignore=[it.name], keep_out=chassis_blocked,
-                                radii=(0.35, 0.45, 0.55), stats=stats, self_collide=True, open_to=room, **how)
+                                radii=(0.35, 0.45, 0.55), stats=stats, self_collide=True, placing=True, open_to=room, **how)
             if plan2 is not None and scene.DISHWASHER == "real" and ITEM_TYPES[item_type].kind == "plate":
                 item_goal = [(p + R @ rel[0], R @ rel[1]) for p, R in cand]  # narrow slots: line it up first
         if plan2 is not None:
@@ -1188,6 +1195,11 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
         now = g.grasp_transform(m, d, SIDE, it.name)
         off = np.linalg.norm(d.xpos[m.body(it.name).id] - item_goal[0][0])
         tr.notes.append(f"item {off * 100:.1f} cm off above its place, before lining it up")
+        if off > FAR_OFF:  # the arm never got there, so going on would only press it against what stopped it
+            tr.notes.append("too far off, not let go")
+            _patient_move(ctrl, q_carry, 2.0, tr)
+            tr.stage = "plan place"
+            return tr
         plate = ITEM_TYPES[item_type].kind == "plate"
         if plate or item_type in ("bowl", "glass"):
             item_goal = _unspun(item_goal, rel, now)
@@ -1197,7 +1209,7 @@ def place_held(ctrl, env, it, item_type, tr, rel, regrasped, release: float = 0.
             # it has turned in the hand since the base was placed: go back and stand where this can be reached
             held = now
             cands = place_candidates(env, it.name, item_type, held, regrasped=regrasped, any_turn=True, lean=True)
-            got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats, open_to=room) if cands else None
+            got = solve_base(ctrl, [list(c) for c in cands], [it.name], stats, open_to=room, placing=True) if cands else None
             if got is not None:
                 drive(ctrl, got[0].base, tr, q_carry, got[0].qs[0])
                 plan2 = got[0]
@@ -1908,11 +1920,15 @@ def item_chain(m, c2, d2, rel, wps, sides, ignore, touch_last=(), stop=None, col
 
 
 def follow(ctrl, qpath, seconds):
-    """Play a joint path [{side: q}, ...] with a smooth start and stop, all arms together.
+    """Play a joint path [{side: q}, ...] with a smooth start and stop, all arms together,
+    as far as no arm comes too close to the rest of the robot.
     The path is in joint positions; the offset between each arm's commanded and actual
     position at the start (sag under load) is kept."""
     m, d = ctrl.m, ctrl.d
     sides = list(qpath[0])
+    qpath = qpath[:min(g.own_way(m, d, s_, [q[s_] for q in qpath]) for s_ in sides)]
+    if not qpath:
+        return
     c0 = {s_: np.array([d.ctrl[a] for a in ctrl.aids[s_]]) for s_ in sides}
     off = {s_: c0[s_] - d.qpos[ctrl.qadr[s_]] for s_ in sides}
     pts = [{s_: d.qpos[ctrl.qadr[s_]].copy() for s_ in sides}] + list(qpath)

@@ -14,6 +14,7 @@ For whoever develops a new task. Checked against the code on 2 January 2027. Aft
 | A way for the arm round obstacles | [`planning.py`](../../robot/aharobot/planning.py) | Dishes, clothes, tray. Finds no way in a small share of cases where there is one |
 | Base and arm moving at once | [`together.py`](../../robot/aharobot/together.py), or [`homebot/meanwhile.py`](../../homebot/meanwhile.py) for skills | Dish chores and the dishwasher. Keeps clear of the robot's own parts only since 1 January 2027 |
 | To drive through a furnished room | [`homebot/nav.py`](../../homebot/nav.py) | Floor chores, cat play. Only motions the real base can make |
+| To fit through a doorway | [`homebot/narrow.py`](../../homebot/narrow.py) | `drive_to` folds the arms by itself when they're in the way. Give `Navigator` the `door` if the robot starts outside the room |
 | A chore as a list of skills | [`homebot/tasks`](../../homebot/tasks), run with `python -m homebot.run` | 11 tasks. The best start for a new one |
 
 ## Seeing

@@ -174,7 +174,7 @@ def _clear_floor_setup(seed, run_dir):
     lay = scene.make_layout(seed)
     env = SimpleEnv(lay.xml, start=lay.start, keep_out=lay.room.keep_out, seed=seed)
     L, W = lay.room.length / 2, lay.room.width / 2
-    env.robot.navigator = Navigator(bounds=(-L - 0.75, L, -W, W))
+    env.robot.navigator = Navigator(bounds=(-L - 0.75, L, -W, W), origin=(0.0, lay.room.door[0]), door=(-L, lay.room.door[0], 0.0))
     x, y, yaw = lay.start
     places = [{"id": "doorway", "name": "outside the room's doorway", "kind": "place", "uses": ["wait out of the way"],
                "location": {"frame": "world", "pos": [x, y, 0.0], "yaw_deg": np.degrees(yaw), "known": True}}]

@@ -260,6 +260,7 @@ class Around:
         for s, w in (grip or {}).items():  # as wide as the fingers get on the way
             g.open_fingers(m, self.pd, s, max(w, abs(d.qpos[m.joint(f"joint_{s}7r").qposadr[0]])))
         mine = set(g.robot_bodies(m))
+        self.robot = frozenset(mine)
         self.held = held
         if held is not None:
             mine |= set(g.subtree(m, m.body(held).name))
@@ -322,7 +323,8 @@ class Around:
 
     def free(self, base, q, other=None) -> bool:
         for k, dist in self.near(base, q, other).items():
-            if dist < min(self.clear, self.ends.get(k, 9.0) - 0.002):
+            spare = 0.0005 if k[0] in self.robot and k[1] in self.robot else 0.002  # its own parts come no nearer than they do at the ends
+            if dist < min(self.clear, self.ends.get(k, 9.0) - spare):
                 self.blocker = " near ".join(self.m.body(b).name for b in k)
                 return False
         return True

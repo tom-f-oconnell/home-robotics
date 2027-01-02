@@ -19,6 +19,7 @@ Sizes are ordinary furniture sizes, not measured in anyone's home.
 from __future__ import annotations
 
 import math
+import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,8 +32,11 @@ sys.path.append(str(Path(__file__).resolve().parents[2] / "robot/aharobot"))
 import variants  # noqa: E402
 
 CHASSIS = variants.base_extent() if variants.cover_outline() else ((-0.585, 0.070), (-0.277, 0.277))
-WALL_H = 1.0  # m: low, so that cameras see in; taller than anything here needs
+WALL_H = 1.0  # m: as far as walls are drawn, so that one can look in
+ROOM_H = 2.4  # m: as far as they go, unseen: arms and posts reach above WALL_H
+DOOR_H = 2.03  # m: height of the doorway (80 in)
 WALL_T = 0.05
+DOOR_W = float(os.environ.get("HOMEBOT_DOOR_WIDTH", 1.0))  # m: 0.76 to 0.81 (30 to 32 in) is common in homes
 FELT = 0.3  # friction of felt pads under chair legs on a hard floor (a guess, not measured)
 
 
@@ -247,8 +251,13 @@ class Room:
                 continue
             geoms = "".join(f'<geom type="box" pos="{v(c)}" size="{v(h)}" rgba="{rgba}"/>' for c, h, rgba in f.parts)
             out.append(f'<body name="{f.name}" pos="{f.xy[0]:.4f} {f.xy[1]:.4f} 0" quat="{q(f.yaw)}">{geoms}</body>')
+        unseen = 'rgba="0 0 0 0"'  # solid all the same; neither drawn nor seen by the robot's cameras
         for b in self.walls():
-            out.append(f'<body name="{b.owner}" pos="{v(b.center)}"><geom type="box" size="{v(b.half)}" rgba="0.93 0.92 0.88 1"/></body>')
+            top = (*b.half[:2], (ROOM_H - WALL_H) / 2)
+            out.append(f'<body name="{b.owner}" pos="{v(b.center)}"><geom type="box" size="{v(b.half)}" rgba="0.93 0.92 0.88 1"/>'
+                       f'<geom name="{b.owner}_top" type="box" pos="0 0 {ROOM_H / 2:.4f}" size="{v(top)}" {unseen}/></body>')
+        out.append(f'<body name="wall_over_door" pos="{-self.length / 2 - WALL_T / 2:.4f} {self.door[0]:.4f} {(ROOM_H + DOOR_H) / 2:.4f}">'
+                   f'<geom type="box" size="{v((WALL_T / 2, self.door[1] / 2, (ROOM_H - DOOR_H) / 2))}" {unseen}/></body>')
         L, W = self.length / 2, self.width / 2
         far = 1.15 * max(L, W * 1.3)
         looks, lying = "", ""
@@ -283,7 +292,7 @@ def make_room(seed: int | None = 0, chairs: int = 2, length: float | None = None
     u = (lambda a, b: float(r.uniform(a, b))) if seed is not None else (lambda a, b: (a + b) / 2)
     for _ in range(500):
         L, W = length or u(4.2, 5.0), width or u(3.4, 4.0)
-        door = (u(-0.6, 0.2), 1.0)
+        door = (u(-0.6, 0.2), DOOR_W)
         sofa_x = u(-0.75, -0.35)
         sofa = _sofa("sofa", (sofa_x, W / 2 - 0.45), 0.0)
         coffee = _table("coffee_table", (sofa_x + u(-0.15, 0.15), W / 2 - 0.87 - u(0.32, 0.42) - 0.25), u(-0.12, 0.12),

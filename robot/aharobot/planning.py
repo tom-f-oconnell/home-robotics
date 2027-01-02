@@ -98,6 +98,7 @@ class ArmPlanner:
         pm.geom_margin[:] = np.where(moving, clearance, 0.0)
         self.group = np.zeros(m.nbody, int)  # 1 = arm, 2 = held item
         self.group[list(arm)] = 1
+        self.robot = g.robot_bodies(m)
         self.group[list(item)] = 2
         self.fingers = {m.body(f).id for f in g.FINGERS[side]}
         self.hand = self.fingers | {m.body(f"link_{side}6").id}
@@ -213,7 +214,8 @@ class ArmPlanner:
                 self.last["why"] = "end pose hits: " + ", ".join(
                     f"{self.m.body(a).name}/{self.m.body(b).name} {-1000 * v:.0f} mm" for (a, b), v in deep.items())
                 break
-            self.allow = {k: min(clearance, v - 0.001) for k, v in ends.items()}
+            own = {k for k in ends if all(self.group[b] != 2 and b in self.robot for b in k)}  # its own parts come no nearer than they start or end
+            self.allow = {k: min(clearance, v - (0.0003 if k in own else 0.001)) for k, v in ends.items()}
             if limit_turn:
                 self.turn_ends, self.turn_max = Rs, _angle(*Rs) + EXTRA_TURN
             if self.segment_free(q_start, q_goal):
@@ -343,7 +345,8 @@ class ArmPlanner:
 
     def line(self, side, q_goal, seconds: float = 0.0) -> bool:
         """Move the hand in a straight line to where q_goal puts it, for approaches, pushes and
-        other moves meant to touch things: nothing is checked for collisions. The arm bends
+        other moves meant to touch things: only the robot's own parts are checked, and it stops
+        short of those. The arm bends
         on from where it is, so it may end in another pose than q_goal with the hand in the same
         place; switching over would swing the elbow through the item. False (without moving) if
         the arm can't follow the line."""
@@ -372,7 +375,9 @@ class ArmPlanner:
                 return False
             d2.qpos[adr] = q
             path.append(q)
-        self._play(side, self.timed(path, 1.0, seconds, corners=False), path[0], path[-1])
+        path = path[:1 + g.own_way(m, self.d, side, path[1:])]  # never into the robot itself: it stops short instead
+        if len(path) > 1:
+            self._play(side, self.timed(path, 1.0, seconds, corners=False), path[0], path[-1])
         return True
 
     def park(self, side) -> bool:

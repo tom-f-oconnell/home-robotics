@@ -144,6 +144,7 @@ def can_open(m, d2, side, opening) -> bool:
 
 SELF_ROOM = 0.010  # m between an arm and the rest of the robot where there's a choice: a hand is some mm off before calibration
 WRIST_ARM = 0.05  # m from the wrist's joints to where the gripper's base meets the housing, roughly
+BETWEEN = 4  # places checked per step (4 cm at most) of a straight way: a wire of the rack is thinner than the step
 MORE = 12  # directions or solutions looked through for that, once there is a plan with less
 _SELF: dict = {}
 
@@ -179,6 +180,50 @@ def self_gap(m, d, side) -> float:
                               if (a in arm or b in arm) and not (a in hand and hand[a] == hand.get(b))])
 
 
+SELF_STOP = 0.005  # m: a move that isn't planned stops before the arm gets this close to the rest of the robot
+
+
+def own_way(m, d, side, path) -> int:
+    """How many of the joint positions in `path` the arm of `side` can go to, one after another from d.qpos, before it comes
+    within SELF_STOP of the rest of the robot. An arm that is that close already may still move away."""
+    d2 = mujoco.MjData(m)
+    d2.qpos[:] = d.qpos
+    adr = [m.joint(f"joint_{side}{k}").qposadr[0] for k in range(1, 7)]
+    last, now = self_gap(m, d2, side), np.array(d.qpos[adr])
+    for i, q in enumerate(path):
+        n = max(1, int(np.ceil(np.abs(np.asarray(q)[1:] - now[1:]).max() / 0.05)), int(np.ceil(abs(q[0] - now[0]) / 0.02)))
+        for a in np.linspace(0, 1, n + 1)[1:]:
+            d2.qpos[adr] = now + a * (np.asarray(q) - now)
+            gap = self_gap(m, d2, side)
+            if gap < SELF_STOP and gap < last - 1e-4:
+                return i
+            last = gap
+        now = np.array(q)
+    return len(path)
+
+
+def way_down_clear(ctrl, d2, side, poses, qs, ignore) -> bool:
+    """Whether the arm of `side`, with the base as in d2, gets from each pose to the next in a straight line without anything but
+    `ignore` being touched, fingers included, and without being there either. Leaves the arm at the last pose."""
+    m, adr = ctrl.m, ctrl.qadr[side]
+    for (p0, R0), (p1, _), q0, q1 in zip(poses, poses[1:], qs, qs[1:]):
+        q, n = np.asarray(q0), max(1, int(np.ceil(np.linalg.norm(np.asarray(p1) - p0) / 0.01)))
+        for k in range(1, n + 1):
+            d2.qpos[adr] = q
+            if k < n:
+                new, err = ctrl._ik_once(side, np.asarray(p0) + (np.asarray(p1) - p0) * k / n, False, 40, None, R0)
+                if err > 0.006 or np.abs(new - q)[1:].max() > 0.5:
+                    return False
+                q = new
+            else:
+                q = np.asarray(q1)
+            d2.qpos[adr] = q
+            mujoco.mj_forward(m, d2)
+            if robot_collisions(m, d2, ignore, self_collide=True):
+                return False
+    return True
+
+
 # ------------------------------------------------------------------- base placement
 @dataclass
 class BasePlan:
@@ -196,7 +241,7 @@ def _set_base(m, d, x, y, yaw):
 def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0.54),
               n_dirs=24, yaw_offsets=(0.0, 0.35, -0.35, 0.7, -0.7), keep_out=None, tol=0.006,
               touch_ok=None, stats: dict | None = None, self_collide=False, aligned_first=False,
-              first_ignore=None, open_to=None):
+              first_ignore=None, open_to=None, placing=False):
     """Find a base pose from which `side` can reach every (pos, R) in `tcp_poses` without
     the robot overlapping anything (bodies named in `ignore`, e.g. the item, excepted).
     Pass a dict as `stats` to count why candidates were rejected (IK error or collision).
@@ -204,6 +249,9 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
     `first_ignore` replaces `ignore` at the first pose, e.g. () where the hand is still
     clear of the item, so that no other part of the arm may overlap the item either.
     `open_to`: the fingers must have room to open this far at the last pose (`can_open`).
+
+    `placing`: for putting something down, rather the plans whose way down between the poses is clear too (`way_down_clear`): a
+    finger on the rim of a rack gets pushed back into the arm.
 
     Candidates sit on rings around `near` (x, y), facing it with a few yaw offsets.
     `keep_out(x, y, yaw) -> bool` can veto base poses (e.g. over an open door).
@@ -287,6 +335,12 @@ def plan_base(m, d, side, tcp_poses, near, ignore=(), radii=(0.30, 0.38, 0.46, 0
                     tot += err
                     if self_collide:
                         room = min(room, self_gap(m, d2, side))
+                if ok and self_collide and room < SELF_STOP:
+                    ok = False
+                    if stats is not None:
+                        stats["too near itself"] = stats.get("too near itself", 0) + 1
+                if ok and placing and not way_down_clear(ctrl, d2, side, tcp_poses, qs, ignore):
+                    room -= 2 * SELF_ROOM
                 if ok and room < SELF_ROOM:
                     if thin is None or (room, -tot) > thin[0]:
                         thin = (room, -tot), BasePlan((bx, by, yaw), qs, tot)
@@ -348,7 +402,7 @@ def _solve_base_arm(ctrl, d2, side, pos, R, base, rng, keep_out=None, iters=80):
 @job(back=("stats",), hurry=6.0)
 def solve_base(m, d, side, options, ignore=(), keep_out=None, path_blocked=None, tries=400, keep=4, seed=0,
                reach=(0.25, 1.05), touch_ok=None, stats: dict | None = None, self_collide=True, openings=None,
-               open_to=None):
+               open_to=None, placing=False):
     """Like plan_base, but solves the base and the arm together instead of trying the base on
     rings around the target, so it also finds the few spots left beside a long dishwasher door.
 
@@ -356,7 +410,7 @@ def solve_base(m, d, side, options, ignore=(), keep_out=None, path_blocked=None,
     pose is solved first and the others are reached from it along straight lines without
     changing the arm's configuration. keep_out(x, y, yaw) should be cheap; path_blocked is
     a slower check made only on otherwise good poses. `openings`: how far each finger is open (m)
-    for each option; by default as they are now. `open_to`: as for plan_base. Returns (BasePlan, option index) or None."""
+    for each option; by default as they are now. `open_to` and `placing`: as for plan_base. Returns (BasePlan, option index) or None."""
     d2 = mujoco.MjData(m)
     d2.qpos[:] = d.qpos
     ctrl = Controller(m, d2)
@@ -407,7 +461,7 @@ def solve_base(m, d, side, options, ignore=(), keep_out=None, path_blocked=None,
                     qj, e = ctrl._ik_once(side, p0 + (poses[i][0] - p0) * j / n, False, 80, None, poses[i][1])
                     if e > 0.006 or np.abs(qj[1:] - prev[1:]).max() > 0.7:
                         return bump(f"no straight way to pose {i}")
-                    path.append(qj)
+                    path += [prev + (qj - prev) * k / BETWEEN for k in range(1, BETWEEN + 1)]
                     prev = qj
             for qj in path:
                 d2.qpos[ctrl.qadr[side]] = qj
@@ -423,6 +477,10 @@ def solve_base(m, d, side, options, ignore=(), keep_out=None, path_blocked=None,
             qs[i] = path[-1]
         if path_blocked is not None and path_blocked(*base):
             return bump("path_blocked")
+        if self_collide and room < SELF_STOP:
+            return bump("too near itself")
+        if placing and not way_down_clear(ctrl, d2, side, poses, qs, ignore):
+            room -= 2 * SELF_ROOM
         travel = np.abs(qs[0][1:] - d.qpos[ctrl.qadr[side]][1:]).sum()
         (found if room >= SELF_ROOM else thin).append((travel, BasePlan(tuple(float(v) for v in base), qs, err), opt, room))
 

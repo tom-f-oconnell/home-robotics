@@ -123,3 +123,30 @@ def test_a_wrist_folded_into_its_own_housing_is_refused():
         hits = [h for h in g.robot_collisions(m, d, self_collide=True) if set(h) == {"link_r4", "link_r6"}]
         assert bool(hits) == touches == (g.wrist_gap(m, d, "r") < 0)
         assert (g.self_gap(m, d, "r") < g.SELF_ROOM) == (deg > 90)
+
+
+@pytest.mark.parametrize("planner", [False, True])
+def test_an_unplanned_move_stops_short_of_the_robot_itself(planner):
+    """Folding the elbow right up ends with the gripper on the upper arm: the arm stops before, and can go back out."""
+    m, d, ctrl = setup("tall_onepost")
+    if planner:
+        ctrl.planner = ArmPlanner(ctrl)
+    adr = ctrl.qadr["r"]
+    start = d.qpos[adr].copy()
+    lo, hi = m.jnt_range[ctrl.jids["r"]].T
+    probe, into = mujoco.MjData(m), None
+    for a in np.linspace(lo[2], hi[2], 9):
+        for b in np.linspace(lo[3], hi[3], 9):
+            q = start.copy()
+            q[2:4] = a, b
+            probe.qpos[:] = d.qpos
+            probe.qpos[adr] = q
+            if g.self_gap(m, probe, "r") < -0.005:
+                into = q
+    assert into is not None
+    least = []
+    ctrl.on_step = lambda m, d: least.append(g.self_gap(m, d, "r"))
+    ctrl.move_joints("r", into, 1.5, transit=False)
+    assert min(least) > 0.002 and not ctrl.self_check.touched
+    ctrl.move_joints("r", start, 1.5, transit=False)
+    assert np.abs(d.qpos[adr] - start).max() < 0.03
