@@ -6,6 +6,7 @@
                                           # encrypted line on port 8131. The plain page on port 8130 may watch, pause and abort
     python -m homebot.app pair            # a code for one more phone, for the hub that is running (or if every phone is lost)
     python -m homebot.app sticker         # the QR code for the robot itself
+    python -m homebot.app wifi            # lets the app bring this computer into another Wi-Fi, over Bluetooth, within 10 minutes (wifi_setup.py)
 """
 
 from __future__ import annotations
@@ -21,7 +22,25 @@ from .network import Announce, addresses
 from .pairing import Pairing, show
 
 
+async def by_bluetooth(pairing, a):
+    """The way into the Wi-Fi for a robot without one."""
+    from .wifi_setup import offer
+
+    print("Scan this with the app and choose \"Set up its Wi-Fi\":", flush=True)
+    show(pairing.sticker() if not pairing.phones else pairing.let_in())
+    try:
+        joined = await offer(pairing, lambda: [f"{h}:{a.port + 1}" for h in addresses()])
+        print("It is in the Wi-Fi now." if joined else "Nobody came.", flush=True)
+    except Exception as e:  # noqa: BLE001  (no Bluetooth, no dbus-fast: everything else works without)
+        print(f"Can't be set up over Bluetooth: {e}", flush=True)
+
+
 async def serve(hub, a):
+    if hub.pairing is not None:
+        from .wifi_setup import has_network
+
+        if not has_network():
+            await by_bluetooth(hub.pairing, a)
     runners = []
     runner = web.AppRunner(hub.app())
     await runner.setup()
@@ -51,7 +70,7 @@ async def serve(hub, a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", nargs="?", choices=("run", "pair", "sticker"), default="run")
+    ap.add_argument("what", nargs="?", choices=("run", "pair", "sticker", "wifi"), default="run")
     ap.add_argument("--lan", action="store_true")
     ap.add_argument("--port", type=int, default=8130, help="of the plain page; the app's own line has the next one")
     ap.add_argument("--folder", type=Path, default=Path.home() / ".local/share/homebot", help="maps, things, alerts, runs and keys")
@@ -62,6 +81,10 @@ def main():
     ap.add_argument("--pretend", action="store_true")
     a = ap.parse_args()
     if a.what != "run":
+        if a.what == "wifi":
+            p = Pairing(a.folder, name=a.name)
+            asyncio.run(by_bluetooth(p, a))
+            return
         p, at = Pairing(a.folder, name=a.name), [f"{h}:{a.port + 1}" for h in addresses()]
         show(p.let_in(at) if a.what == "pair" else p.sticker(at))
         return

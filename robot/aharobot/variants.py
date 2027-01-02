@@ -191,6 +191,10 @@ def make_spec(robot: str = "stock", lift_extra: float | None = None, gripper: st
                 if q.contype or q.conaffinity or q.classname.name == "finger":
                     q.friction, q.condim, q.priority = [GRIP_MU, GRIP_MU / 75, GRIP_MU / 1500], 4, 1
     spec.camera("head_cam").fovy = HEAD_FOVY[head_camera()]
+    if head_camera() == "oakd":  # it takes the place of the holder of AhaRobot's own head cameras, which would otherwise stand before its right eye. Not drawn, but there
+        for b in ("link_head_tilt", "link_head_pan"):
+            for g in spec.body(b).geoms:
+                g.material, g.rgba = "", [0, 0, 0, 0]
     if os.environ.get("HOMEBOT_REAR_CAM") == "1":  # HYPOTHETICAL: a second base camera, at the back, for reversing with a cat about
         high = covered and not with_tray  # on the cover it sits 40 cm up, and looks down steeply to see the floor from 15 cm behind itself
         down = 0.61 if high else 0.17
