@@ -24,7 +24,9 @@ With the stand or the wider hand, all but one of the bowls that made the trip al
 [Fingers bent outwards](#fingers-bent-outwards-on-the-stock-rails) got 34, 20 and 15 of 40 in an earlier run on other layouts, and weren't run again.
 
 **A full rack is harder.** These runs have only the two bowls and at most a plate in the lower rack. In whole mixed loads, with bowls last and in the upper rack, the wider hand got 5 of 10 bowls in: the other five had no free way
-past the mugs and glasses already there, and none was dropped. The stand in a full rack is being tested.
+past the mugs and glasses already there, and none was dropped. With [the stand](#a-printed-stand-in-the-rack) bowls go into the lower rack before the cups: in six mixed loads an early version
+got 12 of 17 bowls and 102 of 117 pieces in, and two loads since have gone 16 of 16 and 17 of 18, with all four bowls. More loads are running.
+The price is room for plates: beside three bowls the robot reliably gets about five in, two dinner plates with three side plates or three with two.
 
 All runs use exact positions from the simulator, not the camera. Each clip is one run, sped up 2 to 6 times.
 

@@ -6,7 +6,7 @@ import numpy as np
 from homebot import coverage
 from homebot.core import Check, SkillResult, skill
 from homebot.eyes import look, sees
-from homebot.skills.candidates.mopping import find_place
+from homebot.skills.candidates.mopping import _narrow, find_place
 from homebot.skills.manipulation import drive, grasp_tcp, holding_checks, item_bodies, wrists_apart
 
 
@@ -124,25 +124,37 @@ def move_furniture(ctx, item: str, spot: str, left_point: str = "back_left", rig
     if found is None:
         return SkillResult(False, [Check("base_pose_found", False, tried, None, "robot")], "no_base_pose")
     base, qs = found
+    _narrow(ctx)  # there may be a doorway on the way
     fail = drive(ctx, base, "to the item")
     if fail:
         return fail
+    _narrow(ctx, False)
     if sees(ctx):  # from here it can be seen well
         find_place(ctx, anyway=True)
         look(ctx, item)
         pts = wrists_apart(ctx, {"left": grasp_tcp(ctx, item, left_point), "right": grasp_tcp(ctx, item, right_point)})
         targets = {h: [(p + [0, 0, 0.10], R), (p, R)] for h, (p, R) in pts.items()}
-    qs = r.reachable_here(targets, ignore=item_bodies(ctx, item)) or qs
-    for h in r.hands:
-        r.set_gripper(h, 0.06, 0.3)
-        if not r.arm_to(h, qs[h][0]):
-            return SkillResult(False, [Check("arm_way_found", False, r.last_unreachable, None, "robot", h)], "move:no_arm_way")
-    r.move_hands({h: v[1] for h, v in targets.items()}, 1.2, steps=4, joints={h: qs[h][1] for h in qs})
-    for h in r.hands:
-        r.close_gripper(h)
-    checks = holding_checks(ctx, item, r.hands)
-    if not all(c.passed for c in checks):
-        return SkillResult.from_checks(checks, "move:")
+    for again in (True, False):
+        qs = r.reachable_here(targets, ignore=item_bodies(ctx, item)) or qs
+        for h in r.hands:
+            r.set_gripper(h, 0.06, 0.3)
+            if not r.arm_to(h, qs[h][0]):
+                return SkillResult(False, [Check("arm_way_found", False, r.last_unreachable, None, "robot", h)], "move:no_arm_way")
+        r.move_hands({h: v[1] for h, v in targets.items()}, 1.2, steps=4, joints={h: qs[h][1] for h in qs})
+        for h in r.hands:
+            r.close_gripper(h)
+        checks = holding_checks(ctx, item, r.hands)
+        if all(c.passed for c in checks):
+            break
+        ctx.note("a hand missed it", again=again, missed=[c.name for c in checks if not c.passed])
+        for h in r.hands:  # let go before anything else moves, or it gets dragged along
+            r.set_gripper(h, 0.07, 0.3)
+        r.move_hands({h: v[0] for h, v in targets.items()}, 1.2, steps=4)
+        look(ctx, item)
+        if not again:
+            return SkillResult.from_checks(checks, "move:")
+        pts = wrists_apart(ctx, {"left": grasp_tcp(ctx, item, left_point), "right": grasp_tcp(ctx, item, right_point)})
+        targets = {h: [(p + [0, 0, 0.10], R), (p, R)] for h, (p, R) in pts.items()}
     ctx.memory.setdefault("held", {}).update({h: item for h in r.hands})
 
     def raise_by(z):

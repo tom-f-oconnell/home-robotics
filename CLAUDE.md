@@ -35,7 +35,7 @@ Work that was already going keeps its own way; only the rules below apply to it.
 ## Traps in the simulators
 
 - **Held things creep out of closed fingers** unless MuJoCo's `noslip_iterations` is about 10.
-- **Shapes are simplified** to their convex hull: a mug is solid unless built from pieces, and a hand can touch where the real one wouldn't.
+- **Shapes are simplified** to their convex hull: a mug is solid unless built from pieces. The arms are built from pieces, within about 15 mm of the real surface.
 - **The base can slide sideways.** The real one can't. `homebot/nav.py` and `together.py` only use what it can do.
 - **A bare speed command of zero doesn't hold the base.** `Controller` does.
 - **Both fingers share the gripper's 40 N (9 lbf):** 20 N (4.5 lbf) each.
