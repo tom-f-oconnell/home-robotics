@@ -437,12 +437,12 @@ class Duster:
         self.glide(legs[-1], 0.3)
         return True
 
-    def carry(self):
-        """Fluff hanging down close to the robot, for driving."""
+    def carry(self, z=1.05):
+        """Fluff hanging down close to the robot, for driving. z: how high the hand is then (m)."""
         shape = self.r.carry_shape(self.hand, 0.06)
         if shape is None:
             return False
-        q = np.r_[np.clip(1.05 - shape["z0"], 0, 1.5), shape["q"]]
+        q = np.r_[np.clip(z - shape["z0"], 0, 1.5), shape["q"]]
         for up in (0.0, 0.10, 0.25):  # from close beside something the planner sees no way: a little higher first
             if up and not self.r.raise_hand(self.hand, up):
                 continue
@@ -566,6 +566,12 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
 
     other = "right" if hand == "left" else "left"
     checks, rows, flagged, moved = [], {}, {}, {}
+
+    def make_room(top):
+        """The duster's arm above the other one while that moves things: at the same height, what it lifts meets the duster's forearm."""
+        if ctx.memory["tops"][top].center[2] < 1.0:
+            Duster(ctx, hand).carry(1.5)
+
     home, ids = ctx.memory.get("home"), ctx.memory.setdefault("home_ids", {})
     for name in tops:
         res = dust_tops(ctx, [name], hand, tool)
@@ -573,6 +579,7 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
             return res
         cov = ctx.memory["dusting"][name]
         out, why_not = [], {}
+        make_room(name)
         for k, m2 in sorted(cov.blocked_by().items(), key=lambda q: -q[1]):
             if m2 < MOVE_FOR:
                 continue
@@ -596,6 +603,8 @@ def dust_and_tidy(ctx, tops: list, hand: str = "left", tool: str = "duster"):
             res = dust_tops(ctx, [name], hand, tool, rest=True)
             if res.failure and "dropped" in res.failure:
                 return res
+        if out:
+            make_room(name)
         for k in out:
             r2 = set_back(ctx, k, other)
             if not r2.ok:

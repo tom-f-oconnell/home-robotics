@@ -696,7 +696,7 @@ def _strokes(ctx, hand, xs, blocks, y0, y1, z, ignore, errs):
             top = min(b, y0 + g["top"])
             if top - a < 0.05:
                 continue
-            for most in ((33.0, LEAN[2]) if y1 - y0 < 0.55 else (LEAN[2],)):  # on a shallow top less lean will do, and the wrist stays well off it
+            for most in ((41.0, 43.0) if y1 - y0 < 0.55 else (LEAN[2],)):  # at 45 the wrist is 0.4 mm off the top, at 41 10 mm (0.4 in) and as far from the wall
                 W, n_down = lane_poses(S, x, a, top, z, g["turn"], g["flip"], edge=a < y0 + 0.01, most=most)
                 got = r.arm_line(hand, W, seed=np.array(g["q"]), ignore=ignore, step=0.02, self_gap=0.012, joint_step=0.5)
                 if got:
