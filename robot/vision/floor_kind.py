@@ -6,8 +6,9 @@
 
 How: square pieces of floor, 35 cm wide and 12 cm apart, are cut out of the picture and seen from straight above. A model trained on
 photos and their captions (CLIP) turns each into 512 numbers, and a linear rule on those says how likely it is carpet. The rule was
-fitted to 175 photographed materials (train_floor_kind.py). Pieces that look alike are judged together, so one odd tile doesn't matter.
-A cell is hard only if every piece that covers it is, so a rug's edge comes out up to 12 cm too far out.
+fitted to 175 photographed materials (train_floor_kind.py). By itself it gets one patch in five of a chequered tile floor wrong, mostly
+round table legs and in shadow, and takes some rugs for wood. So pieces that look alike are judged together, and the colours of each piece are
+compared with those of the room's surest hard floor. Floor that is not clearly hard counts as carpet.
 
 A thin flat rug is found as well as a thick one: height isn't used. From 2 m, stereo depth is off by more than a rug is thick.
 """
@@ -29,8 +30,11 @@ SPAN, STEP = 0.35, 0.12  # m: how wide a piece is, and how far to the next
 PX = 224  # what the model takes
 COARSE = 4.5  # mm of floor per pixel, the long way: coarser than that says too little
 SHOWS = 0.8  # a piece must show this much floor; what stands in front of the rest is painted over
-UNSURE = -0.5  # log odds of carpet above which a piece counts as carpet
 ALIKE = 0.01  # how much (1 - cosine) two pieces may differ and still be judged together
+GROUP = 0.085  # how unlike the pieces of one group may be, on average
+OTHER, TOO_OTHER = 0.40, 0.60  # floor counts as carpet if its kind (log odds) + 10 (other colours - OTHER) is above 0, or its colours are TOO_OTHER
+SMALLEST = 0.15  # m2: no mat is smaller, as it would show here with its edges (a 40 x 50 cm one shows as 0.2)
+BLUR = 0.10  # m: a cell goes by the pieces over it, the nearest counting most
 
 
 @lru_cache
@@ -61,6 +65,25 @@ def softness(vectors) -> np.ndarray:
     """Log odds that each piece is carpet, a rug or a mat, by itself."""
     w, c = _rule()
     return vectors @ w + c
+
+
+def _colours_apart(small, sure) -> np.ndarray:
+    """How much of each picture's colours, as a histogram, differs from the sure ones that are most like it: 0 none, 1 all. Lightness
+    counts loosely, for shadows. Patterned tiles are like themselves, and a plain rug in one of their colours isn't."""
+    import cv2
+    from scipy.ndimage import gaussian_filter1d
+
+    n = len(small)
+    if not sure.any():
+        return np.ones(n)
+    lab = cv2.cvtColor((small.reshape(n, -1, 3) / 255).astype(np.float32), cv2.COLOR_RGB2LAB)
+    b = np.floor((lab + [0, 128, 128]) / 8).astype(int).clip(0, [13, 31, 31])
+    used, ab = np.unique(b[..., 1] * 32 + b[..., 2], return_inverse=True)
+    h = np.zeros((n, 14, len(used)), np.float32)
+    np.add.at(h, (np.arange(n)[:, None], b[..., 0], ab.reshape(n, -1)), 1 / lab.shape[1])
+    h = gaussian_filter1d(h, 1.0, axis=1).reshape(n, -1)
+    d = np.stack([1 - np.minimum(x, h[sure]).sum(1) for x in h])
+    return np.sort(d, 1)[:, min(4, d.shape[1] - 1)]
 
 
 _maps = {}
@@ -98,6 +121,7 @@ class FloorKind:
         n = np.ceil(np.array(shape) * size / STEP).astype(int) + 1
         self.at = self.xy0 + STEP * np.stack(np.meshgrid(*map(np.arange, n), indexing="ij"), -1).reshape(-1, 2)  # middles of the pieces
         self.sum, self.weight = np.zeros((len(self.at), 512)), np.zeros(len(self.at))
+        self.small, self.of = [], []  # the pieces in small, and which ones they are
         g = (np.arange(8) + 0.5) / 8 - 0.5
         self._in = SPAN * np.stack(np.meshgrid(g, g, indexing="ij"), -1).reshape(-1, 2)
 
@@ -143,39 +167,66 @@ class FloorKind:
         k = np.minimum((3.0 / mm) ** 2, 2.0)
         self.sum[i] += k[:, None] * embed(np.stack(pieces))
         self.weight[i] += k
+        self.small.append(np.stack(pieces)[:, ::4, ::4])
+        self.of.append(i)
         return len(i)
 
-    def soft_pieces(self) -> np.ndarray:
-        """Log odds that each piece is carpet, judged with the others that look like it; nan where not seen."""
-        out, i = np.full(len(self.at), np.nan), np.flatnonzero(self.weight > 0)
+    def soft_pieces(self) -> tuple[np.ndarray, np.ndarray]:
+        """Two scores for each piece seen: how likely it is carpet by its kind (log odds, judged with the others that look like it), and how
+        unlike its colours are to those of the room's surest hard floor (0 to 1)."""
+        from scipy.cluster.hierarchy import fcluster, linkage
+        from scipy.spatial.distance import squareform
+
+        i = np.flatnonzero(self.weight > 0)
         e = self.sum[i] / np.linalg.norm(self.sum[i], axis=1, keepdims=True)
-        k = np.exp((e @ e.T - 1) / ALIKE)
-        out[i] = k @ softness(e) / k.sum(1)
+        z, unlike = np.clip(softness(e), -4, 4), np.clip(1 - e @ e.T, 0, None)
+        k = np.exp(-unlike / ALIKE)
+        # the room's surest hard floor: of the groups of pieces that lie together and look alike, the largest that is clearly hard
+        apart = np.hypot(*np.moveaxis(self.at[i][:, None] - self.at[i][None], -1, 0))
+        D = unlike + 0.05 * np.minimum(apart, 1.0)
+        np.fill_diagonal(D, 0)
+        g = fcluster(linkage(squareform((D + D.T) / 2, checks=False), "average"), GROUP, "distance") - 1
+        n = np.bincount(g)
+        sure = np.zeros(len(self.at), bool)
+        sure[i[g == np.argmax(n * np.maximum(-np.bincount(g, z) / n, 0))]] = True
+        of = np.concatenate(self.of)
+        other = _colours_apart(np.concatenate(self.small), sure[of])
+        return k @ z / k.sum(1), (np.bincount(of, other, len(self.at)) / np.maximum(np.bincount(of, minlength=len(self.at)), 1))[i]
+
+    def hard(self, edge=None, fill=STEP, floor=None) -> np.ndarray:
+        """Cells that are surely hard. edge: cells beside walls and furniture, where no whole piece fits: those count too if all
+        floor judged within `fill` of them is hard. floor: cells of open floor. With it, a patch of doubtful floor smaller than any mat
+        counts as hard, if all floor around it was seen."""
+        i, cells = np.flatnonzero(self.weight > 0), self.cells()
+        if len(i) < 3:
+            return np.zeros(len(cells), bool)
+        off = np.abs(cells[:, None] - self.at[i][None])
+        near, d2 = off.max(-1), (off ** 2).sum(-1)
+        w = np.exp(-d2 / 2 / BLUR ** 2) * (near <= SPAN / 2 + 1e-9)
+        if edge is not None:  # no piece over them: go by the nearest ones
+            lone = (w.sum(1) == 0) & edge
+            w[lone] = near[lone] <= SPAN / 2 + fill
+        total = w.sum(1)
+        kind, other = (w @ x / np.maximum(total, 1e-9) for x in self.soft_pieces())
+        out = (total > 0) & (kind + 10 * (other - OTHER) <= 0) & (other <= TOO_OTHER)
+        if floor is not None:
+            import cv2
+
+            floor = np.asarray(floor, bool)
+            doubt = (floor & ~out).reshape(self.shape).astype(np.uint8)
+            unseen = cv2.dilate((floor & (total == 0)).reshape(self.shape).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+            n, patch = cv2.connectedComponents(doubt, connectivity=8)
+            for k in range(1, n):
+                it = patch == k
+                if it.sum() * self.size ** 2 < SMALLEST and not (it & unseen).any():
+                    out |= it.ravel()
         return out
-
-    def _cover(self, pieces, reach):
-        """Cells within `reach` (m, both ways) of the middle of any of the pieces."""
-        out = np.zeros(self.shape, bool)
-        for x, y in (self.at[pieces] - self.xy0) / self.size:
-            r = reach / self.size
-            a, b = (max(int(np.ceil(v - r - 0.5)), 0) for v in (x, y))
-            c, d = (max(int(np.floor(v + r - 0.5)) + 1, 0) for v in (x, y))
-            out[a:c, b:d] = True
-        return out.ravel()
-
-    def soft(self) -> np.ndarray:
-        """Cells that may be carpet, going by what was seen of them."""
-        return self._cover(np.flatnonzero(self.soft_pieces() > UNSURE), SPAN / 2)
-
-    def hard(self, edge=None, fill=STEP) -> np.ndarray:
-        """Cells that are surely hard. edge: cells beside walls and furniture, where no whole piece fits: those count too if there is hard
-        floor within `fill`, and nothing soft."""
-        sure, soft = np.flatnonzero(self.soft_pieces() <= UNSURE), self.soft()
-        out = self._cover(sure, SPAN / 2)
-        if edge is not None:
-            out |= self._cover(sure, SPAN / 2 + fill) & edge
-        return out & ~soft
 
     def seen(self) -> np.ndarray:
         """Cells that were looked at."""
-        return self._cover(np.flatnonzero(self.weight > 0), SPAN / 2)
+        off = np.abs(self.cells()[:, None] - self.at[self.weight > 0][None]).max(-1)
+        return (off <= SPAN / 2 + 1e-9).any(1)
+
+    def soft(self) -> np.ndarray:
+        """Cells that were looked at and may be carpet."""
+        return self.seen() & ~self.hard()

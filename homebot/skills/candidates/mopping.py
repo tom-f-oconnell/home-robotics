@@ -881,7 +881,7 @@ def _keep_dry(ctx, room):
     import cv2
 
     edge = ~room.free_cells(kinds.cells(), 0.20, legs=True)
-    may_be = ~kinds.hard(edge).reshape(kinds.shape)
+    may_be = ~kinds.hard(edge, floor=room.free_cells(kinds.cells(), 0.0, legs=True)).reshape(kinds.shape)
     k = 2 * int(np.ceil(SOFT_ROOM / kinds.size)) + 1
     may_be = cv2.dilate(may_be.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
     return lambda p: may_be[tuple(np.clip(((np.asarray(p) - kinds.xy0) / kinds.size).astype(int), 0, np.array(kinds.shape) - 1).T)]
