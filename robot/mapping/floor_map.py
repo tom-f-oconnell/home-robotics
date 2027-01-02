@@ -17,6 +17,7 @@ LOW = 0.010  # m: what is lower than this is taken for bare floor, close by; fur
 FORGET = 12  # pictures after which a bump no longer counts
 TALL = 0.40  # m: higher things are furniture
 DROP = 0.05  # m: floor this far below the rest is an edge to fall over. From further off it has to be lower, as the depth is rougher
+LARGE = 36  # cells of drop, 0.09 m2, for which one picture will do
 DROP_ROOM = 0.25  # m round a drop that counts as taken, beside the room that every route keeps anyway
 SURE_LOW = 0.6  # of what the near pictures say of a cell, for a low thing that it mustn't drive over even if that shuts it out
 UNKNOWN, FREE, TAKEN = 0, 1, 2
@@ -271,6 +272,7 @@ class FloorMap:
         self.low, self.not_low, self.tall = (np.zeros_like(self.bare) for _ in range(3))
         self.near = np.full_like(self.bare, np.inf)  # m: from how near each cell was seen
         self.drop = np.zeros_like(self.bare)  # stairs going down
+        self.drop_seen = np.zeros_like(self.bare)  # in how many pictures
 
     def cell(self, p):
         return np.floor((np.asarray(p)[..., :2] - [self.x0, self.y0]) / CELL).astype(int)
@@ -300,7 +302,7 @@ class FloorMap:
         poses = {k: p for k, p in poses.items() if k in self.views}
         moved = any(k not in poses or np.hypot(*(poses[k] - q)[:2]) > 0.01 or abs(poses[k][2] - q[2]) > 0.005 for k, q in self._done.items())
         if moved:
-            self.bare[:], self.stuff[:], self.top[:], self.low[:], self.not_low[:], self.tall[:], self.near[:], self.drop[:] = 0, 0, 0, 0, 0, 0, np.inf, 0
+            self.bare[:], self.stuff[:], self.top[:], self.low[:], self.not_low[:], self.tall[:], self.near[:], self.drop[:], self.drop_seen[:] = 0, 0, 0, 0, 0, 0, np.inf, 0, 0
             self._done = {}
         for k, q in poses.items():
             if k in self._done:
@@ -319,6 +321,8 @@ class FloorMap:
                 j = self.cell(np.c_[q[0] + c * e[:, 0] - s * e[:, 1], q[1] + s * e[:, 0] + c * e[:, 1]])
                 in_ = ((j >= 0) & (j < self.n)).all(1)
                 np.add.at(self.drop, (j[in_, 1], j[in_, 0]), e[in_, 2])
+                once = np.unique(j[in_], axis=0)
+                self.drop_seen[once[:, 1], once[:, 0]] += 1
             lo = ok & (v.stuff > 0) & (v.top < 0.12)
             no = ok & (v.bare > 0) & v.close
             hi = ok & (v.stuff > 0) & (v.top > TALL) & (True if v.odd is None else ~v.odd)
@@ -334,13 +338,15 @@ class FloorMap:
         return (self.top < TALL) | (self.tall < 0.2 * (self.tall + self.low + self.not_low))
 
     def falls(self) -> np.ndarray:
-        """Cells of stairs or steps going down. One clear look is enough, and it takes several of bare floor to outweigh it."""
+        """Cells of stairs or steps going down. One look at a large one is enough, and two at a small one: on a plain floor without any pattern the two
+        cameras' pictures are sometimes matched wrongly, in small patches. It takes several looks at bare floor to outweigh it."""
         import cv2
 
         a = ((self.drop > 0.3) & (self.drop > 0.25 * self.bare)).astype(np.uint8)
         a = cv2.morphologyEx(a, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
         cnt, lab, box, _ = cv2.connectedComponentsWithStats(a, connectivity=8)
-        return (a > 0) & (box[:, 4] >= 6)[lab]  # fewer are specks of bad depth
+        twice = np.bincount(lab.ravel(), (self.drop_seen >= 2).ravel(), cnt)
+        return (a > 0) & ((box[:, 4] >= LARGE) | (twice >= 6))[lab] & (lab > 0)  # fewer are specks of bad depth
 
     def drop_outlines(self) -> list:
         """An outline [(x, y), ...] round each of them, to show to the person as a zone."""

@@ -26,13 +26,35 @@ once there are real motors.
 - **Pause** slows the script's own clock to a stop in 0.25 s, arms and wheels alike, and holds the pose. The chore doesn't notice. With no hub, `Controller.step` does exactly what it did before.
 - **Resume and Start expire after 3 s,** so that one stuck in bad Wi-Fi can't move the robot later. A late Pause always counts.
 - **Resume is refused** if the hand no longer holds what it held, or the robot was pushed more than 10 cm.
+- **Abort** slows down the same way. Then one shared routine ([put_down.py](../put_down.py)) puts what the hands hold into its own holder if the chore has one, else
+  onto the nearest clear top, else onto the floor, and folds the arms. The robot stays where it is, and the app says what lies where. **Dock** finishes what is in the hand first.
+- **Before it holds still,** a chore can have something finished or undone first ([control.section](../control.py)): a running tap is shut, a jug that pours is levelled the way it
+  was tilted, a cat toy on its string is lifted.
 - **"Always work around it"** keeps the floor chore's hands off a thing from the next look round.
+
+### Rooms and zones
+
+- **Rooms** ([rooms.py](rooms.py)) are split at the doorways by [robot/mapping/rooms.py](../../robot/mapping/rooms.py). Names, merged and split rooms and moved boundaries are kept, and always win.
+- **Zones** ([zones.py](zones.py)): "drop" keeps the whole base 30 cm away, "keep out" 10 cm. Routes keep away from them, things inside aren't picked up, and just before the wheels a second
+  look brakes the base if it would be over half of that margin 0.3 s from now.
+- **Stairs going down** are found by the head camera while mapping, and count as a zone at once. Only the person can take one away. **Open stairs need drop sensors or a gate all the same.**
+- **Mapped again:** [new_map.py](new_map.py) lays the new map on the old one by its walls. If that doesn't clearly fit, no chore starts until the person has looked at the map.
 
 Not an emergency stop: that is the button on the robot, which needs none of this ([safety](../../docs/safety.md)).
 
 ## Results
 
-<!-- results -->
+2027-01-02, `tall_onepost`, simulated. `python -m homebot.app.trial` repeats them.
+
+| What | Result |
+| --- | --- |
+| 20 pauses at random moments in each of 3 runs of `clear_floor` | Dropped nothing. Stopped within 0.35 s, once 0.53 s |
+| The same runs, all checks at the end | 1 of 3 passed. In the other two one to three things without a home weren't put back |
+| Without pauses | The same two rooms passed. Started a few micrometres differently, both failed in the same way: so it is the chore, not the pause |
+| 20 aborts at random moments of one `clear_floor` run, 11 with something in the hand | 19 went well. A bottle laid on a chair rolled off: chairs aren't used any more |
+| Nothing connected, or a hub that nobody presses anything on | The same motion to the last bit |
+| Rooms found in 75 made-up homes that nothing was tuned on | 479 of 514 |
+| A new map laid on the old one, 30 made-up homes with moved furniture | 26 right, 4 "not sure", none wrong. Never took another home for it |
 
 ## What is made up
 
