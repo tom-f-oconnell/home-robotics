@@ -58,12 +58,13 @@ def first(s, a):
 
 
 def second(s, a):
-    """15 cm round, gathered to 7 cm at the toe, where the fingers hold it."""
-    r = (0.15 - 0.08 * min(1.0, s * 1.5)) / 2 / np.pi
+    """12 cm round, gathered to 6 cm at the toe, where the fingers hold it."""
+    r = (0.12 - 0.06 * min(1.0, s * 1.5)) / 2 / np.pi
     return r * np.cos(2 * np.pi * a), r * np.sin(2 * np.pi * a)
 
 
-def bench(robot, device, cell, lift, deep, strokes, stretch, bend, out):
+def bench(robot, device, cell, lift, deep, strokes, stretch, bend, out, pull=False, pin=False, press=0.024):
+    lead = 0.05 if pin else 0.022  # of the second sock's toe past the middle of the grip; the fingertips reach 1.5 cm past it
     t0 = time.perf_counter()
     urdf, _ = two_hands(robot)
     fn.au.ROBOT_URDF = urdf
@@ -72,7 +73,7 @@ def bench(robot, device, cell, lift, deep, strokes, stretch, bend, out):
     cuff = MID[0] + 0.05
     v1 = v1 + [cuff, MID[1], TT + 0.006]
     hold = np.array([cuff + 0.05, MID[1], TT + 0.026])
-    v2 = v2 + [hold[0] - 0.022 + LONG2, hold[1], hold[2]]
+    v2 = v2 + [hold[0] - lead + LONG2, hold[1], hold[2]]
     n1 = len(v1)
     v, tri = np.r_[v1, v2], np.r_[t1, t2 + n1]
 
@@ -141,26 +142,49 @@ def bench(robot, device, cell, lift, deep, strokes, stretch, bend, out):
     at = hold.copy()
     for i in range(strokes):
         at = np.array([cuff - deep, MID[1], hold[2]])
-        go(1.0, other=dict(p=at))
+        if pull:  # the cuff is drawn over the second sock, which keeps the first one taut; pushed from behind it crumples up ahead
+            up = up + [deep + 0.05, 0, 0]
+            at = hold
+            go(1.2, bench=dict(p=up))
+        else:
+            go(1.0, other=dict(p=at))
         mark(f"in {i + 1}")
-        go(0.2, other=dict(g=0.009))
-        go(0.7, other=dict(p=np.array([cuff + (0.045 if i < strokes - 1 else 0.14), MID[1], hold[2]])))
+        if pin:  # the first hand lets go of the cuff and pins the toe from outside, through the first sock, so that it stays when the other leaves
+            go(0.2, bench=dict(g=0.014))
+            go(0.5, bench=dict(p=up + [-0.02, 0, 0.03]))
+            toe = np.array([at[0] - 0.035, MID[1], TT + press])
+            go(0.6, bench=dict(p=toe + [0, 0, 0.05], lean=0.0, g=0.005))
+            go(0.5, bench=dict(p=toe))
+            mark("pinned")
+        go(0.3, other=dict(g=0.012))
+        go(0.7, other=dict(p=at + [deep + (0.045 if i < strokes - 1 else 0.14), 0, 0]))
         mark(f"out {i + 1}")
         if i < strokes - 1:
             go(0.2, other=dict(g=0.003))
-    go(0.4, bench=dict(p=ridge - [0, 0, 0.01]))
-    mark("cuff down")
-    c = cloth()
-    inside_end = marks["cuff down"]["inside"]
-    go(0.9, bench=dict(p=ridge + [0, 0, 0.19]))  # it still holds the first sock's cuff, and only that
+    if pin:  # take the first sock by its far end, away from the second
+        inside_end = marks["out 1"]["inside"]
+        go(0.4, bench=dict(p=toe + [0, 0, 0.07], g=0.018))
+        c = cloth()
+        end = c[:n1][c[:n1][:, 0] < c[:n1][:, 0].min() + 0.02].mean(0)
+        end = np.array([end[0] + 0.005, end[1], TT + 0.018])
+        go(0.5, bench=dict(p=end + [0, 0, 0.07]))
+        go(0.4, bench=dict(p=end))
+        go(0.3, bench=dict(g=0.003))
+        go(0.9, bench=dict(p=end + [0, 0, 0.25]))
+    else:
+        go(0.4, bench=dict(p=up - [0, 0, lift + 0.01]))
+        mark("cuff down")
+        c = cloth()
+        inside_end = marks["cuff down"]["inside"]
+        go(0.9, bench=dict(p=up + [0, 0, 0.18]))  # it still holds the first sock's cuff, and only that
     go(0.5)
     mark("lifted")
     c = cloth()
     z = [round(100 * float(x[:, 2].mean() - TT), 1) for x in (c[:n1], c[n1:])]
-    r = dict(way="slide", robot=robot, cell=cell, lift=lift, deep=deep, strokes=strokes, stretch=stretch, bend=bend, friction=fn.MU, inside=inside_end, lifted_cm=z,
+    r = dict(way=("pull" if pull else "slide") + ("+pin" if pin else ""), robot=robot, cell=cell, lift=lift, deep=deep, strokes=strokes, stretch=stretch, bend=bend, friction=fn.MU, inside=inside_end, lifted_cm=z,
              joined=bool(min(z) > 5), crossed=max(m["crossed"] for m in marks.values()), marks=marks, wall_s=round(time.perf_counter() - t0))
     out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / f"slide_{robot}_c{1000 * cell:g}_u{100 * lift:g}_d{100 * deep:g}_n{strokes}_k{stretch:g}_b{bend:g}_f{fn.MU[0]:g}.npz", cloth=np.array(frames, np.float32),
+    np.savez_compressed(out / f"{'pull' if pull else 'slide'}{'_pin' if pin else ''}_{robot}_c{1000 * cell:g}_u{100 * lift:g}_d{100 * deep:g}_n{strokes}_k{stretch:g}_b{bend:g}_f{fn.MU[0]:g}.npz", cloth=np.array(frames, np.float32),
                         hands=np.array(hands), tris=tri, n1=n1, ring1=ring1, result=json.dumps(r, default=float))
     with open(out / "sock_join.jsonl", "a") as fh:
         fh.write(json.dumps(r, default=float) + "\n")
@@ -174,6 +198,9 @@ def main():
     ap.add_argument("--cell", type=float, default=0.008)
     ap.add_argument("--lift", type=float, default=0.015, help="m the cuff's upper layer is raised")
     ap.add_argument("--deep", type=float, default=0.07, help="m past the cuff that the second hand goes")
+    ap.add_argument("--pull", action="store_true", help="the first hand draws the cuff over the second sock, instead of the other pushing that in")
+    ap.add_argument("--pin", action="store_true", help="before the second hand leaves, the first one pins the toe from outside")
+    ap.add_argument("--press", type=float, default=0.024, help="m above the table of the pinning grip's middle; the closed fingertips are 1.5 cm lower")
     ap.add_argument("--strokes", type=int, default=1)
     ap.add_argument("--stretch", type=float, default=3.0, help="stiffness of the knit, times 27 N/m (fold_newton.STRETCH); 3 is a guess for a cuff, cotton sheet is 10 or more")
     ap.add_argument("--bend", type=float, default=3.0)
@@ -182,7 +209,7 @@ def main():
     ap.add_argument("--out", type=Path, default=Path("runs/sock_slide"))
     a = ap.parse_args()
     fn.FACES, fn.CLOTH_RADIUS, fn.MU = True, a.radius, tuple(a.friction)
-    bench(a.robot, a.device, a.cell, a.lift, a.deep, a.strokes, a.stretch, a.bend, a.out)
+    bench(a.robot, a.device, a.cell, a.lift, a.deep, a.strokes, a.stretch, a.bend, a.out, a.pull, a.pin, a.press)
 
 
 if __name__ == "__main__":

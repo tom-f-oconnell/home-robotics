@@ -147,7 +147,7 @@ class ClearWay:
         p = np.c_[self.e.map.centre(ix, iy)]
         return p[np.hypot(*(p - t.mid).T) < reach]
 
-    def harmless(self, st, t, floor, enough=12, tries=40):
+    def harmless(self, st, t, floor, when=None, enough=12, tries=40):
         """Points of `floor`, nearest first, where the thing would shut nothing off: not only the way it is about to go stays open, but
         every place that it can get to with the thing gone. Otherwise it is soon in the way again, perhaps behind the robot."""
         e, size = self.e, max(t.size, 0.2) / 2 + 0.1
@@ -164,19 +164,27 @@ class ClearWay:
         c = c[free[j[:, 1], j[:, 0]] > min(t.size, 0.5) / 2]  # room for most things of this size; the hand finds out which way round
         c = c[np.hypot(*(c - e.pose[:2]).T) > 0.35]
         c = c[np.argsort(np.hypot(*(c - t.mid).T))]
+        well = np.zeros(len(c), bool)
+        if when is not None and len(c):  # a hand's width from where it will drive, if it can be: it ran over the edge of a towel laid beside the base
+            off = cv2.distanceTransform((when == 10**6).astype(np.uint8), cv2.DIST_L2, 5) * CELL
+            j = e.map.cell(c)
+            well = off[j[:, 1], j[:, 0]] > t.size / 2 + 0.12
         out = []
-        for p in c[:: max(1, len(c) // tries)]:
-            near = np.hypot(gx - p[0], gy - p[1])
-            there = gone.copy()
-            there[(near < size) & (there == FREE)] = TAKEN
-            after = reach(there)
-            iy, ix = np.nonzero(before & ~after)
-            x, y = part.centre(ix * STEP, iy * STEP)
-            # beside the thing it can't stand, of course; only what lies further off counts
-            if (np.hypot(x - p[0], y - p[1]) > size + 0.75).sum() * (STEP * CELL) ** 2 > 0.15:
-                continue
-            out.append(p)
-            if len(out) >= enough:
+        for c in (c[well], c[~well]):
+            for p in c[:: max(1, len(c) // tries)]:
+                near = np.hypot(gx - p[0], gy - p[1])
+                there = gone.copy()
+                there[(near < size) & (there == FREE)] = TAKEN
+                after = reach(there)
+                iy, ix = np.nonzero(before & ~after)
+                x, y = part.centre(ix * STEP, iy * STEP)
+                # beside the thing it can't stand, of course; only what lies further off counts
+                if (np.hypot(x - p[0], y - p[1]) > size + 0.75).sum() * (STEP * CELL) ** 2 > 0.15:
+                    continue
+                out.append(p)
+                if len(out) >= enough:
+                    break
+            if out:
                 break
         return np.array(out).reshape(-1, 2)
 
@@ -262,7 +270,7 @@ class ClearWay:
         stood, back = e.pose, inverse(e.pose)
         c, s = math.cos(back[2]), math.sin(back[2])
         here = lambda p: p @ np.array([[c, s], [-s, c]]) + back[:2]  # noqa: E731
-        res = e.b.set_aside(compose(back, (*t.mid, 0))[:2], here(floor), here(self.harmless(st, t, floor)))
+        res = e.b.set_aside(compose(back, (*t.mid, 0))[:2], here(floor), here(self.harmless(st, t, floor, when)))
         e.driven, e.turned = e.driven + 1.5, e.turned + 1.5
         entry |= {k: v for k, v in res.items() if k not in ("to", "outline")}
         if res.get("moved"):
