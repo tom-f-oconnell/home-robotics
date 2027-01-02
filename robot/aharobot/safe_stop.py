@@ -35,7 +35,7 @@ import variants
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from homebot import alerts as phone_alerts  # noqa: E402
-from homebot.safe_state import CLEAR, HOLD_W, MARGIN, MOVE_W, RESERVE_WH, AbortPlan, Being, Spot, may_start, next_action  # noqa: E402
+from homebot.safe_state import CLEAR, HOLD_W, MARGIN, MOVE_W, RESERVE_WH, AbortPlan, Being, Spot, StopChore, may_start, next_action  # noqa: E402
 
 SPEED = {"cat": 3.0, "person": 1.6}  # m/s, how fast they may set off towards the robot
 BODY = {"cat": 0.25, "person": 0.30}  # m, from the middle to the nearest part
@@ -49,10 +49,6 @@ EMPTY_WH = 0.25 * RESERVE_WH / MARGIN  # when next_action lowers the arm where i
 CHASSIS = variants.base_extent()  # the base in its own frame
 TELL_S = 60.0  # s an alarm may last before the phone hears of it
 DOWN_S, UP_S = 0.25, 0.5  # s to slow from full speed to a stop, and back
-
-
-class StopChore(Exception):
-    """The chore has to end now. str(): "battery", "blocked" or "asked"."""
 
 
 class NotStarted(Exception):
@@ -197,7 +193,9 @@ class SafeStop:
         v = [float(c.d.ctrl[a]) for a, _ in self._base]
         for (a, _), x in zip(self._base, v):
             c.d.ctrl[a] = x * self.scale
-        c._advance(last)
+        t = c.d.time
+        c._move(last)  # with HOMEBOT_PLAN=1 the plan's own limits hold on top, and it may take several steps
+        dt = max(dt, float(c.d.time - t))
         for (a, _), x in zip(self._base, v):
             c.d.ctrl[a] = x
         self.wh -= (MOVE_W if self.scale > 0.05 else HOLD_W) * dt / 3600

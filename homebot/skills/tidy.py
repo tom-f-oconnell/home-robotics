@@ -7,6 +7,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.spatial import Delaunay, QhullError
 
+from ..robot import SIDE
 from ..core import Check, Context, SkillResult, skill
 from ..robot import rot_about, tcp_frame
 from ..simple_env import CHASSIS
@@ -195,9 +196,10 @@ def survey_loose(ctx: Context, on: str = "floor", save_as: str = "to_pick", belo
     if E:
         E.survey()
     memory = ctx.memory.setdefault("found_at", {})
+    leave = ctx.memory.get("leave_alone", lambda i: False)  # things the person wants the robot to work around
     for i in ctx.world.loose_objects():
         P = ctx.world.surface_points(i)
-        if P[:, 2].min() > below or is_home(ctx, i):
+        if P[:, 2].min() > below or is_home(ctx, i) or leave(i):
             continue
         found.append(i)
         if i not in memory:
@@ -332,6 +334,9 @@ def pick_up(ctx: Context, item: str, hand: str = "right", carry_height: float = 
             r.move_down_up(hand, plan, pos[2] + 0.30, 0.8)
             r.fold_arm(hand)
             continue
+        if not E and sees(ctx):  # go down from where it was aimed just now, not back to where the plan had it
+            now = [float(r.d.ctrl[a]) for a in r.ctrl.aids[SIDE[hand]]]
+            plan = {**plan, "q": np.array(now[1:]), "z0": pos[2] + 0.08 - now[0]}
         blocked = False
         for above, secs in ((0.08, 0.0), (0.02, 0.6)):  # the last bit slowly: the hand dips a little as it stops
             if secs:

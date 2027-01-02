@@ -32,6 +32,10 @@ MAX_KG = 1.5  # AhaRobot's published payload
 # mostly near the hand itself.
 
 
+class StopChore(BaseException):
+    """The chore has to end now. str(): "battery", "blocked" or "asked". Not an ordinary Exception: skills turn those into "this step failed, go on"."""
+
+
 @dataclass(frozen=True)
 class Spot:
     name: str

@@ -149,6 +149,20 @@ SIDE = {"right": "r", "left": "l"}
 class AhaRobotSim(Robot):
     """AhaRobot in a MuJoCo scene that already contains it (see attach_aharobot)."""
 
+    no_go = None  # (x, y, yaw) -> what is there, where the base may never be: stairs and the zones drawn in the phone app (app/zones.py)
+
+    @property
+    def keep_out(self):
+        """(x, y, yaw) -> True if the base may not stand there, or None."""
+        own, zones = self._keep_out, self.no_go
+        if zones is None:
+            return own
+        return lambda *b: zones(*b) is not None or bool(own and own(*b))
+
+    @keep_out.setter
+    def keep_out(self, test):
+        self._keep_out = test
+
     def __init__(self, m: mujoco.MjModel, d: mujoco.MjData, on_step=None, keep_out=None):
         self.m, self.d = m, d
         self._user_step = on_step
@@ -1043,7 +1057,8 @@ class AhaRobotSim(Robot):
         cands.sort(key=lambda p: self.path_cost([s] + p))
         keep = self.keep_out
         if keep is not None and keep(*s):  # it has just noticed that it stands a little too near something: it may leave
-            keep = lambda *b: np.hypot(b[0] - s[0], b[1] - s[1]) > 0.10 and self.keep_out(*b)  # noqa: E731
+            out, never = self.keep_out, self.no_go  # but never any nearer to the stairs
+            keep = lambda *b: np.hypot(b[0] - s[0], b[1] - s[1]) > 0.10 and out(*b) or never is not None and never(*b) is not None  # noqa: E731
         self.last_route_block = None
         checks, known = 0, {}
         for path in cands:
@@ -1156,7 +1171,7 @@ class AhaRobotSim(Robot):
                 extra = float(np.hypot(*(d.actuator_force[aid[:2]] - mass * dv[:2] / dt)))
                 twist = abs(float(d.actuator_force[aid[2]]) - inertia * dv[2] / dt) * self.bump_force / BUMP_TWIST
                 self.felt = max(getattr(self, "felt", 0.0), extra, twist)
-                pushed = pushed + dt if max(extra, twist) > self.bump_force else 0.0
+                pushed = pushed + dt if max(extra, twist) > self.bump_force and (self.ctrl.link is None or self.ctrl.link.scale == 1.0) else 0.0  # braking for a pause isn't a bump
                 if pushed > 0.04:
                     why = "bumped"
                     break

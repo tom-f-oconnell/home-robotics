@@ -1,7 +1,9 @@
 """The computer that does the heavy thinking for the robot: a desktop on the home network, or the robot's own spare cores.
 
-    python robot/compute/helper.py --make-key            # once; copy the file it names to the robot
-    python robot/compute/helper.py                       # on the desktop; then on the robot: HOMEBOT_HELPER=desktop:7410
+    python robot/compute/helper.py --pair                # on the desktop: shows a QR code for 2 minutes. Scan it in the phone app, under Helper
+    python robot/compute/helper.py                       # on the desktop, whenever the robot works
+
+Without the app: --make-key once, copy the file it names to the robot, and there set HOMEBOT_HELPER=desktop:7410.
 
 The robot sends it function calls (find the dishes in this picture, plan this move) and it sends back the answers. It never talks to a motor. It
 needs this repository at the same version, and the same versions of Python and MuJoCo. Anybody with the key can run any code here, so keep it
@@ -158,6 +160,9 @@ def main():
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--nice", type=int, default=0, help="let other programs go first")
     ap.add_argument("--make-key", action="store_true")
+    ap.add_argument("--pair", action="store_true", help="let a robot in first, by a QR code")
+    ap.add_argument("--at", default="", help="this computer's address in the home network, if it can't tell by itself (in Docker on Windows)")
+    ap.add_argument("--name", default=socket.gethostname(), help="what the app calls it")
     ap.add_argument("--own", action="store_true", help=argparse.SUPPRESS)  # started by farm.py on the robot itself
     a = ap.parse_args()
     if a.own:
@@ -165,19 +170,25 @@ def main():
         # The pipe closes when the robot's program ends, even if it was killed: don't outlive it.
         threading.Thread(target=lambda: (os.read(0, 1), os._exit(0)), daemon=True).start()
         return serve("127.0.0.1", 0, key, nice=5, ready=lambda p: print(p, flush=True))
-    if a.make_key:
-        import secrets
+    from compute import link
 
+    if a.make_key:
         if KEY.exists():
             raise SystemExit(f"{KEY} is there already; not changed")
-        KEY.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(KEY, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        os.write(fd, secrets.token_hex(32).encode())
-        os.close(fd)
+        link.make_key(KEY)
         print(f"wrote {KEY}. Copy it to the same place on the robot, and show it to nobody")
         return
+    if a.pair:
+        if not KEY.exists():
+            link.make_key(KEY)
+        if not link.let_in(KEY.read_bytes().strip(), a.name, a.port, at=a.at):
+            raise SystemExit("no robot came")
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", a.port)) == 0:
+                return  # a helper is running already
     if not KEY.exists():
-        raise SystemExit(f"no key at {KEY}: run with --make-key first")
+        raise SystemExit(f"no key at {KEY}: run with --pair first")
+    say = link.announce(KEY.read_bytes().strip(), a.name, a.port)  # noqa: F841  ends with this program
     print(f"listening on {a.host}:{a.port}, {versions()}", flush=True)
     serve(a.host, a.port, nice=a.nice)
 
