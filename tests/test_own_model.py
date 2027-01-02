@@ -57,7 +57,7 @@ def test_weighs_what_the_parts_add_up_to(robot):
     m, _ = robot
     k = sizes.mass
     on = {s: m.body_subtreemass[m.body(f"link_{s}1").id] for s in "rl"}
-    arm = k.carriage + k.sensor_mount + k.upper_arm + k.forearm + k.wrist_4 + k.wrist_5 + k.hand
+    arm = k.carriage + k.sensor_mount + k.bracket + k.upper_arm + k.forearm + k.wrist_4 + k.wrist_5 + k.hand
     assert on["r"] == pytest.approx(arm, abs=0.01) and on["l"] == pytest.approx(arm + k.post, abs=0.01)
     whole = variants.make_spec("own", cover=True).compile().body_subtreemass[1]
     assert whole == pytest.approx(k.base + sum(on.values()) + k.head, abs=1.0)

@@ -39,7 +39,7 @@ def shoulder(s, lift=0.0):
 def on_carriage(s):
     """kg that the lift carries, without its own carriage."""
     m = mass  # noqa: F821
-    return m.sensor_mount + m.upper_arm + m.forearm + m.wrist_4 + m.wrist_5 + m.hand + (m.post if s == "l" else 0.0)
+    return m.sensor_mount + m.bracket + m.upper_arm + m.forearm + m.wrist_4 + m.wrist_5 + m.hand + (m.post if s == "l" else 0.0)
 
 
 def problems():
@@ -47,7 +47,8 @@ def problems():
     low = shoulder("r")[2] - arm.wrist_drop - hand.tcp_z  # noqa: F821
     if low > -10:
         out.append(f"the right hand, pointing down, ends {low:.0f} mm above the floor")
-    for s, most in (("r", 2.3), ("l", 3.2)):
+    # raised from 2.3 and 3.2 when arms and hands were drawn. What that costs: tipping and the lift's fall without power, robot/cad/arm/README.md
+    for s, most in (("r", 2.7), ("l", 3.6)):
         if on_carriage(s) > most:
             out.append(f"{on_carriage(s):.2f} kg on the {s} carriage, more than {most}")
     return out

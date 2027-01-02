@@ -8,7 +8,8 @@ to the one before, so you can stop after any of them. Nothing has been built. Th
 Updated 2027-01-02: **the frame, both lifts and the head are now [our own design](robot/cad/mast/README.md)**, and every part comes from a shop that sells to the US. Before, the lifts, wheel motors and forks came from Chinese shops.
 
 - **The chores haven't run on this base yet.** They ran in simulation on the earlier one, whose lifts go 6 cm higher. They are being tried on a model of this one, so wait for that before buying step 2.
-- **The arms and hands are being redrawn too,** so the small parts for them in steps 1 to 3 may still change.
+- **The arms and hands are drawn anew too:** [arms](robot/cad/arm/README.md), [hands](robot/cad/belt_hand). The lists below are still for the earlier arms. Ours need 6 fewer servos for both arms, other bearings, one aluminium tube instead of the 2040 profile and its T-nuts, and **two more weight plates** ($15, est.).
+  Don't order parts for the arms from here before the lists are changed over; step 1's servos fit either.
 
 | Step | New parts | Delivered (est.) | What it teaches | Move on when |
 | --- | --- | --- | --- | --- |
@@ -172,7 +173,7 @@ The gripper, wrist camera, servo driver and two of the arm's servos come from st
 - <a id="lift-driver"></a>**Lift driver:** the ESP32 sets the TMC5160's current over SPI, so the motor's force can follow the load. [Chosen by calculation](sim/lift_drive/README.md), nothing measured. AhaRobot's lift firmware only sends
   steps, so it needs new code, which isn't written yet, and so does the wiring. Its page didn't show whether the price is for one board or two. Buy one and test it here before ordering step 3's. The DM542T has screw terminals and works with AhaRobot's firmware as it is,
   so take that one to get going sooner.
-- **Falling arm:** the relays and resistors slow it, they don't hold it. By calculation this arm then sinks at 0.15 m/s, loaded, also with a motor 15% weaker than its data sheet. With one 30% weaker or a stuck relay it would fall. So before the arm goes on, load the carriage with 5 kg (11 lb)
+- **Falling arm:** the relays and resistors slow it, they don't hold it. By calculation this arm then sinks at 0.15 m/s, loaded, also with a motor 15% weaker than its data sheet. With one 30% weaker or a stuck relay it would fall. **[Our own arm](robot/cad/arm/README.md) is 0.5 kg (1.1 lb) heavier and could fall with a motor 15% weaker already,** so with it take the motor with a brake here too. So before the arm goes on, load the carriage with 5 kg (11 lb)
   and [switch the power off](robot/cad/mast/README.md#putting-it-together) with something soft below, and don't leave it running alone before that. Step 3's arm is heavier and gets a [brake as well](sim/safety/README.md#our-own-base-a-brake-on-the-left-lift); the same motor here would cost $24 more.
 - **Why no bought slide:** the ones sold in the US cost $392 to $732 each, and two of them side by side twist more than this mast.
 

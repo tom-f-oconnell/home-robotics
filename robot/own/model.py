@@ -259,7 +259,7 @@ def _arm(spec, base, s, hand):
     for k in (-1, 1):  # the fork that holds the shoulder's axis
         p.box((6, -22, k * 51 - 4), (arm.shoulder_out, 22, k * 51 + 4), PRINT)
         p.rod((arm.shoulder_out, 0, k * 51 - 4), (arm.shoulder_out, 0, k * 51 + 4), 22, PRINT)
-    p.weigh(m.carriage + m.sensor_mount + (m.post if s == "l" else 0) + 0.15)
+    p.weigh(m.carriage + m.sensor_mount + m.bracket + (m.post if s == "l" else 0))
 
     a = np.radians(arm.upper_zero)  # the right arm turns to the left, the left one to the right
     l2 = l1.add_body(name=f"link_{s}2", pos=[arm.shoulder_out * MM, 0, 0], quat=[np.cos(a / 2), 0, 0, -w * np.sin(a / 2)])
@@ -275,7 +275,7 @@ def _arm(spec, base, s, hand):
     for k in (-1, 1):
         p.box((L - 62, -16, k * 48 - 4), (L, 16, k * 48 + 4), PRINT)
         p.rod((L, 0, k * 48 - 4), (L, 0, k * 48 + 4), 18, PRINT)
-    p.weigh(m.upper_arm - 0.15)
+    p.weigh(m.upper_arm)
 
     a = np.radians(arm.fore_zero)
     l3 = l2.add_body(name=f"link_{s}3", pos=[L * MM, 0, 0], quat=[np.cos(a / 2), 0, 0, -w * np.sin(a / 2)])
@@ -304,7 +304,7 @@ def _arm(spec, base, s, hand):
     p.weigh(m.wrist_4)
 
     l5 = l4.add_body(name=f"link_{s}5", quat=frame((0, 0, 1), (-1, 0, 0), (0, -1, 0)))
-    hinge(l5, f"joint_{s}5", arm.range_5, ONE, arm.torque_456)
+    hinge(l5, f"joint_{s}5", arm.range_5, TWO, arm.torque_5)
     p = Part(l5, f"link_{s}5")
     f = Z.wrist.face_z
     p.box((-15, w * (f - 1), -23), (15, -w * 8, 38), PRINT)  # holds the roll servo: its axis points to the hand, its body lies along the bend axis
@@ -401,7 +401,7 @@ def spec(hand=belt_hand) -> mujoco.MjSpec:
         a.ctrlrange, a.ctrllimited, a.forcerange, a.forcelimited = [-c, c], True, [-f, f], True
     for side in "rl":
         servo(s, f"{side}1", f"joint_{side}1", [0, Z.base.lift_travel * MM], LIFT["kp"], Z.base.lift_force)
-        for k, how, nm in ((2, TWO, Z.arm.torque_2), (3, TWO, Z.arm.torque_3), (4, ONE, Z.arm.torque_456), (5, ONE, Z.arm.torque_456), (6, ONE, Z.arm.torque_456)):
+        for k, how, nm in ((2, TWO, Z.arm.torque_2), (3, TWO, Z.arm.torque_3), (4, ONE, Z.arm.torque_456), (5, TWO, Z.arm.torque_5), (6, ONE, Z.arm.torque_456)):
             servo(s, f"{side}{k}", f"joint_{side}{k}", np.radians(getattr(Z.arm, f"range_{k}")), how["kp"], nm)
         servo(s, f"{side}_gripper", f"joint_{side}7r", s.joint(f"joint_{side}7r").range, FINGER["kp"], 40.0)
     for n in ("head_pan", "head_tilt"):
